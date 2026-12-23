@@ -5,16 +5,22 @@
  *
  *   node tools/toolkit-check/step-times.mjs --count [--root <dir>] [--items] [--durations <file>]
  *   node tools/toolkit-check/step-times.mjs --record [--root <dir>] [--durations <file>]
+ *   node tools/toolkit-check/step-times.mjs --keep <before> <after> [--root <dir>] [--durations <file>]   bin/check's own
  *
- * It times nothing: a step's last time is the one check-parallel.mjs kept at its last green run (check-durations.json,
- * in the git folder of the clone this script is in, for whichever tree is counted), so the same files give the same
- * number whatever the machine is doing, and two trees counted at once are judged by the same times.
+ * It times nothing: it reads the times of green runs in check-durations.json (the git folder of the clone this script is
+ * in). Each run is kept there with the commit it ran at (`trees`, written by --keep at the end of a bin/check: the steps
+ * whose runs differ between the scheduler's file before and after it). A tree is judged by the newest run at its own
+ * commit or one it came from, so a step this branch slowed is slower here and not at its base; a run with uncommitted
+ * work counts only for a tree at that commit with uncommitted work. A step no such run timed is judged by its last time
+ * in any tree, the same on both sides. A run over its allowance under a higher load than a kept run within it is not
+ * known to be the step's doing: it is said, not counted, and a run at that load or a lower one settles it.
  * The record is step-times.json: `margin`, the share over a step's recorded time it may take, and `steps`, each step's
  * milliseconds; and `spread`, the share a step's own kept runs differed by under different loads, which takes the margin's
  * place for a step that has one. A step run once per project is one step, under its function's name alone, its longest run read.
  * What it does not open: how loaded the machine was at the run it judges, and the land's own re-runs.
  * A step the record lacks and a recorded one that is gone are each counted bad. A recorded step with no kept time yet
- * (new on this branch, its time written in the record from its author's own run) is judged from its first green run on;
+ * (new on this branch, its time written in the record from its author's own run) is named on stderr, which every check
+ * prints, and judged from its first green run on: bad before it, the run that times it could never be green;
  * where no step at all has a kept time, every one is bad, never none. --record adds the steps the record lacks and drops
  * those gone, and takes the spread of a step with enough runs kept; it never moves a time or a spread that is there, so
  * a step that grew slower cannot widen its own allowance.
@@ -40,16 +46,39 @@ const runKey = (fields) => {
   return JSON.stringify([fn, given[0] && !path.isAbsolute(given[0]) && !/^(?:-$|<)/.test(given[0]) ? given[0] : '', frozen]);
 };
 
-/* The steps of a list (bin/check --list), each with its longest last time, or null where one of its runs has none. */
-export function timed(list, last) {
+/* The steps of a list (bin/check --list), each with its longest last time (this tree's own, `runs`, before any other's), or null where one of its runs has none. */
+export function timed(list, last, runs = new Map()) {
   const kept = new Map();
   for (const [key, ms] of Object.entries(last)) if (Number.isFinite(ms)) { const k = runKey(key.split('\t')); kept.set(k, Math.max(kept.get(k) ?? 0, ms)); }
   const out = new Map();
   for (const l of list.split('\n')) {
     const fields = keyOf({ fields: l.split('\t').slice(1) }).split('\t');
     if (!isStep(fields[0] || '')) continue;
-    const ms = kept.get(runKey(fields)) ?? null, name = nameOf(fields), had = out.get(name);
+    const ms = runs.get(runKey(fields))?.at(-1).ms ?? kept.get(runKey(fields)) ?? null, name = nameOf(fields), had = out.get(name);
     out.set(name, had === null || ms === null ? null : Math.max(had ?? 0, ms));
+  }
+  return out;
+}
+const RUNS = 20; // chosen (2026-12-23): how many runs of a step are kept with their commit, so that a branch's do not push out its base's
+/* The durations file `all` with one bin/check's runs added, at the commit `at`: the steps whose runs differ between the
+   scheduler's own copy before the run and after it. Read from `all` as it is now, so a run beside this one keeps its times. */
+export function kept(all, before, after, at, dirty) {
+  const out = { ...all, recent: { ...all.recent }, trees: { ...all.trees } };
+  for (const [key, runs] of Object.entries(after.recent || {})) {
+    if (JSON.stringify(runs) === JSON.stringify(before.recent?.[key])) continue;
+    const run = runs.at(-1);
+    out[key] = run.ms;
+    out.recent[key] = [...(out.recent[key] || []), run].slice(-RECENT);
+    if (at) out.trees[key] = [...(out.trees[key] || []), { ...run, at, ...(dirty && { dirty }) }].slice(-RUNS);
+  }
+  return out;
+}
+/* Each step's runs that are this tree's, oldest first: at a commit it holds (`has`), or with uncommitted work at its own. */
+export function runsOf(trees = {}, has, own = null) {
+  const out = new Map();
+  for (const [key, runs] of Object.entries(trees)) {
+    const mine = runs.filter((r) => (r.dirty ? r.at === own : has(r.at))), k = runKey(key.split('\t'));
+    if (mine.length) out.set(k, [...(out.get(k) || []), ...mine]);
   }
   return out;
 }
@@ -65,12 +94,26 @@ export function spreads(last) {
   }
   return out;
 }
-/* The items: { file, what, text?, bad } */
-export function slower(steps, record) {
+/* The items: { file, what, text?, bad }. `runs`: runsOf's. `tell`: handed what was not judged. */
+export function slower(steps, record, runs = new Map(), tell = () => {}) {
   if (!steps.size) throw new Error('step-times: no step listed');
   if (!(record.margin >= 0)) throw new Error(`step-times: ${RECORD} states no margin`);
   const known = record.steps || {}, blind = [...steps.values()].every((ms) => ms === null);
-  const items = [...steps].map(([name, ms]) => ({ file: 'bin/check', what: name, bad: Number(blind || !Object.hasOwn(known, name) || ms > known[name] * (1 + (record.spread?.[name] ?? record.margin))) }));
+  const over = (name, ms) => ms > known[name] * (1 + (record.spread?.[name] ?? record.margin)), byName = new Map(), loaded = [];
+  for (const [k, r] of runs) { const name = k.startsWith('[') ? JSON.parse(k)[0] : k; byName.set(name, [...(byName.get(name) || []), r]); }
+  // (every run since its last one within its time ran under a higher load than one within it: the machine's doing, for all that is known)
+  const excused = (name) => { const late = (byName.get(name) || []).filter((r) => over(name, r.at(-1).ms)); return late.length > 0 && late.every((r) => {
+    const good = r.filter((g) => !over(name, g.ms)), since = r.slice(r.lastIndexOf(good.at(-1)) + 1);
+    return good.some((g) => since.every((x) => g.load < x.load));
+  }); };
+  const items = [...steps].map(([name, ms]) => {
+    let bad = blind || !Object.hasOwn(known, name) || over(name, ms);
+    if (bad && !blind && Object.hasOwn(known, name) && excused(name)) { bad = false; loaded.push(name); }
+    return { file: 'bin/check', what: name, bad: Number(bad) };
+  });
+  const never = blind ? [] : [...steps].filter(([name, ms]) => ms === null && Object.hasOwn(known, name)).map(([name]) => name);
+  if (never.length) tell(`never timed, so not judged: ${never.join(', ')}`);
+  if (loaded.length) tell(`over their time under a higher load than a run within it, so not judged: ${loaded.join(', ')}`);
   for (const name of Object.keys(known)) if (!steps.has(name)) items.push({ file: RECORD, what: name, text: JSON.stringify(name), bad: 1 });
   return items;
 }
@@ -78,15 +121,23 @@ const readJson = (f, none) => { try { return JSON.parse(fs.readFileSync(f, 'utf8
 
 if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() === fileURLToPath(import.meta.url)) {
   const root = countRoot(OWN), at = process.argv.indexOf('--durations');
-  const kept = at > 0 ? process.argv[at + 1] : path.join(execFileSync('git', ['-C', OWN, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' }).trim(), 'check-durations.json');
+  const file = at > 0 ? process.argv[at + 1] : path.join(execFileSync('git', ['-C', OWN, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' }).trim(), 'check-durations.json');
+  const git = (...a) => execFileSync('git', ['-C', root, ...a], { encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  const inRepo = fs.existsSync(path.join(root, '.git')), head = inRepo ? git('rev-parse', 'HEAD') : '', dirty = inRepo && git('status', '--porcelain') !== '';
+  if (process.argv.includes('--keep')) {
+    const [before, after] = process.argv.slice(process.argv.indexOf('--keep') + 1), tmp = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(kept(readJson(file, {}), readJson(before, {}), readJson(after, {}), head, dirty))); fs.renameSync(tmp, file);
+    process.exit(0);
+  }
   const list = execFileSync(path.join(root, 'bin/check'), ['--list'], { cwd: root, encoding: 'utf8', env: { ...process.env, TOOLKIT_LOCK_HELD: '1' }, maxBuffer: 1 << 26 });
-  const last = readJson(kept, {}), steps = timed(list, last);
+  const last = readJson(file, {}), held = new Set(last.trees && head ? git('rev-list', 'HEAD').split('\n') : []);
+  const runs = runsOf(last.trees, (c) => held.has(c), dirty ? head : null), steps = timed(list, last, runs);
   const record = readJson(path.join(root, RECORD), { margin: 0, steps: {} });
-  if (counting()) sayCount(slower(steps, record));
+  if (counting()) sayCount(slower(steps, record, runs, console.error));
   else if (process.argv.includes('--record')) {
     const next = {}, spread = {}, seen = spreads(last);
     for (const [name, ms] of [...steps].sort(([a], [b]) => (a < b ? -1 : 1))) { const v = record.steps[name] ?? ms; if (v !== null) next[name] = v; const s = record.spread?.[name] ?? seen.get(name); if (s !== undefined && v !== null) spread[name] = s; }
     fs.writeFileSync(path.join(root, RECORD), JSON.stringify({ ...record, spread, steps: next }, null, 1) + '\n');
     console.log(`${Object.keys(next).length} of ${steps.size} steps recorded`);
-  } else { console.error('usage: step-times.mjs --count [--root <dir>] [--items] [--durations <file>] | --record [--root <dir>] [--durations <file>]'); process.exit(2); }
+  } else { console.error('usage: step-times.mjs --count [--root <dir>] [--items] [--durations <file>] | --record | --keep <before> <after> [--root <dir>] [--durations <file>]'); process.exit(2); }
 }

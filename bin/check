@@ -1204,8 +1204,11 @@ else
     trap 'for p in "$ST"/pids/*; do [ -e "$p" ] && kill -9 -- "-${p##*/}" 2>/dev/null; done; rm -rf "$ST"; unfreeze' EXIT
     # the longest step first, by each step's last time, kept beside the land queue for every checkout and worktree
     DUR="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/check-durations.json"
-    steps_list | TOOLKIT_CHECK_FIX="$FIX" node tools/toolkit-check/check-parallel.mjs --workers "$WORKERS" --limit "$LIMITS" --durations "$DUR" --state "$ST" -- sh "$REPO/bin/check" --step
+    # (the scheduler writes this run's own copy, and step-times.mjs adds its runs to the shared file with this commit)
+    [ -f "$DUR" ] && cp "$DUR" "$ST/before" && cp "$DUR" "$ST/after"
+    steps_list | TOOLKIT_CHECK_FIX="$FIX" node tools/toolkit-check/check-parallel.mjs --workers "$WORKERS" --limit "$LIMITS" --durations "$ST/after" --state "$ST" -- sh "$REPO/bin/check" --step
     gather "$ST" $?
+    node tools/toolkit-check/step-times.mjs --keep "$ST/before" "$ST/after" --durations "$DUR" || echo "warn this run's step times were not kept"
     rm -rf "$ST"; trap unfreeze EXIT
 fi
 

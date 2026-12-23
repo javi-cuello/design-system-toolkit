@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { timed, slower, spreads, nameOf, RECORD } from './step-times.mjs';
+import { timed, slower, spreads, kept as keep, nameOf, RECORD } from './step-times.mjs';
 import { RECENT } from './check-parallel.mjs';
 
 let n = 0;
@@ -35,6 +35,9 @@ ok('each step has its last time', JSON.stringify([...got]) === JSON.stringify([[
 ok('a step with one project never timed has none', timed(list, { ...last, 's_p\tone\t/h/one': undefined }).get('s_p') === null);
 ok('no project is named', nameOf(['s_p', 'one', '/h/one']) === 's_p');
 
+const two = keep({ s_a: 1, recent: { s_a: [{ ms: 1, load: 1 }], s_c: [{ ms: 7, load: 1 }] } }, { recent: { s_b: [{ ms: 2, load: 1 }] } }, { recent: { s_b: [{ ms: 2, load: 1 }], s_a: [{ ms: 3, load: 1 }] } }, 'c1', false);
+ok('only the steps this run timed are kept as its own, beside another run\'s', two.s_a === 3 && two.recent.s_a.length === 2 && two.recent.s_c.length === 1 && Object.keys(two.trees).join() === 's_a' && two.trees.s_a[0].at === 'c1', JSON.stringify(two));
+
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'step-times-'));
 try {
   fs.mkdirSync(path.join(root, 'bin')); fs.mkdirSync(path.join(root, path.dirname(RECORD)), { recursive: true });
@@ -50,6 +53,27 @@ try {
   const spread = () => JSON.stringify(JSON.parse(fs.readFileSync(path.join(root, RECORD))).spread), first = spread();
   fs.writeFileSync(kept, JSON.stringify({ s_a: 50, s_b: 6, ...runsOf([10, 1], [90, 2]) })); run('--record');
   ok('--record takes a spread once, and a later slower run never widens it', first === '{"s_a":0.2}' && spread() === first, `${first} ${spread()}`);
+  ok('a step never timed is named, not passed in silence', (() => { fs.writeFileSync(kept, '{"s_b":6}'); const r = run('--count'); fs.writeFileSync(kept, '{"s_a":50,"s_b":6}'); return /never timed, so not judged: s_a/.test(r.stderr); })());
   ok('the slower step alone is counted, the same twice', run('--count').stdout === '1 of 2\n' && run('--count').stdout === '1 of 2\n');
+
+  // two trees of one repo: this branch's run slows s_b, its base's did not
+  const git = (dir, ...a) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...a], { encoding: 'utf8' }).trim();
+  write({ margin: 1, steps: { s_a: 10, s_b: 6 } });
+  fs.writeFileSync(path.join(root, '.gitignore'), 'kept.json\nbefore\nafter\nbase\n');
+  git(root, 'init', '-q'); git(root, 'add', '.'); git(root, 'commit', '-qm', 'base');
+  const base = path.join(root, 'base'); git(root, 'clone', '-q', root, base);
+  const ran = (ms, load) => { fs.writeFileSync(path.join(root, 'before'), '{}'); fs.writeFileSync(path.join(root, 'after'), JSON.stringify({ recent: { s_b: [{ ms, load }] } })); const r = run('--keep', path.join(root, 'before'), path.join(root, 'after')); assert.equal(r.status, 0, r.stderr); };
+  const at = (dir) => { const r = spawnSync(process.execPath, [fileURLToPath(new URL('./step-times.mjs', import.meta.url)), '--count', '--root', dir, '--durations', kept], { encoding: 'utf8' }); return r.stdout.trim() + (/higher load/.test(r.stderr) ? ' said' : ''); };
+  fs.writeFileSync(kept, '{"s_a":10,"s_b":6}'); ran(6, 1);
+  git(root, 'commit', '-q', '--allow-empty', '-m', 'slower'); ran(60, 3);
+  ok('a step over its time only under a higher load than a run within it is said and not counted', at(root) === '0 of 2 said', at(root));
+  ran(60, 1);
+  ok('a step this branch slowed is bad here and good at its base', at(root) === '1 of 2' && at(base) === '0 of 2', `${at(root)}, ${at(base)}`);
+  ran(60, 3);
+  ok('…and a later run under a higher load does not hide it', at(root) === '1 of 2', at(root));
+  ran(6, 1); fs.writeFileSync(path.join(root, 'work'), ''); ran(60, 1);
+  ok('…and a run with uncommitted work is this tree\'s alone', at(root) === '1 of 2' && at(base) === '0 of 2', `${at(root)}, ${at(base)}`);
+  fs.rmSync(path.join(root, 'work'));
+  ok('…while it is uncommitted', at(root) === '0 of 2', at(root));
 } finally { fs.rmSync(root, { recursive: true, force: true }); }
 console.log(`${n} passed`);
