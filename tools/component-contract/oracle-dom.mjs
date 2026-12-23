@@ -230,7 +230,7 @@ const axes = (v) => Object.fromEntries([...String(v).matchAll(/["']([^"']{4})["'
 /* Each fact `judge` holds, by the contract's name for it: `reads`, the page's computed values it is held to (PROPS; one led by
    `=` as it was computed before layout), and `judge`, which holds it. `own` and `row`: what its size is worked out from besides,
    on the part and on its flex row (sizeAt). */
-const kebab = (f) => f.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+export const kebab = (f) => f.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 const edges = (last) => EDGES.map((k) => `border-${k}-${last}`);
 // (a value the page gives back as one word or number)
 const word = { judge: ({ want, css, reads: [p], missing }) => missing(p) || (text(want).toLowerCase() === text(css[p]).toLowerCase() ? {} : { drawn: css[p] }) };
