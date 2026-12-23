@@ -12,9 +12,7 @@
    "date": "2026-12-04",
    "reason": "no test asserts on to-code's result for it yet: stage S3's battery to cover, one case each",
    "cells": [
-    "to-code:css-semantics",
-    "to-code:var-easing-timing",
-    "to-code:var-code-syntax"
+    "to-code:css-semantics"
    ]
   },
   {
@@ -843,13 +841,6 @@
    "reason": "to-markup has no test on the markup it generates for this kind yet: the file-upload page is new (report eecde385); S3, generated markup (the markup-gen front)",
    "cells": [
     "markup:file-upload"
-   ]
-  },
-  {
-   "date": "2026-12-23",
-   "reason": "derive writes no variation settings in any of its cases, so nothing holds what it makes of them: stage S3's battery to cover",
-   "cells": [
-    "derive:css-font-variation"
    ]
   }
  ],
