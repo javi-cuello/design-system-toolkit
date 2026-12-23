@@ -23,6 +23,9 @@ ok('left unwritten, it is not bad', by((s) => ({ out: { width: s.width, name: s.
 ok('undefined written as a word is bad', by((s) => ({ out: { css: `w${s.width}` }, gaps: [] })) === 'writes .css wundefined', by((s) => ({ out: { css: `w${s.width}` }, gaps: [] })));
 const fails = (say) => by((s) => { if (s.width === undefined) throw new Error(say); return { out: { a: 1 }, gaps: [] }; });
 ok('a failure that names the field is a gap said; one that does not is bad', fails('no width stated') === '' && /does not name it/.test(fails('Cannot read properties of undefined')), fails('x'));
+const deep = { a: { name: 'x' } }, crash = judge((s) => ({ out: { n: s.a.name.length }, gaps: [] }), deep, ['a']);
+ok('a crash that happens to hold the field\'s name is no gap named', judge((s) => ({ out: { n: s.name.length }, gaps: [] }), { name: 'x' }, ['name']) !== '' && crash !== '' && judge((s) => { if (!s.name) fs.readFileSync('/no/name'); return { out: 1, gaps: [] }; }, { name: 'x' }, ['name']) !== '', crash);
+ok('a name inside another word of the failure is not the field\'s', fails('no widths-list') !== '' && fails('layer.width: none stated') === '');
 ok('the source handed in is left as it was', JSON.stringify(source) === '{"width":8,"name":"x"}', source);
 
 // one of the tree's own converters, in two copies: a default planted in one is one more

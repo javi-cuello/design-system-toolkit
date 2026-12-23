@@ -54,9 +54,14 @@ function valuesOf(out, at = '', into = new Map()) {
 const more = (before, after) => [...after].filter(([k, n]) => n > (before.get(k) || 0)).map(([k]) => k.trim());
 export const grown = (before, after) => more(valuesOf(before), valuesOf(after));
 
+/* Whether a converter that threw said which field it missed: an error it made itself, the field's name a word of it. A
+   crash of the language or of node (a TypeError, a failed read) says nothing, whatever names its text holds. */
+const CRASHES = [TypeError, RangeError, ReferenceError, SyntaxError, URIError, EvalError];
+const saysMissing = (e, field) => !CRASHES.some((C) => e instanceof C) && !(e && e.code) && String(e && e.message).split(/[^\w$-]+/).includes(String(field));
+
 export function judge(convert, source, at, was = convert(structuredClone(source))) {
   let now;
-  try { now = convert(without(source, at)); } catch (e) { return String(e.message).includes(at.at(-1)) ? '' : `fails without it, and does not name it: ${String(e.message).split('\n')[0].slice(0, 100)}`; }
+  try { now = convert(without(source, at)); } catch (e) { return saysMissing(e, at.at(-1)) ? '' : `fails without it, and does not name it: ${String(e.message).split('\n')[0].slice(0, 100)}`; }
   const fresh = grown(was.out, now.out);
   return !fresh.length || grown(was.gaps, now.gaps).length ? '' : `writes ${fresh.slice(0, 3).join(', ')}${fresh.length > 3 ? ` and ${fresh.length - 3} more` : ''}`;
 }
