@@ -56,7 +56,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `scratch-repo.mjs` | a test's git repo |
 | `lock.mjs` | the one measuring lock, and a lock per key (a draw's Figma file) |
 | `fs-events.mjs` | which file-watch events say nothing new (macOS's late and self events) |
-| `worktree.mjs` | a worktree per piece of work |
+| `worktree.mjs` | worktrees, and their commits main lacks |
 | `land.mjs` | `bin/land`, the one way work reaches main |
 | `train.mjs` | `bin/train`, reviewed branches handed to bin/land |
 | `status.mjs` | `bin/status`: a staged plan's status tables and stage exits. Table 0 ranks stages, blockers and unblocks; table 3, count moves. `--due` lists reports a session owes. `--machines` lists stray `wip/*` branches |

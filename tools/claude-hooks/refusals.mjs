@@ -14,7 +14,7 @@ export const LEDGER = () => path.join(stateDir(), 'toolkit-refusals.jsonl');
 
 // which gate refused, read from the refusal's own words; one name per gate, 'other' for the rest
 const GATES = [
-  ['push-review', /^Not pushed/], ['plan', /planned before it is built/], ['appetite', /appetite/i],
+  ['push-review', /^Not pushed/], ['plan', /planned before it is built/], ['appetite', /appetite/i], ['unlanded', /commits of its own main lacks/],
   ['review-cap', /review cap|Root-cause round/i], ['root-cause', /root cause/i], ['main', /main checkout|bin\/worktree|into main/i],
 ];
 // 300 characters: every refusal names its gate in its first sentence, which fits; reading less keeps a long brief's text out

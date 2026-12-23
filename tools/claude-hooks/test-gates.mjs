@@ -1830,6 +1830,39 @@ test('appetiteMs reads a duration after "appetite", a parenthesised label betwee
   assert.equal(appetiteMs('none'), null);
 });
 
+test('a front over its unlanded limit: an agent that builds, a workflow or a worktree is refused whatever the plan says, from an agent too; a review, an edit, a commit and the land go on (§D 28)', async () => {
+  const { remember, UNLANDED_MAX } = await import('../shared/worktree.mjs');
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gates-unlanded-')));
+  const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
+  const git = (dir, ...a) => spawnSync('git', ['-C', dir, ...a], { encoding: 'utf8', env });
+  const main = path.join(tmp, 'main'), pile = path.join(main, '.claude', 'worktrees', 'pile');
+  const s = session([user('build it')]);
+  try {
+    spawnSync('git', ['init', '-q', '-b', 'main', main]); fs.writeFileSync(path.join(main, '.gitignore'), '.claude/\n');
+    fs.mkdirSync(path.join(main, 'bin')); fs.writeFileSync(path.join(main, 'bin', 'land'), '#!/bin/sh\n');
+    git(main, 'add', '.'); git(main, 'commit', '-qm', 'base'); git(main, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+    git(main, 'worktree', 'add', '-q', '-b', 'worktree-pile', pile); remember(main, s.id, 'pile');
+    const add = (n) => { for (let i = 0; i < n; i++) { const f = `f${fs.readdirSync(pile).length}`; fs.writeFileSync(path.join(pile, f), f); git(pile, 'add', f); git(pile, 'commit', '-qm', f); } };
+    fs.writeFileSync(planPath(s.id), PLAN_TEXT.replace('## Goal\nx', '## Goal\nx\noutcome: land — the joint land') + '\n- pile — parked\nDeviation (2026-12-23): ruled\n');
+    const gate = (c) => String(planGate(s.id, s.file, [...REPOS, main], c, TOOLKIT));
+    const agent = (id, type) => ({ id, name: 'Agent', input: { description: type === 'Explore' ? 'Review the pile' : 'Build the parser', prompt: 'do it', subagent_type: type } });
+    const FULL = /^Front pile holds \d+ commits of its own main lacks, over \d+ \(§D 28\)[^\n]*bin\/land worktree-pile/;
+    add(UNLANDED_MAX);
+    assert.doesNotMatch(gate(agent('a0', 'general-purpose')), FULL, 'at the limit an agent starts');
+    add(1);
+    assert.match(gate(agent('a1', 'general-purpose')), FULL, 'one over it, none starts');
+    assert.match(String(planGate(s.id, s.file, [...REPOS, main], agent('a3', 'general-purpose'), TOOLKIT, true)), FULL, 'nor from an agent already running');
+    assert.match(gate({ id: 'w1', name: 'Workflow', input: { script: 'x' } }), FULL, 'nor a workflow of them');
+    assert.match(gate({ id: 'w2', name: 'Bash', input: { command: `git -C ${main} worktree add .claude/worktrees/more` } }), FULL, 'nor a worktree made by git itself');
+    for (const c of [`A=1 git -C ${main} worktree add .claude/worktrees/x`, `cd ${main} && git --git-dir=.git worktree add .claude/worktrees/x`, `git -C ${main} -c a=b worktree add .claude/worktrees/x`])
+      assert.match(gate({ id: 'w3', name: 'Bash', input: { command: c } }), FULL, c);
+    for (const c of [{ name: 'Workflow', input: { name: 'code-review' } }, agent('a2', 'Explore'), agent('a4', 'Plan'), agent('a5', 'web-fetch'), { name: 'Edit', input: { file_path: path.join(pile, 'f1'), old_string: 'a', new_string: 'b' } },
+      ...['git commit -m x', 'bin/land', 'bin/land worktree-pile'].map((command) => ({ name: 'Bash', input: { command } }))]) assert.doesNotMatch(gate(c), FULL, JSON.stringify(c));
+    const scratch = path.join(tmp, 'scratch'); spawnSync('git', ['init', '-q', scratch]);
+    assert.doesNotMatch(gate({ id: 'w4', name: 'Bash', input: { command: `git -C ${scratch} worktree add there` } }), FULL, 'a worktree of a scratch repo is no new front');
+  } finally { s.clean(); fs.rmSync(tmp, { recursive: true, force: true }); }
+});
+
 test('piece appetite: once its duration is spent, the plan gate refuses a new agent or worktree until the outcome says land or park; edits and a run already started go on (§D 28)', () => {
   assert.equal(appetiteMs('appetite: 3 hours, two review rounds'), 3 * 3600 * 1000, 'hours');
   assert.equal(appetiteMs('appetite: 45 min'), 45 * 60 * 1000, 'minutes');
@@ -1850,6 +1883,9 @@ test('piece appetite: once its duration is spent, the plan gate refuses a new ag
   assert.match(String(gate(agent)), /^Appetite spent: [^\n]*outcome:[^\n]*land or park \("outcome: park — fix: <approach>; reopens: <what frees it>"\)\.$/, 'a new agent past the appetite is refused, in one line');
   assert.match(String(gate(tree)), /^Appetite spent/, 'a new worktree too');
   assert.equal(gate(ed), null, 'an edit is never refused for the appetite');
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'appetite-')); spawnSync('git', ['init', '-q', scratch]);
+  assert.equal(gate({ id: 'wt2', name: 'Bash', input: { command: `git -C ${scratch} worktree add there` } }), null, 'nor a worktree of a scratch repo');
+  fs.rmSync(scratch, { recursive: true, force: true });
   assert.equal(gate({ id: 'run1', name: 'Agent', input: running.message.content[0].input }), null, 'a run already started is never refused');
   fs.writeFileSync(planPath(s.id), text('x\noutcome: split into two'));
   assert.match(String(gate(agent)), /^Appetite spent/, 'split settles nothing: land or park');

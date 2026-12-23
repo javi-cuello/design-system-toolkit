@@ -1013,9 +1013,19 @@ test('a front past its appetite, or a long lock wait, asks for a lesson once per
     assert.match((await slow()).map((s) => s.what).join('\n'), /front reader at 180 min/, 'its own commit dates it');
     git(main, ['worktree', 'remove', '--force', reader]);
     // the way out is named with the ask: land, park or remove
-    assert.match(fronts[0].what, /bin\/land[^]*parked[^]*git worktree remove/, 'the ask names the way out');
-    // the pass shares one budget: over it, it asks nothing that Stop
-    assert.deepEqual(await slowness('me', { repos: [main], plan: '', now, waits: [], budgetMs: 0 }), [], 'over the budget: quiet');
+    assert.match(fronts[0].what, /bin\/land worktree-old-front[^]*parked[^]*git worktree remove/, 'the ask names the way out');
+    // the pass shares one budget: past it, it says how many fronts it did not read, under one key a session (bdaeed5f: nine
+    // open fronts outran it, and that session heard nothing); a lock wait costs no git call and is still asked
+    const over = await slowness('me', { repos: [main], plan: '', now, waits: [{ session: 'me', pid: 1, at: now - 90 * 60e3, end: now }], budgetMs: 0 });
+    assert.match(over[0].what, /^2 of 2 open fronts not read \(out of time; 0 ms for all\): old-front, new-front, so neither their age nor their size is known$/, 'over the budget: said, never silent');
+    assert.deepEqual([over[0].key, over.length, over[1].what], [`lesson|slow|unread|${main}`, 2, 'a lock wait of 90 min, over 30 min']);
+    // (report a550033b) a front cut from another session's unlanded one cannot land first: it is told so
+    const onTheirs = path.join(main, '.claude', 'worktrees', 'on-theirs');
+    git(main, ['worktree', 'add', '-q', '-b', 'worktree-on-theirs', onTheirs, 'worktree-their-front']); remember(main, 'me', 'on-theirs');
+    git(onTheirs, ['commit', '-q', '--allow-empty', '-m', 'mine'], { GIT_AUTHOR_DATE: new Date(now - 3 * H).toISOString() });
+    const stacked = (await slow()).find((s) => /on-theirs/.test(s.what));
+    assert.match(stacked.what, /front on-theirs at 180 min[^]*it holds 1 commit that main lacks and no branch log of this session made, so land what main can take without them, or all of it where they are its own, mark it parked/, 'never told to land whole');
+    git(main, ['worktree', 'remove', '--force', onTheirs]);
     // a wait on the lock, from the lock's own ledger: this session's, over the default, ended or still waiting
     const waits = [{ session: 'me', pid: 1, at: now - 90 * 60e3, end: now - 60e3 }, { session: 'me', pid: 2, at: now - 5 * 60e3, end: null },
       { session: 'other', pid: 3, at: now - 3 * H, end: now }, { session: 'me', pid: 4, at: now - 45 * 60e3, end: null }];

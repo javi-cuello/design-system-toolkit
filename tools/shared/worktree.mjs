@@ -7,7 +7,8 @@
  * so a check in a worktree runs every step the main checkout runs instead of skipping the ones that need them.
  *
  *   node tools/shared/worktree.mjs <work>         create or find the worktree; prints its path
- *                                                  refused as a session's third front (fronts(), capRefusal())
+ *                                                  refused as a session's third front, or while a front of it
+ *                                                  holds over UNLANDED_MAX commits (capRefusal(), overFronts())
  *   node tools/shared/worktree.mjs --prepare [<dir>] [--link-only]   give a worktree however made (a harness's too)
  *                                                  the installs; bin/check runs it; nothing in the main checkout
  *
@@ -205,54 +206,100 @@ export function ensure(anyDir, work, base = 'origin/main') {
 /* The branch's commits origin/main does not hold by content (git cherry, so a commit bin/land cherry-picked under a new
    SHA counts as held), oldest first; merge commits left out. null when the commit is gone (branch deleted, gc). Two git
    calls whatever the count: the cherry, then one log for every commit's parents. */
-export function fresh(dir, sha, opts) { return freshCommits(dir, sha, opts)?.map((c) => c.sha) ?? null; }
-/* fresh's commits with their author time in ms: [{ sha, at }]. `deadline` (ms since the epoch) caps every git call at
-   3 s and at the time left, and a call past it throws, read as the commit gone (null). */
-function freshCommits(dir, sha, { deadline } = {}) {
-  const run = (...a) => {
-    if (deadline === undefined) return git(dir, ...a);
-    const left = Math.min(3000, deadline - Date.now());
-    if (left < 1) throw new Error('past the deadline');
-    return execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', timeout: left, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-  };
-  let plus; try { plus = run('cherry', 'origin/main', sha).split('\n').filter((l) => l.startsWith('+ ')).map((l) => l.slice(2)); } catch { return null; }
+export function fresh(dir, sha) {
+  let plus; try { plus = git(dir, 'cherry', 'origin/main', sha).split('\n').filter((l) => l.startsWith('+ ')).map((l) => l.slice(2)); } catch { return null; }
   if (!plus.length) return [];
-  let log; try { log = run('log', '--no-walk=unsorted', '--format=%H %at %P', ...plus); } catch { return null; }
-  const by = new Map(log.split('\n').map((l) => l.split(' ')).map(([h, at, ...p]) => [h, { sha: h, at: 1000 * Number(at), merge: p.length > 1 }]));
-  return plus.map((c) => by.get(c)).filter((c) => c && !c.merge).map(({ sha: s, at }) => ({ sha: s, at }));
+  try { const single = new Set(git(dir, 'log', '--no-walk=unsorted', '--no-merges', '--format=%H', ...plus).split('\n')); return plus.filter((c) => single.has(c)); } catch { return null; }
 }
 /* The record of which worktrees each session made or reopened: { session: [name, ...] }, in the common .git. */
 const sessionsFile = (main) => path.join(execFileSync('git', ['-C', main, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'pipe'] }).trim(), 'worktree-sessions.json');
 const made = (main) => { try { return JSON.parse(fs.readFileSync(sessionsFile(main), 'utf8')); } catch { return {}; } };
 
+/* What `session` holds that origin/main lacks, for each worktree of its record that `pick` takes: { name, branch, ahead,
+   own, first, base }, or { name, unread } with why git did not say.
+   A commit is known by its author time and subject, which a rebase and a cherry-pick keep. ahead: those of the branch
+   origin/main has none of. own: the ones of them a branch of this session made, by that branch's own log (git log -g
+   holds a line per commit made there, and other lines for a merge, a rebase or a cherry-pick). What no log says is
+   nobody's: it is never given to the session that happens to hold it.
+   first: the author time of the oldest made in this worktree, or null, so one made to read another front's code is not
+   that front's age (report d14b6029). base: how many no such log says, where the branch begins on one, so it cannot land
+   before them (report a550033b: one was told to); 0 where it has none, or merged them in later, which its own land carries.
+   A worktree's work is on the branch its folder is on and on the one it was made on: the fuller answers for it, so
+   moving the folder to a new branch, or a rebase under way, hides nothing. */
+function held(main, session, { pick, deadline } = {}) {
+  const run = (...a) => {
+    const left = deadline === undefined ? 30_000 : Math.min(3000, deadline - Date.now());
+    if (left < 1) throw new Error('out of time');
+    const out = execFileSync('git', ['-C', main, ...a], { encoding: 'utf8', timeout: left, maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    return out ? out.split('\n') : [];
+  };
+  const why = (s) => (deadline !== undefined && Date.now() >= deadline ? 'out of time' : s);
+  const record = made(main), names = (record[session] || []).filter((n) => !pick || pick(n));
+  if (!names.length) return [];
+  const root = path.join(fs.realpathSync(main), '.claude', 'worktrees'), makers = new Map();
+  let trees, refs, mine;
+  const refsOf = (name) => [...new Set([trees.get(path.join(root, name)), `refs/heads/worktree-${name}`])].filter((r) => r && (refs.has(r) || !r.startsWith('refs/')));
+  try {
+    trees = new Map(run('worktree', 'list', '--porcelain').join('\n').split('\n\n').map((w) => [/^worktree (.*)$/m.exec(w)?.[1], /^branch (.*)$/m.exec(w)?.[1] || /^HEAD (.*)$/m.exec(w)?.[1]]));
+    refs = new Set(run('for-each-ref', '--format=%(refname)', 'refs/heads'));
+    mine = new Set((record[session] || []).flatMap(refsOf));
+    const logged = [...mine].filter((r) => refs.has(r));
+    // a commit → the branches of this session it was made on
+    if (logged.length) for (const l of run('log', '-g', '--format=%gD%x00%gs%x00%at %s', ...logged, '--')) {
+      const [at, did, key] = l.split('\0');
+      if (/^commit(?: \((?:initial|amend)\))?:/.test(did)) makers.set(key, (makers.get(key) || new Set()).add(at.slice(0, at.lastIndexOf('@{'))));
+    }
+  } catch { return names.map((name) => ({ name, unread: why('git did not list its worktrees or their branch logs') })); }
+  const read = (name, ref) => {
+    const all = run('log', '--reverse', '--topo-order', '--format=%H%x00%P%x00%at %s', `origin/main..${ref}`, '--').map((l) => l.split('\0')).map(([sha, up, key]) => ({ sha, up: up.split(' '), key }));
+    // (all of main's since the oldest of them was written: a branch main was merged into holds the landed copy too)
+    const landed = new Set(all.length ? run('log', '--format=%at %s', `--since=${Math.min(...all.map((c) => parseInt(c.key, 10)))}`, 'origin/main', '--') : []);
+    const lacks = all.filter((c) => !c.up[1] && !landed.has(c.key)), own = lacks.filter((c) => makers.has(c.key)).length;
+    // (begins on: the oldest commit of its own line, first parent by first parent, so a merged branch's are left out)
+    const at = new Map(all.map((c) => [c.sha, c])); let start;
+    for (let c = all.at(-1); c; c = at.get(c.up[0])) if (lacks.includes(c)) start = c;
+    const here = refsOf(name), first = lacks.filter((c) => here.some((r) => makers.get(c.key)?.has(r))).map((c) => parseInt(c.key, 10));
+    return { name, branch: /^refs\/heads\/(.*)/.exec(ref)?.[1] || null, ahead: lacks.length, own, first: first.length ? 1000 * Math.min(...first) : null, base: start && !makers.has(start.key) ? lacks.length - own : 0 };
+  };
+  // (the ones with the most commits made first: a budget that runs out has then met the pile)
+  const count = (name) => [...makers.values()].filter((on) => refsOf(name).some((r) => on.has(r))).length, size = new Map(names.map((n) => [n, count(n)]));
+  return names.sort((a, b) => size.get(b) - size.get(a)).flatMap((name) => {
+    try { return refsOf(name).map((ref) => read(name, ref)).sort((a, b) => b.own - a.own || b.ahead - a.ahead).slice(0, 1); } catch { return { name, unread: why('git cannot compare it with origin/main') }; }
+  });
+}
+const folderOf = (main, name) => fs.existsSync(path.join(main, '.claude', 'worktrees', name, '.git'));
+
 /* The fronts cap: at most two fronts run at once (ruled 2026-12-04, after four side fronts stalled the main one). A front
-   is a worktree `session` made (the record above: the repo keeps no other owner) whose branch holds commits origin/main
-   lacks by content, unless a line of the session's `plan` names it, then says "parked": parked work waits for a later stage. A
-   worktree with nothing committed yet, or all of it landed, is no front. `first` is when its own work began: the author
-   time of its oldest such commit no older worktree also holds, or null, so a worktree made to read another front's code
-   is not that front's age (report d14b6029). */
+   is a worktree `session` made (the record above: the repo keeps no other owner), its folder there, whose branch holds
+   commits origin/main lacks (held()), unless a line of the session's `plan` names it, then says "parked": parked
+   work waits for a later stage. A worktree with nothing committed yet, or all of it landed, is no front. One git did not
+   read, or not before `deadline`, is said, `unread`, never left out. */
 export function fronts(main, session, plan = '', { deadline } = {}) {
   // the name, then "parked" later on its line, not undone ("not", "no longer", "unparked")
   const parked = (name) => new RegExp(`(^|[^\\w-])${name}(?![\\w-]).*?(?<!\\bnot |\\bno longer |\\bun)\\bparked\\b`, 'im').test(plan);
-  return (made(main)[session] || []).filter((name) => fs.existsSync(path.join(main, '.claude', 'worktrees', name, '.git')) && !parked(name))
-    .map((name) => { const c = freshCommits(main, `refs/heads/worktree-${name}`, { deadline }) || []; return { name, ahead: c.length, first: ownFirst(main, name, c, { deadline }) }; })
-    .filter((f) => f.ahead > 0);
+  return held(main, session, { pick: (name) => folderOf(main, name) && !parked(name), deadline }).filter((f) => f.unread || f.ahead > 0);
 }
-function ownFirst(main, name, commits, { deadline } = {}) {
-  if (!commits.length) return null;
-  const root = path.join(main, '.claude', 'worktrees'), born = (n) => { try { return fs.statSync(path.join(root, n)).birthtimeMs; } catch { return Infinity; } };
-  const mine = born(name), older = fs.readdirSync(root).filter((n) => n !== name && born(n) < mine && fs.existsSync(path.join(root, n, '.git')));
-  if (!older.length) return commits[0].at;
-  const timeout = deadline === undefined ? 3000 : Math.min(3000, deadline - Date.now());
-  if (timeout < 1) return null;
-  // (a folder whose branch is named otherwise names no ref here: --ignore-missing passes it over)
-  let own; try { own = new Set(execFileSync('git', ['-C', main, 'rev-list', '--ignore-missing', `refs/heads/worktree-${name}`, '--not', 'origin/main', ...older.map((n) => `refs/heads/worktree-${n}`)], { encoding: 'utf8', timeout, stdio: ['ignore', 'pipe', 'ignore'] }).split('\n')); } catch { return null; }
-  return commits.find((c) => own.has(c.sha))?.at ?? null;
-}
+/* The most commits a branch may hold unlanded before its session starts anything new: over 454 lands in the 14 days
+   before 2026-12-23 the median held 2, the 99th percentile 29, and lands over 30 went red or met a conflict in 63% of
+   tries against 26% at 1 to 5. */
+export const UNLANDED_MAX = 30;
+/* The branches of `session` over UNLANDED_MAX commits of its own (held()), fullest first. Its folder removed, a branch
+   still counts: only a land, or the branch deleted, ends it. No line in a plan lifts it, "parked" and a Deviation included
+   (report bdaeed5f: a branch held 398 with each of those passes written). One git did not read refuses nothing; the Stop
+   hook says it while its folder is there and no line parks it (loose-ends.mjs slowness). Asked only where new work starts, so a commit, an edit or a land never waits. */
+export const overFronts = (main, session) => held(main, session).filter((f) => f.own > UNLANDED_MAX).sort((a, b) => b.own - a.own);
+/* How a front lands: whole, or, begun on commits made elsewhere, what main can take without them. */
+export const landWay = ({ branch, base }) => (base ? `it holds ${base} commit${base === 1 ? '' : 's'} that main lacks and no branch log of this session made, so land what main can take without them, or all of it where they are its own` : `land it (bin/land${branch ? ` ${branch}` : ' from its folder'})`);
+export const overSaid = (f) => `Front ${f.name} holds ${f.own} commits of its own main lacks, over ${UNLANDED_MAX} (§D 28): no new building agent, workflow or worktree until it lands. `
+  + `The way out: ${landWay(f)}${f.base ? '' : `, or its first part alone (git branch ${f.name}-1 <commit>, then bin/land ${f.name}-1)`}. Edits, commits and reviews go on.`;
 /* Why `name` may not start as a third front, or null. A line `Deviation (<today>): <why>` in the plan lets it through for
    that day only, so one old line never lifts the cap for good. Reopening an open front is never refused. */
 export function capRefusal(main, session, name, plan, today, planFile) {
-  const open = fronts(main, session, plan);
+  // (one whose folder is there goes on, whoever made it, and so does a pile itself, its folder made again to land it)
+  const over = folderOf(main, name) ? [] : overFronts(main, session);
+  if (over.length && !over.some((f) => f.name === name)) return overSaid(over[0]);
+  // (one git did not read is no front to refuse on: the Stop hook says it)
+  const open = fronts(main, session, plan).filter((f) => !f.unread);
   if (open.length < 2 || open.some((f) => f.name === name)) return null;
   if (new RegExp(`^\\W*Deviation \\(${today}\\):\\s*\\S`, 'm').test(plan)) return null;
   return `${name} would be a third front; open: ${open.map((f) => `${f.name} (${f.ahead} commit${f.ahead === 1 ? '' : 's'})`).join(', ')}. `
@@ -265,10 +312,13 @@ export async function claimedBy(main, name, me) {
   const { sessionName } = await import('./lock.mjs');
   return Object.entries(all).filter(([id, names]) => id !== me && names.includes(name)).map(([id]) => sessionName(id, process.env.TOOLKIT_SESSIONS_DIR || undefined)).filter((n) => !n.endsWith('(not running)'));
 }
-/* Which worktrees a session made, so the gate can name them when the session comes back to the main checkout. */
-export function remember(main, session, name) {
+/* Which worktrees a session made, so the gate can name them when the session comes back to the main checkout. One reopened
+   after its session ended is the new one's alone: two on record would each answer for the other's commits. `join`: both
+   work in it, and both answer. */
+export function remember(main, session, name, { join = false } = {}) {
   if (!session) return;
   const file = sessionsFile(main), all = made(main);
+  if (!join) for (const id of Object.keys(all)) all[id] = all[id].filter((n) => n !== name);
   all[session] = [...new Set([...(all[session] || []), name])];
   const tmp = `${file}.${process.pid}`;
   fs.writeFileSync(tmp, JSON.stringify(all)); fs.renameSync(tmp, file);
@@ -338,6 +388,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       const no = capRefusal(main, me, slug(work), text, today, plan);
       if (no) { console.error(no); process.exit(1); }
     }
-    const dir = ensure(from, work); remember(main, me, slug(work)); console.log(dir);
+    const dir = ensure(from, work); remember(main, me, slug(work), { join: others.length > 0 }); console.log(dir);
   } catch (e) { console.error(String(e.stderr || e.message).trim()); process.exit(1); }
 }

@@ -579,24 +579,28 @@ export const crossing = (age, ms) => { const k = Math.floor(age / ms); return k 
    every member's key kept (`keys`): a wait asked about once is not asked again when an earlier one comes to light:
    commands queued at once wait on one cause (report fb42dd51). → [{ key, what }]; the Stop hook asks for a
    lesson on each as on a failure (stopCheck). `plan` defaults to the session's plan file. It runs at every Stop: its
-   git calls share one budget (`budgetMs`), each capped at 3 s, and a pass over it says nothing that Stop. */
+   git calls share one budget (`budgetMs`), each capped at 3 s; past it, what was read is said, and once a session how
+   many fronts were not (silent before 2026-12-23: a session with nine open fronts never heard of one). */
 export async function slowness(session, { repos = [], plan, now = Date.now(), waits, budgetMs = SLOW.budgetMs } = {}) {
   if (!session) return [];
   const deadline = Date.now() + budgetMs;
   if (plan === undefined) { try { plan = fs.readFileSync((await import('./state-dir.mjs')).planPath(session), 'utf8'); } catch { plan = ''; } }
-  const { fronts } = await import('../shared/worktree.mjs');
+  const { fronts, landWay } = await import('../shared/worktree.mjs');
   const out = [];
   for (const main of new Set(repos)) {
     let open = []; try { open = fronts(main, session, plan, { deadline }); } catch { /* not a repo */ }
+    const unread = open.filter((f) => f.unread), causes = [...new Set(unread.map((f) => f.unread))].join('; ');
+    if (unread.length) out.push({ key: `lesson|slow|unread|${main}`, what: `${unread.length} of ${open.length} open fronts not read (${causes}; ${budgetMs} ms for all): ${unread.map((f) => f.name).join(', ')}, so neither their age nor their size is known` });
     for (const f of open) {
+      if (f.unread) continue;
       let born = null; try { born = fs.statSync(path.join(main, '.claude', 'worktrees', f.name)).birthtimeMs || null; } catch { /* gone */ }
       const times = [born, f.first].filter((t) => Number.isFinite(t) && t > 0);
       if (!times.length) continue;
       const start = Math.min(...times), ms = frontAppetiteMs(plan, f.name), k = crossing(now - start, ms);
-      if (k) out.push({ key: `lesson|slow|front|${main}|${f.name}|${ms}|${k}`, what: `front ${f.name} at ${Math.round((now - start) / MIN)} min, past its appetite of ${Math.round(ms / MIN)} min; land it (bin/land), mark it parked on its line in the plan, or remove the worktree (git worktree remove)` });
+      if (!k) continue;
+      out.push({ key: `lesson|slow|front|${main}|${f.name}|${ms}|${k}`, what: `front ${f.name} at ${Math.round((now - start) / MIN)} min, past its appetite of ${Math.round(ms / MIN)} min; ${landWay(f)}, mark it parked on its line in the plan, or remove the worktree (git worktree remove)` });
     }
   }
-  if (Date.now() > deadline) return [];
   if (!waits) { try { waits = (await import('../shared/lock.mjs')).lockWaits(); } catch { waits = []; } }
   const spans = [], long = waits.filter((x) => x.session === session).map((w) => ({ at: w.at, end: w.end ?? now, live: !w.end })).filter((w) => w.end - w.at > SLOW.waitMin * MIN);
   for (const w of long.sort((a, b) => a.at - b.at)) {

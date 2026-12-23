@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.130.0 (2026-12-23): §D 28: a session whose branch holds over 30 commits of its own that main lacks starts no new building agent, workflow or worktree until it lands, and no line in its plan lifts that.
 - 2.129.1 (2026-12-23): §D 15 names the one shape a translator's output holds its gaps in, `unstated`; its check also finds scripts named `generate-*` or `*-to-*`, and TypeScript ones.
 - 2.129.0 (2026-12-23): §D 28: at a stage's exit, "met" needs every number of its letter at 0, and a test that is the letter's own or the diff's; §D 0: an item only a changed counter lets go needs a dated reason.
 - 2.128.0 (2026-12-23): §D 0: `I2` says what is enforced: a call sent as a read passes only where its code is shown to write nothing, and one whose caller says what it leaves is sent, and printed, unheld to its words.

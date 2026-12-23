@@ -30,6 +30,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { written, asksBackground, backgroundId, backgroundEnds, hasTranscript, transcriptBlocks } from './stop-items.mjs';
 import { realPath, expandHome } from '../shared/real-path.mjs';
+import { overFronts, overSaid } from '../shared/worktree.mjs';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { rulesOf, citations } from '../toolkit-check/rules.mjs';
@@ -1269,15 +1270,21 @@ function intoMain(st, call, cwd, repos, session) {
    one per piece of work where the sweep looks, and bin/land batches several branches into one check. A subagent's
    isolation worktree is made by Claude Code, never by a shell call, so a subagent's call is held the same way.
    TOOLKIT_WORKTREES=off turns it off. */
-const WT_ADD = /(?:^|[\n;&|(]\s*)(?:\w+=\S*\s+)*git(?:\s+-C\s+(\S+)|\s+-c\s+\S+|\s+--no-pager)*\s+worktree\s+add\b([^\n;&|]*)/;
-function strayWorktree(call, cwd, repos, sub) {
-  if (process.env.TOOLKIT_WORKTREES === 'off' || call.name !== 'Bash') return null;
+const WT_ADD = /(?:^|[\n;&|({]\s*)(?:\w+=\S*\s+)*git((?:\s+-[Cc]\s+\S+|\s+--(?:git-dir|work-tree)\s+\S+|\s+--[\w-]+(?:=\S+)?)*)\s+worktree\s+add\b([^\n;&|]*)/;
+/* Where a shell call's `git worktree add` runs: { m, at, home }, home the main checkout, if one with bin/land. */
+function addsWorktree(call, cwd, repos) {
+  if (call.name !== 'Bash') return null;
   const bare = bareShell(call.input?.command || ''), m = bare.match(WT_ADD);
   if (!m) return null;
-  const d = shellDir(bare, cwd, m.index), at = m[1] ? path.resolve(d, expandHome(m[1])) : d;
+  const d = shellDir(bare, cwd, m.index), to = /\s-C\s+(\S+)/.exec(m[1])?.[1], at = to ? path.resolve(d, expandHome(to)) : d;
   const w = where(at, repos);
   const home = w && (w.worktree ? w.repo.replace(/\/\.claude\/worktrees\/[^/]+$/, '') : w.repo);
-  if (!home || !fs.existsSync(path.join(home, 'bin', 'land'))) return null;
+  return home && fs.existsSync(path.join(home, 'bin', 'land')) ? { m, at, home } : null;
+}
+function strayWorktree(call, cwd, repos) {
+  const add = process.env.TOOLKIT_WORKTREES === 'off' ? null : addsWorktree(call, cwd, repos);
+  if (!add) return null;
+  const { m, at, home } = add;
   // the folder: the first argument that is neither an option nor an option's value, read from the command as written
   // (the bare form blanks quoted text, and a quoted path is still a path)
   const raw = String(call.input?.command || '').match(WT_ADD);
@@ -1341,14 +1348,20 @@ function planGateRun(session, transcript, repos, call, cwd, sub) {
   }
   const plan = planPath(session);
   advance(session, transcript, repos, st);
-  const away = intoMain(st, call, cwd, repos, session) || strayWorktree(call, cwd, repos, sub);
+  const away = intoMain(st, call, cwd, repos, session) || strayWorktree(call, cwd, repos);
   if (away) { if (call.id) { st.denied.push(call.id); delete st.pre[call.id]; } save(session, st); return away; }
   const planText = fs.existsSync(plan) ? fs.readFileSync(plan, 'utf8') : null;
   // a piece past its appetite starts no new run (an agent, a worktree) until its plan says land or park (§D 28)
   // a run already started (counted, reviewing, in a round) is judged again only when the hook sees it twice: never refused
   const begun = call.id && (st.counted[call.id] || st.reviewing.some((r) => r.id === call.id) || Object.values(st.rounds).some((r) => r.ids.includes(call.id)));
   const spent = !sub && planText !== null ? appetiteSpent(planText, plan) : '';
-  if (spent && !begun && spawns(call)) { if (call.id) { st.denied.push(call.id); delete st.pre[call.id]; } save(session, st); return spent; }
+  // (a worktree made by hand counts where it is made: one in a scratch repo is no new run here)
+  const starts = !begun && (!madeByHand(call) || addsWorktree(call, cwd, repos));
+  if (spent && starts && spawns(call)) { if (call.id) { st.denied.push(call.id); delete st.pre[call.id]; } save(session, st); return spent; }
+  // a branch holding too many unlanded commits: nothing that builds starts until it lands (§D 28, report bdaeed5f), from an
+  // agent of this session too. bin/worktree refuses its own (capRefusal), which alone knows a folder it reopens
+  const full = starts && builds(call) ? repos.map((r) => overFronts(r, session)[0]).find(Boolean) : null;
+  if (full) { if (call.id) { st.denied.push(call.id); delete st.pre[call.id]; } save(session, st); return overSaid(full); }
   // a third review of one tree waits for its root cause and its class (the call may be in the transcript already, judged the same way)
   if (!sub && isReview(call)) {
     const was = call.id && st.held[call.id];
@@ -1572,9 +1585,14 @@ export const APPETITE = /^\W*appetite\W*:[ \t*_`"(-]*[a-z0-9]/im;
 // an outcome that settles a piece past its appetite or its review cap: it lands or it parks, never extended (§D 28)
 export const SETTLED = outcomeOf('land|landed');
 const LANDED = /^\W*outcome\W*:[ \t*_`"]*land(?:ed)?(?![-\w])/im;
-// a call that starts a new run: an agent, or a worktree made with bin/worktree
+// a call that starts a new run: an agent, a workflow of them, or a worktree
 const WORKTREE_RUN = /(^|[\n;&|(]\s*)(?:[^\s;&|()]*\/)?bin\/worktree(?![\w.-])/;
-const spawns = (c) => c.name === 'Agent' || c.name === 'Task' || (c.name === 'Bash' && WORKTREE_RUN.test(bareShell(c.input?.command || '')));
+const AGENTS = new Set(['Agent', 'Task', 'Workflow']);
+const madeByHand = (c) => c.name === 'Bash' && WT_ADD.test(bareShell(c.input?.command || ''));
+const spawns = (c) => AGENTS.has(c.name) || madeByHand(c) || (c.name === 'Bash' && WORKTREE_RUN.test(bareShell(c.input?.command || '')));
+// of those, the ones that build: an agent of a kind that writes no file (Claude Code's own list) reads, reviews or looks up
+const READERS = new Set(['Explore', 'Plan', 'claude-code-guide', 'web-fetch']);
+const builds = (c) => madeByHand(c) || (AGENTS.has(c.name) && !READERS.has(c.input?.subagent_type) && !isReview(c));
 /* Piece appetite (§D 28): once the Budget's appetite duration is spent, timed from the piece's start record
    (stages.mjs pieceStart), the piece starts no new run until its Goal's outcome says land or park; a run already
    started and every edit go on, so the work in hand finishes. '' while within it, settled, done or untimed. */

@@ -155,6 +155,76 @@ prepare(process.argv[2], (cwd) => { fs.appendFileSync(${JSON.stringify(log)}, 's
   ok('the name, then parked, exempts it', !fronts(main, 'cap', '- front-c (old session): S4 — parked until S4\n').some((f) => f.name === 'front-c'));
 }
 
+// (report bdaeed5f, 2026-12-23: a branch held 398 unlanded commits, a line in the plan passing each control) over
+// UNLANDED_MAX commits of its own, a session starts nothing new until it lands, whatever its plan says
+{
+  const { capRefusal, overFronts, overSaid, fronts, UNLANDED_MAX } = await import('./worktree.mjs');
+  const at = (w) => path.join(main, '.claude', 'worktrees', w), commit = (d, f) => { fs.writeFileSync(path.join(d, f), f); git(d, 'add', f); git(d, 'commit', '-qm', f); };
+  const from = (session, w, base) => { git(main, 'worktree', 'add', '-q', '-b', `worktree-${w}`, at(w), base); remember(main, session, w); return at(w); };
+  const overFront = (m, session) => overFronts(m, session)[0] ?? null;
+  const plan = '- pile — parked until the joint land\nDeviation (2026-12-23): ruled\noutcome: land — one land for all\n';
+  const ask = (name) => capRefusal(main, 'full', name, plan, '2026-12-23', '/plan.md');
+  const pile = from('full', 'pile', 'origin/main');
+  for (let i = 0; i < UNLANDED_MAX; i++) commit(pile, `p${i}.txt`);
+  ok('a front at the limit: new work starts', overFront(main, 'full') === null && ask('next-piece') === null);
+  commit(pile, 'last.txt');
+  ok('one commit over it: none starts, though the plan says parked, Deviation and outcome: land', ask('next-piece') === overSaid({ name: 'pile', branch: 'worktree-pile', own: UNLANDED_MAX + 1, base: 0 }));
+  ok('the refusal names the land and its first part', /bin\/land worktree-pile\b.*git branch pile-1 <commit>, then bin\/land pile-1/.test(ask('next-piece')));
+  ok('the full front itself is reopened', ask('pile') === null);
+  git(main, 'worktree', 'add', '-q', '--detach', at('handed-over'), 'origin/main');
+  ok('a folder already there is reopened, whoever made it', ask('handed-over') === null);
+  git(main, 'worktree', 'remove', '--force', at('handed-over'));
+  git(pile, 'branch', '-m', 'renamed'); ok('its branch renamed, it still counts, and lands by its new name', overFront(main, 'full').own === UNLANDED_MAX + 1 && /\(bin\/land renamed\)/.test(ask('next-piece'))); git(pile, 'branch', '-m', 'worktree-pile');
+  git(pile, 'checkout', '-q', '-b', 'next', 'origin/main'); ok('its folder moved to a new branch, the one it left still counts', overFront(main, 'full')?.own === UNLANDED_MAX + 1);
+  git(pile, 'checkout', '-q', '--detach'); ok('nor does a folder on no branch hide it', overFront(main, 'full')?.own === UNLANDED_MAX + 1);
+  git(pile, 'checkout', '-q', 'worktree-pile'); git(main, 'branch', '-qD', 'next');
+  ok('another session starts its own work', overFront(main, 'someone') === null && overFront(main, '') === null);
+  const joined = from('full', 'joined', 'worktree-pile'); commit(joined, 'j.txt');
+  ok('a branch grown from another of the session counts both', overFront(main, 'full').name === 'joined' && overFront(main, 'full').own === UNLANDED_MAX + 2);
+  const stacked = from('guest', 'stacked', 'worktree-joined'); commit(stacked, 'own.txt');
+  // (another committer date, so every rebased commit takes a new SHA)
+  execFileSync('git', ['-C', stacked, 'rebase', '-q', '--force-rebase', 'origin/main'], { env: { ...env, GIT_COMMITTER_DATE: '2030-01-01T00:00:00Z' } });
+  ok('a front stacked on the pile of another session, rebased, answers for its own commits only', !git(main, 'rev-list', 'worktree-joined').includes(git(stacked, 'rev-parse', 'HEAD~1')) && fronts(main, 'guest')[0].ahead === UNLANDED_MAX + 3 && overFront(main, 'guest') === null);
+  ok('and counts the ones it waits on', fronts(main, 'guest')[0].base === UNLANDED_MAX + 2);
+  // the maker's branch log gone (expired, or its branch deleted or remade): its commits are not given to who holds them
+  { const log = path.join(main, '.git', 'logs', 'refs', 'heads'), kept = ['worktree-joined', 'worktree-pile'].map((b) => [path.join(log, b), fs.readFileSync(path.join(log, b))]);
+    for (const [f] of kept) fs.rmSync(f);
+    ok('with no log to say who made them, commits count for nobody', overFront(main, 'guest') === null && fronts(main, 'guest')[0].own === 1);
+    for (const [f, was] of kept) fs.writeFileSync(f, was); }
+  ok('a front on its own has no base', fronts(main, 'full').every((f) => f.base === 0));
+  for (let i = 0; i < UNLANDED_MAX; i++) commit(stacked, `s${i}.txt`);
+  ok('over the limit on the pile of another, it is told its base, never to land whole', /holds 31 commits of its own.*it holds 32 commits that main lacks and no branch log of this session made, so land what main can take without them/.test(overSaid(overFront(main, 'guest'))) && !overSaid(overFront(main, 'guest')).includes('bin/land worktree-stacked,'));
+  // an older worktree of another session merges the pile: it is still the pile of the one who made it
+  const early = from('early', 'early', 'origin/main'); commit(early, 'e.txt'); git(early, 'merge', '-q', '--no-edit', 'worktree-pile');
+  { const f = fronts(main, 'early')[0]; ok('a pile merged into another front counts for its maker alone', f.ahead === UNLANDED_MAX + 2 && f.own === 1 && overFront(main, 'early') === null && fronts(main, 'full').find((x) => x.name === 'pile').own === UNLANDED_MAX + 1);
+    ok('and is no base: that front did not begin on it', f.base === 0); }
+  // another session takes the pile by a fast-forward: still its maker's, and nothing the taker is refused for
+  const taker = from('taker', 'taker', 'origin/main'); git(taker, 'merge', '-q', '--ff-only', 'worktree-pile');
+  ok('a pile taken by a fast-forward counts for its maker alone', overFront(main, 'taker') === null && fronts(main, 'taker')[0].own === 0 && overFront(main, 'full').own > UNLANDED_MAX);
+  git(main, 'worktree', 'remove', '--force', taker);
+  // of two piles, the smaller one, its folder gone, is made again to land it
+  git(main, 'worktree', 'remove', '--force', pile);
+  ok('the smaller of two full fronts is reopened too', overFront(main, 'full').name === 'joined' && ask('pile') === null && ask('next-piece') !== null);
+  git(main, 'worktree', 'add', '-q', pile, 'worktree-pile');
+  // reopened by a new session once its own has ended, a front is on one record; shared (--join), on both
+  remember(main, 'heir', 'pile'); ok('a front reopened by another session is that one to answer for', overFront(main, 'heir').name === 'pile' && !fronts(main, 'full').some((f) => f.name === 'pile'));
+  remember(main, 'full', 'pile', { join: true }); ok('one shared is on both records', [fronts(main, 'full'), fronts(main, 'heir')].every((l) => l.some((f) => f.name === 'pile')));
+  git(main, 'worktree', 'remove', '--force', early); git(main, 'worktree', 'remove', '--force', joined); git(main, 'branch', '-qD', 'worktree-joined');
+  git(main, 'worktree', 'remove', '--force', pile);
+  ok('its folder removed and its branch kept, nothing has landed: still refused, all but the folder it lands from', ask('next-piece') === overSaid({ name: 'pile', branch: 'worktree-pile', own: UNLANDED_MAX + 1, base: 0 }) && ask('pile') === null);
+  git(main, 'worktree', 'add', '-q', pile, 'worktree-pile');
+  { const base = git(main, 'rev-parse', 'origin/main'); git(main, 'update-ref', '-d', 'refs/remotes/origin/main');
+    ok('no origin/main to compare with: each front is said unread, with why, and refuses nothing', overFront(main, 'full') === null && fronts(main, 'full')[0].unread === 'git cannot compare it with origin/main');
+    for (const w of ['pile', 'stacked', 'early']) remember(main, 'blank', w, { join: true });
+    ok('nor do unread fronts count to the most a session may have open', capRefusal(main, 'blank', 'x', '', '2026-12-23', '/plan.md') === null);
+    git(main, 'update-ref', 'refs/remotes/origin/main', base); }
+  // its first part lands as bin/land lands it, cherry-picked under a new SHA
+  git(main, 'fetch', '-q', 'origin'); git(main, 'cherry-pick', git(pile, 'rev-list', '--reverse', 'origin/main..HEAD').split('\n')[0]); git(main, 'push', '-q', 'origin', 'main'); git(main, 'fetch', '-q', 'origin');
+  ok('its first part landed, new work starts again', ask('next-piece') === null);
+  git(pile, 'merge', '-q', '--no-edit', 'origin/main'); ok('main merged into it afterwards, the landed part still counts as landed', ask('next-piece') === null && fronts(main, 'full').find((f) => f.name === 'pile').own === UNLANDED_MAX);
+  for (const w of [pile, stacked]) git(main, 'worktree', 'remove', '--force', w);
+}
+
 // a git worktree command is no name for work: `list` made a worktree called list (2026-12-22)
 { const run = (w) => spawnSync(process.execPath, [path.join(HERE, 'worktree.mjs'), w], { encoding: 'utf8', cwd: main, env: { ...env, CLAUDE_CODE_SESSION_ID: '' } });
   for (const w of ['list', 'Remove']) { const r = run(w); ok(`bin/worktree ${w} is refused, the git command named`, r.status === 2 && r.stderr.includes(`git worktree ${w.toLowerCase()}`) && r.stdout === ''); } }
