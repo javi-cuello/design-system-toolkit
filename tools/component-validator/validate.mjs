@@ -597,7 +597,8 @@ const TARGETS = {
     { node: (n, a, add, c) => {
         if (n.type !== 'TEXT') return;
         const ratio = typeof n.lineHeightRatio === 'number' ? n.lineHeightRatio : NaN;
-        if (!Number.isFinite(ratio) || ratio >= 1.2) return;
+        // Six digits are all a 32-bit float keeps of a decimal, and Figma's numbers are such floats: 16.8 over 14 reads 1.19999994.
+        if (!Number.isFinite(ratio) || Number(ratio.toPrecision(6)) >= 1.2) return;
         if (!/input|field|select|dropdown|combo|search|textarea|nudger|stepper|picker|editor/i.test(c.name)) return;
         // The style is named because the fix is in the style, not the layer:
         // one 115% label style produced 73 findings on one library, and a
