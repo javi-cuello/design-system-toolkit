@@ -141,6 +141,9 @@ export const FIELDS = [
   { spec: 'listSpacing, listType', contract: 'listSpacing (left out where listType is NONE)', rest: 'style.listSpacing, lineTypes', how: 'value' },
   { spec: 'instanceOf, instanceOfKey, instanceOfId', contract: 'component, key', rest: 'componentId; components/componentSets maps', how: 'value' },
   { spec: 'props (instance)', contract: 'with', rest: 'componentProperties', how: 'value' },
+  { spec: 'swaps', contract: 'withKeys', rest: 'componentProperties (INSTANCE_SWAP); components/componentSets maps', how: 'value' },
+  { spec: 'exposed', contract: 'exposed', rest: 'isExposedInstance', how: 'value' },
+  { spec: 'id', rest: 'id', how: 'value' },
   { spec: 'overrides', rest: 'overrides', how: 'value' },
   { contract: 'swappedBy', rest: 'componentPropertyReferences.mainComponent', how: 'value' },
   { spec: 'children', contract: 'parts', rest: 'children (visible; an instance\'s only where it has overrides)', how: 'value' },
@@ -151,6 +154,7 @@ export const REASONS = ['scope', 'not in the response', "the walk's own", 'named
 export const NOT_CHECKABLE = [
   { reason: 'scope', field: 'variable names (bindings, bound fills, strokes, gradient stops, effects; contract token names)', why: 'GET /v1/files/:key/variables needs file_variables:read (Enterprise); a node gives the variable id only, so bound-or-not is held, the name is not' },
   { reason: 'scope', field: 'modes (collection and mode names)', why: 'explicitVariableModes gives ids; their names need the variables endpoint' },
+  { reason: 'scope', field: 'collections (of a bound name)', why: 'a node gives the variable id only; which collection holds it needs the variables endpoint' },
   { reason: 'not in the response', field: 'paths, outline (vector)', why: 'REST gives fillGeometry, the filled outline, not the vector network paths the walk reads' },
   { reason: 'not in the response', field: 'the category and markdown of a note', why: 'REST\'s Annotation states a label and properties (developers.figma.com/docs/rest-api/file-property-types); the published typings leave AnnotationsTrait an empty object' },
   { reason: 'named otherwise', field: 'what a reaction points at where it is a layer, how long it takes', why: 'a layer\'s id is one file\'s own, and a component\'s is held where the response names it; REST states a duration in milliseconds (figma/rest-api-spec, SimpleTransition) and the plugin typings state no unit' },
@@ -375,6 +379,16 @@ function mainOf(ctx, n) {
 // a swap whose component the response does not name is not checkable
 export const UNNAMED = '@unnamed';
 const swapName = (ctx, id) => { const c = ctx.components[id]; if (!c) return UNNAMED; const s = c.componentSetId && ctx.componentSets[c.componentSetId]; return s ? s.name : c.name; };
+/* The component each instance swap of an instance holds, by the property's name, as the walk records it from 0.135.0 (its
+   `swaps`): its id, its key, and a variant's set's key and own name; UNNAMED where the response names no component of it. */
+function swapsOf(ctx, n) {
+  if (!since(ctx.walk, '0.135.0')) return null;
+  const all = Object.entries(n.componentProperties || {}).filter(([, p]) => p.type === 'INSTANCE_SWAP' && typeof p.value === 'string').map(([k, p]) => {
+    const c = ctx.components[p.value], s = c && c.componentSetId && ctx.componentSets[c.componentSetId];
+    return [bare(k), !c || (c.componentSetId && !s) ? UNNAMED : { id: p.value, ...(c.key && { key: c.key }), ...(s && { ...(s.key && { setKey: s.key }), variant: c.name }) }];
+  });
+  return all.length ? Object.fromEntries(all) : null;
+}
 /* What a pattern repeats or a reaction goes to, as the walk names it from 0.146.0: a component by its key, a variant by its
    set's and its own name; UNNAMED where the response names no component of that id (a layer's id is one file's own). */
 const goesTo = (ctx, id) => {
@@ -669,6 +683,9 @@ export function restWalk(n, ctx, depth = 0, parent = null, at, inInstance = fals
     if (m && m.key) o.instanceOfKey = m.key;
     if (m) o.instanceOfId = m.id;
     o.props = instanceProps(ctx, n);
+    const sw = swapsOf(ctx, n);
+    if (sw) o.swaps = sw;
+    if (n.isExposedInstance === true && since(ctx.walk, '0.93.0')) o.exposed = true;
     const ov = overridesOf(n, ctx.walk);
     if (ov.length && depth < 12) {
       // REST names a style override inheritFillStyleId where the plugin API says fillStyleId
@@ -694,7 +711,8 @@ function lineHeightOf(st) {
 /* The stored node's fields in the same terms: bound names as BOUND, a percent spacing or line height as px. */
 export function specOurs(s, figmaNode) {
   const o = { ...s };
-  delete o.children; delete o.paths; delete o.outline; delete o.notes; delete o.unrecorded;
+  delete o.children; delete o.notes;
+  for (const k of Object.keys(UNHELD.spec)) delete o[k];
   if (o.bindings) o.bindings = bindingsOurs(o.bindings);
   if (o.modes) o.modes = BOUND;
   // a turn the walk rounded to 0 is none, and its visual box the layer's own
@@ -758,16 +776,21 @@ function tally(component, against) {
 /* What REST states of a layer that the store's walk was too old to record: `a` as that walk's release reads it, `late` as the
    newest does. No row, since the store could not hold it, and said by name, so an old store never reads as agreeing. */
 const older = (t, a, late) => { for (const k of new Set([...Object.keys(a), ...Object.keys(late)])) if (!same(a[k], late[k])) t.skip(`${k}: stated by REST, not recorded by the store's older walk`); };
-/* What a stored layer or a contract's part holds that is compared with nothing, said by name (NOT_CHECKABLE's; a part's `order`
-   is not compared, its place in the tree being its parent's and its name's). */
-const UNHELD = { spec: ['paths', 'outline', 'unrecorded'], contract: ['order', 'paths', 'modes', 'canvas', 'shows', 'filled'] };
-const unheld = (t, side, x) => { for (const k of UNHELD[side]) if (x[k] !== undefined) t.skip(`${k}: compared with nothing`); };
+/* What a stored layer or a contract's part holds that no row compares, each with what is said of it (NOT_CHECKABLE's reasons):
+   the one list, which the two sides' readings leave out by (specOurs, partOurs) and every one left out is counted by. A
+   part's `parent` and `name` are what its layer is found by, so a wrong one is a part missing; its `order` is not compared;
+   `filled` is derive's word that an instance fills a slot. Which release of the walk reads a field (derive.cjs FACTS) does
+   not say this: it holds what the walk records, not what REST states. */
+const NOTHING = 'compared with nothing', ADDRESS = 'what the part\'s layer is found by';
+const UNHELD = { spec: { paths: NOTHING, outline: NOTHING, unrecorded: NOTHING, collections: NOTHING },
+  contract: { parent: ADDRESS, name: ADDRESS, order: NOTHING, paths: NOTHING, modes: NOTHING, collections: NOTHING, whileEmpty: NOTHING, canvas: NOTHING, shows: NOTHING, filled: NOTHING } };
+const unheld = (t, side, x) => { for (const [k, why] of Object.entries(UNHELD[side])) if (x[k] !== undefined) t.skip(`${k}: ${why}`); };
 /* The REST keys of a layer the oracle reads nowhere. A layer's REST JSON is read through `track`, which notes every key
    a comparison asks for; each key a layer carries that nothing asked for is skipped, counted by name (`REST key not
    read: k`), never passed over: a key Figma adds, or one FIELDS has no row for, shows in the report instead of
    vanishing. Keys listed here are Figma's own bookkeeping, no drawn fact. */
 export const REST_IGNORED = {
-  id: 'Figma\'s own id, which the layer is matched by name and place without',
+  id: 'Figma\'s own id: the layer is matched by name and place, and the store\'s own id is held to it (diffTree)',
   pluginData: 'a plugin\'s private notes, nothing drawn',
   sharedPluginData: 'plugins\' shared notes, nothing drawn',
   devStatus: 'Dev Mode\'s ready-for-dev mark, nothing drawn',
@@ -917,6 +940,8 @@ function diffTree(walked, stored, restRoot, t, ctx, latest = null) {
     unheld(t, 'spec', o);
     if (p === '$root') { delete a.name; delete b.name; }
     const n = rest.get(p); delete b.reactions;
+    // (its id, which the walk records from 0.135.0; a store with no walk stamped and none kept says nothing of it)
+    if (n && n.id !== undefined) { if ('id' in b || (walk && since(walk, '0.135.0'))) a.id = n.id; else t.skip(walk ? "id: stated by REST, not recorded by the store's older walk" : 'id: the store keeps none'); }
     if (n) { listed(t, variant, p, 'notes', n.annotations, o.notes, String(n.id).startsWith('I') || n.type === 'INSTANCE'); reacted(t, variant, p, n, o.reactions, ctx); }
     if (!('numberOfFixedChildren' in b) && a.numberOfFixedChildren && autoLaid(n)) { delete a.numberOfFixedChildren; t.skip(FLOW); }
     if (!('scrollBehavior' in b) && a.scrollBehavior && autoLaid(rest.get(parentPath(p)))) { delete a.scrollBehavior; t.skip(FLOW); }
@@ -936,7 +961,7 @@ function diffTree(walked, stored, restRoot, t, ctx, latest = null) {
       // how many layers an instance overrides (of the first eight, restOurs); the fields' names are REST's own, not checkable
       if (k === 'overrides' && Array.isArray(a[k]) && Array.isArray(b[k])) { t.check(variant, p, k, a[k].length, b[k].length); continue; }
       if (k === 'instanceOf' && typeof a[k] === 'string' && typeof b[k] === 'string') { t.check(variant, p, k, a[k], b[k], (x, y) => y === x || y.endsWith('/' + x)); continue; }
-      if (k === 'props') { const n = dropUnnamed(a[k], b[k]); if (n) t.skip('swap REST does not name', n); }
+      if (k === 'props' || k === 'swaps') { const [x, y, n] = dropUnnamed(a[k], b[k]); if (n) { a[k] = x; b[k] = y; t.skip('swap REST does not name', n); } }
       if (k === 'fills' || k === 'strokes' || k === 'effectLayers') { t.check(variant, p, k, ...unsaid(t, k, a[k], b[k])); continue; }
       t.check(variant, p, k, a[k], b[k]);
     }
@@ -1108,6 +1133,10 @@ export function restPart(n, parent, ctx, propIds, frame = parent, { turned = fal
     if (m) { e.component = m.owner; if (m.key) e.key = m.key; }
     const w = instanceProps(ctx, n);
     if (Object.keys(w).length) e.with = w;
+    // (by key, a variant's its set's, as derive states it; null for one with no key)
+    const sw = swapsOf(ctx, n);
+    if (sw) e.withKeys = Object.fromEntries(Object.entries(sw).map(([k, r]) => [k, r === UNNAMED ? r : r.setKey || r.key || null]));
+    if (n.isExposedInstance === true && since(ctx.walk, '0.93.0')) e.exposed = true;
     const swap = n.componentPropertyReferences && n.componentPropertyReferences.mainComponent;
     if (refId(propIds, swap)) e.swappedBy = refId(propIds, swap);
   }
@@ -1135,8 +1164,7 @@ const CLEARS = ['border', 'fillStyle', 'background', 'shadow', 'blend', 'targetA
 export function partOurs(e) {
   const o = {};
   for (const [k, v] of Object.entries(e)) {
-    // (`filled`: derive's word that an instance fills a slot, bookkeeping Figma's JSON holds no field for)
-    if (['parent', 'order', 'name', 'paths', 'modes', 'whileEmpty', 'canvas', 'shows', 'filled'].includes(k)) continue;
+    if (k in UNHELD.contract) continue;
     // what an instance clears (rules.mjs CLEARED), as said: none (fields)
     if (v === CLEARED && CLEARS.includes(k)) { o[k] = CLEARED; continue; }
     if (k === 'width' || k === 'height') o[k] = v === 'hug' || v === 'fill' ? v : num(v);
@@ -1558,7 +1586,7 @@ export function compareContract(component, rawNode, contract, ctx) {
       if (k === 'component' && typeof a[k] === 'string' && typeof b[k] === 'string') { t.check(vname, id, k, a[k], b[k], (x, y) => y === x || y.endsWith('/' + x) || y.endsWith(' / ' + x)); continue; }
       // a swap the property makes everywhere is the prop's `swaps`; `swappedBy` says one that holds in some variants
       if (k === 'swappedBy' && !b[k]) { const p = cprops[a[k]]; t.check(vname, id, k, a[k], p && (p.swaps || []).includes(id) ? a[k] : undefined); continue; }
-      if (k === 'with') { const n2 = dropUnnamed(a[k], b[k]); if (n2) t.skip('swap REST does not name', n2); }
+      if (k === 'with' || k === 'withKeys') { const [x, y, n2] = dropUnnamed(a[k], b[k]); if (n2) { a = { ...a, [k]: x }; b = { ...b, [k]: y }; t.skip('swap REST does not name', n2); } }
       if (loose.has(k)) { t.check(vname, id, k, a[k], b[k], (x, y) => same(x, y, 0.51)); continue; }
       if (k === 'background' || k === 'color' || k === 'shadow') { t.check(vname, id, k, ...unsaid(t, k, a[k], b[k])); continue; }
       t.check(vname, id, k, a[k], b[k]);
@@ -1696,7 +1724,7 @@ function whenOfProps(main, ip, given) {
   return when;
 }
 // a swap REST does not name is held by neither side; how many were dropped
-function dropUnnamed(a, b) { let n = 0; if (a && typeof a === 'object') for (const [k, v] of Object.entries(a)) if (v === UNNAMED) { n++; delete a[k]; if (b && typeof b === 'object') delete b[k]; } return n; }
+function dropUnnamed(a, b) { const gone = Object.keys(a || {}).filter((k) => a[k] === UNNAMED), less = (o) => { const kept = Object.entries(o || {}).filter(([k]) => !gone.includes(k)); return kept.length ? Object.fromEntries(kept) : undefined; }; return gone.length ? [less(a), less(b), gone.length] : [a, b, 0]; }
 const sortKeys = (o) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1)));
 
 /* ------------------------------------------------------------- reading Figma */

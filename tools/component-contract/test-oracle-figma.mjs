@@ -547,7 +547,7 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
         { id: v.id + 'n', name: 'Note', type: 'TEXT', size: { x: 10, y: 10 }, relativeTransform: T(0, 0), characters: 'Go', componentPropertyReferences: { characters: 'Tint#7:0' }, styles: { text: 'S:1' }, style: { fontSize: 14, textAlignHorizontal: 'LEFT', textAutoResize: 'NONE' } },
       ] });
     const set = structuredClone(setNode); for (const v of set.children) v.children.push(inst(v));
-    const host = contract(); host.anatomy.icon = { kind: 'instance', parent: 'root', order: 1, component: 'Icon', key: 'kset-icon', with: { Size: '16', Tint: 'Go', Glyph: 'Star' }, width: 16, height: 16, opacity: 0.5 };
+    const host = contract(); host.anatomy.icon = { kind: 'instance', parent: 'root', order: 1, component: 'Icon', key: 'kset-icon', with: { Size: '16', Tint: 'Go', Glyph: 'Star' }, withKeys: { Glyph: 'k-swap' }, width: 16, height: 16, opacity: 0.5 };
     const icon = () => ({ contract: 1, component: 'Icon', figma: { name: 'Icon', key: 'kset-icon' }, props: { size: { type: 'enum', values: ['s16', 's24'], figmaValues: ['16', '24'], default: 's24', figma: 'Size' }, tint: { type: 'string', default: 'x', figma: 'Tint' }, glyph: { type: 'instance', figma: 'Glyph', swaps: ['badge'] } },
       anatomy: { root: { kind: 'container', width: 24, height: 24 },
         glyph: { kind: 'graphic', parent: 'root', order: 0, width: 20, height: 20, absolute: { x: 2, y: 2 } },
@@ -1361,6 +1361,23 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     const share = part(d({ fontSize: id }), T2({ fontSize: 'Font/Size', lineHeight: '150%' }));
     assert.deepEqual([rows(share, 'typography'), share.skipped['typography.lineHeight: a percent of a bound size']], [[], 1]);
     assert.deepEqual([rows(spec(d({ fontStyle: id }), {}, { type: 'TEXT', bindings: { fontStyle: 'Font/Style' } }), 'bindings'), rows(spec(d({ fontStyle: id }), {}, { type: 'TEXT' }), 'bindings').length, rows(spec(d({ fontStyle: id }), {}, { type: 'TEXT' }, '0.145.0'), 'bindings')], [[], 1, []]); }
+  // what REST states of a layer beside its looks is compared, never a row for want of reading it: its id, the component each
+  // swap holds and whether the instance is exposed; the collection of a bound name, which it cannot state, is said by name
+  { const at = { ...bare, components: { 'C:1': { key: 'k1', name: 'Size=16', componentSetId: 'S:1' }, 'C:2': { key: 'k2', name: 'Dot' } }, componentSets: { 'S:1': { key: 's1', name: 'Icon' } } };
+    const d = (o) => doc([{ ...kid('Bar'), id: '4:2', type: 'INSTANCE', componentId: 'C:2', componentProperties: { 'Icon#1:0': { type: 'INSTANCE_SWAP', value: 'C:1' }, 'Dot#1:1': { type: 'INSTANCE_SWAP', value: 'C:2' }, 'Far#1:2': { type: 'INSTANCE_SWAP', value: '9:9' } }, ...o }]);
+    const S1 = { Icon: { id: 'C:1', key: 'k1', setKey: 's1', variant: 'Size=16' }, Dot: { id: 'C:2', key: 'k2' }, Far: { id: '9:9', key: 'kf' } }, K1 = { Icon: 's1', Dot: 'k2', Far: 'kf' };
+    const sp = (r, on, walk) => compareSpec('box', r, stored([{ name: 'Bar', type: 'INSTANCE', ...on }], {}), { ...at, walk }), co = (r, says, walk) => compareContract('box', r, { component: 'Box', props: {}, variants: [], anatomy: { root: { kind: 'container' }, bar: { kind: 'instance', component: 'Dot', key: 'k2', parent: 'root', ...says } } }, { ...at, walk });
+    const count = (x, k) => rows(x, k).length;
+    assert.deepEqual([count(sp(d(), { id: '4:2' }), 'id'), count(sp(d(), { id: '4:9' }), 'id'), count(sp(d(), {}, '0.146.0'), 'id') > 0, count(sp(d(), {}, '0.134.0'), 'id')], [0, 1, true, 0], 'a layer\'s id');
+    assert.equal(sp(d(), {}, '0.134.0').skipped["id: stated by REST, not recorded by the store's older walk"], 2);
+    assert.deepEqual([count(sp(d(), { swaps: S1 }), 'swaps'), count(sp(d(), { swaps: { ...S1, Icon: { ...S1.Icon, variant: 'Size=20' } } }), 'swaps'), count(sp(d(), {}), 'swaps'), count(sp(d(), {}, '0.134.0'), 'swaps')], [0, 1, 1, 0], 'a swap by its component');
+    assert.deepEqual([count(co(d(), { withKeys: K1 }), 'withKeys'), count(co(d(), { withKeys: { ...K1, Icon: 's9' } }), 'withKeys'), count(co(d(), {}), 'withKeys'), count(co(d(), {}, '0.134.0'), 'withKeys')], [0, 1, 1, 0], '…and by its key');
+    assert.deepEqual([[true, true], [true, undefined], [undefined, true]].flatMap(([r, o]) => [count(sp(d({ isExposedInstance: r }), o ? { exposed: o } : {}), 'exposed'), co(d({ isExposedInstance: r }), o ? { exposed: o } : {}).rows.filter((x) => /exposed/.test(x.kind + x.path)).length]), [0, 0, 1, 1, 1, 1], 'an exposed instance, one only REST states a row of its own (not stated)');
+    const held = { collections: { 'C/a': 'Color' } }, two = [sp(d(), held), co(d(), held)];
+    assert.deepEqual(two.map((x) => [count(x, 'collections'), x.skipped['collections: compared with nothing']]), [[0, 1], [0, 1]], 'a bound name\'s collection');
+    // a part's place and name, by which its layer is found, and an empty frame's minimum
+    const named = co(d(), { name: 'Bar', whileEmpty: ['minWidth'] }).skipped;
+    assert.deepEqual(['parent: what the part\'s layer is found by', 'name: what the part\'s layer is found by', 'whileEmpty: compared with nothing'].map((k) => named[k]), [1, 1, 1]); }
   // a pattern's source by its component's key, a layer's unread
   { const named = { ...bare, components: { '7:1': { key: 'k-dot', name: 'Dot' } }, mains: new Map(), icons: new Set() }, P = { type: 'PATTERN', tileType: 'RECTANGULAR', scalingFactor: 1 };
     const run = (sourceNodeId, source) => { const x = compareContract('box', doc([kid('Bar', { fills: [{ ...P, sourceNodeId }] })]), { component: 'Box', props: {}, variants: [], anatomy: { root: { kind: 'container' }, bar: { kind: 'container', parent: 'root', background: { ...P, ...(source && { source }) } } } }, named); return [rows(x, 'background').length, x.skipped['background.source: named by one file\'s own id, unread'] || 0]; };
