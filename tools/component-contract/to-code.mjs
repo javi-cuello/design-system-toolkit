@@ -1210,11 +1210,12 @@ function ringShape(c, when, id, e, a, t) {
   // the layer's edge stands `edge` outside the box; its stroke inside that edge, across it or outside it: the outline
   // starts where the stroke does (outline-offset), and its corners follow the box's grown by the edge
   const edge = -out[0], clear = edge;
-  const offset = b.align === 'outside' ? `${edge}px` : typeof width === 'number' && b.align !== 'center' ? `${edge - width}px` : `calc(${edge}px - ${b.align === 'center' ? `${w} / 2` : w})`;
   // the outline reads the ring knob first, which a component sets to 0 on a part it rings itself (the scaffold's focus.ring)
   // (and where it is drawn on a box at the layer's own edge, ringBox's `layer`: its stroke inside that edge, across it or
   // outside it, the offset from there)
   const own = b.align === 'outside' ? '0' : typeof width === 'number' ? `${b.align === 'center' ? -width / 2 : -width}px` : b.align === 'center' ? `calc(${w} / -2)` : `calc(-1 * ${w})`;
+  // (at the box's own edge, that offset alone: there is no clearance to take the stroke from)
+  const offset = !edge ? own : b.align === 'outside' ? `${edge}px` : typeof width === 'number' && b.align !== 'center' ? `${edge - width}px` : `calc(${edge}px - ${b.align === 'center' ? `${w} / 2` : w})`;
   // (its width a number no token names; the offset the clearance's, a number too, or worked out from that width alone)
   const plain = typeof width === 'number', inward = plain && b.align !== 'outside' ? (b.align === 'center' ? MADE.halfway : MADE.inward) : undefined;
   return { parent: e.parent, clear, own, ownNote: inward, decls: [['outline', `${w} solid ${tokenNames.token(b.color)}`, plain ? NOTE : undefined, 'ring'], ['outline-offset', offset, clear ? NOTE : inward]] };

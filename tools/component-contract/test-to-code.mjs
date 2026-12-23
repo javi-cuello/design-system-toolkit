@@ -1345,6 +1345,12 @@ ok('a ring stroked by its sides\' weight is an outline of that weight; one whose
   && !sheetRules(toCss(noWeight, 'chip', { naming: { kind: 'class', prefix: 'ds-', part: '__' } })).some((r) => /\b1px solid var\(--focus-colour\)/.test(Object.values(r.d).join(' '))));
 const outside = JSON.parse(JSON.stringify(ringed)); outside.variants.at(-1).add.ring.border.align = 'outside';
 ok('a ring stroked outside its layer starts at the layer\'s edge: offset 4, not 6', holds(toCss(outside, 'chip', { naming: { kind: 'class', prefix: 'ds-', part: '__' } }), 'outline-offset', '4px'));
+// 2026-12-23: a ring at its box's own edge, its width a token: worked out from that token alone, no length written beside it
+{ const flush = (align, width = 'Focus/width') => { const x = JSON.parse(JSON.stringify(ringed)), ring = x.variants.at(-1).add.ring; Object.assign(ring.absolute, { x: 0, y: 0, end: 0, bottom: 0 }); Object.assign(ring.border, { width, align });
+    return toCss(x, 'chip', { naming: { kind: 'class', prefix: 'ds-', part: '__' } }); };
+  ok('a ring at its box\'s own edge is offset by its stroke alone: a width a token names leaves no literal, a number\'s is as it was',
+    holds(flush('inside'), 'outline-offset', 'calc(-1 * var(--focus-width))') && holds(flush('center'), 'outline-offset', 'calc(var(--focus-width) / -2)') && holds(flush('outside'), 'outline-offset', '0')
+    && !/outline-offset: [^;]*\dpx/.test(flush('inside') + flush('center') + flush('outside')) && holds(flush('inside', 2), 'outline-offset', '-2px'), flush('inside')); }
 // a ring layer another combination draws as a box (a library's focusBorder, shown open and drawn at focus): where its outline
 // rings, the box draws nothing, or a rule of that combination reaches there and the layer is drawn twice
 const boxed = JSON.parse(JSON.stringify(ringed)); boxed.variants.push({ when: { selected: true }, add: { ring: boxed.variants.at(-1).add.ring } });
