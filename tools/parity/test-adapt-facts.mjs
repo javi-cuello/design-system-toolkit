@@ -157,6 +157,11 @@ for (const [pin, left, width] of [['MIN', 60, 10], ['MAX', 160, 10], ['CENTER', 
       && at(left + width / 2, width, { translate: '-50%' }) === 'match' && at(left, width, { position: 'static' }) === 'unresolved';
   })());
 }
+// figma-fact:centre-follows-rounded-middle
+ok('a centred layer half a pixel off its centre matches, two pixels off differs', (() => {
+  const doc = among({}, [{ name: 'K', x: 60, constraints: 'CENTER/MAX' }], 'K'), at = (l) => kinds(doc, '-pin-h', { K: { position: 'absolute', left: `${l}px`, right: `${190 - l}px`, width: '10px' } });
+  return at(110.5) === 'match' && at(112) === 'differs';
+})());
 ok('a layer pinned inside a stroked parent is said', among({ strokes: ['#ff0000'] }, [{ name: 'K', constraints: 'MAX/MIN' }], 'K').assertions.some((a) => a.kind === 'unresolved' && a.prop === '-pin-h' && /stroke/.test(a.from)));
 ok('a prototype\'s reactions are said unread, and so is a shader', said({ reactions: [{ trigger: {}, actions: [] }] }, '-reactions', /unread/) && said({ fills: [{ type: 'SHADER' }] }, 'background-color', /SHADER/));
 // https://developers.figma.com/docs/plugins/api/VariableBindableTextField/: fontStyle, the face by its name
