@@ -197,6 +197,9 @@ ok('a length\'s functions are worked out, and a unit not given is no number', le
   ok('a part the contract draws and the page hides is a row', gone.length === 1 && gone[0].kind === 'part missing' && gone[0].drawn === 'hidden');
   const extra = rows(box(), label(), [{ ...label(), chain: 'icon' }]);
   ok('a part of its own the page draws and the contract does not is a row', extra.some((r) => r.kind === 'part not in contract' && r.at === 'x/[icon]'));
+  // a grid the contract states is held to a grid drawn: never read as a row, which said a grid drawn right was not laid out
+  { const kinds = (display) => compareOne({ root: { ...parts.root, direction: expected({ ...c, anatomy: { root: { ...c.anatomy.root, layout: { direction: 'grid' } } } }, {}, { value: v, tokens: TOKENS }).parts.root.direction } }, { root: box({ display }), parts: [] }, {}, colours, { at: 'x', value: v, unread: {}, skipped: [] }).filter((r) => r.field === 'direction' || /laid out/.test(r.kind)).length;
+    ok('a grid drawn as a grid has no row, one drawn as a flex box has one', kinds('grid') === 0 && kinds('flex') === 1, `${kinds('grid')} ${kinds('flex')}`); }
   // what is left is said: a part with no element to find is skipped, a gap on a box not laid out is unread
   { const unread = {}, skipped = [];
     compareOne(parts, { root: box({ display: 'block' }), parts: [label()] }, {}, colours, { at: 'x', value: v, unread, skipped });
