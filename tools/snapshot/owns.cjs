@@ -23,6 +23,8 @@ const OWNED = ['textStyles', 'paintStyles', 'effects'];
 // and is kept — the docs pages follow it.
 const sortMap = (o) => Object.fromEntries(Object.keys(o || {}).sort().map((k) => [k, o[k]]));
 const sortCollection = (c) => ({ ...c, values: Object.fromEntries(Object.entries(c.values || {}).map(([m, v]) => [m, sortMap(v)])), ...(c.alias ? { alias: sortMap(c.alias) } : {}), ...(c.aliasTo ? { aliasTo: Object.fromEntries(Object.entries(c.aliasTo).map(([m, v]) => [m, sortMap(v)])) } : {}) });
+/** Every name a collection holds, in any of its modes. */
+const namesOf = (entry) => [...new Set(Object.values(entry.values || {}).flatMap((vals) => Object.keys(vals || {})))];
 const canonical = (t) => ({
   collections: Object.fromEntries(Object.entries(t.collections || {}).map(([n, c]) => [n, sortCollection(c)])),
   textStyles: t.textStyles || [], paintStyles: t.paintStyles || [], effects: t.effects || [],
@@ -55,4 +57,4 @@ function ownsOf(incoming, { iconSets = [], iconPage = null, icons = [] } = {}) {
   return { owns, exported };
 }
 
-if (typeof module !== 'undefined') module.exports = { OWNED, sortMap, sortCollection, canonical, ownsOf };
+if (typeof module !== 'undefined') module.exports = { OWNED, sortMap, sortCollection, canonical, namesOf, ownsOf };

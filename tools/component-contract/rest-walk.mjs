@@ -223,7 +223,7 @@ export function restFigma({ doc, components = {}, componentSets = {}, styles = {
     if (has('reactions') && (r.interactions || !r.transitionNodeID)) {
       n.reactions = JSON.parse(JSON.stringify((r.interactions || []).map(({ trigger, actions }) => ({ trigger, actions }))), (k, v) => (k === 'transition' && v && typeof v.duration === 'number' ? { ...v, duration: Math.fround(v.duration / 1000) } : v));
     }
-    // (openapi.yaml 0.47.0 states no default for these three; only a horizontal layout wraps: one left out is recorded as nothing, and said)
+    // (openapi.yaml 0.47.0 states no default for these three; only a horizontal layout wraps: one left out is recorded as a new layer has it, and said)
     for (const k of ['blendMode', 'constraints', 'layoutWrap']) if (has(k) && !r[k] && (k !== 'layoutWrap' || r.layoutMode === 'HORIZONTAL')) leave(`a layer's ${k}, which REST leaves out and states no default for (${r.name})`);
     if (has('blendMode')) n.blendMode = r.blendMode || 'PASS_THROUGH';
     if (has('constraints')) n.constraints = r.constraints ? { horizontal: PIN[r.constraints.horizontal] || r.constraints.horizontal, vertical: PIN[r.constraints.vertical] || r.constraints.vertical } : { horizontal: 'MIN', vertical: 'MIN' };

@@ -14,9 +14,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { fileIn } from "./serve-folder.mjs";
 import { decode, textOf } from "./page-text.mjs";
-import tokensFile from "../snapshot/tokens.cjs";
+import ownsFile from "../snapshot/owns.cjs";
 
-const { namesOf } = tokensFile;
+const { namesOf } = ownsFile;
 
 const { DOCS_URL, DOCS_DIR } = process.env;
 if (!DOCS_URL === !DOCS_DIR) {
@@ -84,11 +84,12 @@ const tool = (name, config, fn) => server.registerTool(name, { ...config, annota
 });
 const has = (hay, q) => String(hay || "").toLowerCase().includes(q);
 // A collection stores values per mode: values[mode][name], alias[mode][name], and aliasTo[mode][name], the collection the
-// alias leads into (snapshot 0.151.0 on): a name alone may be held by several.
+// alias leads into (snapshot 0.151.0 on): a name alone may be held by several. A mode the variable has no value in is null.
 const variableOf = (c, name) => Object.fromEntries((c.modes || []).map((m) => {
   const alias = c.alias && c.alias[m] && c.alias[m][name];
+  const value = ((c.values || {})[m] || {})[name] ?? null;
   const to = alias && c.aliasTo && c.aliasTo[m] && c.aliasTo[m][name];
-  return [m, alias ? { value: c.values[m][name], alias, ...(to && { collection: to.collection || to.collectionId }) } : c.values[m][name]];
+  return [m, alias ? { value, alias, ...(to && { collection: to.collection || to.collectionId }) } : value];
 }));
 
 // The page a component's name asks for, or why there is not one of them (validate.mjs: its command asks the same way).

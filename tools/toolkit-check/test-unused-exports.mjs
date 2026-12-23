@@ -29,6 +29,8 @@ try {
     ["export { p, q as r } from './o.mjs';\nexport * as N from './o.mjs';", 'p,r,N'], ['export default 1;', 'default'],
     ['module.exports = { a, b: 2, c() {}, async d() {} };\nmodule.exports.e = 1;', 'a,b,c,d,e'], ['exports.a = 1;', 'a'],
     ['module.exports = function f() {};', 'module.exports'],
+    // a module copied into a script hands its names to the `module` declared beside it; the script's own still count
+    ['const L = (() => { const module = { exports: {} };\nconst f = () => { return {}; };\nmodule.exports = { f };\nreturn module.exports; })();\nmodule.exports = { g };', 'g'],
     ["const s = 'export const no = 1';\n// export const no2 = 1\nconst t = `\nexport const no3 = 1;\n`;", ''],
   ]) ok(`the exports of ${JSON.stringify(src)}`, names(src) === want, names(src));
   for (const [src, longer] of [['export const A = 1;', 'export const AB = 1;'], ['export function a() {}', 'export function ab() {}'], ['export const x = 1, A = 2;', 'export const x = 1, AB = 2;']])

@@ -374,7 +374,8 @@ export function toDtcgSnapshot(t) {
   let links = linksOf(), aliasedBy = aliasersOf(links);
   const nameOf = new Map(out.flatMap((c) => c.variables.map((v) => [v, `${c.figmaName || c.name}/${v.name}`])));
   // A number scoped to opacity, bound as a composed colour's, or aliased by one that is, is a percent (dtcg.js isPercent),
-  // where nothing else reads it as a length. A length one aliases would be drawn as pixels: its value is written, said.
+  // where nothing else reads it as a length. A length that one, or a number known by its name alone, aliases would be
+  // drawn as pixels: its value is written, said.
   const opacities = new Set(out.flatMap((c) => c.variables).filter((v) => v.type === 'FLOAT' && v.scopes?.includes('OPACITY') && DTCG.classify(v) === 'number'));
   const free = (v) => v.type === 'FLOAT' && !asLength.has(v) && (DTCG.classify(v) === 'number' || (!(v.scopes || []).some((s) => s !== 'ALL_SCOPES') && [...(aliasedBy.get(v) || [])].every((from) => opacities.has(from))));
   for (const [, c] of collections) for (const vals of Object.values(c.values || {})) for (const x of Object.values(vals)) {
@@ -383,7 +384,7 @@ export function toDtcgSnapshot(t) {
   }
   for (let size = -1; size !== opacities.size;) { size = opacities.size; for (const [from, to] of links) if (opacities.has(from) && free(to)) opacities.add(to); }
   for (const v of opacities) v.percent = true;
-  for (const [from, to, mode] of links) if (opacities.has(from) && !opacities.has(to)) {
+  for (const [from, to, mode] of links) if ((opacities.has(from) || (DTCG.classify(from) === 'number' && DTCG.classify(to) === 'dimension')) && !opacities.has(to)) {
     const raw = figmaValue(from, mode);
     if (typeof raw !== 'number') continue;
     from.values[mode] = raw;
@@ -423,7 +424,7 @@ export function toDtcgSnapshot(t) {
   // (a variable left a length, or no weight the build maps, is no reference for a weight: the style's own stands, said)
   const asWeight = (s, b) => {
     const v = variableAt(b);
-    if (!v || DTCG.classify(v) === 'fontWeight') return b;
+    if (!v || (DTCG.classify(v) === 'fontWeight' && Object.keys(v.values).every((m) => DTCG.fontWeight(figmaValue(v, m)) !== null))) return b;
     unstated.gaps.push({ at: `${s.name} fontWeight`, kind: 'binding', why: `bound to ${nameOf.get(v)}, which is not written as a weight: written as its value` });
     return null;
   };

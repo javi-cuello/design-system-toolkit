@@ -1,4 +1,6 @@
-# Eval cases — figma-foundations-audit (v1.38.0)
+# Eval cases — figma-foundations-audit (v1.38.1)
+
+**Walked: 2026-12-23 for 1.38.1** — F36 added, run by its script.
 
 **Walked: 2026-12-23 for 1.38.1** — F34 again, by its script: each reason stands by itself.
 
@@ -285,3 +287,9 @@ Fixture: two stored components named `Badge`, one a file, and a card placing one
 Assert: the one placed is credited, with no gap and nothing in `unstated.assisted.parent`; the last credits neither.
 Negative: the shared name is called unknowable though the key says which, or a same-named component of another library is credited.
 Runs: node tests/test-foundations.mjs — "a recorded key says which of two components of one name is placed", "a component stored under another key is not the one placed".
+
+## F36 · A token only a later mode holds is checked
+Fixture: a collection of two modes, with one token that has a value in the second mode alone and no description.
+Assert: the description check names it.
+Negative: the token is in no finding, as if the collection did not hold it.
+Runs: node tests/test-foundations.mjs — "a token only a later mode holds is asked for its description"

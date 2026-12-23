@@ -804,6 +804,15 @@ test('an opacity is a percent by its scope, by a composed colour that binds it, 
   assert.equal(report.unstated.assisted['opacity-scale'], undefined);
 });
 
+test('a style bound to a weight the build maps to none is written as its value, said, and a number by name that aliases a length is its value too', () => {
+  const odd = { collections: { T: { modes: ['V'], values: { V: { 'Weight/x': 'Bold Italic', 'Dim/opacity': 50, 'Raw/50': 50 } }, alias: { V: { 'Dim/opacity': 'Raw/50' } } } },
+    textStyles: [{ name: 'Body', family: 'Inter', size: 16, weight: 'Bold Italic', lineHeight: 1.5, letterSpacing: 0, bound: { fontWeight: { collection: 'T', name: 'Weight/x' } } }] };
+  const { files, report } = writeDtcg(odd, mkdtempSync(join(TEMP, 'dtcg-')));
+  assert.deepEqual(report.unstated.gaps.map((g) => [g.at, g.kind]).filter(([, k]) => k === 'binding' || k === 'alias').sort(), [['Body fontWeight', 'binding'], ['T/Dim/opacity', 'alias']]);
+  const t = files.find((x) => x.name.startsWith('t/')).tokens.t;
+  assert.deepEqual([t.dim.opacity.$type, t.dim.opacity.$value], ['number', 0.5]);
+});
+
 test('a weight is one by its scope or by a text style that binds it, through its aliases, and only one neither reaches is marked as named', () => {
   const read = (type) => {
     const [a, b, c] = type === 'STRING' ? ['Bold', 'Medium', 'Light'] : [700, 500, 300];

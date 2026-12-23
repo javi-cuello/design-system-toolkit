@@ -1393,6 +1393,8 @@ const OWNED = ['textStyles', 'paintStyles', 'effects'];
 // and is kept — the docs pages follow it.
 const sortMap = (o) => Object.fromEntries(Object.keys(o || {}).sort().map((k) => [k, o[k]]));
 const sortCollection = (c) => ({ ...c, values: Object.fromEntries(Object.entries(c.values || {}).map(([m, v]) => [m, sortMap(v)])), ...(c.alias ? { alias: sortMap(c.alias) } : {}), ...(c.aliasTo ? { aliasTo: Object.fromEntries(Object.entries(c.aliasTo).map(([m, v]) => [m, sortMap(v)])) } : {}) });
+/** Every name a collection holds, in any of its modes. */
+const namesOf = (entry) => [...new Set(Object.values(entry.values || {}).flatMap((vals) => Object.keys(vals || {})))];
 const canonical = (t) => ({
   collections: Object.fromEntries(Object.entries(t.collections || {}).map(([n, c]) => [n, sortCollection(c)])),
   textStyles: t.textStyles || [], paintStyles: t.paintStyles || [], effects: t.effects || [],
@@ -1425,7 +1427,7 @@ function ownsOf(incoming, { iconSets = [], iconPage = null, icons = [] } = {}) {
   return { owns, exported };
 }
 
-if (typeof module !== 'undefined') module.exports = { OWNED, sortMap, sortCollection, canonical, ownsOf };
+if (typeof module !== 'undefined') module.exports = { OWNED, sortMap, sortCollection, canonical, namesOf, ownsOf };
 
 return module.exports; })();
 // @runs: tools/figma-audit/server.mjs (its /library-checks route and its snapshot watch) and tools/figma-audit/audit-session.mjs
@@ -1448,7 +1450,7 @@ return module.exports; })();
 // `node tests/test-foundations.mjs` runs them on fixtures, and proves the two
 // views of one payload give the same findings.
 
-const { canonical, ownsOf } = ownsModule;
+const { canonical, namesOf, ownsOf } = ownsModule;
 
 const RAN_TOKENS = ["tokens-description", "tokens-unused", "tokens-style-binding", "tokens-naming", "tokens-structure"];
 
@@ -1478,7 +1480,6 @@ function namesUsed(specs) {
 }
 
 const owned = (tokens, source) => (((tokens._meta || {}).sources || {})[source] || {}).owns || null;
-const namesOf = (col) => Object.keys(Object.values(col.values || {})[0] || {});
 
 /**
  * The tokens library: `tokens` is the stored tokens.json, `source` the tokens

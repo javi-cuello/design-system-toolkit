@@ -284,7 +284,7 @@ try {
     await c2.connect(new StdioClientTransport({ command: process.execPath, args: [fileURLToPath(new URL("./server.mjs", import.meta.url))], env: { ...process.env, DOCS_URL: site2.url }, stderr: "ignore" }));
     const ask = async (name, args) => { const r = await c2.callTool({ name, arguments: args }); return { isError: !!r.isError, data: JSON.parse(r.content[0].text) }; };
     const v = (await ask("get_tokens", { collection: "Semantic" })).data.variables;
-    ok("a variable only a later mode holds is listed, and found by search", v["Color/Only/dark"]?.Dark === "#010203" && (await ask("search", { query: "only/dark" })).data.tokens.length === 1, JSON.stringify(v));
+    ok("a variable only a later mode holds is listed, and found by search", v["Color/Only/dark"]?.Dark === "#010203" && v["Color/Only/dark"].Light === null && (await ask("search", { query: "only/dark" })).data.tokens.length === 1, JSON.stringify(v));
     ok("an alias answers the collection it leads into, by its name, else its id; none where none is recorded",
       v["Color/Background/Brand/primary"].Light.collection === "Ramp" && v["Color/Text/Neutral/primary"].Dark.collection === "c2" && !("collection" in sem0));
   } finally { if (c2) await c2.close(); if (site2) site2.close(); rmSync(dir, { recursive: true, force: true }); }

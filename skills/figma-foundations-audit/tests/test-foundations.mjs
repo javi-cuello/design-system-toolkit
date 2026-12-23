@@ -614,6 +614,8 @@ expect("and checkFacts reads the adapter's facts unchanged",
       { name: "Caption", bound: { fontFamily: { name: "f" }, fontSize: { name: "Size/8" }, fontWeight: { name: "w" }, lineHeight: { name: "l" } }, authored: { letterSpacing: { unit: "PERCENT", value: 2 } } }],
     effects: [{ name: "Raised", layers: [{ bound: { color: { name: "c" }, x: {}, y: {}, blur: {}, spread: {} } }] }],
   };
+  const late = { modes: ["A", "B"], values: { A: { "Pad/a": 4 }, B: { "Pad/a": 6, "Pad/b": 8 } }, alias: {}, descriptions: { "Pad/a": "Tight" }, hidden: [] };
+  expect("a token only a later mode holds is asked for its description", (tokenChecks({ tokens: { _meta: { sources: { T: { owns: { collections: ["Late"] } } } }, collections: { Late: late }, textStyles: [], effects: [] }, source: "T", used: null }).findings.find((f) => f.rule === "tokens-description") || {}).check, "1 published token has no description, so people and agents picking a token cannot tell it from its neighbours");
   const used = namesUsed([{ fills: ["Text/Base/base"], textStyle: "Body", children: [{ gap: "Text/Primary/base" }] }]);
   const r = tokenChecks({ tokens, source: "T", used });
   const by = (rule) => r.findings.filter((f) => f.rule === rule);

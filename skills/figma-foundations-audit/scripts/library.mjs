@@ -19,7 +19,7 @@
 // views of one payload give the same findings.
 
 import ownsModule from "../../../tools/snapshot/owns.cjs";
-const { canonical, ownsOf } = ownsModule;
+const { canonical, namesOf, ownsOf } = ownsModule;
 
 export const RAN_TOKENS = ["tokens-description", "tokens-unused", "tokens-style-binding", "tokens-naming", "tokens-structure"];
 
@@ -49,7 +49,6 @@ export function namesUsed(specs) {
 }
 
 const owned = (tokens, source) => (((tokens._meta || {}).sources || {})[source] || {}).owns || null;
-const namesOf = (col) => Object.keys(Object.values(col.values || {})[0] || {});
 
 /**
  * The tokens library: `tokens` is the stored tokens.json, `source` the tokens

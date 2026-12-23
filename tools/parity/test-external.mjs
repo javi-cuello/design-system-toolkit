@@ -91,7 +91,7 @@ ok('a name two collections hold is read in the one its element records', (() => 
   const held = { collections: { Semantic: { modes: ['Light'], values: { Light: dim }, scopes: { 'Fade/off': ['OPACITY'], 'Fade/wait': ['ALL_SCOPES'], 'Gap/s': ['GAP'] } }, Other: { modes: ['V'], values: { V: { 'Fade/two': 5 } } } } };
   const contracts = [{ anatomy: { root: { opacity: 1 }, a: { opacity: 'Fade/two', collections: { 'Fade/two': 'Other' } } }, variants: [{ set: { 'root.opacity': 'Fade/wait' }, add: { b: { opacity: 'Fade/added' } } }] }];
   const unit = await tokenSides(held, dir, { colours: spec.colours }, contracts);
-  ok('an opacity is a percent by its scope or a layer bound to it, whatever its name or size; by its name alone it is marked; a name another collection\'s layer binds is not', JSON.stringify(unit.ours.map((o) => o.value)) === '[0.4,0.01,0.3,20,0.6,8]' && JSON.stringify(unit.unstated.assisted) === '{"opacity-by-name":["Dim/opacity"]}', JSON.stringify(unit));
+  ok('an opacity is a percent by its scope or a layer bound to it, whatever its name or size; by its name alone it is marked; a name another collection\'s layer binds is not', JSON.stringify(unit.ours.map((o) => o.value)) === '[0.4,0.01,0.3,20,0.6,8]' && JSON.stringify(unit.unstated.assisted) === '{"opacity-by-name":["Dim/opacity"],"size-at-default-mode":[]}', JSON.stringify(unit));
 
   // effects: a blur, and a shadow whose colour is written elsewhere, were matched by what was left of them, or dropped
   writeFileSync(path.join(dir, 'e.mjs'), "export const shadows = { a: '0px 1px 2px 0px #000000', b: '0px 3px 4px 0px var(--ink)', c: 'none' }; export const type = { bodyMd: { fontSize: 14, fontWeight: 400, lineHeight: '21px' }, bodyLg: { fontSize: 18, fontWeight: 500, lineHeight: 1.4 } };");
@@ -104,6 +104,20 @@ ok('a name two collections hold is read in the one its element records', (() => 
   const tie = [], two = (a, b) => compareTokens([{ group: 'colour', name: 'x', words: ['x'], value: '#111111' }], [{ group: 'colour', name: 'x', words: ['x'], value: a }, { group: 'colour', name: 'X', words: ['x'], value: b }], tie).colour;
   const [apartTwo, alike] = [two('#333333', '#111111'), two('#111111', '#111111')];
   ok('two code tokens of the same words and other values are a gap, never the last taken; alike, they are the one', apartTwo.checked === 0 && apartTwo.rows.length === 0 && alike.same === 1 && alike.onlyInCode === 0 && tie.length === 1 && /x and X/.test(tie[0].why), JSON.stringify([apartTwo, alike, tie]));
+  const lone = drawn.unstated.gaps.find((g) => g.at === 'Body/md');
+  ok('…and is said as the code\'s value unread, not as two tokens of one name', lone.kind === 'token-unread', JSON.stringify(lone));
+  // a style that draws a blur beside its shadow is not compared, nor is the code's shadow said to be only there
+  const mixed = await tokenSides({ collections: {}, effects: [{ name: 'Both', layers: [layer(), { type: 'LAYER_BLUR', blur: 6 }] }] }, dir, { effects: { file: 'e.mjs', export: 'shadows' } });
+  const beside = compareTokens(mixed.ours, mixed.theirs, mixed.unstated.gaps).effect;
+  ok('a shadow drawn with a blur is a gap, and the code shadow of its shape is not only in code', (!beside || beside.onlyInCode === 0) && mixed.unstated.gaps.some((g) => g.at === 'Both' && /LAYER_BLUR/.test(g.why)), JSON.stringify([beside, mixed.unstated]));
+  // tracking: the code's px as a share of its size, another unit a gap; the design's unmeasured one no 0
+  writeFileSync(path.join(dir, 'l.mjs'), "const s = (letterSpacing) => ({ fontSize: 20, fontWeight: 400, lineHeight: 1.5, letterSpacing }); export const type = { a: s('0.2px'), b: s('0.02em'), c: s('1ch'), d: s('0.3em'), e: s('normal') };");
+  const track = (name, letterSpacing) => ({ name, size: 20, weight: 'Regular', lineHeight: 1.5, letterSpacing });
+  const set = await tokenSides({ collections: {}, textStyles: [track('a', 0.01), track('b', 0.02), track('c', 0.02), track('d', null), track('e', 0)] }, dir, { textStyles: { file: 'l.mjs', export: 'type' } });
+  const spaced = compareTokens(set.ours, set.theirs, set.unstated.gaps).type;
+  ok('a letter spacing in px is read against its size, one in another unit is a gap, and one the design leaves unmeasured is said', spaced.differs === 0 && spaced.same === 4 && spaced.unmeasured.join() === 'd' && set.unstated.gaps.map((g) => g.at).join() === 'c', JSON.stringify([spaced, set.unstated]));
+  const modal = await tokenSides({ collections: { P: { modes: ['V', 'W'], defaultMode: 'V', values: { V: { 'Size/s': 4, 'Size/m': 7 }, W: { 'Size/s': 6, 'Size/m': 7 } } } } }, dir, { sizes: { Size: spec.sizes.Size } });
+  ok('a size another mode holds with another value is marked as compared at its default mode', modal.ours[0].value === 4 && modal.unstated.assisted['size-at-default-mode'].join() === 'Size/s', JSON.stringify(modal));
   rmSync(dir, { recursive: true });
 }
 

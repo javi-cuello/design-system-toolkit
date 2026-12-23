@@ -18,8 +18,9 @@
  * A loader the repo writes for itself, `load = (p) => import(join(ROOT, p))`, is followed from each path it is given, in the
  * files that import it too; and so is a script read and run with a `module` of its own (new Function), as a plugin's test
  * runs its code.js.
- * Not followed: a path known only at run time (--unread lists those imports), and TypeScript's type-only exports. A name
- * a script exports in a copied module inside it is read as its own.
+ * Not followed: a path known only at run time (--unread lists those imports), and TypeScript's type-only exports.
+ * What a module copied into a script hands the `module` declared beside it is the copy's, and no export of the script's.
+ * counts less (2026-12-23, H4): the names of a module copied into a script were read as the script's own exports, six in Audit lite's bundle, where nothing could ever import them.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -52,9 +53,18 @@ function parts(masked, from, to) {
   return out;
 }
 
+/* The blocks that declare a `module` of their own, as a module copied into a script has: [[from, to]]. */
+function ownModules(masked) {
+  return [...masked.matchAll(/(?<![\w$.])(?:const|let|var)\s+module\s*=/g)].flatMap(({ index }) => {
+    let depth = 0, j = index - 1;
+    for (; j >= 0; j--) { if (')]}'.includes(masked[j])) depth++; else if ('([{'.includes(masked[j]) && depth-- === 0) break; }
+    return j < 0 ? [] : [[j, past(masked, j)]];
+  });
+}
+
 /* The names a module exports, each with the text that exports it. */
 export function exportsOf(src) {
-  const text = code(src), m = code(src, { blank: true }), out = new Map();
+  const text = code(src), m = code(src, { blank: true }), copied = ownModules(m), out = new Map();
   // (what each is written as, up to the mark that ends its name: a file that has `CLEARED` does not still hold `CLEAR`)
   const add = (name, from, to) => { if (!out.has(name)) out.set(name, text.slice(from, to).trimStart()); };
   const clause = (open, close, nameOf) => { for (const p of parts(m, open + 1, close - 1)) { const n = nameOf(p.text); if (n) add(n, p.from - 1, p.to + 1); } };
@@ -81,6 +91,7 @@ export function exportsOf(src) {
     }
   }
   for (const e of m.matchAll(new RegExp(`(?<![\\w$.])(?:module\\.)?exports(?:\\.(${W}))?\\s*=(?![=>])\\s*(\\{)?`, 'g'))) {
+    if (copied.some(([from, to]) => e.index > from && e.index < to)) continue;
     const end = e.index + e[0].length;
     if (e[1]) add(e[1], e.index, end);
     else if (e[2]) clause(end - 1, past(m, end - 1), (t) => (t.match(new RegExp(`^(?:async\\s+|get\\s+|\\*\\s*)?(${W})`)) || [])[1]);
