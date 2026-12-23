@@ -625,6 +625,15 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     const r4 = compareContract('chip', set, host, { ...ctx, mains: () => bare });
     assert.ok(!r4.rows.some((x) => /Glyph/.test(x.path) && x.kind === 'contract:width'), 'not held to the default (24) variant');
     assert.ok(r4.skipped["an instance's props its main's contract cannot spell"] > 0, 'counted as skipped');
+    // a combination the main's set does not draw (its `invalid`: a variant deleted while an instance of it stands), its
+    // default said wide: the default's look is not that instance's, so the main says nothing of it, as with no contract
+    { const gone = icon(), when = Object.fromEntries(Object.entries(gone.props).filter(([, p]) => p.values).map(([k, p]) => [k, p.values]));
+      gone.anatomy.glyph.width = 99; for (const v of gone.variants) delete v.set['glyph.width'];
+      assert.ok(compareContract('chip', set, host, { ...ctx, mains: () => gone }).rows.some((x) => x.kind === 'contract:width' && x.ours === 99), 'drawn, the main is held to: the case bites');
+      gone.invalid = Object.entries(when).flatMap(([k, vs]) => vs.map((v) => ({ [k]: v })));
+      const r = compareContract('chip', set, host, { ...ctx, mains: () => gone });
+      assert.ok(!r.rows.some((x) => x.ours === 99), 'an undrawn combination is never held to the default: ' + JSON.stringify(r.rows.filter((x) => x.ours === 99)));
+      assert.ok(r.rows.some((x) => x.kind === 'contract:not stated'), 'and what the instance draws is said by nothing: a row'); }
     // no contract for the main: the fields stay "not stated"
     const r3 = compareContract('chip', set, h2, { ...ctx, mains: () => null });
     assert.ok(r3.rows.some((x) => x.kind === 'contract:not stated' && x.path === 'icon.opacity'));

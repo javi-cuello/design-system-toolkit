@@ -1340,7 +1340,7 @@ export function compareContract(component, rawNode, contract, ctx) {
     if (combos.length <= 4096) for (const c of combos) {
       const name = Object.entries(c).map(([k, v]) => `${k}=${v}`).join(', ');
       const when = whenOf(name), isDrawn = drawn.has(JSON.stringify(sortKeys(when)));
-      const invalid = contract.invalid.some((x) => Object.entries(x).every(([k, v]) => same(when[k], v)));
+      const invalid = undrawn(contract, when);
       t.check(null, name, 'invalid', isDrawn ? 'valid' : 'invalid', invalid ? 'invalid' : 'valid');
     } else t.skip('invalid: over 4,096 combinations');
   } else if (isSet) t.skip('invalid: the contract lists none');
@@ -1368,6 +1368,9 @@ export function compareContract(component, rawNode, contract, ctx) {
       const ip = propsOfDefs(inst.componentProperties || {}, main.props || {});
       const when = whenOfProps(main, ip, instanceProps(ctx, inst, true));
       if (!when) { expansions.set(inst, UNSPELT); return UNSPELT; }
+      // (a variant deleted from the set while an instance of it stands: expanded, the default's look would be taken for
+      // it; the main says nothing of it, as one with no contract)
+      if (undrawn(main, when)) { expansions.set(inst, null); return null; }
       const mflat = expand(main, when);
       const { found } = addressParts(mflat, inst, ip, { sameVersion: false });
       // a text a string prop fills says the instance's value for it; a part an instance prop swaps, the component it names
@@ -1734,6 +1737,8 @@ const OVERRIDE_KNOWN = new Set(Object.values(OVERRIDDEN_AS).flat());
 // overridden fields that set nothing the contract compares on the layer: its name and visibility are the walk's, the rest no contract holds
 // (and those that set nothing anyone sees, one list with the screens audit's: tools/shared/overrides.mjs NOT_LOOKS)
 const OVERRIDE_IGNORED = new Set(['name', 'visible', 'componentProperties', 'explicitVariableModes', ...NOT_LOOKS]);
+// a combination a contract lists as drawn by no variant (derive's `invalid`; null, too many to list, tells none)
+const undrawn = (contract, when) => (contract.invalid || []).some((x) => Object.entries(x).every(([k, v]) => same(when[k], v)));
 // an instance's props (Figma's names and values) in its main's contract's spelling
 function whenOfProps(main, ip, given) {
   const when = {};
