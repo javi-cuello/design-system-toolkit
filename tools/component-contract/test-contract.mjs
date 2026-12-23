@@ -876,11 +876,11 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // from the walk that records NORMAL (0.145.0): normal as itself, pass-through left out, and an instance or a layer in it
   // with none over its component's was set back, said `none`, never `normal`, which is Figma's NORMAL alone (it isolates);
   // an older reading says the same and that NORMAL is unread
-  { const at = (release) => ({ release }), rootOf = (blendMode, release) => derive({ ...box, variants: [{ ...box.variants[0], ...(blendMode && { blendMode }) }] }, [], at(release));
+  { const rootOf = (blendMode, release) => derive({ ...box, variants: [{ ...box.variants[0], ...(blendMode && { blendMode }) }] }, [], { release });
     const calm = { ...box, variants: [{ ...box.variants[0], blendMode: 'NORMAL' }] };
-    const inRow = (own, main, release) => derive(row(own), ['Box'], { mains: mainsFrom({ Box: main }, [], () => at(release)), ...at(release) }).anatomy.box.blend;
+    const inRow = (own, main, release) => derive(row(own), ['Box'], { mains: mainsFrom({ Box: main }, [], () => ({ release })), release }).anatomy.box.blend;
     const calmItem = { ...item, variants: [{ ...item.variants[0], children: [{ ...item.variants[0].children[0], blendMode: 'NORMAL' }] }] };
-    const inside = (own, main, release) => (derive(input(own), ['Item'], { mains: mainsFrom({ Item: main }, [], () => at(release)), ...at(release) }).anatomy['item/divider'] || {}).blend;
+    const inside = (own, main, release) => (derive(input(own), ['Item'], { mains: mainsFrom({ Item: main }, [], () => ({ release })), release }).anatomy['item/divider'] || {}).blend;
     const said = (c) => ((c.unstated || {}).gaps || []).some((g) => /blendMode NORMAL/.test(g.why)), R = '0.145.0', old = '0.144.1';
     const got = [rootOf('NORMAL', R).anatomy.root.blend, rootOf(null, R).anatomy.root.blend, said(rootOf(null, R)), said(rootOf(null, old)),
       inRow({}, darkBox, R), inRow({}, calm, R), inRow({ blendMode: 'NORMAL' }, darkBox, R), inRow({ blendMode: 'NORMAL' }, calm, R), inRow({}, box, R), inRow({}, darkBox, old), inRow({}, darkBox),

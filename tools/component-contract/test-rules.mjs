@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // tools/component-contract/rules.mjs: the translation table, each row read both ways.
 import assert from 'node:assert/strict';
+import { isDeepStrictEqual as is } from 'node:util';
 import { declarations } from './css.mjs';
 import { noPaintEither, CLEARED, alignFromFigma, alignToFigma, alignToCss, alignFromCss, sizeFromFigma, sizeToFigma, sizeFromCss, layoutFromCss, placeFromCss, autoResizeOf, growsDown, writtenNowrap, linesFromCss, styleFromCss, namedStyles, ALIGN_ROWS, pathsToCss, pathsFromCss, pathsOfBox, pathsToMask, pathsFromMask, radiiInBox, maskOfBox, maskScale, roundPaths, unroundPaths, blendToCss, blendFromCss, typeValue, typeOfValue, familyToCss, firstFamily, typeFromFigma, spacingToCss, spacingFromCss, spacingFromFigma, CASE_ROWS, DECORATION_ROWS, textToCss, textFromCss, sameAsRead, sameDecl, rawColour, lengthPx } from './rules.mjs';
 import { tokenNames } from './to-code.mjs';
@@ -48,7 +49,7 @@ ok('a 100% height in a flex parent with no height of its own is auto, so hugs, a
   size('height', { height: '100%' }, column) === 'hug' && size('height', { height: '100%' }, row) === 'hug' && size('height', { height: '100%' }, { ...row, height: '40px' }) === 'fill'
   && size('height', { height: '100%' }, { display: 'flex', 'flex-direction': 'column' }, true) === 'hug');
 // a basis is the size along the flow, a share of the parent too; beside growth the part fills and the basis is said
-{ const of = (own, up = row, axis = 'width') => { const r = sizeFromCss(axis, own, up); return [r.value, !!r.lossy && (/`([^`]+)`/.exec(r.lossy) || [])[1]]; }, is = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+{ const of = (own, up = row, axis = 'width') => { const r = sizeFromCss(axis, own, up); return [r.value, !!r.lossy && (/`([^`]+)`/.exec(r.lossy) || [])[1]]; };
   ok('a flex basis in per cent is the size along the flow, in a row its width and in a column its height', is(of({ flex: '0 0 25%' }), ['25%', false]) && is(of({ 'flex-basis': '25%' }), ['25%', false]) && is(of({ flex: '0 25%' }), ['25%', false]) && is(of({ flex: '0 0 25%' }, column, 'height'), ['25%', false]), JSON.stringify(of({ flex: '0 0 25%' })));
   ok('…as css.mjs writes one, a size in per cent that neither grows nor shrinks', is(of({ 'inline-size': '25%', flex: 'none' }), ['25%', false]) && is(of({ width: '100%' }), ['fill', false]));
   ok('a size under a basis of auto is what the part grows from (css-flexbox-1 §7.2.1), said; under a basis of its own it is not used',
