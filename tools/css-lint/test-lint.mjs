@@ -33,6 +33,13 @@ ok('code-standard rule 5 (parts as attributes): a descendant combinator in the c
 ok('code-standard rule 4: !important is named outside a reduced-motion block, and not in a comment',
   JSON.stringify(L.important('.a { b: c !important }\n@media (prefers-reduced-motion: reduce) {\n  * { d: e !important }\n}\n/* never !important */')) === '[1]');
 
+ok('code-standard rule 4: what excuses !important is a query that holds only for less motion, however it is written: a no-preference block, a negated one, one a list lets in without it and a class of that name do not',
+  JSON.stringify(L.important(['@media (prefers-reduced-motion: no-preference) {', '  a { b: c !important }', '}', '@media not (prefers-reduced-motion: reduce) {', '  a { b: c !important }', '}',
+    '@media (prefers-reduced-motion: reduce), (min-width: 1px) {', '  a { b: c !important }', '}', '.prefers-reduced-motion {', '  b: c !important', '}'].join('\n'))) === '[2,5,8,11]'
+  && JSON.stringify(L.important(['@media (prefers-reduced-motion) { a { b: c !important } }', '@media not (prefers-reduced-motion: no-preference) {', '  @supports (d: e) { a { b: #{$c} !important } }', '}',
+    '@media screen and', '  (prefers-reduced-motion: reduce) and (min-width: #{$w}) {', '  a { b: c !important }', '}', 'a { b: c ! important }'].join('\n'))) === '[9]'
+  && JSON.stringify(L.important('@media (prefers-reduced-motion: no-preference)\n  a\n    b: c !important\n@media (prefers-reduced-motion: reduce)\n  @layer x\n    a\n      b: c !important', { indented: true })) === '[3]');
+
 ok('code-standard rule 40: outline: none is named; outline: 0 is not', JSON.stringify(L.outlineNone('a { outline: none }\nb { outline: 0 }')) === '[1]');
 ok('code-standard rule 40: `outline-width: 0` alone is named too (it leaves style auto, which the browser paints at any width); a width that is not zero is not',
   JSON.stringify(L.outlineNone('a { outline-width: 0 }\nb { outline-width: 0px; }\nc\n  outline-width: 0\nd { outline-width: 0.5px }\ne { outline-width: 2px }\nf { --ring-outline-width: 0; --focus-outline: none }')) === '[1,2,4]');

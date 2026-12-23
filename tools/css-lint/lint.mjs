@@ -14,6 +14,7 @@
  */
 import { cssFamily } from '../tokens/names.mjs';
 import { slug } from '../shared/slug.mjs';
+import { applies } from './media.mjs';
 import SETTINGS from '../../standards/audit-settings.json' with { type: 'json' };
 
 /* Comments blanked, newlines kept, so a reported line still points right.
@@ -144,33 +145,31 @@ export const reachesPast = (css, { layer = 'components', prefix = 'ds-' } = {}) 
   return [...new Set(out)];
 };
 
-/* `!important` outside a reduced-motion block (code-standard rule 4), on the source, comments blanked. */
+/* `!important` outside a reduced-motion block (code-standard rule 4), on the source, comments blanked: each one's line,
+   unless what it sits in, by its braces or its indentation in indented Sass, holds only for who asks for less motion
+   (media.mjs). A Sass interpolation's braces are part of the words around them. */
+const lessMotionOnly = (chain) => { const ats = chain.filter((x) => x.startsWith('@')); return applies(ats, 'no-preference') === false && applies(ats, 'reduce') !== false; };
 export const important = (source, { indented = false } = {}) => {
-  // inside a reduced-motion block by its structure — braces, or indentation in
-  // indented Sass — never by how far above it opened
-  const lines = blankComments(source).split('\n'), found = [];
+  const text = blankComments(source), found = new Set();
   if (indented) {
-    let rm = null;
-    lines.forEach((l, i) => {
+    let open = [];
+    text.split('\n').forEach((l, i) => {
       if (!l.trim()) return;
       const at = l.match(/^\s*/)[0].length;
-      if (rm !== null && at <= rm) rm = null;
-      if (rm === null && /prefers-reduced-motion/.test(l)) { rm = at; return; }
-      if (l.includes('!important') && rm === null) found.push(i + 1);
+      open = open.filter((o) => o.at < at);
+      if (/!\s*important\b/.test(l) && !lessMotionOnly(open.map((o) => o.words))) found.add(i + 1);
+      open.push({ at, words: l.trim() });
     });
-    return found;
+    return [...found];
   }
   const open = [];
-  let depth = 0, pending = false; // the query's own { may sit on the next line
-  lines.forEach((l, i) => {
-    if (l.includes('!important') && !open.length) found.push(i + 1);
-    if (/prefers-reduced-motion/.test(l) && !open.length) pending = true;
-    for (const ch of l) {
-      if (ch === '{') { depth++; if (pending && !open.length) { open.push(depth); pending = false; } }
-      else if (ch === '}') { if (open.length && open[open.length - 1] === depth) open.pop(); depth--; }
-    }
-  });
-  return found;
+  let words = '', line = 1;
+  for (const [part] of text.matchAll(/#\{[^}]*\}|!\s*important\b|[^]/g)) {
+    if (part.startsWith('!') && part.length > 1 && !lessMotionOnly(open)) found.add(line);
+    if (part === '{') { open.push(words.trim()); words = ''; } else if (part === '}') { open.pop(); words = ''; } else if (part === ';') words = ''; else words += part;
+    line += part.split('\n').length - 1;
+  }
+  return [...found];
 };
 
 /* Code-standard rule 70: `corner-shape` with a superellipse or squircle value (on the property or any corner's own) stands in
