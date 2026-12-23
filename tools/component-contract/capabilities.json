@@ -1067,7 +1067,12 @@
   "id": "css-grid-areas",
   "family": "layout",
   "figma": [],
-  "contract": [],
+  "contract": [
+   {
+    "at": "layout.grid",
+    "field": "gridTemplateAreas"
+   }
+  ],
   "css": [
    {
     "property": "grid-template-areas"
@@ -2471,7 +2476,12 @@
   "id": "css-margin-auto",
   "family": "placement",
   "figma": [],
-  "contract": [],
+  "contract": [
+   {
+    "at": "part",
+    "field": "margin"
+   }
+  ],
   "css": [
    {
     "property": "margin"
@@ -2480,7 +2490,7 @@
   "rows": [
    [
     null,
-    null,
+    "auto",
     "auto"
    ]
   ],
@@ -3212,7 +3222,12 @@
     "field": "opacity"
    }
   ],
-  "contract": [],
+  "contract": [
+   {
+    "at": "background",
+    "field": "opacity"
+   }
+  ],
   "css": [
    {
     "property": "background-color"
@@ -4122,7 +4137,12 @@
   "id": "css-border-style",
   "family": "stroke",
   "figma": [],
-  "contract": [],
+  "contract": [
+   {
+    "at": "border",
+    "field": "borderStyle"
+   }
+  ],
   "css": [
    {
     "property": "border-style"
@@ -4131,27 +4151,27 @@
   "rows": [
    [
     null,
-    null,
+    "double",
     "double"
    ],
    [
     null,
-    null,
+    "groove",
     "groove"
    ],
    [
     null,
-    null,
+    "ridge",
     "ridge"
    ],
    [
     null,
-    null,
+    "inset",
     "inset"
    ],
    [
     null,
-    null,
+    "outset",
     "outset"
    ]
   ],
@@ -4193,7 +4213,24 @@
   "id": "css-per-side-color",
   "family": "stroke",
   "figma": [],
-  "contract": [],
+  "contract": [
+   {
+    "at": "border.color",
+    "field": "top"
+   },
+   {
+    "at": "border.color",
+    "field": "end"
+   },
+   {
+    "at": "border.color",
+    "field": "bottom"
+   },
+   {
+    "at": "border.color",
+    "field": "start"
+   }
+  ],
   "css": [
    {
     "property": "border-top-color"
@@ -5477,7 +5514,12 @@
   "id": "css-filter-misc",
   "family": "effect",
   "figma": [],
-  "contract": [],
+  "contract": [
+   {
+    "at": "part",
+    "field": "filter"
+   }
+  ],
   "css": [
    {
     "property": "filter"
@@ -5501,7 +5543,16 @@
   "id": "css-transition",
   "family": "effect",
   "figma": [],
-  "contract": [],
+  "contract": [
+   {
+    "at": "part",
+    "field": "transition"
+   },
+   {
+    "at": "part",
+    "field": "animation"
+   }
+  ],
   "css": [
    {
     "property": "transition"
@@ -5715,7 +5766,12 @@
   "id": "css-corner-shape-other",
   "family": "corner",
   "figma": [],
-  "contract": [],
+  "contract": [
+   {
+    "at": "part",
+    "field": "cornerShape"
+   }
+  ],
   "css": [
    {
     "property": "corner-shape"
@@ -5724,22 +5780,22 @@
   "rows": [
    [
     null,
-    null,
+    "bevel",
     "bevel"
    ],
    [
     null,
-    null,
+    "scoop",
     "scoop"
    ],
    [
     null,
-    null,
+    "notch",
     "notch"
    ],
    [
     null,
-    null,
+    "square",
     "square"
    ]
   ],
@@ -7081,7 +7137,12 @@
     "field": "variationSettings"
    }
   ],
-  "contract": [],
+  "contract": [
+   {
+    "at": "typography",
+    "field": "variationSettings"
+   }
+  ],
   "css": [
    {
     "property": "font-variation-settings"

@@ -8,7 +8,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { tally } from '../shared/count.mjs';
-import { cells, readTags, tagsIn, classify, table, editorRows, waiversFor, changesOf, startItems, featureItems, sourceItems, wrongIn, platformFieldsFrom, factLists, sidesOf, cssValuesFrom, cssValuesJson, contractFieldsJson } from './coverage.mjs';
+import { cells, readTags, tagsIn, classify, table, editorRows, waiversFor, changesOf, startItems, featureItems, sourceItems, wrongIn, codeOnly, platformFieldsFrom, factLists, sidesOf, cssValuesFrom, cssValuesJson, contractFieldsJson } from './coverage.mjs';
 import { worse } from '../toolkit-check/principles.mjs';
 import { COMPONENTS, A11Y_PAGES } from '../shared/kb-facts.mjs';
 
@@ -243,10 +243,12 @@ ok('…and 1 on an error, though nothing is unclassified', run({ TOOLKIT_COVERAG
   ok('currentcolor is a word of a property that takes a colour, in any case, and of no other', wrongIn({ ...whole, css: [{ property: 'border-top-color' }], rows: [[null, null, 'currentcolor'], [null, null, 'currentColor']] }, lists).length === 0 && says({ rows: [[null, null, 'currentcolor']] }, /font-variant-caps takes no "currentcolor"/));
   ok('a contract field is held to the ones derive writes, at the place it writes them', wrongIn({ ...whole, contract: [{ at: 'part', field: 'opacity' }, { at: 'text part', field: 'typography' }, { at: 'layout.padding', field: 'top' }, { at: 'prop', field: 'default' }], rows: [] }, lists).length === 0
     && says({ contract: [{ at: 'part', field: 'opacty' }], rows: [] }, /the contract has no "opacty" at part/) && says({ contract: [{ at: 'layout', field: 'opacity' }], rows: [] }, /the contract has no "opacity" at layout/) && says({ contract: [{ at: 'lay', field: 'gap' }], rows: [] }, /the contract has no "gap" at lay/));
+  ok('…or to the ones css.mjs writes CSS from and derive never writes, listed as code\'s alone; one no tool writes or reads is refused', ['part cornerShape', 'border borderStyle', 'typography variationSettings', 'layout.grid gridTemplateAreas'].every((x) => { const [at, field] = x.split(' '), c = { ...whole, contract: [{ at, field }], rows: [] }; return wrongIn(c, lists).length === 0 && codeOnly([c], lists).join() === `${whole.id} ${at}.${field}`; })
+    && codeOnly([{ ...whole, contract: [{ at: 'part', field: 'opacity' }] }], lists).length === 0 && says({ contract: [{ at: 'part', field: 'zIndexed' }], rows: [] }, /the contract has no "zIndexed" at part/) && says({ contract: [{ at: 'layout', field: 'cornerShape' }], rows: [] }, /the contract has no "cornerShape" at layout/), lists.read);
   ok('…and a contract side that is no list, or a row\'s word with no field to be of, is refused', says({ contract: 'opacity', rows: [] }, /contract is no list/) && says({ contract: [], rows: [['SMALL_CAPS', 'small_caps', 'small-caps']] }, /contract value "small_caps" has no field/));
   ok('…and with no list to ask, it is said, never passed', wrongIn(whole, { ...lists, contract: null }).some((w) => /no contract-fields\.json/.test(w)));
   { const made = contractFieldsJson(), file = fs.readFileSync(path.join(HERE, 'contract-fields.json'), 'utf8');
-    ok('contract-fields.json is what derive writes over its own cases (made again by coverage.mjs --contract-fields)', made === file, 'made again, it differs: node tools/component-contract/coverage.mjs --contract-fields'); }
+    ok('contract-fields.json is what derive writes over its own cases and css.mjs reads besides over its (made again by coverage.mjs --contract-fields)', made === file, 'made again, it differs: node tools/component-contract/coverage.mjs --contract-fields'); }
   ok('a doubt that says nothing, or with no CSS to doubt, is refused', says({ doubt: '' }, /its doubt says nothing/) && says({ doubt: 'no', css: [], rows: [] }, /its doubt says nothing/) && wrongIn({ ...whole, doubt: 'the grammar lacks it' }, lists).length === 0);
   ok('a side with no page named is refused', says({ cssSource: '' }, /cssSource names no page/));
   ok('the sides of a feature are the same said either way', JSON.stringify([sidesOf(whole), sidesOf({ ...whole, css: [] }), sidesOf({ ...whole, figma: [] })]) === JSON.stringify(['same', 'figma-only', 'css-only'].map((relation) => sidesOf({ relation }))));

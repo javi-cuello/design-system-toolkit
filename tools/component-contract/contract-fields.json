@@ -1,5 +1,5 @@
 {
-"source": "what derive.cjs writes over test-contract.mjs's cases, by place: coverage.mjs --contract-fields, never by hand",
+"source": "by place: fields, what derive.cjs writes over test-contract.mjs's cases; read, what css.mjs writes CSS from besides, over test-to-code.mjs's. coverage.mjs --contract-fields, never by hand",
 "fields": {
 "absolute": ["bottom","end","x","y"],
 "annotations": ["category","properties","text"],
@@ -64,5 +64,18 @@
 "typography.fontStyle": ["token"],
 "typography.lineHeight": ["token"],
 "variant": ["add","combination","remove","set","when"]
+},
+"read": {
+"background": ["opacity"],
+"border": ["borderStyle"],
+"border.color": ["bottom","end","start","top"],
+"color": ["opacity","stops","transform"],
+"color.stops": ["color","position"],
+"layout.grid": ["gridTemplateAreas"],
+"layout.grid.rowSizes": ["value"],
+"padding": ["bottom","top"],
+"part": ["animation","cornerShape","filter","foreign","margin","positionAnchor","transition"],
+"typography": ["variationSettings"],
+"typography.variationSettings": ["opsz"]
 }
 }

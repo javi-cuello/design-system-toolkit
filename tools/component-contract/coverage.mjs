@@ -111,17 +111,21 @@ export const isData = (c) => Array.isArray(c.figma) || Array.isArray(c.css);
 export const sidesOf = (c) => (isData(c) ? { figma: !!c.figma?.length, css: !!c.css?.length } : { figma: c.relation !== 'css-only', css: c.relation !== 'figma-only' });
 export const proseItems = (caps) => caps.map((c) => ({ file: 'tools/component-contract/capabilities.json', what: c.id, text: `"${c.id}"`, bad: +!isData(c) }));
 /* The lists a feature is held to: figma-nodes.json (the plugin typings), css-values.json (mdn-data), platform-fields.json
-   (Figma's REST types and the DOM's Node) and contract-fields.json (what derive.cjs writes), either of the last two null in a tree
+   (Figma's REST types and the DOM's Node) and contract-fields.json (what derive.cjs writes, and as `read` what css.mjs reads besides), either of the last two null in a tree
    from before it, which wrongIn says. */
 export const factLists = (root = ROOT) => ({ figma: readJson(path.join(root, 'tools/component-contract/figma-nodes.json')), css: readJson(path.join(root, 'tools/component-contract/css-values.json')),
   platform: fs.existsSync(path.join(root, 'tools/component-contract/platform-fields.json')) ? readJson(path.join(root, 'tools/component-contract/platform-fields.json')) : null,
-  contract: fs.existsSync(path.join(root, 'tools/component-contract/contract-fields.json')) ? readJson(path.join(root, 'tools/component-contract/contract-fields.json')).fields : null });
+  ...(({ fields = null, read = {} }) => ({ contract: fields, read }))(fs.existsSync(path.join(root, 'tools/component-contract/contract-fields.json')) ? readJson(path.join(root, 'tools/component-contract/contract-fields.json')) : {}) });
+/* The contract fields the features name that derive.cjs never writes and css.mjs writes CSS from: only a contract from code
+   or by hand holds one. */
+const placeOf = (at) => (at === 'text part' ? 'part' : at);
+export const codeOnly = (caps, { contract, read = {} }) => caps.filter((c) => Array.isArray(c.contract)).flatMap((c) => c.contract.filter(({ at, field }) => !contract?.[placeOf(at)]?.includes(field) && read[placeOf(at)]?.includes(field)).map(({ at, field }) => `${c.id} ${at}.${field}`));
 const CSS_KINDS = { property: 'properties', selector: 'selectors', atRule: 'atRules', function: 'functions', unit: 'units', element: 'elements', attribute: 'attributes', dom: 'dom', experimental: 'experimental' };
 /* What a feature in data form names that the lists do not hold, each said with the word; none when all is there. A row's
    side is one word, which every field or property that side lists takes, or `{ name: word }`, each held to the one it
    names; `<length>` and its like name a type the property takes, and null is a side with no word for it, or in the
    contract's place one nobody has read yet. The contract's words are held to no list: only its fields are. */
-export function wrongIn(c, { figma, css, platform, contract }) {
+export function wrongIn(c, { figma, css, platform, contract, read = {} }) {
   const out = [], bad = (w) => out.push(`capabilities.json ${c.id}: ${w}`);
   if (!Array.isArray(c.figma) || !Array.isArray(c.css)) return [`capabilities.json ${c.id}: one side is data and the other is not: both are lists, an empty one where it has no such side`];
   if (!c.figma.length && !c.css.length) bad('names neither a Figma field nor a CSS name');
@@ -131,7 +135,7 @@ export function wrongIn(c, { figma, css, platform, contract }) {
   const fields = [], props = [], held = [];
   if (!Array.isArray(c.contract)) bad('contract is no list');
   else if (c.contract.length && !contract) bad('there is no contract-fields.json to hold its contract fields to');
-  else for (const { at, field } of c.contract) { if (contract[at === 'text part' ? 'part' : at]?.includes(field)) held.push([field]); else bad(`the contract has no "${field}" at ${at}`); }
+  else for (const { at, field } of c.contract) { if ([contract, read].some((l) => l[placeOf(at)]?.includes(field))) held.push([field]); else bad(`the contract has no "${field}" at ${at}`); }
   for (const { on, field, api } of c.figma) {
     if (api !== undefined) {
       if (!platform) { bad('there is no platform-fields.json to hold a REST field to'); continue; }
@@ -396,13 +400,20 @@ export const cssValuesJson = (data, version, wide) => {
 };
 /* contract-fields.json's text: the contract's shape is written down nowhere as data, and derive.cjs is what writes it, so
    the fields are the ones it writes over its own cases (test-contract.mjs, watched by fixtures/contract-fields.cjs). A
-   field no case shows is not in it, and a red case gives no list. */
+   field no case shows is not in it, and a red case gives no list. A contract from code or by hand holds fields derive never
+   writes: those are `read`, each one css.mjs writes other CSS without, over test-to-code.mjs's cases (the same fixture,
+   given derive's list). */
 export function contractFieldsJson() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'contract-fields-')), out = path.join(dir, 'fields.json');
+  const over = (suite, env) => {
+    const r = spawnSync(process.execPath, ['-r', path.join(HERE, 'fixtures/contract-fields.cjs'), path.join(HERE, suite)], { encoding: 'utf8', maxBuffer: 1 << 28, env: { ...process.env, CONTRACT_FIELDS_OUT: out, ...env } });
+    if (r.status !== 0) throw new Error(`${suite} is red, so it says no list: ${`${r.stdout}${r.stderr}`.slice(-600)}`);
+    return readJson(out);
+  };
+  const lines = (o) => Object.entries(o).map(([k, v]) => `${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n');
   try {
-    const r = spawnSync(process.execPath, ['-r', path.join(HERE, 'fixtures/contract-fields.cjs'), path.join(HERE, 'test-contract.mjs')], { encoding: 'utf8', maxBuffer: 1 << 28, env: { ...process.env, CONTRACT_FIELDS_OUT: out } });
-    if (r.status !== 0) throw new Error(`test-contract.mjs is red, so it says no list: ${`${r.stdout}${r.stderr}`.slice(-600)}`);
-    return `{\n"source": "what derive.cjs writes over test-contract.mjs's cases, by place: coverage.mjs --contract-fields, never by hand",\n"fields": {\n${Object.entries(readJson(out)).map(([k, v]) => `${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n')}\n}\n}\n`;
+    const fields = over('test-contract.mjs'), read = over('test-to-code.mjs', { CONTRACT_FIELDS_KNOWN: JSON.stringify(fields) });
+    return `{\n"source": "by place: fields, what derive.cjs writes over test-contract.mjs's cases; read, what css.mjs writes CSS from besides, over test-to-code.mjs's. coverage.mjs --contract-fields, never by hand",\n"fields": {\n${lines(fields)}\n},\n"read": {\n${lines(read)}\n}\n}\n`;
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 const pad = (s, n) => String(s).padEnd(n);
@@ -460,7 +471,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   }
   const all = cells(root), result = classify(all, readTags(root), waivers, specSources(), { root, entries: scenarios || {} });
   // (a tree with no feature in data form needs no list to hold it to)
-  if (caps.some(isData)) { const lists = factLists(root); for (const c of caps.filter(isData)) result.errors.push(...wrongIn(c, lists)); }
+  const lists = caps.some(isData) ? factLists(root) : {};
+  for (const c of caps.filter(isData)) result.errors.push(...wrongIn(c, lists));
   // (an entry in error covers nothing, so it counts as bad and is said; --check is what refuses it)
   if (asked) {
     if (result.errors.length) { for (const e of result.errors) console.error(`error: ${e}`); }
@@ -470,6 +482,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   console.log(table(result));
   // (that it only falls is principles.mjs --check's, which holds this count's items to the base's)
   console.log(`${caps.filter((c) => !isData(c)).length} of ${caps.length} still in prose`);
+  { const own = codeOnly(caps, lists); if (own.length) console.log(`contract fields only a contract from code or by hand holds, read by css.mjs and never written by derive.cjs: ${own.join(', ')}`); }
   for (const e of result.errors) console.log(`error: ${e}`);
   if (result.unclassified.length) console.log(`unclassified ${result.unclassified.length}: ${result.unclassified.slice(0, 20).join(' ')}${result.unclassified.length > 20 ? ' …' : ''} (tag the test that asserts on it, or waive it in coverage.json with a date and a reason)`);
   if (result.chrome.length) console.log(`needs Chrome ${result.chrome.length}: ${result.chrome.join(' ')} (its test can skip here, so it is not covered: point it at a test that always runs, or waive it)`);
