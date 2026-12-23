@@ -425,7 +425,8 @@ export function typeFromFigma(n) {
   // (none recorded is several in one text, which no value says: only a recorded auto is Auto)
   if (!lh) return null;
   const lineHeight = lh === 'auto' ? 0 : lh.endsWith('%') ? +((size * parseFloat(lh)) / 100).toFixed(2) : +lh;
-  return Number.isFinite(lineHeight) ? typeValue({ size, lineHeight, weight: weightName(w), italic: slant, family: FAMILY_KEYWORD.test(n.fontFamily) ? JSON.stringify(n.fontFamily) : n.fontFamily }) : null;
+  // (0 is the form's word for Auto, so a height recorded as 0 has none here: null, never Auto)
+  return Number.isFinite(lineHeight) && (lineHeight || lh === 'auto') ? typeValue({ size, lineHeight, weight: weightName(w), italic: slant, family: FAMILY_KEYWORD.test(n.fontFamily) ? JSON.stringify(n.fontFamily) : n.fontFamily }) : null;
 }
 /* A family as CSS writes it: a keyword bare (CSS Fonts 4 §2.1.2's generic families, and the two system names browsers
    take as keywords), as quoted it names a font of that name; any other quoted. Back, the first family a computed or

@@ -105,7 +105,8 @@ export function fillCss(fills, box, colour) {
       } else if (f.type === 'SOLID') {
         if (f.color == null) { unread.push(`background (${NO_COLOUR})`); return; }
         f = f.color;
-      } else if (!Array.isArray(f.stops) && typeof f.type === 'string' && !f.type.startsWith('GRADIENT_')) f = f.type;
+      // (a paint type with no layer here, Figma's VIDEO or PATTERN or one it adds: said by its type, never read as a colour of that name)
+      } else if (!Array.isArray(f.stops) && typeof f.type === 'string' && !f.type.startsWith('GRADIENT_')) { unread.push(`background (a ${f.type.toLowerCase().replace(/_/g, ' ')} paint)`); return; }
     }
     const had = layers.length;
     layerOf(f, i, said);

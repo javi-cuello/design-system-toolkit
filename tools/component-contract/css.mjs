@@ -38,6 +38,8 @@ const NOTE = 'no token in the design';
 // a text's own values say why they are values and no more: a variable may be bound to one, which the snapshot does not record
 const TEXT_NOTE = 'no text style in the design';
 // what a text with no style says by leaving it out, each inherited in CSS, so written or it takes its host's
+// the longhand each side of a padding is, where one is written alone
+const PADDING = { top: 'padding-block-start', end: 'padding-inline-end', bottom: 'padding-block-end', start: 'padding-inline-start' };
 const UNSAID = [['font-style', 'normal'], ['letter-spacing', 'normal'], ['text-transform', 'none'], ['font-variant-caps', 'normal']];
 
 // (whole: a design length holds six decimals, so its rem ten; rounded shorter, the sheet said another number than the
@@ -153,7 +155,14 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     const pad = lay.padding || {};
     if (!SIDES.some((s) => pad[s] !== undefined)) return;
     // (a side below 0 is written 0: its children say it, `inset`)
-    const four = SIDES.map((s) => len(belowZero(pad[s], below) ? 0 : pad[s] ?? 0));
+    // (a side the contract does not state is said, and the stated ones written each on its own: never a 0 taken for it)
+    const bare = SIDES.filter((s) => pad[s] == null);
+    if (bare.length) {
+      for (const s of bare) lack(`layout.padding.${s}`, 'not recorded');
+      for (const s of SIDES) if (pad[s] != null) put(PADDING[s], len(belowZero(pad[s], below) ? 0 : pad[s]), literal(pad[s]) ? NOTE : undefined);
+      return;
+    }
+    const four = SIDES.map((s) => len(belowZero(pad[s], below) ? 0 : pad[s]));
     put('padding', four[0] === four[2] && four[1] === four[3] ? (four[0] === four[1] ? four[0] : `${four[0]} ${four[1]}`) : four.join(' '), SIDES.some((s) => literal(pad[s])) ? NOTE : undefined);
   };
   if (l && holds && l.direction === 'grid') {
@@ -187,7 +196,8 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   } else if (l && holds) {
     // an outer box that hugs sits in its line as a word does (figma-handoff: a hugging button is inline-flex)
     put('display', root && (e.width === undefined || e.width === 'hug') ? 'inline-flex' : 'flex');
-    put('flex-direction', l.direction === 'column' ? 'column' : 'row');
+    if (l.direction === 'row' || l.direction === 'column') put('flex-direction', l.direction);
+    else lack('layout.direction', l.direction === undefined ? 'not recorded' : `${l.direction}, which is neither row nor column`);
     if (l.wrap) put('flex-wrap', 'wrap');
     // spaced between, Figma sets the gap aside (its auto spacing); CSS would add it to the space
     // a gap below 0 CSS cannot say: each child after the first pulls back by it (`pull`, rules.mjs)
@@ -309,7 +319,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   // (a colour style is Figma's name for the colour beside it, which background or color writes: nothing of its own)
   done.add('fillStyle');
   // (a text's colour runs: each its own span's colour, which to-code writes there (runCuts), never the text's)
-  done.add('colorRanges');
+  done.add('colorRanges'); done.add('styledTextSegments');
   // (a vector the markup draws as an SVG of its paths, to-code vectorSvgOf: its fill the path's, inherited by it, none
   // where it has none, as SVG paints black by default; its fill rule beside it, written only where Figma records one, so
   // NONE, an open path's, reads back as none written; rules.mjs vectorAsSvg)
@@ -321,16 +331,19 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   unpainted(fill.unread);
   const color0 = take('color'), color = Array.isArray(color0) && color0.length === 1 && solid(color0[0]) ? color0[0] : color0;
   // (a colour with no variable written as itself, as a fill's is: never as a token of its name)
-  if (typeof color === 'string') put('color', raw(color) ? color : names.token(color), raw(color) ? NOTE : undefined);
+  // (a paint named by its type, `GRADIENT_RADIAL`, `IMAGE:FILL`, is no colour's name)
+  const paint = typeof color === 'string' ? /^(GRADIENT_|IMAGE(:|$)|VIDEO$|PATTERN$|EMOJI$)/.test(color) : color && typeof color === 'object' && !solid(color);
+  if (typeof color === 'string' && !paint) put('color', raw(color) ? color : names.token(color), raw(color) ? NOTE : undefined);
   // a text's fills stacked (an opaque one under a translucent token): its fills as background layers (fillCss), the one
   // writer of fills, clipped to the glyphs, the text itself clear (browser-fact:background-clip-text-unprefixed); read
   // back as the list by from-code's fillsFromCss
   // (one solid paint held with its blend or opacity: the colour alone, its blend said, as a text's one fill has none under it)
   else if (solid(color)) { const f = fillCss(color, {}, (c) => (raw(c) ? c : names.token(c))); unpainted(f.unread, 'color'); if (f.value) put('color', f.value, raw(color.color) ? NOTE : undefined); }
-  else if (Array.isArray(color) && color.length > 1 && bg === undefined) {
+  else if (paint && (bg !== undefined || (e.kind && e.kind !== 'text' && !Array.isArray(color)))) unread.push(`color (a paint that is no one colour, ${bg !== undefined ? 'over a background of its own' : 'on a part that is no text'})`);
+  else if (paint && !(Array.isArray(color) && !color.length)) {
     const f = fillCss(color, { w: e.width, h: e.height }, (c) => (raw(c) ? c : names.token(c)));
     unpainted(f.unread, 'color');
-    if (f.value) { put('background', f.value, color.some((c) => raw(c)) ? NOTE : undefined); if (f.blend) put('background-blend-mode', f.blend); put('background-clip', 'text'); put('color', 'transparent'); }
+    if (f.value) { put('background', f.value, [].concat(color).some((c) => raw(c) || (c && Array.isArray(c.stops) && c.stops.some((st) => raw(st.color)))) ? NOTE : undefined); if (f.blend) put('background-blend-mode', f.blend); put('background-clip', 'text'); put('color', 'transparent'); }
   }
 
   // (a vector's corners rounded vertex by vertex drawn in its paths below, the sides cut back and joined by an arc:
@@ -347,9 +360,11 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   // clockwise, as CSS's conic turns from the top, so 90 more) and, hollow, a radial cut at the inner ratio, intersected
   // (Figma's ArcData, developers.figma.com/docs/plugins/api/ArcData; read back by from-code)
   const arc = take('arc');
-  if (arc) {
+  const unsaidArc = arc ? ['start', 'end', 'inner'].filter((k) => typeof arc[k] !== 'number') : [];
+  for (const k of unsaidArc) lack(`arc.${k}`, 'not recorded');
+  if (arc && !unsaidArc.length) {
     const turn = (a) => +((((a % 360) + 360) % 360).toFixed(2));
-    const sweep = turn(arc.end - arc.start) || 360, inner = +(100 * (arc.inner || 0)).toFixed(2);
+    const sweep = turn(arc.end - arc.start) || 360, inner = +(100 * arc.inner).toFixed(2);
     put('mask', [`conic-gradient(from ${turn(arc.start + 90)}deg, #000 ${sweep}deg, #0000 0)`, ...(inner > 0 ? [`radial-gradient(closest-side, #0000 ${inner}%, #000 ${inner}%)`] : [])].join(', '));
     if (inner > 0) put('mask-composite', 'intersect');
   }
@@ -567,6 +582,10 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   if (scrolls !== undefined && scrolls !== 'NONE' && !across) unread.push(`overflowDirection (${scrolls}: no CSS named for it)`);
   const blend = take('blend');
   if (blend) put('mix-blend-mode', blendToCss(blend));
+  // Figma's NORMAL on a layer composites what it holds as one group, where PASS_THROUGH (which the contract leaves out)
+  // lets each child blend with what is under it: CSS's isolation (Compositing 1, https://www.w3.org/TR/compositing-1/#isolation).
+  // The mode beside it hands an instance's own blend back to normal
+  if (blend === 'normal') put('isolation', 'isolate');
   const rotation = take('rotation');
   // Figma's rotation turns counter-clockwise on screen (figma-fact:rotation-direction; the Plugin API: atan2(-m10, m00), y down) and CSS's rotate
   // clockwise: the same turn is its negative. (Figma turns about the layer's top-left, CSS about its centre: a limit)

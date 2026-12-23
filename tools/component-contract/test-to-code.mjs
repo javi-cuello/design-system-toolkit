@@ -4127,4 +4127,43 @@ for (const [id, mode, css] of [
   ok('a mask cuts the parts after it to its outline and paints nothing; one no clip states is said with the parts it cuts, and cuts none',
     has(square, '.ds-pic > .ds-pic__photo', { 'clip-path': 'inset(5px 10px 5px 10px round 4px)' }) && has(square, '.ds-pic > .ds-pic__shade', { visibility: 'hidden' }) && !/mask/.test(square) && (square.match(/clip-path/g) || []).length === 1
     && has(round, '.ds-pic > .ds-pic__photo', { 'clip-path': 'ellipse(10px 10px at 20px 15px)' }) && others.every((c) => !/clip-path:|visibility:/.test(c) && /mask \(it cuts photo: /.test(c)), [square, ...others].join('\n')); }
+// a text whose parts differ in more than their fills: a span each, every field the part holds written on it by the text's
+// own writer; what only a block takes, and a link, said; colorRanges beside it, an older contract's, unchanged above
+{ const { sheetAndGaps, runCuts } = await import('./to-code.mjs');
+  const seg = (o, text) => ({ contract: 1, component: 'Note', folder: 'note', props: {}, variants: [], anatomy: { root: { kind: 'container' }, label: { kind: 'text', parent: 'root', content: 'Read the terms', color: 'Text/primary', ...text, styledTextSegments: [{ start: 0, end: 5 }, { start: 5, end: 14, ...o }] } } });
+  const run = (o, text) => { const c = seg(o, text), css = sheetAndGaps(c, 'note', { naming: ELEMENT }).css; return { cuts: runCuts(c, 'label'), css, d: Object.assign({}, ...sheetRules(css).filter((r) => r.sel.endsWith('> [data-run="1"]')).map((r) => r.d)) }; };
+  const all = run({ typography: 'literal 14/20 semibold Brand Sans', letterSpacing: 1, textCase: 'upper', textDecoration: 'underline', openTypeFeatures: { SS01: true }, color: 'Text/link', fillStyle: 'Link' });
+  const block = run({ paragraphIndent: 8, textWrapStyle: 'balance', hyperlink: { type: 'URL', value: 'https://example.com' } }), face = run({ typography: 'literal' });
+  const two = run({ color: [{ type: 'SOLID', color: '#ff0000' }, { type: 'SOLID', color: '#0000ff', opacity: 0.5 }] });
+  const spaced = run({ typography: 'literal 14/20 semibold Brand Sans' }, { typography: 'literal 14/20 regular italic Brand Sans', letterSpacing: 2 });
+  ok('a part keeps what it shares with its text and hands back what it does not: only its weight and slant are its own', JSON.stringify(spaced.d) === '{"font-weight":"600","font-style":"normal"}', JSON.stringify(spaced.d));
+  // covers to-code: mixed-ranges
+  ok('a text of several styles is cut at each part and each part takes every field it holds; what a span cannot hold is said',
+    JSON.stringify(all.cuts) === '[0,5,14]' && all.d['font-weight'] === '600' && /Brand Sans/.test(all.d['font-family']) && 'font-size' in all.d && 'line-height' in all.d && 'letter-spacing' in all.d && all.d['text-transform'] === 'uppercase' && /underline/.test(Object.entries(all.d).filter(([k]) => /decoration/.test(k)).join()) && all.d['font-feature-settings'] === '"ss01" on' && /--text-link/.test(all.d.color)
+    && !('text-indent' in block.d) && !('text-wrap-style' in block.d) && ['paragraphIndent (', 'textWrapStyle (', 'hyperlink ('].every((f) => block.css.includes(f)) && !('font-size' in face.d) && /typography/.test(face.css) && two.d['background-clip'] === 'text' && two.d.color === 'transparent', JSON.stringify([all.d, block, face, two], null, 1)); }
+// a layer at Figma's NORMAL composites as one group; any other blend, or none recorded, writes no isolation
+{ const at = (blend) => decl({ kind: 'container', ...(blend && { blend }) }, {});
+  ok('a part at normal is isolated, one at another blend or none recorded is not', at('normal').isolation === 'isolate' && !('isolation' in at('multiply')) && !('isolation' in at()), JSON.stringify([at('normal'), at('multiply'), at()])); }
+// a text's paint that is no one colour is clipped to its glyphs, or said on the colour; never dropped, never a token's name
+{ const say = (e) => { const d = declarations({ kind: 'text', width: 100, height: 20, ...e }, {}, names); return { v: Object.fromEntries(d.decls.map(([p, v]) => [p, v])), said: [...d.unread, ...((d.unstated || {}).gaps || []).map((g) => g.at)].join() }; };
+  const g = { type: 'GRADIENT_LINEAR', transform: [[1, 0, 0], [0, 1, 0]], stops: [{ position: 0, color: '#ff0000' }, { position: 1, color: '#0000ff' }] };
+  const one = say({ color: g }), list = say({ color: [g] }), named = say({ color: 'GRADIENT_RADIAL' }), video = say({ color: { type: 'VIDEO' } }), over = say({ color: g, background: '#ffffff' });
+  ok('a gradient as a text\'s colour is its background clipped to the glyphs, one no CSS draws is said', [one, list].every((x) => /linear-gradient/.test(x.v.background) && x.v['background-clip'] === 'text' && x.v.color === 'transparent') && [named, video, over].every((x) => !('color' in x.v) && /^color/.test(x.said)), JSON.stringify([one, list, named, video, over])); }
+// what the contract does not state is said, never a number or a side taken for it
+{ const say = (e) => { const d = declarations({ kind: 'container', ...e }, { holds: true }, names); return { v: Object.fromEntries(d.decls.map(([p, v]) => [p, v])), gaps: ((d.unstated || {}).gaps || []).map((g) => g.at).join() }; };
+  const pad = say({ layout: { direction: 'row', gap: 0, padding: { top: 4, bottom: 4, start: 8 } } }), dir = say({ layout: { gap: 0 } }), arc = say({ shape: 'ellipse', arc: { start: 0, end: 90 } });
+  ok('a padding side, a direction or an arc\'s hollow not recorded is said, the rest written', !('padding' in pad.v) && 'padding-inline-start' in pad.v && 'padding-block-start' in pad.v && !('padding-inline-end' in pad.v) && /layout\.padding\.end/.test(pad.gaps)
+    && !('flex-direction' in dir.v) && /layout\.direction/.test(dir.gaps) && !('mask' in arc.v) && /arc\.inner/.test(arc.gaps), JSON.stringify([pad, dir, arc])); }
+// a stroke's reach is the weight its sides record, not 1; an unrecorded shadow length reaches anywhere
+{ const { paintReach } = await import('./to-code.mjs');
+  const A = (o) => ({ root: { kind: 'container', width: 100, height: 100 }, a: { kind: 'container', parent: 'root', position: 'absolute', constraints: { horizontal: 'min', vertical: 'min' }, absolute: { x: 10, y: 10, end: 70, bottom: 70 }, width: 20, height: 20, ...o } });
+  const reach = (o) => paintReach(A(o), 'root', 'a'), line = (o) => ({ border: { color: 'C/line', align: 'outside', ...o } });
+  ok('an outside stroke reaches as far as its sides say, one of no recorded weight anywhere, and a shadow of no recorded blur anywhere', reach(line({ sides: { top: 4, end: 4, bottom: 4, start: 4 } })) === 6 && reach(line({})) === -Infinity
+    && reach({ shadow: { layers: [{ type: 'DROP_SHADOW', x: 0, y: 0, spread: 0 }] } }) === -Infinity && reach({ shadow: { layers: [{ type: 'DROP_SHADOW', x: 0, y: 0, blur: 3, spread: 0 }] } }) === 7, JSON.stringify([reach(line({ sides: { top: 4, end: 4, bottom: 4, start: 4 } })), reach(line({}))])); }
+// a mask hidden in one variant cuts nothing there: the parts after it whole again
+{ const { sheetAndGaps } = await import('./to-code.mjs');
+  const pin = (o) => ({ kind: 'container', parent: 'root', width: 20, height: 20, position: 'absolute', constraints: { horizontal: 'min', vertical: 'min' }, absolute: { x: 0, y: 0 }, background: 'C/line', ...o });
+  const css = sheetAndGaps({ contract: 1, component: 'Pic', folder: 'pic', props: { bare: { type: 'boolean', default: false, figma: 'Bare' } }, variants: [{ when: { bare: true }, remove: ['shade'] }], anatomy: { root: { kind: 'container', width: 40, height: 40 }, shade: pin({ mask: true, maskType: 'VECTOR' }), photo: pin({ width: 40, height: 40 }) } }, 'pic', { naming: { kind: 'class', prefix: 'ds-', part: '__' } }).css;
+  const photo = sheetRules(css).filter((r) => /__photo$/.test(r.sel) && 'clip-path' in r.d);
+  ok('a mask one variant hides cuts there nothing', photo.length === 2 && /^inset/.test(photo[0].d['clip-path']) && /unset|none/.test(photo[1].d['clip-path']) && /bare/.test(photo[1].sel), css); }
 console.log(`${n} passed`);

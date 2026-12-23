@@ -530,14 +530,20 @@ export function pointerWordsOf(c, t = HOUSE) {
    per paragraph (paragraphed), whose blocks the pieces would cut across. Else null, and to-markup
    says the runs as a gap where any are recorded (runsGap). Tested by test-to-markup.mjs and test-to-code.mjs. */
 const RUNS = new WeakMap();
+// a text's recorded parts: those that differ in more than their fills (derive's styledTextSegments), else its colour runs
+const runsOf = (e) => [e.styledTextSegments, e.colorRanges].find((r) => Array.isArray(r) && r.length > 1) || [];
+// what a span takes, each inherited from the text where the part does not differ
+const RUN_TEXT = ['typography', 'letterSpacing', 'textCase', 'textDecoration', 'openTypeFeatures', 'color'];
+// what only a block of text takes (CSS Text: an inline box has no indent or wrap), so no span in one can hold it
+const RUN_BLOCK = ['paragraphSpacing', 'paragraphIndent', 'listSpacing', 'textWrapStyle'];
 export function runCuts(c, id, t = HOUSE) {
   const memo = RUNS.get(c) || new Map(), k = JSON.stringify([id, pseudoClasses(t)]); RUNS.set(c, memo);
   if (memo.has(k)) return memo.get(k);
   const D = variantDefaults(c), each = [expand(c, D), ...(c.variants || []).map((v) => expand(c, { ...D, ...(v.when || {}) }))].map((a) => a[id]).filter(Boolean);
   const words = each.length && each[0].content, cuts = new Set([0]);
-  let ok = each.some((e) => Array.isArray(e.colorRanges) && e.colorRanges.length > 1) && each.every((e) => e.kind === 'text') && typeof words === 'string' && !/^\{.*\}$/.test(words) && each.every((e) => e.content === words)
+  let ok = each.some((e) => runsOf(e).length) && each.every((e) => e.kind === 'text') && typeof words === 'string' && !/^\{.*\}$/.test(words) && each.every((e) => e.content === words)
     && !(c.props && Object.values(c.props).some((p) => p.type === 'string' && (p.sets || []).includes(id))) && !pointerWordsOf(c, t).has(id) && !paragraphed(c, id, t);
-  for (const e of ok ? each : []) for (const r of e.colorRanges || []) { if (!(r.start >= 0 && r.end <= words.length && r.start < r.end)) ok = false; cuts.add(r.start); cuts.add(r.end); }
+  for (const e of ok ? each : []) for (const r of runsOf(e).length ? runsOf(e) : e.colorRanges || []) { if (!(r.start >= 0 && r.end <= words.length && r.start < r.end)) ok = false; cuts.add(r.start); cuts.add(r.end); }
   const out = ok ? [...cuts, words.length].filter((x, i, xs) => xs.indexOf(x) === i).sort((x, y) => x - y) : null;
   memo.set(k, out);
   return out;
@@ -545,7 +551,7 @@ export function runCuts(c, id, t = HOUSE) {
 /* Whether a text's colour runs are recorded somewhere and the markup cannot carry them (runCuts null): to-markup says
    them as a gap, and roundTrip counts them in notCompared on a browser's reading, never a row. */
 export function runsUncarried(c, id, t = HOUSE) {
-  const D = variantDefaults(c), recorded = [expand(c, D), ...(c.variants || []).map((v) => expand(c, { ...D, ...(v.when || {}) }))].some((a) => a[id] && Array.isArray(a[id].colorRanges) && a[id].colorRanges.length > 1);
+  const D = variantDefaults(c), recorded = [expand(c, D), ...(c.variants || []).map((v) => expand(c, { ...D, ...(v.when || {}) }))].some((a) => a[id] && runsOf(a[id]).length);
   return recorded && !runCuts(c, id, t);
 }
 
@@ -1276,7 +1282,7 @@ export function ringCovered(c, t = HOUSE) {
 // how far the ring's band reaches in from its box's edge: its stroke's inner edge less how far the layer stands out (a
 // width bound to a token at the most it takes, lengthOf; Infinity where that is unknown: anything near it counts)
 function ringDepth(e, t) {
-  const b = e.border, w = lengthOf(Array.isArray(b.width) ? b.width[0] : b.width ?? 1, t);
+  const b = e.border, w = lengthOf(strokeWidths(b)[0], t);
   return (b.align === 'outside' ? 0 : b.align === 'center' ? w / 2 : w) + e.absolute.x;
 }
 // the siblings of ring `id` that may paint inside its band, by the geometry of anatomy `A`; another ring there (`ring`)
@@ -1345,7 +1351,7 @@ const lengthOf = (v, t, most = true) => {
   return Array.isArray(r) && isNum(r[most ? 1 : 0]) ? r[most ? 1 : 0] : most ? Infinity : -Infinity;
 };
 // a padding's least, never below 0 (Figma keeps none below), an unknown one 0
-const padOf = (v, t) => Math.max(0, lengthOf(v ?? 0, t, false));
+const padOf = (v, t) => Math.max(0, lengthOf(v, t, false));
 /* The least distance in from box `pid`'s edges, on its nearest side, to anything its child `id` or that child's insides
    paint, a lower bound (negative: out past the edge; -Infinity: anywhere). Tested by test-to-code.mjs. */
 export function paintReach(A, pid, id, t = HOUSE) {
@@ -1358,7 +1364,7 @@ function paintClear(A, id, t, depth) {
   if (!e || depth > 64) return [-Infinity, -Infinity, -Infinity, -Infinity];
   // (its own paint at its edge, less how far a stroke stands out past it; a shadow, a turn or a mask anywhere)
   const b = e.border && e.border.color != null && e.border !== CLEARED ? e.border : null;
-  const wide = b ? Math.max(...[].concat(b.width ?? 1).map((v) => lengthOf(v, t))) : 0;
+  const wide = b ? Math.max(...strokeWidths(b).map((v) => lengthOf(v, t))) : 0;
   const stroke = !b || (b.align || 'inside') === 'inside' ? 0 : b.align === 'center' ? wide / 2 : wide;
   // (a slot's paint is its caller's, which this contract does not hold: anywhere. A placed component is held to its box
   // and what the contract says of it; what its own component draws past its box is not read here, which needs the
@@ -1381,7 +1387,7 @@ function paintClear(A, id, t, depth) {
 function shadowReach(sh, t) {
   if (!sh || sh === CLEARED) return 0;
   if (!Array.isArray(sh.layers)) return Infinity;
-  return Math.max(0, ...sh.layers.map((l) => (/inner/i.test(l.type || '') ? 0 : /drop/i.test(l.type || '') ? Math.max(Math.abs(lengthOf(l.x ?? 0, t)), Math.abs(lengthOf(l.y ?? 0, t))) + lengthOf(l.blur ?? 0, t) + lengthOf(l.spread ?? 0, t) : Infinity)));
+  return Math.max(0, ...sh.layers.map((l) => (/inner/i.test(l.type || '') ? 0 : /drop/i.test(l.type || '') ? Math.max(Math.abs(lengthOf(l.x, t)), Math.abs(lengthOf(l.y, t))) + lengthOf(l.blur, t) + lengthOf(l.spread, t) : Infinity)));
 }
 // how far in from box `pid`'s edges, per side, its child `id`'s box stands: placed absolutely, its insets (or a point and
 // a size against the box's own size); in the flow, the padding, the siblings in the flow before or after it on the main
@@ -1402,8 +1408,8 @@ function standsIn(A, pid, id, t) {
   // (the main axis: the siblings in the flow, in their order, each at least its least length, a gap between; a wrap, or
   // a gap below 0 the contract does not number, leaves the padding alone)
   // (a gap at its least; one bound to a token of no known range, 0 unless it can go below)
-  const least = lengthOf(L.gap ?? 0, t, false);
-  const gap = L.align === 'space-between' ? 0 : isNum(least) ? least : !belowZero(L.gap, t.belowZero) ? 0 : null;
+  const least = lengthOf(L.gap, t, false);
+  const gap = L.align === 'space-between' ? 0 : isNum(least) ? least : L.gap !== undefined && !belowZero(L.gap, t.belowZero) ? 0 : null;
   const flow = Object.entries(A).filter(([, y]) => y && y.parent === pid && !(y.position === 'absolute' || y.absolute)).sort(([, p], [, q]) => (p.order ?? 0) - (q.order ?? 0));
   const i = flow.findIndex(([k]) => k === id);
   // (a wrap's lines each start at the padding; an unnumbered pull leaves only the first and the last at it)
@@ -1423,7 +1429,7 @@ function standsIn(A, pid, id, t) {
   // (the box's length where it is known at its least: its number, or the cap a hugging box stops at)
   const lengthAt = (size) => (isNum(P[size]) ? P[size] : capped(size) && hugs(P[size]) ? lengthOf(P[size === 'width' ? 'maxWidth' : 'maxHeight'], t, false) : null);
   if (!hugs(P[main]) || capped(main)) {
-    const most = flow.map(([k]) => mostLength(A, k, main, t)), gapMost = L.align === 'space-between' ? 0 : lengthOf(L.gap ?? 0, t);
+    const most = flow.map(([k]) => mostLength(A, k, main, t)), gapMost = L.align === 'space-between' ? 0 : lengthOf(L.gap, t);
     const total = most.reduce((q, v) => q + v, 0) + Math.max(0, gapMost) * Math.max(0, flow.length - 1);
     const room = isNum(lengthAt(main)) ? lengthAt(main) - pad[ms] - pad[me] : null;
     if (most.some((v) => v === Infinity) || (room != null && total > room)) { out[me] = -Infinity; if (L.align && L.align !== 'start') out[ms] = -Infinity; }
@@ -1453,9 +1459,9 @@ function mostLength(A, id, size, t) {
   if (!L || !L.direction || x.kind === 'instance' || x.kind === 'slot') return cap(Infinity);
   const p = L.padding || {}, [s, e] = size === 'width' ? ['start', 'end'] : ['top', 'bottom'];
   const kids = Object.entries(A).filter(([, y]) => y && y.parent === id && !(y.position === 'absolute' || y.absolute)).map(([k]) => mostLength(A, k, size, t));
-  const along = (L.direction === 'row') === (size === 'width'), gap = Math.max(0, lengthOf(L.gap ?? 0, t));
+  const along = (L.direction === 'row') === (size === 'width'), gap = Math.max(0, lengthOf(L.gap, t));
   const inner = !kids.length ? 0 : along ? (L.wrap ? Infinity : kids.reduce((q, w) => q + w, 0) + gap * (kids.length - 1)) : Math.max(...kids);
-  return cap(lengthOf(p[s] ?? 0, t) + lengthOf(p[e] ?? 0, t) + inner);
+  return cap(lengthOf(p[s], t) + lengthOf(p[e], t) + inner);
 }
 // the least length a box takes on an axis: its number, else its least size (one kept only while empty, where it holds
 // nothing), else its padding either side
@@ -1470,7 +1476,7 @@ function leastLength(A, id, size, t) {
   let inner = 0;
   if ((x[size] == null || x[size] === 'hug') && L.direction) {
     const kids = Object.entries(A).filter(([, y]) => y && y.parent === id && !(y.position === 'absolute' || y.absolute)).map(([k]) => leastLength(A, k, size, t));
-    const gap = lengthOf(L.gap ?? 0, t, false), along = (L.direction === 'row') === (size === 'width');
+    const gap = lengthOf(L.gap, t, false), along = (L.direction === 'row') === (size === 'width');
     inner = !kids.length ? 0 : along && !L.wrap && isNum(gap) && gap >= 0 ? kids.reduce((q, v) => q + v, 0) + gap * (kids.length - 1) : Math.max(...kids);
   }
   const most = x[size === 'width' ? 'maxWidth' : 'maxHeight'];
@@ -1540,10 +1546,10 @@ export function strokesCovered(c) {
 function overBorder(P, edge = 0) {
   const b = P.border;
   const out = edge ? `-${edge}px` : '0';
-  // (css.mjs's own reading: no paint draws nothing, an unsaid width is 1, a side its weight where no width says it)
+  // (css.mjs's own reading: no paint draws nothing, a side its weight where no width says it, strokeWidths; one neither says, none)
   // (`edge`: that far past it, a ring layer's own edge, ringBox's layer)
   if (!b || b.color === undefined || (b.align || 'inside') !== 'inside' || !b.inLayout) return out;
-  const W = Array.isArray(b.width) ? b.width : OVER.map(() => b.width ?? 1);
+  const W = strokeWidths(b);
   const at = W.map((x, i) => {
     if ((b.sides ? !b.sides[OVER[i]] : x === 0) || x === 0) return out;
     const v = x ?? (b.sides && typeof b.sides[OVER[i]] === 'number' ? b.sides[OVER[i]] : null);
@@ -2305,10 +2311,10 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       // (never one that wraps: its lines, not one, set its size)
       if (p[k] !== 'hug' || !l || !l.direction || l.wrap || !flow.length) return null;
       const along = (l.direction === 'row') === (k === 'width'), pad = l.padding || {}, ends = k === 'width' ? [pad.start, pad.end] : [pad.top, pad.bottom];
-      const nums = [...flow.map((x) => x[k]), ...ends.map((v) => v ?? 0), ...(along && flow.length > 1 ? [l.gap ?? 0] : []), p[k === 'width' ? 'minWidth' : 'minHeight'] ?? 0];
+      const nums = [...flow.map((x) => x[k]), ...ends, ...(along && flow.length > 1 ? [l.gap] : []), p[k === 'width' ? 'minWidth' : 'minHeight'] ?? 0];
       if (!nums.every((v) => typeof v === 'number') || (along && l.align === 'space-between' && flow.length > 1)) return null;
-      const content = along ? flow.reduce((t, x) => t + x[k], 0) + (flow.length - 1) * (l.gap ?? 0) : Math.max(...flow.map((x) => x[k]));
-      return +Math.max(content + (ends[0] ?? 0) + (ends[1] ?? 0), p[k === 'width' ? 'minWidth' : 'minHeight'] ?? 0).toFixed(2);
+      const content = along ? flow.reduce((t, x) => t + x[k], 0) + (flow.length > 1 ? (flow.length - 1) * l.gap : 0) : Math.max(...flow.map((x) => x[k]));
+      return +Math.max(content + ends[0] + ends[1], p[k === 'width' ? 'minWidth' : 'minHeight'] ?? 0).toFixed(2);
     };
     // (and the border its stroke draws, which a share of it is measured inside: css.mjs borderBox)
     const box = parent ? { width: sizeOf(e.parent, 'width'), height: sizeOf(e.parent, 'height'), border: borderBox(parent) } : null;
@@ -2583,9 +2589,20 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
   for (const [id, e] of Object.entries(a)) {
     const cuts = e && e.kind === 'text' && runCuts(c, id, t);
     if (!cuts) continue;
-    const ranges = Array.isArray(e.colorRanges) && e.colorRanges.length > 1 ? e.colorRanges : [];
+    const ranges = runsOf(e), styled = ranges.length > 0 && ranges === e.styledTextSegments;
     for (let i = 0; i + 1 < cuts.length; i++) {
       const r = ranges.find((x) => x.start <= cuts[i] && x.end >= cuts[i + 1]), decls = new Map(), unread = [];
+      // (a part that differs in more than its fill: each field it holds written as the text's own is, declarations the one
+      // writer, over the text's own fields, so only what differs from the text stands on the span and a value the two
+      // share is inherited, never reset; what only a block takes is said)
+      if (r && styled) {
+        const { start, end, ...own } = r, block = RUN_BLOCK.filter((f) => own[f] !== undefined), at = (x) => declarations(x, {}, namesFor(t));
+        for (const f of block) delete own[f];
+        const text = { kind: 'text', ...Object.fromEntries(RUN_TEXT.filter((f) => e[f] !== undefined).map((f) => [f, e[f]])) }, base = at(text), d = at({ ...text, ...own });
+        const had = new Map(base.decls.map(([p, v]) => [p, v])), known = ((base.unstated || {}).gaps || []).map((g) => g.at), gaps = ((d.unstated || {}).gaps || []).filter((g) => !known.includes(g.at));
+        out[`${id}::run=${i}`] = { decls: new Map(d.decls.filter(([p, v]) => had.get(p) !== v).map(([p, v, note]) => [p, { v, note }])), unread: [...d.unread.filter((u) => !base.unread.includes(u)), ...block.map((f) => `${f} (of a part of the text: only a block of text takes it)`)], ...(gaps.length && { gaps }) };
+        continue;
+      }
       // (a run of several fills is no one colour: said, the text's own colour drawn there)
       if (r && typeof r.color === 'string') decls.set('color', { v: rawColour(r.color) ? r.color : namesFor(t).token(r.color) });
       else if (r) unread.push('colorRanges (a run of several fills)');

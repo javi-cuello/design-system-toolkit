@@ -470,4 +470,8 @@ ok('a paint cleared on one side and unrecorded on the other is no paint either w
   const wrong = cases.filter(([o, field, prop]) => { const r = say(o); return at(r) !== field || has(r, prop) || !r.unread.some((u) => u.startsWith(`${field} (`)) || JSON.stringify(r.unstated.assisted) !== '{}'; });
   ok('a field the contract does not record (an inset, a stroke\'s weight, an image\'s scale mode) is a gap, its property not written; a paint CSS cannot draw is none, nor is a whole part',
     !wrong.length && !say({}).unstated && !say({ background: ['VIDEO'] }).unstated && say({ background: ['VIDEO'] }).unread.length === 1, JSON.stringify(wrong)); }
+{ const R = await import('./rules.mjs'), f = R.fillCss({ type: 'HOLOGRAM' }, {}, (c) => `var(--${c})`);
+  ok('a paint of a type not known is said by its type, never read as a colour of that name', f.value === undefined && /a hologram paint/.test(f.unread.join()));
+  const t = (lineHeight) => R.typeFromFigma({ fontSize: 14, fontFamily: 'Brand Sans', fontStyle: 'Regular', lineHeight });
+  ok('a line height recorded as 0 is no Auto', t('0') === null && t('0%') === null && /14\/0 /.test(t('auto')) && /14\/20 /.test(t('20'))); }
 console.log(`${n}/${n} passed`);
