@@ -13,6 +13,7 @@ import { saidGlyph } from './from-code-props.mjs';
 import { governedReading } from './from-code-sources.mjs';
 import { openForeign, booleanRoles, figmaWord, layerName } from './layers.mjs';
 import { cssWide } from '../shared/web-names.mjs';
+import cssValues from './css-values.json' with { type: 'json' };
 const req = createRequire(import.meta.url);
 
 // what a placement is read from: the element's own position, insets and shift
@@ -21,6 +22,18 @@ export const PLACE_CSS = ['position', 'inset', 'inset-inline-start', 'inset-inli
   'margin', 'margin-inline', 'margin-block', 'margin-left', 'margin-right', 'margin-top', 'margin-bottom', 'margin-inline-start', 'margin-inline-end', 'margin-block-start', 'margin-block-end'];
 // what a size and a layout are read from: the element's own declarations and its parent's
 export const SIZING_CSS = ['display', 'flex-direction', 'flex-wrap', 'justify-content', 'align-items', 'align-self', 'justify-self', 'justify-items', 'flex', 'flex-grow', 'flex-basis', 'inline-size', 'width', 'block-size', 'height'];
+// (those that take words alone, no length, number or share, by CSS's own list: what the page computes of one is a word too)
+export const WORD_CSS = SIZING_CSS.filter((p) => !cssValues.properties[p].some((v) => v.startsWith('<')));
+/* A part's sizing declarations as the browser takes them, in the words sizeFromCss reads: `stretch` for its prefixed name;
+   and no size along a flex parent's flow (`up`, the parent's) beside a basis its content gives (`content`, css-flexbox-1
+   §7.2.1, or a content size), which uses the basis and not the width or height (§9.2.3). Tested by test-from-code.mjs. */
+export function sizingOn(axis, own, up, root = false) {
+  const out = { ...own }, inline = axis === 'width', sizes = [inline ? 'inline-size' : 'block-size', axis], is = (v) => String(v ?? '').trim().toLowerCase();
+  for (const p of sizes) if (is(out[p]) === '-webkit-fill-available') out[p] = 'stretch';
+  const along = !root && /flex/.test(is(up.display)) && inline === !/column/.test(is(up['flex-direction']));
+  if (along && /^(content|(min|max|fit)-content|fit-content\(.*\))$/.test(is(out['flex-basis']))) for (const p of sizes) delete out[p];
+  return out;
+}
 export const { expand, variantDefaults, atProps, propsAt, drawnChildren } = req('./derive.cjs');
 
 /* The reader's own code, as one hash: every file a reading runs through (from-code.mjs and what it imports), less the
@@ -841,9 +854,9 @@ export function rootSaysWidth(own, resolved = null) {
   return !/%/.test(v);
 }
 /* A width written as var(--name[, fallback]) resolved on the element `q` (the custom property's computed value, its own
-   var()s substituted; else the fallback); null where the page says none. The fallback only matters should sizeFromCss
-   come to accept var(--x, fallback) as a length: its LENGTH takes a bare var(--x) alone today. Runs in the page (call's
-   source). */
+   var()s substituted; else the fallback); null where the page says none. rootSaysWidth asks it of a bare
+   var(--x) alone: sizeFromCss hands back var(--x, fallback) too, but as lossy, which rootSaysWidth answers no to
+   whatever the fallback came to. Runs in the page (call's source). */
 export function varWidthOn([q, v]) {
   const n = document.querySelector(q), m = /^var\(\s*(--[\w-]+)\s*(?:,(.*))?\)$/.exec(String(v).trim());
   if (!n || !m) return null;

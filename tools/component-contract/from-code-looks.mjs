@@ -1102,9 +1102,14 @@ export function eachRule(sheets, take) {
    names nothing outside itself: it is handed in as textTypeSource, CSS's own words written into it. */
 // (the properties that change how a text is drawn and that the contract has no field for, each with its initial value and
 // the others that are read or draw the same: every longhand of the font but those a type is made of (TYPE_VARS); `normal` computes to
-// 0px between words, css-text-4 §10.1, and to 100% for a face's width, css-fonts-4 §2.3, whose name mdn-data has not)
-const TEXT_UNSAID = Object.fromEntries([...cssLonghands('font-', TYPE_VARS), 'text-box-trim', 'text-emphasis-style', 'text-combine-upright', 'text-underline-position'].map((p) => [p, [cssInitial(p)]])
-  .concat([['font-stretch', ['normal', '100%']], ['word-spacing', [cssInitial('word-spacing'), '0px']]], ['text-transform', 'font-variant-caps'].map((p) => [p, [cssInitial(p), ...CASE_ROWS.filter((r) => r[1] === p).map((r) => r[2])]])));
+// 0px between words, css-text-4 §10.1, and to 100% for a face's width, css-fonts-4 §2.3, whose name mdn-data has not;
+// and every longhand of the text but those read here, and those that change nothing beside one said: the edge a box is
+// trimmed to, a mark's colour and place; text-wrap-mode is read as white-space, its shorthand. Chrome computes text-autospace unset as no-autospace, where mdn-data says
+// normal, and text-decoration-inset as 0px)
+export const TEXT_READ = ['text-align', 'text-decoration-color', 'text-decoration-line', 'text-decoration-skip-ink', 'text-decoration-style', 'text-decoration-thickness', 'text-indent', 'text-overflow', 'text-shadow', 'text-transform', 'text-underline-offset', 'text-wrap-style'];
+const TEXT_BESIDE = ['text-box-edge', 'text-emphasis-color', 'text-emphasis-position', 'text-wrap-mode'];
+const TEXT_UNSAID = Object.fromEntries([...cssLonghands('font-', TYPE_VARS), ...cssLonghands('text-', [...TEXT_READ, ...TEXT_BESIDE])].map((p) => [p, [cssInitial(p)]])
+  .concat([['text-autospace', ['no-autospace']], ['text-decoration-inset', ['0', '0px']], ['font-stretch', ['normal', '100%']], ['word-spacing', [cssInitial('word-spacing'), '0px']]], ['text-transform', 'font-variant-caps'].map((p) => [p, [cssInitial(p), ...CASE_ROWS.filter((r) => r[1] === p).map((r) => r[2])]])));
 export const textTypeSource = () => `(n, s, W) => (${textTypeOf})(n, s, W, ${JSON.stringify(CSS_WIDE)}, ${JSON.stringify(TEXT_UNSAID)}, ${eachRule})`;
 export function textTypeOf(n, s, WEIGHT, wide = CSS_WIDE, noField = TEXT_UNSAID, each = eachRule) {
   const px = (v) => +(+parseFloat(v) || 0).toFixed(2);

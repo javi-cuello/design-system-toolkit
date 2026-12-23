@@ -3,7 +3,7 @@ import { outlineDrawn } from '../shared/outline.mjs';
 import { weightName, insetStroke, sideStrokes } from '../parity/values.mjs';
 import { figmaNameProperty, figmaModesProperty, figmaWithProperty, quarter } from './to-code.mjs';
 import { siblingOrder, stackedFirst, childOrder, spillingParts, clipsOverflow, liftsAloneSource, placeFromCss, layoutFromCss, sizeFromCss, shrinkFromCss } from './rules.mjs';
-import { opensPlaced, nameInside, cssOrderOf, cellOf, keptPlace, scrollBoxOf, fixedIn, glyphsDrawn, ownLayer, wordsAsDrawn, standInAttrs, wordNodes, runsAsDrawn, borderSides, stackOf, turnOf, ownBoxOf, boxOpacity, laidOutOf, laidOutRect, placedBoxOf, layerShown, shownState, aroundGone, markFill, glyphless, alignedOf, wordsRect, MARK_FIELDS, paintedClear, glyphBox, fillsBox, listWrapper, repeatId, afterRing, childrenMeet, statedName, PLACE_CSS, farEdge, centredEdges, SIZING_CSS, roomTaken, rootSaysWidth, varWidthOn } from './from-code-boxes.mjs';
+import { opensPlaced, nameInside, cssOrderOf, cellOf, keptPlace, scrollBoxOf, fixedIn, glyphsDrawn, ownLayer, wordsAsDrawn, standInAttrs, wordNodes, runsAsDrawn, borderSides, stackOf, turnOf, ownBoxOf, boxOpacity, laidOutOf, laidOutRect, placedBoxOf, layerShown, shownState, aroundGone, markFill, glyphless, alignedOf, wordsRect, MARK_FIELDS, paintedClear, glyphBox, fillsBox, listWrapper, repeatId, afterRing, childrenMeet, statedName, PLACE_CSS, farEdge, centredEdges, SIZING_CSS, WORD_CSS, sizingOn, roomTaken, rootSaysWidth, varWidthOn } from './from-code-boxes.mjs';
 import { once, cornerOf, elementOfLayer, cornersOf, textTypeSource, unsaidSource, ownWords, listSpacingSaid, entryInk, shadowOnlyRings, shadowDrops, lineCap, centreRing, outsideRing, flagsTakenBy, flagsInside, HTML_BOOLEAN, boxSelector, scrollSelector, flowSelector, scrollsAs } from './from-code-looks.mjs';
 import { stateModesSource } from './from-code-props.mjs';
 import { paddingOf, shareOf, designHugsOn, unplacedLength, stretchedLength, boxPadding, turnedBack, insetPadding, endPull, INSET_PROPS } from './from-code-parts.mjs';
@@ -619,12 +619,17 @@ export async function readSizes({
         // the part's own width, as to-code writes it)
         const turnedHere = turnedIds.has(e.id);
         const ownSel = turnedHere ? `[data-contract-turn="${e.id}"]` : boxSelector(e.id, contents ? 'contents' : null);
+        const upSel = loose ? `[data-contract-id="${e.parent}"]` : `[data-contract-up~="${e.id}"]`;
+        // (a word a var() gives is the one the page computes, its fallback or not: css-variables-1 §3)
+        const wordOf = async (sel, p, v) => (WORD_CSS.includes(p) && /var\(/i.test(v || '') ? await call(L.tab, ([q, k]) => { const n = document.querySelector(q); return n ? getComputedStyle(n).getPropertyValue(k) : null; }, [sel, p]) : v);
         for (const p of SIZING_CSS) {
-          own[p] = loose ? null : await authoredWidth(L.tab, e.scrollBox && LAID_CSS.has(p) ? scrollSelector(e.id) : ownSel, p, { raw: true, cache: styles });
+          const sel = e.scrollBox && LAID_CSS.has(p) ? scrollSelector(e.id) : ownSel;
+          own[p] = loose ? null : await authoredWidth(L.tab, sel, p, { raw: true, cache: styles });
           // (a control that takes it from its box-less host, `inherit`, has the host's own: to-code writes a placed root's
           // hug there and its holder's size over it, browser-fact:display-contents-passes-inheritance)
           if (contents && /^\s*inherit\s*$/.test(own[p] || '')) own[p] = await authoredWidth(L.tab, boxSelector(e.id), p, { raw: true, cache: styles });
-          up[p] = await authoredWidth(L.tab, loose ? `[data-contract-id="${e.parent}"]` : `[data-contract-up~="${e.id}"]`, p, { raw: true, cache: styles });
+          own[p] = await wordOf(sel, p, own[p]);
+          up[p] = await wordOf(upSel, p, await authoredWidth(L.tab, upSel, p, { raw: true, cache: styles }));
         }
         if (own.display == null && turnedHere) own.display = 'block';
         if (own.display == null && !loose) own.display = contents ? await call(L.tab, (q) => { const n = document.querySelector(q); return n ? getComputedStyle(n).display : null; }, ownSel) : shown[e.id][0];
@@ -689,7 +694,7 @@ export async function readSizes({
           }
         }
         for (const [axis, i] of [['width', 0], ['height', 1]]) {
-          const { value: v, lossy } = sizeFromCss(axis, own, up, { root: e.parent == null, stretched });
+          const { value: v, lossy } = sizeFromCss(axis, sizingOn(axis, own, up, e.parent == null), up, { root: e.parent == null, stretched });
           const share = /%$/.test(v);
           if (lossy) once(notes, `${e.id}: ${axis} ${lossy}`);
           // (on a part turned a quarter it is a share of its parent's other side)
@@ -711,8 +716,8 @@ export async function readSizes({
         }
         // (the room is the design's width: a root read at it holds the design's number)
         if (e.parent == null && room && !turnedHere) {
-          const said = sizeFromCss('width', own, {}, { root: true }).value;
-          A.add('design-room', ...roomTaken(e, room, rootSaysWidth(own, /^var\(/.test(said) ? await call(L.tab, varWidthOn, [ownSel, said]) : null)));
+          const taken = sizingOn('width', own, {}, true), said = sizeFromCss('width', taken, {}, { root: true }).value;
+          A.add('design-room', ...roomTaken(e, room, rootSaysWidth(taken, /^var\(/.test(said) ? await call(L.tab, varWidthOn, [ownSel, said]) : null)));
         } else A.add('design-room', ...roomTaken(e, room));
         // how a text resizes is its sizes, said as Figma says it (rules.mjs)
         if (e.kind === 'text') {

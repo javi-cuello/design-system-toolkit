@@ -492,6 +492,53 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
     } finally { await browser.close(); }
   }
 }
+// a value the reader has no field for is read as the browser takes it or said, never taken as another: a basis its content
+// gives (css-flexbox-1 §7.2.1: `content` is the item's content, its width not asked), a basis written before the growth
+// (§7.1: either order), a keyword a var() gives (css-variables-1 §3), the prefixed name of `stretch` (css-sizing-4,
+// stretch-fit sizing) and a text's declarations (css-text-4, css-writing-modes-4 §5.1, SVG 2 text-rendering)
+{ const fs = await import('node:fs'), { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
+  if (!fs.existsSync(findChrome())) ok('Chrome is here to read declarations in (none found: install Chrome, the toolkit\'s one browser)', false);
+  else {
+    const { readSizes } = await import('./from-code-page.mjs'), { authoredWidth } = await import('../parity/external.mjs'), looks = await import('./from-code-looks.mjs');
+    const browser = await launch({});
+    try {
+      const tab = await attach(await newPage(browser.endpoint)), row = 'display: flex', width = 'width: 120px';
+      const sizesOf = async (cells, css = '') => {
+        await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>* { box-sizing: border-box } ${css}</style>${cells.map(([up, own], k) => `<div data-contract-up="v${k}" style="${up}"><b data-contract-id="v${k}" style="${own}"><i style="display: block; width: 30px; height: 10px"></i></b></div>`).join('')}` });
+        const seen = await call(tab, () => [...document.querySelectorAll('b')].map((b) => { const r = b.getBoundingClientRect(), s = getComputedStyle(b); return { box: [r.width, r.height], shown: [s.display, getComputedStyle(b.parentElement).display] }; }));
+        const notes = [], raw = seen.map(({ box }, k) => ({ id: `v${k}`, kind: 'container', parent: 'box', order: k, layout: { direction: 'row' }, box }));
+        await readSizes({ authoredWidth, call, L: { tab }, notes, A: { add() {} }, raw, styles: new Map(), lengthOf: (v) => (/^\d+px$/.test(v) ? parseFloat(v) : null), mark: new Set(), turnedIds: new Set(), unsized: [], pulledBy: {}, insetBy: {}, shown: Object.fromEntries(seen.map((x, k) => [`v${k}`, x.shown])), insets: {} });
+        return { drawn: seen.map((x) => x.box), raw, notes };
+      };
+      const based = await sizesOf([[row, `flex-basis: content; ${width}`], [row, `flex: 0 0 content; ${width}`], [row, `flex: 0 0 max-content; ${width}`], [row, `flex: 0 0 auto; ${width}`], [`${row}; flex-direction: column`, `flex: 0 0 content; ${width}; height: 50px`]]);
+      ok('in Chrome, a basis its content gives leaves the size along the flow unasked, the size across it kept, and one of auto takes it; each reads so',
+        JSON.stringify(based.drawn.map((b) => b[0])) === '[30,30,30,120,120]' && based.drawn[4][1] === 10 && JSON.stringify(based.raw.map((e) => [e.width, e.height]).map(([w, h], k) => (k === 4 ? [w, h] : w))) === '["hug","hug","hug",120,[120,"hug"]]', JSON.stringify(based));
+      const first = await sizesOf([[row, 'flex: 24px 0 0'], [row, 'flex: 0 0 24px'], [row, 'flex: 24px 1 0']]);
+      ok('…a basis written before the growth and the shrink is the basis: 24px 0 0 is 24 and does not grow', JSON.stringify(first.raw.map((e) => e.width)) === '[24,24,"fill"]' && first.drawn[0][0] === first.drawn[1][0], JSON.stringify(first));
+      const filled = await sizesOf([['width: 200px', 'display: block; width: -webkit-fill-available'], ['height: 90px', 'display: block; height: -webkit-fill-available'], ['width: 200px', `display: block; ${width}; width: -moz-available`]]);
+      ok('…the prefixed stretch fills, nothing said of it, and a prefix Chrome does not know is dropped for the width before it, as it draws',
+        filled.drawn[0][0] === 200 && filled.drawn[1][1] === 90 && filled.drawn[2][0] === 120 && filled.raw[0].width === 'fill' && filled.raw[1].height === 'fill' && filled.raw[2].width === 120 && !filled.notes.length, JSON.stringify(filled));
+      const named = await sizesOf([['display: var(--none, flex)', 'flex: 1'], ['display: var(--d)', 'flex: 1'], [`${row}; flex-direction: var(--c)`, `flex: 0 0 40px; ${width}`], [row, 'display: var(--none, flex); flex-direction: var(--c)'], ['display: var(--d); align-items: var(--s)', 'display: block'], ['display: var(--b, flex)', 'display: block; flex: 1']], ':root { --d: flex; --c: column; --s: start; --b: block }');
+      ok('…a keyword a var() gives, set or fallen back to, is the one the page computes: the flow, its direction and its alignment',
+        JSON.stringify(named.raw.map((e) => [e.width, e.height])) === '[["fill","fill"],["fill","fill"],[120,40],["hug","fill"],["hug","hug"],["fill","hug"]]' && named.raw[3].layout.direction === 'column', JSON.stringify(named));
+      // (the type of each text as the page gives it: textTypeOf, handed in as the walk hands it)
+      const typesOf = (html) => navigate(tab, 'http://round-trip.test/', { html: `<!doctype html>${html}` }).then(() => call(tab, `() => [...document.querySelectorAll('[data-t]')].map((n) => (${looks.textTypeSource()})(n, getComputedStyle(n), {}))`));
+      const all = [['text-orientation', 'upright'], ['text-rendering', 'geometricprecision'], ['text-align-last', 'center'], ['text-justify', 'none'], ['text-autospace', 'normal']];
+      const said = await typesOf(`<p data-t>a</p><button data-t>a</button>${all.map(([p, v]) => `<p data-t style="${p}: ${v}">a</p>`).join('')}`);
+      ok('…a text\'s declarations the contract has no field for are each said, and a text with none says nothing',
+        said.slice(0, 2).every((t) => !t.unsaid) && all.every(([p, v], k) => (said[k + 2].unsaid || []).join() === `\`${p}: ${v}\`: the contract has no word for it`), JSON.stringify(said.map((t) => t.unsaid)));
+      // covers from-code: line-height-percent
+      const lines = await typesOf('<div data-t style="font-size: 20px; line-height: 150%">a<p data-t style="font-size: 10px">b</p><p data-t style="font-size: 10px; line-height: 150%">c</p></div><div style="font-size: 20px; line-height: 1.5"><p data-t style="font-size: 10px">d</p></div>');
+      ok('a line height in per cent is that share of the element\'s own font size, and what inherits it takes the length it came to, where a bare number is taken again of its own size (CSS 2.2 §10.8.1)',
+        JSON.stringify(lines.map((t) => [t.size, t.lineHeight])) === '[[20,30],[10,30],[10,15],[10,15]]', JSON.stringify(lines));
+    } finally { await browser.close(); }
+  }
+}
+// each `text-` property the reader names as read is one its own code asks for, so none leaves the list unread
+{ const fs = await import('node:fs'), { TEXT_READ } = await import('./from-code-looks.mjs'), src = ['looks', 'page', 'paint', 'boxes', 'run'].map((f) => fs.readFileSync(new URL(`./from-code-${f}.mjs`, import.meta.url), 'utf8')).join('\n').replace(/export const TEXT_READ[^\n]*\n/, '') + fs.readFileSync(new URL('./rules.mjs', import.meta.url), 'utf8');
+  const camel = (p) => p.replace(/-(\w)/g, (_, c) => c.toUpperCase()), lost = (TEXT_READ || ['no list']).filter((p) => !src.includes(`'${p}'`) && !new RegExp(`\\.${camel(p)}\\b`).test(src));
+  ok('every text property left out of what is said is one the reader asks the page for', !lost.length, lost.join(', ')); }
+
 // browser-fact:percent-height-resolves: the heights Chrome draws are what sizeFromCss says of the same declarations: hug at the
 // content's 10, a share at that share of the parent, a fill at the whole of it
 { const fs = await import('node:fs'), { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs'), { sizeFromCss } = await import('./rules.mjs');
@@ -1116,7 +1163,6 @@ const styles = [{ name: 'Web app/Label/Default/sm', family: 'Inter', size: 14, l
 { // every field a style records: letter spacing, case and decoration
   const full = (x) => ({ letterSpacing: 0, textCase: 'ORIGINAL', textDecoration: 'NONE', ...x });
   const known = styles.map(full);
-  // covers from-code: line-height-percent
   ok('a tie the design settles: the style it names at that spot, every field of it known; one it does not hold, a tie as before',
     styleFor({ size: 14, lineHeight: 16.1, weight: 'medium', family: 'Inter' }, known, 'Web app/Label/Quiet/sm').token === 'Web app/Label/Quiet/sm'
     && JSON.stringify(styleFor({ size: 14, lineHeight: 16.1, weight: 'medium', family: 'Inter' }, known, 'Mobile app/Label/sm').tie) === '["Web app/Label/Default/sm","Web app/Label/Quiet/sm"]'
