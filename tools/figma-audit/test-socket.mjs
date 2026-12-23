@@ -29,6 +29,10 @@ fs.mkdirSync(path.join(home, "audit"), { recursive: true });
 fs.mkdirSync(path.join(home, "snapshot"));
 fs.writeFileSync(path.join(home, "design-system-context.md"), `# kit\n\n${block("audit-settings", { libraries: { KITLIB: { name: "kit" } } })}\n${block("snapshot-routing", { files: { library: [{ key: "KITLIB", roles: ["tokens", "components"] }] } })}`);
 fs.writeFileSync(path.join(home, "snapshot", "tokens.json"), JSON.stringify({ _meta: { plugin: "0.100.0", sources: { KITLIB: { plugin: "0.100.0" } } } }));
+// a made-up project's own library, registered, and the only projects root the service sees
+const projects = path.join(dir, "projects"), acme = path.join(projects, "acme", "figma-design-system");
+fs.mkdirSync(acme, { recursive: true });
+fs.writeFileSync(path.join(acme, "design-system-context.md"), "# acme\n\n```json snapshot-routing\n" + JSON.stringify({ files: { library: [{ key: "REALLIB", id: "IDL", roles: ["components", "tokens"] }] } }) + "\n```\n");
 let server = null, log = "";
 const done = () => { if (server) server.kill(); fs.rmSync(dir, { recursive: true, force: true }); };
 process.on("exit", done);
@@ -36,7 +40,7 @@ process.on("exit", done);
 // dials in (it scans 9223–9232, the flake this had), and a machine whose ten bridge ports are all held still runs it
 const up = await onFreePort([await freePort()], async (port) => {
   log = "";
-  const s = server = spawn("node", [path.join(HERE, "server.mjs"), "--data", path.join(home, "audit"), "--port", String(port), "--key-file", path.join(dir, "no-key"), "--openai-key-file", path.join(dir, "no-key")], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, TOOLKIT_PROJECTS_ROOT: path.join(dir, "projects"), ANTHROPIC_API_KEY: "", OPENAI_API_KEY: "", FIGMA_AUDIT_TEST_PORT: "1" } });
+  const s = server = spawn("node", [path.join(HERE, "server.mjs"), "--data", path.join(home, "audit"), "--port", String(port), "--key-file", path.join(dir, "no-key"), "--openai-key-file", path.join(dir, "no-key")], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ANTHROPIC_API_KEY: "", OPENAI_API_KEY: "", FIGMA_AUDIT_TEST_PORT: "1", TOOLKIT_PROJECTS_ROOT: projects, TOOLKIT_ROUND_TRIP_ROOTS: "" } });
   s.stdout.on("data", (c) => { log += c; });
   s.stderr.on("data", (c) => { log += c; });
   for (let i = 0; i < 80 && !log.includes("figma audit") && s.exitCode === null; i++) await sleep(100);
@@ -304,7 +308,7 @@ try {
   // a service that is restarting is waited for with no file named too: nothing was sent
   const shut = await freePort();
   const gone = { port: shut, data: path.join(home, "audit") }, heard = [];
-  const t2 = Date.now(), refusedNoFile = await figmaExec(gone, null, "return 1", 1000, { within: 800, every: 200, say: (m) => heard.push(m) }).catch((e) => e);
+  const t2 = Date.now(), refusedNoFile = await figmaExec(gone, null, "return 1", 1000, { does: "reads", within: 800, every: 200, say: (m) => heard.push(m) }).catch((e) => e);
   ok("a service not answering is waited for with no file named, said once, then fails", refusedNoFile instanceof Error && Date.now() - t2 >= 800 && heard.length === 1, `${refusedNoFile && refusedNoFile.message} ${heard.join("|")}`);
   console.log(`${n}/${n} passed`);
 } finally { done(); }

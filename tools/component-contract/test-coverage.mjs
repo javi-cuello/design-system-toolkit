@@ -11,6 +11,7 @@ import { tally } from '../shared/count.mjs';
 import { cells, readTags, tagsIn, classify, table, editorRows, waiversFor, changesOf, startItems, featureItems, sourceItems, wrongIn, codeOnly, platformFieldsFrom, factLists, sidesOf, cssValuesFrom, cssValuesJson } from './coverage.mjs';
 import { contractFieldsJson } from './contract-fields.mjs';
 import { worse } from '../toolkit-check/principles.mjs';
+import { scratchRepo } from '../shared/scratch-repo.mjs';
 import { COMPONENTS, A11Y_PAGES } from '../shared/kb-facts.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -267,8 +268,8 @@ ok('…and 1 on an error, though nothing is unclassified', run({ TOOLKIT_COVERAG
     else console.log(`skip: css-values.json not held to mdn-data ${file.version}: not installed here`); }
   const file = path.join(root, 'tools/component-contract/capabilities.json'), kept = fs.readFileSync(file, 'utf8'), proseOf = (list) => { fs.writeFileSync(file, JSON.stringify(list)); return { items: JSON.parse(run({}, '--count', 'prose', '--root', root, '--items').stdout) }; };
   const prose = { id: 'case', relation: 'same', figma: 'textCase', css: 'x' }, before = proseOf([whole]), after = proseOf([prose]);
-  ok('a feature put back in prose is worse than the base, and one made data is not', worse({ A5: before }, { A5: after }).length === 1 && worse({ A5: after }, { A5: before }).length === 0, worse({ A5: before }, { A5: after }));
-  ok('…and one added in prose is worse', worse({ A5: before }, { A5: proseOf([whole, { ...prose, id: 'new' }]) }).length === 1);
+  ok('a feature put back in prose is worse than the base, and one made data is not', worse({ A7: before }, { A7: after }).length === 1 && worse({ A7: after }, { A7: before }).length === 0, worse({ A7: before }, { A7: after }));
+  ok('…and one added in prose is worse', worse({ A7: before }, { A7: proseOf([whole, { ...prose, id: 'new' }]) }).length === 1);
   for (const f of ['figma-nodes.json', 'css-values.json', 'platform-fields.json', 'contract-fields.json']) fs.copyFileSync(new URL(f, import.meta.url), path.join(root, 'tools/component-contract', f));
   fs.writeFileSync(file, JSON.stringify([{ ...whole, css: [{ property: 'nope' }], rows: [] }, prose]));
   const said = run({ TOOLKIT_COVERAGE_ROOT: root }, '--check').stdout;

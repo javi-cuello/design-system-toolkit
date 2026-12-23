@@ -78,8 +78,8 @@
         "library": "tools/component-contract/test-to-markup.mjs#unsaidOf: a placed component no library holds (and one a variant swaps in), a string with no default nor words, a number with no default and a text at Auto line height, each said in the file; nothing else"
       },
       "sameOutput": "tools/component-contract/test-same-output.mjs#to-markup.mjs: the same contracts give the same React and Kirby markup",
-      "owed": {
-        "shape": "the count in the one shape (`unstated`) in the banner"
+      "paid": {
+        "shape": "tools/component-contract/test-to-markup.mjs#what the contract does not state is returned in the one shape, `unstated`, its count in the banner of each file; none, no line"
       },
       "turns": "contract → markup"
     },

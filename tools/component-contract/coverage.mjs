@@ -437,7 +437,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const unknown = argv.filter((a, i) => !['--check', '--stage'].includes(a) && !(at >= 0 && i === at + 1) && !(asked && ['--count', asked, '--items', '--root', argv[argv.indexOf('--root') + 1]].includes(a)));
   if (unknown.length) { console.error(`no such option: ${unknown.join(' ')}; coverage.mjs [--check | --stage S<n> | --count changes|sides|features|sources|prose]`); process.exit(2); }
   const caps = readJson(path.join(root, 'tools/component-contract/capabilities.json'));
-  if (asked === 'prose') { sayCount(proseItems(caps), argv); process.exit(0); }
+  if (asked === 'prose') { await sayCount(proseItems(caps), argv); process.exit(0); }
   let waivers, scenarios;
   try { ({ waivers, scenarios } = readJson(path.join(root, 'tools/component-contract/coverage.json'))); } catch (e) { console[asked ? 'error' : 'log'](`error: coverage.json: ${e.message}`); process.exit(1); }
   if (stage) {
@@ -454,7 +454,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // (an entry in error covers nothing, so it counts as bad and is said; --check is what refuses it)
   if (asked) {
     if (result.errors.length) { for (const e of result.errors) console.error(`error: ${e}`); }
-    sayCount(asked === 'sources' ? sourceItems(caps) : asked === 'features' ? featureItems(result.covered, all) : startItems(result.covered, scenarios || {})[asked], argv);
+    await sayCount(asked === 'sources' ? sourceItems(caps) : asked === 'features' ? featureItems(result.covered, all) : startItems(result.covered, scenarios || {})[asked], argv);
     process.exit(0);
   }
   console.log(table(result));

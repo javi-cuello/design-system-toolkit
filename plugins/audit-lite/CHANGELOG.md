@@ -2,45 +2,49 @@
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
 
-## [0.25.143] - 2026-12-23
+## [0.25.144] - 2026-12-23
 ### Changed
 - Synced with design-system-snapshot 0.150.0.
 
-## [0.25.142] - 2026-12-23
+## [0.25.143] - 2026-12-23
 ### Changed
 - Synced with design-system-snapshot 0.149.0.
 
-## [0.25.141] - 2026-12-23
+## [0.25.142] - 2026-12-23
 ### Changed
 - Synced with design-system-snapshot 0.148.2.
 
-## [0.25.140] - 2026-12-23
+## [0.25.141] - 2026-12-23
 ### Changed
 - Synced with design-system-snapshot 0.148.1.
 
-## [0.25.139] - 2026-12-23
+## [0.25.140] - 2026-12-23
 ### Changed
 - Synced with design-system-snapshot 0.148.0.
 
-## [0.25.138] - 2026-12-23
+## [0.25.139] - 2026-12-23
 ### Changed
 - Synced with design-system-snapshot 0.147.2.
 
-## [0.25.137] - 2026-12-23
+## [0.25.138] - 2026-12-23
 ### Changed
 - Synced with design-system-snapshot 0.147.1.
 
-## [0.25.136] - 2026-12-23
+## [0.25.137] - 2026-12-23
 ### Changed
 - Synced with design-system-snapshot 0.147.0.
 
-## [0.25.135] - 2026-12-23
+## [0.25.136] - 2026-12-23
 ### Changed
 - Synced with design-system-snapshot 0.146.0.
 
-## [0.25.134] - 2026-12-23
+## [0.25.135] - 2026-12-23
 ### Changed
 - Synced with design-system-snapshot 0.145.0.
+
+## [0.25.134] - 2026-12-23
+### Changed
+- Synced with design-system-snapshot 0.144.2, which writes its file id and Tools entry on Snapshot alone.
 
 ## [0.25.133] - 2026-12-22
 ### Fixed

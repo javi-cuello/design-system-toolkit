@@ -313,7 +313,7 @@ if (legs.split(',').includes('self') && E.accessibilityOf) {
     if (S.STATIC_RULES) { const st = await S.staticOfProject(where, Object.keys(quality)); quality = Object.fromEntries(Object.entries(quality).map(([n, q]) => [n, { ...q, ...st.quality[n] }])); gates = { rules: S.STATIC_RULES, notRun: { ...st.notRun, ...Object.fromEntries(Object.keys(st.notJudged).map((n) => [n, S.STATIC_RULES])) } }; }
   }
 }
-fs.writeFileSync(out, JSON.stringify({ quality, gates, counts: Object.fromEntries(Object.entries(c).filter(([k]) => legs.split(',').some((l) => k === l || k.startsWith(l + ' ')))), held, notRead }));
+fs.writeFileSync(out, JSON.stringify({ quality, gates, counts: Object.fromEntries(Object.entries(c).filter(([k]) => legs.split(',').some((l) => k === l || k.startsWith(l + ' ')))), held, bars, notRead }));
 `;
 export const TIMEOUT = () => Number(process.env.TOOLKIT_READING_GATE_TIMEOUT_S) || 900;
 /* The copy's re-derive (check-specs --against, then write.cjs) has a limit of its own, never the reading's: two steps
@@ -383,7 +383,7 @@ export async function readSide(tools, root, label, components, { work, legs = LE
     const o = JSON.parse(fs.readFileSync(out, 'utf8'));
     // (a component not read, and why, kept beside the refusals as kind NOT_READ: never unmoved)
     for (const [leg, cs] of Object.entries(o.notRead || {})) if (refusals[leg]) for (const [c, why] of Object.entries(cs)) refusals[leg][c] ||= { kind: NOT_READ, message: why };
-    return { counts: o.counts, held: o.held || {}, refusals, times, quality: o.quality, gates: o.gates || null };
+    return { counts: o.counts, held: o.held || {}, bars: o.bars || {}, refusals, times, quality: o.quality, gates: o.gates || null };
   } catch { return { error: `it could not be measured: ${sentence(r.stderr || r.stdout)}` }; }
 }
 
@@ -472,7 +472,7 @@ export function placedReadings(home, acc, into = home) {
 /* A leg as kept: { counts, refusals, held, quality }, or null; `quality` the self leg's accessibility findings, null on another. */
 // (a leg read from the cache is touched, so pruneKept ages out only what no land has used for KEEP_DAYS, and a file's
 // time is its last use, read or written)
-const keptAt = (file) => { try { const k = JSON.parse(fs.readFileSync(file, 'utf8')); if (!(k.parts && k.counts)) return null; try { const t = new Date(); fs.utimesSync(file, t, t); } catch { /* read-only: kept as it is */ } return { counts: k.counts, refusals: k.refusals || {}, held: k.held || {}, quality: k.quality || null, gates: k.gates || null }; } catch { return null; } };
+const keptAt = (file) => { try { const k = JSON.parse(fs.readFileSync(file, 'utf8')); if (!(k.parts && k.counts)) return null; try { const t = new Date(); fs.utimesSync(file, t, t); } catch { /* read-only: kept as it is */ } return { counts: k.counts, refusals: k.refusals || {}, held: k.held || {}, bars: k.bars || {}, quality: k.quality || null, gates: k.gates || null }; } catch { return null; } };
 /* The cache is pruned as it is written: an entry no land has read or written for KEEP_DAYS, and one named in a format
    before its project and leg prefixed it (KEPT_NAME: no key names it again, the whole-side and unprefixed leg files of
    before), removed, by name and time alone. Unpruned it grew 9 MB in a week (2026-12-16). */
@@ -497,7 +497,7 @@ const wholeSide = (side, accepted) => unmeasured(side.counts, accepted).every((g
 function legOfSide(side, acc, leg) {
   const cs = new Set(legComponents(acc, leg)), cut = (o) => (o ? Object.fromEntries(Object.entries(o).filter(([c]) => cs.has(c))) : o);
   const counts = Object.fromEntries(Object.entries(side.counts || {}).filter(([k]) => legOf(k) === leg).map(([k, v]) => [k, cut(v)]));
-  return { counts, refusals: leg in (side.refusals || {}) ? { [leg]: cut(side.refusals[leg]) } : {}, held: (side.held || {})[leg] ? { [leg]: cut(side.held[leg]) } : {}, quality: leg === 'self' ? cut(side.quality) || null : null, gates: leg === 'self' ? side.gates || null : null };
+  return { counts, refusals: leg in (side.refusals || {}) ? { [leg]: cut(side.refusals[leg]) } : {}, held: (side.held || {})[leg] ? { [leg]: cut(side.held[leg]) } : {}, bars: (side.bars || {})[leg] ? { [leg]: side.bars[leg] } : {}, quality: leg === 'self' ? cut(side.quality) || null : null, gates: leg === 'self' ? side.gates || null : null };
 }
 /* Each leg read, kept apart where it is whole, its key's parts beside it. `keys`: leg → { parts, file }. */
 /** What a run reads for the legs asked. Each leg is read with its own components alone: eval.mjs ownRowsOf takes a placed
@@ -511,7 +511,7 @@ export function runOf(acc, read) {
 }
 const keepLegs = (keys, side, acc, legs) => { for (const leg of legs) { const l = legOfSide(side, acc, leg); if (wholeSide(l, legAccepted(acc, leg))) writeWhole(keys[leg].file, JSON.stringify({ parts: keys[leg].parts, ...l })); } pruneKept(); };
 /* Legs kept, merged into one side. */
-const mergeLegs = (sides) => sides.reduce((a, s) => ({ counts: { ...a.counts, ...s.counts }, refusals: { ...a.refusals, ...s.refusals }, held: { ...a.held, ...s.held }, quality: s.quality || a.quality, gates: s.gates || a.gates }), { counts: {}, refusals: {}, held: {}, quality: null, gates: null });
+const mergeLegs = (sides) => sides.reduce((a, s) => ({ counts: { ...a.counts, ...s.counts }, refusals: { ...a.refusals, ...s.refusals }, held: { ...a.held, ...s.held }, bars: { ...a.bars, ...s.bars }, quality: s.quality || a.quality, gates: s.gates || a.gates }), { counts: {}, refusals: {}, held: {}, bars: {}, quality: null, gates: null });
 /* Why a leg's counts were not kept for these parts: the part(s) the nearest kept entry of this project and leg differs in
    (the fewest, the most recently used of those), or that none is kept. Parts named, never their values: a label or a
    held-out name is never said; the code by how many files moved, the first three named. Nearest: the fewest parts, then

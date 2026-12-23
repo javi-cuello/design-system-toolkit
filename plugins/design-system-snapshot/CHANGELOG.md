@@ -62,6 +62,10 @@ All notable changes. Format: Keep a Changelog; versioning: SemVer.
 - The run's `unrecorded` list names what these leave out: a pattern's source layer, a shader's id and properties, a video's own crop, scale and filters, the ids a reaction leads to, a text field bound to two variables or in a part alone, parts whose font axes differ, a decoration whose parts differ, and the end a layer that stays put is pinned to where an auto layout places it (`constraints`).
 - The run's `unrecorded` list names a text whose parts differ in trim, or in features or link where Figma gives no parts, and a stroke's colour style Figma did not give. Retake needed for any of these to show; a snapshot of an earlier release says nothing of them.
 
+## [0.144.2] - 2026-12-23
+### Fixed
+- **Opening the window no longer edits the file.** The Tools entry and the file's id (`snapshotFileId`) were written at the first open; Snapshot now writes them, once.
+
 ## [0.144.1] - 2026-12-22
 ### Fixed
 - An instance's main is asked of Figma once a run: the read of what the components bind asked for each, and the walk asked again.

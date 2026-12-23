@@ -810,6 +810,7 @@ tools/component-contract/test-battery.mjs                        chrome,lockdir
 tools/component-contract/test-contract-rows.mjs                  -
 tools/component-contract/test-cloud-draw.mjs                     -
 tools/component-contract/test-contract.mjs                       -
+tools/component-contract/test-count-same-output.mjs              -
 tools/component-contract/test-coverage.mjs                       chrome
 tools/component-contract/test-draw-target.mjs                    -
 tools/component-contract/test-eval.mjs                           chrome

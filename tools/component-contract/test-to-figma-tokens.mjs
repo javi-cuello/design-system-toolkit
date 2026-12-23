@@ -3,6 +3,7 @@
    stand-in Figma: what a failed run leaves, what is said before a write, a second run, and the command's refusals. What
    each kind of variable is drawn as is test-to-figma.mjs's. The command runs over made-up projects in the temp folder,
    under a preload that ends it, saying STARTED, at the first program, connection or unknown fetch: nothing reaches Figma. */
+import { sendRefusal } from './draw-target.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -39,7 +40,10 @@ await ok('the comparison names what a run would add, before it writes, and write
   assert.deepEqual(c, { added: ['Roles/Text', 'Base/Red', 'Base/Gap', 'Base/Fast'], differs: [], same: [] });
   assert.equal(await W.drawTokens(execIn(f), file, { say: (x) => said.push(x) }), null); assert.equal(await stateOf(f), '[[],[]]');
   let before = null;
-  const done = await W.drawTokens(execIn(f), file, { run: true, say: async () => { before = stateOf(f); } });
+  // (each call says what it does there, or neither door sends it: draw-target.mjs sendRefusal)
+  const does = [], telling = (code, say) => { does.push([say.does, sendRefusal('SCRATCH', { ...say, code, facts: () => ({ registered: new Set(), unread: [], toolkitLibraries: new Set() }) })]); return execIn(f)(code); };
+  const done = await W.drawTokens(telling, file, { run: true, say: async () => { before = stateOf(f); } });
+  assert.deepEqual(does, [['reads', null], ['writes', null]]);
   assert.equal(await before, '[[],[]]'); assert.deepEqual(done.made, ['Roles', 'Base']); assert.match(said[0], /^adds 4:\n {2}\+ Roles\/Text/);
 });
 await ok('the same run twice changes nothing the second time, and the comparison finds every variable the same, 32-bit floats too', async () => {

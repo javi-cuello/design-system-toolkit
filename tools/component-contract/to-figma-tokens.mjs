@@ -197,10 +197,10 @@ const code = (f, tokenFile, wait) => `${DEADLINES}\n${f.toString()}\nreturn awai
 export const tokensCode = (tokenFile, wait = IMPORT_WAIT) => code(writeTokens, tokenFile, wait);
 export const compareCode = (tokenFile, wait = IMPORT_WAIT) => code(variableChanges, tokenFile, wait);
 
-/* The change said, then made where `run`: `exec` runs plugin code in the file. Answers writeTokens' own, or null. */
+/* The change said, then made where `run`: `exec` runs plugin code in the file, told what it does there (draw-target.mjs sendRefusal). Answers writeTokens' own, or null. */
 export async function drawTokens(exec, tokenFile, { run = false, say = console.log } = {}) {
-  say(changeSaid(await exec(compareCode(tokenFile))));
-  return run ? exec(tokensCode(tokenFile)) : null;
+  say(changeSaid(await exec(compareCode(tokenFile), { does: 'reads', leaves: 'the library variables it imports to compare an alias by' })));
+  return run ? exec(tokensCode(tokenFile), { does: 'writes' }) : null;
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
@@ -220,7 +220,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   try {
     const { libraryOf } = await import('../parity/project.mjs'), to = await figmaSender({ where, label, into, libKey: () => libraryOf(label).libKey, stop });
     if (to.cloud && !process.env.TOOLKIT_CLEARS_KEPT && (await import('./cloud-draw.mjs')).productionFile(into)) stop(`refused: ${into} is a project's own registered file, and the cloud would keep its parts there with nothing to clear them: use the bridge route`);
-    const done = await drawTokens((plugin) => to.exec(plugin, into), tokenFile, { run });
+    const done = await drawTokens((plugin, does) => to.exec(plugin, into, undefined, does), tokenFile, { run });
     if (done) { console.log(`made ${done.made.length} collection(s)${done.made.length ? `: ${done.made.join(', ')}` : ''}`); for (const g of done.unstated.gaps) console.log(`  ? ${g.at} [${g.kind}] ${g.why}`); }
     await new Promise((end) => process.stdout.write('', end)); process.exit(0);
   } catch (e) { stop(`failed: ${String((e && e.message) || e)}`, 1); }
