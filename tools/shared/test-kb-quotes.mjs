@@ -174,6 +174,14 @@ await t('a hyphen written as U+2010 or the non-breaking U+2011 reads as "-" (Atl
   assert.equal(normalise('open\u2011ended and well\u2010known'), 'open-ended and well-known');
 });
 
+await t('a quote from a dated Figma kit read pairs with the read, not with nothing (avatar)', async () => {
+  const [q] = extractQuotes('- Elastic\'s kit recolours it "to match that of your parent" (the Primer and Elastic kits, read 2026-12-22).');
+  assert.deepEqual(q.urls, []);
+  assert.equal(q.kit, '(the Primer and Elastic kits, read 2026-12-22)');
+  const [bare] = extractQuotes('- Elastic\'s kit recolours it "to match that of your parent" (the Elastic kit).');
+  assert.equal(bare.kit, null);
+});
+
 await t('a PMC article is read from NCBI\'s BioC text, a Zendesk article from its public API (Harvest)', async () => {
   assert.equal(sourceUrl('https://pmc.ncbi.nlm.nih.gov/articles/PMC4483789/'), 'https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi/BioC_json/PMC4483789/unicode');
   assert.equal(sourceUrl('https://support.getharvest.com/hc/en-us/articles/360048687531-Track-and-edit-time'), 'https://support.getharvest.com/api/v2/help_center/en-us/articles/360048687531.json');

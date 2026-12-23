@@ -11,7 +11,9 @@
  * (toolkit-standard §D 21), whole or by its start. A quote cut with "…" is checked
  * part by part. A source is fetched raw first; a page that renders by script is
  * then read in headless Chrome (cdp.mjs), hidden tabs and panels included, a
- * PubMed page through its text export.
+ * PubMed page through its text export, a PMC article through NCBI's BioC text and a Zendesk
+ * article through its public API. A quote with no link but a dated kit read after it,
+ * "(the Primer kit, read 2026-12-22)", is paired with that read, which no fetch can check.
  * Only a 2xx answer is used or cached, and a cached copy lasts a week (`--fresh`
  * ignores it).
  *
@@ -73,7 +75,10 @@ export function extractQuotes(markdown, { lines: only = null } = {}) {
         const known = [...names.entries(), ...links.filter((l) => l.end <= q.index).map((l) => [l.name, l.url])];
         const text = line.slice(q.index + 1, after - 1);
         const parts = text.split(/…|\.\.\./).map((p) => p.trim()).filter((p) => p.length >= 4);
-        out.push({ line: n, quote: text, parts: parts.length ? parts : [text], urls: sources(line, bare, q.index, after, links, known) });
+        const urls = sources(line, bare, q.index, after, links, known);
+        // a Figma kit read is a source no fetch reaches: "(the Primer and Elastic kits, read 2026-12-22)" after the quote
+        const kit = urls.length ? null : (/\(the [A-Z][^()]*? kits?, read \d{4}-\d{2}-\d{2}\)/.exec(line.slice(after)) || [])[0] || null;
+        out.push({ line: n, quote: text, parts: parts.length ? parts : [text], urls, kit });
       }
     }
     for (const l of links) names.set(l.name, l.url);
@@ -259,19 +264,20 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const fail = (why) => { console.error(`kb-quotes: ${why}`); process.exit(2); };
   for (const f of files) if (!existsSync(resolve(f))) fail(`no such page: ${f}`);
   if (from) { try { execFileSync('git', ['rev-parse', '--verify', '--quiet', `${from}^{commit}`], { cwd: dirname(resolve(files[0])), stdio: 'pipe' }); } catch { fail(`--from ${from} is not a commit here`); } }
-  let total = 0, unpaired = 0, bad = 0, lost = 0;
+  let total = 0, unpaired = 0, bad = 0, lost = 0, kits = 0;
   try {
     for (const f of files) {
       const abs = resolve(f);
       const quotes = extractQuotes(readFileSync(abs, 'utf8'), { lines: from ? linesSince(abs, from) : null });
       total += quotes.length;
-      for (const q of quotes.filter((x) => !x.urls.length)) { unpaired++; console.log(`${f}:${q.line} UNPAIRED "${q.quote}"`); }
+      kits += quotes.filter((x) => x.kit).length;
+      for (const q of quotes.filter((x) => !x.urls.length && !x.kit)) { unpaired++; console.log(`${f}:${q.line} UNPAIRED "${q.quote}"`); }
       const { missing, unreachable } = await check(quotes, { rendered: render ? fetchRendered : null });
       for (const q of missing) { bad++; console.log(`${f}:${q.line} MISSING [${q.urls.join(' | ')}] "${q.quote}"`); }
       for (const q of unreachable) { lost++; console.log(`${f}:${q.line} UNREACHABLE "${q.quote}" (${q.errors.join('; ')})`); }
     }
   } catch (e) { console.error(`kb-quotes: ${e.stderr ? String(e.stderr).trim() : e.message}`); process.exitCode = 2; } finally { if (browser) await browser.close(); }
   if (process.exitCode === 2) process.exit(2);
-  console.log(`kb-quotes: ${total} quote(s), ${bad} not found, ${lost} unreachable, ${unpaired} with no source${from ? ' (a new quote needs one)' : ''}`);
+  console.log(`kb-quotes: ${total} quote(s), ${bad} not found, ${lost} unreachable, ${unpaired} with no source${kits ? `, ${kits} from a Figma kit read (not fetched)` : ''}${from ? ' (a new quote needs one)' : ''}`);
   process.exit(bad || (from && unpaired) ? 1 : lost ? 3 : 0);
 }
