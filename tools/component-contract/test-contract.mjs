@@ -2301,6 +2301,9 @@ ok('combinations too many to list are said to be unlisted, never left to read as
       { name: 'Inner', type: 'GROUP', w: 20, h: 20, x: 10, y: 10, sizing: 'FIXED/FIXED', children: [{ ...dot, constraints: 'MAX/CENTER' }] }] }] }] });
   const stretched = derive({ name: 'Bar', id: '9:3', props: {}, variants: [{ name: 'Bar', type: 'COMPONENT', w: 40, h: 40, sizing: 'FIXED/FIXED', children: [
     { name: 'Track', type: 'GROUP', w: 30, h: 10, x: 5, y: 5, sizing: 'FIXED/FIXED', children: [{ ...dot, w: 30, h: 10, x: 5, y: 5, constraints: 'STRETCH/MIN' }] }] }] });
+  const flowed = (over) => derive({ name: 'Key', id: '9:6', props: {}, variants: [{ name: 'Key', type: 'COMPONENT', w: 40, h: 40, sizing: 'FIXED/FIXED', layout: 'VERTICAL', pad: [0, 0, 0, 0], gap: 0, children: [
+    { name: 'Mark', type: 'GROUP', w: 10, h: 10, x: 5, y: 5, sizing: 'FIXED/FIXED', ...over, children: [{ ...dot, x: 5, y: 5, constraints: 'SCALE/SCALE' }] }] }] }).anatomy.mark;
+  ok('…a group an auto layout places states none, as the walk keeps none for a layer placed so; one placed out of its flow does', !flowed({}).constraints && JSON.stringify(flowed({ absolute: true }).constraints) === '{"horizontal":"scale","vertical":"scale"}', JSON.stringify([flowed({}), flowed({ absolute: true })]));
   // a group's constraints: none stated
   ok('…nor one whose children stretch: its length kept, as to-figma draws a group\'s stretched layers by it', !stretched.anatomy.track.constraints && stretched.anatomy.track.width === 30, JSON.stringify(stretched.anatomy.track));
   // covers derive: constraint-max constraint-center

@@ -338,7 +338,8 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
   // children's union, so where every child states one word on an axis, the group follows its frame by that word too
   // (an icon's group round a glyph scaled both ways scales with the instance, 13.06 wide in a 16 main, 9.80 in a 12
   // instance; code drew the group at its fixed 13.06). A child stating none, or children differing on either axis, leave it unsaid, as before
-  else { const g = groupConstraints(n); if (g) e.constraints = g; }
+  // (nor where an auto layout places it: no constraint moves it there, and the walk keeps none for any layer placed so)
+  else if (n.absolute || !up || !up.layout) { const g = groupConstraints(n); if (g) e.constraints = g; }
   // a corner bound to a token is said by it even at 0; per corner, a bound corner's token beside the others' numbers
   const four = (bound, own) => (Array.isArray(bound) ? bound.map((t, i) => t ?? (Array.isArray(own) ? own[i] : own ?? 0)) : bound ?? own);
   if (n.radius || b.radius) e.radius = four(b.radius, n.radius);
