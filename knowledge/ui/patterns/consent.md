@@ -12,14 +12,14 @@ How a product asks for consent and keeps it revocable: the cookie banner and coo
 
 **How**
 - [strong] **Accept and reject on the first layer, with equal weight:** same size, style and prominence, rejection never behind a "Manage" button (Friedman 2019; NN/g 2023). GOV.UK's examples give both the same button style.
-- [moderate] **Plain, specific labels:** "Accept analytics cookies" and "Reject analytics cookies" ([GOV.UK](https://design-system.service.gov.uk/components/cookie-banner/)); options that start with the same word or hide behind "Learn more" are hard to tell apart (NN/g 2023).
+- [moderate] **Plain, specific labels:** "Accept analytics cookies" and "Reject analytics cookies" ([GOV.UK](https://design-system.service.gov.uk/components/cookie-banner/)); options that start with the same word or hide behind `Learn more` are hard to tell apart (NN/g 2023).
 - [weak] **Off by default:** nothing non-essential is set before an active opt-in, and no category is pre-selected (Friedman 2019).
 - [weak] **Placement:** after the opening of `body`, before the skip link, in the flow, never fixed or sticky, so it cannot cover focused content (GOV.UK).
 - [weak] **After the choice:** replace the question with a confirmation that names the choice and links to change it, with a "Hide" button; remember the choice for a year and don't ask again (GOV.UK).
 - [moderate] **A close icon is not consent;** if the banner can be closed, closing must not be treated as accepting (Friedman 2019; NN/g 2023).
 
 **Cases**
-- A banner with a large "Accept all" and a text link "Settings" → two equal buttons, Accept and Reject, plus a link to the cookies page.
+- A banner with a large `Accept all` and a text link `Settings` → two equal buttons, Accept and Reject, plus a link to the cookies page.
 - Analytics load on page view before any choice → load them only after acceptance.
 - The banner is fixed to the bottom and covers the focused field in a form → put it in the flow at the top of the page.
 - Closing the banner with × sets every cookie → closing changes nothing; ask again next visit.
@@ -28,7 +28,7 @@ How a product asks for consent and keeps it revocable: the cookie banner and coo
 - [required] 2.4.11 Focus Not Obscured (Minimum): the banner never covers focused content, which is why it is not sticky ([GOV.UK](https://design-system.service.gov.uk/components/cookie-banner/)). 1.3.1 (a labelled region with a heading naming the service), 4.1.3 Status Messages (the confirmation announced), 2.4.3 (focus moves to the confirmation after a choice made without reload), 2.5.8 for the buttons.
 
 **Build**
-- [weak] *Elements:* a `div role="region"` with `aria-label` ("Cookies on {service}") and an `h2`; where cookies are set on the server, the banner is a `form method="post"` with two `button type="submit"` sharing a name and differing in value, so it works without script; every message is in the HTML, the inactive ones `hidden` (GOV.UK).
+- [weak] *Elements:* a `div role="region"` with `aria-label` (`Cookies on {service}`) and an `h2`; where cookies are set on the server, the banner is a `form method="post"` with two `button type="submit"` sharing a name and differing in value, so it works without script; every message is in the HTML, the inactive ones `hidden` (GOV.UK).
 - [weak] *ARIA and keyboard:* native buttons carry it. The confirmation takes `role="alert"` and `tabindex="-1"` and receives focus when the choice is made by script (GOV.UK).
 - [weak] *States:* `hidden` on the question and the confirmation as they swap; the choice stored in one first-party cookie read on the server.
 - [required] *Rules:* code-standard rule 20 (a real POST form that works without script; a render never writes, so no cookie is set by showing the banner), code-standard rule 17 (`hidden` beats the stylesheet), code-standard rule 14 (focus moved to the confirmation without scrolling away), code-standard rule 2 (DOM order puts the banner before the skip link, as it reads).
@@ -54,7 +54,7 @@ How a product asks for consent and keeps it revocable: the cookie banner and coo
 - [weak] **Consent can be withdrawn without an account** (Friedman 2019).
 
 **Cases**
-- A cookies page lists 80 trackers each needing its own opt-out → one choice per category, with "reject all" in one action.
+- A cookies page lists 80 trackers each needing its own opt-out → one choice per category, with `reject all` in one action.
 - The page shows "Yes" selected for analytics on a first visit → "No" until the person chooses.
 - After saving, the person is left on the cookies page with no way back → a confirmation with a link to where they were.
 
@@ -82,14 +82,14 @@ How a product asks for consent and keeps it revocable: the cookie banner and coo
 - [weak] Don't disguise a request as information or make declining hard (NN/g 2019).
 
 **How**
-- [moderate] **Explain first, in the page:** a short in-page message says what the permission is for and what the person gets, with a button that triggers the browser's own prompt only when pressed (Friedman's "double request"; NN/g's explanation before the system dialog).
-- [weak] **Plain purpose:** "Allow location to find the nearest office", not "to improve your experience" (NN/g 2019).
+- [moderate] **Explain first, in the page:** a short in-page message says what the permission is for and what the person gets, with a button that triggers the browser's own prompt only when pressed (the "double request pattern" in [Friedman 2019](https://www.smashingmagazine.com/2019/04/privacy-better-notifications-ux-permission-requests/); NN/g's explanation before the system dialog).
+- [weak] **Plain purpose:** `Allow location to find the nearest office`, not `to improve your experience` (NN/g 2019).
 - [moderate] **Check before asking:** if permission is already granted or denied, don't ask; the Permissions API reports `granted`, `denied` or `prompt` without prompting ([MDN Permissions API](https://developer.mozilla.org/en-US/docs/Web/API/Permissions_API)).
 - [moderate] **After a refusal,** the feature explains why it is unavailable and how to turn the permission on in the browser, rather than showing an error (NN/g 2019; Friedman 2019); a site cannot revoke or re-grant a permission itself (MDN).
 - [weak] **Value first:** ask for non-essential permissions only after the person has had some use of the product (NN/g 2019).
 
 **Cases**
-- A docs site asks to send notifications on first visit → remove it; offer "Notify me of releases" on the changelog page, which explains and then asks.
+- A docs site asks to send notifications on first visit → remove it; offer `Notify me of releases` on the changelog page, which explains and then asks.
 - A map feature shows "Error" after location was denied → say location is off, how to enable it, and offer a search box instead.
 - The product asks again on every visit after a refusal → query the state first; don't ask when it is `denied`.
 
@@ -123,9 +123,9 @@ How a product asks for consent and keeps it revocable: the cookie banner and coo
 - [weak] **Export and delete** where the product holds personal data: say what will be exported or deleted and confirm before deleting ([Primer saving](https://primer.style/product/ui-patterns/saving/) on confirming destructive submissions).
 
 **Cases**
-- A person who accepted analytics cannot find where to change it → a "Cookie settings" link in the footer and a privacy section in settings.
+- A person who accepted analytics cannot find where to change it → a `Cookie settings` link in the footer and a privacy section in settings.
 - Turning notifications off in the product leaves the browser permission granted and messages still arriving → stop sending, and say the browser permission can also be removed in the browser.
-- Rejecting tracking hides half the product behind "Enable cookies to continue" → only the features that need the cookie are affected.
+- Rejecting tracking hides half the product behind `Enable cookies to continue` → only the features that need the cookie are affected.
 
 **Accessibility**
 - [required] 3.3.4 Error Prevention (deletion confirmed or reversible), 4.1.3 (confirmation of a change), 1.3.1 (each choice labelled and grouped).

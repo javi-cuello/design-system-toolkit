@@ -18,7 +18,7 @@ Code-standard rule 4 settles a conflict by layer order, and code-standard rule 4
 
 **Cases**
 - A component's width works in the workbench and breaks in the application → look for a second rule at the same specificity in a sheet loaded in a different order; state the value in one place, because the winner is whichever file happened to load last.
-- A reviewer adds `.card.card` to beat a page rule → move the page rule into the layer it belongs in, or give the component a knob (code-standard rule 38); doubled selectors are an arms race MDN advises against ("use this sparingly, if at all").
+- A reviewer adds `.card.card` to beat a page rule → move the page rule into the layer it belongs in, or give the component a knob (code-standard rule 38); doubled selectors are an arms race MDN advises against ("use this sparingly, if at all", [MDN, specificity](https://developer.mozilla.org/en-US/docs/Web/CSS/Specificity)).
 - An element selector in a legacy base outranks a component class (`input:not([type=…])` repeated) → the legacy base goes into its own early layer; see the migration candidate in [candidates.md](candidates.md).
 
 **Accessibility**
@@ -45,7 +45,7 @@ Code-standard rule 4 settles a conflict by layer order, and code-standard rule 4
 
 - [required] **Later wins.** "For normal rules the declaration whose cascade layer is last wins" ([CSS Cascade 5 §6.1](https://www.w3.org/TR/css-cascade-5/#layering)), so a one-attribute utility beats a three-part component selector with no `!important`.
 - [required] **Unlayered beats layered.** "Styles that are not defined in a layer always override styles declared in named and anonymous layers" ([MDN `@layer`](https://developer.mozilla.org/en-US/docs/Web/CSS/@layer)). A file someone forgot to layer outranks the whole system, which is why code-standard rule 4 refuses it.
-- [required] **`!important` inverts** ([CSS Cascade 5, importance](https://www.w3.org/TR/css-cascade-5/#importance)). MDN: "The order of precedence among important rules is the inverse of normal rules," and "all important declarations within CSS layers take precedence over any important declarations declared outside of a layer". An `!important` in the reset therefore beats everything after it, important or not.
+- [required] **`!important` inverts** ([CSS Cascade 5, importance](https://www.w3.org/TR/css-cascade-5/#importance)). MDN: "The order of precedence among important rules is the inverse of normal rules", and "all important declarations within CSS layers take precedence over any important declarations declared outside of a layer" ([MDN `@layer`](https://developer.mozilla.org/en-US/docs/Web/CSS/@layer)). An `!important` in the reset therefore beats everything after it, important or not.
 - [strong] **In Sass**, `@use` cannot sit inside `@layer`; load a partial into a layer with `@include meta.load-css("base/reset")` inside the layer block, as the frontend-build scaffold's entry file does.
 
 **Cases**
@@ -75,7 +75,7 @@ A component's selectors follow code-standard rule 5.
 **How**
 - [required] **Child, not descendant.** `ds-card > header` stops at the card's edge; `ds-card header` reaches into every component nested in it (code-standard rule 5).
 - [required] **`:where()` and `:is()`.** "`:where()` always has 0 specificity, whereas `:is()` takes on the specificity of the most specific selector in its arguments" ([MDN `:where()`](https://developer.mozilla.org/en-US/docs/Web/CSS/:where)). Use `:where()` in the reset and base so any component rule overrides it; use `:is()` only to shorten a list whose weight you want.
-- [required] **`@scope`** bounds a rule set between a root and a limit (`@scope (.article-body) to (figure)`, the "donut scope") and adds *scope proximity* to the cascade ([MDN `@scope`](https://developer.mozilla.org/en-US/docs/Web/CSS/@scope)). Its limits: it "does not completely isolate" styles (inheritance crosses it); bare selectors inside it get zero specificity; `&` specificity differs by engine; it is Baseline 2026, newly available. And a rule inside `@scope (body)` cannot match a state kept on `<html>` (code-standard rule 60).
+- [required] **`@scope`** bounds a rule set between a root and a limit (`@scope (.article-body) to (figure)`, the "donut scope") and adds *scope proximity* to the cascade ([MDN `@scope`](https://developer.mozilla.org/en-US/docs/Web/CSS/@scope)). Its limits: it "does not completely isolate" styles (MDN `@scope`; inheritance crosses it); bare selectors inside it get zero specificity; `&` specificity differs by engine; it is Baseline 2026, newly available. And a rule inside `@scope (body)` cannot match a state kept on `<html>` (code-standard rule 60).
 
 Hook names are global: code-standard rule 39.
 
@@ -102,7 +102,7 @@ What a caller may change is code-standard rule 38's, and a dimension a page take
 - [weak] Every design value a component reads is a custom property from the token layer ([tokens.md](tokens.md)).
 
 **How**
-- [required] **Scope is the selector, and they inherit.** "The selector given to the ruleset… defines the scope in which the custom property can be used," and an unregistered property "always inherits the value of its parent" ([MDN, Using custom properties](https://developer.mozilla.org/en-US/docs/Web/CSS/Using_CSS_custom_properties)). Inheritance ignores layers, which is what lets a page change a component it cannot out-rank.
+- [required] **Scope is the selector, and they inherit.** "The selector given to the ruleset… defines the scope in which the custom property can be used", and an unregistered property "always inherits the value of its parent" ([MDN, Using custom properties](https://developer.mozilla.org/en-US/docs/Web/CSS/Using_CSS_custom_properties)). Inheritance ignores layers, which is what lets a page change a component it cannot out-rank.
 - [required] **A knob**, code-standard rule 38 written out:
 
 ```css
@@ -111,7 +111,7 @@ ds-modal > [data-body] { padding: var(--modal-body-pad, var(--space-5)); }
 ```
 
 - [required] **Fallbacks** are for "the case where the browser supports CSS custom properties" and the variable "isn't defined yet or has an invalid value" ([MDN, Using custom properties](https://developer.mozilla.org/en-US/docs/Web/CSS/Using_CSS_custom_properties)). A second fallback nests: `var(--a, var(--b, 1rem))` ([CSS Variables, using cascading variables](https://www.w3.org/TR/css-variables-1/#using-variables)).
-- [required] **An invalid substitution is silent** ([CSS Variables, invalid at computed-value time](https://www.w3.org/TR/css-variables-1/#invalid-at-computed-value-time)). An undefined `var()` with no fallback makes the property "invalid at computed time" and the element takes the inherited or initial value; nothing errors (MDN). This is what a renamed token does.
+- [required] **An invalid substitution is silent** ([CSS Variables, invalid at computed-value time](https://www.w3.org/TR/css-variables-1/#invalid-at-computed-value-time)). An undefined `var()` with no fallback is "an invalid var() substitution", and "the initial or inherited value of the property is used"; nothing errors ([MDN, Using custom properties](https://developer.mozilla.org/en-US/docs/Web/CSS/Using_CSS_custom_properties)). This is what a renamed token does.
 - [required] **`@property`** registers a type, an initial value and whether it inherits; it is what makes a custom property animatable ([MDN `@property`](https://developer.mozilla.org/en-US/docs/Web/CSS/@property), Baseline 2024). Register only a property you animate or must type.
 
 **Cases**
@@ -173,7 +173,7 @@ ds-button > button:active { --state: var(--state-pressed-opacity); }
 **What good looks like**
 - [weak] Nesting expresses a state, a condition or one child step; never the DOM's structure.
 - [strong] **Shipping systems cap nesting depth with a lint**, and no spec does: CSS Nesting allows nesting "in as many levels as you desire", noting only that more levels multiply the desugared selectors ("three levels of nesting, each with three selectors in their lists, produced 27 desugared selectors") ([CSS Nesting Module](https://www.w3.org/TR/css-nesting-1/)). stylelint's [`max-nesting-depth`](https://stylelint.io/user-guide/rules/max-nesting-depth/) has no default value and is not in `stylelint-config-standard`; its example is "limit nesting to `2` levels, so that nested rules stay readable".
-- [contested] **Two levels or three.** GOV.UK's [`stylelint-config-gds`](https://github.com/alphagov/stylelint-config-gds/blob/main/css-rules.js) sets `max-nesting-depth: 2`, ignoring blockless at-rules and pseudo-classes ("Disallow deep nesting, ideally only exceptions (such as .js-enabled) should have nesting"). Primer's [`stylelint-config`](https://github.com/primer/stylelint-config/blob/main/index.js) sets 3; [Airbnb's CSS guide](https://github.com/airbnb/css): "Do not nest selectors more than three levels deep!"; [Sass Guidelines](https://sass-guidelin.es/#selector-nesting) recalls the film-named rule against deep nesting ("against nesting more than 3 levels deep") and goes further: "avoid selector nesting as much as possible", except pseudo-classes, pseudo-elements, state classes and contextual selectors.
+- [contested] **Two levels or three.** GOV.UK's [`stylelint-config-gds`](https://github.com/alphagov/stylelint-config-gds/blob/main/css-rules.js) sets `max-nesting-depth: 2`, ignoring blockless at-rules and pseudo-classes ("Disallow deep nesting"; only exceptions such as `.js-enabled` should nest). Primer's [`stylelint-config`](https://github.com/primer/stylelint-config/blob/main/index.js) sets 3; [Airbnb's CSS guide](https://github.com/airbnb/css): "Do not nest selectors more than three levels deep!"; [Sass Guidelines](https://sass-guidelin.es/#selector-nesting) recalls the film-named rule against deep nesting ("against nesting more than 3 levels deep") and goes further: "avoid selector nesting as much as possible", except pseudo-classes, pseudo-elements, state classes and contextual selectors.
 
 The compiled selector is what code-standard rule 5's lint reads.
 
@@ -262,8 +262,8 @@ A component, its variants and states, its hooks, its attribute names and the ren
 - [moderate] Kerning and ligatures come from the standard properties, `font-kerning` and `font-variant-ligatures` (both Baseline widely available since January 2020, [MDN `font-kerning`](https://developer.mozilla.org/en-US/docs/Web/CSS/font-kerning), [MDN `font-variant-ligatures`](https://developer.mozilla.org/en-US/docs/Web/CSS/font-variant-ligatures)), whose defaults already apply them; `text-rendering` stays `auto` ([Bocoup](https://bocoup.com/blog/text-rendering): "I'm almost always willing to defer to the browser by keeping the default text-rendering: auto intact").
 
 **How**
-- [required] **What the two smoothing properties do.** Neither is standard ("Not part of any standard") and both only work on macOS ([MDN `font-smooth`](https://developer.mozilla.org/en-US/docs/Web/CSS/font-smooth)). `-webkit-font-smoothing` (Chromium and Safari) takes `auto`, `none`, `antialiased` (smoothing "at the pixel level rather than the subpixel level") and `subpixel-antialiased`; `-moz-osx-font-smoothing` (Firefox) takes `auto` and `grayscale`. Windows, Linux, Android and iOS ignore both, so they cannot fix a rendering problem there.
-- [moderate] **What is left to change on current macOS.** macOS Mojave (10.14) "disabled text subpixel antialiasing by default" ([WebKit r239306](https://trac.webkit.org/r239306)), and high-DPI screens make subpixel rendering "increasingly unnecessary" ([zachleat.com](https://www.zachleat.com/web/font-smooth/)). What `antialiased` still does is make text "appear lighter and thinner" (same source), so it is a weight change, not a sharpness fix.
+- [required] **What the two smoothing properties do.** Neither is standard ("Not part of any standard") and both only work on macOS ([MDN `font-smooth`](https://developer.mozilla.org/en-US/docs/Web/CSS/font-smooth)). `-webkit-font-smoothing` (Chromium and Safari) takes `auto`, `none`, `antialiased` (smoothing "on the level of the pixel, as opposed to the subpixel") and `subpixel-antialiased`; `-moz-osx-font-smoothing` (Firefox) takes `auto` and `grayscale`. Windows, Linux, Android and iOS ignore both, so they cannot fix a rendering problem there.
+- [moderate] **What is left to change on current macOS.** macOS Mojave (10.14) "disabled text subpixel antialiasing by default" ([WebKit r239306](https://trac.webkit.org/r239306)), and high-DPI screens make subpixel rendering "increasingly unnecessary" ([zachleat.com](https://www.zachleat.com/web/font-smooth/)). What `antialiased` still does is make text "appear lighter and thinner" (zachleat.com), so it is a weight change, not a sharpness fix.
 - [weak] **The scoped override** goes on the dark surface, styled by attribute like the rest of this page, with both prefixes together:
   `[data-surface="inverse"] { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }`. Tailwind's `antialiased` utility sets the same pair ([Tailwind `utilities.ts`](https://github.com/tailwindlabs/tailwindcss/blob/main/packages/tailwindcss/src/utilities.ts)); its preflight sets neither.
 - [weak] **Thin weights.** Never apply `antialiased` to light weights (300 and below) at small sizes: "It often leads to overly thin text with smaller weights" ([modern-normalize #19](https://github.com/sindresorhus/modern-normalize/issues/19)). Where light text on dark looks too heavy in a thin face, take the next weight down in the type tokens rather than thinning the rendering.
@@ -274,7 +274,7 @@ A component, its variants and states, its hooks, its attribute names and the ren
 - A reset or framework ships `body { -webkit-font-smoothing: antialiased }` (Carbon, GOV.UK, a copied boilerplate) → remove it from `body`, keep it on the inverse surface if a reviewer on macOS finds the light text too heavy; record a project that keeps it globally as a ruling in its context document.
 - A dark tooltip or banner reads bolder on a Mac than in the design → the scoped override on that surface; Primer chose the opposite for its dark tooltips (`-webkit-font-smoothing: subpixel-antialiased`, [Primer React Tooltip](https://github.com/primer/react/blob/main/packages/react/src/TooltipV2/Tooltip.module.css)), which is why the global setting is contested.
 - An icon font looks heavier than its SVG source → the pair on the icon element only, as Material Web's icon does ([`_icon.scss`](https://github.com/material-components/material-web/blob/main/icon/internal/_icon.scss)).
-- `text-rendering: optimizeLegibility` on `body` "for nicer kerning" → delete it; `font-kerning: auto` and `font-variant-ligatures: normal` are the defaults already.
+- `text-rendering: optimizeLegibility` on `body` `for nicer kerning` → delete it; `font-kerning: auto` and `font-variant-ligatures: normal` are the defaults already.
 - Text looks blurry on Windows → not a smoothing property's job; check the font's hinting and the size in px, since nothing here reaches Windows.
 
 **Accessibility**
@@ -295,9 +295,9 @@ A component, its variants and states, its hooks, its attribute names and the ren
 - [moderate] A folder of mixins and functions emits no CSS.
 
 **How**
-- [required] **`@import` is deprecated.** "As of Dart Sass 1.80.0, the `@import` rule is deprecated and will be removed from the language in Dart Sass 3.0.0" ([Sass `@import`](https://sass-lang.com/documentation/at-rules/import/)); the team said it would wait "at least two years" from October 2024 ([Sass blog](https://sass-lang.com/blog/import-is-deprecated/)), a window that has now passed. Treat it as removed.
-- [strong] **Modules load once.** "`@use` only ever loads each file once" ([Sass `@use`](https://sass-lang.com/documentation/at-rules/use/)), so every partial `@use`s what it needs; the old "import abstracts once in main" pattern leaves members out of scope.
-- [strong] **Namespaced by default** (`bp.$md`); `as *` only for a module with distinctive names. Members starting with `-` or `_` "won't be part of a module's public API". A folder's `_index.scss` with `@forward` is its single entry point.
+- [required] **`@import` is deprecated.** "As of Dart Sass 1.80.0, the `@import` rule is deprecated and will be removed from the language in Dart Sass 3.0.0" ([Sass `@import`](https://sass-lang.com/documentation/at-rules/import/)); the team said it would wait at least two years from October 2024 ([Sass blog](https://sass-lang.com/blog/import-is-deprecated/)), a window that has now passed. Treat it as removed.
+- [strong] **Modules load once.** "`@use` only ever loads each file once" ([Sass `@use`](https://sass-lang.com/documentation/at-rules/use/)), so every partial `@use`s what it needs; the old `import abstracts once in main` pattern leaves members out of scope.
+- [strong] **Namespaced by default** (`bp.$md`); `as *` only for a module with distinctive names. Members starting with `-` or `_` "won't be part of a module's public API" (Sass `@use`). A folder's `_index.scss` with `@forward` is its single entry point.
 - [moderate] **Migrate** with `sass-migrator module --migrate-deps <entry>` ([Sass migrator](https://sass-lang.com/documentation/cli/migrator/)), then read its diff: it cannot know which globals were meant to be public.
 
 | Was Sass | Is now CSS | Note |
@@ -387,7 +387,7 @@ The utilities layer, visual styles and repeated layout needs are code-standard r
 
 **How**
 - [required] The two classes code-standard rule 6 allows sit in the last layer, so they win; the visually hidden ruleset is [accessibility: hidden content](accessibility.md#hidden-content).
-- [required] CUBE CSS defines a utility as "a CSS class that does one job and does that one job well," generated from tokens to move repetition into the HTML ([CUBE CSS, utility](https://cube.fyi/utility.html)). That is a coherent method, and it conflicts with code-standard rule 6, which styles by element and attribute, so a spacing or colour class has no place.
+- [required] CUBE CSS defines a utility as "a CSS class that does one job and does that one job well", generated from tokens to move repetition into the HTML ([CUBE CSS, utility](https://cube.fyi/utility.html)). That is a coherent method, and it conflicts with code-standard rule 6, which styles by element and attribute, so a spacing or colour class has no place.
 
 **Cases**
 - A page wants `.mt-4` above one heading → use the layout component's gap or a knob; a margin class is a look written into the markup.

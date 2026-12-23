@@ -1,6 +1,6 @@
 # Performance
 
-How a page loads fast, responds at once and holds still: the Core Web Vitals and what moves them, images, fonts, CSS and JavaScript delivery, caching and compression, third-party scripts, layout stability in code, measurement and budgets. No code-standard rule is admitted for performance yet; the page applies code-standard rule 20 (the HTML path is also the fastest path), code-standard rule 47 (a client boundary is a cost), code-standard rule 54 (font stacks and units) and code-standard rule 57 (a size derived from content, not typed to fit). It serves the design-standard principles *for everyone, in any context* (slow devices and networks are part of "any context"), *show state and give feedback* and *as little as possible, and no simpler*. How a script behaves is [javascript.md](javascript.md); fluid layout and breakpoints are [responsive.md](responsive.md), which leaves images, responsive ones included, to this page; which features may be relied on is [browser-support.md](browser-support.md).
+How a page loads fast, responds at once and holds still: the Core Web Vitals and what moves them, images, fonts, CSS and JavaScript delivery, caching and compression, third-party scripts, layout stability in code, measurement and budgets. No code-standard rule is admitted for performance yet; the page applies code-standard rule 20 (the HTML path is also the fastest path), code-standard rule 47 (a client boundary is a cost), code-standard rule 54 (font stacks and units) and code-standard rule 57 (a size derived from content, not typed to fit). It serves the design-standard principles *for everyone, in any context* (slow devices and networks are part of *any context*), *show state and give feedback* and *as little as possible, and no simpler*. How a script behaves is [javascript.md](javascript.md); fluid layout and breakpoints are [responsive.md](responsive.md), which leaves images, responsive ones included, to this page; which features may be relied on is [browser-support.md](browser-support.md).
 
 **Implements:** [feedback: loading](../ui/patterns/feedback.md#loading), [interaction: response times and perceived performance](../ui/design/interaction.md#response-times-and-perceived-performance), [interaction: layout stability](../ui/design/interaction.md#layout-stability) and [ux: performance as UX](../ui/design/ux.md#performance-as-ux).
 
@@ -25,7 +25,7 @@ How a page loads fast, responds at once and holds still: the Core Web Vitals and
 - [moderate] **What moves CLS** ([CLS](https://web.dev/articles/cls), [optimize CLS](https://web.dev/articles/optimize-cls)): media without dimensions, late-inserted content, web fonts swapping, animations of layout properties. Shifts within 500 ms of a discrete input are excluded, so a shift the reader caused does not count.
 
 **Cases**
-- The hero image is the LCP element and carries `loading="lazy"` from a global default → remove it and add `fetchpriority="high"`; web.dev: "Never lazy-load your LCP image".
+- The hero image is the LCP element and carries `loading="lazy"` from a global default → remove it and add `fetchpriority="high"`; web.dev: "Never lazy-load your LCP image" ([optimize LCP](https://web.dev/articles/optimize-lcp)).
 - A filter click takes 600 ms to show anything because the handler re-renders 2,000 rows → show the pressed state at once, then yield and render in chunks (or render fewer rows, [tables: pagination](../ui/patterns/tables.md#pagination-or-load-more)).
 - A cookie banner pushes the page down a second after load → overlay it, or reserve its space from the first paint (Layout stability below).
 - Lab LCP is 1.2 s and field LCP is 3.8 s → the lab device and network are not the readers'; trust the field, then reproduce with the slower profile (Measuring below).
@@ -89,7 +89,7 @@ How a page loads fast, responds at once and holds still: the Core Web Vitals and
 - [moderate] **`font-display`:** `optional` when no layout shift matters most (at most 100 ms of invisible text, no swap); `swap` when the web font must show, delivered early enough not to shift ([font best practices](https://web.dev/articles/font-best-practices); values at [MDN `font-display`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@font-face/font-display)). Without it, browsers hide the text while the font loads (the `auto` behaviour, which in Chromium and Firefox is a block of up to 3 s).
 - [moderate] **Matched fallback:** a second `@font-face` over a local font with `size-adjust`, `ascent-override`, `descent-override` and `line-gap-override` so the fallback occupies the web font's box ([Chrome font fallbacks](https://developer.chrome.com/blog/font-fallbacks), [MDN `size-adjust`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@font-face/size-adjust)):
   `@font-face { font-family: "Body fallback"; src: local(Arial); size-adjust: 104%; }` then `font-family: Body, "Body fallback", <system stack>;` (the stack itself is code-standard rule 54). The percentages are computed from the two fonts' metrics, never tuned by eye (code-standard rule 57).
-- [moderate] **Preload sparingly:** `<link rel="preload" as="font" type="font/woff2" crossorigin>` for the one face the first view uses; preload "comes at the cost of taking away browser resources" from others, and fonts need `crossorigin` even on the same origin ([MDN preload](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/rel/preload)).
+- [moderate] **Preload sparingly:** `<link rel="preload" as="font" type="font/woff2" crossorigin>` for the one face the first view uses; preload "comes at the cost of taking away browser resources" from others ([web.dev font best practices](https://web.dev/articles/font-best-practices)), and fonts need `crossorigin` even on the same origin ([MDN preload](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/rel/preload)).
 - [weak] **Third-party fonts:** `preconnect` to the font origin ([MDN preconnect](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/rel/preconnect)), or self-host with the same subsetting.
 
 **Cases**
@@ -162,7 +162,7 @@ How a page loads fast, responds at once and holds still: the Core Web Vitals and
 - [required] code-standard rules 20 and 47.
 
 **Check**
-- *Script:* `tools/css-lint/check.mjs` "a client boundary pays for its own behaviour" (code-standard rule 47). Could fail a build whose per-route JavaScript exceeds its budget and flag scripts in `head` without `defer`, `async` or `type="module"`.
+- *Script:* `tools/css-lint/check.mjs` `a client boundary pays for its own behaviour` (code-standard rule 47). Could fail a build whose per-route JavaScript exceeds its budget and flag scripts in `head` without `defer`, `async` or `type="module"`.
 - *Judgement:* What does this page's script do that HTML could not?
 
 **Sources:** MDN and web.dev as linked.
@@ -175,7 +175,7 @@ How a page loads fast, responds at once and holds still: the Core Web Vitals and
 - [moderate] Back and Forward restore pages from the back/forward cache.
 
 **How**
-- [required] **Versioned URLs** (a content hash in the file name) get `Cache-Control: max-age=31536000`, optionally `immutable`; **unversioned** ones (the HTML) get `no-cache`, which means "revalidate before use", not "do not store"; `no-store` only for responses that must never be stored ([web.dev HTTP cache](https://web.dev/articles/http-cache), [MDN `Cache-Control`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control)).
+- [required] **Versioned URLs** (a content hash in the file name) get `Cache-Control: max-age=31536000`, optionally `immutable`; **unversioned** ones (the HTML) get `no-cache`, which means *revalidate before use*, not *do not store*; `no-store` only for responses that must never be stored ([web.dev HTTP cache](https://web.dev/articles/http-cache), [MDN `Cache-Control`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control)).
 - [moderate] **Compression:** serve HTML, CSS, JS, SVG and JSON with Brotli (`br`) or gzip per `Accept-Encoding`; MDN cites reductions of up to 70% for some documents ([MDN compression](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Compression)). Images, video and WOFF2 are already compressed.
 - [moderate] **Back/forward cache:** "never use the unload event"; use `pagehide`; a page served with `Cache-Control: no-store` may not be eligible ([web.dev bfcache](https://web.dev/articles/bfcache)). A restored page should refresh stale live data on `pageshow` with `persisted`.
 
@@ -230,15 +230,15 @@ How a page loads fast, responds at once and holds still: the Core Web Vitals and
 
 **How**
 - [required] **Reserve space:** `width` and `height` on images and video; `aspect-ratio` on embeds and placeholders ([MDN `aspect-ratio`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/aspect-ratio)); a `min-height` for a slot whose height is known from its content type, derived from that type and not typed to today's content (code-standard rule 57).
-- [weak] **Avoid late inserts above content:** banners overlay or are rendered by the server; new feed items wait behind a "show new" control ([javascript.md: polling](javascript.md#polling-and-live-data)).
+- [weak] **Avoid late inserts above content:** banners overlay or are rendered by the server; new feed items wait behind a `show new` control ([javascript.md: polling](javascript.md#polling-and-live-data)).
 - [weak] **Skeletons match the final layout** in size, so the swap moves nothing ([feedback: loading](../ui/patterns/feedback.md#loading)).
 - [weak] **Animate `transform` and `opacity`;** composited `translate` animations "can't impact other elements, and so don't count toward CLS" ([optimize CLS](https://web.dev/articles/optimize-cls)).
 - [required] **Reserved space** (design-standard rule 2): a filter's result count is rendered with a reserved width.
 
 **Cases**
-- Lazy-loaded images without dimensions shift the page as the reader scrolls → add `width` and `height`; web.dev names lazy content "without space reserved" as a common post-load CLS cause.
+- Lazy-loaded images without dimensions shift the page as the reader scrolls → add `width` and `height`; web.dev names lazy content "without space reserved" as a common post-load CLS cause ([optimize CLS](https://web.dev/articles/optimize-cls)).
 - An error message appears above a form and pushes the fields down → reserve the summary area or place it where the reader is ([forms: error messages](../ui/patterns/forms.md#error-messages-and-the-error-summary)).
-- A "loaded 3 s ago" label changes width every second → tabular figures and a fixed-width slot.
+- A `loaded 3 s ago` label changes width every second → tabular figures and a fixed-width slot.
 - A sidebar slides in by animating `width` → animate `transform: translateX()` instead.
 
 **Accessibility**
@@ -290,7 +290,7 @@ How a page loads fast, responds at once and holds still: the Core Web Vitals and
 
 **How**
 - [weak] **Three kinds of metric** ([performance budgets 101](https://web.dev/articles/performance-budgets-101)): *quantity-based* (maximum image size, number of web fonts, script size, number of third-party resources), *milestone timings* (user-centric metrics such as LCP), and *rule-based* scores (Lighthouse).
-- [weak] Quantity limits are easy to check in a build; web.dev warns they "don't tell you much about the user experience", so pair them with timings.
+- [weak] Quantity limits are easy to check in a build; web.dev warns they "don't tell you much about the user experience" (performance budgets 101), so pair them with timings.
 - [weak] Set the numbers from the project's current field data and the Core Web Vitals thresholds, per template, and write them where the check reads them (one place, as a setting).
 - [weak] Third-party content gets its own line in the budget ([third-party JavaScript](https://web.dev/articles/third-party-javascript)).
 

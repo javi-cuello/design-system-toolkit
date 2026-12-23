@@ -17,21 +17,21 @@ Surfaces that appear over or beside a page: when to use a modal dialog, an inlin
 | Extra detail or a few controls tied to one element; page stays usable | Popover (non-modal, light dismiss) | Carbon: up to four grid columns, else a modal |
 | Show more of the content itself, in reading flow | Inline disclosure ([`disclosure.md`](disclosure.md)) | Keeps context, no overlay |
 | A preview or settings while the page stays in view | Drawer or side sheet | Carbon's non-modal dialog; Primer's right side sheet |
-| A decision or short required input before going on | Modal dialog | Carbon: "critical information or request required input" |
-| A long, multi-step or deep-linkable task | A page | Carbon: "A modal is not an alternative to page" |
+| A decision or short required input before going on | Modal dialog | Carbon: "critical information or request required input" ([Carbon dialog pattern](https://carbondesignsystem.com/patterns/dialog-pattern/)) |
+| A long, multi-step or deep-linkable task | A page | Carbon: "A modal is not an alternative to page" ([Carbon dialog pattern](https://carbondesignsystem.com/patterns/dialog-pattern/)) |
 
 - [strong] **Modal** when the person must decide or supply something before continuing, or must not miss an urgent consequence of their own action. NN/g's [modal and nonmodal dialogs](https://www.nngroup.com/articles/modal-nonmodal-dialog/): use modals "for important warnings", to request information "critical to continuing the current process", and avoid them for "nonessential information" and "complex decision making that requires additional sources of information unavailable in the modal".
-- [moderate] **Non-modal** when the person needs the page while the surface is open (find and replace, a comparison). Carbon: "Use when a user needs to compare or refer to information in the main page."
+- [moderate] **Non-modal** when the person needs the page while the surface is open (find and replace, a comparison). Carbon: "Use when a user needs to compare or refer to information in the main page alongside the modal" ([Carbon dialog pattern](https://carbondesignsystem.com/patterns/dialog-pattern/)).
 - [strong] **Page** when the task has steps, needs navigation inside it, or should have its own address. Primer's [dialog](https://primer.style/product/components/dialog/guidelines/) on deep linking: "it is often more advisable to avoid using a Dialog altogether" and create a dedicated page. Apple's [modality](https://developer.apple.com/design/human-interface-guidelines/modality): avoid "a modal experience that feels like an app within your app". Geist: "Skip Modal for routine create flows that have a dedicated page" ([Geist modal](https://vercel.com/geist/modal)).
-- [required] **An item's detail or an explanation** (a row's checks, "what the levels mean") takes the drawer or the modal dialog row above, not inline disclosure, a tooltip or a popover (design-standard rule 13).
-- [moderate] **Never for news.** System messages go to toasts or banners ([feedback: choosing the feedback](feedback.md#choosing-the-feedback)); Carbon reserves modals for critical information "immediately related to their task".
+- [required] **An item's detail or an explanation** (a row's checks, `what the levels mean`) takes the drawer or the modal dialog row above, not inline disclosure, a tooltip or a popover (design-standard rule 13).
+- [moderate] **Never for news.** System messages go to toasts or banners ([feedback: choosing the feedback](feedback.md#choosing-the-feedback)); Carbon reserves modals for critical information "immediately related to their task" ([Carbon modal](https://carbondesignsystem.com/components/modal/usage/)).
 
 **Cases**
 - Editing one field of a record (a name) → inline edit in place; a modal for one field hides the record being edited.
-- "Add item" with four fields → a modal dialog: short, self-contained, user-initiated (Carbon's example of a simple dialog task).
+- `Add item` with four fields → a modal dialog: short, self-contained, user-initiated (Carbon's example of a simple dialog task).
 - A twelve-field create form with sections → a page; on a narrow screen Primer makes any dialog with inputs full-screen anyway, and Material keeps full-screen dialogs "for compact breakpoints only, like mobile devices" ([Material dialogs](https://m3.material.io/components/dialogs/guidelines)).
 - Choosing columns for a table → a popover from the "Columns" button: a few checkboxes, the table visible behind.
-- A newsletter prompt three seconds after landing → none of them. NN/g reports "visceral disdain" for such modals.
+- A newsletter prompt three seconds after landing → none of them. NN/g reports "visceral disdain" for such modals ([NN/g, modal and nonmodal dialogs](https://www.nngroup.com/articles/modal-nonmodal-dialog/)).
 
 **Accessibility**
 - [required] 3.2.1 On Focus and 3.2.2 On Input: no change of context (a modal dialog, a page) opens because focus arrived, or because a value changed without warning; opening is an explicit activation. A tooltip shown on focus is content under 1.4.13, not a change of context.
@@ -48,7 +48,7 @@ Surfaces that appear over or beside a page: when to use a modal dialog, an inlin
 - *Script* could: on load, assert no `dialog[open]`, open popover or overlay exists before any interaction; list overlays that opened after a scroll or timer.
 - *Judgement*: is this the least interrupting surface that does the job, and would the task be better as a page?
 
-**Sources.** Carbon, NN/g, Apple and Primer agree on modals for short, critical, user-initiated tasks and pages for anything larger. They differ on how much a dialog may hold: Primer treats dialogs as a way to "add responsive support, and avoid deeper navigations" for single-context features, while Carbon warns against data tables, tabs and accordions inside one. Carbon's stricter line is the one taken: a dialog holds one task.
+**Sources.** Carbon, NN/g, Apple and Primer agree on modals for short, critical, user-initiated tasks and pages for anything larger. They differ on how much a dialog may hold: Primer treats dialogs as a way to "add responsive support, and avoid deeper navigations" ([Primer dialog](https://primer.style/product/components/dialog/guidelines/)) for single-context features, while Carbon warns against data tables, tabs and accordions inside one. Carbon's stricter line is the one taken: a dialog holds one task.
 
 ## A modal or a page of its own
 
@@ -61,24 +61,24 @@ Surfaces that appear over or beside a page: when to use a modal dialog, an inlin
 
 | Signal | Modal | Page |
 |---|---|---|
-| Length | Fits the largest dialog size with little scrolling | Needs more than the largest size (Carbon: "displayed on a page of its own") |
-| Steps | One | Several; NN/g: "it probably justifies dedicating a full page to it" |
+| Length | Fits the largest dialog size with little scrolling | Needs more than the largest size (Carbon: "displayed on a page of its own", [Carbon dialog pattern](https://carbondesignsystem.com/patterns/dialog-pattern/)) |
+| Steps | One | Several; NN/g: "it probably justifies dedicating a full page to it" ([NN/g](https://www.nngroup.com/articles/modal-nonmodal-dialog/)) |
 | Address and Back | Nobody links to it; Back need not reopen it | Linked from outside, bookmarked or shared; Back must return to it |
 | Information | Everything needed is in the dialog | Needs facts from elsewhere |
 | Navigation inside | None | Tabs, sections, a side list |
 | The page behind | Is the context, and stays meaningful | Is irrelevant to the task |
 
 - [weak] **One page signal is enough.** A dialog that needs an address, Back, steps or its own navigation is imitating a page, and each imitation is script the browser already gives a page.
-- [moderate] **The address test first.** Primer: "It's crucial to consider if the Dialog should be accessible via a link"; a dialog opened from URL parameters dims a page the person never saw. Anything mailed, linked from help or bookmarked is a page.
+- [moderate] **The address test first.** Primer: "It's crucial to consider if the Dialog should be accessible via a link" ([Primer dialog](https://primer.style/product/components/dialog/guidelines/)); a dialog opened from URL parameters dims a page the person never saw. Anything mailed, linked from help or bookmarked is a page.
 - [moderate] **Information from elsewhere.** Atlassian's [modal dialog](https://atlassian.design/components/modal-dialog/usage): "Avoid complex decision-making that requires additional information not available in the modal." Bring the fact into the dialog, or make the task a page; if the person must compare with the page behind, a non-modal drawer.
-- [moderate] **Steps.** Atlassian: "Avoid multiple steps that require navigation within the modal dialog." A multi-step task is a sequence of pages with a step indicator ([steppers: step indicators](steppers.md#step-indicators)).
-- [weak] **Why short tasks stay modal.** Carbon: dialogs "are less disorientating than navigating a user to a new page for simple tasks or knowledge gathering". The page is the escalation, not the default.
+- [moderate] **Steps.** Atlassian: "Avoid multiple steps that require navigation within the modal dialog" ([Atlassian modal dialog](https://atlassian.design/components/modal-dialog/usage)). A multi-step task is a sequence of pages with a step indicator ([steppers: step indicators](steppers.md#step-indicators)).
+- [weak] **Why short tasks stay modal.** Carbon: dialogs "are less disorientating than navigating a user to a new page for simple tasks or knowledge gathering" ([Carbon dialog pattern](https://carbondesignsystem.com/patterns/dialog-pattern/)). The page is the escalation, not the default.
 - [weak] **GOV.UK** ships no modal in GOV.UK Frontend (its [backlog discussion](https://github.com/alphagov/govuk-design-system/discussions/6148) has been open since 2018) and builds tasks as [question pages](https://design-system.service.gov.uk/patterns/question-pages/), "just one question per question page", with a Back link to "the previous page they were on, in the state they last saw it".
 
 **Cases**
 - Editing a five-field address from an account overview → a modal: one step, and the overview is its context.
 - An import with file choice, column mapping and review → three pages with a step indicator; Back returns to mapping with the choices kept.
-- A help article links to "Change your plan" → a page; a link must land on the task, not on a page with a dialog to find.
+- A help article links to `Change your plan` → a page; a link must land on the task, not on a page with a dialog to find.
 - A dialog asks for an ID the person must look up on another screen → show the IDs in the dialog as a choice, or make it a page.
 - A record's details with history and comments tabs, opened from a list → a page; a quick look stays a drawer.
 

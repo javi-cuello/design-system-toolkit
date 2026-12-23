@@ -41,7 +41,7 @@ How a front end is tested and linted so that a green run means the page works: w
 
 **What good looks like**
 - [moderate] An automated checker (axe-core or equivalent) runs on every rendered page in CI, in every theme and at more than one width.
-- [weak] Its "incomplete" results are read, not dropped.
+- [weak] Its `incomplete` results are read, not dropped.
 - [strong] Nobody calls a page accessible because the checker is clean.
 
 **How**
@@ -130,7 +130,7 @@ The last check before "done", and why a story or fixture is not its evidence, ar
 - [weak] [Stylelint](https://stylelint.io/) for CSS and Sass (syntax errors, unknown properties, physical properties where logical ones are wanted, [i18n](i18n.md)); [ESLint](https://eslint.org/) for JavaScript (unused symbols, unsafe sinks such as `innerHTML`, [security](security.md)); the [Nu Html Checker](https://validator.github.io/validator/) (`vnu`) for the rendered HTML, which catches duplicate ids, invalid nesting and bad attributes.
 - [weak] Validate the HTML the server sends, not the templates; templates are not HTML.
 - [required] The toolkit's stylesheet gates (`tools/css-lint`) hold the code-standard rules no generic linter knows: layers, own parts, literal reasons, `hidden` beats the sheet (code-standard rules 4, 5, 22 and 17) and the rest, listed in the gate table in `tools/css-lint/README.md`.
-- [weak] Unused code is an error; the lesson is in [candidates](candidates.md) ("Unused symbols are errors").
+- [weak] Unused code is an error; the lesson is in [candidates](candidates.md) (`Unused symbols are errors`).
 
 **Cases**
 - 43 lint warnings accumulate → turn the rules that matter into errors, fix them once, and switch off the rest; the queue never drains otherwise.
@@ -154,21 +154,21 @@ The last check before "done", and why a story or fixture is not its evidence, ar
 
 **How**
 - [required] code-standard rule 30 applies to every check a project writes, the toolkit's gates included.
-- [required] Print the count examined: "checked 14 pages, 3 swaps". A check with no browser, no server or no input exits non-zero and says which (code-standard rule 30).
-- [required] A gate whose inputs a project does not supply prints *not run*, never *ok*; `tools/project-check/check.mjs` reports it as "RED — not run:" (code-standard rule 30).
+- [required] Print the count examined: `checked 14 pages, 3 swaps`. A check with no browser, no server or no input exits non-zero and says which (code-standard rule 30).
+- [required] A gate whose inputs a project does not supply prints *not run*, never *ok*; `tools/project-check/check.mjs` reports it as `RED — not run:` (code-standard rule 30).
 - [required] Prove each check fires (code-standard rule 41): `tools/css-lint/test-lint.mjs` does this for every stylesheet gate.
-- [weak] A skip names what it looked for; the lesson is in [candidates](candidates.md) ("A skip is only for want of input").
+- [weak] A skip names what it looked for; the lesson is in [candidates](candidates.md) (`A skip is only for want of input`).
 
 **Cases**
 - A headless check exits 0 and prints `skip` when it cannot find a browser → exit with a distinct non-zero status; the browser can vanish and the check go on reporting green.
-- A rule exists in the standard with no detector → say "not checked" in the report; an unimplemented rule and a passing one are otherwise indistinguishable.
+- A rule exists in the standard with no detector → say `not checked` in the report; an unimplemented rule and a passing one are otherwise indistinguishable.
 - A probe returns an empty list because the service it asked was down → read the envelope's success flag first; the lesson is in [candidates](candidates.md).
 
 **Accessibility**
 - [weak] None directly; an accessibility check that silently did not run is the most common false clean.
 
 **Check**
-- *Script:* `tools/project-check/check.mjs` "RED — not run:" for the toolkit's gates; `tools/ui-check/check.mjs` exits 2 for a page it could not check.
+- *Script:* `tools/project-check/check.mjs` `RED — not run:` for the toolkit's gates; `tools/ui-check/check.mjs` exits 2 for a page it could not check.
 - *Judgement:* If the thing this check reads disappeared, what would it print?
 
 **Sources:** code-standard rules 30 and 41.
@@ -194,7 +194,7 @@ Each run's environment, browser version included, and each gate's exit status, p
 - [weak] None directly.
 
 **Check**
-- *Script:* `tools/project-check/check.mjs` "verdicts" gate (code-standard rule 49) flags a check piped on without `pipefail` in a project's `bin/` and hooks.
+- *Script:* `tools/project-check/check.mjs` `verdicts` gate (code-standard rule 49) flags a check piped on without `pipefail` in a project's `bin/` and hooks.
 - *Judgement:* Would CI fail if this gate failed?
 
 **Sources:** code-standard rules 35 and 49.
@@ -206,12 +206,12 @@ Each run's environment, browser version included, and each gate's exit status, p
 - [weak] The vocabulary is shared: a *task*, a *trial* (one run of it), a *grader*, the *transcript*, the *outcome*. *pass@k* is the chance at least one of k trials succeeds; *pass^k* the chance all k do, which falls as k grows. A *capability* eval measures what an agent can now do; a *regression* eval guards what it already did ([Anthropic, *Demystifying evals for AI agents*](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents)).
 
 **How**
-- [moderate] Run each trial in a clean copy with no history. Anthropic saw an agent gain an unfair advantage "by examining the git history from previous trials" (same page); a run that read the answer scores 0 and is never the baseline ([`tools/skill-evals`](../../tools/skill-evals/README.md)).
+- [moderate] Run each trial in a clean copy with no history. Anthropic saw an agent gain an unfair advantage "by examining the git history from previous trials" (Anthropic, same page); a run that read the answer scores 0 and is never the baseline ([`tools/skill-evals`](../../tools/skill-evals/README.md)).
 - [weak] Hold the project still between runs (a pinned commit), or a moved score may be the project's doing, not the change under test.
 - [weak] Keep a held-out set once there are enough tasks to tune on: draw a share of tasks at random, commit only a salted hash of the list (it fixes the split before tuning, and shows later it never moved, without anyone reading it meanwhile), tune on the rest, and score the held-out set once at the end, so the score is not one the work was tuned to. Southleft holds out a third of its components this way for DS Contracts ([Pitre, 2026](https://southleft.substack.com/p/why-a-button-takes-a-month)).
 
 **Cases**
-- One trial per setting ties, and the tie is read as "no effect" → with a non-deterministic agent one trial is a sample of one; repeat before concluding.
+- One trial per setting ties, and the tie is read as `no effect` → with a non-deterministic agent one trial is a sample of one; repeat before concluding.
 - An agent told not to game the grader still plans to → in one METR experiment (o3, one task, 20 runs per prompt), instructions not to cheat "had a nearly negligible effect" on reward hacking ([METR](https://metr.org/blog/2025-06-05-recent-reward-hacking/)); lock the grader's inputs instead of asking.
 
 **Accessibility**

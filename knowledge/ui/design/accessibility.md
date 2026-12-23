@@ -10,7 +10,7 @@ This file covers the design half of accessibility: the decisions about a whole s
 - [moderate] Each criterion has one owner, and design review checks the design half. <!-- id: design-a11y.the-baseline-and-who-owns-what.3 -->
 - [weak] A failure found in a frame is reported as a design bug, never reproduced. <!-- id: design-a11y.the-baseline-and-who-owns-what.4 -->
 
-**How:** [WCAG 2.2](https://www.w3.org/TR/WCAG22/) became a Recommendation on 5 October 2023 (republished with corrections on 12 December 2024) and is what UK public-sector sites [must meet](https://www.gov.uk/guidance/accessibility-requirements-for-public-sector-websites-and-apps). [WCAG 3](https://www.w3.org/TR/wcag-3.0/) is a draft that says its final requirements "will be different"; read it for direction only. WCAG advises against requiring AAA "as a general policy for entire sites".
+**How:** [WCAG 2.2](https://www.w3.org/TR/WCAG22/) became a Recommendation on 5 October 2023 (republished with corrections on 12 December 2024) and is what UK public-sector sites [must meet](https://www.gov.uk/guidance/accessibility-requirements-for-public-sector-websites-and-apps). [WCAG 3](https://www.w3.org/TR/wcag-3.0/) is a draft that says its final requirements "will be different"; read it for direction only. [WCAG](https://www.w3.org/TR/WCAG22/#cc1) advises against requiring AAA "as a general policy for entire sites".
 
 Who owns what is design-standard's *Accessibility* section, which this page does not restate: a component in Figma is figma-standard's, code is code-standard's, and this page covers what a screen decides that neither can. The code practices not yet proven are [code candidates](../../code/candidates.md).
 
@@ -45,9 +45,9 @@ The split follows the W3C's [Accessibility Roles and Responsibilities Mapping](h
 | 4.1.2 Name, Role, Value | A | The name of each icon-only control | `aria-label`, roles, states (code-standard rule 18) |
 
 **Cases:**
-- A project owner asks for "AAA" → write "WCAG 2.2 AA" and list any AAA criteria met by number.
+- A project owner asks for "AAA" → write `WCAG 2.2 AA` and list any AAA criteria met by number.
 - A built page scrolls sideways at 320px though the design has a 320px frame → a build finding; with no 320px frame it is a design finding first.
-- A checklist cites "2.4.11 Focus Appearance, AA" → a draft numbering; 2.4.11 shipped as Focus Not Obscured, and appearance is [2.4.13](https://www.w3.org/WAI/WCAG22/Understanding/focus-appearance.html), AAA.
+- A checklist cites `2.4.11 Focus Appearance, AA` → a draft numbering; 2.4.11 shipped as Focus Not Obscured, and appearance is [2.4.13](https://www.w3.org/WAI/WCAG22/Understanding/focus-appearance.html), AAA.
 
 **Accessibility:** the map; each criterion is worked through below.
 
@@ -78,8 +78,8 @@ Use Figma's native annotations, which the API can read, or the [GitHub Annotatio
 
 **Cases:**
 - An accordion is a top-level section on one screen and sits inside a card on another → annotate its heading level on each; "Component usage is contextual" ([GitHub, part 1](https://github.blog/?p=87647)).
-- A card has a title link and an icon "Save" → annotate the button's name ("Save *card title*") and that the title is the link.
-- A filter updates a list in place → annotate the announcement ("12 results") and that focus stays on the control; code-standard rule 14 builds it.
+- A card has a title link and an icon `Save` → annotate the button's name (`Save` *card title*) and that the title is the link.
+- A filter updates a list in place → annotate the announcement (`12 results`) and that focus stays on the control; code-standard rule 14 builds it.
 - A screen of accessible components with no annotations → still a finding; accessible parts do not make a heading outline.
 - A text button with a visible label → no annotation; its name is its text.
 
@@ -107,7 +107,7 @@ Use Figma's native annotations, which the API can read, or the [GitHub Annotatio
 - [required] **Layouts reordered between breakpoints:** reading order holds at every width (code-standard rule 2). <!-- id: design-a11y.focus-order-and-reading-order.7 -->
 - [weak] **Sticky headers, footers and banners:** their height at 320px as well as desktop, and whether a banner overlays content or pushes it down. <!-- id: design-a11y.focus-order-and-reading-order.8 -->
 
-Give each library component a "needs a focus-order annotation: yes or no" line, so the call is made once.
+Give each library component a `needs a focus-order annotation: yes or no` line, so the call is made once.
 
 **Cases:**
 - A two-column settings form reads left then right → annotate row order; otherwise focus runs down one column and up the other.
@@ -125,7 +125,7 @@ Give each library component a "needs a focus-order annotation: yes or no" line, 
 
 **Check:** *Script* — could: on a Figma file, dialogs, menus and multi-column frames with no order annotation, and sticky regions over a set share of a 320px frame's height; on a built page, tab sequence against each stop's position, and focused elements fully under a sticky region. *Judgement* — does this order preserve meaning?
 
-**Sources:** WCAG Understanding 1.3.2, 2.4.3, 2.4.11; Carbon; Fluent 2 (the same default as a "z"). Annotating only exceptions risks "obvious to the designer, not the engineer"; the per-component line settles it.
+**Sources:** WCAG Understanding 1.3.2, 2.4.3, 2.4.11; Carbon; Fluent 2 (the same default as a "z"). Annotating only exceptions risks leaving out an order obvious to the designer but not to the engineer; the per-component line settles it.
 
 ## Focus visibility
 
@@ -174,7 +174,7 @@ What the screen decides is where the ring lands: on a dark band, over an image, 
 - Green, amber and red status dots → add the word or a distinct icon; a red-blind reader cannot tell them apart.
 - Completed rows dimmed with opacity → use a token pair that still reaches 4.5:1, or mark completion with an icon; a completed row is not inactive, so not exempt.
 - A selected segment shown only by a lighter fill at 1.3:1 → add a 3:1 border, a weight change or a check.
-- A disabled "Publish" with no reason → draw the reason beside it ("Add a title to publish"), or keep it enabled and show the error on press.
+- A disabled `Publish` with no reason → draw the reason beside it (`Add a title to publish`), or keep it enabled and show the error on press.
 - White text on a photograph → add a scrim token and measure against the lightest area it can cover.
 
 **Accessibility:** [1.4.1](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html) (A); 1.4.3; 1.4.11. Component text contrast is figma-standard rule 32; code-standard rule 16 makes native controls follow the theme.
@@ -224,7 +224,7 @@ What the screen decides is where the ring lands: on a dark band, over an image, 
 
 **Cases:**
 - Three 16px row actions 4px apart → put each in a 24px frame or move them into a row menu.
-- A list reorders by drag only → draw "Move up" and "Move down" in the row menu.
+- A list reorders by drag only → draw `Move up` and `Move down` in the row menu.
 - A dense desktop tool wants 20px controls → keep 24px; the spacing exception invites tiny spread-out controls.
 - A link inside a paragraph → exempt.
 
@@ -234,7 +234,7 @@ What the screen decides is where the ring lands: on a dark band, over an image, 
 - [required] The hit area comes from padding or a pseudo-element, independent of the glyph ([responsive: touch targets](../../code/responsive.md#touch-targets)). <!-- id: design-a11y.target-size.4 spec: axe:target-size -->
 - [required] Each drag's button alternative is wired to the same action ([JavaScript: dragging and its single-pointer alternative](../../code/javascript.md#dragging-and-its-single-pointer-alternative)). <!-- id: design-a11y.target-size.5 spec: wcag:2.5.7 -->
 
-**Check:** *Script* — could: on a Figma file, each interactive instance's bounding box and gap to neighbours; on a built page, hit areas with the 24px circle test. *Judgement* — is a small target truly inline or essential, and is an "equivalent" control equivalent?
+**Check:** *Script* — could: on a Figma file, each interactive instance's bounding box and gap to neighbours; on a built page, hit areas with the 24px circle test. *Judgement* — is a small target truly inline or essential, and is a control offered as equivalent truly equivalent?
 
 **Sources:** WCAG Understanding 2.5.5, 2.5.7, 2.5.8; Apple; Android. Apple, Android and WCAG differ on the number; the component floor of 24px is figma-standard rule 26.
 
@@ -245,7 +245,7 @@ What the screen decides is where the ring lands: on a dark band, over an image, 
 - [required] Content that moves or updates on its own gets its pause control in the design. <!-- id: design-a11y.motion-and-vestibular-safety.2 spec: wcag:2.2.2 -->
 - [moderate] Every non-essential animation has a designed reduced form. <!-- id: design-a11y.motion-and-vestibular-safety.3 -->
 
-**How:** [2.3.1](https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html) sets the flash limits and [2.2.2](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html) what moving and auto-updating content must let the user control. [2.3.3](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html) is AAA, but its Understanding text names the harm ("distraction or nausea", dizziness from scroll-triggered motion, parallax as the example), which is the evidence for the item above. Specify the reduced form beside each transition: a slide becomes a cross-fade, a zoom an instant change, parallax static, a loop its first frame. Reduce rather than remove where motion carries meaning. Apple's Reduce Motion cuts "automatic and repetitive animations, including zooming, scaling, and peripheral motion". The code's global reduced-motion block is a backstop, not the design.
+**How:** [2.3.1](https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html) sets the flash limits and [2.2.2](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html) what moving and auto-updating content must let the user control. [2.3.3](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html) is AAA, but its Understanding text names the harm ("distraction or nausea", dizziness from scroll-triggered motion, parallax as the example), which is the evidence for the item above. Specify the reduced form beside each transition: a slide becomes a cross-fade, a zoom an instant change, parallax static, a loop its first frame. Reduce rather than remove where motion carries meaning. [Apple's](https://developer.apple.com/design/human-interface-guidelines/accessibility) Reduce Motion cuts "automatic and repetitive animations, including zooming, scaling, and peripheral motion". The code's global reduced-motion block is a backstop, not the design.
 
 **Cases:**
 - An auto-advancing carousel → avoid it, and never in documentation or dashboards; if kept, a visible pause, stopping on hover and focus ([carousel: *Auto-rotation*](../components/carousel.md#auto-rotation)).
@@ -300,18 +300,18 @@ What the screen decides is where the ring lands: on a dark band, over an image, 
 - [required] Each sign-in step is read for a memory or transcription test. <!-- id: design-a11y.accessible-authentication.1 spec: wcag:3.3.8 -->
 - [required] Password managers and paste are tested in every credential and code field. <!-- id: design-a11y.accessible-authentication.2 spec: wcag:3.3.8 -->
 
-**How:** [3.3.8](https://www.w3.org/WAI/WCAG22/Understanding/accessible-authentication-minimum.html) (AA) forbids a cognitive function test ("A task that requires the user to remember, manipulate, or transcribe information") in authentication unless there is an alternative, an assisting mechanism, object recognition, or the user's own content; its Understanding text counts password managers and copy and paste as aids. Design one code field, or split boxes only if one paste fills them all; a "Show password" control; magic links or passkeys as alternatives.
+**How:** [3.3.8](https://www.w3.org/WAI/WCAG22/Understanding/accessible-authentication-minimum.html) (AA) forbids a cognitive function test ("A task that requires the user to remember, manipulate, or transcribe information") in authentication unless there is an alternative, an assisting mechanism, object recognition, or the user's own content; its Understanding text counts password managers and copy and paste as aids. Design one code field, or split boxes only if one paste fills them all; a `Show password` control; magic links or passkeys as alternatives.
 
 **Cases:**
 - A six-box one-time code → one field, or boxes that take a pasted code across all six, tested with a password manager.
-- "Characters 2, 5 and 7 of your memorable word" → offer another route; selecting characters is a manipulation test.
+- `Characters 2, 5 and 7 of your memorable word` → offer another route; selecting characters is a manipulation test.
 - Security wants paste blocked on the password → the criterion settles it for paste; record a finding.
 
 **Accessibility:** 3.3.8 (AA); 3.3.9 (AAA) also drops the object-recognition and personal-content exceptions. Paste and `autocomplete` in code are [HTML semantics: *Forms markup*](../../code/html-semantics.md#forms-markup)'s.
 
 **Build:**
 - [required] `autocomplete="current-password"`, `"new-password"` or `"one-time-code"` on the field, and no script that blocks paste. <!-- id: design-a11y.accessible-authentication.3 spec: wcag:3.3.8 -->
-- [strong] One code `input` with `inputmode="numeric"`; "Show password" is a `button` with `aria-pressed`. Detail: [HTML semantics: forms markup](../../code/html-semantics.md#forms-markup). <!-- id: design-a11y.accessible-authentication.4 -->
+- [strong] One code `input` with `inputmode="numeric"`; `Show password` is a `button` with `aria-pressed`. Detail: [HTML semantics: forms markup](../../code/html-semantics.md#forms-markup). <!-- id: design-a11y.accessible-authentication.4 -->
 
 **Check:** *Script* — could: on a built page, paste into password and code fields and confirm it lands; on a Figma file, split code inputs on sign-in screens. *Judgement* — does any step ask for recall or transcription without an aid?
 
@@ -329,7 +329,7 @@ What the screen decides is where the ring lands: on a dark band, over an image, 
 - A form submits with three errors → a linked summary, each message by its field, focus to the summary (annotated).
 - Dismissing a row in a dashboard → undo in a persistent message; it changes user data, so 3.3.4 applies.
 - Deleting a project and its history → a confirmation naming what is lost; undo is impractical here.
-- A weak password is rejected → say the rule that failed ("Use at least 12 characters").
+- A weak password is rejected → say the rule that failed (`Use at least 12 characters`).
 
 **Accessibility:** 3.3.1 (A); 3.3.3 (AA); 3.3.4 (AA); 1.4.1. Tying the message to the field is code-standard rule 15 and [HTML semantics: *Forms markup*](../../code/html-semantics.md#forms-markup).
 
@@ -348,11 +348,11 @@ What the screen decides is where the ring lands: on a dark band, over an image, 
 - [required] A session that can expire gets its warning and a one-action extend drawn in the design. <!-- id: design-a11y.time-limits.2 spec: wcag:2.2.1 -->
 - [strong] Nothing the user must read or act on disappears by itself. <!-- id: design-a11y.time-limits.3 -->
 
-**How:** [2.2.1](https://www.w3.org/WAI/WCAG22/Understanding/timing-adjustable.html): each limit can be turned off, adjusted to at least ten times the default, or warned of with at least 20 seconds to extend by a simple action, at least ten times. Real-time events, limits whose extension "would invalidate the activity" and limits over 20 hours are exempt; the warning and extend is the one a design draws. A toast that vanishes after five seconds is a time limit on reading it ([toasts](../components/toast.md#toasts)).
+**How:** [2.2.1](https://www.w3.org/WAI/WCAG22/Understanding/timing-adjustable.html): each limit can be turned off, adjusted to at least ten times the default, or warned of with at least 20 seconds to extend by a simple action, at least ten times. Real-time events, limits whose extension "would invalidate the activity" (2.2.1) and limits over 20 hours are exempt; the warning and extend is the one a design draws. A toast that vanishes after five seconds is a time limit on reading it ([toasts](../components/toast.md#toasts)).
 
 **Cases:**
-- "Row dismissed. Undo" auto-hides after five seconds → keep it until dismissed; it carries an action.
-- A session times out after 15 minutes → a "Stay signed in" warning at least 20 seconds ahead, and entered data kept after signing in again.
+- `Row dismissed. Undo` auto-hides after five seconds → keep it until dismissed; it carries an action.
+- A session times out after 15 minutes → a `Stay signed in` warning at least 20 seconds ahead, and entered data kept after signing in again.
 - A plain "Saved" confirmation → may fade; nothing needs doing.
 
 **Accessibility:** 2.2.1 (A); 2.2.2 for moving content.
@@ -371,7 +371,7 @@ What the screen decides is where the ring lands: on a dark band, over an image, 
 - [required] Every video has a captions control, and captions do not cover essential content. <!-- id: design-a11y.alternatives-for-images-media-and-charts.2 spec: wcag:1.2.2 -->
 - [required] A chart carries its key values or takeaway in text beside it. <!-- id: design-a11y.alternatives-for-images-media-and-charts.3 spec: wcag:1.1.1 -->
 
-**How:** [1.1.1](https://www.w3.org/WAI/WCAG22/Understanding/non-text-content.html) and [1.2.2](https://www.w3.org/WAI/WCAG22/Understanding/captions-prerecorded.html) are the criteria. Only whoever knows why the image is there can decide, and the same image may need different text in different places, so it is a per-screen annotation, never an asset property. Write the purpose: "Findings fell from 120 to 40 after the audit", not "bar chart". Text values beside a chart serve 1.1.1 and exempt its marks from 1.4.11; chart colour is the `dataviz` skill's.
+**How:** [1.1.1](https://www.w3.org/WAI/WCAG22/Understanding/non-text-content.html) and [1.2.2](https://www.w3.org/WAI/WCAG22/Understanding/captions-prerecorded.html) are the criteria. Only whoever knows why the image is there can decide, and the same image may need different text in different places, so it is a per-screen annotation, never an asset property. Write the purpose: `Findings fell from 120 to 40 after the audit`, not `bar chart`. Text values beside a chart serve 1.1.1 and exempt its marks from 1.4.11; chart colour is the `dataviz` skill's.
 
 **Cases:**
 - A thumbnail beside the product's name → decorative; the name says it.
@@ -396,12 +396,12 @@ What the screen decides is where the ring lands: on a dark band, over an image, 
 - [moderate] Permanent, temporary, situational and changing needs are treated as one range. <!-- id: design-a11y.inclusive-design.2 -->
 - [weak] The same component, label and placement do the same job across screens. <!-- id: design-a11y.inclusive-design.3 -->
 
-**How:** the [Inclusive Design Principles](https://inclusivedesignprinciples.info/) (Swan, Pouncey, Pickering and Watson) open by calling inclusive design "designing for the needs of people with permanent, temporary, situational, or changing disabilities". Their seven are review questions for a screen: provide comparable experience, consider situation, be consistent, give control, offer choice, prioritise content, add value. *Consider situation* names users "on the move" and "under pressure", with examples this file uses: contrast against bright sunshine, captions for video watched in public. [Microsoft Inclusive Design](https://inclusive.microsoft.design/) gives "Recognize exclusion", "Learn from diversity" and "Solve for one, extend to many". Commentary: the seven read as a checklist for a screen and Microsoft's three as a stance for a team. Ask them, and "who does this exclude?", whenever a pattern is chosen for efficiency; keep them out of an audit's findings, where they cannot be measured.
+**How:** the [Inclusive Design Principles](https://inclusivedesignprinciples.info/) (Swan, Pouncey, Pickering and Watson) open by calling inclusive design "designing for the needs of people with permanent, temporary, situational, or changing disabilities". Their seven are review questions for a screen: provide comparable experience, consider situation, be consistent, give control, offer choice, prioritise content, add value. [*Consider situation*](https://inclusivedesignprinciples.info/#consider-situation) names users "on the move" and "under pressure", with examples this file uses: contrast against bright sunshine, captions for video watched in public. [Microsoft Inclusive Design](https://inclusive.microsoft.design/) gives "Recognize exclusion", "Learn from diversity" and "Solve for one, extend to many". Commentary: the seven read as a checklist for a screen and Microsoft's three as a stance for a team. Ask them, and `who does this exclude?`, whenever a pattern is chosen for efficiency; keep them out of an audit's findings, where they cannot be measured.
 
 **Cases:**
 - A dashboard designed for a desk monitor is used on a phone in a corridor → check the 320px frame, targets and contrast in bright light; situational and permanent needs ask for the same fixes.
 - A slider needs a precise drag to an exact value → add a text field; it serves a broken wrist and a tremor alike.
-- A video autoplays with sound → muted, captions on (the principles' "captions on the go").
+- A video autoplays with sound → muted, captions on ("captions on the go", Inclusive Design Principles).
 - A new pattern does a job an existing component already does → use the existing one; a divergence states its reason.
 
 **Accessibility:** no criterion of its own; it frames the sections above.
