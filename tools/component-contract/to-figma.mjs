@@ -2940,8 +2940,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // recorded: the drawing keeps the library's id of each part it drew beside its own ('library-ids', a variant's: the
   // library's id → this drawing's, each without its leading I), and a layer inside the instance is found through it.
   // drawnIds: the placed instance's id → that map, or null where the drawing keeps none (drawn before it did))
+  // (the drawing's own root left out: an instance is that root, and no layer inside it)
   const drawnIds = new Map();
-  const idsOf = (m) => { try { const j = JSON.parse(m.getSharedPluginData(DATA_NS, 'library-ids') || 'null'); return j && typeof j === 'object' && !Array.isArray(j) ? j : null; } catch (err) { return null; } };
+  const idsOf = (m) => { try { const j = JSON.parse(m.getSharedPluginData(DATA_NS, 'library-ids') || 'null'); return j && typeof j === 'object' && !Array.isArray(j) ? Object.fromEntries(Object.entries(j).filter(([, v]) => v !== m.id)) : null; } catch (err) { return null; } };
   // (the recorded address below the instance, `a;b;c`, by its longest start the map holds: a layer inside a nested
   // instance of the drawing keeps that instance's own ids after it, a library component's carrying across files)
   // (false where two parts of the drawing answer to that start, the map keeping null: which one is not stated)
@@ -4127,6 +4128,13 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         const n = live(id), at = r.replace(/^I/, '');
         if (!n || !alive(n)) continue;
         map[at] = at in map ? null : String(n.id).replace(/^I/, '');
+      }
+      // (then the parts of each drawing it places, by that drawing's own map: a layer two drawings deep is found through this
+      // one too. After every listed part, whose own entry stands. Report 545d2247)
+      for (const id of ids) {
+        const r = (variant.anatomy[id].rec || {}).id, n = typeof r === 'string' && !lost.has(id) && !boxed.has(id) && live(id);
+        if (!n || !alive(n)) continue;
+        for (const [k, v] of Object.entries(drawnIds.get(n.id) || {})) { const deep = `${r.replace(/^I/, '')};${k}`; if (!(deep in map)) map[deep] = v === null ? null : `${String(n.id).replace(/^I/, '')};${v}`; }
       }
       if (Object.keys(map).length) nodes.root.setSharedPluginData(DATA_NS, 'library-ids', JSON.stringify(map));
     };

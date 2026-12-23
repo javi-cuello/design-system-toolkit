@@ -5793,6 +5793,36 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     !JSON.stringify((old.avatar || {}).props || {}).includes('Star') && (old.value || {}).characters !== '2 selected'
     && old.r.missing.some((m) => /^Avatar inside S \(its instance is placed from the drawing of _Switch in this file, which keeps no library layer ids: draw _Switch again\)/.test(m)), JSON.stringify([old.avatar, old.value, old.r.missing]));
 }
+// (report 545d2247: a swap two of this tool's drawings deep. A pager drawn here holds two buttons, a head drawn here places
+// it, a card places the head and swaps the second button's icon: the head's library-ids listed its own parts alone, so the
+// button kept its default and the reason said was to draw the head again, which changed nothing)
+{
+  const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
+  const row = { direction: 'row', align: 'start', crossAlign: 'start' }, box = (width) => ({ kind: 'container', width, height: 40, layout: row });
+  const placed = (parent, order, name, component, key, more = {}) => ({ kind: 'instance', parent, order, name, component, key, with: {}, ...more });
+  const one = (component, id, key, anatomy) => ({ contract: 1, component, figma: { name: component, id, ...(key && { key }) }, props: {}, variants: [], anatomy });
+  const variants = { Btn: { Btn: 'k-btn' }, _Pager: { _Pager: 'k-pg' }, _Head: { _Head: 'k-hd' } }, keysOf = (records) => ({ variants, idsRecorded: true, records: { '': records } });
+  const f = fakeFigma({ known: { 'k-btn': { name: 'Btn', props: { 'Icon#1:0': { type: 'INSTANCE_SWAP', defaultValue: 'none' } } }, 'k-star': { name: 'Star' } } });
+  const draw = async (contract, records) => {
+    const r = await runOffline(pluginCode(contract, keysOf(records)), f);
+    if (r.error) throw new Error(r.error);
+    const set = f.nodes.filter((x) => x.type === 'COMPONENT' && x.name === contract.component).pop(), pg = f.figma.createPage(); pg.name = contract.component; pg.appendChild(set);
+    return { r, set, ids: JSON.parse(set.getSharedPluginData(DATA_NS, 'library-ids')) };
+  };
+  const bare = (n) => n.id.replace(/^I/, '');
+  const pager = await draw(one('_Pager', '5:1', 'k-pg', { root: box(100), btn: placed('root', 0, 'Btn', 'Btn', 'k-btn'), btn_2: placed('root', 1, 'Btn', 'Btn', 'k-btn') }), { root: { id: '5:1' }, btn: { id: '5:2' }, btn_2: { id: '5:3' } });
+  const head = await draw(one('_Head', '6:1', 'k-hd', { root: box(120), pager: placed('root', 0, 'Pager', '_Pager', 'k-pg') }), { root: { id: '6:1' }, pager: { id: '6:2' } });
+  const card = await draw(one('Card', '1:1', null, { root: box(200), h: placed('root', 0, 'H', '_Head', 'k-hd'), 'h/pager': placed('h', 0, 'Pager', '_Pager', 'k-pg'), 'h/pager/btn_2': placed('h/pager', 1, 'Btn', 'Btn', 'k-btn', { with: { Icon: 'star' }, withKeys: { Icon: 'k-star' } }) }),
+    { root: { id: '1:1' }, h: { id: '1:2' }, 'h/pager': { id: 'I1:2;6:2' }, 'h/pager/btn_2': { id: 'I1:2;6:2;5:3', swaps: { Icon: { id: '7:7', key: 'k-star' } } } });
+  const props = (at) => JSON.stringify((card.r.shape[at] || {}).props || {});
+  ok('a swap two of our own drawings deep is made, nothing said missing (report 545d2247)', props('Card/H/Pager/Btn#2').includes('Star') && !props('Card/H/Pager/Btn').includes('Star') && !card.r.missing.length, JSON.stringify([card.r.shape, card.r.missing]));
+  const same = (got, want) => JSON.stringify(Object.entries(got).sort()) === JSON.stringify(Object.entries(want).sort());
+  const [p] = head.set.children, [b1, b2] = p.children, [h] = card.set.children, [cp] = h.children, [c1, c2] = cp.children;
+  ok('…its library-ids, whole: a drawing placing none lists its own parts, one placing another that one\'s too, a listed part keeping its own id and none made null',
+    same(pager.ids, { '5:1': pager.set.id, '5:2': bare(pager.set.children[0]), '5:3': bare(pager.set.children[1]) })
+    && same(head.ids, { '6:1': head.set.id, '6:2': bare(p), '6:2;5:2': bare(b1), '6:2;5:3': bare(b2) })
+    && same(card.ids, { '1:1': card.set.id, '1:2': bare(h), '1:2;6:2': bare(cp), '1:2;6:2;5:2': bare(c1), '1:2;6:2;5:3': bare(c2) }), JSON.stringify([pager.ids, head.ids, card.ids]));
+}
 // (2026-12-15 review) lend's `since`, each lent key's own library's publish: the snapshot's _meta.version is its first
 // library's alone, so a key of a second library published later was checked against the first's; none recorded is said
 {
