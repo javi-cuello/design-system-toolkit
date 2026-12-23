@@ -968,7 +968,7 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
     // a text the library's snapshot read no single face or size for (its face mixed, or not recorded) says `literal` alone,
     // no style and nothing more: a drawing of it in any values, with no style either, says all it can be held to (Figma's
     // side only: code that read a browser's default there is the very difference the snapshot records sizes to catch)
-    if (!layoutUnit && /^[^.]+\.typography$/.test(at) && a === 'literal' && looksLikeValue(b)) return;
+    if (!layoutUnit && /^[^.]+\.typography$/.test(at) && a === 'literal' && (looksLikeValue(b) || (b && typeof b === 'object'))) return;
     // a raw colour in any spelling is that colour (Figma's #ae2a19, a browser's rgba(174, 42, 25, 1)): channel for channel
     const raw = (v) => typeof v === 'string' && /^(#|rgba?\()/i.test(v.trim()) && parseColour(v);
     if (raw(a) && raw(b) && JSON.stringify(raw(a)) === JSON.stringify(raw(b))) return;
@@ -1888,7 +1888,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   for (const t of (P.setSize || {}).strokes || []) if (typeof t === 'string' && isToken(t)) names.add(t);
   // (and the set's own fills and the variables its corners, padding and gap bind, as a walk from 0.135.0 records them)
   for (const t of [...((P.setSize || {}).fills || []), ...Object.values((P.setSize || {}).bindings || {}).flat()]) if (typeof t === 'string' && isToken(t)) names.add(t);
-  for (const e of els) for (const t of [...[e.background, e.color, e.border && e.border.color, ...(Array.isArray(e.hiddenFills) ? e.hiddenFills.map((h) => h.paint) : []), ...(e.styledTextSegments || e.colorRanges || []).map((r) => r.color)].flat().flatMap((p) => (p && p.stops ? p.stops.map((st) => st.color) : [p && p.color ? p.color : p])), ...[].concat((e.border && e.border.width) || []), ...[].concat(e.radius ?? []), e.opacity, e.visible, e.layout && e.layout.gap, e.layout && e.layout.crossGap, e.layout && e.layout.grid && e.layout.grid.rowGap, e.layout && e.layout.grid && e.layout.grid.columnGap, ...Object.values((e.layout && e.layout.padding) || {}), ...Object.values(e.padding || {}), ...Object.values(e.bound || {}), ...((e.shadow && e.shadow.layers) || []).flatMap((l) => [l.color, l.secondaryColor, l.x, l.y, l.blur, l.spread]), e.width, e.height, e.minWidth, e.maxWidth, e.minHeight, e.maxHeight].flat()) if (typeof t === 'string' && isToken(t)) names.add(t);
+  for (const e of els) for (const t of [...[e.background, e.color, e.border && e.border.color, ...(Array.isArray(e.hiddenFills) ? e.hiddenFills.map((h) => h.paint) : []), ...(e.styledTextSegments || e.colorRanges || []).map((r) => r.color)].flat().flatMap((p) => (p && p.stops ? p.stops.map((st) => st.color) : [p && p.color ? p.color : p])), ...[].concat((e.border && e.border.width) || []), ...[].concat(e.radius ?? []), e.opacity, e.visible, e.layout && e.layout.gap, e.layout && e.layout.crossGap, e.layout && e.layout.grid && e.layout.grid.rowGap, e.layout && e.layout.grid && e.layout.grid.columnGap, ...Object.values((e.layout && e.layout.padding) || {}), ...Object.values(e.padding || {}), ...Object.values(e.bound || {}), ...((e.shadow && e.shadow.layers) || []).flatMap((l) => [l.color, l.secondaryColor, l.x, l.y, l.blur, l.spread]), e.width, e.height, e.minWidth, e.maxWidth, e.minHeight, e.maxHeight, ...[e, ...(e.styledTextSegments || [])].flatMap((x) => typeRead(x).bound.map(([, n]) => n))].flat()) if (typeof t === 'string' && isToken(t)) names.add(t);
   // (and each variable a reaction sets or reads)
   const inReaction = (v) => { if (!v || typeof v !== 'object') return; if (typeof v.variable === 'string' && isToken(v.variable)) names.add(v.variable); Object.values(v).forEach(inReaction); };
   for (const e of els) inReaction(e.reactions);
@@ -2513,7 +2513,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // whether the font a new text is made in loaded: where it did not, a new text's words and sizing are written in its
   // own style's or literal's font where that loaded, else not at all (Figma refuses them, "unloaded font")
   let newFont = false;
-  const typos = [...new Set(els.flatMap((e) => [e.typography, ...(e.styledTextSegments || []).map((r) => r.typography)]).filter(Boolean))], assets = [...new Set(els.map((e) => e.asset).filter(Boolean))];
+  const typeOf = new Map(els.flatMap((e) => [e, ...(e.styledTextSegments || [])]).map((x) => typeRead(x, P.weights)).filter((t) => t.key).map((t) => [t.key, t])), typos = [...typeOf.keys()], assets = [...new Set(els.map((e) => e.asset).filter(Boolean))];
   const [container] = await Promise.all([
     K.iconContainer ? tried('icon container', () => own(K.iconContainer, () => figma.importComponentSetByKeyAsync(K.iconContainer))) : null,
     ...typos.map(async (t) => { const key = K.styles && K.styles[t]; if (key) styles[key] = await tried(t, () => own(key, () => importStyle(key))); }),
@@ -2546,16 +2546,49 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     else missing.add(`${t} (its style binds a variable hidden from publishing, and its face ${v.fontName.family} ${v.fontName.style} does not load: not written)`);
   }
   let listed = null;
-  for (const t of typos) {
-    const m = /^literal (\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?) ([a-z]+)( italic)?(?: (.+))?$/.exec(t);
-    if (!m || !m[5] || P.weights[m[3]] == null) continue;
+  for (const [t, { values: v, fields }] of typeOf) {
+    if (!v) continue;
     parsed.add(t);
-    const family = m[5].startsWith('"') ? JSON.parse(m[5]) : m[5], italic = !!m[4];
     if (!listed) listed = (await tried('the fonts Figma lists', () => figma.listAvailableFontsAsync())) || [];
-    const fontName = faceFor(listed, family, m[3], italic, P.weights);
-    if (fontName && await loadFont(fontName)) literals[t] = { fontName, size: +m[1], lineHeight: +m[2] };
-    if (!literals[t]) missing.add(`${t} (no face of ${family} for ${m[3]}${italic ? ' italic' : ''} loads)`);
+    // (a field a token names is drawn at the value the tokens hold for it, then bound: typeBind; one they hold none for is
+    // left as the new text has it, said, its variable bound all the same)
+    const at = (x) => (x && x.token ? (K.values || {})[x.token] : x), why = [];
+    const family = at(v.family), weight = at(v.weight), named = at(v.style), size = at(v.size), leading = at(v.lineHeight);
+    const word = typeof weight === 'number' ? Object.keys(P.weights).find((k) => P.weights[k] === weight) : typeof weight === 'string' && P.weights[weight] != null ? weight : null;
+    const face = typeof family !== 'string' ? null : typeof named === 'string' ? (listed.map((f) => f.fontName).find((f) => f.family === family && f.style === named) || null) : word ? faceFor(listed, family, word, v.italic, P.weights) : null;
+    const loads = !!face && await loadFont(face);
+    if (!loads) why.push(typeof family !== 'string' ? `no value held for its family${v.family && v.family.token ? ` ${v.family.token}` : ''}` : `no face of ${family} for ${typeof named === 'string' ? named : `${word || weight || 'a weight not stated'}${v.italic ? ' italic' : ''}`} loads`);
+    // (a literal with no face is not drawn at all, as its one value; a text held by its fields keeps the ones that need none)
+    if (!fields) { if (loads) literals[t] = { fontName: { family: face.family, style: face.style }, size, lineHeight: leading }; else missing.add(`${t} (${why[0]})`); continue; }
+    if (typeof size !== 'number') why.push(`no size ${v.size && v.size.token ? `held for ${v.size.token}` : 'stated'}`);
+    if (leading === undefined && v.lineHeight) why.push(`no line height held for ${v.lineHeight.token}`);
+    const axes = Object.entries(v.axes || {}).filter(([, x]) => typeof x === 'number');
+    for (const [a, x] of Object.entries(v.axes || {})) if (typeof x !== 'number') why.push(`no number recorded for its axis ${a}`);
+    literals[t] = { fontName: loads ? { family: face.family, style: face.style } : null, ...(axes.length && { axes: Object.fromEntries(axes) }), ...(typeof size === 'number' && { size }), ...(leading !== undefined && { lineHeight: leading }) };
+    for (const w of why) missing.add(`${t} (${w})`);
   }
+  // a text's own values, on all its words or on a run of them (`at`, [start, end]); an axis its font has not, said
+  const typeValues = (n, lit, who, at = null) => {
+    const face = (f) => { if (at) n.setRangeFontName(...at, f); else n.fontName = f; };
+    if (lit.fontName) {
+      if (!lit.axes) face(lit.fontName);
+      else try { face({ ...lit.fontName, variationSettings: lit.axes }); } catch (x) { missing.add(`${who}'s axes ${Object.keys(lit.axes).join(', ')} (${String((x && x.message) || x).split('\n')[0]})`); face(lit.fontName); }
+    } else if (lit.axes) missing.add(`${who}'s axes ${Object.keys(lit.axes).join(', ')} (no face of it loaded: not set)`);
+    if (lit.size !== undefined) { if (at) n.setRangeFontSize(...at, lit.size); else n.fontSize = lit.size; }
+    if ('lineHeight' in lit) { const v = !lit.lineHeight || lit.lineHeight === 'auto' ? { unit: 'AUTO' } : /%$/.test(String(lit.lineHeight)) ? { unit: 'PERCENT', value: parseFloat(lit.lineHeight) } : { unit: 'PIXELS', value: +lit.lineHeight }; if (at) n.setRangeLineHeight(...at, v); else n.lineHeight = v; }
+  };
+  // each text field a token names (typeRead's `bound`), bound to its variable over the value just set, one the layer holds
+  // already left; a token no variable is found for, or that Figma refuses, is said
+  const typeBind = async (n, x, who, at = null) => {
+    for (const [field, name] of typeRead(x).bound) {
+      const v = await V(name);
+      if (!v) { if (![...missing].some((m) => typeof m === 'string' && (m === name || m.startsWith(`${name} (`)))) missing.add(`${name} (${who}'s ${field}: no variable of that name in the tokens)`); continue; }
+      // (held on every word: boundVariables lists one a part alone binds too, figma-fact:part-bound-reads-as-bound)
+      const now = !at && n.boundVariables && n.boundVariables[field] && n.characters ? n.getRangeBoundVariable(0, n.characters.length, field) : null;
+      if (now && now.id === v.id) continue;
+      try { if (at) n.setRangeBoundVariable(...at, field, v); else n.setBoundVariable(field, v); } catch (err) { missing.add(`${name} on ${who}'s ${field} (${String((err && err.message) || err).split('\n')[0]})`); }
+    }
+  };
   // a text's style is applied at the end, all at once (it is the one call per layer left)
   const toStyle = [];
   // a part centred on its parent, once text styles have given every box its final size
@@ -3018,12 +3051,13 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       // end with the others, only where the instance's differs; one with no key, or whose font does not load, said
       // (the instance's style compared by id and by name: a lent copy of the style has another id; a literal typography
       // over a styled main, the design's own values on the placed text, is not drawn: said)
-      if (typeof e.typography === 'string') {
-        const key = K.styles && K.styles[e.typography], st = key && styles[key], cur = await styleNow(n);
-        if (/^(literal|mixed)\b/.test(e.typography)) { if (cur) missing.add(`${e.name || n.name} (${e.typography} over its main's style ${cur.name}: a placed text's own values are not drawn)`); }
-        else if (cur && ((st && cur.id === st.id) || cur.name === e.typography)) { /* the main's already */ }
-        else if (st && fonts[JSON.stringify(fontOf(st))]) toStyle.push([n, st, e.typography]);
-        else missing.add(e.typography);
+      const ty = typeRead(e);
+      if (ty.key) {
+        const st = ty.style && K.styles && styles[K.styles[ty.style]], cur = await styleNow(n);
+        if (!ty.style) { if (cur) missing.add(`${e.name || n.name} (${ty.key} over its main's style ${cur.name}: a placed text's own values are not drawn)`); else if (ty.bound.length) { if (await fontsOf(n) && (!literals[ty.key] || literals[ty.key].fontName || !ty.bound.some(([f]) => f === 'fontFamily'))) await typeBind(n, e, e.name || n.name); else missing.add(`${e.name || n.name}'s ${ty.bound.map(([f, t]) => `${f} ${t}`).join(', ')} (a font of it did not load: not bound)`); } }
+        else if (cur && ((st && cur.id === st.id) || cur.name === ty.style)) { /* the main's already */ }
+        else if (st && fonts[JSON.stringify(fontOf(st))]) toStyle.push([n, st, ty.style]);
+        else missing.add(ty.style);
       }
     }
     // (a vector inside an instance painted where its main paints it: its strokes where it has strokes and no fill, its
@@ -3198,7 +3232,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     for (const id of variant.ownClash || []) missing.add(`${id} in ${variant.name} (cut as a component's own differently where its booleans are shown: not drawn)`);
     for (const id of ids) {
       const e = variant.anatomy[id];
-      if (e.own) { let h = e.parent; while (h && variant.anatomy[h] && variant.anatomy[h].kind !== 'instance') h = variant.anatomy[h].parent; if (!h || !nodes[h] || !standIns.has(nodes[h]) || boxed.has(h)) { ownElsewhere.add(id); continue; } for (const u of [e.typography && `text style ${e.typography}`, e.asset && `icon ${e.asset}`]) if (u && (K.ownUnkeyed || []).includes(u)) unkeyedSaid(u); }
+      if (e.own) { let h = e.parent; while (h && variant.anatomy[h] && variant.anatomy[h].kind !== 'instance') h = variant.anatomy[h].parent; if (!h || !nodes[h] || !standIns.has(nodes[h]) || boxed.has(h)) { ownElsewhere.add(id); continue; } for (const u of [typeRead(e).key && `text style ${typeRead(e).key}`, e.asset && `icon ${e.asset}`]) if (u && (K.ownUnkeyed || []).includes(u)) unkeyedSaid(u); }
       if (boxed.has(e.parent)) { boxed.add(id); let b = e.parent; while (boxed.has(variant.anatomy[b].parent)) b = variant.anatomy[b].parent; missing.add(`${variant.anatomy[b].name || b}'s parts (inside a box: not drawn)`); nodes[id] = nodes[e.parent]; lost.add(id); inner.add(id); continue; }
       doing.part = id; step();
       // (the collections its bound names come from, for V: each part drawn whole before the next)
@@ -3296,15 +3330,15 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       } else if (id === 'root') { n = (e.legacy && e.layout && await legacyComponent()) || unplaced(figma.createComponent()); page.appendChild(n); n.name = variant.name; mine(n.id); }
       else if (e.kind === 'text') {
         n = unplaced(figma.createText()); nodes[e.parent].appendChild(n); placed(n);
-        const key = K.styles && K.styles[e.typography];
+        const ty = typeRead(e), key = K.styles && K.styles[ty.key];
         const st = key && styles[key];
-        const lit = literals[e.typography];
+        const lit = literals[ty.key];
         const styled = st && fonts[JSON.stringify(fontOf(st))];
-        if (styled) { toStyle.push([n, st, e.typography]); if (!newFont) n.fontName = fontOf(st); }
-        else if (lit) { n.fontName = lit.fontName; n.fontSize = lit.size; n.lineHeight = lit.lineHeight ? { unit: 'PIXELS', value: lit.lineHeight } : { unit: 'AUTO' }; }
-        else if (!parsed.has(e.typography)) missing.add(e.typography);
+        if (styled) { toStyle.push([n, st, ty.key]); if (!newFont) n.fontName = fontOf(st); }
+        else if (lit) { if (lit.fontName || newFont) typeValues(n, lit, e.name || 'a text'); }
+        else if (!parsed.has(ty.key)) missing.add(ty.key || e.typography);
         // (no font it can be written in: its words and sizing not written, said)
-        const written = newFont || !!styled || !!lit;
+        const written = newFont || !!styled || !!(lit && lit.fontName);
         if (!written) missing.add(`${e.name || 'a text'}'s words and sizing (no font of it loaded: not written)`);
         if (written) {
           // the prop's sample where a prop sets it, else the words code drew (a required mark's *)
@@ -3320,9 +3354,10 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
           if (e.truncate) n.textTruncation = 'ENDING';
           if (e.maxLines) n.maxLines = e.maxLines;
           const unit = (v) => (v === 'auto' ? { unit: 'AUTO' } : /%$/.test(String(v)) ? { value: parseFloat(v), unit: 'PERCENT' } : { value: +v, unit: 'PIXELS' });
-          if (e.letterSpacing != null) n.letterSpacing = unit(e.letterSpacing);
+          const tokened = new Set(ty.bound.map(([f]) => f));
+          if (e.letterSpacing != null && !tokened.has('letterSpacing')) n.letterSpacing = unit(e.letterSpacing);
           if (e.lineHeight != null) n.lineHeight = unit(e.lineHeight);
-          if (e.paragraphSpacing != null) n.paragraphSpacing = e.paragraphSpacing;
+          if (e.paragraphSpacing != null && !tokened.has('paragraphSpacing')) n.paragraphSpacing = e.paragraphSpacing;
           if (e.listSpacing != null) n.listSpacing = e.listSpacing;
           if (e.textCase) n.textCase = e.textCase.toUpperCase();
           if (e.textDecoration) n.textDecoration = e.textDecoration.toUpperCase();
@@ -3334,10 +3369,11 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
           if (e.textDecorationThickness) n.textDecorationThickness = span(e.textDecorationThickness);
           if (e.textDecorationColor && await solid(e.textDecorationColor)) { const { type, color, opacity } = await solid(e.textDecorationColor); n.textDecorationColor = { value: { type, color, ...(opacity !== undefined && { opacity }) } }; }
           if (e.textDecorationSkipInk === false) n.textDecorationSkipInk = false;
-          if (e.paragraphIndent != null) n.paragraphIndent = e.paragraphIndent;
+          if (e.paragraphIndent != null && !tokened.has('paragraphIndent')) n.paragraphIndent = e.paragraphIndent;
           if (e.textWrapStyle) n.textWrapStyle = e.textWrapStyle.toUpperCase();
           if (e.hangingPunctuation) n.hangingPunctuation = true;
           if (e.hangingList) n.hangingList = true;
+          await typeBind(n, e, e.name || 'a text');
         }
         if (e.color) n.fills = await paints(e.color, null, [n, 'fills']);
         if ((e.styledTextSegments || e.colorRanges || []).length) toRanges.push([n, e, e.styledTextSegments || e.colorRanges]);
@@ -3345,7 +3381,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         // its typography variables, bound on the layer where no style gives them (K.textVars: the field each one's scopes
         // name), over the values just set; one whose field its scopes do not tell, not found, or that Figma refuses, said;
         // none handed in (code printed without the runner's tokens), each name it binds beside its colours said
-        if (/^literal\b/.test(e.typography || '')) for (const name of Object.keys(e.collections || {})) {
+        if (ty.own) for (const name of Object.keys(e.collections || {})) {
           const t = K.textVars && K.textVars[name];
           if (!K.textVars) { if (!names.has(name)) missing.add(`${name} on ${e.name || 'a text'} (no text variables handed in: not bound)`); continue; }
           if (!t) { if (!names.has(name)) missing.add(`${name} on ${e.name || 'a text'} (its collection or scopes not in the snapshot's tokens: not bound)`); continue; }
@@ -3622,8 +3658,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       else if (byIds && K.idsRecorded && e.rec && typeof e.rec === 'object') { /* recorded, with no scale: 1, the walk's omission */ }
       else if (byIds && K.idsRecorded && n.type === 'INSTANCE') missing.add(`${e.name || id}'s scale (no record of its layer for this variant: its scale is not stated)`);
       else if (n.type === 'INSTANCE' && 'rescale' in n && typeof e.width === 'number' && typeof e.height === 'number' && n.width > 0 && n.height > 0) {
-        const fonts = ids.filter((x) => { for (let u = variant.anatomy[x].parent; u; u = (variant.anatomy[u] || {}).parent) if (u === id) return true; return false; }).filter((x) => variant.anatomy[x].kind === 'text' && /^literal \d/.test(variant.anatomy[x].typography || ''))
-          .map((x) => { const t = n.findAll((c) => c.type === 'TEXT' && c.name === variant.anatomy[x].name); return t.length === 1 && typeof t[0].fontSize === 'number' && t[0].fontSize > 0 ? +/^literal (\d+(?:\.\d+)?)/.exec(variant.anatomy[x].typography)[1] / t[0].fontSize : null; })
+        const fonts = ids.filter((x) => { for (let u = variant.anatomy[x].parent; u; u = (variant.anatomy[u] || {}).parent) if (u === id) return true; return false; }).filter((x) => variant.anatomy[x].kind === 'text' && typeof (typeRead(variant.anatomy[x], P.weights).values || {}).size === 'number')
+          .map((x) => { const t = n.findAll((c) => c.type === 'TEXT' && c.name === variant.anatomy[x].name); return t.length === 1 && typeof t[0].fontSize === 'number' && t[0].fontSize > 0 ? typeRead(variant.anatomy[x], P.weights).values.size / t[0].fontSize : null; })
           .filter((s) => s != null);
         const r = fonts.length ? [e.width / n.width, e.height / n.height].find((q) => Math.abs(q - 1) > 0.005 && q > 0.01 && q < 100 && fonts.every((s) => Math.abs(s - q) <= 0.02 * q)) : null;
         // (said, never rescaled by a ratio read off its texts: the walk records no instance's scale (InstanceNode.scaleFactor,
@@ -4111,17 +4147,20 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // (what a run has beside its fill: its style or its literal face first, then its own spacing, case, line and link over them)
   const typeRun = async (n, e, r) => {
     const at = [r.start, r.end], who = `${e.name || 'a text'}'s run ${r.start}-${r.end}`;
-    if (r.typography) {
-      const st = K.styles && K.styles[r.typography] && styles[K.styles[r.typography]], lit = literals[r.typography];
+    const ty = typeRead(r), tokened = new Set(ty.bound.map(([f]) => f));
+    if (ty.key) {
+      const st = K.styles && K.styles[ty.key] && styles[K.styles[ty.key]], lit = literals[ty.key];
       if (st && fonts[JSON.stringify(fontOf(st))]) await tried(`the text style of ${who}`, () => n.setRangeTextStyleIdAsync(...at, st.id), 'local');
-      else if (lit) { n.setRangeFontName(...at, lit.fontName); n.setRangeFontSize(...at, lit.size); n.setRangeLineHeight(...at, lit.lineHeight ? { unit: 'PIXELS', value: lit.lineHeight } : { unit: 'AUTO' }); }
-      else missing.add(`${who} (${r.typography}: not drawn)`);
+      else if (lit) typeValues(n, lit, who, at);
+      else missing.add(`${who} (${ty.key}: not drawn)`);
     }
-    if (r.letterSpacing != null) n.setRangeLetterSpacing(...at, /%$/.test(String(r.letterSpacing)) ? { value: parseFloat(r.letterSpacing), unit: 'PERCENT' } : { value: +r.letterSpacing, unit: 'PIXELS' });
+    // (its tokens in the collections its text's part names, `held`, which the parts' own pass has let go of by now)
+    if (ty.bound.length) { const was = held; held = e.collections || null; try { await typeBind(n, r, who, at); } finally { held = was; } }
+    if (r.letterSpacing != null && !tokened.has('letterSpacing')) n.setRangeLetterSpacing(...at, /%$/.test(String(r.letterSpacing)) ? { value: parseFloat(r.letterSpacing), unit: 'PERCENT' } : { value: +r.letterSpacing, unit: 'PIXELS' });
     if (r.textCase) n.setRangeTextCase(...at, r.textCase.toUpperCase());
     if (r.textDecoration) n.setRangeTextDecoration(...at, r.textDecoration.toUpperCase());
-    if (r.paragraphSpacing != null) n.setRangeParagraphSpacing(...at, r.paragraphSpacing);
-    if (r.paragraphIndent != null) n.setRangeParagraphIndent(...at, r.paragraphIndent);
+    if (r.paragraphSpacing != null && !tokened.has('paragraphSpacing')) n.setRangeParagraphSpacing(...at, r.paragraphSpacing);
+    if (r.paragraphIndent != null && !tokened.has('paragraphIndent')) n.setRangeParagraphIndent(...at, r.paragraphIndent);
     if (r.listSpacing != null) n.setRangeListSpacing(...at, r.listSpacing);
     if (r.hyperlink) { if (r.hyperlink.type === 'NODE' && !(await read(`the layer ${r.hyperlink.value}`, () => figma.getNodeByIdAsync(r.hyperlink.value)))) missing.add(`${who} (its link, to a layer this file does not hold)`); else n.setRangeHyperlink(...at, r.hyperlink); }
     for (const k of ['textWrapStyle', 'openTypeFeatures']) if (r[k]) missing.add(`${who} (its ${k}: the plugin API writes none on a part of a text)`);
@@ -4600,6 +4639,7 @@ const drawnPageOf = ${drawnPageOf.toString()};
 const COLOUR_FUNCTION = ${COLOUR_FUNCTION};
 const clearedLook = ${clearedLook.toString()};
 const faceFor = ${faceFor.toString()};
+const typeRead = ${typeRead.toString()};
 const blendLook = ${blendLook.toString()};
 const shownInside = ${shownInside.toString()};
 const keyMatches = ${keyMatches.toString()};
@@ -4622,6 +4662,27 @@ export const varNamer = (names = []) => { const known = new Set(names); return (
 /* A colour style or stroke a placed instance clears (`none`, rules.mjs CLEARED, passed as `cleared`): its strokes emptied
    here; `detach` where it holds a style still, which the drawing detaches with the other styles at the end; `handled`, the
    ones said cleared, so nothing else draws them. Written into the plugin code. */
+/* A text's typography, read: the one reader of a part's or a run's (`x`), which holds a style's name, `literal …` (rules.mjs
+   typeValue), or an object of its fields (derive.cjs textBindings). `key`, the name or value it goes by (null: none stated);
+   `style`, the style it names; `own`, a text held to values of its own; `values`, those values (family, size, weight,
+   style, lineHeight, italic, axes; one a token names as { token }), null where the words hold none; `fields`, read from an
+   object; `bound`, each text field a token names, [field, token], its spacings among them. A family or a style name is
+   a token only as { token }; a size, a weight, a line height or a spacing, whose values are numbers, by its plain name too.
+   Runs in Figma too (pluginCode), so it names nothing outside itself. Tested by test-to-figma.mjs. */
+export function typeRead(x, weights = null) {
+  const t = x && x.typography, number = /^-?(\d+\.?\d*|\.\d+)(px|%)?$/, held = (v) => (v && typeof v === 'object' ? v : typeof v === 'string' && v !== 'auto' && !number.test(v) ? { token: v } : v);
+  const pairs = (o) => Object.entries(o).filter(([, v]) => v && typeof v === 'object' && typeof v.token === 'string').map(([f, v]) => [f, v.token]);
+  const spaced = pairs({ letterSpacing: held(x && x.letterSpacing), paragraphSpacing: held(x && x.paragraphSpacing), paragraphIndent: held(x && x.paragraphIndent) });
+  if (t && typeof t === 'object') {
+    const size = held(t.fontSize), weight = weights && typeof t.fontWeight === 'string' && weights[t.fontWeight] != null ? t.fontWeight : held(t.fontWeight), lineHeight = held(t.lineHeight);
+    return { key: JSON.stringify(t), style: null, own: true, fields: true, values: { family: t.fontFamily, size, weight, style: t.fontStyle, lineHeight, italic: t.italic === true, axes: t.variationSettings || null },
+      bound: [...pairs({ fontFamily: t.fontFamily, fontStyle: t.fontStyle, fontWeight: weight, fontSize: size, lineHeight }), ...spaced] };
+  }
+  if (typeof t !== 'string' || !t) return { key: null, style: null, own: false, fields: false, values: null, bound: spaced };
+  const own = /^(literal|mixed)\b/.test(t), m = /^literal (\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?) ([a-z]+)( italic)?(?: (.+))?$/.exec(t);
+  const values = m && m[5] && (!weights || weights[m[3]] != null) ? { family: m[5].startsWith('"') ? JSON.parse(m[5]) : m[5], size: +m[1], weight: m[3], lineHeight: +m[2], italic: !!m[4], axes: null } : null;
+  return { key: t, style: own ? null : t, own, fields: false, values, bound: spaced };
+}
 /* A family's face for a weight and slant, from the fonts Figma lists (listAvailableFontsAsync's { fontName }): the one whose
    style names that weight as the token build reads one (`weights`, dtcg.js WEIGHTS: `Semi Bold`, `SemiBold` and `DemiBold`
    alike, a bare `Italic` regular; of several, the one the weight's own word names) and is italic or oblique exactly when asked; null where the family lists none. Runs in
@@ -4748,7 +4809,7 @@ export function textVarsOf(p, tokenFile) {
   const cols = (tokenFile && tokenFile.collections) || {}, out = {};
   const said = (x) => (typeof x === 'string' ? [x] : x && typeof x === 'object' ? Object.values(x).flatMap(said) : []);
   for (const e of p.variants.flatMap((v) => Object.values(v.anatomy))) {
-    if (e.kind !== 'text' || !/^literal\b/.test(e.typography || '')) continue;
+    if (e.kind !== 'text' || !typeRead(e).own) continue;
     const own = new Set(said({ ...e, collections: null }));
     for (const [name, from] of Object.entries(e.collections || {})) {
       const col = typeof from === 'string' && cols[from], scopes = col && (col.scopes || {})[name];
@@ -4782,7 +4843,7 @@ export function needs(p, isVar = varNamer(), mains = null, set = null) {
     return Object.entries(e.with || {}).filter(([k, v]) => typeof v === 'string' && (!typed || typed.has(low(bareProp(k))))).map(([, v]) => v);
   };
   const vars = new Set();
-  for (const e of els) for (const t of [...[e.background, e.color, e.border && e.border.color, ...(Array.isArray(e.hiddenFills) ? e.hiddenFills.map((h) => h.paint) : []), ...(e.styledTextSegments || e.colorRanges || []).map((r) => r.color)].flat().flatMap((p) => (p && p.stops ? p.stops.map((st) => st.color) : [p && p.color ? p.color : p])), ...[].concat((e.border && e.border.width) || []), ...[].concat(e.radius ?? []), e.opacity, e.visible, e.layout && e.layout.gap, e.layout && e.layout.crossGap, e.layout && e.layout.grid && e.layout.grid.rowGap, e.layout && e.layout.grid && e.layout.grid.columnGap, ...Object.values((e.layout && e.layout.padding) || {}), ...Object.values(e.padding || {}), ...Object.values(e.bound || {}), ...((e.shadow && e.shadow.layers) || []).flatMap((l) => [l.color, l.secondaryColor, l.x, l.y, l.blur, l.spread]), e.width, e.height, e.minWidth, e.maxWidth, e.minHeight, e.maxHeight].flat()) if (isVar(t)) vars.add(t);
+  for (const e of els) for (const t of [...[e.background, e.color, e.border && e.border.color, ...(Array.isArray(e.hiddenFills) ? e.hiddenFills.map((h) => h.paint) : []), ...(e.styledTextSegments || e.colorRanges || []).map((r) => r.color)].flat().flatMap((p) => (p && p.stops ? p.stops.map((st) => st.color) : [p && p.color ? p.color : p])), ...[].concat((e.border && e.border.width) || []), ...[].concat(e.radius ?? []), e.opacity, e.visible, e.layout && e.layout.gap, e.layout && e.layout.crossGap, e.layout && e.layout.grid && e.layout.grid.rowGap, e.layout && e.layout.grid && e.layout.grid.columnGap, ...Object.values((e.layout && e.layout.padding) || {}), ...Object.values(e.padding || {}), ...Object.values(e.bound || {}), ...((e.shadow && e.shadow.layers) || []).flatMap((l) => [l.color, l.secondaryColor, l.x, l.y, l.blur, l.spread]), e.width, e.height, e.minWidth, e.maxWidth, e.minHeight, e.maxHeight, ...[e, ...(e.styledTextSegments || [])].flatMap((x) => typeRead(x).bound.map(([, n]) => n))].flat()) if (isVar(t)) vars.add(t);
   // (and the variables the library's set binds its stroke's weight to, as arrangementOf gives the set: setStroke's `bound`)
   for (const t of ((set && set.stroke) || {}).bound || []) if (isVar(t)) vars.add(t);
   for (const t of (set && set.strokes) || []) if (isVar(t)) vars.add(t);
@@ -4793,7 +4854,7 @@ export function needs(p, isVar = varNamer(), mains = null, set = null) {
   for (const e of els) namedIn(e.reactions);
   // (and each name a part binds from the collection it says, `collection\0name`: a name two collections hold)
   const held = [...new Set(els.flatMap((e) => Object.entries(e.collections || {}).filter(([n, c]) => typeof c === 'string' && vars.has(n)).map(([n, c]) => `${c}\0${n}`)))];
-  return { held, styles: [...new Set(els.flatMap((e) => [e.typography, ...(e.styledTextSegments || []).map((r) => r.typography)]).filter(Boolean))], icons: [...new Set(els.map((e) => e.asset).filter(Boolean))], vars: [...vars], components: [...new Set(els.filter((e) => e.kind === 'instance' && e.component).map((e) => e.component))], swaps: [...new Set(els.flatMap(swapsOf))], effects: [...new Set(els.map((e) => e.shadow).filter((x) => x && x !== CLEARED && !/\(/.test(x)))], fillStyles: [...new Set(els.flatMap((e) => [e.fillStyle, e.border && e.border.strokeStyle, ...(e.styledTextSegments || e.colorRanges || []).map((r) => r.fillStyle)]).filter((x) => x && x !== CLEARED))] };
+  return { held, styles: [...new Set(els.flatMap((e) => [e, ...(e.styledTextSegments || [])]).map((x) => typeRead(x).key).filter((k) => k && !k.startsWith('{')))], icons: [...new Set(els.map((e) => e.asset).filter(Boolean))], vars: [...vars], components: [...new Set(els.filter((e) => e.kind === 'instance' && e.component).map((e) => e.component))], swaps: [...new Set(els.flatMap(swapsOf))], effects: [...new Set(els.map((e) => e.shadow).filter((x) => x && x !== CLEARED && !/\(/.test(x)))], fillStyles: [...new Set(els.flatMap((e) => [e.fillStyle, e.border && e.border.strokeStyle, ...(e.styledTextSegments || e.colorRanges || []).map((r) => r.fillStyle)]).filter((x) => x && x !== CLEARED))] };
 }
 
 /** Each mode axis's collections, as the drawing sets a layer's mode on them: { axis: [{ collection, key, name, names }] },
@@ -5761,7 +5822,7 @@ export function verify(p, drawn, isVar = varNamer()) {
       if (!layer) { rows.push({ variant: v.name, what: e.name, verdict: 'not drawn' }); continue; }
       const checks = [];
       const tok = (t) => (isVar(t) ? t : null);
-      if (e.kind === 'text') checks.push(['text style', e.typography, layer.textStyle], ['colour', e.color, layer.fill]);
+      if (e.kind === 'text') checks.push(['text style', typeRead(e).key, layer.textStyle], ['colour', e.color, layer.fill]);
       if (e.kind === 'graphic') checks.push(['colour', e.background, layer.inner || layer.fill]);
       if (e.kind === 'instance') checks.push(['component', e.component, layer.instanceOf]);
       if (e.kind === 'container') {

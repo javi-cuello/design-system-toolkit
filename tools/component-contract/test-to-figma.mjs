@@ -3241,6 +3241,11 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     ok('…the placed text\'s style held by name too: a lent copy of the named style under another id is kept, nothing said', !lent.some((x) => /^style Text|Body\/S/.test(x)), lent);
     const literal = await drawn('literal 12/16 regular Inter');
     ok('…the design\'s own values on a placed text whose main is styled are said, not left silently', literal.some((x) => /^Text \(literal 12\/16 regular Inter over its main's style Body\/M/.test(x)), literal);
+    const face = { fontFamily: { token: 'Font Family/Heading' }, fontSize: 12, fontWeight: 700 }, over = await drawn(face, { vars: { 'Font Family/Heading': 'k-ff' } });
+    mainStyle = '';
+    const open = await drawn(face, { vars: { 'Font Family/Heading': 'k-ff' } });
+    mainStyle = 'S:k-main';
+    ok('…nor one held by its fields; over a main with no style its token is bound on the placed text, or said where its font is not to be had', over.some((x) => /^Text \(\{.*over its main's style Body\/M/.test(x)) && open.some((x) => /^Text's fontFamily Font Family\/Heading \(a font of it did not load: not bound\)/.test(x)) && ![...over, ...open].some((x) => /object Object/.test(x)), [over, open]);
     const byName = await drawn('Body/S', { vars: { 'Font Family/Heading': 'k-wrong' }, gap: 'Font Family/Heading' });
     // covers to-figma: bound-text-fields var-float
     ok('…a text variable is bound by its own collection\'s key, and the same name bound elsewhere (a gap) by the key the rest of the drawing has for it',
@@ -5798,6 +5803,25 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   const own = styled.at('Parts').calls || [];
   // covers to-figma: paragraph-spacing list-spacing
   ok('…a part of a library style takes the style, and its paragraphs\' and list\'s spacing, on its own words alone', !styled.missing.length && [/^setRangeTextStyleIdAsync\(5, 10, "S:k-strong/, /^setRangeParagraphSpacing\(5, 10, 8\)/, /^setRangeParagraphIndent\(5, 10, 4\)/, /^setRangeListSpacing\(5, 10, 6\)/].every((re) => own.some((c) => re.test(c))) && !own.some((c) => /\(0, 5/.test(c)), JSON.stringify([styled.missing, own]));
+  // a typography held by its fields (derive's textBindings): each drawn, and one a token names bound to its variable
+  { const lib = { vars: { 'Font/heading': 'k-ff', 'Leading/m': 'k-lh', 'Size/m': 'k-fs' }, values: { 'Font/heading': 'Brand Sans', 'Leading/m': 24, 'Size/m': 18 } }, one = (typography, more = {}) => bare({ t: { ...text({ typography, ...more }), parent: 'root', order: 0, name: 'Fields' } });
+    const draw = (typography, more, keys = lib) => drawnOffline(one(typography, more), keys, { families: ['Brand Sans'] }), of = (x) => x.at('Fields');
+    const plain = await draw({ fontFamily: 'Brand Sans', fontSize: 16, fontWeight: 600, italic: true, lineHeight: '150%', variationSettings: { opsz: 14 } });
+    ok('a typography held by its fields is drawn: its size, face, slant, line height and axes', !plain.missing.length && isDeepStrictEqual([of(plain).fontSize, of(plain).lineHeight, of(plain).fontName], [16, { unit: 'PERCENT', value: 150 }, { family: 'Brand Sans', style: 'semibold Italic', variationSettings: { opsz: 14 } }]), JSON.stringify([plain.missing, of(plain)]));
+    const tokened = { fontFamily: { token: 'Font/heading' }, fontSize: 'Size/m', fontWeight: 700, lineHeight: { token: 'Leading/m' } };
+    const bound = await draw(tokened), twice = await draw(tokened), t = of(bound), names = (x) => Object.keys(x.bound || {}).sort().join();
+    ok('…a family, a size and a line height a token names are bound to their variables, over the face the token holds', !bound.missing.length && names(t) === 'fontFamily,fontSize,lineHeight' && /k-ff/.test(JSON.stringify(t.bound.fontFamily)) && isDeepStrictEqual([t.fontName, t.fontSize, t.lineHeight], [{ family: 'Brand Sans', style: 'bold' }, 18, { unit: 'PIXELS', value: 24 }]), JSON.stringify([bound.missing, t]));
+    ok('…and drawn the same a second time', isDeepStrictEqual([bound.shape, bound.missing], [twice.shape, twice.missing]));
+    const run = await draw('literal 14/20 semibold Brand Sans', { styledTextSegments: [{ start: 0, end: 5 }, { start: 5, end: 10, typography: tokened }] }), said = (of(run).calls || []);
+    ok('…a run of a text too, on its own words alone', !run.missing.length && [/^setRangeFontName\(5, 10, .*Brand Sans.*bold/, /^setRangeFontSize\(5, 10, 18\)/, /^setRangeLineHeight\(5, 10, .*24/, /^setRangeBoundVariable\(5, 10, "fontFamily", .*k-ff/, /^setRangeBoundVariable\(5, 10, "lineHeight", .*k-lh/].every((re) => said.some((c) => re.test(c))) && !said.some((c) => /\(0, 5/.test(c)) && !of(run).bound, JSON.stringify([run.missing, said, of(run)]));
+    const gone = await draw({ ...tokened, fontFamily: { token: 'Font/gone' }, fontSize: 16, lineHeight: 0 }, {}, { vars: {}, values: {} });
+    ok('…a token the library lacks is named, no family guessed and the rest drawn', gone.missing.some((m) => /^Font\/gone\b/.test(m)) && !gone.missing.some((m) => /object Object/.test(m)) && !names(of(gone)) && of(gone).fontSize === 16 && isDeepStrictEqual(of(gone).lineHeight, { unit: 'AUTO' }) && !/Brand|gone/.test(JSON.stringify(of(gone).fontName || '')), JSON.stringify([gone.missing, of(gone)]));
+    const goneRun = await draw('literal 14/20 semibold Brand Sans', { styledTextSegments: [{ start: 0, end: 5 }, { start: 5, end: 10, typography: { fontFamily: { token: 'Font/gone' }, fontSize: 16 } }] });
+    ok('…nor on a run', goneRun.missing.some((m) => /^Font\/gone\b/.test(m)) && !goneRun.missing.some((m) => /object Object/.test(m)), JSON.stringify(goneRun.missing));
+    const spaced = await draw({ ...tokened, fontSize: 16 }, { letterSpacing: 'Leading/m', paragraphSpacing: 'Leading/m' });
+    ok('…and a spacing a token names is bound, never written as a number it is not', !spaced.missing.length && names(of(spaced)) === 'fontFamily,letterSpacing,lineHeight,paragraphSpacing' && of(spaced).letterSpacing === undefined, JSON.stringify([spaced.missing, of(spaced)]));
+    const p = plan(one(tokened)), w = needs(p, varNamer(['Font/heading', 'Size/m', 'Leading/m']));
+    ok('…its variables are asked of the library, and no style is', isDeepStrictEqual([[...w.vars].sort(), w.styles], [['Font/heading', 'Leading/m', 'Size/m'], []]), JSON.stringify(w)); }
   // what the contract states and Figma cannot be given is said, never dropped
   const lacks = await drawnOffline(bare({
     p: { ...fx({ type: 'BACKGROUND_BLUR', blur: 4, blurType: 'PROGRESSIVE' }), parent: 'root', order: 0, name: 'Fades' }, j: { ...line({ join: 'mixed' }), parent: 'root', order: 1, name: 'Joins' },
