@@ -1,0 +1,7 @@
+{
+ "report": "ab361a84",
+ "at": 1798010813,
+ "test": "tools/component-contract/test-to-markup.mjs",
+ "case": "a <select> placing an <option>, which the markup draws as a div in its role, is said: no option of the select",
+ "red": "2026-12-23"
+}

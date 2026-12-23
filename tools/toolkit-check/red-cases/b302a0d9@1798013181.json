@@ -1,0 +1,7 @@
+{
+ "report": "b302a0d9",
+ "at": 1798013181,
+ "test": "tools/component-contract/test-contract-facts.mjs",
+ "case": "a font called as a CSS keyword is quoted in a typography held by its fields, as in the one string; one a token names is that token",
+ "red": "2026-12-23"
+}

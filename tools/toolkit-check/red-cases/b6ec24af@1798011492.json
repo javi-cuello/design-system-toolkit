@@ -1,0 +1,7 @@
+{
+ "report": "b6ec24af",
+ "at": 1798011492,
+ "test": "tools/component-contract/test-to-code.mjs",
+ "case": "a state value no setting rules is said with its prop and value, a German word and an English one alike",
+ "red": "2026-12-23"
+}

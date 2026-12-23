@@ -1,0 +1,7 @@
+{
+ "report": "d701cae8",
+ "at": 1798015057,
+ "test": "tools/component-contract/test-to-code.mjs",
+ "case": "a placed component is worked out once a build, not once per component placing it",
+ "red": "2026-12-23"
+}

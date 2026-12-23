@@ -1,0 +1,7 @@
+{
+ "report": "6aa4c324",
+ "at": 1798012599,
+ "test": "tools/component-contract/test-to-figma.mjs",
+ "case": "propKeyFor: a property stated by its own key is that one, whatever shares its name; a key the instance has not is none, never one of its name",
+ "red": "2026-12-23"
+}

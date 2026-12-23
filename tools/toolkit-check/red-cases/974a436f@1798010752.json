@@ -1,0 +1,7 @@
+{
+ "report": "974a436f",
+ "at": 1798010752,
+ "test": "plugins/design-system-snapshot/tests/test-walk.mjs",
+ "case": "an instance's ninth override is recorded with the eight before it",
+ "red": "2026-12-23"
+}

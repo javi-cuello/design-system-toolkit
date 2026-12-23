@@ -1,0 +1,7 @@
+{
+ "report": "33c99169",
+ "at": 1798011164,
+ "test": "tools/component-contract/test-to-figma.mjs",
+ "case": "a placed part takes the variant its own values state, and the set",
+ "red": "2026-12-23"
+}

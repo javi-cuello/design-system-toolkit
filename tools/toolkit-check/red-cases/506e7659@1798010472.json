@@ -1,0 +1,7 @@
+{
+ "report": "506e7659",
+ "at": 1798010472,
+ "test": "tools/parity/test-adapt.mjs",
+ "case": "a style name two styles hold is said and asserts nothing, in either order",
+ "red": "2026-12-23"
+}

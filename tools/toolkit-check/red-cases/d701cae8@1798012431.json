@@ -1,0 +1,7 @@
+{
+ "report": "d701cae8",
+ "at": 1798012431,
+ "test": "tools/component-contract/test-from-code-run.mjs",
+ "case": "a render asks an element",
+ "red": "2026-12-23"
+}

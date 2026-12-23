@@ -1,0 +1,7 @@
+{
+ "report": "a6e56424",
+ "at": 1798013028,
+ "test": "tools/component-contract/test-from-code-run.mjs",
+ "case": "a read stopped from outside says where it was, and exits, so its browser is closed",
+ "red": "2026-12-23"
+}

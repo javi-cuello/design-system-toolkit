@@ -1,0 +1,7 @@
+{
+ "report": "ccaf5c15",
+ "at": 1798011271,
+ "test": "tools/snapshot/test-mcp.mjs",
+ "case": "a part returns what its nodes left unrecorded, which the join keeps as the whole walk does",
+ "red": "2026-12-23"
+}

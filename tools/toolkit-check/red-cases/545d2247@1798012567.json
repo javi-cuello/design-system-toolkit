@@ -1,0 +1,7 @@
+{
+ "report": "545d2247",
+ "at": 1798012567,
+ "test": "tools/component-contract/test-to-figma.mjs",
+ "case": "a swap two of our own drawings deep is made, nothing said missing (report 545d2247)",
+ "red": "2026-12-23"
+}

@@ -1,0 +1,7 @@
+{
+ "report": "2a19d505",
+ "at": 1798012540,
+ "test": "tools/parity/test-ax.mjs",
+ "case": "frames that come late are waited for: a control the update hides is no tab stop, however slow the machine",
+ "red": "2026-12-23"
+}

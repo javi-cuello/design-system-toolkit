@@ -1,0 +1,7 @@
+{
+ "report": "35b223f5",
+ "at": 1798010674,
+ "test": "tools/component-contract/test-to-markup.mjs",
+ "case": "a value and a prop a placed component does not have are each said where they are given, in both files, and neither is written",
+ "red": "2026-12-23"
+}

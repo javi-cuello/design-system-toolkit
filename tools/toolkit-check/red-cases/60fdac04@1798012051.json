@@ -1,0 +1,7 @@
+{
+ "report": "60fdac04",
+ "at": 1798012051,
+ "test": "tools/component-contract/test-to-markup.mjs",
+ "case": "parts: past 1024 combinations each condition that holds adds its own, as under them: one variant",
+ "red": "2026-12-23"
+}

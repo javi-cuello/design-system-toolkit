@@ -1,0 +1,7 @@
+{
+ "report": "ccaf5c15",
+ "at": 1798012312,
+ "test": "tools/component-contract/test-rest-walk.mjs",
+ "case": "an alias leads to the variable of the collection the snapshot recorded, and one it does not hold or an older one did not record is said, never another of the name",
+ "red": "2026-12-23"
+}

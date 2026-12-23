@@ -1,0 +1,7 @@
+{
+ "report": "b6ec24af",
+ "at": 1798011892,
+ "test": "tools/parity/test-gates.mjs",
+ "case": "a component outside a set, stored with its booleans",
+ "red": "2026-12-23"
+}
