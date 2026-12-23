@@ -1,0 +1,7 @@
+{
+ "report": "a1a929b5",
+ "at": 1798067661,
+ "test": "tools/toolkit-check/test-figma-doors.mjs",
+ "case": "an unread function under a worked-out name is refused by any name",
+ "red": "2026-12-23"
+}

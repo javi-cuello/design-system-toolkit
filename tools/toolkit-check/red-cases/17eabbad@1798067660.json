@@ -1,0 +1,7 @@
+{
+ "report": "17eabbad",
+ "at": 1798067660,
+ "test": "tools/shared/test-dep-links.mjs",
+ "case": "a command that writes through the link is refused",
+ "red": "2026-12-23"
+}

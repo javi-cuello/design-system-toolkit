@@ -1,0 +1,7 @@
+{
+ "report": "b61237ba",
+ "at": 1798067660,
+ "test": "tools/figma-audit/test-check-services.mjs",
+ "case": "a test server in the temp folder of another session is a test all the same, whatever TMPDIR is here; a project folder named tmp is not",
+ "red": "2026-12-23"
+}

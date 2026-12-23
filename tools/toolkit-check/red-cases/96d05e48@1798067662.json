@@ -1,0 +1,7 @@
+{
+ "report": "96d05e48",
+ "at": 1798067662,
+ "test": "tools/toolkit-check/test-principles.mjs",
+ "case": "a counter loosened through a file it imports is red",
+ "red": "2026-12-23"
+}

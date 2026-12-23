@@ -1,0 +1,7 @@
+{
+ "report": "9f3096a1",
+ "at": 1798067661,
+ "test": "tools/component-contract/test-official.mjs",
+ "case": "switching back is refused while Figma is behind, naming what would be lost",
+ "red": "2026-12-23"
+}

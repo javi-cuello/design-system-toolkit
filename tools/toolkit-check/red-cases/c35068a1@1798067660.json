@@ -1,0 +1,7 @@
+{
+ "report": "c35068a1",
+ "at": 1798067660,
+ "test": "tools/claude-hooks/test-gates.mjs",
+ "case": "piece clock: an outcome written in the edit that changes the Goal counts for the new piece, one the old Goal held does not (§D 28)",
+ "red": "2026-12-23"
+}
