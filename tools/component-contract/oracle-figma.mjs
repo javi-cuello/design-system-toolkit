@@ -84,6 +84,9 @@ const constraintsOf = (n, parent) => {
   return c === 'MIN/MIN' ? undefined : c;
 };
 const ALIGN = { MIN: 'start', CENTER: 'center', MAX: 'end', SPACE_BETWEEN: 'space-between', BASELINE: 'baseline' };
+// the words REST states of a main axis that say its layers stand together: a frame of one of them is none spread. What it
+// answers of a frame spread evenly or around is not probed, so its silence, SPACE_BETWEEN or a word of its own is a skip
+const PLACED = new Set(Object.keys(ALIGN).filter((k) => k !== 'SPACE_BETWEEN'));
 const TEXT_ALIGN = { LEFT: 'start', CENTER: 'center', RIGHT: 'end', JUSTIFIED: 'justify' };
 const KIND = { TEXT: 'text', INSTANCE: 'instance', SLOT: 'slot', FRAME: 'container', GROUP: 'container', COMPONENT: 'container', COMPONENT_SET: 'container', SECTION: 'container' };
 
@@ -161,7 +164,7 @@ export const NOT_CHECKABLE = [
   { reason: 'scope', field: 'collections, glyphCollection (of a bound name)', why: 'a node gives the variable id only; which collection holds it needs the variables endpoint' },
   { reason: 'not in the response', field: 'paths, outline (vector)', why: 'REST gives fillGeometry, the filled outline, not the vector network paths the walk reads' },
   { reason: 'not in the response', field: 'the category and markdown of a note', why: 'REST\'s Annotation states a label and properties (developers.figma.com/docs/rest-api/file-property-types); the published typings leave AnnotationsTrait an empty object' },
-  { reason: 'named otherwise', field: 'what a reaction points at where it is a layer, how long it takes', why: 'a layer\'s id is one file\'s own, and a component\'s is held where the response names it; REST states a duration in milliseconds (figma/rest-api-spec, SimpleTransition) and the plugin typings state no unit' },
+  { reason: 'named otherwise', field: 'what a reaction points at where the response does not name it, how long it takes', why: 'an id is one file\'s own: a component\'s is held where the response names it, a layer\'s where it is one of the same variant; REST states a duration in milliseconds (figma/rest-api-spec, SimpleTransition) and the plugin typings state no unit' },
   { reason: "the walk's own", field: 'flipped-boolean trees (`<variant>, Prop=value`)', why: 'the walk detaches an instance with the boolean flipped; Figma stores no such node' },
   { reason: 'not in the response', field: 'instanceOf page prefix', why: 'a remote component\'s page is not in the nodes response; the set and variant names are held' },
   { reason: 'not in the response', field: 'textStyle of mixed text', why: 'REST gives per-range overrides as type styles, not style ids' },
@@ -172,16 +175,16 @@ export const NOT_CHECKABLE = [
   { reason: 'not in the response', silent: ['textDecorationStyle', 'textDecorationOffset', 'textDecorationThickness', 'textDecorationColor', 'textDecorationSkipInk', 'textWrapStyle', 'hangingPunctuation', 'hangingList'], field: 'textDecorationStyle, textDecorationOffset, textDecorationThickness, textDecorationColor, textDecorationSkipInk, textWrapStyle, hangingPunctuation, hangingList of a text', why: 'hangingPunctuation is held where an answer states it; REST\'s TypeStyle holds textDecoration and paragraphIndent but none of these (developers.figma.com/docs/rest-api/file-property-types, read 2026-12-05); the plugin API\'s walk is the only reader' },
   { reason: 'not in the response', silent: ['leadingTrim'], field: 'leadingTrim', why: 'held where an answer states it; no TypeStyle or node field says it in the published typings (@figma/rest-api-spec); the plugin API\'s walk is the only reader' },
   { reason: 'not in the response', field: 'the width of a radial, angular or diamond gradient (its third handle)', why: 'its centre and its end are held; which point of the paint the third handle marks is stated for no kind but the linear one; each such paint is counted as skipped, by name' },
-  { reason: 'scope', field: 'the source of a pattern that is a layer', why: 'REST states sourceNodeId (PatternPaint, @figma/rest-api-spec), one file\'s own id: a component\'s is held by its key where the response names it, a layer\'s is counted as skipped, by name' },
-  { reason: 'not in the response', field: 'layout.align space-evenly and space-around', why: 'REST\'s primaryAxisAlignItems is MIN, CENTER, MAX or SPACE_BETWEEN (HasFramePropertiesTrait, @figma/rest-api-spec); the plugin API states both words' },
+  { reason: 'scope', field: 'the source of a pattern that is a layer outside its variant', why: 'REST states sourceNodeId (PatternPaint, @figma/rest-api-spec), one file\'s own id: a component\'s is held by its key where the response names it, a layer\'s by its path where it is one of the same variant; any other is counted as skipped, by name' },
+  { reason: 'not in the response', field: 'layout.align space-evenly and space-around', why: 'REST\'s primaryAxisAlignItems is MIN, CENTER, MAX or SPACE_BETWEEN (HasFramePropertiesTrait, @figma/rest-api-spec); the plugin API states both words. A frame REST says is MIN, CENTER or MAX is held; SPACE_BETWEEN or none is a skip, by name' },
   { reason: 'not in the response', silent: ['scaleFactor', 'variableWidthStrokeProperties'], field: 'scaleFactor of an instance, variableWidthStrokeProperties', why: 'no node type of REST\'s states either (@figma/rest-api-spec leaves the variable width trait empty); the plugin API\'s walk is the only reader' },
   { reason: 'not in the response', field: 'which shader a paint or an effect runs, and its settings', why: 'an id one file\'s own; the type is held' },
   { reason: 'not in the response', field: 'the space of a colour', why: 'REST gives a colour\'s numbers and names no space (Color, @figma/rest-api-spec), so a Display P3 colour\'s channels and alpha are held and its space is unread' },
   { reason: 'not in the response', field: 'whether a layer of an auto layout stays put while it scrolls, where the store is silent', why: 'REST says it (scrollBehavior) and the plugin API counts 0 in every auto layout (figma-fact:fixed-children-count-reads-0-in-auto-layout)' },
   { reason: 'not in the response', field: 'a variable of the type EASING or TIMING', why: 'REST\'s VariableResolvedDataType is BOOLEAN, FLOAT, STRING or COLOR (@figma/rest-api-spec)' },
-  { reason: 'scope', field: 'how an image is cropped', why: 'REST states imageTransform for a cropped image; that it is the same matrix as the plugin API\'s is not probed, so each is counted as skipped, by name' },
+  { reason: 'not in the response', field: 'how an image is cropped, where the answer leaves its imageTransform out', why: 'REST states it for a cropped image (ImagePaint, @figma/rest-api-spec) and it is held to the plugin API\'s; one left out is counted as skipped, by name' },
   { reason: 'not in the response', field: 'how a video is scaled', why: 'REST lists VIDEO as a paint\'s type and states scaleMode for image paints alone (developers.figma.com/docs/rest-api/file-property-types)' },
-  { reason: 'not in the response', field: 'a noise or texture whose size differs on its two axes', why: 'REST\'s noiseSize is one number (NoiseEffect, TextureEffect, @figma/rest-api-spec)' },
+  { reason: 'not in the response', field: 'the second axis of a noise or texture whose size differs on its two', why: 'REST\'s noiseSize is one number, held to the first axis (NoiseEffect, TextureEffect, @figma/rest-api-spec)' },
   { reason: 'not in the response', field: 'variantProperties', why: 'not in the nodes response; each variant\'s props are read from its name' },
 ];
 
@@ -230,6 +233,8 @@ const plainPaint = (p) => (Object.keys(p).length === 1 ? p.type : p.type === 'IM
    is the one it cached, which can be a stale opaque one where the variable now resolves clear) */
 // (`walk`: the stored walk's release, none the newest: before 0.94.0 a gradient not linear was its type's name alone,
 // before 0.145.0 a paint's blend mode and a tile's scale were not recorded)
+// how an image is cropped, which REST states for STRETCH alone (rest-walk.mjs hands it on as the plugin API's own)
+const cropOf = (p) => (p.scaleMode === 'STRETCH' && p.imageTransform ? { imageTransform: p.imageTransform } : {});
 // (`named`: what another file can find a pattern's source by, `goesTo`; none given, its source is left out)
 export function paintsOf(list, all = false, clearIds = null, walk = null, named = null) {
   const out = [];
@@ -248,7 +253,7 @@ export function paintsOf(list, all = false, clearIds = null, walk = null, named 
     else if (p.type === 'PATTERN' && since(walk, '0.145.0')) out.push(plainPaint({ type: 'PATTERN', ...stated(p, ['tileType', 'scalingFactor', 'spacing', 'horizontalAlignment', ...(since(walk, '0.146.0') ? ['verticalAlignment'] : [])]), ...(named && p.sourceNodeId && since(walk, '0.146.0') && { source: named(p.sourceNodeId) }), ...mixed }));
     else if ((p.type === 'VIDEO' || p.type === 'SHADER') && since(walk, '0.145.0')) out.push(plainPaint({ type: p.type, ...mixed }));
     // (a tile's scale, REST's scalingFactor, which it states for TILE alone; 1 is the image at its own size)
-    else if (p.type === 'IMAGE' && since(walk, '0.145.0') && (more || filtersOf(p).filters || (p.scaleMode === 'TILE' && typeof p.scalingFactor === 'number'))) out.push({ type: 'IMAGE', scaleMode: p.scaleMode === 'STRETCH' ? 'CROP' : p.scaleMode, ...(p.scaleMode === 'TILE' && typeof p.scalingFactor === 'number' && { scalingFactor: r3(p.scalingFactor) }), ...filtersOf(p), ...mixed });
+    else if (p.type === 'IMAGE' && since(walk, '0.145.0') && (more || cropOf(p).imageTransform || filtersOf(p).filters || (p.scaleMode === 'TILE' && typeof p.scalingFactor === 'number'))) out.push({ type: 'IMAGE', scaleMode: p.scaleMode === 'STRETCH' ? 'CROP' : p.scaleMode, ...(p.scaleMode === 'TILE' && typeof p.scalingFactor === 'number' && { scalingFactor: r3(p.scalingFactor) }), ...cropOf(p), ...filtersOf(p), ...mixed });
     // (REST's STRETCH is the plugin API's CROP, the name the contract keeps: REST file-property-types, plugin typings)
     else if (p.type === 'IMAGE') out.push('IMAGE:' + (p.scaleMode === 'STRETCH' ? 'CROP' : p.scaleMode));
     else out.push(p.type);
@@ -398,13 +403,21 @@ function swapsOf(ctx, n) {
   return all.length ? Object.fromEntries(all) : null;
 }
 /* What a pattern repeats or a reaction goes to, as the walk names it from 0.146.0: a component by its key, a variant by its
-   set's and its own name; UNNAMED where the response names no component of that id (a layer's id is one file's own). */
+   set's and its own name, a layer of the same variant by its path (`ctx.here`, placesIn's); UNNAMED where the response
+   names nothing of that id (a layer elsewhere: its id is one file's own). */
 const goesTo = (ctx, id) => {
+  if (ctx.here && ctx.here.has(id)) return { layer: ctx.here.get(id) };
   const c = ctx.components[id], s = c ? c.componentSetId && ctx.componentSets[c.componentSetId] : ctx.componentSets[id];
   if (c && c.componentSetId) return s && s.key ? { component: s.key, variant: c.name } : UNNAMED;
   return (c || s) && (c || s).key ? { component: (c || s).key } : UNNAMED;
 };
-/* Both sides with that place, or without it on either where REST's answer names no component of that id, or
+/* Each layer of a variant by its id, its path as the walk's `placeOf` gives it: no hidden layer, none inside an instance. */
+function placesIn(root) {
+  const shown = (n) => ({ name: n.name, id: n.id, children: n !== root && n.type === 'INSTANCE' ? [] : (n.children || []).filter((c) => c.visible !== false).map(shown) }), out = new Map();
+  layerPaths(shown(root), (n, p) => { out.set(n.id, p); });
+  return out;
+}
+/* Both sides with that place, or without it on either where REST's answer names nothing of that id, or
    states none: said by name. One REST names and the store does not is a difference. */
 function bothNamed(t, k, a, b, key) {
   const { [key]: x, ...ra } = a, { [key]: y, ...rb } = b;
@@ -508,8 +521,9 @@ function unsaid(t, k, a, b) {
   if (!b || typeof b !== 'object' || type(a) !== type(b)) return [a, b];
   if (/^GRADIENT_/.test(b.type) && b.type !== 'GRADIENT_LINEAR') t.skip(`${k}: a gradient's third handle, unread`);
   if (b.type === 'VIDEO' && 'scaleMode' in b) { const { scaleMode, ...rest } = b; t.skip(`${k}.scaleMode: REST silent`); return [a, plainPaint(rest)]; }
-  if (b.type === 'IMAGE' && b.imageTransform) { const { imageTransform, ...rest } = b; t.skip(`${k}.imageTransform: a crop's, unread`); return [a, plainPaint(rest)]; }
-  if (b.noiseSize && typeof b.noiseSize === 'object') { const { noiseSize, ...rest } = b, { noiseSize: one, ...said } = a; t.skip(`${k}.noiseSize: two axes, REST silent`); return [said, rest]; }
+  if (b.type === 'IMAGE' && b.imageTransform && (a === 'IMAGE:CROP' || (a.scaleMode === 'CROP' && !a.imageTransform))) { const { imageTransform, ...rest } = b; t.skip(`${k}.imageTransform: REST silent`); return [a, plainPaint(rest)]; }
+  // (REST's one number is the first axis's, as noiseSizeVector's x is noiseSize: to-figma.mjs)
+  if (b.noiseSize && typeof b.noiseSize === 'object') { t.skip(`${k}.noiseSize.y: REST silent`); return [a, { ...b, noiseSize: b.noiseSize.x }]; }
   return [a, b];
 }
 /* A bevel's threshold as a ratio: REST's strokeMiterAngle in degrees, the plugin API's limit 1 / sin(angle / 2), which is
@@ -1014,10 +1028,10 @@ export function compareSpec(component, rawNode, spec, ctx) {
     const s = stored.get(v.name);
     if (!s) { t.differ(v.name, '$root', 'variant', 'drawn', 'missing'); continue; }
     t.check(v.name, '$root', 'variant', true, true);
-    const cx = { ...ctx, opened: openedIn(s) };
+    const cx = { ...ctx, opened: openedIn(s), here: placesIn(v) };
     const walked = restWalk(v, cx);
     if (isSet) { const p = placeOf(v); walked.place = { x: p.x, y: p.y }; }
-    diffTree(walked, s, v, t, ctx, ctx.walk ? restWalk(v, { ...cx, walk: null }) : null);
+    diffTree(walked, s, v, t, cx, ctx.walk ? restWalk(v, { ...cx, walk: null }) : null);
   }
   // a stored variant Figma does not draw, other than a flipped boolean's (the walk's own: skipped)
   const booleans = Object.entries(defs).filter(([, d]) => d.type === 'BOOLEAN').map(([k]) => bare(k));
@@ -1554,6 +1568,7 @@ export function compareContract(component, rawNode, contract, ctx) {
     return x;
   };
   for (const v of variants) {
+    ctx = { ...ctx, here: placesIn(v) };
     const flat = expand(contract, whenOf(v.name));
     const { found, ambiguous, taken, unrecorded } = addressParts(flat, v, layerParts(contract));
     const fpath = new Map([[v, '$root']]);
@@ -1770,7 +1785,7 @@ export function compareContract(component, rawNode, contract, ctx) {
         continue;
       }
       if (k === 'layout' && a.layout && b.layout) {
-        for (const f of new Set([...Object.keys(a.layout), ...Object.keys(b.layout)])) if (f === 'grid' && a.layout.grid && b.layout.grid) perField(t, vname, id, 'layout.grid', a.layout.grid, b.layout.grid, ctx.walk); else if (f === 'align' && /^space-(evenly|around)$/.test(b.layout.align)) t.skip(`layout.align ${b.layout.align}: Figma's REST has no such value`); else t.check(vname, id, `layout.${f}`, a.layout[f], b.layout[f]);
+        for (const f of new Set([...Object.keys(a.layout), ...Object.keys(b.layout)])) if (f === 'grid' && a.layout.grid && b.layout.grid) perField(t, vname, id, 'layout.grid', a.layout.grid, b.layout.grid, ctx.walk); else if (f === 'align' && /^space-(evenly|around)$/.test(b.layout.align) && !PLACED.has(n.primaryAxisAlignItems)) t.skip(`layout.align ${b.layout.align}: Figma's REST has no such value`); else t.check(vname, id, `layout.${f}`, a.layout[f], b.layout[f]);
         continue;
       }
       if (k === 'component' && typeof a[k] === 'string' && typeof b[k] === 'string') { t.check(vname, id, k, a[k], b[k], (x, y) => y === x || y.endsWith('/' + x) || y.endsWith(' / ' + x)); continue; }

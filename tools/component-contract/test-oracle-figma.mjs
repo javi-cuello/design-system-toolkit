@@ -65,7 +65,9 @@ function compareContract(name, raw, contract, cx, ...rest) {
     }
     return ids;
   };
-  for (const v of tops) number(v, null);
+  // (and what points at a layer of the same variant points at its new id)
+  const follow = (o, ids) => { for (const [k, x] of Object.entries(o || {})) if ((k === 'destinationId' || k === 'sourceNodeId') && ids.get(x)) o[k] = ids.get(x); else if (x && typeof x === 'object') follow(x, ids); };
+  for (const v of tops) follow(v, number(v, null));
   const partsIn = (c, roots, props, idIn) => {
     const at = new Map();
     for (const r of roots) for (const [id, l] of byName(c.anatomy, r, propsOfDefs(props(r) || {}, c.props || {})).found) if (id !== 'root' && !at.has(idIn(r, l.id))) at.set(idIn(r, l.id), id);
@@ -1345,13 +1347,18 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
       const spec = compareSpec('box', doc, { name: 'Box', variants: [{ name: 'Box', type: 'COMPONENT', w: 50, h: 50, children: [{ name: 'Layer', ...stored }] }] }, bare);
       const code = compareContract('box', doc, { component: 'Box', props: {}, variants: [], anatomy: { root: { kind: 'container' }, layer: { kind: 'container', parent: 'root', ...part } } }, { ...bare, mains: new Map(), icons: new Set() });
       return [spec, code].map((x) => [x.rows.filter((r) => /:(fills|effectLayers|background|shadow)$/.test(r.kind)).length, Object.entries(x.skipped).filter(([k]) => /unread|REST silent/.test(k) && /^(fills|effectLayers|background|shadow)/.test(k))]); };
-    const video = { type: 'VIDEO', scaleMode: 'FILL' }, uneven = { ...grain, noiseSize: { x: 1, y: 3 }, color: '#000000' };
+    const video = { type: 'VIDEO', scaleMode: 'FILL' }, uneven = { ...grain, noiseSize: { x: 2, y: 3 }, color: '#000000' }, unlike = { ...uneven, noiseSize: { x: 1, y: 3 } };
     assert.deepEqual(quiet({ fills: [{ type: 'VIDEO' }] }, { fills: [video] }, { background: video }), [[0, [['fills.scaleMode: REST silent', 1]]], [0, [['background.scaleMode: REST silent', 1]]]]);
-    assert.deepEqual(quiet({ effects: [{ ...grain, color: black }] }, layers(uneven), cast(uneven)), [[0, [['effectLayers.noiseSize: two axes, REST silent', 1]]], [0, [['shadow.noiseSize: two axes, REST silent', 1]]]]);
+    assert.deepEqual(quiet({ effects: [{ ...grain, color: black }] }, layers(uneven), cast(uneven)), [[0, [['effectLayers.noiseSize.y: REST silent', 1]]], [0, [['shadow.noiseSize.y: REST silent', 1]]]]);
+    // REST's one number is the first axis's (to-figma's noiseSizeVector, whose x noiseSize must equal): another there is a row
+    assert.deepEqual(quiet({ effects: [{ ...grain, color: black }] }, layers(unlike), cast(unlike)).map((x) => x[0]), [1, 1], 'a noise whose first axis is not the size REST states');
     // a paint's own opacity where no colour holds it is held (the walk of 0.145.0 records it); how an image is cropped is unread
     const dim = (o) => ({ type: 'IMAGE', scaleMode: 'FILL', opacity: 0.5, ...o }), cropped = { type: 'IMAGE', scaleMode: 'CROP', imageTransform: [[0.5, 0, 0], [0, 0.5, 0]] };
     assert.deepEqual([dim(), dim({ opacity: 0.8 }), 'IMAGE:FILL'].map((v) => quiet({ fills: [dim()] }, { fills: [v] }, { background: v })), [[[0, []], [0, []]], [[1, []], [1, []]], [[1, []], [1, []]]]);
-    assert.deepEqual(quiet({ fills: [{ ...cropped, scaleMode: 'STRETCH' }] }, { fills: [cropped] }, { background: cropped }), [[0, [['fills.imageTransform: a crop\'s, unread', 1]]], [0, [['background.imageTransform: a crop\'s, unread', 1]]]]);
+    assert.deepEqual(quiet({ fills: [{ ...cropped, scaleMode: 'STRETCH' }] }, { fills: [cropped] }, { background: cropped }), [[0, []], [0, []]]);
+    { const other = { ...cropped, imageTransform: [[0.5, 0, 0.25], [0, 0.5, 0]] }, { imageTransform, ...untold } = cropped, run = (rest, ours) => quiet({ fills: [{ ...rest, scaleMode: 'STRETCH' }] }, { fills: [ours] }, { background: ours });
+      assert.deepEqual(run(cropped, other).map((x) => x[0]), [1, 1], 'an image cropped elsewhere than REST says');
+      assert.deepEqual([run(untold, cropped), run(cropped, 'IMAGE:CROP')], [[[0, [['fills.imageTransform: REST silent', 1]]], [0, [['background.imageTransform: REST silent', 1]]]], [[1, []], [1, []]]], 'a crop one side leaves out: said where it is REST, a row where it is the store'); }
     for (const type of ['GRADIENT_RADIAL', 'GRADIENT_ANGULAR', 'GRADIENT_DIAMOND']) assert.deepEqual(quiet({ fills: [far(type)] }, { fills: [kept(type)] }, { background: kept(type) }), [[0, [['fills: a gradient\'s third handle, unread', 1]]], [0, [['background: a gradient\'s third handle, unread', 1]]]], type);
     // the same answer in another time zone and locale: every layer above, compared again by a process in each
     const child = `import fs from 'node:fs'; const { restWalk, restPart, compareSpec } = await import(process.argv[1]); const { layers, ctx } = JSON.parse(fs.readFileSync(0, 'utf8'));
@@ -1445,8 +1452,8 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     const to = (destinationId) => doc([kid('Bar', { interactions: [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'NODE', destinationId, navigation: 'NAVIGATE' }] }] })]);
     const says = (destination) => ({ reactions: [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'NODE', navigation: 'NAVIGATE', ...(destination !== undefined && { destination }) }] }] });
     const held = (id, d, side) => { const x = side === 'spec' ? compareSpec('box', to(id), stored([{ name: 'Bar', ...says(d) }]), named) : compareContract('box', to(id), { component: 'Box', props: {}, variants: [], anatomy: { root: { kind: 'container' }, bar: { kind: 'container', parent: 'root', ...says(d) } } }, { ...named, mains: new Map(), icons: new Set() }); return [rows(x, 'reactions').length, x.skipped['reactions.destination: named by one file\'s own id, unread'] || 0]; };
-    for (const side of ['spec', 'contract']) assert.deepEqual([held('7:1', { component: 'k-menu' }, side), held('7:1', { component: 'k-other' }, side), held('7:2', { component: 'k-set', variant: 'Open=true' }, side), held('7:2', { component: 'k-set', variant: 'Open=false' }, side), held(null, null, side), held(null, { component: 'k-menu' }, side), held('Bar', { layer: 'Bar' }, side), held('7:1', undefined, side), held('7:1', { layer: 'Bar' }, side)],
-      [[0, 0], [1, 0], [0, 0], [1, 0], [0, 0], [1, 0], [0, 1], [1, 0], [1, 0]], `${side}: one REST names and the store dropped is a difference`);
+    for (const side of ['spec', 'contract']) assert.deepEqual([held('7:1', { component: 'k-menu' }, side), held('7:1', { component: 'k-other' }, side), held('7:2', { component: 'k-set', variant: 'Open=true' }, side), held('7:2', { component: 'k-set', variant: 'Open=false' }, side), held(null, null, side), held(null, { component: 'k-menu' }, side), held('Bar', { layer: 'Bar' }, side), held('7:1', undefined, side), held('7:1', { layer: 'Bar' }, side), held('Bar', { layer: 'Foo' }, side), held('Bar', { component: 'k-menu' }, side), held('Bar', undefined, side), held('9:9', { layer: 'Bar' }, side)],
+      [[0, 0], [1, 0], [0, 0], [1, 0], [0, 0], [1, 0], [0, 0], [1, 0], [1, 0], [1, 0], [1, 0], [1, 0], [0, 1]], `${side}: one REST names and the store dropped is a difference`);
     { const x = compareSpec('box', to('7:1'), stored([{ name: 'Bar', ...says() }]), { ...named, walk: '0.145.0' }); assert.deepEqual([rows(x, 'reactions'), x.skipped["reactions.destination: stated by REST, not recorded by the store's older walk"]], [[], 1]); } }
   // a word said cleared is none: Figma's having one is a row
   for (const [k, on] of Object.entries({ targetAspectRatio: { targetAspectRatio: { x: 16, y: 9 } }, layoutGrids: { layoutGrids: [{ pattern: 'GRID', sectionSize: 8 }] }, overflowDirection: { overflowDirection: 'VERTICAL_SCROLLING' }, reactions: { interactions: [move] } }))
@@ -1457,6 +1464,9 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
   // covers oracle: main-align-space-evenly main-align-space-around
   for (const w of ['space-evenly', 'space-around']) assert.deepEqual([rows(lay(w), 'layout'), lay(w).skipped[`layout.align ${w}: Figma's REST has no such value`]], [[], 1], w);
   assert.deepEqual([rows(lay('space-between'), 'layout'), rows(lay('center'), 'layout').length], [[], 1]);
+  // a word REST does have, stated, is that word: a frame it says is centred, at its start or at its end is none spread evenly
+  { const at = (primaryAxisAlignItems, align) => { const x = part(doc([kid('Bar', { layoutMode: 'HORIZONTAL', ...(primaryAxisAlignItems && { primaryAxisAlignItems }) })]), { layout: { direction: 'row', gap: 0, align, crossAlign: 'start', padding: { top: 0, end: 0, bottom: 0, start: 0 } } }); return [rows(x, 'layout').length, Object.keys(x.skipped).filter((k) => /^layout\.align/.test(k)).length]; };
+    for (const w of ['space-evenly', 'space-around']) assert.deepEqual([at('CENTER', w), at('MIN', w), at('MAX', w), at(null, w), at('SPACE_EVENLY', 'space-evenly')], [[1, 0], [1, 0], [1, 0], [0, 1], [0, 1]], `${w} against a word REST states`); }
   // covers oracle: instance-scale
   { const x = part(doc([kid('Bar')]), { scaleFactor: 1.5 }), y = spec(doc([kid('Bar')]), {}, { scaleFactor: 1.5 }); assert.deepEqual([rows(x, 'scaleFactor'), rows(y, 'scaleFactor'), x.skipped['scaleFactor: REST silent'], y.skipped['scaleFactor: REST silent']], [[], [], 1, 1]); }
   // a shader is a paint or an effect by its type; which one, and what it is set to, is one file's own
@@ -1552,7 +1562,7 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
   // a pattern's source by its component's key, a layer's unread
   { const named = { ...bare, components: { '7:1': { key: 'k-dot', name: 'Dot' } }, mains: new Map(), icons: new Set() }, P = { type: 'PATTERN', tileType: 'RECTANGULAR', scalingFactor: 1 };
     const run = (sourceNodeId, source) => { const x = compareContract('box', doc([kid('Bar', { fills: [{ ...P, sourceNodeId }] })]), { component: 'Box', props: {}, variants: [], anatomy: { root: { kind: 'container' }, bar: { kind: 'container', parent: 'root', background: { ...P, ...(source && { source }) } } } }, named); return [rows(x, 'background').length, x.skipped['background.source: named by one file\'s own id, unread'] || 0]; };
-    assert.deepEqual([run('7:1', { component: 'k-dot' }), run('7:1', { component: 'k-x' }), run('Bar', { layer: 'Bar' }), run('7:1'), run('7:1', { layer: 'Bar' })], [[0, 0], [1, 0], [0, 1], [1, 0], [1, 0]]); }
+    assert.deepEqual([run('7:1', { component: 'k-dot' }), run('7:1', { component: 'k-x' }), run('Bar', { layer: 'Bar' }), run('7:1'), run('7:1', { layer: 'Bar' }), run('Bar', { layer: 'Foo' }), run('9:9', { layer: 'Bar' })], [[0, 0], [1, 0], [0, 0], [1, 0], [1, 0], [1, 0], [0, 1]]); }
   // GET /v1/files/:key/variables/local in its documented shape (developers.figma.com/docs/rest-api/variables-endpoints;
   // GetLocalVariablesResponse, figma/rest-api-spec dist/api_types.ts:6773), made here: no live answer has met it
   const v = (id, name, o) => ({ id, name, key: `k${id}`, variableCollectionId: 'C:1', resolvedType: 'COLOR', remote: false, description: '', hiddenFromPublishing: false, scopes: ['ALL_SCOPES'], codeSyntax: {}, valuesByMode: { '1:0': { r: 1, g: 0, b: 0, a: 1 }, '1:1': { r: 0, g: 0, b: 0, a: 1 } }, ...o });
