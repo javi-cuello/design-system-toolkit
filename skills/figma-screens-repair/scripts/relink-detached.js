@@ -133,7 +133,7 @@ function swap(node, now, was, after, placed) {
   const parent = node.parent, i = now.instance, fixed = parent.numberOfFixedChildren, side = { mains: new Map([...was.side.mains, ...now.side.mains]), names: now.side.names };
   const read = (like) => {
     const look = lookWith(parent, i, was.own, side);
-    if (look.unread.length) return { why: look.unread[0] + " cannot be read on the instance" };
+    if (look.unread.length) return { why: look.unread[0] + " cannot be read on the instance", unread: true };
     if (parent.numberOfFixedChildren !== fixed) return { why: "the number of layers " + parent.name + " keeps fixed when scrolling changes" };
     const state = { look, whole: wholeOf(i, side) }, d = like && (differencesOf(like.look, look, placed)[0] || lossesOf(like.whole, state.whole)[0]);
     return d ? { why: d.layer + " " + d.field } : { state };
@@ -235,15 +235,15 @@ function refusedBy(node, found, targets, pinned) {
 // (dev resources set on its layers; one inherited from a nested instance's component comes with it. The first that
 // hangs is the last waited for: `state.hung`)
 async function resourceOn(node, ms, state) {
-  const HUNG = "not judged: Figma did not say whether a dev resource is attached in it";
+  const HUNG = { why: "not judged: Figma did not say whether a dev resource is attached in it", gap: true };
   if (state.hung) return HUNG;
-  let all; try { all = await RELINK.within(() => node.getDevResourcesAsync({ includeChildren: true }), ms); } catch (e) { if (!e || !e.late) throw e; if (RELINK.over()) return RELINK.LATE; state.hung = true; return HUNG; }
+  let all; try { all = await RELINK.within(() => node.getDevResourcesAsync({ includeChildren: true }), ms); } catch (e) { if (!e || !e.late) throw e; if (RELINK.over()) return { why: RELINK.LATE, gap: true }; state.hung = true; return HUNG; }
   const own = all.find((r) => !r.inheritedNodeId);
-  return own ? "a dev resource is attached in it (" + (own.name || own.url) + "), which would be lost" : null;
+  return own ? { why: "a dev resource is attached in it (" + (own.name || own.url) + "), which would be lost" } : null;
 }
-// Which components Figma's mark names → { candidates } | { why }. A component's own key names one, a set's its variants.
+// Which components Figma's mark names → { candidates } | { why, gap }, `gap` where Figma does not say. A component's own key names one, a set's its variants.
 function namedBy(info, official) {
-  if (!info || info.type !== "library" || !info.componentKey) return { why: info && info.type === "local" ? "detached from a component of this file, not of the official library" : "not judged: Figma does not say which component it was detached from" };
+  if (!info || info.type !== "library" || !info.componentKey) return { gap: !(info && info.type === "local"), why: info && info.type === "local" ? "detached from a component of this file, not of the official library" : "not judged: Figma does not say which component it was detached from" };
   const one = official.filter((o) => o.key === info.componentKey);
   const candidates = one.length ? one : official.filter((o) => o.set && o.set.key === info.componentKey);
   return candidates.length ? { candidates } : { why: "the official library publishes no component of the key it was detached from (" + info.componentKey + ")" };
@@ -288,24 +288,25 @@ async function relinkDetached(screen, official, opts) {
   try {
     for (const f of found) {
       const row = { key, layer: f.path, id: f.id, from: null, to: null };
-      const offer = (why, more) => book.offer(f, { ...row, why, ...more });
+      const offer = book.offering(f, row);
       if (!halted && RELINK.over()) halted = RELINK.LATE;
-      if (halted) { offer(halted); continue; }
+      if (halted) { offer(halted, true); continue; }
       let node = null, j = null;
       try {
         node = await held(() => figma.getNodeByIdAsync(f.id)).catch(() => null) || screen.findOne((x) => x.id === f.id);
-        if (!node) { offer("not judged: the layer can no longer be found"); continue; }
+        if (!node) { offer("not judged: the layer can no longer be found", true); continue; }
         row.from = node.name;
-        const { candidates, why } = namedBy(node.detachedInfo, official);
+        const named = namedBy(node.detachedInfo, official), { candidates } = named;
         if (candidates) row.to = candidates.length === 1 ? nameOf(candidates[0], candidates[0].set) : candidates[0].set.name;
-        let refused = why || refusedBy(node, found, targets, pinned);
-        if (!refused && write && !notes.ids) refused = "whether a comment is pinned to it is not known: comments " + notes.why;
+        const barred = candidates ? refusedBy(node, found, targets, pinned) : null;
+        let refused = !candidates ? named : barred ? { why: barred } : null;
+        if (!refused && write && !notes.ids) refused = { why: "whether a comment is pinned to it is not known: comments " + notes.why, gap: true };
         if (!refused) refused = await resourceOn(node, ms, resources);
-        if (refused) { if (refused === RELINK.LATE || resources.hung) row.to = null; offer(refused); continue; }
+        if (refused) { if (refused.why === RELINK.LATE || resources.hung) row.to = null; offer(refused.why, refused.gap); continue; }
         j = await judge(node, candidates);
       } catch (e) { j = { why: "not judged: " + said(e), unread: !!(e && e.late) }; }
       // (nothing known of one Figma left unread: its row asks nothing, so an answer given stands)
-      if (!j.options) { if (j.unread) row.to = null; offer(j.why); continue; }
+      if (!j.options) { if (j.unread) row.to = null; offer(j.why, true); continue; }
       const { was, options, exact } = j, one = options.length === 1 ? options[0] : null;
       if (exact) row.to = exact.name;
       else if (one) Object.assign(row, { take: one.key }, saidOf(one.j));
@@ -329,10 +330,10 @@ async function relinkDetached(screen, official, opts) {
         parent = node.parent; order = parent.children.map((c) => c.id).join(); fixed = parent.numberOfFixedChildren;
         now = await made(page, node, chosen.component);
         changed = lossesOf(was.whole, wholeOf(node, await sideOf(parent))).length > 0;
-      } catch (e) { offer("not judged: " + said(e)); continue; }
-      if (RELINK.over()) { halted = RELINK.LATE; offer(halted); continue; }
-      if (changed) { offer(RELINK.MOVED); continue; }
-      try { const got = swap(node, now, was, chosen.j.after, placedAs(parent, was.look, chosen.j.after.look)); miss = got.why ? got : null; } catch (e) { miss = { why: said(e), gone: !!node.removed }; }
+      } catch (e) { offer("not judged: " + said(e), true); continue; }
+      if (RELINK.over()) { halted = RELINK.LATE; offer(halted, true); continue; }
+      if (changed) { offer(RELINK.MOVED, true); continue; }
+      try { const got = swap(node, now, was, chosen.j.after, placedAs(parent, was.look, chosen.j.after.look)); miss = got.why ? got : null; } catch (e) { miss = { why: said(e), unread: !!(e && e.late), gone: !!node.removed }; }
       if (!miss) { book.done(f, taken); any = true; continue; }
       // (undone in the same breath, the frame shown before anything else can fail)
       let back = false;
@@ -346,7 +347,7 @@ async function relinkDetached(screen, official, opts) {
       if (!back) any = true;
       const why = row.layer + ": not the same once " + (miss.gone ? "the frame was gone" : "replaced") + " (" + miss.why + ")" + (back ? ", the frame left as it was" : ", and not back as it was");
       end.left = { key, why }; end.restored = back; if (!back) end.stop = true;
-      offer(why); halted = "not reached: the write of another frame on this screen missed";
+      offer(why, !!miss.unread); halted = "not reached: the write of another frame on this screen missed";
     }
   } finally {
     if (page) { try { page.remove(); } catch (e) { await held(() => W.sweep()).catch((err) => { end.left = end.left || { key, why: "its throwaway page was left: " + said(err) }; }); } }

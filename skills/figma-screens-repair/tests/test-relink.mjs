@@ -180,6 +180,7 @@ const pad = (id, v = 40, o = {}) => F('FRAME', 'Box ' + id, id, { layoutMode: 'V
   fig.getNodeByIdAsync = async (id) => (id === '1:3' ? null : get(id)); screen.findOne = function (p) { const x = find.call(this, p); return x && x.id === '1:3' ? null : x; };
   const d = await L.relinkScreen(screen, candidates, {});
   ok('a layer that can no longer be found is offered, saying so', d.bound.length === 1 && d.offered.length === 1 && d.offered[0].id === '1:3' && /no longer be found/.test(d.offered[0].why), JSON.stringify(d));
+  ok('…and is a gap of the run', d.unstated.gaps.length === 1 && d.unstated.gaps[0].at === '1:3' && d.unstated.gaps[0].why === d.offered[0].why, JSON.stringify(d.unstated));
   const near = home(F('FRAME', 'Line', '1:2', { fills: [], strokes: [{ ...solid, color: { r: 0.9345, g: 0.9345, b: 0.9345 } }] })), n1 = await near.L.relinkScreen(near.screen, candidates, { write: true });
   const noise = home(F('FRAME', 'Line', '1:2', { fills: [], strokes: [{ ...solid, color: { r: 0.93333, g: 0.93334, b: 0.93333 } }] })), n2 = await noise.L.relinkScreen(noise.screen, candidates, { write: true });
   ok('a colour a fraction of a step away is another colour; float noise is not', n1.bound.length === 0 && n1.offered.length === 1 && n2.bound.length === 1, JSON.stringify([n1, n2]));

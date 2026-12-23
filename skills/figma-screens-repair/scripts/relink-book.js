@@ -3,9 +3,10 @@
 // relink-foreign.js and relink-detached.js. Every layer the finder names for a step ends as one row, done or offered with a why, whatever
 // happens on the way: a miss, a hang, the call's deadline, a throw.
 //   account(screen, key, name, named, work) → { id, screen, [name]: [row], offered: [row], ...what `work` returns }
-//     `named` the finder's findings; `work(book)` settles each with book.done(finding, row) or book.offer(finding, row),
-//     the last word standing; one it never settled is offered, with why
-//   importer(load, ms, what) → get(key) → { value } | { why, hung? }: each key loaded once, held to `ms` and the call's
+//     `named` the finder's findings; `work(book)` settles each with book.done(finding, row) or book.offer(finding, row, gap) or book.offering(finding, row)(why, gap),
+//     the last word standing; one it never settled is offered, with why. `gap`, true where the offer is made because something
+//     could not be read or reached, or the words of it where they are not the row's `why`: listed in `unstated`, never in the row
+//   importer(load, ms, what) → get(key) → { value } | { why, gap: true, hung? }: each key loaded once, held to `ms` and the call's
 //     time; the first that hangs is the last waited for (figma-fact:import-variable-hangs-without-library)
 //   finds(find) → the finder's findings, held to the call's time: a layer that never answers throws LATE, so the screen is
 //     one row to run again and the rows before it are kept (report 3357aa0a). With no deadline set nothing holds it
@@ -27,7 +28,6 @@
 const SPARE_MS = 10000;
 const LATE = "not reached in the call's time: run again";
 // (a person edits while a run judges: what was judged is read again right before its write, and offered where it moved)
-const UNREAD = /not judged: |not reached|could not be imported/;
 const MOVED = "not judged: changed while it was being judged, run again";
 const said = (e) => String((e && e.message) || e).slice(0, 160);
 // (the deadline the service gives a run, less the time to tidy up, as screens-walk.js overTime takes it)
@@ -53,15 +53,15 @@ function importer(load, ms, what) {
   let hung = false;
   return async (key) => {
     if (kept.has(key)) return kept.get(key);
-    if (hung) return { why: HUNG, hung: true };
+    if (hung) return { why: HUNG, gap: true, hung: true };
     const wait = Math.min(ms, timeLeft());
-    if (wait <= 0) return { why: LATE };
+    if (wait <= 0) return { why: LATE, gap: true };
     let got;
-    try { const value = await within(() => load(key), wait); got = value ? { value } : { why: "could not be imported: nothing came back" }; }
+    try { const value = await within(() => load(key), wait); got = value ? { value } : { why: "could not be imported: nothing came back", gap: true }; }
     catch (e) {
       // (cut short by the call's own time, nothing is known of the library)
-      if (e && e.late) { if (wait < ms) return { why: LATE }; hung = true; return { why: HUNG, hung: true }; }
-      got = { why: "could not be imported: " + said(e) };
+      if (e && e.late) { if (wait < ms) return { why: LATE, gap: true }; hung = true; return { why: HUNG, gap: true, hung: true }; }
+      got = { why: "could not be imported: " + said(e), gap: true };
     }
     kept.set(key, got);
     return got;
@@ -70,13 +70,15 @@ function importer(load, ms, what) {
 
 async function account(screen, key, name, named, work) {
   const settled = new Map();
-  const book = { done: (f, row) => settled.set(f, { done: true, row }), offer: (f, row) => settled.set(f, { done: false, row }) };
+  const book = { done: (f, row) => settled.set(f, { done: true, row }), offer: (f, row, gap) => settled.set(f, { done: false, row, gap }) };
+  // (one finding's own offer: each why goes on the row it was made with)
+  book.offering = (f, row) => (why, gap = false) => book.offer(f, { ...row, why }, gap);
   let end, why = "not reached: the step ended before it";
   try { end = await work(book); } catch (e) { why = "not judged: " + said(e); end = { left: { key, why } }; }
-  const rows = named.map((f) => settled.get(f) || { done: false, row: { key, layer: f.path, id: f.id, ...(f.prop && { field: f.prop }), ...(["variable", "text style"].includes(f.what) && { what: f.what }), ...(f.what === "text style" && { field: f.what }), why } });
-  const offered = rows.filter((r) => !r.done).map((r) => r.row);
+  const rows = named.map((f) => settled.get(f) || { done: false, gap: true, row: { key, layer: f.path, id: f.id, ...(f.prop && { field: f.prop }), ...(["variable", "text style"].includes(f.what) && { what: f.what }), ...(f.what === "text style" && { field: f.what }), why } });
+  const open = rows.filter((r) => !r.done), offered = open.map((r) => r.row);
   // (an offer the person picks from is no gap; one made because something could not be read or reached is)
-  const gaps = offered.map((r) => ({ at: r.id, kind: r.field || r.what || "layer", why: [r.why, r.refused].find((w) => UNREAD.test(w || "")) })).filter((g) => g.why);
+  const gaps = open.filter((r) => r.gap).map(({ row: r, gap }) => ({ at: r.id, kind: r.field || r.what || "layer", why: gap === true ? r.why : gap }));
   return { id: screen.id, screen: screen.name, [name]: rows.filter((r) => r.done).map((r) => r.row), offered, unstated: { gaps, assisted: {} }, ...end };
 }
 

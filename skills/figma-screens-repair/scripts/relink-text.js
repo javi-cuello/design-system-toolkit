@@ -99,7 +99,7 @@ const markOf = (style) => PROPS.map((p) => canon(style[p])).join("; ");
 // (what a missed write's rows say. One Figma never answered may still land after its put back, so the run stops there)
 function missed(key, plan, done, e) {
   const late = !!(e && e.late), back = !late && done.every(held), why = RELINK.said(e), last = done[done.length - 1];
-  for (const p of plan) p.offer(!done.includes(p) ? "not reached: a write on this screen missed (" + why + ")" : why + (!held(p) ? ", and not back as it was" : late && p === last ? ", put back, though the write may still land" : ", put back"));
+  for (const p of plan) p.offer(!done.includes(p) ? "not reached: a write on this screen missed (" + why + ")" : why + (!held(p) ? ", and not back as it was" : late && p === last ? ", put back, though the write may still land" : ", put back"), !done.includes(p) || late);
   return { left: { key, why }, restored: back, ...(back ? {} : { stop: true }) };
 }
 
@@ -110,10 +110,10 @@ async function relinkTexts(screen, styles, opts) {
     const plan = [], end = {}, imported = RELINK.importer((k) => figma.importStyleByKeyAsync(k), ms, "text style");
     for (const f of found) {
       const row = { key, layer: f.path, id: f.id }; let look = null;
-      const offer = (why, candidates = []) => book.offer(f, { ...row, to: null, why, ...(look && { look }), candidates });
-      if (RELINK.over()) { offer(RELINK.LATE); continue; }
+      const offer = (why, candidates = [], gap = false) => book.offer(f, { ...row, to: null, why, ...(look && { look }), candidates }, gap);
+      if (RELINK.over()) { offer(RELINK.LATE, [], true); continue; }
       const node = await RELINK.held(() => figma.getNodeByIdAsync(f.id), ms).catch(() => null) || screen.findOne((x) => x.id === f.id);
-      if (!node) { offer("its layer can no longer be found"); continue; }
+      if (!node) { offer("its layer can no longer be found", [], true); continue; }
       const parts = PROPS.filter((p) => isMixed(node[p]));
       if (parts.length) { offer("styled in parts (" + parts.join(", ") + ")"); continue; }
       const some = partBound(node);
@@ -122,7 +122,7 @@ async function relinkTexts(screen, styles, opts) {
       const features = look.more.openTypeFeatures, bound = look.bound, tied = Object.keys(bound);
       // (the snapshot narrows: exact family, weight and size, as a number to float noise)
       const near = styles.filter((s) => node.fontName && s.family === node.fontName.family && s.weight === node.fontName.style && num(s.size) !== null && num(s.size) === num(node.fontSize));
-      const exact = [], unjudged = [], losing = []; let failed = null;
+      const exact = [], unjudged = [], losing = []; let failed = null, gap = false;
       for (const s of near) {
         const got = await imported(s.key);
         if (got.hung) end.left = { key, why: got.why };
@@ -131,7 +131,7 @@ async function relinkTexts(screen, styles, opts) {
         if (v !== "differs" && !keeps(got.value, bound)) losing.push(s.name); else if (v === "same" && !features) exact.push({ s, style: got.value }); else if (v !== "differs") unjudged.push({ s, style: got.value });
       }
       const names = exact.concat(unjudged).map((x) => x.s.name);
-      if (failed) { offer(failed, near.map((s) => s.name)); continue; }
+      if (failed) { offer(failed, near.map((s) => s.name), true); continue; }
       // (what the person said comes first: "keep" holds even where a style now matches)
       const open = exact.length !== 1 || unjudged.length > 0, pick = RELINK.pickOf(opts && opts.picks, "screen-text", { ...row, to: null, look });
       const none = tied.length ? "bound to a variable (" + tied.join(", ") + "), which " + (losing.length ? "the text style would replace" : "no text style of its look binds the same") : "no text style has every property of this text";
@@ -142,14 +142,14 @@ async function relinkTexts(screen, styles, opts) {
         const s = styles.find((x) => x.key === pick.take), got = s ? await imported(s.key) : { why: "the picked text style is not in the library" };
         if (got.hung) end.left = { key, why: got.why };
         // (a binding the style does not hold would be lost to it, and a put back cannot name it again)
-        if (!got.value) row.refused = got.why; else if (!keeps(got.value, bound)) row.refused = "the picked style would replace what the text is bound to"; else if (features) row.refused = "the picked style may take off its OpenType features (" + features + "): applied by hand"; else chosen = { s, style: got.value };
+        if (!got.value) { row.refused = got.why; if (got.gap) gap = got.why; } else if (!keeps(got.value, bound)) row.refused = "the picked style would replace what the text is bound to"; else if (features) row.refused = "the picked style may take off its OpenType features (" + features + "): applied by hand"; else chosen = { s, style: got.value };
       }
-      if (!chosen && (open || pick)) { offer(!names.length ? none : !unjudged.length ? exact.length + (exact.length > 1 ? " text styles match" : " text style matches") : features ? "not judged: its OpenType features (" + features + ") may be lost: Figma does not say which a text style holds" : "not judged: a property of the style or the text cannot be read", names.length ? names : losing); continue; }
+      if (!chosen && (open || pick)) { offer(!names.length ? none : !unjudged.length ? exact.length + (exact.length > 1 ? " text styles match" : " text style matches") : features ? "not judged: its OpenType features (" + features + ") may be lost: Figma does not say which a text style holds" : "not judged: a property of the style or the text cannot be read", names.length ? names : losing, unjudged.length > 0 || gap); continue; }
       // (its fonts now, so a missing one leaves this text alone and no other)
       const to = chosen || exact[0], font = (chosen ? to.style : node).fontName;
       try { await RELINK.held(() => loadFonts(node, to.style), ms); }
-      catch (e) { offer("its font " + font.family + " " + font.style + " could not be loaded: " + RELINK.said(e), names); continue; }
-      const p = { f, node, saw, style: to.style, picked: !!chosen, row: { ...row, to: to.s.name, take: to.s.key, mark: markOf(to.style), ...(chosen && { pick: to.s.name }) }, offer: (why) => offer(why, names) };
+      catch (e) { offer("its font " + font.family + " " + font.style + " could not be loaded: " + RELINK.said(e), names, true); continue; }
+      const p = { f, node, saw, style: to.style, picked: !!chosen, row: { ...row, to: to.s.name, take: to.s.key, mark: markOf(to.style), ...(chosen && { pick: to.s.name }) }, offer: (why, unread) => offer(why, names, unread) };
       const unseen = RELINK.unlisted(opts, "screen-text", p.row); if (unseen) { offer(unseen, names); continue; }
       plan.push(p); if (!write) book.done(f, p.row);
     }
@@ -159,8 +159,8 @@ async function relinkTexts(screen, styles, opts) {
     const done = [];
     try {
       for (const p of plan) {
-        if (RELINK.over()) { p.offer(RELINK.LATE); continue; }
-        if (!unmoved(p.node, p.saw)) { p.offer(RELINK.MOVED); continue; }
+        if (RELINK.over()) { p.offer(RELINK.LATE, true); continue; }
+        if (!unmoved(p.node, p.saw)) { p.offer(RELINK.MOVED, true); continue; }
         p.was = stateOf(p.node);
         done.push(p);
         await RELINK.held(() => p.node.setTextStyleIdAsync(p.style.id), ms);
@@ -183,15 +183,15 @@ async function relinkForeignStyles(screen, styles, opts) {
   return RELINK.account(screen, key, "restyled", found, async (book) => {
     const plan = [], end = {}, imported = RELINK.importer((k) => figma.importStyleByKeyAsync(k), ms, "text style");
     for (const f of found) {
-      const row = { key, layer: f.path, id: f.id, what: "text style", field: "text style", from: f.name, to: null }, offer = (why, more) => book.offer(f, { ...row, why, ...more });
-      if (RELINK.over()) { offer(RELINK.LATE); continue; }
+      const row = { key, layer: f.path, id: f.id, what: "text style", field: "text style", from: f.name, to: null }, offer = book.offering(f, row);
+      if (RELINK.over()) { offer(RELINK.LATE, true); continue; }
       const node = await RELINK.held(() => figma.getNodeByIdAsync(f.id), ms).catch(() => null) || screen.findOne((x) => x.id === f.id);
-      if (!node) { offer("its layer can no longer be found"); continue; }
+      if (!node) { offer("its layer can no longer be found", true); continue; }
       if (RELINK.kept(picks, "screen-foreign", row)) { offer(RELINK.KEPT); continue; }
       const parts = isMixed(node.textStyleId) ? ["textStyleId"] : PROPS.filter((p) => isMixed(node[p]));
       if (parts.length || partBound(node).length) { offer("styled in parts: swapped by hand"); continue; }
       const old = await RELINK.held(() => figma.getStyleByIdAsync(node.textStyleId), ms).catch(() => null);
-      if (!old) { offer("not judged: its text style cannot be read"); continue; }
+      if (!old) { offer("not judged: its text style cannot be read", true); continue; }
       row.look = lookOf(node); const saw = stateOf(node);
       // (what the text binds beyond its style's own: a new style would take it off, and a put back could not name it again)
       const theirs = boundOf(old), extra = Object.keys(row.look.bound).filter((p) => JSON.stringify(row.look.bound[p]) !== JSON.stringify(theirs[p])), features = row.look.more.openTypeFeatures, lost = [...extra.map((p) => "the variable on " + p), ...(features ? ["its OpenType features (" + features + "), which Figma does not say a style holds"] : [])];
@@ -203,17 +203,20 @@ async function relinkForeignStyles(screen, styles, opts) {
       }
       if (judged.length === 1) row.to = judged[0].s.name;
       const asked = { candidates: judged.map((j) => j.say) }, pick = RELINK.pickOf(picks, "screen-foreign", { ...row, ...asked });
+      const ask = book.offering(f, { ...row, ...asked });
       let to = judged.length === 1 && judged[0].same ? judged[0] : null;
+      // (one style of the name, and what stops it is not known: the import, a property nobody can compare, or only features Figma does not say a style holds)
+      let gap = judged.length === 1 && (!judged[0].style || (lost.length ? !extra.length : judged[0].v !== "differs"));
       const why = !judged.length ? "no text style of that name" : judged.length > 1 ? judged.length + " text styles have that name" : judged[0].say.why || (lost.length ? "the text style " + (extra.length ? "would" : "may") + " replace " + lost.join(", ") : judged[0].v === "differs" ? "the text style of that name looks different" : "not judged: the text or the style of that name shows a property that cannot be compared");
       if (pick) {
         const s = styles.find((x) => x.key === pick.take), got = pick.stale ? { why: pick.stale } : lost.length ? { why: extra.length ? "the picked style would replace what the text is bound to" : "the picked style may take off " + lost[0] } : s ? await imported(s.key) : { why: "the picked text style is not in the library" };
         if (got.hung) end.left = { key, why: got.why };
-        to = got.value ? { s, style: got.value } : null; if (!to) row.refused = got.why;
+        to = got.value ? { s, style: got.value } : null; if (!to) { row.refused = got.why; if (got.gap) gap = gap || got.why; }
       }
-      if (!to) { offer(why, asked); continue; }
-      try { await RELINK.held(() => loadFonts(node, to.style), ms); } catch (e) { offer("a font could not be loaded: " + RELINK.said(e), asked); continue; }
-      const p = { f, node, saw, old, style: to.style, picked: judge(node, to.style) !== "same", row: { ...row, to: to.s.name, take: to.s.key, mark: markOf(to.style), ...(pick && { pick: to.s.name }) }, offer: (w) => offer(w, asked) };
-      const unseen = RELINK.unlisted(opts, "screen-foreign", p.row); if (unseen) { offer(unseen, asked); continue; }
+      if (!to) { ask(why, gap); continue; }
+      try { await RELINK.held(() => loadFonts(node, to.style), ms); } catch (e) { ask("a font could not be loaded: " + RELINK.said(e), true); continue; }
+      const p = { f, node, saw, old, style: to.style, picked: judge(node, to.style) !== "same", row: { ...row, to: to.s.name, take: to.s.key, mark: markOf(to.style), ...(pick && { pick: to.s.name }) }, offer: ask };
+      const unseen = RELINK.unlisted(opts, "screen-foreign", p.row); if (unseen) { ask(unseen); continue; }
       plan.push(p); if (!write) book.done(f, p.row);
     }
     if (!write) return { ...end, dry: true };
@@ -221,8 +224,8 @@ async function relinkForeignStyles(screen, styles, opts) {
     const done = [];
     try {
       for (const p of plan) {
-        if (RELINK.over()) { p.offer(RELINK.LATE); continue; }
-        if (!unmoved(p.node, p.saw)) { p.offer(RELINK.MOVED); continue; }
+        if (RELINK.over()) { p.offer(RELINK.LATE, true); continue; }
+        if (!unmoved(p.node, p.saw)) { p.offer(RELINK.MOVED, true); continue; }
         p.was = stateOf(p.node);
         done.push(p);
         await RELINK.held(() => p.node.setTextStyleIdAsync(p.style.id), ms);

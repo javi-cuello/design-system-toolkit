@@ -107,7 +107,7 @@ function benchOf(screen, opts, key, end) {
     if (!got.value) return got;
     // (matched in the collection's default mode: a layer that shows another mode of it is offered, never bound)
     const coll = await collOf(got.value.variableCollectionId);
-    if (!coll) return { why: "not judged: the variable's collection cannot be read" };
+    if (!coll) return { why: "not judged: the variable's collection cannot be read", gap: true };
     const shown = node.resolvedVariableModes ? node.resolvedVariableModes[coll.id] : undefined;
     return shown && shown !== coll.defaultModeId ? { why: "the layer shows another mode of " + coll.name } : got;
   };
@@ -123,10 +123,10 @@ async function relinkScreen(screen, candidates, opts) {
     const plan = [], end = {};
     const { otherModes, usable } = benchOf(screen, opts, key, end);
     for (const f of found) {
-      const row = { key, layer: f.path, id: f.id, field: f.prop, value: null }, offer = (why, candidates = []) => book.offer(f, { ...row, why, candidates });
-      if (RELINK.over()) { offer(RELINK.LATE); continue; }
+      const row = { key, layer: f.path, id: f.id, field: f.prop, value: null }, offer = (why, candidates = [], gap = false) => book.offer(f, { ...row, why, candidates }, gap);
+      if (RELINK.over()) { offer(RELINK.LATE, [], true); continue; }
       const node = await read(() => figma.getNodeByIdAsync(f.id)) || screen.findOne((x) => x.id === f.id);
-      if (!node) { offer("its layer can no longer be found"); continue; }
+      if (!node) { offer("its layer can no longer be found", [], true); continue; }
       const { v, scope, matches } = matchesOf(node, f.prop, candidates), names = matches.map((c) => c.name);
       if (v) Object.assign(row, { type: v.type, value: v.value, scope });
       const modes = await otherModes(node); if (modes.length) row.modes = modes;
@@ -134,10 +134,10 @@ async function relinkScreen(screen, candidates, opts) {
       const one = matches.length === 1 ? matches[0] : null, pick = RELINK.pickOf(opts && opts.picks, "screen-unbound", row);
       if (RELINK.kept(opts && opts.picks, "screen-unbound", row)) { offer(RELINK.KEPT, names); continue; }
       const chosen = pick && pick.take ? candidates.find((c) => c.key === pick.take && v && c.type === v.type && fits(c, scope)) : null;
-      const to = chosen || (pick ? null : one), got = to ? await usable(to, node) : { why: !v ? "not judged: its value cannot be read" : !scope ? "no variable kind fits this field" : matches.length > 1 ? matches.length + " variables fit" : one ? "1 variable fits" : "no variable has this value and scope" };
+      const to = chosen || (pick ? null : one), got = to ? await usable(to, node) : { gap: !v, why: !v ? "not judged: its value cannot be read" : !scope ? "no variable kind fits this field" : matches.length > 1 ? matches.length + " variables fit" : one ? "1 variable fits" : "no variable has this value and scope" };
       if (pick && !(chosen && got.value)) row.refused = pick.stale || (chosen ? got.why : "the picked variable is not in the library, or no longer fits this field");
-      const again = (why) => offer(chosen ? "the pick was not applied: " + why : why, names);
-      if (!got.value) { again(got.why); continue; }
+      const again = (why, gap) => offer(chosen ? "the pick was not applied: " + why : why, names, gap);
+      if (!got.value) { again(got.why, got.gap); continue; }
       const want = !chosen ? v : v.type === "FLOAT" ? { value: chosen.value } : { channels: channelsOf(chosen.value) };
       const p = { f, node, v, want, prop: f.prop, variable: got.value, row: { ...row, to: to.name, collection: to.collection, take: to.key, mark: markOf(to.value), ...(chosen && { pick: to.name }) }, offer: again };
       const unseen = RELINK.unlisted(opts, "screen-unbound", p.row); if (unseen) { offer(unseen, names); continue; }
@@ -149,8 +149,8 @@ async function relinkScreen(screen, candidates, opts) {
     const done = [];
     try {
       for (const p of plan) {
-        if (RELINK.over()) { p.offer(RELINK.LATE); continue; }
-        if (boundTo(p.node, p.v, p.prop) || !still(valueOf(p.node, p.prop), p.v)) { p.offer(RELINK.MOVED); continue; }
+        if (RELINK.over()) { p.offer(RELINK.LATE, true); continue; }
+        if (boundTo(p.node, p.v, p.prop) || !still(valueOf(p.node, p.prop), p.v)) { p.offer(RELINK.MOVED, true); continue; }
         p.was = p.v.paints ? p.node[p.v.paints].slice() : p.node[p.prop];
         done.push(p);
         await bind(p.node, p.v, p.prop, p.variable);
@@ -162,7 +162,7 @@ async function relinkScreen(screen, candidates, opts) {
       for (const p of done.slice().reverse()) { try { if (p.v.paints) p.node[p.v.paints] = p.was; else { p.node.setBoundVariable(p.prop, null); p.node[p.prop] = p.was; } } catch (err) { /* read below */ } }
       const held = (p) => { try { return !boundTo(p.node, p.v, p.prop) && still(valueOf(p.node, p.prop), p.v); } catch (err) { return false; } };
       const back = done.every(held), why = RELINK.said(e);
-      for (const p of plan) p.offer(!done.includes(p) ? "not reached: a write on this screen missed (" + why + ")" : why + (held(p) ? ", put back" : ", and not back as it was"));
+      for (const p of plan) p.offer(!done.includes(p) ? "not reached: a write on this screen missed (" + why + ")" : why + (held(p) ? ", put back" : ", and not back as it was"), !done.includes(p) || !!(e && e.late));
       return { left: { key, why }, restored: back, ...(back ? {} : { stop: true }) };
     }
     return { ...end, written: done.length > 0 };
@@ -212,10 +212,10 @@ async function relinkForeignVariables(screen, candidates, opts) {
     const { variableOf, otherModes, usable } = benchOf(screen, opts, key, end);
     const byId = async (id) => { if (!met.has(id)) met.set(id, await read(() => figma.variables.getVariableByIdAsync(id))); return met.get(id); };
     for (const f of found) {
-      const row = { key, layer: f.path, id: f.id, what: "variable", from: f.name, to: null }, offer = (why, more) => book.offer(f, { ...row, why, ...more });
-      if (RELINK.over()) { offer(RELINK.LATE); continue; }
+      const row = { key, layer: f.path, id: f.id, what: "variable", from: f.name, to: null }, offer = book.offering(f, row);
+      if (RELINK.over()) { offer(RELINK.LATE, true); continue; }
       const node = await read(() => figma.getNodeByIdAsync(f.id)) || screen.findOne((x) => x.id === f.id);
-      if (!node) { offer("its layer can no longer be found"); continue; }
+      if (!node) { offer("its layer can no longer be found", true); continue; }
       // (two variables of one name on a layer are two findings: each takes its own, in the order the layer has them)
       const groups = new Map();
       for (const p of placesOf(node)) { const v = await byId(p.id); if (v && v.name === f.name && v.remote !== false && !ours.has(v.key)) groups.set(p.id, [...(groups.get(p.id) || []), p]); }
@@ -229,7 +229,7 @@ async function relinkForeignVariables(screen, candidates, opts) {
       if (!["FLOAT", "COLOR"].includes(old.resolvedType)) { offer("a " + String(old.resolvedType).toLowerCase() + " variable: the stored tokens hold numbers and colours only"); continue; }
       const scopes = [...new Set(places.map((p) => scopeOf(node, p.prop)))], coll = await read(() => figma.variables.getVariableCollectionByIdAsync(old.variableCollectionId));
       if (scopes.includes(null)) { offer("no variable kind fits this field"); continue; }
-      let was, had; try { was = resolved(old, node); had = places.map((p) => shownAt(node, p)); } catch (e) { offer("not judged: " + RELINK.said(e)); continue; }
+      let was, had; try { was = resolved(old, node); had = places.map((p) => shownAt(node, p)); } catch (e) { offer("not judged: " + RELINK.said(e), true); continue; }
       Object.assign(row, { type: old.resolvedType, value: was.value, scope: scopes.length > 1 ? scopes : scopes[0] });
       const modes = await otherModes(node); if (modes.length) row.modes = modes;
       const named = candidates.filter((c) => c.name === old.name && c.type === old.resolvedType && fits(c, scopes)), near = named.filter((c) => coll && c.collection === coll.name), options = near.length ? near : named;
@@ -237,22 +237,24 @@ async function relinkForeignVariables(screen, candidates, opts) {
       for (const c of options) {
         const got = await variableOf(c.key); if (got.hung) end.left = { key, why: got.why };
         let now = null, why = got.why; if (got.value) try { now = resolved(got.value, node); } catch (e) { why = "not judged: " + RELINK.said(e); }
-        judged.push({ c, variable: got.value, now, same: !!now && still(now, was), say: { name: c.name, key: c.key, collection: c.collection, ...(now ? { mark: String(now.value) } : { why }), ...(now && !still(now, was) && { differs: [{ field: "value", from: was.value, to: now.value }] }) } });
+        judged.push({ c, variable: got.value, now, unread: !now, same: !!now && still(now, was), say: { name: c.name, key: c.key, collection: c.collection, ...(now ? { mark: String(now.value) } : { why }), ...(now && !still(now, was) && { differs: [{ field: "value", from: was.value, to: now.value }] }) } });
       }
       if (judged.length === 1) row.to = judged[0].c.name;
       const asked = { candidates: judged.map((j) => j.say) }, pick = RELINK.pickOf(picks, "screen-foreign", { ...row, ...asked });
-      let to = judged.length === 1 && judged[0].same ? judged[0] : null, why = !judged.length ? "no variable of that name fits this field" : judged.length > 1 ? judged.length + " variables have that name" : judged[0].say.why || "the variable of that name shows another value here";
+      const ask = book.offering(f, { ...row, ...asked });
+      let to = judged.length === 1 && judged[0].same ? judged[0] : null, gap = judged.length === 1 && judged[0].unread, why = !judged.length ? "no variable of that name fits this field" : judged.length > 1 ? judged.length + " variables have that name" : judged[0].say.why || "the variable of that name shows another value here";
       if (pick) {
         to = judged.find((j) => j.c.key === pick.take && j.now) || null;
         const c = to ? null : candidates.find((x) => x.key === pick.take && x.type === old.resolvedType && fits(x, scopes)), got = c ? await usable(c, node) : null;
-        if (got && got.value) try { to = { c, variable: got.value, now: resolved(got.value, node) }; } catch (e) { got.why = "not judged: " + RELINK.said(e); }
+        if (got && got.value) try { to = { c, variable: got.value, now: resolved(got.value, node) }; } catch (e) { got.why = "not judged: " + RELINK.said(e); got.gap = true; }
+        if (!to && !pick.stale && got && got.gap) gap = gap || got.why;
         if (!to) row.refused = pick.stale || (got ? got.why : "the picked variable is not in the library, or no longer fits this field");
       }
-      if (!to) { offer(why, asked); continue; }
+      if (!to) { ask(why, gap); continue; }
       // (a text's own type fields are written with its font loaded)
-      if (node.type === "TEXT" && places.some((p) => TYPE_SCOPE[p.prop])) try { await RELINK.held(() => figma.loadFontAsync(node.fontName), ms); } catch (e) { offer("its font could not be loaded: " + RELINK.said(e), asked); continue; }
-      const p = { f, node, places, old, to, was: had, row: { ...row, to: to.c.name, collection: to.c.collection, take: to.c.key, mark: String(to.now.value), ...(pick && { pick: to.c.name }) }, offer: (w) => offer(w, asked), same: still(to.now, was) };
-      const unseen = RELINK.unlisted(opts, "screen-foreign", p.row); if (unseen) { offer(unseen, asked); continue; }
+      if (node.type === "TEXT" && places.some((p) => TYPE_SCOPE[p.prop])) try { await RELINK.held(() => figma.loadFontAsync(node.fontName), ms); } catch (e) { ask("its font could not be loaded: " + RELINK.said(e), true); continue; }
+      const p = { f, node, places, old, to, was: had, row: { ...row, to: to.c.name, collection: to.c.collection, take: to.c.key, mark: String(to.now.value), ...(pick && { pick: to.c.name }) }, offer: ask, same: still(to.now, was) };
+      const unseen = RELINK.unlisted(opts, "screen-foreign", p.row); if (unseen) { ask(unseen); continue; }
       plan.push(p); if (!write) book.done(f, p.row);
     }
     if (!write) return { ...end, dry: true };
@@ -264,8 +266,8 @@ async function relinkForeignVariables(screen, candidates, opts) {
     const now = (p) => p.places.every((x, i) => idAt(p.node, x) === p.to.variable.id && (p.same ? shownAt(p.node, x) === p.was[i] : x.paints ? still(valueOf(p.node, x.prop), p.to.now) : numberAt(p.node, x.prop) !== null && Math.abs(numberAt(p.node, x.prop) - p.to.now.value / (x.prop === "opacity" ? 100 : 1)) < 1e-4));
     try {
       for (const p of plan) {
-        if (RELINK.over()) { p.offer(RELINK.LATE); continue; }
-        if (!held(p)) { p.offer(RELINK.MOVED); continue; }
+        if (RELINK.over()) { p.offer(RELINK.LATE, true); continue; }
+        if (!held(p)) { p.offer(RELINK.MOVED, true); continue; }
         done.push(p);
         bindAll(p, p.to.variable);
         if (!now(p)) throw new Error(p.row.layer + " " + p.row.field + ": not bound as planned");
@@ -274,7 +276,7 @@ async function relinkForeignVariables(screen, candidates, opts) {
     } catch (e) {
       for (const p of done.slice().reverse()) { try { bindAll(p, p.old); } catch (err) { /* read below */ } }
       const back = done.every(held), why = RELINK.said(e);
-      for (const p of plan) p.offer(!done.includes(p) ? "not reached: a write on this screen missed (" + why + ")" : why + (held(p) ? ", put back" : ", and not back as it was"));
+      for (const p of plan) p.offer(!done.includes(p) ? "not reached: a write on this screen missed (" + why + ")" : why + (held(p) ? ", put back" : ", and not back as it was"), !done.includes(p) || !!(e && e.late));
       return { left: { key, why }, restored: back, ...(back ? {} : { stop: true }) };
     }
     return { ...end, written: done.length > 0 };

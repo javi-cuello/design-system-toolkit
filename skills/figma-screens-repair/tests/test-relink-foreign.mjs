@@ -192,6 +192,8 @@ const first = (r) => r.offered[0] || {};
   ok('a link on its words: offered', !link.swapped.length && link.offered.length === 1, JSON.stringify(link));
   const h = await go(hidden);
   ok('a hidden layer\'s words: offered, naming the layer', !h.swapped.length && /characters on Button \/ Hint, hidden/.test(first(h).why) && first(h).lost.length === 1, JSON.stringify(h));
+  const lost = await go((i) => { i.overrides = [{ id: 'I1:2;gone', overriddenFields: ['characters'] }]; });
+  ok('what the screen set on a layer nobody can find: offered, and a gap of the run', !lost.swapped.length && /cannot be found/.test(first(lost).why) && lost.unstated.gaps.length === 1 && lost.unstated.gaps[0].why === first(lost).why, JSON.stringify(lost));
   const proto = await go((i) => { i.reactions = [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'BACK' }] }]; });
   ok('a prototype link the swap keeps: swapped', proto.swapped.length === 1, JSON.stringify(proto));
   const cut = await go((i) => { i.reactions = [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'BACK' }] }]; i.onSwap = function () { this.reactions = []; }; });

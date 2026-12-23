@@ -194,6 +194,7 @@ const setup = (texts, lives, { hangs = false, wrote } = {}) => {
   const list = [snap('Body/Strong', 'k1'), { ...snap('Far', 'k2'), family: 'Gone', weight: 'Bold' }];
   const w = await L.relinkTexts(screen, list, { write: true });
   ok('a missing font leaves its own text, named, and the other styled', w.applied.length === 1 && a.textStyleId === 'S:k1' && w.offered.length === 1 && w.offered[0].id === '1:3' && /Gone Bold could not be loaded/.test(w.offered[0].why) && b.textStyleId === '', JSON.stringify(w));
+  ok('…and is a gap of the run, its font never read', JSON.stringify(w.unstated.gaps) === JSON.stringify([{ at: '1:3', kind: 'layer', why: w.offered[0].why }]), JSON.stringify(w.unstated));
 }
 {
   // (finding 8: each hung import was waited for)
@@ -209,6 +210,7 @@ const setup = (texts, lives, { hangs = false, wrote } = {}) => {
   const { screen, fig, L } = setup([textOf('1:2')], { k1: live('k1') }); fig.getNodeByIdAsync = async () => null; screen.findOne = () => null;
   const d = await L.relinkTexts(screen, [snap('Body/Strong', 'k1')], {});
   ok('a text that can no longer be found is offered, saying so', d.offered.length === 1 && /no longer be found/.test(d.offered[0].why), JSON.stringify(d));
+  ok('…and is a gap of the run', d.unstated.gaps.length === 1 && d.unstated.gaps[0].why === d.offered[0].why, JSON.stringify(d.unstated));
 }
 {
   // (read live 2026-12-22: Inter at weight 650 is still named Regular, beside its axes; the name alone thinned the text)

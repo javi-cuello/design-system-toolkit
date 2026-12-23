@@ -210,15 +210,15 @@ async function relinkForeign(screen, official, opts) {
     // (innermost first: a swap around a layer can give that layer another id)
     for (const f of [...found].reverse()) {
       const row = { key, layer: f.path, id: f.id, from: f.name, to: null };
-      const offer = (why, more) => book.offer(f, { ...row, why, ...more });
+      const offer = book.offering(f, row);
       if (!halted && RELINK.over()) halted = RELINK.LATE;
-      if (halted) { offer(halted); continue; }
+      if (halted) { offer(halted, true); continue; }
       let node = null, main = null;
       try {
         node = await held(() => figma.getNodeByIdAsync(f.id)).catch(() => null) || screen.findOne((x) => x.id === f.id);
         main = node ? await held(() => node.getMainComponentAsync()) : null;
       } catch (e) { main = null; }
-      if (!main) { offer("not judged: its component cannot be read"); continue; }
+      if (!main) { offer("not judged: its component cannot be read", true); continue; }
       row.from = nameOf(main, setOf(main));
       const { host, slot } = hostOf(node);
       if (!slot) { offer("nested inside another instance, not in a slot of it"); continue; }
@@ -227,7 +227,7 @@ async function relinkForeign(screen, official, opts) {
       let props, own, on;
       try { props = propsOf(node, main); own = ownOf(node, main); on = await setOn(node, main); } catch (e) { on = { why: "not judged: " + said(e) }; }
       if (one) row.to = nameOf(same[0], same[0].set);
-      if (on.why) { offer(on.why); continue; }
+      if (on.why) { offer(on.why, true); continue; }
       for (const o of options) {
         const got = RELINK.over() ? { why: RELINK.LATE } : await imported(o.key);
         if (got.hung) end.left = { key, why: got.why };
@@ -235,7 +235,7 @@ async function relinkForeign(screen, official, opts) {
         try { o.j = !got.value ? { why: got.why } : await judge(page || (page = W.throwaway()), host, node, got.value, props, own, on.set); } catch (e) { o.j = { why: "not judged: " + said(e) }; }
       }
       // (nothing known of one the library or the call's time left unread: its row asks nothing, so an answer given stands)
-      const unread = options.find((o) => o.unread); if (unread) { row.to = null; offer(unread.j.why); continue; }
+      const unread = options.find((o) => o.unread); if (unread) { row.to = null; offer(unread.j.why, true); continue; }
       const exact = one && !options[0].j.why && !options[0].j.all.length && !options[0].j.lost.length;
       if (one && !exact) { const { why, ...judged } = saidOf(options[0].j); Object.assign(row, why ? {} : { take: options[0].key }, judged); }
       if (!one) row.candidates = options.map((o) => ({ name: nameOf(o, o.set), key: o.key, ...(o.off && { off: o.off, unlike: o.unlike }), ...saidOf(o.j) }));
@@ -246,7 +246,8 @@ async function relinkForeign(screen, official, opts) {
       if (pick && pick.stale) row.refused = pick.stale;
       else if (pick && !chosen) row.refused = "the picked component is not one of those offered";
       else if (chosen && (chosen.j.why || chosen.j.lost.length)) row.refused = chosen.j.why || whyOf(chosen.j);
-      if (!chosen || row.refused) { offer(why); continue; }
+      // (a part tried and left without a verdict, the one of its name or the one picked: every `why` of a judge says so)
+      if (!chosen || row.refused) { offer(why, one && options[0].j.why ? true : chosen && chosen.j.why); continue; }
       const holds = RELINK.holds(opts && opts.picks, node); if (holds) { offer(holds); continue; }
       const j = chosen.j, component = chosen.component, name = nameOf(chosen, chosen.set), { candidates, ...rest } = row, taken = { ...rest, to: name, take: chosen.key, mark: "same", ...(!exact && { pick: name, ...saidOf(j) }) };
       const unseen = RELINK.unlisted(opts, "screen-foreign", taken); if (unseen) { offer(unseen); continue; }
@@ -254,9 +255,9 @@ async function relinkForeign(screen, official, opts) {
       // (someone may have edited it while it was judged: read again, the look last, and nothing waited for from there to the swap)
       try {
         const m = await held(() => node.getMainComponentAsync()), again = await setOn(node, main), now = await held(() => lookOf(host, node, own));
-        if (!m || m.id !== main.id || now.unread.length || differencesOf(j.before, now, true).length || text([again, propsOf(node, main), ownOf(node, main)]) !== text([on, props, own])) { offer(RELINK.MOVED); continue; }
-      } catch (e) { offer("not judged: " + said(e)); continue; }
-      if (RELINK.over()) { halted = RELINK.LATE; offer(halted); continue; }
+        if (!m || m.id !== main.id || now.unread.length || differencesOf(j.before, now, true).length || text([again, propsOf(node, main), ownOf(node, main)]) !== text([on, props, own])) { offer(RELINK.MOVED, true); continue; }
+      } catch (e) { offer("not judged: " + said(e), true); continue; }
+      if (RELINK.over()) { halted = RELINK.LATE; offer(halted, true); continue; }
       // (the write: the same swap, read back against what the clone showed after its own, and against what the screen set.
       // A miss is swapped back and ends the screen)
       try {
@@ -276,7 +277,7 @@ async function relinkForeign(screen, official, opts) {
         } catch (err) { back = false; } finally { tidy = false; }
         const missed = row.layer + ": " + said(e) + (back ? ", swapped back" : ", and not back as it was");
         end.left = { key, why: missed }; end.restored = back; if (!back) end.stop = any = true;
-        offer(missed); halted = "not reached: the write of another instance on this screen missed";
+        offer(missed, !!(e && e.late)); halted = "not reached: the write of another instance on this screen missed";
       }
     }
   } finally {

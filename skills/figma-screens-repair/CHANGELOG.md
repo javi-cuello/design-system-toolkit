@@ -1,5 +1,6 @@
 # Changelog — figma-screens-repair
 
+- 1.26.8 (2026-12-23): `unstated.gaps` is set by the step that could not read, never by the words of its message: a layer no longer found, a font that does not load, comments nobody could read are gaps now.
 - 1.26.7 (2026-12-23): a dry run's calls say they leave nothing in the file, which the bridge now asks of a read whose code can write.
 - 1.26.6 (2026-12-23): every call into the file says whether it reads or writes, a write as the one the person approved. The bridge refuses a call that says neither, and a write nobody asked for into a registered file.
 - 1.26.5 (2026-12-23): a write is refused, before anything starts or prints, in a file a project registers as a library or a docs file, and where the approval names no file. A dry run still reads any file.
