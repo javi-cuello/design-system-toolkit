@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { partsOf, controlOf, boundRoleOf, unsaidSettings, HOUSE, entryOf, disabledKey, settingsOfContract, pseudoClasses, combinations, pointerAt, isDrawing, MARKUP_BANNER as BANNER } from './to-code.mjs';
+import { partsOf, controlOf, boundRoleOf, unsaidSettings, HOUSE, entryOf, disabledKey, busyIn, settingsOfContract, pseudoClasses, combinations, pointerAt, isDrawing, MARKUP_BANNER as BANNER } from './to-code.mjs';
 import { typeOfValue, PARAGRAPH_BREAK } from './rules.mjs';
 import { openForeign, camel, placedOf, partName, swapIn, bareProp, argId, expand, swapsOf, variantDefaults, everyLayer, booleanRoles, ownLayerId, slotLayerName } from './layers.mjs';
 import { IDENT } from '../shared/prop-attr.mjs';
@@ -451,18 +451,6 @@ function misplacedIn(c, all, library) {
 /* Whether a layer, of `all` (everyLayer), sits inside a placed component the library holds. */
 const insidePlaced = (all, id, library) => { for (let up = (all[id] || {}).parent; up; up = (all[up] || {}).parent) if ((all[up] || {}).kind === 'instance' && placedOf(library, all[up])) return true; return false; };
 export const at = (c, id) => (c.anatomy || {})[id] || (c.variants || []).map((v) => (v.add || {})[id]).find(Boolean);
-// the values a busy state is, by the settings' busyStates, in any case or spacing, in any script (letters, their marks
-// and digits compared, in compatibility form, NFKC: a full-width name is its letters, and a mark that makes another
-// word, a vowel sign or a voicing mark, is kept): the control stays focusable and refuses the action
-// (knowledge/code/react.md, *The native element first*). A list, or one name, taken as a list of one; anything else is
-// refused by name
-const wordKey = (v) => String(v).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '');
-const busyIn = (settings) => {
-  const b = settings.busyStates ?? [];
-  if (typeof b !== 'string' && !Array.isArray(b)) throw new Error(`audit-settings variants.busyStates is ${JSON.stringify(b)}: give a list of state names`);
-  const said = new Set((typeof b === 'string' ? [b] : b).map(wordKey).filter(Boolean));
-  return (v) => { const k = wordKey(v); return !!k && said.has(k); };
-};
 /* The elements a component's props reach: its native control (an option is a div in its role, boundRoleOf), a text
    entry's box and its input, else the box or span it is. A name any of them keeps is a clash. */
 export const elementsOf = (c) => {
@@ -543,7 +531,7 @@ export function argsOf(c, library = {}, lang = JS, settings = HOUSE) {
       // (a pointer state the settings give no pseudo-class is the product's to set, as the sheet keys it: to-code
       // condition's attribute, toParity's axis)
       const ps = pseudoClasses(settings), own = (p.values || []).filter((v) => !((p.pointer || []).includes(v) && ps[v]));
-      if (own.length > 1) out.push({ ...base, type: 'enum', values: own, default: p.default, attr: true, busy: own.filter(busyIn(settings)) });
+      if (own.length > 1) out.push({ ...base, type: 'enum', values: own, default: p.default, attr: true, busy: own.filter(busyIn(c, settings)) });
       continue;
     }
     if (entry && key === entry.flag) continue;

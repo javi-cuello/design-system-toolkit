@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { sheetAndGaps, paintReach, entrySample, heldOf, toCss, tokenNames, rulesOf, rulesAt, combinations, selfCheck, namer, condition, controlOf, buttonByName, unsaidSettings, HOUSE, nestedSelector, copySelector, copyPlace, drawn, paintsAny, partsOf, childrenOf, markupOrder, pointerModesOf, pointerNamesOf, figmaNameProperty, figmaModesProperty, entryOf, entryProps, selectorOf } from './to-code.mjs';
 import { declarations, outlineOf, borderBox } from './css.mjs';
 import { expand, openForeign } from './layers.mjs';
-import { toElement } from './to-markup.mjs';
+import { toElement, propsOf } from './to-markup.mjs';
 import { ELEMENT } from './site.mjs';
 import { fillCss, fillsFromCss, throughHooks, hookFrom, centreInset, centredInset } from './rules.mjs';
 import { STAND_IN, ok, passed, sheetRules, declaredAt, ruleAt, has, names, decl, clean } from './fixtures/to-code-cases.mjs';
@@ -115,8 +115,19 @@ ok('a name reads as a button in any spelling, and a radio, a group or a bar of b
     ok("the house's words for a hover, a busy state and the disabled axis are asked for where the library states none of them",
       asked(of2({})) === 'state-value props.state=hover,state-value props.state=loading,disabled-axis props.on' && /^State=Hover: .*the house's word.*:hover until/.test(unsaidSettings(of2({}))[0].why), JSON.stringify(unsaidSettings(of2({}))));
     ok('…and none is where it states them, the same words or not, or rules the value, for one component or for all',
-      asked(of2(all2)) === '' && asked(of2({ ...all2, busyStates: undefined, stateValues: { '*': { 'State=Loading': held2 } } })) === '' && asked(of2({ disabledAxis: 'Disabled', stateValues: { Knopf: { 'State=Hover': { ...held2, pseudo: ':hover' } }, '*': { 'State=Loading': held2 } } })) === '',
-      JSON.stringify([asked(of2(all2)), asked(of2({ ...all2, busyStates: undefined, stateValues: { '*': { 'State=Loading': held2 } } })), asked(of2({ disabledAxis: 'Disabled', stateValues: { Knopf: { 'State=Hover': { ...held2, pseudo: ':hover' } }, '*': { 'State=Loading': held2 } } }))]));
+      asked(of2(all2)) === '' && asked(of2({ disabledAxis: 'Disabled', pseudoClasses: HOUSE.pseudoClasses, stateValues: { '*': { 'State=Loading': held2 } } })) === '' && asked(of2({ disabledAxis: 'Disabled', stateValues: { Knopf: { 'State=Hover': { ...held2, pseudo: ':hover' } }, '*': { 'State=Loading': held2 } } })) === '',
+      JSON.stringify([asked(of2(all2)), asked(of2({ disabledAxis: 'Disabled', pseudoClasses: HOUSE.pseudoClasses, stateValues: { '*': { 'State=Loading': held2 } } })), asked(of2({ disabledAxis: 'Disabled', stateValues: { Knopf: { 'State=Hover': { ...held2, pseudo: ':hover' } }, '*': { 'State=Loading': held2 } } }))]));
+    // (a ruling wins over the house's word: a state ruled held is not busy because the house calls it so, and refuses no
+    // click; the library's own busyStates say it is, and with no ruling the house's word draws it, asked above)
+    const busyAt = (variants) => { const c = of2(variants); return propsOf(c, {}, undefined, P.contractSettings(c)).find((x) => x.key === 'state').busy.join(); };
+    ok("a state ruled held is not drawn busy by the house's word for it; one no ruling settles is, and one the library's own busyStates name",
+      busyAt({ stateValues: { '*': { 'State=Loading': held2 } } }) === '' && busyAt({ stateValues: { Knopf: { 'State=Loading': held2 } } }) === '' && busyAt({}) === 'loading' && busyAt({ busyStates: ['Loading'], stateValues: { '*': { 'State=Loading': held2 } } }) === 'loading',
+      JSON.stringify([busyAt({ stateValues: { '*': { 'State=Loading': held2 } } }), busyAt({}), busyAt({ busyStates: ['Loading'], stateValues: { '*': { 'State=Loading': held2 } } })]));
+    ok('a busy state is read one way by the markup and by what is asked: a full-width name is its letters in both',
+      busyAt({ ...all2, busyStates: ['ＬＯＡＤＩＮＧ'] }) === 'loading' && asked(of2({ ...all2, busyStates: ['ＬＯＡＤＩＮＧ'] })) === '', asked(of2({ ...all2, busyStates: ['ＬＯＡＤＩＮＧ'] })));
+    const offAt = (variants) => { const c = words('Knopf'); c.props.disabled = { type: 'boolean', default: false, figma: 'Disabled' }; delete c.props.on; c.variants = [{ when: { disabled: true }, set: { 'root.opacity': 0.4 } }]; P.recordSettings(c, own2({ pseudoClasses: all2.pseudoClasses, busyStates: all2.busyStates, ...variants })); return unsaidSettings(c); };
+    ok("a boolean drawn as the control's disabled by the house's word alone is asked for; one the library's own disabledAxis names, or rules none, is not",
+      offAt({}).map((u) => `${u.kind} ${u.at}`).join() === 'disabled-axis props.disabled' && /^Disabled: .*the house's word.*:disabled until/.test(offAt({})[0].why) && !offAt({ disabledAxis: 'Disabled' }).length && !offAt({ disabledAxis: null }).length, JSON.stringify(offAt({})));
     // the text entry by component name (2026-12-15: one library's search field is an <input>, its select field a <select>
     // whose empty first option is the placeholder): each stated is read (null, none, said), one left out is unsaid
     const entryNamed = (component) => ({ ...house.entry, component });

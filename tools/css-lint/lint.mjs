@@ -463,12 +463,20 @@ export const modifiedClicks = (source) => {
    spells a state as a class or an attribute, and on a custom element an ARIA
    or HTML name taken for a variant (`role="primary"`, `disabled`). */
 const ROLES = new Set('alert alertdialog application article banner button cell checkbox columnheader combobox complementary contentinfo definition dialog directory document feed figure form grid gridcell group heading img link list listbox listitem log main marquee math menu menubar menuitem menuitemcheckbox menuitemradio meter navigation none note option presentation progressbar radio radiogroup region row rowgroup rowheader scrollbar search searchbox separator slider spinbutton status switch tab table tablist tabpanel term textbox timer toolbar tooltip tree treegrid treeitem'.split(' '));
-/* (the words are the house's pointer states and the pseudo-classes that draw them, audit-settings `pseudoClasses`, as
-   themselves or as a participle, `hovered`; `held` the values a component's settings rule the product's to hold) */
-const POINTER = [...new Set(Object.entries(SETTINGS['audit-defaults'].variants.pseudoClasses).flatMap(([k, v]) => [slug(k), v.slice(1)]))].join('|');
-const AS_ATTRIBUTE = new RegExp(`\\[(?:data-)?state=["']?((?:${POINTER})(?:ed)?\\b[^"'\\]]*)|\\.is-(?:${POINTER})(?:ed)?\\b|--(?:${POINTER})(?:ed)\\b|--hover\\b`, 'g');
-export const stateAsAttribute = (css, held = []) => [...new Set(parse(css).rules.flatMap((r) => r.selector.split(',').map((s) => s.trim()))
-  .filter((s) => [...s.matchAll(AS_ATTRIBUTE)].some((m) => !m[1] || !held.includes(m[1]))))];
+/* (the words are the pointer states the settings draw and the pseudo-classes that draw them, `pseudoClasses`, as
+   themselves or as a participle, `hovered`: a component's own where its contract gives them, else the house's; `held` the
+   values its settings rule the product's to hold) */
+const HOUSE_STATES = SETTINGS['audit-defaults'].variants.pseudoClasses;
+const asAttribute = (states) => {
+  const own = [...new Set(Object.entries(states).flatMap(([k, v]) => [slug(k), v.slice(1)]))].filter(Boolean), words = own.map((w) => w.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')).join('|');
+  const end = '(?![\\p{L}\\p{M}\\p{N}_])';
+  return words ? new RegExp(`\\[(?:data-)?state=["']?((?:${words})(?:ed)?${end}[^"'\\]]*)|\\.is-(?:${words})(?:ed)?${end}|--(?:${words})(?:ed)${end}${own.includes('hover') ? `|--hover${end}` : ''}`, 'gu') : null;
+};
+export const stateAsAttribute = (css, held = [], states = HOUSE_STATES) => {
+  const re = asAttribute(states);
+  return !re ? [] : [...new Set(parse(css).rules.flatMap((r) => r.selector.split(',').map((s) => s.trim()))
+    .filter((s) => [...s.matchAll(re)].some((m) => !m[1] || !held.includes(m[1]))))];
+};
 export const variantCollisions = (source) => {
   const out = [];
   source.split('\n').forEach((line, i) => {

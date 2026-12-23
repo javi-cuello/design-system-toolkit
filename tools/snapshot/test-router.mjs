@@ -3036,6 +3036,13 @@ test('a state value ruled for the whole library ("*") is every component\'s that
   assert.deepStrictEqual([contract.heldStates(link), link.props.state.pointer, contract.contractSettings(link).pseudoClasses.Off], [[], ['hover', 'off'], ':active'], 'its own wins');
   // (an exact value, as Figma spells it: another spelling is another value, and one the component has not is not its)
   assert.deepStrictEqual([held(made('Tag', ['Enabled', 'OFF']), t), held(made('Card', ['Enabled', 'Hover']), t)], [[], []]);
+  // (what draws a value and what says it is ruled reach it by the one spelling: Hover ruled, a `hover` is neither drawn by
+  // the ruling nor said to be ruled, whichever settings it is recorded under; one whose contract keeps no spelling is
+  // spelled as a library drawn from it is, Hover)
+  const h = set({ '*': { 'State=Hover': { pseudo: ':active', source: src } } }), both = (c, s) => { const r = contract.recordSettings(c, s); return [contract.contractSettings(r).pseudoClasses.Hover, Object.keys(contract.ruledStates(r))]; };
+  const low = () => made('Tag', ['Enabled', 'hover']), bare = made('Chip'); delete bare.props.state.figmaValues;
+  assert.deepStrictEqual([both(made('Button'), h), both(low(), h), both(low(), contract.componentSettings(h, 'Tag')), both(bare, h)], [[':active', ['hover']], [':hover', []], [':hover', []], [':active', ['hover']]]);
+  assert.deepStrictEqual(contract.stateValuesRefused([[bare, h]]), []);
   const no = (every, cs = [made('Button')]) => contract.stateValuesRefused(cs.map((c) => [c, set({ '*': every })])).join('; ');
   assert.strictEqual(no({ 'State=Off': { pseudo: null, source: src } }), '');
   assert.match(no({ 'State=Off': { pseudo: null } }), /^\*, State=Off: says no source$/);

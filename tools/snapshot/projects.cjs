@@ -1300,7 +1300,7 @@ function storeLibraries(componentsDir, projectsDir) {
 const CARRIED = Symbol.for('toolkit.librarySettings');
 function recordSettings(c, settings) {
   if (!c || typeof c !== 'object' || !settings) return c;
-  const t = c[CARRIED] = componentSettings(settings, c.component);
+  const t = c[CARRIED] = componentSettings(settings, c.component, c);
   // (a component whose state values are ruled one by one: its pointer values are those its own settings draw)
   if (statesRuled(settings, c.component)) {
     const drawn = new Set((t.pointerStates || []).map(stateKey));
@@ -1314,7 +1314,9 @@ function recordSettings(c, settings) {
  * (a tile's "Hover (expanded)") gives its held half as `attribute`, the selector of what the product sets there
  * (`[aria-expanded="true"]`), and a source for each half. The library's settings with that component's rulings over its
  * `pseudoClasses` and `pointerStates`, the attributes as `stateAttributes`; the settings themselves where it has none.
- * `"*"` in a component's place is every component of the library, a component's own ruling of the value winning. */
+ * `"*"` in a component's place is every component of the library, a component's own ruling of the value winning.
+ * A ruling reaches a value spelled exactly as Figma spells it, and only there: `c`, the component's contract, says which
+ * it has, for what draws a value and what says it is ruled alike (stateRulings); with no contract to ask, every ruling. */
 const { slug: stateKey } = require('./spec.cjs');
 const statesRuled = (t, component) => {
   const all = (t && t.stateValues) || {}, of = (n) => (Object.prototype.hasOwnProperty.call(all, n) ? all[n] : null), own = of(component), every = of('*');
@@ -1323,34 +1325,42 @@ const statesRuled = (t, component) => {
   return { ...Object.fromEntries(Object.entries(every).filter(([k]) => !said.has(stateKey(k)))), ...own };
 };
 const valueRuled = (t, key) => (key.startsWith(`${t.stateAxis}=`) ? key.slice(t.stateAxis.length + 1) : null);
-const RULED = new WeakMap();
-function componentSettings(t, component) {
-  const own = statesRuled(t, component);
+/* The values of a contract's state axis as Figma spells them: its own `figmaValues`, else the word a library drawn from the
+   contract writes (layers.mjs figmaWord). */
+const spelled = (p) => (p.values || []).map((v, i) => (p.figmaValues || [])[i] ?? require('../component-contract/layers.mjs').figmaWord(v));
+const stateSpellings = (c) => new Set(Object.values((c && c.props) || {}).filter((p) => p && p.role === 'interaction').flatMap(spelled));
+/* A component's rulings by the value each reaches: [value, ruling]. */
+function stateRulings(t, component, c) {
+  const has = c && stateSpellings(c);
+  return Object.entries(statesRuled(t, component) || {}).map(([k, x]) => [valueRuled(t, k), x]).filter(([v]) => v !== null && (!has || has.has(v)));
+}
+// (the settings each component's were made from, so a contract is read under its library's, never over another reading)
+const RULED = new WeakMap(), MADE_FROM = new WeakMap();
+function componentSettings(given, component, c = null) {
+  const t = MADE_FROM.get(given) || given, own = statesRuled(t, component);
   if (own === null) return t;
   const wrong = rulingsRefused(component, own);
   if (wrong.length) throw stateValuesError(wrong);
-  const memo = RULED.get(t) || RULED.set(t, new Map()).get(t);
-  if (!memo.has(component)) {
+  const memo = RULED.get(t) || RULED.set(t, new Map()).get(t), reached = stateRulings(t, component, c), key = JSON.stringify([component, reached.map(([v]) => v)]);
+  if (!memo.has(key)) {
     const pseudo = { ...(t.pseudoClasses || {}) };
     let pointer = [...(t.pointerStates || [])];
     const attributes = {};
-    for (const [key, { pseudo: ps, attribute }] of Object.entries(own)) {
-      const v = valueRuled(t, key);
-      if (v === null) continue;
+    for (const [v, { pseudo: ps, attribute }] of reached) {
       for (const k of Object.keys(pseudo)) if (stateKey(k) === stateKey(v)) delete pseudo[k];
       pointer = pointer.filter((k) => stateKey(k) !== stateKey(v));
       if (ps) { pseudo[v] = ps; pointer.push(v); }
       if (attribute) attributes[v] = attribute;
     }
-    memo.set(component, { ...t, pseudoClasses: pseudo, pointerStates: pointer, ...(Object.keys(attributes).length && { stateAttributes: attributes }) });
+    const made = { ...t, pseudoClasses: pseudo, pointerStates: pointer, ...(Object.keys(attributes).length && { stateAttributes: attributes }) };
+    MADE_FROM.set(made, t);
+    memo.set(key, made);
   }
-  return memo.get(component);
+  return memo.get(key);
 }
-/* The state values a component's settings rule, as its contract spells them, each to its ruling: a `"*"` ruling reaches a
-   value spelled exactly as it is. */
-function ruledStates(c) {
-  const t = c && c[CARRIED], has = new Set(Object.values((c && c.props) || {}).filter((p) => p && p.role === 'interaction').flatMap((p) => p.figmaValues || p.values || []));
-  return Object.fromEntries(Object.entries(statesRuled(t, c && c.component) || {}).map(([k, x]) => [valueRuled(t, k), x]).filter(([v]) => v !== null && has.has(v)).map(([v, x]) => [stateKey(v), x]));
+/* The state values a component's settings rule, as its contract spells them, each to its ruling (stateRulings). */
+function ruledStates(c, t = c && c[CARRIED]) {
+  return Object.fromEntries(stateRulings(t, c && c.component, c || {}).map(([v, x]) => [stateKey(v), x]));
 }
 /* …and those of them ruled held, not pointed at (`pseudo` null): an attribute is their right spelling (css-lint
    stateAsAttribute). */
@@ -1387,13 +1397,13 @@ function stateValuesRefused(held) {
     for (const key of isObject(all['*']) ? Object.keys(all['*']) : []) {
       const v = valueRuled(t, key);
       if (v === null) out.add(`*, ${key}: names no value of the state axis${t.stateAxis ? `, ${t.stateAxis}` : ''}`);
-      else if (!held.some(([d, s]) => s && s.stateValues === all && Object.values(d.props || {}).some((q) => q && q.role === 'interaction' && (q.figmaValues || q.values || []).includes(v)))) out.add(`*, ${key}: no component of the design has such a value`);
+      else if (!held.some(([d, s]) => s && s.stateValues === all && stateSpellings(d).has(v))) out.add(`*, ${key}: no component of the design has such a value`);
     }
     const own = Object.prototype.hasOwnProperty.call(all, c.component) ? all[c.component] : null;
     for (const key of isObject(own) ? Object.keys(own) : []) {
       const at = `${c.component}, ${key}`, v = valueRuled(t, key), p = Object.values(c.props || {}).find((q) => q && q.role === 'interaction');
       if (v === null || !p) out.add(`${at}: names no value of its state axis${t.stateAxis ? `, ${t.stateAxis}` : ''}`);
-      else if (!(p.figmaValues || p.values || []).includes(v)) out.add(`${at}: the design has no such value (${(p.figmaValues || p.values || []).join(', ')})`);
+      else if (!spelled(p).includes(v)) out.add(`${at}: the design has no such value (${spelled(p).join(', ')})`);
     }
   }
   return [...out].sort();
@@ -1402,23 +1412,26 @@ const stateValuesError = (lines, field = 'stateValues') => Object.assign(new Err
 /* A store's stateValues held to its design, once, where its settings load (librarySettingsFor), so every reader is
    refused alike: each component's official contract (official.mjs: its own file where its library takes the contract as
    its source, else Figma's reading). A folder whose component the library no longer has is none (store.cjs goneFolders);
-   one whose contract does not read is its reader's to refuse, so only its name is known here. */
+   one whose contract does not read is its reader's to refuse, so only its name is known here. The contracts read, by
+   folder, are returned: the values each folder's rulings reach (componentSettings). */
 function holdStateValues(componentsDir, of, settingsOf) {
   // (the library's one map too: a word that is no pseudo-class makes a rule no browser matches, and the state is lost)
   const wrong = new Set(Object.values(of.ctx.libraries || {}).flatMap((l) => { const m = l.tokens && l.tokens.pseudoClasses; return m == null ? [] : !isObject(m) ? ['not an object, "<state>" to its pseudo-class'] : Object.entries(m).filter(([, x]) => !isPseudoClass(x)).map(([k, x]) => `${k}: ${JSON.stringify(x)} is not one pseudo-class CSS has and that takes no argument (":active")`); }));
   if (wrong.size) throw stateValuesError([...wrong].sort(), 'pseudoClasses');
-  if (!Object.values(of.ctx.libraries || {}).some((l) => l.tokens && l.tokens.stateValues != null)) return;
+  if (!Object.values(of.ctx.libraries || {}).some((l) => l.tokens && l.tokens.stateValues != null)) return new Map();
   const read = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
-  const gone = new Set(require('./store.cjs').goneFolders(of.paths).map((g) => g.folder)), held = [];
+  const gone = new Set(require('./store.cjs').goneFolders(of.paths).map((g) => g.folder)), held = [], byFolder = new Map();
   for (const d of fs.existsSync(componentsDir) ? fs.readdirSync(componentsDir).sort() : []) {
     const file = path.join(componentsDir, d, 'contract.json');
     if (gone.has(d) || !fs.existsSync(file)) continue;
     const c = read(file), t = settingsOf(d), key = c && c.figma && c.figma.key;
     const own = c && sourceIn(t) === 'contract' && /^[0-9a-f]{20,64}$/.test(key || '') ? read(path.join(path.dirname(of.doc), 'contracts', `${key}.json`)) : null;
+    if (c) byFolder.set(d, own || c);
     held.push(c ? [own || c, t] : [{ component: of.nameOf(d) }, { ...t, stateValues: undefined }]);
   }
   const lines = stateValuesRefused(held);
   if (lines.length) throw stateValuesError(lines);
+  return byFolder;
 }
 let HOUSE_FLAT = null;
 function contractSettings(c) {
@@ -1491,11 +1504,11 @@ function librarySettingsFor(componentsDir, projectsDir) {
   const withModes = (x) => (!Object.keys(extra).length ? x : memo.get(x) || memo.set(x, { ...x, ...extra }).get(x));
   if (!of) houseSaid(`no project's context document stores ${path.resolve(componentsDir)}`);
   const ownOf = (folder) => ((of.ctx.libraries || {})[of.libraryOf(folder)] || {}).tokens || only;
-  if (of) holdStateValues(componentsDir, of, (folder) => ownOf(folder) || house);
+  const held = of ? holdStateValues(componentsDir, of, (folder) => ownOf(folder) || house) : new Map();
   return (folder) => {
     const own = of && ownOf(folder);
     if (of && !own) houseSaid(`${folder} is in no components library of ${of.ctx.file}`);
-    return componentSettings(withModes(own || house), of ? of.nameOf(folder) : undefined);
+    return componentSettings(withModes(own || house), of ? of.nameOf(folder) : undefined, held.get(folder));
   };
 }
 

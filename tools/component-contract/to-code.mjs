@@ -75,6 +75,20 @@ export const disabledKey = (c, t = HOUSE) => {
   const want = t.disabledAxis && camel(t.disabledAxis).toLowerCase();
   return (want && Object.keys((c && c.props) || {}).find((k) => k.toLowerCase() === want && c.props[k].type === 'boolean')) || null;
 };
+/* Whether a value of a component's state axis is busy, by the settings' busyStates, in any case or spacing, in any script
+   (letters, their marks and digits compared, in compatibility form, NFKC: a full-width name is its letters, and a mark
+   that makes another word, a vowel sign or a voicing mark, is kept): the control stays focusable and refuses the action
+   (knowledge/code/react.md, *The native element first*). A list, or one name, taken as a list of one; anything else is
+   refused by name. A value the library rules (stateValues) is what its ruling says, never what the house's own list calls
+   it: only a busyStates the library states makes it busy. The markup and unsaidSettings both read it here. */
+const wordKey = (v) => String(v).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '');
+const statedIn = (t, key) => (t.stated || []).includes(key);
+export const busyIn = (c, t = HOUSE) => {
+  const b = t.busyStates ?? [];
+  if (typeof b !== 'string' && !Array.isArray(b)) throw new Error(`audit-settings variants.busyStates is ${JSON.stringify(b)}: give a list of state names`);
+  const said = new Set((typeof b === 'string' ? [b] : b).map(wordKey).filter(Boolean)), ruled = statedIn(t, 'busyStates') ? {} : PROJECTS.ruledStates(c, t);
+  return (v) => { const k = wordKey(v); return !!k && said.has(k) && !Object.prototype.hasOwnProperty.call(ruled, kebab(v)); };
+};
 // what a component placing another says of it: its place and size, nothing of its look
 const PLACED = /^(flex|align-self|justify-self|grid-row|grid-column|order|(min-|max-)?(inline|block)-size|position(-anchor)?|inset.*|aspect-ratio|translate|rotate|scale|opacity|z-index|margin.*|--figma-scale)$/;
 // the fields css.mjs names a gap at that PLACED's insets are written from
@@ -1074,11 +1088,11 @@ export function unsaidSettings(c) {
   // state the product holds, a busy one, or the default
   // (and a word the house alone says, its Hover or its Loading, is a word like any other: drawn as the house has it, and
   // asked of a library that states neither the setting nor the value)
-  const ps = pseudoClasses(t), ruled = PROJECTS.ruledStates(c), has = (o, v) => Object.prototype.hasOwnProperty.call(o, v), busyIn = (x) => new Set([x.busyStates ?? []].flat().map(kebab)), busy = busyIn(t);
-  const isStated = (key) => (t.stated || []).includes(key), housePs = isStated('pseudoClasses') ? {} : pseudoClasses(HOUSE), houseBusy = isStated('busyStates') ? new Set() : busyIn(HOUSE);
+  const ps = pseudoClasses(t), ruled = PROJECTS.ruledStates(c), has = (o, v) => Object.prototype.hasOwnProperty.call(o, v), busy = busyIn(c, t);
+  const isStated = (key) => statedIn(t, key), housePs = isStated('pseudoClasses') ? {} : pseudoClasses(HOUSE), houseBusy = isStated('busyStates') ? () => false : busyIn(c, HOUSE);
   for (const [k, p] of Object.entries(c.props || {})) if (p.role === 'interaction') (p.values || []).forEach((v, i) => {
     if (v === p.default || has(ruled, v)) return;
-    const drawn = has(ps, v) ? (housePs[v] === ps[v] ? ps[v] : null) : busy.has(v) ? (houseBusy.has(v) ? 'busy' : null) : '';
+    const drawn = has(ps, v) ? (housePs[v] === ps[v] ? ps[v] : null) : busy(v) ? (houseBusy(v) ? 'busy' : null) : '';
     if (drawn === null) return;
     const said = `${t.stateAxis || fig(k)}=${(p.figmaValues || [])[i] ?? v}`;
     const where = `audit-settings variants.stateValues says, for ${c.component} ("${said}", its pseudo-class, or null for one the product holds) or for every component (under "*")`;
@@ -1092,6 +1106,9 @@ export function unsaidSettings(c) {
   // (the house's word for the disabled axis is a name like any other: only a library that states one, the same word or
   // not, has said that a component without it has none)
   if (states.length && !disabledKey(c, t) && !isStated('disabledAxis') && t.disabledAxis === HOUSE.disabledAxis) out.push({ at: `props.${states[0]}`, kind: 'disabled-axis', why: `${states.map(fig).join(', ')}: whether ${states.length > 1 ? 'one of them' : 'it'} is the disabled state (:disabled, the control's own) audit-settings variants.disabledAxis says, by the library's own name for it (null for none); drawn as an attribute until it does` });
+  // (and one the house's word alone makes the control's disabled is asked for as a state the house names is, drawn so till then)
+  const dk = own && !isStated('disabledAxis') && t.disabledAxis === HOUSE.disabledAxis ? disabledKey(c, t) : null;
+  if (dk) out.push({ at: `props.${dk}`, kind: 'disabled-axis', why: `${fig(dk)}: disabled is the house's word for it, and the library states none: whether it is the disabled state (:disabled, the control's own) audit-settings variants.disabledAxis says, by the library's own name for it (null for none); drawn as :disabled until it does` });
   const filled = (p) => (p.sets || []).length > 0;
   const te = textEntryOf(c);
   if (te === undefined || (te && !te.placeholder && !te.value)) { const ph = namedLike(c, /^placeholder$/i, filled), val = namedLike(c, /^value$/i, filled); if (ph && val) out.push({ at: `props.${ph}`, kind: 'text-entry', why: `${fig(ph)} and ${fig(val)}: whether they are a text entry's placeholder and value (an <input>) audit-settings variants.textEntry says (for the library, or by component name, null for none); drawn as texts until it does` }); }

@@ -3,6 +3,7 @@
 // breaks it alone and to pass one that does not; an undrawable component is never a pass; bytes are held to nothing.
 import fs from 'node:fs';
 import os from 'node:os';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import * as L from '../css-lint/lint.mjs';
 import { CSS_GATES, NOT_A_SHEET, unreducedMotion, iconFilesOf, drawnEach, staticOf, withStatic, withBytes, staticLine, qualityRoundLines, STATIC_RULES } from './static-gates.mjs';
@@ -129,6 +130,10 @@ ok('it is counted with the rest', judged(layer('  ds-card {\n    transition: opa
 { const drawn = { card: { sheet: clean, markup: '' }, chip: { sheet: clean, markup: '' } }, lengths = new Map([['8px', ['--space-8']]]), run = (families, folders) => staticOf({ drawn }, library, { ...facts, lengths, families, folders }).notRun.card || [];
   same('one that binds nothing is judged the same alone or beside another; with no binding in the library, or no spec of its own, the token gate did not run',
     [run({ card: {}, chip: { gap: new Set(['space']) } }, ['card']), run({ card: {}, chip: { gap: new Set(['space']) } }, ['card', 'chip']), run({ card: {}, chip: {} }, ['card']), run({ chip: { gap: new Set(['space']) } }, ['card'])], [[], [], ['css:literalTokens'], ['css:literalTokens']]); }
+
+{ const P = createRequire(import.meta.url)('../snapshot/projects.cjs'), own = (variants) => P.recordSettings({ component: 'Card', props: {}, anatomy: {} }, P.flatSettings({ variants: {} }, { variants }));
+  const run = (contract, state) => CSS_GATES['css:stateAsAttribute'](layer(`  ds-card[state="${state}"] {\n    color: red;\n  }`), { contract }).length;
+  same("a state is judged by the component's own settings, not the house's words", [run(own({ pseudoClasses: { Geklickt: ':active' } }), 'geklickt'), run(own({ pseudoClasses: { Geklickt: ':active' } }), 'hover'), run({ component: 'Card', props: {} }, 'hover')], [1, 0, 1]); }
 
 // one line with accessibility's, held by the same judge; bytes are on it and held to nothing
 {

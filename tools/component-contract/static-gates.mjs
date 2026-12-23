@@ -20,7 +20,7 @@ import { applies, givenBy } from '../css-lint/media.mjs';
 import { ELEMENT, drawnAll } from './site.mjs';
 import { ICONS, ownIconOf, withProjectIcons } from './to-markup.mjs';
 import { placedOf } from './layers.mjs';
-import { BASE } from './to-code.mjs';
+import { BASE, settingsOfContract } from './to-code.mjs';
 import { byCodePoint } from '../shared/output.mjs';
 import { cssWide } from '../shared/web-names.mjs';
 import { qualityLines } from './eval-report.mjs';
@@ -38,7 +38,7 @@ export const NOT_A_SHEET = {
    (`beside`: to-code's BASE and the project's tokens) declares a color-scheme. */
 const ASKS = {
   reachesPast: (s) => L.reachesPast(s, { prefix: ELEMENT.prefix }),
-  stateAsAttribute: (s, { contract }) => L.stateAsAttribute(s, req('../snapshot/projects.cjs').heldStates(contract)),
+  stateAsAttribute: (s, { contract }) => L.stateAsAttribute(s, req('../snapshot/projects.cjs').heldStates(contract), settingsOfContract(contract).pseudoClasses || {}),
   literalTokens: (s, { lengths, families }) => L.literalTokens(s, lengths, families),
   colorSchemeMissing: (s, { beside }) => (L.colorSchemeMissing(s) && L.colorSchemeMissing(`${beside}\n${s}`) ? ['a dark tier and no color-scheme'] : []),
 };

@@ -122,6 +122,10 @@ ok('code-standard rule 9: every pointer state the house draws is named as an att
   && L.stateAsAttribute('x-b[state="enabled"] { a: b } x-b[state="activity"] { a: b } x-b[state="disabled"] { a: b }').length === 0
   && L.stateAsAttribute('x-b[state="active"] { a: b } x-b[state="hovered"] { a: b }', ['active']).join() === 'x-b[state="hovered"]');
 
+ok('code-standard rule 9: the states are the ones the settings given draw, in any script; a word only the house draws is none of theirs',
+  L.stateAsAttribute('x-b[state="geklickt"] { a: b } x-b[state="gedrückt"] { a: b } x-b[state="active"] { a: b } x-b[state="hover"] { a: b } x-b[state="gedrückter"] { a: b }', [], { Geklickt: ':active', Gedrückt: ':active' }).join() === 'x-b[state="geklickt"],x-b[state="gedrückt"],x-b[state="active"]'
+  && L.stateAsAttribute('x-b[state="hover"] { a: b } .is-hover { a: b }', [], {}).length === 0);
+
 const script = '<script>document.querySelectorAll("[data-more]").forEach((a) => a.addEventListener("click", load)); history.pushState({}, "", u)</script>';
 ok('code-standard rule 36: one inline script in two templates is a fork, named by both files; an external script and a short config are not',
   JSON.stringify(L.inlineScriptForks([['a.php', script], ['b.php', '<p>x</p>\n' + script.replace(/; /, ';\n  ')], ['c.php', '<script src="x.js"></script><script>window.cfg = 1</script>']])) === JSON.stringify(['a.php and b.php']));
