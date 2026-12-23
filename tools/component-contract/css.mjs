@@ -38,7 +38,9 @@ const STRUCTURE = new Set(['kind', 'parent', 'order', 'name', 'content', 'compon
   'filled']);
 // a fact CSS has a property for that the contract holds in another field: said with that field's name, never a second one
 const HELD_IN = { zIndex: 'which child paints over which is order and layout.firstOnTop', flexBasis: 'a size along the flow is width or height' };
-const NOTE = 'no token in the design';
+export const NOTE = 'no token in the design';
+// what a length this sheet works out from the design's own says instead: where it comes from
+export const MADE = { forced: 'the ring where forced colours drop the shadow', inward: 'inward by the stroke\'s width', halfway: 'inward by half the stroke\'s width', overBorder: 'its offset less its parent\'s border', overStroke: 'out over the border', ringEdge: 'out to the ring\'s own edge', ringCorner: 'the ring\'s corner less its clearance', centred: 'where its centre stands from its parent\'s middle', clipped: 'its padding past its size, given back', round: 'all but square, so the join draws round' };
 // a text's own values say why they are values and no more: a variable may be bound to one, which the snapshot does not record
 const TEXT_NOTE = 'no text style in the design';
 // what a text with no style says by leaving it out, each inherited in CSS, so written or it takes its host's
@@ -310,7 +312,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     const over = typeof v === 'number' && ends.every((p) => zero(p) || typeof p === 'number') ? ends.reduce((a, p) => a + (zero(p) ? 0 : Math.max(0, p)), 0) - v : 0;
     // (where its parent's padding below 0 falls on the same margin, `inset`, the two add up: calc(-(over) + inset))
     const far = k === 'width' ? 'margin-inline-end' : 'margin-block-end', iv = inset && inset[far];
-    if (over > 0 && !root && !leavesFlow(e.position) && !e.absolute) put(far, iv ? `calc(-${len(+over.toFixed(6))} + ${len(iv)})` : `-${len(+over.toFixed(6))}`, iv ? literal(iv) : undefined);
+    if (over > 0 && !root && !leavesFlow(e.position) && !e.absolute) put(far, iv ? `calc(-${len(+over.toFixed(6))} + ${len(iv)})` : `-${len(+over.toFixed(6))}`, MADE.clipped);
     // (another library's instance drawn open holds only placed layers, so its automatic minimum is 0: along the flow it
     // keeps its size, as Figma's fixed size does, never shrunk to make room; layers.mjs openForeign marks it `foreign`)
     if (keeps) put('flex', 'none');
@@ -442,6 +444,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   // a stroke with no paint draws nothing, whatever its weight
   const b = take('border');
   const rings = [], before = [], after = [];
+  let ringNote; // why the box-shadow holds a value and no token
   // a gradient stroke: box-shadow and outline paint one colour, so its one channel is border-image over a border, which
   // takes room as a stroke Figma puts in the layout does, all round at one width with square corners (border-image draws
   // no rounded corner, CSS Backgrounds 3 §6); any other gradient stroke is said, not painted one colour
@@ -464,7 +467,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
       // §13.5.5, where a negative one is invalid): the number as it is, inherited by the path)
       if (typeof b.strokeMiterLimit === 'number' && b.strokeMiterLimit >= 0) put('stroke-miterlimit', String(+b.strokeMiterLimit.toFixed(6)));
       else if (b.strokeMiterLimit != null) unread.push(`border.strokeMiterLimit (${b.strokeMiterLimit}: no miter limit SVG takes)`);
-      if (Array.isArray(b.dash) && b.dash.length) put('stroke-dasharray', b.dash.map((x) => len(x, true)).join(' '));
+      if (Array.isArray(b.dash) && b.dash.length) put('stroke-dasharray', b.dash.map((x) => len(x, true)).join(' '), b.dash.some(literal) ? NOTE : undefined);
       else if (b.dash) lack('border.dash', 'no pattern recorded');
     }
   }
@@ -483,7 +486,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   // only corner-shape draws, not in every browser (https://developer.mozilla.org/docs/Web/CSS/corner-shape): said
   if (ch && b.join && b.join !== 'miter' && (b.align || 'inside') !== 'inside' && ch !== 'line' && shape !== 'ellipse') {
     const corners = Array.isArray(radius) ? radius : [radius ?? 0], square = corners.every((r) => r === 0);
-    if (b.join === 'round' && square && ch === 'outline') put('border-radius', '0.01px');
+    if (b.join === 'round' && square && ch === 'outline') put('border-radius', '0.01px', MADE.round);
     else if (!corners.every((r) => typeof r === 'number' && r > 0)) unread.push(`border.join (${b.join}: ${b.join === 'round' ? 'drawn only by a solid outline on a box square at every corner' : 'no CSS every browser has draws it'})`);
   }
   // its miter limit, which no CSS box takes: a box's corner is a right angle, its miter 1 / sin(45deg), the root of 2, as long
@@ -501,7 +504,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   else if (ch === 'gradient') {
     const g = gradientStroke(e, (f) => (raw(f) ? f : names.token(f)));
     if (!g.value) unpainted(g.unread, 'border');
-    else if (gradientShape(e)) { put('border', `${len(Array.isArray(b.width) ? b.width[0] : b.width, true)} solid transparent`); put('border-image', `${g.value} 1`); }
+    else if (gradientShape(e)) { put('border', `${len(Array.isArray(b.width) ? b.width[0] : b.width, true)} solid transparent`, literal(Array.isArray(b.width) ? b.width[0] : b.width)); put('border-image', `${g.value} 1`); }
     else unread.push('border (a gradient stroke off the layout, on some sides or round corners: border-image is the one CSS channel that paints a gradient edge, and it takes room and draws no rounded corner)');
   }
   // (a side drawn whose weight nothing records: said, never drawn at a width taken for it)
@@ -513,9 +516,12 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     const widths = strokeWidths(b);
     const on = SIDES.map((s, i) => (b.sides ? !!b.sides[s] : widths[i] !== 0) && widths[i] !== 0);
     const w = (i) => len(widths[i], true) ?? (b.sides && typeof b.sides[SIDES[i]] === 'number' ? len(b.sides[SIDES[i]], true) : undefined);
+    // (a width that is a number, no token bound to it, and what is worked out from one)
+    const plain = (i) => (typeof widths[i] === 'string' ? undefined : literal(widths[i] ?? (b.sides && b.sides[SIDES[i]]))), made = (i, why) => (plain(i) ? why : undefined);
     const align = b.align || 'inside';
     if (bySide) SIDES.forEach((s, i) => { if (on[i] && hues[i] === undefined) { on[i] = false; if (!unnamed(b.color[s])) lack(`border.color.${s}`, b.color[s] == null ? 'not recorded' : 'no colour CSS or a token names'); } });
-    const of = (i) => (hues ? hues[i] : c), bare = (i) => raw(bySide ? b.color[SIDES[i]] : b.color);
+    const of = (i) => (hues ? hues[i] : c), bare = (i) => raw(bySide ? b.color[SIDES[i]] : b.color) || !!plain(i);
+    const ring = (i, ...list) => { rings.push(...list); if (bare(i)) ringNote = NOTE; };
     // a line style of CSS's own (mdn-data border-style; outline-style takes the same words): on a border or an outline as it
     // is; a ring or a side drawn as a box-shadow has no style, so it is said
     const styled = ['double', 'groove', 'ridge', 'inset', 'outset'].includes(b.borderStyle) ? b.borderStyle : null;
@@ -525,14 +531,14 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     const dash = !!b.dash && (!Array.isArray(b.dash) || b.dash.length > 0);
     // (a line dashes that one edge: a border dashes as it is)
     if (dash && ch === 'sides') unread.push('border.dash (on some sides: CSS dashes a whole outline only)');
-    if (ch === 'dashed') { put('outline', `${w(0)} dashed ${c}`, raw(b.color) ? NOTE : undefined); put('outline-offset', align === 'inside' ? `calc(-1 * ${w(0)})` : align === 'center' ? `calc(${w(0)} / -2)` : '0'); }
+    if (ch === 'dashed') { put('outline', `${w(0)} dashed ${c}`, bare(0) ? NOTE : undefined); put('outline-offset', align === 'inside' ? `calc(-1 * ${w(0)})` : align === 'center' ? `calc(${w(0)} / -2)` : '0', align === 'inside' ? made(0, MADE.inward) : align === 'center' ? made(0, MADE.halfway) : undefined); }
     else if (ch === 'line') {
       const li = Math.max(0, on.findIndex(Boolean)), lw = w(li), c = of(li);
-      put(e.width === 0 ? 'border-left' : 'border-top', `${lw} ${styled || (dash ? 'dashed' : 'solid')} ${c}`);
+      put(e.width === 0 ? 'border-left' : 'border-top', `${lw} ${styled || (dash ? 'dashed' : 'solid')} ${c}`, bare(li) ? NOTE : undefined);
       // a square cap runs the stroke half its weight past each end: the edge's box shadowed that far along the line each
       // way (from-code reads the pair back as the cap); a round end no border draws (a dashed line's cap shapes its
       // dashes, the browser's pattern)
-      if (b.cap === 'square' && !dash) rings.push(...['-2', '2'].map((d) => (e.width === 0 ? `0 calc(${lw} / ${d}) 0 0 ${c}` : `calc(${lw} / ${d}) 0 0 0 ${c}`)));
+      if (b.cap === 'square' && !dash) ring(li, ...['-2', '2'].map((d) => (e.width === 0 ? `0 calc(${lw} / ${d}) 0 0 ${c}` : `calc(${lw} / ${d}) 0 0 0 ${c}`)));
       else if (b.cap === 'round' && !dash) unread.push('border.cap (round: no border draws a round end)');
     }
     else if (ch === 'border') {
@@ -546,14 +552,14 @@ export function declarations(e, { vector = false, root = false, holds = false, r
       // (a ring drawn as a box-shadow has a transparent outline of its width beside it, where the shadow lands: forced
       // colours drop shadows and paint outlines, so the edge the design relies on stays; read back as no ring, a clear
       // outline drawing nothing (knowledge/code/figma-handoff.md, States the design lacks))
-      const forced = (offset) => { put('outline', `${w(0)} solid transparent`); put('outline-offset', offset); };
-      if (ch === 'inset') { rings.push(`inset 0 0 0 ${w(0)} ${c}`); forced(`calc(-1 * ${w(0)})`); }
+      const forced = (offset, why) => { put('outline', `${w(0)} solid transparent`, made(0, MADE.forced)); put('outline-offset', offset, made(0, why)); };
+      if (ch === 'inset') { ring(0, `inset 0 0 0 ${w(0)} ${c}`); forced(`calc(-1 * ${w(0)})`, MADE.inward); }
       // centred at a width not whole: an inset ring and an outer one, half each, as an outline's width Chrome snaps to
       // whole px (1.49 drawn 1) while a shadow's spread it paints as written (from-code centreRing reads the pair back)
-      else if (ch === 'split') { rings.push(`inset 0 0 0 calc(${w(0)} / 2) ${c}`, `0 0 0 calc(${w(0)} / 2) ${c}`); forced(`calc(${w(0)} / -2)`); }
+      else if (ch === 'split') { ring(0, `inset 0 0 0 calc(${w(0)} / 2) ${c}`, `0 0 0 calc(${w(0)} / 2) ${c}`); forced(`calc(${w(0)} / -2)`, MADE.halfway); }
       // beside an effect style, an outside ring is one of box-shadow's layers, first, as parity reads it
-      else if (ch === 'shadow') { rings.push(`0 0 0 ${w(0)} ${c}`); forced('0'); }
-      else { put('outline', `${w(0)} ${styled || 'solid'} ${c}`, raw(b.color) ? NOTE : undefined); put('outline-offset', align === 'center' ? `calc(${w(0)} / -2)` : '0'); }
+      else if (ch === 'shadow') { ring(0, `0 0 0 ${w(0)} ${c}`); forced('0'); }
+      else { put('outline', `${w(0)} ${styled || 'solid'} ${c}`, bare(0) ? NOTE : undefined); put('outline-offset', align === 'center' ? `calc(${w(0)} / -2)` : '0', align === 'center' ? made(0, MADE.halfway) : undefined); }
     } else {
       // some sides: one offset shadow per side, inset for an inside stroke, outside the box otherwise
       // an inset shadow shifted toward the box's middle draws that edge inside it; an outer one, shifted out, outside
@@ -561,7 +567,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
       const neg = (v) => (/^[\d.]/.test(v) ? `-${v}` : `calc(-1 * ${v})`);
       const IN = { top: (v) => `0 ${v}`, end: (v) => `${neg(v)} 0`, bottom: (v) => `0 ${neg(v)}`, start: (v) => `${v} 0` };
       const OUT = { top: (v) => `0 ${neg(v)}`, end: (v) => `${v} 0`, bottom: (v) => `0 ${v}`, start: (v) => `${neg(v)} 0` };
-      SIDES.forEach((s, i) => { if (on[i]) rings.push(`${inset ? 'inset ' : ''}${(inset ? IN : OUT)[s](w(i))} 0 0 ${of(i)}`); });
+      SIDES.forEach((s, i) => { if (on[i]) ring(i, `${inset ? 'inset ' : ''}${(inset ? IN : OUT)[s](w(i))} 0 0 ${of(i)}`); });
       if (align === 'center') unread.push('border (a centre stroke on some sides only, which no CSS property draws)');
     }
   }
@@ -594,7 +600,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     const blurs = shadow.layers.filter((l) => l.type === 'LAYER_BLUR' || l.type === 'BACKGROUND_BLUR');
     for (const [type, prop] of [['LAYER_BLUR', 'filter'], ['BACKGROUND_BLUR', 'backdrop-filter']]) {
       const of = blurs.filter((l) => l.type === type);
-      if (of.length === 1 && !of[0].blurType) { const b = half(of[0].blur); if (b && prop === shades) soft = `blur(${b})`; else if (b) put(prop, `blur(${b})`); }
+      if (of.length === 1 && !of[0].blurType) { const b = half(of[0].blur); if (b && prop === shades) soft = `blur(${b})`; else if (b) put(prop, `blur(${b})`, literal(of[0].blur)); }
       else if (of.length) unread.push(`shadow (${of.some((l) => l.blurType) ? `a ${String(of.find((l) => l.blurType).blurType).toLowerCase()} ${type === 'LAYER_BLUR' ? 'layer' : 'background'} blur, a mask no blur() draws` : `${of.length} ${type === 'LAYER_BLUR' ? 'layer' : 'background'} blurs, where one blur() draws one`})`);
     }
     // a blend other than NORMAL no box-shadow layer carries (CSS Backgrounds 3, https://www.w3.org/TR/css-backgrounds-3/#box-shadow):
@@ -612,7 +618,8 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     // https://www.w3.org/TR/filter-effects-1/#funcdef-filter-drop-shadow), which is half box-shadow's blur radius (CSS
     // Backgrounds 3, https://www.w3.org/TR/css-backgrounds-3/#shadow-blur); no spread, no inset, one shadow each, so
     // several are chained, the top one first, before the layer's own blur, which blurs them with it
-    const top = [], drawn = [];
+    const top = [], drawn = [], own = (l) => ([l.x, l.y, l.blur, l.spread].some(literal) || raw(l.color) ? NOTE : undefined);
+    let topNote, drawnNote;
     for (const l of shadowOrder(shadow.layers)) {
       if (l.type === 'LAYER_BLUR' || l.type === 'BACKGROUND_BLUR') continue;
       if (l.type !== 'DROP_SHADOW' && l.type !== 'INNER_SHADOW') { unread.push(`shadow (a ${String(l.type).toLowerCase().replace(/_/g, ' ')} layer, which no ${shades} draws)`); continue; }
@@ -620,6 +627,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
       const parts = [n(l.x, 'offset'), n(l.y, 'offset'), shades === 'filter' && l.blur ? half(l.blur) : n(l.blur, 'blur'), ...(boxed ? [n(l.spread, 'spread')] : []), raw(l.color) ? l.color : named(l.color, 'colour')];
       if (parts.includes(undefined)) continue;
       if (!boxed && l.spread) unread.push(`shadow (its spread ${l.spread}, which no ${shades} takes)`);
+      if (own(l)) { if (!boxed) drawnNote = NOTE; else if (lifted && lifted.has(l)) topNote = NOTE; else ringNote = NOTE; }
       (!boxed ? drawn : lifted && lifted.has(l) ? top : rings).push(`${l.type === 'INNER_SHADOW' ? 'inset ' : ''}${parts.join(' ')}`);
       if (lifted && lifted.has(l)) continue;
       // (a layer blended other than NORMAL, Figma's default (snapshot 0.135.0): no box-shadow layer carries a blend mode
@@ -627,22 +635,22 @@ export function declarations(e, { vector = false, root = false, holds = false, r
       // element (Compositing 1, https://www.w3.org/TR/compositing-1/#mix-blend-mode): drawn, its blend said, never dropped)
       if (l.blendMode && l.blendMode !== 'NORMAL') unread.push(`shadow.blendMode (${String(l.blendMode).toLowerCase()}: no ${shades} layer carries a blend mode)`);
     }
-    if (shades === 'text-shadow' && drawn.length) put(shades, drawn.join(', '));
-    if (shades === 'filter' && (drawn.length || soft)) put(shades, [...drawn.map((d) => `drop-shadow(${d})`), ...(soft ? [soft] : [])].join(' '));
+    if (shades === 'text-shadow' && drawn.length) put(shades, drawn.join(', '), drawnNote);
+    if (shades === 'filter' && (drawn.length || soft)) put(shades, [...drawn.map((d) => `drop-shadow(${d})`), ...(soft ? [soft] : [])].join(' '), drawnNote || (soft && blurs.some((l) => l.type === 'LAYER_BLUR' && literal(l.blur)) ? NOTE : undefined));
     if (shades === 'filter' && drawn.length > 1) unread.push(`shadow (${drawn.length} drop shadows: chained, each is drawn of the ones before it too)`);
-    if (top.length) before.push(['content', '""'], ['position', 'absolute'], ['inset', '0'], ['border-radius', 'inherit'], ['box-shadow', top.join(', ')], ['mix-blend-mode', blendToCss([...modes][0]).toLowerCase()], ['pointer-events', 'none']);
+    if (top.length) before.push(['content', '""'], ['position', 'absolute'], ['inset', '0'], ['border-radius', 'inherit'], ['box-shadow', top.join(', '), topNote], ['mix-blend-mode', blendToCss([...modes][0]).toLowerCase()], ['pointer-events', 'none']);
     if (top.length && blendDoubt([...modes][0])) unread.push(`shadow.blendMode (${blendDoubt([...modes][0])})`);
   }
-  if (rings.length) put('box-shadow', rings.join(', '));
+  if (rings.length) put('box-shadow', rings.join(', '), ringNote);
   if ((before.length || after.length) && !leavesFlow(e.position) && e.position !== 'sticky' && !e.absolute) put('position', 'relative');
 
   // CSS's other filter functions, before the blur or drop shadow the effects draw on the same property
   const tint = take('filter');
   if (tint !== undefined) {
-    const i = decls.findIndex(([p]) => p === 'filter'), had = i >= 0 && decls[i][1] !== 'none' ? decls[i][1] : null;
+    const i = decls.findIndex(([p]) => p === 'filter'), had = i >= 0 && decls[i][1] !== 'none' ? decls[i][1] : null, why = had ? decls[i][2] : undefined;
     if (i >= 0) decls.splice(i, 1);
     if (had && tint !== CLEARED) unread.push('filter (its order among the blur and drop shadows beside it: not recorded, written before them)');
-    put('filter', tint === CLEARED ? had || CLEARED : [tint, had].filter(Boolean).join(' '));
+    put('filter', tint === CLEARED ? had || CLEARED : [tint, had].filter(Boolean).join(' '), why);
   }
   // motion, as CSS says it; an animation's keyframes are no field of the contract
   for (const k of ['transition', 'animation']) { const v = take(k); if (v !== undefined) put(k, v); }
@@ -741,7 +749,9 @@ export function declarations(e, { vector = false, root = false, holds = false, r
       // (a share of its parent needs the part's own size too; one that is no number, a hug, is CSS's limit, below)
       if (to === 'scale' && e[k] === undefined) { lack(k, 'none recorded: no share of its parent is written for it'); if (!lost.length) { shift.push('0'); continue; } }
       for (const x of lost) lack(`absolute.${x}`, 'none recorded: no inset is written for it');
-      if (lost.length) { shift.push('0'); if (to === 'stretch') { if (o !== undefined) put(near, len(o - b0)); if (f !== undefined) put(far, len(f - b1)); } continue; }
+      // (the design's own offset, or that less the border it is measured inside)
+      const from = (v, b) => (literal(v - b) ? (b ? MADE.overBorder : NOTE) : undefined);
+      if (lost.length) { shift.push('0'); if (to === 'stretch') { if (o !== undefined) put(near, len(o - b0), from(o, b0)); if (f !== undefined) put(far, len(f - b1), from(f, b1)); } continue; }
       const off = len((o ?? 0) - b0), offFar = f !== undefined ? len(f - b1) : null;
       // (on the inline axis by its direction's sign, as its inset is logical and translate physical: rules.mjs CENTRE_SHIFT)
       shift.push(to === 'center' ? (k === 'width' ? CENTRE_SHIFT : '-50%') : '0');
@@ -756,12 +766,12 @@ export function declarations(e, { vector = false, root = false, holds = false, r
       if (to === 'center') {
         const edges = typeof o === 'number' && typeof f === 'number', given = typeof e[k] === 'number' ? e[k] : null;
         const whole = edges && given !== null ? o + given + f : box && typeof box[k] === 'number' ? box[k] : null, own = given ?? (edges && whole !== null ? whole - o - f : null);
-        if (typeof o === 'number' && own !== null && whole !== null) put(near, centreInset(+(o + own / 2 - Math.round(whole / 2)).toFixed(2), len, b0, b1));
-        else { const d = +((typeof o === 'number' && typeof f === 'number' ? centreOffset(o, f) : 0) + (b1 - b0) / 2).toFixed(2); put(near, d ? `calc(50% ${d < 0 ? '-' : '+'} ${len(Math.abs(d))})` : '50%'); }
+        if (typeof o === 'number' && own !== null && whole !== null) put(near, centreInset(+(o + own / 2 - Math.round(whole / 2)).toFixed(2), len, b0, b1), MADE.centred);
+        else { const d = +((typeof o === 'number' && typeof f === 'number' ? centreOffset(o, f) : 0) + (b1 - b0) / 2).toFixed(2); put(near, d ? `calc(50% ${d < 0 ? '-' : '+'} ${len(Math.abs(d))})` : '50%', d ? MADE.centred : undefined); }
       }
-      else if (to === 'max') put(far, offFar);
+      else if (to === 'max') put(far, offFar, from(f, b1));
       // pinned to both edges, it takes its size from them
-      else if (to === 'stretch') { put(near, off); put(far, offFar); for (let i = decls.length - 1; i >= 0; i--) if (decls[i][0] === size) decls.splice(i, 1); if (e.kind === 'instance') put(size, 'auto'); }
+      else if (to === 'stretch') { put(near, off, from(o ?? 0, b0)); put(far, offFar, from(f, b1)); for (let i = decls.length - 1; i >= 0; i--) if (decls[i][0] === size) decls.splice(i, 1); if (e.kind === 'instance') put(size, 'auto'); }
       // scaled with its parent: CSS has no such constraint, and its synonym (rules.mjs SCALE) is a share of the parent,
       // its offset and its size each a percentage of the parent's size
       else if (to === 'scale') {
@@ -779,7 +789,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
           put(size, of);
         } else { unread.push(`constraints (scale: its parent's ${k} inside its border, its own or its offset is no number, so no share of it can be written)`); }
       }
-      else put(near, off);
+      else put(near, off, from(o ?? 0, b0));
     }
     if (shift.some((x) => x !== '0')) put('translate', shift.join(' '));
   } else if (anchors) put('position', 'relative');

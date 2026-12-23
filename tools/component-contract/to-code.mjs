@@ -39,7 +39,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { officials, homeIn } from './official.mjs';
 import { expand, drawLayers, stacked, variantDefaults, kebab, camel, placedOf as heldBy, contractLibrary, openForeign, foreignOpened, swapsOf, placedGlyphIn, defaultGlyphIn } from './layers.mjs';
-import { declarations, holds, rem, borderBox, fractional, outlineOf, strokeWidths, strokeChannel, isColumn, isRow, isReversed, leavesFlow } from './css.mjs';
+import { declarations, holds, rem, NOTE, MADE, borderBox, fractional, outlineOf, strokeWidths, strokeChannel, isColumn, isRow, isReversed, leavesFlow } from './css.mjs';
 import { blendToCss, CENTRE_SHIFT, INLINE_SIGNS, vectorAsSvg, belowZero, splitsParagraphs, heldOpacity, heldGlyph, bareGlyph, glyphOnly, rawColour, siblingOrder, liftsAlone, clipsOverflow, spillingParts, CLEARED, UNCLIPPED, hookName, sameDecl, maskCuts } from './rules.mjs';
 const { atProps, propsAt, asPlaced, placedMatch, placedAs, ownGlyphOf, OWN } = createRequire(import.meta.url)('./derive.cjs');
 const { folderOf } = createRequire(import.meta.url)('../snapshot/store.cjs');
@@ -1215,7 +1215,9 @@ function ringShape(c, when, id, e, a, t) {
   // (and where it is drawn on a box at the layer's own edge, ringBox's `layer`: its stroke inside that edge, across it or
   // outside it, the offset from there)
   const own = b.align === 'outside' ? '0' : typeof width === 'number' ? `${b.align === 'center' ? -width / 2 : -width}px` : b.align === 'center' ? `calc(${w} / -2)` : `calc(-1 * ${w})`;
-  return { parent: e.parent, clear, own, decls: [['outline', `${w} solid ${tokenNames.token(b.color)}`, undefined, 'ring'], ['outline-offset', offset, clear ? 'no token in the design' : undefined]] };
+  // (its width a number no token names; the offset the clearance's, a number too, or worked out from that width alone)
+  const plain = typeof width === 'number', inward = plain && b.align !== 'outside' ? (b.align === 'center' ? MADE.halfway : MADE.inward) : undefined;
+  return { parent: e.parent, clear, own, ownNote: inward, decls: [['outline', `${w} solid ${tokenNames.token(b.color)}`, plain ? NOTE : undefined, 'ring'], ['outline-offset', offset, clear ? NOTE : inward]] };
 }
 
 /* How a ring is drawn on its box `P`: `corners` an outline takes where the box paints nothing (a bare frame around what
@@ -1244,7 +1246,7 @@ function ringBox(e, P, ring, t = HOUSE) {
   const layer = differs && (isNum(R) || token) && !over && !(clips && c > 0) ? (isNum(R) ? (R ? `${R}px` : '0') : tokenNames.token(R)) : null;
   const corners = bare && !layer ? rounder : null;
   const own = !corners && !bare && !(clips && c > 0) && rounder;
-  return { corners: corners || false, box: layer || own || (strokeOutline(P) ? corners || 'inherit' : null), layer: layer !== null, differs };
+  return { corners: corners || false, cornerNote: layer !== null ? (isNum(R) && R ? NOTE : undefined) : c ? MADE.ringCorner : isNum(R) ? NOTE : undefined, box: layer || own || (strokeOutline(P) ? corners || 'inherit' : null), layer: layer !== null, differs };
 }
 
 /* The ring layers (ringShape) the code's outline would draw in another place among their box's children than the design
@@ -1583,6 +1585,8 @@ function overBorder(P, edge = 0) {
   });
   return at.every((x) => x === out) ? out : at.join(' ');
 }
+/* That inset as a declaration, a length in it with where it comes from. */
+const overStroke = (P, edge = 0) => { const v = overBorder(P, edge); return { v, ...(/\dpx/.test(v) && { note: edge ? MADE.ringEdge : MADE.overStroke }) }; };
 
 // whether a box paints (a fill, a stroke, a shadow, a clip, a shape, a mask) in the base or any variant
 const PAINTS = ['background', 'border', 'shadow', 'shape', 'mask', 'overflow', 'overflowDirection'];
@@ -1974,14 +1978,16 @@ const stands = (theirs, gaps, said, own, read) => [...new Set(gaps.map(gapField)
    record, not written. */
 function ownOverride(x, ctx, mains, t = HOUSE) {
   const m = x.component && mains(x.component, x.key), R = m && atProps(m, x.with).root;
-  if (!R) return { changed: [], theirs: new Map(), gaps: [], limits: [] };
+  if (!R) return { changed: [], theirs: new Map(), whys: new Map(), gaps: [], limits: [] };
   const read = (y) => declarations(y, { ...ctx, holds: holds(R.kind), words: wordsOf(m, y) }, namesFor(placedSettings(m, mains, t)));
   const styled = (d) => d.decls.filter(([p]) => !PLACED.test(p));
   const root = read(R), theirs = new Map(styled(root)), whole = read(ownOver(R, x)), mine = new Map(styled(whole));
+  // (each value's note, why it is no token, goes with it: `whys` the root's own)
+  const notes = (d) => new Map(styled(d).map(([p, , note]) => [p, note])), whys = notes(root), own = notes(whole);
   const gaps = (whole.unstated ? whole.unstated.gaps : []).filter((g) => OWN.includes(gapField(g)) && x[gapField(g)] != null);
   for (const [p, v] of stands(theirs, gaps, new Set(mine.keys()), R, (y) => styled(read(y)))) mine.set(p, v);
   const limits = limitsOf(whole, root, (f) => OWN.includes(f) && x[f] != null);
-  return { theirs, gaps, limits, changed: [...[...mine].filter(([p, v]) => theirs.get(p) !== v), ...[...theirs.keys()].filter((p) => !mine.has(p)).map((p) => [p, 'unset'])] };
+  return { theirs, whys, gaps, limits, changed: [...[...mine].filter(([p, v]) => theirs.get(p) !== v).map(([p, v]) => [p, v, own.get(p)]), ...[...theirs.keys()].filter((p) => !mine.has(p)).map((p) => [p, 'unset'])] };
 }
 
 /* The properties an instance's own styling overrides at any combination that places it (the defaults', and each
@@ -2217,7 +2223,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       // own styling over its component's root at its props written on it (ownOverride), the slot's selector its way in
       if (e.kind === 'instance' && (a[e.parent] || {}).kind === 'slot' && hostOf(a, e.parent) && mains(e.component, e.key) && !copyOf(c, id)) {
         const par = a[e.parent], over = ownOverride(e, { root: false, holds: holds(e.kind), row: !isColumn((par.layout || {}).direction), reversed: isReversed((par.layout || {}).direction), wrap: !!(par.layout && par.layout.wrap), flow: !!(par.layout && par.layout.direction), grid: !!(par.layout && par.layout.direction === 'grid'), anchors: false, box: null, pull: null }, mains, t);
-        if (over.changed.length || over.gaps.length || over.limits.length) out[id] = { decls: new Map(over.changed.map(([p, v]) => [p, { v }])), unread: over.limits, ...(over.gaps.length && { gaps: over.gaps }) };
+        if (over.changed.length || over.gaps.length || over.limits.length) out[id] = { decls: new Map(over.changed.map(([p, v, note]) => [p, { v, note }])), unread: over.limits, ...(over.gaps.length && { gaps: over.gaps }) };
         continue;
       }
       // (a layer of an icon its held component draws open is that component's own part, the icon a frame of it: hostThrough;
@@ -2318,7 +2324,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       // ring's corners less the ring's clearance while focused, which shows only as the ring; one that paints keeps its own
       // (nor clips what it holds, nor is drawn as a shape or a mask: rounding those would show); a ring rounder by no more
       // than its clearance, or of mixed corners, keeps the note
-      const P = a[ring.parent], { corners, box, layer, differs } = ringBox(e, P, ring, t);
+      const P = a[ring.parent], { corners, cornerNote, box, layer, differs } = ringBox(e, P, ring, t);
       if (box) {
         // (the box's own outline off, `outline: 0` (code-standard rule 40), or the browser's focus outline would show beside
         // the ring; unless the box has an outline of its own, its stroke or a shadow ring's transparent one, which stays
@@ -2328,7 +2334,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
         if (box === 'inherit' && differs) (ringNotes[ring.parent] ||= []).push(`the focus ring's corners (${e.radius ?? 0}): its box takes the box's own`);
         // (a conic ring css.mjs drew there first, the box's angular stroke, yields: that stroke a row, whichever is drawn first)
         if ((out[`${ring.parent}::after`] || {}).conic) (ringNotes[ring.parent] ||= []).push('border (an angular gradient stroke on a part whose ::after is the focus ring\'s)');
-        out[`${ring.parent}::after`] = { decls: new Map([['content', { v: '""' }], ['position', { v: 'absolute' }], ['inset', { v: overBorder(P, layer ? ring.clear : 0) }], ['border-radius', { v: box }], ['pointer-events', { v: 'none' }], ...ring.decls.map(([p, v, note, knob]) => [p, { v: layer && p === 'outline-offset' ? ring.own : v, note, knob }])]), unread: [] };
+        out[`${ring.parent}::after`] = { decls: new Map([['content', { v: '""' }], ['position', { v: 'absolute' }], ['inset', overStroke(P, layer ? ring.clear : 0)], ['border-radius', { v: box, ...(box !== 'inherit' && { note: cornerNote }) }], ['pointer-events', { v: 'none' }], ...ring.decls.map(([p, v, note, knob]) => [p, layer && p === 'outline-offset' ? { v: ring.own, note: ring.ownNote, knob } : { v, note, knob }])]), unread: [] };
         continue;
       }
       // (where another combination could ring this box by a box of its own, that box draws nothing here: the cascade
@@ -2336,7 +2342,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       // is never ringed twice, whichever way each combination rings it)
       // (never over the box's own conic ring, its angular stroke, drawn there at this combination)
       if (ownable(c, ring.parent, t) && !(out[`${ring.parent}::after`] || {}).conic) out[`${ring.parent}::after`] = { decls: new Map([['content', { v: 'none' }]]), unread: [] };
-      extra.push([ring.parent, corners ? [...ring.decls, ['border-radius', corners]] : ring.decls]);
+      extra.push([ring.parent, corners ? [...ring.decls, ['border-radius', corners, cornerNote]] : ring.decls]);
       if (differs && !corners) (ringNotes[ring.parent] ||= []).push(`the focus ring's corners (${e.radius ?? 0}): an outline follows its box's own`);
       continue;
     }
@@ -2429,7 +2435,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       overGaps.push(...over.gaps); overLimits.push(...unread.filter((f) => /^(scaleFactor|position)\b/.test(f)), ...over.limits);
       // (the component's own value said only where a rule before this one sets it otherwise, `given`: elsewhere nothing,
       // so the component's own sheet, its pointer states included, holds there)
-      kept.push(...over.changed, ...[...everOverrides(c, id, mains, ictx, t)].filter((p) => !said.has(p)).map((p) => [p, over.theirs.get(p) ?? 'unset', undefined, true]));
+      kept.push(...over.changed, ...[...everOverrides(c, id, mains, ictx, t)].filter((p) => !said.has(p)).map((p) => [p, over.theirs.get(p) ?? 'unset', over.whys.get(p), true]));
       // (a placeholder a swap takes, a drawing alone the library holds (a Slot), is the mark to-markup leaves for it
       // (swapOf): no sheet of the drawing's own lays that mark out, so the layout the instance states goes on it whole)
       if (e.layout && swappedDrawing(c, id, e, mains)) kept.push(...declarations({ layout: e.layout }, { ...ictx, holds: true }, namesFor(t)).decls);
@@ -2464,7 +2470,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     const stated = unstated ? unstated.gaps : [], lacks = slotted ? [] : e.kind === 'instance' && !unheld ? [...stated.filter((g) => PLACE_FIELD.has(g.at)), ...overGaps] : stated;
     out[slotted ? `${e.parent}/*` : id] = { decls: new Map(kept.map(([p, v, note, given]) => [p, { v, note, ...(given && { given: true }) }])), unread: slotted ? [] : e.kind === 'instance' && !unheld ? overLimits : unheld ? unread.filter((f) => !/^(key|component|with|swappedBy)\b/.test(f)) : unread, ...(lacks.length && { gaps: lacks }) };
     // (a layer css.mjs draws over the box, its blended shadow: the box's ::before)
-    if (before) out[`${id}::before`] = { decls: new Map(before.map(([p, v]) => [p, { v }])), unread: [] };
+    if (before) out[`${id}::before`] = { decls: new Map(before.map(([p, v, note]) => [p, { v, note }])), unread: [] };
     // (an angular gradient stroke css.mjs draws as a conic ring: the box's ::after)
     // (one whose ::after another ring already holds, the focus ring's, keeps its stroke a row: never two rings in one)
     // (a focus ring's box drawn there first keeps it, whichever comes first; a `content: none` there, no box, gives way)
@@ -2589,7 +2595,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
   for (const id of strokesCovered(c)) {
     if (!out[id] || !a[id]) continue;
     if (out[`${id}::after`]) { (ringNotes[id] ||= []).push('its inside stroke paints under the child covering it: its ::after is the focus ring\'s'); continue; }
-    out[`${id}::after`] = { decls: new Map([['content', { v: '""' }], ['position', { v: 'absolute' }], ['inset', { v: overBorder(a[id]) }], ['border-radius', { v: 'inherit' }], ['box-shadow', { v: 'inherit' }], ['pointer-events', { v: 'none' }]]), unread: [] };
+    out[`${id}::after`] = { decls: new Map([['content', { v: '""' }], ['position', { v: 'absolute' }], ['inset', overStroke(a[id])], ['border-radius', { v: 'inherit' }], ['box-shadow', { v: 'inherit' }], ['pointer-events', { v: 'none' }]]), unread: [] };
     if (!out[id].decls.has('position') && a[id].position !== 'sticky' && !leavesFlow(a[id].position) && !a[id].absolute) extra.push([id, [['position', 'relative']]]);
   }
   for (const [id, decls] of extra) if (out[id]) for (const [p, v, note, knob] of decls) out[id].decls.set(p, { v, note, knob });

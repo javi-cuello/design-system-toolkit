@@ -310,6 +310,25 @@ ok('a visibility a boolean variable binds is said unread, with no declaration fo
   // covers to-code: letter-spacing-px
   ok('a letter spacing kept as the snapshot spells it (0.16, a text with no style said) is px, never a token of that name', px[0][1] === '0.16px'); }
 ok('a literal carries its reason (code-standard rule 22)', lit[2] === 'no token in the design');
+// 2026-12-23: each other length a sheet writes says why it is one, by what made it: a stroke's width and a placed part's
+// offset the design's own, an outline that stands in for a shadow and its offset worked out from that width; one a token
+// names says nothing, as its var() does
+{ const note = (e, opts = {}) => Object.fromEntries(declarations(e, opts, { token: (n) => `var(--${n})`, textStyle: () => [] }).decls.map(([p, v, why]) => [p, why && why.replace(/^.*(no token|forced|inward|middle|parent's border).*$/, '$1')]));
+  const edge = (width, more = {}) => note({ kind: 'container', radius: 4, border: { color: 'Line', width, ...more } });
+  const own = edge(2), bound = edge('Width');
+  ok('a ring drawn as a shadow says its width has no token, and its outline what it is for and what it is worked out from', own['box-shadow'] === 'no token' && own.outline === 'forced' && own['outline-offset'] === 'inward', JSON.stringify(own));
+  ok('…and one whose width a token names says none of it', 'box-shadow' in bound && 'outline' in bound && Object.values({ ...bound, 'border-radius': undefined }).every((x) => x === undefined), JSON.stringify(bound));
+  ok('…a stroke drawn as an outline, or on some sides, says its width has no token', edge(2, { align: 'outside' }).outline === 'no token' && edge(1, { sides: { bottom: 1 } })['box-shadow'] === 'no token', JSON.stringify([edge(2, { align: 'outside' }), edge(1, { sides: { bottom: 1 } })]));
+  const at = (h, opts) => note({ kind: 'container', width: 10, height: 10, position: 'absolute', absolute: { x: 7, y: 0, end: 20, bottom: 3 }, constraints: { horizontal: h, vertical: 'max' } }, opts);
+  ok('…a placed part\'s offset says it has no token, the one less its parent\'s border says so, a centred one its middle, and 0 nothing', at('min')['inset-inline-start'] === 'no token' && at('max')['inset-inline-end'] === 'no token' && at('min')['inset-block-end'] === 'no token'
+    && at('min', { box: { width: 37, height: 13, border: { start: 1, end: 1, top: 1, bottom: 1 } } })['inset-inline-start'] === 'parent\'s border' && at('center')['inset-inline-start'] === 'middle' && note({ kind: 'container', position: 'absolute', absolute: { x: 0, y: 0 } })['inset-inline-start'] === undefined, JSON.stringify([at('min'), at('max'), at('center')]));
+  const layer = (l) => note({ kind: 'container', shadow: { layers: [{ type: 'DROP_SHADOW', x: 0, y: 2, blur: 4, spread: 0, color: 'Shade', ...l }] } })['box-shadow'];
+  ok('…a shadow layer\'s own lengths say they have no token, and one whose every part a token names says nothing', layer({}) === 'no token' && layer({ y: 'Y', blur: 'Blur' }) === undefined, JSON.stringify([layer({}), layer({ y: 'Y', blur: 'Blur' })])); }
+{ // (and an instance's own override of its component's root carries the note of the value it writes)
+  const mark = { component: 'Mark', props: {}, anatomy: { root: { kind: 'container', width: 10, height: 10, radius: 4 } }, variants: [] };
+  const css = toCss({ component: 'Held', props: {}, anatomy: { root: { kind: 'container', width: 40, height: 40, layout: { direction: 'row' } }, mark: { kind: 'instance', component: 'Mark', parent: 'root', order: 0, radius: 9, border: { color: 'Line', width: 2 } } }, variants: [] }, 'held', { library: { mark } });
+  const bare = css.split('\n').filter((l) => /^\s*(border-radius|box-shadow|outline|outline-offset):.*\d(px|rem)/.test(l) && !/\/\*/.test(l));
+  ok('…and so does what a placed instance overrides on its component\'s root', /border-radius: 9px; \/\* no token/.test(css) && /box-shadow: inset 0 0 0 2px [^;]*; \/\* no token/.test(css) && !bare.length, css); }
 // a text's colour and a stroke's with no variable (a raw #ae2a19) are written as themselves, as a fill's is: never as a
 // token of that name, which no token build defines (a required asterisk drew black)
 { const r = declarations({ kind: 'text', color: '#ae2a19', typography: 'T' }, {}, { token: (n) => `var(--${n})`, textStyle: () => [] }).decls, b = declarations({ kind: 'container', border: { color: 'rgb(1 2 3 / 1)', width: 1 } }, {}, { token: (n) => `var(--${n})` }).decls;
