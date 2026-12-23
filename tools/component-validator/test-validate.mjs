@@ -40,6 +40,10 @@ ok('W11 · diamond gradient, plus-lighter blend, progressive blur, literal effec
 ok('W12 · five identical instances read as sampled content', has('web', 'W12', 'Feed', '$root'));
 ok('W14 · a cropped image fill, W15 · a mask layer', has('web', 'W14', 'Card', 'Cover') && has('web', 'W15', 'Card', 'Cover'));
 ok('W13 · corner smoothing on the web', has('web', 'W13', 'Card', '$root'));
+{ // a wrapper that rounds its corners is not empty, its radii stored one or four alike
+  const wrap = (radius) => validate([{ name: 'Media', variants: [{ name: 'Default', type: 'COMPONENT', w: 80, h: 80, children: [{ name: 'Box', type: 'FRAME', w: 40, h: 40, radius, children: [{ name: 'Inner', type: 'FRAME', w: 40, h: 40, fills: ['VAR'], children: [] }] }] }] }], 'web').some((x) => x.class === 'W1');
+  ok('W1 · a wrapper with a radius, on every corner or on some, is not called empty; one with none is', wrap(undefined) && wrap(0) && wrap([0, 0, 0, 0]) && !wrap(8) && !wrap([8, 8, 0, 0]));
+}
 { // a pill draws no smoothing (figma-fact:smoothing-capped-by-side): neither class on one, its radii stored one or four alike
   const pill = (radius) => [{ name: 'Pill', props: {}, variants: [{ name: 'Pill', type: 'COMPONENT', w: 80, h: 32, radius, smoothing: 0.8, children: [] }] }];
   const quiet = (radius) => ['web', 'ios'].every((t) => !validate(pill(radius), t, { states: ST }).some((x) => x.class === 'W13' || x.class === 'I2'));

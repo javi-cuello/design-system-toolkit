@@ -396,10 +396,11 @@ export const frameworks = { mui: { target: 'web', rules: muiRules } };
  * Six of ten real sites on one library were this. Two more on another were
  * `absolute: true`, where collapsing moves the layer into flow.
  *
- * A radius of 0 is not carrying anything, so it is read as a number.
+ * A radius of 0 is not carrying anything, so it is read as a number; one
+ * that differs by corner is a list of four.
  */
 const carries = (n) =>
-  !!(Number(n.radius) > 0 || (Array.isArray(n.radii) && n.radii.some((r) => Number(r) > 0)) ||
+  !!([].concat(n.radius).some((r) => Number(r) > 0) ||
      n.clips || n.mask || n.absolute || n.rotation ||
      (n.effects && n.effects.length) ||
      (n.opacity != null && Number(n.opacity) < 1));
