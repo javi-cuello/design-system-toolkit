@@ -110,14 +110,17 @@ export function aliasHome(tokens, from, mode, name) {
   if (!open.length) return { why: `another library's than the one ${holding[0][0]} holds` };
   if (open.length > 1) return { why: `whose collection this snapshot does not settle: which of ${open.map(([n]) => n).join(' and ')} it is` };
   const [home] = open[0], wrote = writerOf(tokens, from), holds = writerOf(tokens, home);
-  return !far && wrote && holds && wrote !== holds ? { why: `another file's than the one ${home} holds` } : { home };
+  if (far || home === from || Object.keys((tokens._meta || {}).sources || {}).length < 2 || (wrote && wrote === holds)) return { home };
+  return { why: wrote && holds ? `another file's than the one ${home} holds` : `whose file this snapshot does not settle: which file's ${home} it holds (take each file's again)` };
 }
-/* The file whose collection the store shows under a name: of the files that own one of that name, the one whose copy is
-   not kept apart (`shared`, tools/snapshot/store.cjs). undefined where the store names none, or several. */
+/* The file whose collection the store shows under a name, by the store's own rule (tools/snapshot/store.cjs mergeTokens):
+   of the files that own one of that name and whose copy is not kept apart (`shared`), the one written last (`seq`).
+   undefined where the store names none, or two written before it counted. */
 function writerOf(tokens, name) {
   const apart = (((tokens.shared || {}).collections || {})[name]) || {};
   const own = Object.entries((tokens._meta || {}).sources || {}).filter(([f, s]) => ((s.owns || {}).collections || []).includes(name) && !apart[f]);
-  return own.length === 1 ? own[0][0] : undefined;
+  const top = Math.max(0, ...own.map(([, s]) => s.seq || 0)), last = own.filter(([, s]) => (s.seq || 0) === top);
+  return last.length === 1 ? last[0][0] : undefined;
 }
 /** A colour at an opacity, a percentage (developers.figma.com VariableValue), as Figma's {r,g,b,a}, or { gap }: how an
  *  opacity meets a colour's own alpha is not stated. */

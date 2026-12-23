@@ -52,7 +52,7 @@ export function variablesOf(tokens) {
     const to = c.alias[mode][name], { home, why } = aliasHome(tokens, cname, mode, name) || { why: 'whose collection a snapshot before 0.151.0 does not state: retake it' };
     const key = home && (tokens.collections[home].keys || {})[to];
     if (key) return `VariableID:${key}/alias`;
-    const id = `alias:${(((c.aliasTo || {})[mode] || {})[name] || {}).id || to}`;
+    const id = `alias:${cname}/${mode}/${name}`; // (its own: two files' variables may share a local id)
     lost.set(id, `an alias to ${to}, ${why || `whose key ${home} does not record`}`);
     return id;
   };

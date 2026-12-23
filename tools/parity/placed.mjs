@@ -82,7 +82,7 @@ export function unstated(docs, library, snapshot = null) {
   const ix = libraryIndex(library), gaps = [], assisted = {};
   for (const d of docs) for (const a of d.assertions) if (a.kind === 'unresolved') gaps.push({ at: d.layer, kind: a.prop, why: `${a.from} does not resolve` });
   for (const d of docs) if ((d.tokens || []).some((t) => t.reactions)) gaps.push({ at: d.layer, kind: 'reactions', why: 'a prototype\'s reactions, which no CSS states' });
-  for (const d of docs) for (const { prop, why } of d.untyped || []) gaps.push({ at: d.layer, kind: 'prop-type', why: `${prop}: ${why}` });
+  for (const d of docs) for (const { prop, why } of [...(d.untyped || []), ...d.assertions.flatMap((a) => a.untyped || [])]) gaps.push({ at: d.layer, kind: 'prop-type', why: `${prop}: ${why}` });
   const once = () => [...new Map(gaps.map((g) => [JSON.stringify([g.at, g.kind, g.why]), g])).values()];
   if (!ix) return { gaps: once(), assisted };
   for (const at of ix.elsewhere) gaps.push({ at, kind: 'library', why: 'the stored spec of the name has another key (take the snapshot again, or store that component)' });
@@ -129,6 +129,8 @@ export function placedVariant(n, found) {
   }
   if (named || io.includes(' / ')) return null;
   const values = propsOf(n), said = axes.filter((k) => k in values);
+  // (the name of an axis, held on the instance by two properties that are not it: its value is not stated)
+  if (axes.some((k) => k in (n.props || {}) && !(k in values))) return null;
   // (a variant drawn once more with a boolean the other way, `<variant>, <boolean>=False`, is no second variant)
   const again = (x) => Object.keys(spec.props).some((p) => spec.props[p] === 'BOOLEAN' && ['True', 'False'].some((b) => x.name.endsWith(`, ${p}=${b}`) && vs.some((y) => x.name === `${y.name}, ${p}=${b}`)));
   if (said.length) return by('stated', vs.filter((x) => { const at = variantValues(x.name); return !again(x) && said.every((k) => at[k] === String(values[k])); }));
@@ -145,13 +147,13 @@ export const variantOf = (n, found) => (placedVariant(n, found) || {}).variant |
  * `Icon (20)`), and a hugging button lost its text slack to the guess.
  */
 /** The type an instance states for a property, by Figma's key less its id, as `props` is keyed: { type }, or { why }
- *  where it settles none, with the `types` of those sharing the name; null where the snapshot states no types. */
+ *  where it settles none, with the full `keys` of those sharing the name; null where the snapshot states no types. */
 export function statedType(n, key) {
   if (!n.propTypes) return null;
   if (bareProp(key) !== key && key in n.propTypes) return { type: n.propTypes[key] }; // (asked by its full key, `propValues`)
   const held = Object.keys(n.propTypes).filter((k) => bareProp(k) === bareProp(key));
   if (held.length === 1) return { type: n.propTypes[held[0]] };
-  return { why: held.length ? 'two properties share the name, and which of them the page answers is not stated' : 'the instance states no type for it', types: held.map((k) => n.propTypes[k]) };
+  return { why: held.length ? 'two properties share the name, and which of them the page answers is not stated' : 'the instance states no type for it', keys: held };
 }
 /** An instance's properties with their values, two of one name each by its full key (`propValues`), where `props` holds
  *  the last one's alone. */

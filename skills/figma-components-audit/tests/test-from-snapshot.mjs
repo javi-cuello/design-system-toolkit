@@ -53,12 +53,20 @@ expect("and names each check it dropped, on the component it was dropped from", 
   const read = (w) => { for (const s of fx.tokens.textStyles) s.weight = w; const g = factsFromSnapshot(input(fx)); return [g.unstated.gaps.some((x) => x.kind === "font weight"), JSON.stringify(g.facts).match(/"fontWeight":(\d+)/)?.[1]]; };
   expect("a weight is read by the one table, a slanted face by its weight", ["Demi Bold", "Bold Italic", "Italic"].map(read), [[false, "600"], [false, "700"], [false, "400"]]); }
 // another library's component alone may hold a slash in its name: what the instance records tells it from a set's variant
-{ const asked = (more, release) => { const fx = fresh(), v = fx.specs[0].variants[0]; if (release) fx.tokens._meta.sources.K1.plugin = release;
+// (`beside`: another instance of the same spec states its types, so the walk that took the spec records them; the store's own release does not say so)
+{ const asked = (more, beside) => { const fx = fresh(), v = fx.specs[0].variants[0]; fx.tokens._meta.sources.K1.plugin = "0.153.0";
+    if (beside) v.children.push({ name: "Chip", type: "INSTANCE", w: 1, h: 1, instanceOf: "Chip", instanceOfId: "x:2", instanceOfKey: "c", propTypes: { "Label#1:0": "TEXT" } });
     v.children.push({ name: "Star", type: "INSTANCE", w: 1, h: 1, instanceOf: "Icons / Star", instanceOfId: "x:1", instanceOfKey: "k", overrides: ["characters"], ...more });
     const { unstated: u } = factsFromSnapshot(input(fx)); return [u.gaps.some((g) => g.kind === "variant count"), !!u.assisted["set name"]]; }, cell = { instanceOf: "Icons / Star / Size=lg" };
   expect("a slash in the name of another library's component alone is no set: its types name no variant, or the snapshot counts none",
-    [asked({ propTypes: { "Label#1:0": "TEXT" } }), asked({}, "0.153.0"), asked({ ...cell, instanceOfVariants: 4 }, "0.153.0")], [[false, false], [false, false], [false, false]]);
-  expect("…and a set's variant where a type says so, or an older or failed read leaves the name to tell", [asked({ ...cell, propTypes: { Size: "VARIANT" } }), asked({}, "0.152.0"), asked({ unread: { instanceOfVariants: "late" } }, "0.153.0")], [[true, false], [true, true], [true, true]]); }
+    [asked({ propTypes: { "Label#1:0": "TEXT" } }), asked({}, true), asked({ ...cell, instanceOfVariants: 4 })], [[false, false], [false, false], [false, false]]);
+  expect("…and a set's variant where a type says so, or an older or failed read leaves the name to tell", [asked({ ...cell, propTypes: { Size: "VARIANT" } }), asked({}), asked({ unread: { instanceOfVariants: "late" } }, true)], [[true, false], [true, true], [true, true]]);
+  expect("…an older spec kept in a store since taken by a newer walk included", asked(cell), [true, true]); }
+// one main placed twice, once by a spec of an older walk: what the newer says of it is not lost to the order they come in
+{ const fx = fresh(), star = { name: "Star", type: "INSTANCE", w: 1, h: 1, instanceOf: "Glyph / Size=lg", instanceOfId: "x:1", instanceOfKey: "k", overrides: ["characters"] };
+  fx.specs[0].variants[0].children.push(star); (fx.specs[1].variants[0].children ||= []).push({ ...star, instanceOfVariants: 3 });
+  const { facts } = factsFromSnapshot(input(fx)), kids = [0, 1].map((i) => setOf(facts, fx.specs[i].figmaName || fx.specs[i].name).children[0].children.at(-1));
+  expect("a main an older walk placed first does not hide the count a newer instance of it records", kids.map((k) => k.mainComponent.parent.children.length), [0, 3]); }
 { const fx = fresh(), v = fx.specs[0].variants[0]; v.children.push({ name: "Star", type: "INSTANCE", w: 1, h: 1, instanceOf: "Icons / Star / Size=lg", instanceOfId: "x:1", instanceOfKey: "k", instanceOfVariants: 2 });
   const { parent, name } = setOf(factsFromSnapshot(input(fx)).facts, "Button").children[0].children.at(-1).mainComponent;
   expect("a set whose own name holds a slash is named whole, its variant after it", [parent.name, name], ["Icons / Star", "Size=lg"]); }

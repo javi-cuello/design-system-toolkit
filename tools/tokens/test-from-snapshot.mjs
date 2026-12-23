@@ -721,6 +721,13 @@ test('in a store of several files an alias goes to its own file\'s variable: a f
   const owns = (...collections) => ({ owns: { collections } }), stored = (user) => ({ _meta: { sources: { f: owns('A', ...(user === 'f' ? ['Use'] : [])), g: owns('A', ...(user === 'g' ? ['Use'] : [])) } }, shared: { collections: { A: { g: B } } } });
   assert.deepEqual(home(local('A'), { A }, stored('f')), { home: 'A' });
   assert.match(home(local('A'), { A }, stored('g')).why, /another file's/);
+  // the store shows the copy written last (`seq`), and keeps no copy written before it counted: two such name no writer
+  const files = (seqs) => ({ _meta: { sources: Object.fromEntries(Object.entries(seqs).map(([f, seq]) => [f, { ...owns('A', ...(f === 'f' ? ['Use'] : [])), ...(seq && { seq }) }])) } });
+  assert.match(home(local('A'), { A }, files({ f: 1, g: 2, h: 0 })).why, /another file's/, 'the last of three writers, the oldest of them uncounted');
+  assert.deepEqual(home(local('A'), { A }, files({ f: 3, g: 2, h: 0 })), { home: 'A' });
+  assert.match(home(local('A'), { A }, files({ f: 0, g: 0 })).why, /which file's/, 'two uncounted: neither is said to be the one shown');
+  assert.deepEqual(home(local('A'), { A }, files({ f: 0 })), { home: 'A' }, 'one file has no other');
+  assert.deepEqual(aliasHome({ collections: { A: { ...A, alias: { V: { text: 'ink' } }, aliasTo: { V: { text: local('A') } } } }, ...files({ f: 0, g: 0 }) }, 'A', 'V', 'text'), { home: 'A' }, 'a collection\'s alias within itself is its own copy\'s');
 });
 
 test('a time is a duration in seconds and an easing its curve, a reference where one names the other; a spring, a hold and a curve CSS refuses are named', () => {

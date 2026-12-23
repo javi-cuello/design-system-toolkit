@@ -241,8 +241,10 @@ const skipsProp = (P, node, key) => {
 };
 /* The props of an instance an attribute or a glyph would be asked of, whose type nothing settles: [{ prop, why }]. */
 const untypedProps = (P, node) => Object.keys(node.props || {}).flatMap((prop) => {
-  const { why, types = [] } = statedType(node, prop) || {}, plain = !skipsProp(P, node, prop);
-  return why && (types.length ? types.some((t) => (t === 'INSTANCE_SWAP' ? P.swap : t !== 'TEXT' && plain)) : plain) ? [{ prop, why }] : [];
+  const { why, keys = [] } = statedType(node, prop) || {}, plain = !skipsProp(P, node, prop);
+  // (a true boolean asserts nothing, as text does)
+  const asked = (type, value) => (type === 'INSTANCE_SWAP' ? P.swap : type !== 'TEXT' && value !== true && plain);
+  return why && (keys.length ? keys.some((k) => asked(node.propTypes[k], (node.propValues || {})[k])) : asked(undefined, node.props[prop])) ? [{ prop, why }] : [];
 });
 /*
  * One node → its assertions. `at` is `{ node, parent, ancestors, layer }`
@@ -1004,19 +1006,26 @@ export function assertionsFor(at, ctx) {
        constrains nothing); a project that names none asserts no labels. The
        name was the engine's until 2 Oct (item 24 of that day's review). */
     const L = (ctx.parity && ctx.parity.props && ctx.parity.props.label) || null;
-    // (two properties of the label's name settle no words: none is asserted)
-    const labelOf = (n) => { const v = L && n.props && !(statedType(n, L.prop) || {}).why && n.props[L.prop]; return v && v !== L.placeholder ? v : ''; };
+    // (two properties of the label's name settle no words: none is asserted, and where either holds some it is a gap here)
+    const words = (v) => (v && v !== (L || {}).placeholder ? v : ''), untyped = [];
+    const labelOf = (n, of) => {
+      if (!L || !n.props) return '';
+      const { why, keys = [] } = statedType(n, L.prop) || {};
+      if (!why) return words(n.props[L.prop]);
+      if (keys.some((k) => words((n.propValues || n.props)[k]))) untyped.push({ prop: `${L.prop} of ${of}`, why });
+      return '';
+    };
     const library = new Set(((ctx.snapshot._meta || {}).components || []).map(slug));
     const others = new Set([...ctx.mappedNodes].filter((n) => n !== node));
     const want = [];
     const visit = (n) => {
       const of = n.type === 'INSTANCE' && n.instanceOf ? slug(nameOf(n.instanceOf, (x) => library.has(slug(x)))) : null;
       if (others.has(n) && !(of && library.has(of))) return;
-      if (of && library.has(of)) { want.push({ tag: of, label: labelOf(n) }); return; }
+      if (of && library.has(of)) { want.push({ tag: of, label: labelOf(n, of) }); return; }
       (n.children || []).forEach(visit);
     };
     (node.children || []).forEach(visit);
-    if (want.length) add('children', '-children', want, 'the library instances this layer holds', { library: [...library] });
+    if (want.length) add('children', '-children', want, 'the library instances this layer holds', { library: [...library], ...(untyped.length && { untyped }) });
   }
   return out;
 }

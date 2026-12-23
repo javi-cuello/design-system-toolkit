@@ -11,7 +11,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { walkRest, restFigma } from './rest-walk.mjs';
+import { walkRest, restFigma, variablesOf } from './rest-walk.mjs';
 import { readOverRest, readSet, readDrawn, saidOf } from './rest-read.mjs';
 import { differences, oneSided, rowLine } from './compare-rest-walk.mjs';
 import { packWalked } from './to-figma.mjs';
@@ -74,6 +74,9 @@ ok('a plugin-data override is no override, and an instance walks as its main: no
   const other = await led({ id: 'VariableID:kz/1:9', collection: 'B', collectionId: 'b2', modeId: 'x', modes: 1 });
   ok('an alias leads to the variable of the collection the snapshot recorded, and one it does not hold or an older one did not record is said, never another of the name',
     JSON.stringify(rows.slice(0, 2)) === '[["Ink","col:B",[]],["Ink","col:B",[]]]' && rows[2][0] === null && /alias to Ink.*holds no entry/.test(rows[2][2][0]) && rows[3][0] === null && /alias to Ink.*before 0\.151\.0.*retake/.test(rows[3][2][0]), rows);
+  // two files' collections under one local id: each alias keeps its own reason
+  { const { lost } = variablesOf({ collections: { A: { ...col('u', 'ka', 1), alias: { V: { Ink: 'Gone' } }, aliasTo: { V: { Ink: { id: 'VariableID:1:3', collection: 'P', collectionId: 'c' } } } }, B: { ...col('w', 'kb', 1), alias: { V: { Ink: 'Lost' } }, aliasTo: { V: { Ink: { id: 'VariableID:1:3', collection: 'Q', collectionId: 'c' } } } } } });
+    const said = [...lost.values()]; ok('two files\' aliases of one local id are each said with their own reason', said.length === 2 && /Gone.*\(P\)/.test(said[0]) && /Lost.*\(Q\)/.test(said[1]), said); }
   ok('an alias into a joined collection that kept another library variable of its name leads nowhere, and is said', other[0] === null && /alias to Ink, another library's than the one B holds/.test(other[2][0]), other); }
 
 // a slot layer's link to its property: REST gives componentPropertyReferences.slotContentId on a SLOT layer

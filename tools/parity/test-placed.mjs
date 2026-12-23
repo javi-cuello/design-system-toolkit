@@ -53,17 +53,20 @@ ok('two properties of one name are neither asserted: a gap, said once however ma
     && gaps.length === 1 && gaps[0].at === 'I' && gaps[0].kind === 'prop-type' && /^Tone: two properties/.test(gaps[0].why);
 })());
 ok('two properties of one name are a gap only where one is asserted: not a runtime layer\'s, a skipped name\'s, nor two texts\'', (() => {
-  const said = (types, { runtime, ...parity } = {}) => { const I = { name: 'I', type: 'INSTANCE', instanceOf: 'x', w: 10, h: 10, sizing: 'HUG/HUG', props: { Tone: 'loud' }, propTypes: { 'Tone#1:0': types[0], 'Tone#2:0': types[1] } };
+  const said = (types, { runtime, values, ...parity } = {}) => { const I = { name: 'I', type: 'INSTANCE', instanceOf: 'x', w: 10, h: 10, sizing: 'HUG/HUG', props: { Tone: 'loud' }, propTypes: { 'Tone#1:0': types[0], 'Tone#2:0': types[1] }, ...(values && { propValues: { 'Tone#1:0': values[0], 'Tone#2:0': values[1] } }) };
     return unstated(adapt(F({ children: [I] }), { layers: { I: '.i' } }, { ...CTX, ...(runtime && { runtime }), parity: { props: parity } }), null).gaps.length; };
   const two = ['BOOLEAN', 'VARIANT'];
   return said(two) === 1 && said(two, { runtime: ['I'] }) === 0 && said(two, { skip: ['Tone'] }) === 0 && said(two, { skip: ['x.Tone'] }) === 0 && said(['TEXT', 'TEXT']) === 0
-    && said(['TEXT', 'INSTANCE_SWAP']) === 0 && said(['TEXT', 'INSTANCE_SWAP'], { swap: 'svg' }) === 1;
+    && said(['TEXT', 'INSTANCE_SWAP']) === 0 && said(['TEXT', 'INSTANCE_SWAP'], { swap: 'svg' }) === 1
+    // (a boolean that is on asserts nothing either: only an off one is an attribute the page must not have)
+    && said(['BOOLEAN', 'BOOLEAN'], { values: [true, true] }) === 0 && said(['BOOLEAN', 'BOOLEAN'], { values: [true, false] }) === 1;
 })());
-ok('an instance with two properties of the label name asserts no words; with one, its own', (() => {
-  const label = (propTypes) => { const t = F({ children: [{ name: 'B', type: 'INSTANCE', instanceOf: 'button', w: 10, h: 10, props: { Label: 'Save' }, propTypes }] });
-    const a = adapt(t, { layers: { $root: '.f' } }, { ...CTX, children: true, snapshot: { ...CTX.snapshot, _meta: { components: ['button'] } }, parity: { props: { label: { prop: 'Label', placeholder: 'Label' } } } }).flatMap((d) => d.assertions).find((x) => x.prop === '-children');
-    return a && a.expected[0].label; };
-  return label({ 'Label#1:0': 'TEXT' }) === 'Save' && label({ 'Label#1:0': 'TEXT', 'Label#2:0': 'TEXT' }) === '';
+ok('an instance with two properties of the label name asserts no words, a gap at the layer that holds it; with one, its own', (() => {
+  const label = (propTypes, propValues) => { const t = F({ children: [{ name: 'B', type: 'INSTANCE', instanceOf: 'button', w: 10, h: 10, props: { Label: 'Save' }, propTypes, ...(propValues && { propValues }) }] });
+    const docs = adapt(t, { layers: { $root: '.f' } }, { ...CTX, children: true, snapshot: { ...CTX.snapshot, _meta: { components: ['button'] } }, parity: { props: { label: { prop: 'Label', placeholder: 'Label' } } } }), a = docs.flatMap((d) => d.assertions).find((x) => x.prop === '-children');
+    return a && [a.expected[0].label, ...unstated(docs, null).gaps.map((g) => `${g.at} ${g.kind} ${g.why.split(':')[0]}`)].join('|'); };
+  const two = { 'Label#1:0': 'TEXT', 'Label#2:0': 'TEXT' }, held = (a, b) => ({ 'Label#1:0': a, 'Label#2:0': b });
+  return label({ 'Label#1:0': 'TEXT' }) === 'Save' && label(two, held('Go', 'Save')) === '|$root prop-type Label of button' && label(two, held('Label', 'Label')) === '';
 })());
 ok('a hugging instance sets words by the types it states, one of two that share a name included', (() => {
   const I = (i, propTypes) => ({ name: `I${i}`, type: 'INSTANCE', instanceOf: 'x', w: 20, h: 20, sizing: 'HUG/HUG', props: { Label: 'Go' }, propTypes });
@@ -96,8 +99,10 @@ ok('a variant its props state is told in a set that also stores it with a boolea
   return v({ Size: 'lg' }) === 'Size=lg' && v({ Size: 'sm', Logo: false }) === 'Size=sm' && v({ Size: 'xl' }) === null;
 })());
 ok('an axis that shares its name with another property is read by its own key', (() => {
-  const lib = new Map([['Bar', { name: 'Bar', key: 'K-b', set: {}, props: { Size: ['sm', 'lg'] }, variants: [{ name: 'Size=sm' }, { name: 'Size=lg' }] }]]);
+  const lib = new Map([['Bar', { name: 'Bar', key: 'K-b', set: {}, props: { Size: ['sm', 'lg'] }, defaultVariant: 'Size=sm', variants: [{ name: 'Size=sm' }, { name: 'Size=lg' }] }]]);
   const n = { instanceOf: 'Bar', instanceOfKey: 'K-b', props: { Size: 'words' }, propValues: { Size: 'lg', 'Size#1:0': 'words' } };
-  return (variantOf(n, libraryIndex(lib).of(n)) || {}).name === 'Size=lg';
+  // (an axis whose name two properties now share, neither of them the axis: no value is stated for it, so no default is)
+  const drifted = { ...n, propTypes: { 'Size#1:0': 'TEXT', 'Size#2:0': 'TEXT' }, propValues: { 'Size#1:0': 'a', 'Size#2:0': 'b' } };
+  return (variantOf(n, libraryIndex(lib).of(n)) || {}).name === 'Size=lg' && variantOf(drifted, libraryIndex(lib).of(drifted)) === null;
 })());
 passed();

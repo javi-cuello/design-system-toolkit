@@ -64,7 +64,6 @@ export const UNSEEN = [
   'structure|no-autolayout|set', // the set frame's own layout is not stored, so a live row on it is never closed from the store
 ];
 
-const { releaseOf, versionLess } = snapshotSpec;
 const SEP = '\u0000';
 /*
  * A note as the live scan compares it. The scanner reads Figma's plain `label` first (scanner/audit.js noteText); the
@@ -152,17 +151,24 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
 
   // A main component as the scanner reads one: its set and the variant placed, from the store where it is there.
   const mains = new Map();
-  /* Whether another library's main is a set's variant: a set's instance always states a VARIANT type and its set's count
-     (both from plugin 0.153.0 on), a component's alone neither. null where the snapshot is older or that read failed. */
-  const release = releaseOf(tokens, fileKey), counts = !!release && !versionLess(release, '0.153.0');
+  // the instances of each spec whose walk recorded those facts (plugin 0.153.0 on): one instance that states them says so
+  // of all. The store's release does not: a spec it was not asked for again stays as an older walk left it
+  const recorded = new Set();
+  for (const s of specs) {
+    const placed = [], see = (n) => { if (n.type === 'INSTANCE') placed.push(n); (n.children || []).forEach(see); };
+    (s.variants || []).forEach(see);
+    if (placed.some((n) => n.propTypes || n.instanceOfVariants)) for (const n of placed) recorded.add(n);
+  }
+  /* Whether another library's main is a set's variant: a set's instance always states a VARIANT type and its set's count,
+     a component's alone neither. null where the walk recorded neither fact, or that read failed. */
   const placesVariant = (n) => {
     if (n.instanceOfVariants) return true;
     if (n.propTypes) return Object.values(n.propTypes).includes('VARIANT');
-    return counts && !['instanceOfVariants', 'propTypes', 'props'].some((k) => k in (n.unread || {})) ? false : null;
+    return recorded.has(n) && !('instanceOfVariants' in (n.unread || {})) ? false : null;
   };
   const mainOf = (n, at) => {
     if (n.instanceOf == null) return null;   // the plugin records null where the main is gone
-    const k = n.instanceOfId + SEP + n.instanceOf + SEP + JSON.stringify([n.props || {}, n.propValues || {}]);
+    const k = n.instanceOfId + SEP + n.instanceOf + SEP + JSON.stringify([n.props || {}, n.propValues || {}, n.instanceOfVariants || 0, placesVariant(n)]);
     // a main is worked out once; what it could not say is said at every layer that places it
     if (mains.has(k)) { const kept = mains.get(k); kept.say(at); return kept.m; }
     const s = specById.get(n.instanceOfId);
