@@ -1085,8 +1085,9 @@ export function restPart(n, parent, ctx, propIds, frame = parent, { turned = fal
     // origin; with no bounding box here, the origin as before)
     const seen = p.turned && bb && pb;
     const box = { x: seen || p.flip === 'x' ? near('x', w) : p.x, y: seen || p.flip === 'y' ? near('y', h) : p.y, w, h };
-    // inside a group, placed in the frame that holds it (as the plugin API places it); `frame` is that frame
-    if (frame && frame !== parent && frame.absoluteBoundingBox && pb) { box.x = r2(box.x + pb.x - frame.absoluteBoundingBox.x); box.y = r2(box.y + pb.y - frame.absoluteBoundingBox.y); }
+    // inside a boolean, placed in the frame that holds it (as the plugin API places it); `frame` is that frame. A group's
+    // child is in the group's own box, REST's place and the contract's (derive.cjs place)
+    if (parent.type !== 'GROUP' && frame && frame !== parent && frame.absoluteBoundingBox && pb) { box.x = r2(box.x + pb.x - frame.absoluteBoundingBox.x); box.y = r2(box.y + pb.y - frame.absoluteBoundingBox.y); }
     const ps = sizeOf(parent);
     e.absolute = { x: box.x, y: box.y, end: r2(ps.w - box.x - box.w), bottom: r2(ps.h - box.y - box.h) };
     if (n.constraints && n.type !== 'GROUP') {

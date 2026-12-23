@@ -237,10 +237,11 @@ if (process.argv[2] === '--rest-words') { fs.writeFileSync(REST_WORDS, `${JSON.s
   // a bound size is size.x and size.y in REST
   // covers oracle: var-float
   assert.deepEqual(restWalk({ name: 'S', type: 'FRAME', size: { x: 14, y: 14 }, relativeTransform: T(0, 0), boundVariables: { size: { x: { id: 'v' }, y: { id: 'v' } }, rectangleCornerRadii: { RECTANGLE_TOP_LEFT_CORNER_RADIUS: { id: 'v' } } } }, ctx).bindings, { radius: [BOUND, null, null, null], w: BOUND, h: BOUND });
-  // a part inside a group is placed in the frame holding the group
+  // a part inside a group is placed in the group's own box, as the contract places it; one inside a boolean, in the frame holding it
   const frame = { type: 'FRAME', size: { x: 50, y: 50 }, absoluteBoundingBox: { x: 0, y: 0, width: 50, height: 50 } };
   const grp = { type: 'GROUP', size: { x: 20, y: 20 }, absoluteBoundingBox: { x: 10, y: 10, width: 20, height: 20 } };
-  assert.deepEqual(restPart({ name: 'V', type: 'VECTOR', size: { x: 4, y: 4 }, relativeTransform: T(2, 2) }, grp, ctx, {}, frame).absolute.x, 12);
+  const inside = (type) => restPart({ name: 'V', type: 'VECTOR', size: { x: 4, y: 4 }, relativeTransform: T(2, 2) }, { ...grp, type }, ctx, {}, frame).absolute;
+  assert.deepEqual([inside('GROUP'), inside('BOOLEAN_OPERATION').x], [{ x: 2, y: 2, end: 14, bottom: 14 }, 12]);
   // a border's per-side widths said as `sides`
   // covers oracle: stroke-per-side
   assert.deepEqual(partOurs({ kind: 'container', border: { color: '#000000', sides: { top: 0, end: 0, bottom: 1, start: 0 } } }).border.width, [0, 0, 1, 0]);
