@@ -13,7 +13,7 @@ const ASKS = "import { keyRefusal } from './draw-target.mjs';\nconst no = keyRef
 const BASE = {
   'tools/component-contract/draw-target.mjs': 'export const keyRefusal = (k) => (k ? "" : "refused");\nexport const other = 1;\n',
   'tools/component-contract/cloud-draw.mjs': 'export function cloudExec(key) { return TOOL; }\nconst TOOL = "use_figma";\n',
-  'tools/figma-audit/services.mjs': "export const figmaExec = (key, code) => call('/exec', { key, code });\nexport const figmaBatches = (key) => figmaExec(key);\n",
+  'tools/figma-audit/services.mjs': "const standIn = (key, code) => call('/exec', { key, code });\nexport { standIn as figmaExec, standIn as figmaBatches };\n",
   'tools/figma-audit/server.mjs': "if (url === '/exec') exec(code);\n",
 };
 /* Every door of a tree of these files over the base, file → bad; a file given null is left out. */
@@ -45,7 +45,7 @@ assert.equal(read({ ...shut, 'plugins/p/manifest.json': '{"main":"code.js"}', 'p
 
 // what cannot be read fails, never a clean number
 assert.throws(() => read({ 'tools/component-contract/draw-target.mjs': 'export const other = 1;\n' }), /exports no refusal/);
-assert.throws(() => read({ 'tools/figma-audit/services.mjs': 'export const figmaExec = 1;\n' }), /no longer exports figmaBatches/);
+assert.throws(() => read({ 'tools/figma-audit/services.mjs': 'const standIn = 1;\nexport { standIn as figmaExec };\n' }), /no longer exports figmaBatches/);
 
 assert.equal(expectsRefusal("const LOOKS = join(HERE, 'looks.mjs');\nassert.match(run(LOOKS), /refused/);", 'a/looks.mjs'), true, 'a test naming the script by a constant reaches it');
 assert.equal(expectsRefusal("run('looks.mjs');\nassert.match(run('other.mjs'), /refused/);", 'a/looks.mjs'), false, "another script's refusal is not this one's");
