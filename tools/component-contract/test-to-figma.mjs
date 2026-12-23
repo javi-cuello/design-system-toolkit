@@ -145,6 +145,9 @@ ok('two props of one name are two properties, each layer linked to its own by ke
   ok('propKeyFor: a yes-or-no sets the boolean of its name, words or a number the text; a variant alone of its name is it; of several none fits, none',
     propKeyFor(defs, 'Title', false) === 'Title#1:2' && propKeyFor(defs, 'Title', 'True') === 'Title#1:2' && propKeyFor(defs, 'Title', 'Hello') === 'Title#1:1' && propKeyFor(defs, 'Title', 3) === 'Title#1:1'
     && propKeyFor(defs, 'Size', 'Large') === 'Size' && propKeyFor(defs, 'Mark', 'Hello') === undefined && propKeyFor(defs, 'Gone', 1) === undefined);
+  // (report 6aa4c324: the first of two that fit was taken, by the order Figma lists them in)
+  const twins = { 'Label#1:2': { type: 'TEXT' }, 'Label#1:3': { type: 'TEXT' }, 'Mark#2:1': { type: 'TEXT' }, 'Mark#2:2': { type: 'INSTANCE_SWAP' } };
+  ok('propKeyFor: of several one value fits, none is taken, whichever comes first (report 6aa4c324)', propKeyFor(twins, 'Label', 'Hello') === undefined && propKeyFor(twins, 'Mark', 'Hello') === undefined);
 }
 // a layer a boolean on by default shows is not said nameless, though another boolean of its name is off by default
 {
@@ -3373,6 +3376,10 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     await drawRun(slow.exec, contract, {}, { into: 'F', project: 'one', cloud: true });
     const awake = file({ draw: () => new Promise((ok) => setTimeout(() => ok({ set: 'S1', missing: [] }), 2500)) });
     await drawRun(awake.exec, contract, {}, { into: 'F', project: 'one' });
+    const quick = file({ draw: () => new Promise((ok) => setTimeout(() => ok({ set: 'S1', missing: [] }), 20)) }), from = Date.now(), pause = globalThis.setTimeout, stop = globalThis.clearTimeout, pauses = new Set();
+    globalThis.setTimeout = (f, ms, ...a) => { const t = pause(f, ms, ...a); if (ms === 2000) pauses.add(t); return t; }; globalThis.clearTimeout = (t) => { pauses.delete(t); stop(t); };
+    try { await drawRun(quick.exec, contract, {}, { into: 'F', project: 'one' }); } finally { globalThis.setTimeout = pause; globalThis.clearTimeout = stop; }
+    ok('drawRun: a drawing done is handed back at once, never after the pause between two reads (each waited up to 2 s, 2026-12-23)', Date.now() - from < 1500 && !pauses.size, `${Date.now() - from} ms`);
     ok('drawRun: a cloud drawing sends no read while it draws; a bridge drawing keeps the plugin awake', !slow.sent.includes(HEARD) && awake.sent.includes(HEARD), slow.sent.map((x) => x.slice(0, 40)));
   }
   const a = file();
@@ -3500,10 +3507,10 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   // where): each is bounded by its kind, its silence said; and the drawing says where it is as it goes
   const { unansweredFrom } = await import('./to-figma.mjs');
   const CALL = /\.(getMainComponentAsync|getNodeByIdAsync|loadAsync|getVariableCollectionByIdAsync|getStyleByIdAsync|loadFontAsync|import\w*ByKeyAsync|getInstancesAsync|set\w*StyleIdAsync|listAvailableFontsAsync|getVariableByIdAsync|getLocal\w*Async)\(|\b(either|imp|importVar|importStyle)\(|\bawait \w+\[\w+\]\(/;
-  const BOUND = /\b(answer|tried|read|answered|settle|listing)\(|Promise\.race\(/;
+  const BOUND = /\b(answer|tried|read|answered|settle|listing|__bounded)\(/;
   const body = pluginCode({ contract: 1, component: 'C', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }, {});
   const loose = body.slice(body.indexOf('const missing = new Set()')).split('\n').filter((l) => CALL.test(l) && !BOUND.test(l) && !/^\s*const (either|imp|lent|importVar|importStyle) = /.test(l)).map((l) => l.trim().slice(0, 100));
-  ok("every call the drawing waits on Figma for is bounded (answer, tried, read, quiet, a race), and the helpers that wrap an import (either, imp, lent, importVar, importStyle) are only ever called under one", !loose.length, loose);
+  ok("every call the drawing waits on Figma for is bounded (answer, tried, read, quiet, __bounded), and the helpers that wrap an import (either, imp, lent, importVar, importStyle) are only ever called under one", !loose.length, loose);
   const pd = { 'to-figma-running': '1' }, sets = [], texts = [];
   let ids = 0, stepWrites = 0, onFrame = () => {};
   const mk = (type, extra = {}) => {
@@ -4792,9 +4799,8 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   const spec = createRequire(import.meta.url)('../snapshot/spec.cjs');
   const src = patchSource;
   const after = new Function('pairProps', 'bareProp', 'smoothingEffect', 'sameDrawnSmoothing', 'DATA_NS', `return ${src}`)(pairProps, (k) => k.replace(/#.*$/, ''), spec.smoothingEffect, spec.sameDrawnSmoothing, DATA_NS);
-  const had = globalThis.__after;
-  // (the patch's font wait races a timer the plugin's code defines, DEADLINES: one that keeps no test alive)
-  globalThis.__after = (ms) => new Promise((r) => { const t = setTimeout(r, ms); if (t.unref) t.unref(); });
+  // (the patch's font wait races a timer the plugin's code defines)
+  new Function(DEADLINES)();
   const spaced = async (type) => {
     const { figma: F } = fakeFigma(), saved = globalThis.figma;
     const variant = (ls, listType) => { const v = F.createComponent(); v.name = 'Size=md'; v.layoutMode = 'HORIZONTAL'; const t = F.createText(); t.name = 'Label'; t.characters = 'Hi'; t.listSpacing = ls; if (listType) t.setRangeListOptions(0, 2, { type: listType }); v.appendChild(t); return v; };
@@ -4804,11 +4810,9 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     try { await after({ set: fresh.id, missing: [] }, target, token, () => {}); } finally { globalThis.figma = saved; }
     return target.children[0].children[0].listSpacing;
   };
-  try {
-    const got = [await spaced('NONE'), await spaced('UNORDERED'), await spaced(null)];
-    // covers to-figma: list-spacing
-    ok('an update in place keeps a library text\'s list spacing where the text holds no list, and writes the drawing\'s on a list or a text that says nothing of its list', JSON.stringify(got) === '[8,0,0]', JSON.stringify(got));
-  } finally { globalThis.__after = had; }
+  const got = [await spaced('NONE'), await spaced('UNORDERED'), await spaced(null)];
+  // covers to-figma: list-spacing
+  ok('an update in place keeps a library text\'s list spacing where the text holds no list, and writes the drawing\'s on a list or a text that says nothing of its list', JSON.stringify(got) === '[8,0,0]', JSON.stringify(got));
 }
 { // an update in place carries a layer's colour style over with its fills: the drawing's style set on the library's layer
   const { fakeFigma } = await import('./offline-figma.mjs');
@@ -5278,7 +5282,18 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   const early = ended;
   now += 2000; beat(); await new Promise((r) => setImmediate(r));
   ok('a deadline whose timer never fires is ended by the next HEARD past it, never before', !early && ended && vm.runInContext('globalThis.__due.length', ctx) === 0);
-  ok('…and every race inside the drawing waits on __after, none on a timer of its own', !/setTimeout\(\(\) => res?\(/.test((await import('node:fs')).readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8')));
+  // a deadline whose race is won leaves nothing waiting: this suite, and Figma, held each one's timer up to 60 s after it (2026-12-23)
+  const live = new Set(), timed = vm.createContext({ setTimeout: (f, ms) => { const t = { f, ms }; live.add(t); return t; }, clearTimeout: (t) => live.delete(t), Date, Promise });
+  timed.globalThis = timed; vm.runInContext(DEADLINES, timed);
+  const won = await vm.runInContext(`typeof __bounded === 'function' && __bounded(Promise.resolve('read'), 60000, null)`, timed), left = live.size, due = vm.runInContext('globalThis.__due.length', timed);
+  const threw = won && await vm.runInContext(`__bounded(Promise.reject('no'), 60000, null).catch((e) => e)`, timed), leftAfterThrow = live.size;
+  const lost = won && vm.runInContext(`__bounded(new Promise(() => {}), 60000, 'late')`, timed); for (const t of [...live]) { live.delete(t); t.f(); }
+  ok('a deadline is dropped once what it bounds answers or fails, its timer and its place in __due; one that passes gives what is said for late', won === 'read' && left === 0 && due === 0 && threw === 'no' && leftAfterThrow === 0 && await lost === 'late', JSON.stringify({ won, left, due, threw, leftAfterThrow }));
+  const { fakeFigma, runOffline } = await import('./offline-figma.mjs'), real = globalThis.setTimeout, realClear = globalThis.clearTimeout, open = new Map();
+  globalThis.setTimeout = (f, ms, ...a) => { const t = real(f, ms, ...a); open.set(t, ms); return t; }; globalThis.clearTimeout = (t) => { open.delete(t); realClear(t); };
+  try { await runOffline(pluginCode({ component: 'Chip', props: {}, anatomy: { root: { kind: 'container' }, label: { kind: 'text', in: 'root', text: 'Hi' } }, variants: [] }, {}), fakeFigma()); } finally { globalThis.setTimeout = real; globalThis.clearTimeout = realClear; }
+  ok('…so a whole drawing leaves no deadline running behind it', open.size === 0, JSON.stringify([...open.values()]));
+  ok('…and every race inside the drawing is __bounded, none on a timer or a deadline of its own', ['to-figma.mjs', 'to-figma-tokens.mjs'].every((f) => !/setTimeout\(\(\) => res?\(|__after\([^)]*\)\.then/.test(fs.readFileSync(new URL(`./${f}`, import.meta.url), 'utf8'))));
 }
 { // where the library recorded an instance's layers (the walk's WHOLE_AT): each tree's name → the places, by number among the recorded layers
   const inst = (name, children = [], extra = {}) => ({ name, type: 'INSTANCE', instanceOf: `${name} / A=1`, children, ...extra });

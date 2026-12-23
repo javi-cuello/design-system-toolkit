@@ -1606,7 +1606,7 @@ export function plan(contract, { axisOrder = [] } = {}) {
 /* An instance's property a contract's `with` sets, by its name and the value's type: two of one name (Title the
    boolean, Title the words) are told apart by what the value is; a number is words. An instance's properties carry no
    variant options, so in the plugin a variant is taken only as the one property of its name;
-   of several of one name none fits, none is (undefined, said by the caller). Inlined into the plugin. Tested by
+   of several of one name, the one the value fits; where none or more than one does, none is (undefined, said by the caller). Inlined into the plugin. Tested by
    test-to-figma.mjs. */
 export function propKeyFor(defs, name, v) {
   const named = Object.keys(defs).filter((x) => bareProp(x) === name);
@@ -1614,7 +1614,8 @@ export function propKeyFor(defs, name, v) {
   const yesNo = typeof v === 'boolean' || /^(true|false)$/i.test(String(v));
   const words = (typeof v === 'string' || typeof v === 'number') && !(yesNo && named.some((x) => defs[x].type === 'BOOLEAN'));
   const fits = (d) => d.type === 'BOOLEAN' ? yesNo : d.type === 'VARIANT' ? (d.variantOptions || []).some((o) => o === String(v) || (yesNo && o.toLowerCase() === String(v).toLowerCase())) : (d.type === 'TEXT' || d.type === 'INSTANCE_SWAP') && words;
-  return named.find((x) => fits(defs[x]));
+  const fit = named.filter((x) => fits(defs[x]));
+  return fit.length === 1 ? fit[0] : undefined;
 }
 
 /* A set's text, boolean and swap properties, made in the plan's order and kept by the contract key (`refs`), never by
@@ -1810,7 +1811,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         if (i && kind === 'import') await __after(IMPORT_BACKOFF);
         // (no beat on a timer while it waits: the claim's lapse (cloud-draw.mjs) outlasts a call, and a timer inside a cloud call broke
         // it, 2026-12-07)
-        let t; const r = await Promise.race([Promise.resolve().then(f).then((v) => ({ v }), (e) => ({ e })), __after(w.ms).then(() => null)]); clearTimeout(t);
+        const r = await __bounded(Promise.resolve().then(f).then((v) => ({ v }), (e) => ({ e })), w.ms, null);
         if (r && 'v' in r) { if (kind === 'import') importSilence = 0; return r.v; } if (r) { if (kind === 'import' && !(r.e && r.e.refused)) importSilence = 0; throw r.e; }
       }
     } finally { if (kind === 'import') importsOut--; }
@@ -2170,7 +2171,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   let tableSilent = 0;
   const imp = (n) => (bound.has(n) ? Promise.resolve(bound.get(n)) : named(n) ? Promise.resolve(named(n)) : own(lib[n], () => importVar(lib[n])));
   // (a walked contract's each found as a part binds it, V: the part may name the collection, which decides between two)
-  if (!byIds) await Promise.all([...names].map(async (n) => { vars[n] = lib[n] || bound.has(n) ? await Promise.race([imp(n).catch(() => null), __after(IMPORT_WAIT).then(() => null)]) : null; }));
+  if (!byIds) await Promise.all([...names].map(async (n) => { vars[n] = lib[n] || bound.has(n) ? await __bounded(imp(n).catch(() => null), IMPORT_WAIT, null) : null; }));
   // three in a row with no answer: the library is not answering this file, and each more would cost 16 s (a drawing of
   // thirty variables outran its nine minutes); the rest are said as not bound
   let silent = 0;
@@ -2197,7 +2198,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // (or, of the copies the file holds under that key, the one in that collection: two collections of the library's tokens
   // hold one key, and the file a copy in each; of several in it, the lowest id, as named)
   const copyIn = async (c, key) => { const hit = []; for (const x of sameKey.get(key) || []) { const col = await collectionOf(x.name, x); if (col && col.name === c) hit.push(x); } return hit.sort(idOrder)[0] || null; };
-  await Promise.all(Object.entries(byIds ? {} : K.held || {}).map(async ([h, key]) => { const [c, n] = h.split('\0'); heldVars[h] = (await ofHolding(c, n)) || (await copyIn(c, key)) || await Promise.race([own(key, () => importVar(key)).catch(() => null), __after(IMPORT_WAIT).then(() => null)]); if (!heldVars[h]) missing.add(`${n} from ${c} (not reached: bound by its name)`); }));
+  await Promise.all(Object.entries(byIds ? {} : K.held || {}).map(async ([h, key]) => { const [c, n] = h.split('\0'); heldVars[h] = (await ofHolding(c, n)) || (await copyIn(c, key)) || await __bounded(own(key, () => importVar(key)).catch(() => null), IMPORT_WAIT, null); if (!heldVars[h]) missing.add(`${n} from ${c} (not reached: bound by its name)`); }));
   let held = null;
   // (a part that binds the name from several collections (a list) cannot say which field took which: bound by its name, said)
   const V = async (n) => { if (byIds) return typeof n === 'string' && isToken(n) ? tableVar(n, held && typeof held[n] === 'string' ? held[n] : null) : null; if (typeof n !== 'string' || !((n.includes('/') && !COLOUR_FUNCTION.test(n)) || n in lib)) return null; const h = held && typeof held[n] === 'string' && heldVars[`${held[n]}\0${n}`]; if (h) return h; if (held && Array.isArray(held[n])) missing.add(`${n} from ${held[n].join(' and ')} (which field from which unsaid: bound by its name)`); if (!vars[n]) missing.add(n); else if (copyNote.has(n)) missing.add(copyNote.get(n)); return vars[n] || null; };
@@ -2486,7 +2487,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       // (asked apart from the library's imports, 15 s at most: a picture the library refuses to give is that image's row
       // and the drawing is kept; one Figma leaves unanswered is an import's silence, `(no answer)`, so the drawing is
       // refused and drawn again, never measured with its pictures missing by machine speed)
-      const SILENT = {}, m = await Promise.race([either(K.image).catch(() => null), __after(15000).then(() => SILENT)]);
+      const SILENT = {}, m = await __bounded(either(K.image).catch(() => null), 15000, SILENT);
       if (m === SILENT) { missing.add(`the library's images (no answer)`); return out; }
       // every variant, the default first: an image layer one variant alone draws takes its picture too
       const mains = !m ? [] : m.type === 'COMPONENT_SET' ? [...new Set([m.defaultVariant, ...m.children])].filter(Boolean) : [m];
@@ -2766,7 +2767,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const given = Object.entries(e.with || {}), variantOf = ([k, v]) => { const key = propKeyFor(defs, k, v); return !!key && defs[key].type === 'VARIANT'; };
     for (const [k, v] of [...given.filter(variantOf), ...given.filter((x) => !variantOf(x))]) {
       const key = propKeyFor(defs, k, v);
-      if (!key) { if (Object.keys(defs).filter((x) => bareProp(x) === k).length > 1) missing.add(`${e.component} ${k}=${v} (two properties of that name, neither of its value's type)`); continue; }
+      if (!key) { if (Object.keys(defs).filter((x) => bareProp(x) === k).length > 1) missing.add(`${e.component} ${k}=${v} (several properties of that name, not one alone of its value's type)`); continue; }
       // a swap names the component by its last name ("x" for Icon/x), and by the key the library's walk found it by where
       // it found one (e.withKeys): set to the component of that key, else of that name, a set's at the variant now in
       // place (a 16 for a 16), even where the variant drawn hides it
@@ -5201,10 +5202,7 @@ export const BEFORE = (name, token = null) => `try { await figma.loadAllPagesAsy
   // takes the file for a stalled one): its answer, __SILENT, or __FAIL where Figma refused it (never taken for a node
   // that is gone: a drawing whose read failed stays recorded, neither removed nor forgotten)
   const __SILENT = {}, __FAIL = {};
-  const __within = async (p) => {
-    let t; const r = await Promise.race([Promise.resolve(p).catch(() => __FAIL), __after(60000).then(() => __SILENT)]); clearTimeout(t);
-    return r;
-  };
+  const __within = (p) => __bounded(Promise.resolve(p).catch(() => __FAIL), 60000, __SILENT);
   // each node of a list, asked at once and bounded as one (one refused is __FAIL, never its siblings' failure)
   const __nodes = (ids) => __within(Promise.all(ids.map((id) => figma.getNodeByIdAsync(id).catch(() => __FAIL))));
   // one node, bounded: the node, null where it is gone, undefined where Figma left it unanswered or refused it
@@ -5404,7 +5402,7 @@ const DATA_NS = ${DQ}; const smoothingEffect = ${req('../snapshot/spec.cjs').smo
   const loadFont = (f) => {
     const k = JSON.stringify(f);
     if (!fontLoads.has(k)) fontLoads.set(k, (async () => {
-      let t; const r = await Promise.race([Promise.resolve().then(() => figma.loadFontAsync(f)).then(() => true, (e) => { missing.push(`font of ${f.family} ${f.style} (${String(e && e.message || e)})`); return false; }), __after(30000).then(() => null)]); clearTimeout(t);
+      const r = await __bounded(Promise.resolve().then(() => figma.loadFontAsync(f)).then(() => true, (e) => { missing.push(`font of ${f.family} ${f.style} (${String(e && e.message || e)})`); return false; }), 30000, null);
       if (r === null) missing.push(`font of ${f.family} ${f.style} (no answer)`);
       return !!r;
     })());
@@ -5870,8 +5868,18 @@ export const IMPORT_WAIT = 8000;
 /* A deadline inside Figma that a minimised Figma still keeps. Its timer alone stalls there: a font load given 30 s
    waited 543 s and lost its component, Figma minimised (2026-12-07). Each wait is also kept in globalThis.__due, and
    the runner's HEARD beat, a message every few seconds that a minimised Figma still delivers, ends every one overdue
-   (globalThis.__wake). Defined once a file, so each call's code and HEARD share it. */
-export const DEADLINES = `if (!globalThis.__after) { globalThis.__due = []; globalThis.__wake = () => { const now = Date.now(); globalThis.__due = globalThis.__due.filter((d) => (d.at <= now ? (d.end(), false) : true)); }; globalThis.__after = (ms) => new Promise((end) => { const d = { at: Date.now() + ms, end }; globalThis.__due.push(d); setTimeout(() => { globalThis.__due = globalThis.__due.filter((x) => x !== d); end(); }, ms); }); }\nconst __after = globalThis.__after;`;
+   (globalThis.__wake). Defined once a file, so each call's code and HEARD share it. __bounded(p, ms, late) is `p`'s
+   answer, or `late` where none came in `ms`; the deadline goes with the answer, its timer and its place in __due:
+   left running, each read answered at once kept a timer for up to a minute after the drawing was done (2026-12-23). */
+export const DEADLINES = `if (!globalThis.__bounded) {
+  globalThis.__due = globalThis.__due || [];
+  globalThis.__wake = () => { const now = Date.now(); globalThis.__due = globalThis.__due.filter((d) => (d.at <= now ? (d.end(), false) : true)); };
+  const drop = (d) => { clearTimeout(d.timer); globalThis.__due = globalThis.__due.filter((x) => x !== d); };
+  const due = (ms) => { const d = { at: Date.now() + ms }; d.ended = new Promise((end) => { d.end = end; }); globalThis.__due.push(d); d.timer = setTimeout(() => { drop(d); d.end(); }, ms); return d; };
+  globalThis.__after = (ms) => due(ms).ended;
+  globalThis.__bounded = async (p, ms, late) => { const d = due(ms); try { return await Promise.race([p, d.ended.then(() => late)]); } finally { drop(d); } };
+}
+const __after = globalThis.__after, __bounded = globalThis.__bounded;`;
 export const HEARD = `if (globalThis.__wake) globalThis.__wake(); return [figma.root.getSharedPluginData(${DQ}, 'to-figma-step'), +figma.root.getSharedPluginData(${DQ}, 'to-figma-beat') || 0, figma.root.getSharedPluginData(${DQ}, 'to-figma-running')];`;
 /* Where a drawing that outran its time stopped, in words: the step it last said (`heard`, HEARD's answer), how long before
    the end, and whether Figma was answering at all (`silentMs` since it last did): silent, the drawing was busy in calls
@@ -6006,8 +6014,8 @@ export async function drawRun(exec, contract, keys, { into = 'the file', project
   // (and each one reads where the drawing says it is, to-figma-step, kept with when Figma last answered: said if it
   // outruns its time, which with no hint of where cost three redraws of one component, 2026-11-30)
   // (in Figma's cloud a call runs to its end with nothing in flight, and each read is an agent's session: none is sent)
-  let drawing = !cloud, heard = null, answered = Date.now();
-  const awake = (async () => { while (drawing) { const r = await exec(HEARD, 5000).catch(() => null); if (Array.isArray(r)) { heard = r; answered = Date.now(); } await new Promise((r) => setTimeout(r, 2000)); } })();
+  let drawing = !cloud, heard = null, answered = Date.now(), rested = () => {};
+  const awake = (async () => { while (drawing) { const r = await exec(HEARD, 5000).catch(() => null); if (Array.isArray(r)) { heard = r; answered = Date.now(); } if (drawing) await new Promise((r) => { const t = setTimeout(r, 2000); rested = () => { clearTimeout(t); r(); }; }); } })();
   // this run's token, chosen here so the runner can take back its own and no other
   const token = Date.now();
   const code = runCode(contract, keys, { own, patch, token, axisOrder, sizeAxis, imageVariant, mains, whole, cut, arrangement, screen });
@@ -6025,7 +6033,7 @@ export async function drawRun(exec, contract, keys, { into = 'the file', project
       e.message = `${e.message} ${stalledAt(heard, t0, silent, Date.now(), patch ? null : token)}`;
     }
     throw e;
-  } finally { drawing = false; await awake; }
+  } finally { drawing = false; rested(); await awake; }
   if (res && res.refused) throw Object.assign(new Error(`refused: ${res.refused}`), res.unanswered ? { unanswered: res.unanswered } : {});
   // a prop or value Figma cannot draw: the library's combinations at it stay a difference, said by the caller
   return { res, p, ms: Date.now() - t0, notes: [...p.notDrawn.map((x) => `not drawn: ${x}`), ...p.unplaced, ...p.unheld] };

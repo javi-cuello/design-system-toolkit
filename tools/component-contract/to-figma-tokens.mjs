@@ -104,9 +104,9 @@ async function writeTokens(T) {
       }
     }
     // (an import may never answer, its library not enabled in the file: figma-fact:import-variable-hangs-without-library)
+    const LATE = {};
     for (const [k, key] of Object.entries(T.remote)) {
-      const late = __after(T.wait).then(() => { throw new Error(`no answer in ${T.wait / 1000} s`); });
-      try { vars.set(k, await Promise.race([figma.variables.importVariableByKeyAsync(key), late])); } catch (e) { gap(JSON.parse(k).join('/'), 'import', `its library's variable would not import: ${why(e)}`); }
+      try { const x = await __bounded(figma.variables.importVariableByKeyAsync(key), T.wait, LATE); if (x === LATE) throw new Error(`no answer in ${T.wait / 1000} s`); vars.set(k, x); } catch (e) { gap(JSON.parse(k).join('/'), 'import', `its library's variable would not import: ${why(e)}`); }
     }
     // (every variable is made before any value is set: an alias may name one of a later collection)
     for (const c of T.collections) for (const v of c.variables) {
@@ -147,7 +147,7 @@ async function variableChanges(T) {
   const hex = (c) => `#${[c.r, c.g, c.b, c.a === undefined ? 1 : c.a].map((x) => Math.round(x * 255).toString(16).padStart(2, '0')).join('')}`;
   const plain = (x) => (typeof x === 'number' ? Math.fround(x) : !x || typeof x !== 'object' ? x : 'r' in x ? hex(x) : Object.fromEntries(Object.keys(x).sort().map((k) => [k, plain(x[k])])));
   const text = (x) => (x === undefined ? 'none' : x && typeof x === 'object' && 'r' in x ? hex(x) : JSON.stringify(x));
-  const reach = async (id) => local.find((v) => v.id === id) || Promise.race([figma.variables.getVariableByIdAsync(id), __after(T.wait).then(() => null)]);
+  const reach = async (id) => local.find((v) => v.id === id) || __bounded(figma.variables.getVariableByIdAsync(id), T.wait, null);
   const isMixed = (x) => !!x && typeof x === 'object' && 'color' in x && 'opacity' in x;
   // a value, or one part of a colour at an opacity, against the variable (`to`) or the value stated: { same, said }
   const heldAs = async (is, to, value) => {
