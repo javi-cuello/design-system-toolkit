@@ -900,8 +900,19 @@ export function svgStroke(v) {
 }
 /* A colour written color-mix(): mixed with transparent alone it is that colour (`of`, as written) at an `opacity`, as
    css.mjs writes a paint's (CSS Color 5, https://www.w3.org/TR/css-color-5/#color-mix); two colours mixed are `mixed`, a
-   value and no token's; null, no mix. Tested by test-from-code.mjs. */
+   value and no token's; null, no mix. A relative colour that keeps its origin's channels says the same (CSS Color 5 §4:
+   the alpha written, or the origin's own times a number); one that changes a channel, or whose alpha is no number, is
+   `relative`, a value. A paint's opacity is read only where the part's own property is written so: a custom property's
+   value written so is that token's own colour (emptyRuleOf says it). Tested by test-from-code.mjs. */
 export function mixRead(css) {
+  const from = /^\s*(rgba?|hsla?|hwb|lab|oklab|lch|oklch|color)\(\s*from\s+(.*)\)\s*$/is.exec(css || '');
+  if (from) {
+    const words = from[2].replace(/\//g, ' / ').match(/(?:[^\s(]+(?:\([^()]*(?:\([^()]*\)[^()]*)*\))?)/g) || [], space = from[1].toLowerCase(), of = words.shift();
+    const kept = space === 'color' ? (/^xyz/i.test(words.shift()) ? 'x y z' : 'r g b') : { rgb: 'r g b', hsl: 'h s l', hwb: 'h w b', lab: 'l a b', oklab: 'l a b', lch: 'l c h', oklch: 'l c h' }[space.replace(/a$/, '')];
+    const [channels, alpha = 'alpha', more] = words.join(' ').split(' / '), share = /^(?:calc\(\s*alpha\s*\*\s*)?(\d*\.?\d+)(%?)\s*\)?$/i.exec(alpha);
+    const opacity = /^alpha$/i.test(alpha) ? 1 : share ? Math.min(1, +(share[1] / (share[2] ? 100 : 1)).toFixed(4)) : null;
+    return more === undefined && channels.toLowerCase() === kept && opacity !== null ? { of, opacity } : { relative: true };
+  }
   const m = /^\s*color-mix\((.*)\)\s*$/is.exec(css || ''); if (!m) return null;
   const [, a, b, more] = splitTop(m[1]).map((x) => x.trim()), one = /^(.+?)\s+(\d*\.?\d+)%$/s.exec(a || '');
   return one && more === undefined && /^transparent$/i.test(b || '') ? { of: one[1], opacity: +(one[2] / 100).toFixed(4) } : { mixed: true };
@@ -910,10 +921,10 @@ export function mixRead(css) {
    colour is one var() whose token, in some mode, drawn at that opacity is the colour read (`read`); else null, and the
    value stands. Tested by test-from-code.mjs. */
 export function mixedPaint(css, read, table, names = {}) {
-  const m = mixRead(css), v = m && !m.mixed && (/^var\(\s*(--[\w-]+)\s*\)$/i.exec(m.of) || [])[1], got = v && parseColour(read);
+  const m = mixRead(css), v = m && m.of && (/^var\(\s*(--[\w-]+)\s*\)$/i.exec(m.of) || [])[1], got = v && parseColour(read);
   if (!got) return null;
   const row = table.find((r) => isRow(v, r, names) && (r[4] || [r[1]]).some((x) => { const c = parseColour(x); return c && c.slice(0, 3).every((n, i) => Math.abs(n - got[i]) <= 1) && Math.abs(c[3] * m.opacity - got[3]) < 0.005; }));
-  return row ? { type: 'SOLID', color: row[0], opacity: m.opacity } : null;
+  return !row ? null : m.opacity === 1 ? row[0] : { type: 'SOLID', color: row[0], opacity: m.opacity };
 }
 /* A text's fields (typedText's, no style picked) with the tokens its type was written with (`vars`: each property's
    custom properties, authoredVars): `typography` an object of its four fields where one is bound, else the string it was (a bound

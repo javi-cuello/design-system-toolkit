@@ -157,13 +157,15 @@ export function emptyRuleOf(n, forms, min, within = null, unsized = UNSIZED) {
   // field does: its @property, css-properties-values-api-1 §2; a time or an easing, css-values-4 §7.2, css-easing-2 §2)
   if (!n) {
     const DEF = /(?:^|[;\s])(--[\w-]+)\s*:\s*([^;]*)/g, TIME = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)m?s$/i, EASE = /^(?:(?:cubic-bezier|linear|steps)\(.*\)|ease(?:-in)?(?:-out)?|step-(?:start|end))$/i;
+    // (css-color-5 §2 and §4: a mix, a relative colour; a token's own, Figma's VariableComposedColor, not a paint's opacity: mixRead)
+    const MADE = /^(?:color-mix\(|[a-z]+\(\s*from\s)/i, kindOf = (v) => (TIME.test(v) ? 'a time' : EASE.test(v) ? 'an easing' : MADE.test(v) ? 'a colour made from another' : null);
     const held = new Map();
     for (const r of written) for (const [, p, v] of r.style.cssText.matchAll(DEF)) { if (!held.has(p)) held.set(p, new Set()); held.get(p).add(v.trim()); }
-    if (registered.length || [...held.values()].some((vs) => [...vs].some((v) => TIME.test(v) || EASE.test(v)))) {
+    if (registered.length || [...held.values()].some((vs) => [...vs].some(kindOf))) {
       const names = (t) => [...t.matchAll(/var\(\s*(--[\w-]+)/gi)].map((m) => m[1]), reached = new Set(written.filter(styles).flatMap((r) => names(r.style.cssText)));
       for (const p of reached) for (const v of held.get(p) || []) for (const q of names(v)) reached.add(q);
       for (const r of registered) if (reached.has(r.name)) said.push(`${r.cssText}: its registration, which the contract has no word for`);
-      for (const p of reached) for (const v of held.get(p) || []) { const what = TIME.test(v) ? 'a time' : EASE.test(v) ? 'an easing' : null; if (what) said.push(`${p}: ${v}: ${what}, which the contract has no word for`); }
+      for (const p of reached) for (const v of held.get(p) || []) { const what = kindOf(v); if (what) said.push(`${p}: ${v}: ${what}, which the contract has no word for${MADE.test(v) ? ': read as the token, at the colour it makes' : ''}`); }
     }
   }
   if (!n) return { rules, said };

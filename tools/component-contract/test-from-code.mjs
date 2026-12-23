@@ -290,8 +290,15 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
     ok('a colour mixed with transparent is that colour at an opacity; two colours mixed are a value, said; anything else is no mix',
       JSON.stringify([mix('color-mix(in srgb, var(--ink-shade) 40%, transparent)'), mix('color-mix(in oklab, #ff0000 50%, #0000ff)'), mix('var(--ink-shade)'), mix(null)]) === JSON.stringify([{ of: 'var(--ink-shade)', opacity: 0.4 }, { mixed: true }, null, null]), JSON.stringify(mix('color-mix(in srgb, var(--ink-shade) 40%, transparent)')));
     const paint = (v, read) => (L.mixedPaint ? L.mixedPaint(v, read, T) : null), at40 = 'color-mix(in srgb, var(--ink-shade) 40%, transparent)';
+    // covers from-code: css-color-mix
     ok('a token mixed with transparent reads as that token at its opacity, held to the colour drawn; one drawn another colour, a raw one and two mixed stay values',
-      JSON.stringify([paint(at40, 'rgba(0, 0, 0, 0.4)'), paint(at40, 'rgba(255, 0, 0, 0.4)'), paint('color-mix(in srgb, #000000 40%, transparent)', 'rgba(0, 0, 0, 0.4)'), paint('color-mix(in oklab, #ff0000 50%, #0000ff)', 'oklab(0.5 0 0)')]) === '[{"type":"SOLID","color":"Ink/Shade","opacity":0.4},null,null,null]', JSON.stringify(paint(at40, 'rgba(0, 0, 0, 0.4)'))); }
+      JSON.stringify([paint(at40, 'rgba(0, 0, 0, 0.4)'), paint(at40, 'rgba(255, 0, 0, 0.4)'), paint('color-mix(in srgb, #000000 40%, transparent)', 'rgba(0, 0, 0, 0.4)'), paint('color-mix(in oklab, #ff0000 50%, #0000ff)', 'oklab(0.5 0 0)')]) === '[{"type":"SOLID","color":"Ink/Shade","opacity":0.4},null,null,null]', JSON.stringify(paint(at40, 'rgba(0, 0, 0, 0.4)')));
+    // css-color-5 §4: a relative colour keeping its origin's channels is that colour at the alpha written; one alpha is the origin's times it only as calc() says so
+    const from = ['rgb(from var(--ink-shade) r g b / 40%)', 'oklch(from var(--ink-shade) l c h / 0.4)', 'color(from var(--ink-shade) srgb r g b / .4)', 'hsl(from var(--ink-shade) h s l / calc(alpha * 0.4))'];
+    ok('a relative colour that keeps every channel of a token is that token at its opacity, in any colour space; one that moves a channel, or takes its alpha from a variable, is a value, said for what it is',
+      from.every((v) => JSON.stringify([mix(v), paint(v, 'color(srgb 0 0 0 / 0.4)')]) === '[{"of":"var(--ink-shade)","opacity":0.4},{"type":"SOLID","color":"Ink/Shade","opacity":0.4}]')
+      && JSON.stringify(mix('rgb(from var(--ink-shade) r g b)')) === '{"of":"var(--ink-shade)","opacity":1}'
+      && ['oklch(from var(--ink-shade) calc(l * 0.8) c h)', 'rgb(from var(--ink-shade) r g b / var(--a))', 'rgb(from var(--ink-shade) g r b / 0.4)'].every((v) => (mix(v) || {}).relative === true && paint(v, 'rgba(0, 0, 0, 0.4)') === null), JSON.stringify(from.map((v) => [mix(v), paint(v, 'color(srgb 0 0 0 / 0.4)')]))); }
   // css-properties-values-api-1 §2: a registered property's type, and a time or an easing a custom property holds, are said where the component's rules reach them, never another's
   { const { emptyRuleSource, EMPTY_FORMS } = await import('./from-code-places.mjs');
     class CSSStyleRule { constructor(selectorText, cssText) { Object.assign(this, { selectorText, style: Object.assign([], { cssText }), cssRules: [] }); } }
@@ -305,6 +312,15 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
     // covers from-code: var-easing-timing
     ok('a time and an easing a custom property holds are said with their values, through the property that leads to them, and nothing the component does not reach',
       JSON.stringify(said.filter((x) => /^--/.test(x)).sort()) === JSON.stringify(['--curve: cubic-bezier(0.2, 0, 0, 1): an easing, which the contract has no word for', '--slow: 0.3s: a time, which the contract has no word for']), JSON.stringify(said)); }
+  // one rule both ways: a colour at an opacity written on the part is its paint's (css.mjs writes it there); written as a custom property's value it is that token's own, Figma's VariableComposedColor
+  { const { emptyRuleSource, EMPTY_FORMS } = await import('./from-code-places.mjs');
+    class CSSStyleRule { constructor(selectorText, cssText) { Object.assign(this, { selectorText, style: Object.assign([], { cssText }), cssRules: [] }); } }
+    const root = { matches: (q) => q === '.card', querySelector: () => null }, veil = 'color-mix(in srgb, var(--ink) 40%, transparent)', wash = 'rgb(from var(--ink) r g b / 0.2)';
+    const document = { styleSheets: [{ cssRules: [new CSSStyleRule(':root', `--ink: #000000; --veil: ${veil}; --wash: ${wash}; --theirs: ${veil};`), new CSSStyleRule('.card', `background: var(--veil); border-color: var(--wash); color: ${veil};`)] }], querySelector: () => root };
+    const said = new Function('document', `return ${emptyRuleSource()}`)(document)(null, EMPTY_FORMS, {}, '.card').said, word = 'a colour made from another, which the contract has no word for: read as the token, at the colour it makes';
+    // covers from-code: var-composed-color
+    ok('a custom property whose value is a colour at an opacity is said as a token composed of another, only where the component reaches it; one written on the part itself is its paint\'s and not said here',
+      JSON.stringify([...said].sort()) === JSON.stringify([`--veil: ${veil}: ${word}`, `--wash: ${wash}: ${word}`]), JSON.stringify(said)); }
   // a <video> is a layer filled by its video: object-fit is its scale mode, by the table's own rows; what no Figma word says is named
   { const L = await import('./from-code-looks.mjs'), read = (o) => (L.videoPaint ? L.videoPaint({ objectPosition: '50% 50%', ...o }) : {});
     const rows = caps.get('fill-video').rows.filter((r) => r[2]);
