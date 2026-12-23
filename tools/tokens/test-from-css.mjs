@@ -59,6 +59,21 @@ test('an attribute that is no theme is a collection of its name; the root\'s mod
   assert.match(gap(bare, 'density'), /no name/);
 });
 
+test('the root\'s mode is the one its own rule names, never one whose values only match the root\'s', () => {
+  const same = of(':root{--bg:#fff} [data-theme="light"]{--bg:#fff} [data-theme="dark"]{--bg:#111}');
+  assert.deepEqual([same.tokens.collections.theme.defaultMode, same.tokens.collections.theme.modes], [':root', [':root', 'light', 'dark']]);
+  assert.match(gap(same, 'theme'), /no name/);
+  const named = of('[data-theme="light"], :root{--bg:#fff} [data-theme="dark"]{--bg:#111}');
+  assert.deepEqual([named.tokens.collections.theme.defaultMode, gap(named, 'theme')], ['light', '']);
+  // (named by one rule, then given another value: the root is not in that mode)
+  assert.equal(of(':root, [data-theme="light"]{--bg:#fff} [data-theme="light"]{--bg:#eee} [data-theme="dark"]{--bg:#111}').tokens.collections.theme.defaultMode, ':root');
+  // (a mode that sets only what the root has is not written, and said)
+  const idle = of(':root{--bg:#fff} [data-theme="light"]{--bg:#fff}');
+  assert.deepEqual([Object.keys(idle.tokens.collections), gap(idle, 'theme')], [[':root'], 'light sets no value the root does not have: no mode is written for it']);
+  // (no value on the root: no first mode taken for it)
+  has(of('[data-theme="light"]{--bg:#fff} [data-theme="dark"]{--bg:#111}'), '--bg', /no value in :root/);
+});
+
 test('a class is a mode only where its rule states its color-scheme', () => {
   assert.deepEqual(at(of(':root{--bg:#fff} .night{color-scheme:dark;--bg:#000}').tokens, '--bg').values, { ':root': '#ffffff', dark: '#000000' });
   const r = of(':root{--bg:#fff} .night{--bg:#000}');
@@ -113,7 +128,7 @@ test('the same input gives the same bytes, and its readers take it: the token bu
   assert.equal(JSON.stringify(a.tokens), JSON.stringify(b.tokens));
   const plan = tokensPlan(a.tokens);
   assert.deepEqual(plan.gaps, []);
-  assert.deepEqual(plan.collections.map((c) => [c.name, c.modes, c.variables.map((v) => v.name)]), [[':root', [':root'], ['ink', 'on']], ['theme', ['light', 'dark'], ['bg']]]);
+  assert.deepEqual(plan.collections.map((c) => [c.name, c.modes, c.variables.map((v) => v.name)]), [[':root', [':root'], ['ink', 'on']], ['theme', [':root', 'dark', 'light'], ['bg']]]);
   const dir = mkdtempSync(join(tmpdir(), 'from-css-'));
   try { const r = writeDtcg(a.tokens, dir); assert.deepEqual(r.report.skipped || [], []); assert.ok(r.files.length >= 3); } finally { rmSync(dir, { recursive: true, force: true }); }
 });

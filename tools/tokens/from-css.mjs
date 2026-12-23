@@ -192,11 +192,14 @@ export function fromCss(sheets) {
         if (said.size > 1) lose(p, 'cascade', `${m} is set at more than one value (${[...said].map((v) => v ?? 'none').join(' and ')}) by the ways the code turns it on`);
         values[m] = [...said][0];
       }
-      if (!lost.has(p)) rows.set(p, { base: winner(root, p), values });
+      // (the modes the rule that sets the root's value names beside the root: `:root, [data-theme="light"]`)
+      const base = winner(root, p), named = new Set(es.filter((e) => sources.includes(e.source) && root.some((r) => r.order === e.order && r.value === base)).map((e) => e.mode));
+      if (!lost.has(p)) rows.set(p, { base, values, named });
     }
     // the root's own state: light where the system's scheme turns it (mediaqueries-5: no preference reads as light),
-    // else the mode that holds every value the root has, else unnamed
-    let base = media ? 'light' : modes.length > 1 ? modes.find((m) => [...rows.values()].every((r) => r.base === undefined || r.base === r.values[m])) : undefined;
+    // else the mode its own rules name beside it for every value it has, else unnamed: a mode of equal values is not it
+    const rooted = [...rows.values()].filter((r) => r.base !== undefined);
+    let base = media ? 'light' : modes.length > 1 && rooted.length ? modes.find((m) => rooted.every((r) => r.named.has(m) && r.values[m] === r.base)) : undefined;
     if (base === undefined) { base = ROOT; for (const r of rows.values()) r.values[ROOT] = r.base; }
     const order = [base, ...modes.filter((m) => m !== base)];
     let any = false;
@@ -207,6 +210,7 @@ export function fromCss(sheets) {
       moved.set(p, [...(moved.get(p) || []), key]); raws.set(p, { col: key, values: r.values }); any = true;
     }
     if (any) { collections[key] = { base, modes: order }; if (base === ROOT) gap(key, 'mode', `the root's own state has no name in the code: its mode is ${ROOT}`); }
+    else if (rows.size && ![...rows.keys()].some((p) => lost.has(p))) gap(key, 'mode', `${modes.join(' and ')} ${modes.length > 1 ? 'set' : 'sets'} no value the root does not have: no mode is written for it`);
   }
   for (const [p, on] of moved) if (on.length > 1) { lose(p, 'mode', `it moves with ${on.join(' and ')}, and a variable is in one collection`); raws.delete(p); }
   for (const [p, es] of props) {

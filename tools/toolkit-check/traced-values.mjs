@@ -78,6 +78,8 @@ async function runsOf(root) {
   const drawn = `${OWN}/fixtures/oracle-figma/figma.json`, built = `${OWN}/fixtures/centred-group-spec.mjs`, spec = read(drawn), naming = { kind: 'class', prefix: 'ds-', part: '__' };
   // (what the components placing it set on one: the other contracts' facts, the same whatever this one lost, read once)
   const hooks = code.edgeHooks(contracts);
+  // (a tree from before from-css.mjs or its fixture has no run of it, and its row says so)
+  const sheets = 'tools/tokens/fixture-sheets.json', FROM_CSS = 'tools/tokens/from-css.mjs', from = [sheets, FROM_CSS].every((f) => fs.existsSync(path.join(root, f))) ? await import(pathToFileURL(path.join(root, FROM_CSS)).href) : null;
   const gapsOf = (c) => c.unstated?.gaps || [];
   // (to-code's gaps are the list it returns: a sheet's other comments say what it wrote, so a change in one is no gap)
   return {
@@ -85,6 +87,7 @@ async function runsOf(root) {
     [`${OWN}/to-code.mjs`]: { sources: fixtures, convert: (c, folder) => { const { css: out, missing } = code.sheetAndGaps(c, folder, { naming, library: { ...contracts, [folder]: c }, hooks: hooks.get(folder) || [] }); return { out, gaps: [...missing].map(String) }; } },
     [`${OWN}/to-markup.mjs`]: { sources: fixtures, convert: (c, folder) => { const library = { ...contracts, [folder]: c }; return { out: markup.filesFor(c, folder, { framework: 'react', naming, library }), gaps: markup.unsaidIn(c, { library }) }; } },
     [`${OWN}/css.mjs`]: { sources: fixtures, convert: (c) => { const all = Object.entries(c.anatomy).map(([id, e]) => css.declarations(e, { root: id === 'root', vector: e.kind === 'graphic' }, code.namesFor(code.HOUSE))); return { out: all.map((d) => d.decls ?? d), gaps: all.map((d) => d.unread ?? []) }; } },
+    ...(from && { [FROM_CSS]: { sources: { sheets: { file: sheets, input: read(sheets) } }, convert: (s) => { const { tokens, gaps } = from.fromCss(Object.entries(s).map(([name, rules]) => ({ name, text: Object.entries(rules).map(([at, own]) => `${at}{${Object.entries(own).map(([k, v]) => `${k}:${v}`).join(';')}}`).join('\n') }))); return { out: tokens.collections, gaps: gaps.map((g) => `${g.at} ${g.why}`) }; } } }),
     [`${OWN}/contract-rows.mjs`]: { sources: fixtures, convert: (c) => { const gaps = [], out = [rows.rowsOf(c, spec, gaps), rows.propsOf(c, spec, gaps)]; return { out, gaps }; } },
   };
 }

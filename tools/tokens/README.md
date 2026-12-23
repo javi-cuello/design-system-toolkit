@@ -42,6 +42,7 @@ It reads the snapshot's `tokens.json`, wherever `snapshot.config.json` puts it. 
 | `generate-ts.mjs` | mirrors the DTCG files as TypeScript |
 | `verify-ts.mjs` | checks that TypeScript mirror |
 | `fixture-snapshot.mjs` | an invented library the tests export |
+| `fixture-sheets.json` | an invented pair of stylesheets, the rules `tools/toolkit-check/traced-values.mjs` takes out one at a time |
 
 Other tools name a token in CSS through `names.mjs`. See [Naming a token in CSS](REFERENCE.md#naming-a-token-in-css). How modes become attributes is under [Modes and the two conversion steps](REFERENCE.md#modes-and-the-two-conversion-steps).
 
