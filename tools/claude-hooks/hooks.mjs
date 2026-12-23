@@ -305,7 +305,7 @@ if (mode === 'edit') {
       const { isPush } = await import('./gates.mjs');
       const { holder, describe } = await import('../shared/lock.mjs');
       const h = isPush(payload.tool_input?.command) && holder({ first: true });
-      if (h) note = `This push's bin/check waits for the measuring lock, now held by ${describe(h)}.`;
+      if (h) note = [note, `This push's bin/check waits for the measuring lock, now held by ${describe(h)}.`].filter(Boolean).join('\n');
     } catch { /* said nothing: the check itself says whom it waits for */ }
   }
   if (process.env.TOOLKIT_RULES === 'off') say('');

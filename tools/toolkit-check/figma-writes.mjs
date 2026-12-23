@@ -2,7 +2,8 @@
  * What a script may write in Figma, read from its code and held to Figma's own plugin typings: figma-doors.mjs judges a
  * plugin by it, and component-contract/draw-target.mjs sendRefusal every call sent as a read. A call or a property set
  * passes only where it is shown to be no write: onto a value the script made, by a function of the script, by one the
- * language itself has, or by a listed read of Figma's. Everything else may write. Kept in a file of its own so
+ * language itself has, or by a listed read of Figma's. Everything else may write. It guards against a write sent by mistake; code
+ * written to get past it is out of its reach. Kept in a file of its own so
  * that door, which must answer at once, can load it with a plain require. Tested by test-figma-doors.mjs.
  */
 import fs from 'node:fs';
@@ -357,7 +358,7 @@ export function unasked(main, ui, { methods, props, plain, sandbox, reads, typin
   }
   const check = (n) => {
     // (a class is judged only as an error by another name, and a tag only as the language's own)
-    if (!KINDS.has(n.type) || (n.type === 'ClassDeclaration' && !renamed(n)) || (n.type === 'TaggedTemplateExpression' && !its(n.tag, /^String\.raw$/)) || (n.type === 'ObjectMethod' && (n.kind !== 'method' || n.computed || n.generator)) || (isFn(n) && n.generator)) say(n, `${n.type}${n.kind && n.kind !== 'method' ? ` (${n.kind})` : ''}: not judged`);
+    if (!KINDS.has(n.type) || (n.type === 'VariableDeclaration' && !/^(?:var|let|const)$/.test(n.kind)) || (n.type === 'ClassDeclaration' && !renamed(n)) || (n.type === 'TaggedTemplateExpression' && !its(n.tag, /^String\.raw$/)) || (n.type === 'ObjectMethod' && (n.kind !== 'method' || n.computed || n.generator)) || (isFn(n) && n.generator)) say(n, `${n.type}${n.kind && n.kind !== 'method' ? ` (${n.kind})` : ''}: not judged`);
     if (n.type === 'Identifier' && !S.find(n) && (JS.runners.has(n.name) || /^(?:widget|Reflect|Proxy|arguments)$/.test(n.name))) { const u = S.up.get(n); if (!(isMember(u) && u.property === n && !u.computed) && !(/Property$/.test(u.type) && u.key === n && !u.shorthand)) say(n, `${n.name}: not followed`); }
     if (n.type === 'TryStatement' && n.handler?.param && (n.handler.param.type !== 'Identifier' || S.find(n.handler.param))) say(n, 'what is caught, under a name the script has already: not judged');
     if (n.type === 'ObjectProperty' && (n.key.name ?? n.key.value) === '__proto__') say(n, '__proto__: not judged');

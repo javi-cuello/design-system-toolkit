@@ -229,7 +229,7 @@ export function judged(said, { trees, stages = [], report = reportState, held = 
     const bad = ids.filter((x) => now[x]?.n !== 0 && !nowhere(now[x]));
     if (bad.length) return `says met, and ${bad.map((x) => `${x} is ${say(now[x])}`).join(', ')}: "${id}: not met — report <id>"`;
     const own = (said.match(/\b[A-Z]\d+\b/g) || []).filter((x) => ids.includes(x) && now[x].n === 0);
-    if (own.some((x) => now[x].of !== 0)) return '';
+    if (own.some((x) => now[x].of > 0)) return '';
     const shows = (c, t) => { const file = path.isAbsolute(c.file) ? path.relative(t, c.file) : c.file, lines = () => (read[t] ||= touched.of(t, ...diff)); return TEST_FILE.test(file) ? tests.has(file) || [...lines()].some((l) => l.startsWith(`${file}:`)) : lines().has(`${file}:${c.line}`); };
     if (cited.some((c) => trees.some((t) => shows(c, t)))) return '';
     if (own.length) return `says met by ${own.join(', ')}, which is 0 of 0: nothing was judged`;

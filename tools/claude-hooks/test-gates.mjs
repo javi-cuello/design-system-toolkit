@@ -2275,6 +2275,7 @@ test('a stage\'s exit takes "met" on a whole letter: every number of it at 0, sh
     assert.match(why(`met — ${own[0]}`, but(own[1], { why: 'it crashed' })), new RegExp(`${own[1]} is not measured \\(it crashed\\)`));
     assert.match(why(`met — ${own[0]}`, {}), new RegExp(`${own[0]} is not counted`), 'no numbers, no met');
     assert.match(why(`met — ${own[0]}`, but(own[0], { n: 0, of: 0 })), new RegExp(`${own[0]}, which is 0 of 0: nothing was judged`), 'a counter that found no item judged nothing');
+    assert.match(why(`met — ${own[0]}`, but(own[0], { n: 0 })), /nothing was judged/, 'nor did one that says no total');
     const none = { why: 'not measurable here: nothing is published' };
     assert.equal(why(`met — ${own[0]}`, but(own[1], none)), '', 'what nothing here can measure holds no letter back');
     assert.match(why(`met — ${own[0]}`, but(own[0], none)), /names no/, '…and shows none met');

@@ -115,7 +115,7 @@ for (const [bad, what, main, ui] of [
 const { api, unasked } = await import('./figma-writes.mjs'), TYPES = api(path.resolve(import.meta.dirname, '../..'));
 const writes = (code) => unasked(`const R = figma.root.children[0];\n${code}`, '', TYPES).length;
 for (const code of [
-  'class A { n = R } new A().n.name = "x";', 'class A { get n() { return R; } } new A().n.name = "x";', 'class A { constructor() { return R; } } new A().name = "x";',
+  '{ using y = { [Symbol.dispose]: R[R.name] }; }', 'class A { n = R } new A().n.name = "x";', 'class A { get n() { return R; } } new A().n.name = "x";', 'class A { constructor() { return R; } } new A().name = "x";',
   'const o = { get n() { return R; } }; o.n.name = "x";', 'const o = { at() { return R; } }; o.at(0).name = "x";', 'const o = { ["at"]() { return R; } }; o.at(0).name = "x";',
   'const o = {}; [o.id] = [R]; o.id.name = "x";', 'Object.fromEntries([["a", R]]).a.name = "x";', 'Object.fromEntries([["id", R]]).id.name = "x";',
   'const m = []; (0, m).push(R); m[0].remove();', 'const m = []; (await m).push(R); m[0].remove();', 'const m = [], k = m; k.push(R); m[0].name = "x";',
