@@ -349,8 +349,6 @@ figma.skipInvisibleInstanceChildren = true;
 const __t0 = Date.now();
 await loadPages(true);
 ${TAKE}
-const __groups = [];
-unrecordedSeen.push = function (...xs) { if (xs.length) __groups.push(xs); return Array.prototype.push.apply(this, xs); };
 // (no pages: the call that walks another library's components the parts before it met, less those walked already)
 const __remote = __PAGES === null;
 const __names = new Set(__remote ? [] : __PAGES.map((i) => figma.root.children[i].name));
@@ -361,7 +359,7 @@ const __stopped = cutShort;
 const __walked = __stopped ? __sets.slice(0, __sets.indexOf(__stopped.id) + (__components.some((c) => c.id === __stopped.id) ? 1 : 0)) : __sets;
 // (what it met of another library's components handed on, the first id of a key kept; and what it walked of them)
 { const __met = new Map(__get('remote', [])); for (const [k, id] of remoteMet) if (!__met.has(k)) __met.set(k, id); __put('remote', [...__met]); if (__remote) __put('remoteDone', [...__get('remoteDone', []), ...remoteWalked]); }
-${written('{ components: __components, sets: __walked, remoteMet: [...remoteMet.keys()], remoteWalked, unrecorded: __groups, unreadable: [...boundUnread(), ...unreadable], unanswered: unanswered - __from, unread, ...(__stopped && { stopped: __stopped }), ...(remoteLeft && { more: true }) }', ', components: __components.length, stopped: __stopped, more: remoteLeft', LEAVE + " if (__stopped) __holder.setSharedPluginData('" + NS + "', 'stopped', JSON.stringify(__stopped));")}`;
+${written('{ components: __components, sets: __walked, remoteMet: [...remoteMet.keys()], remoteWalked, unrecorded: leftUnrecorded(), unreadable: [...boundUnread(), ...unreadable], unanswered: unanswered - __from, unread, ...(__stopped && { stopped: __stopped }), ...(remoteLeft && { more: true }) }', ', components: __components.length, stopped: __stopped, more: remoteLeft', LEAVE + " if (__stopped) __holder.setSharedPluginData('" + NS + "', 'stopped', JSON.stringify(__stopped));")}`;
 
 /* The tokens call: the plugin's collectTokens, the icon names by collectLibrary's own expressions, and the sets the
    parts must cover. */
@@ -434,10 +432,8 @@ figma.skipInvisibleInstanceChildren = true;
 const __t0 = Date.now();
 ${TAKE}
 for (const v of __get('read', [])) varCache[v.id] = v;
-const __groups = [];
-unrecordedSeen.push = function (...xs) { if (xs.length) __groups.push(xs); return Array.prototype.push.apply(this, xs); };
 const __r = await collectLibrary(true, { _meta: {} });
-${written(`{ components: __r.components, sets: ${PLANNED}.flatMap((pg) => pg.sets.map((s) => s.id)), remoteMet: [...remoteMet.keys()], remoteWalked, unrecorded: __groups, unreadable: [...boundUnread(), ...unreadable], unanswered: unanswered - __from, unread, icons: __r.icons, graphics: __r.graphics, previews: __r.previews }`, ', components: __payload.components.length')}`;
+${written(`{ components: __r.components, sets: ${PLANNED}.flatMap((pg) => pg.sets.map((s) => s.id)), remoteMet: [...remoteMet.keys()], remoteWalked, unrecorded: leftUnrecorded(), unreadable: [...boundUnread(), ...unreadable], unanswered: unanswered - __from, unread, icons: __r.icons, graphics: __r.graphics, previews: __r.previews }`, ', components: __payload.components.length')}`;
 // (given the tokens the first call read, so collectLibrary's own read of them, collectTokens, never runs)
 export const componentsCalls = (settings = {}) => shipped(shaped(COMPONENTS, settings, { given: ['collectTokens'], icons: true }), COMPONENTS, 'components call');
 
@@ -576,10 +572,8 @@ export function join(found) {
   const again = [...new Set(got.filter((k, i) => got.indexOf(k) !== i))];
   if (again.length) throw new Error(`another library's or deleted ${list(again)} walked more than once: collect each call's holder once`);
   const { tokens } = head;
-  // as the whole walk keeps them: each node's in its order while fewer than 200 are kept, then the first 40 kinds
-  const kept = [];
-  for (const group of parts.flatMap((p) => p.unrecorded)) if (kept.length < 200) kept.push(...group);
-  tokens._meta.unrecorded = [...new Set(kept)].slice(0, 40);
+  // as the whole walk keeps them: every one, once, in the plan's order (a holder before 0.152.0 lists them by node)
+  tokens._meta.unrecorded = [...new Set(parts.flatMap((p) => p.unrecorded.flat()))];
   // each part says how many it added, from the count the calls before it left: whatever order the parts ran in, none is lost
   const unanswered = parts.reduce((n, p) => n + p.unanswered, head.unanswered);
   if (unanswered) tokens._meta.variablesUnanswered = unanswered;
@@ -1013,7 +1007,7 @@ export function joinScreens(names, parts) {
     return got;
   });
   const { names: _n, guessed: _g, ...meta } = names._meta;
-  return { _meta: { ...meta, unrecorded: [...unrecorded].slice(0, 40), ...(guessed.size && { guessed: [...guessed] }) }, ...(unreadable.size && { unreadable: [...unreadable.values()] }), screens };
+  return { _meta: { ...meta, unrecorded: [...unrecorded], ...(guessed.size && { guessed: [...guessed] }) }, ...(unreadable.size && { unreadable: [...unreadable.values()] }), screens };
 }
 
 async function bridge(name, flag) {

@@ -1,6 +1,12 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.152.0] - 2026-12-23
+### Added
+- `aliasTo` says how many modes the collection has (`modes`), so an alias into one the payload holds no entry of is said to depend on its mode too. Retake needed for it to show.
+### Fixed
+- Every renderable property the walk has no key for is listed in `unrecorded`, once; the list stopped at 40, and the walk stopped collecting at 200, the rest lost with nothing said. Retake needed for it to show.
+
 ## [0.151.0] - 2026-12-23
 ### Added
 - Each collection's `aliasTo`, by mode and name beside `alias`: the variable an alias leads to by its id, its collection by its entry's name and its id, and the mode its value was read at by its id. Figma takes that mode from the layer that uses the variable, so the stored value holds for that one mode, and nothing said so. The values and `alias` are as before. Retake needed for it to show.

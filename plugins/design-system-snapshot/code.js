@@ -1,4 +1,4 @@
-// Design system snapshot — v0.151.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.152.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1169,7 +1169,7 @@ async function collectTokens() {
     const mode = collection.modes.find((m) => !modeName || m.name === modeName) || collection.modes[0];
     /** @type {Record<string, unknown>} */ const out = {};
     /** @type {Record<string, string>} */ const alias = {};
-    /** @type {Record<string, { id: string, collection: string | null, collectionId: string, modeId?: string }>} */ const aliasTo = {};
+    /** @type {Record<string, { id: string, collection: string | null, collectionId: string, modeId?: string, modes?: number }>} */ const aliasTo = {};
     /** @type {Record<string, string>} */ const keys = {};
     // the fields Figma's picker offers each variable in; mode-independent, as a key is
     /** @type {Record<string, string[]>} */ const scopes = {};
@@ -1233,9 +1233,10 @@ async function collectTokens() {
         const tm = tc ? (tc.modes.find((m) => m.name.toLowerCase() === mode.name.toLowerCase()) || tc.modes.find((m) => m.modeId === tc.defaultModeId) || tc.modes[0]) : null;
         // (and where the first hop leads, 0.151.0: Figma takes that collection's mode from the layer that uses the
         // variable (plugin-api.d.ts, resolveForConsumer), so the value here holds for the mode it was read at alone. The
-        // variable, its collection and that mode by Figma's own ids, the collection's entry by its name: a reader takes
+        // variable, its collection and that mode by Figma's own ids, the collection's entry by its name, and how many
+        // modes it has, since this payload may hold no entry of it: a reader takes
         // the layer's mode of it instead, and follows that entry's own alias on from there)
-        if (!ref) { ref = target.name; led = { id: target.id, collection: tc ? entryName(tc, await localNamesOf()) : null, collectionId: target.variableCollectionId, ...(tm && { modeId: tm.modeId }) }; }
+        if (!ref) { ref = target.name; led = { id: target.id, collection: tc ? entryName(tc, await localNamesOf()) : null, collectionId: target.variableCollectionId, ...(tc && tm && { modeId: tm.modeId, modes: tc.modes.length }) }; }
         raw = tm ? target.valuesByMode[tm.modeId] : undefined;
       }
       const motion = v.resolvedType === 'EASING' || v.resolvedType === 'TIMING';
@@ -1552,7 +1553,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.151.0';
+const VERSION = '0.152.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1572,6 +1573,8 @@ function sizedLike(inst, v) {
 
 /** @type {string[]} */
 const unrecordedSeen = [];
+// (every one, once: 200 met and 40 sent were all until 0.152.0, the rest lost with nothing said)
+const leftUnrecorded = () => [...new Set(unrecordedSeen)];
 
 /*
  * A boolean-flipped variant, walked as the frame detachInstance() would leave, without detaching: a detach left Figma's
@@ -2483,7 +2486,7 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
     }
     return o;
   }
-  if (unrecordedSeen.length < 200) unrecordedSeen.push(...unrecorded(n, o));
+  unrecordedSeen.push(...unrecorded(n, o));
   // (a layer with children past the cap is marked `cut`: its children were not read, never that it has none, so a reader
   // compares nothing below it and never takes what it lacks as hidden)
   if ('children' in n && depth >= depthCap && n.children.some(isShown)) o.cut = true;
@@ -2766,7 +2769,7 @@ async function collectLibrary(withIcons, given = null) {
   // walking variants and dropped it, so the store recorded `unrecorded: null`
   // for every library and the gate had nothing to read. Filled here rather
   // than in collectTokens, which runs before the walk that populates it.
-  tokens._meta.unrecorded = [...new Set(unrecordedSeen)].slice(0, 40);
+  tokens._meta.unrecorded = leftUnrecorded();
   if (guessed.size) tokens._meta.guessed = [...guessed];
   if (unanswered) tokens._meta.variablesUnanswered = unanswered;
   if (unread.length) tokens._meta.unansweredLookups = unread.slice(0, 40);
@@ -3535,7 +3538,7 @@ async function collectScreens() {
   // (a read of chosen frames says so, and which it did not find at a page's top, so it is never stored as the file's
   // screens (payload.cjs) and its reader can fail on a frame missing)
   const scoped = wanted && { scoped: [...wanted], notFound: [...wanted].filter((id) => !screens.some((x) => x.id === id)) };
-  return { _meta: { file: figma.root.name, fileKey: figma.fileKey, fileId: fileId(), snapshot: new Date().toISOString().slice(0, 10), plugin: VERSION, unrecorded: [...new Set(unrecordedSeen)].slice(0, 40), ...(guessed.size && { guessed: [...guessed] }), ...scoped, ...(names && { names: true }) }, ...(boundUnread().length + unreadable.length && { unreadable: [...boundUnread(), ...unreadable] }), screens };
+  return { _meta: { file: figma.root.name, fileKey: figma.fileKey, fileId: fileId(), snapshot: new Date().toISOString().slice(0, 10), plugin: VERSION, unrecorded: leftUnrecorded(), ...(guessed.size && { guessed: [...guessed] }), ...scoped, ...(names && { names: true }) }, ...(boundUnread().length + unreadable.length && { unreadable: [...boundUnread(), ...unreadable] }), screens };
 }
 
 /*

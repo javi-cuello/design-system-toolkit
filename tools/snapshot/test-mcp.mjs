@@ -283,7 +283,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   const whole = join([top, ...found]);
   const ref = await vm.runInContext(readFileSync(PLUGIN, 'utf8') + '\n;collectTokens().then(() => collectComponents({ withIcons: false, previews: [], darkModes: async () => [] }))', vm.createContext({ figma: globalThis.figma, console, setTimeout: globalThis.setTimeout, clearTimeout }));
   ok('the parts, run in any order, join into what one whole walk gives, in its order, the icons named; two pages of one name each walked once', JSON.stringify(whole.components) === JSON.stringify(ref) && whole.components.length === 7 && steps[0].scope === null && whole.iconSets.join() === 'Arrow' && whole.icons.length === 0);
-  ok('a part returns what each node left unrecorded as that node\'s group, which the join keeps as the whole walk does', found.some((f) => JSON.stringify(f.unrecorded) === '[["Tag.paragraphSpacing","Tag.listSpacing"]]') && whole.tokens._meta.unrecorded.join() === 'Tag.paragraphSpacing,Tag.listSpacing' && ref.length === 7);
+  ok('a part returns what its nodes left unrecorded, which the join keeps as the whole walk does', found.some((f) => JSON.stringify(f.unrecorded) === '["Tag.paragraphSpacing","Tag.listSpacing"]') && whole.tokens._meta.unrecorded.join() === 'Tag.paragraphSpacing,Tag.listSpacing' && ref.length === 7);
   ok('a variable Figma never answers is asked once a run and counted once, however many parts meet it', askedRun === 1 && top.unanswered === 1 && found.every((f) => f.unanswered === 0) && whole.tokens._meta.variablesUnanswered === 1 && tmp.getSharedPluginData(NS, 'unanswered') === '1', `asked ${askedRun}, ${JSON.stringify(found.map((f) => f.unanswered))}`);
   ok('…and named by its id and kind in the joined tokens, once', JSON.stringify(whole.tokens._meta.unansweredLookups.map((x) => x.kind)) === '["variable"]' && found.every((f) => f.unread.length === 0), JSON.stringify(whole.tokens._meta.unansweredLookups));
   const pillOf = (cs) => JSON.stringify(cs).match(/"collections":\{[^}]*\}/g);
@@ -451,12 +451,12 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
 {
   const head = { tokens: { _meta: {} }, unanswered: 1, sets: ['a', 'b'] };
   const part = (id, more) => ({ sets: [id], components: [], unrecorded: [], unreadable: [], unanswered: 1, ...more });
-  const a = part('a', { unrecorded: [...Array.from({ length: 199 }, (_, i) => [`x${i % 3}`]), ['over1', 'over2']], unreadable: [{ name: 'Bad', reason: 'r' }, { name: 'Set', page: 'P', reason: 'r' }], unanswered: 2 });
-  const b = part('b', { unrecorded: [['late']], unreadable: [{ name: 'Bad', reason: 'r' }, { name: 'Worse', reason: 'r' }, { name: 'Set', page: 'P', reason: 'r' }], unanswered: 1, unread: [{ id: 'v:2', kind: 'variable', at: 'P / B' }] });
+  const a = part('a', { unrecorded: [...Array.from({ length: 199 }, (_, i) => `x${i % 3}`), ...Array.from({ length: 60 }, (_, i) => `over${i}`)], unreadable: [{ name: 'Bad', reason: 'r' }, { name: 'Set', page: 'P', reason: 'r' }], unanswered: 2 });
+  const b = part('b', { unrecorded: ['late'], unreadable: [{ name: 'Bad', reason: 'r' }, { name: 'Worse', reason: 'r' }, { name: 'Set', page: 'P', reason: 'r' }], unanswered: 1, unread: [{ id: 'v:2', kind: 'variable', at: 'P / B' }] });
   head.unread = [{ id: 'v:0', kind: 'variable' }]; a.unread = [{ id: 'v:1', kind: 'collection', at: 'P / A' }];
   const j = join([head, b, a]);
   ok('each lookup given up on is named in the joined tokens, the tokens call\'s first, then each part\'s in plan order', j.tokens._meta.unansweredLookups.map((x) => x.id).join() === 'v:0,v:1,v:2');
-  ok('the unrecorded are kept as the whole walk keeps them: a node\'s all while fewer than 200 are kept, in plan order, then the first 40 kinds', j.tokens._meta.unrecorded.join() === 'x0,x1,x2,over1,over2');
+  ok('every unrecorded property is kept as the whole walk keeps it, once, in plan order: none past a fixed number is lost (0.152.0)', j.tokens._meta.unrecorded.join() === ['x0', 'x1', 'x2', ...Array.from({ length: 60 }, (_, i) => `over${i}`), 'late'].join());
   ok('the run\'s unanswered count is the tokens call\'s plus what each part added, whatever order the parts ran in', j.tokens._meta.variablesUnanswered === 4);
   ok('what the tokens call could not read of what a component binds is kept in the joined payload', join([{ ...head, tokens: { _meta: {} }, unreadable: [{ name: 'what kx binds', page: 'Another library', reason: 'r' }] }, part('a'), part('b')]).unreadable[0].name === 'what kx binds');
   ok('a variant unreadable in two parts is listed once, as the walk lists it; a set\'s entry, which says its page, each time', j.unreadable.map((x) => x.name).join() === 'Bad,Set,Worse,Set');
@@ -813,6 +813,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   ok('joinScreens: a ready frame no call read refuses the snapshot', /was not read/.test((() => { try { joinScreens(names, []); return ''; } catch (e) { return e.message; } })()));
   ok('…and so does a frame a call did not find', /not found/.test((() => { try { joinScreens(names, [{ _meta: { notFound: ['1'] }, screens: [] }]); return ''; } catch (e) { return e.message; } })()));
   const joinedOne = joinScreens(names, [{ _meta: { scoped: ['1'], notFound: [], unrecorded: ['b'], guessed: ['g'] }, screens: [{ id: '1', page: 'P', frame: 'A', devStatus: { type: 'READY_FOR_DEV' }, tree: {} }] }]);
+  ok('…every unrecorded kind of them, past a fixed number too (0.152.0)', joinScreens(names, [{ _meta: { unrecorded: Array.from({ length: 60 }, (_, i) => `k${i}`) }, screens: [{ id: '1', page: 'P', frame: 'A' }] }])._meta.unrecorded.length === 61);
   ok('…the parts\' unrecorded and guessed kinds kept, a draft left as named', joinedOne._meta.unrecorded.join() === 'a,b' && joinedOne._meta.guessed.join() === 'g' && !joinedOne._meta.names && joinedOne.screens[1].devStatus === null && joinedOne.screens[0].tree);
   const shut = { name: 'variable v:1', reason: 'refused' }, part = { _meta: { scoped: ['1'], notFound: [] }, unreadable: [shut], screens: [{ id: '1', page: 'P', frame: 'A', devStatus: { type: 'READY_FOR_DEV' }, tree: {} }] };
   ok('…and what a part could not read, each once; nothing where all was read', JSON.stringify(joinScreens(names, [part, { ...part, screens: [] }]).unreadable) === JSON.stringify([shut]) && !('unreadable' in joinedOne));
