@@ -700,6 +700,7 @@
         "tools/parity/hosts.mjs",
         "tools/parity/serve.mjs",
         "tools/claude-hooks/gates.mjs",
+        "tools/component-contract/probes/navigate-goes-to-top-level-only.mjs",
         "tools/component-contract/probes/probe.mjs",
         "tools/figma-audit/probe.mjs",
         "tools/contract-editor/serve.mjs",
