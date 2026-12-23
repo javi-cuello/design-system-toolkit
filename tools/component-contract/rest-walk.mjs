@@ -8,7 +8,7 @@
  * one), and the run is refused as a whole when any is. Today: a boolean property's flipped trees (they are made by an
  * instance Figma lays out again, createInstance and setProperties), a variable the stored tokens do not hold, a layer
  * set to another mode of a collection, gradients, a text with several styles, a letter spacing whose unit REST drops, a
- * component placed from another file by key, a prototype transition's duration, a stroke whose width varies, a text's trim
+ * component placed from another file by key, a stroke whose width varies, a text's trim
  * where the answer names none and the caller does not say the drawing writes none, and Dev Mode annotations (REST lists none: a drawing writes none).
  */
 import fs from 'node:fs';
@@ -56,9 +56,6 @@ export function variablesOf(tokens) {
   }
   return { byKey, cols };
 }
-
-/* The times a prototype reaction holds: the object's key, its field, how it is said. */
-const TIMES = [['transition', 'duration', 'a prototype transition\'s duration'], ['trigger', 'timeout', 'a prototype trigger\'s timeout'], ['trigger', 'delay', 'a prototype trigger\'s delay']];
 
 /* The nodes a REST tree names by id: `swaps`, an instance's component or a swap's value, which the reading cannot stand
    without, and `pointed`, what only a reaction leads to or a pattern repeats. */
@@ -210,15 +207,12 @@ export function restFigma({ doc, components = {}, componentSets = {}, styles = {
       if (!last) leave(`the count of layers that stay put (${r.name}): they are not the last ones, each is marked itself`);
     }
     // (left out where a layer has none, but an answer stripped of them still names where the layer leads, `transitionNodeID`:
-    // then unset. A transition's duration and a trigger's timeout and delay are in milliseconds here (rest-api-spec 0.47.0,
-    // api_types.ts) and in no stated unit in the plugin's typings (1.142.0): each is left out and said, the rest read)
+    // then unset. A transition's duration is milliseconds here (rest-api-spec 0.47.0) and seconds in the plugin, held in
+    // single precision: its typings print 0.20000000298023224 for 0.2 s (1.142.0, ReactionMixin), as a timing variable
+    // reads (figma-fact:timing-variables-are-32-bit-floats). A trigger's timeout and
+    // delay are milliseconds in both (developers.figma.com/docs/plugins/api/Trigger), so they stand)
     if (has('reactions') && (r.interactions || !r.transitionNodeID)) {
-      const timed = new Set();
-      n.reactions = JSON.parse(JSON.stringify((r.interactions || []).map(({ trigger, actions }) => ({ trigger, actions }))), (k, v) => {
-        for (const [on, field, what] of TIMES) if (k === on && v && v[field] !== undefined) { delete v[field]; timed.add(what); }
-        return v;
-      });
-      for (const what of timed) leave(`${what} (${r.name}): REST gives milliseconds, the plugin's unit is stated nowhere`);
+      n.reactions = JSON.parse(JSON.stringify((r.interactions || []).map(({ trigger, actions }) => ({ trigger, actions }))), (k, v) => (k === 'transition' && v && typeof v.duration === 'number' ? { ...v, duration: Math.fround(v.duration / 1000) } : v));
     }
     if (has('blendMode')) n.blendMode = r.blendMode || 'PASS_THROUGH';
     if (has('constraints')) n.constraints = r.constraints ? { horizontal: PIN[r.constraints.horizontal] || r.constraints.horizontal, vertical: PIN[r.constraints.vertical] || r.constraints.vertical } : { horizontal: 'MIN', vertical: 'MIN' };

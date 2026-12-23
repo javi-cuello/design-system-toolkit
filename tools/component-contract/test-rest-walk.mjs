@@ -5,9 +5,17 @@
  * the reading with it said, never guessed. The exactness against stored walks of real drawings is compare-rest-walk.mjs's.
  */
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import { walkRest, restFigma } from './rest-walk.mjs';
 import { readOverRest, readSet, readDrawn, saidOf } from './rest-read.mjs';
 import { differences, oneSided, rowLine } from './compare-rest-walk.mjs';
+import { packWalked } from './to-figma.mjs';
+import { NS } from './cloud-draw.mjs';
 
 let n = 0;
 const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) console.error(detail); assert.ok(cond, name); console.log('ok', name); };
@@ -132,7 +140,8 @@ await why(set([box('9:2', 'Size=sm')]), /does not give \(TEXT\.textWrapStyle/, '
 { const r = await read(set([first])), v = r.comp && r.comp.variants[0];
     ok('layers that stay put before one that scrolls are each marked as REST marks them, their count said and never given as the last, the rest read', !!v && !r.unmeasured && eq(v.children.map((c) => [c.name, c.scrollBehavior]), [['Bar', 'FIXED'], ['Body', undefined]]) && !('numberOfFixedChildren' in v) && r.unread.some((x) => /not the last ones/.test(x)), r); }
   { const back = { type: 'BACK' }, r = await read(set([box('9:2', 'Size=sm', { interactions: [{ trigger: { type: 'AFTER_TIMEOUT', timeout: 800 }, actions: [back] }, { trigger: { type: 'MOUSE_ENTER', delay: 100 }, actions: [{ type: 'CONDITIONAL', conditionalBlocks: [{ actions: [{ type: 'BACK', transition: { type: 'DISSOLVE', duration: 300 } }] }] }] }] })]));
-    ok('…a trigger\'s timeout and delay, and a duration inside a condition, the same', !!r.comp && eq(r.comp.variants[0].reactions, [{ trigger: { type: 'AFTER_TIMEOUT' }, actions: [back] }, { trigger: { type: 'MOUSE_ENTER' }, actions: [{ type: 'CONDITIONAL', conditionalBlocks: [{ actions: [{ type: 'BACK', transition: { type: 'DISSOLVE' } }] }] }] }]) && ['timeout', 'delay', 'duration'].every((w) => r.unread.some((x) => x.includes(`'s ${w} (Size=sm)`))), r); }
+    // (milliseconds on both sides: the plugin's Trigger page, "Both timeout and delay are stored in milliseconds")
+    ok('…a trigger\'s timeout and delay as they stand, and a duration inside a condition in seconds', !!r.comp && eq(r.comp.variants[0].reactions, [{ trigger: { type: 'AFTER_TIMEOUT', timeout: 800 }, actions: [back] }, { trigger: { type: 'MOUSE_ENTER', delay: 100 }, actions: [{ type: 'CONDITIONAL', conditionalBlocks: [{ actions: [{ type: 'BACK', transition: { type: 'DISSOLVE', duration: Math.fround(0.3) } }] }] }] }]) && !JSON.stringify(r.unread || []).includes('prototype'), r); }
   { const r = await read(set([box('9:2', 'Size=sm', { overflowDirection: 'VERTICAL_SCROLLING', children: [box('9:7', 'Head', { scrollBehavior: 'STICKY_SCROLLS' }), box('9:8', 'Body', { scrollBehavior: 'SCROLLS' })] })])), v = r.comp && r.comp.variants[0];
     ok('a layer that sticks while its frame scrolls is recorded by REST\'s word, counted in no fixed ones and not said unread', !!v && eq(v.children.map((c) => c.scrollBehavior), ['STICKY_SCROLLS', undefined]) && !('numberOfFixedChildren' in v) && r.unread.length === 1, r);
     // the same set as the plugin gives it, which has no word for sticky, and one that differs in a fact both state
@@ -143,7 +152,7 @@ await why(set([box('9:2', 'Size=sm')]), /does not give \(TEXT\.textWrapStyle/, '
   { const at = (layout, more, kid) => ({ layout, overflowDirection: 'VERTICAL', ...more, children: [{ name: 'Bar', ...kid }] }), fixed = [{ numberOfFixedChildren: 1 }, { scrollBehavior: 'FIXED' }];
     ok('a scrolling auto layout\'s fixed layers, whose count the plugin reads as 0, are no difference; a frame laid by hand\'s are', differences(at('VERTICAL', ...fixed), at('VERTICAL')).length === 0 && oneSided(at('VERTICAL', ...fixed), at('VERTICAL')).length === 2 && differences(at(undefined, ...fixed), at(undefined)).length === 2);
     const lasts = (duration) => ({ reactions: [{ actions: [{ transition: { type: 'DISSOLVE', ...(duration && { duration }) } }] }] });
-    ok('a transition\'s duration REST leaves unread is no difference, two that are given are', differences(lasts(), lasts(0.3)).length === 0 && oneSided(lasts(), lasts(0.3)).length === 1 && differences(lasts(0.2), lasts(0.3)).length === 1); }
+    ok('a transition\'s duration one walk lacks, or gives as another number, is a difference', [[undefined, 0.3], [0.2, 0.3]].every(([a, b]) => differences(lasts(a), lasts(b)).length === 1 && !oneSided(lasts(a), lasts(b)).length)); }
   { const r = await read(set([box('9:2', 'Size=sm', { children: [box('9:7', 'Bar', { scrollBehavior: 'ELSEHOW' })] })]));
     ok('a way of scrolling not known is said by its word, the rest read', !!r.comp && r.unread.some((x) => /ELSEHOW \(Bar\)/.test(x)), r); }
   { const to = (destinationId) => [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'NODE', destinationId, navigation: 'NAVIGATE' }] }];
@@ -153,8 +162,9 @@ await why(set([box('9:2', 'Size=sm')]), /does not give \(TEXT\.textWrapStyle/, '
     const named = await read(leads('77:2'), { lookup: async () => ({ components: { '77:2': { key: 'other', name: 'Other' } }, componentSets: {} }) });
     ok('…and one that leads to a component there is named by its key', !!named.comp && eq(named.comp.variants[0].reactions[0].actions[0].destination, { component: 'other' }) && named.unread.length === 1, named); }
   ok('a prototype\'s reactions', eq((await layer({ interactions: [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'BACK' }] }] })).reactions, [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'BACK' }] }]));
-  { const r = await read(set([box('9:2', 'Size=sm', { interactions: [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'BACK', transition: { type: 'DISSOLVE', duration: 300, easing: { type: 'LINEAR' } } }] }] })]));
-    ok('…a transition\'s duration, whose unit the plugin does not state, is left out and said, the reaction and the rest read', !!r.comp && !r.unmeasured && eq(r.comp.variants[0].reactions, [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'BACK', transition: { type: 'DISSOLVE', easing: { type: 'LINEAR' } } }] }]) && r.unread.some((x) => /transition's duration \(Size=sm\)/.test(x)), r); }
+  { const r = await read(set([box('9:2', 'Size=sm', { interactions: [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'BACK', transition: { type: 'DISSOLVE', duration: 200, easing: { type: 'LINEAR' } } }] }] })]));
+    // (0.20000000298023224: what the plugin prints for 0.2 s, plugin-typings 1.142.0, ReactionMixin's own example)
+    ok('…a transition\'s duration, REST\'s 200 milliseconds, is the number the plugin prints for it, not said unread', !!r.comp && !r.unmeasured && !JSON.stringify(r.unread || []).includes('prototype') && eq(r.comp.variants[0].reactions, [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'BACK', transition: { type: 'DISSOLVE', duration: 0.20000000298023224, easing: { type: 'LINEAR' } } }] }]), r); }
   await why(set([box('9:2', 'Size=sm', { transitionNodeID: '1:1' })]), /COMPONENT\.reactions/, '…a layer that leads somewhere with no interactions given is said unread');
   ok('a link, to an address or a layer', eq([(await words({ hyperlink: { type: 'URL', url: 'https://example.com/' } })).hyperlink, (await words({ hyperlink: { type: 'NODE', nodeID: '1:2' } })).hyperlink], [{ type: 'URL', value: 'https://example.com/' }, { type: 'NODE', value: '1:2' }]));
   ok('OpenType features, by either spelling', eq([(await words({ opentypeFlags: { CALT: 0, TNUM: 1 } })).openTypeFeatures, (await words({ openTypeFlags: { ZERO: 1 } })).openTypeFeatures], [{ CALT: false, TNUM: true }, { ZERO: true }]));
@@ -231,4 +241,28 @@ ok('the comparison\'s row prints what REST left unread and what one route alone 
     ok(`--verify ${name} reads through use_figma alone: REST is never called`, b.rest === 0 && b.figma === 1 && b.r.read.id === '9:1', b);
   }
 }
+// the two commands themselves print what REST left unread: the real runs over a made-up project, only Figma's answers stood in
+// for (its REST, and for --verify the cloud's session, which reads the drawing back)
+{ const HERE = path.dirname(fileURLToPath(import.meta.url)), req = createRequire(import.meta.url), R = fs.mkdtempSync(path.join(os.tmpdir(), 'rest-unread-')), home = path.join(R, 'projects', 'good', 'figma-design-system'), at = path.join(home, 'snapshot', 'components', 'tag');
+  try {
+    const doc = set([box('9:2', 'Size=sm', { children: [box('9:7', 'Bar', { scrollBehavior: 'ELSEHOW' })] })]), stored = (await read(doc)).comp;
+    fs.mkdirSync(at, { recursive: true }); fs.mkdirSync(path.join(home, 'round-trip'));
+    const put = (f, x) => fs.writeFileSync(path.join(home, f), typeof x === 'string' ? x : JSON.stringify(x));
+    put('snapshot/components/tag/figma.json', stored); put('snapshot/components/tag/contract.json', req('./derive.cjs').derive(req('../snapshot/spec.cjs').compact(stored), ['Tag']));
+    put('snapshot/tokens.json', { _meta: { snapshotAt: '2026-12-01T00:00:00Z' }, textStyles: [], effects: [], ...tokens }); put('snapshot/index.json', { components: { tag: { name: 'Tag', page: 'Tag' } } });
+    put('design-system-context.md', `# good\n\n\`\`\`json audit-settings\n${JSON.stringify({ libraries: { GOODLIB: { name: 'good', draw: { scratch: 'GOODSCRATCH' } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ files: { library: [{ key: 'GOODLIB', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
+    put('round-trip/tag.roundtrip.json', { rows: [], walked: packWalked(stored) });
+    const report = path.join(R, 'tag.json'), stand = path.join(R, 'stand.mjs'); fs.copyFileSync(path.join(at, 'contract.json'), report);
+    const node = { document: doc, components: { '9:2': { key: 'ck', name: 'Size=sm' } }, componentSets: { '9:1': { key: 'sk', name: 'Tag' } }, styles: { 'S:1': { name: 'Label/xs', styleType: 'TEXT' } } };
+    const page = { name: 'Tag', sharedPluginData: { [NS]: { drawings: JSON.stringify({ by: { Tag: '9:1' } }) } } };
+    fs.writeFileSync(stand, `import { registerHooks } from 'node:module';
+globalThis.fetch = async (u) => new Response(JSON.stringify(/nodes[?]/.test(String(u)) ? { nodes: { '9:1': ${JSON.stringify(node)} } } : { meta: { components: [], styles: [] }, name: 'Scratch', lastModified: '2026-11-01T00:00:00Z', document: { children: [${JSON.stringify(page)}] } }));
+registerHooks({ resolve: (s, c, next) => (s === './lend.mjs' ? { url: 'data:text/javascript,' + encodeURIComponent("export const cloudRunner = async () => async () => ({ variants: [] });"), shortCircuit: true } : next(s, c)) });
+`);
+    const run = (file, ...args) => { const r = spawnSync(process.execPath, ['--import', stand, path.join(HERE, file), ...args], { encoding: 'utf8', timeout: 60000, env: { ...process.env, TOOLKIT_PROJECTS_ROOT: path.join(R, 'projects'), TOOLKIT_ROUND_TRIP_ROOTS: path.join(R, 'none'), TOOLKIT_LOCK_DIR: path.join(R, 'lock'), TOOLKIT_DRAW_ROUTE: 'cloud', FIGMA_TOKEN: 't' } }); return { lines: r.stdout.split('\n'), all: r.stdout + r.stderr }; };
+    const compared = run('compare-rest-walk.mjs', '--projects', 'good');
+    ok('compare-rest-walk, run: its row says what REST leaves unread, beside the verdict', compared.lines.some((l) => /^good\/tag\tequal\t.*\tunread: .*ELSEHOW \(Bar\)/.test(l)), compared.all);
+    const verified = run('to-figma.mjs', report, '--verify', '--project', 'good', '--into', 'GOODSCRATCH', '--drew', '9:1');
+    ok('to-figma --verify, run: the route, then each fact REST leaves unread, a line each', verified.lines.includes('Tag read over REST') && verified.lines.some((l) => /^Tag unread: .*ELSEHOW \(Bar\)/.test(l)), verified.all);
+  } finally { fs.rmSync(R, { recursive: true, force: true }); } }
 console.log(`${n} ok`);

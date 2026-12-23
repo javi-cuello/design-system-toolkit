@@ -25,8 +25,8 @@ const { limited } = require('../shared/figma-rest.cjs');
 const UNSAID = /"(textWrapStyle|hangingPunctuation|hangingList|textDecoration\w*|scaleFactor)"/;
 
 /* Each field at which two walks part, and whether only one route can state it (`alone`): that a layer sticks, and which
-   layers a scrolling auto layout keeps in place (figma-fact:fixed-children-count-reads-0-in-auto-layout), REST's alone;
-   a reaction's times, the plugin's alone (rest-walk.mjs TIMES). `scroller`: the layer above is such an auto layout. */
+   layers a scrolling auto layout keeps in place (figma-fact:fixed-children-count-reads-0-in-auto-layout), REST's alone.
+   `scroller`: the layer above is such an auto layout. */
 function parted(x, y, at = '', scroller = false) {
   if (JSON.stringify(x) === JSON.stringify(y)) return [];
   if (x && y && typeof x === 'object' && typeof y === 'object' && Array.isArray(x) === Array.isArray(y)) {
@@ -34,8 +34,7 @@ function parted(x, y, at = '', scroller = false) {
     return [...new Set([...Object.keys(x), ...Object.keys(y)])].flatMap((k) => parted(x[k], y[k], `${at}.${k}`, k === 'children' || k === 'numberOfFixedChildren' ? auto : scroller));
   }
   const rest = y === undefined && ((/\.scrollBehavior$/.test(at) && (x === 'STICKY_SCROLLS' || (x === 'FIXED' && scroller))) || (/\.numberOfFixedChildren$/.test(at) && scroller));
-  const plugin = x === undefined && /\.reactions\..*\.(transition\.duration|trigger\.(timeout|delay))$/.test(at);
-  return [{ alone: rest || plugin, line: `${at}: rest ${JSON.stringify(x)}, stored ${JSON.stringify(y)}` }];
+  return [{ alone: rest, line: `${at}: rest ${JSON.stringify(x)}, stored ${JSON.stringify(y)}` }];
 }
 /* The fields at which two walks differ: ['<path>: rest <x>, stored <y>'], and those only one route states, no difference. */
 export const differences = (x, y) => parted(x, y).filter((d) => !d.alone).map((d) => d.line);
