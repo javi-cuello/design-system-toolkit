@@ -39,7 +39,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { officials, homeIn } from './official.mjs';
 import { expand, drawLayers, stacked, variantDefaults, kebab, camel, placedOf as heldBy, contractLibrary, openForeign, foreignOpened, swapsOf, placedGlyphIn, defaultGlyphIn } from './layers.mjs';
-import { declarations, holds, rem, borderBox, fractional, outlineOf, strokeWidths, strokeChannel } from './css.mjs';
+import { declarations, holds, rem, borderBox, fractional, outlineOf, strokeWidths, strokeChannel, isColumn, isRow, isReversed, leavesFlow } from './css.mjs';
 import { blendToCss, CENTRE_SHIFT, INLINE_SIGNS, vectorAsSvg, belowZero, splitsParagraphs, heldOpacity, heldGlyph, bareGlyph, glyphOnly, rawColour, siblingOrder, liftsAlone, clipsOverflow, spillingParts, CLEARED, UNCLIPPED, hookName, sameDecl, maskCuts } from './rules.mjs';
 const { atProps, propsAt, asPlaced, placedMatch, placedAs, ownGlyphOf, OWN } = createRequire(import.meta.url)('./derive.cjs');
 const { folderOf } = createRequire(import.meta.url)('../snapshot/store.cjs');
@@ -309,7 +309,7 @@ function copyOfNow(c, id) {
   // (a part out of the flow between the two, at the defaults or in a variant: the copy may paint over it where the first
   // paints under, so each says its own place by z-index where the box is restacked; a part of its own, never the first's rule)
   // (each part as the layer draws it, a variant's sets on it too: partAtVariant, as restacked reads it)
-  const outBetween = (x) => x && x.parent === e.parent && (x.position === 'absolute' || x.absolute) && typeof x.order === 'number' && x.order > lo && x.order < hi;
+  const outBetween = (x) => x && x.parent === e.parent && (leavesFlow(x.position) || x.absolute) && typeof x.order === 'number' && x.order > lo && x.order < hi;
   const ids = (v) => new Set([...Object.keys(a), ...Object.keys(v.add || {}), ...Object.keys(v.set || {}).map((k) => k.slice(0, k.lastIndexOf('.')))]);
   if ([{}, ...(c.variants || [])].some((v) => [...ids(v)].some((k) => outBetween(partAtVariant(v, k, a[k] || findAdded(c, k)))))) return null;
   if (reordered(c).has(e.parent)) {
@@ -873,7 +873,7 @@ export function restacked(c, t = HOUSE, mains = NO_MAINS) {
   const memo = byMains.get(mains);
   if (!memo.has(t)) {
     const boxes = new Set(), parts = partsOf(c, t), kids = childrenOf(parts);
-    const outOf = (e) => e.position === 'absolute' || !!e.absolute;
+    const outOf = (e) => leavesFlow(e.position) || !!e.absolute;
     // (every combination the sheet draws, whole, as expand draws it (combinations, as selfCheck walks them): each once)
     const D = variantDefaults(c);
     let drawnAll = null;
@@ -1269,7 +1269,7 @@ export function ringCovered(c, t = HOUSE) {
         // one that may be restacked; a placed component or slot, which its own sheet or caller may position, not known)
         for (const k of reaching(A, id, t, ring)) {
           const x = A[k], placed = x.kind === 'instance' || x.kind === 'slot';
-          const raised = x.position === 'absolute' || !!x.absolute || lifted(x);
+          const raised = leavesFlow(x.position) || !!x.absolute || lifted(x);
           const code = sure === true ? true : placed ? null : raised && !after ? true : sure === null ? null : false;
           if (code === null || code !== design.has(k)) { out.add(id); break; }
         }
@@ -1305,7 +1305,7 @@ export function ringOver(X, A, id, t = HOUSE, ring = () => false) {
 }
 // a child the browser lifts into its own paint layer whatever its order: see-through, turned, blended or masked
 // (css.mjs: a flip by scale, a vector's paths by clip-path or mask)
-const lifted = (x) => (x.opacity != null && !(isNum(x.opacity) && x.opacity >= 1)) || !!x.rotation || (x.blend != null && blendToCss(x.blend) !== 'normal') || !!x.mask || x.flip === 'x' || x.flip === 'y' || x.paths != null;
+const lifted = (x) => (x.opacity != null && !(isNum(x.opacity) && x.opacity >= 1)) || !!x.rotation || (x.blend != null && x.blend !== CLEARED && blendToCss(x.blend) !== 'normal') || !!x.mask || x.flip === 'x' || x.flip === 'y' || x.paths != null;
 // the layers some variant adds that ringShape takes at a focus state, whether or not that variant's own `when` names it
 // (a variant of another prop whose layer is drawn wherever focus also holds)
 function ringCandidates(c, t) {
@@ -1334,7 +1334,7 @@ function mayRestack(c, t) {
     const first = forms.some((f) => ((f[box] || {}).layout || {}).firstOnTop) || sets.some((st) => (st[`${box}.layout`] || {}).firstOnTop || st[`${box}.layout.firstOnTop`]);
     if (first && kids.size > 1) { out.set(box, true); continue; }
     const under = (k) => { for (let q = parentOf(k), n = 0; q && n < 256; q = parentOf(q), n++) if (q === box) return true; return false; };
-    const outOfFlow = (k) => forms.some((f) => f[k] && (f[k].position === 'absolute' || f[k].absolute)) || sets.some((st) => st[`${k}.position`] === 'absolute' || st[`${k}.absolute`]);
+    const outOfFlow = (k) => forms.some((f) => f[k] && (leavesFlow(f[k].position) || f[k].absolute)) || sets.some((st) => leavesFlow(st[`${k}.position`]) || st[`${k}.absolute`]);
     // (a placed component under it may hold a part out of the flow of its own, which restacked reads through its main)
     const placedIn = (k) => forms.some((f) => f[k] && f[k].kind === 'instance');
     out.set(box, Object.keys(all).some((k) => !ringIds.has(k) && under(k) && (outOfFlow(k) || placedIn(k))) || sets.some((st) => Object.keys(st).some((f) => f.endsWith('.parent') && st[f] === box)) ? null : false);
@@ -1396,21 +1396,21 @@ function shadowReach(sh, t) {
 function standsIn(A, pid, id, t) {
   const P = A[pid] || {}, x = A[id], L = P.layout;
   const none = [-Infinity, -Infinity, -Infinity, -Infinity];
-  if (x.position === 'absolute' || x.absolute) {
+  if (leavesFlow(x.position) || x.absolute) {
     const a = x.absolute || {};
     const far = (start, end, own, size) => (isNum(end) ? end : isNum(P[size]) && isNum(start) && isNum(x[size]) ? P[size] - start - x[size] : -Infinity);
     return [isNum(a.y) ? a.y : -Infinity, far(a.x, a.end, x, 'width'), far(a.y, a.bottom, x, 'height'), isNum(a.x) ? a.x : -Infinity];
   }
   if (!L || !L.direction) return none;
   const pad = SIDES4.map((s) => padOf((L.padding || {})[s], t));
-  const row = L.direction === 'row', [ms, me, cs, ce] = row ? [3, 1, 0, 2] : [0, 2, 3, 1];
+  const row = isRow(L.direction), [ms, me, cs, ce] = row ? [3, 1, 0, 2] : [0, 2, 3, 1];
   const out = [...pad];
   // (the main axis: the siblings in the flow, in their order, each at least its least length, a gap between; a wrap, or
   // a gap below 0 the contract does not number, leaves the padding alone)
   // (a gap at its least; one bound to a token of no known range, 0 unless it can go below)
   const least = lengthOf(L.gap, t, false);
   const gap = L.align === 'space-between' ? 0 : isNum(least) ? least : !belowZero(L.gap, t.belowZero) ? 0 : null;
-  const flow = Object.entries(A).filter(([, y]) => y && y.parent === pid && !(y.position === 'absolute' || y.absolute)).sort(([, p], [, q]) => (p.order ?? 0) - (q.order ?? 0));
+  const flow = Object.entries(A).filter(([, y]) => y && y.parent === pid && !(leavesFlow(y.position) || y.absolute)).sort(([, p], [, q]) => (p.order ?? 0) - (q.order ?? 0));
   const i = flow.findIndex(([k]) => k === id);
   // (a wrap's lines each start at the padding; an unnumbered pull leaves only the first and the last at it)
   if (L.wrap) return out;
@@ -1458,8 +1458,8 @@ function mostLength(A, id, size, t) {
   const L = x.layout;
   if (!L || !L.direction || x.kind === 'instance' || x.kind === 'slot') return cap(Infinity);
   const p = L.padding || {}, [s, e] = size === 'width' ? ['start', 'end'] : ['top', 'bottom'];
-  const kids = Object.entries(A).filter(([, y]) => y && y.parent === id && !(y.position === 'absolute' || y.absolute)).map(([k]) => mostLength(A, k, size, t));
-  const along = (L.direction === 'row') === (size === 'width'), gap = Math.max(0, lengthOf(L.gap, t));
+  const kids = Object.entries(A).filter(([, y]) => y && y.parent === id && !(leavesFlow(y.position) || y.absolute)).map(([k]) => mostLength(A, k, size, t));
+  const along = (isRow(L.direction)) === (size === 'width'), gap = Math.max(0, lengthOf(L.gap, t));
   const inner = !kids.length ? 0 : along ? (L.wrap ? Infinity : kids.reduce((q, w) => q + w, 0) + gap * (kids.length - 1)) : Math.max(...kids);
   return cap(lengthOf(p[s], t) + lengthOf(p[e], t) + inner);
 }
@@ -1475,8 +1475,8 @@ function leastLength(A, id, size, t) {
   // a wrap or a gap that can go below 0 only the widest)
   let inner = 0;
   if ((x[size] == null || x[size] === 'hug') && L.direction) {
-    const kids = Object.entries(A).filter(([, y]) => y && y.parent === id && !(y.position === 'absolute' || y.absolute)).map(([k]) => leastLength(A, k, size, t));
-    const gap = lengthOf(L.gap, t, false), along = (L.direction === 'row') === (size === 'width');
+    const kids = Object.entries(A).filter(([, y]) => y && y.parent === id && !(leavesFlow(y.position) || y.absolute)).map(([k]) => leastLength(A, k, size, t));
+    const gap = lengthOf(L.gap, t, false), along = (isRow(L.direction)) === (size === 'width');
     inner = !kids.length ? 0 : along && !L.wrap && isNum(gap) && gap >= 0 ? kids.reduce((q, v) => q + v, 0) + gap * (kids.length - 1) : Math.max(...kids);
   }
   const most = x[size === 'width' ? 'maxWidth' : 'maxHeight'];
@@ -1611,7 +1611,7 @@ function everPulls(c, below, test = gapBelow, memo = PULLS) {
    flow, both sides on every child; along it, the start on the first and the end on the last. Each side the box's padding
    where it is below 0, else 0, so a combination back to 0 or more unsets the base's. Tested by test-to-code.mjs. */
 export function insetOf(p, first, last, below, lost = false) {
-  const l = p.layout || {}, pad = l.padding || {}, row = l.direction !== 'column';
+  const l = p.layout || {}, pad = l.padding || {}, row = !isColumn(l.direction);
   // (`lost`: a combination whose padding no margin says, insetLost: 0 for each, so the base's is unset there too)
   const at = (k) => (!lost && belowZero(pad[k], below) ? pad[k] : 0);
   const [crossA, crossB, mainA, mainB] = row ? [['margin-block-start', 'top'], ['margin-block-end', 'bottom'], ['margin-inline-start', 'start'], ['margin-inline-end', 'end']] : [['margin-inline-start', 'start'], ['margin-inline-end', 'end'], ['margin-block-start', 'top'], ['margin-block-end', 'bottom']];
@@ -1636,11 +1636,12 @@ export function insetLost(c, a, id, below, mains = NO_MAINS) {
     return lows.some((k) => own[k] !== pad[k]) ? { why: 'on a placed component, whose children its own sheet lays out', skip: true } : null;
   }
   if (l.direction === 'grid') return { why: 'a grid, whose cells no child\'s margin moves', skip: true };
+  if (isReversed(l.direction)) return { why: 'a reversed flow, whose first child stands at its end', skip: true };
   if (l.wrap) return { why: 'a wrapping flow, where a first or last child\'s margin reaches its own line only', skip: true };
   if (p.kind === 'slot') return { why: 'a slot, whose children share one rule', skip: true };
-  const flow = Object.entries(a).filter(([, x]) => x && x.parent === id && !(x.position === 'absolute' || x.absolute)).sort((x, y) => (x[1].order ?? 0) - (y[1].order ?? 0));
+  const flow = Object.entries(a).filter(([, x]) => x && x.parent === id && !(leavesFlow(x.position) || x.absolute)).sort((x, y) => (x[1].order ?? 0) - (y[1].order ?? 0));
   if (!flow.length) return { why: 'no child in its flow to stand it as a margin', skip: true };
-  const row = l.direction !== 'column', ends = [[flow[0], row ? 'start' : 'top'], [flow[flow.length - 1], row ? 'end' : 'bottom']].filter(([, k]) => lows.includes(k));
+  const row = !isColumn(l.direction), ends = [[flow[0], row ? 'start' : 'top'], [flow[flow.length - 1], row ? 'end' : 'bottom']].filter(([, k]) => lows.includes(k));
   const copied = (k) => !!copyOf(c, k) || flow.some(([j]) => j !== k && copyOf(c, j) === k);
   if (ends.some(([[k]]) => copied(k))) return { why: 'its first or last in the flow one of several copies of a part, which share one rule', skip: true };
   // (a part a mode variable hides, css.mjs `visible`: in that mode the next one is first, and carries no margin)
@@ -1686,7 +1687,7 @@ const allOf = (c) => Object.assign({}, ...[...(c.variants || [])].reverse().map(
    placed instead (placedTurn), at the box Figma measures, and the part drawn inside it. */
 export const quarter = (r) => typeof r === 'number' && Math.abs(Math.abs(r) - 90) < 0.01;
 const TURNED = new WeakMap();
-const placedPart = (e) => !!e && (e.position === 'absolute' || !!e.absolute);
+const placedPart = (e) => !!e && (leavesFlow(e.position) || !!e.absolute);
 /* Whether a turned part's wrapper is a box where the part is `e` in a parent `up` (drawn writes it so; restacked stacks it
    as the child): turned a quarter in the parent's auto layout, neither own size hugging; or placed so (placedTurn). */
 const sizedTurn = (v) => v === 'fill' || typeof v === 'number' || (typeof v === 'string' && v !== 'hug');
@@ -1742,8 +1743,8 @@ export function turnedParts(c) {
   // (placed in some combination: drawn in a wrapper only where a combination the contract draws places it turned and
   // stretched or scaled, placedTurn)
   const turnsPlaced = (id) => { const cut = placingOf(c, id); return combinations(cut).some((m) => { const e = expand(cut, m)[id]; return !!e && placedTurn(e) && drawnSomewhere(c, m); }); };
-  const placedAt = (id) => ([c.anatomy || {}, ...(c.variants || []).map((v) => v.add || {})].some((a) => a[id] && (a[id].position === 'absolute' || a[id].absolute))
-    || (c.variants || []).some((v) => (v.set || {})[`${id}.position`] === 'absolute' || (v.set || {})[`${id}.absolute`]))
+  const placedAt = (id) => ([c.anatomy || {}, ...(c.variants || []).map((v) => v.add || {})].some((a) => a[id] && (leavesFlow(a[id].position) || a[id].absolute))
+    || (c.variants || []).some((v) => leavesFlow((v.set || {})[`${id}.position`]) || (v.set || {})[`${id}.absolute`]))
     && !turnsPlaced(id);
   const entry = entryOf(c);
   for (const id of ids) {
@@ -1790,7 +1791,7 @@ function overrideOf(a, host, rel, m, mains, B = a, c = null, t = HOUSE) {
   // (the parent's border, and its size where it states a number: a part scaled in it is that share of it, so a glyph the
   // instance draws at its own size, the component's scaled, is the same share as the component's, never an override)
   const num = (v) => (typeof v === 'number' ? v : null);
-  const ctx = (x, par) => ({ root: false, holds: holds(x.kind), row: !par || (par.layout || {}).direction !== 'column', wrap: !!(par && par.layout && par.layout.wrap), flow: !!(par && par.layout && par.layout.direction), grid: !!(par && par.layout && par.layout.direction === 'grid'), anchors: false, box: par ? { width: num(par.width), height: num(par.height), border: borderBox(par) } : null, pull: null, words: wordsAt(x) });
+  const ctx = (x, par) => ({ root: false, holds: holds(x.kind), row: !par || !isColumn((par.layout || {}).direction), wrap: !!(par && par.layout && par.layout.wrap), flow: !!(par && par.layout && par.layout.direction), grid: !!(par && par.layout && par.layout.direction === 'grid'), anchors: false, box: par ? { width: num(par.width), height: num(par.height), border: borderBox(par) } : null, pull: null, words: wordsAt(x) });
   // a nested instance is placed, never restyled here: where it sits and how big (PLACED), as any placed instance
   // (and its own styling over its component's root, drawn whole on both sides: an override set on the nested instance itself)
   // (a vector the placed component's markup draws as an SVG of its paths, vectorSvgOf: its fill and stroke the path's here too)
@@ -2024,7 +2025,7 @@ function loneSomewhere(c, box, host = null, mains = NO_MAINS) {
   if (!memo.byMains.has(mains)) memo.byMains.set(mains, new Map());
   const boxes = memo.byMains.get(mains), key = host ? `${box}\0${host}` : box;
   if (!boxes.has(key)) {
-    const out = (y) => y.position === 'absolute' || !!y.absolute;
+    const out = (y) => leavesFlow(y.position) || !!y.absolute;
     const rel = host && (box === host ? 'root' : box.slice(host.length + 1)), listed = Object.keys(c.anatomy || {}).filter((k) => k.startsWith(`${host}/`));
     // (the placed component's own children in the box's flow that no layer here matches, the holder leaving them unsaid;
     // Infinity where this combination places a component the library does not hold, whose children are not known)
@@ -2121,12 +2122,12 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
   }
   // a gap below 0 is said by pull-backs (rules.mjs): each child's start margin on its own rule (an instance's
   // insides are its own sheet's)
-  const pulls = (p) => !!(p && p.kind !== 'instance' && p.layout && p.layout.gap != null && belowZero(p.layout.gap, t.belowZero) && p.layout.align !== 'space-between');
+  const pulls = (p) => !!(p && !isReversed((p.layout || {}).direction) && p.kind !== 'instance' && p.layout && p.layout.gap != null && belowZero(p.layout.gap, t.belowZero) && p.layout.align !== 'space-between');
   // a box that pulls in any combination says its pull-back in every one (0 where it does not), so a variant back to a
   // gap of 0 or more unsets it rather than keeping the base's
   const pulling = everPulls(c, t.belowZero);
   const turned = turnedParts(c);
-  const inFlow = (pid) => Object.entries(a).filter(([, x]) => x.parent === pid && !(x.position === 'absolute' || x.absolute)).sort((x, y) => (x[1].order ?? 0) - (y[1].order ?? 0));
+  const inFlow = (pid) => Object.entries(a).filter(([, x]) => x.parent === pid && !(leavesFlow(x.position) || x.absolute)).sort((x, y) => (x[1].order ?? 0) - (y[1].order ?? 0));
   const firstInFlow = (pid) => inFlow(pid)[0]?.[0];
   // a box whose padding is below 0 in any combination: its children in the flow say it as margins in every one (insetOf)
   const insetting = everPulls(c, t.belowZero, padBelow, INSETS);
@@ -2156,7 +2157,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       // a placed instance this component puts in a placed component's slot (its fill) is placed as any of its own: its
       // own styling over its component's root at its props written on it (ownOverride), the slot's selector its way in
       if (e.kind === 'instance' && (a[e.parent] || {}).kind === 'slot' && hostOf(a, e.parent) && mains(e.component, e.key) && !copyOf(c, id)) {
-        const par = a[e.parent], over = ownOverride(e, { root: false, holds: holds(e.kind), row: (par.layout || {}).direction !== 'column', wrap: !!(par.layout && par.layout.wrap), flow: !!(par.layout && par.layout.direction), grid: !!(par.layout && par.layout.direction === 'grid'), anchors: false, box: null, pull: null }, mains, t);
+        const par = a[e.parent], over = ownOverride(e, { root: false, holds: holds(e.kind), row: !isColumn((par.layout || {}).direction), wrap: !!(par.layout && par.layout.wrap), flow: !!(par.layout && par.layout.direction), grid: !!(par.layout && par.layout.direction === 'grid'), anchors: false, box: null, pull: null }, mains, t);
         if (over.changed.length || over.gaps.length || over.limits.length) out[id] = { decls: new Map(over.changed.map(([p, v]) => [p, { v }])), unread: over.limits, ...(over.gaps.length && { gaps: over.gaps }) };
         continue;
       }
@@ -2263,7 +2264,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
         // (the box's own outline off, `outline: 0` (code-standard rule 40), or the browser's focus outline would show beside
         // the ring; unless the box has an outline of its own, its stroke or a shadow ring's transparent one, which stays
         // and stands in the browser's stead, so forced colours still draw the stroke at focus)
-        extra.push([ring.parent, [...(P.position !== 'absolute' && !P.absolute ? [['position', 'relative']] : []), ...(ownOutline(P) ? [] : [['outline', '0']])]]);
+        extra.push([ring.parent, [...(!leavesFlow(P.position) && P.position !== 'sticky' && !P.absolute ? [['position', 'relative']] : []), ...(ownOutline(P) ? [] : [['outline', '0']])]]);
         // (a box of its own taking the box's corners, `inherit`, where the ring's differ (mixed): said, as for an outline)
         if (box === 'inherit' && differs) (ringNotes[ring.parent] ||= []).push(`the focus ring's corners (${e.radius ?? 0}): its box takes the box's own`);
         // (a conic ring css.mjs drew there first, the box's angular stroke, yields: that stroke a row, whichever is drawn first)
@@ -2287,7 +2288,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     // (read from the contract's own library settings, as its element, checked state and text entry are, and as eval reads it)
     const fluid = id === 'root' && settingFor(c, 'rootWidth') === 'fill' && e.layout && e.layout.direction && typeof e.width === 'number';
     if (fluid) e = { ...e, width: 'fill' };
-    const anchors = Object.values(a).some((x) => x.parent === id && (x.position === 'absolute' || x.absolute) && !ringOf(c, when, Object.keys(a).find((k) => a[k] === x), x, a, t));
+    const anchors = Object.values(a).some((x) => x.parent === id && (leavesFlow(x.position) || x.absolute) && !ringOf(c, when, Object.keys(a).find((k) => a[k] === x), x, a, t));
     // the parent's own size, where it is a number: what a part that scales with it is a share of
     // (or one stretched between its own parent's edges, placed out of the flow: that parent's size less both offsets,
     // as a skeleton's shimmer scales inside a fill stretched over its box)
@@ -2307,10 +2308,10 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       if (kid) return +(kid.absolute[near] + kid[k] + kid.absolute[far]).toFixed(2);
       // (else, hugging what its auto layout holds, every number: its padding, and its parts in the flow, summed along
       // with the gaps between them, the largest across)
-      const l = p.layout, flow = kidsOf(pid).filter((x) => x.position !== 'absolute' && !x.absolute);
+      const l = p.layout, flow = kidsOf(pid).filter((x) => !leavesFlow(x.position) && !x.absolute);
       // (never one that wraps: its lines, not one, set its size)
       if (p[k] !== 'hug' || !l || !l.direction || l.wrap || !flow.length) return null;
-      const along = (l.direction === 'row') === (k === 'width'), pad = l.padding || {}, ends = k === 'width' ? [pad.start, pad.end] : [pad.top, pad.bottom];
+      const along = (isRow(l.direction)) === (k === 'width'), pad = l.padding || {}, ends = k === 'width' ? [pad.start, pad.end] : [pad.top, pad.bottom];
       const nums = [...flow.map((x) => x[k]), ...ends, ...(along && flow.length > 1 ? [l.gap] : []), p[k === 'width' ? 'minWidth' : 'minHeight'] ?? 0];
       if (!nums.every((v) => typeof v === 'number') || (along && l.align === 'space-between' && flow.length > 1)) return null;
       const content = along ? flow.reduce((t, x) => t + x[k], 0) + (flow.length > 1 ? (flow.length - 1) * l.gap : 0) : Math.max(...flow.map((x) => x[k]));
@@ -2321,8 +2322,8 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     // in a box whose gap is below 0 in any combination, every child says its pull back in every one: the gap after
     // the first in the flow, 0 for the first and for a placed part, 0 where the gap is not below 0 (a variant's own
     // value, never an unset that would leave the base's)
-    const pull = e.parent && pulling.has(e.parent) ? (e.position === 'absolute' || e.absolute || firstInFlow(e.parent) === id || !pulls(parent) ? 0 : parent.layout.gap) : null;
-    const flowOf = e.parent && insetting.has(e.parent) && !(e.position === 'absolute' || e.absolute) ? inFlow(e.parent) : null;
+    const pull = e.parent && pulling.has(e.parent) ? (leavesFlow(e.position) || e.absolute || firstInFlow(e.parent) === id || !pulls(parent) ? 0 : parent.layout.gap) : null;
+    const flowOf = e.parent && insetting.has(e.parent) && !(leavesFlow(e.position) || e.absolute) ? inFlow(e.parent) : null;
     const inset = flowOf && flowOf.length ? insetOf(parent, flowOf[0][0] === id, flowOf[flowOf.length - 1][0] === id, t.belowZero, !!(insetLost(c, a, e.parent, t.belowZero, mains) || {}).skip) : null;
     // a size Figma keeps only while the part is empty (derive's whileEmpty): written under `::empty` (chain: while it holds
     // no element), never as a minimum the filled part keeps
@@ -2343,7 +2344,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     if (e.fallback) e = { ...e, kind: 'instance' };
     const unheld = e.kind === 'instance' && mains !== NO_MAINS && !(e.component && mains(e.component, e.key));
     let asked;
-    const { decls, unread, unstated, rooms, before, after } = declarations(e, asked = { pseudo: !slotted && !(e.kind === 'instance' && !unheld), vector: vectorSvgOf(c, id, t), root: id === 'root', paragraphs: paragraphed(c, id, t), holds: holds(e.kind) || unheld, row: !parent || (parent.layout || {}).direction !== 'column', wrap: !!(parent && parent.layout && parent.layout.wrap), flow: !!(parent && parent.layout && parent.layout.direction), grid: !!(parent && parent.layout && parent.layout.direction === 'grid'), anchors, box, pull, inset, words: wordsOf(c, e) }, namesFor(t));
+    const { decls, unread, unstated, rooms, before, after } = declarations(e, asked = { pseudo: !slotted && !(e.kind === 'instance' && !unheld), vector: vectorSvgOf(c, id, t), root: id === 'root', paragraphs: paragraphed(c, id, t), holds: holds(e.kind) || unheld, row: !parent || !isColumn((parent.layout || {}).direction), wrap: !!(parent && parent.layout && parent.layout.wrap), flow: !!(parent && parent.layout && parent.layout.direction), grid: !!(parent && parent.layout && parent.layout.direction === 'grid'), anchors, box, pull, inset, words: wordsOf(c, e) }, namesFor(t));
     const kept = (e.kind === 'instance' && !unheld) || slotted ? decls.filter(([p]) => PLACED.test(p)) : decls;
     // a mask of its frame: the parts after it cut to its shape, the mask itself not painted (rules.mjs maskCuts)
     const cut = parent && maskCuts(a, e.parent)[id];
@@ -2363,7 +2364,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     // no longer holds, the component's own value, as an override inside one is
     const overGaps = [], overLimits = [];
     if (e.kind === 'instance' && !unheld && !slotted) {
-      const ictx = { root: false, holds: holds(e.kind), row: !parent || (parent.layout || {}).direction !== 'column', wrap: !!(parent && parent.layout && parent.layout.wrap), flow: !!(parent && parent.layout && parent.layout.direction), grid: !!(parent && parent.layout && parent.layout.direction === 'grid'), anchors: false, box: null, pull: null };
+      const ictx = { root: false, holds: holds(e.kind), row: !parent || !isColumn((parent.layout || {}).direction), wrap: !!(parent && parent.layout && parent.layout.wrap), flow: !!(parent && parent.layout && parent.layout.direction), grid: !!(parent && parent.layout && parent.layout.direction === 'grid'), anchors: false, box: null, pull: null };
       const over = ownOverride(e, ictx, mains, t), said = new Set(over.changed.map(([p]) => p));
       overGaps.push(...over.gaps); overLimits.push(...over.limits);
       // (the component's own value said only where a rule before this one sets it otherwise, `given`: elsewhere nothing,
@@ -2376,7 +2377,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     if (fluid) kept.push(['inline-size', '100%']);
     // (a button's parts are spans, phrasing inside its <button> (to-markup): a frame of no auto layout, or a mark, in a
     // box that lays out none either is inline there and keeps no size; a box all the same, as a div would be)
-    if (id !== 'root' && !slotted && (e.kind === 'container' || unheld) && controlOf(c) && !kept.some(([p]) => p === 'display') && !(parent && parent.layout && parent.layout.direction) && !(e.position === 'absolute' || e.absolute)) kept.push(['display', 'block']);
+    if (id !== 'root' && !slotted && (e.kind === 'container' || unheld) && controlOf(c) && !kept.some(([p]) => p === 'display') && !(parent && parent.layout && parent.layout.direction) && !(leavesFlow(e.position) || e.absolute)) kept.push(['display', 'block']);
     // (a mark padded so, the room its frame keeps about the glyph: the glyph code paints on it (a mask, a background) is
     // kept to its content box, inside that room, and a mark that hugs is as big as the design's frame, its content the
     // glyph's own size, its padding round it: markRoom)
@@ -2390,7 +2391,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     const restack = e.parent && restacked(c, t, mains).has(e.parent) && !slotted;
     const lone = restack && loneSomewhere(c, e.parent);
     if (parent && parent.layout && lone) kept.push(['order', String(rankIn(a, id) + 1)]);
-    else if (parent && parent.layout && reordered(c).has(e.parent) && typeof e.order === 'number' && !(e.position === 'absolute' || e.absolute)) kept.push(['order', String(e.order)]);
+    else if (parent && parent.layout && reordered(c).has(e.parent) && typeof e.order === 'number' && !(leavesFlow(e.position) || e.absolute)) kept.push(['order', String(e.order)]);
     // where the browser would paint the box's children in another order than the design (restacked), each says its place
     // by z-index, one over its order (above the box's unpositioned children, which take none); the box is isolated, below
     // (its place, as the design ranks it: by order, a tie kept in the order the layers are listed, as the compare ranks
@@ -2446,7 +2447,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
         for (const p of [...own.keys()]) if (/^(position|inset.*|translate|z-index|(min-|max-)?(inline|block)-size|margin.*)$/.test(p)) own.delete(p);
         for (const [p, v] of [['position', 'absolute'], ['inset-inline-start', '50%'], ['inset-block-start', '50%'], ['translate', `${CENTRE_SHIFT} -50%`], ['inline-size', '100cqh'], ['block-size', '100cqw']]) own.set(p, { v, ...(SIZE.test(p) && { hook: '' }) });
       } else if (turnBoxed(e, parent)) {
-        const ctx = { root: false, holds: false, row: (parent.layout || {}).direction !== 'column', wrap: !!parent.layout.wrap, flow: !!parent.layout.direction, grid: parent.layout.direction === 'grid', anchors: false, box: null, pull, inset, words: null };
+        const ctx = { root: false, holds: false, row: !isColumn((parent.layout || {}).direction), wrap: !!parent.layout.wrap, flow: !!parent.layout.direction, grid: parent.layout.direction === 'grid', anchors: false, box: null, pull, inset, words: null };
         // (its own minimum and maximum too, on the swapped axis: its own width's are the wrapper's height's; said there, so
         // the zero minimum a fill takes is not written over them)
         const swapped = Object.fromEntries([['width', e.height], ['height', e.width], ['minWidth', e.minHeight], ['maxWidth', e.maxHeight], ['minHeight', e.minWidth], ['maxHeight', e.maxWidth], ['cell', e.cell]].filter(([, v]) => v !== undefined));
@@ -2529,7 +2530,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     if (!out[id] || !a[id]) continue;
     if (out[`${id}::after`]) { (ringNotes[id] ||= []).push('its inside stroke paints under the child covering it: its ::after is the focus ring\'s'); continue; }
     out[`${id}::after`] = { decls: new Map([['content', { v: '""' }], ['position', { v: 'absolute' }], ['inset', { v: overBorder(a[id]) }], ['border-radius', { v: 'inherit' }], ['box-shadow', { v: 'inherit' }], ['pointer-events', { v: 'none' }]]), unread: [] };
-    if (!out[id].decls.has('position') && a[id].position !== 'absolute' && !a[id].absolute) extra.push([id, [['position', 'relative']]]);
+    if (!out[id].decls.has('position') && a[id].position !== 'sticky' && !leavesFlow(a[id].position) && !a[id].absolute) extra.push([id, [['position', 'relative']]]);
   }
   for (const [id, decls] of extra) if (out[id]) for (const [p, v, note, knob] of decls) out[id].decls.set(p, { v, note, knob });
   for (const [id, key, [p, v]] of markColours) if (out[id]) out[key] = { decls: new Map([[p, { v }]]), unread: [] };
@@ -2704,7 +2705,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
   if (entry && out[entry.box]) {
     const at = (on) => expand(c, { ...when, [entry.flag]: on ? entry.on : !entry.on });
     const strip = (e) => ({ ...e, parent: undefined, order: undefined, content: undefined });
-    const box = (a[entry.box].layout || {}).direction !== 'column';
+    const box = !isColumn((a[entry.box].layout || {}).direction);
     const value = at(true)[entry.value], placeholder = at(false)[entry.placeholder];
     const put = (key, e, keep) => {
       if (!e) return;

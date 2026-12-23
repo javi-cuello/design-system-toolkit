@@ -747,13 +747,20 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   // (an element HTML gives no disabled: the state is the attribute its sheet keys on, propsOf, and what else it takes no
   // source states, so it is said)
   const undisabled = control && !takes(controlOf(c), 'disabled') && props.find((x) => x.attr && x.key === disabledKey(c, settings));
-  if (undisabled) gaps.push(`${undisabled.name}: HTML gives ${/^[aeiou]/.test(control) ? 'an' : 'a'} <${control}> no disabled attribute, so only the look is drawn and nothing announces it: ${control === 'a' ? 'a disabled link drops its href, takes role="link" and says aria-disabled="true" (code-standard rule 62), its href the caller\'s' : 'frontend-build\'s to say what it is there'}`);
+  // (a link takes aria-disabled, WAI-ARIA 1.2 https://www.w3.org/TR/wai-aria-1.2/#aria-disabled: its state is stated there,
+  // beside a busy one; an element of no such role is not given one, so it is said)
+  const offLink = undisabled && control === 'a' && !role;
+  if (offLink) own.push(ariaDisabled([ref(undisabled.name), busyCode && `(${busyCode})`].filter(Boolean).join(' || ')));
+  const mute = !control && !role && !dis && props.find((x) => x.attr && x.key === disabledKey(c, settings));
+  if (mute) gaps.push(`${mute.name}: no element or role is stated for it, so only the look is drawn and nothing announces it: aria-disabled is a widget role's to take`);
+  if (offLink) gaps.push(`${undisabled.name}: aria-disabled says it, but HTML gives an <a> no disabled attribute: a disabled link drops its href and takes role="link" (code-standard rule 62), its href the caller's`);
+  else if (undisabled) gaps.push(`${undisabled.name}: HTML gives ${/^[aeiou]/.test(control) ? 'an' : 'a'} <${control}> no disabled attribute, so only the look is drawn and nothing announces it: frontend-build's to say what it is there`);
   // (its accessible name, its caller's (figma-standard rule 40): the control's aria-label, a caller's own aria-label where
   // none is given (the snippet takes it from $attrs, toSnippet), left out where neither is)
   const nameArg = props.find((x) => x.caller && !x.caller.part);
   if (nameArg && control) own.push(["aria-label", lang.php ? { code: ref(nameArg.name), when: `${ref(nameArg.name)} != null` } : { code: `${ref(nameArg.name)} ?? rest["aria-label"]` }]);
   if (busyCode && control) {
-    if (!role) own.push(ariaDisabled(busyCode));
+    if (!role && !offLink) own.push(ariaDisabled(busyCode));
     gaps.push(`${busy.name}: say it in the page's status region as it starts and ends (knowledge/code/react.md, *The native element first*)`);
     // a server's markup has no handler to refuse the click: the page's script does, as a busy control is not disabled
     if (lang.php) gaps.push(`${busy.name}: the page's script refuses the click while aria-disabled is "true", as a busy control stays enabled`);

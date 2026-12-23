@@ -4166,4 +4166,60 @@ for (const [id, mode, css] of [
   const css = sheetAndGaps({ contract: 1, component: 'Pic', folder: 'pic', props: { bare: { type: 'boolean', default: false, figma: 'Bare' } }, variants: [{ when: { bare: true }, remove: ['shade'] }], anatomy: { root: { kind: 'container', width: 40, height: 40 }, shade: pin({ mask: true, maskType: 'VECTOR' }), photo: pin({ width: 40, height: 40 }) } }, 'pic', { naming: { kind: 'class', prefix: 'ds-', part: '__' } }).css;
   const photo = sheetRules(css).filter((r) => /__photo$/.test(r.sel) && 'clip-path' in r.d);
   ok('a mask one variant hides cuts there nothing', photo.length === 2 && /^inset/.test(photo[0].d['clip-path']) && /unset|none/.test(photo[1].d['clip-path']) && /bare/.test(photo[1].sel), css); }
+// the facts CSS states and Figma has no field for (a contract started in code), each written as the contract holds it
+{ const read = (e, at = {}) => { const d = declarations({ kind: 'container', ...e }, at, names); return { v: Object.fromEntries(d.decls.map(([p, v]) => [p, v])), unread: d.unread, gaps: (d.unstated?.gaps || []).map((g) => g.at) }; };
+  const is = (d, v) => Object.entries(v).every(([p, x]) => d.v[p] === x), clean = (...ds) => ds.every((d) => !d.unread.length);
+  const { sheetAndGaps } = await import('./to-code.mjs');
+  const cleared = read({ blend: 'none' });
+  ok('a blend an instance set back writes no blend and no isolation, and says nothing', !Object.keys(cleared.v).length && clean(cleared), JSON.stringify(cleared));
+  const pin = { constraints: { horizontal: 'min', vertical: 'max' }, absolute: { x: 8, y: 0, end: 0, bottom: 16 } }, fixed = read({ position: 'fixed', ...pin });
+  // covers to-code: css-fixed
+  ok('a fixed part is position: fixed at the insets its constraints pin', is(fixed, { position: 'fixed', 'inset-inline-start': '0.5rem', 'inset-block-end': '1rem' }) && clean(fixed) && is(read({ position: 'absolute', ...pin }), { position: 'absolute' })
+    && read({ position: 'fixed', ...pin }, { box: { width: 90, height: 90, border: { start: 2, end: 2, top: 2, bottom: 2 } } }).v['inset-inline-start'] === '0.5rem', JSON.stringify(fixed));
+  const sticky = read({ position: 'sticky' }, { anchors: true, flow: true });
+  // covers to-code: css-sticky
+  ok('a sticky part is position: sticky, never relative or absolute, the inset it sticks at said as not recorded', sticky.v.position === 'sticky' && sticky.gaps.join() === 'position', JSON.stringify(sticky));
+  const line = (o, at) => read({ border: { color: '#ff0000', width: 4, inLayout: true, ...o } }, at), styles = ['double', 'groove', 'ridge', 'inset', 'outset'];
+  const ring = line({ borderStyle: 'double', inLayout: false }), around = line({ borderStyle: 'ridge', align: 'outside', inLayout: false });
+  // covers to-code: css-border-style
+  ok('a stroke\'s line style is its border\'s or its outline\'s; one drawn as a shadow says it', styles.every((s) => is(line({ borderStyle: s }), { 'border-top': `4px ${s} #ff0000`, 'border-inline-start': `4px ${s} #ff0000` }) && clean(line({ borderStyle: s })))
+    && around.v.outline === '4px ridge #ff0000' && /^border\.borderStyle \(double/.test(ring.unread.join()) && line({}).v['border-top'] === '4px solid #ff0000', JSON.stringify([ring, around]));
+  const four = { top: '#ff0000', end: 'C/line', bottom: '#0000ff', start: '#00ff00' }, sides = line({ color: four }), shade = line({ color: four, inLayout: false }), lost = line({ color: { ...four, end: null } });
+  // covers to-code: css-per-side-color
+  ok('a stroke of a colour per side draws each side in its own, as a border or a shadow; a side with none recorded is said, the others drawn',
+    is(sides, { 'border-top': '4px solid #ff0000', 'border-inline-end': '4px solid var(--c-line)', 'border-bottom': '4px solid #0000ff', 'border-inline-start': '4px solid #00ff00' }) && clean(sides)
+    && shade.v['box-shadow'] === 'inset 0 4px 0 0 #ff0000, inset -4px 0 0 0 var(--c-line), inset 0 -4px 0 0 #0000ff, inset 4px 0 0 0 #00ff00' && clean(shade)
+    && !('border-inline-end' in lost.v) && 'border-top' in lost.v && lost.gaps.join() === 'border.color.end', JSON.stringify([sides, shade, lost]));
+  const round = (radius) => read({ radius }).v['border-radius'];
+  // covers to-code: css-elliptical-radius
+  ok('an elliptical radius is written as it is, one corner of four in the two lists CSS takes', round('10px / 20px') === '10px / 20px' && round('50% 0 / 20% 10px') === '50% 0 / 20% 10px' && round(['10px / 20px', 4, 0, 'Radius/m']) === '10px 4px 0 var(--radius-m) / 20px 4px 0 var(--radius-m)', JSON.stringify([round('10px / 20px'), round(['10px / 20px', 4, 0, 'Radius/m'])]));
+  // covers to-code: css-percent-radius
+  ok('a percentage radius is written as it is, a token by its variable', round('50%') === '50%' && round(['50%', 0, 4, 0]) === '50% 0 4px 0' && round('Radius/50%') === 'var(--radius-50-)' && round('Radius / 4') === names.token('Radius / 4'), JSON.stringify([round('50%'), round('Radius/50%'), round('Radius / 4')]));
+  const cuts = ['bevel', 'scoop', 'notch', 'square'];
+  // covers to-code: css-corner-shape-other
+  ok('a corner\'s shape is corner-shape by the same word', cuts.every((s) => is(read({ radius: 8, cornerShape: s }), { 'corner-shape': s, 'border-radius': '8px' }) && clean(read({ radius: 8, cornerShape: s }))) && !('corner-shape' in read({ radius: 8 }).v));
+  const tone = read({ filter: 'grayscale(1) contrast(1.2)' }), soft = read({ filter: 'grayscale(1)', shadow: { layers: [{ type: 'LAYER_BLUR', blur: 8 }] } });
+  // covers to-code: css-filter-misc
+  ok('CSS\'s other filters are filter as stated, beside a layer blur on the same property, their order said', tone.v.filter === 'grayscale(1) contrast(1.2)' && clean(tone) && soft.v.filter === 'grayscale(1) blur(4px)' && /^filter \(its order/.test(soft.unread.join()), JSON.stringify([tone, soft]));
+  const stripes = 'repeating-linear-gradient(45deg, #ff0000 0 10px, #0000ff 10px 20px)';
+  // covers to-code: css-repeating-gradient
+  ok('a repeating gradient is its background as stated, alone or over another paint', read({ background: stripes }).v.background === stripes && read({ background: ['#ffffff', stripes] }).v.background === `${stripes}, #ffffff` && clean(read({ background: stripes })), JSON.stringify(read({ background: ['#ffffff', stripes] })));
+  const flow = (direction, o) => read({ layout: { direction, gap: 8, ...o } }, { holds: true }), kid = (direction) => sheetAndGaps({ contract: 1, component: 'Rev', folder: 'rev', props: {}, variants: [], anatomy: { root: { kind: 'container', layout: { direction, gap: 0 } }, a: { kind: 'container', parent: 'root', width: 'fill', height: 20 } } }, 'rev', { naming: ELEMENT }).css;
+  // covers to-code: css-direction-reverse
+  ok('a reversed flow is flex-direction as stated, a child filling it sized along the same axis as one that is not', ['row-reverse', 'column-reverse'].every((d) => flow(d).v['flex-direction'] === d && clean(flow(d)) && kid(d).replaceAll(d, d.split('-')[0]) === kid(d.split('-')[0]))
+    && /layout\.gap \(below 0/.test(flow('row-reverse', { gap: -4 }).unread.join()), kid('column-reverse'));
+  const auto = read({ margin: '0 auto' });
+  // covers to-code: css-margin-auto
+  ok('a margin is written as stated', auto.v.margin === '0 auto' && clean(auto), JSON.stringify(auto));
+  const areas = '"head head" "nav main"', grid = read({ layout: { direction: 'grid', grid: { columns: 1, rows: 1, columnSizes: [{ type: 'FLEX', value: 1 }], rowSizes: [{ type: 'HUG' }], gridTemplateAreas: areas } } }, { holds: true });
+  // covers to-code: css-grid-areas
+  ok('a grid\'s areas are grid-template-areas as stated', grid.v['grid-template-areas'] === areas && clean(grid), JSON.stringify(grid));
+  const type = (typography) => read({ kind: 'text', typography }), vary = type({ fontSize: 16, lineHeight: 24, fontWeight: 'Weight/m', variationSettings: { opsz: 14, GRAD: -25 } }), fluid = type({ fontSize: 'clamp(1rem, 2vw, 2rem)' });
+  // covers to-code: css-font-variation
+  ok('a text\'s axes are font-variation-settings, its other fields each their own property', is(vary, { 'font-variation-settings': '"opsz" 14, "GRAD" -25', 'font-size': '1rem', 'line-height': '1.5rem', 'font-weight': 'var(--weight-m)' }) && clean(vary), JSON.stringify(vary));
+  // covers to-code: css-fluid-type
+  ok('a CSS function as a size of type is font-size as stated, a token by its variable; a field not written is said', fluid.v['font-size'] === 'clamp(1rem, 2vw, 2rem)' && clean(fluid) && type({ fontSize: 'Size/m' }).v['font-size'] === 'var(--size-m)' && /^typography\.fontFamily/.test(type({ fontFamily: 'Inter' }).unread.join()), JSON.stringify(fluid));
+  const move = read({ transition: 'opacity 200ms ease-in', animation: 'spin 1s linear infinite' });
+  // covers to-code: css-transition
+  ok('a transition and an animation are written as stated, the animation\'s keyframes said', is(move, { transition: 'opacity 200ms ease-in', animation: 'spin 1s linear infinite' }) && move.gaps.join() === 'animation' && clean(read({ transition: 'none' })), JSON.stringify(move)); }
 console.log(`${n} passed`);

@@ -95,7 +95,7 @@ const gradientBorder = (e, colour) => gradientShape(e) && !!gradientStroke(e, co
 export function strokeChannel(e) {
   const b = e && e.border;
   if (!b || b.color === undefined) return null;
-  if ((b.color && typeof b.color === 'object' && !Array.isArray(b.color)) || (typeof b.color === 'string' && b.color.startsWith('GRADIENT_'))) return 'gradient';
+  if ((b.color && typeof b.color === 'object' && !Array.isArray(b.color) && !sided(b.color)) || (typeof b.color === 'string' && b.color.startsWith('GRADIENT_'))) return 'gradient';
   // a side's width by its token, else the weight the stroke records for that side (derive's `sides` where the stroke
   // says no one width: a 3 on the bottom is 3, never the 1 an unstated width would be)
   const widths = strokeWidths(b);
@@ -105,10 +105,11 @@ export function strokeChannel(e) {
   const line = e.kind === 'graphic' && (e.width === 0 || e.height === 0);
   // a dashed stroke all round, one width, off the layout (a stroke that takes room in the layout is a border, which
   // dashes as it is)
-  if (b.dash && (!Array.isArray(b.dash) || b.dash.length > 0) && !laid && round && !line) return 'dashed';
+  if (b.dash && (!Array.isArray(b.dash) || b.dash.length > 0) && !laid && round && !line && !sided(b.color)) return 'dashed';
   if (line) return 'line';
   if (laid) return 'border';
-  if (!round) return 'sides';
+  // (a colour a side: no outline and no one ring holds two, a shadow per side does)
+  if (!round || sided(b.color)) return 'sides';
   if (align === 'inside') return 'inset';
   if (align === 'center' && fractional(widths[0])) return 'split';
   if (align === 'outside' && ((typeof e.shadow === 'string' && e.shadow !== 'literal') || (e.shadow && Array.isArray(e.shadow.layers)))) return 'shadow';
@@ -117,6 +118,20 @@ export function strokeChannel(e) {
 /* The outline declarations gives a part: 'stroke' (its stroke drawn as one), 'transparent' (beside a ring drawn as a
    box-shadow, for forced colours), or null (none). */
 export const outlineOf = (e) => ({ dashed: 'stroke', outline: 'stroke', inset: 'transparent', split: 'transparent', shadow: 'transparent' })[strokeChannel(e)] || null;
+/* A layout's flow down the box, and one CSS runs backwards (row-reverse, column-reverse: css-flexbox-1 §5.1). */
+export const isColumn = (d) => d === 'column' || d === 'column-reverse';
+export const isRow = (d) => d === 'row' || d === 'row-reverse';
+export const isReversed = (d) => d === 'row-reverse' || d === 'column-reverse';
+/* A position that takes a part out of its parent's flow (CSS 2.2 §9.3; css-position-3 §2: a sticky one stays in it). */
+export const leavesFlow = (p) => p === 'absolute' || p === 'fixed';
+/* A stroke's colour by side, { top, end, bottom, start }: an object that is no paint (a paint has its `type`). */
+const sided = (c) => !!c && typeof c === 'object' && !Array.isArray(c) && c.type === undefined && SIDES.some((s) => s in c);
+/* A corner CSS states itself: a percentage, or its two radii `a / b` (css-backgrounds-3 §4.1), each length with its unit, so
+   no token's name (`Radius / 4`) is taken for one. */
+const CORNER = '(?:\\d+\\.?\\d*|\\.\\d+)(?:%|[a-z]+)|0', CORNERS = `(?:${CORNER})(?:\\s+(?:${CORNER})){0,3}`;
+const cssCorner = (v) => typeof v === 'string' && /[%/]/.test(v) && new RegExp(`^${CORNERS}(?:\\s*/\\s*${CORNERS})?$`).test(v.trim());
+/* A repeating gradient, a fill the contract holds as CSS says it (css-images-3 §3.6). */
+const repeating = (f) => typeof f === 'string' && /^repeating-(linear|radial|conic)-gradient\(.+\)$/.test(f);
 export const shareable = (whole, offset, own) => typeof whole === 'number' && whole > 0 && typeof offset === 'number' && typeof own === 'number';
 
 export function declarations(e, { vector = false, root = false, holds = false, row = true, wrap = false, flow = false, grid = false, anchors = false, box = null, pull = null, inset = null, words = null, paragraphs = false, pseudo = false } = {}, names) {
@@ -146,6 +161,8 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   // room it takes in its flex line by as much (css-flexbox-1 §9.2, the margin box), so the parent hugs that much less
   // and the child stands out past its edge, as Figma lays a negative padding out. Where it says the side a pull back
   // says, it is that side's (the first in the flow pulls back by 0)
+  // (a margin the contract states as CSS does, `auto` or a length: before any this sheet says for a gap or a padding)
+  done.add('margin'); if (e.margin !== undefined) put('margin', typeof e.margin === 'number' ? len(e.margin) : e.margin);
   if (inset) for (const [prop, v] of Object.entries(inset)) put(prop, len(v), literal(v));
   if (pull != null && !(inset && pullProp(!row) in inset)) put(pullProp(!row), len(pull), literal(pull));
   const l = take('layout');
@@ -184,6 +201,8 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     }
     // (a gap below 0, which no CSS gap says, css-align-3 §8.1: said, never written)
     for (const [k, prop] of [['rowGap', 'row-gap'], ['columnGap', 'column-gap']]) if (g[k] !== undefined) { if (belowZero(g[k], below)) unread.push(`layout.grid.${k} (below 0: no CSS gap says it)`); else put(prop, len(g[k]), literal(g[k])); }
+    // (the areas as CSS names them, css-grid-1 §7.3)
+    if (g.gridTemplateAreas !== undefined) put('grid-template-areas', g.gridTemplateAreas);
     // items placed by their order, row by row, are CSS's own grid-auto-flow: row (Figma's typings, gridItemsPositioning, name
     // it so); each keeps the lines of the cell it is recorded in, so a span falls where Figma put it. A grid that adds rows
     // by itself: no source states the size it gives one, so grid-auto-rows is said, never written
@@ -196,18 +215,19 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   } else if (l && holds) {
     // an outer box that hugs sits in its line as a word does (figma-handoff: a hugging button is inline-flex)
     put('display', root && (e.width === undefined || e.width === 'hug') ? 'inline-flex' : 'flex');
-    if (l.direction === 'row' || l.direction === 'column') put('flex-direction', l.direction);
+    if (isRow(l.direction) || isColumn(l.direction)) put('flex-direction', l.direction);
     else lack('layout.direction', l.direction === undefined ? 'not recorded' : `${l.direction}, which is neither row nor column`);
     if (l.wrap) put('flex-wrap', 'wrap');
     // spaced between, Figma sets the gap aside (its auto spacing); CSS would add it to the space
     // a gap below 0 CSS cannot say: each child after the first pulls back by it (`pull`, rules.mjs)
     if (l.gap !== undefined && l.align !== 'space-between' && !belowZero(l.gap, below)) put('gap', len(l.gap), literal(l.gap));
+    if (isReversed(l.direction) && belowZero(l.gap, below)) unread.push('layout.gap (below 0 on a reversed flow: no CSS gap says it)');
     // wrapped lines spread apart (mdn-data align-content, space-between): the free space alone stands between them, as Figma respects the gap
     // between lines only at AUTO (@figma/plugin-typings, counterAxisAlignContent)
     const lines = l.counterAxisAlignContent, spread = !!l.wrap && lines === 'SPACE_BETWEEN';
     if (spread) put('align-content', 'space-between');
     else if (lines !== undefined && lines !== 'AUTO') unread.push(`layout.counterAxisAlignContent (${lines}${l.wrap ? ': no CSS named for it' : ' on a layout that does not wrap'})`);
-    if (l.crossGap !== undefined && !spread) put(l.direction === 'column' ? 'column-gap' : 'row-gap', len(l.crossGap), literal(l.crossGap));
+    if (l.crossGap !== undefined && !spread) put(isColumn(l.direction) ? 'column-gap' : 'row-gap', len(l.crossGap), literal(l.crossGap));
     padding(l);
     if (alignToCss(l.align)) put('justify-content', alignToCss(l.align));
     if (alignToCss(l.crossAlign)) put('align-items', alignToCss(l.crossAlign));
@@ -241,13 +261,13 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     if (ratioed && typeof v === 'number' && e[k === 'width' ? 'height' : 'width'] === 'fill') {
       // (still never shrunk along the flow; a placed component's own size gives way to the ratio)
       if (e.kind === 'instance') put(prop, 'auto');
-      if (along && flow && !root && e.position !== 'absolute' && !e.absolute) put('flex', 'none');
+      if (along && flow && !root && !leavesFlow(e.position) && !e.absolute) put('flex', 'none');
       continue;
     }
     // a layer of a grid (`grid`: its parent lays out in one) sits in its cell: a fill is the cell's whole size; a hug its
     // content's, fit-content, which no stretch widens; a size its own. No flex item's sizing: a grid
     // item takes none (css-flexbox-1 §7 applies to flex items only)
-    if (grid && !root && e.position !== 'absolute' && !e.absolute) {
+    if (grid && !root && !leavesFlow(e.position) && !e.absolute) {
       if (v === 'hug') put(prop, 'fit-content');
       // (a fill is 100% of its grid area, css-grid-1 §6.2, on every kind: normal does not stretch a box with a preferred
       // aspect ratio, an svg or img, css-align-3 §6.1, and a placed component's own size gives way to it)
@@ -263,7 +283,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     // a part in its parent's flow that hugs or has a size along it keeps that size: Figma never shrinks one to make
     // room (an overfull column lets it overflow), nor grows it, where CSS's flex-shrink: 1 would squeeze it, to 0 for one
     // that clips or holds nothing of a size of its own
-    const keeps = along && flow && !root && e.position !== 'absolute' && !e.absolute && v !== undefined && v !== 'fill';
+    const keeps = along && flow && !root && !leavesFlow(e.position) && !e.absolute && v !== undefined && v !== 'fill';
     if (v === 'hug' && keeps && e.kind !== 'instance') put('flex', 'none');
     if (v === undefined || v === 'hug') continue;
     // filled across and capped (a dialog's panel to 556): stretched, the cap would pin it to the start, so it takes
@@ -281,7 +301,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     const over = typeof v === 'number' && ends.every((p) => zero(p) || typeof p === 'number') ? ends.reduce((a, p) => a + (zero(p) ? 0 : Math.max(0, p)), 0) - v : 0;
     // (where its parent's padding below 0 falls on the same margin, `inset`, the two add up: calc(-(over) + inset))
     const far = k === 'width' ? 'margin-inline-end' : 'margin-block-end', iv = inset && inset[far];
-    if (over > 0 && !root && e.position !== 'absolute' && !e.absolute) put(far, iv ? `calc(-${len(+over.toFixed(6))} + ${len(iv)})` : `-${len(+over.toFixed(6))}`, iv ? literal(iv) : undefined);
+    if (over > 0 && !root && !leavesFlow(e.position) && !e.absolute) put(far, iv ? `calc(-${len(+over.toFixed(6))} + ${len(iv)})` : `-${len(+over.toFixed(6))}`, iv ? literal(iv) : undefined);
     // (another library's instance drawn open holds only placed layers, so its automatic minimum is 0: along the flow it
     // keeps its size, as Figma's fixed size does, never shrunk to make room; layers.mjs openForeign marks it `foreign`)
     if (keeps) put('flex', 'none');
@@ -325,8 +345,10 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   // NONE, an open path's, reads back as none written; rules.mjs vectorAsSvg)
   if (vector && solid(bg)) { const f = fillCss(bg, {}, (c) => (raw(c) ? c : names.token(c))); unpainted(f.unread); put('fill', f.value ?? 'none', raw(bg.color) ? NOTE : undefined); }
   if (vector) { if (!solid(bg)) put('fill', bg === undefined ? 'none' : raw(bg) ? bg : names.token(bg), raw(bg) ? NOTE : undefined); const rule = ((e.paths || [])[0] || {}).windingRule; if (rule === 'EVENODD' || rule === 'NONZERO') put('fill-rule', rule.toLowerCase()); }
-  const fill = vector ? { value: undefined, unread: [] } : fillCss(bg, { w: e.width, h: e.height }, (f) => (raw(f) ? f : names.token(f)));
-  put('background', fill.value, [].concat(bg ?? []).some((f) => raw(f) || (solid(f) && raw(f.color)) || (f && Array.isArray(f.stops) && f.stops.some((st) => raw(st.color)))) ? NOTE : undefined);
+  const fill = vector ? { value: undefined, unread: [] } : fillCss(bg, { w: e.width, h: e.height }, (f) => (raw(f) || repeating(f) ? f : names.token(f)));
+  // (a repeating gradient is a layer as it is: fillCss wraps a string over another paint as the one colour it takes it for)
+  for (const f of [].concat(bg ?? []).filter(repeating)) if (fill.value) fill.value = fill.value.replaceAll(`linear-gradient(${f}, ${f})`, f);
+  put('background', fill.value, [].concat(bg ?? []).some((f) => raw(f) || repeating(f) || (solid(f) && raw(f.color)) || (f && Array.isArray(f.stops) && f.stops.some((st) => raw(st.color)))) ? NOTE : undefined);
   if (fill.blend) put('background-blend-mode', fill.blend);
   unpainted(fill.unread);
   const color0 = take('color'), color = Array.isArray(color0) && color0.length === 1 && solid(color0[0]) ? color0[0] : color0;
@@ -349,11 +371,17 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   // (a vector's corners rounded vertex by vertex drawn in its paths below, the sides cut back and joined by an arc:
   // rules.mjs roundPaths; where they cannot be, or no clip or mask draws the paths, both said unread there)
   const vertexRadii = take('vertexRadii'), rounded = vertexRadii && e.paths !== undefined ? roundPaths(e.paths, vertexRadii) : null;
-  const radius = take('radius'), corners4 = Array.isArray(radius) ? radius.map((r) => len(r, true)) : null;
+  const corner = (r) => (cssCorner(r) ? r.trim() : len(r, true));
+  const radius = take('radius'), corners4 = Array.isArray(radius) ? radius.map(corner) : null;
   let cornersDrawn = false;
   if (radius === 'mixed') { /* said with the paths below */ } else if (corners4 && corners4.includes(undefined)) { if (!radius.some(unnamed)) lack('radius', 'a corner whose radius is not recorded'); }
-  else if (corners4) put('border-radius', corners4.join(' '), radius.some(literal) ? NOTE : undefined);
-  else if (radius !== undefined) put('border-radius', len(radius, true), literal(radius));
+  // (a corner of two radii, `a / b`: the four across, then the four down)
+  else if (corners4) put('border-radius', radius.some((r) => cssCorner(r) && r.includes('/')) ? [0, 1].map((i) => radius.map((r, j) => (cssCorner(r) ? r.split('/')[i] ?? r : corners4[j]).trim()).join(' ')).join(' / ') : corners4.join(' '), radius.some(literal) ? NOTE : undefined);
+  else if (radius !== undefined) put('border-radius', corner(radius), literal(radius));
+  // a corner's shape other than round (css-borders-4, corner-shape; smoothing is Figma's own, below)
+  const cut4 = take('cornerShape');
+  if (['bevel', 'scoop', 'notch', 'square'].includes(cut4)) put('corner-shape', cut4);
+  else if (cut4 !== undefined && cut4 !== 'round') unread.push(`cornerShape (${cut4}: no CSS keyword named for it)`);
   const shape = take('shape');
   if (shape === 'ellipse') put('border-radius', '50%');
   // an arc (part of an ellipse, a ring where it is hollow) as a mask: a conic sweep from Figma's start (0 at the x axis,
@@ -435,7 +463,9 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     if (b.join === 'round' && square && ch === 'outline') put('border-radius', '0.01px');
     else if (!corners.every((r) => typeof r === 'number' && r > 0)) unread.push(`border.join (${b.join}: ${b.join === 'round' ? 'drawn only by a solid outline on a box square at every corner' : 'no CSS every browser has draws it'})`);
   }
-  const c = !ch || ch === 'gradient' ? undefined : raw(b.color) ? b.color : names.token(b.color);
+  const hue = (v) => (raw(v) ? v : typeof v === 'string' ? names.token(v) : undefined), bySide = !!ch && ch !== 'gradient' && sided(b.color);
+  // (a colour per side: a drawn side whose colour nothing names is said, that side alone not drawn)
+  const hues = bySide ? SIDES.map((s) => hue(b.color[s])) : null, c = !ch || ch === 'gradient' ? undefined : bySide ? hues.find((x) => x !== undefined) : raw(b.color) ? b.color : names.token(b.color);
   // (a gradient recorded by its kind alone)
   if (ch === 'gradient' && typeof b.color === 'string') lack('border', `a ${b.color.toLowerCase().replace(/_/g, ' ')} stroke recorded without its stops`);
   else if (ch === 'gradient') {
@@ -447,13 +477,19 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   // (a side drawn whose weight nothing records: said, never drawn at a width taken for it)
   else if (ch && strokeWidths(b).some((x, i) => x == null && (b.sides ? !!b.sides[SIDES[i]] : true))) lack('border', 'a stroke whose weight the contract does not record');
   // (one whose colour has no name is drawn by no channel: never a ring that takes the shadow beside it down)
-  else if (ch && c === undefined) { if (!unnamed(b.color)) lack('border', `its colour ${b.color}, no token named`); }
+  else if (ch && c === undefined) { if (!unnamed(b.color)) lack('border', bySide ? 'no side\'s colour named' : `its colour ${b.color}, no token named`); }
   else if (ch) {
     // (which channel is strokeChannel's; the widths as it reads them)
     const widths = strokeWidths(b);
     const on = SIDES.map((s, i) => (b.sides ? !!b.sides[s] : widths[i] !== 0) && widths[i] !== 0);
     const w = (i) => len(widths[i], true) ?? (b.sides && typeof b.sides[SIDES[i]] === 'number' ? len(b.sides[SIDES[i]], true) : undefined);
     const align = b.align || 'inside';
+    if (bySide) SIDES.forEach((s, i) => { if (on[i] && hues[i] === undefined) { on[i] = false; if (!unnamed(b.color[s])) lack(`border.color.${s}`, b.color[s] == null ? 'not recorded' : 'no colour CSS or a token names'); } });
+    const of = (i) => (hues ? hues[i] : c), bare = (i) => raw(bySide ? b.color[SIDES[i]] : b.color);
+    // a line style of CSS's own (mdn-data border-style; outline-style takes the same words): on a border or an outline as it
+    // is; a ring or a side drawn as a box-shadow has no style, so it is said
+    const styled = ['double', 'groove', 'ridge', 'inset', 'outset'].includes(b.borderStyle) ? b.borderStyle : null;
+    if (b.borderStyle !== undefined && b.borderStyle !== 'solid' && (!styled || !['border', 'line', 'outline'].includes(ch))) unread.push(`border.borderStyle (${b.borderStyle}: ${styled ? 'a stroke drawn as a shadow or dashed has no such style' : 'no style named for it'})`);
     // a dashed stroke all round, one width: an outline dashed, pulled in as far as the stroke's alignment puts it (an inset
     // shadow cannot dash); CSS sets no dash's length, so the pattern is the browser's (the user's ruling, 2026-11-17)
     const dash = !!b.dash && (!Array.isArray(b.dash) || b.dash.length > 0);
@@ -461,8 +497,8 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     if (dash && ch === 'sides') unread.push('border.dash (on some sides: CSS dashes a whole outline only)');
     if (ch === 'dashed') { put('outline', `${w(0)} dashed ${c}`, raw(b.color) ? NOTE : undefined); put('outline-offset', align === 'inside' ? `calc(-1 * ${w(0)})` : align === 'center' ? `calc(${w(0)} / -2)` : '0'); }
     else if (ch === 'line') {
-      const lw = w(on.findIndex(Boolean) < 0 ? 0 : on.findIndex(Boolean));
-      put(e.width === 0 ? 'border-left' : 'border-top', `${lw} ${dash ? 'dashed' : 'solid'} ${c}`);
+      const li = Math.max(0, on.findIndex(Boolean)), lw = w(li), c = of(li);
+      put(e.width === 0 ? 'border-left' : 'border-top', `${lw} ${styled || (dash ? 'dashed' : 'solid')} ${c}`);
       // a square cap runs the stroke half its weight past each end: the edge's box shadowed that far along the line each
       // way (from-code reads the pair back as the cap); a round end no border draws (a dashed line's cap shapes its
       // dashes, the browser's pattern)
@@ -474,7 +510,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
       // Baseline widely available since 2024-03-20, web-features logical-properties), as a placed part's insets and the
       // padding are written: in a right-to-left box each flips with the others, so the border every inset is measured
       // inside is the one on its own side (borderBox); left to right, the same as border-left and border-right)
-      SIDES.forEach((s, i) => { if (on[i]) put(`border-${{ top: 'top', end: 'inline-end', bottom: 'bottom', start: 'inline-start' }[s]}`, `${w(i)} ${dash ? 'dashed' : 'solid'} ${c}`, raw(b.color) ? NOTE : undefined); });
+      SIDES.forEach((s, i) => { if (on[i]) put(`border-${{ top: 'top', end: 'inline-end', bottom: 'bottom', start: 'inline-start' }[s]}`, `${w(i)} ${styled || (dash ? 'dashed' : 'solid')} ${of(i)}`, bare(i) ? NOTE : undefined); });
     } else if (ch !== 'sides') {
       // all round, one width: one ring, inward, outward or across the edge
       // (a ring drawn as a box-shadow has a transparent outline of its width beside it, where the shadow lands: forced
@@ -487,7 +523,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
       else if (ch === 'split') { rings.push(`inset 0 0 0 calc(${w(0)} / 2) ${c}`, `0 0 0 calc(${w(0)} / 2) ${c}`); forced(`calc(${w(0)} / -2)`); }
       // beside an effect style, an outside ring is one of box-shadow's layers, first, as parity reads it
       else if (ch === 'shadow') { rings.push(`0 0 0 ${w(0)} ${c}`); forced('0'); }
-      else { put('outline', `${w(0)} solid ${c}`, raw(b.color) ? NOTE : undefined); put('outline-offset', align === 'center' ? `calc(${w(0)} / -2)` : '0'); }
+      else { put('outline', `${w(0)} ${styled || 'solid'} ${c}`, raw(b.color) ? NOTE : undefined); put('outline-offset', align === 'center' ? `calc(${w(0)} / -2)` : '0'); }
     } else {
       // some sides: one offset shadow per side, inset for an inside stroke, outside the box otherwise
       // an inset shadow shifted toward the box's middle draws that edge inside it; an outer one, shifted out, outside
@@ -495,7 +531,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
       const neg = (v) => (/^[\d.]/.test(v) ? `-${v}` : `calc(-1 * ${v})`);
       const IN = { top: (v) => `0 ${v}`, end: (v) => `${neg(v)} 0`, bottom: (v) => `0 ${neg(v)}`, start: (v) => `${v} 0` };
       const OUT = { top: (v) => `0 ${neg(v)}`, end: (v) => `${v} 0`, bottom: (v) => `0 ${v}`, start: (v) => `${neg(v)} 0` };
-      SIDES.forEach((s, i) => { if (on[i]) rings.push(`${inset ? 'inset ' : ''}${(inset ? IN : OUT)[s](w(i))} 0 0 ${c}`); });
+      SIDES.forEach((s, i) => { if (on[i]) rings.push(`${inset ? 'inset ' : ''}${(inset ? IN : OUT)[s](w(i))} 0 0 ${of(i)}`); });
       if (align === 'center') unread.push('border (a centre stroke on some sides only, which no CSS property draws)');
     }
   }
@@ -567,7 +603,19 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     if (top.length) before.push(['content', '""'], ['position', 'absolute'], ['inset', '0'], ['border-radius', 'inherit'], ['box-shadow', top.join(', ')], ['mix-blend-mode', blendToCss([...modes][0]).toLowerCase()], ['pointer-events', 'none']);
   }
   if (rings.length) put('box-shadow', rings.join(', '));
-  if ((before.length || after.length) && !['absolute', 'fixed'].includes(e.position) && !e.absolute) put('position', 'relative');
+  if ((before.length || after.length) && !leavesFlow(e.position) && e.position !== 'sticky' && !e.absolute) put('position', 'relative');
+
+  // CSS's other filter functions, before the blur or drop shadow the effects draw on the same property
+  const tint = take('filter');
+  if (tint !== undefined) {
+    const i = decls.findIndex(([p]) => p === 'filter'), had = i >= 0 && decls[i][1] !== 'none' ? decls[i][1] : null;
+    if (i >= 0) decls.splice(i, 1);
+    if (had && tint !== CLEARED) unread.push('filter (its order among the blur and drop shadows beside it: not recorded, written before them)');
+    put('filter', tint === CLEARED ? had || CLEARED : [tint, had].filter(Boolean).join(' '));
+  }
+  // motion, as CSS says it; an animation's keyframes are no field of the contract
+  for (const k of ['transition', 'animation']) { const v = take(k); if (v !== undefined) put(k, v); }
+  if (e.animation !== undefined && e.animation !== CLEARED) lack('animation', 'its @keyframes not recorded');
 
   const opacity = take('opacity');
   if (opacity !== undefined) put('opacity', typeof opacity === 'string' ? names.token(opacity) : String(opacity), literal(opacity));
@@ -580,8 +628,9 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   if (across) { put('overflow', across); if (scrolls !== 'BOTH' && overflow !== 'hidden') unread.push(`overflow (open on the axis it does not scroll, ${scrolls}: CSS cuts both where one scrolls)`); }
   else if (overflow === 'hidden' || overflow === UNCLIPPED) put('overflow', overflow);
   if (scrolls !== undefined && scrolls !== 'NONE' && !across) unread.push(`overflowDirection (${scrolls}: no CSS named for it)`);
+  // (set back on an instance, `none`: no blend of its own, so none written, and its component's unset by the caller)
   const blend = take('blend');
-  if (blend) put('mix-blend-mode', blendToCss(blend));
+  if (blend && blend !== CLEARED) put('mix-blend-mode', blendToCss(blend));
   // Figma's NORMAL on a layer composites what it holds as one group, where PASS_THROUGH (which the contract leaves out)
   // lets each child blend with what is under it: CSS's isolation (Compositing 1, https://www.w3.org/TR/compositing-1/#isolation).
   // The mode beside it hands an instance's own blend back to normal
@@ -599,19 +648,22 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   take('smoothing');
 
   // a part out of its parent's flow, pinned as its constraints say (an edge, both edges, or the centre)
-  const position = take('position'), cons = take('constraints'), unplaced = take('placeUnrecorded'), at = take('absolute');
+  const position = take('position'), cons = take('constraints'), unplaced = take('placeUnrecorded'), at = take('absolute'), out = position === 'fixed' ? 'fixed' : 'absolute';
   // (a part placed at a point here no tree records in its variant's frame, derive's placeUnrecorded: out of the flow, at
   // no inset, and said, never a point guessed)
-  if (unplaced) { put('position', 'absolute'); lack('absolute', 'placeUnrecorded: no tree records its point here, so no inset is written'); }
+  // (sticky stays in the flow; it sticks at an inset, which no field of the contract holds: said)
+  if (position === 'sticky') { put('position', 'sticky'); lack('position', 'sticky, the inset it sticks at not recorded'); if (at) unread.push('absolute (a point on a part that is in the flow)'); }
+  else if (unplaced) { put('position', out); lack('absolute', 'placeUnrecorded: no tree records its point here, so no inset is written'); }
   // (out of the flow with neither constraints nor a point recorded: out of the flow at no inset, and said, never centred
   // as a guess; no-guess row 91)
-  else if ((position === 'absolute' || at) && !cons && !at) { put('position', 'absolute'); lack('constraints', 'none recorded, nor a point: no inset is written'); }
-  else if (position === 'absolute' || at) {
-    put('position', 'absolute');
+  else if ((leavesFlow(position) || at) && !cons && !at) { put('position', out); lack('constraints', 'none recorded, nor a point: no inset is written'); }
+  else if (leavesFlow(position) || at) {
+    put('position', out);
     // with no constraints recorded, pinned at its point: the walk leaves out MIN on both axes, Figma's default, and records
     // any other (snapshot plugin code.js, `constraints`, 0.61.0 on), so none recorded is MIN/MIN stated by omission
     const c = cons || { horizontal: 'min', vertical: 'min' };
     const shift = [];
+    // (a fixed part's containing block is the viewport, css-position-3 §2.1, inside no border of its parent's: none taken off)
     // the parent's border on each side, where its stroke is one (css.mjs borderBox): CSS places the part from inside it, its
     // padding box (CSS 2.2 §10.1, https://www.w3.org/TR/CSS22/visudet.html#containing-block-details: "the containing block
     // is formed by the padding edge of the ancestor"), Figma from the frame's outer edge (its x and y the node's
@@ -620,7 +672,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     // so each inset takes its side's border off. A side whose width is a token, or not whole px, which Chrome snaps as a
     // border width to the device's pixels (css-values-4, https://drafts.csswg.org/css-values-4/#snap-a-length-as-a-border-width),
     // has no number to take off: nothing is, and that is said
-    const bd = (box && box.border) || {}, edge = (x) => (x in bd ? bd[x] : 0), wholePx = (v) => typeof v === 'number' && v % 1 === 0;
+    const bd = (position !== 'fixed' && box && box.border) || {}, edge = (x) => (x in bd ? bd[x] : 0), wholePx = (v) => typeof v === 'number' && v % 1 === 0;
     for (const [to, near, far, o, f, size, k, sides] of [[c.horizontal, 'inset-inline-start', 'inset-inline-end', at?.x, at?.end, 'inline-size', 'width', ['start', 'end']], [c.vertical, 'inset-block-start', 'inset-block-end', at?.y, at?.bottom, 'block-size', 'height', ['top', 'bottom']]]) {
       let [b0, b1] = sides.map(edge);
       if (to !== 'scale' && !(wholePx(b0) && wholePx(b1))) { unread.push(`absolute (its parent's border on the ${k === 'width' ? 'inline' : 'block'} axis is a token or not whole px: not taken off the insets here, which CSS measures inside it)`); b0 = b1 = 0; }
@@ -660,7 +712,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
       else if (to === 'scale') {
         // (of the parent's padding box, as CSS takes a percentage: its border, where its stroke is one, taken off the
         // whole and the offset, Figma's both from the outer edge)
-        const bd = (box && box.border) || {}, side = (x) => (x in bd ? bd[x] : 0), [b0, b1] = k === 'width' ? [side('start'), side('end')] : [side('top'), side('bottom')];
+        const bd = (position !== 'fixed' && box && box.border) || {}, side = (x) => (x in bd ? bd[x] : 0), [b0, b1] = k === 'width' ? [side('start'), side('end')] : [side('top'), side('bottom')];
         // (where the parent states no number, the size its own far edges give, x + w + end, as derive.cjs writes them for a
         // part scaled in such a parent; only where the caller gave the parent's box, its border known: none given, unread)
         const outer = !box ? null : typeof box[k] === 'number' ? box[k] : box.border && typeof o === 'number' && typeof f === 'number' && typeof e[k] === 'number' ? o + e[k] + f : null;
@@ -687,6 +739,15 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   }
   else if (ts === 'literal' || ts === 'mixed') lack('typography', `a text with ${ts === 'mixed' ? 'several styles' : 'no style'}, whose values the contract does not hold`);
   else if (looksLikeValue(ts)) unread.push(`typography (${ts}: values no form writes)`);
+  // a text by its fields, where one is a token or a CSS function: each as its own property, a length by `size`
+  else if (ts && typeof ts === 'object') {
+    for (const [k, p] of [['fontSize', 'font-size'], ['lineHeight', 'line-height'], ['fontWeight', 'font-weight']]) if (ts[k] != null) put(p, k === 'fontWeight' && typeof ts[k] === 'number' ? String(ts[k]) : size(ts[k]), typeof ts[k] === 'number' ? TEXT_NOTE : undefined);
+    const axes = Object.entries(ts.variationSettings || {});
+    for (const [a, v] of axes) if (typeof v !== 'number') lack(`typography.variationSettings.${a}`, 'no number recorded');
+    if (axes.some(([, v]) => typeof v === 'number')) put('font-variation-settings', axes.filter(([, v]) => typeof v === 'number').map(([a, v]) => `"${a}" ${v}`).join(', '));
+    // (a family is a string or a token's name, which nothing here tells apart, and a bound style is read from its token's value)
+    for (const k of Object.keys(ts)) if (!['fontSize', 'lineHeight', 'fontWeight', 'variationSettings'].includes(k)) unread.push(`typography.${k} (${typeof ts[k] === 'string' ? ts[k] : JSON.stringify(ts[k])}: not written from a text held by its fields)`);
+  }
   else if (typeof ts === 'string') for (const [p, v] of names.textStyle(ts)) put(p, v);
   // spacing, case and decoration no style gives (derive.cjs says them only then)
   const said = take('letterSpacing');
