@@ -4025,4 +4025,48 @@ for (const [id, mode, css] of [
   ok('a blur whose radius is not recorded is a gap', soft.every((d) => d.whys.join() === 'shadow: its blur not recorded' && !Object.keys(d.v).length), JSON.stringify(soft));
   const corner = read({ kind: 'container', radius: [4, undefined, 4, 4] });
   ok('a corner whose radius is not recorded is a gap, never 0', corner.gaps.join() === 'radius' && !('border-radius' in corner.v), JSON.stringify(corner)); }
+// a variant whose own value is a gap leaves the defaults' standing, as an override on a placed instance does, never unset;
+// what CSS cannot say of an override on a placed instance, or on a part inside one, is said
+{ const { sheetAndGaps } = await import('./to-code.mjs');
+  const bare = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const own = (over) => sheetAndGaps({ contract: 1, component: 'Pin', folder: 'pin', props: { on: { type: 'boolean', default: false, figma: 'On' }, big: { type: 'boolean', default: false, figma: 'Big' } }, anatomy: { root: { kind: 'container', width: 40, height: 40, background: 'C/soft', radius: 4 } },
+    variants: [{ when: { big: true }, set: { 'root.background': 'C/line' } }, { when: { on: true }, set: over }] }, 'pin', {});
+  const fill = own({ 'root.background': 'IMAGE' }), corner = own({ 'root.radius': [4, null, 4, 4] }), crop = own({ 'root.background': 'IMAGE:CROP' });
+  ok('a part\'s own value that is a gap in a variant is said, and the defaults\' stands: never unset', fill.unstated.gaps.map((g) => g.at).join() === 'root.background' && !/background[a-z-]*: (unset|initial)/.test(bare(fill.css)) && /var\(--c-soft\)/.test(fill.css)
+    && corner.unstated.gaps.map((g) => g.at).join() === 'root.radius' && !/border-radius: unset/.test(bare(corner.css)), fill.css + corner.css);
+  ok('…one CSS cannot say is said as that', !crop.unstated.gaps.length && /CSS cannot say it: background \(an image fill at CROP[^)]*\) on root/.test(crop.css), crop.css);
+  const tag = { contract: 1, component: 'Tag', folder: 'tag', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 20, height: 20, background: 'C/soft' }, pic: { kind: 'container', parent: 'root', width: 8, height: 8, background: 'C/line' } } };
+  const card = (over, inside) => { const c = { contract: 1, component: 'Card', folder: 'card', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 40, height: 40 }, tag: { kind: 'instance', component: 'Tag', parent: 'root', ...over }, ...(inside && { 'tag/pic': { kind: 'container', parent: 'tag', width: 8, height: 8, ...inside } }) } }; return sheetAndGaps(c, 'card', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, library: { Tag: tag, Card: c } }); };
+  const wrong = [['IMAGE:CROP', 'an image fill at CROP'], ['VIDEO', 'a video paint']].flatMap(([bg, why]) => [[card({ background: bg }), 'tag'], [card({}, { background: bg }), 'tag/pic']].filter(([r, id]) => r.unstated.gaps.length || !new RegExp(`CSS cannot say it: background \\(${why}[^)]*\\) on ${id}\\. `).test(r.css)).map(([r]) => r.css));
+  ok('…and on a placed instance, or a part inside one, it is said too', !wrong.length, wrong.join('\n'));
+  ok('…an override CSS can write says nothing', !/CSS cannot say it/.test(card({ background: 'C/one' }, { background: 'C/one', filled: true }).css)); }
+// a wrapped layout's lines, a grid's flow, a ratio, a trimmed text, its features and its link
+{ const read = (e, at = {}) => { const d = declarations(e, at, names); return { v: Object.fromEntries(d.decls), unread: d.unread, gaps: (d.unstated?.gaps || []).map((g) => g.at) }; };
+  const wrap = (l) => read({ kind: 'container', layout: { direction: 'row', wrap: true, gap: 4, crossGap: 8, ...l } }, { holds: true });
+  const auto = wrap({}), spread = wrap({ counterAxisAlignContent: 'SPACE_BETWEEN' }), one = wrap({ wrap: undefined, counterAxisAlignContent: 'SPACE_BETWEEN' });
+  // Figma divides the free space between the lines and respects counterAxisSpacing only at AUTO (@figma/plugin-typings,
+  // counterAxisAlignContent); align-content takes space-between (mdn-data)
+  // covers to-code: align-content
+  ok('wrapped lines spread apart are align-content: space-between, their gap set aside; on a layout that does not wrap, said', spread.v['align-content'] === 'space-between' && !('row-gap' in spread.v) && !spread.unread.length && auto.v['row-gap'] === '0.5rem' && !('align-content' in auto.v)
+    && !('align-content' in one.v) && one.unread.some((u) => /^layout\.counterAxisAlignContent/.test(u)), JSON.stringify([auto, spread, one]));
+  const grid = (g) => read({ kind: 'container', layout: { direction: 'grid', grid: { columns: 1, rows: 1, columnSizes: [{ type: 'FLEX', value: 1 }], rowSizes: [{ type: 'FIXED', value: 20 }], ...g } } }, { holds: true });
+  const flow = grid({ gridItemsPositioning: 'ROW_AUTO_FLOW' }), rows = grid({ gridAutoTracks: 'ROWS' }), still = grid({});
+  // covers to-code: grid-auto-flow
+  ok('a grid whose items flow by order is grid-auto-flow: row; one placed by hand says none', flow.v['grid-auto-flow'] === 'row' && !flow.unread.length && !('grid-auto-flow' in still.v) && !still.unread.length, JSON.stringify([flow, still]));
+  // (Figma's typings state no size for a row it adds)
+  // covers to-code: grid-auto-tracks
+  ok('a grid that adds rows by itself: the size of an added row is recorded nowhere, so grid-auto-rows is not written but said, the rows it has written', !('grid-auto-rows' in rows.v) && rows.gaps.join() === 'layout.grid.gridAutoTracks' && rows.v['grid-template-rows'] === '1.25rem', JSON.stringify(rows));
+  const ratio = (o, at) => read({ kind: 'container', width: 160, height: 90, targetAspectRatio: { x: 16, y: 9 }, ...o }, at), sized = ratio({}), across = ratio({ width: 'fill' }, { row: false, flow: true }), down = ratio({ height: 'fill' }, { row: false, flow: true }), odd = ratio({ targetAspectRatio: { x: 16 } });
+  // covers to-code: aspect-ratio
+  ok('a locked ratio is aspect-ratio, a size the ratio gives beside a side that fills left to it; one side of it missing is a gap', sized.v['aspect-ratio'] === '16 / 9' && sized.v['block-size'] === '5.625rem' && !sized.unread.length
+    && across.v['aspect-ratio'] === '16 / 9' && !('block-size' in across.v) && across.v.flex === 'none' && !('inline-size' in down.v) && !('aspect-ratio' in odd.v) && odd.gaps.join() === 'targetAspectRatio', JSON.stringify([sized, across, down, odd]));
+  const trim = read({ kind: 'text', leadingTrim: 'CAP_HEIGHT' }), mixed = read({ kind: 'text', leadingTrim: 'mixed' });
+  // covers to-code: leading-trim
+  ok('a text trimmed to its cap height is text-box: trim-both cap alphabetic; a mixed one is said', trim.v['text-box'] === 'trim-both cap alphabetic' && !trim.unread.length && !('text-box' in mixed.v) && mixed.unread.some((u) => /^leadingTrim/.test(u)), JSON.stringify([trim, mixed]));
+  const ot = read({ kind: 'text', openTypeFeatures: { CALT: false, SS01: true } }), some = read({ kind: 'text', openTypeFeatures: 'mixed' });
+  // covers to-code: opentype
+  ok('OpenType features are font-feature-settings, each tag in the case fonts register it, on or off; mixed ones are said', ot.v['font-feature-settings'] === '"calt" off, "ss01" on' && !ot.unread.length && !('font-feature-settings' in some.v) && some.unread.some((u) => /^openTypeFeatures/.test(u)), JSON.stringify([ot, some]));
+  const url = read({ kind: 'text', hyperlink: { type: 'URL', value: 'https://example.com' } }), node = read({ kind: 'text', hyperlink: { type: 'NODE', value: '1:2' } });
+  // covers to-code: hyperlink
+  ok('a link is the markup\'s, said in the sheet; one to a layer says it has no address', !Object.keys(url.v).length && /^hyperlink \(.*<a href>/.test(url.unread.join()) && !Object.keys(node.v).length && /^hyperlink \(.*a layer/.test(node.unread.join()), JSON.stringify([url, node])); }
 console.log(`${n} passed`);

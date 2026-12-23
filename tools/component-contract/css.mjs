@@ -31,7 +31,9 @@ const STRUCTURE = new Set(['kind', 'parent', 'order', 'name', 'content', 'compon
   // (which collection each bound name came from: how a token is named, read by names.at above, nothing CSS draws)
   'collections',
   // (the key of each component a swap puts in, derive's withKeys: which component it is, the markup's to tell, no style)
-  'withKeys']);
+  'withKeys',
+  // (a slot the instance fills, derive's `filled`: what stands in it, the markup's)
+  'filled']);
 const NOTE = 'no token in the design';
 // a text's own values say why they are values and no more: a variable may be bound to one, which the snapshot does not record
 const TEXT_NOTE = 'no text style in the design';
@@ -173,6 +175,13 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     }
     // (a gap below 0, which no CSS gap says, css-align-3 §8.1: said, never written)
     for (const [k, prop] of [['rowGap', 'row-gap'], ['columnGap', 'column-gap']]) if (g[k] !== undefined) { if (belowZero(g[k], below)) unread.push(`layout.grid.${k} (below 0: no CSS gap says it)`); else put(prop, len(g[k]), literal(g[k])); }
+    // items placed by their order, row by row, are CSS's own grid-auto-flow: row (Figma's typings, gridItemsPositioning, name
+    // it so); each keeps the lines of the cell it is recorded in, so a span falls where Figma put it. A grid that adds rows
+    // by itself: no source states the size it gives one, so grid-auto-rows is said, never written
+    if (g.gridItemsPositioning === 'ROW_AUTO_FLOW') put('grid-auto-flow', 'row');
+    else if (g.gridItemsPositioning !== undefined && g.gridItemsPositioning !== 'MANUAL') unread.push(`layout.grid.gridItemsPositioning (${g.gridItemsPositioning}: no CSS named for it)`);
+    if (g.gridAutoTracks === 'ROWS') lack('layout.grid.gridAutoTracks', 'the size of a row it adds is not recorded');
+    else if (g.gridAutoTracks !== undefined && g.gridAutoTracks !== 'NONE') unread.push(`layout.grid.gridAutoTracks (${g.gridAutoTracks}: no CSS named for it)`);
     padding(l);
     if (l.firstOnTop) unread.push('layout.firstOnTop');
   } else if (l && holds) {
@@ -183,7 +192,12 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     // spaced between, Figma sets the gap aside (its auto spacing); CSS would add it to the space
     // a gap below 0 CSS cannot say: each child after the first pulls back by it (`pull`, rules.mjs)
     if (l.gap !== undefined && l.align !== 'space-between' && !belowZero(l.gap, below)) put('gap', len(l.gap), literal(l.gap));
-    if (l.crossGap !== undefined) put(l.direction === 'column' ? 'column-gap' : 'row-gap', len(l.crossGap), literal(l.crossGap));
+    // wrapped lines spread apart (mdn-data align-content, space-between): the free space alone stands between them, as Figma respects the gap
+    // between lines only at AUTO (@figma/plugin-typings, counterAxisAlignContent)
+    const lines = l.counterAxisAlignContent, spread = !!l.wrap && lines === 'SPACE_BETWEEN';
+    if (spread) put('align-content', 'space-between');
+    else if (lines !== undefined && lines !== 'AUTO') unread.push(`layout.counterAxisAlignContent (${lines}${l.wrap ? ': no CSS named for it' : ' on a layout that does not wrap'})`);
+    if (l.crossGap !== undefined && !spread) put(l.direction === 'column' ? 'column-gap' : 'row-gap', len(l.crossGap), literal(l.crossGap));
     padding(l);
     if (alignToCss(l.align)) put('justify-content', alignToCss(l.align));
     if (alignToCss(l.crossAlign)) put('align-items', alignToCss(l.crossAlign));
@@ -205,9 +219,21 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     }
   }
 
+  // a ratio Figma holds the layer to (mdn-data aspect-ratio: auto || <ratio>, width over height). A size on one axis beside a side
+  // that fills is what the ratio gave at the width drawn, so it is left to the ratio, which CSS applies only to a side
+  // with no size of its own
+  const ratio = take('targetAspectRatio'), ratioed = !!ratio && [ratio.x, ratio.y].every((n) => typeof n === 'number' && n > 0);
+  if (ratioed) put('aspect-ratio', `${+ratio.x.toFixed(6)} / ${+ratio.y.toFixed(6)}`);
+  else if (ratio != null) lack('targetAspectRatio', 'one side of the ratio not recorded');
   // fill, hug or a size: hug is the box's own, fill grows along the parent's flow or stretches across it
   for (const [k, prop, along] of [['width', 'inline-size', row], ['height', 'block-size', !row]]) {
     const v = take(k);
+    if (ratioed && typeof v === 'number' && e[k === 'width' ? 'height' : 'width'] === 'fill') {
+      // (still never shrunk along the flow; a placed component's own size gives way to the ratio)
+      if (e.kind === 'instance') put(prop, 'auto');
+      if (along && flow && !root && e.position !== 'absolute' && !e.absolute) put('flex', 'none');
+      continue;
+    }
     // a layer of a grid (`grid`: its parent lays out in one) sits in its cell: a fill is the cell's whole size; a hug its
     // content's, fit-content, which no stretch widens; a size its own. No flex item's sizing: a grid
     // item takes none (css-flexbox-1 §7 applies to flex items only)
@@ -649,6 +675,19 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     ['textWrapStyle', 'text-wrap-style', (v) => v], ['hangingPunctuation', 'hanging-punctuation', (v) => (v ? 'first' : undefined)]]) {
     const w = take(k); if (unnamed(w)) lack(k, NO_NAME); else if (w !== undefined && f(w) !== undefined) put(p, f(w));
   }
+  // the space above the capitals and below the baseline taken off (mdn-data text-box: trim-both, its edges cap and
+  // alphabetic); any other value is said
+  const trim = take('leadingTrim');
+  if (trim === 'CAP_HEIGHT') put('text-box', 'trim-both cap alphabetic');
+  else if (trim !== undefined && trim !== 'NONE') unread.push(`leadingTrim (${trim}: no CSS named for it)`);
+  // the font's own features (mdn-data font-feature-settings: <string> [ on | off ]): Figma names each tag in capitals, OpenType registers
+  // it in small letters, and CSS matches a tag by its case
+  const features = take('openTypeFeatures');
+  if (features && typeof features === 'object') { if (Object.keys(features).length) put('font-feature-settings', Object.entries(features).map(([tag, on]) => `"${tag.toLowerCase()}" ${on ? 'on' : 'off'}`).join(', ')); }
+  else if (features !== undefined) unread.push(`openTypeFeatures (${features}: which characters take which is not one text's to say)`);
+  // where a text links to: an element and its attribute, which no property sets
+  const link = take('hyperlink');
+  if (link) unread.push(link.type === 'NODE' ? 'hyperlink (to a layer of the design, which has no address)' : 'hyperlink (the markup\'s <a href>, which no property sets)');
   if (take('hangingList')) unread.push('hangingList (no CSS property of one text element holds a list\'s marker position)');
   // spacing between paragraphs on words that are one paragraph draws nothing: taken, nothing written (rules.mjs
   // oneParagraph); on words of several, no CSS spaces one element's lines, so it stays said unwritten
