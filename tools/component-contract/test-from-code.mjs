@@ -305,6 +305,21 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
     // covers from-code: var-easing-timing
     ok('a time and an easing a custom property holds are said with their values, through the property that leads to them, and nothing the component does not reach',
       JSON.stringify(said.filter((x) => /^--/.test(x)).sort()) === JSON.stringify(['--curve: cubic-bezier(0.2, 0, 0, 1): an easing, which the contract has no word for', '--slow: 0.3s: a time, which the contract has no word for']), JSON.stringify(said)); }
+  // a <video> is a layer filled by its video: object-fit is its scale mode, by the table's own rows; what no Figma word says is named
+  { const L = await import('./from-code-looks.mjs'), read = (o) => (L.videoPaint ? L.videoPaint({ objectPosition: '50% 50%', ...o }) : {});
+    const rows = caps.get('fill-video').rows.filter((r) => r[2]);
+    // covers from-code: fill-video
+    ok('a video element is a VIDEO fill at the scale mode its object-fit says, which video said; an object-fit or a place Figma has no word for is said, and no mode',
+      rows.length === 2 && rows.every(([, held, word]) => JSON.stringify(read({ objectFit: word }).paint) === JSON.stringify(held) && read({ objectFit: word }).unsaid.length === 1)
+      && ['fill', 'none', 'scale-down'].every((v) => JSON.stringify(read({ objectFit: v }).paint) === '{"type":"VIDEO"}' && read({ objectFit: v }).unsaid.some((w) => w.includes(`object-fit: ${v}`)))
+      && read({ objectFit: 'cover', objectPosition: '0% 50%' }).unsaid.some((w) => /object-position: 0% 50%/.test(w)), JSON.stringify([read({ objectFit: 'cover' }), read({ objectFit: 'fill' })]));
+    const line = (o) => (L.svgStroke ? L.svgStroke({ width: '2px', cap: 'butt', dash: 'none', join: 'miter', miter: '4', ...o }) : { stroke: {}, unsaid: [] });
+    // covers from-code: stroke-join
+    ok('an SVG stroke\'s join reads as the contract says it, miter left out; one Figma has no word for is said',
+      caps.get('stroke-join').rows.every(([, held, word]) => (line({ join: word }).stroke.join ?? null) === held && !line({ join: word }).unsaid.length)
+      && line({ join: 'arcs' }).stroke.join === undefined && /stroke-linejoin: arcs/.test(line({ join: 'arcs' }).unsaid[0]), JSON.stringify(line({ join: 'round' })));
+    // covers from-code: stroke-miter
+    ok('…and its miter limit, as the number it is, the 4 both sides start at left out', line({ miter: '10' }).stroke.strokeMiterLimit === 10 && !('strokeMiterLimit' in line({}).stroke), JSON.stringify(line({ miter: '10' }))); }
   if (process.argv.includes('--capabilities')) { console.log(`${n}/${n} passed`); process.exit(0); }
 }
 // the fields only a page shows, read whole from one component the toolkit writes: grid-gap strokes-in-layout max-width

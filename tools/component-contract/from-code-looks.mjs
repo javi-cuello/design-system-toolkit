@@ -881,6 +881,23 @@ export function castBound(property, css, list, table, names = {}) {
 export function styleUnsaid(field, vars, styles, table, names = {}) {
   return [...new Set(vars)].flatMap((v) => { const s = !table.some((r) => isRow(v, r, names)) && styles.find((x) => writtenAs(v, x.name)); return s ? [`${field} written \`var(${v})\`, the paint style ${s.name}: its paints are read, not the style`] : []; });
 }
+/* A `<video>` element's fill (`s` its computed style): Figma's VIDEO paint at the scale mode its object-fit says
+   (capabilities.json, fill-video), none where Figma has no word for that fit; `unsaid` what the contract holds no place
+   for: which video it is, such a fit, and a place other than the middle, CSS's initial. Tested by test-from-code.mjs. */
+export function videoPaint(s) {
+  const mode = { cover: 'FILL', contain: 'FIT' }[s.objectFit], unsaid = ['a video fills it: which video, its `src`, the contract has no word for'];
+  if (!mode) unsaid.push(`\`object-fit: ${s.objectFit}\` on a video: no Figma scale mode says it`);
+  if (s.objectPosition !== '50% 50%') unsaid.push(`\`object-position: ${s.objectPosition}\` on a video: the contract has no word for it`);
+  return { paint: { type: 'VIDEO', ...(mode && { scaleMode: mode }) }, unsaid };
+}
+/* How a vector's SVG stroke is drawn, beside its colour and width (`v`: its computed cap, dash, join and miter limit),
+   as the contract's `border` fields: butt, the miter join and the limit 4 are both sides' defaults, left out as derive
+   leaves them; `unsaid` a join Figma has no word for. Tested by test-from-code.mjs. */
+export function svgStroke(v) {
+  const num = (w) => +(+parseFloat(w) || 0).toFixed(2), dash = v.dash && v.dash !== 'none' ? v.dash.split(/[\s,]+/).filter(Boolean).map(num) : null;
+  return { stroke: { ...(dash && { dash }), ...(/^(round|square)$/.test(v.cap) && { cap: v.cap }), ...(/^(round|bevel)$/.test(v.join) && { join: v.join }), ...(v.miter && num(v.miter) !== 4 && { strokeMiterLimit: num(v.miter) }) },
+    unsaid: v.join && !/^(miter|round|bevel)$/.test(v.join) ? [`\`stroke-linejoin: ${v.join}\`: no Figma stroke joins so`] : [] };
+}
 /* A colour written color-mix(): mixed with transparent alone it is that colour (`of`, as written) at an `opacity`, as
    css.mjs writes a paint's (CSS Color 5, https://www.w3.org/TR/css-color-5/#color-mix); two colours mixed are `mixed`, a
    value and no token's; null, no mix. Tested by test-from-code.mjs. */

@@ -8,7 +8,7 @@ import { shareOf, autoResizeOf, UNCLIPPED, angularRingRead, fillsFromCss, pathsO
 import { textStyleFields } from '../tokens/build-tokens.mjs';
 import { cssName } from '../tokens/names.mjs';
 import { atProps, glyphKeywordByDesign, keywordFill, iconColour, setsColour, markInherits, insidePlaced, ringRadius, variantDefaults, expand } from './from-code-boxes.mjs';
-import { nameBorrowed, sayUntold, borderGradient, strokeProps, lineEdge, keepsRing, outlineIsOwn, writtenAs, shadeIn, shadowLayers, shadowsWithPlaces, ringStrokes, blurLayers, filterRead, isolatedBlend, textParts, withBlurs, booleansOf, visibilityOf, visibleAgrees, codeStyled, heldOn, shadowLengths, castBound, styleUnsaid, mixRead, mixedPaint, heldIn, typeBound, TYPE_VARS } from './from-code-looks.mjs';
+import { nameBorrowed, sayUntold, borderGradient, strokeProps, lineEdge, keepsRing, outlineIsOwn, writtenAs, shadeIn, shadowLayers, shadowsWithPlaces, ringStrokes, blurLayers, filterRead, isolatedBlend, textParts, withBlurs, booleansOf, visibilityOf, visibleAgrees, codeStyled, heldOn, shadowLengths, castBound, styleUnsaid, videoPaint, svgStroke, mixRead, mixedPaint, heldIn, typeBound, TYPE_VARS } from './from-code-looks.mjs';
 import { INSTANCE_CSS, outlineIsRing, boxFillKept, boundText, placedEcho, declaredKeys, labelSlots, slotSaid, labelGlyphs, ownColourIds, ownGlyphColour, markColourInside, modesInside, propNames, joinedNames } from './from-code-props.mjs';
 import { ownPaddingRead, paddingRead, markOwn, selectorParts, iconHere, markOwnOnly, squareCorner, opacityRead, windingOf, placedOver, boxPadding, joinedPropKeys, booleansAsEnumValues, swapReading, designKeyOf, designSetsColour, dropAround, swapKeyOf, dropOwnGlyph, propSwapped, swappedMark, sameWhen, axisNames } from './from-code-parts.mjs';
 import { instanceWrites, anyWrites, ownImage, drawnShape, asShape, placedHere, paddingCss, wholeShadowStyle, figmaNamesOf, wrapGlyph, withsOf, isToken, zeroTokens, zeroKin, undrawnLayer, stackLikeDesign, stackPaths, seeThroughIn } from './from-code-figma.mjs';
@@ -148,6 +148,13 @@ export async function readPaint({
           x.background = !(settings && settings.currentColorToken) && keywordFill(x.background, colour, says) ? 'currentColor' : await tok('background', x.background, `${id}.background`, ['background-color', 'background']);
           boxFill = byDesign && says === true ? undefined : x.background;
         }
+        // (a video's own fill, over the colour of its box: videoPaint)
+        if (x.video) {
+          const { paint, unsaid } = videoPaint(x.video);
+          x.background = x.background === undefined ? paint : [].concat(x.background, paint);
+          for (const w of unsaid) if (!notes.includes(`${id}: ${w}`)) notes.push(`${id}: ${w}`);
+          delete x.video;
+        }
         // a paint style the code names by its custom property, and two colours it mixes, said: what is read is what they draw
         { const says = [], paintStyles = L.tokens.paintStyles || [], border = x.border && typeof x.border === 'object';
           if (paintStyles.length) for (const [field, on, props] of [['background', x.background, ['background-color', 'background']], ['border', border, ['border-color', 'border']]]) if (on) says.push(...styleUnsaid(field, (await Promise.all(props.map((p) => authoredVars(L.tab, styledAt(id), p, styles)))).flat(), paintStyles, table, tokenNames));
@@ -274,8 +281,9 @@ export async function readPaint({
           if (u) Object.assign(x, { paths: u.paths, vertexRadii: u.vertexRadii }, x.radius === undefined || x.radius === 0 ? { radius: 'mixed' } : {}); else if (ps.length) x.paths = ps;
           if (v.fill && v.fill !== 'none') x.background = await tok('background', v.fill, `${id}.background`, ['fill']);
           if (v.stroke && v.stroke !== 'none' && num(v.width) > 0) {
-            const dash = v.dash && v.dash !== 'none' ? v.dash.split(/[\s,]+/).filter(Boolean).map(num) : null;
-            x.border = { color: await tok('stroke', v.stroke, `${id}.border`, ['stroke']), width: await tok('width', num(v.width), `${id}.border-width`, ['stroke-width']), align: 'center', ...(dash && { dash }), ...(/^(round|square)$/.test(v.cap) && { cap: v.cap }) };
+            const { stroke, unsaid } = svgStroke(v);
+            for (const w of unsaid) if (!notes.includes(`${id}: ${w}`)) notes.push(`${id}: ${w}`);
+            x.border = { color: await tok('stroke', v.stroke, `${id}.border`, ['stroke']), width: await tok('width', num(v.width), `${id}.border-width`, ['stroke-width']), align: 'center', ...stroke };
           }
           delete x.vectorSvg;
         }
