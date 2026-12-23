@@ -9,7 +9,7 @@
  *
  * Each side is read from Figma's own JSON by this file's mapping (FIELDS, below, the one table of what is compared
  * and how), never by the walk or derive: a value is never held to something computed from itself. Even the address is
- * Figma's own: a contract part is found in the REST tree by its layer's name (addressParts), never through figma.json,
+ * Figma's own: a contract part is found in the REST tree by its layer's recorded id (addressParts), never by its name,
  * and a part two layers could be is `ambiguous`, never the first that fits.
  *
  * A field the REST API does not expose (a variable's name without the file_variables scope, a vector's paths, a
@@ -1211,48 +1211,31 @@ export function partOurs(e) {
 }
 
 /*
- * Which REST layer each contract part is, found in Figma's own tree and never through the stored spec (the walk being
- * judged): parent first, a part is the child of its parent's layer whose name it carries (`name`, Figma's own, where
- * the contract keeps it), or whose name camel-cases to its id's last part (a repeat's `_2` taken off), or a boolean's
- * own layer, named for its prop (layers.mjs). One candidate is the part; several are told apart only by a repeat's
- * number, and only where the contract has as many such parts as Figma has layers; else the part is ambiguous, never
- * the first that fits.
+ * Which REST layer each contract part is: the one whose id the walk recorded for that part (`partOf`, each layer id to
+ * its part, derive's partsById), never the one its name fits, since an instance can rename a layer and two layers can
+ * share a name. Inside an instance a layer's id is `I<instance>;<layer in its component>`, so `inst` reads its rest as
+ * the component's own id. A part no recorded id names is `unrecorded`: which layer it is is not said, so it is not
+ * compared. Two drawn layers recorded as one part are ambiguous, never the first.
  */
-export function addressParts(flat, variant, propIds, { sameVersion = true } = {}) {
+export function addressParts(flat, variant, partOf, { inst = false } = {}) {
   const found = new Map([['root', variant]]), ambiguous = new Map(), taken = new Set([variant]);
-  const kids = (n) => (n.children || []).filter((c) => c.visible !== false);
-  const depth = (id) => { let d = 0; for (let p = flat[id] && flat[id].parent; p; p = flat[p] && flat[p].parent) d++; return d; };
-  const ids = Object.keys(flat).filter((id) => id !== 'root').sort((a, b) => depth(a) - depth(b));
-  const baseOf = (id) => { const last = id.slice(id.lastIndexOf('/') + 1); const m = /^(.*)_(\d+)$/.exec(last); return m ? { base: m[1], nth: +m[2] } : { base: last, nth: 1 }; };
-  const fits = (part, base, c) => {
-    if (part.name) return part.name === c.name;
-    if (camel(c.name) === base) return true;
-    // (a part a swap property drives is the layer that property drives, whatever the swapped-in component names it)
-    const swap = c.componentPropertyReferences && c.componentPropertyReferences.mainComponent;
-    if (part.swappedBy && swap && propOf(propIds, swap) === part.swappedBy) return true;
-    const ref = c.componentPropertyReferences && c.componentPropertyReferences.visible, pid = ref && propOf(propIds, ref);
-    return !!pid && base === pid + camel(c.name).replace(/^./, (x) => x.toUpperCase());
-  };
-  for (const id of ids) {
-    const part = flat[id], parent = found.get(part.parent || 'root');
-    if (!parent) continue;
-    const { base, nth } = baseOf(id);
-    const fit = kids(parent).filter((c) => fits(part, base, c));
-    if (!fit.length) continue;
-    // the parts of this parent that the same layers would fit
-    const siblings = ids.filter((x) => (flat[x].parent || 'root') === (part.parent || 'root') && baseOf(x).base === base && (flat[x].name || null) === (part.name || null));
-    // (fewer parts than layers, each numbered within the layers' count: a contract keeps only some of an instance's rows,
-    // and a part's number is its place among every layer of that name, hidden ones too, as derive's paths() counts)
-    // (a number counts the drawn layers of one exact name, as derive's paths() counts the walk's, which keeps no hidden
-    // one; the file read is the version the snapshot read, so no twin is new; a number past the count, or names differing
-    // in case, stays ambiguous; so do fewer parts than layers in a main read at another version, sameVersion false)
-    const byNumber = new Set(fit.map((x) => x.name)).size === 1 && siblings.every((x) => baseOf(x).nth <= fit.length)
-      && (siblings.length === fit.length || (sameVersion && siblings.length < fit.length));
-    const c = fit.length === 1 ? fit[0] : byNumber ? fit[nth - 1] : null;
-    if (c && !taken.has(c)) { found.set(id, c); taken.add(c); continue; }
-    ambiguous.set(id, fit.map((x) => `${x.name} (#${kids(parent).indexOf(x) + 1})`));
-  }
-  return { found, ambiguous, taken };
+  const pre = `I${String(variant.id).replace(/^I/, '')};`;
+  const idIn = (id) => { if (!inst) return id; if (typeof id !== 'string' || !id.startsWith(pre)) return null; const rest = id.slice(pre.length); return rest.includes(';') ? `I${rest}` : rest; };
+  // (`met`: each layer a recorded id names, a hidden one too)
+  const at = new Map(), met = new Map([[variant, 'root']]);
+  const walk = (n, shown) => { for (const c of n.children || []) {
+    const id = partOf && partOf.get(idIn(c.id)), here = shown && c.visible !== false;
+    if (id !== undefined && id in flat && id !== 'root') { met.set(c, id); if (here) at.set(id, [...(at.get(id) || []), c]); }
+    walk(c, here);
+  } };
+  walk(variant, true);
+  for (const [id, ns] of at) { if (ns.length === 1) found.set(id, ns[0]); else ambiguous.set(id, ns.map((x) => `${x.name} (${x.id})`)); for (const n of ns) taken.add(n); }
+  const known = new Set(partOf ? partOf.values() : []);
+  const unrecorded = new Set(Object.keys(flat).filter((id) => id !== 'root' && !known.has(id)));
+  // (the parts whose own layers here are not all told by id: one inside is no layer's, so a layer inside no id names may
+  // be it. A component copied from another file keeps, in its instances, the ids its layers had there, which no walk reads)
+  const seen = new Set(met.values()), short = new Set(Object.keys(flat).filter((id) => id !== 'root' && !seen.has(id)).map((id) => flat[id].parent || 'root').filter((id) => seen.has(id)));
+  return { found, ambiguous, taken, unrecorded, met, short };
 }
 
 /* REST layers no part took, by their path in Figma's tree, inside an instance only where the walk goes (an instance
@@ -1359,6 +1342,8 @@ export function compareContract(component, rawNode, contract, ctx) {
   };
   // a placed instance's main, expanded at the instance's props by its own contract (ctx.mains: its key → the contract)
   const expansions = new Map();
+  // each contract's recorded layer ids, by part (ctx.layerParts); none, and no layer is paired
+  const layerParts = (c) => (ctx.layerParts && ctx.layerParts(c)) || null, recordedIds = (layerParts(contract) || { size: 0 }).size > 0;
   const expansion = (inst) => {
     if (expansions.has(inst)) return expansions.get(inst);
     const m = mainOf(ctx, inst), main = m && ctx.mains ? ctx.mains(m.key, m.owner) : null;
@@ -1372,7 +1357,9 @@ export function compareContract(component, rawNode, contract, ctx) {
       // it; the main says nothing of it, as one with no contract)
       if (undrawn(main, when)) { expansions.set(inst, null); return null; }
       const mflat = expand(main, when);
-      const { found } = addressParts(mflat, inst, ip, { sameVersion: false });
+      const partOf = layerParts(main);
+      if (!partOf || !partOf.size) { t.skip(NO_ID); expansions.set(inst, UNPAIRED); return UNPAIRED; }
+      const { found, met, short } = addressParts(mflat, inst, partOf, { inst: true });
       // a text a string prop fills says the instance's value for it; a part an instance prop swaps, the component it names
       // (and without the size the main's part keeps only while it is empty, whileEmpty: an instance's layer keeps none, derive's emptyless)
       const part = (id) => {
@@ -1398,14 +1385,14 @@ export function compareContract(component, rawNode, contract, ctx) {
         }
         return o;
       };
-      x = { byNode: new Map([...found].map(([id, n]) => [n, id])), part, turned: turnedParts(main), flat: mflat };
+      x = { byNode: new Map([...found].map(([id, n]) => [n, id])), part, turned: turnedParts(main), flat: mflat, met, short };
     }
     expansions.set(inst, x);
     return x;
   };
   for (const v of variants) {
     const flat = expand(contract, whenOf(v.name));
-    const { found, ambiguous, taken } = addressParts(flat, v, idOfProp);
+    const { found, ambiguous, taken, unrecorded } = addressParts(flat, v, layerParts(contract));
     const fpath = new Map([[v, '$root']]);
     layerPaths(visible(v), (x, p) => { fpath.set(x.$n, p); });
     const parentOf = new Map();
@@ -1424,8 +1411,10 @@ export function compareContract(component, rawNode, contract, ctx) {
       for (let q = n; q && q !== v; q = parentOf.get(q)) {
         if (q.type !== 'INSTANCE') continue;
         const x = expansion(q);
-        if (x === UNSPELT) return { unspelt: true };
+        if (x === UNSPELT || x === UNPAIRED) return { unspelt: x === UNSPELT ? SPELL : NO_ID };
         if (!x) { whole = false; const w = elsewhere(q); if (w) { why = why || w; if (q === n) self = true; else inside = true; } else plain = true; continue; }
+        // (a layer no recorded id names, beside a part of the main's no layer is: which it is is not said)
+        if (!x.met.has(n)) { let up = parentOf.get(n); while (up && !x.met.has(up)) up = parentOf.get(up); if (up && x.short.has(x.met.get(up))) return { unspelt: NO_ID }; }
         // an instance's own size is its placement's (fill, hug, a fixed width, or its place where stretched), never its main's root's
         if (x.byNode.has(n)) { const o = x.part(x.byNode.get(n)); if (q === n) { delete o.width; delete o.height; selfSaid = true; } if (!said.length) { inner = x.turned.has(x.byNode.get(n)); if (q !== n) geo = { q, x }; } said.push(o); }
       }
@@ -1490,6 +1479,7 @@ export function compareContract(component, rawNode, contract, ctx) {
     };
     for (const [id, part] of Object.entries(flat)) {
       if (ambiguous.has(id)) { t.differ(v.name, id, 'ambiguous', ambiguous.get(id), 'one part'); continue; }
+      if (unrecorded.has(id)) { t.skip(NO_ID); continue; }
       const n = found.get(id);
       if (!n) { t.differ(v.name, id, 'part', 'missing', 'present'); continue; }
       t.check(v.name, id, 'part', true, true);
@@ -1506,7 +1496,7 @@ export function compareContract(component, rawNode, contract, ctx) {
       // it; with no contract for the main, a field Figma has there is a row of its own, `not stated`, never a difference
       if (says) {
         const { said, whole, unspelt } = says;
-        if (unspelt) for (const k of Object.keys(a)) if (!(k in b) && !OWN.includes(k)) { delete a[k]; t.skip(SPELL); }
+        if (unspelt) for (const k of Object.keys(a)) if (!(k in b) && !OWN.includes(k)) { delete a[k]; t.skip(unspelt); }
         if (said) {
           b = { ...said, ...b }; for (const k of OWN) if (k in said && !(k in part)) delete b[k];
           // a paint the host states is the whole fill: its main's fill style goes with the main's paint (Figma detaches it)
@@ -1519,7 +1509,9 @@ export function compareContract(component, rawNode, contract, ctx) {
     // a layer Figma draws that no part is: inside an instance whose main's contract says it, held to that; else a row
     for (const { path: p, node } of untaken(v, taken, ctx.walk)) {
       const { said, whole, unspelt, turned: mainTurned, geo, away } = inInstance(node) ? mainSays(node) : { said: null, whole: true };
-      if (unspelt) { t.skip(SPELL); continue; }
+      if (unspelt) { t.skip(unspelt); continue; }
+      // (a walk that recorded no id says of no layer that no part is it)
+      if (!recordedIds) { t.skip(NO_ID); continue; }
       if (!said && away && away.inside && !away.overridden.size && !away.shown) { t.skip(away.why); continue; }
       if (!said) { if (whole) t.differ(v.name, p, 'part', 'present', 'missing'); else t.differ(v.name, p, 'not stated', 'present', undefined); continue; }
       t.check(v.name, p, 'part', true, true);
@@ -1703,12 +1695,13 @@ function mainSize(flat, id, axis, q) {
   return null;
 }
 // an instance whose props its main's contract cannot spell is not expanded: its insides are skipped, never guessed
-const UNSPELT = { unspelt: true };
+const UNSPELT = { unspelt: true }, UNPAIRED = { unpaired: true };
+const NO_ID = 'layers paired by id alone: the walk recorded none for this one, so which part it is is not said';
 const SPELL = "an instance's props its main's contract cannot spell";
 // the fields a placed instance says of itself, never its main's
 const OWN = ['kind', 'component', 'key', 'with', 'withKeys', 'swappedBy'];
 // an instance's styling, unsaid where it is its own component's root's (derive's ownStyling)
-const { OWN: STYLED, atProps, GROUPED, groupWords, groupConstraints } = require('./derive.cjs');
+const { OWN: STYLED, partsById, atProps, GROUPED, groupWords, groupConstraints } = require('./derive.cjs');
 // a value as JSON with every object's keys in order
 const sortedJson = (v) => JSON.stringify(v, (_, w) => (w && typeof w === 'object' && !Array.isArray(w) ? Object.fromEntries(Object.entries(w).sort(([a], [b]) => (a < b ? -1 : 1))) : w));
 // one component named by its set or by its folder (Icon, Icons/Icon, Set / Icon)
@@ -1928,11 +1921,17 @@ async function main(argv) {
     let meta = null, tokens = null;
     try { tokens = JSON.parse(fs.readFileSync(w.paths.tokens, 'utf8')); meta = tokens._meta; } catch { /* no pin recorded */ }
     // every contract the project keeps, by its component's key: a placed instance is expanded through its main's
-    const byKey = {};
+    const byKey = {}, folderOf = new Map();
     for (const f of fs.readdirSync(w.paths.components)) {
-      try { const c = JSON.parse(fs.readFileSync(path.join(w.paths.components, f, 'contract.json'), 'utf8')); if (c.figma && c.figma.key) byKey[c.figma.key] = c; } catch { /* no contract */ }
+      try { const c = JSON.parse(fs.readFileSync(path.join(w.paths.components, f, 'contract.json'), 'utf8')); folderOf.set(c, f); if (c.figma && c.figma.key) byKey[c.figma.key] = c; } catch { /* no contract */ }
     }
     const mains = (key) => byKey[key] || null;
+    // each contract's recorded layer ids by part, read once off the spec it was derived from
+    const partsOf = new Map();
+    const layerParts = (c) => {
+      if (!partsOf.has(c)) { let m = null; try { m = partsById(JSON.parse(fs.readFileSync(path.join(w.paths.components, folderOf.get(c), 'figma.json'), 'utf8'))); } catch { /* no spec: nothing recorded */ } partsOf.set(c, m); }
+      return partsOf.get(c);
+    };
     // (each stored component's keys by its name: a remote one of that name and another key is not this project's)
     const ownKeys = new Map();
     for (const c of Object.values(byKey)) if (c.figma.name) (ownKeys.get(c.figma.name) || ownKeys.set(c.figma.name, new Set()).get(c.figma.name)).add(c.figma.key);
@@ -1971,10 +1970,10 @@ async function main(argv) {
       for (const s of sets) {
         const r = got[s.id];
         if (!r || r.missing || !r.document) { results.push({ component: s.folder, missing: true, readAt: said }); continue; }
-        const ctx = { styles: r.styles || {}, components: r.components || {}, componentSets: r.componentSets || {}, mains, icons: new Set((meta && meta.icons) || []), own, ownKeys, clearIds, walk: meta && ((meta.sources && meta.sources[file] && meta.sources[file].plugin) || (!meta.sources && meta.plugin)) };
+        const ctx = { styles: r.styles || {}, components: r.components || {}, componentSets: r.componentSets || {}, mains, icons: new Set((meta && meta.icons) || []), own, ownKeys, layerParts, clearIds, walk: meta && ((meta.sources && meta.sources[file] && meta.sources[file].plugin) || (!meta.sources && meta.plugin)) };
         const spec = resolveSpec(s.stored);
         let contract = null;
-        try { contract = JSON.parse(fs.readFileSync(path.join(w.paths.components, s.folder, 'contract.json'), 'utf8')); } catch { /* no contract: the spec alone */ }
+        try { contract = JSON.parse(fs.readFileSync(path.join(w.paths.components, s.folder, 'contract.json'), 'utf8')); folderOf.set(contract, s.folder); } catch { /* no contract: the spec alone */ }
         results.push({ component: s.folder, readAt: said, spec: compareSpec(s.folder, r.document, spec, ctx), contract: contract ? compareContract(s.folder, r.document, contract, ctx) : null });
       }
     }

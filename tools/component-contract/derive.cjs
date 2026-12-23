@@ -2595,6 +2595,18 @@ function legacyOf(trees, out) {
   }
   return out;
 }
+const partsOf = (trees) => {
+  const partOf = new Map();
+  for (const t of trees) for (const { node, segs } of t.list) if (node && typeof node.id === 'string' && !partOf.has(node.id)) partOf.set(node.id, idOf(segs));
+  return partOf;
+};
+/* The part each recorded layer id of a stored spec is, as its contract names it, with nothing else derived: how a judge
+   pairs a part with Figma's own layer (oracle-figma.mjs addressParts). Empty for a walk that recorded no id (before 0.135.0). */
+function partsById(stored) {
+  const was = SAID;
+  SAID = { gaps: new Map() };
+  try { return partsOf(read(stored).trees); } finally { SAID = was; }
+}
 function deriveWith(...args) {
   const was = SAID;
   SAID = { gaps: new Map() };
@@ -2686,7 +2698,7 @@ function deriveBody(stored, known, { stateAxis = HOUSE.stateAxis || null, pointe
   // exact for every one of them (selfCheck).
   const contract = { contract: SHAPE, component: spec.name, figma: { name: spec.figmaName || spec.name, ...(spec.key ? { key: spec.key } : {}), id: spec.id }, props, anatomy: base.anatomy, variants: [] };
   // (each layer's node id, in every tree read, to the part it is: PART_OF_ID, for an instance of this component)
-  { const partOf = new Map(); for (const t of trees) for (const { node, segs } of t.list) if (node && typeof node.id === 'string' && !partOf.has(node.id)) partOf.set(node.id, idOf(segs)); PART_OF_ID.set(contract, partOf); }
+  PART_OF_ID.set(contract, partsOf(trees));
   // (and each tree's overrides, by part, at the props it was drawn at: OVERRIDDEN, for overriddenAt)
   OVERRIDDEN.set(contract, rows.map((r, i) => ({ when: r.when, by: new Map(trees[i].list.filter(({ node }) => node && Array.isArray(node.overrides) && node.overrides.length).map(({ node, segs }) => [idOf(segs), node.overrides])) })));
   const off = (r) => Object.keys(defaults).filter((k) => r.when[k] !== defaults[k]);
@@ -2985,4 +2997,4 @@ function wholeIn(all, mains, { reading = false } = {}) {
   return out;
 }
 
-module.exports = { GROUPED, groupWords, groupConstraints, fieldsOf, sameParts, writtenOf, dims, cornered, derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, atProps, propsAt, glyphColour, glyphCollections, ownGlyphOf, placedGlyphs, ownStyling, OWN, normalForm, cornerless, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, wholeHosts, wholeIn, textGrows, overlaps, drawnChildren, FACTS };
+module.exports = { partsById, GROUPED, groupWords, groupConstraints, fieldsOf, sameParts, writtenOf, dims, cornered, derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, atProps, propsAt, glyphColour, glyphCollections, ownGlyphOf, placedGlyphs, ownStyling, OWN, normalForm, cornerless, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, wholeHosts, wholeIn, textGrows, overlaps, drawnChildren, FACTS };

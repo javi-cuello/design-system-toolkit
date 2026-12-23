@@ -6,10 +6,76 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { UNHEARD, readVariables, track, restUnread, recordedOf, readAt, BOUND, UNNAMED, plainText, partOurs, FIELDS, NOT_CHECKABLE, REASONS, paintsOf, paintOurs, clearVariables, restWalk, restPart, tracksOf, compareSpec, compareContract, compareVariables, propsOfDefs, linksOf, addressParts, client, fetchSets, versionAt, report } from './oracle-figma.mjs';
+import { UNHEARD, readVariables, track, restUnread, recordedOf, readAt, BOUND, UNNAMED, plainText, partOurs, FIELDS, NOT_CHECKABLE, REASONS, paintsOf, paintOurs, clearVariables, restWalk, restPart, tracksOf, compareSpec, compareContract as judged, compareVariables, propsOfDefs, linksOf, addressParts, client, fetchSets, versionAt, report } from './oracle-figma.mjs';
 
 const require = createRequire(import.meta.url);
 const { compact, resolve } = require('../snapshot/spec.cjs');
+
+/* The fixtures below are written by name, with no recorded ids: this gives each layer an id as Figma writes one (inside an
+   instance, I<instance>;<layer>) and says which part each is by its name, so the judge pairs by id as it does a stored walk.
+   A case about the pairing itself gives its own `layerParts` and is judged as written. */
+const camel = (x) => String(x).replace(/[^A-Za-z0-9]+(.)?/g, (_, c) => (c ? c.toUpperCase() : '')).replace(/^./, (c) => c.toLowerCase());
+const propOf = (ids, ref) => ids[ref] ?? ids[String(ref).replace(/#[^#]*$/, '')];
+function byName(flat, variant, propIds, { sameVersion = true } = {}) {
+  const found = new Map([['root', variant]]), ambiguous = new Map(), taken = new Set([variant]);
+  const kids = (n) => (n.children || []).filter((c) => c.visible !== false);
+  const depth = (id) => { let d = 0; for (let p = flat[id] && flat[id].parent; p; p = flat[p] && flat[p].parent) d++; return d; };
+  const ids = Object.keys(flat).filter((id) => id !== 'root').sort((a, b) => depth(a) - depth(b));
+  const baseOf = (id) => { const last = id.slice(id.lastIndexOf('/') + 1); const m = /^(.*)_(\d+)$/.exec(last); return m ? { base: m[1], nth: +m[2] } : { base: last, nth: 1 }; };
+  const fits = (part, base, c) => {
+    if (part.name) return part.name === c.name;
+    if (camel(c.name) === base) return true;
+    // (a part a swap property drives is the layer that property drives, whatever the swapped-in component names it)
+    const swap = c.componentPropertyReferences && c.componentPropertyReferences.mainComponent;
+    if (part.swappedBy && swap && propOf(propIds, swap) === part.swappedBy) return true;
+    const ref = c.componentPropertyReferences && c.componentPropertyReferences.visible, pid = ref && propOf(propIds, ref);
+    return !!pid && base === pid + camel(c.name).replace(/^./, (x) => x.toUpperCase());
+  };
+  for (const id of ids) {
+    const part = flat[id], parent = found.get(part.parent || 'root');
+    if (!parent) continue;
+    const { base, nth } = baseOf(id);
+    const fit = kids(parent).filter((c) => fits(part, base, c));
+    if (!fit.length) continue;
+    // the parts of this parent that the same layers would fit
+    const siblings = ids.filter((x) => (flat[x].parent || 'root') === (part.parent || 'root') && baseOf(x).base === base && (flat[x].name || null) === (part.name || null));
+    // (fewer parts than layers, each numbered within the layers' count: a contract keeps only some of an instance's rows,
+    // and a part's number is its place among every layer of that name, hidden ones too, as derive's paths() counts)
+    // (a number counts the drawn layers of one exact name, as derive's paths() counts the walk's, which keeps no hidden
+    // one; the file read is the version the snapshot read, so no twin is new; a number past the count, or names differing
+    // in case, stays ambiguous; so do fewer parts than layers in a main read at another version, sameVersion false)
+    const byNumber = new Set(fit.map((x) => x.name)).size === 1 && siblings.every((x) => baseOf(x).nth <= fit.length)
+      && (siblings.length === fit.length || (sameVersion && siblings.length < fit.length));
+    const c = fit.length === 1 ? fit[0] : byNumber ? fit[nth - 1] : null;
+    if (c && !taken.has(c)) { found.set(id, c); taken.add(c); continue; }
+    ambiguous.set(id, fit.map((x) => `${x.name} (#${kids(parent).indexOf(x) + 1})`));
+  }
+  return { found, ambiguous, taken };
+}
+function compareContract(name, raw, contract, cx, ...rest) {
+  if (cx.layerParts) return judged(name, raw, contract, cx, ...rest);
+  const doc = structuredClone(raw), tops = doc.type === 'COMPONENT_SET' ? doc.children : [doc], instances = [];
+  let n = 0;
+  const number = (node, pre) => {
+    const ids = new Map([[node.id, null]]);
+    for (const c of node.children || []) {
+      const was = c.id, own = `n${++n}`; c.id = pre ? `${pre};${own}` : own; ids.set(was, c.id);
+      for (const [a, b] of number(c, c.type === 'INSTANCE' ? (pre ? c.id : `I${c.id}`) : pre)) if (b && !ids.has(a)) ids.set(a, b);
+      if (c.type === 'INSTANCE') { instances.push(c); for (const o of c.overrides || []) if (o.id === was) o.id = c.id; else if (ids.has(o.id)) o.id = ids.get(o.id); }
+    }
+    return ids;
+  };
+  for (const v of tops) number(v, null);
+  const partsIn = (c, roots, props, idIn) => {
+    const at = new Map();
+    for (const r of roots) for (const [id, l] of byName(c.anatomy, r, propsOfDefs(props(r) || {}, c.props || {})).found) if (id !== 'root' && !at.has(idIn(r, l.id))) at.set(idIn(r, l.id), id);
+    for (const id of Object.keys(c.anatomy)) if (![...at.values()].includes(id)) at.set(`gone ${id}`, id);
+    return at;
+  };
+  const inside = (r, id) => { const x = id.slice(r.id.replace(/^I/, '').length + 2); return x.includes(';') ? `I${x}` : x; };
+  const layerParts = (c) => (c === contract ? partsIn(c, tops, () => doc.componentPropertyDefinitions, (_, id) => id) : partsIn(c, instances, (r) => r.componentProperties, inside));
+  return judged(name, doc, contract, { ...cx, layerParts }, ...rest);
+}
 const ctx = { styles: { 'S:1': { name: 'Body/md' }, 'S:2': { name: 'Brand/fill' } }, components: { 'C:9': { key: 'k-icon', name: 'Size=16', componentSetId: 'CS:9' }, 'C:8': { key: 'k-swap', name: 'Star' } }, componentSets: { 'CS:9': { key: 'kset-icon', name: 'Icon' }, 'SET:1': { key: 'kset', name: 'Chip', description: 'A chip.' } } };
 const T = (x, y) => [[1, 0, x], [0, 1, y]];
 
@@ -82,12 +148,28 @@ if (process.argv[2] === '--rest-words') { fs.writeFileSync(REST_WORDS, `${JSON.s
   assert.equal(up.angle, 0);
   assert.equal(paintOurs({ type: 'GRADIENT_LINEAR', angle: 360, stops: [] }).angle, 0);
   assert.equal(paintOurs({ type: 'GRADIENT_LINEAR', angle: -90, stops: [] }).angle, 270);
-  // a part a swap property drives is the layer that property drives, though the swapped-in icon names it otherwise
+  // a part is the layer the walk recorded it at, by id, whatever either is named: a swapped-in icon's name, and a layer
+  // renamed inside an instance
   { const flat = { root: {}, icon: { kind: 'instance', parent: 'root', component: 'Add', swappedBy: 'swapIcon' } };
-    const v = { name: 'V', children: [{ name: 'Close', type: 'INSTANCE', componentPropertyReferences: { mainComponent: 'Swap icon#1:2' } }] };
+    const v = { id: '1:1', name: 'V', children: [{ id: '1:2', name: 'Close', type: 'INSTANCE' }] };
     // covers oracle: instance-swap
-    assert.equal(addressParts(flat, v, { 'Swap icon': 'swapIcon' }).found.get('icon'), v.children[0]);
-    assert.equal(addressParts({ root: {}, icon: { ...flat.icon, swappedBy: 'other' } }, v, { 'Swap icon': 'swapIcon' }).found.get('icon'), undefined, 'another property: no pair'); }
+    assert.equal(addressParts(flat, v, new Map([['1:1', 'root'], ['1:2', 'icon']])).found.get('icon'), v.children[0]);
+    const none = addressParts(flat, { ...v, children: [{ ...v.children[0], name: 'Icon' }] }, new Map([['1:1', 'root']]));
+    assert.ok(!none.found.has('icon') && none.unrecorded.has('icon'), 'no id recorded: not paired by its name');
+    const inst = { id: 'I5:1;5:2', name: 'I', children: [{ id: 'I5:1;5:2;1:3', name: 'Icon', children: [{ id: 'I5:1;5:2;1:2', name: 'Renamed' }] }] };
+    assert.equal(addressParts(flat, inst, new Map([['1:2', 'icon']]), { inst: true }).found.get('icon'), inst.children[0].children[0], "inside an instance: the component's own layer id");
+    const twice = addressParts(flat, { ...v, children: [v.children[0], { id: '1:4', name: 'Icon' }] }, new Map([['1:2', 'icon'], ['1:4', 'icon']]));
+    assert.ok(twice.ambiguous.has('icon') && !twice.found.has('icon'), 'two drawn layers of one part: ambiguous, never the first'); }
+  // two layers whose names are each other's parts': judged by their ids, no width differs; with no id recorded nothing is
+  // compared and the count says so
+  { const box = (id, name, w, x, kids) => ({ id, name, type: kids ? 'FRAME' : 'RECTANGLE', size: { x: w, y: 10 }, relativeTransform: T(x, 0), constraints: { horizontal: 'LEFT', vertical: 'TOP' }, ...(kids && { children: kids }) });
+    const node = { ...box('1:1', 'Host', 100, 0, [box('1:2', 'Second', 20, 0), box('1:3', 'First', 30, 40)]), type: 'COMPONENT' };
+    const c = { props: {}, anatomy: { root: { kind: 'container', width: 100, height: 10 }, first: { kind: 'graphic', parent: 'root', width: 20, height: 10 }, second: { kind: 'graphic', parent: 'root', width: 30, height: 10 } }, variants: [] };
+    const run = (m) => judged('x', node, c, { styles: {}, components: {}, componentSets: {}, layerParts: () => m });
+    assert.deepEqual(run(new Map([['1:1', 'root'], ['1:2', 'first'], ['1:3', 'second']])).rows.filter((x) => x.kind === 'contract:width'), []);
+    const none = run(new Map());
+    assert.deepEqual(none.rows.filter((x) => /first|second/i.test(x.path)), []);
+    assert.equal(Object.entries(none.skipped).filter(([k]) => /by id alone/.test(k)).reduce((m, [, x]) => m + x, 0), 4, 'two parts and two layers, each counted'); }
   // a text's weight is its face's name, as the contract says it: Lucida Grande's Regular is 400 though its file says 500
   { // 2026-12-12 (S2 F46): a list-spaced text's list type read off REST's lineTypes as the walk records it (0.138.0)
     const t = (lineTypes, listSpacing = 8) => restWalk({ id: 't', name: 'T', type: 'TEXT', size: { x: 10, y: 10 }, relativeTransform: [[1, 0, 0], [0, 1, 0]], characters: 'A', style: { fontSize: 14, listSpacing }, ...(lineTypes && { lineTypes }) }, { styles: {}, components: {}, componentSets: {} }, 1, null, 0).listType;
@@ -332,12 +414,7 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     assert.ok(compareContract('chip', { ...twinSet, componentPropertyDefinitions: lone }, twin, ctx).rows.some((x) => JSON.stringify(x).includes('props.title_2')), 'a twin Figma lacks is said missing');
     // two of one name and type: told apart by their defaults before their order
     assert.deepEqual(propsOfDefs({ 'Title#2:1': { type: 'TEXT', defaultValue: 'B' }, 'Title#2:2': { type: 'TEXT', defaultValue: 'A' } }, { title: { type: 'string', default: 'A', figma: 'Title' }, title_2: { type: 'string', default: 'B', figma: 'Title' } }), { 'Title#2:1': 'title_2', 'Title#2:2': 'title' });
-    assert.deepEqual(propsOfDefs({ 'Title#2:1': { type: 'BOOLEAN' }, 'Title#2:2': { type: 'TEXT' } }, { title_2: { type: 'string', figma: 'Title' }, title: { type: 'boolean', figma: 'Title' } }), { 'Title#2:1': 'title', 'Title#2:2': 'title_2' });
-    // a layer's reference resolves by its full key: the visible link to Title#2:1 is the boolean's, not the words'
-    const flat = { root: {}, titleIcon: { kind: 'container', parent: 'root' } };
-    const v = { name: 'V', children: [{ name: 'Icon', type: 'FRAME', componentPropertyReferences: { visible: 'Title#2:1' } }] };
-    // covers oracle: boolean-visibility
-    assert.equal(addressParts(flat, v, { 'Title#2:1': 'title', 'Title#2:2': 'title_2' }).found.get('titleIcon'), v.children[0], 'a visible link by its full key'); }
+    assert.deepEqual(propsOfDefs({ 'Title#2:1': { type: 'BOOLEAN' }, 'Title#2:2': { type: 'TEXT' } }, { title_2: { type: 'string', figma: 'Title' }, title: { type: 'boolean', figma: 'Title' } }), { 'Title#2:1': 'title', 'Title#2:2': 'title_2' }); }
   const kinds = (r) => r.rows.map((x) => x.kind);
   // each change to the stored spec is a row of its field
   const cases = [
@@ -429,22 +506,6 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     // covers oracle: radius-uniform
     assert.ok(!kinds(compareContract('chip', square, c, ctx)).includes('contract:radius'), 'a 0 radius is REST\'s none');
     assert.ok(kinds(compareContract('chip', setNode, c, ctx)).includes('contract:radius'), 'and a 0 where Figma rounds differs'); }
-  // parts are found in Figma's own tree by their names, never through the stored spec; two candidates are ambiguous
-  {
-    const set = structuredClone(setNode);
-    for (const v of set.children) v.children.splice(1, 0, { ...structuredClone(v.children[0]), id: v.id + 't2' });
-    const past = contract(); past.anatomy.label_3 = past.anatomy.label; delete past.anatomy.label;
-    const r = compareContract('chip', set, past, ctx);
-    assert.ok(kinds(r).includes('contract:ambiguous'), 'a third Label where two are drawn: ambiguous, never the first');
-    assert.ok(!kinds(compareContract('chip', set, contract(), ctx)).includes('contract:ambiguous'), 'a lone label is the first of its name, as derive names it');
-    assert.ok(!r.rows.some((x) => x.kind === 'contract:content'), 'an ambiguous part is not compared as if found');
-    // a contract that keeps some of several same-named layers numbers them among the drawn ones (the walk keeps no hidden
-    // layer): each is the drawn layer at its number
-    { const s4 = structuredClone(setNode); for (const v of s4.children) v.children.splice(1, 0, { ...structuredClone(v.children[0]), id: v.id + 'h1', visible: false }, { ...structuredClone(v.children[0]), id: v.id + 't2' }, { ...structuredClone(v.children[0]), id: v.id + 't3' });
-      const c7 = contract(); c7.anatomy.label_3 = { ...c7.anatomy.label, order: 2 }; delete c7.anatomy.label;
-      const r7 = compareContract('chip', s4, c7, ctx);
-      assert.ok(!kinds(r7).includes('contract:ambiguous') && !r7.rows.some((x) => x.kind === 'contract:part' && /label_3$/.test(x.path)), 'label_3 is the third drawn Label, the hidden one not counted'); }
-  }
   // inside an instance: a field Figma has and the contract leaves unsaid is a row, as is a layer no part is
   {
     const inst = (v) => ({ id: v.id + 'i', name: 'Icon', type: 'INSTANCE', componentId: 'C:9', size: { x: 16, y: 16 }, relativeTransform: T(40, 8), layoutSizingHorizontal: 'FIXED', layoutSizingVertical: 'FIXED', opacity: 0.5,
@@ -502,6 +563,7 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     assert.ok(compareContract('chip', set, c, { ...remote, own: new Set(['Icon']), ownKeys: new Map([['Icon', new Set([remote.components['C:9'].componentSetId ? remote.componentSets[remote.components['C:9'].componentSetId].key : remote.components['C:9'].key])]]) }).rows.some((x) => x.kind === 'contract:not stated' && /Glyph/.test(x.path)), 'its own key: ours');
     // a layer inside another library's component that an instance shows: the host's to say
     const shown = structuredClone(set); for (const v of shown.children) { const i = v.children.find((x) => x.type === 'INSTANCE'); i.overrides = [{ id: v.id + 'g', overriddenFields: ['visible'] }]; }
+    // covers oracle: boolean-visibility
     assert.ok(compareContract('chip', shown, c, remote).rows.some((x) => x.kind === 'contract:not stated' && /Glyph/.test(x.path)), 'a visibility override stays a row');
     // another library's instance nested in a main with a contract that does not name it: its presence is that main's gap
     {
