@@ -1670,7 +1670,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     figma.root.setSharedPluginData(DATA_NS, 'to-figma-step', `${new Date().toISOString().slice(11, 19)} ${[doing.variant, doing.part, what].filter(Boolean).join(' › ')}`);
     figma.root.setSharedPluginData(DATA_NS, 'to-figma-beat', String(written));
   };
-  // a call to Figma that can wait, bounded by its kind (WAITS): a library's import 8 s and one retry; a read of what the
+  // a call to Figma that can wait, bounded by its kind (WAITS): a library's import IMPORT_WAIT and one retry; a read of what the
   // file holds (a main component, a node, a collection, a style, a page) one wait of a minute, its silence Figma busy,
   // which no retry helps; a font half a minute. Its answer returned, its failure thrown as Figma threw it, its silence
   // said in `missing` and thrown as `silent`, never taken for an answer (a font left unanswered, taken as loaded, threw
@@ -1682,7 +1682,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // `preference`, worded apart from an import's `no answer` so AFTER does not refuse the drawing over it)
   // (the pause before an import's retry: 2 s is a choice, unmeasured; no source gives Figma's throttle window, report 5977a55f)
   const IMPORT_BACKOFF = 2000;
-  const WAITS = { import: { ms: 8000, tries: 2, said: 'no answer' }, local: { ms: 60000, tries: 1, said: 'no answer: Figma busy' }, font: { ms: 30000, tries: 1, said: 'no answer' }, preference: { ms: 8000, tries: 1, said: 'its type unknown: no import gave it in 8 s (one may have failed, the other not answered), so it is left out' } };
+  const WAITS = { import: { ms: IMPORT_WAIT, tries: 2, said: 'no answer' }, local: { ms: 60000, tries: 1, said: 'no answer: Figma busy' }, font: { ms: 30000, tries: 1, said: 'no answer' }, preference: { ms: IMPORT_WAIT, tries: 1, said: `its type unknown: no import gave it in ${IMPORT_WAIT / 1000} s (one may have failed, the other not answered), so it is left out` } };
   let busy = null;
   const busyError = () => Object.assign(new Error(`Figma busy: refused at ${busy.at}`), { busy: busy.row });
   // three library imports in a row left unanswered: the library, or Figma's servers, are not answering, and each more
@@ -2067,7 +2067,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   let tableSilent = 0;
   const imp = (n) => (bound.has(n) ? Promise.resolve(bound.get(n)) : named(n) ? Promise.resolve(named(n)) : own(lib[n], () => importVar(lib[n])));
   // (a walked contract's each found as a part binds it, V: the part may name the collection, which decides between two)
-  if (!byIds) await Promise.all([...names].map(async (n) => { vars[n] = lib[n] || bound.has(n) ? await Promise.race([imp(n).catch(() => null), __after(8000).then(() => null)]) : null; }));
+  if (!byIds) await Promise.all([...names].map(async (n) => { vars[n] = lib[n] || bound.has(n) ? await Promise.race([imp(n).catch(() => null), __after(IMPORT_WAIT).then(() => null)]) : null; }));
   // three in a row with no answer: the library is not answering this file, and each more would cost 16 s (a drawing of
   // thirty variables outran its nine minutes); the rest are said as not bound
   let silent = 0;
@@ -2094,7 +2094,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // (or, of the copies the file holds under that key, the one in that collection: two collections of the library's tokens
   // hold one key, and the file a copy in each; of several in it, the lowest id, as named)
   const copyIn = async (c, key) => { const hit = []; for (const x of sameKey.get(key) || []) { const col = await collectionOf(x.name, x); if (col && col.name === c) hit.push(x); } return hit.sort(idOrder)[0] || null; };
-  await Promise.all(Object.entries(byIds ? {} : K.held || {}).map(async ([h, key]) => { const [c, n] = h.split('\0'); heldVars[h] = (await ofHolding(c, n)) || (await copyIn(c, key)) || await Promise.race([own(key, () => importVar(key)).catch(() => null), __after(8000).then(() => null)]); if (!heldVars[h]) missing.add(`${n} from ${c} (not reached: bound by its name)`); }));
+  await Promise.all(Object.entries(byIds ? {} : K.held || {}).map(async ([h, key]) => { const [c, n] = h.split('\0'); heldVars[h] = (await ofHolding(c, n)) || (await copyIn(c, key)) || await Promise.race([own(key, () => importVar(key)).catch(() => null), __after(IMPORT_WAIT).then(() => null)]); if (!heldVars[h]) missing.add(`${n} from ${c} (not reached: bound by its name)`); }));
   let held = null;
   // (a part that binds the name from several collections (a list) cannot say which field took which: bound by its name, said)
   const V = async (n) => { if (byIds) return typeof n === 'string' && isToken(n) ? tableVar(n, held && typeof held[n] === 'string' ? held[n] : null) : null; if (typeof n !== 'string' || !((n.includes('/') && !COLOUR_FUNCTION.test(n)) || n in lib)) return null; const h = held && typeof held[n] === 'string' && heldVars[`${held[n]}\0${n}`]; if (h) return h; if (held && Array.isArray(held[n])) missing.add(`${n} from ${held[n].join(' and ')} (which field from which unsaid: bound by its name)`); if (!vars[n]) missing.add(n); else if (copyNote.has(n)) missing.add(copyNote.get(n)); return vars[n] || null; };
@@ -4633,7 +4633,7 @@ ${pairProps.toString()}
 const styleIdsOf = ${styleIdsOf.toString()};
 const resetOverridesOf = ${resetOverridesOf.toString()};
 const fontsUnder = ${fontsUnder.toString()};
-const DRAWING_PAGE = ${JSON.stringify(DRAWING_PAGE)};
+const DRAWING_PAGE = ${JSON.stringify(DRAWING_PAGE)}, IMPORT_WAIT = ${IMPORT_WAIT};
 const SET_LOOK = ${JSON.stringify(SET_LOOK)}, SET_UNARRANGED = ${JSON.stringify(SET_UNARRANGED)};
 const drawnPageOf = ${drawnPageOf.toString()};
 const COLOUR_FUNCTION = ${COLOUR_FUNCTION};
@@ -5584,6 +5584,8 @@ for (let at = 0; at < __t.length;) { let n = 7000; while (JSON.stringify(__t.sli
 return { page: __p[${Number(i)}] || '', n: Math.max(1, __p.length) };`;
 /* What the runner reads while a drawing runs: where it says it is (RUNTIME's step, BEFORE's, AFTER's), when it said so,
    and whose token the file holds. */
+/* How long a library's import is waited for, in ms: a choice, unmeasured. The drawing's (WAITS) and the variables writer's (to-figma-tokens.mjs). */
+export const IMPORT_WAIT = 8000;
 /* A deadline inside Figma that a minimised Figma still keeps. Its timer alone stalls there: a font load given 30 s
    waited 543 s and lost its component, Figma minimised (2026-12-07). Each wait is also kept in globalThis.__due, and
    the runner's HEARD beat, a message every few seconds that a minimised Figma still delivers, ends every one overdue

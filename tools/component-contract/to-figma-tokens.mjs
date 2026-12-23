@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { DEADLINES, drawRoute } from './to-figma.mjs';
+import { DEADLINES, IMPORT_WAIT, drawRoute } from './to-figma.mjs';
 import { figmaRgba } from '../tokens/from-snapshot.mjs';
 
 /* The token file as data the plugin code writes: { collections: [{ name, modes, variables }], remote, gaps }. */
@@ -161,10 +161,10 @@ export const changeSaid = ({ added, differs, same }) => [
   `the same, left alone ${same.length}`,
 ].join('\n');
 
-// (`wait`: how long an import is waited for, in ms, the drawing's own first wait for one: to-figma.mjs, WAITS)
+// (`wait`: how long an import is waited for, in ms, the drawing's own: to-figma.mjs, IMPORT_WAIT)
 const code = (f, tokenFile, wait) => `${DEADLINES}\n${f.toString()}\nreturn await ${f.name}(${JSON.stringify({ ...tokensPlan(tokenFile), wait })});`;
-export const tokensCode = (tokenFile, wait = 8000) => code(writeTokens, tokenFile, wait);
-export const compareCode = (tokenFile, wait = 8000) => code(compareTokens, tokenFile, wait);
+export const tokensCode = (tokenFile, wait = IMPORT_WAIT) => code(writeTokens, tokenFile, wait);
+export const compareCode = (tokenFile, wait = IMPORT_WAIT) => code(compareTokens, tokenFile, wait);
 
 /* The change said, then made where `run`: `exec` runs plugin code in the file. Answers writeTokens' own, or null. */
 export async function drawTokens(exec, tokenFile, { run = false, say = console.log } = {}) {

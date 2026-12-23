@@ -60,11 +60,6 @@ await ok('what the file holds otherwise is said, old and new, and a run leaves i
   assert.deepEqual(c.same, ['Base/Red']); await execIn(f)(W.tokensCode(now)); assert.equal(await stateOf(f), before);
 });
 
-await ok('an import is waited for as long as the drawing\'s own first wait for one (to-figma.mjs WAITS)', () => {
-  const wait = /const WAITS = \{ import: \{ ms: (\d+)/.exec(fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8'));
-  assert.ok(wait, 'WAITS.import is not found in to-figma.mjs'); assert.match(W.tokensCode(file), new RegExp(`"wait":${wait[1]}\\}`));
-});
-
 const R = fs.mkdtempSync(path.join(os.tmpdir(), 'figma-tokens-'));
 try {
   const projects = path.join(R, 'projects');
