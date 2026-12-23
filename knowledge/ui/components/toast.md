@@ -7,10 +7,11 @@ A toast is a brief message that appears over the page, in one corner, about some
   "kind": "toast",
   "parts": [
     { "part": "region", "element": null, "role": "status", "name": [], "aria": [], "pseudo": [], "keys": [], "focus": [] },
+    { "part": "toast", "element": "li", "role": null, "name": [], "aria": [], "pseudo": [":focus-visible"], "keys": ["Escape"], "focus": ["self"] },
     { "part": "action", "element": "button", "role": "button", "name": ["content"], "aria": [], "pseudo": [":focus-visible"], "keys": ["Enter", "Space"], "focus": ["self"] },
     { "part": "close", "element": "button", "role": "button", "name": ["aria-label", "aria-labelledby"], "aria": [], "pseudo": [":focus-visible"], "keys": ["Enter", "Space"], "focus": ["self"] }
   ],
-  "sources": ["https://www.w3.org/TR/wai-aria-1.2/#status", "https://www.w3.org/WAI/ARIA/apg/patterns/button/", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:focus-visible"]
+  "sources": ["https://www.w3.org/TR/wai-aria-1.2/#status", "https://raw.githubusercontent.com/radix-ui/primitives/main/packages/react/toast/src/toast.tsx", "https://www.w3.org/WAI/ARIA/apg/patterns/button/", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:focus-visible"]
 }
 ```
 
@@ -52,7 +53,7 @@ A toast is a brief message that appears over the page, in one corner, about some
 **Accessibility**
 - [required] 4.1.3: the toast region is a persistent `role="status"` (or `role="alert"` only for the rare urgent case) present on load, and the text is inserted into it. code-standard's candidate notes that `aria-live` on an element that mounts with its content announces nothing.
 - [required] 2.2.1 Timing Adjustable binds a timed toast whose content exists nowhere else.
-- [required] 2.1.1 Keyboard: a toast with Undo is reachable by keyboard without hunting; an icon-only close is code-standard rule 18.
+- [required] 2.1.1 Keyboard: the Undo and close buttons are operable by keyboard; an icon-only close is code-standard rule 18.
 
 **Build**
 - [required] One toast region per product, a `role="status"` element in the page from load; the script writes text into it, never mounts the region with its content ([accessibility: *Live regions and status messages*](../../code/accessibility.md#live-regions-and-status-messages)).
@@ -141,7 +142,7 @@ A toast is a brief message that appears over the page, in one corner, about some
 
 **Element**
 - [required] One live region per product, present from load, that the script writes each toast into; the markup is [*Toasts*](#toasts)'s Build.
-- [moderate] `role="status"`, polite, by default: Carbon's `role` defaults to `status` and allows `alert` or `log`; Radix gives every toast `role="status"`, raising `aria-live` to assertive for a foreground toast, with a comment that `role="alert"` makes screen readers stutter.
+- [moderate] `role="status"`, polite, by default: Carbon's `role` defaults to `status` and allows `alert` or `log`; Radix announces each toast through a separate `role="status"` copy (`ToastAnnounce`), `aria-live` assertive for a foreground toast and polite for a background one, with a comment that `role="alert"` makes screen readers stutter; the toast itself carries no role.
 
 **Props**
 - [strong] A tone, a title or message, an optional action and a close handler: Carbon (`kind`, `title`, `subtitle`, `onClose`), MUI (`message`, `action`, `onClose`) and Radix (`ToastTitle`, `ToastDescription`, `ToastAction`, `onOpenChange`).
