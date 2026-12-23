@@ -912,6 +912,7 @@ export function compareVariables(tokens, answer) {
       if (c.isExtension) { t.skip('alias: an extended collection\'s'); continue; }
       for (const m of c.modes) {
         const raw = (v.valuesByMode || {})[m.modeId], to = raw && raw.type === 'VARIABLE_ALIAS' ? variables[raw.id] : null;
+        if (raw && typeof raw === 'object' && 'color' in raw && 'opacity' in raw) { t.skip('value: a colour composed of a colour and an opacity, held by variables\' ids'); continue; }
         if (raw && raw.type === 'VARIABLE_ALIAS' && !to) { t.skip('alias: its target is not in the answer'); continue; }
         t.check(null, `${p} @${m.name}`, 'alias', to ? to.name : null, ((s.alias || {})[m.name] || {})[v.name] || null);
       }

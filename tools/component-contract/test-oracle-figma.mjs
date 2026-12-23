@@ -43,6 +43,11 @@ if (process.argv[2] === '--rest-words') { fs.writeFileSync(REST_WORDS, `${JSON.s
   assert.deepEqual(paintsOf([{ type: 'SOLID', color: white, boundVariables: { color: { id: 'VariableID:1' } } }]), [BOUND], 'a bound paint is bound, its name not checkable');
   // covers oracle: fill-image-fill
   assert.deepEqual(paintsOf([{ type: 'IMAGE', scaleMode: 'FILL' }]), ['IMAGE:FILL']);
+  // the five filters no CSS function draws, each held to the stored one by its own number (ImageFilters, @figma/rest-api-spec)
+  // covers oracle: image-filters-no-css
+  for (const k of ['exposure', 'temperature', 'tint', 'highlights', 'shadows']) {
+    const paint = (n) => ({ type: 'IMAGE', scaleMode: 'FILL', filters: { [k]: n } }), at = (n) => paintsOf([paint(n)]);
+    assert.deepEqual([at(0.25), at(0)], [paintOurs([paint(0.25)]), ['IMAGE:FILL']], k); assert.notDeepEqual(at(0.25), paintOurs([paint(-0.25)]), k); }
   // covers oracle: fill-image-crop
   assert.deepEqual(paintsOf([{ type: 'IMAGE', scaleMode: 'STRETCH' }]), ['IMAGE:CROP']);
   const g = paintsOf([{ type: 'GRADIENT_LINEAR', gradientHandlePositions: [{ x: 0.5, y: 0 }, { x: 0.5, y: 1 }, { x: 0, y: 0 }], gradientStops: [{ position: 0, color: white }, { position: 1, color: { r: 0, g: 0, b: 0, a: 1 } }] }])[0];
@@ -1412,6 +1417,11 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     const read = [await readVariables(no, 'K', { cache: dir, log }), await readVariables(no, 'K', { cache: dir, offline: true, log }), await readVariables(get, 'K', { cache: dir, log }), await readVariables(no, 'K', { cache: dir, offline: true, log })];
     assert.deepEqual([read, asked, lines], [[null, null, answer, answer], ['/v1/files/K/variables/local'], ['variables not read: figma /v1/files/K/variables/local: 403 no scope', 'variables not read: none kept']]);
     fs.rmSync(dir, { recursive: true }); }
+  // a colour of another colour and an opacity (developers.figma.com/docs/plugins/api/VariableValue): no alias, and never read as none
+  // covers oracle: var-composed-color
+  { const mixed = (raw) => ({ ...answer, meta: { ...answer.meta, variables: { ...answer.meta.variables, 'V:2': v('V:2', 'Danger', { scopes: ['TEXT_FILL', 'FRAME_FILL'], codeSyntax: { WEB: '--danger' }, valuesByMode: { '1:0': raw, '1:1': { r: 0, g: 0, b: 0, a: 1 } } }) } } }), id = { type: 'VARIABLE_ALIAS', id: 'V:1' };
+    const why = 'value: a colour composed of a colour and an opacity, held by variables\' ids';
+    for (const raw of [{ color: id, opacity: 0.5 }, { color: { r: 1, g: 0, b: 0 }, opacity: id }]) { const x = compareVariables(token({ alias: { Light: {}, Dark: {} } }), mixed(raw)); assert.deepEqual([x.rows, x.skipped[why]], [[], 1]); } }
   // covers oracle: var-easing-timing
   { const x = compareVariables(token({ types: { Red: 'EASING', Danger: 'TIMING' } }), answer); assert.deepEqual([x.rows, x.skipped["types: an easing's or a timing's, REST has no such type"]], [compareVariables(token({}), answer).rows, 2]); }
   assert.deepEqual([compareVariables(token({ scopes: undefined, codeSyntax: undefined }), answer).skipped, compareVariables(token({}), { meta: {} }).checked], [{ 'type: the store keeps none': 2, 'scopes: the store keeps none': 2, 'codeSyntax: the store keeps none': 2 }, 0], 'a store from before a fact was kept is unread, and an empty answer checks nothing');
