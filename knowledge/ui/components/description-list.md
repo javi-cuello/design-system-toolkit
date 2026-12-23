@@ -25,7 +25,7 @@ A description list shows facts about one thing as pairs: a key, such as "Status"
 - [moderate] Its usual home is the detail page of one item. PatternFly finds it "particularly useful in context of detail pages" ([PatternFly](https://www.patternfly.org/components/description-list/design-guidelines)); Cloudscape's examples describe one resource ([Cloudscape](https://cloudscape.design/components/key-value-pairs/)).
 - [moderate] Don't use it for tabular data or a plain list. GOV.UK: "Do not use it for tabular data or a simple list of information or tasks" ([GOV.UK](https://design-system.service.gov.uk/components/summary-list/)). Carbon's structured list, for "terms and definitions" and comparisons, renders a table with column headers ([Carbon structured list](https://carbondesignsystem.com/components/structured-list/usage/); [StructuredList.tsx](https://raw.githubusercontent.com/carbon-design-system/carbon/main/packages/react/src/components/StructuredList/StructuredList.tsx)).
 - [weak] Don't use it for calls to action. Polaris: "Provide information that isn't action-oriented" and do "Not be used to upsell merchants" ([Polaris description list](https://raw.githubusercontent.com/Shopify/polaris/main/polaris.shopify.com/content/components/lists/description-list.mdx)).
-- [weak] Don't show form fields as pairs to make them read-only. Cloudscape: "Don't use key-value pairs to display read-only controls in forms" ([Cloudscape](https://cloudscape.design/components/key-value-pairs/)).
+- [weak] Don't show form fields as pairs to make them read-only. Cloudscape says not to use key-value pairs for read-only controls in forms ([Cloudscape](https://cloudscape.design/components/key-value-pairs/)).
 
 **Anatomy**
 - [strong] A list of rows, each a key and one or more values. GOV.UK names them key, value and row actions ([GOV.UK](https://design-system.service.gov.uk/components/summary-list/)). PatternFly composes `DescriptionListGroup`, `DescriptionListTerm` and `DescriptionListDescription` ([DescriptionList.tsx](https://raw.githubusercontent.com/patternfly/patternfly-react/main/packages/react-core/src/components/DescriptionList/DescriptionList.tsx)). Elastic composes `EuiDescriptionListTitle` and `EuiDescriptionListDescription` ([Elastic description list](https://eui.elastic.co/docs/components/display/description-list/)).
@@ -40,7 +40,7 @@ A description list shows facts about one thing as pairs: a key, such as "Status"
 
 **How**
 - [contested] **The key column's width.** GOV.UK sets the key at 30% and actions at 20% (GOV.UK styles). Polaris sets the term at 25% (Polaris styles). PatternFly takes `termWidth`; Elastic takes `columnWidths` (sources above).
-- [moderate] **Many short pairs flow into columns.** Cloudscape layouts "can have between one and four columns" ([Cloudscape](https://cloudscape.design/components/key-value-pairs/)), fewer below `minColumnWidth`, 150px by default ([interfaces.ts](https://raw.githubusercontent.com/cloudscape-design/components/main/src/key-value-pairs/interfaces.ts)). PatternFly sets columns per breakpoint with `columnModifier`, or `isAutoFit` (DescriptionList.tsx).
+- [moderate] **Many short pairs flow into columns.** Cloudscape layouts run from one to four columns ([Cloudscape](https://cloudscape.design/components/key-value-pairs/)), fewer below `minColumnWidth`, 150px by default ([interfaces.ts](https://raw.githubusercontent.com/cloudscape-design/components/main/src/key-value-pairs/interfaces.ts)). PatternFly sets columns per breakpoint with `columnModifier`, or `isAutoFit` (DescriptionList.tsx).
 - [strong] **The key is weighted, the value plain.** GOV.UK's key is bold and Polaris's term semibold (their styles). The Cloudscape, PatternFly and Elastic kits give only the key a bold or semibold weight (*In Figma*). Elastic's `textStyle` `reverse` "works best for key/value type content" ([Elastic](https://eui.elastic.co/docs/components/display/description-list/)).
 - [moderate] **Rows are ruled.** GOV.UK: "the borders above and below each row help to show which row action is tied to which piece of information" ([GOV.UK](https://design-system.service.gov.uk/components/summary-list/)). Polaris rules each pair too (Polaris styles).
 - [strong] **A compact density** exists: PatternFly `isCompact`, Elastic `compressed`, Polaris `gap` `tight` (sources above). Which density a screen takes is [visual: *Density modes*](../design/visual.md#density-modes).
@@ -73,13 +73,13 @@ A description list shows facts about one thing as pairs: a key, such as "Status"
 - [moderate] Add row actions where the person can change a value from here. GOV.UK adds "row actions", such as Change ([GOV.UK](https://design-system.service.gov.uk/components/summary-list/)). PatternFly offers inline edit on a term ([PatternFly](https://www.patternfly.org/components/description-list/design-guidelines); the PatternFly kit, read 2026-12-22).
 
 **How**
-- [weak] **Show the whole value.** Cloudscape: "Don't collapse or truncate data using ellipses (...) or other characters; always show the full string for both label and value" ([Cloudscape](https://cloudscape.design/components/key-value-pairs/)).
-- [contested] **An empty value.** Cloudscape: "Use hyphen (-) for any empty values" ([Cloudscape](https://cloudscape.design/components/key-value-pairs/)). GOV.UK shows "a link to the appropriate question page in the `value` column" ([GOV.UK](https://design-system.service.gov.uk/components/summary-list/)). The wider choice is [data: *No entry, zero and none*](../patterns/data.md#no-entry-zero-and-none).
-- [weak] **Icons only for status and external links.** Cloudscape: "Acceptable icons are status indicators and the external link icon" ([Cloudscape](https://cloudscape.design/components/key-value-pairs/)).
+- [weak] **Show the whole value.** Cloudscape: never collapse or truncate with ellipses or other characters; show the full label and value ([Cloudscape](https://cloudscape.design/components/key-value-pairs/)).
+- [contested] **An empty value.** Cloudscape: use a hyphen for any empty value ([Cloudscape](https://cloudscape.design/components/key-value-pairs/)). GOV.UK shows "a link to the appropriate question page in the `value` column" ([GOV.UK](https://design-system.service.gov.uk/components/summary-list/)). The wider choice is [data: *No entry, zero and none*](../patterns/data.md#no-entry-zero-and-none).
+- [weak] **Icons only for status and external links.** Cloudscape: the acceptable icons are status indicators and the external link icon ([Cloudscape](https://cloudscape.design/components/key-value-pairs/)).
 - [weak] **One label for a progress bar**, on the key or on the bar, never both ([Cloudscape](https://cloudscape.design/components/key-value-pairs/)).
 - [weak] **Actions get their own column at the row's end.** GOV.UK puts them in a third cell and keeps that cell on rows without actions, so columns align ([template.njk](https://raw.githubusercontent.com/alphagov/govuk-frontend/main/packages/govuk-frontend/src/govuk/components/summary-list/template.njk)).
 - [weak] **Several actions on a row are a list.** GOV.UK renders more than one as a `ul` in the actions cell (template.njk).
-- [moderate] **Keys are short.** Cloudscape: "Keep labels concise, at most 1-3 words" ([Cloudscape](https://cloudscape.design/components/key-value-pairs/)). Polaris: terms "Written in sentence case" ([Polaris](https://raw.githubusercontent.com/Shopify/polaris/main/polaris.shopify.com/content/components/lists/description-list.mdx)). Case is [content: *Capitalisation and punctuation*](../design/content.md#capitalisation-and-punctuation).
+- [moderate] **Keys are short.** Cloudscape: keep labels to at most one to three words ([Cloudscape](https://cloudscape.design/components/key-value-pairs/)). Polaris: terms "Written in sentence case" ([Polaris](https://raw.githubusercontent.com/Shopify/polaris/main/polaris.shopify.com/content/components/lists/description-list.mdx)). Case is [content: *Capitalisation and punctuation*](../design/content.md#capitalisation-and-punctuation).
 
 **Cases**
 - A long resource ID is cut short with an ellipsis → show it whole, wrapped, with an inline copy button, as Cloudscape does.
@@ -106,7 +106,7 @@ A description list shows facts about one thing as pairs: a key, such as "Status"
 ## Help on a key
 
 **Use when / don't use**
-- [moderate] Add help when a key needs more than its few words. Cloudscape: "If the label isn't sufficiently describable in a single line", add an info link to the help panel ([Cloudscape](https://cloudscape.design/components/key-value-pairs/)). PatternFly adds "popovers indicated by a dotted underline on the label" ([PatternFly](https://www.patternfly.org/components/description-list/design-guidelines)).
+- [moderate] Add help when a key needs more than its few words. Cloudscape: when a label cannot be described well in a single line, add an info link to the help panel ([Cloudscape](https://cloudscape.design/components/key-value-pairs/)). PatternFly adds "popovers indicated by a dotted underline on the label" ([PatternFly](https://www.patternfly.org/components/description-list/design-guidelines)).
 - [weak] PatternFly prefers the underline where many keys have help, since "a blue link or icon would clutter the page" ([PatternFly](https://www.patternfly.org/components/description-list/design-guidelines)).
 
 **How**
@@ -120,7 +120,7 @@ A description list shows facts about one thing as pairs: a key, such as "Status"
 **Accessibility**
 - [required] 4.1.2 Name, Role, Value: the help control is a named button that exposes whether it is open.
 - [required] 2.1.1 Keyboard: it opens from the keyboard. PatternFly's control is a `span` with `role="button"` and its own key handling ([DescriptionListTermHelpTextButton.tsx](https://raw.githubusercontent.com/patternfly/patternfly-react/main/packages/react-core/src/components/DescriptionList/DescriptionListTermHelpTextButton.tsx)); a native `button` has both built in.
-- [required] 2.5.8 Target Size (Minimum): an inline help control is 24 by 24 px or spaced. Cloudscape pads its info link "to meet minimum click target requirements" ([Cloudscape](https://cloudscape.design/components/key-value-pairs/)).
+- [required] 2.5.8 Target Size (Minimum): an inline help control is 24 by 24 px or spaced. Cloudscape pads its info link to meet minimum click target requirements ([Cloudscape](https://cloudscape.design/components/key-value-pairs/)).
 
 **Build**
 - [required] A native `button` in the `dt` opens a [popover](popover.md) (code-standard rule 8; [accessibility: *Tooltips and toggletips*](../../code/accessibility.md#tooltips-and-toggletips)).
@@ -135,7 +135,7 @@ A description list shows facts about one thing as pairs: a key, such as "Status"
 ## Groups and headings
 
 **Use when / don't use**
-- [moderate] Split a long set into titled groups. GOV.UK: with several lists, "you can add structure by using headings or summary cards" ([GOV.UK](https://design-system.service.gov.uk/components/summary-list/)). Cloudscape: "Place a title above groupings of similar key-value pairs" ([Cloudscape](https://cloudscape.design/components/key-value-pairs/)).
+- [moderate] Split a long set into titled groups. GOV.UK: with several lists, "you can add structure by using headings or summary cards" ([GOV.UK](https://design-system.service.gov.uk/components/summary-list/)). Cloudscape: place a title above groupings of similar key-value pairs ([Cloudscape](https://cloudscape.design/components/key-value-pairs/)).
 - [weak] Summary cards suit several lists about things of one kind, such as people ([GOV.UK](https://design-system.service.gov.uk/components/summary-list/); [card: *When a card earns its box*](card.md#when-a-card-earns-its-box)).
 
 **How**
