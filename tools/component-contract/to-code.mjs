@@ -865,6 +865,14 @@ function reordered(c) {
    child of the box says its place by z-index (drawn), the box isolated. Compared per variant, as beforeOf; a ring the
    markup holds no element for, and a box inside a placed component or a slot, aside. `mains` as drawn's. */
 const RESTACKED = new WeakMap();
+const SCROLLS = /^(HORIZONTAL|VERTICAL|BOTH)$/;
+// (the box a sticky part at `id`'s place is caught by: the nearest that is a scroll container, where it clips and does not
+// scroll, and one further out does; null where the nearest scrolls, or none does)
+const caughtBy = (a, id) => {
+  const held = []; for (let up = id; up && a[up] && !held.includes(up); up = a[up].parent) held.push(up);
+  const scrolls = (k) => SCROLLS.test(a[k].overflowDirection || ''), near = held.find((k) => scrolls(k) || a[k].overflow === 'hidden');
+  return near && !scrolls(near) && held.some(scrolls) ? near : null;
+};
 export function restacked(c, t = HOUSE, mains = NO_MAINS) {
   if (!RESTACKED.has(c)) RESTACKED.set(c, new Map());
   // (per set of mains and per settings: the declarations that lift a child are written under them, namesFor)
@@ -951,11 +959,12 @@ export function restacked(c, t = HOUSE, mains = NO_MAINS) {
         const spills = (p) => spillingParts({ p }, tree).length > 0;
         // (a spill crosses a sibling only where there is one: a box of one child is not restacked by it, as from-code's
         // stackLikeDesign takes a box of one child as apart)
+        // (a sticky part moves over its siblings as the frame scrolls, and paints with the positioned ones: liftsAlone)
         // (a box of two or more the design stacks first on top is restacked though they cannot meet: its children's
         // z-index is the one way the code says the stacking, so the reading reads it rather than take it from the design,
         // rules.mjs stackedFirst; two or more in any form, as two layers that each add one draw both at once, eval.mjs
         // lone's count; a box of one has no order to say it by)
-        if (!(L.firstOnTop && (here.length > 1 || list.filter((p) => !p.ring).length > 1)) && !here.some((p) => outOf(asAt(p)) || (here.length > 1 && spills(p)))) continue;
+        if (!(L.firstOnTop && (here.length > 1 || list.filter((p) => !p.ring).length > 1)) && !here.some((p) => outOf(asAt(p)) || (here.length > 1 && (asAt(p).position === 'sticky' || spills(p))))) continue;
         const at = (p) => (W ? W[p.id].order ?? 0 : set[`${p.id}.order`] ?? (add[p.id] || {}).order ?? orderAt(p) ?? (alsoHere(p) ? V[p.id].order : undefined) ?? p.e.order ?? 0);
         // (it holds a part out of the flow here, not a ring: positioned, its containing block)
         // (in a copy read whole, what that combination draws: a part another variant adds there too)
@@ -978,7 +987,10 @@ export function restacked(c, t = HOUSE, mains = NO_MAINS) {
         const paints = (unknown) => siblingOrder([...here].sort((x, y) => dom.get(x.id) - dom.get(y.id)).map((p) => { const out = outOf(asAt(p)) || spills(p), l = lift.get(p.id) ?? unknown; return { id: p.id, cssOrder: out ? 0 : at(p), stack: { ...(out && { out: true }), ...(l && { lifted: true }) } }; })).map((e) => e.id).join();
         // (and a box stacked first on top, though the browser paints them so already: its z-index is the one way a
         // reading tells which way the design numbers them, rules.mjs stackedFirst)
-        if (L.firstOnTop || paints(true) !== want || paints(false) !== want) { boxes.add(box); grew = true; break; }
+        // (and a sticky part under a later layer of the flow that nothing lifts: Figma scrolls that layer in front of it
+        // (https://help.figma.com/hc/en-us/articles/360039818734), the browser behind; siblingOrder tells a flow's layout alone)
+        const byOrder = L.firstOnTop ? [] : ranked, stuck = byOrder.some((p, i) => asAt(p).position === 'sticky' && byOrder.slice(i + 1).some((q) => !outOf(asAt(q)) && lift.get(q.id) !== true));
+        if (L.firstOnTop || stuck || paints(true) !== want || paints(false) !== want) { boxes.add(box); grew = true; break; }
       }
     }
     }
@@ -2318,7 +2330,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       return +Math.max(content + ends[0] + ends[1], p[k === 'width' ? 'minWidth' : 'minHeight'] ?? 0).toFixed(2);
     };
     // (and the border its stroke draws, which a share of it is measured inside: css.mjs borderBox)
-    const box = parent ? { width: sizeOf(e.parent, 'width'), height: sizeOf(e.parent, 'height'), border: borderBox(parent), scrolls: !!parent.overflowDirection } : null;
+    const box = parent ? { width: sizeOf(e.parent, 'width'), height: sizeOf(e.parent, 'height'), border: borderBox(parent), scrolls: SCROLLS.test(parent.overflowDirection || ''), caught: e.position === 'sticky' ? caughtBy(a, e.parent) : null } : null;
     // in a box whose gap is below 0 in any combination, every child says its pull back in every one: the gap after
     // the first in the flow, 0 for the first and for a placed part, 0 where the gap is not below 0 (a variant's own
     // value, never an unset that would leave the base's)

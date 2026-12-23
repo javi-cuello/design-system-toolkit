@@ -668,8 +668,12 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   const position = take('position'), cons = take('constraints'), unplaced = take('placeUnrecorded'), at = take('absolute'), out = position === 'fixed' ? 'fixed' : 'absolute';
   // (a part placed at a point here no tree records in its variant's frame, derive's placeUnrecorded: out of the flow, at
   // no inset, and said, never a point guessed)
-  // (sticky stays in the flow; it sticks at an inset, which no field of the contract holds: said)
-  if (position === 'sticky') { put('position', 'sticky'); lack('position', 'sticky, the inset it sticks at not recorded'); if (at) unread.push('absolute (a point on a part that is in the flow)'); }
+  // (sticky stays in the flow and sticks at the top edge, the one place Figma's does, "Sticky (stops at top edge)", in a
+  // frame that scrolls vertically (https://help.figma.com/hc/en-us/articles/360039818734): CSS's top inset of 0, held
+  // to its parent's box as Figma's is, and never moved on a side left auto (css-position-3 §3.4,
+  // https://www.w3.org/TR/css-position-3/#stickypos-insets). It is held to the nearest scroll container, which a box that
+  // clips by `hidden` is too (css-overflow-3 §3, https://www.w3.org/TR/css-overflow-3/#overflow-properties): said there)
+  if (position === 'sticky') { put('position', 'sticky'); put('inset-block-start', '0'); if (box && box.caught) unread.push(`position (sticky inside ${box.caught}, which clips and does not scroll: CSS sticks it to that box, not to the frame that scrolls)`); if (at) unread.push('absolute (a point on a part that is in the flow)'); }
   else if (unplaced) { put('position', out); lack('absolute', 'placeUnrecorded: no tree records its point here, so no inset is written'); }
   // (out of the flow with neither constraints nor a point recorded: out of the flow at no inset, and said, never centred
   // as a guess; no-guess row 91)
@@ -677,8 +681,11 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   else if (leavesFlow(position) || at) {
     put('position', out);
     // (Figma holds a fixed child to the frame that scrolls (@figma/plugin-typings, numberOfFixedChildren), CSS to the
-    // viewport (css-position-3 §2.1): the same place only where that frame is the page, which no contract says)
-    if (position === 'fixed' && box && box.scrolls) unread.push('position (fixed in a frame that scrolls: CSS fixes it to the viewport, not to that frame)');
+    // viewport (css-position-3 §2.1): the same place only where that frame is the page, which no contract says. Figma fixes
+    // no part in an auto layout's flow (https://help.figma.com/hc/en-us/articles/360039818734), and sticky takes up room in
+    // it, so neither sticky nor an absolute part, which scrolls with the box it is placed in (css-overflow-3 §2.2,
+    // https://www.w3.org/TR/css-overflow-3/#scrollable), stays put: only an absolute part beside the scroller does)
+    if (position === 'fixed' && box && box.scrolls) unread.push('position (fixed in a frame that scrolls: CSS fixes it to the viewport, not to that frame; it stays put there only as an absolute part of a positioned box around the scroller, which this markup does not hold)');
     // with no constraints recorded, pinned at its point: the walk leaves out MIN on both axes, Figma's default, and records
     // any other (snapshot plugin code.js, `constraints`, 0.61.0 on), so none recorded is MIN/MIN stated by omission
     const c = cons || { horizontal: 'min', vertical: 'min' };

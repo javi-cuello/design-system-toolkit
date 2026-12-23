@@ -4192,7 +4192,7 @@ for (const [id, mode, css] of [
     && read({ position: 'fixed', ...pin }, { box: { width: 90, height: 90, border: { start: 2, end: 2, top: 2, bottom: 2 } } }).v['inset-inline-start'] === '0.5rem', JSON.stringify(fixed));
   const sticky = read({ position: 'sticky' }, { anchors: true, flow: true });
   // covers to-code: css-sticky
-  ok('a sticky part is position: sticky, never relative or absolute, the inset it sticks at said as not recorded', sticky.v.position === 'sticky' && sticky.gaps.join() === 'position', JSON.stringify(sticky));
+  ok('a sticky part is position: sticky at the top edge, where Figma\'s stops, never relative or absolute, and nothing is said', is(sticky, { position: 'sticky', 'inset-block-start': '0' }) && !sticky.gaps.length && clean(sticky), JSON.stringify(sticky));
   const line = (o, at) => read({ border: { color: '#ff0000', width: 4, inLayout: true, ...o } }, at), styles = ['double', 'groove', 'ridge', 'inset', 'outset'];
   const ring = line({ borderStyle: 'double', inLayout: false }), around = line({ borderStyle: 'ridge', align: 'outside', inLayout: false });
   // covers to-code: css-border-style
@@ -4281,7 +4281,13 @@ for (const [id, mode, css] of [
   const said = (o) => /fixed in a frame that scrolls/.test(held(o).css);
   const thing = { contract: 1, component: 'Item', folder: 'item', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 20, height: 20 } } };
   const placed = (o) => { const c = { contract: 1, component: 'Hold', folder: 'hold', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 90, height: 90 }, it: { kind: 'instance', parent: 'root', order: 0, component: 'Item', width: 40, height: 40, ...o } } }; return sheetAndGaps(c, 'hold', { mains: (n) => (n === 'Item' ? thing : null), library: { Item: thing, Hold: c } }).css; };
-  ok('a part fixed in a frame that scrolls says CSS fixes it to the viewport; in one that does not, nothing', said({ overflowDirection: 'VERTICAL' }) && !said({}), JSON.stringify(held({ overflowDirection: 'VERTICAL' })));
+  ok('a part fixed in a frame that scrolls says CSS fixes it to the viewport, and the box around the scroller it needs; in one that does not, or says NONE, nothing', said({ overflowDirection: 'VERTICAL' }) && /positioned box around the scroller, which this markup does not hold/.test(held({ overflowDirection: 'VERTICAL' }).css) && !said({}) && !said({ overflowDirection: 'NONE' }), JSON.stringify(held({ overflowDirection: 'VERTICAL' })));
+  // a sticky part paints as a positioned one, over the flow (CSS 2 Appendix E), where the design scrolls the layers above it in front
+  const list = (bar, row, mid = {}) => sheetAndGaps({ contract: 1, component: 'List', props: {}, anatomy: { root: { kind: 'container', width: 90, height: 90, overflow: 'hidden', overflowDirection: 'VERTICAL', layout: lay('column', 4) }, in: { kind: 'container', parent: 'root', order: 0, layout: lay('column', 4), ...mid }, bar: { ...kid(bar), parent: 'in', position: 'sticky' }, row: { ...kid(row), parent: 'in' } }, variants: [] }, 'list').css;
+  const z = (css) => ['bar', 'row'].map((k) => ((css.match(new RegExp(`__${k} \\{[^}]*?z-index: (\\d+)`)) || [])[1])), under = z(list(0, 1)), over = z(list(1, 0));
+  ok('a sticky part under a later layer says both places by z-index, so that layer scrolls in front as designed; one drawn last says none', +under[0] < +under[1] && over.every((v) => v === undefined), list(0, 1));
+  const caught = (mid) => /sticky inside in, which clips and does not scroll/.test(list(1, 0, mid));
+  ok('a sticky part under a box that clips and does not scroll is said by that box, as CSS sticks it there; under none, nothing', caught({ overflow: 'hidden' }) && !caught({}) && !caught({ overflow: 'hidden', overflowDirection: 'VERTICAL' }), list(1, 0, { overflow: 'hidden' }));
   // covers to-code: css-anchor
   ok('a part\'s anchor is written as the contract holds it, a plain part and a placed component alike; none, nothing', read({ position: 'absolute', positionAnchor: '--menu-button' }).v['position-anchor'] === '--menu-button' && !/positionAnchor/.test(read({ position: 'absolute', positionAnchor: '--menu-button' }).unread) && !('position-anchor' in read({}).v)
     && /\.hold__it[^}]*position-anchor: --menu-button;/.test(placed({ positionAnchor: '--menu-button' })), placed({ positionAnchor: '--menu-button' }));
