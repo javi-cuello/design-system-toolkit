@@ -50,6 +50,7 @@ It reads the project's stored Figma snapshot, its mappings and its rendered page
 | `pair.mjs` | pairs rendered elements with the design by rule |
 | `project.mjs` | loads a project as the engine sees it |
 | `adapt.mjs` | turns Figma into expected values |
+| `adapt-keys.mjs` | what the adapter does with each key a stored layer carries |
 | `layers.mjs` | finds the layer a mapped path names |
 | `probe.mjs` | reads values off a rendered element |
 | `hosts.mjs` | puts a page on screen |
