@@ -465,12 +465,15 @@ function keyedTwins(o) {
   return { ...rest, props, ...(Object.keys(swaps).length && { swaps }) };
 }
 /* Two properties of one label on an instance, whose values a contract says as a gap and never in `with` (derive's twinsOf): out
-   of Figma's side where the gap says these very values, by name; where it says others, or none, they stay, a row. */
-function twinsSaid(t, contract, id, a) {
-  const said = new Set((((contract.unstated || {}).gaps) || []).filter((g) => g.kind === 'twin-props').map((g) => g.at)), all = Object.entries(a.with || {}), keys = a.withKeys || {};
+   of Figma's side where the gap says these very values, by name; where it says others, or none, they stay, a row. `by`: the
+   contracts that may say it, each with the layer's part in it, the host's first and then each main's around the layer,
+   outermost first: the first with a gap of that label is the one held to, as an outer one's word stands over an inner's. */
+function twinsSaid(t, by, a) {
+  const gaps = by.map(([c, id]) => [id, (((c.unstated || {}).gaps) || []).filter((g) => g.kind === 'twin-props').map((g) => g.at)]), all = Object.entries(a.with || {}), keys = a.withKeys || {};
   for (const label of new Set(all.map(([k]) => bare(k)))) {
     const held = all.filter(([k]) => bare(k) === label);
-    if (held.length < 2 || !said.has(`${id} ${twinWords(held.map(([k, v]) => [k, v === SLOTTED ? undefined : v, typeof keys[k] === 'string' ? keys[k] : null]))}`)) continue;
+    const [id, said] = gaps.find(([part, at]) => at.some((x) => x.startsWith(`${part} #${label}#`))) || [];
+    if (held.length < 2 || !said || !said.includes(`${id} ${twinWords(held.map(([k, v]) => [k, v === SLOTTED ? undefined : v, typeof keys[k] === 'string' ? keys[k] : null]))}`)) continue;
     for (const f of ['with', 'withKeys']) if (a[f]) { a[f] = Object.fromEntries(Object.entries(a[f]).filter(([k]) => bare(k) !== label)); if (!Object.keys(a[f]).length) delete a[f]; }
     t.skip('two properties of one name, both values the contract\'s gap');
   }
@@ -1640,7 +1643,7 @@ export function compareContract(component, rawNode, contract, ctx) {
         }
         return o;
       };
-      x = { byNode: new Map([...found].map(([id, n]) => [n, id])), part, turned: turnedParts(main), flat: mflat, met, short };
+      x = { main, byNode: new Map([...found].map(([id, n]) => [n, id])), part, turned: turnedParts(main), flat: mflat, met, short };
     }
     expansions.set(inst, x);
     return x;
@@ -1674,7 +1677,7 @@ export function compareContract(component, rawNode, contract, ctx) {
     // (`away`: every main without a contract is another library's or one of this library's icons, which say what is
     // inside them; the layer's own fields stay rows where an instance overrides it, as does a placed instance's place)
     const mainSays = (n) => {
-      const said = [];
+      const said = [], by = [];
       let whole = true, inner = false, geo = null, why = null, plain = false, self = false, inside = false, selfSaid = false;
       for (let q = n; q && q !== v; q = parentOf.get(q)) {
         if (q.type !== 'INSTANCE') continue;
@@ -1684,7 +1687,7 @@ export function compareContract(component, rawNode, contract, ctx) {
         // (a layer no recorded id names, beside a part of the main's no layer is: which it is is not said)
         if (!x.met.has(n)) { let up = parentOf.get(n); while (up && !x.met.has(up)) up = parentOf.get(up); if (up && x.short.has(x.met.get(up)) && !broughtIn(q, x, up, n)) return { unspelt: NO_ID }; }
         // an instance's own size is its placement's (fill, hug, a fixed width, or its place where stretched), never its main's root's
-        if (x.byNode.has(n)) { const o = x.part(x.byNode.get(n)); if (q === n) { delete o.width; delete o.height; selfSaid = true; } if (!said.length) { inner = x.turned.has(x.byNode.get(n)); if (q !== n) geo = { q, x }; } said.push(o); }
+        if (x.byNode.has(n)) { by.unshift([x.main, x.byNode.get(n)]); const o = x.part(x.byNode.get(n)); if (q === n) { delete o.width; delete o.height; selfSaid = true; } if (!said.length) { inner = x.turned.has(x.byNode.get(n)); if (q !== n) geo = { q, x }; } said.push(o); }
       }
       // (an outer main's part swapped to another component states the swapped-out one's styling: where the instance's
       // own main says its root, that styling is the target's, its own main's word, never the outer's)
@@ -1696,7 +1699,7 @@ export function compareContract(component, rawNode, contract, ctx) {
       const away = why && !plain ? { why, self: self && !inside, inside, overridden: overriddenHere(n), shown: shownHere(n) } : null;
       // (an outer one stating the instance's props states its swaps' keys with them, derive's `with` and `withKeys` of one
       // layer: the inner one's keys are those of the component it took out)
-      return { said: said.length ? said.reduce((m, o) => { const { withKeys, ...rest } = m; return { ...(o.with ? rest : m), ...o }; }, {}) : null, whole, turned: inner, geo, away };
+      return { said: said.length ? said.reduce((m, o) => { const { withKeys, ...rest } = m; return { ...(o.with ? rest : m), ...o }; }, {}) : null, whole, turned: inner, geo, away, by };
     };
     // the fields any instance around a layer (itself included) lists as overridden on it, in REST's names
     const shownHere = (n) => { for (let q = n; q && q !== v; q = parentOf.get(q)) if (q.type === 'INSTANCE' && (q.overrides || []).some((o) => o.id === n.id && (o.overriddenFields || []).includes('visible'))) return true; return false; };
@@ -1757,7 +1760,7 @@ export function compareContract(component, rawNode, contract, ctx) {
       const turnedHere = turned.has(id) || (!!says && says.turned && !('width' in part) && !('height' in part));
       // (a layer inside a placed instance names its component's properties, never this one's unless by this one's key: refId)
       const a = partAt(n, n === v ? null : parent, ownProps(n), n === v ? null : frameOf(n), { turned: turnedHere });
-      twinsSaid(t, contract, id, a);
+      twinsSaid(t, [[contract, id], ...((says && says.by) || [])], a);
       unheld(t, 'contract', part);
       let b = partOurs(part);
       // an instance, and a layer inside one, says what differs from its component (derive's ownStyling): what it leaves
@@ -1777,7 +1780,7 @@ export function compareContract(component, rawNode, contract, ctx) {
     }
     // a layer Figma draws that no part is: inside an instance whose main's contract says it, held to that; else a row
     for (const { path: p, node } of untaken(v, taken, ctx.walk)) {
-      const { said, whole, unspelt, turned: mainTurned, geo, away } = inInstance(node) ? mainSays(node) : { said: null, whole: true };
+      const { said, whole, unspelt, turned: mainTurned, geo, away, by } = inInstance(node) ? mainSays(node) : { said: null, whole: true };
       if (unspelt) { t.skip(unspelt); continue; }
       // (a walk that recorded no id says of no layer that no part is it)
       if (!recordedIds) { t.skip(NO_ID); continue; }
@@ -1785,6 +1788,7 @@ export function compareContract(component, rawNode, contract, ctx) {
       if (!said) { if (whole) t.differ(v.name, p, 'part', 'present', 'missing'); else t.differ(v.name, p, 'not stated', 'present', undefined); continue; }
       t.check(v.name, p, 'part', true, true);
       const a = partAt(node, parentOf.get(node) || null, ownProps(node), frameOf(node), { turned: !!mainTurned });
+      twinsSaid(t, by, a);
       if (!whole) { if (away) aside(v.name, p, a, said, away); else unstated(v.name, p, a, said); }
       fields(v.name, p, node, a, said, {}, constrained(node, parentOf.get(node), geo, {}), parentOf.get(node));
     }

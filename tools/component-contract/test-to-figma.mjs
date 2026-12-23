@@ -97,6 +97,12 @@ const chip = plan(chipContract, {});
 { const { fakeFigma, runOffline } = await import('./offline-figma.mjs'), f = fakeFigma(), r = await runOffline(pluginCode(chipContract, {}), f), set = f.nodes.find((n) => n.type === 'COMPONENT_SET');
   const made = Object.keys(set.componentPropertyDefinitions).map((k) => k.split('#')[0]);
   ok('the properties are made in the contract\'s order', JSON.stringify(chip.order) === '["showIcon","icon","label","state"]' && !r.error && made.indexOf('Show icon') >= 0 && made.indexOf('Show icon') < made.indexOf('Label'), JSON.stringify([r.error, made])); }
+// two properties of one name on a placed instance: the contract states neither and says both in its gap (derive's twin-props), so the drawing sets
+// neither and says so to whoever reads its answer
+{ const { fakeFigma, runOffline } = await import('./offline-figma.mjs'), at = 'mark #Tint#7:0=Go, Tint#7:1=false';
+  const said = async (gaps) => { const f = fakeFigma(), r = await runOffline(pluginCode({ ...chipContract, unstated: { gaps, assisted: {} } }, {}), f); return [r.error || null, ((r.unstated || {}).gaps || []).filter((g) => /Tint#/.test(g.why))]; };
+  const got = [await said([{ at, kind: 'twin-props', why: 'w' }]), await said([{ at, kind: 'other', why: 'w' }])];
+  ok('a drawing says the two properties of one name it sets neither of, by key and value, and another gap of the contract\'s is not said as that', isDeepStrictEqual(got, [[null, [{ at: 'mark', kind: 'undrawn', why: `${at} (properties of one name, which the contract states as a gap: none of them set)` }]], [null, []]]), JSON.stringify(got)); }
 // two props of one Figma name (Title the boolean, Title the words, keyed title and title_2): two properties, each layer
 // linked to its own by key, and the drawing makes, keys and links them by key, never by the name they share
 const twin = plan({ contract: 1, component: 'card', props: { title: { type: 'boolean', default: true, figma: 'Title', shows: ['heading'] }, title_2: { type: 'string', default: 'Title', figma: 'Title' } },
