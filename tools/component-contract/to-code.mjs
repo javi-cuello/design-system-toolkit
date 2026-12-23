@@ -40,7 +40,7 @@ import { createRequire } from 'node:module';
 import { officials, homeIn } from './official.mjs';
 import { expand, drawLayers, stacked, variantDefaults, kebab, camel, placedOf as heldBy, contractLibrary, openForeign, foreignOpened, swapsOf, placedGlyphIn, defaultGlyphIn } from './layers.mjs';
 import { declarations, holds, rem, borderBox, fractional, outlineOf, strokeWidths, strokeChannel } from './css.mjs';
-import { blendToCss, CENTRE_SHIFT, INLINE_SIGNS, vectorAsSvg, belowZero, splitsParagraphs, heldOpacity, heldGlyph, bareGlyph, glyphOnly, rawColour, siblingOrder, liftsAlone, clipsOverflow, spillingParts, CLEARED, UNCLIPPED, hookName, sameDecl } from './rules.mjs';
+import { blendToCss, CENTRE_SHIFT, INLINE_SIGNS, vectorAsSvg, belowZero, splitsParagraphs, heldOpacity, heldGlyph, bareGlyph, glyphOnly, rawColour, siblingOrder, liftsAlone, clipsOverflow, spillingParts, CLEARED, UNCLIPPED, hookName, sameDecl, maskCuts } from './rules.mjs';
 const { atProps, propsAt, asPlaced, placedMatch, placedAs, ownGlyphOf, OWN } = createRequire(import.meta.url)('./derive.cjs');
 const { folderOf } = createRequire(import.meta.url)('../snapshot/store.cjs');
 import { cssName, tokenProperty } from '../tokens/names.mjs';
@@ -2339,6 +2339,9 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     let asked;
     const { decls, unread, unstated, rooms, before, after } = declarations(e, asked = { pseudo: !slotted && !(e.kind === 'instance' && !unheld), vector: vectorSvgOf(c, id, t), root: id === 'root', paragraphs: paragraphed(c, id, t), holds: holds(e.kind) || unheld, row: !parent || (parent.layout || {}).direction !== 'column', wrap: !!(parent && parent.layout && parent.layout.wrap), flow: !!(parent && parent.layout && parent.layout.direction), grid: !!(parent && parent.layout && parent.layout.direction === 'grid'), anchors, box, pull, inset, words: wordsOf(c, e) }, namesFor(t));
     const kept = (e.kind === 'instance' && !unheld) || slotted ? decls.filter(([p]) => PLACED.test(p)) : decls;
+    // a mask of its frame: the parts after it cut to its shape, the mask itself not painted (rules.mjs maskCuts)
+    const cut = parent && maskCuts(a, e.parent)[id];
+    if (cut) { if (cut.why || cut.drawn) for (const f of ['mask', 'maskType']) if (unread.includes(f)) unread.splice(unread.indexOf(f), 1); if (cut.why) unread.push(`mask (${cut.why})`); if (cut.decl) kept.push(cut.decl); }
     // a field this combination changes whose value the contract does not record leaves the defaults' standing, never unset
     // (`stands`, as on a placed instance): what the part draws with that field at the defaults and not without it
     if (unstated && kept === decls) {

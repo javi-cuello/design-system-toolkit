@@ -4118,4 +4118,13 @@ for (const [id, mode, css] of [
   // covers to-code: css-overflow-scroll
   ok('a frame that scrolls is overflow auto on its axis, the other cut; one open on the other axis is said', across.v.overflow === 'auto hidden' && down.v.overflow === 'hidden auto' && both.v.overflow === 'auto' && still.v.overflow === 'hidden'
     && ![across, down, both, still].some((d) => d.unread.length) && open.v.overflow === 'hidden auto' && /^overflow \(open on the axis/.test(open.unread.join()), JSON.stringify([across, down, both, open, still])); }
+// a mask: the parts after it cut to its outline, each in its own box; what no clip-path states is said on the mask
+{ const { sheetAndGaps } = await import('./to-code.mjs');
+  const pin = (x, y, width, height, o) => ({ kind: 'container', parent: 'root', width, height, position: 'absolute', constraints: { horizontal: 'min', vertical: 'min' }, absolute: { x, y }, background: 'C/line', ...o });
+  const css = (m, photo) => sheetAndGaps({ contract: 1, component: 'Pic', folder: 'pic', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 40, height: 40 }, under: pin(0, 0, 40, 40), shade: pin(10, 5, 20, 20, { mask: true, maskType: 'VECTOR', ...m }), photo: pin(0, 0, 40, 30, photo) } }, 'pic', { naming: { kind: 'class', prefix: 'ds-', part: '__' } }).css;
+  const square = css({ radius: 4 }), round = css({ shape: 'ellipse' }), others = [css({ maskType: 'ALPHA' }), css({ maskType: undefined }), css({}, { width: 'C/w' })];
+  // covers to-code: mask
+  ok('a mask cuts the parts after it to its outline and paints nothing; one no clip states is said with the parts it cuts, and cuts none',
+    has(square, '.ds-pic > .ds-pic__photo', { 'clip-path': 'inset(5px 10px 5px 10px round 4px)' }) && has(square, '.ds-pic > .ds-pic__shade', { visibility: 'hidden' }) && !/mask/.test(square) && (square.match(/clip-path/g) || []).length === 1
+    && has(round, '.ds-pic > .ds-pic__photo', { 'clip-path': 'ellipse(10px 10px at 20px 15px)' }) && others.every((c) => !/clip-path:|visibility:/.test(c) && /mask \(it cuts photo: /.test(c)), [square, ...others].join('\n')); }
 console.log(`${n} passed`);

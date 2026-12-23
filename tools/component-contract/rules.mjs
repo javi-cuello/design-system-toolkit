@@ -755,6 +755,28 @@ export function unroundPaths(paths) {
   return { paths: out, vertexRadii: radii };
 }
 
+/* A frame's mask as CSS holds it: Figma's cuts the parts after it in their frame (@figma/plugin-typings, isMask), which no CSS
+   property does, so each of those is cut to the mask's shape by its own clip-path, in its own box, and the mask paints nothing
+   (visibility). Only a VECTOR mask, whose outline alone cuts, on a rectangle or an ellipse, and only parts whose places and
+   sizes are numbers, turned none; any other is said on the mask, and then no part is cut, never some of them.
+   { <part>: { decl, drawn } | { why } } for the parts of `pid` in one combination `A`. Tested by test-to-code.mjs. */
+export function maskCuts(A, pid) {
+  const kids = Object.entries(A).filter(([, x]) => x && x.parent === pid), at = kids.findIndex(([, x]) => x.mask);
+  if (at < 0) return {};
+  const [id, m] = kids[at], after = kids.slice(at + 1), n = (x) => `${+x.toFixed(2)}px`;
+  const placed = (x) => x.absolute && [x.absolute.x, x.absolute.y, x.width, x.height].every((v) => typeof v === 'number') && !x.rotation && !x.flip;
+  const said = (why) => ({ [id]: { why: `it cuts ${after.map(([k]) => k).join(', ') || 'nothing'}: ${why}` } });
+  if (!after.length) return said('no part comes after it');
+  if (kids.filter(([, x]) => x.mask).length > 1) return said('several masks in one frame, whose reach no source states');
+  if (m.maskType !== 'VECTOR') return said(m.maskType ? `an ${m.maskType} mask cuts by what it paints, not its outline` : 'its kind is not recorded');
+  if (m.paths || !placed(m) || !(m.shape === 'ellipse' || m.radius === undefined || typeof m.radius === 'number')) return said('no outline in numbers a clip-path of another part can state');
+  const off = after.filter(([, x]) => !placed(x) || x.paths || x.kind === 'instance');
+  if (off.length) return said(`${off.map(([k]) => k).join(', ')} has no place and size in numbers, or a clip of its own`);
+  const clip = (x) => { const l = m.absolute.x - x.absolute.x, t = m.absolute.y - x.absolute.y;
+    return m.shape === 'ellipse' ? `ellipse(${n(m.width / 2)} ${n(m.height / 2)} at ${n(l + m.width / 2)} ${n(t + m.height / 2)})`
+      : `inset(${[t, x.width - l - m.width, x.height - t - m.height, l].map(n).join(' ')}${m.radius ? ` round ${n(m.radius)}` : ''})`; };
+  return { [id]: { decl: ['visibility', 'hidden'], drawn: true }, ...Object.fromEntries(after.map(([k, x]) => [k, { decl: ['clip-path', clip(x)] }])) };
+}
 
 // (to six decimals of a percent, so a share of a parent read back (from-code shareOf) is the design's six-decimal length
 // to within a millionth of a pixel at any size a component reaches: four moved one across the half hundredth a reading rounds at)
