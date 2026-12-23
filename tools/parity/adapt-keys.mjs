@@ -174,7 +174,7 @@ export const SPEC_KEYS = {
   actions: why('carried', 'what a reaction does, inside reactions'),
   styledTextSegments: rule('a text of several styles is said with how many runs it has'),
   fontWeight: why('carried', 'a text with no style\'s weight, as fontSize'),
-  variationSettings: why('carried', 'a text\'s variable font axes by tag, null where Figma states no value (snapshot 0.148.0 on), for the component contract, which holds them in its typography; parity compares none of them yet'),
+  variationSettings: rule('font-variation-settings: each axis against what the page sets it to, by that property or by font-weight, font-stretch or font-style; one with no stated value (null) is said'),
   scaleMode: rule('-image-fit: background-size and background-repeat, or an img\'s object-fit'),
   imageTransform: rule('-image-fit: a crop\'s background-size and background-position'),
   scalingFactor: rule('-image-fit: that a tile repeats; its size, a share of the image\'s own which the snapshot does not record, is named unread in the assertion'),

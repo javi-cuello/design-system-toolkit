@@ -222,6 +222,22 @@ export const KINDS = {
 
   text: { compare: (e, a) => String(e) === String(a) },
 
+  // A variable font's axes: what font-variation-settings sets, else what the property that sets each one gives
+  // (https://www.w3.org/TR/css-fonts-4/#feature-variation-precedence: font-weight wght, font-stretch wdth, font-style
+  // slnt and ital, a slant of the opposite sign); an axis the page sets neither way is no match. Read as the 32-bit
+  // number a font holds, so 0.1 written two ways is one value.
+  axes: {
+    reads: ['font-variation-settings', 'font-weight', 'font-stretch', 'font-style'],
+    read: ({ record: r }) => {
+      const turn = /^oblique(?:\s+(-?[\d.]+)deg)?$/.exec(r['font-style'] || ''), num = (v) => (Number.isFinite(parseFloat(v)) ? { v: parseFloat(v) } : null);
+      const by = { wght: num(r['font-weight']), wdth: num(r['font-stretch']), slnt: r['font-style'] === 'normal' ? { v: 0 } : turn && turn[1] ? { v: -turn[1] } : null, ital: r['font-style'] === 'normal' || turn ? { v: 0 } : r['font-style'] === 'italic' ? { v: 1 } : null };
+      const out = Object.fromEntries(Object.entries(by).filter(([, x]) => x).map(([k, x]) => [k, x.v]));
+      for (const [, k, v] of String(r['font-variation-settings'] || '').matchAll(/["']([^"']{4})["']\s+(-?[\d.]+(?:e[-+]?\d+)?)/g)) out[k] = +v;
+      return out;
+    },
+    compare: (e, a) => !!a && Object.entries(e).every(([k, v]) => k in a && Math.fround(a[k]) === Math.fround(v)),
+  },
+
   // A font stack, compared on the family that actually wins: the design names
   // one family, and a fallback stack behind it is correct code.
   family: { compare: (e, a) => e === String(a || '').split(',')[0].trim().replace(/^["']|["']$/g, '') },
@@ -652,7 +668,7 @@ export const PROPS = new Set([
   'row-gap', 'column-gap', 'justify-content', 'align-items', 'flex-wrap', 'overflow',
   'width', 'height', 'min-width', 'min-height', 'max-width', 'max-height', 'border-radius',
   'background-color', 'background-image', 'border-image-source', 'color', 'fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'opacity', 'box-shadow',
-  'font-family', 'font-size', 'font-weight', 'line-height', 'letter-spacing', 'text-align',
+  'font-family', 'font-size', 'font-weight', 'font-variation-settings', 'line-height', 'letter-spacing', 'text-align',
   'text-transform', 'font-variant-caps', 'text-decoration-line', 'mix-blend-mode', ...SIDES.map((x) => `border-${x}-style`), 'rotate', 'filter', 'backdrop-filter',
   'margin-top', 'margin-left', 'align-content', 'aspect-ratio', 'text-shadow', 'grid-template-columns', 'grid-template-rows', 'grid-auto-flow', 'grid-auto-rows',
   'grid-row-start', 'grid-column-start', 'justify-self', 'align-self', 'text-decoration-style', 'text-underline-offset', 'text-decoration-thickness', 'text-decoration-color',

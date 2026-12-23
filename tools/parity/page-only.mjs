@@ -82,7 +82,7 @@ function readingOf(c) {
 }
 const READINGS = CSS_ONLY.filter((c) => !Object.hasOwn(UNREAD, c.id)).map((c) => ({ id: c.id, ...readingOf(c), why: 'Figma has no field for it' }));
 /* Those the design has a field for and the stored layer did not state: a layer that sticks (Figma's REST alone says it), a face's
-   variation settings, a layer held while its frame scrolls, and a fill,
+   variation settings (compared where the layer states an axis: adapt.mjs), a layer held while its frame scrolls, and a fill,
    where a hidden one is left out of the layer as none is (plugins/design-system-snapshot/code.js paintKept). */
 for (const c of CAPABILITIES.filter((x) => ['css-sticky', 'css-font-variation'].includes(x.id))) READINGS.push({ id: c.id, ...readingOf(c), why: 'the stored layer states none' });
 READINGS.push({ id: 'css-fixed', ...where(['position'], (v) => v === 'fixed'), why: 'the stored layer states no scrolling it is held through' });

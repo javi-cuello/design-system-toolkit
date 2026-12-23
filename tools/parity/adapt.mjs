@@ -896,6 +896,13 @@ export function assertionsFor(at, ctx) {
    * the type tier's mode, for a type scale that changes with the window —
    * else the style's own value. A layer may state its own line height.
    */
+  // Its variable font's axes, each held to what the page sets it to; one Figma states no value of is said. A styled text's
+  // weight axis that is its style's weight adds nothing; another stands for it (figma-fact:axes-beside-the-style-name).
+  const axes = Object.fromEntries(Object.entries(node.variationSettings || {}).filter(([, v]) => typeof v === 'number'));
+  const putAxes = () => {
+    if (Object.keys(axes).length) add('axes', 'font-variation-settings', axes, 'the layer\'s font axes');
+    for (const [k, v] of Object.entries(node.variationSettings || {})) if (v === null) out.push({ kind: 'unresolved', prop: 'font-variation-settings', expected: null, from: `the font axis ${k}, which Figma states no value of` });
+  };
   // A layer of several styles ('mixed') or none ('literal') has no one style
   // the snapshot records: said, not skipped.
   if (node.textStyle === 'mixed' || node.textStyle === 'literal') out.push({ kind: 'unresolved', prop: 'font-family', expected: null, from: `a ${node.textStyle} text style, ${Array.isArray(node.styledTextSegments) ? `of ${node.styledTextSegments.length} runs, each drawn by an element of its own that no mapping names` : 'which the snapshot records no values for'}` });
@@ -919,7 +926,8 @@ export function assertionsFor(at, ctx) {
       const sty = { hint: 'the text style, not a value: set font to the token this layer names' };
       put('family', 'font-family', family, node.textStyle);
       put('fontSize', 'font-size', size.unresolved !== undefined ? size : { value: `${size.value}px` }, node.textStyle, sty);
-      put('text', 'font-weight', weight, node.textStyle, sty);
+      if (axes.wght !== undefined && String(axes.wght) === weight.value) delete axes.wght;
+      if (axes.wght === undefined) put('text', 'font-weight', weight, node.textStyle, sty);
       if (face) add('text', 'font-style', face.slant ? 'italic' : 'normal', node.textStyle, sty);
       if (size.unresolved === undefined) {
         // Chrome reports a resolved line height in px, and `normal` when the
@@ -944,6 +952,7 @@ export function assertionsFor(at, ctx) {
       }
     }
   }
+  putAxes();
   // Text hugging its own width has no room to align in (A17): Figma records
   // LEFT on every such run.
   const TEXT_ALIGN = { LEFT: 'left', CENTER: 'center', RIGHT: 'right', JUSTIFIED: 'justify' };

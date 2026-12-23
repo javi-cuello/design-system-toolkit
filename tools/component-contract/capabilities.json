@@ -7186,7 +7186,7 @@
   "rows": [],
   "source": "https://developers.figma.com/docs/plugins/api/TextNode/ https://developers.figma.com/docs/plugins/api/FontName/",
   "cssSource": "https://developer.mozilla.org/docs/Web/CSS/font-variation-settings https://developer.mozilla.org/docs/Web/CSS/font-optical-sizing",
-  "note": "Figma can leave out an axis nobody set by hand (opsz), which font-optical-sizing sets on its own in CSS. The contract field is decided (cov/fields.json), and derive does not write it yet."
+  "note": "Figma can leave out an axis nobody set by hand (opsz), which font-optical-sizing sets on its own in CSS. The contract's typography holds the axes its family, weight and slant do not say; one with no stated value is a gap."
  },
  {
   "id": "css-fluid-type",

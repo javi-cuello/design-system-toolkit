@@ -180,6 +180,26 @@ ok('a face bound by its name is its weight and its slant; a name that says no we
   return of('Semi Bold Italic', 'font-weight').expected === '600' && of('Semi Bold Italic', 'font-style').expected === 'italic' && of('Bold', 'font-style').expected === 'normal' && of('Fancy', 'font-weight').kind === 'unresolved';
 })());
 
+// https://www.w3.org/TR/css-fonts-4/#feature-variation-precedence: an axis is what font-variation-settings says, else what
+// font-weight, font-stretch and font-style set it to
+// covers parity: css-font-variation
+ok('a text\'s font axes are the page\'s, by font-variation-settings or by the property that sets each; an axis with no value is said', (() => {
+  const page = (o) => ({ 'font-variation-settings': 'normal', 'font-weight': '400', 'font-stretch': '100%', 'font-style': 'normal', ...o }), P = 'font-variation-settings';
+  const lit = (variationSettings) => T({ textStyle: 'literal', variationSettings });
+  return meets(lit({ GRAD: 80 }), P, page({ [P]: '"GRAD" 80, "wght" 650' })) === true && meets(lit({ GRAD: 80 }), P, page()) === false && meets(lit({ GRAD: 80 }), P, page({ [P]: '"GRAD" 81' })) === false
+    && meets(lit({ wght: 650, wdth: 75 }), P, page({ 'font-weight': '650', 'font-stretch': '75%' })) === true && meets(lit({ wght: 650, wdth: 75 }), P, page({ 'font-weight': '650' })) === false
+    && meets(lit({ slnt: -10, ital: 0 }), P, page({ 'font-style': 'oblique 10deg' })) === true && meets(lit({ slnt: -10 }), P, page()) === false && meets(lit({ ital: 1 }), P, page({ 'font-style': 'italic' })) === true
+    && meets(lit({ wght: 650 }), P, page({ 'font-weight': '650', [P]: '"wght" 400' })) === false
+    && said(lit({ opsz: null, GRAD: 80 }), P, /opsz/) && meets(lit({ opsz: null, GRAD: 80 }), P, page({ [P]: '"GRAD" 80' })) === true && get(lit({}), P).length === 0;
+})());
+// covers parity: css-font-variation
+ok('a styled text\'s own weight axis stands for its style\'s weight; one that repeats it adds nothing', (() => {
+  const page = (w) => ({ 'font-variation-settings': 'normal', 'font-weight': w, 'font-stretch': '100%', 'font-style': 'normal' }), P = 'font-variation-settings';
+  const rows = (variationSettings) => adapt({ name: 'F', type: 'FRAME', w: 100, h: 50, sizing: 'FIXED/FIXED', ...T({ textStyle: 'Body', variationSettings }) }, { layers: { $root: '.root' } }, { snapshot: { ...SNAPSHOT, textStyles: [{ name: 'Body', family: 'Inter', size: 16, weight: 400, lineHeight: 1.5 }] }, tier: 'Dark' }).find((d) => d.layer === '$root').assertions;
+  const own = rows({ wght: 650 }), same = rows({ wght: 400 }), axis = own.find((a) => a.prop === P), K = KINDS[axis && axis.kind];
+  return !own.some((a) => a.prop === 'font-weight') && K.compare(axis.expected, K.read({ record: page('650'), assertion: axis }), axis, {}) && !K.compare(axis.expected, K.read({ record: page('400'), assertion: axis }), axis, {})
+    && same.some((a) => a.prop === 'font-weight' && a.expected === '400') && !same.some((a) => a.prop === P);
+})());
 // What the page holds and the design cannot state is said (page-only.mjs). Values as getComputedStyle serialises them
 // (CSSOM §resolved-values), and those after `=` as computedStyleMap() does (CSS Typed OM).
 const FACTS = [
