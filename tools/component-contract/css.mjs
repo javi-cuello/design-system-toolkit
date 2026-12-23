@@ -389,7 +389,8 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   // (one solid paint held with its blend or opacity: the colour alone, its blend said, as a text's one fill has none under it)
   else if (solid(color)) { const f = fillCss(color, {}, (c) => (raw(c) ? c : names.token(c))); unpainted(f.unread, 'color'); if (f.value) put('color', f.value, raw(color.color) ? NOTE : undefined); }
   else if (paint && (bg !== undefined || (e.kind && e.kind !== 'text' && !Array.isArray(color)))) unread.push(`color (a paint that is no one colour, ${bg !== undefined ? 'over a background of its own' : 'on a part that is no text'})`);
-  else if (paint && !(Array.isArray(color) && !color.length)) {
+  else if (Array.isArray(color) && !color.length) unread.push('color (no paint at all: CSS gives a text its parent\'s colour where none is written)');
+  else if (paint) {
     const f = fillCss(color, { w: e.width, h: e.height }, (c) => (raw(c) ? c : names.token(c)));
     unpainted(f.unread, 'color');
     if (f.value) { put('background', f.value, [].concat(color).some((c) => raw(c) || (c && Array.isArray(c.stops) && c.stops.some((st) => raw(st.color)))) ? NOTE : undefined); if (f.blend) put('background-blend-mode', f.blend); put('background-clip', 'text'); put('color', 'transparent'); }
@@ -819,6 +820,8 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     if (held(ts.fontFamily) !== undefined) put('font-family', names.token(held(ts.fontFamily)));
     else if (typeof ts.fontFamily === 'string') put('font-family', familyToCss(ts.fontFamily), TEXT_NOTE);
     for (const [k, p] of [['fontSize', 'font-size'], ['lineHeight', 'line-height'], ['fontWeight', 'font-weight']]) if (ts[k] != null && held(ts[k]) === undefined) put(p, k === 'lineHeight' && ts[k] === 0 ? 'normal' : k === 'fontWeight' && typeof ts[k] === 'number' ? String(ts[k]) : size(ts[k]), typeof ts[k] === 'number' && !(k === 'lineHeight' && ts[k] === 0) ? TEXT_NOTE : undefined);
+    // (a field held in a form none of these reads: said, never dropped)
+    for (const k of ['fontSize', 'lineHeight', 'fontWeight', 'fontFamily']) if (ts[k] != null && (held(ts[k]) !== undefined ? k === 'fontSize' || k === 'fontWeight' : typeof ts[k] !== 'string' && (k === 'fontFamily' || typeof ts[k] !== 'number'))) unread.push(`typography.${k} (${held(ts[k]) ?? JSON.stringify(ts[k])}: in no form a text's ${k} is read in)`);
     const axes = Object.entries(ts.variationSettings || {});
     for (const [a, v] of axes) if (typeof v !== 'number') lack(`typography.variationSettings.${a}`, 'no number recorded');
     if (axes.some(([, v]) => typeof v === 'number')) put('font-variation-settings', axes.filter(([, v]) => typeof v === 'number').map(([a, v]) => `"${a}" ${v}`).join(', '));

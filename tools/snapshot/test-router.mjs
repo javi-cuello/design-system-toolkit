@@ -2865,8 +2865,8 @@ test('a stored component Figma could not read this time is kept as the last snap
     const folder = Object.entries(JSON.parse(fs.readFileSync(P.index, 'utf8')).components).find(([, e]) => e.name === 'Card')[0];
     const spec = fs.readFileSync(path.join(P.components, folder, 'figma.json'), 'utf8');
     const contract = fs.readFileSync(path.join(P.components, folder, 'contract.json'), 'utf8');
-    // Card's set in error (named with its page), Badge's variants unreadable (named without one)
-    const r = store.writeLibrary({ ...lib('L', { components: [comp('Checkbox', '1:1', 'Checkbox')] }), unreadable: [{ name: 'Card', page: 'Cards', reason: 'in get_componentPropertyDefinitions: Component set has existing errors' }, { name: 'Badge', reason: 'x' }, { name: 'Gone', page: 'Cards', reason: 'x' }] }, P);
+    // Card's and Badge's sets in error, each named with its page, as the walk names every set it leaves out
+    const r = store.writeLibrary({ ...lib('L', { components: [comp('Checkbox', '1:1', 'Checkbox')] }), unreadable: [{ name: 'Card', page: 'Cards', reason: 'in get_componentPropertyDefinitions: Component set has existing errors' }, { name: 'Badge', page: 'Badge', reason: 'x' }, { name: 'Gone', page: 'Cards', reason: 'x' }] }, P);
     assert.equal(fs.readFileSync(path.join(P.components, folder, 'figma.json'), 'utf8'), spec, 'its spec stays as it was');
     assert.equal(fs.readFileSync(path.join(P.components, folder, 'contract.json'), 'utf8'), contract, 'and its contract');
     const names = Object.values(JSON.parse(fs.readFileSync(P.index, 'utf8')).components).map((e) => e.name).sort();
@@ -2881,6 +2881,11 @@ test('a stored component Figma could not read this time is kept as the last snap
     const r2 = store.writeLibrary({ ...lib('L', { components: [comp('Checkbox', '1:1', 'Checkbox')] }), unreadable: [{ name: 'Card', page: 'Elsewhere', reason: 'x' }] }, P);
     assert.ok(!fs.existsSync(path.join(P.components, folder)), 'a set unreadable on another page holds nothing here');
     assert.ok(r2.lines.find((l) => l.label === 'grade').detail.some((d) => /removed from the library/.test(d)), 'and its removal is graded as one');
+    // a layer's read, or another library's component left bare, is said with no page: it names no set of this file, so a
+    // component of that name the file no longer has is pruned as any other
+    const r3 = store.writeLibrary({ ...lib('L', { components: [comp('Checkbox', '1:1', 'Checkbox'), comp('Card', '2:2', 'Cards'), comp('Badge', '3:3', 'Badge')] }) }, P) && store.writeLibrary({ ...lib('L', { components: [comp('Checkbox', '1:1', 'Checkbox'), comp('Card', '2:2', 'Cards')] }), unreadable: [{ name: 'Badge', reason: "another library's component left bare" }] }, P);
+    assert.deepEqual(Object.values(JSON.parse(fs.readFileSync(P.index, 'utf8')).components).map((e) => e.name).sort(), ['Card', 'Checkbox'], 'a layer read refused under its name keeps no removed component');
+    assert.ok(r3.lines.find((l) => l.label === 'grade').detail.some((d) => /removed from the library/.test(d)), 'and the removal is graded');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -2965,7 +2970,7 @@ test('a state value ruled for one component is its own: a press in one, held in 
   assert.strictEqual(contract.componentSettings(t, 'Button'), contract.componentSettings(t, 'Button'), 'one object per component');
   const held = contract.recordSettings(made('Menu item'), t);
   assert.deepStrictEqual(contract.heldStates(held), ['active']);
-  const all = (o = {}) => ['Button', 'Menu item'].filter((n) => n !== o.gone).map((n) => contract.recordSettings(made(n, o.values), o.t || t));
+  const all = (o = {}) => ['Button', 'Menu item'].filter((n) => n !== o.gone).map((n) => [made(n, o.values), o.t || t]);
   assert.deepStrictEqual(contract.stateValuesRefused(all()), []);
   assert.match(contract.stateValuesRefused(all({ gone: 'Menu item' })).join(), /Menu item: the design has no such component/);
   assert.match(contract.stateValuesRefused(all({ values: ['Enabled', 'Pressed'] })).join(), /Button, State=Active: the design has no such value \(Enabled, Pressed\)/);
@@ -2981,6 +2986,40 @@ test('a state value ruled for one component is its own: a press in one, held in 
   assert.match(both({ attribute: src }), /says no source for its pseudo/);
   assert.match(both({ pseudo: src, attribute: src }, 'aria-expanded'), /attribute is one attribute selector/);
   assert.match(both({ pseudo: src, attribute: src }, '[a="b"], .c'), /attribute is one attribute selector/);
+  // (a ruling that is no object, a pseudo-class CSS has not (css-values.json, mdn-data's), a field nothing reads: refused in words)
+  for (const x of [null, ':hover', [], 3]) {
+    assert.match(bad({ 'State=Active': x }), /Button, State=Active: a ruling is an object/);
+    assert.match(bad(x), /Button: its rulings are an object/);
+    assert.match(contract.stateValuesRefused(all({ t: { ...t, stateValues: x } })).join(), x === null ? /^$/ : /not an object/);
+    assert.throws(() => contract.recordSettings(made('Button'), { ...t, stateValues: { Button: { 'State=Active': x } } }), /audit-settings variants\.stateValues: Button, State=Active: a ruling is an object/);
+  }
+  for (const pseudo of [':hoverr', [':hover'], '::before', ':not()', undefined]) assert.match(bad({ 'State=Active': { pseudo, source: src } }), /pseudo is one pseudo-class/, String(pseudo));
+  assert.match(bad({ 'State=Active': { pseudo: ':active', source: src, atribute: '[a]' } }), /atribute: no field of a ruling/);
+});
+
+test('a library\'s state rulings are held to its design where its settings load, so every reader is refused alike', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'state-values-')); // projects-path: the run's own root
+  try {
+    const home = path.join(root, 'sample'), dir = path.join(home, 'snapshot', 'components'), key = 'a'.repeat(40);
+    const act = (figmaValues) => JSON.stringify({ component: 'Act', figma: { key }, props: { state: { type: 'enum', role: 'interaction', values: figmaValues.map((v) => v.toLowerCase()), figmaValues } } });
+    fs.mkdirSync(path.join(dir, 'act'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'act', 'contract.json'), act(['Enabled', 'Hover']));
+    fs.writeFileSync(path.join(home, 'snapshot', 'index.json'), JSON.stringify({ components: { act: { name: 'Act', file: 'LIB1' } } }));
+    const load = (stateValues) => {
+      fs.writeFileSync(path.join(home, 'design-system-context.md'), `# Sample\n\n\`\`\`json audit-settings\n${JSON.stringify({ libraries: { LIB1: { name: 'Sample', variants: { stateAxis: 'State', stateValues } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ files: { library: [{ key: 'LIB1', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
+      return contract.librarySettingsFor(dir, root);
+    };
+    const hover = { pseudo: ':hover', source: 'a.scss#L1' };
+    assert.strictEqual(load({ Act: { 'State=Hover': hover } })('act').pseudoClasses.Hover, ':hover');
+    assert.throws(() => load({ Act: { 'State=Hover': { source: 'x' } } }), (e) => e.code === 'STATE_VALUES' && /Act, State=Hover: pseudo is one pseudo-class/.test(e.message));
+    assert.throws(() => load({ Act: { 'State=Hover': null } }), /Act, State=Hover: a ruling is an object/);
+    assert.throws(() => load({ Lost: { 'State=Hover': hover } }), /Lost: the design has no such component/);
+    assert.throws(() => load({ Act: { 'State=Pressed': hover } }), /Act, State=Pressed: the design has no such value \(Enabled, Hover\)/);
+    // (the official contract is the design where the library takes it as its source: official.mjs)
+    fs.mkdirSync(path.join(home, 'contracts'));
+    fs.writeFileSync(path.join(home, 'contracts', `${key}.json`), act(['Enabled', 'Pressed']));
+    assert.ok(load({ Act: { 'State=Pressed': hover } }));
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
 test('the project\'s a11yTarget picks the target size and text contrast from the house\'s WCAG levels; a library\'s own minTarget wins', () => {

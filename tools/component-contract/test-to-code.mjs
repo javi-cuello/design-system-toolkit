@@ -405,6 +405,12 @@ ok('a literal carries its reason (code-standard rule 22)', lit[2] === 'no token 
   ok('…and a text spaced nowhere is no grid', !/display: grid/.test(plain), plain); }
 // 2026-11-22: a text with no style, its values known (snapshot 0.82.0 on), is written as values, never a var() no token
 // defines; its spacing, case and decoration too, which css.mjs left unread
+// what a text's field holds in no form its writer reads is said, never dropped
+{ const said = (e) => declarations({ kind: 'text', ...e }, {}, { token: (n) => `var(--${n})`, textStyle: () => [] });
+  const each = [[{ typography: { fontWeight: { token: 'w' } } }, /^typography\.fontWeight \(w: /], [{ typography: { fontSize: { token: 's' } } }, /^typography\.fontSize \(s: /], [{ typography: { lineHeight: {} } }, /^typography\.lineHeight \(\{\}: /], [{ typography: { fontFamily: ['A'] } }, /^typography\.fontFamily \(\["A"\]: /], [{ color: [] }, /^color \(/]];
+  ok('a text field in a form its writer does not read, and a colour of no paint, are said unread', each.every(([e, re]) => { const r = said(e); return !r.decls.length && r.unread.length === 1 && re.test(r.unread[0]); }), JSON.stringify(each.map(([e]) => said(e))));
+  const held = said({ typography: { fontSize: 14, fontWeight: 'w', lineHeight: { token: 'l' }, fontFamily: { token: 'f' } } });
+  ok('…and those it does read are written, none said', held.decls.length === 4 && !held.unread.length, JSON.stringify(held)); }
 { const r = declarations({ kind: 'text', typography: 'literal 12/18 semibold italic Glyphic Sans', letterSpacing: 0.16, textCase: 'upper', textDecoration: 'underline' }, {}, { token: (n) => `var(--${n})`, textStyle: () => [] });
   const d = Object.fromEntries(r.decls.map((x) => [x[0], x[1]]));
   // covers to-code: font-family font-style-name font-size line-height-px font-weight letter-spacing-px case-upper decoration-underline
@@ -4446,6 +4452,9 @@ for (const [id, mode, css] of [
     const press = { pseudo: ':active', source: 'https://example.com/a.scss#L1' };
     const good = run({ Act: { 'State=Active': press } }), gone = run({ Act: { 'State=Active': press }, Lost: { 'State=Active': press } }), noValue = run({ Act: { 'State=Pressed': press } });
     ok('a stateValues entry the design has is drawn by the CLI as its pseudo-class', good.status === 0 && sheetRules(good.css || '').some((r) => /:active/.test(r.sel) && !/\[(data-)?state/.test(r.sel)), JSON.stringify(good));
+    const none = run({ Act: { 'State=Active': null } }), typo = run({ Act: { 'State=Active': { ...press, pseudo: ':activ' } } });
+    ok('…and one that is no object, or names no pseudo-class of CSS, ends it at 2 in words', none.status === 2 && none.css === null && /^to-code: audit-settings variants\.stateValues: Act, State=Active: a ruling is an object[^\n]*\n$/.test(none.err)
+      && typo.status === 2 && typo.css === null && /pseudo is one pseudo-class/.test(typo.err), JSON.stringify([none, typo]));
     ok('a stateValues entry naming a component or a value the design has not ends the CLI at 2, saying which, no sheet written', gone.status === 2 && gone.css === null && /stateValues: Lost: the design has no such component/.test(gone.err)
       && noValue.status === 2 && noValue.css === null && /stateValues: Act, State=Pressed: the design has no such value \(Enabled, Active\)/.test(noValue.err), JSON.stringify([gone, noValue]));
   } finally { fs.rmSync(root, { recursive: true, force: true }); }

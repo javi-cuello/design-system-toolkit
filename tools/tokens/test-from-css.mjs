@@ -88,6 +88,25 @@ test('a rem is read at the root size the sheets state, and not where they leave 
   has(of('html{font-size:clamp(14px,1vw,18px)} :root{--a:1rem}'), '--a', /root font size/);
 });
 
+test('the root size is the one CSS leaves on the root: the font shorthand, *, :where(), a rule that may match; one it cannot tell is said', () => {
+  const size = (css) => at(of(`${css} :root{--r:1.6rem}`).tokens, '--r')?.values[':root'] ?? null;
+  const said = (css) => has(of(`${css} :root{--r:1.6rem}`), '--r', /root font size/);
+  for (const [css, px] of [
+    ['html{font:62.5%/1.5 sans-serif}', 16], ['html{font:italic 700 10px/20px "A 12px b", serif}', 16], ['html{font:700 62.5% / 1.5 serif}', 16],
+    ['html{font-size:20px;font:10px serif}', 16], ['html{font:10px serif;font-size:20px}', 32], ['html{font-size:20px;font-size:62.5%}', 16],
+    ['*{font-size:10px}', 16], [':where(html){font-size:10px}', 16], [':is(html, body){font-size:10px}', 16], ['HTML{font-size:10px}', 16],
+    // (the cascade: the heavier selector, then the later rule, !important over both)
+    [':root{font-size:10px} html{font-size:20px}', 16], ['html{font-size:10px} :where(:root){font-size:20px}', 16], ['html{font-size:10px} *{font-size:20px}', 16],
+    ['html{font-size:10px!important} :root{font-size:20px}', 16], ['html[lang]{font-size:10px} :root{font-size:10px}', 16], [':where(html[lang]){font-size:20px} html{font-size:10px}', 16],
+    // (what no root matches: another element, one below, one beside, a pseudo-element; and a class, which names no root)
+    ['body{font-size:10px} html *{font-size:10px} html > body{font-size:10px} *::before{font-size:10px} *, ::after{} .small{font-size:10px} :host{font-size:10px}', 25.6],
+    ['html{font-size:1em}', 25.6], ['*{font:inherit}', 25.6], ['html{font-family:serif;line-height:1.5}', 25.6],
+  ]) assert.equal(size(css), px, css);
+  for (const css of ['html[lang]{font-size:10px}', 'html:not(.a){font-size:10px}', ':root{font-size:10px} html.big{font-size:20px}', '*:lang(ar){font-size:20px}', '[data-theme="dark"]{font-size:20px}',
+    'html{font:caption}', 'html{font:var(--f)}', 'html{font:italic calc(1rem + 2px) / 20px serif}', 'html{font-size:var(--s)}', '@media (min-width:40em){html{font-size:20px}}',
+    '@layer a{html{font-size:10px}} html{font-size:20px}', 'html{&[lang]{font-size:20px}}']) said(css);
+});
+
 test('the same input gives the same bytes, and its readers take it: the token build and the draw', () => {
   const css = ':root{--ink:#000;--bg:#fff;--on:var(--bg)} [data-theme="dark"]{--bg:#111} [data-theme="light"]{--bg:#fff}';
   const a = of(css), b = of(css);

@@ -1277,7 +1277,7 @@ function storeLibraries(componentsDir, projectsDir) {
     // or via), the project's one components library where it has one alone, as librarySettingsFor takes a draft)
     const libs = Object.keys(ctx.libraries || {});
     const libraryOf = (folder) => { const e = index[folder] || {}; return e.file || e.via || (libs.length === 1 ? libs[0] : undefined); };
-    return { ctx, nameOf: (folder) => (index[folder] || {}).name, tokens: tokensOf(w.paths), fileOf: (folder) => (index[folder] || {}).file, libraryOf, styles: w.paths.styles, dtcg: dtcgOf(w.paths), snapshotTokens: w.paths.tokens || null, index: w.paths.index || null, doc: w.doc };
+    return { ctx, nameOf: (folder) => (index[folder] || {}).name, tokens: tokensOf(w.paths), fileOf: (folder) => (index[folder] || {}).file, libraryOf, styles: w.paths.styles, dtcg: dtcgOf(w.paths), snapshotTokens: w.paths.tokens || null, paths: w.paths, index: w.paths.index || null, doc: w.doc };
   }
   return null;
 }
@@ -1317,7 +1317,9 @@ const valueRuled = (t, key) => (key.startsWith(`${t.stateAxis}=`) ? key.slice(t.
 const RULED = new WeakMap();
 function componentSettings(t, component) {
   const own = statesRuled(t, component);
-  if (!own) return t;
+  if (own === null) return t;
+  const wrong = rulingsRefused(component, own);
+  if (wrong.length) throw stateValuesError(wrong);
   const memo = RULED.get(t) || RULED.set(t, new Map()).get(t);
   if (!memo.has(component)) {
     const pseudo = { ...(t.pseudoClasses || {}) };
@@ -1338,25 +1340,62 @@ function componentSettings(t, component) {
 /* The state values a component's settings rule held, not pointed at (`pseudo` null), as its contract spells them: an
    attribute is their right spelling (css-lint stateAsAttribute). */
 const heldStates = (c) => { const t = c && c[CARRIED]; return Object.entries(statesRuled(t, c && c.component) || {}).filter(([k, x]) => x.pseudo === null && valueRuled(t, k) !== null).map(([k]) => stateKey(valueRuled(t, k))); };
-/* Why `variants.stateValues` cannot be followed, a line each: a component, property or value the design has not, a
-   ruling with no source, or a pseudo-class that is not one. `contracts` is every contract of the store. */
-function stateValuesRefused(contracts) {
-  const out = new Set(), names = new Set(contracts.map((c) => c.component));
-  for (const c of contracts) {
-    const t = c[CARRIED] || {};
-    for (const n of Object.keys(t.stateValues || {})) if (!names.has(n)) out.add(`${n}: the design has no such component`);
-    for (const [key, x] of Object.entries(statesRuled(t, c.component) || {})) {
+/* Why a component's rulings cannot be read, whatever its design holds, a line each: one that is no object, a field
+   nothing reads, no pseudo-class of CSS's (css-values.json, mdn-data's list; one that takes no argument), no source. */
+const isObject = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+let PSEUDO = null;
+const isPseudoClass = (x) => typeof x === 'string' && (PSEUDO ||= new Set(require('../component-contract/css-values.json').selectors.filter((s) => /^:[^:()]+$/.test(s)))).has(x);
+function rulingsRefused(component, own) {
+  if (!isObject(own)) return [`${component}: its rulings are an object, "<property>=<value>" to each ruling`];
+  const out = [];
+  for (const [key, x] of Object.entries(own)) {
+    const at = `${component}, ${key}`;
+    if (!isObject(x)) { out.push(`${at}: a ruling is an object, { "pseudo", "source" }`); continue; }
+    for (const k of Object.keys(x)) if (!['pseudo', 'attribute', 'source'].includes(k)) out.push(`${at}: ${k}: no field of a ruling (pseudo, attribute, source)`);
+    if (!(x.pseudo === null || isPseudoClass(x.pseudo))) out.push(`${at}: pseudo is one pseudo-class (":active"), or null for a state the product holds`);
+    if (x.attribute !== undefined && !(typeof x.attribute === 'string' && /^\[[a-z][a-z-]*(="[^"\\\]]*")?\]$/.test(x.attribute))) out.push(`${at}: attribute is one attribute selector ('[aria-expanded="true"]')`);
+    const says = (s) => typeof s === 'string' && !!s.trim(), two = !!(x.pseudo && x.attribute !== undefined);
+    const lacks = two ? ['pseudo', 'attribute'].filter((h) => !says((x.source || {})[h])) : [];
+    if (two ? lacks.length : !says(x.source)) out.push(`${at}: says no source${lacks.map((h) => ` for its ${h}`).join(',')}`);
+  }
+  return out;
+}
+/* Why `variants.stateValues` cannot be followed, a line each: what rulingsRefused says, or a component, property or
+   value the design has not. `held` is every contract of the store, each with its library's settings: [contract, settings]. */
+function stateValuesRefused(held) {
+  const out = new Set(), names = new Set(held.map(([c]) => c.component));
+  for (const [c, settings] of held) {
+    const t = settings || {}, all = t.stateValues;
+    if (all === undefined || all === null) continue;
+    if (!isObject(all)) { out.add('not an object, "<component>" to its rulings'); continue; }
+    for (const [n, own] of Object.entries(all)) { if (!names.has(n)) out.add(`${n}: the design has no such component`); for (const line of rulingsRefused(n, own)) out.add(line); }
+    const own = statesRuled(t, c.component);
+    for (const key of isObject(own) ? Object.keys(own) : []) {
       const at = `${c.component}, ${key}`, v = valueRuled(t, key), p = Object.values(c.props || {}).find((q) => q && q.role === 'interaction');
       if (v === null || !p) out.add(`${at}: names no value of its state axis${t.stateAxis ? `, ${t.stateAxis}` : ''}`);
       else if (!(p.figmaValues || p.values || []).includes(v)) out.add(`${at}: the design has no such value (${(p.figmaValues || p.values || []).join(', ')})`);
-      if (!x || !(x.pseudo === null || /^:[a-z-]+$/.test(x.pseudo))) out.add(`${at}: pseudo is one pseudo-class (":active"), or null for a state the product holds`);
-      if (x && x.attribute !== undefined && !/^\[[a-z][a-z-]*(="[^"\\\]]*")?\]$/.test(x.attribute)) out.add(`${at}: attribute is one attribute selector ('[aria-expanded="true"]')`);
-      const says = (s) => typeof s === 'string' && !!s.trim(), two = !!(x && x.pseudo && x.attribute !== undefined);
-      const lacks = two ? ['pseudo', 'attribute'].filter((h) => !says((x.source || {})[h])) : [];
-      if (two ? lacks.length : !x || !says(x.source)) out.add(`${at}: says no source${lacks.map((h) => ` for its ${h}`).join(',')}`);
     }
   }
   return [...out].sort();
+}
+const stateValuesError = (lines) => Object.assign(new Error(lines.map((l) => `audit-settings variants.stateValues: ${l}`).join('\n')), { code: 'STATE_VALUES' });
+/* A store's stateValues held to its design, once, where its settings load (librarySettingsFor), so every reader is
+   refused alike: each component's official contract (official.mjs: its own file where its library takes the contract as
+   its source, else Figma's reading). A folder whose component the library no longer has is none (store.cjs goneFolders);
+   one whose contract does not read is its reader's to refuse, so only its name is known here. */
+function holdStateValues(componentsDir, of, settingsOf) {
+  if (!Object.values(of.ctx.libraries || {}).some((l) => l.tokens && l.tokens.stateValues != null)) return;
+  const read = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
+  const gone = new Set(require('./store.cjs').goneFolders(of.paths).map((g) => g.folder)), held = [];
+  for (const d of fs.existsSync(componentsDir) ? fs.readdirSync(componentsDir).sort() : []) {
+    const file = path.join(componentsDir, d, 'contract.json');
+    if (gone.has(d) || !fs.existsSync(file)) continue;
+    const c = read(file), t = settingsOf(d), key = c && c.figma && c.figma.key;
+    const own = c && sourceIn(t) === 'contract' && /^[0-9a-f]{20,64}$/.test(key || '') ? read(path.join(path.dirname(of.doc), 'contracts', `${key}.json`)) : null;
+    held.push(c ? [own || c, t] : [{ component: of.nameOf(d) }, { ...t, stateValues: undefined }]);
+  }
+  const lines = stateValuesRefused(held);
+  if (lines.length) throw stateValuesError(lines);
 }
 let HOUSE_FLAT = null;
 function contractSettings(c) {
@@ -1427,8 +1466,10 @@ function librarySettingsFor(componentsDir, projectsDir) {
   const extra = { ...(currentColorToken && { currentColorToken }), ...(Object.keys(modeTokens).length && { modeTokens }), ...(Object.keys(booleanModes).length && { booleanModes }), ...(belowZero.length && { belowZero }), ...(Object.keys(tokenRange).length && { tokenRange }), ...(prefixedTokens.length && { prefixedTokens }), ...(Object.keys(collectionSlugs).length && { collectionSlugs }) };
   const withModes = (x) => (!Object.keys(extra).length ? x : memo.get(x) || memo.set(x, { ...x, ...extra }).get(x));
   if (!of) houseSaid(`no project's context document stores ${path.resolve(componentsDir)}`);
+  const ownOf = (folder) => ((of.ctx.libraries || {})[of.libraryOf(folder)] || {}).tokens || only;
+  if (of) holdStateValues(componentsDir, of, (folder) => ownOf(folder) || house);
   return (folder) => {
-    const own = of && (((of.ctx.libraries || {})[of.libraryOf(folder)] || {}).tokens || only);
+    const own = of && ownOf(folder);
     if (of && !own) houseSaid(`${folder} is in no components library of ${of.ctx.file}`);
     return componentSettings(withModes(own || house), of ? of.nameOf(folder) : undefined);
   };

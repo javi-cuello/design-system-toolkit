@@ -15,6 +15,7 @@ import { parseColour, splitTop } from '../parity/values.mjs';
 import { winning } from '../parity/external.mjs';
 import { NUMBER } from '../component-contract/rules-paint.mjs';
 import { ROOT_PX } from './build-tokens.mjs';
+import { cssWide } from '../shared/web-names.mjs';
 import { cssName } from './names.mjs';
 
 const require = createRequire(import.meta.url);
@@ -23,7 +24,7 @@ const { rulesOf } = require('./sheet.cjs'), MODES = require('./modes.cjs'), { ca
 const ROOT = ':root', SCHEMES = ['light', 'dark'];
 const uncommented = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ');
 const descriptor = (own, name) => { const m = new RegExp(`(?:^|[;\\s])${name}\\s*:\\s*([^;]*)`, 'i').exec(uncommented(own)); return m ? m[1].trim() : null; };
-const LENGTH = new RegExp(`^(${NUMBER})(px|rem)$`, 'i'), PLAIN = new RegExp(`^${NUMBER}$`), PERCENT = new RegExp(`^(${NUMBER})%$`);
+const LENGTH = new RegExp(`^(${NUMBER})(px|rem)$`, 'i'), PLAIN = new RegExp(`^${NUMBER}$`), ROOT_SIZE = new RegExp(`^(${NUMBER})(px|rem|em|%)$`, 'i');
 
 /* A whole value that is one var(): { to, fallback }, else null. */
 function reference(value) {
@@ -64,6 +65,62 @@ function placeOf(sel, scheme, own) {
   return s ? { source: '.', mode: s[1].toLowerCase(), bare: !c[1], weight } : null;
 }
 
+/* Whether a selector matches the root element: { sure, weight ([ids, classes, types], Selectors 4 §17) }, not sure where
+   it may (`html[lang]`), its weight then the most it could be; null where it cannot (another element, a pseudo-element, one below or
+   beside another: the root has no parent and no sibling), or where a class, an id or an attribute alone names no root. */
+function onRoot(sel) {
+  const s = sel.trim(), weight = [0, 0, 0], add = (w) => w.forEach((x, k) => { weight[k] += x; });
+  let sure = true, named = false, other = false;
+  const maybe = () => { sure = false; weight[0] = Infinity; };
+  for (let i = 0; i < s.length;) {
+    const m = /^(?:\*|&|::?[\w-]+|\[(?:"[^"]*"|'[^']*'|[^\]"'])*\]|[.#]?(?:[\w-]|\\.|[^\x00-\x7f])+)/.exec(s.slice(i));
+    if (!m) { if (/[\s>+~|]/.test(s[i])) return null; maybe(); named = true; break; }
+    const t = m[0].toLowerCase(); let args = null; i += t.length;
+    if (t[0] === ':' && s[i] === '(') { const from = i + 1; for (let d = 0; i < s.length; i++) if (s[i] === '(') d++; else if (s[i] === ')' && --d === 0) break; args = splitTop(s.slice(from, i++)); }
+    if (t === '*') named = true;
+    else if (t === '&') { named = true; maybe(); }
+    else if (t === ROOT) { named = true; weight[1]++; }
+    else if (/^::|^:(?:before|after|first-line|first-letter|host|host-context)$/.test(t)) return null;
+    else if (args && (t === ':is' || t === ':where')) {
+      const on = args.map(onRoot), hit = on.filter(Boolean);
+      if (!hit.length) return null;
+      named = true; if (!hit.some((x) => x.sure)) sure = false;
+      // (:is() weighs its heaviest argument, one that misses the root too: where that one is more than a type, not weighed)
+      if (t === ':is') { if (args.some((a, k) => !on[k] && /[.#:[]/.test(a))) maybe(); else add(hit.map((x) => x.weight).sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]).pop()); }
+    } else if (args && t === ':not') { if (args.some((a) => (onRoot(a) || {}).sure)) return null; maybe(); }
+    else if (t[0] === ':') { sure = false; if (args) maybe(); else weight[1]++; }
+    else if (/^[.#[]/.test(t)) { other = true; sure = false; weight[t[0] === '#' ? 0 : 1]++; }
+    else if (t === 'html') { named = true; weight[2]++; }
+    else return null;
+  }
+  return named || !other ? { sure, weight } : null;
+}
+
+/* The font size a rule's own declarations give the root, `font` read as the size it holds (css-fonts-4 §2.7: the first
+   length, before any `/`): [{ px, important }], px null where it is no size this reads. A relative one, or a word that
+   leaves it unset, is of the initial size (css-values-4 §6.1.1), the browsers' default. */
+const UNSET = cssWide(['medium'], ['revert-layer']);
+function rootSizes(own) {
+  const out = [];
+  for (const d of uncommented(own).replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, '""').match(/(?:[^;()]|\((?:[^()]|\([^()]*\))*\))+/g) || []) {
+    const m = /^\s*(font|font-size)\s*:\s*([\s\S]*?)\s*(!\s*important)?\s*$/i.exec(d);
+    if (!m) continue;
+    let v = m[2];
+    if (m[1].toLowerCase() === 'font' && !UNSET(v)) { const [head, line] = v.split('/'), words = head.trim().split(/\s+/); v = v.includes('(') ? '' : line !== undefined ? words.pop() : words.find((x) => ROOT_SIZE.test(x) || UNSET(x)) || ''; }
+    const q = ROOT_SIZE.exec(v);
+    out.push({ important: !!m[3], px: UNSET(v) ? ROOT_PX : !q || +q[1] < 0 ? null : q[2].toLowerCase() === 'px' ? +q[1] : (q[1] * ROOT_PX) / (q[2] === '%' ? 100 : 1) });
+  }
+  return out;
+}
+/* The one px size the cascade leaves on the root (css-cascade-5 §6), or null: a rule that may match and would win, giving
+   another size, or rules in layers whose order is not read, leave it open. */
+function rootPxOf(sizes) {
+  if (new Set(sizes.map((e) => e.layer)).size > 1) return null;
+  const by = [...sizes].sort((a, b) => a.important - b.important || (a.weight[0] === b.weight[0] ? 0 : a.weight[0] - b.weight[0]) || a.weight[1] - b.weight[1] || a.weight[2] - b.weight[2] || a.order - b.order);
+  const at = by.findLastIndex((e) => e.sure), left = new Set([at < 0 ? ROOT_PX : by[at].px, ...by.slice(at + 1).map((e) => e.px)]);
+  return left.size === 1 ? [...left][0] : null;
+}
+
 /** Sheets ([{ name, text }], in the order the page loads them) → { tokens, gaps: [{ at, kind, why }] }, the gaps also `_meta.unstated` (toolkit-standard §D 15). */
 export function fromCss(sheets) {
   const gaps = [], gap = (at, kind, why) => { if (!gaps.some((g) => g.at === at && g.why === why)) gaps.push({ at, kind, why }); };
@@ -86,9 +143,13 @@ export function fromCss(sheets) {
       // (a rule nested in one selector, its `&` that selector: css-nesting-1 §3)
       const nested = styles.length === 2 && !styles[0].includes(',') && splitTop(styles[1]).every((x) => x.trim().startsWith('&'));
       const list = (nested ? splitTop(styles[1]).map((x) => x.trim().replace('&', styles[0])) : styles.length === 1 ? splitTop(styles[0]) : [styles.join(' ')]).map((x) => x.trim());
-      const size = descriptor(b.own, 'font-size');
-      if (size && list.some((x) => x === ROOT || x === 'html')) sizes.push(unread || scheme || layer ? 'conditional' : size);
       const places = list.map((sel) => ({ sel, place: unread ? null : placeOf(sel, scheme, b.own) }));
+      const sized = rootSizes(b.own);
+      if (sized.length) for (const { sel, place } of places) {
+        // (a mode's own selector is on the root, whatever it names; a nested one this does not resolve may be)
+        const on = onRoot(sel) || (place ? { sure: false, weight: [0, 1, 0] } : styles.length > 1 && !nested && styles.at(-1).includes('&') && splitTop(styles[0]).some(onRoot) ? { sure: false, weight: [Infinity, 0, 0] } : null);
+        if (on) for (const s of sized) sizes.push({ ...s, ...on, sure: on.sure && !unread && !scheme, layer, order: order + b.from });
+      }
       for (const { sel, place } of places) {
         // (:host beside :root is the same rule for a shadow tree)
         if (!place && sel === ':host' && places.some((x) => x.place)) continue;
@@ -101,8 +162,7 @@ export function fromCss(sheets) {
     order += text.length + 1;
   }
   for (const [p, r] of registered) if (r.initial !== null) add(p, { root: true, weight: [-1, 0], layer: null, order: -1, value: r.initial });
-  const px = LENGTH.exec(sizes[0] || ''), pc = PERCENT.exec(sizes[0] || '');
-  const rootPx = !sizes.length ? ROOT_PX : new Set(sizes).size > 1 ? null : px && px[2].toLowerCase() === 'px' ? +px[1] : pc ? (pc[1] * ROOT_PX) / 100 : null;
+  const rootPx = rootPxOf(sizes);
 
   /* The value the cascade leaves (external.mjs winning, over the rules in their weight's order). */
   const winner = (list, p) => winning([...list].sort((a, b) => a.weight[0] - b.weight[0] || a.weight[1] - b.weight[1] || a.order - b.order).map((e) => ({ cssProperties: [{ name: p, value: e.value }] })), p, { raw: true }) ?? undefined;

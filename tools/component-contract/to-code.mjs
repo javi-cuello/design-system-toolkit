@@ -4005,8 +4005,6 @@ if (isMain) (async () => {
   }
   // (two of one name, filed apart by key, both held: layers.mjs contractLibrary)
   const library = contractLibrary(held);
-  const refused = PROJECTS.stateValuesRefused(held.map(([, x]) => x));
-  if (refused.length) { for (const line of refused) console.error(`to-code: audit-settings variants.stateValues: ${line}`); process.exit(2); }
   const mains = heldOf(library, settingsOf);
   // (each component's own parity mapping, as parity reads the project's (tools/parity/project.mjs): what its markup
   // written by hand holds, ringSettings; read only where some component's markup is (markupByHand), none declared none;
@@ -4070,4 +4068,5 @@ if (isMain) (async () => {
     console.log(`to-code: ${files.size} stylesheet(s) in ${home.startsWith('..') ? out : `~/${home}`}`);
   }
   if (broken) process.exit(1);
-})().catch((e) => { console.error(e); process.exit(1); });
+  // (the library's state rulings, refused where its settings load, a line each: projects.cjs holdStateValues)
+})().catch((e) => { if (e && e.code === 'STATE_VALUES') { for (const line of e.message.split('\n')) console.error(`to-code: ${line}`); process.exit(2); } console.error(e); process.exit(1); });
