@@ -15,7 +15,7 @@ import { once, librarySettings, tokenTable, namedLayers, layerNames, colouredIn,
 import { figmaNameIn, booleanProp, slotProp, emptyShows, unsetSlots, onlyInCode, startArgs, emptiedArgs, stateHidden, subjectOf, forcedFocus, modeKeysOf, keepsName, placedAxes, axisDefault, shownRead, swapsRead, markGlyph, propSwaps, asDesignSwaps, dropPlaced, axisSlots } from './from-code-props.mjs';
 import { instanceInsides, codeKeys, holderOf, keepsRoom, huggedRoom, insetsStretch, stretchedLength, keyInstances, codeName, designDraws, foreignAsInstance, markWithRead, ownIconsRead, joinedValues, joinsOf } from './from-code-parts.mjs';
 import { zeroTokens, delta, figmaNamesOf, asFigma, readFrom, addedIn, cacheSaid } from './from-code-figma.mjs';
-import { openSource, slotsDrawn } from './from-code-sources.mjs';
+import { openSource, slotsDrawn, argsAtDefaults } from './from-code-sources.mjs';
 import { restOf, stateProp, EMPTY_FORMS, BOUND_CSS, emptyRuleSource, insetsIn, unturn, passedSwaps, swapLayerOf, placedLayoutOf, unplacedIn } from './from-code-places.mjs';
 import { CSS_WIDE } from '../shared/web-names.mjs';
 import { walkPage, readSizes } from './from-code-page.mjs';
@@ -227,7 +227,8 @@ export async function main() {
     const setStates = asArg ? asArg.values.filter((v) => v !== asArg.default && v !== restOf(figmaContract) && !(v in L.pseudoOf)) : [];
     if (asArg && Object.keys(L.pseudoOf).length) { L.stateArg = asArg.code; delete props[stateKey]; }
     if (Object.keys(L.pseudoOf).length) props.state = stateProp(Object.keys(L.pseudoOf), setStates, figmaContract, L.self && L.m ? L.m.axes : null);
-    if (L.governed && figmaContract) A.take('empty-shows', { props }, () => emptyShows(props, figmaContract.props, joinedProps, story.args, (L.joins(figmaContract, story.argTypes) || {}).twice));
+    if (L.governed && figmaContract) A.take('empty-shows', { props }, () => emptyShows(props, figmaContract.props, joinedProps, story.args, (L.joins(figmaContract, story.argTypes) || {}).twice,
+      { ...argsAtDefaults((L.m || {}).axes, figmaContract), ...L.argsOf(variantDefaults(figmaContract), L.m) }, (x) => once(notes, x)));
     // (and a design axis the mapping says by whether a slot is given: read both ways, its default with the slot unset)
     if (L.governed && figmaContract) A.take('unset-slots', { props }, () => unsetSlots(props, figmaContract.props, joinedProps, (L.joins(figmaContract, story.argTypes) || {}).twice));
     const textsOnlyInCode = onlyInCode(props, figmaContract && figmaContract.props, joinedProps);

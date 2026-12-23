@@ -848,9 +848,11 @@ export const ownColourIds = (ownIcon, kept = new Set(), gone = new Set()) => new
    code has that boolean, said by whether the text is given. It is read beside the text as a boolean over the same code
    prop: true is the story's words, false the empty text (emptiedArgs), so what it hides is rendered, never taken from
    the mapping. Only one the design shows by default, the story itself starts with words (a docgen's default is not
-   drawn) and the mapping says by that one prop (`twice`: false is then more than the empty text). Changes props in place. Tested
-   by test-from-code.mjs. */
-export function emptyShows(props, design, joins = {}, starts = {}, twice = {}) {
+   drawn) and the mapping says by that one prop (`twice`: false is then more than the empty text). Its mirror, one the
+   design hides by default (a field's Value, `True: { value: 'Value' }`), is offEmpty's. Changes props in place; returns
+   them. Tested by test-from-code.mjs. */
+export function emptyShows(props, design, joins = {}, starts = {}, twice = {}, base = {}, say = () => {}) {
+  offEmpty(props, design, joins, starts, twice, base, say);
   for (const [k, d] of Object.entries(design || {})) {
     const j = (joins || {})[k];
     if (props[k] || d.type !== 'boolean' || d.default !== true || !(d.shows || []).length || !j || !j.arg || !j.values) continue;
@@ -859,6 +861,34 @@ export function emptyShows(props, design, joins = {}, starts = {}, twice = {}) {
     if (text && !twice[k] && typeof starts[j.arg] === 'string' && starts[j.arg]) props[k] = { type: 'boolean', default: true, code: j.arg, figma: d.figma || k, emptied: starts[j.arg] };
   }
   return props;
+}
+/* emptyShows' mirror: a design boolean off by default that the mapping draws true by giving a text words and false by that
+   text empty or unset, over a story that starts it empty. True is the mapping's own words, false the empty text. False is
+   the mapping's value for it, else its args at the design's defaults (`base`), as the join lists only what moves from
+   there. The text gives up its key where the boolean's is the same (a `value` text, the design's Value and Value text): it
+   takes the key of the one design text or swap joined to its code prop. What the mapping does not state is said (`say`)
+   and the text left as it was, never paired by its name. */
+function offEmpty(props, design, joins, starts, twice, base, say) {
+  const argOf = (j) => (typeof j === 'string' ? j : j && (j.arg || j.code));
+  for (const [k, d] of Object.entries(design || {})) {
+    if (d.type !== 'boolean' || d.default !== false || d.role === 'interaction') continue;
+    const j = (joins || {})[k], held = Object.entries(props).find(([pk, p]) => p.type === 'string' && (argOf(j) ? p.code === argOf(j) : pk === k));
+    if (!held || (props[k] && props[k] !== held[1])) continue;
+    const [key, text] = held, left = (why) => say(`${k}: a boolean in the design and a text (${text.code}) in the code, not read as a boolean: ${why}`);
+    const values = (j && typeof j === 'object' && j.arg && j.values) || {}, words = values.true, off = 'false' in values ? values.false : (base || {})[text.code];
+    if (typeof words !== 'string' || !words) { left('no words that draw it on were read from the mapping'); continue; }
+    if (off !== undefined && off !== '') { left('the mapping does not draw it off by leaving that text empty'); continue; }
+    if ((twice || {})[k]) { left(`the mapping moves more than that text for it (${twice[k].join(', ')})`); continue; }
+    if (starts[text.code] !== '') { left('the story does not start that text empty'); continue; }
+    if (Object.values(props).some((p) => p.emptied !== undefined && p.code === text.code)) { left('another boolean is already read by that text'); continue; }
+    if (key === k) {
+      const names = Object.keys(design).filter((dk) => ['string', 'instance'].includes(design[dk].type) && argOf((joins || {})[dk]) === text.code);
+      if (names.length !== 1 || props[names[0]]) { left('the two share a name, and no one text or swap of the design is joined to it'); continue; }
+      delete props[k];
+      props[names[0]] = text;
+    }
+    props[k] = { type: 'boolean', default: false, code: text.code, figma: d.figma || k, emptied: words };
+  }
 }
 /* A design axis of two values the mapping draws at its default by leaving a code slot unset and at its other value by
    filling it (a field's Validation, `None: {}`, `Error: { error: 'Label' }`): the code has that axis, said by whether the
@@ -901,11 +931,12 @@ export const startArgs = (props) => Object.fromEntries(Object.entries(props).fil
   p.type === 'slot' && !p.placed && !p.sample ? slotMark(p.code) : p.type === 'boolean' && p.unsent && p.emptied === undefined && p.unsetAt === undefined ? undefined : p.default]));
 /* A render's args as the code takes them: emptyShows' booleans as their texts, unsetSlots' axes as their slots. Shown
    sends none, so the story's own words draw (an address cannot carry every word: 007, a semicolon); `words`: a host with
-   none of its own (fragments, drawn from what is sent) is sent them. An axis at its default leaves its slot unset; at
+   none of its own (fragments, drawn from what is sent) is sent them, and so is every host for a boolean off by default,
+   whose story starts empty. An axis at its default leaves its slot unset; at
    its other value, the slot's stand-in. Tested by test-from-code.mjs. */
 export function emptiedArgs(args, props, { words = false } = {}) {
   const out = { ...args };
-  for (const p of Object.values(props)) if (p.emptied !== undefined && typeof out[p.code] === 'boolean') { if (!out[p.code]) out[p.code] = ''; else if (words) out[p.code] = p.emptied; else delete out[p.code]; }
+  for (const p of Object.values(props)) if (p.emptied !== undefined && typeof out[p.code] === 'boolean') { if (!out[p.code]) out[p.code] = ''; else if (words || p.default === false) out[p.code] = p.emptied; else delete out[p.code]; }
   // (sent unset, as a render that drives the slot's arg first unsets it, is the slot left unset too)
   for (const p of Object.values(props)) if (p.unsetAt !== undefined && p.code in out && out[p.code] !== slotMark(p.code)) { if (out[p.code] === undefined || String(out[p.code]) === p.unsetAt) delete out[p.code]; else out[p.code] = slotMark(p.code); }
   return out;

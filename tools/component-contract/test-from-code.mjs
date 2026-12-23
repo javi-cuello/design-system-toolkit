@@ -5834,6 +5834,30 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
     stateHidden(gone, { status: false, __state: 'focus' }, p, F) && !stateHidden(gone, { status: true, __state: 'focus' }, p, F) && !stateHidden(gone, { status: false, __state: 'rest' }, p, F) && !stateHidden(new Error('drew nothing'), { status: false, __state: 'focus' }, p, F) && !stateHidden(gone, { status: false, __state: 'focus' }, {}, F));
   ok('a text only that boolean speaks for is the code\'s alone; one the design has as a text stays the design\'s', onlyInCode(p, design).has('status') && !onlyInCode(p, { ...design, status: { type: 'string', figma: 'Status' } }).has('status') && !onlyInCode(p, design).has('title'));
 }
+{ // the mirror (report 5b153e97): a design boolean off by default the mapping draws true by a text's words (a field's Value, value: 'Value')
+  const { emptyShows, emptiedArgs, designCombo, onlyInCode, startArgs, governedReading } = await import('./from-code.mjs');
+  const design = { valueText: { type: 'string', default: 'Value', figma: 'Value text', sets: ['input/value'] }, value: { type: 'boolean', default: false, figma: 'Value', shows: ['input/value'] } };
+  // the join as the reader makes it: the mapping's variants, one drawn at the defaults, one with Value=True
+  const at = (args) => governedReading({ mapping: { root: '.f' }, variants: new Map([['Value=False', { args: {} }], ['Value=True', { args }]]) },
+    { props: { value: { figma: 'Value', values: { true: 'True', false: 'False' } } }, layers: {} }).joins({ props: design }, { value: false });
+  const join = at({ value: 'Value' }), joins = { ...join.props, valueText: { code: 'value', fixed: undefined } };
+  ok('the join states the words that draw it on, and lists no false, which draws at the defaults', join.props.value.arg === 'value' && join.props.value.values.true === 'Value' && !('false' in join.props.value.values), JSON.stringify(join));
+  const code = (key = 'value') => ({ [key]: { type: 'string', code: 'value', sample: '' } });
+  const p = emptyShows(code(), design, joins, { value: '' });
+  ok('a boolean off by default the mapping draws on by a text\'s words is that boolean, and the text the design\'s text joined to it',
+    p.value?.type === 'boolean' && p.value.default === false && p.value.code === 'value' && p.value.emptied === 'Value' && p.valueText?.type === 'string' && p.valueText.code === 'value', JSON.stringify(p));
+  ok('on, every host is sent the mapping\'s words, as its story starts empty; off, the empty text',
+    [false, true].every((words) => emptiedArgs({ value: true }, p, { words }).value === 'Value' && emptiedArgs({ value: false }, p, { words }).value === ''));
+  ok('a render starts with it off, the design\'s combination takes its value, and the text stays the design\'s', startArgs(p).value === false
+    && designCombo({ props: design }, p, joins, { value: true }).value === true && designCombo({ props: design }, p, joins, { value: '' }).value === false && !onlyInCode(p, design, joins).has('value'));
+  ok('false said empty by the mapping, or a text of another key, is read the same', emptyShows(code(), design, { ...joins, value: { arg: 'value', values: { true: 'Full', false: '' } } }, { value: '' }).value.emptied === 'Full'
+    && emptyShows(code('text'), design, joins, { value: '' }).value?.type === 'boolean');
+  const left = (j, { start = '', twice = {}, base = {}, d = design } = {}) => { const said = [], q = emptyShows(code(), d, j, { value: start }, twice, base, (x) => said.push(x)); return q.value.type === 'string' && Object.keys(q).length === 1 && said.length === 1 ? said[0] : JSON.stringify([q, said]); };
+  ok('a mapping no words for it are read from leaves the text a text, though the two share a name, and it is said', /no words that draw it on were read/.test(left({ valueText: joins.valueText })) && /no words that draw it on were read/.test(left({ ...joins, value: { code: 'value', fixed: false } })), left({ valueText: joins.valueText }));
+  ok('…so is one drawn off by words, moved with another prop, started with words, or with no design text joined to it',
+    /leaving that text empty/.test(left({ ...joins, value: { arg: 'value', values: { true: 'A', false: 'B' } } })) && /leaving that text empty/.test(left(joins, { base: { value: 'B' } }))
+    && /more than that text/.test(left(joins, { twice: { value: ['value', 'icon'] } })) && /start that text empty/.test(left(joins, { start: 'Label' })) && /share a name/.test(left({ value: joins.value }, { d: { value: design.value } })));
+}
 { // a design axis the mapping draws at its default by leaving a slot unset (a field's Validation, None: {}, Error: { error: 'Label' })
   // is read as that axis: the base with the slot unset, the other value with its stand-in, never the slot filled everywhere
   const { unsetSlots, emptiedArgs, designCombo, slotMark } = await import('./from-code.mjs');
