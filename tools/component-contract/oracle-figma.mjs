@@ -150,7 +150,8 @@ export const FIELDS = [
   { spec: 'textAlign, textAutoResize, textAlignVertical, truncate, maxLines, textCase, textDecoration, paragraphIndent, paragraphSpacing', contract: 'textAlign, autoResize, verticalAlign, truncate, maxLines, textCase, textDecoration, paragraphIndent, paragraphSpacing', rest: 'style.*', how: 'value' },
   { spec: 'listSpacing, listType', contract: 'listSpacing (left out where listType is NONE)', rest: 'style.listSpacing, lineTypes', how: 'value' },
   { spec: 'instanceOf, instanceOfKey, instanceOfId', contract: 'component, key', rest: 'componentId; components/componentSets maps', how: 'value' },
-  { spec: 'props (instance)', contract: 'with', rest: 'componentProperties', how: 'value' },
+  { spec: 'props (instance), propValues', contract: 'with', rest: 'componentProperties', how: 'value' },
+  { spec: 'propTypes', rest: 'componentProperties[].type', how: 'value' },
   { spec: 'swaps', contract: 'withKeys', rest: 'componentProperties (INSTANCE_SWAP); components/componentSets maps', how: 'value' },
   { spec: 'exposed', contract: 'exposed', rest: 'isExposedInstance', how: 'value' },
   { spec: 'id', rest: 'id', how: 'value' },
@@ -180,6 +181,7 @@ export const NOT_CHECKABLE = [
   { reason: 'scope', field: 'the source of a pattern that is a layer outside its variant', why: 'REST states sourceNodeId (PatternPaint, @figma/rest-api-spec), one file\'s own id: a component\'s is held by its key where the response names it, a layer\'s by its path where it is one of the same variant; any other is counted as skipped, by name' },
   { reason: 'not in the response', field: 'layout.align space-evenly and space-around', why: 'REST\'s primaryAxisAlignItems is MIN, CENTER, MAX or SPACE_BETWEEN (HasFramePropertiesTrait, @figma/rest-api-spec); the plugin API states both words. A frame REST says is MIN, CENTER or MAX is held; SPACE_BETWEEN or none is a skip, by name' },
   { reason: 'not in the response', silent: ['scaleFactor', 'variableWidthStrokeProperties'], field: 'scaleFactor of an instance, variableWidthStrokeProperties', why: 'no node type of REST\'s states either (@figma/rest-api-spec leaves the variable width trait empty); the plugin API\'s walk is the only reader' },
+  { reason: 'not in the response', silent: ['instanceOfVariants'], field: 'instanceOfVariants', why: 'the componentSets map gives a set\'s key, name and description, never its variants; another library\'s set is not in the answer' },
   { reason: 'not in the response', field: 'which shader a paint or an effect runs, and its settings', why: 'an id one file\'s own; the type is held' },
   { reason: 'not in the response', field: 'the space of a colour', why: 'REST gives a colour\'s numbers and names no space (Color, @figma/rest-api-spec), so a Display P3 colour\'s channels and alpha are held and its space is unread' },
   { reason: 'not in the response', field: 'whether a layer of an auto layout stays put while it scrolls, where the store is silent', why: 'REST says it (scrollBehavior) and the plugin API counts 0 in every auto layout (figma-fact:fixed-children-count-reads-0-in-auto-layout)' },
@@ -446,6 +448,21 @@ function byKey(t, field, a, b) {
   }
   for (const label of unsaid) { delete y[label]; t.skip(`${field}.${label}: a label several properties share, their keys not stated`); }
   return [x, y];
+}
+/* Two properties of one label, which a walk from 0.153.0 keeps by Figma's full key in `propValues` and by the label alone in
+   `props` and `swaps` (its last value): each under its own key, as byKey reads them. A label one of whose swaps the walk
+   could not name (its value the bare id) stays as it is, not told apart. */
+function keyedTwins(o) {
+  const { propValues: pv, ...rest } = o;
+  if (!pv) return o;
+  const unnamed = new Set(Object.keys(pv).filter((k) => (o.propTypes || {})[k] === 'INSTANCE_SWAP' && typeof pv[k] === 'string').map(bare));
+  const props = { ...o.props }, swaps = { ...o.swaps }, told = Object.keys(pv).filter((k) => !unnamed.has(bare(k)));
+  for (const k of told) { delete props[bare(k)]; delete swaps[bare(k)]; }
+  for (const k of told) {
+    const v = pv[k];
+    if (v && typeof v === 'object') { const { name, ...ref } = v; props[k] = name; swaps[k] = ref; } else props[k] = v;
+  }
+  return { ...rest, props, ...(Object.keys(swaps).length && { swaps }) };
 }
 const aloneIn = (o, k) => Object.keys(o).filter((x) => bare(x) === bare(k)).length === 1;
 const instanceProps = (ctx, n) => Object.fromEntries(Object.entries(n.componentProperties || {}).map(([k, p]) => [k, p.type === 'INSTANCE_SWAP' && typeof p.value === 'string' ? swapName(ctx, p.value) : p.value && typeof p.value === 'object' ? SLOTTED : p.value]));
@@ -760,6 +777,8 @@ export function restWalk(n, ctx, depth = 0, parent = null, at, inInstance = fals
     if (m && m.key) o.instanceOfKey = m.key;
     if (m) o.instanceOfId = m.id;
     o.props = instanceProps(ctx, n);
+    const types = Object.entries(n.componentProperties || {}).map(([k, p]) => [k, p.type]);
+    if (types.length && since(ctx.walk, '0.153.0')) o.propTypes = Object.fromEntries(types);
     const sw = swapsOf(ctx, n);
     if (sw) o.swaps = sw;
     if (n.isExposedInstance === true && since(ctx.walk, '0.93.0')) o.exposed = true;
@@ -885,7 +904,7 @@ function lineHeightOf(st) {
 
 /* The stored node's fields in the same terms: bound names as BOUND, a percent spacing or line height as px. */
 export function specOurs(s, figmaNode) {
-  const o = { ...s };
+  const o = keyedTwins({ ...s });
   delete o.children; delete o.notes;
   for (const k of Object.keys(UNHELD.spec)) delete o[k];
   if (o.bindings) o.bindings = bindingsOurs(o.bindings);
