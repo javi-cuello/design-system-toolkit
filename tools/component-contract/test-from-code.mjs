@@ -372,6 +372,23 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
     ok('…both sides of one gap pulled are said, and children pulled apart give no gap', both.notes.some((w) => /pull back on both sides of one gap/.test(w)) && apart.gap === undefined, JSON.stringify([both, apart])); }
   if (process.argv.includes('--capabilities')) { console.log(`${n}/${n} passed`); process.exit(0); }
 }
+// a video and a coded list as the walk finds them on a page of a project's own, which to-code writes neither of (written
+// with no browser to run it, 2026-12-23: what each comes to is held by the cases on videoPaint and listSpacingSaid above)
+{ const fs = await import('node:fs'), { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs'), { walkPage } = await import('./from-code-page.mjs');
+  if (!fs.existsSync(findChrome())) ok('Chrome is here to walk a page with a video and a list in (none found: install Chrome, the toolkit\'s one browser)', false);
+  else {
+    const browser = await launch({});
+    try {
+      const tab = await attach(await newPage(browser.endpoint));
+      await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>body { margin: 0 } .hero { display: flex; flex-direction: column; width: 400px } video { width: 320px; height: 180px; object-fit: cover; background: #102030 } ul { margin: 0; padding: 0; list-style: none } li + li { margin-top: 8px }</style><div id="stage"><div class="hero"><video><source src="none.mp4"><p>No video here</p></video><ul><li>One</li><li>Two</li></ul></div></div>' });
+      const raw = await walkPage({ call, figmaContract: null, others: {}, partClass: null, partModifiers: null, iconClass: null, marks: [], shownSel: {}, zeroShown: {}, swapSel: {}, ownRoots: {}, named: [], designNames: null, L: { tab, container: '#stage', instancePattern: null, root: '.hero' }, rootAt: '.hero', drawnHere: () => ({}), entryIds: null, modeKeys: [], stateKeyed: null, glyphs: {} });
+      const video = (raw || []).find((e) => e.video), list = (raw || []).find((e) => (e.unsaid || []).some((w) => /stand 8px apart/.test(w)));
+      ok('a video is walked as a layer of its own, its fit and its box\'s colour with it and none of its fallback words a part; a list says the space its items\' margins make',
+        !!video && video.kind === 'container' && JSON.stringify(video.video) === '{"objectFit":"cover","objectPosition":"50% 50%"}' && /16, 32, 48/.test(video.background) && !raw.some((e) => e.parent === video.id) && !!list, JSON.stringify(raw));
+      tab.close();
+    } finally { await browser.close(); }
+  }
+}
 // the fields only a page shows, read whole from one component the toolkit writes: grid-gap strokes-in-layout max-width
 // align-left-center-right align-justified css-color-mix shadow-on-text hyperlink mixed-ranges (each waived in
 // coverage.json until this has run, its ids become a covers tag then)
