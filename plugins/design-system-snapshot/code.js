@@ -1,4 +1,4 @@
-// Design system snapshot — v0.148.1 · plugin-standard v1.1.0
+// Design system snapshot — v0.148.2 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -490,14 +490,14 @@ async function textStyleBindings(s) {
   const bv = /** @type {Record<string, any>} */ (s.boundVariables || {});
   /** @type {Record<string, {collection: string | null, name: string}>} */ const out = {};
   // a bound key ships as an alias object OR a one-element array of them
-  const one = (/** @type {any} */ x) => (Array.isArray(x) ? x[0] : x);
+  const one = (/** @type {any} */ x) => (Array.isArray(x) ? x[0] : x), mine = await localNamesOf();
   for (const [field, keys] of STYLE_FIELDS) {
     const alias = keys.map((k) => one(bv[k])).find((a) => a && a.id);
     const v = alias ? await variable(alias.id) : null;
     if (!v) continue;
     const c = await figma.variables.getVariableCollectionByIdAsync(v.variableCollectionId);
     // (its id, key and collection's id beside its name, 0.135.0: a name alone is looked up by name)
-    out[field] = { collection: c ? c.name : null, name: v.name, ...varIds(v) };
+    out[field] = { collection: c ? entryName(c, mine) : null, name: v.name, ...varIds(v) };
   }
   return out;
 }
@@ -862,7 +862,9 @@ async function effectLayer(x, node) {
     const c = await collectionOf(v.variableCollectionId);
     // (a style's binding says its variable's id, key and collection's id beside its name, as a text style's does: a
     // style is read once, in the tokens; a layer's is in its set's or screen's table of variables, named, 0.135.0)
-    bound[field] = node ? { collection: c ? c.name : null, name: noted(v) } : { collection: c ? c.name : null, name: v.name, ...varIds(v) };
+    // (and the collection as its entry is named, 0.148.2: by its own name another library's read as the local one of it)
+    const collection = c ? entryName(c, await localNamesOf()) : null;
+    bound[field] = node ? { collection, name: noted(v) } : { collection, name: v.name, ...varIds(v) };
     // a bound spread draws its variable's value, and re-binding the colour zeroes the stored one (tested 2026-12; the
     // other fields untested): a stored 0 is read from the variable, for the layer's own mode where a layer owns it
     if (field === 'spread' && !x.spread) {
@@ -1500,7 +1502,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.148.1';
+const VERSION = '0.148.2';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is

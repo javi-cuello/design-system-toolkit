@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.148.2] - 2026-12-23
+### Fixed
+- A text style's, an effect style's and a layer's effect binding names its variable's collection as that collection's entry is named, `<name> (remote)` for another library's under a local one's name, as a composed colour's part does since 0.148.1. Retake needed for it to show.
+
 ## [0.148.1] - 2026-12-23
 ### Fixed
 - A colour made of a colour and an opacity names each variable's collection as that collection's entry is named, `<name> (remote)` for another library's under a local one's name; it was written by its own name, which reads as the local one. Retake needed for it to show.

@@ -2077,6 +2077,14 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   ok("a text style's binding records its variable's id, key and collection's id beside the names", !!tb && JSON.stringify(tb.fontSize) === JSON.stringify({ collection: "Theme", name: "Ink", id: "v1", key: "kv1", collectionId: "T1" }), JSON.stringify(tb));
   const fxs = await vm.runInContext("effectLayer", c)({ type: "DROP_SHADOW", visible: true, blendMode: "NORMAL", showShadowBehindNode: false, offset: { x: 0, y: 1 }, radius: 2, spread: 0, color: { r: 0, g: 0, b: 0, a: 1 }, boundVariables: { color: { type: "VARIABLE_ALIAS", id: "v1" } } });
   ok("…and an effect style's, with its shadow's blend mode and showing behind recorded either way", !!fxs.bound && JSON.stringify(fxs.bound.color) === JSON.stringify({ collection: "Theme", name: "Ink", id: "v1", key: "kv1", collectionId: "T1" }) && fxs.blendMode === "NORMAL" && fxs.showShadowBehindNode === false, JSON.stringify(fxs));
+  // (another library's collection of a local one's name: each binding names it as its entry and a composed colour's part do, entryName)
+  const twin = coll("T9", "Theme", [{ name: "Light", modeId: "r-l" }], ["vr"], { remote: true });
+  vars.vr = v("vr", "Ink", "T9", { "r-l": 3 }, { remote: true });
+  const near = vm.createContext({ figma: { ...ff, variables: { ...ff.variables, getVariableCollectionByIdAsync: async (id) => ({ T1: theme, T9: twin })[id] || null } }, console, setTimeout, clearTimeout });
+  await vm.runInContext(src + "\n;0", near);
+  const far = (field) => ({ [field]: { type: "VARIABLE_ALIAS", id: "vr" } }), blur = { type: "LAYER_BLUR", visible: true, radius: 2, boundVariables: far("radius") };
+  const says = [(await vm.runInContext("textStyleBindings", near)({ ...style, boundVariables: far("fontSize") })).fontSize, (await vm.runInContext("effectLayer", near)(blur)).bound.blur, (await vm.runInContext("effectLayer", near)(blur, { id: "n" })).bound.blur, (await vm.runInContext("textStyleBindings", near)(style)).fontSize].map((b) => b.collection);
+  ok("a text style's, an effect style's and a layer's effect binding each name another library's collection of a local one's name apart", says.join() === "Theme (remote),Theme (remote),Theme (remote),Theme", says.join());
 }
 // 0.139.0: another library's components the library places are walked after its own pages, marked remote, with their key,
 // those met inside them too, each key once; a call given no `remote` walks none and leaves what it met; a reading of a

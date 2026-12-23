@@ -56,6 +56,9 @@ const TOKENS = { collections: {
   const t = textStyleOf(TOKENS, 'Body', v);
   // covers oracle: line-height-px letter-spacing-percent font-weight bound-text-fields text-style var-string
   ok('a text style: authored px line height, % letter spacing in px, weight by name, a bound family by its variable', t.lineHeight === 20 && Math.abs(t.letterSpacing - 1.4) < 1e-9 && t.weight === 600 && t.family === 'Inter', JSON.stringify(t));
+  // (another library's collection of a local one's name: the binding's own variable, told by its key or its collection's entry; one an older release leaves untold keeps the style's own)
+  const twin = (b, plugin) => { const k = { _meta: { plugin }, collections: { T: { modes: ['A'], values: { A: { s: 16 } }, keys: { s: 'kn' } }, 'T (remote)': { remote: true, modes: ['A'], values: { A: { s: 20 } }, keys: { s: 'kf' } } }, textStyles: [{ name: 'B', family: 'X', weight: 400, size: 9, bound: { fontSize: { name: 's', ...b } } }] }; return textStyleOf(k, 'B', resolver(k)).size; };
+  ok('…a bound size by its own variable, where two collections hold its name', JSON.stringify([twin({ collection: 'T (remote)' }, '0.148.2'), twin({ collection: 'T', key: 'kf' }, '0.148.1'), twin({ collection: 'T' }, '0.148.2'), twin({ collection: 'T' }, '0.134.0')]) === '[20,20,16,9]');
   const lit = textStyleOf(TOKENS, 'literal 13/18 500 Arial');
   // covers oracle: font-size font-family
   // a face held by its fields as derive writes it, a word's variable as { token } (derive.cjs textBindings): the typed family

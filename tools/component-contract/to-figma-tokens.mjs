@@ -13,9 +13,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { DEADLINES, IMPORT_WAIT, drawRoute } from './to-figma.mjs';
-import { figmaRgba } from '../tokens/from-snapshot.mjs';
-
-const isComposed = (x) => !!x && typeof x === 'object' && 'color' in x && 'opacity' in x;
+import { figmaRgba, isComposed, partHome } from '../tokens/from-snapshot.mjs';
 
 /* The token file as data the plugin code writes: { collections: [{ name, modes, variables }], remote, gaps }. */
 export function tokensPlan(tokenFile) {
@@ -27,17 +25,16 @@ export function tokensPlan(tokenFile) {
   const collections = [], remote = {};
   const far = ([h, n]) => { const c = cols[h], key = c.remote && (c.keys || {})[n]; if (key) remote[JSON.stringify([h, n])] = key; };
   /* A colour at an opacity, each part its value or { variable, collection } (the snapshot's composedOf): { value, the
-     parts that are values; parts, each other's [collection, name] }, or { why } it is not drawn. A part names its
-     collection by its own name, which another library's of a local one's name is stored as `<name> (remote)`. */
+     parts that are values; parts, each other's [collection, name] }, or { why } it is not drawn. */
   const composedPlan = (raw) => {
     const value = {}, parts = {};
     for (const k of ['color', 'opacity']) {
       const p = raw[k], id = p && p.type === 'VARIABLE_ALIAS' ? p.id : p && p.variable && !p.collection ? p.variable : null;
       if (id) return { why: `its ${k} the variable ${id}, whose collection the file does not state` };
       if (p && p.variable) {
-        const to = [p.collection, `${p.collection} (remote)`].filter((h) => (homes.get(p.variable) || []).includes(h));
-        if (to.length !== 1) return { why: `its ${k} the variable ${p.collection}/${p.variable}, which ${to.length ? `${to.join(' and ')} hold` : 'the file does not hold'}` };
-        parts[k] = [to[0], p.variable];
+        const { home, why } = partHome(tokenFile, p);
+        if (why) return { why: `its ${k} the variable ${p.collection}/${p.variable}: ${why}` };
+        parts[k] = [home, p.variable];
       } else {
         value[k] = k === 'color' ? figmaRgba(p) : p;
         if (value[k] === null) return { why: `its ${k} ${JSON.stringify(p)} read as none` };

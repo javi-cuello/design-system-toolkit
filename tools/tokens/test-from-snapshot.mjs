@@ -8,7 +8,7 @@ import { join, dirname } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { figmaRgba, toDtcgSnapshot, writeDtcg, tokensOf, RESOLVER } from './from-snapshot.mjs';
+import { figmaRgba, partHome, toDtcgSnapshot, writeDtcg, tokensOf, RESOLVER } from './from-snapshot.mjs';
 
 const DTCG = createRequire(import.meta.url)('./dtcg.js');
 
@@ -703,6 +703,30 @@ test('a composed colour\'s part is its stated collection\'s: a plain name a snap
   assert.deepEqual([made('Base (remote)', '0.148.1', both), made('Base', '0.148.1', both)], [[0, 1, 0, 0.4], [1, 0, 0, 0.4]]);
   for (const old of ['0.148.0', null]) { assert.match(String(made('Base', old, both)), /Base and Base \(remote\) both hold/); assert.deepEqual(made('Base', old, far), [0, 1, 0, 0.4]); }
   assert.match(String(made('Base', '0.148.1', far)), /Base does not hold/);
+});
+
+test('a plain name an older snapshot gives a local collection is not proven local where another library\'s of that name is stored without the variable', () => {
+  const c = (v, more) => ({ modes: ['V'], values: { V: v }, ...more }), Base = c({ Ink: '#ff0000' }), far = { 'Base (remote)': c({ Other: '#00ff00' }, { remote: true }) }, of = { variable: 'Ink', collection: 'Base' };
+  const at = (plugin, cols) => partHome({ _meta: { plugin }, collections: { Base, ...cols } }, of);
+  // (the walk leaves out of the remote entry each name another collection holds, code.js collectTokens)
+  assert.match(String(at('0.148.0', far).why), /Base \(remote\).*retake/);
+  assert.deepEqual([at('0.148.0', {}), at('0.148.1', far)], [{ home: 'Base' }, { home: 'Base' }]);
+});
+
+test('a style\'s binding is its own variable\'s, by its key, else its stated collection; one not told apart is a named gap, never another of its name', () => {
+  const c = (v, k, more) => ({ modes: ['V'], values: { V: v }, types: { Size: 'FLOAT' }, ...(k && { keys: { Size: k } }), ...more });
+  const near = c({ Size: 16 }, 'kn'), far = c({ Size: 20 }, 'kf', { remote: true }), empty = c({ Other: 1 }, null, { remote: true });
+  const made = (b, cols, plugin = '0.148.2') => { const r = toDtcgSnapshot({ _meta: { plugin }, collections: cols, textStyles: [{ name: 'Body', family: 'Inter', weight: 'Regular', size: 20, lineHeight: 1.5, bound: { fontSize: b } }], effects: [{ name: 'Lift', layers: [{ type: 'DROP_SHADOW', x: 0, y: 1, blur: 20, spread: 0, color: '#000000', bound: { blur: b } }] }] });
+    const to = (x) => (x ? x.collection : null); return [to(r.textStyles[0].bound.fontSize), to(((r.effects || r.effectStyles)[0].effects[0].bound || {}).radius), r.unstated.gaps.filter((g) => g.kind === 'binding').map((g) => g.at)]; };
+  const b = (collection, key) => ({ collection, name: 'Size', ...(key && { key }) }), two = { Base: near, 'Base (remote)': far }, said = ['Body fontSize', 'Lift blur'];
+  assert.deepEqual(made(b('Base (remote)', 'kf'), two), ['Base (remote)', 'Base (remote)', []]);
+  assert.deepEqual(made(b('Base', 'kf'), two, '0.148.1'), ['Base (remote)', 'Base (remote)', []], 'an older name, its key telling which');
+  assert.deepEqual(made(b('Base', 'kn'), two, '0.148.1'), ['Base', 'Base', []]);
+  assert.deepEqual(made(b('Base'), two, '0.134.0'), [null, null, said], 'no key: not told apart');
+  assert.deepEqual(made(b('Base', 'kf'), { Base: near, 'Base (remote)': empty }, '0.148.1'), [null, null, said], 'the local one is another variable');
+  assert.deepEqual(made(b('Base', 'kf'), { Base: near }, '0.148.1'), [null, null, said], 'and so where the other is not stored at all');
+  assert.deepEqual(made(b('Base'), { Base: near }, '0.134.0'), ['Base', 'Base', []], 'an old binding with nothing to mix it with is read as it was');
+  assert.deepEqual(made(b('Gone', 'kg'), { A: c({ Other: 1 }) }), [null, null, []], 'a variable no collection here holds stays its value');
 });
 
 test('words Figma types as a string are no colour, whatever they read as', () => {

@@ -80,8 +80,8 @@ const shadow = (o) => ({ effect: 'literal', effectLayers: [{ type: 'DROP_SHADOW'
 // https://developers.figma.com/docs/plugins/api/Effect/: VariableBindableEffectField, 'color' | 'radius' | 'spread' | 'offsetX' | 'offsetY'
 // covers parity: bound-effect
 ok('a shadow\'s bound numbers are their variables\', in the mode measured; one that resolves to nothing is said', (() => {
-  const b = shadow({ bound: { offsetY: { name: 'Shadow/y' }, radius: { name: 'Shadow/blur' }, spread: { name: 'Shadow/spread' } } });
-  return meets(b, 'box-shadow', { 'box-shadow': 'rgb(0, 0, 0) 0px 6px 12px 1px' }) === true && meets(b, 'box-shadow', { 'box-shadow': 'rgb(0, 0, 0) 0px 2px 8px 0px' }) === false && said(shadow({ bound: { offsetX: { name: 'Gone' } } }), 'box-shadow', /Gone/);
+  const b = shadow({ bound: { y: { name: 'Shadow/y' }, blur: { name: 'Shadow/blur' }, spread: { name: 'Shadow/spread' } } });
+  return meets(b, 'box-shadow', { 'box-shadow': 'rgb(0, 0, 0) 0px 6px 12px 1px' }) === true && meets(b, 'box-shadow', { 'box-shadow': 'rgb(0, 0, 0) 0px 2px 8px 0px' }) === false && said(shadow({ bound: { x: { name: 'Gone' } } }), 'box-shadow', /Gone/);
 })());
 // https://www.w3.org/TR/css-text-4/#text-wrap-style
 // covers parity: wrap-balance wrap-pretty
@@ -354,7 +354,7 @@ ok('every key the whole-design walk writes on a layer is read or says why not', 
   'noiseType', 'noiseSize', 'density', 'clipToShape', 'lightIntensity', 'lightAngle', 'refraction', 'depth', 'dispersion', 'secondaryColor', 'startRadius', 'startOffset', 'endOffset'].every((k) => SPEC_KEYS[k] && (SPEC_KEYS[k].rule || REASONS.includes(SPEC_KEYS[k].why.because))));
 // toolkit-standard §D 0, principle B
 ok('the same design read twice gives the same assertions, and is left as it was', (() => {
-  const node = { ...edge('#ff0000', '#0000ff'), ...image({ scaleMode: 'CROP', imageTransform: [[0.5, 0, 0.25], [0, 0.5, 0.5]] }), ...shadow({ bound: { radius: { name: 'Shadow/blur' } } }), overflowDirection: 'BOTH', blendMode: 'NORMAL' };
+  const node = { ...edge('#ff0000', '#0000ff'), ...image({ scaleMode: 'CROP', imageTransform: [[0.5, 0, 0.25], [0, 0.5, 0.5]] }), ...shadow({ bound: { blur: { name: 'Shadow/blur' } } }), overflowDirection: 'BOTH', blendMode: 'NORMAL' };
   const before = JSON.stringify(node);
   return JSON.stringify(run(node)) === JSON.stringify(run(node)) && JSON.stringify(node) === before;
 })());
@@ -392,5 +392,15 @@ ok('a blended shadow is said, never compared as a plain one', ['FRAME', 'TEXT', 
   ok('a composed colour is its colour at its opacity, each part its value or the variable it names', drawn(by({ color: of('Ink', 'Base'), opacity: 40 }), 'rgba(17, 34, 51, 0.4)') && drawn(by({ color: 'rgb(255 0 0)', opacity: of('Half', 'Base') }), 'rgba(255, 0, 0, 0.5)'));
   ok('…the variable of the collection stated, where another library\'s has its name; a plain name an older snapshot gives both is said', drawn(by({ color: of('Ink', 'Base (remote)'), opacity: 40 }, twin), 'rgba(0, 255, 0, 0.4)') && drawn(by({ color: of('Ink', 'Base'), opacity: 40 }, twin), 'rgba(17, 34, 51, 0.4)') && gap(by({ color: of('Ink', 'Base'), opacity: 40 }, twin, '0.148.0'), /both hold/));
   ok('…and a part with no name, none found or a colour with an alpha of its own is said, never drawn by half', gap(by({ color: { type: 'VARIABLE_ALIAS', id: 'VariableID:1:2' }, opacity: 50 }), /VariableID:1:2/) && gap(by({ color: of('VariableID:1:2'), opacity: 50 }), /VariableID:1:2/) && gap(by({ color: of('Nope', 'Base'), opacity: 50 }), /Nope/) && gap(by({ color: of('Glass', 'Base'), opacity: 50 }), /opaque/));
+}
+// a style's bound size and a shadow's bound blur are their own variable's, told by its key or its stated collection, where another library's has its name
+{
+  const c = (v, k, more) => ({ modes: ['Dark'], values: { Dark: { Size: v } }, keys: { Size: k }, ...more }), cols = { Base: c(16, 'kn'), 'Base (remote)': c(20, 'kf', { remote: true }) };
+  const by = (b, plugin = '0.148.2') => { const at = { layers: { $root: '.r' } }, snapshot = { ...SNAPSHOT, _meta: { components: [], plugin }, collections: cols, textStyles: [{ name: 'Body', family: 'Inter', weight: 'Regular', size: 9, lineHeight: 1.5, bound: { fontSize: b } }], effects: [{ name: 'Lift', layers: [{ type: 'DROP_SHADOW', x: 0, y: 1, blur: 9, spread: 0, color: '#000000', bound: { blur: b } }] }] };
+    const of = (node, prop) => adapt({ name: 'F', w: 100, h: 50, sizing: 'FIXED/FIXED', ...node }, at, { snapshot, tier: 'Dark', typeTier: 'Dark' })[0].assertions.filter((a) => a.prop === prop).map((a) => (a.kind === 'unresolved' ? `? ${a.from}` : a.expected)).join();
+    return [of({ type: 'TEXT', text: 'Hi', textStyle: 'Body' }, 'font-size'), of({ type: 'FRAME', effect: 'Lift' }, 'box-shadow')]; };
+  const b = (collection, key) => ({ collection, name: 'Size', ...(key && { key }) }), is = (r, n) => r[0] === `${n}px` && r[1].includes(` ${n}px `), lost = (r) => r.every((x) => /^\? .*retake/.test(x));
+  const got = [by(b('Base (remote)', 'kf')), by(b('Base', 'kf'), '0.148.1'), by(b('Base', 'kn'), '0.148.1'), by(b('Base'), '0.134.0')];
+  ok('a style\'s bound value is its own variable\'s, where two collections hold its name; one an older snapshot does not tell apart is said', is(got[0], 20) && is(got[1], 20) && is(got[2], 16) && lost(got[3]));
 }
 console.log(`\n${n} passed`);

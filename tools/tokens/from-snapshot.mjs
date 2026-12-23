@@ -63,16 +63,29 @@ const isColour = (v) => typeof v === 'string' && figmaRgba(v) !== null;
 
 /** A variable's value made of a colour and an opacity (Figma's VariableComposedColor), as the snapshot keeps it. */
 export const isComposed = (v) => !!v && typeof v === 'object' && 'color' in v && 'opacity' in v;
-/** The collection that holds the variable one part of such a value names, { home }, or { why } it is not known. The
- *  snapshot names it as the collection's entry is named from 0.148.1 (code.js entryName); before, by its own name, which
- *  another library's of a local one's name is not stored under: where both hold the variable, which is not known. */
-export function partHome(tokens, { variable, collection, id }) {
-  if (!variable || !collection) return { why: `${variable || id || 'a part'}, whose collection is not stated` };
-  const cols = tokens.collections || {}, release = oldestRelease(tokens), apart = `${collection} (remote)`;
-  const names = release && !versionLess(release, '0.148.1') ? [collection] : [collection, apart];
-  const homes = names.filter((n) => Object.values((cols[n] || {}).values || {}).some((vals) => vals && vals[variable] !== undefined));
-  if (homes.length === 1) return { home: homes[0] };
-  return { why: homes.length ? `${variable}, which ${homes.join(' and ')} both hold and an older snapshot does not tell apart` : `${variable}, which ${collection} does not hold` };
+/** The collection that holds the variable a stored value names, { home }, or { why } it is not known: a composed colour's
+ *  part ({ variable, collection }), or a style's or an effect layer's binding ({ name, collection, key }).
+ *  A binding's key is its variable's own and settles it, whatever release wrote its name. With none, the collection is
+ *  named as its entry is (code.js entryName) from 0.148.1 for a part and 0.148.2 for a binding; before, by its own name,
+ *  which another library's, stored as `<name> (remote)`, was given too. That entry keeps no name another collection holds
+ *  (code.js collectTokens), so where it is stored the plain name proves neither. One left with no name is not stored at
+ *  all, and nothing in the tokens says it was there: a plain name is then read as the local one's. */
+export function partHome(tokens, { variable, name = variable, collection, id, key }) {
+  const cols = tokens.collections || {}, keyOf = (n) => ((cols[n] || {}).keys || {})[name];
+  const homes = Object.keys(cols).filter((n) => Object.values(cols[n].values || {}).some((vals) => vals && vals[name] !== undefined));
+  if (name && key) {
+    // (an extended collection holds its parent's variables, under their keys: the one stated)
+    const own = homes.filter((n) => keyOf(n) === key);
+    if (own.length === 1 || own.includes(collection)) return { home: own.includes(collection) ? collection : own[0] };
+    if (own.length) return { why: `${name}, which ${own.join(' and ')} both hold` };
+  }
+  if (!name || !collection) return { why: `${name || id || 'a part'}, whose collection is not stated` };
+  const release = oldestRelease(tokens), old = !release || versionLess(release, variable === undefined ? '0.148.2' : '0.148.1'), apart = `${collection} (remote)`;
+  // (a key a collection holds that name under, not the binding's: another variable of the name)
+  const could = (n) => homes.includes(n) && !(key && keyOf(n)), at = could(collection), far = old && could(apart);
+  if (at && old && cols[apart]) return { why: `${name}, which ${far ? `${collection} and ${apart} both hold` : `${collection} holds and ${apart} may have held`}, and an older snapshot does not tell apart: retake it` };
+  if (at || far) return { home: at ? collection : apart };
+  return { why: homes.includes(collection) ? `another library's ${name}, not the one ${collection} holds` : `${name}, which ${collection} does not hold` };
 }
 /** A colour at an opacity, a percentage (developers.figma.com VariableValue), as Figma's {r,g,b,a}, or { gap }: how an
  *  opacity meets a colour's own alpha is not stated. */
@@ -270,12 +283,22 @@ export function toDtcgSnapshot(t) {
   // names may be no weight the build can map ("Bold Italic"), and a reference to one it skips would refuse the build
   // (by either name: an alias carries the build's, a text style's binding Figma's)
   const byName = new Map(out.flatMap((c) => { const m = new Map(c.variables.map((v) => [v.name, v])); return [[c.name, m], ...(c.figmaName ? [[c.figmaName, m]] : [])]; }));
+  // A style's binding as the reference the build resolves: the variable partHome finds, or the one that holds its name
+  // where it is an exact copy left out. One to a variable this snapshot does not hold (another library's), or that it
+  // does not tell from another of its name, cannot be one: the literal value stands.
+  const own = (x) => {
+    const { home } = x ? partHome(t, x) : {};
+    if (!home) return null;
+    const hc = copyOf(home, byCollection.get(home), x.name);
+    return { collection: built(hc ?? home), name: hc !== null ? holder.get(css(x.name)).split('\u0000')[1] : sibling.get(`${home}\u0000${x.name}`) ?? x.name };
+  };
+  // (a paint style's colour is stored by its variable's name alone)
+  const paintNamed = (name) => { const n = held(name), h = n && homes.get(n); return h ? { collection: built(h[0]), name: n } : null; };
   // a string a text style binds as its font family is one too, whatever its scope (a `Mono/Body/Font family`
   // scoped to everything): Figma took it as the family there
   for (const st of t.textStyles || []) {
     // (by where the binding lands: one to another library's variable a local one names is the local one)
-    const b = st.bound && st.bound.fontFamily, n = b && held(b.name), h = n && homes.get(n), at = h && (h.includes(b.collection) ? b.collection : h[0]);
-    const v = at && (byName.get(at) || new Map()).get(n);
+    const b = own(st.bound && st.bound.fontFamily), v = b && (byName.get(b.collection) || new Map()).get(b.name);
     if (v && v.type === 'STRING' && !v.font) v.font = 'fontFamily';
   }
   for (let moved = true; moved;) {
@@ -308,9 +331,9 @@ export function toDtcgSnapshot(t) {
   // did not follow it, and exported them as literals without a word.
   const old = (t.textStyles || []).filter((s) => !s.bound).map((s) => s.name);
   if (old.length) throw new Error(`the snapshot predates plugin 0.24.0 (${old.length} text styles without their bindings, e.g. ${old[0]}): take a new snapshot`);
-  // A binding to a variable this snapshot does not hold (another library's)
-  // cannot become a reference the build resolves: the literal value stands.
-  const own = (x) => { const n = x && held(x.name), h = n && homes.get(n); return h ? { collection: built(h.includes(x.collection) ? x.collection : h[0]), name: n } : null; };
+  // (said where a collection here holds the name, so the value is not taken for one no variable stands behind)
+  const bindings = [...(t.textStyles || []).flatMap((s) => Object.entries(s.bound).map(([f, b]) => [`${s.name} ${f}`, b])), ...(t.effects || []).flatMap((e) => (e.layers || []).flatMap((l) => Object.entries(l.bound || {}).map(([f, b]) => [`${e.name} ${f}`, b])))];
+  for (const [at, b] of bindings) if (b && !own(b) && homes.has(held(b.name))) unstated.gaps.push({ at, kind: 'binding', why: `bound to ${partHome(t, b).why}: written as its value` });
   // A number is a weight, never a length (400, not 25rem), where Figma scopes it to one, its name says "font weight"
   // (a weight scoped to text or to everything; "weight" alone is also a stroke's) or a text style binds it as one, and
   // only where every value is a weight, no scope is a length's and no style binds it as a length. It is passed along
@@ -408,7 +431,7 @@ export function toDtcgSnapshot(t) {
   }));
 
   // A stop or solid names a variable when it holds a path, a colour otherwise.
-  const paintColour = (c) => (isColour(c) ? { color: figmaRgba(c) } : { color: null, bound: { color: own({ name: c }) } });
+  const paintColour = (c) => (isColour(c) ? { color: figmaRgba(c) } : { color: null, bound: { color: paintNamed(c) } });
   const paintStyles = (t.paintStyles || []).map((s) => ({
     name: s.name,
     description: s.description || '',

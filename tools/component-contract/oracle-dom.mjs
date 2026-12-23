@@ -39,6 +39,7 @@ import { TOLERANCE } from './geometry.mjs';
 import { near } from '../parity/schema.mjs';
 import { ASKED, CURVES, heldBy, pageOnlyLines } from '../parity/page-only.mjs';
 import { CLEARED } from './rules.mjs';
+import { partHome } from '../tokens/from-snapshot.mjs';
 import { WEIGHTS, parseColour, splitTop } from '../parity/values.mjs';
 import { srgbToOklab, oklabToLinearSrgb, linearToSrgb } from '../shared/colour.js';
 import { launch, pool, navigate, call, waitFor, media, forceState, releaseStates, screenshot } from '../shared/cdp.mjs';
@@ -68,8 +69,9 @@ export function resolver(tokens) {
   const cols = Object.entries((tokens && tokens.collections) || {}).map(([name, e]) => ({ name, modes: e.modes || [], values: e.values || {} }));
   let axes = [];
   try { axes = axesOf(cols.map(({ name, modes }) => ({ name, modes }))); } catch { /* no axes */ }
-  const value = (name, modes = {}) => {
+  const value = (name, modes = {}, home = null) => {
     for (const col of cols) {
+      if (home && col.name !== home) continue;
       const axis = axes.find((a) => (a.names || []).includes(col.name));
       const want = axis && modes[axis.key];
       const m = (want && col.modes.find((x) => slug(x) === want)) || col.modes[0];
@@ -94,8 +96,9 @@ export function textStyleOf(tokens, name, value = null, modes = {}) {
   const lh = a.lineHeight ? (a.lineHeight.unit === 'PIXELS' ? a.lineHeight.value : a.lineHeight.unit === 'PERCENT' ? (s.size * a.lineHeight.value) / 100 : null)
     : typeof s.lineHeight === 'number' ? (s.lineHeight < 4 ? s.lineHeight * s.size : s.lineHeight) : null;
   const ls = a.letterSpacing ? (a.letterSpacing.unit === 'PIXELS' ? a.letterSpacing.value : (s.size * a.letterSpacing.value) / 100) : typeof s.letterSpacing === 'number' ? s.letterSpacing * s.size : null;
-  // (a field a variable is bound to draws that variable's value at the part's modes, as Figma draws it)
-  const bound = (f) => { const b = s.bound && s.bound[f]; return b && value ? value(b.name, modes) : undefined; };
+  // (a field a variable is bound to draws that variable's value at the part's modes, as Figma draws it; one the tokens do
+  // not tell from another of its name keeps the style's own value)
+  const bound = (f) => { const b = s.bound && s.bound[f]; const { home } = b && value ? partHome(tokens, b) : {}; return home ? value(b.name, modes, home) : undefined; };
   const bw = bound('fontWeight'), bf = bound('fontFamily'), bs = bound('fontSize'), bl = bound('lineHeight'), bls = bound('letterSpacing');
   return { size: typeof bs === 'number' ? bs : s.size, lineHeight: typeof bl === 'number' ? bl : lh, weight: bw !== undefined ? weightOf(bw) : weightOf(s.weight), family: typeof bf === 'string' ? bf : s.family, letterSpacing: typeof bls === 'number' ? bls : ls, bound: Object.fromEntries(['fontWeight', 'fontFamily', 'fontSize', 'lineHeight', 'letterSpacing'].filter((f) => s.bound && s.bound[f]).map((f) => [f, s.bound[f].name])) };
 }

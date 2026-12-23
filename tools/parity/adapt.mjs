@@ -335,8 +335,8 @@ function resolver(snapshot, tier, typeTier, modes = null, collections = null) {
     }
     return c ? { value: css(c) } : { unresolved: unread || String(name) };
   };
-  const length = (name) => {
-    const { value: v, unread } = token(name);
+  const length = (name, from) => {
+    const { value: v, unread } = token(name, tier, from);
     return typeof v === 'number' ? { value: `${v}px` } : { unresolved: unread || String(name) };
   };
   /* A number bound to a layer's opacity is a percentage: Figma reads it so,
@@ -348,7 +348,10 @@ function resolver(snapshot, tier, typeTier, modes = null, collections = null) {
     const { value: v, unread } = token(name);
     return typeof v === 'number' ? { value: String(+(v / 100).toFixed(4)) } : { unresolved: unread || String(name) };
   };
-  return { token, colour, length, ratio, typeTier, at: (m, from) => resolver(snapshot, tier, typeTier, Object.keys(m).length ? { ...(modes || {}), ...m } : modes, from) };
+  // a style's or an effect's binding read by `as`, in the collection partHome finds its variable in; one stored by its
+  // name alone is read as a layer's is, only where every collection holding the name agrees (readToken)
+  const bound = (b, as) => { const { home, why } = b.collection === undefined ? {} : partHome(snapshot, b); return why ? { unresolved: why } : as(b.name, home); };
+  return { token, colour, length, bound, ratio, typeTier, at: (m, from) => resolver(snapshot, tier, typeTier, Object.keys(m).length ? { ...(modes || {}), ...m } : modes, from) };
 }
 
 /** The resolver at one layer: the modes it sits in (its ancestors' and its own, the nearest winning), its tokens' collections. */
@@ -831,18 +834,18 @@ export function assertionsFor(at, ctx) {
     if (!style) shadowUnresolved = shadowUnresolved || { unresolved: effect === 'literal' ? 'an unbound effect, whose values this older snapshot does not record' : `effect style ${effect}` };
     else {
       const said = (prop, from) => out.push({ kind: 'unresolved', prop, expected: null, from: `${from} in effect style ${effect}` });
-      // a shadow's number: its variable's where it is bound, else its own
-      const num = (l, key, field) => (l.bound && l.bound[field] ? V.length(l.bound[field].name) : { value: `${l[key]}px` });
+      // a shadow's number: its variable's where it is bound (`bound`, by the layer's own field names, code.js effectLayer), else its own
+      const num = (l, key) => (l.bound && l.bound[key] ? V.bound(l.bound[key], V.length) : { value: `${l[key]}px` });
       const half = (l) => {
-        const r = l.bound && l.bound.radius ? V.length(l.bound.radius.name) : typeof l.blur === 'number' ? { value: `${l.blur}px` } : { unresolved: `a ${l.type} whose radius the snapshot does not record` };
+        const r = l.bound && l.bound.blur ? V.bound(l.bound.blur, V.length) : typeof l.blur === 'number' ? { value: `${l.blur}px` } : { unresolved: `a ${l.type} whose radius the snapshot does not record` };
         return r.unresolved !== undefined ? r : { value: `${blurOf(parseFloat(r.value))}px` };
       };
       const filters = [];
       let filterSaid = false;
       const shade = node.type === 'TEXT' ? 'text-shadow' : node.type === 'VECTOR' ? 'filter' : 'box-shadow', drawn = [];
       for (const l of shadowOrder(style.layers.filter((x) => /SHADOW/.test(x.type)))) {
-        const c = l.bound && l.bound.color ? V.colour(l.bound.color.name, l.bound.color.collection) : V.colour(l.color);
-        const [x, y, blur, spread] = [['x', 'offsetX'], ['y', 'offsetY'], ['blur', 'radius'], ['spread', 'spread']].map(([k, f]) => num(l, k, f));
+        const c = l.bound && l.bound.color ? V.bound(l.bound.color, V.colour) : V.colour(l.color);
+        const [x, y, blur, spread] = ['x', 'y', 'blur', 'spread'].map((k) => num(l, k));
         const lost = l.blendMode && l.blendMode !== 'NORMAL' ? { unresolved: `a shadow blended ${l.blendMode}, which no ${shade} does` } : [x, y, blur, spread].find((r) => r.unresolved !== undefined);
         if (shade === 'box-shadow') {
           if (lost) { shadowUnresolved = shadowUnresolved || lost; continue; }
@@ -903,8 +906,7 @@ export function assertionsFor(at, ctx) {
       const via = (key, fallback) => {
         const b = style.bound && style.bound[key];
         if (!b) return { value: fallback };
-        const { value: v, unread } = V.token(b.name, V.typeTier, b.collection);
-        return v === undefined ? { unresolved: unread || b.name } : { value: v };
+        return V.bound(b, (name, from) => { const { value: v, unread } = V.token(name, V.typeTier, from); return v === undefined ? { unresolved: unread || name } : { value: v }; });
       };
       const family = via('fontFamily', style.family);
       const size = via('fontSize', style.size);
@@ -977,7 +979,7 @@ export function assertionsFor(at, ctx) {
     put('length', 'text-indent', name ? V.length(name) : { value: `${node.paragraphIndent}px` }, name || node.paragraphIndent);
   }
   // the space between paragraphs, where the words are more than one and no list (Figma spaces a list's items by listSpacing)
-  const spaced = (key) => { const st = (ctx.snapshot.textStyles || []).find((s) => s.name === node.textStyle) || {}, b = bound(node, key) || (node[key] === undefined && st.bound && st.bound[key] && st.bound[key].name), v = node[key] === undefined ? st[key] : node[key]; return b ? V.length(b) : v > 0 ? { value: `${v}px` } : null; };
+  const spaced = (key) => { const st = (ctx.snapshot.textStyles || []).find((s) => s.name === node.textStyle) || {}, b = bound(node, key) || (node[key] === undefined && st.bound && st.bound[key]), v = node[key] === undefined ? st[key] : node[key]; return b ? (typeof b === 'string' ? V.length(b) : V.bound(b, V.length)) : v > 0 ? { value: `${v}px` } : null; };
   const listed = node.listType && node.listType !== 'NONE';
   if (node.type === 'TEXT' && !listed && /\n/.test(String(node.text || ''))) { const r = spaced('paragraphSpacing'); if (r) put('parts', '-paragraph-gap', r, 'the space between paragraphs'); }
   if (listed) { const r = spaced('listSpacing'); if (r) put('parts', '-item-gap', r, 'the space between list items'); }
