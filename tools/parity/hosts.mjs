@@ -84,6 +84,19 @@ export class ReadStopped extends Error {
   constructor(what, why) { super(`${what}: ${why}, so the read stopped`); this.name = 'ReadStopped'; this.what = what; }
 }
 
+/* In the page: a story on screen given `args` through Storybook's channel, then mounted anew at them (its forceRemount, as the
+   toolbar's Remount does), so it draws as a reload of it would: an arg given in place leaves whatever the component takes only
+   as it mounts (React's useState(open), defaultChecked) as the last mount had it. Each step waits for Storybook's word that
+   the story drew, `ms` at most; false where it never said so. */
+export const giveArgs = async (p, args, ms) => {
+  for (const [event, more] of [['updateStoryArgs', { updatedArgs: args }], ['forceRemount', {}]]) {
+    const drew = new Promise((res) => { const f = () => { p.channel.off('storyRendered', f); res(true); }; p.channel.on('storyRendered', f); setTimeout(() => res(false), ms); });
+    p.channel.emit(event, { storyId: p.currentRender.id, ...more });
+    if (!await drew) return false;
+  }
+  return true;
+};
+
 /* The same, failing at the cap, naming what was waited for (`what`): a picture
    measured before it loads reads its box by machine speed. */
 export async function imagesAnswered(tab, what) {
@@ -255,9 +268,7 @@ export function storybook({ base, themeGlobal, frameGlobal }) {
               want[k] = t.options && t.options.length ? t.options.find((o) => String(o) === String(v)) : v;
               if (want[k] === undefined && v != null) return null;
             }
-            const drew = new Promise((res) => { const f = () => { p.channel.off('storyRendered', f); res(true); }; p.channel.on('storyRendered', f); setTimeout(() => res(false), 5000); });
-            p.channel.emit('updateStoryArgs', { storyId: r.id, updatedArgs: want });
-            if (!await drew || !document.body.classList.contains('sb-show-main')) return null;
+            if (!await (${giveArgs})(p, want, 5000) || !document.body.classList.contains('sb-show-main')) return null;
             return JSON.stringify(p.storyStoreValue.args.get(r.id) || null);
           })()`);
           if (retried) { const now = JSON.parse(retried) || {}; missed = missed.filter(([k, v]) => String(now[k]) !== String(v) && !(v == null && now[k] == null)); }

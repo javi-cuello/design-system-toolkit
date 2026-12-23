@@ -6854,10 +6854,10 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
   const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
   const { argsInPlace, slotsDrawn } = await import('./from-code.mjs');
   const PREVIEW = `<!doctype html><body class="sb-show-main"><div id="root"></div><script>
-    const on = {}; window.__args = {}; window.__mode = 'ok';
+    const on = {}; window.__args = {}; window.__mounts = 0; window.__mode = 'ok';
     window.__STORYBOOK_PREVIEW__ = { currentRender: { id: 's', story: { initialArgs: {}, argTypes: {} } }, storyStoreValue: { args: { get: () => window.__args } },
       channel: { on: (e, f) => { on[e] = (on[e] || []).concat(f); }, off: (e, f) => { on[e] = (on[e] || []).filter((x) => x !== f); },
-        emit: (e, d) => { if (e !== 'updateStoryArgs') return; window.__args = { ...window.__args, ...d.updatedArgs }; const mode = window.__mode; if (mode === 'silent') return;
+        emit: (e, d) => { if (e === 'updateStoryArgs') window.__args = { ...window.__args, ...d.updatedArgs }; else if (e === 'forceRemount') window.__mounts++; else return; const mode = window.__mode; if (mode === 'silent') return;
           setTimeout(() => { document.getElementById('root').textContent = Object.entries(window.__args).filter(([k]) => !['drop', 'busy', 'fetching', 'beacon'].includes(mode) || k !== 'slot').map(([, v]) => v).join(' ');
             if (mode === 'picture') document.body.append(Object.assign(new Image(10, 10), { src: '/never.png' }));
             if (mode === 'busy') setInterval(() => document.body.dataset.tick = String(Date.now()), 50);
@@ -6876,22 +6876,15 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
       const failed = (p) => p.then(() => null, (e) => e.message);
       await fresh('ok');
       ok('args changed in place, drawn, are taken', (await argsInPlace(tab, { size: 'lg' }, 'Chip')) === true);
-      // (a component's starting value, React's defaultChecked, is taken once, when it mounts: changed in place, set or
-      // unset, the element keeps the last render's, so only a reload draws it; a radio read checked where it was not)
+      // (a starting value, React's defaultChecked, is taken once, when the component mounts, and a boolean set and then
+      // left unset leaves an input as it was: a radio read checked where it was not. So the story is mounted anew)
       await fresh('ok');
-      // (a controlled boolean set, then left unset, turns the input uncontrolled, and React leaves it as it was: so a
-      // boolean that moves between unset and set reloads too)
-      await call(tab, () => { window.__args = { checked: true, size: 'lg' }; });
-      const loose = await argsInPlace(tab, { checked: undefined, size: 'lg' }, 'Radio'), sized = await argsInPlace(tab, { checked: true, size: undefined }, 'Radio');
-      ok('…a boolean moved between unset and set is refused, so the read reloads; any other arg unset is no bar', loose === false && sized === true, JSON.stringify({ loose, sized }));
-      await fresh('ok');
-      const set = await argsInPlace(tab, { defaultChecked: true }, 'Radio'), still = await argsInPlace(tab, { size: 'lg', defaultChecked: undefined }, 'Radio');
-      await call(tab, () => { window.__args = { defaultChecked: true }; });
-      const unset = await argsInPlace(tab, { defaultChecked: undefined }, 'Radio'), kept = await argsInPlace(tab, { defaultChecked: true, size: 'sm' }, 'Radio');
-      ok('…an initial value (default…) changed is refused, set or unset, so the read reloads; one unchanged is no bar',
-        set === false && still === true && unset === false && kept === true, JSON.stringify({ set, still, unset, kept }));
+      const mounts = () => call(tab, () => window.__mounts);
+      const set = await argsInPlace(tab, { defaultChecked: true }, 'Radio'), one = await mounts(), still = await argsInPlace(tab, { defaultChecked: true }, 'Radio'), same = await mounts();
+      const unset = await argsInPlace(tab, { defaultChecked: undefined, checked: true }, 'Radio'), two = await mounts();
+      ok('…the story mounted anew at each change of them, and at none where they stay', set && still && unset && [one, same, two].join() === '1,1,2', JSON.stringify([set, still, unset, one, same, two]));
       await fresh('picture');
-      ok('…a picture still loading 5 s after fails the read, naming the component', /^Chip, its args changed in place: a picture was still loading after 5 s/.test(await failed(argsInPlace(tab, { size: 'sm' }, 'Chip')) || ''));
+      ok('…a picture still loading 5 s after fails the read, naming the component', /^Chip, its args changed on the open page: a picture was still loading after 5 s/.test(await failed(argsInPlace(tab, { size: 'sm' }, 'Chip')) || ''));
       await fresh('ok');
       ok('slots filled and drawn: none missing', JSON.stringify(await slotsDrawn(tab, { slot: 'tolS' }, ['slot'])) === '[]');
       await fresh('silent');

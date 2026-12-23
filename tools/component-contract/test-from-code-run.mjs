@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // from-code-run.mjs's parts that need no browser: what one render asks of the page, counted on a stand-in tab; and the
-// window each breakpoint value is read at, and a story's args changed in place or mounted afresh, in Chrome.
+// window each breakpoint value is read at, and a story mounted anew at each change of its args, in Chrome.
 // Run: node tools/component-contract/test-from-code-run.mjs
 import * as run from './from-code-run.mjs';
 import { EventEmitter } from 'node:events';
@@ -83,7 +83,7 @@ const ok = (what, cond, more = '') => { n++; if (!cond) failed++; console.log(`$
   }
 }
 
-// Storybook's args are changed in place, so a prop a component takes only as it mounts (`open`, by no name that says so)
+// Storybook draws a change of args in place, so a prop a component takes only as it mounts (`open`, by no name that says so)
 // drew alike at every value, and lost its variants or became a swap unsaid. A component read whole through the CLI from a
 // stand-in story: one element made at mount from `open` and `side`, drawn again in place from `size` alone; `tag` changes
 // nothing however it is mounted (2026-12-23)
@@ -91,11 +91,12 @@ const ok = (what, cond, more = '') => { n++; if (!cond) failed++; console.log(`$
   const { findChrome } = await import('../shared/cdp.mjs');
   if (!fs.existsSync(findChrome())) ok('Chrome is here to read a story in (none found: install Chrome, the one browser these tests use)', false);
   else {
-    const ENUMS = { side: ['left', 'right', 'top'], size: ['sm', 'lg'], tag: ['a', 'b', 'c'], edge: ['round', 'square'], tone: ['calm', 'loud'] };
+    const ENUMS = { side: ['left', 'right', 'top'], size: ['sm', 'lg'], tag: ['a', 'b', 'c'], edge: ['round', 'square'], tone: ['calm', 'loud'], start: ['near', 'far'] };
     const story = (types) => `<!doctype html><html data-theme="light"><style>body { margin: 0 } .box { width: 40px; height: 20px; background: rgb(1, 2, 3) }</style><body><div id="storybook-root"></div><script>
       const argTypes = ${JSON.stringify(types)}, initialArgs = Object.fromEntries(Object.entries(argTypes).map(([k, t]) => [k, t.table.defaultValue ? t.table.defaultValue.summary === 'false' ? false : t.table.defaultValue.summary : t.options[0]]));
       const given = Object.fromEntries((new URLSearchParams(location.search).get('args') || '').split(';').filter(Boolean).map((x) => { const i = x.indexOf(':'), v = x.slice(i + 1); return [x.slice(0, i), { '!true': true, '!false': false, '!undefined': undefined, '!null': null }[v] ?? v]; }));
-      let args = { ...initialArgs, ...given }; const on = {}, box = document.createElement('div'); box.className = 'box';
+      let args = { ...initialArgs, ...given }, box, held; const on = {}, root = document.getElementById('storybook-root');
+      const mount = () => { box = document.createElement('div'); box.className = 'box';
       // (at mount alone)
       if (args.open === true) box.style.height = '80px';
       if (args.side) box.style.borderTopLeftRadius = { left: 0, right: 4, top: 8 }[args.side] + 'px';
@@ -104,14 +105,19 @@ const ok = (what, cond, more = '') => { n++; if (!cond) failed++; console.log(`$
       if (args.shown === true) box.style.borderBottomRightRadius = '9px';
       // (a part of it at mount, a part in place)
       if (args.tone === 'loud') box.style.height = '60px';
+      // (measured as it mounts, from another prop's value; and a starting value shown only while another prop is on)
+      if (args.panel === true && args.size === 'lg') box.style.height = '200px';
+      held = args.start;
+      draw(); root.replaceChildren(box); };
       const draw = () => { box.style.width = args.size === 'lg' ? '90px' : '40px'; box.style.backgroundColor = args.tone === 'loud' ? 'rgb(9, 8, 7)' : '';
         // (taken away in place, never given)
-        if (args.shown !== true) box.style.borderBottomRightRadius = ''; };
-      draw(); document.getElementById('storybook-root').append(box); document.body.className = 'sb-show-main';
+        if (args.shown !== true) box.style.borderBottomRightRadius = '';
+        if ('start' in args) box.style.paddingTop = args.reveal === true ? { near: '10px', far: '30px' }[held] : ''; };
+      mount(); document.body.className = 'sb-show-main';
       window.__STORYBOOK_STORY_STORE__ = { args: { get argsByStoryId() { return { s: args }; } } };
       window.__STORYBOOK_PREVIEW__ = { currentRender: { id: 's', story: { initialArgs, argTypes } }, storyStoreValue: { args: { get: () => args } },
         channel: { on: (e, f) => { on[e] = (on[e] || []).concat(f); }, off: (e, f) => { on[e] = (on[e] || []).filter((x) => x !== f); },
-          emit: (e, d) => { if (e !== 'updateStoryArgs') return; args = { ...args, ...d.updatedArgs }; setTimeout(() => { draw(); (on.storyRendered || []).forEach((f) => f()); }, 5); } } };
+          emit: (e, d) => { if (e === 'updateStoryArgs') args = { ...args, ...d.updatedArgs }; else if (e !== 'forceRemount') return; setTimeout(() => { (e === 'forceRemount' ? mount : draw)(); (on.storyRendered || []).forEach((f) => f()); }, 5); } } };
     </script></body></html>`;
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mounted-'));
     // (the CLI holds the measuring lock: one of this case's own, never the real one)
@@ -155,9 +161,14 @@ const ok = (what, cond, more = '') => { n++; if (!cond) failed++; console.log(`$
       // (an enum with no default said starts where it draws unset, asked of a fresh mount too: the story starts it round)
       const unset = await readStory('unset', ['edge']);
       ok('…and one with no default said takes the value it draws unset as it mounts, not the one the story started it at', !!unset.contract && unset.contract.props.edge.default === 'square', JSON.stringify([(unset.contract || { props: {} }).props, unset.why]));
-      // what it costs: a page for each value, once
+      // (short review of 2026-12-23: what a prop does at mount was asked of it alone, so what it does with another was lost)
+      const panel = await readStory('panel', ['panel', 'size']), both = (r, a, b) => ((r.contract || {}).variants || []).filter((v) => a in v.when && b in v.when).map((v) => v.set);
+      ok('a size a component measures only as it mounts, with another prop on, is read at the two together', both(panel, 'panel', 'size').length === 1, JSON.stringify([(panel.contract || {}).variants, panel.why]));
+      const start = await readStory('start', ['start', 'reveal']);
+      ok('…and so is a starting value shown only while another prop is on', both(start, 'start', 'reveal').length === 1, JSON.stringify([(start.contract || {}).variants, start.why]));
+      // what it costs: no page more, each value mounted anew on the one it is open on
       const [plain, quiet] = [await readStory('plain', ['size']), await readStory('quiet', ['tag'])];
-      ok('…at one page for each value off the default, once', quiet.pages - plain.pages === 1, JSON.stringify([plain.pages, quiet.pages, got.pages]));
+      ok('…on the page the story is open on, no reload for a value', quiet.pages === plain.pages, JSON.stringify([plain.pages, quiet.pages, got.pages]));
     } finally { fs.rmSync(home, { recursive: true, force: true }); }
   }
 }
