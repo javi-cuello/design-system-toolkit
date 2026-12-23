@@ -5103,8 +5103,8 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     'placeVariants, the set its own sizing': /^\s*set\.layoutSizingHorizontal = h === 'HUG' \? 'HUG' : 'FIXED'; set\.layoutSizingVertical = v === 'HUG' \? 'HUG' : 'FIXED';$/,
     'placeVariants, a variant filling': /^\s*for \(const c of comps\) \{ if \(c\.anatomy\.root\.width === 'fill'\) c\.node\.layoutSizingHorizontal = 'FILL';/,
     // the drawing's own value, which Figma took on the drawn node, written on the library's node in its place; a refusal
-    // said (missing), never swallowed; sizeAs is RUNTIME's, out of the patch's scope
-    "PATCH_AFTER's copy()": /for \(const f of \['layoutPositioning', 'layoutSizingHorizontal', 'layoutSizingVertical'.*catch \(e\) \{ missing\.push\(/,
+    // said (`refused`, into missing, with its value), never swallowed; sizeAs is RUNTIME's, out of the patch's scope
+    "PATCH_AFTER's copy()": /for \(const f of \['layoutPositioning', 'layoutSizingHorizontal', 'layoutSizingVertical'.*catch \(e\) \{ refused\(to, f, from\[f\], e\); \}/,
   };
   const unnamed = writes.filter((l) => !Object.values(EXEMPT).some((r) => r.test(l)));
   ok('…every layoutSizing write in to-figma, the whole file, goes through the one setter, sizeAs, or is exempt by name, its reason beside it',
@@ -5950,7 +5950,8 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
         if (k === 'setGridChildPosition') return (r, c) => { const g = n.parent; if (g.gridItemsPositioning === 'ROW_AUTO_FLOW') throw new Error(`in ${k}: the grid flows`); if (r >= g.gridRowCount || c >= g.gridColumnCount || full(g, n)(r, c)) throw new Error(`in ${k}: no free cell ${r}, ${c}`); n.__set('gridRowAnchorIndex', r); n.__set('gridColumnAnchorIndex', c); };
         if (k === 'setExplicitVariableModeForCollection') return (col, m) => { n[k](col, m); o.modes[col.id] = m; };
         if (k === 'clearExplicitVariableModeForCollection') return (col) => { delete o.modes[col.id]; };
-        if (k === 'setVectorNetworkAsync') return async (v) => { o.network = plain(v); };
+        if (k === 'setVectorNetworkAsync') return async (v) => { if ((n.__refuses || []).includes('vectorNetwork')) throw new Error(`in ${k}: refused`); o.network = plain(v); };
+        if (k === 'rescale') return (r) => { n[k](r); o.scale = (o.scale || 1) * r; };
         if (k === 'appendChild' || k === 'insertChild') return (...a) => { const c = take(a[a.length - 1]), was = c.parent; n[k](...a.map(take)); if (was !== n) land(n, c); };
         return null; };
       const wrap = (n) => { if (out.has(n)) return out.get(n);
@@ -5958,33 +5959,35 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
           if (o.runs[k]) return o.runs[k].every((v) => isDeepStrictEqual(v, o.runs[k][0])) ? o.runs[k][0] : fake.figma.mixed;
           if (k === 'boundVariables' && o.bound) { const b = { ...t.boundVariables }; for (const c of o.bound) for (const [f, v] of Object.entries(c)) b[f] = [...(Array.isArray(b[f]) ? b[f] : []), v]; return b; }
           if (k === 'explicitVariableModes') return { ...o.modes };
-          if (k === 'vectorNetwork' && o.network) return o.network;
+          if (k === 'vectorNetwork' && o.network) return o.network; if (k === 'scaleFactor' && t.type === 'INSTANCE') return o.scale || 1;
           const v = t[k]; if (typeof v === 'function') return calls(t, k) || ((...a) => give(v.apply(t, a.map(take)))); return give(v); },
-        set(t, k, v) { const o = own(t); if (k === 'characters') { o.runs = {}; o.bound = null; } delete o.runs[k];
+        set(t, k, v) { const o = own(t); if (k === 'characters') { o.runs = {}; o.bound = null; } delete o.runs[k]; if (k === 'vectorPaths') delete o.network;
           if (/^grid(Row|Column)Count$/.test(k) && t.children.some((c) => c.layoutPositioning !== 'ABSOLUTE' && c[k.replace('Count', 'AnchorIndex')] + (c[k.replace('Count', 'Span')] || 1) > v)) throw new Error(`in set_${k}: a layer is in the track cut`);
           t[k] = take(v); return true; } });
         out.set(n, p); raw.set(p, n); return p; };
       const figma = new Proxy(fake.figma, { get(t, k) { const v = t[k]; return typeof v === 'function' ? (...a) => give(v.apply(t, a.map(take))) : give(v); }, set(t, k, v) { t[k] = take(v); return true; } });
-      return { figma, own, cut };
+      return { figma, own, cut, wrap };
     };
     const FACES = Object.values(setters), themes = [{ id: 'C:7', name: 'Themes', variables: ['k-themes'], modes: [{ modeId: '7:0', name: 'Light' }, { modeId: '7:1', name: 'Dark' }] }];
-    const keys = byTable({ Ink: 'k-ink', 'Size/s': 'k-s' }, { textVars: true, values: { Ink: '#111111', 'Size/s': 14 }, modes: { theme: [{ collection: 'Themes', key: 'k-themes', names: { light: 'Light', dark: 'Dark' } }] } });
-    const file = () => { const fake = fakeFigma({ families: ['Brand Sans'], names: { 'k-ink': 'Ink', 'k-s': 'Size/s' }, collections: themes }), k = kept(fake); let set = null;
-      const run = async (c, onto) => { const was = globalThis.figma; globalThis.figma = k.figma; fake.figma.saveVersionHistoryAsync = async () => ({ id: '1' }); fake.figma.root.setSharedPluginData(DATA_NS, 'to-figma-running', onto ? '' : '1');
-        try { const res = await new (async () => {}).constructor(onto ? pluginCode(c, keys, { before: PATCH_BEFORE(set), after: PATCH_AFTER, failed: PATCH_FAILED }) : `const __token = 1;\n${pluginCode(c, keys)}`)(); if (!onto) set = res.set; return res; }
+    const TYPE = { 'Size/s': 'k-s', 'Font/f': 'k-f', 'Weight/w': 'k-w', 'Line/l': 'k-l', 'Track/t': 'k-t', 'Para/p': 'k-p', 'Indent/i': 'k-i' };
+    const keys = byTable({ Ink: 'k-ink', ...TYPE }, { textVars: true, variants: { Dot: { Dot: 'k-dot' } }, values: { Ink: '#111111', 'Size/s': 14, 'Font/f': 'Brand Sans', 'Weight/w': 600, 'Line/l': 20, 'Track/t': 1, 'Para/p': 6, 'Indent/i': 4 }, modes: { theme: [{ collection: 'Themes', key: 'k-themes', names: { light: 'Light', dark: 'Dark' } }] } });
+    const file = () => { const fake = fakeFigma({ families: ['Brand Sans'], names: { 'k-ink': 'Ink', ...Object.fromEntries(Object.entries(TYPE).map(([n, k]) => [k, n])) }, collections: themes, known: { 'k-dot': { name: 'Dot' } } }), k = kept(fake); let set = null;
+      const run = async (c, onto) => { const { scale, ...of } = c, held = scale ? { ...keys, records: { '': { root: { id: '1:1' }, i: { id: '1:9', scaleFactor: scale } } } } : keys; c = of; const was = globalThis.figma; globalThis.figma = k.figma; fake.figma.saveVersionHistoryAsync = async () => ({ id: '1' }); fake.figma.root.setSharedPluginData(DATA_NS, 'to-figma-running', onto ? '' : '1');
+        try { const res = await new (async () => {}).constructor(onto ? pluginCode(c, held, { before: PATCH_BEFORE(set), after: PATCH_AFTER, failed: PATCH_FAILED }) : `const __token = 1;\n${pluginCode(c, held)}`)(); if (!onto) set = res.set; return res; }
         finally { if (was === undefined) delete globalThis.figma; else globalThis.figma = was; } };
       // the set as it stands: every property, and what `kept` holds, each layer named by its place, never its id
       const read = () => { const top = fake.byId.get(set), ids = new Map(), all = (n, at) => { ids.set(n.id, at); return [n, ...(n.children || []).flatMap((c, i) => all(c, `${at}/${i} ${c.name}`))]; }, nodes = all(top, 'set');
-        const named = (v) => JSON.parse(JSON.stringify(v), (key, x) => (key === 'calls' || (key === 'targetAspectRatio' && x === null) ? undefined : typeof x === 'string' && ids.has(x) ? ids.get(x) : x));
-        // (a text's own faces are read by run, where one never written and one written back to what it was read the same; its modes as `kept` holds them, the stand-in noting one set and never one let go)
-        const shape = Object.fromEntries(Object.entries(drawnShape(top, fake.varNames)).map(([at, x]) => [at, Object.fromEntries(Object.entries(x).filter(([k]) => k !== 'modes' && !(x.type === 'TEXT' && FACES.includes(k))))]));
-        return named({ shape, own: nodes.map((n) => { const o = k.own(n); return { at: ids.get(n.id), modes: o.modes, network: o.network, cell: n.parent && n.parent.layoutMode === 'GRID' ? [n.gridRowAnchorIndex, n.gridColumnAnchorIndex] : undefined, runs: n.type === 'TEXT' ? k.cut(n, [...FACES, 'boundVariables']) : undefined }; }) }); };
-      return { run, read }; };
+        const named = (v) => JSON.parse(JSON.stringify(v), (key, x) => (key === 'calls' || key === 'cornerRadius' && x === undefined || (key === 'targetAspectRatio' && x === null) ? undefined : typeof x === 'string' && ids.has(x) ? ids.get(x) : x));
+        // (a text's own faces are read by run, where one never written and one written back to what it was read the same; its modes as `kept` holds them, the stand-in noting one set and never one let go; an instance's size as it stands, not whether it was written)
+        const shape = Object.fromEntries(Object.entries(drawnShape(top, fake.varNames)).map(([at, x]) => [at, Object.fromEntries(Object.entries(x).filter(([k]) => k !== 'modes' && !(x.type === 'TEXT' && FACES.includes(k)) && !(x.type === 'INSTANCE' && /^(width|height)$/.test(k))))]));
+        return named({ shape, own: nodes.map((n) => { const o = k.own(n); return { at: ids.get(n.id), modes: o.modes, scale: o.scale || 1, size: n.type === 'INSTANCE' ? [n.width, n.height] : undefined, network: n.type === 'VECTOR' ? k.wrap(n).vectorNetwork : undefined, cell: n.parent && n.parent.layoutMode === 'GRID' ? [n.gridRowAnchorIndex, n.gridColumnAnchorIndex] : undefined, runs: n.type === 'TEXT' ? k.cut(n, [...FACES, 'boundVariables']) : undefined }; }) }); };
+      return { run, read, layer: (name) => fake.byId.get(set).findOne((n) => n.name === name) }; };
     const at = { absolute: { x: 10, y: 10 } }, words = (...some) => { const styledTextSegments = some.flatMap((r) => [...(r.start ? [{ start: 0, end: r.start }] : []), r, { start: r.end, end: 10 }]); return { a: { ...text({ ...at, width: 80, height: 20, ...(styledTextSegments.length && { styledTextSegments }) }), parent: 'root', order: 0, name: 'Words' } }; }, whole = (more) => ({ a: { ...words().a, ...more } });
     const one = (more) => ({ a: part(0, 'One', { ...at, ...more }), b: part(1, 'Two', { absolute: { x: 60, y: 10 } }) }), cell = (row, column, more) => ({ row, column, rowSpan: 1, columnSpan: 1, ...more });
     const tracks = (g, ...cells) => ({ g: part(0, 'Grid', { ...at, width: 300, height: 100, layout: { direction: 'grid', align: 'start', crossAlign: 'start', grid: { columns: 2, rows: 2, columnGap: 8, rowGap: 8, ...g } } }), ...Object.fromEntries(cells.map((c, i) => [`c${i}`, part(i, `C${i}`, { cell: c }, 'g')])) });
     const scroll = (...fixed) => ({ s: part(0, 'Scroll', { ...at, width: 100, height: 100, overflowDirection: 'VERTICAL' }), ...Object.fromEntries([0, 1, 2].map((i) => [`k${i}`, part(i, `K${i}`, { absolute: { x: 0, y: i * 20 }, constraints: { horizontal: 'min', vertical: 'min' }, ...(fixed.includes(i) && { position: 'fixed' }) }, 's')])) });
     const vector = (more) => ({ v: { kind: 'graphic', parent: 'root', order: 0, name: 'Shape', ...at, width: 10, height: 10, background: '#ff0000', paths: [{ windingRule: 'NONZERO', data: 'M 0 0 L 10 0 L 10 10 L 0 10 Z' }], ...more } });
+    const points = (...vertexRadii) => vector({ radius: 'mixed', vertexRadii }), scaled = (scale) => ({ i: { kind: 'instance', parent: 'root', order: 0, name: 'Dot', component: 'Dot', key: 'k-dot', with: {}, ...at }, scale });
     const goes = (layer, more) => ({ reactions: [click(node({ layer }, more))] }), two = [cell(0, 0), cell(0, 1)];
     const cases = [
       ['reactions', one({}), one(goes('Two'))], ['a reaction\'s action', one(goes('Two')), one(goes('Two', { navigation: 'SCROLL_TO' }))],
@@ -6000,10 +6003,12 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
       ['a grid that adds its rows', tracks({}, ...two), tracks({ gridAutoTracks: 'ROWS', gridItemsPositioning: 'ROW_AUTO_FLOW' }, ...two)],
       ['modes', one({ modes: { theme: 'light' } }), one({ modes: { theme: 'dark' } })], ['a mode set', one({}), one({ modes: { theme: 'dark' } })], ['a mode let go', one({ modes: { theme: 'dark' } }), one({})],
       ['rotation', one({}), one({ rotation: 90 })], ['flip', one({}), one({ flip: 'x' })], ['aspect ratio', one({}), one({ targetAspectRatio: { x: 2, y: 1 } })], ['aspect ratio let go', one({ targetAspectRatio: { x: 2, y: 1 } }), one({})],
-      ['a vector\'s radius', vector({}), vector({ radius: 3 })],
+      ['a vector\'s radius', vector({}), vector({ radius: 3 })], ['a vector\'s points', vector({}), points([0, 0, 3])], ['a vector\'s points let go', points([0, 0, 3]), vector({})], ['which of a vector\'s points is rounded', points([0, 0, 3]), points([10, 10, 2])],
+      ['an instance\'s scale', scaled(1), scaled(2)], ['an instance\'s scale let go', scaled(2), scaled(1)], ['reactions cleared', one(goes('Two')), one({ reactions: 'none' })],
+      ...Object.entries({ family: { fontFamily: { token: 'Font/f' } }, weight: { fontWeight: 'Weight/w' }, 'line height': { lineHeight: 'Line/l' } }).map(([k, t]) => [`a run's bound ${k}`, { typography: { fontFamily: 'Brand Sans', fontSize: 14, fontWeight: 600, ...t } }]).concat([['a run\'s bound letter spacing', { letterSpacing: 'Track/t' }], ['a run\'s bound paragraph spacing', { paragraphSpacing: 'Para/p' }], ['a run\'s bound paragraph indent', { paragraphIndent: 'Indent/i' }]]).flatMap(([name, r]) => [[name, words(), words({ start: 0, end: 5, ...r })], [`${name} let go`, words({ start: 0, end: 5, ...r }), words()]]),
     ];
     const differ = (a, b, p = '') => (isDeepStrictEqual(a, b) ? [] : a && b && typeof a === 'object' && typeof b === 'object' ? [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap((k) => differ(a[k], b[k], `${p}.${k}`)) : [`${p}: ${JSON.stringify(a)} for ${JSON.stringify(b)}`]);
-    const free = (anatomy) => { const c = bare(anatomy); delete c.anatomy.root.layout; return c; };
+    const free = ({ scale, ...anatomy }) => { const c = bare(anatomy, scale ? { figma: { name: 'X', id: '1:1' }, scale } : {}); delete c.anatomy.root.layout; return c; };
     for (const [name, a, b] of cases) {
       const f = file(), g = file(); let res = null, again = null, off = null, same = false;
       try { await f.run(free(a)); const before = f.read(); await g.run(free(b)); same = isDeepStrictEqual(before, g.read()); res = await f.run(free(b), true); off = differ(f.read(), g.read()); again = await f.run(free(b), true); } catch (e) { off = [e.message]; }
@@ -6011,15 +6016,28 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     }
     { const f = file(); await f.run(free(one(goes('Two')))); const was = f.read(), res = await f.run(free(one({})), true);
       ok('…a contract that states no reaction leaves the library\'s, and says so', isDeepStrictEqual(f.read(), was) && res.missing.length === 1 && /^One's 1 prototype reaction\(s\) \(ON_CLICK: /.test(res.missing[0]), JSON.stringify(res.missing)); }
+    // one Figma refuses is said by the layer and the value it did not take
+    for (const [name, a, b, layer, refuses, said] of [['a turn', one({}), one({ rotation: 90 }), 'One', 'rotation', /^One rotation -?90 \(/], ['an opacity', one({}), one({ opacity: 0.5 }), 'One', 'opacity', /^One opacity 0\.5 \(/], ['a vector\'s points', vector({}), points([0, 0, 3]), 'Shape', 'vectorNetwork', /^Shape vector network .*3.* \(/]]) {
+      const f = file(); await f.run(free(a)); f.layer(layer).__set('__refuses', [refuses]); const res = await f.run(free(b), true);
+      ok(`${name} Figma refuses is said with its layer and the value`, res.missing.length === 1 && said.test(res.missing[0]), JSON.stringify(res.missing)); }
     // every property the draw writes on a layer is one the patch can write, both read off their own code: a field the draw
     // comes to write and the patch does not is red here. Left out, each for its reason
     const src = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8'), bareCode = (s) => s.replace(/(^|\s)\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, ''), cutAt = (from, to) => { const i = src.indexOf(from), j = src.indexOf(to, i); assert.ok(i >= 0 && j > i, `${from} … ${to}`); return src.slice(i, j); };
     const runtime = bareCode(cutAt('const RUNTIME = async', '\n};\n').split('\n').filter((l) => !/^\s*const (LEGACY_PROPS|SCREEN_KEEP) =/.test(l)).join('\n')), patch = bareCode(PATCH_AFTER);
     const writable = new Set(Object.values(NODES.types).flatMap((t) => t.props.filter((p) => !(t.readonly || []).includes(p)))), methods = new Set(Object.values(NODES.types).flatMap((t) => t.methods || []));
     const writes = (s) => new Set([...[...s.matchAll(/\.([a-zA-Z]\w*)\s*=(?![=>])/g)].map((m) => m[1]).filter((x) => writable.has(x)), ...[...s.matchAll(/(['"])([a-zA-Z]\w*)\1/g)].map((m) => m[2]).filter((x) => writable.has(x) || (methods.has(x) && /^set/.test(x))), ...[...s.matchAll(/\.((?:set|clear|lock|unlock|rescale|swap)\w*)\(/g)].map((m) => m[1]).filter((x) => methods.has(x))]);
-    const elsewhere = { selection: 'the page\'s', setPluginData: 'the drawing\'s own mark', setSharedPluginData: 'the drawing\'s own mark', gridStyleId: 'a screen\'s own frame', setGridStyleIdAsync: 'a screen\'s own frame', explicitVariableModes: 'written by setExplicitVariableModeForCollection', documentationLinks: 'only cleared, on a set drawn over in place' };
-    const lost = [...writes(runtime)].filter((x) => !writes(patch).has(x) && !elsewhere[x]);
-    ok('every property the draw writes the patch writes too', writes(runtime).size > 80 && !lost.length, JSON.stringify([writes(runtime).size, lost])); }
+    // (what the patch writes: a name assigned or a method called, and one in a list it writes from; a name it only reads is not)
+    const patchWrites = (s) => writes(s.split('\n').map((l) => (/^\s*const (FIELDS|RUNS|COUNTS|settles) = |\b(to|c)\[f\] = /.test(l) ? l : l.replace(/(['"])\w+\1/g, "''"))).join('\n').replace(/\['\w+', '(setRange\w+)'\]/g, "'$1'"));
+    const bySetter = (x) => [`set${x[0].toUpperCase()}${x.slice(1)}Async`]; // (a property Figma writes by its own call)
+    const elsewhere = { selection: 'the page\'s', setPluginData: 'the drawing\'s own mark', setSharedPluginData: 'the drawing\'s own mark', gridStyleId: 'a screen\'s own frame', setGridStyleIdAsync: 'a screen\'s own frame', explicitVariableModes: 'written by setExplicitVariableModeForCollection', documentationLinks: 'only cleared, on a set drawn over in place', description: 'as documentationLinks; a slot\'s goes with its property' };
+    const lost = [...writes(runtime)].filter((x) => ![x, ...bySetter(x)].some((w) => patchWrites(patch).has(w)) && !elsewhere[x]);
+    ok('every property the draw writes the patch writes too', writes(runtime).size > 80 && !lost.length, JSON.stringify([writes(runtime).size, lost]));
+    // (its two lists, FIELDS and RUNS, are what the check reads: each entry the draw writes is missed once it is taken out)
+    const lists = ['FIELDS', 'RUNS'].map((n) => new RegExp(`const ${n} = \\[.*\\];`).exec(patch)[0]), drawn = writes(runtime);
+    const entries = lists.flatMap((l, i) => (i ? [...l.matchAll(/\['\w+', '(\w+)'\]/g)] : [...l.matchAll(/'(\w+)'/g)]).map((m) => [l, m[1]])).filter(([, x]) => drawn.has(x));
+    const unseen = entries.filter(([l, x]) => patchWrites(patch.replace(l, () => l.replace(`'${x}'`, "''"))).has(x)).map(([, x]) => x);
+    // (the three sizing modes are written a second time, once the size is)
+    ok('…and a field taken out of either list is missed', entries.length > 80 && isDeepStrictEqual(unseen.sort(), ['counterAxisSizingMode', 'primaryAxisSizingMode', 'textAutoResize']), JSON.stringify([entries.length, unseen])); }
   // the states Figma draws as variants, the boolean and text properties, and a layer one state renames
   const states = ['Hover', 'Focus', 'Pressed', 'Disabled'], reds = { Rest: 0, Hover: 0.2, Focus: 0.4, Pressed: 0.6, Disabled: 0.8 };
   const set = { ...bare({ i: box({ parent: 'root', order: 0, name: 'Icon' }), l: text({ parent: 'root', order: 1, name: 'Label', content: '{label}' }) }),

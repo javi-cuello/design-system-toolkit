@@ -4359,6 +4359,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     }
     return out;
   };
+  // (each layer whose contract says it has no reaction, for a patch: an empty list on a new layer says nothing of it)
+  const unreacted = [];
   for (const { node: root, anatomy, nodes } of comps) for (const [id, e] of Object.entries(anatomy)) {
     const n = nodes[id], who = e.name || id;
     if (e.reactions !== undefined) {
@@ -4370,6 +4372,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
           try { list.push(await asFigma(r, reachIn(root))); } catch (x) { if (gone() || (x && x.busy)) throw x; missing.add(`${who}'s ${String((r.trigger || {}).type || 'untriggered').toLowerCase()} reaction (${String(x && x.message || x).split('\n')[0]}: left out)`); }
         }
         if (list.length || e.reactions === P.cleared) await tried(`${who}'s reactions`, async () => { await n.setReactionsAsync(list); return true; }, 'local');
+        if (e.reactions === P.cleared) unreacted.push(n.id);
       }
     }
     // a paint switched off, put back unseen at its place in Figma's list of them all; `none` (P.cleared) drops the ones an
@@ -4466,7 +4469,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   if (screenTarget) {
     await screenInto(set, screenTarget); set.remove(); set = screenTarget;
   } else placed(set);
-  return { set: set.id, parts: comps.map((c) => c.node.id), variants: comps.length, layout, props: Object.keys(set.componentPropertyDefinitions || {}), missing: [...missing], setOnly: [...missing].filter((m) => typeof m === 'string' && (m.startsWith(SET_LOOK) || m.startsWith(SET_UNARRANGED))), ...(handWords.length && { handWords: [...new Set(handWords)] }) };
+  return { set: set.id, parts: comps.map((c) => c.node.id), variants: comps.length, layout, props: Object.keys(set.componentPropertyDefinitions || {}), missing: [...missing], setOnly: [...missing].filter((m) => typeof m === 'string' && (m.startsWith(SET_LOOK) || m.startsWith(SET_UNARRANGED))), ...(handWords.length && { handWords: [...new Set(handWords)] }), ...(unreacted.length && { unreacted }) };
 };
 
 /* Each named component's variants, as the snapshot's specs met them: an
@@ -5444,8 +5447,9 @@ export const PATCH_AFTER = `{ const DATA_NS = ${DQ}; const smoothingEffect = ${r
   twins.set(fresh.id, target.id);
   const acted = [], goes = (v) => !!v && typeof v === 'object' && (typeof v.destinationId === 'string' || Object.values(v).some(goes));
   const moved = (v) => (Array.isArray(v) ? v.map(moved) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'destinationId' && twins.has(x) ? twins.get(x) : moved(x)])) : v);
-  // one write where the two differ, a refusal said: 1 written, 0 not
-  const put = async (to, what, differs, write) => { if (!differs) return 0; try { await write(); return 1; } catch (e) { missing.push(`${to.name} ${what} (${e.message})`); return 0; } };
+  // one write where the two differ, a refusal said with its layer and the value: 1 written, 0 not
+  const refused = (to, what, value, e) => missing.push(`${to.name} ${what} ${value === undefined || value === null ? 'none' : typeof value === 'string' ? value : JSON.stringify(value)} (${e.message})`);
+  const put = async (to, what, value, differs, write) => { if (!differs) return 0; try { await write(); return 1; } catch (e) { refused(to, what, value, e); return 0; } };
   // a text whose parts differ (Figma reads such a field as mixed), or whose type is bound (by run: a text's bindings are
   // lists): each field's runs, written where the library's are not the drawing's; then what each run is bound to
   const runs = async (from, to) => {
@@ -5455,14 +5459,14 @@ export const PATCH_AFTER = `{ const DATA_NS = ${DQ}; const smoothingEffect = ${r
     for (const [f, setter] of RUNS) {
       if (from[f] !== figma.mixed && to[f] !== figma.mixed) continue;
       const a = cut(from, f);
-      if (!same(a, cut(to, f))) for (const [i, j, v] of a) n += await put(to, `${f} of ${i}-${j}`, true, () => to[setter](i, j, v));
+      if (!same(a, cut(to, f))) for (const [i, j, v] of a) n += await put(to, `${f} of ${i}-${j}`, v, true, () => to[setter](i, j, v));
     }
     if (!list(from) && !list(to)) return n;
     const at = (segs, i) => (segs.find(([a, b]) => a <= i && i < b) || [0, 0, {}])[2] || {}, a = cut(from, 'boundVariables'), b = cut(to, 'boundVariables');
     const edges = [...new Set([...a, ...b].flatMap(([i, j]) => [i, j]))].sort((x, y) => x - y);
     for (const [k, i] of edges.slice(0, -1).entries()) {
       const want = at(a, i), has = at(b, i);
-      for (const f of new Set([...Object.keys(want), ...Object.keys(has)])) n += await put(to, `${f} of ${i}-${edges[k + 1]}`, f !== 'fills' && (want[f] || {}).id !== (has[f] || {}).id, async () => to.setRangeBoundVariable(i, edges[k + 1], f, want[f] ? await figma.variables.getVariableByIdAsync(want[f].id) : null));
+      for (const f of new Set([...Object.keys(want), ...Object.keys(has)])) n += await put(to, `${f} of ${i}-${edges[k + 1]} bound to`, (want[f] || {}).id, f !== 'fills' && (want[f] || {}).id !== (has[f] || {}).id, async () => to.setRangeBoundVariable(i, edges[k + 1], f, want[f] ? await figma.variables.getVariableByIdAsync(want[f].id) : null));
     }
     return n;
   };
@@ -5477,8 +5481,8 @@ export const PATCH_AFTER = `{ const DATA_NS = ${DQ}; const smoothingEffect = ${r
     if (from.layoutMode !== 'GRID') return n;
     for (const f of [...COUNTS, 'gridRowSizes', 'gridColumnSizes', 'gridAutoTracks', 'gridItemsPositioning']) g[f] = from[f];
     g.cells = new Map(from.children.map((c) => [c.id, { row: c.gridRowAnchorIndex, column: c.gridColumnAnchorIndex, ...Object.fromEntries(PLACE.map((f) => [f, c[f]])) }]));
-    for (const [f, v] of [['gridAutoTracks', 'NONE'], ['gridItemsPositioning', 'MANUAL']]) n += await put(to, f, g[f] === v && to[f] !== v, () => { to[f] = v; });
-    for (const f of COUNTS) n += await put(to, f, !counted(to, f) && to[f] < g[f], () => { to[f] = g[f]; });
+    for (const [f, v] of [['gridAutoTracks', 'NONE'], ['gridItemsPositioning', 'MANUAL']]) n += await put(to, f, v, g[f] === v && to[f] !== v, () => { to[f] = v; });
+    for (const f of COUNTS) n += await put(to, f, g[f], !counted(to, f) && to[f] < g[f], () => { to[f] = g[f]; });
     return n;
   };
   // (`kids`: each of the drawing's layers by its id, with the layer of the library's that is it now)
@@ -5490,32 +5494,32 @@ export const PATCH_AFTER = `{ const DATA_NS = ${DQ}; const smoothingEffect = ${r
       let left = g.gridItemsPositioning === 'ROW_AUTO_FLOW' ? [] : all.filter(([w, c]) => c.gridRowAnchorIndex !== w.row || c.gridColumnAnchorIndex !== w.column || w.gridRowSpan !== c.gridRowSpan || w.gridColumnSpan !== c.gridColumnSpan);
       // (a cell another layer is in is refused, so each goes once its cell is free; layers that hold each other's wait in a row added for them)
       const at = (c, r, k) => c.gridRowAnchorIndex <= r && r < c.gridRowAnchorIndex + (c.gridRowSpan || 1) && c.gridColumnAnchorIndex <= k && k < c.gridColumnAnchorIndex + (c.gridColumnSpan || 1);
-      for (const [, c] of left) for (const f of ['gridRowSpan', 'gridColumnSpan']) n += await put(to, `${c.name} ${f}`, c[f] > 1, () => { c[f] = 1; });
+      for (const [, c] of left) for (const f of ['gridRowSpan', 'gridColumnSpan']) n += await put(to, `${c.name} ${f}`, 1, c[f] > 1, () => { c[f] = 1; });
       let spare = left.length;
       left = left.filter(([w, c]) => c.gridRowAnchorIndex !== w.row || c.gridColumnAnchorIndex !== w.column);
       while (left.length) {
         const free = left.find(([w, c]) => !to.children.some((x) => x !== c && x.layoutPositioning !== 'ABSOLUTE' && at(x, w.row, w.column)));
         const [w, c] = free || left[0];
-        if (!free && !(spare-- > 0 && !counted(to, 'gridRowCount') && await put(to, 'gridRowCount', true, () => { to.gridRowCount += 1; }))) { missing.push(`${left.map(([, x]) => x.name).join(', ')} (its cell in ${to.name} is another layer's)`); break; }
-        const [r, k] = free ? [w.row, w.column] : [to.gridRowCount - 1, 0], ok = await put(to, `${c.name}'s cell ${r}, ${k}`, true, () => c.setGridChildPosition(r, k));
+        if (!free && !(spare-- > 0 && !counted(to, 'gridRowCount') && await put(to, 'gridRowCount', to.gridRowCount + 1, true, () => { to.gridRowCount += 1; }))) { missing.push(`${left.map(([, x]) => x.name).join(', ')} (its cell in ${to.name} is another layer's)`); break; }
+        const [r, k] = free ? [w.row, w.column] : [to.gridRowCount - 1, 0], ok = await put(to, `${c.name}'s cell`, [r, k], true, () => c.setGridChildPosition(r, k));
         n += ok; if (free || !ok) left = left.filter(([, x]) => x !== c);
       }
-      for (const [w, c] of all) for (const f of PLACE) n += await put(to, `${c.name} ${f}`, w[f] !== undefined && w[f] !== c[f], () => { c[f] = w[f]; });
-      for (const f of COUNTS) n += await put(to, f, !counted(to, f) && to[f] !== g[f], () => { to[f] = g[f]; });
-      for (const f of ['gridRowSizes', 'gridColumnSizes', 'gridAutoTracks', 'gridItemsPositioning']) n += await put(to, f, g[f] !== undefined && !same(g[f], to[f]), () => { to[f] = g[f]; });
+      for (const [w, c] of all) for (const f of PLACE) n += await put(to, `${c.name} ${f}`, w[f], w[f] !== undefined && w[f] !== c[f], () => { c[f] = w[f]; });
+      for (const f of COUNTS) n += await put(to, f, g[f], !counted(to, f) && to[f] !== g[f], () => { to[f] = g[f]; });
+      for (const f of ['gridRowSizes', 'gridColumnSizes', 'gridAutoTracks', 'gridItemsPositioning']) n += await put(to, f, g[f], g[f] !== undefined && !same(g[f], to[f]), () => { to[f] = g[f]; });
     }
     // (the last children stay as the rest scrolls, counted once they are the drawing's: figma-fact:fixed-children-are-the-last;
     // under an auto layout it reads 0 whatever is written, figma-fact:fixed-children-count-reads-0-in-auto-layout)
-    n += await put(to, 'numberOfFixedChildren', g.fixed !== undefined && to.layoutMode === 'NONE' && to.numberOfFixedChildren !== g.fixed, () => { to.numberOfFixedChildren = g.fixed; });
+    n += await put(to, 'numberOfFixedChildren', g.fixed, g.fixed !== undefined && to.layoutMode === 'NONE' && to.numberOfFixedChildren !== g.fixed, () => { to.numberOfFixedChildren = g.fixed; });
     return n;
   };
   const copy = async (from, to) => {
     let n = 0;
     twins.set(from.id, to.id);
-    if (typeof from.scaleFactor === 'number' && to.scaleFactor > 0) n += await put(to, 'scale', Math.abs(from.scaleFactor / to.scaleFactor - 1) > 1e-6, () => to.rescale(from.scaleFactor / to.scaleFactor));
+    if (typeof from.scaleFactor === 'number' && to.scaleFactor > 0) n += await put(to, 'scale', from.scaleFactor, Math.abs(from.scaleFactor / to.scaleFactor - 1) > 1e-6, () => to.rescale(from.scaleFactor / to.scaleFactor));
     // (a ratio locked holds one side to the other: let go before the size, locked again at it)
     const ratio = (x) => (x.targetAspectRatio ? x.targetAspectRatio.x / x.targetAspectRatio.y : 0), relock = 'targetAspectRatio' in from && Math.abs(ratio(from) - ratio(to)) > 1e-4;
-    if (relock && ratio(to)) n += await put(to, 'aspect ratio', true, () => to.unlockAspectRatio());
+    if (relock && ratio(to)) n += await put(to, 'aspect ratio', null, true, () => to.unlockAspectRatio());
     // (a text's fonts all loaded above, before anything changed: its style before its words)
     if (from.type === 'TEXT') {
       if (from.textStyleId !== to.textStyleId && typeof from.textStyleId === 'string' && from.textStyleId) { await to.setTextStyleIdAsync(from.textStyleId); n++; }
@@ -5530,11 +5534,11 @@ export const PATCH_AFTER = `{ const DATA_NS = ${DQ}; const smoothingEffect = ${r
       // (a list spacing on a text of the library's that holds no list, read here off its segments' listOptions, spaces
       // nothing (Figma: the spacing between list items): kept as the library stores it, where a contract leaves it out)
       if (f === 'listSpacing' && to.type === 'TEXT' && unlisted(to)) continue;
-      try { to[f] = from[f]; n++; } catch (e) { missing.push(`${to.name} ${f} (${e.message})`); }
+      try { to[f] = from[f]; n++; } catch (e) { refused(to, f, from[f], e); }
     }
     // (a vector's one radius, where Figma gives it no four corners; what its paths cannot say, a point's own cap, join and radius)
-    if ('cornerRadius' in from && !('topLeftRadius' in from) && 'cornerRadius' in to && from.cornerRadius !== figma.mixed) n += await put(to, 'cornerRadius', from.cornerRadius !== to.cornerRadius, () => { to.cornerRadius = from.cornerRadius; });
-    if ('vectorNetwork' in from && 'vectorNetwork' in to) { const own = (x) => ((x.vectorNetwork || {}).vertices || []).map((v) => [v.strokeCap, v.strokeJoin, v.cornerRadius]); n += await put(to, 'vector network', !same(own(from), own(to)), () => to.setVectorNetworkAsync(from.vectorNetwork)); }
+    if ('cornerRadius' in from && !('topLeftRadius' in from) && 'cornerRadius' in to && from.cornerRadius !== figma.mixed) n += await put(to, 'cornerRadius', from.cornerRadius, from.cornerRadius !== to.cornerRadius, () => { to.cornerRadius = from.cornerRadius; });
+    if ('vectorNetwork' in from && 'vectorNetwork' in to) { const own = (x) => ((x.vectorNetwork || {}).vertices || []).map((v) => [v.strokeCap, v.strokeJoin, v.cornerRadius]); n += await put(to, 'vector network', own(from), !same(own(from), own(to)), () => to.setVectorNetworkAsync(from.vectorNetwork)); }
     if ('layoutMode' in from && 'layoutMode' in to) n += await tracks(from, to);
     // the size on an axis that is fixed (one that hugs or fills is its contents' or its parent's), then how each
     // axis follows its parent and its contents, which a resize had made fixed
@@ -5546,12 +5550,12 @@ export const PATCH_AFTER = `{ const DATA_NS = ${DQ}; const smoothingEffect = ${r
     // (the drawing's own value, which Figma took on the drawn node, written on the library's node in its place; one Figma
     // refuses there, a parent with no auto layout, is said, never swallowed: report e8c8e429's review. The drawing's
     // setter, sizeAs, is RUNTIME's, out of this patch's scope)
-    for (const f of ['layoutPositioning', 'layoutSizingHorizontal', 'layoutSizingVertical', 'primaryAxisSizingMode', 'counterAxisSizingMode', 'textAutoResize']) if (f in from && f in to && to.parent && from[f] !== to[f]) { try { to[f] = from[f]; n++; } catch (e) { missing.push(`${to.name} ${f} (${e.message})`); } }
-    if (relock && ratio(from)) n += await put(to, 'aspect ratio', true, () => to.lockAspectRatio());
+    for (const f of ['layoutPositioning', 'layoutSizingHorizontal', 'layoutSizingVertical', 'primaryAxisSizingMode', 'counterAxisSizingMode', 'textAutoResize']) if (f in from && f in to && to.parent && from[f] !== to[f]) { try { to[f] = from[f]; n++; } catch (e) { refused(to, f, from[f], e); } }
+    if (relock && ratio(from)) n += await put(to, 'aspect ratio', from.targetAspectRatio, true, () => to.lockAspectRatio());
     // (a turn, then a mirror, which only the whole transform says; the place it gives is the drawing's, set below)
-    if ('rotation' in from && 'rotation' in to) n += await put(to, 'rotation', apart(from.rotation, to.rotation), () => { to.rotation = from.rotation; });
+    if ('rotation' in from && 'rotation' in to) n += await put(to, 'rotation', from.rotation, apart(from.rotation, to.rotation), () => { to.rotation = from.rotation; });
     { const [a, b] = [from, to].map((x) => ('relativeTransform' in x && Array.isArray(x.relativeTransform) ? x.relativeTransform : null)), turn = (m) => (m ? [m[0][0], m[0][1], m[1][0], m[1][1]] : [1, 0, 0, 1]);
-      if (a || b) n += await put(to, 'mirror', turn(a).some((v, i) => Math.abs(v - turn(b)[i]) > 1e-3), () => { const t = turn(a); to.relativeTransform = [[t[0], t[1], a ? a[0][2] : to.x], [t[2], t[3], a ? a[1][2] : to.y]]; }); }
+      if (a || b) n += await put(to, 'mirror', turn(a), turn(a).some((v, i) => Math.abs(v - turn(b)[i]) > 1e-3), () => { const t = turn(a); to.relativeTransform = [[t[0], t[1], a ? a[0][2] : to.x], [t[2], t[3], a ? a[1][2] : to.y]]; }); }
     if (to.parent && to.parent.type !== 'COMPONENT_SET' && (!('layoutMode' in to.parent) || to.parent.layoutMode === 'NONE' || to.layoutPositioning === 'ABSOLUTE') && (to.x !== from.x || to.y !== from.y)) { to.x = from.x; to.y = from.y; n++; }
     // what each field is bound to, the bound one's variable, an unbound one let go (a paint carries its own)
     const bound = (x) => Object.fromEntries(Object.entries(x.boundVariables || {}).filter(([f, v]) => !['fills', 'strokes', 'effects', 'componentProperties'].includes(f) && v && v.id));
@@ -5563,8 +5567,8 @@ export const PATCH_AFTER = `{ const DATA_NS = ${DQ}; const smoothingEffect = ${r
     if (from.type === 'TEXT') n += await runs(from, to);
     // (each collection's mode set on the layer, by its collection: the drawing's, and one it does not set let go)
     { const a = from.explicitVariableModes || {}, b = to.explicitVariableModes || {};
-      for (const id of new Set([...Object.keys(a), ...Object.keys(b)])) n += await put(to, `mode of ${id}`, a[id] !== b[id], async () => { const col = await figma.variables.getVariableCollectionByIdAsync(id); if (a[id]) to.setExplicitVariableModeForCollection(col, a[id]); else to.clearExplicitVariableModeForCollection(col); }); }
-    if ('reactions' in from && 'reactions' in to && ((from.reactions || []).length || (to.reactions || []).length)) acted.push([to, from.reactions || []]);
+      for (const id of new Set([...Object.keys(a), ...Object.keys(b)])) n += await put(to, `mode of ${id}`, a[id], a[id] !== b[id], async () => { const col = await figma.variables.getVariableCollectionByIdAsync(id); if (a[id]) to.setExplicitVariableModeForCollection(col, a[id]); else to.clearExplicitVariableModeForCollection(col); }); }
+    if ('reactions' in from && 'reactions' in to && ((from.reactions || []).length || (to.reactions || []).length)) acted.push([to, from.reactions || [], (res.unreacted || []).includes(from.id)]);
     if ('effectStyleId' in from && from.effectStyleId !== to.effectStyleId && typeof from.effectStyleId === 'string') { await to.setEffectStyleIdAsync(from.effectStyleId); n++; }
     // (a colour style after the paints copied above, which it keeps; a text's mixed one is left as it is)
     if ('fillStyleId' in from && from.fillStyleId !== to.fillStyleId && typeof from.fillStyleId === 'string') { await to.setFillStyleIdAsync(from.fillStyleId); n++; }
@@ -5692,13 +5696,14 @@ export const PATCH_AFTER = `{ const DATA_NS = ${DQ}; const smoothingEffect = ${r
     if (same(now, to[f])) continue;
     try { await (f === 'strokes' ? to.setStrokesAsync(now) : to.setFillsAsync(now)); changed.layers++; } catch (e) { missing.push(`${to.name} ${f} (${e.message})`); }
   }
-  for (const [to, list] of acted) {
+  for (const [to, list, cleared] of acted) {
     const now = moved(list);
     if (same(now, to.reactions)) continue;
+    // (`none` clears them, said by the drawing (`unreacted`): Figma stated none)
     // (a drawing that states none leaves the library's own, as a screen drawn in place does: a contract read from code
     // names no prototype, so its silence takes none away; said, with what stays)
-    if (!now.length) { missing.push(`${to.name}'s ${to.reactions.length} prototype reaction(s) (${to.reactions.map((r) => (r.trigger || {}).type || 'no trigger').join(', ')}: the contract states none, the library's kept)`); continue; }
-    changed.layers += await put(to, 'reactions', true, () => to.setReactionsAsync(now));
+    if (!now.length && !cleared) { missing.push(`${to.name}'s ${to.reactions.length} prototype reaction(s) (${to.reactions.map((r) => (r.trigger || {}).type || 'no trigger').join(', ')}: the contract states none, the library's kept)`); continue; }
+    changed.layers += await put(to, 'reactions', now, true, () => to.setReactionsAsync(now));
   }
   // a drawing whose every variant was moved over is gone already, Figma removing an empty set
   if (!fresh.removed) fresh.remove();
