@@ -539,6 +539,11 @@ ok('a keyed instance\'s variant is the one its recorded name ends in; a componen
     // by name with no variant named: a set's first variant is no answer, a component outside a set its one drawing
     && v({ instanceOf: 'Block/p' }) === null && v({ instanceOf: 'Graphic/earth' }) === 'earth' && variantOf({ instanceOf: 'x' }, null) === null;
 })());
+ok('a variant its props state is told in a set that also stores it with a boolean off', (() => {
+  const lib = new Map([['Bar', { name: 'Bar', key: 'K-b', set: {}, props: { Size: ['sm', 'lg'], Logo: 'BOOLEAN' }, variants: ['Size=sm', 'Size=lg', 'Size=sm, Logo=False', 'Size=lg, Logo=False'].map((name) => ({ name })) }]]);
+  const v = (props) => { const n = { instanceOf: 'Bar', instanceOfKey: 'K-b', props }; return (variantOf(n, libraryIndex(lib).of(n)) || {}).name || null; };
+  return v({ Size: 'lg' }) === 'Size=lg' && v({ Size: 'sm', Logo: false }) === 'Size=sm' && v({ Size: 'xl' }) === null;
+})());
 // item 40: silent skips are findings, and every CSS asserted is CSS
 // covers probe: border-radius filter mix-blend-mode font-variant-caps text-transform border-bottom-style
 // covers parity: blend-standard blend-plus-lighter case-small-caps stroke-dash

@@ -204,7 +204,9 @@ export function placedVariant(n, found) {
   }
   if (named || io.includes(' / ')) return null;
   const said = axes.filter((k) => n.props && k in n.props);
-  if (said.length) return by('stated', vs.filter((x) => { const at = variantValues(x.name); return said.every((k) => at[k] === String(n.props[k])); }));
+  // (a variant drawn once more with a boolean the other way, `<variant>, <boolean>=False`, is no second variant)
+  const again = (x) => Object.keys(spec.props).some((p) => spec.props[p] === 'BOOLEAN' && ['True', 'False'].some((b) => x.name.endsWith(`, ${p}=${b}`) && vs.some((y) => x.name === `${y.name}, ${p}=${b}`)));
+  if (said.length) return by('stated', vs.filter((x) => { const at = variantValues(x.name); return !again(x) && said.every((k) => at[k] === String(n.props[k])); }));
   return by('default', vs.filter((x) => x.name === spec.defaultVariant));
 }
 export const variantOf = (n, found) => (placedVariant(n, found) || {}).variant || null;
