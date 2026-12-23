@@ -188,18 +188,25 @@ export function contractLibrary(pairs) {
   for (const [folder, c] of pairs) { const x = c.folder ? c : { ...c, folder }; if (x.component in out) out[out[x.component].folder] = out[x.component]; out[x.component] = x; }
   return out;
 }
-/* placedOf's index of a library (its first contract per key, its count per name), built once per library and rebuilt
+/* A library's components by key, as every reader looks one up (placedOf, derive's byComponentName and mainsFrom, to-markup's heldByKey, the oracle's mains), from
+   [name, key, component] rows: `get`, the one component that holds the key, and none where two do, in whatever order they
+   are listed (Figma's key identifies one component, so nothing says which: report 828e6fd0); `twice`, the names of those
+   two, sorted, else null. `prefer`, the names of the asker's own file: one it holds alone is its own. */
+export function keyIndex(rows, prefer = null) {
+  const at = new Map();
+  for (const [name, key, x] of rows) if (key) at.set(key, [...(at.get(key) || []).filter((r) => r.x !== x), { name, x }]);
+  const of = (key) => { const all = at.get(key) || [], own = prefer ? all.filter((r) => prefer(r.name)) : []; return own.length ? own : all; };
+  return { get: (key) => { const l = of(key); return l.length === 1 ? l[0].x : null; }, twice: (key) => { const l = of(key); return l.length > 1 ? l.map((r) => r.name).sort() : null; } };
+}
+/* placedOf's index of a library (its one contract per key, keyIndex; its count per name), built once per library and rebuilt
    by whoever changes it after (libraryChanged: from-code swaps a held contract in place): a read looked a component up
    by scanning every contract, thousands of times a reading, its slowest step. */
 const indexes = new WeakMap();
 function indexOf(library) {
   let x = indexes.get(library);
   if (x) return x;
-  const byKey = new Map(), names = new Map();
-  for (const c of Object.values(library)) {
-    if (c && c.figma && c.figma.key != null && !byKey.has(c.figma.key)) byKey.set(c.figma.key, c);
-    if (c) names.set(c.component, (names.get(c.component) || 0) + 1);
-  }
+  const all = Object.values(library).filter(Boolean), byKey = keyIndex(all.map((c) => [c.folder || c.component, c.figma && c.figma.key, c])), names = new Map();
+  for (const c of all) names.set(c.component, (names.get(c.component) || 0) + 1);
   indexes.set(library, x = { byKey, names });
   return x;
 }
@@ -210,8 +217,8 @@ export function placedOf(library, e) {
   const keyed = e.key && I.byKey.get(e.key);
   if (keyed) return keyed;
   const named = library[e.component];
-  // (a placer with no key, of a name two contracts hold: neither, as byComponentName and mainsFrom refuse it, never the later)
-  if (!e.key && (I.names.get(e.component) || 0) > 1) return null;
+  // (a name two contracts hold, and no key that says which: neither, as byComponentName and mainsFrom refuse it, never the later)
+  if ((I.names.get(e.component) || 0) > 1) return null;
   return named && keyMatches(named.figma && named.figma.key, e.key) ? named : null;
 }
 /* The fields a glyph says nothing but its colour by (an icon's one vector): rules.mjs heldGlyph, to-figma glyph.

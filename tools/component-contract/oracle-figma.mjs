@@ -1726,7 +1726,7 @@ const SPELL = "an instance's props its main's contract cannot spell";
 // the fields a placed instance says of itself, never its main's
 const OWN = ['kind', 'component', 'key', 'with', 'withKeys', 'swappedBy'];
 // an instance's styling, unsaid where it is its own component's root's (derive's ownStyling)
-const { OWN: STYLED, partsById, layersByPlace, atProps, GROUPED, groupWords, groupConstraints } = require('./derive.cjs');
+const { OWN: STYLED, keyIndex, partsById, layersByPlace, atProps, GROUPED, groupWords, groupConstraints } = require('./derive.cjs');
 // a value as JSON with every object's keys in order
 const sortedJson = (v) => JSON.stringify(v, (_, w) => (w && typeof w === 'object' && !Array.isArray(w) ? Object.fromEntries(Object.entries(w).sort(([a], [b]) => (a < b ? -1 : 1))) : w));
 // one component named by its set or by its folder (Icon, Icons/Icon, Set / Icon)
@@ -1946,11 +1946,11 @@ async function main(argv) {
     let meta = null, tokens = null;
     try { tokens = JSON.parse(fs.readFileSync(w.paths.tokens, 'utf8')); meta = tokens._meta; } catch { /* no pin recorded */ }
     // every contract the project keeps, by its component's key: a placed instance is expanded through its main's
-    const byKey = {}, folderOf = new Map();
+    const folderOf = new Map();
     for (const f of fs.readdirSync(w.paths.components)) {
-      try { const c = JSON.parse(fs.readFileSync(path.join(w.paths.components, f, 'contract.json'), 'utf8')); folderOf.set(c, f); if (c.figma && c.figma.key) byKey[c.figma.key] = c; } catch { /* no contract */ }
+      try { const c = JSON.parse(fs.readFileSync(path.join(w.paths.components, f, 'contract.json'), 'utf8')); folderOf.set(c, f); } catch { /* no contract */ }
     }
-    const mains = (key) => byKey[key] || null;
+    const byKey = keyIndex([...folderOf].map(([c, f]) => [f, c.figma && c.figma.key, c])), mains = (key) => byKey.get(key);
     // each contract's recorded layer ids by part, read once off the spec it was derived from
     const partsOf = new Map();
     const recordOf = (c) => {
@@ -1960,7 +1960,7 @@ async function main(argv) {
     const layerParts = (c) => recordOf(c).parts, layerTrees = (c) => recordOf(c).trees;
     // (each stored component's keys by its name: a remote one of that name and another key is not this project's)
     const ownKeys = new Map();
-    for (const c of Object.values(byKey)) if (c.figma.name) (ownKeys.get(c.figma.name) || ownKeys.set(c.figma.name, new Set()).get(c.figma.name)).add(c.figma.key);
+    for (const c of folderOf.keys()) if (c.figma && c.figma.key && c.figma.name) (ownKeys.get(c.figma.name) || ownKeys.set(c.figma.name, new Set()).get(c.figma.name)).add(c.figma.key);
     // the components this project stores, by name (its index's, else each spec's): never another library's or an icon
     const own = new Set(Object.values(index).map((x) => x && x.name).filter(Boolean));
     // (every stored spec's name, the components not asked for among them)

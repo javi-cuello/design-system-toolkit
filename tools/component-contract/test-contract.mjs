@@ -2389,6 +2389,8 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const { contractLibrary } = await import('./layers.mjs');
   const twins = contractLibrary([['tracker', { component: 'Tracker', figma: { key: 'k1' } }], ['tracker-k2', { component: 'Tracker', figma: { key: 'k2' } }]]);
   ok('…and a keyless placer of a name held twice finds neither', placedOf(twins, { component: 'Tracker' }) === null && placedOf(twins, { component: 'Tracker', key: 'k1' }).folder === 'tracker');
+  { const A = { component: 'Aa', figma: { key: 'k' } }, B = { component: 'Bb', figma: { key: 'k' } }, both = (e) => [[['a', A], ['b', B]], [['b', B], ['a', A]]].map((p) => (placedOf(contractLibrary(p), e) || {}).component || null).join();
+    ok('…and a key two contracts hold gives the one whose name the placer says, else neither, in either order', both({ component: 'Cc', key: 'k' }) === ',' && both({ component: 'Bb', key: 'k' }) === 'Bb,Bb', both({ component: 'Cc', key: 'k' }) + ' ' + both({ component: 'Bb', key: 'k' })); }
   const icon = { name: 'Row', id: '9:4', props: {}, variants: [{ name: 'Default', type: 'COMPONENT', w: 20, h: 20, children: [{ name: 'Checkbox', type: 'INSTANCE', instanceOf: 'Checkbox', instanceOfKey: 'icon', w: 16, h: 16 }] }] };
   const e = Object.values(derive(icon).anatomy).find((x) => x.kind === 'instance');
   // covers derive: nested-instance

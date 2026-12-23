@@ -37,7 +37,7 @@ const saidOf = (S) => {
 };
 const j = (x) => JSON.stringify(x);
 // a combination drawn from its layers: one module, the editor's page reads it too
-const { variantDefaults, apply, expand, partName, camel, kebab, propIds, valueIds, bareProp, keyMatches, placedGlyphIn, defaultGlyphIn } = require('./layers.mjs');
+const { variantDefaults, apply, expand, partName, camel, kebab, propIds, valueIds, bareProp, keyMatches, placedGlyphIn, defaultGlyphIn, keyIndex } = require('./layers.mjs');
 
 /* A variant's name as prop values: "Size=Large, Left icon=True". */
 const { variantValues: valuesOf } = require('../shared/names.js');
@@ -2417,16 +2417,6 @@ function atProps(m, withProps = {}) {
 /* A lookup of components' contracts by name, for derive's `mains`: each derived once, from its own spec, without
    `mains` itself (a component is held to its own component's reading as that reading stands). `specs` maps a name
    to its stored spec. */
-/* A library's components by key, as every reader looks one up (byComponentName, mainsFrom, to-markup's heldByKey), from
-   [name, key, component] rows: `get`, the one component that holds the key, and none where two do, in whatever order they
-   are listed (Figma's key identifies one component, so nothing says which: report 828e6fd0); `twice`, the names of those
-   two, sorted, else null. `prefer`, the names of the asker's own file: one it holds alone is its own. */
-function keyIndex(rows, prefer = null) {
-  const at = new Map();
-  for (const [name, key, x] of rows) if (key) at.set(key, [...(at.get(key) || []).filter((r) => r.x !== x), { name, x }]);
-  const of = (key) => { const all = at.get(key) || [], own = prefer ? all.filter((r) => prefer(r.name)) : []; return own.length ? own : all; };
-  return { get: (key) => { const l = of(key); return l.length === 1 ? l[0].x : null; }, twice: (key) => { const l = of(key); return l.length > 1 ? l.map((r) => r.name).sort() : null; } };
-}
 /* A library's components by name, as every reader looks one up: its whole name in any case, and none where two share
    a name (a web and a mobile Button). `contracts` is a list of contracts. */
 function byComponentName(contracts, { written } = {}) {
