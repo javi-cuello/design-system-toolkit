@@ -11,6 +11,7 @@ import { importClosure } from '../shared/import-closure.mjs';
 import { createHash } from 'node:crypto';
 import { saidGlyph } from './from-code-props.mjs';
 import { governedReading } from './from-code-sources.mjs';
+import { openForeign, booleanRoles, figmaWord, layerName } from './layers.mjs';
 import { cssWide } from '../shared/web-names.mjs';
 const req = createRequire(import.meta.url);
 
@@ -597,11 +598,52 @@ export const partsReader = (project, leg, read) => (slug) => {
 /* A source's partsOf: each component `targetFor` finds (its target, or null) read by its mapping over its stored spec,
    under the source's leg: the governed source's, else the self leg's, or the second's where it reads its first reading. */
 export function sourceParts(project, source, second, targetFor) {
-  const { bridge } = req('./derive.cjs'), store = req('../snapshot/store.cjs');
   return partsReader(project, source === 'governed' ? 'governed' : second ? 'second' : 'self', (slug) => {
     const x = targetFor(slug);
-    return x ? governedReading(x, bridge(store.readSpec(project.paths.components, slug, { compact: true }))).elements() : null;
+    if (!x) return null;
+    const view = x.view || storedView(project.paths.components, slug);
+    if (!view) throw new Error(`no stored design at ${path.join(project.paths.components || '', slug, 'figma.json')}: take a snapshot`);
+    return governedReading(x, view.bridge).elements();
   });
+}
+/* The design a mapping is read against, as its variants' names and its layers and props by their contract ids (derive's
+   `bridge`): the stored figma.json's, null where the folder has none; one that cannot be read throws, never null. */
+export function storedView(dir, folder) {
+  const spec = req('../snapshot/store.cjs').readSpec(dir, folder, { compact: true });
+  return spec && { variants: spec.variants, bridge: req('./derive.cjs').bridge(spec) };
+}
+/* The same of a contract alone, for a project that starts from a contract or from code and stores no design: every
+   combination of its axes, less its invalid ones, each anatomy as layers.mjs expand resolves it and each layer named as
+   the drawing names it (layerName), so its path is the one the store would spell (spec.cjs layerPaths). A boolean that
+   only shows layers is no axis (booleanRoles), as in Figma: every tree has it on, and a part drawn only with one off
+   takes its path there. Not to-figma's plan, which draws the same names: a reading would then be stale at every change to
+   the drawing's code. Tested by test-from-code.mjs, which holds the two to the same names. */
+export function contractView(c, library = {}) {
+  const x = openForeign(c, library), props = x.props || {}, roles = booleanRoles(x), D = variantDefaults(x);
+  const figma = (k) => props[k].figma || k;
+  const word = (k, v) => { const p = props[k], fv = p.figmaValues || []; return (p.type === 'boolean' ? fv.find((w) => String(w).toLowerCase() === String(v)) : fv[(p.values || []).indexOf(v)]) ?? figmaWord(v); };
+  const values = (k) => (props[k].type === 'boolean' ? [false, true] : (props[k].values || []).filter((v) => !roles.gone(k).includes(v)));
+  const axes = Object.keys(props).filter((k) => props[k].type === 'enum' || (props[k].type === 'boolean' && !roles.whole(k) && roles.styles(k)));
+  const shows = Object.keys(props).filter((k) => props[k].type === 'boolean' && !roles.whole(k) && !axes.includes(k));
+  const count = axes.reduce((n, k) => n * values(k).length, 1);
+  if (count > 4096) throw new Error(`${x.component}: its axes (${axes.map(figma).join(', ')}) make ${count} combinations, past the 4096 a component is drawn at: store its design (take a snapshot) to read it`);
+  const grid = axes.reduce((acc, k) => acc.flatMap((w) => values(k).map((v) => ({ ...w, [k]: v }))), [{}])
+    .filter((w) => !(Array.isArray(x.invalid) ? x.invalid : []).some((bad) => Object.entries(bad).every(([k, v]) => w[k] === v)));
+  const paths = {}, ids = {}, on = Object.fromEntries(shows.map((k) => [k, true]));
+  const add = (map, k, v) => { (map[k] ||= new Set()).add(v); };
+  for (const flags of [[on], shows.map((k) => ({ ...on, [k]: false }))]) {
+    const seen = new Set(Object.keys(paths));
+    for (const w of grid) for (const f of flags) {
+      const a = expand(x, { ...D, ...w, ...f }), kids = {};
+      for (const [id, e] of Object.entries(a)) if (id !== 'root') (kids[e.parent] ||= []).push(id);
+      const node = (id) => ({ id, name: layerName(id, a[id], props, roles.off), children: (kids[id] || []).sort((m, n) => (a[m].order ?? 0) - (a[n].order ?? 0)).map(node) });
+      req('../snapshot/spec.cjs').layerPaths({ children: node('root').children }, (n, at) => { if (!seen.has(n.id)) { add(paths, n.id, at); add(ids, at, n.id); } });
+    }
+  }
+  const out = (m) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, [...v].sort()]));
+  return { variants: grid.map((w) => ({ name: axes.map((k) => `${figma(k)}=${word(k, w[k])}`).join(', ') || x.component })),
+    bridge: { paths: out(paths), ids: out(ids), clashes: [],
+      props: Object.fromEntries(Object.keys(props).map((k) => [k, { figma: figma(k), ...(axes.includes(k) && { values: Object.fromEntries(values(k).map((v) => [String(v), word(k, v)])) }) }])) } };
 }
 export function unreadParts(where, slug, e) {
   const k = `${where}\n${slug}`;

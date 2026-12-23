@@ -12,7 +12,7 @@ import { cacheOff, pageKey, recorder } from './read-cache.mjs';
 import { propAttr } from '../shared/prop-attr.mjs';
 import { langOf } from '../shared/code-names.mjs';
 import { autoLinedLibrary } from './line-box.mjs';
-import { sourceParts, variantDefaults, clearValue, atProps, partsById, isSlotMark, markStandIns } from './from-code-boxes.mjs';
+import { sourceParts, storedView, contractView, variantDefaults, clearValue, atProps, partsById, isSlotMark, markStandIns } from './from-code-boxes.mjs';
 import { mappingArgs, librarySettings, placedLooks, inDesignStates } from './from-code-looks.mjs';
 import { axisDefault, defaultsByArg, renamedJoins, compatible, standIn, selfControl, attrsByArg } from './from-code-props.mjs';
 import { sheetOwner, sheetsOf, codeFigma } from './from-code-parts.mjs';
@@ -304,11 +304,15 @@ export function tokenReader(tokens, contractsOf) {
   } };
 }
 
+const noDesign = (dir) => `no Figma design is stored for it (${path.join(dir, 'figma.json')}), and this leg reads the project's code against its design: take a snapshot, or read the contract's own drawing with --self`;
 export async function governedSource(project, name) {
   const { bridge } = req('./derive.cjs');
   const X = await import('../parity/external.mjs');
   const { session } = await import('../parity/session.mjs');
   const t = project.targets.find((x) => x.kind === 'component' && (x.folder === name || x.name === name));
+  // (one with no stored design, a project that starts from a contract: this leg has nothing to hold its code to)
+  const own = project.paths?.components && path.join(project.paths.components, name);
+  if (!t && own && fs.existsSync(own) && !fs.existsSync(path.join(own, 'figma.json'))) throw Object.assign(new Error(`${name}: ${noDesign(own)}`), { refusal: true, kind: 'no-design' });
   // (a contract the project keeps with no mapping, a graphic drawn as an asset: a finding about that component, said
   // beside it as a refusal, never a broken run that stops the leg after three in a row)
   if (!t) throw Object.assign(new Error(`${name}: not in ${project.config.project}'s parity mappings: give its folder a parity.mjs to read it from code`), { refusal: true, kind: 'no-mapping' });
@@ -318,7 +322,7 @@ export async function governedSource(project, name) {
   const host = project.parity.host.kind;
   const container = host === 'storybook' ? '#storybook-root' : '[data-parity="c"]';
   const spec = req('../snapshot/store.cjs').readSpec(project.paths.components, t.folder, { compact: true });
-  if (!spec) throw Object.assign(new Error(project.paths.components ? `${name}: no stored spec at ${path.join(project.paths.components, t.folder, 'figma.json')} — take a snapshot` : `${name}: the project's config names no components folder (paths.components), so no spec can be read`), { usage: true });
+  if (!spec) throw Object.assign(new Error(project.paths.components ? `${name}: ${noDesign(path.join(project.paths.components, t.folder))}` : `${name}: the project's config names no components folder (paths.components), so no spec can be read`), { usage: true });
   const b = bridge(spec);
   const G = governedReading(t, b, { stateAxis: lib.tokens && lib.tokens.stateAxis, container });
   let elements;
@@ -627,7 +631,6 @@ export function glyphsDown(anatomy, variants, mainOf, props = {}, valueOf = () =
 async function selfSource(project, name, { second = false, shared = null } = {}) {
   // the sheet, the markup and the mapping written under the library's own settings, the ones the reading reads under
   const settingsOf = librarySettings(project.paths.components);
-  const { bridge } = req('./derive.cjs');
   const X = await import('../parity/external.mjs');
   const { expand } = await import('../parity/project.mjs');
   const { rootPattern } = await import('../parity/pair.mjs');
@@ -640,7 +643,6 @@ async function selfSource(project, name, { second = false, shared = null } = {})
   const once = (f) => { let p = null; return () => (p ||= f()); };
   const serveSite = shared ? shared.serveSite : once(() => served_.serveSite(files)), launch = shared ? shared.launch : once(() => cdp.launch({}));
   const { schemeOf } = await import('../parity/hosts.mjs');
-  const store = req('../snapshot/store.cjs');
   const where = project.where;
   // (the project's own icons drawn in place, each stored SVG under its mark, as the web components' generator draws them:
   // to-markup withProjectIcons)
@@ -683,9 +685,11 @@ async function selfSource(project, name, { second = false, shared = null } = {})
   // (drawn once per contract: a placed component's is asked for its paths and again for its ids)
   const drawnMappings = new Map(), drawnMapping = (x) => { if (!drawnMappings.has(x)) drawnMappings.set(x, selfMapping(x, { library, settings: settingsOf(x.folder) })); return drawnMappings.get(x); };
   const mappingOf = (x) => { const m = drawnMapping(x); return { ...m, layers: Object.fromEntries(Object.entries(m.layers).filter(([, s]) => typeof s === 'string')) }; };
-  const targetOf = (x) => { const mapping = mappingOf(x); return { mapping, variants: expand(mapping, store.readSpec(project.paths.components, x.folder, { compact: true }).variants, project.parity.variants) }; };
-  const t = targetOf(c);
-  const b = bridge(store.readSpec(project.paths.components, name, { compact: true }));
+  // (the design it is read against: the stored one, else the contract's own, a project that starts from a contract or from
+  // code storing none; on --second the contract as designed, never the reading put in its place)
+  const viewOf = (x) => storedView(project.paths.components, x.folder) || contractView(Object.values(designed).find((y) => y.folder === x.folder), designed);
+  const targetOf = (x) => { const mapping = mappingOf(x), view = viewOf(x); return { mapping, view, variants: expand(mapping, view.variants, project.parity.variants) }; };
+  const t = targetOf(c), b = t.view.bridge;
   const G = governedReading(t, b, { stateAxis: lib.tokens && lib.tokens.stateAxis, container });
   // each pointer state forced on the placed components the design passes one of their own at that combination too
   // (forwardedAt), found by the markup's own selector for that part; one forced at live renders that matched at none is

@@ -28,7 +28,7 @@ import { lockDir } from '../shared/lock.mjs';
 import { byCodePoint } from '../shared/output.mjs';
 import { face } from './fixtures/face.mjs';
 
-const SELF = fileURLToPath(import.meta.url), OWN = path.join(path.dirname(SELF), '../..'), SAMPLE = 'tools/contract-editor/sample', READER = 'tools/component-contract/eval.mjs';
+const SELF = fileURLToPath(import.meta.url), OWN = path.join(path.dirname(SELF), '../..'), SAMPLE = 'tools/contract-editor/sample', READER = 'tools/component-contract/eval.mjs', TOKENS = 'tools/tokens/build.mjs';
 const filesUnder = (dir) => fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.join(e.parentPath, e.name)).sort(byCodePoint);
 const componentsOf = (root) => fs.readdirSync(path.join(root, SAMPLE, 'components'), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort(byCodePoint);
 
@@ -37,7 +37,7 @@ const componentsOf = (root) => fs.readdirSync(path.join(root, SAMPLE, 'component
 export function keptAt(root, chrome = chromeVersion() || chromeVersion(undefined, 60_000)) { // (asked once more, as cdp.mjs installedChrome: a loaded machine is not another Chrome)
   const h = createHash('sha1').update(JSON.stringify([chrome, process.version]));
   const add = (tree, files) => { for (const f of files) h.update(`\0${path.relative(tree, f)}\0`).update(fs.readFileSync(f)); };
-  add(root, [...importClosure([path.join(root, READER)]), ...filesUnder(path.join(root, SAMPLE))]);
+  add(root, [...importClosure([path.join(root, READER), path.join(root, TOKENS)]), ...filesUnder(path.join(root, SAMPLE))]);
   add(OWN, importClosure([SELF]));
   return path.join(lockDir(), 'reads-twice', `${h.digest('hex')}.json`);
 }
@@ -47,23 +47,35 @@ function projectOf(root, home) {
   const repo = path.join(home, 'sample'), own = path.join(repo, 'figma-design-system'), snapshot = path.join(own, 'snapshot');
   const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' || Buffer.isBuffer(x) ? x : JSON.stringify(x)); };
   fs.cpSync(path.join(root, SAMPLE), snapshot, { recursive: true });
-  const { textStyles } = JSON.parse(fs.readFileSync(path.join(snapshot, 'tokens.json'), 'utf8'));
-  const families = [...new Set(textStyles.map((s) => s.family))];
-  put(path.join(repo, 'styles', 'fonts.css'), families.map((f, i) => `@font-face { font-family: "${f}"; src: url(${i}.ttf); }\n`).join(''));
-  families.forEach((f, i) => put(path.join(repo, 'styles', `${i}.ttf`), face(f)));
+  const tokens = JSON.parse(fs.readFileSync(path.join(snapshot, 'tokens.json'), 'utf8')), { textStyles } = tokens;
+  // (the sample is written by hand and binds no text style to a variable: said in a snapshot's own words, as the build asks)
+  put(path.join(snapshot, 'tokens.json'), { ...tokens, textStyles: textStyles.map((s) => ({ bound: {}, ...s })) });
+  // (a face for each weight the sample's text styles use: a weight with none is one the browser makes up, and is refused)
+  const faces = [...new Map(textStyles.map((s) => [`${s.family} ${s.weight}`, s])).values()];
+  put(path.join(repo, 'styles', 'fonts.css'), faces.map((s, i) => `@font-face { font-family: "${s.family}"; font-weight: ${s.weight}; src: url(${i}.ttf); }\n`).join(''));
+  faces.forEach((s, i) => put(path.join(repo, 'styles', `${i}.ttf`), face(s.family, { weight: s.weight })));
   put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
   put(path.join(repo, 'snapshot.config.json'), { toolkit: root, project: 'sample', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', stylesheets: ['styles/fonts.css'], graphics: false } });
   const json = (name, x) => `\`\`\`json ${name}\n${JSON.stringify(x)}\n\`\`\`\n`;
   put(path.join(own, 'design-system-context.md'), `# sample\n\n${json('audit-settings', { language: 'en-US', libraries: { K: { name: 'Sample', code: { parity: { tiers: ['Light'] } } } } })}\n${json('snapshot-routing', { repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}`);
 }
-const twiceBy = (root) => (home) => spawnSync(process.execPath, [path.join(root, READER), '--project', 'sample', '--self', '--twice'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home }, maxBuffer: 1 << 28 });
+/* Its tokens written as any project's are, by the toolkit's own build (with no value for them no text had its font, and
+   none was read), then the double reading. The build loads Style Dictionary from the project: this toolkit's own copy. */
+const twiceBy = (root) => (home) => {
+  const run = (...args) => spawnSync(process.execPath, args, { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home }, maxBuffer: 1 << 28 });
+  const repo = path.join(home, 'sample');
+  fs.symlinkSync(path.join(OWN, 'tools/tokens/node_modules'), path.join(repo, 'node_modules'));
+  const built = run(path.join(root, TOKENS), '--repo', repo);
+  return built.status === 0 ? run(path.join(root, READER), '--project', 'sample', '--self', '--twice') : { ...built, stdout: '', stderr: `the sample's tokens were not built: ${built.stderr || built.stdout}` };
+};
 
-/* What eval.mjs's double reading said, by component: '' where both were the same, else its words. Null where it did not
-   finish, or its number is not that of the components it names. */
+/* What eval.mjs's double reading said, by component: '' where both were the same, else its words, with the cause it gave
+   for one not read. Null where it did not finish, or its number is not that of the components it names. */
 export function saidBy(out, components) {
   const total = /read twice: (\d+) of (\d+) the same both times/.exec(out), wrong = Object.fromEntries([...out.matchAll(/^ {2}(\S+): (not read|read differently the second time)$/gm)].map((m) => [m[1], m[2]]));
   if (!total || +total[2] !== components.length || +total[1] !== components.length - Object.keys(wrong).length || Object.keys(wrong).some((c) => !components.includes(c))) return null;
-  return Object.fromEntries(components.map((c) => [c, wrong[c] || '']));
+  const cause = Object.fromEntries([...out.matchAll(/^(\S+): not read — (.+)$/gm)].map((m) => [m[1], m[2]]));
+  return Object.fromEntries(components.map((c) => [c, wrong[c] === 'not read' && cause[c] ? `not read: ${cause[c].slice(0, 400)}` : wrong[c] || '']));
 }
 export function record(root, { read = twiceBy(root), at = new Date().toISOString(), chrome } = {}) {
   const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'reads-twice-'))), file = keptAt(root, chrome);
@@ -71,6 +83,9 @@ export function record(root, { read = twiceBy(root), at = new Date().toISOString
     projectOf(root, home);
     const r = read(home), said = saidBy(r.stdout || '', componentsOf(root));
     if (!said) throw new Error(`the double reading did not finish, nothing kept: ${(r.stderr || r.stdout || `exit ${r.status}`).trim().slice(-600)}`);
+    // (none read at all is a reading that broke, not that many components that differ: not measured, its cause said)
+    const whys = Object.values(said);
+    if (whys.length && whys.every((w) => w.startsWith('not read'))) throw new Error(`not measured: none of the ${whys.length} components was read, nothing kept: ${whys[0]}`);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(`${file}.${process.pid}`, JSON.stringify({ at, said })); fs.renameSync(`${file}.${process.pid}`, file);
     return said;
@@ -86,7 +101,7 @@ export function itemsOf(root, chrome) {
 
 if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() === SELF) {
   const root = countRoot(OWN);
-  if (process.argv.includes('--record')) record(root);
+  if (process.argv.includes('--record')) { try { record(root); } catch (e) { console.error(e.message); process.exit(1); } }
   else if (!counting()) { console.error('usage: reads-twice.mjs --record | --count [--items] [--root <dir>]'); process.exit(2); }
   let items; try { items = itemsOf(root); } catch (e) { console.error(e.message); process.exit(1); }
   if (!process.argv.includes('--items')) for (const i of items) if (i.bad) console.log(`${i.file}: ${i.why}`);
