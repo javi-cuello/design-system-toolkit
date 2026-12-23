@@ -4,7 +4,7 @@ import { sentence, stacked, setValue, partName, drawLayers } from './layers.mjs'
 import { isDrawing } from './to-code.mjs';
 import { SLOT_SAID } from './to-markup.mjs';
 import { inheritsColour, slotMark, atProps } from './from-code-boxes.mjs';
-import { carries, attrOf } from './from-code-looks.mjs';
+import { carries, attrOf, once } from './from-code-looks.mjs';
 import { sameWhen } from './from-code-parts.mjs';
 
 /* An axis's default as the word its mapping keys it by (`vals`, the axis's options): the contract `fc`'s prop of that
@@ -557,7 +557,7 @@ function markSide(parts, id, f) {
 function drawingLayers(fromCode, own, id, e, d, mainOf, atProps, notes) {
   const a = own ? own.add : fromCode.anatomy, vs = fromCode.variants || [];
   const R = (atProps(mainOf(e.component, e.key), e.with || {}).root) || {}, layers = d.layers.map(([k, { absolute, constraints, paths, ...g }]) => [`${id}/${k}`, g]);
-  const say = (why) => { const s = `${id}: ${why}, so it is read at the drawing's own`; if (!notes.includes(s)) notes.push(s); };
+  const say = (why) => { const s = `${id}: ${why}, so it is read at the drawing's own`; once(notes, s); };
   // (the reading's parts at the props `when` names, `but` one variant)
   const drawnAt = (when, but = null) => {
     const on = vs.filter((u) => u !== but && Object.entries(u.when || {}).every(([k, x]) => (when || {})[k] === x));

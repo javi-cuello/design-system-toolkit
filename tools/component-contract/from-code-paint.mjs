@@ -8,7 +8,7 @@ import { shareOf, autoResizeOf, UNCLIPPED, angularRingRead, fillsFromCss, pathsO
 import { textStyleFields } from '../tokens/build-tokens.mjs';
 import { cssName } from '../tokens/names.mjs';
 import { atProps, glyphKeywordByDesign, keywordFill, iconColour, setsColour, markInherits, insidePlaced, ringRadius, variantDefaults, expand } from './from-code-boxes.mjs';
-import { axesUnsaid, nameBorrowed, sayUntold, borderGradient, strokeProps, lineEdge, keepsRing, outlineIsOwn, writtenAs, shadeIn, shadowLayers, shadowsWithPlaces, ringStrokes, blurLayers, filterRead, isolatedBlend, textParts, withBlurs, booleansOf, visibilityOf, visibleAgrees, codeStyled, heldOn, shadowLengths, castBound, styleUnsaid, videoPaint, svgStroke, mixRead, mixedPaint, heldIn, typeBound, TYPE_VARS } from './from-code-looks.mjs';
+import { once, axesUnsaid, nameBorrowed, sayUntold, borderGradient, strokeProps, lineEdge, keepsRing, outlineIsOwn, writtenAs, shadeIn, shadowLayers, shadowsWithPlaces, ringStrokes, blurLayers, filterRead, isolatedBlend, textParts, withBlurs, booleansOf, visibilityOf, visibleAgrees, codeStyled, heldOn, shadowLengths, castBound, styleUnsaid, videoPaint, svgStroke, mixRead, mixedPaint, heldIn, typeBound, TYPE_VARS } from './from-code-looks.mjs';
 import { INSTANCE_CSS, outlineIsRing, boxFillKept, boundText, placedEcho, declaredKeys, labelSlots, slotSaid, labelGlyphs, ownColourIds, ownGlyphColour, markColourInside, modesInside, propNames, joinedNames } from './from-code-props.mjs';
 import { ownPaddingRead, paddingRead, markOwn, selectorParts, iconHere, markOwnOnly, squareCorner, opacityRead, windingOf, placedOver, boxPadding, joinedPropKeys, booleansAsEnumValues, swapReading, designKeyOf, designSetsColour, dropAround, swapKeyOf, dropOwnGlyph, propSwapped, swappedMark, sameWhen, axisNames } from './from-code-parts.mjs';
 import { instanceWrites, anyWrites, ownImage, drawnShape, asShape, placedHere, paddingCss, wholeShadowStyle, figmaNamesOf, wrapGlyph, withsOf, isToken, zeroTokens, zeroKin, undrawnLayer, stackLikeDesign, stackPaths, seeThroughIn } from './from-code-figma.mjs';
@@ -128,7 +128,7 @@ export async function readPaint({
               return { ...f, stops: await Promise.all(f.stops.map(async (st) => ({ ...st, color: await tok('background', st.color, `${id}.background`, ['background-image', 'background']) }))) };
             })());
           // (once, however many renders read it)
-          for (const why of [...lost, ...unsaid]) if (!notes.includes(`${id}: ${why}`)) notes.push(`${id}: ${why}`);
+          for (const why of [...lost, ...unsaid]) once(notes, `${id}: ${why}`);
           // a layer over the colour that is not read: what shows is not the colour alone
           if (lost.length) layered.add(id);
           delete x.paint;
@@ -152,14 +152,14 @@ export async function readPaint({
         if (x.video) {
           const { paint, unsaid } = videoPaint(x.video);
           x.background = x.background === undefined ? paint : [].concat(x.background, paint);
-          for (const w of unsaid) if (!notes.includes(`${id}: ${w}`)) notes.push(`${id}: ${w}`);
+          for (const w of unsaid) once(notes, `${id}: ${w}`);
           delete x.video;
         }
         // a paint style the code names by its custom property, and two colours it mixes, said: what is read is what they draw
         { const says = [], paintStyles = L.tokens.paintStyles || [], border = x.border && typeof x.border === 'object';
           if (paintStyles.length) for (const [field, on, props] of [['background', x.background, ['background-color', 'background']], ['border', border, ['border-color', 'border']]]) if (on) says.push(...styleUnsaid(field, (await Promise.all(props.map((p) => authoredVars(L.tab, styledAt(id), p, styles)))).flat(), paintStyles, table, tokenNames));
           if (typeof x.background === 'string' && !/^IMAGE:/.test(x.background)) for (const p of ['background-color', 'background']) { const v = await authoredValue(L.tab, styledAt(id), p, styles), m = mixRead(v), solid = mixedPaint(v, x.background, table, tokenNames); if (solid) { x.background = solid; heldAt.push(...heldIn(`${id}.background`, solid.color ?? solid, v.match(/--[\w-]+/g), table, tokenNames)); break; } if (m && m.mixed) { says.push(`background \`${v}\`: two colours mixed, read as the colour they make`); break; } if (m && m.relative) { says.push(`background \`${v}\`: a colour made from another, its channels or its alpha no paint's opacity says, read as the colour it makes`); break; } }
-          for (const w of says) if (!notes.includes(`${id}: ${w}`)) notes.push(`${id}: ${w}`); }
+          for (const w of says) once(notes, `${id}: ${w}`); }
         const icon = await iconColour(x.icon, (v) => tok('icon', v, `${id}.icon`, ['fill', 'color']));
         delete x.icon;
         if (icon !== undefined) {
@@ -199,7 +199,7 @@ export async function readPaint({
         if (x.textPaint) {
           const { fills, unread: lost, unsaid = [] } = fillsFromCss(x.color, x.textPaint.image, { w: x.textPaint.w, h: x.textPaint.h }, undefined, { size: x.textPaint.size, repeat: x.textPaint.repeat });
           delete x.textPaint;
-          for (const why of [...lost, ...unsaid]) if (!notes.includes(`${id}: ${why}`)) notes.push(`${id}: ${why}`);
+          for (const why of [...lost, ...unsaid]) once(notes, `${id}: ${why}`);
           const named = [];
           for (const f of fills) named.push(typeof f === 'string' && !/^IMAGE:/.test(f) ? await tok('text', f, `${id}.color`, ['background-color', 'background', 'background-image']) : f);
           x.color = named.length === 1 ? named[0] : named.length ? named : null;
@@ -211,9 +211,9 @@ export async function readPaint({
         if (Array.isArray(x.colorRanges) && x.colorRanges.some((r) => r.type)) {
           const parts = [];
           for (const r of x.colorRanges) {
-            for (const w of r.type.unsaid || []) if (!notes.includes(`${id}: ${w}`)) notes.push(`${id}: ${w}`);
+            for (const w of r.type.unsaid || []) once(notes, `${id}: ${w}`);
             const { fields, unsaid = [] } = codeStyled(r.type, [], L.tokens.textStyles || [], {});
-            for (const w of unsaid) if (!notes.includes(`${id}: ${w}`)) notes.push(`${id}: ${w}`);
+            for (const w of unsaid) once(notes, `${id}: ${w}`);
             parts.push({ start: r.start, end: r.end, color: await tok('text', r.color, `${id}.colorRanges`, ['color'], `${styledAt(id)} > [data-run="${r.run}"]`), fields: { ...fields, ...(r.href && { hyperlink: { type: 'URL', value: r.href } }) } });
           }
           delete x.colorRanges; Object.assign(x, textParts(parts));
@@ -232,9 +232,9 @@ export async function readPaint({
         for (const [f, css] of [['minWidth', ['min-inline-size', 'min-width']], ['minHeight', ['min-block-size', 'min-height']], ['maxWidth', ['max-inline-size', 'max-width']], ['maxHeight', ['max-block-size', 'max-height']]]) if (typeof x[f] === 'number') { x[f] = await tok('size', x[f], `${id}.${f}`, css, x.kind === 'instance' ? flowAt(id) : null); if (typeof x[f] !== 'string' && viaVar.has(`${id}.${f}`)) delete x[f]; }
         // (a corner, fully round or not, is a token only where the var the code wrote names it, tok: never the library's
         // fullest radius, nor a token found by its number)
-        for (const w of x.unsaid || []) if (!notes.includes(`${id}: ${w}`)) notes.push(`${id}: ${w}`);
+        for (const w of x.unsaid || []) once(notes, `${id}: ${w}`);
         delete x.unsaid;
-        if (x.radiusUnread) { const why = `${id}: border-radius \`${x.radiusUnread}\`: an elliptical corner, Figma's is one radius`; if (!notes.includes(why)) notes.push(why); }
+        if (x.radiusUnread) { const why = `${id}: border-radius \`${x.radiusUnread}\`: an elliptical corner, Figma's is one radius`; once(notes, why); }
         if (Array.isArray(x.radius)) {
           // a radius per corner (cornersOf), each corner its own token as to-code writes each (css.mjs), a square one 0
           const CORNER = ['border-top-left-radius', 'border-top-right-radius', 'border-bottom-right-radius', 'border-bottom-left-radius'];
@@ -283,7 +283,7 @@ export async function readPaint({
           if (v.fill && v.fill !== 'none') x.background = await tok('background', v.fill, `${id}.background`, ['fill']);
           if (v.stroke && v.stroke !== 'none' && num(v.width) > 0) {
             const { stroke, unsaid } = svgStroke(v);
-            for (const w of unsaid) if (!notes.includes(`${id}: ${w}`)) notes.push(`${id}: ${w}`);
+            for (const w of unsaid) once(notes, `${id}: ${w}`);
             x.border = { color: await tok('stroke', v.stroke, `${id}.border`, ['stroke']), width: await tok('width', num(v.width), `${id}.border-width`, ['stroke-width']), align: 'center', ...stroke };
           }
           delete x.vectorSvg;
@@ -386,7 +386,7 @@ export async function readPaint({
             x.shadow = await shadowLayers(list, (c, l) => (of(l).color ? kept(of(l).color) : tok('background', c, `${id}.shadow`, [prop])), (l) => kept(of(l).lengths));
           }
           if (f.rest) x.filter = f.rest;
-          for (const why of [...f.unread, ...behind.unread, ...(behind.rest ? [`backdrop-filter \`${behind.rest}\`: the contract has no word for it`] : [])]) if (!notes.includes(`${id}: ${why}`)) notes.push(`${id}: ${why}`); }
+          for (const why of [...f.unread, ...behind.unread, ...(behind.rest ? [`backdrop-filter \`${behind.rest}\`: the contract has no word for it`] : [])]) once(notes, `${id}: ${why}`); }
         { const blurs = blurLayers(x.filterCss, x.backdropCss); delete x.filterCss; delete x.backdropCss; const was = x.shadow; x.shadow = withBlurs(x.shadow, blurs); if (x.shadow === undefined && was === undefined) delete x.shadow;
           // (beside an effect style's name, a blur the contract cannot hold with it: said, never dropped quietly)
           if (blurs.length && typeof was === 'string') notes.push(`${id}: a blur beside the shadow ${was}, which the contract holds as one effect style alone`); }
@@ -404,9 +404,9 @@ export async function readPaint({
         const authored = x.type && x.kind === 'text' ? Object.fromEntries(await Promise.all(['font-family', 'font-weight', 'font-size', 'line-height', 'letter-spacing'].map(async (p) => [p, await authoredWidth(L.tab, `[data-contract-id="${id in shown ? id : x.parent}"]`, p, { raw: true, cache: styles })]))) : null;
         const namedHere = authored ? namedStyles(authored, (L.tokens.textStyles || []).map((t) => t.name), (n) => textStyleFields(cssName('', n).slice(2))) : [];
         const fluid = authored && shareOf(authored['font-size'] || '');
-        for (const w of [...((x.type && x.type.unsaid) || []), ...(fluid ? [`font-size ${fluid}; read as the px drawn at the width read`] : [])]) if (!notes.includes(`${id}: ${w}`)) notes.push(`${id}: ${w}`);
+        for (const w of [...((x.type && x.type.unsaid) || []), ...(fluid ? [`font-size ${fluid}; read as the px drawn at the width read`] : [])]) once(notes, `${id}: ${w}`);
         const said = namedHere.length === 1 ? namedHere[0] : null;
-        if (said) { for (const w of axesUnsaid(x.type)) if (!notes.includes(`${id}: ${w}`)) notes.push(`${id}: ${w}`); x.typography = said; Object.assign(x, x.type.face); delete x.type; }
+        if (said) { for (const w of axesUnsaid(x.type)) once(notes, `${id}: ${w}`); x.typography = said; Object.assign(x, x.type.face); delete x.type; }
         if (x.type) {
           const sel = `[data-contract-id="${id in shown ? id : x.parent}"]`;
           // (the toolkit's own rendering writes a style's fields var() for var(): a size it wrote raw is the design's own
@@ -418,7 +418,7 @@ export async function readPaint({
           const typeVars = pick.token ? {} : Object.fromEntries(await Promise.all(TYPE_VARS.map(async (p) => [p, await authoredVars(L.tab, sel, p, styles)])));
           const kept = pick.token ? { fields, unsaid } : typeBound(x.type, fields, typeVars, table, tokenNames);
           if (!pick.token) for (const [k, v] of Object.entries(kept.fields)) heldAt.push(...heldIn(`${id}.${k}`, v, Object.values(typeVars).flat(), table, tokenNames));
-          for (const w of kept.unsaid) if (!notes.includes(`${id}: ${w}`)) notes.push(`${id}: ${w}`);
+          for (const w of kept.unsaid) once(notes, `${id}: ${w}`);
           Object.assign(x, kept.fields); delete x.type;
         }
         // (two props holding the same words, a value's and a suffix's "Label": the one the design has set this layer first)

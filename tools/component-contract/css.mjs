@@ -27,7 +27,7 @@
 const SIDES = ['top', 'end', 'bottom', 'start'];
 import { shadowOrder, blurOf } from '../parity/values.mjs';
 import { cssInitial } from '../shared/web-names.mjs';
-import { angularRingCss, alignToCss, centreOffset, centreInset, CENTRE_SHIFT, share, belowZero, pullProp, fillCss, UNRECORDED_PAINT, NO_NAME, unnamed, gradientCss, rawColour as raw, pathsToCss, pathsToMask, roundPaths, blendToCss, blendDoubt, typeOfValue, familyToCss, looksLikeValue, spacingToCss, cssSize, CASE_ROWS, DECORATION_ROWS, textToCss, CLEARED, UNCLIPPED, oneParagraph, PARAGRAPH_SPACING } from './rules.mjs';
+import { angularRingCss, alignToCss, centreOffset, centreInset, CENTRE_SHIFT, share, belowZero, pullProp, fillCss, UNRECORDED_PAINT, NO_NAME, unnamed, gradientCss, rawColour as raw, pathsToCss, pathsToMask, roundPaths, blendToCss, blendDoubt, typeOfValue, familyToCss, looksLikeValue, spacingToCss, cssSize, CASE_ROWS, DECORATION_ROWS, textToCss, CLEARED, UNCLIPPED, oneParagraph, PARAGRAPH_SPACING, shrinkGiven } from './rules.mjs';
 // what a part's markup says, not its styles: the template's, never a declaration
 const STRUCTURE = new Set(['kind', 'parent', 'order', 'name', 'content', 'component', 'with', 'swappedBy', 'inner', 'text', 'autoResize', 'canvas', 'figma', 'foreign', 'fallback',
   // (which collection each bound name came from: how a token is named, read by names.at above, nothing CSS draws)
@@ -332,7 +332,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   else if (shrink !== undefined) {
     const i = decls.findIndex(([p]) => p === 'flex' || p === 'flex-shrink'), had = i >= 0 && decls[i][0] === 'flex' ? decls[i][1] : '';
     if (i >= 0) decls.splice(i, 1);
-    put('flex', had.startsWith('1 ') ? `1 ${shrink} 0` : shrink === 0 ? (had || '0 0 auto') : `0 ${shrink} auto`);
+    put('flex', had.startsWith('1 ') ? `1 ${shrink} 0` : shrink === shrinkGiven('hug') ? (had || '0 0 auto') : `0 ${shrink} auto`);
   }
   // its cell in the grid it sits in: the lines it starts at (Figma's 0-based anchors, CSS's lines counted from 1) and,
   // spanning more than one track, the span (css-grid-1 §8.3), on the layer's own rule, its markup order left as the

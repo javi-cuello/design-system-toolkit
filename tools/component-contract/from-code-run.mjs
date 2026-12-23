@@ -11,7 +11,7 @@ import { toParity, hiddenSwap } from './to-markup.mjs';
 import { LINES_CSS, writtenNowrap, linesFromCss, growsDown, autoResizeOf, lengthPx, gridFromSheet } from './rules.mjs';
 import { writeReport } from '../shared/output.mjs';
 import { readerCode, assistsOf, isSlot, slotMark, drawnAtZero, swappedLayers, rootBelowHost, hostIn, expand, variantDefaults, looseSelector, paintsAsBox, turnOf, laidOutOf, laidOutRect, wordsDrawn, withStated, changedPaths, atProps, NONE, noneGuess, showsNothing } from './from-code-boxes.mjs';
-import { librarySettings, tokenTable, namedLayers, layerNames, colouredIn, designCombo, boxSelector, scrollSelector, sayUntold, lengthAt, snappedOffset, flowSelector, mappingArgs, namedBy, designedNames, heldRead, placeRings, inheritedDisabled, readCleared, colourKept, scratchOf, readInOrder, combinationsToRead, readCombinations } from './from-code-looks.mjs';
+import { once, librarySettings, tokenTable, namedLayers, layerNames, colouredIn, designCombo, boxSelector, scrollSelector, sayUntold, lengthAt, snappedOffset, flowSelector, mappingArgs, namedBy, designedNames, heldRead, placeRings, inheritedDisabled, readCleared, colourKept, scratchOf, readInOrder, combinationsToRead, readCombinations } from './from-code-looks.mjs';
 import { figmaNameIn, booleanProp, slotProp, emptyShows, unsetSlots, onlyInCode, startArgs, emptiedArgs, stateHidden, subjectOf, forcedFocus, modeKeysOf, keepsName, placedAxes, axisDefault, shownRead, swapsRead, markGlyph, propSwaps, asDesignSwaps, dropPlaced, axisSlots } from './from-code-props.mjs';
 import { instanceInsides, codeKeys, holderOf, keepsRoom, huggedRoom, insetsStretch, stretchedLength, keyInstances, codeName, designDraws, foreignAsInstance, markWithRead, ownIconsRead, joinedValues, joinsOf } from './from-code-parts.mjs';
 import { zeroTokens, delta, figmaNamesOf, asFigma, readFrom, addedIn, cacheSaid } from './from-code-figma.mjs';
@@ -140,7 +140,7 @@ export async function main() {
       for (const k of missing) if (!undrawn.has(k)) {
         undrawn.add(k);
         const said = `${k}: a slot the story does not draw at its starting props (the story may not render it at all); placed where a read draws it`;
-        if (!notes.includes(said)) notes.push(said);
+        once(notes, said);
       }
     };
     const undrawn = new Set();
@@ -275,7 +275,7 @@ export async function main() {
         const on = ((L.pseudoOf || {})[asked.__state] || {}).on;
         if (!on || await call(L.tab, ([r, s]) => { const box = document.querySelector(r); return !box || !!box.querySelector(s); }, [L.container, subjectOf(on)])) throw e;
         const said = `${asked.__state}: with what takes it hidden by an empty text, nothing takes that state; read as rest there`;
-        if (!notes.includes(said)) notes.push(said);
+        once(notes, said);
         args = { ...args, __state: restOf(figmaContract) };
       }
       // whether this combination is drawn focused (a forced :focus or :focus-visible): only there is an outline a focus
@@ -322,7 +322,7 @@ export async function main() {
       // to-figma's one row for it, its children's order compared in the design's direction (ranked)
       for (const e of raw) if (e.stackUnknown) {
         const said = `${e.id}: its children say how they stack by z-index, but not the design's order of them (one child in the flow, no CSS order), so not which way it counts; read as painted`;
-        if (!notes.includes(said)) notes.push(said);
+        once(notes, said);
       }
       // a name its id here spells back is no name of its own (a placed menu's "Action footer" at actionFooter), by
       // derive's own test, which keeps one the id does not say ("Context menu item / Default", "Item 2" at item2)
@@ -380,7 +380,7 @@ export async function main() {
       if (C.remPx == null) {
         C.remPx = await call(L.tab, () => parseFloat(getComputedStyle(document.documentElement).fontSize) || null);
         const why = 'the root font size could not be read: no length written in rem is read';
-        if (C.remPx == null && !notes.includes(why)) notes.push(why);
+        if (C.remPx == null) once(notes, why);
       }
       // where a text is cut: the declarations of the element that holds its words; white-space as it computes, as a
       // parent's nowrap reaches the words (an inherited property)
@@ -465,7 +465,7 @@ export async function main() {
       // cannot apply (the box still holds them), so it is not read: the minimum the design keeps there is missing, a row.
       // What it cannot weigh, and an empty-only rule no part's box matches, are notes
       const sheetEmpty = await call(L.tab, ([src, forms, within]) => new Function(`return ${src}`)()(null, forms, {}, within), [emptyRuleSource(), EMPTY_FORMS, styledAt('root')]);
-      for (const why of sheetEmpty.said) if (!notes.includes(why)) notes.push(why);
+      for (const why of sheetEmpty.said) once(notes, why);
       if (sheetEmpty.rules.length) {
         const MIN = Object.fromEntries(['minWidth', 'minHeight'].map((f) => [f, BOUND_CSS.filter(([, side]) => side === f).map(([css]) => css)]));
         const held = new Set();
@@ -479,8 +479,8 @@ export async function main() {
           if (!['container', 'slot'].includes(e.kind) || mark.has(e.id) || turnedIds.has(e.id) || insideInstance(e)) continue;
           // (empty here, its rule holds and the reading above took it)
           if (got.empty) continue;
-          if (got.hiddenAll) { if (got.matched.length) { const why = `${e.id}: every element it holds drawn as none, so its rule sized while empty never applies; its size while empty not read`; if (!notes.includes(why)) notes.push(why); } continue; }
-          for (const why of got.said) if (!notes.includes(`${e.id}: ${why}`)) notes.push(`${e.id}: ${why}`);
+          if (got.hiddenAll) { if (got.matched.length) { const why = `${e.id}: every element it holds drawn as none, so its rule sized while empty never applies; its size while empty not read`; once(notes, why); } continue; }
+          for (const why of got.said) once(notes, `${e.id}: ${why}`);
           for (const [side, { raw: w, resolved }] of Object.entries(got.sides)) {
             if (side in e || !resolved) continue;
             const v = lengthOf(resolved);
@@ -491,7 +491,7 @@ export async function main() {
         }
         // (one naming a box not in the component at this combination is another combination's, read there, or another
         // component's)
-        for (const { sel, present } of sheetEmpty.rules) if (present && !held.has(sel)) { const why = `${sel}: a rule sized while empty that no part's box matches; not read`; if (!notes.includes(why)) notes.push(why); }
+        for (const { sel, present } of sheetEmpty.rules) if (present && !held.has(sel)) { const why = `${sel}: a rule sized while empty that no part's box matches; not read`; once(notes, why); }
       }
       // layout and sizing as the code wrote them, read through the one table (rules.mjs) from the element's and its
       // parent's authored declarations: never a measured box, which keeps no hug or fill (CSSOM gives used pixels).
@@ -621,7 +621,7 @@ export async function main() {
       { const saidRings = L.self && L.figmaOf ? (L.figmaOf(name) || {}).rings || {} : {};
         const alone = ring.length && (L.drawnFrom || figmaContract) ? placeRings(JSON.parse(JSON.stringify(anatomy)), ring, null, null, settings, saidRings) : null;
         placeRings(anatomy, ring, L.drawnFrom || figmaContract, figmaContract ? comboOf(asked, L.drawnFrom || figmaContract) : null, settings, saidRings);
-        for (const x of anatomy.unkeyed) if (!notes.includes(x)) notes.push(x);
+        for (const x of anatomy.unkeyed) once(notes, x);
         if (alone) A.add('design-ring-layer', ...changedPaths(alone, JSON.parse(JSON.stringify(anatomy))).map((p) => `anatomy.${p}`));
         if (ring.some(([id]) => Object.hasOwn(saidRings, id) && anatomy.rings.includes((saidRings[id] || {}).key))) declared.add('ring-keys'); }
       // a placed component not opened (its insides its own audit's) that draws one graphic, coloured by the colour the
@@ -900,7 +900,7 @@ export async function main() {
     for (const x of [...(L.tokensUnread || [])].sort()) notes.push(`a token's value not read: ${x}`);
     // (a glyph the project's faces lack, drawn in a face of this machine's: the project's fact, said; the sizes of the text
     // around it are this machine's face's)
-    for (const x of RUN.lacking) { const said = `a glyph the project's faces lack, so drawn in this machine's face, and the text around it sized by that face: ${x}`; if (!notes.includes(said)) notes.push(said); }
+    for (const x of RUN.lacking) { const said = `a glyph the project's faces lack, so drawn in this machine's face, and the text around it sized by that face: ${x}`; once(notes, said); }
     const report = { at: new Date().toISOString(), seconds: Math.round((Date.now() - t0) / 1000), ...(figmaContract && { of: (await import('./official.mjs')).hashOf(figmaContract) }), chrome: (await import('../shared/cdp.mjs')).installedChrome(), ...(!L.self && READER && { reader: READER }),
       // (the combinations left unread, as a number: none now, every one the design draws is read; eval.mjs holds any predicted)
       unread: 0, selfCheck: bad.length ? { notRebuilt: bad } : heldOut ? `every render rebuilt, ${heldOut} combination(s) of four props or more among them, each read: ${heldOut - fourLayers} rebuilt by the layers, ${fourLayers} kept as layers of their own, each from one read` : 'every render rebuilt, but fewer than four props vary: nothing was left unread to check the layers against',

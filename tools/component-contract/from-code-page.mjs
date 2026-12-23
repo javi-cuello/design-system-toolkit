@@ -4,7 +4,7 @@ import { weightName, insetStroke, sideStrokes } from '../parity/values.mjs';
 import { figmaNameProperty, figmaModesProperty, figmaWithProperty, quarter } from './to-code.mjs';
 import { siblingOrder, stackedFirst, childOrder, spillingParts, clipsOverflow, liftsAloneSource, placeFromCss, layoutFromCss, sizeFromCss, shrinkFromCss } from './rules.mjs';
 import { opensPlaced, nameInside, cssOrderOf, cellOf, keptPlace, scrollBoxOf, fixedIn, glyphsDrawn, ownLayer, wordsAsDrawn, standInAttrs, wordNodes, runsAsDrawn, borderSides, stackOf, turnOf, ownBoxOf, boxOpacity, laidOutOf, laidOutRect, placedBoxOf, layerShown, shownState, aroundGone, markFill, glyphless, alignedOf, wordsRect, MARK_FIELDS, paintedClear, glyphBox, fillsBox, listWrapper, repeatId, afterRing, childrenMeet, statedName, PLACE_CSS, farEdge, centredEdges, SIZING_CSS, roomTaken, rootSaysWidth, varWidthOn } from './from-code-boxes.mjs';
-import { cornerOf, elementOfLayer, cornersOf, textTypeSource, unsaidSource, ownWords, listSpacingSaid, entryInk, shadowOnlyRings, shadowDrops, lineCap, centreRing, outsideRing, flagsTakenBy, flagsInside, HTML_BOOLEAN, boxSelector, scrollSelector, flowSelector, scrollsAs } from './from-code-looks.mjs';
+import { once, cornerOf, elementOfLayer, cornersOf, textTypeSource, unsaidSource, ownWords, listSpacingSaid, entryInk, shadowOnlyRings, shadowDrops, lineCap, centreRing, outsideRing, flagsTakenBy, flagsInside, HTML_BOOLEAN, boxSelector, scrollSelector, flowSelector, scrollsAs } from './from-code-looks.mjs';
 import { stateModes } from './from-code-props.mjs';
 import { paddingOf, shareOf, designHugsOn, unplacedLength, stretchedLength, boxPadding, turnedBack, insetPadding, endPull, INSET_PROPS } from './from-code-parts.mjs';
 import { spilledBoxes, placedSpills, drawsPast, flowOf, seeThrough } from './from-code-figma.mjs';
@@ -609,7 +609,7 @@ export async function readSizes({
         const next = second ? await marginsOf(nextSel) : null;
         const lay = e.layout && layoutFromCss(own, next);
         if (lay) {
-          if (lay.lossy && !notes.includes(`${e.id}: ${lay.lossy}`)) notes.push(`${e.id}: ${lay.lossy}`);
+          if (lay.lossy) once(notes, `${e.id}: ${lay.lossy}`);
           Object.assign(e.layout, { direction: lay.direction, align: lay.align, crossAlign: lay.crossAlign }); if (lay.wrap) e.layout.wrap = true;
           // a gap below 0, said as the second child's pull back: its length, or, written as a token, the length it
           // renders at (the token named from the margin below)
@@ -646,7 +646,7 @@ export async function readSizes({
             // pull was read above, and both on one gap is said)
             const written = ms.length > 1 && ms[0] && ['top', 'end', 'bottom', 'start'].some((k) => ms[0][k] < 0) ? await marginsOf(sels[0]) : null;
             const far = written && layoutFromCss(own, null, written), side = far && far.pulled && sideOf(far.pulled), ends = side && endPull(ms, side);
-            if (ends && pulledBy[e.id]) { const w = `its children pull back on both sides of one gap, ${ends.gap}px of it by ${far.pulled}: only the other side read`; if (!notes.includes(`${e.id}: ${w}`)) notes.push(`${e.id}: ${w}`); }
+            if (ends && pulledBy[e.id]) { const w = `its children pull back on both sides of one gap, ${ends.gap}px of it by ${far.pulled}: only the other side read`; once(notes, `${e.id}: ${w}`); }
             else if (ends) { e.layout.gap = (ends.own ? lengthOf(far.gap) : null) ?? ends.gap; pulledBy[e.id] = { from: sels[0], props: INSET_PROPS[side] }; }
             // (a reversed flow's gap is on the later children's far margin: the gap's, never the box's padding too)
             const near = pulledBy[e.id] && pulledBy[e.id].from === nextSel ? sideOf(lay.pulled) : null, rest = /^(end|bottom)$/.test(near) ? ms.map((m, i) => (m && i ? { ...m, [near]: 0, size: null } : m)) : ms;
@@ -658,7 +658,7 @@ export async function readSizes({
         }
         for (const [axis, i] of [['width', 0], ['height', 1]]) {
           const { value: v, lossy } = sizeFromCss(axis, own, up, { root: e.parent == null });
-          if (lossy && !notes.includes(`${e.id}: ${axis} ${lossy}`)) notes.push(`${e.id}: ${axis} ${lossy}`);
+          if (lossy) once(notes, `${e.id}: ${axis} ${lossy}`);
           // (by its size along its parent's flow, the wrapper's where it is turned a quarter: before the two are swapped)
           if (shrink != null && (axis === 'height') === /column/.test(String(up['flex-direction'] || ''))) { const n = shrinkFromCss(shrink, v); if (n != null) e.flexShrink = n; }
           if (turnedHere) { const k = axis === 'width' ? 'height' : 'width', j = 1 - i; e[k] = v === 'hug' || v === 'fill' ? v : lengthOf(v) ?? (e.box ? e.box[j] : e[k]); continue; }

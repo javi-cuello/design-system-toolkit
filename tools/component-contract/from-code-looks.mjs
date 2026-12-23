@@ -362,7 +362,9 @@ export async function readInOrder(items, lanes, ask, apply) {
 
 /* What a read could not tell from the page, said among its notes and carried as the reading's `untold`, which eval counts
    as a field not compared (notComparedOf), so a component is never the same by it. `C`: the read's (scratchOf). */
-export function sayUntold(C, why) { if (!C.notes.includes(why)) C.notes.push(why); C.untold.add(why); }
+/* A note said once, however many variants or parts say it. */
+export const once = (notes, why) => { if (!notes.includes(why)) notes.push(why); };
+export function sayUntold(C, why) { once(C.notes, why); C.untold.add(why); }
 /* What one read holds of the run, apart from it, so reads on several tabs at once keep nothing of each other's until
    each is taken in its place (readInOrder): `run` the run's own { L, notes, ties, A, declared, layered, ownIcon, a11y,
    undrawn, forwarded, remPx }, `L` the source on the tab this read is given. `merge()` puts the read's effects in the
