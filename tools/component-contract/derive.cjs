@@ -923,10 +923,10 @@ function flatten(list, characters = new Map(), known = [], axes = [], turned = n
     }
     if (Array.isArray(node.styledTextSegments) && (textRuns(node) || []).some((r) => r.typography === 'literal')) gap(`${id}.styledTextSegments`, 'text-run', 'a part of this text whose size, line height or face the walk does not give in full');
     if (node.type === 'TEXT' && node.leadingTrim && e.leadingTrim === undefined) gap(`${id}.leadingTrim`, 'text-style-trim', `its leading trim ${node.leadingTrim} is its text style's, which the walk records no trim for`);
-    // (a text's own axes, or each part's: a style's name says none of them, but the weight and an upright, normal face)
+    // (a text's own axes, or each part's: a style's name says none of them, nor a weight its face's name does not)
     for (const [kind, why, has] of [
       ['font-axis', 'a variable font axis of its family that Figma states no value of', (s) => Object.values(s.variationSettings || {}).includes(null)],
-      ['text-style-axes', 'its variable font axes are its text style\'s, which the walk records none for', (s) => s.textStyle && s.textStyle !== 'literal' && s.textStyle !== 'mixed' && Object.keys(axesBeside(s) || {}).some((k) => k !== 'wght')],
+      ['text-style-axes', 'its variable font axes are its text style\'s, which the walk records none for', (s) => s.textStyle && s.textStyle !== 'literal' && s.textStyle !== 'mixed' && !!axesBeside(s)],
     ]) if (node.type === 'TEXT' && [node, ...(node.styledTextSegments || []).map((s) => ({ textStyle: node.textStyle, ...s }))].some(has)) gap(`${id}.typography`, kind, why);
     if (node.textStyle === 'mixed' && FACE.some((k) => (node.bindings || {})[k])) gap(`${id}.typography`, 'text-binding', 'a text of several faces binds a field of its face to a variable, which no one face holds');
     for (const [field, v] of [[node.type === 'TEXT' ? 'color' : 'background', [node.fills, node.fillRanges]], ['border', node.strokes], ['shadow', node.effectLayers], ['reactions', node.reactions], ['hiddenFills', node.hiddenFills]]) for (const kind of unnamedIn(v)) gap(`${id}.${field}`, kind, WHY[kind]);
@@ -1856,7 +1856,6 @@ function unsayable(x, y, reading, overlap = true) {
   if (r.exposed !== undefined && y.exposed === undefined) delete r.exposed;
   // (and the guides drawn over a frame, Figma's canvas alone)
   if (r.layoutGrids !== undefined && y.layoutGrids === undefined) delete r.layoutGrids;
-  if (r.overflowDirection !== undefined && y.overflowDirection === undefined) delete r.overflowDirection;
   if (r.reactions !== undefined && y.reactions === undefined) delete r.reactions;
   if (r.hiddenFills !== undefined && y.hiddenFills === undefined) delete r.hiddenFills;
   // (and which child paints on top, a layout's firstOnTop, where its children cannot overlap (`overlap` false: no gap
