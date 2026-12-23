@@ -102,6 +102,8 @@ function canonShadow(value) {
   });
   return [...layers.filter((l) => !l.inset), ...layers.filter((l) => l.inset)].map((l) => l.text).join(' | ');
 }
+const canonFilter = (v) => (String(v).match(/[\w-]+\((?:[^()]|\([^()]*\))*\)/g) || [String(v).trim()]).map((f) => (/^drop-shadow\(/.test(f) ? `drop-shadow(${canonShadow(f.slice(12, -1))})` : f.replace(/\s+/g, ' '))).join(' ');
+const canonFeatures = (v) => [...String(v).matchAll(/["']([^"']{4})["']\s*(\d+|on|off)?/g)].map(([, tag, n = '1']) => `${tag} ${{ on: 1, off: 0 }[n] ?? Number(n)}`).sort().join(', ');
 /*
  * A gradient's stops with every position stated, as CSS Images 3 §3.4.3 fixes
  * the ones left out: the first at 0%, the last at 100%, one before an earlier
@@ -210,6 +212,52 @@ export const KINDS = {
   // spelling: `0px 0px 0px 3px rgb(22 22 22 / 0.116)` against the browser's
   // `rgba(22, 22, 22, 0.116) 0px 0px 0px 3px`.
   shadow: { compare: (e, a) => canonShadow(e) === canonShadow(a) },
+
+  // A filter, function by function in order; a drop shadow's colour comes back first, in the browser's spelling.
+  filter: { compare: (e, a) => canonFilter(e) === canonFilter(a) },
+
+  // OpenType features, whatever their order; one with no number is on (css-fonts-4 §6.12).
+  features: { compare: (e, a) => canonFeatures(e) === canonFeatures(a) },
+
+  // A ratio, whatever its terms: 16 / 9 is 32 / 18. `auto` alone states none.
+  aspect: {
+    compare: (e, a) => {
+      const of = (v) => { const m = /([\d.]+)(?:\s*\/\s*([\d.]+))?\s*$/.exec(String(v)); return m ? m[1] / (m[2] || 1) : NaN; };
+      return Math.abs(of(e) / of(a) - 1) <= 1e-4;
+    },
+  },
+
+  /* A grid's tracks: a computed list is in px, so a FIXED track is compared by its size, FLEX tracks by the share each
+     takes of the first, and a HUG one is counted, its size being its content's. */
+  tracks: {
+    show: (v) => (Array.isArray(v) ? v.map((t) => (t.type === 'FIXED' ? `${t.value}px` : t.type === 'FLEX' ? `${t.value}fr` : 'fit-content')).join(' ') : v),
+    compare: (e, a, _, t = {}) => {
+      const got = String(a).replace(/\[[^\]]*\]/g, ' ').trim().split(/\s+/);
+      if (got.length !== e.length || !got.every((x) => /^[\d.]+px$/.test(x))) return false;
+      const px = got.map(parseFloat), i0 = e.findIndex((x) => x.type === 'FLEX' && x.value > 0);
+      return e.every((x, i) => (x.type === 'FIXED' ? near(`${x.value}px`, got[i], t.length) : x.type !== 'FLEX' || i0 < 0 || Math.abs(px[i] - (px[i0] * x.value) / e[i0].value) <= 0.1));
+    },
+  },
+
+  // A cell's first line and how many tracks it spans, however the end is written (`span 2`, or the line it ends at).
+  gridLine: {
+    reads: ['grid-row-start', 'grid-row-end', 'grid-column-start', 'grid-column-end'],
+    read: ({ record, assertion }) => `${record[assertion.prop]} / ${record[assertion.prop.replace(/start$/, 'end')]}`,
+    show: (v) => (v && typeof v === 'object' ? `${v.start} / span ${v.span}` : v),
+    compare: (e, a) => {
+      const [start, end] = String(a).split('/').map((x) => x.trim());
+      const span = /^span (\d+)$/.exec(end);
+      return Number(start) === e.start && (end === 'auto' ? 1 : span ? Number(span[1]) : Number(end) - e.start) === e.span;
+    },
+  },
+
+  // A layer's place in its cell; one that fills it is stretched, which `auto` and `normal` do where no size is set.
+  selfAlign: {
+    compare: (e, a) => {
+      const v = String(a).replace(/^(flex|self)-/, '');
+      return e === v || (e === 'stretch' && /^(auto|normal)$/.test(v));
+    },
+  },
 
   /*
    * A gradient: its direction and its stops in order, `expected` as
@@ -482,6 +530,9 @@ export const PROPS = new Set([
   'background-color', 'background-image', 'border-image-source', 'color', 'fill', 'stroke', 'stroke-width', 'opacity', 'box-shadow',
   'font-family', 'font-size', 'font-weight', 'line-height', 'letter-spacing', 'text-align',
   'text-transform', 'font-variant-caps', 'text-decoration-line', 'mix-blend-mode', ...SIDES.map((x) => `border-${x}-style`), 'rotate', 'filter', 'backdrop-filter',
+  'margin-top', 'margin-left', 'align-content', 'aspect-ratio', 'text-shadow', 'grid-template-columns', 'grid-template-rows', 'grid-auto-flow', 'grid-auto-rows',
+  'grid-row-start', 'grid-column-start', 'justify-self', 'align-self', 'text-decoration-style', 'text-underline-offset', 'text-decoration-thickness', 'text-decoration-color',
+  'text-decoration-skip-ink', 'text-indent', 'text-box-trim', 'text-box-edge', 'font-feature-settings',
   '-stacking', '-clipped', '-present', '-ring-width', '-ring-offset', '-ring-color', '-ring-radius', '-ring-drawn', '-inner-ring-width', '-inner-ring-color', '-inner-ring-drawn', '-rings', '-stroke',
   '-max-lines', '-truncate', '-text', '-x', '-y', '-children', '-flip',
 ]);
@@ -495,7 +546,7 @@ export const PROPS = new Set([
 export const NUMERIC = new Set([
   'width', 'height', 'min-width', 'min-height', 'max-width', 'max-height',
   ...SIDES.flatMap((s) => [`padding-${s}`, `border-${s}-width`]),
-  'row-gap', 'column-gap', 'line-height', 'letter-spacing', 'font-size', 'opacity', 'stroke-width',
+  'row-gap', 'column-gap', 'line-height', 'letter-spacing', 'font-size', 'opacity', 'stroke-width', 'margin-top', 'margin-left', 'text-indent', 'text-underline-offset', 'text-decoration-thickness',
   '-ring-width', '-ring-offset', '-ring-radius', '-inner-ring-width', '-x', '-y',
   // a radius is bounded by its largest per-corner difference, a turn in
   // degrees (KINDS radius.off, rotation.off): left out until 2 Oct, a waiver

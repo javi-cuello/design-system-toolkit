@@ -292,6 +292,8 @@ export function sizeSlack(n, axis, chain) {
    carries a ratio; a layer states its own as `150%` or `24px`. */
 const lineHeightOf = (raw, fallback) => {
   if (typeof raw === 'number') return raw;
+  // (the font's own, which the walk writes `auto`: CSS's `normal`, never the style's ratio)
+  if (/^auto$/i.test(String(raw || ''))) return 'normal';
   const pct = /^([\d.]+)%$/.exec(String(raw || ''));
   if (pct) return Number(pct[1]) / 100;
   // (the walk writes a layer's pixel line height as a bare number, `round(value)` with no unit: code.js; report 23878a2d,
@@ -421,14 +423,16 @@ export function assertionsFor(at, ctx) {
   const freeOnCounter = known(counterAxis)
     ? kids.some((c) => inner(counterAxis) - extent(c, counterAxis) > 0.5)
     : (vertical ? hSizing : vSizing) !== 'HUG' || new Set(kids.map((c) => extent(c, counterAxis))).size > 1;
-  const PRIMARY = { MIN: 'flex-start', CENTER: 'center', MAX: 'flex-end', SPACE_BETWEEN: 'space-between' };
+  const PRIMARY = { MIN: 'flex-start', CENTER: 'center', MAX: 'flex-end', SPACE_BETWEEN: 'space-between', SPACE_EVENLY: 'space-evenly', SPACE_AROUND: 'space-around' };
   const COUNTER = { MIN: 'flex-start', CENTER: 'center', MAX: 'flex-end', BASELINE: 'baseline' };
   // One child sits in the same place either way round; none, more so.
   if (auto && kids.length > 1) add('text', '-stacking', vertical ? 'column' : 'row', node.layout);
   const [primary, counter] = String(node.align || '/').split('/');
   // SPACE_BETWEEN with one child puts it at the start, in Figma as in CSS
   const run = primary === 'SPACE_BETWEEN' && kids.length < 2 ? 'MIN' : primary;
-  if (PRIMARY[run] && kids.length && freeOnPrimary) align('justify-content', PRIMARY[run], primaryAxis);
+  // (evenly and around leave the same room at both ends, which the boxes read as centred: the computed value tells them apart)
+  if (/^SPACE_(EVENLY|AROUND)$/.test(run) && kids.length && freeOnPrimary) put('text', 'justify-content', unsized(primaryAxis) || { value: PRIMARY[run] }, node.align);
+  else if (PRIMARY[run] && kids.length && freeOnPrimary) align('justify-content', PRIMARY[run], primaryAxis);
   if (COUNTER[counter] && kids.length && freeOnCounter) align('align-items', COUNTER[counter], counterAxis);
   /* Wrapping is a choice about children that do not fit on one line, so it
      is observable only where they do not: where the in-flow children and
@@ -455,7 +459,17 @@ export function assertionsFor(at, ctx) {
   if (auto && !distributes && typeof node.gap === 'number' && kids.length > 1) {
     const name = bound(node, 'gap');
     const prop = vertical ? 'row-gap' : 'column-gap';
-    put('length', prop, name ? V.length(name) : { value: `${node.gap}px` }, name || node.gap, hint('gap', name, `${node.gap}px`));
+    const space = name ? V.length(name) : { value: `${node.gap}px` };
+    // (below 0 no CSS gap says it, css-align-3 §8.1: each child after the first pulls back by it, asserted on the child)
+    if (!(parseFloat(space.value) < 0)) put('length', prop, space, name || node.gap, hint('gap', name, `${node.gap}px`));
+  }
+  if (parent && /^(HORIZONTAL|VERTICAL)$/.test(parent.layout) && typeof parent.gap === 'number' && !String(parent.align || '').startsWith('SPACE_BETWEEN') && inFlow(parent).indexOf(node) > 0) {
+    const name = bound(parent, 'gap');
+    // (the gap is the parent's: its token resolves in the parent's modes; none set, in the run's)
+    const at0 = (ctx.values.at && ctx.values.at(Object.assign({}, ...ancestors.map((a) => (a && a.modes) || {})))) || ctx.values;
+    const pull = name ? at0.length(name) : { value: `${parent.gap}px` };
+    const side = parent.layout === 'VERTICAL' ? 'margin-top' : 'margin-left';
+    if (parseFloat(pull.value) < 0) put('length', side, pull, name || parent.gap, { hint: `${side}: ${pull.value}, a gap below 0 between the children` });
   }
   /* And between the lines a wrapping frame breaks into, where Figma sets that
      apart from itemSpacing (`crossGap`, the plugin's record of
@@ -463,9 +477,41 @@ export function assertionsFor(at, ctx) {
      Only where a second line forms: children that fit on one line have no
      space between lines, and the gap a page sets there draws nothing (review
      2026-10-02 round 3, S8). */
-  if (auto && node.wrap === true && typeof node.crossGap === 'number' && kids.length > 1 && overruns) {
+  // (lines spread apart: the free space alone stands between them, as Figma respects crossGap only where they are not)
+  const spread = auto && node.wrap === true && node.counterAxisAlignContent === 'SPACE_BETWEEN';
+  if (spread && kids.length > 1 && overruns) put('text', 'align-content', { value: 'space-between' }, 'counterAxisAlignContent', { hint: 'align-content: space-between' });
+  if (!spread && auto && node.wrap === true && typeof node.crossGap === 'number' && kids.length > 1 && overruns) {
     const name = bound(node, 'crossGap');
     put('length', vertical ? 'column-gap' : 'row-gap', name ? V.length(name) : { value: `${node.crossGap}px` }, name || node.crossGap, hint(vertical ? 'column-gap' : 'row-gap', name, `${node.crossGap}px`));
+  }
+
+  /*
+   * A grid: its tracks as drawn (a computed track list is in px, css-grid-1 §7.2.6, so a FIXED track is its size, a FLEX
+   * one its share of the FLEX tracks, a HUG one its content's, counted only), its two gaps, and each layer's lines in it
+   * (Figma's 0-based anchors, CSS's lines from 1, §8.3) and place in its cell. A list not recorded whole is said.
+   */
+  const grid = node.layout === 'GRID' && node.grid;
+  if (grid) {
+    for (const [sizes, count, prop, gap, field, between] of [['columnSizes', grid.columns, 'grid-template-columns', 'columnGap', 'gridColumnGap', 'column-gap'], ['rowSizes', grid.rows, 'grid-template-rows', 'rowGap', 'gridRowGap', 'row-gap']]) {
+      const xs = grid[sizes];
+      const whole = Array.isArray(xs) && xs.length > 0 && xs.length === count && xs.every((t) => t && (t.type === 'HUG' || (/^(FIXED|FLEX)$/.test(t.type) && typeof t.value === 'number')));
+      put('tracks', prop, whole ? { value: xs } : { unresolved: `a grid whose ${sizes} the snapshot does not record whole` }, sizes);
+      if (typeof grid[gap] !== 'number' || !(count > 1)) continue;
+      const name = bound(node, field), v = name ? V.length(name) : { value: `${grid[gap]}px` };
+      put('length', between, parseFloat(v.value) < 0 ? { unresolved: `a grid ${gap} below 0, which no CSS gap says` } : v, name || grid[gap], hint(between, name, `${grid[gap]}px`));
+    }
+    if (grid.gridItemsPositioning === 'ROW_AUTO_FLOW') add('text', 'grid-auto-flow', 'row', 'gridItemsPositioning');
+    if (grid.gridAutoTracks === 'ROWS') put('text', 'grid-auto-rows', { unresolved: 'a grid that adds rows by itself, whose size the snapshot does not record' });
+  }
+  if (node.cell && parent && parent.layout === 'GRID') {
+    const c = node.cell;
+    for (const [line, at0, span] of [['grid-row', c.row, c.rowSpan], ['grid-column', c.column, c.columnSpan]]) {
+      put('gridLine', `${line}-start`, typeof at0 === 'number' && typeof span === 'number' ? { value: { start: at0 + 1, span } } : { unresolved: `a cell whose ${line} the snapshot does not record whole` }, 'cell', { hint: `${line}: ${at0 + 1} / span ${span}` });
+    }
+    for (const [prop, side, size] of [['justify-self', c.alignX, hSizing], ['align-self', c.alignY, vSizing]]) {
+      const v = size === 'FILL' ? 'stretch' : { MIN: 'start', CENTER: 'center', MAX: 'end' }[side];
+      if (v) add('selfAlign', prop, v, size === 'FILL' ? 'FILL' : side);
+    }
   }
 
   /*
@@ -520,6 +566,9 @@ export function assertionsFor(at, ctx) {
     if (name && canvas.some((c) => name.startsWith(c))) continue;
     put('length', prop, name ? V.length(name) : { value: px4(node[key]) }, name || node[key], hint(prop, name, px4(node[key])));
   }
+
+  const held = node.targetAspectRatio;
+  if (held) put('aspect', 'aspect-ratio', held.x > 0 && held.y > 0 ? { value: `${px4(held.x).replace(/px$/, '')} / ${px4(held.y).replace(/px$/, '')}` } : { unresolved: 'an aspect ratio with a side not recorded' }, 'targetAspectRatio');
 
   // ---- radius (A9) --------------------------------------------------------------
   // Both sides are scaled down as CSS scales overlapping corners (Backgrounds
@@ -699,7 +748,11 @@ export function assertionsFor(at, ctx) {
    * paints its first shadow on top, Figma lists the bottom layer first. A
    * bound colour resolves in the tier being measured; the snapshot keeps an
    * effect style's colours in the default mode only. Blur layers are not
-   * box-shadow. An effect with no style ('literal') is stated from the
+   * box-shadow: a layer's is filter: blur(), a background's backdrop-filter:
+   * blur(), at half Figma's radius (CSS states a standard deviation). A shadow
+   * is drawn by what draws the layer: a text's glyphs (text-shadow), a path's
+   * outline (filter: drop-shadow(), its blur a standard deviation too), else
+   * its box. An effect with no style ('literal') is stated from the
    * layers the snapshot records beside it (0.94.0's effectLayers, one
    * shape with a style's); an older snapshot recorded only its kinds, so
    * it cannot be stated. The order is turned by values.mjs shadowOrder.
@@ -709,13 +762,38 @@ export function assertionsFor(at, ctx) {
     const style = effect === 'literal' ? (Array.isArray(node.effectLayers) && node.effectLayers.length ? { layers: node.effectLayers } : null) : (ctx.snapshot.effects || []).find((e) => e.name === effect);
     if (!style) shadowUnresolved = shadowUnresolved || { unresolved: effect === 'literal' ? 'an unbound effect, whose values this older snapshot does not record' : `effect style ${effect}` };
     else {
-      // a blur is a filter, not a shadow: said, not dropped
-      for (const l of style.layers.filter((x) => !/SHADOW/.test(x.type))) out.push({ kind: 'unresolved', prop: l.type === 'BACKGROUND_BLUR' ? 'backdrop-filter' : 'filter', expected: null, from: `a ${l.type} in effect style ${effect}, which no rule translates` });
+      const said = (prop, from) => out.push({ kind: 'unresolved', prop, expected: null, from: `${from} in effect style ${effect}` });
+      const half = (l) => {
+        const r = l.bound && l.bound.radius ? V.length(l.bound.radius.name) : typeof l.blur === 'number' ? { value: `${l.blur}px` } : { unresolved: `a ${l.type} whose radius the snapshot does not record` };
+        return r.unresolved !== undefined ? r : { value: `${+(parseFloat(r.value) / 2).toFixed(4)}px` };
+      };
+      const filters = [];
+      let filterSaid = false;
+      const shade = node.type === 'TEXT' ? 'text-shadow' : node.type === 'VECTOR' ? 'filter' : 'box-shadow', drawn = [];
       for (const l of shadowOrder(style.layers.filter((x) => /SHADOW/.test(x.type)))) {
         const c = l.bound && l.bound.color ? V.colour(l.bound.color.name, l.bound.color.collection) : V.colour(l.color);
-        if (c.unresolved !== undefined) { shadowUnresolved = shadowUnresolved || c; continue; }
-        shadowLayers.push(`${l.type === 'INNER_SHADOW' ? 'inset ' : ''}${l.x}px ${l.y}px ${l.blur}px ${l.spread}px ${c.value}`);
+        if (shade === 'box-shadow') {
+          if (c.unresolved !== undefined) { shadowUnresolved = shadowUnresolved || c; continue; }
+          shadowLayers.push(`${l.type === 'INNER_SHADOW' ? 'inset ' : ''}${l.x}px ${l.y}px ${l.blur}px ${l.spread}px ${c.value}`);
+          continue;
+        }
+        const no = c.unresolved !== undefined ? c.unresolved : l.type === 'INNER_SHADOW' ? `an inner shadow, which no ${shade} draws` : l.spread ? `a shadow's spread, which no ${shade} takes` : null;
+        if (no) { said(shade, no); filterSaid = filterSaid || shade === 'filter'; continue; }
+        if (shade === 'text-shadow') drawn.push(`${l.x}px ${l.y}px ${l.blur}px ${c.value}`);
+        else filters.push(`drop-shadow(${l.x}px ${l.y}px ${half({ ...l, bound: null }).value} ${c.value})`);
       }
+      if (drawn.length) add('shadow', 'text-shadow', drawn.join(', '), effect);
+      for (const [type, prop] of [['LAYER_BLUR', 'filter'], ['BACKGROUND_BLUR', 'backdrop-filter']]) {
+        const of = style.layers.filter((l) => l.type === type);
+        if (!of.length) continue;
+        const r = of.length > 1 ? { unresolved: `${of.length} ${type} layers, where one blur() draws one` } : of[0].blurType ? { unresolved: `a ${String(of[0].blurType).toLowerCase()} ${type}, which no blur() draws` } : half(of[0]);
+        if (r.unresolved !== undefined) { said(prop, r.unresolved); filterSaid = filterSaid || prop === 'filter'; }
+        else if (prop === 'filter') filters.push(`blur(${r.value})`);
+        else add('filter', prop, `blur(${r.value})`, effect);
+      }
+      // (a filter with a part said is not asserted without it: the whole list is one value)
+      if (filters.length && !filterSaid) add('filter', 'filter', filters.join(' '), effect);
+      for (const l of style.layers.filter((x) => !/SHADOW|^(LAYER|BACKGROUND)_BLUR$/.test(x.type))) said('filter', `a ${l.type}, which no rule translates`);
     }
   }
   // One property, one assertion: a stroke drawn as shadow and an effect
@@ -732,7 +810,7 @@ export function assertionsFor(at, ctx) {
    * shadow or a ring, which the ring's own assertions judge.
    */
   const carried = ctx.carried || {};
-  if (!runtime && !ctx.state && !effect && !strokes && carried.effect && carried.effect.has(layer)) add('shadow', 'box-shadow', 'none', 'a sibling variant draws an effect here');
+  if (!runtime && !ctx.state && !effect && !strokes && carried.effect && carried.effect.has(layer)) add(node.type === 'VECTOR' ? 'text' : 'shadow', node.type === 'TEXT' ? 'text-shadow' : node.type === 'VECTOR' ? 'filter' : 'box-shadow', 'none', 'a sibling variant draws an effect here');
   if (!runtime && !ctx.state && !strokes && carried.stroke && carried.stroke.has(layer)) add('text', '-stroke', 'none', 'a sibling variant draws a stroke here');
 
   // ---- text -----------------------------------------------------------------------------
@@ -770,6 +848,7 @@ export function assertionsFor(at, ctx) {
         // font decides it, which is not a number the design ever stated.
         const lh = lineHeightOf(node.lineHeight, style.lineHeight);
         if (typeof lh === 'number') add('length', 'line-height', `${+(size.value * lh).toFixed(4)}px`, node.lineHeight || style.name, sty);
+        else if (lh === 'normal') add('text', 'line-height', 'normal', node.lineHeight, sty);
         else if (lh && lh.px) add('length', 'line-height', `${lh.px}px`, node.lineHeight, sty);
       }
       /* A layer's own letter spacing, else the style's; 0 is the browser's
@@ -805,12 +884,32 @@ export function assertionsFor(at, ctx) {
   if (CAPS[node.textCase]) add('text', 'font-variant-caps', CAPS[node.textCase], node.textCase, { hint: `font-variant-caps: ${CAPS[node.textCase]}` });
   else if (node.textCase) {
     const v = { UPPER: 'uppercase', LOWER: 'lowercase', TITLE: 'capitalize' }[node.textCase] || node.textCase.toLowerCase();
-    add('text', 'text-transform', v, node.textCase, { hint: `text-transform: ${v}` });
+    // (Figma's title case lowers the letters after the first; capitalize leaves them as typed, css-text-3 §2.1)
+    if (node.textCase === 'TITLE' && /\p{L}\p{M}*\p{Lu}/u.test(String(node.text || ''))) out.push({ kind: 'unresolved', prop: 'text-transform', expected: null, from: `TITLE on words with a capital past their first letter, which capitalize leaves` });
+    else add('text', 'text-transform', v, node.textCase, { hint: `text-transform: ${v}` });
   }
   if (node.textDecoration) {
     const v = { UNDERLINE: 'underline', STRIKETHROUGH: 'line-through' }[node.textDecoration] || node.textDecoration.toLowerCase();
     add('text', 'text-decoration-line', v, node.textDecoration, { hint: `text-decoration: ${v}` });
   }
+  if (node.textDecorationStyle) add('text', 'text-decoration-style', node.textDecorationStyle.toLowerCase(), node.textDecorationStyle);
+  for (const [key, prop] of [['textDecorationOffset', 'text-underline-offset'], ['textDecorationThickness', 'text-decoration-thickness']]) if (node[key]) add(/%$/.test(node[key]) ? 'text' : 'length', prop, node[key], key);
+  if (node.textDecorationColor) put('colour', 'text-decoration-color', V.colour(bound(node, 'textDecorationColor') || node.textDecorationColor), node.textDecorationColor);
+  if (node.textDecorationSkipInk === false) add('text', 'text-decoration-skip-ink', 'none', 'textDecorationSkipInk');
+  if (typeof node.paragraphIndent === 'number') {
+    const name = bound(node, 'paragraphIndent');
+    put('length', 'text-indent', name ? V.length(name) : { value: `${node.paragraphIndent}px` }, name || node.paragraphIndent);
+  }
+  if (node.leadingTrim === 'CAP_HEIGHT') {
+    const trim = { hint: 'text-box: trim-both cap alphabetic' };
+    add('text', 'text-box-trim', 'trim-both', node.leadingTrim, trim);
+    add('text', 'text-box-edge', 'cap alphabetic', node.leadingTrim, trim);
+  }
+  if (node.openTypeFeatures && Object.keys(node.openTypeFeatures).length) {
+    const v = Object.entries(node.openTypeFeatures).map(([t, on]) => `"${t.toLowerCase()}" ${on ? 1 : 0}`).join(', ');
+    add('features', 'font-feature-settings', v, 'openTypeFeatures', { hint: `font-feature-settings: ${v}` });
+  }
+  if (node.hyperlink) put('attr', '-attr:href', node.hyperlink.type === 'URL' && node.hyperlink.value ? { value: { mode: 'value', want: node.hyperlink.value } } : { unresolved: 'a link to another layer of the file, which no address of the page states' }, 'hyperlink');
   /* Figma's blend modes are CSS's by name, but two: LINEAR_DODGE is
      `plus-lighter`, and LINEAR_BURN has no mix-blend-mode at all
      (`linear-burn` is not CSS, so the browser drops it and reports normal). */
@@ -1086,12 +1185,12 @@ export const SPEC_KEYS = {
   maxWidth: rule('max-width'),
   maxHeight: rule('max-height'),
   opacity: rule('opacity'),
-  effect: rule('box-shadow from the effect style, in CSS paint order'),
+  effect: rule('box-shadow from the effect style, in CSS paint order; text-shadow on a text, filter on a path; a blur as filter or backdrop-filter'),
   effects: why('carried', 'the kinds of layer behind `effect`, whose style layers the effect rule compares'),
   textStyle: rule('font-family, font-size, font-weight, line-height and letter-spacing'),
   textAlign: rule('text-align, where the box is wider than its words'),
   textAlignVertical: rule('align-items in a fixed-height text box'),
-  lineHeight: rule('line-height: the layer\'s own, over the style\'s'),
+  lineHeight: rule('line-height: the layer\'s own, over the style\'s; `auto` is normal'),
   letterSpacing: rule('letter-spacing: the layer\'s own, over the style\'s'),
   textCase: rule('text-transform, or font-variant-caps for small caps'),
   textDecoration: rule('text-decoration-line'),
@@ -1119,31 +1218,31 @@ export const SPEC_KEYS = {
   listSpacing: why('carried', 'carried on the text style\'s token and applied to li + li, as paragraphSpacing is'),
   listType: why('carried', 'whether a text holds a list (snapshot 0.138.0): derive drops listSpacing where it is NONE, as Figma\'s list spacing spaces only list items; no leg compares the type itself'),
   fillRanges: why('carried', 'each run of a text\'s words in its own fill (snapshot 0.131.0); the contract carries it as colorRanges, which the Figma leg draws and compares; code writes one colour and reads one, so the code legs count such texts as not read (report b423ea43: the runs as spans)'),
-  grid: why('carried', 'a grid layout\'s tracks (snapshot 0.132.0): column and row counts, gaps, track sizing; the contract carries them on layout, the Figma leg draws and compares them, and the code legs count such layers as not read (no CSS grid of them yet)'),
-  cell: why('carried', 'a layer\'s cell in its grid (snapshot 0.132.0): row and column anchors and spans; carried and counted as grid is'),
-  columns: why('carried', 'a grid\'s column count, inside grid or cell (snapshot 0.132.0); carried and counted as grid is'),
-  rows: why('carried', 'a grid\'s row count, inside grid or cell (snapshot 0.132.0); carried and counted as grid is'),
-  columnGap: why('carried', 'the gap between a grid\'s columns, inside grid or cell (snapshot 0.132.0); carried and counted as grid is'),
-  rowGap: why('carried', 'the gap between a grid\'s rows, inside grid or cell (snapshot 0.132.0); carried and counted as grid is'),
-  columnSizes: why('carried', 'each column track\'s sizing (FIXED its px, FLEX its share, HUG), inside grid or cell (snapshot 0.132.0); carried and counted as grid is'),
-  rowSizes: why('carried', 'each row track\'s sizing, as columnSizes, inside grid or cell (snapshot 0.132.0); carried and counted as grid is'),
-  value: why('carried', 'a grid track\'s px or share, beside its type, inside grid or cell (snapshot 0.132.0); carried and counted as grid is'),
-  row: why('carried', 'the row a layer\'s cell starts at, inside grid or cell (snapshot 0.132.0); carried and counted as grid is'),
-  column: why('carried', 'the column a layer\'s cell starts at, inside grid or cell (snapshot 0.132.0); carried and counted as grid is'),
-  rowSpan: why('carried', 'how many rows a layer\'s cell spans, inside grid or cell (snapshot 0.132.0); carried and counted as grid is'),
-  columnSpan: why('carried', 'how many columns a layer\'s cell spans, inside grid or cell (snapshot 0.132.0); carried and counted as grid is'),
-  alignX: why('carried', 'a layer\'s horizontal place in its cell, inside cell (snapshot 0.132.0); carried and counted as grid is'),
-  alignY: why('carried', 'a layer\'s vertical place in its cell, inside cell (snapshot 0.132.0); carried and counted as grid is'),
+  grid: rule('grid-template-columns, grid-template-rows and the two gaps, of the tracks it records'),
+  cell: rule('grid-row-start, grid-column-start (with the span), justify-self and align-self'),
+  columns: why('carried', 'inside grid or cell, whose rule reads it: how many columns the list of tracks must have'),
+  rows: why('carried', 'inside grid or cell, whose rule reads it: how many rows the list of tracks must have'),
+  columnGap: why('carried', 'inside grid or cell, whose rule reads it: column-gap'),
+  rowGap: why('carried', 'inside grid or cell, whose rule reads it: row-gap'),
+  columnSizes: why('carried', 'inside grid or cell, whose rule reads it: grid-template-columns'),
+  rowSizes: why('carried', 'inside grid or cell, whose rule reads it: grid-template-rows'),
+  value: why('carried', 'inside grid or cell, whose rule reads it: a track\'s px or share'),
+  row: why('carried', 'inside grid or cell, whose rule reads it: grid-row-start'),
+  column: why('carried', 'inside grid or cell, whose rule reads it: grid-column-start'),
+  rowSpan: why('carried', 'inside grid or cell, whose rule reads it: the span of grid-row'),
+  columnSpan: why('carried', 'inside grid or cell, whose rule reads it: the span of grid-column'),
+  alignX: why('carried', 'inside grid or cell, whose rule reads it: justify-self'),
+  alignY: why('carried', 'inside grid or cell, whose rule reads it: align-self'),
   glyph: why('carried', 'the one colour a bare instance of the library\'s own icon draws its glyph in (snapshot 0.134.0, report c1c8926b): the store keeps no spec of an icon page, so the contract keeps it beside the parts (derive glyphs) and the code legs hold the instance\'s colour to it; the Figma leg places the icon, which draws its own'),
   glyphAtDefault: why('carried', 'whether that bare icon is at its set\'s own defaults, every variant prop at Figma\'s defaultValue (snapshot 0.136.0, report 222df2f3): a reading of a mark that states no props is held to the colour recorded there alone'),
   glyphCollection: why('carried', 'the collection the glyph\'s colour variable came from, where another collection holds its name (snapshot 0.134.0), as collections says a layer\'s: names the token code writes'),
   // recorded since snapshot 0.114.0 for the component contract (F4c); parity measures none of them yet
-  textDecorationStyle: why('carried', 'the underline\'s style (wavy, dotted), for the component contract: to-code writes text-decoration-style; parity reads the box, not the line\'s face'),
-  textDecorationOffset: why('carried', 'the underline\'s distance from the text, for the component contract: to-code writes text-underline-offset; not measured'),
-  textDecorationThickness: why('carried', 'the underline\'s thickness, for the component contract: to-code writes text-decoration-thickness; not measured'),
-  textDecorationColor: why('carried', 'the underline\'s own colour, for the component contract: to-code writes text-decoration-color; not measured'),
-  textDecorationSkipInk: why('carried', 'whether the underline skips descenders (recorded only when it does not), for the component contract: to-code writes text-decoration-skip-ink; not measured'),
-  paragraphIndent: why('carried', 'the first line\'s indent of each paragraph, for the component contract: to-code writes text-indent; the block\'s height absorbs a wrapped line, as paragraphSpacing is'),
+  textDecorationStyle: rule('text-decoration-style'),
+  textDecorationOffset: rule('text-underline-offset'),
+  textDecorationThickness: rule('text-decoration-thickness'),
+  textDecorationColor: rule('text-decoration-color'),
+  textDecorationSkipInk: rule('text-decoration-skip-ink, recorded only when it does not skip'),
+  paragraphIndent: rule('text-indent'),
   textWrapStyle: why('carried', 'balance or pretty line breaking, for the component contract: to-code writes text-wrap-style; browsers differ in where they break, so no line count is held to it'),
   hangingPunctuation: why('carried', 'punctuation hung outside the box, for the component contract: to-code writes hanging-punctuation (a browser that lacks it draws none, so no width is held to it)'),
   hangingList: why('unobservable', 'a list\'s markers hung outside its text: no CSS property of one text element holds it, and nothing of it is drawn to measure'),
@@ -1167,7 +1266,7 @@ export const SPEC_KEYS = {
   // written by the walk and recorded by no project's snapshot yet, found by the walk-key test (test-walk-keys.mjs)
   collections: why('carried', 'the collection a bound token name came from (snapshot 0.96.0 on), a map by variable name: the bindings rule names the custom property by it'),
   effectLayers: why('carried', 'an effect with no style, layer by layer (snapshot 0.94.0 on): the effect rule states its box-shadow from them'),
-  blur: why('carried', 'an effect layer\'s blur radius, inside effectLayers'),
+  blur: why('carried', 'an effect layer\'s blur radius, inside effectLayers: a shadow\'s, or half of it in blur()'),
   blurType: why('carried', 'a progressive blur, inside effectLayers'),
   spread: why('carried', 'a shadow\'s spread, inside effectLayers'),
   bound: why('carried', 'the variable each field of an effect layer is bound to, a map by field, inside effectLayers'),
@@ -1178,6 +1277,19 @@ export const SPEC_KEYS = {
   strokeCap: why('carried', 'a stroke\'s ends where they are not cut square (snapshot 0.62.0 on), for the component contract, which draws them'),
   strokeJoin: why('carried', 'how a stroke turns its corners where that is not a mitre (snapshot 0.144.0 on), for the component contract, which draws it'),
   vertexRadii: why('carried', 'a vector\'s rounded vertices (snapshot 0.107.0 on), for the component contract, which draws them; parity measures the box'),
+  // recorded since snapshot 0.145.0
+  counterAxisAlignContent: rule('align-content, where a wrapping frame\'s lines spread apart; the gap between them is then set aside'),
+  targetAspectRatio: rule('aspect-ratio'),
+  leadingTrim: rule('text-box-trim and text-box-edge'),
+  openTypeFeatures: rule('font-feature-settings'),
+  hyperlink: rule('-attr:href on a link to an address; a link to a layer is said'),
+  gridItemsPositioning: why('carried', 'inside grid, whose rule reads it: grid-auto-flow'),
+  gridAutoTracks: why('carried', 'inside grid, whose rule says it: the size of a row the grid adds is not recorded'),
+  maskType: why('carried', 'how a mask masks, beside `mask`, for the component contract, which draws it; the box is measured by w and h'),
+  strokeStyle: why('carried', 'the name of the paint style behind `strokes`, whose colour the stroke rules compare; code holds no paint style'),
+  strokeMiterLimit: why('carried', 'where a mitred corner is cut, beside strokeJoin, for the component contract, which draws it'),
+  variableWidthStrokeProperties: why('unobservable', 'a stroke whose width changes along its path: no CSS or SVG property states one'),
+  layoutGrids: why('notDrawn', 'the guides a designer lays over a frame: shown while editing, drawn in nothing the frame renders'),
   // recorded since snapshot 0.135.0 for a translator, which reads a value or says it is missing, never guesses one
   id: why('identity', 'the layer\'s node id (snapshot 0.135.0): in a flipped tree the component\'s own layer\'s, inside an instance Figma\'s `I<instance>;<layer>`, whose last segment is the layer\'s id in the innermost component holding it; how a translator finds a layer, never a measure'),
   modeIds: why('carried', 'the collection and mode ids a layer sets, by collection id (snapshot 0.135.0), beside `modes`, which names the same modes: for a translator that sets a mode by id'),
