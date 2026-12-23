@@ -45,11 +45,20 @@ eq(parseGuidelines('Usage of icons\nNot a list'), { usage: [], dont: [] }, 'a he
 eq(nodeCanvasPos({ absoluteBoundingBox: { x: 10.4, y: 20, width: 100, height: 30.6 } }), { x: 10, y: 71 }, 'the panel sits 20px below the node');
 eq(nodeCanvasPos({ absoluteBoundingBox: null }), null, 'a node with no box places no panel');
 
-// The Tools entry is an edit to the file: made where it is missing, never again on each open
-var wrote = 0, tools = {};
-var reopened = Object.assign({}, figma, { root: { getRelaunchData: function () { return tools; }, setRelaunchData: function (v) { wrote++; tools = v; } } });
-for (var open = 0; open < 2; open++) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'code.js'), 'utf8'), vm.createContext({ figma: reopened, __html__: '', console: console }));
-eq([wrote, Object.keys(tools)], [1, ['component-guidelines']], 'a second open writes nothing in the file');
+// Its window has no control to press, so nothing it does may edit the file: not opening it, not a selection, not the window's message
+var wrote = [], heard = {};
+var watched = Object.assign({}, figma, {
+  on: function (what, f) { heard[what] = f; },
+  ui: { postMessage: noop, resize: noop, reposition: noop },
+  root: new Proxy({ getRelaunchData: function () { return {}; } }, {
+    get: function (t, k) { return k in t ? t[k] : function () { wrote.push(String(k)); }; },
+    set: function (t, k) { wrote.push(String(k)); return true; },
+  }),
+});
+vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'code.js'), 'utf8'), vm.createContext({ figma: watched, __html__: '', console: console }));
+heard.selectionchange();
+watched.ui.onmessage({ type: 'resize', height: 300 });
+eq(wrote, [], 'opening it, selecting and its window resizing write nothing in the file');
 
 console.log(failures ? 'FAIL — ' + failures + ' of ' + checks : 'pass — ' + checks + ' checks');
 process.exit(failures ? 1 : 0);

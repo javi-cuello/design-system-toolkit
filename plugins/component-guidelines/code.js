@@ -1,12 +1,9 @@
-// Component guidelines — v2.1.3 · plugin-standard v1.5.0
+// Component guidelines — v2.1.4 · plugin-standard v1.5.0
 // @ts-check
 // Hand-written vanilla JS (rewrite; the previous compiled-TS version had no
 // source in the repo and parsed a Markdown description format that doesn't
 // match real project descriptions — see CHANGELOG).
 "use strict";
-
-const TOOL_ID = 'component-guidelines';
-const DISPLAY_NAME = 'Component guidelines';
 
 /** Known section headings, case-insensitive, matched as a standalone line
  *  (any length — single OR multi-word, e.g. "Code gen notes"). Spelling
@@ -94,8 +91,6 @@ try {
   const showOptions = { themeColors: true, width: 280, height: 200 };
   if (initialPos) showOptions.position = initialPos;
   figma.showUI(__html__, showOptions);
-  // an edit to the file, so made only where the entry is missing
-  if (!(TOOL_ID in figma.root.getRelaunchData())) figma.root.setRelaunchData({ [TOOL_ID]: DISPLAY_NAME });
 
   figma.ui.onmessage = (msg) => {
     if (msg && msg.type === 'resize') {

@@ -21,7 +21,7 @@ Other headings mark where a section ends but are not shown. These are Behaviour 
 
 ## Data this plugin stores
 
-It writes one relaunch-data entry, `component-guidelines`, on the document root. That puts the plugin under **Tools** in the file's right panel. It writes the entry on the first open of a file that lacks it. It uses no clientStorage, no other pluginData and no network. It only reads descriptions and tells the main code the window's height for resizing.
+It writes nothing in the file. It uses no clientStorage, no pluginData and no network. A file opened with a version before 2.1.4 keeps the entry that version added under **Tools** in the right panel, and the entry still opens the plugin. It only reads descriptions and tells the main code the window's height for resizing.
 
 ## Test
 

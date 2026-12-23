@@ -1,6 +1,10 @@
 # Changelog — component-guidelines
 Format: Keep a Changelog. Versioning: SemVer.
 
+## [2.1.4] - 2026-12-23
+### Fixed
+- **Opening the plugin never edits the file.** It wrote its Tools entry the first time a file opened. Its window has no control to press, so it no longer adds the entry. A file that already has the entry keeps it.
+
 ## [2.1.3] - 2026-12-23
 ### Fixed
 - **Opening the plugin again no longer edits the file.** The Tools entry was rewritten on every open; it is written where it is missing.

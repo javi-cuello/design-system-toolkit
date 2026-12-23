@@ -18,7 +18,7 @@ Everything works from the keyboard. Tab reaches the sidebar's rows, group heads 
 
 ## What it reads and writes
 
-It reads every page of the open file once and builds an index of components and their instances. It changes the file only when you ask: **Add to canvas** inserts the graph as an editable frame, and the first time also puts the plugin in the Tools panel.
+It reads every page of the open file once and builds an index of components and their instances. It changes the file only when you press **Add to canvas**, which inserts the graph as an editable frame. The first time, that also puts the plugin in the Tools panel.
 
 ## Data this plugin stores
 
