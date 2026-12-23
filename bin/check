@@ -885,7 +885,7 @@ tools/parity/test-adapt-facts.mjs                                -
 tools/parity/test-adapt.mjs                                      -
 tools/parity/test-baseline.mjs                                   -
 tools/parity/test-diff.mjs                                       -
-tools/parity/test-external.mjs                                   chrome
+tools/parity/test-external.mjs                                   tree
 tools/parity/test-gates.mjs                                      -
 tools/parity/test-hosts.mjs                                      chrome
 tools/parity/test-layers.mjs                                     -
