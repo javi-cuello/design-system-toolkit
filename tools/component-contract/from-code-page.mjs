@@ -361,6 +361,8 @@ export function walkPage({
             let sets = n;
             while (words.cursor !== undefined && sets.parentElement && sets.parentElement !== holder && getComputedStyle(sets.parentElement).cursor === words.cursor) sets = sets.parentElement;
             const bare = words.cursor !== undefined && words.cursor === bareCursor(sets, bareSeen) ? { elementCursor: words.cursor } : null;
+            // (said where a class of its own sets that same one: neither reading can then tell the component meant it)
+            if (bare && e.kind !== 'instance' && bareCursor(sets, bareSeen, true) === words.cursor) e.unsaid = [...(e.unsaid || []), `\`cursor: ${words.cursor}\`: its own class sets it, as this page does for every element of its kind; read as the element's, not the component's`];
             if (bare) delete words.cursor;
             if (e.kind !== 'instance') Object.assign(e, words, marksBare && bare);
             // (and what no field of the contract holds, said: unsaidOf; a generated box one of the reads above took is

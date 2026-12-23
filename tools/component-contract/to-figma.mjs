@@ -1269,7 +1269,7 @@ function unstacked(a, b, mains) {
    Compositing 1, https://www.w3.org/TR/compositing-1/#isolation). A background blur sees through both alike: that fact, and
    isolation forms no Backdrop Root (Filter Effects 2, https://drafts.csswg.org/filter-effects-2/#BackdropRoot). True too for
    what is not known: a slot's content, a placed component with no known main, an effect style whose layers or their blend
-   are not recorded, an effect the fact did not probe. Known limit: a shadow written on the layer itself with no blend mode
+   are not recorded, an effect recorded by its kind alone or with no layers, one the fact did not probe. Known limit: a shadow written on the layer itself with no blend mode
    recorded (a walk before 0.135.0) counts as NORMAL, as the comparison reads it. `A` one side's anatomy at the combination
    compared. */
 function groupMatters(A, id, mains, tokens) {
@@ -1279,7 +1279,9 @@ function groupMatters(A, id, mains, tokens) {
   const probed = (l) => !!l && /_(SHADOW|BLUR)$/.test(l.type || '');
   const effects = (s) => {
     if (s == null || s === CLEARED) return false;
-    if (typeof s !== 'string') return !(s.layers || []).every(probed);
+    // (its kinds alone, a list of them, say no blend: only a blur, which has none, is known; one with no layers says nothing)
+    if (Array.isArray(s)) return !s.every((x) => /_BLUR$/.test((x && x.type) || x));
+    if (typeof s !== 'string') return !Array.isArray(s.layers) || !s.layers.every(probed);
     const style = ((tokens && tokens.effects) || []).find((x) => x.name === s);
     return !style || !(style.layers || []).length || !style.layers.every((l) => probed(l) && (/_BLUR$/.test(l.type) || (typeof l.blendMode === 'string' && passes(l.blendMode))));
   };
@@ -1289,7 +1291,7 @@ function groupMatters(A, id, mains, tokens) {
     if (e.kind !== 'instance') return false;
     const m = mains && e.component && mains(e.component, e.key);
     if (!m || seen.includes(m)) return !m;
-    return Object.entries(atProps(m, e.with || {})).some(([k, x]) => (k !== 'root' && !passes(x.blend)) || holds(x, [...seen, m]));
+    return Object.entries(atProps(m, e.with || {})).some(([k, x]) => (k !== 'root' && !passes(x.blend ?? rootOf(x).blend)) || holds(x, [...seen, m]));
   };
   const rootOf = (e) => { const m = e.kind === 'instance' && mains && e.component && mains(e.component, e.key); return (m && atProps(m, e.with || {}).root) || {}; };
   const under = (k) => { for (let up = (A[k] || {}).parent, n = 0; up != null && n < 64; up = (A[up] || {}).parent, n++) if (up === id) return true; return false; };

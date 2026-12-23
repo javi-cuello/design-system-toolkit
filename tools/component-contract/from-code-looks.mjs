@@ -1009,18 +1009,31 @@ export function ownWords(s, up) {
   const own = (k, initial) => (s[k] && s[k] !== initial && s[k] !== up[k] ? { [k]: s[k] } : {});
   return { ...own('cursor', 'auto'), ...own('writingMode', 'horizontal-tb') };
 }
-/* The cursor the page gives a bare element of a part's kind (`n`): a copy holding nothing and stripped of what names this one (its
-   class, id, style, name and data-*, a radio's name also being what would take its group's choice), put in the body, asked and
-   taken out, so a page's `button { cursor: pointer }` and the browser's own link are told from the component's rule with no
-   list of tags. null for a custom element, whose every rule is its component's own. `seen` holds one answer per copy's
-   markup, over one walk. Not seen: an element rule under an ancestor, or at a state the page is held in (`:hover`), which
-   reads as the part's. Runs in the page (passed as source); tested by test-from-code.mjs. */
-export function bareCursor(n, seen) {
-  if (n.localName.includes('-')) return null;
-  const twin = n.cloneNode(false);
-  for (const { name } of [...twin.attributes]) if (/^(class|id|style|name)$|^data-/.test(name)) twin.removeAttribute(name);
-  const k = twin.outerHTML;
-  if (!seen.has(k)) { document.body.append(twin); seen.set(k, getComputedStyle(twin).cursor); twin.remove(); }
+/* The cursor an element's own rules set on `n`, wherever it stands; null where they set none, so it inherits. Two ways, each
+   asked of a copy holding nothing: bare, stripped of what names this one (its class, id, style, name and data-*, a radio's
+   name also being what would take its group's choice), which answers for the page's `button { cursor: pointer }` and the
+   browser's own link with no list of tags; or `named`, those names alone on an element of no kind, which answers for the
+   component's class. A copy is put in two holders of other cursors: one it takes from its holder is inherited, never its
+   own, whatever the body's is (css-ui-4 §5.1.1, `cursor` is inherited). Bare is null for a custom element, whose every rule
+   is its component's own. `seen` holds one answer per copy's markup, over one walk. Not seen: a rule under an ancestor, or
+   at a state the page is held in (`:hover`), and, named, one that also asks the tag (`button.close`). Runs in the page
+   (passed as source); tested by test-from-code.mjs. */
+export function bareCursor(n, seen, named = false) {
+  if (!named && n.localName.includes('-')) return null;
+  const names = (k) => /^(class|id|style|name)$|^data-/.test(k), copy = named ? document.createElement('no-kind') : n.cloneNode(false);
+  for (const { name, value } of [...n.attributes]) if (named && names(name)) copy.setAttribute(name, value); else if (!named && names(name)) copy.removeAttribute(name);
+  const k = copy.outerHTML;
+  if (!seen.has(k)) {
+    const [a, b] = ['grab', 'wait'].map((held) => {
+      const holder = document.createElement('no-kind');
+      holder.style.setProperty('cursor', held, 'important');
+      holder.append(copy); document.body.append(holder);
+      const got = getComputedStyle(copy).cursor;
+      holder.remove();
+      return got;
+    });
+    seen.set(k, a === b ? a : null);
+  }
   return seen.get(k);
 }
 
