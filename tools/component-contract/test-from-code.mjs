@@ -40,7 +40,7 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
   const text = (o) => typedText(textTypeOf(...typed(o))).fields;
   // (what an underlined text says beside its type: the contract's fields, and the declarations it has no word for)
   const faced = (o) => { const t = textTypeOf(...typed({ color: 'rgb(0, 0, 0)', textDecorationLine: 'underline', ...o })); return [t.face || {}, (t.unsaid || []).map(quoted)]; };
-  const { filterRead, isolatedBlend, textParts, scrollsAs } = await import('./from-code-looks.mjs');
+  const { filterRead, isolatedBlend, textParts, scrollsAs, ownWords } = await import('./from-code-looks.mjs');
   const layer = (image, sized) => R.fillsFromCss('transparent', image, { w: 40, h: 40 }, undefined, sized);
   // (what a box says that the contract has no field for; `up` its parent's style, before and after its generated boxes')
   const unsaidOf = new Function(`return ${unsaidSource()}`)();
@@ -129,7 +129,9 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
     // css-transforms-2 §5, css-transforms-1 §9.1: a factor other than 1 draws the box at another size; -1 is a mirror, which is read, and a turn or a move scales nothing; zoom, https://drafts.csswg.org/css-viewport/#zoom-property
     ['instance-scale', () => [{ scale: '-1 1' }, { transform: 'matrix(0, 1, -1, 0, 5, 5)' }, { scale: '0.5' }, { transform: 'matrix(1.5, 0, 0, 1.5, 0, 0)' }, { zoom: '2' }].map((o) => gaps(o)), [[], [], ['scale: 0.5'], ['transform: matrix(1.5, 0, 0, 1.5, 0, 0)'], ['zoom: 2']]],
     // css-ui-4 §5.1.1: cursor is inherited, so it is the box's own only where its parent's is another
-    ['css-cursor', () => { const v = css('css-cursor').cursor; return [gaps({ cursor: 'auto' }), gaps({ cursor: v }), gaps({ cursor: v }, { up: { cursor: v } })]; }, [[], ['cursor: pointer'], []]],
+    ['css-cursor', () => { const v = css('css-cursor').cursor; return ownWords ? [ownWords({ cursor: 'auto' }, {}), ownWords({ cursor: v }, {}), ownWords({ cursor: v }, { cursor: v }), gaps({ cursor: v })] : null; }, [{}, { cursor: 'pointer' }, {}, []]],
+    // css-writing-modes-4 §3.2: horizontal-tb is the initial value, and it is inherited
+    ['css-logical-direction', () => ownWords && [['horizontal-tb'], ['vertical-rl'], ['vertical-rl', 'vertical-rl']].map(([v, u]) => ownWords({ writingMode: v }, { writingMode: u })), [{}, { writingMode: 'vertical-rl' }, {}]],
     // css-transitions-1 §2.2, css-animations-1 §3.2: 0s is no transition, none no animation
     ['css-transition', () => [gaps({ transitionDuration: '0s, 0s', animationName: 'none' }), gaps({ transitionDuration: '0.2s' }), gaps({ animationName: 'spin' })], [[], ['transition-duration: 0.2s'], ['animation-name: spin']]],
     // css-pseudo-4 §4.1: a ::before or ::after is made where its content is not none; one that shows words or paints is drawn, an empty bare one is not
@@ -402,6 +404,24 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
     } finally { await browser.close(); }
   }
 }
+// what a page of a project's own says that no order holds, or against the window: each said with its value (2026-12-23)
+{ const fs = await import('node:fs'), { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs'), { walkPage } = await import('./from-code-page.mjs');
+  if (!fs.existsSync(findChrome())) ok('Chrome is here to walk a page with a stacked and a fixed box in (none found: install Chrome, the toolkit\'s one browser)', false);
+  else {
+    const browser = await launch({});
+    try {
+      const tab = await attach(await newPage(browser.endpoint));
+      await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>body { margin: 0 } .bar { position: fixed; inset: auto 0 0 0; z-index: 9; display: flex; cursor: pointer } .bar > * { width: 40px; height: 20px } .up { position: relative; z-index: 3 } .pin { position: fixed; top: 8px }</style><div id="stage"><div class="bar"><div class="up">A</div><div class="plain">B</div><div class="pin">C</div></div></div>' });
+      const raw = await walkPage({ call, figmaContract: null, others: {}, partClass: null, partModifiers: null, iconClass: null, marks: [], shownSel: {}, zeroShown: {}, swapSel: {}, ownRoots: {}, named: [], designNames: null, L: { tab, container: '#stage', instancePattern: null, root: '.bar' }, rootAt: '.bar', drawnHere: () => ({}), entryIds: null, modeKeys: [], stateKeyed: null, glyphs: {} });
+      const root = (raw || []).find((e) => e.parent == null) || {}, by = (w) => (raw || []).find((e) => e.content === w) || {}, says = (e, re) => (e.unsaid || []).some((w) => re.test(w));
+      // covers from-code: css-z-index css-cursor
+      ok('a child whose z-index paints it out of its order says so, one its order holds does not, and a root says its own', says(by('A'), /`z-index: 3`/) && !says(by('B'), /z-index/) && says(root, /`z-index: 9`/), JSON.stringify(raw));
+      ok('a cursor is the part\'s that sets it, never what it holds', root.cursor === 'pointer' && !raw.some((e) => e !== root && e.cursor), JSON.stringify(raw));
+      ok('a root and a part fixed against the window say so', /position: fixed/.test(root.unfixed || '') && /position: fixed/.test(by('C').unfixed || ''), JSON.stringify(raw));
+      tab.close();
+    } finally { await browser.close(); }
+  }
+}
 // the fields only a page shows, read whole from one component the toolkit writes: grid-gap strokes-in-layout max-width
 // align-left-center-right align-justified css-color-mix shadow-on-text mixed-ranges; and a text's link, which its sheet
 // says is the markup's to hold (css.mjs), so none is read here and a project's own page above reads one
@@ -427,9 +447,12 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
       mixed: box(3, { background: { type: 'SOLID', color: 'Ink/Shade', opacity: 0.4 } }),
       two: box(4, { background: 'color-mix(in oklab, #ff0000 50%, #0000ff)' }),
       left: text(5, 'Left', { textAlign: 'start' }), middle: text(6, 'Middle', { textAlign: 'center' }), right: text(7, 'Right', { textAlign: 'end' }), even: text(8, 'Even', { textAlign: 'justify' }),
+      points: box(12, { cursor: 'pointer' }), tall: text(13, 'Tall', { writingMode: 'vertical-rl', width: 'hug', height: 'hug' }),
+      line: box(14, { width: 400 }), gives: box(0, { parent: 'line', width: 60, flexShrink: 1 }), keeps: box(1, { parent: 'line', width: 60 }), stays: box(2, { parent: 'line', width: 'fill', flexShrink: 0 }), quarter: box(3, { parent: 'line', width: '25%' }),
       cast: text(9, 'Cast', { shadow: cast }), link: text(10, 'Link', { hyperlink: link }), runs: text(11, 'One words', { styledTextSegments: runs }) };
     put(path.join(comps, 'card', 'contract.json'), { contract: 1, component: 'Card', props: { on: { type: 'boolean', default: false, axis: true, figma: 'On' } }, anatomy, variants: [{ when: { on: true }, set: { 'root.background': '#eeeeee' } }] });
-    put(path.join(comps, 'card', 'figma.json'), { name: 'Card', id: '1:1', page: 'P', description: '', props: { On: { type: 'VARIANT', values: ['False', 'True'], default: 'False' } }, key: 'k1', default: { name: 'On=False', type: 'COMPONENT', w: 400, h: 300, sizing: 'FIXED/HUG', children: Object.entries(anatomy).filter(([id]) => id !== 'root').map(([id, p]) => ({ name: id[0].toUpperCase() + id.slice(1), type: p.kind === 'text' ? 'TEXT' : 'FRAME', w: p.width === 'fill' ? 320 : p.width, h: p.height, ...(p.kind === 'text' && { text: p.content }) })) }, variants: [{ name: 'On=False' }, { name: 'On=True' }] });
+    const kidsOf = (up) => Object.entries(anatomy).filter(([, p]) => p.parent === up).map(([id, p]) => ({ name: id[0].toUpperCase() + id.slice(1), type: p.kind === 'text' ? 'TEXT' : 'FRAME', w: p.width === 'fill' ? 320 : p.width, h: p.height, ...(p.kind === 'text' ? { text: p.content } : kidsOf(id).length && { children: kidsOf(id) }) }));
+    put(path.join(comps, 'card', 'figma.json'), { name: 'Card', id: '1:1', page: 'P', description: '', props: { On: { type: 'VARIANT', values: ['False', 'True'], default: 'False' } }, key: 'k1', default: { name: 'On=False', type: 'COMPONENT', w: 400, h: 300, sizing: 'FIXED/HUG', children: kidsOf('root') }, variants: [{ name: 'On=False' }, { name: 'On=True' }] });
     if (!fs.existsSync(findChrome())) ok('Chrome is here to read a page\'s fields in (none found: install Chrome, the toolkit\'s one browser)', false);
     else {
       const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'card', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
@@ -443,6 +466,10 @@ const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) con
         ['css-color-mix, two colours', [typeof of('two').background, /two: background `color-mix\((in oklab, )?rgb\(255, 0, 0\).*two colours mixed/.test(JSON.stringify(j && j.notes))], ['string', true]],
         ['shadow-on-text', of('cast').shadow, { layers: [{ ...cast.layers[0], color: 'rgba(255, 0, 0, 1)' }] }],
         ['hyperlink, the markup\'s', [of('link').content, of('link').hyperlink], ['Link', undefined]],
+        ['css-cursor', [of('points').cursor, of('left').cursor], ['pointer', undefined]],
+        ['css-logical-direction', [of('tall').writingMode, of('left').writingMode], ['vertical-rl', undefined]],
+        ['css-flex-basis-shrink', ['line/gives', 'line/keeps', 'line/stays', 'line/quarter', 'line'].map((id) => of(id).flexShrink), [1, undefined, 0, undefined, undefined]],
+        ['a share along the flow', of('line/quarter').width, '25%'],
         ['mixed-ranges', of('runs').styledTextSegments, runs]].filter(([, got, want]) => !isDeepStrictEqual(got, want));
       // covers from-code: grid-gap strokes-in-layout max-width align-left-center-right align-justified shadow-on-text mixed-ranges
       ok('a page\'s grid gaps, laid out stroke, maximum, alignments, mixed colours, text shadow and mixed parts read back as the contract states them', r.status === 0 && !wrong.length, JSON.stringify([r.status, wrong, r.stderr.slice(-400)]));
@@ -7814,6 +7841,8 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
   ok('a box centred by a grid with no tracks written is no Figma grid: its padding alone', !centring.grid && JSON.stringify(centring.layout) === JSON.stringify({ padding: read.padding }), JSON.stringify(centring));
   // (named areas declare tracks too, css-grid-1 §7.3; a shorthand, grid-template or grid, the browser hands back as these
   // longhands: probed, Chrome 2026-12-11)
+  { const r = gridFromSheet({ direction: 'grid', grid: { rowGap: 8, columnGap: 0 } }, { columns: null, rows: null });
+    ok('…its gap said, naming it', r.grid === false && r.notes.length === 1 && /`row-gap: 8px`/.test(r.notes[0]) && !/column-gap/.test(r.notes[0]), JSON.stringify(r)); }
   ok('…one declaring only named areas is a grid', gridFromSheet(read, { columns: null, rows: null, areas: '"a b"' }).grid);
   ok('…one with nothing else laid out has no layout at all', gridFromSheet({ direction: 'grid', grid: { columns: 1, rows: 1 } }, { columns: null, rows: null }).layout === undefined);
   // (a child's lines state a grid too, its tracks then unread and said: css.mjs writes no list the design does not state)

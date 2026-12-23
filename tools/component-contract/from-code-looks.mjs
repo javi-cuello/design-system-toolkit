@@ -1016,9 +1016,16 @@ export function scrollsAs(s) {
   return x && y ? 'BOTH' : x ? 'HORIZONTAL' : y ? 'VERTICAL' : null;
 }
 
+/* The CSS values a part holds as written that it inherits unless it says its own (css-ui-4 §5.1.1, css-writing-modes-4 §3.2):
+   its `cursor` and `writingMode`, each only where it is neither its initial value nor the one of the part it sits in. `s`
+   the part's computed style, `up` that part's. Runs in the page (passed as source); tested by test-from-code.mjs. */
+export function ownWords(s, up) {
+  const own = (k, initial) => (s[k] && s[k] !== initial && s[k] !== up[k] ? { [k]: s[k] } : {});
+  return { ...own('cursor', 'auto'), ...own('writingMode', 'horizontal-tb') };
+}
+
 /* What a box's computed style says that the contract has no field for, each as a note quoting it. BOX_UNSAID: the property,
-   its initial value (mdn-data's) and the other values the walk does read. `s` the box's style, `up` its parent's (cursor is
-   inherited), before and after its generated boxes' styles, those no reader took; `shaped`, its mask or clip was read as
+   its initial value (mdn-data's) and the other values the walk does read. `s` the box's style, `up` its parent's, before and after its generated boxes' styles, those no reader took; `shaped`, its mask or clip was read as
    an arc or a path; `text`, its align-content places its words, which alignedOf reads. Runs in the page, handed in as unsaidSource, so it names nothing outside itself. */
 const BOX_UNSAID = [['position', 'relative', 'absolute', 'fixed'], ['transition-duration'], ['animation-name'], ['background-blend-mode'], ['aspect-ratio']].map(([p, ...read]) => [p, cssInitial(p), read]);
 const GRID_UNSAID = ['grid-auto-rows', 'grid-auto-columns', 'grid-auto-flow', 'grid-template-areas'].map((p) => [p, cssInitial(p), []]);
@@ -1044,7 +1051,6 @@ export function unsaidOf(s, up, { shaped = false, text = false, before = null, a
   if (off(Math.hypot(a, b)) || off(Math.hypot(c, d))) say('transform', s.transform);
   if (s.zoom && off(+s.zoom)) say('zoom', s.zoom);
   if (/^--/.test(s.positionAnchor || '')) say('position-anchor', s.positionAnchor);
-  if (s.cursor && s.cursor !== 'auto' && s.cursor !== up.cursor) say('cursor', s.cursor);
   if (!text && s.alignContent && s.alignContent !== 'normal' && !(/flex/.test(s.display) && s.flexWrap === 'nowrap')) say('align-content', s.alignContent);
   const SIDES = ['Top', 'Right', 'Bottom', 'Left'], wide = (x) => SIDES.filter((k) => parseFloat(x[`border${k}Width`]) > 0 && x[`border${k}Style`] !== 'none');
   const one = (vs) => (new Set(vs).size === 1 ? vs[0] : vs.join(', ')), drawn = wide(s);

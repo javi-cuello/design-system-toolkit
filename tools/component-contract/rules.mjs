@@ -347,7 +347,9 @@ export function gridFromSheet(layout, written, { lined = false, remPx = null } =
   const declared = (v) => v != null && word(v) !== '' && word(v) !== 'none';
   if (!declared(written.columns) && !declared(written.rows) && !declared(written.areas) && !lined) {
     const { direction, grid, ...rest } = layout;
-    return { layout: Object.keys(rest).length ? rest : undefined, grid: false, notes: [] };
+    // (its gaps, which no other layout of the contract's is read to hold)
+    const gaps = [['row-gap', grid.rowGap], ['column-gap', grid.columnGap]].filter(([, v]) => v).map(([p, v]) => `\`${p}: ${v}px\``);
+    return { layout: Object.keys(rest).length ? rest : undefined, grid: false, notes: gaps.length ? [`its ${gaps.join(' and ')}: a grid that writes no tracks and no child's lines is not read as one, so its gaps are not read`] : [] };
   }
   const g = { ...layout.grid }, notes = [];
   for (const [k, count, p] of [['columnSizes', 'columns', 'grid-template-columns'], ['rowSizes', 'rows', 'grid-template-rows']]) {
@@ -858,6 +860,15 @@ const grows = (flex, grow) => {
   return parseFloat(f.split(/\s+/)[0]) > 0;
 };
 
+/* How far a flex item gives way (`shrink`, its computed flex-shrink) where that is not what its size, as read (`size`),
+   already gives it: 0 for a hug or a size, 1 for a fill, as css.mjs writes them, and CSS's initial 1 where its sheet
+   states no size or flex along the flow (css-flexbox-1 §7.1.1); else null. `own` and `parent` as sizeFromCss takes them. */
+export function shrinkFromCss(shrink, own, parent, size) {
+  const [logical, physical] = /column/.test(word(parent['flex-direction'])) ? ['block-size', 'height'] : ['inline-size', 'width'];
+  const stated = [own.flex, own['flex-basis'], own[logical] ?? own[physical]].some((v) => word(v) && word(v) !== 'auto');
+  return shrink === (size === 'fill' ? 1 : 0) || (!stated && shrink === 1) ? null : shrink;
+}
+
 export function sizeFromCss(axis, own, parent, { root = false } = {}) {
   const inline = axis === 'width';
   const size = word(own[inline ? 'inline-size' : 'block-size'] ?? own[axis]);
@@ -865,13 +876,20 @@ export function sizeFromCss(axis, own, parent, { root = false } = {}) {
   // along a flex parent's flow, growth and a basis come before the size (css-flexbox-1 §7.2.3, §9.2.3)
   const along = !root && flexParent && inline === !/column/.test(word(parent['flex-direction']));
   if (along) {
-    if (grows(own.flex, own['flex-grow'])) return { value: 'fill' };
     // its values, a var() or calc() with spaces inside kept whole
     const parts = word(own.flex).match(/(?:[^\s(]+|\([^)]*\))+/g) || [];
     // a basis that is a length, not growing: flex: 0 0 24px, or flex: 0 24px
-    const basis = word(own['flex-basis']) || (parts.length === 3 ? parts[2] : parts.length === 2 && isLength(parts[1]) && !BARE.test(parts[1]) ? parts[1] : '');
+    const basis = word(own['flex-basis']) || (parts.length === 3 ? parts[2] : parts.length === 2 && (isLength(parts[1]) || /%$/.test(parts[1])) && !BARE.test(parts[1]) ? parts[1] : '');
     // (a zero basis is no size: the item is its content's)
-    if (isLength(basis) && !/%/.test(basis) && !/^0(px|rem|em)?$/.test(basis)) return sized(basis, basis);
+    const based = (isLength(basis) || /%$/.test(basis)) && !/^0(px|rem|em|%)?$/.test(basis);
+    if (grows(own.flex, own['flex-grow'])) {
+      const lone = !basis && parts.length === 1 && (isLength(parts[0]) || /%$/.test(parts[0])) && !BARE.test(parts[0]) && !/^0(px|rem|em|%)?$/.test(parts[0]) ? parts[0] : based ? basis : null;
+      return { value: 'fill', ...(lone && { lossy: `\`flex-basis: ${lone}\`: the size it grows from, which the contract has no word for beside growth; read as fill` }) };
+    }
+    // (a share of the parent, the string a contract holds one as: cssSize)
+    if (based) return /%$/.test(basis) ? { value: basis } : sized(basis, basis);
+    // (and as css.mjs writes that share: a size in per cent that flex says neither grows nor shrinks; the whole of it is a fill)
+    if (cssSize(size) && /^[\d.]+%$/.test(size) && size !== '100%' && word(own.flex) === 'none') return { value: size };
   }
   // (a share of the parent within bounds: css-values-4 §10.2)
   if (/^(min|max|clamp)\(/.test(size) && /%/.test(size)) return { value: size, lossy: `\`${size}\`: a share of the parent within bounds, which Figma has no size for; read as the px drawn` };

@@ -47,6 +47,17 @@ ok('along the flow, growth and a basis come before a width; a lone basis grows (
 ok('a 100% height in a flex parent with no height of its own is auto, so hugs, along a column and across a row alike; of a parent 40px high it fills',
   size('height', { height: '100%' }, column) === 'hug' && size('height', { height: '100%' }, row) === 'hug' && size('height', { height: '100%' }, { ...row, height: '40px' }) === 'fill'
   && size('height', { height: '100%' }, { display: 'flex', 'flex-direction': 'column' }, true) === 'hug');
+// a basis is the size along the flow, a share of the parent too; beside growth the part fills and the basis is said
+{ const of = (own, up = row, axis = 'width') => { const r = sizeFromCss(axis, own, up); return [r.value, !!r.lossy && (/`([^`]+)`/.exec(r.lossy) || [])[1]]; }, is = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  ok('a flex basis in per cent is the size along the flow, in a row its width and in a column its height', is(of({ flex: '0 0 25%' }), ['25%', false]) && is(of({ 'flex-basis': '25%' }), ['25%', false]) && is(of({ flex: '0 25%' }), ['25%', false]) && is(of({ flex: '0 0 25%' }, column, 'height'), ['25%', false]), JSON.stringify(of({ flex: '0 0 25%' })));
+  ok('…as css.mjs writes one, a size in per cent that neither grows nor shrinks', is(of({ 'inline-size': '25%', flex: 'none' }), ['25%', false]) && is(of({ width: '100%' }), ['fill', false]));
+  ok('a basis beside growth is said, the part a fill; one of nothing is not', is(of({ flex: '1 1 200px' }), ['fill', 'flex-basis: 200px']) && is(of({ flex: '200px' }), ['fill', 'flex-basis: 200px']) && is(of({ 'flex-grow': '1', 'flex-basis': '30%' }), ['fill', 'flex-basis: 30%'])
+    && ['1', '1 1 0', '1 1 0%', '1 1 0px', 'auto', '1 1 auto'].every((flex) => is(of({ flex }), ['fill', false])), JSON.stringify([of({ flex: '1 1 200px' }), of({ flex: '200px' })])); }
+// how far a part shrinks, only where its size does not already say it
+{ const R = await import('./rules.mjs'), of = (n, own, v) => (R.shrinkFromCss ? R.shrinkFromCss(n, own, row, v) : 'none');
+  ok('a flex-shrink is read where it is not what the size gives: 0 for a hug or a size, 1 for a fill or no size stated',
+    of(1, {}, 'hug') === null && of(0, { flex: 'none' }, 'hug') === null && of(1, { flex: '1 1 0' }, 'fill') === null && of(0, { width: '40px', flex: 'none' }, 40) === null
+    && of(1, { flex: '0 1 auto' }, 'hug') === 1 && of(1, { width: '40px' }, 40) === 1 && of(0, { flex: '1 0 0' }, 'fill') === 0 && of(2, {}, 'hug') === 2); }
 // covers from-code: css-flex-basis-shrink
 ok('a basis written as a token, a calc() or zero: the token or calc() is the size, zero is none',
   size('width', { flex: '0 var(--size-6)' }, row) === 'var(--size-6)' && size('width', { flex: '0 0 calc(8px * 2)' }, row) === 'calc(8px * 2)' && size('width', { flex: '0 0 0px' }, row) === 'hug');
