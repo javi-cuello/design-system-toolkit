@@ -1,0 +1,7 @@
+{
+ "report": "388ce5e0",
+ "at": 1798023211,
+ "test": "tools/shared/test-kb-quotes.mjs",
+ "case": "a quote from a dated Figma kit read pairs with the read, not with nothing (avatar)",
+ "red": "2026-12-23"
+}
