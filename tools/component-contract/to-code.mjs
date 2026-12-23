@@ -1685,6 +1685,39 @@ const openedAt = (a, icon, mains, sample = false) => { const h = hostOf(a, icon,
 const hostThrough = (a, id, mains, sample = false) => { const near = hostOf(a, id, sample); return near && openedAt(a, near, mains, sample) ? hostOf(a, near, sample) : near; };
 /* Every layer any combination records, as chain names it: the base's, else the first variant's that adds it (findAdded). */
 const allOf = (c) => Object.assign({}, ...[...(c.variants || [])].reverse().map((v) => v.add || {}), c.anatomy);
+/* The frames whose markup holds a box for what scrolls, `[data-scroll]`, by id, each with its parts fixed in some variant,
+   which stay outside that box: a frame of this component's own that scrolls in some variant and holds a part fixed in some
+   variant beside one never fixed. CSS fixes a part to the box that contains it (css.mjs, `contain: layout` on the frame),
+   and one inside a scroll container moves with what scrolls (css-overflow-3 §2.2), so the frame contains and its box
+   scrolls (drawn). Never one inside a placed component (its own sheet's), a slot (its content is the caller's), a numbered
+   copy or its first (they share one rule) or a field's box: said there (css.mjs `box.scrolls`). A limit: a frame that is
+   itself the screen scrolls in its box too, never the page, as nothing in the design tells the two apart. Read by the
+   markup (to-markup-build) and each selector (chain). Tested by test-to-code.mjs and test-to-markup.mjs. */
+const SCROLL_BOXES = new WeakMap();
+export function scrollBoxes(c) {
+  // (kept under the settings it was read with, as turnedParts keeps its answer)
+  const t = settingsOfContract(c), kept = SCROLL_BOXES.get(c);
+  if (kept && kept.t === t) return kept.out;
+  const ever = (f, is) => new Set([...[c.anatomy || {}, ...(c.variants || []).map((v) => v.add || {})].flatMap((a) => Object.entries(a).filter(([, e]) => e && is(e[f])).map(([id]) => id)),
+    ...(c.variants || []).flatMap((v) => Object.entries(v.set || {}).filter(([k, x]) => k.endsWith(`.${f}`) && is(x)).map(([k]) => k.slice(0, -f.length - 1)))]);
+  const out = new Map(), fixed = ever('position', (x) => x === 'fixed'), scrolls = fixed.size ? ever('overflowDirection', (x) => SCROLLS.test(x || '')) : new Set();
+  if (scrolls.size) {
+    const all = allOf(c), entry = entryOf(c), ids = Object.keys(all);
+    const inside = (id) => { for (let p = all[id].parent, n = 0; p && all[p] && n < 64; p = all[p].parent, n++) if (all[p].kind === 'instance') return true; return false; };
+    for (const id of scrolls) {
+      if (!all[id] || all[id].kind !== 'container' || inside(id) || (entry && entry.box === id) || (id !== 'root' && (copyOf(c, id) || ids.some((k) => k !== id && copyOf(c, k) === id)))) continue;
+      const kids = ids.filter((k) => all[k].parent === id), held = kids.filter((k) => fixed.has(k));
+      if (held.length && held.length < kids.length) out.set(id, new Set(held));
+    }
+  }
+  SCROLL_BOXES.set(c, { t, out });
+  return out;
+}
+// (the step down to a part through its frame's scroll box, where it has one and the part is in it)
+const scrollStep = (c, id) => { const B = scrollBoxes(c); if (!B.size) return ''; const e = allOf(c)[id], held = e && B.get(e.parent); return held && !held.has(id) ? '[data-scroll] > ' : ''; };
+// (what a frame's scroll box carries of the frame's own: its overflow, how it lays out what scrolls, and the room round it)
+const SCROLLED = /^(display|overflow|flex-direction|flex-wrap|(row-|column-)?gap|padding.*|(align|justify)-(items|content)|grid-(template|auto).*)$/;
+
 /* A part turned a quarter, either way, in some combination, in its parent's flow, that this component draws itself (not a
    placed component's inside, a slot's sample, a numbered copy or a field's text): drawn inside a wrapper, `[data-turn]`.
    Figma keeps a turned node's own width and height and lays out its turned box (derive.cjs QUARTER: its sizing words
@@ -2330,7 +2363,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       return +Math.max(content + ends[0] + ends[1], p[k === 'width' ? 'minWidth' : 'minHeight'] ?? 0).toFixed(2);
     };
     // (and the border its stroke draws, which a share of it is measured inside: css.mjs borderBox)
-    const box = parent ? { width: sizeOf(e.parent, 'width'), height: sizeOf(e.parent, 'height'), border: borderBox(parent), scrolls: SCROLLS.test(parent.overflowDirection || ''), caught: e.position === 'sticky' ? caughtBy(a, e.parent) : null } : null;
+    const box = parent ? { width: sizeOf(e.parent, 'width'), height: sizeOf(e.parent, 'height'), border: borderBox(parent), scrolls: SCROLLS.test(parent.overflowDirection || '') && !scrollBoxes(c).has(e.parent), caught: e.position === 'sticky' ? caughtBy(a, e.parent) : null } : null;
     // in a box whose gap is below 0 in any combination, every child says its pull back in every one: the gap after
     // the first in the flow, 0 for the first and for a placed part, 0 where the gap is not below 0 (a variant's own
     // value, never an unset that would leave the base's)
@@ -2546,6 +2579,23 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     if (!out[id].decls.has('position') && a[id].position !== 'sticky' && !leavesFlow(a[id].position) && !a[id].absolute) extra.push([id, [['position', 'relative']]]);
   }
   for (const [id, decls] of extra) if (out[id]) for (const [p, v, note, knob] of decls) out[id].decls.set(p, { v, note, knob });
+  // a frame holding a part fixed in it contains it (css.mjs, `fixed`); at the cost CSS gives containment, a stacking context
+  // and no baseline of its own (css-contain-1 §3.1). Where it scrolls here, its scroll box (scrollBoxes) takes its layout,
+  // its room and its overflow, and the frame lays out that box alone, filled by it, still cutting what it cuts; where it
+  // does not, the box is none (display: contents)
+  const boxes = scrollBoxes(c);
+  for (const id of new Set(Object.values(a).filter((e) => e.position === 'fixed').map((e) => e.parent))) if (out[id] && a[id] && !inside(id) && (a[id].kind !== 'instance' || a[id].foreign)) out[id].decls.set('contain', { v: 'layout' });
+  for (const [id, held] of boxes) {
+    if (!out[id] || !a[id]) continue;
+    if (!SCROLLS.test(a[id].overflowDirection || '')) { out[`${id}::scroll`] = { decls: new Map([['display', { v: 'contents' }]]), unread: [] }; continue; }
+    const own = out[id].decls, box = new Map([['display', { v: 'block' }], ['position', { v: 'relative' }], ['flex', { v: '1 1 auto' }]]), was = (own.get('display') || {}).v;
+    for (const [p, d] of [...own]) if (SCROLLED.test(p)) { box.set(p, d); own.delete(p); }
+    if (was) box.set('display', { v: was.replace(/^inline-/, '') });
+    own.set('display', { v: /^inline-/.test(was || '') ? 'inline-flex' : 'flex' }); own.set('flex-direction', { v: 'column' });
+    if (a[id].overflow === 'hidden') own.set('overflow', { v: 'hidden' });
+    out[`${id}::scroll`] = { decls: box, unread: [] };
+    for (const k of held) if (out[k] && a[k] && a[k].position !== 'fixed') out[k].unread.push('position (in the flow here, fixed at another variant: the markup holds it outside the box that scrolls, so it neither scrolls nor is laid out with the rest)');
+  }
   for (const [id, key, [p, v]] of markColours) if (out[id]) out[key] = { decls: new Map([[p, { v }]]), unread: [] };
   // an opened icon's glyph inside a held component, as its placer overrides the opacity of either: where the held
   // component's own sheet moved the glyph's opacity onto the icon (glyphOpacityMoves of its own), the placer says the
@@ -2713,6 +2763,22 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     if (!rest || (a[id].name ?? null) === (rest.name ?? null)) continue;
     out[id] ||= { decls: new Map(), unread: [] };
     out[id].decls.set(figmaNameProperty(id), { v: cssString(a[id].name ?? '') });
+  }
+  // a layout or room this one changes on a placed component's frame whose scroll box carries it there (scrollBoxes): written
+  // on that box, as its component's own sheet writes it. A way to scroll changed there is said: its component's sheet
+  // decides at its own props whether its box is one
+  for (const [id, o] of Object.entries(out)) {
+    if (id.includes('::') || ![...o.decls.keys()].some((p) => SCROLLED.test(p))) continue;
+    let h = id; while (h && a[h] && a[h].kind !== 'instance') h = a[h].parent;
+    const m = h && a[h] && a[h].kind === 'instance' && mains(a[h].component, a[h].key ?? null), B = m && scrollBoxes(m);
+    if (!B || !B.size) continue;
+    const { M } = placedAs(a, h, m, mains), at = h === id ? 'root' : placedOf(a, h, M)[id.slice(h.length + 1)];
+    if (!B.has(at) || !M[at]) continue;
+    if (/auto/.test((o.decls.get('overflow') || {}).v || '')) o.unread.push('overflowDirection (changed on a frame its component draws with a box for what scrolls: written on the frame, which does not make that box scroll)');
+    if (!SCROLLS.test(M[at].overflowDirection || '')) continue;
+    const box = new Map();
+    for (const [p, d] of [...o.decls]) if (p !== 'overflow' && SCROLLED.test(p)) { box.set(p, p === 'display' ? { ...d, v: d.v.replace(/^inline-/, '') } : d); o.decls.delete(p); }
+    if (box.size) out[`${id}::scroll`] = { decls: box, unread: [] };
   }
   const entry = entryOf(c);
   if (entry && out[entry.box]) {
@@ -3147,7 +3213,7 @@ export function selfCheck(c, rules, mains, t = HOUSE, draw = null, { each = fals
 // keyed at no weight, so a variant's override on the part, written later, wins)
 // (the condition a size kept only while empty is written under: the box holding no element; from-code reads it back)
 export const EMPTY_ONLY = ':not(:has(*))';
-const pseudoSel = (p) => (!p || p === 'turn' ? '' : p === 'empty' ? EMPTY_ONLY : p.startsWith('words=') ? ` > [data-words="${p.slice(6)}"]` : p.startsWith('run=') ? ` > [data-run="${p.slice(4)}"]` : p.startsWith('pointer=') ? `[data-pointer="${p.slice(8)}"]` : p.startsWith('icon=') ? `:where([data-icon=${JSON.stringify(p.slice(5))}])` : `::${p}`);
+const pseudoSel = (p) => (!p || p === 'turn' ? '' : p === 'scroll' ? ' > [data-scroll]' : p === 'empty' ? EMPTY_ONLY : p.startsWith('words=') ? ` > [data-words="${p.slice(6)}"]` : p.startsWith('run=') ? ` > [data-run="${p.slice(4)}"]` : p.startsWith('pointer=') ? `[data-pointer="${p.slice(8)}"]` : p.startsWith('icon=') ? `:where([data-icon=${JSON.stringify(p.slice(5))}])` : `::${p}`);
 /* A part's selector: the root, then each part on its way down, by child combinators (code-standard rule 5). */
 // (copyOf once per placed component and part: chain names every nested part through it, and a contract does not change)
 const COPIES = new WeakMap();
@@ -3198,14 +3264,14 @@ function chain(c, n, id, rootCond, given = null, library = {}, info = null) {
   // (a part drawn in a wrapper, turnedParts, is reached through it; `::turn` is the wrapper itself)
   const turned = turnedParts(c), wrapper = (s) => `[data-turn="${partSeg(c, s)}"]`, copyMark = pseudo.startsWith('pointer='), tailSel = copyMark ? '' : pseudoSel(pseudo);
   const seg = (s, i) => { const e = c.anatomy[s] || findAdded(c, s) || {};
-    if (pseudo === 'turn' && i === segs.length - 1) return wrapper(s);
+    if (pseudo === 'turn' && i === segs.length - 1) return scrollStep(c, s) + wrapper(s);
     // (a copy's own `[data-pointer]` on its hook, the host the markup puts it on, before the control inside: a placed
     // button's native <button>)
     // (one turned a quarter is shown and hidden at its turn's wrapper, which the markup marks too: a hidden copy's
     // wrapper would keep its box)
-    if (copyMark && i === segs.length - 1 && turned.has(s)) return `${wrapper(s)}${pseudoSel(pseudo)}`;
+    if (copyMark && i === segs.length - 1 && turned.has(s)) return `${scrollStep(c, s)}${wrapper(s)}${pseudoSel(pseudo)}`;
     const mark = copyMark && i === segs.length - 1 ? pseudoSel(pseudo) : '';
-    return (turned.has(s) ? `${wrapper(s)} > ` : '') + (s === '*' ? '*' : n.part(s === 'input' && entry && own === entry.input ? 'input' : partSeg(c, s)) + mark + (markOnly(e) ? '' : through(n, e.kind === 'instance' && e.component, heldIn(c, s, mains), e.kind === 'instance' && mains ? mains(e.component, e.key ?? null) : null))); };
+    return scrollStep(c, s) + (turned.has(s) ? `${wrapper(s)} > ` : '') + (s === '*' ? '*' : n.part(s === 'input' && entry && own === entry.input ? 'input' : partSeg(c, s)) + mark + (markOnly(e) ? '' : through(n, e.kind === 'instance' && e.component, heldIn(c, s, mains), e.kind === 'instance' && mains ? mains(e.component, e.key ?? null) : null))); };
   // a part inside a placed component is that component's own: named as its own sheet names it, under the instance
   const hostAt = segs.findIndex((s) => (c.anatomy[s] || findAdded(c, s) || {}).kind === 'instance');
   const host = hostAt >= 0 && hostAt < segs.length - 1 && segs[hostAt], m = host && (() => { const he = c.anatomy[host] || findAdded(c, host); return mains(he.component, he.key); })();
@@ -3237,7 +3303,7 @@ function chain(c, n, id, rootCond, given = null, library = {}, info = null) {
       // (a numbered copy of the placed component's, which shares its first's hook, counted among those: partSelector's)
       // (and one the placed component draws in its turn's wrapper, turnedParts, reached through that wrapper, as its own
       // sheet reaches it)
-      const hmTurned = turnedParts(hm), ownSeg = (k) => { const first = /_\d+$/.test(k) && copyOfOnce(hm, k), p = n2.part(partSeg(hm, first || k)), w = hmTurned.has(first || k) ? `[data-turn="${partSeg(hm, first || k)}"] > ` : ''; return w + (first || hasCopies(hm, k) ? `${p}:nth-child(${copyPlace(hm, k)} of ${p})` : p); };
+      const hmTurned = turnedParts(hm), ownSeg = (k) => { const first = /_\d+$/.test(k) && copyOfOnce(hm, k), p = n2.part(partSeg(hm, first || k)), w = hmTurned.has(first || k) ? `[data-turn="${partSeg(hm, first || k)}"] > ` : ''; return scrollStep(hm, k) + w + (first || hasCopies(hm, k) ? `${p}:nth-child(${copyPlace(hm, k)} of ${p})` : p); };
       // (a component of the library's this one puts where the placed one draws a placeholder drawing, a picker's options
       // slot holding a grid, is passed to it as content: drawn under this one's own hook for it, to-markup's placedItem)
       const passed = (s) => passedAsContent(hm, own(s), all[s], library);

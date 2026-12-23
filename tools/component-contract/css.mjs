@@ -691,17 +691,16 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   else if ((leavesFlow(position) || at) && !cons && !at) { put('position', out); lack('constraints', 'none recorded, nor a point: no inset is written'); }
   else if (leavesFlow(position) || at) {
     put('position', out);
-    // (Figma holds a fixed child to the frame that scrolls (@figma/plugin-typings, numberOfFixedChildren), CSS to the
-    // viewport (css-position-3 §2.1): the same place only where that frame is the page, which no contract says. Figma fixes
-    // no part in an auto layout's flow (https://help.figma.com/hc/en-us/articles/360039818734), and sticky takes up room in
-    // it, so neither sticky nor an absolute part, which scrolls with the box it is placed in (css-overflow-3 §2.2,
-    // https://www.w3.org/TR/css-overflow-3/#scrollable), stays put: only an absolute part beside the scroller does)
-    if (position === 'fixed' && box && box.scrolls) unread.push('position (fixed in a frame that scrolls: CSS fixes it to the viewport, not to that frame; it stays put there only as an absolute part of a positioned box around the scroller, which this markup does not hold)');
+    // (Figma holds a fixed child to its frame (@figma/plugin-typings, numberOfFixedChildren), CSS to the viewport
+    // (css-position-3 §2.1) unless an ancestor contains it: its parent says `contain: layout`, which makes it the containing
+    // block of its fixed parts (css-contain-1 §3.1, https://www.w3.org/TR/css-contain-1/#containment-layout), and what scrolls
+    // there goes in a box beside it (to-code.mjs scrollBoxes). `box.scrolls`: a frame that scrolls and takes no such box (a
+    // slot, whose content is the caller's; a numbered copy; a field's box), where the part scrolls with what it holds)
+    if (position === 'fixed' && box && box.scrolls) unread.push('position (fixed in a frame that scrolls and whose markup holds no box for what scrolls: it scrolls with the rest there)');
     // with no constraints recorded, pinned at its point: the walk leaves out MIN on both axes, Figma's default, and records
     // any other (snapshot plugin code.js, `constraints`, 0.61.0 on), so none recorded is MIN/MIN stated by omission
     const c = cons || { horizontal: 'min', vertical: 'min' };
     const shift = [];
-    // (a fixed part's containing block is the viewport, css-position-3 §2.1, inside no border of its parent's: none taken off)
     // the parent's border on each side, where its stroke is one (css.mjs borderBox): CSS places the part from inside it, its
     // padding box (CSS 2.2 §10.1, https://www.w3.org/TR/CSS22/visudet.html#containing-block-details: "the containing block
     // is formed by the padding edge of the ancestor"), Figma from the frame's outer edge (its x and y the node's
@@ -710,7 +709,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
     // so each inset takes its side's border off. A side whose width is a token, or not whole px, which Chrome snaps as a
     // border width to the device's pixels (css-values-4, https://drafts.csswg.org/css-values-4/#snap-a-length-as-a-border-width),
     // has no number to take off: nothing is, and that is said
-    const bd = (position !== 'fixed' && box && box.border) || {}, edge = (x) => (x in bd ? bd[x] : 0), wholePx = (v) => typeof v === 'number' && v % 1 === 0;
+    const bd = (box && box.border) || {}, edge = (x) => (x in bd ? bd[x] : 0), wholePx = (v) => typeof v === 'number' && v % 1 === 0;
     for (const [to, near, far, o, f, size, k, sides] of [[c.horizontal, 'inset-inline-start', 'inset-inline-end', at?.x, at?.end, 'inline-size', 'width', ['start', 'end']], [c.vertical, 'inset-block-start', 'inset-block-end', at?.y, at?.bottom, 'block-size', 'height', ['top', 'bottom']]]) {
       let [b0, b1] = sides.map(edge);
       if (to !== 'scale' && !(wholePx(b0) && wholePx(b1))) { unread.push(`absolute (its parent's border on the ${k === 'width' ? 'inline' : 'block'} axis is a token or not whole px: not taken off the insets here, which CSS measures inside it)`); b0 = b1 = 0; }
@@ -750,7 +749,7 @@ export function declarations(e, { vector = false, root = false, holds = false, r
       else if (to === 'scale') {
         // (of the parent's padding box, as CSS takes a percentage: its border, where its stroke is one, taken off the
         // whole and the offset, Figma's both from the outer edge)
-        const bd = (position !== 'fixed' && box && box.border) || {}, side = (x) => (x in bd ? bd[x] : 0), [b0, b1] = k === 'width' ? [side('start'), side('end')] : [side('top'), side('bottom')];
+        const bd = (box && box.border) || {}, side = (x) => (x in bd ? bd[x] : 0), [b0, b1] = k === 'width' ? [side('start'), side('end')] : [side('top'), side('bottom')];
         // (where the parent states no number, the size its own far edges give, x + w + end, as derive.cjs writes them for a
         // part scaled in such a parent; only where the caller gave the parent's box, its border known: none given, unread)
         const outer = !box ? null : typeof box[k] === 'number' ? box[k] : box.border && typeof o === 'number' && typeof f === 'number' && typeof e[k] === 'number' ? o + e[k] + f : null;

@@ -1,6 +1,6 @@
 /* The element tree every framework's markup is written from: `build`, one contract's parts, attributes and states.
    Reached through to-markup.mjs only. */
-import { HOUSE, namer, partsOf, pointerWordsOf, pointerWithOf, heldOf, entryOf, boundRoleOf, controlOf, childrenOf, partSeg, copyOf, selectorOf, pseudoClasses, pointerModesOf, turnedParts, vectorSvgOf, paragraphed, runCuts, runsUncarried, isDrawing, ownPointerOf, placedPseudo, pointerAt, checkedKey, entryProps, disabledKey } from './to-code.mjs';
+import { HOUSE, namer, partsOf, pointerWordsOf, pointerWithOf, heldOf, entryOf, boundRoleOf, controlOf, childrenOf, partSeg, copyOf, selectorOf, pseudoClasses, pointerModesOf, turnedParts, scrollBoxes, vectorSvgOf, paragraphed, runCuts, runsUncarried, isDrawing, ownPointerOf, placedPseudo, pointerAt, checkedKey, entryProps, disabledKey } from './to-code.mjs';
 import { roundPaths } from './rules.mjs';
 import { stacked, placedOf, partName, variantDefaults, expand, foreignOpened, swapIn, bareProp } from './layers.mjs';
 import { IDENT } from '../shared/prop-attr.mjs';
@@ -324,6 +324,15 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
     const wrap = (x) => (!x || x.comment ? x : x.node && 'when' in x ? { ...x, node: wrap(x.node) } : { tag: control || inline ? 'span' : 'div', attrs: [['data-turn', { lit: partSeg(c, part.id) }], ...mark(x)], children: [x] });
     return Array.isArray(got) ? got.map(wrap) : wrap(got);
   };
+  // what a frame holds: where its parts scroll beside one fixed in it (to-code scrollBoxes), those that scroll in one box,
+  // at the first one's place, in every combination (where the frame does not scroll, the sheet makes it no box)
+  const boxes = scrollBoxes(c);
+  const heldNodes = (id, fill = false) => {
+    const list = kids.get(id) || [], fixed = boxes.get(id), draw = (ks) => ks.flatMap((k) => node(k, fill)).filter(Boolean);
+    if (!fixed) return draw(list);
+    const first = list.findIndex((k) => !fixed.has(k.id)), scrolled = list.filter((k) => !fixed.has(k.id));
+    return [...draw(list.slice(0, first)), { tag: control || inline ? 'span' : 'div', attrs: [['data-scroll', { lit: true }]], children: draw(scrolled) }, ...draw(list.slice(first).filter((k) => fixed.has(k.id)))];
+  };
   const drawnNode = (part, fill = false) => {
     const { id, e } = part;
     // (`fill`: what this component puts in a placed component's slot, drawn as that slot's content)
@@ -494,7 +503,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
       if (e.foreign && !own) { const gap = `${partName(id)}: ${e.component}, another library's, drawn from the layers the design records (a glyph as a box of its size and colour): draw it as the project draws that library's`; if (!gaps.includes(gap)) gaps.push(gap); }
       // (a frame of shapes a variant draws as a shape itself, a field's divider drawn as one line at read-only: a drawing,
       // said as a graphic is, so a reader takes its kind there from the page: redrawnAsShape)
-      out = { tag, attrs: [...hook(id), ...(redrawnAsShape(c, id) ? [['aria-hidden', { lit: 'true' }]] : [])], children: (kids.get(id) || []).flatMap((k) => node(k, fill)).filter(Boolean) };
+      out = { tag, attrs: [...hook(id), ...(redrawnAsShape(c, id) ? [['aria-hidden', { lit: 'true' }]] : [])], children: heldNodes(id, fill) };
       // (props a pointer state gives it: a frame per such state beside the rest's, each saying its state's, the sheet
       // showing the one its state draws, to-code's pointerWithOf)
       if (e.foreign && copied.has(id)) { const kidsOut = out.children; const all = ['rest', ...copied.get(id).at].map((u) => ({ tag, attrs: hook(id, u), children: kidsOut })); return when ? all.map((x) => ({ when, node: x })) : all; }
@@ -768,7 +777,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   // (an element HTML gives no content, web-names.mjs VOID, is written with none: React throws on a child of one and a
   // browser puts it outside; what the design draws there is said, by name)
   const empty = VOID.has(control), drawnIn = kids.get('root') || [];
-  const children = empty ? [] : drawnIn.flatMap((k) => node(k)).filter(Boolean);
+  const children = empty ? [] : heldNodes('root');
   if (empty && drawnIn.length) gaps.push(`its <${control}> holds nothing inside it in HTML, so what the design draws there is not drawn: ${[...new Set(drawnIn.map((k) => partName(k.id || k)))].join(', ')}`);
   // what a pointer state alone changes in a part the markup draws, which no prop says and no sheet can: its name, the
   // component drawn there, its icon, what kind of layer it is. Held to the same combination with that state at rest, so
