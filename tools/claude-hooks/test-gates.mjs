@@ -2311,13 +2311,13 @@ test('counter: the counts of one hook share one limit, and each tree is counted 
   const ms = counter.ms;
   try {
     counter.ms = 1;
-    assert.deepEqual(realCount(TOOLKIT), { '*': { late: true, why: 'the count took over 0.001 s' } });
+    assert.deepEqual(realCount(TOOLKIT, false, ['A1']), { '*': { late: true, why: 'the count took over 0.001 s' } });
     counter.ms = 60000;
-    const got = realCount(TOOLKIT);
+    const got = realCount(TOOLKIT, false, ['A1']);
     assert.ok(got.A1.of > 0, JSON.stringify(got));
     counter.ms = 1;
-    assert.equal(realCount(TOOLKIT), got, 'counted once');
-    assert.ok(realCount(TOOLKIT, true)['*'].late, 'the time is spent');
+    assert.equal(realCount(TOOLKIT, false, ['A1']), got, 'counted once');
+    assert.ok(realCount(TOOLKIT, true, ['A1'])['*'].late, 'the time is spent');
   } finally { counter.ms = ms; }
 });
 
@@ -2363,6 +2363,6 @@ test('moves: the line and the answers are read as written, and the real tree giv
   assert.equal(movesOf('before: x'), null);
   assert.deepEqual(answered('**Class:** a reader that skips\n\nbin/check:3\nReplaced: the second reader there bin/check:4', [TOOLKIT]), ['Replaced'], 'a file:line past the answer\'s own paragraph is not its');
   assert.deepEqual(answered(`<result>Class: a reader that skips ${TOOLKIT}/bin/check:1</result>`, [TOOLKIT]), ['Class'], 'an answer on its tag\'s line, its path whole');
-  const got = realCount(TOOLKIT);
-  assert.ok(Object.values(got).filter((c) => Number.isInteger(c.n)).length > 3 && Object.values(got).every((c) => Number.isInteger(c.n) || /^not (recorded|measurable) here\b/.test(c.why)), JSON.stringify(got)); // (one this machine has no record of says so: any other cause is a counter that broke)
+  const asked = ['A1', 'C1', 'D1', 'H1'], got = realCount(TOOLKIT, false, asked); // (every number is counted by the check's own principles step: a slow machine has no room for all of them here)
+  assert.ok(asked.every((id) => Number.isInteger(got[id]?.n) && got[id].of > 0), JSON.stringify(got));
 });

@@ -64,7 +64,9 @@ const AUDITS = ['figma-components-audit', 'figma-foundations-audit', 'component-
 async function generatorOf(root) {
   const dir = fs.existsSync(path.join(root, 'tools/component-contract/site.mjs')) ? path.join(root, 'tools/component-contract') : HERE;
   const from = (f) => import(pathToFileURL(path.join(dir, f)).href);
-  const [site, markup, code, layers, gates, official, names] = await Promise.all(['site.mjs', 'to-markup.mjs', 'to-code.mjs', 'layers.mjs', 'static-gates.mjs', 'official.mjs', '../tokens/names.mjs'].map(from));
+  const got = []; // one after another: Node 22 refuses dtcg.js's require of values.mjs while another import is still loading it
+  for (const f of ['site.mjs', 'to-markup.mjs', 'to-code.mjs', 'layers.mjs', 'static-gates.mjs', 'official.mjs', '../tokens/names.mjs']) got.push(await from(f));
+  const [site, markup, code, layers, gates, official, names] = got;
   return { dir, site, markup, code, layers, gates, official, names, projects: createRequire(path.join(dir, 'site.mjs'))('../snapshot/projects.cjs') };
 }
 
