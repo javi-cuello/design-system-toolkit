@@ -1599,4 +1599,33 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     assert.deepEqual([S.filter((k) => !a.includes(k)), C.filter((k) => !b.includes(k))], [[], []], 'a field compared nowhere says so');
   }
 }
+/* ---- what the walk keeps of a layer and REST states too: its modes' ids, its export presets, an opened instance's layers,
+   a bare icon's colour. Each held both ways: the same fact is no row, another, a missing or a made-up one is */
+{
+  const ink = { r: 0, g: 0, b: 0, a: 1 }, at = { relativeTransform: T(3, 4), size: { x: 10, y: 10 } };
+  const bound = (id) => ({ type: 'SOLID', color: ink, boundVariables: { color: { type: 'VARIABLE_ALIAS', id } } });
+  const ctx = (walk, remote = false) => ({ styles: {}, components: { '9:1': { key: 'k1', name: 'Star', remote } }, componentSets: {}, mains: () => null, icons: new Set(['Star']), walk });
+  const rows = (rest, on, c = ctx()) => compareSpec('box', { id: '1:1', name: 'Box', type: 'COMPONENT', relativeTransform: T(0, 0), size: { x: 50, y: 50 }, children: [{ id: '1:2', name: 'Bar', type: 'FRAME', ...at, ...rest }] },
+    { name: 'Box', variants: [{ name: 'Box', type: 'COMPONENT', id: '1:1', w: 50, h: 50, children: [{ name: 'Bar', type: 'FRAME', id: '1:2', w: 10, h: 10, x: 3, y: 4, index: 0, ...on }] }] }, c);
+  const of = (kind, ...a) => rows(...a).rows.filter((r) => r.kind === kind).map((r) => [r.path, r.figma, r.ours]);
+  // covers oracle: explicit-mode
+  const dark = { explicitVariableModes: { 'C:1': '1:0' } }, kept = { modes: { Theme: 'Dark' } };
+  assert.deepEqual([of('spec:modeIds', dark, { ...kept, modeIds: { 'C:1': '1:0' } }), of('spec:modeIds', dark, { ...kept, modeIds: { 'C:1': '1:1' } }).length, of('spec:modeIds', dark, kept).length, of('spec:modeIds', {}, { modeIds: { 'C:1': '1:0' } }).length, of('spec:modeIds', dark, kept, ctx('0.134.0')).length], [[], 1, 1, 1, 0], 'the mode Figma states, no other, and none asked of a walk from before it was kept');
+  const png = { suffix: '@2x', format: 'PNG', constraint: { type: 'SCALE', value: 2 } }, svg = { suffix: '', format: 'SVG', constraint: { type: 'SCALE', value: 1 } }, out = { exportSettings: [png, svg] };
+  const both = [{ format: 'PNG', constraint: 'SCALE', value: 2, suffix: '@2x' }, { format: 'SVG' }];
+  assert.deepEqual([of('spec:exports', out, { exports: both }), of('spec:exports', out, { exports: [{ ...both[0], value: 3 }, both[1]] }).length, of('spec:exports', out, {}).length, of('spec:exports', {}, { exports: both }).length, of('spec:exports', out, {}, ctx('0.134.0')).length], [[], 1, 1, 1, 0], 'each preset, an SVG said without the scale REST gives it');
+  // covers oracle: instance-overrides
+  const leaf = { id: 'I1:2;9:2', name: 'Shape', type: 'VECTOR', relativeTransform: T(1, 1), size: { x: 4, y: 4 } }, mine = { name: 'Shape', type: 'VECTOR', id: 'I1:2;9:2', w: 4, h: 4, x: 1, y: 1 };
+  const inst = (more = {}) => ({ type: 'INSTANCE', componentId: '9:1', overrides: [], children: [leaf], ...more }), held = { type: 'INSTANCE', instanceOf: 'Star', instanceOfKey: 'k1' };
+  const layers = (children) => rows(inst(), { ...held, children }, ctx(undefined, true)).rows.filter((r) => /Shape|Ghost/.test(r.path)).map((r) => [r.kind, r.path]);
+  assert.deepEqual([layers([mine]), layers([mine, { ...mine, name: 'Ghost', id: 'I1:2;9:3' }]), layers([]), layers([{ ...mine, w: 5 }])],
+    [[], [['spec:layer', 'Bar > Ghost']], [['spec:layer', 'Bar > Shape']], [['spec:w', 'Bar > Shape']]], "a layer kept in an instance with no override is Figma's own: a made-up, a lost and a changed one are rows");
+  assert.equal(rows(inst(), held, ctx(undefined, true)).skipped["children: an instance kept bare, its component's own"], 1, 'and one kept bare is a skip by name');
+  const icon = (...fills) => inst({ children: fills.map((f, i) => ({ ...leaf, id: `I1:2;9:${i + 2}`, name: `Shape ${i}`, fills: [f] })) }), glyph = (rest, says, c) => of('spec:glyph', rest, { ...held, ...(says && { glyph: says }) }, c).length;
+  const red = { type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 } };
+  assert.deepEqual([glyph(icon(bound('V:1')), 'Ink'), glyph(icon(bound('V:1'), bound('V:1')), 'Ink'), glyph(icon(bound('V:1'))), glyph(icon(red), 'Ink'), glyph(icon(), 'Ink'), glyph(icon(bound('V:1'), red), 'Ink'), glyph(icon({ ...bound('V:1'), opacity: 0.5 }), 'Ink'), glyph(icon(bound('V:1')), null, ctx('0.133.0'))],
+    [0, 0, 1, 1, 1, 1, 1, 0], 'one bound colour is held as bound; none kept, a literal, none painted, two colours or a thinned one is a row');
+  const flips = rows({ ...icon(bound('V:1')), componentProperties: { 'Dot#1:0': { type: 'BOOLEAN', value: true } } }, { ...held, glyph: 'Ink' });
+  assert.deepEqual([flips.rows.filter((r) => r.kind === 'spec:glyph').length, flips.skipped["glyph: an instance's own booleans or swaps may draw other layers than its component"]], [0, 1], 'what REST cannot say of the component is a skip by name');
+}
 console.log('oracle-figma: ok');

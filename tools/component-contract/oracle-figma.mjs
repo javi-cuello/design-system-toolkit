@@ -128,6 +128,9 @@ export const FIELDS = [
   { spec: 'bindings', rest: 'boundVariables (padding, gap, radius, stroke weight, opacity, sizes, visible, a literal text\'s own fields)', how: 'bound' },
   { contract: 'visible', rest: 'boundVariables.visible', how: 'bound' },
   { spec: 'modes', rest: 'explicitVariableModes', how: 'bound' },
+  { spec: 'modeIds', rest: 'explicitVariableModes (the collection\'s id and the mode\'s)', how: 'value' },
+  { spec: 'exports', rest: 'exportSettings', how: 'value' },
+  { spec: 'glyph', rest: 'fills, strokes of the layers of an instance of a component of this library, left bare', how: 'bound' },
   { spec: 'fills, fillStyle', contract: 'background, color, fillStyle', rest: 'fills (solid, gradient, image, video, pattern; blendMode, opacity, scalingFactor, filters, tileType, spacing, horizontalAlignment, verticalAlignment, sourceNodeId of a component), styles.fill', how: 'value' },
   { spec: 'strokes, strokeSides, strokeAlign, dashed, strokeCap, strokeJoin', contract: 'border.*', rest: 'strokes, strokeWeight, individualStrokeWeights, strokeAlign, strokeDashes, strokeCap, strokeJoin', how: 'value' },
   { spec: 'strokesInLayout', contract: 'border.inLayout', rest: 'strokesIncludedInLayout', how: 'where-stated' },
@@ -147,7 +150,7 @@ export const FIELDS = [
   { spec: 'id', rest: 'id', how: 'value' },
   { spec: 'overrides', rest: 'overrides', how: 'value' },
   { contract: 'swappedBy', rest: 'componentPropertyReferences.mainComponent', how: 'value' },
-  { spec: 'children', contract: 'parts', rest: 'children (visible; an instance\'s only where it has overrides)', how: 'value' },
+  { spec: 'children', contract: 'parts', rest: 'children (visible; an instance\'s where it has overrides or the store keeps its layers)', how: 'value' },
 ];
 
 /* What REST does not say, so no row can pass or fail on it, each for a reason from the closed list REASONS. */
@@ -155,7 +158,7 @@ export const REASONS = ['scope', 'not in the response', "the walk's own", 'named
 export const NOT_CHECKABLE = [
   { reason: 'scope', field: 'variable names (bindings, bound fills, strokes, gradient stops, effects; contract token names)', why: 'GET /v1/files/:key/variables needs file_variables:read (Enterprise); a node gives the variable id only, so bound-or-not is held, the name is not' },
   { reason: 'scope', field: 'modes (collection and mode names)', why: 'explicitVariableModes gives ids; their names need the variables endpoint' },
-  { reason: 'scope', field: 'collections (of a bound name)', why: 'a node gives the variable id only; which collection holds it needs the variables endpoint' },
+  { reason: 'scope', field: 'collections, glyphCollection (of a bound name)', why: 'a node gives the variable id only; which collection holds it needs the variables endpoint' },
   { reason: 'not in the response', field: 'paths, outline (vector)', why: 'REST gives fillGeometry, the filled outline, not the vector network paths the walk reads' },
   { reason: 'not in the response', field: 'the category and markdown of a note', why: 'REST\'s Annotation states a label and properties (developers.figma.com/docs/rest-api/file-property-types); the published typings leave AnnotationsTrait an empty object' },
   { reason: 'named otherwise', field: 'what a reaction points at where it is a layer, how long it takes', why: 'a layer\'s id is one file\'s own, and a component\'s is held where the response names it; REST states a duration in milliseconds (figma/rest-api-spec, SimpleTransition) and the plugin typings state no unit' },
@@ -624,7 +627,8 @@ export function restWalk(n, ctx, depth = 0, parent = null, at, inInstance = fals
   if (heldAt(n, ctx) === 'fixed' && since(ctx.walk, '0.146.0')) o.scrollBehavior = 'FIXED';
   if (typeof n.opacity === 'number' && n.opacity !== 1) o.opacity = r2(n.opacity);
   const bound = bindingsOf(n, ctx.walk); if (bound) o.bindings = bound;
-  if (n.explicitVariableModes && Object.keys(n.explicitVariableModes).length) o.modes = BOUND;
+  if (n.explicitVariableModes && Object.keys(n.explicitVariableModes).length) { o.modes = BOUND; if (since(ctx.walk, '0.135.0')) o.modeIds = { ...n.explicitVariableModes }; }
+  const presets = since(ctx.walk, '0.135.0') ? exportsOf(n) : []; if (presets.length) o.exports = presets;
   if (n.clipsContent) o.clips = true;
   if (blendsAs(n, ctx)) o.blendMode = n.blendMode;
   if (Array.isArray(n.strokeDashes) && n.strokeDashes.length) o.dashed = n.strokeDashes.map(r2);
@@ -697,8 +701,11 @@ export function restWalk(n, ctx, depth = 0, parent = null, at, inInstance = fals
       // the plugin API's `textStyleId` alone is REST's `inheritTextStyleId,text`
       // (REST's `text` is always beside inheritTextStyleId: the text style's override, the plugin API's textStyleId)
       o.overrides = ov.map((x) => (x.overriddenFields.includes('inheritTextStyleId') && x.overriddenFields.includes('text') ? { overriddenFields: x.overriddenFields.filter((f) => f !== 'text') } : x)).map((x) => [...new Set(x.overriddenFields.map((f) => (OVERRIDE_NAME[f] || f.replace(/^inherit(\w)(\w*StyleId)$/, (_, a, b) => a.toLowerCase() + b))))].join(','));
-      o.children = (n.children || []).filter((c) => c.visible !== false).map((c) => restWalk(c, ctx, depth + 1, n, undefined, true, inner));
     }
+    // (its layers, where it has overrides, or where the store keeps them for a reason of the walk's own that REST lists as
+    // no override: another library's component, a nested instance exposed or swapped, two booleans flipped. Read off
+    // Figma's tree, so a layer the store made up is still a row, and one it lost there is a row too)
+    if ((ov.length || (ctx.opened && ctx.opened.has(n.id))) && depth < 12) o.children = (n.children || []).filter((c) => c.visible !== false).map((c) => restWalk(c, ctx, depth + 1, n, undefined, true, inner));
     return o;
   }
   if (n.children && depth < 12) {
@@ -706,6 +713,38 @@ export function restWalk(n, ctx, depth = 0, parent = null, at, inInstance = fals
     for (const [i, c] of n.children.entries()) if (c.visible !== false) o.children.push(restWalk(c, ctx, depth + 1, n, inInstance ? undefined : i, inInstance, inner));
   }
   return o;
+}
+/* The ids of the instances a stored tree keeps the layers of. */
+const openedIn = (tree, out = new Set()) => { for (const c of tree.children || []) { if (c.type === 'INSTANCE' && c.id && c.children) out.add(c.id); openedIn(c, out); } return out; };
+/* A layer's export presets as the walk records them: an image's scale or size, which the plugin API states for PNG and JPG
+   alone where REST gives every format one (ExportSettingsImage, ExportSettingsSVG, @figma/plugin-typings). */
+const exportsOf = (n) => (n.exportSettings || []).map((e) => ({ format: e.format, ...(['PNG', 'JPG'].includes(e.format) && e.constraint && { constraint: e.constraint.type, value: e.constraint.value }), ...(e.suffix && { suffix: e.suffix }) }));
+/* The one colour the layers inside an instance paint, as the walk's mainGlyph reads it off the component: BOUND, or the
+   colour; undefined where they paint none, several, or what is no one colour. `why`: REST cannot say. */
+function glyphOf(n, ctx) {
+  if (Object.values(n.componentProperties || {}).some((p) => p.type === 'BOOLEAN' || p.type === 'INSTANCE_SWAP')) return { why: "glyph: an instance's own booleans or swaps may draw other layers than its component" };
+  const ids = new Set(), colours = new Set();
+  let mixed = false;
+  const visit = (x) => {
+    if (x.visible === false || mixed) return;
+    if (x !== n && !x.isMask) {
+      if ((typeof x.opacity === 'number' && x.opacity < 1) || (x.blendMode && !['NORMAL', 'PASS_THROUGH'].includes(x.blendMode))) { mixed = true; return; }
+      const w = x.individualStrokeWeights, noStroke = w ? ['top', 'right', 'bottom', 'left'].every((k) => !w[k]) : x.strokeWeight === 0;
+      if (Object.values(x.styleOverrideTable || {}).some((st) => st.fills)) { mixed = true; return; }
+      for (const p of [...(x.fills || []), ...(noStroke ? [] : x.strokes || [])]) {
+        const [said] = paintsOf([p], false, ctx.clearIds, ctx.walk);
+        if (said === undefined) continue;
+        if (typeof said !== 'string' || p.type !== 'SOLID' || (p.opacity ?? 1) < 1) { mixed = true; return; }
+        if (said === BOUND) ids.add(p.boundVariables.color.id); else colours.add(said);
+      }
+    }
+    if (x.type === 'BOOLEAN_OPERATION') return;
+    for (const c of x.children || []) visit(c);
+  };
+  visit(n);
+  if (mixed || (ids.size && colours.size)) return {};
+  if (ids.size > 1) return { why: 'glyph: two variables, whose names are unread' };
+  return ids.size ? { glyph: BOUND } : colours.size === 1 ? { glyph: [...colours][0] } : {};
 }
 // a line height in px, or 'auto' (REST says px always; a percent of the font's size is said as px too)
 function lineHeightOf(st) {
@@ -720,6 +759,7 @@ export function specOurs(s, figmaNode) {
   for (const k of Object.keys(UNHELD.spec)) delete o[k];
   if (o.bindings) o.bindings = bindingsOurs(o.bindings);
   if (o.modes) o.modes = BOUND;
+  if (o.glyph && !LITERAL.test(o.glyph)) o.glyph = BOUND;
   // a turn the walk rounded to 0 is none, and its visual box the layer's own
   if (o.rotation === 0) { delete o.rotation; delete o.visual; }
   if (o.fills && Array.isArray(o.fills)) o.fills = o.fills.map(paintOurs);
@@ -787,7 +827,7 @@ const older = (t, a, late) => { for (const k of new Set([...Object.keys(a), ...O
    `filled` is derive's word that an instance fills a slot. Which release of the walk reads a field (derive.cjs FACTS) does
    not say this: it holds what the walk records, not what REST states. */
 const NOTHING = 'compared with nothing', ADDRESS = 'what the part\'s layer is found by';
-const UNHELD = { spec: { paths: NOTHING, outline: NOTHING, unrecorded: NOTHING, collections: NOTHING },
+const UNHELD = { spec: { paths: NOTHING, outline: NOTHING, unrecorded: NOTHING, collections: NOTHING, glyphCollection: NOTHING },
   contract: { parent: ADDRESS, name: ADDRESS, order: NOTHING, paths: NOTHING, modes: NOTHING, collections: NOTHING, whileEmpty: NOTHING, canvas: NOTHING, shows: NOTHING, filled: NOTHING } };
 const unheld = (t, side, x) => { for (const [k, why] of Object.entries(UNHELD[side])) if (x[k] !== undefined) t.skip(`${k}: ${why}`); };
 /* The REST keys of a layer the oracle reads nowhere. A layer's REST JSON is read through `track`, which notes every key
@@ -800,7 +840,6 @@ export const REST_IGNORED = {
   sharedPluginData: 'plugins\' shared notes, nothing drawn',
   devStatus: 'Dev Mode\'s ready-for-dev mark, nothing drawn',
   locked: 'an editing lock, nothing drawn',
-  exportSettings: 'export presets, nothing drawn',
   transitionNodeID: 'a prototype link, nothing drawn',
   transitionDuration: 'a prototype link, nothing drawn',
   transitionEasing: 'a prototype link, nothing drawn',
@@ -878,9 +917,10 @@ export function compareSpec(component, rawNode, spec, ctx) {
     const s = stored.get(v.name);
     if (!s) { t.differ(v.name, '$root', 'variant', 'drawn', 'missing'); continue; }
     t.check(v.name, '$root', 'variant', true, true);
-    const walked = restWalk(v, ctx);
+    const cx = { ...ctx, opened: openedIn(s) };
+    const walked = restWalk(v, cx);
     if (isSet) { const p = placeOf(v); walked.place = { x: p.x, y: p.y }; }
-    diffTree(walked, s, v, t, ctx, ctx.walk ? restWalk(v, { ...ctx, walk: null }) : null);
+    diffTree(walked, s, v, t, ctx, ctx.walk ? restWalk(v, { ...cx, walk: null }) : null);
   }
   // a stored variant Figma does not draw, other than a flipped boolean's (the walk's own: skipped)
   const booleans = Object.entries(defs).filter(([, d]) => d.type === 'BOOLEAN').map(([k]) => bare(k));
@@ -967,6 +1007,15 @@ function diffTree(walked, stored, restRoot, t, ctx, latest = null) {
     if (!('numberOfFixedChildren' in b) && a.numberOfFixedChildren && autoLaid(n)) { delete a.numberOfFixedChildren; t.skip(FLOW); }
     if (!('scrollBehavior' in b) && a.scrollBehavior && autoLaid(rest.get(parentPath(p)))) { delete a.scrollBehavior; t.skip(FLOW); }
     if (f.textStyle === 'mixed' && b.bindings) { const all = Object.entries(b.bindings), kept = all.filter(([x]) => !BOUND_TEXT.includes(x)); if (kept.length < all.length) { t.skip('bindings: a mixed text\'s own, unread'); if (kept.length) b.bindings = Object.fromEntries(kept); else delete b.bindings; } }
+    if (n && n.type === 'INSTANCE' && !f.children) {
+      if ((n.children || []).some((c) => c.visible !== false)) t.skip("children: an instance kept bare, its component's own");
+      // (its component one of this library's icons: by the tokens' list, or by the store's own word)
+      const main = ctx.components[n.componentId], owner = mainOf(ctx, n);
+      if (main && since(walk, '0.134.0') && ('glyph' in b || (main.remote === false && ctx.icons && ctx.icons.has(owner.owner)))) {
+        const g = glyphOf(n, ctx);
+        if (g.why) { t.skip(g.why); delete b.glyph; } else if (g.glyph) a.glyph = g.glyph;
+      }
+    }
     for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
       // REST silent on a field the walk states: skipped, by name (an instance's corner smoothing, which the plugin API
       // reads through to its component; an ellipse's radius; whether strokes take room; sizing on a vector)
