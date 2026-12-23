@@ -8,7 +8,8 @@
  * one), and the run is refused as a whole when any is. Today: a boolean property's flipped trees (they are made by an
  * instance Figma lays out again, createInstance and setProperties), a variable the stored tokens do not hold, a layer
  * set to another mode of a collection, gradients, a text with several styles, a letter spacing whose unit REST drops, a
- * component placed from another file by key, and Dev Mode annotations (REST lists none: a drawing writes none).
+ * component placed from another file by key, a prototype transition's duration, a stroke whose width varies, a text's trim
+ * where the answer names none and the caller does not say the drawing writes none, and Dev Mode annotations (REST lists none: a drawing writes none).
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -26,6 +27,10 @@ const PROPS = Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(path.
 const OVERRIDES = new Set(['characters', 'componentProperties', 'counterAxisAlignItems', 'counterAxisSizingMode', 'fills', 'height', 'layoutAlign', 'layoutGrow', 'layoutPositioning', 'maxHeight', 'maxWidth', 'name', 'pluginData', 'primaryAxisAlignItems', 'primaryAxisSizingMode', 'styledTextSegments', 'textAutoResize', 'visible', 'width']);
 // (REST names a constraint by its side, the plugin by MIN, MAX and STRETCH)
 const PIN = { LEFT: 'MIN', RIGHT: 'MAX', TOP: 'MIN', BOTTOM: 'MAX', LEFT_RIGHT: 'STRETCH', TOP_BOTTOM: 'STRETCH' };
+// what REST names in another word than the plugin (both typings: @figma/rest-api-spec 0.47.0, @figma/plugin-typings
+// 1.142.0), and the paints and effects whose fields the two share: any other is said, never read in part
+const SCROLL = { HORIZONTAL_SCROLLING: 'HORIZONTAL', VERTICAL_SCROLLING: 'VERTICAL', HORIZONTAL_AND_VERTICAL_SCROLLING: 'BOTH' };
+const PAINTS = /^(SOLID|IMAGE|PATTERN|GRADIENT_\w+)$/, EFFECTS = /^(DROP_SHADOW|INNER_SHADOW|LAYER_BLUR|BACKGROUND_BLUR|TEXTURE|NOISE)$/;
 const REST_ONLY = new Set(['children', 'boundVariables', 'style', 'styles', 'size', 'strokeDashes', 'individualStrokeWeights', 'rectangleCornerRadii', 'fillGeometry', 'strokeGeometry']);
 
 /* A stored token's value as the plugin's `valuesByMode` holds it: a colour string as { r, g, b, a }, an alias as one. */
@@ -74,6 +79,7 @@ export function restFigma({ doc, components = {}, componentSets = {}, styles = {
   };
   const styleOf = (id) => (styles[id] ? { id, name: styles[id].name, type: styles[id].styleType } : null);
   const paintsOf = (list, at) => (list || []).map((p) => {
+    if (!PAINTS.test(p.type)) say(`a ${p.type} paint (${at}): never read over REST`);
     if (/^GRADIENT/.test(p.type)) say(`a gradient paint (${at}): REST gives its handles, not the plugin's transform`);
     // (the transform made from the handles, so a walk that goes on past what it said (walkRest's partial) reads one: the
     // gradient's space puts its start at (0, 0.5), its end at (1, 0.5) and its width's handle at (0, 1); inverted)
@@ -85,7 +91,9 @@ export function restFigma({ doc, components = {}, componentSets = {}, styles = {
       const ia = gy[1] / det, ib = -gy[0] / det, id = -gx[1] / det, ie = gx[0] / det;
       return [[ia, ib, -(ia * t[0] + ib * t[1])], [id, ie, -(id * t[0] + ie * t[1])]];
     })() : null;
-    return { visible: true, opacity: 1, ...p, ...(tf && { gradientTransform: tf }), ...(p.type === 'SOLID' && p.color ? { color: p.color } : {}) };
+    return { visible: true, opacity: 1, ...p, ...(tf && { gradientTransform: tf }), ...(p.type === 'SOLID' && p.color ? { color: p.color } : {}),
+      // (an image cropped is REST's STRETCH, the one mode it gives an imageTransform for, and the plugin's CROP)
+      ...(p.type === 'IMAGE' && p.scaleMode === 'STRETCH' && { scaleMode: 'CROP' }) };
   });
   const boundOf = (b = {}) => {
     const o = {};
@@ -116,6 +124,15 @@ export function restFigma({ doc, components = {}, componentSets = {}, styles = {
       return undefined;
     },
   });
+  // the plugin's layout grids: a field Figma ignores for a grid's kind is not the plugin's, though REST gives a value for it
+  // (a GRID's alignment, a STRETCH's sectionSize), and a count REST gives as no plain number is one Figma works out (Auto)
+  const gridOf = (g, at) => {
+    const { numSections, ...bound } = g.boundVariables || {}, vars = { ...bound, ...(numSections && { count: numSections }) };
+    const o = { pattern: g.pattern, visible: g.visible, color: g.color, ...(Object.keys(vars).length && { boundVariables: vars }) };
+    if (g.pattern === 'GRID') return { ...o, sectionSize: g.sectionSize };
+    if (!(g.count >= 1 && g.count < 2 ** 31 - 1)) say(`a layout grid's count REST gives as ${g.count} (${at})`);
+    return { ...o, alignment: g.alignment, gutterSize: g.gutterSize, count: g.count, ...(g.alignment !== 'STRETCH' && { sectionSize: g.sectionSize }), ...(g.alignment !== 'CENTER' && { offset: g.offset }) };
+  };
   const view = (r, parent, within) => {
     if (!TYPES.has(r.type)) say(`a ${r.type} layer (${r.name}): never read over REST`);
     const give = (names) => { for (const k of names) if (k in r) n[k] = r[k]; };
@@ -141,7 +158,7 @@ export function restFigma({ doc, components = {}, componentSets = {}, styles = {
     if (has('annotations')) n.annotations = [];
     if (has('fills')) n.fills = paintsOf(r.fills, r.name);
     if (has('strokes')) n.strokes = paintsOf(r.strokes, r.name);
-    if (has('effects')) n.effects = (r.effects || []).map((e) => ({ visible: true, ...e }));
+    if (has('effects')) n.effects = (r.effects || []).map((e) => { if (!EFFECTS.test(e.type)) say(`a ${e.type} effect (${r.name}): never read over REST`); return { visible: true, ...e }; });
     if (has('layoutSizingHorizontal')) {
       // (REST leaves a sizing out where it is FIXED, but a text that resizes with its words the plugin says HUG:
       // refused where REST is silent on a text that does)
@@ -153,6 +170,20 @@ export function restFigma({ doc, components = {}, componentSets = {}, styles = {
     }
     if (has('layoutPositioning')) n.layoutPositioning = r.layoutPositioning || 'AUTO';
     if (has('isMask')) n.isMask = !!r.isMask;
+    if (has('maskType') && r.maskType) n.maskType = r.maskType;
+    // (the ratio a size is locked to: developers.figma.com/docs/rest-api/file-node-types, `targetAspectRatio`, which the
+    // typings lack; a layer said locked by the older `preserveRatio` alone has a ratio nobody stated, so it stays unset)
+    if (has('targetAspectRatio') && (r.targetAspectRatio || !r.preserveRatio)) n.targetAspectRatio = r.targetAspectRatio || null;
+    if (has('layoutGrids')) n.layoutGrids = (r.layoutGrids || []).map((g) => gridOf(g, r.name));
+    if (has('overflowDirection')) { const d = r.overflowDirection || 'NONE'; if (d === 'NONE' || SCROLL[d]) n.overflowDirection = SCROLL[d] || d; }
+    // (REST says it of each layer, `scrollBehavior`; the plugin counts them on the parent)
+    if (has('numberOfFixedChildren')) n.numberOfFixedChildren = (r.children || []).filter((c) => c.scrollBehavior === 'FIXED').length;
+    // (left out where a layer has none, but an answer stripped of them still names where the layer leads, `transitionNodeID`:
+    // then unset. A transition's duration is in milliseconds here and in no stated unit in the plugin's typings: said)
+    if (has('reactions') && (r.interactions || !r.transitionNodeID)) {
+      n.reactions = (r.interactions || []).map(({ trigger, actions }) => ({ trigger, actions }));
+      if (n.reactions.some((x) => (x.actions || []).some((a) => a && a.transition && a.transition.duration !== undefined))) say(`a prototype transition's duration (${r.name}): REST gives milliseconds, the plugin's unit is stated nowhere`);
+    }
     if (has('blendMode')) n.blendMode = r.blendMode || 'PASS_THROUGH';
     if (has('constraints')) n.constraints = r.constraints ? { horizontal: PIN[r.constraints.horizontal] || r.constraints.horizontal, vertical: PIN[r.constraints.vertical] || r.constraints.vertical } : { horizontal: 'MIN', vertical: 'MIN' };
     if (has('layoutMode')) {
@@ -161,6 +192,10 @@ export function restFigma({ doc, components = {}, componentSets = {}, styles = {
       n.counterAxisSpacing = r.counterAxisSpacing ?? null;
       n.primaryAxisAlignItems = r.primaryAxisAlignItems || 'MIN'; n.counterAxisAlignItems = r.counterAxisAlignItems || 'MIN';
       n.strokesIncludedInLayout = !!r.strokesIncludedInLayout;
+      // (their defaults as file-node-types states them)
+      n.counterAxisAlignContent = r.counterAxisAlignContent || 'AUTO';
+      if (has('gridAutoTracks')) n.gridAutoTracks = r.gridAutoTracks || 'NONE';
+      if (has('gridItemsPositioning')) n.gridItemsPositioning = r.gridItemsPositioning || 'MANUAL';
     }
     if (has('clipsContent')) n.clipsContent = !!r.clipsContent;
     if (has('minWidth')) { n.minWidth = r.minWidth ?? null; n.maxWidth = r.maxWidth ?? null; n.minHeight = r.minHeight ?? null; n.maxHeight = r.maxHeight ?? null; }
@@ -172,6 +207,10 @@ export function restFigma({ doc, components = {}, componentSets = {}, styles = {
     if (has('strokeAlign')) n.strokeAlign = r.strokeAlign || 'INSIDE';
     if (has('strokeCap')) n.strokeCap = r.strokeCap || 'NONE';
     if (has('strokeJoin')) n.strokeJoin = r.strokeJoin || 'MITER';   // (REST leaves out a property at its default: MITER, github.com/figma/rest-api-spec openapi.yaml 0.47.0)
+    // (REST gives the angle a miter turns to a bevel at, 28.96 degrees by default; the plugin the ratio, 1 over the sine of
+    // its half. A stroke whose width varies has points of another shape than the plugin's: unset, so said)
+    if (has('strokeMiterLimit')) n.strokeMiterLimit = 1 / Math.sin((r.strokeMiterAngle ?? 28.96) * Math.PI / 360);
+    if (has('variableWidthStrokeProperties') && !(r.variableWidthPoints || []).length) n.variableWidthStrokeProperties = null;
     if (has('cornerRadius')) {
       const cr = r.rectangleCornerRadii;
       if (cr) { n.cornerRadius = cr.every((x) => x === cr[0]) ? cr[0] : MIXED; [n.topLeftRadius, n.topRightRadius, n.bottomRightRadius, n.bottomLeftRadius] = cr; }
@@ -203,6 +242,14 @@ export function restFigma({ doc, components = {}, componentSets = {}, styles = {
       if (n.textDecoration !== 'NONE') say(`an underlined or struck text (${r.name}): REST gives no decoration style, offset, thickness or colour`);
       // (nor are wrapping and hanging punctuation or lists: read as their defaults only where the caller proves the text
       // says none, `textDefaults`, as the drawing writes none unless its contract does)
+      // (a trim is in no REST documentation, though an answer names one where a text has it: taken where it is given)
+      if (s.leadingTrim || textDefaults) n.leadingTrim = s.leadingTrim || 'NONE';
+      if (s.fontWeight !== undefined) n.fontWeight = s.fontWeight;
+      n.hyperlink = s.hyperlink ? { type: s.hyperlink.type, value: s.hyperlink.type === 'NODE' ? s.hyperlink.nodeID : s.hyperlink.url } : null;
+      // (the typings spell it opentypeFlags, the docs page openTypeFlags: 1 is on, 0 off)
+      const flags = Object.entries(s.opentypeFlags || s.openTypeFlags || {});
+      if (flags.some(([, x]) => x !== 0 && x !== 1)) say(`an OpenType feature set to more than on or off (${r.name})`);
+      n.openTypeFeatures = Object.fromEntries(flags.map(([k, x]) => [k, !!x]));
       if (textDefaults) { n.textWrapStyle = 'AUTO'; n.hangingPunctuation = false; n.hangingList = false; }
       n.lineHeight = s.lineHeightUnit === 'INTRINSIC_%' ? { unit: 'AUTO' } : s.lineHeightUnit === 'PIXELS' ? { unit: 'PIXELS', value: s.lineHeightPx } : { unit: 'PERCENT', value: s.lineHeightPercentFontSize };
       // REST gives a spacing in pixels alone, never the unit it was set in: a layer on a text style that holds the spacing
@@ -219,7 +266,9 @@ export function restFigma({ doc, components = {}, componentSets = {}, styles = {
       if ((r.characterStyleOverrides || []).some(Boolean)) say(`a text with several styles (${r.name})`);
     }
     if (r.type === 'COMPONENT' || r.type === 'COMPONENT_SET') {
-      const d = ((r.type === 'COMPONENT_SET' ? componentSets : components)[r.id] || {}).description || '';
+      const own = (r.type === 'COMPONENT_SET' ? componentSets : components)[r.id] || {}, d = own.description || '';
+      // (always given for a component, and for a set only where it has some: the typings' Component and ComponentSet)
+      if (own.documentationLinks || r.type === 'COMPONENT_SET') n.documentationLinks = own.documentationLinks || [];
       n.description = d; n.descriptionMarkdown = '';
       n.componentPropertyDefinitions = Object.fromEntries(Object.entries(r.componentPropertyDefinitions || {}).map(([k, e]) => [k, e.type === 'SLOT' ? { type: e.type, description: e.description || '', slotSettings: e.slotSettings, preferredValues: e.preferredValues || [] } : e]));
     }
@@ -322,7 +371,7 @@ export async function walkRest(asked) {
 export function picturesOf(doc) {
   const out = [];
   const paint = (p) => p.type === 'IMAGE'
-    ? { type: 'IMAGE', imageHash: p.imageRef, ...(p.scaleMode && { scaleMode: p.scaleMode }), ...(p.imageTransform && { imageTransform: p.imageTransform }), ...(p.scalingFactor != null && { scalingFactor: p.scalingFactor }), ...(p.rotation && { rotation: p.rotation }), ...(p.opacity != null && { opacity: p.opacity }), ...(p.visible === false && { visible: false }) }
+    ? { type: 'IMAGE', imageHash: p.imageRef, ...(p.scaleMode && { scaleMode: p.scaleMode === 'STRETCH' ? 'CROP' : p.scaleMode }), ...(p.imageTransform && { imageTransform: p.imageTransform }), ...(p.scalingFactor != null && { scalingFactor: p.scalingFactor }), ...(p.rotation && { rotation: p.rotation }), ...(p.opacity != null && { opacity: p.opacity }), ...(p.visible === false && { visible: false }) }
     : p.type === 'SOLID' && p.color ? { type: 'SOLID', color: { r: p.color.r, g: p.color.g, b: p.color.b }, opacity: p.opacity != null ? p.opacity : p.color.a != null ? p.color.a : 1, ...(p.visible === false && { visible: false }) } : null;
   const walk = (n, at, inside) => {
     const fills = Array.isArray(n.fills) ? n.fills : [];

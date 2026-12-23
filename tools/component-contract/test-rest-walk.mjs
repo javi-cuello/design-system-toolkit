@@ -15,7 +15,7 @@ const tokens = { collections: { Spacing: { modes: ['Default'], defaultMode: 'Def
   Colour: { modes: ['Light'], defaultMode: 'Light', keys: { 'Colour/Clear': 'kc', 'Colour/Ink': 'ki' }, values: { Light: { 'Colour/Clear': 'rgb(0 0 0 / 0)', 'Colour/Ink': '#111111' } }, alias: {} } } };
 const box = (id, name, extra = {}) => ({ id, name, type: 'COMPONENT', layoutMode: 'HORIZONTAL', paddingLeft: 8, paddingRight: 8, itemSpacing: 4, size: { x: 40, y: 20 }, relativeTransform: [[1, 0, 0], [0, 1, 0]], fills: [], strokes: [], effects: [],
   boundVariables: { paddingLeft: { type: 'VARIABLE_ALIAS', id: 'VariableID:k8/1:1' } }, children: [
-    { id: `${id}:t`, name: 'Label', type: 'TEXT', characters: 'Hi', size: { x: 10, y: 12 }, relativeTransform: [[1, 0, 8], [0, 1, 4]], fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, boundVariables: { color: { type: 'VARIABLE_ALIAS', id: 'VariableID:ki/2:2' } } }], style: { fontFamily: 'Inter', fontStyle: 'Medium', fontSize: 12, textAlignHorizontal: 'LEFT', lineHeightUnit: 'INTRINSIC_%', letterSpacing: 0 }, styles: { text: 'S:1' } }], ...extra });
+    { id: `${id}:t`, name: 'Label', type: 'TEXT', characters: 'Hi', size: { x: 10, y: 12 }, relativeTransform: [[1, 0, 8], [0, 1, 4]], fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, boundVariables: { color: { type: 'VARIABLE_ALIAS', id: 'VariableID:ki/2:2' } } }], style: { fontFamily: 'Inter', fontStyle: 'Medium', fontWeight: 500, fontSize: 12, textAlignHorizontal: 'LEFT', lineHeightUnit: 'INTRINSIC_%', letterSpacing: 0 }, styles: { text: 'S:1' } }], ...extra });
 const set = (children, defs = { Size: { type: 'VARIANT', defaultValue: 'sm', variantOptions: ['sm'] } }) => ({ id: '9:1', name: 'Tag', type: 'COMPONENT_SET', componentPropertyDefinitions: defs, size: { x: 40, y: 20 }, relativeTransform: [[1, 0, 0], [0, 1, 0]], fills: [], strokes: [], effects: [], children });
 const read = (doc, extra = {}) => walkRest({ doc, components: { '9:2': { key: 'ck', name: 'Size=sm' } }, componentSets: { '9:1': { key: 'sk', name: 'Tag' } }, styles: { 'S:1': { name: 'Label/xs', styleType: 'TEXT' } }, pageName: 'Tag', tokens, textDefaults: true, ...extra });
 
@@ -102,6 +102,47 @@ await why(set([box('9:2', 'Size=sm')]), /does not give \(TEXT\.textWrapStyle/, '
   ok('a text with list spacing whose lines REST types NONE reads listType NONE', ((await of(['NONE'])) || [])[1] === 'NONE');
   ok('…lines of two types read MIXED', ((await of(['NONE', 'UNORDERED'])) || [])[1] === 'MIXED');
   await why(spaced(null), /list formatting, which REST names in lineTypes/, 'a text with list spacing and no lineTypes is refused, never read as no list');
+}
+{ // each fact the walk reads since 0.145.0, from the REST field that states it (a value each), its absence as nothing recorded
+  const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const one = async (doc) => { const r = await read(doc); assert.ok(r.comp, JSON.stringify(r.unmeasured)); return r.comp; };
+  const layer = async (extra) => (await one(set([box('9:2', 'Size=sm', extra)]))).variants[0];
+  const words = async (style) => (await one(withText((x) => Object.assign(x.style, style)))).variants[0].children[0];
+  const kid = async (extra) => (await one(withKid({ id: '9:r', name: 'Edge', type: 'RECTANGLE', ...extra }))).variants[0].children[0];
+  const bare = await layer({}), text = await words({});
+  ok('a layer REST gives none of them for records none', !['targetAspectRatio', 'layoutGrids', 'overflowDirection', 'numberOfFixedChildren', 'reactions', 'blendMode', 'counterAxisAlignContent'].some((k) => k in bare) && !['hyperlink', 'openTypeFeatures', 'leadingTrim'].some((k) => k in text), [bare, text]);
+  ok('a locked ratio', eq((await layer({ preserveRatio: true, targetAspectRatio: { x: 32, y: 20 } })).targetAspectRatio, { x: 32, y: 20 }));
+  await why(set([box('9:2', 'Size=sm', { preserveRatio: true })]), /COMPONENT\.targetAspectRatio/, '…a layer locked with no ratio given is said unread');
+  const color = { r: 1, g: 0, b: 0, a: 0.1 }, all = { visible: true, color, alignment: 'MIN', gutterSize: 8, offset: 4, sectionSize: 10, count: 3 };
+  const grids = (await layer({ layoutGrids: [{ ...all, pattern: 'GRID', count: -1 }, { ...all, pattern: 'COLUMNS', alignment: 'STRETCH' }, { ...all, pattern: 'ROWS', alignment: 'CENTER' }] })).layoutGrids;
+  ok('layout grids keep the fields each kind has in the plugin', eq(grids.map((g) => [g.pattern, g.sectionSize, g.count, g.offset]), [['GRID', 10, undefined, undefined], ['COLUMNS', undefined, 3, 4], ['ROWS', 10, 3, undefined]]), grids);
+  await why(set([box('9:2', 'Size=sm', { layoutGrids: [{ ...all, pattern: 'COLUMNS', count: -1 }] })]), /layout grid's count/, '…a count that is no plain number is said, never guessed Auto');
+  ok('which way it scrolls, in the plugin\'s words', eq(await Promise.all(['HORIZONTAL_SCROLLING', 'VERTICAL_SCROLLING', 'HORIZONTAL_AND_VERTICAL_SCROLLING', 'NONE'].map(async (overflowDirection) => (await layer({ overflowDirection })).overflowDirection)), ['HORIZONTAL', 'VERTICAL', 'BOTH', undefined]));
+  await why(set([box('9:2', 'Size=sm', { overflowDirection: 'SIDEWAYS' })]), /COMPONENT\.overflowDirection/, '…a word not known is said unread');
+  const pinned = box('9:2', 'Size=sm'); pinned.children[0].scrollBehavior = 'FIXED';
+  ok('the layers that stay put are counted on their parent', (await one(set([pinned]))).variants[0].numberOfFixedChildren === 1);
+  ok('a prototype\'s reactions', eq((await layer({ interactions: [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'BACK' }] }] })).reactions, [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'BACK' }] }]));
+  await why(set([box('9:2', 'Size=sm', { interactions: [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'NODE', destinationId: '1:1', navigation: 'NAVIGATE', transition: { type: 'DISSOLVE', duration: 300, easing: { type: 'LINEAR' } } }] }] })]), /transition's duration/, '…a transition\'s duration, whose unit the plugin does not state, is said');
+  await why(set([box('9:2', 'Size=sm', { transitionNodeID: '1:1' })]), /COMPONENT\.reactions/, '…a layer that leads somewhere with no interactions given is said unread');
+  ok('a link, to an address or a layer', eq([(await words({ hyperlink: { type: 'URL', url: 'https://example.com/' } })).hyperlink, (await words({ hyperlink: { type: 'NODE', nodeID: '1:2' } })).hyperlink], [{ type: 'URL', value: 'https://example.com/' }, { type: 'NODE', value: '1:2' }]));
+  ok('OpenType features, by either spelling', eq([(await words({ opentypeFlags: { CALT: 0, TNUM: 1 } })).openTypeFeatures, (await words({ openTypeFlags: { ZERO: 1 } })).openTypeFeatures], [{ CALT: false, TNUM: true }, { ZERO: true }]));
+  await why(withText((x) => { x.style.opentypeFlags = { SALT: 2 }; }), /more than on or off/, '…one set to an alternate by number is said');
+  ok('a trim the answer names', (await words({ leadingTrim: 'CAP_HEIGHT' })).leadingTrim === 'CAP_HEIGHT');
+  await why(set([box('9:2', 'Size=sm')]), /TEXT\.leadingTrim/, '…and none named is said unread unless the caller says the drawing writes none', { textDefaults: false });
+  await why(withText((x) => { delete x.style.fontWeight; }), /TEXT\.fontWeight/, 'a text REST gives no weight for is said unread');
+  const seen = async (x, extra) => { const { figma } = restFigma({ doc: set([box('9:2', 'Size=sm')]), components: { '9:2': { key: 'ck', name: 'Size=sm', ...extra } }, componentSets: { '9:1': { key: 'sk', name: 'Tag', ...extra } }, pageName: 'Tag', tokens }); return (await figma.getNodeByIdAsync(x)).documentationLinks; };
+  const links = [{ uri: 'https://example.com/tag' }];
+  ok('documentation links, from the maps beside the nodes; a component\'s missing is unread, a set\'s is none', eq([await seen('9:1', { documentationLinks: links }), await seen('9:2', { documentationLinks: links }), await seen('9:1'), await seen('9:2')], [links, links, [], undefined]));
+  ok('a blend mode, NORMAL too, and passing through as nothing', (await layer({ blendMode: 'NORMAL' })).blendMode === 'NORMAL' && !('blendMode' in await layer({ blendMode: 'PASS_THROUGH' })));
+  ok('a mask\'s kind', (await kid({ isMask: true, maskType: 'LUMINANCE' })).maskType === 'LUMINANCE');
+  await why(withKid({ id: '9:r', name: 'Edge', type: 'RECTANGLE', isMask: true }), /RECTANGLE\.maskType/, '…a mask whose kind is not given is said unread');
+  const line = { strokes: [{ type: 'SOLID', blendMode: 'NORMAL', color: { r: 0, g: 0, b: 0, a: 1 }, boundVariables: { color: { type: 'VARIABLE_ALIAS', id: 'VariableID:ki/2:2' } } }], strokeWeight: 1 };
+  ok('a miter angle as the plugin\'s limit, its default as nothing', (await kid({ ...line, strokeMiterAngle: 11.478341102600098 })).strokeMiterLimit === 10 && !('strokeMiterLimit' in await kid(line)));
+  await why(withKid({ id: '9:r', name: 'Brush', type: 'VECTOR', ...line, fillGeometry: [], variableWidthPoints: [{ segment: 0, position: 0, width: 1 }] }), /VECTOR\.variableWidthStrokeProperties/, 'a stroke whose width varies is said unread');
+  const cropped = (await kid({ fills: [{ type: 'IMAGE', blendMode: 'NORMAL', scaleMode: 'STRETCH', imageRef: 'h', imageTransform: [[0.5, 0, 0], [0, 1, 0]] }] })).fills[0];
+  ok('an image REST calls stretched is the plugin\'s cropped, its transform kept', cropped.scaleMode === 'CROP' && eq(cropped.imageTransform, [[0.5, 0, 0], [0, 1, 0]]), cropped);
+  await why(withKid({ id: '9:r', name: 'Clip', type: 'RECTANGLE', fills: [{ type: 'VIDEO' }] }), /VIDEO paint/, 'a paint of a kind never compared is said');
+  await why(withKid({ id: '9:r', name: 'Pane', type: 'RECTANGLE', effects: [{ type: 'GLASS' }] }), /GLASS effect/, 'an effect of a kind never compared is said');
 }
 for (const [what, bound, re] of [['a bound corner radius REST names by a field not known', { rectangleCornerRadii: { WHAT: { type: 'VARIABLE_ALIAS', id: 'VariableID:k8/1:1' } } }, /bound corner radius/],
   ['a bound stroke weight REST names by a field not known', { individualStrokeWeights: { WHAT: { type: 'VARIABLE_ALIAS', id: 'VariableID:k8/1:1' } } }, /bound stroke weight/],
