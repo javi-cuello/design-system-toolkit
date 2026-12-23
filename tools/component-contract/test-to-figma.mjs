@@ -5624,7 +5624,9 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
 // (report 9ab420f0) a text's ranges take their library text styles back, by key, on every text that reads the words they
 // were recorded on, then their decoration; each style imported once, one missing said and never stood in for
 {
-  const { rangeStyles, rangeStylesSource } = await import('./to-figma.mjs');
+  const { rangeStylesSource } = await import('./to-figma.mjs');
+  // (as Figma runs it, by its source; the import's wait shortened)
+  const rangeStyles = (figma, wants, tokenFile) => new Function('figma', `return (async () => { ${rangeStylesSource(wants, tokenFile).replace('IMPORT_WAIT = 8000;', 'IMPORT_WAIT = 5;')} })();`)(figma);
   const log = [];
   const text = (id, characters, fonts = [{ family: 'Inter', style: 'Regular' }]) => ({ id, type: 'TEXT', removed: false, characters,
     getRangeAllFontNames: () => fonts,
@@ -5649,7 +5651,16 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   ok('…each said in the one shape, a row of `missing` each, its kind of the table (report a0fc2f41)', !!r.unstated && r.unstated.gaps.map((g) => g.why).join('|') === r.missing.join('|') && r.unstated.gaps.map((g) => g.kind).join() === 'unreached,refused,unreached' && r.unstated.gaps.every((g) => g.at), JSON.stringify(r));
   ok('…the ranges set are counted', r.applied === 4, JSON.stringify(r));
   ok('…a range outside the words is said, never clipped', (await rangeStyles(fake, [[words, [[20, 99, 'k-link', null]]]])).missing.some((m) => /20-99/.test(m)));
-  ok('…and its plugin source names nothing outside itself', (await new Function('figma', `return (async () => { ${rangeStylesSource([[words, [[9, 14, 'k-link', null]]]])} })();`)(fake)).applied === 2);
+  // an import that never settles held the whole draw
+  { const realSet = globalThis.setTimeout, realClear = globalThis.clearTimeout, open = new Set(), asked = [];
+    globalThis.setTimeout = (f, ms, ...a) => { const t = realSet((...x) => { open.delete(t); f(...x); }, ms, ...a); open.add(t); return t; }; globalThis.clearTimeout = (t) => { open.delete(t); realClear(t); };
+    const mute = { ...fake, importStyleByKeyAsync: (k) => { asked.push(k); return k === 'k-mute' || k === 'k-hidden' ? new Promise(() => {}) : fake.importStyleByKeyAsync(k); } };
+    const tokens = { collections: { R: { keys: { 'Label/size': 'v-h' }, hidden: ['Label/size'] } }, textStyles: [{ key: 'k-hidden', name: 'Label', bound: { fontSize: { key: 'v-h' } } }] };
+    let held, got, left; log.length = 0;
+    try { got = await Promise.race([rangeStyles(mute, [[words, [[0, 4, 'k-mute', 'UNDERLINE'], [5, 8, 'k-hidden', null], [9, 14, 'k-link', null]]]], tokens), new Promise((r) => { held = realSet(() => r({ held: true, missing: [] }), 500); })]); left = open.size; } finally { realClear(held); globalThis.setTimeout = realSet; globalThis.clearTimeout = realClear; }
+    ok('range styles: an import that never answers is said by its style once its wait is over, its ranges left as drawn, the rest drawn', !got.held && got.applied === 2 && got.missing.some((m) => /k-mute \(no answer/.test(m)) && !log.some((l) => / 0-4 /.test(l)), JSON.stringify(got));
+    ok('…a style that binds a variable hidden from publishing is never asked for, and said', !asked.includes('k-hidden') && got.missing.some((m) => /k-hidden \(binds a variable hidden from publishing/.test(m)) && !log.some((l) => / 5-8 /.test(l)), JSON.stringify({ asked, got }));
+    ok('…and no deadline is left running', left === 0, String(left)); }
 }
 
 // (2026-12-12, S2 NG-d, no-guess audit rows 4, 54, 55, 57, 58, 60 and the walk's 0.135.0 records: a walked contract is

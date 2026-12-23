@@ -5037,12 +5037,14 @@ export const reasonOf = (err) => String((err && err.message) || err).split('\n')
    [[words, [[start, end, styleKey, decoration]]]], each on every text of the current page that reads exactly those words,
    since a range is a place in them. Each style is imported by key once; one that does not import is said and its ranges
    left as drawn, never another style put in its place. The style first, then the decoration (null: as the style has it).
-   Each failure is said with Figma's reason. Runs in Figma (rangeStylesSource), so it names nothing outside itself but the
-   gap list written in with it. */
-export const rangeStyles = async (figma, wants) => {
+   Each failure is said with Figma's reason. An import is waited for as the drawing's is (IMPORT_WAIT), its silence said;
+   a style in `hidden` (hiddenStyleKeys) is never asked for, as the drawing's importStyle refuses it. Runs in Figma
+   (rangeStylesSource), so it names nothing outside itself but the gap list, the deadline and the wait written in with it. */
+export const rangeStyles = async (figma, wants, hidden) => {
   const missing = gapList(() => 'the page'), styles = new Map();
   for (const key of new Set(wants.flatMap(([, rs]) => rs.map((r) => r[2]).filter(Boolean)))) {
-    try { const st = await figma.importStyleByKeyAsync(key); if (st && st.type === 'TEXT') styles.set(key, st); else missing.say('unreached', `text style ${key} (not a text style: its ranges left as drawn)`); } catch (err) { missing.say('unreached', `text style ${key} (${reasonOf(err)}: its ranges left as drawn)`); }
+    if (hidden.includes(key)) { missing.say('unreached', `text style ${key} (binds a variable hidden from publishing, so its import never answers: its ranges left as drawn)`); continue; }
+    try { const late = {}, st = await __bounded(figma.importStyleByKeyAsync(key), IMPORT_WAIT, late); if (st === late) missing.say('unreached', `text style ${key} (no answer: its ranges left as drawn)`); else if (st && st.type === 'TEXT') styles.set(key, st); else missing.say('unreached', `text style ${key} (not a text style: its ranges left as drawn)`); } catch (err) { missing.say('unreached', `text style ${key} (${reasonOf(err)}: its ranges left as drawn)`); }
   }
   const texts = figma.currentPage.findAllWithCriteria({ types: ['TEXT'] });
   let applied = 0;
@@ -5065,8 +5067,10 @@ export const rangeStyles = async (figma, wants) => {
   }
   return { applied, missing: [...missing], unstated: missing.unstated() };
 };
-/* rangeStyles as a plugin runs it: the bridge or the cloud, by the route figma-route chooses (figma-standard rule 63). */
-export const rangeStylesSource = (wants) => `const reasonOf = ${reasonOf}; const GAP_KINDS = ${JSON.stringify(GAP_KINDS)}; const gapList = ${gapList.toString()}; return (${rangeStyles.toString()})(figma, ${JSON.stringify(wants)});`;
+/* rangeStyles as a plugin runs it: the bridge or the cloud, by the route figma-route chooses (figma-standard rule 63).
+   `tokenFile` the library's stored tokens, which say the styles the bridge must not import; none for the cloud, which
+   answers their import. */
+export const rangeStylesSource = (wants, tokenFile) => `${DEADLINES}\nconst reasonOf = ${reasonOf}; const IMPORT_WAIT = ${IMPORT_WAIT}; const GAP_KINDS = ${JSON.stringify(GAP_KINDS)}; const gapList = ${gapList.toString()}; return (${rangeStyles.toString()})(figma, ${JSON.stringify(wants)}, ${JSON.stringify(hiddenStyleKeys(tokenFile, wants.flatMap(([, rs]) => rs.map((r) => r[2]))))});`;
 
 /* The styles a layer uses, any kind of layer: its text style, effect, fill and stroke styles, a text's per run where
    they are mixed. One reading for both walks that look for them, the drawing's own-file scan (RUNTIME) and the library
