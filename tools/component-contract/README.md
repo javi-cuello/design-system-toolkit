@@ -37,6 +37,7 @@ node tools/component-contract/to-figma.mjs <contract> --verify --project <label>
 node tools/component-contract/to-figma.mjs <contract>… --lookup <keys file> --project <label> --into <scratch fileKey>
 # (a library not drawn into is looked up over REST, read-only, no plugin run in it: rest-lookup.mjs)
 node tools/component-contract/to-figma.mjs <contract> --patch <set id> --base <contract> --project <label> --into <scratch fileKey>   # the library itself only from the contract editor, once the person confirms the update
+node tools/component-contract/to-figma-tokens.mjs <tokens.json> --compare|--run --project <label> --into <scratch fileKey>   # a token file as variables: --compare says what a run would add and what the file holds otherwise, --run says it, then writes
 node tools/component-contract/looks.mjs --project <label> [components…] --out <dir>
 # --verify reads the drawn set over REST where it can (rest-read.mjs, the snapshot walk in rest-walk.mjs), proved by:
 node tools/component-contract/compare-rest-walk.mjs --projects <label,…> [--only <folder,…>]
@@ -123,6 +124,7 @@ It reads a project's stored specs and, for the code commands, its rendered code,
 | `from-code.mjs` | reads a contract back from code |
 | `read-cache.mjs` | keeps the self reading's page answers (`TOOLKIT_READ_CACHE=off` bypasses it) |
 | `to-figma.mjs` | draws a contract in Figma as a component set |
+| `to-figma-tokens.mjs` | draws a token file in Figma as variables, in the scratch file alone |
 | `cloud-draw.mjs`, `lend.mjs` | the cloud route, its `--broker`, and the bridge's imports |
 | `looks.mjs` | compares the drawn set with the library by pixels |
 | `geometry.mjs` | holds the drawn set's reading to the library's, layer by layer |
