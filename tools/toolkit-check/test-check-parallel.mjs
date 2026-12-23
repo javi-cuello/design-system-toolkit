@@ -175,6 +175,13 @@ fs.writeFileSync(${JSON.stringify(pidFile)}, String(c.pid)); setInterval(() => {
   const next = JSON.parse(fs.readFileSync(dur, 'utf8'));
   assert.ok(['a\tstart:b', 'b\tstart:a', 'c\t-', 'd\t-'].every((n) => Number.isFinite(next[`${n}\tok`]) && next[`${n}\tok`] !== was[`${n}\tok`]), 'each green step\'s time written back');
   assert.equal(next['e\t-\tfail'], 400.5, 'a red step keeps its last time');
+  // …and beside it the last few runs, each with the machine's load at its end, the oldest dropped; a red run is none
+  const { RECENT } = await import(pathToFileURL(SCHED).href);
+  assert.ok(next.recent['c\t-\tok'].length === 1 && next.recent['c\t-\tok'][0].ms === next['c\t-\tok'] && next.recent['c\t-\tok'][0].load > 0 && !next.recent['e\t-\tfail'], `a green run is kept with its load: ${JSON.stringify(next.recent)}`);
+  fs.writeFileSync(dur, JSON.stringify({ recent: { 'c\t-\tok': Array.from({ length: RECENT }, (_, i) => ({ ms: i + 0.5, load: 1 })), 'z\tgone': [{ ms: 1, load: 1 }] } }));
+  run([['-', 'c', '-', 'ok']], ['--durations', dur]);
+  const { recent } = JSON.parse(fs.readFileSync(dur, 'utf8'));
+  assert.ok(recent['c\t-\tok'].length === RECENT && recent['c\t-\tok'][0].ms === 1.5 && recent['z\tgone'].length === 1, `the oldest run is dropped, another step's are kept: ${JSON.stringify(recent)}`);
   // (a land's judged copies are a new folder each run: keyed as <run>, so the step keeps one time; a key naming one is dropped)
   const { keyOf } = await import(pathToFileURL(SCHED).href);
   const JD = path.join(tmp, 'judged'); process.env.TOOLKIT_JUDGED_DIR = JD;
@@ -184,7 +191,7 @@ fs.writeFileSync(${JSON.stringify(pidFile)}, String(c.pid)); setInterval(() => {
   fs.writeFileSync(dur2, JSON.stringify({ [`g\t${path.join(JD, 'frozen-9-zz', 'copies')}`]: 5.5, 'h\t-\tok': 7.5 }));
   run([['-', 'g', path.join(JD, 'frozen-2-cd', 'copies'), 'ok']], ['--durations', dur2], { TOOLKIT_JUDGED_DIR: JD });
   const kept = JSON.parse(fs.readFileSync(dur2, 'utf8'));
-  assert.deepEqual(Object.keys(kept).sort(), ['g\t<run>\tok', 'h\t-\tok'], `a run's folder keyed as <run>, the old run-bound key dropped: ${JSON.stringify(kept)}`);
+  assert.deepEqual(Object.keys(kept).filter((k) => k !== 'recent').sort(), ['g\t<run>\tok', 'h\t-\tok'], `a run's folder keyed as <run>, the old run-bound key dropped: ${JSON.stringify(kept)}`);
 }
 
 {

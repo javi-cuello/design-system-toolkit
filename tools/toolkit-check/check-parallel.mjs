@@ -16,7 +16,7 @@
  *
  * Of the steps that may start, the longest by its last run starts first (--durations: a JSON file of each step's last
  * milliseconds, keyed by its fields, rewritten at the end; a step never timed counts as longest, so it is learnt at
- * once): a long step started last holds the whole run past the floor (2026-12-04: holds of 11–24 min against a 381 s
+ * once; under `recent`, each step's last few green runs with the machine's load, for step-times.mjs): a long step started last holds the whole run past the floor (2026-12-04: holds of 11–24 min against a 381 s
  * floor, the first fitting step started, not the longest). Without the file, the list's order, as before.
  * Each step's stdout and stderr are kept apart, as a serial run keeps them, and printed whole, in list order, once it
  * and every step before it ended, so the output reads as a serial run's. At the end <dir>/failed, <dir>/skipped and
@@ -81,6 +81,7 @@ export function pick(pending, ok, last) {
   }
   return best;
 }
+export const RECENT = 5; // chosen (2026-12-23): how many green runs of a step are kept, a few lands' worth, so that its times under several loads are seen
 const alive = new Set(); // process groups of the steps running now, killed with the scheduler
 const killGroup = (pid) => { try { process.kill(-pid, 'SIGKILL'); } catch { /* gone already */ } };
 const fmt = (ms) => (ms < 120000 ? `${Math.round(ms / 100) / 10} s` : `${Math.round(ms / 6000) / 10} min`);
@@ -140,7 +141,7 @@ export function schedule({ steps, workers, limits, state, runner, last = null, c
             const rf = process.env.TOOLKIT_CHECK_RERUN_FILE; // the step died before it could note itself
             if (rf) try { fs.appendFileSync(rf, s.fields.join('\t') + '\n'); } catch { /* the re-run is a courtesy */ }
           } else if (code !== 0 && !failed) failed = `step ${s.i + 1} (${s.fields.join(' ')}) ended with exit ${code} and no result\n`;
-          done[s.i] = { out, err, failed, skipped: read('.skipped'), warned: read('.warned'), ms: killed !== null ? null : Number((process.hrtime.bigint() - t0) / 1000000n) };
+          done[s.i] = { out, err, failed, skipped: read('.skipped'), warned: read('.warned'), ms: killed !== null ? null : Number((process.hrtime.bigint() - t0) / 1000000n), load: Math.round(os.loadavg()[0] / os.cpus().length * 100) / 100 };
           flush();
           if (printed === steps.length) resolve(done); else pump();
         };
@@ -165,7 +166,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   if (o.durations) {
     let now = {}; try { now = JSON.parse(fs.readFileSync(o.durations, 'utf8')); } catch { /* none yet */ }
     const next = Object.fromEntries(Object.entries(now && typeof now === 'object' && !Array.isArray(now) ? now : {}).filter(([k]) => !runBound(k)));
-    done.forEach((d, i) => { if (Number.isFinite(d.ms) && !d.failed && !d.skipped) next[keyOf(steps[i])] = d.ms; });
+    next.recent = { ...next.recent };
+    done.forEach((d, i) => {
+      if (!Number.isFinite(d.ms) || d.failed || d.skipped) return;
+      const key = keyOf(steps[i]);
+      next[key] = d.ms;
+      next.recent[key] = [...(next.recent[key] || []), { ms: d.ms, load: d.load }].slice(-RECENT);
+    });
     try { const tmp = `${o.durations}.${process.pid}.tmp`; fs.writeFileSync(tmp, JSON.stringify(next)); fs.renameSync(tmp, o.durations); } catch { /* the order is a courtesy */ }
   }
   fs.writeFileSync(path.join(o.state, 'failed'), done.map((d) => d.failed).join(''));

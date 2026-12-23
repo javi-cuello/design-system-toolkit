@@ -5,7 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { timed, slower, nameOf, RECORD } from './step-times.mjs';
+import { timed, slower, spreads, nameOf, RECORD } from './step-times.mjs';
+import { RECENT } from './check-parallel.mjs';
 
 let n = 0;
 const ok = (name, is, why = '') => { assert.ok(is, `${name}${why ? `: ${why}` : ''}`); n++; };
@@ -15,6 +16,11 @@ const one = (ms) => new Map([['s_a', ms]]);
 ok('at the margin is not over it', bad(one(200), { steps: { s_a: 100 } }) === '');
 ok('one past it is', bad(one(201), { steps: { s_a: 100 } }) === 's_a');
 ok('the margin is the record\'s own', bad(one(120), { margin: 0.1, steps: { s_a: 100 } }) === 's_a');
+ok('a step with its own spread is held to that, not the margin', bad(one(131), { spread: { s_a: 0.3 }, steps: { s_a: 100 } }) === 's_a' && bad(one(130), { spread: { s_a: 0.3 }, steps: { s_a: 100 } }) === '');
+const runsOf = (...r) => { while (r.length < RECENT) r.push(r.at(-1)); return { recent: { s_a: r.map(([ms, load]) => ({ ms, load })) } }; };
+ok('a spread is how much longer a run took under a higher load', spreads(runsOf([100, 0.5], [150, 2])).get('s_a') === 0.5);
+ok('a longer run at the same load, or a lower one, is the step and widens nothing', spreads(runsOf([100, 1], [300, 1], [400, 0.5])).get('s_a') === 0);
+ok('too few runs give no spread', !spreads({ recent: { s_a: [{ ms: 1, load: 1 }] } }).has('s_a') && spreads({}).size === 0);
 ok('a step never recorded is bad', bad(one(1), { steps: {} }) === 's_a');
 ok('a recorded step not yet timed waits for its first run', bad(new Map([['s_a', null], ['s_b', 1]]), { steps: { s_a: 100, s_b: 1 } }) === '');
 ok('…but where nothing is timed, all are bad', bad(one(null), { steps: { s_a: 100 } }) === 's_a');
@@ -40,6 +46,10 @@ try {
   fs.writeFileSync(kept, '{"s_a":50,"s_b":6}');
   run('--record');
   ok('--record adds and drops, and moves no time', JSON.stringify(JSON.parse(fs.readFileSync(path.join(root, RECORD))).steps) === '{"s_a":10,"s_b":6}');
+  fs.writeFileSync(kept, JSON.stringify({ s_a: 50, s_b: 6, ...runsOf([10, 1], [12, 2]) })); run('--record');
+  const spread = () => JSON.stringify(JSON.parse(fs.readFileSync(path.join(root, RECORD))).spread), first = spread();
+  fs.writeFileSync(kept, JSON.stringify({ s_a: 50, s_b: 6, ...runsOf([10, 1], [90, 2]) })); run('--record');
+  ok('--record takes a spread once, and a later slower run never widens it', first === '{"s_a":0.2}' && spread() === first, `${first} ${spread()}`);
   ok('the slower step alone is counted, the same twice', run('--count').stdout === '1 of 2\n' && run('--count').stdout === '1 of 2\n');
 } finally { fs.rmSync(root, { recursive: true, force: true }); }
 console.log(`${n} passed`);

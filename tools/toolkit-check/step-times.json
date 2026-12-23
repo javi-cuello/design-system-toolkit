@@ -1,7 +1,8 @@
 {
- "why": "Each step's milliseconds at its last green run when it was recorded, and the share over it a later run may take. The margin is chosen, not measured: a step's time is taken beside others on a machine whose load is not kept, so up to twice the recorded time says nothing of the step. A time is moved here only with the date and what made the step longer, in `moved`.",
+ "why": "Each step's milliseconds at its last green run when it was recorded, and the share over it a later run may take. The margin is chosen, not measured, and holds only for a step with no `spread`: that is measured, the most one of the step's kept runs took over another under a lower load, taken once by --record when the scheduler has kept enough runs. A time is moved here only with the date and what made the step longer, in `moved`.",
  "margin": 1,
  "moved": {},
+ "spread": {},
  "steps": {
   "s_audit_rows": 113,
   "s_breaking_rows": 143,
