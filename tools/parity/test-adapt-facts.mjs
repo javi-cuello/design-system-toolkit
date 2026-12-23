@@ -4,8 +4,8 @@
 // The facts the walk records since it reads the whole design (paint objects, several strokes, an effect's bound numbers,
 // scrolling, isolation), each as the adapter reads it: a comparison where CSS states the same thing, said where it cannot.
 import assert from 'node:assert/strict';
-import { adapt, plan, SPEC_KEYS } from './adapt.mjs';
-import { cssSaid, CSS_ONLY, UNREAD, ASKED, pageOnlyLines } from './page-only.mjs';
+import { adapt, plan, SPEC_KEYS, unstated } from './adapt.mjs';
+import { cssSaid, CSS_ONLY, UNREAD, ASKED, pageOnlyLines, tokenRows } from './page-only.mjs';
 import { partNames } from './part-names.mjs';
 import { judge as judgeRoles, blocks } from './ax.mjs';
 import { diff } from './diff.mjs';
@@ -166,7 +166,14 @@ ok('a centred layer half a pixel off its centre matches, two pixels off differs'
   return at(110.5) === 'match' && at(112) === 'differs';
 })());
 ok('a layer pinned inside a stroked parent is said', among({ strokes: ['#ff0000'] }, [{ name: 'K', constraints: 'MAX/MIN' }], 'K').assertions.some((a) => a.kind === 'unresolved' && a.prop === '-pin-h' && /stroke/.test(a.from)));
-ok('a prototype\'s reactions are said unread, and so is a shader', said({ reactions: [{ trigger: {}, actions: [] }] }, '-reactions', /unread/) && said({ fills: [{ type: 'SHADER' }] }, 'background-color', /SHADER/));
+ok('a prototype\'s reactions are one line said once, never a failing row', (() => {
+  const reactions = [{ trigger: {}, actions: [] }], kid = (name, o) => ({ name, type: 'FRAME', w: 10, h: 10, sizing: 'FIXED/FIXED', ...o });
+  const docs = adapt({ ...kid('F'), reactions, children: [kid('A', { reactions }), kid('B', { reactions: [] })] }, { layers: { $root: '.r', A: '.a', B: '.b' } }, { snapshot: SNAPSHOT, tier: 'Dark' });
+  const rows = docs.flatMap((d) => tokenRows(d.tokens || [])), lines = pageOnlyLines(rows.map((r) => ({ ...r, target: 't' }))).filter((l) => /reaction/.test(l));
+  return !docs.some((d) => d.assertions.some((a) => /reaction/.test(a.prop + a.from))) && rows.length === 2 && rows.every((r) => r.unseen) && lines.length === 1 && /: A, F$/.test(lines[0])
+    && JSON.stringify(unstated(docs, null).gaps.filter((g) => g.kind === 'reactions').map((g) => g.at)) === '["$root","A"]' && Object.keys(plan(docs).layers).length === 3;
+})());
+ok('a shader is said', said({ fills: [{ type: 'SHADER' }] }, 'background-color', /SHADER/));
 // https://developers.figma.com/docs/plugins/api/VariableBindableTextField/: fontStyle, the face by its name
 ok('a face bound by its name is its weight and its slant; a name that says no weight is said, never 400', (() => {
   const at = (name) => adapt({ ...T({ textStyle: 'S' }), sizing: 'HUG/HUG' }, { layers: { $root: '.r' } }, { snapshot: { ...SNAPSHOT, collections: { c: { modes: ['Dark'], values: { Dark: { Face: name } } } }, textStyles: [{ name: 'S', family: 'A', size: 10, weight: 400, bound: { fontStyle: { name: 'Face' } } }] }, tier: 'Dark' })[0].assertions, of = (n, p) => at(n).find((a) => a.prop === p);

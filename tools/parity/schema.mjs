@@ -659,7 +659,7 @@ export const PROPS = new Set([
   'text-decoration-skip-ink', 'text-indent', 'text-box-trim', 'text-box-edge', 'font-feature-settings',
   '-stacking', '-clipped', '-present', '-ring-width', '-ring-offset', '-ring-color', '-ring-radius', '-ring-drawn', '-inner-ring-width', '-inner-ring-color', '-inner-ring-drawn', '-rings', '-stroke',
   '-max-lines', '-truncate', '-text', '-x', '-y', '-children', '-flip', '-isolated', '-image-fit', '-scrolls', '-wrap-style',
-  '-masked', '-scale', 'hanging-punctuation', '-paragraph-gap', '-item-gap', '-item-position', '-on-top', '-pin-h', '-pin-v', '-reactions', 'font-style', 'position',
+  '-masked', '-scale', 'hanging-punctuation', '-paragraph-gap', '-item-gap', '-item-position', '-on-top', '-pin-h', '-pin-v', 'font-style', 'position',
 ]);
 
 /*

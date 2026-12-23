@@ -165,6 +165,7 @@ export function libraryIndex(library) {
 export function unstated(docs, library) {
   const ix = libraryIndex(library), gaps = [], assisted = {};
   for (const d of docs) for (const a of d.assertions) if (a.kind === 'unresolved') gaps.push({ at: d.layer, kind: a.prop, why: `${a.from} does not resolve` });
+  for (const d of docs) if ((d.tokens || []).some((t) => t.reactions)) gaps.push({ at: d.layer, kind: 'reactions', why: 'a prototype\'s reactions, which no CSS states' });
   if (!ix) return { gaps, assisted };
   for (const at of ix.elsewhere) gaps.push({ at, kind: 'library', why: 'the stored spec of the name has another key' });
   for (const at of ix.ambiguous) gaps.push({ at, kind: 'library', why: 'two stored specs carry the key' });
@@ -981,7 +982,6 @@ export function assertionsFor(at, ctx) {
   // how the layer stays while its frame scrolls, by the word Figma's REST gives it (HasFramePropertiesTrait scrollBehavior)
   if (node.scrollBehavior === 'FIXED') add('text', 'position', 'fixed', 'the layer stays put while its frame scrolls');
   if (node.scrollBehavior === 'STICKY_SCROLLS') add('text', 'position', 'sticky', 'the layer sticks while its frame scrolls');
-  if (node.reactions && node.reactions.length) out.push({ kind: 'unresolved', prop: '-reactions', expected: null, from: 'a prototype\'s reactions, which no CSS holds: unread; it' });
   // ---- what its parent says of it beside its siblings ----------------------------------
   const kin = (parent && parent.children) || [], place = kin.indexOf(node);
   // Figma's mask cuts the siblings after it, up to the next mask
@@ -1188,6 +1188,9 @@ function tokensOf(ctx) {
   return out;
 }
 
+/* A layer's prototype reactions: no CSS states one, so page-only.mjs says them once, and no row is judged. */
+const reactionsOf = (node, layer) => (node.reactions && node.reactions.length ? [{ name: layer === '$root' ? node.name : layer, reactions: true }] : []);
+
 /** Walk a mapping of exact layer path → selector into expectation documents. */
 export function adapt(tree, mapping, ctx) {
   PROP_TYPES = ctx.library || null;
@@ -1236,7 +1239,8 @@ export function adapt(tree, mapping, ctx) {
     // (a fill the design holds switched off, the walk's hiddenFills, is told from none: page-only.mjs says which)
     const off = (found.node.hiddenFills || []).map(({ paint }) => (typeof paint === 'string' ? paint : paint.color || paint.type)).join(', ');
     const unpainted = !ring && !(found.node.fills || []).length && !found.node.fillStyle && (off ? { hidden: off } : true);
-    docs.push({ layer, selector, status: 'measure', assertions: ring ? ringAssertions(at, full) : assertionsFor(at, full), ...(unpainted && { unpainted }), ...(ctx.names && ctx.names.has(layer) && { named: ctx.names.get(layer) }), ...(layer === '$root' && tokens.length && { tokens }) });
+    const asked = [...(layer === '$root' ? tokens : []), ...reactionsOf(found.node, layer)];
+    docs.push({ layer, selector, status: 'measure', assertions: ring ? ringAssertions(at, full) : assertionsFor(at, full), ...(unpainted && { unpainted }), ...(ctx.names && ctx.names.has(layer) && { named: ctx.names.get(layer) }), ...(asked.length && { tokens: asked }) });
   }
   // A focused component draws as many outlines as Figma draws rings, at most:
   // a placed part ringing itself beside its holder is a second ring, and its
@@ -1300,7 +1304,7 @@ export function unreadRules(trees, snapshot) {
       carriers.get(k).push({ at: { ...e, layer }, ctx });
     }
   }
-  const show = (at, ctx) => JSON.stringify(assertionsFor(at, { ...ctx, copy: [at.layer] }));
+  const show = (at, ctx) => JSON.stringify([assertionsFor(at, { ...ctx, copy: [at.layer] }), reactionsOf(at.node, at.layer)]);
   const unread = [];
   for (const [key, d] of Object.entries(SPEC_KEYS)) {
     if (!d.rule || THROUGH_PARENT.has(key) || !carriers.has(key)) continue;

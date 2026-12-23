@@ -9,7 +9,7 @@
  *   ASKED              the properties the probe reads for it, in CSS's names; one that starts `=` is the computed value
  *                      (CSS Typed OM), where getComputedStyle hands back the used length: `50%`, `auto`, `min-content`
  *   heldBy(values, asserted, { unpainted })   → [{ id, prop, value, why }]
- *   tokenRows(tokens, values)                 the design's code names, times and easings against the page's custom properties
+ *   tokenRows(tokens, values)                 the design's code names, times and easings against the page's custom properties, and its reactions
  *   pageOnlyLines(rows)                       the run's own lines: each fact once, with the layers that hold it, then what
  *                                             no reading sees (UNSEEN, and each row marked `unseen`)
  */
@@ -118,6 +118,7 @@ export function tokenRows(tokens, values = {}) {
   const out = [];
   for (const t of tokens) {
     const at = [t.web, t.exported].find((p) => p && values[p]), unseen = (actual, detail) => out.push({ token: t.name, unseen: true, actual, detail });
+    if (t.reactions) { unseen('a prototype\'s reactions', 'no CSS states one, and what the page does when a layer is clicked or hovered is not read'); continue; }
     if (t.syntax) {
       const said = 'a variable\'s code syntax (WEB)';
       if (!t.web) unseen(said, 'it names no custom property, the one name a page can be asked for');
