@@ -1,0 +1,83 @@
+#!/usr/bin/env node
+/*
+ * Which ways into a Figma file refuse a production library (toolkit-standard §D 0 I2).
+ *
+ *   node tools/toolkit-check/figma-doors.mjs --count [--root <dir>] [--items]
+ *
+ * A door is a file whose code can change a Figma file: it names the bridge's /exec route or Figma's use_figma tool, it
+ * calls one of the functions that carry code there (CARRIERS), or it is a plugin's main file, which its manifest lets
+ * write in whatever file is open. A door that only reads is one too: what it sends is code, and neither the bridge nor
+ * use_figma tells a read from a write, so only asking what the file is refuses a library.
+ * It is shut where both hold: its own code calls a refusal of the round trip's owner of that question
+ * (tools/component-contract/draw-target.mjs, every export of it named …Refusal), and a tracked test reaches that file by
+ * name on a line that expects a refusal. It is covered where all it sends goes through files that are shut (/exec is
+ * the bridge's service, SERVES), so one refusal where the code passes closes every caller. Every other door is bad.
+ * What it does not open: a session calling a Figma tool itself, past every script here, and the skills' text and Python
+ * that give it code to paste; whether the refusal comes before the first write; and which of the doors a test's helper
+ * started, where one helper names two. A script whose own code only reads is bad here too, for the reason above.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { code } from './strip.mjs';
+import { exportsOf } from './unused-exports.mjs';
+import { counting, countRoot, sayCount } from '../shared/count.mjs';
+
+const REFUSALS = 'tools/component-contract/draw-target.mjs';
+const CARRIERS = { 'tools/figma-audit/services.mjs': ['figmaExec', 'figmaBatches'], 'tools/component-contract/cloud-draw.mjs': ['cloudExec'] };
+const SERVES = 'tools/figma-audit/server.mjs';
+const isTest = (f) => /(?:^|\/)(?:tests?|fixtures)\/|(?:^|\/)test-[^/]*$/.test(f);
+const word = (names) => new RegExp(`(?<![\\w$])(?:${[...names].map((n) => n.replace(/\$/g, '\\$')).join('|')})(?![\\w$])`);
+
+/* Whether a test's text expects the script at `file` to refuse: one statement both reaching it and naming a refusal. It
+   is reached by its file name, with the folder beside it where `alike` says another script has that name, or by a name
+   set from one that does: `const LOOKS = join(HERE, 'looks.mjs')`, `looks = (a) => run(a, LOOKS)`. */
+export function expectsRefusal(test, file, alike = false) {
+  const esc = (t) => t.replace(/[.]/g, '\\.'), folder = path.basename(path.dirname(file));
+  const named = new RegExp(`${alike ? `['"\`/]${esc(folder)}(?:/|['"\`],\\s*['"\`])` : `['"\`/]`}${esc(path.basename(file))}['"\`]`);
+  if (!named.test(test)) return false;
+  const found = new Set(), says = (t) => named.test(t) || (found.size > 0 && word(found).test(t));
+  const lines = test.split('\n');
+  // (each name a line sets, up to the next one it sets: `const A = x, B = y` is two)
+  const sets = lines.filter((l) => /\b(?:const|let|function)\s/.test(l)).flatMap((l) => { const at = [...l.matchAll(/(?:\b(?:const|let)\s+|,\s*)([\w$]+)\s*=(?![=>])|\bfunction\s+([\w$]+)/g)]; return at.map((m, i) => [m[1] || m[2], l.slice(m.index + m[0].length, at[i + 1]?.index)]); });
+  for (let more = true; more;) { more = false; for (const [n, v] of sets) if (!found.has(n) && says(v)) { found.add(n); more = true; } }
+  return lines.flatMap((l) => l.split(/;\s/)).some((t) => says(t) && /\brefused\b/.test(t) && !/\b(?:const|let|function)\s|doesNotMatch/.test(t));
+}
+/* Every door of the tree: { file, what, bad } */
+export function doors(root) {
+  const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+  const all = execFileSync('git', ['-C', root, 'ls-files', '-z'], { encoding: 'utf8', maxBuffer: 1 << 28 }).split('\0').filter((f) => f && fs.existsSync(path.join(root, f)));
+  const refusals = fs.existsSync(path.join(root, REFUSALS)) ? [...exportsOf(read(REFUSALS)).keys()].filter((n) => n.endsWith('Refusal')) : [];
+  if (!refusals.length) throw new Error(`figma-doors: ${REFUSALS} exports no refusal`);
+  const carriers = [], from = {};
+  for (const [f, names] of Object.entries(CARRIERS)) {
+    const has = exportsOf(read(f));
+    for (const n of names) if (has.has(n)) { carriers.push(n); from[n] = f; } else throw new Error(`figma-doors: ${f} no longer exports ${n}: name what carries code to Figma now`);
+  }
+  const mains = new Set(all.filter((f) => /^plugins\/[^/]+\/manifest\.json$/.test(f)).map((f) => path.join(path.dirname(f), JSON.parse(read(f)).main || '')));
+  const calls = new RegExp(`${word(carriers).source}\\s*\\(`), asks = new RegExp(`${word(refusals).source}\\s*\\(`);
+  const tests = all.filter((f) => isTest(f) && /\.(?:mjs|js|cjs)$/.test(f)).map((f) => code(read(f)));
+  const items = [], bases = all.map((f) => path.basename(f));
+  for (const f of all.filter((x) => /\.(?:mjs|js|cjs)$/.test(x) && !isTest(x))) {
+    const src = read(f), plugin = mains.has(f);
+    if (!plugin && !/\/exec|use_figma/.test(src) && !word(carriers).test(src)) continue;
+    const c = code(src);
+    if (!plugin && !/['"`]\/exec['"`]|\buse_figma\b/.test(c) && !calls.test(code(src, { blank: true }))) continue;
+    items.push({ file: f, what: plugin ? 'a plugin' : 'code sent', bad: Number(!(asks.test(code(src, { blank: true })) && tests.some((t) => expectsRefusal(t, f, bases.filter((x) => x === path.basename(f)).length > 1)))) });
+  }
+  if (!items.length) throw new Error('figma-doors: no way into Figma read');
+  const open = new Set(items.filter((i) => i.bad).map((i) => i.file));
+  // (what a door sends through: null is Figma itself, which nothing here can shut)
+  const through = (f) => { const c = code(read(f)), called = code(read(f), { blank: true }); return [...(/\buse_figma\b/.test(c) ? [null] : []), ...(/['"`]\/exec['"`]/.test(c) ? [f === SERVES ? null : SERVES] : []), ...carriers.filter((n) => from[n] !== f && new RegExp(`${word([n]).source}\\s*\\(`).test(called)).map((n) => from[n])]; };
+  for (let more = true; more;) {
+    more = false;
+    for (const i of items) if (i.bad && i.what !== 'a plugin') { const to = through(i.file); if (to.length && to.every((x) => x && !open.has(x))) { i.bad = 0; open.delete(i.file); more = true; } }
+  }
+  return items;
+}
+
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  if (!counting()) { console.error('usage: figma-doors.mjs --count [--root <dir>] [--items]'); process.exit(2); }
+  sayCount(doors(countRoot(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..'))));
+}
