@@ -182,7 +182,8 @@ const setSource = (where, libKey, source) => projects.setLibrary(where.doc, libK
 const lib = (where) => { const { libKey } = libraryOf(where.label); const l = libKey && projects.auditContext(where.doc).libraries[libKey]; return (l && l.source) || ''; };
 
 /* Into contract mode: each component's contract as it is becomes its official file, and the setting says so. Back to
-   figma mode: refused while Figma is behind on anything, unless confirmed, since the official files are then dropped. */
+   figma mode: refused while Figma is behind on anything, unless confirmed, since the official files are then dropped
+   (`asks`: this refusal alone is lifted by confirming, the guard's never). */
 export function switchTo(label, to, { confirm = false } = {}) {
   const where = projects.layout(null, label);
   if (where.error) throw new Error(where.error);
@@ -209,7 +210,7 @@ export function switchTo(label, to, { confirm = false } = {}) {
   if (o.source !== 'contract') return { said: `${label} already takes Figma as its source.` };
   const lost = o.held ? behind(where) : [];
   if (!lost.length || confirm) { const no = guard(); if (no) return { refused: true, said: no }; }
-  if (lost.length && !confirm) return { refused: true, said: `Figma is behind on ${lost.length} component(s); switching back drops the official contracts, and with them:\n${lost.map(figmaBrief).join('\n')}\nRun again with --confirm to switch anyway.` };
+  if (lost.length && !confirm) return { refused: true, asks: true, said: `Figma is behind on ${lost.length} component(s); switching back drops the official contracts, and with them:\n${lost.map(figmaBrief).join('\n')}\nRun again with --confirm to switch anyway.` };
   fs.rmSync(o.dir, { recursive: true, force: true });
   setSource(where, libKey, 'figma');
   return { said: `${label} takes Figma as its source again${lost.length ? `; ${lost.length} difference(s) dropped` : ''}.` };

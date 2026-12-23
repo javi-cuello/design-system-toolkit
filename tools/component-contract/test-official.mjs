@@ -77,7 +77,7 @@ try {
   ok('what Figma no longer has is said in one order, whatever order the disk lists the files in', straight === 'Avatar,Chip' && turned === straight);
 
   const refused = switchTo('acme', 'figma');
-  ok('switching back is refused while Figma is behind, naming what would be lost', refused.refused && /Badge/.test(refused.said) && fs.existsSync(o.dir));
+  ok('switching back is refused while Figma is behind, naming what would be lost', refused.refused && refused.asks && /Badge/.test(refused.said) && fs.existsSync(o.dir));
   switchTo('acme', 'figma', { confirm: true });
   ok('confirmed, it drops the official files and records Figma as the source', !fs.existsSync(o.dir) && /"source": "figma"/.test(fs.readFileSync(doc, 'utf8')) && officials(where()).source === 'figma');
 

@@ -614,23 +614,24 @@ const EXIT = {
  * of which a first snapshot's refusal prints; a copy's key alone, which then stands for both) and an empty audit-settings entry for
  * it, so a project made from the contract editor runs every tool as any other does. Refuses a label that has a home
  * or names the toolkit's own folder, a file another project claims, and, while a project's routing cannot be read,
- * everything (snapshot-standard rule 9: it may claim the file).
+ * everything (snapshot-standard rule 9: it may claim the file). A refusal about one of the values given names it (`field`:
+ * project, library or id), so a form can say it there.
  */
 function create(label, { library, id, toolkit = null } = {}) {
-  if (!/^[a-z0-9][a-z0-9-]*$/.test(label || '')) return { error: 'A project label is lower case, digits and hyphens: acme, design-system.' };
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(label || '')) return { field: 'project', error: 'A project label is lower case, digits and hyphens: acme, design-system.' };
   // by the folder on disk, so a root typed in another case, or through a link, is still the toolkit's
-  if (require('../shared/real-path.mjs').samePath(path.join(root(), label), MAIN)) return { error: `${label} is the toolkit's own folder.` };
-  if (!/^[A-Za-z0-9]{10,64}$/.test(library || '')) return { error: "That is not a Figma file key: copy the library's address (figma.com/design/<key>/…)." };
+  if (require('../shared/real-path.mjs').samePath(path.join(root(), label), MAIN)) return { field: 'project', error: `${label} is the toolkit's own folder.` };
+  if (!/^[A-Za-z0-9]{10,64}$/.test(library || '')) return { field: 'library', error: "That is not a Figma file key: copy the library's address (figma.com/design/<key>/…)." };
   // a copy's refusal prints its key alone, the id it carries being its original's: the key then serves as both
   id = id || library;
-  if (!/^[\w:-]{1,80}$/.test(id)) return { error: "That is not a file id: snapshot the library once, and the refusal prints it beside the key." };
+  if (!/^[\w:-]{1,80}$/.test(id)) return { field: 'id', error: "That is not a file id: snapshot the library once, and the refusal prints it beside the key." };
   const home = homeOf(label), doc = path.join(home, CONTEXT);
   // a repo already holding design systems in subfolders: a document at its top would hide them from discovery
-  if (homes().some((h) => h.repo === label)) return { error: `${label} holds design systems in figma-design-system/<system>/: create each as ${label}-<system> in its own folder.` };
+  if (homes().some((h) => h.repo === label)) return { field: 'project', error: `${label} holds design systems in figma-design-system/<system>/: create each as ${label}-<system> in its own folder.` };
   const all = projects();
   if (all.errors.length) return { error: `A project's routing cannot be read, so whether it claims this file is unknown:\n${all.errors.join('\n')}` };
   const claim = all.list.find((p) => KINDS.some((k) => namesOf(p.files[k]).some((n) => n === library || n === id)));
-  if (claim) return { error: `${claim.name} already claims this file` };
+  if (claim) return { field: KINDS.some((k) => namesOf(claim.files[k]).includes(library)) ? 'library' : 'id', error: `${claim.name} already claims this file` };
   // a label the toolkit's own files already use would turn its no-project-named check red for every session's land
   // (project separation PS1, 2026-12-14): matched as project-names.sh matches, joined and five letters or more
   // anywhere, shorter only as a word
@@ -638,7 +639,7 @@ function create(label, { library, id, toolkit = null } = {}) {
   const tmp = realOf(os.tmpdir()), scratchRoot = ((r) => r === tmp || r.startsWith(tmp + path.sep))(realOf(root()));
   const word = label.replace(/-/g, ''), against = toolkit || (scratchRoot ? null : TOOLKIT);
   const used = !against ? { status: 1 } : require('child_process').spawnSync('git', ['-C', against, 'grep', '-qi', ...(word.length >= 5 ? ['-F', word] : ['-w', '-F', word]), '--', '.'], { stdio: 'ignore' });
-  if (used.status === 0) return { error: `${label} is a word the toolkit's own files use, so its no-project-named check would refuse every change: choose a label of its own (the project's name, say).` };
+  if (used.status === 0) return { field: 'project', error: `${label} is a word the toolkit's own files use, so its no-project-named check would refuse every change: choose a label of its own (the project's name, say).` };
   // a new project's home is a real project's tree: refused from a toolkit branch (shared/trial.cjs), after every check above
   const no = require('../shared/trial.cjs').projectWriteRefusal(home, { newProject: true });
   if (no) return { error: no, refused: true };
@@ -647,7 +648,7 @@ function create(label, { library, id, toolkit = null } = {}) {
   // never over a document there, though another process made it a moment ago
   try { fs.writeFileSync(doc, `# ${label}\n\nThis project's context document, made by the contract editor: its library and the settings the editor keeps.\n\n`
     + block('snapshot-routing', { files: { library: { key: library, id, roles: ['components', 'tokens'] } } }) + '\n' + block('audit-settings', { libraries: { [library]: {} } }), { flag: 'wx' }); }
-  catch (e) { if (e.code === 'EEXIST') return { error: `${label} has a home already, at ${home}` }; throw e; }
+  catch (e) { if (e.code === 'EEXIST') return { field: 'project', error: `${label} has a home already, at ${home}` }; throw e; }
   // and its decisions file, from the template, so the dashboard's first ruling has a log to go to
   const tpl = path.join(TOOLKIT, 'skills', 'figma-context-capture', 'assets', 'decisions-template.md');
   try { fs.writeFileSync(decisionsOf(doc), fs.readFileSync(tpl, 'utf8').replace('{PROJECT NAME}', label), { flag: 'wx' }); } catch (e) { if (e.code !== 'EEXIST') throw e; }

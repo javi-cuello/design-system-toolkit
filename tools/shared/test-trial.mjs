@@ -482,7 +482,7 @@ try {
   const url3 = await new Promise((res, rej) => { s3.stdout.on('data', (d) => { const m = String(d).match(/http:\/\/localhost:\d+/); if (m) res(m[0]); }); s3.on('exit', () => rej(new Error('the editor stopped'))); });
   const sw = await fetch(url3 + '/sync', { method: 'POST', headers: { origin: url3 }, body: JSON.stringify({ action: 'settings', label: 'acf', source: 'contract' }) }).then(async (x) => ({ status: x.status, ...(await x.json()) }));
   s3.kill();
-  ok('editor, branch: switching the source to the contract is refused by switchTo\'s guard, nothing written', sw.status === 409 && /^refused:/.test(sw.output) && !fs.existsSync(path.join(acf.home, 'contracts')) && !/"source"/.test(fs.readFileSync(path.join(acf.home, 'design-system-context.md'), 'utf8')), sw);
+  ok('editor, branch: switching the source to the contract is refused by switchTo\'s guard, nothing written', sw.status === 409 && !sw.asks && /^refused:/.test(sw.output) && !fs.existsSync(path.join(acf.home, 'contracts')) && !/"source"/.test(fs.readFileSync(path.join(acf.home, 'design-system-context.md'), 'utf8')), sw);
   const badKey = await make({ project: 'fresh', library: 'no' });
   ok('editor, branch: a new project with a bad file key is refused for that, not by the guard', badKey.status === 400 && /not a Figma file key/.test(badKey.output), badKey);
   const fresh = await make({ project: 'fresh', library: 'FfFfFfFfFf12' });

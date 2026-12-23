@@ -101,6 +101,7 @@ const inDialog = (sel) => `document.querySelector('[data-dialog] ${sel}')`;
 // typed, then set exactly: a name the library completes is the completion's own case
 const setName = async (name) => { await js(`${inDialog('[data-name]')}.focus(); ${inDialog('[data-name]')}.value = ''`); await type(name); await js(`${inDialog('[data-name]')}.value = ${JSON.stringify(name)}; ${inDialog('[data-name]')}.dispatchEvent(new Event('input'))`); };
 const save = () => js(`${inDialog('[data-dialog-save]')}.click()`);
+const cancel = () => js(`${inDialog('[data-dialog-cancel]')}.click()`);
 // an enum's options in the dialog: each removed by its button, then typed with Enter
 const setOptions = async (values) => {
   await js(`(() => { for (let k = 0; k < 50; k++) { const b = ${inDialog('.ce-chip__remove')}; if (!b) return; b.click(); } })()`);
@@ -173,7 +174,7 @@ try {
     ok('the carried row stays on the list\'s left edge, whatever the pointer does sideways', await js(`Math.abs(document.querySelector('.ce-lift').getBoundingClientRect().left - document.querySelector('[data-list]').getBoundingClientRect().left) < 1`));
     await mouse('mouseReleased', zone.x, 600);
     ok('a block dropped into the empty list opens its dialog, its name field focused', await dialogOpen() && await js(`document.activeElement.matches('[data-dialog] [data-name]')`));
-    await js(`${inDialog('[data-dialog-cancel]')}.click()`);
+    await cancel();
     ok('Cancel closes it and adds nothing', !(await dialogOpen()) && (await keys()).length === 0);
   }
 
@@ -206,14 +207,14 @@ try {
     ok('typing the start of a library name completes it in the field, the rest selected', await js(`(() => { const i = ${inDialog('[data-name]')}; return i.value.toLowerCase().startsWith(${JSON.stringify(offered.slice(0, 2).toLowerCase())}) && i.value.length > 2 && i.selectionStart === 2 && i.selectionEnd === i.value.length && !document.querySelector('[data-dialog] [data-name-suggestion]'); })()`));
     await js(`${inDialog('[data-name]')}.value = ${JSON.stringify(offered)}`);
     ok('a chip fills the name and leaves the list', await js(`document.querySelector('[data-dialog] [data-name]').value`) === offered && !(await js(`!!document.querySelector('[data-dialog] [data-name-suggestion="${offered}"]')`)));
-    await js(`${inDialog('[data-dialog-cancel]')}.click()`);
+    await cancel();
     await js(`document.querySelector('[data-block="enum"]').click()`);
     await setName('Size');
     ok('an options prop offers the options the library gives props of its name', await js(`document.querySelectorAll('[data-dialog] [data-option-suggestion]').length > 0`));
     const opt = await js(`document.querySelector('[data-dialog] [data-option-suggestion]').dataset.optionSuggestion`);
     await js(`document.querySelector('[data-dialog] [data-option-suggestion]').click()`);
     ok('one click adds it as an option', await js(`[...document.querySelectorAll('[data-dialog] .ce-chip__value')].some(c => c.textContent === ${JSON.stringify(opt)})`));
-    await js(`${inDialog('[data-dialog-cancel]')}.click()`);
+    await cancel();
   }
 
   // the dialog checks before it adds: no name, then a name
@@ -263,7 +264,7 @@ try {
   await shot('name-clash');
   await setName('Heading');
   ok('and the warning goes once the name is free', await js(`(() => { const m = ${inDialog('[data-name-clash]')}; return !!m && !m.textContent && getComputedStyle(m).display === 'none'; })()`));
-  await js(`${inDialog('[data-dialog-cancel]')}.click()`);
+  await cancel();
   await add('boolean', 'Disabled', () => js(`${inDialog('[data-choice="axis-variant"]')}.click()`));
   if (connected) {
     // what this library's components have beside these, by props.mjs suggest(): a snapshot whose props seldom come together has none
@@ -296,7 +297,7 @@ try {
   await js(`${row('Label')}.querySelector('[data-edit]').click()`);
   await waitFor(tab, `!!${inDialog('[data-name]')}`, { timeout: 2000 }).catch(() => {});
   ok('with no part taking its words, its dialog has no Shown only when: a choice that would change nothing', await js(`!/Shown only when/.test(document.querySelector('[data-dialog]').textContent)`));
-  await js(`${inDialog('[data-dialog-cancel]')}.click()`);
+  await cancel();
   c = await json();
   ok(`a click on a block, a name and Add put each prop at the end, in order (${Object.keys(c.props)})`, JSON.stringify(Object.keys(c.props)) === '["size","state","disabled","label"]' && c.props.disabled.axis === true && c.props.state.role === 'interaction');
   ok('a contract with props and no component name marks the field', await js(`document.querySelector('[data-component]').hasAttribute('aria-invalid')`));
@@ -368,7 +369,7 @@ try {
   // a row opens its own dialog; a saved rename reaches the row's buttons; Cancel keeps the old
   await js(`${row('Loading')}.querySelector('[data-edit]').click()`);
   await setName('Is loading');
-  await js(`${inDialog('[data-dialog-cancel]')}.click()`);
+  await cancel();
   ok('Cancel on an edit keeps the prop as it was', !!(await js(`${row('Loading')}`)));
   await js(`${row('Loading')}.querySelector('[data-edit]').click()`);
   await setName('Is loading');
@@ -741,7 +742,7 @@ try {
   await js(`${inDialog('[data-tile="boolean"]')}.click()`);
   await save();
   ok('a prop whose words a part takes cannot become another kind, and the dialog says which part', await dialogOpen() && /Label takes its words from it/.test(await js(`${inDialog('[data-dialog-errors]')}.textContent`)));
-  await js(`${inDialog('[data-dialog-cancel]')}.click()`);
+  await cancel();
   await js(`${row('Label')}.querySelector('[data-more]').click()`);
   await js(`[...document.querySelector('.ce-menu:popover-open').querySelectorAll('button')].find(b => b.textContent === 'Delete').click()`);
   ok('a prop a part takes its words from is not deleted, and the page says which part', !!(await js(`${row('Label')}`)) && /Label takes something from it/.test(await js(`document.querySelector('[data-dialog] [data-sync-output]').textContent`)));
@@ -1230,7 +1231,7 @@ try {
         const confirmed = await js(`JSON.stringify(window.__asked)`);
         ok('Update the library component asks the server only once its dialog is confirmed, and tells it so', unconfirmed === '[]' && confirmed === '[["patch-figma",true]]', { unconfirmed, confirmed });
         await js(`window.fetch = window.__fetch`);
-        if (await dialogOpen()) await js(`${inDialog('[data-dialog-save]')}.click()`);
+        if (await dialogOpen()) await cancel();
         // a draft not linked that bears a library component's name (as Pull from code opens one) is proposed, never pushed
         await js(`document.querySelector('[data-new]').click()`);
         if (await dialogOpen()) await js(`${inDialog('[data-dialog-delete]')}.click()`);
@@ -1285,7 +1286,7 @@ try {
         await js(`(() => { const i = ${inDialog('[data-scratch]')}; i.value = ''; i.dispatchEvent(new Event('input')); })()`);
         await save();
         ok('and does not draw until one is named', await dialogOpen() && /Name the scratch file/.test(await js(`document.querySelector('[data-dialog] [data-field-error]').textContent`)));
-        await js(`${inDialog('[data-dialog-cancel]')}.click()`);
+        await cancel();
         await js(`document.querySelector('[data-code-menu]').click()`);
         // the stylesheet is written by to-code (test-serve.mjs); held here, so a run on a real project writes nothing into its repo
         await js(`(() => { const f = window.fetch; window.__fetch = f; window.__asked = []; window.fetch = (u, o) => { if (String(u) !== 'sync') return f(u, o); window.__asked.push(JSON.parse(o.body).action); return Promise.resolve(new Response(JSON.stringify({ ok: true, output: 'held by the test' }))); }; })()`);
@@ -1373,15 +1374,14 @@ try {
       /Create a project/.test(await js(`document.querySelector('[data-dialog-title]').textContent`)) && await js(`['project', 'library', 'id'].every((f) => !!document.querySelector('[data-dialog] [data-field="' + f + '"]'))`));
     await js(`(() => { const i = ${inDialog('[data-field="project"]')}; i.value = 'Not A Label'; i.dispatchEvent(new Event('input')); })()`);
     await save();
-    const said = () => waitFor(tab, `/Project not made/.test(document.querySelector('[data-dialog-title]').textContent)`).then(() => js(`document.querySelector('[data-dialog] [data-sync-output]').textContent`));
+    const said = () => waitFor(tab, `!!document.querySelector('[data-dialog] .ce-error')`).then(() => js(`document.querySelector('[data-dialog] .ce-error').textContent`));
     ok('and makes none from a name that is no label, saying why in the registry\'s words', /lower case/.test(await said()));
-    await js(`${inDialog('[data-dialog-save]')}.click()`);
-    await js(`document.querySelector('[data-settings]').click()`);
-    await waitFor(tab, `!!document.querySelector('[data-dialog] [data-field="library"]')`);
+    ok('Create a project refused keeps its dialog open and the name typed, the reason under it', await dialogOpen() && await js(`(() => { const i = ${inDialog('[data-field="project"]')}; return i.value === 'Not A Label' && !!i.parentElement.querySelector('[data-field-error]'); })()`));
     await js(`(() => { const set = (f, v) => { const i = document.querySelector('[data-dialog] [data-field="' + f + '"]'); i.value = v; i.dispatchEvent(new Event('input')); }; set('project', 'acme'); set('library', 'https://www.figma.com/design/not/'); })()`);
     await save();
+    await waitFor(tab, `/not a Figma file key/.test((document.querySelector('[data-dialog] .ce-error') || {}).textContent)`);
     ok('or from an address that names no file', /not a Figma file key/.test(await said()));
-    await js(`${inDialog('[data-dialog-save]')}.click()`);
+    await cancel();
     // the plugin run in a library no project claims: the router kept its snapshot, and the code it showed makes the project
     writeFileSync(join(unclaimedDir, 'K7M2QX.meta.json'), JSON.stringify({ id: 'fkit', key: 'KITKEY0123456', name: 'Kit library' }));
     writeFileSync(join(unclaimedDir, 'K7M2QX.json'), JSON.stringify({ tokens: { _meta: { file: 'Kit library', fileId: 'fkit', fileKey: 'KITKEY0123456' } } }));
@@ -1390,20 +1390,20 @@ try {
     ok('a library snapshot kept for a file no project claims asks for the code the plugin showed, the id left for without one, and names nothing of what is kept', await js(`!!document.querySelector('[data-dialog] [data-field="id"]') && !!document.querySelector('[data-dialog] [data-field="library"]') && !/Kit library|K7M2QX/.test(document.querySelector('[data-dialog]').textContent)`));
     // a code typed, then the snapshot gone (a day passed): the code is no use, and nothing shows it to clear
     await js(`(() => { const i = document.querySelector('[data-dialog] [data-field="code"]'); i.value = 'ABC234'; i.dispatchEvent(new Event('input')); })()`);
-    await js(`${inDialog('[data-dialog-cancel]')}.click()`);
+    await cancel();
     for (const f of ['K7M2QX.json', 'K7M2QX.meta.json']) rmSync(join(unclaimedDir, f));
     await waitFor(tab, `!document.querySelector('[data-dialog]').open`);
     await js(`document.querySelector('[data-settings]').click()`);
     await waitFor(tab, `document.querySelector('[data-dialog]').open && !!document.querySelector('[data-dialog] [data-field="library"]')`);
     const noCode = await js(`!document.querySelector('[data-dialog] [data-field="code"]')`);
-    await js(`${inDialog('[data-dialog-cancel]')}.click()`);
+    await cancel();
     await waitFor(tab, `!document.querySelector('[data-dialog]').open`);
     writeFileSync(join(unclaimedDir, 'K7M2QX.meta.json'), JSON.stringify({ id: 'fkit', key: 'KITKEY0123456', name: 'Kit library' }));
     writeFileSync(join(unclaimedDir, 'K7M2QX.json'), JSON.stringify({ tokens: { _meta: { file: 'Kit library', fileId: 'fkit', fileKey: 'KITKEY0123456' } } }));
     await js(`document.querySelector('[data-settings]').click()`);
     await waitFor(tab, `!!document.querySelector('[data-dialog] [data-field="code"]')`);
     ok('a code typed while a snapshot was kept is dropped once none is, so it is never sent unseen', noCode && await js(`document.querySelector('[data-dialog] [data-field="code"]').value === ''`));
-    await js(`${inDialog('[data-dialog-cancel]')}.click()`);
+    await cancel();
   }
   await js(`document.querySelector('[data-nav-toggle]').click()`);
   ok('Components, pressed again, hides the sidebar', await js(`document.querySelector('[data-nav]').hidden`));
@@ -1650,6 +1650,88 @@ try {
   await viewport(tab, 1440, 1000);
   ok('no errors in the console after all of it', tab.trouble.length === 0);
   await shot('6-final');
+  // a dialog whose answer is the server's waits for it: the answer held, then the server's own let through
+  if (sampleRoot) {
+    const set = (f, v) => js(`(() => { const i = ${inDialog(`[data-field="${f}"]`)}; i.value = ${JSON.stringify(v)}; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    const settings = () => js(`document.querySelector('[data-settings]').click()`);
+    const escape = () => js(`(() => { const d = document.querySelector('[data-dialog]'), e = new Event('cancel', { cancelable: true }); if (d.dispatchEvent(e)) d.close(); })()`);
+    const under = (f) => js(`(() => { const i = ${inDialog(`[data-field="${f}"]`)}; const e = i && document.getElementById((i.getAttribute('aria-describedby') || '').split(' ').pop()); return i && i.getAttribute('aria-invalid') === 'true' && e && i.nextElementSibling === e ? e.textContent : ''; })()`);
+    const answered = (sel) => waitFor(tab, `!!document.querySelector('${sel}')`, { timeout: 5000 }).catch(() => {});
+    // each request counted and held until let go; `reply` answers in the server's place
+    const hold = (reply = null) => js(`(() => { const f = window.__fetch = window.__fetch || window.fetch; window.__asked = []; window.fetch = (u, o) => { if (String(u) !== 'sync') return f(u, o); window.__asked.push(JSON.parse(o.body)); return new Promise((go) => { window.__go = () => go(${reply ? `new Response(${JSON.stringify(JSON.stringify(reply))})` : 'f(u, o)'}); }); }; })()`);
+    const go = () => js(`window.__go()`);
+    const free = () => js(`window.fetch = window.__fetch`);
+    const title = () => js(`document.querySelector('[data-dialog-title]').textContent`);
+    await hold();
+    await settings();
+    await set('scratch', 'SAMPLEKEY000000');
+    await js(`${inDialog('[data-field="scratch"]')}.focus()`);
+    await save(); await save();
+    ok('Settings stays open and busy until the server answers, and a second press asks nothing more', await dialogOpen() && await js(`window.__asked.length === 1 && ${inDialog('[data-dialog-save]')}.getAttribute('aria-disabled') === 'true' && ${inDialog('[data-dialog-body]')}.inert === true`));
+    ok('busy, the focus is on Save, still focusable, and the run is said inside the dialog', await js(`document.activeElement === ${inDialog('[data-dialog-save]')} && !document.activeElement.disabled && !!${inDialog('[data-busy]')} && /Saving the settings/.test(${inDialog('[data-dialog-status]')}.textContent)`));
+    await go(); await answered('[data-dialog] [data-field-error]');
+    ok('a setting the server refuses is said under its field, the dialog open, the value kept and focused', /the project's own library/.test(await under('scratch')) && await title() === 'Settings' && await dialogOpen() && await js(`(() => { const i = ${inDialog('[data-field="scratch"]')}; return i.value === 'SAMPLEKEY000000' && document.activeElement === i; })()`));
+    ok('answered, the dialog is busy no more', await js(`!${inDialog('[data-dialog-save]')}.hasAttribute('aria-disabled') && ${inDialog('[data-dialog-body]')}.inert === false && !${inDialog('[data-busy]')} && ${inDialog('[data-dialog-status]')}.textContent === ''`));
+    // Escape while it waits: asked once, then closed, and the refusal is said on the page
+    await save(); await escape();
+    ok('Escape while a save waits says it goes on, and closes at the second', await dialogOpen() && /Still saving/.test(await js(`document.querySelector('[data-dialog-errors]').textContent`)));
+    await escape();
+    const shut = !(await dialogOpen());
+    await go(); await answered('[data-dialog][open] [data-sync-output]');
+    ok('a refusal that comes after its dialog was closed is still said', shut && /the project's own library/.test(await js(`(document.querySelector('[data-dialog] [data-sync-output]') || {}).textContent || ''`)));
+    await save();
+    // the repo is read before any setting is saved, so its refusal leaves them as they were
+    await free(); await hold();
+    await settings();
+    await set('scratch', 'abcdefghij12'); await set('repo', '/no/such/repo');
+    await save(); await go(); await answered('[data-dialog] [data-field-error]');
+    ok('a repo not connected is said under its field, and no setting was saved before it', !!(await under('repo')) && await js(`${inDialog('[data-field="repo"]')}.value === '/no/such/repo' && window.__asked.every((a) => a.action === 'connect-repo' && !a.confirm)`));
+    await cancel();
+    // the question back to Figma, asked in Settings itself, and answered there
+    await hold({ ok: false, asks: true, field: 'source', output: 'Figma is behind on 1 component(s)' });
+    await settings();
+    await set('scratch', 'abcdefghij12'); await js(`${inDialog('[data-choice="source-figma"]')}.click()`);
+    await save(); await go(); await answered('[data-dialog][open] [data-field-error], [data-dialog][open] pre');
+    const word = () => js(`${inDialog('[data-dialog-save]')}.textContent`);
+    ok('Back to Figma while it is behind is asked in Settings, at the source, what was typed kept', await title() === 'Settings' && await word() === 'Switch anyway' && await js(`(() => { const f = ${inDialog('[data-field="source"]')}, e = f && f.nextElementSibling; return !!e && /Figma is behind/.test(e.textContent) && f.getAttribute('aria-describedby') === e.id && document.activeElement === f.querySelector('input:checked') && ${inDialog('[data-field="scratch"]')}.value === 'abcdefghij12'; })()`));
+    await save();
+    ok('Switch anyway sends the same settings, confirmed', await js(`(() => { const [a, b] = window.__asked; return !a.confirm && !!b && b.confirm === true && b.source === 'figma' && b.scratch === a.scratch; })()`));
+    await free(); await hold({ ok: false, asks: true, field: 'source', output: 'Figma is behind on 1 component(s)' });
+    await cancel();
+    await settings(); await js(`(${inDialog('[data-choice="source-figma"]')} || document.body).click()`);
+    await save(); await go(); await answered('[data-dialog][open] [data-field-error]');
+    const asked = await word();
+    await js(`(${inDialog('[data-choice="source-contract"]')} || document.body).click()`);
+    ok('the source chosen again, the question is gone and Save is Save', asked === 'Switch anyway' && await title() === 'Settings' && await word() === 'Save' && await js(`!${inDialog('[data-field="source"]')}.hasAttribute('aria-invalid')`));
+    await cancel();
+    // a refusal that lands while another dialog is in use
+    await hold({ ok: false, field: 'scratch', output: 'refused while away' });
+    await settings(); await set('scratch', 'abcdefghij12'); await save(); await escape(); await escape();
+    await settings(); await go();
+    const kept = await title() === 'Settings' && await dialogOpen();
+    await cancel(); await answered('[data-dialog][open] [data-sync-output]');
+    ok('a refusal that lands while another dialog is open is shown once that one closes', kept && await dialogOpen() && /refused while away/.test(await js(`(${inDialog('[data-sync-output]')} || {}).textContent || ''`)));
+    await cancel();
+    // taken: the dialog closes only then
+    await hold({ ok: true, output: 'Scratch file set to abcdefghij12.' });
+    await settings(); await set('scratch', 'abcdefghij12'); await save();
+    const waited = await dialogOpen();
+    await go(); await waitFor(tab, `!document.querySelector('[data-dialog]').open`, { timeout: 5000 }).catch(() => {});
+    ok('a setting the server takes closes the dialog once it has', waited && !(await dialogOpen()));
+    // the library component updated: its dialog waits as the others do
+    await hold({ ok: false, output: 'Badge has changed in the library' });
+    await js(`document.querySelector('[data-nav-list] [data-open="Badge"]').click()`);
+    if (await dialogOpen()) await js(`${inDialog('[data-dialog-delete]')}.click()`);
+    await js(`document.querySelector('[data-edit-draft]').click()`);
+    await js(`document.querySelector('[data-figma-menu]').click()`);
+    await js(`[...document.querySelectorAll('#figma-menu button')].find((b) => b.firstChild.textContent === 'Update the library component…').click()`);
+    await save();
+    const waits = await dialogOpen() && await js(`window.__asked.length === 1 && window.__asked[0].action === 'patch-figma'`);
+    await go(); await answered('[data-dialog][open] .ce-error');
+    ok('Update the library waits for the answer, and a refusal is said in its own dialog', waits && await title() === 'Update Badge in the library' && /has changed in the library/.test(await js(`document.querySelector('[data-dialog-errors]').textContent`)));
+    await cancel();
+    await free();
+  }
   // the sample's context document left with no library (this run's copy): Settings has nowhere to save a scratch file. Last,
   // for the refused request is an error in the console
   if (sampleRoot) {
@@ -1661,8 +1743,8 @@ try {
     await js(`document.querySelector('[data-settings]').click()`);
     await js(`(() => { const i = ${inDialog('[data-scratch]')}; i.value = 'abcdefghij12'; i.dispatchEvent(new Event('input')); })()`);
     await save();
-    await waitFor(tab, `!!document.querySelector('[data-dialog] [data-sync-output]')`, { timeout: 3000 }).catch(() => {});
-    ok('with no library in the context document, a scratch file is refused as it is saved, saying what to add, and this browser keeps none', /names no library/.test(await js(`document.querySelector('[data-dialog] [data-sync-output]')?.textContent || ''`)) && await js(`!Object.keys(localStorage).some((k) => /:scratch:/.test(k))`));
+    await waitFor(tab, `!!document.querySelector('[data-dialog] [data-field-error]')`, { timeout: 3000 }).catch(() => {});
+    ok('with no library in the context document, a scratch file is refused as it is saved, saying what to add, and this browser keeps none', /names no library/.test(await js(`document.querySelector('[data-dialog] [data-field-error]')?.textContent || ''`)) && await js(`!Object.keys(localStorage).some((k) => /:scratch:/.test(k))`));
   }
   if (process.env.SHOTS) {
     await viewport(tab, 390, 900);

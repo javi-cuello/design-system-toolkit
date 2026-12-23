@@ -59,6 +59,7 @@ function busy(text) {
   const box = $('[data-busy]'), t0 = Date.now();
   let shown = 0;
   running = text;
+  if (dialogWaits) $('[data-dialog-status]').textContent = text;
   clearTimeout(hideBusy);
   const say = () => { $('[data-busy-text]').textContent = `${text} ${Math.round((Date.now() - t0) / 1000)} s`; };
   const show = setTimeout(() => { say(); box.hidden = false; shown = Date.now(); }, 1000);
@@ -315,9 +316,17 @@ function choice(label, name, options, value, set, cls = '', { list = false } = {
 /*
  * The dialog. One for the page: a title, the form, its problems, and Cancel
  * beside the action. The action checks the form first, and a problem keeps
- * the dialog open with focus on the field it names.
+ * the dialog open with focus on the field it names. An action the server
+ * answers returns a promise, and the dialog stays open and busy until then
+ * (knowledge modal-dialog.md): of its problems, or of what to do once the
+ * dialog has closed, told whether the person was still in it.
  */
 let dialogSave = null;
+let dialogWaits = false;
+// counts the dialogs opened, so an answer knows whether its own is still the one shown
+let dialogTurn = 0;
+// what is to be told once the dialog in use has closed, oldest first
+const toTell = [];
 // where focus goes once the dialog has closed: closing hands focus back to whatever opened it, so a move made before it is undone
 let refocus = null;
 let jsonEdited = false;
@@ -338,6 +347,8 @@ let dialogDelete = null;
 // view: a dialog only to read, with Close and no action
 function openDialog(title, action, body, onSave, { onDelete = null, deleteWord = 'Delete', tall = false, work = null, view = false } = {}) {
   const d = $('[data-dialog]');
+  dialogTurn++;
+  dialogWait(false);
   d.toggleAttribute('data-tall', tall);
   const was = work && JSON.stringify(work);
   dialogChanged = () => (work ? JSON.stringify(work) !== was : false);
@@ -358,6 +369,41 @@ function openDialog(title, action, body, onSave, { onDelete = null, deleteWord =
   // the first field, or, in a dialog with none, its action: never Delete or Discard, which come first in the footer
   const first = $('[data-dialog-body] input:not([type=radio]):not(:disabled), [data-dialog-body] select', d) || $(view ? '[data-dialog-cancel]' : '[data-dialog-save]', d);
   if (first) first.focus();
+}
+// the dialog while the server answers: its form set aside, its action still focused but pressing nothing, and the run
+// shown and said inside it, as nothing outside an open dialog is heard (knowledge button.md, Loading buttons)
+function dialogWait(on) {
+  if (on === dialogWaits) return;
+  const save = $('[data-dialog-save]');
+  dialogWaits = on;
+  if (on) {
+    clearProblems();
+    dialogWarned = false;
+    save.focus();
+    save.setAttribute('aria-disabled', 'true');
+    $('[data-dialog]').append($('[data-busy]'));
+  } else {
+    save.removeAttribute('aria-disabled');
+    $('[data-status]').after($('[data-busy]'));
+  }
+  $('[data-dialog-body]').inert = on;
+  $('[data-dialog-status]').textContent = on ? running || '' : '';
+}
+async function dialogAnswer(asked) {
+  const title = $('[data-dialog-title]').textContent, turn = dialogTurn;
+  dialogWait(true);
+  const found = await asked.catch((e) => [{ field: null, message: e.message }]);
+  const stayed = $('[data-dialog]').open && turn === dialogTurn;
+  if (stayed) dialogWait(false);
+  if (typeof found === 'function') { if (stayed) dialogDone(); found(stayed); return; }
+  if (stayed) { dialogWarned = false; dialogProblems(found); } else told(`${title}: not done`, found.map((p) => p.message).join('\n'));
+}
+function dialogDone() {
+  dialogSave = null;
+  $('[data-dialog]').close();
+  const t = refocus && $(refocus);
+  refocus = null;
+  if (t) t.focus();
 }
 // a field's error, right under its control: an icon and the words, "Error:" said first to a screen reader (forms: error
 // messages); written again in place as the field is fixed, and empty once it is
@@ -392,7 +438,8 @@ function dialogProblems(found) {
   });
   $('[data-dialog-errors]').replaceChildren(...loose);
   const first = found[0] && $(`[data-field="${found[0].field}"]`, body);
-  if (first) first.focus();
+  // a choice is a group, which takes no focus: its chosen option does
+  if (first) (first.matches('fieldset') ? $('input:checked', first) || $('input', first) : first).focus();
 }
 function clearProblems() {
   for (const e of document.querySelectorAll('[data-dialog] [data-field-error]')) e.remove();
@@ -2825,13 +2872,9 @@ function wireTools() {
   const dialog = $('[data-dialog]');
   $('[data-dialog-save]').addEventListener('click', (e) => {
     e.preventDefault();
+    if (dialogWaits) return;
     const found = dialogSave ? dialogSave() : [];
-    if (found.length) { dialogProblems(found); return; }
-    dialogSave = null;
-    dialog.close();
-    const t = refocus && $(refocus);
-    refocus = null;
-    if (t) t.focus();
+    if (found instanceof Promise) dialogAnswer(found); else if (found.length) dialogProblems(found); else dialogDone();
   });
   // Cancel is a deliberate discard; only the accidental closes (a stray click, Escape) ask first (dialogs: Escape, backdrop click)
   $('[data-dialog-cancel]').addEventListener('click', () => dialog.close());
@@ -2841,18 +2884,19 @@ function wireTools() {
   $('[data-dialog-delete]').addEventListener('click', () => { const del = dialogDelete; dialogSave = null; dialogDelete = null; dialog.close(); if (del) del(); });
   // the form never submits by itself: Enter in a field (an option being added) is that field's own key, and Save is the button
   $('[data-dialog-form]').addEventListener('submit', (e) => e.preventDefault());
-  // a click on the backdrop lands on the dialog itself, and closes it as Cancel does, unless the form was changed
-  dialog.addEventListener('click', (e) => { if (e.target === dialog && !dialogChanged()) dialog.close(); });
-  // Escape over changes asks once, in the dialog; a second Escape, or Cancel, discards them
+  // a click on the backdrop lands on the dialog itself, and closes it as Cancel does, unless the form was changed or its answer is on the way
+  dialog.addEventListener('click', (e) => { if (e.target === dialog && !dialogWaits && !dialogChanged()) dialog.close(); });
+  // Escape over changes, or while an answer is on the way, asks once, in the dialog; a second Escape, or Cancel, closes it
   dialog.addEventListener('cancel', (e) => {
-    if (!dialogChanged() || dialogWarned) return;
+    if ((!dialogWaits && !dialogChanged()) || dialogWarned) return;
     e.preventDefault();
     dialogWarned = true;
-    $('[data-dialog-errors]').replaceChildren(fieldError('Your changes are not saved. Press Escape again, or Cancel, to discard them.'));
+    $('[data-dialog-errors]').replaceChildren(fieldError(dialogWaits ? 'Still saving. Press Escape again, or Cancel, to close this: the save goes on, and the page says if it is refused.' : 'Your changes are not saved. Press Escape again, or Cancel, to discard them.'));
   });
   // no 'close' listener clears the action: that event arrives a task after close(), by when the next dialog may be open.
-  // It only puts the address back to the page, as a Back whose leave was cancelled left it on the component not opened
-  dialog.addEventListener('close', () => syncUrl());
+  // It only puts the address back to the page, as a Back whose leave was cancelled left it on the component not opened,
+  // the busy box back in the page, from a dialog closed before its answer; then what waited for the dialog to close
+  dialog.addEventListener('close', () => { if (!dialog.open) { dialogWait(false); if (toTell.length) told(...toTell.shift()); } syncUrl(); });
 }
 
 // a whole contract read into the page, its props and its anatomy, from the JSON or the library
@@ -3091,8 +3135,8 @@ function renderBehind() {
   if (!d) return;
   const said = { changed: `Figma is behind the official contract of ${d.component}.`, new: `${d.component} is in Figma and has no official contract yet.`, gone: `${d.component} is no longer in Figma; its official contract stays.` }[d.kind];
   const act = (action, word, done) => el('button', { type: 'button', class: 'button', text: word, onclick: () => {
-    const run = async () => { const r = await ask(action, { component: d.component, key: d.key }).finally(busy(`${word}…`)); if (!r.ok) { told(`${d.component} not changed`, r.output); return; } await reopen(d.key, d.component); status(done); };
-    openDialog(word, word, el('p', { text: action === 'drop-official' ? `${d.component}'s official contract is deleted. Undo is not possible here; its file is in the project's history.` : `${d.component}'s official contract becomes what Figma has now, every difference taken. To take some only, use Edit as draft instead.` }), () => { run(); return []; });
+    const run = async () => { const r = await ask(action, { component: d.component, key: d.key }).finally(busy(`${word}…`)); return r.ok ? async () => { await reopen(d.key, d.component); status(done); } : refusedBy(r); };
+    openDialog(word, word, el('p', { text: action === 'drop-official' ? `${d.component}'s official contract is deleted. Undo is not possible here; its file is in the project's history.` : `${d.component}'s official contract becomes what Figma has now, every difference taken. To take some only, use Edit as draft instead.` }), run);
   } });
   box.replaceChildren(el('p', {}, el('strong', { text: `${said} ` })),
     el('button', { type: 'button', class: 'button', text: 'Copy brief for Figma', onclick: async () => { try { await navigator.clipboard.writeText(d.brief); status('Copied the brief for Figma.'); } catch { told('The brief for Figma', d.brief); } } }),
@@ -3222,9 +3266,12 @@ async function ask(action, body = {}) {
     return await r.json();
   } catch (e) { return { ok: false, output: e.message }; }
 }
-// what a person reads after a run that did not do what was asked, in the tool's own words; never over a dialog in use
+// a refusal as the dialog's problem: at the field the server names, else the one the page asked about, else at its foot
+const refusedBy = (r, field = null) => [{ field: r.field || field, message: r.output || 'Nothing was said.' }];
+// what a person reads after a run that did not do what was asked, in the tool's own words; never over a dialog in
+// use, whose closing it waits for: nothing outside an open dialog is seen or heard
 function told(title, text) {
-  if ($('[data-dialog]').open) { status(`${title}: ${(text || '').split('\n')[0]}`); return; }
+  if ($('[data-dialog]').open) { toTell.push([title, text]); return; }
   openDialog(title, 'Done', el('pre', { class: 'ce-output', 'data-sync-output': true, text: text || 'Nothing was said.' }), () => []);
 }
 // a proposal: the contract as the library has it, as the page has it, and what differs, for review
@@ -3263,6 +3310,12 @@ function pushFigma({ asNew = false } = {}) {
 function openSettings({ then = null } = {}) {
   if (!connected) { openCreate(); return; }
   const w = { scratch: scratch || '', source: pending ? 'contract' : source, repo: (code && code.repo) || '', styles: (code && code.styles) || '', prefix: (code && code.prefix) || '', framework: (code && code.framework) || '' };
+  // back to Figma while Figma is behind is asked here, at the source: the refusal says what is dropped, and Save becomes
+  // the switch, until the source is chosen again
+  let anyway = false;
+  const askSwitch = (on) => { anyway = on; if (body.isConnected) $('[data-dialog-save]').textContent = on ? 'Switch anyway' : 'Save'; };
+  // a choice the server can refuse, found by its field as an input is
+  const pick = (...a) => { const f = choice(...a); f.dataset.field = a[1]; return f; };
   const text = (title, key, placeholder) => only(title, el('input', { class: 'filter', value: w[key], 'data-field': key, autocomplete: 'off', placeholder, oninput: (e) => { w[key] = e.target.value.trim(); } }));
   const body = el('div', { class: 'ce-form' },
     el('p', { class: 'ce-hint', text: settingsDoc ? `Saved in ${connected}'s context document, for everyone who works on the library.` : 'No context document names this library, so its settings have nowhere to be saved.' }),
@@ -3270,11 +3323,11 @@ function openSettings({ then = null } = {}) {
     only('Scratch file', el('input', { class: 'filter', value: w.scratch, 'data-scratch': true, 'data-field': 'scratch', autocomplete: 'off', placeholder: 'figma.com/design/<key>/…', oninput: (e) => { const v = e.target.value.trim(); w.scratch = (v.match(/figma\.com\/(?:design|file|board)\/([A-Za-z0-9]+)/) || [, v])[1]; } })),
     el('p', { class: 'ce-hint', text: 'A new component is drawn into the scratch file, on a page of its own, never into the library.' }),
     // the source is the context document's to say: with none, Figma's reading is the only contract there is
-    ...(settingsDoc ? [choice('Source of truth', 'source', [['contract', 'Contract'], ['figma', 'Figma']], w.source, (v) => { w.source = v; }),
+    ...(settingsDoc ? [pick('Source of truth', 'source', [['contract', 'Contract'], ['figma', 'Figma']], w.source, (v) => { w.source = v; if (anyway) { clearProblems(); askSwitch(false); } }),
       el('p', { class: 'ce-hint', text: 'Contract (the default): the official contracts are the project\'s own files, and Figma is compared with them. Figma: only where the project\'s context document rules it, the official contract is the snapshot\'s reading of the library.' })] : []),
     // a code repo is connected once, by init.mjs; moving it is the context document's to change by hand
     ...(!settingsDoc ? [] : code ? [only('Code repo', el('input', { class: 'filter', value: w.repo, readonly: true })), text('Styles folder', 'styles', 'src/styles/components'), text('Class prefix', 'prefix', 'ds-'),
-      choice('Framework', 'framework', [['', 'None'], ['react', 'React'], ['web-components', 'Web components'], ['kirby', 'Kirby snippets']], w.framework, (v) => { w.framework = v; }),
+      pick('Framework', 'framework', [['', 'None'], ['react', 'React'], ['web-components', 'Web components'], ['kirby', 'Kirby snippets']], w.framework, (v) => { w.framework = v; }),
       el('p', { class: 'ce-hint', text: 'Push to code writes a new component\'s stylesheet into the styles folder, its classes under the prefix; with a framework, also its component, parity mapping and story.' })]
       : [text('Code repo', 'repo', '~/code/acme'), el('p', { class: 'ce-hint', text: 'A git repo on this machine. What connecting it writes is shown before anything is written.' })]));
   openDialog('Settings', 'Save', body, () => {
@@ -3284,34 +3337,30 @@ function openSettings({ then = null } = {}) {
       ...(code && w.styles !== (code.styles || '') ? { styles: w.styles } : {}), ...(code && w.prefix !== code.prefix ? { prefix: w.prefix } : {}), ...(code && w.framework !== (code.framework || '') ? { framework: w.framework } : {}) };
     const joining = !code && w.repo;
     if (!Object.keys(asked).length && !joining) { if (then) then(); return []; }
-    (async () => { if (Object.keys(asked).length && !(await save(asked))) return; if (joining) connectRepo(w.repo); })();
-    return [];
+    return joining ? readRepo(asked) : save(asked);
   }, { work: w });
-  const save = async (asked) => {
-    const r = await ask('settings', asked).finally(busy('Saving the settings…'));
-    // back to Figma while Figma is behind: what is dropped is said, and switched only when confirmed
-    if (r.refused) { openDialog('Switch back to Figma?', 'Switch anyway', el('pre', { class: 'ce-output', text: r.output }), () => { save({ ...asked, confirm: true }); return []; }); return; }
-    if (!r.ok) { told('Settings not saved', r.output); return; }
-    await connect(connected);
-    renderBehind();
-    status(r.output);
-    if (then) then();
-    return true;
+  // the repo is read first, so one that cannot be connected is said before any setting is saved
+  const readRepo = async (asked) => {
+    const dry = await ask('connect-repo', { repo: w.repo }).finally(busy('Reading the repo…'));
+    return dry.ok ? save(asked, dry.output) : refusedBy(dry, 'repo');
+  };
+  const save = async (asked, plan = null) => {
+    const r = Object.keys(asked).length ? await ask('settings', { ...asked, ...(anyway ? { confirm: true } : {}) }).finally(busy('Saving the settings…')) : null;
+    if (r && !r.ok) { askSwitch(!!r.asks); return refusedBy(r); }
+    return async (stayed) => {
+      if (r) { await connect(connected); renderBehind(); status(r.output); }
+      if (r && then && stayed) then();
+      if (plan === null) return;
+      if (stayed) connectRepo(w.repo, plan); else told('Repo not connected', 'Settings was closed before what connecting it writes was confirmed.');
+    };
   };
 }
 /* A local git repo connected as the project's code repo by init.mjs (serve.mjs's connect-repo): what it would write is
    shown first, and written only when confirmed. */
-async function connectRepo(repo) {
-  const dry = await ask('connect-repo', { repo }).finally(busy('Reading the repo…'));
-  if (!dry.ok) { told('Repo not connected', dry.output); return; }
-  openDialog('Connect this repo?', 'Connect', el('pre', { class: 'ce-output', text: dry.output }), () => {
-    (async () => {
-      const r = await ask('connect-repo', { repo, confirm: true }).finally(busy('Connecting the repo…'));
-      if (!r.ok) { told('Repo not connected', r.output); return; }
-      await connect(connected);
-      told('Repo connected', r.output);
-    })();
-    return [];
+function connectRepo(repo, plan) {
+  openDialog('Connect this repo?', 'Connect', el('pre', { class: 'ce-output', text: plan }), async () => {
+    const r = await ask('connect-repo', { repo, confirm: true }).finally(busy('Connecting the repo…'));
+    return r.ok ? async () => { await connect(connected); told('Repo connected', r.output); } : refusedBy(r);
   });
 }
 /* An editor started on no project makes one: by a name, the library's address, and the code the snapshot plugin showed
@@ -3335,16 +3384,11 @@ async function openCreate() {
     field('Library file id', 'id', 'f…'),
     el('p', { class: 'ce-hint', text: kept ? 'Only without a code: the id the plugin prints.' : 'The id: run the snapshot plugin in the library once. It shows a code to make the project with, and the id.' }));
   // what makes a label, a key and an id is the registry's to say (projects.create): its refusal is shown as it says it
-  openDialog('Create a project', 'Create', body, () => {
-    (async () => {
-      const asked = w.code ? { project: w.project, library: w.library, code: w.code } : { project: w.project, library: w.library, id: w.id };
-      const r = await ask('create', asked).finally(busy('Making the project…'));
-      if (!r.ok) { told('Project not made', r.output); return; }
-      Object.assign(creating, { project: '', library: '', code: '', id: '' });
-      await connect(r.project);
-      status(r.output);
-    })();
-    return [];
+  openDialog('Create a project', 'Create', body, async () => {
+    const asked = w.code ? { project: w.project, library: w.library, code: w.code } : { project: w.project, library: w.library, id: w.id };
+    const r = await ask('create', asked).finally(busy('Making the project…'));
+    if (!r.ok) return refusedBy(r);
+    return async () => { Object.assign(creating, { project: '', library: '', code: '', id: '' }); await connect(r.project); status(r.output); };
   }, { work: w });
 }
 /* Full version, a linked draft: the library component it was made from updated in place, in the library file. Offered,
@@ -3357,15 +3401,14 @@ function patchFigma() {
     el('p', { class: 'ce-hint', text: 'Not the usual way: Push as new component draws it beside the library, to review first. The library file must be open in Figma with the Desktop Bridge. Refused, with nothing changed, if anyone has changed it in the library since this draft was made.' }),
     // the contract is the source: what goes into Figma is the official contract, so the draft becomes it first
     source === 'contract' ? el('p', { class: 'ce-hint', text: `The draft is saved as ${name}'s official contract first, whether or not Figma takes it.` }) : null);
-  openDialog(`Update ${name} in the library`, 'Update the library', body, () => {
-    status(`Updating ${name} in the library…`);
-    const done = busy(`Updating ${name} in the library…`);
-    ask('patch-figma', { contract: contractNow(), base: was, confirm: true }).finally(done).then(async (r) => {
+  openDialog(`Update ${name} in the library`, 'Update the library', body, async () => {
+    const r = await ask('patch-figma', { contract: contractNow(), base: was, confirm: true }).finally(busy(`Updating ${name} in the library…`));
+    if (!r.ok && !r.saved) return refusedBy(r);
+    return async () => {
       // saved as official before Figma was asked, so the draft is done with either way
       if (r.saved) await officialNow(was);
       if (r.ok) status(`Updated in the library: ${r.output.split('\n').filter(Boolean).slice(-2).join(' ')}`); else told(`${name} not updated`, r.output);
-    });
-    return [];
+    };
   });
 }
 async function pullCode() {

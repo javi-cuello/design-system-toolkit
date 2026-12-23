@@ -221,12 +221,13 @@ async function sync(body) {
     // then delivered to it (deliver.cjs, as a kept payload is), so the library is there without a second snapshot
     const code = typeof body.code === 'string' ? body.code.trim().toUpperCase() : '';
     const kept = code && projects.unclaimed().find((u) => u.code === code);
-    if (code && !kept) return { status: 400, ok: false, output: 'No snapshot is kept under that code: run the plugin in the library again, and copy the code it shows.' };
+    if (code && !kept) return { status: 400, ok: false, field: 'code', output: 'No snapshot is kept under that code: run the plugin in the library again, and copy the code it shows.' };
     // where the snapshot says which file it is (a plugin run from Development does not), it is the library named
-    if (kept && kept.key && kept.key !== body.library) return { status: 400, ok: false, output: `That snapshot came from another file (${kept.key}), not the library you named.` };
+    if (kept && kept.key && kept.key !== body.library) return { status: 400, ok: false, field: 'library', output: `That snapshot came from another file (${kept.key}), not the library you named.` };
     // (projects.create asks the project-write guard itself, after its own checks)
     const made = projects.create(body.project, { library: body.library, id: kept ? kept.id : body.id });
-    if (made.error) return { status: made.refused ? 409 : 400, ok: false, output: made.error };
+    // (an id read from the kept snapshot was never typed: its code was)
+    if (made.error) return { status: made.refused ? 409 : 400, ok: false, field: kept && made.field === 'id' ? 'code' : made.field, output: made.error };
     start = body.project;
     if (!kept) return { status: 200, ok: true, project: start, output: `${start} made, at ${made.home}. Snapshot the library to bring its components in.` };
     const r = await run([path.join(HERE, '..', 'snapshot', 'deliver.cjs'), start, 'library', kept.file]);
@@ -261,20 +262,21 @@ async function sync(body) {
     if (now.error || !now.repo || !samePath(projects.expand(now.repo), repo)) return { status: 400, ok: false, output: `${r.output}\n\n${now.error || `${label} is not routed to ${repo}: see what init left to do, above.`}` };
     return { status: 200, ok: true, output: `${r.output}\n\nSnapshot the library again: its snapshots go to the repo now.`, facts: factsOf(label) };
   }
+  // a refusal about one field names it (`field`), and the page says it there
   if (action === 'settings') {
     const { libKey, error } = libraryOf(label);
     if (error) return { status: 400, ok: false, output: `${label}: ${error}.` };
-    if (!libKey) return { status: 400, ok: false, output: `Add ${label}'s library to its context document first: in the snapshot-routing block, "files": { "library": [{ "key": "<the library's file key>", "roles": ["components", "tokens"] }] }. The document names no library, so its settings have nowhere to be saved.\n\n${projects.layout(null, label).doc}` };
+    if (!libKey) return { status: 400, ok: false, ...('scratch' in body ? { field: 'scratch' } : {}), output: `Add ${label}'s library to its context document first: in the snapshot-routing block, "files": { "library": [{ "key": "<the library's file key>", "roles": ["components", "tokens"] }] }. The document names no library, so its settings have nowhere to be saved.\n\n${projects.layout(null, label).doc}` };
     const said = [];
     // every field checked before any is written, so a refusal leaves all of them as they were
-    if ('styles' in body && (typeof body.styles !== 'string' || (body.styles && !/^(?!\/)(?!.*(^|\/)\.)[\w./-]+$/.test(body.styles)))) return { status: 400, ok: false, output: 'Name the styles folder inside the repo: src/components/styles.' };
-    if ('prefix' in body && (typeof body.prefix !== 'string' || !/^([a-z][a-z0-9-]*)?$/.test(body.prefix))) return { status: 400, ok: false, output: 'A class prefix is lower case, digits and hyphens: ds-.' };
-    if ('framework' in body && !['', ...FRAMEWORKS].includes(body.framework)) return { status: 400, ok: false, output: `The framework is one of ${FRAMEWORKS.join(', ')}.` };
+    if ('styles' in body && (typeof body.styles !== 'string' || (body.styles && !/^(?!\/)(?!.*(^|\/)\.)[\w./-]+$/.test(body.styles)))) return { status: 400, ok: false, field: 'styles', output: 'Name the styles folder inside the repo: src/components/styles.' };
+    if ('prefix' in body && (typeof body.prefix !== 'string' || !/^([a-z][a-z0-9-]*)?$/.test(body.prefix))) return { status: 400, ok: false, field: 'prefix', output: 'A class prefix is lower case, digits and hyphens: ds-.' };
+    if ('framework' in body && !['', ...FRAMEWORKS].includes(body.framework)) return { status: 400, ok: false, field: 'framework', output: `The framework is one of ${FRAMEWORKS.join(', ')}.` };
     const { repo } = projects.layout(null, label);
     if (('styles' in body || 'prefix' in body || 'framework' in body) && !repo) return { status: 400, ok: false, output: 'Connect a code repo first.' };
-    if ('scratch' in body && body.scratch && (typeof body.scratch !== 'string' || !/^[A-Za-z0-9]{10,64}$/.test(body.scratch))) return { status: 400, ok: false, output: 'That is not a Figma file key: copy the scratch file\'s address.' };
-    if (body.scratch) { const no = targetRefusal(label, { scratch: body.scratch }); if (no) return no; }
-    if (body.source && !['figma', 'contract'].includes(body.source)) return { status: 400, ok: false, output: 'The source of truth is figma or contract.' };
+    if ('scratch' in body && body.scratch && (typeof body.scratch !== 'string' || !/^[A-Za-z0-9]{10,64}$/.test(body.scratch))) return { status: 400, ok: false, field: 'scratch', output: 'That is not a Figma file key: copy the scratch file\'s address.' };
+    if (body.scratch) { const no = targetRefusal(label, { scratch: body.scratch }); if (no) return { ...no, field: 'scratch' }; }
+    if (body.source && !['figma', 'contract'].includes(body.source)) return { status: 400, ok: false, field: 'source', output: 'The source of truth is figma or contract.' };
     // the code settings tried on a copy, with the other checks: a naming the framework's markup cannot carry is refused,
     // never rewritten unsaid, and before anything else here is written
     const codeSet = 'styles' in body || 'prefix' in body || 'framework' in body;
@@ -295,12 +297,12 @@ async function sync(body) {
     const naming = codeSet && next.styles && next.styles.naming;
     const fw = codeSet && (next.framework || (naming && naming.kind === 'element' && 'web-components'));
     const fault = fw && namingFault(fw, naming);
-    if (fault) return { status: 400, ok: false, output: `Not saved: ${fault}.` };
+    if (fault) return { status: 400, ok: false, field: 'prefix', output: `Not saved: ${fault}.` };
     // the one that can be refused goes first, so a refusal has written nothing (switchTo asks the project-write guard
     // itself, after its own answers); the rest are asked it here, after the switch's
     if (body.source) {
       const r = switchTo(label, body.source, { confirm: !!body.confirm });
-      if (r.refused) return { status: 409, ok: false, refused: true, output: r.said };
+      if (r.refused) return { status: 409, ok: false, ...(r.asks ? { asks: true } : {}), field: 'source', output: r.said };
       said.push(r.said);
     }
     if ('scratch' in body || codeSet) { const no = treeRefusal(projects.layout(null, label)); if (no) return no; }

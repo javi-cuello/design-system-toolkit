@@ -255,6 +255,9 @@ fs.writeFileSync(path.join(where.parity, 'from-code', a[2] + '.json'), JSON.stri
     const sync = async (body) => { group = body.action; const r = await fetch(url + '/sync', { method: 'POST', headers: { origin: url }, body: JSON.stringify({ label: '', ...body }) }); return { status: r.status, ...(await r.json()) }; };
     ok('started on no project, it serves none', (await (await fetch(url + '/projects.json')).json()).projects.length === 0);
     ok('a project is not made for a file another project claims', /acme already claims/.test((await sync({ action: 'create', project: 'newco', library: 'OTHERKEY0123456', id: 'IDA' })).output));
+    const placed = [];
+    for (const [field, asked] of [['project', { project: 'Not A Label', library: 'NEWKEY0123456789' }], ['project', { project: 'acme', library: 'NEWKEY0123456789', id: 'fnewco01' }], ['library', { project: 'newco', library: 'figma.com' }], ['id', { project: 'newco', library: 'NEWKEY0123456789', id: 'not an id!' }]]) { const r = await sync({ action: 'create', ...asked }); if (r.ok || r.field !== field) placed.push(`${JSON.stringify(asked)}: ${r.field}: ${r.output}`); }
+    ok('a project refused names the field to put right', !placed.length, placed.join('; '));
     const made = await sync({ action: 'create', project: 'newco', library: 'NEWKEY0123456789', id: 'fnewco01' });
     const list = await (await fetch(url + '/projects.json')).json();
     ok('a project made from it is served from then on, its settings in its own context document',
@@ -291,6 +294,9 @@ fs.writeFileSync(path.join(where.parity, 'from-code', a[2] + '.json'), JSON.stri
     const pushed = await sync({ label: 'newco', action: 'push-code', contract: fresh });
     ok('Push to code writes the draft\'s stylesheet there, in its naming', pushed.ok && /\.nc-fresh-tag/.test(readFileSync(join(code, 'src', 'styles', 'components', 'fresh-tag.css'), 'utf8')), pushed.output);
     ok('and no markup while the repo names no framework', !existsSync(join(code, 'figma-design-system', 'snapshot', 'components', 'fresh-tag', 'fresh-tag.tsx')));
+    const named = [];
+    for (const [field, body] of [['styles', { styles: '../out' }], ['prefix', { prefix: 'BAD' }], ['framework', { framework: 'vue' }], ['scratch', { scratch: 'short' }], ['scratch', { scratch: 'NEWKEY0123456789' }], ['source', { source: 'code' }], ['prefix', { framework: 'web-components', prefix: 'nc' }]]) { const r = await sync({ label: 'newco', action: 'settings', ...body }); if (r.ok || r.field !== field) named.push(`${JSON.stringify(body)}: ${r.field}`); }
+    ok('a refused setting names its field, so the page can say why right there', !named.length, named.join('; '));
     ok('a framework that is not one to-markup writes is refused', !(await sync({ label: 'newco', action: 'settings', framework: 'vue' })).ok);
     ok('the framework is kept in the repo\'s config', (await sync({ label: 'newco', action: 'settings', framework: 'react' })).facts.code.framework === 'react');
     const built = await sync({ label: 'newco', action: 'push-code', contract: fresh });

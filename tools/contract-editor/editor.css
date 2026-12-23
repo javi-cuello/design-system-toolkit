@@ -312,7 +312,7 @@
   .ce-menu [data-destructive] { color: var(--bad); }
 
 
-  .ce-error { display: flex; align-items: flex-start; gap: var(--space-4); margin: var(--space-4) 0 0; font-size: var(--text-sm); color: var(--bad); }
+  .ce-error { display: flex; align-items: flex-start; gap: var(--space-4); margin: var(--space-4) 0 0; font-size: var(--text-sm); color: var(--bad); white-space: pre-line; overflow-wrap: anywhere; } /* a tool's refusal keeps its lines */
   .ce-error:empty { display: none; }
   .ce-error--warn { color: var(--warn); }
   .ce-error > svg { flex: none; inline-size: 1em; block-size: 1em; margin-block-start: 0.2em; }
