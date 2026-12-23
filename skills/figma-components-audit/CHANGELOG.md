@@ -1,5 +1,6 @@
 # Changelog — figma-components-audit
 
+- 2.74.3 (2026-12-23): the same note in three short sentences.
 - 2.74.2 (2026-12-23): the service's `POST /exec` is documented as it is now asked: a read whose code can write also says what it leaves in the file, or is refused.
 - 2.74.1 (2026-12-23): the service's `POST /exec` is documented as it is now asked: each call says whether it reads or writes, or is refused.
 - 2.74.0 (2026-12-23): a stored run's output carries no `at`: the same store gives the same output on any day. Case A146.

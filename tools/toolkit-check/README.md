@@ -22,6 +22,7 @@ bin/closing                                            # what is open across the
 | `project-red.mjs` | Judges a red in a step that reads a project's own data. It compares the red with the record main's own run left with `--record`, kept 14 days in `~/.toolkit/project-red`. With no record, main's toolkit runs the step again. The same red only warns; another blocks. |
 | `check-runs.mjs` | Every assertion a skill's `tests/cases.md` says it runs still exists in the test it names. |
 | `owned-check.mjs` + `owned.json` | Fails a repo that writes again a job the toolkit owns, instead of calling the toolkit. |
+| `figma-writes.mjs` | What a script may write in Figma, read from its code and Figma's typings. |
 | `principles.mjs` | The principles' parts and numbers (§D 0). `--check` compares by item with main's, bar §C clause D's trade. |
 | `leftovers.mjs` | Worktrees, branches and stashes left behind. It removes what is clean, old and merged, and parks work untouched for a week. It also runs `tools/shared/chromes.mjs`, which kills headless Chromes left by a run that is gone. |
 | `translators.mjs` + `translators.json` | Every file that turns a design, a contract or code into another form is listed, with what it owes (§D 15). A debt main lacks fails. So does a round-trip converter with no same-output case (§D 23), or a translating skill with no gap case (skill-standard §A clause M). |

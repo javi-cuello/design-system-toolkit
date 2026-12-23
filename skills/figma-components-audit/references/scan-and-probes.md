@@ -100,7 +100,7 @@ Before the annotation tools, run `figma_enable_toolsets({ toolsets: ["docs"] })`
 | `figma_navigate({ url, lock: true })` | Confirm and pin the target library. Run it again if the connection silently switches files. |
 | `figma_get_status({ probe: true })` | Check the bridge is responsive, not just open, before a run. It is cheap, and catches a stale or switched connection early. |
 | `figma_execute({ code, timeout })` | Runs `scanner/audit.js` and the probes in `scripts/probes.js`. |
-| The project service's `POST /exec` | The same, when figma-console has no file connected but the dashboard does (`tools/figma-audit/REFERENCE.md`, *What it exposes*); each call says `does: 'reads'` or `'writes'`, and a read whose code can write (the scanners' and the probes') says in words what it leaves there, `leaves: 'nothing: a scan'`. |
+| The project service's `POST /exec` | The same, when figma-console has no file connected but the dashboard does (`tools/figma-audit/REFERENCE.md`, *What it exposes*). Each call says `does: 'reads'` or `'writes'`. A read whose code can write also says what it leaves: `leaves: 'nothing: a scan'`. |
 | `figma_get_annotations({ nodeId, include_children, depth })` | Variant annotations (dimension 9), which `figma_execute` cannot reach. |
 | `figma_get_annotation_categories()` | Category ids, needed before writing a new annotation. |
 | `figma_set_annotations({ nodeId, annotations })` | Only after explicit approval of the exact values. Never invent a timing or cursor value ([judgment-protocol.md](judgment-protocol.md) §4). |
