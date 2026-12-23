@@ -101,6 +101,13 @@
       "status": "checked",
       "source": "tools/component-contract/test-from-code.mjs \"a cut the browser forces on an input or a select is not the component\" and \"…an input its author cuts, computing to clip, is still read cut, through a token too, as a box is by either word\" (in Chrome), and on 2026-12-23 getComputedStyle and CDP CSS.getMatchedStylesForNode per element type (Chrome 159)",
       "on": "2026-12-23"
+    },
+    {
+      "id": "textarea-scrolls-by-default",
+      "fact": "The browser's own sheet writes `overflow: auto` on a textarea, so one whose author says nothing of overflow computes to auto on both axes and the computed value does not say whose the scroll is.",
+      "status": "checked",
+      "source": "tools/component-contract/test-from-code.mjs \"a textarea's scroll is the browser's where no rule of its author's says how it overflows\" (in Chrome)",
+      "on": "2026-12-23"
     }
   ]
 }

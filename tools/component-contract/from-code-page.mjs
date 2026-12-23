@@ -17,6 +17,10 @@ const ENTRY_TAGS = htmlNames().names.filter((el) => attributesOf(el).includes('p
 
 /* ---- the stages of main, each cut out whole ---- */
 
+/* The one text the design draws in a box (`drawn`: its anatomy at these props), by id; none, or several, null: which of
+   them the words are is not said. Tested by test-from-code.mjs. */
+const soleText = (drawn, box) => { const held = Object.entries(drawn || {}).filter(([, e]) => e && e.parent === box && e.kind === 'text'); return held.length === 1 ? held[0][0] : null; };
+
 /* The walk of the page at one combination (main's read): every part it finds under the root, with what each computes,
    read by one function sent into the page, whose text must stay self-contained. */
 export function walkPage({
@@ -131,7 +135,9 @@ export function walkPage({
           // a text's, only its words left unsaid, as a text property with no default draws it: derive's text-default gap)
           // (its words held per pointer state in spans of their own, to-markup's data-words, the one drawn empty: that text too)
           const wordless = !text && [...n.children].every((x) => x.hasAttribute('data-words') && (!x.textContent.trim() || !x.getClientRects().length)) && named.some((y) => y[2] === 'text' && y[1] === n.getAttribute('data-figma-id'));
-          const kind = filled || fills ? 'slot' : tag === 'video' ? 'container' : tag === 'svg' || boxGlyph || (n.hasAttribute('data-icon') && !n.children.length && !n.textContent.trim()) ? 'graphic' : wordless ? 'text' : text && [...n.children].every((x) => x.hasAttribute('data-words') || x.hasAttribute('data-paragraph') || x.hasAttribute('data-run')) && (entryEl || !n.hasAttribute('data-figma-text')) ? 'text' : 'container';
+          // (a text entry the design draws as a box holding its words is that box, its words a text of their own in it)
+          const entryBox = entryEl && !!text && named.find((y) => y[1] === id && y[2] === 'container');
+          const kind = filled || fills ? 'slot' : tag === 'video' ? 'container' : tag === 'svg' || boxGlyph || (n.hasAttribute('data-icon') && !n.children.length && !n.textContent.trim()) ? 'graphic' : wordless ? 'text' : text && [...n.children].every((x) => x.hasAttribute('data-words') || x.hasAttribute('data-paragraph') || x.hasAttribute('data-run')) && (entryEl ? !entryBox : !n.hasAttribute('data-figma-text')) ? 'text' : 'container';
           // the design's own name for a layer whose name its id does not give back, where the markup carries it (to-markup's data-figma-name)
           // (inside a placed component, the design's for the layer the mapping places there: nameInside)
           // (at a pointer state, the name the sheet states there over the attribute, which no pointer state changes: statedName)
@@ -296,7 +302,8 @@ export function walkPage({
             // for what is read after the walk, turnOf and layoutAt)
             const sb = scrollBoxOf(n, getComputedStyle), sbs = sb && getComputedStyle(sb), l = sb && sbs.display !== 'contents' ? sbs : s;
             if (sb) { sb.setAttribute('data-contract-scroll', id); if (l === sbs) e.scrollBox = true; }
-            { const d = scrollsAs(l); if (d) e.overflowDirection = d; }
+            // (its own element's scroll may be the browser's, a textarea's: whose it is, ownClips)
+            { const d = scrollsAs(l); if (d) { e.overflowDirection = d; if (l === s) e.scrollAsked = true; } }
             if (/flex/.test(l.display)) {
               const A = { 'flex-start': 'start', 'flow-start': 'start', start: 'start', normal: 'start', center: 'center', 'flex-end': 'end', 'flow-end': 'end', end: 'end', 'space-between': 'space-between', stretch: 'stretch' };
               e.layout = { ...flowOf(l, px), align: A[l.justifyContent] || l.justifyContent, crossAlign: A[l.alignItems] || l.alignItems };
@@ -438,7 +445,14 @@ export function walkPage({
           // (and a slot's own sample, drawn while it is given nothing: its parts)
           if (kind === 'container' || fills || (filled && filled[2])) {
             let i = 0, said = false;
-            for (const c of heldBy(n, 'childNodes')) {
+            // (a text entry's words are in no node of its own: its value's, or its placeholder's in the placeholder's ink)
+            if (entryBox) {
+              said = true;
+              const words = entryBox[3] || `${id}/text`, tid = repeatId(words, seen[words] = (seen[words] || 0) + 1, taken);
+              out.push({ id: tid, kind: 'text', parent: id, order: i++, color: n.value ? s.color : entryInk(n, getComputedStyle), type: typeOf(n, s), ...(!n.value && { placeheld: true }), entryOf: id, ...(entryBox[3] && { entryNamed: true }),
+                textAlign: s.textAlign === 'left' ? 'start' : s.textAlign === 'right' ? 'end' : s.textAlign, content: text, under: clear(s.backgroundColor) ? under : s.backgroundColor });
+            }
+            for (const c of entryBox ? [] : heldBy(n, 'childNodes')) {
               if (c.nodeType === 1) walk(c, id, i++, inside);
               // (inside a placed instance, only words the mapping names: the rest are that component's)
               else if (c.nodeType === 3 && text && !said && (!inside || n.hasAttribute('data-figma-text')) && plain(c.textContent).replace(/ /g, '')) {
@@ -500,7 +514,7 @@ export function walkPage({
           ranked.forEach((e, i) => { if (!e.keepOrder) e.order = i; delete e.keepOrder; delete e.cssOrder; delete e.stack; delete e.rect; delete e.rects; });
         }
         return out;
-      }, [rootAt, others, L.instancePattern, L.container, namedAt(named, drawnHere(), glyphs, (id) => (figmaContract ? layerNamesOf(figmaContract, id) : [])), partClass, partModifiers, iconClass, cornerOf.toString(), Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((w) => [w, weightName(w)])), insetStroke.toString(), marks, !L.root, shownSel, swapSel, sideStrokes.toString(), elementOfLayer.toString(), entryIds, modeKeys, unturn.toString(), opensPlaced.toString(), nameInside.toString(), designNames, `[${cssOrderOf.toString()}, ${cellOf.toString()}, ${keptPlace.toString()}, ${scrollBoxOf.toString()}, ${fixedIn.toString()}, ${scrollsAs.toString()}, ${stackedAs.toString()}]`, `[${cornersOf.toString()}, ${unsaidSource()}, ${entryInk.toString()}, ${ownWords.toString()}, ${bareCursor.toString()}, ${!L.codeOnly}]`, glyphsDrawn.toString(), ownLayer.toString(), textTypeSource(), `[${wordsAsDrawn.toString()}, ${wordNodes.toString()}, ${runsAsDrawn.toString()}, ${standInAttrs.toString()}]`, `[${paddingOf.toString()}, ${borderSides.toString()}]`, stackOf.toString(), `[${siblingOrder.toString()}, ${stackedFirst.toString()}, ${childOrder.toString()}, ${spilledBoxes.toString()}, ${spillingParts.toString()}, ${clipsOverflow.toString()}, ${placedSpills.toString()}, ${drawsPastSource()}]`, liftsAloneSource(), turnOf.toString(), `[${shadowOnlyRings}, ${shadowDrops}]`, `[${ownBoxOf.toString()}, ${boxOpacity.toString()}, ${laidOutOf.toString()}, ${laidOutRect.toString()}, ${placedBoxOf.toString()}]`, flowOf.toString(), `[${layerShown.toString()}, ${shownState.toString()}, ${aroundGone.toString()}]`, markFill.toString(), zeroShown, seeThrough.toString(), glyphless.toString(), alignedOf.toString(), wordsRect.toString(), MARK_FIELDS, [paintedClear.toString(), outlineDrawn.toString(), glyphBox.toString(), fillsBox.toString(), listWrapper.toString(), repeatId.toString(), afterRing.toString(), listSpacingSaid.toString()], childrenMeet.toString(), `[${lineCap.toString()}, ${centreRing.toString()}, ${outsideRing.toString()}]`, Object.fromEntries(named.map(([q, id]) => [id, q])), stateModesSource(), stateKeyed, ownRoots, [figmaNameProperty.toString(), statedName.toString(), figmaModesProperty.toString(), figmaWithProperty.toString()], [`[${flagsTakenBy}, ${flagsInside}]`, [...HTML_BOOLEAN]], ENTRY_TAGS]);
+      }, [rootAt, others, L.instancePattern, L.container, namedAt(named, drawnHere(), glyphs, (id) => (figmaContract ? layerNamesOf(figmaContract, id) : [])).map((x) => [...x.slice(0, 3), x[2] === 'container' ? soleText(drawnHere(), x[1]) : null]), partClass, partModifiers, iconClass, cornerOf.toString(), Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((w) => [w, weightName(w)])), insetStroke.toString(), marks, !L.root, shownSel, swapSel, sideStrokes.toString(), elementOfLayer.toString(), entryIds, modeKeys, unturn.toString(), opensPlaced.toString(), nameInside.toString(), designNames, `[${cssOrderOf.toString()}, ${cellOf.toString()}, ${keptPlace.toString()}, ${scrollBoxOf.toString()}, ${fixedIn.toString()}, ${scrollsAs.toString()}, ${stackedAs.toString()}]`, `[${cornersOf.toString()}, ${unsaidSource()}, ${entryInk.toString()}, ${ownWords.toString()}, ${bareCursor.toString()}, ${!L.codeOnly}]`, glyphsDrawn.toString(), ownLayer.toString(), textTypeSource(), `[${wordsAsDrawn.toString()}, ${wordNodes.toString()}, ${runsAsDrawn.toString()}, ${standInAttrs.toString()}]`, `[${paddingOf.toString()}, ${borderSides.toString()}]`, stackOf.toString(), `[${siblingOrder.toString()}, ${stackedFirst.toString()}, ${childOrder.toString()}, ${spilledBoxes.toString()}, ${spillingParts.toString()}, ${clipsOverflow.toString()}, ${placedSpills.toString()}, ${drawsPastSource()}]`, liftsAloneSource(), turnOf.toString(), `[${shadowOnlyRings}, ${shadowDrops}]`, `[${ownBoxOf.toString()}, ${boxOpacity.toString()}, ${laidOutOf.toString()}, ${laidOutRect.toString()}, ${placedBoxOf.toString()}]`, flowOf.toString(), `[${layerShown.toString()}, ${shownState.toString()}, ${aroundGone.toString()}]`, markFill.toString(), zeroShown, seeThrough.toString(), glyphless.toString(), alignedOf.toString(), wordsRect.toString(), MARK_FIELDS, [paintedClear.toString(), outlineDrawn.toString(), glyphBox.toString(), fillsBox.toString(), listWrapper.toString(), repeatId.toString(), afterRing.toString(), listSpacingSaid.toString()], childrenMeet.toString(), `[${lineCap.toString()}, ${centreRing.toString()}, ${outsideRing.toString()}]`, Object.fromEntries(named.map(([q, id]) => [id, q])), stateModesSource(), stateKeyed, ownRoots, [figmaNameProperty.toString(), statedName.toString(), figmaModesProperty.toString(), figmaWithProperty.toString()], [`[${flagsTakenBy}, ${flagsInside}]`, [...HTML_BOOLEAN]], ENTRY_TAGS]);
 }
 
 // (what a frame says of how it lays out what it holds, on its box for what scrolls, where it has one: what layoutFromCss
@@ -525,15 +539,17 @@ function shareResolves(q) {
   return a !== b;
 }
 
-/* Of the parts of `raw` that compute to clip on both axes, and of a clip's margin, which are the component's own word:
-   a browser's sheet cuts a field, a select or a picture itself, an input's by `!important`, so its author's hidden
-   computes to clip too (browser-fact:native-control-overflow-clip-forced). The cut stands where a rule other than the browser's cuts both axes, in either word, and the
-   margin line where one writes the margin; else each is taken off. A part no selector finds stays as the walk read it. */
+/* Of the parts of `raw` that compute to clip on both axes or to a scroll, and of a clip's margin, which are the component's
+   own word. A browser's sheet scrolls a textarea itself (browser-fact:textarea-scrolls-by-default), and cuts a field, a
+   select or a picture, an input's by `!important`, so its author's hidden computes to clip too
+   (browser-fact:native-control-overflow-clip-forced). The cut stands where a rule other than the browser's cuts both axes,
+   in either word, the scroll where one says how either axis overflows, and the margin line where one writes the margin;
+   else each is taken off. A part no selector finds stays as the walk read it. */
 export async function ownClips(raw, { authoredWidth, throughInherit, winning, call, tab, styles, styledAt }) {
   const MARGIN = '`overflow-clip-margin';
   for (const e of raw) {
-    const asked = e.clipAsked, margin = (e.unsaid || []).some((w) => w.startsWith(MARGIN)); delete e.clipAsked;
-    if (!asked && !margin) continue;
+    const asked = e.clipAsked, scrolls = e.scrollAsked, margin = (e.unsaid || []).some((w) => w.startsWith(MARGIN)); delete e.clipAsked; delete e.scrollAsked;
+    if (!asked && !scrolls && !margin) continue;
     const at = styledAt(e.id);
     // (asked for its fetch: the element's levels, in `styles` from then on)
     await authoredWidth(tab, at, 'overflow-x', { raw: true, cache: styles });
@@ -547,6 +563,8 @@ export async function ownClips(raw, { authoredWidth, throughInherit, winning, ca
       const [x, y] = [await word('overflow-x', 'overflow-inline'), await word('overflow-y', 'overflow-block')].map((v) => (v || '').trim().split(/\s+/));
       if (![x[0], y[y.length - 1]].every((v) => /^(hidden|clip)$/.test(v))) delete e.overflow;
     }
+    // (no rule but the browser's says how it overflows: the scroll, and the cut that comes with it, are the browser's)
+    if (scrolls && said('overflow-x', 'overflow-inline', 'overflow') == null && said('overflow-y', 'overflow-block', 'overflow') == null) { delete e.overflowDirection; delete e.overflow; }
     if (margin && said('overflow-clip-margin') == null) { e.unsaid = e.unsaid.filter((w) => !w.startsWith(MARGIN)); if (!e.unsaid.length) delete e.unsaid; }
   }
 }

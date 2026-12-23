@@ -25,10 +25,12 @@ export async function readPaint({
   inherited, args, focused, drawnHere, raw, styles, styledAt, layoutAt, ruledAt, flowAt, viaVar, boxMark, svgWrap, mark,
   pulledBy, insetBy, shown, placedProps, anatomy, drawn, ring, heldAt, tok, tokenNames, partsRead }) {
       for (const e of raw) {
-        const { id, under: u, nameBorrowed: borrowed, nameMapped, unspoken, ellipse, wordsOf: wordsSaid, scrollBox, ...x } = e, laidBy = scrollBox ? layoutAt(id) : null;
+        const { id, under: u, nameBorrowed: borrowed, nameMapped, unspoken, ellipse, wordsOf: wordsSaid, scrollBox, entryNamed, ...x } = e, laidBy = scrollBox ? layoutAt(id) : null;
         // (the page says a name differs; a name unsaid and the one its id spells back are one: nameBorrowed)
         if (borrowed && nameBorrowed(borrowed.inside, borrowed.at, borrowed.markup, { [borrowed.at]: x.name ?? null })) A.add('design-name-inside-placed', `anatomy.${id}.name`);
         if (nameMapped) declared.add('mapped-layer-names');
+        // (the design's own id for it, and with the id the layer's name)
+        if (entryNamed) { A.add('design-entry-text', `anatomy.${id}`); const at = drawnHere()[id]; if (at && at.name) x.name = at.name; }
         // where a governed mapping gives the design's layer, a part the code draws the same way is built as the
         // design builds it: content that is only words where the design draws a text, a round empty box where
         // it draws an ellipse
@@ -540,6 +542,24 @@ export function heightRow(fid, f, c, value) {
   if (unread.length) return `${fid}: its padding is not compared, the value of ${unread.join(' and ')} not read`;
   return fp[0] !== cp[0] || fp[1] !== cp[1] ? `${fid}: its height from ${f.minHeight != null ? `a set height of ${value(f.minHeight, f)}` : `padding (${fp[0]} top, ${fp[1]} bottom)`} in Figma, from ${c.minHeight != null ? `a set height of ${c.minHeight}` : `padding (${cp[0]} top, ${cp[1]} bottom)`} in code` : null;
 }
+/* A wrapper the markup needs (a list's li) that the design does not draw, holding one layer at that layer's size and
+   styling nothing: drawn the same without it, so it is taken out of `anatomy` and its layer sits where it sat, giving way
+   as far as it did (its shrink is the place's, as its order is, never the one read inside it). `design` the design's
+   anatomy, `said(id)` whether a variant says anything of a part. Returns the ids taken out. Tested by test-from-code.mjs. */
+export function dropWrappers(anatomy, design, said) {
+  const out = [];
+  for (const [id, e] of Object.entries(anatomy)) {
+    if (e.kind !== 'container' || design[id] || !e.parent || !design[e.parent] || said(id)) continue;
+    if (Object.keys(e).some((k) => !['kind', 'parent', 'order', 'width', 'height', 'name', 'flexShrink'].includes(k))) continue;
+    const held = Object.entries(anatomy).filter(([, c]) => c.parent === id);
+    if (held.length !== 1 || ['width', 'height'].some((d) => typeof e[d] === 'number' && e[d] !== held[0][1][d])) continue;
+    const [cid, { flexShrink: _, ...own }] = held[0];
+    delete anatomy[id];
+    anatomy[cid] = { ...own, parent: e.parent, order: e.order, ...(e.flexShrink !== undefined && { flexShrink: e.flexShrink }) };
+    out.push(id);
+  }
+  return out;
+}
 
 /* Where a governed mapping gives the design's layers, the code's contract said as the design says it: its names, keys,
    order and samples (main). Changes `fromCode` in place. */
@@ -573,20 +593,7 @@ export function takeDesignNames({
       // while hovered) goes with it. Matched by name, where the code's enum lacks the value and nothing else is named so
       booleansAsEnumValues(fromCode, figmaContract.props, (L.m || {}).axes, (k) => A.add('boolean-as-enum-value', k));
       const said = (id) => fromCode.variants.some((v) => Object.keys(v.set || {}).some((k) => k.split('.')[0] === id) || Object.values(v.set || {}).includes(id) || (v.add || {})[id] || Object.values(v.add || {}).some((c) => c && c.parent === id) || (v.remove || []).includes(id));
-      // a wrapper the markup needs (a list's li) that the design does not draw, holding one layer at that layer's
-      // size and styling nothing: drawn the same without it, so its layer sits where it sits
-      {
-      for (const [id, e] of Object.entries(fromCode.anatomy)) {
-        if (e.kind !== 'container' || figmaContract.anatomy[id] || !e.parent || !figmaContract.anatomy[e.parent] || said(id)) continue;
-        if (Object.keys(e).some((k) => !['kind', 'parent', 'order', 'width', 'height', 'name'].includes(k))) continue;
-        const c = kids(fromCode.anatomy, id);
-        if (c.length !== 1 || ['width', 'height'].some((d) => typeof e[d] === 'number' && e[d] !== c[0][1][d])) continue;
-        const [cid, ce] = c[0];
-        delete fromCode.anatomy[id];
-        fromCode.anatomy[cid] = { ...ce, parent: e.parent, order: e.order };
-        A.add('dropped-wrapper', `anatomy.${id}`);
-      }
-      }
+      for (const id of dropWrappers(fromCode.anatomy, figmaContract.anatomy, said)) A.add('dropped-wrapper', `anatomy.${id}`);
       // another component's instance the markup named by its component (sidebarMenuItem), where the design holds the
       // same number of that component's instances under the same parent: each takes the design's id, in order
       {

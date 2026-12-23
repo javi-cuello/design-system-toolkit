@@ -20,6 +20,22 @@ const chrome = installedChrome();
 let n = 0;
 const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) console.error(detail); assert.ok(cond, name); console.log('ok', name); };
 const HERE = path.dirname(fileURLToPath(import.meta.url));
+// a held-out row holding a whole part is judged by the fields it moved in, never as one row that cannot be told (2026-12-23)
+{ const { judgedByField, judgeHeld } = await import('./reading-gate.mjs'), said = judgedByField || (() => 'none');
+  const design = { kind: 'text', width: 'hug', color: 'C/a' }, row = (drawn, more = {}) => ({ at: 'label', library: design, drawn, ...more });
+  const was = row({ kind: 'text', width: 'fill', color: 'C/b' }), nearer = row({ kind: 'text', width: 'hug', color: 'C/b' }), other = row({ kind: 'text', width: 40, color: 'C/b' });
+  const code = (drawn) => ({ at: 'extra', library: null, drawn }), bare = code({ kind: 'text' }), shrinks = code({ kind: 'text', flexShrink: 1, cursor: 'pointer' });
+  ok('a whole part\'s row that now says what the design says in each field it moved in got no worse: no row moved', said(nearer, [was], 'browser') === null, said(nearer, [was], 'browser'));
+  ok('…one a field of which moved to another value still unlike the design\'s stays a row of no kind', said(other, [was], 'browser') === other && !other.kind);
+  ok('…one the code alone draws, gaining only fields Figma has none for, is of that kind on the browser leg alone', (said(shrinks, [bare], 'browser') || {}).kind === 'no-figma-field' && said(shrinks, [bare], 'self') === shrinks);
+  const mixed = code({ kind: 'text', flexShrink: 1, width: 40 }), changed = code({ kind: 'text', flexShrink: 2 });
+  ok('…never where another field moved with them, or one it already stated changed', said(mixed, [bare], 'browser') === mixed && said(changed, [code({ kind: 'text', flexShrink: 1 })], 'browser') === changed);
+  ok('…and one with no single row before it at its place, holding the same on the other side, stands as it is', [[], [was, was], [{ ...was, library: { kind: 'text' } }]].every((b) => said(nearer, b, 'browser') === nearer));
+  const props = (drawn) => ({ at: 'props', library: JSON.stringify({ more: 'boolean' }), drawn: JSON.stringify(drawn) });
+  ok('…a props row the same: a prop the design has too is nearer, one it has not is no kind, whatever its name', said(props({ more: 'boolean', x: 'text' }), [props({ x: 'text' })], 'browser') === null && !(said(props({ cursor: 'text' }), [props({})], 'browser') || { kind: 1 }).kind);
+  const fall = [{ leg: 'browser strict', component: 'c', was: 9, now: 8 }], judge = (now) => judgeHeld('p', fall, { browser: { c: [bare] } }, { browser: { c: now } }, new Map([['no-figma-field', 'a reason']]));
+  ok('…and the held-out judge takes its word: excused where every row moved in is of a named kind, refused where one is not', judge([shrinks]).unexcused === 0 && judge([mixed]).unexcused === 1, JSON.stringify([judge([shrinks]), judge([mixed])]));
+}
 const R = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'reading-gate-test-')));
 // (the alias key and the roots file, the test's own, never this machine's)
 process.env.TOOLKIT_ALIAS_KEY_FILE = path.join(R, 'alias-key');
@@ -462,7 +478,7 @@ export const counts = (legs) => Object.fromEntries(Object.entries(legs).map(([k,
 // (a row's kind, as eval.mjs's rowKinds tags it from the store's facts, never from the row's move: here STORE_KINDS
 // stands in for the store, { at: kind }; an entry of the reading's gap list, given it, generator-unsaid)
 export const rowKinds = (where, folder, rows, unsaid = []) => { const k = JSON.parse(process.env.STORE_KINDS || '{}'); return rows.map((r) => k[r.at] || (r.unsaid && unsaid.some((u) => u.at === r.at && u.kind === r.unsaid) ? 'generator-unsaid' : null)); };
-export { worseRows, ROW_KINDS, roundsFile } from './eval-real.mjs';
+export { worseRows, ROW_KINDS, roundsFile, noFigmaField } from './eval-real.mjs';
 // (QUALITY_BASE, QUALITY_HEAD: { component: { rule: n } }, a side's self leg judged for accessibility, as eval's accessibilityOf
 // gives it for the folders asked, a rule the gate's waivers name left out; none given, none judged)
 export async function accessibilityOf(readings, folders, contractOf, waiversOf) { const waived = (c, rule) => Object.keys(waiversOf(c) || {}).some((k) => k.endsWith('a11y:' + rule)), q = (process.env.TOOLKIT_PROJECTS_ROOT || '').endsWith(path.sep + 'head') ? process.env.QUALITY_HEAD : process.env.QUALITY_BASE; return { self: q ? { quality: Object.fromEntries(Object.entries(JSON.parse(q)).filter(([c]) => folders.includes(c)).map(([c, rules]) => [c, Object.fromEntries(Object.entries(rules).filter(([rule]) => !waived(c, rule)))])) } : {} }; }

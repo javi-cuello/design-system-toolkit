@@ -381,7 +381,9 @@ export async function main() {
       // its place in its parent's flow on the box there, its control where the host draws none, never an inner root)
       const boxAt = new Map(raw.filter((e) => e.boxAt).map((e) => [e.id, e.boxAt])), flowBoxAt = new Map(raw.filter((e) => e.flowAt).map((e) => [e.id, e.flowAt]));
       for (const e of raw) { if (e.rootUnread) notes.push(`${e.id}: its component's root (${e.rootUnread}) is no selector the browser parses, so its styling is read off its host`); delete e.boxAt; delete e.flowAt; delete e.rootUnread; }
-      const styledAt = (id) => (boxAt.has(id) ? `[data-contract-id="${id}"] ${boxAt.get(id)}` : boxSelector(id, null));
+      // (a text entry's words are styled on the entry)
+      const entryAt = new Map(raw.filter((e) => e.entryOf).map((e) => [e.id, e.entryOf])); for (const e of raw) delete e.entryOf;
+      const styledAt = (part) => { const id = entryAt.get(part) ?? part; return boxAt.has(id) ? `[data-contract-id="${id}"] ${boxAt.get(id)}` : boxSelector(id, null); };
       // (where a frame's layout, padding and gaps are written: its box for what scrolls, where it has one)
       const scrolled = new Set(raw.filter((e) => e.scrollBox).map((e) => e.id)), layoutAt = (id) => (scrolled.has(id) ? scrollSelector(id) : styledAt(id));
       // whether this component's own rule (or a host's it places) writes `prop` on the placed one, holderOf: untold, no

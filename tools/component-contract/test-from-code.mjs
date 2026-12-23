@@ -48,6 +48,43 @@ import { judge } from '../parity/external.mjs';
     } finally { await browser.close(); }
   }
 }
+// a list's li the design does not draw goes, though the page says it may shrink (2026-12-23: read since then, it kept it)
+{ const { dropWrappers = () => [] } = await import('./from-code-paint.mjs'), design = { root: { kind: 'container' }, item: { kind: 'instance', parent: 'root' } };
+  const at = (li, item = {}) => ({ root: { kind: 'container' }, li: { kind: 'container', parent: 'root', order: 2, width: 'hug', ...li }, item: { kind: 'instance', parent: 'li', order: 0, flexShrink: 0, ...item } });
+  const run = (a, said = () => false) => [dropWrappers(a, design, said), a], [gone, left] = run(at({ flexShrink: 1 })), [, plain] = run(at({}));
+  ok('a wrapper the design does not draw is dropped though it may shrink, its layer in its place giving way as it did', gone.join() === 'li' && !left.li && left.item.parent === 'root' && left.item.order === 2 && left.item.flexShrink === 1 && !('flexShrink' in plain.item), JSON.stringify([gone, left, plain]));
+  ok('…never one that styles anything, a variant speaks of, or whose size is not its layer\'s', [run(at({ background: 'C/a' })), run(at({ flexShrink: 1 }), () => true), run(at({ width: 90 }, { width: 40 }))].every(([g, a]) => !g.length && a.li));
+}
+// a textarea scrolls by the browser's own sheet: the scroll is the component's where a rule of its author's says how either
+// axis overflows; and a text entry the design draws as a box is that box, its words a text in it (2026-12-23)
+{ const fs = await import('node:fs'), { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs'), PAGE = await import('./from-code-page.mjs'), X = await import('../parity/external.mjs');
+  if (!fs.existsSync(findChrome())) ok('Chrome is here to read whose a scroll is in (none found: install Chrome, the toolkit\'s one browser)', false);
+  else {
+    const browser = await launch({});
+    try {
+      const tab = await attach(await newPage(browser.endpoint));
+      await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>.bar > * { width: 60px; height: 40px; background: #eee } .asked { overflow: auto } .axis { overflow-y: scroll } .logical { overflow-block: auto } .box { overflow: auto }</style><div id="stage"><div class="bar"><textarea class="bare">A</textarea><textarea class="asked">B</textarea><textarea class="axis">C</textarea><textarea class="logical">D</textarea><div class="box"><p style="height: 90px">E</p></div></div></div>` });
+      const walked = (more = {}) => PAGE.walkPage({ call, figmaContract: null, others: {}, partClass: null, partModifiers: null, iconClass: null, marks: [], shownSel: {}, zeroShown: {}, swapSel: {}, ownRoots: {}, named: [], designNames: null, L: { tab, container: '#stage', instancePattern: null, root: '.bar' }, rootAt: '.bar', drawnHere: saysNothing, entryIds: null, modeKeys: [], stateKeyed: null, glyphs: {}, ...more });
+      const raw = await walked();
+      if (PAGE.ownClips) await PAGE.ownClips(raw, { ...X, call, tab, styles: new Map(), styledAt });
+      const ids = await call(tab, () => Object.fromEntries([...document.querySelectorAll('.bar > *')].map((n) => [n.className, n.getAttribute('data-contract-id')])));
+      const of = (c) => raw.find((e) => e.id === ids[c]) || { missing: c };
+      ok('a textarea\'s scroll is the browser\'s where no rule of its author\'s says how it overflows', !of('bare').missing && !('overflowDirection' in of('bare')) && !('overflow' in of('bare')), JSON.stringify(of('bare')));
+      ok('…and the component\'s where one does, on both axes, on one or by a logical word, as a box\'s is', ['asked', 'axis', 'logical', 'box'].every((c) => !of(c).missing && of(c).overflowDirection), JSON.stringify(['asked', 'axis', 'logical', 'box'].map(of)));
+      ok('…with no mark of the asking left on a part', !raw.some((e) => 'scrollAsked' in e), JSON.stringify(raw));
+      // (the page as each design draws the entry: a box holding one text, two, none, and a text itself)
+      const page = '<!doctype html><style>.f { display: flex } .f input { width: 90px; height: 24px; color: rgb(1, 2, 3) }</style><div id="stage"><div class="f"><input value="Ada"></div></div>';
+      const entry = async (held, kind = 'container') => { await navigate(tab, 'http://round-trip.test/', { html: page });
+        return walked({ named: [['.f input', 'field', kind]], drawnHere: () => ({ root: { kind: 'container' }, field: { kind, parent: 'root' }, ...Object.fromEntries(held.map((id) => [id, { kind: 'text', parent: 'field' }])) }), L: { tab, container: '#stage', instancePattern: null, root: '.f' }, rootAt: '.f' }); };
+      const one = await entry(['field/value']), two = await entry(['field/value', 'field/hint']), none = await entry([]), plain = await entry([], 'text');
+      const words = (r) => r.filter((e) => e.content === 'Ada'), box = (r) => r.find((e) => e.id === 'field') || {};
+      ok('a text entry the design draws as a box is that box, its words the one text the design holds in it, by its id', box(one).kind === 'container' && words(one).length === 1 && words(one)[0].id === 'field/value' && words(one)[0].parent === 'field' && words(one)[0].entryNamed === true && words(one)[0].entryOf === 'field' && /1, 2, 3/.test(words(one)[0].color), JSON.stringify(one));
+      ok('…under a name of its own where the design holds several texts in the box, or none: which one they are is not said', [two, none].every((r) => box(r).kind === 'container' && words(r).length === 1 && words(r)[0].id === 'field/text' && !('entryNamed' in words(r)[0])), JSON.stringify([two, none]));
+      ok('…and one the design draws as a text is that text, with nothing in it', box(plain).kind === 'text' && words(plain).length === 1 && words(plain)[0].id === 'field', JSON.stringify(plain));
+      tab.close();
+    } finally { await browser.close(); }
+  }
+}
 // a field, a select and a picture are cut by the browser's own sheet, an input's by !important: what each computes to is
 // no word of the component's, and its author's hidden computes to clip there too (2026-12-23)
 { const fs = await import('node:fs'), { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs'), PAGE = await import('./from-code-page.mjs'), X = await import('../parity/external.mjs');

@@ -54,7 +54,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { TOOLKIT, codeFiles, codeKey, keyAt, baseOf, closureAt, sameKey, sentence, writeWhole, shapeExcuses, PLACEHOLDER } from './offline-figma.mjs';
 import { acceptedFile, readHeldOut } from './panel.mjs';
-import { worseRows, ROW_KINDS, roundsFile } from './eval.mjs';
+import { worseRows, ROW_KINDS, roundsFile, noFigmaField } from './eval.mjs';
 import { waiversByFolder } from '../parity/waivers.mjs';
 import { installedChrome } from '../shared/cdp.mjs';
 import { lockDir, slots } from '../shared/lock.mjs';
@@ -275,7 +275,7 @@ const held = {};
 for (const leg of legs.split(',')) for (const h of heldArg.split(',').filter(Boolean)) {
   const x = (m.legs[leg] || {})[h], e = entries(x);
   if (!e) continue;
-  const kinds = E.rowKinds ? E.rowKinds(where, h, e, x.unsaid || []) : [];
+  const kinds = E.rowKinds ? E.rowKinds(where, h, e, x.unsaid || [], leg) : [];
   (held[leg] ||= {})[h] = e.map((r, i) => (kinds[i] ? { ...r, kind: kinds[i] } : r));
 }
 // (and those components' round line on each leg, as the ledger's is counted: the share a stage's bar is held to, heldBar;
@@ -696,6 +696,24 @@ export function movedEntries(base = [], now = []) {
   for (const e of base) left.set(entryKey(e), (left.get(entryKey(e)) || 0) + 1);
   return now.filter((e) => { const k = entryKey(e), n = left.get(k) || 0; if (n) { left.set(k, n - 1); return false; } return true; });
 }
+/* A row that holds a whole side (the props, a part one side lacks) and moved is judged by the fields it moved in, against
+   the base's row at the same place, which holds the same on the other side: `null` where each now says what the other
+   side says (nothing got worse), the kind 'no-figma-field' where each of the rest is a field Figma has none for, else the
+   entry as it stands. `base` the component's entries at the base that are not in the reading now. */
+const whole = (v) => { if (typeof v === 'string' && /^[{[]/.test(v)) try { v = JSON.parse(v); } catch { return null; } return v && typeof v === 'object' && !Array.isArray(v) ? v : null; };
+export function judgedByField(e, base, leg = null) {
+  if (e.kind || e.gap || e.assisted || e.unsaid || !(whole(e.drawn) || whole(e.library))) return e;
+  const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null), at = base.filter((b) => b.at === e.at && !b.gap && !b.assisted && !b.unsaid);
+  for (const [mine, other] of [['drawn', 'library'], ['library', 'drawn']]) {
+    const now = whole(e[mine]), was = at.length === 1 && same(at[0][other], e[other]) ? whole(at[0][mine]) : null;
+    if (!now || !was) continue;
+    const theirs = whole(e[other]) || {}, moved = [...new Set([...Object.keys(was), ...Object.keys(now)])].filter((k) => !same(was[k], now[k]) && !(whole(e[other]) && same(now[k], theirs[k])));
+    if (!moved.length) return null;
+    // (the project's own code alone, as the kind says)
+    return leg === 'browser' && mine === 'drawn' && e.at !== 'props' && moved.every((k) => was[k] === undefined && noFigmaField(k)) ? { ...e, kind: 'no-figma-field' } : e;
+  }
+  return e;
+}
 /* A project's held-out falls, judged by mechanism, never by name (round-trip's ruling, 2026-12-15): a fall is excused only
    where its leg's reading moved by at least one entry and every entry it moved by is of a kind (eval.mjs rowKinds) a
    `Reading-cause:` trailer names; one with no entry moved (a prediction, a reading lost) or any entry of no kind or another
@@ -709,7 +727,7 @@ export function judgeHeld(name, falls, baseHeld = {}, nowHeld = {}, causes = new
     const k = `${legOf(f.leg)}\0${f.component}`;
     if (moved.has(k)) continue;
     const b = ((baseHeld || {})[legOf(f.leg)] || {})[f.component], n = ((nowHeld || {})[legOf(f.leg)] || {})[f.component];
-    const m = b && n ? movedEntries(b, n) : null;
+    const gone = b && n ? movedEntries(n, b) : [], m = b && n ? movedEntries(b, n).map((e) => judgedByField(e, gone, legOf(f.leg))).filter(Boolean) : null;
     moved.set(k, m);
     for (const e of m || []) byKind[e.kind || 'no kind'] = (byKind[e.kind || 'no kind'] || 0) + 1;
   }

@@ -56,6 +56,7 @@ import { lookupFigma, unreadVars, lookupOverRest } from './rest-lookup.mjs';
 import { COLOUR_FUNCTION } from '../shared/colour.js';
 import { declarations } from './css.mjs';
 import FEATURES from './capabilities.json' with { type: 'json' };
+import { FEATURE_FIELDS, noFigmaFieldAt } from './feature-fields.mjs';
 import CONTRACT_FIELDS from './contract-fields.json' with { type: 'json' };
 
 import { realpathSync } from 'node:fs';
@@ -1467,10 +1468,7 @@ export const writesNoTextFace = (p) => !/"(textWrapStyle|hangingPunctuation|hang
    feature gives a Figma field, where css.mjs writes CSS from it or says it does not know it, and the drawing's own code
    (RUNTIME) reads no such field either (drawnFields: what it reads of a part, less what it reads of an error it caught).
    Inside a part's field the same lists say it (inner), at each place whose fields they name. */
-const FEATURE_FIELDS = (() => { const m = new Map();
-  for (const f of FEATURES) for (const { at, field } of f.contract || []) { const k = `${at === 'text part' ? 'part' : at}.${field}`; m.set(k, [...(m.get(k) || []), f]); }
-  return m; })();
-const UNHELD = [...FEATURE_FIELDS].filter(([, fs]) => fs.every((f) => Array.isArray(f.figma) && !f.figma.length)).map(([k, fs]) => ({ path: k.replace(/^part\./, '').split('.'), by: fs.map((f) => f.id).join(', ') }));
+const UNHELD = [...FEATURE_FIELDS].filter(([k]) => noFigmaFieldAt(k)).map(([k, fs]) => ({ path: k.replace(/^part\./, '').split('.'), by: fs.map((f) => f.id).join(', ') }));
 const OWN_FIELDS = new Set(CONTRACT_FIELDS.fields.part), TEXT_PROPS = new Set(req('./figma-nodes.json').types.TEXT.props);
 // (the fields a padding is in Figma, the feature's own)
 const PADDED = FEATURES.find((f) => f.id === 'padding').figma.map((g) => g.field);

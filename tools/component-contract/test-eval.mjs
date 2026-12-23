@@ -177,7 +177,20 @@ ok('a component measured since the accept is held until accepted; one that came 
   put(path.join(home, 'components', 'chip', 'figma.json'), { name: 'Chip', props: {} });
   const room = [{ at: 'box.absolute.xRoom', library: 331, drawn: 331.18 }];
   ok('…a room an auto-width text\'s rounding accounts for is text-width-rounded on the self leg alone, never on the second or with no leg named', rowKinds(where, 'chip', room, [], 'self')[0] === 'text-width-rounded' && rowKinds(where, 'chip', room, [], 'second')[0] === null && rowKinds(where, 'chip', room)[0] === null, [rowKinds(where, 'chip', room, [], 'self'), rowKinds(where, 'chip', room, [], 'second')]);
-  ok('…every kind it tags is one ROW_KINDS says, and a folder with no stored spec tags none', Object.keys(ROW_KINDS).length === 7 && k.filter(Boolean).every((x) => x in ROW_KINDS) && rowKinds(where, 'gone', rows).every((x) => x === null));
+  ok('…every kind it tags is one ROW_KINDS says, and a folder with no stored spec tags none', Object.keys(ROW_KINDS).length === 13 && k.filter(Boolean).every((x) => x in ROW_KINDS) && rowKinds(where, 'gone', rows).every((x) => x === null));
+  // (2026-12-23: what a held-out move of the browser leg is made of, each kind from a list or the store, never from the row's size)
+  { const { noFigmaField = () => null } = await import('./eval.mjs');
+    ok('noFigmaField: a field every feature naming it gives no Figma field, the page\'s own cursor as a cursor; never one Figma has, nor one no feature names',
+      ['flexShrink', 'cursor', 'elementCursor'].every((f) => noFigmaField(f) === true) && ['layout.gap', 'width', 'hyperlink', 'madeUp'].every((f) => noFigmaField(f) === false), ['flexShrink', 'cursor', 'elementCursor', 'layout.gap', 'width', 'hyperlink', 'madeUp'].map(noFigmaField));
+    const shrink = { at: 'box.flexShrink', library: null, drawn: 1 }, kindOn = (r, leg) => rowKinds(where, 'field', [r], [], leg)[0];
+    ok('…a row at such a field is no-figma-field on the browser leg, where the code alone states it', kindOn(shrink, 'browser') === 'no-figma-field', kindOn(shrink, 'browser'));
+    ok('…and of no kind on another leg, where the design states a value, where the code states none, or at a field Figma has or no feature names',
+      [[shrink, 'self'], [shrink, 'second'], [shrink, undefined], [{ ...shrink, library: 0 }, 'browser'], [{ ...shrink, library: 1, drawn: null }, 'browser'], [{ ...shrink, at: 'box.width' }, 'browser'], [{ ...shrink, at: 'box.madeUp' }, 'browser']].every(([r, leg]) => kindOn(r, leg) === null), null);
+    const link = { at: 'label.hyperlink', library: null, drawn: { type: 'URL', value: 'https://example.com/' } };
+    ok('…a field a later walk began to read has no kind where the store records no release', kindOn(link, 'browser') === null, kindOn(link, 'browser'));
+    ok('…each assist a reading marks has its own kind, on any leg; one no kind names has none',
+      [['design-zero-token', 'zero-token-assisted'], ['empty-shows', 'empty-prop-assisted'], ['joined-prop', 'joined-prop-assisted'], ['design-prop-for-words', 'worded-prop-assisted'], ['design-entry-text', 'entry-text-assisted'], ['made-up', null]].every(([assisted, kind]) => kindOn({ at: 'props.more', assisted }, 'self') === kind), null);
+  }
   // (a part scaled with a box of three such texts, 50 in the design and 48.6 in code: the rounding and a true narrowing read
   // the same where no text of the code was measured, so the row is named and never a gap that is set aside)
   put(path.join(home, 'components', 'tag', 'contract.json'), { contract: 1, component: 'Tag', props: {}, anatomy: { root: { kind: 'container', width: 'hug', layout: { direction: 'row' } }, mark: { kind: 'graphic', parent: 'root', width: 50, position: 'absolute', absolute: { x: 0, end: 50 }, constraints: { horizontal: 'scale', vertical: 'scale' } }, ...Object.fromEntries(['a', 'b', 'c'].map((n) => [n, { kind: 'text', parent: 'root', width: 'hug', autoResize: 'width_and_height', content: n }])) }, variants: [] });
