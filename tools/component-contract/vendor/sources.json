@@ -1,0 +1,55 @@
+{
+  "@figma/rest-api-spec": {
+    "version": "0.47.0",
+    "folder": "figma-rest-api-spec",
+    "files": {
+      "LICENSE": {
+        "sha256": "0463fcb48f769333b329e98d9116c38810adaa5da624126eb0cfa883d3282cb3"
+      },
+      "openapi.yaml": {
+        "from": "openapi/openapi.yaml",
+        "sha256": "a907d60b1437b5f1fca5790b9b0291198a4dbc8dac5c671730d6c9e061ed9e69"
+      }
+    }
+  },
+  "@webref/idl": {
+    "version": "3.88.3",
+    "folder": "webref-idl",
+    "files": {
+      "LICENSE": {
+        "from": "https://github.com/w3c/webref/blob/main/LICENSE",
+        "sha256": "0c858684c0cd758f3bc5198c1f5d5684aecbece0713a0e9b17d740ba5bf8db1a"
+      },
+      "dom.idl": {
+        "sha256": "9301a216367ddeb88d8503886a1ab9d6082128c1b24b2f0056bdb7ecc4d15ac2"
+      }
+    }
+  },
+  "mdn-data": {
+    "version": "2.27.1",
+    "folder": "mdn-data",
+    "files": {
+      "LICENSE": {
+        "sha256": "36ffd9dc085d529a7e60e1276d73ae5a030b020313e6c5408593a6ae2af39673"
+      },
+      "css/at-rules.json": {
+        "sha256": "6bb3e2c49df8ea151d3b13ba4c6250fb7e526ca4503200513901f7e448629dfa"
+      },
+      "css/functions.json": {
+        "sha256": "a7634af21b001d8c20d978de80d9da107e3718ee79e879c47f9205001a11ed26"
+      },
+      "css/properties.json": {
+        "sha256": "effd504133401cd99f3721d7bf14fe58af55ad6924748459bab7de483cf30274"
+      },
+      "css/selectors.json": {
+        "sha256": "a57de64db436b7b746278cb818e7967d32d0babcc4aaf991b29db288ab4f4e5b"
+      },
+      "css/syntaxes.json": {
+        "sha256": "e6e4fd4bba906f29923549b00a78522736c50e12742ab5c6ffe7347700f698e0"
+      },
+      "css/units.json": {
+        "sha256": "4034c340172ce697ef6d8f7246d788486146e8eb35735cbd9c57e6175bb8f81d"
+      }
+    }
+  }
+}

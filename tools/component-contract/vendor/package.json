@@ -1,8 +1,9 @@
 {
   "name": "component-contract-vendor",
   "private": true,
-  "description": "Never installed: names the version of each package vendored beside it, so Dependabot and coverage.mjs can read it. mdn-data/css and webref-idl/dom.idl are those packages' own files at these versions; css-properties.json, css-values.json and platform-fields.json are made from them (node tools/component-contract/coverage.mjs --css-from, --fields-from).",
+  "description": "Never installed: names the release of each package vendored beside it, so Dependabot can raise it. sources.json records the release each file here was made from and its content; coverage.mjs refuses to read them where the two differ. A new release: node tools/component-contract/coverage.mjs --vendor-from <its unpacked npm package>, then --css-from and --fields-from, which make css-properties.json, css-values.json and platform-fields.json.",
   "devDependencies": {
+    "@figma/rest-api-spec": "0.47.0",
     "@webref/idl": "3.88.3",
     "mdn-data": "2.27.1"
   }

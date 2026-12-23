@@ -496,6 +496,8 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   // a stroke in the channel that takes the room Figma's takes (code-standard rule 63)
   // a stroke with no paint draws nothing, whatever its weight
   const b = take('border');
+  // (a path or a box alike: its one weight is still written)
+  if (b?.variableWidthStrokeProperties && b.variableWidthStrokeProperties !== 'none') unread.push('border.variableWidthStrokeProperties (a width that changes along the stroke, which no CSS or SVG property states)');
   const rings = [], before = [], after = [];
   let ringNote; // why the box-shadow holds a value and no token
   // a gradient stroke: box-shadow and outline paint one colour, so its one channel is border-image over a border, which

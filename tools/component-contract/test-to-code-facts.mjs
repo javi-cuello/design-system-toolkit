@@ -42,6 +42,25 @@ import { ok, passed, sheetRules, ruleAt, has, names, decl, clean } from './fixtu
     ok(`${id} is written as ${source} says`, isDeepStrictEqual(said, expected) && isDeepStrictEqual(write(), got), JSON.stringify({ on, said, expected }));
   }
 }
+// what Figma draws, or keeps beside a layer, and CSS has no word for (capabilities.json, an empty `css`): the sheet of a part that
+// states it is the sheet of the part without it, and the field is said by name, on a box as on a path
+{ const layer = (l) => ({ shadow: { layers: [l] } }), line = { color: 'Edge', width: 2 }, path = { kind: 'graphic', width: 40, height: 40 }, widths = { widthProfile: 'CUSTOM', variableWidthPoints: [{ position: 0, width: 1 }, { position: 1, width: 0.5 }] };
+  const rows = [
+    ['layout-grids', { layoutGrids: [{ pattern: 'GRID', sectionSize: 8 }] }, {}, /^layoutGrids/],
+    ['fill-diamond', { background: { type: 'GRADIENT_DIAMOND', transform: [[1, 0, 0], [0, 1, 0]], stops: [{ color: '#ff0000', position: 0 }, { color: '#0000ff', position: 1 }] } }, {}, /^background \(a diamond gradient/],
+    ['fill-shader', { background: { type: 'SHADER' } }, {}, /^background \(a shader paint/],
+    ['stroke-variable-width', { border: { ...line, variableWidthStrokeProperties: widths } }, { border: line }, /^border\.variableWidthStrokeProperties \(/],
+    ['stroke-variable-width', { ...path, border: { ...line, variableWidthStrokeProperties: widths } }, { ...path, border: line }, /^border\.variableWidthStrokeProperties \(/, { vector: true }],
+    ['noise', layer({ type: 'NOISE', noiseType: 'MONOTONE', noiseSize: 1, density: 0.5, color: '#000000', blendMode: 'NORMAL' }), {}, /^shadow \(a noise layer/],
+    ['texture', layer({ type: 'TEXTURE', blur: 3, noiseSize: 2, clipToShape: false }), {}, /^shadow \(a texture layer/],
+    ['glass', layer({ type: 'GLASS', blur: 8, lightIntensity: 0.5, lightAngle: 45, refraction: 0.3, depth: 10, dispersion: 0.1 }), {}, /^shadow \(a glass layer/],
+    ['annotations', { annotations: [{ label: 'Focus first' }] }, {}, /^annotations/],
+    ['reactions', { reactions: [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'BACK' }] }] }, {}, /^reactions/],
+  ];
+  const wrong = rows.filter(([, stated, without, said, at = {}]) => { const [d, bare, again] = [stated, without, stated].map((e) => declarations({ kind: 'container', width: 40, height: 40, ...e }, at, names)); return !(isDeepStrictEqual(d.decls, bare.decls) && isDeepStrictEqual(d, again) && d.unread.filter((u) => said.test(u)).length === 1 && !bare.unread.some((u) => said.test(u))); });
+  // covers to-code: layout-grids fill-diamond fill-shader stroke-variable-width noise texture glass annotations reactions
+  ok('a fact of the design CSS has no word for writes nothing and is said by its field', !wrong.length, wrong.map(([id]) => id).join());
+  ok('…and a stroke of one width, or one a variant takes it off, says none', [undefined, null, 'none'].every((v) => !declarations({ kind: 'container', border: { ...line, variableWidthStrokeProperties: v } }, {}, names).unread.length)); }
 // a size stated as CSS states one (a contract started in code): the value as it is, on each size property, never a var()
 // of its text (https://developer.mozilla.org/en-US/docs/Web/CSS/width, its syntax: <percentage>, max-content,
 // min-content, fit-content, fit-content(<length-percentage>), a math function); a token keeps its var()

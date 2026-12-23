@@ -5,7 +5,7 @@
  *
  * The cells, each a leg and an id:
  *   capability  capabilities.json's ids × the legs a capability crosses: walk, derive, to-figma, oracle, to-code,
- *               from-code, parity (a figma-only one takes no code leg, a css-only one no Figma leg)
+ *               from-code, parity (a figma-only one takes no code leg but to-code where the contract holds it, a css-only one no Figma leg)
  *   css         each standard CSS property (css-properties.json, from MDN's mdn-data) × probe
  *   kb-kind     the knowledge base's component kinds (kb-facts.mjs componentBlocks) × markup
  *   kb-fact     the accessibility pages' fact ids (kb-facts.mjs factIds) × kb
@@ -39,10 +39,13 @@
  *                                                        prose, not data the published lists can be asked about (wrongIn)
  *   node tools/component-contract/coverage.mjs --css-from      css-properties.json and css-values.json made again from vendor/mdn-data
  *   node tools/component-contract/coverage.mjs --fields-from   platform-fields.json made again from vendor/figma-rest-api-spec and
- *                                                        vendor/webref-idl (a new release of any: its files put there first)
+ *                                                        vendor/webref-idl
+ *   node tools/component-contract/coverage.mjs --vendor-from <folder>   a new release of any of those, from its unpacked npm
+ *                                                        package: its files put in vendor/, its version and their content recorded
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { sortKeys } from './oracle-figma.mjs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -107,7 +110,10 @@ export const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 const isData = (c) => Array.isArray(c.figma) && Array.isArray(c.css);
 /* A feature the contract holds and CSS has no word for, its `cssSource` the page that shows it: each code tool still meets it,
    so each owes a tagged case showing that it names the gap, or that it reads CSS as what CSS does state; silence covers none. */
-const unstatable = (c) => isData(c) && !c.css?.length && !!c.cssSource && !!c.contract?.length;
+const unstatable = (c) => noCss(c) && !!c.cssSource;
+// (to-code reads the contract, so it meets the field whether or not a CSS page is named; from-code and parity read a page)
+const noCss = (c) => isData(c) && !c.css.length && !!c.contract?.length;
+const owesCode = (c, leg) => sidesOf(c).css || unstatable(c) || (leg === 'to-code' && noCss(c));
 export const sidesOf = (c) => (isData(c) ? { figma: !!c.figma?.length, css: !!c.css?.length } : { figma: c.relation !== 'css-only', css: c.relation !== 'figma-only' });
 const proseItems = (caps) => caps.map((c) => ({ file: 'tools/component-contract/capabilities.json', what: c.id, text: `"${c.id}"`, bad: +!isData(c) }));
 /* The lists a feature is held to: figma-nodes.json (the plugin typings), css-values.json (mdn-data), platform-fields.json
@@ -242,11 +248,36 @@ export function platformFieldsFrom(spec, idl, types) {
   return { rest: sortKeys(rest), members };
 }
 const VENDOR = path.join(HERE, 'vendor');
+const sha256 = (text) => createHash('sha256').update(text).digest('hex');
+/* What vendor/ holds, checked first: sources.json says the release each folder's files were made from and their content,
+   package.json the release they should be (what Dependabot raises). Refused where the two differ, or a file does. */
+function vendored(vendor) {
+  const read = (f) => fs.readFileSync(path.join(vendor, f), 'utf8'), named = JSON.parse(read('package.json')).devDependencies, made = JSON.parse(read('sources.json')), wrong = [];
+  for (const name of new Set([...Object.keys(named), ...Object.keys(made)])) if (named[name] !== made[name]?.version) wrong.push(`${name} is ${named[name] || 'not named'} in package.json and its files are from ${made[name]?.version || 'no recorded release'}`);
+  const recorded = new Map(Object.values(made).flatMap((m) => Object.entries(m.files).map(([f, x]) => [`${m.folder}/${f}`, x.sha256])));
+  const there = fs.readdirSync(vendor, { recursive: true, withFileTypes: true }).filter((d) => !d.isDirectory()).map((d) => path.relative(vendor, path.join(d.parentPath, d.name)).split(path.sep).join('/')).filter((f) => !['package.json', 'sources.json'].includes(f));
+  for (const f of [...new Set([...recorded.keys(), ...there])].sort()) if (!there.includes(f)) wrong.push(`${f} is recorded and not there`); else if (!recorded.has(f)) wrong.push(`${f} is recorded by no release`); else if (sha256(read(f)) !== recorded.get(f)) wrong.push(`${f} is not the content recorded`);
+  if (wrong.length) throw new Error(`vendor/: ${wrong.join('; ')} (coverage.mjs --vendor-from <the release's unpacked package>)`);
+  return { read, version: (name) => made[name].version };
+}
+/* A release put in vendor/ from its own unpacked package, which says its name and version. The REST specification's contact
+   address is left out: the repo is public and holds no one's address. */
+export function vendorFrom(folder, vendor = VENDOR) {
+  const { name, version } = readJson(path.join(folder, 'package.json')), at = (f) => path.join(vendor, f), named = readJson(at('package.json')), made = readJson(at('sources.json')), m = made[name];
+  if (!m) throw new Error(`${name} is no package vendor/sources.json lists: ${Object.keys(made).join(', ')}`);
+  // (a licence the package leaves out is its repository's, the page named, and stays; all read before any is written, so a file the release no longer has leaves vendor/ as it was)
+  const texts = Object.entries(m.files).filter(([, { from }]) => !from?.startsWith('https:')).map(([f, { from }]) => { const text = fs.readFileSync(path.join(folder, from || f), 'utf8'), without = text.replace(/^  contact:\n(?: {4,}.*\n)+/m, '');
+    return [f, f.endsWith('.yaml') ? `# ${name} ${version} ${from || f}, as published but for its contact address; its licence is LICENSE beside it\n${without}` : text]; });
+  for (const [f, text] of texts) { fs.writeFileSync(at(`${m.folder}/${f}`), text); m.files[f].sha256 = sha256(text); }
+  m.version = named.devDependencies[name] = version;
+  fs.writeFileSync(at('sources.json'), `${JSON.stringify(made, null, 2)}\n`); fs.writeFileSync(at('package.json'), `${JSON.stringify(named, null, 2)}\n`);
+  return `${name} ${version}`;
+}
 /* The file's text, from the published files kept in vendor/. */
-export const platformFieldsJson = () => {
-  const read = (f) => fs.readFileSync(path.join(VENDOR, f), 'utf8'), spec = yamlOf(read('figma-rest-api-spec/openapi.yaml'));
+export const platformFieldsJson = (vendor = VENDOR) => {
+  const { read, version } = vendored(vendor), spec = yamlOf(read('figma-rest-api-spec/openapi.yaml'));
   const { rest, members } = platformFieldsFrom(spec, read('webref-idl/dom.idl'), Object.keys(readJson(path.join(HERE, 'figma-nodes.json')).types));
-  return `{\n"source": "coverage.mjs --fields-from: rest, figma/rest-api-spec openapi.yaml, each node type's fields and the words of one that takes only words; dom, @webref/idl dom.idl, the attributes and methods of Node; both kept in vendor/",\n"heldBy": ${JSON.stringify('tools/component-contract/test-coverage.mjs "platform-fields.json is what the published files say"')},\n"rest": { "version": ${JSON.stringify(spec.info.version)}, "types": {\n${Object.entries(rest).map(([t, f]) => `${JSON.stringify(t)}: ${JSON.stringify(f)}`).join(',\n')}\n} },\n"dom": { "version": ${JSON.stringify(readJson(path.join(VENDOR, 'package.json')).devDependencies['@webref/idl'])}, "members": ${JSON.stringify(members)} }\n}\n`;
+  return `{\n"source": "coverage.mjs --fields-from: rest, figma/rest-api-spec openapi.yaml, each node type's fields and the words of one that takes only words; dom, @webref/idl dom.idl, the attributes and methods of Node; both kept in vendor/",\n"heldBy": ${JSON.stringify('tools/component-contract/test-coverage.mjs "platform-fields.json is what the published files say"')},\n"rest": { "version": ${JSON.stringify(spec.info.version)}, "types": {\n${Object.entries(rest).map(([t, f]) => `${JSON.stringify(t)}: ${JSON.stringify(f)}`).join(',\n')}\n} },\n"dom": { "version": ${JSON.stringify(version('@webref/idl'))}, "members": ${JSON.stringify(members)} }\n}\n`;
 };
 
 /* Every cell, from the general sources: Map `<leg>:<id>` → { family, leg, id }. */
@@ -255,7 +286,7 @@ export function cells(root = ROOT) {
   const add = (family, leg, id) => out.set(`${leg}:${id}`, { family, leg, id });
   for (const c of readJson(path.join(root, 'tools/component-contract/capabilities.json')))
     for (const leg of CAPABILITY_LEGS)
-      if (!(CODE_LEGS.includes(leg) && !sidesOf(c).css && !unstatable(c)) && !(FIGMA_LEGS.includes(leg) && !sidesOf(c).figma)) add('capability', leg, c.id);
+      if (!(CODE_LEGS.includes(leg) && !owesCode(c, leg)) && !(FIGMA_LEGS.includes(leg) && !sidesOf(c).figma)) add('capability', leg, c.id);
   for (const p of readJson(path.join(root, 'tools/component-contract/css-properties.json')).properties) add('css', 'probe', p);
   for (const k of Object.keys(componentBlocks(root))) add('kb-kind', 'markup', k);
   for (const g of STARTS) for (const a of changesOf(g)) add('scenario', g, a);
@@ -417,8 +448,8 @@ export const cssValuesJson = (data, version, wide) => {
   return `{\n"source": ${JSON.stringify(`mdn-data ${version} css/: each standard property's words and types, its syntax followed through syntaxes.json; color, the words of a colour's own syntax; experimental, the same of each property it marks so; the standard selectors, at-rules, functions and units`)},\n"heldBy": ${JSON.stringify('tools/component-contract/test-coverage.mjs "css-values.json is what mdn-data says"')},\n"version": ${JSON.stringify(version)},\n"wide": ${JSON.stringify(wide)},\n"color": ${JSON.stringify(v.color)},\n"properties": {\n${lines(v.properties)}\n},\n"experimental": {\n${lines(v.experimental)}\n},\n${['selectors', 'atRules', 'functions', 'units'].map((k) => `"${k}": ${JSON.stringify(v[k])}`).join(',\n')}\n}\n`;
 };
 /* Both CSS files' text, by name, from the mdn-data kept in vendor/. */
-export function cssFiles() {
-  const at = path.join(VENDOR, 'mdn-data'), version = readJson(path.join(VENDOR, 'package.json')).devDependencies['mdn-data'], of = (n) => readJson(path.join(at, 'css', `${n}.json`));
+export function cssFiles(vendor = VENDOR) {
+  const from = vendored(vendor), version = from.version('mdn-data'), of = (n) => JSON.parse(from.read(`mdn-data/css/${n}.json`));
   const p = of('properties'), properties = Object.keys(p).filter((k) => !k.startsWith('-') && p[k].status === 'standard').sort(), wide = p.all.syntax.split('|').map((k) => k.trim());
   if (!wide.every((k) => /^[a-z-]+$/.test(k))) throw new Error(`the syntax of all is no list of keywords: ${p.all.syntax}`);
   const initial = Object.fromEntries(properties.filter((k) => typeof p[k].initial === 'string').map((k) => [k, p[k].initial]));
@@ -441,6 +472,7 @@ export function table({ rows }) {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
   const argv = process.argv.slice(2);
+  if (argv[0] === '--vendor-from') { console.log(`${vendorFrom(path.resolve(argv[1] || '.'))} put in vendor/; make the lists again: --css-from, --fields-from`); process.exit(0); }
   if (argv[0] === '--fields-from' || argv[0] === '--css-from') {
     for (const [name, text] of Object.entries(argv[0] === '--css-from' ? cssFiles() : { 'platform-fields.json': platformFieldsJson() })) { fs.writeFileSync(path.join(HERE, name), text); console.log(`${name} written from vendor/`); }
     process.exit(0);

@@ -430,6 +430,7 @@ ok('a part centred out of the flow is pinned at the middle and moved back by hal
   ok('a size below its padding (a legacy frame 0.001 tall in 4 of padding) gives the excess back by its far margin, so its parent hugs its size, not its padding (figma-fact:fixed-size-clamped-to-padding)', sub['margin-block-end'] === '-0.2499375rem' && !('margin-inline-end' in sub) && !('margin-block-end' in fits), JSON.stringify(sub)); }
 { const neg = Object.fromEntries(declarations({ layout: { direction: 'row', gap: 0, padding: { start: 'space/negative-100', end: 4 } }, width: 2 }, { holds: true, flow: true, row: true }, { ...names, belowZero: ['space/negative-100'] }).decls);
   ok('…a padding side a token below 0 holds counts as 0 there, as it is written (that token at the start, 4 at the end, width 2: 2 given back)', neg['margin-inline-end'] === '-0.125rem', JSON.stringify(neg)); }
+// covers to-code: corner-smoothing
 ok('smoothing is written to CSS as nothing, and is not unread either: a design-only finish (figma-fact:smoothing-drawn-closest-by-radius)', !('corner-shape' in decl({ radius: 8, smoothing: 0.6 })) && !('corner-shape' in decl({ smoothing: 0.6 })) && !declarations({ radius: 8, smoothing: 0.6 }, {}, names).unread.some((f) => /smoothing/.test(f)) && decl({ radius: 8, smoothing: 0.6 })['border-radius'] === decl({ radius: 8 })['border-radius']);
 // covers to-code: absolute-in-auto-layout
 ok('a box holding a part out of the flow is its containing block', decl({}, { anchors: true }).position === 'relative');

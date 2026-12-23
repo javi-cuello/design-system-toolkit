@@ -8,7 +8,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { tally } from '../shared/count.mjs';
-import { cells, readTags, tagsIn, classify, table, editorRows, waiversFor, changesOf, startItems, featureItems, sourceItems, wrongIn, codeOnly, platformFieldsFrom, platformFieldsJson, yamlOf, factLists, sidesOf, cssValuesFrom, cssValuesJson, cssFiles } from './coverage.mjs';
+import { cells, readTags, tagsIn, classify, table, editorRows, waiversFor, changesOf, startItems, featureItems, sourceItems, wrongIn, codeOnly, platformFieldsFrom, platformFieldsJson, yamlOf, factLists, sidesOf, cssValuesFrom, cssValuesJson, cssFiles, vendorFrom } from './coverage.mjs';
 import { contractFieldsJson } from './contract-fields.mjs';
 import { worse } from '../toolkit-check/principles.mjs';
 import { scratchRepo } from '../shared/scratch-repo.mjs';
@@ -26,7 +26,7 @@ write('tools/component-contract/capabilities.json', JSON.stringify([
 write('tools/component-contract/css-properties.json', JSON.stringify({ source: 'fixture', properties: ['color', 'speak'] }));
 write(`${COMPONENTS}/switch.md`, '# Switch\n\n```kb-facts\n{"kind":"switch","parts":[],"sources":[]}\n```\n');
 for (const [prefix, rel] of Object.entries(A11Y_PAGES)) write(rel, prefix === 'code-a11y' ? '# A\n\n## Names\n\n- [required] Name it. <!-- id: code-a11y.names.1 -->\n' : '# B\n');
-// (a feature the contract holds and CSS cannot state, the page read named: every code tool owes its cell; one naming no page owes none)
+// (a feature the contract holds and CSS cannot state: to-code, which reads the contract, owes its cell, page named or not; the page read named, every code tool does; one the contract does not hold owes none)
 const CAPS = 'tools/component-contract/capabilities.json', capsOf = fs.readFileSync(path.join(root, CAPS), 'utf8');
 const lone = { figma: [{ on: 'BlurEffectProgressive', field: 'blurType' }], css: [], contract: [{ at: 'shadow.layers', field: 'blurType' }], source: 'https://developers.figma.com/docs/plugins/api/Effect/' }, cssPage = 'https://www.w3.org/TR/filter-effects-1/';
 write(CAPS, JSON.stringify([{ id: 'grown', cssSource: cssPage, ...lone }, { id: 'guide', ...lone }, { id: 'unheld', cssSource: cssPage, ...lone, contract: [] }]));
@@ -108,7 +108,7 @@ ok('the scenario cells are start x action, the rows the matrix names, and one pe
   ok('…and a note that calls a side unverified counts it, whatever page is named; one that names no side counts both', bad({ source: FIGMA, cssSource: CSS, note: '(CSS side unverified: page not read)' }) === 'x css' && bad({ source: FIGMA, cssSource: CSS, note: 'Order unverified.' }) === 'x figma,x css');
   ok('…and one that names a side and says unverified once more, of no side, counts both', bad({ source: FIGMA, cssSource: CSS, note: 'Allowed in the UI (unverified in API). (CSS side unverified: page not read)' }) === 'x figma,x css');
   ok('a feature the contract holds and CSS cannot state, its CSS page named, owes each code tool a case and is sourced on both sides; one with no page, or no contract field, owes neither',
-    codeCells === 'from-code:grown,parity:grown,to-code:grown' && sourceItems([{ id: 'grown', cssSource: cssPage, ...lone }, { id: 'guide', ...lone }]).map((i) => i.what).join() === 'grown figma,grown css,guide figma', codeCells);
+    codeCells === 'from-code:grown,parity:grown,to-code:grown,to-code:guide' && sourceItems([{ id: 'grown', cssSource: cssPage, ...lone }, { id: 'guide', ...lone }]).map((i) => i.what).join() === 'grown figma,grown css,guide figma', codeCells);
   ok('…and a feature one side alone has is asked for that side\'s page only', bad({ relation: 'figma-only', source: FIGMA }) === '' && bad({ relation: 'css-only', cssSource: CSS }) === ''); }
 // how evenly the starts are tested, each count 0 only when every start has every change and each is followed to every side it goes to
 { const starts = ['figma', 'contract', 'code'], whole = {};
@@ -276,6 +276,23 @@ ok('…and 1 on an error, though nothing is unclassified', run({ TOOLKIT_COVERAG
   ok('css-properties.json is what mdn-data says (coverage.mjs --css-from)', css['css-properties.json'] === stored('css-properties.json'));
   ok('css-values.json is what mdn-data says (coverage.mjs --css-from)', css['css-values.json'] === stored('css-values.json'));
   ok('platform-fields.json is what the published files say (coverage.mjs --fields-from)', platformFieldsJson() === stored('platform-fields.json'));
+  // the published files are the release vendor/package.json names (sources.json, each file's release and content): a version raised
+  // there over the old files, a file changed by hand, one nobody recorded or a package left out is refused, never made into a list
+  { const from = path.join(HERE, 'vendor'), at = path.join(root, 'vendor-copy'), refused = (make) => { try { make(at); return ''; } catch (e) { return e.message; } };
+    const fresh = () => { fs.rmSync(at, { recursive: true, force: true }); fs.cpSync(from, at, { recursive: true }); }, edit = (f, a, b) => { const t = fs.readFileSync(path.join(at, f), 'utf8'); assert.ok(t.includes(a), `${f} holds ${a}`); fs.writeFileSync(path.join(at, f), t.replace(a, b)); };
+    const named = JSON.parse(fs.readFileSync(path.join(from, 'package.json'), 'utf8')).devDependencies;
+    fresh(); ok('the vendored files are the release their package.json names', refused(cssFiles) === '' && refused(platformFieldsJson) === '');
+    const raised = [['mdn-data', cssFiles], ['@webref/idl', platformFieldsJson], ['@figma/rest-api-spec', platformFieldsJson]].map(([name, make]) => { fresh(); const f = path.join(at, 'package.json'), p = JSON.parse(fs.readFileSync(f, 'utf8')); p.devDependencies[name] = '999.0.0'; fs.writeFileSync(f, JSON.stringify(p)); return refused(make); });
+    ok('…a version raised in package.json over the old files is refused, both releases named', raised.every((m, i) => m.includes('999.0.0') && m.includes(Object.values({ a: named['mdn-data'], b: named['@webref/idl'], c: named['@figma/rest-api-spec'] })[i])), raised);
+    fresh(); edit('mdn-data/css/units.json', '{', '{ '); const changed = refused(cssFiles); fresh(); fs.writeFileSync(path.join(at, 'mdn-data/css/more.json'), '{}'); const added = refused(cssFiles); fresh(); fs.rmSync(path.join(at, 'webref-idl/dom.idl')); const gone = refused(platformFieldsJson);
+    ok('…and so is a file whose content is not the recorded one, one nobody recorded, and one that is gone', /units\.json/.test(changed) && /more\.json/.test(added) && /dom\.idl/.test(gone), [changed, added, gone]);
+    // a new release is put there from its own unpacked package, which says its version: none is typed
+    fresh(); const pkg = path.join(root, 'unpacked'); fs.mkdirSync(path.join(pkg, 'css'), { recursive: true }); fs.writeFileSync(path.join(pkg, 'package.json'), JSON.stringify({ name: 'mdn-data', version: '999.0.0' }));
+    fs.copyFileSync(path.join(from, 'mdn-data/LICENSE'), path.join(pkg, 'LICENSE')); for (const f of fs.readdirSync(path.join(from, 'mdn-data/css'))) fs.copyFileSync(path.join(from, 'mdn-data/css', f), path.join(pkg, 'css', f));
+    vendorFrom(pkg, at); ok('a release put there from its unpacked package is recorded at the version that package says', refused(cssFiles) === '' && cssFiles(at)['css-values.json'].includes('mdn-data 999.0.0'));
+    const spec = path.join(root, 'unpacked-spec'); fs.mkdirSync(path.join(spec, 'openapi'), { recursive: true }); fs.writeFileSync(path.join(spec, 'package.json'), JSON.stringify({ name: '@figma/rest-api-spec', version: '999.0.0' })); fs.writeFileSync(path.join(spec, 'LICENSE'), 'MIT');
+    fs.writeFileSync(path.join(spec, 'openapi/openapi.yaml'), 'openapi: 3.1.0\ninfo:\n  title: T\n  contact:\n    email: a@example.com\n  version: 999.0.0\n'); vendorFrom(spec, at);
+    const kept = fs.readFileSync(path.join(at, 'figma-rest-api-spec/openapi.yaml'), 'utf8'); ok('…and the REST specification\'s contact address is left out, its other lines as published', !/contact:|example\.com/.test(kept) && /\n  title: T\n  version: 999\.0\.0\n$/.test(kept) && /as published but for its contact address/.test(kept), kept); }
   const file = path.join(root, 'tools/component-contract/capabilities.json'), kept = fs.readFileSync(file, 'utf8'), proseOf = (list) => { fs.writeFileSync(file, JSON.stringify(list)); return { items: JSON.parse(run({}, '--count', 'prose', '--root', root, '--items').stdout) }; };
   const prose = { id: 'case', relation: 'same', figma: 'textCase', css: 'x' }, before = proseOf([whole]), after = proseOf([prose]);
   ok('a feature put back in prose is worse than the base, and one made data is not', worse({ A7: before }, { A7: after }).length === 1 && worse({ A7: after }, { A7: before }).length === 0, worse({ A7: before }, { A7: after }));

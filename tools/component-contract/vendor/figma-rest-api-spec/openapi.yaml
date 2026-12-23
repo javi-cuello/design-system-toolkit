@@ -1,4 +1,4 @@
-# https://github.com/figma/rest-api-spec/blob/af027cd20aca8326a41115e4d15bbdf875158e81/openapi/openapi.yaml, as published but for its contact address; its licence is LICENSE beside it
+# @figma/rest-api-spec 0.47.0 openapi/openapi.yaml, as published but for its contact address; its licence is LICENSE beside it
 openapi: 3.1.0
 info:
   title: Figma API
