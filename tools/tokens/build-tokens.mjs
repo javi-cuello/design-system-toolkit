@@ -238,6 +238,11 @@ function register(SD) {
     },
   });
   SD.registerTransform({
+    name: 'duration/house', type: 'value', transitive: true,
+    filter: (t) => (t.$type ?? t.type) === 'duration',
+    transform: (t) => { const v = t.$value ?? t.value; return v && typeof v === 'object' ? `${v.value}${v.unit}` : v; },
+  });
+  SD.registerTransform({
     name: 'fontFamily/house', type: 'value', transitive: true,
     filter: (t) => (t.$type ?? t.type) === 'fontFamily',
     transform: (t) => {
@@ -377,7 +382,7 @@ function cssColour(c) {
 
 const TRANSFORMS = (SD) => [
   ...SD.hooks.transformGroups.css.filter((n) => !['name/kebab', 'size/rem', 'fontFamily/css', 'color/css', 'shadow/css/shorthand'].includes(n)),
-  'name/house', 'size/house', 'fontFamily/house', 'color/house', 'shadow/house', 'gradient/house',
+  'name/house', 'size/house', 'duration/house', 'fontFamily/house', 'color/house', 'shadow/house', 'gradient/house',
 ];
 
 /**

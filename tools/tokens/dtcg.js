@@ -196,6 +196,8 @@
     var hinted = groups[segments[0]];
     if (hinted) return hinted;
     if (variable.type === 'COLOR') return 'color';
+    if (variable.type === 'TIMING') return 'duration';
+    if (variable.type === 'EASING') return 'cubicBezier';
     // Figma's scopes say the kind where they name one (scopedKind); the name says it only where they name none, a guess
     // the build says (typedByName)
     var scoped = scopedKind(variable);
@@ -325,6 +327,9 @@
       var raw = v.values[mode];
       if (raw === undefined) { gaps.push({ at: named + v.name, kind: 'no-value', why: 'no value in mode ' + mode }); continue; }
 
+      // (a value from-snapshot.mjs found code cannot write, with why)
+      if (raw && raw.gap !== undefined) { gaps.push({ at: named + v.name, kind: raw.kind, why: raw.gap }); continue; }
+
       var value;
       if (raw && raw.alias) {
         value = refFor(pathFor(raw.alias.collection, raw.alias.name));
@@ -332,6 +337,10 @@
         value = colorValue(raw, colorFormat);
       } else if (type === 'dimension') {
         value = dimension(raw, unit, rootSize);
+      } else if (type === 'duration') {
+        value = { value: round(raw, 6), unit: 's' };   // Figma's times are seconds
+      } else if (type === 'cubicBezier') {
+        value = raw.map(function (n) { return round(n, 6); });
       } else if (type === 'number') {
         value = v.lineHeight ? raw : round(raw / opacityDivisor, 6);
       } else if (type === 'fontWeight') {

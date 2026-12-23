@@ -660,3 +660,43 @@ test('an alias whose name two other collections hold at the same value is marked
   const two = toDtcgSnapshot({ collections: { A: { modes: ['V', 'W'], values: { V: { ink: '#112233' }, W: { ink: '#445566' } }, alias: {}, scopes: {} }, B: { modes: ['V', 'W'], values: { V: { ink: '#112233' }, W: { ink: '#778899' } }, alias: {}, scopes: {} }, Use: col({ text: '#112233' }, { text: 'ink' }) } });
   assert.deepEqual(two.unstated.assisted['alias-home'], ['Use/text']);
 });
+
+test('a time is a duration in seconds and an easing its curve, a reference where one names the other; a spring, a hold and a curve CSS refuses are named', () => {
+  const curve = (x1, y1, x2, y2, type = 'CUSTOM_CUBIC_BEZIER') => ({ type, easingFunctionCubicBezier: { x1, y1, x2, y2 } }), spring = { type: 'GENTLE', easingFunctionSpring: { bounce: 0.25 } };
+  const values = { Fast: 0.20000000298023224, Quick: 0.2, In: curve(0.42, 0, 1, 1, 'EASE_IN'), Enter: curve(0.42, 0, 1, 1, 'EASE_IN'), Over: curve(0.1, -0.5, 0.2, 1.5), Spring: spring, Bouncy: { ...spring }, Hold: { type: 'HOLD' }, Wide: curve(1.2, 0, 1, 1), Back: -1 };
+  const types = Object.fromEntries(Object.keys(values).map((n) => [n, /Fast|Quick|Back/.test(n) ? 'TIMING' : 'EASING']));
+  const dir = mkdtempSync(join(tmpdir(), 'dtcg-'));
+  const built = writeDtcg({ collections: { Motion: { modes: ['Base'], values: { Base: { ...values, Fast: 0.2, Same: 0.2 } }, alias: { Base: { Quick: 'Fast', Enter: 'In', Bouncy: 'Spring' } }, types: { ...types, Same: 'FLOAT' } } } }, dir);
+  const m = JSON.parse(readFileSync(join(dir, 'motion/value.json'), 'utf8')).motion, at = (n) => m[n] && [m[n].$type, m[n].$value];
+  // covers to-code: var-easing-timing
+  assert.deepEqual(['fast', 'quick', 'in', 'enter', 'over', 'same'].map(at), [['duration', { value: 0.2, unit: 's' }], ['duration', '{motion.fast}'], ['cubicBezier', [0.42, 0, 1, 1]], ['cubicBezier', '{motion.in}'], ['cubicBezier', [0.1, -0.5, 0.2, 1.5]], ['dimension', { value: 0.2, unit: 'px' }]]);
+  assert.deepEqual(['spring', 'bouncy', 'hold', 'wide', 'back'].map(at), Array(5).fill(undefined), 'none is given a curve or a time nobody stated');
+  assert.deepEqual(built.report.unstated.gaps.map((g) => [g.at, g.kind]).sort(), [['Motion/Back', 'timing'], ['Motion/Bouncy', 'easing'], ['Motion/Hold', 'easing'], ['Motion/Spring', 'easing'], ['Motion/Wide', 'easing']]);
+  assert.deepEqual(built.report.skipped, [], 'each said once');
+});
+
+test('a variable made of a colour and an opacity is that colour at that alpha, by mode, where both are stated; else it is named', () => {
+  const by = (variable, collection = 'Prims') => ({ variable, collection });
+  const t = { collections: {
+    Prims: { modes: ['Value'], values: { Value: { Teal: '#008080', Half: 50, Glass: 'rgb(0 128 128 / 0.5)' } }, types: { Teal: 'COLOR', Half: 'FLOAT', Glass: 'COLOR' } },
+    Theme: { modes: ['Light', 'Dark'], defaultMode: 'Light', values: {
+      Light: { Ink: '#000000', Both: { color: by('Ink', 'Theme'), opacity: by('Half') }, Own: { color: by('Teal'), opacity: 40 }, Through: { color: by('Ink', 'Theme'), opacity: by('Half') }, Lost: { color: { variable: 'VariableID:1:2' }, opacity: 40 }, Clear: { color: by('Glass'), opacity: 40 } },
+      Dark: { Ink: '#ffffff', Both: { color: by('Ink', 'Theme'), opacity: by('Half') }, Own: { color: by('Teal'), opacity: 0 }, Through: { color: by('Ink', 'Theme'), opacity: by('Half') }, Lost: '#112233', Clear: '#112233' } },
+      alias: { Light: { Through: 'Both' }, Dark: { Through: 'Both' } }, types: Object.fromEntries(['Ink', 'Both', 'Own', 'Through', 'Lost', 'Clear'].map((n) => [n, 'COLOR'])) },
+    // (one mode here, two there: which of the two it draws in is the layer's to say)
+    Fixed: { modes: ['Value'], values: { Value: { Veil: { color: by('Ink', 'Theme'), opacity: 40 } } }, types: { Veil: 'COLOR' } },
+  } };
+  const dir = mkdtempSync(join(tmpdir(), 'dtcg-')), before = JSON.stringify(t), built = writeDtcg(t, dir);
+  const read = (m) => JSON.parse(readFileSync(join(dir, `theme/${m}.json`), 'utf8')).theme, of = (x) => x && (typeof x.$value === 'string' ? x.$value : [x.$type, x.$value.hex, x.$value.alpha]);
+  // covers to-code: var-composed-color
+  assert.deepEqual(['light', 'dark'].map((m) => ['both', 'own', 'through', 'lost', 'clear'].map((n) => of(read(m)[n]))), [
+    [['color', '#000000', 0.5], ['color', '#008080', 0.4], '{theme.both}', undefined, undefined],
+    [['color', '#ffffff', 0.5], ['color', '#008080', 0], '{theme.both}', ['color', '#112233', 1], ['color', '#112233', 1]]]);
+  assert.deepEqual(built.report.unstated.gaps.map((g) => [g.at, g.kind]).sort(), [['Fixed/Veil', 'composed-colour'], ['Theme/Clear', 'composed-colour'], ['Theme/Lost', 'composed-colour']]);
+  assert.equal(JSON.stringify(t), before);
+});
+
+test('words Figma types as a string are no colour, whatever they read as', () => {
+  const t = { collections: { A: { modes: ['V'], values: { V: { Word: '#ffffff', Ink: '#ffffff' } }, types: { Word: 'STRING', Ink: 'COLOR' } } } };
+  assert.deepEqual(toDtcgSnapshot(t).collections[0].variables.map((v) => [v.type, typeof v.values.V]), [['STRING', 'string'], ['COLOR', 'object']]);
+});

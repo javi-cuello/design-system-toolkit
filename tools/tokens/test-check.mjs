@@ -77,6 +77,7 @@ test('a conforming repo passes, and its tokens are stored as DTCG beside the sna
   assert.ok(existsSync(join(root, 'design/dtcg/semantic/light.json')), 'one file per collection mode');
 });
 
+// covers to-code: var-code-syntax
 test('web code syntax equal to the built name passes, and an unset one is not a finding', () => {
   const root = repo();
   const f = join(root, 'design/figma.json'), t = JSON.parse(readFileSync(f, 'utf8'));

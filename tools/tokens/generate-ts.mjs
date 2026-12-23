@@ -162,6 +162,7 @@ function value(v, type, ref) {
   if (typeof v === 'string' && v.startsWith('{')) return ref(v.slice(1, -1));
   if (Array.isArray(v)) return v.map(item => value(item, type, ref));
   if (v && typeof v === 'object') {
+    if (v.unit === 's' || v.unit === 'ms') return `${v.value}${v.unit}`;   // duration: seconds or milliseconds, so said
     if (v.unit !== undefined) return v.value;                    // dimension
     if (type === 'color' || v.colorSpace !== undefined) return colorLiteral(v);
     const composite = {};

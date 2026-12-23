@@ -406,3 +406,17 @@ test("a line height bound to a variable per mode reaches the stylesheet as each 
   assert.doesNotMatch(css, /--heading-lg-leading: [\d.]+rem/, 'the px line height is no length in code');
   assert.doesNotMatch(css, /--heading-lg-line-height: [\d.]+;/, 'no one ratio for every mode');
 });
+
+test('a time and an easing are custom properties a transition takes, by the name cssName gives, an alias a reference', { skip }, async () => {
+  const { writeDtcg } = await import('./from-snapshot.mjs'), { cssName } = await import('./names.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'dtcg-')), curve = { type: 'EASE_IN', easingFunctionCubicBezier: { x1: 0.42, y1: 0, x2: 1, y2: 1 } };
+  writeDtcg({ collections: { Motion: { modes: ['Base'], values: { Base: { 'Time/fast': 0.2, 'Time/hover': 0.2, 'Ease/in': curve, 'Ease/enter': curve, 'Ease/spring': { type: 'GENTLE', easingFunctionSpring: { bounce: 0.25 } } } },
+    alias: { Base: { 'Time/hover': 'Time/fast', 'Ease/enter': 'Ease/in' } }, types: { 'Time/fast': 'TIMING', 'Time/hover': 'TIMING', 'Ease/in': 'EASING', 'Ease/enter': 'EASING', 'Ease/spring': 'EASING' },
+    codeSyntax: { 'Time/fast': { WEB: 'var(--quick)' } } } } }, dir);
+  const css = (await buildTokens(SD, { tokens: dir, out: '', write: false })).get('_tokens.scss'), value = (n) => (css.match(new RegExp(`${cssName('Motion', n)}: ([^;]+);`)) || [])[1];
+  // covers to-code: var-easing-timing
+  assert.deepEqual(['Time/fast', 'Time/hover', 'Ease/in', 'Ease/enter', 'Ease/spring'].map(value), ['0.2s', 'var(--time-fast)', 'cubic-bezier(0.42, 0, 1, 1)', 'var(--ease-in)', undefined], css);
+  // (code-standard rule 52: the path names the property; the code syntax is held to it, tools/tokens/check.mjs)
+  // covers to-code: var-code-syntax
+  assert.ok(!/--quick/.test(css) && cssName('Motion', 'Time/fast') === '--time-fast', css);
+});

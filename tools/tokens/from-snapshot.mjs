@@ -153,12 +153,45 @@ export function toDtcgSnapshot(t) {
     if (remoteCol(from)) { const own = list.filter(remoteCol); if (alias !== name && own.includes(from)) return from; if (own.find((c) => c !== from)) return own.find((c) => c !== from); }
     return list.find((c) => c !== from) || (alias !== name ? list[0] : undefined);
   };
-  const typeOf = (v) => (isColour(v) ? 'COLOR' : typeof v === 'number' ? 'FLOAT' : typeof v === 'boolean' ? 'BOOLEAN' : 'STRING');
+  // (a variable's type as Figma states it (the snapshot's `types`); one taken before they were recorded, by its value)
+  const isComposed = (v) => !!v && typeof v === 'object' && 'color' in v && 'opacity' in v;
+  const typeOf = (v) => (isColour(v) || isComposed(v) ? 'COLOR' : typeof v === 'number' ? 'FLOAT' : typeof v === 'boolean' ? 'BOOLEAN' : 'STRING');
+  // an object's value (an easing, a composed colour) compared and shown as written
+  const flat = (v) => (v && typeof v === 'object' ? JSON.stringify(v) : v);
   // the values a collection holds a name at, one per mode (resolved, as the snapshot records every value), and whether
   // one of them is `raw`, compared as written, as copies are (valuesOf): one Figma value is one string in the snapshot
   const valuesAt = (cname, n) => { const c = byCollection.get(cname) || {}; return (c.modes || []).map((m) => ((c.values || {})[m] || {})[n]).filter((x) => x !== undefined); };
-  const heldIn = (cname, n, raw) => valuesAt(cname, n).includes(raw);
-  const heldAt = (cname, n) => [...new Set(valuesAt(cname, n).map(String))].join(' | ');
+  const heldIn = (cname, n, raw) => valuesAt(cname, n).map(flat).includes(flat(raw));
+  const heldAt = (cname, n) => [...new Set(valuesAt(cname, n).map((v) => String(flat(v))))].join(' | ');
+  // a collection's mode another's mode reads: its one mode, else the one of that name; none is a layer's to say
+  const modeIn = (c, mode) => (c.modes.length === 1 ? c.modes[0] : c.modes.find((m) => m.toLowerCase() === mode.toLowerCase()));
+  // the value a named variable has in a mode, every collection its aliases cross holding that mode; undefined where one does not
+  const valueIn = (cname, n, mode, hops = 0) => {
+    const c = byCollection.get(cname), m = c && modeIn(c, mode), raw = m === undefined ? undefined : ((c.values || {})[m] || {})[n];
+    const a = raw === undefined ? undefined : held(((c.alias || {})[m] || {})[n]), to = a && homeOf(a, cname, n);
+    return to && (hops > 9 || valueIn(to, a, mode, hops + 1) === undefined) ? undefined : raw;
+  };
+  /* A value as dtcg.js takes it, or { gap, kind } where Figma states none code can write. A time is seconds, an easing
+     its curve (figma-facts: a spring states only its bounce, a hold nothing), held to what CSS accepts (no negative
+     duration, x from 0 to 1). A composed colour is its colour at its opacity, a percentage (developers.figma.com
+     VariableValue), each part its value or its variable's in this mode; how an opacity meets a colour's own alpha is not
+     stated. DTCG has no colour made of two references, so it is written as the colour it makes. */
+  const written = (raw, type, mode) => {
+    if (type === 'TIMING') return typeof raw === 'number' && raw >= 0 ? raw : { kind: 'timing', gap: `${flat(raw)} seconds in ${mode} is no duration CSS takes` };
+    if (type === 'EASING') {
+      const b = raw && raw.easingFunctionCubicBezier, p = b && [b.x1, b.y1, b.x2, b.y2];
+      if (!p) return { kind: 'easing', gap: `${(raw && raw.type) || flat(raw)} in ${mode} states no curve${raw && raw.easingFunctionSpring ? ', only a spring\'s bounce' : ''}` };
+      return p.every(Number.isFinite) && [b.x1, b.x2].every((x) => x >= 0 && x <= 1) ? p : { kind: 'easing', gap: `the curve ${p.join(', ')} in ${mode} is none CSS takes` };
+    }
+    if (type !== 'COLOR') return raw;
+    if (!isComposed(raw)) return figmaRgba(raw) || { kind: 'colour', gap: `${flat(raw)} in ${mode} is read as no colour` };
+    const part = (x) => (x && typeof x === 'object' ? valueIn(x.collection, x.variable, mode) : x), no = (gap) => ({ kind: 'composed-colour', gap: `made of a colour and an opacity in ${mode}, ${gap}` });
+    const colour = part(raw.color), opacity = part(raw.opacity);
+    for (const [x, v] of [[raw.color, colour], [raw.opacity, opacity]]) if (v === undefined) return no(`${x.variable || flat(x)} with no one value there`);
+    if (!isColour(colour) || figmaRgba(colour).a < 1) return no(`${flat(colour)} no opaque colour to give one opacity`);
+    return typeof opacity === 'number' && opacity >= 0 && opacity <= 100 ? { ...figmaRgba(colour), a: opacity / 100 } : no(`${flat(opacity)} no percentage`);
+  };
+  const isGap = (v) => !!v && v.gap !== undefined;
   // what the snapshot does not state, or states and code cannot follow, and what was taken by a name (toolkit-standard §D 15)
   const unstated = { gaps: [], assisted: {} };
   const mark = (kind, at) => { const list = (unstated.assisted[kind] ||= []); if (!list.includes(at)) list.push(at); };
@@ -186,17 +219,19 @@ export function toDtcgSnapshot(t) {
           const own = ((c.values || {})[mode] || {})[name] !== undefined ? mode : c.defaultMode && otherSide(c, name, mode) && ((c.values || {})[c.defaultMode] || {})[name] !== undefined ? c.defaultMode : mode;
           const raw = ((c.values || {})[own] || {})[name];
           if (raw === undefined) continue;
-          type = type || typeOf(raw);
+          type = type || (c.types || {})[name] || typeOf(raw);
           const alias = held(((c.alias || {})[own] || {})[name]);
           let at = alias && homeOf(alias, cname, name);
           // (an alias is recorded by name, and the variable of that name found here may be another than the one Figma
           // resolved: another library's of the same name. Where it holds Figma's resolved value in none of its modes, the
           // reference would draw another colour than the design's: the value Figma resolved is written, and said)
-          if (at && !heldIn(at, alias, raw)) { unstated.gaps.push({ at: `${cname}/${name}`, kind: 'alias', why: `aliases ${alias}, which ${at} holds at ${heldAt(at, alias)}, not the ${raw} Figma resolved in ${mode}: written as that value` }); at = null; }
+          if (at && !heldIn(at, alias, raw)) { unstated.gaps.push({ at: `${cname}/${name}`, kind: 'alias', why: `aliases ${alias}, which ${at} holds at ${heldAt(at, alias)}, not the ${flat(raw)} Figma resolved in ${mode}: written as that value` }); at = null; }
+          // (nor a reference to one left unwritten: the same value is unwritten here, and said)
+          if (at) { const c2 = byCollection.get(at), m2 = modeIn(c2, mode); if ((m2 === undefined ? valuesAt(at, alias).map((v, i) => [v, c2.modes[i]]) : [[((c2.values || {})[m2] || {})[alias], m2]]).some(([v, m]) => v !== undefined && isGap(written(v, type, m)))) at = null; }
           // (more than one other collection holds the name at that value: the first is taken, and marked)
           if (at && at !== cname && homes.get(alias).filter((h) => h !== cname && remoteCol(h) === remoteCol(at) && heldIn(h, alias, raw)).length > 1) mark('alias-home', `${cname}/${name}`);
           if (at) values[mode] = { alias: { collection: built(at), name: alias } };
-          else values[mode] = isColour(raw) ? figmaRgba(raw) : raw;
+          else values[mode] = written(raw, type, mode);
         }
         // a string Figma scopes to font family (FONT_FAMILY) is a family where its name says no kind (dtcg.js classify:
         // the name first, as it always was); a string weight is not taken from a scope, which may be mis-set and which names a

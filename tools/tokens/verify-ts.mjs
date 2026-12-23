@@ -154,6 +154,7 @@ const resolveIn = (map, tok, d = 0) => {
 };
 const hex2 = n => Math.round(Math.max(0, Math.min(1, n)) * 255).toString(16).padStart(2, '0');
 const expect = v => {
+  if (v && typeof v === 'object' && (v.unit === 's' || v.unit === 'ms')) return `${v.value}${v.unit}`;   // duration
   if (v && typeof v === 'object' && v.unit !== undefined) return v.value;   // dimension
   if (typeof v !== 'object') return v;
   const a = v.alpha === undefined ? 1 : v.alpha;

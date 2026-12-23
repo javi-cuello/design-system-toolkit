@@ -26,6 +26,7 @@ const snapshot = {
       values: { Light: { 'Colour/Text/strong': '#161616', 'Colour/Shadow/soft': 'rgb(0 0 0 / 0.1)', 'State/Disabled/opacity': 50 }, Dark: { 'Colour/Text/strong': '#f5f5f5', 'Colour/Shadow/soft': 'rgb(0 0 0 / 0.1)', 'State/Disabled/opacity': 40 } },
       alias: { Light: { 'Colour/Text/strong': 'Palette/Grey/12', 'Colour/Shadow/soft': 'Palette/Black/a10' }, Dark: { 'Colour/Text/strong': 'Palette/Grey/1', 'Colour/Shadow/soft': 'Palette/Black/a10' } },
     },
+    Motion: { modes: ['Value'], values: { Value: { Fast: 0.2, Hover: 0.2, In: { type: 'EASE_IN', easingFunctionCubicBezier: { x1: 0.42, y1: 0, x2: 1, y2: 1 } } } }, alias: { Value: { Hover: 'Fast' } }, types: { Fast: 'TIMING', Hover: 'TIMING', In: 'EASING' } },
   },
   textStyles: [],
   // a layered shadow whose colour is bound: the reference sits inside a composite (A21's fixture)
@@ -46,6 +47,8 @@ ok('generate-ts writes one module per collection and an index', gen.status === 0
   && ['index.ts', 'primitives-colour.ts', 'semantic.ts', 'effect-style.ts'].every((f) => fs.existsSync(path.join(TS, f))), gen.stderr + fs.readdirSync(dir).join(' '));
 const sem = fs.readFileSync(path.join(TS, 'semantic.ts'), 'utf8');
 ok('an alias is an expression into the module that owns it, not a resolved value', /primitivesColour\.palette\.grey\['12'\]|primitivesColour\.palette\.grey\[12\]|primitivesColour\.palette\.grey\.\w*12/.test(sem), sem.slice(0, 600));
+const motion = fs.readFileSync(path.join(TS, 'motion.ts'), 'utf8');
+ok('a time says its unit, and a curve is its four numbers', /fast: '0\.2s'/.test(motion) && /in: \[\s*0\.42,\s*0,\s*1,\s*1,?\s*\]/.test(motion), motion);
 const fx = fs.readFileSync(path.join(TS, 'effect-style.ts'), 'utf8');
 ok('a reference inside a shadow layer is an expression too, never brace text', /semantic\.\w+\.colour\.shadow\.soft/.test(fx) && !/'\{/.test(fx), fx.slice(0, 800));
 

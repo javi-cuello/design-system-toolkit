@@ -4253,6 +4253,9 @@ for (const [id, mode, css] of [
   ok('a text\'s axes are font-variation-settings, its other fields each their own property', is(vary, { 'font-variation-settings': '"opsz" 14, "GRAD" -25', 'font-size': '1rem', 'line-height': '1.5rem', 'font-weight': 'var(--weight-m)' }) && clean(vary), JSON.stringify(vary));
   // covers to-code: css-fluid-type
   ok('a CSS function as a size of type is font-size as stated, a token by its variable; a family alone is itself', fluid.v['font-size'] === 'clamp(1rem, 2vw, 2rem)' && clean(fluid) && type({ fontSize: 'Size/m' }).v['font-size'] === 'var(--size-m)' && type({ fontFamily: 'Inter' }).v['font-family'] === '"Inter"' && clean(type({ fontFamily: 'Inter' })), JSON.stringify(fluid));
+  const timed = read({ transition: 'opacity var(--time-fast) var(--ease-in)' });
+  // covers to-code: var-easing-timing
+  ok('a transition naming a time\'s and an easing\'s properties keeps both, as the token build names them (test-build-tokens.mjs)', is(timed, { transition: 'opacity var(--time-fast) var(--ease-in)' }) && clean(timed) && tokenNames.token('Time/fast') === 'var(--time-fast)', JSON.stringify(timed));
   const move = read({ transition: 'opacity 200ms ease-in', animation: 'spin 1s linear infinite' });
   // covers to-code: css-transition
   ok('a transition and an animation are written as stated, the animation\'s keyframes said', is(move, { transition: 'opacity 200ms ease-in', animation: 'spin 1s linear infinite' }) && move.gaps.join() === 'animation' && clean(read({ transition: 'none' })), JSON.stringify(move)); }
