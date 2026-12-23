@@ -464,7 +464,7 @@ ok('a paint cleared on one side and unrecorded on the other is no paint either w
     [{ constraints: { horizontal: 'center', vertical: 'min' }, absolute: { y: 2 } }, 'absolute.x', 'inset-inline-start'],
     [{ border: { color: 'Line/x' } }, 'border', 'border-width'], [{ background: ['IMAGE'] }, 'background', 'background'],
   ];
-  const wrong = cases.filter(([o, field, prop]) => { const r = say(o); return at(r) !== field || has(r, prop) || !r.unread.some((u) => u.startsWith(`${field} (`)); });
+  const wrong = cases.filter(([o, field, prop]) => { const r = say(o); return at(r) !== field || has(r, prop) || !r.unread.some((u) => u.startsWith(`${field} (`)) || JSON.stringify(r.unstated.assisted) !== '{}'; });
   ok('a field the contract does not record (an inset, a stroke\'s weight, an image\'s scale mode) is a gap, its property not written; a paint CSS cannot draw is none, nor is a whole part',
     !wrong.length && !say({}).unstated && !say({ background: ['VIDEO'] }).unstated && say({ background: ['VIDEO'] }).unread.length === 1, JSON.stringify(wrong)); }
 console.log(`${n}/${n} passed`);

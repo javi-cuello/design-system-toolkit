@@ -13,7 +13,7 @@
  * whole (`f(N)`, `{ ...N }`, `export * from`) takes every name. The path is the literal one, or the literals a join() or
  * a named constant holds, followed from the file's folder and from the root; one that ends at a folder takes every
  * module in it. Imports are looked for in every text file but JSON, so a shell script's `node -e` and a page's script count.
- * A page Astro routes to (src/pages of a package that depends on astro) and a *.config file are called by their host, so
+ * A page Astro routes to (src/pages of a package that depends on astro) and a *.config or pnpmfile are called by their host, so
  * their exports are no items; vendored code has none either.
  * A loader the repo writes for itself, `load = (p) => import(join(ROOT, p))`, is followed from each path it is given, in the
  * files that import it too; and so is a script read and run with a `module` of its own (new Function), as a plugin's test
@@ -197,7 +197,8 @@ export function unused(root, { unread = null } = {}) {
   for (const f of tracked) { const d = path.posix.dirname(f); if (!folders.has(d)) folders.set(d, []); folders.get(d).push(path.posix.basename(f)); }
   const read = (f) => fs.readFileSync(path.join(root, f), 'utf8'), ours = tracked.filter((f) => !vendored(f, (d) => folders.get(d) || []));
   const hosted = (f) => {
-    if (/\.config\.[mc]?[jt]s$/.test(f)) return true;
+    // counts less (2026-12-24): pnpm itself calls the hooks of the pnpmfile a workspace names (report 17eabbad), as a build tool its config file
+  if (/\.config\.[mc]?[jt]s$|(?:^|\/)\.?pnpmfile\.[mc]?js$/.test(f)) return true;
     const at = f.indexOf('src/pages/'), pack = at < 0 ? '' : `${f.slice(0, at)}package.json`;
     if (!pack || !fs.existsSync(path.join(root, pack))) return false;
     const p = JSON.parse(read(pack)); return Boolean(p.dependencies?.astro || p.devDependencies?.astro);

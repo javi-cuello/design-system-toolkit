@@ -58,7 +58,7 @@ const keptOf = (fig, screen) => fig.root.getSharedPluginData('screens_repair', s
   screen.cloneHook = (c) => { const x = c.children[0], reset = x.removeOverrides; x.removeOverrides = function () { reset.call(this); this.children[0].fills = undefined; }; };
   const fig = fileOf(screen), { R } = load(fig);
   const d = await R.repairScreen(screen, {}), w = await R.repairScreen(screen, { write: true, hash: d.hash });
-  ok('a value the library does not give: a gap named in `unstated`, nothing written', [d, w].every((r) => !r.dry && !r.written && /could not read/.test(r.left || '') && JSON.stringify(r.unstated.gaps.map((g) => [g.at, g.kind])) === '[["I62:1;t|fills","unread"]]') && !card.resets && card.children[0].fills[0].color.r === 1 && keptOf(fig, screen) === '', JSON.stringify([d, w]));
+  ok('a value the library does not give: a gap named in `unstated`, nothing written', [d, w].every((r) => !r.dry && !r.written && /could not read/.test(r.left || '') && JSON.stringify(r.unstated.gaps.map((g) => [g.at, g.kind])) === '[["I62:1;t|fills","unread"]]' && JSON.stringify(r.unstated.assisted) === '{}') && !card.resets && card.children[0].fills[0].color.r === 1 && keptOf(fig, screen) === '', JSON.stringify([d, w]));
 }
 // the one rule on a screen with slot content (the user, 2026-12-13): the Card holds content the screen put in its
 // slot, so it is never reset; its real change is set alone to the component's value, and its stale touch stays listed,

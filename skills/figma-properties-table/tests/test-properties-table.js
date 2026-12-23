@@ -111,7 +111,7 @@ eq(printed, hash(src), 'scripts/hash.js prints exactly what the library computes
   let out, threw = null;
   try { out = await PT.audit(); } catch (e) { threw = e.message; }
   ok(!threw, 'a broken instance layer does not end PT.audit (' + threw + ')');
-  ok(out && JSON.stringify(out.unstated.gaps.map(g => [g.at, g.kind])) === '[["I1:2;3:4","layer"]]' && /does not exist/.test(out.unstated.gaps[0].why), 'the skipped layer is named once in unstated.gaps, by its id');
+  ok(out && JSON.stringify(out.unstated.gaps.map(g => [g.at, g.kind])) === '[["I1:2;3:4","layer"]]' && /does not exist/.test(out.unstated.gaps[0].why) && JSON.stringify(out.unstated.assisted) === '{}', 'the skipped layer is named once in unstated.gaps, by its id');
   {
     // the page is applied through PT.apply: what applyPage could not read, and the order it took by rule, reach the caller
     delete globalThis.PT;

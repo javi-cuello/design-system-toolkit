@@ -132,9 +132,9 @@ fs.writeFileSync(path.join(lacking, 'set', 'value.json'), JSON.stringify({ set: 
   body: { $type: 'typography', $value: { fontFamily: 'Inter', fontWeight: 400, fontSize: { value: 14, unit: 'px' }, letterSpacing: { value: 0, unit: 'px' } } },
 } }));
 const lg = run('generate-ts.mjs', lacking);
-const said = JSON.parse((lg.stdout.match(/^unstated: (.*)$/m) || [])[1] || '{"gaps":[]}').gaps.map((g) => `${g.at} ${g.kind}`);
+const lackSaid = JSON.parse((lg.stdout.match(/^unstated: (.*)$/m) || [])[1] || '{"gaps":[]}'), said = lackSaid.gaps.map((g) => `${g.at} ${g.kind}`);
 const lackTs = lg.status === 0 ? fs.readFileSync(path.join(lacking, 'dist', 'ts', 'set.ts'), 'utf8') : '';
 ok('a token with no value and a text style with no line height are gaps that name them, and the module holds neither',
-  said.join() === 'set.ink no-value,set.body typography-member' && /paper/.test(lackTs) && !/ink|lineHeight/.test(lackTs), lg.stdout + lg.stderr + lackTs);
+  said.join() === 'set.ink no-value,set.body typography-member' && JSON.stringify(lackSaid.assisted) === '{}' && /paper/.test(lackTs) && !/ink|lineHeight/.test(lackTs), lg.stdout + lg.stderr + lackTs);
 fs.rmSync(lacking, { recursive: true, force: true });
 console.log(`${n}/${n} passed`);

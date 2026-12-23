@@ -211,6 +211,7 @@ await check("rows mode in Figma marks a name that resolves to nothing as [check-
   };
   const r = await new AsyncFunction("figma", `const MODE = "rows"; const SAMPLE = ${JSON.stringify(SAMPLE.slice(0, 3))};\n` + src)(figma);
   assert.deepEqual(r.unstated.gaps.map((g) => g.at + " " + g.why.split(" ")[0]), [SAMPLE[2] + " [check-token]"]);
+  assert.deepEqual(r.unstated.assisted, {});
   assert.equal(r.rows.length, 3, "a name bound on the page resolves as well as a local one");
 });
 

@@ -25,6 +25,8 @@
  * counts by another script; an item newly bad, or with more faults, whatever else was fixed; an item no longer counted
  * though what it names is still here; a counter with no number on either side, unless its part is new. One trade is
  * accepted, §C clause D's: a new rule nothing checks (G1), with one of the base's now checked or retired, both printed.
+ * A counter changed where its own file did, or one it imports, however far down, or a list one of these reads beside its code; the line stands in its own file either way.
+ * An item gone with the text that held it is said, never red: another may have come in its place, the number the same.
  * A stage's exit (tools/shared/status.mjs) asks the same comparison, from the commit the stage began at.
  */
 import fs from 'node:fs';
@@ -34,7 +36,9 @@ import { createHash } from 'node:crypto';
 import { execFile, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { countRoot, readItems, tally, keyOf } from '../shared/count.mjs';
+import { importClosure } from '../shared/import-closure.mjs';
 import { lockDir } from '../shared/lock.mjs';
+import { pidAlive } from '../shared/worktree.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 export const LIST = 'standards/toolkit-standard.md';
@@ -186,6 +190,9 @@ export function worse(before, after, { was = Object.keys(before), has = () => tr
     if (traded.length) tell(`${id}: ${traded.join(', ')} ${traded.length > 1 ? 'come' : 'comes'} in with nothing to check ${traded.length > 1 ? 'them' : 'it'}, for ${left.join(', ')}, now checked or retired`);
     for (const [key, i] of here) if (!traded.includes(key) && i.bad > (old.get(key)?.bad || 0)) bad.push(`${id}: ${old.get(key)?.bad ? `worse, ${old.get(key).bad} → ${i.bad}` : 'newly bad'}: ${key}`);
     for (const [key, i] of old) if (!here.has(key) && has(now(i.file), i.text)) bad.push(`${id}: no longer counted, though ${now(i.file)} ${i.text ? 'still holds it' : 'is still here'}: ${key}`);
+    // (one its file alone names went with that file; one with a name of its own is said wherever it was)
+    const gone = [...old].filter(([key, i]) => !here.has(key) && !has(now(i.file), i.text) && (i.id || has(now(i.file)))).map(([key, i]) => (i.id ? `${key} (${now(i.file)})` : key));
+    if (gone.length) tell(`${id}: ${gone.length} no longer counted, gone from the file that held ${gone.length > 1 ? 'them' : 'it'}: ${gone.slice(0, SAID).join(', ')}${gone.length > SAID ? ` and ${gone.length - SAID} more` : ''}`);
     out.push(...bad.slice(0, SAID), ...(bad.length > SAID ? [`${id}: and ${bad.length - SAID} more`] : []));
   }
   return out;
@@ -194,7 +201,9 @@ export function worse(before, after, { was = Object.keys(before), has = () => tr
 /* The tree this change began from, or `at`'s, in a clone of its own (the repo's worktrees and index are never written). */
 function baseTree(root, at) {
   let sha; try { sha = at ? git(root, 'rev-parse', '--verify', '--quiet', '--end-of-options', `${at}^{commit}`) : git(root, 'merge-base', 'refs/remotes/origin/main', 'HEAD'); } catch { return null; }
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'principles-'));
+  // (each new one clears what killed runs left: its name is the pid it is for and the six characters mkdtemp adds)
+  for (const f of fs.readdirSync(os.tmpdir())) { const pid = /^principles-(\d+).{6}$/.exec(f)?.[1]; if (pid && !pidAlive(+pid)) fs.rmSync(path.join(os.tmpdir(), f), { recursive: true, force: true }); }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'principles-' + process.pid));
   try {
     git(root, 'clone', '-q', '--shared', '--no-checkout', root, dir);
     git(dir, 'checkout', '-q', '--detach', sha);
@@ -210,10 +219,16 @@ const LESS = /counts less \((20\d\d-\d\d-\d\d)\): (\S.*)/g;
 /* What a counter changed since the base lets go: the base's own, where its file differs, reads this tree too, and each item
    it finds worse than the new one does is named. Red without a line of the new file, one the base's lacks, that gives the
    reason in words, dated the base commit's day or later (widened.mjs asks the same of a bound). Only the counter's own
-   file is compared: one loosened through a file it imports, or a list it reads, is not seen here. */
+   file may say it. Compared with it: the files it imports, and each list one of them reads beside its own code, written
+   `join(HERE, '<list>.json')`, `join(ROOT, …)` or `new URL('<list>.json', import.meta.url)`. A list read from the tree it counts is worse()'s, item by item. */
+const LISTS = /\bjoin\((HERE|ROOT), '([\w./-]+\.json)'\)|\bnew URL\('([\w./-]+\.json)', import\.meta\.url\)/g;
 async function letGo(root, base, then, after, { from = 'origin/main', tell = () => {} }) {
   const read = (dir, f) => { try { return fs.readFileSync(path.join(dir, f), 'utf8'); } catch { return null; } };
-  const changed = countersOf(then).map((c) => ({ ...c, was: read(base.dir, c.script), is: read(root, base.now(c.script)) })).filter((c) => c.was !== null && c.is !== null && c.was !== c.is && after[c.id]?.items);
+  const moved = new Map(), differs = (script) => { // (a file only this tree's counter imports: the one that names it changed too)
+    if (!moved.has(script)) moved.set(script, importClosure([path.join(base.dir, script)]).map((f) => path.relative(base.dir, f)).flatMap((f) => [f, ...[...(read(base.dir, f) || '').matchAll(LISTS)].map((m) => path.join(m[1] === 'ROOT' ? '' : path.dirname(f), m[2] || m[3]))]).some((f) => read(base.dir, f) !== read(root, base.now(f))));
+    return moved.get(script);
+  };
+  const changed = countersOf(then).map((c) => ({ ...c, was: read(base.dir, c.script), is: read(root, base.now(c.script)) })).filter((c) => c.was !== null && c.is !== null && after[c.id]?.items && differs(c.script));
   if (!changed.length) return [];
   // (the clone has no packages of its own: this tree's, or those of a folder above it, as Node finds them)
   for (let d = root; ; d = path.dirname(d)) { const at = path.join(d, 'node_modules'); if (fs.existsSync(at)) { if (!fs.existsSync(path.join(base.dir, 'node_modules'))) fs.symlinkSync(at, path.join(base.dir, 'node_modules')); break; } if (d === path.dirname(d)) break; }

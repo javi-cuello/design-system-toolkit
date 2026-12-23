@@ -120,6 +120,9 @@ const bad = (e, re) => { const c = withEntry(e); return c.errors.some((x) => re.
   ok('a scenario cell naming a resolving rule, test, measure and enforcer is covered', c.errors.length === 0 && !c.unclassified.includes('editor:save-official') && c.rows.find((x) => x.leg === 'editor').covered === 1, c); }
 ok('a scenario cell missing any one of the four is red, naming it, and stays unclassified',
   ['rule', 'test', 'measure', 'enforcer'].every((f) => bad({ ...good, [f]: undefined }, new RegExp(`${f} is missing`))));
+ok('a change of a start is red where its reaches is missing, empty, no list, its own start or no start, and green where it names another side',
+  [undefined, [], 'code', ['figma'], ['code', 'figma'], ['code', 'editor']].every((reaches) => { const c = classify(all, [], [], undefined, { root, entries: { 'figma:change': { ...good, reaches } } }); return c.errors.some((x) => /figma:change.*reaches names none, or no side, of contract and code/.test(x)) && c.unclassified.includes('figma:change'); })
+  && [['code'], ['contract', 'code']].every((reaches) => { const c = classify(all, [], [], undefined, { root, entries: { 'figma:change': { ...good, reaches } } }); return !c.errors.length && !c.unclassified.includes('figma:change'); }));
 ok('a rule no standard has is red: a handle, a number, a standard missing',
   bad({ ...good, rule: 'toolkit-standard §D 99' }, /has no such handle/) && bad({ ...good, rule: 'code-standard rule 9' }, /has no such handle/) && bad({ ...good, rule: 'nope-standard rule 1' }, /no standard/) && bad({ ...good, rule: 'be good' }, /no handle/)
   && withEntry({ ...good, rule: 'toolkit-standard §C C' }).errors.length === 0 && withEntry({ ...good, rule: 'code-standard rule 1' }).errors.length === 0);

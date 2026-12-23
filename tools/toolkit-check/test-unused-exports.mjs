@@ -63,7 +63,7 @@ try {
     ['another module of the same name', { 'm.mjs': 'export const a = 1;', 'x/m.mjs': 'const q = 1;', 'x/u.mjs': "import { a } from './m.mjs';" }],
     ['an import of something else', { 'm.mjs': 'export const a = 1;', 'u.mjs': "import './m.mjs';\nconst a = 1;" }],
   ]) ok(`a name in ${how} is not taken`, left(files) === 'a', left(files));
-  ok('what a host calls is no item', left({ 'm.mjs': 'export const u = 1;', 'vite.config.mjs': 'export default 1;', 'site/package.json': '{"dependencies":{"astro":"5"}}', 'site/src/pages/a.js': 'export function GET() {}', 'other/src/pages/a.js': 'export function POST() {}' }) === 'u,POST');
+  ok('what a host calls is no item', left({ 'm.mjs': 'export const u = 1;', 'vite.config.mjs': 'export default 1;', 'pnpmfile.cjs': 'module.exports = { hooks: {} };', 'site/package.json': '{"dependencies":{"astro":"5"}}', 'site/src/pages/a.js': 'export function GET() {}', 'other/src/pages/a.js': 'export function POST() {}' }) === 'u,POST');
   ok('vendored code is no item', left({ 'm.mjs': 'export const u = 1;', 'v/LICENSE': 'MIT', 'v/x.js': 'export const t = 1;' }) === 'u');
   tree({ 'a.md': 'x' });
   assert.throws(() => unused(root), /no export read/); n++;

@@ -372,9 +372,11 @@ var unmeasured = DTCG.typographyToken({ name: 'Body', fontFamily: 'Example Sans'
   lineHeight: { unit: 'AUTO' }, letterSpacing: { unit: 'PERCENT', value: 0 } });
 ok('an AUTO the collector could not measure is omitted and says so',
   unmeasured.token.$value.lineHeight === undefined && /could not be measured/.test(unmeasured.gaps[0].why), unmeasured.gaps);
-var unweighed = DTCG.typographyToken({ name: 'Body', fontFamily: 'Example Sans', fontWeight: 'Poster', fontSize: 16, lineHeight: { unit: 'PERCENT', value: 150 }, letterSpacing: { unit: 'PERCENT', value: 0 } });
+var poster = { name: 'Body', fontFamily: 'Example Sans', fontWeight: 'Poster', fontSize: 16, lineHeight: { unit: 'PERCENT', value: 150 }, letterSpacing: { unit: 'PERCENT', value: 0 } };
+var unweighed = DTCG.typographyToken(poster), unweighedSaid = DTCG.buildFiles({ collections: [], textStyles: [poster] }, {}).report.unstated;
 ok('a weight that is none DTCG knows is a gap, and no weight is written in its place',
-  !('fontWeight' in unweighed.token.$value) && unweighed.gaps.length === 1 && unweighed.gaps[0].at === 'Body' && unweighed.gaps[0].kind === 'font-weight', unweighed);
+  !('fontWeight' in unweighed.token.$value) && unweighed.gaps.length === 1 && unweighed.gaps[0].at === 'Body' && unweighed.gaps[0].kind === 'font-weight'
+    && JSON.stringify(unweighedSaid) === JSON.stringify({ gaps: unweighed.gaps, assisted: {} }), [unweighed, unweighedSaid]);
 var LS0 = { unit: 'PERCENT', value: 0 }, LH = { unit: 'PERCENT', value: 150 };
 var faced = function (w) { var t = DTCG.typographyToken({ name: 'Body', fontFamily: 'Example Sans', fontWeight: w, fontSize: 16, lineHeight: LH, letterSpacing: LS0 }); return [t.token.$value.fontWeight, t.gaps.map(function (g) { return g.kind; }).join()]; };
 eq('a slanted face keeps its weight, and the slant the token cannot say is a gap', ['Italic', 'Bold Italic', 'SemiBoldItalic', 'Bold', 'Poster Italic'].map(faced),

@@ -238,7 +238,7 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
   ghost.getMainComponentAsync = async () => null;
   const [cNull] = await run(src2, f2);
   ok('composition: a nested instance whose main resolves to null is a gap, with the reason',
-    cNull.unstated.gaps.length === 1 && cNull.unstated.gaps[0].at === 'Card::Ghost' && /did not resolve/.test(cNull.unstated.gaps[0].why) && cNull.parts.some((p) => p.name === 'Label'));
+    cNull.unstated.gaps.length === 1 && cNull.unstated.gaps[0].at === 'Card::Ghost' && /did not resolve/.test(cNull.unstated.gaps[0].why) && JSON.stringify(cNull.unstated.assisted) === '{}' && cNull.parts.some((p) => p.name === 'Label'));
   ghost.getMainComponentAsync = async () => { throw new Error('network down'); };
   await assert.rejects(run(src2, f2), /network down/);
   ok('composition: (negative) any other error still rejects', true);

@@ -37,7 +37,7 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
   Object.assign(top.children[1], { id: '1:4', type: 'INSTANCE', children: [], getMainComponentAsync: async () => null });
   const lost = await run('const SCOPE = ["1:1", "9:9"];');
   const [text, inst] = lost.components[0].variants[0].children;
-  ok('walk-figma · a style, a main component and a SCOPE id that resolve to nothing are gaps, nothing written for them', JSON.stringify(lost.unstated.gaps.map((g) => [g.id, g.kind])) === '[["9:9","component"],["1:3","textStyle"],["1:4","instanceOf"]]' && !('textStyle' in text) && !('instanceOf' in inst) && lost.components.length === 1);
+  ok('walk-figma · a style, a main component and a SCOPE id that resolve to nothing are gaps, nothing written for them', JSON.stringify(lost.unstated.gaps.map((g) => [g.id, g.kind])) === '[["9:9","component"],["1:3","textStyle"],["1:4","instanceOf"]]' && JSON.stringify(lost.unstated.assisted) === '{}' && !('textStyle' in text) && !('instanceOf' in inst) && lost.components.length === 1);
 
   // WF6: a gap says its component, variant and layer by name, as the stored audit does; an id with no node is all there is to say
   ok('walk-figma · each gap says its component, variant and layer by name', JSON.stringify(lost.unstated.gaps.map((g) => g.at)) === '["9:9","Chip | State=Rest | /Hint","Chip | State=Rest | /Icon"]', JSON.stringify(lost.unstated.gaps));

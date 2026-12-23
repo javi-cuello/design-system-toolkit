@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, existsSync, renameSync, writeFileSync, readFileSync, readdirSync, appendFileSync, cpSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { principles, wrongs, worse, lost, table, counts, listOf } from './principles.mjs';
 import { readItems, keyOf } from '../shared/count.mjs';
@@ -133,6 +133,31 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   green('a counter changed that lets nothing go needs no reason');
   ok('…and nothing is said', !/changed counter/.test(run('--check').out), run('--check').out);
   back();
+  // …and so is one loosened through a file it imports, however far down; its reason stands in the counter's own file, for that counter alone
+  { const at = git('rev-parse', 'HEAD'), MARKS = "export const marks = (t) => t.split('MARK').length - 1;", LAX = MARKS.replace("t.split('MARK').length - 1", '0'), FAR = COUNT.replace("fs.readFileSync(r + '/' + x, 'utf8').split('MARK').length - 1", "marks(fs.readFileSync(r + '/' + x, 'utf8'))").replace("import fs from 'node:fs';", "import fs from 'node:fs'; import { marks } from './near.mjs';"), WHY = `// counts less (${DAY}): one mark alone is a heading, never a fault`;
+    put('tools/count.mjs', FAR); put('tools/near.mjs', "export { marks } from './far.mjs';"); put('tools/far.mjs', MARKS);
+    git('add', '.'); git('commit', '-qm', 'a counter that imports'); git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    put('tools/far.mjs', LAX);
+    red('a counter loosened through a file it imports is red', /^A1: counted by a changed counter: 1 → 0, data\/a the first it lets go/m);
+    put('tools/far.mjs', `${LAX}\n${WHY}`);
+    red('…a reason in the file it imports, which other counters may share, is none', /^A1: counted by a changed counter: 1 → 0/m);
+    put('tools/count.mjs', `${FAR}\n${WHY}`);
+    green('…and one in the counter\'s own file lets it pass');
+    back(); put('tools/far.mjs', `${MARKS}\n// the same marks`);
+    green('…a file it imports that changed and lets nothing go needs none');
+    git('reset', '-q', '--hard', at);
+    // …and so is one loosened through a list it reads beside its own code, which no import names
+    const LISTED = COUNT.replace("split('MARK')", "split(MARK)").replace("import fs from 'node:fs';", "import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; const HERE = path.dirname(fileURLToPath(import.meta.url)), { MARK } = JSON.parse(fs.readFileSync(path.join(HERE, 'marks.json'), 'utf8'));");
+    put('tools/count.mjs', LISTED); put('tools/marks.json', '{"MARK":"MARK"}');
+    git('add', '.'); git('commit', '-qm', 'a counter that reads a list'); git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    put('tools/marks.json', '{"MARK":"NEVER"}');
+    red('a counter loosened through a list it reads beside its code is red', /^A1: counted by a changed counter: 1 → 0, data\/a the first it lets go/m);
+    const URLED = LISTED.replace("path.join(HERE, 'marks.json')", "new URL('marks.json', import.meta.url)");
+    git('reset', '-q', '--hard', 'refs/remotes/origin/main'); put('tools/count.mjs', URLED);
+    git('add', '.'); git('commit', '-qm', 'the list by its address'); git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    put('tools/marks.json', '{"MARK":"NEVER"}');
+    red('…and one that names the list by its address is too', /^A1: counted by a changed counter: 1 → 0, data\/a the first it lets go/m);
+    git('reset', '-q', '--hard', at); git('update-ref', 'refs/remotes/origin/main', at); }
   // …its tool's own packages are there for main's counter too: they stand beside the tool's package file, which git does not hold
   { const at = git('rev-parse', 'HEAD'), PACKED = `import 'marks';\n${COUNT}`;
     put('.gitignore', 'node_modules\n'); put('tools/package.json', '{}'); put('tools/node_modules/marks/index.js', ''); put('tools/count.mjs', PACKED);
@@ -145,6 +170,10 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   back();
   const text = { id: 'x', file: 'f', text: 'x()', bad: 0 }, one = (items) => ({ A1: { n: 0, of: items.length, items } });
   ok('an item cut from a list while its file still holds it is red, and one its file no longer holds is not', /no longer counted, though f still holds it: x/.test(worse(one([text]), one([]), { has: () => true })) && !worse(one([text]), one([]), { has: () => false }).length);
+  { const less = (was, now, has) => { const t = []; const bad = worse(one(was), one(now), { has: (f, x) => has && !x, tell: (l) => t.push(l) }); return `${bad.length} ${t.join('\n')}`; }, other = { ...text, id: 'y', text: 'y()' }, plain = { file: 'f', what: 'w', text: 'w()', bad: 1 };
+    ok('an item gone with its text is said, though another came in its place and the number is the same', less([text], [other], true) === '0 A1: 1 no longer counted, gone from the file that held it: x (f)', less([text], [other], true));
+    ok('…one with a name of its own is said when its file went too, and one its file alone names is not', less([text, plain], [], false) === '0 A1: 1 no longer counted, gone from the file that held it: x (f)' && less([plain], [], true) === '0 A1: 1 no longer counted, gone from the file that held it: f · w', less([text, plain], [], false));
+    ok('…and many are one line, cut, the rest counted', less('abcdefg'.split('').map((id) => ({ ...text, id })), [], true) === '0 A1: 7 no longer counted, gone from the file that held them: a (f), b (f), c (f), d (f), e (f) and 2 more'); }
   ok('one that has an id may move to another file', !worse(one([text]), one([{ ...text, file: 'g' }])).length);
   ok('a counter with much to say is cut, the rest counted', worse(one([]), one('abcdefg'.split('').map((file) => ({ file, bad: 1 })))).join().endsWith('A1: and 2 more'));
 
@@ -181,6 +210,15 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
     writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase " $* " in *" checkout "*) echo no room >&2; exit 1;; esac\nexec ${real} "$@"\n`, { mode: 0o755 });
     const r = spawnSync(process.execPath, [join(HERE, 'principles.mjs'), '--root', root, '--check'], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TMPDIR: tmp } });
     ok('a base that cannot be taken out is red and leaves no folder', r.status !== 0 && /no room/.test(r.stderr) && !readdirSync(tmp).some((f) => f.startsWith('principles-')), `${r.stderr}\n${readdirSync(tmp)}`); }
+
+  // …and what a check killed while its counters run leaves, the next one clears, never a folder whose run is alive
+  { const tmp = join(root, '.git/killed'), env = { ...process.env, TMPDIR: tmp }, args = [join(HERE, 'principles.mjs'), '--root', root, '--check'], held = () => readdirSync(tmp).filter((f) => f.startsWith('principles-')), live = `principles-${process.pid}abcdef`; mkdirSync(join(tmp, live), { recursive: true });
+    put('tools/count.mjs', COUNT.replace("+ '/data';", "+ '/data'; if (r.includes('/killed/')) await new Promise((d) => setTimeout(d, 5000));"));
+    const p = spawn(process.execPath, args, { stdio: 'ignore', env }), ended = new Promise((d) => p.on('exit', d));
+    for (let i = 0; i < 300 && held().length < 2; i++) await new Promise((d) => setTimeout(d, 50));
+    p.kill('SIGKILL'); await ended; back();
+    const left = held(), next = spawnSync(process.execPath, args, { encoding: 'utf8', env });
+    ok('a folder a killed check left is cleared by the next one, and one of a live run is kept', left.length === 2 && next.status === 0 && held().join() === live, `${left} then ${held()}\n${next.stdout}${next.stderr}`); }
 
   // the one trade the rules allow (§C clause D): a new rule nothing checks, with an old one checked or retired in the same change
   const rule = (id, bad) => ({ file: 's.md', id, bad }), g1 = (id, was, now, has = () => true) => { const told = []; const c = (items) => ({ [id]: { n: 0, of: items.length, items } }); return { red: worse(c(was), c(now), { has, tell: (t) => told.push(t) }).join('\n'), told: told.join('\n') }; };
@@ -322,7 +360,9 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   json('tools/component-contract/figma-facts.json', (d) => { d.facts.shift(); });
   execFileSync('git', ['-C', repo, 'add', '-A']);
   const has = (file, t) => existsSync(at(file)) && (!t || readFileSync(at(file), 'utf8').includes(t));
-  const cheats = worse(before, await counts(repo, { code: CODE, list: real }), { has });
+  // (counted again: the four counters cheated, and each that named the deleted converter; the rest read nothing asserted here)
+  const asked = ids.filter((id) => ['A1', 'A3', 'C1', 'E1'].includes(id) || JSON.stringify(before[id].items || []).includes(leaves.path));
+  const cheats = worse(before, await counts(repo, { code: CODE, list: only((id) => asked.includes(id)) }), { has });
   ok('an owned name cut from its list beside a copy of it is red', cheats.includes(`C1: no longer counted, though ${name.file} still holds it: ${name.id}`), cheats.join('\n'));
   ok('a second copy of a line allowed by name is red', cheats.some((c) => c.startsWith('E1: worse, 1 → 2: ') && c.includes(twice.file)), cheats.join('\n'));
   ok('an untruth taken off with no test named is red', cheats.some((c) => c.startsWith(`A1: no longer counted, though ${debt.path} is still here`)), cheats.join('\n'));

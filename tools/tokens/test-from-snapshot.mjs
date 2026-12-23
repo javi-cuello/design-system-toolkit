@@ -512,11 +512,13 @@ test('an alias whose name finds a variable holding another value than Figma reso
   assert.equal(vars.Theme['radius/small'], 4, 'a number');
   assert.deepEqual(vars.Theme['space/one'], { alias: { collection: 'Base', name: 'Space/8' } }, 'one that holds the value stays a reference');
   assert.deepEqual(snap.unstated.gaps.map((u) => u.at), ['Theme/border/default', 'Theme/radius/small', 'Legacy/border/default']);
+  assert.deepEqual(snap.unstated.assisted, {});
   assert.match(snap.unstated.gaps[0].why, /aliases Palette\/N300, which Base holds at rgb\(11 18 14 \/ 0\.14\), not the rgb\(11 18 40 \/ 0\.14\) Figma resolved in Light/);
   // written, said among the export's warnings, and the two collections' values now differ: each kept with its collection
   const dir = mkdtempSync(join(tmpdir(), 'dtcg-unfollowed-'));
   const built = writeDtcg(t, dir);
   assert.deepEqual(built.report.unstated.gaps.filter((w) => /Figma resolved/.test(w.why)).map((w) => w.at), snap.unstated.gaps.map((u) => u.at));
+  assert.deepEqual(built.report.unstated.assisted, {});
   const { kept } = sharedNames(discover(dir));
   assert.deepEqual([...kept].filter((k) => k.endsWith('\0border.default')).sort(), ['legacy\0border.default', 'theme\0border.default']);
   // and a binding recorded to one of them names its own property, the build's

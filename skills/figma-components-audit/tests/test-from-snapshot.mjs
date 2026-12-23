@@ -24,7 +24,7 @@ expect("the stored slice raises only its one real finding", keys(out), ["_Label 
 expect("a stored run claims the families checkFacts ran", out.ran, ["naming", "structure", "properties", "metadata", "tokens", "accessibility", "states", "schema", "annotations"]);
 expect("and names the families it cannot see", out.unseen, UNSEEN);
 expect("a stored run says no time of its own: the same store gives the same output on any day", "at" in out, false);
-expect("and names each check it dropped, on the component it was dropped from", out.unstated.gaps.filter((g) => g.kind === "check").map((g) => g.at), ["Icon button | structure|overlay|State layer"]);
+expect("and names each check it dropped, on the component it was dropped from", [out.unstated.gaps.filter((g) => g.kind === "check").map((g) => g.at), out.unstated.assisted], [["Icon button | structure|overlay|State layer"], {}]);
 // per fact: what one layer's store entry does not say is named at that layer, and nothing is written for it
 { const fx = fresh(), v = fx.specs[0].variants[0], at = "Button | " + v.name + " | /";
   v.fills = ["Opacity/loading"]; v.strokes = ["No/such", { type: "GRADIENT_LINEAR", stops: [] }, "IMAGE:FILL"];

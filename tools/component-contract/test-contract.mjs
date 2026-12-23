@@ -99,7 +99,7 @@ ok('an ellipse is recorded as one, as a box\'s corners alone cannot draw it', tc
 // default variant are not documented to be it)
 const textGap = (d, id) => !('default' in d.props[id]) && !!d.unstated && d.unstated.gaps.some((g) => g.at === `props.${id}.default` && g.kind === 'text-default');
 ok('a text property\'s default the walk does not record is left unwritten and said as a gap, never the words its layer holds in the default variant, and never a key a variant is chosen by',
-  textGap(c, 'labelText') && textGap(derive({ ...spec, links: undefined }), 'labelText')
+  [c, derive({ ...spec, links: undefined })].every((d) => textGap(d, 'labelText') && JSON.stringify(d.unstated.assisted) === '{}')
   && [...c.variants, ...c.invalid].every((v) => !('labelText' in (v.when || v))), JSON.stringify([c.props.labelText, c.unstated]));
 
 // covers derive: padding layout-direction size-hug var-float

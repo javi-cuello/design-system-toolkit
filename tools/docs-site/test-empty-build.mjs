@@ -102,6 +102,6 @@ ok('and never reads the stale live site', !/object Object/.test(said) && /clean:
   ok("a contract's own gaps are its page's, a missing default said once", (tag.unstated?.gaps || []).filter((g) => /slot-property/.test(g.kind)).length === 1 && (tag.unstated?.gaps || []).filter((g) => /default$/.test(g.kind)).length === 1, JSON.stringify(tag.unstated));
   ok('…and the page says "Not recorded" for that default, where a page with every default does not', /Not recorded/.test(pageOf('tag')) && pageOf('badge') !== '' && !/Not recorded/.test(pageOf('badge')), pageOf('tag').match(/<tbody>[\s\S]*?<\/tbody>/)?.[0]);
   ok('…and a variant whose options are not recorded says so in their own cell', /Not recorded/.test(pageOf('tag').match(/<th scope="row"[^>]*>Tone<\/th>\s*<td[^>]*>[^<]*<\/td>\s*<td[^>]*>(.*?)<\/td>/s)?.[1] || ''), pageOf('tag').match(/Tone<\/th>[\s\S]{0,300}/)?.[0]);
-  ok("a component missing from the code's parity record is a gap, and no verdict is written", gap(button, 'parity') === 'button' && button.parity === null, JSON.stringify(button));
+  ok("a component missing from the code's parity record is a gap, and no verdict is written", gap(button, 'parity') === 'button' && button.parity === null && JSON.stringify(button.unstated.assisted) === '{}', JSON.stringify(button));
 }
 console.log(`${n}/${n} passed`);
