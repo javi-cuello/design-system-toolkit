@@ -1,0 +1,7 @@
+{
+ "report": "7a87da33",
+ "at": 1797974718,
+ "test": "tools/component-contract/test-from-code.mjs",
+ "case": "a mark with padding, at a second size, reads its widths, heights, padding, gap, radius and stroke at that size in its variant",
+ "red": "2026-12-24"
+}

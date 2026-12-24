@@ -1,0 +1,7 @@
+{
+ "report": "75ea7e06",
+ "at": 1797974718,
+ "test": "tools/component-contract/test-from-code.mjs",
+ "case": "a contract whose string default changed renders other words at the same combination",
+ "red": "2026-12-24"
+}
