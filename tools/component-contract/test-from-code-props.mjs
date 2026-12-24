@@ -10,7 +10,8 @@ import { ok, passed } from './fixtures/drawn-offline.mjs';
 import { tokenTable, designTokenFor } from './from-code-looks.mjs';
 
 import { barePx } from './from-code-boxes.mjs';
-import { propSwaps, swapsRead } from './from-code-props.mjs';
+import * as propsRead from './from-code-props.mjs';
+const { propSwaps, swapsRead } = propsRead;
 import { withDrawnWords } from './from-code-sources.mjs';
 import { propsOf } from './to-markup-props.mjs';
 import { always } from '../shared/fixtures/answers.mjs';
@@ -663,6 +664,29 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const one = read({ glyphs: ['Star', 'Star'], layerGlyphs: [['icon', ['Star', 'Star']]] });
   ok('…and one glyph, drawn twice, is said of nothing', one.w.Icon === 'Star' && !one.said.length, JSON.stringify(one));
 
+  const named = { props: btn.props, anatomy: btn.anatomy, variants: [] }, spell = (n) => n.split('/').pop(), saidAs = (...glyphs) => { const said = []; swapsRead(named, {}, { glyphs, layerGlyphs: [['icon', glyphs]] }, {}, spell, new Map(), (f, names) => said.push([f, ...names])); return JSON.stringify(said); };
+  ok('…nor one glyph the page marks two ways, by its path and by its name; two are said as the design spells them', saidAs('icons/menu', 'menu') === '[]' && saidAs('icons/menu', 'menu', 'icons/bin') === '[["Icon","menu","bin"]]', saidAs('icons/menu', 'menu'));
+
+  // what is read as the first of several alike is tagged where it stands (from-code-run placedProps)
+  { const tagged = (stated) => { const A = assistsOf(); (propsRead.firstsStanding || (() => {}))(A, 'btn', [['Icon', 'first-glyph'], ['Size', 'first-value']], stated); return JSON.stringify(A.out()); };
+    ok('a glyph and a value read as the first of several are tagged on the instance\'s prop; one the sheet states at the state is not', tagged(null) === '{"first-glyph":["anatomy.btn.with.Icon"],"first-value":["anatomy.btn.with.Size"]}' && tagged('Icon=Star') === '{"first-value":["anatomy.btn.with.Size"]}', tagged(null)); }
+
+  // several values an element's attributes fit alike
+  { const said = (axes, combos, host, o) => { const out = [], { w } = placedAxes(axes, combos, host, { ...o, say: (ax, vals) => out.push([ax, ...vals]) }); return JSON.stringify([w, out]); };
+    const tone = { Tone: { Red: { danger: true }, Loud: { loud: true }, Both: { danger: true, loud: true } } }, two = { Tone: { Red: { danger: true }, Loud: { loud: true } } };
+    ok('an element whose attributes fit two values of an axis alike is read at the first, and both are said; one that fits one, or fits one the closest, says nothing',
+      said(two, null, { danger: '', loud: '' }) === '[{"Tone":"Red"},[["Tone","Red","Loud"]]]' && said(two, null, { loud: '' }) === '[{"Tone":"Loud"},[]]' && said(tone, null, { danger: '', loud: '' }) === '[{"Tone":"Both"},[]]', said(two, null, { danger: '', loud: '' }));
+    const pair = { 'Size=S, Tone=Red': { danger: true }, 'Size=S, Tone=Loud': { loud: true } };
+    ok('…of whole combinations, the axes they differ on', said(null, pair, { danger: '', loud: '' }) === '[{"Size":"S","Tone":"Red"},[["Tone","Red","Loud"]]]' && said(null, pair, { danger: '' }) === '[{"Size":"S","Tone":"Red"},[]]', said(null, pair, { danger: '', loud: '' }));
+    ok('…of values that ask for no args, or for one pointer state alone, the same', said({ Tone: { None: {}, Plain: {}, Red: { danger: true } } }, null, { danger: 'false' }) === '[{"Tone":"None"},[["Tone","None","Plain"]]]'
+      && said({ State: { Hover: { pseudo: 'hover' }, Over: { pseudo: 'hover' } } }, null, {}, { pseudo: 'hover' }) === '[{"State":"Hover"},[["State","Hover","Over"]]]'
+      && said({ Tone: { None: {}, Red: { danger: true } } }, null, { danger: 'false' }) === '[{"Tone":"None"},[]]'); }
+  // several props that hold the words a text draws
+  { const props = { label: { type: 'string', code: 'label', sample: 'Go' }, suffix: { type: 'string', code: 'suffix', sample: 'Go' } };
+    const bound = (design, saidBy = null, own = props) => { const out = []; return JSON.stringify([boundText('Go', 't', own, {}, design, {}, saidBy, (ks) => out.push(...ks)), out]); };
+    ok('a text whose words two props hold is bound to the first, and both are said; one prop, one the design sets it with or one the markup names says nothing',
+      bound(null) === '["label",["label","suffix"]]' && bound(null, null, { label: props.label }) === '["label",[]]' && bound({ props: { suffix: { sets: ['t'] } } }) === '["suffix",[]]' && bound(null, 'suffix') === '["suffix",[]]', bound(null)); }
+
   const label = (a, b) => withDrawnWords({ props: { label: { type: 'string', sets: ['a', 'b'] } }, anatomy: { a: { kind: 'text', content: a }, b: { kind: 'text', content: b } } }).label.default;
   ok('a string with no default takes the words all its layers draw; layers drawing different words give none, never the first one\'s', label('Go', 'Go') === 'Go' && label('Go', 'Stop') === undefined && label('Go', '{label}') === undefined, JSON.stringify([label('Go', 'Go'), label('Go', 'Stop')]));
 
@@ -675,6 +699,8 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   ok('…nor the only pair there is; two layers for one part are', !placed({ icon: box(0, 'A') }, { dot: box(0, 'B') }).length && placed({ icon: box(0, 'A') }, { dot: box(0, 'B'), spot: box(1, 'B') }).join() === 'b/dot');
   { const { colourKept } = await import('./from-code.mjs'), at = (parts) => { const A = assistsOf(); colourKept(A, { root: { kind: 'container' }, b: { kind: 'instance', parent: 'root', component: 'B' }, 'b/dot': { ...box(0, 'B'), parent: 'b' } }, (n) => (n === 'B' ? { component: 'B', props: {}, anatomy: { root: { kind: 'container' }, ...parts }, variants: [] } : null), { reading: true, partial: true }); return JSON.stringify(A.out()); };
     ok('a layer read against one of several parts, taken by its place, is assisted, as a value read and chosen is; the only pair is not', at({ icon: box(0, 'A'), badge: box(1, 'B') }) === '{"by-place":["anatomy.b/dot"]}' && at({ icon: box(0, 'A') }) === '{}', at({ icon: box(0, 'A'), badge: box(1, 'B') })); }
+  ok('a name finds a part of its own kind alone: a text named as an instance is that part neither by name nor by place', (() => { const { innerMatch } = createRequire(import.meta.url)('./derive.cjs'), m = (part, layer) => JSON.stringify(innerMatch({ 'b/row': { parent: 'b', order: 0, ...layer } }, 'b', { root: { kind: 'container' }, row: { parent: 'root', order: 0, ...part } }).match);
+    return m({ kind: 'instance', component: 'Row' }, { kind: 'text' }) === '{}' && m({ kind: 'text' }, { kind: 'instance', component: 'Row' }) === '{}' && m({ kind: 'text' }, { kind: 'text' }) === '{"row":"row"}' && m({ kind: 'instance', component: 'Row' }, { kind: 'container', foreign: true }) === '{"row":"row"}'; })());
   const star = (order) => ({ ...box(order), kind: 'instance', component: 'Star' });
   ok('…nor one the only part of its component there; of two of that component, it is', !placed({ icon: star(0) }, { star: star(0) }).length && placed({ lead: star(0), trail: star(1) }, { star: star(0) }).join() === 'b/star');
 }

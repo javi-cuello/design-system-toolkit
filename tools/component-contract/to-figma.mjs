@@ -545,7 +545,7 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
   const sizeless = libraryRelease !== undefined && (!libraryRelease || req('../snapshot/spec.cjs').versionLess(libraryRelease, '0.82.0'));
   // (the texts whose colour runs the markup cannot carry, which a browser's reading does not hold: counted and said,
   // never compared, never silent)
-  const runsUnread = new Set(), modesUnsure = new Set(), farOnce = new Set(), restated = new Map(), uncarriedMemo = new Map(), runsLibrary = library;
+  const runsUnread = new Set(), placeUnsure = new Set(), farOnce = new Set(), restated = new Map(), uncarriedMemo = new Map(), runsLibrary = library;
   const uncarried = (id) => { if (!uncarriedMemo.has(id)) uncarriedMemo.set(id, runsUncarried(runsLibrary, id, ringSettings || undefined)); return uncarriedMemo.get(id); };
   // (the library's settings, which name its focus state: as given, else those the library or the pointer's contract carries)
   const ringSettings = settings ?? [library, pointerFrom].map((x) => x && x[Symbol.for('toolkit.librarySettings')]).find(Boolean);
@@ -850,7 +850,7 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
       // (the drawn side held to the library as filled, so a part filled there is the library's to compare a field of too)
       const A2 = loose.length || open.length ? ownInPlaced(theirsIn, A, mains, here) : A;
       // (each side's layers inside a placed instance at their component's own modes, said as the walk says them: none)
-      const a = same(ownModes(A2, mains, modesUnsure)), b = unaligned(same(ownModes(ownInPlaced(A2, B, mains, whole, { byPlace: (drawn.code || {}).from === 'code', opened, opaque }), mains, modesUnsure)), a, layoutUnit);
+      const a = same(ownModes(A2, mains, placeUnsure)), b = unaligned(same(ownModes(ownInPlaced(A2, B, mains, whole, { byPlace: (drawn.code || {}).from === 'code', opened, opaque, unsure: placeUnsure }), mains, placeUnsure)), a, layoutUnit);
       if (layoutUnit) lone(a, b, belowNames);
       if (layoutUnit) ungrouped(a, b, mains, tokens, [blendUnsaid(library, A2), blendUnsaid(drawn, B)]);
       unstacked(a, b, mains);
@@ -880,7 +880,6 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
   const slotsOf = (x) => new Map(Object.entries(x.props || {}).filter(([, q]) => q.type === 'slot').map(([k, q]) => [q.figma && q.figma === bareProp(q.figma) ? q.figma : k, q]));
   const ls = slotsOf(library), ds = slotsOf(drawn), notCompared = [];
   if (runsUnread.size) notCompared.push(`colour runs code draws in one colour (a prop's words, or words a variant or state changes): ${runsUnread.size}`);
-  if (modesUnsure.size) notCompared.push(`modes left to a component's part taken by its place, where several could be meant: ${[...modesUnsure].sort().join(', ')}`);
   if (farOnce.size) notCompared.push(`a scaled part's far edge stated on one side only (the parent's size it is a share of, which derive.cjs writes where that parent hugs or fills): ${farOnce.size}`);
   for (const [name, q] of ls) {
     const d = ds.get(name);
@@ -892,7 +891,7 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
     if (preferred(q) !== preferred(d)) add(`props.${name}.preferred`, preferred(q), preferred(d));
   }
   if (library.component !== drawn.component) add('name', library.component, drawn.component);
-  return { combinations: combos.length, ...(invalid && { invalid }), ...(cut && { cut }), ...(notCompared.length && { notCompared }), ...(byValue.size && { byValue: [...byValue].sort() }), ...(restated.size && { restated: [...restated].map(([k, ids]) => `${k}, by ${[...ids].sort().join(', ')}`).sort() }), rows: [...rows.values()].map(({ pointer, rests, drawnAtRest, ...r }) => (pointer && layoutUnit ? { ...r, pointer, ...(drawnAtRest ? { rest: r.drawn } : rests.size === 1 && { rest: JSON.parse([...rests][0]) }) } : r)) };
+  return { combinations: combos.length, ...(invalid && { invalid }), ...(cut && { cut }), ...(notCompared.length && { notCompared }), ...(placeUnsure.size && { assisted: { 'by-place': [...placeUnsure].sort().map((id) => `anatomy.${id}`) } }), ...(byValue.size && { byValue: [...byValue].sort() }), ...(restated.size && { restated: [...restated].map(([k, ids]) => `${k}, by ${[...ids].sort().join(', ')}`).sort() }), rows: [...rows.values()].map(({ pointer, rests, drawnAtRest, ...r }) => (pointer && layoutUnit ? { ...r, pointer, ...(drawnAtRest ? { rest: r.drawn } : rests.size === 1 && { rest: JSON.parse([...rests][0]) }) } : r)) };
 }
 /* A value as a pointer row's `rest` holds it, to compare: keys sorted, an empty map or none null. Used by eval's gapOf. */
 export const restKey = (v) => JSON.stringify(v == null || (typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length) ? null : v, (_, w) => (w && typeof w === 'object' && !Array.isArray(w) ? Object.fromEntries(Object.entries(w).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : w));
@@ -3077,12 +3076,13 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const lost = new Set();
     // the layer or null, never a stand-in: a mode, a hug, a hide or a paint meant for it would land on its parent. Each
     // caller says a null once (gone) and leaves what depended on it
-    // a screen's layers of one name under one parent, as its snapshot numbers them: the walk records the layers that show
+    const kindOf = (n) => (n.type === 'TEXT' ? 'text' : n.type === 'INSTANCE' ? 'instance' : 'other'), kindAsked = (x) => (x.kind === 'text' ? 'text' : x.kind === 'instance' || x.foreign ? 'instance' : 'other');
+    // a screen's layers of one name and kind under one parent, as its snapshot numbers them: the walk records the layers that show
     // alone, so a hidden one (a button only a boolean shows, the library's first) would take the first's number; with
     // its props set, the drawn instance shows what the screen showed, so the count is of those that show, and of all
     // where that finds none (a layer the original showed by hand). A component's drawing counts all, as derive does there
-    const sameNamed = (up, name) => {
-      const all = 'children' in up ? up.children.filter((c) => c.name === name) : [];
+    const sameNamed = (up, name, kind) => {
+      const all = 'children' in up ? up.children.filter((c) => c.name === name && kindOf(c) === kind) : [];
       if (!P.screen) return all;
       const shown = all.filter((c) => c.visible);
       return shown.length ? shown : all;
@@ -3092,16 +3092,16 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // the design asks for more of it than the instance holds: which of those it is is not stated then; nor one this drawing
     // gave a layer taken by its place, `renamed`, said there. `in`, not `inside`: that is a layer not drawn)
     const renamed = new Set(), partAt = (id) => [said, id].filter(Boolean).join(' › '), said = doing.variant;
-    // (of several of a name, the one of the asked layer's kind where each side holds one alone is that layer, whatever its
-    // number: a text and an instance both named Row are two layers, neither the other)
-    const kindOf = (n) => (n.type === 'TEXT' ? 'text' : n.type === 'INSTANCE' ? 'instance' : 'other'), kindAsked = (x) => (x.kind === 'text' || x.kind === 'instance' ? x.kind : 'other');
+    // (a name finds a layer of the asked one's kind alone, as derive matches them: a text and an instance both named Row are two
+    // layers, neither the other, and each is numbered among its own kind; where each side holds one alone, that one is it)
     const byNumber = (id, up) => {
-      const name = variant.anatomy[id].name, all = sameNamed(up, name), i = nthOf(id);
-      const hidden = 'children' in up ? up.children.filter((c) => c.name === name).length - all.length : 0;
-      const askedAll = Object.values(variant.anatomy).filter((x) => x.parent === variant.anatomy[id].parent && x.name === name), asked = askedAll.length;
-      const kind = kindAsked(variant.anatomy[id]), ofKind = 'children' in up ? up.children.filter((c) => c.name === name && kindOf(c) === kind && !renamed.has(c.id)) : [];
-      if (ofKind.length === 1 && all.includes(ofKind[0]) && askedAll.filter((x) => kindAsked(x) === kind).length === 1) return ofKind[0];
-      const why = all.length + hidden > 1 ? `several layers there have that name${hidden ? `, ${hidden} of them hidden` : ''}: number ${i + 1} of ${hidden ? 'those that show' : 'them'} taken` : asked > all.length ? `${asked} of that name asked for, and ${all.length} there: taken for number ${i + 1}` : null;
+      const e = variant.anatomy[id], name = e.name, kind = kindAsked(e), all = sameNamed(up, name, kind);
+      const there = 'children' in up ? up.children.filter((c) => c.name === name && kindOf(c) === kind) : [], hidden = there.length - all.length;
+      const askedAll = Object.entries(variant.anatomy).filter(([, x]) => x.parent === e.parent && x.name === name), asked = askedAll.filter(([, x]) => kindAsked(x) === kind).length;
+      const i = nthOf(id) - askedAll.filter(([k, x]) => kindAsked(x) !== kind && nthOf(k) < nthOf(id)).length;
+      const own = there.filter((c) => !renamed.has(c.id));
+      if (own.length === 1 && all.includes(own[0]) && asked === 1) return own[0];
+      const why = there.length > 1 ? `several layers there have that name${hidden ? `, ${hidden} of them hidden` : ''}: number ${i + 1} of ${hidden ? 'those that show' : 'them'} taken` : asked > all.length ? `${asked} of that name asked for, and ${all.length} there: taken for number ${i + 1}` : null;
       if (all[i] && !renamed.has(all[i].id) && why) missing.say('by-place', `${name} in ${up.name} (${why})`, partAt(id));
       return all[i];
     };
@@ -3195,14 +3195,14 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         if (up.type === 'SLOT') inSlots.add(e.parent);
         // an instance a swap renamed after its new component ("x" for an Icon): the instance at its place, named back
         const named = (c) => Object.values(variant.anatomy).some((x) => x.parent === e.parent && x.name === c.name);
-        // (never in a slot: what fills one is the caller's, never a sample renamed, as derive's placedMatch holds it)
+        // (never in a slot: what fills one is the caller's, never a sample renamed, as derive matches them)
         // (by its place among the layers that show: `order` counts the contract's listed layers, which the walk records shown
         // alone, and the drawn instance's kids hold its hidden ones too: a select menu's chevron at its ninth, eight hidden
         // dividers among them, 2026-12-09)
         const byPlace = kids.filter((c) => c.visible)[e.order ?? 0];
         // (a screen's alone: outside one, an instance at that place is not taken for the part and renamed, no-guess audit row 60)
         if (P.screen && !at && up.type !== 'SLOT' && e.kind === 'instance' && byPlace && byPlace.type === 'INSTANCE' && !named(byPlace)) {
-          const has = sameNamed(up, e.name).filter((c) => !renamed.has(c.id)).length;
+          const has = sameNamed(up, e.name, 'instance').filter((c) => !renamed.has(c.id)).length;
           missing.say('by-place', `${e.name} in ${up.name} (${has ? `number ${nthOf(id) + 1} of that name asked for, and ${has} there` : 'no layer there has that name'}: the instance at its place taken, ${byPlace.name})`, partAt(id));
           at = byPlace; at.name = e.name; renamed.add(at.id);
         }
@@ -6738,7 +6738,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
         back = rt.rows.length + (geo ? geo.length - aside : 0);
         const rtOut = path.join(path.dirname(report), `${path.basename(report, '.json')}.roundtrip.json`);
         // (the walked drawing kept beside the rows, so a report measures it again against the store as it is then)
-        const body = JSON.stringify({ component: p.name, route: cloud ? 'cloud' : 'bridge', combinations: rt.combinations, ...(rt.invalid && { invalid: rt.invalid }), ...(rt.cut && { cut: rt.cut }), ...(rt.notCompared && { notCompared: rt.notCompared }), rows: rt.rows, ...(geo && { geometry: geo }), walked: packWalked(comp) }, null, 2) + '\n';
+        const body = JSON.stringify({ component: p.name, route: cloud ? 'cloud' : 'bridge', combinations: rt.combinations, ...(rt.invalid && { invalid: rt.invalid }), ...(rt.cut && { cut: rt.cut }), ...(rt.notCompared && { notCompared: rt.notCompared }), ...(rt.assisted && { assisted: rt.assisted }), rows: rt.rows, ...(geo && { geometry: geo }), walked: packWalked(comp) }, null, 2) + '\n';
         writeReading(rtOut, body);
         geoMs = Date.now() - tr;
         console.log(`${p.name} as drawn, against the library's own: ${rt.rows.length ? `${rt.rows.length} difference(s)` : 'the same'} over ${rt.combinations} combination(s), ${!geo ? 'geometry not compared (no stored figma.json)' : geo.length ? `${geo.length} geometry row(s)${aside ? ` (${aside} on what the drawing does not draw, set aside)` : ''}` : 'geometry the same'} — ${path.relative(process.cwd(), rtOut)}`);

@@ -3,7 +3,7 @@
    that component draws it, and a placed part's modes. Moved out of to-figma.mjs whole (2026-12-25). Tested by
    test-to-figma.mjs. */
 import { createRequire } from 'node:module';
-import { propNamed, figmaNames } from './layers.mjs';
+import { propNamed, figmaNames, placedMatch } from './layers.mjs';
 import { heldOpacity, heldGlyph, bareGlyph, GLYPH_BOX, CLEARED, UNBLENDED } from './rules.mjs';
 import { isDrawing } from './to-code.mjs';
 const req = createRequire(import.meta.url);
@@ -209,13 +209,15 @@ function drawingAt(M, rel, h, side, mains, m) {
   return out;
 }
 
-export function ownInPlaced(library, drawn, mains, whole = new Set(), { byPlace = false, opened = null, opaque = null } = {}) {
+export function ownInPlaced(library, drawn, mains, whole = new Set(), { byPlace = false, opened = null, opaque = null, unsure = null } = {}) {
   if (!mains || !library || !drawn) return drawn;
   const { placedAs, atProps } = req('./derive.cjs');
   const out = { ...drawn }, seen = new Map();
   // (each part filled by place, by host: the library's path there to its component's key, so a part under it is looked
   // for under that key, the parts of a swapped-in icon its host colours, content/arrowRight/icon as content/icon/icon)
   const byPlaceAt = new Map();
+  // (the library's layers in a host matched to the parts its component draws there, by the one rule, placedMatch)
+  const matches = new Map(), matchedIn = (h, M) => matches.get(h) || matches.set(h, placedMatch(M, Object.fromEntries(Object.keys(library).filter((k) => k.startsWith(`${h}/`)).map((k) => [k.slice(h.length + 1), library[k]])))).get(h);
   // (each part's fill an outer host overrides on a layer an inner swap replaced, the layer's name kept: carried onto it)
   const carried = new Map();
   // an instance whose insides the library keeps whole (it hides a layer, in any variant: `whole`, wholeHosts over the
@@ -280,10 +282,9 @@ export function ownInPlaced(library, drawn, mains, whole = new Set(), { byPlace 
           carried.set(id, Object.fromEntries(['background', 'fillStyle', 'collections'].filter((k) => x0[k] !== undefined).map((k) => [k, x0[k]])));
         continue;
       }
-      const upRel = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : 'root';
       // (only where the drawn side holds no layer of its own at that place: one it holds is that part, said its own way)
-      const placedAt = byPlace && !M[rel] && y ? Object.keys(M).filter((mk) => mk !== 'root' && (M[mk].parent || 'root') === upRel && M[mk].kind === y.kind && (M[mk].order ?? 0) === (y.order ?? 0)) : [];
-      const x = M[rel] || (placedAt.length === 1 && !(`${h}/${placedAt[0]}` in drawn) ? { ...M[placedAt[0]], ...(y.name != null && { name: y.name }) } : undefined);
+      const byRule = byPlace && !M[rel] && y ? matchedIn(h, M) : null, placedAt = byRule && byRule.byPlace.has(rel0) ? byRule.match[rel0] : null;
+      const x = M[rel] || (placedAt && !(`${h}/${placedAt}` in drawn) ? { ...M[placedAt], ...(y.name != null && { name: y.name }) } : undefined);
       if (!x) continue;
       // (the same part: of its kind, and an instance of the same component, by key where both state one, else by name
       // (a swap derive's placedAs names as its value states it, Page, the library's instance of that key); another under that name stays missing, but
@@ -334,7 +335,7 @@ export function ownInPlaced(library, drawn, mains, whole = new Set(), { byPlace 
       if (asFolded) { delete f.background; delete f.fillStyle; delete f.collections; if (opened && !opened.has(y0.parent)) for (const k of Object.keys(f)) if (GLYPH_BOX.has(k) || GLYPH_DRAWING.has(k)) delete f[k]; }
       if (carried.has(id) && f.kind === 'graphic' && !asFolded) Object.assign(f, carried.get(id));
       out[id] = f;
-      if (!M[rel]) byPlaceAt.set(h, moved.set(rel0, placedAt[0]));
+      if (!M[rel]) { byPlaceAt.set(h, moved.set(rel0, placedAt)); if (unsure && byRule.unsure.has(rel0)) unsure.add(id); }
       break;
     }
   }

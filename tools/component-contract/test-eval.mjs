@@ -1741,6 +1741,11 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
     && isSame({ rows: [], combinations: 3, notCompared: [] }) && isSame({ rows: [], combinations: 3 }));
   ok('…and each is a mechanism entry, so finishes stays exact',
     mechanismEntries(nc).some((r) => r.mechanism === 'fields not compared') && mechanismEntries(none).some((r) => r.mechanism === 'no combination compared')); }
+// a pick by place the compare makes is a guess beside the reading's own, each place once: the same, never strictly
+{ const evals = await import('./eval.mjs'), give = evals.withGuesses || ((t) => t), r = { assisted: { 'by-place': ['anatomy.b/dot', 'anatomy.b/icon'] } };
+  const x = { rows: [], combinations: 1, ...give({ assisted: { 'by-place': ['anatomy.b/dot'] }, complement: {}, input: {} }, r) }, none = { rows: [], combinations: 1, ...give({ assisted: {} }, {}) }, untagged = give({ untagged: true }, r);
+  ok('a layer the compare takes by its place is counted as a guess, once with the reading\'s own: the same, never strictly; an untagged leg says it apart; none taken, strictly the same',
+    isSame(x) && !isStrict(x) && x.assisted['by-place'].join() === 'anatomy.b/dot,anatomy.b/icon' && isStrict(none) && untagged.untagged && !untagged.assisted && JSON.stringify(untagged.guessed) === JSON.stringify(r.assisted), JSON.stringify([x, none, untagged])); }
 // (S2 F45) an outline a code reading says no part of the design keys (from-code UNKEYED_RING, among its notes) is a field
 // not compared, beside roundTrip's: counted, so its component is never the same by leaving it out; other notes are not
 { const { notComparedOf } = await import('./eval.mjs'), { UNKEYED_RING } = await import('./from-code.mjs');
@@ -3301,7 +3306,7 @@ ok('--check: only a strict count absent from accepted.json is spared; a `left` o
       && closed('icon/glyph.constraints', { library: { horizontal: 'scale', vertical: 'scale' }, drawn: null }) === 'inside-foreign');
   // (second review: another library's component swapped into a held cell's part, where the cell has no prop for it, is
   // drawn open there (insideOf, as openForeign lists it): its layers are measured, by name or by place (a layer renamed
-  // in the instance, as derive's placedMatch takes it); one that is what the cell draws there keeps its excuse)
+  // in the instance, as layers.mjs placedMatch takes it); one that is what the cell draws there keeps its excuse)
   const tile = { contract: 1, component: 'Tile', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] };
   const cell = { contract: 1, component: 'Cell', props: {}, anatomy: { root: { kind: 'container' }, slot: { kind: 'instance', parent: 'root', order: 0, component: 'Tile' } }, variants: [] };
   const host = (name, component) => ({ contract: 1, component: 'Host', props: {}, variants: [], anatomy: { root: { kind: 'container' }, cell: { kind: 'instance', parent: 'root', component: 'Cell' },

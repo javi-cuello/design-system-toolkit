@@ -42,7 +42,7 @@ const saidOf = (S) => {
 };
 const j = (x) => JSON.stringify(x);
 // a combination drawn from its layers: one module, the editor's page reads it too
-const { variantDefaults, cutsWords, apply, expand, partName, camel, kebab, propIds, valueIds, bareProp, isProp, figmaNames, propNamed, keyMatches, placedGlyphIn, defaultGlyphIn, keyIndex, groupOf } = require('./layers.mjs');
+const { variantDefaults, cutsWords, apply, expand, partName, camel, kebab, propIds, valueIds, bareProp, isProp, figmaNames, propNamed, keyMatches, placedGlyphIn, defaultGlyphIn, keyIndex, groupOf, asGlyphOf, placedMatch } = require('./layers.mjs');
 
 /* A variant's name as prop values: "Size=Large, Left icon=True". */
 const { variantValues: valuesOf, defaultVariantOf } = require('../shared/names.js');
@@ -1908,17 +1908,6 @@ function arcForm(y) {
   return { ...y, arc: { ...y.arc, start, end: +(start + sweep).toFixed(2) } };
 }
 
-/* A glyph a reading from code marks where a placed component draws an icon's instance (to-markup's data-icon="Information",
-   read as a graphic naming its asset), held to that instance: from-code names it the instance (its asIcon) only after
-   this cut, so compared as the graphic it was, it differed from its component's own in every combination and was kept as
-   an override the design never states (a library's Toggletip's Information inside every field's label). The asset is the
-   instance's component by its last name, as asIcon joins them; its mark's size is the icon's Size. Only for a reading. */
-function asGlyphOf(e, x, reading) {
-  const last = (v) => String(v).split('/').pop().toLowerCase();
-  if (!reading || !e || e.kind !== 'graphic' || !e.asset || !x || x.kind !== 'instance' || !x.component || last(e.asset) !== last(x.component)) return e;
-  const { asset: _, iconSize, ...rest } = e;
-  return { ...rest, kind: 'instance', component: x.component, ...(iconSize != null && { with: { ...(rest.with || {}), Size: iconSize } }) };
-}
 /* A reading's layer without what a browser adds to its component's part, where that part states none: the mark that the
    box's children meet (from-code's `overlap`, stackLikeDesign's to read, no field of the drawing), a scaled or pinned
    part's far edges it measures (to-figma's pinned compares them where both sides state them), a vector's paths, which
@@ -2417,31 +2406,6 @@ function asPlaced(M) {
   return { M: out, back };
 }
 
-/* Each layer an instance records inside it (`inner`, keyed by its address under the instance) matched to the part of
-   its component it is (`M`, as asPlaced keys it): by name, else, for a layer renamed in the instance, by its place:
-   the one part of the same kind at the same order under the part its parent matched, that no layer here names. A
-   reading's glyph mark (`reading`) is of an icon instance's kind where it names that icon (asGlyphOf): the markup marks
-   a placed icon so, under the design's own key for it (2026-12-03: a pager's icon the design renames arrow-right, read
-   as a glyph at its place, unmatched, kept as an override with the colour its Icon button gives it).
-   `match` with how it matched, so no caller takes one unsaid: `byPlace` the layers matched by their place, and of those
-   `unsure`, each where more than one could be meant: several parts of its kind there that no layer names, or several
-   layers there that name no part. One of each is the only pair there is, so it is certain. */
-function placedMatch(M, inner, { reading = false } = {}) {
-  const match = {}, byPlace = new Set(), unsure = new Set(), named = new Set(Object.keys(inner).filter((k) => M[k])), taken = new Set(named);
-  for (const k of Object.keys(inner).sort((x, y) => x.split('/').length - y.split('/').length)) {
-    if (M[k]) { match[k] = k; continue; }
-    const up = k.includes('/') ? k.slice(0, k.lastIndexOf('/')) : 'root', mp = up === 'root' ? 'root' : match[up];
-    // a slot's children are what a caller puts there, never its sample renamed
-    if (!mp || (M[mp] && M[mp].kind === 'slot')) continue;
-    const e = inner[k], at = Object.keys(M).filter((mk) => mk !== 'root' && (M[mk].parent || 'root') === mp && M[mk].kind === asGlyphOf(e, M[mk], reading).kind && (M[mk].order ?? 0) === (e.order ?? 0) && !taken.has(mk));
-    if (at.length !== 1) continue;
-    match[k] = at[0]; taken.add(at[0]); byPlace.add(k);
-    const kind = M[at[0]].kind, parts = Object.keys(M).filter((mk) => mk !== 'root' && (M[mk].parent || 'root') === mp && M[mk].kind === kind && !named.has(mk));
-    const layers = Object.keys(inner).filter((o) => !named.has(o) && (o.includes('/') ? o.slice(0, o.lastIndexOf('/')) : 'root') === up && asGlyphOf(inner[o], M[at[0]], reading).kind === kind);
-    if (parts.length > 1 || layers.length > 1) unsure.add(k);
-  }
-  return { match, byPlace, unsure };
-}
 /* The layers inside the placed instance `id` of `anatomy` matched to the parts `M` (placedAs's): placedMatch's answer. */
 const innerMatch = (anatomy, id, M, opts) => placedMatch(M, Object.fromEntries(Object.keys(anatomy).filter((k) => k.startsWith(`${id}/`)).map((k) => [k.slice(id.length + 1), anatomy[k]])), opts);
 

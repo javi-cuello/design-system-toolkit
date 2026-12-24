@@ -3405,7 +3405,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   ok('…placed at props that colour it otherwise, the colour is a row', other.some((r) => /^next\/content\/arrowRight(\/icon)?\.background$/.test(r.at)), JSON.stringify(other)); }
 { // (2026-11-28, a checkbox group's rows: a layer inside a placed instance at its component's own modes is the same
   // whether a side says them or leaves them unsaid, as the walk does; another mode stays a row)
-  const { roundTrip: rt } = await import('./to-figma.mjs'), { ownModes } = await import('./placed-parts.mjs');
+  const { roundTrip: rt } = await import('./to-figma.mjs'), { ownInPlaced, ownModes } = await import('./placed-parts.mjs');
   const box = { contract: 1, component: 'Box', props: {}, anatomy: { root: { kind: 'container' }, row: { kind: 'container', parent: 'root', order: 0, width: 'hug', modes: { ai: 'no-ai' } } }, variants: [] };
   const mains = (n) => ({ Box: box })[n] || null;
   const side = (row) => ({ contract: 1, component: 'Group', props: {}, anatomy: { root: { kind: 'container' }, box: { kind: 'instance', parent: 'root', order: 0, component: 'Box' }, 'box/row': { kind: 'container', parent: 'box', order: 0, width: 'fill', ...row } }, variants: [] });
@@ -3416,6 +3416,16 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     ok('…and so does one the instance names otherwise, matched to its component\'s part', !rt(renamed({}), renamed({ modes: { ai: 'no-ai' } }), { mains }).rows.length, JSON.stringify(rt(renamed({}), renamed({ modes: { ai: 'no-ai' } }), { mains }).rows)); }
   { const part = (order) => ({ kind: 'container', parent: 'root', order, modes: { ai: 'on' } }), said = (...ids) => { const at = new Set(), out = ownModes({ root: { kind: 'container' }, box: { kind: 'instance', parent: 'root', component: 'Box' }, 'box/dot': { ...part(0), parent: 'box' } }, (n) => (n === 'Box' ? { component: 'Box', props: {}, variants: [], anatomy: { root: { kind: 'container' }, ...Object.fromEntries(ids.map((id, i) => [id, part(i)])) } } : null), at); return `${!out['box/dot'].modes} ${[...at]}`; };
     ok('modes left to one of several parts, taken by its place, are said; the only pair there is says nothing', said('icon', 'badge') === 'true box/dot' && said('icon') === 'true ', said('icon', 'badge')); }
+  { // (a pick by place is a guess the compare counts, never a field it could not compare: the contract read is equal)
+    const part = (order, o) => ({ kind: 'container', parent: 'root', order, modes: { ai: 'on' }, ...o }), group = { contract: 1, component: 'Group', props: {}, variants: [], anatomy: { root: { kind: 'container' }, box: { kind: 'instance', parent: 'root', order: 0, component: 'Box' }, 'box/dot': part(0, { parent: 'box' }) } };
+    const at = (...ids) => rt(group, structuredClone(group), { mains: (n) => (n === 'Box' ? { component: 'Box', props: {}, variants: [], anatomy: { root: { kind: 'container' }, ...Object.fromEntries(ids.map((id, i) => [id, part(i)])) } } : null) });
+    const two = at('icon', 'badge'), one = at('icon');
+    ok('an equal contract whose layer is one of several parts by its place has no row and nothing not compared: the pick is counted by-place, and the only pair is not', !two.rows.length && !two.notCompared && JSON.stringify(two.assisted) === '{"by-place":["anatomy.box/dot"]}' && !one.rows.length && !one.notCompared && !one.assisted, JSON.stringify([two, one])); }
+  { // (a part the drawn side leaves to its component, filled by its place: the same rule, and said the same)
+    const part = (order) => ({ kind: 'container', parent: 'root', order }), lib = { root: { kind: 'container' }, box: { kind: 'instance', parent: 'root', component: 'Box' }, 'box/dot': { ...part(0), parent: 'box' } };
+    const fill = (ids, l = lib) => { const unsure = new Set(), out = ownInPlaced(l, { root: l.root, box: l.box }, (n) => (n === 'Box' ? { component: 'Box', props: {}, variants: [], anatomy: { root: { kind: 'container' }, ...Object.fromEntries(ids.map((id, i) => [id, part(i)])) } } : null), new Set(), { byPlace: true, unsure }); return `${'box/dot' in out} ${[...unsure]}`; };
+    ok('a part filled from its component by its place is said where several could be meant; the only pair says nothing', fill(['icon', 'badge']) === 'true box/dot' && fill(['icon']) === 'true ', [fill(['icon', 'badge']), fill(['icon'])]);
+    ok('…and one whose place holds a part another layer names is not filled with it', fill(['icon', 'badge'], { ...lib, 'box/icon': { ...part(0), parent: 'box' } }) === 'false ', fill(['icon', 'badge'], { ...lib, 'box/icon': { ...part(0), parent: 'box' } })); }
   ok('…and a placed instance\'s own modes are kept', !!ownModes({ root: { kind: 'container' }, box: { kind: 'instance', parent: 'root', component: 'Box', modes: { ai: 'no-ai' } } }, mains).box.modes); }
 // an effect with no style, its layers compared field by field: a colour in any spelling and a px to its read are the same,
 // another blur a row at that layer's field (2026-11-28)

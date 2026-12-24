@@ -46,15 +46,21 @@ export function attrsByArg(axes, props, recorded = {}) {
    controls state may contradict it. What a control states adds to what the element does and never stands in for it: past the
    first step an entry counts only where it asks all that every entry the element carries by itself asks (a selected control
    disabled inside is both; a loading one, selected or not, stays loading; a flag asked off that the element writes nothing
-   of is no statement of its, so an entry with no more than that gives way to one that asks the flag on). Of those left, the one asking the most, the earlier step's where two ask as many. */
+   of is no statement of its, so an entry with no more than that gives way to one that asks the flag on). Of those left, the
+   one asking the most, the earlier step's where two ask as many; where one step holds several asking as many, nothing says
+   which: the first, with every such name third, [name, args, [name, …]]. */
 function carriedOf(asks, own, inside, more, taken, takes) {
   const off = { disabled: '' }, said = { ...more, ...own }, all = inside ? { ...said, ...off } : said;
   const steps = [[own, said], ...(inside ? [[{ ...own, ...off }, all]] : []), [said, all], ...(inside ? [[all, all]] : [])];
   const [stated, ...added] = steps.map(([h, whole]) => asks.filter(([, a]) => Object.entries(a).every(([k, v]) => carries(h, k, v, taken, takes) && carries(whole, k, v, taken, takes))));
-  const fit = [...stated, ...added.flat().filter(([, a]) => stated.every(([, s]) => Object.entries(s).every(([k, v]) => a[k] === v || (v === false && attrOf(own, k) == null))))];
-  const lost = ([, s]) => added.flat().some((x) => fit.includes(x) && Object.entries(s).some(([k, v]) => v === false && x[1][k] === true && attrOf(own, k) == null));
-  return fit.filter((x) => !(stated.includes(x) && lost(x))).sort((a, b) => Object.keys(b[1]).length - Object.keys(a[1]).length)[0];
+  const beside = ([, a]) => stated.every(([, s]) => Object.entries(s).every(([k, v]) => a[k] === v || (v === false && attrOf(own, k) == null)));
+  const further = added.map((step) => step.filter(beside)), lost = ([, s]) => further.flat().some((x) => Object.entries(s).some(([k, v]) => v === false && x[1][k] === true && attrOf(own, k) == null));
+  const fits = [stated.filter((x) => !lost(x)), ...further], asksOf = ([, a]) => Object.keys(a).length;
+  const most = Math.max(0, ...fits.flat().map(asksOf)), alike = (fits.map((step) => step.filter((x) => asksOf(x) === most)).find((step) => step.length) || []);
+  return firstOf(alike);
 }
+/* The first of a mapping's entries that fit alike, every name of them third where there are several (carriedOf's). */
+const firstOf = (alike) => (alike.length > 1 ? [...alike[0], alike.map(([name]) => name)] : alike[0]);
 
 /* The args a mapping's axis value sends beside its own keys (tools/parity/REFERENCE.md, The mapping format). */
 export const argsBeside = ({ pseudo, on, layers, args, ...rest }) => args || rest;
@@ -66,22 +72,24 @@ export const argsBeside = ({ pseudo, on, layers, args, ...rest }) => args || res
    itself (`pseudo`, the class without its colon: a placed component its holder's state forwards one to, forwardedAt),
    the value the mapping takes at that pseudo-class; the value that asks for no args only where every other is stated
    off (restStated, with `defaults`: defaultsByArg). None of these: undefined, never that value by default: a prop the code does not pass is absent from the reading, and the compare holds it to the
-   contract's own default (2026-12-11, no guesses). Tested by test-from-code.mjs. */
-export function axisValueOf(vals, attrs, innerDisabled = false, pseudo = null, defaults = null, { dflt = null, taken = null, takes = null, inner = {} } = {}) {
+   contract's own default (2026-12-11, no guesses). `say(names)`: the values its attributes fit alike, the first read. Tested by
+   test-from-code.mjs and test-from-code-props.mjs. */
+export function axisValueOf(vals, attrs, innerDisabled = false, pseudo = null, defaults = null, { dflt = null, taken = null, takes = null, inner = {}, say = () => {} } = {}) {
+  const read = (x) => { if (x && x[2]) say(x[2]); return (x || [])[0]; };
   const said = { ...inner, ...attrs }, others = Object.entries(vals).filter(([, a]) => a && Object.keys(a).length && !('pseudo' in a));
   // (a value that asks for args beside its pseudo-class is it only where the element carries them, and then before the
   // value those args alone would be: a chosen field focused is neither the chosen one nor the focused)
   const forcedTo = pseudo ? Object.entries(vals).filter(([, a]) => a && a.pseudo === pseudo).map(([v, a]) => [v, argsBeside(a)]) : [];
   const both = carriedOf(forcedTo.filter(([, a]) => Object.keys(a).length), attrs, innerDisabled, inner, taken, takes);
-  if (both) return both[0];
-  const forced = forcedTo.find(([, a]) => !Object.keys(a).length);
+  if (both) return read(both);
+  const forced = firstOf(forcedTo.filter(([, a]) => !Object.keys(a).length));
   // (a forced pointer state beats a match on the axis's default value alone (`dflt`, its word): a placed select at its
   // default state forced to hover is hovered; any other value the host states (disabled, loading) still beats it)
   let hit = carriedOf(others, attrs, innerDisabled, inner, taken, takes);
   if (hit && forced && dflt != null && hit[0] === dflt) hit = forced;
   hit = hit || forced;
-  const rest = Object.entries(vals).find(([, a]) => a && !Object.keys(a).length);
-  return (hit || (rest && restStated(others.map(([, a]) => a), said, defaults, taken, takes) ? rest : []))[0];
+  const rest = firstOf(Object.entries(vals).filter(([, a]) => a && !Object.keys(a).length));
+  return read(hit || (rest && restStated(others.map(([, a]) => a), said, defaults, taken, takes) ? rest : null));
 }
 
 /* Whether an element's attributes state off every value that asks for args (`others`, each its args), so it is at the one
@@ -115,9 +123,10 @@ export function defaultsByArg(c, props = [], recorded = {}) {
 /* A placed instance's value on each axis of its component's mapping, from the attributes it carries (axisValueOf), and
    the value it would take were it not disabled where that differs (`enabledAs`, inheritedDisabled's mark); or, for a
    mapping that names whole combinations, the same two from the one whose args it carries, the most of them, else the one
-   that asks for none where every other is stated off (restStated). `defaults`: defaultsByArg of its contract. Tested by
-   test-from-code.mjs. */
-export function placedAxes(axes, combos, host, { innerDisabled = false, pseudo = null, defaults = null, taken = null, dfltOf = null, takes = null, inner = [] } = {}) {
+   that asks for none where every other is stated off (restStated). `defaults`: defaultsByArg of its contract.
+   `say(axis, values)`: an axis whose attributes fit several values alike, the first read. Tested by
+   test-from-code.mjs and test-from-code-props.mjs. */
+export function placedAxes(axes, combos, host, { innerDisabled = false, pseudo = null, defaults = null, taken = null, dfltOf = null, takes = null, inner = [], say = () => {} } = {}) {
   // (what its inner controls state for it, `inner`, flagsInside: only where the host writes nothing of that flag, in any
   // spelling: readonly, data-readonly, data-read-only)
   const wrote = new Set(Object.keys(host).map((k) => k.replace(/^(data|aria)-/, '').replace(/-/g, '').toLowerCase()));
@@ -126,7 +135,7 @@ export function placedAxes(axes, combos, host, { innerDisabled = false, pseudo =
   const plain = Object.fromEntries(Object.entries(host).filter(([k]) => !/^(data-|aria-)?disabled$/.test(k)));
   if (axes) for (const [ax, vals] of Object.entries(axes)) {
     const how = { dflt: dfltOf ? dfltOf(ax, vals) : null, taken, takes, inner: more };
-    const got = axisValueOf(vals, host, innerDisabled, pseudo, defaults, how);
+    const got = axisValueOf(vals, host, innerDisabled, pseudo, defaults, { ...how, say: (names) => say(ax, names) });
     if (got != null) w[ax] = got;
     // (asked as if it were not disabled, so disabled is off here whatever the element takes)
     const was = axisValueOf(vals, plain, false, pseudo, defaults, { ...how, takes: takes && [...takes, 'disabled'] });
@@ -135,13 +144,17 @@ export function placedAxes(axes, combos, host, { innerDisabled = false, pseudo =
   if (!axes && combos) {
     const named = Object.entries(combos).filter(([, a]) => a && typeof a === 'object' && !('pseudo' in a)).map(([n, a]) => [n, a.args || a]);
     const asks = named.filter(([, a]) => Object.keys(a).length);
-    const rest = named.find(([, a]) => !Object.keys(a).length);
-    const read = (own, inside, takes) => {
+    const rest = firstOf(named.filter(([, a]) => !Object.keys(a).length));
+    const valuesIn = (name) => Object.fromEntries(name.split(', ').map((part) => part.split('=')).filter(([ax, v]) => ax && v));
+    const read = (own, inside, takes, tell = () => {}) => {
       const said = { ...more, ...own }, best = carriedOf(asks, own, inside, more, taken, takes);
       const at = best || (rest && restStated(asks.map(([, a]) => a), said, defaults, taken, takes) ? rest : null);
-      return at ? Object.fromEntries(at[0].split(', ').map((part) => part.split('=')).filter(([ax, v]) => ax && v)) : {};
+      const got = at ? valuesIn(at[0]) : {};
+      // (of whole combinations that fit alike, the axes they differ on: what they agree on is stated)
+      if (at && at[2]) for (const ax of Object.keys(got)) { const vals = [...new Set(at[2].map((name) => valuesIn(name)[ax]))]; if (vals.length > 1) tell(ax, vals); }
+      return got;
     };
-    Object.assign(w, read(host, innerDisabled, takes));
+    Object.assign(w, read(host, innerDisabled, takes, say));
     const was = read(plain, false, takes && [...takes, 'disabled']);
     for (const ax of Object.keys(w)) if (was[ax] != null && was[ax] !== w[ax]) enabledAs[ax] = was[ax];
   }
@@ -811,7 +824,9 @@ export function glyphSwaps(fc, w, glyphs = [], inLayers = [], figmaName = null, 
     // "Horizontal/Middle-inset" for Dividers/Horizontal/Middle-inset; another by the key the snapshot records for it, a
     // self markup's data-icon "Icons/menu" as "menu"; none said, nothing read, never its last part guessed)
     const v = (driven.length || !(p.swaps || []).length) && g != null && figmaName ? figmaName(String(g)) : null;
-    if (v != null) { out.push([p.figma, v]); if (fit.length > 1) say(p.figma, fit); }
+    // (told apart as the design spells them: one glyph marked icons/menu in one place and menu in another is one)
+    const spelt = v == null ? [] : [...new Set(fit.map((n) => figmaName(String(n)) ?? String(n)))];
+    if (v != null) { out.push([p.figma, v]); if (spelt.length > 1) say(p.figma, spelt); }
   }
   return out;
 }
@@ -831,13 +846,22 @@ export function swapsRead(fc, w, x, passed, figmaName, untold = new Map(), say =
   return { w: out, glyphOf };
 }
 
+/* What was read of placed instance `id`'s props as the first of several alike (`firsts`: [prop, rule], rule a tag of
+   `A`, assistsOf's), tagged where it stands: one the sheet states at the forced state (`stated`, withStated's) is
+   stated, whatever was picked before it. Tested by test-from-code-props.mjs. */
+export function firstsStanding(A, id, firsts, stated = null) {
+  const said = new URLSearchParams(stated || '');
+  for (const [f, rule] of firsts) if (!said.has(f)) A.add(rule, `anatomy.${id}.with.${f}`);
+}
+
 /* A box read back as the shape the design draws there, changed in place: a full-round empty box where the design has
    an ellipse; an empty box with no auto layout where it has another shape, not an icon (a divider, a swatch:
    to-markup writes a shape as an empty element, which draws as a box). Tested by test-from-code.mjs. */
 /* The prop a read text binds to: one whose words it holds; of two holding the same words (a value's and a suffix's
    "Label"), the one the markup says (`said`, its data-words-of), else the one the design sets this layer with: the design prop the mapping joins to it (`joined`, design key to
-   its code prop), else of the same name. Tested by test-from-code.mjs. */
-export function boundText(content, id, props, args, design, joined = {}, said = null) {
+   its code prop), else of the same name. Where several are left alike, the first, and `say(keys)`. Tested by test-from-code.mjs
+   and test-from-code-props.mjs. */
+export function boundText(content, id, props, args, design, joined = {}, said = null, say = () => {}) {
   // (its words as a browser lays them out: white space collapsed, none at a line's ends (CSS Text 3, 4.1.1 and 4.1.2), so a
   // value ending in a space, a body text's "… aliqua. ", is the text that reads "… aliqua.")
   const laid = (w) => (typeof w === 'string' ? w.replace(/\s+/g, ' ').trim() : w);
@@ -852,7 +876,9 @@ export function boundText(content, id, props, args, design, joined = {}, said = 
   const sets = (q) => Object.entries((design || {}).props || {}).some(([k, d]) => codeOf(k) === q.code && (d.sets || []).includes(id));
   // (one the design sets on other layers only is not this text's: a placed message's own "Label", beside a card's label)
   const elsewhere = (q) => Object.entries((design || {}).props || {}).some(([k, d]) => codeOf(k) === q.code && (d.sets || []).length && !(d.sets || []).includes(id));
-  return (hits.find(([, q]) => sets(q)) || hits.find(([, q]) => !elsewhere(q)) || [])[0];
+  const set = hits.filter(([, q]) => sets(q)), fit = (set.length ? set : hits.filter(([, q]) => !elsewhere(q))).map(([k]) => k);
+  if (fit.length > 1) say(fit);
+  return fit[0];
 }
 
 /* Whether a text bound to code prop `k` (boundText) echoes the harness's words: it sits inside a placed instance (an

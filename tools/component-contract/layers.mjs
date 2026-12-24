@@ -247,6 +247,47 @@ export function placedOf(library, e) {
   if ((I.names.get(e.component) || 0) > 1) return null;
   return named && keyMatches(named.figma && named.figma.key, e.key) ? named : null;
 }
+/* A glyph a reading from code marks where a placed component draws an icon's instance (to-markup's data-icon="Information",
+   read as a graphic naming its asset), held to that instance: from-code names it the instance (its asIcon) only after
+   this cut, so compared as the graphic it was, it differed from its component's own in every combination and was kept as
+   an override the design never states (a library's Toggletip's Information inside every field's label). The asset is the
+   instance's component by its last name, as asIcon joins them; its mark's size is the icon's Size. Only for a reading. */
+export function asGlyphOf(e, x, reading) {
+  const last = (v) => String(v).split('/').pop().toLowerCase();
+  if (!reading || !e || e.kind !== 'graphic' || !e.asset || !x || x.kind !== 'instance' || !x.component || last(e.asset) !== last(x.component)) return e;
+  const { asset: _, iconSize, ...rest } = e;
+  return { ...rest, kind: 'instance', component: x.component, ...(iconSize != null && { with: { ...(rest.with || {}), Size: iconSize } }) };
+}
+/* Whether an instance's layer `e` can be the part `x`: a text is a text's alone and an instance an instance's (one drawn open,
+   `foreign`, or a reading's glyph mark, `asset`, is an instance too); the rest are frames and shapes, which a reading tells apart
+   less finely. */
+const instanceOr = (e) => (e.kind === 'text' ? 'text' : e.kind === 'instance' || e.foreign ? 'instance' : 'other');
+const canBe = (e, x, reading) => instanceOr(e) === instanceOr(x) || (reading && e.kind === 'graphic' && !!e.asset && x.kind === 'instance');
+/* Each layer an instance records inside it (`inner`, keyed by its address under the instance) matched to the part of
+   its component it is (`M`, as derive's asPlaced keys it): by name, a part of another kind (canBe) being none, else,
+   for a layer renamed in the instance, by its place: the one part of the same kind at the same order under the part its parent matched, that no layer here names. A
+   reading's glyph mark (`reading`) is of an icon instance's kind where it names that icon (asGlyphOf): the markup marks
+   a placed icon so, under the design's own key for it (2026-12-03: a pager's icon the design renames arrow-right, read
+   as a glyph at its place, unmatched, kept as an override with the colour its Icon button gives it).
+   `match` with how it matched, so no caller takes one unsaid: `byPlace` the layers matched by their place, and of those
+   `unsure`, each where more than one could be meant: several parts of its kind there that no layer names, or several
+   layers there that name no part. One of each is the only pair there is, so it is certain. */
+export function placedMatch(M, inner, { reading = false } = {}) {
+  const match = {}, byPlace = new Set(), unsure = new Set(), named = new Set(Object.keys(inner).filter((k) => M[k] && canBe(inner[k], M[k], reading))), taken = new Set(named);
+  for (const k of Object.keys(inner).sort((x, y) => x.split('/').length - y.split('/').length)) {
+    if (named.has(k)) { match[k] = k; continue; }
+    const up = k.includes('/') ? k.slice(0, k.lastIndexOf('/')) : 'root', mp = up === 'root' ? 'root' : match[up];
+    // a slot's children are what a caller puts there, never its sample renamed
+    if (!mp || (M[mp] && M[mp].kind === 'slot')) continue;
+    const e = inner[k], at = Object.keys(M).filter((mk) => mk !== 'root' && (M[mk].parent || 'root') === mp && M[mk].kind === asGlyphOf(e, M[mk], reading).kind && (M[mk].order ?? 0) === (e.order ?? 0) && !taken.has(mk));
+    if (at.length !== 1) continue;
+    match[k] = at[0]; taken.add(at[0]); byPlace.add(k);
+    const kind = M[at[0]].kind, parts = Object.keys(M).filter((mk) => mk !== 'root' && (M[mk].parent || 'root') === mp && M[mk].kind === kind && !named.has(mk));
+    const layers = Object.keys(inner).filter((o) => !named.has(o) && (o.includes('/') ? o.slice(0, o.lastIndexOf('/')) : 'root') === up && asGlyphOf(inner[o], M[at[0]], reading).kind === kind);
+    if (parts.length > 1 || layers.length > 1) unsure.add(k);
+  }
+  return { match, byPlace, unsure };
+}
 /* The fields a glyph says nothing but its colour by (an icon's one vector): rules.mjs heldGlyph, to-figma glyph.
    `collections`, the collection its colour's variable came from (snapshot 0.96.0), is that colour's name and no more.
    Held here, as this module imports nothing (the contract editor's page loads it alone); rules.mjs re-exports it. */
@@ -330,23 +371,18 @@ function opening(c, library) {
     // (inside a held instance with no instance above it, one that is not what that component draws there (a cell's icon
     // tile swapped for another library's, where the cell has no prop for it): opened in that part's place, to-markup's
     // insideOf, its kind kept, as the held component's part it stands in)
-    // (the part it stands for by its name, else by its place, as derive's placedMatch takes a layer renamed in the
-    // instance: the one part of its kind at its order under its parent's; none, a layer added there, which insideOf
-    // draws open too)
+    // (the part it stands for, matched as every layer inside an instance is, placedMatch; none, a layer added there, which
+    // insideOf draws open too)
     const H = all[near], M = held(H) && !nearOf(near) && placedOf(library, H);
     if (!M) continue;
     // (what it draws there at any of its variants: its base, else a variant's add, a status icon's info glyph at Status: Info)
-    const draws = [M.anatomy || {}, ...(M.variants || []).map((v) => v.add || {})], rel = id.slice(near.length + 1), up = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : 'root';
-    const byName = draws.map((A) => A[rel]).filter(Boolean);
-    const byPlace = [...new Set(draws.flatMap((A) => Object.keys(A).filter((k) => k !== 'root' && (A[k].parent || 'root') === up && A[k].kind === all[id].kind && (A[k].order ?? 0) === (all[id].order ?? 0))))];
-    const keys = byName.length ? [rel] : byPlace.length === 1 ? byPlace : [];
-    // (certain where the held component draws one part of that kind there and this lists one such layer that names no part)
-    const parts = new Set(draws.flatMap((A) => Object.keys(A).filter((k) => k !== 'root' && (A[k].parent || 'root') === up && A[k].kind === all[id].kind && !all[`${near}/${k}`])));
-    const here = Object.keys(all).filter((k) => all[k] && all[k].parent === all[id].parent && all[k].kind === all[id].kind && !draws.some((A) => A[k.slice(near.length + 1)]));
-    if (!byName.length && keys.length && (parts.size > 1 || here.length > 1)) taken.add(id);
+    const draws = [M.anatomy || {}, ...(M.variants || []).map((v) => v.add || {})], rel = id.slice(near.length + 1);
+    const { match, unsure } = placedMatch(Object.assign({}, ...[...draws].reverse()), Object.fromEntries(Object.keys(all).filter((k) => all[k] && k.startsWith(`${near}/`)).map((k) => [k.slice(near.length + 1), all[k]])));
+    const part = match[rel];
+    if (unsure.has(rel)) taken.add(id);
     // (one a prop of the held component swaps or fills is what the instance passes it there: never opened)
-    if (Object.values(M.props || {}).some((p) => [...(p.swaps || []), ...(p.slots || []), ...(p.slot ? [p.slot] : [])].some((k) => keys.includes(k)))) continue;
-    const Xs = draws.map((A) => A[keys[0]]).filter(Boolean);
+    if (Object.values(M.props || {}).some((p) => [...(p.swaps || []), ...(p.slots || []), ...(p.slot ? [p.slot] : [])].some((k) => k === part))) continue;
+    const Xs = draws.map((A) => A[part]).filter(Boolean);
     if (!Xs.some((X) => X.kind === 'instance' && X.component === all[id].component)) { opened.add(id); inHeld.add(id); }
   }
   // one the library holds that a variant swaps for another library's whose layers that variant records under it (a

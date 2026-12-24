@@ -375,4 +375,5 @@ Not walked: a whole page in live Figma.
 The text sample table holds rows whose texts are Label, Aa and Bb, or Label alone.
 Assert: the style goes on Aa and `unstated.assisted.sampleText` names the style; with Label alone nothing is styled and a `sample` gap says so.
 Negative: the label takes the style, or one of two texts is chosen with nothing said.
-Runs: node tests/test-recipes.js — "text: a sample with no text named Text styles the first beside its label, never the label", "unstated: of several texts a sample's style could go on, the one taken by order is said", "unstated: a sample holding its label alone is a gap, the label never styled"
+Two texts named Label and no other: the first is the label, the second is styled, and `sampleText` names the style.
+Runs: node tests/test-recipes.js — "unstated: of two texts named Label and none named Text, the first is the label, the second styled, and it is said", "text: a sample with no text named Text styles the first beside its label, never the label", "unstated: of several texts a sample's style could go on, the one taken by order is said", "unstated: a sample holding its label alone is a gap, the label never styled"

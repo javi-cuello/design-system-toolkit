@@ -359,6 +359,8 @@ export function report(label, { legs }, fields, byCause) {
     // (and each field the compare left out by what one side does not state, roundTrip's `notCompared`: said, never a
     // skip no one reads)
     for (const [c, x] of m) for (const n of x.notCompared || []) console.log(`  ${c}: not compared: ${n}`);
+    // (and what the compare took by a guess on a leg whose readings carry no tags, withGuesses: elsewhere the assisted count's)
+    for (const [c, x] of m) for (const [rule, l] of Object.entries(x.guessed || {})) console.log(`  ${c}: assisted by ${rule}: ${l.join(', ')}`);
     // (and each parent whose parts were compared by their share of it: its own size on each side, hugging on both, is no row)
     for (const [c, x] of m) for (const n of x.restated || []) console.log(`  ${c}: restated: ${n}`);
     // (the code leg's combinations its mapping did not render, never rows; the design axes no code prop was joined to)

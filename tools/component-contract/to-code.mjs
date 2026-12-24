@@ -2218,11 +2218,11 @@ function placedGlyph(a, host, rel, m, mains) {
   return ownGlyphOf(mains, part.component, part.key, part.with);
 }
 
-/* The layers recorded inside a placed instance, each matched to the part of its component it is (derive's placedMatch).
+/* The layers recorded inside a placed instance, each matched to the part of its component it is (layers.mjs placedMatch).
    What each match leaves unsure is said once for the contract, pickedByPlace, for the sheet and the markup alike. */
 const placedOf = (a, host, M) => innerMatch(a, host, M).match;
 /* The layers of a contract inside a placed component that are taken for one of its parts by their place where more than one
-   could be meant (derive's placedMatch, `unsure`), at the defaults and at each variant that touches such a layer, and those
+   could be meant (layers.mjs placedMatch, `unsure`), at the defaults and at each variant that touches such a layer, and those
    layers.mjs opens so (takenByPlace): what the sheet and the markup say in `assisted`. Tested by test-to-code.mjs. */
 export function pickedByPlace(c, library = {}, mains = heldOf(library || {})) {
   const out = new Set(takenByPlace(c, library)), o = openForeign(c, library), dflt = variantDefaults(o);

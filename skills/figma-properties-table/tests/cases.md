@@ -227,9 +227,9 @@ Assert: Card leads. Two components that only start with the page's name set `pri
 Negative: "Card / Item" leads with nothing said, or the audit is clean because the counts agree.
 Runs: node tests/test-properties-table.js — "A24: the component with the page's exact name leads one that starts with it", "A24: of two that only start with it, the first leads by order, and the page says so", "A24: a component with no table is reported, though the counts agree"
 
-## A26 · Two slots of the rows slot's name — *executed* 2026-12-24
+## A25 · Two slots of the rows slot's name — *executed* 2026-12-24
 
 A table holds two slots named as the profile's rows slot, both with rows, or both empty.
 Assert: the first is used and the table's id is in `unstated.assisted['rows-slot-by-order']`; a table with one says nothing.
 Negative: the first is written with nothing said.
-Runs: node tests/test-properties-table.js — "A26: a table with one rows slot says nothing of it", "A26: of two slots that hold rows the first is taken, and its table is said", "A26: of two empty slots of the name, the same"
+Runs: node tests/test-properties-table.js — "A25: a table with one rows slot says nothing of it", "A25: of two slots that hold rows the first is taken, and its table is said", "A25: of two empty slots of the name, the same"

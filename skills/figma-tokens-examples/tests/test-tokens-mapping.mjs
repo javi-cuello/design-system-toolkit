@@ -109,6 +109,12 @@ await check("of two label properties the one named so is written; of two that on
   const a = await auditTable({ name: "T", type: "FRAME", children: [named, begun, { name: "R", type: "FRAME", id: "2:0", children: [row] }] }, deps);
   assert.deepEqual(a.unstated.assisted, { "layer-by-order": ["1:8", "2:1"] });
 });
+await check("of two Level rows directly in one frame the first names it, and that row is said; one alone is not", async () => {
+  const row = (id, name) => ({ id, name, type: "INSTANCE", componentProperties: { "Label text#0:1": { value: "R" } }, children: [] });
+  const audit = (...rows) => auditTable({ name: "T", type: "FRAME", children: [{ name: "R", type: "FRAME", id: "3:0", children: rows }] }, deps);
+  assert.deepEqual((await audit(row("3:1", "Level 1"), row("3:2", "Level 2"))).unstated.assisted, { "layer-by-order": ["3:1"] });
+  assert.deepEqual((await audit(row("3:1", "Level 1"))).unstated.assisted, {});
+});
 await check("a swatch layer that is not there is reported, not skipped", async () => {
   const n = levelToken("1:4", "Text", { textName: "A" });
   const issues = applyCell(n, { id: "1:4", content: "Text" }, VARS["v:tx"], deps);

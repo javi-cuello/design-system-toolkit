@@ -154,3 +154,10 @@ A `Level token` has two properties whose names begin `Label text`.
 Assert: the one named exactly `Label text` is written, wherever it is listed, and nothing is said; with none named so, the first is written and the cell's id is in `unstated.assisted["layer-by-order"]`, from `token` and `audit`, a `Level` row's too.
 Negative: the first listed is written with nothing said.
 Runs: node tests/test-tokens-mapping.mjs — "of two label properties the one named so is written; of two that only begin so, the first, and it is said"
+
+## T13 · Two Level rows in one frame — *executed* 2026-12-24
+
+A frame holds two `Level` rows directly.
+Assert: `audit` holds the frame's name to the first, and that row's id is in `unstated.assisted["layer-by-order"]`; a frame with one says nothing.
+Negative: the first is read with nothing said.
+Runs: node tests/test-tokens-mapping.mjs — "of two Level rows directly in one frame the first names it, and that row is said; one alone is not"

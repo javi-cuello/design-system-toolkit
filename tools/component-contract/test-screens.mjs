@@ -494,6 +494,12 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
   const rowsLost = (d) => d.missing.filter((m) => /Row (in|inside) Bar/.test(m));
   check('a text and an instance of one name are not said as two of that name', only(drawnMixed) && !rowsLost(drawnMixed).length, drawnMixed);
   check('…nor where the library lists them the other way round, each the one of its kind', only(turned) && !rowsLost(turned).length, turned);
+  // (a name finds a layer of its own kind alone: another kind of that name is not it, and what is not drawn is said)
+  const wrong = await draw([text('Row', 'a')], [I('Row', { of: 'k-x' })]), wrongIcon = await draw([icon('Row')], [T('Row', 'a')]);
+  check('a text asked for where only an instance has its name is said as not there, never the instance taken for it', only(wrong) && rowsLost(wrong).length > 0, wrong);
+  check('…nor a text taken for an instance asked for', only(wrongIcon) && rowsLost(wrongIcon).length > 0, wrongIcon);
+  const three = await draw([text('Row', 'a'), text('Row', 'b')], [I('Row', { of: 'k-x' }), T('Row', 'a'), T('Row', 'b')]);
+  check('…and two texts beside an instance of their name are numbered among the texts', only(three, ...[1, 2].map((i) => `Row in Bar (several layers there have that name: number ${i} of them taken)`)) && !rowsLost(three).length, three);
   check('a part drawn is said with no empty variant name', !twins.taken.some((t) => /\(\)/.test(t.at)) && !place.taken.some((t) => /\(\)/.test(t.at)), [twins.taken, place.taken]);
 
   // eval --screens, over what to-figma prints of a real drawing: a layer drawn is never counted as not drawn

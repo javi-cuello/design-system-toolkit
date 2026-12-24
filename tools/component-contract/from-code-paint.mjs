@@ -439,7 +439,7 @@ export async function readPaint({
         }
         // (two props holding the same words, a value's and a suffix's "Label": the one the design has set this layer first)
         // (inside a placed instance, words a code prop no design prop joins passes down are the words drawn: placedEcho)
-        if (x.kind === 'text') { const k = boundText(x.content, id, props, args, figmaContract, joinedProps, wordsSaid); if (k && placedEcho(id, k, props, partsRead, figmaContract, joinedProps)) A.add('placed-words-echo', `anatomy.${id}.content`); else { if (k && figmaContract && k !== boundText(x.content, id, props, args, null, joinedProps, wordsSaid)) A.add('design-bound-text', `anatomy.${id}.content`); if (k) x.content = `{${k}}`; } }
+        if (x.kind === 'text') { let alike = false; const k = boundText(x.content, id, props, args, figmaContract, joinedProps, wordsSaid, () => { alike = true; }); if (k && placedEcho(id, k, props, partsRead, figmaContract, joinedProps)) A.add('placed-words-echo', `anatomy.${id}.content`); else { if (k && figmaContract && k !== boundText(x.content, id, props, args, null, joinedProps, wordsSaid)) A.add('design-bound-text', `anatomy.${id}.content`); if (alike) A.add('first-prop-for-words', `anatomy.${id}.content`); if (k) x.content = `{${k}}`; } }
         // (and the collections its tokens were read from, where the build writes them per collection: heldBy)
         heldOn(id, x, heldAt);
         anatomy[id] = x;

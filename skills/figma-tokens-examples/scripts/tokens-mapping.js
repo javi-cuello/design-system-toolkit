@@ -187,13 +187,13 @@ async function auditTable(table, deps) {
   // whose structure this does not recognise reads as 0 checked, not as clean.
   measures.levelFrames = 0;
   const frames = (node) => {
-    const lvl = (node.children || []).find((c) => c.type === "INSTANCE" && /^Level (1|2|3-4)$/.test(c.name));
+    const lvls = (node.children || []).filter((c) => c.type === "INSTANCE" && /^Level (1|2|3-4)$/.test(c.name)), lvl = lvls[0];  // of several, the first, and said
     if (lvl && node.type === "FRAME") {
       const twins = new Set(), k = labelKey(lvl, twins), props = lvl.componentProperties || {};
       const empty = props.Empy && props.Empy.value === "True";
       if (k && !empty) {
         measures.levelFrames++;
-        if (twins.size) twinned.push(lvl.id);
+        if (twins.size || lvls.length > 1) twinned.push(lvl.id);
         if (props[k].value !== node.name) issues.push({ id: node.id, label: props[k].value, problem: `frame named "${node.name}" holds a ${lvl.name} labelled "${props[k].value}"` });
       }
     }

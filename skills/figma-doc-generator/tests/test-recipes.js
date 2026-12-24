@@ -458,6 +458,9 @@ console.log("test-recipes — the page recipe against a fake Figma\n");
         return run(["Label", "Aa", "Bb"]).then(two => {
           check("text: a sample with no text named Text styles the first beside its label, never the label", two.item.findOne(n => n.name === "Aa").textStyleId === "S:own-k2" && !two.item.findOne(n => n.name === "Label").textStyleId, two.item.children.map(c => c.name + ":" + c.textStyleId).join());
           check("unstated: of several texts a sample's style could go on, the one taken by order is said", (two.kept.assisted.sampleText || []).length > 0, JSON.stringify(two.kept));
+          return run(["Label", "Label"]);
+        }).then(twins => {
+          check("unstated: of two texts named Label and none named Text, the first is the label, the second styled, and it is said", !twins.item.children[0].textStyleId && twins.item.children[1].textStyleId === "S:own-k2" && (twins.kept.assisted.sampleText || []).length > 0, JSON.stringify(twins.kept));
           return run(["Label"]);
         }).then(none => check("unstated: a sample holding its label alone is a gap, the label never styled", !none.item.findOne(n => n.name === "Label").textStyleId && none.kept.gaps.some(g => g.kind === "sample" && /no text layer/.test(g.why)), JSON.stringify(none.kept)));
       });

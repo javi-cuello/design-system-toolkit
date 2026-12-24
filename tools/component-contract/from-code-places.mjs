@@ -17,7 +17,8 @@ const req = createRequire(import.meta.url);
 /* Whether the placed component `m` (the instance `hid`'s, in `anatomy`) has the layer `id` inside it, matched as derive
    matches an instance's layers to its component's parts (placedMatch: by its address, else by parent, kind and order):
    at the instance's props, or at a variant's of the component, so a status icon another status shows stays its
-   component's. One it has at none is the design's own, added in the instance, whose place derive keeps. Tested by
+   component's. One it has at none is the design's own, added in the instance, whose place derive keeps; so is one its place
+   alone gives where several could be meant (`unsure`), as derive leaves it unmatched. Tested by
    test-from-code.mjs. */
 export function statedIn(anatomy, hid, id, m, mainOf) {
   const { placedAs, innerMatch } = req('./derive.cjs');
@@ -26,7 +27,7 @@ export function statedIn(anatomy, hid, id, m, mainOf) {
   const figmaOf = (when) => Object.fromEntries(Object.entries(when || {}).map(([k, v]) => { const q = (m.props || {})[k] || {}, i = (q.values || []).indexOf(v);
     return [q.figma || k, q.type === 'enum' && q.figmaValues && i >= 0 ? q.figmaValues[i] : v]; }));
   const at = [anatomy[hid].with, ...(m.variants || []).map((v) => ({ ...(anatomy[hid].with || {}), ...figmaOf(v.when) }))];
-  return at.some((w) => !!innerMatch(anatomy, hid, placedAs({ ...anatomy, [hid]: { ...anatomy[hid], with: w } }, hid, m, mainOf).M).match[rel]);
+  return at.some((w) => { const { match, unsure } = innerMatch(anatomy, hid, placedAs({ ...anatomy, [hid]: { ...anatomy[hid], with: w } }, hid, m, mainOf).M); return !!match[rel] && !unsure.has(rel); });
 }
 
 /* The layout a part of a reading has, for where its children sit (unplacedIn, outOfFlowIn): a placed instance's is its
@@ -44,7 +45,7 @@ export const placedLayoutOf = (mainOf, withOf = new Map()) => (u) => {
    instances"), so none is read. A box with auto layout places its children by flow, as the design says it, and one
    placed absolutely inside it keeps its place there (derive keeps it, whatever holds the box). A placed component's own
    entry carries no layout: its main's root says it (`layoutOf`). A layer the placed component does not have (`mainOf`
-   its contract: none of its parts matches it, derive's placedMatch) is the design's own, added in the instance, and
+   its contract: none of its parts matches it, layers.mjs placedMatch) is the design's own, added in the instance, and
    placed by the design, as derive gives it its place (a state layer stretched over a handle). */
 export function unplacedIn(raw, e, layoutOf = (u) => u.layout, mainOf = null) {
   const up = raw.find((r) => r.id === e.parent);
