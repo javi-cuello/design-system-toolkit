@@ -1002,7 +1002,7 @@ test('the first call in a front\'s worktree is told the plan\'s rulings that nam
 const progressCase = async (t, { worked = 65, shown = null, ago = 10, rows = ['one | 40% | a ruling', 'two | 90% |'], plan = '', name }) => {
   const { progressTable } = await import('../shared/status.mjs');
   const session_id = `test-${process.pid}-${Date.now()}-progress-${name}`, now = Date.now();
-  const files = { plan: path.join(process.env.TOOLKIT_STATE_DIR, `toolkit-plan-${session_id}.md`), transcript: path.join(process.env.TOOLKIT_STATE_DIR, `${session_id}.jsonl`), mark: path.join(os.tmpdir(), `toolkit-progress-${session_id}`) };
+  const files = { plan: path.join(process.env.TOOLKIT_STATE_DIR, `toolkit-plan-${session_id}.md`), transcript: path.join(process.env.TOOLKIT_STATE_DIR, `${session_id}.jsonl`), mark: path.join(os.tmpdir(), `toolkit-progress-${session_id}`), stopped: path.join(os.tmpdir(), `toolkit-progress-stop-${session_id}`) };
   const write = (r) => fs.writeFileSync(files.plan, plan || `# Plan: x\n\n## Progress\n${r.map((x) => `- ${x}`).join('\n')}\n`);
   if (plan !== null) write(rows);
   const said = (m, text) => JSON.stringify({ type: 'assistant', timestamp: new Date(now - m * 60000).toISOString(), message: { content: [{ type: 'text', text }] } });
@@ -1011,7 +1011,7 @@ const progressCase = async (t, { worked = 65, shown = null, ago = 10, rows = ['o
   fs.writeFileSync(files.transcript, L.join('\n') + '\n');
   t.after(() => { for (const f of Object.values(files)) { try { fs.chmodSync(f, 0o600); } catch { /* not there */ } fs.rmSync(f, { force: true }); } });
   const send = (mode, extra) => { const r = spawnSync('node', [path.join(HERE, 'hooks.mjs'), mode], { input: JSON.stringify({ session_id, cwd: TOOLKIT, transcript_path: files.transcript, ...extra }), encoding: 'utf8', env: { ...process.env, TOOLKIT_RULES: 'off', TOOLKIT_VALIDATE: 'off', TOOLKIT_CLOSING: 'off', TOOLKIT_LOOSE: '' } }); return JSON.parse(r.stdout || '{}'); };
-  return { ...files, write, table: progressTable, call: (extra = {}) => send('edit', { tool_name: 'Read', tool_input: { file_path: '/nowhere/x.md' }, ...extra }).hookSpecificOutput?.additionalContext || '', stop: (extra = {}) => send('stop', { last_assistant_message: 'Done for now.', ...extra }) };
+  return { ...files, write, table: progressTable, call: (extra = {}) => send('edit', { tool_name: 'Read', tool_input: { file_path: '/nowhere/x.md' }, ...extra }).hookSpecificOutput?.additionalContext || '', prompt: () => send('prompt', { prompt: 'next' }), stop: (extra = {}) => send('stop', { last_assistant_message: 'Done for now.', ...extra }) };
 };
 const ONE = { item: 'one', pct: 40, waits: 'a ruling' }, TWO = { item: 'two', pct: 90, waits: '' };
 
@@ -1057,7 +1057,11 @@ test('progress table: a turn that ends while it is due is refused once, and a re
   const first = c.stop();
   assert.equal(first.decision, 'block', 'progress table: a turn that ends while it is due is refused once');
   assert.match(first.reason, /show this table to the person/);
-  assert.notEqual(c.stop({ stop_hook_active: true }).decision, 'block', 'the second stop passes');
+  const old = new Date(Date.now() - 20 * 60000);
+  for (const f of [c.mark, c.stopped]) fs.utimesSync(f, old, old);
+  assert.notEqual(c.stop({ stop_hook_active: true }).decision, 'block', 'the second stop passes, however long the turn went on');
+  c.prompt();
+  assert.equal(c.stop({ stop_hook_active: true }).decision, 'block', 'the next turn is asked, though another gate refused it first');
   const held = await progressCase(t, { name: 'held' });
   assert.notEqual(held.stop({ last_assistant_message: `So far:\n\`\`\`\n${held.table([ONE, TWO])}\n\`\`\`` }).decision, 'block', 'the reply holds the table');
 });
@@ -1073,16 +1077,22 @@ test('progress table: a plan with no rows after an hour is told how to write the
   assert.match(c.call(), /no rows to draw: under a "## Progress" heading.*<work item> \| <0–100>%/, 'progress table: a plan with no rows after an hour is told how to write them');
   const odd = await progressCase(t, { name: 'odd', plan: '# Plan: x\n\n## Progress\n- one | 40% |\n- two, nearly there\n- three | 140% |\n' });
   assert.match(odd.call(), /Not read under "## Progress".*- two, nearly there \/ - three \| 140% \|/);
+  const early = await progressCase(t, { name: 'early', worked: 5, plan: '# Plan: x\n\n## Progress so far\n- old | 5% |\n\n## Progress\n1. one | 40% |\nfour | 5% |\n' });
+  assert.match(early.call(), /Not read under "## Progress" in \S+, so not in the table \(.*\): four \| 5% \|$/, 'a row not read is said though no table is due');
 });
 
-test('progress table: a night without a record is ten minutes of work, and an hour is found past the first read', async (t) => {
+test('progress table: a silence the person ended is no work, and an hour is found past the first read', async (t) => {
   const { lastShown, tableIn } = await import('./progress.mjs');
   const { TAIL } = await import('./economy.mjs');
   const c = await progressCase(t, { name: 'night' });
-  const at = (m, pad = 0) => JSON.stringify({ type: 'user', timestamp: new Date(1e12 - m * 60000).toISOString(), pad: 'x'.repeat(pad) });
-  fs.writeFileSync(c.transcript, [at(610), at(605), at(5), at(0)].join('\n') + '\n');
-  assert.deepEqual(lastShown(c.transcript, 1e12), { rows: null, worked: 20 * 60000 }, 'progress table: a night without a record is ten minutes of work');
+  const at = (m, pad = 0) => JSON.stringify({ type: 'assistant', timestamp: new Date(1e12 - m * 60000).toISOString(), pad: 'x'.repeat(pad) });
+  const by = (m, text) => JSON.stringify({ type: 'user', timestamp: new Date(1e12 - m * 60000).toISOString(), message: { content: text } });
+  const worked = (...l) => { fs.writeFileSync(c.transcript, l.join('\n') + '\n'); return lastShown(c.transcript, 1e12).worked / 60000; };
+  assert.equal(worked(at(610), at(605), by(5, 'good morning'), at(0)), 10, 'progress table: a silence the person ended is no work');
+  assert.equal(worked(at(50), by(5, '<task-notification>done</task-notification>'), at(0)), 50, 'a wait for its own task is work');
+  assert.equal(worked(at(40), at(30), at(55), at(0)), 55, 'a record written late does not hide the hour');
   fs.writeFileSync(c.transcript, Array.from({ length: 13 }, (_, i) => at((12 - i) * 5, TAIL / 8)).join('\n') + '\n');
   assert.equal(lastShown(c.transcript, 1e12).worked, 60 * 60000);
   assert.equal(tableIn('│ Stage │ Now │\n│ S1 │ 40% │'), null, 'another table is not the progress table');
+  assert.deepEqual(tableIn('| Work Item | Progress | Waits on |\n|---|---|---|\n| one | ████ 40 % | |'), [{ item: 'one', pct: 40 }], 'a markdown table is one too');
 });

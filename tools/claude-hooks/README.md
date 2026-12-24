@@ -92,9 +92,9 @@ A project's start also says, once, each reading a land moved in it on purpose: a
 |---|---|
 | `hooks.mjs` | the entry point: `start`, `stop`, `prompt`, `edit` and `subagent-stop` |
 | `gates.mjs` | the plan, review, push and feedback gates |
-| `moves.mjs` | a toolkit piece's `moves:` numbers and set answers (§D 13) |
-| `economy.mjs` | the token rules and advice (§D 28 Tokens) |
-| `progress.mjs` | the progress table a long session owes the person (§D 28) |
+| `moves.mjs` | `moves:` numbers and set answers (§D 13) |
+| `economy.mjs` | token rules and advice (§D 28) |
+| `progress.mjs` | the progress table (§D 28) |
 | `deadline.mjs` | a subagent past its `agent:` minutes, lock waits aside, starts no new work |
 | `events.mjs` | failures the Stop hook reads |
 | `refusals.mjs` | gate cost, ranked by `bin/review` (§D 28) |

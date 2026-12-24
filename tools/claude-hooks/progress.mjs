@@ -12,22 +12,21 @@
 import fs from 'node:fs';
 import { hasTranscript } from './state-dir.mjs';
 import { tail, TAIL } from './economy.mjs';
+import { person } from './stop-items.mjs';
 import { planDone, progressRows, PROGRESS_HEAD, PROGRESS_SHAPE } from './stages.mjs';
 
 // chosen 2026-12-24 with the person's third ask: a table at least each hour of work, and when a row moved this many points
 export const SHOW_EVERY = 3600 * 1000;
 export const MOVED = 10;
-// a silence between two records counts as work for ten minutes at most, the longest a foreground command may run
-// (Claude Code's Bash tool, its timeout's maximum): a night's pause is no hour of work
-export const IDLE = 600 * 1000;
 
-/* The last progress table in a text, its rows { item, pct }, or null: a box table under PROGRESS_HEAD. */
+/* The last progress table in a text, its rows { item, pct }, or null: a box or markdown table under PROGRESS_HEAD, in any
+   letter case. */
 export function tableIn(text) {
   let rows = null, inside = false;
   for (const l of String(text || '').split('\n').map((x) => x.trim())) {
-    if (inside && l.startsWith('├')) continue;
-    const c = l.startsWith('│') ? l.replace(/^│|│$/g, '').split('│').map((x) => x.trim()) : null;
-    if (c && c.join('|') === PROGRESS_HEAD.join('|')) { rows = []; inside = true; continue; }
+    if (inside && /^(├|\|[\s:|-]+$)/.test(l)) continue;
+    const c = /^[│|]/.test(l) ? l.replace(/^[│|]|[│|]$/g, '').split(/[│|]/).map((x) => x.trim()) : null;
+    if (c && c.join('|').toLowerCase() === PROGRESS_HEAD.join('|').toLowerCase()) { rows = []; inside = true; continue; }
     if (!c) inside = false;
     const pct = inside && (c[1] || '').match(/(\d+)\s*%/);
     if (pct) rows.push({ item: c[0], pct: Number(pct[1]) });
@@ -37,34 +36,40 @@ export function tableIn(text) {
 
 /* What the session last showed: { rows, worked }, the table's rows (null when none was shown in the last SHOW_EVERY of
    work) and the work since. Read back from the transcript's end, further only until either is known, so its cost
-   follows an hour's records and never the file's size (680 MB on 2026-12-24). Throws when it cannot be read. */
+   follows an hour's records and never the file's size (680 MB on 2026-12-24). Records are taken by their time: one is
+   written late at times, after newer ones. Throws when it cannot be read. */
 export function lastShown(file, now) {
   if (!hasTranscript(fs, file)) return { rows: null, worked: 0 };
   for (let bytes = TAIL; ; bytes *= 2) {
     const size = fs.statSync(file).size, text = tail(file, bytes);
     if (text === null) throw new Error(`${file} could not be read`);
-    let worked = 0, later = now;
-    for (const l of text.split('\n').reverse()) {
+    let shown = null;
+    const seen = [];
+    for (const l of text.split('\n')) {
       let r; try { r = JSON.parse(l); } catch { continue; /* the tail's cut first line, or one half written */ }
       const at = Date.parse(r?.timestamp);
-      if (!at) continue;
-      if (at < later) { worked += Math.min(later - at, IDLE); later = at; }
+      if (!at || at > now) continue;
+      seen.push({ at, byPerson: r.type === 'user' && !r.isSidechain && person(r) });
       const said = r.type === 'assistant' && !r.isSidechain && Array.isArray(r.message?.content) ? r.message.content.filter((c) => c.type === 'text').map((c) => c.text).join('\n') : '';
       const rows = said && tableIn(said);
-      if (rows) return { rows, worked };
-      if (worked >= SHOW_EVERY) return { rows: null, worked };
+      if (rows && (!shown || at >= shown.at)) shown = { rows, at };
     }
-    if (size <= bytes) return { rows: null, worked };
+    seen.sort((a, b) => a.at - b.at);
+    // (a silence the person ended was the session waiting for them, a night's included; any other, for its own work)
+    const worked = seen.reduce((sum, r, i) => (i && !r.byPerson && seen[i - 1].at >= (shown?.at ?? 0) ? sum + r.at - seen[i - 1].at : sum), 0);
+    if (shown || worked >= SHOW_EVERY || size <= bytes) return { rows: shown?.rows || null, worked };
   }
 }
 
-/* Why the table is due, one clause each; none when it is not. A shown name may be cut (…) to the table's width. */
+/* Why the table is due, one clause each; none when it is not. A shown name may be cut (…) to the table's
+   width, or wrapped: its first line is the start of the row's. */
+const sameItem = (row, shown) => { const [a, b] = [row, shown.replace(/\s*(…|\.\.\.)$/, '')].map((x) => x.toLowerCase().replace(/[`*]/g, '').trim()); return a === b || (b.length >= 8 && a.startsWith(b)); };
 export function dueWhy(rows, shown) {
   if (shown.worked >= SHOW_EVERY) return ['no progress table shown in the last hour of work'];
   if (!shown.rows) return [];
   const left = [...shown.rows], why = [];
   for (const r of rows) {
-    const i = left.findIndex((s) => s.item === r.item || (s.item.endsWith('…') && r.item.startsWith(s.item.slice(0, -1).trimEnd())));
+    const i = left.findIndex((s) => sameItem(r.item, s.item));
     if (i < 0) { why.push(`"${r.item}" is new since the last table`); continue; }
     const [was] = left.splice(i, 1);
     if (Math.abs(r.pct - was.pct) >= MOVED || (r.pct === 100 && was.pct < 100)) why.push(`"${r.item}" went from ${was.pct}% to ${r.pct}%`);
@@ -81,9 +86,10 @@ export async function ask({ plan, transcript, now, last = '' }) {
   let shown;
   try { shown = here ? { rows: here, worked: 0 } : lastShown(transcript, now); } catch (e) { return { unread: `Whether the person was shown the progress table is not judged: this session's transcript was not read (${String(e?.message ?? e).split('\n')[0]}).` }; }
   const why = dueWhy(rows, shown);
-  if (!why.length) return {};
+  const odd = unread.length ? `Not read under "## Progress" in ${plan}, so not in the table (write each as "${PROGRESS_SHAPE}"): ${unread.join(' / ')}` : '';
+  if (!why.length) return odd ? { unread: odd } : {};
   const lead = `The person is owed the progress table (toolkit-standard §D 28): ${why.join('; ')}.`;
-  const bad = unread.length ? `\nNot read under "## Progress", so not in the table (write each as "${PROGRESS_SHAPE}"): ${unread.join(' / ')}` : '';
+  const bad = odd && `\n${odd}`;
   if (!rows.length) return { due: `${lead} The plan has no rows to draw: under a "## Progress" heading in the head of ${plan}, write one line a work item, "${PROGRESS_SHAPE}", then show the person the table \`bin/status --progress --plan ${plan}\` draws, in a code block, in your next text.${bad}` };
   const { progressTable } = await import('../shared/status.mjs');
   return { due: `${lead} Update any row under "## Progress" in ${plan} that moved (\`bin/status --progress --plan ${plan}\` draws it again), then show this table to the person, in its code block, in your next text:\n\`\`\`\n${progressTable(rows)}\n\`\`\`${bad}` };

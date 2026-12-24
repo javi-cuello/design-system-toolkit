@@ -79,14 +79,14 @@ export const section = (text, h) => {
   return out.length ? out.join('\n') + '\n' : '';
 };
 /* A plan's work items and how far each is, for the progress table the person is shown (progress.mjs): the list items of
-   the head's "## Progress" section, `- <work item> | <0–100>% | <waits on, or empty>`. An item of another shape goes to
+   the head's "## Progress" section, that name alone, `- <work item> | <0–100>% | <waits on, or empty>`. An item of another shape, or a line with a "|", goes to
    `unread`, never dropped. */
 export const PROGRESS_HEAD = ['Work item', 'Progress', 'Waits on'];
 export const PROGRESS_SHAPE = '- <work item> | <0–100>% | <waits on, or empty>';
 export function progressRows(text) {
   const rows = [], unread = [];
-  for (const l of section(headText(text), 'Progress').split('\n').filter((x) => /^\s*[-*]\s/.test(x))) {
-    const m = l.match(/^\s*[-*]\s+(.*?\S)\s*\|\s*(\d{1,3})\s*%\s*(?:\|(.*))?$/);
+  for (const l of section(headText(text), 'Progress[ \\t]*$').split('\n').filter((x) => /^\s*([-*+]|\d+[.)])\s|\|/.test(x))) {
+    const m = l.match(/^\s*(?:[-*+]|\d+[.)])\s+(.*?\S)\s*\|\s*(\d{1,3})\s*%\s*(?:\|(.*))?$/);
     if (m && Number(m[2]) <= 100) rows.push({ item: m[1], pct: Number(m[2]), waits: (m[3] || '').trim() }); else unread.push(l.trim());
   }
   return { rows, unread };

@@ -62,23 +62,23 @@ async function saveAsk() {
 }
 const saveSaid = () => { try { fs.writeFileSync(saveMark(), 'asked\n'); } catch { /* asked again next call */ } };
 // the progress table the person is owed (progress.mjs, toolkit-standard §D 28), for the main session only: beside a tool
-// call, or as a refusal at a turn's end. Its mark, written once it is printed, holds when it was last asked and where
-// ('call' or 'stop'): beside a call it is asked once in HAND_EVERY; at a turn's end always, but on a stop after a refusal
-// only when no stop asked it within HAND_EVERY, so a second stop passes
+// call, or as a refusal at a turn's end. Two marks, written once it is printed: the last time it was asked, so beside a
+// call it comes once in HAND_EVERY, and that a stop of this turn asked it, so the next stop passes. A prompt opens the next
+// turn and removes the second
 const HAND_EVERY = 600 * 1000; // chosen 2026-12-24: a table handed over and not yet shown is handed over again after ten minutes
-const progressMark = () => path.join(os.tmpdir(), `toolkit-progress-${payload.session_id || 'none'}`);
+const progressMark = (what = 'call') => path.join(os.tmpdir(), `toolkit-progress-${what === 'stop' ? 'stop-' : ''}${payload.session_id || 'none'}`);
+if (mode === 'prompt') fs.rmSync(progressMark('stop'), { force: true });
 async function progressAsk(stop = false) {
   if (payload.agent_id || !payload.session_id || process.env.TOOLKIT_GATES === 'off' || process.env.TOOLKIT_EVAL_COPY || !inEcosystem(payload.cwd || process.cwd())) return {};
-  let asked = null;
-  try { asked = { at: fs.statSync(progressMark()).mtimeMs, where: fs.readFileSync(progressMark(), 'utf8').trim() }; } catch { /* never asked */ }
-  if (asked && STARTED - asked.at < HAND_EVERY && (!stop || (payload.stop_hook_active && asked.where === 'stop'))) return {};
+  if (stop) { if (payload.stop_hook_active && fs.existsSync(progressMark('stop'))) return {}; }
+  else try { if (STARTED - fs.statSync(progressMark()).mtimeMs < HAND_EVERY) return {}; } catch { /* never asked */ }
   try {
     const plan = (await import('./state-dir.mjs')).planPath(payload.session_id);
     if (!fs.existsSync(plan)) return {};
     return await (await import('./progress.mjs')).ask({ plan, transcript: payload.transcript_path, now: STARTED, last: payload.last_assistant_message });
   } catch (e) { return { unread: `The progress check (${SHOWN}/tools/claude-hooks/progress.mjs) failed and did not judge whether the person was shown the table: ${String(e?.message ?? e).split('\n')[0]}.` }; }
 }
-const progressSaid = (what) => { try { fs.writeFileSync(progressMark(), what + '\n'); return true; } catch { return false; } };
+const progressSaid = (what) => { try { for (const m of new Set(['call', what])) fs.writeFileSync(progressMark(m), 'asked\n'); return true; } catch { return false; } };
 // the start after a compaction opens a new cycle, before anything slow can cut it off
 if (mode === 'start' && payload.source === 'compact' && saveMark()) fs.rmSync(saveMark(), { force: true });
 // the plan's brief last handed over whole (hooks.mjs brief): a start, a compaction's included, begins a context without it
@@ -604,8 +604,8 @@ if (!inEcosystem(payload.cwd || process.cwd())) process.exit(0);
 // block asks here, so that block never skips it; a plain stop asks below, once its items are handed over
 const saveStop = async () => { const save = await saveAsk(); if (save) { saveSaid(); console.log(JSON.stringify({ decision: 'block', reason: save })); process.exit(0); } };
 // so does a turn that ends with the progress table due: refused once (progress.mjs ask), its mark kept first, so a mark
-// that cannot be written never refuses twice; what could not be read is said with the turn's last message
-const progressStop = async () => { const { due, unread } = await progressAsk(true); if (due && progressSaid('stop')) { console.log(JSON.stringify({ decision: 'block', reason: due })); process.exit(0); } return unread || ''; };
+// that cannot be written never refuses twice; the table is then said with the turn's last message, as what could not be read is
+const progressStop = async () => { const { due, unread } = await progressAsk(true); if (due && progressSaid('stop')) { console.log(JSON.stringify({ decision: 'block', reason: due })); process.exit(0); } return due || unread || ''; };
 if (mode === 'stop' && payload.stop_hook_active) await saveStop();
 if (mode === 'stop' && payload.stop_hook_active) { await looseEnds(await progressStop()); process.exit(0); }
 // a start records its process's session before anything slow (economy.mjs predecessor): a start cut at its timeout

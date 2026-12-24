@@ -176,7 +176,7 @@ export async function lastTurn(transcript) {
 /* Whether a user record is the person speaking: text or an image they sent, never a hook's text (isMeta), a compact's
    summary, or what the harness hands in on their side (a background task's notification, a local command's output). */
 const MACHINE = /^\s*<(task-notification|local-command-stdout|local-command-stderr|bash-stdout|bash-stderr)>/;
-function person(rec) {
+export function person(rec) {
   if (rec.isMeta || rec.isCompactSummary) return false;
   const content = rec.message?.content;
   const text = typeof content === 'string' ? content : Array.isArray(content) ? content.filter((c) => c.type === 'text').map((c) => c.text || '').join('\n') : '';

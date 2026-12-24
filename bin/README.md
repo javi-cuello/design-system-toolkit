@@ -15,17 +15,17 @@ Every command needs Node 22.12 or later. `bin/deploy` also needs `npx wrangler l
 
 | Command | What it does |
 |---|---|
-| `bin/check` | The toolkit's own check: the standards, the scanners and every test a skill or tool ships. Run it before and after a change. The pre-push hook runs it too, so a push cannot carry a red toolkit. |
+| `bin/check` | The toolkit's own check: the standards, the scanners and every test a skill or tool ships. Run it before and after a change. The pre-push hook runs it too. |
 | `bin/worktree <work>` | Makes or reopens the worktree for one piece of work, and prints its folder. Work is done there, never in main. It refuses a session a third front unless its plan carries `Deviation (<today>): <why>`, and any past 30 unlanded commits (§D 28). A front is the session's worktree with unlanded commits, not marked parked in the plan. The cap needs `CLAUDE_CODE_SESSION_ID` and counts only worktrees `bin/worktree` made. |
 | `bin/status [--plan <file>]` | Prints a staged plan's status tables from stored readings: its stages, fronts, legs, and each exit count's move. A stage with no stored measure says "not measured". |
 | `bin/status --exit <stage> --sweep "<counts>"` | Runs that stage's exit command, the backticked text in its Exit cell, and logs the exit code with the exit sweep's counts by kind. The plan gate takes a stage as done only on a logged 0. It refuses while a report is due, or without the stage's principles review (§D 28). |
-| `bin/status --progress [--plan <file>]` | Draws the plan's `## Progress` rows as one table, a bar each. Exits 2 with no rows, or a row it cannot read. |
+| `bin/status --progress [--plan <file>]` | Draws the plan's `## Progress` rows as a table. |
 | `bin/status --machines` | Lists project origins' `wip/*` branches holding commits main lacks. Exits 1 while any. |
 | `bin/status --due` | Lists the reports this session still has to handle before its checkout: claimed by it, or routed to its name with no one on it. Exits 1 while any is due. |
 | `bin/land [<branch or folder>]` | Lands a worktree's branch on main. A quick check, its own suites and those reading its changes run first (red: not queued). Then one queue is checked and pushed as a batch. A red batch is split by which branch its failed steps cover. |
 | `bin/train ready · run --max --min --now --watch --plan · measure --stopped · stop · status · next --rank · claim · unclaim · replanned` | Lands reviewed branches together. |
 | `bin/check-lib.sh` | Sourced by `bin/check`, not run: its step helpers and the closing summary. |
-| `bin/get [--list] <folder>` | Takes one tool from the toolkit, for someone who wants only it, with every toolkit folder it uses. |
+| `bin/get [--list] <folder>` | Takes one tool from the toolkit, with every folder it uses. |
 | `bin/closing` | The end-of-work pass: what is left uncommitted, unpushed or behind origin, and the questions no script can answer. |
 | `bin/state init <url>` | Shares the reports log and each project's memory between machines through a private git repo. Also `link` (moves this machine's reports log and each project's memory into that repo and links them back), `sync` (`--if-changed`), `clone` and `status`. |
 | `bin/report open …` | Files a gap a project found in a toolkit tool, for the toolkit to fix. `bin/report list` shows the open ones. Its other subcommands, `claim · release · hold · route · triage · confirm · close · migrate`, are each said in the header of tools/claude-hooks/reports.mjs. |
