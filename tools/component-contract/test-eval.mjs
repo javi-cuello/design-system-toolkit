@@ -184,17 +184,24 @@ ok('a component measured since the accept is held until accepted; one that came 
   { const { noFigmaField = () => null } = await import('./eval.mjs');
     ok('noFigmaField: a field every feature naming it gives no Figma field, the page\'s own cursor as a cursor; never one Figma has, nor one no feature names',
       ['flexShrink', 'cursor', 'elementCursor'].every((f) => noFigmaField(f) === true) && ['layout.gap', 'width', 'hyperlink', 'madeUp'].every((f) => noFigmaField(f) === false), ['flexShrink', 'cursor', 'elementCursor', 'layout.gap', 'width', 'hyperlink', 'madeUp'].map(noFigmaField));
-    const shrink = { at: 'box.flexShrink', library: null, drawn: 1 }, kindOn = (r, leg) => rowKinds(where, 'field', [r], [], leg)[0];
+    const css = (value, more = {}) => [{ from: 'css', value, computed: value, ...more }], said = { 'box.flexShrink': [{ from: 'initial', value: '1', computed: '1' }], 'label.hyperlink': css('https://example.com/') };
+    const shrink = { at: 'box.flexShrink', library: null, drawn: 1 }, kindOn = (r, leg, stated = said) => rowKinds(where, 'field', [r], [], leg, stated)[0];
     ok('…a row at such a field is no-figma-field on the browser leg, where the code alone states it', kindOn(shrink, 'browser') === 'no-figma-field', kindOn(shrink, 'browser'));
     ok('…and of no kind on another leg, where the design states a value, where the code states none, or at a field Figma has or no feature names',
       [[shrink, 'self'], [shrink, 'second'], [shrink, undefined], [{ ...shrink, library: 0 }, 'browser'], [{ ...shrink, library: 1, drawn: null }, 'browser'], [{ ...shrink, at: 'box.width' }, 'browser'], [{ ...shrink, at: 'box.madeUp' }, 'browser']].every(([r, leg]) => kindOn(r, leg) === null), null);
-    const link = { at: 'label.hyperlink', library: null, drawn: { type: 'URL', value: 'https://example.com/' } };
+    // (report 1c0af3e0: a kind is a declaration the reading kept, never the field's name)
+    const wait = { at: 'box.cursor', library: null, drawn: 'wait' };
+    ok('…never one whose value the reading keeps no declaration of: a cursor no rule writes, a shrink that is not CSS\'s initial, a reading that keeps none',
+      [[wait, said], [wait, { 'box.cursor': css('pointer') }], [{ ...shrink, drawn: 7 }, said], [shrink, null], [shrink, { 'root.flexShrink': said['box.flexShrink'] }]].every(([r, stated]) => kindOn(r, 'browser', stated) === null), null);
+    ok('…and one it does: as the rule writes it, or as the page computed what the rule writes through a variable',
+      [css('wait'), [{ from: 'css', value: 'var(--busy)', computed: 'wait' }]].every((x) => kindOn(wait, 'browser', { 'box.cursor': x }) === 'no-figma-field'), null);
+    const link = { at: 'label.hyperlink', library: null, drawn: 'https://example.com/' };
     ok('…a field a later walk began to read has no kind where the store records no release', kindOn(link, 'browser') === null, kindOn(link, 'browser'));
     // (stores no project registers: of one file its walk's release counts, of two neither's does; a registered one's is test-router.mjs's)
     { const root = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-walked-')), at = path.join(root, 'components'); fs.cpSync(path.join(home, 'components'), at, { recursive: true });
-      const store = (meta) => { put(path.join(root, 'tokens.json'), { _meta: meta }); return rowKinds({ projectDir: root, paths: { components: at } }, 'field', [link], [], 'browser')[0]; };
-      const said = [{ sources: { A: { plugin: '0.100.0' } } }, { plugin: '0.100.0' }, { sources: { A: { plugin: '99.0.0' } } }, { plugin: '0.100.0', sources: { A: { plugin: '0.100.0' }, B: { plugin: '99.0.0' } } }].map(store);
-      ok('…it is field-unwalked where the file\'s own walk is recorded older than the field, never newer, nor by another file\'s walk', JSON.stringify(said) === JSON.stringify(['field-unwalked', 'field-unwalked', null, null]), said);
+      const store = (meta, stated = said) => { put(path.join(root, 'tokens.json'), { _meta: meta }); return rowKinds({ projectDir: root, paths: { components: at } }, 'field', [link], [], 'browser', stated)[0]; };
+      const walked = [{ sources: { A: { plugin: '0.100.0' } } }, { plugin: '0.100.0' }, { sources: { A: { plugin: '99.0.0' } } }, { plugin: '0.100.0', sources: { A: { plugin: '0.100.0' }, B: { plugin: '99.0.0' } } }].map((m) => store(m));
+      ok('…it is field-unwalked where the file\'s own walk is recorded older than the field, never newer, nor by another file\'s walk', JSON.stringify(walked) === JSON.stringify(['field-unwalked', 'field-unwalked', null, null]) && store({ plugin: '0.100.0' }, null) === null, walked);
       fs.rmSync(root, { recursive: true, force: true }); }
     ok('…each assist a reading marks has its own kind, on any leg; one no kind names has none',
       [['design-zero-token', 'zero-token-assisted'], ['empty-shows', 'empty-prop-assisted'], ['joined-prop', 'joined-prop-assisted'], ['design-prop-for-words', 'worded-prop-assisted'], ['design-entry-text', 'entry-text-assisted'], ['made-up', null]].every(([assisted, kind]) => kindOn({ at: 'props.more', assisted }, 'self') === kind), null);

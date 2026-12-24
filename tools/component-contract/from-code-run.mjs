@@ -11,7 +11,7 @@ import { ringSettings } from './to-code.mjs';
 import { toParity, hiddenSwap } from './to-markup.mjs';
 import { LINES_CSS, writtenNowrap, linesFromCss, growsDown, autoResizeOf, lengthPx, gridFromSheet, placedModes } from './rules.mjs';
 import { writeReport } from '../shared/output.mjs';
-import { readerCode, roomGiven, assistsOf, isSlot, slotMark, drawnAtZero, swappedLayers, rootBelowHost, hostIn, expand, variantDefaults, looseSelector, paintsAsBox, turnOf, laidOutOf, laidOutRect, wordsDrawn, withStated, changedPaths, atProps, showsNothing, drawnByCode } from './from-code-boxes.mjs';
+import { fieldsStated, statedOut, readerCode, roomGiven, assistsOf, isSlot, slotMark, drawnAtZero, swappedLayers, rootBelowHost, hostIn, expand, variantDefaults, looseSelector, paintsAsBox, turnOf, laidOutOf, laidOutRect, wordsDrawn, withStated, changedPaths, atProps, showsNothing, drawnByCode } from './from-code-boxes.mjs';
 import { once, librarySettings, tokenTable, namedLayers, layerNames, colouredIn, designCombo, boxSelector, scrollSelector, sayUntold, lengthAt, snappedOffset, flowSelector, mappingArgs, namedBy, designedNames, heldRead, placeRings, inheritedDisabled, readCleared, colourKept, scratchOf, readInOrder, valuesOffDefault, combinationsToRead, readCombinations } from './from-code-looks.mjs';
 import { firstsStanding, figmaNameIn, booleanProp, slotProp, emptyShows, unsetSlots, onlyInCode, startArgs, emptiedArgs, stateHidden, subjectOf, forcedFocus, modeKeysOf, keepsName, placedAxes, axisDefault, shownRead, swapsRead, propSwaps, asDesignSwaps, dropPlaced, axisSlots } from './from-code-props.mjs';
 import { markGlyph } from './from-code-marks.mjs';
@@ -172,6 +172,8 @@ export async function main() {
   // every field this reading takes from the design, by the rule that takes it (eval.mjs: the same only as assisted)
   const A = assistsOf();
   const a11y = new Map();
+  // (the declaration each value came from at a field no design can be held against, by its place: fieldsStated)
+  const stated = new Map(), dated = new Set(Object.values(req('./walk-releases.json').facts).flat());
   const ties = [], notes = (m.elements.skipped || []).map((x) => `${x.path}: inside another component's instance (${x.up}), which is compared in its own audit`);
   for (const x of (insides && insides.unowned) || []) notes.push(`${x.id}: mapped inside another component's instance (${x.up}), whose component holds no such layer: read as this one's`);
   // the library's other components, by the name the code's markup gives them (a framework's, or the
@@ -690,6 +692,7 @@ export async function main() {
       // draws some at the props read, hides them all: the word derive gives one walked so. Of one the design keeps no
       // layer of hidden, a page that shows nothing in it is not judged here: its component may draw it on its own box)
       for (const [id, e] of Object.entries(anatomy)) { if (!e.nothingIn) continue; delete e.nothingIn; const m = wholeIn.has(id) && mainOf(e.component, e.key); if (m && Object.keys(placedAs(anatomy, id, m, mainOf).M).some((k) => k !== 'root')) e.hidesAll = true; }
+      if (!self) await fieldsStated(anatomy, stated, { tab: L.tab, call, styles, at: (id, p) => (/^flex-/.test(p) ? flowAt(id) : styledAt(id)), dated, authoredValue, authoredRule });
       Object.defineProperty(anatomy, 'drawn', { value: drawn });
       // what assistive technology is told at this combination and what Tab reaches (parity/ax.mjs), once per combination,
       // last (it presses Tab); a question the read cache keeps as any other, by the reader's source and the container.
@@ -949,7 +952,7 @@ export async function main() {
       a11y: [...a11y.values()],
       // (every field taken from the design, by rule: eval.mjs counts a component holding one the same only as assisted)
       // (and the same with what could not be read, in the one shape a translator counts its gaps in: unstatedOf)
-      assisted: A.out(), unstated: unstatedOf(fromCode, { notes, gaps: shaped.gaps, assisted: A.out() }), declared: [...declared].sort(), contract: fromCode, asFigma: shaped.contract, ...(ownIcons.length && { ownIcons }),
+      ...(stated.size && { stated: statedOut(stated) }), assisted: A.out(), unstated: unstatedOf(fromCode, { notes, gaps: shaped.gaps, assisted: A.out() }), declared: [...declared].sort(), contract: fromCode, asFigma: shaped.contract, ...(ownIcons.length && { ownIcons }),
       // (a compared library's joins as read, the person's exceptions among them; each design prop no join reached, listed and
       // never guessed; and every design value not rendered, by prop: eval.mjs leaves those combinations uncounted)
       ...(figmaContract && !L.governed && joinsOf(figmaContract, (side.map || {}).props, fromCode, L.m || {})), ...(L.built && { built: L.built }) };

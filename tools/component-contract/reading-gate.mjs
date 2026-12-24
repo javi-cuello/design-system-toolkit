@@ -56,7 +56,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { TOOLKIT, codeFiles, codeKey, keyAt, baseOf, closureAt, sameKey, sentence, writeWhole, shapeExcuses, PLACEHOLDER } from './offline-figma.mjs';
 import { acceptedFile, readHeldOut } from './panel.mjs';
-import { worseRows, ROW_KINDS, roundsFile, noFigmaField } from './eval.mjs';
+import { worseRows, ROW_KINDS, roundsFile, noFigmaField, statedSo } from './eval.mjs';
 import { same } from './official.mjs';
 import { libraryOf, pinnedBuild } from '../parity/project.mjs';
 import { waiversByFolder } from '../parity/waivers.mjs';
@@ -280,8 +280,11 @@ const held = {};
 for (const leg of legs.split(',')) for (const h of heldArg.split(',').filter(Boolean)) {
   const x = (m.legs[leg] || {})[h], e = entries(x);
   if (!e) continue;
-  const kinds = E.rowKinds ? E.rowKinds(where, h, e, x.unsaid || [], leg) : [];
-  (held[leg] ||= {})[h] = e.map((r, i) => (kinds[i] ? { ...r, kind: kinds[i] } : r));
+  const kinds = E.rowKinds ? E.rowKinds(where, h, e, x.unsaid || [], leg, x.stated) : [];
+  // (a whole part's row with the declarations of its fields, which judgedByField asks: entryKey reads neither)
+  const partsStated = {};
+  for (const [k, l] of Object.entries(x.stated || {})) { const i = k.lastIndexOf('.'); (partsStated[k.slice(0, i)] ||= {})[k.slice(i + 1)] = l; }
+  (held[leg] ||= {})[h] = e.map((r, i) => (kinds[i] ? { ...r, kind: kinds[i] } : !r.gap && !r.assisted && !r.unsaid && Object.hasOwn(partsStated, r.at) ? { ...r, stated: partsStated[r.at] } : r));
 }
 // (and the round line of those components, and of the known ones, on each leg, as the ledger's is counted: the shares a
 // stage's bar is held to, shareBar; each leg over its own list alone, one with no entry counted as not read, so the legs
@@ -827,7 +830,7 @@ export function movedEntries(base = [], now = []) {
 }
 /* A row that holds a whole side (the props, a part one side lacks) and moved is judged by the fields it moved in, against
    the base's row at the same place, which holds the same on the other side: `null` where each now says what the other
-   side says (nothing got worse), the kind 'no-figma-field' where each of the rest is a field Figma has none for, else the
+   side says (nothing got worse), the kind 'no-figma-field' where each of the rest is a field Figma has none for and the reading keeps its declaration (`stated`, by field), else the
    entry as it stands. `base` the component's entries at the base that are not in the reading now; `moved` its entries now
    that are not at the base: of two at one place, neither can be told to be the one before it, and each stands. */
 const whole = (v) => { if (typeof v === 'string' && /^[{[]/.test(v)) try { v = JSON.parse(v); } catch { return null; } return v && typeof v === 'object' && !Array.isArray(v) ? v : null; };
@@ -841,7 +844,7 @@ export function judgedByField(e, base, leg = null, moved = [e]) {
     const theirs = whole(e[other]) || {}, fields = [...new Set([...Object.keys(was), ...Object.keys(now)])].filter((k) => !same(was[k], now[k]) && !(whole(e[other]) && same(now[k], theirs[k])));
     if (!fields.length) return null;
     // (the project's own code alone, as the kind says)
-    return leg === 'browser' && mine === 'drawn' && e.at !== 'props' && fields.every((k) => was[k] === undefined && noFigmaField(k)) ? { ...e, kind: 'no-figma-field' } : e;
+    return leg === 'browser' && mine === 'drawn' && e.at !== 'props' && fields.every((k) => was[k] === undefined && noFigmaField(k) && statedSo(e.stated, k, now[k])) ? { ...e, kind: 'no-figma-field' } : e;
   }
   return e;
 }

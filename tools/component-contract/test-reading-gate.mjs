@@ -25,10 +25,12 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 { const { judgedByField, judgeHeld } = await import('./reading-gate.mjs'), said = judgedByField || (() => 'none');
   const design = { kind: 'text', width: 'hug', color: 'C/a' }, row = (drawn, more = {}) => ({ at: 'label', library: design, drawn, ...more });
   const was = row({ kind: 'text', width: 'fill', color: 'C/b' }), nearer = row({ kind: 'text', width: 'hug', color: 'C/b' }), other = row({ kind: 'text', width: 40, color: 'C/b' });
-  const code = (drawn) => ({ at: 'extra', library: null, drawn }), bare = code({ kind: 'text' }), shrinks = code({ kind: 'text', flexShrink: 1, cursor: 'pointer' });
+  const code = (drawn) => ({ at: 'extra', library: null, drawn }), bare = code({ kind: 'text' }), says = { flexShrink: [{ from: 'initial', value: '1', computed: '1' }], cursor: [{ from: 'css', value: 'pointer', computed: 'pointer' }] }, shrinks = { ...code({ kind: 'text', flexShrink: 1, cursor: 'pointer' }), stated: says };
   ok('a whole part\'s row that now says what the design says in each field it moved in got no worse: no row moved', said(nearer, [was], 'browser') === null, said(nearer, [was], 'browser'));
   ok('…one a field of which moved to another value still unlike the design\'s stays a row of no kind', said(other, [was], 'browser') === other && !other.kind);
   ok('…one the code alone draws, gaining only fields Figma has none for, is of that kind on the browser leg alone', (said(shrinks, [bare], 'browser') || {}).kind === 'no-figma-field' && said(shrinks, [bare], 'self') === shrinks);
+  ok('…never one whose fields the reading keeps no declaration of, or another value\'s (report 1c0af3e0)',
+    [undefined, { flexShrink: says.flexShrink }, { ...says, cursor: [{ from: 'css', value: 'wait', computed: 'wait' }] }].every((stated) => !(said({ ...shrinks, stated }, [bare], 'browser') || { kind: 1 }).kind));
   const mixed = code({ kind: 'text', flexShrink: 1, width: 40 }), changed = code({ kind: 'text', flexShrink: 2 });
   ok('…never where another field moved with them, or one it already stated changed', said(mixed, [bare], 'browser') === mixed && said(changed, [code({ kind: 'text', flexShrink: 1 })], 'browser') === changed);
   ok('…and one with no single row before it at its place, holding the same on the other side, stands as it is', [[], [was, was], [{ ...was, library: { kind: 'text' } }]].every((b) => said(nearer, b, 'browser') === nearer));

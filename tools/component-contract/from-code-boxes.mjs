@@ -14,6 +14,8 @@ import { governedReading } from './from-code-sources.mjs';
 import { openForeign, booleanRoles, figmaWord, layerName } from './layers.mjs';
 import { cssWide } from '../shared/web-names.mjs';
 import cssValues from './css-values.json' with { type: 'json' };
+import cssProperties from './css-properties.json' with { type: 'json' };
+import { noFigmaField } from './feature-fields.mjs';
 const req = createRequire(import.meta.url);
 
 // what a placement is read from: the element's own position, insets and shift
@@ -980,3 +982,26 @@ export const clearValue = (v) => {
   const m = /^(?:rgba?|hsla?)\((?:[^,/)]+,){3}\s*([^,/)]+)\)$/.exec(t) || /^[a-z-]+\([^/)]*\/\s*([^/)]+)\)$/.exec(t);
   return !!m && parseFloat(m[1]) === 0;
 };
+
+/* What the project's code states at each field of a reading's parts that no design can be held against (feature-fields.mjs
+   noFigmaField, and one a walk began to read later, `dated`): kept in `out`, `<part>.<field>` → [{ from, value, computed,
+   selector }], so a row there names the declaration it came from (eval-compare.mjs statedSo) and never the field's name
+   alone. `value` is the winning declaration's as written, `computed` the page's; `from` is `css`, `browser` where the rule is
+   the browser's own, or `initial` where no rule writes one (CSS's own initial value). A field no CSS property carries has none.
+   A value read once is asked for once. `at(id, property)` is the selector a part's property is written on. */
+const propertyOf = (field) => { const p = field === 'elementCursor' ? 'cursor' : field.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`); return cssProperties.properties.includes(p) ? p : null; };
+export async function fieldsStated(anatomy, out, { tab, call, styles, at, dated = new Set(), authoredValue, authoredRule }) {
+  for (const [id, e] of Object.entries(anatomy)) for (const field of Object.keys(e)) {
+    const property = (noFigmaField(field) || dated.has(field)) && propertyOf(field), key = `${id}.${field}`, read = JSON.stringify(e[field]);
+    if (!property || (out.get(key) || new Map()).has(read)) continue;
+    const sel = at(id, property), written = await authoredValue(tab, sel, property, styles), rule = written == null ? null : await authoredRule(tab, sel, property, styles);
+    const computed = await call(tab, ([q, p]) => { const n = document.querySelector(q); return n ? getComputedStyle(n).getPropertyValue(p) : null; }, [sel, property]);
+    // (no element there: nothing is stated)
+    if (computed === null) continue;
+    const said = written == null ? { from: 'initial', value: cssProperties.initial[property] ?? null } : { from: rule && rule.ua ? 'browser' : 'css', value: written, ...(rule && { selector: rule.selector }) };
+    if (!out.has(key)) out.set(key, new Map());
+    out.get(key).set(read, { ...said, computed });
+  }
+}
+/* That evidence as the reading keeps it: each place's declarations, once each, in one order. */
+export const statedOut = (out) => Object.fromEntries([...out].sort(([a], [b]) => byCodePoint(a, b)).map(([k, m]) => [k, [...new Set([...m.values()].map((x) => JSON.stringify(x)))].sort(byCodePoint).map((x) => JSON.parse(x))]));

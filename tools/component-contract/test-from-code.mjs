@@ -7398,4 +7398,23 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
     } finally { await browser.close(); }
   }
 }
+// the declaration a value came from, at a field no design can be held against (report 1c0af3e0): asked of the page's cascade
+{ const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs'), { fieldsStated, statedOut } = await import('./from-code-boxes.mjs'), { statedSo } = await import('./eval-compare.mjs'), { authoredValue, authoredRule } = await import('../parity/external.mjs');
+  if (!(await import('node:fs')).existsSync(findChrome())) ok('Chrome is here to ask a page what its rules write (none found: install Chrome, the toolkit\'s one browser)', false);
+  else {
+    const browser = await launch({});
+    try {
+      const tab = await attach(await newPage(browser.endpoint));
+      await navigate(tab, `data:text/html,${encodeURIComponent('<!doctype html><style>.box{--c:pointer;display:flex;cursor:var(--c)}.a{flex:0 3 auto}.b{flex-shrink:2}</style><div class="box"><i class="a"></i><i class="b"></i><i class="c"></i></div><p class="bare">x</p>')}`);
+      // (what a part is read as: each true at its element, and one read wrong beside it)
+      const parts = { box: { cursor: 'pointer', gap: 4 }, a: { flexShrink: 3, cursor: 'pointer' }, b: { flexShrink: 2 }, c: { flexShrink: 1 }, bare: { cursor: 'auto' } };
+      const read = async (anatomy) => { const out = new Map(); await fieldsStated(anatomy, out, { tab, call, styles: new Map(), at: (id) => `.${id}`, authoredValue, authoredRule }); return statedOut(out); };
+      const got = await read(parts), fields = Object.entries(parts).flatMap(([id, e]) => Object.entries(e).filter(([k]) => k !== 'gap').map(([k, v]) => [`${id}.${k}`, v]));
+      ok('each value read at a field Figma has none for keeps the rule it came from: a longhand, a shorthand, a variable, one inherited, CSS\'s initial where no rule writes it',
+        fields.every(([at, v]) => statedSo(got, at, v)) && got['a.flexShrink'][0].from === 'css' && got['b.flexShrink'][0].selector === '.b' && got['c.flexShrink'][0].from === 'initial' && got['bare.cursor'][0].from === 'initial' && !('box.gap' in got), JSON.stringify(got));
+      const wrong = { box: { cursor: 'wait' }, a: { flexShrink: 7 }, c: { flexShrink: 7 }, bare: { cursor: 'wait' }, gone: { cursor: 'wait' } }, no = await read(wrong);
+      ok('…and one the page does not say, read wrong or of no element there, is stated by none', Object.entries(wrong).flatMap(([id, e]) => Object.entries(e).map(([k, v]) => [`${id}.${k}`, v])).every(([at, v]) => !statedSo(no, at, v)), JSON.stringify(no));
+    } finally { await browser.close(); }
+  }
+}
 passed();

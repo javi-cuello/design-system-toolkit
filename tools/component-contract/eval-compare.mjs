@@ -17,7 +17,7 @@ import { autoLines, autoLined } from './line-box.mjs';
 import { byCodePoint } from '../shared/output.mjs';
 import { storedGap, STORED_SOURCE, textWidths, boundValues, STORED_GAPS } from './stored-state.mjs';
 import { UNDRAWN } from './geometry.mjs';
-import { noFigmaFieldAt } from './feature-fields.mjs';
+import { noFigmaField } from './feature-fields.mjs';
 import { fluidRoots, GAPS, gapOf, leftToCode, splitLeft, figmaGap, ownedRows, readTaken, figmaCacheDir, openedIn, notComparedOf, openedFor, ownColourRows } from './eval-causes.mjs';
 import { secondKey } from './eval-today.mjs';
 const req = createRequire(import.meta.url);
@@ -108,7 +108,7 @@ export function classified(assisted, contract = null, leg = null, ctx = {}) {
    complement, input } where it carries them, else { untagged }, a reading taken before the tags, never known strictly.
    `design` what the page was drawn from (the official contract; on the second leg the first reading as Figma, with
    the official one). */
-const tagsOf = (r, leg, design = null) => (r && r.assisted && typeof r.assisted === 'object' ? { ...classified(r.assisted, r.contract, leg, { design }), ...(Array.isArray(r.declared) && r.declared.length && { declared: r.declared }) } : { untagged: true });
+const tagsOf = (r, leg, design = null) => (r && r.assisted && typeof r.assisted === 'object' ? { ...classified(r.assisted, r.contract, leg, { design }), ...(Array.isArray(r.declared) && r.declared.length && { declared: r.declared }), ...(r.stated && { stated: r.stated }) } : { untagged: true });
 /* The readings whose name or keys the code declares (from-code's `declared`, its modules' labels), said apart from the
    assisted: identity the code states, never measured. Tested by test-eval.mjs. */
 /* The readings the generated code left something unwritten in, as no source states it (`unsaid`, to-markup unsaidOf),
@@ -565,8 +565,8 @@ export const ROW_KINDS = {
   'joined-prop-assisted': { says: 'an entry the reading marks assisted by joined-prop (from-code joinedPropKeys: a code prop the project\'s own mapping joins to a design prop of another name), counted in the strict count' },
   'worded-prop-assisted': { says: 'an entry the reading marks assisted by design-prop-for-words (from-code: a code prop whose words fill the part a design prop fills, given that prop\'s name), counted in the strict count' },
   'entry-text-assisted': { says: 'an entry the reading marks assisted by design-entry-text (from-code: a text field\'s words, given the id and name of the one text layer the design draws in that box), counted in the strict count' },
-  'no-figma-field': { says: 'a row of the browser leg at a field Figma has none for, stated by the project\'s own code and by the design nowhere: every feature of capabilities.json that names the field gives it no Figma field (a cursor, a box that may shrink)' },
-  'field-unwalked': { says: 'a row of the browser leg at a field the code states and the design does not, which the walk that took the stored file never read: walk-releases.json dates the field to a release after the one the token snapshot records for that file; a file with no release recorded has none of this kind' },
+  'no-figma-field': { says: 'a row of the browser leg at a field Figma has none for, stated by the project\'s own code and by the design nowhere: every feature of capabilities.json that names the field gives it no Figma field (a cursor, a box that may shrink), and the reading keeps the declaration the value came from (its `stated`)' },
+  'field-unwalked': { says: 'a row of the browser leg at a field the code states and the design does not, which the walk that took the stored file never read: walk-releases.json dates the field to a release after the one the token snapshot records for that file; a file with no release recorded has none of this kind, nor has a value the reading keeps no declaration of (its `stated`)' },
   'text-width-unmeasured': { says: 'a row at a part scaled with a box auto-width texts alone make as wide, narrower in code by its share of less than 1 px a text: Figma\'s rounding up could account for it and so could a text narrower in code, and the reading holds no width of the code\'s texts to tell them apart (scaledTextWidthRounded); no named gap, so it counts as a difference', unproven: true },
 };
 /* The auto-width texts a layer's width is made of, where nothing else in it can vary: `{ n, texts }`, `n` the px the
@@ -645,16 +645,19 @@ export function combinationAnatomies(contract) {
 const looksRaw = (v) => typeof v === 'number' || (typeof v === 'string' && /^(#|rgba?\()/i.test(v.trim()));
 const namesToken = (v) => typeof v === 'string' && v.includes('/') && !/^(#|rgba?\(|var\(|calc\(|\{)/i.test(v.trim());
 const ASSIST_KINDS = new Map([['design-zero-token', 'zero-token-assisted'], ['empty-shows', 'empty-prop-assisted'], ['joined-prop', 'joined-prop-assisted'], ['design-prop-for-words', 'worded-prop-assisted'], ['design-entry-text', 'entry-text-assisted']]);
-/* Whether a part's field, by its path in the part (`flexShrink`, `layout.gap`), is one Figma has no field for: the feature
-   list's answer. The cursor a page gives an element by itself (`elementCursor`) is a cursor. Tested by test-eval.mjs. */
-export const noFigmaField = (field) => { const f = field === 'elementCursor' ? 'cursor' : field; return noFigmaFieldAt(f) || noFigmaFieldAt(`part.${f}`); };
+export { noFigmaField };
+/* Whether the reading holds the declaration a value at `at` came from (from-code-boxes.mjs fieldsStated, the reading's
+   `stated`): one there whose value, as written or as the page computed it, is the value read. A field's name says only that
+   Figma has none for it, never that the code states one (report 1c0af3e0: a cursor no rule writes, read as wait, was excused). */
+const sameWord = (a, b) => a != null && b != null && typeof b !== 'object' && (String(a).trim() === String(b).trim() || (String(a).trim() !== '' && String(b).trim() !== '' && Number(a) === Number(b)));
+export const statedSo = (stated, at, read) => ((stated || {})[at] || []).some((x) => sameWord(x.value, read) || sameWord(x.computed, read));
 const shapeKind = (r) => (!r ? null : ASSIST_KINDS.has(r.assisted) ? ASSIST_KINDS.get(r.assisted)
   : !r.assisted && !r.unsaid && !r.gap && ((namesToken(r.library) && looksRaw(r.drawn)) || (namesToken(r.drawn) && looksRaw(r.library))) ? 'raw-against-token' : null);
 /* Each row's kind (a ROW_KINDS key) or null, in order: `rows` a component's entries, `folder` its folder in the store
    `where` routes to, read with its official contract and the stored figma.json of it and of each component it places;
    `unsaid` the reading's gap list (measure's `unsaid`: what the generated code left unwritten, to-markup unsaidIn), none
-   given none read. */
-export function rowKinds(where, folder, rows, unsaid = [], leg = null) {
+   given none read; `stated` the declarations the reading kept (statedSo), none given no field is known to be stated. */
+export function rowKinds(where, folder, rows, unsaid = [], leg = null, stated = null) {
   const read = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
   const all = contracts(where), own = all.find((x) => x.folder === folder), specOf = (f) => read(path.join(where.paths.components, f, 'figma.json'));
   const spec = specOf(folder);
@@ -724,6 +727,7 @@ export function rowKinds(where, folder, rows, unsaid = [], leg = null) {
     // (a field the project's own code states and the design does not: one Figma has none for, or one its walk never read)
     if (leg === 'browser' && r.library == null && r.drawn != null && !r.gap && !r.assisted && r.at.includes('.')) {
       const field = r.at.slice(el.length + 1);
+      if (!statedSo(stated, r.at, r.drawn)) return null;
       if (noFigmaField(field)) return 'no-figma-field';
       if (unwalked(field)) return 'field-unwalked';
     }

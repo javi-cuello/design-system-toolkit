@@ -128,6 +128,13 @@
       "status": "checked",
       "source": "tools/parity/test-probe.mjs \"in Chrome a box the browser places in a grid is read at the line it lands on: past the last written track, counted from the end, right to left with its free space shared out, and in as many columns as fit; one with tracks before the first line, centred in its cell or moved is said\", \"in Chrome a grid says how many rows its template sizes, a repeat counted out, what sizes the rest, which way its content adds to it, and that some may stand before its first line; one that fills by itself gives no count, and a box that is no grid nothing; the rows a stray line makes are counted, and those its areas draw that hold nothing\" and \"in Chrome a used track is a whole number of 1/64 px written to six significant digits, and a percentage gap is given back as a percentage\" (in Chrome); CSS Grid 1 §7.2.6 (https://www.w3.org/TR/css-grid-1/#resolved-track-list) and §7.1 (https://www.w3.org/TR/css-grid-1/#explicit-grids)",
       "on": "2026-12-24"
+    },
+    {
+      "id": "matched-styles-list-longhands",
+      "fact": "Chrome's matched styles (CDP CSS.getMatchedStylesForNode) list a rule's shorthand and each longhand it sets: of `flex: 0 3 auto` a flex-shrink of 3 is there under its own name, so a property's winning declaration is found by the longhand alone.",
+      "status": "checked",
+      "source": "tools/component-contract/test-from-code.mjs \"each value read at a field Figma has none for keeps the rule it came from\"",
+      "on": "2026-12-24"
     }
   ]
 }

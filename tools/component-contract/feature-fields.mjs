@@ -9,3 +9,6 @@ export const FEATURE_FIELDS = (() => { const m = new Map();
 /* Whether Figma has no field for what a field (its key above) tells: every feature naming it gives none. A field no
    feature names is not known, so false. Tested by test-eval.mjs. */
 export const noFigmaFieldAt = (key) => { const fs = FEATURE_FIELDS.get(key); return !!fs && fs.every((f) => Array.isArray(f.figma) && !f.figma.length); };
+/* Whether a part's field, by its path in the part (`flexShrink`, `layout.gap`), is one Figma has no field for: the feature
+   list's answer. The cursor a page gives an element by itself (`elementCursor`) is a cursor. Tested by test-eval.mjs. */
+export const noFigmaField = (field) => { const f = field === 'elementCursor' ? 'cursor' : field; return noFigmaFieldAt(f) || noFigmaFieldAt(`part.${f}`); };
