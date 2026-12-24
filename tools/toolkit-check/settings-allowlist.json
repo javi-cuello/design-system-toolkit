@@ -191,6 +191,12 @@
       "reason": "the context document's Component kinds heading, which the reader finds by name: not the page template's Component section"
     }
   ],
+  "tools/component-contract/reading-gate.mjs": [
+    {
+      "literal": "/^(?:[\\w./-]+: )*\\w*Error\\b/",
+      "reason": "the line an error prints as it ends a process (TypeError:, Error:), not a house value"
+    }
+  ],
   "tools/component-contract/eval-draw.mjs": [
     {
       "literal": "/^(refused|failed|Error)\\b|^\\S*Error:/",
