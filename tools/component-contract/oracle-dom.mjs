@@ -30,7 +30,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { expand, variantDefaults, contractLibrary } from './layers.mjs';
-import { foldedLibrary } from './fold-states.mjs';
+import { foldedLibrary, plainFocus } from './fold-states.mjs';
 import { selfSiteFiles, ELEMENT } from './site.mjs';
 import { serveSite, facesMissing } from './served.mjs';
 import { facesOf } from './faces.mjs';
@@ -726,6 +726,11 @@ export const pageOnlySaid = (report) => pageOnlyLines(Object.entries(report).fla
 
 /* ---------- one component ---------- */
 
+/* The pointer states of a combination (`pseudo`, argsFor's) as what forceState forces on `selector`: plain focus by itself
+   where component `c` draws keyboard focus apart (plainFocus). */
+export const forcedOn = (selector, pseudo, c, settings = HOUSE) => { const all = Object.values(c.props || {}).flatMap((p) => (p.pointer || []).map((v) => pseudoClasses(settings)[v]));
+  return pseudo.map((p) => ({ selector, pseudo: p, ...(plainFocus(p, all) && { plain: true }) })); };
+
 /* The render function's arguments for a combination, through to-markup's own API (propsOf, under the component's
    settings): a pointer state the settings draw by a pseudo-class is forced on the page, not passed, but for the value it holds (heldValue); one they draw by
    none is the product's prop, passed. */
@@ -801,7 +806,7 @@ export async function measureComponent({ library, folder, tokensCss, settingsOf,
       if (pseudo.length) {
         const sel = `#stage ${tag}`;
         const box = await call(tab, (s) => { const h = document.querySelector(s); return h && getComputedStyle(h).display === 'contents'; }, sel);
-        await forceState(tab, pseudo.map((p) => ({ selector: box ? `${sel} > *:first-child` : sel, pseudo: p })));
+        await forceState(tab, forcedOn(box ? `${sel} > *:first-child` : sel, pseudo, c, own));
       }
       // text in a face the project does not serve is a row (asked with a forced state held), and the combination is not measured in the fallback
       // (a glyph the project's faces lack included: this leg rows it, where the self leg notes it; served.mjs facesMissing)
@@ -858,7 +863,7 @@ async function pixelsOf({ c, tab, tag, library, pixels, settings = HOUSE }) {
     await releaseStates(tab);
     // (in a box as wide as Figma's image, as the variant's frame is: a root that fills its container fills that)
     await call(tab, ([f, a, w]) => { const s = document.createElement('section'); s.style.cssText = `display:flow-root;inline-size:${w}px;padding:0;background:transparent`; s.append(window.R[f](a)); document.getElementById('stage').replaceChildren(s); document.documentElement.style.background = document.body.style.background = 'transparent'; document.body.style.margin = '0'; return true; }, [c.folder, args, theirs.w]);
-    if (pseudo.length) await forceState(tab, pseudo.map((p) => ({ selector: `#stage ${tag}`, pseudo: p })));
+    if (pseudo.length) await forceState(tab, forcedOn(`#stage ${tag}`, pseudo, c, settings));
     const box = await call(tab, (t) => { const h = document.querySelector(`#stage ${t}`); const el = getComputedStyle(h).display === 'contents' ? h.firstElementChild : h; const b = el.getBoundingClientRect(); return { x: b.left, y: b.top, width: b.width, height: b.height }; }, tag);
     if (!(box.width >= 1 && box.height >= 1)) { out.push({ variant: v.name, error: `drawn ${box.width}×${box.height}` }); continue; }
     await tab.send('Emulation.setDefaultBackgroundColorOverride', { color: { r: 0, g: 0, b: 0, a: 0 } });

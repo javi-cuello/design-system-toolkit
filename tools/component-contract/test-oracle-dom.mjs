@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { argsFor, combosOf, resolver, textStyleOf, expected, compareOne, comboOfVariant, measureComponent, matches, boxesOf, variantOf, stageOf, figmaPixels, readPage, PROPS, judge, lengthOf, mixOf, pageOnlySaid } from './oracle-dom.mjs';
+import { argsFor, forcedOn, combosOf, resolver, textStyleOf, expected, compareOne, comboOfVariant, measureComponent, matches, boxesOf, variantOf, stageOf, figmaPixels, readPage, PROPS, judge, lengthOf, mixOf, pageOnlySaid } from './oracle-dom.mjs';
 import { cssSaid, ASKED, CSS_ONLY, UNSEEN } from '../parity/page-only.mjs';
 import { namer, partSeg, toCss, HOUSE } from './to-code.mjs';
 import { expand, variantDefaults } from './layers.mjs';
@@ -475,6 +475,10 @@ else {
   ok('a pointer state is forced as the settings name its pseudo-class, the house\'s unless given',
     argsFor(c, {}, { state: 'press' }).pseudo.join() === 'active' && argsFor(c, {}, { state: 'focus' }).pseudo.join() === 'focus-visible' && argsFor(c, {}, { state: 'tap' }, own).pseudo.join() === 'hover');
 }
+{ const drawn = (values) => ({ props: { state: { type: 'enum', values: ['rest', ...values], default: 'rest', role: 'interaction', pointer: values } } }), own = { pseudoClasses: { focused: ':focus', keyboard: ':focus-visible' } };
+  const plain = (values, state) => { const c = drawn(values); return forcedOn('.b', argsFor(c, {}, { state }, own).pseudo, c, own).map((x) => [x.pseudo, !!x.plain]).join(); };
+  ok('plain focus is forced by itself only where the component draws keyboard focus apart', plain(['focused', 'keyboard'], 'focused') === 'focus,true' && plain(['focused', 'keyboard'], 'keyboard') === 'focus-visible,false' && plain(['focused'], 'focused') === 'focus,false',
+    [plain(['focused', 'keyboard'], 'focused'), plain(['focused', 'keyboard'], 'keyboard'), plain(['focused'], 'focused')].join(' | ')); }
 // a pointer state the library's settings give no pseudo-class (pressed, where they name only Hover and Focus) is the
 // product's prop, as propsOf offers it under those settings: passed as the state argument, never forced as a `:pressed`
 { const c = { props: { state: { type: 'enum', role: 'interaction', values: ['default', 'hover', 'pressed'], default: 'default', pointer: ['hover', 'pressed'] } }, anatomy: {} };
