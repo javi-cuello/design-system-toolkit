@@ -25,7 +25,7 @@
 //               rules read.
 //   T           the TOKENS object; SCALES and TARGETS as the caller prepends
 //               them.
-//   resolveVar  async id -> { name, collection, key, zero } | null (zero: every mode resolves to 0;
+//   resolveVar  async (id, pins) -> { name, collection, key, zero, colours } | null, `colours` read with `pins`' collections in the mode each gives (zero: every mode resolves to 0;
 //               the contrast walk reads it only live, where a variant has findAll). Live, a cached read
 //               of the variable and its collection; headless, a map.
 //   file        { collections: [{ modes: [{ name }] }], variables, pages,
@@ -223,7 +223,8 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
   const solid=n=>Array.isArray(n.fills)?n.fills.filter(f=>f.visible!==false&&f.type==="SOLID").pop()||null:null;
   // ---- Colour in every mode, for the WCAG checks below (figma-standard rules 32, 39). A bound paint is its variable's
   // colour in each mode, as resolveVar answers it (`colours`, aliases followed by mode NAME, scripts/probes.js
-  // FCA.resolveInMode's rule), with the variable's own alpha; a mode the layer or an ancestor pins is taken alone. A raw
+  // FCA.resolveInMode's rule), with the variable's own alpha; a collection the layer or an ancestor pins is
+  // read in that mode, wherever an alias meets it. A raw
   // paint, or a variable with no colours, is the colour on screen, keyed "". A map is { mode: {r,g,b,a} }.
   const NONTEXT=typeof TOK.nonTextContrast==="number"?TOK.nonTextContrast:null;
   const STATED=new Set(Array.isArray(TOK.stated)?TOK.stated:[]);
@@ -239,14 +240,14 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
     for(let j=ps.length-1;j>=0;j--) if(ps[j].visible!==false&&ps[j].type==="SOLID"&&ps[j].color){ i=j; break; }
     if(i<0) return null;
     const p=ps[i], bv=n.boundVariables&&n.boundVariables[field], al=bv&&[].concat(bv)[i];
-    if(al&&al.id){ const t=await resolveVar(al.id);
+    if(al&&al.id){ const t=await resolveVar(al.id,pins);
       if(t&&t.colours){ const out={};
         // the paint's own opacity on top of the variable's alpha; a paint whose opacity is only the variable's alpha
         // carried over (a stored snapshot writes it so) is not counted twice
         const po=def(p.opacity,1), carried=Object.values(t.colours).some(c=>c&&Math.abs(def(c.a,1)-po)<0.01);
         for(const [m,c] of Object.entries(t.colours)) if(c&&typeof c.r==="number") out[m]={r:c.r,g:c.g,b:c.b,a:def(c.a,1)*(carried?1:po)};
-        const pin=pins&&(pins[t.collectionId]||pins[t.collection]), pm=pin&&((t.modeNames&&t.modeNames[pin])||pin);
-        if(pm&&out[pm]) return {"":out[pm]};
+        // (the pins are read already: where they leave one colour, the page's mode is not what it is seen in)
+        const all=Object.values(out); if(all.length&&Object.keys(pins||{}).length&&all.every(c=>JSON.stringify(c)===JSON.stringify(all[0]))) return {"":all[0]};
         if(Object.keys(out).length) return out; } }
     return {"":{r:p.color.r,g:p.color.g,b:p.color.b,a:def(p.opacity,1)}};
   };
@@ -1554,8 +1555,21 @@ async function tn(id,depth=0){if(idc[id])return idc[id];const v=await figma.vari
   // zero: every mode resolves to 0, an alias only when every mode of its target does (any mode may be active), so a layer bound to it never shows
   let zero=true;for(const x of Object.values(v.valuesByMode)){const z=x&&x.type==="VARIABLE_ALIAS"?(depth<4&&(await tn(x.id,depth+1))?.zero===true):x===0;if(!z){zero=false;break;}}
   // a colour variable's value in each mode of its collection, by mode name (colourOf, below, follows aliases by name)
-  let colours=null;if(v.resolvedType==="COLOR"&&c){colours={};for(const m of c.modes){const x=await colourOf(v,m.name).catch(()=>null);if(x)colours[m.name]=x;}}
+  const colours=v.resolvedType==="COLOR"&&c?await coloursIn(v,c):null;
   return idc[id]={name:v.name,collection:c&&c.name,key:c&&c.key,zero,collectionId:c&&c.id,modeNames:c?Object.fromEntries(c.modes.map(m=>[m.modeId,m.name])):null,colours};}
+// a colour variable in each mode of its collection and of each it is read through that moves it, by mode name; `pins`
+// ({ collection id: mode id }): the collections a layer sets, each in that mode whatever the page's
+async function coloursIn(v,c,pins){ const out={}, seen=new Map(), at=async m=>colourOf(v,m,0,pins,seen).catch(()=>null), sig=x=>JSON.stringify(x&&[x.r,x.g,x.b,x.a]);
+  for(const m of c.modes){ const x=await at(m.name); if(x) out[m.name]=x; }
+  for(const far of seen.values()){ if(far.id===c.id||(pins&&pins[far.id])) continue; const got=[]; // (one met on the way is walked too)
+    for(const m of far.modes) got.push([m.name,await at(m.name)]);
+    if(new Set(got.map(([,x])=>sig(x))).size>1) for(const [m,x] of got) if(x&&!out[m]) out[m]=x; }
+  return out; }
+// what a layer's bound variable is: tn's, its colours read with the modes the layer and its ancestors set
+const pinned=new Map();
+async function resolveVar(id,pins){ const t=await tn(id); if(!t||!t.colours||!pins||!Object.keys(pins).length) return t;
+  const key=id+JSON.stringify(pins); if(!pinned.has(key)){ const v=await figma.variables.getVariableByIdAsync(id), c=await figma.variables.getVariableCollectionByIdAsync(v.variableCollectionId); pinned.set(key,Object.assign({},t,{colours:await coloursIn(v,c,pins)})); }
+  return pinned.get(key); }
 const pages=[];
 for(const p of figma.root.children){
   await p.loadAsync();
@@ -1566,10 +1580,11 @@ const colls=await figma.variables.getLocalVariableCollectionsAsync();
 // Each local colour variable's value in its collection's default mode, aliases followed
 // (by mode name, then the target's default), for the raw-colour suggestion.
 const collById=Object.fromEntries(colls.map(c=>[c.id,c]));
-async function colourOf(v,modeName,hops=0){ const c=collById[v.variableCollectionId]||await figma.variables.getVariableCollectionByIdAsync(v.variableCollectionId).catch(()=>null); if(!c) return null;
-  const mode=(modeName&&c.modes.find(m=>m.name===modeName))||c.modes.find(m=>m.modeId===c.defaultModeId)||c.modes[0];
+async function colourOf(v,modeName,hops=0,pins=null,seen=null){ const c=collById[v.variableCollectionId]||await figma.variables.getVariableCollectionByIdAsync(v.variableCollectionId).catch(()=>null); if(!c) return null;
+  if(seen) seen.set(c.id,c);
+  const mode=(pins&&pins[c.id]&&c.modes.find(m=>m.modeId===pins[c.id]))||(modeName&&c.modes.find(m=>m.name===modeName))||c.modes.find(m=>m.modeId===c.defaultModeId)||c.modes[0];
   const x=v.valuesByMode[mode.modeId];
-  if(x&&x.type==="VARIABLE_ALIAS"){ if(hops>4) return null; const t=await figma.variables.getVariableByIdAsync(x.id).catch(()=>null); return t?colourOf(t,mode.name,hops+1):null; }
+  if(x&&x.type==="VARIABLE_ALIAS"){ if(hops>=6) return null; const t=await figma.variables.getVariableByIdAsync(x.id).catch(()=>null); return t?colourOf(t,modeName||mode.name,hops+1,pins,seen):null; }
   return x&&typeof x.r==="number"?x:null; }
 // The palette: the file's own colour variables, and every colour variable its components already bind. A file whose
 // variables all come from a linked library has no local ones (the workshop's example library, 2026-11-20), yet the
@@ -1645,6 +1660,6 @@ const file={
   effectStyles:(await figma.getLocalEffectStylesAsync()).length
 };
 const result=await checkFacts({pages}, typeof TOKENS!=="undefined"?TOKENS:undefined, typeof SCALES!=="undefined"?SCALES:undefined,
-                   typeof TARGETS!=="undefined"?TARGETS:undefined, tn, file);
+                   typeof TARGETS!=="undefined"?TARGETS:undefined, resolveVar, file);
 if(stalled.length) result.settings=(result.settings||[]).concat(stalled);
 return Object.assign(result, { fileKey:figma.fileKey||null, fileName:figma.root.name });

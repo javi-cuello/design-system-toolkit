@@ -1,5 +1,6 @@
 # Changelog — figma-components-audit
 
+- 2.75.8 (2026-12-24): on a stored run, a fill or stroke colour is read with every collection's own mode stated: a layer set in one collection's mode moves no other's, as in Figma. Contrast is measured in the modes of every collection a colour is read through, live and stored; one the layer pins is read in that mode alone, where only the colour's own collection was asked. Case A167.
 - 2.75.7 (2026-12-24): A bound colour is read with every collection's own mode stated: a layer set in one collection's mode moves no other's, as in Figma..
 - 2.75.6 (2026-12-24): on a stored run, a colour, a page surface or a hidden opacity whose variable points into another collection is read there, in the mode the layer sets for that collection and in each mode that moves it; one the snapshot does not settle is a gap. Case A166.
 - 2.75.5 (2026-12-24): The scan's calls through the project service name the kind of what they leave, and no longer describe it in words.

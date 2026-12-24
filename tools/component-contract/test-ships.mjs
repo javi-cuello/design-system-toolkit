@@ -77,6 +77,9 @@ same('what has no logical twin, or is one, is no fault', ['margin-inline-start:0
 const colours = { collections: { Look: { modes: ['Light', 'Dark'], values: { Light: { 'Color/a': '#fff' }, Dark: { 'Color/a': '#000' } } }, Size: { modes: ['md', 'sm'], values: { md: { 'Space/4': 4 }, sm: { 'Space/4': 2 } } } } };
 same('a theme is a mode of a collection that holds colours', themesOf(colours).map((t) => t.name), ['Light', 'Dark']);
 same('a collection no theme names is in its default mode, wherever that stands in its list', [undefined, 'Small'].map((defaultMode) => /size: 1px/.test(tokensCssOf({ collections: { Size: { modes: ['Big', 'Small'], defaultMode, values: { Big: { 'size': 9 }, Small: { 'size': 1 } } } } }, {}, (_, n) => `--${n}`))), [false, true]);
+{ const t = { collections: { Theme: { id: 'c', modes: ['Dark', 'Light'], defaultMode: 'Light', values: { Dark: { ink: '#000000' }, Light: { ink: '#ffffff' } } },
+    Part: { modes: ['Big', 'Small'], defaultMode: 'Small', values: { Big: { edge: '#ff0000' }, Small: { edge: '#ffffff' } }, alias: { Small: { edge: 'ink' } }, aliasTo: { Small: { edge: { id: 'v', collection: 'Theme', collectionId: 'c', modeId: '1:0', modes: 2 } } } } } };
+  same('a token that points into a theme only in its own default mode is moved by it', setBy(t, { modes: { Theme: 'Dark' } }, (_, n) => n).has('edge'), true); }
 same('a library with no second mode has one theme', themesOf({ collections: { Look: { modes: ['Only'], values: { Only: { 'Color/a': '#fff' } } } } }).length, 1);
 ok('a theme writes its own mode, the rest at their first', /: #000;/.test(tokensCssOf(colours, { Look: 'Dark' }, cssName)) && /: 4px;/.test(tokensCssOf(colours, { Look: 'Dark' }, cssName)));
 

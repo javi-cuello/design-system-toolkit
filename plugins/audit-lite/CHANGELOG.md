@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.161] - 2026-12-24
+### Fixed
+- Contrast is measured in the modes of every collection a colour is read through, and a collection a layer pins is read in that mode alone
+
 ## [0.25.160] - 2026-12-24
 ### Changed
 - Synced with design-system-snapshot 0.155.0.

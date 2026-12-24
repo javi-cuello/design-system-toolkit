@@ -199,6 +199,17 @@ expect("the file counts only the tokens it owns, as the live scan does", [F.file
   expect("...a layer set in one collection's mode leaves the others in their own, two of one theme too", [inkOf(led({ Part: "Light" }, false, true)), inkOf(led({ Part: "Light", Hues: "Light" }, false, true))], [{ r: 0, g: 0, b: 0 }, { r: 1, g: 1, b: 1 }]);
   expect("...and a page surface in each mode that moves it", Object.fromEntries(Object.entries(led().file.surfaces[0].colours).map(([m, c]) => [m, c.r])), { Light: 1, Dark: 0 });
   expect("...one the store does not settle is a gap, never the stored colour", [inkOf(led(null, true)), led(null, true).unstated.gaps.some((g) => g.kind === "fill colour" && /aliases ink/.test(g.why)), led(null, true).unstated.gaps.some((g) => g.kind === "variable value" && /Colour\/Part\/ink/.test(g.at))], [undefined, true, true]); }
+// (the same layer in a stored run: its colour in every mode, the collections it pins in the mode each is set to)
+{ const fx = fresh(), K = fx.tokens.collections, n = "Colour/Part/ink", to = (collection) => ({ id: "v", collection, collectionId: "C:" + collection, modeId: "1:0", modes: 2 });
+  const each = (f) => ({ Compact: f, Wide: f });
+  K.Hues = { id: "C:Hues", modes: ["Light", "Dark"], defaultMode: "Light", values: { Light: { ink: "#333333" }, Dark: { ink: "#eeeeee" } }, alias: {}, aliasTo: {} };
+  K.Part = { id: "C:Part", modes: ["Compact", "Wide"], defaultMode: "Compact", values: { Compact: { [n]: "#333333", raw: "#000000" }, Wide: { [n]: "#333333", raw: "#ffffff" } }, alias: each({ [n]: "ink" }), aliasTo: each({ [n]: to("Hues") }) };
+  const f = factsFromSnapshot(input(fx));
+  const seen = async (name, pins) => { const t = await f.resolveVar(name, pins); return Object.fromEntries(Object.entries(t.colours).map(([m, c]) => [m, Math.round(c.r * 255)])); };
+  expect("a stored colour is given in its collection's modes and in those of the one it points into", await seen(n), { Compact: 51, Wide: 51, Light: 51, Dark: 238 });
+  expect("...with that one pinned, in its mode alone", [await seen(n, { Hues: "Dark" }), await seen(n, { Hues: "Light" })], [{ Compact: 238, Wide: 238 }, { Compact: 51, Wide: 51 }]);
+  expect("...with only its own pinned, still in the other's modes", await seen(n, { Part: "Wide" }), { Compact: 51, Wide: 51, Light: 51, Dark: 238 });
+  expect("...and a colour that points nowhere, in the mode its collection is pinned to", await seen("raw", { Part: "Wide" }), { Compact: 255, Wide: 255 }); }
 expect("a page with no stored component is still listed, in order", F.facts.pages.map((p) => p.name), ["Cover", "❖ Button", "❖ Icon button", "_Parts"]);
 { const fx = fresh(); fx.specs[2].variants[0].children[0] = { name: "Gone", type: "INSTANCE", w: 1, h: 1, instanceOf: null };
   const f = factsFromSnapshot(input(fx));

@@ -1814,6 +1814,11 @@ test('tokens: a collection asked in a mode is read through the others of its axi
   assert.deepEqual([valueAt(wider('#000', '>P.grey'), 'S', 'Dark', 'ink', { P: 'Dark' }), valueAt(wider('#000', '>P.grey'), 'S', 'Dark', 'ink', { P: 'Light' })], [{ value: '#000' }, { value: '#fff' }]);
   assert.deepEqual([valueAt(wider('#fff', '>P.grey'), 'S', 'Dark', 'ink'), valueAt(wider('#000', '#eee'), 'S', 'Dark', 'ink'), valueAt(wider('#000', '>P.grey'), 'S', 'Dark', 'plain')], [{ value: '#fff' }, { value: '#eee' }, { value: '#111' }]);
   assert.deepEqual(valueAt(pointing({ P: ['Dark', { Dark: { grey: '#000' }, Light: { grey: '#fff' } }], S: ['Light', { Light: { ink: '>P.grey' } }] }), 'S', 'Light', 'ink'), { value: '#000' }, 'the one mode of a collection is nobody\'s choice');
+  // (two such collections, one leading to the other: neither alone says so)
+  const three = (o) => ['Light', { Light: o.l, Dark: o.d, HC: o.h }];
+  const pair = pointing({ Q: three({ l: { q: '#fff' }, d: { q: '#000' }, h: { q: '#fff' } }), P: three({ l: { p: '#fff' }, d: { p: '>Q.q' }, h: { p: '#fff' } }), S: two({ a: '>P.p' }, { a: '>P.p' }) });
+  assert.match(valueAt(pair, 'S', 'Dark', 'a').unread || '', /^a, whose value in Dark is another where Q and P, which have other modes beside, are in theirs of that name too$/);
+  assert.deepEqual(valueAt(pair, 'S', 'Dark', 'a', { P: 'Dark', Q: 'Dark' }), { value: '#000' });
   // (what a walk counts as unread is what it asks for)
   const gone = pointing({ S: two({ ink: '>Gone.grey', wide: '>Gone.wide', plain: '#111' }, { ink: '>Gone.grey', wide: '>Gone.wide', plain: '#111' }) });
   assert.match(unreadNote(gone), /^4 of 6 token values /);

@@ -63,19 +63,19 @@ export function combosOf(c) {
   return keys.reduce((acc, k) => acc.flatMap((m) => values(k).map((v) => ({ ...m, [k]: v }))), [{}]).filter((m) => !bad(m));
 }
 
-/* A token's value under the modes a part sits in: per collection, the mode its axis is set to, else its first; one that
+/* A token's value under the modes a part sits in: per collection, the mode its axis is set to, else its default; one that
    points into another collection read there, in that one's mode. */
 export function resolver(tokens) {
   const { axesOf } = req('../tokens/modes.cjs');
   const { pathFor } = req('../tokens/dtcg.js');
-  const { valueAt, valuesByMode } = req('../snapshot/tokens.cjs');
+  const { baseMode, valueAt, valuesByMode } = req('../snapshot/tokens.cjs');
   const slug = (s) => pathFor(String(s), '')[0];
-  const cols = Object.entries((tokens && tokens.collections) || {}).map(([name, e]) => ({ name, modes: e.modes || [], values: e.values || {} }));
+  const cols = Object.entries((tokens && tokens.collections) || {}).map(([name, e]) => ({ name, modes: e.modes || [], base: baseMode(e), values: e.values || {} }));
   let axes = [];
   try { axes = axesOf(cols.map(({ name, modes }) => ({ name, modes }))); } catch { /* no axes */ }
   const modeOf = (col, modes) => {
     const axis = axes.find((a) => (a.names || []).includes(col.name)), want = axis && modes[axis.key];
-    return (want && col.modes.find((x) => slug(x) === want)) || col.modes[0];
+    return (want && col.modes.find((x) => slug(x) === want)) || col.base;
   };
   const value = (name, modes = {}, home = null) => {
     for (const col of cols) {

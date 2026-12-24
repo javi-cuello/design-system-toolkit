@@ -59,7 +59,7 @@ import { plainFocus } from './fold-states.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), OWN = path.join(HERE, '..', '..');
 const req = createRequire(import.meta.url);
-const { baseMode, valueAt, everyValue, withAxes } = req('../snapshot/tokens.cjs');
+const { baseMode, valueAt, everyValue, unreadNote, withAxes } = req('../snapshot/tokens.cjs');
 const NONE = 'not measurable here: ';
 const SAMPLE = 'tools/contract-editor/sample', CONTEXT = 'design-system-context.md';
 const AUDITS = ['figma-components-audit', 'figma-foundations-audit', 'component-validator'];
@@ -123,7 +123,7 @@ export const setBy = (tokens, theme, cssName) => {
   const at = Object.entries(withAxes(tokens, theme.modes)), cols = Object.entries(tokens.collections || {});
   if (!at.length) return null;
   const each = new Map(at.map(([col]) => [col, tokens.collections[col].modes.map((m) => modesIn(tokens, { [col]: m }))]));
-  const moved = ([of, c]) => at.flatMap(([col]) => (of === col || !c.aliasTo ? [] : Object.keys((c.alias || {})[c.modes[0]] || {}).filter((name) => new Set(each.get(col).map((on) => JSON.stringify(readIn(tokens, on, of, name)))).size > 1)));
+  const moved = ([of, c]) => at.flatMap(([col]) => (of === col || !c.aliasTo ? [] : Object.keys((c.alias || {})[baseMode(c)] || {}).filter((name) => new Set(each.get(col).map((on) => JSON.stringify(readIn(tokens, on, of, name)))).size > 1)));
   return new Set([...at.flatMap(([col, mode]) => Object.keys(tokens.collections[col].values[mode] || {})), ...cols.flatMap(moved)].map((name) => cssName('', name)));
 };
 /* `bare`: the tokens that are plain numbers, read off where the library binds them (bareOf), never off a name. */
@@ -448,6 +448,8 @@ export async function count(part, root, { states = STATES, say = () => {} } = {}
   if (!each(L).length) throw new Error(`ships: the library in ${root} holds no component`);
   const read = P.page ? await reading(L, G, states) : null, x = { L, G, root, read, say, once: (k, f) => { if (!kept.has(k)) kept.set(k, f()); return kept.get(k); } };
   if (read && read.said) say(read.said);
+  const lost = (P.page || part === 'bound') && unreadNote(L.tokens);
+  if (lost) say(`ships: ${part}: ${lost}`);
   return judged(part, x);
 }
 /* One part's items, from what was read. */

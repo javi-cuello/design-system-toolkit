@@ -120,11 +120,11 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
       : sharedBy(name, l.map((x) => x.collection)) }; };
   // (0 in every mode of the one it is, or of every one it may be, and of each it is read through)
   const allZero = (x) => (x.e ? [x.e] : x.coll ? [] : x.holders).flatMap((h) => { const all = everyValue(tokens, h.collection, x.name); return all.unread ? [null] : all.values; }).every((v, _, all) => all.length > 0 && v === 0) && !!(x.e || !x.coll);
-  const resolveVar = async (id) => { const x = entryOf(id); if (!x.held) return null;
+  const resolveVar = async (id, pins = {}) => { const x = entryOf(id); if (!x.held) return null;
     if (!x.e) return { name: x.name, collection: x.coll, collectionId: x.coll, key: null, zero: allZero(x) };
     // (its colour in every mode, the store's values being resolved already, for the scanner's WCAG checks)
     const colours = {};
-    for (const [m, v] of Object.entries(valuesByMode(tokens, x.e.collection, x.name).values)) { const c = parseColour(v); if (c) colours[m] = c; }
+    for (const [m, v] of Object.entries(valuesByMode(tokens, x.e.collection, x.name, pins).values)) { const c = parseColour(v); if (c) colours[m] = c; }
     return { name: x.name, collection: x.e.collection, collectionId: x.e.collection, key: null, zero: allZero(x),
       ...(Object.keys(colours).length ? { colours } : {}) }; };
   // a bound variable's value, in the mode the layer sets for each collection, else that collection's default: every one is

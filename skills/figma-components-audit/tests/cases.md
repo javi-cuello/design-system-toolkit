@@ -2255,3 +2255,9 @@ Fixture: the library slice with a fill whose variable, in a collection of one mo
 Assert: the fill has the colour of the other collection's default mode, and of the mode the layer sets there; as a page surface it has a colour in each mode that moves it; with the other collection not stored, it is a gap.
 Negative: before, the colour stored beside the alias stood for every mode, so contrast was measured on a colour Figma does not draw (report ccaf5c15).
 Runs: node tests/test-from-snapshot.mjs — "a colour that points into another collection is read in that one's mode, the default or the layer's"; control: on 2.75.2 it fails.
+
+## A167 · Contrast is measured in the modes of every collection a colour is read through — WALKED 2026-12-24
+Fixture: an icon whose colour, in a collection of one mode, points into a Light and Dark one that fails in Dark; the same where its own collection has two modes, and where Dark leads on into a third collection; each with and without a layer that pins a mode.
+Assert: unpinned, the finding names Dark; pinned to Light it passes; pinned to Dark it is raised with no mode named; with only its own collection pinned, Dark is still named; the third collection's mode is named where Dark is pinned. A stored run gives the same colours.
+Negative: before, only the colour's own collection was asked for its modes and its pin, so a colour that fails in Dark passed in silence, and a layer pinned to Light was judged in Dark (report ccaf5c15).
+Runs: node tests/test-audit.mjs — "a colour of a one-mode collection is measured in the modes of the one it points into"; node tests/test-from-snapshot.mjs — "a stored colour is given in its collection's modes and in those of the one it points into"; control: on the scanner of 2.75.3 five of the live cases fail.

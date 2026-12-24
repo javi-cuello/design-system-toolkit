@@ -126,11 +126,12 @@ function valueAt(snapshot, collection, mode, name, modes = {}) {
   const on = withAxes(snapshot, { ...others, [collection]: mode }), got = readToken(snapshot, name, on, collection);
   // (a collection of one mode is set by nobody, whatever that mode is called)
   if (got.unread || (entry.modes || Object.keys(entry.values || {})).length < 2) return got;
-  for (const [c, e] of Object.entries(snapshot.collections)) {
-    const its = c in on ? undefined : modeOf(e, mode);
-    if (its === undefined || its === baseMode(e)) continue;
-    const both = readToken(snapshot, name, { ...on, [c]: its }, collection);
-    if (both.value !== got.value) return { unread: `${name}, whose value in ${mode} is another where ${c}, which has other modes beside, is in its ${its} too` };
+  const off = Object.entries(snapshot.collections).map(([c, e]) => [c, c in on ? undefined : modeOf(e, mode), e]).filter(([, its, e]) => its !== undefined && its !== baseMode(e));
+  // (each alone, then all: one may lead to another, whose mode counts only where the first is in its own)
+  for (const set of off.length > 1 ? [...off.map((o) => [o]), off] : [off]) {
+    if (same([got, readToken(snapshot, name, { ...on, ...Object.fromEntries(set) }, collection)].map((r) => (r.unread ? null : [r.value])))) continue;
+    const [one] = set;
+    return { unread: `${name}, whose value in ${mode} is another where ${set.map(([c]) => c).join(' and ')}, which ${set.length > 1 ? 'have' : 'has'} other modes beside, ${set.length > 1 ? `are in theirs of that name` : `is in its ${one[1]}`} too` };
   }
   return got;
 }
@@ -167,12 +168,13 @@ function everyValue(snapshot, collection, name, mode) {
 }
 
 /** `name` of `collection` by mode, its own and any other collection's that moves the value, each read as a page in that mode
- *  reads it: `{ values: { mode: value }, unread: { mode: why } }`. */
-function valuesByMode(snapshot, collection, name) {
+ *  reads it: `{ values: { mode: value }, unread: { mode: why } }`. `held` ({ collection: mode }): collections a layer sets, each
+ *  in that mode whatever the page's. */
+function valuesByMode(snapshot, collection, name, held = {}) {
   const all = (snapshot && snapshot.collections) || {}, entry = all[collection] || {}, own = entry.modes || Object.keys(entry.values || {});
   const led = own.some((m) => pointed(entry, m, name)), values = {}, unread = {};
   for (const c of led ? new Set([entry, ...Object.values(all)]) : [entry]) {
-    const read = (c === entry ? own : c.modes || []).map((m) => [m, led ? readToken(snapshot, name, m, collection) : valueAt(snapshot, collection, m, name)]);
+    const read = (c === entry ? own : c.modes || []).map((m) => [m, led ? readToken(snapshot, name, Object.keys(held).length ? { default: m, ...held } : m, collection) : valueAt(snapshot, collection, held[collection] ?? m, name)]);
     if (c !== entry && same(read.map(([, r]) => (r.unread ? null : [r.value])))) continue;
     for (const [m, r] of read) if (r.unread) unread[m] = r.unread; else values[m] = r.value;
   }

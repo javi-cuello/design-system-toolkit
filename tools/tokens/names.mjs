@@ -110,7 +110,8 @@ export function stylesUnderVariables(snapshot, kept = null) {
   (t.paintStyles || []).forEach((s, i) => {
     const v = vars.get(cssName('', s.name)), paints = s.paints || [];
     if (!v || DTCG.sameNamedVariable(d.paintStyles[i])) { stays.push(s); return; }
-    dropped.push({ name: s.name, style: paints.map(paint).join(' + ') || 'no paint', variable: `${v.name} (${v.collection})`, values: [...new Set(everyValue(t, v.collection, v.name).values.map(String))].join(' | ') });
+    const all = everyValue(t, v.collection, v.name);
+    dropped.push({ name: s.name, style: paints.map(paint).join(' + ') || 'no paint', variable: `${v.name} (${v.collection})`, values: [...new Set(all.values.map(String)), ...(all.unread ? [`not all known: ${all.unread}`] : [])].join(' | ') });
   });
   return { snapshot: { ...t, paintStyles: stays }, dropped };
 }

@@ -383,19 +383,19 @@ const cols = await figma.variables.getLocalVariableCollectionsAsync();
 return cols.map(c => ({ collection: c.name, key: c.key, modes: c.modes.map(m => m.name) }));
 ```
 
-**Engine:** `FCA.resolveInMode(varId, modeName)` in `scripts/probes.js`: one bound variable in one mode, never the cached paint. It follows each alias **by mode name**, falling back to the first mode only where the target has no mode of that name. It returns the value with its alpha. It returns `undefined` for a missing variable, or a chain that does not end within six hops. Its lookups are injectable, which is how the test proves the dark value is not the light one.
+**Engine:** `FCA.resolveInMode(varId, modeName)` in `scripts/probes.js`: one bound variable in one mode, never the cached paint. It follows each alias **by mode name**, falling back to the target's default mode only where it has no mode of that name. It returns the value with its alpha. It returns `undefined` for a missing variable, or a chain that does not end within six hops. Its lookups are injectable, which is how the test proves the dark value is not the light one.
 
 **Follow the alias by mode NAME, not to the target's first mode**. An alias object read as a colour gives `NaN`, which passes every threshold. Following it into `modes[0]` is worse: it returns a real colour that is the wrong one. On one live library, every sampled semantic token resolved its Dark value to the Light colour that way. Light and Dark then reported identical ratios, which reads as a theme-invariant token, not a broken resolver.
 
 **The resolved value is rgba: never drop `a`**. A soft-surface token at low alpha, compared as opaque near-black, returned 1.0 for a pair rendering at about 15:1. Composite a translucent token over its real backdrop before computing luminance. Where the backdrop is unknown, report the pair as verify-by-eye rather than a confident wrong number.
 
-Figma maps no collection's modes to another's, so name matching is the available heuristic. Where a target has no mode of that name (a single-mode primitive collection, say), the first mode is correct: that is why the fallback stays. Report a failure as *token pair + mode*. A pairing passing in one mode and failing in another is the finding. Naming only the pairing sends the maintainer to a component that looks correct on screen.
+Figma maps no collection's modes to another's, so name matching is the available heuristic. Where a target has no mode of that name (a single-mode primitive collection, say), its default mode is what Figma shows: that is why the fallback stays. Report a failure as *token pair + mode*. A pairing passing in one mode and failing in another is the finding. Naming only the pairing sends the maintainer to a component that looks correct on screen.
 
 ### 3.7d Non-text contrast (WCAG 1.4.11)
 
 `accessibility|non-text|<path>`: an icon or a form control's border is under `nonTextContrast` against the surface beside it in some mode. An icon is a vector, boolean, star, polygon or ellipse, 64px or less. A `review`, or an `error` where the library states `nonTextContrast` itself.
 
-- **Every mode.** Each bound colour is its variable's in every mode, from `resolveVar`'s `colours`. Aliases are followed by mode name, as `FCA.resolveInMode` does. A mode a layer pins is taken alone; a raw paint is the colour on screen. The finding names the failing modes.
+- **Every mode.** Each bound colour is its variable's in every mode, from `resolveVar`'s `colours`. Aliases are followed by mode name, as `FCA.resolveInMode` does. A colour that points into another collection is measured in that one's modes too. A collection the layer or an ancestor pins is read in that mode wherever an alias meets it. A raw paint is the colour on screen. The finding names the failing modes.
 - **A shape is seen by any paint that stands out**: an outlined radio by its stroke, a filled icon by its fill.
 - **Opacity counts.** A paint's own opacity, and the layer's and every ancestor's, fade it before it is measured. A fill under a translucent layer (an 8% state layer) is composited through, never an opaque surface.
 - **An icon beside its label is not asked.** In an interactive set whose variant shows text, its icons repeat the label. 1.4.11 covers only graphics needed to understand, so it skips them.

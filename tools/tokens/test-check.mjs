@@ -307,6 +307,13 @@ test('under the ruling (read for a tokens-only library too), a colour style is m
   assert.match(tokensCss(root), /--shades-1-pill-edge: #000000;/);
 });
 
+test('a dropped colour style says the values its variable is known by, and that not all are known', async () => {
+  const { stylesUnderVariables } = await import('./names.mjs');
+  const Theme = { modes: ['Light', 'Dark'], defaultMode: 'Light', values: { Light: { 'pill/edge': '#111111' }, Dark: { 'pill/edge': '#222222' } }, alias: { Dark: { 'pill/edge': 'gone' } }, aliasTo: { Dark: { 'pill/edge': { id: 'v', collection: 'Away', collectionId: 'C:9', modeId: '9:0', modes: 2 } } } };
+  const [d] = stylesUnderVariables({ collections: { Theme }, paintStyles: [{ name: 'pill/edge', paints: [{ type: 'SOLID', color: '#123456' }] }] }).dropped;
+  assert.match(d.values, /^#111111 \| #222222 \| not all known: .*gone/);
+});
+
 test('two names of one property in one collection at other values are refused, another library\'s too, never one kept and the other dropped', () => {
   for (const values of [{ 'Logo/text': 1, 'Logo - text': 2 }, { 'Weight/Bold': 700, '🌮 Weight/Bold': 600 }]) {
     const root = repo();
