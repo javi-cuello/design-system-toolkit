@@ -38,7 +38,9 @@ import { fileURLToPath } from 'node:url';
 import { countRoot, readItems, tally, keyOf } from '../shared/count.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
 import { lockDir } from '../shared/lock.mjs';
-import { pidAlive } from '../shared/worktree.mjs';
+import { pidAlive, link, mainOf } from '../shared/worktree.mjs';
+import { storePath } from '../claude-hooks/reports.mjs';
+import { notSlower, RECORD } from './step-times.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 export const LIST = 'standards/toolkit-standard.md';
@@ -199,6 +201,27 @@ export function worse(before, after, { was = Object.keys(before), has = () => tr
   return out;
 }
 
+const TIMED = 'H3'; // its items are times kept of runs before this one: read again now where they are this tree's alone
+/* Each step over its time here and not in the tree this came from is run now on both, and let go where it is no slower here. */
+function settle(root, dir, before, after, tell) {
+  const items = after[TIMED]?.items, then = before[TIMED]?.items;
+  if (!items || !then) return;
+  const was = new Map(then.map((i) => [keyOf(i), i])), over = items.filter((i) => i.bad && was.get(keyOf(i))?.bad === 0);
+  if (!over.length) return;
+  link(mainOf(root), dir, null);
+  const list = execFileSync(path.join(root, 'bin/check'), ['--list'], { cwd: root, encoding: 'utf8', env: { ...process.env, TOOLKIT_LOCK_HELD: '1' }, maxBuffer: 1 << 26 });
+  const fine = notSlower(over.map((i) => i.what), { here: root, there: dir, list, record: JSON.parse(fs.readFileSync(path.join(root, RECORD), 'utf8')), tell: (l) => tell(`${TIMED}: ${l}`) });
+  for (const i of over) if (fine.includes(i.what)) i.bad = 0;
+}
+/* The reports as they stand now, read by every count of this run: one opened or closed meanwhile (any session's) would
+   be this change's doing. → what puts it back. */
+export function oneStore() {
+  const had = process.env.TOOLKIT_REPORTS_FILE, dir = fs.mkdtempSync(path.join(os.tmpdir(), 'principles-' + process.pid)), file = path.join(dir, 'reports.jsonl');
+  try { fs.copyFileSync(storePath(), file); } catch (e) { if (e.code !== 'ENOENT') throw e; } // (none yet: none on both sides)
+  process.env.TOOLKIT_REPORTS_FILE = file;
+  return () => { if (had === undefined) delete process.env.TOOLKIT_REPORTS_FILE; else process.env.TOOLKIT_REPORTS_FILE = had; fs.rmSync(dir, { recursive: true, force: true }); };
+}
+
 /* The tree this change began from, or `at`'s, in a clone of its own (the repo's worktrees and index are never written). */
 function baseTree(root, at) {
   let sha; try { sha = at ? git(root, 'rev-parse', '--verify', '--quiet', '--end-of-options', `${at}^{commit}`) : git(root, 'merge-base', 'refs/remotes/origin/main', 'HEAD'); } catch { return null; }
@@ -261,6 +284,7 @@ export async function against(root, { at = null, from, list, after, tell }) {
   try {
     const then = at && !fs.existsSync(path.join(base.dir, LIST)) ? [] : listOf(base.dir), same = git(root, 'rev-parse', 'HEAD') === base.sha && !git(root, 'status', '--porcelain'), before = same ? after : await counts(base.dir, { code: root, list, sha: base.sha }), numbered = (l) => (at ? l.map((p) => ({ ...p, parts: p.parts.filter((x) => x.id) })) : l);
     const listed = countersOf(then).map((c) => c.id), was = at ? [...new Set([...listed, ...Object.keys(before).filter((id) => !before[id].why)])] : listed;
+    settle(root, base.dir, before, after, tell);
     return { sha: base.sha, was, before, bad: [...lost(numbered(then), numbered(list), base.now, tell, from), ...worse(before, after, { was, has, now: base.now, tell, from }), ...await letGo(root, base, then, after, { from, tell })] };
   } finally { fs.rmSync(base.dir, { recursive: true, force: true }); }
 }
@@ -281,6 +305,7 @@ if (isMain) {
     try { console.log(JSON.stringify(await counts(base.dir, { code: root, list, sha: base.sha, only }), NUMBERS)); } finally { clear(); }
     process.exit(0);
   }
+  if (process.argv.includes('--check')) process.on('exit', oneStore());
   const now = await counts(root, { list, only });
   const dirty = git(root, 'status', '--porcelain') ? ' and what is not committed' : '';
   if (process.argv.includes('--json')) console.log(JSON.stringify(now, NUMBERS));

@@ -1,0 +1,7 @@
+{
+ "report": "cc7db4ed",
+ "at": 1798113043,
+ "test": "tools/shared/test-status.mjs",
+ "case": "a plan with no stage in the record is not refused for having none",
+ "red": "2026-12-24"
+}

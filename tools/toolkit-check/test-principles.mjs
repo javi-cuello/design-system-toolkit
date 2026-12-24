@@ -351,6 +351,14 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   for (const id of ids) if (ofSample(id)) PLANTS[id]();
   twice4(['tag-two']);
   execFileSync('git', ['-C', repo, 'add', '-A']);
+  // (13374e30: a report opened between the two counts was the change's doing)
+  { const hold = (await import('./principles.mjs')).oneStore, g2 = async () => (await counts(repo, { code: CODE, list: only((id) => id === 'G2') })).G2.n;
+    ok('one check reads one copy of the reports', typeof hold === 'function');
+    const live = await g2(), end = hold(), then = await g2(), copy = process.env.TOOLKIT_REPORTS_FILE;
+    appendFileSync(STORE, report('00000003'));
+    ok('a report opened between two counts of one check moves neither', then === live && await g2() === live, `${live}, ${then}`);
+    end();
+    ok('the copy ends with the check, and the next one counts the report', !existsSync(copy) && !process.env.TOOLKIT_REPORTS_FILE && await g2() === live + 1); }
   const second = await counts(repo, { code: CODE, list: only(ofSample) }), after = Object.fromEntries(ids.map((id) => [id, (ofSample(id) ? second : first)[id]]));
   // (more than one: A6's fault asks for a component by its name; E4's and I3's are two suites no step is recorded for;
   // a change J1's fault leaves with no test is followed nowhere either)

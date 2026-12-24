@@ -1,0 +1,7 @@
+{
+ "report": "98104b9d",
+ "at": 1798112890,
+ "test": "tools/claude-hooks/test-economy.mjs",
+ "case": "a full context compacts and carries on: the summary keeps the work in flight, the start after it resumes",
+ "red": "2026-12-24"
+}

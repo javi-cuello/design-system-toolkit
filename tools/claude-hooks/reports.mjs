@@ -78,7 +78,8 @@ export const ROUTES = [
 ];
 export const GENERAL = 'toolkit-general';
 
-export const storePath = () => path.join(stateDir(), 'reports.jsonl');
+// (TOOLKIT_REPORTS_FILE: one check's own copy, so what it counts twice does not move between, principles.mjs oneStore)
+export const storePath = () => process.env.TOOLKIT_REPORTS_FILE || path.join(stateDir(), 'reports.jsonl');
 const git = (dir, args) => { try { return execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return ''; } };
 
 export function events(file = storePath()) {

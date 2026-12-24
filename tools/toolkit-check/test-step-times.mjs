@@ -37,6 +37,25 @@ ok('each step has its last time', JSON.stringify([...got]) === JSON.stringify([[
 ok('a step with one project never timed has none', timed(list, { ...last, 's_p\tone\t/h/one': undefined }).get('s_p') === null);
 ok('no project is named', nameOf(['s_p', 'one', '/h/one']) === 's_p');
 
+// a step over its kept time is run again on both trees, and is this change's only where it is slower here
+{ const { notSlower } = await import('./step-times.mjs');
+  ok('a step can be timed again on two trees', typeof notSlower === 'function');
+  const again = (times, { names = ['s_a'], list = '-\ts_a\n', record = { margin: 1, steps: { s_a: 100 } } } = {}) => { const said = [], ran = [], left = { h: [...times.h], b: [...times.b] };
+    const let_go = notSlower(names, { here: 'h', there: 'b', list, record, tell: (l) => said.push(l), run: (dir, fields) => { ran.push(dir + ':' + fields.join(' ')); return left[dir].shift(); } });
+    return { let_go: let_go.join(), said: said.join('\n'), ran: ran.join() }; };
+  const slowed = again({ h: [500, 480], b: [100, 110] });
+  ok('one slowed here is run on each side twice, in turn, and stays bad', slowed.let_go === '' && slowed.ran === 'h:s_a,b:s_a,b:s_a,h:s_a' && /0\.5 s here, 0\.1 s before/.test(slowed.said), JSON.stringify(slowed));
+  const both = again({ h: [500], b: [450] });
+  ok('one slow on both is let go, and the report to file is said', both.let_go === 's_a' && /Slow on both.*bin\/report open/.test(both.said), JSON.stringify(both));
+  const mended = again({ h: [90], b: [95] });
+  ok('one within its time on both is let go with nothing to file', mended.let_go === 's_a' && !/bin\/report/.test(mended.said), JSON.stringify(mended));
+  ok('one slow turn of the machine is not this change', again({ h: [500, 100], b: [100, 100] }).let_go === 's_a');
+  ok('one that fails here or there stays as it was judged', again({ h: [null], b: [] }).let_go === '' && again({ h: [100], b: [null] }).let_go === '');
+  const six = ['a', 'b', 'c', 'd', 'e', 'f'].map((c) => 's_' + c);
+  ok('many at once are not one step\'s noise: none is run', ((r) => r.let_go === '' && r.ran === '' && /6 steps/.test(r.said))(again({ h: [], b: [] }, { names: six })));
+  ok('one the record lacks, or that needs a frozen copy no land named, is not run', again({ h: [], b: [] }, { names: ['s_z'], list: '-\ts_z\n' }).ran === '' && again({ h: [], b: [] }, { list: '-\ts_a\t<frozen at run>\n' }).ran === '');
+}
+
 const two = keep({ s_a: 1, recent: { s_a: [{ ms: 1, load: 1 }], s_c: [{ ms: 7, load: 1 }] } }, { recent: { s_b: [{ ms: 2, load: 1 }] } }, { recent: { s_b: [{ ms: 2, load: 1 }], s_a: [{ ms: 3, load: 1 }] } }, 'c1', false);
 ok('only the steps this run timed are kept as its own, beside another run\'s', two.s_a === 3 && two.recent.s_a.length === 2 && two.recent.s_c.length === 1 && Object.keys(two.trees).join() === 's_a' && two.trees.s_a[0].at === 'c1', JSON.stringify(two));
 
