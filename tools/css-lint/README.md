@@ -21,6 +21,7 @@ A codebase with no snapshot names its sheets in a file holding only `styles`, re
 | anchor reset | 48 | no component sheet un-underlines its links; the base layer does, once |
 | literal reason | 22 | a literal carries its reason beside it (brace and indented Sass) |
 | literal is a token | 22, 46 | a length equal to a token of the family the design binds there, by the stored specs |
+| hooks are attributes, never classes | 6 | no class written in markup but the two utilities and the generated ones |
 | hidden beats the sheet | 17 | an element a script hides has a `[hidden] { display: none }` the cascade takes over its `display` |
 | icon controls are named | 18 | no empty `aria-label` |
 | no presentational attribute as a variant | 10 | no `align`, `bgcolor`, `border` and kin on any element, no `width` or `height` on a custom one |

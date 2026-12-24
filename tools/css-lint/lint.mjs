@@ -414,6 +414,24 @@ export const unhidden = (classes, sheets) => {
   });
 };
 
+/* Code-standard rule 6: a hook is an attribute, never a class. Named: each class written out in the markup that is neither
+   a utility the rule keeps nor, under class naming, a generated one (`naming.prefix`). A value the source computes is not
+   read: what it holds is not in the text. */
+const UTILITIES = ['visually-hidden', 'honeypot'];
+export const strayClasses = (markup, naming) => {
+  const text = phpless(markup), found = new Map();
+  for (const m of text.matchAll(/\s(?:class|className)=(?:"([^"{]*)"|'([^'{]*)')/g)) {
+    const value = m[1] ?? m[2], from = m.index + m[0].length - 1 - value.length;
+    for (const { 0: c, index } of value.matchAll(/\S+/g)) {
+      const at = from + index; // (masked where the template prints it, so the two texts differ there)
+      if (markup.slice(at, at + c.length) !== c || UTILITIES.includes(c) || (naming.kind === 'class' && c.startsWith(naming.prefix))) continue;
+      const line = markup.slice(0, at).split('\n').length;
+      found.set(line, [...(found.get(line) || []), c]);
+    }
+  }
+  return [...found].map(([line, names]) => `${line}  ${names.join(' ')}`);
+};
+
 /* Code-standard rule 18: an icon-only control has a name; an `aria-label` defaulted to empty is a silent omission. */
 export const emptyLabels = (source) => source.split('\n').flatMap((line, i) => (
   /aria-label\s*=\s*(""|''|\{\s*(""|''|``)\s*\})/.test(line) || /(ariaLabel|['"]aria-label['"])\s*[:=]\s*(""|''|``)/.test(line) ? [i + 1] : []));

@@ -114,8 +114,11 @@ if (S.markup) {
   else gate('hidden beats the sheet', 17, L.unhidden(hiddenOnes, sheets), `${hiddenOnes.length} hidden by the markup`);
   const scripted = [...new Set([...files, ...all.filter((f) => /\.[cm]?[jt]sx?$/.test(f))])].flatMap((f) => L.scriptHides(read(f)).map((n) => `${rel(f)}:${n}`));
   if (sheets && scripted.length) gate("a script's hide beats the sheet", 17, L.hiddenGlobally(sheets) ? L.pastGlobal(sheets).map((s) => `${s} sets a display the global [hidden] rule does not beat`) : null, L.hiddenGlobally(sheets) ? `${scripted.length} set by a script, one global rule` : `no global [hidden] rule, and the source does not say what these hide: ${scripted.join(', ')}`);
+  // code-standard rule 6: with no prefix the generated classes cannot be told from written ones
+  const told = S.naming && (S.naming.kind === 'element' || S.naming.prefix);
+  gate('hooks are attributes, never classes', 6, told ? files.flatMap((f) => L.strayClasses(read(f), S.naming).map((l) => `${rel(f)}:${l}`)) : null, told ? undefined : 'no `naming`, or class naming with no `prefix`');
   gate('icon controls are named', 18, files.flatMap((f) => L.emptyLabels(read(f)).map((n) => `${rel(f)}:${n}`)));
-} else { gate('hidden beats the sheet', 17, null, 'no `markup`'); gate('icon controls are named', 18, null, 'no `markup`'); }
+} else { gate('hidden beats the sheet', 17, null, 'no `markup`'); gate('hooks are attributes, never classes', 6, null, 'no `markup`'); gate('icon controls are named', 18, null, 'no `markup`'); }
 
 // code-standard rules 10 and 21, off the markup and the scripts beside it
 if (S.markup) {

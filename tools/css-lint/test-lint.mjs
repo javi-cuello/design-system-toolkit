@@ -77,6 +77,9 @@ ok('what the design binds is read off the specs: a binding names its family',
   fs.writeFileSync(path.join(repo, 'styles.config.json'), JSON.stringify({ styles: { compiled: 'a.css', markup: ['.'], naming: BEM } }));
   const said = (css) => { fs.writeFileSync(path.join(repo, 'a.css'), css); return spawnSync(process.execPath, [fileURLToPath(new URL('./check.mjs', import.meta.url)), '--config', path.join(repo, 'styles.config.json')], { encoding: 'utf8' }).stdout.split('\n').find((l) => l.includes('hidden beats the sheet')) || ''; };
   const RESET = '@layer reset { [hidden] { display: none } }', PART = '@layer components { .ds-z { display: grid } }', lost = said(`${RESET} ${PART}`), held = said(`${PART} ${RESET}`);
+  fs.writeFileSync(path.join(repo, 'a.tsx'), '<p className="js-open">x</p>\n');
+  const hook = spawnSync(process.execPath, [fileURLToPath(new URL('./check.mjs', import.meta.url)), '--config', path.join(repo, 'styles.config.json')], { encoding: 'utf8' }).stdout;
+  ok('code-standard rule 6: the check fails a class written as a hook', /RED +hooks are attributes, never classes[^\n]*\n +a\.tsx:1  js-open/.test(hook));
   fs.rmSync(repo, { recursive: true, force: true });
   ok('code-standard rule 17: the check fails an element whose display is in a layer after the global [hidden] rule', /^RED/.test(lost) && /^ok/.test(held));
 }
@@ -108,6 +111,11 @@ ok('code-standard rule 17: a line where a script sets `hidden` is read, never on
     !past('@layer components, late;', `@layer late { ${H} }`, `@layer components { ${Z} }`) && past(`@layer late { ${H} }`, `@layer components { ${Z} }`) && past(Z, H));
   ok('code-standard rule 17: a script\'s hide is named where a display beats the global rule, never where its own [hidden] answers',
     JSON.stringify(L.pastGlobal([L.parse(`@layer a { ${H} } @layer b { ${Z} .ds-y { display: flex } .ds-y[hidden] { display: none } }`)])) === '[".ds-z"]' && L.pastGlobal([L.parse(`@layer a { ${SURE} } @layer b { ${Z} }`)]).length === 0);
+}
+{
+  const page = '<p class="visually-hidden">\n<b className="ds-x__y card">\n<i class="honeypot js-open">\n<u className={cx("made")} data-class="z">\n<?php /* */ ?><s class="<?= $c ?> big">';
+  ok('code-standard rule 6: a class that is no utility and no generated one is named; one the source computes is not guessed',
+    JSON.stringify(L.strayClasses(page, BEM)) === '["2  card","3  js-open","5  big"]' && JSON.stringify(L.strayClasses(page, EL)) === '["2  ds-x__y card","3  js-open","5  big"]');
 }
 ok('code-standard rule 18: every spelling of an empty aria-label is named',
   JSON.stringify(L.emptyLabels('aria-label=""\naria-label={\'\'}\n{ ariaLabel = "" }\n"aria-label": \'\'\naria-label="Close"\naria-label={label}')) === '[1,2,3,4]');
