@@ -24,6 +24,7 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 import { GAP, groupLands } from './land-gap.mjs';
+import { answer } from './output.mjs';
 export { GAP };
 const git = (dir, ...a) => spawnSync('git', ['-C', dir, ...a], { encoding: 'utf8', timeout: 5000 }).stdout || '';
 export const historyFile = (main) => path.join(git(main, 'rev-parse', '--path-format=absolute', '--git-common-dir').trim(), 'land-history.jsonl');
@@ -179,7 +180,7 @@ if (isMain) {
   const until = arg('--until', day(Date.now() + 864e5)), since = arg('--since', day(Date.parse(until) - (+arg('--days', 7)) * 864e5));
   if (process.argv.includes('--land-speed')) {
     const s = landSpeed(readHistory(historyFile(HERE)));
-    console.log(process.argv.includes('--json') ? JSON.stringify(s) : speedLine(s));
+    if (process.argv.includes('--json')) await answer(s); else console.log(speedLine(s));
     process.exit(process.argv.includes('--check') && !s.ok ? 1 : 0);
   }
   const r = summary(HERE, since, until);

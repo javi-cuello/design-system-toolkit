@@ -5,7 +5,7 @@ description: Generate a design system's type scale (the published size list, lin
 
 # Type scale
 
-**Version 1.2.7** — history in CHANGELOG.md.
+**Version 1.2.8** — history in CHANGELOG.md.
 
 This skill builds one type scale for a design system: the size list, line heights, weights, tracking, style names and a phone mode. A ratio gives every size a reason, and the rounded list is what gets published. Each text style takes its line height, weight and tracking from its role. The skill asks the project's preferences first, and `scripts/generate.mjs` does the arithmetic. Use it for a type scale, a type ramp, text styles, or the variables behind text styles in Figma.
 

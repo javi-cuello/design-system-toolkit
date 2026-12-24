@@ -1,5 +1,6 @@
 # Changelog — type-scale
 
+- 1.2.8 (2026-12-24): scripts/generate.mjs ends by its exit code where it has questions to ask: an exit straight after the print cut the answer at 64 KB on a pipe.
 - 1.2.7 (2026-12-24): The tuning-flags note is its own paragraph, under the readability limit. No rule changed.
 - 1.2.6 (2026-12-24): *What the script decides* names the tuning flags `--root` and `--content-body`, and script-rules.md says content reads in `Body/lg` only by default (independent review). No rule changed.
 - 1.2.5 (2026-12-22): *Sources* says its rules come from the knowledge base or the toolkit's research guides, which closes the *Open:* line of 1.2.4. No rule changed.

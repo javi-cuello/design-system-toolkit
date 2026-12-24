@@ -392,5 +392,5 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
     const e = found.filter((x) => x.level === "error").length;
     console.log(`${plugins} plugin(s): ${e} error(s), ${found.length - e} warning(s)`);
   }
-  process.exit(found.some((x) => x.level === "error") ? 1 : 0);
+  process.exitCode = found.some((x) => x.level === "error") ? 1 : 0; // (never an exit: it cuts the print on a pipe)
 }

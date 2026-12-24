@@ -412,6 +412,7 @@ test('a gate that throws, or will not load, is told to the session, not swallowe
     try {
       fs.mkdirSync(hooks, { recursive: true });
       for (const f of ['hooks.mjs', 'state-dir.mjs']) fs.copyFileSync(path.join(HERE, f), path.join(hooks, f));
+      fs.cpSync(path.join(HERE, '../shared/output.mjs'), path.join(dir, 'tools/shared/output.mjs'));
       fs.writeFileSync(path.join(hooks, 'gates.mjs'), gates);
       const sid = `throw-${process.pid}-${gates.length}`;
       const go = (mode, pl, env = {}) => spawnSync('node', [path.join(hooks, 'hooks.mjs'), mode], { input: JSON.stringify(pl), encoding: 'utf8', env: { ...process.env, TOOLKIT_VALIDATE: 'off', TOOLKIT_RULES: 'off', TOOLKIT_GATES: '', TOOLKIT_EVAL_COPY: '', ...env } });

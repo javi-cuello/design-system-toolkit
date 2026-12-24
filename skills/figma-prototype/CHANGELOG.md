@@ -1,5 +1,6 @@
 # Changelog — figma-prototype
 
+- 1.8.2 (2026-12-24): scripts/figma-feedback.mjs `kinds` prints its whole answer, one JSON line, before it ends: an exit straight after the print cut it at 64 KB on a pipe.
 - 1.8.1 (2026-12-24): scripts/figma-feedback.mjs takes a figma-claude key that holds a line break or a space as none and says so: sent, the error would have shown it whole.
 - 1.8.0 (2026-12-24): step 0 reads the guidelines each enabled library carries in Figma, below decisions and above the knowledge base; not read is said, never taken for none (report b74459b7). Case P8.
 - 1.7.0 (2026-12-23): scripts/figma-feedback.mjs asks the toolkit's one refusal (draw-target.mjs sendRefusal) before it posts: a comment or a reply into a file a project registers needs `--asked`, who asked for it (toolkit-standard §D 0, principle I).

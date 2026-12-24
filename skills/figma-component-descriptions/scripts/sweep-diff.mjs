@@ -95,5 +95,6 @@ if (process.argv[1] && (() => { try { return realpathSync(process.argv[1]); } ca
     out = against(sweep, json(targetsFile), { internalPrefix: arg('--internal-prefix'), exclude: excludeFile ? json(excludeFile) : [], scope });
   } catch (e) { fail(e.message.replace(/^targets:/, targetsFile + ':').replace(/^exclude:/, excludeFile + ':')); }
   console.log(JSON.stringify(out, null, 2));
-  process.exit(out.missed.length || out.outOfScope.length || (out.unknownScope || []).length ? 1 : 0);
+  // (never process.exit here: it cuts what is printed at 64 KB on a pipe)
+  process.exitCode = (out.missed.length || out.outOfScope.length || (out.unknownScope || []).length) ? 1 : 0;
 }

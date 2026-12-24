@@ -223,5 +223,5 @@ if (process.argv[1] && (() => { try { return realpathSync(process.argv[1]); } ca
   if (tokens && (typeof tokens.collections !== "object" || !tokens.collections)) { console.error(t + " is not a snapshot's tokens (no collections)"); process.exit(1); }
   const out = scales(passC, tokens);
   console.log(JSON.stringify(out, null, 2));
-  if (out.auditWhy) { console.error(t + ": " + out.auditWhy); process.exit(1); }
+  if (out.auditWhy) { console.error(t + ": " + out.auditWhy); process.exitCode = 1; } // (never an exit: it cuts the print on a pipe)
 }

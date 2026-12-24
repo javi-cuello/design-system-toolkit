@@ -29,7 +29,7 @@ bin/closing                                            # what is open across the
 | `readability.mjs` + `readability.json` | Every README and skill reads plainly (§D 22, skill-standard §A clause I). |
 | `readmes.mjs` | Every folder has a README in the agreed shape (§D 22). |
 | `restated.mjs` + `restated.json` | Prose that restates what another file owns agrees with it (§D 22). |
-| `main-guards.mjs` | Every script's "am I being run" guard works through a symlink and on import. |
+| `main-guards.mjs` | Every script's "am I being run" guard works through a symlink and on import, and no script cuts its JSON answer by an exit straight after the print. |
 | `project-names.sh` | The project names the toolkit may never carry, as one regex. |
 | `messages-named.sh` | The commits of a range whose messages name a project. |
 | `trailers-unread.mjs` | The commits of a range with a trailer line git does not read. |

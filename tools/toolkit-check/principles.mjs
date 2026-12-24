@@ -36,6 +36,7 @@ import { createHash } from 'node:crypto';
 import { execFile, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { countRoot, readItems, tally, keyOf } from '../shared/count.mjs';
+import { answer } from '../shared/output.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
 import { lockDir } from '../shared/lock.mjs';
 import { pidAlive, link, mainOf } from '../shared/worktree.mjs';
@@ -302,7 +303,7 @@ if (isMain) {
     const base = baseTree(root, at), clear = () => { if (base) fs.rmSync(base.dir, { recursive: true, force: true }); };
     process.once('SIGTERM', () => { clear(); process.exit(1); }); // its caller's limit
     if (!base) { console.error(at ? `${root} has no commit ${at}` : 'no origin/main here to count from'); process.exit(1); }
-    try { console.log(JSON.stringify(await counts(base.dir, { code: root, list, sha: base.sha, only }), NUMBERS)); } finally { clear(); }
+    try { await answer(await counts(base.dir, { code: root, list, sha: base.sha, only }), NUMBERS); } finally { clear(); }
     process.exit(0);
   }
   if (process.argv.includes('--check')) process.on('exit', oneStore());

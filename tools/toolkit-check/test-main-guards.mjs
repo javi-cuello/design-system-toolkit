@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // node tools/toolkit-check/test-main-guards.mjs — main-guards.mjs finds a guard that compares argv[1] as typed.
 import assert from 'node:assert/strict';
-import { unresolved, throwing } from './main-guards.mjs';
+import { unresolved, throwing, cutShort } from './main-guards.mjs';
 
 let n = 0;
 const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
@@ -23,4 +23,11 @@ ok('a one-line guard that logs is still read; a try around another realpath does
   && throwing("const me = pathToFileURL((() => { try { return realpathSync(process.argv[1]); } catch { return null; } })()).href;").length === 1
   && throwing("if (x === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) main().catch((e) => console.error(e));").length === 0
   && throwing("if (u === (() => { try { return pathToFileURL(fs.realpathSync(process.argv[1])).href; } catch { return null; } })()) {").length === 0);
+const cut = (text) => cutShort(text).join();
+ok('a JSON answer printed and then an exit is found: beside it, past a condition, out of a try, through a name or a write', [
+  'console.log(JSON.stringify(out, null, 2));\nprocess.exit(0);', 'console.log(JSON.stringify(out));\nif (bad) process.exit(1);', 'if (at) {\n  try { process.stdout.write(`${JSON.stringify(x)}\\n`); } finally { clear(); }\n  process.exit(0);\n}',
+  'const text = JSON.stringify(x);\nif (json) console.log(text);\nelse { console.log("none"); }\nprocess.exit(1);', 'const f = () => { console.log(JSON.stringify(x)); process.exit(0); };', 'console.log(json ? JSON.stringify(x) : line(x));\nprocess.exit(1);'].every((t) => cut(t) !== ''));
+ok('one awaited, ended by its exit code, returned after, or whose exit is in another function or branch is not', [
+  'await answer(out);\nprocess.exit(0);', 'console.log(JSON.stringify(out));\nprocess.exitCode = 1;', 'function main() { if (json) { console.log(JSON.stringify(x)); return; }\n  process.exit(1); }',
+  'go().then((v) => console.log(JSON.stringify(v)), (e) => { console.error(e); process.exit(1); });', 'if (json) console.log(JSON.stringify(x)); else process.exit(1);', 'process.stdout.write(JSON.stringify(x), () => process.exit(0));', 'console.log("done");\nprocess.exit(0);', 'for (const r of rows) console.log(`${r.at}: ${JSON.stringify(r.now)}`);\nprocess.exit(1);'].every((t) => cut(t) === ''));
 console.log(`${n}/${n} passed`);

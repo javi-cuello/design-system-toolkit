@@ -35,6 +35,7 @@ import { rulesOf } from './rules.mjs';
 import { namedIn } from './multigrep.mjs';
 import { areas } from '../claude-hooks/standards-read.mjs';
 import { sweep, reapChromes, chromeItems } from './leftovers.mjs';
+import { answer } from '../shared/output.mjs';
 import { readSeen, seenLine, SEEN } from '../shared/machines.mjs';
 // (git that never prompts: quiet-git.cjs, its one owner)
 const { quietEnv } = createRequire(import.meta.url)('../shared/quiet-git.cjs');
@@ -351,7 +352,7 @@ export function ciMain(repo, ask = (args) => execFileSync('gh', args, { cwd: rep
 if ((process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() === fileURLToPath(import.meta.url)) && process.argv.includes('--queue')) {
   const contract = createRequire(import.meta.url)('../snapshot/projects.cjs');
   const repos = [['toolkit', TOOLKIT], ...contract.repos().filter((r) => fs.existsSync(r.dir)).map((r) => [r.name, r.dir])];
-  console.log(JSON.stringify(queue(repos), null, 1));
+  await answer(queue(repos));
   process.exit(0);
 }
 if ((process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() === fileURLToPath(import.meta.url)) && process.argv.includes('--judgement')) {

@@ -1,5 +1,6 @@
 # Changelog — figma-component-descriptions
 
+- 1.30.2 (2026-12-24): scripts/sweep-diff.mjs ends by its exit code, never an exit straight after the print: on a pipe that cut the answer at 64 KB, so a sweep of 3,000 components read as broken JSON.
 - 1.30.1 (2026-12-24): `scripts/sections.mjs`'s usage says what `--file-key` selects and lists `--recipes` in its synopsis (independent review). No rule changed.
 - 1.30.0 (2026-12-23): a boolean on the component's own text or frame names that layer, a part no axis condition selects names up to 5 variants, else their count and a gap, and verify.js knows the layers of siblings that share one text. Generated lines change where a component has either. Case D34.
 - 1.29.1 (2026-12-23): Composition lists every nested component: two instances of one name with different mains are both listed, two components that share a name stay apart, and every unreadable instance is a gap; the report names the gaps too. Case D33.

@@ -42,6 +42,7 @@ import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { stateDir, hasTranscript } from './state-dir.mjs';
+import { answer } from '../shared/output.mjs';
 
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 // the toolkit as a message names it: where this checkout is, never a folder assumed (~ for the home folder)
@@ -198,7 +199,7 @@ if (mode === 'edit' && payload.agent_id && process.env.TOOLKIT_GATES !== 'off' &
       const { logFailure, deadlineAgents } = await import('./events.mjs'), agent = String(payload.agent_id);
       if (!deadlineAgents().has(agent)) logFailure('agent', 'deadline', verdict.hookSpecificOutput?.permissionDecisionReason || verdict.stopReason, { agent, session: payload.session_id || '' });
     } catch { /* unrecorded */ }
-    console.log(JSON.stringify(verdict)); process.exit(0);
+    await answer(verdict); process.exit(0);
   }
 }
 if ((mode === 'edit' && ['SubagentHandback', 'SendMessage'].includes(payload.tool_name)) || mode === 'subagent-stop') {
@@ -212,8 +213,8 @@ if ((mode === 'edit' && ['SubagentHandback', 'SendMessage'].includes(payload.too
     else if (payload.tool_name === 'SubagentHandback') reason = e.reportRefusal(i.message) || await researchOnce(i.message);
     else reason = e.resumeRefusal({ transcript: payload.transcript_path, sessionId: payload.session_id, to: i.to, message: i.message });
   } catch { reason = ''; /* a check that fails never blocks a hand-back */ }
-  if (reason) console.log(JSON.stringify(mode === 'subagent-stop' ? { decision: 'block', reason } : { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }));
-  else if (untimed) { console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: untimed } })); untimedSaid(); }
+  if (reason) await answer(mode === 'subagent-stop' ? { decision: 'block', reason } : { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } });
+  else if (untimed) { await answer({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: untimed } }); untimedSaid(); }
   process.exit(0);
 }
 
@@ -235,7 +236,7 @@ if (mode === 'edit' && ['Read', 'Grep', 'Glob'].includes(payload.tool_name)) {
   if (save) { note = [note, save].filter(Boolean).join('\n\n'); saveSaid(); }
   const { due, unread } = await progressAsk(), progress = due || unread;
   if (progress) { note = [note, progress].filter(Boolean).join('\n\n'); progressSaid('call'); }
-  if (note) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: note } }));
+  if (note) await answer({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: note } });
   untimedSaid();
   process.exit(0);
 }
@@ -315,14 +316,14 @@ if (mode === 'edit') {
   // the progress table due to the person, handed over beside the call (progress.mjs; marked in say)
   const { due, unread } = refused ? {} : await progressAsk(), progress = due || unread;
   if (refused) {
-    console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: refused } }));
+    await answer({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: refused } });
     process.exit(0);
   }
   const seenFile = path.join(os.tmpdir(), `toolkit-rules-${payload.session_id || 'none'}`);
   let seen = new Set();
   try { if (fs.existsSync(seenFile)) seen = new Set(fs.readFileSync(seenFile, 'utf8').split('\n').filter(Boolean)); } catch { /* unreadable: nothing seen */ }
   if (broken && seen.has('gate-broken')) broken = '';
-  const say = (text) => {
+  const say = async (text) => {
     if (broken) { seen.add('gate-broken'); try { fs.writeFileSync(seenFile, [...seen].join('\n')); } catch { /* said again next call */ } }
     if (front) { for (const k of frontKeys) seen.add(k); try { fs.writeFileSync(seenFile, [...seen].join('\n')); } catch { /* said again next call */ } }
     const all = [broken, note, economy, save, progress, front, text].filter(Boolean).join('\n\n');
@@ -330,7 +331,7 @@ if (mode === 'edit') {
     if (progress) progressSaid('call');
     untimedSaid();
     if (economyMark) try { fs.writeFileSync(economyMark, 'bash\n'); } catch { /* said again next call */ }
-    if (all) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: all } }));
+    if (all) await answer({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: all } });
     process.exit(0);
   };
   // a push whose bin/check will wait for the measuring lock says who holds it (tools/shared/lock.mjs)
@@ -342,7 +343,7 @@ if (mode === 'edit') {
       if (h) note = [note, `This push's bin/check waits for the measuring lock, now held by ${describe(h)}.`].filter(Boolean).join('\n');
     } catch { /* said nothing: the check itself says whom it waits for */ }
   }
-  if (process.env.TOOLKIT_RULES === 'off') say('');
+  if (process.env.TOOLKIT_RULES === 'off') await say('');
   const { areas, areaKey, areaTitle, targets, ruleIndex, knowledge, unworktree } = await import('./standards-read.mjs');
   const { calls, opened: shown } = await import('./opened.mjs');
   let repos = process.env.TOOLKIT_EVAL_COPY ? [path.resolve(process.env.TOOLKIT_EVAL_COPY)] : [];
@@ -374,7 +375,7 @@ if (mode === 'edit') {
     for (const a of areas(f, TOOLKIT, repos)) found.set(areaKey(a), a);
     for (const p of knowledge(f, TOOLKIT, repos)) pages.add(p);
   }
-  if (!found.size) say('');
+  if (!found.size) await say('');
   const fresh = [...found].filter(([k]) => !seen.has(k));
   // a page is named once a session, so a later dialog still names dialogs.md
   const read = [...pages].filter((p) => !seen.has(`knowledge:${p}`));
@@ -426,17 +427,17 @@ if (mode === 'edit') {
       des.length ? `Open a design fundamentals page before the first edit of a toolkit interface file, then retry (toolkit-standard §D 21): ${des[0].show}.` : '',
       fac.length ? `This file rests on how Figma or the browser works: look in its facts store for what the change relies on before its first edit, then retry (toolkit-standard §D 14). A mechanic found there is cited (figma-fact:<id>, browser-fact:<id>), never probed again; one probed now goes into the store in the same commit; the commit names them in a Figma-facts: or Browser-facts: trailer, or "none — <why>".\n${fac.map((n) => `  ${n.show}`).join('\n')}` : '',
     ].filter(Boolean);
-    console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: lines.join('\n\n') } }));
+    await answer({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: lines.join('\n\n') } });
     process.exit(0);
   }
-  if (!fresh.length && !read.length) say('');
+  if (!fresh.length && !read.length) await say('');
   for (const [k] of fresh) seen.add(k);
   for (const p of read) seen.add(`knowledge:${p}`);
   fs.writeFileSync(seenFile, [...seen].join('\n'));
   const lists = fresh.map(([, a]) => `${areaTitle(a)}:\n${ruleIndex(TOOLKIT, a).map((t) => `  ${t}`).join('\n')}`).join('\n\n');
   const kb = read.length ? `Interface work (toolkit-standard §D 21): read these knowledge pages before the first line, and name the ones you followed in the commit's "Knowledge:" trailer (checked at push):\n${read.map((p) => `  ${SHOWN}/${p}`).join('\n')}` : '';
   const rules = fresh.length ? `First change in this area this session. These are the rules that govern it (${SHOWN}; open a rule's section when it bears on the change, and revisit the change if one does).\n\n${lists}` : '';
-  say([rules, kb].filter(Boolean).join('\n\n'));
+  await say([rules, kb].filter(Boolean).join('\n\n'));
 }
 
 /* start and prompt: every other copy of this session's name, and any name's stub, goes to the Trash, so one
@@ -471,7 +472,7 @@ if (mode === 'prompt') {
   let room = OPEN_ITEMS_CHARS, cut = lines.length;
   while (cut > 0 && room - lines[cut - 1].length - 1 >= 0) room -= lines[--cut].length + 1;
   if (cut) try { fs.writeFileSync(f, lines.slice(0, cut).join('\n') + '\n'); } catch { /* bin/closing still lists them */ }
-  if (lines.length) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: openItems(lines.slice(cut).concat(cut ? [held(cut)] : [])) } }));
+  if (lines.length) await answer({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: openItems(lines.slice(cut).concat(cut ? [held(cut)] : [])) } });
   process.exit(0);
 }
 
@@ -496,7 +497,7 @@ if (mode === 'brief') {
         const hash = createHash('sha1').update(whole).digest('hex');
         // (an unchanged repeat points back at the plan's brief; with no plan, the meanwhile alone is sent again, never a pointer to a plan that is not there)
         const brief = fs.existsSync(briefMark()) && fs.readFileSync(briefMark(), 'utf8').trim() === hash ? (planned ? g.planBriefAgain(plan) : meanwhile) : whole;
-        console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: brief } }));
+        await answer({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: brief } });
         try { fs.writeFileSync(briefMark(), hash + '\n'); } catch { /* handed over whole again next prompt */ }
       }
     } catch { /* advice only: the plan is still read at the start and a compaction */ }
@@ -523,7 +524,7 @@ if (mode === 'stop') {
       // the kept keys are what end the loop: a block whose keys could not be kept is not made
       if (found) fs.appendFileSync(seenFile, found.keys.join('\n') + '\n');
     } catch { found = null; /* the push gate still reads the same files */ }
-    if (found) { console.log(JSON.stringify({ decision: 'block', reason: found.reason })); process.exit(0); }
+    if (found) { await answer({ decision: 'block', reason: found.reason }); process.exit(0); }
   }
   // a gate that throws is said once (a stop after a block passes), never swallowed as a pass
   let reason;
@@ -535,7 +536,7 @@ if (mode === 'stop') {
     const off = process.env.TOOLKIT_GATES === 'off' || !!process.env.TOOLKIT_EVAL_COPY;
     reason = payload.stop_hook_active || off || !inEcosystem(payload.cwd || process.cwd()) ? null : `The review gate (${SHOWN}/tools/claude-hooks/gates.mjs) failed and did not judge this turn: ${String(e?.message ?? e)}. Fix it, then run the review it would have asked for.`;
   }
-  if (reason) { console.log(JSON.stringify({ decision: 'block', reason })); process.exit(0); }
+  if (reason) { await answer({ decision: 'block', reason }); process.exit(0); }
   // the session's own edits, left uncommitted, are lost to the next session (the user's standing rule: commit each
   // green step at once, unfinished work too, saying what is left). Once a turn; never another session's paths.
   if (!payload.stop_hook_active && process.env.TOOLKIT_GATES !== 'off' && !process.env.TOOLKIT_EVAL_COPY) {
@@ -546,7 +547,7 @@ if (mode === 'stop') {
     } catch { loose = {}; /* unreadable: the closing pass still lists uncommitted work */ }
     const where = Object.entries(loose);
     if (where.length) {
-      console.log(JSON.stringify({ decision: 'block', reason: `Your own edits are uncommitted: a session can end at any turn, and work only in its tree is lost to the next one. Commit them now, only these paths (git -C <repo> commit -- <paths>), unfinished work too with a message saying what is left; in a worktree that is its own branch, landed with bin/land once green:\n${where.map(([r, fs_]) => `  ${r}: ${fs_.join(' ')}`).join('\n')}` }));
+      await answer({ decision: 'block', reason: `Your own edits are uncommitted: a session can end at any turn, and work only in its tree is lost to the next one. Commit them now, only these paths (git -C <repo> commit -- <paths>), unfinished work too with a message saying what is left; in a worktree that is its own branch, landed with bin/land once green:\n${where.map(([r, fs_]) => `  ${r}: ${fs_.join(' ')}`).join('\n')}` });
       process.exit(0);
     }
   }
@@ -585,8 +586,8 @@ async function looseEnds(said = '') {
     found = payload.stop_hook_active ? null : { reason: `The loose-ends stop check (${SHOWN}/tools/claude-hooks/loose-ends.mjs) failed and did not read this turn's last message: ${String(e?.message ?? e).split('\n')[0]}. Fix it, then end again.` };
   }
   // (a probe that did not run is said, never blocked on: the person hears what went unread)
-  if (found) console.log(JSON.stringify({ decision: 'block', reason: [found.reason, note].filter(Boolean).join('\n') }));
-  else if (note) console.log(JSON.stringify({ systemMessage: note }));
+  if (found) await answer({ decision: 'block', reason: [found.reason, note].filter(Boolean).join('\n') });
+  else if (note) await answer({ systemMessage: note });
   return !!found;
 }
 
@@ -602,10 +603,10 @@ if (!inEcosystem(payload.cwd || process.cwd())) process.exit(0);
 // a stop that follows a block keeps nothing the closing pass finds (below), so it is not run inside the hook's 30 s
 // a turn that ends near a compaction saves first, if no tool call asked it (saveAsk): a stop after another gate's
 // block asks here, so that block never skips it; a plain stop asks below, once its items are handed over
-const saveStop = async () => { const save = await saveAsk(); if (save) { saveSaid(); console.log(JSON.stringify({ decision: 'block', reason: save })); process.exit(0); } };
+const saveStop = async () => { const save = await saveAsk(); if (save) { saveSaid(); await answer({ decision: 'block', reason: save }); process.exit(0); } };
 // so does a turn that ends with the progress table due: refused once (progress.mjs ask), its mark kept first, so a mark
 // that cannot be written never refuses twice; the table is then said with the turn's last message, as what could not be read is
-const progressStop = async () => { const { due, unread } = await progressAsk(true); if (due && progressSaid('stop')) { console.log(JSON.stringify({ decision: 'block', reason: due })); process.exit(0); } return due || unread || ''; };
+const progressStop = async () => { const { due, unread } = await progressAsk(true); if (due && progressSaid('stop')) { await answer({ decision: 'block', reason: due }); process.exit(0); } return due || unread || ''; };
 if (mode === 'stop' && payload.stop_hook_active) await saveStop();
 if (mode === 'stop' && payload.stop_hook_active) { await looseEnds(await progressStop()); process.exit(0); }
 // a start records its process's session before anything slow (economy.mjs predecessor): a start cut at its timeout

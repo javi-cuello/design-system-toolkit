@@ -533,7 +533,7 @@ if (process.argv[1] && (() => { try { return realpathSync(process.argv[1]); } ca
     const { options, asTable } = parseArgs(process.argv.slice(2));
     const r = generate(options);
     console.log(asTable ? table(r) : JSON.stringify(r, null, 2));
-    if (r.questions) process.exit(2);
+    if (r.questions) process.exitCode = 2; // (never an exit: it cuts the print on a pipe)
   } catch (e) {
     console.error(`type-scale: ${e.message}`);
     process.exit(1);

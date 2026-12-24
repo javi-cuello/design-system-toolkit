@@ -288,5 +288,5 @@ if (isMain && process.argv[2] === '--live') {
   if (unknown.length) console.error(`not in the stored snapshot: ${unknown.join(', ')}. Take a snapshot first if they are new.`);
   sayLeftOut(Object.values(out));
   console.log(JSON.stringify(out, null, 2));
-  if (missing.length || unknown.length) process.exit(1);
+  if (missing.length || unknown.length) process.exitCode = 1; // (never an exit: it cuts the print on a pipe)
 }

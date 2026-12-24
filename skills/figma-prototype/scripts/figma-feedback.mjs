@@ -43,6 +43,7 @@ import { homedir } from 'node:os';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { sendRefusal } from '../../../tools/component-contract/draw-target.mjs';
+import { answer } from '../../../tools/shared/output.mjs';
 
 const { limited } = createRequire(import.meta.url)('../../../tools/shared/figma-rest.cjs');
 
@@ -97,7 +98,7 @@ if (process.argv[1] && (() => { try { return realpathSync(process.argv[1]); } ca
   const readLog = (f) => (existsSync(f) ? readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
   if (argv[0] === 'kinds') {
     if (!argv[1] || argv.length > 2) { console.error('usage: figma-feedback.mjs kinds <feedback.jsonl>'); process.exit(2); }
-    console.log(JSON.stringify(kinds(readLog(argv[1])), null, 2));
+    await answer(kinds(readLog(argv[1])));
     process.exit(0);
   }
   const log = opt('--log'), area = opt('--area'), routed = opt('--routed'), note = opt('--note'), asked = opt('--asked');

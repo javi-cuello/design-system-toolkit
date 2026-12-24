@@ -1807,5 +1807,5 @@ if (require.main === module && process.argv[2] === 'settings') {
 // No subcommand, or one this file does not know: the usage, never a silent exit 0.
 if (require.main === module && !['homes', 'stores', 'names', 'settings', 'roots'].includes(process.argv[2])) {
   console.error('usage: node tools/snapshot/projects.cjs homes [--judged] | stores [--judged] | roots --public | names | settings <project> [fileKey]');
-  process.exit(2);
+  process.exitCode = 2;
 }
