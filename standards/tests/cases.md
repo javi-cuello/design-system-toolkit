@@ -4,6 +4,8 @@ Cases for the standards themselves, not for any one skill (toolkit-standard §C 
 
 Three scripts live in this directory, all run from the repo root: `check-frontmatter.sh` (clause F), `check.sh` (skills, plugins, markdown shape and each standard's scope line, delegating clause F), and `scan-clause-d.py` (advisory: clause D needs a read). Rules, citations, histories and settings are `tools/toolkit-check/check-standards.mjs`'s, run by `bin/check`.
 
+**Walked: 2026-12-24, for toolkit-standard 2.138.0** — the hunt judged by the change itself: `node --test tools/claude-hooks/test-gates.mjs` 84 passed ("none found" over part of the change lists the files left out; a row said fixed at a line that does not exist, or that nothing changed since, stays open; a report is judged by its id alone).
+
 **Walked: 2026-12-24, for toolkit-standard 2.137.0** — the review's hunt for shortcuts: `node --test tools/claude-hooks/test-gates.mjs` 83 passed (no answer, "none found" with no line, an open row and a report that is not open each hold the push; a row fixed at a touched line or owned by an open report lets it go).
 
 **Walked: 2026-12-24, for toolkit-standard 2.136.0** — a shortcut admitted in words: `node tools/claude-hooks/test-loose-ends.mjs` 81 passed, `node tools/project-check/test-pre-push.mjs` 20 passed (refused in a line, a message and a last message; passed with an open report, a stage or an outside fact in its sentence; saved on a branch, refused on the default one).

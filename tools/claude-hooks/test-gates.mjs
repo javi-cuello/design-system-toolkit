@@ -9,7 +9,7 @@ import { stageOrder, orderWarning, reportState, planTitle, exitCommand, numberin
 import { counter, movesOf, movesOwed, answered, principleList, principleAnswers, hearHunt, huntOwed, judged } from './moves.mjs';
 import { fold } from './reports.mjs';
 import { note, gateCost, gateOf, target, RETRY_MS } from './refusals.mjs';
-import { gatesBench, HERE, TOOLKIT, REPOS, realCount, COUNTS, fakeCounts, dated, ticking, gitIn, touched, realTouched, user, harness, PLAN_TEXT, DONE, call, edit, review, MET, ANSWERS, result, withId, checkResult, at, lines } from './gates-bench.mjs';
+import { gatesBench, HERE, TOOLKIT, REPOS, realCount, COUNTS, fakeCounts, dated, ticking, gitIn, touched, realTouched, fixes, user, harness, PLAN_TEXT, DONE, call, edit, review, MET, ANSWERS, result, withId, checkResult, at, lines } from './gates-bench.mjs';
 
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-gates-')));
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -1846,6 +1846,9 @@ test('push gate: the review hunts for shortcuts nobody admits, and the push wait
   assert.match(open, /left 2 shortcut\(s\) open[^]*\n {2}- bin\/check:3: the test expects the miss[^\n]*\n {2}- bin\/check:4: the limit is raised to 90 s — find what is slow\n/, 'each row, whole');
   hear('Shortcuts: none found, bin/check:1');
   assert.match(push(s, 'g5'), /left 2 shortcut/, 'a later "none found" closes no row');
+  hear('Shortcuts:\n- bin/check:3: fixed, bin/check:5');
+  assert.match(push(s, 'g5b'), /left 2 shortcut/, 'fixed at a line nothing changed since closes nothing');
+  fixes.add('bin/check:5').add('bin/check:6');
   hear('Shortcuts:\n- bin/check:3: fixed, bin/check:5\n- bin/check:4: fixed');
   const one = push(s, 'g6');
   assert.ok(/left 1 shortcut/.test(one) && /raised to 90 s/.test(one) && !/expects the miss/.test(one), `fixed with no line named closes nothing: ${one}`);
@@ -1853,7 +1856,7 @@ test('push gate: the review hunts for shortcuts nobody admits, and the push wait
   assert.match(push(s, 'g7'), /left 1 shortcut/, 'a report that is not open owns nothing');
   hear('Shortcuts:\n1. bin/check:4: fixed at bin/check:6');
   assert.equal(push(s, 'g8'), 'null', 'every row closed');
-  s.clean();
+  fixes.clear(); s.clean();
   // small work is asked nothing
   const small = session([user('fix it'), edit('a.mjs', 5), withId(review(), 'q1'), checkResult('q1', 'No High.')]);
   assert.equal(push(small, 'g9'), 'null');
@@ -1865,6 +1868,33 @@ test('a shortcut row is closed by an open report, opened before the answer or si
   hearHunt(hunt, 'Shortcuts:\n- bin/check:3: a retry over a race — report 1a2b3c4d', TOOLKIT, owner('missing'));
   assert.match(huntOwed(hunt, TOOLKIT, owner('missing')), /left 1 shortcut/);
   assert.equal(huntOwed(hunt, TOOLKIT, owner('open')), '', 'opened since: read again at the push');
+  const gone = { said: false, rows: {} };
+  hearHunt(gone, 'Shortcuts:\n- gone/away.mjs:9: a retry over a race — report 1a2b3c4d', TOOLKIT, owner('open'));
+  assert.equal(huntOwed(gone, TOOLKIT, owner('open')), '', 'its id alone is judged, whatever became of the line');
+});
+
+test('the hunt over a real change: every changed code file read, a row per file:line, a fix the work since touched', () => {
+  const dir = repo(), put = (f, t) => fs.writeFileSync(path.join(dir, f), t), stub = { ...touched };
+  const hunt = () => ({ said: false, rows: {} }), hear = (h, t) => { hearHunt(h, t, dir, { report: () => 'missing' }); return huntOwed(h, dir, { report: () => 'missing' }); };
+  Object.assign(touched, realTouched);
+  try {
+    put('a.mjs', 'one\ntwo\n'); put('b.mjs', 'one\n'); put('README.md', '# r\n');
+    gitIn(dir, 'add', '.'); gitIn(dir, 'commit', '-qm', 'base'); gitIn(dir, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+    put('a.mjs', 'ONE\ntwo\n'); put('b.mjs', 'ONE\n'); put('README.md', '# R\n'); put('new.mjs', 'n\n');
+    const h = hunt(), part = hear(h, 'Shortcuts: none found, a.mjs:1, b.mjs:7');
+    assert.match(part, /in 2 changed code file\(s\)[^]*\n {2}- b\.mjs\n {2}- new\.mjs$/, part);
+    assert.equal(hear(h, `Shortcuts: none found\n- b.mjs:1\n- ${dir}/new.mjs:1`), '', 'two answers cover the change between them');
+    for (const none of ['none.', 'None', '**none**', 'nothing found.']) assert.match(hear(hunt(), `Shortcuts: ${none}`), /answered no "Shortcuts:" line, or named no line/, `${none} opens no row`);
+    assert.match(hear(hunt(), 'Shortcuts:\nNone of the retries is bounded, a.mjs:1 — bound them'), /left 1 shortcut/, 'a row that opens with the word is one');
+    const rows = hunt();
+    assert.match(hear(rows, 'Shortcuts:\na.mjs:1: a guess — read it\n`b.mjs:1`: a sleep\n  too long — wait for the event'), /left 2 shortcut[^]*\n {2}- b\.mjs:1: a sleep too long/, 'a row each with no list mark');
+    const FIXES = 'Shortcuts:\n- a.mjs:1: fixed, nowhere/gone.mjs:99999\n- b.mjs:1: fixed, b.mjs:1';
+    assert.match(hear(rows, FIXES), /left 2 shortcut/, 'nothing changed since');
+    put('b.mjs', 'done\n');
+    assert.match(hear(rows, FIXES), /left 1 shortcut[^]*a\.mjs:1: a guess/, 'the line that fixed it is the one judged');
+    put('new.mjs', 'n\nread\n');
+    assert.equal(hear(rows, 'Shortcuts:\n- a.mjs:1: fixed, new.mjs:2'), '', 'in a file git does not track');
+  } finally { Object.assign(touched, stub); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('a principle\'s answer: only "met" or "not met" opens one, and a report that is not open owns nothing', () => {
@@ -1934,11 +1964,11 @@ test('answers: "nothing" with its reason is one, and a cited line is one the cha
   fs.writeFileSync(path.join(dir, 'a.mjs'), 'one\ntwo\nthree\nfour\n'); fs.writeFileSync(path.join(dir, 'gone.mjs'), 'x\ny\n'); fs.writeFileSync(path.join(dir, 'README.md'), '# r\n');
   g('add', '.'); g('commit', '-qm', 'base'); g('update-ref', 'refs/remotes/origin/main', 'HEAD');
   fs.writeFileSync(path.join(dir, 'a.mjs'), 'one\nTWO\nthree\n'); fs.rmSync(path.join(dir, 'gone.mjs')); g('commit', '-qam', 'change');
-  assert.deepEqual([...realTouched(dir, 'HEAD~1', 'HEAD')].sort(), ['a.mjs:2', 'a.mjs:4', 'gone.mjs:1', 'gone.mjs:2'], 'between two commits');
-  assert.equal(realTouched(dir, 'HEAD', 'HEAD').size, 0, 'an empty range touched nothing');
+  assert.deepEqual([...realTouched.of(dir, 'HEAD~1', 'HEAD')].sort(), ['a.mjs:2', 'a.mjs:4', 'gone.mjs:1', 'gone.mjs:2'], 'between two commits');
+  assert.equal(realTouched.of(dir, 'HEAD', 'HEAD').size, 0, 'an empty range touched nothing');
   fs.writeFileSync(path.join(dir, 'new.mjs'), 'n\n');
   const stub = touched.of, says = (t) => answered(t, [dir]).join();
-  touched.of = realTouched;
+  touched.of = realTouched.of;
   try {
     for (const at of ['a.mjs:2', `${dir}/a.mjs:2`, 'a.mjs:4', 'gone.mjs:1', 'new.mjs:1']) assert.equal(says(`Class: a guess nobody checked, ${at}`), 'Class', `${at}: changed, removed or new`);
     for (const at of ['README.md:1', 'a.mjs:1', 'a.mjs:3', 'a.mjs:22', 'new.mjs:2', 'b/a.mjs:2']) assert.equal(says(`Class: a guess nobody checked, ${at}`), '', `${at}: not of this change`);

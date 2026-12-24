@@ -32,8 +32,11 @@ export const realCount = counter.run, COUNTS = { A1: { n: 4, of: 33 }, C1: { n: 
 export const fakeCounts = () => COUNTS;
 counter.run = fakeCounts;
 // the lines a change touched: here any line the tree has, so an answer can cite a file that stands; the real reader has its own case
-export const touched = movesModule.touched || {}, realTouched = touched.of;
-touched.of = (tree) => ({ has: (ref) => { const [, f, n] = ref.match(/^(.*):(\d+)$/); try { return !f.startsWith('..') && n > 0 && n <= fs.readFileSync(path.join(tree, f), 'utf8').trimEnd().split('\n').length; } catch { return false; } } });
+export const touched = movesModule.touched || {}, realTouched = { ...touched };
+// …and nothing since a review's row was heard but the lines a test puts in `fixes`
+export const fixes = new Set();
+touched.now = () => 'now';
+touched.of = (tree, from) => (from ? fixes : { [Symbol.iterator]: () => [].values(), has: (ref) => { const [, f, n] = ref.match(/^(.*):(\d+)$/); try { return !f.startsWith('..') && n > 0 && n <= fs.readFileSync(path.join(tree, f), 'utf8').trimEnd().split('\n').length; } catch { return false; } } });
 
 // a record dated long ago: a shell call's span is read from disk, and a file another session saves now must not fall in it
 export const dated = (rec) => ({ ...rec, timestamp: '2020-01-01T00:00:00.000Z' });

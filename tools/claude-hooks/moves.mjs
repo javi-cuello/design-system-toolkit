@@ -8,10 +8,11 @@
  * at the push or the close, where a start still missing is counted on the tree the change began from.
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { addedLines } from './loose-ends.mjs';
+import { addedLines, VOCAB } from './loose-ends.mjs';
 import { appetiteMs, dated, pieceOf, keepOnPiece, stageOrder, reportState } from './stages.mjs';
 import { listOf, nowhere } from '../toolkit-check/principles.mjs';
 import { events, fold, heldName, HOLD } from './reports.mjs';
@@ -152,6 +153,16 @@ export const touched = { of(tree, from, to) {
   const diff = (...a) => addedLines(git('diff', '-U0', '--no-color', '--no-ext-diff', '--no-renames', '--src-prefix=b/', '--dst-prefix=b/', ...a, base, ...(from ? [to] : []))).map((l) => `${l.file}:${l.line}`);
   const whole = from ? [] : git('ls-files', '--others', '--exclude-standard', '-z').split('\0').filter(Boolean).flatMap((f) => { try { return fs.readFileSync(path.join(tree, f), 'utf8').replace(/\n$/, '').split('\n').map((_, i) => `${f}:${i + 1}`); } catch { return []; /* gone since */ } });
   return new Set([...diff(), ...diff('-R'), ...whole]);
+},
+/* The tree as it stands, untracked files too, as a git tree `of` can start from or end at; '' where git gives none. */
+now(tree) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'touched-')), env = { ...process.env, GIT_INDEX_FILE: path.join(dir, 'index') };
+  const git = (...a) => spawnSync('git', ['-C', tree, ...a], { encoding: 'utf8', env });
+  try {
+    // (from the tree's own index, whose file times spare git reading every file again)
+    try { fs.copyFileSync(path.resolve(tree, git('rev-parse', '--git-path', 'index').stdout.trim()), env.GIT_INDEX_FILE); } catch { git('read-tree', 'HEAD'); }
+    return git('add', '-A').status === 0 ? git('write-tree').stdout.trim() : '';
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 } };
 // a cited line, its path from the tree's root or whole, that the change touched
 const cites = (ref, trees, read) => trees.some((t) => (read[t] ||= touched.of(t)).has(ref.startsWith(t + path.sep) ? ref.slice(t.length + 1) : ref));
@@ -169,12 +180,13 @@ const asks = (questions) => {
 export const setQuestions = (keys = SET.map(([k]) => k)) => asks(SET.filter(([k]) => keys.includes(k)));
 
 /* The hunt for a shortcut nobody admits (§D 0, §D 10), asked of every repo's full-size review: "none found" beside a line
-   read that the change touched, or a row each. A row is open until an answer opening with its file:line says it is fixed,
-   and at which line, or names the open report that owns it. */
-const huntAsk = () => `${asks([['Shortcuts', /Which shortcut[^?]*\?/]])}\n    Answered "Shortcuts: none found, <each file:line read that the change touched>", or "Shortcuts:" and a row each: "- <file:line>: <the shortcut> — <the proper solution>".`;
-const FIXED = /(?:^|[—–:;,.(]\s*)fixed\b\W*(?:at |in )?[\w.@/-]+:\d/i, ROW = /^\s*(?:[-*]|\d+[.)])\s+/;
+   read in each code file the change touched, or a row each. A row is open until an answer opening with its file:line names
+   the line that fixed it, which the work since the row was heard touched, or the open report that owns it. */
+const huntAsk = () => `${asks([['Shortcuts', /Which shortcut[^?]*\?/]])}\n    Answered "Shortcuts: none found, <a file:line read in each code file the change touched>", or "Shortcuts:" and a row each: "- <file:line>: <the shortcut> — <the proper solution>".`;
+const FIXED = /(?:^|[—–:;,.(]\s*)fixed\b\W*(?:at |in )?([\w.@/-]+:\d+)/i, ROW = /^\s*(?:[-*]|\d+[.)])\s+|^\s*(?=[*`]*[\w.@/-]+:\d)/;
+const NONE_FOUND = /^\W*(?:none|nothing)(?:\s+found\b|\s*(?:[^\w\s]|$))/i, CODE = new RegExp(VOCAB.files.code);
 /* The rows under each "Shortcuts:" of a report, the words on its own line first: to a line that opens another answer, or a
-   blank one no row follows. */
+   blank one no row follows. A row opens at a list mark or at a file:line. */
 function huntRows(text) {
   const answers = [], ends = new RegExp(`^(?:${OPENS}|\\W*[A-Z]\\b[^\\n:]*:\\W*(?:not )?met\\b)`);
   let rows = null;
@@ -184,29 +196,45 @@ function huntRows(text) {
     if (head) answers.push(rows = [head[1]]);
     else if (!rows) return;
     else if (ends.test(l) || (!l.trim() && !ROW.test(lines.slice(i).find((x) => x.trim()) || ''))) rows = null;
-    else if (ROW.test(l)) rows.push(l.replace(ROW, ''));
+    // (the lines read after "none found" are its own, one a line or not)
+    else if (ROW.test(l) && !(rows.length === 1 && NONE_FOUND.test(rows[0]))) rows.push(l.replace(ROW, ''));
     else rows[rows.length - 1] += ` ${l.trim()}`;
   });
   return answers.map((a) => a.map((r) => r.replace(/[*`]/g, '').trim()).filter(Boolean));
 }
-const closedRow = (row, repo, read, owner) => (FIXED.test(row) && row.match(FILE_LINE).some((ref) => cites(ref, [repo], read))) || (/\breport\W+[0-9a-f]{8}\b/i.test(row) && !judged(`not met — ${row}`, { trees: [repo], ...owner }));
-/* A report's hunt heard into `hunt` ({ said, rows: { <file:line>: [<each open row there>] } }); `owner`: a test's own report store. */
+// the report a row names, open: judged by its id alone, whatever became of the lines beside it
+const ownedRow = (row, owner) => [...row.matchAll(/\breport\W+[0-9a-f]{8}\b/gi)].some(([id]) => !judged(`not met — ${id}`, { trees: [], ...owner }));
+/* A report's hunt heard into `hunt` ({ said, read: [<each file it names a touched line of>], unread: [<the changed code
+   files "none found" left out>], rows: { <file:line>: { was: <the tree as the row was heard>, open: [<each open row there>] } } });
+   `owner`: a test's own report store. */
 export function hearHunt(hunt, text, repo, owner) {
-  const read = {};
+  const read = {}, since = {};
+  let now;
+  const fixed = (row, was) => { const ref = row.match(FIXED)?.[1]; return !!(ref && was) && (now ??= touched.now(repo)) !== '' && cites(ref, [repo], { [repo]: since[was] ||= touched.of(repo, was, now) }); };
   for (const rows of huntRows(text)) for (const row of rows) {
-    if (/^\W*none found\b/i.test(row)) { hunt.said ||= (row.match(FILE_LINE) || []).some((ref) => cites(ref, [repo], read)); continue; }
-    const at = (row.match(FILE_LINE) || [row.slice(0, 80)])[0], open = hunt.rows[at] || [];
+    if (NONE_FOUND.test(row)) {
+      const refs = (row.match(FILE_LINE) || []).filter((ref) => cites(ref, [repo], read));
+      const file = (ref) => (ref.startsWith(repo + path.sep) ? ref.slice(repo.length + 1) : ref).replace(/:\d+$/, '');
+      hunt.read = [...new Set([...(hunt.read || []), ...refs.map(file)])];
+      hunt.unread = [...new Set([...(read[repo] ||= touched.of(repo))].map(file))].filter((f) => CODE.test(f) && !hunt.read.includes(f));
+      hunt.said ||= hunt.read.length > 0 && !hunt.unread.length;
+      continue;
+    }
+    const at = (row.match(FILE_LINE) || [row.slice(0, 80)])[0], had = hunt.rows[at];
     hunt.said = true;
-    if (closedRow(row, repo, read, owner)) delete hunt.rows[at];
+    if (ownedRow(row, owner) || fixed(row, had?.was)) delete hunt.rows[at];
     // (an answer that closes nothing is no shortcut of its own beside the row it answers)
-    else if (!open.length || !(open.includes(row) || /^\W*[^\s:]+:\d+\W+(?:fixed|report)\b/i.test(row))) hunt.rows[at] = [...open, row];
+    else if (!had) hunt.rows[at] = { was: now ??= touched.now(repo), open: [row] };
+    else if (!had.open.includes(row) && !/^\W*[^\s:]+:\d+\W+(?:fixed|report)\b/i.test(row)) had.open.push(row);
   }
 }
 /* What the hunt still owes the push, '' for nothing. */
 export function huntOwed(hunt, repo, owner) {
-  const open = Object.values(hunt.rows).flat().filter((row) => !closedRow(row, repo, {}, owner));
-  if (open.length) return `the review of ${repo} left ${open.length} shortcut(s) open (toolkit-standard §D 10):\n${open.map((r) => `  - ${r}`).join('\n')}\nBuild the proper solution of each, or open a report that owns it (${REPORT_HOW}), then ask a reviewer of this batch again (SendMessage), or a fresh one, for a "Shortcuts:" line and a row each: "- <the row's first file:line>: fixed, <file:line that fixed it>" or "- <the row's first file:line>: report <id>"`;
-  return hunt.said ? '' : `the review of ${repo} answered no "Shortcuts:" line, or named no line the change touched (toolkit-standard §D 10). Ask a reviewer of this batch again (SendMessage), or a fresh one, then push:\n${huntAsk()}`;
+  const open = Object.values(hunt.rows).flatMap((r) => r.open).filter((row) => !ownedRow(row, owner));
+  if (open.length) return `the review of ${repo} left ${open.length} shortcut(s) open (toolkit-standard §D 10):\n${open.map((r) => `  - ${r}`).join('\n')}\nBuild the proper solution of each, or open a report that owns it (${REPORT_HOW}), then ask a reviewer of this batch again (SendMessage), or a fresh one, for a "Shortcuts:" line and a row each: "- <the row's first file:line>: fixed, <file:line that fixed it, changed since the row was named>" or "- <the row's first file:line>: report <id>"`;
+  if (hunt.said) return '';
+  const left = hunt.read?.length ? hunt.unread : [];
+  return `the review of ${repo} ${left.length ? `found no shortcut and named no line read in ${left.length} changed code file(s)` : 'answered no "Shortcuts:" line, or named no line the change touched'} (toolkit-standard §D 10). Ask a reviewer of this batch again (SendMessage), or a fresh one${left.length ? `, for "Shortcuts: none found, <a file:line read in each>" or a row each, over these:\n${left.map((f) => `  - ${f}`).join('\n')}` : `, then push:\n${huntAsk()}`}`;
 }
 export const NOTHING = 'in at least three words, or "Replaced: nothing — <why>", the why in three';
 /* What a toolkit push hands its reviewers beside the rules: before, promised and now of each number, and the questions. */

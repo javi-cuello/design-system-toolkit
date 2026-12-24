@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.138.0 (2026-12-24): §D 10: the review's "none found" names a line read in every changed code file, and a row is fixed only at a line changed since it was named.
 - 2.137.0 (2026-12-24): §D 0, §D 10, §D 13: a full-size change's review answers a "Shortcuts:" line, and the push waits for it and for every row it names to be fixed or owned.
 - 2.136.0 (2026-12-24): §D 10: a shortcut a change admits in words ("Known limit:", "Unfinished:", "not ideal") is refused unless its sentence names an owner that resolves or cites the outside fact behind it.
 - 2.135.0 (2026-12-24): §D 28: a long session shows the person its progress table by itself, each hour of work and when an item moves ten points; the hooks hand it over and refuse once a turn that ends without it.
