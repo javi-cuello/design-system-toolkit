@@ -154,11 +154,12 @@ TOOLKIT="$(node -e "console.log(require('./snapshot.config.json').toolkit)")"
   const misnamed = live('lj', '1010', {}, { commitTrailers: { Toolkit: 'none' } });
   const relative = live('ll', '1012', { 'bin/styles': BUILD }, { ...builds(styles), toolkit: '../../toolkit' });
   // a person at work while the build runs (the build does it, in their checkout): a file saved, with a build that passes and
-  // one that fails; a branch switched and committed to. And a commit its hook refuses
+  // one that fails; a branch switched and committed to; a commit on main itself. And a commit its hook refuses
   const theirsAt = (label) => path.join(tmp, 'projects', label);
   const saved = live('lm', '1013', { 'bin/styles': `${BUILD}echo saved > "${theirsAt('lm')}/notes.txt"\n` }, builds(styles));
   const savedRed = live('ln', '1014', { 'bin/styles': `${BUILD}echo saved > "${theirsAt('ln')}/notes.txt"\nexit 1\n` }, builds(styles));
   const switched = live('lo', '1015', { 'bin/styles': `${BUILD}cd "${theirsAt('lo')}"\ngit checkout -q -b feature\necho feature > notes.txt\ngit commit -qam "a feature"\n` }, builds(styles));
+  const during = live('lq', '1018', { 'bin/styles': `${BUILD}cd "${theirsAt('lq')}"\necho committed > notes.txt\ngit commit -qam "a session at work"\n` }, builds(styles));
   const hooked = live('lp', '1016', { 'bin/styles': BUILD }, builds(styles)); hook(hooked, 'commit-msg', 'echo "no such rule" >&2; exit 1');
   // one whose build waits where the test asks it to, for the land killed at the end
   const hold = path.join(tmp, 'hold'), building = path.join(tmp, 'building');
@@ -194,8 +195,10 @@ TOOLKIT="$(node -e "console.log(require('./snapshot.config.json').toolkit)")"
   assert.doesNotMatch(body(behind), /Built:|Knowledge:/);
   // each checkout that could not follow, and the step that settles it: the re-derive is on its remote all the same
   assert.match(r.out, new RegExp(`lb: button re-derived, committed and pushed; its checkout stays where it was \\(.*notes\\.txt.*\\): commit or drop the uncommitted changes, then git -C ${blocked.repo} pull --ff-only origin main`), r.out);
-  assert.match(r.out, new RegExp(`lc: button re-derived, committed and pushed; its checkout stays where it was \\(.*\\): git -C ${diverged.repo} pull --rebase origin main`), r.out);
-  assert.equal(git(diverged.origin, 'show', 'main:notes.txt'), 'notes', 'a session commit is never pushed');
+  // one whose own main holds commits its remote does not, before its build or made during it: nothing is pushed over them
+  assert.match(r.out, new RegExp(`lc: its main holds 1 commit\\(s\\) origin does not: button not re-derived, nothing committed; once its session has pushed them \\(git -C ${diverged.repo} pull --rebase origin main && git -C ${diverged.repo} push origin main\\): node `), r.out);
+  assert.equal(git(diverged.origin, 'log', '-1', '--format=%s', 'main'), 'more.txt from elsewhere', 'nothing pushed over a session commit');
+  assert.match(r.out, new RegExp(`lq: its main holds 1 commit\\(s\\) origin does not: button not re-derived, nothing committed; once its session has pushed them \\(git -C ${during.repo} push origin main\\): node `), r.out);
   assert.match(r.out, new RegExp(`ld: origin could not be fetched \\(.*\\), so what it holds is not known: not re-derived, nothing written: git -C ${gone.repo} fetch origin, then: node `), r.out);
   assert.match(r.out, /lj: snapshot\.config\.json: commitTrailers names "Toolkit", which the land writes itself: not re-derived, nothing written/, r.out);
   assert.match(r.out, new RegExp(`lk: its builds run the toolkit at ${old}, which does not hold [0-9a-f]{10}, landed now \\(git -C ${old} pull --ff-only\\): not re-derived, nothing written; once it is right: node .* && cd ${elder.repo} && bin/styles`), r.out);
@@ -219,7 +222,7 @@ TOOLKIT="$(node -e "console.log(require('./snapshot.config.json').toolkit)")"
   // a commit or a push refused: nothing kept
   assert.match(r.out, /li: the push was refused \(.*not today.*\): button not re-derived, nothing committed; node /, r.out);
   assert.match(r.out, /lp: its commit was refused \(.*no such rule.*\): button not re-derived, nothing committed; node /, r.out);
-  for (const p of [failing, denied, misnamed, elder, relative, hooked, savedRed]) assert.equal(git(p.origin, 'rev-list', '--count', 'main'), '1', `${p.repo}: ${r.out}`);
+  for (const p of [failing, denied, misnamed, elder, relative, hooked, savedRed, during]) assert.equal(git(p.origin, 'rev-list', '--count', 'main'), '1', `${p.repo}: ${r.out}`);
   // a save during the build stays the person's, uncommitted, whether the build passes or fails
   for (const p of [saved, savedRed]) assert.deepEqual({ status: git(p.repo, 'status', '--porcelain'), notes: stateOf(p).files[2] }, { status: 'M notes.txt', notes: 'saved\n' }, r.out);
   assert.deepEqual(files(saved), ['sheet.css', saved.rel]);

@@ -455,7 +455,7 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   const branch = project('p5'), refusing = project('p6'), foreign = project('p7'), posing = project('p8'), specced = project('p9');
   // p1 pushes nothing unless told where: the land names HEAD:main
   git(tracked.repo, 'config', 'push.default', 'nothing');
-  // p7 holds a commit of another session's, not pushed: a push would carry it, so nothing is written there
+  // p7 holds a commit of another session's, not pushed: a push over it would part the two, so nothing is written there
   fs.writeFileSync(path.join(foreign.repo, 'notes.txt'), 'theirs\n'); git(foreign.repo, 'commit', '-qam', 'their work');
   // p8 holds a commit named like a re-derive that touches another file: never taken for one, never pushed by a land
   fs.writeFileSync(path.join(posing.repo, 'notes.txt'), 'posing\n'); git(posing.repo, 'commit', '-qam', 'Contracts re-derived after nothing');
@@ -570,10 +570,10 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   // p6: the push refused: nothing kept, said
   assert.equal(count(refusing), '1'); assert.equal(read(refusing, 'alpha'), was);
   assert.match(r.out, /p6: the push was refused \(.*refused for now.*\): alpha, beta not re-derived, nothing committed; node /, r.out);
-  // p7, p8: a commit of their own, never pushed with it: the re-derive lands on what the remote holds, said
+  // p7, p8: a commit of their own its remote does not hold: nothing is pushed for it, said
   assert.equal(read(foreign, 'alpha'), was); assert.equal(count(foreign), '2');
-  assert.match(r.out, /p7: alpha, beta re-derived, committed and pushed; its checkout stays where it was \(.*\): git -C \S+ pull --rebase origin main/, r.out);
-  assert.equal(git(foreign.origin, 'show', 'main:notes.txt'), 'n', 'their commit is theirs to push');
+  assert.match(r.out, /p7: its main holds 1 commit\(s\) origin does not: alpha, beta not re-derived, nothing committed; once its session has pushed them \(git -C \S+ push origin main\): node /, r.out);
+  for (const p of [foreign, posing]) assert.equal(git(p.origin, 'rev-list', '--count', 'main'), '1', `nothing pushed over their commit: ${r.out}`);
   assert.equal(read(posing, 'alpha'), was);
   assert.equal(git(posing.origin, 'show', 'main:notes.txt'), 'n', r.out);
   // p9: derived from its committed spec, the uncommitted one kept

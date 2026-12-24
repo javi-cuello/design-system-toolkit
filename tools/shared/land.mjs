@@ -726,6 +726,7 @@ async function quickCheck(main, sha) {
    sha to that branch, never forced, never prompting. The checkout that has the branch out then follows by git's own
    fast-forward, or the command that settles it is said. A build, commit or push that fails has changed nothing outside
    the worktree, and is said with the command to run by hand; a worktree a killed land left is swept (sweepTemp).
+   A project whose own branch holds commits its remote does not is said, nothing pushed over them.
    A store the branch does not hold is said, never written; a contract neither derive made is said on its own and left.
    A landing that moves no file the derive reads (check-specs.cjs --inputs) asks no project; every land says a re-derive
    commit still unpushed on a project's own branch, and leaves its push to the person.
@@ -809,6 +810,18 @@ async function rederiveIn(made, dir, base, sha) {
     const clear = () => { inTree('reset', '-q', '--hard', start); inTree('clean', '-q', '-fd'); };
     clear(); // (what another store of the repo, stopped by an error, left there)
     const stop = (why, then = cmd) => { clear(); tell(`${label}: ${why}: ${names} not re-derived, nothing committed; ${then}`); };
+    // the checkout that has the branch out
+    const heldAt = () => git(top, 'worktree', 'list', '--porcelain').split('\n\n').map((x) => x.split('\n')).find((x) => x.includes(`branch refs/heads/${to.branch}`))?.[0].replace(/^worktree /, '');
+    // where that branch holds commits its remote does not, a push would part the two: stop's words, else null
+    const unpushed = () => {
+      const own = `refs/heads/${to.branch}`, count = (range) => { const r = pg(top, 'rev-list', '--count', range); return r.ok ? r.out : 'uncounted'; };
+      const n = to.remote && pg(top, 'rev-parse', '--verify', '-q', own).ok ? count(`${to.tip}..${own}`) : '0';
+      if (n === '0') return null;
+      const held = heldAt(), here = held || top, on = `${to.remote} ${to.branch}`;
+      const pull = count(`${own}..${to.tip}`) === '0' ? '' : `${held ? '' : `git -C ${here} switch ${to.branch} && `}git -C ${here} pull --rebase ${on} && `;
+      return [`its ${to.branch} holds ${n} commit(s) ${to.remote} does not`, `once its session has pushed them (${pull}git -C ${here} push ${on}): ${cmd}`];
+    };
+    if (unpushed()) return stop(...unpushed());
     // (the project's installed packages, copied once a worktree, for its builds and its hooks)
     if (!tree.given) { for (const l of link(mainOf(top), at, null, false, copied)) console.error(`${label}: ${l}`); tree.given = true; }
     const ignored = () => git(at, 'ls-files', '-o', '-i', '--exclude-standard', '--directory').split('\n').filter(Boolean), had = ignored();
@@ -832,12 +845,13 @@ async function rederiveIn(made, dir, base, sha) {
     if (changed.some((f) => path.basename(f) !== 'contract.json') && !own.trailers.some(([k]) => k.toLowerCase() === 'knowledge')) trailers.push(['Knowledge', 'none — built from the contracts by the project\'s own steps, nothing designed']);
     const cm = inTree('commit', '-q', '-m', `${RE_DERIVED}${subject}`, '-m', trailers.map(([k, v]) => `${k}: ${v}`).join('\n'));
     if (!cm.ok) return stop(`its commit was refused (${cm.whole})`);
+    if (unpushed()) return stop(...unpushed()); // (committed while its build ran)
     const now = git(at, 'rev-parse', 'HEAD');
     // (named, never the push default, and never forced)
     const p = to.remote ? run(['git', 'push', '-q', to.remote, `${now}:refs/heads/${to.branch}`], { cwd: at, timeout: 120000, env: quietEnv(at, env) }) : { ok: true };
     if (!p.ok) return stop(`the push was refused (${p.whole})`);
     // the checkout that has the branch out follows only by git's own fast-forward, which refuses over a person's work
-    const held = git(top, 'worktree', 'list', '--porcelain').split('\n\n').map((x) => x.split('\n')).find((x) => x.includes(`branch refs/heads/${to.branch}`))?.[0].replace(/^worktree /, '');
+    const held = heldAt();
     const ff = held ? pg(held, '-c', 'merge.autoStash=false', '-c', 'advice.diverging=false', 'merge', '-q', '--ff-only', now) : to.remote ? { whole: `${to.branch} is not checked out` } : pg(top, 'update-ref', `refs/heads/${to.branch}`, now, start);
     const dirty = held && pg(held, 'status', '--porcelain', '--untracked-files=no').out ? 'commit or drop the uncommitted changes, then ' : '';
     if (!to.remote) { if (ff.ok) tell(`${label}: ${names} re-derived and committed; no remote to push to`); else stop(`${to.branch} could not be moved to it (${ff.whole})`, `${dirty}${cmd}`); return; }
