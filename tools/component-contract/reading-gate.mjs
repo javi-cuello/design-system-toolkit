@@ -57,6 +57,7 @@ import { createHash } from 'node:crypto';
 import { TOOLKIT, codeFiles, codeKey, keyAt, baseOf, closureAt, sameKey, sentence, writeWhole, shapeExcuses, PLACEHOLDER } from './offline-figma.mjs';
 import { acceptedFile, readHeldOut } from './panel.mjs';
 import { worseRows, ROW_KINDS, roundsFile, noFigmaField } from './eval.mjs';
+import { UNPROVEN_KINDS } from './eval-compare.mjs';
 import { same } from './official.mjs';
 import { waiversByFolder } from '../parity/waivers.mjs';
 import { installedChrome } from '../shared/cdp.mjs';
@@ -745,8 +746,9 @@ export function judgeHeld(name, falls, baseHeld = {}, nowHeld = {}, causes = new
   const unexcused = falls.filter((f) => !excusedFall(f)).length, bare = falls.filter((f) => !(moved.get(`${legOf(f.leg)}\0${f.component}`) || []).length).length;
   const kinds = Object.entries(byKind).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
   const lines = [`${name}: held-out: this change moves ${falls.length} accepted reading(s) of held-out components, ${unexcused} not by a cause a Reading-cause trailer names${took ? ` (${took})` : ''}: the rows they moved by, by kind: ${kinds.length ? kinds.map(([k, n]) => `${k} ${n}${causes.has(k) ? ', as the change says' : ''}`).join('; ') : 'none'}${bare ? `; ${bare} moved by no row (a count, a prediction or a reading lost), which no cause excuses` : ''}`];
-  const unnamed = kinds.map(([k]) => k).filter((k) => k !== 'no kind' && !causes.has(k));
+  const unnamed = kinds.map(([k]) => k).filter((k) => k !== 'no kind' && !causes.has(k) && !UNPROVEN_KINDS.includes(k)), unproven = kinds.filter(([k]) => UNPROVEN_KINDS.includes(k));
   if (unexcused && unnamed.length) lines.push(`  the trailer, where each is meant: Reading-cause: ${unnamed.join(', ')}: <why>`);
+  for (const [k, n] of unproven) lines.push(`  ${n} row(s) of ${k}, which names a possibility, no cause: no trailer excuses them`);
   if (byKind['no kind']) lines.push(`  ${byKind['no kind']} row(s) of no kind (eval.mjs ROW_KINDS): a held-out component is measured, never fixed by name, so no trailer excuses them`);
   for (const [k, why] of causes) if (byKind[k]) lines.push(`  ${k}: ${why}`);
   return { unexcused, lines };
@@ -784,7 +786,7 @@ export function shareBar(name, set, leg, now, bases) {
 }
 /* What a change says moves its held-out readings, by mechanism: each `Reading-cause: <kind>[, …]: <why>` trailer of a
    commit since the base, read as git reads trailers. { named: Map(kind → why), refused: [line] }: a kind eval.mjs does not
-   tag (ROW_KINDS), none named, or a why that is empty or a placeholder, excuses nothing and is said. */
+   tag (ROW_KINDS), one that names no cause (UNPROVEN_KINDS), none named, or a why that is empty or a placeholder, excuses nothing and is said. */
 export function causeExcuses(repo, base) {
   const named = new Map(), refused = [];
   let out = '';
@@ -793,6 +795,8 @@ export function causeExcuses(repo, base) {
     const m = /^([^:]+):(.*)$/.exec(v), kinds = m ? m[1].split(',').map((x) => x.trim()).filter(Boolean) : [], why = m ? m[2].trim() : '';
     const unknown = kinds.filter((k) => !Object.hasOwn(ROW_KINDS, k));
     if (!kinds.length || unknown.length) { refused.push(`Reading-cause: ${v} (${kinds.length ? `${unknown.join(', ')}: no kind eval.mjs tags` : 'name each kind'}; the kinds: ${Object.keys(ROW_KINDS).join(', ')})`); continue; }
+    const unproven = kinds.filter((k) => UNPROVEN_KINDS.includes(k));
+    if (unproven.length) { refused.push(`Reading-cause: ${v} (${unproven.join(', ')} names a possibility, no cause: measure what moved the rows)`); continue; }
     if (!why || why.length < 4 || PLACEHOLDER.test(why)) { refused.push(`Reading-cause: ${v} (no why: say why it moves)`); continue; }
     for (const k of kinds) named.set(k, why);
   }

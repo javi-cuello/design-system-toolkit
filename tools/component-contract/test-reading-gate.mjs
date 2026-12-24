@@ -583,6 +583,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   fs.appendFileSync(path.join(repo, 'tools', 'component-contract', 'README.md'), '\nA line.\n'); git('commit', '-qam', 'docs');
   const unrelated = gate();
   ok('an unrelated land: the self legs\' code is its base\'s, so nothing is read and it passes', unrelated.status === 0 && /the self legs' code is its base's/.test(unrelated.stdout) && !fs.existsSync(cache), said(unrelated));
+  { // (report 270148ef: a kind that says itself its cause was never measured)
+    const at = git('rev-parse', 'HEAD').stdout.trim(), heldFile = path.join(home, 'round-trip', 'held-out.json'), row = (x) => ({ at: x, library: 'a', drawn: 'b' }), side = (...r) => JSON.stringify({ self: { rule: r }, second: { rule: r } });
+    fs.writeFileSync(heldFile, JSON.stringify({ components: ['rule'] })); fs.writeFileSync(evalFile, stub(1));
+    git('commit', '-qam', `one row more\n\nReading: ${aliasOf('p')}/box: one more row\nReading-cause: text-width-unmeasured: the texts round`);
+    const r = gate({ TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-unmeasured'), STORE_KINDS: JSON.stringify({ 'b.width': 'text-width-unmeasured' }), ROWS_BASE: side(row('a.color')), ROWS_HEAD: side(row('a.color'), row('b.width')) });
+    ok('a kind that names a possibility and no cause excuses no held-out move', r.status === 1 && /^refused: Reading-cause: text-width-unmeasured: .*names a possibility, no cause/m.test(r.stdout) && !/the trailer, where each is meant: Reading-cause/.test(r.stdout), said(r));
+    fs.rmSync(heldFile); git('reset', '-q', '--hard', at);
+  }
   fs.rmSync(cache, { recursive: true, force: true });
   // (a component page's facts block judges the self legs' accessibility: a block changed, added or taken away moves a
   // reading, and its page is among the files a red gate is blamed on (report 002818f4: a land of a page alone was "no

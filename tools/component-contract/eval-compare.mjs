@@ -542,6 +542,9 @@ export const isSameApartFromGaps = (x, allowed = NAMED_GAPS) => !!x.rows && comp
 const assistedFields = (x) => Object.values(x.assisted || {}).reduce((a, l) => a + l.length, 0);
 const strictCount = (x) => x.rows.length + (x.left || []).length + assistedFields(x) + (x.unsaid || []).length;
 
+/* The kinds below (ROW_KINDS) that name a possibility and no cause: no trailer excuses a move by one. */
+export const UNPROVEN_KINDS = ['text-width-unmeasured'];
+
 /* The kinds a row is tagged with, each from a fact the stored snapshot gives the reader, never from how a row moved: what
    the land's reading gate (reading-gate.mjs) excuses a held-out component's move by, named in a `Reading-cause:` trailer,
    since a held-out component is never named (panel.mjs readHeldOut). */
