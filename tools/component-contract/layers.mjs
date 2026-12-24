@@ -367,6 +367,10 @@ function opening(c, library) {
   return { c: out, opened };
 }
 export const bareProp = (k) => String(k).replace(/#\d+:\d+$/, '');
+/* Whether a key an instance's props are given by (`with`, `withKeys`) is the property a contract calls `figma`: that very
+   key, or its name with Figma's id aside. One of two that share a name is called by its whole key, so its bare name is
+   neither's. The one test of it, every reader's of `with`; one that lets case aside hands both in lower case. */
+export const isProp = (k, figma) => String(k) === figma || bareProp(k) === figma;
 export const spellValue = (v) => kebab(String(v).replace(/^\s*-/, 'minus ').replace(/\+/g, ' plus ').replace(/&/g, ' and '));
 export function valueIds(list) {
   const k = list.map((v) => kebab(v)), count = (arr, x) => arr.filter((y) => y === x).length;

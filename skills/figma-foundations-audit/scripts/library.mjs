@@ -30,6 +30,8 @@ export const RAN_TOKENS = ["tokens-description", "tokens-unused", "tokens-style-
 const TEXT_FIELDS = { fontFamily: "font family", fontWeight: "font weight", fontSize: "font size", lineHeight: "line height", letterSpacing: "letter spacing" };
 const EFFECT_FIELDS = { color: "colour", x: "x offset", y: "y offset", blur: "blur", spread: "spread" };
 
+// a variable Figma did not answer for, which the snapshot records by its id in place of a name (styleBinding, a paint)
+const unnamed = (n) => /^VariableID:/.test(n);
 const list = (xs, n = 8) => (xs.length > n ? `${xs.slice(0, n).join(", ")} and ${xs.length - n} more` : xs.join(", "));
 // `check` says what goes wrong and what it costs (design-standard rule 10);
 // the row's `fix` is that sentence with the names it covers, so the row a
@@ -40,7 +42,8 @@ const finding = (where, rule, subject, sev, bucket, check, names, rec) =>
 /**
  * Every string the component specs hold, the names of the tokens and styles they bind among them: a Map, each name to
  * what its specs record of the variable (`variables`, snapshot plugin 0.135.0: `{ id, key, collectionId }`), null where
- * one records its name alone.
+ * one records its name alone. One Figma did not answer for is recorded by its id in place of a name: that is its record,
+ * with the component that binds it (`at`).
  */
 export function namesUsed(specs) {
   const out = new Map();
@@ -49,13 +52,14 @@ export function namesUsed(specs) {
     const walk = (o) => {
       if (typeof o === "string") names.add(o);
       else if (Array.isArray(o)) o.forEach(walk);
-      else if (o && typeof o === "object") Object.values(o).forEach(walk);
+      // (an id beside a name is that name's record, as in the spec's own table below: no binding of its own)
+      else if (o && typeof o === "object") for (const [k, v] of Object.entries(o)) if (!(k === "id" && typeof o.name === "string") && !(o === spec && k === "variables")) walk(v);
     };
     walk(spec);
     const table = (spec && spec.variables) || {};
     for (const n of names) {
       const at = out.get(n) || out.set(n, []).get(n);
-      for (const r of Object.hasOwn(table, n) ? [].concat(table[n]) : [null]) if (!at.some((x) => (x && x.key) === (r && r.key))) at.push(r);
+      for (const r of Object.hasOwn(table, n) ? [].concat(table[n]) : [unnamed(n) ? { id: n, at: spec.name } : null]) if (!at.some((x) => (x && x.key) === (r && r.key) && (x && x.at) === (r && r.at))) at.push(r);
     }
   }
   return out;
@@ -122,14 +126,16 @@ export function tokenChecks({ tokens, source, used = new Map() }) {
       const one = could.length === 1 || could.every((c) => keyOf(c, n) && keyOf(c, n) === keyOf(could[0], n));
       for (const c of could) mark(c, n, one);
     };
-    const use = (n, record) => {
-      const key = record && (record.key || keyIn(record.id));
+    // (one named by its id is one Figma gave nothing for: with no key to reach it by, that is said)
+    const use = (n, record, who = "the component", where = record && record.at) => {
+      const key = (record && (record.key || keyIn(record.id))) || keyIn(n);
       if (byKey(key)) return;
+      if (unnamed(n)) { gaps.push({ at: where, kind: "token", why: `${who} binds ${n}, which Figma gave no name for, so a token called unused may be the one it binds` }); return; }
       const { home } = record ? partHome(tokens, { ...record, name: n }) : {};
       if (home) mark(home, n, true); else byName(n, key);
     };
-    for (const s of tokens.textStyles || []) for (const b of Object.values(s.bound || {})) use(b.name, b);
-    for (const s of tokens.effects || []) for (const l of s.layers || []) for (const b of Object.values(l.bound || {})) use(b.name, b);
+    for (const s of tokens.textStyles || []) for (const b of Object.values(s.bound || {})) use(b.name, b, "the text style", s.name);
+    for (const s of tokens.effects || []) for (const l of s.layers || []) for (const b of Object.values(l.bound || {})) use(b.name, b, "the effect style", s.name);
     for (const [n, records] of used) for (const r of records) use(n, r);
     // What an icon binds is a use (any source's owns.iconVariables; a store from before 0.154.0 has one name per icon,
     // iconColours): an instance is drawn in them until given another.
@@ -137,11 +143,7 @@ export function tokenChecks({ tokens, source, used = new Map() }) {
     // paths count a glyph's token here, once.
     for (const src of Object.values((tokens._meta || {}).sources || {})) {
       const { iconVariables, iconColours } = src.owns || {};
-      // (one named by its id is one Figma gave nothing for: with no key to reach it by, that is said)
-      if (iconVariables) for (const [icon, vs] of Object.entries(iconVariables)) for (const v of vs) {
-        use(v.name, v);
-        if (v.name === v.id && !keyed.has(keyIn(v.id))) gaps.push({ at: icon, kind: "token", why: `the icon binds ${v.id}, which Figma gave no name for, so a token called unused may be the one it binds` });
-      }
+      if (iconVariables) { for (const [icon, vs] of Object.entries(iconVariables)) for (const v of vs) use(v.name, v, "the icon", icon); }
       else for (const n of Object.values(iconColours || {})) use(n, null);
     }
     for (const [c, n] of queue) for (const [mode, names] of Object.entries(tokens.collections[c].alias || {})) {

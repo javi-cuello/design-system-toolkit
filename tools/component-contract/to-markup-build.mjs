@@ -2,7 +2,7 @@
    Reached through to-markup.mjs only. */
 import { HOUSE, namer, partsOf, pointerWordsOf, pointerWithOf, heldOf, entryOf, boundRoleOf, controlOf, childrenOf, partSeg, copyOf, selectorOf, pseudoClasses, pointerModesOf, turnedParts, scrollBoxes, vectorSvgOf, paragraphed, runCuts, runsUncarried, isDrawing, ownPointerOf, placedPseudo, pointerAt, checkedKey, entryProps, disabledKey } from './to-code.mjs';
 import { roundPaths } from './rules.mjs';
-import { stacked, holdsAt, meets, placedOf, partName, variantDefaults, expand, foreignOpened, swapIn, bareProp } from './layers.mjs';
+import { stacked, holdsAt, meets, placedOf, partName, variantDefaults, expand, foreignOpened, swapIn, isProp } from './layers.mjs';
 import { IDENT } from '../shared/prop-attr.mjs';
 import { takes, clashSaid, VOID } from '../shared/web-names.mjs';
 import { importNames } from '../shared/code-names.mjs';
@@ -594,7 +594,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
     function placedItem(e, copy = null) {
       const placed = placedOf(library, e), theirs = propsOf(placed, library, lang, settings), { left } = argsOf(placed, library, lang, settings);
       const valueOf = (fig, v, w = e.with || {}) => {
-        const x = theirs.find((y) => (y.figmas || [y.p.figma]).includes(bareProp(fig)));
+        const x = theirs.find((y) => (y.figmas || [y.p.figma]).some((f) => isProp(fig, f)));
         // (one it cannot take, unsaidOf's to say: lackOf)
         if (!x || lackOf(placed, fig, v, library, lang, settings, left)) return null;
         if (v === undefined) return [x.name, { lit: undefined }];
@@ -678,7 +678,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
         // (by the key drawn there, else the one given for the prop that drives the layer, by its Figma name)
         // (or every one given the one component, by its key, and so one value: whichever drives the layer, that is it)
         const one = mine.length > 1 && keyOf(mine[0]) && mine.every((g) => keyOf(g) === keyOf(mine[0]) && same(g[1].lit, mine[0][1].lit));
-        const keep = (drawnKey && mine.find((g) => keyOf(g) === drawnKey)) || (byFigma && mine.find((g) => bareProp(figOf.get(g) || '') === bareProp(byFigma))) || (mine.length === 1 || one ? mine[0] : null);
+        const keep = (drawnKey && mine.find((g) => keyOf(g) === drawnKey)) || (byFigma && mine.find((g) => isProp(figOf.get(g) || '', byFigma))) || (mine.length === 1 || one ? mine[0] : null);
         for (const g of mine) if (g !== keep) given.splice(given.indexOf(g), 1);
         // (one drawn there, and a value with no key to hold it to: why, as the walk says it)
         const unkeyedG = drawns.length ? mine.find((g) => !keyOf(g)) : null;

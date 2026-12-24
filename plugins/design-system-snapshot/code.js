@@ -615,7 +615,7 @@ async function anatomyOf(set, shown) {
     const bounds0 = inst.absoluteRenderBounds || inst.absoluteBoundingBox;
     if (!bounds0) return null;
     let origin = { x: bounds0.x, y: bounds0.y, width: bounds0.width, height: bounds0.height };
-    const label = (/** @type {string} */ ref) => bare(ref);
+    const label = (/** @type {string} */ ref) => nameIn(Object.keys(defs), ref);
     /** @type {{ name: string, type: string, x: number, y: number, w: number, h: number, optional?: string, component?: string, count?: number }[]} */
     const parts = [];
     /** @param {SceneNode} node @param {string | undefined} optional */

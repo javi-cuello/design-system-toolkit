@@ -12,7 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { toReact, toElement, toSnippet, toGallery, toParity, toStories, partsOf, propsOf, filesFor, namingFault, partSelector, storyIdOf, storybookOf, BANNER, DOM, unexposed, swapKeysOf, insideOf, glyphKeys, ringKeys, unsaidOf, unsaidIn, requiredIn, givenOf, swappedIn, heldByKey, keysStated, ORIGINS, originsOf } from './to-markup.mjs';
+import { toReact, toElement, toSnippet, toGallery, toParity, toStories, partsOf, propsOf, filesFor, namingFault, partSelector, storyIdOf, storybookOf, BANNER, DOM, unexposed, swapKeysOf, insideOf, glyphKeys, ringKeys, unsaidOf, unsaidIn, requiredIn, givenOf, keyOfSwap, swappedIn, heldByKey, keysStated, ORIGINS, originsOf } from './to-markup.mjs';
 import { elementsOf, argsOf, callerNamesOf, PHP, JS } from './to-markup-props.mjs';
 import * as WHEN from './to-markup-when.mjs';
 import { clashSaid, FRAMEWORK_NAMES, VOID } from '../shared/web-names.mjs';
@@ -2963,6 +2963,11 @@ else {
       JSON.stringify(givenOf(L.Pick, { 'slot {Options}': 'Star' }, L, undefined, undefined, { keys: { 'slot {Options}': 'k-star' } })) === '{"slotOptions":"Star"}'
       && JSON.stringify(givenOf(L.Pick, fig, L, undefined, undefined, { keys: { 'slot {Options}': 'k-grid' } })) === '{}'
       && JSON.stringify(givenOf(L.Pick, fig, L, undefined, undefined, { refuse })) === '{}' && /retake the library at 0\.135\.0/.test(said[0] || '') && /retake/.test(thrown || ''), JSON.stringify([said, thrown])); }
+  // (two of the placed one's properties of one name, each under Figma's key: a value and a swap's key reach the one they name)
+  { const two = { component: 'Two', figma: { key: 'k-two' }, props: { label: { type: 'string', figma: 'Label#5:1' }, label_2: { type: 'string', figma: 'Label#5:2' } }, anatomy: { root: { kind: 'container' }, a: { kind: 'text', parent: 'root', content: '{label}' }, b: { kind: 'text', parent: 'root', content: '{label_2}' } }, variants: [] }, said = [];
+    const by = (w) => givenOf(two, w, { Two: two }, undefined, undefined, { refuse: (why, l) => said.push(l.kind) });
+    const got = [by({ 'Label#5:1': 'Hi', 'Label#5:2': 'Yo' }), by({ 'Label#5:2': 'Yo' }), by({ Label: 'Hi' }), said, keyOfSwap({ 'Icon#5:1': 'k1', 'Icon#5:2': 'k2' }, 'Icon#5:2'), keyOfSwap({ Icon: 'k3' }, 'Icon#5:2')];
+    ok('givenOf: of two properties of one name each value reaches the one its key names, and one under the bare name is said to reach none', JSON.stringify(got) === JSON.stringify([{ label: 'Hi', label_2: 'Yo' }, { label_2: 'Yo' }, {}, ['no-such-prop'], 'k2', 'k3']), JSON.stringify(got)); }
   // (review, NG-e: a key beats a name two pages share; a variant's keys are its own, never one prop's taken from the base)
   { const root = { kind: 'container' }, comp = (name, key) => ({ component: name, figma: { key }, props: {}, anatomy: { root, t: { kind: 'text', parent: 'root', content: 'i' } }, variants: [] });
     const icons = comp('Icons/search', 'k-icons'), forms = comp('Forms/search', 'k-forms'), slotS = { component: 'Slot', figma: { key: 'k-slot' }, props: {}, anatomy: { root }, variants: [] };

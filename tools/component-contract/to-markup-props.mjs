@@ -5,7 +5,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { partsOf, controlOf, boundRoleOf, unsaidSettings, HOUSE, entryOf, disabledKey, busyIn, settingsOfContract, pseudoClasses, combinations, pointerAt, isDrawing, MARKUP_BANNER as BANNER } from './to-code.mjs';
 import { typeOfValue, PARAGRAPH_BREAK } from './rules.mjs';
-import { openForeign, camel, placedOf, partName, swapIn, bareProp, argId, expand, swapsOf, variantDefaults, everyLayer, booleanRoles, ownLayerId, slotLayerName } from './layers.mjs';
+import { openForeign, camel, placedOf, partName, swapIn, bareProp, isProp, argId, expand, swapsOf, variantDefaults, everyLayer, booleanRoles, ownLayerId, slotLayerName } from './layers.mjs';
 import { IDENT } from '../shared/prop-attr.mjs';
 import { optionName, takes, isElement, VOID } from '../shared/web-names.mjs';
 import { htmlContent, kindNames } from './html-content.mjs';
@@ -715,7 +715,7 @@ export const codeValueOf = (x, v) => { const i = (x.p.figmaValues || []).findInd
    One owner for every way a value reaches one: unsaidOf says it of this component's own, givenOf of one inside. */
 export function lackOf(placed, fig, v, library = {}, lang = JS, settings = HOUSE, unpassed = null) {
   if (v === undefined || v === null) return null;
-  const name = bareProp(fig), hit = Object.entries(placed.props || {}).find(([, p]) => p.figma === name), given = `${placed.component}'s ${name}, given ${str(v)} here`, at = `${placed.component} draws at its default there; frontend-build's to draw`;
+  const hit = Object.entries(placed.props || {}).find(([, p]) => isProp(fig, p.figma)), name = hit ? hit[1].figma : bareProp(fig), given = `${placed.component}'s ${name}, given ${str(v)} here`, at = `${placed.component} draws at its default there; frontend-build's to draw`;
   if (!hit) return { at: name, kind: 'no-such-prop', why: `${given}: ${placed.component} has no prop of that name, so it is not passed and ${at}` };
   const [key, p] = hit;
   if (!IDENT.test(key)) return { at: key, kind: 'unusable-name', why: `${given}: its code name, ${str(key)}, is no name code can use, so it is not passed and ${at}` };
@@ -735,7 +735,7 @@ export function givenOf(placed, w, library = {}, lang = JS, settings = HOUSE, { 
     const lack = lackOf(placed, fig, v, library, lang, settings, left);
     if (lack) { if (refuse) refuse(lack.why, lack); else throw new Error(lack.why); continue; }
     // (by its Figma name as the design spells it, the property id Figma appends aside; never in another case, no-guess row 81)
-    const x = theirs.find((y) => (y.figmas || [y.p.figma]).some((f) => f && f === bareProp(fig)));
+    const x = theirs.find((y) => (y.figmas || [y.p.figma]).some((f) => isProp(fig, f)));
     // (a swap that takes content, given a drawing by name, not a component of the library's this holder passes as its
     // own instance (placedItem): that name, which the placed one draws as its mark, swapOf's `swapped`)
     // (by its key: one of the library's, not a drawing alone, is placedItem's; no key recorded, neither, said)

@@ -20,7 +20,7 @@
  * runs its code.js.
  * Not followed: a path known only at run time (--unread lists those imports), and TypeScript's type-only exports.
  * What a module copied into a script hands the `module` declared beside it is the copy's, and no export of the script's.
- * counts less (2026-12-23, H4): the names of a module copied into a script were read as the script's own exports, six in Audit lite's bundle, where nothing could ever import them.
+ * counts less (2026-12-24, H4): the names of a module copied into a script were read as the script's own exports, seven in Audit lite's bundle, where nothing could ever import them.
  */
 import fs from 'node:fs';
 import path from 'node:path';

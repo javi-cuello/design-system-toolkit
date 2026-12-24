@@ -2,7 +2,7 @@
    Reached through to-markup.mjs only. */
 import { declarations, borderBox } from './css.mjs';
 import { HOUSE, isDrawing, partSeg, vectorSvgOf, namesFor, wordsOf as sheetWords, tokenNames, markupOrder, combinations, condition, entryOf, stepOf, lackedInside } from './to-code.mjs';
-import { meets, bareProp, foreignOpened, partName, camel, placedOf, expand, variantDefaults, everyLayer, stacked } from './layers.mjs';
+import { meets, bareProp, isProp, foreignOpened, partName, camel, placedOf, expand, variantDefaults, everyLayer, stacked } from './layers.mjs';
 import { TRUE, FALSE, EVERYWHERE, is, not, all, any, simplified } from './to-markup-when.mjs';
 import { JS, keyIndex, placedAs, placedMatch, atProps, propsOf, givenOf, MODES, swapKeysOf, isSelf, at, ownIconOf, pointerWords, unreadMark, ICONS } from './to-markup-props.mjs';
 
@@ -43,7 +43,7 @@ export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), 
     if (!(into || {})[sid] || !Lm) return false;
     // (the prop the layer names at the instance's props, swappedBy, as placedAs reads it; else the one that swaps it)
     const sw = (y) => !!y && y.type === 'instance' && (y.swaps || []).includes(sid), by = (atProps(m, e.with)[sid] || {}).swappedBy;
-    const q = (by && sw((m.props || {})[by]) ? m.props[by] : null) || Object.values(m.props || {}).find(sw), w = q && Object.entries(e.with || {}).find(([k]) => low(bareProp(k)) === low(q.figma));
+    const q = (by && sw((m.props || {})[by]) ? m.props[by] : null) || Object.values(m.props || {}).find(sw), w = q && Object.entries(e.with || {}).find(([k]) => isProp(low(k), low(q.figma)));
     if (!!w && low(Lm.component) !== low(w[1])) return true;
     // (and one that is a component, not a drawing alone, in place of the placed one's own: its markup draws no component
     // from the value (givenOf passes it only as the holder's own instance, placedItem, which an instance placed inside
@@ -162,7 +162,7 @@ export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), 
   // swaps, so a reading names it from the code. Found by stated keys only: the prop's own swap target, and the one layer
   // under that target's parent whose component is the value the holder gives the prop; none or several, nothing said
   for (const q of Object.values(m.props || {})) {
-    const low = (x) => String(x).toLowerCase(), v = q.type === 'instance' && Object.entries(e.with || {}).find(([k]) => low(bareProp(k)) === low(q.figma));
+    const low = (x) => String(x).toLowerCase(), v = q.type === 'instance' && Object.entries(e.with || {}).find(([k]) => isProp(low(k), low(q.figma)));
     if (!v || typeof v[1] !== 'string') continue;
     for (const t of q.swaps || []) {
       const mk = Object.keys(M).find((k) => (back[k] || k) === t), X = mk && M[mk];
@@ -322,10 +322,11 @@ function addedOf(a, id, mainOf, { library, lang, settings, refuse = null, lack =
    it is never matched by name. `keyOfSwap`, the key a layer of an instance records for its prop `fig` (a variant's own
    over the base's), else undefined; `heldByKey`, the library's one component of that key (derive's keyIndex); UNKEYED, why one with no key is
    refused. */
-export const keyOfSwap = (keys, fig) => (keys && typeof keys === 'object' && typeof keys[bareProp(fig)] === 'string' ? keys[bareProp(fig)] : undefined);
+const swapAt = (keys, fig) => (!keys || typeof keys !== 'object' ? undefined : fig in keys ? keys[fig] : keys[bareProp(fig)]);
+export const keyOfSwap = (keys, fig) => { const key = swapAt(keys, fig); return typeof key === 'string' ? key : undefined; };
 // (why one has none: the walk recorded the swap with no published key, a local component (derive's withKeys null), or
 // recorded no key at all, a walk before 0.135.0)
-export const unkeyedWhy = (keys, fig) => (keys && typeof keys === 'object' && keys[bareProp(fig)] === null ? LOCAL : UNKEYED);
+export const unkeyedWhy = (keys, fig) => (swapAt(keys, fig) === null ? LOCAL : UNKEYED);
 // (the keys part `id` of `c` has at a variant: its own where the variant states them, a whole object or null, else those
 // its combination draws, for derive states a key only where it changes: a compact focused one restates the swap's name
 // and leaves the key focus gave it, and the base's there named the resting placeholder. Never one prop's from elsewhere

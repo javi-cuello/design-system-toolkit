@@ -1,7 +1,7 @@
 /* What from-code.mjs reads of a placed part: who wrote its styles, what it holds, its joined properties, its padding and
    the component it stands for. Reached through from-code.mjs only. */
 import { createRequire } from 'node:module';
-import { setValue, bareProp, swapsOf, swapIn, everyLayer } from './layers.mjs';
+import { setValue, isProp, swapsOf, swapIn, everyLayer } from './layers.mjs';
 import { glyphOnly } from './rules.mjs';
 import { byCodePoint } from '../shared/output.mjs';
 import { variantDefaults, expand } from './from-code-boxes.mjs';
@@ -244,7 +244,7 @@ export function propSwapped(design, id, mainOf = null) {
     if (!fe || fe.kind !== 'instance' || !fe.key || Object.values(all).filter((x) => x && x.parent === fe.parent && x.key === fe.key).length !== 1) return false;
     return hs.some((h) => Object.values(m.props || {}).some((p) => {
       if (!p || p.type !== 'instance') return false;
-      const k = Object.keys(h.withKeys || {}).find((x) => low(bareProp(x)) === low(p.figma));
+      const k = Object.keys(h.withKeys || {}).find((x) => isProp(low(x), low(p.figma)));
       return k != null && h.withKeys[k] === fe.key && (p.swaps || []).some((t) => { const x = el(m, t); return !!x && up(x) === relUp; });
     }));
   }
@@ -695,7 +695,7 @@ export function keyInstances(anatomy, fromCode, fromLibrary, A) {
    a copy is as assisted as what it copies. Tested by test-from-code.mjs. */
 export const swapReading = (mainOf, names, fromCode, fromLibrary, A) => ({
   swapsAt: (e, f) => {
-    const m = e && mainOf(e.component, e.key), p = m && Object.values(m.props || {}).find((x) => x.type === 'instance' && x.figma === bareProp(f));
+    const m = e && mainOf(e.component, e.key), p = m && Object.values(m.props || {}).find((x) => x.type === 'instance' && isProp(f, x.figma));
     return p ? (p.swaps || []).map((sp) => (sp.includes('/') ? sp.slice(0, sp.lastIndexOf('/')) : '')) : null;
   },
   fixedPart: (e, rel) => {

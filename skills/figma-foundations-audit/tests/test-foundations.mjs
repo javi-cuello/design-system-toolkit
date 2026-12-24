@@ -784,6 +784,11 @@ expect("and checkFacts reads the adapter's facts unchanged",
   const bare = (id) => [glyph("plus", 16, { name: id, id })];
   expect("an icon variable Figma gave no name for is reached by the key its id holds", liveOn([ink(1), text], bare("VariableID:2-ink/2:9")), [[], undefined]);
   expect("…and one whose id holds no key is said, since a token called unused may be it", liveOn([ink(1), text], bare("VariableID:2:9")), [["New"], { gaps: [{ at: "plus", kind: "token", why: "the icon binds VariableID:2:9, which Figma gave no name for, so a token called unused may be the one it binds" }], assisted: {} }]);
+  const binds = (...ids) => namesUsed([{ name: "Card", fills: ["text", ...ids], shadow: { name: "text", id: "VariableID:3:9" }, variables: { text } }]);
+  expect("a stored component binding a variable Figma gave no name for reaches it by the key its id holds", read(store({}), binds("VariableID:1-ink/1:9")), [["New: ink."], undefined]);
+  expect("…and one whose id holds no key the library knows is said, by the component that binds it", read(store({}), binds("VariableID:2:9"))[1], { gaps: [{ at: "Card", kind: "token", why: "the component binds VariableID:2:9, which Figma gave no name for, so a token called unused may be the one it binds" }], assisted: {} });
+  const styled = (name) => read(store({}, { textStyles: [{ name: "Body", bound: { fontSize: { collection: null, name } } }] }), namesUsed([{ name: "Card", fills: ["text"], variables: { text } }]));
+  expect("a style binding a variable Figma gave no name for reaches it by its key, or is said", [styled("VariableID:1-ink/1:9"), styled("VariableID:2:9")[1].gaps.map((g) => `${g.at}: ${g.why.slice(0, 36)}`)], [[["New: ink."], undefined], ["Body: the text style binds VariableID:2:9,"]]);
   const shared = store({ alias: { V: { text: "ink" } }, aliasTo: { V: { text: { id: "VariableID:2-ink/2:9" } } } }); shared.collections.Old.keys.ink = "2-ink";
   expect("an alias to a published variable that two collections hold under one key is used in both, with nothing kept by its name", read(shared), [[], undefined]);
   const older = store({}); older._meta.sources.T.owns.iconColours = { plus: "ink" };

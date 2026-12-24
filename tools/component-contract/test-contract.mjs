@@ -797,6 +797,9 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   ok('two properties of one name in a set are two props, numbered as any two of one id, each with its own default and layer',
     Object.entries(c.props).map(([k, p]) => `${k} ${p.figma} ${p.default} ${p.shows || ''}`).join() === 'label Label#5:1 One ,label_2 Label#5:2 Two ,showOn On#5:3 true title,showOn_2 On#5:4 true note'
     && c.anatomy.title.content === '{label}' && c.anatomy.note.content === '{label_2}', JSON.stringify([c.props, c.anatomy]));
+  const { propsAt } = require('./derive.cjs'), at = (w) => { const v = propsAt(c, w); return [v.label, v.label_2, v.showOn, v.showOn_2]; };
+  ok('an instance giving one of two properties of one name by its key gives that one alone, and by the bare name neither',
+    JSON.stringify([at({ 'Label#5:2': 'Yo', 'On#5:3': false }), at({ Label: 'Yo' })]) === JSON.stringify([[null, 'Yo', false, true], [null, null, true, true]]), JSON.stringify([at({ 'Label#5:2': 'Yo', 'On#5:3': false }), at({ Label: 'Yo' })]));
 }
 {
   // a slot inside a placed instance is that instance's component's property: the host names no placeholder for it (it has
@@ -1100,7 +1103,9 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     ok('derive finds the key of the component each swap puts in, by the instance below it of that last name, for the swaps its main types alone, for the drawing; never in the contract',
       JSON.stringify(one.swapKeys) === JSON.stringify({ btn: { Icon: { settings: 'k2' } } })
       && JSON.stringify(two.swapKeys) === JSON.stringify({ btn: { Icon: { settings: null } } }) && JSON.stringify(none.swapKeys) === '{}' && JSON.stringify(stranger.swapKeys) === '{}'
-      && JSON.stringify(one.c) === JSON.stringify(derive(bar([icon('k2')]), ['Button'], { mains: held })), JSON.stringify([one.swapKeys, two.swapKeys, none.swapKeys, stranger.swapKeys])); }
+      && JSON.stringify(one.c) === JSON.stringify(derive(bar([icon('k2')]), ['Button'], { mains: held })), JSON.stringify([one.swapKeys, two.swapKeys, none.swapKeys, stranger.swapKeys]));
+    const twin = keysOf(bar([icon('k2')]), (name) => (name === 'Button' ? { ...button, props: { icon: { type: 'instance', figma: 'Icon#1:0' }, icon_2: { type: 'instance', figma: 'Icon#1:1' } } } : null));
+    ok('a value given by the bare name of two swaps keys neither', JSON.stringify(twin.swapKeys) === '{}', JSON.stringify(twin.swapKeys)); }
   // (the walk's own record of each swap, snapshot 0.135.0 `swaps`: by the set's key where the swapped-in one is a variant,
   // as an instance's own `key` is its set's; one Figma found by its id alone, a local component, keys nothing; no-guess row 81)
   { const spec = { name: 'Bar', id: '9:12', props: {}, variants: [{ name: 'Bar', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [{ name: 'Btn', type: 'INSTANCE', instanceOf: 'Button', instanceOfKey: 'kb', props: { Icon: 'settings', Badge: 'dot', Local: 'mine' }, swaps: { Icon: { id: '1:2', key: 'kv', setKey: 'ks', variant: 'Size=20' }, Badge: { id: '1:3', key: 'kd' }, Local: { id: '1:4' } }, layout: 'HORIZONTAL', sizing: 'HUG/HUG', children: [] }] }] };
