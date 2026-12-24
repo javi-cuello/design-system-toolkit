@@ -538,6 +538,28 @@ function stopTrain(main, branch) {
 /* bin/check --quick --no-fix on a commit merged with origin/main (a step fixed on main since it branched does not refuse
    it), through check-cache (a tree checked before answers at once): its exit code, its output, and the steps its closing
    summary names as failed. A commit that does not merge is refused here, as the replay would. */
+/* The steps only the full check runs that need no browser and no folder kept to the lock's holder, and are no suite: each
+   project's stored contracts, the offline drawing, the phase record. Read off bin/check's own list, so a new one comes in
+   by itself, and judged over reference copies frozen for this alone (ownSuites removes them); a change of documents alone
+   moves none of them (reports abca0e37, 127efed0: they were said 25 minutes into the full check, the lock held). */
+const early = (l) => { const [tag, fn] = l.split('\t'); return /(?:^|,)(?:project|home):/.test(tag) && !/chrome|lockdir/.test(tag) && fn !== 's_suite'; };
+const listOf = (dir) => spawnSync('sh', [path.join(dir, 'bin', 'check'), '--list'], { cwd: dir, encoding: 'utf8' });
+// (such a step named as the check prints it: its arguments hold the frozen folder's path, another at every land)
+const titleOf = (s, out) => (!s.startsWith('s_suite\t') && /^\s*(\S.*?)\s+FAIL\b/m.exec(out)?.[1]) || stepName(s);
+function earlySteps(dir, onto, files, listed) {
+  if (files.every((f) => f.endsWith('.md')) || !listed.split('\n').some(early)) return [];
+  if (!judgeIn(dir, onto)) return []; // (said there; the full check judges them)
+  const l = listOf(dir);
+  if (l.status === 0) return l.stdout.split('\n').filter(early).map((s) => s.slice(s.indexOf('\t') + 1));
+  say('the project steps were not run before the queue: bin/check --list failed over the frozen copies; the full check runs them');
+  return [];
+}
+/* The frozen root is one judging's: never left to a later step or an in-process caller's own bin/check, and removed, with
+   any a freeze stopped past its budget left. */
+function unfreeze() {
+  delete process.env.TOOLKIT_JUDGED_ROOT; delete process.env.TOOLKIT_FREEZE_RAN_OVER;
+  try { createRequire(import.meta.url)('./trial.cjs').release(process.pid); } catch (e) { say(`a frozen folder could not be removed (${e.message.split('\n')[0]}): the next freeze's sweep takes it, the lock is released as ever`); }
+}
 /* After a green --quick, the branch's own suites: those under the folders it changes, untagged (no browser, home or
    project: they share nothing with a check under the lock or each other), at most OWN, outside the lock as --quick runs.
    A red one is told now, never after a batch's full check (2026-12-03: every red batch that day came from a suite
@@ -553,7 +575,7 @@ const UNTIMED_MS = 10000; // (what a suite no check has timed yet counts for)
 async function ownSuites(dir, onto) {
   // (a moved file by both its paths: a reader may still name the old one)
   const files = tryGit(dir, 'diff', '--name-only', '--no-renames', onto, 'HEAD').out.split('\n').filter(Boolean);
-  const listed = spawnSync('sh', [path.join(dir, 'bin', 'check'), '--list'], { cwd: dir, encoding: 'utf8' });
+  const listed = listOf(dir);
   if (listed.status !== 0) { say(`the branch's own suites were not run: bin/check --list failed (${String(listed.stderr || listed.status).trim().split('\n').pop()})`); return null; }
   // the suites it changes, then those named for a file it changes (test-land for land.mjs), then the rest of its folders
   const rank = (s) => { const t = s.split('\t')[1]; return files.includes(t) ? 0 : files.some((f) => path.basename(t).replace(/^test-/, '').replace(/\.[^.]+$/, '') === path.basename(f).replace(/\.[^.]+$/, '')) ? 1 : 2; };
@@ -567,15 +589,16 @@ async function ownSuites(dir, onto) {
   let left = DEPENDENT_MS;
   const near = reading.filter((s) => ms(s) <= left && ((left -= ms(s)), true));
   if (reading.length) say(`${near.length} of the ${reading.length} other suites that read a changed file run now, nearest first; the full check runs the rest`);
-  // (a few at once: they share nothing; bin/check declares each untagged)
-  const suites = [...mine, ...near], got = [];
+  // (a few at once: they share nothing; bin/check declares each untagged. The project steps one after another, as some share a project)
+  const steps = earlySteps(dir, onto, files, listed.stdout), suites = [...mine, ...near, ...steps], got = [], own = suites.length - steps.length;
   let next = 0;
-  await Promise.all(Array.from({ length: AT_ONCE }, async () => { while (next < suites.length) { const i = next++; got[i] = await stepAgain(dir, suites[i]); } }));
+  await Promise.all([...Array.from({ length: AT_ONCE }, async () => { while (next < own) { const i = next++; got[i] = await stepAgain(dir, suites[i]); } }),
+    (async () => { for (let i = own; i < suites.length; i++) got[i] = await stepAgain(dir, suites[i]); })()]);
   // (a red one run once more alone: with others beside it, a tight wait can miss on load)
   const red = [];
-  for (const [i, s] of suites.entries()) if (got[i].late) red.push({ s, ...got[i] }); else if (!got[i].ok) { const again = await stepAgain(dir, s); if (again.ok) say(`${stepName(s)} was red beside the others and green alone: taken as green`); else red.push({ s, ...again }); }
+  for (const [i, s] of suites.entries()) if (got[i].late) red.push({ s, ...got[i] }); else if (!got[i].ok) { const again = await stepAgain(dir, s); if (again.ok) say(`${titleOf(s, got[i].out)} was red beside the others and green alone: taken as green`); else red.push({ s, ...again }); }
   if (!red.length) return null;
-  return { code: 1, out: red.map((r) => r.out.trimEnd()).join('\n'), failed: red.map((r) => stepName(r.s)) };
+  return { code: 1, out: red.map((r) => r.out.trimEnd()).join('\n'), failed: red.map((r) => titleOf(r.s, r.out)) };
 }
 
 /* The reading gate's outside readings kept before the lock, on the merged tree `dir`, where it moves a file the gate reads
@@ -677,7 +700,7 @@ async function quickCheck(main, sha) {
       });
     });
     // (a red is said at once, the warm stopped: no reading is owed a batch that will not queue)
-    const r = quick.code !== 0 ? quick : await ownSuites(t.dir, onto) || quick;
+    const r = quick.code !== 0 ? quick : await ownSuites(t.dir, onto).finally(unfreeze) || quick;
     if (r.code !== 0) return r;
     // (green: queued at once, the warm left running on its tree, stopped as the land goes to take the lock: settleWarm)
     if (warm.idle) return r;
@@ -1036,9 +1059,7 @@ async function landRun(from, target, { again = false, after = null } = {}) {
     // the gate reuses the libraries it finished and reads the rest)
     await settleWarm();
     let out;
-    // (the frozen root is one step's: never left to a later step or an in-process caller's own bin/check, and removed, with
-    // any a freeze stopped past its budget left, once the step is done)
-    try { out = await step(main, { branch, sha }, state); } finally { heldSince = null; stepChecked = false; delete process.env.TOOLKIT_JUDGED_ROOT; delete process.env.TOOLKIT_FREEZE_RAN_OVER; try { createRequire(import.meta.url)('./trial.cjs').release(process.pid); } catch (e) { say(`a frozen folder could not be removed (${e.message.split('\n')[0]}): the next freeze's sweep takes it, the lock is released as ever`); } if (!outer) release(); }
+    try { out = await step(main, { branch, sha }, state); } finally { heldSince = null; stepChecked = false; unfreeze(); if (!outer) release(); }
     if (out === 'held') { queuedOn = true; say(`${branch} stays queued, held back until ${readJSON(mine)?.after} is on origin/main`); return 1; }
     out ||= settled(main, { branch, sha }, state); // its own landing is read without another turn of the lock
     if (out) { endedRed = out === 'red'; return out === 'landed' ? 0 : 1; }

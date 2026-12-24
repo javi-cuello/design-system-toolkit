@@ -808,7 +808,29 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   fs.writeFileSync(path.join(tmp, 'list'), '-\ts_suite\ttools/uu/test-uu.mjs\n');
   r = await quiet(() => land(R));
   assert.equal(r.code, 0, r.out); assert.match(r.out, /test-uu\.mjs was red beside the others and green alone/, r.out);
-  fs.rmSync(dur); fs.rmSync(path.join(tmp, 'list')); }
+  fs.rmSync(dur); fs.rmSync(path.join(tmp, 'list'));
+  // (y3) (reports abca0e37, 127efed0) a project step only the full check ran refuses the queue too, judged over copies
+  // frozen for it; one that needs the browser or the lock's folder is left to the full check, and so are all where only
+  // documents changed
+  const P = wt('y3'), frozen = path.join(tmp, 'y3-copies'); fs.mkdirSync(path.join(P, 'tools', 'shared'), { recursive: true });
+  fs.writeFileSync(path.join(P, 'tools', 'shared', 'trial.cjs'), `console.error('copies frozen'); console.log(${JSON.stringify(frozen)});\n`);
+  fs.writeFileSync(path.join(P, 'a.txt'), 'STEPRED=s_specs:shop\n'); git(P, 'add', '.'); git(P, 'commit', '-qm', 'y3');
+  fs.writeFileSync(path.join(tmp, 'list'), 'project:shop\ts_specs\tshop\t/frozen/at/random\nhome:toolkit\ts_drawing\tx\nchrome,project:shop\ts_editor\tshop\nhome:toolkit,lockdir\ts_gate\tx\nhome:toolkit\ts_suite\ttools/qq/test-qq.mjs\n');
+  fs.writeFileSync(`${count}.step`, ''); const n3 = runs();
+  r = await quiet(() => land(P));
+  assert.ok(r.code === 1 && /not queued: the quick check is red: shop\. /.test(r.out), 'a project step red before the queue refuses it: ' + r.out);
+  assert.equal(runs(), n3, 'no full check');
+  assert.equal(process.env.TOOLKIT_JUDGED_ROOT, undefined, 'the frozen root is not left behind');
+  const early = fs.readFileSync(`${count}.step`, 'utf8');
+  assert.match(early, /s_drawing/); assert.doesNotMatch(early, /s_editor|s_gate|test-qq/, early);
+  fs.writeFileSync(path.join(P, 'a.txt'), 'y3\n'); git(P, 'commit', '-qam', 'y3 fixed');
+  r = await quiet(() => land(P)); assert.equal(r.code, 0, r.out);
+  const Q = wt('y4'); fs.writeFileSync(path.join(Q, 'y4.md'), 'y4\n'); git(Q, 'add', '.'); git(Q, 'commit', '-qm', 'y4');
+  fs.writeFileSync(`${count}.step`, ''); r = await quiet(() => land(Q));
+  assert.equal(r.code, 0, r.out); assert.doesNotMatch(fs.readFileSync(`${count}.step`, 'utf8'), /s_specs|s_drawing/);
+  // (the stand-in freeze taken out of main again: the cases below freeze nothing)
+  const O = wt('y5'); git(O, 'rm', '-q', 'tools/shared/trial.cjs'); git(O, 'commit', '-qm', 'y5'); fs.rmSync(path.join(tmp, 'list'));
+  r = await quiet(() => land(O)); assert.equal(r.code, 0, r.out); }
 
 // (z0) a step the branch itself touches stays red though it passes run again alone (its own test, now timing-bound),
 // and a summary counting more failures than were recorded is taken as it is: neither is ever landed as a flake
