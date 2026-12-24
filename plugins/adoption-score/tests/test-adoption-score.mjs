@@ -59,6 +59,17 @@ const said = await keys.of({ fileKey: 'K', name: 'Core' }, 'figd_secret\npart').
 globalThis.fetch = realFetch;
 ok('a token no header can carry is refused before it is sent, and never shown in the error', !/figd_secret|part/.test(said) && /copy it again/.test(said) && !sent.length, said);
 
+// the settings window refuses one before it is kept: the box still shows, and what was stored and listed stands
+const told = [], did = [], stored = new Map(), windowed = { ...figma, showUI() {}, on() {}, closePlugin: () => did.push('closed'), ui: { postMessage: told.push.bind(told) },
+  clientStorage: { getAsync: async (key) => stored.get(key), setAsync: async (k, v) => did.push(`${k}=${v}`), deleteAsync: async () => {} } };
+new Function('module', 'figma', '__html__', 'keys', `${fs.readFileSync(path.join(HERE, '..', 'code.js'), 'utf8')}\nkeys.window = openLibraries;`)({ exports: {} }, windowed, '', keys);
+keys.window([], () => did.push('libraries'), () => did.push('after'));
+const save = (token) => windowed.ui.onmessage({ type: 'save', links: '', token });
+await save('figd_secret\npart');
+ok('the window refuses a token no header can carry, says so without showing it, and keeps nothing', !did.length && told.some((m) => m.type === 'error' && /copy it again/.test(m.message)) && !/figd_secret|part/.test(JSON.stringify(told)), JSON.stringify([did, told]));
+await save(' figd_whole ');
+ok('…and one it can carry is kept, and the window closes', did.join() === 'token=figd_whole,libraries,after,closed', did.join());
+
 const nolib = { ...figma, widget, teamLibrary: { getAvailableLibraryVariableCollectionsAsync: async () => { throw new Error('no access'); } } };
 const mod2 = { exports: {} };
 new Function('module', 'figma', '__html__', fs.readFileSync(path.join(HERE, '..', 'code.js'), 'utf8'))(mod2, nolib, '');

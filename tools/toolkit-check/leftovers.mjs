@@ -69,7 +69,8 @@ function inventory(repo, now) {
     const tip = Number(git(repo, ['log', '-1', '--format=%ct', f.HEAD])) * 1000 || 0;
     const age = now - Math.max(tip, admin ? mtime(path.join(admin, 'index')) : 0, there ? mtime(f.worktree) : 0);
     if (age <= DAY) return;
-    const st = there ? git(f.worktree, ['status', '--porcelain', '--ignored=matching', '-unormal']) : '';
+    // (no optional lock: a plain status writes the index back, whose date is this worktree's age, so one look made it young)
+    const st = there ? git(f.worktree, ['--no-optional-locks', 'status', '--porcelain', '--ignored=matching', '-unormal']) : '';
     const made = (p) => /(^|\/)(node_modules|\.astro)\/?$/.test(p) || (() => { try { return fs.lstatSync(path.join(f.worktree, p.replace(/\/$/, ''))).isSymbolicLink(); } catch { return false; } })();
     const lines = st === null ? null : st.split('\n').filter(Boolean);
     const dirty = lines === null || lines.some((l) => !(l.startsWith('!! ') && made(l.slice(3))));

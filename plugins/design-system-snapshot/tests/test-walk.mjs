@@ -710,7 +710,7 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
   const dw = await run(words, deaf).walk(words, 0);
   ok("…a text's own field too", (dw.bindings || {}).fontSize === "lib/v:gone", JSON.stringify(dw.bindings));
   const paint = (id) => ({ type: "SOLID", color: { r: 0, g: 0, b: 0 }, boundVariables: { color: alias(id) } }), glyph = { ...box("Glyph", "COMPONENT", [{ ...box("A", "VECTOR"), fills: [paint("lib/v:gone")] }, { ...box("B", "VECTOR"), fills: [paint("lib/v:b")] }]), id: "g1" };
-  const drawn = await run(glyph, deaf).glyphPaints(glyph);
+  const { variables: drawn } = await run(glyph, deaf).glyphPaints(glyph);
   ok("…and an icon's glyph is said painted with it, never with the next layer's variable, which is said after it", drawn.map((v) => v.name).join() === "lib/v:gone,lib/v:b", JSON.stringify(drawn));
   const axesShut = { getFontFamilyVariationAxes: () => { throw new Error("fonts not loaded"); } }, fr = run(words, axesShut), fw = await fr.walk(words, 0);
   ok("a font's axes Figma refuses are said, by the run and on the text, the axes its face states kept", has(fr, "font axes of Inter", "Words (w) fontName", "fonts not loaded") && /fonts not loaded/.test((fw.unread || {}).fontName) && JSON.stringify(fw.variationSettings) === '{"wght":400}', JSON.stringify([fr.said(), fw]));
@@ -954,8 +954,9 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
     // (a refusal alone would pass: the measure falls back to the metric when drawing fails, so each call is counted)
     createText: () => { wrote.push("text"); throw new Error("drew a text"); }, createPage: () => { wrote.push("page"); throw new Error("made a page"); },
     loadFontAsync: async () => { wrote.push("font"); throw new Error("loaded a font to measure"); }, getLocalPaintStylesAsync: noneAsync, getLocalEffectStylesAsync: noneAsync, getStyleByIdAsync: async () => null };
-  const facts = await vm.runInContext("(async () => { const __html__ = undefined; const FACTS = true;\n" + src + "\nreturn __headless(); })()",
-    vm.createContext({ figma: ff, __html__: "<ui/>", console, setTimeout, clearTimeout }));
+  const factsOn = (f) => vm.runInContext("(async () => { const __html__ = undefined; const FACTS = true;\n" + src + "\nreturn __headless(); })()",
+    vm.createContext({ figma: f, __html__: "<ui/>", console, setTimeout, clearTimeout }));
+  const facts = await factsOn(ff);
   ok("facts mode: run inside a plugin with a __html__ of its own, the shadow keeps it headless and it answers", facts && facts.fileKey === "K" && Array.isArray(facts.icons));
   ok("…each icon variant with its size, unbound paints and glyph fill, and no SVG",
     JSON.stringify(facts.icons) === JSON.stringify([{ name: "plus", size: 16, unbound: 0, fill: "Icon/default", variables: [{ name: "Icon/default", id: "V:1", key: "k1", collectionId: "C:1" }] }, { name: "plus", size: 24, unbound: 1 }]));
@@ -970,6 +971,24 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   ok("a text style records its case and decoration, the defaults included, so none reads as unknown", facts.tokens.textStyles[0].textCase === "ORIGINAL" && facts.tokens.textStyles[0].textDecoration === "NONE");
   ok("…an Auto line height nothing measures or bounds is recorded unmeasured, with no number guessed", facts.tokens.textStyles.length === 1 && facts.tokens.textStyles[0].lineHeightSource === "unmeasured" && facts.tokens.textStyles[0].lineHeight === null && wrote.length === 0, wrote.join(", "));
   ok("…and the tokens payload a snapshot sends", facts.tokens && facts.tokens._meta.plugin === VERSION && typeof facts.tokens.collections === "object");
+  // 0.154.0: a variable only an icon binds, which Figma refuses, never gives or says is gone
+  const asked = async (ask) => { const f = await factsOn({ ...ff, variables: { ...ff.variables, getVariableByIdAsync: async (id) => (id === "V:1" ? ask() : vars[id] || null) } }).catch((e) => ({ threw: e.message })); return (f.unreadable || [{ reason: f.threw || "" }]).map((u) => u.reason).join(); };
+  const [threw, never, gone] = [await asked(() => Promise.reject(new Error("no connection"))), await asked(() => new Promise(() => {})), await asked(async () => null)];
+  ok("a variable an icon glyph binds that Figma never gives is said in the facts, never left to read as unused; one it says is gone is not", /did not give 1 variable/.test(never) && gone === "", JSON.stringify([never, gone]));
+  ok("…and one it refuses is said with the layer that binds it, the rest of the run read", /Figma refused the read/.test(threw) && /fills.color: no connection/.test(threw), threw);
+  // a glyph binding more than its solid colours: a gradient stop, its stroke weight, and a layer hidden until it is shown
+  const stop = (id) => ({ position: 0, color: { r: 0, g: 0, b: 0, a: 1 }, ...(id && { boundVariables: { color: { type: "VARIABLE_ALIAS", id } } }) });
+  const more = { "V:4": "Icon/stop", "V:5": "Icon/weight", "V:6": "Icon/hidden", "V:7": "Card/stop" };
+  const vector = (x) => ({ type: "VECTOR", name: "v", visible: true, fills: [], strokes: [], children: [], ...x });
+  const fade = (id) => ({ type: "GRADIENT_LINEAR", visible: true, gradientStops: [stop(id), stop()] });
+  const rich = { ...glyph("star", solid()), children: [vector({ visible: false, fills: [solid("V:6")] }), vector({ fills: [fade("V:4")], strokes: [solid("V:1")], boundVariables: { strokeWeight: { type: "VARIABLE_ALIAS", id: "V:5" } } })] };
+  const card = { ...button, name: "Card", fills: [fade("V:7")] }, sheet = page("❖ Card", [card]), icons = page("❖ Icons", [rich]);
+  rich.parent = icons; rich.findAll = () => rich.children; card.parent = sheet;
+  const bound = await factsOn({ ...ff, root: { ...root, children: [sheet, icons], findAllWithCriteria: ({ types }) => (types.includes("COMPONENT") ? [card, rich] : []) },
+    variables: { ...ff.variables, getVariableByIdAsync: async (id) => (more[id] ? { id, key: id, variableCollectionId: "C:1", name: more[id], remote: false } : vars[id] || null) } });
+  ok("an icon says every variable it binds, a gradient stop and a stroke weight among them, and its fill is the first solid colour shown",
+    bound.icons[0].fill === "Icon/default" && JSON.stringify(bound.icons[0].variables.map((v) => v.name).sort()) === JSON.stringify(["Icon/default", "Icon/hidden", "Icon/stop", "Icon/weight"]), JSON.stringify(bound.icons));
+  ok("…and a component says the variable a gradient stop of its paint binds", bound.used.some((v) => v.name === "Card/stop"), JSON.stringify(bound.used));
 }
 
 // 2026-11-22: a text with no style recorded no size or face, so code drew its

@@ -3,9 +3,12 @@ All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
 ## [0.154.0] - 2026-12-24
 ### Added
-- Each icon says every variable its glyph is painted with (`variables`: name, id, key, collection's id), where `fill` named the first alone. Retake needed for it to show.
+- Each icon says every variable it binds, gradient stops and stroke weights included (`variables`: name, id, key, collection's id), where `fill` named the first colour alone. Retake needed for it to show.
 ### Changed
 - The audit's facts name each variable the components bind the same way (`used`), so a namesake in another collection is not taken for it.
+### Fixed
+- The audit's facts say how many variables Figma never gave for an icon, as they do for a component; one only an icon binds was called unused.
+- A variable only a gradient's stop binds counts as bound, in a component too. Retake needed for it to show.
 
 ## [0.153.0] - 2026-12-23
 ### Added

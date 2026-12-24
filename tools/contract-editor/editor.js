@@ -3,7 +3,7 @@ import { propKey, spellValue, valueIds } from '../component-contract/layers.mjs'
 const sameOption = (a, b) => spellValue(a) === spellValue(b);
 import { blocks, libraryBlocks, suggest, toContract, fromContract, problems, nameClash, move, kebab, camel, draft, applyKind, kindOf, contractProblems, CODE_ONLY, SIDES } from './props.mjs';
 import { icon } from './icons.mjs';
-import { part, root, tree, homes, holds, ids, partProblems, forField, preview, fromAnatomy, place, variantParts, partName, KINDS as PART_KINDS } from './anatomy.mjs';
+import { part, root, tree, homes, holds, ids, partProblems, forField, preview, fromAnatomy, place, iconColour, variantParts, partName, KINDS as PART_KINDS } from './anatomy.mjs';
 import { expand, choosers, variantKeys, defaults, offDefault, setField, unset, changed, same, keyDiff, removeAt, restoreAt, moveAt, crossings } from './variants.mjs';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -1736,9 +1736,11 @@ function renderInspector() {
     const component = (p && p.component) || e.component;
     const sizes = iconSizes(component);
     // given none, an icon is drawn in its own colour (the snapshot's), shown as its value until another is chosen
-    const colour = (g ? anatomy[g].background : e.color) ?? (component && (tokens.iconColours || {})[component.split('/').pop()]);
+    const chosen = g ? anatomy[g].background : e.color, own = chosen == null ? iconColour(tokens, component) : null, colour = chosen ?? (own && own.name);
+    // (its own is shown by its collection's value: another collection's token of that name is left out)
+    const colours = tokensFor('colours', 'fill').filter((t) => !own || !own.group || t.name !== own.name || t.group === own.group);
     look.push(...(p && !varied ? instanceProps(p) : []),
-      g || sizes.length ? mark(picker('Colour', tokensFor('colours', 'fill'), tok(colour), (v) => write([g && varied ? [g, 'background', v] : [at, 'color', v]], '[data-picker="Colour"]'), { none: none(colour) }), g && varied ? 'background' : 'color', g && varied ? g : at) : null);
+      g || sizes.length ? mark(picker('Colour', colours, tok(colour), (v) => write([g && varied ? [g, 'background', v] : [at, 'color', v]], '[data-picker="Colour"]'), { none: none(colour) }), g && varied ? 'background' : 'color', g && varied ? g : at) : null);
     if (sizes.length) {
       const now = sizeAxis && e.with && e.with[sizeAxis] ? String(e.with[sizeAxis]) : typeof e.width === 'number' ? String(e.width) : '';
       look.push(mark(seg('Size', 'icon-size', sizes.map((z) => [String(z), `${z}`]), now, (v) => write([[at, 'with', { ...(e.with || {}), ...(sizeAxis ? { [sizeAxis]: v } : {}) }], [at, 'width', Number(v)], [at, 'height', Number(v)]], `[data-choice="icon-size-${v}"]`)), 'with'));

@@ -80,9 +80,23 @@ ok('token lists: colours and lengths told apart by value, text styles by name', 
   const tree = tokenLists({ collections: { S: { values: { L: { 'Colour/Control/Neutral/rest': '#1', 'Colour/Level/1': '#2', 'Colour/Control/Feedback/Danger/rest': '#3', 'Colour/Level/2': '#4' } } } } });
   assert.deepEqual(tree.colours.map((x) => x.name), ['Colour/Control/Neutral/rest', 'Colour/Control/Feedback/Danger/rest', 'Colour/Level/1', 'Colour/Level/2'], 'families nest: all of Control together before Level, as Control came first');
   const ic = tokenLists({ _meta: { sources: { f: { owns: { iconColours: { house: 'I/N/medium' } } } } }, collections: { S: { values: { L: { 'I/N/medium': '#333333' } } } } });
-  assert.deepEqual(ic.iconColours, { house: 'I/N/medium' }, "each icon's own colour, from the file that sent it");
+  assert.deepEqual(ic.iconColours, { house: { name: 'I/N/medium' } }, "each icon's own colour, from the file that sent it");
   const drawn = preview([root(), part({ kind: 'instance', component: 'Icon/house', with: { Size: '16' } })], [], ic);
   assert.equal(drawn.children[0].style.color, '#333333', 'an icon given no colour is drawn in its own');
+});
+
+ok('an icon is drawn in the variable its glyph binds, never a namesake in another collection', () => {
+  const col = (id, key, value, name = 'ink') => ({ id, keys: { [name]: key }, values: { L: { [name]: value } } });
+  const icon = (owns, collections) => { const t = tokenLists({ _meta: { sources: owns }, collections }); return [(t.iconColours || {}).house, preview([root(), part({ kind: 'instance', component: 'Icon/house' })], [], t).children[0].style.color]; };
+  const by = (key, collectionId) => ({ owns: { iconColours: { house: 'ink' }, iconVariables: { house: [{ name: 'stop', id: 'v:0', key: 'k0', collectionId }, { name: 'ink', id: 'v:1', key, collectionId }] } } });
+  const two = { Old: col('c:1', 'k1', '#111111'), New: col('c:2', 'k2', '#222222') };
+  assert.deepEqual(icon({ f: by('k2', 'c:2') }, two), [{ name: 'ink', group: 'New' }, '#222222'], 'the second of two namesakes');
+  assert.deepEqual(icon({ f: by('k1', 'c:1') }, two), [{ name: 'ink', group: 'Old' }, '#111111'], 'and the first');
+  assert.deepEqual(icon({ f: by('k2', 'c:2') }, { Old: two.Old, New: col('c:2', 'k2', '#222222', 'ink new') }), [{ name: 'ink new', group: 'New' }, '#222222'], 'renamed since, by its key');
+  assert.deepEqual(icon({ f: by('k2', 'c:2') }, { Old: col('c:1', 'k2', '#111111'), New: two.New }), [{ name: 'ink', group: 'New' }, '#222222'], 'one key in two collections: the one it was read from');
+  const pair = by('k2', 'c:2'); pair.owns.iconVariables.house.push({ name: 'ink', id: 'v:2', key: 'k1', collectionId: 'c:1' });
+  assert.deepEqual(icon({ f: pair }, two), [undefined, undefined], 'binding both namesakes, neither is guessed');
+  assert.deepEqual(icon({ f: by('k9', 'c:9') }, two), [undefined, undefined], 'one the snapshot does not hold is not drawn as its namesake');
 });
 
 ok('a field offers the token groups the library uses for it, and everything where it uses none', () => {

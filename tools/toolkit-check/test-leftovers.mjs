@@ -80,6 +80,16 @@ assert.ok(warned.some((l) => /branch old-open: commits not on main/.test(l)), 't
 assert.ok(warned.some((l) => /^2d  stash stash@\{0\}/.test(l)), 'every stash, with its age');
 assert.deepEqual(sweep(repo, later), [], 'a second sweep removes nothing more');
 
+// looking is not touching: a file whose date alone moved makes a plain git status write the index back, and the index's
+// date is the worktree's age, so the look that listed it once made it young, off the list for another day
+{
+  const index = path.join(git(open, 'rev-parse', '--absolute-git-dir').trim(), 'index'), old = new Date(later - 3 * 864e5);
+  fs.utimesSync(path.join(open, 'o.txt'), old, old); fs.utimesSync(index, old, old);
+  const seen = fs.statSync(index).mtimeMs, count = async () => (await leftovers(repo, later)).filter((l) => /agent-abc123 /.test(l)).length;
+  assert.equal(await count(), 1, 'the unmerged worktree is listed');
+  assert.equal(fs.statSync(index).mtimeMs, seen, 'and its index is as it was, so its age is too');
+}
+
 // main checked out in a linked worktree is never removed, nor the main branch with it
 const side = path.join(tmp, 'side'); fs.mkdirSync(side);
 git(side, 'init', '-q', '-b', 'main'); commit(side, 'a.txt', 'one'); git(side, 'checkout', '-q', '-b', 'feature');

@@ -271,10 +271,27 @@ export function tokenLists(snapshot = {}) {
   for (const t of colours) { const p = path(t); t.at = p.map((_, n) => first.get(p.slice(0, n + 1).join('|'))); }
   colours.sort((x, y) => { for (let n = 0; n < Math.min(x.at.length, y.at.length); n++) if (x.at[n] !== y.at[n]) return x.at[n] - y.at[n]; return x.at.length - y.at.length; });
   for (const t of colours) delete t.at;
-  // each icon's own colour, the variable its glyph is painted with (snapshot plugin 0.63.0), by icon name
-  const iconColours = Object.assign({}, ...Object.values((snapshot._meta && snapshot._meta.sources) || {}).map((s) => (s.owns && s.owns.iconColours) || {}));
+  // each icon's own colour by icon name, { name, group }: the variable its glyph is painted with (owns.iconColours, snapshot
+  // plugin 0.63.0) and the collection holding it, by the key and collection recorded beside it (owns.iconVariables, 0.154.0).
+  // An older snapshot's has its name alone. One only a namesake answers for is left out: that is another variable
+  const holding = (name, v) => {
+    const cols = Object.entries(snapshot.collections || {}), its = (l) => l.find(([, c]) => c.id === v.collectionId) || l[0];
+    const own = v.key ? its(cols.filter(([, c]) => Object.values(c.keys || {}).includes(v.key))) : null;
+    if (own) return { name: Object.keys(own[1].keys).find((n) => own[1].keys[n] === v.key), group: own[0] };
+    const unsaid = its(cols.filter(([, c]) => !(c.keys || {})[name] && Object.values(c.values || {}).some((m) => m[name] !== undefined)));
+    return unsaid ? { name, group: unsaid[0] } : null;
+  };
+  const iconColours = {};
+  for (const { owns = {} } of Object.values((snapshot._meta && snapshot._meta.sources) || {})) for (const [icon, name] of Object.entries(owns.iconColours || {})) {
+    // (two it binds of that name, or two icons of one name that do: which it is drawn in is not recorded)
+    const vs = ((owns.iconVariables || {})[icon] || []).filter((x) => x.name === name), own = vs.length > 1 ? null : vs.length ? holding(name, vs[0]) : { name };
+    if (own) iconColours[icon] = own; else delete iconColours[icon];
+  }
   return { colours, lengths, shadows, ...(Object.keys(iconColours).length ? { iconColours } : {}), textStyles: (snapshot.textStyles || []).map((s) => s.name), textStyleOf };
 }
+
+/* The colour an icon is drawn in until it is given one, { name, group } (tokenLists iconColours), by its component's name. */
+export const iconColour = (tokens, component) => (component && (tokens.iconColours || {})[component.split('/').pop()]) || null;
 
 /*
  * Which token groups a library uses for each kind of value, read from its
@@ -325,7 +342,8 @@ export function forField(all, groups, field) {
  */
 export function preview(parts, drafts, tokens = {}, { dark = false, nested = () => null, iconOf = () => null, imageOf = () => null, sizeAxis = null, name: drawn = null, key: drawnKey = null, depth = 0 } = {}) {
   // a colour in the page's scheme: its dark mode's value where the page is dark and the token has one
-  const value = (list, name) => { const t = (tokens[list] || []).find((x) => x.name === name); return t ? (dark && t.dark) || t.value : undefined; };
+  // (`group`, where the token's collection is known: another may hold its name)
+  const value = (list, name, group = null) => { const t = (tokens[list] || []).find((x) => x.name === name && (!group || x.group === group)); return t ? (dark && t.dark) || t.value : undefined; };
   const px = (name) => { const v = value('lengths', name); return v == null ? undefined : `${v}px`; };
   const prop = (uid) => drafts.find((d) => d.uid === uid);
   // drawn from the anatomy the contract writes, so what it does not say is not drawn
@@ -406,18 +424,18 @@ export function preview(parts, drafts, tokens = {}, { dark = false, nested = () 
       const glyph = Object.values(p.inner || {}).find((x) => x.kind === 'graphic' && x.background);
       if (!style.color && glyph && value('colours', glyph.background)) style.color = value('colours', glyph.background);
       // given none, an icon is drawn in its own colour, as Figma places it
-      const ownColour = name && (tokens.iconColours || {})[name.split('/').pop()];
-      if (!style.color && !glyph && ownColour && value('colours', ownColour)) style.color = value('colours', ownColour);
+      const own = iconColour(tokens, name), ownColour = own && value('colours', own.name, own.group);
+      if (!style.color && !glyph && ownColour) style.color = ownColour;
       const size = sizeAxis && e.with && e.with[sizeAxis] ? Number(e.with[sizeAxis]) : typeof e.width === 'number' ? e.width : null;
       out.icon = name ? iconOf(name, size) : null;
       // drawn from the layers the contract recorded for this very instance (its own values resolved, a swapped icon swapped),
       // or else from its component's contract at this instance's values, a few levels down; the rest is a box saying what it is
-      const own = !out.icon && depth < 3 && Object.keys(p.inner || {}).length && !swapped
+      const inside = !out.icon && depth < 3 && Object.keys(p.inner || {}).length && !swapped
         ? { parts: fromAnatomy({ root: { ...e, kind: 'container', parent: undefined, order: undefined, layout: e.layout || { direction: 'row' } },
           ...Object.fromEntries(Object.entries(p.inner).map(([k, x]) => [k, { ...x, parent: x.parent || 'root' }])) }, [], {}), drafts: [] } : null;
       // the component it places by the key its contract records (two of one name are two components), never a swap's
       const placed = swapped ? null : e.key || null;
-      const inner = own || (!out.icon && depth < 3 && name ? nested(name, e.with || {}, placed) : null);
+      const inner = inside || (!out.icon && depth < 3 && name ? nested(name, e.with || {}, placed) : null);
       if (inner) out.inner = preview(inner.parts, inner.drafts, tokens, { dark, nested, iconOf, imageOf, sizeAxis, name, key: placed, depth: depth + 1 });
       out.component = name;
       if (placed) out.key = placed;

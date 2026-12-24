@@ -1057,13 +1057,17 @@ const autoLineAt = (size, range) => {
   return a === b ? a : null;
 };
 
-/* The variables one layer binds, by id, added to `ids`: on the layer, and its fills, strokes and effects. */
+/* The variables one layer binds, by id, added to `ids`: on the layer, and its fills, strokes and effects, a gradient's stops included. */
 const aliasesOn = (/** @type {any} */ n, /** @type {Set<string> & { by?: Map<string, string> }} */ ids) => {
   // (`by`, where the set keeps it: the first layer and field each is bound at, which a refused read of it names)
   const add = (/** @type {string} */ id, /** @type {string} */ field) => { if (ids.by && !ids.has(id)) ids.by.set(id, fieldAt(n, field)); ids.add(id); };
   const take = (/** @type {any} */ b, /** @type {string} */ field) => { if (Array.isArray(b)) b.forEach((x) => take(x, field)); else if (b && b.type === 'VARIABLE_ALIAS') add(b.id, field); else if (b && typeof b === 'object') for (const [k, x] of Object.entries(b)) take(x, field ? `${field}.${k}` : k); };
   take(n && n.boundVariables, '');
-  for (const kind of ['fills', 'strokes', 'effects']) for (const x of Array.isArray(n[kind]) ? n[kind] : []) take(x && x.boundVariables, kind);
+  for (const kind of ['fills', 'strokes', 'effects']) for (const x of Array.isArray(n[kind]) ? n[kind] : []) {
+    take(x && x.boundVariables, kind);
+    // (a gradient's stops bind their own, apart from the paint's)
+    for (const st of (x && x.gradientStops) || []) take(st.boundVariables, `${kind}.gradientStops`);
+  }
   return ids;
 };
 /* Every variable the components on `pages` bind, by id: on the component, its layers, and their fills, strokes and effects;
@@ -2611,25 +2615,29 @@ const unboundPaints = (node) => {
   visit(node);
   return n;
 };
-/* The variables an icon's glyph is painted with: those its visible solid fills and strokes bind, in drawing order, each
-   once ({ name, id, key, collectionId }). The first is what an instance of it is drawn in until it is given a colour;
-   the SVG it exports as carries the colour and not its token. One Figma does not answer is named by its id (0.150.1):
-   passed over, the next layer's was said. */
+/* The variables an icon binds, on every layer of it as a component's are read (aliasesOn), each once ({ name, id, key,
+   collectionId }); and `fill`, the first its visible solid fills and strokes bind, in drawing order: what an instance of it
+   is drawn in until it is given a colour; the SVG it exports as carries the colour and not its token. One Figma does not
+   answer is named by its id (0.150.1): passed over, the next layer's was said. One it refuses is said by the run too. */
 const glyphPaints = async (node) => {
-  /** @type {Map<string, any>} */ const out = new Map();
-  const visit = async (x) => {
-    if (x.visible === false) return;
-    for (const kind of ['fills', 'strokes']) for (const p of Array.isArray(x[kind]) ? x[kind] : []) {
-      if (!p || p.type !== 'SOLID' || p.visible === false || !(p.boundVariables && p.boundVariables.color)) continue;
-      const { id } = p.boundVariables.color;
-      if (out.has(id)) continue;
-      const v = await variable(id);
-      out.set(id, v ? { name: v.name, ...varIds(v) } : { name: id, id });
+  /** @type {Set<string>} */ const ids = new Set();
+  /** @type {string | null} */ let first = null;
+  const visit = (x, shown) => {
+    const drawn = shown && x.visible !== false;
+    aliasesOn(x, ids);
+    if (drawn) for (const kind of ['fills', 'strokes']) for (const p of Array.isArray(x[kind]) ? x[kind] : []) {
+      if (!first && p && p.type === 'SOLID' && p.visible !== false && p.boundVariables && p.boundVariables.color) first = p.boundVariables.color.id;
     }
-    for (const c of x.children || []) await visit(c);
+    for (const c of x.children || []) visit(c, drawn);
   };
-  await visit(node);
-  return [...out.values()];
+  visit(node, true);
+  const variables = [];
+  for (const id of ids) {
+    const v = await variable(id).catch((e) => refusedRead(`variable ${id}`, e, `the icon ${node.name} (${node.id})`));
+    variables.push(v ? { name: v.name, ...varIds(v) } : { name: id, id });
+  }
+  const fill = variables.find((v) => v.id === first);
+  return { ...(fill && { fill: fill.name }), ...(variables.length && { variables }) };
 };
 /* The page a node sits on, null for one on none (a remote main). */
 const pageOf = (/** @type {BaseNode | null} */ n) => { let p = n && n.parent; while (p && p.type !== 'PAGE') p = p.parent; return p; };
@@ -2688,8 +2696,7 @@ const iconFacts = async (/** @type {(ComponentSetNode | ComponentNode)[]} */ ico
       // are stored and drawn apart, never one glyph written over the other)
       const out = { name: s.name, size: m ? +m[1] : Math.round(k.width), ...(s.key && { key: s.key }) };
       if (svg) out.svg = await k.exportAsync({ format: 'SVG_STRING' });
-      const variables = await glyphPaints(k);
-      icons.push(Object.assign(out, { unbound: unboundPaints(k) }, variables.length ? { fill: variables[0].name, variables } : {}));
+      icons.push(Object.assign(out, { unbound: unboundPaints(k) }, await glyphPaints(k)));
     }
   }
   return icons;
@@ -3670,19 +3677,21 @@ async function collectFacts() {
   const iconPage = figma.root.children.find(isIconPage);
   const iconSets = iconPage ? componentSets(iconPage) : [];
   const icons = await iconFacts(iconSets, false);
-  // what the components bind, off the icon page as the stored specs are: a glyph's colours count through the icon facts (owns.iconVariables)
+  // what the components bind, off the icon page as the stored specs are: what an icon binds counts through the icon facts (owns.iconVariables)
   const pages = storedPages().filter((p) => p !== iconPage);
   /** @type {Map<string, any>} */ const used = new Map();
   const bound = await boundOn(pages);
   // (a variable Figma does not give is one whose use is not known: counted and said, never read as unused. A collection's id
   // among them, a mode a layer sets, names no variable)
+  // (an icon's own among them, asked by iconFacts)
   let lost = 0;
+  for (const id of new Set(icons.flatMap((i) => (i.variables || []).map((v) => v.id)))) if (missed.has(id) && !bound.has(id)) lost++;
   for (const id of bound) {
     if (id.startsWith('VariableCollectionId:')) continue;
     const v = await variable(id).catch(() => { lost++; return null; });
     if (v) used.set(v.id, { name: v.name, ...varIds(v) }); else if (missed.has(id)) lost++;
   }
-  const unread = [...bound.unread, ...refusedReads.values(), ...(lost ? [{ name: 'what the components bind', reason: `Figma did not give ${lost} variable(s) they bind: which ones is not known` }] : [])];
+  const unread = [...bound.unread, ...refusedReads.values(), ...(lost ? [{ name: 'what the components and icons bind', reason: `Figma did not give ${lost} variable(s) they bind: which ones is not known` }] : [])];
   const components = pages.reduce((n, p) => n + componentSets(p).length, 0);
   return { tokens, icons, iconSets: iconSets.map((s) => s.name), iconPage: iconPage ? iconPage.name : null, used: [...used.values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : a.id < b.id ? -1 : 1)), components, ...(unread.length && { unreadable: unread }) };
 }

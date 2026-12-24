@@ -96,10 +96,16 @@ export function tokenChecks({ tokens, source, used = new Map() }) {
   // A use reaches one variable, by its collection and name, as the snapshot records it (from-snapshot.mjs aliasHome and
   // partHome). Where it records a name alone, every variable of that name is kept as used, and named in
   // `unstated.assisted.use` where several collections hold it (case F37).
-  const holders = new Map(), reach = new Set(), sure = new Set(), queue = [];
-  const at = (c, n) => `${c}\u0000${n}`, keyOf = (c, n) => (tokens.collections[c].keys || {})[n];
+  const holders = new Map(), reach = new Set(), sure = new Set(), queue = [], gaps = [];
+  const at = (c, n) => `${c}\u0000${n}`, keyOf = (c, n) => (tokens.collections[c].keys || {})[n], keyed = new Map();
+  // (another library's variable holds its key in its id, all that is left of one Figma did not answer for)
+  const keyIn = (id) => (/^VariableID:([^/]+)\//.exec(id) || [])[1];
   if (usedKnown) {
-    for (const [c, col] of Object.entries(tokens.collections)) for (const n of namesOf(col)) holders.set(n, [...(holders.get(n) || []), c]);
+    for (const [c, col] of Object.entries(tokens.collections)) for (const n of namesOf(col)) {
+      holders.set(n, [...(holders.get(n) || []), c]);
+      const key = keyOf(c, n);
+      if (key) keyed.set(key, [...(keyed.get(key) || []), [c, n]]);
+    }
     // (one key is one variable: an extended collection holds its parent's)
     const mark = (home, n, known) => {
       const key = keyOf(home, n);
@@ -108,32 +114,42 @@ export function tokenChecks({ tokens, source, used = new Map() }) {
         if (!reach.has(at(c, n))) { reach.add(at(c, n)); queue.push([c, n]); }
       }
     };
-    // (a holder recorded under another key is another variable)
+    // (the key first: it stays a variable's own when the variable is renamed, and a use read before that says the old name)
+    const byKey = (key) => { const held = keyed.get(key) || []; for (const [c, n] of held) mark(c, n, true); return held.length > 0; };
+    // (a holder recorded under another key is another variable; holders that all share one key are one)
     const byName = (n, key) => {
       const could = (holders.get(n) || []).filter((c) => !key || !keyOf(c, n) || keyOf(c, n) === key);
-      for (const c of could) mark(c, n, could.length === 1);
+      const one = could.length === 1 || could.every((c) => keyOf(c, n) && keyOf(c, n) === keyOf(could[0], n));
+      for (const c of could) mark(c, n, one);
     };
     const use = (n, record) => {
+      const key = record && (record.key || keyIn(record.id));
+      if (byKey(key)) return;
       const { home } = record ? partHome(tokens, { ...record, name: n }) : {};
-      if (home) mark(home, n, true); else byName(n, record && record.key);
+      if (home) mark(home, n, true); else byName(n, key);
     };
     for (const s of tokens.textStyles || []) for (const b of Object.values(s.bound || {})) use(b.name, b);
     for (const s of tokens.effects || []) for (const l of s.layers || []) for (const b of Object.values(l.bound || {})) use(b.name, b);
     for (const [n, records] of used) for (const r of records) use(n, r);
-    // An icon's glyph colours are uses (any source's owns.iconVariables; a store from before 0.154.0 has one name per icon,
+    // What an icon binds is a use (any source's owns.iconVariables; a store from before 0.154.0 has one name per icon,
     // iconColours): an instance is drawn in them until given another.
     // The live `used` leaves the icon page out (the snapshot plugin's facts mode), as the stored specs do, so both
     // paths count a glyph's token here, once.
     for (const src of Object.values((tokens._meta || {}).sources || {})) {
       const { iconVariables, iconColours } = src.owns || {};
-      if (iconVariables) for (const v of Object.values(iconVariables).flat()) use(v.name, v);
+      // (one named by its id is one Figma gave nothing for: with no key to reach it by, that is said)
+      if (iconVariables) for (const [icon, vs] of Object.entries(iconVariables)) for (const v of vs) {
+        use(v.name, v);
+        if (v.name === v.id && !keyed.has(keyIn(v.id))) gaps.push({ at: icon, kind: "token", why: `the icon binds ${v.id}, which Figma gave no name for, so a token called unused may be the one it binds` });
+      }
       else for (const n of Object.values(iconColours || {})) use(n, null);
     }
     for (const [c, n] of queue) for (const [mode, names] of Object.entries(tokens.collections[c].alias || {})) {
       if (!names[n]) continue;
+      const led = ((tokens.collections[c].aliasTo || {})[mode] || {})[n] || {}, key = keyIn(led.id);
+      if (byKey(key)) continue;
       const { home } = aliasHome(tokens, c, mode, n) || {};
-      const led = ((tokens.collections[c].aliasTo || {})[mode] || {})[n] || {};
-      if (home) mark(home, names[n], true); else byName(names[n], (/^VariableID:([^/]+)\//.exec(led.id) || [])[1]);
+      if (home) mark(home, names[n], true); else byName(names[n], key);
     }
   }
   const kept = cols.flatMap((c) => namesOf(tokens.collections[c]).filter((n) => reach.has(at(c, n)) && !sure.has(at(c, n))).map((n) => `${c}/${n}`));
@@ -197,7 +213,7 @@ export function tokenChecks({ tokens, source, used = new Map() }) {
       list(odd, 6), ["Give parallel groups the same leaves, and keep tokens and groups at separate levels.", "On purpose: record it as a ruling, and it stops being raised."]));
   }
   return { findings, ran: usedKnown ? RAN_TOKENS : RAN_TOKENS.filter((r) => r !== "tokens-unused"), scope: [...cols, "Text styles", "Effect styles"],
-    ...(kept.length && { unstated: { gaps: [], assisted: { use: kept } } }) };
+    ...((kept.length || gaps.length) && { unstated: { gaps, assisted: kept.length ? { use: kept } : {} } }) };
 }
 
 /**

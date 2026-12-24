@@ -776,6 +776,16 @@ expect("and checkFacts reads the adapter's facts unchanged",
   expect("an icon glyph reaches the variable it is painted with, and its namesake in another collection is unused", liveOn([text], [glyph("plus", 16, ink(2))]), [["Old"], undefined]);
   expect("two icon sets of one name painted with two variables use both, and so does one glyph of two colours",
     [liveOn([text], [glyph("plus", 16, ink(1)), glyph("plus", 16, ink(2))]), liveOn([], [glyph("plus", 16, ink(2), text)])], [[[], undefined], [["Old"], undefined]]);
+  const both = store({}); both.collections.Old.keys.ink = "2-ink";
+  expect("a variable two collections hold under one key is used in both by a live use, with nothing said to be kept by its name",
+    [liveChecks({ tokens: both, icons: [], iconSets: [], used: [ink(2), text], components: 1 }, "T", { selfUsed: true }).tokens].map((r) => [unusedIn(r), r.unstated]), [[[], undefined]]);
+  expect("a use recorded under the name a variable had before reaches it by its key", liveOn([{ ...ink(2), name: "ink old" }, ink(1), text]), [[], undefined]);
+  expect("…and never a namesake that took that name since", liveOn([{ ...ink(2), name: "text" }, ink(1)]), [["Use"], undefined]);
+  const bare = (id) => [glyph("plus", 16, { name: id, id })];
+  expect("an icon variable Figma gave no name for is reached by the key its id holds", liveOn([ink(1), text], bare("VariableID:2-ink/2:9")), [[], undefined]);
+  expect("…and one whose id holds no key is said, since a token called unused may be it", liveOn([ink(1), text], bare("VariableID:2:9")), [["New"], { gaps: [{ at: "plus", kind: "token", why: "the icon binds VariableID:2:9, which Figma gave no name for, so a token called unused may be the one it binds" }], assisted: {} }]);
+  const shared = store({ alias: { V: { text: "ink" } }, aliasTo: { V: { text: { id: "VariableID:2-ink/2:9" } } } }); shared.collections.Old.keys.ink = "2-ink";
+  expect("an alias to a published variable that two collections hold under one key is used in both, with nothing kept by its name", read(shared), [[], undefined]);
   const older = store({}); older._meta.sources.T.owns.iconColours = { plus: "ink" };
   expect("a store that kept an icon colour by its name alone keeps every namesake, and says so", read(older, namesUsed([{ name: "Card", fills: ["text"], variables: { text } }])), [[], { gaps: [], assisted: { use: ["Old/ink", "New/ink"] } }]);
 }

@@ -1414,8 +1414,9 @@ function ownsOf(incoming, { iconSets = [], iconPage = null, icons = [] } = {}) {
     ...(icons.every((i) => typeof i.unbound === 'number') && { unboundIcons: icons.filter((i) => i.unbound > 0).map((i) => `${i.name}@${i.size}`) }),
     // the variable each icon's glyph is painted with (plugin 0.63.0): what an instance is drawn in until given a colour
     ...(icons.some((i) => i.fill) && { iconColours: Object.fromEntries(icons.filter((i) => i.fill).map((i) => [i.name, i.fill])) }),
-    // and every variable its glyphs are painted with, by id, key and collection (plugin 0.154.0): what tells one from its
-    // namesake in another collection, and keeps the second colour of a glyph and of a second set of the same name
+    // and every variable it binds, by id, key and collection (plugin 0.154.0): what tells one from its namesake in another
+    // collection, and keeps the second colour of a glyph and of a second set of the same name; iconColours says which of
+    // them an instance is drawn in
     ...(icons.some((i) => i.variables) && { iconVariables: icons.reduce((m, i) => { for (const v of i.variables || []) if (!(m[i.name] ||= []).some((x) => x.id === v.id)) m[i.name].push(v); return m; }, {}) }),
     // each icon set's files by its key (plugin 0.140.0) and size, as the store writes them (store.cjs iconFilesOf): what
     // an instance, which records its set's key, is drawn from, two sets of one name apart (to-markup ownIconOf)
@@ -1589,10 +1590,16 @@ function tokenChecks({ tokens, source, used = new Map() }) {
   // A use reaches one variable, by its collection and name, as the snapshot records it (from-snapshot.mjs aliasHome and
   // partHome). Where it records a name alone, every variable of that name is kept as used, and named in
   // `unstated.assisted.use` where several collections hold it (case F37).
-  const holders = new Map(), reach = new Set(), sure = new Set(), queue = [];
-  const at = (c, n) => `${c}\u0000${n}`, keyOf = (c, n) => (tokens.collections[c].keys || {})[n];
+  const holders = new Map(), reach = new Set(), sure = new Set(), queue = [], gaps = [];
+  const at = (c, n) => `${c}\u0000${n}`, keyOf = (c, n) => (tokens.collections[c].keys || {})[n], keyed = new Map();
+  // (another library's variable holds its key in its id, all that is left of one Figma did not answer for)
+  const keyIn = (id) => (/^VariableID:([^/]+)\//.exec(id) || [])[1];
   if (usedKnown) {
-    for (const [c, col] of Object.entries(tokens.collections)) for (const n of namesOf(col)) holders.set(n, [...(holders.get(n) || []), c]);
+    for (const [c, col] of Object.entries(tokens.collections)) for (const n of namesOf(col)) {
+      holders.set(n, [...(holders.get(n) || []), c]);
+      const key = keyOf(c, n);
+      if (key) keyed.set(key, [...(keyed.get(key) || []), [c, n]]);
+    }
     // (one key is one variable: an extended collection holds its parent's)
     const mark = (home, n, known) => {
       const key = keyOf(home, n);
@@ -1601,32 +1608,42 @@ function tokenChecks({ tokens, source, used = new Map() }) {
         if (!reach.has(at(c, n))) { reach.add(at(c, n)); queue.push([c, n]); }
       }
     };
-    // (a holder recorded under another key is another variable)
+    // (the key first: it stays a variable's own when the variable is renamed, and a use read before that says the old name)
+    const byKey = (key) => { const held = keyed.get(key) || []; for (const [c, n] of held) mark(c, n, true); return held.length > 0; };
+    // (a holder recorded under another key is another variable; holders that all share one key are one)
     const byName = (n, key) => {
       const could = (holders.get(n) || []).filter((c) => !key || !keyOf(c, n) || keyOf(c, n) === key);
-      for (const c of could) mark(c, n, could.length === 1);
+      const one = could.length === 1 || could.every((c) => keyOf(c, n) && keyOf(c, n) === keyOf(could[0], n));
+      for (const c of could) mark(c, n, one);
     };
     const use = (n, record) => {
+      const key = record && (record.key || keyIn(record.id));
+      if (byKey(key)) return;
       const { home } = record ? partHome(tokens, { ...record, name: n }) : {};
-      if (home) mark(home, n, true); else byName(n, record && record.key);
+      if (home) mark(home, n, true); else byName(n, key);
     };
     for (const s of tokens.textStyles || []) for (const b of Object.values(s.bound || {})) use(b.name, b);
     for (const s of tokens.effects || []) for (const l of s.layers || []) for (const b of Object.values(l.bound || {})) use(b.name, b);
     for (const [n, records] of used) for (const r of records) use(n, r);
-    // An icon's glyph colours are uses (any source's owns.iconVariables; a store from before 0.154.0 has one name per icon,
+    // What an icon binds is a use (any source's owns.iconVariables; a store from before 0.154.0 has one name per icon,
     // iconColours): an instance is drawn in them until given another.
     // The live `used` leaves the icon page out (the snapshot plugin's facts mode), as the stored specs do, so both
     // paths count a glyph's token here, once.
     for (const src of Object.values((tokens._meta || {}).sources || {})) {
       const { iconVariables, iconColours } = src.owns || {};
-      if (iconVariables) for (const v of Object.values(iconVariables).flat()) use(v.name, v);
+      // (one named by its id is one Figma gave nothing for: with no key to reach it by, that is said)
+      if (iconVariables) for (const [icon, vs] of Object.entries(iconVariables)) for (const v of vs) {
+        use(v.name, v);
+        if (v.name === v.id && !keyed.has(keyIn(v.id))) gaps.push({ at: icon, kind: "token", why: `the icon binds ${v.id}, which Figma gave no name for, so a token called unused may be the one it binds` });
+      }
       else for (const n of Object.values(iconColours || {})) use(n, null);
     }
     for (const [c, n] of queue) for (const [mode, names] of Object.entries(tokens.collections[c].alias || {})) {
       if (!names[n]) continue;
+      const led = ((tokens.collections[c].aliasTo || {})[mode] || {})[n] || {}, key = keyIn(led.id);
+      if (byKey(key)) continue;
       const { home } = aliasHome(tokens, c, mode, n) || {};
-      const led = ((tokens.collections[c].aliasTo || {})[mode] || {})[n] || {};
-      if (home) mark(home, names[n], true); else byName(names[n], (/^VariableID:([^/]+)\//.exec(led.id) || [])[1]);
+      if (home) mark(home, names[n], true); else byName(names[n], key);
     }
   }
   const kept = cols.flatMap((c) => namesOf(tokens.collections[c]).filter((n) => reach.has(at(c, n)) && !sure.has(at(c, n))).map((n) => `${c}/${n}`));
@@ -1690,7 +1707,7 @@ function tokenChecks({ tokens, source, used = new Map() }) {
       list(odd, 6), ["Give parallel groups the same leaves, and keep tokens and groups at separate levels.", "On purpose: record it as a ruling, and it stops being raised."]));
   }
   return { findings, ran: usedKnown ? RAN_TOKENS : RAN_TOKENS.filter((r) => r !== "tokens-unused"), scope: [...cols, "Text styles", "Effect styles"],
-    ...(kept.length && { unstated: { gaps: [], assisted: { use: kept } } }) };
+    ...((kept.length || gaps.length) && { unstated: { gaps, assisted: kept.length ? { use: kept } : {} } }) };
 }
 
 /**
@@ -2786,12 +2803,15 @@ const autoLineAt = (size, range) => {
   return a === b ? a : null;
 };
 
-/* The variables one layer binds, by id, added to `ids`: on the layer, and its fills, strokes and effects. */
+/* The variables one layer binds, by id, added to `ids`: on the layer, and its fills, strokes and effects, a gradient's stops included. */
 const aliasesOn = (/** @type {any} */ n, /** @type {Set<string> & { by?: Map<string, string> }} */ ids) => {
   const add = (/** @type {string} */ id, /** @type {string} */ field) => { if (ids.by && !ids.has(id)) ids.by.set(id, fieldAt(n, field)); ids.add(id); };
   const take = (/** @type {any} */ b, /** @type {string} */ field) => { if (Array.isArray(b)) b.forEach((x) => take(x, field)); else if (b && b.type === 'VARIABLE_ALIAS') add(b.id, field); else if (b && typeof b === 'object') for (const [k, x] of Object.entries(b)) take(x, field ? `${field}.${k}` : k); };
   take(n && n.boundVariables, '');
-  for (const kind of ['fills', 'strokes', 'effects']) for (const x of Array.isArray(n[kind]) ? n[kind] : []) take(x && x.boundVariables, kind);
+  for (const kind of ['fills', 'strokes', 'effects']) for (const x of Array.isArray(n[kind]) ? n[kind] : []) {
+    take(x && x.boundVariables, kind);
+    for (const st of (x && x.gradientStops) || []) take(st.boundVariables, `${kind}.gradientStops`);
+  }
   return ids;
 };
 /* Every variable the components on `pages` bind, by id: on the component, its layers, and their fills, strokes and effects;
@@ -3912,25 +3932,29 @@ const unboundPaints = (node) => {
   visit(node);
   return n;
 };
-/* The variables an icon's glyph is painted with: those its visible solid fills and strokes bind, in drawing order, each
-   once ({ name, id, key, collectionId }). The first is what an instance of it is drawn in until it is given a colour;
-   the SVG it exports as carries the colour and not its token. One Figma does not answer is named by its id (0.150.1):
-   passed over, the next layer's was said. */
+/* The variables an icon binds, on every layer of it as a component's are read (aliasesOn), each once ({ name, id, key,
+   collectionId }); and `fill`, the first its visible solid fills and strokes bind, in drawing order: what an instance of it
+   is drawn in until it is given a colour; the SVG it exports as carries the colour and not its token. One Figma does not
+   answer is named by its id (0.150.1): passed over, the next layer's was said. One it refuses is said by the run too. */
 const glyphPaints = async (node) => {
-  /** @type {Map<string, any>} */ const out = new Map();
-  const visit = async (x) => {
-    if (x.visible === false) return;
-    for (const kind of ['fills', 'strokes']) for (const p of Array.isArray(x[kind]) ? x[kind] : []) {
-      if (!p || p.type !== 'SOLID' || p.visible === false || !(p.boundVariables && p.boundVariables.color)) continue;
-      const { id } = p.boundVariables.color;
-      if (out.has(id)) continue;
-      const v = await variable(id);
-      out.set(id, v ? { name: v.name, ...varIds(v) } : { name: id, id });
+  /** @type {Set<string>} */ const ids = new Set();
+  /** @type {string | null} */ let first = null;
+  const visit = (x, shown) => {
+    const drawn = shown && x.visible !== false;
+    aliasesOn(x, ids);
+    if (drawn) for (const kind of ['fills', 'strokes']) for (const p of Array.isArray(x[kind]) ? x[kind] : []) {
+      if (!first && p && p.type === 'SOLID' && p.visible !== false && p.boundVariables && p.boundVariables.color) first = p.boundVariables.color.id;
     }
-    for (const c of x.children || []) await visit(c);
+    for (const c of x.children || []) visit(c, drawn);
   };
-  await visit(node);
-  return [...out.values()];
+  visit(node, true);
+  const variables = [];
+  for (const id of ids) {
+    const v = await variable(id).catch((e) => refusedRead(`variable ${id}`, e, `the icon ${node.name} (${node.id})`));
+    variables.push(v ? { name: v.name, ...varIds(v) } : { name: id, id });
+  }
+  const fill = variables.find((v) => v.id === first);
+  return { ...(fill && { fill: fill.name }), ...(variables.length && { variables }) };
 };
 /* The page a node sits on, null for one on none (a remote main). */
 const pageOf = (/** @type {BaseNode | null} */ n) => { let p = n && n.parent; while (p && p.type !== 'PAGE') p = p.parent; return p; };
@@ -3982,8 +4006,7 @@ const iconFacts = async (/** @type {(ComponentSetNode | ComponentNode)[]} */ ico
       const m = /Size=(\d+)/.exec(k.name);
       const out = { name: s.name, size: m ? +m[1] : Math.round(k.width), ...(s.key && { key: s.key }) };
       if (svg) out.svg = await k.exportAsync({ format: 'SVG_STRING' });
-      const variables = await glyphPaints(k);
-      icons.push(Object.assign(out, { unbound: unboundPaints(k) }, variables.length ? { fill: variables[0].name, variables } : {}));
+      icons.push(Object.assign(out, { unbound: unboundPaints(k) }, await glyphPaints(k)));
     }
   }
   return icons;
@@ -4728,12 +4751,13 @@ async function collectFacts() {
   /** @type {Map<string, any>} */ const used = new Map();
   const bound = await boundOn(pages);
   let lost = 0;
+  for (const id of new Set(icons.flatMap((i) => (i.variables || []).map((v) => v.id)))) if (missed.has(id) && !bound.has(id)) lost++;
   for (const id of bound) {
     if (id.startsWith('VariableCollectionId:')) continue;
     const v = await variable(id).catch(() => { lost++; return null; });
     if (v) used.set(v.id, { name: v.name, ...varIds(v) }); else if (missed.has(id)) lost++;
   }
-  const unread = [...bound.unread, ...refusedReads.values(), ...(lost ? [{ name: 'what the components bind', reason: `Figma did not give ${lost} variable(s) they bind: which ones is not known` }] : [])];
+  const unread = [...bound.unread, ...refusedReads.values(), ...(lost ? [{ name: 'what the components and icons bind', reason: `Figma did not give ${lost} variable(s) they bind: which ones is not known` }] : [])];
   const components = pages.reduce((n, p) => n + componentSets(p).length, 0);
   return { tokens, icons, iconSets: iconSets.map((s) => s.name), iconPage: iconPage ? iconPage.name : null, used: [...used.values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : a.id < b.id ? -1 : 1)), components, ...(unread.length && { unreadable: unread }) };
 }
@@ -8259,7 +8283,8 @@ function checksRun(r) {
     // Audit lite reads one file as self-contained (liveChecks' selfUsed): only its own components count as users
     ...(lib.tokens ? ['- Variables and styles checks run: ' + lib.tokens.ran.join(', ')
       + (lib.tokens.ran.includes('tokens-unused') ? '; only this file\'s own components count as users of its tokens, so a token that only another file\'s components use is listed as unused'
-          + (lib.tokens.unstated ? '; kept as used by name alone, which several collections share: ' + lib.tokens.unstated.assisted.use.join(', ') : '')
+          + (lib.tokens.unstated && lib.tokens.unstated.assisted.use ? '; kept as used by name alone, which several collections share: ' + lib.tokens.unstated.assisted.use.join(', ') : '')
+          + (lib.tokens.unstated ? lib.tokens.unstated.gaps.map((/** @type {any} */ g) => '; ' + g.at + ': ' + g.why).join('') : '')
         : '; unused tokens not checked' + (lib.tokens.unreadable ? ': Figma did not give everything these bind, so a token they use could read as unused: ' + lib.tokens.unreadable.map((/** @type {any} */ u) => u.name + ' (' + u.reason + ')').join(', ') : ''))] : []),
     ...(lib.icons ? ['- Icon checks run: ' + lib.icons.ran.join(', ') + '; icon names not checked, as the project\'s icon set is a setting only the full audit reads'] : []),
   ];
