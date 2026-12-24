@@ -58,3 +58,9 @@ test('one name spelled several ways has one key, its marks kept', () => {
   assert.equal(nameKey('हिन्दी इनपुट'), 'हिन्दीइनपुट');
   assert.equal(nameKey('--'), '');
 });
+
+test('two components of one key are paired by their exact spelling', () => {
+  const r = compare([{ title: 'TAB' }, { title: 'Tab' }], [{ name: 'TAB' }, { name: 'Tab' }]);
+  assert.deepEqual(r.both.map((b) => [b.page.title, b.code.name]), [['TAB', 'TAB'], ['Tab', 'Tab']]);
+  assert.deepEqual(r.codeOnly, []);
+});

@@ -43,11 +43,13 @@ export const nameKey = (s) => composed(s).toLowerCase().replace(SEP, '');
  * one component in code, so a pair does not use the code component up.
  */
 export function compare(figma, code, libraryName = () => null) {
-  const byName = new Map(code.map((c) => [nameKey(c.name), c]));
+  // (two of one key, TAB and Tab, are told apart by their exact spelling)
+  const byKey = Map.groupBy(code, (c) => nameKey(c.name));
+  const named = (name) => { const all = byKey.get(nameKey(name)) || []; return all.find((c) => c.name === name) || all.at(-1); };
   const both = [], figmaOnly = [], matched = new Set();
   for (const page of figma) {
-    const own = byName.get(nameKey(page.title));
-    const c = own || byName.get(nameKey(libraryName(page.title) || ''));
+    const own = named(page.title);
+    const c = own || named(libraryName(page.title) || '');
     if (c) { both.push({ page, code: c, sameName: Boolean(own) }); matched.add(c); } else figmaOnly.push(page);
   }
   return { both, figmaOnly, codeOnly: code.filter((c) => !matched.has(c)) };
