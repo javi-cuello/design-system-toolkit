@@ -69,6 +69,8 @@ const KINDS = componentKinds(`## Component kinds
 | Date range picker | date-range-picker | picker | aria-label | Open=True → aria-expanded on calendar | start → start field; end → end field; calendar → calendar-button; popup → popup |
 | Menu | menu | none | | Open=True → aria-expanded on trigger | trigger → trigger; panel → menu; edit → item; rule → separator; view → group; grid → checkbox item; small → radio item; large → radio item |
 | Menu item | menu | item | Label | | |
+| Go item | menu | item | Label | | |
+| Go button | button | | Label | Selected=True → aria-pressed | |
 | Menu check | menu | checkbox item | Label | Selected=True → aria-checked | |
 | Menu radio | menu | radio item | Label | Selected=True → aria-checked | |
 | Pages | pagination | navigation | aria-label | | list → list; before → item; one → item; two → item; gap → ellipsis; after → item; prev → previous; first → page; second → current; next → next |
@@ -86,7 +88,7 @@ const SAID = { ...HOUSE, componentKinds: KINDS, checkedAxis: 'Selected', textEnt
   // (the switch, the slider and the file input are named by their row alone)
   Label: 'label', Link: 'a', Checkbox: 'input', Radio: 'input', 'Plain tick': 'input', 'Filter chip': 'input',
   Select: 'select', Option: 'option', 'Icon button': 'button', Segment: 'button', Tab: 'button', 'Plain tab': 'button', 'Toolbar button': 'button', 'Accordion header': 'button',
-  Trigger: 'button', 'Page link': 'a', 'Paged link': 'a', 'Next link': 'a', Pages: 'nav', 'Page size': 'select', 'Choice group': 'fieldset', Legend: 'legend', 'Tree item': 'li', Tree: 'ul', 'Link tab': 'a', 'Tab nav': 'nav' } };
+  Trigger: 'button', 'Go item': 'button', 'Go button': 'button', 'Page link': 'a', 'Paged link': 'a', 'Next link': 'a', Pages: 'nav', 'Page size': 'select', 'Choice group': 'fieldset', Legend: 'legend', 'Tree item': 'li', Tree: 'ul', 'Link tab': 'a', 'Tab nav': 'nav' } };
 const library = {};
 const flag = (figma) => ({ type: 'boolean', default: false, figma }), words = (figma, value, sets) => ({ type: 'string', default: value, figma, sets: [sets] });
 const box = (parent, order = 0) => ({ kind: 'container', layout: { direction: 'row', gap: 4 }, ...(parent && { parent, order }) });
@@ -156,6 +158,9 @@ add('Pane handle', {}, {});
 add('Tree', {}, { item: place('root', 0, 'Tree item', { Label: 'Folder', Selected: 'True' }), item_2: place('root', 1, 'Tree item', { Label: 'File' }) });
 
 for (const x of ['Menu item', 'Menu check', 'Menu radio', 'Page link', 'Paged link', 'Next link']) worded(x, x, picked, {}, round);
+// (a control its page says is a link at a destination, and the prop that gives one, which no layer draws)
+for (const x of ['Go item', 'Go button']) worded(x, x, { ...picked, href: { type: 'string', default: '', figma: 'Href' } }, {}, [{ when: { selected: true }, set: { 'root.opacity': 0.9 } }]);
+add('Bar of links', {}, { go: place('root', 0, 'Go button', { Label: 'Orders', Href: '/orders' }), stay: place('root', 1, 'Go button', { Label: 'Save' }) });
 add('Menu', opens, { trigger: place('root', 0, 'Trigger') }, [{ when: { open: true }, add: { panel: box('root', 1), edit: place('panel', 0, 'Menu item', { Label: 'Rename' }), rule: drawing('panel', 1), view: box('panel', 2), grid: place('view', 0, 'Menu check', { Label: 'Grid', Selected: 'True' }), small: place('view', 1, 'Menu radio', { Label: 'Small', Selected: 'True' }), large: place('view', 2, 'Menu radio', { Label: 'Large' }) } }]);
 const linkIn = (parent, component, Label, more = {}) => place(parent, 0, component, { Label, ...more });
 add('Pages', {}, { list: box('root', 0), before: box('list', 0), prev: linkIn('before', 'Page link', 'Previous'), one: box('list', 1), first: linkIn('one', 'Page link', '1'), two: box('list', 2), second: linkIn('two', 'Page link', '2'), gap: box('list', 3), dots: text('gap', 0, '…'), after: box('list', 4), next: linkIn('after', 'Next link', 'Next') });
@@ -167,7 +172,7 @@ add('Files row', opens, { cell: box('root', 0), cell_words: text('cell', 0, 'Inv
 
 /* ── the page ── */
 // the selectors the cases count, asked of each drawing as it is read
-const SELECTORS = ['a[rel="prev"]', 'a[rel="next"]', 'a[aria-current="page"]', '[role="row"][aria-level="1"]', '[role="menuitem"][aria-disabled="true"]', '[role="status"]', '[aria-hidden]', 'button[tabindex="-1"]', 'button[aria-haspopup="dialog"]', '[role="heading"][aria-level="3"]', 'nav a', 'input[type="search"]', '[tabindex="0"][role="separator"][aria-valuenow="40"]', '[aria-invalid]', '[role="option"][aria-selected="false"]', '[role="option"][aria-selected="true"]', 'a[href]', 'a[href] [aria-hidden="true"]', 'button[type="button"]', 'button[type="submit"]', 'input', 'label input[type=file]', 'label[for]', 'label[for] ~ input[type=file]', 'nav a[aria-current="page"]', 'select > option', 'select > option[disabled][hidden]', 'select[name="food"]', '[aria-invalid="true"]', 'textarea', 'textarea:disabled', 'textarea[aria-invalid="true"][aria-describedby="hint"]', 'textarea[placeholder="Add a note"]'];
+const SELECTORS = ['a', 'button', 'a[href="/orders"]', 'button, a[type], a[aria-pressed]', 'button[type="button"][aria-pressed]', 'a[role="link"][aria-disabled="true"]:not([href])', 'a[href="/orders"][role="menuitem"]', 'a[rel="prev"]', 'a[rel="next"]', 'a[aria-current="page"]', '[role="row"][aria-level="1"]', '[role="menuitem"][aria-disabled="true"]', '[role="status"]', '[aria-hidden]', 'button[tabindex="-1"]', 'button[aria-haspopup="dialog"]', '[role="heading"][aria-level="3"]', 'nav a', 'input[type="search"]', '[tabindex="0"][role="separator"][aria-valuenow="40"]', '[aria-invalid]', '[role="option"][aria-selected="false"]', '[role="option"][aria-selected="true"]', 'a[href]', 'a[href] [aria-hidden="true"]', 'button[type="button"]', 'button[type="submit"]', 'input', 'label input[type=file]', 'label[for]', 'label[for] ~ input[type=file]', 'nav a[aria-current="page"]', 'select > option', 'select > option[disabled][hidden]', 'select[name="food"]', '[aria-invalid="true"]', 'textarea', 'textarea:disabled', 'textarea[aria-invalid="true"][aria-describedby="hint"]', 'textarea[placeholder="Add a note"]'];
 const site = await serveSite(siteFiles(library)), browser = await launch({});
 try {
   const tab = await attach(await newPage(browser.endpoint));
@@ -420,6 +425,19 @@ try {
   { const p = await draw(['Pane handle', { label: 'Files', 'aria-valuenow': '40' }]);
     // covers markup: window-splitter
     ok('window-splitter: a named separator that takes focus and holds the value its caller gives', named(p.of('separator'), 'Files') && p.of('separator')[0].focusable && p.has('[tabindex="0"][role="separator"][aria-valuenow="40"]') === 1, p.html); }
+
+  /* ── a control its page says is a link where it has a destination ── */
+  { const go = await draw(['Go button', { label: 'Orders', href: '/orders' }]), stay = await draw(['Go button', { label: 'Save' }]), off = await draw(['Go button', { label: 'Orders', href: '/orders', disabled: true }]);
+    ok('a button given a destination is an <a> with its href, none of the button\'s own type or pressed state on it, and a <button> without one', named(go.of('link'), 'Orders') && go.has('a[href="/orders"]') === 1 && go.has('button, a[type], a[aria-pressed]') === 0 && named(stay.of('button'), 'Save') && stay.has('button[type="button"][aria-pressed]') === 1 && stay.has('a') === 0, [go.html, stay.html]);
+    ok('…disabled there, it drops the href and says so in its role; its look the disabled one\'s, as the button\'s', off.has('a[role="link"][aria-disabled="true"]:not([href])') === 1, off.html);
+    const looks = []; for (const p of [{ href: '/x' }, { href: '/x', disabled: true }, { disabled: true }, {}]) { await draw(['Go button', p]); looks.push(await call(tab, () => { const s = getComputedStyle(document.querySelector('#stage a, #stage button')); return [s.opacity, s.display, s.textDecorationLine].join(' '); })); }
+    ok('…and the sheet reaches both elements alike', looks[0] === looks[3] && looks[1] === looks[2] && looks[0] !== looks[1], looks);
+    const item = await draw(['Go item', { label: 'Orders', href: '/orders' }]);
+    ok('…a menu item too, in the role its page keeps for it', named(item.of('menuitem'), 'Orders') && item.has('a[href="/orders"][role="menuitem"]') === 1 && item.has('button') === 0, item.html);
+    const placedOnes = await draw(['Bar of links', {}]);
+    ok('…placed, as its holder gives it one or not', placedOnes.has('a[href="/orders"]') === 1 && placedOnes.has('button') === 1, placedOnes.html);
+    const w = written3('Go button'), item3 = written3('Go item');
+    ok('…in React and a snippet the same, the button\'s disabled and type on the button alone', /if \(href\) return \(\s*<a \{\.\.\.\(rest as unknown as ComponentPropsWithRef<"a">\)\} href=\{\(disabled\) \? undefined : href\} aria-disabled=\{disabled \|\| undefined\} role=\{\(disabled\) \? "link" : undefined\}/.test(w.react) && /return \(\s*<button \{\.\.\.rest\} type=\{type\} disabled=\{disabled\}/.test(w.react) && /<\?php if \(\(string\) \$href !== ''\): \?>\s*<a<\?= !\(\$disabled\) \? ' href="'/.test(w.php) && /<button /.test(w.php) && /role="menuitem"/.test(item3.react.slice(item3.react.indexOf('<a '), item3.react.indexOf('<button '))) && !/return \(\s*<a /.test(written3('Trigger').react), w.react + w.php + item3.react); }
 
   /* ── inline edit: the reading form, and the editing form ── */
   { const shown = await draw(['Inline edit']);

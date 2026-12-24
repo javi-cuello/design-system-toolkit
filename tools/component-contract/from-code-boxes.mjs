@@ -183,8 +183,8 @@ export function fixedIn(n, frame, style) {
    the order (CSS Flexbox 4.1), all of them only where every one is out. None laid out, none. `style` is getComputedStyle. Runs in the page (passed as
    source); tested by test-from-code.mjs. */
 export function cssOrderOf(n, parent, style, laid) {
-  // (a part in a turn's wrapper, turnOf: laid out by the wrapper where it is a box, else as if it were not there)
-  const w = n.parentElement && n.parentElement.hasAttribute && n.parentElement.hasAttribute('data-turn') ? n.parentElement : null;
+  // (a part in a turn's wrapper or a cell, turnOf: laid out by the wrapper where it is a box, else as if it were not there)
+  const w = n.parentElement && n.parentElement.hasAttribute && (n.parentElement.hasAttribute('data-turn') || n.parentElement.hasAttribute('data-cell')) ? n.parentElement : null;
   const P = w ? w.parentElement : n.parentElement, box = P && P.hasAttribute && P.hasAttribute('data-contract-scroll'), up = box && style(P).display === 'contents' ? P.parentElement : P, flow = w && style(w).display !== 'contents' ? w : n;
   const bs = laid(flow, style);
   if (!bs.length) return null;
@@ -218,7 +218,7 @@ export function keptPlace(n, inside, order, style, laid, orderOf) {
    Null where the parent box (`parent`: its contract id) is no grid; { unplaced: why } where a line cannot be read.
    `style` is getComputedStyle. Runs in the page (passed as source); tested by test-from-code.mjs. */
 export function cellOf(n, parent, style, laid, cell) {
-  const w = n.parentElement && n.parentElement.hasAttribute && n.parentElement.hasAttribute('data-turn') ? n.parentElement : null;
+  const w = n.parentElement && n.parentElement.hasAttribute && (n.parentElement.hasAttribute('data-turn') || n.parentElement.hasAttribute('data-cell')) ? n.parentElement : null;
   const P = w ? w.parentElement : n.parentElement, box = P && P.hasAttribute && P.hasAttribute('data-contract-scroll'), up = box && style(P).display === 'contents' ? P.parentElement : P, flow = w && style(w).display !== 'contents' ? w : n;
   if (parent == null || !up || (box ? P.parentElement : up).getAttribute('data-contract-id') !== parent || !/grid/.test(style(up).display)) return null;
   const b = laid(flow, style).find((x) => !/^(absolute|fixed)$/.test(style(x).position));
@@ -329,12 +329,13 @@ export function laidOutRect(n, style, laid) {
    the parent's axes), the part placed inside it at its own size; where the wrapper is none (display: contents) the part
    is laid out itself. A part in its frame's box for what scrolls (scrollBoxOf, marked data-contract-scroll by the walk):
    that box is its `up` where it is one, else the frame, which is its `frame` either way, the one Figma measures its
-   place from. `style` is getComputedStyle. Runs in the page (passed as source); tested by test-from-code.mjs. */
+   place from. A placed component in the cell its row's markup writes round it (to-code cellOf, `[data-cell]`) is laid out by
+   that cell the same way, and is not turned. `style` is getComputedStyle. Runs in the page (passed as source); tested by test-from-code.mjs. */
 export function turnOf(n, style) {
-  const w = n.parentElement && n.parentElement.hasAttribute && n.parentElement.hasAttribute('data-turn') ? n.parentElement : null;
-  const turned = !!w && style(w).display !== 'contents';
+  const w = n.parentElement && n.parentElement.hasAttribute && (n.parentElement.hasAttribute('data-turn') || n.parentElement.hasAttribute('data-cell')) ? n.parentElement : null;
+  const boxed = !!w && style(w).display !== 'contents', turned = boxed && w.hasAttribute('data-turn');
   const P = w ? w.parentElement : n.parentElement, box = P && P.hasAttribute && P.hasAttribute('data-contract-scroll');
-  return { wrap: w, up: box && style(P).display === 'contents' ? P.parentElement : P, frame: box ? P.parentElement : P, flow: turned ? w : n, turned };
+  return { wrap: w, up: box && style(P).display === 'contents' ? P.parentElement : P, frame: box ? P.parentElement : P, flow: boxed ? w : n, turned };
 }
 
 /* The nodes an element's own words are in: its children, but for a span of words its state shows (to-markup's
@@ -398,7 +399,7 @@ export function wordsRect(n, range, nodes = wordNodes) {
    test-from-code.mjs. */
 export function stackOf(n, style, liftsAlone, boxes, paint = null) {
   // (a part turned in a wrapper that is a box, as turnOf reads it: the wrapper is what its parent lays out and stacks)
-  const w = n.parentElement && n.parentElement.hasAttribute && n.parentElement.hasAttribute('data-turn') ? n.parentElement : null;
+  const w = n.parentElement && n.parentElement.hasAttribute && (n.parentElement.hasAttribute('data-turn') || n.parentElement.hasAttribute('data-cell')) ? n.parentElement : null;
   const P = w ? w.parentElement : n.parentElement;
   const turned = !!w && style(w).display !== 'contents', up = P && P.hasAttribute && P.hasAttribute('data-contract-scroll') && style(P).display === 'contents' ? P.parentElement : P;
   const els = turned ? [w] : boxes(n, style), bs = els.map((x) => style(x));

@@ -91,17 +91,19 @@ export function walkPage({
         const [, , , spilledBoxes, spillingParts, clipsOverflow, placedSpills, drawsPast] = new Function(`return ${siblingOrderSrc}`)();
         const [cssOrderOf, cellOf, keptPlace, scrollBoxOf, fixedIn, scrollsAs, stackedAs, gridCell] = new Function(`return ${cssOrderSrc}`)(), keptAt = (n, parent, order, inside) => (inside && parent === inside ? keptPlace(n, inside, order, getComputedStyle, laidOut, cssOrderOf) : null), [stackOf, paint] = new Function(`return ${stackSrc}`)(), liftsAlone = new Function(`return ${liftsSrc}`)(), placedBy = (n, parent) => { const o = cssOrderOf(n, parent, getComputedStyle, laidOut), st = parent != null ? stackOf(n, getComputedStyle, liftsAlone, laidOut, paint) : {}, r = parent != null && laidOutRect(n, getComputedStyle, laidOut); const cell = cellOf(n, parent, getComputedStyle, laidOut, gridCell); return { ...(o != null && { cssOrder: o }), ...(cell && { cell }), ...(parent != null ? fixedSaid(n) : windowSaid(n)), ...(parent != null && shrinkOf(n)), ...(Object.keys(st).length && { stack: st }), ...(r && { rect: [r.left, r.top, r.right, r.bottom] }) }; };
         // (a part fixed to the frame it is in, else why it is none of the frame's: fixedIn, of the box it renders at)
-        const fixedSaid = (n) => { const tn = turnOf(n, getComputedStyle), b = tn.turned ? tn.flow : laidOut(n, getComputedStyle)[0]; if (!b || getComputedStyle(b).position !== 'fixed') return {}; const why = fixedIn(b, tn.frame, getComputedStyle); return why ? { unfixed: why } : { position: 'fixed' }; };
+        const fixedSaid = (n) => { const tn = turnOf(n, getComputedStyle), b = tn.flow !== n ? tn.flow : laidOut(n, getComputedStyle)[0]; if (!b || getComputedStyle(b).position !== 'fixed') return {}; const why = fixedIn(b, tn.frame, getComputedStyle); return why ? { unfixed: why } : { position: 'fixed' }; };
         // (the outermost part is in no frame to be fixed to)
         const windowSaid = (n) => { const b = laidOut(n, getComputedStyle)[0]; return b && getComputedStyle(b).position === 'fixed' ? { unfixed: '`position: fixed`: held to the window it is shown in; the contract has no word for it' } : {}; };
         // (how far a flex item in the flow gives way, as computed, of the box its parent lays out: read in readSizes)
-        const shrinkOf = (n) => { const tn = turnOf(n, getComputedStyle), b = tn.turned ? tn.flow : laidOut(n, getComputedStyle)[0]; if (!b || /^(absolute|fixed)$/.test(getComputedStyle(b).position)) return {}; let up = b.parentElement; while (up && getComputedStyle(up).display === 'contents') up = up.parentElement; return up && /flex/.test(getComputedStyle(up).display) ? { shrink: +getComputedStyle(b).flexShrink } : {}; };
-        // (what a box holds, its own box for what scrolls seen through: scrollBoxOf)
-        const heldBy = (n, all) => { const b = scrollBoxOf(n, getComputedStyle); return [...n[all]].flatMap((c) => (c === b ? [...c[all]] : [c])); };
+        const shrinkOf = (n) => { const tn = turnOf(n, getComputedStyle), b = tn.flow !== n ? tn.flow : laidOut(n, getComputedStyle)[0]; if (!b || /^(absolute|fixed)$/.test(getComputedStyle(b).position)) return {}; let up = b.parentElement; while (up && getComputedStyle(up).display === 'contents') up = up.parentElement; return up && /flex/.test(getComputedStyle(up).display) ? { shrink: +getComputedStyle(b).flexShrink } : {}; };
+        // (what a box holds, its own box for what scrolls seen through, scrollBoxOf, and a row group the markup writes round a
+        // table's own rows, to-code rowGroupsOf: no part, and drawn as no box)
+        const heldBy = (n, all) => { const b = scrollBoxOf(n, getComputedStyle); return [...n[all]].flatMap((c) => (c === b || (c.hasAttribute && c.hasAttribute('data-rows')) ? [...c[all]] : [c])); };
         const walk = (n, parent, order, inside = false) => {
-          // a turn's wrapper is no part: what it holds is the part, in its place among its siblings
+          // a turn's wrapper is no part, nor the cell written round a placed component (to-code cellOf): what it holds is the
+          // part, in its place among its siblings
           // (one hidden, a pointer state's copy's the sheet hides at its wrapper, holds nothing drawn)
-          if (n.hasAttribute('data-turn')) { if (n.firstElementChild && getComputedStyle(n).display !== 'none') walk(n.firstElementChild, parent, order, inside); return; }
+          if (n.hasAttribute('data-turn') || n.hasAttribute('data-cell')) { if (n.firstElementChild && getComputedStyle(n).display !== 'none') walk(n.firstElementChild, parent, order, inside); return; }
           // (as is a list's item that is there for the list alone, its one child read in its place: listWrapper)
           if (parent != null && listWrapper(n, getComputedStyle(n), clear)) { if (getComputedStyle(n).display !== 'none') walk(n.firstElementChild, parent, order, inside); return; }
           const s = getComputedStyle(n), node = n, style = s;
@@ -180,7 +182,7 @@ export function walkPage({
           n.setAttribute('data-contract-id', id);
           // a part turned a quarter: its wrapper, which its parent lays out, read for its sizes on the parent's axes (turnOf)
           const tn = turnOf(n, getComputedStyle);
-          if (tn.turned) { tn.wrap.setAttribute('data-contract-turn', id); }
+          if (tn.turned) tn.wrap.setAttribute('data-contract-turn', id); else if (tn.flow !== n) tn.wrap.setAttribute('data-contract-cell', id);
           // and its box's parent, for its own declarations read beside its parent's (a size is the two together)
           const up = (x) => { const P = turnOf(n, getComputedStyle).up; if (P) P.setAttribute('data-contract-up', `${P.getAttribute('data-contract-up') || ''} ${x}`.trim()); };
           up(id);
@@ -300,17 +302,30 @@ export function walkPage({
           // its computed style (a container's, a text's, a slot's; and a placed instance's own, what it sets over its
           // component's root, which derive's ownStyling folds back where it is that root's)
           // (`at`: the element whose box it is, the walked one's own unless said: a placed instance's control, below)
+          function sharesColumns(n) {
+            const sub = (x) => /grid/.test(getComputedStyle(x).display) && /^subgrid/.test(getComputedStyle(x).gridTemplateColumns);
+            return heldBy(n, 'children').flatMap((x) => laidOut(x, getComputedStyle)).some(sub) ? 'column' : sub(n) ? 'row' : null;
+          }
           function boxStyling(e, at = null) {
             const n = at || node, s = at ? getComputedStyle(at) : style;
             // (what lays out what it holds, and scrolls it: its box for what scrolls where that is one, else itself; marked
             // for what is read after the walk, turnOf and layoutAt)
             const sb = scrollBoxOf(n, getComputedStyle), sbs = sb && getComputedStyle(sb), l = sb && sbs.display !== 'contents' ? sbs : s;
+            // (a row group written round its rows is seen through the same way, as such a box drawn as none is)
+            for (const g of n.children) if (g.hasAttribute('data-rows')) g.setAttribute('data-contract-scroll', id);
             if (sb) { sb.setAttribute('data-contract-scroll', id); if (l === sbs) e.scrollBox = true; }
             // (its own element's scroll may be the browser's, a textarea's: whose it is, ownClips)
             { const d = scrollsAs(l); if (d) { e.overflowDirection = d; if (l === s) e.scrollAsked = true; } }
             if (/flex/.test(l.display)) {
               const A = { 'flex-start': 'start', 'flow-start': 'start', start: 'start', normal: 'start', center: 'center', 'flex-end': 'end', 'flow-end': 'end', end: 'end', 'space-between': 'space-between', stretch: 'stretch' };
               e.layout = { ...flowOf(l, px), align: A[l.justifyContent] || l.justifyContent, crossAlign: A[l.alignItems] || l.alignItems };
+            }
+            // a table laid out as to-code columnsOf writes it, a grid whose rows take their columns from it: the box whose
+            // rows do is a column of them, and such a row a row of cells, as the design's frames are (sharesColumns)
+            else if (/grid/.test(l.display) && sharesColumns(n)) {
+              const A = { normal: 'start', stretch: 'start', 'flex-start': 'start', 'flex-end': 'end', legacy: 'stretch' }, word = (v) => A[v] || v, column = sharesColumns(n) === 'column', g = (v) => (v === 'normal' ? 0 : px(v));
+              e.layout = { direction: column ? 'column' : 'row', gap: g(column ? l.rowGap : l.columnGap), align: word(column ? l.alignContent : l.justifyContent), crossAlign: word(column ? l.justifyItems : l.alignItems) };
+              e.columns = column ? 'column' : 'row';
             }
             // a grid (css.mjs: Figma's grid layout), never a text's blocks of paragraphs (css.mjs's grid of them, whose row gap
             // is the text's paragraph spacing): its gaps as computed (normal is 0px in a grid, css-gaps-1 §2.1), its tracks
@@ -583,7 +598,7 @@ export async function ownClips(raw, { authoredWidth, throughInherit, winning, ca
    on the parts of `raw` in place. */
 export async function readSizes({
   authoredWidth, call, figmaContract, mainOf, L, notes, A, room, raw, styles, readCut, lengthOf, mark,
-  turnedIds, unsized, pulledBy, insetBy, shown, insets, rawWith, layoutOf, writtenRoom, positionedUp }) {
+  turnedIds, celledIds = new Set(), unsized, pulledBy, insetBy, shown, insets, rawWith, layoutOf, writtenRoom, positionedUp }) {
       for (const e of raw) {
         // (where the walk measured the box at its parent's middle: a centre only statedCentre's declarations make one, never a
         // constraint of its own; gone from every part, read or not)
@@ -591,7 +606,7 @@ export async function readSizes({
         const shrink = e.shrink; delete e.shrink;
         // (with the insets it is held by, as its sheet writes them)
         if (e.unfixed) {
-          const at = e.id in shown ? (await Promise.all(PLACE_CSS.filter((p) => /^(inset|left|right|top|bottom)/.test(p)).map(async (p) => [p, await authoredWidth(L.tab, turnedIds.has(e.id) ? `[data-contract-turn="${e.id}"]` : boxSelector(e.id, shown[e.id][0]), p, { raw: true, cache: styles })]))).filter(([, v]) => v != null && v !== 'auto') : [];
+          const at = e.id in shown ? (await Promise.all(PLACE_CSS.filter((p) => /^(inset|left|right|top|bottom)/.test(p)).map(async (p) => [p, await authoredWidth(L.tab, flowSelector(e.id, turnedIds, shown[e.id][0], celledIds), p, { raw: true, cache: styles })]))).filter(([, v]) => v != null && v !== 'auto') : [];
           notes.push(`${e.id}: ${e.unfixed}${at.length ? ` (${at.map(([p, v]) => `${p}: ${v}`).join('; ')})` : ''}`); delete e.unfixed;
         }
         if (!['container', 'text', 'slot', 'instance', 'graphic'].includes(e.kind)) continue;
@@ -604,7 +619,7 @@ export async function readSizes({
         if (e.id in shown && e.parent != null && (!wrapped || /absolute|fixed/.test(String(await authoredWidth(L.tab, `[data-contract-turn="${e.id}"]`, 'position', { raw: true, cache: styles }) || '')))) {
           const pos = {};
           // (a host that draws no box, display: contents, is placed on its control, as to-code writes it: boxSelector)
-          for (const p of PLACE_CSS) pos[p] = await authoredWidth(L.tab, wrapped ? `[data-contract-turn="${e.id}"]` : boxSelector(e.id, shown[e.id][0]), p, { raw: true, cache: styles });
+          for (const p of PLACE_CSS) pos[p] = await authoredWidth(L.tab, flowSelector(e.id, turnedIds, shown[e.id][0], celledIds), p, { raw: true, cache: styles });
           const place = placeFromCss(pos);
           // (fixed is placed against the viewport, not the parent Figma measures from, but where the frame holds it, fixedIn)
           if (place && (!/fixed/.test(String(pos.position || '')) || e.position === 'fixed')) {
@@ -703,7 +718,7 @@ export async function readSizes({
         // (turned a quarter: its wrapper is the box its parent lays out, its width the part's own height and its height
         // the part's own width, as to-code writes it)
         const turnedHere = turnedIds.has(e.id);
-        const ownSel = turnedHere ? `[data-contract-turn="${e.id}"]` : boxSelector(e.id, contents ? 'contents' : null);
+        const ownSel = flowSelector(e.id, turnedIds, contents ? 'contents' : null, celledIds);
         const upSel = loose ? `[data-contract-id="${e.parent}"]` : `[data-contract-up~="${e.id}"]`;
         // (a word a var() gives is the one the page computes, its fallback or not: css-variables-1 §3)
         const wordOf = async (sel, p, v) => (WORD_CSS.includes(p) && /var\(/i.test(v || '') ? await call(L.tab, ([q, k]) => { const n = document.querySelector(q); return n ? getComputedStyle(n).getPropertyValue(k) : null; }, [sel, p]) : v);
@@ -716,6 +731,8 @@ export async function readSizes({
           own[p] = await wordOf(sel, p, own[p]);
           up[p] = await wordOf(upSel, p, await authoredWidth(L.tab, upSel, p, { raw: true, cache: styles }));
         }
+        // (in a cell, celledIds: on an axis the cell states no size of, the component's own is what its row lays out)
+        if (celledIds.has(e.id)) for (const pair of [['inline-size', 'width'], ['block-size', 'height']]) if (pair.every((p) => own[p] == null)) for (const p of pair) own[p] = await wordOf(boxSelector(e.id, contents ? 'contents' : null), p, await authoredWidth(L.tab, boxSelector(e.id, contents ? 'contents' : null), p, { raw: true, cache: styles }));
         if (own.display == null && turnedHere) own.display = 'block';
         if (own.display == null && !loose) own.display = contents ? await call(L.tab, (q) => { const n = document.querySelector(q); return n ? getComputedStyle(n).display : null; }, ownSel) : shown[e.id][0];
         if (up.display == null) up.display = loose ? (shown[e.parent] || [])[0] : shown[e.id][1];
@@ -724,11 +741,18 @@ export async function readSizes({
         // the second child in the flow, whose start margin says a gap below 0 (rules.mjs: CSS has none)
         const second = e.layout && raw.filter((x) => x.parent === e.id && x.id in shown && x.position !== 'absolute' && !x.absolute).sort((x, y) => x.order - y.order)[1];
         // (on the box in the flow: a placed component's host that draws none hands it to its control, as to-code writes it)
-        const nextSel = second && flowSelector(second.id, turnedIds, shown[second.id][0]);
+        const nextSel = second && flowSelector(second.id, turnedIds, shown[second.id][0], celledIds);
         // (every margin it says, a physical side by the reading direction: right to left, the left is the end)
         const marginsOf = async (sel) => Object.fromEntries(await Promise.all([...new Set(Object.values(INSET_PROPS).flat())].map(async (p) => [(e.rtl && { 'margin-left': 'margin-right', 'margin-right': 'margin-left' }[p]) || p, await authoredWidth(L.tab, sel, p, { raw: true, cache: styles })])));
         const sideOf = (prop) => Object.keys(INSET_PROPS).find((k) => INSET_PROPS[k][0] === prop);
         const next = second ? await marginsOf(nextSel) : null;
+        // (in a table whose rows take their columns from it, sharesColumns: its own declarations and its parent's in the words
+        // of the frames the design has there, a grid's inline alignment a column's across it)
+        const inColumns = (d, k) => { if (!k) return; d.display = 'flex'; d['flex-direction'] = k; if (k === 'column') { d['justify-content'] = d['align-content'] ?? null; d['align-items'] = d['justify-items'] ?? null; } };
+        const mine = e.columns, theirs = (raw.find((r) => r.id === e.parent) || {}).columns;
+        if (theirs === 'column') own['align-self'] = own['justify-self'];
+        if (mine === 'column') own['align-content'] = await authoredWidth(L.tab, ownSel, 'align-content', { raw: true, cache: styles });
+        inColumns(own, mine); inColumns(up, theirs);
         const lay = e.layout && layoutFromCss(own, next);
         if (lay) {
           if (lay.lossy) once(notes, `${e.id}: ${lay.lossy}`);
@@ -747,7 +771,7 @@ export async function readSizes({
           // (insetLost), nor from a child not shown (display none: a part a mode hides), which is in no flow
           const flow = lay.direction !== 'grid' && !lay.wrap && raw.filter((x) => x.parent === e.id && x.id in shown && shown[x.id][0] !== 'none' && x.position !== 'absolute' && !x.absolute).sort((x, y) => x.order - y.order);
           if (flow && flow.length) {
-            const sels = flow.map((x) => flowSelector(x.id, turnedIds, shown[x.id][0]));
+            const sels = flow.map((x) => flowSelector(x.id, turnedIds, shown[x.id][0], celledIds));
             // (start and end by the box's own direction, whose padding they are: a left-to-right child in a right-to-left box too)
             const ms = await call(L.tab, ([qs, r]) => qs.map((q) => { const n = document.querySelector(q); if (!n) return null; const st = getComputedStyle(n), f = parseFloat; return { top: f(st.marginTop), bottom: f(st.marginBottom), start: f(r ? st.marginRight : st.marginLeft), end: f(r ? st.marginLeft : st.marginRight), pad: { width: f(st.paddingLeft) + f(st.paddingRight), height: f(st.paddingTop) + f(st.paddingBottom) } }; }), [sels, !!e.rtl]);
             // (each child's own size and padding as written, so the excess a size below its padding gives back on its far
@@ -809,4 +833,5 @@ export async function readSizes({
           await readCut(e, loose);
         }
       }
+  for (const e of raw) delete e.columns;
 }

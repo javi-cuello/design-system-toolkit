@@ -723,8 +723,9 @@ export const boxSelector = (id, display) => (display === 'contents' ? `[data-con
 // (a frame's own box for what scrolls, scrollBoxOf, as the walk marks it)
 export const scrollSelector = (id) => `[data-contract-scroll="${id}"]`;
 /* The box a part's parent lays out: a part turned a quarter, its wrapper (turnOf, marked data-contract-turn), where to-code
-   writes its flow (its size on the parent's axes, its pull back); else its own box (boxSelector). */
-export const flowSelector = (id, turned, display) => (turned.has(id) ? `[data-contract-turn="${id}"]` : boxSelector(id, display));
+   writes its flow (its size on the parent's axes, its pull back); one in the cell its row writes round it, that cell (`celled`, marked data-contract-cell); else its own box
+   (boxSelector). */
+export const flowSelector = (id, turned, display, celled = new Set()) => (turned.has(id) ? `[data-contract-turn="${id}"]` : celled.has(id) ? `[data-contract-cell="${id}"]` : boxSelector(id, display));
 
 /* A computed length as the px number a contract holds, to two decimals; one that is no number is 0. The one owner for node
    code and for a page function handed it (textTypeSource); one sent to the page alone (cornerOf) carries its own. */

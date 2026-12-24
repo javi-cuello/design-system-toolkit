@@ -512,6 +512,7 @@ export async function main() {
       // the parts turned a quarter (turnOf): laid out by their wrapper, which the parent lays out, never by a place of their
       // own; their minimum and maximum are the wrapper's, on the swapped axis (to-code writes them so)
       const turnedIds = new Set(await call(L.tab, () => [...document.querySelectorAll('[data-contract-turn]')].map((n) => n.getAttribute('data-contract-turn'))));
+      const celledIds = new Set(await call(L.tab, () => [...document.querySelectorAll('[data-contract-cell]')].map((n) => n.getAttribute('data-contract-cell'))));
       // a length the code writes for a property on a box: its own (px or rem), or one written as a token, var(), the length it
       // computes to, which the tokens below name back as that token
       const authoredLength = async (q, css) => {
@@ -527,7 +528,7 @@ export async function main() {
       const byId = new Map(raw.map((x) => [x.id, x]));
       const insideInstance = (e) => { for (let p = byId.get(e.parent); p; p = byId.get(p.parent)) if (p.kind === 'instance') return true; return false; };
       // (a mark's minimum over its content box is its glyph's room, which keeps it hugging: to-code markRoom; no minimum)
-      for (const e of raw) if (['container', 'slot', 'text', 'instance'].includes(e.kind) || mark.has(e.id)) { const turnedHere = turnedIds.has(e.id), q = turnedHere ? flowSelector(e.id, turnedIds) : flowAt(e.id); const room = keepsRoom(e, mark) && (await authoredWidth(L.tab, q, 'box-sizing', { raw: true, cache: styles }) || '').trim() === 'content-box'; for (const [css, side] of BOUND_CSS) {
+      for (const e of raw) if (['container', 'slot', 'text', 'instance'].includes(e.kind) || mark.has(e.id)) { const turnedHere = turnedIds.has(e.id), q = turnedHere || celledIds.has(e.id) ? flowSelector(e.id, turnedIds, null, celledIds) : flowAt(e.id); const room = keepsRoom(e, mark) && (await authoredWidth(L.tab, q, 'box-sizing', { raw: true, cache: styles }) || '').trim() === 'content-box'; for (const [css, side] of BOUND_CSS) {
         if (room && side.startsWith('min')) continue;
         const field = turnedHere ? SWAP[side] : side;
         const { own, v } = await authoredLength(q, css);
@@ -626,7 +627,7 @@ export async function main() {
       const positionedUp = async (u) => u.id in shown && /^(relative|absolute|fixed|sticky)$/.test(String(await authoredWidth(L.tab, boxSelector(u.id, shown[u.id][0]), 'position', { raw: true, cache: styles }) || '').trim());
       await readSizes({
         authoredWidth, call, figmaContract, mainOf, L, notes, A, room, raw, styles, readCut, lengthOf, mark,
-        turnedIds, unsized, pulledBy, insetBy, shown, insets, rawWith, layoutOf, writtenRoom, positionedUp });
+        turnedIds, celledIds, unsized, pulledBy, insetBy, shown, insets, rawWith, layoutOf, writtenRoom, positionedUp });
       // values to tokens
       const anatomy = {}, drawn = {}, ring = [];
       // (the collection each token was read from where the build writes its name per collection: heldBy, by where it was read)

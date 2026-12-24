@@ -50,8 +50,8 @@ import { cssWide } from '../shared/web-names.mjs'; import { literalRe } from '..
 import CSS_VALUES from './css-values.json' with { type: 'json' };
 import RENDERING from './html-rendering.json' with { type: 'json' };
 import { htmlContent, kindNames } from './html-content.mjs';
-import { ariaRoles, componentBlocks, implicitRole, kindRow } from '../shared/kb-facts.mjs';
-import { controlKinds } from './control-kinds.mjs';
+import { ariaRoles, componentBlocks, implicitRole, kindRow, variants } from '../shared/kb-facts.mjs';
+import { controlKinds, partFacts } from './control-kinds.mjs';
 import { textStyleFields } from '../tokens/build-tokens.mjs';
 
 const require = createRequire(import.meta.url);
@@ -1144,8 +1144,30 @@ export function kindAsks(c) {
   const row = kindRow(c.component, t.componentKinds), blocks = row && row.kind ? (BLOCKS ||= componentBlocks(KB_ROOT)) : {};
   const asks = controlKinds(c, t, blocks, row ? rolesOf() : null);
   for (const p of Object.values(asks.parts)) { const { focus, keys, aria, role } = blocks[asks.kind].parts.find((x) => x.part === p.part); Object.assign(p, { focus, keys, aria, asRole: role, others: [...new Set(blocks[asks.kind].parts.filter((x) => x.part !== p.part && x.role && x.role !== 'generic').map((x) => x.role))] }); }
+  // (the root's other forms, kb-facts.mjs variants: what the part is where its `when` holds, a button with a destination a link)
+  const { root } = asks.parts, mine = root && blocks[asks.kind].parts.find((x) => x.part === root.part);
+  if (root) root.forms = variants(mine).map((v) => ({ ...root, ...partFacts(v, { from: root.element.from, roles: rolesOf(), stated: root.states.stated, gap: () => {} }), name: root.name, when: v.when, focus: v.focus, keys: v.keys, aria: v.aria, asRole: v.role }));
   ASKED.set(c, { t, asks });
   return asks;
+}
+/* The other element a component is where one of its own props holds a value, as its kind's page states it (`or`,
+   kb-facts.mjs): { ask, key, element }, or null. The page names the condition by the attribute that makes it so, `href`, and
+   the component gives it by a text prop of that name in code that no layer draws (a contract key, or the design's own word
+   for it). None where the element the library draws is not the one the page's part is, nor where no prop gives it: a caller
+   has no way to say it, and the component is the element it always was. */
+const LINKS = new WeakMap();
+export function formOf(c) {
+  if (!c || typeof c !== 'object') return null;
+  const t = settingsOfContract(c), was = LINKS.get(c);
+  if (was && was.t === t) return was.form;
+  let form = null;
+  const { root } = kindAsks(c).parts;
+  if (root && root.forms.length && !entryOf(c) && !wrappedOf(c) && root.element.value === controlOf(c) && !boundRoleOf(controlOf(c))) for (const ask of root.forms) {
+    const key = Object.keys(c.props || {}).find((k) => c.props[k].type === 'string' && !(c.props[k].sets || []).length && [k, c.props[k].figma].some((x) => String(x || '').toLowerCase() === ask.when));
+    if (key && ask.element.value && ask.element.value !== controlOf(c)) { form = { ask, key, element: ask.element.value }; break; }
+  }
+  LINKS.set(c, { t, form });
+  return form;
 }
 /* The keys the browser itself gives a native element: those its own kind's page states, the page whose part of the kind's own
    name is that element in the role HTML gives it (a <button>, button.md; an <input type=checkbox>, checkbox.md). An element
@@ -1203,6 +1225,85 @@ export function cellOf(c, id, mains) {
   if (!m) return null;
   const up = layerElement(c, e.parent) || controlOf(c), own = controlOf(m);
   return own && (own === el || holdsByName(up, own)) ? null : el;
+}
+/* A table's own part that holds flow content (a cell, a caption), where a component's own element is one and the markup writes
+   it in a custom element (element naming), or null. HTML lets a <tr> hold <td>, <th> and script-supporting elements alone
+   (https://html.spec.whatwg.org/multipage/tables.html#the-tr-element), and its parser moves any other tag it meets there out
+   of the table (https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-intable); a custom element's name is one it
+   has no rule for. A cell holds flow content, a custom element among it. So the holder writes the cell, with its role and
+   states, and the component stands inside it as a plain box. */
+export const hostedCell = (n, m) => { const el = n.element && m && controlOf(m); return el && ofTable(el) && kindNames(htmlContent().elements[el].children).includes('flow') ? el : null; };
+/* The cell a holder writes round the component it places at `id` for that (hostedCell), where its own element there takes one
+   by name; drawn as no box (`display: contents`), so the row lays out the component itself, by the rules it already has. */
+export function hostCellOf(c, id, n, mains) {
+  const e = allOf(c)[id], m = n.element && e && e.kind === 'instance' && mains && mains(e.component, e.key ?? null), el = m && hostedCell(n, m);
+  return el && holdsByName(e.parent === 'root' ? controlOf(c) : layerElement(c, e.parent), el) ? el : null;
+}
+/* The rows standing straight in a component that is a <table>, each by the row group the markup writes round it: a page's
+   parser puts a <tbody> there (https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-intable), so the page read
+   would not be the one written. The first rows whose every cell is a column header are the <thead>
+   (https://html.spec.whatwg.org/multipage/tables.html#the-thead-element), the rest the <tbody>; a row sharing its hook with one
+   of the body stays with it, as they are counted among their siblings (copyPlace). One group per run, drawn as no box, so the
+   table lays out its rows as before. A row in a custom element is none the parser lets there, so none is written round it. */
+const ROWS = new WeakMap();
+export function rowGroupsOf(c, n, mains) {
+  if (controlOf(c) !== 'table') return new Map();
+  const memo = ROWS.get(c) || ROWS.set(c, new Map()).get(c), k = !!n.element, was = memo.get(k);
+  if (was && was.mains === mains) return was.groups;
+  const a = allOf(c), held = (x) => (x && x.kind === 'instance' && mains && mains(x.component, x.key ?? null)) || null;
+  const own = (id) => { const m = held(a[id]); return m ? (n.element ? null : controlOf(m)) : layerElement(c, id); };
+  const byOrder = (x, up) => Object.entries(x).filter(([, e]) => e && e.parent === up).sort((p, q) => (p[1].order ?? 0) - (q[1].order ?? 0)).map(([id]) => id);
+  const heads = (x, id) => { const m = held(allOf(x)[id]), part = (m && kindAsks(m).parts.root) || kindAsks(x).parts[id]; return !!part && part.role.value === 'columnheader'; };
+  const rows = byOrder(a, 'root').filter((id) => own(id) === 'tr');
+  const headed = (id) => { const m = held(a[id]), [x, up] = m ? [m, 'root'] : [c, id], cells = byOrder(allOf(x), up); return cells.length > 0 && cells.every((k2) => heads(x, k2)); };
+  const first = rows.findIndex((id) => !headed(id)), hook = (id) => partSeg(c, copyOfOnce(c, id) || id), body = new Set((first < 0 ? [] : rows.slice(first)).map(hook));
+  const groups = new Map(rows.map((id, i) => [id, (first < 0 || i < first) && !rows.slice(0, i + 1).some((x) => body.has(hook(x))) ? 'thead' : 'tbody']));
+  memo.set(k, { mains, groups });
+  return groups;
+}
+/* The columns of a table, in one combination's anatomy `a`: { rows, boxes, tracks } where its rows are to share them, { why }
+   where they cannot, null where nothing is to line up. The contract records a frame a row, each cell with a width of its own:
+   where every cell of a column fills, or is one length, in rows alike, the rows line up as flex rows do; a column whose cells
+   are as wide as what they hold is as wide as its widest cell in no flex row, so the rows take their columns from the table,
+   as subgrids of its grid (https://drafts.csswg.org/css-grid-2/#subgrids; Baseline widely available, since September 2023,
+   https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_grid_layout/Subgrid). A cell that fills takes a share of what is left
+   (1fr), any other its own width (auto). Rows and groups are told by the element their kind's page gives the part, whatever
+   element the library draws them as. */
+export function columnsOf(c, a, mains) {
+  const held = (x, tree) => (x && x.kind === 'instance' && mains && mains(x.component, x.key ?? null)) || null;
+  const asks = kindAsks(c).parts, el = (id) => { const m = held(a[id]); return ((m ? kindAsks(m).parts.root : asks[id]) || { element: {} }).element.value || null; };
+  if (!a.root || (el('root') || controlOf(c)) !== 'table') return null;
+  const flowing = (tree, up) => Object.entries(tree).filter(([, e]) => e && e.parent === up && e.position !== 'absolute' && !e.absolute).sort((p, q) => (p[1].order ?? 0) - (q[1].order ?? 0)).map(([id]) => id);
+  // (the boxes the rows stand in: the table and its row groups, never one a component placed there draws)
+  const rows = [], boxes = ['root'], loose = [];
+  for (const up of boxes) for (const id of flowing(a, up)) { if (el(id) === 'tr') rows.push(id); else if (!held(a[id]) && el(id) && holdsByName(el(id), 'tr')) boxes.push(id); else loose.push(id); }
+  if (rows.length < 2) return null;
+  const name = (id) => said(id);
+  const seen = rows.map((id) => {
+    const m = held(a[id]), M = m ? placedAs(a, id, m, mains).M : a, up = m ? 'root' : id, e = M[up], cells = flowing(M, up);
+    const wide = (k) => { const x = M[k], mm = x.width === undefined && held(x); return (mm ? placedAs(M, k, mm, mains).M.root.width : x.width) ?? 'hug'; };
+    return { id, width: a[id].width ?? e.width ?? 'hug', layout: e.layout || {}, cells: cells.map(wide) };
+  });
+  const [first] = seen, count = first.cells.length, off = seen.find((r) => r.cells.length !== count);
+  if (!seen.some((r) => r.cells.includes('hug'))) return off ? { why: `its rows have not one count of cells (${name(first.id)} ${count}, ${name(off.id)} ${off.cells.length}): each cell keeps the size the design gives it` } : null;
+  const no = (why) => ({ why: `${why}, so the browser lines up no column: each cell keeps the size the design gives it` });
+  if (off) return no(`its rows have not one count of cells (${name(first.id)} ${count}, ${name(off.id)} ${off.cells.length})`);
+  for (let i = 0; i < count; i++) { const x = seen.find((r) => r.cells[i] !== first.cells[i]); if (x) return no(`column ${i + 1} has not one width (${name(first.id)} ${first.cells[i]}, ${name(x.id)} ${x.cells[i]})`); }
+  const other = seen.find((r) => !/^row$/.test(r.layout.direction || '') || r.layout.wrap || r.layout.align === 'space-between'); if (other) return no(`${name(other.id)} is not laid out as one row of cells side by side`);
+  const box = boxes.find((id) => !isColumn((a[id].layout || {}).direction) || a[id].layout.wrap || scrollBoxes(c).has(id)); if (box) return no(`${name(box)} does not lay its rows one under the other in a box of its own`);
+  const like = (r) => JSON.stringify([r.width, r.layout.gap ?? 0, (r.layout.padding || {}).start ?? 0, (r.layout.padding || {}).end ?? 0, r.layout.align ?? 'start']), unlike = seen.find((r) => like(r) !== like(first));
+  if (unlike) return no(`${name(first.id)} and ${name(unlike.id)} differ in their width, gap, inline padding or alignment`);
+  if (!['fill', 'hug'].includes(first.width)) return no(`its rows are ${first.width} wide of themselves, which a row that takes its columns from its table cannot be`);
+  const fills = first.cells.filter((x) => x === 'fill').length, p = first.layout.padding || {};
+  if (fills > 1 && (p.start || p.end)) return no('its rows are padded beside more than one column that fills, whose shares would differ');
+  if (first.cells.some((x) => typeof x === 'string' && /%$/.test(x))) return no('a column is a share of its row');
+  const tall = [...rows, ...boxes.slice(1), ...loose].find((id) => a[id].height === 'fill'); if (tall) return no(`${name(tall)} fills the height left in the table`);
+  return { rows, boxes, loose, tracks: first.cells.map((x) => (x === 'fill' ? '1fr' : 'auto')).join(' '), align: fills ? null : first.layout.align || 'start', gap: first.id };
+}
+/* What keeps a table's columns from lining up, over every combination: one line a cause (columnsOf). */
+export function columnsUnsaid(c, mains) {
+  const at = [{}, ...(c.variants || []).map((v) => v.when || {})].map((w) => columnsOf(c, expand(c, { ...variantDefaults(c), ...w }), mains));
+  return [...new Set(at.filter((x) => x && x.why).map((x) => x.why))];
 }
 /* The checked state as a Component kinds row may write it: the input's own attribute, or the ARIA state that attribute says. */
 export const CHECKED = /^(aria-)?checked$/;
@@ -1306,7 +1407,7 @@ const heldIn = (c, id, mains = () => null) => {
    box of its own (display: contents) and carries the attributes, and the control is the box the contract draws
    (`ds-button > button`). A component placed in another is reached the same way. With class naming the control is the
    root itself, and nothing is added. */
-const through = (n, x, placed = [], main = null) => { const el = n.element && controlOf(main || x, placed); return el ? ` > ${controlSel(el)}` : ''; };
+const through = (n, x, placed = [], main = null) => { const el = n.element && (hostedCell(n, main || x) ? 'div' : controlOf(main || x, placed)); const form = el && formOf(main || x); return el ? ` > ${form ? `:is(${el}, ${form.element})` : controlSel(el)}` : ''; };
 
 /* The controls a component's state is its: the instances whose props its Selected (or Checked) layers set, and a
    field's Value text. */
@@ -1367,6 +1468,8 @@ export function condition(c, n, key, value, t = HOUSE, mains = null, library = {
   // (a control drawn in its ARIA role, boundRoleOf, has no :disabled: its aria-disabled, which to-markup sets from it)
   // (the root itself under class naming, the control in the host under element naming)
   const ariaDis = !boundRoleOf(controlOf(c)) ? [] : n.element ? [`:has(> ${controlSel(controlOf(c))}[aria-disabled="true"])`] : ['[aria-disabled="true"]'];
+  // (the link a control is at a destination, formOf: disabled, an <a> with no href, code-standard rule 62)
+  const form = formOf(c); if (form) ariaDis.push(n.element ? `:has(> ${form.element}:not([${form.ask.when}]))` : `${form.element}:not([${form.ask.when}])`);
   const disabled = `:is(${[...(dis ? [`[${n.attr(dis)}]:not([${n.attr(dis)}="false"])`] : []), ':disabled', ...reach(':disabled'), ...ariaDis].join(', ')})`;
   if (p.role === 'interaction') {
     // a box that names no control is focused when what it holds is (a card's own button or link stands for it)
@@ -1384,7 +1487,7 @@ export function condition(c, n, key, value, t = HOUSE, mains = null, library = {
     // (a value only named, by no ruling of its own, is the box's own attribute, or none where it is the default: a placed
     // control's attribute of the same name says its own state, not this box's)
     const isNamed = (v) => (v === p.default ? `:is([${n.attr(key)}="${v}"], :not([${n.attr(key)}]))` : `[${n.attr(key)}="${v}"]`);
-    const holds = (x) => named.some((v) => HELD[v] === x) ? isNamed(named.find((v) => HELD[v] === x)) : `:is(${[x, ...(control || inner || placed.length ? reach(x) : []), ...(native && !inner ? [`:has(> ${controlSel(native)}${x})`] : []), ...(p.values || []).filter((v) => HELD[v] === x && !PS[v]).map((v) => `[${n.attr(key)}="${v}"]`)].join(', ')})`;
+    const holds = (x) => named.some((v) => HELD[v] === x) ? isNamed(named.find((v) => HELD[v] === x)) : `:is(${[x, ...(control || inner || placed.length ? reach(x) : []), ...(native && !inner ? [`:has(> ${form ? `:is(${native}, ${form.element})` : controlSel(native)}${x})`] : []), ...(p.values || []).filter((v) => HELD[v] === x && !PS[v]).map((v) => `[${n.attr(key)}="${v}"]`)].join(', ')})`;
     const others = (v) => [...new Set((p.values || []).filter((w) => HELD[w] && HELD[w] !== HELD[v] && (!PS[v] || PS[w] === PS[v])).map((w) => HELD[w]))].map((x) => `:not(${holds(x)})`).join('');
     // (keyboard focus is `:focus` too, https://www.w3.org/TR/selectors-4/#the-focus-visible-pseudo: a design that draws the
     // two apart has one state at a time, so the wider gives way where the narrower holds; and a box pressed is hovered too:
@@ -3213,7 +3316,29 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     out[`${id}::cell`] = { decls: new Map([['display', { v: 'flex' }], ...moved.map(([p, d]) => [p, /-size$/.test(p) ? { ...d, hook: d.hook ?? id } : d])]), unread: [] };
     for (const [p] of moved) own.delete(p);
     own.set('flex', { v: '1 1 auto' });
+    // (across it too, where the cell is given a height: a size of its own would keep the component from stretching to it)
+    if (moved.some(([p]) => p === 'block-size')) own.set('block-size', { v: 'auto' });
     if (least) own.set('min-inline-size', { ...least, hook: '' });
+  }
+  // a table whose columns are as wide as their widest cell (columnsOf): its grid's, each row a subgrid of it. What places a
+  // row or a caption across the column it stood in is its justify-self, down it the table's own rows
+  const columns = columnsOf(c, a, mains);
+  if (columns && columns.tracks) {
+    const at = (id) => (out[id] ||= { decls: new Map(), unread: [] }).decls, item = (id) => (out[`${id}::cell`] ? out[`${id}::cell`].decls : at(id));
+    const across = (id) => { const d = item(id), s = d.get('align-self'); d.delete('align-self'); d.set('grid-column', { v: '1 / -1' }); if (s) d.set('justify-self', s); return d; };
+    for (const id of columns.boxes) {
+      const d = id === 'root' ? at(id) : across(id), gap = d.get('gap'), pack = d.get('justify-content'), cross = d.get('align-items');
+      d.set('display', { ...(d.get('display') || {}), v: /^inline/.test((d.get('display') || {}).v || '') ? 'inline-grid' : 'grid' });
+      for (const p of ['flex-direction', 'gap', 'justify-content', 'align-items']) d.delete(p);
+      if (gap) d.set('row-gap', gap);
+      d.set('grid-template-columns', { v: id === 'root' ? columns.tracks : 'subgrid' });
+      d.set('align-content', pack || { v: 'start' });
+      if (cross) d.set('justify-items', cross);
+      if (id !== 'root') d.set('justify-self', { v: 'stretch' });
+      else { const m = a[columns.gap].kind === 'instance' && mains(a[columns.gap].component, a[columns.gap].key ?? null), g = (at(columns.gap).get('gap')) || (m && drawn(m, propsAt(m, a[columns.gap].with || {}), mains, t).root.decls.get('gap')); if (g) d.set('column-gap', g); if (columns.align) d.set('justify-content', { v: columns.align === 'start' ? 'start' : columns.align }); }
+    }
+    for (const id of columns.rows) { const d = across(id); d.set('display', { v: 'grid' }); d.delete('flex-direction'); d.set('grid-template-columns', { v: 'subgrid' }); d.set('justify-self', { v: 'stretch' }); }
+    for (const id of columns.loose) across(id);
   }
   // the layers inside another library's icon drawn open are the toolkit's stand-in for that icon (standIn): where the
   // markup the sheet serves holds none of them (ringSettings' foreignLayers), no rule for them, as none would match; the
@@ -3640,8 +3765,12 @@ export const EMPTY_ONLY = ':not(:has(*))';
 // (a label holding its own input, wrappedOf, is empty of what the design draws while it holds that alone)
 const emptySel = (m) => (m && wrappedOf(m) ? `:not(:has(> :not(${nativeOf(m)})))` : EMPTY_ONLY);
 const pseudoSel = (p) => (!p || p === 'turn' || p === 'cell' ? '' : p === 'scroll' ? ' > [data-scroll]' : p === 'empty' ? EMPTY_ONLY : p.startsWith('words=') ? ` > [data-words="${p.slice(6)}"]` : p.startsWith('run=') ? ` > [data-run="${p.slice(4)}"]` : p.startsWith('pointer=') ? `[data-pointer="${p.slice(8)}"]` : p.startsWith('icon=') ? `:where([data-icon=${JSON.stringify(p.slice(5))}])` : `::${p}`);
-// (the step down to a placed component through the cell written round it, cellOf)
-const cellSel = (c, s) => `[data-cell="${partSeg(c, s)}"]`, cellStep = (c, s, mains) => (cellOf(c, s, mains) ? `${cellSel(c, s)} > ` : '');
+// (the steps down to a part through what is written round it that is no part: its frame's box for what scrolls, the row group
+// round a table's own rows, rowGroupsOf, and the cell round a placed component, cellOf and hostCellOf)
+// (a numbered copy's cell takes its first's name, as its hook does)
+/* A numbered copy that stands in a cell of its own is alone there: it is its cell that is counted among the cells of that name. */
+export const countedByCell = (s) => s.replace(/(\[data-cell="[^"]*"\]) > ((?:\[data-part="[^"]*"\]|\.[\w-]+)):nth-child\((\d+) of [^)]*\)/g, '$1:nth-child($3 of $1) > $2');
+const cellSel = (c, s) => `[data-cell="${partSeg(c, copyOfOnce(c, s) || s)}"]`, cellStep = (c, s, n, mains) => `${scrollStep(c, s)}${rowGroupsOf(c, n, mains).has(s) ? '[data-rows] > ' : ''}${cellOf(c, s, mains) || hostCellOf(c, s, n, mains) ? `${cellSel(c, s)} > ` : ''}`;
 /* A part's selector: the root, then each part on its way down, by child combinators (code-standard rule 5). */
 // (copyOf once per placed component and part: chain names every nested part through it, and a contract does not change)
 const COPIES = new WeakMap();
@@ -3692,15 +3821,15 @@ function chain(c, n, id, rootCond, given = null, library = {}, info = null) {
   // (a part drawn in a wrapper, turnedParts, is reached through it; `::turn` is the wrapper itself)
   const turned = turnedParts(c), wrapper = (s) => `[data-turn="${partSeg(c, s)}"]`, copyMark = pseudo.startsWith('pointer='), tailSel = copyMark ? '' : pseudo === 'empty' ? emptySel(own === 'root' ? c : (({ kind, component, key = null }) => kind === 'instance' && mains(component, key))(allOf(c)[own] || {})) : pseudoSel(pseudo);
   const seg = (s, i) => { const e = c.anatomy[s] || findAdded(c, s) || {};
-    if (pseudo === 'turn' && i === segs.length - 1) return scrollStep(c, s) + wrapper(s);
+    if (pseudo === 'turn' && i === segs.length - 1) return cellStep(c, s, n, mains) + wrapper(s);
     if (pseudo === 'cell' && i === segs.length - 1) return scrollStep(c, s) + cellSel(c, s);
     // (a copy's own `[data-pointer]` on its hook, the host the markup puts it on, before the control inside: a placed
     // button's native <button>)
     // (one turned a quarter is shown and hidden at its turn's wrapper, which the markup marks too: a hidden copy's
     // wrapper would keep its box)
-    if (copyMark && i === segs.length - 1 && turned.has(s)) return `${scrollStep(c, s)}${wrapper(s)}${pseudoSel(pseudo)}`;
+    if (copyMark && i === segs.length - 1 && turned.has(s)) return `${cellStep(c, s, n, mains)}${wrapper(s)}${pseudoSel(pseudo)}`;
     const mark = copyMark && i === segs.length - 1 ? pseudoSel(pseudo) : '';
-    return scrollStep(c, s) + cellStep(c, s, mains) + (turned.has(s) ? `${wrapper(s)} > ` : '') + (s === '*' ? '*' : n.part(s === 'input' && entry && own === entry.input ? 'input' : partSeg(c, s)) + mark + (markOnly(e) ? '' : through(n, e.kind === 'instance' && e.component, heldIn(c, s, mains), e.kind === 'instance' && mains ? mains(e.component, e.key ?? null) : null))); };
+    return cellStep(c, s, n, mains) + (turned.has(s) ? `${wrapper(s)} > ` : '') + (s === '*' ? '*' : n.part(s === 'input' && entry && own === entry.input ? 'input' : partSeg(c, s)) + mark + (markOnly(e) ? '' : through(n, e.kind === 'instance' && e.component, heldIn(c, s, mains), e.kind === 'instance' && mains ? mains(e.component, e.key ?? null) : null))); };
   // a part inside a placed component is that component's own: named as its own sheet names it, under the instance
   const hostAt = segs.findIndex((s) => (c.anatomy[s] || findAdded(c, s) || {}).kind === 'instance');
   const host = hostAt >= 0 && hostAt < segs.length - 1 && segs[hostAt], m = host && (() => { const he = c.anatomy[host] || findAdded(c, host); return mains(he.component, he.key); })();
@@ -3732,7 +3861,7 @@ function chain(c, n, id, rootCond, given = null, library = {}, info = null) {
       // (a numbered copy of the placed component's, which shares its first's hook, counted among those: partSelector's)
       // (and one the placed component draws in its turn's wrapper, turnedParts, reached through that wrapper, as its own
       // sheet reaches it)
-      const hmTurned = turnedParts(hm), ownSeg = (k) => { const first = /_\d+$/.test(k) && copyOfOnce(hm, k), p = n2.part(partSeg(hm, first || k)), w = hmTurned.has(first || k) ? `[data-turn="${partSeg(hm, first || k)}"] > ` : ''; return scrollStep(hm, k) + cellStep(hm, first || k, mains) + w + (first || hasCopies(hm, k) ? `${p}:nth-child(${copyPlace(hm, k)} of ${p})` : p); };
+      const hmTurned = turnedParts(hm), ownSeg = (k) => { const first = /_\d+$/.test(k) && copyOfOnce(hm, k), p = n2.part(partSeg(hm, first || k)), w = hmTurned.has(first || k) ? `[data-turn="${partSeg(hm, first || k)}"] > ` : ''; return countedByCell(cellStep(hm, k, n2, mains) + w + (first || hasCopies(hm, k) ? `${p}:nth-child(${copyPlace(hm, k)} of ${p})` : p)); };
       // (a component of the library's this one puts where the placed one draws a placeholder drawing, a picker's options
       // slot holding a grid, is passed to it as content: drawn under this one's own hook for it, to-markup's placedItem)
       const passed = (s) => passedAsContent(hm, own(s), all[s], library);
@@ -3823,7 +3952,7 @@ export const copySelector = (c, n, id, mains, library = {}) => {
   // (chain's ownSeg: a copy of a held host's): that is the selector. Spliced at no index, it was no selector at all
   // (2026-12-18: a table's second cell of a held column, every reading of the table refused by the page))
   if (i < 0) return s;
-  return `${s.slice(0, i)}${seg}:nth-child(${copyPlace(c, h)} of ${seg})${s.slice(i + own.length)}`;
+  return countedByCell(`${s.slice(0, i)}${seg}:nth-child(${copyPlace(c, h)} of ${seg})${s.slice(i + own.length)}`);
 };
 export const selectorOf = (c, n, id, mains = null, library = {}) => (id === 'root' ? n.root + through(n, c) : chain(c, n, id, '', mains, library));
 // (the library kept on it, `library`, for what a placed component draws open: layers.mjs foreignOpened)
@@ -4121,14 +4250,20 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   // (a boolean variable another collection's mode moves is written as that collection's default mode has it: tokens/modes.cjs)
   const moved = booleansIn(c, settings).filter((x) => settings.booleanModes[x].otherwise);
   if (moved.length) lines.push(`/* Shown or hidden as the default mode of the collection it points into has it; another mode there says otherwise, and is not written: ${said(moved.map((x) => `${x} (${settings.booleanModes[x].otherwise.join(', ')})`).join('; '))}. */`);
-  const face = browserLook(controlOf(c));
+  const face = [...new Set([...browserLook(hostedCell(n, c) ? 'div' : controlOf(c)), ...(formOf(c) ? browserLook(formOf(c).element) : [])])];
   if (face.length) lines.push('', '@layer base {', `  ${n.root}${through(n, c)} { ${face.map((p) => `${p}: unset;`).join(' ')} }`, '}');
   for (const id of Object.keys(everyLayer(c))) {
     const look = [...new Set([...browserLook(layerElement(c, id)), ...((popoverOf(c) || { popover: [] }).popover.includes(id) ? browserLook('[popover]') : [])])];
     // (a cell written round a placed component is the page's element, not the component: cellOf)
     if (look.length) lines.push('', '@layer base {', `  ${n.element ? `${n.root} ` : ''}${cellOf(c, id, mains) ? cellSel(c, id) : n.part(partSeg(c, id))} { ${look.map((p) => `${p}: unset;`).join(' ')} }`, '}');
   }
-  lines.push('', `@layer ${layer} {`);
+  // (a cell and a row group written round what is no part of theirs, hostCellOf and rowGroupsOf: no box, and none of the look
+  // the browser gives them passed down)
+  const bare = [...Object.keys(everyLayer(c)).map((id) => [hostCellOf(c, id, n, mains), `${n.root} ${cellSel(c, id)}`]), ...[...new Set(rowGroupsOf(c, n, mains).values())].map((el) => [el, `${n.root}${through(n, c)} > ${el}[data-rows]`])].filter(([el]) => el);
+  for (const [el, q] of bare) if (browserLook(el).length) lines.push('', '@layer base {', `  ${q} { ${browserLook(el).map((p) => `${p}: unset;`).join(' ')} }`, '}');
+  lines.push('', `@layer ${layer} {`, ...bare.map(([, q]) => `  ${q} { display: contents; }`));
+  // (a cell whose component its holder takes away, dom.js `hidden`, is no cell of the row)
+  if (n.element) for (const id of Object.keys(everyLayer(c))) if (cellOf(c, id, mains) || hostCellOf(c, id, n, mains)) lines.push(`  ${chain(c, n, `${id}::cell`, '', mains, library)}:empty { display: none; }`);
   const signAt = lines.length;
   // each boolean variable a part shows or hides by, declared per mode (booleanDecls)
   for (const [sel, p, v] of booleanDecls(c, settings)) lines.push(`  ${sel} {`, `    ${p}: ${v};`, '  }');
@@ -4175,14 +4310,14 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   const hooked = (id, q, text) => (text === 'unset' ? `var(${sameHook(id, q)})` : `var(${sameHook(id, q)}, ${text})`);
   const partSel = (id) => (id === 'root' ? n.root + through(n, c) : chain(c, n, id, '', mains, library));
   const nth = (cp) => `:nth-child(${cp.at} of ${n.part(partSeg(c, cp.first))})`;
-  for (const [cp, key, q] of copies) lines.push(`  ${hostSel(c, n, cp.first, '', mains, library)}${nth(cp)} {`, `    ${sameHook(cp.first, q)}: var(${partHook(prefix, me, key, q)});`, '  }');
+  for (const [cp, key, q] of copies) lines.push(`  ${countedByCell(`${hostSel(c, n, cp.first, '', mains, library)}${nth(cp)}`)} {`, `    ${sameHook(cp.first, q)}: var(${partHook(prefix, me, key, q)});`, '  }');
   // (a forward this component reads where it places another, as a middle one: it sets the next hook down on that one
   // instance from it, one numbered copy alone by nth-child as chain counts copies, which a rule of its own that sets the same writes as var(<forward>, <its value>), after)
   const byFolder = (f) => Object.values(library).find((x) => folderOfC(x) === f);
   for (const [kind, , key, q, below] of rows) {
     const rest = kind === 'forward' && below.map(([f, k]) => ({ m: byFolder(f), key: k }));
     if (!rest || rest.some((x) => !x.m)) continue;
-    const cp = copyAt(c, key), sel = hostSel(c, n, cp ? cp.first : key, '', mains, library) + (cp ? nth(cp) : '');
+    const cp = copyAt(c, key), sel = countedByCell(hostSel(c, n, cp ? cp.first : key, '', mains, library) + (cp ? nth(cp) : ''));
     lines.push(`  ${sel} {`, `    ${nextHook(prefix, rest, q)}: var(${forwardHook(prefix, me, key, rest, q)});`, '  }');
   }
   // (every one it reads declared on the base rule, so a hook stands where no rule of its own writes that property)

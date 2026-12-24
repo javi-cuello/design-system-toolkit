@@ -7419,4 +7419,42 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
     } finally { await browser.close(); }
   }
 }
+// 2026-12-24 (S3, tables): a placed component that is no cell itself stands in a cell its row's markup writes round it
+// (to-code cellOf, `[data-cell]`), a table's <td> or a list's <li>, and the reader took that cell for a layer the design
+// never had. It is read as the layer it wraps: its place, its order and its size on the cell its row lays out.
+{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+  const { findChrome } = await import('../shared/cdp.mjs');
+  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cells-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
+  try {
+    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
+    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
+    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
+    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', components: { elements: { Rates: 'table', Steps: 'ul', Undo: 'button', Prices: 'table', Stock: 'table', Head: 'th', Sum: 'td' } }, code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n## Component kinds\n\n| Set | Kind | Part | Layers |\n|---|---|---|---|\n| Rates | table | table | body → body row group; row → row; name → cell; undo → cell; mark → cell |\n| Steps | list | list | one → item; two → item |\n| Undo | button | | |\n| Prices | table | table | heads → row; sums → row; total → cell |\n| Stock | table | table | plain → row; oak → cell; undo → cell; long → row; ash → cell; mark → cell |\n| Head | table | column header | |\n| Sum | table | cell | |\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
+    const kid = (parent, order, e) => ({ ...e, parent, order }), inst = (parent, order, component, more = {}) => kid(parent, order, { kind: 'instance', component, ...more });
+    const drawings = {
+      Undo: { anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 }, width: 60, height: 20, background: '#00ff00' } } },
+      Mark: { anatomy: { root: { kind: 'container', width: 30, height: 20, background: '#0000ff' } } },
+      Rates: { anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 0 }, width: 300, height: 'hug' }, body: kid('root', 0, { kind: 'container', layout: { direction: 'column', gap: 0 }, width: 'fill', height: 'hug' }), row: kid('body', 0, { kind: 'container', layout: { direction: 'row', gap: 8 }, width: 'fill', height: 'hug' }),
+        name: kid('row', 0, { kind: 'container', width: 100, height: 20, background: '#ff0000' }), undo: inst('row', 1, 'Undo', { width: 'fill' }), mark: inst('row', 2, 'Mark') } },
+      Head: { anatomy: { root: { kind: 'container', width: 60, height: 20, background: '#eeeeee' } } }, Sum: { anatomy: { root: { kind: 'container', width: 40, height: 20, background: '#dddddd' } } },
+      Prices: { anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 6 }, width: 300, height: 'hug' }, heads: kid('root', 0, { kind: 'container', layout: { direction: 'row', gap: 8 }, width: 'fill', height: 'hug' }), plan: inst('heads', 0, 'Head', { width: 'fill' }), cost: inst('heads', 1, 'Head'),
+        sums: kid('root', 1, { kind: 'container', layout: { direction: 'row', gap: 8 }, width: 'fill', height: 'hug' }), sum: inst('sums', 0, 'Sum', { width: 'fill' }), total: inst('sums', 1, 'Sum') } },
+      // (its first column as wide as its widest cell, which its rows take from the table's grid: to-code columnsOf)
+      Stock: { anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 6 }, width: 300, height: 'hug' }, plain: kid('root', 0, { kind: 'container', layout: { direction: 'row', gap: 8, crossAlign: 'start' }, width: 'fill', height: 'hug' }), oak: kid('plain', 0, { kind: 'container', layout: { direction: 'row', gap: 0 }, width: 'hug', height: 'hug' }), dot: inst('oak', 0, 'Mark'), undo: inst('plain', 1, 'Undo', { width: 'fill' }),
+        long: kid('root', 1, { kind: 'container', layout: { direction: 'row', gap: 8, crossAlign: 'start' }, width: 'fill', height: 'hug' }), ash: kid('long', 0, { kind: 'container', layout: { direction: 'row', gap: 0 }, width: 'hug', height: 'hug' }), act: inst('ash', 0, 'Undo'), mark: inst('long', 1, 'Mark', { width: 'fill' }) } },
+      Steps: { anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 4 }, width: 200, height: 'hug' }, one: inst('root', 0, 'Undo', { width: 'fill' }), two: inst('root', 1, 'Mark') } },
+    };
+    for (const [name, d] of Object.entries(drawings)) { const f = name.toLowerCase(), r = d.anatomy.root;
+      const under = (up) => Object.entries(d.anatomy).filter(([, e]) => e.parent === up).map(([id, e]) => ({ name: id[0].toUpperCase() + id.slice(1), type: e.component ? 'INSTANCE' : 'FRAME', w: 30, h: 20, ...(e.component ? { component: e.component } : { children: under(id) }) }));
+      put(path.join(comps, f, 'contract.json'), { contract: 1, component: name, props: {}, variants: [], ...d });
+      put(path.join(comps, f, 'figma.json'), { name, id: `1:${name.length}${name.charCodeAt(0)}`, page: 'P', description: '', props: {}, key: `k-${f}`, default: { name, type: 'COMPONENT', w: r.width, h: 20, sizing: 'FIXED/HUG', children: under('root') }, variants: [] }); }
+    if (!fs.existsSync(findChrome())) ok('Chrome is here to read cells in (none found: install Chrome, the toolkit\'s one browser)', false);
+    else for (const [f, name, expect] of [['rates', 'a table\'s cell', { ids: 'root,body,body/row,body/row/name,body/row/undo,body/row/mark', at: { 'body/row/undo': ['body/row', 'fill', 20], 'body/row/mark': ['body/row', 30, 20] } }], ['steps', 'a list\'s item', { ids: 'root,one,two', at: { one: ['root', 'fill', 20], two: ['root', 30, 20] } }], ['prices', 'a table\'s cell in a row straight in its table', { ids: 'root,heads,plan,cost,sums,sum,total', gap: 6, at: { plan: ['heads', 'fill', 20], cost: ['heads', 60, 20], sum: ['sums', 'fill', 20], total: ['sums', 40, 20] } }], ['stock', 'a table\'s cell in a row that takes its columns from the table\'s grid', { ids: 'root,plain,plain/oak,plain/oak/dot,undo,long,long/ash,long/ash/undo,mark', like: true, at: { undo: ['plain', 'fill', 20], mark: ['long', 'fill', 20] } }]]) {
+      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', f, '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
+      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', `${f}.json`), a = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')).contract.anatomy : {};
+      ok(`${name} written round a placed component is read as the component it wraps, its place and size on the cell: no layer the design never had`, r.status === 0 && Object.keys(a).join() === expect.ids && (!expect.like || (a.root.layout.gap === 6 && a.root.layout.direction === 'column' && ['plain', 'long'].every((k) => a[k].layout.direction === 'row' && a[k].layout.gap === 8 && a[k].width === 'fill') && ['plain/oak', 'long/ash'].every((k) => a[k].width === 'hug' && a[k].height === 'hug') && !Object.values(a).some((e) => e.columns || e.cell))) && (!expect.gap || (a.root.layout.gap === expect.gap && a.sums.parent === 'root' && a.sums.order === 1)) && Object.entries(expect.at).every(([id, [parent, width, height]]) => a[id].kind === 'instance' && a[id].parent === parent && a[id].width === width && a[id].height === height), JSON.stringify([r.status, a, r.stderr.slice(-600)]));
+    }
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+}
 passed();

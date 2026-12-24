@@ -1,6 +1,6 @@
 /* The tree written out: React, a web component, a Kirby snippet, the parity mapping and the stories.
    Reached through to-markup.mjs only. */
-import { said, HOUSE, pickedByPlace, heldOf, withTokenNames, missingSaid, MARKUP_BANNER as BANNER, ringOf, isDrawing, controlOf, boundRoleOf, entryOf, partsOf, copyOf, selectorOf, copyPlace, partSeg, namer, pseudoClasses, heldValue, entrySample, disabledKey, nestedSelector, copySelector, sampleSelector, pointerWithOf, placedSettings, condition, PREFIX } from './to-code.mjs';
+import { said, HOUSE, pickedByPlace, heldOf, withTokenNames, missingSaid, MARKUP_BANNER as BANNER, ringOf, isDrawing, controlOf, boundRoleOf, entryOf, partsOf, copyOf, selectorOf, copyPlace, partSeg, namer, pseudoClasses, heldValue, entrySample, disabledKey, nestedSelector, copySelector, sampleSelector, pointerWithOf, placedSettings, condition, PREFIX, countedByCell } from './to-code.mjs';
 import { PARAGRAPH_BREAK } from './rules.mjs';
 import { partName, placedOf, swapsOf, figmaWord, variantDefaults, expand, layerName, setValue, foreignOpened, camel } from './layers.mjs';
 import { IDENT } from '../shared/prop-attr.mjs';
@@ -138,6 +138,8 @@ export function toReact(c, folder, { naming, library = {}, stylesheet = null, se
     `export function ${name}({ ${[...own.map(argOf), ...(t.typed ? ['type = "button"'] : []), ...(t.ours('className') ? ['className'] : []), ...(styled ? ['style'] : []), ...(guarded ? ['onClick'] : []), '...rest'].join(', ')} }: ${name}Props) {`,
     ...t.ids.map((x) => `  const ${x} = useId();`),
     ...(t.chosen ? [`  const ${t.chosen.name} = ${t.chosen.code};`] : []),
+    // (at a destination, the other element its kind's page gives it, to-code formOf: the rest of its props are that one's then)
+    ...(t.other ? [`  if (${t.other.when}) return (`, jsxOf({ ...root, tag: t.other.tag, spread: ` {...(rest as unknown as ComponentPropsWithRef<${str(t.other.tag)}>)}`, attrs: [...t.other.attrs, cls, ...t.hooks] }, 2), `  );`] : []),
     `  return (`,
     jsxOf(root, 2),
     `  );`,
@@ -202,6 +204,9 @@ function bannerOf(t, component, missing) {
   const lines = [...(n ? [` * Not stated by the contract: ${n}`] : []), ...gaps.map((g) => ` * frontend-build: ${said(g)}`)];
   return [`/* ${BANNER} */`, ...(lines.length ? ['/*', ...lines, ' */'] : [])];
 }
+/* A component's control in its host: the one element, or, where its kind's page gives it another at a destination (to-code
+   formOf), that one there and its own elsewhere, holding the same. */
+const formed = (t, node) => (t.other ? [{ when: t.other.when, node: { ...node, tag: t.other.tag, attrs: t.other.attrs } }, { when: `!(${t.other.when})`, node }] : [node]);
 export function toElement(c, folder, { naming, library = {}, settings = HOUSE, settingsOf = null } = {}) {
   // (a token the build writes per collection, by the collection the contract records: to-code withTokenNames)
   const { out: t, missing } = withTokenNames(c, settings, () => build(c, folder, { naming, library, jsx: false, settings, settingsOf }));
@@ -213,7 +218,7 @@ export function toElement(c, folder, { naming, library = {}, settings = HOUSE, s
   const guard = t.control && t.busy && t.ours('onClick') ? [['onClick', { code: `(${t.busy}) ? null : onClick` }]] : [];
   const lead = t.hooks.filter(([k]) => t.modeNames.has(k)), hooks = t.hooks.filter(([k]) => !t.modeNames.has(k));
   if (t.wrapped) host = { tag, lead, attrs: hooks, spread: '...host', children: [{ tag: t.control, attrs: [], children: [...t.children, inputOf(t, '...rest', guard)] }] };
-  else if (t.control) host = { tag, lead, attrs: hooks, spread: '...host', children: [{ tag: t.control, spread: '...rest', attrs: [...t.own, ...guard], children: t.children }] };
+  else if (t.control) host = { tag, lead, attrs: hooks, spread: '...host', children: formed(t, { tag: t.control, spread: '...rest', attrs: [...t.own, ...guard], children: t.children }) };
   else if (t.entry) {
     host = { tag, lead, attrs: hooks, spread: '...host', children: t.children };
     host.children.forEach((x) => spreadOnInput(x, '...rest'));
@@ -358,7 +363,7 @@ export function toSnippet(c, folder, { naming, library = {}, settings = HOUSE, s
   const own = t.props.filter((x) => x.type !== 'event' && x.type !== 'node');
   let host;
   if (t.wrapped) host = { tag, attrs: t.hooks, spread: '$hostAttrs', children: [{ tag: t.control, attrs: [], children: [...t.children, inputOf(t, '$restAttrs')] }] };
-  else if (t.control) host = { tag, attrs: t.hooks, spread: '$hostAttrs', children: [{ tag: t.control, spread: '$restAttrs', attrs: t.own, children: t.children }] };
+  else if (t.control) host = { tag, attrs: t.hooks, spread: '$hostAttrs', children: formed(t, { tag: t.control, spread: '$restAttrs', attrs: t.own, children: t.children }) };
   else if (t.entry) {
     host = { tag, attrs: t.hooks, spread: '$hostAttrs', children: t.children };
     host.children.forEach((x) => spreadOnInput(x, '$restAttrs'));
@@ -418,7 +423,7 @@ export function partSelector(c, n, id, part = partsOf(c).get(id), library = {}) 
   // (a first its copies share a hook with, ranked among them: a copy drawn before it takes the first element, copyPlace)
   if (!first && copyPlace(c, id) === 1) return selectorOf(c, n, id, mains, library);
   const s = selectorOf(c, n, first || id, mains, library), seg = n.part(partSeg(c, first || id)), i = s.lastIndexOf(seg) + seg.length;
-  return `${s.slice(0, i)}:nth-child(${copyPlace(c, id)} of ${seg})${s.slice(i)}`;
+  return countedByCell(`${s.slice(0, i)}:nth-child(${copyPlace(c, id)} of ${seg})${s.slice(i)}`);
 }
 
 /* The parity mapping (tools/parity/REFERENCE.md, The mapping format), keyed by Figma's own names: every axis and its every
