@@ -152,6 +152,7 @@ ok('two props of one name are two properties, each layer linked to its own by ke
   const twins = { 'Label#1:2': { type: 'TEXT' }, 'Label#1:3': { type: 'TEXT' }, 'Mark#2:1': { type: 'TEXT' }, 'Mark#2:2': { type: 'INSTANCE_SWAP' } };
   ok('propKeyFor: of several one value fits, none is taken, whichever comes first (report 6aa4c324)', propKeyFor(twins, 'Label', 'Hello') === undefined && propKeyFor(twins, 'Mark', 'Hello') === undefined);
   ok('propKeyFor: a property stated by its own key is that one, whatever shares its name; a key the instance has not is none, never one of its name', propKeyFor(twins, 'Label#1:3', 'Hello') === 'Label#1:3' && propKeyFor(twins, 'Label#1:2', 'Hello') === 'Label#1:2' && propKeyFor(twins, 'Label#1:9', 'Hello') === undefined);
+  ok('propKeyFor: an axis is stated by its bare name, so that name is the axis beside a boolean it shares it with', propKeyFor({ 'Icon#60:35': { type: 'BOOLEAN' }, Icon: { type: 'VARIANT' } }, 'Icon', 'True') === 'Icon');
   const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
   const draw = async (given) => {
     const c = { contract: 1, component: 'Card', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 100, height: 40, layout: { direction: 'row', align: 'start', crossAlign: 'start' } }, chip: { kind: 'instance', parent: 'root', order: 0, component: 'Chip', key: 'k-chip', with: given } } };
@@ -3165,6 +3166,11 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   const { withKeys: _wk, ...unkeyedLead } = lib['bar/lead'], unkeyed = { ...lib, 'bar/lead': unkeyedLead };
   const outU = ownInPlaced(unkeyed, { root: lib.root, bar: lib.bar, 'bar/lead': unkeyedLead }, mains);
   ok('…its key the one stated beside the swap\'s value; with none stated, the part stays missing, never named from a folder', !('bar/lead/icon' in outU), JSON.stringify(outU));
+  // (a value given by the property's whole key is that property's, as one given by its name is)
+  { const kb = { ...btn, props: { icon: { ...btn.props.icon, figma: 'Icon#5:2' }, icon_2: { type: 'instance', figma: 'Icon#5:3' } } }, led = { ...bar, anatomy: { ...bar.anatomy, lead: { ...bar.anatomy.lead, with: { 'Icon#5:2': 'star', 'Icon#5:3': 'a' } } } };
+    const at = (w) => ownInPlaced({ ...lib, 'bar/lead': { ...lib['bar/lead'], with: w, withKeys: { 'Icon#5:2': 'kp' } } }, { root: lib.root, bar: lib.bar, 'bar/lead': { ...lib['bar/lead'], with: w, withKeys: { 'Icon#5:2': 'kp' } } }, (n) => ({ Btn: kb, Bar: led })[n] || null);
+    const keyed = at({ 'Icon#5:2': 'person', 'Icon#5:3': 'a' }), other = at({ 'Icon#5:2': 'star', 'Icon#5:3': 'b' });
+    ok('…given by its whole key too, and its twin of the other key restated is not it', (keyed['bar/lead/icon'] || {}).key === 'kp' && !('bar/lead/icon' in other), JSON.stringify([keyed, other])); }
   // (review: only the prop that swaps that part counts; another the inner one restates leaves it missing)
   const sized = { ...btn, props: { ...btn.props, size: { type: 'enum', figma: 'Size', values: ['s', 'l'], default: 's' } } };
   const mains2 = (n) => ({ Btn: sized, Bar: { ...bar, anatomy: { ...bar.anatomy, lead: { ...bar.anatomy.lead, with: { Icon: 'star', Size: 's' } }, 'lead/icon': { ...bar.anatomy['lead/icon'], component: 'Icons/moon' } } } })[n] || null;

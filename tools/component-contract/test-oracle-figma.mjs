@@ -368,7 +368,11 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     // a contract that states whole keys: the property of that very key, and in a set drawn anew, whose ids differ, by type and default
     const keyed = { title_2: { type: 'string', default: 'A', figma: 'Title#2:2' }, title: { type: 'string', default: 'A', figma: 'Title#2:1' } }, text = { type: 'TEXT', defaultValue: 'A' };
     assert.deepEqual(propsOfDefs({ 'Title#2:1': text, 'Title#2:2': text }, keyed), { 'Title#2:1': 'title', 'Title#2:2': 'title_2' }, 'twins stated by whole key pair by it');
-    assert.deepEqual(propsOfDefs({ 'Title#9:1': { type: 'TEXT', defaultValue: 'B' }, 'Title#9:2': text }, { ...keyed, title: { ...keyed.title, default: 'B' } }), { 'Title#9:1': 'title', 'Title#9:2': 'title_2' }, 'drawn anew: paired by name, type and default'); }
+    assert.deepEqual(propsOfDefs({ 'Title#9:1': { type: 'TEXT', defaultValue: 'B' }, 'Title#9:2': text }, { ...keyed, title: { ...keyed.title, default: 'B' } }), { 'Title#9:1': 'title', 'Title#9:2': 'title_2' }, 'drawn anew: paired by name, type and default');
+    // a boolean stated by its bare name, and a new axis of that name: the boolean stays its own property, and an axis stated as one is the axis
+    const defs = { Icon: { type: 'VARIANT', defaultValue: 'Star', variantOptions: ['Star', 'Dot'] }, 'Icon#60:35': { type: 'BOOLEAN', defaultValue: true } };
+    assert.deepEqual(propsOfDefs(defs, { icon: { type: 'boolean', default: true, figma: 'Icon' } }), { 'Icon#60:35': 'icon' }, 'a boolean of a bare name is not the axis that shares it');
+    assert.deepEqual(propsOfDefs(defs, { icon: { type: 'boolean', default: true, figma: 'Icon' }, icon_2: { type: 'enum', values: ['star', 'dot'], default: 'star', figma: 'Icon' } }), { Icon: 'icon_2', 'Icon#60:35': 'icon' }, 'the axis and the boolean of one bare name'); }
   const kinds = (r) => r.rows.map((x) => x.kind);
   // each change to the stored spec is a row of its field
   const cases = [

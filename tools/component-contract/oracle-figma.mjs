@@ -1524,8 +1524,8 @@ export function propsOfDefs(defs, cprops) {
   const out = {}, used = new Set();
   const sameDefault = (d, p) => d.defaultValue !== undefined && (String(d.defaultValue) === String(p.default) || (p.figmaValues && p.values && p.figmaValues[p.values.indexOf(p.default)] === d.defaultValue));
   // (a prop that states a whole key takes the property of that very key first; one drawn anew has another id, so what is
-  // left pairs by the name)
-  for (const [id, p] of Object.entries(cprops)) if (p.figma in defs && !out[p.figma]) { out[p.figma] = id; used.add(id); }
+  // left pairs by the name; an axis has no id, so a boolean stated by the bare name it shares with one is not the axis)
+  for (const [id, p] of Object.entries(cprops)) if (p.figma in defs && !out[p.figma] && (defs[p.figma].type !== 'VARIANT' || p.type === 'enum' || p.axis)) { out[p.figma] = id; used.add(id); }
   const pick = (k, typed, dflt) => Object.entries(cprops).find(([id, p]) => !used.has(id) && bare(p.figma) === bare(k) && (!typed || (PROP_KIND[defs[k].type] || []).includes(p.type)) && (!dflt || sameDefault(defs[k], p)));
   for (const [typed, dflt] of [[true, true], [true, false], [false, false]]) for (const k of Object.keys(defs)) {
     if (out[k]) continue;

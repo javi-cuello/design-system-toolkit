@@ -762,6 +762,8 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const got = [at({ Icon: true, icon: 'words' }), at({ icon: 'words', Icon: true }), atProps(m, { Icon: true, icon: 'words' }).a.content, at({ tone: 'x' })];
   ok('two properties only letter case tells apart each keep their own value, whatever their order; one alone is met in any case',
     JSON.stringify(got) === JSON.stringify([[true, 'words', propsAt(m).tone], [true, 'words', propsAt(m).tone], 'words', [propsAt(m).icon, propsAt(m).icon2, 'x']]), JSON.stringify(got));
+  const axed = { ...m, props: { icon: { type: 'enum', figma: 'Icon', values: ['star', 'dot'], default: 'star' }, icon_2: { type: 'boolean', figma: 'Icon#60:35', default: true } } };
+  ok('a value given by a key the component does not hold is not taken for the axis of its bare name', propsAt(axed, { 'Icon#9:9': 'dot' }).icon === 'star' && propsAt(axed, { Icon: 'dot' }).icon === 'dot', JSON.stringify(propsAt(axed, { 'Icon#9:9': 'dot' })));
   const rest = at({ ICON: true }), both = at({ TONE: 'x', tone: 'y' });
   ok('…and a name that is neither, or two names for one property, take none of them', JSON.stringify([rest, both]) === JSON.stringify([at({}), at({})]), JSON.stringify([rest, both]));
   const chip = { name: 'Chip', id: '9:95', key: 'kc', props: { Icon: 'BOOLEAN', icon: 'TEXT' }, variants: [{ name: 'Chip', type: 'COMPONENT', layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'FIXED/FIXED', w: 8, h: 8 }] };

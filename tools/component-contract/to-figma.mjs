@@ -659,9 +659,9 @@ export function ownInPlaced(library, drawn, mains, whole = new Set(), { byPlace 
       if (!(y && x.kind === y.kind && (x.kind !== 'instance' || (x.key && y.key ? x.key === y.key : String(x.component).toLowerCase() === String(y.component).toLowerCase())))) {
         // (only the prop of the inner one's component that swaps this part, or a part above it in that one)
         const restated = ups.filter((u) => u.length > h.length && out[u] && out[u].kind === 'instance').some((u) => {
-          const um = mains(out[u].component, out[u].key), rel = id.slice(u.length + 1), w = (M[u.slice(h.length + 1)] || {}).with || {};
-          const names = Object.entries((um && um.props) || {}).filter(([, q]) => q.type === 'instance' && (q.swaps || []).some((sid) => rel === sid || rel.startsWith(`${sid}/`))).map(([pk, q]) => String(q.figma || pk).toLowerCase());
-          return Object.entries(out[u].with || {}).some(([k, v]) => names.includes(String(k).replace(/#\d+:\d+$/, '').toLowerCase()) && k in w && String(w[k]) !== String(v));
+          const um = mains(out[u].component, out[u].key), rel = id.slice(u.length + 1), w = (M[u.slice(h.length + 1)] || {}).with || {}, all = figmaNames(um && um.props);
+          const names = Object.entries((um && um.props) || {}).filter(([, q]) => q.type === 'instance' && (q.swaps || []).some((sid) => rel === sid || rel.startsWith(`${sid}/`))).map(([pk, q]) => String(q.figma || pk));
+          return Object.entries(out[u].with || {}).some(([k, v]) => names.includes(propNamed(all, k, true)) && k in w && String(w[k]) !== String(v));
         });
         if (restated) continue;
         break;
@@ -1664,11 +1664,11 @@ export function plan(contract, { axisOrder = [] } = {}) {
 /* An instance's property a contract's `with` sets, by its name and the value's type: two of one name (Title the
    boolean, Title the words) are told apart by what the value is; a number is words. An instance's properties carry no
    variant options, so in the plugin a variant is taken only as the one property of its name;
-   a `with` that states the property's own key (Label#1:3, Figma's name and id) sets that one and no other; by its bare name,
+   a `with` that states the property's own key (Label#1:3, Figma's name and id; an axis's is its name) sets that one and no other; by its bare name,
    of several of one name, the one the value fits; where none or more than one does, none is (undefined, said by the caller). Inlined into the plugin. Tested by
    test-to-figma.mjs. */
 export function propKeyFor(defs, name, v) {
-  if (bareProp(name) !== name) return name in defs ? name : undefined;
+  if (name in defs || bareProp(name) !== name) return name in defs ? name : undefined;
   const named = Object.keys(defs).filter((x) => bareProp(x) === name);
   if (named.length === 1) return named[0];
   const yesNo = typeof v === 'boolean' || /^(true|false)$/i.test(String(v));

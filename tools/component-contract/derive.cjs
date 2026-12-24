@@ -2462,7 +2462,7 @@ function heldValue(q, v) {
    the names it was told from. */
 function propsGiven(m, withProps) {
   const low = (x) => String(x).toLowerCase(), names = new Map(Object.entries(m.props || {}).map(([k, q]) => [String(q.figma || k), k]));
-  const all = Object.entries(withProps || {}).map(([k, v]) => ({ name: propNamed([...names.keys()], k) ?? bareProp(k), v })), given = new Set(all.map((x) => x.name));
+  const all = Object.entries(withProps || {}).map(([k, v]) => ({ name: propNamed([...names.keys()], k) ?? k, v })), given = new Set(all.map((x) => x.name));
   return all.map(({ name, v }) => {
     if (names.has(name)) return { name, v, key: names.get(name) };
     const alike = [...names.keys()].filter((n) => low(n) === low(name)), rival = [...given].some((n) => n !== name && low(n) === low(name));
