@@ -325,8 +325,8 @@ async function stepAgain(dir, line) {
 /* The checks the closing summary of a bin/check run names, in the words it prints: one name for a check, whichever run
    turned a land red (work-metrics.mjs counts by it). The last summary: a step's detail may quote another's. Its list ends
    at the first line of another kind (what was skipped or warned of is listed after it), and a killed step's own output,
-   indented, is no name. */
-export const summaryNames = (out) => { const l = String(out || '').split('\n'), at = l.findLastIndex((x) => /^== \d+ FAILED/.test(x)); if (at < 0) return []; const rest = l.slice(at + 1), end = rest.findIndex((x) => !/^ {2}- /.test(x)); return rest.slice(0, end < 0 ? undefined : end).map((x) => x.slice(4)).filter((x) => /^\S/.test(x)); };
+   indented, is no name; the step itself, which printed none, takes titleOf's. */
+export const summaryNames = (out) => { const l = String(out || '').split('\n'), at = l.findLastIndex((x) => /^== \d+ FAILED/.test(x)); if (at < 0) return []; const rest = l.slice(at + 1), end = rest.findIndex((x) => !/^ {2}- /.test(x)); return rest.slice(0, end < 0 ? undefined : end).map((x) => x.slice(4)).filter((x) => /^\S/.test(x)).map((x) => { const cut = /^step \d+ \((.+)\) (?:killed|ended)\b/.exec(x); return cut ? titleOf(cut[1].split(' ').join('\t'), '') : x; }); };
 const stepName = (line) => line.split('\t').slice(1).filter((f) => !/\/(?:frozen|run)-\d+-/.test(f)).join(' ') || line.split('\t')[0];
 /* A step's re-run output as a land says it: its last 30 lines, indented, never none (a red always prints its reason). */
 export const againTail = (out) => (String(out || '').trimEnd().split('\n').filter((l) => l.trim()).slice(-30).map((l) => `  ${l}`).join('\n') || '  (it printed nothing)');

@@ -40,7 +40,8 @@ import { stepLeftMs } from './ceiling.mjs';
 
 // the same ceiling a step has in the scheduler (check-parallel.mjs, its override included) and in bin/land's re-run; a
 // thirtieth of it (a minute of 30) is kept to stop main's run and clean up before the scheduler kills the step
-const CEILING = +process.env.TOOLKIT_CHECK_STEP_CEILING_MS || 1800000, MARGIN = CEILING / 30;
+const CEILING = +process.env.TOOLKIT_CHECK_STEP_CEILING_MS || 1800000;
+const MARGIN = CEILING / 30;
 const tryGit = (dir, ...a) => { try { return execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 256 * 1024 * 1024 }).trim(); } catch { return ''; } };
 const rawGit = (dir, ...a) => { try { return execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 256 * 1024 * 1024 }); } catch { return ''; } };
 const real = (p) => { try { return fs.realpathSync(p); } catch { return p; } };

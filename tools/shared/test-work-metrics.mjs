@@ -119,6 +119,7 @@ test('a red says which checks failed and whose session it was; the checks that t
     assert.equal(titleOf('s_suite\ttools/shared/test-c.mjs', '  shared/test-c.mjs --live   FAIL\n'), 'shared/test-c.mjs --live');
     assert.deepEqual(summaryNames('  - quoted\n== 1 FAILED\n  - old\n\n== 2 FAILED, 3 green\n  - shared/test-x.mjs\n  - plain words\nend'), ['shared/test-x.mjs', 'plain words'], 'the last summary, in its own words');
     assert.deepEqual(summaryNames('== 1 FAILED (detail above each):\n  - readmes\n  -    at run (x.mjs:1)\n   and 1 skipped (could not run here):\n  - parity\n'), ['readmes'], 'neither a skipped one nor a killed step\'s output');
+    assert.deepEqual(summaryNames('== 2 FAILED:\n  - step 12 (s_suite skills/a/tests/test-a.mjs) killed: past its 30 min ceiling, ran 30 min\n  - step 3 (s_readmes) ended with exit 2 and no result\n'), ['a/test-a.mjs', 's_readmes'], 'a step stopped before it named itself has the name its re-run is counted by');
     assert.ok(!('failed' in record(r.dir, { branch: 'b', sha }, 'landed', file)), 'a land names none');
     const quick = record(r.dir, { branch: 'b', sha }, QUICK, file, { failed: ['readmes', 'readmes'] }), now = red.at, all = [red, quick, { ...quick, failed: ['plain'] }, { ...quick, failed: ['b4'] }, { at: now, branch: 'old', outcome: 'red' }];
     const got = redChecks(all, now - 1, now + 9);
