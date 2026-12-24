@@ -21,6 +21,7 @@ import { notBuilt } from '../shared/built.mjs';
 import { ok, passed, noFacts } from './fixtures/drawn-offline.mjs';
 import { face } from './fixtures/face.mjs';
 import { put } from './fixtures/page-stand-ins.mjs';
+import { gives } from '../shared/fixtures/answers.mjs';
 
 // every excuse the fixtures below meet, by its gap id: each must be met once (checked at the end)
 const HERE_W = path.dirname(new URL(import.meta.url).pathname);
@@ -1450,7 +1451,7 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
     };
     const status = async (port) => (plan[port] === 'exits' ? Promise.reject(new Error('refused')) : { data: data[port], loopback6Clash: plan[port] === 'clash' ? '[::1] held by pid 9' : null, loopback6Off: plan[port] === 'no-ipv6' ? '[::1] is not served (EADDRNOTAVAIL)' : null });
     let r = null, err = null;
-    try { r = await startService({ ports: [9223, 9224, 9225, 9226], free: async () => true, spawn, status, poll: 1, settle: 1, sleep: (ms) => new Promise((ok) => setTimeout(ok, Math.min(ms, 2))), ...o }); } catch (e) { err = e.message; }
+    try { r = await startService({ ports: [9223, 9224, 9225, 9226], free: gives(true), spawn, status, poll: 1, settle: 1, sleep: (ms) => new Promise((ok) => setTimeout(ok, Math.min(ms, 2))), ...o }); } catch (e) { err = e.message; }
     return { r, err, spawned, killed };
   };
   const a = await go({}, { claimed: new Set([9223, 9224]) });

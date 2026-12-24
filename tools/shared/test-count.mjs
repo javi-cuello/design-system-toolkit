@@ -4,9 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { ok, passed } from './fixtures/checks.mjs';
 
-let failed = 0, n = 0;
-const ok = (name, cond, got) => { n++; if (!cond) failed++; console.log(`${cond ? 'ok' : 'FAIL'} ${name}${cond ? '' : `: ${JSON.stringify(got)}`}`); };
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'count-')), LINES = 4000;
 // (a reader that starts late: the pipe fills, and what is left of the list waits in the program)
 const late = (print, end, ...args) => {
@@ -22,5 +21,7 @@ for (const [how, print] of [['console.log', 'console.log(i.file + i.what)'], ['s
 const items = late('0', 'process.exit(0);', '--items');
 ok('the items, longer than a pipe holds, are whole though the caller exits at once', items.length === 1 && JSON.parse(items[0]).length === LINES, items.length);
 fs.rmSync(dir, { recursive: true });
-console.log(failed ? `${failed} of ${n} failed` : `${n}/${n} passed`);
-process.exitCode = failed ? 1 : 0;
+// (what the suites count their checks with: a false one is said, the rest still run, and the run is red)
+const red = spawnSync(process.execPath, ['--input-type=module', '-e', `import { ok, passed } from ${JSON.stringify(new URL('fixtures/checks.mjs', import.meta.url).href)};\nok('a', false, 'why'); ok('b', true); passed();`], { encoding: 'utf8' });
+ok('a suite with a false check runs to its end and is red', red.status === 1 && red.stdout === 'FAIL a: why\nok b\n1 of 2 failed\n', red);
+passed();

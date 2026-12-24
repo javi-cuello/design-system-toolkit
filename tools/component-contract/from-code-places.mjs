@@ -85,7 +85,7 @@ export const EMPTY_FORMS = [EMPTY_ONLY, ':not(:has(> *))', ':empty'];
    (display: none), so the rule does not apply though the box draws nothing. With `n` null, `rules`: every empty-only
    selector the sheets hold (`sel`), and whether the component (the element `within` selects) or an element in it is the box it names (`present`). `seen`: the selectors whose box is `n`, taken or not (an :empty on a box holding text beside its elements is not: said). Runs in the page (passed as source); tested by test-from-code.mjs. */
 export const emptyRuleSource = () => `(n, forms, min, within) => (${emptyRuleOf})(n, forms, min, within ?? null, ${JSON.stringify(UNSIZED)}, ${selectorsOf}, ${sheetOff})`;
-export function emptyRuleOf(n, forms, min, within = null, unsized = UNSIZED, selectors = selectorsOf, off = sheetOff) {
+function emptyRuleOf(n, forms, min, within = null, unsized = UNSIZED, selectors = selectorsOf, off = sheetOff) {
   const { split, heavier, weightOf } = selectors();
   const said = [], hits = [], rules = [], seen = [], registered = [], written = [], scope = within && document.querySelector(within);
   const ending = (s) => forms.find((f) => s.endsWith(f));

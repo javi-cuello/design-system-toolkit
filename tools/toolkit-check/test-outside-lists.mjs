@@ -21,6 +21,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { CSS_WIDE, isElement, isAttribute } from '../shared/web-names.mjs';
+import { ok, counted } from '../shared/fixtures/checks.mjs';
 import css from '../component-contract/css-properties.json' with { type: 'json' };
 
 // the code of a script as tokens: strings, regexes, words and marks, each with where it starts; comments apart
@@ -57,6 +58,8 @@ export function tokens(src) {
 }
 
 // where the bracket opened at i closes, and where the one closed at i opened
+// whether a token is that mark
+export const is = (t, text) => !!t && t.kind === 'mark' && t.text === text;
 const OPEN = /^[[({]$/, SHUT = /^[\])}]$/;
 const pair = (t, i, step) => { let d = 0; for (let j = i; t[j]; j += step) if (t[j].kind === 'mark') { if (OPEN.test(t[j].text)) d += step; else if (SHUT.test(t[j].text)) d -= step; if (d === 0) return j; } return -1; };
 // what stands between the commas inside the brackets from i to end: [first token, last token] each
@@ -86,7 +89,7 @@ function comparisons(t) {
 
 // the lists of three words or more a script writes: { shape, words, at, to }; `partly`: how many literals hold a part written elsewhere
 export function lists(src) {
-  const { out: t, comments } = tokens(src), found = [], is = (x, text) => !!x && x.kind === 'mark' && x.text === text;
+  const { out: t, comments } = tokens(src), found = [];
   const add = (shape, words, at, to) => { const own = [...new Set(words)]; if (own.length >= 3) found.push({ shape, words: own, at, to }); };
   let partly = 0;
   for (let i = 0; i < t.length; i++) {
@@ -172,9 +175,7 @@ export const scripts = (root) => execFileSync('git', ['ls-files', '--', 'tools']
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {
   const at = process.argv.indexOf('--root'), root = at > 0 ? path.resolve(process.argv[at + 1] || '') : fileURLToPath(new URL('../../', import.meta.url));
-  let failed = 0, n = 0;
   if (!process.argv.includes('--count')) {
-    const ok = (name, cond, got) => { n++; if (!cond) failed++; console.log(`${cond ? 'ok' : 'FAIL'} ${name}${cond ? '' : `: ${JSON.stringify(got)}`}`); };
     // (2026-12-24: a regex after a condition's `)` was read as a division, and the backtick in it opened a template that turned text and code round)
     const misread = tokens("if (a.if(x) / 2) y; if (f(x)) /`/.test(s); for await (const l of x) /`/.test(l);\n// one\nconst t = `\n// words\n`;\n// two"), texts = misread.comments.map((c) => c.text).join();
     ok("a regex right after a condition is a regex: a backtick in it opens no template, and a template's words are no comment", texts === '// one,// two' && misread.out.filter((x) => x.kind === 'regex').map((x) => x.text).join() === '`,`', texts);
@@ -202,6 +203,7 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(file
     own_('the list gone, or moved away from it, and its allowance fails', `// our words (name, type, value, label): a table's columns\nconst a = 1;\n\n${LIST}`, '1 refused, 1 stale');
     case_('a quote in a regex, a template and a division hide no list after them', "const q = /['\"`]/; const t = `a ${b ? `'` : '}'} '`; const h = w / 2;\nconst a = ['role', 'title', 'lang'];", 'array 2');
   }
+  const { n, failed } = counted();
   const files = scripts(root), read = files.map((f) => [f, fs.readFileSync(path.join(root, f), 'utf8')]);
   const bad = [], old = []; let all = 0, partly = 0, own = 0;
   for (const [f, src] of read) {

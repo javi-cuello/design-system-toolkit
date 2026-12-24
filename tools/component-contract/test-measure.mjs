@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { stepsOf, measureAll, optionsOf, LEGS, STAGE, pinTree, runStep, strictState, strictDiff, waitQueue, baseRefusalIn, pinAfterQueue, strictOfLedgers, settingsBehind, settingsLine } from './measure.mjs';
 import { legArgs, roundArgs, stepFailed } from './eval.mjs';
 import { ledgers } from '../shared/status.mjs';
+import { always } from '../shared/fixtures/answers.mjs';
 
 let failed = 0;
 const ok = (name, cond, detail = '') => { if (!cond) { failed++; console.log(`FAIL ${name}${detail ? `\n  ${detail}` : ''}`); } };
@@ -50,7 +51,7 @@ ok('stepsOf: a project with no repo has its token build said skipped', stepsOf('
 // the run: projects side by side, a project's steps in turn, a done.log line per step
 // (a fake status.mjs meets for one project: its row and whether its shares meet the bar; `bar(p, n)` says it for the
 // project's nth ask)
-const meetsFake = (bar = () => false, asked = []) => async (p) => { const n = asked.filter((x) => x === p).length; asked.push(p); const b = bar(p, n);
+const meetsFake = (bar = always(false), asked = []) => async (p) => { const n = asked.filter((x) => x === p).length; asked.push(p); const b = bar(p, n);
   return { ok: b && n > 0, rows: [[p, b ? '96% / 97%' : '80% / 90%', b ? '95% / 95%' : '85% / 85%', '0', '0', b && n > 0 ? 'pass' : b ? 'not read twice the same (eval.mjs --self --twice): x' : 'panel low, held-out low']], bars: [b], under: [!b] }; };
 const go = async (projects, rcOf = () => 0, opts = {}) => {
   // (falls and the base check are their own cases': off unless a case gives strictOf or baseRefusal)
@@ -306,7 +307,7 @@ ok('the CLI refuses through trial.cjs labelRefusal, never a guard of its own', /
   ok('measureAll base: a move found before a step stops every chain at once, in one line; no step runs after it, the run fails and says so',
     t.rc === 1 && moved.length === 1 && /^measure: stopped before lib-[ab] \S+: the base moved: refused: this toolkit checkout \(HEAD\) is behind origin\/main/.test(moved[0]) && t.ran.length === 3
     && t.done.some((l) => /skipped: the base moved/.test(l)) && /^measure: a step failed \(the base moved\): /.test(t.said.at(-1)) && !t.said.some((l) => /read once/.test(l)), `${t.ran.length}\n${t.done.join('\n')}\n${t.said.join('\n')}`); }
-{ const asked = []; const t = await go(['lib-a'], () => 0, { legs: ['self', 'second'], stale: () => [], baseRefusal: (p) => { asked.push(p); return null; } });
+{ const asked = []; const t = await go(['lib-a'], () => 0, { legs: ['self', 'second'], stale: always([]), baseRefusal: (p) => { asked.push(p); return null; } });
   ok('measureAll base: asked before each step that runs, never a skipped one; none moved, nothing stops', t.rc === 0 && asked.length === 4 && t.ran.length === 4, `${asked.length} ${t.ran.length}`); }
 // (3) the refusal's own text said; "the base moved" only for the behind-origin one
 { const t = await go(['lib-a'], () => 0, { legs: ['self', 'second'], baseRefusal: () => 'refused: lib-a has no trial copy here' });
@@ -336,9 +337,9 @@ ok('the CLI refuses through trial.cjs labelRefusal, never a guard of its own', /
     { say: (l) => said.push(l), sleep: async (ms) => { slept.push(ms); }, every: 10, cap: 50, now: () => slept.length * 10, alive: (pid) => pid === 42 });
   ok('waitQueue (4): an entry whose pid is not alive is skipped, said once; a live one waited on', r === true && slept.length === 1 && said.filter((l) => /skips bin\/land's queue entry worktree-dead deadbeef: its bin\/land \(pid 999999\) is gone/.test(l)).length === 1 && said.some((l) => /waits on bin\/land's queue \(worktree-live abcdef12\)/.test(l)), said.join('\n')); }
 { const said = [], slept = [];
-  const r = await waitQueue(() => [{ branch: 'worktree-dead', sha: 'deadbeef0000', at: 0, pid: 999999 }], { say: (l) => said.push(l), sleep: async (ms) => { slept.push(ms); }, every: 10, cap: 50, now: () => slept.length * 10, alive: () => false });
+  const r = await waitQueue(() => [{ branch: 'worktree-dead', sha: 'deadbeef0000', at: 0, pid: 999999 }], { say: (l) => said.push(l), sleep: async (ms) => { slept.push(ms); }, every: 10, cap: 50, now: () => slept.length * 10, alive: always(false) });
   ok('waitQueue (4): a queue of dead entries alone waits for nothing (never the full hour)', r === true && !slept.length, said.join('\n'));
-  let polls = 0; const r2 = await waitQueue(() => (polls++ < 1 ? [{ branch: 'worktree-old', sha: 'abcdef123456', at: 0 }] : []), { say: () => {}, sleep: async () => {}, every: 10, alive: () => false });
+  let polls = 0; const r2 = await waitQueue(() => (polls++ < 1 ? [{ branch: 'worktree-old', sha: 'abcdef123456', at: 0 }] : []), { say: () => {}, sleep: async () => {}, every: 10, alive: always(false) });
   ok('waitQueue (4): an entry with no pid (queued before entries carried it) is waited on', r2 === true && polls === 2); }
 ok('pidAlive (4): the liveness worktree.mjs sweeps by, this process alive', (await import('../shared/worktree.mjs')).pidAlive(process.pid) === true);
 // (7) the tree pinned only after the queue is waited on, and no wait where a label is unknown

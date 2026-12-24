@@ -9,6 +9,7 @@
 var fs = require('fs');
 var path = require('path');
 var vm = require('vm');
+var { pluginRoot } = require('../../../tools/shared/fixtures/plugin-file.mjs');
 
 var checks = 0, failures = 0;
 function eq(actual, expected, what) {
@@ -23,7 +24,7 @@ var noop = function () {};
 var figma = {
   showUI: noop, on: noop, notify: noop,
   ui: { postMessage: noop, resize: noop, reposition: noop },
-  root: { getRelaunchData: function () { return {}; }, setRelaunchData: noop },
+  root: pluginRoot(),
   currentPage: { selection: [] },
 };
 var ctx = vm.createContext({ figma: figma, __html__: '', console: console });
@@ -50,7 +51,7 @@ var wrote = [], heard = {};
 var watched = Object.assign({}, figma, {
   on: function (what, f) { heard[what] = f; },
   ui: { postMessage: noop, resize: noop, reposition: noop },
-  root: new Proxy({ getRelaunchData: function () { return {}; } }, {
+  root: new Proxy({ getRelaunchData: figma.root.getRelaunchData }, {
     get: function (t, k) { return k in t ? t[k] : function () { wrote.push(String(k)); }; },
     set: function (t, k) { wrote.push(String(k)); return true; },
   }),

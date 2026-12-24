@@ -28,6 +28,9 @@ import { lockDir } from '../shared/lock.mjs';
 import { byCodePoint } from '../shared/output.mjs';
 import { face } from './fixtures/face.mjs';
 import { put } from './fixtures/page-stand-ins.mjs';
+import projects from '../snapshot/projects.cjs';
+
+const { jsonBlock } = projects;
 
 const SELF = fileURLToPath(import.meta.url), OWN = path.join(path.dirname(SELF), '../..'), SAMPLE = 'tools/contract-editor/sample', READER = 'tools/component-contract/eval.mjs', TOKENS = 'tools/tokens/build.mjs';
 const filesUnder = (dir) => fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.join(e.parentPath, e.name)).sort(byCodePoint);
@@ -56,8 +59,7 @@ function projectOf(root, home) {
   faces.forEach((s, i) => put(path.join(repo, 'styles', `${i}.ttf`), face(s.family, { weight: s.weight })));
   put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
   put(path.join(repo, 'snapshot.config.json'), { toolkit: root, project: 'sample', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', stylesheets: ['styles/fonts.css'], graphics: false } });
-  const json = (name, x) => `\`\`\`json ${name}\n${JSON.stringify(x)}\n\`\`\`\n`;
-  put(path.join(own, 'design-system-context.md'), `# sample\n\n${json('audit-settings', { language: 'en-US', libraries: { K: { name: 'Sample', code: { parity: { tiers: ['Light'] } } } } })}\n${json('snapshot-routing', { repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}`);
+  put(path.join(own, 'design-system-context.md'), `# sample\n\n${jsonBlock('audit-settings', { language: 'en-US', libraries: { K: { name: 'Sample', code: { parity: { tiers: ['Light'] } } } } })}\n${jsonBlock('snapshot-routing', { repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}`);
 }
 /* Its tokens written as any project's are, by the toolkit's own build (with no value for them no text had its font, and
    none was read), then the double reading. The build loads Style Dictionary from the project: this toolkit's own copy. */

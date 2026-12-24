@@ -135,7 +135,7 @@ export function toReact(c, folder, { naming, library = {}, stylesheet = null, se
 
 /* ── web components ──────────────────────────────────────────────────── */
 
-export const fnOf = (c) => `render${pascal(codeName(c))}`;
+const fnOf = (c) => `render${pascal(codeName(c))}`;
 /* What a component's file exports it as: React's component, or the web component's function. */
 export const exportOf = (c, jsx) => (jsx ? pascal(codeName(c)) : fnOf(c));
 function hOf(item, depth) {

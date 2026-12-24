@@ -1,16 +1,14 @@
 // node tools/toolkit-check/test-owned-check.mjs — a job the toolkit owns is called, never written again.
-import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, rmSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { readItems } from '../shared/count.mjs';
+import { ok, passed } from '../shared/fixtures/checks.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TOOLKIT = join(HERE, '..', '..');
-let n = 0;
-const ok = (name, cond, why = '') => { n++; assert.ok(cond, `${name}\n${why}`); console.log('ok  ' + name); };
 const run = (repo) => { try { return execFileSync(process.execPath, [join(HERE, 'owned-check.mjs'), '--repo', repo], { encoding: 'utf8' }); } catch (e) { return String(e.stdout) + 'EXIT ' + e.status; } };
 const repoWith = (root, files) => { const d = mkdtempSync(join(root, '.owned-test-')); for (const [f, t] of Object.entries(files)) { mkdirSync(dirname(join(d, f)), { recursive: true }); writeFileSync(join(d, f), t); } return d; };
 
@@ -58,4 +56,4 @@ try {
   made.push(tree);
   ok('--count: a name written again and a file kept out are bad items, a name its owner lost is the list\'s alone', items(tree) === `readIt lib/a.mjs readIt 1,goneIt ${LIST} "goneIt" 0,old.js lib/ - 1`, items(tree));
 } finally { for (const d of made) rmSync(d, { recursive: true, force: true }); }
-console.log(`\n${n} passed`);
+passed();

@@ -7,10 +7,9 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { exportsOf, unused } from './unused-exports.mjs';
 import { code } from './strip.mjs';
+import { ok, passed } from '../shared/fixtures/checks.mjs';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'unused-exports-'));
-let n = 0;
-const ok = (name, is, why = '') => { assert.ok(is, `${name}${why ? `: ${why}` : ''}`); n++; };
 const names = (src) => [...exportsOf(src).keys()].join();
 const tree = (files) => {
   fs.rmSync(root, { recursive: true, force: true }); fs.mkdirSync(root);
@@ -71,9 +70,9 @@ try {
   ok('what a host calls is no item', left({ 'm.mjs': 'export const u = 1;', 'vite.config.mjs': 'export default 1;', 'pnpmfile.cjs': 'module.exports = { hooks: {} };', 'site/package.json': '{"dependencies":{"astro":"5"}}', 'site/src/pages/a.js': 'export function GET() {}', 'other/src/pages/a.js': 'export function POST() {}' }) === 'u,POST');
   ok('vendored code is no item', left({ 'm.mjs': 'export const u = 1;', 'v/LICENSE': 'MIT', 'v/x.js': 'export const t = 1;' }) === 'u');
   tree({ 'a.md': 'x' });
-  assert.throws(() => unused(root), /no export read/); n++;
+  assert.throws(() => unused(root), /no export read/);
   tree({ 'm.mjs': AB, 'u.mjs': "import { a } from './m.mjs';" });
   const run = spawnSync(process.execPath, [fileURLToPath(new URL('./unused-exports.mjs', import.meta.url)), '--count', '--root', root], { encoding: 'utf8' });
   ok('the count is said', run.stdout === '1 of 2\n', run.stdout + run.stderr);
 } finally { fs.rmSync(root, { recursive: true, force: true }); }
-console.log(`${n} passed`);
+passed();

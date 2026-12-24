@@ -11,11 +11,11 @@ import path from 'node:path';
 import { projectFaces, facesOf } from './faces.mjs';
 import { facesMissing, fontNames, cmapCovers, serveSite } from './served.mjs';
 import { face, wrap, collection } from './fixtures/face.mjs';
+import { thrown } from './fixtures/cases.mjs';
 import { findChrome, launch, pool, navigate, call, waitFor } from '../shared/cdp.mjs';
 
 let n = 0;
 const ok = (name, cond, why = '') => { n++; assert.ok(cond, `${name}${why ? `\n${why}` : ''}`); console.log('ok', name); };
-const throws = (fn) => { try { fn(); return ''; } catch (e) { return e.message; } };
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'faces-')), dir = path.join(base, 'project');
 fs.mkdirSync(path.join(dir, 'type'), { recursive: true }); fs.mkdirSync(path.join(dir, 'public', 'f'), { recursive: true });
 const sheet = (name, css) => { const f = path.join(dir, name); fs.writeFileSync(f, css); return f; };
@@ -48,7 +48,7 @@ ok('each @font-face is served from beside its sheet, under fonts/ by its content
 ok('a // in a plain CSS sheet starts no comment, so a /* comment */ after it is still one', /font-family: B;/.test(projectFaces([sheet('plain.css', '.x { a: b } // /* @font-face { font-family: C; src: local(c) } */\n@font-face { font-family: B; src: url(type/wide.ttf); }')], at).css));
 ok('comments are taken out in one pass that steps over a string and a quoted url()', /font-family: "Synthetic \/\* x \*\/ Name";\s+src: url\("fonts\//.test(projectFaces([sheet('quoted.scss', '@font-face { font-family: "Synthetic /* x */ Name"; /* gone */ src: url("type//wide.ttf"); }')], at).css));
 ok('a Sass line comment is stripped only outside a string and a url()', /font-family: "Synthetic \/\/Name"; src: url\("fonts\//.test(projectFaces([sheet('slashes.scss', '@font-face { font-family: "Synthetic //Name"; src: url(type//wide.ttf); } // @font-face { src: local(x) }')], at).css));
-const refused = (css, name = 'r.css', opts = at) => throws(() => projectFaces([sheet(name, css)], opts));
+const refused = (css, name = 'r.css', opts = at) => thrown(() => projectFaces([sheet(name, css)], opts));
 ok('a local() source is refused: it is a face of this machine\'s', /local\(\) source/.test(refused('@font-face { font-family: A; src: local("A"), url(type/wide.ttf); }')));
 ok('a rule with no url() source is refused', /no url\(\) source/.test(refused('@font-face { font-family: A; font-weight: 400; }')));
 ok('a remote source is refused, protocol-relative too', /not the project's to serve/.test(refused('@font-face { font-family: A; src: url(https://example.com/a.woff2); }')) && /not the project's to serve/.test(refused('@font-face { font-family: A; src: url(//example.com/a.woff2); }')));
@@ -70,29 +70,29 @@ ok('a sheet with no rule of its own that imports another is refused: the import 
   const where = (config, sheets = ['src/base/_fonts.scss']) => { w('snapshot.config.json', JSON.stringify({ toolkit: '~', project: 'p', ...config })); return { repo: P, projectDir: path.join(P, 'home'), paths: { stylesheets: sheets.map((s) => path.join(P, s)) } }; };
   const files = (wh) => Object.keys(facesOf(wh).files).length;
   ok('a Sass partial\'s url() is read from beside the compiled stylesheet the project states (styles.compiled), not from beside the partial',
-    files(where({ styles: { compiled: 'public/css/main.css' } })) === 1, throws(() => facesOf(where({ styles: { compiled: 'public/css/main.css' } }))));
+    files(where({ styles: { compiled: 'public/css/main.css' } })) === 1, thrown(() => facesOf(where({ styles: { compiled: 'public/css/main.css' } }))));
   ok('an indented-syntax partial\'s @font-face is read too, never passed over in silence',
-    files(where({ styles: { compiled: 'public/css/main.css' } }, ['src/base/_fonts.sass'])) === 1, throws(() => facesOf(where({ styles: { compiled: 'public/css/main.css' } }, ['src/base/_fonts.sass']))));
+    files(where({ styles: { compiled: 'public/css/main.css' } }, ['src/base/_fonts.sass'])) === 1, thrown(() => facesOf(where({ styles: { compiled: 'public/css/main.css' } }, ['src/base/_fonts.sass']))));
   w('package.json', JSON.stringify({ scripts: { css: 'sass --no-source-map --style=compressed src/index.scss public/css/main.css' } }));
   ok('with no compiled stylesheet stated, the entry\'s output in the project\'s own build script is the served sheet',
-    files(where({})) === 1, throws(() => facesOf(where({}))));
+    files(where({})) === 1, thrown(() => facesOf(where({}))));
   w('package.json', JSON.stringify({ scripts: { a: 'sass src/a.scss public/css/a.css', b: 'sass src/b.scss:public/b.css' } }));
-  ok('two build outputs in different folders are refused, never one guessed', /more than one|states no/.test(throws(() => facesOf(where({})))));
+  ok('two build outputs in different folders are refused, never one guessed', /more than one|states no/.test(thrown(() => facesOf(where({})))));
   fs.rmSync(path.join(P, 'package.json'));
-  ok('a Sass sheet\'s relative url() with no served stylesheet stated anywhere is refused, by what to state', /styles\.compiled/.test(throws(() => facesOf(where({})))));
+  ok('a Sass sheet\'s relative url() with no served stylesheet stated anywhere is refused, by what to state', /styles\.compiled/.test(thrown(() => facesOf(where({})))));
   w('public/css/main.css', '.x{color:red}@font-face{font-family:"Synthetic Wide";src:url(../fonts/wide.ttf) format("truetype")}');
   ok('with no paths.stylesheets, the faces are read from the served stylesheet itself, its url()s beside it',
-    files({ ...where({ styles: { compiled: 'public/css/main.css' } }), paths: {} }) === 1, throws(() => facesOf({ ...where({ styles: { compiled: 'public/css/main.css' } }), paths: {} })));
+    files({ ...where({ styles: { compiled: 'public/css/main.css' } }), paths: {} }) === 1, thrown(() => facesOf({ ...where({ styles: { compiled: 'public/css/main.css' } }), paths: {} })));
   ok('with no paths.stylesheets and no served stylesheet found, none is served (each text then refused at its render)', files({ ...where({}), paths: {} }) === 0);
   ok('a plain CSS sheet is served as itself: its url() reads from beside it', (w('public/css/faces.css', '@font-face { font-family: A; src: url(../fonts/wide.ttf); }'), files(where({}, ['public/css/faces.css'])) === 1));
   w('package.json', JSON.stringify({ scripts: { a: 'sass src/a.scss public/css/a.css', b: 'sass src/b.scss public/css/b.css' } }));
-  ok('with no stylesheets listed, two build outputs, one folder or not, are refused rather than the first read', /more than one/.test(throws(() => facesOf({ ...where({}), paths: {} }))));
+  ok('with no stylesheets listed, two build outputs, one folder or not, are refused rather than the first read', /more than one/.test(thrown(() => facesOf({ ...where({}), paths: {} }))));
   w('package.json', JSON.stringify({ scripts: { css: 'sass src/a.scss public/css/a.css & sass src/b.scss out/b.css' } }));
-  ok('two sass commands joined by a single & are two commands', /more than one/.test(throws(() => facesOf(where({})))));
+  ok('two sass commands joined by a single & are two commands', /more than one/.test(thrown(() => facesOf(where({})))));
   fs.rmSync(path.join(P, 'package.json'));
   // an indented sheet's comment runs over the lines indented under it, and a /* there needs no close
   w('src/base/_noted.sass', '// a note\n  @font-face { font-family: X; src: local(x) }\n/* an open comment\n  @font-face\n    src: local(y)\n@font-face\n  font-family: "Synthetic Wide"\n  src: url("../fonts/wide.ttf")\n');
-  ok('in .sass, lines indented under // or an unclosed /* are comment, not rules', files(where({ styles: { compiled: 'public/css/main.css' } }, ['src/base/_noted.sass'])) === 1, throws(() => facesOf(where({ styles: { compiled: 'public/css/main.css' } }, ['src/base/_noted.sass']))));
+  ok('in .sass, lines indented under // or an unclosed /* are comment, not rules', files(where({ styles: { compiled: 'public/css/main.css' } }, ['src/base/_noted.sass'])) === 1, thrown(() => facesOf(where({ styles: { compiled: 'public/css/main.css' } }, ['src/base/_noted.sass']))));
   // which sheet the faces came from, or why none, is said once a run, however many components ask
   {
     const lines = [], was = console.error; console.error = (m) => lines.push(String(m));
@@ -112,7 +112,7 @@ ok('a sheet with no rule of its own that imports another is refused: the import 
       lines.filter((l) => /unbuilt\.css is not built/.test(l)).length === 1 && lines.filter((l) => /no styles\.compiled in snapshot\.config\.json, and no sass build script/.test(l)).length === 1, JSON.stringify(lines));
   }
   fs.writeFileSync(path.join(P, 'snapshot.config.json'), '{ "styles": ');
-  ok('a snapshot.config.json that is not valid JSON is said, not read as none', /not valid JSON/.test(throws(() => facesOf({ repo: P, projectDir: P, paths: {} }))));
+  ok('a snapshot.config.json that is not valid JSON is said, not read as none', /not valid JSON/.test(thrown(() => facesOf({ repo: P, projectDir: P, paths: {} }))));
 }
 
 // the names a font file gives itself, as Chrome reports the face that drew: from TrueType, WOFF and WOFF2 alike
@@ -149,7 +149,7 @@ ok('a sheet with no rule of its own that imports another is refused: the import 
   const inst = fontNames(face('Synthetic Inst', { axes: [['wght', 100, 400, 900]], instances: [['Semi Bold', 600]] }));
   ok('a variable face\'s instances are read by their subfamilies, one with no PostScript name adding none', [...inst.instances].join() === 'Regular,Semi Bold' && [...inst.ps].join() === 'SyntheticInst-400,SyntheticInst-400-Instance', JSON.stringify([[...inst.instances], [...inst.ps]]));
   const ttf = face('Synthetic Cut');
-  ok('a file whose table runs past its end throws, saying so', /runs past the end/.test(throws(() => fontNames(ttf.subarray(0, ttf.length - 40)))));
+  ok('a file whose table runs past its end throws, saying so', /runs past the end/.test(thrown(() => fontNames(ttf.subarray(0, ttf.length - 40)))));
   // (the name table's records patched: the PostScript name's under an encoding not read, the family's an odd length)
   const odd = Buffer.from(ttf), n = Array.from({ length: odd.readUInt16BE(4) }, (_, i) => 12 + 16 * i).find((o) => odd.toString('latin1', o, o + 4) === 'name'), at = odd.readUInt32BE(n + 8);
   for (let i = 0, o = at + 6; i < odd.readUInt16BE(at + 2); i++, o += 12) { if (odd.readUInt16BE(o + 6) === 6) odd.writeUInt16BE(2, o + 2); if (odd.readUInt16BE(o + 6) === 1) odd.writeUInt16BE(odd.readUInt16BE(o + 8) - 1, o + 8); }
@@ -167,7 +167,7 @@ ok('a sheet with no rule of its own that imports another is refused: the import 
   ok('a collection whose header is of a version other than 1.0 or 2.0 has no names', fontNames(v3) === null && fontNames(Buffer.from(pair).fill(0, 6, 8).fill(2, 5, 6)) !== null);
   const odd = Buffer.from(pair); odd.write('wOFF', odd.readUInt32BE(12), 'latin1');
   ok('a collection whose first font is no TrueType or OpenType font has no names', fontNames(odd) === null);
-  ok('a collection of no fonts has no names; one whose header or directory runs past its end throws', fontNames(none) === null && /runs past the end/.test(throws(() => fontNames(none.subarray(0, 10)))) && /runs past the end/.test(throws(() => fontNames(collection(face('Synthetic Cut')).subarray(0, 20)))));
+  ok('a collection of no fonts has no names; one whose header or directory runs past its end throws', fontNames(none) === null && /runs past the end/.test(thrown(() => fontNames(none.subarray(0, 10)))) && /runs past the end/.test(thrown(() => fontNames(collection(face('Synthetic Cut')).subarray(0, 20)))));
 }
 
 if (!fs.existsSync(findChrome())) console.log('skip: no Chrome for the rendered half');

@@ -27,7 +27,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { vendored } from '../claude-hooks/loose-ends.mjs';
-import { counting, countRoot, sayCount } from '../shared/count.mjs';
+import { counting, countRoot, sayCount, textIn } from '../shared/count.mjs';
 import { code } from './strip.mjs';
 
 const MODULE = /\.(?:m?js|cjs|ts)$/, BINARY = /\.(?:json|png|jpe?g|gif|svg|woff2?|ico|pdf|zip)$/, W = '[\\w$]+';
@@ -207,7 +207,7 @@ export function unused(root, { unread = null } = {}) {
   const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 }).split('\0').filter((f) => f && !BINARY.test(f) && fs.existsSync(path.join(root, f)) && fs.lstatSync(path.join(root, f)).isFile());
   const folders = new Map(), have = new Set(tracked);
   for (const f of tracked) { const d = path.posix.dirname(f); if (!folders.has(d)) folders.set(d, []); folders.get(d).push(path.posix.basename(f)); }
-  const read = (f) => fs.readFileSync(path.join(root, f), 'utf8'), ours = tracked.filter((f) => !vendored(f, (d) => folders.get(d) || []));
+  const read = textIn(root), ours = tracked.filter((f) => !vendored(f, (d) => folders.get(d) || []));
   const hosted = (f) => {
     // counts less (2026-12-24): pnpm itself calls the hooks of the pnpmfile a workspace names (report 17eabbad), as a build tool its config file
   if (/\.config\.[mc]?[jt]s$|(?:^|\/)\.?pnpmfile\.[mc]?js$/.test(f)) return true;

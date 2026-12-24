@@ -22,7 +22,7 @@ export function axisDefault(fc, ax, vals) {
 /* The argument the toolkit's markup renamed a prop to, or null where it renamed none: the one its module records for the
    prop's key (to-markup's `export const figma` `renamed`), so code an older version wrote is read by the name it has;
    where none is recorded, or two are, the one propsOf writes today. Tested by test-from-code.mjs. */
-export function writtenArg(x, recorded = {}) {
+function writtenArg(x, recorded = {}) {
   const said = Object.keys(recorded).filter((a) => recorded[a] === x.key);
   return said.length === 1 ? said[0] : x.renamed ? x.name : null;
 }

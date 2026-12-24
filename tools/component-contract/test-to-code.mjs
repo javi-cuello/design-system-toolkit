@@ -10,7 +10,7 @@ import { expand, openForeign } from './layers.mjs';
 import { toElement, propsOf } from './to-markup.mjs';
 import { ELEMENT } from './site.mjs';
 import { fillCss, fillsFromCss, throughHooks, hookFrom, centreInset, centredInset } from './rules.mjs';
-import { always } from '../shared/fixtures/answers.mjs';
+import { always, itself } from '../shared/fixtures/answers.mjs';
 import { STAND_IN, chip, ok, passed, sheetRules, declaredAt, ruleAt, has, names, decl, clean } from './fixtures/to-code-cases.mjs';
 
 // (a fixture under its library's settings: the house's, with what that library says beside, recorded as officials records
@@ -406,12 +406,12 @@ ok('a literal carries its reason (code-standard rule 22)', lit[2] === 'no token 
   ok('…one that says no slant, spacing or case writes none of them, or it takes its host\'s',
     plain['font-style'] === 'normal' && plain['letter-spacing'] === 'normal' && plain['text-transform'] === 'none' && plain['font-variant-caps'] === 'normal'
     && small['font-variant-caps'] === 'small-caps' && small['text-transform'] === 'none' && big['text-transform'] === 'uppercase' && big['font-variant-caps'] === 'normal' && big['letter-spacing'] === '0.5px'
-    && !declarations({ kind: 'text', typography: 'literal' }, {}, { token: (n) => n, textStyle: () => [] }).decls.length && declarations({ kind: 'text', typography: 'Body' }, {}, { token: (n) => n, textStyle: () => [['font-size', 'var(--body)']] }).decls.length === 1);
+    && !declarations({ kind: 'text', typography: 'literal' }, {}, { token: itself, textStyle: () => [] }).decls.length && declarations({ kind: 'text', typography: 'Body' }, {}, { token: itself, textStyle: () => [['font-size', 'var(--body)']] }).decls.length === 1);
   const spaced = (letterSpacing) => declarations({ kind: 'text', letterSpacing }, {}, { token: (n) => `var(--${n})`, textStyle: () => [] }).decls[0];
   ok('…a letter spacing that is a token, or 0, carries no reason', spaced('Type/tracking').length === 2 && spaced(0).length === 2 && spaced('0').length === 2 && spaced(0.2).length === 3 && spaced('2%').length === 3);
   // covers to-code: line-height-auto letter-spacing-percent case-small-caps
   ok('…the font\'s own line height is normal, a share of the size em, small caps a variant', a['line-height'] === 'normal' && a['letter-spacing'] === '0.02em' && a['font-variant-caps'] === 'small-caps');
-  const aligned = (textAlign) => Object.fromEntries(declarations({ kind: 'text', textAlign }, {}, { token: (n) => n, textStyle: () => [] }).decls.map((y) => [y[0], y[1]]))['text-align'];
+  const aligned = (textAlign) => Object.fromEntries(declarations({ kind: 'text', textAlign }, {}, { token: itself, textStyle: () => [] }).decls.map((y) => [y[0], y[1]]))['text-align'];
   // covers to-code: align-left-center-right
   ok('…its alignment is written whatever it is, start too: text-align is inherited, so one left out takes its host\'s (a <button>\'s centre, 2026-12-10)',
     aligned('start') === 'start' && aligned('center') === 'center' && aligned('end') === 'end' && aligned(undefined) === undefined);
@@ -2865,7 +2865,7 @@ ok('a placed component stretched by its insets takes no size from its main', dec
     && JSON.stringify(borderBox({ border: { color: 'GRADIENT_ANGULAR', width: 1, inLayout: true } })) === JSON.stringify({ start: 0, end: 0, top: 0, bottom: 0 })
     && borderBox({ border: { color: grad, width: 2, inLayout: true } }).start === 2
     // (a caller resolving a stop's name as declarations will, the editor's sketch by a token's value: one it leaves no colour draws no border)
-    && borderBox({ border: { color: { ...grad, stops: [{ position: 0, color: 'C/gone' }, { position: 1, color: 'rgb(0 0 255)' }] }, width: 2, inLayout: true } }, { token: () => undefined }).start === 0
+    && borderBox({ border: { color: { ...grad, stops: [{ position: 0, color: 'C/gone' }, { position: 1, color: 'rgb(0 0 255)' }] }, width: 2, inLayout: true } }, { token: always(undefined) }).start === 0
     && borderBox({ border: { color: { ...grad, stops: [{ position: 0, color: 'C/here' }, { position: 1, color: 'rgb(0 0 255)' }] }, width: 2, inLayout: true } }, { token: () => 'red' }).start === 2
     && scaleIn({ width: 100, radius: 4, border: { color: grad, width: 2, inLayout: true } })['inset-inline-start'] === '10%' && scaleIn({ width: 100, border: { color: grad, width: 2, inLayout: true } })['inset-inline-start'] !== '10%', JSON.stringify([gu, scaleIn({ width: 100, radius: 4, border: { color: grad, width: 2, inLayout: true } })]));
 }
@@ -3644,15 +3644,15 @@ ok('a placed component stretched by its insets takes no size from its main', dec
       const first = said.length;
       // (a second build in the same process says it again: one set per build, never one for the module)
       const { drawnAll } = await import('./site.mjs');
-      drawnAll({ Pill: c }, { settingsOf: () => settings, dir: null }); second = said.slice(first);
+      drawnAll({ Pill: c }, { settingsOf: always(settings), dir: null }); second = said.slice(first);
       // (and a drawing taken from the cache says it too: drawn once into a cache, then taken from it)
       const cache = fs.mkdtempSync(path.join(os.tmpdir(), 'drawn-'));
-      drawnAll({ Pill: c }, { settingsOf: () => settings, dir: cache });
-      const before = said.length, again = drawnAll({ Pill: c }, { settingsOf: () => settings, dir: cache });
+      drawnAll({ Pill: c }, { settingsOf: always(settings), dir: cache });
+      const before = said.length, again = drawnAll({ Pill: c }, { settingsOf: always(settings), dir: cache });
       cached = { lines: said.slice(before), files: fs.readdirSync(cache).length, sheet: again.pill.sheet };
       fs.rmSync(cache, { recursive: true, force: true });
       // (the self page's files, drawn once for its tokens and for itself: report d701cae8; and again by the next build)
-      const { selfSiteFiles } = await import('./site.mjs'), page = () => { const at = said.length; selfSiteFiles({ Pill: c }, 'pill', { settingsOf: () => settings }); return said.slice(at).filter((l) => /^site: /.test(l)); };
+      const { selfSiteFiles } = await import('./site.mjs'), page = () => { const at = said.length; selfSiteFiles({ Pill: c }, 'pill', { settingsOf: always(settings) }); return said.slice(at).filter((l) => /^site: /.test(l)); };
       pages = [page(), page()];
     } finally { console.error = was; }
     ok('a page\'s files are drawn once a build: each line a drawing says is said once, and again by the next build', pages.every((l) => l.length >= 1 && new Set(l).size === l.length), JSON.stringify(pages));

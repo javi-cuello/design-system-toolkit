@@ -31,7 +31,7 @@ import { fileURLToPath } from 'node:url';
 import { code } from './strip.mjs';
 import { exportsOf } from './unused-exports.mjs';
 import { api, unasked } from './figma-writes.mjs';
-import { counting, countRoot, sayCount } from '../shared/count.mjs';
+import { counting, countRoot, sayCount, textIn } from '../shared/count.mjs';
 
 const REFUSALS = 'tools/component-contract/draw-target.mjs';
 const CARRIERS = { 'tools/figma-audit/services.mjs': ['figmaExec', 'figmaBatches'], 'tools/component-contract/cloud-draw.mjs': ['cloudExec'] };
@@ -66,7 +66,7 @@ const posts = (c) => /\/\/api\.figma\.com\b/.test(c) && /\bmethod\s*:(?!\s*(['"`
 
 /* Every door of the tree: { file, what, bad } */
 export function doors(root) {
-  const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+  const read = textIn(root);
   const all = execFileSync('git', ['-C', root, 'ls-files', '-z'], { encoding: 'utf8', maxBuffer: 1 << 28 }).split('\0').filter((f) => f && fs.existsSync(path.join(root, f)));
   const refusals = fs.existsSync(path.join(root, REFUSALS)) ? [...exportsOf(read(REFUSALS)).keys()].filter((n) => n.endsWith('Refusal')) : [];
   if (!refusals.length) throw new Error(`figma-doors: ${REFUSALS} exports no refusal`);

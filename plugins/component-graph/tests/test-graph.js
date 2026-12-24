@@ -9,6 +9,7 @@
 var fs = require('fs');
 var path = require('path');
 var vm = require('vm');
+var { pluginRoot, noStorage, settle } = require('../../../tools/shared/fixtures/plugin-file.mjs');
 
 var checks = 0, failures = 0;
 function eq(actual, expected, what) {
@@ -27,7 +28,7 @@ var noop = function () {};
 var figma = {
   showUI: noop, on: noop, notify: noop,
   ui: { postMessage: noop },
-  root: { name: 'stub', getRelaunchData: function () { return {}; }, setRelaunchData: noop },
+  root: pluginRoot({ name: 'stub' }),
 };
 var ctx = vm.createContext({ figma: figma, __html__: '', console: console, setTimeout: setTimeout, clearTimeout: clearTimeout });
 vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'code.js'), 'utf8'), ctx);
@@ -67,19 +68,18 @@ eq(get('detailsList')([{ id: 'a', name: 'B', count: 1, remote: false, extra: 1 }
 
 // Opening the window is no press: the file is only read until Add to canvas (toolkit-standard §D 0, principle I2)
 function unpressed() {
-  var writes = [], tools = {};
+  var writes = [];
   var paper = function () { return { resize: noop, appendChild: noop }; };
   var f = {
     showUI: noop, on: noop, notify: noop, ui: { postMessage: noop },
-    clientStorage: { getAsync: function () { return Promise.resolve(null); }, setAsync: function () { return Promise.resolve(); } },
+    clientStorage: noStorage,
     loadAllPagesAsync: function () { return Promise.resolve(); }, loadFontAsync: function () { return Promise.resolve(); },
     createFrame: function () { writes.push('frame'); return paper(); },
     viewport: { center: { x: 0, y: 0 }, scrollAndZoomIntoView: noop }, currentPage: { selection: [], children: [] },
-    root: { name: 'stub', children: [], findAllWithCriteria: function () { return []; }, getRelaunchData: function () { return tools; }, setRelaunchData: function (v) { writes.push('relaunch'); tools = v; } },
+    root: pluginRoot({ name: 'stub', children: [], findAllWithCriteria: function () { return []; } }, { writes: writes }),
   };
   var c = vm.createContext({ figma: f, __html__: '', console: console, setTimeout: setTimeout, clearTimeout: clearTimeout });
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'code.js'), 'utf8'), c);
-  var settle = function () { return new Promise(function (done) { setTimeout(done, 30); }); };
   var press = function () { return f.ui.onmessage({ type: 'insert-graph', spec: { width: 10, height: 10, items: [] } }).then(settle); };
   return settle().then(function () { eq(writes, [], 'opening the window writes nothing in the file'); return press(); })
     .then(function () { eq(writes, ['frame', 'relaunch'], 'Add to canvas draws the graph and puts the plugin under Tools'); return press(); })

@@ -1,6 +1,11 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.154.1] - 2026-12-24
+
+### Changed
+- A list of Figma property names says where the names come from. What a snapshot holds is unchanged.
+
 ## [0.154.0] - 2026-12-24
 ### Added
 - Each icon says every variable it binds, gradient stops and stroke weights included (`variables`: name, id, key, collection's id), where `fill` named the first colour alone. Retake needed for it to show.

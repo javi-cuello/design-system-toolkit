@@ -3,13 +3,12 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { read } from './outside-lists.mjs';
 import { tally } from '../shared/count.mjs';
+import { scratchRepo } from '../shared/scratch-repo.mjs';
+import { ok, passed } from '../shared/fixtures/checks.mjs';
 
-let failed = 0, n = 0;
-const ok = (name, cond, got) => { n++; if (!cond) failed++; console.log(`${cond ? 'ok' : 'FAIL'} ${name}${cond ? '' : `: ${JSON.stringify(got)}`}`); };
 const said = (src) => read(src).filter((x) => x.bad).map((x) => x.shape).join();
 const forms = {
   pairs: "const a = [['role', 1], ['title', 2], ['lang', 3]];",
@@ -38,16 +37,15 @@ ok('…and so do our own words, named with a reason', said(`// our words (role, 
 ok('…but not with another word, nor with none', said(`// our words (role, title): a table's columns\n${forms.pairs}\n\n// a reason\n${forms.string}`) === 'pairs,string', 0);
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'outside-lists-')), TOOL = fileURLToPath(new URL('outside-lists.mjs', import.meta.url));
-const git = (...a) => spawnSync('git', ['-C', dir, ...a]), count = (...a) => { git('add', '-A'); return spawnSync(process.execPath, [TOOL, '--count', '--root', dir, ...a], { encoding: 'utf8' }); };
+const { put, git, count } = scratchRepo(dir);
 git('init', '-q');
-fs.writeFileSync(path.join(dir, 'a.txt'), 'x');
-const none = count(); ok('a tree with no list fails, never 0 of 0', none.status !== 0 && /nothing was counted/.test(none.stderr), none.stderr);
-fs.writeFileSync(path.join(dir, 'a.mjs'), "const a = ['one', 'two', 'three'];\n");
-ok('none of outside facts: 0 of 1', count().stdout.trim() === '0 of 1', count());
+put('a.txt', 'x');
+const none = count(TOOL); ok('a tree with no list fails, never 0 of 0', none.status !== 0 && /nothing was counted/.test(none.stderr), none.stderr);
+put('a.mjs', "const a = ['one', 'two', 'three'];\n");
+ok('none of outside facts: 0 of 1', count(TOOL).stdout.trim() === '0 of 1', count(TOOL));
 fs.appendFileSync(path.join(dir, 'a.mjs'), `${forms.pairs}\n${forms.pairs.replace(' a', ' b')}\n`);
-const items = JSON.parse(count('--items').stdout), src = fs.readFileSync(path.join(dir, 'a.mjs'), 'utf8');
+const items = JSON.parse(count(TOOL, '--items').stdout), src = fs.readFileSync(path.join(dir, 'a.mjs'), 'utf8');
 ok('one typed twice is one item with two faults, and its text is the file\'s', tally(items).n === 1 && items.some((i) => i.bad === 2) && items.every((i) => src.includes(i.text)), items);
-const first = count('--items').stdout, second = count('--items').stdout; ok('counted twice, it finds the same', first.length > 2 && first === second, [first, second]);
+const first = count(TOOL, '--items').stdout, second = count(TOOL, '--items').stdout; ok('counted twice, it finds the same', first.length > 2 && first === second, [first, second]);
 fs.rmSync(dir, { recursive: true });
-console.log(failed ? `${failed} of ${n} failed` : `${n}/${n} passed`);
-process.exitCode = failed ? 1 : 0;
+passed();

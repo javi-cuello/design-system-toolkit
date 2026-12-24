@@ -21,7 +21,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { vendored } from '../claude-hooks/loose-ends.mjs';
 import { CODE } from '../system-mcp/validate.mjs';
-import { counting, countRoot, sayCount } from '../shared/count.mjs';
+import { counting, countRoot, sayCount, textIn } from '../shared/count.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const VOCAB = JSON.parse(fs.readFileSync(path.join(ROOT, 'tools/claude-hooks/loose-ends.json'), 'utf8'));
@@ -38,7 +38,7 @@ export function sizes(root, limit = LIMIT) {
   const code = tracked.filter((f) => LISTED.test(f) || CODE.test(f)), theirs = [], ours = [];
   for (const f of code) (vendored(f, (d) => folders.get(d) || []) ? theirs : ours).push(f);
   if (!ours.length) throw new Error(`no code file read in ${root}`);
-  const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+  const read = textIn(root);
   // (only a vendored or Markdown text that could take a file under the limit is worth looking for; Markdown as a page holds it)
   const prose = tracked.filter((f) => f.endsWith('.md')).map((f) => JSON.stringify(read(f)).slice(1, -1));
   const copied = [...theirs.map(read).map((t) => t.trim()), ...prose].filter((t) => t.length >= limit / 10).sort((a, b) => b.length - a.length);

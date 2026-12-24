@@ -15,6 +15,7 @@ import { worse } from './eval.mjs';
 import { installedChrome } from '../shared/cdp.mjs';
 import { codeFiles } from './offline-figma.mjs';
 import { notBuilt } from '../shared/built.mjs';
+import { always, gives } from '../shared/fixtures/answers.mjs';
 const chrome = installedChrome();
 
 let n = 0;
@@ -105,7 +106,7 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
   ok('outside cache: a moved input reads again', reads === 4 && !after.kept, [reads]);
   let edited = 0;
   const midway = async () => { edited++; return { now: { panel: { sameSet: ['x'] } }, whole: true }; };
-  for (let i = 0; i < 2; i++) await readKept(outsideParts({ ...base, copy: 'midway' }), midway, () => false);
+  for (let i = 0; i < 2; i++) await readKept(outsideParts({ ...base, copy: 'midway' }), midway, always(false));
   ok('outside cache: a reading whose inputs moved while it was read is never kept', edited === 2, [edited]);
   { // (the data files a reading opens by path are its inputs too: a page, a tool's json, a standard's)
     const { sideCodes } = await import('./reading-gate.mjs');
@@ -396,7 +397,7 @@ export const counts = () => ({});
     const none = (x) => Object.fromEntries(Object.keys(bases).map((k) => [k, x])), mains = { same: 'red', fell: 'green', broke: 'red', 'broke, an older reading the same': 'red', died: 'red' };
     // (a leg cut short leaves the share unknown: red whatever the base says; a skip let it land until 2026-12-23)
     const want = { ...Object.fromEntries(Object.keys(heads).map((h) => [h, none('red')])), same: none('green'), fell: mains }, got = {};
-    for (const [h, now] of Object.entries(heads)) { got[h] = {}; for (const [b, r] of Object.entries(bases)) { const j = await judgeFalls('lib', last, now, { readBase: async () => r }); got[h][b] = j.failed ? 'red' : j.skipped ? 'skip' : 'green'; } }
+    for (const [h, now] of Object.entries(heads)) { got[h] = {}; for (const [b, r] of Object.entries(bases)) { const j = await judgeFalls('lib', last, now, { readBase: gives(r) }); got[h][b] = j.failed ? 'red' : j.skipped ? 'skip' : 'green'; } }
     ok('judgeFalls: every state of a component on the change by every state on the base: what fell on main is main\'s, and a component the base could not read, or a base that died, excuses nothing', JSON.stringify(got) === JSON.stringify(want), JSON.stringify(got));
     const other = await judgeFalls('lib', last, at({ sameSet: ['a'], read: same.read }), { readBase: async () => bases.broke });
     ok('…it is said as not read there, and the rest is still judged against that base', other.failed && other.lines.some((l) => /not read on the base: b$/.test(l)) && !other.lines.some((l) => /already moved on main/.test(l)) && other.lines.some((l) => /on the base read again where it could be read, no longer the same: b, c$/.test(l)), JSON.stringify(other));
@@ -714,7 +715,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   }
   { // (a private project's accessibility, held to its base's by component and rule as an outside library's is: one finding
     // gained and another lost is a gain, whatever the counts say. e53e0fa99 held the outside libraries alone)
-    const at = git('rev-parse', 'HEAD').stdout.trim(), p = aliasOf('p'), q = (o) => JSON.stringify(o), heldFile = path.join(home, 'round-trip', 'held-out.json');
+    const at = git('rev-parse', 'HEAD').stdout.trim(), p = aliasOf('p'), q = JSON.stringify, heldFile = path.join(home, 'round-trip', 'held-out.json');
     fs.appendFileSync(evalFile, '\n// a change to the reader\n'); git('commit', '-qam', 'the reader touched');
     let qn = 0; const qg = (was, now, more = {}) => gate({ TOOLKIT_READING_GATE_CACHE: path.join(R, `cache-q-${++qn}`), ...(was && { QUALITY_BASE: q(was) }), ...(now && { QUALITY_HEAD: q(now) }), ...more });
     const same = qg({ box: { a: 1 }, rule: {} }, { box: { a: 1 }, rule: {} });
@@ -746,7 +747,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
       fs.mkdirSync(comps, { recursive: true }); fs.writeFileSync(path.join(comps, 'figma.json'), JSON.stringify(spec));
       fs.writeFileSync(path.join(comps, 'contract.json'), JSON.stringify(req('../component-contract/derive.cjs').derive(spec, [spec.name], { release: null /* none recorded in this store */ })));
       const parity = { host: { kind: 'fragments', base: 'http://localhost:1', url: '/c/{component}' }, tiers: ['light'], mappings: { components: { json: 'parity.json' } } };
-      const block = (kind, o) => `\`\`\`json ${kind}\n${JSON.stringify(o)}\n\`\`\`\n`;
+      const block = req('../snapshot/projects.cjs').jsonBlock;
       fs.writeFileSync(path.join(home, 'design-system-context.md'), `# p\n\n${block('audit-settings', { language: 'en-US', libraries: { PpPpPpPpPp12: { name: 'P', code: { repo: path.join(R, 'p'), parity } } } })}\n${block('snapshot-routing', { files: { library: { key: 'PpPpPpPpPp12', id: 'PpPpPpPpPp12', roles: ['components', 'tokens'] } } })}`);
       const mapped = (waivers) => { fs.writeFileSync(path.join(home, 'parity.json'), JSON.stringify({ box: { waivers } })); pgit('add', '.'); pgit('commit', '-qm', 'mapped'); return qg({ box: { a: 1 }, rule: {} }, { box: { b: 1 }, rule: {} }); };
       const waived = mapped({ 'Size=md :: a11y:b': { reason: 'r', decision: true } });

@@ -10,6 +10,7 @@ import { execFileSync } from 'node:child_process';
 import { tokens, units, landsAt, replayLand } from './reading-gate-replay.mjs';
 import { GAP, groupLands } from '../shared/land-gap.mjs';
 import { TOOLKIT } from './offline-figma.mjs';
+import { put as putAt } from './fixtures/page-stand-ins.mjs';
 
 test('the scanner: comments dropped, a template\'s ${} read as code, a backslash-newline in a template counted', () => {
   const ts = tokens('const a = `x${b}\\\ny`; // c\nfunction f() {}\n');
@@ -46,7 +47,7 @@ test('replayLand keys a component page as the gate does: a facts block that move
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rgr-page-')));
   try {
     const g = (...a) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8' }).trim();
-    const put = (f, s) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), s); };
+    const put = (f, s) => putAt(path.join(dir, f), s);
     const land = (page) => { put('knowledge/ui/components/box.md', page); g('add', '.'); g('commit', '-qm', 'c'); return g('rev-parse', 'HEAD'); };
     const page = (kind, prose) => `# Box\n${prose}\n\`\`\`kb-facts\n${JSON.stringify({ kind })}\n\`\`\`\n`;
     g('init', '-q', '-b', 'main');

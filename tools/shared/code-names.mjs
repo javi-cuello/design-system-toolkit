@@ -102,3 +102,6 @@ export function mergedSwaps(all, apart = () => false) {
     return { key: x.key, others: others.get(x), name: names.get(x.key) };
   });
 }
+
+// a text as a regular expression finds it, letter for letter
+export const literalRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

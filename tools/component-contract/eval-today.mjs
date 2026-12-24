@@ -2,6 +2,7 @@
    Reached through eval.mjs only. */
 import fs from 'node:fs';
 import path from 'node:path';
+import { setTimeout as nap } from 'node:timers/promises';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -112,7 +113,7 @@ export async function scratchNow(where, into, only = [], { token = tokenOf(where
 /* The file's version once its saved copy holds every set this run drew (`folders`), noted for the next run to compare
    (the machine's times file: a version moves at every run, so the project's folder never holds it). → why it was not
    noted, or null. The copy trails a drawing by seconds; the wait is readOverRest's, for the same copy. */
-export async function noteScratch(where, into, folders, { token = tokenOf(where), read = nodesStand, within = 90000, every = 6000, sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)) } = {}) {
+export async function noteScratch(where, into, folders, { token = tokenOf(where), read = nodesStand, within = 90000, every = 6000, sleep = nap } = {}) {
   const sets = setsOf(where, folders);
   if (!sets.length) return null;
   for (const end = Date.now() + within; ; await sleep(every)) {

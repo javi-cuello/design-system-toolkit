@@ -218,18 +218,21 @@
   "tools/toolkit-check/red-first.mjs": [
     {
       "literal": "✔",
+      "date": "2026-12-23",
       "reason": "the mark node --test puts before a passing case, read from its output, never written"
     }
   ],
   "tools/toolkit-check/name-branches.mjs": [
     {
       "literal": "|(?:play|ready)State)",
+      "date": "2026-12-23",
       "reason": "the DOM's own playState and readyState, no variant axis"
     }
   ],
   "tools/toolkit-check/figma-writes.mjs": [
     {
       "literal": "\\w*Error",
+      "date": "2026-12-23",
       "reason": "JavaScript's own error classes, no feedback value"
     }
   ]

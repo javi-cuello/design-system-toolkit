@@ -10,6 +10,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../../..');
 const FCA = createRequire(import.meta.url)(path.join(ROOT, 'skills/figma-components-audit/scripts/probes.js'));
 const src = fs.readFileSync(path.join(HERE, '..', 'scripts', 'screens.js'), 'utf8');
+import { keeps } from '../../../tools/shared/fixtures/answers.mjs';
 import * as OVERRIDES from '../../../tools/shared/overrides.mjs';
 // (the stage over the shared screens walk, tools/shared/screens-walk.js, as the sessions and Audit lite carry it)
 const walkSrc = fs.readFileSync(path.join(ROOT, 'tools/shared/screens-walk.js'), 'utf8');
@@ -238,7 +239,7 @@ ok('run with no selection walks every screen', (await api2.run(['Archive'], []))
   {
     // (report 26562d0e: a file of screens with one component page came back clean, no screen read and nothing said)
     const mixed = { ...fig, root: { children: [...fig.root.children, link({ type: 'PAGE', name: 'Parts', id: 'PP', children: [n2('COMPONENT', 'Chip')] }, null)] } }, told = [];
-    const one = await new AF('figma', sessionScript())(mixed), file = await auditBatches({ svc: null, fileKey: 'F', state: tmpState(), exec: async (svc, key, code) => new AF('figma', code)(mixed), say: (m) => told.push(m) });
+    const one = await new AF('figma', sessionScript())(mixed), file = await auditBatches({ svc: null, fileKey: 'F', state: tmpState(), exec: async (svc, key, code) => new AF('figma', code)(mixed), say: keeps(told) });
     ok('a file of screens with a component page says that no screen was read, in one call and by --file; one without says nothing', one.screens === 0 && /page "Parts"/.test(one.notRead) && file.notRead === one.notRead && told.includes(one.notRead) && !('notRead' in whole) && !('notRead' in parted), JSON.stringify([one.notRead, file.notRead, told]));
     // (the page made while the run read: the first screen is in, the rest are named, never "no screen was read")
     let at = 0; const late = await auditBatches({ svc: null, fileKey: 'F', state: tmpState(), exec: async (svc, key, code) => new AF('figma', code)(++at > 2 ? mixed : fig), say: () => {} });

@@ -7,6 +7,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { addedLines, scanAdded, scanMessage, strip, waivers, ownerResolves, generatedRanges, vendored, replay, counts, samples, KINDS, checkBranch, checkMessages, openItems, stopCheck, reportCheck, unresearched, checkAll, sessionState, shellParts, makes, VOCAB, turnAdded, liveProcesses, outlivers } from './loose-ends.mjs';
 import { lastTurn } from './stop-items.mjs';
+import { always } from '../shared/fixtures/answers.mjs';
 process.env.TOOLKIT_PLANS_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'loose-plans-')); // never the shared plans folder (read lazily, so set after the imports)
 process.env.TOOLKIT_STATE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'loose-state-')); // nor the real state dir, its events file included
 process.on('exit', () => fs.rmSync(process.env.TOOLKIT_PLANS_DIR, { recursive: true, force: true }));
@@ -818,7 +819,7 @@ test('an allowed entry with an owner is said by --all once its owner no longer r
     for (const x of allowedLines) { fs.mkdirSync(path.dirname(path.join(dir, x.file)), { recursive: true }); fs.appendFileSync(path.join(dir, x.file), x.text + '\n'); }
     g('add', '.'); g('commit', '-q', '-m', 'a');
     const owned = allowedLines.filter((x) => x.owner);
-    const open = { ...ctx, report: () => 'open' }, settled = { ...ctx, report: () => null };
+    const open = { ...ctx, report: always('open') }, settled = { ...ctx, report: () => null };
     assert.deepEqual(checkAll(dir, { ctx: open, allowedLines }).stale, [], 'every owner open: nothing stale');
     const r = checkAll(dir, { ctx: settled, allowedLines });
     assert.deepEqual(r.stale.map((x) => `${x.gone} ${x.file}`), owned.map((x) => `owner ${x.file}`));

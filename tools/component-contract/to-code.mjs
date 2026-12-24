@@ -46,7 +46,7 @@ const { atProps, propsAt, asPlaced, placedMatch, placedAs, ownGlyphOf, OWN, RUN_
 const { folderOf } = createRequire(import.meta.url)('../snapshot/store.cjs');
 import { cssName, tokenProperty } from '../tokens/names.mjs';
 import { attrWords, propAttr, IDENT } from '../shared/prop-attr.mjs';
-import { cssWide } from '../shared/web-names.mjs';
+import { cssWide } from '../shared/web-names.mjs'; import { literalRe } from '../shared/code-names.mjs';
 import CSS_VALUES from './css-values.json' with { type: 'json' };
 import RENDERING from './html-rendering.json' with { type: 'json' };
 import { htmlContent } from './html-content.mjs';
@@ -4120,7 +4120,7 @@ export function ringSettings(settings, { dir, folder, contract, naming, library 
   // (held where every selector the mapping gives the part's layer, in `layers` and in each `layersWhen`, a ruling's by its
   // `selector`, ends at the part's own hook as the sheet names it: a ring layer the mapping reads off the root's box,
   // `Focus ring: .ds-icon-button`, has no element of its own; entries that disagree hold nothing, said)
-  const n = namer(folder, naming), esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const n = namer(folder, naming), esc = literalRe;
   const hookOf = (id) => (n.element ? new RegExp(`\\[data-part=(["']?)${esc(partSeg(c, id))}\\1\\]`) : new RegExp(`${esc(n.part(partSeg(c, id)))}(?![\\w-])`));
   const sels = (id) => [mapping.layers || {}, ...(mapping.layersWhen || []).map((w) => (w && w.layers) || {})].filter((L) => paths[id] in L).map((L) => L[paths[id]]).map((x) => (x && typeof x === 'object' ? x.selector : x));
   const ends = (id, sel) => typeof sel === 'string' && hookOf(id).test(sel.trim().split(/\s*[>+~]\s*|\s+/).pop());

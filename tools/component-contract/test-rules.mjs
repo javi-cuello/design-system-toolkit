@@ -6,10 +6,11 @@ import { declarations } from './css.mjs';
 import { noPaintEither, CLEARED, alignFromFigma, alignToFigma, alignToCss, alignFromCss, sizeFromFigma, sizeToFigma, sizeFromCss, layoutFromCss, placeFromCss, autoResizeOf, growsDown, writtenNowrap, linesFromCss, styleFromCss, namedStyles, ALIGN_ROWS, pathsToCss, pathsFromCss, pathsOfBox, pathsToMask, pathsFromMask, radiiInBox, maskOfBox, maskScale, roundPaths, unroundPaths, blendToCss, blendFromCss, typeValue, typeOfValue, familyToCss, familyValue, familyNamed, firstFamily, typeFromFigma, spacingToCss, spacingFromCss, spacingFromFigma, CASE_ROWS, DECORATION_ROWS, textToCss, textFromCss, sameAsRead, sameDecl, rawColour, lengthPx } from './rules.mjs';
 import { tokenNames } from './to-code.mjs';
 import { fillCss, fillsFromCss, inWordsOf } from './rules.mjs';
+import { always, itself } from '../shared/fixtures/answers.mjs';
 
 let n = 0;
 const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
-const names = { token: (t) => `var(--${t})`, textStyle: () => [] };
+const names = { token: (t) => `var(--${t})`, textStyle: always([]) };
 
 // covers to-code,from-code: main-align-start-center-end cross-align item-spacing-auto cross-align-baseline
 ok('every alignment Figma has comes back from Figma the same, and every one CSS has from CSS along the flow (across, stretch is the children\'s fill)',
@@ -239,8 +240,8 @@ ok('an ellipsis on one line is a cut under pre as under nowrap, only where the w
 ok('nowrap is the text\'s own only where it is written on the text: a loose text\'s parent saying it says nothing', writtenNowrap('nowrap') && !writtenNowrap('nowrap', true) && !writtenNowrap(null) && !writtenNowrap('normal'));
 // covers to-code,from-code: text-autoresize-width-height
 ok('a text written never to wrap grows both ways whatever size it states (a WIDTH_AND_HEIGHT text placed by scale), as css.mjs writes it',
-  autoResizeOf(19, 24, true) === 'width_and_height' && Object.fromEntries(declarations({ kind: 'text', width: 19, height: 24, autoResize: 'width_and_height' }, {}, { token: (n) => `var(--${n})`, textStyle: () => [] }).decls)['white-space'] === 'nowrap');
-{ const d = (e) => Object.fromEntries(declarations({ kind: 'text', width: 12, height: 12, ...e }, {}, { token: (n) => `var(--${n})`, textStyle: () => [] }).decls);
+  autoResizeOf(19, 24, true) === 'width_and_height' && Object.fromEntries(declarations({ kind: 'text', width: 19, height: 24, autoResize: 'width_and_height' }, {}, { token: (n) => `var(--${n})`, textStyle: always([]) }).decls)['white-space'] === 'nowrap');
+{ const d = (e) => Object.fromEntries(declarations({ kind: 'text', width: 12, height: 12, ...e }, {}, { token: (n) => `var(--${n})`, textStyle: always([]) }).decls);
   // covers to-code,from-code: text-autoresize-height
   ok('a text that grows down at a height it states all the same keeps that height, its minimum its words\' own, and reads back as growing down; a fixed one, or one cut to lines, does not',
     d({ autoResize: 'height' })['min-block-size'] === 'fit-content' && d({ autoResize: 'height' })['block-size'] !== undefined && autoResizeOf(12, 12, false, growsDown(d({ autoResize: 'height' })['min-block-size'])) === 'height'
@@ -479,7 +480,7 @@ ok('a literal colour is recognised in every CSS form; a token name is not, a low
 // nor one placed absolutely whose containing block lies outside it (no box positioned from the clipping box down to it)
 { const { spillingParts, clipsOverflow } = await import('./rules.mjs');
   const node = (id, o = {}, kids = []) => ({ id, ...o, kids });
-  const t = { kids: (x) => x.kids, out: (x) => !!x.abs || !!x.fixed, fixed: (x) => !!x.fixed, positioned: (x) => !!x.abs || !!x.fixed || !!x.rel, within: () => false, clips: (x) => clipsOverflow(x.overflow) };
+  const t = { kids: (x) => x.kids, out: (x) => !!x.abs || !!x.fixed, fixed: (x) => !!x.fixed, positioned: (x) => !!x.abs || !!x.fixed || !!x.rel, within: always(false), clips: (x) => clipsOverflow(x.overflow) };
   const ids = (n) => spillingParts(n, t).map((x) => x.id).join();
   const tree = (cut, held) => node('holder', {}, [node('cut', { overflow: 'hidden', ...cut }, [node('in', held, [node('menu', { abs: true })]), node('pop', { fixed: true })])]);
   ok('spillingParts: a fixed part leaves a clipping box; an absolute one too where no box from that box down is positioned, never where one is',
@@ -527,7 +528,7 @@ ok('a paint cleared on one side and unrecorded on the other is no paint either w
   noPaintEither(CLEARED, null) && noPaintEither(undefined, CLEARED) && !noPaintEither(CLEARED, CLEARED) && !noPaintEither(CLEARED, 'Fill/red') && !noPaintEither(null, undefined));
 
 // (2026-12-11, S2 NG-b review: no scale mode taken for an image, no type crossed for a prop)
-{ const col = (x) => x;
+{ const col = itself;
   ok('an image fill is drawn at the size its mode says (FILL cover, FIT contain, TILE repeat); a crop or a mode not recorded is said, never cover',
     /cover/.test(fillCss(['IMAGE:FILL'], null, col).value || '') && /contain/.test(fillCss(['IMAGE:FIT'], null, col).value || '') && /repeat/.test(fillCss(['IMAGE:TILE'], null, col).value || '')
     && !fillCss(['IMAGE:CROP'], null, col).value && fillCss(['IMAGE:CROP'], null, col).unread.some((u) => /CROP/.test(u)) && fillCss(['IMAGE'], null, col).unread.some((u) => /scale mode/.test(u)));
@@ -538,7 +539,7 @@ ok('a paint cleared on one side and unrecorded on the other is no paint either w
   const drawnBoth = { props: { Title: { type: 'boolean', figma: 'Title' }, TitleText: { type: 'string', figma: 'Title' } } }, drawnBool = { props: { Title: { type: 'boolean', figma: 'Title' } } };
   ok('a combination\'s prop is the drawing\'s of its own type and spelling: a boolean of the same name is never the string, nor one in another case', JSON.stringify(inWordsOf(lib, drawnBoth)({ title: 'a' })) === '{"TitleText":"a"}' && JSON.stringify(inWordsOf(lib, drawnBool)({ title: 'a' })) === '{"title":"a"}' && JSON.stringify(inWordsOf(lib, { props: { T: { type: 'string', figma: 'TITLE' } } })({ title: 'a' })) === '{"title":"a"}'); }
 // (a field the contract leaves out is a gap in the one shape, never a value taken for it: toolkit-standard §D 15)
-{ const names = { token: (x) => `var(--${x})`, textStyle: () => [] };
+{ const names = { token: (x) => `var(--${x})`, textStyle: always([]) };
   const say = (o) => declarations({ kind: 'container', width: 10, height: 10, position: 'absolute', constraints: { horizontal: 'min', vertical: 'min' }, absolute: { x: 1, y: 2 }, ...o }, {}, names);
   const at = (r) => ((r.unstated || {}).gaps || []).map((g) => g.at).join(), has = (r, p) => r.decls.some(([k]) => k === p);
   const cases = [

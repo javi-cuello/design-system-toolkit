@@ -11,12 +11,11 @@ import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { CHANGES, readSame } from './same-output.mjs';
+import { ok, passed } from './fixtures/cases.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.join(HERE, '../..');
 const TMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'count-same-'))), repo = path.join(TMP, 'repo');
 process.on('exit', () => fs.rmSync(TMP, { recursive: true, force: true }));
-let n = 0;
-const ok = (name, cond, why = '') => { n++; assert.ok(cond, `${name}\n${JSON.stringify(why, null, 1)}`); console.log(`ok  ${name}`); };
 
 execFileSync('git', ['clone', '-q', '--shared', ROOT, repo]);
 const LIST = path.join(repo, 'tools/toolkit-check/translators.json'), TOOL = 'skills/figma-context-capture/scripts/pass-c-scales.mjs', OWN = 'tools/component-contract/to-code.mjs';
@@ -55,4 +54,4 @@ const cli = (...a) => spawnSync(process.execPath, [path.join(HERE, 'same-output.
 const items = JSON.parse(cli('--count', '--by', 'order', '--items', '--root', repo).stdout.trim().split('\n').at(-1));
 ok('the count is over every converter on the list, one item each', items.length === list.translators.length && items.every((i) => Object.keys(i).join() === 'file,bad'), items);
 ok('a change not known, or none, is refused', cli('--count', '--by', 'moon').status === 2 && cli('--count').status === 2);
-console.log(`${n} passed`);
+passed();

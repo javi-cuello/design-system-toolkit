@@ -4,8 +4,9 @@ import { isDeepStrictEqual } from 'node:util';
 import { sourceOf } from './source-of.mjs';
 import assert from 'node:assert/strict';
 import { ok, passed } from './fixtures/drawn-offline.mjs';
+import { thrown, twoOptions } from './fixtures/cases.mjs';
 import { pxOf, boxed, saysNothing, styleOf, laidOut, put, styledAt } from './fixtures/page-stand-ins.mjs';
-import { always } from '../shared/fixtures/answers.mjs';
+import { always, itself } from '../shared/fixtures/answers.mjs';
 
 import { sameAsRead } from './rules.mjs';
 import { slotState, flagsTakenBy, flagsInside, wordsDrawn, swapsRead, markGlyph, markColourInside, modesInside, wordNodes, heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, runsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, readFrom, offerFor, governedReading, argsAtDefaults, controlsApi, cornerOf, cornersOf, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, placedAxes, asDesignSwaps, asShape, rootSaysWidth, varWidthOn, wholeShadowStyle, joinedNames, boundText, dropOwnGlyph, propSwapped, sameWhen, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, stackLikeDesign, textTypeSource, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, swapReading, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, markupNames, renamedJoins, foreignAsInstance, figmaNamesOf, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, boxFillKept, ownColourIds, codeStyled, labelSlots, slotSaid, zeroKin, combosFor, ownImage, undrawnLayer, blurLayers, glyphKnown, dropAround, placedWith, namedBy, windingOf, stretchedLength, unplacedLength, huggedRoom, designHugsOn, insetsStretch, swapLayerOf, ownPaddingRead, saidGlyph, glyphKeywordByDesign, boxPadding, placedLayoutOf, designedNames } from './from-code.mjs';
@@ -49,9 +50,9 @@ import { judge } from '../parity/external.mjs';
   }
 }
 // a list's li the design does not draw goes, though the page says it may shrink (2026-12-23: read since then, it kept it)
-{ const { dropWrappers = () => [] } = await import('./from-code-paint.mjs'), design = { root: { kind: 'container' }, item: { kind: 'instance', parent: 'root' } };
+{ const { dropWrappers = always([]) } = await import('./from-code-paint.mjs'), design = { root: { kind: 'container' }, item: { kind: 'instance', parent: 'root' } };
   const at = (li, item = {}) => ({ root: { kind: 'container' }, li: { kind: 'container', parent: 'root', order: 2, width: 'hug', ...li }, item: { kind: 'instance', parent: 'li', order: 0, flexShrink: 0, ...item } });
-  const run = (a, said = () => false) => [dropWrappers(a, design, said), a], [gone, left] = run(at({ flexShrink: 1 })), [, plain] = run(at({}));
+  const run = (a, said = always(false)) => [dropWrappers(a, design, said), a], [gone, left] = run(at({ flexShrink: 1 })), [, plain] = run(at({}));
   ok('a wrapper the design does not draw is dropped though it may shrink, its layer in its place giving way as it did', gone.join() === 'li' && !left.li && left.item.parent === 'root' && left.item.order === 2 && left.item.flexShrink === 1 && !('flexShrink' in plain.item), JSON.stringify([gone, left, plain]));
   ok('…never one that styles anything, a variant speaks of, or whose size is not its layer\'s', [run(at({ background: 'C/a' })), run(at({ flexShrink: 1 }), () => true), run(at({ width: 90 }, { width: 40 }))].every(([g, a]) => !g.length && a.li));
 }
@@ -237,7 +238,7 @@ import { judge } from '../parity/external.mjs';
       const holds = [row, { ...row, 'flex-wrap': 'wrap' }, grid, { ...row, 'align-items': 'start' }, { ...grid, 'align-items': 'start' }, { ...row, 'flex-direction': 'column' }, { display: 'block' }].flatMap((o) => ['', 'margin-block: auto', 'align-self: start'].map((own) => [css(o), own]));
       await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>* { box-sizing: border-box } i { display: block; width: 10px } b { display: block; width: 20px; height: 50% }</style>${holds.map(([o, own], k) => `<div style="${o}"><div data-contract-up="p${k}" style="${own}"><b data-contract-id="p${k}"><i style="height: 10px"></i></b></div><i style="height: 80px"></i></div>`).join('')}` });
       const tall = await call(tab, () => [...document.querySelectorAll('b')].map((b) => b.getBoundingClientRect().height)), raw = holds.map((_, k) => ({ id: `p${k}`, kind: 'container', parent: 'box', order: k, layout: { direction: 'column' }, box: [20, tall[k]] }));
-      await readSizes({ authoredWidth, call, L: { tab }, notes: [], A: { add() {} }, raw, styles: new Map(), lengthOf: () => null, mark: new Set(), turnedIds: new Set(), unsized: [], pulledBy: {}, insetBy: {}, shown: Object.fromEntries(raw.map((e) => [e.id, ['block', 'block']])), insets: {} });
+      await readSizes({ authoredWidth, call, L: { tab }, notes: [], A: { add() {} }, raw, styles: new Map(), lengthOf: always(null), mark: new Set(), turnedIds: new Set(), unsized: [], pulledBy: {}, insetBy: {}, shown: Object.fromEntries(raw.map((e) => [e.id, ['block', 'block']])), insets: {} });
       ok('in Chrome, a height in per cent of a parent that a row or a grid stretches is that share, and its own content where the parent is not stretched; it reads so',
         tall.filter((h) => h === 40).length === 3 && raw.every((e, k) => e.height === (tall[k] === 40 ? '50%' : 'hug')), JSON.stringify(raw.map((e, k) => [holds[k], tall[k], e.height])));
       // …and one that has its height any other way: Chrome is asked whether the share resolves, never a list of layouts
@@ -246,7 +247,7 @@ import { judge } from '../parity/external.mjs';
       await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>* { box-sizing: border-box } i { display: block; width: 10px } b { display: block; width: 20px; height: 50%; padding: 3px; min-height: 4px; max-height: 300px; transition: height 1s }</style>${Object.values(given).map(([o, own], k) => `<div style="${o}"><div data-contract-up="g${k}" style="${own}"><b data-contract-id="g${k}"${k % 2 ? ' style="color: red"' : ''}><i style="height: 10px"></i></b></div><i style="height: 20px"></i></div>`).join('')}` });
       const page = () => call(tab, () => [...document.querySelectorAll('b')].map((b) => [b.getBoundingClientRect().height, b.parentElement.getBoundingClientRect().height, b.getAttribute('style'), b.getAnimations().length]));
       const before = await page(), parts = names.map((_, k) => ({ id: `g${k}`, kind: 'container', parent: 'box', order: k, layout: { direction: 'column' }, box: [20, before[k][0]] }));
-      await readSizes({ authoredWidth, call, L: { tab }, notes: [], A: { add() {} }, raw: parts, styles: new Map(), lengthOf: () => null, mark: new Set(), turnedIds: new Set(), unsized: [], pulledBy: {}, insetBy: {}, shown: Object.fromEntries(parts.map((e) => [e.id, ['block', 'block']])), insets: {} });
+      await readSizes({ authoredWidth, call, L: { tab }, notes: [], A: { add() {} }, raw: parts, styles: new Map(), lengthOf: always(null), mark: new Set(), turnedIds: new Set(), unsized: [], pulledBy: {}, insetBy: {}, shown: Object.fromEntries(parts.map((e) => [e.id, ['block', 'block']])), insets: {} });
       const is = (k) => parts[at[k]].height, whole = ['grown', 'grown in a column its content sizes', 'pinned top and bottom', 'a share of a stated height', 'by a ratio'], none = ['pinned at the top alone', 'a share of no height', 'a least height alone', 'its content'];
       ok('in Chrome, a height in per cent of a parent grown in a column of stated height, pinned top and bottom, sized by a share that resolves or by a ratio is that share, and its own content under one pinned at the top alone, given only a least height or sized by its content; it reads so, and the page is left as it was',
         whole.every((k) => before[at[k]][0] === before[at[k]][1] / 2 && is(k) === '50%') && none.every((k) => before[at[k]][0] === 16 && is(k) === 'hug') && JSON.stringify(await page()) === JSON.stringify(before), JSON.stringify([names.map((k) => [k, ...before[at[k]], is(k)]), await page()]));
@@ -254,7 +255,7 @@ import { judge } from '../parity/external.mjs';
       // the row or its cap, where Figma stands it, but that a row hugging its content holds a capped one at its start
       const { declarations } = await import('./css.mjs'), aligns = { start: 'flex-start', center: 'center', end: 'flex-end' };
       const caps = ['hug', 60].flatMap((height) => Object.keys(aligns).flatMap((crossAlign) => [40, 200].flatMap((cap) => ['container', 'instance'].map((kind) => ({ height, crossAlign, cap, kind }))))).map((c) => {
-        const { decls, unread } = declarations({ kind: c.kind, width: 20, height: 'fill', maxHeight: c.cap, layout: { direction: 'column' } }, { holds: true, row: true, flow: true, up: { height: c.height, layout: { direction: 'row', crossAlign: c.crossAlign } } }, { token: (v) => v });
+        const { decls, unread } = declarations({ kind: c.kind, width: 20, height: 'fill', maxHeight: c.cap, layout: { direction: 'column' } }, { holds: true, row: true, flow: true, up: { height: c.height, layout: { direction: 'row', crossAlign: c.crossAlign } } }, { token: itself });
         return { ...c, own: Object.fromEntries(decls), unread, row: { display: 'flex', 'align-items': aligns[c.crossAlign], ...(c.height === 60 && { height: '60px' }) } }; });
       await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>* { box-sizing: border-box } i { display: block; width: 10px }</style>${caps.map((c) => `<div style="${css(c.row)}"><b style="${css(c.own)}"><i style="height: 10px"></i></b><i style="height: 60px"></i></div>`).join('')}` });
       const stood = await call(tab, () => [...document.querySelectorAll('b')].map((b) => { const r = b.getBoundingClientRect(), u = b.parentElement.getBoundingClientRect(); return [r.height, r.top - u.top]; }));
@@ -272,7 +273,6 @@ import { judge } from '../parity/external.mjs';
 { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process'), { isDeepStrictEqual } = await import('node:util');
   const { findChrome } = await import('../shared/cdp.mjs'), { face } = await import('./fixtures/face.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'page-fields-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' || Buffer.isBuffer(x) ? x : JSON.stringify(x)); };
   try {
     put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', stylesheets: ['styles/fonts.css'], graphics: false } });
     put(path.join(repo, 'styles', 'fonts.css'), [400, 700].map((w) => `@font-face { font-family: "Inter"; font-weight: ${w}; src: url(inter-${w}.ttf); }\n`).join(''));
@@ -2020,7 +2020,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   const clear = (c) => /rgba\(.*,\s*0\)$|transparent/.test(c);
   const rect = (l, t, w, h) => ({ left: l, top: t, width: w, height: h });
   const kid = { tagName: 'DS-NAVIGATION-ITEM', getBoundingClientRect: () => rect(0, 0, 80, 40) };
-  const li = (r = rect(0, 0, 80, 40)) => ({ tagName: 'LI', attrs: {}, children: [kid], childNodes: [kid], hasAttribute(k) { return k in this.attrs; }, getBoundingClientRect: () => r });
+  const li = (r = rect(0, 0, 80, 40)) => ({ tagName: 'LI', attrs: {}, children: [kid], childNodes: [kid], hasAttribute(k) { return k in this.attrs; }, getBoundingClientRect: always(r) });
   const S = (o = {}) => ({ display: 'list-item', listStyleType: 'none', opacity: '1', transform: 'none', backgroundColor: 'rgba(0, 0, 0, 0)', backgroundImage: 'none', boxShadow: 'none', outlineStyle: 'none', outlineWidth: '0px',
     ...Object.fromEntries(['Top', 'Right', 'Bottom', 'Left'].flatMap((k) => [[`padding${k}`, '0px'], [`border${k}Width`, '0px'], [`margin${k}`, '0px']])), ...o });
   ok('listWrapper: an <li> see-through, moved, with a margin, a marker or a box past its child\'s (a min size) is a part of its own',
@@ -2264,7 +2264,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
     const stage = el('stage', {}, [0, 0, 400, 400], {}, [root]), had = ['document', 'getComputedStyle', 'CSS', 'Node'].map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
     const put = (k, v) => Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true });
     put('document', { querySelector: (q) => (q === '.held' ? root : q === '#stage' ? stage : null), querySelectorAll: () => [], body: stage, documentElement: stage, activeElement: null, styleSheets: [], createRange: () => ({ selectNodeContents() {}, getBoundingClientRect: () => ({ width: 0, height: 0 }) }) });
-    put('getComputedStyle', styleOf); put('CSS', { escape: String, supports: () => true }); put('Node', { ELEMENT_NODE: 1 });
+    put('getComputedStyle', styleOf); put('CSS', { escape: String, supports: always(true) }); put('Node', { ELEMENT_NODE: 1 });
     try { return await walkAll((tab, fn, args) => fn(args), null); }
     finally { for (const [k, d] of had) if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k]; }
   };
@@ -3143,7 +3143,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   // the part's own rule, or keyed to another mark, is this component's)
   { const { markOwn } = await import('./from-code.mjs');
     const mark = { getAttribute: (k) => (k === 'data-icon' ? 'Slot' : null), matches: (q) => ['.b > .b__slot', '.b > .b__slot[data-icon="Slot"]'].includes(q) };
-    const plain = { getAttribute: () => null, matches: () => true };
+    const plain = { getAttribute: () => null, matches: always(true) };
     const was2 = globalThis.document; globalThis.document = { querySelector: (q) => (q === 'mark' ? mark : q === 'plain' ? plain : null) };
     const own = (sel, at = 'mark') => markOwn(selectorParts(sel), at);
     ok('a colour keyed to the mark it colours (data-icon, its own component) is that drawing\'s; on the part\'s rule, another mark\'s or an element no mark, it is not',
@@ -3773,7 +3773,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
           anatomy: { root: { kind: 'container' }, value: { kind: 'text', parent: 'root', name: 'Value' }, valueTyped: { kind: 'text', parent: 'root', name: 'Value' },
             shared: { kind: 'instance', parent: 'root', swappedBy: 'b' }, early: { kind: 'instance', parent: 'root', swappedBy: 'o' }, late: { kind: 'instance', parent: 'root', swappedBy: 'o' } }, variants: [] };
         const { selfMapping } = await import('./site.mjs'), stored = selfMapping(pick, { library: { ...library, Pick: pick } });
-        const parts = partsById(() => stored, '#stage'), sels = swappedLayers(pick, { partsOf: () => null, swapPartsOf: () => parts }, 'pick');
+        const parts = partsById(() => stored, '#stage'), sels = swappedLayers(pick, { partsOf: () => null, swapPartsOf: always(parts) }, 'pick');
         ok('a placed component\'s swapped layers are found by id where two parts share a stored path, and none for a contract that cannot be drawn', Object.keys(stored.layers).filter((k) => /Value/.test(k)).length === 1 && parts.value !== parts.valueTyped && ['late', 'early', 'shared'].every((l) => sels[l]) && partsById(() => selfMapping(null, { library }), '#stage') === null);
         ok('a governed reading, which has no writer\'s ids, takes no swapped layers: the first glyph drawn stands there',
           Object.keys(swappedLayers(pick, { partsOf: () => parts }, 'pick')).length === 0);
@@ -3844,7 +3844,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   const lnk = { contract: 1, component: 'Lnk', folder: 'lnk', props: { state: { type: 'enum', values: ['rest', 'press'], default: 'rest', role: 'interaction', pointer: ['press'] } },
     anatomy: { root: { kind: 'container', layout: { direction: 'row' }, modes: { ink: 'a' } }, label: { kind: 'text', parent: 'root', content: 'Open' } },
     variants: [{ when: { state: 'press' }, set: { 'root.modes': { ink: 'p' }, 'label.content': 'Opening' } }] };
-  const files = selfSiteFiles({ Lnk: lnk }, 'lnk', { tokensCss, settingsOf: () => settings });
+  const files = selfSiteFiles({ Lnk: lnk }, 'lnk', { tokensCss, settingsOf: always(settings) });
   ok('the self page declares its layers tokens, base, components, in that order, before any rule', /^@layer tokens, base, components;/.test(files['all.css'].replace(/^\/\*[\s\S]*?\*\/\s*/, '')), files['all.css'].slice(0, 80));
   if (!fs.existsSync(findChrome())) ok('Chrome is here to force a pointer state in (none found: install Chrome, the toolkit\'s one browser)', false);
   else {
@@ -4457,8 +4457,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   if (!fs.existsSync(findChrome())) ok('Chrome is here to read a text whose fills stack (none found: install Chrome, the toolkit\'s one browser)', false);
   else {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'text-fills-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-    const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' || Buffer.isBuffer(x) ? x : JSON.stringify(x)); };
-    try {
+      try {
       put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', stylesheets: ['styles/fonts.css'], graphics: false } });
       put(path.join(repo, 'styles', '_tokens.scss'), ':root { --text-disabled: #16161640; }\n');
       put(path.join(repo, 'styles', 'fonts.css'), '@font-face { font-family: "Kit Sans"; src: url(kit.ttf); }\n'); put(path.join(repo, 'styles', 'kit.ttf'), face('Kit Sans'));
@@ -4692,7 +4691,6 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs'), { face } = await import('./fixtures/face.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'faces-lack-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' || Buffer.isBuffer(x) ? x : JSON.stringify(x)); };
   try {
     put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', stylesheets: ['styles/fonts.css'], graphics: false } });
     put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
@@ -4718,7 +4716,6 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs'), { face } = await import('./fixtures/face.mjs'), { serveSite } = await import('./served.mjs');
   const { markStandIns, standInAttrs, wordsAsDrawn, wordNodes } = await import('./from-code.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'own-words-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' || Buffer.isBuffer(x) ? x : JSON.stringify(x)); };
   try {
     put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', stylesheets: ['styles/fonts.css'], graphics: false } });
     put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
@@ -4807,7 +4804,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
     if (names(v.variants.map((x) => x.name)) !== names(plan(c).variants.map((x) => x.name || c.component)) || variants.size !== v.variants.length || els.skipped.length || missing.length) off.push([c.folder, els.skipped, missing]);
   }
   ok('a contract with no stored design gives the reading the drawing\'s own variants and every layer its markup draws', Object.keys(lib).length > 5 && off.length === 0, JSON.stringify(off));
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'no-design-')), thrown = (f) => { try { f(); return ''; } catch (e) { return e.message; } };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'no-design-'));
   try {
     for (const f of ['alone', 'broken']) fs.mkdirSync(path.join(dir, f));
     fs.writeFileSync(path.join(dir, 'broken', 'figma.json'), '{ "name": ');
@@ -5379,13 +5376,13 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
       // (2026-12-24, a review: where its share cannot be worked out, a parent with a border here, its near edge is the walk's own, off the same page as its far one)
       await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>[data-contract-id="hug/rip"] { position: absolute; left: 25%; width: 100%; top: 0; height: 10px }</style><div data-contract-id="hug" style="position: relative; width: 55.34px; height: 20px"><i data-contract-id="hug/rip"></i></div>' });
       const near = [{ id: 'hug', kind: 'container', width: 55.34, height: 20, border: { width: 1, inLayout: true } }, { id: 'hug/rip', parent: 'hug', kind: 'container', width: 55.34, height: 10 }];
-      await (await import('./from-code-page.mjs')).readSizes({ authoredWidth: (await import('../parity/external.mjs')).authoredWidth, call, L: { tab }, notes: [], A: { add() {} }, raw: near, rawWith: near, styles: new Map(), readCut: async () => {}, lengthOf: () => null, mark: new Set(), turnedIds: new Set(), unsized: [], pulledBy: {}, insetBy: {}, shown: { 'hug/rip': ['block', 'block'] }, layoutOf: () => null, mainOf: () => null, writtenRoom: async () => 55.34, positionedUp: async () => true,
+      await (await import('./from-code-page.mjs')).readSizes({ authoredWidth: (await import('../parity/external.mjs')).authoredWidth, call, L: { tab }, notes: [], A: { add() {} }, raw: near, rawWith: near, styles: new Map(), readCut: async () => {}, lengthOf: always(null), mark: new Set(), turnedIds: new Set(), unsized: [], pulledBy: {}, insetBy: {}, shown: { 'hug/rip': ['block', 'block'] }, layoutOf: () => null, mainOf: () => null, writtenRoom: async () => 55.34, positionedUp: async () => true,
         insets: { 'hug/rip': { x: 14, y: 0, end: -14, bottom: 10, drawn: { x: 13.84, y: 0, end: -13.84, bottom: 10 } } } });
       ok('…and a scaled part whose share is not worked out takes both its edges off the page as drawn', near[1].constraints.horizontal === 'scale' && near[1].absolute.x === 13.84 && near[1].absolute.end === -13.84, JSON.stringify(near[1]));
       // (2026-12-24, a review: a far edge written as a share, its point the walk's own: both off the page as drawn, never the far one off the whole px)
       await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>[data-contract-id="hug/pin"] { position: absolute; right: 10%; width: 10px; top: 0; height: 10px }</style><div data-contract-id="hug" style="position: relative; width: 55.34px; height: 20px"><i data-contract-id="hug/pin"></i></div>' });
       const pin = [{ id: 'hug', kind: 'container', width: 55.34, height: 20 }, { id: 'hug/pin', parent: 'hug', kind: 'container', width: 10, height: 10, absolute: { x: 39.81, y: 0 } }];
-      await (await import('./from-code-page.mjs')).readSizes({ authoredWidth: (await import('../parity/external.mjs')).authoredWidth, call, L: { tab }, notes: [], A: { add() {} }, raw: pin, rawWith: pin, styles: new Map(), readCut: async () => {}, lengthOf: () => null, mark: new Set(), turnedIds: new Set(), unsized: [], pulledBy: {}, insetBy: {}, shown: { 'hug/pin': ['block', 'block'] }, layoutOf: () => null, mainOf: () => null, writtenRoom: async () => 55.34, positionedUp: async () => true,
+      await (await import('./from-code-page.mjs')).readSizes({ authoredWidth: (await import('../parity/external.mjs')).authoredWidth, call, L: { tab }, notes: [], A: { add() {} }, raw: pin, rawWith: pin, styles: new Map(), readCut: async () => {}, lengthOf: always(null), mark: new Set(), turnedIds: new Set(), unsized: [], pulledBy: {}, insetBy: {}, shown: { 'hug/pin': ['block', 'block'] }, layoutOf: () => null, mainOf: () => null, writtenRoom: async () => 55.34, positionedUp: async () => true,
         insets: { 'hug/pin': { x: 40.4, y: 0, end: 5.6, bottom: 10, drawn: { x: 39.81, y: 0, end: 5.53, bottom: 10 } } } });
       ok('…and a part whose far edge is written as a share takes both its edges off the page as drawn', pin[1].constraints.horizontal === 'max' && pin[1].absolute.x === 39.81 && pin[1].absolute.end === 5.53, JSON.stringify(pin[1]));
       const whole = await roomOf('<p>———</p>');
@@ -5509,8 +5506,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   const { derive } = createRequire(import.meta.url)('./derive.cjs');
   const selfRead = (spec, tokens = ':root { --x: 0; }\n', { patch = null, snapTokens = {}, faces = false, elements = null } = {}) => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'emptied-group-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-    const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' || Buffer.isBuffer(x) ? x : JSON.stringify(x)); };
-    try {
+      try {
       put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', ...(faces && { stylesheets: ['styles/fonts.css'] }), graphics: false } });
       // (a face the project serves, for a text that draws words: Kit Sans, the fixture's)
       if (faces) { put(path.join(repo, 'styles', 'fonts.css'), '@font-face { font-family: "Kit Sans"; src: url(kit.ttf); }\n'); put(path.join(repo, 'styles', 'kit.ttf'), faces); }
@@ -6745,8 +6741,8 @@ ok('stateProp: the read-back interaction prop takes the design\'s axis name; non
     p.title.code === 'titleOption' && !p.title.missing && p.size.missing === true && p.label === 'label' && p.hidden.missing === true, JSON.stringify(p)); }
 // the names a reading joins by are the writer's: under the project's own language, and by the rename its module records
 { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { recordSettings } = createRequire(import.meta.url)('../snapshot/projects.cjs'), { HOUSE } = await import('./to-code.mjs');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'markup-names-')), axis = (figma) => ({ type: 'enum', values: ['a', 'b'], default: 'a', figma });
-  const c = recordSettings({ component: 'Go', folder: 'go', props: { page: axis('Page'), type: axis('Type') }, anatomy: { root: { kind: 'container' } }, variants: [] }, HOUSE);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'markup-names-'));
+  const c = recordSettings({ component: 'Go', folder: 'go', props: { page: twoOptions('Page'), type: twoOptions('Type') }, anatomy: { root: { kind: 'container' } }, variants: [] }, HOUSE);
   const names = (framework) => markupNames({ framework, components: dir, library: () => ({ Go: c }), settingsOf: always(HOUSE) })('go', c);
   const args = { pageOption: { options: ['a', 'b'] }, typeOption: { options: ['a', 'b'] } };
   const joined = (n) => Object.fromEntries(Object.entries(renamedJoins({ page: { missing: true }, type: { missing: true } }, args, c.props, n.props, n.recorded)).map(([k, x]) => [k, x.code || null]));
@@ -7165,8 +7161,7 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
   if (!fs.existsSync(findChrome())) ok('Chrome is here to read a text of two colours in (none found: install Chrome, the toolkit\'s one browser)', false);
   else {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'colour-runs-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-    const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' || Buffer.isBuffer(x) ? x : JSON.stringify(x)); };
-    try {
+      try {
       put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', stylesheets: ['styles/fonts.css'], graphics: false } });
       put(path.join(repo, 'styles', '_tokens.scss'), ':root { --text-primary: #161616; --text-muted: #8f8f8f; }\n');
       put(path.join(repo, 'styles', 'fonts.css'), '@font-face { font-family: "Kit Sans"; src: url(kit.ttf); }\n'); put(path.join(repo, 'styles', 'kit.ttf'), face('Kit Sans'));
@@ -7252,7 +7247,6 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
 { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs'), { face } = await import('./fixtures/face.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'read-back-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' || Buffer.isBuffer(x) ? x : JSON.stringify(x)); };
   try {
     put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', stylesheets: ['styles/fonts.css'], graphics: false } });
     put(path.join(repo, 'styles', 'fonts.css'), '@font-face { font-family: "Kit Sans"; src: url(kit.ttf); }\n');

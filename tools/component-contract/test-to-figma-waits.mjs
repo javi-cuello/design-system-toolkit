@@ -43,9 +43,9 @@ import { NS as DATA_NS } from './cloud-draw.mjs';
     ...creates(mk), createFrame: () => { onFrame(); return mk('FRAME'); }, createText: () => { const t = mk('TEXT', { fontName: { family: 'Inter', style: 'Regular' } }); texts.push(t); return t; },
     combineAsVariants: (ns) => { const set = mk('COMPONENT_SET', { resizeWithoutConstraints() {}, addComponentProperty: (name) => `${name}#0:1` }); for (const c of ns) set.appendChild(c); return set; },
     loadFontAsync: (f) => (log.push(`font ${f.family}`), /^(Slow|Brand Sans)$/.test(f.family) || (newSilent && f.family === 'Inter') ? never() : Promise.resolve()), listAvailableFontsAsync: async () => [{ fontName: { family: 'Brand Sans', style: 'Bold' } }, { fontName: { family: 'Fast', style: 'Bold' } }],
-    importStyleByKeyAsync: async (k) => ({ id: `S:${k}`, key: k, name: 'Body', type: 'TEXT', fontName: { family: 'Fast', style: 'Regular' } }), getStyleByIdAsync: async () => null, getNodeByIdAsync: async () => null,
+    importStyleByKeyAsync: async (k) => ({ id: `S:${k}`, key: k, name: 'Body', type: 'TEXT', fontName: { family: 'Fast', style: 'Regular' } }), getStyleByIdAsync: gives(null), getNodeByIdAsync: gives(null),
     importComponentByKeyAsync: (k) => (/^k-gone/.test(k) ? never() : Promise.resolve(main)), importComponentSetByKeyAsync: (k) => (/^k-gone/.test(k) ? never() : Promise.reject(new Error('a component, not a set'))),
-    variables: { importVariableByKeyAsync: async () => null, getVariableByIdAsync: async () => null, setBoundVariableForPaint: itself, createVariableAlias: saysNothing } };
+    variables: { importVariableByKeyAsync: gives(null), getVariableByIdAsync: gives(null), setBoundVariableForPaint: itself, createVariableAlias: saysNothing } };
   // (Figma's waits run at once, and each one's length and what the drawing said it was doing as it began are kept)
   globalThis.setTimeout = (f, ms) => { if ([2000, 8000, 30000, 60000].includes(ms)) { waits.push([ms, pd['to-figma-step']]); return quiet(f, 0); } return quiet(f, ms); };
   const held = () => new Promise((r) => { const t = quiet(() => r('held'), 3000); t.unref(); });

@@ -36,7 +36,7 @@ fs.writeFileSync(path.join(repo, 'snapshot.config.json'), JSON.stringify(config)
 const P = store.paths(repo, config.paths);
 const deliver = (components) => { const r = store.writeLibrary(lib(components), P, { ids: ['f1'], files: [['f1']] }); if (r.refused) throw new Error(r.refused); return r; };
 const run = (tool, ...a) => spawnSync(process.execPath, [path.join(HERE, tool), '--repo', repo, ...a], { encoding: 'utf8' });
-const at = (...p) => path.join(repo, ...p);
+const at = path.join.bind(path, repo);
 const has = (...p) => fs.existsSync(at(...p));
 const read = (...p) => fs.readFileSync(at(...p), 'utf8');
 

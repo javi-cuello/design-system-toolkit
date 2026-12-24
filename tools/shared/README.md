@@ -54,6 +54,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `facts.mjs` | files resting on Figma or the browser |
 | `cases.mjs` | a test's cases, printed and counted |
 | `count.mjs` | a check's items |
+| `gaps.mjs` | what a source left unsaid |
 | `hash.mjs` | SHA-256 |
 | `scratch-repo.mjs` | a test's git repo |
 | `lock.mjs` | the one measuring lock, and a lock per key (a draw's Figma file) |
@@ -99,8 +100,8 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `code-names.mjs` | names a generated component binds |
 | `scopes.mjs` | a script's syntax tree, each name tied to its declaration |
 | `text-units.js` | line height and spacing per font size |
-| `knowledge.mjs` | the knowledge pages for an interface file |
-| `kb-quotes.mjs` | each quote on a knowledge page, checked against the page it cites |
+| `knowledge.mjs` | an interface file's knowledge pages |
+| `kb-quotes.mjs` | a knowledge page's quotes, checked at their source |
 | `project-knowledge.cjs` | a project's product file, decisions and guidance |
 | `code-inventory.mjs` | what a code library contains |
 | `model-routing.json` | the model and effort per task family |

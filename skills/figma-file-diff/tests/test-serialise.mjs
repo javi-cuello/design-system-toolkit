@@ -4,6 +4,7 @@
 import fs from "node:fs";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
+import { refused } from "../../../tools/shared/fixtures/plugin-file.mjs";
 import { TEXT_RANGES } from "../../../tools/shared/overrides.mjs";
 
 const src = fs.readFileSync(fileURLToPath(new URL("../scripts/serialise.js", import.meta.url)), "utf8");
@@ -43,7 +44,7 @@ await ok("an unbound spread's value is still a difference", async () => assert.n
 await ok("a ring bound to another variable is a difference, a library's by its id", async () => { assert.notEqual((await run(fileOf({ effects: ring(0, true, "w") }))).deepHash, (await run(fileOf({ effects: ring(0, true) }))).deepHash); assert.notEqual((await run(fileOf({ effects: ring(0, true, "lib:1") }))).deepHash, (await run(fileOf({ effects: ring(0, true, "lib:2") }))).deepHash); });
 await ok("a set whose definitions throw (a set with errors) is a difference from one with none", async () => {
   const broken = fileOf(), empty = fileOf();
-  Object.defineProperty(broken.root.children[0].children[0], "componentPropertyDefinitions", { get() { throw new Error("Component set has existing errors"); } });
+  refused(broken.root.children[0].children[0]);
   empty.root.children[0].children[0].componentPropertyDefinitions = {};
   assert.notEqual((await run(broken)).deepHash, (await run(empty)).deepHash);
 });

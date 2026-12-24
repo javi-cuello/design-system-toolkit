@@ -174,8 +174,9 @@ function value(v, type, ref) {
 
 // what the token files do not state (toolkit-standard §D 15): said on the console, never in a module
 const gaps = [];
-// the five members DTCG's typography requires (Format 2025.10 §9.8)
-const TYPOGRAPHY = ['fontFamily', 'fontSize', 'fontWeight', 'letterSpacing', 'lineHeight'];
+// the members DTCG's typography requires, read from its own schema (Format 2025.10 §9.8, schemas/README.md)
+const TYPOGRAPHY = JSON.parse(fs.readFileSync(new URL('./schemas/dtcg-2025.10/format.json', import.meta.url), 'utf8'))
+  .definitions['https://www.designtokens.org/schemas/2025.10/format/values/typography.json'].required;
 
 // what a value states and the module cannot carry: a number here is pixels and a colour sRGB (verify-ts.mjs holds both)
 const lost = (v, into = []) => {

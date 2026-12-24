@@ -5,9 +5,8 @@
 import { geometry, TOLERANCE, knownOf, mainsIn, glyphsIn, openedAs, collectionAliases, relaid, UNDRAWN, swapsByKey } from './geometry.mjs';
 import { mechanisms } from './eval.mjs';
 import { createRequire } from 'node:module';
+import { ok, passed } from '../shared/fixtures/checks.mjs';
 
-let n = 0, failed = 0;
-const ok = (what, cond, got) => { n++; if (!cond) { failed++; console.log(`FAIL ${what}${got === undefined ? '' : `: ${JSON.stringify(got)}`}`); } };
 const copy = (x) => JSON.parse(JSON.stringify(x));
 
 // a two-variant set as the snapshot stores it (full variants; a stored one may be compact, which resolve() reads)
@@ -598,5 +597,5 @@ ok('and are compared', JSON.stringify(geometry(single, singleOff)) === JSON.stri
   ok('vertex radii that round nothing are no row, nor the radius read mixed for them', smooth.length === 0, smooth);
   const corner = geometry(spec(vec({ radius: 'mixed', vertexRadii: [[40, 0, 30], [0, 0, 10]] })), spec(vec({})));
   ok('…but one at a corner is', corner.some((r) => /vertexRadii/.test(r.at)), corner); }
-console.log(failed ? `${failed} of ${n} failed` : `${n}/${n} passed`);
-process.exit(failed ? 1 : 0);
+passed();
+process.exit();

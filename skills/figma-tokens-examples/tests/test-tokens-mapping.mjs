@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
+import { always, gives, refuses } from "../../../tools/shared/fixtures/answers.mjs";
 
 const src = readFileSync(fileURLToPath(new URL("../scripts/tokens-mapping.js", import.meta.url)), "utf8");
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
@@ -136,7 +137,7 @@ await check("the audit finds a bound pill, a Text cell whose layer is named A, a
 });
 
 await check("a swatch bound to a variable that does not resolve is a gap, not a fault", async () => {
-  const r = await auditTable({ name: "Table", type: "FRAME", children: [built("4:2", "Frame", "v:bg")] }, { ...deps, getVariableById: async () => null });
+  const r = await auditTable({ name: "Table", type: "FRAME", children: [built("4:2", "Frame", "v:bg")] }, { ...deps, getVariableById: gives(null) });
   assert.deepEqual([r.unstated.gaps.map((g) => [g.at, g.kind]), r.issues], [[["4:2", "variable"]], []]);
 });
 await check("a Stroke cell whose Sample keeps fills is reported", async () => {
@@ -221,7 +222,7 @@ async function runToken(refs, locals, bound) {
   const all = Object.fromEntries([...locals, ...bound].map((v) => [v.id, v])), cells = refs.map((_, i) => levelToken("9:" + i, "Frame"));
   const figma = {
     getNodeByIdAsync: async (id) => cells.find((c) => c.id === id) || null,
-    variables: { getLocalVariablesAsync: async () => locals, getVariableByIdAsync: async (id) => all[id] || null,
+    variables: { getLocalVariablesAsync: gives(locals), getVariableByIdAsync: async (id) => all[id] || null,
       getVariableCollectionByIdAsync: async (id) => ({ id, name: { c1: "Brand A", c2: "Brand B" }[id] }), setBoundVariableForPaint: (p, _, v) => deps.bindPaint(p, v) },
     currentPage: { findAll: () => bound.map((v) => ({ fills: [solid(v.id), solid(v.id)] })) },
   };
@@ -244,13 +245,13 @@ await check("one variable, local and bound on the page, still resolves by name",
   assert.deepEqual([bound, r.unstated.gaps], [[one.id], []]);
 });
 await check("rows mode names a sample name two collections hold as a gap", async () => {
-  const figma = { variables: { getLocalVariablesAsync: async () => [one, two], getVariableByIdAsync: async () => null, getVariableCollectionByIdAsync: async (id) => ({ id, name: id }) }, currentPage: { findAll: () => [] } };
+  const figma = { variables: { getLocalVariablesAsync: async () => [one, two], getVariableByIdAsync: gives(null), getVariableCollectionByIdAsync: async (id) => ({ id, name: id }) }, currentPage: { findAll: always([]) } };
   const r = await new AsyncFunction("figma", `const MODE = "rows"; const SAMPLE = ${JSON.stringify([TWICE])};\n` + src)(figma);
   assert.deepEqual(r.unstated.gaps.map((g) => [g.at, g.kind]), [[TWICE, "variable"]]);
   assert.match(r.unstated.gaps[0].why, /c1.*c2/);
 });
 await check("a collection that cannot be read is named by its id, and the run goes on", async () => {
-  const figma = { variables: { getLocalVariablesAsync: async () => [one, two], getVariableByIdAsync: async () => null, getVariableCollectionByIdAsync: async () => { throw new Error("no"); } }, currentPage: { findAll: () => [] } };
+  const figma = { variables: { getLocalVariablesAsync: async () => [one, two], getVariableByIdAsync: gives(null), getVariableCollectionByIdAsync: refuses("no") }, currentPage: { findAll: always([]) } };
   const r = await new AsyncFunction("figma", `const MODE = "rows"; const SAMPLE = ${JSON.stringify([TWICE])};\n` + src)(figma);
   assert.match(r.unstated.gaps[0].why, /c1.*c2/);
 });

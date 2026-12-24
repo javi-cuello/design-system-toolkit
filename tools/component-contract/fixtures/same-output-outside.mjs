@@ -10,6 +10,8 @@ import vm from 'node:vm';
 import { createRequire, registerHooks } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { always, gives } from '../../shared/fixtures/answers.mjs';
+import { layer, openPage, resized, setsFile } from './figma-stand-ins.mjs';
 
 const [out, root, only] = process.argv.slice(2);
 const at = (f) => path.join(root, f), load = (f) => import(pathToFileURL(at(f)).href), read = (f) => JSON.parse(fs.readFileSync(at(f), 'utf8'));
@@ -50,10 +52,10 @@ const onScreen = async (script, make) => {
   return { screen, components: components.map(({ key, name }) => ({ key, name, set: null })), tool: pasted(source(`${REPAIR}/${script}`), { FCA, figma, W, RELINK, LOOK, OVERRIDES }) };
 };
 /* A component in no set, holding one drawing. */
-const icon = (L, key) => ({ type: 'COMPONENT', id: `c${key}`, key, name: 'Icon', remote: true, parent: null, description: '', children: [], findAll: () => [], props: {}, componentPropertyDefinitions: {},
+const icon = (L, key) => ({ type: 'COMPONENT', id: `c${key}`, key, name: 'Icon', remote: true, parent: null, description: '', children: [], findAll: always([]), props: {}, componentPropertyDefinitions: {},
   kids: (id) => [L('VECTOR', 'Vector', `I${id};${key}`, { fillGeometry: [{ windingRule: 'NONZERO', data: 'M 0 0 L 8 8' }] })], look: { x: 0, y: 0, width: 100, height: 40, opacity: 1, strokes: [], effects: [], fills: [] } });
 
-export const RUNS = {
+const RUNS = {
   'tools/tokens/from-snapshot.mjs': dtcg,
   'tools/tokens/from-css.mjs': async () => {
     put('a.css', ':root{--ink:#000;--bg:#fff;--on:var(--bg);--gap:1rem;--fast:200ms;--what:red-ish} [data-theme="dark"]{--bg:#111}');
@@ -102,7 +104,6 @@ export const RUNS = {
     put('registry.md', command('skills/figma-context-capture/scripts/registry.mjs', path.join(out, 'a.json'), '--c', path.join(out, 'c.json')));
   },
   'skills/component-validator/scripts/walk-figma.js': async () => {
-    const layer = (type, name, more = {}) => ({ type, name, width: 10, height: 10, visible: true, ...more });
     const sets = ['Tag', 'Chip'].map((name, i) => {
       const set = layer('COMPONENT_SET', name, { id: `${i}:1`, componentPropertyDefinitions: {} }), text = layer('TEXT', 'Hint', { characters: 'x', lineHeight: { unit: 'AUTO' }, letterSpacing: { unit: 'PIXELS', value: 0 }, fontSize: 12 });
       const variant = layer('COMPONENT', 'State=Rest', { parent: set, children: [text, layer('VECTOR', 'Icon')] });
@@ -110,8 +111,7 @@ export const RUNS = {
       set.children = [variant];
       return set;
     });
-    const figma = { mixed: Symbol('mixed'), currentPage: { findAll: (f) => sets.filter(f) }, getNodeByIdAsync: async (id) => sets.find((s) => s.id === id) || null, getStyleByIdAsync: async () => null };
-    put('walk.json', await new Function('figma', fs.readFileSync(at('skills/component-validator/scripts/walk-figma.js'), 'utf8'))(figma));
+    put('walk.json', await new Function('figma', fs.readFileSync(at('skills/component-validator/scripts/walk-figma.js'), 'utf8'))(setsFile(sets)));
   },
   'skills/figma-doc-generator/scripts/docgen.js': async () => {
     // (the fixture's styles, with the key and the authored units a snapshot of today keeps)
@@ -119,7 +119,7 @@ export const RUNS = {
     put('styles.json', req('./skills/figma-doc-generator/scripts/docgen.js').stylesFromSnapshot({ ...s, textStyles: s.textStyles.map((x) => ({ ...x, key: 'k1', authored })), effects: s.effects.map((x) => ({ ...x, key: 'k2' })) }));
   },
   'plugins/design-system-snapshot/code.js': async () => {
-    const none = async () => null, list = async () => [];
+    const none = gives(null), list = gives([]);
     const figma = { root: { children: [] }, getNodeByIdAsync: none, getStyleByIdAsync: none, variables: { getVariableByIdAsync: none, getVariableCollectionByIdAsync: none, getLocalVariablesAsync: list, getLocalVariableCollectionsAsync: list } };
     const { walk, unrecorded } = vm.runInContext(`${source('plugins/design-system-snapshot/code.js')}\n;({ walk, unrecorded })`, vm.createContext({ figma, console, setTimeout, clearTimeout }));
     const layer = (type, name, more = {}) => ({ type, name, visible: true, x: 0, y: 0, width: 200, height: 40, boundVariables: {}, children: [], ...more });
@@ -156,8 +156,8 @@ export const RUNS = {
   },
   [`${DESCRIBE}/composition.js`]: async () => {
     const icons = { type: 'COMPONENT_SET', name: 'Icon' }, main = (name, parent = null) => ({ type: 'COMPONENT', name, parent });
-    const placed = (name, m) => ({ type: 'INSTANCE', name, getMainComponentAsync: async () => m });
-    const variant = (name, ...parts) => { const v = { type: 'COMPONENT', name, width: 80, height: 32, layoutSizingHorizontal: 'HUG', layoutSizingVertical: 'FIXED', findAllWithCriteria: () => parts, findAll: (f) => [{ type: 'TEXT', name: 'Hint', componentPropertyReferences: { visible: 'Has hint#1:1' } }].filter(f) }; for (const p of parts) p.parent = v; return v; };
+    const placed = (name, m) => ({ type: 'INSTANCE', name, getMainComponentAsync: gives(m) });
+    const variant = (name, ...parts) => { const v = { type: 'COMPONENT', name, width: 80, height: 32, layoutSizingHorizontal: 'HUG', layoutSizingVertical: 'FIXED', findAllWithCriteria: always(parts), findAll: (f) => [{ type: 'TEXT', name: 'Hint', componentPropertyReferences: { visible: 'Has hint#1:1' } }].filter(f) }; for (const p of parts) p.parent = v; return v; };
     const set = { type: 'COMPONENT_SET', name: 'Button', description: 'A &lt;button&gt;.', componentPropertyDefinitions: { Icon: { type: 'VARIANT', variantOptions: ['False', 'True'] }, 'Label#1:0': { type: 'TEXT' } },
       children: [variant('Icon=False', placed('Label', main('Label'))), variant('Icon=True', placed('Icon', main('Kind=Plus', icons)), placed('Label', main('Label')))] };
     put('composition.json', await pasted(source(`${DESCRIBE}/composition.js`).replace(/ids: \[\]/, "ids: ['1:1', '9:9']"), { figma: { getNodeByIdAsync: async (id) => (id === '1:1' ? set : null) } }, AsyncFunction));
@@ -179,7 +179,7 @@ export const RUNS = {
   [`${TABLES}/recipes.js`]: async () => {
     const { L, tree } = await load('tools/shared/fake-clone.mjs');
     let made = 0;
-    const id = () => `n${made++}`, node = (type, name, more = {}) => Object.assign(tree(L(type, name, id(), { width: 720, height: 100, x: 0, y: 0, fills: [], ...more })), { resize(w, h) { this.width = w; this.height = h; } });
+    const id = () => `n${made++}`, node = (type, name, more = {}) => Object.assign(tree(L(type, name, id(), { width: 720, height: 100, x: 0, y: 0, fills: [], ...more })), { resize: resized });
     const placed = (name, props, children = []) => node('INSTANCE', name, { componentProperties: props, children, setProperties(p) { for (const [k, v] of Object.entries(p)) this.componentProperties[k] = { ...this.componentProperties[k], value: v }; } });
     const words = (value) => ({ type: 'TEXT', value });
     const cell = () => placed('Cell - Default', { 'Label text#0:1': words('Label'), 'Swatch#0:2': { type: 'BOOLEAN', value: false }, Content: { type: 'VARIANT', value: 'Text' } }, [node('FRAME', 'Swatch', { fills: paint(0) }), node('TEXT', 'Label', { characters: 'Label' })]);
@@ -189,8 +189,8 @@ export const RUNS = {
     const collection = { id: 'c1', name: 'Palette', modes: [{ modeId: 'm1', name: 'Light' }] };
     const vars = [2, 1].map((k) => ({ id: `v${k}`, name: `Blue/${k}`, description: '', resolvedType: 'COLOR', variableCollectionId: 'c1', valuesByMode: { m1: { r: k / 2, g: 0, b: 1 } } }));
     const root = node('DOCUMENT', 'Made up', { children: [node('PAGE', 'Existing')] }), by = (all) => async (k) => all.find((x) => x.id === k) || null;
-    globalThis.figma = { root, currentPage: root.children[0], mixed: Symbol('mixed'), createFrame: () => node('FRAME', 'Frame'), createPage: () => { const p = node('PAGE', 'Page'); root.appendChild(p); return p; }, setCurrentPageAsync: async (p) => { globalThis.figma.currentPage = p; }, loadFontAsync: async () => {},
-      variables: { getLocalVariableCollectionsAsync: async () => [collection], getLocalVariablesAsync: async () => vars, getVariableByIdAsync: by(vars), getVariableCollectionByIdAsync: by([collection]), setBoundVariableForPaint: (p, field, v) => ({ ...p, boundVariables: { [field]: { id: v.id } } }) } };
+    globalThis.figma = { root, currentPage: root.children[0], mixed: Symbol('mixed'), createFrame: () => node('FRAME', 'Frame'), createPage: () => { const p = node('PAGE', 'Page'); root.appendChild(p); return p; }, setCurrentPageAsync: openPage, loadFontAsync: async () => {},
+      variables: { getLocalVariableCollectionsAsync: gives([collection]), getLocalVariablesAsync: gives(vars), getVariableByIdAsync: by(vars), getVariableCollectionByIdAsync: by([collection]), setBoundVariableForPaint: (p, field, v) => ({ ...p, boundVariables: { [field]: { id: v.id } } }) } };
     for (const f of ['docgen.js', 'figma-helpers.js', 'recipes.js']) (0, eval)(source(`${TABLES}/${f}`));
     const page = await globalThis.generate('Palette', 'Palette', 'hex', set('Section header', 'Subtitle=False', () => placed('Section header', { 'Heading text#0:7': words('Heading') })), set('Table - Colour', 'Alias=False', table), 'Name');
     const drawn = (n) => ({ type: n.type, name: n.name, props: n.componentProperties, fills: n.fills, kept: n.pluginData, children: (n.children || []).map(drawn) });

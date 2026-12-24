@@ -29,7 +29,7 @@ export const any = (...ts) => join('any', ts, FALSE, TRUE);
 /* Boxes multiply with every `any` crossed, so each question asked here is held to a count of boxes read, never to a time:
    the same condition gives the same code on any machine. Past it, what is known stays as it was (true still, and less) and
    a condition is written as it came. Tested by test-to-markup.mjs. */
-export const BOXES = 20000;
+const BOXES = 20000;
 const OVER = Symbol('past BOXES');
 let left = null;
 const counted = (work, otherwise) => {

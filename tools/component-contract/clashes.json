@@ -991,7 +991,7 @@
   "basis": "page",
   "status": "differs",
   "where": "css.mjs:719; static-gates.mjs:77",
-  "test": "test-static-gates.mjs:65",
+  "test": "test-static-gates.mjs:63",
   "stage": "S3"
  },
  {

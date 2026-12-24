@@ -6,13 +6,7 @@
 var path = require('path');
 var DTCG = require(path.join(__dirname, 'dtcg.js'));
 
-var pass = 0, fail = 0;
-function ok(label, cond, got) {
-  if (cond) { pass++; return; }
-  fail++;
-  console.error('FAIL  ' + label + (got === undefined ? '' : '  got: ' + JSON.stringify(got)));
-}
-function eq(label, a, b) { ok(label, JSON.stringify(a) === JSON.stringify(b), a); }
+var { ok, same: eq, passed } = require('../shared/fixtures/checks.mjs');
 
 /* ---- A1 names ---- */
 eq('slug lowercases and hyphenates', DTCG.slug('Corner radius'), 'corner-radius');
@@ -453,5 +447,4 @@ eq('a reference used by many tokens is one line per build', DTCG.verifyReference
 ok('the weight table is the parity engine\'s one table, not a copy', DTCG.WEIGHTS === require('../parity/values.mjs').WEIGHTS);
 ok('a weight reads hyphenated, spaced or run together', DTCG.fontWeight('Demi-Bold') === 600 && DTCG.fontWeight('Extra Black') === 950 && DTCG.fontWeight('toString') === null);
 
-console.log((fail ? 'FAILED' : 'ok') + ' — ' + pass + ' passed, ' + fail + ' failed');
-process.exit(fail ? 1 : 0);
+passed();

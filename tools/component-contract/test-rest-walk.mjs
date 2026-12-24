@@ -16,6 +16,7 @@ import { readOverRest, readSet, readDrawn, saidOf } from './rest-read.mjs';
 import { differences, oneSided, rowLine } from './compare-rest-walk.mjs';
 import { packWalked } from './to-figma.mjs';
 import { NS } from './cloud-draw.mjs';
+import { same as eq } from './read-cache.mjs';
 
 let n = 0;
 const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) console.error(detail); assert.ok(cond, name); console.log('ok', name); };
@@ -144,7 +145,6 @@ await why(set([box('9:2', 'Size=sm')]), /does not give \(TEXT\.textWrapStyle/, '
   ok('with one, nothing is unread and colours are written in its space', !!wide.comp && !wide.unread && !wide.unstated && /display-p3/.test(JSON.stringify(wide.comp)) && !/display-p3/.test(JSON.stringify(plain.comp)), wide.unstated);
 }
 { // each fact the walk reads since 0.145.0, from the REST field that states it (a value each), its absence as nothing recorded
-  const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const one = async (doc) => { const r = await read(doc); assert.ok(r.comp, JSON.stringify(r.unmeasured)); return r.comp; };
   const layer = async (extra) => (await one(set([box('9:2', 'Size=sm', extra)]))).variants[0];
   const words = async (style) => (await one(withText((x) => Object.assign(x.style, style)))).variants[0].children[0];

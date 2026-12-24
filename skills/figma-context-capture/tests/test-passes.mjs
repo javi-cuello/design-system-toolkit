@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { refused } from '../../../tools/shared/fixtures/plugin-file.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const read = (f) => readFileSync(join(HERE, '../scripts', f), 'utf8');
@@ -177,8 +178,7 @@ const figma = { root, fileKey: 'KEY', loadAllPagesAsync: async () => { throw new
     'State': { type: 'VARIANT', variantOptions: ['Rest', 'Hover'] },
     'Icon#12:0': { type: 'BOOLEAN' }
   };
-  const broken = node({ id: '3:1', type: 'COMPONENT_SET', name: 'Broken' }, []);
-  Object.defineProperty(broken, 'componentPropertyDefinitions', { get: () => { throw new Error('Component set has existing errors'); }, configurable: true });
+  const broken = refused(node({ id: '3:1', type: 'COMPONENT_SET', name: 'Broken' }, []));
   byId.set('3:1', broken);
   const out = await run(withIds(read('pass-d-axes.js'), ['1:1', '2:1', '9:9', '3:1']), figma);
   const [btn, notSet, missing, unreadable] = out;

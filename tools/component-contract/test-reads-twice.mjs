@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { ok, passed } from './fixtures/cases.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const TMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-reads-twice-'))), repo = path.join(TMP, 'repo');
@@ -17,8 +18,6 @@ process.on('exit', () => fs.rmSync(TMP, { recursive: true, force: true }));
 process.env.TOOLKIT_LOCK_DIR = path.join(TMP, 'kept'); // where answers are kept; nothing here takes the lock
 const { record, itemsOf, keptAt, saidBy } = await import('./reads-twice.mjs');
 const { importClosure } = await import('../shared/import-closure.mjs');
-let n = 0;
-const ok = (name, cond, why = '') => { n++; assert.ok(cond, `${name}\n${JSON.stringify(why, null, 1)}`); console.log(`ok  ${name}`); };
 
 execFileSync('git', ['clone', '-q', '--shared', ROOT, repo]);
 const chrome = 'Chrome/1', bad = () => itemsOf(repo, chrome).filter((i) => i.bad).map((i) => i.file.split('/').at(-2)), all = fs.readdirSync(path.join(repo, 'tools/contract-editor/sample/components')).length;
@@ -62,4 +61,4 @@ ok('a total that is not the components named is no answer', saidBy('x self, read
 fs.rmSync(path.join(repo, 'tools/contract-editor/sample/components'), { recursive: true }); fs.mkdirSync(path.join(repo, 'tools/contract-editor/sample/components'));
 assert.throws(() => itemsOf(repo, chrome), /holds no component/);
 ok('a sample with no component is an error, never "0 of 0"', true);
-console.log(`\n${n} passed`);
+passed();

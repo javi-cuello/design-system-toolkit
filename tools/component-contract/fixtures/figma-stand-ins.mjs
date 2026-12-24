@@ -1,8 +1,13 @@
 // What the suites of to-figma.mjs put in place of Figma where they set its answers by hand (offline-figma.mjs is the whole
 // stand-in): a node, a file's plugin data, the calls that make a node, and the timers a drawing starts.
-import { always } from '../../shared/fixtures/answers.mjs';
+import { always, gives } from '../../shared/fixtures/answers.mjs';
 
 export function resized(w, h) { this.width = w; this.height = h; }
+// a page of component sets, as a script that walks them finds it: `layer`, one of its layers, and the file around `sets`
+export const layer = (type, name, more = {}) => ({ type, name, width: 10, height: 10, visible: true, ...more });
+export const setsFile = (sets) => ({ mixed: Symbol('mixed'), currentPage: { findAll: (f) => sets.filter(f) }, getNodeByIdAsync: async (id) => sets.find((s) => s.id === id) || null, getStyleByIdAsync: gives(null) });
+// Figma's own call that opens a page
+export const openPage = async (p) => { globalThis.figma.currentPage = p; };
 let ids = 0;
 // a node's fields and calls, `more` over them
 export const nodeParts = (type, more = {}) => ({ type, id: `n${++ids}`, name: '', removed: false, children: [], parent: null, boundVariables: {}, fills: [], strokes: [], effects: [], layoutMode: 'NONE', width: 10, height: 10, componentProperties: {}, componentPropertyDefinitions: {},

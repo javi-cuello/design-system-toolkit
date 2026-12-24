@@ -15,6 +15,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { decoder } from "./frames.mjs";
+import { keeps } from "../shared/fixtures/answers.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 let n = 0;
@@ -288,7 +289,7 @@ try {
   ok("…and the next call to it fails at once, never waiting a second time", again instanceof Error && Date.now() - t1 < 900, `${Date.now() - t1} ms`);
   // parallel calls to one file whose bridge is away say so once between them
   const told = [];
-  const two = [1, 2].map((i) => figmaExec(svc, "PAIR", `return ${i}`, 4000, { does: "reads", within: 8000, every: 200, say: (m) => told.push(m) }));
+  const two = [1, 2].map((i) => figmaExec(svc, "PAIR", `return ${i}`, 4000, { does: "reads", within: 8000, every: 200, say: keeps(told) }));
   await sleep(600);
   const pair = await connect();
   pair.send({ type: "FILE_INFO", data: { fileKey: "PAIR", fileName: "Pair" } });

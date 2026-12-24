@@ -46,8 +46,7 @@ export function drawTargetRefusal({ into, scratch, libKey, registered, toolkitLi
    `notScreens`: the files some project registers and does not name among its own screens files. */
 export function registeredFiles(P = req('../snapshot/projects.cjs')) {
   const registered = new Set(), notScreens = new Set(), open = new Set(), held = new Set(), unread = [], heldText = [];
-  const real = (p) => { try { return fs.realpathSync.native(p); } catch { return path.resolve(p); } };
-  const textOf = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
+  const { realOf: real, readOr: textOf } = req('../snapshot/projects.cjs');
   const own = new Set([P.defaultRoot(), ...P.registeredRoots().filter((r) => !P.publicRoot(r))].map(real));
   const was = process.env.TOOLKIT_PROJECTS_ROOT;
   try {

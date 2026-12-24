@@ -7,9 +7,8 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { leaves, shellFolders, tempFolders } from './run-leaves.mjs';
 import { scratchRepo } from '../shared/scratch-repo.mjs';
+import { ok, passed } from '../shared/fixtures/checks.mjs';
 
-let n = 0;
-const ok = (name, is, why = '') => { assert.ok(is, `${name}${why ? `: ${why}` : ''}`); n++; };
 const left = (text) => tempFolders(text).filter((f) => f.left).map((f) => f.name).join(' ');
 const MK = (name) => `fs.mkdtempSync(path.join(os.tmpdir(), '${name}-'))`; // not-shared: a fixture
 
@@ -59,7 +58,7 @@ try {
   const { put, git } = scratchRepo(root);
   const at = (f) => { git('add', '-A'); return leaves(root).filter((i) => i.file === f && i.bad).map((i) => i.what).join(); };
   git('init', '-q'); // not-shared: scratchRepo's git, in the temp folder above
-  assert.throws(() => leaves(root), /no suite read/); n++;
+  assert.throws(() => leaves(root), /no suite read/);
   put('t/test-tree.mjs', "const ROOT = path.resolve(import.meta.dirname, '..');\nfs.writeFileSync(path.join(ROOT, 'x.json'), '');\n"); // not-shared: a fixture
   put('t/test-home.mjs', "fs.writeFileSync(path.join(os.homedir(), '.x'), '');\n"); // not-shared: a fixture
   put('t/test-temp.mjs', `const d = ${MK('a')};\nfs.writeFileSync(path.join(d, 'x'), '');\n`); // not-shared: a fixture
@@ -88,4 +87,4 @@ try {
   ok('a temp folder says the name its file holds, so one moved with its code is not a fault let go', leaves(root).find((i) => i.file === 't/tool.mjs' && /temp folder/.test(i.what)).text === 'b-');
   ok('the count is said', run.stdout === '4 of 11\n', run.stdout + run.stderr);
 } finally { fs.rmSync(root, { recursive: true, force: true }); }
-console.log(`${n} passed`);
+passed();

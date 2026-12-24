@@ -12,10 +12,8 @@ import { BASE } from './to-code.mjs';
 import { contractLibrary } from './layers.mjs';
 import { qualityLines } from './eval-report.mjs';
 import { qualityWorse } from './reading-gate.mjs';
+import { ok, same, passed } from '../shared/fixtures/checks.mjs';
 
-let n = 0, failed = 0;
-const ok = (what, cond, got) => { n++; if (!cond) { failed++; console.log(`FAIL ${what}${got === undefined ? '' : `: ${JSON.stringify(got)}`}`); } };
-const same = (what, got, want) => ok(what, JSON.stringify(got) === JSON.stringify(want), got);
 
 const card = { contract: 1, component: 'Card', props: {}, anatomy: { root: { kind: 'container', width: 48, height: 48 } }, variants: [] };
 const library = contractLibrary([['card', card], ['chip', { ...card, component: 'Chip' }]]);
@@ -152,5 +150,5 @@ ok('it is counted with the rest', judged(layer('  ds-card {\n    transition: opa
   same('a sheet that grew is not worse; a finding more is', [qualityWorse(line.quality, grown.quality).worse, qualityWorse(line.quality, { ...line.quality, card: { 'css:outlineNone': 3 } }).worse], [{}, { card: { 'css:outlineNone': [2, 3] } }]);
 }
 
-console.log(failed ? `test-static-gates: ${failed} of ${n} failed` : `test-static-gates: ${n} passed`);
-process.exit(failed ? 1 : 0);
+passed();
+process.exit();

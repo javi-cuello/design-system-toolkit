@@ -961,7 +961,7 @@ export function qualityWorse(base, now, unheld = () => false) {
    each named exactly, `<rule>[, <rule>]: <why>`, a why of its own after it. One written for a row that moved names no
    rule and excuses no finding. Several trailers' whys come one to a line, which no trailer's value holds (shapeExcuses). */
 const RULES_WHY = /^([^\s,]+(?:,\s*[^\s,]+)*):\s+(\S.*)$/;
-export function rulesMeant(said, rules) {
+function rulesMeant(said, rules) {
   const why = new Map();
   for (const part of String(said || '').split('\n')) {
     const m = RULES_WHY.exec(part.trim());
@@ -972,7 +972,7 @@ export function rulesMeant(said, rules) {
 /* The why of such a trailer that means a reading that moved, or null: each trailer's that is not written as one naming
    accessibility rules (rulesMeant), its why said or not, which says nothing of a row. Its mirror: each why excuses one
    kind, and one that opens as a rule list and is not whole excuses neither. */
-export const rowMeant = (said) => String(said || '').split('\n').map((x) => x.trim()).filter((x) => x && !/^[^\s,]+(?:,\s*[^\s,]+)*\s*(?::|$)/.test(x)).join('; ') || null;
+const rowMeant = (said) => String(said || '').split('\n').map((x) => x.trim()).filter((x) => x && !/^[^\s,]+(?:,\s*[^\s,]+)*\s*(?::|$)/.test(x)).join('; ') || null;
 const RULES_ALONE = 'names accessibility rules alone (<rule>[, …]: <why>), which excuses no reading that moved: write a why that is of the reading, in words, with no "<word>: " before it';
 const rulesOf = (worse, cs) => [...new Set(cs.flatMap((c) => Object.keys(worse[c])))].sort();
 /* A private project's accessibility on its self leg, held to its base's by component and rule (qualityWorse), as an

@@ -1700,8 +1700,11 @@ const FIELD_OF = {
   ...each('strokeAlign', 'border.align'), ...each('dashPattern', 'border.dash'), ...each('strokeCap', 'border.cap'), ...each('strokeJoin', 'border.join'), ...each('strokeMiterLimit', 'border.strokeMiterLimit'), ...each('variableWidthStrokeProperties', 'border.variableWidthStrokeProperties'),
   ...each('targetAspectRatio', 'targetAspectRatio'), ...each('layoutGrids gridStyleId', 'layoutGrids'), ...each('overflowDirection', 'overflowDirection'), ...each('reactions', 'reactions'),
   ...each('effects effectStyleId', 'shadow'), ...each('opacity', 'opacity'), ...each('blendMode', 'blend'), ...each('explicitVariableModes', 'modes'),
+  // which of Figma's changed fields (https://developers.figma.com/docs/plugins/api/NodeChangeProperty/) one contract field holds: a corner's radii, the paddings, the layout's own
   ...each('cornerRadius topLeftRadius topRightRadius bottomLeftRadius bottomRightRadius', 'radius'), ...each('cornerSmoothing', 'smoothing'),
+  // (https://developers.figma.com/docs/plugins/api/NodeChangeProperty/)
   ...each('paddingLeft paddingTop paddingRight paddingBottom', 'layout.padding', 'padding'), ...each('minWidth', 'minWidth'), ...each('maxWidth', 'maxWidth'), ...each('minHeight', 'minHeight'), ...each('maxHeight', 'maxHeight'),
+  // (https://developers.figma.com/docs/plugins/api/NodeChangeProperty/)
   ...each('layoutMode layoutWrap itemSpacing counterAxisSpacing primaryAxisAlignItems counterAxisAlignItems counterAxisAlignContent itemReverseZIndex gridAutoTracks gridItemsPositioning', 'layout'),
 };
 // the fields the part keeps as its component places it, across a swap too (M[sid], placedAs), so none is dropped: its box
@@ -3105,12 +3108,11 @@ function bridge(stored) {
       add(ids, p, id);
     }
   }
-  const out = (m) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, [...v].sort()]));
   // each prop by its contract id, with its Figma name and each option by the value the contract spells it (valueFor)
   const figmaProps = resolve(stored).props || {};
   const props = Object.fromEntries(Object.entries(figmaProps).map(([p, t]) => [propId(figmaProps, p), { figma: p,
     ...(Array.isArray(t) && { values: Object.fromEntries(t.map((v) => [String(valueFor(figmaProps, p, v)), v])) }) }]));
-  return { paths: out(paths), ids: out(ids), props, clashes: [...new Set(clashes)] };
+  return { paths: sortedLists(paths), ids: sortedLists(ids), props, clashes: [...new Set(clashes)] };
 }
 
 /* The placed instances a contract keeps whole (one hides a layer no prop shows, so derive kept layers equal to its
@@ -3159,4 +3161,6 @@ function wholeIn(all, mains, { reading = false } = {}) {
 /* Two names as one key, neither running into the other. Also sent into Figma by its source (to-figma-tokens.mjs). */
 const keyOf2 = (at, name) => JSON.stringify([at, name]);
 
-module.exports = { FAR_KEPT, keyOf2, RUN_OWN, partsById, layersByPlace, GROUPED, groupWords, groupConstraints, fieldsOf, sameParts, writtenOf, dims, cornered, derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, keyIndex, atProps, propsAt, glyphColour, glyphCollections, ownGlyphOf, placedGlyphs, ownStyling, OWN, normalForm, cornerless, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, twinWords, wholeHosts, wholeIn, textGrows, overlaps, drawnChildren, FACTS };
+// a table of sets as lists, each in one order (from-code-boxes.mjs writes its bridge the same way)
+function sortedLists(m) { return Object.fromEntries(Object.entries(m).map(([k, v]) => [k, [...v].sort()])); }
+module.exports = { sortedLists, FAR_KEPT, keyOf2, RUN_OWN, partsById, layersByPlace, GROUPED, groupWords, groupConstraints, fieldsOf, sameParts, writtenOf, dims, cornered, derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, keyIndex, atProps, propsAt, glyphColour, glyphCollections, ownGlyphOf, placedGlyphs, ownStyling, OWN, normalForm, cornerless, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, twinWords, wholeHosts, wholeIn, textGrows, overlaps, drawnChildren, FACTS };

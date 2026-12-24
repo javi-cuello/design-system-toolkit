@@ -69,9 +69,9 @@ const STAGE = /\bstage (S\d+[a-z]?)\b/;
    one that moves or removes a component (CARRIED) is also a row per output that is not the start, whose old files or
    layers must not stay. The rest are the rows the matrix names besides, which are no change of a component. */
 export const STARTS = ['figma', 'contract', 'code'];
-export const OUTPUTS = ['figma', 'code'];
+const OUTPUTS = ['figma', 'code'];
 export const ACTIONS = ['create', 'change', 'add-variant', 'remove-variant', 'add-prop', 'remove-prop', 'rename', 'delete'];
-export const CARRIED = ['rename', 'delete'];
+const CARRIED = ['rename', 'delete'];
 export const changesOf = (start) => [...ACTIONS, ...OUTPUTS.filter((o) => o !== start).flatMap((o) => CARRIED.map((a) => `${a}-${o}`))];
 export const SCENARIO_ROWS = {
   contract: ['one-command', 'graded-logged'], // one command, contract to every output; changes graded (semver) and logged

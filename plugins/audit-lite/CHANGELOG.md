@@ -1,6 +1,11 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.154] - 2026-12-24
+
+### Changed
+- Synced with figma-components-audit 2.75.3, figma-foundations-audit 1.38.4 and design-system-snapshot 0.154.1. What it reports is unchanged.
+
 ## [0.25.153] - 2026-12-24
 ### Changed
 - Synced with figma-foundations-audit 1.38.3 and design-system-snapshot 0.154.0: a token is told from its namesake by its key, and what an icon binds counts as its use.

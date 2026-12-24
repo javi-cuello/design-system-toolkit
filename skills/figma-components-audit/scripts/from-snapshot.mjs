@@ -50,6 +50,7 @@ import snapshotSpec from '../../../tools/snapshot/spec.cjs';
 import { componentOfInstance } from '../../../tools/component-contract/layers.mjs';
 import { parseColour as readColour, faceWeight } from '../../../tools/parity/values.mjs';
 import { componentBlocks } from '../../../tools/shared/kb-facts.mjs';
+import { gapList } from '../../../tools/shared/gaps.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -96,8 +97,7 @@ const CORNERS = ['topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottom
  */
 export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, fileKey = null } = {}, T = {}, SCALES = {}) {
   const C = tokens.collections || {};
-  const gaps = new Map(), assisted = {};
-  const gap = (at, kind, why) => gaps.set(kind + ' ' + at, { at, kind, why });
+  const { gap, all: gaps } = gapList(), assisted = {};
   const assist = (kind, at) => (assisted[kind] = assisted[kind] || new Set()).add(at);
   // every variable by name: [{ collection, values: { mode: resolved }, defaultMode }]
   const vars = new Map();
@@ -368,7 +368,7 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
     effectStyles: local(tokens.effects, 'effects').length,
   };
   return { facts: { pages }, resolveVar, file, unseen: UNSEEN, held,
-    unstated: { gaps: [...gaps.values()], assisted: Object.fromEntries(Object.entries(assisted).map(([k, l]) => [k, [...l]])) } };
+    unstated: { gaps: gaps(), assisted: Object.fromEntries(Object.entries(assisted).map(([k, l]) => [k, [...l]])) } };
 }
 
 /** The scanner's checkFacts, from this skill's own scanner: it returns it when `figma` is not in scope. */

@@ -35,6 +35,7 @@ export function sizingOn(axis, own, up, root = false) {
   return out;
 }
 export const { expand, variantDefaults, atProps, propsAt, drawnChildren } = req('./derive.cjs');
+const { sortedLists } = req('./derive.cjs');
 
 /* The reader's own code, as one hash: every file a reading runs through (from-code.mjs and what it imports), less the
    ones named in `skip` (file names in this folder) and NOT_READING. A browser reading carries it whole (`reader`), so eval.mjs says one
@@ -721,9 +722,8 @@ export function contractView(c, library = {}) {
       req('../snapshot/spec.cjs').layerPaths({ children: node('root').children }, (n, at) => { if (!seen.has(n.id)) { add(paths, n.id, at); add(ids, at, n.id); } });
     }
   }
-  const out = (m) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, [...v].sort()]));
   return { variants: grid.map((w) => ({ name: axes.map((k) => `${figma(k)}=${word(k, w[k])}`).join(', ') || x.component })),
-    bridge: { paths: out(paths), ids: out(ids), clashes: [],
+    bridge: { paths: sortedLists(paths), ids: sortedLists(ids), clashes: [],
       props: Object.fromEntries(Object.keys(props).map((k) => [k, { figma: figma(k), ...(axes.includes(k) && { values: Object.fromEntries(values(k).map((v) => [String(v), word(k, v)])) }) }])) } };
 }
 export function unreadParts(where, slug, e) {

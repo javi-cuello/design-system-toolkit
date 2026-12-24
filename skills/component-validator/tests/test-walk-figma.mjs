@@ -4,6 +4,7 @@
 // tested beside it (tools/component-validator/test-validate.mjs).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { layer as node, setsFile } from '../../../tools/component-contract/fixtures/figma-stand-ins.mjs';
 
 let n = 0;
 const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
@@ -11,7 +12,6 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
 {
   // The live reader, run as figma_execute runs it (a function body), against a fake page of two sets.
   const src = fs.readFileSync(new URL('../scripts/walk-figma.js', import.meta.url), 'utf8');
-  const node = (type, name, extra = {}) => ({ type, name, width: 10, height: 10, visible: true, ...extra });
   const set = (id, name) => {
     const s = node('COMPONENT_SET', name, { id, componentPropertyDefinitions: {} });
     const v = node('COMPONENT', 'State=Rest', { parent: s, children: [node('TEXT', 'Hint', { visible: false, characters: 'x', lineHeight: { unit: 'AUTO' }, letterSpacing: { unit: 'PIXELS', value: 0 }, fontSize: 12 }), node('VECTOR', 'Icon'), node('RECTANGLE', 'Ring', { constraints: { horizontal: 'STRETCH', vertical: 'STRETCH' }, effects: [{ type: 'DROP_SHADOW', visible: true, spread: 0, boundVariables: { spread: { type: 'VARIABLE_ALIAS', id: 'v' } } }] }), node('RECTANGLE', 'Pinned', { constraints: { horizontal: 'MIN', vertical: 'MIN' } })] });
@@ -20,7 +20,7 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
     return s;
   };
   const sets = [set('1:1', 'Chip'), set('2:2', 'Tag')];
-  const figma = { mixed: Symbol('mixed'), currentPage: { findAll: (f) => sets.filter(f) }, getNodeByIdAsync: async (id) => sets.find((s) => s.id === id) || null, getStyleByIdAsync: async () => null };
+  const figma = setsFile(sets);
   const run = (prefix) => new Function('figma', `${prefix}\n${src}`)(figma);
   const all = (await run('')).components;
   ok('walk-figma · no SCOPE walks every set on the page', all.map((c) => c.name).join() === 'Chip,Tag');

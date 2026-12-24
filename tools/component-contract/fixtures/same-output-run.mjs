@@ -40,7 +40,7 @@ const checked = (dir, tool, framework, naming, left) => {
   fs.writeFileSync(path.join(dir, 'said.txt'), r.stderr.split('\n').filter((l) => l.startsWith(`${tool.slice(0, -4)}: `)).join('\n'));
 };
 
-export const RUNS = {
+const RUNS = {
   'derive.cjs': async (dir) => {
     const { centredGroupSpec } = await import('./centred-group-spec.mjs');
     const specs = { 'data-table-header-item': read(path.join(ROOT, 'fixtures/oracle-figma/figma.json')), 'centred-group': centredGroupSpec() };

@@ -6,15 +6,14 @@ import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { LIMIT, sizes } from './code-size.mjs';
+import { ok, passed } from '../shared/fixtures/checks.mjs';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'code-size-'));
-let n = 0;
-const ok = (name, is, why = '') => { assert.ok(is, `${name}${why ? `: ${why}` : ''}`); n++; };
 const put = (f, text) => { fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true }); fs.writeFileSync(path.join(root, f), text); execFileSync('git', ['add', f], { cwd: root }); };
 const bad = (f) => sizes(root).find((i) => i.file === f)?.bad;
 try {
   execFileSync('git', ['init', '-q', root]);
-  assert.throws(() => sizes(root), /no code file read/); n++;
+  assert.throws(() => sizes(root), /no code file read/);
   put('a.mjs', 'a'.repeat(LIMIT)); put('b.mjs', 'b'.repeat(LIMIT + 1)); put('c.css', 'c'.repeat(2 * LIMIT + 1));
   put('bin/run', '#'.repeat(LIMIT + 1)); put('page.html', 'h'.repeat(LIMIT + 1)); put('notes.md', 'm'.repeat(LIMIT + 1));
   ok('a file at the limit passes, one byte more does not', bad('a.mjs') === 0 && bad('b.mjs') === 1);
@@ -42,4 +41,4 @@ try {
   const run = spawnSync(process.execPath, [fileURLToPath(new URL('./code-size.mjs', import.meta.url)), '--count', '--root', root], { encoding: 'utf8' });
   ok('the count is said', run.stdout === '6 of 7\n', run.stdout + run.stderr);
 } finally { fs.rmSync(root, { recursive: true, force: true }); }
-console.log(`${n} passed`);
+passed();

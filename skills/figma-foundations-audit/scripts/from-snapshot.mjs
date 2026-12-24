@@ -45,6 +45,7 @@
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gapList } from '../../../tools/shared/gaps.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -133,8 +134,7 @@ export function factsFromSnapshot({ pages: names = [], pageComponents = [], spec
   const byStored = new Map();    // by the store's name, every component of it, for instanceOf
   const byKey = new Map(), byId = new Map();   // by the key, and by file and id, an instance records
   const specOf = new Map();      // each stored component's spec
-  const gaps = new Map();        // by kind and place, so a part placed in every variant is said once
-  const gap = (at, kind, why) => gaps.set(kind + ' ' + at, { at, kind, why });
+  const { gap, all: gaps } = gapList();
   const stripped = new Set();
   for (const s of specs) {
     const sec = sectionOf.get(s.page) || null;
@@ -242,7 +242,7 @@ export function factsFromSnapshot({ pages: names = [], pageComponents = [], spec
     parentsFrom: given ? 'given' : guessed.length ? 'names' : 'recorded',
     // `assisted.name`: re-snapshot with plugin >= 0.34.0 and it empties. Until
     // it does, a name check over these is unchecked, not clean.
-    unstated: { gaps: [...gaps.values()], assisted: { ...(stripped.size && { name: [...stripped] }), ...(guessed.length && { parent: guessed }) } },
+    unstated: { gaps: gaps(), assisted: { ...(stripped.size && { name: [...stripped] }), ...(guessed.length && { parent: guessed }) } },
   };
 }
 

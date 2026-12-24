@@ -20,12 +20,12 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { tokens } from './test-outside-lists.mjs';
+import { tokens, is } from './test-outside-lists.mjs';
 // counts less (2026-12-24, C2): the snapshot plugin's copies of its owners' functions are written in by its sync.mjs now, so they are generated text, no second writing
 import { blankGenerated } from '../../skills/figma-plugin-creator/scripts/conformance.mjs';
 import { countRoot, counting, sayCount } from '../shared/count.mjs';
 
-const is = (t, text) => !!t && t.kind === 'mark' && t.text === text, word = (t, text) => !!t && t.kind === 'word' && (text === undefined || t.text === text);
+const word = (t, text) => !!t && t.kind === 'word' && (text === undefined || t.text === text);
 const NO_NAME = /^(if|for|while|switch|catch|with|function|return|await|typeof|super)$/, STARTS = /^(const|let|var|function|export|import|class|if|for|while|return|async)$/;
 
 export function bodies(src) {

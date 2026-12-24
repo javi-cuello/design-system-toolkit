@@ -9,7 +9,7 @@ import { openForeign, camel, placedOf, partName, swapIn, bareProp, isProp, figma
 import { IDENT } from '../shared/prop-attr.mjs';
 import { optionName, takes, isElement, VOID } from '../shared/web-names.mjs';
 import { htmlContent, kindNames } from './html-content.mjs';
-import { JS, PHP, phpStr, HANDLERS, passable, takenFrom, mergedSwaps } from '../shared/code-names.mjs';
+import { JS, PHP, phpStr, HANDLERS, passable, takenFrom, mergedSwaps, literalRe } from '../shared/code-names.mjs';
 import { slotPartOf, swapOf, slotParts, sampled, keyOfSwap, heldByKey, twiceWhy, unkeyedWhy } from './to-markup-insides.mjs';
 import { snippetBase } from './to-markup-write.mjs';
 // (another library's instance whose insides the contract records is drawn open, its layers this component's own:
@@ -175,8 +175,8 @@ function iconCallOf({ icons, components, naming, framework }) {
   const file = path.join(components, folder, `${folder}.php`);
   if (!fs.existsSync(file)) return { call: null, why: `${folder}, the folder paths.icons is in, holds no snippet ${folder}.php` };
   const src = fs.readFileSync(file, 'utf8'), dir = path.relative(path.join(components, folder), icons).split(path.sep).join('/');
-  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), given = (v) => new RegExp(`\\$${v}\\s*\\?\\?`).test(src);
-  const m = new RegExp(`['"]/?${esc(dir)}/['"]\\s*\\.\\s*\\$(\\w+)\\s*\\.\\s*['"]-['"]\\s*\\.\\s*([^;]*?)\\s*\\.\\s*['"]\\.svg['"]`).exec(src);
+  const given = (v) => new RegExp(`\\$${v}\\s*\\?\\?`).test(src);
+  const m = new RegExp(`['"]/?${literalRe(dir)}/['"]\\s*\\.\\s*\\$(\\w+)\\s*\\.\\s*['"]-['"]\\s*\\.\\s*([^;]*?)\\s*\\.\\s*['"]\\.svg['"]`).exec(src);
   const sizes = m ? [...new Set([...m[2].matchAll(/\$(\w+)/g)].map((x) => x[1]))] : [];
   if (!m || sizes.length !== 1 || !given(m[1]) || !given(sizes[0])) return { call: null, why: `${folder}.php names no file of paths.icons as <name>-<size>.svg by two variables its caller gives, so how it is called is not known` };
   return { call: { snippet: `${snippetBase(naming)}/${folder}`, name: m[1], size: sizes[0] }, why: null };
@@ -461,7 +461,7 @@ export const takenBy = (c, x, lang = JS) => takenFrom(x, elementsOf(c), lang);
 /* Whether the component's names are code's own: read from the library's own code (toolkit-standard §D 27), where code
    built from the design is read back under the source's names (from-code readFrom, `governed`). A contract read before
    that was recorded is judged by its library's own source setting: ruled Figma's, the names are Figma's. */
-export const namedByCode = (c) => !!c.code && c.code.from === 'code' && !(c.code.governed ?? settingsOfContract(c).source === 'figma');
+const namedByCode = (c) => !!c.code && c.code.from === 'code' && !(c.code.governed ?? settingsOfContract(c).source === 'figma');
 /* The name code itself gave a prop, or null: one read from code is code's own, whatever Figma spells it. A name two props
    carry, a swap and the boolean that shows it, names neither; a pointer state's is the reading's own marker, `__state`, no
    name of code's. */

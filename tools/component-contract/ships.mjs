@@ -54,11 +54,11 @@ import { parse, blankComments } from '../css-lint/lint.mjs';
 import { htmlContent, contentFaultsSource } from './html-content.mjs';
 import { serveSite } from './served.mjs';
 import { cacheDir } from './read-cache.mjs';
+import { readJson as json } from './coverage.mjs';
 import { plainFocus } from './fold-states.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), OWN = path.join(HERE, '..', '..');
 const req = createRequire(import.meta.url);
-const json = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 const NONE = 'not measurable here: ';
 const SAMPLE = 'tools/contract-editor/sample', CONTEXT = 'design-system-context.md';
 const AUDITS = ['figma-components-audit', 'figma-foundations-audit', 'component-validator'];
@@ -204,7 +204,7 @@ export async function unshownFocus(tab, paths) {
    is read in part and said so. Measured 2026-12-23, three runs each, the browser's start in it, on a machine at load 10
    to 12: a component of 48 states in 0.9 to 1.2 s, the sample's 91 in 1.3 to 1.5 s. No run of 1,000 has been timed.
    Those times predate the keyboard focus asked of each control: two pictures more per control and theme. */
-export const STATES = 1000;
+const STATES = 1000;
 /* The components one run reads: whole ones, fewest states first, until the next would pass `limit`. { states: { folder:
    its states }, read: Set, of } */
 export function readAtOnce(L, G, limit) {
@@ -277,7 +277,7 @@ const keptIn = () => path.join(cacheDir(), 'ships');
 const unzipped = (f) => { try { return JSON.parse(gunzipSync(fs.readFileSync(f)).toString()); } catch { return null; } }; // none kept, or one cut short: read again
 /* The reading, made once for everything it is made from: the generator's code and this file's, the library, its settings
    and tokens, and the browser. Only a whole one is kept. */
-export async function reading(L, G, limit = STATES) {
+async function reading(L, G, limit = STATES) {
   const h = createHash('sha1');
   for (const dir of [HERE, G.dir]) for (const f of [...importClosure([path.join(dir, 'ships.mjs'), path.join(dir, 'site.mjs')].filter((x) => fs.existsSync(x)))].sort(byCodePoint)) h.update(path.relative(dir, f)).update(fs.readFileSync(f));
   h.update(fs.readFileSync(path.join(HERE, 'html-content.json')));
@@ -378,7 +378,7 @@ function shippedOf(c, L, G, sheetsMade) {
    edited after it was shipped is seen only in a project's own folder (--root), and the number is said with that. */
 function shippedAsMade(L, G) {
   const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'ships-shipped-')), repo = path.join(root, 'made'), home = path.join(repo, 'figma-design-system'), was = process.env.TOOLKIT_PROJECTS_ROOT, KEY = 'MadeLibraryKey0000001';
-  const block = (tag, v) => `\`\`\`json ${tag}\n${JSON.stringify(v)}\n\`\`\`\n`;
+  const block = req('../snapshot/projects.cjs').jsonBlock;
   try {
     process.env.TOOLKIT_PROJECTS_ROOT = root; fs.mkdirSync(repo);
     for (const f of ['components', 'icons', 'tokens.json']) fs.cpSync(path.join(L.at, f), path.join(repo, f), { recursive: true });

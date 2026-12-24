@@ -8,7 +8,8 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { figma, findById, ctx, cutShortNow, boundOn, walk, unrecorded, flippedWalk, finishedLine, propLinks, unboundPaints, componentName, collectComponents, place, loadPages, drawnIn, familyMetric, autoLineAt, unescaped, VERSION, freshLookups, nameKey, sharedOf, sizedLike, timingNow, laterModeVersions, readAs, copiesAre, ok, passed, eq, box, words, searchable, noLayers, noneAsync, slot, text } from "./walk-bench.mjs";
-import { gives, always } from "../../../tools/shared/fixtures/answers.mjs";
+import { gives, always, heldIn } from "../../../tools/shared/fixtures/answers.mjs";
+import { pluginRoot } from "../../../tools/shared/fixtures/plugin-file.mjs";
 
 const src = readFileSync(fileURLToPath(new URL("../code.js", import.meta.url)), "utf8");
 const row = (counterAxisSpacing, layoutWrap = "WRAP") => ({
@@ -623,7 +624,7 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
   const comp = { type: "COMPONENT", id: "1:1", name: "Card", boundVariables: {}, children: instances }; 
   const pg = { type: "PAGE", name: "Card", children: [comp] }; comp.parent = pg; pg.findAllWithCriteria = () => [comp];
   const held = { "L:1": outer, "L:2": inner, "L:3": gone };
-  figma.getNodeByIdAsync = async (id) => held[id] || null;
+  figma.getNodeByIdAsync = heldIn(held);
   // (read by the getMainComponentAsync stand-in too: only what the walk of the main itself reads is counted)
   const got = await boundOn([pg]);
   figma.getNodeByIdAsync = findById;
@@ -832,13 +833,13 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
 const manifest = JSON.parse(readFileSync(fileURLToPath(new URL("../manifest.json", import.meta.url)), "utf8"));
 ok("the manifest asks for the file key, and both payloads send it", manifest.enablePrivatePluginApi === true && (src.match(/fileKey: figma\.fileKey,/g) || []).length === 2);
 {
-  const writes = [], data = {}, tools = {}, root = { getPluginData: (k) => data[k] || "", setPluginData: (k, v) => { writes.push(k); data[k] = v; }, getRelaunchData: () => tools, setRelaunchData() {} };
+  const writes = [], data = {}, root = pluginRoot({}, { writes, data });
   const id = vm.runInContext(src + "\n;fileId()", vm.createContext({ figma: { ...figma, root }, console }));
   ok("a headless run makes no id in another plugin's data", id === null && writes.length === 0);
   // opening the window is no press (toolkit-standard §D 0, principle I2): the file is only read until Snapshot, which
   // stamps the id before it asks the router for the file, and puts the plugin under Tools
   const asked = [], ui = { postMessage() {}, onmessage: null, resize() {} };
-  Object.assign(root, { name: "Library", children: [], findAllWithCriteria: noLayers, setRelaunchData: (v) => { writes.push("relaunch"); Object.assign(tools, v); } });
+  Object.assign(root, { name: "Library", children: [], findAllWithCriteria: noLayers });
   vm.runInContext(src, vm.createContext({ figma: { ...figma, root, showUI() {}, ui, clientStorage: { getAsync: async () => "", setAsync: async () => {} }, getNodeByIdAsync: async () => null }, console, __html__: "", URL, setTimeout, clearTimeout, fetch: async (u) => { asked.push(String(u)); return { status: 500, json: async () => ({ ok: false, error: "refused" }) }; } }));
   for (let i = 0; i < 50 && asked.length < 2; i++) await new Promise((r) => setTimeout(r, 5));
   ok("opening the window writes nothing in the file", asked.length >= 1 && writes.length === 0, writes.join());

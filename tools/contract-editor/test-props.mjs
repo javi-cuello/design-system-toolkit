@@ -8,6 +8,7 @@ import { HOUSE } from '../component-contract/to-code.mjs';
 import { JS, PHP, HANDLERS, langOf } from '../shared/code-names.mjs';
 import { htmlNames, ariaNames, attributesOf, FRAMEWORK_NAMES } from '../shared/web-names.mjs';
 import { createRequire } from 'node:module';
+import { itself } from '../shared/fixtures/answers.mjs';
 const { recordSettings, contractSettings } = createRequire(import.meta.url)('../snapshot/projects.cjs');
 import { blocks, libraryBlocks, toContract, fromContract, problems, scope, move, camel, kebab, draft, applyKind, kindOf, contractProblems, interactionStates, suggest, nameClash } from './props.mjs';
 
@@ -307,7 +308,7 @@ ok('swaps that merge are warned of by the name code gives them, on the first in 
   const swap = (figma, on) => ({ type: 'instance', figma, swaps: [on] }), icon = (by) => ({ kind: 'instance', parent: 'root', component: 'Icon/plus', key: 'plus', ...(by && { swappedBy: by }) });
   const size = { type: 'enum', values: ['s', 'm'], default: 's', figma: 'Size' };
   const made = (props, anatomy, variants = [], more = {}) => recordSettings({ contract: 1, component: 'It', props: { size, ...props }, anatomy: { root: { kind: 'container' }, ...anatomy }, variants, ...more }, HOUSE);
-  const said = (c, turn = (x) => x, framework = 'react') => { const drafts = turn(fromContract(c).drafts), facts = nameFactsOf(c); return Object.fromEntries(drafts.map((d) => [d.name, nameClash(d, drafts, { facts, framework, fromCode: facts.coded })]).filter(([, w]) => w)); };
+  const said = (c, turn = itself, framework = 'react') => { const drafts = turn(fromContract(c).drafts), facts = nameFactsOf(c); return Object.fromEntries(drafts.map((d) => [d.name, nameClash(d, drafts, { facts, framework, fromCode: facts.coded })]).filter(([, w]) => w)); };
   const code = (c) => argsOf(c, {}, JS, contractSettings(c)).props.map((x) => x.name);
   const warned = 'title is an HTML attribute of every element. Code will use titleOption.';
   const by = [{ when: { size: 'm' }, set: { 'icon.swappedBy': 'title20' } }], both = { title16: swap('Title (16)', 'icon'), title20: swap('Title (20)', 'icon') }, c = made(both, { icon: icon('title16') }, by);

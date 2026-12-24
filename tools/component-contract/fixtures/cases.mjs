@@ -6,4 +6,8 @@ let n = 0;
 export const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) console.error(detail); assert.ok(cond, name); console.log('ok', name); };
 // what a function given a `say` told it, in order
 export const heard = () => { const said = []; return { said, say: (l) => said.push(l) }; };
+// what a call that throws says, or '' where it does not throw
+export const thrown = (f) => { try { f(); return ''; } catch (e) { return e.message; } };
+// an enum prop of two options, a and b, of this Figma name
+export const twoOptions = (figma) => ({ type: 'enum', values: ['a', 'b'], default: 'a', figma });
 export const passed = () => console.log(`${n}/${n} passed`);

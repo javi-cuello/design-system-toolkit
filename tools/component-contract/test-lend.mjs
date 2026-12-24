@@ -6,6 +6,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { lend, namesOf, aliveCode, lentFile, namesFile, LENT_DAYS, NAMES_MS } from './lend.mjs';
+import { readJson as read } from './coverage.mjs';
+import { heldIn } from '../shared/fixtures/answers.mjs';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lend-'));
 process.env.TOOLKIT_LENT_DIR = dir;
@@ -16,15 +18,14 @@ const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
 
 // a file the bridge reads by id: nodes, styles and variables, each with its key; `silent` makes it throw
 const file = (held) => {
-  const by = (id) => held[id] || null, seen = [];
-  const figma = { getNodeByIdAsync: async (id) => by(id), getStyleByIdAsync: async (id) => by(id), variables: { getVariableByIdAsync: async (id) => by(id) } };
+  const by = heldIn(held), seen = [];
+  const figma = { getNodeByIdAsync: by, getStyleByIdAsync: by, variables: { getVariableByIdAsync: by } };
   const exec = async (code) => { seen.push(code); if (file.silent) throw new Error('no answer'); return new AsyncFunction('figma', code)(figma); };
   return { exec, seen };
 };
 const cloudOf = (answer) => { const asked = []; return { asked, cloud: async (code) => { const L = JSON.parse(code.match(/^const [LK] = (.*?); const out/)[1]); asked.push(L); return typeof answer === 'function' ? answer(L) : answer; } }; };
 // (the cache of the file `into`, written into the temp folder lentFile reads under TOOLKIT_LENT_DIR)
 const put = (into, j) => fs.writeFileSync(path.join(dir, `${into}.json`), JSON.stringify(j));
-const read = (at) => JSON.parse(fs.readFileSync(at, 'utf8'));
 
 // aliveCode: a node, a style and a variable held under their key pass; a node gone, or one whose key is another's, does not
 { const f = file({ '1:1': { key: 'A' }, 'S:2': { key: 'B' }, 'V:3': { key: 'C' }, '1:4': { key: 'OTHER' } });

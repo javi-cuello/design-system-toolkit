@@ -1,18 +1,17 @@
 // node tools/toolkit-check/test-translators.mjs — every translator is declared with its count, its gap tests and what it owes.
-import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { check, items } from './translators.mjs';
+import { scratchRepo } from '../shared/scratch-repo.mjs';
+import { ok, passed } from '../shared/fixtures/checks.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-let n = 0;
-const ok = (name, cond, why = '') => { n++; assert.ok(cond, `${name}\n${why}`); console.log('ok  ' + name); };
 
 const root = mkdtempSync(join(tmpdir(), 'translators-'));
-const put = (f, text) => { mkdirSync(dirname(join(root, f)), { recursive: true }); writeFileSync(join(root, f), text); };
+const { put, git } = scratchRepo(root);
 const SHOWN = "tools/a/test-to-css.mjs#a part's missing size is a gap";
 const entry = (more) => ({ path: 'tools/a/to-css.mjs', turns: 'contract → CSS', sources: ['contract'], count: 'its banner', gapTests: { contract: SHOWN }, paid: { shape: SHOWN }, ...more });
 const registry = (translators, not = [{ reason: 'an audit', paths: ['skills/s/scripts/look.js'] }]) => put('tools/toolkit-check/translators.json', JSON.stringify({ translators, not }));
@@ -67,7 +66,6 @@ try {
 
   // debts only shrink: what is owed is held to the registry on origin/main
   {
-    const git = (...a) => execFileSync('git', ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { stdio: 'pipe' });
     const owing = (owed, more) => entry({ count: null, gapTests: {}, owed, ...more }), both = { count: 'a count', contract: 'a test' };
     registry([owing(both)]);
     ok('with no origin/main to read, the run says "not compared", and never that it compared', /^debts not compared: /m.test(run().stdout) && !/^debts compared/m.test(run().stdout) && check(root).compared === false, run().stdout);
@@ -135,4 +133,4 @@ const live = check(join(HERE, '..', '..'));
 ok('every translator here is declared, its named gap tests exist', !live.wrong.length, live.wrong.join('\n'));
 console.log(live.compared ? 'debts compared with origin/main' : 'debts not compared: no registry on origin/main to read');
 console.log(`${live.translators.length}/${live.translators.length} declared, ${live.owed.length} owed`);
-console.log(`${n} passed`);
+passed();

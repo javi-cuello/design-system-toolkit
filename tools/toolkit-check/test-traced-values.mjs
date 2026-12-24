@@ -8,9 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { fieldsOf, grown, itemsOf, judge } from './traced-values.mjs';
 import { tally } from '../shared/count.mjs';
 import { worse } from './principles.mjs';
+import { ok, passed } from '../shared/fixtures/checks.mjs';
 
-let failed = 0, n = 0;
-const ok = (name, cond, got) => { n++; if (!cond) failed++; console.log(`${cond ? 'ok' : 'FAIL'} ${name}${cond ? '' : `: ${JSON.stringify(got)}`}`); };
 ok('every field at every depth, and no entry of a list', JSON.stringify(fieldsOf({ a: { b: 1 }, c: [{ d: 2 }, 3] })) === '[["a"],["a","b"],["c"],["c","0","d"]]', fieldsOf({ a: { b: 1 }, c: [{ d: 2 }, 3] }));
 ok('a value that only goes, or moves up its list, is not new', !grown({ a: [1, 2], b: 3 }, { a: [2] }).length && !grown('.x { a: b }\n.y { c: d }\n', '.x { a: b }\n').length, grown({ a: [1, 2], b: 3 }, { a: [2] }));
 ok('a value in another\'s place, and one written more often, are', grown({ a: 1 }, { a: 0 }).join() === '.a 0' && grown('p { m: 0 }\n', 'p { m: 0; n: 0 }\n').join() === '0,n', [grown({ a: 1 }, { a: 0 }), grown('p { m: 0 }\n', 'p { m: 0; n: 0 }\n')]);
@@ -58,5 +57,4 @@ fs.writeFileSync(list, '{ "translators": [{ "path": "tools/other.mjs" }] }');
 const other = await quiet(dir);
 ok('a converter no run here takes is bad, and says so', other.length === 1 && other[0].bad === 1 && /no run here/.test(other[0].why), other);
 fs.rmSync(tmp, { recursive: true, force: true });
-console.log(failed ? `${failed} of ${n} failed` : `${n}/${n} passed`);
-process.exitCode = failed ? 1 : 0;
+passed();

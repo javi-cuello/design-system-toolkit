@@ -4,6 +4,7 @@
  *
  *   counting()          → whether --count was asked
  *   countRoot(own)      → the tree to count: --root's, else the caller's own
+ *   textIn(root)        → a reader of that tree's files, each by its repo-relative path
  *   sayCount(items)     → prints `<bad> of <all>` as the last line, or with --items the items as JSON; done once a pipe
  *                         has it all, so a caller that calls process.exit awaits it first
  *   readItems(output)   → the items from a script's --items output, or null
@@ -15,6 +16,7 @@
  * is still there; and how many faults it has (0: none). Items, never totals, are compared between two trees, so an item
  * that left with its file is told from one no longer counted.
  */
+import fs from 'node:fs';
 import path from 'node:path';
 
 export const counting = (argv = process.argv) => argv.includes('--count');
@@ -23,6 +25,7 @@ export function countRoot(own, argv = process.argv) {
   if (at >= 0 && !argv[at + 1]) throw new Error('--root names no folder');
   return path.resolve(at < 0 ? own : argv[at + 1]);
 }
+export const textIn = (root) => (file) => fs.readFileSync(path.join(root, file), 'utf8');
 export const keyOf = (i) => i.id || i.file + (i.what ? ` · ${i.what}` : '');
 export const tally = (items) => ({ n: items.filter((i) => i.bad).length, of: items.length });
 function wrongItem(items) {

@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import * as D from './draw-target.mjs';
 import { screenTargetRefusal } from './to-figma.mjs';
+import { gives } from '../shared/fixtures/answers.mjs';
 
 const { drawTargetRefusal } = D;
 const P = createRequire(import.meta.url)('../snapshot/projects.cjs');
@@ -69,7 +70,7 @@ ok('the toolkit\'s own copy of a public library is drawn in place, and only by t
 
 // what the file itself is, asked of Figma once a run: each answer here is a made-up one
 { const asked = [], published = [], list = { registered: new Set(['LIB']), unread: [] };
-  const file = (key, body, { status = 200, token = 'none', release = async () => null } = {}) => D.targetFileRefusal(key, { token, facts: () => list, published: (key) => { published.push(key); return release(); }, sleep: async () => {}, fetch: async (u) => { asked.push(String(u)); return { status, ok: status < 400, headers: { get: () => null }, json: async () => body, text: async () => JSON.stringify(body) }; } });
+  const file = (key, body, { status = 200, token = 'none', release = gives(null) } = {}) => D.targetFileRefusal(key, { token, facts: () => list, published: (key) => { published.push(key); return release(); }, sleep: async () => {}, fetch: async (u) => { asked.push(String(u)); return { status, ok: status < 400, headers: { get: () => null }, json: gives(body), text: async () => JSON.stringify(body) }; } });
   await okLater('a branch of a registered file is refused, its main file named, read with its branch data', async () => {
     assert.match(await file('BRANCH', { document: {}, mainFileKey: 'LIB' }) || '', /BRANCH is a branch of LIB.*a file a project registers/);
     assert.match(asked.at(-1), /\/v1\/files\/BRANCH\?depth=1&branch_data=true$/);

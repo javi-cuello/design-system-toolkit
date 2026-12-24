@@ -9,6 +9,7 @@
 var fs = require('fs');
 var path = require('path');
 var vm = require('vm');
+var { pluginRoot, noStorage, settle } = require('../../../tools/shared/fixtures/plugin-file.mjs');
 
 var checks = 0, failures = 0;
 function eq(actual, expected, what) {
@@ -29,7 +30,7 @@ var figma = {
   showUI: noop, on: noop,
   notify: function (m) { notices.push(m); },
   ui: { postMessage: noop, resize: noop },
-  root: { getRelaunchData: function () { return {}; }, setRelaunchData: noop, getPluginData: function () { return ''; }, setPluginData: noop },
+  root: pluginRoot(),
   currentPage: { id: 'p', children: [], selection: [] },
   variables: {},
 };
@@ -78,9 +79,8 @@ function unpressed() {
   var f = {
     showUI: noop, notify: noop, on: function (k, h) { on[k] = h; },
     ui: { postMessage: noop, resize: noop },
-    clientStorage: { getAsync: function () { return Promise.resolve(null); }, setAsync: function () { return Promise.resolve(); } },
-    root: { children: [], getRelaunchData: function () { return data.relaunch || {}; }, setRelaunchData: function (v) { writes.push('relaunch'); data.relaunch = v; },
-      getPluginData: function (k) { return data[k] || ''; }, setPluginData: function (k, v) { writes.push(k); data[k] = v; } },
+    clientStorage: noStorage,
+    root: pluginRoot({ children: [] }, { writes: writes, data: data }),
     currentPage: { id: 'p', children: [layer], selection: [layer] },
     teamLibrary: { getAvailableLibraryVariableCollectionsAsync: function () { return Promise.resolve([]); }, getVariablesInLibraryCollectionAsync: function () { return Promise.resolve([]); } },
     variables: { getLocalVariableCollectionsAsync: function () { return Promise.resolve(cols); },
@@ -90,7 +90,6 @@ function unpressed() {
   layer.explicitVariableModes = { c5: 'c5#0' };
   var c = vm.createContext({ figma: f, __html__: '', console: console, setTimeout: setTimeout, Promise: Promise });
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'code.js'), 'utf8'), c);
-  var settle = function () { return new Promise(function (done) { setTimeout(done, 30); }); };
   return settle().then(function () { return f.ui.onmessage({ type: 'MODEL' }); })
     .then(function () { on.selectionchange(); return settle(); })
     .then(function () {
@@ -119,9 +118,8 @@ function elsewhere() {
     var f = {
       showUI: noop, notify: noop, on: noop,
       ui: { postMessage: function (m) { if (m.type === 'MODEL') { last = m; } }, resize: noop },
-      clientStorage: { getAsync: function () { return Promise.resolve(null); }, setAsync: function () { return Promise.resolve(); } },
-      root: { children: [pageA, pageB], getRelaunchData: function () { return {}; }, setRelaunchData: noop,
-        getPluginData: function (k) { return data[k] || ''; }, setPluginData: function (k, v) { data[k] = v; } },
+      clientStorage: noStorage,
+      root: pluginRoot({ children: [pageA, pageB] }, { data: data }),
       currentPage: pageB,
       teamLibrary: { getAvailableLibraryVariableCollectionsAsync: function () { return Promise.resolve([]); }, getVariablesInLibraryCollectionAsync: function () { return Promise.resolve([]); } },
       variables: { getLocalVariableCollectionsAsync: function () { return Promise.resolve(cols); },
@@ -130,7 +128,7 @@ function elsewhere() {
     };
     loads = 0; last = null;
     vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'code.js'), 'utf8'), vm.createContext({ figma: f, __html__: '', console: console, setTimeout: setTimeout, Promise: Promise }));
-    return new Promise(function (done) { setTimeout(done, 30); }).then(function () { return f.ui.onmessage({ type: 'MODEL' }); }).then(function () { return f; });
+    return settle().then(function () { return f.ui.onmessage({ type: 'MODEL' }); }).then(function () { return f; });
   };
   var offered = function () { return last && last.brands.map(function (b) { return b.name; }); };
   return open().then(function (f) {

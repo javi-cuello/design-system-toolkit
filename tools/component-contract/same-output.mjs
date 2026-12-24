@@ -64,7 +64,7 @@ export function differing(a, b) {
 }
 
 /* Why a converter is not known to be the same under a change; '' where it is. */
-export async function notSame(root, converter, change, tmp) {
+async function notSame(root, converter, change, tmp) {
   const at = (w) => path.join(tmp, converter.replace(/\W+/g, '-'), w), again = change === 'again', first = at('one');
   const run = (base, changed) => runIn(base, (out) => argsFor(root, converter, out), path.join(HERE, 'fixtures/same-output-one.mjs'), { ...(changed && change === 'place' ? AWAY : HOME), SAME_OUTPUT_WORLD: changed ? 'b' : 'a', SAME_OUTPUT_CHANGE: change });
   // (another day and another folder are the second run's own; under the other two the clock stands still and the folder is

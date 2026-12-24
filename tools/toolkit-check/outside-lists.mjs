@@ -21,7 +21,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { tokens, lists, outside } from './test-outside-lists.mjs';
+import { tokens, is, lists, outside } from './test-outside-lists.mjs';
 import { blankGenerated } from '../../skills/figma-plugin-creator/scripts/conformance.mjs';
 import { ariaRoles } from '../shared/kb-facts.mjs';
 import { isElement, isAttribute } from '../shared/web-names.mjs';
@@ -47,7 +47,7 @@ const KINDS = {
 const kindOf = (words, shape) => (shape === 'keys' ? null : Object.entries(KINDS).find(([, [is, sure]]) => words.filter(is).length * 2 > words.length && words.filter(sure).length >= 3)?.[0] ?? null);
 const isName = (w) => Object.values(KINDS).some(([is]) => is(w));
 
-const is = (t, text) => !!t && t.kind === 'mark' && t.text === text, str = (t) => !!t && t.kind === 'string';
+const str = (t) => !!t && t.kind === 'string';
 // the lists the shared reader does not see: { shape, words, at, to }
 function more(src) {
   const { out: t } = tokens(src), found = [], shut = new Map(), inside = [], open = [];

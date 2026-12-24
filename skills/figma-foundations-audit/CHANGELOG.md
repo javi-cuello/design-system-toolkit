@@ -1,5 +1,6 @@
 # Changelog — figma-foundations-audit
 
+- 1.38.6 (2026-12-24): the gaps a stored run names are listed by the toolkit's one helper; the report is unchanged.
 - 1.38.5 (2026-12-24): `from-snapshot.mjs`'s usage names the four lists `--input` holds (independent review). No rule changed.
 - 1.38.4 (2026-12-24): `scripts/from-snapshot.mjs`'s usage says what `--input`, `--tokens` and `--parents` take (independent review). No rule changed.
 - 1.38.3 (2026-12-24): a live run, and an icon's glyph, reach the token bound by its key, never a namesake; two icon sets of one name and a glyph of two colours use both their tokens. A token renamed since is reached by its key, and one two collections hold under one key is used in both. Case F38.

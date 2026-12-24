@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { refused } from '../../../tools/shared/fixtures/plugin-file.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const read = (f) => readFileSync(join(HERE, '../scripts', f), 'utf8');
@@ -243,9 +244,8 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
   await assert.rejects(run(src2, f2), /network down/);
   ok('composition: (negative) any other error still rejects', true);
 
-  const refused = node({ id: '7:6', type: 'COMPONENT', name: 'Refused' });
-  Object.defineProperty(refused, 'componentPropertyDefinitions', { get: () => { throw new Error('Component set has existing errors'); } });
-  const [cRef] = await run(config(read('composition.js'), { ids: ['7:6'] }), fakeFigma([node({ id: '0:7', type: 'PAGE', name: 'Refused' }, [refused])]));
+  const unsaid = refused(node({ id: '7:6', type: 'COMPONENT', name: 'Refused' }));
+  const [cRef] = await run(config(read('composition.js'), { ids: ['7:6'] }), fakeFigma([node({ id: '0:7', type: 'PAGE', name: 'Refused' }, [unsaid])]));
   ok('composition: a set whose definitions Figma refuses is a gap of its interface', cRef.properties === null && JSON.stringify(cRef.unstated.gaps.map((g) => [g.at, g.kind])) === '[["Refused","interface"]]');
 
   // What sections.mjs reads: the interface, and the props bound to each part.

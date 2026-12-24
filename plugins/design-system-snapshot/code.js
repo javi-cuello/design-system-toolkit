@@ -1,4 +1,4 @@
-// Design system snapshot — v0.154.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.154.1 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1560,7 +1560,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.154.0';
+const VERSION = '0.154.1';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -2833,6 +2833,7 @@ async function collectLibrary(withIcons, given = null) {
 // walk does not record is reported with the run. The list is what a browser
 // can draw; a property Figma has and CSS cannot express does not belong on
 // it, and neither does one whose default means "nothing to draw".
+// (a choice of ours among the names https://developers.figma.com/docs/plugins/api/node-properties/ lists)
 const RENDERABLE = [
   'rotation', 'opacity', 'blendMode', 'clipsContent', 'dashPattern',
   'textAlignHorizontal', 'textAlignVertical', 'textCase', 'textDecoration',

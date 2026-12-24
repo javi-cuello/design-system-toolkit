@@ -11,6 +11,7 @@ import { ok, passed } from './fixtures/drawn-offline.mjs';
 import { barePx } from './from-code-boxes.mjs';
 import { propSwaps } from './from-code-props.mjs';
 import { propsOf } from './to-markup-props.mjs';
+import { always } from '../shared/fixtures/answers.mjs';
 
 {
   const state = { default: {}, loading: { loading: true }, disabled: { disabled: true } };
@@ -328,7 +329,7 @@ import { propsOf } from './to-markup-props.mjs';
     layerShown(1, { visibility: 'visible', opacity: '0' }, true) && layerShown(1, { visibility: 'visible', opacity: '1' }) && !layerShown(1, { visibility: 'hidden', opacity: '1' }, true) && !layerShown(0, { visibility: 'visible', opacity: '1' }));
   ok('…and one code draws at 0 for good, where the design paints it, is not shown', !layerShown(1, { visibility: 'visible', opacity: '0' }));
   ok('a layer around a boolean\'s layer is gone only where this component\'s mapping names it inside the instance and finds nothing; one it does not name says nothing',
-    aroundGone(['box'], 'cb', { 'cb/box': 'q1' }, () => false) === true && aroundGone(['box'], 'cb', { 'cb/box': 'q1' }, () => true) === false && aroundGone(['box'], 'cb', {}, () => false) === false);
+    aroundGone(['box'], 'cb', { 'cb/box': 'q1' }, always(false)) === true && aroundGone(['box'], 'cb', { 'cb/box': 'q1' }, always(true)) === false && aroundGone(['box'], 'cb', {}, always(false)) === false);
   // covers from-code: boolean-visibility
   ok('a placed instance\'s boolean is unknown where its layer is missing with a layer around it (a checkbox\'s box and value taken away whole), gone where only the layer is missing, off where it is found hidden, on where a copy is drawn',
     shownState([], true) === null && shownState([], false) === 'gone' && shownState([[false, true]], false) === null && shownState([[false, false]], true) === false && shownState([[false, true], [true, false]], true) === true);

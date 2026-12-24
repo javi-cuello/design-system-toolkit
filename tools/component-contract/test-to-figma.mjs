@@ -10,8 +10,8 @@ import path from 'node:path';
 import { writesNoTextFace, lendable, lentSince, hiddenVarKeys, hiddenStyleKeys, styleValuesOf, preferredKeys, DEADLINES, HEARD, dashedFor, runCode, makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, ownPartsByName, withOwnParts, ownUnmatched, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, DRAWN_SET, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, drawnPageOf, MADE, READBACK, lookupPaged, drawRoute, chooseRoute, wholeAtOf, modeCopiesCode, recordsByName, byIds, ownInPlaced, restatedBy, GAP_KINDS, gapList } from './to-figma.mjs';
 import { holdsAt } from './layers.mjs';
 import { ok, passed, bare, byTable, drawnOffline, noFacts, patchSource, Guarded, run } from './fixtures/drawn-offline.mjs';
-import { fakeNode, nodeParts, resized, pluginData as data, creates, watchTimers } from './fixtures/figma-stand-ins.mjs';
-import { itself, never } from '../shared/fixtures/answers.mjs';
+import { fakeNode, nodeParts, openPage, resized, pluginData as data, creates, watchTimers } from './fixtures/figma-stand-ins.mjs';
+import { always, gives, itself, never, refuses } from '../shared/fixtures/answers.mjs';
 import { lendCode, nameCode } from './lend.mjs';
 import { autoLaid } from './oracle-figma.mjs';
 import { colourPart } from '../tokens/fixture-snapshot.mjs';
@@ -928,7 +928,7 @@ const page = (name) => ({ name, type: 'PAGE', children: [], ...data() });
 const file = (names) => {
   const root = { children: names.map(page), ...data(), insertChild(i, p) { const at = this.children.indexOf(p); if (at >= 0) this.children.splice(at, 1); this.children.splice(i, 0, p); } };
   globalThis.figma = { root, currentPage: root.children[0], loadAllPagesAsync: async () => {}, getNodeByIdAsync: async () => null,
-    createPage() { const p = page('Page'); root.children.push(p); return p; }, setCurrentPageAsync: async (p) => { globalThis.figma.currentPage = p; } };
+    createPage() { const p = page('Page'); root.children.push(p); return p; }, setCurrentPageAsync: openPage };
   return root;
 };
 let root = file(['Alpha', 'Zeta']);
@@ -944,7 +944,7 @@ ok('with none running, it takes the file\'s token and draws on a page of its own
   // private, is read from that once, and written shared; where private plugin data is refused (the cloud) it is none
   root = file(['Chip']);
   const old = root.children[0]; old.getPluginData = (k) => (k === 'drawings' ? JSON.stringify({ by: {}, all: ['kept:7:7'] }) : '');
-  figma.getNodeByIdAsync = async (id) => (id === '7:7' ? { id, type: 'COMPONENT', name: 'Chip', getInstancesAsync: async () => [{}] } : null);
+  figma.getNodeByIdAsync = async (id) => (id === '7:7' ? { id, type: 'COMPONENT', name: 'Chip', getInstancesAsync: gives([{}]) } : null);
   const moved = await run(BEFORE('Chip') + 'return __rec;');
   ok('a page whose record is private (drawn before the move) is read from it, and the record written shared', JSON.stringify(moved.all) === '["kept:7:7"]' && JSON.parse(old.getSharedPluginData(DATA_NS, 'drawings')).all.includes('kept:7:7'), moved);
   root = file(['Chip']);
@@ -982,7 +982,7 @@ ok('with none running, it takes the file\'s token and draws on a page of its own
   const { drawRun, HEARD } = await import('./to-figma.mjs');
   const owner = (z) => async (code) => { if (!code.startsWith('const p = ')) throw new Error('drawn'); return run(code); };
   const cloudTry = async (project = 'one') => { try { await drawRun(owner(), contract, {}, { into: 'F', project, cloud: true }); return null; } catch (e) { return e.message; } };
-  { const b = build(); b.rootNode.pr = {}; b.rootNode.getPluginData = () => ''; for (const n of b.rootNode.children) n.getPluginData = () => '';
+  { const b = build(); b.rootNode.pr = {}; b.rootNode.getPluginData = always(''); for (const n of b.rootNode.children) n.getPluginData = always('');
     const said = await cloudTry();
     ok('a cloud draw into a file with no shared claim and a page with content and no shared record refuses, naming it, before claiming', /^refused: F has no owner claim the cloud can read, and a page holds content with no shared record \(Chip\).*run eval\.mjs --adopt-legacy through the Bridge first/.test(said || '') && !b.rootNode.sh['round-trip-project'], said);
     b.chip.sh.drawings = record;
@@ -1620,7 +1620,7 @@ delete globalThis.figma;
     globalThis.figma = { root: rt, currentPage: pg, mixed: Symbol('mixed'), loadAllPagesAsync: async () => {}, getNodeByIdAsync: async () => null, setCurrentPageAsync: async () => {},
       getLocalTextStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [], getStyleByIdAsync: async () => null, loadFontAsync: async () => {},
       createComponent: () => node('COMPONENT'), createFrame: () => node('FRAME'), createText: () => node('TEXT', { fontName: { family: 'X', style: 'R' } }), createPage: () => node('PAGE'), combineAsVariants: (ns) => node('COMPONENT_SET', { children: ns }),
-      importComponentByKeyAsync: async (k) => { if (k === 'tagkey') return tag; throw new Error('no'); }, importComponentSetByKeyAsync: async () => { throw new Error('no'); },
+      importComponentByKeyAsync: async (k) => { if (k === 'tagkey') return tag; throw new Error('no'); }, importComponentSetByKeyAsync: refuses('no'),
       variables: { getLocalVariablesAsync: async () => Object.values(vars), getVariableByIdAsync: async (id) => vars[id] || null, importVariableByKeyAsync: async (k) => { painted.push(`import ${k}`); throw new Error('no'); },
         getVariableCollectionByIdAsync: async (id) => ({ id, name: cols[id], modes: [] }), setBoundVariableForPaint: (p, f, x) => { painted.push(x.id); return { ...p, boundVariables: { color: { type: 'VARIABLE_ALIAS', id: x.id } } }; } } };
     const c = { contract: 1, component: 'Chip', props: {}, anatomy: { root: { kind: 'container' }, tag: { kind: 'instance', parent: 'root', component: 'Tag', background: 'Surface/x', ...(collections && { collections: { 'Surface/x': collections } }) } }, variants: [] };
@@ -2978,14 +2978,13 @@ delete globalThis.figma;
 {
   const styles = { s1: { type: 'TEXT', name: 'Body', key: 'kBody1' }, s2: { type: 'TEXT', name: 'Body', key: 'kBody2' }, s3: { type: 'TEXT', name: 'Label', key: 'kLabel' }, p1: { type: 'PAINT', name: 'Brand/red', key: 'kRed1' }, p2: { type: 'PAINT', name: 'Brand/red', key: 'kRed2' } };
   const vars = { v1: { name: 'Colour/a', key: 'kva' }, v2: { name: 'Colour/b', key: 'kvb' }, v3: { name: 'Colour/a', key: 'kva2' } };
-  const main = (name, key) => ({ name, key });
   const nodes = [
     { type: 'FRAME', boundVariables: { itemSpacing: { type: 'VARIABLE_ALIAS', id: 'v2' } }, fills: [{ boundVariables: { color: { type: 'VARIABLE_ALIAS', id: 'v1' } } }], fillStyleId: 'p1' },
     { type: 'TEXT', textStyleId: 's1', fillStyleId: '', getStyledTextSegments: () => [] },
-    { type: 'INSTANCE', mc: main('Icon/x', 'kx1'), fills: [{ boundVariables: { color: { type: 'VARIABLE_ALIAS', id: 'v3' } } }] },
+    { type: 'INSTANCE', mc: { name: 'Icon/x', key: 'kx1' }, fills: [{ boundVariables: { color: { type: 'VARIABLE_ALIAS', id: 'v3' } } }] },
     { type: 'COMPONENT_SET', name: 'Button', key: 'kButton1' },
     { type: 'TEXT', textStyleId: 's2', fillStyleId: 'p2', getStyledTextSegments: () => [] },
-    { type: 'INSTANCE', mc: main('Icon/x', 'kx2') }, { type: 'INSTANCE', mc: main('Icon/y', 'ky') },
+    { type: 'INSTANCE', mc: { name: 'Icon/x', key: 'kx2' } }, { type: 'INSTANCE', mc: { name: 'Icon/y', key: 'ky' } },
     { type: 'COMPONENT_SET', name: 'Icons/sun', key: 'kSun' }, { type: 'COMPONENT_SET', name: 'Icon container', key: 'kCont' },
     { type: 'TEXT', textStyleId: 's3', fillStyleId: '', getStyledTextSegments: () => [] }, { type: 'COMPONENT_SET', name: 'Button', key: 'kButton2' }, { type: 'COMPONENT_SET', name: 'Late', key: 'kLate' },
   ].map((x) => ({ ...x, getMainComponentAsync: async () => x.mc || null }));
@@ -3065,7 +3064,7 @@ delete globalThis.figma;
   });
   const tokens = { collections: { C: { modes: ['Light'], defaultMode: 'Light', keys: { 'Colour/a': 'kva', 'Colour/b': 'kvb' }, values: { Light: { 'Colour/a': '#000000', 'Colour/b': '#ffffff', 'Colour/c': '#111111' } } } } };
   const asked = [];
-  const answer = (body, status = 200) => async (url, init) => { asked.push({ url, init }); return { ok: status === 200, status, json: async () => body, headers: { get: () => null } }; };
+  const answer = (body, status = 200) => async (url, init) => { asked.push({ url, init }); return { ok: status === 200, status, json: gives(body), headers: { get: () => null } }; };
   const want = { styles: ['Body'], fillStyles: ['Brand/red', 'Brand/blue'], icons: ['Icon/x'], container: 'Icon container', vars: [], components: ['Button', 'Late'], swaps: ['sun'] };
   const found = await lookupOverRest({ fileKey: 'LIB', token: 'tok', want, source: lookupSource(want), tokens, fetch: answer(file()) });
   ok('REST lookup: each name at its first layer in the file\'s order, a local colour style by name, two lent colour styles of one name keyed by neither, a set on a page of drawings never taken',
@@ -3346,7 +3345,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     setBoundVariable(f, v) { log.push(`bind ${this.name}.${f} ${v.key}`); }, async setTextStyleIdAsync(id) { log.push(`style ${this.name} ${id}`); this.textStyleId = id; } });
   const main = mk('COMPONENT', { name: 'Cell', key: 'k-cell' });
   let mainStyle = 'S:k-main';
-  main.createInstance = () => { const i = mk('INSTANCE', { name: 'Cell' }); i.getMainComponentAsync = async () => main; i.appendChild(mk('TEXT', { name: 'Text', textStyleId: mainStyle })); return i; };
+  main.createInstance = () => { const i = mk('INSTANCE', { name: 'Cell' }); i.getMainComponentAsync = gives(main); i.appendChild(mk('TEXT', { name: 'Text', textStyleId: mainStyle })); return i; };
   // (the main's style, and a lent copy of the cell's style under another id)
   const named = { 'S:k-main': { id: 'S:k-main', name: 'Body/M' }, 'S:lent': { id: 'S:lent', name: 'Body/S' } };
   const saved = globalThis.figma;
@@ -3535,7 +3534,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     ok('walkedWhole: given up on twice, it is refused as Figma busy, never measured', m === 2 && said && /Figma busy/.test(said.message) && said.unanswered && /main component 1:2/.test(said.message) && /twice: main component 1:2\)/.test(said.unanswered[0]), said && said.message);
     { const { settleWalk } = await import('./to-figma.mjs');
       const planted = () => ({ components: [{ preferred: ['dcfd'], preferredNames: [null] }], unanswered: 1, unread: [{ id: 'dcfd', kind: 'component' }] });
-      const rest = (status, body = {}) => async () => ({ status, json: async () => body });
+      const rest = (status, body = {}) => async () => ({ status, json: gives(body) });
       const opts = (send) => ({ token: 't', send, sleep: async () => {} });
       const gone = await walkedWhole(async () => planted(), (lv) => settleWalk(lv, opts(rest(404))));
       ok('walkedWhole: a lookup REST says is gone (404) settles it, and the reading stands', gone && !gone.unanswered && !gone.unread && gone.components.length === 1);
@@ -4022,7 +4021,7 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
       // (Figma pins both axes a resize sizes)
       resize(w, h) { this.width = w; this.height = h; this.layoutSizingHorizontal = 'FIXED'; this.layoutSizingVertical = 'FIXED'; }, resizeWithoutConstraints: resized,
       setBoundVariable() {}, setExplicitVariableModeForCollection(c, m) { modesSet.push(`${c.id} ${m}`); }, clearExplicitVariableModeForCollection(c) { if (clearThrows) throw 'refused as a string'; modesSet.push(`clear ${c.id}`); }, remove() {}, fillStyleId: '', async setFillStyleIdAsync(id) { this.fillStyleId = id; },
-      findAll(f = () => true) { const out = []; const w = (x) => { for (const c of x.children) { if (f(c)) out.push(c); w(c); } }; w(this); return out; } });
+      findAll(f = always(true)) { const out = []; const w = (x) => { for (const c of x.children) { if (f(c)) out.push(c); w(c); } }; w(this); return out; } });
     // (Figma's refusals: a fill only under an auto layout parent, a hug only on an auto layout or a text)
     // (and a hugging auto layout hugs what shows in its flow, as the stand-in for Figma does, when set to hug and when a
     // layer in it is shown or hidden: its layers along its direction with its gaps, the largest across, its padding

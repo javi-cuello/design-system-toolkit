@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import * as FAKE from '../../../tools/shared/fake-clone.mjs';
 import * as OV from '../../../tools/shared/overrides.mjs';
+import { always } from '../../../tools/shared/fixtures/answers.mjs';
 import { caseScript, PAGE } from './case-file.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -71,7 +72,7 @@ const defects = async (s) => {
 };
 const IS = {
   'screen-detached': (f) => f.kind === 'detached', 'screen-text': (f) => f.kind === 'raw' && f.type === 'TEXT' && !f.styled,
-  'screen-foreign': (f) => f.kind === 'foreign', 'screen-unbound': (f) => f.kind === 'unbound', 'screen-override': (f) => f.kind === 'override', move: () => false,
+  'screen-foreign': (f) => f.kind === 'foreign', 'screen-unbound': (f) => f.kind === 'unbound', 'screen-override': (f) => f.kind === 'override', move: always(false),
 };
 
 {

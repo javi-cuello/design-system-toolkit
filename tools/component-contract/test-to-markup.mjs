@@ -19,6 +19,7 @@ import { clashSaid, FRAMEWORK_NAMES, VOID } from '../shared/web-names.mjs';
 import { siteFiles } from './site.mjs';
 import { autoLined, autoLinedLibrary, autoLines } from './line-box.mjs';
 import { face, wrap } from './fixtures/face.mjs';
+import { thrown, twoOptions } from './fixtures/cases.mjs';
 import { serveSite } from './served.mjs';
 import { plan } from './to-figma.mjs';
 import { codeFigma, axisValueOf, axisDefault, mappingArgs, carries } from './from-code.mjs';
@@ -31,7 +32,6 @@ import { findChrome, launch, newPage, attach, navigate, forceState } from '../sh
 
 let n = 0;
 const ok = (name, cond, why = '') => { n++; assert.ok(cond, `${name}${why ? `\n${why}` : ''}`); console.log('ok', name); };
-const throws = (fn) => { try { fn(); return ''; } catch (e) { return e.message; } };
 const SAMPLE = fileURLToPath(new URL('../contract-editor/sample', import.meta.url));
 const DIR = path.join(SAMPLE, 'components');
 const folders = fs.readdirSync(DIR).filter((f) => fs.existsSync(path.join(DIR, f, 'contract.json'))).sort();
@@ -134,7 +134,7 @@ ok('React: a pointer state is the browser\'s, so State offers only what the prod
 ok('React: each named set of values the contract states is a type of its own, exported by the component\'s name and the prop\'s name in code',
   /^export type ButtonRoleOption = "primary" \| "secondary";$/m.test(button) && Object.values(library).every((c) => { const r = toReact(c, c.folder, { naming: CLASS, library, settings: SAMPLE_SETTINGS }); return !/^  \w+\?: "/m.test(r) && (r.match(/^export type \w+ = "/gm) || []).length === propsOf(c, library, undefined, SAMPLE_SETTINGS).filter((x) => x.type === 'enum').length; }));
 { // a name the file already has is not taken twice: its own <Name>Props, a component it imports
-  const e = (figma) => ({ type: 'enum', values: ['a', 'b'], default: 'a', figma });
+  const e = twoOptions;
   const c = { contract: 1, component: 'Tag', props: { props: e('Props'), icon: e('Icon'), tone: e('Tone') }, anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', order: 0, component: 'Tag icon' } }, variants: [] };
   const r = toReact(c, 'tag', { naming: CLASS, library: { 'Tag icon': { contract: 1, component: 'Tag icon', folder: 'tag-icon', props: {}, anatomy: { root: { kind: 'container' }, t: { kind: 'text', parent: 'root', order: 0, content: 'x' } }, variants: [] } } });
   ok('…a set whose name the file already gives something else stays in its prop, and the header says so', /import \{ TagIcon \}/.test(r) && /export type TagTone = "a" \| "b";/.test(r) && !/export type TagIcon\b/.test(r) && (r.match(/export type TagProps\b/g) || []).length === 1
@@ -1433,7 +1433,8 @@ ok('a part a pointer state draws again is read without fault', /ds-tile-button__
   { const on = (name) => ({ component: 'W', props: { [name]: { type: 'event' } }, anatomy: { root: { kind: 'container' } } }), said = (name) => toReact(on(name), 'w', { naming: CLASS, library: {} });
     ok('an event every element takes in React (onPaste, as onClick) is the element\'s own, passed with the rest: no argument, no gap; a single element\'s own (onClose) is a gap', ['onPaste', 'onClick', 'onToggle'].every((x) => !said(x).includes(x) && /\{\.\.\.rest\}/.test(said(x))) && /frontend-build: onClose: when it fires/.test(said('onClose'))); }
   { const heard = [], put = globalThis.document; globalThis.document = { createElement: () => ({ setAttribute() {}, append() {}, addEventListener: (...a) => heard.push([a[0], !!a[2]].join(':')) }), createElementNS: () => null };
-    try { const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dom-')), 'dom.mjs'); fs.writeFileSync(f, DOM); const { h } = await import(f); h('span', Object.fromEntries(['onSelect', 'onToggle', 'onDoubleClick', 'onPasteCapture', 'onDoubleClickCapture', 'onGotPointerCapture', 'onGotPointerCaptureCapture', 'onLostPointerCapture'].map((k) => [k, () => {}]))); } finally { globalThis.document = put; }
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dom-'));
+    try { const f = path.join(dir, 'dom.mjs'); fs.writeFileSync(f, DOM); const { h } = await import(f); h('span', Object.fromEntries(['onSelect', 'onToggle', 'onDoubleClick', 'onPasteCapture', 'onDoubleClickCapture', 'onGotPointerCapture', 'onGotPointerCaptureCapture', 'onLostPointerCapture'].map((k) => [k, () => {}]))); } finally { globalThis.document = put; fs.rmSync(dir, { recursive: true, force: true }); }
     ok('web components: each handler passed with the rest is listened for under the event the DOM fires, a …Capture one as it goes down', heard.join() === 'select:false,toggle:false,dblclick:false,paste:true,dblclick:true,gotpointercapture:false,gotpointercapture:true,lostpointercapture:false', heard.join()); }
   ok('an event the DOM does not know (onPress) is the component\'s own, a gap, never a listener', /frontend-build: onPress: when it fires/.test(r));
 }
@@ -1455,8 +1456,8 @@ ok('a part a pointer state draws again is read without fault', /ds-tile-button__
 }
 
 /* ── what to-markup refuses ── */
-ok('React markup is refused element naming, a web component class naming: the sheet would style neither', /class/.test(throws(() => filesFor(library.Button, 'button', { framework: 'react', naming: ELEMENT, library }))) && /element/.test(throws(() => filesFor(library.Button, 'button', { framework: 'web-components', naming: CLASS, library }))));
-ok('a custom element with no hyphen in its name is refused (HTML: a valid custom element name)', /hyphen/.test(throws(() => filesFor(library.Button, 'button', { framework: 'web-components', naming: { kind: 'element', prefix: '' }, library }))));
+ok('React markup is refused element naming, a web component class naming: the sheet would style neither', /class/.test(thrown(() => filesFor(library.Button, 'button', { framework: 'react', naming: ELEMENT, library }))) && /element/.test(thrown(() => filesFor(library.Button, 'button', { framework: 'web-components', naming: CLASS, library }))));
+ok('a custom element with no hyphen in its name is refused (HTML: a valid custom element name)', /hyphen/.test(thrown(() => filesFor(library.Button, 'button', { framework: 'web-components', naming: { kind: 'element', prefix: '' }, library }))));
 // (2026-12-17: no longer thrown, which stopped a whole leg at one component: said as unusable-name, never written)
 { const x = { component: 'X', props: { 'a}b': { type: 'string' } }, anatomy: { root: { kind: 'container' } } };
   ok('a prop whose name code cannot use is never written into code: no argument, said as unusable-name', propsOf(x).length === 0 && unsaidOf(x).some((u) => u.kind === 'unusable-name' && u.at === 'props.a}b')); }
