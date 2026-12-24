@@ -7,6 +7,7 @@ import path from 'node:path';
 import { HOUSE } from './to-code.mjs';
 import { always } from '../shared/fixtures/answers.mjs';
 import { ok, passed } from './fixtures/to-code-cases.mjs';
+import { put as putFile } from './fixtures/page-stand-ins.mjs';
 
 // Report: 091e55a8 — a sheet costs what it and the components placing it cost, never the whole library, and nothing twice:
 // what each component sets on what it places is asked of those alone and kept between runs (edge-store.mjs), each sheet
@@ -20,7 +21,7 @@ import { ok, passed } from './fixtures/to-code-cases.mjs';
     page: C('Page', { card: inst('root', 'Card'), 'card/tag': inst('card', 'Tag'), 'card/tag/text': text('card/tag', 'C/info') }),
     leaf: C('Leaf', { text: text('root', 'C/strong') }), far: C('Far', { leaf: inst('root', 'Leaf'), 'leaf/text': text('leaf', 'C/danger') }) };
   try {
-    const put = (f, x) => { fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true }); fs.writeFileSync(path.join(repo, f), JSON.stringify(x)); };
+    const put = (f, x) => putFile(path.join(repo, f), x);
     put('snapshot.config.json', { paths: { components: 'components', componentStyles: 'styles' }, styles: { naming: { kind: 'class', prefix: 'ds-', part: '__' } } });
     for (const [f, x] of Object.entries(lib)) put(`components/${f}/contract.json`, x);
     fs.mkdirSync(tmp);
