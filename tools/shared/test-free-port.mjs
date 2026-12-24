@@ -46,10 +46,13 @@ ok('any other failure is thrown, never retried', thrown && /never started/.test(
   const fs = await import('node:fs');
   const path = await import('node:path');
   const REPO = path.resolve(path.dirname((await import('node:url')).fileURLToPath(import.meta.url)), '../..');
-  const code = execFileSync('git', ['-C', REPO, 'ls-files', 'tools', 'bin', 'skills', 'plugins'], { encoding: 'utf8' }).split('\n')
-    .filter((f) => /\.(mjs|cjs|js)$/.test(f) && !/(^|\/)test-[^/]*$|\/tests?\/|node_modules\/|\/vendor\//.test(f) && f !== 'tools/shared/free-port.mjs');
+  const every = execFileSync('git', ['-C', REPO, 'ls-files', 'tools', 'bin', 'skills', 'plugins'], { encoding: 'utf8' }).split('\n').filter((f) => /\.(mjs|cjs|js)$/.test(f));
+  const code = every.filter((f) => !/(^|\/)test-[^/]*$|\/tests?\/|node_modules\/|\/vendor\//.test(f) && f !== 'tools/shared/free-port.mjs');
   ok(`the repo's code is read (${code.length} files)`, code.length > 200);
   const probes = code.filter((f) => /\bnet\.createServer\(\s*\)/.test(fs.readFileSync(path.join(REPO, f), 'utf8')));
   ok(`no port probe but this one: ${probes.join(', ') || 'none'} (import freePort from tools/shared/free-port.mjs)`, probes.length === 0);
+  // a port picked at random is free by luck: two suites side by side drew the same one, and a land was lost to it (2026-12-25)
+  const drawn = every.filter((f) => !/node_modules\/|\/vendor\//.test(f) && /\bport\b.*Math\.random\(\)|\d{4,5} \+ Math\.floor\(Math\.random\(\)/i.test(fs.readFileSync(path.join(REPO, f), 'utf8')));
+  ok(`no port drawn at random: ${drawn.join(', ') || 'none'} (freePort() asks the system for one)`, drawn.length === 0);
 }
 console.log(`${n}/${n} passed`);

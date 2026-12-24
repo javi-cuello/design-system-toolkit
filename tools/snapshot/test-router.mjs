@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import contract from './projects.cjs';
 import owns from './owns.cjs';
 import { notBuilt } from '../shared/built.mjs';
+import { freePort } from '../shared/free-port.mjs';
 
 // Deliveries are timed on the machine (deliver.cjs RUNS); a test's go to a scratch file, never the real one.
 process.env.TOOLKIT_SNAPSHOT_RUNS = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'snapshot-runs-')), 'runs.json');
@@ -83,14 +84,15 @@ const scr = (id, screens = [{ section: null, page: 'Page', frame: '<Page> 1-1 - 
 
 /* One server, driven over HTTP, so what is tested is the thing that runs. */
 async function serving(projectsDir, body) {
-  const port = 9400 + Math.floor(Math.random() * 500);
+  const port = await freePort();
   // SNAPSHOT_QUIET: the router would otherwise spawn the describer after a library write, and the suite must not call an API.
   const server = spawn('node', [path.join(HERE, 'router.mjs'), '--projects', projectsDir, '--port', String(port)],
     { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, SNAPSHOT_QUIET: '1', TOOLKIT_UNCLAIMED: `${projectsDir}-unclaimed`, TOOLKIT_PAIRING: PAIRING } });
-  let banner = '';
+  let banner = '', errors = '';
+  server.stderr.on('data', (c) => { errors += c; });
   await new Promise((done, fail) => {
     server.stdout.on('data', (c) => { banner += c; if (banner.includes('In Figma')) done(); });
-    server.on('exit', () => fail(new Error(`the router exited: ${banner}`)));
+    server.on('close', () => fail(new Error(`the router exited: ${banner}${errors}`)));
     setTimeout(() => fail(new Error(`the router never started: ${banner}`)), 8000);
   });
   const post = (url, payload) => fetch(`http://127.0.0.1:${port}${paired(url)}`, { method: 'POST', body: JSON.stringify(payload) });
@@ -102,13 +104,13 @@ test('forked, the router exits when its parent goes; run plainly, it stays up', 
   const { projectsDir } = two();
   const env = { ...process.env, SNAPSHOT_QUIET: '1', TOOLKIT_UNCLAIMED: `${projectsDir}-unclaimed`, TOOLKIT_PAIRING: PAIRING };
   const args = (port) => ['--projects', projectsDir, '--port', String(port)];
-  const child = fork(path.join(HERE, 'router.mjs'), args(9400 + Math.floor(Math.random() * 500)), { stdio: ['ignore', 'pipe', 'pipe', 'ipc'], env });
+  const child = fork(path.join(HERE, 'router.mjs'), args(await freePort()), { stdio: ['ignore', 'pipe', 'pipe', 'ipc'], env });
   const exited = new Promise((done) => child.on('exit', (code) => done(code)));
   child.disconnect();
   const code = await Promise.race([exited, new Promise((r) => setTimeout(() => r('still running'), 8000))]);
   if (code === 'still running') child.kill();
   assert.equal(code, 0, 'an orphaned router would keep its port from the next one');
-  const plain = spawn('node', [path.join(HERE, 'router.mjs'), ...args(9400 + Math.floor(Math.random() * 500))], { stdio: ['ignore', 'pipe', 'pipe'], env });
+  const plain = spawn('node', [path.join(HERE, 'router.mjs'), ...args(await freePort())], { stdio: ['ignore', 'pipe', 'pipe'], env });
   let banner = '';
   await new Promise((done, fail) => { plain.stdout.on('data', (c) => { banner += c; if (banner.includes('In Figma')) done(); }); setTimeout(() => fail(new Error(`never started: ${banner}`)), 8000); });
   await new Promise((r) => setTimeout(r, 300));
@@ -2752,7 +2754,7 @@ test('a module that fails to load is answered, and the router stays up for the n
   const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'router-copy-'));
   for (const d of ['snapshot', 'shared', 'component-contract']) fs.cpSync(path.join(HERE, '..', d), path.join(copy, 'tools', d), { recursive: true, filter: notBuilt });
   const { projectsDir } = two();
-  const port = 9400 + Math.floor(Math.random() * 500);
+  const port = await freePort();
   const server = spawn('node', [path.join(copy, 'tools', 'snapshot', 'router.mjs'), '--projects', projectsDir, '--port', String(port)], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, SNAPSHOT_QUIET: '1', TOOLKIT_PAIRING: PAIRING } });
   try {
     await new Promise((done, fail) => { let b = ''; server.stdout.on('data', (c) => { b += c; if (b.includes('In Figma')) done(); }); setTimeout(() => fail(new Error(b)), 8000); });

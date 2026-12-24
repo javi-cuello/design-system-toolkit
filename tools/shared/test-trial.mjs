@@ -15,6 +15,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { notBuilt } from './built.mjs';
+import { freePort } from './free-port.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), TOP = path.join(HERE, '..', '..');
 const mk = (p) => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), p)));
@@ -115,7 +116,7 @@ try {
   // (a project of its own, the one claiming this file: the others here share one library key)
   const pw = project(tmp, 'pw', { routing: { files: { library: { key: 'WwWwWwWwWw12', id: 'WwWwWwWwWw12', roles: ['components', 'tokens'] } } } });
   const pairing = path.join(tmp, 'pairing'); fs.writeFileSync(pairing, 'trial-pairing-code-0123\n', { mode: 0o600 });
-  const port = 9400 + Math.floor(Math.random() * 500);
+  const port = await freePort();
   const router = spawn(process.execPath, [path.join(tk, 'tools', 'snapshot', 'router.mjs'), '--port', String(port)], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...env, SNAPSHOT_QUIET: '1', TOOLKIT_UNCLAIMED: path.join(tmp, 'unclaimed'), TOOLKIT_PAIRING: pairing } });
   servers.push(router);
   await new Promise((done, fail) => { let b = ''; router.stdout.on('data', (c) => { b += c; if (b.includes('In Figma')) done(); }); router.on('exit', () => fail(new Error(`the router exited: ${b}`))); setTimeout(() => fail(new Error(`the router never started: ${b}`)), 15000); });
