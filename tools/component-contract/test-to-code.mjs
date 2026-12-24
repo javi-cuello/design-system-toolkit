@@ -1918,7 +1918,7 @@ const require = createRequire(import.meta.url);
   ok('a prop whose key code cannot use gets no selector: no rule for its other value, its default no condition', !/50-height/.test(css) && /6\.25rem/.test(css) && !/3\.125rem|50px/.test(css), css); }
 
 // an override inside a placed component is written on that component's own part, through the instance, and only what
-// differs from the component at the instance's props; a layer it has under no such name is said, not guessed
+// differs from the component at the instance's props; a layer it has no part for is said, not guessed
 {
   const tag = { contract: 1, component: 'Tag', props: {}, anatomy: { root: { kind: 'container' }, text: { kind: 'text', parent: 'root', color: 'C/strong', typography: 'Label/sm' } }, variants: [] };
   const card = { contract: 1, component: 'Card', props: {}, anatomy: { root: { kind: 'container' }, tag: { kind: 'instance', parent: 'root', component: 'Tag', with: {} }, 'tag/text': { kind: 'text', parent: 'tag', color: 'C/danger', typography: 'Label/sm' }, 'tag/gone': { kind: 'text', parent: 'tag', color: 'C/x', order: 1 } }, variants: [] };
@@ -1927,7 +1927,10 @@ const require = createRequire(import.meta.url);
   // covers to-code: instance-overrides nested-instance
   ok('an override inside a placed component is its own part\'s, through the instance, only what differs',
     has(sheet, /\.ds-card > \.ds-card__tag > \.ds-tag__text$/, { 'color': 'var(--c-danger)' }) && selfCheck(card, rulesOf(card, mains).rules, mains).length === 0);
-  ok('DELIBERATE (a note the sheet says in a comment, no declaration to read): a layer the placed component has under no such name is said', /an override on gone, a layer Tag has under no such name/.test(sheet));
+  ok('DELIBERATE (a note the sheet says in a comment, no declaration to read): a layer the placed component has no part for is said to be for the markup, never renamed, gone or beyond CSS',
+    /No part of the component it is in, so no rule here \(the markup is to draw it, with a style of its own\): tag\/gone \(inside Tag, which has none for it\)\./.test(sheet) && !/Not written|renamed/.test(sheet) && /"data-part": "gone"[^}]*"style": "[^"]*color: var\(--c-x\)/.test(toElement(card, 'card', { naming: { kind: 'element', prefix: 'ds-' }, library: { Tag: tag, Card: card } })), sheet);
+  { const over = { ...card, anatomy: { ...card.anatomy, 'tag/gone': { kind: 'container', parent: 'tag', order: 1 }, 'tag/gone/deep': { kind: 'text', parent: 'tag/gone', color: 'C/x', order: 0 } } }, s2 = toCss(over, 'card', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, mains });
+    ok('…and so is a layer under one, which is drawn with it', /so no rule here [^:]*: tag\/gone, tag\/gone\/deep \(inside Tag, which has none for it\)\./.test(s2) && !/Not written/.test(s2), s2); }
   // a variant where the override is gone says the component's own value, not the base's override
   const loud = { ...card, props: { loud: { type: 'boolean', default: false, axis: true, figma: 'Loud' } }, anatomy: { ...card.anatomy }, variants: [{ when: { loud: true }, set: { 'tag/text.color': 'C/strong' } }] };
   delete loud.anatomy['tag/gone'];

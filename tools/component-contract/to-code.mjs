@@ -717,6 +717,8 @@ export const lackedInside = (inner, match, M) => Object.keys(inner).filter((rel)
   const up = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : null, mk = up ? match[up] : 'root';
   return !!mk && !['instance', 'slot'].includes((M[mk] || {}).kind);
 });
+// what the sheet's note of such a layer ends in: no part of the component it is in, so no rule, said apart from what CSS cannot say
+const NO_PART = ', which has none for it)';
 // a placed layer the markup draws itself, from a prop that swaps it: its component is none the library draws, or a drawing
 const markSwapped = (c, id, e, mains) => !!e && e.kind === 'instance' && (!mains(e.component, e.key ?? null) || isDrawing(mains(e.component, e.key ?? null))) && Object.values(c.props || {}).some((q) => q.type === 'instance' && (q.swaps || []).includes(id));
 const POINTER_WITH = new WeakMap();
@@ -2422,7 +2424,13 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       // override on one of them is said, not written on all
       if (copyOf(c, host) || Object.keys(a).some((k) => k !== host && copyOf(c, k) === host)) { out[id] = { decls: new Map(), unread: [`an override on ${rel}, inside one of several copies of ${a[host].component}`] }; continue; }
       const over = overrideOf(a, host, rel, m, mains, a, c, t);
-      if (!over) { out[id] = { decls: new Map(), unread: [`an override on ${rel}, a layer ${a[host].component} has under no such name (renamed in the instance, or gone)`] }; continue; }
+      // (a layer that component has no part for, or one under such a layer: the markup is to draw it there with its look on
+      // it (React's passes no parts and draws none of them), lackedInside; any other this sheet can reach under no name, as in that component's slot)
+      if (!over) {
+        const inner = Object.fromEntries(Object.keys(a).filter((k) => k.startsWith(`${host}/`)).map((k) => [k.slice(host.length + 1), a[k]])), { M } = placedAs(a, host, m, mains);
+        const noPart = lackedInside(inner, placedOf(a, host, M), M).some((x) => rel === x || rel.startsWith(`${x}/`));
+        out[id] = { decls: new Map(), unread: [noPart ? `${a[host].component}${NO_PART}` : `an override on ${rel}, which matches no part of ${a[host].component}`] }; continue;
+      }
       // what differs here, and what differs at the defaults (the base rule writes it, so every combination says it: where
       // it no longer differs, the placed component's own value, not the base's override)
       // (a part keyed by this combination's placing is no part the base rule writes: nothing of the defaults' to restate)
@@ -3879,7 +3887,9 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   if (settings && (settings.absentParts || []).length) lines.push(`/* Not in the markup, so no rule for them or the layers under them: ${said(settings.absentParts.map((id) => `${id} ${n.part(partSeg(c, id))}`).join(', '))}. */`);
   // (the parts the markup draws whole as the project's own icon, `ownIcons`: said, as no rule names the layers under them)
   if (settings && (settings.ownIcons || []).length) lines.push(`/* Drawn whole as the project's own icon, so no rule for the layers under it: ${said(settings.ownIcons.map((id) => `${id} ${n.part(partSeg(c, id))}`).join(', '))}. */`);
-  if (unread.size) lines.push(`/* Not written, as CSS cannot say it: ${said([...unread].map(([f, ids]) => `${f} on ${[...new Set([...ids].map((id) => id.replace(EDGE, '')))].join(', ')}`).join('; '))}. */`);
+  const at = (ids) => [...new Set([...ids].map((id) => id.replace(EDGE, '')))].join(', '), there = [...unread].filter(([f]) => f.endsWith(NO_PART)), cannot = [...unread].filter(([f]) => !f.endsWith(NO_PART));
+  if (there.length) lines.push(`/* No part of the component it is in, so no rule here (the markup is to draw it, with a style of its own): ${said(there.map(([f, ids]) => `${at(ids)} (inside ${f}`).join('; '))}. */`);
+  if (cannot.length) lines.push(`/* Not written, as CSS cannot say it: ${said(cannot.map(([f, ids]) => `${f} on ${at(ids)}`).join('; '))}. */`);
   if (gaps.length) lines.push(`/* Not recorded by the contract, so not written (${gaps.length}): ${said(gaps.map((g) => `${g.at} (${g.why})`).join('; '))}. */`);
   const face = browserLook(controlOf(c));
   if (face.length) lines.push('', '@layer base {', `  ${n.root}${through(n, c)} { ${face.map((p) => `${p}: unset;`).join(' ')} }`, '}');

@@ -1,6 +1,6 @@
 /* What a placed component draws inside its host: marks, swaps, slots, and the conditions a part is drawn under.
    Reached through to-markup.mjs only. */
-import { declarations, borderBox } from './css.mjs';
+import { declarations, borderBox, isColumn, isReversed } from './css.mjs';
 import { HOUSE, isDrawing, partSeg, vectorSvgOf, namesFor, wordsOf as sheetWords, tokenNames, markupOrder, combinations, condition, entryOf, stepOf, lackedInside } from './to-code.mjs';
 import { meets, propNamed, isProp, figmaNames, foreignOpened, partName, camel, placedOf, expand, variantDefaults, everyLayer, stacked } from './layers.mjs';
 import { TRUE, FALSE, EVERYWHERE, is, not, all, any, simplified } from './to-markup-when.mjs';
@@ -130,7 +130,7 @@ export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), 
       const up = (k) => inner[k.includes('/') ? k.slice(0, k.lastIndexOf('/')) : ''] || { ...e, layout: e.layout || (M.root || {}).layout };
       // (a vector the placed component's markup draws as an SVG of its paths: its fill and stroke the path's, vectorSvgOf)
       const vector = vectorSvgOf(m, back[mk] || mk, settings);
-      const css = (y, par, words = y.kind === 'text' ? y.content : null) => declarations(y, { vector, holds: y.kind === 'container', row: !par.layout || par.layout.direction !== 'column', grid: !!(par.layout && par.layout.direction === 'grid'), words }, namesFor(settings));
+      const css = (y, par, words = y.kind === 'text' ? y.content : null) => declarations(y, { vector, holds: y.kind === 'container', ...laidOutBy(par), words }, namesFor(settings));
       // (the placed part as its own sheet writes it: words bound to its property are that property's default there, never
       // the words this instance passes, so white space the passed words keep and the default does not is this one's to say:
       // to-code wordsOf, css.mjs kept)
@@ -142,8 +142,9 @@ export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), 
       const said = new Set(((placed.unstated || {}).gaps || []).map((g) => `${g.at} ${g.why}`));
       if (lack && own.unstated) for (const g of own.unstated.gaps) if (!said.has(`${g.at} ${g.why}`) && !/^(absolute|constraints|cell)\b/.test(g.at)) lack(at, g);
       const placing = /^(position|inset|top|right|bottom|left|order|z-index|translate)/;
-      // (and a paint the placed part draws that the design takes away, unset)
-      const gone = [...theirs.keys()].filter((k) => !mine.has(k) && /^(background|border|box-shadow|outline)/.test(k) && !/radius/.test(k)).map((k) => `${k}: unset`);
+      // (and what the placed part's sheet says that the design does not, a paint or a size, unset, as to-code writes it on an
+      // override it reaches: the layer counts as carried, so nothing of it may be left unsaid; never its corners)
+      const gone = [...theirs.keys()].filter((k) => !mine.has(k) && /^(background|border|box-shadow|outline|(min-|max-)?(inline|block)-size$|flex$|align-self$)/.test(k) && !/radius/.test(k)).map((k) => `${k}: unset`);
       const style = [...[...mine].filter(([k, v]) => theirs.get(k) !== v && !placing.test(k)).map(([k, v]) => `${k}: ${v}`), ...gone].join('; ');
       if (style) entry.attrs = { ...entry.attrs, style };
     }
@@ -270,7 +271,7 @@ export const markOf = (e) => ({ 'data-icon': e.component, ...withSaid(e) });
    component's markup says a mode (modeAttrs). */
 function swappedLook(L, inner, rel, host, at, lack) {
   const par = inner[rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : ''] || host;
-  const { decls, unstated } = declarations({ ...L, kind: 'container' }, { holds: true, row: !par.layout || par.layout.direction !== 'column', grid: !!(par.layout && par.layout.direction === 'grid'), words: null }, tokenNames);
+  const { decls, unstated } = declarations({ ...L, kind: 'container' }, { holds: true, ...laidOutBy(par), words: null }, tokenNames);
   // (what the contract does not record of that look is in no sheet: said in the file's gap list, as of a layer added here)
   if (lack && unstated) for (const g of unstated.gaps) if (/^(background|border|radius|shadow)\b/.test(g.at)) lack(at, g);
   const style = decls
@@ -279,6 +280,11 @@ function swappedLook(L, inner, rel, host, at, lack) {
     .filter(([k]) => /^(background|border|box-shadow|outline|opacity|min-|max-)/.test(k)).map(([k, v]) => `${/^background(-color)?$/.test(k) ? 'color' : k}: ${v}`).join('; ');
   return { ...(style && { style }), ...MODES.attributesOf(L.modes) };
 }
+
+/* How a layer's parent lays it out, as css.mjs `declarations` asks it: the same answers to-code gives of a part its sheet
+   writes, so a layer said inline keeps its size along a row or column, wraps and runs as that sheet would say it. One
+   owner for every layer this file writes a style for. Tested by test-to-markup.mjs. */
+const laidOutBy = ({ layout: l } = {}) => ({ row: !isColumn((l || {}).direction), reversed: isReversed((l || {}).direction), wrap: !!(l && l.wrap), flow: !!(l && l.direction), grid: !!l && l.direction === 'grid' });
 
 /* A layer added inside a placed instance (insideOf), as a tree to draw: its element, its name, its look as an inline
    style (css.mjs declarations, as its sheet would say it), its words, its own layers; a component of the library's
@@ -299,7 +305,7 @@ function addedOf(a, id, mainOf, { library, lang, settings, refuse = null, lack =
   const box = { width: up.width, height: up.height, border: borderBox(up) };
   // (a layer of its own out of the flow makes it the box that layer is placed in, as the sheet's css.mjs `anchors` does)
   const anchors = Object.keys(a).some((k) => a[k].parent === id && (a[k].position === 'absolute' || !!a[k].absolute));
-  const { decls, unstated } = declarations(open ? { ...e, kind: 'container' } : e, { holds: open || e.kind === 'container', row: !up.layout || up.layout.direction !== 'column', grid: !!(up.layout && up.layout.direction === 'grid'), box, anchors, words: e.kind === 'text' ? e.content : null }, namesFor(settings));
+  const { decls, unstated } = declarations(open ? { ...e, kind: 'container' } : e, { holds: open || e.kind === 'container', ...laidOutBy(up), box, anchors, words: e.kind === 'text' ? e.content : null }, namesFor(settings));
   const style = decls.map(([k, v]) => `${k}: ${v}`).join('; ');
   const lacks = (keep) => { if (lack && unstated) for (const g of unstated.gaps) if (keep(g)) lack(id, g); };
   if (e.kind === 'instance' && !open) {

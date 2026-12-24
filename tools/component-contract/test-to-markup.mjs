@@ -1068,6 +1068,26 @@ ok('a glyph a variant changes is the one its condition draws', /"data-icon": \(t
     ok('parts: a layer the placed component has no part for is drawn into the part it sits in, at its place, its look said on it', !!note && note.attrs['data-part'] === 'note' && note.textContent === 'N' && /color: var\(--text-strong\)/.test(note.attrs.style || '') && !/Note: drawn here/.test(out), out);
     const ls = toParity(r, 'row', { naming: ELEMENT, library: L, framework: 'web-components' }).layers;
     ok('parts: the mapping reads such a layer under the part it is added to, by the name it is drawn with', ls['Item > Box > Note'] === `${ls['Item > Box']} > [data-part="note"]` && typeof ls['Item > Box'] === 'string', JSON.stringify(ls)); }
+  // covers report 338d5d93: a layer drawn inside a placed component lost the size it keeps in its parent's flow
+  { let out = ''; const styleOf = (layout, x, base = null, of = 'Boxed') => { const note = { kind: 'container', parent: 'box', order: 1, ...x };
+      const boxed = { component: 'Boxed', folder: 'boxed', props: {}, variants: [], anatomy: { root: { kind: 'container', layout: { direction: 'column' } }, box: { kind: 'container', parent: 'root', order: 0, layout }, ...(base && { 'box/note': { ...note, ...base } }) } };
+      // (one deep, the layer added to the placed part; two deep, a part the placed component's own placed one has, drawn otherwise)
+      const mid = { component: 'Mid', folder: 'mid', props: {}, variants: [], anatomy: { root: { kind: 'container', layout: { direction: 'column' } }, in: { kind: 'instance', parent: 'root', component: 'Boxed', with: {} } } }, at = of === 'Mid' ? 'item/in' : 'item';
+      const r = { component: 'Row', folder: 'row', props: {}, variants: [], anatomy: { root: { kind: 'container' }, item: { kind: 'instance', parent: 'root', component: of, with: {} }, ...(of === 'Mid' && { [at]: { kind: 'instance', parent: 'item', component: 'Boxed', with: {} } }), [`${at}/box`]: { kind: 'container', parent: at, order: 0, layout }, [`${at}/box/note`]: { ...note, parent: `${at}/box` } } };
+      out = toElement(r, 'row', { naming: ELEMENT, library: { Boxed: boxed, Mid: mid, Row: r } }); return (/"note"[^]*?"style": "([^"]*)"/.exec(out) || [])[1] || ''; };
+    const fixed = styleOf({ direction: 'column' }, { height: 24 }), hug = styleOf({ direction: 'row' }, { width: 'hug', layout: { direction: 'row' } }), loose = styleOf({ direction: 'column' }, { height: 24, position: 'absolute', absolute: { x: 0, y: 0 } });
+    const fills = [true, false].map((wrap) => styleOf({ direction: 'row', wrap }, { width: 'fill' }));
+    ok('parts: a layer added inside a placed component keeps its size along its parent\'s flow, as its sheet would say it, and out of the flow says none',
+      /flex: none/.test(fixed) && /flex: none/.test(hug) && !!loose && !/flex/.test(loose), JSON.stringify([fixed, hug, loose]));
+    ok('parts: ...and one that fills a parent that wraps keeps its content\'s size as its least', /flex: 1 1 0/.test(fills[0]) && !/min-inline-size/.test(fills[0]) && /min-inline-size: 0/.test(fills[1]), JSON.stringify(fills));
+    // (what a part two deep no longer has of its size is said with the rest, on either axis: a style said of it makes it carried, so its gap is no longer named)
+    const less = [[{ width: 'hug', height: 24 }, { width: 'fill', height: 24 }], [{ width: 'hug', height: 'hug' }, { width: 'fill', height: 24 }], [{ width: 'hug' }, { width: 24, minHeight: 8 }]].map(([x, was]) => styleOf({ direction: 'row' }, x, was, 'Mid'));
+    ok('parts: ...a size the placed part has and the design takes away is unset beside what it changes, never dropped once the part counts as carried', /flex: none/.test(less[0]) && !/block-size/.test(less[0]) && /flex: none/.test(less[1]) && /block-size: unset/.test(less[1]) && /inline-size: unset/.test(less[2]) && /min-block-size: unset/.test(less[2]), JSON.stringify(less));
+    // (the gap a part two deep is named by goes only with every size it stood for written: a row's text and icon, a fill in its component, hugging here)
+    const icon = styleOf({ direction: 'row' }, { width: 'hug' }, { width: 'fill' }, 'Mid'), named = (/[^\n]*Note: drawn here inside[^\n]*/.exec(out) || [''])[0];
+    ok('parts: ...and such a part\'s gap is no longer named only as all it stood for is said: its fill undone, its least size with it', !named && /flex: none/.test(icon) && /min-inline-size: unset/.test(icon), `${named} ${icon} ${out.slice(0, 900)}`);
+    const deep = styleOf({ direction: 'row' }, { width: 24 }, { width: 'fill' }, 'Mid');
+    ok('parts: ...and a part two components deep that a fixed size is given for a fill keeps it too', /inline-size: 1.5rem/.test(deep) && /flex: none/.test(deep), deep); }
   const byProp = row({ 'item/label': { kind: 'text', parent: 'item', order: 0, content: 'B' } }, { big: { type: 'boolean', default: false, figma: 'Big' } }, [{ when: { big: true }, set: { 'item/label.content': 'C' } }]);
   { const a = find(await run(byProp), (x) => x.attrs['data-part'] === 'label').textContent, b = find(await run(byProp, { big: true }), (x) => x.attrs['data-part'] === 'label').textContent;
     ok('parts: what they carry follows this component\'s own props, as each variant draws it', a === 'B' && b === 'C', `${a} ${b}`); }
