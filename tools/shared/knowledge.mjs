@@ -91,6 +91,9 @@ const COMPONENTS = [
   [/^(fileupload|fileuploader|fileinput|filetrigger|dropzone|droparea)s?$/, 'file-upload'],
   [/^(listbox|listboxes)$/, 'listbox'], [/^meter$/, 'meter'], [/^toolbars?$/, 'toolbar'], [/^carousels?$/, 'carousel'],
   // feed alone is a data feed or an RSS feed; splitter alone, a string splitter; meters, a unit
+  // menu alone is an action menu here: a site's navigation menu also reads the menus pattern, which the menu page names as its boundary
+  [/^(menu|actionmenu|dropdownmenu|contextmenu|overflowmenu|menubutton|menuitem)s?$/, 'menu'], [/^(table|datatable)s?$/, 'table'],
+  [/^(pagination|pager|paginator)s?$/, 'pagination'], [/^treegrids?$/, 'treegrid'],
   [/^(activityfeed|newsfeed)s?$/, 'feed'], [/^(windowsplitter|resizehandle)s?$/, 'window-splitter'],
 ];
 

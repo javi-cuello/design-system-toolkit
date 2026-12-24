@@ -38,9 +38,9 @@ ok('a path\'s words name its component page before its pattern: a tooltip, a but
   p('src/components/Tooltip.tsx')[0] === 'tooltip.md' && p('src/components/Tooltip.tsx').includes('dialogs.md')
   && p('src/ui/icon-button.scss')[0] === 'button.md' && p('src/SegmentedControl.vue').includes('segmented-control.md')
   && !p('src/table.tsx').some((x) => x === 'tabs.md')
-  && !['src/OrderDetails.tsx', 'src/ActionSheet.tsx', 'src/ThemeToggle.tsx', 'src/utils/dateRange.ts', 'src/thousandsSeparator.js', 'src/key-value-store.ts', 'src/TableHeader.tsx', 'src/health.ts'].some((f) => pagesFor(f).some((x) => x.includes('/components/')))
+  && !['src/OrderDetails.tsx', 'src/ActionSheet.tsx', 'src/ThemeToggle.tsx', 'src/utils/dateRange.ts', 'src/thousandsSeparator.js', 'src/key-value-store.ts', 'src/health.ts'].some((f) => pagesFor(f).some((x) => x.includes('/components/')))
   && p('src/DateRangePicker.tsx')[0] === 'date-range-picker.md');
-const comps = 'src/button-link-tabs-breadcrumbs-dialog-drawer-popover-tooltip-accordion-checkbox-radio-switch-select-combobox-segmented-slider-toast-alert-badge-chip-input-textarea-searchbox-label-feedback-message-progress-spinner-card-file-upload-action-list-number-input-tree-view-avatar-datepicker-timepicker-date-range-picker-descriptionlist-divider-codesnippet-statusindicator-siteheader-inlineedit-listbox-meter-toolbar-carousel-activity-feed-window-splitter.tsx';
+const comps = 'src/button-link-tabs-breadcrumbs-dialog-drawer-popover-tooltip-accordion-checkbox-radio-switch-select-combobox-segmented-slider-toast-alert-badge-chip-input-textarea-searchbox-label-feedback-message-progress-spinner-card-file-upload-action-list-number-input-tree-view-avatar-datepicker-timepicker-date-range-picker-descriptionlist-divider-codesnippet-statusindicator-siteheader-inlineedit-listbox-meter-toolbar-carousel-activity-feed-window-splitter-menu-table-pagination-treegrid.tsx';
 ok('every component page has a word that names it, and every one named exists',
   pagesFor(comps).filter((x) => x.includes('/components/')).length === fs.readdirSync(path.join(TK, 'knowledge/ui/components')).filter((f) => f.endsWith('.md') && f !== 'README.md').length
   && pagesFor(comps).every((x) => fs.existsSync(path.join(TK, x))));
@@ -51,6 +51,9 @@ ok('a two-word component name is read joined: TextArea, FieldError, ProgressBar,
 ok('the new pages: a resize handle is a window splitter, a unit of meters is no meter',
   p('src/PanelResizeHandle.tsx')[0] === 'window-splitter.md' && p('src/Meter.tsx')[0] === 'meter.md'
   && !['src/units/meters.ts', 'src/parameters.ts', 'src/data/feed.ts', 'src/string-splitter.ts'].some((f) => pagesFor(f).some((x) => /meter|feed|window-splitter/.test(x))));
+ok('the pages of 2026-12-24: an action menu, a table header, a pager and a treegrid name their component first',
+  p('src/ActionMenu.tsx')[0] === 'menu.md' && p('src/TableHeader.tsx')[0] === 'table.md' && !p('src/TableHeader.tsx').includes('header.md')
+  && p('src/Pager.vue')[0] === 'pagination.md' && p('src/TreeGrid.tsx')[0] === 'treegrid.md' && !p('src/TreeGrid.tsx').includes('tree-view.md'));
 ok('…and a word that names other things names no component: a data loader, a results page, a folder of inputs',
   !['src/data/loader.ts', 'src/pages/SearchResults.tsx', 'src/inputs/date-picker.tsx'].some((f) => pagesFor(f).some((x) => /spinner|search-input|text-input/.test(x))));
 // 2026-11-16: a Figma component's name finds its page, the whole name before its words, and none where no page names it.
