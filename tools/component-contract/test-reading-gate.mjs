@@ -841,8 +841,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   ok('…and passes where a Reading trailer names it, said', outMeant.status === 0 && /^outside: q\/rule: no longer the same, as the change says: the rule is drawn as a part now$/m.test(outMeant.stdout), said(outMeant));
   // (the step's ceiling bounds it: a step begun 29 minutes ago leaves less than a minute past the margin, so each outside
   // library is a skip said, never the step killed at its ceiling; 2026-12-18, a carbon land's gate killed at 30 min)
-  const ceilingLate = og({ TOOLKIT_STEP_STARTED: String(Date.now() / 1000 - 29 * 60), TOOLKIT_CHECK_STEP_CEILING_MS: '1800000' });
+  const owedWords = path.join(R, 'owed-outside');
+  const ceilingLate = og({ TOOLKIT_STEP_STARTED: String(Date.now() / 1000 - 29 * 60), TOOLKIT_CHECK_STEP_CEILING_MS: '1800000', TOOLKIT_OWED_FILE: owedWords });
   ok('an outside library the step\'s ceiling leaves too little time for is a skip said, never read', ceilingLate.status === 77 && /^skip: outside: q: too little of the step's ceiling is left to read it/m.test(ceilingLate.stdout) && !/^outside: q: panel/m.test(ceilingLate.stdout), said(ceilingLate));
+  const owes = fs.existsSync(owedWords) ? fs.readFileSync(owedWords, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
+  ok('…and is said to the land as owed, from the base it was not judged from', owes.some((w) => w.library === 'q' && w.slow === true && w.base === git('merge-base', 'HEAD', 'main').stdout.trim()), JSON.stringify(owes));
   // (two libraries read at once, each in its own copy, each said; and one whose held-out set cannot be read is a skip)
   fs.cpSync(path.join(pub, 'q'), path.join(pub, 'r'), { recursive: true });
   const two = og();
@@ -1093,6 +1096,23 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   // (the gate's own line says it read again: a reading stopped before its process logged a start leaves none here)
   const sides = fs.existsSync(starts) ? fs.readFileSync(starts, 'utf8').trim().split('\n') : [];
   ok('…its project\'s other side is never read: the base, read first and stopped, is the only reading started, twice (read again once)', sides.length <= 2 && sides.every((s) => /\/base$/.test(s)) && slow.stdout.match(/: read again, once, alone,/g)?.length === 1 && new RegExp(`^skip: ${aliasOf('p')}: the base .*: its self reading took over 1 s and was stopped`, 'm').test(slow.stdout), `${sides.join(', ')}\n${said(slow)}`);
+
+  { // (report 7c078734: a project not read for want of time passed a land with a line said, and nothing ever judged that change)
+    const words = path.join(R, 'owed'), wordsOf = () => { let t = ''; try { t = fs.readFileSync(words, 'utf8'); } catch { /* none said */ } fs.rmSync(words, { force: true }); return t.split('\n').filter(Boolean).map((l) => JSON.parse(l)); };
+    const p = aliasOf('p'), record = path.join(repo, '.git', 'land-queue', '.owed.json'), at = (rev) => git('rev-parse', rev).stdout.trim(), from = git('merge-base', 'HEAD', 'main').stdout.trim(), was = at('main');
+    const passed = gate({ SLOW: path.join(R, 'late-owed'), TOOLKIT_READING_GATE_TIMEOUT_S: '1', TOOLKIT_READING_GATE_GRACE_MS: '300', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-owed'), TOOLKIT_OWED_FILE: words }), one = wordsOf();
+    ok('a project whose reading ran out of time is said to the land as owed, from that base', passed.status === 77 && one.length === 1 && one[0].library === p && one[0].slow === true && one[0].base === from, said(passed) + JSON.stringify(one));
+    gate({ ...miss, TOOLKIT_OWED_FILE: words });
+    ok('…while one with a component the base gave no count is judged, and owes nothing', wordsOf().every((w) => !w.slow));
+    // (that change landed, unjudged; the next one moves no reader)
+    fs.mkdirSync(path.dirname(record), { recursive: true });
+    fs.writeFileSync(record, JSON.stringify([{ check: one[0].check, library: p, base: from }]));
+    git('branch', '-f', 'main', 'work'); git('checkout', '-q', '-b', 'owed'); git('commit', '-q', '--allow-empty', '-m', 'moves no reader');
+    const next = gate({ TOOLKIT_OWED_FILE: words }), two = wordsOf();
+    ok('the next land judges an owed project from the base it is owed from, the unjudged change and its trailer in range', next.status === 0 && new RegExp(`^owed: ${p}: .*judged from ${from.slice(0, 9)}`, 'm').test(next.stdout) && /self predicted cell: 0 → 1, as the change says: another branch's reason/.test(next.stdout), said(next));
+    ok('…and says it judged from there', two.length === 1 && two[0].slow === false && two[0].base === from, JSON.stringify(two));
+    fs.rmSync(record); git('checkout', '-q', 'work'); git('branch', '-f', 'main', was); git('branch', '-q', '-D', 'owed');
+  }
 
   // (S0 F6: the browser leg, read through Chrome, held as the self and second legs are, but only where its own code moved
   // (BROWSER_READER: from-code.mjs's closure, not eval.mjs). The reader back to reading each as accepted, a project that

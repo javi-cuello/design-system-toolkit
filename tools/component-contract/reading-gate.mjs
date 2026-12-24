@@ -65,6 +65,7 @@ import { lockDir, slots } from '../shared/lock.mjs';
 import { stepLeftMs } from '../toolkit-check/ceiling.mjs';
 import { MEASURES, legShare } from '../shared/status.mjs';
 import { COMPONENTS as PAGES, blockIn } from '../shared/kb-facts.mjs';
+import { noteOwed, owedBases, owedOf } from '../shared/owed.mjs';
 
 const req = createRequire(import.meta.url);
 const { aliasOf, maskHeld } = req('../shared/privacy.cjs');
@@ -700,7 +701,7 @@ async function judgeProject({ root, label, name, acc, excused, browserMoved, hel
     // as a project step red on main too is (project-red.mjs). The project's own check keeps it in front of its session.
     // 2026-12-11: one project's stale contract refused every land that moved the browser read)
     if (b && b.error && b.broke) return { lines: [...lines, `warn: ${name}: the base (${base.slice(0, 9)}) cannot read it, the project's own and the same on main, not this change's: ${b.error.replace(/\.$/, '')}: fix it in the project, from its own session (a stale contract: node tools/component-contract/write.cjs), then its readings are judged again`], baseBroke: true };
-    if (b && b.error && !b.unread) return { lines: [...lines, `skip: ${name}: the base (${base.slice(0, 9)}): ${b.error}`], skipped: true, again: untried('base') && b.again, browserSkip: acc.legs.includes('browser') };
+    if (b && b.error && !b.unread) return { lines: [...lines, `skip: ${name}: the base (${base.slice(0, 9)}): ${b.error}`], skipped: true, slow: b.again === 'slow', again: untried('base') && b.again, browserSkip: acc.legs.includes('browser') };
     if (b && b.counts) { keepLegs(readKeys, b, acc, baseRead); baseSide = mergeLegs([...Object.values(baseKept), ...baseRead.map((leg) => legOfSide(b, acc, leg))]); }
     const was = baseSide && baseSide.counts;
     // (where the time went, each side's legs: what a slow land is read from)
@@ -722,7 +723,7 @@ async function judgeProject({ root, label, name, acc, excused, browserMoved, hel
       const all = untried('head') ? [] : await whose(unmeasured({}, acc.accepted).filter((g) => lostBy(now, g.key, g.component))), own = all.some((g) => !g.because), fair = own && (!slow || (now.whole && alone)), alike = fair && !!now.rederive && !(await baseRederives());
       if (fair && !alike) return { lines: [...lines, `${name}: this change's reading: ${now.error}, read again${alone ? ' alone' : ''}, while the base's ${slow ? 'ended within its limit: a hang of this change\'s' : 'did not fail so: this change\'s'}`], failed: true };
       const because = alike ? "the base's own re-derive was stopped or failed too" : now.rederive ? NOT_COMPARED : own ? 'not stopped alone with its whole limit used' : all[0]?.because;
-      return { lines: [...lines, `skip: ${name}: this change's reading: ${now.error}${because ? ` (${because})` : ''}`], skipped: true, again: untried('head') && now.again, browserSkip: acc.legs.includes('browser') };
+      return { lines: [...lines, `skip: ${name}: this change's reading: ${now.error}${because ? ` (${because})` : ''}`], skipped: true, slow, again: untried('head') && now.again, browserSkip: acc.legs.includes('browser') };
     }
     if (now.error) return { lines: [...lines, `${name}: this change's reading failed: ${now.error}`], failed: true };
     // (an accepted component lost to a coded fault on either side, a browser gone half-way: the project read again once,
@@ -1132,7 +1133,7 @@ export async function judgeFalls(name, last, now, { excused = new Map(), heldExc
   // red the change may not own; the skip line says what fell, the one line bin/check prints of a skip. One that could not be
   // read at all stays red, said as held to the ledger alone;
   // so does a fall in a set read whole beside one that was not)
-  const untold = (f, no) => ({ ...f, failed: false, skipped: true, lines: [`skip: outside: ${name}: not read whole, and not on the base (${no}): not told from main's own moves, no longer the same: ${f.open.join(', ')}`, ...f.lines] });
+  const untold = (f, no) => ({ ...f, failed: false, skipped: true, slow: b.slow, lines: [`skip: outside: ${name}: not read whole, and not on the base (${no}): not told from main's own moves, no longer the same: ${f.open.join(', ')}`, ...f.lines] });
   if (why && r.failed && !r.broken && !r.whole) return untold(r, why);
   if (why) return { ...r, lines: [`outside: ${name}: not read on the base too (${why}): held to the ledger's line alone`, ...r.lines] };
   const f = outsideFalls(name, last, now, excused, heldExcused, b.now);
@@ -1142,7 +1143,8 @@ export async function judgeFalls(name, last, now, { excused = new Map(), heldExc
    this change's eval.mjs, all at once (round-trip's ruling, 2026-12-18: the land's wall time is the slowest library's,
    beside the private readings, never after them); its base lines are the copy's own ledger's, so the live checkout's
    state never enters. Each line masked (maskHeld), a failure of any step a skip; lines said library by library.
-   { lines, failed, skipped (count), judged } */
+   `takes`: whether a library, by its name, is this pass's. { lines, failed, skipped (count), judged, words: each
+   library read (`read`) or out of time (`slow`) } */
 /* The base's tools, standards and knowledge (where the base has it) taken out of `repo` at `base` into `to`, through one
    archive → the tools folder. A reader reads the knowledge pages (knowledge/ui/components): without them an outside
    library's base read broke on ENOENT and fell back to its ledger line, a fall already on the base refused as the
@@ -1172,7 +1174,7 @@ export function sideCodes(repo, base, codeOf = { head: () => codeKey(repo, codeF
   const head = tried(codeOf.head), at = tried(codeOf.base), data = tried(() => dataKeys(repo, base, { ...head, ...at }));
   return { head: head && data && { ...head, ...data.head }, base: at && data && { ...at, ...data.base } };
 }
-export async function judgeOutside({ repo = TOOLKIT, base, work, excusedOf = () => new Map(), heldExcused = new Map(), baseTools = null } = {}) {
+export async function judgeOutside({ repo = TOOLKIT, base, work, excusedOf = () => new Map(), heldExcused = new Map(), baseTools = null, takes = () => true } = {}) {
   const { head: headCode, base: baseCode } = sideCodes(repo, base);
   const headStill = () => sameKey(sideCodes(repo, base).head, headCode);
   const projects = req('../snapshot/projects.cjs');
@@ -1181,22 +1183,23 @@ export async function judgeOutside({ repo = TOOLKIT, base, work, excusedOf = () 
   const jobs = [], until = Date.now() + Math.min(OUTSIDE_TIMEOUT() * 1000, stepLeftMs());
   for (const root of registeredRoots().filter((r) => fs.existsSync(r) && publicRoot(r))) {
     let homes;
-    try { homes = underRoot(root, () => projects.homes()).filter((h) => fs.existsSync(roundsFile(h.home))); } catch (e) { jobs.push(Promise.resolve({ lines: [`skip: outside: ${path.basename(root)}: its libraries could not be listed (${sentence(e.message)})`], skipped: 1 })); continue; }
+    try { homes = underRoot(root, () => projects.homes()).filter((h) => takes(h.name) && fs.existsSync(roundsFile(h.home))); } catch (e) { jobs.push(Promise.resolve({ lines: [`skip: outside: ${path.basename(root)}: its libraries could not be listed (${sentence(e.message)})`], skipped: 1 })); continue; }
     for (const h of homes) jobs.push(judgeLibrary({ root, h, base, work, onBase, excusedOf, heldExcused, until, baseTools, headCode, headStill, baseCode }));
   }
   let failed = false, skipped = 0, judged = 0;
-  for (const r of await Promise.all(jobs)) { lines.push(...r.lines); if (r.failed) failed = true; skipped += r.skipped || 0; judged += r.judged || 0; }
-  return { lines, failed, skipped, judged };
+  const words = [];
+  for (const r of await Promise.all(jobs)) { if (r.library && (r.slow || r.read)) words.push({ library: r.library, slow: !!r.slow }); lines.push(...r.lines); if (r.failed) failed = true; skipped += r.skipped || 0; judged += r.judged || 0; }
+  return { lines, failed, skipped, judged, words };
 }
 /* A cut reading's lines, each set's: `cut` (its budget, or that it stopped itself, `stopped`) and `broke` on it, and a set the round wrote no line for one that
    holds nothing read, so a component that broke is still said and red, the rest not judged (outsideFalls). Pure. */
 export const cutLines = (now, cut, broke, stopped = false) => Object.fromEntries(['panel', 'held-out'].map((set) => [set, { sameSet: [], ...now[set], cut, broke, ...(stopped && { stopped }) }]));
 /* A base's own reading taken only with a minute of the step's ceiling (`until`) left; a kept one never asks (readKept). */
-export const inTime = (until, read) => async () => (until - Date.now() < 60000 ? { error: 'too little of the step\'s ceiling is left' } : read());
+export const inTime = (until, read) => async () => (until - Date.now() < 60000 ? { error: 'too little of the step\'s ceiling is left', slow: true } : read());
 /* Waits for `p`, `ms` at the most. */
 export const waited = (p, ms) => { let t; return Promise.race([p, new Promise((r) => { t = setTimeout(r, Math.max(0, ms)); })]).finally(() => clearTimeout(t)); };
 /* One copy of an outside library read by `evalFile` (this change's, or the base's): its new self lines per set
-   ({ now }), or { error } to say. `whole`: the base's reading, never cut: one that died, was stopped or stopped itself
+   ({ now }), or { error } to say, `slow` where its time ran out. `whole`: the base's reading, never cut: one that died, was stopped or stopped itself
    is an error, since a component missing from its line would excuse the change's fall. A component it says it could not
    read is `broke` on its lines, held to the ledger, and the rest is judged against it (report ef3d2f06). `lost`: those of
    them lost to a coded fault, each with why; `again`: the kind of fault to read once more for (readAgain), a code or
@@ -1208,17 +1211,18 @@ export async function readOutside(evalFile, root, label, ledger, { left, budget,
   // (the leg stopped for its time: the round is still taken, in the time kept for it, over what was read, eval noting each
   // reading as it is taken; its lines are `cut`, so outsideFalls judges the components read and says the rest. The base's
   // reading is whole or none. Report 08cc3b82: 29 minutes' reading thrown away for one component)
-  let read = true, cut = false, broke = [], lost = {}, stopped = false, again = null;
+  let read = true, cut = false, broke = [], lost = {}, stopped = false, again = null, slow = false;
   const leg = [`--${OUTSIDE_LEG}`, '--panel', '--held-out', '--jobs', String(JOBS())];
   for (const args of [leg, ['--panel', '--held-out', '--diff', '--round']]) {
     const r = await run([evalFile, '--project', label, ...args], { env, timeout: args === leg && !whole ? Math.max(1, left() - Math.min(ROUND_RESERVE_MS, left() / 5)) : left() });
+    slow ||= r.over;
     if (args === leg) { const said = r.over ? r.before : r.stdout; const n = notReadIn(said); lost = n.lost; broke = [...n.broke, ...Object.keys(lost)]; again = unopened(Object.values(lost)[0]); stopped = stoppedItself(said); if (stopped) cut = 'reading, which stopped itself after three failures in a row'; }
     if (r.over && args === leg && !whole) { read = false; cut ||= budget; continue; }
     // (why a step died: one stopped or killed says it by its name, since the last line it printed is not the reason)
     const step = args === leg ? 'its leg' : 'its round', why = r.over ? `${step} was stopped at its ${budget}` : r.status == null ? `${step} was killed${r.stderr.trim() ? `: ${sentence(r.stderr)}` : ''}` : sentence(r.stderr || r.stdout);
     // (the leg or its round dying, however the leg ended: what broke on the leg is said, never dropped with it)
     if (!whole && broke.length && (r.over || r.status == null || r.status >= 2)) { read = false; cut = `${cut || 'reading'}, which broke: ${why}`; break; }
-    if (r.over) return { error: `its reading took over its ${budget} (its own ${OUTSIDE_TIMEOUT()} s, or what the step's ceiling left) and was stopped` };
+    if (r.over) return { error: `its reading took over its ${budget} (its own ${OUTSIDE_TIMEOUT()} s, or what the step's ceiling left) and was stopped`, slow };
     if (r.status == null || r.status >= 2) return { error: `eval ${args.join(' ')} broke: ${why}`, again: unopened(r.stderr) || (r.status == null ? 'killed' : 'broke') };
     if (whole && r.status !== 0 && !(args === leg && broke.length && !stopped)) return { error: `eval ${args.join(' ')} exited ${r.status}: ${sentence(r.stderr || r.stdout)}`, again };
     if (r.status !== 0) read = false;
@@ -1227,7 +1231,7 @@ export async function readOutside(evalFile, root, label, ledger, { left, budget,
   if (whole) return { now: Object.fromEntries(Object.entries(now).map(([set, l]) => [set, { ...l, broke }])), whole: read, lost: { [OUTSIDE_LEG]: lost }, again };
   // (a round that lived and wrote a set no line, nothing in it read: what broke is said there too, never a bare skip)
   const said = cut || !broke.length ? null : cutLines({}, 'reading, which broke', broke);
-  return { now: cut ? cutLines(now, cut, broke, stopped) : { ...said, ...now }, whole: read, stopped, broke, lost: { [OUTSIDE_LEG]: lost }, again };
+  return { now: cut ? cutLines(now, cut, broke, stopped) : { ...said, ...now }, whole: read, stopped, broke, lost: { [OUTSIDE_LEG]: lost }, again, slow };
 }
 /* An outside library's reading, taken once more where a fault to read again for ended it or lost it a component, if the
    step has the time (`before`: the first, notOwn); the first stands where there was none for a second. */
@@ -1247,24 +1251,24 @@ async function judgeLibrary({ root, h, base, work, onBase, excusedOf, heldExcuse
   const T = req('../shared/trial.cjs'), evalFile = path.join(HERE, 'eval.mjs');
   // (the copies are made one after another, synchronously: yield first, so the private readings start before them)
   await null;
-  const t = Date.now(), into = path.join(work, 'outside', sha(`${root}\0${h.name}`).slice(0, 12)), lines = [], out = { lines, failed: false, skipped: 0, judged: 0 };
+  const t = Date.now(), into = path.join(work, 'outside', sha(`${root}\0${h.name}`).slice(0, 12)), lines = [], out = { library: h.name, lines, failed: false, skipped: 0, judged: 0 };
   // (every line masked by the held-out set, the live one's and the copy's, which may be the default branch's tip: one
   // that cannot be read is a skip, said with no name)
   let held;
   try { held = underRoot(root, () => readHeldOut(h.home)) || []; } catch { lines.push(`skip: outside: ${h.name}: its held-out set cannot be read: not judged`); out.skipped = 1; return out; }
   const say = (l) => lines.push(maskHeld(l, held));
-  const skip = (why) => { say(`skip: outside: ${h.name}: ${why}`); out.skipped = 1; return out; };
+  const skip = (why, slow = false) => { say(`skip: outside: ${h.name}: ${why}`); out.skipped = 1; out.slow = slow; return out; };
   try {
     const c = underRoot(root, () => T.copy(h.name, { into, judged: true }));
     try { held = [...new Set([...held, ...(underRoot(c.root, () => readHeldOut(c.at(h.home))) || [])])]; } catch { return skip('its copy\'s held-out set cannot be read: not judged'); }
     const ledger = roundsFile(c.at(h.home));
     if (!fs.existsSync(ledger)) return skip('its copy holds no rounds ledger: not judged');
     const text = fs.readFileSync(ledger, 'utf8'), last = lastBySet(text, { onBase });
-    if (!last.panel && !last['held-out']) { say(`outside: ${h.name}: no whole ${OUTSIDE_LEG} round on the base in its ledger: nothing to hold it to`); return out; }
+    if (!last.panel && !last['held-out']) { say(`outside: ${h.name}: no whole ${OUTSIDE_LEG} round on the base in its ledger: nothing to hold it to`); out.read = true; return out; }
     const left = () => Math.max(1, until - Date.now()), budget = `${Math.round((until - t) / 1000)} s`;
-    if (until - Date.now() < 60000) return skip(`too little of the step's ceiling is left to read it (${budget}): not judged`);
+    if (until - Date.now() < 60000) return skip(`too little of the step's ceiling is left to read it (${budget}): not judged`, true);
     const d = await rederiveCopy(c.root, h.name, base, { timeout: left });
-    if (d.error) return skip(`its copy could not be re-derived as the land will: ${d.error}${d.again === 'slow' ? ` (${NOT_COMPARED})` : ''}`);
+    if (d.error) return skip(`its copy could not be re-derived as the land will: ${d.error}${d.again === 'slow' ? ` (${NOT_COMPARED})` : ''}`, d.again === 'slow');
     if (d.folders.length) { const hs = new Set(held), n = d.folders.filter((f) => hs.has(f)).length; say(`outside: ${h.name}: re-derived on its copy: ${[...d.folders.filter((f) => !hs.has(f)), ...(n ? [`${n} held-out`] : [])].join(', ')}`); }
     // (kept by every input, byte for byte: outsideParts; a miss reads in full)
     const keyOf = (side, code, copy) => outsideParts({ side, label: h.name, code, copy, last, held });
@@ -1281,7 +1285,7 @@ async function judgeLibrary({ root, h, base, work, onBase, excusedOf, heldExcuse
         const tools = await baseTools(), cb = underRoot(root, () => T.copy(h.name, { into: intoBase, judged: true }));
         if (d.folders.length) {
           const w = await baseRederive(tools, cb.root, h.name, d.folders, left());
-          if (w.over || w.status !== 0) return { error: `the base's write.cjs did not re-derive its copy (${w.over ? 'stopped for its time' : sentence(w.stderr || w.stdout)})` };
+          if (w.over || w.status !== 0) return { error: `the base's write.cjs did not re-derive its copy (${w.over ? 'stopped for its time' : sentence(w.stderr || w.stdout)})`, slow: w.over };
         }
         // (a kept reading asks no time of its own; its key is the copy re-derived above, which takes what is left)
         const read = () => readAgain(until, inTime(until, () => readOutside(path.join(tools, 'component-contract', 'eval.mjs'), cb.root, h.name, roundsFile(cb.at(h.home)), { left, budget, whole: true })));
@@ -1296,7 +1300,7 @@ async function judgeLibrary({ root, h, base, work, onBase, excusedOf, heldExcuse
     let once = null; const base_ = readBase && ((fresh) => (once ||= readBase(fresh === true).catch((e) => ({ error: sentence(e.message) }))));
     const comps = [last.panel, last['held-out']].flatMap((l) => (l ? l.sameSet : [])), unheld = lostSides(head, null, comps);
     const { gone, mine } = base_ && unheld.gone.some(([, , because]) => because === BASE_UNREAD) ? lostSides(head, await base_(true), comps) : unheld;
-    if (head.error && !mine.length) return skip(`${head.error}${head.again && gone.length ? ` (${gone[0][2]})` : ''}`);
+    if (head.error && !mine.length) return skip(`${head.error}${head.again && gone.length ? ` (${gone[0][2]})` : ''}`, head.slow);
     if (head.error) { say(`outside: ${h.name}: this change's reading died, and what it lost on both its tries the base's read, so this change's: ${head.error}`); out.failed = true; return out; }
     const names = (cs) => cs.map(([c]) => c).join(', '), lostOf = new Set(gone.map(([c]) => c));
     const said = [...Map.groupBy(gone, ([, , because]) => because)].map(([because, cs]) => `not judged, lost in this change's reading, ${because}: ${names(cs)} (${sentence(cs[0][1])})`);
@@ -1307,7 +1311,7 @@ async function judgeLibrary({ root, h, base, work, onBase, excusedOf, heldExcuse
     const r = await judgeFalls(h.name, without(last, (l) => ({ ...l, sameSet: l.sameSet.filter((c) => !lostOf.has(c)) })), without(head.now, (l) => ({ ...l, lost: true })), { excused: excusedOf(root), heldExcused, readBase: base_ });
     for (const l of r.lines) say(l);
     say(`outside: ${h.name}: read in ${((Date.now() - t) / 1000).toFixed(0)}s`);
-    out.failed = r.failed;
+    out.failed = r.failed; out.read = true; out.slow = !!(r.skipped && (head.slow || r.slow));
     if (r.skipped || gone.length) out.skipped = 1; else out.judged = 1;
     return out;
   } catch (e) { return skip(`it could not be copied or read (${sentence(e.message)})`); } finally { fs.rmSync(into, { recursive: true, force: true }); }
@@ -1318,17 +1322,31 @@ async function judgeLibrary({ root, h, base, work, onBase, excusedOf, heldExcuse
    two sides (the base's, this change's) each one reading, one reading at a time: a reading runs JOBS components at
    once, a lock slot's four cores, and two side by side were slower than one after the other (2026-12-03, base cached,
    read cache warm, load ~10: 200 s and 186 s against 161 s and 149 s). TOOLKIT_READING_GATE_PARALLEL sets it, at most
-   the lock's slots (lock.mjs slots()). */
+   the lock's slots (lock.mjs slots()). A library a land before had no time to judge is judged from the base it is owed
+   from (shared/owed.mjs), first, while the step's time is whole; then every other from this change's. */
+const READING = 'the reading gate';
 export const PARALLEL = () => Math.min(slots(), Number(process.env.TOOLKIT_READING_GATE_PARALLEL) || 1);
 export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say = console.log } = {}) {
-  const projects = req('../snapshot/projects.cjs');
   const base = baseOf(repo, mains);
   if (!base) { say('skip: no base to measure this change from (no origin/main or main)'); return 77; }
+  const { bases, lost } = owedBases(repo, READING), codes = [], owed = [...bases.values()].flat();
+  for (const o of lost) say(`owed: ${o.library}: from ${o.base.slice(0, 9)}, a commit this history does not hold: judged from this change's base`);
+  for (const [from, names] of bases) {
+    say(`owed: ${names.join(', ')}: a land before had no time to judge it: judged from ${from.slice(0, 9)}, so a reading that land moved shows here too`);
+    codes.push(await judgeFrom(from, { repo, say, takes: (name) => names.includes(name) }));
+  }
+  codes.push(await judgeFrom(base, { repo, say, takes: (name) => !owed.includes(name), owed }));
+  return codes.includes(1) ? 1 : codes.includes(77) ? 77 : 0;
+}
+/* The gate from one base over the libraries it `takes`, by the name each is said by; its exit code. `owed`: those the
+   passes before it took. */
+async function judgeFrom(base, { repo, say, takes, owed = null }) {
+  const projects = req('../snapshot/projects.cjs');
   const { head, moved: readerMoved } = readerSides(repo, base);
   // (a change to the gate's own code (its closure, less the Figma bridge READER also leaves out) runs it once though no reading can move: 80ce81c6 landed an outside read that had
   // never run inside a land, and its first real run killed the next land's step at the ceiling, round-trip 2026-12-18)
   const own = codeKey(repo, codeFiles(HERE, { entries: ['reading-gate.mjs'], skip: ['../shared/status.mjs', '../figma-audit/services.mjs', '../figma-audit/probe.mjs'], also: READER.also })), ownMoved = !sameKey(own, keyAt(repo, base, Object.keys(own)));
-  if (!ownMoved && !readerMoved) { say(`the self legs' code is its base's (${base.slice(0, 9)}): no reading can move`); return 0; }
+  if (!ownMoved && !readerMoved) { say(`the self legs' code is its base's (${base.slice(0, 9)}): no reading can move`); for (const o of owedOf(repo).filter((x) => x.check === READING && takes(x.library))) noteOwed(READING, o.library, base, false); return 0; }
   if (!readerMoved) say(`the gate's own code moved since its base (${base.slice(0, 9)}): run once, though no reading can move`);
   // (the browser leg only where its own code moved)
   const browserHead = codeKey(repo, codeFiles(HERE, BROWSER_READER)), browserMoved = !sameKey(browserHead, keyAt(repo, base, Object.keys(browserHead)));
@@ -1346,9 +1364,9 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
     if (!fs.existsSync(root)) { say(`skip: ${root} (registered in round-trip-roots) is not there`); skippedAny = true; skippedProjects++; continue; }
     underRoot(root, () => {
       // (an archived project, snapshot-standard 18, is no longer designed or built: what it accepted is owed nothing, said)
-      const all = projects.homes(), shelved = all.filter((h) => acceptedOf(h.home) && archivedHome(h.home));
+      const all = projects.homes(), shelved = all.filter((h) => acceptedOf(h.home) && takes(aliasOf(h.name)) && archivedHome(h.home));
       for (const h of shelved) say(`archived: ${aliasOf(h.name)}: its accepted readings are not judged`);
-      const labels = all.filter((h) => acceptedOf(h.home) && !shelved.includes(h)).map((h) => h.name);
+      const labels = all.filter((h) => acceptedOf(h.home) && takes(aliasOf(h.name)) && !shelved.includes(h)).map((h) => h.name);
       if (!labels.length) return;
       // (every project under a private root is named by its alias, readings accepted or not)
       const privateLabels = new Set(all.map((h) => h.name));
@@ -1401,12 +1419,13 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
       for (const r of e.refused) if (hs.some((h) => r.includes(` ${h.name}/`))) say(maskHeld(`refused: ${r}`, heldAll));
       return e.excused;
     })).get(root);
-    outside = judgeOutside({ repo, base, work, excusedOf, heldExcused: held.named, baseTools }).catch((e) => ({ lines: [`skip: outside: not judged (${sentence(e.message)})`], failed: false, skipped: 1, judged: 0 }));
+    outside = judgeOutside({ repo, base, work, excusedOf, heldExcused: held.named, baseTools, takes }).catch((e) => ({ lines: [`skip: outside: not judged (${sentence(e.message)})`], failed: false, skipped: 1, judged: 0, words: [] }));
     const limit = limiter(PARALLEL());
     const judge = (task, more) => judgeProject(task, { base, baseCode, headCode: head, baseTools, work, limit, heldExcused: held.named, ...more });
     const settle = (task, r) => {
       for (const l of r.lines) say(l);
       if (r.judged) judged++;
+      if (r.judged || r.slow) noteOwed(READING, task.name, base, !!r.slow);
       if (r.judged && !r.failed && !r.skipped) moved.push(task.name);
       if (r.failed) { if (r.layoutRed) layoutRed = true; else failed = true; }
       // (a project the base cannot read is warned, neither judged nor a skip: the project's own)
@@ -1434,6 +1453,7 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
       settle(task, r);
     }
     const o = await outside;
+    for (const w of o.words) noteOwed(READING, w.library, base, w.slow);
     if (o.lines.length > 1 || o.skipped) for (const l of o.lines) say(l);
     if (o.failed) failed = true;
     if (o.skipped) skippedAny = true;
@@ -1450,6 +1470,8 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
   if (browserUnjudged.length) { for (const n of browserUnjudged.sort()) say(`refused: ${n}: its browser readings were not judged (each skip said above) and this change moves the browser read's code: judge them (Chrome installed, every accepted component read at the base), then land`); return 1; }
   if (layoutRed) say('a layout this change cannot read: no Reading: trailer excuses it; fix what this change did to the layout read (projects.cjs, repo-config.cjs), or the project\'s routing it names');
   if (failed || layoutRed) { if (failed) say('a reading moved: for each change above that is meant, the commit that makes it says so in a trailer line "Reading: <library>/<component>[, …]: <why>", a private library named by its alias (p-…), an outside one by its label; an outside library\'s held-out falls by their count, "Reading-held-out: <library>: <n>: <why>"'); return 1; }
+  // (every library here owed, and judged in the passes before this one)
+  if (owed?.length && !tasks.length && !outsideJudged && !skippedAny) return 0;
   if (!judged && !outsideJudged) { say(`skip: no project with accepted self, second or browser readings could be judged here${warned ? ` (${warned} warned above: the base cannot read it)` : ''}`); return 77; }
   if (skippedAny) { say(`skip: not judged, each said above: ${[skippedProjects && `${skippedProjects} project(s) or root(s)`, unjudgedComponents && `${unjudgedComponents} component(s)`, outsideSkipped && `${outsideSkipped} outside librar${outsideSkipped === 1 ? 'y' : 'ies'}`].filter(Boolean).join(' and ')}; the rest as at the base`); return 77; }
   return 0;
