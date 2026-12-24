@@ -42,7 +42,12 @@
  *                                            principle's numbers is not 0, or an item a principle counts is worse than at the
  *                                            stage's start, or was not measured then or now
  *                                            (principlesReview; §D 0); a stage whose exit is
- *                                            already logged 0 is not asked again
+ *                                            already logged 0 is not asked again; after a logged 0 it names the checkout owed
+ *   bin/status --checkout <stage>[,<stage>] [--plan <file>]   what the stages' work left behind (phase-checkout.mjs): eight
+ *                                            lines, each clean, left by name, carried to a stage still to run, or "not read".
+ *                                            Clean, with each stage's exit logged 0, it is recorded beside the exits
+ *                                            (stages.mjs logCheckout), and the stages that need them may open. Exit 0
+ *                                            clean, 1 something left or an exit not logged, 2 a line not read
  *
  * The plan is the session's (state-dir.mjs planPath, by CLAUDE_CODE_SESSION_ID) unless --plan names one. Projects are
  * the default projects root's, every registered root's (as --meets reads them), and TOOLKIT_PROJECTS_ROOT's too where it
@@ -56,7 +61,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { planPath } from '../claude-hooks/state-dir.mjs';
-import { CURRENT, currentStages, stageRows, exitCommand, logExit, planTitle, stageOrder, orderWarning, loggedExits, cellOf, stageText, noteCurrent, revalidationGaps } from '../claude-hooks/stages.mjs';
+import { CURRENT, currentStages, stageRows, exitCommand, logExit, logCheckout, stagesToRun, planTitle, stageOrder, orderWarning, loggedExits, cellOf, stageText, noteCurrent, revalidationGaps } from '../claude-hooks/stages.mjs';
 import { EXIT_ANSWER, principleList, principleAnswers, principleGaps, openStages, heldStage, NO_LIST } from '../claude-hooks/moves.mjs';
 import { listOf, counts, worse, against, oneStore } from '../toolkit-check/principles.mjs';
 import { importClosure } from './import-closure.mjs';
@@ -428,11 +433,12 @@ export function reviewOf(text, stage) {
   const all = [...String(text || '').matchAll(/^#+ +Principles review of (S\d+[a-z]?) at ([0-9a-f]{7,40}) \((\d{4}-\d{2}-\d{2})\)[ \t]*\n([\s\S]*?)(?=^#+ |(?![\s\S]))/gm)];
   return all.filter((m) => m[1] === stage).map(([, , at, date, body]) => ({ at, date, body })).sort((a, b) => a.date.localeCompare(b.date)).pop() || null;
 }
-/* When the last of this plan's other stages exited, each by its first logged 0 (one run again moves nothing), or ''. */
-function lastExit(text, plan, stage) {
+/* When the last of this plan's other stages exited, each by its first logged 0 (one run again moves nothing), or ''.
+   `but`: stages left out; `before`: an exit after it is not looked at. */
+function lastExit(text, plan, stage, { but = [stage], before = '' } = {}) {
   const first = new Map();
-  for (const e of loggedExits()) if (e.code === 0 && e.stage !== stage && !first.has(e.stage) && (path.resolve(String(e.plan || '')) === path.resolve(plan) || (e.title && e.title === planTitle(text)))) first.set(e.stage, e.at);
-  return [...first.values()].sort().pop() || '';
+  for (const e of loggedExits()) if (e.code === 0 && !but.includes(e.stage) && !first.has(e.stage) && (path.resolve(String(e.plan || '')) === path.resolve(plan) || (e.title && e.title === planTitle(text)))) first.set(e.stage, e.at);
+  return [...first.values()].filter((at) => !before || at < before).sort().pop() || '';
 }
 /* The commit a stage's work began from: main's at that last exit (lastExit), so what each exit compares starts where the one before it ended; with none logged,
    the commit before the day the plan's record says the stage became current. */
@@ -490,8 +496,9 @@ async function dueFor(ids, at = {}) {
   const { nameOf } = await import('./lock.mjs');
   const seen = new Map(); let unread = '', unrouted = '', name = '';
   for (const id of [...new Set(ids.filter(Boolean))]) {
-    name = nameOf(id) || name;
-    const d = due(id, { ...at, name: nameOf(id), fetch: !seen.size });
+    const its = nameOf(id, process.env.TOOLKIT_SESSIONS_DIR || undefined);
+    name = its || name;
+    const d = due(id, { ...at, name: its, fetch: !seen.size });
     for (const r of d.due) seen.set(r.id, r);
     unread ||= d.unread; unrouted ||= d.unrouted;
   }
@@ -533,8 +540,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     console.log(r.lines.join('\n'));
     process.exit(r.code);
   }
+  const quiet = a.includes('--exit') || a.includes('--checkout'); // (their own answer alone)
   // the train's line above the tables (train.mjs summaryLine): fronts ready, the last batch, the measure, a re-plan due
-  if (!a.includes('--exit') && !a.includes('--due')) { try { console.log((await import('./train.mjs')).summaryLine(TOOLKIT)); } catch (e) { console.log(`train: not read (${e.message.split('\n')[0]})`); } }
+  if (!quiet && !a.includes('--due')) { try { console.log((await import('./train.mjs')).summaryLine(TOOLKIT)); } catch (e) { console.log(`train: not read (${e.message.split('\n')[0]})`); } }
   const session = process.env.CLAUDE_CODE_SESSION_ID;
   // what this session still has to handle before its checkout (reports.mjs due): exit 1 while any
   if (a.includes('--due')) {
@@ -548,11 +556,38 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   }
   // a wait for the measuring lock past ten minutes, named with its holder (lock.mjs longWaits), plan or none: a read held
   // behind others is said while it waits, never found an hour later (2026-12-18)
-  if (!a.includes('--exit')) for (const l of (await import('./lock.mjs')).longWaits()) console.log(wrap(l));
+  if (!quiet) for (const l of (await import('./lock.mjs')).longWaits()) console.log(wrap(l));
   // (the last three days: what a check moved ahead of the queue would save)
-  if (!a.includes('--exit')) { const m = await import('./work-metrics.mjs'), now = Date.now() / 1000, l = m.redLine(m.redChecks(m.readHistory(m.historyFile(TOOLKIT)), now - 3 * 86400, now + 1)); if (l) console.log(wrap(l)); }
+  if (!quiet) { const m = await import('./work-metrics.mjs'), now = Date.now() / 1000, l = m.redLine(m.redChecks(m.readHistory(m.historyFile(TOOLKIT)), now - 3 * 86400, now + 1)); if (l) console.log(wrap(l)); }
   const file = opt('--plan') || (session ? planPath(session) : null);
   let text; try { text = fs.readFileSync(file, 'utf8'); } catch { console.error(`status: no plan to read (${file || 'no --plan and no CLAUDE_CODE_SESSION_ID'})`); process.exit(2); }
+  if (a.includes('--checkout')) {
+    const stages = (opt('--checkout') || '').split(',').filter(Boolean), all = stageOrder(text, file, undefined, () => null).stages, no = stages.filter((s) => !all.some((x) => x.id === s));
+    if (!stages.length || no.length) { console.error(`status: --checkout <stage>[,<stage>]: ${no.length ? `the plan's stage table has no row ${no.join(', ')}` : 'name a stage'}`); process.exit(2); }
+    const { read, judge, linesOf, trialFolder } = await import('./phase-checkout.mjs');
+    const mine = path.basename(file).match(/^toolkit-plan-([^.]+?)\.md$/)?.[1] || session;
+    if (!mine) { console.error('status: whose work it is cannot be told: the plan\'s file names no session, and there is no CLAUDE_CODE_SESSION_ID'); process.exit(2); }
+    const exited = loggedExits().filter((e) => e.code === 0 && stages.includes(e.stage) && (path.resolve(String(e.plan || '')) === path.resolve(file) || (e.title && e.title === planTitle(text))));
+    // each stage's work began at the exit before its own; closed together, the earliest of them
+    const began = stages.map((s) => lastExit(text, file, s, { but: stages, before: exited.find((e) => e.stage === s)?.at }) || (currentStages(text).includes(s) ? `${noteCurrent(file, s).since}T00:00:00` : ''));
+    const since = Math.min(...began.map((x) => Date.parse(x) || 0)), unlogged = stages.filter((s) => !all.find((x) => x.id === s).done);
+    const P = createRequire(import.meta.url)('../snapshot/projects.cjs'), { aliasOf } = createRequire(import.meta.url)('./privacy.cjs');
+    const { carried, dropped } = linesOf(text), tree = process.env.TOOLKIT_STATUS_WAIVERS_ROOT || TOOLKIT;
+    let r;
+    try {
+      r = judge(await read({ text, stages, session: mine, since, exitAt: unlogged.length ? '' : exited.map((e) => e.at).sort().pop() || '', tree, dropped, reviewOf,
+        // (a report held for one of these stages is due, whichever is asked first)
+        due: async () => { const got = []; for (const s of stages) got.push(await dueFor([mine], { stage: s, since })); return { due: [...new Map(got.flatMap((g) => g.due).map((x) => [x.id, x])).values()], unread: got.map((g) => g.unread).find(Boolean) || '', unrouted: got.map((g) => g.unrouted).find(Boolean) || '' }; },
+        roots: () => [...new Set([P.root(), ...P.registeredRoots()])].flatMap((root) => P.homes(root).map((h) => ({ ...h, root }))), shown: (n, root) => (P.publicRoot(root) ? n : aliasOf(n)), trial: process.env.TOOLKIT_STATUS_WAIVERS_ROOT ? path.join(P.root(), 'temp', 'trial') : trialFolder() }), { carried, toRun: stagesToRun(), closing: stages });
+    } catch (e) { console.error(`status: the checkout was not read, nothing recorded: ${e.message}`); process.exit(2); }
+    console.log(`${stages.join(', ')} checkout, work since ${since ? new Date(since).toISOString().slice(0, 16) : 'the start of its session'}\n${render(['Line', 'State'], r.rows.map(([l, state]) => [l, state]))}`);
+    // (under the table, whole: a name cut short to fit a cell cannot be acted on)
+    for (const [l, state, said] of r.rows) if (said[0] !== '–') console.log(`${l} (${state}):\n${said.map((x) => wrap(`- ${x}`)).join('\n')}`);
+    if (r.code) console.log(wrap('Settle each: land, remove, close or push it; or, for a later stage, a plan line "Carried: <kind> <name> to S<n>: <reason>"; a branch\'s commit not wanted, "Dropped: <commit>: <reason>".'));
+    if (unlogged.length) console.log(`${unlogged.join(', ')}: exit not logged: nothing recorded`);
+    else if (!r.code) { for (const s of stages) logCheckout({ stage: s, at: new Date().toISOString(), plan: path.resolve(file), title: planTitle(text) }); console.log(`${stages.join(', ')}: checked out, recorded`); }
+    process.exit(r.code || (unlogged.length ? 1 : 0));
+  }
   const stage = opt('--exit');
   if (a.includes('--exit')) {
     const row = stageRows(text).find((r) => r.id === stage), cmd = exitCommand(row);
@@ -593,6 +628,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (left.length) { console.error(`status: ${stage}'s exit passed, but ${left.length} waiver(s) still name "stage ${stage}": build each or move it to a later stage\n${left.slice(0, 20).map((l) => `  ${l}`).join('\n')}`); code = 1; }
     logExit({ stage, code, at: new Date().toISOString(), command: cmd, plan: path.resolve(file), title: planTitle(fs.readFileSync(file, 'utf8')), sweep });
     console.log(`status: ${stage} exit ${code} (${cmd}), logged`);
+    if (code === 0 && stageOrder(text, file).stages.find((s) => s.id === stage)?.owes) console.log(`status: ${stage} still owes its phase checkout, which the stages that need it wait for: bin/status --checkout ${stage} --plan ${path.resolve(file)}`);
     process.exit(code);
   }
   console.log(tables(text, undefined, undefined, { plan: path.resolve(file) }).out);

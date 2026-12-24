@@ -4,6 +4,8 @@ Cases for the standards themselves, not for any one skill (toolkit-standard §C 
 
 Three scripts live in this directory, all run from the repo root: `check-frontmatter.sh` (clause F), `check.sh` (skills, plugins, markdown shape and each standard's scope line, delegating clause F), and `scan-clause-d.py` (advisory: clause D needs a read). Rules, citations, histories and settings are `tools/toolkit-check/check-standards.mjs`'s, run by `bin/check`.
 
+**Walked: 2026-12-24, for toolkit-standard 2.134.0** — the phase checkout (S94): `node tools/shared/test-status.mjs` 167 passed (a branch, a report, a commit or a review point left is refused by name; carried to an open stage passes, to a finished one is refused; a line not read refuses). `node tools/claude-hooks/test-gates.mjs` 102 passed: the next stage waits for it, an older exit owes none.
+
 **Walked: 2026-12-24, for toolkit-standard 2.133.1** — the compaction window at 350k (S38): `node tools/claude-hooks/test-economy.mjs` 16 passed.
 
 **Walked: 2026-12-24, for code-standard 1.48.0** — rules 71 to 80: `node tools/css-lint/test-lint.mjs` feeds each gate a violation and the shape it allows; rule 81: `node tools/parity/test-pages.mjs` names a contrast fault only the dark scheme has, and `node tools/ui-check/test-axe.mjs` the same on a plain page; S45 added for the coverage list.

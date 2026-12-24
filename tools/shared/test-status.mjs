@@ -246,6 +246,7 @@ const pass = run('--exit', 'S0', '--sweep', '2 hacks, 1 loose end');
 fs.rmSync(path.join(state, 'reports.jsonl'));
 const logged = JSON.parse(fs.readFileSync(exits, 'utf8').trim().split('\n').pop());
 ok('an exit that passes: 0, logged with its command, plan and the plan\'s title', pass.status === 0 && logged.code === 0 && logged.command === 'true' && logged.plan === path.resolve(plan) && typeof logged.title === 'string' && logged.title === (fs.readFileSync(plan, 'utf8').match(/^# +(.+?)\s*$/m) || [])[1] && logged.sweep === '2 hacks, 1 loose end', pass.stderr);
+ok('a logged 0 stays 0 and names the checkout still owed', logged.checkout === 'owed' && /S0 exit 0 \(true\), logged\n.*S0 still owes its phase checkout.*bin\/status --checkout S0/.test(pass.stdout), pass.stdout);
 const fail = run('--exit', 'S1', '--sweep', 'none found');
 const last = JSON.parse(fs.readFileSync(exits, 'utf8').trim().split('\n').pop());
 ok('an exit that fails: its code, logged', fail.status === 3 && last.stage === 'S1' && last.code === 3 && last.command === 'exit 3');
@@ -606,6 +607,61 @@ const noPlan = spawnSync(process.execPath, [path.join(HERE, 'status.mjs')], { en
   ok('re-validation: written, the stage is no longer unvalidated', /current: S1\)/.test(show()) && !/unvalidated/.test(show()), show());
 }
 ok('no plan named and no session: refused', noPlan.status === 2 && /plan/.test(noPlan.stderr));
+
+// a phase checkout (--checkout): a small toolkit with a remote, a plan of session "0ddba110", S0 exited and S1 current
+{ const home = path.join(tmp, 'out'), M = path.join(home, 'main'), oState = path.join(home, 'state'), oRoot = path.join(home, 'projects'), sessions = path.join(home, 'sessions'), talks = path.join(home, 'talks', 'x');
+  for (const d of [M, oState, oRoot, sessions, talks]) fs.mkdirSync(d, { recursive: true });
+  const g = (dir, ...a) => { const r = spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' }); assert.equal(r.status, 0, `git ${a.join(' ')}: ${r.stderr}`); return r.stdout.trim(); };
+  g(M, 'init', '-q', '-b', 'main'); g(M, 'commit', '-q', '--allow-empty', '-m', 'base');
+  g(home, 'init', '-q', '--bare', 'origin.git'); g(M, 'remote', 'add', 'origin', path.join(home, 'origin.git')); g(M, 'push', '-q', 'origin', 'main'); g(M, 'tag', 'green/2026-12-24T00-00-00Z');
+  fs.writeFileSync(path.join(talks, '0ddba110.jsonl'), '{"bridgeSessionId":"cse_Out1"}\n');
+  fs.writeFileSync(path.join(sessions, '1.json'), JSON.stringify({ sessionId: '0ddba110', pid: process.pid, name: 'round-trip' }));
+  const file = path.join(home, 'toolkit-plan-0ddba110.md'), log = path.join(oState, 'toolkit-stage-exits.jsonl'), store = path.join(oState, 'reports.jsonl');
+  const write = (extra = '', review = 'A met: x.mjs:1') => fs.writeFileSync(file, `# Outs\n## Stages\n| Stage | Goal | Measure | Exit | Needs | Unblocks | Impact | Size |\n|---|---|---|---|---|---|---|---|\n| S0 base | a | m | \`true\` | – | – | aim | 1 |\n| S1 next | b | m | \`false\` | S0 | – | aim | 1 |\n\n## Current stage: S1\n${extra}\n\n# Principles review of S0 at abcdef1 (2026-12-24)\n${review}\n`);
+  const oEnv = { ...env, TOOLKIT_STATE_DIR: oState, TOOLKIT_PROJECTS_ROOT: oRoot, TOOLKIT_PLANS_DIR: home, TOOLKIT_SESSIONS_DIR: sessions, TOOLKIT_TRANSCRIPTS: path.dirname(talks), TOOLKIT_ROUND_TRIP_ROOTS: '', TOOLKIT_STATUS_WAIVERS_ROOT: M };
+  const out = (stages = 'S0', ...a) => { const r = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--checkout', stages, '--plan', file, ...a], { encoding: 'utf8', env: oEnv }); return { ...r, all: (r.stdout + r.stderr).replace(/\n +/g, ' ') }; }; // (its wrapped lines joined)
+  const exited = (o) => fs.writeFileSync(log, JSON.stringify({ stage: 'S0', code: 0, at: new Date(Date.now() + 1000).toISOString(), command: 'true', plan: file, title: 'Outs', ...o }) + '\n');
+  const recorded = () => fs.existsSync(log) && fs.readFileSync(log, 'utf8').split('\n').filter((l) => /"kind":"checkout"/.test(l)).length;
+  write(); fs.writeFileSync(store, '');
+  const early = out();
+  ok('a checkout before its stage exited prints the table and records nothing', early.status === 1 && /Main's check +│ clean/.test(early.all) && /S0: exit not logged: nothing recorded/.test(early.all) && !recorded(), early.all);
+  exited({ checkout: 'owed' });
+  // one branch left
+  const W = path.join(M, '.claude', 'worktrees', 'leftover');
+  g(M, 'branch', 'worktree-leftover'); g(M, 'worktree', 'add', '-q', W, 'worktree-leftover'); fs.writeFileSync(path.join(M, '.git', 'worktree-sessions.json'), JSON.stringify({ '0ddba110': ['leftover'], other: ['theirs'] }));
+  fs.writeFileSync(path.join(W, 'a.txt'), 'a'); g(W, 'add', 'a.txt'); g(W, 'commit', '-q', '-m', 'left over'); g(M, 'branch', 'worktree-theirs', 'worktree-leftover'); g(M, 'worktree', 'remove', W);
+  // (the main checkout holds no .claude folder of its own once the worktree is gone)
+  fs.rmSync(path.join(M, '.claude'), { recursive: true, force: true });
+  const left = out();
+  ok('a finished stage with one branch left is refused and the branch named, another session\'s left out', left.status === 1 && /branch worktree-leftover/.test(left.all) && !/worktree-theirs/.test(left.all) && !recorded(), left.all);
+  write('Carried: branch worktree-leftover to S0: it is long done');
+  const done = out();
+  ok('a leftover carried to a finished stage is refused', done.status === 1 && /worktree-leftover[^]*carried to S0, which is not/.test(done.all) && !recorded(), done.all);
+  // a report held for no stage
+  write('Carried: branch worktree-leftover to S1: its next step');
+  const at = Date.now();
+  fs.writeFileSync(store, [{ at, kind: 'open', v: 2, id: 'd0e0d0e1', tool: 't', where: 'w', repro: 'r', expected: 'e', actual: 'a', project: 'p', head: 'h' }, { at, kind: 'claim', id: 'd0e0d0e1', session: '0ddba110' }].map((e) => JSON.stringify(e)).join('\n') + '\n');
+  const rep = out();
+  ok('a finished stage with a report held for no stage is refused and the report named', rep.status === 1 && /report d0e0d0e1/.test(rep.all) && !recorded(), rep.all);
+  fs.writeFileSync(store, '');
+  // a line that could not be read
+  fs.renameSync(path.join(talks, '0ddba110.jsonl'), path.join(talks, 'gone'));
+  fs.writeFileSync(path.join(M, 'b.txt'), 'b'); g(M, 'add', 'b.txt'); g(M, 'commit', '-q', '-m', 'mine\n\nClaude-Session: https://claude.ai/code/session_Out1');
+  const blind = out();
+  ok('a line that could not be read refuses, and says why', blind.status === 2 && /Work not on main \(not read\)[^]*no transcript of session/.test(blind.all) && !recorded(), blind.all);
+  fs.renameSync(path.join(talks, 'gone'), path.join(talks, '0ddba110.jsonl'));
+  const unpushed = out();
+  ok('a commit of its session not pushed is left, by its sha', unpushed.status === 1 && unpushed.all.includes(g(M, 'log', '-1', '--format=%h')), unpushed.all);
+  g(M, 'push', '-q', 'origin', 'main');
+  // a review's open point
+  write('Carried: branch worktree-leftover to S1: its next step', 'A not met: the second case');
+  const point = out();
+  ok('a review point not met, with no report and no stage, is left', point.status === 1 && /review point S0 A/.test(point.all), point.all);
+  // carried to a stage still to run: passes, shown, recorded, and no reader takes the line for an exit
+  write('Carried: branch worktree-leftover to S1: its next step', 'A not met: the second case — S1');
+  const pass = out();
+  ok('a leftover carried to an open stage passes, is shown with its stage, and the checkout is recorded', pass.status === 0 && /carried to S1: branch worktree-leftover/.test(pass.all) && /carried to S1: review point S0 A/.test(pass.all) && recorded() === 1, pass.all);
+}
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`test-status: ${n} passed`);

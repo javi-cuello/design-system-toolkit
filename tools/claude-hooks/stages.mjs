@@ -88,15 +88,26 @@ export function loggedExits(file = exitsFile()) {
   let text;
   // (no file is no exit; one that is there and cannot be read is said, never read as none)
   try { text = fs.readFileSync(file, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return []; throw new Error(`the stage exits log was not read: ${e.code || e.message}`); }
-  return text.split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+  const all = text.split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+  // a phase checkout's line (logCheckout) is no exit, so no reader is given one: it marks the exits it answers for
+  const outs = all.filter((e) => e.kind === 'checkout');
+  return all.filter((e) => e.kind !== 'checkout').map((e) => (e.checkout === 'owed' && outs.some((c) => c.stage === e.stage && samePlan(c, e.plan, e.title)) ? { ...e, checkout: 'done' } : e));
 }
-export const logExit = (entry, file = exitsFile()) => fs.appendFileSync(file, JSON.stringify(entry) + '\n');
+/* An exit owes its phase checkout (§D 28; bin/status --checkout), said on its own line: one logged before that shipped
+   says nothing, and owes none. */
+export const logExit = (entry, file = exitsFile()) => fs.appendFileSync(file, JSON.stringify({ ...entry, checkout: 'owed' }) + '\n');
+export const logCheckout = (entry, file = exitsFile()) => fs.appendFileSync(file, JSON.stringify({ ...entry, kind: 'checkout' }) + '\n');
+/* Is this line of the shared log the plan's: at its path, or under its title? */
+const samePlan = (e, plan, title) => path.resolve(String(e.plan || '')) === path.resolve(String(plan || '')) || (!!title && e.title === title);
 /* A stage passed: a logged 0 of its own exit command, logged for this plan (the log is shared by every plan): at its
    path, or under its title (its first `# ` line), which a plan keeps when the session-start hook has it moved to the next
    session's path. Two plans sharing a title would share their exits. */
 // (the head's own title line, fence-aware: a fenced "# " in an untitled plan is no title, S28's review)
 export const planTitle = (text) => { const { title } = headRange(text); return title < 0 ? null : String(text).split('\n')[title].replace(/^# +/, '').trim() || null; };
-const passed = (row, exits, plan, title) => exits.some((e) => e.stage === row.id && e.code === 0 && e.command === exitCommand(row) && (path.resolve(String(e.plan || '')) === path.resolve(String(plan || '')) || (!!title && e.title === title)));
+const passes = (row, exits, plan, title) => exits.filter((e) => e.stage === row.id && e.code === 0 && e.command === exitCommand(row) && samePlan(e, plan, title));
+const passed = (...a) => passes(...a).length > 0;
+// passed, and its phase checkout not on record; an exit from before checkouts settles it
+const owesCheckout = (...a) => passed(...a) && passes(...a).every((e) => e.checkout === 'owed');
 // a stage's exit waived in its own form, "Deviation (YYYY-MM-DD): exit Sx: <why>"
 const waived = (text, id) => new RegExp(`^\\W*Deviation ${DATED}:\\s*exit ${id}\\s*:\\s*\\S`, 'm').test(text);
 
@@ -155,7 +166,7 @@ export function reportState(id, read = readReports) {
    ratio, rank }], top, gaps, warnings }: `gaps` what a shaped table gets wrong (a missing column, an unknown id, a
    cycle, a value off its scale, a report not in the store), `warnings` what it cannot judge (main unread; the current
    stage blocked with nothing unblocked); `top` the first-ranked unblocked stage, or null. `blocks(id)` is reportState's
-   shape. */
+   shape. `owes`: exited, its phase checkout not on record, which blocks what needs it. */
 export function stageOrder(text, plan, exits = loggedExits(), blocks = reportState) {
   const [rows = [], ...later] = stageTables(text), gaps = [], warnings = [];
   const have = ORDER_COLUMNS.filter((c) => rows.length && cellOf(rows[0], c) !== null);
@@ -166,7 +177,7 @@ export function stageOrder(text, plan, exits = loggedExits(), blocks = reportSta
     const unblocks = shaped ? entries(cellOf(row, 'Unblocks')).map(needOf) : [];
     const kind = String(cellOf(row, 'Impact') || '').replace(/[`*_]/g, '').trim().toLowerCase().split(/\W/)[0], impact = IMPACT[kind];
     const size = Number(String(cellOf(row, 'Size') || '').replace(/[`*_]/g, '').trim().match(/^\d+/)?.[0]);
-    return { id: row.id, row, backlog, done: !backlog && (passed(row, exits, plan, planTitle(text)) || waived(text, row.id)), needs, unblocks, outside: unblocks.filter(OUTSIDE), kind, impact, size: SIZES.includes(size) ? size : undefined };
+    return { id: row.id, row, backlog, done: !backlog && (passed(row, exits, plan, planTitle(text)) || waived(text, row.id)), owes: !backlog && !waived(text, row.id) && owesCheckout(row, exits, plan, planTitle(text)), needs, unblocks, outside: unblocks.filter(OUTSIDE), kind, impact, size: SIZES.includes(size) ? size : undefined };
   };
   const stages = rows.map((r) => read(r, false));
   const backlog = later.flat().filter((r) => !stages.some((s) => s.id === r.id)).map((r) => read(r, true));
@@ -198,7 +209,7 @@ export function stageOrder(text, plan, exits = loggedExits(), blocks = reportSta
   const said = new Set();
   for (const s of all) {
     s.blockedBy = s.done ? [] : s.needs.flatMap((n) => {
-      if (n.kind === 'stage') return by.has(n.id) && !by.get(n.id).done ? [n.id] : [];
+      if (n.kind === 'stage') return !by.has(n.id) ? [] : !by.get(n.id).done ? [n.id] : by.get(n.id).owes ? [`${n.id}'s checkout`] : [];
       if (n.kind === 'report') {
         const why = blocks(n.id);
         if (why === 'missing') { if (!said.has(n.id)) gaps.push(`${s.id} needs report ${n.id}, which bin/report's store does not have: name a report it holds (bin/report list) (§D 28)`); said.add(n.id); return []; }
@@ -340,6 +351,10 @@ export function phaseGaps(text, goal, plan, exits = loggedExits(), blocks = repo
     gaps.push(`the current stage to be the top-ranked unblocked one, ${order.top} (unblocks ${t.score}, impact ÷ size ${+t.ratio.toFixed(2)}; ${why}): make ${order.top} current, or add "Deviation (<date>): order ${now}: <why>" (§D 28)`);
   }
   if (owed.length) gaps.push(`a logged exit 0 for ${owed.join(', ')} (bin/status --exit <stage>), or a waiver, "Deviation (<date>): exit <stage>: <why>": a stage is done only when its exit command passed`);
+  // the next stage opens on what the ones it needs left behind being settled, not on their exits alone (§D 28)
+  const needed = order.shaped ? order.stages.find((s) => s.id === now)?.needs.map((x) => x.id) || [] : rows.slice(0, Math.max(at, 0)).map((r) => r.id);
+  const unsettled = order.stages.filter((s) => s.owes && s.id !== now && needed.includes(s.id)).map((s) => s.id);
+  if (unsettled.length) gaps.push(`the phase checkout of ${unsettled.join(', ')} on record, which ${now} needs: run bin/status --checkout ${unsettled.join(',')} --plan ${plan} and settle what it lists (§D 28)`);
   // a stage ahead is one whose exit is already a command; until then it is a Backlog row, not a stage (§D 28, Stage-Gate)
   const ahead = at < 0 ? [] : order.shaped ? order.stages.filter((s) => !s.done && s.id !== now).map((s) => s.row) : rows.slice(at + 1);
   const unexited = ahead.filter((r) => !exitCommand(r)).map((r) => r.id);

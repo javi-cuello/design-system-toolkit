@@ -312,6 +312,19 @@ test('plan gate: the call that makes the work full is refused until a plan exist
   assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /top-ranked unblocked one, S0 \(unblocks 1[^]*S1 is blocked by S0/, 'a current stage that is not the top-ranked unblocked one is refused');
   fs.writeFileSync(planPath(s.id), ORDER(PAIR, 'S1', 'x\nStage: S1', 'Deviation (2026-12-13): order S1: the person ruled it\n'));
   assert.equal(planGate(s.id, s.file, REPOS, next, TOOLKIT), null, 'an order Deviation passes');
+  // the next stage opens on the phase checkout of what it needs, not on its exit alone (S94)
+  const outs = (...lines) => fs.writeFileSync(exits, lines.map((o) => JSON.stringify({ stage: 'S0', at: '2026-12-24T10:00:00.000Z', plan: planPath(s.id), ...o }) + '\n').join(''));
+  fs.writeFileSync(planPath(s.id), ORDER(PAIR, 'S1'));
+  outs({ code: 0, command: 'true', checkout: 'owed' });
+  assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /phase checkout of S0 on record, which S1 needs: run bin\/status --checkout S0/, 'a stage is refused while one it needs exited with no phase checkout');
+  assert.deepEqual(stageOrder(ORDER(PAIR, 'S1'), planPath(s.id), undefined, () => null).stages[1].blockedBy, ["S0's checkout"], 'the table says what blocks it');
+  outs({ code: 0, command: 'true', checkout: 'owed' }, { kind: 'checkout' });
+  assert.equal(planGate(s.id, s.file, REPOS, next, TOOLKIT), null, 'with the phase checkout on record the next stage opens');
+  outs({ kind: 'checkout' });
+  assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /S1 is blocked by S0/, 'a checkout line is never taken for an exit');
+  outs({ code: 0, command: 'true' });
+  assert.equal(planGate(s.id, s.file, REPOS, next, TOOLKIT), null, 'an exit logged before checkouts shipped owes none');
+  fs.rmSync(exits, { force: true });
   // with nothing between them, impact for its size decides, never the row
   const FREE = ORDERED('| S0 base | a | m | `true` | – | – | upkeep | 5 |\n| S1 next | b | m | `false` | – | – | aim | 1 |\n');
   fs.writeFileSync(planPath(s.id), ORDER(FREE, 'S0'));

@@ -61,6 +61,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `land.mjs` | `bin/land`, the one way work reaches main |
 | `train.mjs` | `bin/train`, reviewed branches handed to bin/land |
 | `phases.mjs` | phase targets |
+| `phase-checkout.mjs` | `bin/status --checkout <stage>`: what a stage's work left behind, in eight lines, judged apart from the reading |
 | `status.mjs` | `bin/status`: a staged plan's status tables and stage exits. Table 0 ranks stages, blockers and unblocks; table 3, count moves. `--due` lists reports a session owes. `--machines` lists stray `wip/*` branches |
 | `work-metrics.mjs` | whether the work method (toolkit-standard §D 28) helps, per land and branch |
 | `land-gap.mjs` | `GAP`: how far apart two commits on main may sit and still be one land. It has no imports, for folders a skill takes whole |
