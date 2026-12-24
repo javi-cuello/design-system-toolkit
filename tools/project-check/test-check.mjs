@@ -5,11 +5,74 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
+
+// a copy of the docs site's api/ shipped beside the code is the built site's, by content (2026-12-24,
+// report 0dbc56f7: a project's copy went stale and nothing said so)
+{
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'agent-copy-')));
+  const code = path.join(dir, 'code'), home = path.join(dir, 'projects', 'acme', 'figma-design-system'), copy = path.join(code, 'agent', 'api');
+  const fixture = path.join(HERE, '../system-mcp/fixtures/site/api');
+  fs.mkdirSync(code); fs.cpSync(fixture, path.join(home, 'site', 'api'), { recursive: true });
+  fs.writeFileSync(path.join(home, 'design-system-context.md'), '# acme\n\n```json snapshot-routing\n' + JSON.stringify({ repo: code, files: { library: [{ key: 'KEYA', id: 'IDA', roles: ['components', 'tokens'] }] } }) + '\n```\n');
+  spawnSync('git', ['-C', code, 'init', '-q']);
+  // the project's own files are the fixture's knowledge, until a decision is added
+  const known = path.join(home, 'site', 'api', 'knowledge.json'), projectDoc = path.join(home, 'design-system-context.md');
+  fs.writeFileSync(known, JSON.stringify(createRequire(import.meta.url)('../shared/project-knowledge.cjs').read(home, projectDoc)));
+  const gate = (check) => {
+    fs.writeFileSync(path.join(code, 'snapshot.config.json'), JSON.stringify({ check }));
+    const out = spawnSync(process.execPath, [path.join(HERE, 'check.mjs'), '--repo', code, '--plan'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: path.join(dir, 'projects') } }).stdout.split('\n');
+    const at = out.findIndex((l) => l.startsWith('the shipped copy of the docs data')), end = out.findIndex((l, i) => i > at && /^\S/.test(l));
+    return at < 0 ? '' : out.slice(at, end).join('\n');
+  };
+  const set = { agentCopy: 'agent' }, json = (f) => JSON.parse(fs.readFileSync(path.join(copy, f), 'utf8')), put = (f, v) => fs.writeFileSync(path.join(copy, f), JSON.stringify(v, null, 2));
+  try {
+    fs.cpSync(path.join(home, 'site', 'api'), copy, { recursive: true });
+    const index = json('index.json');
+    // the store the fixture's site was built from
+    const store = (at, log) => { fs.writeFileSync(path.join(code, 'tokens.json'), JSON.stringify({ _meta: { snapshotAt: at } })); fs.writeFileSync(path.join(code, 'changes.json'), JSON.stringify(log)); };
+    const log = json('changes.json');
+    store(index.snapshot.at, log);
+    // the copy's own written hash still says it is current: the files are what is read
+    put('changes.json', []); fs.rmSync(path.join(copy, 'tokens.json')); put('old.json', {});
+    const red = gate(set);
+    assert.match(red, /RED .*3 file\(s\)/, `a stale shipped copy of the docs data is RED naming its files\n${red}`);
+    for (const l of [/agent\/api\/changes\.json: differs/, /agent\/api\/tokens\.json: missing/, /agent\/api\/old\.json: not in the built site/]) assert.match(red, l);
+    // the command it prints is the one that makes it green
+    const cmd = red.match(/Refresh it: (.*)/)[1];
+    assert.equal(spawnSync('sh', ['-c', cmd]).status, 0, cmd);
+    assert.match(gate(set), /\bok\b/, 'refreshed by its own command');
+    put('index.json', { ...index, snapshot: { ...index.snapshot, at: '2020-01-01T00:00:00.000Z', commit: null } });
+    assert.match(gate(set), /\bok\b/, 'only where the data came from, and its indenting, differ');
+    // a copy equal to a site that is itself behind: by the tokens' date, or by a components snapshot the change log alone records
+    store('2030-01-01T00:00:00.000Z', log);
+    assert.match(gate(set), /RED .*the built site is not of the stored snapshot/, 'a site built before the last snapshot is no measure of the shipped copy');
+    store(index.snapshot.at, [...log, { at: '2030-01-01T00:00:00.000Z' }]);
+    assert.match(gate(set), /RED .*their change logs differ/);
+    // (the store writes its keys in another order: the same log)
+    store(index.snapshot.at, log.map((e) => Object.fromEntries(Object.entries(e).reverse())));
+    assert.match(gate(set), /\bok\b/);
+    fs.writeFileSync(path.join(home, 'product-context.md'), '# Acme\n\nA shop.\n');
+    assert.match(gate(set), /RED .*older than the project's product file, decisions or guidance/, 'a site built before a decision is no measure of the copy');
+    fs.rmSync(path.join(home, 'product-context.md'));
+    // a file that cannot be read is this gate's red, and the gates after it still answer
+    const builtLog = path.join(home, 'site', 'api', 'changes.json'), whole = fs.readFileSync(builtLog);
+    fs.writeFileSync(builtLog, '{');
+    assert.match(gate(set), /RED[\s\S]*could not finish: .*JSON/);
+    fs.writeFileSync(builtLog, whole);
+    assert.match(gate({ agentCopy: true }), /RED[\s\S]*could not finish/, 'a setting of the wrong kind');
+    fs.rmSync(copy, { recursive: true });
+    assert.match(gate(set), /RED .*no agent\/api in the repo[\s\S]*rsync/, 'a copy named and not there');
+    assert.match(gate({}), /not applicable/, 'a project that ships no copy');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  console.log('ok a stale shipped copy of the docs data is RED naming its files');
+}
+
 const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'plan-'));
 fs.mkdirSync(path.join(repo, 'components/tag'), { recursive: true });
 fs.writeFileSync(path.join(repo, 'snapshot.config.json'), '{}');
@@ -51,6 +114,11 @@ console.log('ok the validate gate asks where the system\'s own code is');
     fs.renameSync(path.join(dir, '.git'), path.join(dir, '.git-off'));
     assert.match(row(), /RED .*git could not list the Sass files/, 'a git that cannot list the files is RED');
     fs.renameSync(path.join(dir, '.git-off'), path.join(dir, '.git'));
+    // a tracked Sass file that cannot be read stops this gate, not the run: the gates after it still answer
+    fs.chmodSync(entry, 0);
+    const shut = spawnSync(process.execPath, [path.join(HERE, 'check.mjs'), '--repo', dir, '--plan'], { encoding: 'utf8' }).stdout;
+    fs.chmodSync(entry, 0o644);
+    assert.match(shut, /each Sass entry lists exactly its component folders\s+RED — could not finish: EACCES[\s\S]*a check's verdict reaches whoever runs it/, shut);
     fs.writeFileSync(entry, '@use "sass:meta"\n');
     assert.match(row(), /not applicable: no Sass entry with the generated components list/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
@@ -140,8 +208,8 @@ console.log('ok the validate gate asks where the system\'s own code is');
     assert.match(plan(), /the front-end standard holds\s+runs/, 'with a bin/tokens the tokens gate runs');
     context({ name: 'Tracker', phase: 'build' });
     out = plan();
-    // (the fixture has no Sass entry: that gate alone is not applicable, for its own reason)
-    assert.ok(!out.split('\n').some((l) => /not applicable/.test(l) && !/not applicable: no Sass entry with the generated components list$/.test(l)), out);
+    // (the fixture has no Sass entry and ships no copy of the docs data: those two alone are not applicable, each for its own reason)
+    assert.ok(!out.split('\n').some((l) => /not applicable/.test(l) && !/not applicable: (no Sass entry with the generated components list|no copy of the docs site's api is shipped .*)$/.test(l)), out);
     assert.match(out, /component specs resolve and compact to themselves\s+RED — not run: no stored components/, out);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   console.log('ok a code-only project: the snapshot and Figma gates are not applicable, the code gates run; with a design, unchanged');
@@ -293,4 +361,4 @@ console.log('ok the validate gate asks where the system\'s own code is');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   console.log('ok a project\'s own check refuses the loose ends its branch adds');
 }
-console.log('6/6 passed');
+console.log('7/7 passed');

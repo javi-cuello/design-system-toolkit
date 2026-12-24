@@ -35,10 +35,14 @@
  *            that must stay is waived by a ruling (decisions.md) scoped `validate` whose text
  *            names its file and what was found, exactly as the gate printed them,
  *            each as a whole word (`#fff` does not waive `#ffffff`)
+ *   agentCopy  the folder, from the repo's root, holding a copy of the docs site's
+ *            api/ shipped beside the code for agents (system-mcp's DOCS_DIR reads
+ *            it): the `agentCopy` gate holds that api/ to the built site's
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
+import { isDeepStrictEqual } from 'node:util';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { handOff } from './pin.mjs';
@@ -51,6 +55,8 @@ const { undeclared, renderChanged, pipedVerdicts, trailerReport, unread, knowled
 const { realPath } = await import('../shared/real-path.mjs');
 // the loose ends a branch adds (toolkit-standard §D 10): the one owner, as the toolkit's own bin/check reads it
 const { checkBranch, said } = await import('../claude-hooks/loose-ends.mjs');
+// a shipped copy of the docs site's api/ and the site's own, compared by the one rule the build hashes it with
+const { apiFiles } = await import('../docs-site/agent-copy.mjs');
 // code the validate gate reads: what an agent writes a screen in
 const { inScope, unwaived } = await import('../system-mcp/validate.mjs');
 // the Sass entry's generated components list, as frontend-build's scaffold writes it (code-standard 23)
@@ -74,6 +80,7 @@ const QUICK = argv.includes('--quick');
 const config = createRequire(import.meta.url)('../shared/repo-config.cjs').repoConfig(REPO, 'check');
 const C = config.check || {};
 const req = createRequire(import.meta.url);
+const knowledge = req('../shared/project-knowledge.cjs');
 const { tagHookMissing } = req('../shared/green-tags.cjs');
 const contract = req('../snapshot/projects.cjs');
 const { tokenFor } = req('../snapshot/version.cjs');
@@ -136,6 +143,7 @@ if (site && inWorktree && !fs.existsSync(path.join(site, 'api/index.json'))) {
   const clean = (dir) => { const r = run(dir, ['status', '--porcelain', '--', ...inputs]); return r.ok && !r.out; };
   if (inside && same && clean(REPO) && clean(main)) site = path.join(main, path.relative(REPO, site));
 }
+const noSite = () => (!site || !fs.existsSync(path.join(site, 'api/index.json')) ? 'no built docs site with its api (the docs service builds it after a snapshot)' : null);
 // a code-only project: the gates that read a snapshot or a Figma file do not apply to it
 const noDesign = () => (label && contract.layout(null, label).design === 'none' ? 'no design' : null);
 // a project its context document's project block says is in its design phase: no code yet, so the gates that read code
@@ -221,8 +229,7 @@ const GATES = [
     needs: () => null, fn: () => { const lacks = tagHookMissing(REPO); if (lacks) console.log(`  warn ${lacks}`); return pushHookProblem(REPO, /tools\/project-check\/pre-push\.mjs/, 'run tools/project-check/init.mjs --repo <dir>, which writes the shim and sets core.hooksPath (two projects\' own hooks had drifted apart: one skipped content-only pushes and cached a green tree, the other did neither)'); } },
   { id: 'validate', na: or(archived, noDesignOrCode), name: 'changed code uses the system\'s components and tokens', rule: '§D 15, knowledge/code/agent-prototyping.md',
     needs: () => (!V.system ? 'no `check.validate.system`: the path prefixes of the design system\'s own code'
-      : !range ? 'no upstream branch to count commits from'
-      : !site || !fs.existsSync(path.join(site, 'api/index.json')) ? 'no built docs site with its api (the docs service builds it after a snapshot)' : null),
+      : !range ? 'no upstream branch to count commits from' : noSite()),
     fn: () => {
       const files = changedCode();
       if (files.error) return files.error;
@@ -236,6 +243,23 @@ const GATES = [
       const open = unwaived(found, contract.rulings(contract.layout(null, label).doc || ''), rel);
       if (!open.length) return null;
       return `${open.length} finding(s)${found.length > open.length ? `, ${found.length - open.length} waived by a ruling` : ''}\n${open.map((f) => `  ${rel(f)}:${f.line}  ${f.kind}: ${f.found}${f.use ? `  → ${f.use}` : ''}`).join('\n')}\n  Fix each in the code: a finding is never judged away. One that must stay is waived by a ruling (decisions.md) scoped \`validate\` naming its file and what was found.`;
+    } },
+  { id: 'agentCopy', na: () => (C.agentCopy ? archived() : 'no copy of the docs site\'s api is shipped (`check.agentCopy`)'), name: 'the shipped copy of the docs data is the built site\'s', rule: '§D 23',
+    needs: noSite, fn: () => {
+      const built = path.join(site, 'api'), copy = path.join(REPO, C.agentCopy, 'api'), shown = path.join(C.agentCopy, 'api');
+      const refresh = `  Refresh it: mkdir -p "${copy}" && rsync -a --delete "${built}/" "${copy}/"`;
+      if (!fs.existsSync(copy)) return `no ${shown} in the repo\n${refresh}`;
+      // a site built before the last snapshot or decision is no measure of the copy: its data's date, its change log and its knowledge are the project's own
+      const stored = (f, none) => (typeof f === 'string' && fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : none), of = (f) => JSON.parse(fs.readFileSync(path.join(built, f), 'utf8'));
+      const took = (stored(where.tokens, {})._meta || {}).snapshotAt || null, shows = (of('index.json').snapshot || {}).at || null;
+      if (took !== shows || !isDeepStrictEqual(stored(where.changes, []), of('changes.json'))) return `the built site is not of the stored snapshot (built from ${shows || 'none'}, stored ${took || 'none'}${took === shows ? ', their change logs differ' : ''}): build the docs site again, then compare the copy`;
+      const { doc } = contract.layout(null, label);
+      if (doc && !isDeepStrictEqual(JSON.parse(JSON.stringify(knowledge.read(path.dirname(doc), doc))), of('knowledge.json'))) return 'the built site is older than the project\'s product file, decisions or guidance: build the docs site again, then compare the copy';
+      // read from the files, never from the hash index.json carries: a copy edited by hand keeps that one
+      const ours = apiFiles(built), theirs = apiFiles(copy);
+      const off = [...new Set([...ours.keys(), ...theirs.keys()])].sort().filter((f) => ours.get(f) !== theirs.get(f))
+        .map((f) => `  ${path.join(shown, f)}: ${!theirs.has(f) ? 'missing' : !ours.has(f) ? 'not in the built site' : 'differs'}`);
+      return off.length ? `${off.length} file(s) of ${shown} are not the built site's\n${off.slice(0, 40).join('\n')}${off.length > 40 ? `\n  and ${off.length - 40} more` : ''}\n${refresh}` : null;
     } },
   { id: 'verdicts', name: 'a check\'s verdict reaches whoever runs it', rule: 'code-standard 49',
     needs: () => null, fn: () => {
@@ -260,9 +284,9 @@ const stale = Object.keys(without).filter((id) => !GATES.some((g) => g.id === id
 let failed = 0;
 const line = (name, verdict) => console.log(`${name.padEnd(60)}${verdict}`);
 for (const g of GATES) {
-  const na = g.na && g.na();
+  // a gate that could not finish, whichever part of it threw, is red with its reason, and the gates after it still run
+  let na, missing; try { na = g.na && g.na(); missing = na ? null : g.needs(); } catch (e) { line(g.name, `RED — could not finish: ${e.message}`); failed++; continue; }
   if (na) { line(g.name, `not applicable: ${na}`); continue; }
-  const missing = g.needs();
   if (without[g.id]) {
     if (!missing) { line(g.name, `RED — ruled out in check.without, but its facts are here: run it, and drop the ruling`); failed++; }
     else line(g.name, `not run — ruled out: ${without[g.id]}`);
@@ -274,8 +298,14 @@ for (const g of GATES) {
   if (PLAN && !g.fn) { line(g.name, 'runs'); continue; }
   const t0 = Date.now();
   let out = '', ok;
-  if (g.fn) { const why = g.fn(); ok = !why; out = why || ''; }
-  else { const r = spawnSync(g.cmd()[0], g.cmd().slice(1), { encoding: 'utf8', maxBuffer: 1 << 28 }); out = `${r.stdout || ''}${r.stderr || ''}`; ok = r.status === 0; }
+  if (g.fn) {
+    let why; try { why = g.fn(); } catch (e) { why = `could not finish: ${e.message}`; }
+    ok = !why; out = why || '';
+  }
+  else {
+    let r; try { const [run, ...args] = g.cmd(); r = spawnSync(run, args, { encoding: 'utf8', maxBuffer: 1 << 28 }); } catch (error) { r = { error }; }
+    out = `${r.stdout || ''}${r.stderr || ''}${r.error ? `\ncould not finish: ${r.error.message}` : ''}`; ok = r.status === 0;
+  }
   const s = `(${((Date.now() - t0) / 1000).toFixed(0)}s)`;
   if (g.id === 'pinned' && /^skipped/.test(out)) { line(g.name, `RED — not run: ${out.split('\n')[0]}`); failed++; continue; }
   line(g.name, ok ? `ok ${s}` : `RED ${s}${g.fn ? ` — ${out.split('\n')[0]}` : ''}`);
