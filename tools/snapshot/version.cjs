@@ -154,6 +154,13 @@ function tokenFor(repo, config) {
   try { return sendable(require('node:fs').readFileSync(TOKEN_FILE(), 'utf8').trim()); } catch { return null; }
 }
 
+/** Whether one of the file's 50 newest versions is labelled `label`, in Figma's own history. */
+async function labelled(fileKey, label, token, { timeout = TIMEOUT } = {}) {
+  const v = await get(`/v1/files/${fileKey}/versions?page_size=50`, token, timeout);
+  if (!v.versions) throw new Error(v.err || v.message || 'no versions');
+  return v.versions.some((x) => (x.label || '').trim() === label);
+}
+
 /**
  * When the file was last saved in Figma: its newest version, autosaves
  * included (Figma autosaves an edited file within minutes). The audit
@@ -213,7 +220,7 @@ async function componentOrigin(key, token, { send = globalThis.fetch, sleep } = 
   return null;
 }
 
-module.exports = { released, publishedLists, publishedOf, tokenFor, sendable, lastEdit, newest, componentOrigin };
+module.exports = { released, publishedLists, publishedOf, tokenFor, sendable, lastEdit, newest, labelled, componentOrigin };
 
 /* `node version.cjs <fileKey> published|named` — for a check that wants the
    live answer (FIGMA_TOKEN in the environment). */

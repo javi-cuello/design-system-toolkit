@@ -68,7 +68,7 @@ import { hashOf, contracts } from './official.mjs';
 import { warnings } from '../shared/figma-route.mjs';
 import { drawRoute, chooseRoute } from './to-figma.mjs';
 import { libraryOf } from '../parity/project.mjs';
-import { drawFacts, drawRefusal, targetFileRefusal } from './draw-target.mjs';
+import { clearsKept, drawFacts, drawRefusal, targetFileRefusal } from './draw-target.mjs';
 import { hiddenFromPublishing } from './layers.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
 import { readPanel, panelFile, heldOutFile, readHeldOut } from './panel.mjs';
@@ -78,7 +78,7 @@ import { UNDRAWN } from './geometry.mjs';
 import { mechanisms, nearest, stageCauses, PHASE_DETAIL_MAX, phaseLines, guardLabels, readingKeysNow, reportView } from './eval-causes.mjs';
 import { staleContracts, rewriteHint, panelNames, unknownNames, withPlaced, staleTokens, behindRefusal, walkVersion, measure, reportScope, counts } from './eval-compare.mjs';
 import { pickPanel, ledgerSets, librarySets, figmaRoundLines, drawLedger, figmaBase, roundSaid, report, accessibilityOf, accessibilityLine, diff, scoped, causesOf, staleOf, acceptOutcome, setLines, checkOutcome } from './eval-report.mjs';
-import { drawScreens, savesVersion, draw } from './eval-draw.mjs';
+import { drawScreens, draw } from './eval-draw.mjs';
 import { answer } from '../shared/output.mjs';
 import { publishedNow, scratchNow, noteScratch, figmaStaleToday, standing, staleToday, figmaToday, precheckRefusals, todayBuilt } from './eval-today.mjs';
 import { rankReadings, drawTargets, adoptAll, serviceForDraw, startService, claimedPorts, PROJECTS_USAGE, openLog, asyncStepRunner, exitOnSignals, drawAll, projectsOptions, runAll, stepRunner, heldOutRefused, holdsLock, shortRead, routeTaken, cloudFallBack, roundsFile, toolkitCommit, REFRESH_LEGS, refresh, readSelf, readTwice, uncheckedLegs, reportRound, mutateVerdict } from './eval-legs.mjs';
@@ -414,9 +414,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // what the runs kept there is cleared when this run ends, success or failure, §D 29)
     const clearKept = async () => { const { productionFile } = await import('./cloud-draw.mjs'); if (!productionFile(into)) return; const { FORGET } = await import('../snapshot/mcp.mjs'); await exec(FORGET, 60000, undefined, { does: 'reads', leaves: 'forget' }).catch((e) => console.error(`what the runs kept in ${into} was not cleared (${String(e && e.message || e).split('\n')[0]})`)); };
     // (this run clears what its screens' drawings keep in a project's file, clearKept: they may keep there, §D 29)
-    process.env.TOOLKIT_CLEARS_KEPT = 'eval';
+    process.env.TOOLKIT_CLEARS_KEPT = clearsKept(into, 'eval');
     let r;
-    try { r = await drawScreens(where, label, into, { reference, inPlace, redrawTemplates, pictures: picturesAt, exists, named, templateProps: templatePropsAt, library: sourceLibrary, only: argv.filter((a) => !a.startsWith('--')), readBack, saveVersion: savesVersion(exec) }); } finally { await clearKept(); }
+    try { r = await drawScreens(where, label, into, { reference, inPlace, redrawTemplates, pictures: picturesAt, exists, named, templateProps: templatePropsAt, library: sourceLibrary, only: argv.filter((a) => !a.startsWith('--')), readBack }); } finally { await clearKept(); }
     if (r.refused) { console.error(`refused: ${r.refused}`); process.exit(2); }
     const out = path.join(where.projectDir, 'round-trip', 'screens.json');
     fs.mkdirSync(path.dirname(out), { recursive: true });
@@ -505,7 +505,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   if (holdsLock({ into, self, second, browser, refreshing, route: into ? (() => { try { return drawRoute(); } catch { return null; } })() : null })) await (await import('../shared/lock.mjs')).hold(`eval.mjs ${process.argv.slice(2).join(' ')}`, { short: shortRead({ self, second, into, browser, refreshing, panel, heldOut, mutate, names: argv }) });
   let broker = null;
   // (this run clears what its drawings keep in a project's own file when it ends, so the drawings may keep there, §D 29)
-  if (into) process.env.TOOLKIT_CLEARS_KEPT = 'eval';
+  if (into) process.env.TOOLKIT_CLEARS_KEPT = clearsKept(into, 'eval');
   let fallBack = null, fallBroker = null;
   if (into) {
     let route = (() => { try { return drawRoute(); } catch (e) { console.error(e.message); process.exit(2); } })();

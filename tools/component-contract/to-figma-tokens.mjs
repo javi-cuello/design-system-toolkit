@@ -247,7 +247,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   no = await targetFileRefusal(into, { token: req('../snapshot/version.cjs').tokenFor(where.repo, {}) }); if (no) stop(`refused: ${label}: ${no}`);
   try {
     const { libraryOf } = await import('../parity/project.mjs'), to = await figmaSender({ where, label, into, libKey: () => libraryOf(label).libKey, stop });
-    if (to.cloud && !process.env.TOOLKIT_CLEARS_KEPT && (await import('./cloud-draw.mjs')).productionFile(into)) stop(`refused: ${into} is a project's own registered file, and the cloud would keep its parts there with nothing to clear them: use the bridge route`);
+    if (to.cloud && (await import('./cloud-draw.mjs')).productionFile(into)) stop(`refused: ${into} is a project's own registered file, and the cloud would keep its parts there with nothing to clear them: use the bridge route`);
     const done = await drawTokens((plugin, does) => to.exec(plugin, into, undefined, does), tokenFile, { run });
     if (done) console.log(`made ${done.made.length} collection(s)${done.made.length ? `: ${done.made.join(', ')}` : ''}`);
     await new Promise((end) => process.stdout.write('', end)); process.exit(0);

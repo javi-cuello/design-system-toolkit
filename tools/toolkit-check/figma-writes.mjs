@@ -49,7 +49,7 @@ export function derive() {
   for (const [, note, name, sign] of text.matchAll(/^  \/\*\*((?:(?!\*\/)[\s\S])*)\*\/\n|^  ([a-zA-Z]\w*)(?:<[^(]*>|<\n[\s\S]*?\n  >)?\(([\s\S]*?)\n(?=  \S|\})/gm)) {
     if (note !== undefined) { doc = note.replace(/^[\s*]+/gm, '').trim(); continue; }
     if (!told.has(name)) told.set(name, []);
-    told.get(name).push({ doc: doc ?? told.get(name).at(-1)?.doc ?? '', nothing: /\): (?:Promise<)?void\b/.test(sign) }); doc = null;
+    told.get(name).push({ doc: doc ?? told.get(name).at(-1)?.doc ?? '', nothing: /\): (?:Promise<)?void\b/.test(sign), runs: /=>|callback/.test(sign) }); doc = null;
   }
   const reads = new Set([...JUDGED, ...[...methods].filter((n) => { const all = told.get(n) || []; return all.length && (all.every((d) => !d.nothing && (/^get[A-Z]/.test(n) || TELLS.test(d.doc))) || (/^load[A-Z]/.test(n) && all.every((d) => d.nothing))); })]);
   // the fields that are a text, a number or a yes/no in everything that has one: never a node
@@ -58,12 +58,17 @@ export function derive() {
   const plain = new Set([...kindsOf].filter(([, all]) => all.every(bare)).map(([n]) => n));
   // those that are a table of such, written out where the field is
   const flat = new Set([...text.matchAll(/^  (?:readonly )?(\w+)\??: \{\n((?:    .*\n)+)  \}/gm)].filter(([, name, body]) => kindsOf.get(name).every((x) => x === '{') && body.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((l) => l.trim()).every((l) => bare(/^    (?:readonly )?(?:\w+|\[\w+ in \w+\])\??: ?(.*)$/.exec(l)?.[1] || '?'))).map((m) => m[1]));
+  // those that are a list, or a table of anything but functions: what is taken out of one, by whatever name, is no method of a node
+  const bald = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' '), alias = (n) => bald(new RegExp(`^(?:declare )?type ${n} = (\\{[\\s\\S]*?)^\\}`, 'm').exec(text)?.[1] || '');
+  const holds = (x) => { const is = alias(/^\s*(\w+)(?: \| null)?\s*$/.exec(x)?.[1]) || x; return !/\(|=>/.test(is) && /^\s*\|?\s*(?:null \| )?(?:\{|(?:Readonly)?Array<|Partial<Record<|\w+\[\])/.test(is); };
+  const typed = new Map(); for (const [, , name, type] of text.matchAll(/^( +)(?:readonly )?([a-zA-Z]\w*)\??:([\s\S]*?)(?=\n\1\S|\n *\}|\n\n)/gm)) typed.set(name, [...(typed.get(name) || []), bald(type)]);
+  const tables = [...typed].filter(([, all]) => all.every(holds)).map(([n]) => n);
   // what every script has beside figma itself, and what the answer to its fetch has
   const world = fs.readFileSync(path.join(path.dirname(at), 'index.d.ts'), 'utf8'), named = (re) => [...world.matchAll(re)].map((m) => m[1]);
   const sandbox = new Set([...named(/^\s*function (\w+)\(/gm), ...named(/^\s*const (\w+): \(/gm), ...named(/^    (\w+)\(.*\): /gm)]);
   if (!plain.has('id') || plain.has('parent') || !sandbox.has('setTimeout') || !sandbox.has('json')) throw new Error(`figma-writes: ${TYPINGS} is not read as it is written now`);
   const typings = [...kindsOf.keys(), ...methods, 'length', 'size', 'message', 'stack', 'index', 'groups'];
-  return Object.fromEntries(Object.entries({ plain, flat, sandbox, reads, typings, methods: [...methods].filter((n) => !reads.has(n)), props }).map(([k, v]) => [k, [...new Set(v)].sort()]));
+  return Object.fromEntries(Object.entries({ plain, flat, tables, runs: [...told].filter(([, all]) => all.some((d) => d.runs)).map(([n]) => n), sandbox, reads, typings, methods: [...methods].filter((n) => !reads.has(n)), props }).map(([k, v]) => [k, [...new Set(v)].sort()]));
 }
 /* What JavaScript itself has, asked of the engine and never listed: the methods its own values have, what each global has,
    which of those change what they are handed, and which methods call a function they are handed. */
@@ -79,7 +84,7 @@ const JS = (() => {
     if (typeof v === 'function' && v.prototype && name !== 'Object') its(v.prototype).forEach((k) => methods.add(k));
   }
   for (const k of its(g.Object.prototype)) if (!/^__/.test(k)) methods.add(k);
-  for (const o of [[1, 2], new Set([1]), new Map([[1, 1]])]) for (const k of its(Object.getPrototypeOf(o))) { try { o[k]({}); } catch (e) { if (/is not a function/.test(e.message)) calls.add(k); } }
+  for (const o of [[1, 2], new Set([1]), new Map([[1, 1]])]) for (const k of its(Object.getPrototypeOf(o))) { try { o[k]({}); } catch (e) { if (/is not a function|comparison function/.test(e.message)) calls.add(k); } }
   return { methods, statics, calls, runners };
 })();
 /* Each time a script says a name, by the name: read once a tree. */
@@ -245,7 +250,7 @@ const KEEPS_NONE = /^(?:includes|indexOf|has|get|delete|forEach|isArray|stringif
    write, by a graph of its main file and of what its
    window sends. A write passes only where neither opening the plugin, nor an event it listens to, nor a message sent
    without a press reaches it. What the graph cannot follow, and syntax the judge does not know, is on the list. */
-export function unasked(main, ui, { methods, props, plain, flat, sandbox, reads, typings }) {
+export function unasked(main, ui, { methods, props, plain, flat, tables, runs: hears, sandbox, reads, typings }) {
   const S = scopesOf(main), find = S.find, where = new Map();
   S.find = (n) => { let r = where.get(n); if (r === undefined) where.set(n, r = find(n)); return r; }; // (each name is looked up once)
   const found = new Map(), say = (n, what, inner) => found.set(n.start, { line: n.loc.start.line, what, ...(inner && { inner }) });
@@ -468,9 +473,112 @@ export function unasked(main, ui, { methods, props, plain, flat, sandbox, reads,
     for (const r of names) if ([r.value, ...(given.get(r) || [])].some(odd)) strange.add(r);
   }
   reached.clear(); wilds.clear();
-  /* Whether a call not shown to be no write names none: a method the language has, a read of Figma's, or one the script put
-     under that name itself; or a bare name, a runner of code aside, that the script did not take out of figma itself. What such a call
-     may hold is said where it is written: a write is said where it is named, called or not. */
+  /* Whether a value may be a method picked off what is not the script's: by a name worked out as it runs, by one no typing
+     has, or out of all it holds. Followed from the value back to where it was taken, through names, arguments, what
+     functions hand back, and the tables and lists it lay in; a function the script wrote is read where it is written.
+     What cannot be followed may be one. */
+  const written = (v) => (isFn(v) || v?.type === 'ObjectMethod' ? [v] : fnOf(v) ? [fnOf(v)] : v?.type === 'Taken' && typeof v.key === 'string' ? under1(v.key) : []), under1 = (k) => (at.get(k) || []).flatMap((v) => (isFn(v) || v.type === 'ObjectMethod' ? [v] : fnOf(v) ? [fnOf(v)] : []));
+  /* The functions of the script a call may run, by the name it calls. */
+  const aim = (n) => { if (written(n).length) return written(n); if (n && isCall(n)) return aim(n.callee).flatMap(results).flatMap(written); const r = n?.type === 'Identifier' && S.find(n); return r ? [r.value, ...(given.get(r) || [])].flatMap(written) : n && isMember(n) && nameOf(n) !== null ? under1(nameOf(n)) : []; };
+  const direct = new Map(), unnamed = [], mapped = [], none = new Set(); // each function's own calls; what a search went through and found nothing in
+  for (const n of S.all) if (isCall(n)) { for (const f of aim(n.callee)) { direct.set(f, [...(direct.get(f) || []), n]); if (f.params.at(-1)?.type === 'RestElement') mapped.push(...n.arguments.map((a) => a.argument || a)); } if (isMember(n.callee) && nameOf(n.callee) === null && own(n.callee.object)) unnamed.push(n); if (!fnOf(n.callee)) for (const a of n.arguments) if (fnOf(a)) mapped.push(...results(fnOf(a))); }
+  /* Whether a function is only called, or put under names of its own: every call of it is then one `aim` finds. */
+  const keptBy = new Map(), kept = (f) => { if (!keptBy.has(f)) keptBy.set(f, placed(f)); return keptBy.get(f); };
+  const placed = (f) => {
+    const lies = (x) => { const u = S.up.get(x); return (u.type === 'ObjectProperty' && !u.computed && (u.value === x || u.key === x)) || (u.type === 'AssignmentExpression' && u.right === x && (u.left.type === 'Identifier' || (isMember(u.left) && nameOf(u.left) !== null)) && S.up.get(u).type === 'ExpressionStatement'); };
+    if (f.type === 'ObjectMethod') return true;
+    const u = S.up.get(f), id = f.id || (u.type === 'VariableDeclarator' && u.id.type === 'Identifier' ? u.id : null); if (!id) return lies(f);
+    return (u.type === 'VariableDeclarator' || f.type === 'FunctionDeclaration' || lies(f)) && sayings(S, id.name).every((x) => { if (x === id) return true; const r = S.find(x), y = S.up.get(x); return Boolean(r?.value && r.value !== f && !(given.get(r) || []).includes(f)) || (isMember(y) && y.property === x && !y.computed) || (y.type === 'ObjectProperty' && y.key === x && !y.computed && y.value !== x) || (isCall(y) && y.callee === x) || lies(x); });
+  };
+  /* What a function's own argument may be, by every call `aim` finds of one that is only called or put under names, or null. */
+  const tabled = new Set(puts.flatMap(([, v]) => written(v))), argsOf = new Map(), argsTo = (h) => { if (!argsOf.has(h)) argsOf.set(h, callsOf(h)); return argsOf.get(h); };
+  const callsOf = (h) => {
+    const seen = handed(h); if (seen || !kept(h.to)) return seen;
+    const p = h.to.params[h.i]; return [...[...(direct.get(h.to) || []), ...(tabled.has(h.to) ? unnamed : [])].flatMap((c) => (c.arguments.some((a) => a.type === 'SpreadElement') ? c.arguments.map((a) => a.argument || a) : c.arguments[h.i] || [])), ...(p?.type === 'AssignmentPattern' ? [p.right] : [])];
+  };
+  /* Whether what is taken out of a value by any name is no method of Figma's: a table or a list the script made or a field of
+     Figma's that is one, by its typings, and whatever else is put under that field's name too. */
+  const bag = (o, had = new Set()) => {
+    if (!o) return false; if (had.has(o)) return true; had.add(o); const each = (l) => l.length > 0 && l.every((x) => x.type === 'NullLiteral' || bag(x, had));
+    if (o.type === 'LogicalExpression') return (o.operator === '&&' || bag(o.left, had)) && bag(o.right, had);
+    if (o.type === 'ConditionalExpression') return each([o.consequent, o.alternate]);
+    if (o.type === 'AssignmentExpression' || o.type === 'AwaitExpression') return bag(o.right || o.argument, had);
+    if (o.type === 'Identifier') { const r = S.find(o); return Boolean(r) && each([r.value, ...(given.get(r) || [])].filter((v, i) => i || v)); }
+    if (o.type === 'Handed') { const l = argsTo(o); return Boolean(l) && each(l); }
+    if (isMember(o)) { const k = nameOf(o); return k !== null && !methods.has(k) && (tables.has(k) || !typings.has(k)) && (tables.has(k) && !made.has(k) ? true : each(at.get(k) || [])); }
+    if (isCall(o)) { const f = fnOf(o.callee); return f ? each(results(f)) : its(o.callee, /^(?:Object\.(?:keys|values|entries|fromEntries)|Array\.from)$/) || (isMember(o.callee) && FRESH.test(nameOf(o.callee)) && !made.has(nameOf(o.callee))); }
+    return /^(?:Array|New)Expression$|Literal$/.test(o.type) || (o.type === 'ObjectExpression' && o.properties.every((p) => p.type !== 'SpreadElement' || bag(p.argument, had)));
+  };
+  const bags = new Map(), bagged = (o, leaves) => { if (!bags.has(o)) { const l = new Set(); bags.set(o, bag(o, l) && l); } const l = bags.get(o); if (l && leaves) l.forEach((x) => leaves.add(x)); return Boolean(l); };
+  const laid = new Map(); for (const n of S.all) if (n.type === 'AssignmentExpression' && isMember(n.left)) laid.set(keyOf(n.left), [...(laid.get(keyOf(n.left)) || []), n.right]); // (what is put under a name after)
+  const BOUND = /^(?:call|apply|bind)$/;
+  /* What may lie under one name of a value: where every table it may be is one written out here, what is written there and
+     what is laid under that name later; else whatever is put under it anywhere. */
+  const membersOf = (o, k) => {
+    const leaves = new Set(); if (!bagged(o, leaves)) return at.get(k) || [];
+    const lits = [...leaves].filter((x) => x.type === 'ObjectExpression'), out = [...lits.flatMap((x) => x.properties.filter((p) => p.key && !p.computed && (p.key.name ?? p.key.value) === k).map((p) => p.value || p)), ...(laid.get(k) || [])];
+    return lits.length && !out.length ? at.get(k) || [] : out; // (a pattern inside a pattern says no more than the last name)
+  };
+  /* Whether a list is all that something not the script's holds, or a description of one thing it holds. */
+  const listing = (o, deep = 0) => {
+    if (!o || deep > 9) return false; const on = (x) => listing(x, deep + 1);
+    if (o.type === 'Identifier') { const r = S.find(o); return Boolean(r) && [r.value, ...(given.get(r) || [])].some(on); }
+    if (o.type === 'Walked' || (o.type === 'Taken' && o.of)) return on(o.of);
+    if (o.type === 'Handed') { const l = argsTo(o); return l ? l.some(on) : on(through(o)); }
+    if (o.type === 'LogicalExpression') return on(o.left) || on(o.right);
+    if (!isCall(o)) return isMember(o) && index(o.property) && on(o.object);
+    if (its(o.callee, /^Object\.(?:values|entries|getOwnPropertyDescriptors?)$/)) { const x = o.arguments[0]; return !own(x) && !texts(x) && !bagged(x); }
+    return isMember(o.callee) && JS.methods.has(nameOf(o.callee)) && !/^(?:map|flatMap|join)$/.test(nameOf(o.callee)) && on(o.callee.object);
+  };
+  /* Whether a name holds a table of arrow functions written out here and only read after: nothing else comes out of it. */
+  const fixed = (o) => {
+    const r = o?.type === 'Identifier' && S.find(o), v = r && r.value; if (!v || v.type !== 'ObjectExpression' || r.written || given.has(r) || !v.properties.every((p) => p.type === 'ObjectProperty' && !p.computed && p.value.type === 'ArrowFunctionExpression')) return false;
+    return sayings(S, o.name).filter((x) => S.find(x) === r).every((x) => {
+      const u = S.up.get(x), w = S.up.get(u); if (u.type === 'VariableDeclarator') return u.id === x;
+      return (u.type === 'BinaryExpression' && u.operator === 'in' && u.right === x) || (isCall(u) && its(u.callee, /^Object\.keys$/)) || (isMember(u) && u.object === x && isCall(w) && w.callee === u);
+    });
+  };
+  const search = (first) => {
+    const had = new Set(), todo = [first], under = (...ks) => { for (const k of ks) if (!had.has(k)) { had.add(k); todo.push(...(at.get(k) || [])); if (k === '*') todo.push(...mapped); } }, any = () => under(...at.keys());
+    const off = (key, o) => { // (what is taken out of `o` by the name `key`)
+      if (key === '?' && fixed(o)) return false;
+      if (key === '?') { const leaves = new Set(); if (bagged(o, leaves)) { const lits = [...leaves].filter((x) => /^(?:Object|Array|New|Call)Expression$/.test(x.type)); if (lits.length) { under('?', '*'); laid.forEach((l) => todo.push(...l)); } for (const x of lits) if (x.type === 'ObjectExpression') todo.push(...x.properties.map((p) => p.value || p.argument || p)); } else if (!own(o) && !texts(o)) return true; else any(); } else if (listing(o)) return true; else if (key === null || key === '*') under('*');
+      else { if (!typings.has(key) && !JS.methods.has(key) && !made.has(key) && !own(o) && !bagged(o)) return true; todo.push(...membersOf(o, key)); }
+      return false;
+    };
+    while (todo.length) {
+      const n = todo.pop(); if (!n || had.has(n) || none.has(n)) continue; had.add(n);
+      if (isFn(n) || /Literal$|^(?:Object|Array|Binary|Unary|Update|New|This)Expression$|^(?:ObjectMethod|ClassDeclaration)$/.test(n.type)) continue;
+      if (isMember(n) && JS.statics.has(said(n)) && its(n, /./)) continue; // (the language's own)
+      if (n.type === 'Taken') { if (n.key === '=') todo.push(n.of); else if (!n.of) { if (n.key === '?') return true; under(n.key ?? '*'); } else if (off(n.key, n.of)) return true; }
+      else if (n.type === 'Walked') { if (listing(n.of)) return true; if (n.of.type === 'ArrayExpression') todo.push(...n.of.elements.map((e) => e && (e.argument || e))); else under('*'); }
+      else if (n.type === 'Handed') { const l = argsTo(n), u = S.up.get(n.to); if (u.type === 'NewExpression' && its(u.callee, /^Promise$/)) continue; if (l) todo.push(...l); else { if (listing(through(n))) return true; under('*'); for (const c of direct.get(n.to) || []) todo.push(...c.arguments.map((a) => a.argument || a)); } }
+      else if (n.type === 'LogicalExpression') todo.push(n.left, n.right);
+      else if (n.type === 'ConditionalExpression') todo.push(n.consequent, n.alternate);
+      else if (n.type === 'SequenceExpression') todo.push(n.expressions.at(-1));
+      else if (n.type === 'AssignmentExpression' || n.type === 'AwaitExpression') todo.push(n.right || n.argument);
+      else if (n.type === 'Identifier') { const r = S.find(n); if (r) todo.push(r.value, ...(given.get(r) || [])); }
+      else if (isMember(n)) { const k = nameOf(n); if (k !== null || !index(n.property)) { if (off(k ?? '?', n.object)) return true; } else if (off('*', n.object)) return true; }
+      else if (isCall(n)) {
+        const c = n.callee, k = isMember(c) ? nameOf(c) : null, fs = aim(BOUND.test(k) ? c.object : c); fs.forEach((f) => todo.push(...results(f)));
+        if (k === 'bind') todo.push(c.object); else if (listing(n)) return true;
+        else if (its(c, /^Object\.assign$/)) todo.push(...n.arguments);
+        else if (!fs.length && !its(c, /^figma\./) && !JS.statics.has(said(c)) && !(k !== null && typings.has(k) && !made.has(k)) && !its(c, PURE)) { if (k !== null && JS.methods.has(k)) { if (!FRESH.test(k)) under('*'); } else if (!unbound(c)) todo.push(c); }
+      } else return true;
+    }
+    had.forEach((x) => none.add(x)); return false;
+  };
+  const answered = new Map(), picks = (n) => { const key = (n.type === 'Identifier' && S.find(n)) || n; if (!answered.has(key)) answered.set(key, search(n)); return answered.get(key); };
+  /* Whether a call not shown to be no write names none and calls nothing picked: a method the language has, a read of Figma's,
+     or one the script put under that name itself; or a bare name, a runner of code aside, that the script did not take
+     out of figma itself. What such a call may hold is said where it is written: a write is said where it is named, called
+     or not, and a picked value where it is put under a name worked out as it runs, whatever is called after. */
+  const picked = (c) => {
+    const k = isMember(c) ? nameOf(c) : null; if (k === null) return !unbound(c) && picks(c); if (JS.statics.has(said(c)) && its(c, /./)) return false;
+    if (BOUND.test(k)) return picks(c.object);
+    if (reads.has(k) || JS.methods.has(k)) return made.has(k) && membersOf(c.object, k).some(picks);
+    return !its(c, /^figma\./) && made.has(k) && picks(c);
+  };
   const inner = (c) => {
     if (c.type === 'Identifier') { const r = S.find(c); return r ? [r.value, ...(given.get(r) || [])].every((v) => !v || v.type !== 'Taken' || !v.of || !its(v.of, /^figma\b/)) : !JS.runners.has(c.name); }
     const k = isMember(c) ? nameOf(c) : null;
@@ -493,13 +601,19 @@ export function unasked(main, ui, { methods, props, plain, flat, sandbox, reads,
     const c = isCall(n) || n.type === 'NewExpression' ? n.callee : null; if (!c) return;
     // (what the language's own function changes is the first thing it is handed)
     if (isMember(c) && its(c.object, /^Object$/) && !JS.statics.has(said(c))) { if (!nameOf(c) || !own(n.arguments[0])) say(n, `${said(c)} onto what may be a node`); return; }
-    if (!known(c)) say(n, isMember(c) && nameOf(c) === null ? 'a method called by a name worked out as it runs' : `${said(c)}: not shown to be no write`, inner(c));
+    const PICKED = 'may be a method picked by a name worked out as it runs', byName = isMember(c) && nameOf(c) === null && !index(c.property) && !own(c.object), off = !fnOf(c) && !byName && picked(c);
+    if (off || !known(c)) { const named = off ? `${said(c)}: ${PICKED}` : isMember(c) && nameOf(c) === null ? 'a method called by a name worked out as it runs' : null; say(n, named || `${said(c)}: not shown to be no write`, !named && inner(c)); }
     // (a function handed to what calls it is called: by a method that takes one first, or by the language's own function after what it reads)
     const name = isMember(c) ? nameOf(c) : c.name, statics = isMember(c) && unbound(c.object) && JS.statics.has(said(c)) && !/^(?:console|Math|Object\.is)/.test(said(c));
-    n.arguments.forEach((a, i) => { if ((statics ? i > 0 : (JS.calls.has(name) && (i === 0 || /^(?:then|replace|replaceAll)$/.test(name))) || its(c, /^Promise$/)) && odd(a)) say(a, `${said(a)}: not shown to be no write`); });
+    n.arguments.forEach((a, i) => { if ((statics ? i > 0 : (JS.calls.has(name) && (/^replace/.test(name) ? i === 1 : i === 0 || name === 'then')) || (isMember(c) && hears.has(name)) || its(c, /^Promise$/)) && !isFn(a) && (picks(a) || odd(a))) say(a, `${said(a)}: ${picks(a) ? PICKED : 'not shown to be no write'}`); });
   };
   const open = runs(S, [S.ast]), pressed = pressOnly(ui) || new Set(), answers = [...open.answers], did = new Set();
+  // (and one put where the language itself calls it: as an object is written as text, or waited for)
+  for (const [k, v] of puts) if (/^(?:toString|valueOf|toJSON|then)$/.test(k) && v.loc && open.seen.has(v) && picks(v)) say(v, `${k}: may be a method picked by a name worked out as it runs`);
   open.seen.forEach(check);
+  // (a method picked and put in a table under a name worked out as it runs: said where any call is not shown, as that call may be it,
+  // or a Symbol is named, whose methods the language itself calls)
+  if (found.size || S.all.some((n) => n.type === 'Identifier' && n.name === 'Symbol')) for (const [v] of named) if (v.loc && !isFn(v) && open.seen.has(v) && !found.has(v.start) && picks(v)) say(v, 'what may be a method, put under a name worked out as it runs');
   while (answers.length) {
     const a = answers.pop(); if (did.has(a)) continue; did.add(a);
     const r = a.type === 'Identifier' && S.find(a);

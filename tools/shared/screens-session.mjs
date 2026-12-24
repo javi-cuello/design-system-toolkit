@@ -4,6 +4,7 @@
 // them, and the prelude every printed script starts with (the probes, OVERRIDES and the shared screens walk, inlined).
 // Never a skill's own: both call it (toolkit-standard §D 2).
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -30,10 +31,26 @@ export function screensPrelude() {
 export const houseExempt = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'standards/audit-settings.json'), 'utf8'))['audit-defaults'].pages.exemptPages;
 
 /* A version saved in a file's history before screens are written in it, by the audit's repair and by the screens drawn in
-   place (component-contract/eval-draw.mjs): `send(code)` any call that writes there. → its id, or null where Figma names
+   place (component-contract/to-figma.mjs): `send(code)` any call that writes there. → its id, or null where Figma names
    none: no version is then known to be saved, and the caller writes nothing (NO_VERSION, its words). */
 export const saveVersion = async (send, title) => (await send(`const v = await figma.saveVersionHistoryAsync(${JSON.stringify(title)}); return v && v.id;`)) || null;
 export const NO_VERSION = (file) => `Figma named no version when asked to save one of ${file}, so none is known to be saved`;
+
+/* The title of the version saved before a screen is drawn in place, by the run it belongs to: the eval.mjs that started
+   this process, by its id and when it started, so all its screens name one version and no other run's; else, drawn by
+   hand, this process alone. `ran(pid)`: when a process started and its command, as `ps` prints them. */
+const PS = (pid) => { try { return execFileSync('ps', ['-o', 'lstart=,command=', '-p', String(pid)], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' } }).trim(); } catch { return ''; } };
+export function runTitle(ran = PS) {
+  const eval_ = /^(.*? \d{4}) .*\beval\.mjs(?: |$)/.exec(ran(process.ppid));
+  return `Before the screens run ${eval_ ? `${process.ppid}, started ${eval_[1]}` : `${process.pid}, at ${new Date().toISOString()}`}`;
+}
+/* A version titled `title` in the file's history before a screen is written there: true where `held(title)` finds one, an
+   earlier screen of the same run's; else one is saved now, its id, or null where Figma names none. A history that cannot
+   be read, or does not show it yet, holds none: one more is saved, never one fewer. */
+export async function versionFirst(send, title, held) {
+  let had = false; try { had = await held(title); } catch { /* not read: another is saved */ }
+  return had ? true : saveVersion(send, title);
+}
 
 /* A source library's published keys over REST: { components, variables, styles, unread: [{ kind, why }] }, and
    `named`, each published component as { key, name, set, setKey } (`set` its component set's name, or null, `setKey`

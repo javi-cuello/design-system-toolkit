@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { pairProps, removedSaid, roundTrip, pluginCode, runCode } from './to-figma.mjs';
 import { fakeFigma, runOffline } from './offline-figma.mjs';
+import { clearsKept } from './draw-target.mjs';
 import { NS } from './cloud-draw.mjs';
 import { ok, passed, bare, patchSource } from './fixtures/drawn-offline.mjs';
 
@@ -111,7 +112,7 @@ const keysOf = (set, type) => Object.entries(set.componentPropertyDefinitions).f
       fs.writeFileSync(path.join(home, 'design-system-context.md'), `# kit\n\n\`\`\`json audit-settings\n${JSON.stringify({ libraries: { KITLIB: { name: 'kit', draw: { scratch: 'KITLIB' } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ files: { library: [{ key: 'KITLIB', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`); }
     fs.writeFileSync(path.join(open, '.round-trip-public'), ''); fs.writeFileSync(contract, '{"contract":1,"component":"Chip"}');
     fs.writeFileSync(stop, "import net from 'node:net'; net.Socket.prototype.connect = () => { console.error('STARTED'); process.exit(99); }; globalThis.fetch = async () => new Response(JSON.stringify({ document: {} }));");
-    const patch = (root, roots, clears = 'eval') => { fs.writeFileSync(path.join(R, 'roots'), roots); const r = spawnSync(process.execPath, ['--import', stop, fileURLToPath(new URL('./to-figma.mjs', import.meta.url)), contract, '--patch', '1:2', '--project', 'kit', '--into', 'KITLIB'], { encoding: 'utf8', timeout: 60000, env: { ...process.env, TOOLKIT_PROJECTS_ROOT: root, TOOLKIT_ROUND_TRIP_ROOTS: path.join(R, 'roots'), TOOLKIT_DRAW_ROUTE: 'cloud', TOOLKIT_CLEARS_KEPT: clears, FIGMA_TOKEN: 'none' } }); return r.stdout + r.stderr; };
+    const patch = (root, roots, clears = clearsKept('KITLIB', 'eval')) => { fs.writeFileSync(path.join(R, 'roots'), roots); const r = spawnSync(process.execPath, ['--import', stop, fileURLToPath(new URL('./to-figma.mjs', import.meta.url)), contract, '--patch', '1:2', '--project', 'kit', '--into', 'KITLIB'], { encoding: 'utf8', timeout: 60000, env: { ...process.env, TOOLKIT_PROJECTS_ROOT: root, TOOLKIT_ROUND_TRIP_ROOTS: path.join(R, 'roots'), TOOLKIT_DRAW_ROUTE: 'cloud', TOOLKIT_CLEARS_KEPT: clears, FIGMA_TOKEN: 'none' } }); return r.stdout + r.stderr; };
     const goes = patch(open, `${open}\n`), held = patch(shut, ''), kept = patch(open, `${open}\n`, '');
     ok('a public copy that is its own scratch file is not refused --patch there: it goes on to the project\'s tokens', /ENOENT.*tokens\.json/.test(goes) && !/refused/.test(goes), goes);
     ok('…a private library named as its own scratch file still is', /refused: kit: KITLIB is its library/.test(held), held);

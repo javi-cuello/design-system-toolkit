@@ -1,5 +1,6 @@
 # Changelog — figma-prototype
 
+- 1.8.3 (2026-12-24): `figma-feedback.mjs` posts a comment under a named kind of ask, and says it posted only once Figma answered.
 - 1.8.2 (2026-12-24): scripts/figma-feedback.mjs `kinds` prints its whole answer, one JSON line, before it ends: an exit straight after the print cut it at 64 KB on a pipe.
 - 1.8.1 (2026-12-24): scripts/figma-feedback.mjs takes a figma-claude key that holds a line break or a space as none and says so: sent, the error would have shown it whole.
 - 1.8.0 (2026-12-24): step 0 reads the guidelines each enabled library carries in Figma, below decisions and above the knowledge base; not read is said, never taken for none (report b74459b7). Case P8.

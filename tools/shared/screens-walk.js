@@ -441,8 +441,8 @@ async function judgeScreen(screen, opts) {
     const R = new Set(candidates.filter((w) => !kept.has(w.id)).map((w) => w.id));
     // (a clone reset as `reset` says; each place's layer before the reset known by its id, so what the reset kept is known)
     const judged = async (reset) => {
-      const { clone, C: C0 } = await makeClone();
-      const before = (w) => { const n = C0.at(w.p); try { return n ? n.id : null; } catch (e) { return null; } };
+      const own = await makeClone(), { clone } = own;
+      const before = (w) => { const n = own.C.at(w.p); try { return n ? n.id : null; } catch (e) { return null; } };
       let dropped = [];
       try { dropped = (await resetAs(clone, want, { skipDropped: true, idAt: before, ...(reset && { reset }) })) || []; } catch (e) { if (e && e.overTime) throw e; throw new Error("its clone " + e.message); }
       // (clone B, as the write after its reset: every listed field the plan keeps (a layer the screen owns, or a field

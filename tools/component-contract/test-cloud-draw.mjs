@@ -221,7 +221,7 @@ ok('the parts join back into the code', parts(a).join('') === a && parts(b).join
     const unsaid = await door('SCRATCH'), held = await door('PRODLIB', { does: 'writes' }), heldTurns = turns;
     ok(`${CLOUD}: a call that does not say whether it reads or writes is refused, no turn made`, /^refused: .*does: 'reads' or 'writes'/.test(unsaid), unsaid);
     ok(`${CLOUD}: a write into a file a project registers is refused, no turn made`, /^refused: PRODLIB is a file a project registers/.test(held) && heldTurns === 0, held);
-    ok('…the same write runs where the person asked for it', await door('PRODLIB', { does: 'writes', asked: 'the test' }) === 7 && turns === 1);
+    ok('…the same write runs where the person asked for it', await door('PRODLIB', { does: 'writes', asked: 'the fix the person ran' }) === 7 && turns === 1);
     ok('…a read runs, and a write into a scratch file', await door('PRODLIB', { does: 'reads' }) === 7 && await door('SCRATCH', { does: 'writes' }) === 7);
   } finally { if (was === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = was; fs2.rmSync(root, { recursive: true, force: true }); }
 }

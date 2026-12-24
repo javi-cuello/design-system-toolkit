@@ -51,7 +51,7 @@ import { gzipSync, gunzipSync } from 'node:zlib';
 import { sharedOf } from '../tokens/names.mjs';
 import { NS as DATA_NS, LAPSE } from './cloud-draw.mjs';
 import { hiddenStyleKeys, hiddenVarKeys, lendable, lentSince, preferredKeys } from './lend.mjs';
-import { drawRefusal, keyRefusal, patchRefusal, targetFileRefusal, registeredFiles, registeredRefusal } from './draw-target.mjs';
+import { drawRefusal, keptCleared, keyRefusal, patchRefusal, targetFileRefusal, registeredFiles, registeredRefusal } from './draw-target.mjs';
 import { lookupFigma, unreadVars, lookupOverRest } from './rest-lookup.mjs';
 import { COLOUR_FUNCTION } from '../shared/colour.js';
 import { declarations } from './css.mjs';
@@ -6920,10 +6920,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const { libKey: ownLibrary } = libraryOf(label), refusal = target ? patchRefusal(label, into, { base: baseFile, target, contract: report, readBack: check }) : null;
   const drawnHere = !!refusal && into === ownLibrary && !drawRefusal(label, into), byEditor = !!target && into === ownLibrary && !drawnHere;
   if (target || !screenAt) { const no = target ? !drawnHere && refusal : drawRefusal(label, into); if (no) { console.error(`refused: ${no}`); process.exit(2); } }
-  // (the source library is never drawn in; and a screen drawn in place only through eval.mjs --screens, which saves a
-  // version of the file first: drawn here it would overwrite with nothing to go back to)
+  // (the source library is never drawn in)
   if (sourceLib && sourceLib === into) { console.error('refused: --library names the file the screen would be drawn into: the source library is never drawn in'); process.exit(2); }
-  if (screenAt && inPlaceAsked && !process.env.TOOLKIT_SCREEN_VERSION_SAVED) { console.error('refused: --in-place draws over the file\'s own screen; run it through eval.mjs --screens --in-place, which saves a version first'); process.exit(2); }
   // (what Figma says the file is, once a run, before a service starts or anything is written)
   { const no = await targetFileRefusal(into, { token: req('../snapshot/version.cjs').tokenFor(where.repo, {}) }); if (no) { console.error(`refused: ${label}: ${no}`); process.exit(2); } }
   // (a component is drawn from its project's own library; eval.mjs names the official contract on a draw as on its read-back)
@@ -6944,8 +6942,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // the library the drawing takes its components, styles and variables from, as every tool chooses it (libraryOf)
   const settings = drawSettings(libraryOf(label)); if (sourceLib) settings.libKey = sourceLib; const { libKey } = settings;
   // (a run that would keep its parts in a project's own registered file, through the cloud or a lend, runs only under a
-  // caller that clears them when it ends: eval.mjs and the contract editor say so in TOOLKIT_CLEARS_KEPT, §D 29)
-  if (into && (cloud || into !== libKey) && !process.env.TOOLKIT_CLEARS_KEPT) {
+  // caller that clears them when it ends: eval.mjs and the contract editor say so, draw-target.mjs clearsKept, §D 29)
+  if (into && (cloud || into !== libKey) && !keptCleared(into)) {
     const { productionFile } = await import('./cloud-draw.mjs');
     if (productionFile(into)) { console.error(`refused: ${into} is a project's own registered file, and this run would keep its parts there with nothing to clear them: ${target ? `update it from the contract editor, which clears them when it ends${into === libKey ? ', or on the bridge route (TOOLKIT_DRAW_ROUTE=bridge), which keeps none there' : ''}` : 'run it through eval.mjs or the contract editor, which clear them when they end'}`); process.exit(2); }
   }
@@ -7178,6 +7176,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (want.length) lentSaid = `${Object.keys(r.lent).length} of ${want.length} import(s) through the cloud (${r.asked} asked now), taken here by id${r.said.length ? ` (${r.said.join('; ')})` : ''}`;
   }
   if (screenAt && c.localMains) keys.localMains = c.localMains;
+  // (a screen drawn over the file's own: a version of the file is saved first, one for all the screens of a run)
+  if (screenAt && inPlaceAsked) {
+    const { runTitle, versionFirst, NO_VERSION } = await import('../shared/screens-session.mjs'), { labelled, tokenFor } = req('../snapshot/version.cjs');
+    const v = await versionFirst((code) => draws(code, into, 60000), runTitle(), (title) => labelled(into, title, tokenFor(where.repo, {})));
+    if (!v) { console.error(`refused: ${NO_VERSION(into)}: nothing was drawn`); process.exit(2); }
+    // (its title may go on the last autosave, older than the call: figma-fact:save-version-labels-last-checkpoint)
+    if (v !== true) console.log(`a version of ${into} was saved first: ${v}. Figma may have put it on its last autosave: what was changed after that autosave is then not in it, and restoring it undoes that too. The run's next screen finds it by its title in the file's history; where Figma does not show it there, one more is saved`);
+  }
   const { res, ms, notes } = await drawRun((code, timeout) => draws(code, into, timeout), c, keys, { into, project: label, own: !!libKey && into === libKey, patch: target && { set: target, editor: byEditor, drawn: drawnHere }, axisOrder, sizeAxis, imageVariant, mains: mainsOf, whole: wholeFrom, cut: cutFrom, arrangement, cloud, screen: screenAt ? { ...(screenAt !== 'new' && { into: screenAt }), ...(rebuild && { rebuild: true }), ...(inPlaceAsked && { inPlace: true }), ...(asTemplate && { template: true }) } : null }).catch((e) => {
     if (target && !/^refused:/.test(e.message)) console.error(`failed: ${e.message.split('\n')[0]}${/version history|given up on/.test(e.message) ? '' : `; the library set may have been changed partway: ${goBack(versionBefore(p.name, byEditor))}`}`);
     else console.error(e.message);

@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.144.2 (2026-12-25): §D 29's note says what a kept promise to clear holds for: one file, and the runs of the process that made it.
 - 2.144.1 (2026-12-24): §D 0 `I2`: a call sent as a read that can write names what it leaves by a kind of a closed list, each with the writes it may make, where a sentence passed.
 - 2.144.0 (2026-12-25): §D 28: a branch holds at most 10 commits that main lacks, a stack counted whole; the commit hook refuses the next one until it lands, a fixup aside. It was 30, and held new agents alone.
 - 2.143.0 (2026-12-24): §D 8 and §D 28: two *Checked:* pairs written after prose named strings no file held; every such pair is now read (`check-standards.mjs`). No rule changed.

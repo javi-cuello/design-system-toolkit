@@ -110,8 +110,8 @@ if (process.argv[1] && (() => { try { return realpathSync(process.argv[1]); } ca
     || (logged && (flag !== '--reply' || !log || !AREAS.includes(area) || !LEVELS.includes(routed) || !String(note || '').trim()))) {
     console.error(usage + `; --log goes with --reply and needs a --note, area one of ${AREAS.join(', ')}, level one of ${LEVELS.join(', ')}`); process.exit(2);
   }
-  const no = flag ? sendRefusal(key, { does: 'writes', asked }) : null;
-  if (no) { console.error(`figma-feedback: ${no.replace("asked: '<who asked>'", "--asked '<who asked>'")}`); process.exit(2); }
+  const no = flag ? sendRefusal(key, { does: 'writes', asked: String(asked || '').trim() ? 'the comment the person asked for' : null }) : null;
+  if (no) { console.error(`figma-feedback: ${no.replace(/\(asked: .*\)$/, "(--asked '<who asked>')")}`); process.exit(2); }
   const { tokenFor, sendable } = createRequire(import.meta.url)('../../../tools/snapshot/version.cjs');
   const own = (() => { try { return sendable(readFileSync(`${homedir()}/.config/keys/figma-claude`, 'utf8').trim(), 'figma-claude key') || ''; } catch { return ''; } })();
   const token = tokenFor();
@@ -133,6 +133,7 @@ if (process.argv[1] && (() => { try { return realpathSync(process.argv[1]); } ca
     const body = flag === '--reply' ? { message, comment_id: target } : { message, client_meta: { node_id: target, node_offset: { x: 0, y: 0 } } };
     const made = await call(`files/${key}/comments`, own || token, { method: 'POST', body: JSON.stringify(body) });
     console.log(`posted ${made.id}`);
+    if (String(asked || '').trim()) console.error(`figma-feedback: posted as asked for by: ${asked.trim()}`);
     if (logged) {
       const line = { at: new Date().toISOString(), file: key, comment: root.id, node: (root.client_meta && root.client_meta.node_id) || null, by: (root.user && root.user.handle) || null, text: root.message, area, routed, note };
       mkdirSync(dirname(log), { recursive: true });

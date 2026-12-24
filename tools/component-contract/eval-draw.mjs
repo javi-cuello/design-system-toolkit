@@ -16,7 +16,6 @@ import { accountSpent, ACCOUNT_RC, readTaken, readTimes, noteTaken, noteTimes } 
 import { drawingMoved } from './eval-compare.mjs';
 import { figmaInputs, publishedMoved, unseenSince, drawnSetOf } from './eval-today.mjs';
 import { toolkitCommit } from './eval-legs.mjs';
-import { saveVersion, NO_VERSION } from '../shared/screens-session.mjs';
 const req = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -115,20 +114,16 @@ async function comparedBack(drawn, readBack, templateNotes) {
   }
   return results;
 }
-// A version saved in the file, sent as the write it is: it stays in the file's history (draw-target.mjs sendRefusal)
-export const savesVersion = (exec) => (title) => saveVersion((code) => exec(code, 60000, null, { does: 'writes', asked: 'the screens drawn in place, --in-place' }), title);
-export async function drawScreens(where, label, into, { reference = null, inPlace = false, redrawTemplates = false, pictures = null, exists = null, named = null, templateProps = null, library = null, only = [], run = toFigma, readBack = null, saveVersion = null, log = console.log } = {}) {
+export async function drawScreens(where, label, into, { reference = null, inPlace = false, redrawTemplates = false, pictures = null, exists = null, named = null, templateProps = null, library = null, only = [], run = toFigma, readBack = null, log = console.log } = {}) {
   if (redrawTemplates && inPlace) return { refused: '--redraw-templates rebuilds a template with content, which drops its instances\' overrides: in a copy only, never with --in-place' };
   const { screenTargetRefusal } = await import('./to-figma.mjs');
   { const no = screenTargetRefusal(where, label, into, { inPlace }); if (no) return { refused: no }; }
   const all = screensAt(where, reference).filter((s) => s.tree && (!only.length || only.includes(s.id)));
   if (!all.length) return { refused: `no stored screen with a tree to draw${only.length ? ` among ${only.join(', ')}` : ''}${reference ? ` at ${reference}` : ''}` };
   const { screenContract } = await import('./to-figma.mjs');
-  // in place (the skill's ask): a version saved first. What it holds is Figma's to say: its title may go on the last
-  // autosave, older than the call (figma-fact:save-version-labels-last-checkpoint), so it is no promise of a clean undo
-  // (drawn in place only once a version is saved: to-figma's own --in-place refuses unless this run says it saved one)
-  if (inPlace && !saveVersion) return { refused: 'a screen is drawn in place only once a version of the file is saved, and this run cannot save one' };
-  if (inPlace) { const v = await saveVersion(`Before the screens leg, ${new Date().toISOString().slice(0, 16)}`); if (!v) return { refused: `${NO_VERSION(into)}: nothing was drawn` }; log(`a version of ${into} was saved first: ${v}. Figma may have put it on its last autosave: what was changed after that autosave is then not in it, and restoring it undoes that too`); process.env.TOOLKIT_SCREEN_VERSION_SAVED = '1'; }
+  // (in place, the skill's ask: to-figma saves the version of the file itself before it writes, one for all this run's
+  // screens, and says so; its words are said here once)
+  const saved = new Set(), sayVersion = (out) => { for (const [l] of out.matchAll(/^a version of .*$/gm)) if (!saved.has(l)) { saved.add(l); log(l); } };
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'screens-'));
   const drawn = [], failed = [];
   // templates first: a screen built as an instance of the screens file's own component (its template, its main
@@ -191,6 +186,7 @@ export async function drawScreens(where, label, into, { reference = null, inPlac
       fs.writeFileSync(file, JSON.stringify({ ...sc, ...(pics.length && { pictures: pics }), ...(s.page && { screenPage: s.page }) }));
       const t = Date.now();
       const r = run([file, '--run', '--project', label, '--into', into, ...(library ? ['--library', library] : []), '--screen', s.figmaId && !missingIds.has(s.figmaId) ? s.figmaId : 'new', ...(inPlace ? ['--in-place'] : [])]);
+      sayVersion(r.out);
       const id = (/drawn screen (\S+)/.exec(r.out) || [])[1];
       let missing = []; try { missing = JSON.parse((/screen missing: (.*)/.exec(r.out) || [])[1] || '[]'); } catch { /* said in out */ }
       let handWords = []; try { handWords = JSON.parse((/screen hand words: (.*)/.exec(r.out) || [])[1] || '[]'); } catch { /* said in out */ }
@@ -207,7 +203,7 @@ export async function drawScreens(where, label, into, { reference = null, inPlac
    follows its stdout in `out`, so a lend's cost line, said on stderr, came after a refusal said on stdout, and the
    refusal was dropped: "not drawn — cloud: 1 call(s), …" with no why (report 59780263; figma-standard rule 63). */
 export const whyOf = (out) => { const ls = String(out || '').trim().split('\n'), why = ls.filter((l) => !COST_LINE.test(l)).pop(); return why === undefined ? ls.pop() : why; };
-const toFigma = (args) => { try { return { out: execFileSync('node', [path.join(HERE, 'to-figma.mjs'), ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }), ok: true }; } catch (e) { return { out: `${e.stdout || ''}${e.stderr || ''}`, ok: false }; } };
+const toFigma = (args) => { try { return { out: execFileSync(process.execPath, [path.join(HERE, 'to-figma.mjs'), ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }), ok: true }; } catch (e) { return { out: `${e.stdout || ''}${e.stderr || ''}`, ok: false }; } };
 
 /* What a library's published version does not show, said wherever a drawing is kept by it. */
 const UNSEEN = 'not seen by it: a publish of a library whose file the store does not name';

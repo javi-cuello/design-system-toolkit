@@ -162,13 +162,12 @@ syncBuiltinESMExports();
     }
   });
   await ok('control: into the scratch file it goes on, to the session it draws through', () => assert.match(into('good', 'GOODSCRATCH').said, /STARTED/));
-  await ok('through the cloud a file a project registers is refused before the session, its parts having nothing to clear them; a caller that clears them goes on', () => {
+  await ok('through the cloud a file a project registers is refused before the session, its parts having nothing to clear them', () => {
     // (the toolkit's own copy of a public library, drawn in place: the one registered file the gates before this let by)
     fs.writeFileSync(path.join(projects, '.round-trip-public'), ''); fs.writeFileSync(path.join(R, 'roots'), `${projects}\n`);
     try {
       const no = into('inplace', 'INLIB'); assert.equal(no.status, 2, no.said); assert.match(no.said, /^refused: INLIB is a project's own registered file, and the cloud would keep its parts there/m); assert.doesNotMatch(no.said, /STARTED/);
-      process.env.TOOLKIT_CLEARS_KEPT = 'eval'; assert.match(into('inplace', 'INLIB').said, /STARTED/);
-    } finally { delete process.env.TOOLKIT_CLEARS_KEPT; fs.rmSync(path.join(projects, '.round-trip-public')); fs.writeFileSync(path.join(R, 'roots'), ''); }
+    } finally { fs.rmSync(path.join(projects, '.round-trip-public')); fs.writeFileSync(path.join(R, 'roots'), ''); }
   });
   await ok('a call with half its flags is refused, and one with none prints the code', () => {
     for (const args of [['--run'], ['--run', '--project', 'good'], ['--project', 'good', '--into', 'GOODSCRATCH'], ['--run', '--compare', '--project', 'good', '--into', 'GOODSCRATCH']]) { const r = run(...args); assert.equal(r.status, 2, r.said); assert.match(r.said, /usage/); }

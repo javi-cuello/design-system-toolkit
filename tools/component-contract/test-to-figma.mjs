@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writesNoTextFace, lendable, lentSince, hiddenVarKeys, hiddenStyleKeys, styleValuesOf, preferredKeys, DEADLINES, HEARD, dashedFor, runCode, makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, ownPartsByName, withOwnParts, ownUnmatched, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, DRAWN_SET, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, lookupSource, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, drawnPageOf, MADE, readbackSource, lookupPaged, drawRoute, chooseRoute, wholeAtOf, modeCopiesCode, recordsByName, byIds, ownInPlaced, restatedBy, GAP_KINDS, gapList } from './to-figma.mjs';
 import { holdsAt } from './layers.mjs';
+import { clearsKept } from './draw-target.mjs';
 import { ok, passed, bare, byTable, drawnOffline, noFacts, patchSource, Guarded, run } from './fixtures/drawn-offline.mjs';
 import { fakeNode, nodeParts, openPage, resized, pluginData as data, creates, watchTimers } from './fixtures/figma-stand-ins.mjs';
 import { always, gives, itself, never, refuses } from '../shared/fixtures/answers.mjs';
@@ -2043,7 +2044,7 @@ delete globalThis.figma;
     file('roots', '');
     const bridge = file('bridge.mjs', `import fs from 'node:fs'; export * from ${JSON.stringify(`${services}?real`)};
 export const drawServiceFor = () => ({ port: 1 });
-export const figmaExec = async (svc, key, code) => { fs.writeSync(2, 'SENT ' + (/^const SCOPE = /.test(code) ? 'the walk' : 'another call') + '\\n'); if (/^const SCOPE = /.test(code)) return JSON.parse(fs.readFileSync(process.env.STAND_IN_LIVE, 'utf8')); process.exit(99); };`);
+export const figmaExec = async (svc, key, code, ms, say) => { if (/saveVersionHistoryAsync/.test(code) && process.env.STAND_IN_VERSION) { fs.writeSync(2, 'SENT a version of ' + key + ', ' + say.does + ', ' + say.asked + '\\n'); return JSON.parse(process.env.STAND_IN_VERSION); } fs.writeSync(2, 'SENT ' + (/^const SCOPE = /.test(code) ? 'the walk' : 'another call') + '\\n'); if (/^const SCOPE = /.test(code)) return JSON.parse(fs.readFileSync(process.env.STAND_IN_LIVE, 'utf8')); process.exit(99); };`);
     const stand = file('stand.mjs', `import fs from 'node:fs'; import net from 'node:net'; import { registerHooks } from 'node:module';
 registerHooks({ resolve: (s, c, next) => { const r = next(s, c); return r.url === ${JSON.stringify(services)} ? { ...r, url: ${JSON.stringify(pathToFileURL(bridge).href)} } : r; } });
 const stop = (what) => { fs.writeSync(2, 'STARTED ' + what + '\\n'); process.exit(99); };
@@ -2072,13 +2073,17 @@ globalThis.fetch = async (u) => { u = String(u); return /[?]depth=1&branch_data=
     ok('…and where the stored snapshot\'s contract is an older toolkit\'s, it says that cannot be told, never that the library changed; where it is today\'s, that it changed',
       onlyWalk(older) && /refused: Chip's snapshot is older than the toolkit's contracts.*nothing was changed/.test(older.said) && onlyWalk(changed) && /refused: Chip has changed in the library/.test(changed.said), [older, changed]);
 
+    const screen = file('screen.json', { contract: 1, component: 'Home', screen: true, props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }), inPlace = (env) => cli([screen, '--run', '--screen', '1:2', '--in-place', '--project', 'good', '--into', 'SCREENS'], env);
+    // a screen drawn over the file's own: the version is saved by the run itself, whatever a variable says
+    const inHistory = (word) => inPlace({ TOOLKIT_CLEARS_KEPT: clearsKept('SCREENS', 'eval'), TOOLKIT_SCREEN_VERSION_SAVED: '1', STAND_IN_VERSION: word }), saved = inHistory('"v1"'), unnamed = inHistory('null');
+    ok('to-figma --in-place saves a version of the file before anything is drawn there, sent as the act the person asked for; where Figma names none, nothing is drawn', /^a version of SCREENS was saved first: v1\./m.test(saved.said) && /SENT a version of SCREENS, writes, the screen drawn in place, --in-place\n[^]*SENT another call/.test(saved.said) && unnamed.status === 2 && sent(unnamed) === 'a version of SCREENS, writes, the screen drawn in place, --in-place' && /refused: Figma named no version when asked to save one of SCREENS.*nothing was drawn/.test(unnamed.said), [saved, unnamed]);
+
     // a run that would leave its parts in a project's registered file, with nothing to clear them (toolkit-standard §D 29)
     fs.rmSync(tokens);
-    const screen = file('screen.json', { contract: 1, component: 'Home', screen: true, props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }), inPlace = (env) => cli([screen, '--run', '--screen', '1:2', '--in-place', '--project', 'good', '--into', 'SCREENS'], { TOOLKIT_SCREEN_VERSION_SAVED: '1', ...env });
     for (const route of ['bridge', 'cloud']) {
-      const r = inPlace({ TOOLKIT_DRAW_ROUTE: route }), let_ = inPlace({ TOOLKIT_DRAW_ROUTE: route, TOOLKIT_CLEARS_KEPT: 'eval' });
-      ok(`a run by the ${route} that would keep its parts in a project's registered file is refused with nothing sent, unless its caller clears them`,
-        r.status === 2 && /^refused: SCREENS is a project's own registered file, and this run would keep its parts there with nothing to clear them/m.test(r.said) && !/SENT|STARTED/.test(r.said) && /ENOENT.*tokens\.json/.test(let_.said) && !/refused/.test(let_.said), [r, let_]);
+      const r = inPlace({ TOOLKIT_DRAW_ROUTE: route }), let_ = inPlace({ TOOLKIT_DRAW_ROUTE: route, TOOLKIT_CLEARS_KEPT: clearsKept('SCREENS', 'eval') }), left = ['eval', clearsKept('SCRATCH', 'eval')].map((w) => inPlace({ TOOLKIT_DRAW_ROUTE: route, TOOLKIT_CLEARS_KEPT: w }));
+      ok(`a run by the ${route} that would keep its parts in a project's registered file is refused with nothing sent, unless its caller clears them there: a word left set, or another file's, is none`,
+        left.every((x) => x.status === 2 && /nothing to clear them/.test(x.said) && !/SENT|STARTED/.test(x.said)) && r.status === 2 && /^refused: SCREENS is a project's own registered file, and this run would keep its parts there with nothing to clear them/m.test(r.said) && !/SENT|STARTED/.test(r.said) && /ENOENT.*tokens\.json/.test(let_.said) && !/refused/.test(let_.said), [r, let_, left]);
     }
 
     // the screens gate's own two rules, told apart from the rule on every registered file: here none is known as registered

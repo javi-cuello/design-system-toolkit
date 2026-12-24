@@ -28,7 +28,7 @@ import { tokenLists, usedGroups } from './anatomy.mjs';
 import { parityMode, libraryOf } from '../parity/project.mjs';
 import { codeComponents, compare } from '../shared/code-inventory.mjs';
 import { officials, readings, behind, figmaBrief, same, switchTo, PENDING } from '../component-contract/official.mjs';
-import { drawFacts, drawTargetRefusal, confirmedUpdate } from '../component-contract/draw-target.mjs';
+import { drawFacts, drawTargetRefusal, clearsKept, confirmedUpdate } from '../component-contract/draw-target.mjs';
 import { samePath } from '../shared/real-path.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
 import { drawRoute } from '../shared/figma-route.mjs';
@@ -368,7 +368,7 @@ async function sync(body) {
     // (the patch may keep its parts in the library through the cloud: cleared here when it and its verify end, §D 29)
     // (the marker given to these two runs alone, never the server's shared environment: a request beside it keeps its own)
     // (the update alone carries the person's yes from the page's dialog, to this one update: draw-target.mjs confirmedUpdate)
-    const clears = { ...process.env, TOOLKIT_CLEARS_KEPT: 'contract-editor' };
+    const clears = { ...process.env, TOOLKIT_CLEARS_KEPT: clearsKept(libKey, 'contract-editor') };
     let r, v, left = '';
     try {
       r = await run([path.join(CONTRACT, 'to-figma.mjs'), file, '--patch', id, '--base', was, '--project', label, '--into', libKey], { ...clears, TOOLKIT_LIBRARY_UPDATE: confirmedUpdate({ into: libKey, target: id, contract: file, base: was }) });

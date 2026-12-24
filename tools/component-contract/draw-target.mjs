@@ -45,9 +45,10 @@ export function drawTargetRefusal({ into, scratch, libKey, registered, toolkitLi
    the one in use, the default one and the registered ones, so a run in a copy under another root is held to the real
    projects' files too. { registered, unread } as registeredRefusal takes them, and `toolkitLibraries`: the libraries the
    public roots route (projects.cjs PUBLIC_MARK), less any key the default root or a registered private one holds; and
-   `notScreens`: the files some project registers and does not name among its own screens files. */
+   `notScreens`: the files some project registers and does not name among its own screens files; and `scratches`: the files
+   some project names as its scratch file (draw.scratch). */
 export function registeredFiles(P = req('../snapshot/projects.cjs')) {
-  const registered = new Set(), notScreens = new Set(), open = new Set(), held = new Set(), unread = [], heldText = [];
+  const registered = new Set(), notScreens = new Set(), open = new Set(), held = new Set(), scratches = new Set(), unread = [], heldText = [];
   const { realOf: real, readOr: textOf } = req('../snapshot/projects.cjs');
   const own = new Set([P.defaultRoot(), ...P.registeredRoots().filter((r) => !P.publicRoot(r))].map(real));
   const was = process.env.TOOLKIT_PROJECTS_ROOT;
@@ -62,12 +63,12 @@ export function registeredFiles(P = req('../snapshot/projects.cjs')) {
         try { libraries = (settings && JSON.parse(settings).libraries) || {}; } catch { broken = true; }
         const screens = new Set(P.entries((files || {}).screens).map((x) => x.key));
         for (const [kind, value] of Object.entries(files || {})) for (const { key } of P.entries(value)) add(key, kind === 'library', screens);
-        for (const key of Object.keys(libraries)) add(key, false, screens);
+        for (const key of Object.keys(libraries)) { add(key, false, screens); const { scratch } = (libraries[key] || {}).draw || {}; if (scratch) scratches.add(scratch); }
         if (broken) { unread.push({ doc, text }); if (own.has(root)) heldText.push(text); }
       }
     }
   } finally { if (was === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = was; }
-  return { registered, notScreens, unread, toolkitLibraries: new Set([...open].filter((k) => !held.has(k) && !heldText.some((t) => t.includes(k)))) };
+  return { registered, notScreens, scratches, unread, toolkitLibraries: new Set([...open].filter((k) => !held.has(k) && !heldText.some((t) => t.includes(k)))) };
 }
 
 /* Why the screens repair does not write in `key`, or null: a library or a docs file of any project, or one a document that
@@ -84,29 +85,33 @@ export function screensWriteRefusal(key, { notScreens, unread } = registeredFile
    What stays listed, and why the call cannot be left out: a property set by a name worked out as it runs, in a scan (the
    audits' own scripts tally so, and the plugin ships the same text), the screens' walk and the snapshot (what they hide and
    show again as they read); `eval` and `Function`, the doc generator's helpers and the snapshot's walk, longer than one call
-   takes, so kept in the file and run from there; a throwaway page's `remove`, which clears what the check itself made. */
+   takes, so kept in the file and run from there; a throwaway page's `remove`, which clears what the check itself made.
+   A call is listed by what it is called on (`i.remove`), never as a bare `remove`: the judge does not know what a name holds,
+   so the bare method would let the removal of any node by. A name changed in a script reds that test until it is changed here. */
 const listed = (text) => text.trim().split(/,\s+/);
 const IMPORTS = listed(`figma.importComponentSetByKeyAsync, figma.importComponentByKeyAsync, figma.importStyleByKeyAsync, figma.variables.importVariableByKeyAsync`);
+// (a table filled by names worked out as it runs, with a value the judge cannot show to be no method of Figma's; its name holds a comma)
+const PUT = 'what may be a method, put under a name worked out as it runs';
 // (the waits' own names, set on globalThis by every script that bounds what it waits for: to-figma.mjs DEADLINES)
 const WAITS = listed('globalThis.__due set, globalThis.__wake set, globalThis.__after set, globalThis.__bounded set');
 // (what the screens audit and repair both load: the judge that clones a screen onto a page of its own and removes it, run by an
 // audit with --go and by a dry run; and the repair's fixes, in the same script, which only a write runs)
-const SCREENS = listed(`
+const SCREENS = [PUT, ...listed(`
     a property set by a name worked out as it runs, figma.importComponentByKeyAsync, g.__fcaLibraries set, set.layoutMode set, set.gridAutoTracks set, set.gridItemsPositioning set,
     set.gridColumnCount set, set.gridRowCount set, ?.setGridChildPosition, set.reorderRows, node.setBoundVariable, figma.variables.setBoundVariableForPaint, set.addComponentProperty,
     n.componentPropertyReferences set, globalThis.FCA set, n.removeOverrides, n.resetOverrides, a method called by a name worked out as it runs, figma.createPage, p.setPluginData,
     p.name set, p.remove, x.setBoundVariable, x.annotations set, x.setPluginData, x.setTextStyleIdAsync, x.textStyleId set, x.resize, x.clearExplicitVariableModeForCollection,
-    x.setExplicitVariableModeForCollection, x.characters set, g.call: not shown to be no write, x.setRangeTextStyleIdAsync, set.call: not shown to be no write, x.setRangeFillStyleIdAsync,
+    x.setExplicitVariableModeForCollection, x.characters set, g.call: may be a method picked by a name worked out as it runs, x.setRangeTextStyleIdAsync, set.call: may be a method picked by a name worked out as it runs, x.setRangeFillStyleIdAsync,
     x.setRangeBoundVariable, c.setProperties, c.swapComponent, screen.clone, page.appendChild, clone.setExplicitVariableModeForCollection,
-    clone taken from what has it, clone.remove, page.remove, Object.assign onto what may be a node`);
+    clone taken from what has it, clone.remove, page.remove, Object.assign onto what may be a node`)];
 export const KINDS = new Map(Object.entries({
   import: ['the library parts it imports', IMPORTS],
   probe: ["the library parts it imports, their keys kept in the file's shared data (neither in the library's own file)", [...IMPORTS.slice(0, 3), 'figma.root.setSharedPluginData']],
   look: ['the component it imports to look at, each instance it makes removed, and the waits\' own names on globalThis', [...WAITS, ...listed('d.createInstance, i.x set, i.remove, figma.importComponentSetByKeyAsync, figma.importComponentByKeyAsync, v.createInstance')]],
   forget: ['nothing: it clears what the runs kept', ['figma.root.setSharedPluginData']],
   wait: ["the wait's own names on globalThis (to-figma.mjs DEADLINES)", [...WAITS, 'h.name: not shown to be no write']],
-  memory: ["the waits' own names on globalThis; what else it sets it builds in memory", WAITS],
-  scan: ['nothing: a scan sets only what it builds in memory, and may import a library variable to read it', listed('a property set by a name worked out as it runs, ?: not shown to be no write, Object.assign onto what may be a node, figma.variables.importVariableByKeyAsync, e.paints set')],
+  memory: ["the waits' own names on globalThis; what else it sets it builds in memory", [...WAITS, PUT]],
+  scan: ['nothing: a scan sets only what it builds in memory, and may import a library variable to read it', [PUT, ...listed('a property set by a name worked out as it runs, resolveVar: may be a method picked by a name worked out as it runs, Object.assign onto what may be a node, figma.variables.importVariableByKeyAsync, e.paints set')]],
   'screens-scan': ['a throwaway page its override check clones a screen onto (--go), removed; the fixes its script holds are run by a write alone', [...SCREENS, 'FCA.guidelines: not shown to be no write']],
   'dry-run': ['a throwaway page it tries a reset or a swap on, removed; the writes it plans it makes none of', [...SCREENS, ...listed(`
     figma.root.setSharedPluginData, x.swapComponent, FunctionExpression: not judged, YieldExpression: not judged, host.clone, which: not shown to be no write, l.type set, l.name set,
@@ -114,7 +119,7 @@ export const KINDS = new Map(Object.entries({
     figma.variables.createVariableAlias, node.swapComponent, figma.variables.importVariableByKeyAsync, p.node.setBoundVariable, node.setTextStyleIdAsync, node.setRangeBoundVariable,
     figma.importStyleByKeyAsync, p.node.setTextStyleIdAsync, step.names: not shown to be no write, step.run: not shown to be no write, r.found set, p.was set, o.j set`)]],
   'doc-check': ["the page as it was: the doc generator's kept helpers, run from the file, read it back", listed('?: not shown to be no write, eval: not followed, DOCGEN.verifyDoc: not shown to be no write, result.expectation set, globalThis.readDocPage set, globalThis.verifyPage set')],
-  snapshot: ["the run's claim, its temporary page and its kept parts, cleared when it ends; and the waits' own names on globalThis", [...WAITS, ...listed(`
+  snapshot: ["the run's claim, its temporary page and its kept parts, cleared when it ends; and the waits' own names on globalThis", [...WAITS, PUT, ...listed(`
     figma.root.setSharedPluginData, globalThis.__RUN set, Object.assign onto what may be a node, figma.createPage, __page.setSharedPluginData, unread.length set,
     r: not shown to be no write, a property set by a name worked out as it runs, globalThis.__step set, f.remove, figma.createFrame, f.name set, s.appendChild, f.setSharedPluginData,
     __holder.name set, __holder.setSharedPluginData, __box.name set, __holder.appendChild, __box.setSharedPluginData, ?.constructor: not shown to be no write,
@@ -154,9 +159,23 @@ function readRefusal(code, leaves) {
     : `refused: sent as a read, and its code may write: ${told(out)}. What is not judged counts too: send it as a write, or name what it leaves there and clears (leaves: ${kinds})`;
 }
 
-/* What a read sent with `leaves` may write, one line both doors print each time they send it, or null where its code is
-   shown to write nothing. */
-export function readNotice({ does, code = null, leaves = null } = {}) {
+/* The acts a person asks for that write into a file a project registers: the one list, each sent by the tool whose own gate
+   asked the person first. `screens`: the act writes in a screens file, so never in one registered only as another kind.
+   The name is that tool's word, and no more: it stops a write nobody asked for, sent by a slip, and says at the door which
+   act each write was; it does not prove the person was there, which only the sender's gate knows (the go on a dry run,
+   confirmedUpdate, --in-place, the dashboard's button). */
+export const ASKED = new Map(Object.entries({
+  'the fix the person ran': {}, // the dashboard's Run (docs-site queue.js)
+  "the contract editor's confirmed update": {}, // to-figma.mjs --patch, past patchRefusal
+  'the screen drawn in place, --in-place': { screens: true }, // to-figma.mjs --screen, past screenTargetRefusal
+  "the person's go on the dry run": { screens: true }, // figma-screens-repair, past screensWriteRefusal
+  'the comment the person asked for': {}, // figma-feedback.mjs --asked, which prints whose word it was
+}));
+
+/* What a call may write, one line both doors print each time they send it: a read sent with `leaves`, or a write a person
+   asked for, by its act; null where a read's code is shown to write nothing, and for any other write. */
+export function readNotice({ does, code = null, leaves = null, asked = null } = {}) {
+  if (does === 'writes' && asked) return `sent as a write: ${asked}`;
   const kind = does === 'reads' && KINDS.get(leaves), { all = [] } = kind ? judge(code) : {};
   return all.length ? `sent as a read, may write: ${told(all)}; its kind, ${leaves}, leaves ${kind.words}` : null;
 }
@@ -165,7 +184,7 @@ export function readNotice({ does, code = null, leaves = null } = {}) {
    service (figma-audit/server.mjs exec) and the cloud (cloud-draw.mjs cloudExec), whatever gate its caller asked before.
    `does`: 'reads', nothing in the file is changed but what the run itself puts there and clears (a temporary page, a
    claim, its kept parts, an import), or 'writes', anything else. A write into a file a project registers needs `asked`:
-   in words, who asked for that write. No default: a call that says neither is refused, never taken as a read.
+   which of the acts a person asks for it is (ASKED). No default: a call that says neither is refused, never taken as a read.
    A read is judged by its `code` (toolkit-check/figma-writes.mjs unasked, by the plugin typings): a call or a property set
    passes only where it is shown to be no write, or where the kind the caller names (`leaves`, KINDS) lists it; the door
    prints what such a read may write (readNotice). What only Figma knows of the file, a branch or a published
@@ -176,9 +195,11 @@ export function sendRefusal(key, { does, asked = null, code = null, leaves = nul
   if (!key) return 'refused: a write names no file, so nothing says whose it is: name the file';
   const bad = keyRefusal(key);
   if (bad) return `refused: ${bad}`;
-  if (typeof asked === 'string' && asked.trim()) return null;
-  const known = facts(), no = known.toolkitLibraries.has(key) ? null : registeredRefusal(key, known);
-  return no && `refused: ${no}, unless the person asked for that write (asked: '<who asked>')`;
+  const known = facts();
+  if (asked !== null && !ASKED.has(asked)) return `refused: what the person asked for is one named act (${[...ASKED.keys()].join('; ')}), and ${JSON.stringify(asked)} is none`;
+  if (asked !== null) return ASKED.get(asked).screens && known.notScreens?.has(key) ? `refused: ${key} is registered as a library or a docs file, and '${asked}' writes in a screens file alone` : null;
+  const no = known.toolkitLibraries.has(key) ? null : registeredRefusal(key, known);
+  return no && `refused: ${no}, unless the person asked for that write (asked: '<the act>', one of draw-target.mjs ASKED)`;
 }
 
 /* What drawTargetRefusal is asked with, for one project: { scratch, libKey } and registeredFiles', or { error }. */
@@ -202,15 +223,23 @@ export function drawRefusal(label, into) {
    copied from another update, opens nothing. It proves which update was agreed to, not who made it: a program under the
    person's own account can do whatever the editor can, its request to the editor included. The update read back
    (`readBack`, --verify) changes no component, so needs neither: only the editor's word that it clears what the reading
-   keeps there (TOOLKIT_CLEARS_KEPT). `contract` and `base` are files, `target` the set's node id. */
+   keeps there (keptCleared). `contract` and `base` are files, `target` the set's node id. */
 export function patchRefusal(label, into, { base = null, target = null, contract = null, readBack = false, env = process.env } = {}) {
   if (into !== libraryOf(label).libKey) return drawRefusal(label, into);
-  if (readBack) return env.TOOLKIT_CLEARS_KEPT === 'contract-editor' ? null : `${label}: ${into} is its library, read back only by the contract editor after its update`;
+  if (readBack) return keptCleared(into, { by: ['contract-editor'], env }) ? null : `${label}: ${into} is its library, read back only by the contract editor after its update`;
   const how = 'open the component there, Edit as draft, then Figma, Update the library component';
   if (!env.TOOLKIT_LIBRARY_UPDATE || !base || !target || !contract) return `${label}: ${into} is its library, updated only from the contract editor: ${how}`;
   let is; try { is = confirmedUpdate({ into, target, contract, base }); } catch (e) { return `${label}: ${into} is its library, and the update the person confirmed cannot be read (${e.message})`; }
   return env.TOOLKIT_LIBRARY_UPDATE === is ? null : `${label}: ${into} is its library, and this is not the update the person confirmed in the contract editor (another component, contract or base): ${how}`;
 }
+
+/* That what a run keeps in the file `into` is cleared when the run ends (toolkit-standard §D 29), said to the runs a
+   command starts, in TOOLKIT_CLEARS_KEPT: by which command, `by`, in which process, for which file. It holds for that
+   file and for that process's own runs alone, so a word left set in a shell, or set for another file, opens nothing. It
+   says which running command took the clearing on, not that it was done: eval.mjs clearKept and the contract editor do it. */
+export const clearsKept = (into, by) => `${by} ${process.pid} ${into}`;
+/* Whether the command that started this run said it clears `into`. */
+export const keptCleared = (into, { by = ['eval', 'contract-editor'], env = process.env } = {}) => by.some((b) => env.TOOLKIT_CLEARS_KEPT === `${b} ${process.ppid} ${into}`);
 
 /* The one update of a library the person confirmed, as a text: its file, its node, and what the two files hold. */
 export const confirmedUpdate = ({ into, target, contract, base }) => createHash('sha256').update(JSON.stringify([into, target, fs.readFileSync(contract, 'utf8'), fs.readFileSync(base, 'utf8')])).digest('hex');
@@ -240,14 +269,16 @@ async function fileIs(key, { token, fetch, sleep }) {
 
 /* Why a file no project registers is not written as a published library, or null: by its published components and styles
    (version.cjs `publishedLists`), and, where it lists none, its published variables. Where Figma will not say those, a
-   library of variables alone cannot be told from a file never published, and the run says so (`say`). */
-async function publishedRefusal(key, { token, fetch, sleep, say = console.error, published = req('../snapshot/version.cjs').publishedLists }) {
+   library of variables alone cannot be told from a file never published: a file some project names as its scratch file
+   goes on, and the run says so (`say`); any other (a screens copy, a probe's file) is refused as a published one is. */
+async function publishedRefusal(key, { scratches = new Set() }, { token, fetch, sleep, say = console.error, published = req('../snapshot/version.cjs').publishedLists }) {
   let last;
   try { last = await published(key, token); } catch (e) { return `${key} could not be read, so it is not known to be a file of its own: ${String((e && e.message) || e).split('\n')[0]}`; }
   const use = 'files that use it take what is published there. Name an unpublished Figma file';
   if (last) return `${key} is a published library (last published ${last.at}): ${use}`;
   const { are, why } = await publishedVariables(key, token, { fetch, sleep });
   if (are) return `${key} is a published library (of variables): ${use}`;
+  if (why && !scratches.has(key)) return `${key} may be a published library: whether it publishes variables is not known (${why}), and ${use}, or one a project's settings name as its scratch file (draw.scratch)`;
   if (why) say(`${key} has no published component or style; whether it publishes variables is not known (${why}): if it does, do not draw there`);
   return null;
 }
@@ -262,7 +293,7 @@ export async function targetFileRefusal(into, { facts = registeredFiles, ...ask 
   if (no) return no;
   const known = facts();
   if (main) return `${into} is a branch of ${registeredRefusal(main, known) || main}. A branch merges into its main file: name a separate Figma file`;
-  return known.registered.has(into) ? null : publishedRefusal(into, ask);
+  return known.registered.has(into) ? null : publishedRefusal(into, known, ask);
 }
 
 /* Why the screens repair does not write in `key` by what Figma says it is, or null: a branch of a file it never writes in
@@ -274,7 +305,7 @@ export async function screensFileRefusal(key, { facts = registeredFiles, ...ask 
   if (no) return no;
   const held = main && screensWriteRefusal(main, known);
   if (held) return `${key} is a branch, and ${held}`;
-  return known.registered.has(main || key) ? null : publishedRefusal(main || key, ask);
+  return known.registered.has(main || key) ? null : publishedRefusal(main || key, known, ask);
 }
 
 /* Why a tool that draws no component but leaves something in a file while it runs (a probe's page, its imports) is not

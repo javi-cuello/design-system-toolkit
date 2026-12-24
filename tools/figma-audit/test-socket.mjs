@@ -111,7 +111,7 @@ try {
   refusedBy(`${SERVER}: a call that does not say whether it reads or writes is refused, never sent`, await door(library, "return 'd1'", "REALLIB", {}), "return 'd1'", /does: 'reads' or 'writes'/);
   refusedBy(`${SERVER}: a write into a file a project registers is refused, never sent`, await door(library, "return 'd2'", "REALLIB", { does: "writes" }), "return 'd2'", /REALLIB is a file a project registers/);
   refusedBy(`${SERVER}: a write naming no file is refused where the one open is registered`, await door(library, "return 'd3'", null, { does: "writes" }), "return 'd3'", /REALLIB is a file a project registers/);
-  ok("the same write goes through where the person asked for it, named or not", (await door(library, "return 'd4'", "REALLIB", { does: "writes", asked: "the test" })).ok && (await door(library, "return 'd5'", null, { does: "writes", asked: "the test" })).ok && ran(library, "'d4'") && ran(library, "'d5'"));
+  ok("the same write goes through where the person asked for it, named or not", (await door(library, "return 'd4'", "REALLIB", { does: "writes", asked: "the fix the person ran" })).ok && (await door(library, "return 'd5'", null, { does: "writes", asked: "the fix the person ran" })).ok && ran(library, "'d4'") && ran(library, "'d5'"));
   ok("a read goes through", (await door(library, "return 'd6'", "REALLIB", { does: "reads" })).ok && ran(library, "'d6'"));
   const planted = "figma.currentPage.name = 'd7'";
   refusedBy(`${SERVER}: a write sent as a read is refused by what its code calls, never sent`, await door(library, planted, "REALLIB", { does: "reads" }), planted, /its code may write: figma\.currentPage\.name set/);
