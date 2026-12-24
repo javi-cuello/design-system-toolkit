@@ -209,37 +209,25 @@ export function keptPlace(n, inside, order, style, laid, orderOf) {
   return order + slots[sorted.indexOf(at)] - kids.indexOf(at);
 }
 /* A part's cell in the grid its parent lays out, as the contract says it (derive's `cell`, Figma's 0-based anchors): the
-   lines the box it renders at starts at, from their computed values, which are the lines as written (css-grid-1 §8.3:
-   "specified keyword, identifier, and/or integer"), and how many tracks it spans (`span <n>`, or an end line past the
-   start; auto, one); its alignment there where it says one (justify-self and align-self start, center, end: Figma's MIN,
-   CENTER, MAX; normal, auto or stretch is the grid's own, AUTO, left out). The box as cssOrderOf takes it (a host that
-   draws none renders at its control: `laid`, laidOutOf), the first in the flow. Null where the parent box (`parent`: its
-   contract id) is no grid, or where a line is not written as a positive number (a part the browser places itself, auto:
-   no cell the code states). `style` is getComputedStyle. Runs in the page (passed as source); tested by
-   test-from-code.mjs. */
-export function cellOf(n, parent, style, laid) {
+   lines the box it renders at stands on and how many tracks it spans (`cell`: shared/page-place.mjs gridCell, the parity
+   probe's rule too), `landed` where the browser chose one of them; its alignment there where it says one (justify-self and
+   align-self start, center, end: Figma's MIN, CENTER, MAX; normal, auto or stretch is the grid's own, AUTO, left out). The
+   box as cssOrderOf takes it (a host that draws none renders at its control: `laid`, laidOutOf), the first in the flow.
+   Null where the parent box (`parent`: its contract id) is no grid; { unplaced: why } where a line cannot be read.
+   `style` is getComputedStyle. Runs in the page (passed as source); tested by test-from-code.mjs. */
+export function cellOf(n, parent, style, laid, cell) {
   const w = n.parentElement && n.parentElement.hasAttribute && n.parentElement.hasAttribute('data-turn') ? n.parentElement : null;
   const P = w ? w.parentElement : n.parentElement, box = P && P.hasAttribute && P.hasAttribute('data-contract-scroll'), up = box && style(P).display === 'contents' ? P.parentElement : P, flow = w && style(w).display !== 'contents' ? w : n;
   if (parent == null || !up || (box ? P.parentElement : up).getAttribute('data-contract-id') !== parent || !/grid/.test(style(up).display)) return null;
   const b = laid(flow, style).find((x) => !/^(absolute|fixed)$/.test(style(x).position));
   if (!b) return null;
-  const s = style(b);
-  const lines = (start, end) => {
-    const a = String(start).trim(), z = String(end).trim(), span = /^span (\d+)$/.exec(z);
-    if (!/^\d+$/.test(a) || +a < 1) return null;
-    // (an end of auto is a span of one, css-grid-1 §8.3.1; an end line at or before the start swaps or drops lines there,
-    // §8.3.1, as css.mjs never writes: not read)
-    if (span) return [+a - 1, +span[1]];
-    if (z === 'auto') return [+a - 1, 1];
-    return /^\d+$/.test(z) && +z > +a ? [+a - 1, +z - +a] : null;
-  };
-  const r = lines(s.gridRowStart, s.gridRowEnd), c = lines(s.gridColumnStart, s.gridColumnEnd);
-  if (!r || !c) return null;
+  const s = style(b), { row, column } = cell(b, style);
+  if (row.unread || column.unread) return { unplaced: row.unread || column.unread };
   // its alignment as css.mjs writes Figma's: start, center, end; normal or auto is none stated (the initial, CSS Box
   // Alignment 3 §6.1), and any other value (left, stretch, self-start, a baseline) none of Figma's: said, never matched
   const SELF = { start: 'MIN', center: 'CENTER', end: 'MAX' }, none = (v) => v === 'normal' || v === 'auto';
   const unread = [['justify-self', s.justifySelf], ['align-self', s.alignSelf]].filter(([, v]) => !SELF[v] && !none(v)).map(([p, v]) => `${p}: ${v}`);
-  return { row: r[0], column: c[0], rowSpan: r[1], columnSpan: c[1], ...(SELF[s.justifySelf] && { alignX: SELF[s.justifySelf] }), ...(SELF[s.alignSelf] && { alignY: SELF[s.alignSelf] }), ...(unread.length && { alignUnread: unread }) };
+  return { row: row.start - 1, column: column.start - 1, rowSpan: row.span, columnSpan: column.span, ...((row.landed || column.landed) && { landed: true }), ...(SELF[s.justifySelf] && { alignX: SELF[s.justifySelf] }), ...(SELF[s.alignSelf] && { alignY: SELF[s.alignSelf] }), ...(unread.length && { alignUnread: unread }) };
 }
 /* The box a placed instance draws, which its own styling is read off: a host that draws none (display: contents, a
    custom element wrapping its control) draws it through that control, where to-code writes this component's override

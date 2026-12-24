@@ -519,7 +519,7 @@ import { blurLayers, withBlurs, visibilityOf, visibleAgrees } from './from-code.
   ok('…a rem at the root size given, none read without one; a length below 0 is no track', said(tracksFromCss('2rem', 20)) === said([{ type: 'FIXED', value: 40 }]) && tracksFromCss('2rem') === null && tracksFromCss('-4px 1fr') === null);
   // (no guesses: a track Figma's page names no CSS for is never matched to the nearest of its three)
   ok('…a bare fr (a content minimum, which a FLEX track keeps none of: probed), auto, max-content, min-content and another minmax() are none of Figma\'s sizes: the list not read', ['1fr', 'auto', 'max-content', 'min-content', 'minmax(auto, 1fr)', 'fit-content(20rem)'].every((t) => tracksFromCss(`minmax(0, 1fr) ${t}`) === null));
-  const cell = new Function(`return ${cellOf.toString()}`)(), laid = new Function(`return ${laidOutOf.toString()}`)();
+  const { gridCell } = await import('../shared/page-place.mjs'), cellIn = new Function(`return ${cellOf.toString()}`)(), cell = (n, parent, ...how) => cellIn(n, parent, ...how, gridCell), laid = new Function(`return ${laidOutOf.toString()}`)();
   const style = styleOf;
   const grid = { display: 'grid', getAttribute: () => 'board' };
   const kid = (st, up = grid) => ({ style: { display: 'block', position: 'static', justifySelf: 'auto', alignSelf: 'auto', ...st }, parentElement: up, ...laidOut });
@@ -529,10 +529,15 @@ import { blurLayers, withBlurs, visibilityOf, visibleAgrees } from './from-code.
     && said(cell(kid({ gridRowStart: '2', gridRowEnd: '4', gridColumnStart: '1', gridColumnEnd: 'auto', justifySelf: 'center', alignSelf: 'end' }), 'board', style, laid)) === said({ row: 1, column: 0, rowSpan: 2, columnSpan: 1, alignX: 'CENTER', alignY: 'MAX' }));
   ok('…an alignment none of Figma\'s is said, never matched; an end line before its start is not read',
     JSON.stringify(cell(kid({ gridRowStart: '1', gridRowEnd: 'auto', gridColumnStart: '1', gridColumnEnd: 'auto', justifySelf: 'stretch', alignSelf: 'self-start' }), 'board', style, laid).alignUnread) === JSON.stringify(['justify-self: stretch', 'align-self: self-start'])
-    && cell(kid({ gridRowStart: '3', gridRowEnd: '2', gridColumnStart: '1', gridColumnEnd: 'auto' }), 'board', style, laid) === null);
-  ok('…none where the browser places it (auto), nor in a parent that is no grid or not its contract parent',
-    cell(kid({ gridRowStart: 'auto', gridRowEnd: 'auto', gridColumnStart: '1', gridColumnEnd: 'auto' }), 'board', style, laid) === null
+    && cell(kid({ gridRowStart: '3', gridRowEnd: '2', gridColumnStart: '1', gridColumnEnd: 'auto' }), 'board', style, laid).unplaced);
+  ok('…said where no line can be read of one the browser places (auto, its grid\'s tracks unknown); none in a parent that is no grid or not its contract parent',
+    cell(kid({ gridRowStart: 'auto', gridRowEnd: 'auto', gridColumnStart: '1', gridColumnEnd: 'auto' }), 'board', style, laid).unplaced === 'its grid\'s rows have no used sizes'
     && cell(kid({ gridRowStart: '1', gridRowEnd: 'auto', gridColumnStart: '1', gridColumnEnd: 'auto' }, { display: 'flex', getAttribute: () => 'board' }), 'board', style, laid) === null
     && cell(kid({ gridRowStart: '1', gridRowEnd: 'auto', gridColumnStart: '1', gridColumnEnd: 'auto' }), 'other', style, laid) === null);
+  // covers from-code: grid-child-anchor
+  const tracks = { display: 'grid', gridTemplateColumns: '338px 338px', gridTemplateRows: '40px 40px', columnGap: '16px', rowGap: '8px', direction: 'ltr' }, boxed = (l, t, w, h) => ({ getBoundingClientRect: () => ({ left: l, top: t, right: l + w, bottom: t + h, width: w, height: h }) });
+  const board = { ...tracks, getAttribute: () => 'board', scrollLeft: 0, scrollTop: 0, ...boxed(0, 0, 692, 88), children: [] }, auto = { gridRowStart: 'auto', gridRowEnd: 'auto', gridColumnStart: 'auto', gridColumnEnd: 'auto' };
+  ok('…a layer the browser places is read at the cell it lands on, marked so, as one its sheet places there is', said(cell({ ...kid(auto, board), ...boxed(354, 48, 338, 40) }, 'board', style, laid)) === said({ row: 1, column: 1, rowSpan: 1, columnSpan: 1, landed: true })
+    && cell({ ...kid(auto, board), ...boxed(100, 48, 338, 40) }, 'board', style, laid).unplaced === 'its box is at no one line\'s edge');
 }
 passed();

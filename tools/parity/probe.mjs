@@ -59,6 +59,8 @@
  *                  is; null where it holds none
  *   -under         the background the element sits on: its nearest ancestor
  *                  that paints one, null where none does
+ *   -cell          the grid lines the element stands on, `{ row, column }`, each
+ *                  { start, span } or { unread: why } (shared/page-place.mjs)
  *   -rendered      'yes' where the element draws something anyone can see, in
  *                  a box with both extents: a fill, an edge, a shadow, words
  *                  (a control's value), a picture, or a child that does; an
@@ -82,10 +84,12 @@
  */
 import { unstable } from './measurements.mjs';
 import { outlineDrawn } from '../shared/outline.mjs';
+import { gridCell } from '../shared/page-place.mjs';
 
 /* Runs IN THE PAGE: it travels as its source, so it uses nothing from here but
-   `outlineDrawn` (shared/outline.mjs), which probeSource puts beside it: the
-   outline a style paints, an auto one at any width, by the reader's rule. */
+   `outlineDrawn` (shared/outline.mjs), the outline a style paints, an auto one
+   at any width, and `gridCell` (shared/page-place.mjs), the lines a box stands
+   on, both by the reader's rule: probeSource puts them beside it. */
 export function probe(sections, opts) {
   opts = opts || {};
   const out = { __theme: document.documentElement.getAttribute('data-theme') };
@@ -358,6 +362,7 @@ export function probe(sections, opts) {
       return seen && paints(el) ? 'yes' : 'no';
     }
     if (p === '-text') return wordsOf(el);
+    if (p === '-cell') return pseudo ? null : gridCell(el, getComputedStyle);
     // between two paragraphs, or two items of a list, as drawn; and where an item's marker is
     if (p === '-paragraph-gap' || p === '-item-gap' || p === '-item-position') {
       const all = pseudo ? [] : [...el.querySelectorAll(p === '-paragraph-gap' ? 'p, [data-paragraph]' : 'li')], a = all[0], b = a && a.nextElementSibling;
@@ -450,7 +455,7 @@ export function probe(sections, opts) {
 }
 
 /** The probe as the source a DevTools evaluate takes. */
-export const probeSource = () => `((outlineDrawn) => (${probe}))(${outlineDrawn})`;
+export const probeSource = () => `((outlineDrawn, gridCell) => (${probe}))(${outlineDrawn}, ${gridCell})`;
 
 /**
  * Read `sections` twice, a fifth of a second apart, through `tab`

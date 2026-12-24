@@ -71,6 +71,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `land-gap.mjs` | `GAP`: how far apart two commits on main may sit and be one land |
 | `cdp.mjs` | the Chrome DevTools client |
 | `outline.mjs` | the outline a computed style paints (an `auto` one at any width), for reader and parity probe |
+| `page-place.mjs` | the grid lines a rendered box stands on, for reader and parity probe |
 | `machines.mjs` | `bin/status --machines`: each project origin's `wip/*` branches holding commits its main lacks |
 | `chromes.mjs` | finds `cdp.mjs`'s headless Chromes and kills the orphans |
 | `figma-route.mjs` | the route a job takes to Figma: bridge, cloud or REST |

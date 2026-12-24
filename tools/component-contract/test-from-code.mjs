@@ -2227,7 +2227,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // beside the fixed part in a frame that says contain: layout (to-code scrollBoxes). The box is no part: what it holds has
 // the frame for its parent. A fixed part is the frame's only where the frame is what holds it (css-position-3 §2.1)
 {
-  const M = await import('./from-code-boxes.mjs');
+  const M = await import('./from-code-boxes.mjs'), { gridCell } = await import('../shared/page-place.mjs');
   const [boxOf, held, turn, orderOf, cell, stack, laid, kept] = ['scrollBoxOf', 'fixedIn', 'turnOf', 'cssOrderOf', 'cellOf', 'stackOf', 'laidOutOf', 'keptPlace'].map((k) => M[k] && new Function(`return ${M[k].toString()}`)());
   const style = (n) => n.style, at = { 'data-contract-id': 'root' };
   const el = (st, attrs = {}, kids = []) => { const n = { nodeType: 1, style: { display: 'block', position: 'static', visibility: 'visible', order: '0', contain: 'none', overflowX: 'visible', overflowY: 'visible', ...st }, children: kids, childNodes: kids, childElementCount: kids.length, ...attrsOf(attrs), getClientRects: laidOut.getClientRects }; kids.forEach((c) => { c.parentElement = n; }); n.firstElementChild = kids[0] || null; return n; };
@@ -2241,7 +2241,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   ok('…its order read in either, and its place among the frame\'s children',
     orderOf(on.a, 'root', style, laid) === 2 && orderOf(off.a, 'root', style, laid) === 2 && kept(on.a, 'root', 0, style, laid, orderOf) === 1 && kept(on.b, 'root', 1, style, laid, orderOf) === 0 && kept(on.head, 'root', 2, style, laid, orderOf) === 2, JSON.stringify([orderOf(on.a, 'root', style, laid), kept && kept(on.a, 'root', 0, style, laid, orderOf)]));
   const g = (display) => { const c = el({ gridColumnStart: '2', gridColumnEnd: 'auto', gridRowStart: '1', gridRowEnd: 'auto', zIndex: '3' }), box = el({ display }, { 'data-scroll': '', 'data-contract-scroll': 'root' }, [c]); el({ display: 'grid', contain: 'layout' }, at, [box]); return c; };
-  ok('…and its cell and its z-index', [g('grid'), g('contents')].every((c) => cell(c, 'root', style, laid) && cell(c, 'root', style, laid).column === 1 && stack(c, style, () => false, laid).z === 3), JSON.stringify(cell(g('grid'), 'root', style, laid)));
+  ok('…and its cell and its z-index', [g('grid'), g('contents')].every((c) => cell(c, 'root', style, laid, gridCell).column === 1 && stack(c, style, () => false, laid).z === 3), JSON.stringify(cell(g('grid'), 'root', style, laid, gridCell)));
   const why = (frame, up = {}) => { const h = el({ position: 'fixed' }), f = el(frame, at, [h]); el(up, {}, [f]); return held(h, f, style); };
   ok('a part fixed to the frame it is in is the frame\'s (contain, or a transform), and one fixed to the viewport, to a box further out, or in a frame that scrolls it is said, never read as the frame\'s',
     !!held && why({ contain: 'layout' }) === null && why({ transform: 'matrix(1, 0, 0, 1, 0, 0)' }) === null && why({ willChange: 'transform' }) === null && /viewport/.test(why({})) && /viewport/.test(why({ contain: 'size' })) && /further out/.test(why({}, { contain: 'paint' })) && /scrolls with/.test(why({ contain: 'layout', overflowY: 'auto' })) && /viewport/.test(why({ contain: 'layout', display: 'contents' })));

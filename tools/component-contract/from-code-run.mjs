@@ -454,16 +454,18 @@ export async function main() {
       // what it holds), is no Figma grid, read as before (rules.mjs gridFromSheet)
       for (const e of raw) if (e.layout && e.layout.direction === 'grid') {
         const written = Object.fromEntries(await Promise.all([['columns', 'grid-template-columns'], ['rows', 'grid-template-rows'], ['areas', 'grid-template-areas']].map(async ([k, p]) => [k, await authoredWidth(L.tab, layoutAt(e.id), p, { raw: true, cache: styles })])));
-        const r = gridFromSheet(e.layout, written, { lined: raw.some((x) => x.parent === e.id && x.cell), remPx: C.remPx });
+        const r = gridFromSheet(e.layout, written, { lined: raw.some((x) => x.parent === e.id && x.cell && !x.cell.landed && !x.cell.unplaced), remPx: C.remPx });
         if (r.layout) e.layout = r.layout; else delete e.layout;
         for (const m of r.notes) notes.push(`${e.id}: ${m}`);
       }
       // (a layer's alignment in its cell that is none of Figma's: said, the cell kept without it; and a cell in a box read
-      // as no Figma grid, a text's blocks, dropped)
+      // as no Figma grid, a text's blocks, dropped; and one no line can be read of, said)
       for (const x of raw) if (x.cell) {
         if (x.cell.alignUnread) { notes.push(`${x.id}: its ${x.cell.alignUnread.join(', ')} in its grid cell is none of Figma's alignments: not read`); delete x.cell.alignUnread; }
         const up = raw.find((y) => y.id === x.parent);
-        if (!up || !up.layout || up.layout.direction !== 'grid') delete x.cell;
+        const none = !up || !up.layout || up.layout.direction !== 'grid', { unplaced } = x.cell;
+        if (unplaced && !none) notes.push(`${x.id}: its cell in its grid is not read, as ${unplaced}`);
+        if (none || unplaced) delete x.cell; else delete x.cell.landed;
       }
       // (a placed instance's too, on the box in its parent's flow: flowAt)
       // the parts turned a quarter (turnOf): laid out by their wrapper, which the parent lays out, never by a place of their

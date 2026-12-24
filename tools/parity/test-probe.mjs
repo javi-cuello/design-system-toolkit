@@ -67,6 +67,10 @@ const PAGE = `<!doctype html><html data-theme="dark"><head><style>
   <div id="parabox" style="display: grid; row-gap: 8px; width: 200px"><span id="paras"><span data-paragraph>First one</span><span data-paragraph>second</span></span></div>
   <div id="hooked"><i data-part="a" style="display: block; width: 8px; height: 8px; background: rgb(255, 0, 0)"></i><i data-figma-id="b" style="display: block; width: 8px; height: 8px; background: rgb(0, 0, 255)"></i></div>
   <div id="half"><i></i><b>two words</b><u></u></div>
+  <style>.board { display: grid; width: 700px; grid-template-columns: 338px 338px; gap: 8px 16px } .board > i { height: 20px }</style>
+  <div class="board" id="board"><i></i><i></i><i style="grid-column: 1 / -1"></i></div><div class="board" id="ended" dir="rtl" style="justify-content: space-between; border: 3px solid; padding: 0 5px"><i></i><i></i></div>
+  <div class="board" id="filled" style="grid-template-columns: repeat(auto-fill, minmax(200px, 1fr))"><i></i><i></i><i></i><i></i></div><div class="board" id="before" style="grid-auto-columns: 40px"><i style="grid-column: -5"></i><i></i></div>
+  <div class="board" id="mid"><i style="justify-self: center; width: 30px"></i><i style="translate: 4px"></i></div>
   <div id="wobble"></div><script>let w = 1; setInterval(() => { document.getElementById('wobble').style.width = (w++) + 'px'; }, 30);</script>
 </body></html>`;
 const server = createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end(PAGE); });
@@ -222,6 +226,12 @@ try {
     // covers parity: css-margin-auto css-percent-size css-intrinsic-keywords
     ok('an auto margin, a share of the parent and a size by content are read as the page computes them, and lengths are none of them',
       ids(auto) === 'css-margin-auto' && ids(half) === 'css-percent-size' && half.width === '150px' && ids(min) === 'css-intrinsic-keywords' && ids(px) === '', JSON.stringify([auto, half, min, px].map((r) => r['-page-only']))); }
+  // covers parity: grid-child-anchor grid-child-span
+  { const cells = async (id) => { const sel = [1, 2, 3, 4].map((i) => [i, { selector: `#${id} > :nth-child(${i})`, props: ['-cell'] }]); return Object.values((await read(Object.fromEntries(sel), {}, null)).k).filter(Boolean).map((r) => [r['-cell'].row, r['-cell'].column].map((x) => (x.unread ? x.unread : `${x.start}/${x.span}`)).join(' ')).join(', '); };
+    const got = [await cells('board'), await cells('ended'), await cells('filled'), await cells('before'), await cells('mid')];
+    ok('in Chrome a box the browser places in a grid is read at the line it lands on: past the last written track, counted from the end, right to left with its free space shared out, and in as many columns as fit; one with tracks before the first line, centred in its cell or moved is said',
+      got[0] === '1/1 1/1, 1/1 2/1, 2/1 1/2' && got[1] === '1/1 1/1, 1/1 2/1' && got[2] === '1/1 1/1, 1/1 2/1, 1/1 3/1, 2/1 1/1' && got[3] === '1/1 its grid may have tracks before its first line, 1/1 its grid may have tracks before its first line'
+      && got[4] === '1/1 its box is at no one line\'s edge, it is drawn away from its place it is drawn away from its place' && await tab.evaluate(`getComputedStyle(document.querySelector('#before')).gridTemplateColumns`) === '40px 40px 338px 338px', JSON.stringify(got)); }
   const still = await measure(tab, { k: { scope: '#one', layers: { L: { selector: '#box', props: ['width'] } } } });
   ok('two readings of a still page agree', still.moved.length === 0 && still.read.k.L.width === '124px');
   const moving = await measure(tab, { k: { scope: null, layers: { W: { selector: '#wobble', props: ['width'] } } } });

@@ -9,6 +9,7 @@ import { cssSaid, CSS_ONLY, UNREAD, ASKED, pageOnlyLines, tokenRows } from './pa
 import { partNames } from './part-names.mjs';
 import { judge as judgeRoles, blocks } from './ax.mjs';
 import { diff } from './diff.mjs';
+import { gridCell } from '../shared/page-place.mjs';
 import { KINDS } from './schema.mjs';
 import { REASONS } from './spec-keys.mjs';
 import { SNAPSHOT as DESIGN, of, kindOf, F, ok, passed } from './adapt-fixtures.mjs';
@@ -484,11 +485,25 @@ ok('a blended shadow is said, never compared as a plain one', ['FRAME', 'TEXT', 
   })());
   // https://www.w3.org/TR/css-grid-1/#line-placement: lines count from 1; Figma's anchors from 0
   // covers parity: grid-child-span grid-child-anchor grid-child-align fill-in-grid
+  const cellAt = (own, grid = {}, box = [0, 0, 338, 40]) => {
+    const boxed = ([l, t, w, h], st, more) => ({ st: { position: 'static', transform: 'none', justifySelf: 'auto', alignSelf: 'auto', gridRowStart: 'auto', gridRowEnd: 'auto', gridColumnStart: 'auto', gridColumnEnd: 'auto', ...st }, getBoundingClientRect: () => ({ left: l, top: t, right: l + w, bottom: t + h, width: w, height: h }), ...more });
+    const el = boxed(box, own), up = boxed([0, 0, 692, 88], { display: 'grid', gridTemplateColumns: '338px 338px', gridTemplateRows: '40px 40px', columnGap: '16px', rowGap: '8px', justifyItems: 'normal', alignItems: 'normal', direction: 'ltr', ...grid }, { children: [el], scrollLeft: 0, scrollTop: 0 });
+    el.parentElement = up;
+    return { '-cell': gridCell(el, (x) => x.st) };
+  };
   ok('a layer in a grid is its lines, its span and its place in the cell; one that fills is stretched', (() => {
     const g = (o) => at(F({ layout: 'GRID', grid: { columns: 3, rows: 2 }, children: [kid({ cell: { row: 1, column: 0, rowSpan: 1, columnSpan: 2, alignX: 'CENTER', alignY: 'MAX' }, ...o })] }));
-    const a = g({}), line = (prop, start, end) => is('gridLine', a[prop], KINDS.gridLine.read({ record: { [prop]: start, [prop.replace('start', 'end')]: end }, assertion: { prop } }));
+    const a = g({}), line = (prop, start, end) => is('gridLine', a[prop], KINDS.gridLine.read({ record: cellAt({ [prop === 'grid-row-start' ? 'gridRowStart' : 'gridColumnStart']: start, [prop === 'grid-row-start' ? 'gridRowEnd' : 'gridColumnEnd']: end }), assertion: { prop } }));
     return line('grid-column-start', '1', 'span 2') && line('grid-column-start', '1', '3') && !line('grid-column-start', '1', 'auto') && !line('grid-column-start', '2', 'span 2') && line('grid-row-start', '2', 'auto')
       && a['justify-self'] === 'center' && a['align-self'] === 'end' && g({ sizing: 'FILL/FIXED' })['justify-self'] === 'stretch' && is('selfAlign', 'stretch', 'normal') && !is('selfAlign', 'stretch', 'center') && is('selfAlign', 'end', 'flex-end');
+  })());
+  ok('a layer the browser places in a grid is held to the line its box lands on, from the side its direction starts at; at no line\'s edge, or in no grid, it is said', (() => {
+    const tree = (row, column) => F({ layout: 'GRID', grid: { columns: 2, rows: 2 }, children: [kid({ cell: { row, column, rowSpan: 1, columnSpan: 1 } })] });
+    const at2 = (row, column, record) => { const d = adapt(tree(row, column), { layers: { L: '.l' } }, { snapshot: DESIGN, tier: 'Dark' }).find((x) => x.layer === 'L'); return diff([{ ...d, assertions: d.assertions.filter((a) => /^grid-/.test(a.prop)) }], { L: record }).map((r) => r.kind).join(); };
+    const second = [354, 0, 338, 40];
+    return at2(0, 1, cellAt({}, {}, second)) === 'match,match' && at2(0, 0, cellAt({}, {}, second)) === 'match,differs' && at2(0, 0, cellAt({}, { direction: 'rtl' }, second)) === 'match,match'
+      && at2(1, 1, cellAt({}, {}, [354, 48, 338, 40])) === 'match,match' && at2(0, 0, cellAt({ gridColumnStart: '1' }, {}, second)) === 'match,match'
+      && at2(0, 1, cellAt({}, {}, [300, 0, 338, 40])) === 'match,unresolved' && at2(0, 1, cellAt({}, { display: 'flex' }, second)) === 'unresolved,unresolved' && at2(0, 1, {}) === 'unresolved,unresolved';
   })());
   // https://www.w3.org/TR/css-align-3/#valdef-align-content-space-evenly
   // covers parity: main-align-space-evenly main-align-space-around

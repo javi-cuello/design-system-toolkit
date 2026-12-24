@@ -388,17 +388,17 @@ export const KINDS = {
     },
   },
 
-  // A cell's first line and how many tracks it spans, however the end is written (`span 2`, or the line it ends at).
+  // The line a cell starts at and how many tracks it spans, as the sheet says them or as the browser places it
+  // (probe.mjs -cell, shared/page-place.mjs gridCell); where neither says, why.
   gridLine: {
     // https://www.w3.org/TR/css-grid-1/#line-placement
-    reads: ['grid-row-start', 'grid-row-end', 'grid-column-start', 'grid-column-end'],
-    read: ({ record, assertion }) => `${record[assertion.prop]} / ${record[assertion.prop.replace(/start$/, 'end')]}`,
-    show: (v) => (v && typeof v === 'object' ? `${v.start} / span ${v.span}` : v),
-    compare: (e, a) => {
-      const [start, end] = String(a).split('/').map((x) => x.trim());
-      const span = /^span (\d+)$/.exec(end);
-      return Number(start) === e.start && (end === 'auto' ? 1 : span ? Number(span[1]) : Number(end) - e.start) === e.span;
+    reads: ['-cell'],
+    read: ({ record, assertion: { prop } }) => {
+      const at = (record['-cell'] || {})[prop.split('-')[1]] || { unread: 'the probe reads no cell of it' };
+      return at.unread ? unread(`the ${prop.split('-')[1]} it stands on, where ${at.unread}`) : at;
     },
+    show: (v) => `${v.start} / span ${v.span}`,
+    compare: (e, a) => a.start === e.start && a.span === e.span,
   },
 
   // A layer's place in its cell; one that fills it is stretched, which `auto` and `normal` do where no size is set.
