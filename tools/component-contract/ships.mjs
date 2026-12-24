@@ -46,7 +46,7 @@ import { byCodePoint } from '../shared/output.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
 import { holdKey, releaseKey } from '../shared/lock.mjs';
 import { launch, newPage, attach, navigate, viewport, forceState, releaseStates, screenshot, waitFor, chromeVersion } from '../shared/cdp.mjs';
-import { axeAt, readAx } from '../parity/ax.mjs';
+import { axeAt, readAx, tabOrder } from '../parity/ax.mjs';
 import { settled } from '../parity/hosts.mjs';
 import { AXE_VERSION } from '../ui-check/axe.mjs';
 import { componentOf, isOpen } from '../figma-audit/audit-row.mjs';
@@ -171,25 +171,30 @@ function unmirrored(scope) {
   document.documentElement.removeAttribute('dir');
   return els.flatMap((e, i) => (before[i][2] && (unit(before[i][0]) !== unit(after[i][1]) || unit(before[i][2]) !== unit(after[i][2])) ? [`${e.localName}${e.dataset.part ? `[${e.dataset.part}]` : ''}: ${before[i][0]}px from the start, ${after[i][1]}px in right to left`] : []));
 }
-/* The paths under the stage that keyboard focus reaches and changes no pixel of (WCAG 2.2, 2.4.7 Focus Visible), of the
-   accessibility tree's `nodes`. Pixels, since a neighbour may draw the ring, or its colour be the ground's own.
-   A text field's caret is its indicator (Understanding 2.4.7). Forced focus draws none, so the caret is asked for. */
-export async function unshownFocus(tab, nodes, widgets) {
+/* The paths under the stage the keyboard reaches: what Tab stops at, and a composite widget's items, which its arrow keys
+   reach (`composite`, axeAt's roles), but a native select's options, which take no focus. */
+export async function keyboardReached(tab, nodes, composite) {
+  const { stops, ahead } = await tabOrder(tab, '#stage');
+  return [...new Set([...stops, ...ahead, ...nodes.filter((n) => n.focusable && !n.proxied && composite.includes(n.role) && !/(^|> )option(:[^>]*)?$/.test(n.path))].map((x) => x.path))];
+}
+/* Of those `paths`, the ones keyboard focus changes no pixel of (WCAG 2.2, 2.4.7 Focus Visible). Pixels, since a neighbour
+   may draw the ring, or its colour be the ground's own. A text field in sight has its caret as its indicator
+   (Understanding 2.4.7); forced focus draws none, so the caret is asked for. Forced colours are not asked. */
+export async function unshownFocus(tab, paths) {
   const out = [], look = async () => { await settled(tab, 'keyboard focus'); return screenshot(tab); };
   try {
-    for (const n of nodes.filter((x) => x.focusable && !x.proxied)) {
-      const selector = `#stage > ${n.path}`;
+    for (const p of paths) {
+      const selector = `#stage > ${p}`;
       // (room for a ring round the edge, in both pictures; an endless animation is held, or no two pictures are alike)
       const asked = await tab.evaluate(`(() => { const e = document.querySelector(${JSON.stringify(selector)});
-        if (e.tabIndex < 0 && !${widgets.includes(n.role)}) return false;
-        if (e.matches(':read-write') && !/^rgba\\(.*, 0\\)$/.test(getComputedStyle(e).caretColor)) return false;
-        document.body.style.padding = '16px'; e.scrollIntoView({ block: 'nearest' });
+        if (e.matches(':read-write') && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !/^rgba\\(.*, 0\\)$/.test(getComputedStyle(e).caretColor)) return false;
+        document.body.style.padding = '16px'; e.scrollIntoView({ block: 'nearest', behavior: 'instant' }); document.activeElement?.blur();
         for (const a of document.getAnimations()) if (a.effect.getTiming().iterations === Infinity) { a.pause(); a.currentTime = 0; }
         return true; })()`);
       if (!asked) continue;
       const rest = await look();
       await forceState(tab, [{ selector, pseudo: 'focus-visible' }]);
-      if (await look() === rest) out.push(n.path);
+      if (await look() === rest) out.push(p);
       await releaseStates(tab);
     }
   } finally { await releaseStates(tab); await tab.evaluate("document.body.style.removeProperty('padding'); scrollTo(0, 0); true"); }
@@ -246,18 +251,19 @@ async function readInBrowser(L, G, limit) {
           for (const i of own) {
             if (i) await theme(i);
             const a = await axeAt(tab, '#stage'), of = (list, is) => list.filter((v) => (v.id === 'color-contrast') === is).flatMap((v) => v.paths.map((p) => `${v.id}: ${p}`));
-            if (!i) { r.axe = of(a.axe, false); r.widgets = a.widgets; }
+            if (!i) { r.axe = of(a.axe, false); r.widgets = a.widgets; r.composite = a.composite; }
             text[themes[i].name] = [...of(a.axe, true), ...of(a.incomplete, true).map((x) => `not decided, ${x}`)];
           }
           const ax = await readAx(tab, '#stage');
           if (ax.unread) throw new Error(ax.unread);
           for (const n of ax.nodes) if (r.widgets.includes(n.role) || n.focusable) roles.add(n.role);
           // (a pointer state is forced already; focus is asked of every other, in each theme that draws it apart)
-          if (!s.pointer) for (const i of own) {
+          const reached = s.pointer ? [] : await keyboardReached(tab, ax.nodes, r.composite);
+          if (reached.length) for (const i of own) {
             await theme(i);
-            for (const p of await unshownFocus(tab, ax.nodes, r.widgets)) r.axe.push(`focus-visible: ${p} shows nothing at keyboard focus (${themes[i].name})`);
+            for (const p of await unshownFocus(tab, reached)) r.axe.push(`focus-visible: ${p} shows nothing at keyboard focus (${themes[i].name})`);
           }
-          delete r.widgets;
+          delete r.widgets; delete r.composite;
           states[s.name] = { ...r, text };
         } catch (e) { states[s.name] = { unread: String(e.message || e).split('\n')[0] }; } finally { if (s.pointer) await releaseStates(tab); }
       }

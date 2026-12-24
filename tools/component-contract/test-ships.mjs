@@ -203,6 +203,14 @@ else {
       'a field with no caret': '<input aria-label="a" style="outline: 0; caret-color: transparent">',
       'a region the keyboard scrolls': '<div tabindex="0" role="group" style="outline: 0">a</div>',
       'a heading only a script focuses': '<h2 tabindex="-1" style="outline: 0">a</h2>',
+      'a button only a script focuses': '<button tabindex="-1" style="outline: 0">a</button>',
+      'an item its menu moves to': '<div role="menu"><button role="menuitem">a</button><button role="menuitem" tabindex="-1" style="outline: 0">b</button></div>',
+      'a date field with its ring': '<input type="date" aria-label="a">',
+      'a select with its ring': '<select aria-label="a"><option>a</option><option>b</option></select>',
+      'a list with its ring': '<select size="2" aria-label="a"><option>a</option><option>b</option></select>',
+      'a field out of sight': '<input aria-label="a" style="outline: 0; opacity: 0">',
+      'a ring on what a script focused first': '<button autofocus>a</button>',
+      'a page that scrolls smoothly': '<style>html { scroll-behavior: smooth } #stage { padding-top: 1500px }</style><button style="outline: 0">a</button>',
       'a ring round a control as wide as the page': '<style>button { display: block; width: 100%; height: 900px; outline: 0 } button:focus-visible { outline: 2px solid red }</style><button>a</button>',
     };
     try {
@@ -213,9 +221,10 @@ else {
       for (const [what, html] of Object.entries(drawn)) {
         await tab.evaluate(`document.getElementById('stage').innerHTML = ${JSON.stringify(html)}; true`);
         const { nodes } = await readAx(tab, '#stage');
-        found[what] = (await ships.unshownFocus(tab, nodes, ['button', 'checkbox', 'textbox'])).length;
+        await tab.evaluate(`document.querySelector('[autofocus]')?.focus(); true`);
+        found[what] = (await ships.unshownFocus(tab, await ships.keyboardReached(tab, nodes, ['menuitem', 'option']))).length;
       }
-      same('a control that shows nothing at keyboard focus is found, whatever would have drawn its ring', Object.keys(found).filter((k) => found[k]), ['outline: 0', 'a ring at pointer focus alone', 'a hidden box with no ring', 'a spinner in it', 'a field with no caret', 'a region the keyboard scrolls']);
+      same('a control that shows nothing at keyboard focus is found, whatever would have drawn its ring', Object.keys(found).filter((k) => found[k]), ['outline: 0', 'a ring at pointer focus alone', 'a hidden box with no ring', 'a spinner in it', 'a field with no caret', 'a region the keyboard scrolls', 'an item its menu moves to', 'a field out of sight', 'a page that scrolls smoothly']);
       ok('…and the page is left as it was, no room round it', await tab.evaluate('!document.body.style.padding'));
     } finally { browser.close(); }
   }
