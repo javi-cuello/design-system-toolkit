@@ -217,7 +217,7 @@ ok('the parts join back into the code', parts(a).join('') === a && parts(b).join
     const door = async (key, say) => { turns = 0; try { return await doorExec(key, 't', { keep: false, run: async (calls) => { turns++; return { server: 'connected', uses: calls.map((c) => ({ fileKey: key, code: c.code })), sent: [], results: await Promise.all(calls.map((c) => inFile(file, c.code))), cost: 0 }; } })('return 7;', 60000, say); } catch (e) { return e.message; } };
     { let sent = 0; const plant = (say) => doorExec('PRODLIB', 't', { keep: false, run: async () => { sent++; throw new Error('sent'); }, tries: 1 })("figma.currentPage.name = 'x'; return 7;", 60000, say).catch((e) => e.message);
       const no = await plant({ does: 'reads' }), none = sent; ok(`${CLOUD}: a write sent as a read is refused by what its code calls, no turn made`, /^refused: .*may write: figma\.currentPage\.name set/.test(no) && none === 0, no);
-      await plant({ does: 'reads', leaves: 'the test' }); ok('…and is sent where the caller says what it leaves there and clears', sent > 0); }
+      const free = await plant({ does: 'reads', leaves: 'the test' }); ok('…and in words of the caller\'s own too', /^refused: what a read leaves is one named kind/.test(free) && sent === 0, free); }
     const unsaid = await door('SCRATCH'), held = await door('PRODLIB', { does: 'writes' }), heldTurns = turns;
     ok(`${CLOUD}: a call that does not say whether it reads or writes is refused, no turn made`, /^refused: .*does: 'reads' or 'writes'/.test(unsaid), unsaid);
     ok(`${CLOUD}: a write into a file a project registers is refused, no turn made`, /^refused: PRODLIB is a file a project registers/.test(held) && heldTurns === 0, held);
@@ -407,5 +407,20 @@ process.stdin.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\\n'
   const { readRoot } = await import('./cloud-draw.mjs');
   let st = null; try { await readRoot('F', 't', { fetch: async () => ({ ok: false, status: 500, text: async () => '{"status":500,"err":"Error retrieving file, please try again later"}' }), sleep: async () => {} }); } catch (e) { st = e.status; }
   ok('readRoot: a refusal carries its status, for the caller to tell a 5xx from a 4xx', st === 500, st);
+}
+{ // the refusals no drawing meets: each said in its own words, never a result
+  const { readAnswer, figmaServer } = await import('./cloud-draw.mjs'), fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
+  const said = async (fn) => { try { await fn(); return null; } catch (e) { return e.message; } };
+  { const f = fakeFile(), run = callsFor(a, new Set(), 'r', { cap: 1e9 }).at(-1).code, whole = codeHash(a), other = run.replace(`!== ${JSON.stringify(whole)}`, '!== "0000000000000000"');
+    const why = await said(async () => answerOf(await inFile(f, other)));
+    ok('code whose parts each hold but do not join into the code sent is refused, never run', other !== run && /^refused: the code joined does not hash to/.test(why || ''), why); }
+  ok('a part no call can carry is refused, never cut or left out', await said(() => callsFor('<'.repeat(9000), new Set(), 'r', { cap: 4000 })) === 'a part does not fit a call');
+  for (const [name, text] of [['an answer that is no JSON', 'Something went wrong'], ['a JSON answer that is not ours', '{"ok":true}'], ['null', 'null'], ['a result of another shape', '{"result":[1]}']])
+    ok(`${name} is no result, said with its words`, await said(() => answerOf(text)) === `use_figma answered with no result: ${text}`);
+  ok('a turn whose last call only kept parts has no answer, refused', await said(() => heldTo({ uses: [{ fileKey: 'K', code: 'a' }], results: ['{"__cloud":"kept parts","parts":["h"]}'] }, [{ code: 'a' }], 'K')) === 'refused: the last call answered neither inline nor kept');
+  let looks = 0; const late = await said(() => readAnswer('F', 't', { run: 'r7', n: 2 }, { within: 0, sleep: async () => {}, read: async () => { looks++; return { entries: { 'answer r7 0': '{' } }; } }));
+  ok('a kept answer that never comes whole is given up at the wait\'s end, named', late === 'the answer of r7 was not readable over REST in 0 s' && looks === 1, { late, looks });
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cloud-home-'));
+  try { ok('with no Figma plugin installed the cloud route is refused, with the command that installs it', /^refused: the Figma plugin for Claude Code is not installed .*claude plugin install figma$/.test(await said(() => figmaServer(home)) || '')); } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }
 console.log(`${passed}/${passed} passed`);

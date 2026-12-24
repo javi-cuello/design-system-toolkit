@@ -1414,9 +1414,9 @@ function anatomies(trees, characters, known, L, mains = null, found = null, axes
       grew = false;
       for (const f of flat) { const here = new Set(); ownInsides(JSON.parse(JSON.stringify(f.anatomy)), mains, { whole, found: here, ids: WALKED_AT.get(f.anatomy), stretched: true }); for (const h of here) if (!whole.has(h)) { whole.add(h); grew = true; } }
     }
-    // (and, for `found` alone, an instance walked with no layer showing, `emptied`: its every layer hidden there, which no
-    // layer of the contract can say, so the drawing hides them all; never a reason to keep it whole elsewhere, which would
-    // move the contract)
+    // (and an instance walked with no layer showing, `emptied`: its every layer hidden there, which no layer of the
+    // contract can say, so the instance does, `hidesAll`, and `found`; never a reason to keep it whole elsewhere, which
+    // would list its layers there)
     // (the walk opens an instance only where something in it is overridden, and then records an empty list where
     // nothing in it shows; one it did not open has no list: design-system-snapshot code.js)
     // (a layer stretched to its parent cut as its component's own, ownInsides' stretchedAs, only where no variant keeps
@@ -2039,8 +2039,8 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
     // openForeign), so each keeps the place it has in its frame (PLACE_ASIDE), a glyph's point beside its scale, which
     // a share of its frame then says)
     if (!m) {
-      // (one walked with nothing showing in it, `emptied`: it hides every layer it has, said in `found` alone)
-      if (found && emptied && emptied.has(id) && !partial && !Object.keys(anatomy).some((k) => k.startsWith(id + '/'))) found.add(id);
+      // (one walked with nothing showing in it, `emptied`: it hides every layer it has, said on it, `hidesAll`, and in `found`)
+      if (found && emptied && emptied.has(id) && !partial && !Object.keys(anatomy).some((k) => k.startsWith(id + '/'))) { found.add(id); e.hidesAll = true; }
       if (ownGlyph(anatomy, id) && folded) folded.add(id);
       const asideOf = PLACE_ASIDE.get(anatomy), near = (k) => { for (let up = (anatomy[k] || {}).parent; up; up = (anatomy[up] || {}).parent) if ((anatomy[up] || {}).kind === 'instance') return up; return null; };
       if (asideOf) for (const k of Object.keys(anatomy)) {
@@ -2054,9 +2054,9 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
     const { M, swapped, back, into, over } = placedAs(anatomy, id, m, mains);
     const SHAPE_OF = new Set(['width', 'height', 'constraints']);
     const inner = Object.keys(anatomy).filter((k) => k.startsWith(id + '/'));
-    // (one walked with nothing showing in it, `emptied`, that its component draws layers in: it hides them all, said in
-    // `found` alone, as nothing is listed here to keep)
-    if (!inner.length) { if (found && emptied && emptied.has(id) && !partial && Object.keys(M).some((mk) => mk !== 'root')) found.add(id); continue; }
+    // (one walked with nothing showing in it, `emptied`, that its component draws layers in: it hides them all, said on
+    // it, `hidesAll`, and in `found`: listing nothing is otherwise its component drawn as it is)
+    if (!inner.length) { if (found && emptied && emptied.has(id) && !partial && Object.keys(M).some((mk) => mk !== 'root')) { found.add(id); e.hidesAll = true; } continue; }
     // a layer of the component the instance does not draw (hidden: the walk records what shows) is an override no
     // layer here can say: the instance is kept whole. A layer inside a nested instance this one draws is not hidden: that
     // instance's insides are its own component's (left out above, as an icon's glyph is), not missing; unless the walk
@@ -3123,7 +3123,10 @@ function bridge(stored) {
    place against its component. `mains` is byComponentName over the library. */
 function wholeHosts(contract, mains) {
   if (!contract || !mains) return new Set();
-  return wholeIn(Object.assign({}, ...[...(contract.variants || [])].reverse().map((v) => v.add || {}), contract.anatomy || {}), mains, { reading: true });
+  const all = Object.assign({}, ...[...(contract.variants || [])].reverse().map((v) => v.add || {}), contract.anatomy || {});
+  // (and one a variant alone hides every layer of: its delta sets `hidesAll` on a part the base holds)
+  for (const v of contract.variants || []) for (const [k, x] of Object.entries(v.set || {})) if (x === true && k.endsWith('.hidesAll') && all[k.slice(0, -9)]) all[k.slice(0, -9)] = { ...all[k.slice(0, -9)], hidesAll: true };
+  return wholeIn(all, mains, { reading: true });
 }
 /* The same question of one anatomy (one variant's flat): the instances whose insides a partial cut would shrink, with the
    reading's equivalences where it is a reading's (`reading`), else derive's own, as a drawing of the design is. */
@@ -3153,7 +3156,8 @@ function wholeIn(all, mains, { reading = false } = {}) {
     // (a layer the design names otherwise than its component is the design's override, never a sign of a hidden one: the
     // reading cuts it by place, the design keeps it, and neither makes the instance whole)
     ownInsides(sub, mains, { partial: true, reading, named: true });
-    if (Object.keys(sub).length < n) out.add(id);
+    // (one that says it hides every layer lists none for a cut to shrink)
+    if (x.hidesAll || Object.keys(sub).length < n) out.add(id);
   }
   return out;
 }

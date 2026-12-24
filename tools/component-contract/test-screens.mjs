@@ -208,8 +208,12 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
     const saved = [];
     const inPlace = await drawScreens(where, 'p', 'PROD', { run, inPlace: true, log: () => {}, saveVersion: async (t) => { saved.push(t); return 'v1'; } });
     ok('--in-place (the skill\'s ask) draws into the registered file, a version saved first', inPlace.drawn === 1 && saved.length === 1, JSON.stringify({ inPlace, saved }));
-    const facts = () => ({ registered: new Set(['PROD']), unread: [], toolkitLibraries: new Set() }), says = [], title = await savesVersion(async (code, ms, long, say) => { says.push(say); return null; })('Before');
-    ok('…and that version is sent as a write the person asked for, which a registered file takes and a read or an unasked write is not', title === 'Before' && says[0]?.does === 'writes' && !!says[0].asked && sendRefusal('PROD', { ...says[0], facts }) === null && !!sendRefusal('PROD', { does: 'writes', facts }), JSON.stringify(says));
+    const facts = () => ({ registered: new Set(['PROD']), unread: [], toolkitLibraries: new Set() }), says = [], saving = (id) => savesVersion(async (code, ms, long, say) => { says.push(say); return id; })('Before'), title = await saving('v7');
+    ok('…and that version is sent as a write the person asked for, which a registered file takes and a read or an unasked write is not', title === 'v7' && says[0]?.does === 'writes' && !!says[0].asked && sendRefusal('PROD', { ...says[0], facts }) === null && !!sendRefusal('PROD', { does: 'writes', facts }), JSON.stringify(says));
+    const drawnBefore = ran.length, unnamed = await drawScreens(where, 'p', 'PROD', { run, inPlace: true, log: () => {}, saveVersion: () => saving(null) });
+    ok('…and where Figma names no version nothing is drawn in place, said', await saving(undefined) === null && /named no version when asked to save one of PROD/.test(unnamed.refused || '') && ran.length === drawnBefore, JSON.stringify(unnamed));
+    const told = []; await drawScreens(where, 'p', 'PROD', { run, inPlace: true, log: (l) => told.push(l), saveVersion: async () => 'v1' });
+    ok('…and the version saved is promised as no more than Figma says it is: perhaps its last autosave', told.some((l) => /PROD was saved first: v1\. Figma may have put it on its last autosave/.test(l)), JSON.stringify(told));
     // an empty file (none of the frames there): each screen drawn new, never into an id the file does not hold
     const ranNew = [];
     await drawScreens(where, 'p', 'EMPTY', { run: (a) => { ranNew.push(a); return run(a); }, log: () => {}, exists: async () => [] });

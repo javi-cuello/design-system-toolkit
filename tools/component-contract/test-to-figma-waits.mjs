@@ -2,7 +2,7 @@
 // tools/component-contract/to-figma.mjs: a drawing waits on Figma within a bound. A call, a font or a timer that never answers
 // is said and ended, in a new drawing and in an update in place. test-to-figma.mjs holds the plan and the rest.
 import fs from 'node:fs';
-import { DEADLINES, HEARD, pairProps, pluginCode, unansweredOf } from './to-figma.mjs';
+import { DEADLINES, HEARD, pairProps, pluginCode, runCode, unansweredOf } from './to-figma.mjs';
 import { ok, passed, patchSource, run } from './fixtures/drawn-offline.mjs';
 import { fakeNode, pluginData, creates, watchTimers } from './fixtures/figma-stand-ins.mjs';
 import { saysNothing } from './fixtures/page-stand-ins.mjs';
@@ -12,11 +12,25 @@ import { NS as DATA_NS } from './cloud-draw.mjs';
 { // no call to Figma that waits can hold a drawing (2026-11-30: two components timed out on every redraw, with no hint of
   // where): each is bounded by its kind, its silence said; and the drawing says where it is as it goes
   const { unansweredFrom } = await import('./to-figma.mjs');
-  const CALL = /\.(getMainComponentAsync|getNodeByIdAsync|loadAsync|getVariableCollectionByIdAsync|getStyleByIdAsync|loadFontAsync|import\w*ByKeyAsync|getInstancesAsync|set\w*StyleIdAsync|listAvailableFontsAsync|getVariableByIdAsync|getLocal\w*Async)\(|\b(either|imp|importVar|importStyle)\(|\bawait \w+\[\w+\]\(/;
-  const BOUND = /\b(answer|tried|read|answered|settle|listing|__bounded)\(/;
-  const body = pluginCode({ contract: 1, component: 'C', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }, {});
-  const loose = body.slice(body.indexOf('const missing = gapList(')).split('\n').filter((l) => CALL.test(l) && !BOUND.test(l) && !/^\s*const (either|imp|lent|importVar|importStyle) = /.test(l)).map((l) => l.trim().slice(0, 100));
-  ok("every call the drawing waits on Figma for is bounded (answer, tried, read, quiet, __bounded), and the helpers that wrap an import (either, imp, lent, importVar, importStyle) are only ever called under one", !loose.length, loose);
+  // (both programs whole, a new drawing and an update in place: whatever either waits on Figma for, a write too)
+  const CALL = /\.(?!all\b)\w+Async\(|\b(either|imp|importVar|importStyle)\(|\bawait \w+\[\w+\]\(|\$\{LOAD_PAGES\}/, BOUND = /\b(answer|tried|read|answered|settle|listing|__bounded|__within|__asked|inTime|put|restyle)\(/, HELPER = /^\s*const (either|imp|lent|importVar|importStyle|LOAD_PAGES) = /;
+  const c0 = { contract: 1, component: 'C', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] };
+  const loose = (code) => code.split('\n').filter((l) => CALL.test(l) && !BOUND.test(l) && !HELPER.test(l) && !/^\s*\/\//.test(l)).map((l) => l.trim().slice(0, 100));
+  for (const [what, code] of [['a new drawing', runCode(c0, {}, {})], ['an update in place', runCode(c0, {}, { patch: { set: '1:2', drawn: true } })]]) {
+    ok(`every call ${what} waits on Figma for, from its first line to its last, is bounded, and the helpers that wrap an import (either, imp, lent, importVar, importStyle) are only ever called under a bound`, !loose(code).length, loose(code));
+    // (each wait found by itself: with any one line's bound taken off, that line is named)
+    const lines = code.split('\n'), bounded = lines.map((l, i) => [l, i]).filter(([l]) => CALL.test(l) && BOUND.test(l) && !HELPER.test(l) && !/^\s*\/\//.test(l));
+    ok(`…and a wait of ${what} left with no bound is named, whichever it is (${bounded.length} lines)`, bounded.length > 5 && bounded.every(([l, i]) => loose(lines.with(i, l.replace(new RegExp(BOUND, 'g'), 'free(')).join('\n')).length === 1)); }
+  // (and every other program: the file's own text, whatever is sent from it, a lookup, a read back, a claim, one added later)
+  { const file = fs.readFileSync(new URL('./to-figma.mjs', import.meta.url), 'utf8').replace(/^ *\/\*[\s\S]*?\*\/$/gm, (c) => c.replace(/[^\n]/g, '')), free = loose(file);
+    ok('every call any code to-figma.mjs sends waits on Figma for is bounded, a read as a drawing', !free.length, free);
+    for (const line of ['  await pg.loadAsync();', '  const st = await figma.getStyleByIdAsync(id);']) ok(`…and one put there with no bound is named: ${line.trim()}`, loose(file.replace('export const lookupSource', () => `${line}\nexport const lookupSource`)).length === free.length + 1); }
+  // (…and one that stays silent ends its call, named, as a call that ran out of its time: busyRead's own words)
+  { const F = await import('./to-figma.mjs'), was = globalThis.figma, layer = { type: 'TEXT', name: 'T', textStyleId: 's' }, want = { styles: ['a'], icons: [], vars: [], fillStyles: [], swaps: [], components: [] };
+    const ends = async (code, more) => { globalThis.figma = { loadAllPagesAsync: gives(null), getStyleByIdAsync: gives(null), getNodeByIdAsync: gives(null), ...more, root: { children: [], findAllWithCriteria: () => [layer] } }; try { await new (async () => {}).constructor(code)(); return 'answered'; } catch (e) { return e.message; } finally { globalThis.figma = was; } };
+    for (const [what, code, silent, named] of [['the lookup', F.lookupSource(want, 5020), 'getStyleByIdAsync', 'a text style'], ['the lookup', F.lookupSource(want, 5020), 'loadAllPagesAsync', 'the pages of the file'], ['the read back', F.readbackSource('C', '1:2', 'C', 5020), 'getNodeByIdAsync', 'the drawn set'], ["the library's modes", F.modeCopiesCode('C', 5020), 'loadAllPagesAsync', 'the pages of the file']]) {
+      const said = await ends(code, { [silent]: () => never() }), control = await ends(code, {});
+      ok(`${what} left unanswered at ${silent} ends in its time, saying at what`, said === `${named} timed out: no answer from Figma` && control === 'answered', [said, control]); } }
   const pd = { 'to-figma-running': '1' }, sets = [], texts = [];
   let stepWrites = 0, onFrame = () => {};
   const mk = (type, extra = {}) => fakeNode(type, { ...extra,

@@ -996,6 +996,8 @@ try {
   const f = fakeFigma(), c = f.figma.createComponent(), names = () => Object.keys(c.componentPropertyDefinitions).map((k) => k.replace(/#.*$/, '')).join();
   const [a, b, d] = [c.addComponentProperty('Icon', 'TEXT', 'x'), c.addComponentProperty('Icon', 'BOOLEAN', true), c.addComponentProperty('Icon', 'TEXT', 'y')];
   ok('a property added under a name the component has is numbered, whatever its type, and no other is lost', names() === 'Icon,Icon2,Icon3' && c.componentPropertyDefinitions[a].defaultValue === 'x' && /^Icon2#/.test(b) && /^Icon3#/.test(d), names());
+  const own = [a, b, d].map((k) => c.editComponentProperty(k, { name: 'Icon' }));
+  ok('…and two of one name each keep a key of their own, renamed to it or not', new Set(own).size === 3 && own.every((k) => /^Icon#/.test(k)) && Object.keys(c.componentPropertyDefinitions).length === 3, own.join());
 }
 { // an imported main clips as the walk recorded it (a layer recorded `clips` only where Figma clips), so an instance of
   // it does too: an icon a placer holds as an instance of another file's component drew clipped where Figma's is not

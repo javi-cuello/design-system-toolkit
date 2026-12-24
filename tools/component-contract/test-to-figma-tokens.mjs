@@ -44,8 +44,8 @@ await ok('the comparison names what a run would add, before it writes, and write
   const does = [], left = [], telling = (code, say) => { left.push(say.leaves); does.push([say.does, sendRefusal('SCRATCH', { ...say, code, facts: noFacts })]); return execIn(f)(code); };
   const done = await W.drawTokens(telling, file, { run: true, say: async () => { before = stateOf(f); } });
   assert.deepEqual(does, [['reads', null], ['writes', null]]);
-  // (what it says it leaves is what its code leaves: the deadline's own names, and no import, which it never makes)
-  assert.doesNotMatch(W.compareCode(file), /import\w*Async/); assert.doesNotMatch(left[0], /import/); for (const k of ['__due', '__wake', '__after', '__bounded']) assert.ok(left[0].includes(k), k);
+  // (it is sent as a wait, whose kind lists the deadline's own names alone, and its code makes no import)
+  assert.doesNotMatch(W.compareCode(file), /import\w*Async/); assert.equal(left[0], 'wait');
   assert.equal(await before, '[[],[]]'); assert.deepEqual(done.made, ['Roles', 'Base']); assert.match(said[0], /^adds 4:\n {2}\+ Roles\/Text/);
 });
 await ok('the same run twice changes nothing the second time, and the comparison finds every variable the same, 32-bit floats too', async () => {
@@ -116,6 +116,24 @@ await ok('values in a mode the collection does not list are named, and a listed 
   assert.ok(p.named.Base.includes('Gone'), 'one the token file names is not the file alone');
 });
 
+// a variable of another library (Far), reached by an import alone: Text is its alias, Mix a colour at an opacity made of it
+const farther = edited((c) => {
+  c.Far = { remote: true, modes: ['Value'], types: { Blue: 'COLOR' }, values: { Value: { Blue: '#0000ff' } }, keys: { Blue: 'k-blue' } };
+  c.Roles.alias = { Light: { Text: 'Blue' } }; c.Roles.values.Light.Text = '#0000ff';
+  c.Roles.types.Mix = 'COLOR'; for (const m of ['Light', 'Dark']) c.Roles.values[m].Mix = { color: { variable: 'Blue', collection: 'Far' }, opacity: 0.5 };
+});
+const drawnFar = async (importing, wait) => { const f = fakeFigma({}), asked = []; f.figma.variables.importVariableByKeyAsync = (key) => { asked.push(key); return importing(key); };
+  const done = await execIn(f)(W.tokensCode(farther, wait)), vars = await f.figma.variables.getLocalVariablesAsync(), id = (await f.figma.variables.getLocalVariableCollectionsAsync()).find((c) => c.name === 'Roles').modes[0].modeId;
+  return { asked, gaps: done.unstated.gaps.map((g) => `${g.at} [${g.kind}] ${g.why}`), value: (n) => vars.find((v) => v.name === n).valuesByMode[id] }; };
+await ok('control: a variable whose library answers is imported once, and what is made of it holds it', async () => {
+  const r = await drawnFar(async (key) => ({ id: 'V:far', key, name: 'Blue' })); assert.deepEqual([r.asked, r.gaps], [['k-blue'], []]); assert.equal(r.value('Text').id, 'V:far'); assert.equal(r.value('Mix').color.id, 'V:far');
+});
+for (const [name, importing, why] of [['refused', async () => { throw new Error('no such key'); }, 'no such key'], ['never answered', () => new Promise(() => {}), 'no answer in 0.05 s']]) await ok(`a library's variable whose import is ${name} is a gap: its alias drawn as its value, a colour made of it left, both said`, async () => {
+  const r = await drawnFar(importing, 50);
+  assert.deepEqual(r.gaps, [`Far/Blue [import] its library's variable would not import: ${why}`, 'Roles/Text in Light [alias] of Far/Blue, which is not reached: drawn as its value', ...['Light', 'Dark'].map((m) => `Roles/Mix in ${m} [value] made of Far/Blue, not reached: left at Figma's own`)]);
+  assert.equal(W.isAlias(r.value('Text')), false); assert.equal(r.value('Text').b, 1);
+});
+
 const R = fs.mkdtempSync(path.join(os.tmpdir(), 'figma-tokens-'));
 try {
   const projects = path.join(R, 'projects');
@@ -144,6 +162,14 @@ syncBuiltinESMExports();
     }
   });
   await ok('control: into the scratch file it goes on, to the session it draws through', () => assert.match(into('good', 'GOODSCRATCH').said, /STARTED/));
+  await ok('through the cloud a file a project registers is refused before the session, its parts having nothing to clear them; a caller that clears them goes on', () => {
+    // (the toolkit's own copy of a public library, drawn in place: the one registered file the gates before this let by)
+    fs.writeFileSync(path.join(projects, '.round-trip-public'), ''); fs.writeFileSync(path.join(R, 'roots'), `${projects}\n`);
+    try {
+      const no = into('inplace', 'INLIB'); assert.equal(no.status, 2, no.said); assert.match(no.said, /^refused: INLIB is a project's own registered file, and the cloud would keep its parts there/m); assert.doesNotMatch(no.said, /STARTED/);
+      process.env.TOOLKIT_CLEARS_KEPT = 'eval'; assert.match(into('inplace', 'INLIB').said, /STARTED/);
+    } finally { delete process.env.TOOLKIT_CLEARS_KEPT; fs.rmSync(path.join(projects, '.round-trip-public')); fs.writeFileSync(path.join(R, 'roots'), ''); }
+  });
   await ok('a call with half its flags is refused, and one with none prints the code', () => {
     for (const args of [['--run'], ['--run', '--project', 'good'], ['--project', 'good', '--into', 'GOODSCRATCH'], ['--run', '--compare', '--project', 'good', '--into', 'GOODSCRATCH']]) { const r = run(...args); assert.equal(r.status, 2, r.said); assert.match(r.said, /usage/); }
     assert.equal(run().said, `${W.tokensCode(file)}\n`);

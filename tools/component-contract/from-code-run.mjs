@@ -680,6 +680,10 @@ export async function main() {
         for (const [rel, e] of Object.entries(inner)) if (match[rel] && M[match[rel]].kind === e.kind) A.take('placed-main-token', { anatomy: { [`${hid}/${rel}`]: e } }, () => zeroTokens(e, M[match[rel]], L.value, { fill: true }));
       }
       readCleared(anatomy, mainOf, L.value, { squared: !!L.self }); normalForm(anatomy); colourKept(A, anatomy, mainOf, { partial: true, whole: wholeIn, coloured: colouredOf, reading: true });
+      // (an instance the design hides a layer of, with nothing shown in it on the page (`nothingIn`), of a component that
+      // draws some at the props read, hides them all: the word derive gives one walked so. Of one the design keeps no
+      // layer of hidden, a page that shows nothing in it is not judged here: its component may draw it on its own box)
+      for (const [id, e] of Object.entries(anatomy)) { if (!e.nothingIn) continue; delete e.nothingIn; const m = wholeIn.has(id) && mainOf(e.component, e.key); if (m && Object.keys(placedAs(anatomy, id, m, mainOf).M).some((k) => k !== 'root')) e.hidesAll = true; }
       Object.defineProperty(anatomy, 'drawn', { value: drawn });
       // what assistive technology is told at this combination and what Tab reaches (parity/ax.mjs), once per combination,
       // last (it presses Tab); a question the read cache keeps as any other, by the reader's source and the container.

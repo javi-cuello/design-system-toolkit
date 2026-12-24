@@ -14,8 +14,9 @@ import { hiddenFromPublishing, contractLibrary } from './layers.mjs';
 import { closureOf } from './site.mjs';
 import { accountSpent, ACCOUNT_RC, readTaken, readTimes, noteTaken, noteTimes } from './eval-causes.mjs';
 import { drawingMoved } from './eval-compare.mjs';
-import { figmaInputs, publishedMoved, drawnSetOf } from './eval-today.mjs';
+import { figmaInputs, publishedMoved, unseenSince, drawnSetOf } from './eval-today.mjs';
 import { toolkitCommit } from './eval-legs.mjs';
+import { saveVersion, NO_VERSION } from '../shared/screens-session.mjs';
 const req = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -115,7 +116,7 @@ async function comparedBack(drawn, readBack, templateNotes) {
   return results;
 }
 // A version saved in the file, sent as the write it is: it stays in the file's history (draw-target.mjs sendRefusal)
-export const savesVersion = (exec) => async (title) => (await exec(`const v = await figma.saveVersionHistoryAsync(${JSON.stringify(title)}); return v && v.id;`, 60000, null, { does: 'writes', asked: 'the screens drawn in place, --in-place' })) || title;
+export const savesVersion = (exec) => (title) => saveVersion((code) => exec(code, 60000, null, { does: 'writes', asked: 'the screens drawn in place, --in-place' }), title);
 export async function drawScreens(where, label, into, { reference = null, inPlace = false, redrawTemplates = false, pictures = null, exists = null, named = null, templateProps = null, library = null, only = [], run = toFigma, readBack = null, saveVersion = null, log = console.log } = {}) {
   if (redrawTemplates && inPlace) return { refused: '--redraw-templates rebuilds a template with content, which drops its instances\' overrides: in a copy only, never with --in-place' };
   const { screenTargetRefusal } = await import('./to-figma.mjs');
@@ -123,10 +124,11 @@ export async function drawScreens(where, label, into, { reference = null, inPlac
   const all = screensAt(where, reference).filter((s) => s.tree && (!only.length || only.includes(s.id)));
   if (!all.length) return { refused: `no stored screen with a tree to draw${only.length ? ` among ${only.join(', ')}` : ''}${reference ? ` at ${reference}` : ''}` };
   const { screenContract } = await import('./to-figma.mjs');
-  // in place (the skill's ask): a version saved first, the way back if the person rejects the outcome
+  // in place (the skill's ask): a version saved first. What it holds is Figma's to say: its title may go on the last
+  // autosave, older than the call (figma-fact:save-version-labels-last-checkpoint), so it is no promise of a clean undo
   // (drawn in place only once a version is saved: to-figma's own --in-place refuses unless this run says it saved one)
   if (inPlace && !saveVersion) return { refused: 'a screen is drawn in place only once a version of the file is saved, and this run cannot save one' };
-  if (inPlace) { const v = await saveVersion(`Before the screens leg, ${new Date().toISOString().slice(0, 16)}`); log(`saved a version of ${into} first: ${v}`); process.env.TOOLKIT_SCREEN_VERSION_SAVED = '1'; }
+  if (inPlace) { const v = await saveVersion(`Before the screens leg, ${new Date().toISOString().slice(0, 16)}`); if (!v) return { refused: `${NO_VERSION(into)}: nothing was drawn` }; log(`a version of ${into} was saved first: ${v}. Figma may have put it on its last autosave: what was changed after that autosave is then not in it, and restoring it undoes that too`); process.env.TOOLKIT_SCREEN_VERSION_SAVED = '1'; }
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'screens-'));
   const drawn = [], failed = [];
   // templates first: a screen built as an instance of the screens file's own component (its template, its main
@@ -208,7 +210,7 @@ export const whyOf = (out) => { const ls = String(out || '').trim().split('\n'),
 const toFigma = (args) => { try { return { out: execFileSync('node', [path.join(HERE, 'to-figma.mjs'), ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }), ok: true }; } catch (e) { return { out: `${e.stdout || ''}${e.stderr || ''}`, ok: false }; } };
 
 /* What a library's published version does not show, said wherever a drawing is kept by it. */
-const UNSEEN = 'not seen by it: a publish of variables alone (Figma\'s REST API lists those only to a token with file_variables:read, on an Enterprise plan), or of a library whose file the store does not name';
+const UNSEEN = 'not seen by it: a publish of a library whose file the store does not name';
 const NONE_YET = 'no drawing of it recorded'; // why a first drawing is drawn
 
 /* contract → to-figma → the scratch file → the snapshot's walk and derive → contract, per component: to-figma's own
@@ -294,7 +296,7 @@ export function draw(where, label, into, only, { retry = true, redraw = false, r
     const moved = drawingMoved(t.drawnFrom, from[folder]);
     if (moved) return moved;
     if (!set) return 'its reading kept no walked drawing';
-    return publishedMoved(t.published, published) || (ownDraw(folder) || (scratch && scratch.why) ? null : !scratch ? 'the file drawn into was not read in this run' : scratch.stands[set.id] === true ? null : scratch.stands[set.id] || `whether it is still in ${into} was not checked`);
+    return publishedMoved(t.published, published, { saves: t.saves, into }) || (ownDraw(folder) || (scratch && scratch.why) ? null : !scratch ? 'the file drawn into was not read in this run' : scratch.stands[set.id] === true ? null : scratch.stands[set.id] || `whether it is still in ${into} was not checked`);
   };
   const ownDraw = (f) => !!redrawn && redrawn.has(f), kept = new Set();
   for (const x of asked) { const why = whyDrawn(x); if (why) again.set(x.folder, why); else kept.add(x.folder); }
@@ -304,6 +306,7 @@ export function draw(where, label, into, only, { retry = true, redraw = false, r
   if (unasked.length) { console.log(`stopped, nothing ${redrawn && redrawn.size ? 'more ' : ''}drawn: ${unasked.length} drawing(s) would be kept, and whether they are still in ${into} could not be read (${scratch.why}): run again, or with --redraw to draw every one`); process.exitCode = 1; return 'unread'; }
   for (const why of retry ? new Set(again.values()) : []) { const of = [...again].filter(([, w]) => w === why).map(([f]) => f); console.log(`${of.length} drawn${why === NONE_YET ? '' : ' again'}, ${why}: ${of.join(', ')}`); }
   if (kept.size) console.log(`${kept.size} kept: no library published since each was drawn; ${UNSEEN}${published[into] ? '; nor a change not published in the library\'s own file, which this run draws into' : ''}`);
+  for (const l of new Set([...kept].flatMap((f) => unseenSince(taken[f].saves, published, into)))) console.log(l);
   // (the whole file's version: what moved it is not known, a drawing of ours saved late or a hand edit)
   { const was = ((readTimes(where.projectDir).files || {})[into] || {}).version;
     if (kept.size && was && scratch && scratch.version && scratch.version !== was) console.log(`${into} was changed since its version was last noted after a draw (${was}, now ${scratch.version}): hand edits to the kept drawings are not checked`); }
@@ -311,6 +314,7 @@ export function draw(where, label, into, only, { retry = true, redraw = false, r
   try { for (const f of fs.readdirSync(dir)) if (/\.tmp$/.test(f)) fs.rmSync(path.join(dir, f), { force: true }); } catch { /* none */ }
   // (what each drawing records: the versions read, one not read left out, so the next run takes it as unknown)
   const publishedAt = Object.fromEntries(Object.entries(published || {}).filter(([, v]) => v.id).map(([f, v]) => [f, v.id]));
+  const savesAt = Object.fromEntries(Object.entries(published || {}).filter(([, v]) => v.id && v.saves && !v.saves.why).map(([f, v]) => [f, v.saves]));
   const todo = [];
   for (const { folder, contract } of asked) {
     // (a kept one's reading is today's, so it counts as drawn this round: drawnNow, which roundFlips reads)
@@ -415,7 +419,7 @@ export function draw(where, label, into, only, { retry = true, redraw = false, r
       // (a lookup in the library file that went unanswered is what it was drawn from, so the reading is stale by it;
       // what the lookup did not find is kept beside it: to-figma's own lines)
       const said = (k) => ((d.out.match(new RegExp(`^lookup ${k}: (.*)$`, 'm')) || [])[1]);
-      noteTaken(where.projectDir, 'figma', folder, contract, false, { drawnFrom: { ...from[folder], ...(said('unanswered') && { lookup: said('unanswered') }) }, into, published: Object.keys(publishedAt).length ? publishedAt : null, unfound: said('unfound'), toolkit: toolkitCommit() });
+      noteTaken(where.projectDir, 'figma', folder, contract, false, { drawnFrom: { ...from[folder], ...(said('unanswered') && { lookup: said('unanswered') }) }, into, published: Object.keys(publishedAt).length ? publishedAt : null, saves: Object.keys(savesAt).length ? savesAt : null, unfound: said('unfound'), toolkit: toolkitCommit() });
       noteTimes(where.projectDir, 'figma', folder, { at: new Date().toISOString(), times: { ...times, ...(runLookup != null && { runLookup }) } });
       if (drawnNow) drawnNow.add(folder);
       if (redrawn) redrawn.add(folder);

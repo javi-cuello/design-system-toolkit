@@ -7,7 +7,7 @@ import { figmaNameProperty, figmaModesProperty, figmaWithProperty, quarter } fro
 import { siblingOrderSource, stackedFirst, childOrder, spillingParts, clipsOverflow, liftsAloneSource, placeFromCss, layoutFromCss, sizeFromCss, shrinkFromCss } from './rules.mjs';
 import { opensPlaced, nameInside, cssOrderOf, cellOf, keptPlace, scrollBoxOf, fixedIn, glyphsDrawn, ownLayer, wordsAsDrawn, standInAttrs, wordNodes, runsAsDrawn, borderSides, stackOf, turnOf, ownBoxOf, boxOpacity, laidOutOf, laidOutRect, stackedAs, placedBoxOf, layerShown, shownState, aroundGone, markFill, glyphless, alignedOf, wordsRect, MARK_FIELDS, paintedClear, glyphBox, fillsBox, listWrapper, repeatId, afterRing, childrenMeet, statedName, PLACE_CSS, farEdge, centredEdges, edgesOf, SIZING_CSS, WORD_CSS, sizingOn, roomTaken, rootSaysWidth, varWidthOn } from './from-code-boxes.mjs';
 import { once, cornerOf, elementOfLayer, cornersOf, ownWords, bareCursor, listSpacingSource, entryInk, shadowOnlyRings, shadowDrops, lineCap, centreRing, outsideRing, flagsTakenBy, flagsInside, HTML_BOOLEAN, boxSelector, scrollSelector, flowSelector, scrollsAs } from './from-code-looks.mjs';
-import { textTypeSource, unsaidSource, namesRead } from './from-code-type.mjs';
+import { eachRuleSource, textTypeSource, unsaidSource, namesRead } from './from-code-type.mjs';
 import { htmlNames, attributesOf } from '../shared/web-names.mjs';
 import { stateModesSource } from './from-code-props.mjs';
 import { paddingOf, shareOf, designHugsOn, unplacedLength, stretchedLength, boxPadding, turnedBack, insetPadding, endPull, INSET_PROPS } from './from-code-parts.mjs';
@@ -23,13 +23,30 @@ const ENTRY_TAGS = htmlNames().names.filter((el) => attributesOf(el).includes('p
    them the words are is not said. Tested by test-from-code.mjs. */
 const soleText = (drawn, box) => { const held = Object.entries(drawn || {}).filter(([, e]) => e && e.parent === box && e.kind === 'text'); return held.length === 1 ? held[0][0] : null; };
 
+/* Whether what names an element (its class, id, name, data-* or its style) sets a cursor: a rule that holds on an element of
+   no kind with those names and not on one with none, which tells a class from the page's `*` where both give one cursor. A
+   nested rule is asked under the rules it sits in (css-nesting-1 §3). `each` is eachRule: a sheet of another origin is said
+   there. Runs in the page (passed as source); tested by test-to-figma-update.mjs. */
+export function namedSets(n, each) {
+  const [named, plain] = ['', ''].map(() => document.createElement('no-kind'));
+  for (const { name, value } of n.attributes) if (/^(class|id|style|name)$|^data-/.test(name)) named.setAttribute(name, value);
+  let sets = !!named.style.cursor;
+  each(document.styleSheets, (r) => {
+    if (sets || !r.style || !r.style.cursor) return;
+    let sel = r.selectorText || '&';
+    for (let p = r.parentRule; p; p = p.parentRule) if (p.selectorText) sel = sel.includes('&') ? sel.replace(/&/g, `:is(${p.selectorText})`) : `:is(${p.selectorText}) :is(${sel})`;
+    try { sets = named.matches(sel) && !plain.matches(sel); } catch { /* a selector no element answers to (a pseudo-element's) */ }
+  });
+  return sets;
+}
+
 /* The walk of the page at one combination (main's read): every part it finds under the root, with what each computes,
    read by one function sent into the page, whose text must stay self-contained. */
 export function walkPage({
   call, figmaContract, others, partClass, partModifiers, iconClass, marks, shownSel, zeroShown, swapSel,
   ownRoots, named, designNames, L, rootAt, drawnHere, entryIds, modeKeys, stateKeyed, glyphs }) {
       return call(L.tab, ([sel, others, rootRe, container, named, partRe, modRe, iconRe, cornerSrc, WEIGHT, strokeSrc, marks, climb, shownSel, swapSel, sidesSrc, elementOfLayerSrc, entryIds, modeKeys, unturnSrc, opensPlacedSrc, nameInsideSrc, designNames, cssOrderSrc, cornersSrc, glyphsDrawnSrc, ownLayerSrc, textTypeSrc, wordsSrc, paddingSrc, stackSrc, siblingOrderSrc, liftsSrc, turnSrc, ringsSrc, ownBoxSrc, flowSrc, layerShownSrc, markFillSrc, zeroShown, seeThroughSrc, glyphlessSrc, alignedSrc, wordsRectSrc, MARK_FIELDS, [paintedClearSrc, outlineDrawnSrc, glyphBoxSrc, fillsBoxSrc, listWrapperSrc, repeatIdSrc, afterRingSrc, listSpacingSrc], childrenMeetSrc, strokeShapesSrc, mapped, stateModesSrc, stateKeys, ownRoots, [figmaNamePropertySrc, statedNameSrc, figmaModesPropertySrc, figmaWithPropertySrc], [flagsTakenSrc, HTML_FLAGS], ENTRY]) => {
-        const corner = new Function(`return ${cornerSrc}`)(), [corners, unsaidOf, entryInk, ownWords, bareCursor, marksBare] = new Function(`return ${cornersSrc}`)(), bareSeen = new Map();
+        const corner = new Function(`return ${cornerSrc}`)(), [corners, unsaidOf, entryInk, ownWords, bareCursor, marksBare, namedSets] = new Function(`return ${cornersSrc}`)(), bareSeen = new Map();
         const atState = stateKeys ? new Function(`return ${stateModesSrc}`)()(stateKeys.keys) : null;
         const [shadowOnlyRings, shadowDrops] = new Function(`return ${ringsSrc}`)(), [ownBox, boxOpacity, laidOut, laidOutRect, placedBox] = new Function(`return ${ownBoxSrc}`)(), childrenMeet = new Function(`return ${childrenMeetSrc}`)(), [lineCap, centreRing, outsideRing] = new Function(`return ${strokeShapesSrc}`)();
         const insetStroke = new Function(`return ${strokeSrc}`)();
@@ -255,6 +272,8 @@ export function walkPage({
             // the layers the mapping names inside it, where the mapping names it too, at any depth of placing (opensPlaced; an
             // unmapped one's code id, avatar2, is not yet the design's, avatar_2, so its overrides could not be told apart)
             // (each at its place among the component's own drawn children, which this reading does not all read)
+            // (nothing shown inside it, no element and no words, nor a mark its own box draws: from-code-run says `hidesAll` by it)
+            if (!n.hasAttribute('data-icon') && !n.innerText.trim() && ![...n.querySelectorAll('*')].some((x) => x.checkVisibility({ visibilityProperty: true }))) out[out.length - 1].nothingIn = true;
             if (opensPlaced(inside, id, n.hasAttribute('data-figma-id'))) { let i = 0; for (const c of heldBy(n, 'children')) { const cs = getComputedStyle(c); if (cs.display === 'none' || cs.visibility === 'hidden') continue; walk(c, id, i++, id); } }
             return; }
           // an icon set's name for it, where its markup says it (data-icon) or its class carries one (lucide-circle-x), as Figma's swap names it
@@ -377,9 +396,9 @@ export function walkPage({
             let sets = n;
             while (words.cursor !== undefined && sets.parentElement && sets.parentElement !== holder && getComputedStyle(sets.parentElement).cursor === words.cursor) sets = sets.parentElement;
             const bare = words.cursor !== undefined && words.cursor === bareCursor(sets, bareSeen) ? { elementCursor: words.cursor } : null;
-            // (said where a class of its own sets that same one: neither reading can then tell the component meant it; not where an
-            // element with no name at all has it too, the page's `*`: known limit, a class that sets the one `*` does is not said)
-            if (bare && e.kind !== 'instance' && bareCursor(sets, bareSeen, true) === words.cursor && bareCursor(document.createElement('no-kind'), bareSeen, true) !== words.cursor) e.unsaid = [...(e.unsaid || []), `\`cursor: ${words.cursor}\`: its own class sets it, as this page does for every element of its kind; read as the element's, not the component's`];
+            // (said where a class of its own sets that same one: neither reading can then tell the component meant it; where an
+            // element with no name at all has it too, the page's `*`, only a rule of its names that says it tells: namedSets)
+            if (bare && e.kind !== 'instance' && bareCursor(sets, bareSeen, true) === words.cursor && (bareCursor(document.createElement('no-kind'), bareSeen, true) !== words.cursor || namedSets(sets))) e.unsaid = [...(e.unsaid || []), `\`cursor: ${words.cursor}\`: its own class sets it, as this page does for every element of its kind; read as the element's, not the component's`];
             if (bare) delete words.cursor;
             if (e.kind !== 'instance') Object.assign(e, words, marksBare && bare);
             // (and what no field of the contract holds, said: unsaidOf; a generated box one of the reads above took is
@@ -522,7 +541,7 @@ export function walkPage({
           ranked.forEach((e, i) => { if (!e.keepOrder) e.order = i; delete e.keepOrder; delete e.cssOrder; delete e.stack; delete e.rect; delete e.rects; });
         }
         return out;
-      }, [rootAt, others, L.instancePattern, L.container, namedAt(named, drawnHere(), glyphs, (id) => (figmaContract ? layerNamesOf(figmaContract, id) : [])).map((x) => [...x.slice(0, 3), x[2] === 'container' ? soleText(drawnHere(), x[1]) : null]), partClass, partModifiers, iconClass, cornerOf.toString(), Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((w) => [w, weightName(w)])), insetStrokeSource(), marks, !L.root, shownSel, swapSel, sideStrokesSource(), elementOfLayer.toString(), entryIds, modeKeys, unturn.toString(), opensPlaced.toString(), nameInside.toString(), designNames, `[${cssOrderOf.toString()}, ${cellOf.toString()}, ${keptPlace.toString()}, ${scrollBoxOf.toString()}, ${fixedIn.toString()}, ${scrollsAs.toString()}, ${stackedAs.toString()}, ${gridCellSource()}]`, `[${cornersOf.toString()}, ${unsaidSource()}, ${entryInk.toString()}, ${ownWords.toString()}, ${bareCursor.toString()}, ${!L.codeOnly}]`, glyphsDrawn.toString(), ownLayer.toString(), textTypeSource(), `[${wordsAsDrawn.toString()}, ${wordNodes.toString()}, ${runsAsDrawn.toString()}, ${standInAttrs.toString()}]`, `[${paddingOf.toString()}, ${borderSides.toString()}]`, `[${stackOf.toString()}, { chainOf: ${stackingChainSource()}, over: ${paintsOver} }]`, `[${siblingOrderSource()}, ${stackedFirst.toString()}, ${childOrder.toString()}, ${spilledBoxes.toString()}, ${spillingParts.toString()}, ${clipsOverflow.toString()}, ${placedSpills.toString()}, ${drawsPastSource()}]`, liftsAloneSource(), turnOf.toString(), `[${shadowOnlyRings}, ${shadowDrops}]`, `[${ownBoxOf.toString()}, ${boxOpacity.toString()}, ${laidOutOf.toString()}, ${laidOutRect.toString()}, ${placedBoxOf.toString()}]`, flowOf.toString(), `[${layerShown.toString()}, ${shownState.toString()}, ${aroundGone.toString()}]`, markFill.toString(), zeroShown, seeThrough.toString(), glyphless.toString(), alignedOf.toString(), wordsRect.toString(), MARK_FIELDS, [paintedClear.toString(), outlineDrawn.toString(), glyphBox.toString(), fillsBox.toString(), listWrapper.toString(), repeatId.toString(), afterRing.toString(), listSpacingSource()], childrenMeet.toString(), `[${lineCap.toString()}, ${centreRing.toString()}, ${outsideRing.toString()}]`, Object.fromEntries(named.map(([q, id]) => [id, q])), stateModesSource(), stateKeyed, ownRoots, [figmaNameProperty.toString(), statedName.toString(), figmaModesProperty.toString(), figmaWithProperty.toString()], [`[${flagsTakenBy}, ${flagsInside}]`, [...HTML_BOOLEAN]], ENTRY_TAGS]);
+      }, [rootAt, others, L.instancePattern, L.container, namedAt(named, drawnHere(), glyphs, (id) => (figmaContract ? layerNamesOf(figmaContract, id) : [])).map((x) => [...x.slice(0, 3), x[2] === 'container' ? soleText(drawnHere(), x[1]) : null]), partClass, partModifiers, iconClass, cornerOf.toString(), Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((w) => [w, weightName(w)])), insetStrokeSource(), marks, !L.root, shownSel, swapSel, sideStrokesSource(), elementOfLayer.toString(), entryIds, modeKeys, unturn.toString(), opensPlaced.toString(), nameInside.toString(), designNames, `[${cssOrderOf.toString()}, ${cellOf.toString()}, ${keptPlace.toString()}, ${scrollBoxOf.toString()}, ${fixedIn.toString()}, ${scrollsAs.toString()}, ${stackedAs.toString()}, ${gridCellSource()}]`, `[${cornersOf.toString()}, ${unsaidSource()}, ${entryInk.toString()}, ${ownWords.toString()}, ${bareCursor.toString()}, ${!L.codeOnly}, (n) => (${namedSets})(n, ${eachRuleSource()})]`, glyphsDrawn.toString(), ownLayer.toString(), textTypeSource(), `[${wordsAsDrawn.toString()}, ${wordNodes.toString()}, ${runsAsDrawn.toString()}, ${standInAttrs.toString()}]`, `[${paddingOf.toString()}, ${borderSides.toString()}]`, `[${stackOf.toString()}, { chainOf: ${stackingChainSource()}, over: ${paintsOver} }]`, `[${siblingOrderSource()}, ${stackedFirst.toString()}, ${childOrder.toString()}, ${spilledBoxes.toString()}, ${spillingParts.toString()}, ${clipsOverflow.toString()}, ${placedSpills.toString()}, ${drawsPastSource()}]`, liftsAloneSource(), turnOf.toString(), `[${shadowOnlyRings}, ${shadowDrops}]`, `[${ownBoxOf.toString()}, ${boxOpacity.toString()}, ${laidOutOf.toString()}, ${laidOutRect.toString()}, ${placedBoxOf.toString()}]`, flowOf.toString(), `[${layerShown.toString()}, ${shownState.toString()}, ${aroundGone.toString()}]`, markFill.toString(), zeroShown, seeThrough.toString(), glyphless.toString(), alignedOf.toString(), wordsRect.toString(), MARK_FIELDS, [paintedClear.toString(), outlineDrawn.toString(), glyphBox.toString(), fillsBox.toString(), listWrapper.toString(), repeatId.toString(), afterRing.toString(), listSpacingSource()], childrenMeet.toString(), `[${lineCap.toString()}, ${centreRing.toString()}, ${outsideRing.toString()}]`, Object.fromEntries(named.map(([q, id]) => [id, q])), stateModesSource(), stateKeyed, ownRoots, [figmaNameProperty.toString(), statedName.toString(), figmaModesProperty.toString(), figmaWithProperty.toString()], [`[${flagsTakenBy}, ${flagsInside}]`, [...HTML_BOOLEAN]], ENTRY_TAGS]);
 }
 
 // (what a frame says of how it lays out what it holds, on its box for what scrolls, where it has one: what layoutFromCss

@@ -85,8 +85,10 @@ export async function publishedNow(where, label, { settings = drawSettings(libra
 }
 /* Why a drawing recorded at the publishes `was` ({ file: id }) may differ from one made at `now` (publishedNow's answer),
    or null where every library is at the same one. A version either side does not hold is unknown, never the same. Asked
-   only of a drawing about to be kept (eval-draw.mjs): not in figmaInputs, so no stored reading is stale by it. */
-export function publishedMoved(was, now) {
+   only of a drawing about to be kept (eval-draw.mjs): not in figmaInputs, so no stored reading is stale by it.
+   `saves`: what each file's history held when it was drawn (version.cjs savesOf); a version named or described since may be
+   a publish of variables alone. Not asked of `into`, the file drawn into: each run saves versions there. */
+export function publishedMoved(was, now, { saves = null, into = null } = {}) {
   if (!now) return 'the libraries\' published versions were not read in this run';
   if (!Object.keys(now).length) return 'the project names no library file to read a published version of';
   for (const [f, v] of Object.entries(now)) {
@@ -94,9 +96,17 @@ export function publishedMoved(was, now) {
     if (!(was || {})[f]) return `no published version of library file ${f} was recorded when it was drawn`;
     if (was[f] !== v.id && v.id.startsWith(`${was[f]} `)) return `library file ${f} was recorded by its publish date alone when it was drawn, which a removal does not move`;
     if (was[f] !== v.id) return `library file ${f} was published since (${was[f]}, now ${v.id})`;
+    const seen = (saves || {})[f];
+    if (f !== into && seen && v.saves && !v.saves.why && v.saves.named !== seen.named) return `library file ${f} has another version named or described since, which a publish of variables alone adds`;
   }
   return null;
 }
+/* What is not known of the publishes a kept drawing (`saves`, its record) is held to, a line a file, or none: only where
+   something may have been missed. */
+export const unseenSince = (saves, now, into = null) => Object.entries(now || {}).filter(([f, v]) => v.id && f !== into).flatMap(([f, v]) => {
+  const seen = (saves || {})[f], why = !v.saves ? 'its version history was not read' : v.saves.why ? `its version history could not be read: ${v.saves.why}` : !seen ? 'its version history was not recorded when this was drawn' : v.saves.newest !== seen.newest ? 'it was saved since with no name or description, as an autosave is and as such a publish may be' : null;
+  return why ? [`a publish of variables alone in library file ${f} would not be seen: ${why}`] : [];
+});
 
 /* The set a stored reading was walked from, in the file it was drawn into: { id, variants } (their ids; a boolean's
    flipped tree carries its variant's), or null where it kept no walk. */

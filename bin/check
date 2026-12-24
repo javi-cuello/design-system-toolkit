@@ -847,6 +847,7 @@ tools/component-contract/test-from-code-run.mjs                  chrome
 tools/component-contract/test-geometry.mjs                       -
 tools/component-contract/test-gone-code.mjs                      -
 tools/component-contract/test-integrate-read.mjs                 -
+tools/component-contract/test-keep-keys.mjs                      -
 tools/component-contract/test-lend.mjs                           -
 tools/component-contract/test-looks.mjs                          -
 tools/component-contract/test-measure.mjs                        -
@@ -874,6 +875,7 @@ tools/component-contract/test-to-code-states.mjs                 -
 tools/component-contract/test-to-figma.mjs                       -
 tools/component-contract/test-to-figma-features.mjs              -
 tools/component-contract/test-to-figma-tokens.mjs                -
+tools/component-contract/test-to-figma-update.mjs                chrome
 tools/component-contract/test-to-figma-waits.mjs                 -
 tools/component-contract/test-to-markup.mjs                      chrome
 tools/component-contract/test-to-markup-icons.mjs                -

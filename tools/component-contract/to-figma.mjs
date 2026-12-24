@@ -1174,10 +1174,10 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
       // contract keeps no difference between a layer hidden and one left out as its component's (beside overrides only,
       // the two read alike), so nothing is filled there and a part drawn there stays a difference. The design left the
       // parts of the first out as its component's, so a part the drawing keeps there is held to that component's own, as
-      // the other way round below. Not a layer another combination hides: a combination listing nothing may hide it too, by
-      // visibility alone, and the snapshot never says so (the plugin walks an instance's insides only for an override other
-      // than visibility, design-system-snapshot code.js): one listing nothing and one hiding every layer it hides read
-      // alike, so a layer the design is seen to hide is never filled, and drawn there it stays a difference
+      // the other way round below. Not a layer another combination hides: a combination listing nothing may hide every layer
+      // of the instance (the walk opens one with a hidden layer and lists what still shows, 0.101.0 on: here none). One whose walk
+      // records the hide says so (`hidesAll`, below); one of an older walk reads as one hiding nothing, so a layer the
+      // design is seen to hide elsewhere is never filled, and drawn there it stays a difference
       const here = new Set();
       if (mains) req('./derive.cjs').ownInsides(JSON.parse(JSON.stringify(A)), mains, { found: here });
       // (only a host this combination lists whole, some layer it lists its component's own (wholeIn: a partial cut would
@@ -1186,13 +1186,14 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
       // overridden row)). A host that hides a layer while every layer it shows is overridden lists alike, and is read so
       // too: the contract keeps no word for which, and a layer the code draws there is then taken as its component's)
       for (const h of [...here]) if (!listedWhole.has(h)) here.delete(h);
+      // (and one that says it hides every layer, `hidesAll`: nothing is filled there, so a layer code draws in it is a row)
+      for (const h of whole) if (A[h] && A[h].hidesAll) here.add(h);
       const loose = [...whole].filter((h) => !here.has(h));
       // (and an instance the contract never keeps whole: it hides nothing (derive keeps a host whole by a hidden layer), so a
       // part the drawing reads in it that this combination leaves out is its component's own there, as derive left it out:
       // a tag's content another combination overrides, read wherever the tag is placed). Only a part its component has
-      // there is filled: one it lacks stays an extra part. Known limit: a layer the design hides by visibility alone on
-      // such an instance is not recorded by the snapshot (the plugin walks an instance's insides only for another
-      // override), so the host is not kept whole and code drawing that layer as the component's own raises no row)
+      // there is filled: one it lacks stays an extra part. One layer hidden by visibility alone is
+      // recorded by the walk, 0.101.0 on, so its host is kept whole; every layer hidden says `hidesAll`)
       const open = mains ? Object.keys(A).filter((h) => A[h] && A[h].kind === 'instance' && !whole.has(h)) : [];
       const theirsIn = Object.fromEntries(Object.entries(B).filter(([k]) => loose.some((h) => k.startsWith(`${h}/`) && !hidden(h, k)) || open.some((h) => k.startsWith(`${h}/`))));
       // (the drawn side held to the library as filled, so a part filled there is the library's to compare a field of too)
@@ -1200,7 +1201,7 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
       // (each side's layers inside a placed instance at their component's own modes, said as the walk says them: none)
       const a = same(ownModes(A2, mains)), b = unaligned(same(ownModes(ownInPlaced(A2, B, mains, whole, { byPlace: (drawn.code || {}).from === 'code', opened, opaque }), mains)), a, layoutUnit);
       if (layoutUnit) lone(a, b, belowNames);
-      if (layoutUnit) ungrouped(a, b, mains, tokens);
+      if (layoutUnit) ungrouped(a, b, mains, tokens, [blendUnsaid(library, A2), blendUnsaid(drawn, B)]);
       unstacked(a, b, mains);
       ringUnplaced(a, b, A, library, when, ringSettings);
       emptyOnly(a, b);
@@ -1276,10 +1277,11 @@ function unstacked(a, b, mains) {
    Compositing 1, https://www.w3.org/TR/compositing-1/#isolation). A background blur sees through both alike: that fact, and
    isolation forms no Backdrop Root (Filter Effects 2, https://drafts.csswg.org/filter-effects-2/#BackdropRoot). True too for
    what is not known: a slot's content, a placed component with no known main, an effect style whose layers or their blend
-   are not recorded, an effect recorded by its kind alone or with no layers, one the fact did not probe. Known limit: a shadow written on the layer itself with no blend mode
-   recorded (a walk before 0.135.0) counts as NORMAL, as the comparison reads it. `A` one side's anatomy at the combination
-   compared. */
-function groupMatters(A, id, mains, tokens) {
+   are not recorded, an effect recorded by its kind alone or with no layers, one the fact did not probe, a shadow on the
+   layer itself with no blend mode recorded (blendUnsaid). `A` one side's anatomy at the combination compared, `unsaid` its
+   layers holding such a shadow, asked before the comparison leaves a NORMAL one out (shadowDefaults). */
+const blendUnsaid = (c, anatomy) => new Set((c.code || {}).from === 'code' ? [] : Object.keys(anatomy).filter((k) => { const ls = ((anatomy[k] || {}).shadow || {}).layers; return Array.isArray(ls) && ls.some((l) => l && /_SHADOW$/.test(l.type || '') && typeof l.blendMode !== 'string'); }));
+function groupMatters(A, id, mains, tokens, unsaid) {
   const { atProps } = req('./derive.cjs');
   const passes = (m) => m == null || /^(none|normal|pass_through)$/i.test(m);
   const painted = (v) => !!v && typeof v === 'object' && (!passes(v.blendMode) || Object.values(v).some(painted));
@@ -1298,22 +1300,23 @@ function groupMatters(A, id, mains, tokens) {
     if (e.kind !== 'instance') return false;
     const m = mains && e.component && mains(e.component, e.key);
     if (!m || seen.includes(m)) return !m;
-    return Object.entries(atProps(m, e.with || {})).some(([k, x]) => (k !== 'root' && !passes(x.blend ?? rootOf(x).blend)) || holds(x, [...seen, m]));
+    const inside = atProps(m, e.with || {});
+    return blendUnsaid(m, inside).size > 0 || Object.entries(inside).some(([k, x]) => (k !== 'root' && !passes(x.blend ?? rootOf(x).blend)) || holds(x, [...seen, m]));
   };
   const rootOf = (e) => { const m = e.kind === 'instance' && mains && e.component && mains(e.component, e.key); return (m && atProps(m, e.with || {}).root) || {}; };
   const under = (k) => { for (let up = (A[k] || {}).parent, n = 0; up != null && n < 64; up = (A[up] || {}).parent, n++) if (up === id) return true; return false; };
   const e = A[id], opacity = e.opacity ?? rootOf(e).opacity;
-  return (opacity != null && opacity !== 1) || !passes(e.blend ?? rootOf(e).blend) || holds(e, [])
-    || Object.entries(A).some(([k, x]) => x && under(k) && (!passes(x.blend ?? rootOf(x).blend) || holds(x, [])));
+  return (opacity != null && opacity !== 1) || !passes(e.blend ?? rootOf(e).blend) || unsaid.has(id) || holds(e, [])
+    || Object.entries(A).some(([k, x]) => x && under(k) && (unsaid.has(k) || !passes(x.blend ?? rootOf(x).blend) || holds(x, [])));
 }
 /* A group blend one side says and the other does not (`normal`, from code its `isolation: isolate`, mostly written to keep a
    pseudo-element in order), where on neither side it paints anything otherwise (groupMatters): no value of either side.
    Both sides at once, only against a reading from code (`layoutUnit`): Figma's own drawing is held to the mode it stores.
    Tested by test-to-figma.mjs. */
-function ungrouped(a, b, mains, tokens) {
+function ungrouped(a, b, mains, tokens, unsaid) {
   for (const id of Object.keys(a)) {
     if (!a[id] || !b[id] || (a[id].blend === UNBLENDED) === (b[id].blend === UNBLENDED)) continue;
-    if (groupMatters(a, id, mains, tokens) || groupMatters(b, id, mains, tokens)) continue;
+    if (groupMatters(a, id, mains, tokens, unsaid[0]) || groupMatters(b, id, mains, tokens, unsaid[1])) continue;
     for (const x of [a, b]) if ('blend' in x[id]) { const { blend: _, ...rest } = x[id]; x[id] = rest; }
   }
 }
@@ -1762,9 +1765,8 @@ export function dashedFor(width) {
 }
 
 /* An update in place: each drawn property (`fresh`, beyond the variants) paired with the library's one (`target`) of
-   its name and type. Two or more of one name and type, on either side, are not paired by their order: which is which
-   is not recorded (the walk keeps a property's bare name, not Figma's `Name#id`), so they are `ambiguous` and the update
-   is refused (no-guess audit row 52); `gone`, the library's that none pairs. Inlined into the plugin. Tested by
+   its name and type. Two or more of one name and type, on either side, are never paired by their order (no-guess audit
+   row 52): they are `ambiguous`, told apart by the layers they link to or refused (PATCH_AFTER); `gone`, the library's that none pairs. Inlined into the plugin. Tested by
    test-to-figma.mjs. */
 export function pairProps(target, fresh) {
   const paired = new Map(), used = new Set(), ambiguous = new Set();
@@ -2006,7 +2008,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         b.layoutMode = 'HORIZONTAL';
         for (const f of Object.keys(b.boundVariables || {})) { try { b.setBoundVariable(f, null); } catch (x) { /* held below */ } }
         for (const [f, set] of [['fillStyleId', 'setFillStyleIdAsync'], ['strokeStyleId', 'setStrokeStyleIdAsync'], ['effectStyleId', 'setEffectStyleIdAsync'], ['gridStyleId', 'setGridStyleIdAsync']]) if (b[f]) { try { await tried(`the ${f} of ${b.name}`, () => b[set](''), 'local'); } catch (x) { /* held below */ } }
-        try { if ((b.reactions || []).length) await b.setReactionsAsync([]); } catch (x) { /* held below */ }
+        try { if ((b.reactions || []).length) await tried(`the reactions of ${b.name}`, () => b.setReactionsAsync([]), 'local'); } catch (x) { /* held below */ }
         try { if ('annotations' in b && (b.annotations || []).length) b.annotations = []; } catch (x) { /* held below */ }
         for (const k of b.getPluginDataKeys()) b.setPluginData(k, '');
         for (const k of b.getSharedPluginDataKeys(DATA_NS)) if (k !== 'to-figma-made') b.setSharedPluginData(DATA_NS, k, '');
@@ -2728,7 +2730,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     const at = (v) => e.vertexRadii.find(([x, y]) => Math.abs(x - v.x) <= 0.01 && Math.abs(y - v.y) <= 0.01);
     const unplaced = e.vertexRadii.filter(([x, y]) => !vn.vertices.some((v) => Math.abs(x - v.x) <= 0.01 && Math.abs(y - v.y) <= 0.01));
     if (unplaced.length) missing.say('undrawn', `${e.name || 'a vector'}'s corner radius at ${unplaced.map(([x, y]) => `${x},${y}`).join(' ')} (no vertex there)`);
-    await node.setVectorNetworkAsync({ ...vn, vertices: vn.vertices.map((v) => { const r = at(v); return r ? { ...v, cornerRadius: r[2] } : v; }) });
+    await answer(`${e.name || 'a vector'}'s corner radii`, () => node.setVectorNetworkAsync({ ...vn, vertices: vn.vertices.map((v) => { const r = at(v); return r ? { ...v, cornerRadius: r[2] } : v; }) }), 'local');
   };
   // (a name with neither a variable reached nor a value, one V does not take for a token's (no slash, not in the
   // tokens: a split button's padding named "⚠️ Space025"), is said, never passed in silence, the field left as it is)
@@ -5059,6 +5061,8 @@ export const rangeStyles = async (figma, wants, hidden) => {
     if (hidden.includes(key)) { missing.say('unreached', `text style ${key} (binds a variable hidden from publishing, so its import never answers: its ranges left as drawn)`); continue; }
     try { const late = {}, st = await __bounded(figma.importStyleByKeyAsync(key), IMPORT_WAIT, late); if (st === late) missing.say('unreached', `text style ${key} (no answer: its ranges left as drawn)`); else if (st && st.type === 'TEXT') styles.set(key, st); else missing.say('unreached', `text style ${key} (not a text style: its ranges left as drawn)`); } catch (err) { missing.say('unreached', `text style ${key} (${reasonOf(err)}: its ranges left as drawn)`); }
   }
+  // (a font or a style that never answers is said and its range left, half a minute at most as a drawing's font: RUNTIME's WAITS)
+  const inTime = async (p) => { const none = {}; if (await __bounded(p, 30000, none) === none) throw new Error('no answer'); };
   const texts = figma.currentPage.findAllWithCriteria({ types: ['TEXT'] });
   let applied = 0;
   for (const [words, all] of wants) {
@@ -5072,8 +5076,8 @@ export const rangeStyles = async (figma, wants, hidden) => {
       const st = key ? styles.get(key) : null;
       if ((key && !st) || (!st && !decoration)) continue;
       try {
-        if (st) { await figma.loadFontAsync(st.fontName); await n.setRangeTextStyleIdAsync(start, end, st.id); }
-        if (decoration) { for (const f of n.getRangeAllFontNames(start, end)) await figma.loadFontAsync(f); n.setRangeTextDecoration(start, end, decoration); }
+        if (st) { await inTime(figma.loadFontAsync(st.fontName)); await inTime(n.setRangeTextStyleIdAsync(start, end, st.id)); }
+        if (decoration) { for (const f of n.getRangeAllFontNames(start, end)) await inTime(figma.loadFontAsync(f)); n.setRangeTextDecoration(start, end, decoration); }
         applied++;
       } catch (err) { missing.say('refused', `range ${start}-${end} of ${n.id} (${reasonOf(err)})`, n.id); }
     }
@@ -5205,7 +5209,7 @@ export function modeSets(tokenFile, { ownFile = false } = {}) {
    order, whatever else is wanted, so one walk over a run's every want (lookupWants) finds each component's own keys
    (keptFor). */
 export const LOOKUP = async (want) => {
-  try { await figma.loadAllPagesAsync(); } catch (e) { for (const p of figma.root.children) await p.loadAsync(); }
+  await __pages();
   const styles = {}, icons = {}, vars = {}, sets = {}, swaps = {}, fillStyles = {}, ambiguous = [];
   let container = null;
   // a variable's key from what the library's own layers are bound to (listing a library's variables hung)
@@ -5217,12 +5221,12 @@ export const LOOKUP = async (want) => {
       if (Array.isArray(n.fills)) for (const f of n.fills) collectIds(f.boundVariables);
       if (Array.isArray(n.strokes)) for (const f of n.strokes) collectIds(f.boundVariables);
     }
-    for (const v of await Promise.all([...ids].map((id) => figma.variables.getVariableByIdAsync(id)))) if (v && want.vars.includes(v.name) && !vars[v.name]) vars[v.name] = v.key;
+    for (const v of await __asked(Promise.all([...ids].map((id) => figma.variables.getVariableByIdAsync(id))), 'the variables the layers are bound to')) if (v && want.vars.includes(v.name) && !vars[v.name]) vars[v.name] = v.key;
   }
   // a colour style's key: the file's own by name, then one lent by another library where a layer here paints with it
   if (want.fillStyles && want.fillStyles.length) {
     // (two of one name keyed by neither: which one is not stated, no-guess audit row 58)
-    const localPaints = (await figma.getLocalPaintStylesAsync()).filter((ps) => want.fillStyles.includes(ps.name));
+    const localPaints = (await __asked(figma.getLocalPaintStylesAsync(), 'the paint styles of the file')).filter((ps) => want.fillStyles.includes(ps.name));
     for (const ps of localPaints) if (localPaints.filter((x) => x.name === ps.name).length === 1) fillStyles[ps.name] = ps.key; else fillStyles[ps.name] = fillStyles[ps.name] === undefined ? null : fillStyles[ps.name];
     for (const k of Object.keys(fillStyles)) if (fillStyles[k] === null) { delete fillStyles[k]; ambiguous.push(`fillStyles ${k}`); }
     // (every layer of the file, any kind, read as the drawing reads a layer's styles: styleIdsOf)
@@ -5233,7 +5237,7 @@ export const LOOKUP = async (want) => {
       for (const id of styleIdsOf(n)) {
         if (seen.has(id)) continue;
         seen.add(id);
-        const st = await figma.getStyleByIdAsync(id);
+        const st = await __asked(figma.getStyleByIdAsync(id), 'a paint style');
         if (st && st.type === 'PAINT' && open.includes(st.name)) lentKeys.set(st.name, new Set([...(lentKeys.get(st.name) || []), st.key]));
       }
     }
@@ -5251,17 +5255,18 @@ export const LOOKUP = async (want) => {
   }
   // (where in this walk each was found, so a run's one walk hands a component only what its own walk, which stops
   // sooner, would have reached: keptFor)
-  const at = { styles: {}, icons: {}, sets: {} };
+  const atStyles = {}, atIcons = {}, atSets = {};
+  let atContainer;
   let i = -1;
   for (const n of figma.root.findAllWithCriteria({ types: ['TEXT', 'INSTANCE', 'COMPONENT_SET'] })) {
     i++;
-    if (n.type === 'COMPONENT_SET' && n.name === want.container && !container && !drawn(n)) { container = n.key; at.container = i; }
-    if ((n.type === 'COMPONENT_SET') && (want.components || []).includes(n.name) && !sets[n.name] && !drawn(n)) { sets[n.name] = n.key; at.sets[n.name] = i; }
-    if (n.type === 'TEXT' && typeof n.textStyleId === 'string' && n.textStyleId) { const st = await figma.getStyleByIdAsync(n.textStyleId); if (st && want.styles.includes(st.name) && !styles[st.name]) { styles[st.name] = st.key; at.styles[st.name] = i; } }
-    if (n.type === 'INSTANCE' && want.icons.length) { const mc = await n.getMainComponentAsync(); if (mc && want.icons.includes(mc.name) && !icons[mc.name]) { icons[mc.name] = mc.key; at.icons[mc.name] = i; } }
+    if (n.type === 'COMPONENT_SET' && n.name === want.container && !container && !drawn(n)) { container = n.key; atContainer = i; }
+    if ((n.type === 'COMPONENT_SET') && (want.components || []).includes(n.name) && !sets[n.name] && !drawn(n)) { sets[n.name] = n.key; atSets[n.name] = i; }
+    if (n.type === 'TEXT' && typeof n.textStyleId === 'string' && n.textStyleId) { const st = await __asked(figma.getStyleByIdAsync(n.textStyleId), 'a text style'); if (st && want.styles.includes(st.name) && !styles[st.name]) { styles[st.name] = st.key; atStyles[st.name] = i; } }
+    if (n.type === 'INSTANCE' && want.icons.length) { const mc = await __asked(n.getMainComponentAsync(), 'the main component of an instance'); if (mc && want.icons.includes(mc.name) && !icons[mc.name]) { icons[mc.name] = mc.key; atIcons[mc.name] = i; } }
     if (container && Object.keys(styles).length === want.styles.length && Object.keys(icons).length === want.icons.length) break;
   }
-  return { styles, icons, iconContainer: container, vars, sets, swaps, fillStyles, at, ...(ambiguous.length && { ambiguous }) };
+  return { styles, icons, iconContainer: container, vars, sets, swaps, fillStyles, at: { styles: atStyles, icons: atIcons, sets: atSets, ...(atContainer !== undefined && { container: atContainer }) }, ...(ambiguous.length && { ambiguous }) };
 };
 
 const LISTS = ['styles', 'fillStyles', 'icons', 'vars', 'components', 'swaps'];
@@ -5275,7 +5280,8 @@ export const drawSettings = ({ libKey = null, lib = {} } = {}) => ({ libKey: lib
 export const lookupWants = (wants) => ({ ...Object.fromEntries(LISTS.map((k) => [k, [...new Set(wants.flatMap((w) => w[k] || []))]])), container: (wants.find((w) => w.container) || {}).container || null });
 /* The lookup's code as it is sent: run in the library file by a plugin, or over its REST answer in Node (rest-lookup.mjs),
    the one LOOKUP either way. */
-export const lookupSource = (missing) => `const DATA_NS = ${DQ};\nconst styleIdsOf = ${styleIdsOf.toString()};\nconst DRAWING_PAGE = ${JSON.stringify(DRAWING_PAGE)};\nconst drawnPageOf = ${drawnPageOf.toString()};\nreturn (${LOOKUP.toString()})(${JSON.stringify(missing)});`;
+export const lookupSource = (missing, ms = 60000) => `${waiting(ms)}
+const DATA_NS = ${DQ};\nconst styleIdsOf = ${styleIdsOf.toString()};\nconst DRAWING_PAGE = ${JSON.stringify(DRAWING_PAGE)};\nconst drawnPageOf = ${drawnPageOf.toString()};\nreturn (${LOOKUP.toString()})(${JSON.stringify(missing)});`;
 /* Where the lookup runs: a plugin runs only in the file drawn into (`into`), so the library's own file, drawn into, is
    asked through it (`plugin()`); any other library file is read over REST (`rest()`), read-only, published or not, and
    where REST cannot read it the lookup is refused, named, never opened with a plugin: a library another file is drawn
@@ -5358,22 +5364,51 @@ export function storeKeys(want, tokenFile, components, container = null, specsOf
 /* The plugin data key a drawing marks a node with while it is made and not yet placed (RUNTIME's unplaced, which spells it
    out: a function run in Figma imports nothing). */
 export const MADE = 'to-figma-made';
+/* A file's pages, each one loaded, as one wait. */
+const LOAD_PAGES = `(async () => { try { await figma.loadAllPagesAsync(); } catch (e) { for (const p of figma.root.children) await p.loadAsync(); } })()`;
+/* A deadline inside Figma that a minimised Figma still keeps. Its timer alone stalls there: a font load given 30 s
+   waited 543 s and lost its component, Figma minimised (2026-12-07). Each wait is also kept in globalThis.__due, and
+   the runner's HEARD beat, a message every few seconds that a minimised Figma still delivers, ends every one overdue
+   (globalThis.__wake). Defined once a file, so each call's code and HEARD share it. __bounded(p, ms, late) is `p`'s
+   answer, or `late` where none came in `ms`; the deadline goes with the answer, its timer and its place in __due:
+   left running, each read answered at once kept a timer for up to a minute after the drawing was done (2026-12-23). */
+export const DEADLINES = `if (!globalThis.__bounded) {
+  globalThis.__due = globalThis.__due || [];
+  globalThis.__wake = () => { const now = Date.now(); globalThis.__due = globalThis.__due.filter((d) => (d.at <= now ? (d.end(), false) : true)); };
+  const drop = (d) => { clearTimeout(d.timer); globalThis.__due = globalThis.__due.filter((x) => x !== d); };
+  const due = (ms) => { const d = { at: Date.now() + ms }; d.ended = new Promise((end) => { d.end = end; }); globalThis.__due.push(d); d.timer = setTimeout(() => { drop(d); d.end(); }, ms); return d; };
+  globalThis.__after = (ms) => due(ms).ended;
+  globalThis.__bounded = async (p, ms, late) => { const d = due(ms); try { return await Promise.race([p, d.ended.then(() => late)]); } finally { drop(d); } };
+}
+const __after = globalThis.__after, __bounded = globalThis.__bounded;`;
+/* The waits of a call that is no drawing (a lookup, a read back, the records adopted), `ms` the time the call is given:
+   __asked(p, what) is `p`'s answer, or, once 5 s of that time are left, an error that names what did not answer and says it
+   timed out, as the call's own time running out does (busyRead), so nothing is left running in Figma after the caller gave
+   up. __late(e): whether `e` is that error. __pages(): the pages of the file, loaded. */
+const waiting = (ms) => `${DEADLINES}
+const __end = Date.now() + ${ms - 5000}, __late = (e) => !!e && e.late === true;
+const __asked = async (p, what) => { const none = {}, r = await __bounded(p, Math.max(0, __end - Date.now()), none); if (r === none) throw Object.assign(new Error(what + ' timed out: no answer from Figma'), { late: true }); return r; };
+const __pages = () => __asked(${LOAD_PAGES}, 'the pages of the file');`;
 /* The migration of what this tool recorded in the Desktop Bridge plugin's private plugin data (before the records moved to
    shared plugin data, 2026-12-04), which only the bridge reads, to shared, which Figma's cloud reads too: run through
    the bridge (eval.mjs --adopt-legacy). Copies, never moves, and only where the shared one is empty: each page's
    `drawings` record, each page child's MADE marker, the file's owner claim. Nothing else is read or written, no name
    is matched, and a second run copies nothing. Returns { owner, pages, nodes } (what it copied). */
-export const ADOPT = `try { await figma.loadAllPagesAsync(); } catch (e) { for (const p of figma.root.children) await p.loadAsync(); }
+export const ADOPT = `${waiting(120000)}
+await __pages();
 const NS = ${DQ};
 const copy = (node, key) => { if (node.getSharedPluginData(NS, key)) return 0; let v = ''; try { v = node.getPluginData(key); } catch (e) { v = ''; } if (!v) return 0; node.setSharedPluginData(NS, key, v); return 1; };
 const out = { owner: copy(figma.root, 'round-trip-project'), pages: 0, nodes: 0 };
 for (const pg of figma.root.children) { out.pages += copy(pg, 'drawings'); for (const n of pg.children) out.nodes += copy(n, ${JSON.stringify(MADE)}); }
 return out;`;
+/* A file's pages loaded, a minute at most, before anything is changed or claimed: a silence refuses the drawing or the update. */
+const PAGES_LOADED = `{ const none = {}, pages = ${LOAD_PAGES}; if (await __bounded(pages, 60000, none) === none) return { refused: 'Figma busy: refused at the pages of the file; nothing was changed', unanswered: ['the pages of the file (no answer: Figma busy)'] }; }`;
 /* A file with no owner claim the cloud can read, that holds a page with content and no shared record of drawings: where
    the claim and the records would be private ones (drawn before they moved) the cloud cannot see, so it would claim the
    file and refuse each page as a person's. Decided by that absence alone, never by names: the pages' names that hold
    content with no shared record, or none. A page the host will not load is counted too (named "(not loaded)"): what it holds is unknown, so the file is never claimed over it. */
-export const UNRECORDED = `const __u = []; for (const pg of figma.root.children) { try { await pg.loadAsync(); } catch (e) { __u.push(pg.name + ' (not loaded)'); continue; } if (pg.children.length && !pg.getSharedPluginData(${DQ}, 'drawings')) __u.push(pg.name); }`;
+export const UNRECORDED = `${waiting(60000)}
+const __u = []; for (const pg of figma.root.children) { try { await __asked(pg.loadAsync(), 'a page of the file'); } catch (e) { if (__late(e)) throw e; __u.push(pg.name + ' (not loaded)'); continue; } if (pg.children.length && !pg.getSharedPluginData(${DQ}, 'drawings')) __u.push(pg.name); }`;
 /* Where a drawing goes: a page of the component's own name in the scratch file,
    made if missing and put in alphabetical order, at 0,0, so nothing on another page is touched. The page records
    the drawings this tool made, by node id (a copy someone makes keeps the
@@ -5391,7 +5426,7 @@ export const UNRECORDED = `const __u = []; for (const pg of figma.root.children)
    (figma-fact:edit-in-place-keeps-keys, figma-fact:publish-keeps-keys, figma-fact:accepted-update-keeps-overrides). */
 const PUBLISHED = `const __published = async (set) => { const s = await __bounded(Promise.resolve().then(() => set.getPublishStatusAsync()).catch((e) => 'not read, ' + (e && e.message || e)), 60000, 'no answer'); return s === 'UNPUBLISHED' ? null : String(s); };
   const __redrawn = (set, status) => ({ refused: set.name + ' (' + set.id + ') is published, or not known to be unpublished (publish status: ' + status + '), and is left as it is: a set drawn again is a new component with a new key, so files that use this one are never offered it as an update and stay on the old one. To go on: ' + (/^(no answer|not read)/.test(status) ? 'Figma did not say whether it is published, so first draw again to ask once more; else ' : '') + 'update this set in place, with --patch ' + set.id + ', which files using it are offered once the library is published; or, if no file needs it, unpublish it in Figma or delete it there, then draw again', ...(status === 'no answer' && { unanswered: ['the publish status of ' + set.name + ' (no answer: Figma busy)'] }) });`;
-export const BEFORE = (name, token = null) => `try { await figma.loadAllPagesAsync(); } catch (e) { for (const p of figma.root.children) await p.loadAsync(); }
+export const BEFORE = (name, token = null) => `${PAGES_LOADED}
   // one drawing at a time in the file, asked before any page is made or shown: a run the runner gave up on goes on in
   // Figma, and two at once tangled the record. A run is alive while it beats (each Figma call it makes); one silent
   // past the claim's lapse (cloud-draw.mjs) is taken as stalled. The token is taken at once, so no run starts between the asking and the taking
@@ -5439,7 +5474,7 @@ export const BEFORE = (name, token = null) => `try { await figma.loadAllPagesAsy
   // each component on a page of its own name, put after the last page whose name comes before it
   let __page = figma.root.children.find((p) => p.name === ${JSON.stringify(name)});
   if (!__page) { __page = figma.createPage(); __page.name = ${JSON.stringify(name)}; const __before = figma.root.children.filter((p) => p !== __page && p.name.localeCompare(${JSON.stringify(name)}, 'en') < 0 /* the locale pinned, as compareNames (tools/shared/output.mjs) pins it: this runs in Figma, which cannot import it */).pop(); figma.root.insertChild(__before ? figma.root.children.indexOf(__before) + 1 : 0, __page); }
-  await figma.setCurrentPageAsync(__page);
+  if (await __bounded(figma.setCurrentPageAsync(__page), 60000, __SILENT) === __SILENT) return __busy('the page it is drawn on');
   // (a page recorded before the record moved to shared plugin data, 2026-12-04, read from its private one once:
   // only the bridge holds that, and the next write moves it)
   const __rec = JSON.parse(__page.getSharedPluginData(${DQ}, 'drawings') || ${PRIVATE('__page', 'drawings')} || '{"by":{},"all":[]}');
@@ -5562,13 +5597,12 @@ export const AFTER = (name) => `{
     if (used) { old.name += ' (superseded ' + new Date().toISOString().slice(0, 10) + ')'; old.y = Math.min(...__page.children.map((n) => n.y)) - old.height - 200; const tag = (__used ? 'kept:' : 'unsure:') + old.id; __rec.all = __rec.all.filter((x) => x !== old.id && x !== tag).concat(tag); }
     else { old.remove(); __rec.all = __rec.all.filter((x) => x !== __rec.by[${JSON.stringify(name)}]); }
   }
-  if (__lost()) { ${FAILED} return __taken; }
   __rec.all = __rec.all.filter((x) => !__res.parts.includes(x)); __rec.by[${JSON.stringify(name)}] = __res.set; if (!__rec.all.includes(__res.set)) __rec.all.push(__res.set);
   __page.setSharedPluginData(${DQ}, 'drawings', JSON.stringify(__rec)); __release(); }
 `;
 
 /* What an update in place says of the layers it took out of the library's set, a line each; none, nothing. */
-export const removedSaid = ({ removed = [] }) => (removed.length ? [`${removed.length} thing(s) removed, as the contract does not draw them. The file does not record what this tool drew, so one a person added may be among them; the version saved just before this update, in Figma's version history, holds them:`, ...removed.map((x) => `  removed: ${x}`)] : []);
+export const removedSaid = ({ removed = [] }) => (removed.length ? [`${removed.length} thing(s) removed, as the contract does not draw them. The file does not record what this tool drew, so one a person added may be among them; the version saved before this update, in Figma's version history, holds each that stood at Figma's last autosave:`, ...removed.map((x) => `  removed: ${x}`)] : []);
 /* A library component updated in place (the editor's "Update the library component", which it offers, not
    recommends): the contract drawn as for a new one, beside it, then copied onto the existing set node by node and
    the drawing removed. The set and every variant that stays keep their node and key, so each instance in every file
@@ -5578,7 +5612,16 @@ export const removedSaid = ({ removed = [] }) => (removed.length ? [`${removed.l
    whoever made it: nothing in the file records which layers this tool drew. A variant or a property the contract no longer draws is removed (a variant's instances in this
    file counted) only where the set is unpublished, and named there with the layers: in a published one it stays, said, since other files may use it; a renamed option is such a
    variant and a new one; a renamed, added or removed axis is refused. */
-export const PATCH_BEFORE = (target) => `try { await figma.loadAllPagesAsync(); } catch (e) { for (const p of figma.root.children) await p.loadAsync(); }
+/* The version an update in place asks Figma to save first, by who asked: the contract editor (`editor`), or a command line. */
+export const versionBefore = (name, editor = false) => `Before ${editor ? 'the contract editor' : 'to-figma --patch'} updated ${name}`;
+/* How a set changed partway is put back, and what that costs: the title may sit on an autosave older than the update
+   (figma-fact:save-version-labels-last-checkpoint). */
+const goBack = (title) => `restore the version named ${title} from the version history, or a later autosave from before the update where there is one: Figma can put that name on its last autosave, and what was changed between that and the update is then not in it`;
+/* `drawn`: a file drawn in place, a toolkit copy of a public library that is its own scratch file: only a set this tool drew
+   there, by its page's record of drawings, is updated, never one of the library's own. */
+export const PATCH_BEFORE = (target, { editor = false, drawn = false } = {}) => `// (each wait before the change a minute at most, as a drawing's reads of its file are; nothing is changed yet, so a silence refuses)
+  const __SILENT = {}, __busyAt = (what) => ({ refused: 'Figma busy: refused at ' + what + '; nothing was changed', unanswered: [what + ' (no answer: Figma busy)'] });
+  ${PAGES_LOADED}
   const __beat = Math.max(+figma.root.getSharedPluginData(${DQ}, 'to-figma-beat') || 0, +${PRIVATE('figma.root', 'to-figma-beat')} || 0);
   const __running = Math.max(+figma.root.getSharedPluginData(${DQ}, 'to-figma-running') || 0, +${PRIVATE('figma.root', 'to-figma-running')} || 0);
   if (__running && Date.now() - Math.max(__beat, __running) < ${LAPSE}) return { refused: 'another drawing is still running in this file; wait for it' };
@@ -5586,13 +5629,17 @@ export const PATCH_BEFORE = (target) => `try { await figma.loadAllPagesAsync(); 
   figma.root.setSharedPluginData(${DQ}, 'to-figma-step', new Date().toISOString().slice(11, 19) + ' the set to update, before the drawing'); figma.root.setSharedPluginData(${DQ}, 'to-figma-beat', String(Date.now()));
   const __release = () => { if (figma.root.getSharedPluginData(${DQ}, 'to-figma-running') === String(__token)) figma.root.setSharedPluginData(${DQ}, 'to-figma-running', ''); };
   ${PUBLISHED}
-  const __target = await figma.getNodeByIdAsync(${JSON.stringify(target)});
+  const __quiet = (what) => { __release(); return __busyAt(what); };
+  const __target = await __bounded(figma.getNodeByIdAsync(${JSON.stringify(target)}), 60000, __SILENT);
+  if (__target === __SILENT) return __quiet('the set to update');
   if (!__target || (__target.type !== 'COMPONENT_SET' && __target.type !== 'COMPONENT')) { __release(); return { refused: 'no component or component set ' + ${JSON.stringify(target)} + ' in this file' }; }
+  let __page = __target; while (__page.type !== 'PAGE') __page = __page.parent;${drawn ? `
+  if (!Object.values(JSON.parse(__page.getSharedPluginData(${DQ}, 'drawings') || ${PRIVATE('__page', 'drawings')} || '{}').by || {}).includes(__target.id)) { __release(); return { refused: __target.name + ' (' + __target.id + ') is not a set this tool drew: in this library only its own drawings are updated from here; nothing was changed' }; }` : ''}
   // a point in the file's version history to go back to, named, before anything changes: a patch that fails partway
-  // leaves the set half changed, and Figma's history is how it is undone
-  try { await figma.saveVersionHistoryAsync('Before the contract editor updated ' + __target.name, 'to-figma --patch'); } catch (e) { __release(); return { refused: 'Figma would not save a version to go back to (' + e.message + '); nothing was changed' }; }
-  let __page = __target; while (__page.type !== 'PAGE') __page = __page.parent;
-  await figma.setCurrentPageAsync(__page);
+  // leaves the set half changed, and Figma's history is how it is undone (goBack: as far as Figma's name can be trusted)
+  const __saved = ${JSON.stringify(versionBefore('', editor))} + __target.name;
+  try { const v = await __bounded(figma.saveVersionHistoryAsync(__saved, 'to-figma --patch'), 60000, __SILENT); if (v === __SILENT) return __quiet('the version to go back to'); if (!v || !v.id) throw new Error('it named none'); } catch (e) { __release(); return { refused: 'Figma would not save a version to go back to (' + e.message + '); nothing was changed' }; }
+  if (await __bounded(figma.setCurrentPageAsync(__page), 60000, __SILENT) === __SILENT) return __quiet('the page of the set');
   // each node the new drawing makes, so a run that fails partway leaves nothing of it behind
   const __made = []; globalThis.__drawingStarted = (id) => __made.push(id);
   // set once the library's set begins to change, so a failure after it says how to go back
@@ -5600,7 +5647,7 @@ export const PATCH_BEFORE = (target) => `try { await figma.loadAllPagesAsync(); 
 `;
 // what the drawing made, less what was moved into the library's set: removing that would empty the set, and Figma
 // would remove it
-export const PATCH_FAILED = "for (const id of __made) { const n = await figma.getNodeByIdAsync(id); let up = n; while (up && up !== __target) up = up.parent; if (n && !n.removed && !up) n.remove(); } __release(); if (__patching) throw new Error('the library set was changed partway, then this failed (' + (e && e.message || e) + '): restore the version named Before the contract editor updated ' + __target.name + ' from the version history');";
+export const PATCH_FAILED = "for (const id of __made) { const n = await __bounded(figma.getNodeByIdAsync(id), 60000, null); let up = n; while (up && up !== __target) up = up.parent; if (n && !n.removed && !up) n.remove(); } __release(); if (__patching) throw new Error('the library set was changed partway, then this failed (' + (e && e.message || e) + '): ' + (" + goBack.toString() + ")(__saved));";
 /* What a part of a text may hold on its own, each with the setter that writes it over a run: the typings' own
    (figma-nodes.json), a setter's awaited form where it has two. The text style goes first, as it sets the values after
    it, and the fill style after the fills. A decoration's details are not here: the patch writes them on the whole text once its
@@ -5628,7 +5675,11 @@ export const PATCH_AFTER = `{
 const RUNS = ${JSON.stringify(RUN_SETTERS)};
 ${Object.entries(PATCH_LISTS).map(([k, v]) => `const ${k} = ${JSON.stringify(v)};`).join('\n')}
 const DATA_NS = ${DQ}; const smoothingEffect = ${req('../snapshot/spec.cjs').smoothingEffect}; const sameDrawnSmoothing = ${req('../snapshot/spec.cjs').sameDrawnSmoothing}; __res = await (${(async (res, target, token, patching, published) => {
-  const fresh = await figma.getNodeByIdAsync(res.set);
+  // a wait of the update's own, a minute at most: the first one Figma leaves unanswered ends the update (PATCH_FAILED says
+  // how to go back, where the set had begun to change), and none is waited on after it
+  let silent = null;
+  const inTime = async (ask, what) => { const none = {}, r = silent ? none : await __bounded(Promise.resolve().then(ask), 60000, none); if (r !== none) return r; silent = silent || what; throw Object.assign(new Error('Figma busy: no answer at ' + silent), { silent: true }); };
+  const fresh = await inTime(() => figma.getNodeByIdAsync(res.set), 'the new drawing');
   // a run a newer one took over from, or a set that would change kind, changes nothing in the library
   if (figma.root.getSharedPluginData(DATA_NS, 'to-figma-running') !== String(token)) { fresh.remove(); return { refused: 'a newer drawing began while this one was stalled; nothing was changed' }; }
   // a run its caller may have given up on (it waits nine minutes, the patch given the last four): it reports a
@@ -5667,7 +5718,6 @@ const DATA_NS = ${DQ}; const smoothingEffect = ${req('../snapshot/spec.cjs').smo
   // file; a run taken over, or one its caller may have stopped waiting for, after the wait changes nothing
   const textsOf = (n) => [...(n.type === 'TEXT' ? [n] : []), ...(n.findAllWithCriteria ? n.findAllWithCriteria({ types: ['TEXT'] }) : [])];
   const wanted = [fresh, target].flatMap(textsOf).flatMap(fontsOfText);
-  if (figma.root.getSharedPluginData(DATA_NS, 'to-figma-running') !== String(token)) { fresh.remove(); return { refused: 'a newer drawing began while this one was stalled; nothing was changed' }; }
   figma.root.setSharedPluginData(DATA_NS, 'to-figma-step', new Date().toISOString().slice(11, 19) + ' the library set, its fonts'); figma.root.setSharedPluginData(DATA_NS, 'to-figma-beat', String(Date.now()));
   // (no beat on a timer while the fonts load: the claim's lapse outlasts a call, and a timer inside a cloud call broke it)
   const answered = await Promise.all(wanted.map(loadFont));
@@ -5679,11 +5729,26 @@ const DATA_NS = ${DQ}; const smoothingEffect = ${req('../snapshot/spec.cjs').smo
   // refused by Figma midway ("unloaded font"), which would leave the library's set half changed
   const unloaded = [...new Set(wanted.filter((f, i) => !answered[i]).map((f) => `${f.family} ${f.style}`))];
   if (unloaded.length) { fresh.remove(); return { refused: `a font would not load (${unloaded.join(', ')}); nothing was changed`, missing: [...missing], unstated: missing.unstated() }; }
-  // (two or more properties of one name and type are not paired by order: refused before anything changes, pairProps)
+  // (two or more properties of one name and type are not paired by order, pairProps)
   const { paired, gone, ambiguous } = pairProps(target.componentPropertyDefinitions, fresh.componentPropertyDefinitions);
-  if (ambiguous.length) { fresh.remove(); return { refused: `two or more properties of one name and type (${ambiguous.join(', ')}): which of the library's each is is not recorded (Figma's property ids), so nothing was changed` }; }
   // one variant each: a set's, matched by its values; a component of one variant, itself
   const vOf = (n) => JSON.stringify(Object.entries(n.variantProperties || {}).sort());
+  // (layers of one name side by side are told apart by their order alone, so neither they nor what they hold say anything)
+  // (told apart by what they drive: a layer's field links to one property, so a drawn one linked where one of the
+  // library's is linked, and where no other of that name is, is that one. The library's others are no longer drawn; a drawn one
+  // linked nowhere they are is new only where each of the library's is taken. Else refused, before anything changes)
+  const linksOf = (set) => { const at = {}, go = (n, path) => { for (const [f, k] of Object.entries(n.componentPropertyReferences || {})) (at[k] = at[k] || []).push(`${path} ${f}`); if (n.type !== 'INSTANCE') for (const c of n.children || []) { const twins = n.children.filter((x) => x.name === c.name).length > 1; if (!twins) go(c, `${path}/${c.name}`); } }; for (const v of set.type === 'COMPONENT_SET' ? set.children : [set]) go(v, vOf(v)); return (k) => at[k] || []; };
+  const untold = [];
+  if (ambiguous.length) {
+    const [mine, theirs] = [fresh, target].map(linksOf), named = (n, what) => Object.entries(n.componentPropertyDefinitions).filter(([k, d]) => `${bareProp(k)} (${d.type})` === what).map(([k]) => k);
+    for (const what of ambiguous) {
+      const ts = named(target, what), told = named(fresh, what).map((k) => [k, ts.filter((t) => theirs(t).some((x) => mine(k).includes(x)))]), taken = told.flatMap(([, t]) => t);
+      if (told.some(([, t]) => t.length > 1 || (!t.length && taken.length < ts.length)) || new Set(taken).size < taken.length) { untold.push(`${what}: ${ts.length} in the library's set, ${told.length} drawn`); continue; }
+      for (const [k, [t]] of told) if (t) paired.set(k, t);
+      gone.push(...ts.filter((t) => !taken.includes(t)));
+    }
+  }
+  if (untold.length) { fresh.remove(); return { refused: `two or more properties of one name and type (${untold.join(', ')}), and the layers they link to do not tell which of the library's each is; nothing was changed. To go on: give each a name of its own, one the library has in Figma (then take a snapshot), a new one in the contract, then make the change again` }; }
   const freshV = fresh.type === 'COMPONENT_SET' ? [...fresh.children] : [fresh];
   const targetV = target.type === 'COMPONENT_SET' ? [...target.children] : [target];
   const matched = new Set(), matchOf = new Map();
@@ -5751,8 +5816,8 @@ const DATA_NS = ${DQ}; const smoothingEffect = ${req('../snapshot/spec.cjs').smo
   // one write where the two differ, a refusal said with its layer and the value: 1 written, 0 not
   const refused = (to, what, value, e) => missing.say('refused', `${to.name} ${what} ${value === undefined || value === null ? 'none' : typeof value === 'string' ? value : JSON.stringify(value)} (${e.message})`, whereIs(to));
   // what Figma gives for an id, asked once; an id it answers with nothing throws, so no null is ever written as a value let go
-  const gave = new Map(), given = (kind, id) => { if (!gave.has(id)) gave.set(id, Promise.resolve(kind === 'variable' ? figma.variables.getVariableByIdAsync(id) : figma.variables.getVariableCollectionByIdAsync(id)).then((v) => { if (!v) throw new Error(`Figma gave no ${kind} of that id: left as it was`); return v; })); return gave.get(id); };
-  const put = async (to, what, value, differs, write) => { if (!differs) return 0; try { await write(); return 1; } catch (e) { refused(to, what, value, e); return 0; } };
+  const gave = new Map(), given = (kind, id) => { if (!gave.has(id)) gave.set(id, inTime(() => (kind === 'variable' ? figma.variables.getVariableByIdAsync(id) : figma.variables.getVariableCollectionByIdAsync(id)), `the ${kind} ${id}`).then((v) => { if (!v) throw new Error(`Figma gave no ${kind} of that id: left as it was`); return v; })); return gave.get(id); };
+  const put = async (to, what, value, differs, write) => { if (!differs) return 0; try { await inTime(write, `${whereIs(to)} ${what}`); return 1; } catch (e) { if (e && e.silent) throw e; refused(to, what, value, e); return 0; } };
   // a text whose parts differ (Figma reads such a field as mixed), or whose type is bound (by run: a text's bindings are
   // lists): each field's runs, written where the library's are not the drawing's; then what each run is bound to
   const runs = async (from, to, kept) => {
@@ -5858,7 +5923,7 @@ const DATA_NS = ${DQ}; const smoothingEffect = ${req('../snapshot/spec.cjs').smo
     const w = fixed('layoutSizingHorizontal') && !kept('width') ? from.width : to.width, h = fixed('layoutSizingVertical') && !kept('height') ? from.height : to.height;
     // (apart at the hundredth a reading keeps, as the drawing's own resizes are)
     const apart = (a, b) => Math.abs(a - b) > 0.01 || a.toFixed(2) !== b.toFixed(2);
-    if ((apart(w, to.width) || apart(h, to.height)) && 'resize' in to && to.type !== 'COMPONENT_SET') { try { to.resize(w, h); n++; } catch { /* sized by its contents */ } }
+    if ((apart(w, to.width) || apart(h, to.height)) && 'resize' in to && to.type !== 'COMPONENT_SET') n += await put(to, 'size', `${w} x ${h}`, true, () => to.resize(w, h));
     // (the drawing's own value, which Figma took on the drawn node, written on the library's node in its place; one Figma
     // refuses there, a parent with no auto layout, is said, never swallowed: report e8c8e429's review. The drawing's
     // setter, sizeAs, is RUNTIME's, out of this patch's scope)
@@ -5925,7 +5990,7 @@ const DATA_NS = ${DQ}; const smoothingEffect = ${req('../snapshot/spec.cjs').smo
   const patch = async (from, to, inInstance) => {
     changed.layers += await copy(from, to);
     if (to.type === 'INSTANCE') {
-      const [fm, tm] = await Promise.all([from.getMainComponentAsync(), to.getMainComponentAsync()]);
+      const [fm, tm] = await inTime(() => Promise.all([from.getMainComponentAsync(), to.getMainComponentAsync()]), `the main component of ${whereIs(to)}`);
       if (fm && (!tm || fm.id !== tm.id)) { to.swapComponent(fm); changed.layers++; }
       const props = Object.fromEntries(Object.entries(from.componentProperties).filter(([k, v]) => k in to.componentProperties && !same(v.value, to.componentProperties[k].value)).map(([k, v]) => [k, v.value]));
       if (Object.keys(props).length) { to.setProperties(props); changed.layers++; }
@@ -6008,7 +6073,7 @@ const DATA_NS = ${DQ}; const smoothingEffect = ${req('../snapshot/spec.cjs').smo
     if (Object.keys(edit).length) try { target.editComponentProperty(key, edit); } catch (e) { missing.say('refused', `slot ${name}'s settings (${e.message})`); }
   }
   let orphaned = 0;
-  if (!status) for (const t of undrawn) { const used = (await t.getInstancesAsync()).length; orphaned += used; removed.push(`variant ${t.name}, with its layers${used ? ` (${used} instance(s) in this file used it)` : ''}`); t.remove(); changed.removed++; }
+  if (!status) for (const t of undrawn) { const used = (await inTime(() => t.getInstancesAsync(), `the instances of ${t.name}`)).length; orphaned += used; removed.push(`variant ${t.name}, with its layers${used ? ` (${used} instance(s) in this file used it)` : ''}`); t.remove(); changed.removed++; }
   if (target.type === 'COMPONENT_SET' && target.layoutMode === 'NONE' && (added.length || changed.removed)) target.resizeWithoutConstraints(Math.max(...target.children.map((c) => c.x + c.width)) + 24, Math.max(...target.children.map((c) => c.y + c.height)) + 24);
   for (const [to, f, paints] of tiled) {
     const now = paints.map((q) => (twins.has(q.sourceNodeId) ? { ...q, sourceNodeId: twins.get(q.sourceNodeId) } : q));
@@ -6110,16 +6175,16 @@ export const houseSettings = () => req('../snapshot/projects.cjs').flatSettings(
    (2026-11-17). The first project to draw claims it and another is refused; with no project, a file any project claims
    is refused and none is taken. An update in place (`patch`, a set id) is neither placed nor claimed. Returns
    { res, p, ms, notes }; throws a refusal (`refused: …`) or the failure. */
-/* The plugin code drawRun runs: an update in place (`patch`, a set id) under PATCH_BEFORE, a new drawing on
+/* The plugin code drawRun runs: an update in place (`patch`, a set id, or { set, editor, drawn }) under PATCH_BEFORE, a new drawing on
    drawingPage(name, own) under the run's `token`. drawingKey hashes it, with token 0, as what a drawing would be. */
-const SCREEN_FAILED = `for (const id of __given) { try { const n = await figma.getNodeByIdAsync(id); if (n && !n.removed) n.remove(); } catch (x) { /* gone */ } }`;
+const SCREEN_FAILED = `for (const id of __given) { try { const n = await __bounded(figma.getNodeByIdAsync(id), 60000, null); if (n && !n.removed) n.remove(); } catch (x) { /* gone */ } }`;
 export function runCode(contract, keys, { own = false, patch = null, token = 0, axisOrder = [], sizeAxis = null, imageVariant = null, mains = null, whole = null, cut = null, arrangement = null, screen = null } = {}) {
   // a screen (the screens leg) is a frame in a copy of a screens file: no drawing page of its own and no record of one
   // (what a screen's drawing made is taken back when it fails: the frame it drew in, the loose parts; never the frame in
   // place, which it never records as made)
   if (screen) return pluginCode(contract, keys, { axisOrder, sizeAxis, imageVariant, mains, screen, before: 'const __page = figma.currentPage; const __given = []; ', failed: SCREEN_FAILED });
   const p = plan(contract, { axisOrder });
-  return patch ? pluginCode(contract, keys, { before: PATCH_BEFORE(patch), after: PATCH_AFTER, failed: PATCH_FAILED, axisOrder, sizeAxis, imageVariant, mains, whole, cut })
+  return patch ? pluginCode(contract, keys, { before: typeof patch === 'object' ? PATCH_BEFORE(patch.set, patch) : PATCH_BEFORE(patch), after: PATCH_AFTER, failed: PATCH_FAILED, axisOrder, sizeAxis, imageVariant, mains, whole, cut })
     : pluginCode(contract, keys, { before: BEFORE(drawingPage(p.name, own), token), after: AFTER(p.name), failed: FAILED, axisOrder, sizeAxis, imageVariant, mains, whole, cut, arrangement });
 }
 /* The fonts a drawing in Figma's cloud could not load because the cloud does not hold them (its loadFontAsync says the
@@ -6166,30 +6231,11 @@ return { page: __p[${Number(i)}] || '', n: Math.max(1, __p.length) };`;
    and whose token the file holds. */
 /* How long a library's import is waited for, in ms: a choice, unmeasured. The drawing's (WAITS) and the variables writer's (to-figma-tokens.mjs). */
 export const IMPORT_WAIT = 8000;
-/* A deadline inside Figma that a minimised Figma still keeps. Its timer alone stalls there: a font load given 30 s
-   waited 543 s and lost its component, Figma minimised (2026-12-07). Each wait is also kept in globalThis.__due, and
-   the runner's HEARD beat, a message every few seconds that a minimised Figma still delivers, ends every one overdue
-   (globalThis.__wake). Defined once a file, so each call's code and HEARD share it. __bounded(p, ms, late) is `p`'s
-   answer, or `late` where none came in `ms`; the deadline goes with the answer, its timer and its place in __due:
-   left running, each read answered at once kept a timer for up to a minute after the drawing was done (2026-12-23). */
-export const DEADLINES = `if (!globalThis.__bounded) {
-  globalThis.__due = globalThis.__due || [];
-  globalThis.__wake = () => { const now = Date.now(); globalThis.__due = globalThis.__due.filter((d) => (d.at <= now ? (d.end(), false) : true)); };
-  const drop = (d) => { clearTimeout(d.timer); globalThis.__due = globalThis.__due.filter((x) => x !== d); };
-  const due = (ms) => { const d = { at: Date.now() + ms }; d.ended = new Promise((end) => { d.end = end; }); globalThis.__due.push(d); d.timer = setTimeout(() => { drop(d); d.end(); }, ms); return d; };
-  globalThis.__after = (ms) => due(ms).ended;
-  globalThis.__bounded = async (p, ms, late) => { const d = due(ms); try { return await Promise.race([p, d.ended.then(() => late)]); } finally { drop(d); } };
-}
-const __after = globalThis.__after, __bounded = globalThis.__bounded;`;
-/* How a read is sent through `send` (figmaSender's exec): each says what it leaves in its own words, by the caller that
-   knows its code, and one that says none is judged by its code (draw-target.mjs sendRefusal), so a write never passes as
-   a read. LEAVES: the words of the reads here whose code builds something as it reads. */
+/* How a read is sent through `send` (figmaSender's exec): each names the kind of read it is, by the caller that
+   knows its code (draw-target.mjs KINDS), and one that names none is judged by its code (draw-target.mjs sendRefusal), so a write never passes as
+   a read. LEAVES: the kinds of the reads here whose code builds something as it reads. */
 export const readsBy = (send) => (code, fileKey, timeout, says) => send(code, fileKey, timeout, { does: 'reads', ...says });
-export const LEAVES = {
-  lookup: 'nothing: the library lookup sets only what it builds in memory',
-  readback: 'nothing: the readback of the drawing sets only what it builds in memory',
-  walk: "the snapshot's own temporary page, removed as it ends, and the parts of a long answer, cleared when the run ends",
-};
+export const LEAVES = { lookup: 'memory', readback: 'memory', found: 'wait', walk: 'snapshot' };
 export const HEARD = `if (globalThis.__wake) globalThis.__wake(); return [figma.root.getSharedPluginData(${DQ}, 'to-figma-step'), +figma.root.getSharedPluginData(${DQ}, 'to-figma-beat') || 0, figma.root.getSharedPluginData(${DQ}, 'to-figma-running')];`;
 /* Where a drawing that outran its time stopped, in words: the step it last said (`heard`, HEARD's answer), how long before
    the end, and whether Figma was answering at all (`silentMs` since it last did): silent, the drawing was busy in calls
@@ -6352,20 +6398,21 @@ export async function drawRun(exec, contract, keys, { into = 'the file', project
 /* The set last drawn for a component, as code Figma runs: the one its page's record names, or null. Never found by its
    name, which any set on the page may have. */
 export const DRAWN_SET = (name, pageName = name) => `(await (async () => {
-  try { await figma.loadAllPagesAsync(); } catch (e) { for (const p of figma.root.children) await p.loadAsync(); }
+  ${waiting(60000)}
+  await __pages();
   const page = figma.root.children.find((p) => p.name === ${JSON.stringify(pageName)});
   const id = page && JSON.parse(page.getSharedPluginData(${DQ}, 'drawings') || ${PRIVATE('page', 'drawings')} || '{"by":{}}').by[${JSON.stringify(name)}];
-  return id ? figma.getNodeByIdAsync(id) : null;
+  return id ? __asked(figma.getNodeByIdAsync(id), 'the drawn set') : null;
 })())`;
 
-export const READBACK = async (name, id = null, pageName = name) => {
-  try { await figma.loadAllPagesAsync(); } catch (e) { for (const p of figma.root.children) await p.loadAsync(); }
+const READBACK = async (name, id = null, pageName = name) => {
+  await __pages();
   const page = figma.root.children.find((p) => p.name === pageName);
   const rec = page && JSON.parse(page.getSharedPluginData(DATA_NS, 'drawings') || (() => { try { return page.getPluginData('drawings'); } catch (e) { return ''; } })() || '{"by":{}}');
   // a set patched in place is read by its own id, wherever it is
-  const drawing = id ? await figma.getNodeByIdAsync(id) : rec && rec.by[name] && await figma.getNodeByIdAsync(rec.by[name]);
+  const drawing = (id || (rec && rec.by[name])) && await __asked(figma.getNodeByIdAsync(id || rec.by[name]), 'the drawn set');
   if (!drawing) return { missing: `no recorded drawing of ${name}` };
-  const ids = new Set(), out = [];
+  const ids = new Set(), out = [], mainOf = new Map();
   const varOf = (b) => (b && b.type === 'VARIABLE_ALIAS' ? b.id : null);
   // a component of one variant is its own; a set's are inside it
   for (const comp of drawing.type === 'COMPONENT' ? [drawing] : drawing.findAll((n) => n.type === 'COMPONENT')) {
@@ -6381,8 +6428,8 @@ export const READBACK = async (name, id = null, pageName = name) => {
       for (const k of ['fill', 'stroke', 'radius', 'gap', 'paddingLeft']) if (e[k]) ids.add(e[k]);
       // (what a text's own fields are bound to, run by run: the text's own list says a field part bound as one bound whole,
       // figma-fact:part-bound-reads-as-bound; a run not bound is said beside the others)
-      if (n.type === 'TEXT') { e.bound = {}; const runs = n.getStyledTextSegments(['boundVariables']).map((r) => r.boundVariables || {});
-        for (const f of new Set(runs.flatMap(Object.keys))) if (f !== 'fills') { e.bound[f] = [...new Set(runs.map((b) => varOf(b[f])))]; for (const x of e.bound[f]) if (x) ids.add(x); } }
+      if (n.type === 'TEXT') { const bound = e.bound = {}, runs = n.getStyledTextSegments(['boundVariables']).map((r) => r.boundVariables || {});
+        for (const f of new Set(runs.flatMap(Object.keys))) if (f !== 'fills') { bound[f] = [...new Set(runs.map((b) => varOf(b[f])))]; for (const x of bound[f]) if (x) ids.add(x); } }
       if (n.type === 'INSTANCE') mains.push([e, n]);
       // an instance's own drawn colour is on its vector, inside it
       if (n.type === 'INSTANCE') { const v = n.findOne((x) => x.type === 'VECTOR'); const p = v && ((v.strokes && v.strokes[0]) || (v.fills && v.fills[0])); e.inner = p ? varOf(p.boundVariables && p.boundVariables.color) : null; if (e.inner) ids.add(e.inner); }
@@ -6391,17 +6438,26 @@ export const READBACK = async (name, id = null, pageName = name) => {
     };
     walk(comp, false);
     // what an instance is of, read after the walk (dynamic-page access: asynchronously)
-    for (const [e, n] of mains) { const mc = await n.getMainComponentAsync(); e.instanceOf = mc ? (mc.parent && mc.parent.type === 'COMPONENT_SET' ? mc.parent.name : mc.name) : null; }
+    for (const [e, n] of mains) { const mc = await __asked(n.getMainComponentAsync(), 'the main component of an instance'); mainOf.set(e, mc ? (mc.parent && mc.parent.type === 'COMPONENT_SET' ? mc.parent.name : mc.name) : null); }
     out.push({ variant: comp.name, layers });
   }
   const names = {};
-  for (const v of await Promise.all([...ids].map((id) => figma.variables.getVariableByIdAsync(id)))) if (v) names[v.id] = v.name;
+  for (const v of await __asked(Promise.all([...ids].map((id) => figma.variables.getVariableByIdAsync(id))), 'the variables the drawing is bound to')) if (v) names[v.id] = v.name;
   const styles = {};
-  for (const sid of new Set(out.flatMap((v) => Object.values(v.layers).map((e) => e.textStyleId).filter((x) => typeof x === 'string' && x)))) { const st = await figma.getStyleByIdAsync(sid); if (st) styles[sid] = st.name; }
-  for (const sid of new Set(out.flatMap((v) => Object.values(v.layers).map((e) => e.effectStyleId).filter(Boolean)))) { const st = await figma.getStyleByIdAsync(sid); if (st) styles[sid] = st.name; }
-  for (const v of out) for (const e of Object.values(v.layers)) { for (const k of ['fill', 'stroke', 'radius', 'gap', 'paddingLeft', 'inner']) if (e[k]) e[k] = names[e[k]] || e[k]; if (e.bound) for (const [f, own] of Object.entries(e.bound)) e.bound[f] = own.map((x) => (x ? names[x] || x : 'none')).join(', '); if (e.textStyleId) { e.textStyle = styles[e.textStyleId] || null; delete e.textStyleId; } if (e.effectStyleId) { e.effect = styles[e.effectStyleId] || null; delete e.effectStyleId; } }
-  return { variants: out };
+  for (const sid of new Set(out.flatMap((v) => Object.values(v.layers).map((e) => e.textStyleId).filter((x) => typeof x === 'string' && x)))) { const st = await __asked(figma.getStyleByIdAsync(sid), 'a style of the drawing'); if (st) styles[sid] = st.name; }
+  for (const sid of new Set(out.flatMap((v) => Object.values(v.layers).map((e) => e.effectStyleId).filter(Boolean)))) { const st = await __asked(figma.getStyleByIdAsync(sid), 'a style of the drawing'); if (st) styles[sid] = st.name; }
+  // (each layer told anew, with names for its ids: a read sets nothing on what it read)
+  const named = (e) => {
+    const { textStyleId, effectStyleId, ...own } = e, read = (x) => (x ? names[x] || x : x);
+    return { ...own, fill: read(e.fill), stroke: read(e.stroke), radius: read(e.radius), gap: read(e.gap), paddingLeft: read(e.paddingLeft), ...(e.inner && { inner: read(e.inner) }),
+      ...(e.bound && { bound: Object.fromEntries(Object.entries(e.bound).map(([f, xs]) => [f, xs.map((x) => read(x) || 'none').join(', ')])) }),
+      ...(mainOf.has(e) && { instanceOf: mainOf.get(e) }), ...(textStyleId && { textStyle: styles[textStyleId] || null }), ...(effectStyleId && { effect: styles[effectStyleId] || null }) };
+  };
+  return { variants: out.map((v) => ({ variant: v.variant, layers: Object.fromEntries(Object.entries(v.layers).map(([name, e]) => [name, named(e)])) })) };
 };
+
+/* READBACK as a plugin runs it, in a call given `ms`. */
+export const readbackSource = (name, id = null, pageName = name, ms = 60000) => `${waiting(ms)}\nconst DATA_NS = ${DQ}; return (${READBACK.toString()})(${JSON.stringify(name)}, ${JSON.stringify(id)}, ${JSON.stringify(pageName)});`;
 
 /* The drawing against the contract it was drawn from, value by value: each
    variant's layers, by name, against what the plan says they carry. The
@@ -6565,7 +6621,8 @@ export function wholeAtOf(snap, drawn = null) {
    keeps a mode the drawing sets on a version of a remote collection of its own choosing (probed 2026-12-10: asked on the
    version of nine modes, kept on another of the key; on a frame, the one of two), which may hold no mode of that id, so the
    walk of the drawing alone could not name it; the snapshot walk names it by these (laterModeVersions). */
-export const modeCopiesCode = (name) => ` const MODE_COPIES = await (async () => { const DATA_NS = ${DQ}; const DRAWING_PAGE = ${JSON.stringify(DRAWING_PAGE)}; const drawnPageOf = ${drawnPageOf.toString()}; const name = ${JSON.stringify(name)}; try { await figma.loadAllPagesAsync(); } catch (e) { for (const pg of figma.root.children) await pg.loadAsync(); } const ids = new Set(); for (const r of figma.root.findAllWithCriteria({ types: ['COMPONENT_SET', 'COMPONENT'] }).filter((n) => (n.name === name || name.endsWith('/' + n.name)) && !drawnPageOf(n))) for (const n of [r, ...r.findAll(() => true)]) { try { for (const id of Object.keys(n.explicitVariableModes || {})) ids.add(id); } catch (e) { /* a layer Figma cannot read now: passed by */ } } return [...ids]; })();`;
+export const modeCopiesCode = (name, ms = 120000) => ` const MODE_COPIES = await (async () => { const DATA_NS = ${DQ}; const DRAWING_PAGE = ${JSON.stringify(DRAWING_PAGE)}; const drawnPageOf = ${drawnPageOf.toString()}; const name = ${JSON.stringify(name)}; ${waiting(ms)}
+ await __pages(); const ids = new Set(); for (const r of figma.root.findAllWithCriteria({ types: ['COMPONENT_SET', 'COMPONENT'] }).filter((n) => (n.name === name || name.endsWith('/' + n.name)) && !drawnPageOf(n))) for (const n of [r, ...r.findAll(() => true)]) { try { for (const id of Object.keys(n.explicitVariableModes || {})) ids.add(id); } catch (e) { /* a layer Figma cannot read now: passed by */ } } return [...ids]; })();`;
 /* The walked drawing of `folder` (`comp`, as --verify read it, before its instances are named by key) held to the
    library's contract (`held`) and to the store as it stands (ctx, storeContext): heldToLibrary with every input read
    from the store now. --verify calls it as it draws, eval.mjs measure each time it reports, so a re-snapshot or a change
@@ -6858,7 +6915,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   if (screenAt) { const no = screenTargetRefusal(where, label, into, { inPlace: inPlaceAsked }); if (no) { console.error(`refused: ${no}`); process.exit(2); } }
   // (a component drawn new, the scratch file's alone; one updated in place, there or as the editor's confirmed update.
   // --verify and --lookup are held alike: through the cloud each keeps its parts in the file it runs in)
-  if (target || !screenAt) { const no = target ? patchRefusal(label, into, { base: baseFile, readBack: check }) : drawRefusal(label, into); if (no) { console.error(`refused: ${no}`); process.exit(2); } }
+  // (a toolkit copy that is its own scratch file is drawn in place, so what was drawn there is updated from here too, once
+  // published: never the library's own sets, which PATCH_BEFORE tells by the page's record of drawings)
+  const { libKey: ownLibrary } = libraryOf(label), refusal = target ? patchRefusal(label, into, { base: baseFile, target, contract: report, readBack: check }) : null;
+  const drawnHere = !!refusal && into === ownLibrary && !drawRefusal(label, into), byEditor = !!target && into === ownLibrary && !drawnHere;
+  if (target || !screenAt) { const no = target ? !drawnHere && refusal : drawRefusal(label, into); if (no) { console.error(`refused: ${no}`); process.exit(2); } }
   // (the source library is never drawn in; and a screen drawn in place only through eval.mjs --screens, which saves a
   // version of the file first: drawn here it would overwrite with nothing to go back to)
   if (sourceLib && sourceLib === into) { console.error('refused: --library names the file the screen would be drawn into: the source library is never drawn in'); process.exit(2); }
@@ -6878,15 +6939,15 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // (what each call says it does, asked again where it passes, draw-target.mjs sendRefusal: every one here reads (readsBy) but the
   // drawing; that one is asked for in a registered file only where the gates above let it: the editor's confirmed update
   // of the library, and a screen the person had drawn in place)
-  const exec = readsBy(send), { lookup, readback, walk: walking } = Object.fromEntries(Object.entries(LEAVES).map(([k, leaves]) => [k, { leaves }]));
-  const draws = (code, fileKey, timeout) => send(code, fileKey, timeout, { does: 'writes', asked: target && into === libraryOf(label).libKey && process.env.TOOLKIT_LIBRARY_UPDATE === 'contract-editor' ? "the contract editor's confirmed update" : screenAt && inPlaceAsked ? 'the screen drawn in place, --in-place' : null });
+  const exec = readsBy(send), { lookup, readback, found, walk: walking } = Object.fromEntries(Object.entries(LEAVES).map(([k, leaves]) => [k, { leaves }]));
+  const draws = (code, fileKey, timeout) => send(code, fileKey, timeout, { does: 'writes', asked: byEditor ? "the contract editor's confirmed update" : screenAt && inPlaceAsked ? 'the screen drawn in place, --in-place' : null });
   // the library the drawing takes its components, styles and variables from, as every tool chooses it (libraryOf)
   const settings = drawSettings(libraryOf(label)); if (sourceLib) settings.libKey = sourceLib; const { libKey } = settings;
   // (a run that would keep its parts in a project's own registered file, through the cloud or a lend, runs only under a
   // caller that clears them when it ends: eval.mjs and the contract editor say so in TOOLKIT_CLEARS_KEPT, §D 29)
   if (into && (cloud || into !== libKey) && !process.env.TOOLKIT_CLEARS_KEPT) {
     const { productionFile } = await import('./cloud-draw.mjs');
-    if (productionFile(into)) { console.error(`refused: ${into} is a project's own registered file, and this run would keep its parts there with nothing to clear them: run it through eval.mjs or the contract editor, which clear them when they end`); process.exit(2); }
+    if (productionFile(into)) { console.error(`refused: ${into} is a project's own registered file, and this run would keep its parts there with nothing to clear them: ${target ? `update it from the contract editor, which clears them when it ends${into === libKey ? ', or on the bridge route (TOOLKIT_DRAW_ROUTE=bridge), which keeps none there' : ''}` : 'run it through eval.mjs or the contract editor, which clear them when they end'}`); process.exit(2); }
   }
   // the house's axis order, as that library's settings derive it (figma-standard rule 1)
   const { axisOrder, sizeAxis, imageVariant } = settings;
@@ -6902,11 +6963,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // read-only); in the library's own file through the plugin, where in the cloud, which keeps nothing in that file and
   // answers at most INLINE, its answer is read in pages (lookupPaged), the same walk made once a page
   const lookIn = (missing, ms) => libraryLookup({ into, libKey,
-    rest: () => lookupOverRest({ fileKey: libKey, token: req('../snapshot/version.cjs').tokenFor(where.repo, {}), want: missing, source: lookupSource(missing), tokens: tokenFile, timeout: ms }),
+    rest: () => lookupOverRest({ fileKey: libKey, token: req('../snapshot/version.cjs').tokenFor(where.repo, {}), want: missing, source: lookupSource(missing, ms), tokens: tokenFile, timeout: ms }),
     plugin: async () => {
-      if (!cloud) return exec(lookupSource(missing), libKey, ms, lookup);
+      if (!cloud) return exec(lookupSource(missing, ms), libKey, ms, lookup);
       const pages = [];
-      for (let i = 0, n = 1; i < n; i++) { const r = await exec(lookupPaged(lookupSource(missing), i), libKey, ms, lookup); n = r.n; pages.push(r.page); }
+      for (let i = 0, n = 1; i < n; i++) { const r = await exec(lookupPaged(lookupSource(missing, ms), i), libKey, ms, lookup); n = r.n; pages.push(r.page); }
       return JSON.parse(pages.join(''));
     } });
   if (lookupOut) {
@@ -6933,7 +6994,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // (each read bounded: one Figma leaves unanswered refused as Figma busy, its row printed for eval.mjs, busyRead)
     const read = (what, says) => { const r = busyRead((code, ms) => exec(code, into, ms, says), what); return (code, ms) => r(code, ms).catch((e) => { figmaFault(e, what); if (!e.unanswered && !e.outran) throw e; return stop(e); }); };
     const stop = (e) => new Promise(() => process.stderr.write(`${e.message}\n`, () => process.stdout.write(e.unanswered ? `${UNANSWERED}${JSON.stringify(e.unanswered)}\n` : '', () => process.exit(1))));
-    const drawn = await read('the drawing read back', readback)(`const DATA_NS = ${DQ}; return (${READBACK.toString()})(${JSON.stringify(p.name)}, ${JSON.stringify(target)}, ${JSON.stringify(pageName)});`, 60000);
+    const drawn = await read('the drawing read back', readback)(readbackSource(p.name, target, pageName, 60000), 60000);
     readMs += Date.now() - tr;
     if (drawn.missing) { console.error(drawn.missing); process.exit(1); }
     const rows = verify(p, drawn, isVar);
@@ -6976,7 +7037,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       const copies = JSON.stringify(p).includes('"modes":{') ? modeCopiesCode(p.name) : '';
       const bridgeToken = !cloud && !target ? (() => { try { return req('../snapshot/version.cjs').tokenFor(where.repo, {}); } catch { return null; } })() : null;
       const viaFigma = async () => {
-        const id = drew || await read('the drawn set, as its page records it')(`const s = ${DRAWN_SET(p.name, pageName)}; return s ? s.id : null;`, 60000);
+        const id = drew || await read('the drawn set, as its page records it', found)(`const s = ${DRAWN_SET(p.name, pageName)}; return s ? s.id : null;`, 60000);
         // (with the names the stored tokens share, so the walk reads no tokens of its own: names.mjs sharedOf)
         return id && { id, live: await walkedWhole(() => read("the snapshot's walk of the drawn set", walking)(`const SCOPE = ${JSON.stringify([id])}; const SHARED = ${JSON.stringify(shared)};${wholeAt ? ` const WHOLE_AT = ${JSON.stringify(wholeAt)};` : ''}${Object.keys(prefNames).length ? ` const PREF_NAMES = ${JSON.stringify(prefNames)};` : ''}${copies}\n${walk}\nreturn __headless();`, 120000), (lv) => settleWalk(lv, { token: bridgeToken })).catch(stop) };
       };
@@ -7117,8 +7178,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (want.length) lentSaid = `${Object.keys(r.lent).length} of ${want.length} import(s) through the cloud (${r.asked} asked now), taken here by id${r.said.length ? ` (${r.said.join('; ')})` : ''}`;
   }
   if (screenAt && c.localMains) keys.localMains = c.localMains;
-  const { res, ms, notes } = await drawRun((code, timeout) => draws(code, into, timeout), c, keys, { into, project: label, own: !!libKey && into === libKey, patch: target, axisOrder, sizeAxis, imageVariant, mains: mainsOf, whole: wholeFrom, cut: cutFrom, arrangement, cloud, screen: screenAt ? { ...(screenAt !== 'new' && { into: screenAt }), ...(rebuild && { rebuild: true }), ...(inPlaceAsked && { inPlace: true }), ...(asTemplate && { template: true }) } : null }).catch((e) => {
-    if (target && !/^refused:/.test(e.message)) console.error(`failed: ${e.message.split('\n')[0]}${/version history|given up on/.test(e.message) ? '' : `; the library set may have been changed partway: restore the version named Before the contract editor updated ${p.name} from the version history`}`);
+  const { res, ms, notes } = await drawRun((code, timeout) => draws(code, into, timeout), c, keys, { into, project: label, own: !!libKey && into === libKey, patch: target && { set: target, editor: byEditor, drawn: drawnHere }, axisOrder, sizeAxis, imageVariant, mains: mainsOf, whole: wholeFrom, cut: cutFrom, arrangement, cloud, screen: screenAt ? { ...(screenAt !== 'new' && { into: screenAt }), ...(rebuild && { rebuild: true }), ...(inPlaceAsked && { inPlace: true }), ...(asTemplate && { template: true }) } : null }).catch((e) => {
+    if (target && !/^refused:/.test(e.message)) console.error(`failed: ${e.message.split('\n')[0]}${/version history|given up on/.test(e.message) ? '' : `; the library set may have been changed partway: ${goBack(versionBefore(p.name, byEditor))}`}`);
     else console.error(e.message);
     // (both written, then the exit: a pipe on macOS is written later, and an exit at once can cut the line)
     // (Figma's own failure of a new drawing: drawn again after the rest; an update in place is left to its own refusal)

@@ -7,7 +7,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { writesNoTextFace, lendable, lentSince, hiddenVarKeys, hiddenStyleKeys, styleValuesOf, preferredKeys, DEADLINES, HEARD, dashedFor, runCode, makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, ownPartsByName, withOwnParts, ownUnmatched, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, DRAWN_SET, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, LOOKUP, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, drawnPageOf, MADE, READBACK, lookupPaged, drawRoute, chooseRoute, wholeAtOf, modeCopiesCode, recordsByName, byIds, ownInPlaced, restatedBy, GAP_KINDS, gapList } from './to-figma.mjs';
+import { fileURLToPath } from 'node:url';
+import { writesNoTextFace, lendable, lentSince, hiddenVarKeys, hiddenStyleKeys, styleValuesOf, preferredKeys, DEADLINES, HEARD, dashedFor, runCode, makeProps, pairProps, propKeyFor, faceFor, drawingPage, sizingAxes, varNamer, plan, ownPartsByName, withOwnParts, ownUnmatched, figmaSide, pluginCode, verify, writeDrawn, variantKeys, needs, roundTrip, BEFORE, AFTER, FAILED, unansweredOf, PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED, namedByKey, keyedNames, keptWhole, modeSets, DRAWN_SET, styleColours, styleIdsOf, arrangementOf, setStroke, placeVariants, lookupSource, lookupWants, keptFor, covers, clearedLook, blendLook, inWordsOf, imageOptionOf, drawSettings, storeKeys, styleFontsOf, textVarsOf, drawRun, shownInside, drawnPageOf, MADE, readbackSource, lookupPaged, drawRoute, chooseRoute, wholeAtOf, modeCopiesCode, recordsByName, byIds, ownInPlaced, restatedBy, GAP_KINDS, gapList } from './to-figma.mjs';
 import { holdsAt } from './layers.mjs';
 import { ok, passed, bare, byTable, drawnOffline, noFacts, patchSource, Guarded, run } from './fixtures/drawn-offline.mjs';
 import { fakeNode, nodeParts, openPage, resized, pluginData as data, creates, watchTimers } from './fixtures/figma-stand-ins.mjs';
@@ -17,6 +18,8 @@ import { autoLaid } from './oracle-figma.mjs';
 import { colourPart } from '../tokens/fixture-snapshot.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { NS as DATA_NS, LAPSE } from './cloud-draw.mjs';
+// the library lookup as a plugin runs it, its waits with it
+const lookUp = (want) => new (Object.getPrototypeOf(async () => {}).constructor)(lookupSource(want))();
 
 // DELIBERATE source reads, the only ones in this file: wiring the drawing cannot show offline (a lookup in the library's own
 // file, a command-line reader, a busy answer the stand-in never gives), each held as one named clause of the source
@@ -226,7 +229,7 @@ ok('a drawing read back is held to its contract: the same, a different binding, 
 { const alias = (id) => ({ type: 'VARIABLE_ALIAS', id }), label = { type: 'TEXT', name: 'Label', visible: true, fills: [], strokes: [], textStyleId: '', boundVariables: { fontFamily: [alias('v:f')], fontSize: [alias('v:s')] }, getStyledTextSegments: () => [{ boundVariables: { fontFamily: alias('v:f'), fontSize: alias('v:s') } }, { boundVariables: { fontFamily: alias('v:f') } }] };
   const comp = { type: 'COMPONENT', name: 'A', visible: true, fills: [], strokes: [], children: [label] }, was = globalThis.figma;
   globalThis.figma = { loadAllPagesAsync: async () => {}, root: { children: [] }, getNodeByIdAsync: async () => comp, variables: { getVariableByIdAsync: async (id) => ({ id, name: { 'v:f': 'T/family', 'v:s': 'T/size' }[id] }) }, getStyleByIdAsync: async () => null };
-  let back; try { back = await new (async () => {}).constructor(`const DATA_NS = 'x'; return (${READBACK.toString()})('Chip', '1:1');`)(); } finally { if (was === undefined) delete globalThis.figma; else globalThis.figma = was; }
+  let back; try { back = await new (async () => {}).constructor(readbackSource('Chip', '1:1'))(); } finally { if (was === undefined) delete globalThis.figma; else globalThis.figma = was; }
   ok('a text read back names what each field is bound to, run by run', JSON.stringify(back.variants[0].layers.Label.bound) === JSON.stringify({ fontFamily: 'T/family', fontSize: 'T/size, none' }), JSON.stringify(back)); }
 // a boolean is off by default only where the contract says so: with none recorded, its layer is not said nameless
 { const said = (d) => plan({ component: 'Chip', props: { showIcon: { type: 'boolean', figma: 'Show icon', shows: ['showIconMark'], ...d } }, anatomy: { root: { kind: 'container', layout: { direction: 'row', align: 'start', crossAlign: 'start' } }, showIconMark: { kind: 'container', parent: 'root', order: 0 } }, variants: [{ when: { showIcon: false }, remove: ['showIconMark'] }] }).unheld.filter((x) => /'s name: /.test(x)).length;
@@ -754,8 +757,8 @@ ok('and its drawing, a component of its own name, is held to it', verify(one, { 
       && r(box(0, 'Body/01'), box(0, 'literal 12/0 regular Inter')) === 'label.typography' && r(box(0, 'literal 14/20 regular Inter'), box(0, 'literal')) === 'label.typography');
     { const F = await import('./to-figma.mjs'), { sendRefusal } = await import('./draw-target.mjs'), facts = noFacts;
       const door = F.readsBy && F.readsBy((code, key, ms, says) => sendRefusal(key, { ...says, code, facts })), put = "figma.createFrame(); return 1;";
-      ok('a read of the drawing that says nothing is judged by its code, so a write never passes as one; each that builds as it reads says its own words', !!door && /its code may write: figma\.createFrame/.test(door(put, 'S', 1) || '') && door('return 1', 'S', 1) === null
-        && door(F.lookupSource({}), 'S', 1) !== null && Object.values(F.LEAVES).every((leaves) => door(F.lookupSource({}), 'S', 1, { leaves }) === null) && new Set(Object.values(F.LEAVES)).size === 3); }
+      ok('a read of the drawing that says nothing is judged by its code, so a write never passes as one; one that builds as it reads names its kind', !!door && /its code may write: figma\.createFrame/.test(door(put, 'S', 1) || '') && door('return 1', 'S', 1) === null
+        && door(F.lookupSource({}), 'S', 1) !== null && door(F.lookupSource({}), 'S', 1, { leaves: F.LEAVES.lookup }) === null); }
     ok('…and of a walk that records them, or one whose release is not told, it is a row: the library says one text the drawing does not',
       ['0.82.0', '0.140.0', undefined].every((libraryRelease) => r(box(0, 'literal'), box(0, 'literal 12/0 regular Inter'), { libraryRelease }) === 'label.typography') && r(box(0, 'literal'), box(0, 'literal 12/0 regular Inter'), { libraryRelease: null }) === '' && r(box(0, 'literal'), box(0, 'literal'), { libraryRelease: '0.140.0' }) === ''); }
   { // a text's vertical alignment no CSS writes: where the design's text grows to its words it shows nowhere, so a
@@ -1014,8 +1017,8 @@ ok('with none running, it takes the file\'s token and draws on a page of its own
   root = file(['Chip']);
   root.children[0].getPluginData = (k) => (k === 'drawings' ? JSON.stringify({ by: { Chip: '9:9' }, all: ['9:9'] }) : '');
   const asked = []; figma.getNodeByIdAsync = async (id) => { asked.push(id); return null; };
-  await new Guarded(`const DATA_NS = ${JSON.stringify(DATA_NS)}; return (${READBACK.toString()})('Chip', null, 'Chip');`)();
-  ok('READBACK finds a drawing by its page\'s private record', asked.includes('9:9'), asked);
+  await new Guarded(readbackSource('Chip'))();
+  ok('the read back finds a drawing by its page\'s private record', asked.includes('9:9'), asked);
   figma.getNodeByIdAsync = async () => null;
 }
 root = file(['Alpha']);
@@ -1912,11 +1915,177 @@ delete globalThis.figma;
 }
 
 {
-  // the update in place is one script the plugin runs: it must parse, with the target named and the version saved first
+  // the update in place is one script the plugin runs: it must parse, with the target named (what it does, below)
   const AsyncFunction = (async () => {}).constructor;
   const code = pluginCode({ component: 'Chip', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }, {}, { before: PATCH_BEFORE('1:2'), after: PATCH_AFTER, failed: PATCH_FAILED });
   let parsed = true; try { new AsyncFunction(code); } catch { parsed = false; }
-  ok('an update in place is one script that parses, saving a version before it changes anything', parsed && code.indexOf('saveVersionHistoryAsync') < code.indexOf('const P =') && code.includes('"1:2"'));
+  ok('an update in place is one script that parses, its target named', parsed && code.includes('"1:2"'));
+}
+{ // an update in place, whole, on the stand-in for Figma: each refusal leaves the library's set as it was, nothing of the
+  // drawing beside it and the file free, and says why (S7 exit sweep, find B10: none had a case)
+  const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
+  const RUNNING = 'to-figma-running', newer = /^a newer drawing began/;
+  const pill = (props = {}, more = {}, variants = []) => ({ contract: 1, component: 'Pill', props, anatomy: { root: { kind: 'container', width: 40, height: 20, background: '#ff0000', ...more } }, variants });
+  const axis = (figma, ...values) => ({ type: 'enum', values, default: values[0], figma });
+  const states = (...values) => pill({ state: axis('State', ...values) }, {}, values.slice(1).map((v) => ({ when: { state: v }, set: { 'root.background': '#00ff00' } })));
+  const on = async (fake, code) => { const was = globalThis.figma; globalThis.figma = fake.figma;
+    try { return await new Guarded(code)(); } catch (e) { return { error: e.message }; } finally { if (was === undefined) delete globalThis.figma; else globalThis.figma = was; } };
+  // `from` drawn, then `to` drawn onto it: what came back, what the file held before and after it, and at the version saved
+  const updated = async (from, to, { target = null, save = async () => ({ id: '1' }), before = () => {} } = {}) => {
+    const fake = fakeFigma(), first = await runOffline(pluginCode(from, {}), fake), set = fake.byId.get(first.set); if (!set) throw new Error(first.error);
+    const { root } = fake.figma, saves = [], loads = [], load = fake.figma.loadFontAsync, on1 = () => fake.nodes.filter((n) => !n.removed).map((n) => n.id).sort();
+    const read = () => JSON.stringify([on1(), [set, ...set.findAll()].map((n) => [n.name, n.width, n.height, n.fills, n.children && n.children.map((c) => c.id)]), set.componentPropertyDefinitions]);
+    const take = () => root.setSharedPluginData(DATA_NS, RUNNING, 'newer');
+    root.setSharedPluginData(DATA_NS, RUNNING, ''); fake.figma.loadFontAsync = async (f) => { loads.push(f.family); return load(f); };
+    const was = read(); fake.figma.saveVersionHistoryAsync = async (...a) => { saves.push([read(), fake.nodes.length]); return save(...a); };
+    const made = fake.nodes.length; before({ fake, set, take });
+    const res = await on(fake, pluginCode(to, {}, { before: PATCH_BEFORE(target || set.id), after: `figma.__drawn && figma.__drawn();\n${PATCH_AFTER}`, failed: PATCH_FAILED }));
+    return { res, set, fake, saves, loads, made, was, now: read(), drew: fake.nodes.length - made, running: root.getSharedPluginData(DATA_NS, RUNNING) };
+  };
+  const untouched = (r) => r.now === r.was && r.running === '', seen = (r) => ({ res: r.res, saves: r.saves.length, drew: r.drew, running: r.running, same: r.now === r.was });
+
+  const good = await updated(states('rest', 'on'), pill({ state: axis('State', 'rest', 'on') }, { width: 60 }, [{ when: { state: 'on' }, set: { 'root.background': '#0000ff' } }]));
+  ok('an update in place saves one version, while the file is still as it was and before it draws anything, then changes the set',
+    good.saves.length === 1 && good.saves[0][0] === good.was && good.saves[0][1] === good.made && good.drew > 0 && good.res.changed && good.res.changed.layers > 0 && good.now !== good.was && good.running === '', seen(good));
+
+  for (const [what, target] of [['no node', () => '99:99'], ['a page', (f) => f.figma.root.children[0].id], ['a layer that is no component', (f) => { const n = f.figma.createFrame(); return n.id; }]]) {
+    const fake = fakeFigma(), id = target(fake); let saved = 0; fake.figma.saveVersionHistoryAsync = async () => { saved++; return { id: '1' }; };
+    if (what === 'a page' && !fake.byId.get(id)) fake.byId.set(id, fake.figma.root.children[0]);
+    const nodes = fake.nodes.length, res = await on(fake, pluginCode(states('rest', 'on'), {}, { before: PATCH_BEFORE(id), after: PATCH_AFTER, failed: PATCH_FAILED }));
+    ok(`an update in place of an id that names ${what} is refused, naming the id, with nothing drawn, no version saved and the file free`,
+      res.refused === `no component or component set ${id} in this file` && !saved && fake.nodes.length === nodes && fake.figma.root.getSharedPluginData(DATA_NS, RUNNING) === '', { res, saved, id });
+  }
+  for (const [what, save] of [['refuses it', async () => { throw new Error('no permission'); }], ['throws at once', () => { throw new Error('no permission'); }], ['names none', async () => null]]) {
+    const r = await updated(states('rest', 'on'), states('rest', 'off'), { save });
+    ok(`an update in place for which Figma saves no version (it ${what}) is refused before anything is drawn, saying so`, (what === 'names none' ? /^Figma would not save a version/ : /no permission/).test(r.res.refused || '') && /nothing was changed$/.test(r.res.refused) && !r.drew && untouched(r), seen(r));
+  }
+  for (const [what, from, to, says] of [
+    ['a set by a single component', states('rest', 'on'), pill(), "the library's set would become a single component"],
+    ['a single component by a set', pill(), states('rest', 'on'), "the library's component would become a set"]]) {
+    const r = await updated(from, to);
+    ok(`an update in place that would replace ${what} is refused, the library's as it was`, (r.res.refused || '').startsWith(says) && r.drew > 0 && untouched(r), seen(r));
+  }
+  const two = pill({ state: axis('State', 'rest', 'on'), size: axis('Size', 'small', 'large') }, {}, [{ when: { state: 'on' }, set: { 'root.background': '#00ff00' } }, { when: { size: 'large' }, set: { 'root.width': 80 } }]);
+  const mode = pill({ mode: axis('Mode', 'rest', 'on') }, {}, [{ when: { mode: 'on' }, set: { 'root.background': '#00ff00' } }]);
+  for (const [what, from, to, says] of [['renamed', states('rest', 'on'), mode, '(State to Mode)'], ['added', states('rest', 'on'), two, '(State to Size, State)'], ['removed', two, states('rest', 'on'), '(Size, State to State)']]) {
+    const r = await updated(from, to);
+    ok(`an update in place with a variant property ${what} is refused, naming both lists, the library's set as it was`, (r.res.refused || '').startsWith(`the variants' properties would change ${says}`) && r.drew > 0 && untouched(r), seen(r));
+  }
+  for (const [what, more, says] of [['a colour whose variable it could not bind', { background: 'Ink/gone' }, 'Ink/gone'], ['a corner whose variable it could not bind', { radius: 'Corner/gone' }, 'Corner/gone']]) {
+    const r = await updated(states('rest', 'on'), pill({ state: axis('State', 'rest', 'on') }, more, [{ when: { state: 'on' }, set: { 'root.width': 60 } }]));
+    ok(`an update in place whose drawing holds ${what} is refused, naming it, never copied raw over the library's`, /^the drawing could not draw /.test(r.res.refused || '') && r.res.refused.includes(says) && /nothing was changed$/.test(r.res.refused) && r.drew > 0 && untouched(r), seen(r));
+  }
+
+  // a failure once the set began to change is said as that, with Figma's reason; one before it is not
+  const worded = pill({ state: axis('State', 'rest', 'on'), label: { type: 'string', default: 'Hi', figma: 'Label' } }, { layout: { direction: 'row', align: 'start', crossAlign: 'start' } }, [{ when: { state: 'on' }, set: { 'root.background': '#00ff00' } }]);
+  worded.anatomy.label = { kind: 'text', parent: 'root', order: 0, name: 'Label', content: '{label}' };
+  const breaks = (k, n = 1) => ({ fake, set }) => { const real = fake.figma.getNodeByIdAsync; let left = n;
+    const bad = new Proxy(set, { get: (t, x) => (x === k ? () => { throw new Error('Figma broke here'); } : t[x]) }); fake.figma.getNodeByIdAsync = async (id) => (id === set.id && left-- > 0 ? bad : id === set.id ? set : real(id)); };
+  for (const [what, from, to, call] of [['a property is taken out', worded, states('rest', 'on'), 'deleteComponentProperty'], ['a variant is put in', states('rest', 'on'), states('rest', 'on', 'off'), 'appendChild']]) {
+    const r = await updated(from, to, { before: breaks(call, Infinity) }), left = r.fake.nodes.filter((n, i) => i >= r.made && !n.removed && (n.type === 'COMPONENT_SET' || n.type === 'COMPONENT'));
+    ok(`an update in place that fails as ${what} is said as changed partway, with Figma's reason and the set's name, nothing of the drawing left beside it and the file free`,
+      /changed partway/.test(r.res.error || '') && /Figma broke here/.test(r.res.error) && r.res.error.includes(r.set.name) && !left.length && !r.set.removed && r.running === '', { ...seen(r), left: left.map((n) => [n.type, n.name]) });
+  }
+  const early = await updated(states('rest', 'on'), states('rest', 'off'), { before: ({ fake }) => { fake.figma.combineAsVariants = () => { throw new Error('Figma broke here'); }; } });
+  ok('control: one that fails while it draws, the set not yet touched, is Figma\'s own error, never said as changed partway', early.res.error === 'Figma broke here' && early.drew > 0 && untouched(early), seen(early));
+
+  // taken over, or out of time, as its drawing ends: refused before it asks Figma for anything of the set
+  for (const [what, drawn, says] of [['taken over by a newer run', ({ take }) => take(), newer], ['past the time its caller waits', () => { const real = Date.now, end = real() + 300001; Date.now = () => end; return () => { Date.now = real; }; }, /^the drawing took too long, and its caller/]]) {
+    let undo = null, asked = 0;
+    const r = await updated(worded, { ...worded, variants: [] , props: { ...worded.props } }, { before: (x) => { x.fake.figma.__drawn = () => { undo = drawn(x); const load = x.fake.figma.loadFontAsync; x.fake.figma.loadFontAsync = async (f) => { asked++; return load(f); }; }; } }).finally(() => typeof undo === 'function' && undo());
+    ok(`an update in place ${what} as its drawing ends is refused there, no font of the set asked for, the set as it was`, says.test(r.res.refused || '') && !asked && r.drew > 0 && r.now === r.was && r.running === (what.startsWith('taken') ? 'newer' : ''), { ...seen(r), asked });
+  }
+
+  // a new drawing, taken over by a newer run while it waits on Figma: refused as that at the wait it was taken in, what
+  // the page held and its record left to the newer run
+  const redraw = async ({ at, call, answer = null, superseded = false, silent = false }) => {
+    const fake = fakeFigma(), { figma: f } = fake, { root } = f, code = (after = '') => pluginCode(states('rest', 'on'), {}, { before: BEFORE('Pill'), after: after + AFTER('Pill'), failed: FAILED });
+    root.insertChild = (i, p) => { const at = root.children.indexOf(p); if (at >= 0) root.children.splice(at, 1); root.children.splice(i, 0, p); };
+    const first = await on(fake, code()), old = fake.byId.get(first.set); if (!old) throw new Error(JSON.stringify(first));
+    if (superseded) { const used = old.children[0].createInstance(); const second = await on(fake, code()); if (second.refused || old.removed) throw new Error(JSON.stringify(second)); used.remove(); }
+    const page = root.children.find((p) => p.name === 'Pill'), record = () => page.getSharedPluginData(DATA_NS, 'drawings'), live = () => fake.nodes.filter((n) => !n.removed).map((n) => `${n.id} ${n.name}`).join();
+    const was = [record(), live()], real = f.getNodeByIdAsync, asks = [];
+    // (the record as it stands when the newer run takes the file: this drawing's own parts are in it by then)
+    let taken = false; const take = () => { taken = true; was[0] = record(); root.setSharedPluginData(DATA_NS, RUNNING, 'newer'); };
+    const hears = (k, fn) => async (...a) => { if (taken) asks.push(k); const r = await fn(...a); if (!taken && k === call && at.test(root.getSharedPluginData(DATA_NS, 'to-figma-step'))) { take(); return answer || r; } return r; };
+    const heard = (n) => new Proxy(n, { get: (t, k) => (k === 'getPublishStatusAsync' ? hears('publish', t[k]) : k === 'getInstancesAsync' ? hears('instances', t[k]) : k === 'findAll' ? (g) => t.findAll(g).map(heard) : t[k]), set: (t, k, v) => { t[k] = v; return true; } });
+    const node = hears('node', real); f.getNodeByIdAsync = async (id) => (id === old.id ? heard(await node(id)) : real(id));
+    f.__end = take;
+    const res = await on(fake, code(call === 'end' ? `figma.__end(); ${silent ? "__res.missing.push('Space/150 (no answer)');" : ''}\n` : ''));
+    return { res, taken, asks, same: record() === was[0] && live() === was[1], running: root.getSharedPluginData(DATA_NS, RUNNING), record: [was[0], record()] };
+  };
+  const LAST = /whether the last drawing is published$/, REPLACED = /the last drawing, replaced$/, USES = /the instances of /;
+  for (const [what, o] of [
+    ['it asked whether the last drawing is published', { at: LAST, call: 'publish' }],
+    ['it read the last drawing to replace it', { at: REPLACED, call: 'node' }],
+    ['it asked once more whether that one is published (it is)', { at: REPLACED, call: 'publish', answer: 'CURRENT' }],
+    ['it asked whether that one is in use', { at: USES, call: 'instances' }],
+    ['it drew, an import of it unanswered', { at: null, call: 'end', silent: true }],
+    ['it asked whether a superseded one is in use', { at: USES, call: 'instances', superseded: true }],
+    ['it asked whether a superseded one is published', { at: USES, call: 'publish', superseded: true }]]) {
+    const r = await redraw(o);
+    ok(`a drawing taken over by a newer run while ${what} is refused as that, asks nothing more of the drawing it read, and leaves the page, its record and the token to the newer run`,
+      r.taken && newer.test(r.res.refused || '') && !r.asks.length && r.same && r.running === 'newer', r);
+  }
+}
+{ // the command line's own refusals before it draws: a set updated from a base that is no longer the library's, or that
+  // cannot be read, and a run that would leave its parts in a registered file. Run whole over a made-up project, the
+  // Desktop Bridge a stand-in that answers the walk and says each call sent; any connection ends the run, said
+  const { spawnSync } = await import('node:child_process'), { pathToFileURL } = await import('node:url'), { walkChip } = await import('./fixtures/walked-chip.mjs');
+  const { screenTargetRefusal } = await import('./to-figma.mjs'), req = createRequire(import.meta.url), { compact } = req('../snapshot/spec.cjs'), { derive } = req('./derive.cjs'), router = req('../snapshot/projects.cjs');
+  const R = fs.mkdtempSync(path.join(os.tmpdir(), 'to-figma-update-'));
+  try {
+    const home = path.join(R, 'projects', 'good', 'figma-design-system'), components = path.join(home, 'snapshot', 'components'), file = (rel, x) => { const at = path.join(R, rel); fs.mkdirSync(path.dirname(at), { recursive: true }); fs.writeFileSync(at, typeof x === 'string' ? x : JSON.stringify(x)); return at; };
+    const services = pathToFileURL(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../figma-audit/services.mjs')).href;
+    file('projects/good/figma-design-system/design-system-context.md', `# good\n\n\`\`\`json audit-settings\n${JSON.stringify({ libraries: { LIB: { name: 'good', draw: { scratch: 'SCRATCH' } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ files: { library: [{ key: 'LIB', roles: ['tokens', 'components'] }], screens: [{ key: 'SCREENS' }] } })}\n\`\`\`\n`);
+    const tokens = file('projects/good/figma-design-system/snapshot/tokens.json', { collections: {}, textStyles: [], effects: [] }), index = (x) => file('projects/good/figma-design-system/snapshot/index.json', { components: x });
+    index({});
+    file('roots', '');
+    const bridge = file('bridge.mjs', `import fs from 'node:fs'; export * from ${JSON.stringify(`${services}?real`)};
+export const drawServiceFor = () => ({ port: 1 });
+export const figmaExec = async (svc, key, code) => { fs.writeSync(2, 'SENT ' + (/^const SCOPE = /.test(code) ? 'the walk' : 'another call') + '\\n'); if (/^const SCOPE = /.test(code)) return JSON.parse(fs.readFileSync(process.env.STAND_IN_LIVE, 'utf8')); process.exit(99); };`);
+    const stand = file('stand.mjs', `import fs from 'node:fs'; import net from 'node:net'; import { registerHooks } from 'node:module';
+registerHooks({ resolve: (s, c, next) => { const r = next(s, c); return r.url === ${JSON.stringify(services)} ? { ...r, url: ${JSON.stringify(pathToFileURL(bridge).href)} } : r; } });
+const stop = (what) => { fs.writeSync(2, 'STARTED ' + what + '\\n'); process.exit(99); };
+net.Socket.prototype.connect = () => stop('a connection');
+globalThis.fetch = async (u) => { u = String(u); return /[?]depth=1&branch_data=true$/.test(u) ? new Response('{"document":{}}') : /\\/versions\\b/.test(u) ? new Response('{"versions":[]}') : /\\/(components|styles)\\b/.test(u) ? new Response('{"meta":{"components":[],"styles":[]}}') : /\\/variables\\/published$/.test(u) ? new Response('{"meta":{"variables":{},"variableCollections":{}}}') : stop('a fetch of ' + u); };`);
+    const cli = (args, env = {}) => { const r = spawnSync(process.execPath, ['--import', stand, fileURLToPath(new URL('./to-figma.mjs', import.meta.url)), ...args], { encoding: 'utf8', timeout: 60000, env: { ...process.env, TOOLKIT_PROJECTS_ROOT: path.join(R, 'projects'), TOOLKIT_ROUND_TRIP_ROOTS: path.join(R, 'roots'), TOOLKIT_DRAW_ROUTE: 'bridge', TOOLKIT_CLEARS_KEPT: '', FIGMA_TOKEN: 'none', ...env } }); return { status: r.status, said: r.stdout + r.stderr }; };
+    const chip = async (o) => (await walkChip(o)).components.find((x) => x.name === 'Chip'), now = await chip(), then = await chip({ radius: 8 }), read = (comp, names, at) => derive(compact(comp), names, router.deriveOptionsFor(components)(at));
+    const update = (live, base, more) => cli([base, '--patch', now.id, '--base', base, '--project', 'good', '--into', 'SCRATCH'], { STAND_IN_LIVE: file('live.json', live), ...more });
+    const base = file('base.json', read(now, ['Chip'])), sent = (r) => [...r.said.matchAll(/^SENT (.*)$/gm)].map((m) => m[1]).join(), onlyWalk = (r) => r.status === 1 && sent(r) === 'the walk' && !/STARTED/.test(r.said);
+
+    const same = update({ components: [now] }, base);
+    ok('control: to-figma --patch whose base is the component as the library holds it now goes on past it to the drawing', /^SENT the walk$/m.test(same.said) && /SENT another call|STARTED/.test(same.said) && !/refused/.test(same.said), same);
+    for (const [what, live] of [['nothing', null], ['a file without it', { components: [{ ...now, id: '9:9' }] }]]) {
+      const r = update(live, base);
+      ok(`to-figma --patch is refused where the library answers the walk with ${what}, naming the set, and nothing more is sent`, onlyWalk(r) && r.said.includes(`refused: ${now.id} could not be read from the library; nothing was changed`), r);
+    }
+    for (const [what, live] of [['a layer\'s look', then], ['a property', await chip({ props: { label: false } })]]) {
+      const r = update({ components: [live] }, base);
+      ok(`to-figma --patch is refused where ${what} changed in the library since the draft was made, and nothing more is sent`, onlyWalk(r) && /refused: Chip has changed in the library since this draft was made; nothing was changed/.test(r.said), r);
+    }
+    // a stored snapshot whose contract today's code no longer derives: whether the library changed cannot be told, said as that
+    index({ chip: { name: 'Chip', file: 'SCRATCH' } });
+    const stored = file('projects/good/figma-design-system/snapshot/components/chip/figma.json', now), held = (c) => file('projects/good/figma-design-system/snapshot/components/chip/contract.json', c), asStored = read(JSON.parse(fs.readFileSync(stored, 'utf8')), ['Chip'], 'chip');
+    held({ ...asStored, anatomy: {} }); const older = update({ components: [then] }, base);
+    held(asStored); const changed = update({ components: [then] }, base);
+    ok('…and where the stored snapshot\'s contract is an older toolkit\'s, it says that cannot be told, never that the library changed; where it is today\'s, that it changed',
+      onlyWalk(older) && /refused: Chip's snapshot is older than the toolkit's contracts.*nothing was changed/.test(older.said) && onlyWalk(changed) && /refused: Chip has changed in the library/.test(changed.said), [older, changed]);
+
+    // a run that would leave its parts in a project's registered file, with nothing to clear them (toolkit-standard §D 29)
+    fs.rmSync(tokens);
+    const screen = file('screen.json', { contract: 1, component: 'Home', screen: true, props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }), inPlace = (env) => cli([screen, '--run', '--screen', '1:2', '--in-place', '--project', 'good', '--into', 'SCREENS'], { TOOLKIT_SCREEN_VERSION_SAVED: '1', ...env });
+    for (const route of ['bridge', 'cloud']) {
+      const r = inPlace({ TOOLKIT_DRAW_ROUTE: route }), let_ = inPlace({ TOOLKIT_DRAW_ROUTE: route, TOOLKIT_CLEARS_KEPT: 'eval' });
+      ok(`a run by the ${route} that would keep its parts in a project's registered file is refused with nothing sent, unless its caller clears them`,
+        r.status === 2 && /^refused: SCREENS is a project's own registered file, and this run would keep its parts there with nothing to clear them/m.test(r.said) && !/SENT|STARTED/.test(r.said) && /ENOENT.*tokens\.json/.test(let_.said) && !/refused/.test(let_.said), [r, let_]);
+    }
+
+    // the screens gate's own two rules, told apart from the rule on every registered file: here none is known as registered
+    const where = { files: { library: [{ key: 'LIB' }, { key: 'LIB2' }], screens: [{ key: 'SCREENS' }], documentation: { key: 'DOCS' }, icons: [{ key: 'ICONS' }] } }, gate = (key) => screenTargetRefusal(where, 'good', key, { inPlace: true, facts: noFacts() });
+    ok('a screen is never drawn into one of its project\'s libraries, said as that, each of several', ['LIB', 'LIB2'].every((k) => gate(k) === `${k} is good's library: the screens leg never draws into a library`), ['LIB', 'LIB2'].map(gate));
+    ok('…nor into another file its project registers, whatever its kind; its screens file in place and a copy pass', ['DOCS', 'ICONS'].every((k) => (gate(k) || '').startsWith(`${k} is one of good's registered files (production), not its screens file`)) && gate('SCREENS') === null && gate('COPY') === null, ['DOCS', 'ICONS', 'SCREENS', 'COPY'].map(gate));
+  } finally { fs.rmSync(R, { recursive: true, force: true }); }
 }
 
 // (a drawing made inside the library's own file: its lookups run only with the file as the library, which the stand-in does not draw; held in the DELIBERATE block at the end)
@@ -3000,9 +3169,9 @@ delete globalThis.figma;
         { styles: [], fillStyles: [], icons: [], container, vars: [], components: [], swaps: [] },
         { styles: ['Missing'], fillStyles: ['Gone'], icons: ['Icon/z'], container, vars: ['Colour/c'], components: ['Nope'], swaps: ['moon'] },
       ];
-      const once = await LOOKUP(lookupWants(wants));
+      const once = await lookUp(lookupWants(wants));
       for (const [i, w] of wants.entries()) {
-        const { at: _, ...own } = await LOOKUP(w), shared = keptFor(once, w);
+        const { at: _, ...own } = await lookUp(w), shared = keptFor(once, w);
         ok(`the run's one lookup gives component ${i} exactly its own lookup's keys (container ${container ? 'named' : 'none'})`, isDeepStrictEqual(shared, own), { own, shared });
         ok(`…so its plugin code, which carries the keys whole, is the same (component ${i})`, pluginCode(contract, own) === pluginCode(contract, shared));
       }
@@ -3027,10 +3196,10 @@ delete globalThis.figma;
   const saved = globalThis.figma;
   globalThis.figma = { loadAllPagesAsync: async () => {}, root: { findAll: () => [], findAllWithCriteria: ({ types }) => nodes.filter((x) => types.includes(x.type)) } };
   try {
-    const found = await LOOKUP({ styles: [], fillStyles: [], icons: [], vars: [], components: ['Radio', 'Toggle', 'Banner'], swaps: ['Radio', 'Toggle', 'Banner'], container: 'Radio' });
+    const found = await lookUp({ styles: [], fillStyles: [], icons: [], vars: [], components: ['Radio', 'Toggle', 'Banner'], swaps: ['Radio', 'Toggle', 'Banner'], container: 'Radio' });
     ok('the lookup never takes a set from a page of drawings, by its record or its name, as a component\'s set, a swap\'s or the Icon container; one elsewhere is taken as before',
       !('Radio' in found.sets) && !('Toggle' in found.sets) && found.sets.Banner === 'kBanner' && !('Radio' in found.swaps) && !('Toggle' in found.swaps) && found.swaps.Banner === 'kBanner' && found.iconContainer === null, found);
-    const other = await LOOKUP({ styles: [], fillStyles: [], icons: [], vars: [], components: [], swaps: [], container: 'Banner' });
+    const other = await lookUp({ styles: [], fillStyles: [], icons: [], vars: [], components: [], swaps: [], container: 'Banner' });
     ok('…an Icon container elsewhere is taken as before', other.iconContainer === 'kBanner', other);
   } finally { globalThis.figma = saved; }
 }
@@ -3040,7 +3209,7 @@ delete globalThis.figma;
 // its lookup asking the Desktop Bridge in a file that was not open)
 {
   const { lookupOverRest, lookupFigma } = await import('./rest-lookup.mjs');
-  const { lookupSource, libraryLookup } = await import('./to-figma.mjs');
+  const { libraryLookup } = await import('./to-figma.mjs');
   const alias = (id) => ({ type: 'VARIABLE_ALIAS', id });
   const page = (id, name, children, drawings) => ({ id, type: 'CANVAS', name, children, ...(drawings && { sharedPluginData: { [DATA_NS]: { drawings: '{"by":{}}' } } }) });
   const file = (extra = [], lentVars = true) => ({
@@ -3075,7 +3244,7 @@ delete globalThis.figma;
     asked.length === 1 && asked[0].url === 'https://api.figma.com/v1/files/LIB?plugin_data=shared' && asked[0].init.headers['X-Figma-Token'] === 'tok' && !asked[0].init.method, asked);
   // the same LOOKUP the plugin runs, over the same layers as the plugin API gives them: the same answer
   { const { figma } = lookupFigma(file()); const saved = globalThis.figma; globalThis.figma = figma;
-    try { ok('REST lookup: the answer of LOOKUP itself over the stand-in, so the lookup has one owner', isDeepStrictEqual(await LOOKUP(want), found)); } finally { globalThis.figma = saved; } }
+    try { ok('REST lookup: the answer of LOOKUP itself over the stand-in, so the lookup has one owner', isDeepStrictEqual(await lookUp(want), found)); } finally { globalThis.figma = saved; } }
   // a variable REST names by id alone: told absent only where the stored tokens do not name it
   const local = [{ id: '1:9', type: 'FRAME', name: 'own', boundVariables: { opacity: alias('VariableID:3:3') }, children: [] }];
   const unread = await lookupOverRest({ fileKey: 'LIB', token: 't', want: { ...want, vars: ['Colour/c', 'rgb(0 0 0 / 0.5)'] }, source: lookupSource({ ...want, vars: ['Colour/c', 'rgb(0 0 0 / 0.5)'] }), tokens, fetch: answer(file(local, false)) });
@@ -4731,13 +4900,15 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     const later = (v, link) => { const sl = v.createSlot(); sl.name = 'Content'; if (link) { const own = sl.componentPropertyReferences.slotContentId; sl.componentPropertyReferences = { slotContentId: link }; v.parent.deleteComponentProperty(own); } return sl; };
     const { target, fresh } = build(F, variant, later);
     const token = Date.now(); F.root.setSharedPluginData('toolkit.roundtrip', 'to-figma-running', String(token));
+    // (the slot properties the set held before)
+    const held = Object.entries(target.componentPropertyDefinitions).filter(([, d]) => d.type === 'SLOT').map(([k]) => k);
     globalThis.figma = F;
     let res; try { res = await after({ set: fresh.id, missing: [] }, target, token, () => {}); } finally { globalThis.figma = saved; }
     const defs = Object.entries(target.componentPropertyDefinitions).filter(([, d]) => d.type === 'SLOT').map(([k]) => k);
     const slots = Object.fromEntries(target.children.map((v) => [v.name, v.children.filter((c) => c.type === 'SLOT').map((c) => (c.componentPropertyReferences || {}).slotContentId)]));
     const used = new Set(Object.values(slots).flat());
     // (a variant missing under its name, Figma's rewrite of it left, reads as holding no slot)
-    return { res, defs, slots: new Proxy(slots, { get: (o, k) => o[k] || [] }), names: target.children.map((v) => v.name), sound: Object.values(slots).flat().every((r) => defs.includes(r)) && defs.every((k) => used.has(k)) };
+    return { res, held, defs, slots: new Proxy(slots, { get: (o, k) => o[k] || [] }), names: target.children.map((v) => v.name), sound: Object.values(slots).flat().every((r) => defs.includes(r)) && defs.every((k) => used.has(k)) };
   };
   const a = await run((F, variant, later) => {
     const target = F.combineAsVariants([variant('Size=sm', 1), variant('Size=lg', 1)], F.currentPage);
@@ -4746,10 +4917,10 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     return { target, fresh };
   });
   // covers to-figma: slot
-  // (2026-12-11, no-guess audit row 52: the first of the drawing's two was taken for the library's one by its order; which
-  // is which is not recorded, so the update is refused before anything changes)
-  ok('an update in place: the set holds Content and the drawing has a second Content slot: which of the two is the library\'s is not recorded, so nothing changes, said',
-    /^two or more properties of one name and type \(Content \(SLOT\)\)/.test((a.res || {}).refused || '') && a.defs.length === 1 && a.slots['Size=sm'].length === 1, JSON.stringify(a));
+  // (2026-12-24, S7 find B2: the library's of the two is the one linked where the library's own is, in both variants here,
+  // never the first by its order (no-guess audit row 52); where the links do not tell, refused: test-to-figma-update.mjs)
+  ok('an update in place: the set holds Content and the drawing has a second Content slot: the library\'s, linked where it was in each variant, keeps its key, and the second has a property of its own',
+    !(a.res || {}).refused && a.sound && a.defs.length === 2 && a.held.length === 1 && a.slots['Size=lg'].join() === a.held[0] && a.slots['Size=sm'].length === 2 && a.slots['Size=sm'][0] === a.held[0] && a.slots['Size=sm'][1] !== a.held[0], JSON.stringify(a));
   const a2 = await run((F, variant, later) => {
     const target = F.combineAsVariants([variant('Size=sm'), variant('Size=lg')], F.currentPage);
     const fresh = F.combineAsVariants([variant('Size=sm'), variant('Size=lg')], F.currentPage);
@@ -4794,10 +4965,9 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     later(fresh.children[2]);
     return { target, fresh };
   });
-  // (2026-12-11, no-guess audit row 52: the drawing's two Content slots against the set's one, which is which not recorded:
-  // the update refused before anything changes, never one folded into the other)
-  ok('…a variant moved in with a second Content slot beside the set\'s one: which is the set\'s is not recorded, so nothing changes, said, never merged silently',
-    two.defs.length === 1 && two.slots['State=A'][0] === two.defs[0] && /^two or more properties of one name and type \(Content \(SLOT\)\)/.test((two.res || {}).refused || ''), JSON.stringify(two));
+  // (S7 find B2, as above: the drawing's two Content slots against the set's one, told apart by the layer each is linked to)
+  ok('…a variant moved in with a second Content slot beside the set\'s one: the set\'s stays its own layer\'s, the moved one left unlinked and said, never merged silently',
+    !(two.res || {}).refused && two.defs.join() === two.held.join() && two.slots['State=A'].join() === two.held[0] && !two.slots['State=C'].includes(two.held[0]) && two.res.missing.length > 0, JSON.stringify(two));
   const c = await run((F, variant, later) => {
     const target = F.combineAsVariants([variant('Size=sm', 1), variant('Size=lg')], F.currentPage);
     const fresh = F.combineAsVariants([variant('Size=sm', 1), variant('Size=lg')], F.currentPage);

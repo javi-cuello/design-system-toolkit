@@ -224,7 +224,7 @@ export const compareCode = (tokenFile, wait = IMPORT_WAIT) => code(variableChang
    told what it does there (draw-target.mjs sendRefusal). Answers writeTokens' own, or null. */
 export async function drawTokens(exec, tokenFile, { run = false, say = console.log } = {}) {
   const { gaps, assisted } = tokensPlan(tokenFile), unsaid = (list) => { if (list.length) say(list.map((g) => `  ? ${g.at} [${g.kind}] ${g.why}`).join('\n')); };
-  say(changeSaid(await exec(compareCode(tokenFile), { does: 'reads', leaves: "the wait's own names on globalThis (to-figma.mjs DEADLINES): __due, __wake, __after, __bounded" })));
+  say(changeSaid(await exec(compareCode(tokenFile), { does: 'reads', leaves: 'wait' })));
   unsaid(gaps);
   for (const [kind, at] of Object.entries(assisted)) say(`  assisted [${kind}] ${at.length}: ${at.slice(0, 5).join(', ')}${at.length > 5 ? ` and ${at.length - 5} more` : ''}`);
   if (!run) return null;

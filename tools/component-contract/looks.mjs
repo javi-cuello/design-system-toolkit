@@ -102,7 +102,7 @@ export function compare(a, b, { within = false, threshold = JND } = {}) {
 // One export setting for both sides, the library's and the drawing's: each image is its node's render bounds (effects
 // included, `useAbsoluteBounds: false`), so a shadow's tail is cut by one rule on both and differs only where the shadows do
 const PNG = "{ format: 'PNG', useAbsoluteBounds: false, constraint: { type: 'SCALE', value: 1 } }";
-const DRAWN = (set) => `
+export const DRAWN = (set) => `
 const drawn = ${set};
 if (!drawn) return { error: 'not drawn in this file' };
 const out = {};
@@ -110,13 +110,13 @@ const out = {};
 // variant, a dropdown's open menu)
 for (const d of drawn.type === 'COMPONENT_SET' ? drawn.children : [drawn]) { const i = d.createInstance(); i.x = -100000; try { out[d.name] = figma.base64Encode(await i.exportAsync(${PNG})); } finally { i.remove(); } }
 return { variants: out };`;
-const FROM_LIBRARY = (id) => `
+export const FROM_LIBRARY = (id) => `
 const set = await figma.getNodeByIdAsync(${JSON.stringify(id)});
 if (!set) return { error: 'not in the library file' };
 const out = {};
 for (const v of set.type === 'COMPONENT_SET' ? set.children : [set]) out[v.name] = figma.base64Encode(await v.exportAsync(${PNG}));
 return { variants: out, cut: set.type === 'COMPONENT_SET' && set.clipsContent };`;
-const IMPORTED = (key) => `
+export const IMPORTED = (key) => `
 const lib = await Promise.race([figma.importComponentSetByKeyAsync(${JSON.stringify(key)}).catch(() => figma.importComponentByKeyAsync(${JSON.stringify(key)})).catch(() => null), new Promise((r) => setTimeout(() => r(null), 20000))]);
 if (!lib) return { error: 'the library is not open to the bridge, and its component did not import' };
 const out = {};
@@ -149,7 +149,7 @@ async function main() {
   const rows = [];
   for (const folder of folders) {
     let spec; try { spec = JSON.parse(fs.readFileSync(path.join(dir, folder, 'figma.json'), 'utf8')); } catch { continue; }
-    const run = async (file, code) => { try { return await figmaExec(svc, file, code, 120000, { does: 'reads', leaves: 'what it imports to look at' }); } catch (e) { return { error: String(e.message || e).slice(0, 160) }; } };
+    const run = async (file, code) => { try { return await figmaExec(svc, file, code, 120000, { does: 'reads', leaves: 'look' }); } catch (e) { return { error: String(e.message || e).slice(0, 160) }; } };
     const drawn = await run(scratch, DRAWN(DRAWN_SET(spec.name, drawingPage(spec.name, own))));
     if (!drawn || drawn.error) { rows.push([folder, null, (drawn && drawn.error) || 'no answer']); continue; }
     // an instance of the published component first: a variant exported where it sits in the library's set is cut by
