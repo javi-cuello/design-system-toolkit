@@ -258,7 +258,7 @@ const RUNNER = `import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
-const [evalFile, label, only, legs, out, heldArg = ''] = process.argv.slice(2);
+const [evalFile, label, only, legs, out, heldArg = '', ownArg = '{}'] = process.argv.slice(2);
 ${waiversByFolder.toString()}
 const E = await import(pathToFileURL(evalFile).href);
 const where = createRequire(evalFile)('../snapshot/projects.cjs').layout(null, label);
@@ -278,10 +278,11 @@ for (const leg of legs.split(',')) for (const h of heldArg.split(',').filter(Boo
   const kinds = E.rowKinds ? E.rowKinds(where, h, e, x.unsaid || []) : [];
   (held[leg] ||= {})[h] = e.map((r, i) => (kinds[i] ? { ...r, kind: kinds[i] } : r));
 }
-// (and those components' round line on each leg, as the ledger's is counted: the share a stage's bar is held to, heldBar)
+// (and those components' round line on each leg, as the ledger's is counted: the share a stage's bar is held to, heldBar;
+// each leg over its own list alone, one with no entry counted as not read, so the legs read beside it change no share)
 const bars = {};
 if (E.roundLines && E.withKinds) {
-  const heldNames = new Set(heldArg.split(',').filter(Boolean)), only = Object.fromEntries(Object.entries(m.legs).map(([leg, cs]) => [leg, Object.fromEntries(Object.entries(cs).filter(([h]) => heldNames.has(h)))]));
+  const heldNames = new Set(heldArg.split(',').filter(Boolean)), own = JSON.parse(ownArg), only = Object.fromEntries(legs.split(',').map((leg) => [leg, Object.fromEntries((own[leg] || []).filter((h) => heldNames.has(h)).map((h) => [h, (m.legs[leg] || {})[h] || { skipped: '${NO_READING}' }]))]));
   for (const { leg, apartFromGaps, strictly, same, setAside, measured, stale, of, definition } of E.roundLines(label, E.withKinds(where, { ...m, legs: only }), {})) bars[leg] = { apartFromGaps, strictly, same, setAside, measured, stale, of, definition };
 }
 // (every count of the legs read: the rows and the derived ones, left, predicted, strict)
@@ -338,8 +339,9 @@ const run = (args, { env, timeout }) => new Promise((done) => {
    fault, a file busy; a program it would not start ends on the code (spawn EAGAIN). A folder where a file should be, or
    one closed to its reader (EISDIR, EACCES, ELOOP), is the project's own. */
 export const unopened = (said) => /\b(EMFILE|ENFILE|EIO|EAGAIN|EBUSY|ENOMEM|ENOSPC|ETIMEDOUT)\b/.test(String(said || ''));
-export async function readSide(tools, root, label, components, { work, legs = LEGS, held = [], t0 = Date.now() }) {
-  // (`components`: one list for every leg, or { leg: [component] }, each leg read with its own)
+export async function readSide(tools, root, label, components, { work, legs = LEGS, held = [], own = null, t0 = Date.now() }) {
+  // (`components`: one list for every leg, or { leg: [component] }, each leg read with its own; `own`: { leg: [component] },
+  // a leg's accepted ones where it reads others too, runOf)
   const compsOf = (leg) => (Array.isArray(components) ? components : components[leg] || []);
   const all = [...new Set(legs.flatMap(compsOf))].sort();
   const evalFile = path.join(tools, 'component-contract', 'eval.mjs');
@@ -368,7 +370,7 @@ export async function readSide(tools, root, label, components, { work, legs = LE
   }
   const runner = path.join(work, 'measure.mjs'), out = path.join(work, `counts-${process.hrtime.bigint()}.json`);
   if (!fs.existsSync(runner)) fs.writeFileSync(runner, RUNNER); // not-shared: the gate's own temp folder
-  const r = await run([runner, evalFile, label, all.join(','), legs.join(','), out, held.filter((h) => all.includes(h)).join(',')], { env, timeout: left() });
+  const r = await run([runner, evalFile, label, all.join(','), legs.join(','), out, held.filter((h) => all.includes(h)).join(','), JSON.stringify(Object.fromEntries(legs.map((leg) => [leg, own ? own[leg] || [] : compsOf(leg)])))], { env, timeout: left() });
   try {
     const o = JSON.parse(fs.readFileSync(out, 'utf8'));
     // (a component not read, and why, kept beside the refusals as kind NOT_READ: never unmoved)
@@ -490,6 +492,15 @@ function legOfSide(side, acc, leg) {
   return { counts, refusals: leg in (side.refusals || {}) ? { [leg]: cut(side.refusals[leg]) } : {}, held: (side.held || {})[leg] ? { [leg]: cut(side.held[leg]) } : {}, bars: (side.bars || {})[leg] ? { [leg]: side.bars[leg] } : {}, quality: leg === 'self' ? cut(side.quality) || null : null };
 }
 /* Each leg read, kept apart where it is whole, its key's parts beside it. `keys`: leg → { parts, file }. */
+/** What a run reads for the legs asked. Each leg is read with its own components alone: eval.mjs ownRowsOf takes a placed
+ * component's browser rows from the copy, so a browser leg read beside the self leg's components (read on it too) counted
+ * otherwise than one read alone, under one key (review 2026-12-16). The self leg also reads the second's, which goes round
+ * from them, and `own` keeps them out of its share; a self leg not accepted is read for the second alone, and neither kept
+ * nor judged. */
+export function runOf(acc, read) {
+  const legs = read.includes('second') && !read.includes('self') ? ['self', ...read] : read, own = Object.fromEntries(legs.map((leg) => [leg, legComponents(acc, leg)]));
+  return { legs, own, components: { ...own, ...(read.includes('second') ? { self: [...new Set([...own.self, ...own.second])].sort() } : {}) } };
+}
 const keepLegs = (keys, side, acc, legs) => { for (const leg of legs) { const l = legOfSide(side, acc, leg); if (wholeSide(l, legAccepted(acc, leg))) writeWhole(keys[leg].file, JSON.stringify({ parts: keys[leg].parts, ...l })); } pruneKept(); };
 /* Legs kept, merged into one side. */
 const mergeLegs = (sides) => sides.reduce((a, s) => ({ counts: { ...a.counts, ...s.counts }, refusals: { ...a.refusals, ...s.refusals }, held: { ...a.held, ...s.held }, bars: { ...a.bars, ...s.bars }, quality: s.quality || a.quality }), { counts: {}, refusals: {}, held: {}, bars: {}, quality: null });
@@ -577,14 +588,6 @@ async function judgeProject({ root, label, name, acc, excused, browserMoved, hel
     // reading, which only a self read of this side's code makes. Review 2026-12-16: a second leg read alone found the
     // copy's stored self reading, stale or absent, and every second component went unread on every land)
     const toRead = (kept) => { const l = acc.legs.filter((leg) => !kept[leg]); return l.includes('second') && acc.legs.includes('self') ? LEGS.filter((x) => x === 'self' || l.includes(x)) : l; };
-    // (each leg read with its own components alone: eval.mjs ownRowsOf takes a placed component's browser rows from the
-    // copy, so a browser leg read beside the self leg's components (read on it too) counted otherwise than one read alone,
-    // under one key. Review 2026-12-16. The self leg also reads the second's, which goes round from them; a self leg not
-    // accepted is read for the second alone, and neither kept nor judged)
-    const runOf = (read) => {
-      const legs = read.includes('second') && !read.includes('self') ? ['self', ...read] : read;
-      return { legs, components: Object.fromEntries(legs.map((leg) => [leg, leg === 'self' && read.includes('second') ? [...new Set([...legComponents(acc, 'self'), ...legComponents(acc, 'second')])].sort() : legComponents(acc, leg)])) };
-    };
     const baseKeys = keysOf(baseCode, inputs), baseKept = keptOf(baseKeys), baseRead = toRead(baseKept);
     for (const leg of acc.legs.filter((l) => !baseKept[l])) lines.push(`${name}: the base's ${leg} counts not kept: ${missSaid(baseKeys[leg].parts)}`);
     let baseSide = baseRead.length ? null : mergeLegs(Object.values(baseKept)), headRead = acc.legs;
@@ -600,7 +603,7 @@ async function judgeProject({ root, label, name, acc, excused, browserMoved, hel
         // (a copy of its own: the copy's routing names the folder it was copied into)
         const n = copyInto(baseRoot);
         if (n) { lost = true; return { error: n.replace(/^skip: [^:]+: /, '') }; }
-        return limit(() => side(async () => { const run = runOf(baseRead); return readSide(await baseTools(), baseRoot, label, run.components, { work, legs: run.legs, held }); }));
+        return limit(() => side(async () => { const run = runOf(acc, baseRead); return readSide(await baseTools(), baseRoot, label, run.components, { work, legs: run.legs, own: run.own, held }); }));
       })(),
       // (the re-derive and the reading one task in one slot, each under its own limit: REDERIVE_TIMEOUT, then TIMEOUT)
       limit(() => side(async () => {
@@ -614,7 +617,7 @@ async function judgeProject({ root, label, name, acc, excused, browserMoved, hel
         const hk = keysOf(headCode, inputsOf(headRoot, headRoot)), kept = keptOf(hk);
         headRead = toRead(kept);
         if (!headRead.length) return mergeLegs(Object.values(kept));
-        const run = runOf(headRead), r = await readSide(path.join(TOOLKIT, 'tools'), headRoot, label, run.components, { work, legs: run.legs, held });
+        const run = runOf(acc, headRead), r = await readSide(path.join(TOOLKIT, 'tools'), headRoot, label, run.components, { work, legs: run.legs, own: run.own, held });
         if (!r.counts) return r;
         // (whole legs only, as the base's)
         keepLegs(hk, r, acc, headRead);

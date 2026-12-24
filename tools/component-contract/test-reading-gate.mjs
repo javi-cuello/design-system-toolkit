@@ -142,6 +142,25 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
     ok('…and a held-out count excuses only the rules it names, the refusal saying them and never the component', row.lines.some((l) => l.endsWith('Reading-held-out: x: 1: axe:button-name: <why>')) && !part.lines.some((l) => /Reading-held-out/.test(l)) && !/\bh\b/.test(row.lines.join('\n')), row.lines); }
   ok('…and a trailer that states fewer held-out components than are worse excuses none', two.failed && !/\b[hi]\b/.test(two.lines.join(' ').replace('held-out', '')), two);
 }
+{ // a leg's held-out line is over that leg's own components, whichever legs are read beside it (report 62f802c6)
+  const { readSide, heldBar, runOf } = await import('./reading-gate.mjs'), at = path.join(R, 'own-legs'), tools = path.join(at, 'tools'), put = (f, text) => { fs.mkdirSync(path.dirname(path.join(tools, f)), { recursive: true }); fs.writeFileSync(path.join(tools, f), text); };
+  put('snapshot/projects.cjs', 'exports.layout = (_, label) => ({ projectDir: label });\n');
+  // (READ: { leg: { component: rows, or null for one not read } }; eval's round line is its own, whatever the leg's list)
+  put('component-contract/eval.mjs', `export { roundLines } from ${JSON.stringify(new URL('./eval-legs.mjs', import.meta.url).href)};
+const read = JSON.parse(process.env.READ);
+export const todayOf = async () => ({});
+export const measure = (w, names, t, { legs }) => ({ legs: Object.fromEntries(legs.map((l) => [l, Object.fromEntries(names.map((c) => [c, (read[l] || {})[c] ? { rows: read[l][c], left: [], unsaid: [], assisted: {}, kinds: [] } : { skipped: 'no reading' }]))])) });
+export const withKinds = (w, m) => m;
+export const counts = () => ({});
+`);
+  const row = [{ at: 'x', library: 1, drawn: 2 }], barOf = async (read, legs, { components = { self: ['a', 'b'], browser: ['a', 'c'] }, own } = {}) => { process.env.READ = JSON.stringify(read); const work = fs.mkdtempSync(path.join(at, 'w-')); try { return (await readSide(tools, at, 'lib', components, { work, legs, own, held: ['a', 'b', 'c'] })).bars; } finally { delete process.env.READ; } };
+  const good = { self: { a: [], b: [] }, browser: { a: [], c: [] } }, alone = await barOf(good, ['self']), beside = await barOf(good, ['self', 'browser']);
+  ok('a component accepted on another leg alone is in no share of this one, read alone or beside it', alone.self && alone.self.of === 2 && alone.self.same === 2 && JSON.stringify(beside.self) === JSON.stringify(alone.self) && beside.browser.of === 2, { alone, beside });
+  const second = runOf({ accepted: { self: { a: 0, b: 0 }, second: { a: 0, c: 0 } } }, ['self', 'second']), round = await barOf({ self: { a: [], b: [] }, second: { a: [], c: [] } }, second.legs, second);
+  ok('and one the self leg reads for the second leg alone is read, and in no share of the self leg', second.components.self.join() === 'a,b,c' && JSON.stringify(round.self) === JSON.stringify(alone.self), { second, round });
+  const fell = await barOf({ ...good, self: { a: [], b: row } }, ['self', 'browser']), gone = await barOf({ ...good, self: { a: [] } }, ['self', 'browser']), line = (n) => ({ ...alone.self, strictly: n, apartFromGaps: n }), judge = (b) => heldBar('lib', 'self', { ...b.self, strictly: b.self.same, apartFromGaps: b.self.same }, [line(2)]);
+  ok('and one accepted on this leg that fell, or was not read, is still refused', judge(fell).failed && judge(gone).failed && gone.self.of === 2 && !judge(beside).failed, { fell, gone });
+}
 { // a held-out set held at every land to its known components' bar (principle D3): counted, never named
   const { heldBar } = await import('./reading-gate.mjs'), { MEASURES } = await import('../shared/status.mjs'), bar = MEASURES.S2.target;
   const line = (n, more = {}) => ({ apartFromGaps: n, strictly: n, measured: 20, stale: 0, of: 20, definition: 1, sameSet: ['h1'], ...more }), at = (n, ...b) => heldBar('lib', 'self', line(n), b);
