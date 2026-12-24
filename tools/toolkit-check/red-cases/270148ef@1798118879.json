@@ -1,0 +1,7 @@
+{
+ "report": "270148ef",
+ "at": 1798118879,
+ "test": "tools/component-contract/test-reading-gate.mjs",
+ "case": "a kind that names a possibility and no cause excuses no held-out move",
+ "red": "2026-12-24"
+}

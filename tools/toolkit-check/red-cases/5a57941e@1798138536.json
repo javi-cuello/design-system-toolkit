@@ -1,0 +1,7 @@
+{
+ "report": "5a57941e",
+ "at": 1798138536,
+ "test": "tools/snapshot/test-check-specs.cjs",
+ "case": "a list past what a pipe takes at once reaches its reader whole",
+ "red": "2026-12-24"
+}

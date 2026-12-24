@@ -1,0 +1,7 @@
+{
+ "report": "2d2bdf5e",
+ "at": 1798118879,
+ "test": "tools/component-contract/test-reading-gate.mjs",
+ "case": "a Chrome that did not answer in time is the machine refusing",
+ "red": "2026-12-24"
+}

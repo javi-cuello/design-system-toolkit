@@ -1,0 +1,7 @@
+{
+ "report": "851858ef",
+ "at": 1798118881,
+ "test": "tools/component-contract/test-reading-gate.mjs",
+ "case": "a reading stopped for its time is read again once, alone",
+ "red": "2026-12-24"
+}

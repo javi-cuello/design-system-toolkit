@@ -1,0 +1,7 @@
+{
+ "report": "65cce3bd",
+ "at": 1798118880,
+ "test": "tools/component-contract/test-reading-gate.mjs",
+ "case": "a base read of a project edited since its key was hashed",
+ "red": "2026-12-24"
+}
