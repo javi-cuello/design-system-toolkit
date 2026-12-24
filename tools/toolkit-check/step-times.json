@@ -170,6 +170,7 @@
   "s_suite tools/contract-editor/test-serve.mjs": 6193,
   "s_suite tools/contract-editor/test-variants.mjs": 111,
   "s_suite tools/css-lint/test-lint.mjs": 254,
+  "s_suite tools/docs-site/test-agent-copy.mjs": 290,
   "s_suite tools/docs-site/test-build-lock.mjs": 6835,
   "s_suite tools/docs-site/test-changelog.mjs": 146,
   "s_suite tools/docs-site/test-check-structure.mjs": 4922,

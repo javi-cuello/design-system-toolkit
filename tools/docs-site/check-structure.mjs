@@ -52,6 +52,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { launch, newPage, attach, navigate, viewport, call, findChrome } from '../shared/cdp.mjs';
 import { structureProbe } from '../parity/pages.mjs';
+import { builtFrom } from './agent-copy.mjs';
 
 import { realpathSync } from 'node:fs';
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -146,15 +147,6 @@ export async function check(site, pages = PAGES) {
   return problems;
 }
 
-/** Where the project's site was read from: its repo's commit, and whether its tree has changes beside it. */
-export function projectAt(repo) {
-  const git = (...a) => spawnSync('git', ['-C', repo, ...a], { encoding: 'utf8' });
-  const head = git('rev-parse', '--short', 'HEAD');
-  if (head.status !== 0) return 'in no git repo';
-  // the whole repo: the site reads tokens, previews and icons outside the project's folder too
-  return `at ${head.stdout.trim()}${git('status', '--porcelain').stdout.trim() ? ' with uncommitted changes' : ''}`;
-}
-
 /** The project's site, built from this tree into a throwaway folder (removed on exit); its commit said first. */
 function buildHere(label) {
   if (!label) { console.error('usage: node tools/docs-site/check-structure.mjs --project <label>'); process.exit(2); }
@@ -164,7 +156,7 @@ function buildHere(label) {
   // (a land's frozen root, trial.cjs freeze: its one commit is made anew each freeze, so it is said as frozen, never by sha,
   // which would differ between two freezes of the same copies, project-red.mjs's records)
   const frozen = process.env.TOOLKIT_PROJECTS_ROOT && fs.existsSync(path.join(process.env.TOOLKIT_PROJECTS_ROOT, '.git', 'toolkit-frozen.json'));
-  console.log(`${label} ${process.env.TOOLKIT_JUDGED ? 'as judged above' : frozen ? 'as frozen for this run' : projectAt(layout.repo || path.dirname(layout.site))}, its site built from this tree`);
+  console.log(`${label} ${process.env.TOOLKIT_JUDGED ? 'as judged above' : frozen ? 'as frozen for this run' : builtFrom(layout.repo || path.dirname(layout.site)).tree}, its site built from this tree`);
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'structure-'));
   // a whole built site: removed on every way out a signal leaves (a SIGKILL past the step's ceiling aside)
   process.on('exit', () => fs.rmSync(out, { recursive: true, force: true }));

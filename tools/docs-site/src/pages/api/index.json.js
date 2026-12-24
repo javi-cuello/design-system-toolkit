@@ -9,6 +9,7 @@ export function GET() {
   const rows = auditRows();
   return json({
     project: { id: project.id, name: project.name, phase: project.phase },
+    // the build adds the project's commit and the data's hash, once every api file exists (agent-copy.mjs)
     snapshot: { file: meta && meta.file, at: (meta && meta.snapshotAt) || null },
     components: componentPages.map((p) => ({
       slug: p.slug, title: p.title, platform: p.platform, status: p.status ? p.status.label || p.status.marker || null : null,

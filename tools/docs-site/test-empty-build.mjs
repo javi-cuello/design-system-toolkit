@@ -105,7 +105,8 @@ ok('and never reads the stale live site', !/object Object/.test(said) && /clean:
   ok("a component missing from the code's parity record is a gap, and no verdict is written", gap(button, 'parity') === 'button' && button.parity === null && JSON.stringify(button.unstated.assisted) === '{}', JSON.stringify(button));
 }
 
-// what a built site says to agents (2026-12-24, report 9611eb7b): each page's Markdown beside its HTML
+// what a built site says to agents (2026-12-24, reports 9611eb7b and 6479b01f): each page's Markdown beside its HTML,
+// and in api/index.json the project's commit and a hash of the data, both the build's own to write
 {
   const at = path.join(root, 'gaps-site'), read = (f) => fs.readFileSync(path.join(at, f), 'utf8'), has = (f) => fs.existsSync(path.join(at, f));
   const pages = fs.readdirSync(at, { recursive: true }).filter((f) => f.endsWith('.html'));
@@ -118,5 +119,15 @@ ok('and never reads the stale live site', !/object Object/.test(said) && /clean:
   ok('llms.txt links each Markdown page once', links.length === new Set(links).size && links.slice().sort().join() === pages.map(twin).filter(Boolean).sort().join(), index);
   const badge = read(links.find((f) => /badge/.test(f)));
   ok('a component page keeps its tables and links as Markdown', /^\| Property \| .*\|\n\| --- \|/m.test(badge) && /\[[^\]]+\]\([^)]+\)/.test(badge) && !/<\/?(td|div|span|table)\b/.test(badge), badge.slice(0, 1500));
+
+  const snap = (dir) => JSON.parse(fs.readFileSync(path.join(dir, 'api', 'index.json'), 'utf8')).snapshot;
+  const first = snap(at);
+  ok('outside a git repo the data says so, with no commit', first.commit === null && first.tree === 'in no git repo', JSON.stringify(first));
+  ok('…and a hash of the data', /^[0-9a-f]{64}$/.test(first.hash), first.hash);
+  const repo = path.join(root, 'gaps'), git = (...a) => spawnSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' }).stdout.trim();
+  const again = (name) => { const to = path.join(root, name); const r2 = spawnSync(process.execPath, [path.join(HERE, 'build.mjs')], { cwd: HERE, encoding: 'utf8', env: { ...process.env, DOCS_PROJECT: 'gaps', DOCS_OUT: to, TOOLKIT_PROJECTS_ROOT: root } }); assert.equal(r2.status, 0, `${r2.stdout}\n${r2.stderr}`.slice(-1500)); return snap(to); }; // projects-path: the run's own root
+  git('init', '-q'); git('add', '-A'); git('commit', '-qm', 'x');
+  const clean = again('gaps-clean'), sha = git('rev-parse', '--short', 'HEAD');
+  ok('a committed project names its commit, and the same data keeps its hash', clean.commit === sha && clean.tree === `at ${sha}` && clean.hash === first.hash, JSON.stringify([first, clean]));
 }
 console.log(`${n}/${n} passed`);

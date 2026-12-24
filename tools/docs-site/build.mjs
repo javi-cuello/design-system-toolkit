@@ -19,7 +19,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { take, hold } from './lock.mjs';
-import { writeAgentCopy } from './agent-copy.mjs';
+import { builtFrom, writeAgentCopy } from './agent-copy.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const label = process.env.DOCS_PROJECT;
@@ -51,13 +51,15 @@ for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { const
 let code = 1;
 try {
   if (!process.env.DOCS_OUT) rmSync(out, { recursive: true, force: true });
+  // read before the build, whose own output beside the site would count as a change
+  const from = builtFrom(layout.repo || dirname(SITE));
   code = await new Promise((resolve) => {
     child = spawn(process.execPath, [astro, 'build'], { cwd: HERE, env: { ...process.env, DOCS_OUT: out }, stdio: 'inherit' });
     child.on('exit', (c) => resolve(c ?? 1));
     child.on('error', () => resolve(1));
   });
   // before the swap, so a site is never live without them; a failure here fails the build
-  if (code === 0 && !stopped) writeAgentCopy(out);
+  if (code === 0 && !stopped) writeAgentCopy(out, from);
   if (!process.env.DOCS_OUT && code === 0 && !stopped) {
     // the swap: the live site is replaced in two renames, never emptied
     const old = `${SITE}.old`;

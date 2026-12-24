@@ -852,6 +852,7 @@ tools/contract-editor/test-props.mjs                             -
 tools/contract-editor/test-serve.mjs                             home:toolkit  # by hand: starts serve.mjs with the real HOME, whose project list sweeps ~/.toolkit/snapshot-unclaimed
 tools/contract-editor/test-variants.mjs                          -
 tools/css-lint/test-lint.mjs                                     -
+tools/docs-site/test-agent-copy.mjs                              -
 tools/docs-site/test-build-lock.mjs                              -
 tools/docs-site/test-changelog.mjs                               -
 tools/docs-site/test-check-structure.mjs                         chrome
