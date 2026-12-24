@@ -360,6 +360,16 @@ export function unsaidWhy(folder, mapping) {
   return unsaid.length ? `${folder}: the mapping's exception(s) ${unsaid.join(', ')} say no why: write one for each in its \`why\`` : null;
 }
 
+/* Whether `pseudo` is focus a pointer gives, of a component whose map (its `props`' entries) draws keyboard focus apart
+   (fold-states.mjs plainFocus): in a state the map forces, or one it leaves out (`apart`, effectiveProps'). */
+const plainIn = (props, pseudo) => plainFocus(pseudo, Object.values(props || {}).flatMap((m) => [...Object.values((m && m.pseudo) || {}), ...((m && m.apart) || [])]));
+/* The states the first state prop of such a map forces, by the design's value: { value: { pseudo, plain? } }, its skipped
+   values left out; null where no prop forces one. from-code's compared reading takes its states here. */
+export function forcedStates(props) {
+  const m = Object.values(props || {}).find((x) => x && typeof x === 'object' && x.pseudo);
+  return m ? Object.fromEntries(Object.entries(m.pseudo).filter(([v]) => !(m.skip || []).includes(v)).map(([v, pseudo]) => [v, { pseudo, ...(plainIn(props, pseudo) && { plain: true }) }])) : null;
+}
+
 /* A combination as the story's args and the pointer state to force. */
 export function argsFor(when, map) {
   const args = { ...(map.fixed || {}) };
@@ -378,9 +388,7 @@ export function argsFor(when, map) {
     // `code` names the prop for the property check without setting it
   }
   if (narrow && pseudo === narrow.from) pseudo = narrow.to;
-  // (`apart`, effectiveProps': the keyboard focus the design draws, which is forced elsewhere)
-  const plain = plainFocus(pseudo, Object.values(map.props || {}).flatMap((m) => [...Object.values((m && m.pseudo) || {}), ...((m && m.apart) || [])]));
-  return { args, pseudo, ...(plain && { plain }) };
+  return { args, pseudo, ...(plainIn(map.props, pseudo) && { plain: true }) };
 }
 
 /* Where a difference shows, in a reader's words: every combination checked,
@@ -729,15 +737,17 @@ export function effectiveProps(contract, overrides, api, story, fw = {}) {
   const PS = pseudoClasses(settingsOfContract(contract));
   const out = {};
   for (const [k, p] of Object.entries(contract.props)) {
+    // the keyboard focus the design draws, which is forced elsewhere: said beside a person's states too (plainIn)
+    const apart = (p.pointer || []).map((v) => PS[v]).filter((c) => c === ':focus-visible');
     // a person's entry wins whole, save an enum's arg, values or skips: those are the exceptions, and every other
     // value is joined by its words (valueJoin), as a prop no person mapped is
     const hand = overrides && overrides[k];
     // (and a pair same-as.mjs wrote, `{ code }` alone, of any kind: its code prop is driven as a join by rule would be)
     const paired = hand && typeof hand === 'object' && p.role !== 'interaction' && Object.keys(hand).join() === 'code';
-    if (hand !== undefined && !paired && !(p.type === 'enum' && p.role !== 'interaction' && hand && typeof hand === 'object' && !('fixed' in hand) && !hand.pseudo && !hand.missing)) { out[k] = hand; continue; }
+    if (hand !== undefined && !paired && !(p.type === 'enum' && p.role !== 'interaction' && hand && typeof hand === 'object' && !('fixed' in hand) && !hand.pseudo && !hand.missing)) { out[k] = hand && hand.pseudo && apart.length ? { ...hand, apart } : hand; continue; }
     const at = 'default' in p && p.type !== 'string' ? p.default : undefined;
     // (a State axis that holds no pointer state, Initial and Submitted, is an enum where the code has one for it: joined below)
-    if (p.role === 'interaction' && ((p.pointer || []).length || !joinProp(p.figma || k, p, api, fw).arg)) { const apart = (p.pointer || []).map((v) => PS[v]).filter((c) => c === ':focus-visible'); out[k] = { ...(apart.length && { apart }), pseudo: Object.fromEntries((p.pointer || []).filter((v) => PS[v] && PS[v] !== ':focus-visible').map((v) => [v, PS[v].slice(1)])), skip: p.values.filter((v) => v !== p.default && (v === 'focus' || !(p.pointer || []).includes(v))) }; continue; }
+    if (p.role === 'interaction' && ((p.pointer || []).length || !joinProp(p.figma || k, p, api, fw).arg)) { out[k] = { ...(apart.length && { apart }), pseudo: Object.fromEntries((p.pointer || []).filter((v) => PS[v] && PS[v] !== ':focus-visible').map((v) => [v, PS[v].slice(1)])), skip: p.values.filter((v) => v !== p.default && (v === 'focus' || !(p.pointer || []).includes(v))) }; continue; }
     // (else the one enum the story offers whose options say every design value: by the values, as the name failed)
     // (never where the name met two code props: that is listed, not settled by the values)
     // (a person's code prop, paired by same-as.mjs, is the arg its values are joined against)

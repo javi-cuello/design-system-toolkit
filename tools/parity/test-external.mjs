@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { parseColour as rgba } from './values.mjs';
 import { createRequire as __cr } from 'node:module';
-import { gotTokenOf, wholeVars, judge, expected, combinations, argsFor, group, where, compareProps, frameworkProps, draftEntry, joinProp, suspectMappings, tokenWords, cssShadows, shadowKey, compareTokens, readApi, elementIn, tokenSides, winning, invisibleBorder, storyKey, componentKey, insideAudited, contractEntry, varChain, valueJoin, findStory, effectiveProps, exceptionsUnsaid, engineFiles } from './external.mjs';
+import { gotTokenOf, wholeVars, judge, expected, combinations, argsFor, group, where, compareProps, frameworkProps, draftEntry, joinProp, suspectMappings, tokenWords, cssShadows, shadowKey, compareTokens, readApi, elementIn, tokenSides, winning, invisibleBorder, storyKey, componentKey, insideAudited, contractEntry, varChain, valueJoin, findStory, effectiveProps, exceptionsUnsaid, engineFiles, forcedStates } from './external.mjs';
 
 import { readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -114,6 +114,15 @@ ok('pointer focus of a map that draws keyboard focus apart is forced by itself, 
 { const pointed = (values) => { const c = { props: { state: { type: 'enum', role: 'interaction', figma: 'State', values: ['rest', ...values], default: 'rest', pointer: values } } };
     __cr(import.meta.url)('../snapshot/projects.cjs').recordSettings(c, { pseudoClasses: { focused: ':focus', ringed: ':focus-visible' } });
     return heldFocus({ props: effectiveProps(c, {}, {}, {}) }, 'focused'); };
+  // (2026-12-24, a fourth review: a person's states for the same prop hid that the design draws keyboard focus apart)
+  { const c = { props: { state: { type: 'enum', role: 'interaction', figma: 'State', values: ['rest', 'focused', 'ringed'], default: 'rest', pointer: ['focused', 'ringed'] } } };
+    __cr(import.meta.url)('../snapshot/projects.cjs').recordSettings(c, { pseudoClasses: { focused: ':focus', ringed: ':focus-visible' } });
+    const by = heldFocus({ props: effectiveProps(c, { state: { pseudo: { focused: 'focus' } } }, {}, {}) }, 'focused');
+    ok('…and of a person\'s own states, the design\'s keyboard focus left out of them', by === 'focus,true', by); }
+  // (the same review: a compared reading forced pointer focus with the ring too)
+  { const f = forcedStates(twoFoci.props), one = forcedStates({ a: 'tone', state: { pseudo: { focus: ':focus', gone: ':hover' }, skip: ['gone'] } });
+    ok('forcedStates: a map\'s states by the design\'s values, pointer focus said to be forced by itself, a skipped one left out, none for a map that forces none',
+      f.focus.plain === true && !f.focusVisible.plain && Object.keys(one).join() === 'focus' && !one.focus.plain && forcedStates({ a: 'tone' }) === null, [f, one]); }
   ok('…and of a map made from a contract that draws both, which leaves keyboard focus out', pointed(['focused', 'ringed']) === 'focus,true' && pointed(['focused']) === 'focus,false', [pointed(['focused', 'ringed']), pointed(['focused'])]); }
 
 const W = (feedback, state) => ({ feedback, state, icon: false });

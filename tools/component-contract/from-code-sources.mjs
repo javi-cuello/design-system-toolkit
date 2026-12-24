@@ -182,7 +182,8 @@ export function governedReading(t, b, { stateAxis = null, container = '' } = {})
   const pseudoOf = {};
   // (what the axis's value sends beside its pseudo-class, a value the product holds under the pointer state)
   const heldBy = (w) => { const o = (((t.mapping.axes || {})[stateAxis]) || {})[w]; return o && typeof o === 'object' ? argsBeside(o) : {}; };
-  for (const [n, v] of t.variants) if (v.pseudo && stateId) { const w = whenOf(n); if (w[stateId] && !pseudoOf[w[stateId]]) { const held = heldBy(variantValues(n)[stateAxis]); pseudoOf[w[stateId]] = { pseudo: v.pseudo, on: at(v.on || t.mapping.state || t.mapping.root), ...(Object.keys(held).length && { held }) }; } }
+  // (`plain`: the mapping's own read says it, project.mjs heldAs, the design's keyboard focus it leaves out counted)
+  for (const [n, v] of t.variants) if (v.pseudo && stateId) { const w = whenOf(n); if (w[stateId] && !pseudoOf[w[stateId]]) { const held = heldBy(variantValues(n)[stateAxis]); pseudoOf[w[stateId]] = { pseudo: v.pseudo, ...(v.plain && { plain: true }), on: at(v.on || t.mapping.state || t.mapping.root), ...(Object.keys(held).length && { held }) }; } }
   for (const x of Object.values(pseudoOf)) if (plainFocus(x.pseudo, Object.values(pseudoOf).map((y) => y.pseudo))) x.plain = true;
   return {
     pseudoOf,

@@ -757,7 +757,7 @@ export function judgeHeld(name, falls, baseHeld = {}, nowHeld = {}, causes = new
    excuses. One already under it at the base is said with its number and is not this change's. A change of what a reading
    counts (`definition`) leaves the held-out set no base to hold it against, which is said; the known components are held
    all the same, and with no base at all: they are what the earlier stages covered, whatever counts them now (the person,
-   2026-12-23). A known line cut short or with stale readings has no share, and a share not known is refused (2026-12-23: one
+   2026-12-23). A known line cut short, with stale readings or in part unchecked has no share, and a share not known is refused (2026-12-23: one
    library could have landed unread); one with nothing read is refused where the base had a share, its own line stale or cut short
    included, and said where it had none. A held-out line with no share is said where the base had one, never refused; a leg
    no stage has a bar for says nothing here (their falls and gaps are judged elsewhere). `now` and each of `bases` are round lines (eval.mjs roundLines); of two bases the
@@ -765,7 +765,7 @@ export function judgeHeld(name, falls, baseHeld = {}, nowHeld = {}, causes = new
 export function shareBar(name, set, leg, now, bases) {
   const id = Object.keys(MEASURES).find((k) => MEASURES[k].target && MEASURES[k].legs.includes(leg)), known = set === 'known';
   const shareOf = (l) => (id && l && !l.cut && !(l.stale > 0) ? legShare(id, l) : null), s = shareOf(now);
-  if (!s && known && id && (now?.cut || now?.stale > 0)) return { failed: true, lines: [`${name}: known ${leg}: ${now.cut ? 'cut short' : `${now.stale} reading(s) stale`}, so its share is not known: refused, read it whole`] };
+  if (!s && known && id && (now?.cut || now?.stale > 0 || now?.unchecked?.length)) return { failed: true, lines: [`${name}: known ${leg}: ${now.cut ? 'cut short' : now.stale > 0 ? `${now.stale} reading(s) stale` : `in part unchecked (${now.unchecked.join(', ')})`}, so its share is not known: refused, read it whole`] };
   if (!s && id) {
     // (a base whose own reading is stale, cut or in part unchecked was read once: it had a share, and none here is a loss of it)
     const had = bases.map(shareOf).filter(Boolean)[0], once = bases.some((b) => b && (b.cut || b.stale > 0 || (b.unchecked || []).length > 0));

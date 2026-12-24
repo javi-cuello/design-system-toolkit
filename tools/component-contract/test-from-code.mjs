@@ -1624,6 +1624,9 @@ ok('a path\'s winding rule is the fill-rule written; none written, nonzero (SVG 
   }
   ok('each pointer state is forced where its option says, else where the mapping\'s state says, inside the host\'s container',
     G.pseudoOf.hover.on === '#root .chip' && G.pseudoOf.focus.on === '#root .chip__action' && G.pseudoOf.focus.pseudo === 'focus-visible');
+  // (2026-12-24, a review: the mapping's read said pointer focus is forced by itself, and this leg forced it with the ring)
+  { const at = (more) => governedReading({ ...t, variants: new Map([['Selected=False, State=Focus', { args: {}, pseudo: 'focus', ...more }]]) }, b, { stateAxis: 'State', container: '#root' }).pseudoOf.focus.plain;
+    ok('pointer focus the mapping\'s own read says is forced by itself is forced so here, and no other', at({ plain: true }) === true && at({}) === undefined, [at({ plain: true }), at({})]); }
   ok('each mapped layer is the contract element its stored path is, with the root; a layer mapped to nothing is left out',
     JSON.stringify(G.elements()) === '{"content":{"selector":"#root .chip__content"},"content/label":{"selector":"#root .chip__label"},"root":{"selector":"#root .chip"}}');
   const refused = (layers, ids = b.ids) => { try { governedReading({ ...t, mapping: { ...t.mapping, layers } }, { ...b, ids }, {}).elements(); return null; } catch (e) { return e.message; } };

@@ -83,7 +83,7 @@ export async function main() {
   await (await import('../shared/lock.mjs')).hold(`from-code.mjs ${process.argv.slice(2).join(' ')}`);
   // (after the lock: a wait for it has its own end on a signal, lock.mjs)
   const nowAt = sayWhereStopped(name);
-  const { judge, whyUnread, elementIn, authoredWidth, authoredVars, authoredLayerVars, authoredStrokeVars, layerVars, authoredValue, authoredOwn, authoredSideVars, authoredSide, authoredRule, authoredSelector, authoredCurrentColor, authoredPaintKeyword, compareProps, invisibleBorder, cssShadows, shadowKey, fetchLevels, prefetchLevels, throughInherit, winning } = await import('../parity/external.mjs');
+  const { judge, whyUnread, elementIn, authoredWidth, authoredVars, authoredLayerVars, authoredStrokeVars, layerVars, authoredValue, authoredOwn, authoredSideVars, authoredSide, authoredRule, authoredSelector, authoredCurrentColor, authoredPaintKeyword, compareProps, invisibleBorder, cssShadows, shadowKey, fetchLevels, prefetchLevels, throughInherit, winning, forcedStates } = await import('../parity/external.mjs');
   const { call } = await import('../shared/cdp.mjs');
   let L;
   // (a refusal is a finding about this component, exit 3: its story not found by name, an exception with no why;
@@ -220,9 +220,7 @@ export async function main() {
     // (the mapping's joins, design key to code prop: which prop a read text binds to, where names differ)
     const joinedProps = figmaContract ? (((L.joins(figmaContract, story.argTypes) || {}).map || {}).props || {}) : {};
     if (!Object.keys(L.pseudoOf).length && figmaContract) {
-      const joined = L.joins(figmaContract, story.argTypes).map;
-      const mapState = Object.values(joined.props || {}).find((x) => x && typeof x === 'object' && x.pseudo);
-      if (mapState) L.pseudoOf = Object.fromEntries(Object.entries(mapState.pseudo).filter(([v]) => !(mapState.skip || []).includes(v)).map(([v, pseudo]) => [v, { pseudo }]));
+      L.pseudoOf = forcedStates(L.joins(figmaContract, story.argTypes).map.props) || L.pseudoOf;
     }
     // a state the code sets as a prop (loading) stays one of its values beside the forced ones: the source passes it on
     // (the code prop is the contract's interaction prop, whatever its axis is called; its rest is its default)
