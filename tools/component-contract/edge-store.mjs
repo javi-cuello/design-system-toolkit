@@ -61,6 +61,8 @@ export function generatorOf(file) { try {
 // (taken as the module loads, as site.mjs's GENERATOR is, and for its reason)
 const DEMANDS = generatorOf(fileURLToPath(import.meta.url));
 
+/* One key of several texts, for what is kept between runs. */
+export const sha = (xs) => createHash('sha1').update(xs.join('\0')).digest('hex');
 /* Where what is drawn is kept between runs; null, nothing kept, under TOOLKIT_SELF_DRAWN_CACHE=0. */
 export const keptDir = () => (process.env.TOOLKIT_SELF_DRAWN_CACHE === '0' ? null : path.join(os.tmpdir(), 'toolkit-self-drawn'));
 /* One file kept, whole or not at all; one that cannot be written is worked out again next time. */
@@ -75,15 +77,14 @@ const rowsIn = (x) => Array.isArray(x) && x.every((r) => Array.isArray(r) && r.l
    hash of what a component is drawn from; `of(c, mains)`, the hooks it sets, worked out once; `hooks(only)`, the hooks each
    component reads (edgeHooks), asked of the components that place one of `only` at any depth, wherever in the library they
    are (null: of every one). `generator` and `work` are what a test hands in. */
-export function edgeStore(library, { settingsOf = () => undefined, sheetSettings = null, dir = keptDir(), generator = DEMANDS, work = edgeDemandsOf } = {}) {
+export function edgeStore(library, { settingsOf = null, sheetSettings = null, dir = keptDir(), generator = DEMANDS, work = edgeDemandsOf } = {}) {
   const byFolder = Object.fromEntries(Object.values(library).map((c) => [c.folder, c]));
   // (each folder's part of a key, and each key, worked out once: every placer's key holds its whole closure, and working
   // them out again for each was most of a reading the read cache answered whole, 12 of 15 s, 2026-12-17)
   const once = (f) => { const m = new Map(); return (k) => { if (!m.has(k)) m.set(k, f(k)); return m.get(k); }; };
-  const sha = (xs) => createHash('sha1').update(xs.join('\0')).digest('hex');
   // (where no settings are given, the ones each contract carries, as the generators read them (to-code settingsOfContract):
   // a contract's own recorded settings are what its element, checked state and text entry are read from, S2 NG-b)
-  const settingsAt = (f) => settingsOf(f) ?? settingsOfContract(byFolder[f]);
+  const settingsAt = (f) => (settingsOf && settingsOf(f)) ?? settingsOfContract(byFolder[f]);
   // (and the project's own icons as the library takes them, to-markup's ICONS: how they are drawn, which component is
   // which, and the stored files each component draws in place, ownIconFiles)
   const I = library[ICONS], icons = JSON.stringify(I ? { call: I.call, named: [...I.named] } : null);

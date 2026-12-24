@@ -14,7 +14,7 @@ import { contractLibrary } from './layers.mjs';
 import { foldedLibrary } from './fold-states.mjs';
 import { installedChrome } from '../shared/cdp.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
-import { closureOf, closuresOf } from './site.mjs';
+import { closureOf, closuresOf, sha as hash } from './edge-store.mjs';
 import { facesOf } from './faces.mjs';
 import { autoLinedLibrary } from './line-box.mjs';
 import { byCodePoint } from '../shared/output.mjs';
@@ -156,7 +156,6 @@ export async function selfKeys(label, where, only = []) {
   const byFolder = Object.fromEntries(Object.values(library).map((c) => [c.folder, c]));
   // (only a file that is not there is empty: any other failed read would move the key unsaid, report c3b2290a)
   const read = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return ''; throw new Error(`${f} could not be read: ${e.message}`); } };
-  const hash = (xs) => createHash('sha1').update(xs.join('\0')).digest('hex');
   const own = {}, mine = {}, unscoped = [], mains = req('./derive.cjs').byComponentName(Object.values(library)), settingsOf = req('../snapshot/projects.cjs').librarySettingsFor(project.paths.components), libraries = req('../snapshot/projects.cjs').storeLibraries(project.paths.components);
   // only what the components asked for place, transitively (every sheet is still made: one unscoped reaches them all)
   const need = only.length ? closureOf(library, only) : new Set(Object.keys(byFolder));
@@ -439,7 +438,7 @@ export function scopedTo(css, root) {
    what all share: so a change to one moves it and what places it, nothing else. */
 export function closureHashes(library, own, shared, only = []) {
   const byFolder = Object.fromEntries(Object.values(library).map((c) => [c.folder, c]));
-  const hash = (xs) => createHash('sha1').update(xs.join('\0')).digest('hex'), closure = closuresOf(library);
+  const closure = closuresOf(library);
   return Object.fromEntries(Object.keys(byFolder).filter((f) => !only.length || only.includes(f)).map((f) => [f, hash([shared, ...[...closure([f])].sort().map((g) => `${g}:${own[g]}`)])]));
 }
 

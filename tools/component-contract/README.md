@@ -111,7 +111,7 @@ It reads a project's stored specs and, for the code commands, its rendered code,
 |---|---|
 | `derive.cjs` | reads a spec into a contract and checks it rebuilds |
 | `layers.mjs` | draws one combination from the contract's layers |
-| `edge-store.mjs` | keeps the hooks each component sets on what it places, asked only of those that place what is written |
+| `edge-store.mjs` | keeps the hooks components set on what they place |
 | `fold-states.mjs` | folds a ruled focus boolean into its state |
 | `write.cjs` | writes every contract in a folder |
 | `rules.mjs` | the translation table between Figma, the contract and CSS |
@@ -121,7 +121,7 @@ It reads a project's stored specs and, for the code commands, its rendered code,
 | `to-markup.mjs` | writes each component's markup, mapping and stories |
 | `line-box.mjs` | writes Figma's Auto line height as px from the served font's hhea box |
 | `site.mjs` | renders a library with no project code |
-| `static-gates.mjs` | judges a generated component with no browser: CSS rules, icon files, motion, bytes |
+| `static-gates.mjs` | judges a generated component with no browser |
 | `served.mjs`, `faces.mjs` | serve that page, checking its text draws in the faces its stylesheets name |
 | `from-code.mjs` | reads a contract back from code |
 | `read-cache.mjs` | keeps the self reading's page answers (`TOOLKIT_READ_CACHE=off`: none) |
@@ -135,7 +135,7 @@ It reads a project's stored specs and, for the code commands, its rendered code,
 | `stored-state.mjs` | rows Figma will not draw again |
 | `mutate.mjs` | proves each compare catches known changes (`eval.mjs --mutate`) |
 | `eval.mjs` | runs the whole round trip and scores it |
-| `draw-target.mjs` | refuses a draw anywhere but the project's scratch file, and any branch or unreadable file |
+| `draw-target.mjs` | refuses a draw outside the project's scratch file |
 | `integrate-read.mjs` | refuses a branch that raises a component's count |
 | `oracle-figma.mjs` | holds the stored spec and the contract to Figma's REST API, field by field |
 | `oracle-figma-fixtures.mjs` | its suites' shared layers |
