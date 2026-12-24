@@ -1,0 +1,7 @@
+{
+ "report": "6479b01f",
+ "at": 1798078394,
+ "test": "tools/docs-site/test-empty-build.mjs",
+ "case": "outside a git repo the data says so, with no commit",
+ "red": "2026-12-24"
+}

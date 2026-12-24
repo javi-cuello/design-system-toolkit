@@ -1,0 +1,7 @@
+{
+ "report": "4f857347",
+ "at": 1798078395,
+ "test": "tools/parity/test-ax.mjs",
+ "case": "a violation inside a shadow root is filed under the element it is on, never its host",
+ "red": "2026-12-24"
+}

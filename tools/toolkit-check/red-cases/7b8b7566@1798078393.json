@@ -1,0 +1,7 @@
+{
+ "report": "7b8b7566",
+ "at": 1798078393,
+ "test": "tools/system-mcp/test-server.mjs",
+ "case": "a site read from a folder answers every tool as the served one does",
+ "red": "2026-12-24"
+}

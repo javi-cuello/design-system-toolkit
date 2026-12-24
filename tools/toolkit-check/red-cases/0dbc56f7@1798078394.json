@@ -1,0 +1,7 @@
+{
+ "report": "0dbc56f7",
+ "at": 1798078394,
+ "test": "tools/project-check/test-check.mjs",
+ "case": "a stale shipped copy of the docs data is RED naming its files",
+ "red": "2026-12-24"
+}

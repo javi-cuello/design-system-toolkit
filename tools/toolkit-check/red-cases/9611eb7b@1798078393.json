@@ -1,0 +1,7 @@
+{
+ "report": "9611eb7b",
+ "at": 1798078393,
+ "test": "tools/docs-site/test-empty-build.mjs",
+ "case": "every built page links its Markdown, the audit dashboard and the 404 page alone excepted",
+ "red": "2026-12-24"
+}

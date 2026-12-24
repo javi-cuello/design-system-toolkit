@@ -1,0 +1,7 @@
+{
+ "report": "5f77d496",
+ "at": 1798078396,
+ "test": "tools/toolkit-check/test-closing.mjs",
+ "case": "a failed Dependabot update never reads as a red main",
+ "red": "2026-12-24"
+}
