@@ -3116,7 +3116,7 @@ else {
   const ownTwo = toElement({ ...own, anatomy: { ...own.anatomy, label: { ...own.anatomy.label, content: 'a\nb' } } }, 'para-own', { naming: ELEMENT, library: {} });
   ok('…words of its own are split as generated, a list of literals', /\["a", "b"\]\.map\(\(p\) => h\('span', \{ 'data-paragraph': '' \}, p\)\)/.test(ownTwo) && !/String\("/.test(ownTwo), ownTwo);
   const react = toReact(lozenge, 'para-tag', { naming: CLASS, library: {}, stylesheet: '../styles/para-tag.css' });
-  ok('React: the same split, each paragraph a keyed span', /\{String\(label \?\? ''\)\.split\(\/\\r\\n\|\\r\|\\n\|\\u2029\/\)\.map\(\(p, i\) => <span key=\{i\} data-paragraph="">\{p\}<\/span>\)\}/.test(react) && !/data-paragraph/.test(toReact(plain, 'para-plain', { naming: CLASS, library: {}, stylesheet: '../styles/para-plain.css' })), react);
+  ok('React: the same split, each paragraph a keyed span', /\{String\(label \?\? ''\)\.split\(\/\\r\\n\|\\r\|\\n\|\\u2029\/\)\.map\(\(p, i, all\) => <span key=\{`[^`]+`\} data-paragraph="">\{p\}<\/span>\)\}/.test(react) && !/data-paragraph/.test(toReact(plain, 'para-plain', { naming: CLASS, library: {}, stylesheet: '../styles/para-plain.css' })), react);
   if (hasPhp) {
     const d = snippets([['para-tag', lozenge], ['para-message', message]]);
     try {

@@ -40,7 +40,7 @@ export const JS = {
   own: new Set(['host']), bound: JS_BOUND, args: new Set(['type', 'className', 'style', 'onClick']), kept: new Set(),
 };
 // (what a generated file says at its top beside its imports: React's types and its own, the globals it reads)
-const FILE_BOUND = ['Own', 'ReactNode', 'ComponentPropsWithRef', 'Omit', 'Array', 'Boolean', 'String', 'Object'];
+export const FILE_BOUND = new Set(['Own', 'ReactNode', 'ComponentPropsWithRef', 'Omit', 'Array', 'Boolean', 'String', 'Object']);
 /* What a generated file binds each component it imports to, asked as each is placed: `at` its file, `name` what that file
    exports, `mark` what the name starts with there (a function's `render`). Its own name; where the file has that already
    (`taken`: its own component, its types; a global it reads; another file's component of one name in code), the same

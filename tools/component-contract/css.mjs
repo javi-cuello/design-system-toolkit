@@ -29,7 +29,7 @@
 const SIDES = ['top', 'end', 'bottom', 'start'];
 import { shadowOrder, blurOf, fillsHide } from '../parity/values.mjs';
 import { cssInitial } from '../shared/web-names.mjs';
-import { FIGMA_SCALE, SCALE_UNDRAWN, angularRingCss, alignToCss, centreOffset, centreInset, CENTRE_SHIFT, share, belowZero, pullProp, fillCss, UNRECORDED_PAINT, NO_NAME, unnamed, gradientCss, rawColour as raw, pathsToCss, pathsToMask, roundPaths, blendToCss, blendDoubt, typeOfValue, familyToCss, looksLikeValue, spacingToCss, cssSize, CASE_ROWS, DECORATION_ROWS, textToCss, CLEARED, UNCLIPPED, oneParagraph, PARAGRAPH_SPACING, shrinkGiven } from './rules.mjs';
+import { FIGMA_SCALE, SCALE_UNDRAWN, angularRingCss, alignToCss, centreOffset, centreInset, CENTRE_SHIFT, INLINE_SIGN, share, belowZero, pullProp, fillCss, UNRECORDED_PAINT, NO_NAME, unnamed, gradientCss, rawColour as raw, pathsToCss, pathsToMask, roundPaths, blendToCss, blendDoubt, typeOfValue, familyToCss, looksLikeValue, spacingToCss, cssSize, CASE_ROWS, DECORATION_ROWS, textToCss, CLEARED, UNCLIPPED, oneParagraph, PARAGRAPH_SPACING, shrinkGiven } from './rules.mjs';
 // what a part's markup says, not its styles: the template's, never a declaration
 const STRUCTURE = new Set(['kind', 'parent', 'order', 'name', 'content', 'component', 'with', 'swappedBy', 'inner', 'text', 'autoResize', 'canvas', 'figma', 'foreign', 'fallback',
   // (which collection each bound name came from: how a token is named, read by names.at above, nothing CSS draws)
@@ -157,6 +157,9 @@ const sided = (c) => !!c && typeof c === 'object' && !Array.isArray(c) && c.type
 /* A corner CSS states itself: a percentage, or its two radii `a / b` (css-backgrounds-3 §4.1), each length with its unit, so
    no token's name (`Radius / 4`) is taken for one. */
 const CORNER = '(?:\\d+\\.?\\d*|\\.\\d+)(?:%|[a-z]+)|0', CORNERS = `(?:${CORNER})(?:\\s+(?:${CORNER})){0,3}`;
+/* A length along the inline axis where CSS takes a physical x (a box-shadow's offset): times the direction's sign, which
+   the sheet sets once (rules.mjs INLINE_SIGN), 1 left to right, so the edge drawn there is the start's or the end's in both. */
+const alongInline = (v, by = 1) => `calc(${by < 0 ? '-1 * ' : ''}${v} * var(${INLINE_SIGN}, 1))`;
 const cssCorner = (v) => typeof v === 'string' && /[%/]/.test(v) && new RegExp(`^${CORNERS}(?:\\s*/\\s*${CORNERS})?$`).test(v.trim());
 /* A repeating gradient, a fill the contract holds as CSS says it (css-images-3 §3.6). */
 const repeating = (f) => typeof f === 'string' && /^repeating-(linear|radial|conic)-gradient\(.+\)$/.test(f);
@@ -624,8 +627,9 @@ export function declarations(e, { vector = false, picture = false, root = false,
       // an inset shadow shifted toward the box's middle draws that edge inside it; an outer one, shifted out, outside
       const inset = align === 'inside';
       const neg = (v) => (/^[\d.]/.test(v) ? `-${v}` : `calc(-1 * ${v})`);
-      const IN = { top: (v) => `0 ${v}`, end: (v) => `${neg(v)} 0`, bottom: (v) => `0 ${neg(v)}`, start: (v) => `${v} 0` };
-      const OUT = { top: (v) => `0 ${neg(v)}`, end: (v) => `${v} 0`, bottom: (v) => `0 ${v}`, start: (v) => `${neg(v)} 0` };
+      // (its start and end by the direction's sign, as a shadow's offset is physical: alongInline)
+      const IN = { top: (v) => `0 ${v}`, end: (v) => `${alongInline(v, -1)} 0`, bottom: (v) => `0 ${neg(v)}`, start: (v) => `${alongInline(v)} 0` };
+      const OUT = { top: (v) => `0 ${neg(v)}`, end: (v) => `${alongInline(v)} 0`, bottom: (v) => `0 ${v}`, start: (v) => `${alongInline(v, -1)} 0` };
       SIDES.forEach((s, i) => { if (on[i]) ring(i, `${inset ? 'inset ' : ''}${(inset ? IN : OUT)[s](w(i))} 0 0 ${of(i)}`); });
       if (align === 'center') unread.push('border (a centre stroke on some sides only, which no CSS property draws)');
     }
@@ -685,6 +689,9 @@ export function declarations(e, { vector = false, picture = false, root = false,
       if (!boxed && l.type === 'INNER_SHADOW') { unread.push(`shadow (an inner shadow, which no ${shades} draws)`); continue; }
       const parts = [n(l.x, 'offset'), n(l.y, 'offset'), shades === 'filter' && l.blur ? half(l.blur) : n(l.blur, 'blur'), ...(boxed ? [n(l.spread, 'spread')] : []), raw(l.color) ? l.color : named(l.color, 'colour')];
       if (parts.includes(undefined)) continue;
+      // (an inner shadow is an edge drawn inside the box, on the side its offset leaves: it turns with the box, where a drop
+      // shadow falls from one light whatever the text's direction)
+      if (boxed && l.type === 'INNER_SHADOW' && !/^-?0(px)?$/.test(parts[0])) parts[0] = alongInline(parts[0]);
       if (!boxed && l.spread) unread.push(`shadow (its spread ${l.spread}, which no ${shades} takes)`);
       if (own(l)) { if (!boxed) drawnNote = NOTE; else if (lifted && lifted.has(l)) topNote = NOTE; else ringNote = NOTE; }
       (!boxed ? drawn : lifted && lifted.has(l) ? top : rings).push(`${l.type === 'INNER_SHADOW' ? 'inset ' : ''}${parts.join(' ')}`);

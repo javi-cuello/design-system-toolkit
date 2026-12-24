@@ -5,7 +5,7 @@ import { PARAGRAPH_BREAK } from './rules.mjs';
 import { partName, placedOf, swapsOf, figmaWord, variantDefaults, expand, layerName, setValue, foreignOpened, camel } from './layers.mjs';
 import { IDENT } from '../shared/prop-attr.mjs';
 import { VOID } from '../shared/web-names.mjs';
-import { importNames, importSaid } from '../shared/code-names.mjs';
+import { FILE_BOUND, importNames, importSaid } from '../shared/code-names.mjs';
 import { phpStr, pascal, codeName, placedFolder, isSelf, PHP, propsOf, opened, JS, ownIconParts, pointerWords, wholeIn, storyIdOf, titleOf, cap, NAMING } from './to-markup-props.mjs';
 import { detachedHost, detachedWhere, insideOf } from './to-markup-insides.mjs';
 import { build } from './to-markup-build.mjs';
@@ -53,7 +53,10 @@ function jsxOf(item, depth) {
   if (item.code !== undefined) return `${pad}{${item.code}}`;
   if (item.lit !== undefined) return `${pad}{${str(item.lit)}}`;
   if (item.options) return `${pad}{${item.options}.map((option) => <option key={option.value} value={option.value} disabled={option.disabled}>{option.label}</option>)}`;
-  if (item.paragraphs) return `${pad}{${paragraphsJs(item.paragraphs)}.map((p, i) => <span key={i} data-paragraph="">{p}</span>)}`;
+  // (words of its own are siblings, no list, so no key; a caller's are a list keyed by its words, the only identity a
+  // paragraph has, a repeat told apart by how many like it came before, never by its place: https://react.dev/learn/rendering-lists)
+  if (item.paragraphs && item.paragraphs.code === undefined) return `${pad}<>${String(item.paragraphs.lit).split(PARAGRAPH_BREAK).map((x) => `<span data-paragraph="">{${str(x)}}</span>`).join('')}</>`;
+  if (item.paragraphs) return `${pad}{${paragraphsJs(item.paragraphs)}.map((p, i, all) => <span key={\`\${p} \${all.slice(0, i).filter((x) => x === p).length}\`} data-paragraph="">{p}</span>)}`;
   const attr = ([k, v]) => (v.nodes ? ` ${k}={<>\n${v.nodes.map((x) => jsxOf(x, depth + 2)).join('\n')}\n${pad}  </>}` : v.lit === true ? ` ${k}` : typeof v.lit === 'boolean' || typeof v.lit === 'number' ? ` ${k}={${v.lit}}` : v.lit !== undefined ? ` ${k}=${/^[^"{}<>&\\\n\r\t]*$/.test(v.lit) ? str(v.lit) : `{${str(v.lit)}}`}` : ` ${k}={${v.code}}`);
   if (item.placed) {
     // its class and its layer name; data-part is the element's own, and a placed component renders its own root
@@ -86,9 +89,10 @@ function enumTypes(name, own, imported, gaps) {
    element's other props, its ref and its events passed through, the root's hooks, the parts, the generated sheet
    imported. */
 export function toReact(c, folder, { naming, library = {}, stylesheet = null, settings = HOUSE, settingsOf = null } = {}) {
-  const name = pascal(codeName(c));
+  const name = exportOf(c, true), drawnAs = pascal(codeName(c));
   // (a token the build writes per collection, by the collection the contract records: to-code withTokenNames)
   const { out: t, missing } = withTokenNames(c, settings, () => build(c, folder, { naming, library, jsx: true, settings, settingsOf }));
+  if (name !== drawnAs) t.gaps.push(`its name in code: ${name}, as ${drawnAs} is one the file reads for itself`);
   const own = t.props.filter((x) => x.type !== 'value');
   // the element the rest of the props reach: the control, the field's input, else the root
   const target = t.entry ? entryTag(t) : t.native || (t.inline ? 'span' : 'div');
@@ -143,9 +147,11 @@ export function toReact(c, folder, { naming, library = {}, stylesheet = null, se
 
 /* ── web components ──────────────────────────────────────────────────── */
 
-const fnOf = (c) => `render${pascal(codeName(c))}`;
-/* What a component's file exports it as: React's component, or the web component's function. */
-export const exportOf = (c, jsx) => (jsx ? pascal(codeName(c)) : fnOf(c));
+export const fnOf = (c) => `render${pascal(codeName(c))}`;
+/* What a component's file exports it as: React's component, or the web component's function. A React component's name that
+   the file reads as another thing (JavaScript's Object, React's ReactNode: code-names.mjs FILE_BOUND) would hide it there,
+   so it takes `Component` after it, and toReact says so; a function's starts with `render`, which none of them does. */
+export const exportOf = (c, jsx) => { const name = pascal(codeName(c)); return !jsx ? fnOf(c) : FILE_BOUND.has(name) ? `${name}Component` : name; };
 function hOf(item, depth) {
   const pad = '  '.repeat(depth);
   if (item.comment) return `${pad}/* ${said(item.comment)} */ null`;
@@ -750,7 +756,7 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
 /* The stories: the component at its defaults, and one for each value and each yes-or-no the contract draws, the
    accessibility check failing the run (knowledge/code/react.md, *Stories in CSF3*). */
 export function toStories(c, folder, framework, { library = {}, platform = null, storybook = '@storybook/react', settings = HOUSE } = {}) {
-  const name = pascal(codeName(c));
+  const name = exportOf(c, true);
   const props = propsOf(c, library, JS, settings);
   const shown = props.filter((x) => !['node', 'event', 'value'].includes(x.type));
   const args = Object.fromEntries(shown.map((x) => [x.name, x.default]));

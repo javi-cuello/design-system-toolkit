@@ -41,7 +41,7 @@ import { officials, homeIn } from './official.mjs';
 import { expand, drawLayers, stacked, variantDefaults, kebab, camel, placedOf as heldBy, contractLibrary, openForeign, foreignOpened, takenByPlace, swapsOf, placedGlyphIn, defaultGlyphIn, everyLayer } from './layers.mjs';
 import { foldedDraft, foldedLibrary, unfolded, plainOf } from './fold-states.mjs';
 import { declarations, holds, rem, NOTE, MADE, borderBox, fractional, outlineOf, strokeWidths, strokeChannel, isColumn, isRow, isReversed, leavesFlow } from './css.mjs';
-import { FIGMA_STACKS, blendToCss, CENTRE_SHIFT, INLINE_SIGNS, vectorAsSvg, belowZero, splitsParagraphs, heldOpacity, heldGlyph, loneGlyph, bareGlyph, glyphOnly, rawColour, siblingOrder, liftsAlone, clipsOverflow, spillingParts, CLEARED, UNCLIPPED, hookName, sameDecl, maskCuts } from './rules.mjs';
+import { FIGMA_STACKS, blendToCss, CENTRE_SHIFT, INLINE_SIGNS, vectorAsSvg, belowZero, splitsParagraphs, heldOpacity, heldGlyph, loneGlyph, bareGlyph, glyphOnly, rawColour, siblingOrder, liftsAlone, clipsOverflow, spillingParts, CLEARED, UNCLIPPED, hookName, sameDecl, maskCuts, INLINE_SIGN, topWords } from './rules.mjs';
 const { atProps, propsAt, asPlaced, placedAs, ownGlyphOf, OWN, RUN_OWN, innerMatch } = createRequire(import.meta.url)('./derive.cjs');
 const { folderOf } = createRequire(import.meta.url)('../snapshot/store.cjs');
 import { cssName, tokenProperty } from '../tokens/names.mjs';
@@ -152,6 +152,9 @@ export const BASE = `@layer tokens, base, components;
 
 // the elements the base above takes the browser's own face from
 const IN_BASE = new Set([...BASE.matchAll(/^ {2}([a-z].*) \{/gm)].flatMap(([, sel]) => [...sel.matchAll(/(?:^|, )([a-z]+)/g)].map((m) => m[1])));
+// what BASE takes back of a text control: the face a browser gives every form control, its font and colours among them, which
+// the standard's sheet leaves to the browser, so html-rendering.json has none for the ones BASE does not name (a <select>)
+const CONTROL_FACE = [...(/^ {2}input[^{]*\{([^}]*)\}/m.exec(BASE) || [])[1].matchAll(/([a-z-]+):/g)].map((m) => m[1]);
 const ELEMENTS = new Set(Object.keys(htmlContent().elements).filter((el) => /^[a-z][a-z0-9]*$/.test(el)));
 /* What the browser gives the element a component is drawn in and its contract does not say (HTML Standard, Rendering,
    https://html.spec.whatwg.org/multipage/rendering.html, read into html-rendering.json): a link's colour and underline, a
@@ -165,7 +168,9 @@ const OF_THE_ELEMENT = /^(display|display-outside|box-sizing|unicode-bidi|counte
 export function browserLook(el) {
   if (!el || IN_BASE.has(el) || boundRoleOf(el)) return [];
   const own = (Object.prototype.hasOwnProperty.call(RENDERING.elements, el) && RENDERING.elements[el]) || [], places = own.includes('position');
-  return own.filter((p) => !OF_THE_ELEMENT.test(p) && !(places && (PLACED.test(p) || p === 'width' || p === 'height')));
+  // (first, so a longhand of the element's own after it stands beside its shorthand)
+  const face = own.includes('appearance') ? CONTROL_FACE.filter((p) => !own.includes(p)) : [];
+  return [...face, ...own.filter((p) => !OF_THE_ELEMENT.test(p) && !(places && (PLACED.test(p) || p === 'width' || p === 'height')))];
 }
 
 export const PREFIX = /^[a-z][a-z0-9]*(-[a-z0-9]+)*-$/;
@@ -3998,12 +4003,20 @@ export function sheetAndGaps(c, folder, opts = {}) {
 /* A padding of four values that differ at start and end, as the model holds it (top end bottom start), written logically:
    the physical shorthand's right is the design's end only left to right. One of fewer values is symmetric: as it was. */
 function paddingLines(value) {
-  const words = []; let depth = 0, cur = '';
-  for (const ch of String(value)) { if (ch === '(') depth++; if (ch === ')') depth--; if (!depth && ch === ' ') { if (cur) words.push(cur); cur = ''; } else cur += ch; }
-  if (cur) words.push(cur);
+  const words = topWords(value);
   if (words.length !== 4 || words[1] === words[3]) return null;
   const [t, e, b, st] = words;
   return [['padding-block', t === b ? t : `${t} ${b}`], ['padding-inline', `${st} ${e}`]];
+}
+/* Corners that differ at start and end, as the model holds them (`border-radius`: top start, top end, bottom end, bottom
+   start, then the same down after a `/`), each written by its own flow-relative longhand, so they turn with the reading
+   direction as the padding and a border's sides do: CSS has no logical shorthand of them (CSS Logical 1 §4.6,
+   https://www.w3.org/TR/css-logical-1/#border-radius-properties). Corners alike at both sides: as they were. */
+function radiusLines(value) {
+  const words = topWords(value), cut = words.indexOf('/');
+  const halves = (cut < 0 ? [words] : [words.slice(0, cut), words.slice(cut + 1)]).map(([a, b = a, d = a, e = b]) => [a, b, d, e]);
+  if ( halves.every(([a, b, d, e]) => a === b && d === e)) return null;
+  return ['start-start', 'start-end', 'end-end', 'end-start'].map((k, i) => [`border-${k}-radius`, halves.map((h) => h[i]).join(' ')]);
 }
 function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, mains: given, library, settingsOf = null, hooks: read = null } = {}) {
   const n = namer(folder, naming);
@@ -4230,7 +4243,7 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
         const mk = id.indexOf('::icon=');
         if (mk > 0 && p === 'color' && readOf(id.slice(0, mk), p)) { own.push(`    ${p}: ${hooked(id.slice(0, mk), p, text)};${note ? ` /* ${said(note)} */` : ''}`); continue; }
         if (hid && readOf(hid, p)) { for (const [q, t] of (p === 'padding' ? logicalPadding(text) : [[p, text]])) own.push(`    ${q}: ${hooked(hid, q, t)};${note ? ` /* ${said(note)} */` : ''}`); continue; }
-        const logical = p === 'padding' ? paddingLines(text) : null;
+        const logical = p === 'padding' ? paddingLines(text) : p === 'border-radius' ? radiusLines(text) : null;
         if (logical) { for (const [lp, lv] of logical) own.push(`    ${lp}: ${lv};${note ? ` /* ${said(note)} */` : ''}`); continue; }
         own.push(`    ${p}: ${text};${note ? ` /* ${said(note)} */` : ''}`);
       }
@@ -4265,10 +4278,11 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
     // declaration of this layer, https://drafts.csswg.org/css-cascade-5/#revert-layer)
     if (r === baseRule) for (const [id, q] of unsaid) lines.push(`  ${partSel(id)}${emptied.has(`${id}\0${q}`) ? (id === 'root' && wrappedOf(c) ? `:has(> :not(${nativeOf(c)}))` : ':has(*)') : ''} {`, `    ${q}: ${hooked(id, q, 'revert-layer')};`, '  }');
   }
-  // the inline axis's sign by direction, where a part is centred across (rules.mjs CENTRE_SHIFT): in the sheet itself, as a
+  // the inline axis's sign by direction, where a part is centred across (rules.mjs CENTRE_SHIFT) or an edge of one side is
+  // drawn as an inset shadow (css.mjs alongInline): in the sheet itself, as a
   // project includes the component's sheet and nothing else of the toolkit's; also where the contract centres a layer
   // across that the markup draws with its own style (to-markup addedOf: a layer of an instance drawn open)
-  if (lines.some((l) => l.includes(CENTRE_SHIFT)) || centresAcross(c)) lines.splice(signAt, 0, `  ${INLINE_SIGNS}`);
+  if (lines.some((l) => l.includes(`var(${INLINE_SIGN}`)) || centresAcross(c)) lines.splice(signAt, 0, `  ${INLINE_SIGNS}`);
   lines.push('}', '');
   return { css: lines.join('\n'), gaps };
 }

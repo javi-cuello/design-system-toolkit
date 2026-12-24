@@ -41,7 +41,7 @@ import { collect, pairElements, elementOfKey, selectorFor, rootPattern } from '.
 import { displayName } from '../shared/names.js';
 import { compareNames, writeReport } from '../shared/output.mjs';
 import { codeComponents, componentNamed, nameKey } from '../shared/code-inventory.mjs';
-import { shadowOrder, styleNamed, parseColour, figmaWeight, insetStroke, insetStrokeVars, splitTop, sideWinner, shorthandOf, COLOUR } from './values.mjs';
+import { shadowOrder, styleNamed, parseColour, figmaWeight, insetStroke, insetStrokeVars, unsigned, splitTop, sideWinner, shorthandOf, COLOUR } from './values.mjs';
 import { probeSource } from './probe.mjs';
 import { cssWide } from '../shared/web-names.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
@@ -1419,7 +1419,7 @@ export async function authoredStrokeVars(tab, selector, property, part, cache = 
    comma-separated list. Tested by test-external.mjs. */
 export function shadowLayerVarChain(levels, property, index, count) {
   const ls = splitTop(winning((levels || [])[0] || [], property, { raw: true }) || '');
-  return ls.length === count && ls[index] != null ? varChain(levels, null, { value: ls[index] }) : [];
+  return ls.length === count && ls[index] != null ? varChain(levels, null, { value: unsigned(ls[index]) }) : [];
 }
 export async function authoredLayerVars(tab, selector, property, index, count, cache = null) {
   const levels = await matchedLevels(tab, selector, cache);

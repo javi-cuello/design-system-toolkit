@@ -80,6 +80,10 @@ export function insetStroke(layer) {
 /** insetStroke as a page runs it: a function sent as its text leaves this file's names behind, so COLOUR goes with it. */
 export const insetStrokeSource = () => `((COLOUR) => ${insetStroke})(${COLOUR})`;
 
+/** A `box-shadow` as written, less the direction's sign css.mjs gives an offset along the inline axis (alongInline,
+ *  `calc(<x> * var(--inline-sign, 1))`): the offset as the design has it, left to right, with the token it is bound to. */
+export const unsigned = (raw) => (raw == null ? raw : String(raw).replace(/calc\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))+?)\s*\*\s*var\(\s*--inline-sign\s*(?:,\s*1\s*)?\)\s*\)/g, (_, x) => (/^\s*-1\s*\*/.test(x) ? `calc(${x})` : x)));
+
 /** One `box-shadow` as written, var()s unresolved: the custom properties its inset stroke layer (`inset 0 0 0 <width>
  *  <colour>`, the order css.mjs writes, or one side's `inset 0 calc(-1 * <width>) 0 0 <colour>`; an outside stroke's the same, not inset) names its width and colour with → { width: [name], colour: [name] }, each
  *  empty where that part was written as a value, or null where no layer is such a stroke. What the code meant where
@@ -91,7 +95,7 @@ export function insetStrokeVars(raw, { outside = false } = {}) {
   const zero = (w) => /^0(px)?$/.test(w);
   // (inset layers first; else, for a border the design draws outside (`outside`), its layers not inset, css.mjs's same
   // shape: never otherwise, where an outer ring is a focus ring's)
-  const all = top(raw, /,/).map((layer) => top(layer, /\s/));
+  const all = top(unsigned(raw), /,/).map((layer) => top(layer, /\s/));
   const shaped = (ws) => ws.filter((r) => r.length === 5);
   const inset = shaped(all.filter((w) => w.includes('inset')).map((w) => w.filter((x) => x !== 'inset')));
   const layers = inset.length || !outside ? inset : shaped(all.filter((w) => !w.includes('inset')));

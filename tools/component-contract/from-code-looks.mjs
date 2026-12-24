@@ -2,7 +2,7 @@
    Reached through from-code.mjs only. */
 import { createRequire } from 'node:module';
 import { usedGroups, forField } from '../contract-editor/anatomy.mjs';
-import { shadowOrder, parseColour, splitTop, WEIGHTS } from '../parity/values.mjs';
+import { shadowOrder, parseColour, splitTop, unsigned, WEIGHTS } from '../parity/values.mjs';
 import { cssShadows, authoredRule, authoredOwn } from '../parity/external.mjs';
 import { kebab } from './layers.mjs';
 import { ringOf, pseudoClasses, visibilityName } from './to-code.mjs';
@@ -903,7 +903,7 @@ function oneToken(ts, slugs, colour) {
    in the layer itself: one that leads to a token through another property is read as its value. Tested by test-from-code.mjs. */
 export function shadowLengths(text, l, table, names = {}) {
   const lengths = [];
-  for (const p of String(text || '').trim().match(/(?:[^\s()]|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))+/g) || []) {
+  for (const p of unsigned(text || '').trim().match(/(?:[^\s()]|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))+/g) || []) {
     if (new RegExp(`^${NUMBER}(?:px|rem|em)?$`).test(p)) { lengths.push(null); continue; }
     // (a computed length: a place of its own, no token's)
     if (/^(?:calc|min|max|clamp)\(/i.test(p)) { lengths.push(null); continue; }

@@ -411,7 +411,7 @@ for (const [id, mode, css] of [
   // covers to-code: css-per-side-color
   ok('a stroke of a colour per side draws each side in its own, as a border or a shadow; a side with none recorded is said, the others drawn',
     is(sides, { 'border-top': '4px solid #ff0000', 'border-inline-end': '4px solid var(--c-line)', 'border-bottom': '4px solid #0000ff', 'border-inline-start': '4px solid #00ff00' }) && clean(sides)
-    && shade.v['box-shadow'] === 'inset 0 4px 0 0 #ff0000, inset -4px 0 0 0 var(--c-line), inset 0 -4px 0 0 #0000ff, inset 4px 0 0 0 #00ff00' && clean(shade)
+    && shade.v['box-shadow'] === 'inset 0 4px 0 0 #ff0000, inset calc(-1 * 4px * var(--inline-sign, 1)) 0 0 0 var(--c-line), inset 0 -4px 0 0 #0000ff, inset calc(4px * var(--inline-sign, 1)) 0 0 0 #00ff00' && clean(shade)
     && !('border-inline-end' in lost.v) && 'border-top' in lost.v && lost.gaps.join() === 'border.color.end', JSON.stringify([sides, shade, lost]));
   const round = (radius) => read({ radius }).v['border-radius'];
   // covers to-code: css-elliptical-radius

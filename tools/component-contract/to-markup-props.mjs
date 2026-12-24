@@ -798,7 +798,13 @@ export function unexposed(c, id, mainOf) {
   };
   const swap = !(main.anatomy || {})[rel] && !placedAt && !added ? swappedIn() : undefined;
   const own = (main.anatomy || {})[rel] || placedAt || swap;
-  if (added && !own) return false;
+  // (one the component draws only at other props than this one places it at, at any combination that draws it here: its own
+  // variant draws none of it there, so no prop passes it and it is this one's to add, as one it never draws; carbon's
+  // toggletip body, a link of the standalone type holding the inline type's text, report 338d5d93)
+  if (added && !own) {
+    const d = variantDefaults(c), drawn = [{}, ...(c.variants || []).map((v) => v.when).filter((w) => !pointerWords(c, w))].map((w) => expand(c, { ...d, ...w })).filter((A) => A[id] && A[host] && mainOf(A[host].component, A[host].key) === main);
+    return drawn.some((A) => !atProps(main, A[host].with)[rel]) ? 'part' : false;
+  }
   // (its layer named otherwise than the swap names it, a name no prop passes: a field only the web component's parts carry)
   if (swap && (part.e.name ?? partName(id)) !== swap.name) return 'field';
   // (a variant that adds the part draws a field it names only at that value: it passes this one only where it is ours)
