@@ -118,6 +118,16 @@ test('a red run is found after its fix is squashed or picked under another date,
     it.put('test-own.mjs', each([['one is itself', 'true']]));
     assert.deepEqual(left(), ['aaaaaaaa', 'bbbbbbbb'], 'and it falls when no test holds the case today');
     it.git('checkout', '-q', '--', 'test-own.mjs');
+    // (its fixtures come with it, one through another, onto code older than they are)
+    const read4 = each([['four halved is two', 'kit.half(four) === 2']]).replace('\n', "\nimport { four } from './fixtures/numbers.mjs';\n");
+    const own = add('its case, through a fixture', { 'test-own.mjs': read4, 'fixtures/numbers.mjs': "export { four } from './deeper.mjs';\n", 'fixtures/deeper.mjs': 'export const four = 4;\n' });
+    const through = go('--prove', two, '--report', 'bbbbbbbb', '--from', own, '--test', 'test-own.mjs', '--case', 'four halved is two');
+    assert.equal(through.status, 0, through.out);
+    // a record that names a later commit no one wrote proves nothing
+    const file = path.join(dir, fs.readdirSync(dir)[0]), good4 = fs.readFileSync(file, 'utf8');
+    fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(good4), from: { at: 1 } }));
+    assert.match(read(at).why.join('\n'), /names a later commit by a day no commit was written/);
+    fs.writeFileSync(file, good4);
   });
   test('--from refuses a commit that is not later, a report the fix does not settle or none named, a case green before, and one not passed at the fix', () => {
     const was = kept().length, from = (c, report, name) => go('--prove', two, ...(report ? ['--report', report] : []), '--from', c, '--test', 'test-own.mjs', '--case', name);

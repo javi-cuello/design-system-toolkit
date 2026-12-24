@@ -15,7 +15,7 @@
  * may be amended into the fix or follow it: a fix is known by its report and its author date. A squash, or a pick that sets
  * the date anew, leaves the record's date on no fix: it then stands for one, the first later fix of that report whose own
  * tests hold the case.
- * --from puts the later commit's one test on the code before the fix and at the fix, and reads that case alone: red, then
+ * --from puts the later commit's one test, with the fixtures it reads, on the code before the fix and at the fix, and reads that case alone: red, then
  * passed. A case that dies on something the old code has not (an export, a file) shows no behaviour and is refused, so it
  * asks through what the old code had. The record says which commit the case came from.
  * --reversed runs both sides of the later commit: the fix's case passed before it and is red at it, and its own case was red
@@ -31,6 +31,7 @@ import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { counting, countRoot, sayCount } from '../shared/count.mjs';
+import { importClosure } from '../shared/import-closure.mjs';
 import { readMain } from '../claude-hooks/reports.mjs';
 import { RECORD, allowed } from './step-times.mjs';
 
@@ -42,6 +43,7 @@ const TEST = new RegExp(JSON.parse(fs.readFileSync(path.join(ROOT, 'tools/claude
 const runMs = (test) => Math.max(10 * 60 * 1000, allowed(JSON.parse(fs.readFileSync(path.join(ROOT, RECORD), 'utf8')), `s_suite ${test}`) || 0);
 const git = (root, ...a) => execFileSync('git', ['-C', root, ...a], { encoding: 'utf8', maxBuffer: 1 << 28 });
 const idOf = (report, at) => `${report}@${at}`;
+const FIXTURE = /(^|\/)fixtures?\//;
 const today = (r) => (r.reversed ? r.reversed.case || '\0' : r.case); // the case a test must still hold: a reversed fix's is the one that turned it round
 
 export function read(root) {
@@ -58,11 +60,12 @@ export function read(root) {
     const c = commits.filter((x) => x.tests && !x.prose && x.ids.includes(r.report) && x.authored >= r.at && !records.has(idOf(r.report, x.authored))).sort((a, b) => a.authored - b.authored).find((x) => holdsCase(x, r.case));
     if (c) records.set(idOf(r.report, c.authored), r);
   }
+  const days = new Set(records.size ? git(root, 'log', '--format=%at').split('\n') : []), unknown = (r) => [r.from, r.reversed].some((x) => x && !days.has(String(x.at)));
   const tested = new Set(commits.filter((c) => c.tests && !c.prose).flatMap((c) => c.ids)), items = new Map(), why = [];
   for (const c of commits) for (const report of c.ids) {
     const id = idOf(report, c.authored), r = records.get(id);
     const lack = c.prose || (!c.tests && tested.has(report)) ? '' : !c.tests ? 'changes code and no test' : !r ? 'no red run on record'
-      : !(r.test && r.case && /^20\d\d-\d\d-\d\d$/.test(r.red)) ? 'its record names no test, case or day' : !tests.some((t) => t.includes(today(r))) ? `no test holds its case any more: "${today(r)}"` : '';
+      : !(r.test && r.case && /^20\d\d-\d\d-\d\d$/.test(r.red)) ? 'its record names no test, case or day' : unknown(r) ? 'its record names a later commit by a day no commit was written' : !tests.some((t) => t.includes(today(r))) ? `no test holds its case any more: "${today(r)}"` : '';
     if (items.has(id)) continue; // (one commit picked twice into this history)
     items.set(id, { file: OWN, id, bad: lack ? 1 : 0 });
     if (lack) why.push(`${id} (${c.sha}): ${lack}`);
@@ -76,9 +79,15 @@ function saidOf(out, name) {
   const lines = out.split('\n').filter((l) => l.includes(name));
   return lines.some((l) => !/^\s*(ok\b|✔|PASS\b)/.test(l)) ? 'red' : lines.some((l) => /^\s*(ok|✔|PASS)[\s:]/.test(l)) ? 'green' : '';
 }
-/* What the old code has not, named: a missing name, never a behaviour. A file or a property not there can be the fault itself, so those are not refused. */
+/* What the old code has not, named: a missing name, never a behaviour. A file or a property not there can be the fault itself, so those are not refused.
+   (a name nothing declares can be the fault too, `x is not defined` thrown by the old code itself: refused with the rest, as a run cannot tell whose name it is, and that fix then needs a case that asks what the reader of it got) */
 const LACKS = /is not a function|is not defined|is not a constructor|does not provide an export named|ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND|ERR_PACKAGE_PATH_NOT_EXPORTED/;
 const tail = (out) => out.trim().split('\n').slice(-12).join('\n');
+/* A test at a commit and the fixtures it reads there, straight or through another: what a test stands on, never the code it judges. */
+const withFixtures = (root, sha, test) => {
+  const at = new Set(git(root, 'ls-tree', '-r', '--name-only', sha).split('\n')), name = (f) => path.relative(root, f), ours = (f) => at.has(name(f)) && (name(f) === test || FIXTURE.test(name(f)));
+  return importClosure([path.join(root, test)], new Set(), { exists: ours, isFile: ours, read: (f) => git(root, 'show', `${sha}:${name(f)}`) }).map(name);
+};
 const holds = (root, sha, test, name) => name.trim() && git(root, 'ls-tree', '--name-only', sha, '--', test).trim() === test && git(root, 'show', `${sha}:${test}`).includes(name);
 
 /* A copy of the repository to run one test in: run(code, tests, files) → { status, out }, the code at one commit and the
@@ -111,18 +120,19 @@ function prove(root, commit, { test, name, report, from, reversed, own }) {
   const ids = report ? [report] : fix.ids, day = () => new Date().toISOString().slice(0, 10);
   const later = (c) => { const l = shaOf(c); if (l === sha || spawnSync('git', ['-C', root, 'merge-base', '--is-ancestor', sha, l]).status !== 0) throw new Error(`${c} is not later than ${commit}`); return l; };
   const cameFrom = (l) => ({ at: Number(git(root, 'log', '-1', '--format=%at', l)) }); // its day of writing, which a rebase or an amend keeps, never its sha
-  const changedBy = (c) => git(root, 'diff', '--name-only', '--no-renames', '--diff-filter=d', `${c}^`, c).split('\n').filter((f) => TEST.test(f) || /(^|\/)fixtures?\//.test(f));
+  const changedBy = (c) => git(root, 'diff', '--name-only', '--no-renames', '--diff-filter=d', `${c}^`, c).split('\n').filter((f) => TEST.test(f) || FIXTURE.test(f));
   if (from) {
     if (!report) throw new Error(`--from proves one report: name it with --report (${fix.ids.join(', ')})`);
     const l = later(from);
     if (!TEST.test(test) || !holds(root, l, test, name)) throw new Error(`${test} holds no case named "${name}" at ${from}`);
+    const files = withFixtures(root, l, test);
     inCopy(root, test, (run) => {
-      const before = run(`${sha}^`, l, [test]), was = saidOf(before.out, name);
+      const before = run(`${sha}^`, l, files), was = saidOf(before.out, name);
       if (was === 'green') throw new Error(`${test} passes "${name}" on the code before ${commit}: the case was never red`);
       if (was !== 'red') throw new Error(`${test} fails on the code before ${commit}, and not at "${name}":\n${tail(before.out)}`);
       const lack = before.out.split('\n').find((x) => LACKS.test(x));
       if (lack) throw new Error(`${test} dies on what the code before ${commit} has not, so it shows no behaviour: ${lack.trim()}`);
-      const after = run(sha, l, [test]);
+      const after = run(sha, l, files);
       if (saidOf(after.out, name) !== 'green') throw new Error(`${test} does not pass "${name}" at ${commit}:\n${tail(after.out)}`);
     });
     return [{ report, at: fix.authored, test, case: name, red: day(), from: cameFrom(l) }];

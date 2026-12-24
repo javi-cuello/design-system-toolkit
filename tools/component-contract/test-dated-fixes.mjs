@@ -1,6 +1,6 @@
 // node --test tools/component-contract/test-dated-fixes.mjs — the case of a fix whose own tests cannot show it red: each is
 // one report's, run by `red-first.mjs --prove <fix> --from` on the code before that fix, so it asks only through what that
-// code had, imports inside its own case, and stands apart: here one failing case never hides the next.
+// code had, its fixtures brought with it, imports inside its own case, and stands apart: here one failing case never hides the next.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

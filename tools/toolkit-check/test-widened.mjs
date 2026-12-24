@@ -78,12 +78,15 @@ test('a waiver given the date it lacked keeps its name, and two of one list and 
   assert.deepEqual(names(W({ date: undefined })), names(W()));
   const two = names(W(), W({ date: '2026-01-03', cells: ['b'] }));
   assert.equal(new Set(two).size, 2, two.join());
+  assert.equal(two[0], names(W())[0], 'a second one leaves the first its name');
 });
 test('what a waiver covers may shrink, and may not grow after its date', () => {
   assert.deepEqual(waived(['2026-01-02', W({ cells: ['a', 'b'] })], ['2026-02-02', W()]), [0]);
   assert.deepEqual(waived(['2026-01-02', W()], ['2026-02-02', W({ cells: ['a', 'b'] })]), [1]);
   assert.deepEqual(waived(['2026-01-02', W()], ['2026-02-02', W({ cells: ['a', 'b'], date: '2026-02-02' })]), [0]);
   assert.deepEqual(waived(['2026-01-01', W()], ['2026-01-02', W({ cells: ['a', 'b'] })]), [0], 'grown by its date');
+  assert.deepEqual(waived(['2026-01-02', W()], ['2026-02-02', W({ cells: ['a', 'b'], date: '2020-01-01' })]), [1], 'a date moved back as it grows');
+  assert.deepEqual(waived(['2026-01-02', W({ date: undefined })], ['2026-02-02', W({ cells: ['a', 'b'] })]), [1], 'a date given late, earlier than the growth');
 });
 test('the count says its items, and a tree with no number or no whole history fails', () => {
   const run = (root, ...a) => spawnSync(process.execPath, [SCRIPT, '--root', root, ...a], { encoding: 'utf8' });
