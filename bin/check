@@ -830,6 +830,7 @@ tools/component-contract/test-contract-rows.mjs                  -
 tools/component-contract/test-cloud-draw.mjs                     -
 tools/component-contract/test-contract.mjs                       -
 tools/component-contract/test-contract-facts.mjs                 -
+tools/component-contract/test-control-kinds.mjs                  -
 tools/component-contract/test-count-same-output.mjs              -
 tools/component-contract/test-coverage.mjs                       chrome
 tools/component-contract/test-dated-fixes.mjs                    -
@@ -852,6 +853,8 @@ tools/component-contract/test-integrate-read.mjs                 -
 tools/component-contract/test-keep-keys.mjs                      -
 tools/component-contract/test-lend.mjs                           -
 tools/component-contract/test-looks.mjs                          -
+tools/component-contract/test-markup-kinds-controls.mjs          chrome
+tools/component-contract/test-markup-kinds-display.mjs           chrome
 tools/component-contract/test-measure.mjs                        -
 tools/component-contract/test-mutate.mjs                         -
 tools/component-contract/test-offline-figma.mjs                  -

@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.169] - 2026-12-24
+### Fixed
+- A context document's Component kinds table is read with its Layers column, Part `none`, a state `on` a layer and a `|` in a set's name, as the full audit reads it. Synced with figma-components-audit 2.75.3.
+
 ## [0.25.168] - 2026-12-25
 ### Fixed
 - A component whose settings name its own state axis is read by it, as the full audit reads it

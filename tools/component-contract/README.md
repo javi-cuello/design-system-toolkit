@@ -118,7 +118,7 @@ It reads a project's stored specs and, for the code commands, its rendered code,
 | `rules-paint.mjs` | paints |
 | `css.mjs` | turns a contract part into CSS declarations |
 | `to-code.mjs` | writes each component's stylesheet |
-| `to-markup.mjs` | writes each component's markup, mapping and stories |
+| `to-markup.mjs`, `control-kinds.mjs` | writes each component's markup, mapping and stories, by stated kind |
 | `line-box.mjs` | writes Figma's Auto line height as px |
 | `site.mjs` | renders a library with no project code |
 | `static-gates.mjs` | judges a generated component with no browser |

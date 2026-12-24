@@ -463,6 +463,23 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
   ok('accessibility: (planted) without the none rule a static Chip gets filter-chip lines again',
     said(noNone.sections(subject('4:1', 'Chip', [{ name: 'Label', type: 'TEXT' }]), { ...settings, kinds: { Chip: none } })).some((g) => g.includes('KB gap, no page for kind `none`')));
 
+  // a set whose root is only a box (Part `none`), read through the table: the section is of the layer its Layers name, a
+  // state goes to the layer its entry names, one value may set a state on two, and nothing is said of the root
+  const boxDoc = (part, layers, states, name = '') => S.componentKinds(['## Component kinds', '', '| Set | Kind | Part | Name | States | Layers |', '|---|---|---|---|---|---|', `| Hint \\| Help | tooltip | ${part} | ${name} | ${states} | ${layers} |`].join('\n'));
+  const hint = (...row) => S.sections(subject('5:1', 'Hint | Help', [{ name: 'Open', type: 'BOOLEAN' }, { name: 'Text', type: 'TEXT' }]), { ...settings, kinds: boxDoc(...row) });
+  const box = hint('none', 'Tip → tooltip; Trigger → trigger', '`Open=True` → `aria-expanded` on Trigger; `Open=True` → `aria-hidden=false` on Tip');
+  ok('accessibility: Part `none` describes the layer the Layers name that takes a key, never the kind\'s own part, and says which',
+    box.accessibility.some((l) => l.startsWith('Element: `button`, on the `Trigger` layer (source:')) && box.accessibility.some((l) => l.startsWith('Name: its content, `aria-labelledby` or `aria-label`, on the `Trigger` layer')) && !said(box).some((g) => g.startsWith('accessibility')));
+  ok('accessibility: a state `on` a layer is said on it, and each of one value\'s two entries is said',
+    box.accessibility.some((l) => l.includes('`Open`=`true` → `aria-expanded="true"` on the `Trigger` layer; `Open`=`true` → `aria-hidden="false"` on the `Tip` layer')));
+  const inner = hint('tooltip', 'Trigger → trigger', '`Open=True` → `aria-expanded` on Trigger');
+  ok('accessibility: a state on a layer is said where the set itself takes no focus, with no focus line of its own',
+    inner.accessibility.some((l) => l.startsWith('States: `Open`=`true` → `aria-expanded="true"` on the `Trigger` layer')) && !inner.accessibility.some((l) => /^(Focus|Keyboard):/.test(l)));
+  const bare = hint('none', '', ''), rooted = hint('none', 'Trigger → trigger; Tip → tip box', '`Open=True` → `aria-expanded`', 'Text');
+  ok('accessibility: Part `none` with no Layers writes no line and asks for them', !bare.accessibility.length && said(bare).some((g) => g.includes('its Layers name no layer that is one')));
+  ok('accessibility: a Name or a state left on a root that is no part, and a part the page has not, are gaps',
+    ['nothing there takes a name', 'name the layer that takes it, `aria-expanded on <layer>`', 'the part `tip box`'].every((w) => said(rooted).some((g) => g.includes(w))) && !rooted.accessibility.some((l) => l.startsWith('States:')));
+
   // sources are named as a reader outside the toolkit knows them, never `KB` (the maintainer, 2026-12-08)
   const blk = (...u) => ({ sources: u.map((x) => 'https://' + x) });
   const AP = 'www.w3.org/WAI/ARIA/apg/patterns/', AAM = 'www.w3.org/TR/html-aam-1.0/';
@@ -545,7 +562,7 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
   const unmapped = S.sections(subject('2:1', 'Icon button', iconProps), { ...settings, kinds: { 'Icon button': { kind: 'button', part: null, name: null, states: [] } } });
   ok('accessibility: (negative) unmapped, a state name the KB\'s kind does not take is a gap naming what it takes, never a guess',
     !unmapped.accessibility.some((l) => l.includes('Selected')) && said(unmapped).some((g) => /which state `Selected`=`True` is: the KB's button takes .*`aria-pressed`/.test(g)));
-  const noMap = await plantedSections('if (entry) {', 'if (false) {');
+  const noMap = await plantedSections('for (const entry of entries) {', 'for (const entry of []) {');
   ok('accessibility: (planted) without the table\'s mapping the Selected state is lost',
     !noMap.sections(subject('2:1', 'Icon button', iconProps), { ...settings, kinds }).accessibility.some((l) => l.includes('aria-pressed')));
   const toggle = S.sections(subject('2:2', 'Toggle', [{ name: 'Label', type: 'TEXT' }, { name: 'Hint', type: 'TEXT' }]), { ...settings, kinds });

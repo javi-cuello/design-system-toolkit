@@ -1,4 +1,6 @@
-# Eval cases — figma-component-descriptions (v1.29.1)
+# Eval cases — figma-component-descriptions (v1.31.0)
+
+**Walked: 2026-12-24 for 1.31.0** — D35 added: `node tests/test-engines.mjs`, its first assertion red on 1.30.0's sections.mjs. No other case has a row with Part `none`, `on` or Layers. Not run on a live file.
 
 **Walked: 2026-12-23 for 1.29.1** — D33 added: `node tests/test-engines.mjs` 116/116, its first three assertions red on 1.29.0's composition.js; D3 and D16 re-read and hold. Not run on a live file.
 
@@ -394,3 +396,9 @@ Runs: node tests/test-engines.mjs — "composition: the subject's own layers a b
 Runs: node tests/test-engines.mjs — "composition: a boolean no part can name in full gives the layers it is on, two icons and a broken instance included", "composition: (negative) a frame that holds nothing but a part the boolean already names is not named again"
 Runs: node tests/test-sections.mjs — "sections: a composition saved before layers were read says to read it again, never that no layer carries the boolean", "sections: a composition saved before layers were read names the part a boolean shows, and still asks for the layers", "sections: a boolean on a part and on a layer names both", "sections: a part whose variants are too many to name in a line gives their count, and the names are a gap"
 Runs: node tests/test-verify.mjs — "D34: a layer one member of a virtual set has is known in its siblings, and in no other component", "D34: a sibling with a text of its own cites its own layers only, and a layer that cannot be read is said beside the name"
+
+## D35 · A set whose root is only a box is described by its layer — *executed* 2026-12-24
+Fixture: `Hint | Help`, read from a real table with the pipe escaped: Kind tooltip, Part `none`, Layers `Tip → tooltip; Trigger → trigger`, and `Open=True` mapped twice, `on Trigger` and `on Tip`. Then Part `tooltip` with the same state; Part `none` with no Layers; Part `none` with a Name, a state on no layer and a part the page lacks.
+Assert: the lines are the trigger's and name its layer; both states are said, each on its layer; the tooltip gives the state and no focus line; the last two give gaps, and no line for what is not known.
+Negative: the page's own part taken for the root, or a state said with its layer dropped.
+Runs: node tests/test-engines.mjs — "accessibility: Part `none` describes the layer the Layers name that takes a key, never the kind's own part, and says which", "accessibility: Part `none` with no Layers writes no line and asks for them"

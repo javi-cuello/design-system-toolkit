@@ -344,7 +344,7 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
   const KB=(file&&file.kb&&typeof file.kb==="object")?file.kb:{};
   const hasKind=k=>!!k&&Object.prototype.hasOwnProperty.call(KB,k)&&Array.isArray(KB[k].parts);
   // the kind a component is: its row in the project's Component kinds (TOK.componentKinds), else the page its name names
-  // as a slug, as figma-component-descriptions gives it. tools/shared/kb-facts.mjs slugOf, kindRow and kindOf, copies
+  // as a slug, as figma-component-descriptions gives it. tools/shared/kb-facts.mjs slugOf, kindRow, kindOf and kindPart, copies
   // because Figma imports nothing, held to them character for character by tests/test-audit.mjs
   const slugOf = (name) => String(name || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   function kindRow(name, kinds) {
@@ -358,6 +358,17 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
     if (row && row.kind) return Object.prototype.hasOwnProperty.call(blocks, row.kind) ? row.kind : null;
     const slug = slugOf(name);
     return Object.prototype.hasOwnProperty.call(blocks, slug) ? slug : null;
+  }
+  function kindPart(row, parts, kind) {
+    const named = (n) => parts.find((p) => p.part === n);
+    const keyed = (p) => (p.keys || []).length > 0 || (p.pseudo || []).includes(':focus-visible');
+    if (row && row.part === 'none') {
+      const placed = (row.layers || []).filter((l) => named(l.part));
+      const at = placed.find((l) => keyed(named(l.part))) || placed[0];
+      return at ? { part: named(at.part), layer: at.layer } : null;
+    }
+    const part = (row && row.part && named(row.part)) || named(kind) || parts.find(keyed) || parts[0];
+    return part ? { part, layer: null } : null;
   }
   // The description's Accessibility section (figma-component-descriptions writes it): its keyed lines, and the KB kind
   // and part its sources name (`(source: KB checkbox › checkbox; WCAG 4.1.2)`)
@@ -1047,11 +1058,9 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
       const sec=a11ySection(set.descriptionMarkdown||set.description||"");
       if(sec&&kindOfSet){
         // the part: the project's Component kinds row's, else the one an older description's `KB kind › part` source names
-        const rowPart=((TOK.componentKinds&&typeof TOK.componentKinds==="object"?kindRow(set.name,TOK.componentKinds):null)||{}).part||sec.part;
-        // else the part the descriptions take, as sections.mjs does: the kind's own, else its first keyed one, else its first
-        const kp=KB[kindOfSet].parts, keyed=p=>(p.keys||[]).length>0||(p.pseudo||[]).includes(":focus-visible");
-        const part=(rowPart&&kp.find(p=>p.part===rowPart))||kp.find(p=>p.part===kindOfSet)||kp.find(keyed)||kp[0]||null;
-        const parts=part?[part]:KB[kindOfSet].parts;
+        const row=TOK.componentKinds&&typeof TOK.componentKinds==="object"?kindRow(set.name,TOK.componentKinds):null;
+        // else the part the descriptions take (kindPart); a root that is no part (Part `none`) is judged on its layer's, or on none
+        const at=kindPart(row&&row.part?row:{part:sec.part},KB[kindOfSet].parts,kindOfSet), parts=at?[at.part]:[];
         const want=new Set(); for(const p of parts){ for(const x of p.pseudo||[]) if(PSEUDO_STATE[x]) want.add(PSEUDO_STATE[x]); for(const x of p.aria||[]){ const s=String(x).split("=")[0]; if(ARIA_STATE.test(s)) want.add(s.slice(5)); } }
         const drawn=new Set(); for(const [k,d] of Object.entries(defs)){ const nm=k.split("#")[0].toLowerCase(); drawn.add(nm); for(const o of d.variantOptions||[]) drawn.add(String(o).toLowerCase()); }
         const states=(sec.lines.States||"").toLowerCase();

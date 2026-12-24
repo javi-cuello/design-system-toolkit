@@ -53,14 +53,13 @@ export function closuresOf(library) {
   };
 }
 
-/* The hash of the code a module runs through, and of the files it reads by a path importClosure does not follow: each data
-   file a module of it names from its own folder (`new URL('./x.json', import.meta.url)`: HTML's content index, WAI-ARIA's
-   words), found in its text, and the house naming preferences HOUSE is built from (projects.cjs); null where a file of it cannot be read: then nothing is kept or taken. */
+/* The hash of the code a module runs through and the data files it names (importClosure), and of the house naming
+   preferences HOUSE is built from (projects.cjs), read by a path it does not follow; null where a file of it cannot be read:
+   then nothing is kept or taken. */
 export function generatorOf(file) { try {
-  const h = createHash('sha1');
-  const take = (f, body) => h.update(path.relative(path.dirname(file), f)).update('\0').update(body).update('\0'), code = importClosure([file]), data = new Set([path.join(path.dirname(file), '..', '..', 'standards', 'naming-preferences.json')]);
-  for (const f of code) { const body = fs.readFileSync(f); take(f, body); for (const m of String(body).matchAll(/new URL\((['"])(\.{1,2}\/[^'"]+\.json)\1, import\.meta\.url\)/g)) data.add(path.resolve(path.dirname(f), m[2])); }
-  for (const f of [...data].filter((x) => !code.includes(x)).sort()) try { take(f, fs.readFileSync(f)); } catch { /* none */ }
+  const h = createHash('sha1'), take = (f) => h.update(path.relative(path.dirname(file), f)).update('\0').update(fs.readFileSync(f)).update('\0');
+  for (const f of importClosure([file])) take(f);
+  try { take(path.join(path.dirname(file), '..', '..', 'standards', 'naming-preferences.json')); } catch { /* none */ }
   return h.digest('hex');
 } catch { return null; } }
 // (taken as the module loads, as site.mjs's GENERATOR is, and for its reason)

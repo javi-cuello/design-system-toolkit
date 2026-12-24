@@ -1,6 +1,6 @@
 # Eval cases — figma-context-capture (v3.7.0)
 
-**Walked: 2026-12-24 for 3.7.0** — C28 added; C24 re-read and holds, its rows being a set whose root is the control; the table is read in `tools/shared/test-kb-facts.mjs`.
+**Walked: 2026-12-24 for 3.7.0** — C29 added; C24 re-read and holds, its rows being a set whose root is the control; the table is read in `tools/shared/test-kb-facts.mjs`.
 
 **Walked: 2026-12-23 for 3.6.0** — C16 changed: the registry's libraries stand in one order whatever the machine's locale; `node tests/test-passes.mjs` passes, the new assertion seen red first.
 

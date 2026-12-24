@@ -21,6 +21,11 @@
  *   slugOf(name), kindOf(name, blocks, kinds) → the kind a component is: its Component kinds row's,
  *                          where it has one (the project outranks a name), else the page its name names
  *                          as a slug (`Text input` → text-input), or null (tools/parity, the descriptions skill)
+ *   kindPart(row, parts, kind) → { part, layer }: the one part of its kind a set is described and audited as: its row's
+ *                          Part, else the kind's own, else the first with a key or a focus style, else the first; `layer`
+ *                          null. Part `none`: the first part with a key or a focus style its Layers name, else the first
+ *                          they name, and its `layer`; null where they name none. The markup takes no such fallback
+ *                          (component-contract/control-kinds.mjs)
  *   implicitRole(selector) → the role HTML-AAM gives a kb-facts `element` (aria-query's elementRoles), or null
  *   variants(part)       → [{ when, …part }] each of a part's `or` forms merged over it ([] for none)
  *
@@ -158,7 +163,7 @@ export function componentBlocks(root) {
 
 /* The kind a component is: its row in the project's Component kinds, where it has one (a row naming a kind the knowledge
    base has no page for is null: a KB gap, never the name's guess), else the page its name names, as a slug
-   (`Text input` → text-input). The scanner (skills/figma-components-audit/scanner/audit.js) runs these three in Figma,
+   (`Text input` → text-input). The scanner (skills/figma-components-audit/scanner/audit.js) runs these three and kindPart in Figma,
    which imports nothing, as copies held to them character for character by its tests/test-audit.mjs: keep them to
    what Figma's sandbox runs (hasOwnProperty, not Object.hasOwn). */
 export const slugOf = (name) => String(name || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -175,6 +180,20 @@ export function kindOf(name, blocks, kinds = null) {
   return Object.prototype.hasOwnProperty.call(blocks, slug) ? slug : null;
 }
 
+export function kindPart(row, parts, kind) {
+  const named = (n) => parts.find((p) => p.part === n);
+  const keyed = (p) => (p.keys || []).length > 0 || (p.pseudo || []).includes(':focus-visible');
+  if (row && row.part === 'none') {
+    const placed = (row.layers || []).filter((l) => named(l.part));
+    const at = placed.find((l) => keyed(named(l.part))) || placed[0];
+    return at ? { part: named(at.part), layer: at.layer } : null;
+  }
+  const part = (row && row.part && named(row.part)) || named(kind) || parts.find(keyed) || parts[0];
+  return part ? { part, layer: null } : null;
+}
+/* One row of a table split into its cells, as every table of the document is (projects.cjs cells): a `|` in a set's own
+   name, in backticks or escaped, is text. Audit lite's copy of componentKinds runs beside its own copy of `cells`. */
+const splitRow = (line) => createRequire(import.meta.url)('../snapshot/projects.cjs').cells(line);
 /* `Prop=Value → attr` entries, `;`-separated, as a Component kinds States cell writes them (backticks gone); `… → attr on
    <layer>` where a layer inside takes it, never the set's own root. */
 export function statesOf(cell) {
@@ -201,14 +220,12 @@ export function layersOf(cell) {
 export function componentKinds(markdown) {
   const lines = String(markdown || '').replace(/\r\n?/g, '\n').split('\n');
   const out = {};
-  // (a row split as every table of the document is, projects.cjs cells: a `|` in a set's own name, in backticks or escaped, is text)
-  const { cells: split } = createRequire(import.meta.url)('../snapshot/projects.cjs');
   lines.forEach((l, at) => {
     if (!/^#{2,6}\s+Component kinds\s*$/i.test(l)) return;
     let i = at + 1;
     while (i < lines.length && !lines[i].trim().startsWith('|')) { if (/^#{1,6}\s/.test(lines[i])) return; i++; }
     if (i >= lines.length) return;
-    const cells = (x) => split(x).map((c) => c.trim().replace(/`/g, '').replace(/\\([\\|])/g, '$1'));
+    const cells = (x) => splitRow(x).map((c) => c.trim().replace(/`/g, '').replace(/\\([\\|])/g, '$1'));
     const head = cells(lines[i]).map((h) => h.toLowerCase());
     if (!head.includes('set') || !head.includes('kind')) throw new Error('Component kinds: the table needs a Set and a Kind column, it has ' + head.join(', '));
     for (let j = i + 2; j < lines.length && lines[j].trim().startsWith('|'); j++) {

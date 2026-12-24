@@ -122,18 +122,20 @@ Accessibility reads the KB's component pages, `knowledge/ui/components/`, throug
 ```markdown
 ## Component kinds
 
-| Set | Kind | Part | Name | States |
-|---|---|---|---|---|
-| Icon button | button | | | `Selected`=`True` → `aria-pressed` |
-| Toggle | switch | | Label | |
+| Set | Kind | Part | Name | States | Layers |
+|---|---|---|---|---|---|
+| Icon button | button | | | `Selected`=`True` → `aria-pressed` | |
+| Toggle | switch | | Label | | |
+| Hint | tooltip | none | | `Open`=`True` → `aria-expanded` on Trigger | Trigger → trigger |
 ```
 
 | Column | Holds |
 |---|---|
 | Set, Kind | Required: the set's name and its KB page |
-| Part | Which of the kind's parts the set is, where the page has several |
+| Part | Which of the kind's parts the set is, where the page has several. With `none`, the root is only a box. The section then describes the layer that Layers names |
 | Name | The text property that names it, where it has several |
-| States | `Prop=Value → attribute` entries separated by `;`; a false value names its own (`aria-pressed=false`) |
+| States | `Prop=Value → attribute` entries separated by `;`; a false value names its own (`aria-pressed=false`). A final `on <layer>` gives the state to that layer |
+| Layers | Which part each layer inside is, as `layer → part` entries separated by `;` |
 
 Every value other than the rest and off ones maps to a state, a pointer state or a gap. The output's `kind` says which page each subject took.
 

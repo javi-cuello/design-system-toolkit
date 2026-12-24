@@ -45,10 +45,10 @@ ok('the fixture reads clean in the full audit', !full.errors.length, full.errors
 ok('the settings equal the full audit\'s for the same file', JSON.stringify(run.tokens) === JSON.stringify(full.libraries.KEY123.tokens), JSON.stringify(run.tokens));
 { // the project's a11yTarget and Component kinds reach the plugin's settings as the full audit's
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lite-kinds-')), doc = path.join(dir, 'design-system-context.md');
-  const md = MD.replace(/```json audit-settings\n\{/, '```json audit-settings\n{ "a11yTarget": "WCAG 2.2 AAA",') + '\n## Component kinds\n\n| Set | Kind |\n| --- | --- |\n| Toggle | Checkbox |\n';
+  const md = MD.replace(/```json audit-settings\n\{/, '```json audit-settings\n{ "a11yTarget": "WCAG 2.2 AAA",') + '\n## Component kinds\n\n| Set | Kind | Part | States | Layers |\n| --- | --- | --- | --- | --- |\n| Toggle | Checkbox | | | |\n| Hint \\| Help | tooltip | none | Open=True → aria-expanded on Trigger | Trigger → trigger |\n';
   fs.writeFileSync(doc, md);
   try { const t = settingsFor(md, 'KEY123').tokens, f = projects.auditContext(doc).libraries.KEY123.tokens;
-    ok("a context document's a11yTarget and Component kinds reach the plugin's settings, equal to the full audit's", t.a11yLevel === 'AAA' && t.componentKinds && t.componentKinds.Toggle.kind === 'checkbox' && JSON.stringify(t) === JSON.stringify(f), JSON.stringify([t.a11yLevel, t.componentKinds])); }
+    ok("a context document's a11yTarget and Component kinds reach the plugin's settings, equal to the full audit's", t.a11yLevel === 'AAA' && t.componentKinds && t.componentKinds.Toggle.kind === 'checkbox' && t.componentKinds['Hint | Help'].part === 'none' && t.componentKinds['Hint | Help'].states[0].on === 'Trigger' && t.componentKinds['Hint | Help'].layers.length === 1 && JSON.stringify(t) === JSON.stringify(f), JSON.stringify([t.a11yLevel, t.componentKinds])); }
   finally { fs.rmSync(dir, { recursive: true, force: true }); } }
 ok('the option orders equal the full audit\'s', JSON.stringify(run.scales) === JSON.stringify(full.libraries.KEY123.optionOrder));
 ok('the rulings equal the full audit\'s, the struck row left out', JSON.stringify(run.rulings) === JSON.stringify(full.rulings) && run.rulings.length === 2);

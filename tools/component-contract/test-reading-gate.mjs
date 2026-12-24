@@ -278,6 +278,8 @@ export const counts = () => ({});
   // (two copies of one project, each routing to the folder it was made into, as trial.cjs copy writes them)
   const copies = ['one', 'two'].map((k) => { const d = path.join(R, 'copies', k); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'context.md'), `"repo": "${d}/p"\n`); return d; });
   ok('two copies of one project, each naming its own folder, give the same inputs: the base\'s counts are found again', inputsOf(copies[0]) === inputsOf(copies[1]));
+  // (each data file that code names from its own folder: a listed set missed ax.mjs's exceptions and HTML's content index)
+  ok('the self legs\' code holds the data files it opens by path', ['tools/parity/aria-exceptions.json', 'tools/component-contract/html-content.json', 'tools/shared/kb-facts-vocab.json'].every((f) => codeFiles(HERE, READER).some((p) => p.endsWith('/' + f))));
   ok('the self legs\' code holds the reader and the measure, not the Figma gate\'s own module', codeFiles(HERE, READER).some((p) => p.endsWith('/from-code.mjs')) && codeFiles(HERE, READER).some((p) => p.endsWith('/to-markup.mjs')) && !codeFiles(HERE, READER).some((p) => p.endsWith('/offline-figma.mjs')));
 }
 

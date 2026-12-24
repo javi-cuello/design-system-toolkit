@@ -105,7 +105,8 @@ const readers = [
   'const housePreferences = () => LITE.naming;',
   ...['fenced', 'cells', 'walkRulings', 'rulingKey', 'rulingsOf', 'a11yLevelOf', 'sourceIn', 'flatSettings'].map((n) => own(n, projects[n])),
   // the Component kinds table's one reader (tools/shared/kb-facts.mjs), so the scan gives a set the kind the full audit does
-  ...['slugOf', 'statesOf', 'componentKinds'].map((n) => own(n, kbFacts[n])),
+  ...['slugOf', 'statesOf', 'layersOf', 'componentKinds'].map((n) => own(n, kbFacts[n])),
+  'const splitRow = cells;',
 ].join('\n');
 // The judge's conventions and rulings lines, as the dashboard derives them.
 const judgeRules = read('tools/figma-audit/judge-rules.mjs').replace(/^export /gm, '');

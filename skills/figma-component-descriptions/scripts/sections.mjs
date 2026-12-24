@@ -52,7 +52,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { variantValues } from '../../../tools/shared/names.js';
-import { componentBlocks, componentKinds, implicitRole, kindOf, kindRow, VOCAB, wcagCriteria } from '../../../tools/shared/kb-facts.mjs';
+import { componentBlocks, componentKinds, implicitRole, kindOf, kindPart, kindRow, VOCAB, wcagCriteria } from '../../../tools/shared/kb-facts.mjs';
 
 export const GENERATED_BY = 'skills/figma-component-descriptions/scripts/sections.mjs';
 const HEADINGS = { 'en-GB': 'Behaviour', 'en-US': 'Behavior' };
@@ -218,13 +218,20 @@ function accessibility(subject, props, { stateAxis, disabledAxis, restState, poi
   }
   const block = blocks[kind];
   const keyed = (p) => p.keys.length > 0 || p.pseudo.includes(':focus-visible');
-  const part = (row && row.part && block.parts.find((p) => p.part === row.part)) || block.parts.find((p) => p.part === kind) || block.parts.find(keyed) || block.parts[0];
-  if (row && row.part && part.part !== row.part) gap(row.part, 'accessibility', 'the KB\'s ' + kind + ' has no part `' + row.part + '` (it has ' + list(block.parts.map((p) => p.part)) + ')');
+  // (Part `none`: the set's root is only a box, so the section is of the layer the row's Layers name)
+  const boxed = !!row && row.part === 'none', at = kindPart(row, block.parts, kind);
+  for (const l of (row && row.layers) || []) if (!block.parts.some((p) => p.part === l.part)) gap(l.layer, 'accessibility', 'Component kinds gives the `' + l.layer + '` layer the part `' + l.part + '`, which the KB\'s ' + kind + ' has not (it has ' + list(block.parts.map((p) => p.part)) + ')');
+  if (!at) { gap(subject.name, 'accessibility', 'Component kinds says the set\'s root is no part of the ' + kind + ' (Part `none`), and its Layers name no layer that is one: add `<layer> → <part>`'); return { kind, lines: [] }; }
+  const { part, layer } = at;
+  if (row && row.part && !boxed && part.part !== row.part) gap(row.part, 'accessibility', 'the KB\'s ' + kind + ' has no part `' + row.part + '` (it has ' + list(block.parts.map((p) => p.part)) + ')');
   // neither the part recorded nor the kind's own: the one taken by rule is said
-  if (part.part !== ((row && row.part) || kind) && block.parts.length > 1) assist('part', kind + ' > ' + part.part);
+  if ((boxed ? row.layers.length > 1 : part.part !== ((row && row.part) || kind)) && block.parts.length > 1) assist('part', kind + ' > ' + part.part);
   // a part that takes no focus takes no keys, no focus line and no states
   const focusable = keyed(part);
-  if (!focusable && !hinted) return { kind, lines: [] };
+  // (a state the row gives a layer inside, `on <layer>`, is that layer's, whatever the part described takes)
+  const inside = (e) => !!e.on && e.on !== 'root';
+  const mapped = (row && row.states) || [];
+  if (!focusable && !hinted && !mapped.some(inside)) return { kind, lines: [] };
   const target = targetOf(a11yTarget, assist);
   const kb = sourcesOf(block, kind);
   const src = (key, extra = []) => ' (source: ' + [...kb, ...extra].concat(key ? cite(key, target).map((c) => 'WCAG ' + c) : []).join('; ') + ')';
@@ -232,7 +239,7 @@ function accessibility(subject, props, { stateAxis, disabledAxis, restState, poi
 
   // the role only where the element does not already have it (HTML-AAM's implicit role, aria-query's elementRoles)
   const role = part.role && (!part.element || implicitRole(part.element) !== part.role) ? part.role : null;
-  lines.push('Element: ' + (part.element ? q(part.element) + (role ? ', role ' + q(role) : '') : 'role ' + q(part.role)) + src(null));
+  lines.push('Element: ' + (part.element ? q(part.element) + (role ? ', role ' + q(role) : '') : 'role ' + q(part.role)) + (boxed ? ', on the ' + q(layer) + ' layer' : '') + src(null, boxed ? [CONTEXT] : []));
 
   const texts = props.filter((p) => p.type === 'TEXT').map((p) => p.name);
   const via = part.name.find((n) => VISIBLE_NAME.includes(n));
@@ -242,7 +249,11 @@ function accessibility(subject, props, { stateAxis, disabledAxis, restState, poi
   // a label or legend drawn as a nested part in every variant (`_Label / Default`) is the visible name, ahead of the
   // set's own text properties (a field's Value and Helper text name nothing); one a boolean hides is not always there
   const own = via && via !== 'content' && parts.find((x) => x.inEvery && !(x.toggledBy || []).length && partNamed([x], via));
-  if (row && row.name) {
+  if (boxed) {
+    // (the set's own text properties may be any layer's, so the name is what the KB's part takes, on that layer)
+    if (row.name) gap(row.name, 'accessibility', 'Component kinds names `' + row.name + '` for the name, and its Part `none` says the set\'s root is no part: nothing there takes a name');
+    if (part.name.length) lines.push('Name: ' + list(part.name, 'or').replace(q('content'), 'its content') + ', on the ' + q(layer) + ' layer' + src('name'));
+  } else if (row && row.name) {
     const named = !texts.includes(row.name) && partNamed(parts, row.name);
     if (/^aria-label$/i.test(row.name)) lines.push('Name: an ' + q('aria-label') + ' set in code' + src('name', [CONTEXT]));
     else if (/^aria-labelledby$/i.test(row.name)) lines.push('Name: an ' + q('aria-labelledby') + ' pointing at the visible label, set in code' + src('name', [CONTEXT]));
@@ -258,7 +269,7 @@ function accessibility(subject, props, { stateAxis, disabledAxis, restState, poi
     else lines.push('Name: a ' + q(via) + ' outside the component' + src('name'));
   }
 
-  if (focusable) {
+  if (focusable || mapped.some(inside)) {
     // what the KB's part takes for a state: the native attribute where it has the pseudo-class, else the aria one
     const takes = (s) => (part.pseudo.includes(':' + s) ? s : (part.aria.find((a) => a.split('=')[0] === 'aria-' + s) || null));
     const takesList = () => (part.aria.length || part.pseudo.length ? list([...part.aria, ...part.pseudo], 'or') : 'none');
@@ -266,38 +277,40 @@ function accessibility(subject, props, { stateAxis, disabledAxis, restState, poi
     const pointer = (o) => (pointerStates ? pointerStates.includes(o) : part.pseudo.some((x) => x.slice(1).startsWith(o.toLowerCase())));
     const byAttr = new Map();   // one entry per attribute: every value that sets it, in the order met
     const add = (attr, said) => { const a = byAttr.get(attr) || byAttr.set(attr, []).get(attr); if (!a.includes(said)) a.push(said); };
-    const mapped = (row && row.states) || [];
     let fromRow = false;
     for (const e of mapped) if (!props.some((p) => p.name === e.prop)) gap(e.prop, 'accessibility', 'Component kinds maps `' + e.prop + '`, which is no prop of the set');
     for (const p of props.filter((p) => p.type === 'VARIANT' || p.type === 'BOOLEAN')) {
       const mine = mapped.filter((e) => e.prop === p.name);
-      const values = p.type === 'BOOLEAN' ? ['true'] : p.options;
+      const values = p.type === 'BOOLEAN' ? ['true', 'false'] : p.options;
       const s = p.name === disabledAxis ? 'disabled' : /^[a-z]+$/i.test(p.name) ? p.name.toLowerCase() : null;
+      if (!focusable && !mine.some(inside)) continue;
       const isState = p.name === stateAxis || mine.length || (s && (takes(s) || VOCAB.aria.includes('aria-' + s)));
       if (!isState) continue;
       for (const v of values) {
         // (a value the table names is said whatever it is; else the rest and off values are no state, and on the state
         // axis Disabled is the one attribute: any other option code supplies is a pointer state)
-        const exact = mine.find((e) => e.value === v);
-        if (!exact && (p.name === stateAxis ? v === restState || (!/^disabled$/i.test(v) && pointer(v)) : OFF.test(v))) continue;
+        const exact = mine.filter((e) => e.value === v || (p.type === 'BOOLEAN' && (v === 'true' ? ON : OFF).test(e.value || '')));
+        if (!exact.length && (p.name === stateAxis ? v === restState || (!/^disabled$/i.test(v) && pointer(v)) : OFF.test(v))) continue;
         const said = q(p.name) + '=' + q(v);
-        const entry = exact || mine.find((e) => e.value === null);
-        if (entry) {
+        // (every entry of the value: one value may set a state on several layers; a boolean's is written `True` or `true`)
+        const entries = exact.length ? exact : mine.filter((e) => e.value === null);
+        for (const entry of entries) {
           const attr = attrOf(entry.attr, entry.value === null ? (p.type === 'BOOLEAN' ? true : v) : entry.value);
-          if (attr) { fromRow = true; add(attr, said); } else gap(p.name + '=' + v, 'accessibility', 'Component kinds maps ' + said + ' to a bare `' + entry.attr + '`, which says its true state: write `' + entry.attr + '=<value>`');
-          continue;
+          if (boxed && !inside(entry)) gap(p.name + '=' + v, 'accessibility', 'Component kinds maps ' + said + ' to `' + entry.attr + '` on the set\'s root, which its Part `none` says is no part: name the layer that takes it, `' + entry.attr + ' on <layer>`');
+          else if (attr) { fromRow = true; add(q(attr) + (inside(entry) ? ' on the ' + q(entry.on) + ' layer' : ''), said); } else gap(p.name + '=' + v, 'accessibility', 'Component kinds maps ' + said + ' to a bare `' + entry.attr + '`, which says its true state: write `' + entry.attr + '=<value>`');
         }
+        if (entries.length || !focusable) continue;
         // the state the value names: the prop's own for a true-ish value, else the value's (Indeterminate, Disabled)
         const st = p.name !== stateAxis && (p.type === 'BOOLEAN' || ON.test(v)) ? s : /^[a-z]+$/i.test(v) ? v.toLowerCase() : null;
         const attr = st && (p.name !== stateAxis || st === 'disabled') ? takes(st) : null;
-        if (attr) add(attrOf(attr, true), said);
+        if (attr) add(q(attrOf(attr, true)) + (boxed ? ' on the ' + q(layer) + ' layer' : ''), said);
         else gap(p.name + '=' + v, 'accessibility', 'which state ' + said + ' is: the KB\'s ' + kind + ' takes ' + takesList() + (p.name === stateAxis ? ', or a pointer state (pointerStates)' : '') + ' (a States entry in Component kinds)');
       }
     }
-    const states = [...byAttr].map(([attr, who]) => who.join(' or ') + ' → ' + q(attr));
+    const states = [...byAttr].map(([attr, who]) => who.join(' or ') + ' → ' + attr);
     if (states.length) lines.push('States: ' + states.join('; ') + src('states', fromRow ? [CONTEXT] : []));
-    if (part.keys.length && !(part.element && part.keys.every((k) => NATIVE_KEYS.includes(k)))) lines.push('Keyboard: ' + part.keys.map(q).join(', ') + src('keyboard'));
-    if (cite('focus', target).length) lines.push('Focus: a visible focus indicator (source: ' + cite('focus', target).map((c) => 'WCAG ' + c).join('; ') + ')');
+    if (focusable && part.keys.length && !(part.element && part.keys.every((k) => NATIVE_KEYS.includes(k)))) lines.push('Keyboard: ' + part.keys.map(q).join(', ') + src('keyboard'));
+    if (focusable && cite('focus', target).length) lines.push('Focus: a visible focus indicator (source: ' + cite('focus', target).map((c) => 'WCAG ' + c).join('; ') + ')');
   }
   return { kind, lines };
 }

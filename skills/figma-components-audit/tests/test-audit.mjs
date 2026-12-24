@@ -669,6 +669,12 @@ expect("a layer that is the same in every variant still fires when some forget i
     keyed(await go(chipSet(null)), "Chip", /^accessibility\|section-state/), []);
   expect("and a row naming the tag input part is judged on that part",
     keyed(await go(chipSet({ Chip: { kind: "chip", part: "tag input", name: null, states: [] } })), "Chip", /^accessibility\|section-state/).length, 1);
+  // Part `none`: the root is only a box, so the part judged is the one its Layers name, never the kind's by its name
+  const boxed = (layers) => ({ Chip: { kind: "chip", part: "none", name: null, states: [], ...(layers && { layers }) } });
+  expect("a row whose Part is none is judged on the part its Layers name",
+    keyed(await go(chipSet(boxed([{ layer: "Box", part: "filter set" }, { layer: "Field", part: "tag input" }]))), "Chip", /^accessibility\|section-state/).length, 1);
+  KBC.chip.parts.push({ part: "chip", element: "input", aria: ["aria-invalid"], pseudo: [":focus-visible"], keys: ["Enter"] });
+  expect("…and on none where no Layers names one: the kind's own part is not taken for the root", [keyed(await go(chipSet(null)), "Chip", /^accessibility\|section-state/).length, keyed(await go(chipSet(boxed())), "Chip", /^accessibility\|section-state/).length], [1, 0]);
   // a Name line naming a nested part (figma-component-descriptions 1.27.0): raised only when the set no longer has it
   const field = (partName) => mini([aSet("Text input", [variant("State=Rest", partName ? [leaf("INSTANCE", "Label", { mainComponent: { name: partName, key: "k", parent: { type: "PAGE" } }, children: [] })] : [])],
     { State: { type: "VARIANT", variantOptions: ["Rest"] }, "Value#1:0": { type: "TEXT" } }, { description: "A field.\n\n## Accessibility\n- Element: `input` (source: KB checkbox)\n- Name: a `label` holding the `_Label / Default` part's text (source: KB checkbox; WCAG 4.1.2)" })],
@@ -716,12 +722,12 @@ expect("a layer that is the same in every variant still fires when some forget i
   expect("a Component kinds row gives a set its kind, as figma-component-descriptions does: Toggle as checkbox has its faint border raised, unnamed it has none",
     [keyed(await go(toggle({ Toggle: { kind: "checkbox", part: null, name: null, states: [] } })), "Toggle", /^accessibility\|non-text\|/).length, keyed(await go(toggle(null)), "Toggle", /^accessibility\|non-text\|/).length], [1, 0]);
 }
-// the kind rule is tools/shared/kb-facts.mjs slugOf, kindRow and kindOf, copied into the scanner (Figma imports nothing)
+// the kind rule is tools/shared/kb-facts.mjs slugOf, kindRow, kindOf and kindPart, copied into the scanner (Figma imports nothing)
 {
   const kb = readFileSync(join(here, "..", "..", "..", "tools", "shared", "kb-facts.mjs"), "utf8");
-  const owned = [kb.match(/^export (const slugOf = .*;)$/m), kb.match(/^export (function kindRow\([\s\S]*?^})$/m), kb.match(/^export (function kindOf\([\s\S]*?^})$/m)];
+  const owned = [kb.match(/^export (const slugOf = .*;)$/m), kb.match(/^export (function kindRow\([\s\S]*?^})$/m), kb.match(/^export (function kindOf\([\s\S]*?^})$/m), kb.match(/^export (function kindPart\([\s\S]*?^})$/m)];
   const flat = (x) => x.replace(/\s+/g, " ");
-  expect("the scanner's slugOf, kindRow and kindOf are kb-facts.mjs's, character for character", owned.map((m) => !!m && flat(src).includes(flat(m[1]))), [true, true, true]);
+  expect("the scanner's slugOf, kindRow, kindOf and kindPart are kb-facts.mjs's, character for character", owned.map((m) => !!m && flat(src).includes(flat(m[1]))), [true, true, true, true]);
 }
 // ---- figma-standard rule 33: a frame that holds layers uses auto layout --
 {
