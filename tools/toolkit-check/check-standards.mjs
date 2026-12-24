@@ -209,9 +209,9 @@ const RETIRED = retired.length ? new RegExp(retired.map((n) => "\\b" + either(n.
 // cannot fail this one; the heal skips them, since `dirty` lists untracked files one by one (-uall).
 const files = [...new Set(git(["ls-files"]).split("\n").concat(git(["ls-files", "--others", "--exclude-standard", "knowledge"]).split("\n")))].filter((f) => f && has(f)
   && /\.(md|mjs|cjs|js|sh|py|astro|html|json|ya?ml)$/.test(f)
-  // History is reference; a test quotes wrong forms on purpose; an audit record is tool output, rewritten on its next run;
+  // History is reference; a test quotes wrong forms on purpose, and a red run's record its cases' names; an audit record is tool output, rewritten on its next run;
   // research/ is dated essays outside the knowledge base, citing rules as they stood when written: never checked, never healed.
-  && !/(^|\/)CHANGELOG\.md$|^standards\/changelog\/|^research\/|(^|\/)test-[^/]+$|node_modules|\/snapshot\/|\/dist\/|package(-lock)?\.json$/.test(f));
+  && !/(^|\/)CHANGELOG\.md$|^standards\/changelog\/|^research\/|(^|\/)test-[^/]+$|\/red-cases\/|node_modules|\/snapshot\/|\/dist\/|package(-lock)?\.json$/.test(f));
 // The live part of a text: history sections, fenced examples and walk records are blanked line for line.
 const live = (f, text, fences = true) => {
   let t = fences && /\.md$/.test(f) ? unfence(text) : text;
