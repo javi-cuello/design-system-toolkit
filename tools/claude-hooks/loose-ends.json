@@ -156,14 +156,14 @@
         "works,? so (?:I|we|it|this|that)(?:'ll| will)? (?:leave|stays?|keep|is left)"
       ],
       "proper answer not done": [
-        "(?:proper|real|right|correct|true|root|actual|underlying|clean(?:er)?|better) (?:fix|solution|cause|problem|way|approach|repair) (?:is(?! (?:[\\w-]+ed|shown|known|said|written|given|found|told|named)\\b)|would|lies|sits|needs|belongs|remains|stays)",
-        "(?:(?:real|root|actual|underlying) (?:cause|bug|issue|problem|fault|race)|underlying)(?: [\\w-]+){0,6}? (?:is|are|stays?|remains?) (?:still|left|untouched|elsewhere|there|unfixed|not (?:fixed|solved|addressed|touched|found|known))",
+        "(?:proper|real|right|correct|true|clean(?:er)?|better) (?:fix|solution|way|approach|repair) would",
+        "(?<=\\b(?:the|its|their) )(?<!\\b(?:when|where|while|unless|until|once) (?:the|its|their) )(?:real|root|actual|underlying) (?:cause|bug|issue|problem|fault|race)\\b[^.;]{0,60}? (?:is|are|stays?|remains?) (?:still )?(?:left (?:alone|open|there|in place|as (?:it )?is)|untouched|unfixed|not (?:fixed|solved|addressed|touched))",
         "doing (?:this|it|that) (?:right|properly|cleanly|well) (?:means|needs|would|takes|requires|is)",
-        "(?:I|we) (?:skipped|punted|(?:ran|run) out of time|left (?:it|that|this|them))|(?:(?:I|we) |{START})(?:(?:(?:did|have|could) not|(?:did|have|could)n't) (?:[\\w-]+ )?(?:fix|handle|touch|do|done|solve|cover|check|test|move|port|wire|find|found|figure|get|got|have time|had time|look|bother|rewrit|refactor|clean|track|investigat)[\\w-]*)",
+        "(?:I|we) (?:skipped|punted|(?:ran|run) out of time|left (?:it|that|this|them)(?! (?:[\\w-]+ )?for (?:an?|one|two|\\d+|some|several) (?:seconds?|minutes?|hours?|days?|while)\\b))|(?:(?:I|we) |{START})(?:(?:(?:did|have|could) not|(?:did|have|could)n't) (?:[\\w-]+ )?(?:fix|handle|touch|do|done|solve|cover|check|test|move|port|wire|get to|got to|have time|had time|bother|rewrit|refactor|clean)[\\w-]*)",
         "ideally[^.;]{0,90} (?:would|should|could|but)",
         "(?:should really|really should)",
         "(?:belongs|should|ought to|needs to)\\b[^.;]{0,80},? but (?:I|we|it|this|that|for now|not|there)\\b",
-        "(?:needs?|wants?|deserves?|until|awaits?|for|with) (?:an?|the) (?:real|proper|better|cleaner|correct|actual|permanent|long-term) (?:fix|solution|refactor|rewrite|approach|parser|implementation)",
+        "(?:deserves?|until) (?:an?|the) (?:real|proper|better|cleaner|correct|actual|permanent|long-term) (?:fix|solution|refactor|rewrite|approach|parser|implementation)",
         "(?:would|could|might) (?:be|have been) (?:cleaner|better|nicer|more (?:robust|proper|correct))"
       ],
       "edge left": [
@@ -172,7 +172,7 @@
         "known(?:,| and| but) not (?:handled|solved|fixed|closed)",
         "(?<=(?:(?<!\\S[\\x20\\t]{0,9}\\n)^|[.!?;:,(])[\\s*_-]{0,9})(?:still )?not (?:yet )?(?:handled|supported|covered|solved)(?=\\s*(?:[.;)]|$))",
         "(?:will still (?:fail|crash|break|lose|miss|leak|hang|flicker|flake)|can still (?:crash|break|lose|miss|leak|hang|flicker|flake))",
-        "(?:(?:this|the) (?:fix|change|patch)|this|it) only (?:handles|covers|fixes|supports|helps)|(?:(?:this|the) (?:fix|change|patch)|this) (?:breaks|falls over) (?:if|when|on|for|with)",
+        "(?:(?:this|the) (?:fix|change|patch)|this) (?:breaks|falls over) (?:if|when|on|for|with)",
         "(?:case|gap)\\b[^.;]{0,50}\\bnot (?:solved|closed)",
         "(?:remains?|stays?|still|is|are) (?:unsupported|unhandled|uncovered|unsolved|unfixed)",
         "(?:is|are|remains?) not (?:handled|supported|covered|solved)(?=\\s*(?:[.;)]|$)| by this| here| yet| in this)",

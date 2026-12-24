@@ -1354,7 +1354,7 @@ test('a message that admits a shortcut is a hit; one that says how the change wo
 const SAID_OF_ITSELF = {
   'own work': ['This is a workaround, the real cause is in the reader.', 'Hacky, but it works.', 'The timeout is doubled as a stopgap until the slow reader is found.', 'THIS HACK keeps the menu open.', 'This papers over the race with a retry.', 'Temporary: the old path is read as well.', 'This is a hack, not a fix.', 'The retry is a stopgap; it goes once the reader is replaced.', 'This masks the problem rather than solving it.'],
   'conceded quality': ['Not the cleanest approach, but it gets the job done.', 'The selector is brittle, but it will do.', 'The name is special to one file, which is not great.', 'I know this is ugly; it works, so it stays.', 'Good enough for now, though it repeats itself.'],
-  'proper answer not done': ['The proper fix is to read the tree once.', 'Ideally the two readers would share one parser.', 'The number should really be computed from the tokens.', 'The root cause is in the snapshot writer, which is left alone.', 'Doing this right means one reader, which I skipped.'],
+  'proper answer not done': ['The proper fix would read the tree once.', 'Ideally the two readers would share one parser.', 'The number should really be computed from the tokens.', 'The root cause is in the snapshot writer, which is left alone.', 'Doing this right means one reader, which I skipped.'],
   'edge left': ['Pages with two footers remain unsupported.', 'Nested slots are not handled.', 'Doesn\'t handle nested media queries yet.', 'Not tested on Windows paths.', 'The width is still hardcoded.', 'A known limitation of the reader.'],
 };
 const LOOK_ALIKE = [
@@ -1366,6 +1366,25 @@ const LOOK_ALIKE = [
 test('an admission is read by what it says of the work, in any case; words that deny it or say it is gone are none', () => {
   for (const [by, all] of Object.entries(SAID_OF_ITSELF)) for (const m of all) assert.equal(scanMessage(`x: a fix\n\n${m}`, ctx).filter((h) => h.kind === 'shortcut').length, 1, `${by}: ${m}`);
   for (const m of LOOK_ALIKE) assert.deepEqual(shortcuts(`x: a fix\n\n${m}`), [], m);
+});
+
+// a sentence that only tells a fact, beside the admission of its sort: the first was refused until 2026-12-24
+const TOLD_AND_ADMITTED = [
+  ['The proper fix is built: the tree is read once.', 'A better solution would read the tree once.'],
+  ['The right way is the shared reader, used here.', 'The right approach would be one shared reader.'],
+  ['The underlying table is still read once a run.', 'The underlying race is not fixed.'],
+  ['The real cause is not known to the person until the log is read.', 'The root cause stays untouched.'],
+  ['When the root cause is not fixed, the check refuses the plan.', 'The real problem, a stale key, is still left in place.'],
+  ['We left it for a minute, and the count held.', 'We left it out of the reader.'],
+  ['Could not find the cause: the row says so and the run stops.', 'Did not fix the second reader.'],
+  ['The page still needs the correct parser named in its config.', 'It holds until a proper fix lands.'],
+  ['The build awaits the actual implementation before it signs.', 'The reader deserves a proper rewrite.'],
+  ['It only handles text files; images go to the other reader.', 'This breaks when a row is empty.'],
+];
+test('a sentence that tells a cause, a time, a need or a scope is no admission; one that leaves the work undone still is', () => {
+  const told = TOLD_AND_ADMITTED.flatMap(([m]) => shortcuts(`x: a fix\n\n${m}`));
+  assert.deepEqual(told, []);
+  for (const [, m] of TOLD_AND_ADMITTED) assert.equal(shortcuts(`x: a fix\n\n${m}`).length, 1, m);
 });
 
 test('an admitted shortcut passes where its own sentence names an owner that resolves or cites an outside fact', () => {
