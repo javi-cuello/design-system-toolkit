@@ -464,9 +464,9 @@ if (mode === 'brief') {
       const g = await import('./gates.mjs');
       const plan = g.planPath(payload.session_id);
       const ask = !g.machinePrompt(payload.prompt);
-      // what every session does until an open report's fix lands (reports.mjs --meanwhile), beside the plan's Rulings
+      // what every session does until an open report's fix lands (reports.mjs --meanwhile), beside the plan's Rulings (held or not, so no plan is asked)
       let meanwhile = null;
-      if (ask) try { const R = await import('./reports.mjs'); meanwhile = R.meanwhileBrief(R.fold(R.events(), R.readMain().commits)); } catch { /* the store unread: the plan's brief alone */ }
+      if (ask) try { const R = await import('./reports.mjs'); meanwhile = R.meanwhileBrief(R.fold(R.events(), R.readMain().commits, { toRun: new Set() })); } catch { /* the store unread: the plan's brief alone */ }
       const planned = ask && fs.existsSync(plan) ? g.planBrief(fs.readFileSync(plan, 'utf8'), plan) : null;
       const whole = [planned, meanwhile].filter(Boolean).join('\n') || null;
       if (whole) {

@@ -23,7 +23,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { stateDir, planPath, hasTranscript, inFolder } from './state-dir.mjs';
-import { phaseGaps, currentStages, headText, progressGaps, lessonGaps, logProgress, appetiteMs, pieceStart, pieceEnd, openPiece, pieceOf, outcomeLines } from './stages.mjs';
+import { planDone, inFlight, phaseGaps, currentStages, headText, progressGaps, lessonGaps, logProgress, appetiteMs, pieceStart, pieceEnd, openPiece, pieceOf, outcomeLines } from './stages.mjs';
 import { isToolkit, movesGaps, keepPromise, movesOwed, movesBrief, answered, unanswered, setQuestions, NOTHING, numbers, counter, SHAPE, TEST_FILE, ANSWER, principleList, principleAnswers, principleGaps, principlesBrief, judged, openStages, REPORT_HOW, NO_LIST } from './moves.mjs';
 import { unresearched } from './loose-ends.mjs';
 import { spawnSync } from 'node:child_process';
@@ -1562,8 +1562,6 @@ export const planBriefAgain = (plan) => `${PROMPT_PLAN_ASK} The plan's Aim metho
 const NOTICE = /^\s*<(teammate-message|local-command-(stdout|stderr|caveat)|bash-(input|stdout|stderr))>?/;
 export const machinePrompt = (text) => SYSTEM.test(String(text || '')) || NOTICE.test(String(text || ''));
 
-// a line that says only that ("Status: done"), never a sentence about when it will be
-export const planDone = (text) => /^[ \t>*_#-]*status[ \t*_]*:[ \t*_]*done[ \t*_.\r]*$/im.test(text || '');
 // a plan that measured its piece again: an "after:" line under Measure, written since the piece began
 const remeasured = (text) => /^\W*after\W*:[ \t*_`"(-]*[a-z0-9]/im.test(section(text, 'Measure'));
 // and the course re-assessed from it: a "course:" line under Goal, what the measure says of the direction (kept, corrected, why)
@@ -1620,13 +1618,11 @@ export function openPlans(session, dir = stateDir()) {
   try { names = fs.readdirSync(dir); } catch { return []; }
   return names.filter((f) => /^toolkit-plan-.+\.md$/.test(f) && !f.endsWith('.done.md') && f !== path.basename(planPath(session)))
     .map((f) => { const p = path.join(dir, f); try { const text = fs.readFileSync(p, 'utf8'); return planDone(text) ? null : { path: p, at: fs.statSync(p).mtime, title: (text.match(/^#\s+(.+)$/m) || [])[1] || f }; } catch { return null; } })
-    .filter((p) => p && Date.now() - p.at < OPEN_FOR).map((p) => ({ ...p, live: live(p.path, dir) })).sort((a, b) => a.at - b.at);
+    .filter((p) => p && inFlight(p.at)).map((p) => ({ ...p, live: live(p.path, dir) })).sort((a, b) => a.at - b.at);
 }
 // a plan whose session wrote its state within the hour may be in use there: it is listed, marked, never offered to move
 const live = (plan, dir) => { const id = path.basename(plan).replace(/^toolkit-plan-|\.md$/g, ''); try { return Date.now() - fs.statSync(path.join(dir, `toolkit-gates-${id}.json`)).mtimeMs < LIVE_FOR; } catch { return false; } };
 const LIVE_FOR = 3600 * 1000; // "within the hour" (the line above): chosen, no measure recorded
-// a plan untouched for two weeks is no longer work in flight: it is not handed on
-const OPEN_FOR = 14 * 24 * 3600 * 1000;
 // a file system that keeps mtimes to the second can stamp a write just after an edit as before it
 const SLACK = 2000;
 

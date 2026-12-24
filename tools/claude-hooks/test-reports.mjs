@@ -9,6 +9,11 @@ import { fileURLToPath } from 'node:url';
 // every store here is a temp one: never the real state folder
 const TMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-reports-')));
 process.env.TOOLKIT_STATE_DIR = TMP;
+// (an open plan with these stages to run, never this machine's plans: what a hold may wait for)
+const PLANS = process.env.TOOLKIT_PLANS_DIR = path.join(TMP, 'plans'), PLAN = path.join(PLANS, 'p.md');
+fs.mkdirSync(PLANS);
+const plan = (...ids) => fs.writeFileSync(PLAN, `# P\n\n| Stage | Goal | Exit |\n|---|---|---|\n${ids.map((i) => `| ${i} | g | \`true\` |\n`).join('')}`);
+plan('S3', 'S4', 'S4b', 'S5', 'S6', 'S9');
 // (the alias key a test's own, never this machine's: privacy.cjs aliasOf)
 process.env.TOOLKIT_ALIAS_KEY_FILE = path.join(TMP, 'alias-key');
 process.on('exit', () => fs.rmSync(TMP, { recursive: true, force: true }));
@@ -229,13 +234,13 @@ test('the stop refuses only a claim this session holds, unsettled and unreleased
 test('due: what a session still has to handle, by its claims and by its name, before a checkout or a stage exit', () => {
   fresh();
   const tk = repo('kit'); commit(tk, 'x.txt', 'main');
-  const mk = (w) => O({ tool: 't', where: w, repro: 'r', expected: 'e', actual: 'a' }, { project: 'p', head: 'h', at: 0 }).id;
+  const mk = (w) => O({ tool: 't', where: w, repro: 'node x.mjs', expected: 'e', actual: 'a' }, { project: 'p', head: 'h', at: 0 }).id;
   const routed = mk('w1'), mine = mk('w2'), held = mk('w3'), theirs = mk('w4'), fixed = mk('w5');
   const ids = (s, name) => R.due(s, { name, toolkit: tk }).due.map((r) => r.id).sort();
   const name = R.fold(R.events()).get(routed).session; // every report here routes to the same session
   R.claim(mine, 'sess-a');
-  R.claim(held, 'sess-a'); R.hold(held, 'sess-a', 'waits on a run');
-  R.claim(theirs, 'sess-b'); R.hold(theirs, 'sess-b', 'in hand');
+  R.claim(held, 'sess-a'); R.hold(held, 'sess-a', 'stage S9: its front', 'node x.mjs → 1 wrong');
+  R.claim(theirs, 'sess-b'); R.hold(theirs, 'sess-b', 'stage S9: in hand', 'node x.mjs → 1 wrong');
   commit(tk, 'tools/test-x.mjs', `fix\n\nReport: ${fixed}`);
   assert.deepEqual(ids('sess-a', name), [routed, mine].sort(), 'routed and unclaimed, and claimed unheld, are due; held, held by another and settled are not');
   assert.deepEqual(ids('sess-a', ''), [mine], 'a session whose name is not known: its claims only');
@@ -248,14 +253,12 @@ test('due: what a session still has to handle, by its claims and by its name, be
   assert.deepEqual(on(tk, R.fold(R.events()).get(mine).tool), { ids: [routed, mine].sort(), unread: '' }, 'open and unheld, claimed or not; the held and the settled are not');
   assert.deepEqual(on(tk, 'tools/none').ids, [], 'another tool: none');
   assert.ok(on(repo('nomain'), 't').unread, 'main not read is said: a settled one may show as open');
-  // a hold for a later stage counts at any age, never for its own stage or a later one's exit; one naming none, a day
+  // a hold counts at any age while its stage is to run, whatever its number, never at its own stage's exit
   const file = R.fold(R.events()).get(held).where.split(/[:#\s]/)[0], at = (stage, days) => R.openOn([file], { stage, toolkit: tk, now: Date.now() + days * 864e5 }).open.length;
-  R.hold(held, 'sess-a', 'waits on stage S4b (breakpoints); S2 exited');
-  assert.deepEqual([at('S2', 0), at('S2', 9), at('S4', 9), at('S4b', 0), at('S10', 0)], [0, 0, 0, 1, 1], 'a hold for stage S4b');
-  R.hold(held, 'sess-a', 'Stage S4b, breakpoints');
+  R.hold(held, 'sess-a', 'waits on stage S4b (breakpoints); S2 exited', 'node x.mjs → 1 wrong');
+  assert.deepEqual([at('S2', 0), at('S2', 9), at('S4', 9), at('S4b', 0), at('S10', 0)], [0, 0, 0, 1, 0], 'a hold for stage S4b');
+  R.hold(held, 'sess-a', 'Stage S4b, breakpoints', 'node x.mjs → 1 wrong');
   assert.equal(at('S4b', 0), 1, 'a capital names it too');
-  R.hold(held, 'sess-a', 'waits on a run');
-  assert.deepEqual([at('S2', 0), at('S2', 9)], [0, 1], 'a hold that names no stage');
   fs.appendFileSync(R.storePath(), '{"kind":"op\n');
   assert.match(on(tk, 'tools/none').unread, /1 line/, 'a line that cannot be read may be a report: said');
   fs.writeFileSync(R.storePath(), fs.readFileSync(R.storePath(), 'utf8').replace('{"kind":"op\n', ''));
@@ -587,25 +590,71 @@ test('a --tool on a root file is told to leave it out; an exact top folder a too
   assert.equal(R.toolOf('tools/bin', tk), 'tools/bin');
 });
 
-test('a held claim is left by the stop for a day, listed as held, then refused again', () => {
+test('a hold needs the run that proves its report and the stage it waits for, and stands until that stage has exited', () => {
   fresh();
   const tk = repo('kit-h'); commit(tk, 'x.txt', 'main');
-  const id = O({ tool: 't', where: 'held.mjs', repro: 'r', expected: 'e', actual: 'a' }, { project: 'p', head: 'h', at: 0 }).id;
+  const id = O({ tool: 't', where: 'held.mjs', repro: 'node x.mjs', expected: 'e', actual: 'a' }, { project: 'p', head: 'h', at: 0 }).id, ran = 'node x.mjs → 1 wrong', day = 24 * 3600e3;
   R.claim(id, 'sess-h', 1000);
-  assert.throws(() => R.hold(id, 'sess-o', 'waits'), /only its claimer/);
-  assert.throws(() => R.hold(id, 'sess-h', ' '), /--why/);
-  assert.match(R.claimNote('sess-h', tk, 2000), new RegExp(id));
-  R.hold(id, 'sess-h', 'waits on a project run', 2000);
-  assert.equal(R.claimNote('sess-h', tk, 2000 + 23 * 3600e3), null);
-  const all = R.fold(R.events(), [], { now: 3000, activeAt: () => 0 });
-  assert.match(R.lines([all.get(id)], 3000)[0], /held: waits on a project run/);
-  assert.match(R.claimNote('sess-h', tk, 2000 + 25 * 3600e3), new RegExp(id), 'past a day it is owed again');
-  assert.equal(R.fold(R.events(), [], { now: 2000 + 25 * 3600e3 }).get(id).held, null);
+  assert.throws(() => R.hold(id, 'sess-o', 'stage S3: waits', ran), /only its claimer/);
+  assert.throws(() => R.hold(id, 'sess-h', ' ', ran), /--why/);
+  assert.throws(() => R.hold(id, 'sess-h', 'waits on a project run', ran), /names the stage/);
+  for (const none of [undefined, true, ' ', 'it fails', 'node x.mjs →', '→ 1 wrong']) assert.throws(() => R.hold(id, 'sess-h', 'stage S3: waits', none), /--proven/, String(none));
+  // the run is this report's own, and the stage one an open plan still has to run
+  for (const other of ['not run yet -> will look', 'node other.mjs → 1 wrong']) assert.throws(() => R.hold(id, 'sess-h', 'stage S3: waits', other), /own run.*held\.mjs, x\.mjs/, other);
+  assert.throws(() => R.hold(id, 'sess-h', 'stage S999: waits', ran), /no open plan has stage S999 still to run \(still to run: S3, /);
+  assert.match(R.claimNote('sess-h', tk, 2000), new RegExp(id), 'refused, so still owed');
+  R.hold(id, 'sess-h', 'stage S3: its front', ran, 2000);
+  const held = R.fold(R.events(), [], { now: 3000, activeAt: () => 0 }).get(id);
+  assert.match(R.lines([held], 3000)[0], /held: stage S3: its front/);
+  assert.equal(held.claim.held.proven, ran, 'the run is kept with it');
+  assert.equal(R.claimNote('sess-h', tk, 2000 + 9 * day), null, 'no day ends it');
+  // the stage it waits for exits: logged red it still waits, logged 0 it is owed again
+  const exits = path.join(TMP, 'toolkit-stage-exits.jsonl'), exit = (stage, code) => fs.appendFileSync(exits, JSON.stringify({ stage, code, command: 'true', at: new Date(4000).toISOString(), plan: PLAN }) + '\n');
+  exit('S3', 1); exit('S2', 0);
+  assert.equal(R.claimNote('sess-h', tk, 5000), null, 'a red exit and another stage end nothing');
+  exit('S3', 0);
+  assert.match(R.claimNote('sess-h', tk, 6000), new RegExp(id), 'its stage has exited');
+  assert.throws(() => R.hold(id, 'sess-h', 'stage S3: again', ran), /no open plan has stage S3/, 'an exited stage holds nothing more');
+  // a repro that names no file is known by its whole command
+  const bare = O({ tool: 't', where: 'bare.mjs', repro: 'bin/status --due', expected: 'e', actual: 'a' }, { project: 'p', head: 'h', at: 0 }).id;
+  R.claim(bare, 'sess-b', 1000);
+  assert.throws(() => R.hold(bare, 'sess-b', 'stage S2: waits', 'bin/status → 1'), /holds its repro whole/);
+  assert.throws(() => R.hold(bare, 'sess-b', 'stage S999: waits', 'bin/status --due → 1 due'), /no open plan has stage S999/, 'its own command passes, only the stage is refused');
+  // a log or a plan that is there and cannot be read is said, never taken as no exit or no plan
+  fs.rmSync(exits); fs.mkdirSync(exits);
+  assert.throws(() => R.claimNote('sess-h', tk, 6000), /stage exits log was not read/);
+  fs.rmdirSync(exits); fs.mkdirSync(path.join(PLANS, 'q.md'));
+  assert.throws(() => R.claimNote('sess-h', tk, 6000), /plan q\.md was not read/);
+  fs.rmdirSync(path.join(PLANS, 'q.md'));
+  assert.equal(R.claimNote('sess-h', tk, 6000), null, 'control: read again, it waits');
+  // a stage that will never run ends it too: waived, its row dropped, or its plan over
+  const whole = fs.readFileSync(PLAN, 'utf8'), ends = (text, why) => { fs.writeFileSync(PLAN, text); assert.match(R.claimNote('sess-h', tk, 6000) || '', new RegExp(id), why); fs.writeFileSync(PLAN, whole); };
+  ends(`${whole}\nDeviation (2026-12-24): exit S3: not needed\n`, 'waived');
+  ends(whole.replace(/^\| S3 .*\n/m, ''), 'its row dropped');
+  ends(`${whole}\nStatus: done\n`, 'its plan over');
+  // two open plans with a stage of that name: the hold ends with the first of them to exit it
+  const twin = path.join(PLANS, 'twin.md'), at = (p) => fs.writeFileSync(exits, JSON.stringify({ stage: 'S3', code: 0, command: 'true', at: new Date(4000).toISOString(), plan: p }) + '\n');
+  fs.writeFileSync(twin, whole.replace('# P', '# Twin')); R.hold(id, 'sess-h', 'stage S3: its front', ran, 2200);
+  assert.equal(R.claimNote('sess-h', tk, 6000), null, 'control: neither has exited');
+  at(PLAN); assert.match(R.claimNote('sess-h', tk, 6000) || '', new RegExp(id), 'one plan exited its S3, the other did not');
+  R.hold(id, 'sess-h', 'stage S3: the other plan', ran, 2300); assert.equal(R.claimNote('sess-h', tk, 6000), null, 'held again, for the plan that still has it');
+  fs.rmSync(twin); fs.rmSync(exits);
+  // a run whose command holds an arrow of its own is read whole, up to the arrow that gives what it printed
+  R.hold(id, 'sess-h', 'stage S3: its front', 'grep "a -> b" x.mjs → 1 wrong', 2400);
+  // a session's own plan counts as the shared ones do, until two weeks untouched
+  const own = path.join(TMP, 'toolkit-plan-sess-h.md'), days = (n) => fs.utimesSync(own, new Date(Date.now() - n * day), new Date(Date.now() - n * day));
+  fs.writeFileSync(own, whole.replace(/S3/g, 'S31')); R.hold(id, 'sess-h', 'stage S31: its front', ran, 2500);
+  days(13); assert.equal(R.claimNote('sess-h', tk, 6000), null);
+  days(15); assert.match(R.claimNote('sess-h', tk, 6000), new RegExp(id), 'left for two weeks');
+  fs.rmSync(own);
+  // a hold written before the proof was asked for stands no more
+  fs.appendFileSync(R.storePath(), JSON.stringify({ at: 7000, kind: 'hold', id, session: 'sess-h', why: 'stage S3: old' }) + '\n');
+  assert.match(R.claimNote('sess-h', tk, 7001), new RegExp(id));
   // a new claim starts without the hold
   R.release(id, 'sess-h', 3500); R.claim(id, 'sess-h', 4000);
   assert.match(R.claimNote('sess-h', tk, 5000), new RegExp(id));
   const p = repo('proj-h');
-  assert.equal(cli(p, 'hold', id, '--why', 'waits').status, 1, 'the CLI holds only for the claimer');
+  assert.equal(cli(p, 'hold', id, '--why', 'stage S3', '--proven', 'a → b').status, 1, 'the CLI holds only for the claimer');
 });
 
 test('the log folds in time order, as two machines merged by git interleave it (bin/state)', () => {
@@ -664,6 +713,19 @@ test('open, reopen and every --same join carry the session that wrote them, so a
   assert.deepEqual(mine, [['open', 'sess-a'], ['join', 'sess-b'], ['join', 'sess-c'], ['reopen', 'sess-c']], 'a join that changes nothing still logs who joined');
 });
 
+test('at the exit of a stage a hold is due again: one for that stage, and one not proven since the phase began', () => {
+  fresh();
+  const tk = repo('kit-e'); commit(tk, 'x.txt', 'main');
+  const id = O({ tool: 't', where: 'w1', repro: 'node x.mjs', expected: 'e', actual: 'a' }, { project: 'p', head: 'h', at: 0 }).id;
+  R.claim(id, 'sess-e', 1000); R.hold(id, 'sess-e', 'stage S5: its front', 'node x.mjs → 1 wrong', 2000);
+  const n = (stage, since) => R.due('sess-e', { toolkit: tk, now: 3000, stage, since }).due.length;
+  assert.deepEqual([n(), n('S3', 1500), n('S5', 1500), n('S6', 1500)], [0, 0, 1, 0]);
+  assert.equal(n('S3', 2500), 1, 'proven before this phase: run again, or settled');
+  // the read a stage's exit command makes asks the same (status.mjs --meets)
+  const on = (stage, since) => R.openOn(['tools/t'], { toolkit: tk, now: 3000, stage, since }).open.length;
+  assert.deepEqual([on('S3', 1500), on('S3', 2500), on('S5', 1500)], [0, 1, 1]);
+});
+
 test('the count: a report open under no named stage is bad; one settled, closed, ruled back or held for a stage is not; no store is one bad item', () => {
   fresh();
   const tk = repo('kit'), said = [], n = () => Object.fromEntries(R.countItems(tk, (l) => said.push(l)).map((i) => [i.id, i.bad]));
@@ -671,7 +733,7 @@ test('the count: a report open under no named stage is bad; one settled, closed,
   assert.match(said.join(), /no report was read/);
   const mk = (tool, extra = {}) => O({ tool, where: 'a.mjs', repro: 'r', expected: 'e', actual: 'a' }, { toolkit: tk, project: 'one', main: { commits: [] }, ...extra }).id;
   const loose = mk('l1'), staged = mk('l2'), vague = mk('l3'), closed = mk('l4'), fixed = mk('l5'), ruled = mk('l6', { triage: { class: 'ruling' } });
-  for (const [id, why] of [[staged, 'waits on stage S3: its front'], [vague, 'waits on another session']]) { R.claim(id, 's'); R.hold(id, 's', why); }
+  for (const [id, why] of [[staged, 'waits on stage S3: its front'], [vague, 'waits on another session']]) { R.claim(id, 's'); fs.appendFileSync(R.storePath(), JSON.stringify({ at: Date.now(), kind: 'hold', id, session: 's', why, proven: 'a → b', plans: ['p.md'] }) + '\n'); }
   R.close(closed, 'wrong');
   commit(tk, 'tools/l5/test-a.mjs', `fix\n\nReport: ${fixed}`);
   assert.deepEqual(n(), { [loose]: 1, [staged]: 0, [vague]: 1, [closed]: 0, [fixed]: 0, [ruled]: 0 });

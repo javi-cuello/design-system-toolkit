@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.133.0 (2026-12-24): §D 8: a report is held only with the run that proves it on today's toolkit and the stage its fix waits for; it ends once that stage is no longer to run in an open plan, not after a day, and each stage's exit asks for it again.
 - 2.132.1 (2026-12-23): §D 0: the known components are held at every land to the bar the held-out ones already were, and no trailer excuses a share under it.
 - 2.132.0 (2026-12-23): §D 0: a dated reason for what a changed counter lets go names the counter it excuses, and excuses that one alone.
 - 2.131.0 (2026-12-23): §D 0: `A7`, the features whose Figma and CSS sides are still prose, counted and only falling.

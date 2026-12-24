@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { stateDir } from './state-dir.mjs';
+import { stateDir, plansDir } from './state-dir.mjs';
 import { events, fold, readMain } from './reports.mjs';
 
 const ID = 'S\\d+[a-z]?';
@@ -85,7 +85,10 @@ export const exitCommand = (row) => ((cellOf(row, 'Exit') || '').match(/`([^`]+)
 /* The exits bin/status ran, one JSON line each: { stage, code, at, command }. */
 export const exitsFile = () => path.join(stateDir(), 'toolkit-stage-exits.jsonl');
 export function loggedExits(file = exitsFile()) {
-  try { return fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean); } catch { return []; }
+  let text;
+  // (no file is no exit; one that is there and cannot be read is said, never read as none)
+  try { text = fs.readFileSync(file, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return []; throw new Error(`the stage exits log was not read: ${e.code || e.message}`); }
+  return text.split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
 }
 export const logExit = (entry, file = exitsFile()) => fs.appendFileSync(file, JSON.stringify(entry) + '\n');
 /* A stage passed: a logged 0 of its own exit command, logged for this plan (the log is shared by every plan): at its
@@ -513,4 +516,26 @@ export function pieceEnd(text, plan, now = Date.now(), file = startFile()) {
   const last = startsOf(plan, file).pop();
   if (!last || last.end) return; // no clock open: nothing to end
   try { fs.appendFileSync(file, JSON.stringify({ plan: path.resolve(String(plan)), title: planTitle(text), at: now, end: true, saw: outcomeLines(text) }) + '\n'); } catch { /* read-only */ }
+}
+
+// a line that says only that ("Status: done"), never a sentence about when it will be
+export const planDone = (text) => /^[ \t>*_#-]*status[ \t*_]*:[ \t*_]*done[ \t*_.\r]*$/im.test(text || '');
+// a plan untouched for two weeks is no longer work in flight: it is not handed on
+const OPEN_FOR = 14 * 24 * 3600 * 1000;
+export const inFlight = (at, now = Date.now()) => now - at < OPEN_FOR;
+/* The stages still to run, each with the open plans that have it, the shared plans folder's and each session's: what a
+   report may be held for (reports.mjs). A stage leaves by its logged exit, its waiver or its dropped row, and with its plan: done, gone, or a
+   session's untouched for two weeks. A plan the other machine alone has is no plan here, so a hold for its stage is asked
+   again. A folder or a plan that is there and cannot be read is said, never read as none. */
+export function stagesToRun({ now = Date.now(), exits = loggedExits() } = {}) {
+  const read = (what, get, none) => { try { return get(); } catch (e) { if (e.code === 'ENOENT') return none; throw new Error(`${what} was not read: ${e.code || e.message}`); } };
+  const inside = (dir, mine) => read(`the folder of plans ${path.basename(dir)}`, () => fs.readdirSync(dir), []).filter(mine).map((f) => path.join(dir, f));
+  const own = inside(stateDir(), (f) => /^toolkit-plan-.+(?<!\.done)\.md$/.test(f)).filter((p) => inFlight(read(`the plan ${path.basename(p)}`, () => fs.statSync(p).mtimeMs, 0), now));
+  const toRun = new Map();
+  for (const plan of [...inside(plansDir(), (f) => f.endsWith('.md')), ...own]) {
+    const text = read(`the plan ${path.basename(plan)}`, () => fs.readFileSync(plan, 'utf8'), '');
+    // (what blocks a stage does not matter here, and asking it would read the reports again)
+    if (!planDone(text)) for (const s of stageOrder(headText(text), plan, exits, () => null).stages) if (!s.done) toRun.set(s.id, [...(toRun.get(s.id) || []), path.basename(plan)]);
+  }
+  return toRun;
 }

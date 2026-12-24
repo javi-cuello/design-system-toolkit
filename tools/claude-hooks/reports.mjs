@@ -21,8 +21,10 @@
  *                                                 <project>; its label is kept out by the push's name check (§D 6). Run in
  *                                                 the toolkit (a gap in another session's path), the reporter is `toolkit`
  *   bin/report claim <id> | release <id>          the session working on it (CLAUDE_CODE_SESSION_ID); only it releases
- *   bin/report hold <id> --why "…"                its claimer, while the fix waits on something outside it: the Stop
- *                                                 hook leaves the claim alone for a day, and lists it as held
+ *   bin/report hold <id> --why "stage S<n>: …" --proven "<what was run> → <what it printed>"
+ *                                                 its claimer, once this report's own run on today's toolkit shows the
+ *                                                 gap is real and a stage of an open plan has to come first: the Stop
+ *                                                 hook leaves the claim alone while that stage is still to run
  *   bin/report route <id> <session>               hand a report over: routed to that session from now on, its claim dropped
  *   bin/report triage <id> fact|mechanic|ruling|gap [--note "…"]   a ruling goes back to its reporters' projects
  *   bin/report confirm <id>                       in a reporting project, once settled, after its repro was rerun against the fix
@@ -53,10 +55,16 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { stateDir } from './state-dir.mjs';
+import { stagesToRun } from './stages.mjs';
 import { counting, countRoot, sayCount } from '../shared/count.mjs';
 
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const HOUR = 3600 * 1000, DAY = 24 * HOUR;
+/* What a hold is: the stage its fix waits for, in the one form that names it ("stage S3", the first so named), and the
+   run that shows the gap on today's toolkit, what was run and what it printed on either side of an arrow. */
+const stageNamed = (why) => /\b[Ss]tage (S\d+[a-z]?)\b/.exec(why || '')?.[1] || '';
+const PROOF = /\S\s*(?:→|->)\s*\S/;
+export const HOLD = 'bin/report hold <id> --why "stage S<n>: …" --proven "<what was run> → <what it printed>"';
 // a report open this long is said to be stale at every start; it is never dropped
 export const STALE = 14 * DAY;
 export const CLASSES = ['fact', 'mechanic', 'ruling', 'gap'];
@@ -213,7 +221,7 @@ const oldTool = (e, toolkit) => {
   try { return toolFromWhere(whereOf(e.where, toolkit)); } catch { /* the file moved or went: its named tool */ }
   try { return toolOf(e.tool, toolkit); } catch { return e.tool; }
 };
-export function fold(evs, commits = [], { now = Date.now(), activeAt = gatesActive, toolkit = TOOLKIT } = {}) {
+export function fold(evs, commits = [], { now = Date.now(), activeAt = gatesActive, toolkit = TOOLKIT, toRun = null } = {}) {
   const all = new Map();
   // an id a report had before a migrate still finds it (a Report: trailer, a claim, --same): never lost
   all.aliases = new Map();
@@ -237,8 +245,8 @@ export function fold(evs, commits = [], { now = Date.now(), activeAt = gatesActi
     const r = all.get(resolve(all, e.id));
     if (!r) continue;
     if (e.kind === 'claim') r.claim = { session: e.session, at: e.at };
-    // a claim whose fix waits on something outside the session (another session's work, a project's run)
-    else if (e.kind === 'hold') { if (r.claim?.session === e.session) r.claim.held = { why: e.why, at: e.at }; }
+    // a claim whose fix waits for a stage of an open plan
+    else if (e.kind === 'hold') { if (r.claim?.session === e.session) r.claim.held = { why: e.why, proven: e.proven, plans: e.plans, at: e.at }; }
     else if (e.kind === 'release') r.claim = null;
     else if (e.kind === 'route') { r.session = e.session; r.claim = null; }
     else if (e.kind === 'triage') r.triage = { class: e.class, note: e.note || '' };
@@ -254,8 +262,10 @@ export function fold(evs, commits = [], { now = Date.now(), activeAt = gatesActi
     r.status = r.closed ? 'closed' : r.settledBy ? 'settled' : r.triage?.class === 'ruling' ? 'routed' : 'open';
     r.done = r.status === 'closed' || (r.status !== 'open' && r.reporters.every((p) => r.confirmed.includes(p) || p === TOOLKIT_REPORTER));
     r.claimedBy = r.claim && Math.max(r.claim.at, activeAt(r.claim.session)) > now - HOUR ? r.claim.session : null;
-    // a hold lasts a day: past it, the claim is the session's to settle or release again
-    r.held = r.claim?.held && now - r.claim.held.at < DAY ? r.claim.held.why : null;
+    const h = r.claim?.held, to = h && PROOF.test(h.proven || '') && stageNamed(h.why);
+    // a hold stands while its stage is still to run in each open plan that had it (two plans may use one name): exited,
+    // waived, dropped, or its plan over in any of them, it has ended
+    r.held = to && h.plans?.every((p) => (toRun ||= stagesToRun()).get(to)?.includes(p)) ? h.why : null;
     r.stale = r.status === 'open' && now - r.opened > STALE;
   }
   return all;
@@ -331,12 +341,21 @@ export const release = (id, session, at) => {
   if (r.claim?.session !== session) throw new Error(`${id} is ${r.claim ? `claimed by ${r.claim.session.slice(0, 8)}` : 'not claimed'}: only its claimer releases it`);
   return act('release', () => ({ session, ...(at !== undefined ? { at } : {}) }))(id);
 };
-// the claimer says its fix waits on something outside it; the Stop hook leaves the claim alone for a day
-export const hold = (id, session, why, at) => {
-  if (!String(why || '').trim()) throw new Error('hold takes --why: what the fix waits on');
+// the claimer shows the gap is real on today's toolkit and names the stage its fix waits for; nothing here runs the
+// proof again, since some are seen only in Figma or a project
+export const hold = (id, session, why, proven, at) => {
+  if (!String(why || '').trim()) throw new Error('hold takes --why: the stage the fix waits for, and what in it');
+  if (!stageNamed(why)) throw new Error('hold: --why names the stage the fix waits for ("stage S3: …"); with no stage to wait for, fix it, close it or hand it over');
+  if (!PROOF.test(proven === true ? '' : proven || '')) throw new Error('hold takes --proven "<what was run> → <what it printed>": its repro, run on today\'s toolkit; one that no longer shows the gap is closed');
   const r = need(stored(), id);
   if (r.claim?.session !== session) throw new Error(`${id} is ${r.claim ? `claimed by ${r.claim.session.slice(0, 8)}` : 'not claimed'}: only its claimer holds it`);
-  return act('hold', () => ({ session, why, ...(at !== undefined ? { at } : {}) }))(id);
+  // (the run is this report's: it names the file that is wrong, or one its repro names)
+  const files = [clean(r.where).split(/[:#\s]/)[0], ...(String(r.repro || '').match(/[\w./-]*\w\.\w+/g) || [])].map((f) => path.basename(f)), ran = proven.split(proven.includes('→') ? '→' : '->')[0];
+  const whole = clean(r.repro || '').trim(); // a repro that names no file (bin/status --due) is known by its whole command
+  if (!files.some((f) => ran.includes(f)) && !(whole && ran.includes(whole))) throw new Error(`hold: --proven is this report's own run, so it holds its repro whole, or names the file that is wrong or one of its repro's (${[...new Set(files)].join(', ')})`);
+  const open = stagesToRun();
+  if (!open.has(stageNamed(why))) throw new Error(`hold: no open plan has stage ${stageNamed(why)} still to run (still to run: ${[...open.keys()].sort().join(', ') || 'none'}): name the stage the fix waits for, or fix it, close it or hand it over`);
+  return act('hold', () => ({ session, why, proven, plans: open.get(stageNamed(why)), ...(at !== undefined ? { at } : {}) }))(id);
 };
 // a report handed to another session (bin/report route <id> <session>): routed there from now on, its claim dropped
 export const reroute = (id, to) => {
@@ -436,50 +455,50 @@ export function claimNote(session, toolkit = TOOLKIT, now = Date.now()) {
   // a main that cannot be read cannot say the claim was not settled: no refusal on that basis
   const main = readMain(toolkit);
   if (main.unread) return null;
-  // a claim held (bin/report hold) within the day waits on something else: not this turn's to finish
+  // a claim held (bin/report hold) waits for a stage: not this turn's to finish
   const owed = [...fold(evs, main.commits, { now, toolkit }).values()].filter((r) => r.claim?.session === session && r.status === 'open' && !r.held);
   if (!owed.length) return null;
-  return `This session claimed report(s) ${owed.map((r) => r.id).join(', ')} (toolkit-standard §D 8): land the fix with a test and a "Report: <id>" trailer, hand it back with bin/report release <id>, or, while it waits on something outside this session, bin/report hold <id> --why "…" (a day at a time).`;
+  return `This session claimed report(s) ${owed.map((r) => r.id).join(', ')} (toolkit-standard §D 8): land the fix with a test and a "Report: <id>" trailer, close it where its repro no longer shows the gap (bin/report close <id> --why "…"), hand it back with bin/report release <id>, or, where that run still shows it and a stage has to come first, ${HOLD}.`;
 }
 
 /* The reports a session still has to handle before its checkout or a stage's exit (the maintainer, 2026-12-10: "check,
-   not just left unhandled"): open, not held within the day, and either claimed by this session or routed to its name
+   not just left unhandled"): open, not held, and either claimed by this session or routed to its name
    (route) with no other session working on it now (a claim active in the hour) or holding it. Settled, closed and
    held ones are handled. The claim check alone reads the session id, which a /clear changes: 24 reports routed to
    round-trip sat 8 days, claimed and held by sessions long gone. { due, unread } — unread: main could not be read,
-   so a settled one may show as due. Asked by bin/status --due and --exit, which know the session's name. */
-export function due(session, { name = '', now = Date.now(), toolkit = TOOLKIT, fetch = false } = {}) {
+   so a settled one may show as due. Asked by bin/status --due and --exit, which know the session's name. At the exit of
+   `stage`, a hold is judged again (waits): the end of a phase decides every open report (the maintainer, 2026-12-24). */
+export function due(session, { name = '', stage = '', since = 0, now = Date.now(), toolkit = TOOLKIT, fetch = false } = {}) {
   if (fetch) fetchMain(toolkit);
   const main = readMain(toolkit);
   const all = fold(events(), main.commits, { now, toolkit });
   // a name no report routes to (unnamed, or another): its claims only, and said, so routed ones are not read as checked
   const routes = [GENERAL, ...ROUTES.map(([s]) => s)];
   const known = routes.includes(name);
-  const list = [...all.values()].filter((r) => r.status === 'open' && !r.held
+  const list = [...all.values()].filter((r) => r.status === 'open' && !waits(r, stage, since)
     && (r.claim?.session === session || (known && r.session === name && !(r.claimedBy && r.claimedBy !== session))));
   return { due: list, unread: main.unread || '', unrouted: known ? '' : `the session's name (${name || 'none'}) is none of ${routes.join(', ')}: reports routed by name were not checked; /rename the session` };
 }
 /* The reports open on these tools (a tool's folder or one file) that no one settled or triaged as a ruling, so a stage
-   whose legs run them is not said met over one (status.mjs --meets). One held is left out: for a day, or, where its
-   reason names a stage ("stage S3", the first so named), as long as that stage is later than `stage`, the one read, and
-   never once it is not. { open, unread }: unread says what was not read, and the caller never takes that as none. */
-const stageAt = (id) => { const m = /^S(\d+)([a-z]?)$/.exec(id || ''); return m ? [Number(m[1]), m[2]] : null; };
-// the stage a hold waits on, by the one form a hold names it in ("stage S3", the first so named), or ''
-export const heldName = (r) => /\b[Ss]tage (S\d+[a-z]?)\b/.exec(r?.claim?.held?.why || '')?.[1] || '';
-const heldFor = (r) => stageAt(heldName(r));
-const later = (a, b) => a[0] - b[0] || (a[1] > b[1] ? 1 : a[1] < b[1] ? -1 : 0);
-export function openOn(tools, { stage = '', now = Date.now(), toolkit = TOOLKIT, fetch = false } = {}) {
+   whose legs run them is not said met over one (status.mjs --meets). One held is left out
+   as long as the stage it waits for is still to run after `stage`, the one read. { open, unread }: unread says what was not
+   read, and the caller never takes that as none. */
+// the stage a standing hold waits for, or ''
+export const heldName = (r) => stageNamed(r?.held);
+/* Does a hold still answer for its report? At a stage's exit only one for another stage does, proven since the phase
+   began (`since`: the plan's last exit): an older run may show a gap that work since then has closed. */
+const waits = (r, stage, since = 0) => Boolean(r.held) && (!stage || (heldName(r) !== stage && r.claim.held.at >= since));
+export function openOn(tools, { stage = '', since = 0, now = Date.now(), toolkit = TOOLKIT, fetch = false } = {}) {
   let text;
   try { text = fs.readFileSync(storePath(), 'utf8'); } catch (e) { return { open: [], unread: `the report store: ${e.code || e.message}` }; }
   const torn = text.split('\n').filter((l) => { try { return l && !JSON.parse(l); } catch { return true; } }).length;
   if (fetch) fetchMain(toolkit);
-  const main = readMain(toolkit), at = stageAt(stage);
-  const waits = (r) => { const to = heldFor(r); return at && to ? later(to, at) > 0 : Boolean(r.held); };
+  const main = readMain(toolkit);
   // (an old report's tool may be a name no folder has: its place says the folder)
   const on = (r) => [r.tool, toolFromWhere(r.where), clean(r.where).split(/[:#\s]/)[0]].some((t) => tools.includes(t));
-  return { open: ranked(fold(events(), main.commits, { now, toolkit })).filter((r) => on(r) && !waits(r)), unread: [torn && `${torn} line(s) of the report store`, main.unread].filter(Boolean).join('; ') };
+  return { open: ranked(fold(events(), main.commits, { now, toolkit })).filter((r) => on(r) && !waits(r, stage, since)), unread: [torn && `${torn} line(s) of the report store`, main.unread].filter(Boolean).join('; ') };
 }
-/* Every report as an item (tools/shared/count.mjs), bad while it is open and its hold names no stage; one settled by a
+/* Every report as an item (tools/shared/count.mjs), bad while it is open and not held for a stage; one settled by a
    commit of the tree at `root`, closed, or ruled back to its project is none. The store is this machine's and private, so
    an item says an id alone, never a reporter, a place or a wording. With no store to read (a clone, CI), the store itself
    is the one item, bad: a report nobody could look for is never counted as none. Every tree is asked of the one store, so
@@ -493,9 +512,9 @@ export function countItems(root = TOOLKIT, say = console.error) {
   if (!all.length) { say('no report store on this machine: no report was read'); return [{ file, id: 'the report store', text: 'the report store, unread', bad: 1 }]; }
   if (torn) say(`${torn} line(s) of the report store were not read`);
   // (`text`: what this file never holds, so a report another session opened between two counts is no item lost)
-  return all.map((r) => ({ file, id: r.id, text: `report ${r.id}`, bad: r.status === 'open' && !heldFor(r) ? 1 : 0 }));
+  return all.map((r) => ({ file, id: r.id, text: `report ${r.id}`, bad: r.status === 'open' && !r.held ? 1 : 0 }));
 }
-export const dueNote = (d) => d.due.length ? `${d.due.length} report(s) still to handle (bin/status --due): fix each with a test and a "Report: <id>" trailer, close a stale one (bin/report close <id> --why "…"), hold one that waits (bin/report claim <id>, then bin/report hold <id> --why "…"), or hand it over (bin/report route <id> <session>)\n${lines(d.due).map((l) => `  ${l}`).join('\n')}${d.unread ? `\n  (settling not read: ${d.unread}; a settled one may show here)` : ''}` : '';
+export const dueNote = (d) => d.due.length ? `${d.due.length} report(s) still to handle (bin/status --due): fix each with a test and a "Report: <id>" trailer, close one its repro no longer shows (bin/report close <id> --why "…"), hold one still shown that a later stage has to come before (bin/report claim <id>, then ${HOLD}), or hand it over (bin/report route <id> <session>)\n${lines(d.due).map((l) => `  ${l}`).join('\n')}${d.unread ? `\n  (settling not read: ${d.unread}; a settled one may show here)` : ''}` : '';
 
 /* What the toolkit's lands moved on purpose in a project's accepted self, second and browser readings: each `Reading:
    <library>/<component>[, …]: <why>` trailer on main (component-contract/reading-gate.mjs excuses a fall by it) that
@@ -633,7 +652,7 @@ if (run && counting()) {
       console.log(`${r.id} ${r.reopened ? 'reopened: seen again after it was settled or closed' : r.opened ? 'opened' : r.joined ? 'joined: this project added as a reporter' : 'already reported by this project'}, routed to ${r.session}`);
     } else if (cmd === 'hold') {
       if (!session) throw new Error('hold needs CLAUDE_CODE_SESSION_ID: run it from a Claude Code session');
-      hold(id, session, o.why); console.log(`${id} held: ${o.why} (the Stop hook leaves it for a day)`);
+      hold(id, session, o.why, o.proven); console.log(`${id} held: ${o.why} (until that stage's exit, which asks for it again)`);
     } else if (cmd === 'claim' || cmd === 'release') {
       if (!session) throw new Error(`${cmd} needs CLAUDE_CODE_SESSION_ID: run it from a Claude Code session`);
       (cmd === 'claim' ? claim : release)(id, session);

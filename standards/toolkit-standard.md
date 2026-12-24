@@ -1,6 +1,6 @@
 # Toolkit standard — the root every other standard defers to
 
-**Version 2.132.1** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
+**Version 2.133.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
 
 What holds for everything the toolkit contains, whatever kind of thing it is: how a rule is admitted, enforced, tested, changed and retired (§C), and how the parts hold together as one system (§D). Anything common to two standards belongs here and nowhere else.
 
@@ -526,8 +526,17 @@ claims it, fixes it with a test, and lands it with a `Report: <id>` trailer,
 which settles it; the project reruns the repro and runs `bin/report confirm`.
 Before its checkout and before a stage's exit, a session runs `bin/status --due`
 and handles each report it lists, claimed by it or routed to its name with no
-one working on it: fixed, closed with why, held with why, or handed over; one
-that can wait is held, never left; `bin/status --exit` refuses while any is due.
+one working on it: fixed, closed with why, held, or handed over; none is left,
+and `bin/status --exit` refuses while any is due.
+A hold says two things, or it is refused. `--proven` gives the report's own repro
+as run on today's toolkit and what it printed; one that no longer shows the gap is
+closed. `--why` names the stage the fix waits for, one still to run in an open
+plan. The hold ends once that is no longer so in any plan that had the stage
+(it exited, was waived or dropped, or the plan is over), never by the clock. A stage's exit decides every
+open report its session claimed or was routed: a hold answers there only for
+another stage, and only when its proof was run since the plan's last exit. Exits
+are logged on the machine that ran them, so a stage passed on the other one holds
+here until its plan's row says so.
 A fix's test and commit never carry a reporter's label: the push refuses a
 project's name, inside identifiers too, and `bin/report` stores `<project>`
 for the reporter's folder (§D 6).
@@ -552,9 +561,14 @@ stylesheets, and reached the toolkit only through a review (2026-10-02). On
 whichever toolkit session was open, and the maintainer asked for a standing
 channel: "make sure other projects use your tools and if they find anything
 report it back to you", and "this should be a more permanent workflow rather
-than send things to a session".
+than send things to a session". A hold then took any reason and lasted a day: on
+2026-12-24 one session held about 35, and the first it tried again gave one already
+fixed and one that was wrong. The maintainer
+(Maintainer-decreed 2026-12-24): "Don't think we should be able to allow sessions
+to hold reports for a day - and the end of a phase should prune open reports and
+decide what to do with them", and "either prove them or remove".
 
-*Checked:* `tools/claude-hooks/test-reports.mjs` "due: what a session still has to handle, by its claims and by its name, before a checkout or a stage exit"; `tools/shared/test-status.mjs` "an exit over a report its session left unhandled is refused, nothing logged"; `tools/claude-hooks/test-reports.mjs` "open refuses without a repro"; `tools/claude-hooks/test-reports.mjs` "a trailer on a commit that touches a test settles" — the report loop, whose counts `bin/closing` prints; `standards/tests/check.sh` "changed since HEAD but still" for a skill, and `tools/toolkit-check/check-standards.mjs` "no line for v" for a standard; design-code-parity's `--accept` lists every ruling new
+*Checked:* `tools/claude-hooks/test-reports.mjs` "due: what a session still has to handle, by its claims and by its name, before a checkout or a stage exit"; `tools/claude-hooks/test-reports.mjs` "a hold needs the run that proves its report and the stage it waits for, and stands until that stage has exited"; `tools/claude-hooks/test-reports.mjs` "at the exit of a stage a hold is due again: one for that stage, and one not proven since the phase began"; `tools/shared/test-status.mjs` "an exit over a report its session left unhandled is refused, nothing logged"; `tools/claude-hooks/test-reports.mjs` "open refuses without a repro"; `tools/claude-hooks/test-reports.mjs` "a trailer on a commit that touches a test settles" — the report loop, whose counts `bin/closing` prints; `standards/tests/check.sh` "changed since HEAD but still" for a skill, and `tools/toolkit-check/check-standards.mjs` "no line for v" for a standard; design-code-parity's `--accept` lists every ruling new
 since the last accepted run — the mapping's waivers, decisions and `'unset'`
 rulings, and the stylesheet comments that explain a deviation from the design
 (`parity.stylesheets` names the folders) — as *lessons to triage*, and names a

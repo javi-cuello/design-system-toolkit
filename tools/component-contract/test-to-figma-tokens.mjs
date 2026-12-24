@@ -88,6 +88,9 @@ try {
     const home = path.join(projects, label, 'figma-design-system'); fs.mkdirSync(home, { recursive: true });
     fs.writeFileSync(path.join(home, 'design-system-context.md'), `# ${label}\n\n\`\`\`json audit-settings\n${JSON.stringify({ libraries: { [lib]: { name: label, ...(scratch && { draw: { scratch } }) } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ files: { library: [{ key: lib, roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
   }
+  // (a home of its own, with the Figma plugin in it: a runner has none installed, and the command refuses without one)
+  const home = path.join(R, 'home'), plugin = path.join(home, '.claude/plugins/cache/any/figma/1.0.0'); fs.mkdirSync(plugin, { recursive: true });
+  fs.writeFileSync(path.join(plugin, '.mcp.json'), JSON.stringify({ mcpServers: { figma: { type: 'http', url: 'https://figma.invalid/mcp' } } }));
   const stop = path.join(R, 'stop.mjs'), tokens = path.join(R, 'tokens.json');
   fs.writeFileSync(tokens, JSON.stringify(file)); fs.writeFileSync(path.join(R, 'roots'), '');
   fs.writeFileSync(stop, `import cp from 'node:child_process'; import net from 'node:net'; import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module';
@@ -98,7 +101,7 @@ globalThis.fetch = async (u) => { const [, key, rest] = /\\/files\\/(\\w+)(.*)$/
   return new Response(JSON.stringify(/^\\/versions/.test(rest) ? { versions: [] } : /^\\/(components|styles)/.test(rest) ? { meta: { components: /^PUBLISHED/.test(key) ? [{ updated_at: '2026-01-02' }] : [], styles: [] } } : { document: {}, ...(/BRANCH$/.test(key) && { mainFileKey: 'GOODLIB' }) })); };
 syncBuiltinESMExports();
 `);
-  const run = (...args) => { const r = spawnSync(process.execPath, ['--import', stop, fileURLToPath(new URL('./to-figma-tokens.mjs', import.meta.url)), tokens, ...args], { encoding: 'utf8', timeout: 60000, env: { ...process.env, TOOLKIT_PROJECTS_ROOT: projects, TOOLKIT_ROUND_TRIP_ROOTS: path.join(R, 'roots'), TOOLKIT_DRAW_ROUTE: 'cloud', FIGMA_TOKEN: 'none' } }); return { status: r.status, said: r.stdout + r.stderr }; };
+  const run = (...args) => { const r = spawnSync(process.execPath, ['--import', stop, fileURLToPath(new URL('./to-figma-tokens.mjs', import.meta.url)), tokens, ...args], { encoding: 'utf8', timeout: 60000, env: { ...process.env, HOME: home, TOOLKIT_PROJECTS_ROOT: projects, TOOLKIT_ROUND_TRIP_ROOTS: path.join(R, 'roots'), TOOLKIT_DRAW_ROUTE: 'cloud', FIGMA_TOKEN: 'none' } }); return { status: r.status, said: r.stdout + r.stderr }; };
   const into = (label, key, mode = '--run') => run(mode, '--project', label, '--into', key);
   await ok('the command refuses a library, another file, a branch, a published kit and a project with no scratch file, with nothing started', () => {
     for (const mode of ['--run', '--compare']) for (const [label, key, re] of [['good', 'GOODLIB', /GOODLIB is not its scratch file/], ['good', 'UNKNOWN', /UNKNOWN is not its scratch file/], ['bare', 'BARELIB', /no draw\.scratch/], ['inplace', 'INLIB', /the project's own library/], ['branched', 'ABRANCH', /is a branch of/], ['kitted', 'PUBLISHEDKIT', /is a published library/]]) {

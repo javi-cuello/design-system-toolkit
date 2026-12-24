@@ -12,7 +12,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-status-')));
 const state = path.join(tmp, 'state'), root = path.join(tmp, 'projects');
 fs.mkdirSync(state);
-const env = { ...process.env, TOOLKIT_STATE_DIR: state, TOOLKIT_PROJECTS_ROOT: root, TOOLKIT_REPORTS_FETCH: 'off', TOOLKIT_LOCK_DIR: path.join(state, 'lock') };
+const env = { ...process.env, TOOLKIT_STATE_DIR: state, TOOLKIT_PROJECTS_ROOT: root, TOOLKIT_REPORTS_FETCH: 'off', TOOLKIT_PLANS_DIR: tmp, TOOLKIT_LOCK_DIR: path.join(state, 'lock') };
 // a long wait for the measuring lock, so its line is read: a waiter (this test's pid, alive) since 15 minutes ago
 fs.mkdirSync(path.join(state, 'lock'), { recursive: true });
 fs.writeFileSync(path.join(state, 'lock', `want-${process.pid}.json`), JSON.stringify({ pid: process.pid, what: 'bin/land worktree-a-rather-long-branch-name-for-the-test', session: 'b3ff7920-0000-0000-0000-000000000000', at: Date.now() - 15 * 60000 }));
@@ -181,7 +181,7 @@ refusedExit('a principle added to the list is asked with no code changed', /C ·
 git(['checkout', '-q', '.']);
 // not met: a report, open and held for a stage still to run
 { const store = path.join(state, 'reports.jsonl'), at = Date.now(), id = 'd0e0d0e0', put = (...e) => fs.writeFileSync(store, [{ at, kind: 'open', v: 2, id, tool: 't', where: 'w', repro: 'r', expected: 'e', actual: 'a', project: 'p', head: 'h' }, ...e].map((x) => JSON.stringify(x)).join('\n') + '\n');
-  const claim = { at, kind: 'claim', id, session: 's' }, hold = (why) => ({ at, kind: 'hold', id, session: 's', why });
+  const claim = { at, kind: 'claim', id, session: 's' }, hold = (why) => ({ at, kind: 'hold', id, session: 's', why, proven: 'a → b', plans: ['plan.md'] });
   reviewed(REVIEW('S0', landed, [A, 'B: not met — S1']));
   refusedExit('not met with a stage and no report', /B · Same: says not met and names no open report/);
   reviewed(REVIEW('S0', landed, [A, `B: not met — report ${id}`]));
@@ -267,11 +267,18 @@ ok('an unknown stage is refused', run('--exit', 'S9', '--sweep', 'none found').s
   const before = fs.readFileSync(exits, 'utf8');
   const due = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--plan', owned, '--exit', 'S0', '--sweep', 'none found'], { encoding: 'utf8', env });
   ok('an exit over a report its session left unhandled is refused, nothing logged', due.status === 2 && /d0e0d0e0/.test(due.stderr) && fs.readFileSync(exits, 'utf8') === before, due.stderr);
-  fs.appendFileSync(store, JSON.stringify({ at, kind: 'hold', id: 'd0e0d0e0', session: 'sess-due', why: 'waits on a run' }) + '\n');
+  fs.appendFileSync(store, JSON.stringify({ at, kind: 'hold', id: 'd0e0d0e0', session: 'sess-due', why: 'stage S1: built there', proven: 'a → b', plans: ['plan.md'] }) + '\n');
   const held = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--plan', owned, '--exit', 'S0', '--sweep', 'none found'], { encoding: 'utf8', env });
-  ok('held with a reason, it is handled: the exit runs', held.status === 0, held.stderr);
+  ok('held for a later stage with its proof, it is handled: the exit runs', held.status === 0, held.stderr);
+  fs.appendFileSync(exits, JSON.stringify({ stage: 'S00', code: 0, at: new Date(at + 1000).toISOString(), plan: owned }) + '\n');
+  const old = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--plan', owned, '--exit', 'S0', '--sweep', 'none found'], { encoding: 'utf8', env });
+  ok('a hold proven before the last exit of the plan is asked for again', old.status === 2 && /d0e0d0e0/.test(old.stderr), old.stderr);
   const none = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--due'], { encoding: 'utf8', env: { ...env, CLAUDE_CODE_SESSION_ID: '' } });
   ok('--due with no session id checked nothing, and says so: exit 2, never a pass', none.status === 2 && /nothing checked/.test(none.stderr), none.stderr);
+  const kept = fs.readFileSync(exits); fs.rmSync(exits); fs.mkdirSync(exits);
+  const shut = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--due'], { encoding: 'utf8', env: { ...env, CLAUDE_CODE_SESSION_ID: 'sess-due' } });
+  fs.rmdirSync(exits); fs.writeFileSync(exits, kept);
+  ok('--due with a stage log it cannot read says so: exit 2, never the 1 of a report due', shut.status === 2 && /reports were not read, nothing judged: the stage exits log/.test(shut.stderr) && !/^\s+at /m.test(shut.stderr), shut.stderr);
   fs.rmSync(store); }
 // a waiver still naming a stage outlives it: only a tracked JSON line, the whole word (S4 is not S4b)
 { const { waiversNaming } = await import('./status.mjs');
@@ -362,7 +369,7 @@ if (/eval\\.mjs$/.test(a[1] || '') && a.includes('--stale-today')) {
   // a report open on a tool the legs run may be a false reading: one hid a false green under an exit read as met (2026-12-22)
   { const at = Date.now(), opened = (id, tool) => ({ at, kind: 'open', v: 2, id, tool, where: `${tool}/x.mjs`, repro: 'r', expected: 'e', actual: 'a', project: 'p', head: 'h' });
     const put = (...evs) => fs.writeFileSync(mstore, evs.map((e) => JSON.stringify(e) + '\n').join(''));
-    const waits = [opened('bbbb0001', 'tools/component-contract'), { at, kind: 'claim', id: 'bbbb0001', session: 's' }, { at, kind: 'hold', id: 'bbbb0001', session: 's', why: 'stage S3' },
+    const waits = [opened('bbbb0001', 'tools/component-contract'), { at, kind: 'claim', id: 'bbbb0001', session: 's' }, { at, kind: 'hold', id: 'bbbb0001', session: 's', why: 'stage S2', proven: 'a → b', plans: ['plan.md'] },
       opened('cccc0001', 'tools/parity'), { at, kind: 'close', id: 'cccc0001', why: 'fixed' }, opened('dddd0001', 'tools/docs-site'), opened('eeee0001', 'tools/shared'), { ...opened('ffff0001', 'tools/shared'), where: 'tools/shared/worktree.mjs' }];
     for (const where of ['tools/shared/outline.mjs:12', 'tools/shared/cdp.mjs:frameOf', 'tools/shared/names.js row Button']) {
       put(...waits, { ...opened('abab0001', 'tools/shared'), where });
@@ -372,6 +379,16 @@ if (/eval\\.mjs$/.test(a[1] || '') && a.includes('--stale-today')) {
     const over = meet('exact');
     ok('--meets: a report open on a tool the legs run is not met, exit 1, it alone named', over.status === 1 && /S1: not met/.test(over.stdout) && /aaaa0001/.test(over.stdout) && !/bbbb0001|cccc0001|dddd0001|eeee0001|ffff0001/.test(over.stdout), over.stdout + over.stderr);
     put(...waits);
+    // run by a plan's own exit, it answers for that plan: a hold proven before its last exit is asked for again
+    { const its = path.join(tmp, 'its-exit.md'), kept = fs.existsSync(exits) ? fs.readFileSync(exits, 'utf8') : '';
+      const ask = `node "${path.join(HERE, 'status.mjs')}" --meets S1 --projects exact`;
+      fs.writeFileSync(its, `# Its\n\n| Stage | Goal | Exit |\n|---|---|---|\n| S1 | g | \`${ask}\` |\n`);
+      const itsExit = () => spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--plan', its, '--exit', 'S1', '--sweep', 'none found'], { encoding: 'utf8', env: menv });
+      // (S1 exited once: its review was asked then)
+      fs.appendFileSync(exits, JSON.stringify({ stage: 'S1', code: 0, command: ask, at: new Date(at - 1000).toISOString(), plan: its }) + '\n');
+      const before = itsExit(); fs.appendFileSync(exits, JSON.stringify({ stage: 'S0', code: 0, at: new Date(at + 1000).toISOString(), plan: its }) + '\n');
+      const after = itsExit(); fs.writeFileSync(exits, kept);
+      ok("--meets run by a plan's exit reads that plan's last exit: the older hold is open again", before.status === 0 && after.status === 1 && /bbbb0001/.test(after.stdout), before.stdout + before.stderr + after.stdout + after.stderr); }
     const clear = meet('exact');
     ok('--meets: control, one held, one closed and one on another tool do not stop it', clear.status === 0 && /S1: met/.test(clear.stdout), clear.stdout + clear.stderr);
     fs.rmSync(mstore);

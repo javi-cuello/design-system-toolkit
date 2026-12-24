@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { addedLines } from './loose-ends.mjs';
 import { appetiteMs, dated, pieceOf, keepOnPiece, stageOrder, reportState } from './stages.mjs';
 import { listOf, nowhere } from '../toolkit-check/principles.mjs';
-import { events, fold, heldName } from './reports.mjs';
+import { events, fold, heldName, HOLD } from './reports.mjs';
 
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const main = (dir) => { try { return fs.realpathSync(dir).replace(/(\/\.claude\/worktrees\/[^/]+)+$/, ''); } catch { return ''; } };
@@ -179,7 +179,7 @@ export function movesBrief(plan, measure) {
 const MET = '"<letter>: met — <file:line, or a test file, that shows it>"', PROVEN = '"<letter>: met — <a counter\'s id of that principle, a test §D 0 lists for it, or a test or file:line the reviewed diff touched>", with every number of the letter at 0';
 export const ANSWER = MET + ', or "<letter>: not met — report <id>" (an open one), or "<letter>: not met — S<n>" (a stage of the plan not yet done, that owns it)';
 // a stage's exit takes no stage alone: what it leaves is a report, held for the stage that builds it
-export const EXIT_ANSWER = PROVEN + ', or "<letter>: not met — report <id>", an open one held for a stage of the plan still to run (bin/report claim <id>, then bin/report hold <id> --why "stage S<n>: <why>")';
+export const EXIT_ANSWER = PROVEN + ', or "<letter>: not met — report <id>", an open one held for a stage of the plan still to run (bin/report claim <id>, then ' + HOLD + ')';
 export const principleList = (root = HERE) => { try { return listOf(root).map(({ id, name }) => ({ id, name })); } catch { return []; } };
 const RE = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /* A text's answers → { <letter>: [what follows "met" or "not met", with it] }: a line opening with the letter (its name may

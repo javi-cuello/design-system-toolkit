@@ -656,7 +656,10 @@ s_phase_record() {
     NO_RECORD=1  # (it compares with origin/main and reads the libraries, not its tree alone)
     step "each open phase keeps its target"
     OUT=$(node tools/shared/phases.mjs --check 2>&1); RC=$?
-    if [ "$RC" -eq 0 ]; then ok; elif [ "$RC" -eq 77 ]; then skip "$OUT"; else bad "$OUT"; fi
+    if [ "$RC" -eq 0 ]; then ok
+    # (in CI not applicable: the libraries it counts are local, never in this public repo; bin/land runs it)
+    elif [ "$RC" -eq 77 ] && [ -n "${CI:-}" ]; then echo "not applicable in CI: the libraries it counts are local, never in the repo; bin/land runs it"
+    elif [ "$RC" -eq 77 ]; then skip "$OUT"; else bad "$OUT"; fi
 }
 
 # Every test a skill or tool ships, by discovery: a new suite is covered by

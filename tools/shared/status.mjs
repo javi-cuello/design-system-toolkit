@@ -428,13 +428,16 @@ export function reviewOf(text, stage) {
   const all = [...String(text || '').matchAll(/^#+ +Principles review of (S\d+[a-z]?) at ([0-9a-f]{7,40}) \((\d{4}-\d{2}-\d{2})\)[ \t]*\n([\s\S]*?)(?=^#+ |(?![\s\S]))/gm)];
   return all.filter((m) => m[1] === stage).map(([, , at, date, body]) => ({ at, date, body })).sort((a, b) => a.date.localeCompare(b.date)).pop() || null;
 }
-/* The commit a stage's work began from: main's at the last of this plan's other stages to exit (each by its first logged
-   0: one run again moves nothing), so what each exit compares starts where the one before it ended; with none logged,
-   the commit before the day the plan's record says the stage became current. */
-function stageStart(text, plan, stage, git) {
+/* When the last of this plan's other stages exited, each by its first logged 0 (one run again moves nothing), or ''. */
+function lastExit(text, plan, stage) {
   const first = new Map();
   for (const e of loggedExits()) if (e.code === 0 && e.stage !== stage && !first.has(e.stage) && (path.resolve(String(e.plan || '')) === path.resolve(plan) || (e.title && e.title === planTitle(text)))) first.set(e.stage, e.at);
-  const at = [...first.values()].sort().pop() || (currentStages(text).includes(stage) ? `${noteCurrent(plan, stage).since}T00:00:00` : '');
+  return [...first.values()].sort().pop() || '';
+}
+/* The commit a stage's work began from: main's at that last exit (lastExit), so what each exit compares starts where the one before it ended; with none logged,
+   the commit before the day the plan's record says the stage became current. */
+function stageStart(text, plan, stage, git) {
+  const at = lastExit(text, plan, stage) || (currentStages(text).includes(stage) ? `${noteCurrent(plan, stage).since}T00:00:00` : '');
   return at ? git('rev-list', '-1', '--first-parent', `--before=${at}`, 'HEAD') : '';
 }
 /* The commits of the stage's work after the reviewed one: those its session made, by the Claude-Session trailer each
@@ -475,15 +478,20 @@ async function principlesReview(text, plan, stage, root) {
     refused: why.length ? `${why.map((w) => `\n  - ${w}`).join('')}${write ? `\nWrite in the plan, under "# Log"${got ? ', in place of the old one' : ''}, a line a principle, each ${EXIT_ANSWER}:\n${reviewHead(stage, head, new Date().toLocaleDateString('sv'))}\n${list.map((p) => `${p.id}: …`).join('\n')}` : ''}` : '' };
 }
 
+/* What the reports say, or exit 2 with why they were not read: a hold whose stage log or plan cannot be read is no verdict. */
+const readReports = async (ask) => {
+  try { return await ask(); } catch (e) { console.error(`status: the reports were not read, nothing judged: ${e.message}`); process.exit(2); }
+};
+
 /* The reports a session still has to handle (reports.mjs due), by its id and, while it runs, its name (lock.mjs
    sessionName): { due, note, name }. */
-async function dueFor(ids) {
+async function dueFor(ids, at = {}) {
   const { due, dueNote } = await import('../claude-hooks/reports.mjs');
   const { nameOf } = await import('./lock.mjs');
   const seen = new Map(); let unread = '', unrouted = '', name = '';
   for (const id of [...new Set(ids.filter(Boolean))]) {
     name = nameOf(id) || name;
-    const d = due(id, { name: nameOf(id), fetch: !seen.size });
+    const d = due(id, { ...at, name: nameOf(id), fetch: !seen.size });
     for (const r of d.due) seen.set(r.id, r);
     unread ||= d.unread; unrouted ||= d.unrouted;
   }
@@ -507,9 +515,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // (each project's today asked at once, before meets reads them: one after another they were the run's whole time)
     const today = await staleAll(projects.map((l) => foundIn(panel, l, opt('--root'))).filter((x) => x.length === 1).map((x) => x[0]), MEASURES[id].legs);
     const r = meets(id, projects, panel, held, opt('--root'), { staleNow: (p) => today.get(p) });
-    const { openOn, lines } = await import('../claude-hooks/reports.mjs');
-    const rep = openOn(legTools(), { stage: id, fetch: true }), ok = r.ok && !rep.open.length && !rep.unread;
-    if (rep.open.length) console.log(`${rep.open.length} report(s) open on the tools these legs run, neither settled nor held (fix it, or hold it: bin/report hold <id> --why "stage …"):\n${lines(rep.open).map((l) => `  ${l}`).join('\n')}`);
+    const { openOn, lines, HOLD } = await import('../claude-hooks/reports.mjs');
+    // a hold answers here as at the stage's own exit: proven since this plan's last one; with no plan to read, no exit to compare
+    const mine = opt('--plan') || process.env.TOOLKIT_EXIT_PLAN || (process.env.CLAUDE_CODE_SESSION_ID ? planPath(process.env.CLAUDE_CODE_SESSION_ID) : ''), since = fs.existsSync(mine) ? Date.parse(lastExit(fs.readFileSync(mine, 'utf8'), mine, id)) || 0 : 0;
+    const rep = await readReports(() => openOn(legTools(), { stage: id, since, fetch: true })), ok = r.ok && !rep.open.length && !rep.unread;
+    if (rep.open.length) console.log(`${rep.open.length} report(s) open on the tools these legs run, neither settled nor held (fix it, close it, or hold it: ${HOLD}):\n${lines(rep.open).map((l) => `  ${l}`).join('\n')}`);
     if (rep.unread) console.log(`the reports were not read whole: ${rep.unread}`);
     console.log(`${id} exit: panel and held-out at ${r.target}% or more, nothing stale or unread by today's inputs, nothing owed${MEASURES[id].repeats ? ', every self reading read twice the same' : ''}\n${render(['Project', 'Panel', 'Held-out', 'Stale', 'Owed', 'Verdict'], r.rows)}\n${r.notes.map((l) => wrap(l) + '\n').join('')}${id}: ${ok ? 'met' : 'not met'}${r.ok ? '' : underBar(r)}`);
     process.exit(ok ? 0 : 1);
@@ -529,7 +539,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // what this session still has to handle before its checkout (reports.mjs due): exit 1 while any
   if (a.includes('--due')) {
     if (!session) { console.error('status: --due needs CLAUDE_CODE_SESSION_ID: nothing checked'); process.exit(2); }
-    const d = await dueFor([session]);
+    const d = await readReports(() => dueFor([session]));
     if (d.due.length) console.log(d.note);
     else console.log(`nothing due${d.name ? ` for ${d.name}` : ''}`);
     // a check that could not read main or the session's name did not run whole: said, and exit 2, never a pass
@@ -554,7 +564,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (unsourced.length) { console.error(`status: ${stage}'s exit is refused, nothing logged: ${unsourced.length} line(s) settle a gap with no source cited; research each (the API's docs, the published code, the spec) and cite its URL on the line, or reword it as still open (§D 10)\n${unsourced.slice(0, 20).map((h) => `  line ${h.line} ("${h.phrase}"): ${h.text.slice(0, 120)}`).join('\n')}`); process.exit(2); }
     // a stage does not close over reports its session left unhandled (reports.mjs due; the maintainer, 2026-12-10): the
     // plan's own session, by the id in its file name
-    const d = await dueFor([(path.basename(file).match(/^toolkit-plan-([^.]+?)\.md$/) || [])[1], session]);
+    const d = await readReports(() => dueFor([(path.basename(file).match(/^toolkit-plan-([^.]+?)\.md$/) || [])[1], session], { stage, since: Date.parse(lastExit(text, file, stage)) || 0 }));
     // main unread: a settled report cannot be told from an open one, so warned, never refused (as the Stop hook's claim check)
     if (d.due.length && !d.unread) { console.error(`status: ${stage}'s exit is refused, nothing logged: ${d.note}`); process.exit(2); }
     if (d.due.length) console.error(`status: settling not read (${d.unread}); not refusing over these: ${d.note}`);
@@ -571,7 +581,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       if (said) console.log(said);
       if (refused) { console.error(`status: ${stage}'s exit is refused, nothing logged:${refused}`); process.exit(2); }
     }
-    const r = spawnSync('sh', ['-c', cmd], { cwd: TOOLKIT, stdio: 'inherit' });
+    // (the plan goes with it: a command that asks for holds, --meets, compares with this plan's last exit)
+    const r = spawnSync('sh', ['-c', cmd], { cwd: TOOLKIT, stdio: 'inherit', env: { ...process.env, TOOLKIT_EXIT_PLAN: path.resolve(file) } });
     let code = r.status ?? 1;
     let left = [];
     try { left = code === 0 ? waiversNaming(stage, tree) : []; } catch (e) { console.error(`status: ${e.message}`); code = 1; }

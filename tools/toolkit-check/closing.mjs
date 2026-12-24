@@ -39,8 +39,8 @@ import { readSeen, seenLine, SEEN } from '../shared/machines.mjs';
 // (git that never prompts: quiet-git.cjs, its one owner)
 const { quietEnv } = createRequire(import.meta.url)('../shared/quiet-git.cjs');
 import { stateDir, plansDir } from '../claude-hooks/state-dir.mjs';
-import { stageOrder, cellOf, headText, loggedExits } from '../claude-hooks/stages.mjs';
-import { planDone, openPlans } from '../claude-hooks/gates.mjs';
+import { stageOrder, cellOf, headText, loggedExits, planDone } from '../claude-hooks/stages.mjs';
+import { openPlans } from '../claude-hooks/gates.mjs';
 import { sessions, sessionDir } from '../memory-check/sessions.mjs';
 import { events as reportEvents, fold as foldReports, readMain, counts as reportCounts, countsLine } from '../claude-hooks/reports.mjs';
 

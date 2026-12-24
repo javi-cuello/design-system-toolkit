@@ -1,0 +1,7 @@
+{
+ "report": "7ac85d57",
+ "at": 1798103717,
+ "test": "tools/claude-hooks/test-reports.mjs",
+ "case": "a hold needs the run that proves its report and the stage it waits for, and stands until that stage has exited",
+ "red": "2026-12-24"
+}
