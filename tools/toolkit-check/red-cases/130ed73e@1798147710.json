@@ -1,0 +1,7 @@
+{
+ "report": "130ed73e",
+ "at": 1798147710,
+ "test": "tools/toolkit-check/test-check-standards.mjs",
+ "case": "a pair after prose is checked as the first ones are",
+ "red": "2026-12-24"
+}

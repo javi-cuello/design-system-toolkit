@@ -1,0 +1,7 @@
+{
+ "report": "23780b6f",
+ "at": 1798146913,
+ "test": "tools/toolkit-check/test-check-standards.mjs",
+ "case": "a committed script change with its skill at the old version is refused",
+ "red": "2026-12-24"
+}

@@ -1,0 +1,7 @@
+{
+ "report": "9a8b0832",
+ "at": 1798146877,
+ "test": "tools/toolkit-check/test-cadence.mjs",
+ "case": "a Known limits heading is not queued: the open work under it is its *Open:* line, counted once",
+ "red": "2026-12-24"
+}

@@ -1,0 +1,7 @@
+{
+ "report": "d667cfbc",
+ "at": 1798147448,
+ "test": "tools/css-lint/test-lint.mjs",
+ "case": "code-standard rule 17: the check fails an element whose display is in a layer after the global [hidden] rule",
+ "red": "2026-12-24"
+}

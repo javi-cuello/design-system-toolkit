@@ -1,0 +1,7 @@
+{
+ "report": "9b8a579d",
+ "at": 1798147732,
+ "test": "tools/css-lint/test-lint.mjs",
+ "case": "code-standard rule 6: the check fails a class written as a hook",
+ "red": "2026-12-24"
+}

@@ -1,0 +1,7 @@
+{
+ "report": "43ea50a7",
+ "at": 1798147538,
+ "test": "tools/project-check/test-validate.mjs",
+ "case": "a layer the web cannot draw is a decision named by component and layer, and never a failure",
+ "red": "2026-12-24"
+}

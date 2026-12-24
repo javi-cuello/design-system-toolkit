@@ -1,0 +1,7 @@
+{
+ "report": "6bc3a0ee",
+ "at": 1798147390,
+ "test": "tools/shared/test-kb-restated.mjs",
+ "case": "a [required] line that only links a toolkit page names no owner, and is counted",
+ "red": "2026-12-24"
+}
