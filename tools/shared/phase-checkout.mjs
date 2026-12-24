@@ -178,8 +178,8 @@ export async function read({ text, stages, sessions, since, exitAt, tree, due, r
   await line('Branches', (items) => {
     const here = new Set(list(git(main, 'for-each-ref', '--format=%(refname:lstrip=2)', 'refs/heads'))), me = git(main, 'config', '--default', '', 'user.email');
     for (const b of list(git(main, 'for-each-ref', '--format=%(refname:short)', 'refs/heads', 'refs/remotes/origin')).filter((x) => !['main', 'origin', 'origin/HEAD', 'origin/main'].includes(x))) {
-      // one on the remote alone: its local one, where there is one, is judged as that
-      const away = b.startsWith('origin/') ? b.slice(7) : ''; if (away && here.has(away)) continue;
+      // one on the remote: left to its local one only while that holds all of it
+      const away = b.startsWith('origin/') ? b.slice(7) : ''; if (away && here.has(away) && !git(main, 'log', '-1', '--format=%h', `refs/remotes/${b}`, '--not', `refs/heads/${away}`, 'origin/main')) continue;
       const by = owner(named(b)) || owner((away || b).replace(/^worktree-/, ''));
       if (by && !sessions.has(by)) continue;
       const n = lacking(main, 'origin/main', b);

@@ -723,7 +723,8 @@ ok('no plan named and no session: refused', noPlan.status === 2 && /plan/.test(n
   const loose1 = fs.readdirSync(M).find((f) => g(M, 'ls-files', f) === f); fs.appendFileSync(path.join(M, loose1), '\n'); g(M, 'stash', 'push', '-q', '-m', 'aside');
   has('a stash is left', /stash [0-9a-f]+: toolkit: [^\n]*aside/); g(M, 'stash', 'drop', '-q');
   g(M, 'checkout', '-q', '-b', 'gone-here'); fs.writeFileSync(path.join(M, 'far.txt'), 'f'); g(M, 'add', 'far.txt'); g(M, 'commit', '-q', '-m', 'far\n\nClaude-Session: https://claude.ai/code/session_Out1'); g(M, 'push', '-q', 'origin', 'gone-here'); g(M, 'checkout', '-q', 'main'); g(M, 'branch', '-qD', 'gone-here');
-  has('a toolkit branch pushed and deleted here is left', /branch origin\/gone-here: 1 commit/); g(M, 'push', '-q', 'origin', ':gone-here');
+  has('a toolkit branch pushed and deleted here is left', /branch origin\/gone-here: 1 commit/); g(M, 'branch', '-q', 'gone-here', 'main');
+  has('a branch pushed whose local one was moved back is left', /branch origin\/gone-here: 1 commit/); g(M, 'branch', '-qD', 'gone-here'); g(M, 'push', '-q', 'origin', ':gone-here');
   // a trial copy and a tag
   const copy = path.join(oRoot, 'temp', 'trial', 'worktree-tried'); fs.mkdirSync(copy, { recursive: true }); g(M, 'tag', 'keep-me');
   has('a trial copy is left', /copy worktree-tried: owner not known/); has('a tag of its session is left', /tag keep-me: delete it/);
