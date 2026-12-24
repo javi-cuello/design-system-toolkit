@@ -511,8 +511,11 @@ async function generateTextStyles(styles, plan, shSet, tvComp, tsComp, webByGrou
             var sample = slot.children[si];
             var lab = sample.findOne(function (n) { return n.type === "TEXT" && n.name === "Label"; });
             if (lab) lab.characters = rows[si].row;
-            var body = sample.findOne(function (n) { return n.type === "TEXT" && n.name === "Text"; });
-            if (!body) body = sample.findAll(function (n) { return n.type === "TEXT"; })[0];
+            // the text named "Text", else one that is not the label; of several, the first, and said
+            var fit = sample.findAll(function (n) { return n.type === "TEXT" && n.name === "Text"; });
+            if (!fit.length) fit = sample.findAll(function (n) { return n.type === "TEXT" && n.name !== "Label"; });
+            var body = fit[0];
+            if (fit.length > 1) assistAt(unstated, "sampleText", rows[si].s.name);
             // looked up and applied in the SAME call — a style id does not survive a
             // plugin restart, so a cached one comes back "Cannot find style"
             var noLink = "it has no key and no id";

@@ -89,6 +89,16 @@ await check("Stroke: binds the stroke and empties Sample's fills", async () => {
   assert.equal(s.strokes[0].boundVariables.color.id, "v:st");
   assert.equal(n.componentProperties["Label text#0:1"].value, "custom.label");
 });
+await check("of two layers of one name the first is written, and the cell is said by its id", async () => {
+  const two = levelToken("1:5", "Stroke"), one = levelToken("1:6", "Stroke"), set = two.setProperties;
+  two.setProperties = function (p) { set.call(this, p); const c = this.children[0].children; c.push({ ...structuredClone(c[0]) }); };
+  const nodes = { "1:5": two, "1:6": one };
+  const r = await writeCells(["1:5", "1:6"].map((id) => ({ id, content: "Stroke", variable: "s" })), async (id) => nodes[id], async () => ({ variable: VARS["v:st"] }), deps);
+  assert.equal(r.done, 2);
+  assert.deepEqual(r.unstated, { gaps: [], assisted: { "layer-by-order": ["1:5"] } });
+  const a = await auditTable({ name: "T", type: "FRAME", children: [two, one] }, deps);
+  assert.deepEqual(a.unstated.assisted, { "layer-by-order": ["1:5"] });
+});
 await check("a swatch layer that is not there is reported, not skipped", async () => {
   const n = levelToken("1:4", "Text", { textName: "A" });
   const issues = applyCell(n, { id: "1:4", content: "Text" }, VARS["v:tx"], deps);

@@ -316,7 +316,7 @@ export function emptyShape(c, id) {
    Tested by test-to-markup.mjs. */
 /* The words a string prop with no default draws: the one set every layer it sets draws in the design, base or added by a
    variant, never a binding's `{…}`; layers drawing different words, or none, undefined (never the first layer's). */
-const wordsOfProp = (c, p) => {
+export const wordsOfProp = (c, p) => {
   const all = [c.anatomy || {}, ...(c.variants || []).map((v) => v.add || {})], set = [];
   for (const id of p.sets || []) for (const A of all) if (A[id]) set.push(A[id].content);
   const ws = [...new Set(set)];

@@ -405,7 +405,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
         if (!doc || !doc.componentPropertyDefinitions) { console.log(`templates: ${id} has no properties in the screens file${at ? ` at ${at}` : ''}: its booleans left unbound`); return null; }
         const out = {}, bare = (k) => k.replace(/#[^#]*$/, '');
         for (const [k, def] of Object.entries(doc.componentPropertyDefinitions)) if (def.type === 'BOOLEAN') out[bare(k)] = { type: 'BOOLEAN', default: def.defaultValue, layers: [] };
-        const walk = (n, at) => { const seen = {}; for (const c of n.children || []) { const kk = seen[c.name] = (seen[c.name] ?? -1) + 1, here = [...at, [c.name, kk]]; const v = c.componentPropertyReferences && c.componentPropertyReferences.visible; if (v && out[bare(v)]) out[bare(v)].layers.push(here); if (c.type !== 'INSTANCE') walk(c, here); } };
+        const walk = (n, at) => { const seen = {}; for (const c of n.children || []) { const kk = seen[c.name] = (seen[c.name] ?? -1) + 1, here = [...at, [c.name, kk, n.children.filter((x) => x.name === c.name).length]]; const v = c.componentPropertyReferences && c.componentPropertyReferences.visible; if (v && out[bare(v)]) out[bare(v)].layers.push(here); if (c.type !== 'INSTANCE') walk(c, here); } };
         walk(doc, []);
         return Object.keys(out).length ? out : null;
       } catch (e) { console.log(`templates: ${id}'s properties not read (${String(e && e.message || e).split('\n')[0]}): its booleans left unbound`); return null; }

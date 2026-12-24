@@ -799,18 +799,19 @@ export const figmaNameIn = (contracts) => {
    layer of which it drives keeps its default. Its glyph is the first drawn in the layers it drives, where the reading
    found them (`inLayers`, glyphsDrawn's, as the page orders them; one holding none keeps its default: a select's menu slot is not given the
    caret drawn in its field), else the first the instance draws; by the name a swap's value spells it (`figmaName`,
-   figmaNameIn's), none where that says none. Tested by test-from-code.mjs. */
-export function glyphSwaps(fc, w, glyphs = [], inLayers = [], figmaName = null) {
+   figmaNameIn's), none where that says none. Where several different ones are drawn there the page does not state which is
+   the swap's: `say(prop, names)`, the first of them the one read. Tested by test-from-code-props.mjs. */
+export function glyphSwaps(fc, w, glyphs = [], inLayers = [], figmaName = null, say = () => {}) {
   const M = atProps(fc, w), out = [];
   for (const [k, p] of Object.entries(fc.props)) if (p.type === 'instance' || p.type === 'swap') {
     const driven = (p.swaps || []).filter((l) => M[l] && (M[l].swappedBy ? M[l].swappedBy === k : !Object.entries(fc.props).some(([k2, q]) => k2 !== k && (q.swaps || []).includes(l))));
     const found = inLayers.filter(([l]) => driven.includes(l));
-    const g = (found.length ? found.flatMap(([, names]) => names) : glyphs)[0];
+    const fit = [...new Set(found.length ? found.flatMap(([, names]) => names) : glyphs)], g = fit[0];
     // (spelt as the design spells a swap's value (figmaName): one of the library's components by its own Figma name,
     // "Horizontal/Middle-inset" for Dividers/Horizontal/Middle-inset; another by the key the snapshot records for it, a
     // self markup's data-icon "Icons/menu" as "menu"; none said, nothing read, never its last part guessed)
     const v = (driven.length || !(p.swaps || []).length) && g != null && figmaName ? figmaName(String(g)) : null;
-    if (v != null) out.push([p.figma, v]);
+    if (v != null) { out.push([p.figma, v]); if (fit.length > 1) say(p.figma, fit); }
   }
   return out;
 }
@@ -820,11 +821,11 @@ export function glyphSwaps(fc, w, glyphs = [], inLayers = [], figmaName = null) 
    (`passed`, passedSwaps) to its own, where neither the props nor a glyph give it. A swap none of whose layers the page
    draws (`x.layerGlyphs`: a slot whose placeholder the content took the place of) is that content, never a glyph drawn
    elsewhere in it; where the content's slot cannot be told (`untold`, passedSwaps') it is left unread, but for the
-   one glyph whose mark stands beside that content, not in it. Tested by test-from-code.mjs. */
-export function swapsRead(fc, w, x, passed, figmaName, untold = new Map()) {
-  const out = {}, glyphOf = [];
+   one glyph whose mark stands beside that content, not in it. `say`: glyphSwaps', of each swap read so. Tested by test-from-code.mjs. */
+export function swapsRead(fc, w, x, passed, figmaName, untold = new Map(), say = () => {}) {
+  const out = {}, glyphOf = [], several = new Map();
   const unfound = (f) => Object.values(fc.props).some((p) => p.figma === f && (p.swaps || []).length && !(x.layerGlyphs || []).some(([l]) => p.swaps.includes(l)));
-  for (const [f, g] of glyphSwaps(fc, w, x.glyphs, x.layerGlyphs, figmaName)) if ((passed[f] === undefined && !untold.has(f)) || !unfound(f)) { out[f] = g; glyphOf.push(f); }
+  for (const [f, g] of glyphSwaps(fc, w, x.glyphs, x.layerGlyphs, figmaName, (p, names) => several.set(p, names))) if ((passed[f] === undefined && !untold.has(f)) || !unfound(f)) { out[f] = g; glyphOf.push(f); if (several.has(f)) say(f, several.get(f)); }
   for (const [f, marks] of untold) if (marks.length === 1 && w[f] === undefined && out[f] === undefined && (x.glyphs || []).includes(marks[0])) { const v = figmaName(String(marks[0])); if (v != null) { out[f] = v; glyphOf.push(f); } }
   for (const [f, g] of Object.entries(passed)) if (w[f] === undefined && out[f] === undefined) out[f] = g;
   return { w: out, glyphOf };

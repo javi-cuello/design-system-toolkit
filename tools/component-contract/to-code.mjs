@@ -38,7 +38,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { officials, homeIn } from './official.mjs';
-import { expand, drawLayers, stacked, variantDefaults, kebab, camel, placedOf as heldBy, contractLibrary, openForeign, foreignOpened, swapsOf, placedGlyphIn, defaultGlyphIn } from './layers.mjs';
+import { expand, drawLayers, stacked, variantDefaults, kebab, camel, placedOf as heldBy, contractLibrary, openForeign, foreignOpened, takenByPlace, swapsOf, placedGlyphIn, defaultGlyphIn } from './layers.mjs';
 import { foldedDraft, foldedLibrary, unfolded, plainOf } from './fold-states.mjs';
 import { declarations, holds, rem, NOTE, MADE, borderBox, fractional, outlineOf, strokeWidths, strokeChannel, isColumn, isRow, isReversed, leavesFlow } from './css.mjs';
 import { FIGMA_STACKS, blendToCss, CENTRE_SHIFT, INLINE_SIGNS, vectorAsSvg, belowZero, splitsParagraphs, heldOpacity, heldGlyph, loneGlyph, bareGlyph, glyphOnly, rawColour, siblingOrder, liftsAlone, clipsOverflow, spillingParts, CLEARED, UNCLIPPED, hookName, sameDecl, maskCuts } from './rules.mjs';
@@ -3841,12 +3841,13 @@ export function edgeHooks(library, settingsOf = null, demands = null) {
 
 /* The sheet, the tokens it could not name and every fact the contract does not record ({ css, missing, unstated }): each
    said at the top of the sheet. The command fails on a token not named, and counts the rest on stderr. `unstated` is the
-   one shape a translator counts its gaps in (derive.cjs), the tokens not named among them; nothing is guessed, so
-   `assisted` is empty. */
+   one shape a translator counts its gaps in (derive.cjs), the tokens not named among them; `assisted`, by
+   rule, each layer taken for a placed component's part by its place alone (layers.mjs takenByPlace), said on stderr. */
 export function sheetAndGaps(c, folder, opts = {}) {
   const { out: { css, gaps }, missing } = withTokenNames(c, opts.settings, () => sheetOf(c, folder, opts));
   const said = missingSaid(c.component, missing), all = [...gaps, ...[...missing.keys()].map((name, i) => ({ at: name, kind: 'token-collection', why: said[i] }))];
-  return { css: said.length ? css.replace('\n', `\n/* Not named: ${said.join('; ').replace(/\*\//g, '* /')}. */\n`) : css, missing, unstated: { gaps: all, assisted: {} } };
+  const placed = [...takenByPlace(c, opts.library)];
+  return { css: said.length ? css.replace('\n', `\n/* Not named: ${said.join('; ').replace(/\*\//g, '* /')}. */\n`) : css, missing, unstated: { gaps: all, assisted: placed.length ? { 'by-place': placed } : {} } };
 }
 /* A padding of four values that differ at start and end, as the model holds it (top end bottom start), written logically:
    the physical shorthand's right is the design's end only left to right. One of fewer values is symmetric: as it was. */
@@ -4269,6 +4270,7 @@ if (isMain) (async () => {
     if (unnamed.size) { broken++; for (const line of missingSaid(f, unnamed)) console.error(`to-code: ${line}`); }
     const lacks = unstated.gaps.filter((g) => g.kind === 'not-recorded').length;
     if (lacks) console.error(`to-code: ${f}: ${lacks} fact(s) the contract does not record, not written, named at the top of ${f}.css`);
+    if (unstated.assisted['by-place']) console.error(`to-code: ${f}: taken for a placed component's part by its place alone, no part there having its name: ${unstated.assisted['by-place'].join(', ')}`);
     files.set(`${f}.css`, draft ? css.replace(BANNER, DRAFT) : css);
   }
   // a write replaces only what it wrote (code-standard rule 58): its own files, known by the banner

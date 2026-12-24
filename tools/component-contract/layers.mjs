@@ -271,8 +271,10 @@ export const glyphOnly = (g) => !!g && g.kind === 'graphic' && Object.keys(g).ev
 const OPENED = new WeakMap();
 export function openForeign(c, library = {}) { return openedWith(c, library).c; }
 export function foreignOpened(c, library = {}) { return openedWith(c, library).opened; }
+/* The layers it took for a held component's part by their place alone, no part there having their name: to-code says each. */
+export function takenByPlace(c, library = {}) { return openedWith(c, library).byPlace; }
 function openedWith(c, library) {
-  if (!c || typeof c !== 'object') return { c, opened: new Set() };
+  if (!c || typeof c !== 'object') return { c, opened: new Set(), byPlace: new Set() };
   const lib = library || {};
   if (!OPENED.has(c)) OPENED.set(c, new WeakMap());
   const got = OPENED.get(c);
@@ -289,7 +291,7 @@ function opening(c, library) {
   const filled = new Set(Object.values((c && c.props) || {}).flatMap((p) => [...(p.slots || []), ...(p.slot ? [p.slot] : []), ...(p.type === 'instance' || p.type === 'swap' ? [] : p.swaps || [])]));
   const fallback = new Set();
   const held = (e) => !!placedOf(library, e);
-  const opened = new Set(), inHeld = new Set();
+  const opened = new Set(), inHeld = new Set(), taken = new Set();
   // (the nearest instance above a layer, if any)
   const nearOf = (id) => { for (let up = (all[id] || {}).parent; up && up !== 'root'; up = (all[up] || {}).parent) if ((all[up] || {}).kind === 'instance') return up; return null; };
   // the variants a held instance of the base is opened in (below, `swappedIn`): each that swaps it for another library's
@@ -337,6 +339,7 @@ function opening(c, library) {
     const byName = draws.map((A) => A[rel]).filter(Boolean);
     const byPlace = [...new Set(draws.flatMap((A) => Object.keys(A).filter((k) => k !== 'root' && (A[k].parent || 'root') === up && A[k].kind === all[id].kind && (A[k].order ?? 0) === (all[id].order ?? 0))))];
     const keys = byName.length ? [rel] : byPlace.length === 1 ? byPlace : [];
+    if (!byName.length && keys.length) taken.add(id);
     // (one a prop of the held component swaps or fills is what the instance passes it there: never opened)
     if (Object.values(M.props || {}).some((p) => [...(p.swaps || []), ...(p.slots || []), ...(p.slot ? [p.slot] : [])].some((k) => keys.includes(k)))) continue;
     const Xs = draws.map((A) => A[keys[0]]).filter(Boolean);
@@ -359,7 +362,7 @@ function opening(c, library) {
     const at = vs.filter((v) => { const k = (v.set || {})[`${near}.kind`]; return typeof k === 'string' && k !== 'instance'; });
     if (at.length) swappedIn.set(id, new Set(at));
   }
-  if (!opened.size) return { c, opened };
+  if (!opened.size) return { c, opened, byPlace: taken };
   const open = (o) => Object.fromEntries(Object.entries(o).map(([id, e]) => [id, opened.has(id) && !swappedIn.has(id) && !inHeld.has(id) && e ? { ...e, kind: 'container', foreign: true, ...(fallback.has(id) && { fallback: true }) } : e]));
   // (and a variant laid over an opener that swaps the held one back says it an instance again there, as expand keeps a
   // field no later variant sets; one beside it is left as the design says it)
@@ -378,7 +381,7 @@ function opening(c, library) {
   const out = { ...c, anatomy: open(anatomy), variants: vs.map((v) => setOpen(v, v.add ? { ...v, add: freed(v, open(v.add)) } : v)) };
   // (opened twice is opened once: a reader handed the opened contract opens nothing more)
   OPENED.set(out, new WeakMap([[library, { c: out, opened }]]));
-  return { c: out, opened };
+  return { c: out, opened, byPlace: taken };
 }
 export const bareProp = (k) => String(k).replace(/#\d+:\d+$/, '');
 /* What Figma calls each of a component's props: the names a key is told among (propNamed). */

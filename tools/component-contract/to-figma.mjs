@@ -4226,12 +4226,12 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // (a screen's slot samples taken out before the absolute layers are placed: taking them out later shrinks the frames
   // that hug them, and Figma moves no layer pinned to a bottom when a frame hugs smaller (a page's footer left
   // 900 px above its screen's end, live 2026-12-11))
-  // a layer of a screen by its place as REST gives it: at each level its name and its number among those of that name. One
-  // only its number tells apart from another is said, `what` being what is put on it, at the part it was drawn as: one
+  // a layer of a screen by its place as REST gives it: at each level its name, its number among those of that name and
+  // how many they were there, which the drawing may hold fewer of. One only its number tells apart from another is said, `what` being what is put on it, at the part it was drawn as: one
   // already said there is one layer still
   const layerAt = (at, what) => {
     let n = set, numbered = false;
-    for (const [name, k] of at) { const all = n ? (n.children || []).filter((c) => c.name === name) : []; numbered ||= all.length > 1; n = all[k] || null; }
+    for (const [name, k, of = 1] of at) { const all = n ? (n.children || []).filter((c) => c.name === name) : []; numbered ||= Math.max(all.length, of) > 1; n = all[k] || null; }
     if (n && numbered) missing.say('by-place', `${n.name} (${what}: it or a layer above it is one of several of its name, taken by its number)`, [comps[0].said, Object.keys(comps[0].nodes).find((id) => comps[0].nodes[id] === n) || at.map(([name, k]) => (k ? `${name} ${k + 1}` : name)).join(' › ')].filter(Boolean).join(' › '));
     return n;
   };

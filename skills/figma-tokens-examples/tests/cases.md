@@ -1,4 +1,4 @@
-# Eval cases — figma-tokens-examples (v1.8.0)
+# Eval cases — figma-tokens-examples (v1.8.1)
 
 **Walked: 2026-12-23 for 1.8.0** — T10 added: `node tests/test-tokens-mapping.mjs` all passed, on mock nodes; T10's two gap checks fail on the 1.7.0 script. No live page was built.
 
@@ -140,3 +140,10 @@ Assert: `token` mode leaves the cell unbound and adds one `variable` gap naming 
 Negative: the last local variable, or the local one over the page's, is bound with nothing said.
 Runs: node tests/test-tokens-mapping.mjs — "a name two collections hold binds nothing and is a gap naming both; its VariableID binds", "one variable, local and bound on the page, still resolves by name", "rows mode names a sample name two collections hold as a gap", "a collection that cannot be read is named by its id, and the run goes on", "the audit names a token whose cells are bound to two variables of that name"
 Not walked: the closing report, which shows the person `unstated.gaps` and `unstated.assisted`.
+
+## T11 · Two layers of one name in a cell — *executed* 2026-12-24
+
+A `Level token` holds two layers named Sample.
+Assert: the first is written, and the cell's id is in `unstated.assisted["layer-by-order"]` from `token` and `audit`; a cell with one is not named.
+Negative: the first is written with nothing said.
+Runs: node tests/test-tokens-mapping.mjs — "of two layers of one name the first is written, and the cell is said by its id"

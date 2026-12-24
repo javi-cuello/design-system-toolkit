@@ -450,7 +450,16 @@ console.log("test-recipes — the page recipe against a fake Figma\n");
         const own = again[1].children.find(c => c.name === "2 - Samples").findOne(n => n.name === "Content slot").children[0].findOne(n => n.name === "Text").textStyleId;
         check("text: a sample carries this file's own unpublished style, found by key", own === "S:own-k2", own);
         const kept = JSON.parse(again[0].getPluginData("dg.expect")).unstated;
+        check("unstated: a sample with one text beside its label says nothing of which text it took", !(kept.assisted.sampleText || []).length, JSON.stringify(kept));
         check("unstated: a sample whose style will not link is a gap, stored with the page", !!kept && kept.gaps.some(g => g.kind === "sample" && g.why.indexOf("the library refused its key: not published") !== -1), JSON.stringify(kept));
+        // a sample whose texts are renamed: never the label, and of two others the first, said
+        const texted = names => { const c = deepClone(tsComp); c.findOne(n => n.name === "Content slot").children.forEach(it => { it.children = names.map(x => { const t = node("TEXT", x, { characters: x }); t.parent = it; return t; }); }); c.createInstance = () => deepClone(c); return c; };
+        const run = names => global.generateTextStyles(styles, { mode: "per-parent" }, shSet, tvComp, texted(names), { "Web app": true, "Mobile app": false }, vidx).then(p => ({ item: p[1].children.find(c => c.name === "2 - Samples").findOne(n => n.name === "Content slot").children[0], kept: JSON.parse(p[1].getPluginData("dg.expect")).unstated || { gaps: [], assisted: {} } }));
+        return run(["Label", "Aa", "Bb"]).then(two => {
+          check("text: a sample with no text named Text styles the first beside its label, never the label", two.item.findOne(n => n.name === "Aa").textStyleId === "S:own-k2" && !two.item.findOne(n => n.name === "Label").textStyleId, two.item.children.map(c => c.name + ":" + c.textStyleId).join());
+          check("unstated: of several texts a sample's style could go on, the one taken by order is said", (two.kept.assisted.sampleText || []).length > 0, JSON.stringify(two.kept));
+          return run(["Label"]);
+        }).then(none => check("unstated: a sample holding its label alone is a gap, the label never styled", !none.item.findOne(n => n.name === "Label").textStyleId && none.kept.gaps.some(g => g.kind === "sample" && /no text layer/.test(g.why)), JSON.stringify(none.kept)));
       });
     }));
 })

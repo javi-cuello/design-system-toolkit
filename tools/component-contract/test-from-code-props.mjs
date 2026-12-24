@@ -10,7 +10,8 @@ import { ok, passed } from './fixtures/drawn-offline.mjs';
 import { tokenTable, designTokenFor } from './from-code-looks.mjs';
 
 import { barePx } from './from-code-boxes.mjs';
-import { propSwaps } from './from-code-props.mjs';
+import { propSwaps, swapsRead } from './from-code-props.mjs';
+import { withDrawnWords } from './from-code-sources.mjs';
 import { propsOf } from './to-markup-props.mjs';
 import { always } from '../shared/fixtures/answers.mjs';
 
@@ -651,4 +652,27 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const row = (n) => t.find((r) => r[0] === n);
   ok('a token that aliases another collection\'s has the value it leads to at the mode asked, every mode\'s beside it, and none where that is not known',
     row('label')[1] === '#eeeeee' && JSON.stringify(row('label')[4]) === '["#111111","#eeeeee"]' && row('far')[1] === undefined && designTokenFor('text', '#111111', t).value === '#111111' && !designTokenFor('text', '#111111', t).token, JSON.stringify([row('label'), row('far')])); }
+// what the page or the design does not settle is said, never picked in silence (toolkit-standard §D 15, report a0fc2f41)
+{
+  const icon = (n) => ({ kind: 'instance', parent: 'root', component: n });
+  const btn = { props: { icon: { type: 'instance', figma: 'Icon', swaps: ['icon'] } }, anatomy: { root: { kind: 'container' }, icon: icon('x') }, variants: [] };
+  const read = (x) => { const said = []; return { w: swapsRead(btn, {}, x, {}, (n) => n, new Map(), (f, names) => said.push([f, ...names])).w, said }; };
+  const two = read({ glyphs: ['Star', 'Bin'], layerGlyphs: [['icon', ['Star', 'Bin']]] }), loose = read({ glyphs: ['Caret', 'Star'], layerGlyphs: [] });
+  ok('of several glyphs drawn where a swap goes the first is read, and the swap is said with them all; none found in its own layer, the same',
+    two.w.Icon === 'Star' && JSON.stringify(two.said) === '[["Icon","Star","Bin"]]' && loose.w.Icon === 'Caret' && JSON.stringify(loose.said) === '[["Icon","Caret","Star"]]', JSON.stringify([two, loose]));
+  const one = read({ glyphs: ['Star', 'Star'], layerGlyphs: [['icon', ['Star', 'Star']]] });
+  ok('…and one glyph, drawn twice, is said of nothing', one.w.Icon === 'Star' && !one.said.length, JSON.stringify(one));
+
+  const label = (a, b) => withDrawnWords({ props: { label: { type: 'string', sets: ['a', 'b'] } }, anatomy: { a: { kind: 'text', content: a }, b: { kind: 'text', content: b } } }).label.default;
+  ok('a string with no default takes the words all its layers draw; layers drawing different words give none, never the first one\'s', label('Go', 'Go') === 'Go' && label('Go', 'Stop') === undefined && label('Go', '{label}') === undefined, JSON.stringify([label('Go', 'Go'), label('Go', 'Stop')]));
+
+  const { ownInsides } = createRequire(import.meta.url)('./derive.cjs');
+  const box = (order, background, o = {}) => ({ kind: 'container', parent: 'root', order, background, ...o });
+  const placed = (parts, inner) => { const at = new Set(), x = { root: { kind: 'container' }, b: { kind: 'instance', parent: 'root', component: 'B' }, ...Object.fromEntries(Object.entries(inner).map(([k, e]) => [`b/${k}`, { ...e, parent: 'b' }])) }; ownInsides(x, (n) => (n === 'B' ? { component: 'B', props: {}, anatomy: { root: { kind: 'container' }, ...parts }, variants: [] } : null), { reading: true, partial: true, placed: at }); return [...at]; };
+  // (the first part hidden there, the second stands at its place: matched to the first)
+  ok('a reading\'s layer matched to its component\'s part by place alone is said; one its name finds is not',
+    placed({ icon: box(0, 'A'), badge: box(1, 'B') }, { dot: box(0, 'B') }).join() === 'b/dot' && !placed({ icon: box(0, 'A'), badge: box(1, 'B') }, { badge: box(1, 'B') }).length);
+  const inst = (order, component) => ({ kind: 'instance', parent: 'root', order, component });
+  ok('…nor one the only part of its component there; of two of that component, it is', !placed({ icon: inst(0, 'Star') }, { star: inst(0, 'Star') }).length && placed({ lead: inst(0, 'Star'), trail: inst(1, 'Star') }, { star: inst(0, 'Star') }).join() === 'b/star');
+}
 passed();

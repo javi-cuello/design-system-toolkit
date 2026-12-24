@@ -71,7 +71,7 @@ globalThis.__PT_FACTORY = function () {
   // (toolkit-standard §D 15).
   // Only "does not exist" is caught: any other error is a fault in this script
   // or in Figma, and swallowing it would name a healthy node as unreadable.
-  let unread = new Map(), skips = 0;
+  let unread = new Map(), firstOfSlots = new Set(), skips = 0;
   const skip = (n, kind, e) => { skips++; unread.set(kind + ' ' + n.id, { at: n.id, kind, why: String(e && e.message || e) }); };
   // A value or a row the source states and nothing here can carry.
   const gap = (n, kind, why) => { unread.set(kind + ' ' + n.id + ' ' + why, { at: n.id, kind, why }); };
@@ -80,6 +80,7 @@ globalThis.__PT_FACTORY = function () {
   const unstated = (ordered = []) => {
     const assisted = {};
     for (const o of ordered) if (o.primaryGuessed) (assisted['primary-by-order'] = assisted['primary-by-order'] || []).push(o.page);
+    if (firstOfSlots.size) assisted['rows-slot-by-order'] = [...firstOfSlots];
     return { gaps: [...unread.values(), ...ordered.flatMap(o => o.unproven)], assisted };
   };
   const GONE = /does not exist/;
@@ -104,11 +105,14 @@ globalThis.__PT_FACTORY = function () {
   // The table's rows slot: of the slots with its name, the first whose rows
   // carry cells. A table can hold another slot of that name with none, and
   // writing or counting rows there is wrong. With no rows anywhere, an empty
-  // slot of the name is the rows slot before one holding something else.
+  // slot of the name is the rows slot before one holding something else. Where
+  // several fit alike, the first by order is taken and its table is said.
   const rowsSlot = (table, cfg) => {
     const named = descendants(table, n => n.type === 'SLOT' && n.name === cfg.rowsSlotName);
-    return named.find(sl => kids(sl).some(r => safe(r, () => r.type, null) === 'INSTANCE' && cellsOf(r, cfg.cellTextProp).length))
-      || named.find(sl => !kids(sl).length) || named[0];
+    const holding = named.filter(sl => kids(sl).some(r => safe(r, () => r.type, null) === 'INSTANCE' && cellsOf(r, cfg.cellTextProp).length));
+    const empty = named.filter(sl => !kids(sl).length), fit = holding.length ? holding : empty.length ? empty : named;
+    if (fit.length > 1) firstOfSlots.add(table.id);
+    return fit[0];
   };
 
   // ---------------------------------------------------------------- discovery
@@ -320,7 +324,7 @@ globalThis.__PT_FACTORY = function () {
     // where the config lists candidates: only then was it a person's choice.
     const prev = storedConfig();
     const same = prev.schema === SCHEMA;
-    unread = new Map();
+    unread = new Map(); firstOfSlots = new Set();
     const wanted = opts.table || (same && prev.tableResolvedBy === 'person' ? prev.tableName : null);
     const cfg = await PT.detect({
       budgetMs: opts.budgetMs,
@@ -680,7 +684,7 @@ globalThis.__PT_FACTORY = function () {
   PT.plan = async (pageName) => {
     const cfg = PT.config();
     if (!cfg) return { error: 'Run PT.profile() first.' };
-    unread = new Map();
+    unread = new Map(); firstOfSlots = new Set();
     const prep = await preparePage(pageName, cfg);
     if (prep.skipped) return prep;
     const wait = waiting(prep, pageName);
@@ -701,7 +705,7 @@ globalThis.__PT_FACTORY = function () {
   PT.applyPage = async (pageName) => {
     const cfg = PT.config();
     if (!cfg) return { error: 'Run PT.profile() first.' };
-    unread = new Map();
+    unread = new Map(); firstOfSlots = new Set();
     const prep = await preparePage(pageName, cfg);
     if (prep.skipped) return prep;
     const wait = waiting(prep, pageName);
@@ -821,7 +825,7 @@ globalThis.__PT_FACTORY = function () {
   PT.audit = async (opts = {}) => {
     const cfg = PT.config();
     if (!cfg) return { error: 'Run PT.profile() first.' };
-    unread = new Map();
+    unread = new Map(); firstOfSlots = new Set();
     const problems = [], orderDisagreements = [], labelsUnchecked = [], ordered = [];
     let pages = 0, tables = 0, rows = 0;
 

@@ -224,6 +224,17 @@ eq(printed, hash(src), 'scripts/hash.js prints exactly what the library computes
     delete globalThis.PT;
     a9 = await factory().audit();
     ok(!a9.problems.some(p => /rows do not match/.test(p)), 'A9: rows that match the properties raise nothing');
+    // A26: two slots of the rows slot's name fit alike: the first is taken, and its table is said, never a gap
+    ok(!(a9.unstated.assisted['rows-slot-by-order'] || []).length, 'A26: a table with one rows slot says nothing of it');
+    const second = node({ id: '8:9', type: 'SLOT', name: 'Rows' }, [row('8:10', 'Size'), row('8:11', 'Icon')]);
+    tTable.children.push(second); second.parent = tTable;
+    delete globalThis.PT;
+    a9 = await factory().audit();
+    ok(JSON.stringify(a9.unstated.assisted['rows-slot-by-order']) === '["8:0"]' && !a9.unstated.gaps.some(g => g.kind === 'rows slot'), 'A26: of two slots that hold rows the first is taken, and its table is said');
+    second.children = []; rowsSlot.children = [];
+    delete globalThis.PT;
+    a9 = await factory().audit();
+    ok(JSON.stringify(a9.unstated.assisted['rows-slot-by-order']) === '["8:0"]', 'A26: of two empty slots of the name, the same');
   }
   // A13: audit({ labels: true }) holds each table's subcomponent label to containment, as
   // plan() sets it, so a file documented by hand is checked before apply() rewrites it.

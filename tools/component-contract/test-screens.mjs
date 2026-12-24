@@ -553,6 +553,12 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
     check('a screen\'s pictures put on layers only a number tells apart are said, each counted', holds(pics, 2, why('Logo', 'its picture')), pics);
     const one = await at([box('Row', [box('Logo')])], { pictures: [image(['Row', 0], ['Logo', 0])] });
     check('…and one its names alone find is not', holds(one, 0), one);
+    const { picturesOf } = await import('./rest-walk.mjs');
+    const rest = (...names) => ({ children: names.map((name) => ({ name, children: [{ name: 'Logo', fills: [{ type: 'IMAGE', imageRef: 'h' }] }] })) });
+    const fewer = await at([box('Row', [box('Logo')])], { pictures: picturesOf(rest('Row', 'Row')).slice(0, 1) }), same = await at([box('Row', [box('Logo')])], { pictures: picturesOf(rest('Row')) });
+    check('…nor silent where the screens file holds more of that name than the drawing', holds(fewer, 1, why('Logo', 'its picture')) && holds(same, 0), [fewer, same]);
+    const showsFewer = await at([box('Row')], bool([['Row', 0, 2]]), { template: true });
+    check('…a template\'s boolean the same', holds(showsFewer, 1, why('Row', 'shown by On')), showsFewer);
     const shows = await at(rows(), bool([['Row', 1]]), { template: true });
     check('a template\'s boolean put on one of two layers of a name is said', holds(shows, 1, why('Row', 'shown by On')), shows);
     const showsOne = await at([box('Row')], bool([['Row', 0]]), { template: true });

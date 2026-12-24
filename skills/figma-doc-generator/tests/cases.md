@@ -1,4 +1,4 @@
-# Eval cases — figma-doc-generator (v1.30.1)
+# Eval cases — figma-doc-generator (v1.30.2)
 
 **Walked: 2026-12-23 for 1.30.0** — D52 added: `node tests/test-recipes.js` 178 passed, on made-up pages; `styleIdsByKey` alone was run live.
 
@@ -369,3 +369,10 @@ Negative: a preview drawn from values where the style could be linked, or a page
 Runs: node tests/test-recipes.js — "effect style: linked by its key, the file's own before the library's, none where neither has it", "style import: one that never answers is given up, and the others still link", "shadows: a preview links each style by its key, this file's own and the library's, reading the local styles once, and marks neither", "unstated: a preview item with no Swatch, and a preview with no Content slot, are gaps", "unstated: a preview whose style did not link says why, refused or not taken", "alias chain: a mode matched to another collection's by its name is counted, once a pair of collections"
 Walked live 2026-12-23, `styleIdsByKey` alone in a scratch file: a style made there links by its key, 3 of 4 library text styles are found, and 4 library effect styles that bind variables never answer, given up at 15 s.
 Not walked: a whole page in live Figma.
+
+## D53 · A sample whose text is not named Text — *executed* 2026-12-24
+
+The text sample table holds rows whose texts are Label, Aa and Bb, or Label alone.
+Assert: the style goes on Aa and `unstated.assisted.sampleText` names the style; with Label alone nothing is styled and a `sample` gap says so.
+Negative: the label takes the style, or one of two texts is chosen with nothing said.
+Runs: node tests/test-recipes.js — "text: a sample with no text named Text styles the first beside its label, never the label", "unstated: of several texts a sample's style could go on, the one taken by order is said", "unstated: a sample holding its label alone is a gap, the label never styled"

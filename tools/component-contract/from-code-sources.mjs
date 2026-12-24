@@ -7,6 +7,7 @@ import { argId, camel, contractLibrary, libraryChanged } from './layers.mjs';
 import { foldStates, foldedLibrary, plainFocus } from './fold-states.mjs';
 import { swappedDrawing, placedPseudo, drawnAsOf } from './to-code.mjs';
 import { ownIconOf, propsOf } from './to-markup.mjs';
+import { wordsOfProp } from './to-markup-props.mjs';
 import { CLEARED } from './rules.mjs';
 import { variantValues } from '../shared/names.js';
 import { cacheOff, pageKey, recorder, same } from './read-cache.mjs';
@@ -694,6 +695,10 @@ export const modesRead = ({ snapshot, parity }) => {
   const named = Object.values((snapshot && snapshot.collections) || {}).flatMap((e) => e.modes || []);
   return [...new Set((named.length ? named : parity.tiers).map(String))];
 };
+/* A contract's props, a string with no default given the words its layers draw in the design (the reading binds the layer to
+   it, so they are the design's): the one set they all draw, wordsOfProp; layers drawing different words give none, which
+   derive says as a gap (`text-default`). Tested by test-from-code-props.mjs. */
+export const withDrawnWords = (c) => Object.fromEntries(Object.entries(c.props || {}).map(([k, p]) => { const t = p.type === 'string' && p.default == null ? wordsOfProp(c, p) : undefined; return [k, t === undefined ? p : { ...p, default: t }]; }));
 /*
  * The library as the toolkit itself renders it (--self): each component's web component and sheet, from its contract,
  * on site.mjs's page, with no project code. Read like a governed mapping (governedReading over to-markup's toParity),
@@ -732,9 +737,7 @@ async function selfSource(project, name, { second = false, shared = null } = {})
     let first = null;
     try { first = JSON.parse(fs.readFileSync(path.join(where.projectDir, 'round-trip', 'self', 'from-code', `${name}.json`), 'utf8')).asFigma; } catch { /* below */ }
     if (!first) { let taken = {}; try { taken = JSON.parse(fs.readFileSync(path.join(where.projectDir, 'round-trip', 'taken.json'), 'utf8')); } catch { /* none taken */ } throw noFirstReading(name, taken); }
-    // (a string with no default draws its layer's words in the design: the reading binds the layer to it, so the words
-    // are the design's, kept as its default)
-    const props = Object.fromEntries(Object.entries(c.props || {}).map(([k, p]) => { const t = p.type === 'string' && p.default == null && (c.anatomy[(p.sets || [])[0]] || {}).content; return [k, typeof t === 'string' && !/^\{.+\}$/.test(t) ? { ...p, default: t } : p]; }));
+    const props = withDrawnWords(c);
     // (an icon's colour back on its one glyph: glyphsDown)
     const mainOf = req('./derive.cjs').byComponentName(Object.values(library));
     const anatomy = { ...placedLooks(first.anatomy, mainOf) }, variants = inDesignStates(JSON.parse(JSON.stringify(first.variants || [])), first, c);

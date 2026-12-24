@@ -416,7 +416,7 @@ export async function walkRest(asked) {
 }
 
 /* Each picture a node read over REST holds (an image fill: a company's logo, a photo), by its place under that node: at
-   each level the child's name and which of its same-named siblings it is, so a hidden layer the snapshot leaves out
+   each level the child's name, which of its same-named siblings it is and how many they are, so a hidden layer the snapshot leaves out
    (outside an instance; inside one the library's layers are all drawn) shifts nothing; its paints as the Plugin API takes
    them (REST's imageRef is the image's hash). A screen's pictures are its content, as its texts are, and the snapshot
    keeps only that one is there (IMAGE:FILL), so the screens leg draws them from here (to-figma's `pictures`). */
@@ -428,8 +428,8 @@ export function picturesOf(doc) {
   const walk = (n, at, inside) => {
     const fills = Array.isArray(n.fills) ? n.fills : [];
     if (at.length && n.visible !== false && fills.some((p) => p.type === 'IMAGE' && p.imageRef)) { const ps = fills.map(paint); if (ps.every(Boolean)) out.push({ at, fills: ps }); }
-    const kids = (n.children || []).filter((c) => inside || c.visible !== false), seen = {};
-    for (const c of kids) { const k = seen[c.name] = (seen[c.name] ?? -1) + 1; walk(c, [...at, [c.name, k]], inside || c.type === 'INSTANCE'); }
+    const kids = (n.children || []).filter((c) => inside || c.visible !== false), seen = {}, of = (name) => kids.filter((c) => c.name === name).length;
+    for (const c of kids) { const k = seen[c.name] = (seen[c.name] ?? -1) + 1; walk(c, [...at, [c.name, k, of(c.name)]], inside || c.type === 'INSTANCE'); }
   };
   if (doc) walk(doc, [], doc.type === 'INSTANCE');
   return out;

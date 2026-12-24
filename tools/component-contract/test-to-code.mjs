@@ -3987,6 +3987,12 @@ ok('a placed component stretched by its insets takes no size from its main', dec
     !own.length && selfCheck(base, rs, mains3).length === 0 && has(css3, 'ds-msg:where([data-type="error"]):where(:hover) > [data-part="ic"]', { '--ds-icon__icon-glyph__display': 'var(--ds-msg__ic-icon-glyph__display,)' }), JSON.stringify(own) + css3); }
 // (the facts a contract does not record, counted in the sheet's banner and in the one shape: toolkit-standard §D 15)
 { const { sheetAndGaps } = await import('./to-code.mjs');
+  // (a layer inside a placed component whose name no part there has: taken for the one at its place, and said, as the
+  // instance may hide a part before it)
+  const cell = { contract: 1, component: 'Cell', folder: 'cell', props: { tile: { type: 'instance', figma: 'Tile', swaps: ['slot'] } }, variants: [], anatomy: { root: { kind: 'container' }, slot: { kind: 'instance', parent: 'root', order: 0, component: 'Tile' }, end: { kind: 'instance', parent: 'root', order: 1, component: 'Tile' } } };
+  const row = (id) => ({ contract: 1, component: 'Row', folder: 'row', props: {}, variants: [], anatomy: { root: { kind: 'container' }, cell: { kind: 'instance', parent: 'root', component: 'Cell' }, [`cell/${id}`]: { kind: 'instance', parent: 'cell', order: 0, component: 'Foreign', key: 'k9', width: 24, height: 24 }, [`cell/${id}/glyph`]: { kind: 'graphic', parent: `cell/${id}`, order: 0, width: 16, height: 16 } } });
+  const by = (id) => sheetAndGaps(row(id), 'row', { library: { Cell: cell, Row: row(id) } }).unstated.assisted;
+  ok('a layer taken for a placed component\'s part by its place alone is said beside the sheet; one of the part\'s name is not', JSON.stringify(by('close')) === '{"by-place":["cell/close"]}' && JSON.stringify(by('slot')) === '{}', JSON.stringify([by('close'), by('slot')]));
   const c = { contract: 1, component: 'Pin', folder: 'pin', props: { on: { type: 'boolean', default: false, figma: 'On' } }, anatomy: { root: { kind: 'container', width: 40, height: 40 },
     dot: { kind: 'container', parent: 'root', width: 4, height: 4, position: 'absolute', constraints: { horizontal: 'min', vertical: 'min' }, absolute: { x: 1 }, border: { color: '#ff0000' } },
     ill: { kind: 'container', parent: 'root', width: 4, height: 4, background: ['VIDEO'] } }, variants: [{ when: { on: true }, set: { 'dot.background': '#00ff00' } }] };

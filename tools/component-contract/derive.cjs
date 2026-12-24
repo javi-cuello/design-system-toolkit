@@ -2011,8 +2011,9 @@ function strokeForm(e, reading, pathed) {
 const scaledBoth = (c) => !!c && c.horizontal === 'scale' && c.vertical === 'scale';
 const asInInstance = (e) => { delete e.absolute; if (!scaledBoth(e.constraints)) delete e.constraints; return e; };
 // (`named`: whether a layer's name inside an instance is the instance's to say, an override (the design's, and wholeIn's
-// question of it); a reading from code names no layer, so it matches by place alone)
-function ownInsides(anatomy, mains, { partial = false, whole = new Set(), coloured = null, reading = false, named = !reading, found = null, folded = null, emptied = null, cuts = null, cutParts = null, stretchedHits = null, stretchedKept = null, stretched = false, written = writtenBy(mains), ids = WALKED_AT.get(anatomy) } = {}) {
+// question of it); a reading from code names no layer, so it matches by place alone: `placed`, a Set, is given each layer
+// matched so, unless it is the one part of its component there)
+function ownInsides(anatomy, mains, { partial = false, whole = new Set(), coloured = null, reading = false, named = !reading, found = null, folded = null, emptied = null, cuts = null, cutParts = null, stretchedHits = null, stretchedKept = null, stretched = false, placed = null, written = writtenBy(mains), ids = WALKED_AT.get(anatomy) } = {}) {
   ownStyling(anatomy, mains, written);
   const walk = reading ? { refused: () => null } : walkOf(anatomy, ids); // (a reading from code records every field it is held to)
   // (a nested instance an outer instance's turn kept as drawing another style, stroke, fill or effect than that
@@ -2069,6 +2070,7 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
     // (no-guess, toolkit-standard §D 15); a reading's match, from-code's, is its own owner's)
     const byPlace = new Set();
     const match = placedMatch(M, Object.fromEntries(inner.map((k) => [k.slice(id.length + 1), anatomy[k]])), { reading, placed: byPlace });
+    if (reading && placed) for (const r of byPlace) { const e = anatomy[`${id}/${r}`], up = M[match[r]].parent; if (!e.component || Object.values(M).filter((x) => x.parent === up && x.component === e.component).length !== 1) placed.add(`${id}/${r}`); }
     if (!reading) {
       const partOf = PART_OF_ID.get(m), at = ids && ids.get(id), own = at && at.id, toKey = new Map(Object.entries(back || {}).map(([k, v]) => [v, k]));
       const pre = typeof own === 'string' ? `I${own.replace(/^I/, '')};` : null;

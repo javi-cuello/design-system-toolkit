@@ -23,7 +23,8 @@
 //       { category, content, rows, tree, cells, issues, unstated }.
 //
 // `issues` are faults found; `unstated.gaps` ({ at, kind, why }) are what the file or the
-// anatomy table does not say, where nothing is written (toolkit-standard §D 15).
+// anatomy table does not say, where nothing is written (toolkit-standard §D 15); `unstated.assisted`
+// names the cells where a layer was the first of several of its name.
 //
 // What stays the agent's: which variables the sample holds, cloning and
 // pruning the Role/Type/Emphasis/State chain (references/building.md) to the rows `rows` mode
@@ -106,13 +107,20 @@ function rowsFor(names) {
   return { category, content, rows, tree, cells: rows.map((r) => ({ variable: r.variable, content: r.content, label: r.label })), issues, unstated: { gaps, assisted: {} } };
 }
 
-const child = (node, name) => (node && node.children || []).find((c) => c.name === name) || null;
-const walkPath = (node, path) => path.reduce((n, name) => child(n, name), node);
+// The layer of a name; of several, the first, and `twins` (a Set) is given the name.
+const child = (node, name, twins) => {
+  const all = (node && node.children || []).filter((c) => c.name === name);
+  if (all.length > 1) twins.add(name);
+  return all[0] || null;
+};
+const walkPath = (node, path, twins) => path.reduce((n, name) => child(n, name, twins), node);
+// { "layer-by-order": [cell id, …] }: cells where a layer read or written was the first of several of its name.
+const byOrder = (cells) => (cells.length ? { "layer-by-order": cells } : {});
 const labelKey = (node) => Object.keys(node.componentProperties || {}).find((k) => k.startsWith("Label text"));
 const boundId = (paints) => (paints && paints[0] && paints[0].boundVariables && paints[0].boundVariables.color || {}).id || null;
 
 // Fill one cell. `deps.bindPaint(paint, variable)` is figma.variables.setBoundVariableForPaint.
-function applyCell(node, cell, variable, deps) {
+function applyCell(node, cell, variable, deps, twins = new Set()) {
   const issues = [];
   const say = (problem) => issues.push({ id: cell.id, label: cell.label || labelFor(variable.name), problem });
   const plan = swatchPlan(cell.content);
@@ -121,12 +129,12 @@ function applyCell(node, cell, variable, deps) {
   if (!key) { say("no \"Label text\" property"); return issues; }
   node.setProperties({ Content: cell.content, [key]: cell.label || labelFor(variable.name) });
   // Read the layers AFTER the switch: the variant's children replace the old ones.
-  const pill = child(node, "Content");
+  const pill = child(node, "Content", twins);
   if (!pill) { say("no layer named \"Content\""); return issues; }
   pill.fills = [Object.assign({}, NEUTRAL_PAINT)];
-  for (const p of plan.neutral) { const n = walkPath(pill, p); if (n) n.fills = [Object.assign({}, NEUTRAL_PAINT)]; }
-  for (const p of plan.noFills) { const n = walkPath(pill, p); if (n) n.fills = []; }
-  const target = walkPath(pill, plan.path);
+  for (const p of plan.neutral) { const n = walkPath(pill, p, twins); if (n) n.fills = [Object.assign({}, NEUTRAL_PAINT)]; }
+  for (const p of plan.noFills) { const n = walkPath(pill, p, twins); if (n) n.fills = []; }
+  const target = walkPath(pill, plan.path, twins);
   // A name that matches nothing is a finding about the name, never a cell to skip.
   if (!target) { say(`no layer at Content > ${plan.path.join(" > ")} — check the name in the file`); return issues; }
   const base = (target[plan.paint] && target[plan.paint][0]) || { type: "SOLID", color: { r: 0, g: 0, b: 0 }, opacity: 1 };
@@ -136,13 +144,13 @@ function applyCell(node, cell, variable, deps) {
 
 // Audit every `Level token` under `table`. `deps.getVariableById(id)` resolves a binding.
 async function auditTable(table, deps) {
-  const issues = [], gaps = [], found = new Map();
+  const issues = [], gaps = [], found = new Map(), twinned = [];
   const measures = { cells: 0, bound: 0 };
   const walk = async (node) => {
-    if (node.name === "Level token" && node.type === "INSTANCE") { await auditCell(node); return; }
+    if (node.name === "Level token" && node.type === "INSTANCE") { const twins = new Set(); await auditCell(node, twins); if (twins.size) twinned.push(node.id); return; }
     for (const c of node.children || []) await walk(c);
   };
-  const auditCell = async (node) => {
+  const auditCell = async (node, twins) => {
     measures.cells++;
     const props = node.componentProperties || {};
     const key = labelKey(node);
@@ -151,12 +159,12 @@ async function auditTable(table, deps) {
     const say = (problem) => issues.push({ id: node.id, label, problem });
     const plan = swatchPlan(variant);
     if (!plan) { say(`unknown Content variant "${variant}"`); return; }
-    const pill = child(node, "Content");
+    const pill = child(node, "Content", twins);
     if (!pill) { say("no layer named \"Content\""); return; }
     if (boundId(pill.fills)) say("pill bound to a variable (references/anatomy.md: always the flat neutral overlay)");
-    for (const p of plan.neutral) { const n = walkPath(pill, p); if (n && boundId(n.fills)) say(`${p.join(" > ")} bound — must stay neutral`); }
-    for (const p of plan.noFills) { const n = walkPath(pill, p); if (n && (n.fills || []).length) say(`${p.join(" > ")} has fills — must have none`); }
-    const target = walkPath(pill, plan.path);
+    for (const p of plan.neutral) { const n = walkPath(pill, p, twins); if (n && boundId(n.fills)) say(`${p.join(" > ")} bound — must stay neutral`); }
+    for (const p of plan.noFills) { const n = walkPath(pill, p, twins); if (n && (n.fills || []).length) say(`${p.join(" > ")} has fills — must have none`); }
+    const target = walkPath(pill, plan.path, twins);
     if (!target) { say(`no layer at Content > ${plan.path.join(" > ")} — check the name in the file`); return; }
     const id = boundId(target[plan.paint]);
     if (!id) { say("swatch not bound"); return; }
@@ -186,14 +194,14 @@ async function auditTable(table, deps) {
     for (const c of node.children || []) frames(c);
   };
   frames(table);
-  return { cells: measures.cells, found: [...found.keys()].sort(), issues, unstated: { gaps, assisted: {} }, measures };
+  return { cells: measures.cells, found: [...found.keys()].sort(), issues, unstated: { gaps, assisted: byOrder(twinned) }, measures };
 }
 
 // The token-mode write loop. Each cell is its own try: a missing Content
 // variant or a paint Figma refuses (a gradient swatch) is an issue for that
 // cell, and the batch goes on, so a half-written section always says so.
 async function writeCells(cells, getNode, resolve, deps) {
-  const issues = [], gaps = [];
+  const issues = [], gaps = [], twinned = [];
   let done = 0;
   for (const cell of cells) {
     try {
@@ -201,14 +209,15 @@ async function writeCells(cells, getNode, resolve, deps) {
       if (!node || node.type !== "INSTANCE") { issues.push({ id: cell.id, problem: "not a Level token instance" }); continue; }
       const { variable: v, why } = await resolve(cell.variable);
       if (!v) { gaps.push({ at: cell.id, kind: "variable", why }); continue; }
-      const got = applyCell(node, cell, v, deps);
+      const twins = new Set(), got = applyCell(node, cell, v, deps, twins);
+      if (twins.size) twinned.push(cell.id);
       issues.push(...got);
       if (!got.length) done++;
     } catch (e) {
       issues.push({ id: cell.id, problem: "write failed: " + ((e && e.message) || String(e)) });
     }
   }
-  return { done, issues, unstated: { gaps, assisted: {} } };
+  return { done, issues, unstated: { gaps, assisted: byOrder(twinned) } };
 }
 
 if (typeof figma === "undefined") return { NEUTRAL_PAINT, CONTENT_BY_CATEGORY, swatchPlan, labelFor, rowsFor, applyCell, auditTable, writeCells };

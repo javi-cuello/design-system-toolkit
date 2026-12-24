@@ -1,5 +1,6 @@
 # Changelog — figma-properties-table
 
+- 2.1.2 (2026-12-24): where several slots of the rows slot's name fit alike, the table whose first was taken is said in `unstated.assisted['rows-slot-by-order']` (report a0fc2f41). Source hash changed: paste the script again.
 - 2.1.1 (2026-12-23): a note says every condition a part needs, where it said two at most, and a layer the live read could not reach is named beside the rows. Source hash unchanged.
 - 2.1.0 (2026-12-23): pages of one name go by id, a shared title is a gap, an unproved label stays with its component, and the profile asks which title, label or empty state it cannot tell. The exact page name leads. Profile again and paste again (schema 5, source hash). Cases A21 to A24.
 - 2.0.0 (2026-12-23): components sharing a name no longer share rows, a subcomponent label changes only where containment is proved, and a value with no place in the table is named, not counted as written. Step 7 names assisted values too. Source hash changes: paste again. Cases A17 to A20.
