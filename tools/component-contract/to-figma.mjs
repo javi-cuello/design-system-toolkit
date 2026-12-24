@@ -1668,8 +1668,10 @@ export function plan(contract, { axisOrder = [] } = {}) {
    of several of one name, the one the value fits; where none or more than one does, none is (undefined, said by the caller). Inlined into the plugin. Tested by
    test-to-figma.mjs. */
 export function propKeyFor(defs, name, v) {
-  if (name in defs || bareProp(name) !== name) return name in defs ? name : undefined;
-  const named = Object.keys(defs).filter((x) => bareProp(x) === name);
+  const named = Object.keys(defs).filter((x) => bareProp(x) === name), own = defs[name];
+  // (a true or a false is never an axis of other words, whose bare name a boolean may share)
+  const otherWords = own && own.type === 'VARIANT' && typeof v === 'boolean' && named.length > 1 && !(own.variantOptions || [own.value]).some((o) => /^(true|false)$/i.test(String(o)));
+  if ((own && !otherWords) || bareProp(name) !== name) return own ? name : undefined;
   if (named.length === 1) return named[0];
   const yesNo = typeof v === 'boolean' || /^(true|false)$/i.test(String(v));
   const words = (typeof v === 'string' || typeof v === 'number') && !(yesNo && named.some((x) => defs[x].type === 'BOOLEAN'));

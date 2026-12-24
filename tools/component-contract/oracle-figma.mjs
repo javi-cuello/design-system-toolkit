@@ -1524,9 +1524,12 @@ export function propsOfDefs(defs, cprops) {
   const out = {}, used = new Set();
   const sameDefault = (d, p) => d.defaultValue !== undefined && (String(d.defaultValue) === String(p.default) || (p.figmaValues && p.values && p.figmaValues[p.values.indexOf(p.default)] === d.defaultValue));
   // (a prop that states a whole key takes the property of that very key first; one drawn anew has another id, so what is
-  // left pairs by the name; an axis has no id, so a boolean stated by the bare name it shares with one is not the axis)
-  for (const [id, p] of Object.entries(cprops)) if (p.figma in defs && !out[p.figma] && (defs[p.figma].type !== 'VARIANT' || p.type === 'enum' || p.axis)) { out[p.figma] = id; used.add(id); }
-  const pick = (k, typed, dflt) => Object.entries(cprops).find(([id, p]) => !used.has(id) && bare(p.figma) === bare(k) && (!typed || (PROP_KIND[defs[k].type] || []).includes(p.type)) && (!dflt || sameDefault(defs[k], p)));
+  // left pairs by the name. An axis has no id, so a bare name may be its key and a property's name both: while a free
+  // one of the prop's own kind shares the name, the prop takes no other)
+  const kind = (k, p) => (p.axis ? defs[k].type === 'VARIANT' : defs[k].type === 'VARIANT' ? p.type === 'enum' : (PROP_KIND[defs[k].type] || []).includes(p.type));
+  const mayBe = (k, p) => kind(k, p) || !Object.keys(defs).some((o) => !out[o] && bare(o) === bare(k) && kind(o, p));
+  for (const [id, p] of Object.entries(cprops)) if (p.figma in defs && !out[p.figma] && (defs[p.figma].type !== 'VARIANT' || kind(p.figma, p))) { out[p.figma] = id; used.add(id); }
+  const pick = (k, typed, dflt) => Object.entries(cprops).find(([id, p]) => !used.has(id) && bare(p.figma) === bare(k) && mayBe(k, p) && (!typed || (PROP_KIND[defs[k].type] || []).includes(p.type)) && (!dflt || sameDefault(defs[k], p)));
   for (const [typed, dflt] of [[true, true], [true, false], [false, false]]) for (const k of Object.keys(defs)) {
     if (out[k]) continue;
     const hit = pick(k, typed, dflt);

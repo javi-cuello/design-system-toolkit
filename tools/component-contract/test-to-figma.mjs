@@ -153,6 +153,8 @@ ok('two props of one name are two properties, each layer linked to its own by ke
   ok('propKeyFor: of several one value fits, none is taken, whichever comes first (report 6aa4c324)', propKeyFor(twins, 'Label', 'Hello') === undefined && propKeyFor(twins, 'Mark', 'Hello') === undefined);
   ok('propKeyFor: a property stated by its own key is that one, whatever shares its name; a key the instance has not is none, never one of its name', propKeyFor(twins, 'Label#1:3', 'Hello') === 'Label#1:3' && propKeyFor(twins, 'Label#1:2', 'Hello') === 'Label#1:2' && propKeyFor(twins, 'Label#1:9', 'Hello') === undefined);
   ok('propKeyFor: an axis is stated by its bare name, so that name is the axis beside a boolean it shares it with', propKeyFor({ 'Icon#60:35': { type: 'BOOLEAN' }, Icon: { type: 'VARIANT' } }, 'Icon', 'True') === 'Icon');
+  ok('propKeyFor: …and a true or a false is the boolean of that name, unless the axis has those words', propKeyFor({ 'Icon#60:35': { type: 'BOOLEAN' }, Icon: { type: 'VARIANT', value: 'Star' } }, 'Icon', true) === 'Icon#60:35'
+    && propKeyFor({ 'Icon#60:35': { type: 'BOOLEAN' }, Icon: { type: 'VARIANT', value: 'False' } }, 'Icon', true) === 'Icon' && propKeyFor({ Icon: { type: 'VARIANT', value: 'Star' } }, 'Icon', true) === 'Icon');
   const { fakeFigma, runOffline } = await import('./offline-figma.mjs');
   const draw = async (given) => {
     const c = { contract: 1, component: 'Card', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 100, height: 40, layout: { direction: 'row', align: 'start', crossAlign: 'start' } }, chip: { kind: 'instance', parent: 'root', order: 0, component: 'Chip', key: 'k-chip', with: given } } };

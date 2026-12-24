@@ -372,6 +372,11 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     // a boolean stated by its bare name, and a new axis of that name: the boolean stays its own property, and an axis stated as one is the axis
     const defs = { Icon: { type: 'VARIANT', defaultValue: 'Star', variantOptions: ['Star', 'Dot'] }, 'Icon#60:35': { type: 'BOOLEAN', defaultValue: true } };
     assert.deepEqual(propsOfDefs(defs, { icon: { type: 'boolean', default: true, figma: 'Icon' } }), { 'Icon#60:35': 'icon' }, 'a boolean of a bare name is not the axis that shares it');
+    for (const [name, d] of [['another default', { type: 'BOOLEAN', defaultValue: false }], ['none, as an instance has', { type: 'BOOLEAN' }]]) assert.deepEqual(propsOfDefs({ Icon: { type: 'VARIANT' }, 'Icon#60:35': d }, { icon: { type: 'boolean', default: true, figma: 'Icon' } }), { 'Icon#60:35': 'icon' }, `nor with ${name}`);
+    for (const [type, kind] of [['TEXT', 'string'], ['INSTANCE_SWAP', 'instance'], ['SLOT', 'slot']]) assert.deepEqual(propsOfDefs({ Icon: { type: 'VARIANT' }, 'Icon#1:1': { type } }, { icon: { type: kind, figma: 'Icon' }, icon_2: { type: 'enum', figma: 'Icon' } }), { Icon: 'icon_2', 'Icon#1:1': 'icon' }, `nor is a ${kind}`);
+    assert.deepEqual(propsOfDefs({ On: { type: 'VARIANT' }, 'On#5:3': { type: 'BOOLEAN' } }, { on: { type: 'boolean', figma: 'On' }, on_2: { type: 'boolean', figma: 'On#5:3' } }), { On: 'on', 'On#5:3': 'on_2' }, 'a boolean takes the axis once the boolean of its name is taken');
+    assert.deepEqual(propsOfDefs({ Icon: { type: 'VARIANT' } }, { icon: { type: 'boolean', figma: 'Icon' }, icon_2: { type: 'enum', figma: 'Icon' } }), { Icon: 'icon_2' }, 'an axis left alone of its name is the enum, whichever prop comes first');
+    assert.deepEqual(propsOfDefs({ On: { type: 'VARIANT', defaultValue: 'True' } }, { on: { type: 'boolean', default: true, figma: 'On' } }), { On: 'on' }, 'an axis alone of its name still pairs');
     assert.deepEqual(propsOfDefs(defs, { icon: { type: 'boolean', default: true, figma: 'Icon' }, icon_2: { type: 'enum', values: ['star', 'dot'], default: 'star', figma: 'Icon' } }), { Icon: 'icon_2', 'Icon#60:35': 'icon' }, 'the axis and the boolean of one bare name'); }
   const kinds = (r) => r.rows.map((x) => x.kind);
   // each change to the stored spec is a row of its field
