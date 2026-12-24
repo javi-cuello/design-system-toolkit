@@ -70,13 +70,15 @@ export function parseColour(value) {
 
 /** One `box-shadow` layer as a stroke: an inset layer with no offset and no blur (`0 0 0 1px … inset`) is how code
  *  draws a border without one → `{ width, colour }` (px, the colour as written), else null. The code audit and the
- *  reading of a contract from code each parsed it, twice in one file. Runs in a page too: it travels as its source. */
+ *  reading of a contract from code each parsed it, twice in one file. A page runs it too, sent as insetStrokeSource. */
 export function insetStroke(layer) {
   if (!/\binset\b/.test(layer)) return null;
   const colour = (layer.match(COLOUR) || [''])[0];
   const len = layer.replace(colour, '').match(/-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?px/g) || [];
   return len.length >= 4 && len.slice(0, 3).every((v) => parseFloat(v) === 0) ? { width: parseFloat(len[3]), colour } : null;
 }
+/** insetStroke as a page runs it: a function sent as its text leaves this file's names behind, so COLOUR goes with it. */
+export const insetStrokeSource = () => `((COLOUR) => ${insetStroke})(${COLOUR})`;
 
 /** One `box-shadow` as written, var()s unresolved: the custom properties its inset stroke layer (`inset 0 0 0 <width>
  *  <colour>`, the order css.mjs writes, or one side's `inset 0 calc(-1 * <width>) 0 0 <colour>`; an outside stroke's the same, not inset) names its width and colour with → { width: [name], colour: [name] }, each
@@ -108,7 +110,7 @@ export function insetStrokeVars(raw, { outside = false } = {}) {
  * A stroke on some sides, as css.mjs writes it: one shadow per side, shifted by the side's width and no blur or spread,
  * inset for an inside stroke (shifted toward the middle) and outside otherwise (shifted out). `layers` are box-shadow's
  * layers as strings; → { colour, align, sides: { top, end, bottom, start } (px, 0 where none), used: [layer index] },
- * or null where they are not all one colour's rings. Self-contained: it runs in the page too, as insetStroke does.
+ * or null where they are not all one colour's rings. A page runs it too, sent as sideStrokesSource.
  */
 export function sideStrokes(layers) {
   const sides = { top: 0, end: 0, bottom: 0, start: 0 }, used = [];
@@ -136,6 +138,8 @@ export function sideStrokes(layers) {
   });
   return used.length ? { colour, align, sides, used } : null;
 }
+/** sideStrokes as a page runs it, COLOUR sent with it (insetStrokeSource says why). */
+export const sideStrokesSource = () => `((COLOUR) => ${sideStrokes})(${COLOUR})`;
 
 /** Split on commas outside parentheses — a value list whose values have commas. */
 export function splitTop(value) {

@@ -40,7 +40,7 @@ import { fileURLToPath } from 'node:url';
 import { collect, pairElements, elementOfKey, selectorFor, rootPattern } from './pair.mjs';
 import { displayName } from '../shared/names.js';
 import { compareNames, writeReport } from '../shared/output.mjs';
-import { nameKey } from '../shared/code-inventory.mjs';
+import { codeComponents, nameKey } from '../shared/code-inventory.mjs';
 import { shadowOrder, styleNamed, parseColour, figmaWeight, insetStroke, insetStrokeVars, splitTop, sideWinner, shorthandOf, COLOUR } from './values.mjs';
 import { probeSource } from './probe.mjs';
 import { cssWide } from '../shared/web-names.mjs';
@@ -986,15 +986,20 @@ export function propsSide(repo, lib, contract, map, argTypes) {
   const fw = lib.codeProfile || {};
   const fwName = (lib.frameworkComponents || {})[contract.component];
   const codeDir = path.join(repo, lib.code.components);
-  // the component's folder: a name as written before one the same but for case, spacing and punctuation (nameKey, as the docs
-  // site finds it); by the folders' own names, as a disk that ignores case answers yes to `QRCode` where `QrCode` is
-  const names = [map.code, displayName(contract.component), fwName].filter(Boolean), folders = fs.existsSync(codeDir) ? fs.readdirSync(codeDir, { withFileTypes: true }).filter((e) => !e.isFile()).map((e) => e.name).sort(compareNames) : [];
-  const own = names.map((n) => (n.includes('/') && fs.existsSync(path.join(codeDir, n)) ? n : folders.includes(n) ? n : folders.find((f) => nameKey(f) === nameKey(n)))).find(Boolean);
+  // the component's folder, found as the docs site finds it (codeComponents, nameKey): its path or name as written, else the
+  // same name but for case, spacing and punctuation. A folder at the top with no file of its name stands after those; the
+  // name less what leads it (`1 Chip`) is tried after the whole one
+  const shown = displayName(contract.component), depth = (c) => c.path.split('/').length;
+  const top = fs.existsSync(codeDir) ? fs.readdirSync(codeDir, { withFileTypes: true }).filter((e) => !e.isFile() && !e.name.startsWith('.')).map((e) => ({ name: e.name, path: e.name })).sort((a, b) => compareNames(a.name, b.name)) : [];
+  const folders = [...(codeComponents(codeDir) || []).sort((a, b) => depth(a) - depth(b)), ...top];
+  const at = [map.code, shown, shown.replace(/^[^\p{L}]+/u, ''), fwName].filter(Boolean).map((n) => folders.find((c) => c.path === n) || folders.find((c) => c.name === n) || folders.find((c) => nameKey(c.name) === nameKey(n))).find(Boolean), own = at && at.path;
   const readTs = (f) => { for (const x of [f, `${f}.ts`, `${f}.tsx`, `${f}.d.ts`, path.join(f, 'index.d.ts')]) { try { if (fs.statSync(x).isFile()) return fs.readFileSync(x, 'utf8'); } catch { /* next */ } } return null; };
   const moduleAt = (spec) => (fw.modules && spec.startsWith(fw.modules) ? path.join(repo, 'node_modules', spec, spec.split('/').pop()) : null);
-  // the props type named for the component, or one that ends so (ArcDataGridProps)
-  const typesFile = own && (fs.existsSync(path.join(codeDir, own, `${own}.types.ts`)) ? path.join(codeDir, own, `${own}.types`) : path.join(codeDir, own, own));
-  const propsType = own && ([...(readTs(typesFile) || '').matchAll(new RegExp(`export\\s+(?:type|interface)\\s+(\\w*${own}Props)\\b`, 'g'))].map((x) => x[1]).sort((a, b) => a.length - b.length)[0] || `${own}Props`);
+  // the props type named for the component, or one that ends so from one of its words on (ArcDataGridProps), by nameKey too:
+  // `text-input` exports TextInputProps. With none, the folder's name as a type can be written (`C++` is C)
+  const typesFile = own && (fs.existsSync(path.join(codeDir, own, `${at.name}.types.ts`)) ? path.join(codeDir, own, `${at.name}.types`) : path.join(codeDir, own, at.name));
+  const namedFor = (type) => [...type.matchAll(/^|(?=[\p{Lu}\p{N}])/gu)].some((m) => nameKey(type.slice(m.index)) === nameKey(at.name));
+  const propsType = own && ([...(readTs(typesFile) || '').matchAll(/export\s+(?:type|interface)\s+([\p{L}\p{N}_$]+)Props(?![\p{L}\p{N}_$])/gu)].map((x) => x[1]).filter(namedFor).sort((a, b) => a.length - b.length)[0] || at.name.replace(/[^\p{L}\p{N}_$]+/gu, '')) + 'Props';
   const api = own ? readApi(typesFile, propsType, readTs, moduleAt, fw) : {};
   const code = { ...Object.fromEntries(Object.entries(api).map(([k, v]) => [k, { options: v.values && v.values.length ? v.values : null, from: v.from }])),
     ...Object.fromEntries(Object.entries(argTypes).map(([k, v]) => [k, { from: api[k] ? api[k].from : 'story', options: v.options || (api[k] && api[k].values && api[k].values.length ? api[k].values : null), default: v.default }])) };

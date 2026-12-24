@@ -14,7 +14,7 @@ import { createRequire } from 'node:module';
 const HOUSE = JSON.parse(readFileSync(new URL('../../standards/audit-settings.json', import.meta.url), 'utf8'))['audit-defaults'];
 const FW = createRequire(import.meta.url)('../snapshot/projects.cjs').codeProfile(HOUSE, HOUSE.frameworks.mui);
 let n = 0;
-const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
+const ok = (name, cond, got) => { n++; assert.ok(cond, got === undefined ? name : `${name}: ${got}`); console.log('ok', name); };
 
 ok('a colour reads from hex, rgb() and rgba() in either syntax',
   JSON.stringify(rgba('#c40d22')) === '[196,13,34,1]' && JSON.stringify(rgba('rgb(0 0 0 / 0.1)')) === '[0,0,0,0.1]'
@@ -717,4 +717,15 @@ ok('a px length with a leading plus sign is read, as CSS writes a number', winni
   const side = (component) => { const r = propsSide(root, { code: { components: 'src' }, codeProfile: {} }, { component, props: {} }, { props: {} }, {}); return `${r.own}`; };
   let got; try { got = ['QR code', 'Búsqueda rápida', 'Forms/Tag', 'Banner'].map(side); } finally { rmSync(root, { recursive: true, force: true }); }
   ok('a component is found in its folder however the two spell its name, and one with no folder in none', got.join(' ') === 'QrCode BúsquedaRápida Tag undefined', got.join(' ')); }
+// the folder was looked for by a rule of propsSide's own: a nested one was missed, and a hidden one taken for the component's
+{ const { mkdirSync } = await import('node:fs'), { propsSide } = await import('./external.mjs');
+  const root = mkdtempSync(path.join(tmpdir(), 'folder-rule-'));
+  const files = { 'Forms/DatePicker/DatePicker.tsx': 'export type DatePickerProps = { month?: string };', 'Chip/Chip.tsx': 'export type ChipProps = { tone?: string };', '.tabs/.tabs.tsx': '',
+    'Legacy/Legacy.types.ts': 'export type LegacyProps = { old?: string };', 'Old/Tag/Tag.tsx': 'export type TagProps = { was?: string };', 'Tag/Tag.tsx': 'export type TagProps = { is?: string };',
+    'C++/C++.tsx': 'export type CProps = { std?: string };', 'C#/C#.tsx': 'type CProps = { net?: string };', 'text-input/text-input.tsx': 'export interface TextInputProps {\n  size?: string;\n}', 'Art/Art.tsx': 'type ArtProps = { frame?: string };\nexport type CartProps = { total?: string };', 'DataGrid/DataGrid.tsx': 'export type ArcDataGridProps = { rows?: string };' };
+  for (const [f, text] of Object.entries(files)) { mkdirSync(path.join(root, 'src', path.dirname(f)), { recursive: true }); writeFileSync(path.join(root, 'src', f), `${text}\n`); }
+  const side = (component, map = {}) => { try { const r = propsSide(root, { code: { components: 'src' }, codeProfile: {} }, { component, props: {} }, { props: {}, ...map }, {}); return `${r.own}(${Object.keys(r.api)})`; } catch (e) { return `threw ${e.message}`; } };
+  let found, typed; try { found = [side('Date picker'), side('Picker', { code: 'Forms/DatePicker' }), side('1 Chip'), side('Tabs'), side('Legacy'), side('Tag')]; typed = ['C++', 'C#', 'Text input', 'Art', 'Data grid'].map((c) => side(c)); } finally { rmSync(root, { recursive: true, force: true }); }
+  ok('a component is found where the docs site finds it, at any depth, less a leading number, and never in a hidden folder', found.join(' ') === 'Forms/DatePicker(month) Forms/DatePicker(month) Chip(tone) undefined() Legacy(old) Tag(is)', found.join(' '));
+  ok('a props type is found however the folder spells its name, and another word ending so is not it', typed.join(' ') === 'C++(std) C#(net) text-input(size) Art(frame) DataGrid(rows)', typed.join(' ')); }
 console.log(`${n}/${n} passed`);

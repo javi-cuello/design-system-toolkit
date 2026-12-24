@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // node tools/parity/test-values.mjs — from the toolkit root.
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { walkPage } from '../component-contract/from-code-page.mjs';
 import { figmaWeight, weightName, WEIGHTS, sideStrokes, insetStrokeVars, insetStroke, parseColour, parseGradient } from './values.mjs';
 
 let n = 0;
@@ -95,5 +97,13 @@ ok('an inset stroke of a width in exponent form is that width, never -5', JSON.s
   all('a channel or an alpha past its range is the end of the range', [['rgb(300 0 0)', [255, 0, 0, 1]], ['rgb(120% -5% 0%)', [255, 0, 0, 1]], ['rgb(0 0 0 / 150%)', [0, 0, 0, 1]], ['hsl(0 -20% 50%)', [128, 128, 128, 1]]]);
   all('a colour CSS cannot read, or one in a form not read here, is null, never a wrong colour', ['rgb(100%, 0, 0)', 'rgb(none, 0, 0)', 'rgb(10deg 0 0)', 'hsl(210, 0.5, 0.5)', 'hsl(50% 50% 50%)', 'hsl(0 10deg 50%)', 'hwb(0, 0%, 0%)', 'hsl(0 0% 0% / 1turn)',
     'hsl(var(--brand))', 'hsl(calc(1 * 2) 0% 0%)', 'rgb(from red r g b)', 'lab(50% 40 59)', 'lch(52% 72 50)', 'color(display-p3 1 0 0)', 'red', 'hsl(1e400 100% 50%)'].map((s) => [s, null]));
+}
+// a function sent to a page is its text alone: what walkPage sends is caught, and run with nothing around it
+{
+  let sent; await walkPage({ call: (tab, fn, args) => { sent = args; }, named: [], drawnHere: () => ({}), L: {} });
+  const run = (name, arg) => { try { return JSON.stringify(vm.runInNewContext(`(${sent.find((x) => typeof x === 'string' && x.includes(`function ${name}(`))})`, {})(arg)); } catch (e) { return `threw ${e.message}`; } };
+  const inset = run('insetStroke', 'hwb(0 0% 0%) 0px 0px 0px 1px inset'), sides = run('sideStrokes', ['rgb(1, 2, 3) 0px 1px 0px 0px inset']);
+  const name = 'a stroke is read in the page by the function sent there, with nothing of its file around it', right = inset === '{"width":1,"colour":"hwb(0 0% 0%)"}' && sides === '{"colour":"rgb(1, 2, 3)","align":"inside","sides":{"top":1,"end":0,"bottom":0,"start":0},"used":[0]}';
+  ok(right ? name : `${name}: ${inset}; ${sides}`, right);
 }
 console.log(`\n${n} passed`);
