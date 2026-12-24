@@ -9,6 +9,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { PARTS, bareOf, count, judged, libraryOf, logicalOf, readAtOnce, setBy, shownOf, themesOf, tokensCssOf, typesOf, unboundOf } from './ships.mjs';
+import * as ships from './ships.mjs';
 import { contentFrom, htmlContent } from './html-content.mjs';
 import { prune } from './read-cache.mjs';
 import * as markup from './to-markup.mjs';
@@ -16,7 +17,8 @@ import * as code from './to-code.mjs';
 import * as layers from './layers.mjs';
 import * as official from './official.mjs';
 import { cssName } from '../tokens/names.mjs';
-import { findChrome } from '../shared/cdp.mjs';
+import { attach, findChrome, launch, navigate, newPage, viewport } from '../shared/cdp.mjs';
+import { readAx } from '../parity/ax.mjs';
 
 let n = 0, failed = 0;
 const ok = (what, cond, got) => { n++; if (!cond) { failed++; console.log(`FAIL ${what}${got === undefined ? '' : `: ${JSON.stringify(got)}`}`); } };
@@ -167,6 +169,8 @@ else {
     same('every component of the sample passes the type check', before.types, []);
     const alone = async (part, what, plant) => same(`${part}: ${what}`, await moved(plant), [`${part} 1`]);
     await alone('axe', 'a button with no name', () => contract('button', (d) => { d.props.label.default = ''; }));
+    // (2026-12-24, report 2d603993: focus was never compared with rest, so a ring nobody sees counted clean)
+    await alone('axe', 'a control that shows nothing at keyboard focus', () => contract('button', (d) => { for (const v of d.variants) if (v.add && v.add.focusRing) v.add.focusRing.border.color = 'Color/Background/surface'; }));
     await alone('content', 'a summary outside details', () => json('settings.json', (d) => { d.elements['Graphic/bubble'] = 'summary'; }));
     await alone('contrast', 'text in a border\'s colour', () => contract('tag', (d) => { d.anatomy.label.color = 'Color/Border/default'; }));
     await alone('sideways', 'a component 400px wide', () => { contract('graphic-bubble', (d) => { d.anatomy.root.width = 'Size/wide'; }); json('tokens.json', (d) => { d.collections.Dimension.values.Default['Size/wide'] = 400; }); });
@@ -185,6 +189,36 @@ else {
     let why = ''; try { await count('axe', root); } catch (e) { why = e.message; }
     ok('a tree with no library fails, never a count of nothing', /holds no library/.test(why), why);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
+  { // each control alone in the stage: which of them keyboard focus changes no pixel of
+    const browser = await launch({}), hidden = 'position: absolute; opacity: 0', found = {};
+    const drawn = {
+      'outline: 0': '<button style="outline: 0">a</button>',
+      'the browser ring': '<button>a</button>',
+      'a ring that fades in': '<style>button { outline: 0; transition: box-shadow .3s } button:focus-visible { box-shadow: 0 0 0 3px red }</style><button>a</button>',
+      'a ring at pointer focus alone': '<style>button { outline: 0 } button:focus:not(:focus-visible) { box-shadow: 0 0 0 3px red }</style><button>a</button>',
+      'a ring on what stands beside it': `<style>input:focus-visible + span { outline: 2px solid red }</style><label><input type="checkbox" style="${hidden}"><span>a</span></label>`,
+      'a hidden box with no ring': `<label><input type="checkbox" style="${hidden}"><span>a</span></label>`,
+      'a spinner in it': '<style>@keyframes turn { to { rotate: 1turn } } i { display: inline-block; width: 9px; height: 20px; background: red; animation: turn 1s linear infinite }</style><button style="outline: 0"><i></i>a</button>',
+      'a field with its caret': '<input aria-label="a" style="outline: 0">',
+      'a field with no caret': '<input aria-label="a" style="outline: 0; caret-color: transparent">',
+      'a region the keyboard scrolls': '<div tabindex="0" role="group" style="outline: 0">a</div>',
+      'a heading only a script focuses': '<h2 tabindex="-1" style="outline: 0">a</h2>',
+      'a ring round a control as wide as the page': '<style>button { display: block; width: 100%; height: 900px; outline: 0 } button:focus-visible { outline: 2px solid red }</style><button>a</button>',
+    };
+    try {
+      const tab = await attach(await newPage(browser.endpoint));
+      await navigate(tab, 'about:blank');
+      await viewport(tab, 320, 800);
+      await tab.evaluate(`document.body.style.margin = 0; document.body.innerHTML = '<div id="stage"></div>'; true`);
+      for (const [what, html] of Object.entries(drawn)) {
+        await tab.evaluate(`document.getElementById('stage').innerHTML = ${JSON.stringify(html)}; true`);
+        const { nodes } = await readAx(tab, '#stage');
+        found[what] = (await ships.unshownFocus(tab, nodes, ['button', 'checkbox', 'textbox'])).length;
+      }
+      same('a control that shows nothing at keyboard focus is found, whatever would have drawn its ring', Object.keys(found).filter((k) => found[k]), ['outline: 0', 'a ring at pointer focus alone', 'a hidden box with no ring', 'a spinner in it', 'a field with no caret', 'a region the keyboard scrolls']);
+      ok('…and the page is left as it was, no room round it', await tab.evaluate('!document.body.style.padding'));
+    } finally { browser.close(); }
+  }
 }
 console.log(failed ? `${failed} of ${n} failed` : `ships: ${n} passed`);
 process.exit(failed ? 1 : 0);

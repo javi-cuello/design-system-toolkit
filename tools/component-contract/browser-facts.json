@@ -108,6 +108,13 @@
       "status": "checked",
       "source": "tools/component-contract/test-from-code.mjs \"a textarea's scroll is the browser's where no rule of its author's says how it overflows\" (in Chrome)",
       "on": "2026-12-23"
+    },
+    {
+      "id": "forced-focus-visible-paints-no-caret",
+      "fact": "`:focus-visible` forced through CDP (CSS.forcePseudoState) applies the author rules but focuses nothing, so a text field paints no caret; a field focused for real does.",
+      "status": "checked",
+      "source": "tools/component-contract/test-ships.mjs \"a control that shows nothing at keyboard focus is found, whatever would have drawn its ring\" (in Chrome 159)",
+      "on": "2026-12-24"
     }
   ]
 }

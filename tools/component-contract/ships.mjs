@@ -5,7 +5,8 @@
  *
  *   node ships.mjs --count <part> [--root <dir>] [--items] [--states <n>]
  *
- *   axe        axe's WCAG 2.2 A and AA rules, contrast apart, on every state drawn
+ *   axe        axe's WCAG 2.2 A and AA rules, contrast apart, on every state drawn, and the one axe has no rule for,
+ *              focus visible (2.4.7): a control keyboard focus changes no pixel of, whatever its design says
  *   content    HTML that parses again as itself, each element where the HTML Standard's index allows it (html-content.mjs)
  *   types      TypeScript over the React file, strict, with React's own types
  *   lint       the rules of static-gates.mjs over its sheet, markup and icon files
@@ -44,8 +45,9 @@ import { sayCount, countRoot } from '../shared/count.mjs';
 import { byCodePoint } from '../shared/output.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
 import { holdKey, releaseKey } from '../shared/lock.mjs';
-import { launch, newPage, attach, navigate, viewport, forceState, releaseStates, waitFor, chromeVersion } from '../shared/cdp.mjs';
+import { launch, newPage, attach, navigate, viewport, forceState, releaseStates, screenshot, waitFor, chromeVersion } from '../shared/cdp.mjs';
 import { axeAt, readAx } from '../parity/ax.mjs';
+import { settled } from '../parity/hosts.mjs';
 import { AXE_VERSION } from '../ui-check/axe.mjs';
 import { componentOf, isOpen } from '../figma-audit/audit-row.mjs';
 import { parse, blankComments } from '../css-lint/lint.mjs';
@@ -169,9 +171,34 @@ function unmirrored(scope) {
   document.documentElement.removeAttribute('dir');
   return els.flatMap((e, i) => (before[i][2] && (unit(before[i][0]) !== unit(after[i][1]) || unit(before[i][2]) !== unit(after[i][2])) ? [`${e.localName}${e.dataset.part ? `[${e.dataset.part}]` : ''}: ${before[i][0]}px from the start, ${after[i][1]}px in right to left`] : []));
 }
+/* The paths under the stage that keyboard focus reaches and changes no pixel of (WCAG 2.2, 2.4.7 Focus Visible), of the
+   accessibility tree's `nodes`. Pixels, since a neighbour may draw the ring, or its colour be the ground's own.
+   A text field's caret is its indicator (Understanding 2.4.7). Forced focus draws none, so the caret is asked for. */
+export async function unshownFocus(tab, nodes, widgets) {
+  const out = [], look = async () => { await settled(tab, 'keyboard focus'); return screenshot(tab); };
+  try {
+    for (const n of nodes.filter((x) => x.focusable && !x.proxied)) {
+      const selector = `#stage > ${n.path}`;
+      // (room for a ring round the edge, in both pictures; an endless animation is held, or no two pictures are alike)
+      const asked = await tab.evaluate(`(() => { const e = document.querySelector(${JSON.stringify(selector)});
+        if (e.tabIndex < 0 && !${widgets.includes(n.role)}) return false;
+        if (e.matches(':read-write') && !/^rgba\\(.*, 0\\)$/.test(getComputedStyle(e).caretColor)) return false;
+        document.body.style.padding = '16px'; e.scrollIntoView({ block: 'nearest' });
+        for (const a of document.getAnimations()) if (a.effect.getTiming().iterations === Infinity) { a.pause(); a.currentTime = 0; }
+        return true; })()`);
+      if (!asked) continue;
+      const rest = await look();
+      await forceState(tab, [{ selector, pseudo: 'focus-visible' }]);
+      if (await look() === rest) out.push(n.path);
+      await releaseStates(tab);
+    }
+  } finally { await releaseStates(tab); await tab.evaluate("document.body.style.removeProperty('padding'); scrollTo(0, 0); true"); }
+  return out;
+}
 /* How many states one run reads in the browser: a bound, above every state of the sample (91), so a library of thousands
    is read in part and said so. Measured 2026-12-23, three runs each, the browser's start in it, on a machine at load 10
-   to 12: a component of 48 states in 0.9 to 1.2 s, the sample's 91 in 1.3 to 1.5 s. No run of 1,000 has been timed. */
+   to 12: a component of 48 states in 0.9 to 1.2 s, the sample's 91 in 1.3 to 1.5 s. No run of 1,000 has been timed.
+   Those times predate the keyboard focus asked of each control: two pictures more per control and theme. */
 export const STATES = 1000;
 /* The components one run reads: whole ones, fewest states first, until the next would pass `limit`. { states: { folder:
    its states }, read: Set, of } */
@@ -225,6 +252,11 @@ async function readInBrowser(L, G, limit) {
           const ax = await readAx(tab, '#stage');
           if (ax.unread) throw new Error(ax.unread);
           for (const n of ax.nodes) if (r.widgets.includes(n.role) || n.focusable) roles.add(n.role);
+          // (a pointer state is forced already; focus is asked of every other, in each theme that draws it apart)
+          if (!s.pointer) for (const i of own) {
+            await theme(i);
+            for (const p of await unshownFocus(tab, ax.nodes, r.widgets)) r.axe.push(`focus-visible: ${p} shows nothing at keyboard focus (${themes[i].name})`);
+          }
           delete r.widgets;
           states[s.name] = { ...r, text };
         } catch (e) { states[s.name] = { unread: String(e.message || e).split('\n')[0] }; } finally { if (s.pointer) await releaseStates(tab); }
