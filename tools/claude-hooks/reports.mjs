@@ -91,6 +91,13 @@ export function events(file = storePath()) {
   // and a claim must not fold after the release that followed it. Stable, so events of one instant keep their order.
   return evs.map((e, i) => [e, i]).sort((a, b) => (a[0].at ?? 0) - (b[0].at ?? 0) || a[1] - b[1]).map(([e]) => e);
 }
+/* What of the store could not be read, '' when all of it was; no store at all is no report filed. */
+const storeUnread = () => {
+  let text; try { text = fs.readFileSync(storePath(), 'utf8'); } catch (e) { return e.code === 'ENOENT' ? '' : `the report store: ${e.code || e.message}`; }
+  const torn = tornIn(text);
+  return torn ? `${torn} line(s) of the report store` : '';
+};
+const tornIn = (text) => text.split('\n').filter((l) => { try { return l && !JSON.parse(l); } catch { return true; } }).length;
 // a torn last line gets its newline first, so the next event is a line of its own
 const append = (ev) => {
   const f = storePath();
@@ -478,7 +485,7 @@ export function due(session, { name = '', stage = '', since = 0, now = Date.now(
   const known = routes.includes(name);
   const list = [...all.values()].filter((r) => r.status === 'open' && !waits(r, stage, since)
     && (r.claim?.session === session || (known && r.session === name && !(r.claimedBy && r.claimedBy !== session))));
-  return { due: list, unread: main.unread || '', unrouted: known ? '' : `the session's name (${name || 'none'}) is none of ${routes.join(', ')}: reports routed by name were not checked; /rename the session` };
+  return { due: list, unread: [storeUnread(), main.unread].filter(Boolean).join('; '), unrouted: known ? '' : `the session's name (${name || 'none'}) is none of ${routes.join(', ')}: reports routed by name were not checked; /rename the session` };
 }
 /* The reports open on these tools (a tool's folder or one file) that no one settled or triaged as a ruling, so a stage
    whose legs run them is not said met over one (status.mjs --meets). One held is left out
@@ -492,7 +499,7 @@ const waits = (r, stage, since = 0) => Boolean(r.held) && (!stage || (heldName(r
 export function openOn(tools, { stage = '', since = 0, now = Date.now(), toolkit = TOOLKIT, fetch = false } = {}) {
   let text;
   try { text = fs.readFileSync(storePath(), 'utf8'); } catch (e) { return { open: [], unread: `the report store: ${e.code || e.message}` }; }
-  const torn = text.split('\n').filter((l) => { try { return l && !JSON.parse(l); } catch { return true; } }).length;
+  const torn = tornIn(text);
   if (fetch) fetchMain(toolkit);
   const main = readMain(toolkit);
   // (an old report's tool may be a name no folder has: its place says the folder)
@@ -507,7 +514,7 @@ export function openOn(tools, { stage = '', since = 0, now = Date.now(), toolkit
 export function countItems(root = TOOLKIT, say = console.error) {
   const file = 'tools/claude-hooks/reports.mjs', main = readMain(root, 'HEAD');
   let text = ''; try { text = fs.readFileSync(storePath(), 'utf8'); } catch { /* none here: said below */ }
-  const torn = text.split('\n').filter((l) => { try { return l && !JSON.parse(l); } catch { return true; } }).length;
+  const torn = tornIn(text);
   const all = [...fold(events(), main.commits, { toolkit: root }).values()];
   if (main.unread) throw new Error(`what settles a report was not read: ${main.unread}`);
   if (!all.length) { say('no report store on this machine: no report was read'); return [{ file, id: 'the report store', text: 'the report store, unread', bad: 1 }]; }

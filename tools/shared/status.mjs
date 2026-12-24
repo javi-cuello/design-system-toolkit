@@ -578,18 +578,19 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const began = stages.map((s) => lastExit(text, file, s, { but: stages, before: exited.find((e) => e.stage === s)?.at }) || (currentStages(text).includes(s) ? `${noteCurrent(file, s).since}T00:00:00` : ''));
     const since = Math.min(...began.map((x) => Date.parse(x) || 0)), unlogged = stages.filter((s) => !all.find((x) => x.id === s).done);
     const P = createRequire(import.meta.url)('../snapshot/projects.cjs'), { aliasOf } = createRequire(import.meta.url)('./privacy.cjs');
-    const { carried, dropped } = linesOf(text), tree = process.env.TOOLKIT_STATUS_WAIVERS_ROOT || TOOLKIT;
+    const { carried, dropped, signs } = linesOf(text), tree = process.env.TOOLKIT_STATUS_WAIVERS_ROOT || TOOLKIT;
     let r;
     try {
       // where this plan's leftovers may go: its own stages still to run, and a shared plan's where its table has no such row
       const toRun = new Set([...all.filter((s) => !s.done).map((s) => s.id), ...[...stagesToRun({ shared: true }).keys()].filter((id) => !all.some((s) => s.id === id))]);
-      r = judge(await read({ text, stages, sessions: mine, since, exitAt: unlogged.length ? '' : exited.map((e) => e.at).sort().pop() || '', tree, dropped, reviewOf,
+      r = judge(await read({ text, stages, sessions: mine, since, exitAt: unlogged.length ? '' : exited.map((e) => e.at).sort().pop() || '', tree, dropped, signs, reviewOf,
         // (a report held for one of these stages is due, whichever is asked first; and the session running this is asked too, as
         // --exit asks it: what it claimed is this work's)
         due: async () => { const got = []; for (const s of stages) got.push(await dueFor([...new Set([...mine, session])].filter(Boolean), { stage: s, since })); return { due: [...new Map(got.flatMap((g) => g.due).map((x) => [x.id, x])).values()], unread: got.map((g) => g.unread).find(Boolean) || '', unrouted: got.map((g) => g.unrouted).find(Boolean) || '' }; },
-        roots: () => [...new Set([P.root(), ...P.registeredRoots()])].flatMap((root) => P.homes(root).map((h) => ({ ...h, root }))), shown: (n, root) => (P.publicRoot(root) ? n : aliasOf(n)), trial: process.env.TOOLKIT_STATUS_WAIVERS_ROOT ? path.join(P.root(), 'temp', 'trial') : trialFolder() }), { carried, toRun, holds: stagesToRun(), closing: stages });
+        // (homes() reads a root that cannot be read as one with no project: asked first, so it is said)
+        roots: () => [...new Set([P.root(), ...P.registeredRoots()])].flatMap((root) => { try { fs.readdirSync(root); } catch (e) { throw new Error(`a projects root: ${e.message}; one no longer kept is a line to remove from ${P.rootsFile()}`); } return P.homes(root).map((h) => ({ ...h, root })); }), shown: (n, root) => (P.publicRoot(root) ? n : aliasOf(n)), trial: process.env.TOOLKIT_STATUS_WAIVERS_ROOT ? path.join(P.root(), 'temp', 'trial') : trialFolder() }), { carried, toRun, holds: stagesToRun(), closing: stages });
     } catch (e) { console.error(`status: the checkout was not read, nothing recorded: ${e.message}`); process.exit(2); }
-    console.log(`${stages.join(', ')} checkout, work since ${since ? new Date(since).toISOString().slice(0, 16) : 'the start of its session'}\n${render(['Line', 'State'], r.rows.map(([l, state]) => [l, state]))}`);
+    console.log(`${stages.join(', ')} checkout, work of session ${[...mine].map((s) => s.slice(0, 8)).join(', ')} since ${since ? new Date(since).toISOString().slice(0, 16) : 'its start'}\n${render(['Line', 'State'], r.rows.map(([l, state]) => [l, state]))}`);
     // (under the table, whole: a name cut short to fit a cell cannot be acted on)
     for (const [l, state, said] of r.rows) if (said[0] !== '–') console.log(`${l} (${state}):\n${said.map((x) => wrap(`- ${x}`)).join('\n')}`);
     if (r.code) console.log(wrap('Settle each: land, remove, close or push it; or, for a later stage, a plan line "Carried: <kind> <name> to S<n>: <reason>"; a branch\'s commit not wanted, "Dropped: <commit>: <reason>".'));

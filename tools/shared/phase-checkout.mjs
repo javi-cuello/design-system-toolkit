@@ -11,6 +11,7 @@
  *
  * A leftover of a later stage is carried by a line of the plan, and shown as carried:
  *   Carried: <worktree|branch|copy|tag|commit|file|report|library|review point> <name> to S<n>: <reason>
+ * `Signed: <session> <id>: <reason>` tells a session's commits by its trailer's id where its transcript is gone.
  * It holds only while S<n> is still to run: in this plan where its table has that row, else in a shared plan (another
  * session's plan has stages of the same names, and says nothing of this one's). A report's own hold is judged by its
  * own rule, any open plan (stages.mjs stagesToRun). A worktree carried carries its branch. `Dropped: <commit>: <reason>` is right for a branch's commit alone.
@@ -30,11 +31,12 @@ const req = createRequire(import.meta.url);
 const KINDS = 'worktree|branch|copy|tag|commit|file|report|library|review point';
 const UNKNOWN = 'owner not known';
 
-/* The plan's own lines: { carried: [{ kind, name, stage, why }], dropped: [name] }. */
+/* The plan's own lines: { carried: [{ kind, name, stage, why }], dropped: [name], signs: [{ session, id }] }. */
 export function linesOf(text) {
   const all = (re) => [...String(text || '').matchAll(re)];
   return { carried: all(new RegExp(`^[ \\t>*_-]*Carried:[ \\t]*(${KINDS})[ \\t]+\`?([^\`\\n]+?)\`?[ \\t]+to[ \\t]+(S\\d+[a-z]?)[ \\t]*:[ \\t]*(\\S.*)$`, 'gm')).map(([, kind, name, stage, why]) => ({ kind, name, stage, why })),
-    dropped: all(/^[ \t>*_-]*Dropped:[ \t]*`?([0-9a-f]{7,40})`?[ \t]*:[ \t]*\S/gm).map((m) => m[1]) };
+    dropped: all(/^[ \t>*_-]*Dropped:[ \t]*`?([0-9a-f]{7,40})`?[ \t]*:[ \t]*\S/gm).map((m) => m[1]),
+    signs: all(/^[ \t>*_-]*Signed:[ \t]*`?([0-9a-f]{8})[0-9a-f-]*`?[ \t]+`?(?:session_)?([A-Za-z0-9]+)`?[ \t]*:[ \t]*\S/gm).map((m) => ({ session: m[1], id: m[2] })) };
 }
 
 /* Judging alone, nothing read: `lines` as read() gives them, `toRun` the stages this plan may carry to (a Map or Set),
@@ -56,34 +58,42 @@ export function judge(lines, { carried = [], toRun = new Map(), holds = toRun, c
   return { rows, code: unread ? 2 : left ? 1 : 0 };
 }
 
+// (no lock taken: `git status` otherwise writes the index of the repo it reads)
 const sh = (cwd, cmd, ...a) => {
-  const r = spawnSync(cmd, a, { cwd, encoding: 'utf8', maxBuffer: 1 << 28, timeout: 30_000, stdio: ['ignore', 'pipe', 'pipe'] });
-  if (r.error || r.status !== 0) throw new Error(`${path.basename(cmd)} ${a[0]}: ${(r.error?.message || r.stderr || `exit ${r.status}`).trim().split('\n')[0]}`);
+  const r = spawnSync(cmd, a, { cwd, encoding: 'utf8', maxBuffer: 1 << 28, timeout: 30_000, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } });
+  if (r.error || r.status !== 0) throw new Error(`${path.basename(cmd)} ${a[0] === '-c' ? a[2] : a[0]}: ${(r.error?.message || r.stderr || `exit ${r.status}`).trim().split('\n')[0]}`);
   return r.stdout;
 };
-const git = (dir, ...a) => sh(dir, 'git', ...a).trim();
+// (a path as it is written, never quoted: one with an accent in it is a path too)
+const git = (dir, ...a) => sh(dir, 'git', '-c', 'core.quotePath=false', ...a).trim();
 const list = (s) => s.split('\n').filter(Boolean);
 const TRAILER = '%(trailers:key=Claude-Session,valueonly,separator=%x20)';
 const few = (all) => `${all.slice(0, 3).join(', ')}${all.length > 3 ? ` and ${all.length - 3} more` : ''}`;
 
 /* The ids `session` signs its commits with (a session has had more than one): its transcript holds each. One that names
    none cannot tell its commits from another's, and is said. */
-function signed(session) {
+function signed(session, signs) {
+  const told = signs.filter((x) => session.startsWith(x.session)).map((x) => x.id);
+  if (told.length) return new Set(told);
   const at = PROJECTS(), files = fs.readdirSync(at).map((d) => path.join(at, d, `${session}.jsonl`)).filter((f) => fs.existsSync(f));
-  if (!files.length) throw new Error(`no transcript of session ${session.slice(0, 8)}, so its commits cannot be told`);
+  if (!files.length) throw new Error(`no transcript of session ${session.slice(0, 8)}, so its commits cannot be told: name its id, as its commits' Claude-Session line has it, in the plan: "Signed: ${session.slice(0, 8)} <id>: <reason>"`);
   const r = spawnSync('grep', ['-ohE', '"bridgeSessionId":"cse_[A-Za-z0-9]+"', ...files], { encoding: 'utf8', maxBuffer: 1 << 28 });
   if (r.status > 1 || r.error) throw new Error('its transcript was not read');
   const ids = new Set(list(r.stdout).map((l) => l.replace(/^.*cse_|"$/g, '')));
   if (!ids.size) throw new Error(`the transcript of session ${session.slice(0, 8)} names no id it signs with, so its commits cannot be told`);
   return ids;
 }
-const known = new Map();
+let known = null;
 /* Which files each session wrote, from the gates' own state (gates.mjs): one of `sessions` that wrote `file`, else
    another, or ''. */
 function writer(file, sessions) {
-  if (!known.size) for (const f of fs.readdirSync(stateDir()).filter((x) => /^toolkit-gates-.+\.json$/.test(x))) {
-    let s; try { s = JSON.parse(fs.readFileSync(path.join(stateDir(), f), 'utf8')); } catch { continue; } // (one half written: its files stay unknown, never "nobody's")
-    for (const p of [...Object.keys(s.wrote || {}), ...Object.keys(s.total?.files || {})]) known.set(p, [...(known.get(p) || []), f.slice(14, -5)]);
+  if (!known) {
+    const all = new Map();
+    for (const f of fs.readdirSync(stateDir()).filter((x) => /^toolkit-gates-.+\.json$/.test(x))) {
+      let s; try { s = JSON.parse(fs.readFileSync(path.join(stateDir(), f), 'utf8')); } catch (e) { throw new Error(`which files session ${f.slice(14, 22)} wrote, ${f}: ${e.message.split('\n')[0]}; ask again, or remove that file if it stays so`); }
+      for (const p of [...Object.keys(s.wrote || {}), ...Object.keys(s.total?.files || {})]) all.set(p, [...(all.get(p) || []), f.slice(14, -5)]);
+    }
+    known = all;
   }
   const by = known.get(file) || [];
   return by.find((s) => sessions.has(s)) || by[0] || '';
@@ -92,20 +102,21 @@ function writer(file, sessions) {
 /* The eight lines. `sessions` the plan's (a Set); `stages` the ones checked out; `since` ms their work began; `exitAt` when the last
    of them exited ('' before); `tree` the toolkit; `due` the reports' reading (status.mjs dueFor); `reviewOf` the plan's
    review of a stage; `shown` a project's name as this may print it. */
-export async function read({ text, stages, sessions, since, exitAt, tree, due, reviewOf, shown = (n) => n, roots, trial, dropped = [] }) {
+export async function read({ text, stages, sessions, since, exitAt, tree, due, reviewOf, shown = (n) => n, roots, trial, dropped = [], signs = [] }) {
   const main = mainOf(tree), out = [];
   const line = async (name, get) => { const items = []; let unread = ''; try { await get(items); } catch (e) { unread = e.message.split('\n')[0]; } out.push({ line: name, items, unread }); };
   // (asked once; what throws here is said on each line that needs it, never read as nobody's)
   const once = (f) => { let v, e, done; return () => { if (!done) { done = true; try { v = f(); } catch (x) { e = x; } } if (e) throw e; return v; }; };
-  const ids = once(() => new Set([...sessions].flatMap((s) => [...signed(s)]))), record = once(() => made(main));
+  const ids = once(() => new Set([...sessions].flatMap((s) => [...signed(s, signs)]))), record = once(() => made(main));
   const owner = (name) => Object.entries(record()).find(([id, names]) => sessions.has(id) && names.includes(name))?.[0] || Object.entries(record()).find(([, names]) => names.includes(name))?.[0] || '';
-  // a commit's: true this session's, false another's, null not known
-  const signedBy = (t) => { const i = t.trim().split(' ').pop().split('/').pop().replace(/^session_/, ''); return i ? ids().has(i) : null; };
-  const treesOf = (dir) => git(dir, 'worktree', 'list', '--porcelain').split('\n\n').map((w) => ({ dir: /^worktree (.*)$/m.exec(w)?.[1], branch: /^branch refs\/heads\/(.*)$/m.exec(w)?.[1] || '' })).filter((w) => w.dir && w.dir !== dir && fs.existsSync(w.dir));
+  // a commit's: true this session's (one of its trailers is), false another's, null not known
+  const signedBy = (t) => { const its = t.trim().split(/\s+/).filter(Boolean).map((x) => x.split('/').pop().replace(/^session_/, '')); return its.length ? its.some((i) => ids().has(i)) : null; };
+  const treesOf = (dir) => git(dir, 'worktree', 'list', '--porcelain').split('\n\n').map((w) => ({ dir: /^worktree (.*)$/m.exec(w)?.[1], branch: /^branch refs\/heads\/(.*)$/m.exec(w)?.[1] || '', head: /^HEAD (.*)$/m.exec(w)?.[1] || '' })).filter((w) => w.dir && w.dir !== dir && fs.existsSync(w.dir));
   const trees = once(() => treesOf(main).filter((w) => !/^\.(?:land$|at-)/.test(path.basename(w.dir)))); // (bin/land's own, and worktree.mjs temp()'s, which goes with its command)
   const named = (b) => trees().find((w) => w.branch === b)?.dir.split(path.sep).pop() || b.replace(/^worktree-/, '');
   // whose a worktree is: its record, or the session that ran the agent it was made for
-  const treeOwner = (w) => owner(path.basename(w.dir)) || ([...sessions].find((s) => worktreeOwner(w.dir).includes(s.slice(0, 8))) || (worktreeOwner(w.dir) && 'another'));
+  const agentOf = (w) => [...sessions].find((s) => worktreeOwner(w.dir).includes(s.slice(0, 8))) || (worktreeOwner(w.dir) && 'another');
+  const treeOwner = (w) => owner(path.basename(w.dir)) || agentOf(w);
   // (asked of the folders: git says the same of a folder in no repo and of a repo it cannot read)
   const inRepo = (dir) => fs.existsSync(path.join(dir, '.git')) || (path.dirname(dir) !== dir && inRepo(path.dirname(dir)));
   // every project's repo once: the projects root's and each registered root's
@@ -125,6 +136,7 @@ export async function read({ text, stages, sessions, since, exitAt, tree, due, r
   const ships = (dir) => list(git(dir, 'for-each-ref', '--format=%(refname:short)', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main', 'refs/remotes/origin/master'))[0] || '';
 
   await line('Work not on main', (items) => {
+    const lost = [];
     for (const w of trees()) { const files = loose(w.dir); if (files.length && sessions.has(treeOwner(w))) items.push({ kind: 'worktree', name: path.basename(w.dir), what: `${files.length} uncommitted: ${few(files)}` }); }
     for (const r of [{ dir: main, name: 'toolkit' }, ...repos()]) {
       // (a project's own worktrees too: the toolkit's are the line above)
@@ -134,20 +146,29 @@ export async function read({ text, stages, sessions, since, exitAt, tree, due, r
         // (more than three of one folder are one item, the folder: a list no one can settle line by line)
         for (const [k, files] of by) { const [folder, whose] = k.split('\0'); for (const f of files.length > 3 ? [`${folder}/`] : files) items.push({ kind: 'file', name: `${at}/${f}`, what: `${files.length > 3 ? `${files.length} files ` : ''}uncommitted${whose}` }); }
       }
-      if (!git(r.dir, 'remote')) continue; // (kept on this machine alone: a commit there has nowhere to be pushed)
+      // (a commit on no branch is in its worktree alone)
+      const heads = ['HEAD', ...(r.dir === main ? trees() : treesOf(r.dir)).filter((w) => !w.branch).map((w) => w.head)];
+      const remote = git(r.dir, 'remote'), own = remote ? '' : list(git(r.dir, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/main', 'refs/heads/master'))[0] || 'HEAD';
       // (the toolkit's other branches are the third line's)
-      const refs = r.dir === main ? ['main', '--not', 'origin/main'] : ['--branches', '--not', '--remotes'];
+      // (kept on this machine alone, a commit has nowhere to be pushed: it is done once on that repo's main)
+      const refs = r.dir === main ? ['main', ...heads, '--not', 'origin/main'] : ['--branches', ...heads, '--not', ...(remote ? ['--remotes'] : [own])];
       for (const l of list(git(r.dir, 'log', '--no-merges', `--format=%h%x00%ct%x00%s%x00${TRAILER}`, ...refs))) {
         const [sha, at, what, by] = l.split('\0'), mine = signedBy(by);
-        if (mine || (mine === null && Number(at) * 1000 >= since)) items.push({ kind: 'commit', name: sha, what: `${r.name}, not pushed: ${what.slice(0, 50)}${mine ? '' : `, ${UNKNOWN}`}` });
+        if (mine || (mine === null && Number(at) * 1000 >= since)) items.push({ kind: 'commit', name: sha, what: `${r.name}, ${remote ? 'not pushed' : `not on its ${own}`}: ${what.slice(0, 50)}${mine ? '' : `, ${UNKNOWN}`}` });
       }
       // (pushed, and on no branch it ships from: done there, and not shipped)
-      const to = r.dir === main ? '' : ships(r.dir);
-      if (to) for (const l of list(git(r.dir, 'log', '--no-merges', '--cherry-pick', '--right-only', `--since=${new Date(since).toISOString()}`, `--format=%h%x00%s%x00${TRAILER}`, `${to}...HEAD`, '--branches', '--not', to))) { const [sha, what, by] = l.split('\0'); if (signedBy(by) && !items.some((i) => i.name === sha)) items.push({ kind: 'commit', name: sha, what: `${r.name}, pushed and not on ${to}: ${what.slice(0, 50)}` }); }
+      const to = r.dir === main || !remote ? '' : ships(r.dir);
+      if (!to && r.dir !== main && git(r.dir, 'for-each-ref', '--count=1', 'refs/remotes')) lost.push(`which branch ${r.name} ships from: run git remote set-head origin --auto in it`);
+      // (a branch pushed and deleted here is on the remote still; one there with no trailer is this machine's by its author)
+      const me = git(r.dir, 'config', '--default', '', 'user.email');
+      if (to) for (const l of list(git(r.dir, 'log', '--no-merges', '--cherry-pick', '--right-only', `--since=${new Date(since).toISOString()}`, `--format=%h%x00%s%x00%ae%x00${TRAILER}`, `${to}...HEAD`, '--branches', '--remotes=origin', '--not', to))) { const [sha, what, author, by] = l.split('\0'), mine = signedBy(by); if ((mine || (mine === null && author === me)) && !items.some((i) => i.name === sha)) items.push({ kind: 'commit', name: sha, what: `${r.name}, pushed and not on ${to}: ${what.slice(0, 50)}${mine ? '' : `, ${UNKNOWN}`}` }); }
     }
+    if (lost.length) throw new Error(few(lost));
   });
   await line('Worktrees', (items) => {
     for (const w of trees()) { const by = treeOwner(w); if (!by || sessions.has(by)) items.push({ kind: 'worktree', name: path.basename(w.dir), what: by ? 'land or remove it' : UNKNOWN }); }
+    // (a project's: no record names its maker, so one made since this work began and no agent's is said)
+    for (const r of repos()) if (r.dir !== main) for (const w of treesOf(r.dir)) { const by = agentOf(w); if (by ? sessions.has(by) : fs.statSync(path.join(w.dir, '.git')).mtimeMs >= since) items.push({ kind: 'worktree', name: `${r.name}@${path.basename(w.dir)}`, what: by ? 'ship or remove it' : UNKNOWN }); }
   });
   await line('Branches', (items) => {
     for (const b of list(git(main, 'for-each-ref', '--format=%(refname:short)', 'refs/heads')).filter((x) => x !== 'main')) {
@@ -194,10 +215,10 @@ export async function read({ text, stages, sessions, since, exitAt, tree, due, r
       for (const f of files) { const m = /^(.*\/snapshot\/(?:[^/]+\/)?components)\/([^/]+)\//.exec(f); if (m) dirs.set(m[1], (dirs.get(m[1]) || new Set()).add(m[2])); }
       for (const [d, only] of dirs) {
         // main's derive, never this tree's: what main would write is what a library must hold (the project's root is its own)
-        const run = spawnSync(process.execPath, ['-e', 'try { const { checkSpecs } = require(process.argv[1]); console.log("\\n" + JSON.stringify(checkSpecs(process.argv[2], { only: JSON.parse(process.argv[3]), contracts: true }).bad)); } catch (e) { console.error(e.message.split("\\n")[0]); process.exit(1); }', path.join(main, 'tools/snapshot/check-specs.cjs'), path.join(r.dir, d), JSON.stringify([...only])], { encoding: 'utf8', timeout: 60_000, maxBuffer: 1 << 26, env: { ...process.env, TOOLKIT_PROJECTS_ROOT: r.root } });
+        const run = spawnSync(process.execPath, ['-e', 'try { const { checkSpecs } = require(process.argv[1]); console.log("\\n" + JSON.stringify(checkSpecs(process.argv[2], { only: JSON.parse(process.argv[3]), contracts: true }).bad)); } catch (e) { console.error(e.message.split("\\n")[0]); process.exit(1); }', path.join(main, 'tools/snapshot/check-specs.cjs'), path.join(r.dir, d), JSON.stringify([...only])], { encoding: 'utf8', timeout: 300_000, maxBuffer: 1 << 26, env: { ...process.env, TOOLKIT_PROJECTS_ROOT: r.root } });
         // (its last line is the error: what the check warns of comes before it)
         const name = d.replace(/\/?figma-design-system\/.*$/, '').split('/').pop() || r.name;
-        if (run.status !== 0) { failed.push(`${shown(name, r.root)}: ${(run.stderr || run.error?.message || '').trim().split('\n').pop() || `exit ${run.status}`}`); continue; }
+        if (run.error || run.status !== 0) { failed.push(`${shown(name, r.root)}: ${(run.error?.message || run.stderr || '').trim().split('\n').pop() || `exit ${run.status}`}`); continue; }
         // (`bad` holds a stale contract, a missing one and a spec none can be derived from, each "<folder>: <why>")
         const bad = [...new Set(JSON.parse(run.stdout.trim().split('\n').pop()).map((l) => l.split(': ')[0]))];
         if (bad.length) items.push({ kind: 'library', name: shown(name, r.root), what: `${bad.length} contract(s) not what main derives: ${few(bad)}` });
@@ -210,10 +231,9 @@ export async function read({ text, stages, sessions, since, exitAt, tree, due, r
       const by = owner(c.replace(/^worktree-/, ''));
       if (!by || sessions.has(by)) items.push({ kind: 'copy', name: c, what: by ? 'remove it' : UNKNOWN });
     }
-    // (green/*: bin/land's own, kept by green-tags.cjs)
-    for (const l of list(git(main, 'for-each-ref', '--format=%(refname:short)%00%(creatordate:unix)', 'refs/tags')).filter((x) => !x.startsWith('green/'))) {
-      const [tag, at] = l.split('\0'), mine = signedBy(git(main, 'log', '-1', `--format=${TRAILER}`, tag));
-      if (Number(at) * 1000 >= since && mine !== false) items.push({ kind: 'tag', name: tag, what: mine ? 'delete it' : UNKNOWN });
+    // (green/*: bin/land's own, kept by green-tags.cjs; the work keeps no other, and a tag does not say when it was made)
+    for (const tag of list(git(main, 'for-each-ref', '--format=%(refname:short)', 'refs/tags')).filter((x) => !x.startsWith('green/'))) {
+      items.push({ kind: 'tag', name: tag, what: signedBy(git(main, 'log', '-1', `--format=${TRAILER}`, tag)) ? 'delete it' : UNKNOWN });
     }
   });
   await line("Main's check", (items) => {

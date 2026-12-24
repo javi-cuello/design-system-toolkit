@@ -679,17 +679,29 @@ ok('no plan named and no session: refused', noPlan.status === 2 && /plan/.test(n
   const was = fs.readFileSync(log, 'utf8');
   fs.appendFileSync(log, JSON.stringify({ stage: 'S0', code: 1, at: '2026-12-20T00:00:00Z', plan: path.join(home, 'toolkit-plan-1dead110.md'), title: 'Outs' }) + '\n');
   fs.writeFileSync(path.join(talks, '1dead110.jsonl'), '{}\n');
+  g(M, 'commit', '-q', '--allow-empty', '-m', 'before\n\nClaude-Session: https://claude.ai/code/session_Out2');
   const mute = out();
   ok('a session whose transcript names no id refuses, and says why', mute.status === 2 && /session 1dead110 names no id/.test(mute.all), mute.all);
-  fs.writeFileSync(path.join(talks, '1dead110.jsonl'), '{"bridgeSessionId":"cse_Out2"}\n');
-  g(M, 'commit', '-q', '--allow-empty', '-m', 'before\n\nClaude-Session: https://claude.ai/code/session_Out2');
+  fs.rmSync(path.join(talks, '1dead110.jsonl'));
+  const gone = out();
+  ok('a session whose transcript is gone refuses, and names the plan line that settles it', gone.status === 2 && /"Signed: 1dead110 <id>: <reason>"/.test(gone.all.replace(/\s+/g, ' ')), gone.all);
+  write('Carried: branch worktree-leftover to S1: its next step\nSigned: 1dead110 session_Out2: its transcript is gone');
   has('a commit of a session the plan had before is left', /commit [0-9a-f]+: toolkit, [^\n]*before/);
-  g(M, 'reset', '-q', '--hard', 'HEAD~1'); fs.writeFileSync(log, was);
+  g(M, 'reset', '-q', '--hard', 'HEAD~1');
+  g(M, 'commit', '-q', '--allow-empty', '-m', 'twice\n\nClaude-Session: https://claude.ai/code/session_Out1\nClaude-Session: https://claude.ai/code/session_Else');
+  has('a commit two sessions signed is left, whichever signed last', /commit [0-9a-f]+: toolkit, [^\n]*twice/); g(M, 'reset', '-q', '--hard', 'HEAD~1');
+  to('S1'); fs.writeFileSync(log, was);
   // the session running the checkout is asked for its reports too
   fs.writeFileSync(store, [{ at, kind: 'open', v: 2, id: 'd0e0d0e2', tool: 't', where: 'w', repro: 'r', expected: 'e', actual: 'a', project: 'p', head: 'h' }, { at, kind: 'claim', id: 'd0e0d0e2', session: 'cafe0001' }].map((e) => JSON.stringify(e)).join('\n') + '\n');
   const ran = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--checkout', 'S0', '--plan', file], { encoding: 'utf8', env: { ...oEnv, CLAUDE_CODE_SESSION_ID: 'cafe0001' } });
   ok('a report the running session holds is left', ran.status === 1 && /report d0e0d0e2/.test(ran.stdout), ran.stdout + ran.stderr);
-  fs.writeFileSync(store, '');
+  // what could not be read is never none
+  const mute2 = (name, re) => { const r = out(); ok(name, r.status === 2 && re.test(r.all.replace(/\s+/g, ' ')), r.all); };
+  fs.writeFileSync(store, '{"kind":"cla\n'); mute2('a report store with a torn line refuses, and says so', /1 line\(s\) of the report store/); fs.writeFileSync(store, '');
+  const gates = path.join(oState, 'toolkit-gates-beef0001.json'); fs.writeFileSync(gates, '{"wrote":'); fs.writeFileSync(path.join(M, 'mine.txt'), 'm');
+  mute2('a half written record of which files a session wrote refuses, and says so', /which files session beef0001 wrote/); fs.rmSync(gates); fs.rmSync(path.join(M, 'mine.txt'));
+  const listed = oEnv.TOOLKIT_ROUND_TRIP_ROOTS; fs.writeFileSync(listed, path.join(home, 'not-there') + '\n');
+  mute2('a projects root that is not there refuses, and names the list it is on', /a projects root: ENOENT.*no-roots/); fs.rmSync(listed);
   // a trial copy and a tag
   const copy = path.join(oRoot, 'temp', 'trial', 'worktree-tried'); fs.mkdirSync(copy, { recursive: true }); g(M, 'tag', 'keep-me');
   has('a trial copy is left', /copy worktree-tried: owner not known/); has('a tag of its session is left', /tag keep-me: delete it/);
@@ -705,6 +717,8 @@ ok('no plan named and no session: refused', noPlan.status === 2 && /plan/.test(n
   fs.writeFileSync(button, '{'); ship();
   const torn = out();
   ok('a library that could not be judged refuses, and says why', torn.status === 2 && /Libraries \(not read\)[^]*JSON/.test(torn.all), torn.all);
+  g(shop, 'mv', path.dirname(button), path.join(parts, 'bot\u00f3n')); ship();
+  mute2('a component whose folder has an accent is judged too', /Libraries \(not read\)/);
   g(shop, 'rm', '-rq', 'figma-design-system/snapshot'); ship(); clean('a component gone from a library is not judged');
   fs.rmSync(path.join(shop, 'kept.txt')); has('a file deleted and not committed is left', /kept\.txt: uncommitted/); g(shop, 'checkout', '-q', '--', 'kept.txt');
   for (const f of ['a', 'b', 'c', 'd']) { fs.mkdirSync(path.join(shop, 'shots'), { recursive: true }); fs.writeFileSync(path.join(shop, 'shots', f), f); }
@@ -713,6 +727,20 @@ ok('no plan named and no session: refused', noPlan.status === 2 && /plan/.test(n
   has('a file uncommitted in a worktree of a project is left', /@side\/new\.txt: uncommitted/); fs.rmSync(path.join(side, 'new.txt'));
   g(side, 'commit', '-q', '--allow-empty', '-m', 'aside\n\nClaude-Session: https://claude.ai/code/session_Out1'); g(side, 'push', '-q', 'origin', 'side');
   has('a commit pushed to a branch the project does not ship from is left', /pushed and not on origin\/main: aside/); g(shop, 'worktree', 'remove', '--force', side); g(shop, 'branch', '-qD', 'side'); g(shop, 'push', '-q', 'origin', ':side'); clean('its branch gone, nothing is left');
+  // the ways a commit hides: its branch deleted here, no trailer on it, no branch at all
+  g(shop, 'checkout', '-q', '-b', 'kept'); g(shop, 'commit', '-q', '--allow-empty', '-m', 'unsigned'); g(shop, 'push', '-q', 'origin', 'kept'); g(shop, 'config', 'user.email', g(shop, 'log', '-1', '--format=%ae')); g(shop, 'checkout', '-q', 'main'); g(shop, 'branch', '-qD', 'kept');
+  has('a commit with no trailer on a branch pushed and deleted here is left', /pushed and not on origin\/main: unsigned, owner not known/); g(shop, 'push', '-q', 'origin', ':kept');
+  g(shop, 'worktree', 'add', '-q', '--detach', side); has('a clean worktree of a project made since the work began is left', /worktree \S+@side: owner not known/);
+  g(side, 'commit', '-q', '--allow-empty', '-m', 'nowhere\n\nClaude-Session: https://claude.ai/code/session_Out1');
+  has('a commit on no branch, in a worktree alone, is left', /not pushed: nowhere/); g(shop, 'worktree', 'remove', '--force', side);
+  // reading a repo writes nothing in it, its index included
+  fs.utimesSync(path.join(shop, 'kept.txt'), new Date(), new Date()); const index = () => fs.statSync(path.join(shop, '.git', 'index')).mtimeMs, had = index(); clean('nothing is left again'); ok('a checkout leaves the index of a repo it reads as it was', index() === had);
+  // shipped from a branch its remote does not name, then with no remote at all
+  g(shop, 'push', '-q', 'origin', 'main:develop'); g(shop, 'update-ref', '-d', 'refs/remotes/origin/main');
+  mute2('a project whose shipping branch is not known refuses, and names the command that tells it', /ships from: run git remote set-head origin --auto/);
+  g(shop, 'remote', 'remove', 'origin'); clean('a project kept on this machine alone is clean on its main');
+  g(shop, 'checkout', '-q', '-b', 'aside'); g(shop, 'commit', '-q', '--allow-empty', '-m', 'local\n\nClaude-Session: https://claude.ai/code/session_Out1');
+  has('a commit of a project with no remote, not on its main, is left', /not on its main: local/); g(shop, 'checkout', '-q', 'main'); g(shop, 'branch', '-qD', 'aside');
   fs.writeFileSync(path.join(shop, '.git', 'HEAD'), 'torn');
   const lost = out();
   ok('a project whose git does not answer refuses, never passed over', lost.status === 2 && /not read: git rev-parse/.test(lost.all), lost.all);
