@@ -646,6 +646,34 @@ try {
   ok('a base drawing past its time is stopped, a skip that says so', hung.status === 77 && /^skip: p: the base \([0-9a-f]+\): its drawing took over 2 s and was stopped/m.test(hung.stdout), said(hung));
   const boom = gate({ BOOM: '1', TOOLKIT_OFFLINE_FIGMA_CACHE: path.join(R, 'cache3') });
   ok('…and one that fails, a skip whose reason is a sentence, no stack', boom.status === 77 && /^skip: p: the base \([0-9a-f]+\): it could not draw: the base cannot draw today$/m.test(boom.stdout) && !/^\s+at /m.test(boom.stdout), said(boom));
+  { // (report 7c078734: a base drawing past its time passed a land with a line said, and nothing ever judged that change)
+    const words = path.join(R, 'owed'), p = aliasOf('p'), wordsOf = () => { let t = ''; try { t = fs.readFileSync(words, 'utf8'); } catch { /* none said */ } fs.rmSync(words, { force: true }); return t.split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((w) => w.library === p); };
+    const at = (rev) => git('rev-parse', rev).stdout.trim(), record = path.join(repo, '.git', 'land-queue', '.owed.json');
+    git('checkout', '-q', '-b', 'unjudged', 'main');
+    fs.writeFileSync(draw, fs.readFileSync(draw, 'utf8').replace(/return __res;/, "{ const __s = await figma.getNodeByIdAsync(__res.set); for (const x of __s.findAll(() => true)) if (x.type === 'LINE') x.strokes = []; }\\nreturn __res;"));
+    git('commit', '-qam', 'lines unstroked');
+    const from = at('main'), cache = { TOOLKIT_OFFLINE_FIGMA_CACHE: path.join(R, 'cache4') };
+    const passed = gate({ ...cache, HANG: '1', TOOLKIT_OFFLINE_FIGMA_TIMEOUT_S: '2', TOOLKIT_OWED_FILE: words }), said1 = wordsOf();
+    ok('a library whose base drawing ran out of time is said to the land as owed, from that base', passed.status === 77 && said1.length === 1 && said1[0].slow === true && said1[0].base === from, said(passed) + JSON.stringify(said1));
+    ok('…while one that could not be drawn for another cause is not', (gate({ BOOM: '1', TOOLKIT_OFFLINE_FIGMA_CACHE: path.join(R, 'cache5'), TOOLKIT_OWED_FILE: words }), wordsOf().length === 0));
+    // (that change landed, unjudged; the next one leaves the drawing as it is)
+    fs.mkdirSync(path.dirname(record), { recursive: true });
+    fs.writeFileSync(record, JSON.stringify([{ check: said1[0].check, library: p, base: from }]));
+    git('branch', '-f', 'main', 'unjudged'); git('checkout', '-q', '-b', 'after');
+    fs.writeFileSync(path.join(repo, 'notes.txt'), 'nothing drawn\n'); git('add', 'notes.txt'); git('commit', '-qm', 'notes');
+    const found = gate({ ...cache, TOOLKIT_OWED_FILE: words }), said2 = wordsOf();
+    ok('the next land judges an owed library from the base it is owed from: the shape the unjudged change moved is red', found.status === 1 && new RegExp(`^owed: ${p}: .*judged from ${from.slice(0, 9)}`, 'm').test(found.stdout) && /^p: this change moves 1 component/m.test(found.stdout) && /^the drawing code is its base's .*\(q\)$/m.test(found.stdout), said(found));
+    ok('…and says it judged from there', said2.length === 1 && said2[0].slow === false && said2[0].base === from, JSON.stringify(said2));
+    git('checkout', '-q', 'unjudged'); git('commit', '-q', '--amend', '-m', `lines unstroked\n\nFigma-shape: ${p}/rule: a line takes its stroke from its style now`);
+    git('branch', '-f', 'main', 'unjudged'); git('checkout', '-q', '-B', 'after', 'main'); git('commit', '-q', '--allow-empty', '-m', 'notes');
+    const excused = gate({ ...cache, TOOLKIT_OWED_FILE: words });
+    ok('…its own trailer still counting', excused.status === 0 && /as the change says: a line takes its stroke/.test(excused.stdout), said(excused)); wordsOf();
+    const again = gate({ HANG: '1', TOOLKIT_OFFLINE_FIGMA_TIMEOUT_S: '2', TOOLKIT_OFFLINE_FIGMA_CACHE: path.join(R, 'cache6'), TOOLKIT_OWED_FILE: words }), said3 = wordsOf();
+    ok('…and out of time a second time it is a skip, still owed from there, never a refusal', again.status === 0 && said3.length === 1 && said3[0].slow === true && said3[0].base === from, said(again) + JSON.stringify(said3));
+    fs.writeFileSync(record, JSON.stringify([{ check: said1[0].check, library: p, base: 'd'.repeat(40) }]));
+    const lost = gate({ ...cache, TOOLKIT_OWED_FILE: words });
+    ok('an owed base that is no commit here is said, and this change is judged from its own', lost.status === 0 && /^owed: .*from d{9}, a commit this history does not hold/m.test(lost.stdout) && wordsOf()[0]?.base === at('main'), said(lost));
+  }
   fs.rmSync(R, { recursive: true, force: true });
 }
 
@@ -789,7 +817,7 @@ try {
   // (the function whole, to its closing line: a `${CI:-}` inside it ends at its first brace)
   const step = src.slice(src.indexOf('s_offline_figma() {'), src.indexOf('\n}\n', src.indexOf('s_offline_figma() {')));
   ok('in CI, where no round-trip library can be, the step is not applicable, never a skip that fails it', /\[ \$RC -eq 77 \] && \[ -n "\$\{CI:-\}" \]; then echo "not applicable in CI/.test(step), step);
-  ok('bin/check prints every skipped library, not the first', /grep -E 'as at the base\|is its base\|as the change says\|\^skip:\|\^refused:'/.test(step) && /skip "\$\(printf '%s\\n' "\$OUT" \| grep '\^skip:'\)"/.test(step), step);
+  ok('bin/check prints every skipped library, not the first', /grep -E 'as at the base\|is its base\|as the change says\|\^owed:\|\^skip:\|\^refused:'/.test(step) && /skip "\$\(printf '%s\\n' "\$OUT" \| grep '\^skip:'\)"/.test(step), step);
 }
 // a slot's property made with its layer and renamed with it, its id kept; a set lists its variants' slot properties
 // (figma-fact:slot-property-follows-layer-name; 2026-12-02: every drawing with a slot was said to draw no layer of it)

@@ -28,6 +28,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { hold, release, lockDir } from './lock.mjs';
 import { temp } from './worktree.mjs';
+import { wordsIn } from './owed.mjs';
 import { logFailure } from '../claude-hooks/events.mjs';
 
 export const MAX_AGE = 6 * 3600 * 1000; // a green run is reused for 6 h: chosen with the cache (2026-11-20), no measure recorded
@@ -80,7 +81,8 @@ function replay(e) {
   return e.status;
 }
 
-// `got`, where a caller passes one, is given the run's last lines (got.tail), whose closing summary bin/land reads, and
+// `got`, where a caller passes one, is given the run's last lines (got.tail), whose closing summary bin/land reads, what
+// its checks said of each library, judged or out of time (got.owed: owed.mjs, kept with a green, so one replayed says it too), and
 // after a red got.cleared(tail), which records the tree as green under this run's own key
 export async function run(repo, args, got = {}) {
   const can = reusable(args);
@@ -92,7 +94,7 @@ export async function run(repo, args, got = {}) {
 async function runWith(repo, args, got, can, reads) {
   let judged = can ? judgedKey(repo, args, reads) : null;
   let hit = can && lookup(treeKey(repo), args, Date.now(), judged);
-  if (hit) { got.tail = hit.tail; return replay(hit); }
+  if (hit) { got.tail = hit.tail; got.owed = hit.owed || []; return replay(hit); }
   // a caller that already holds the lock (bin/land) keeps it: this run neither takes nor lets go of it
   const outer = !!process.env.TOOLKIT_LOCK_HELD;
   const let_go = () => { if (!outer) release(); };
@@ -102,14 +104,14 @@ async function runWith(repo, args, got, can, reads) {
   if (!outer && !(await hold(`bin/check${args.length ? ' ' + args.join(' ') : ''}`, mode(args) === 'quick' ? { short: true } : { first: true }))) process.env.TOOLKIT_LOCK_HELD = String(process.pid);
   const before = can ? treeKey(repo) : null;
   hit = before && lookup(before, args, Date.now(), judged);
-  if (hit) { let_go(); got.tail = hit.tail; return replay(hit); }
-  const froze = path.join(os.tmpdir(), `toolkit-judged-key-${process.pid}-${Date.now()}`);
+  if (hit) { let_go(); got.tail = hit.tail; got.owed = hit.owed || []; return replay(hit); }
+  const froze = path.join(os.tmpdir(), `toolkit-judged-key-${process.pid}-${Date.now()}`), owed = path.join(os.tmpdir(), `toolkit-owed-${process.pid}-${Date.now()}`);
   let pid = 0;
   const result = await new Promise((resolve) => {
     let tail = '';
     // (the key of the copies its freeze judged, trial.cjs freeze writing `<owner pid> <key>` here: recorded under that,
     // never the key looked up by, which origin may have moved past since)
-    const c = spawn(path.join(repo, 'bin', 'check'), args, { cwd: repo, stdio: ['inherit', 'pipe', 'inherit'], env: { ...process.env, TOOLKIT_JUDGED_KEY_FILE: froze, ...(reads ? { TOOLKIT_ORIGIN_READS: reads } : {}) } });
+    const c = spawn(path.join(repo, 'bin', 'check'), args, { cwd: repo, stdio: ['inherit', 'pipe', 'inherit'], env: { ...process.env, TOOLKIT_JUDGED_KEY_FILE: froze, TOOLKIT_OWED_FILE: owed, ...(reads ? { TOOLKIT_ORIGIN_READS: reads } : {}) } });
     pid = c.pid;
     c.stdout.setEncoding('utf8');
     c.stdout.on('data', (d) => { process.stdout.write(d); tail = (tail + d).split('\n').slice(-KEEP - 1).join('\n'); });
@@ -118,9 +120,10 @@ async function runWith(repo, args, got, can, reads) {
   });
   let frozeKey = ''; try { frozeKey = (fs.readFileSync(froze, 'utf8').split('\n').map((l) => l.split(' ')).find(([o]) => +o === pid) || [])[1] || ''; } catch { /* no freeze ran: the key looked up by */ }
   fs.rmSync(froze, { force: true });
+  try { got.owed = wordsIn(owed); } finally { fs.rmSync(owed, { force: true }); }
   if (frozeKey && judged !== null && mode(args) !== 'quick') judged = frozeKey;
   // only a green that ran to its end: a red may be a flake that a plain re-run should retry, and a killed run proves nothing
-  const record = (tail) => { if (before && judged !== null && !result.signal && treeKey(repo) === before) store({ tree: before, mode: mode(args), judged, status: 0, tail, at: Date.now() }); };
+  const record = (tail) => { if (before && judged !== null && !result.signal && treeKey(repo) === before) store({ tree: before, mode: mode(args), judged, status: 0, tail, owed: got.owed, at: Date.now() }); };
   if (result.code === 0) record(result.tail);
   // (a red whose every failed step then passed run again alone is the caller's to record as the green it became: bin/land
   // pushed such a tree, found no record, and the push's own hook ran the whole check a second time, 2026-12-22)

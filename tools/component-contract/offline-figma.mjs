@@ -38,6 +38,7 @@ import { NS as DATA_NS } from './cloud-draw.mjs';
 import { isAlias } from './to-figma-tokens.mjs';
 import { isComposed } from '../tokens/from-snapshot.mjs';
 import { familyNamed, typeOfValue } from './rules.mjs';
+import { noteOwed, owedBases, owedOf } from '../shared/owed.mjs';
 
 const req = createRequire(import.meta.url);
 /* A node and every node under it, in document order. */
@@ -985,10 +986,11 @@ export function writeWhole(file, text) {
    derive, geometry and what they import, the stand-in itself) and the node sets, by its path in the toolkit and its git
    blob id as read from the working tree. */
 export const TOOLKIT = path.resolve(HERE, '..', '..');
-// (eval.mjs left out, and what only it reaches: it lends the drawing the panel's list, never a shape)
+// (eval.mjs left out, and what only it reaches: it lends the drawing the panel's list, never a shape; owed.mjs, which
+// says what a land has judged)
 // (`of`: another gate's code by the same rule, its entries, what it leaves out and the data files it reads, by name here;
 // reading-gate.mjs's)
-export const DRAWING = { entries: ['offline-figma.mjs'], skip: ['eval.mjs'], also: ['figma-nodes.json'] };
+export const DRAWING = { entries: ['offline-figma.mjs'], skip: ['eval.mjs', '../shared/owed.mjs'], also: ['figma-nodes.json'] };
 export const codeFiles = (from = HERE, of = DRAWING) => [...new Set([...importClosure(of.entries.map((f) => path.join(from, f)), new Set(of.skip.map((f) => path.join(from, f)))), ...of.also.map((f) => path.join(from, f))])].sort();
 const git = (repo, ...a) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 26 });
 export function codeKey(repo = TOOLKIT, files = codeFiles()) {
@@ -1097,7 +1099,7 @@ export const sentence = (text) => { const ls = String(text || '').split('\n').ma
 // (a coded error, `Error [ERR_…]: …`, is an Error line too, and the last one is the fatal one, an earlier one logged;
 // Node's own trailer, `Node.js v…`, its `(Use \`node --trace-…` hint, its caret line and an error's printed fields are
 // never the reason)
-/* The base's drawing of each library: { [label]: { shapes, cached } | { skip: why } }, and `drawn`, the labels drawn
+/* The base's drawing of each library: { [label]: { shapes, cached } | { skip: why, slow: past TIMEOUT } }, and `drawn`, the labels drawn
    in this call. `inputs` is { label: drawInputs }. What the cache lacks is drawn in one run: the base's tools and
    standards taken out once with git archive, and its own offline-figma.mjs --draw run once for every library, under
    the projects root HEAD's projects.cjs resolves (the base's own would resolve another, its temp folder's), within
@@ -1130,10 +1132,10 @@ export function baseDrawings(repo, base, inputs) {
     const env = { ...process.env, TOOLKIT_PROJECTS_ROOT: req('../snapshot/projects.cjs').root() };
     const r = spawnSync(process.execPath, [path.join(dir, 'tools', 'component-contract', 'offline-figma.mjs'), '--draw', file, want.join(',')], { encoding: 'utf8', env, maxBuffer: 1 << 26, timeout: TIMEOUT() * 1000 });
     let all = null; try { all = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* said below */ }
-    const why = r.error && r.error.code === 'ETIMEDOUT' || r.signal ? `its drawing took over ${TIMEOUT()} s and was stopped` : all ? null : `it could not draw: ${sentence(r.stderr)}`;
+    const slow = !!(r.error && r.error.code === 'ETIMEDOUT' || r.signal), why = slow ? `its drawing took over ${TIMEOUT()} s and was stopped` : all ? null : `it could not draw: ${sentence(r.stderr)}`;
     for (const l of want) {
       const x = all && all[l];
-      if (why || !x) { out[l] = { skip: `the base (${base.slice(0, 9)}): ${why || 'it drew no such library'}` }; continue; }
+      if (why || !x) { out[l] = { skip: `the base (${base.slice(0, 9)}): ${why || 'it drew no such library'}`, slow }; continue; }
       if (x.__error) { out[l] = { skip: `the base (${base.slice(0, 9)}) could not draw ${l}: ${sentence(x.__error)}`, error: String(x.__error).split('\n')[0] }; continue; }
       writeWhole(keyOf(l), JSON.stringify(x));
       out[l] = { shapes: x, cached: false };
@@ -1191,12 +1193,11 @@ export const sayRows = (rows, max = 12) => [...rows.slice(0, max).map((r) => `  
    drawn under this change's base code (baseDrawings) and under HEAD's (the working tree), with the same library inputs,
    and red (1) where this change moved a component's shape that no commit since the base names in a
    `Figma-shape: <library>/<component>: <why>` trailer. Where the drawing code is its base's, nothing can move and
-   nothing is drawn. A skip (77, every library) where there is no base or the base cannot draw. Returns the exit code. */
+   nothing is drawn. A skip (77, every library) where there is no base or the base cannot draw. A library a land before
+   had no time to judge is judged from the base it is owed from (shared/owed.mjs). Returns the exit code. */
+const OFFLINE = 'the offline Figma drawing';
 export async function offlineRun(labels, { check = false, say = console.log, toFigma = null, repo = TOOLKIT, mains = undefined } = {}) {
   const projects = req('../snapshot/projects.cjs');
-  let code = 0, judged = 0;
-  const owed = []; // each unsaid component, its library as a trailer names it (named)
-  const t0 = Date.now();
   if (!check) {
     for (const label of labels) {
       const where = projects.layout(null, label);
@@ -1218,6 +1219,29 @@ export async function offlineRun(labels, { check = false, say = console.log, toF
   }
   const base = baseOf(repo, mains);
   if (!base) { say(`skip: no base to measure this change from (no origin/main or main): ${labels.join(', ')} not judged`); return 77; }
+  // (a library is named by its alias, never its label, unless its root is a public one: publicRoot; a name asked for only
+  // where one is to be said, so a public root's run needs no key)
+  const open = publicRoot(projects.root()), named = (label) => (open ? label : aliasOf(label));
+  if (!owedOf(repo).length) return offlineFrom(base, labels, { say, toFigma, repo, open, named });
+  const { bases, lost } = owedBases(repo, OFFLINE), codes = [];
+  for (const o of lost.filter((x) => labels.some((l) => named(l) === x.library))) say(`owed: ${o.library}: from ${o.base.slice(0, 9)}, a commit this history does not hold: judged from this change's base`);
+  let left = labels;
+  for (const [from, names] of bases) {
+    const mine = left.filter((l) => names.includes(named(l)));
+    if (!mine.length) continue;
+    left = left.filter((l) => !mine.includes(l));
+    say(`owed: ${mine.map(named).join(', ')}: a land before had no time to judge it: judged from ${from.slice(0, 9)}, so a shape that land moved shows here too`);
+    codes.push(await offlineFrom(from, mine, { say, toFigma, repo, open, named }));
+  }
+  if (left.length) codes.push(await offlineFrom(base, left, { say, toFigma, repo, open, named }));
+  return codes.includes(1) ? 1 : codes.includes(0) ? 0 : 77;
+}
+/* The gate over `labels` from one base; its exit code. */
+async function offlineFrom(base, labels, { say, toFigma, repo, open, named }) {
+  const projects = req('../snapshot/projects.cjs');
+  let code = 0, judged = 0;
+  const owed = []; // each unsaid component, its library as a trailer names it (named)
+  const t0 = Date.now();
   const head = codeKey(repo);
   if (sameKey(head, keyAt(repo, base, Object.keys(head)))) {
     say(`the drawing code is its base's (${base.slice(0, 9)}): no shape can move (${labels.join(', ')})`);
@@ -1229,13 +1253,11 @@ export async function offlineRun(labels, { check = false, say = console.log, toF
       const cached = where.error ? null : cachedBase(base, label, await drawInputs(label, readDrawSet(where.projectDir) || []));
       say(cached ? sayFrozen(label, frozenCounts(cached)) || `${label}: no fill frozen` : `${label}: its frozen fills not counted (no drawing of this base cached)`);
     }
+    for (const label of owedOf(repo).length ? labels : []) noteOwed(OFFLINE, named(label), base, false);
     return 0;
   }
   // (a library under the default projects root is a private project's: its trailer names it by its alias alone)
-  // (a library is named by its alias, never its label, unless its root is a public one: publicRoot)
-  // (aliases only for a private root's libraries: a public root's run needs no key)
-  const open = publicRoot(projects.root()), aliases = new Map(open ? [] : labels.map((l) => [aliasOf(l), l]));
-  const named = (label) => (open ? label : aliasOf(label));
+  const aliases = new Map(open ? [] : labels.map((l) => [aliasOf(l), l]));
   const { excused, refused } = shapeExcuses(repo, base, (lib) => { const w = projects.layout(null, lib); return w.error ? [] : readHeldOut(w.projectDir); }, (lib) => aliases.get(lib) || lib, (lib) => !open && labels.includes(lib));
   for (const r of refused) say(`refused: ${r}`);
   const now = {}, inputs = {}, took = {};
@@ -1262,7 +1284,7 @@ export async function offlineRun(labels, { check = false, say = console.log, toF
       if (at.error && at.error === now[label].__error) { say(`skip: ${label}: its own data, which its base cannot draw either (${now[label].__error}): not judged`); continue; }
       code = 1; say(`${label}: this change cannot draw it (${now[label].__error}); its base ${at.error ? `fails otherwise (${at.error})` : at.skip ? `was not drawn (${at.skip})` : 'draws it'}`); continue;
     }
-    if (at.skip) { say(`skip: ${label}: ${at.skip}`); continue; }
+    if (at.skip) { say(`skip: ${label}: ${at.skip}`); if (at.slow) noteOwed(OFFLINE, named(label), base, true); continue; }
     const frozenSaid = sayFrozen(label, frozenCounts(now[label]));
     if (frozenSaid) say(frozenSaid);
     const changed = compareLibrary(at.shapes, now[label]);
@@ -1270,6 +1292,7 @@ export async function offlineRun(labels, { check = false, say = console.log, toF
     if (fresh.length) say(`${label}: ${fresh.length} component(s) the base did not draw, drawn here first, nothing to measure against: ${fresh.join(', ')}`);
     if (!Object.keys(at.shapes).length) { say(`skip: ${label}: the base drew none of its components, so none is judged`); continue; }
     judged++;
+    noteOwed(OFFLINE, named(label), base, false);
     const n = Object.keys(changed).length;
     const drawnAt = `${took[label]}, the base's ${at.cached ? 'drawing reused' : 'drawn'}`;
     if (!n) { say(`${label}: every offline drawing as at the base (${Object.keys(now[label]).length}, ${drawnAt})`); continue; }

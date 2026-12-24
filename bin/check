@@ -597,7 +597,8 @@ s_project_list() {
 # drawing code is its base's nothing is drawn: no other session's work and no re-snapshot reaches a land. The base's
 # drawing is cached by its code and every library input it reads, so lands over one base draw it once. A machine with
 # no such library, or a base with no offline drawing, skips, each said; in CI, which can hold no library, it is not
-# applicable (a skip there failed every push from 2026-11-30 22:43 to 2026-12-01 06:23). The check cache replays a green by tree: a
+# applicable (a skip there failed every push from 2026-11-30 22:43 to 2026-12-01 06:23). A base drawing past its 120 s
+# is owed: the next land judges that library from the base it was not judged from (tools/shared/owed.mjs). The check cache replays a green by tree: a
 # re-snapshot after it is not seen until the tree changes (the rare case: a change to the drawing code whose shape move
 # only the new snapshot shows).
 s_offline_figma() {
@@ -606,7 +607,7 @@ s_offline_figma() {
     step "the Figma leg's drawing, offline, against the base's"
     held node tools/component-contract/offline-figma.mjs --check-registered
     RC=$?
-    if [ $RC -eq 0 ]; then ok; printf '%s\n' "$OUT" | grep -E 'as at the base|is its base|as the change says|^skip:|^refused:' | sed 's/^/  /'
+    if [ $RC -eq 0 ]; then ok; printf '%s\n' "$OUT" | grep -E 'as at the base|is its base|as the change says|^owed:|^skip:|^refused:' | sed 's/^/  /'
     # (in CI it is not applicable, never a skip: the round-trip libraries are snapshots a machine holds, never in this
     # public repo, so no runner can have one; bin/land runs it on the machine that does)
     elif [ $RC -eq 77 ] && [ -n "${CI:-}" ]; then echo "not applicable in CI: the round-trip libraries are local, never in the repo; bin/land runs it"
@@ -631,7 +632,7 @@ s_reading_gate() {
     step "the self, second and browser legs' readings, against the base's"
     held node tools/component-contract/reading-gate.mjs --check-registered
     RC=$?
-    if [ $RC -eq 0 ]; then ok; printf '%s\n' "$OUT" | grep -E 'as at the base|is its base|own code moved|as the change says|: read times: |^skip:|^refused:|^warn:|^outside:|^self, second and browser legs:' | sed 's/^/  /'
+    if [ $RC -eq 0 ]; then ok; printf '%s\n' "$OUT" | grep -E 'as at the base|is its base|own code moved|as the change says|: read times: |^owed:|^skip:|^refused:|^warn:|^outside:|^self, second and browser legs:' | sed 's/^/  /'
     # (in CI not applicable: the projects are local, never in this public repo; bin/land runs it)
     elif [ $RC -eq 77 ] && [ -n "${CI:-}" ]; then echo "not applicable in CI: the projects are local, never in the repo; bin/land runs it"
     # (every skip line, each naming what was not judged: the land's output says them all)
@@ -693,11 +694,12 @@ s_suite() {
     # the land's frozen root, TOOLKIT_JUDGED_ROOT, nor its freeze's over-budget word, TOOLKIT_FREEZE_RAN_OVER: a nested bin/check freezes its own stand-ins, 2026-12-15: test-separation
     # --live judged the land's real copies instead of its own; nor share the run's origin reads, TOOLKIT_ORIGIN_READS, nor
     # append to its key file, TOOLKIT_JUDGED_KEY_FILE: a suite's stand-in repo took an earlier case's read of origin by its
-    # path, 2026-12-16: test-judged-homes and test-separation --privacy red in a land, green alone)
+    # path, 2026-12-16: test-judged-homes and test-separation --privacy red in a land, green alone; nor say its stand-in
+    # libraries judged or out of time in the land's own file, TOOLKIT_OWED_FILE)
     # (and every suite runs under an empty projects root, as CI runs it: a suite that read the real ~/Projects passed here
     # and failed there, 2026-12-15: test-pin)
     case "$t" in *.py) run=python3 ;; *.sh) run=sh ;; *) run=node ;; esac
-    OUT=$(unset TOOLKIT_CHECK_RERUN_FILE TOOLKIT_JUDGED_ROOT TOOLKIT_FREEZE_RAN_OVER TOOLKIT_ORIGIN_READS TOOLKIT_JUDGED_KEY_FILE; R=$(mktemp -d); export TOOLKIT_PROJECTS_ROOT="$R"; $run "$t" "$@" 2>&1; rc=$?; rm -rf "$R"; exit $rc)
+    OUT=$(unset TOOLKIT_CHECK_RERUN_FILE TOOLKIT_JUDGED_ROOT TOOLKIT_FREEZE_RAN_OVER TOOLKIT_ORIGIN_READS TOOLKIT_JUDGED_KEY_FILE TOOLKIT_OWED_FILE; R=$(mktemp -d); export TOOLKIT_PROJECTS_ROOT="$R"; $run "$t" "$@" 2>&1; rc=$?; rm -rf "$R"; exit $rc)
     RC=$?
     if [ $RC -eq 0 ]; then
         ok

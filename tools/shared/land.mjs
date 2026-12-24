@@ -38,6 +38,7 @@ import { owned, treeOf } from './owned-run.mjs';
 import { run as check } from './check-cache.mjs';
 import { mainOf, link, unserved, installMoved, temp, fresh } from './worktree.mjs';
 import { dependents } from './dependents.mjs';
+import { heardAgain, sayOwed, settleOwed, wordsIn } from './owed.mjs';
 import { createRequire } from 'node:module';
 import { openTitle } from '../toolkit-check/check-parallel.mjs';
 import { greenTag } from '../project-check/pin.mjs';
@@ -305,14 +306,15 @@ export function blame(failed, applied, homes = {}) {
   return applied.filter((a) => failed.some((s) => hit(a, s)));
 }
 const STEP_MS = +process.env.TOOLKIT_LAND_STEP_MS || 1800000; // one step's ceiling, the scheduler's own
-/* One recorded step run again alone, in `dir`: green or not, and what it said. */
+/* One recorded step run again alone, in `dir`: green or not, what it said, and its word on each library it judged or ran
+   out of time on (`words`, owed.mjs). */
 async function stepAgain(dir, line) {
-  const st = fs.mkdtempSync(path.join(os.tmpdir(), 'land-step-'));
+  const st = fs.mkdtempSync(path.join(os.tmpdir(), 'land-step-')), owed = path.join(st, 'owed');
   try {
-    return await new Promise((resolve) => {
+    const r = await new Promise((resolve) => {
       let late = false;
       const c = execFile('sh', [path.join(dir, 'bin', 'check'), '--step', ...line.split('\t')], { cwd: dir, encoding: 'utf8', maxBuffer: 1 << 28,
-        env: { ...process.env, TOOLKIT_CHECK_STATE: path.join(st, 's'), TOOLKIT_CHECK_RERUN_FILE: '', TOOLKIT_STEP_STARTED: String(Date.now() / 1000), TOOLKIT_CHECK_STEP_CEILING_MS: String(STEP_MS), CHECK_SAVING: '' } },
+        env: { ...process.env, TOOLKIT_CHECK_STATE: path.join(st, 's'), TOOLKIT_OWED_FILE: owed, TOOLKIT_CHECK_RERUN_FILE: '', TOOLKIT_STEP_STARTED: String(Date.now() / 1000), TOOLKIT_CHECK_STEP_CEILING_MS: String(STEP_MS), CHECK_SAVING: '' } },
       (err, stdout, stderr) => { clearTimeout(timer); const cut = err ? openTitle(stdout || '') : '';
         // (one cut before its verdict is given it here, under the title it had printed, as the scheduler names it)
         resolve({ ok: !err, late, out: `${stdout || ''}${stderr || ''}${cut ? `\n${cut} FAIL (no verdict of its own)` : ''}${late ? `\n(stopped with the processes under it: it ran past ${STEP_MS / 1000} s)` : ''}` }); });
@@ -323,6 +325,7 @@ async function stepAgain(dir, line) {
         // (a helper whose parent has exited is under it no more, yet holds its output open: not waited for)
         c.stdout.destroy(); c.stderr.destroy(); }, STEP_MS);
     });
+    return { ...r, words: wordsIn(owed) };
   } finally { fs.rmSync(st, { recursive: true, force: true }); }
 }
 // (a frozen copy's path is another at every land, and no part of the name)
@@ -447,6 +450,7 @@ async function step(main, me, state) {
   if (code !== 0 && failed.length && recorded && !failed.some(reach)) {
     // (a step still red run again says why, its re-run's own last lines: the full run's detail may be a kill's or cut)
     const again = []; for (const l of failed) again.push({ l, r: await stepAgain(dir, l) });
+    got.owed = heardAgain(got.owed || [], again.flatMap((x) => x.r.words));
     const still = again.filter((x) => !x.r.ok).map((x) => x.l);
     called = again.filter((x) => !x.r.ok).map((x) => titleOf(x.l, x.r.out)); // (one its re-run cleared turned nothing red)
     for (const { l, r } of again.filter((x) => !x.r.ok)) say(`${stepName(l)}, run again alone, still red:\n${againTail(r.out)}`);
@@ -495,6 +499,9 @@ async function step(main, me, state) {
     setGroups(main, rest);
     return null;
   }
+  // what its check had no time to judge is owed from here on, and what it judged at last is owed no more: only now, since
+  // a land that pushes nothing owes nothing. A record that cannot be read or written is said; the land stands.
+  try { for (const l of settleOwed(main, got.owed || [])) say(l); } catch (e) { say(`what this land had no time to judge was not recorded: ${e.message.split('\n')[0]}`); }
   // the tip this land checked whole, tagged on origin (`green/<UTC time>`), the only commits a project may pin (pin.mjs,
   // PS4): a batch's earlier commits reach main unchecked alone. A tag refused is said; the land stands.
   const tag = greenTag(), tagged = tryGit(dir, 'push', '-q', 'origin', `${checked}:refs/tags/${tag}`);
@@ -1060,7 +1067,7 @@ async function landRun(from, target, { again = false, after = null } = {}) {
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
   const wi = process.argv.indexOf('--withdraw');
   if (wi >= 2) process.exitCode = withdraw(process.cwd(), process.argv.slice(2).find((a, k) => k + 2 !== wi && !a.startsWith('--')));
-  else if (process.argv[2] === '--queue') { for (const q of queued(mainOf(process.cwd()))) console.log(`${q.branch} ${q.sha.slice(0, 8)} queued ${new Date(q.at).toTimeString().slice(0, 5)}${q.after ? ` after ${q.after}` : ''}`); }
+  else if (process.argv[2] === '--queue') { for (const q of queued(mainOf(process.cwd()))) console.log(`${q.branch} ${q.sha.slice(0, 8)} queued ${new Date(q.at).toTimeString().slice(0, 5)}${q.after ? ` after ${q.after}` : ''}`); for (const l of sayOwed(mainOf(process.cwd()))) console.log(l); }
   else {
     const args = process.argv.slice(2), ai = args.indexOf('--after'), after = ai >= 0 ? args[ai + 1] : null;
     if (ai >= 0 && (!after || after.startsWith('--'))) { say('--after takes a commit: its sha, or the start of its subject'); process.exit(2); }
