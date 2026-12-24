@@ -65,7 +65,8 @@ try {
   const eng = join(tmp, 'eng', 'docs-site'), fake = join(eng, 'node_modules', 'astro');
   mkdirSync(fake, { recursive: true });
   for (const f of ['build.mjs', 'lock.mjs', 'agent-copy.mjs']) copyFileSync(join(HERE, f), join(eng, f));
-  for (const d of ['snapshot', 'system-mcp']) symlinkSync(join(HERE, '..', d), join(tmp, 'eng', d));
+  // every folder beside the engine, so what the build imports from one is there without a list here to keep
+  for (const d of readdirSync(join(HERE, '..'))) if (d !== 'docs-site') symlinkSync(join(HERE, '..', d), join(tmp, 'eng', d));
   writeFileSync(join(fake, 'package.json'), JSON.stringify({ bin: { astro: 'astro.mjs' } }));
   const mark = join(tmp, 'astro.log'), env = { ...process.env, TOOLKIT_PROJECTS_ROOT: join(tmp, 'projects'), DOCS_PROJECT: 'stub', DOCS_OUT: join(tmp, 'out') };
   const fakeAstro = (onTerm) => writeFileSync(join(fake, 'astro.mjs'), `import { writeFileSync, existsSync } from 'node:fs';
