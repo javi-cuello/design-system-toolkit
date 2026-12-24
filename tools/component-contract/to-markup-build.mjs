@@ -710,10 +710,10 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
       // a component of the library's this one swaps into the placed one's swap that takes content (swapOf's `swapped`: a
       // select's options slot holding a calendar): that component, drawn as the swap's content, never its name
       for (const x of theirs.filter((y) => y.type === 'node' && y.swapped && !lang.php)) {
-        // (each value by its key, the variant's over the base's, as derive's withKeys records them: a value given with no
+        // (each value by its key at its own combination, keysStated: a value given with no
         // key draws nothing, said; never by its name)
-        const keysAt = (v) => keysStated(v.set, (v.add || {})[id], id, e.withKeys);
-        const pairs = [[(e.with || {})[x.p.figma], keyOfSwap(e.withKeys, x.p.figma), e.withKeys], ...vs.map((v) => [(stated(v).w || {})[x.p.figma], keyOfSwap(keysAt(v), x.p.figma), keysAt(v)])].filter(([g]) => typeof g === 'string');
+        const keysAt = (v) => keysStated(c, v, id);
+        const pairs = [[(e.with || {})[x.p.figma], keyOfSwap(e.withKeys, x.p.figma), e.withKeys, {}], ...vs.map((v) => [(stated(v).w || {})[x.p.figma], keyOfSwap(keysAt(v), x.p.figma), keysAt(v), v.when])].filter(([g]) => typeof g === 'string');
         const unkeyedHere = [...new Set(pairs.filter(([, k]) => !k).map(([g, , ks]) => `${g} (${unkeyedWhy(ks, x.p.figma)})`))];
         if (unkeyedHere.length) refuse(id, 'unkeyed', `${partName(id)}: ${x.name} given ${unkeyedHere.join(', ')}: not drawn there`);
         const twiceHere = [...new Set(pairs.flatMap(([g, k]) => { const why = twiceWhy(library, k); return why ? [`${g} (${why})`] : []; }))];
@@ -724,7 +724,12 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
         // is read; drawn here under this one's hook, no reading found it)
         // (a drawing at one combination and a component at another: one value cannot be both a name and markup, so said,
         // the name kept; splicing it out lost the drawing where it is given)
-        const drawn = [...keys].map((k) => heldByKey(library, k)).filter(Boolean);
+        // (held to the combinations that draw the swap's place: a menu the design draws only open holds nothing while it is
+        // closed, so the placeholder named there draws nowhere and competes with nothing. A place no part of this one
+        // stands for is not known to be undrawn, so its value counts)
+        const placeAt = (when) => { const at = expand(c, { ...variantDefaults(c), ...when }); return !dirs.some((d) => parts.has(d)) || dirs.some((d) => at[d]); };
+        const shownKeys = new Set(pairs.filter(([, , , when]) => placeAt(when)).map(([, k]) => k));
+        const drawn = [...keys].filter((k) => shownKeys.has(k)).map((k) => heldByKey(library, k)).filter(Boolean);
         if (drawn.some(isDrawing) && !drawn.every(isDrawing)) { refuse(id, 'ambiguous', `${partName(id)}: ${x.name} given a drawing at one combination and a component at another (${drawn.map((m) => m.component).join(', ')}): the component not drawn there`); continue; }
         const under = [...parts.values()].filter((k) => dirs.includes(k.e.parent) && k.e.kind === 'instance' && placedOf(library, k.e) && !isDrawing(placedOf(library, k.e)) && !!k.e.key && keys.has(k.e.key));
         const items = under.flatMap((k) => node(k, 'swap')).filter(Boolean);

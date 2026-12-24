@@ -326,9 +326,14 @@ export const keyOfSwap = (keys, fig) => (keys && typeof keys === 'object' && typ
 // (why one has none: the walk recorded the swap with no published key, a local component (derive's withKeys null), or
 // recorded no key at all, a walk before 0.135.0)
 export const unkeyedWhy = (keys, fig) => (keys && typeof keys === 'object' && keys[bareProp(fig)] === null ? LOCAL : UNKEYED);
-// (the keys a part has at a variant: its own where the variant states them, a whole object or null, else the base's;
-// never one prop's taken from the base where the variant states its own)
-export const keysStated = (set, add, id, base) => (set && `${id}.withKeys` in set ? set[`${id}.withKeys`] : add && 'withKeys' in add ? add.withKeys : add ? undefined : base);
+// (the keys part `id` of `c` has at a variant: its own where the variant states them, a whole object or null, else those
+// its combination draws, for derive states a key only where it changes: a compact focused one restates the swap's name
+// and leaves the key focus gave it, and the base's there named the resting placeholder. Never one prop's from elsewhere
+// where the variant states its own)
+export const keysStated = (c, v, id) => {
+  const set = v.set || {}, add = (v.add || {})[id];
+  return `${id}.withKeys` in set ? set[`${id}.withKeys`] : add ? add.withKeys : (expand(c, { ...variantDefaults(c), ...v.when })[id] || {}).withKeys;
+};
 const keysOf = (library) => keyIndex(Object.values(library || {}).filter(Boolean).map((m) => [m.folder || m.component, m.figma && m.figma.key, m]));
 export const heldByKey = (library, key) => (key ? keysOf(library).get(key) : null);
 // (why a key is no one component's, where two of the library's hold it: their names; else null)
@@ -353,9 +358,9 @@ export function swappedIn(library, c, p) {
     for (const [hid, he] of Object.entries(all)) {
       if (!he || he.kind !== 'instance' || !isSelf(placedOf(library, he), c)) continue;
       // (each value with the keys stated beside it: the base's, a variant's whole props or one of them over the keys it
-      // states, else the base's, or the props of a variant that adds the part with the keys it adds; keysStated)
+      // states, else its combination's, or the props of a variant that adds the part with the keys it adds; keysStated)
       const pair = (v, keys) => (typeof v === 'string' ? [[v, keyOfSwap(keys, p.figma), keys]] : []);
-      const given = [...pair((he.with || {})[p.figma], he.withKeys), ...(h.variants || []).flatMap((v) => { const s = v.set || {}, a = (v.add || {})[hid]; const ks = keysStated(s, null, hid, he.withKeys); return [...pair((s[`${hid}.with`] || {})[p.figma], ks), ...pair(s[`${hid}.with.${p.figma}`], `${hid}.withKeys.${p.figma}` in s ? { [p.figma]: s[`${hid}.withKeys.${p.figma}`] } : ks), ...(a ? pair((a.with || {})[p.figma], keysStated(null, a, hid)) : [])]; })];
+      const given = [...pair((he.with || {})[p.figma], he.withKeys), ...(h.variants || []).flatMap((v) => { const s = v.set || {}, a = (v.add || {})[hid], whole = (s[`${hid}.with`] || {})[p.figma], one = s[`${hid}.with.${p.figma}`]; if (![whole, one].some((g) => typeof g === 'string')) return a ? pair((a.with || {})[p.figma], a.withKeys) : []; const ks = keysStated(h, v, hid); return [...pair(whole, ks), ...pair(one, `${hid}.withKeys.${p.figma}` in s ? { [p.figma]: s[`${hid}.withKeys.${p.figma}`] } : ks), ...(a ? pair((a.with || {})[p.figma], a.withKeys) : [])]; })];
       for (const [v, key, keys] of given) { const why = key ? twiceWhy(library, key) : unkeyedWhy(keys, p.figma); if (why) unkeyed.add(`${h.component}: ${v} (${why})`); }
       for (const [, ke] of Object.entries(all)) {
         if (!ke || ke.kind !== 'instance' || !ke.key || !dirs.some((d) => (ke.parent || '') === (d ? `${hid}/${d}` : hid))) continue;

@@ -425,7 +425,7 @@ export function labelGlyphs(fromCode, glyphs = {}, { swapsAt = null, fixedPart =
     if (!k.endsWith('.with')) continue;
     const id = k.slice(0, -'.with'.length), on = landsOn(id, v), w = v.set[k] && typeof v.set[k] === 'object' ? v.set[k] : {};
     const ks = keysOf(id, w, () => kids([base, ...vs.filter((u) => u.add && compatible(u, v)).map((u) => u.add)], v.set));
-    // (a set's keys stand for the base's (to-markup keysStated): so where any element it lands on is keyed, it states them
+    // (a set's keys stand whole (to-markup keysStated): so where any element it lands on is keyed, it states them
     // all, a value it keeps keeping its key and one it changes with no child drawing it keyed none, never the base's)
     const had = on.map((e) => e.withKeys).find((x) => x && typeof x === 'object');
     if (!Object.keys(ks).length && !had) continue;

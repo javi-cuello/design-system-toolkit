@@ -2871,6 +2871,17 @@ else {
   const mout = toElement(L3.Mixed, 'mixed', { naming: ELEMENT, library: L3 }), msaid = unsaidIn(L3.Mixed, { library: L3 });
   ok('…given a drawing at one combination and a component at another, the drawing\'s name is kept where it is given, the mix said',
     /renderMark, \{ icon: alt \? "Badge" : "Search" \}/.test(mout) && msaid.some((u) => u.kind === 'ambiguous' && u.at === 'icon'), mout + JSON.stringify(msaid));
+  // (the placeholder named where the swap's place is not drawn, a menu closed at rest, draws nowhere: the component given
+  // where the place is drawn is put in; the place drawn at both, the mix is still said)
+  const menu = { component: 'Menu', figma: { key: 'k-menu' }, props: { open: { type: 'boolean', default: false, axis: true, figma: 'open' }, options: { type: 'instance', figma: 'Options', swaps: ['list/option'] } },
+    anatomy: { root: { kind: 'container' } }, variants: [{ when: { open: true }, add: { list: { kind: 'container', parent: 'root' }, 'list/option': { kind: 'instance', parent: 'list', component: 'Search', key: 'k-search', swappedBy: 'options' } } }] };
+  const field = (base) => ({ component: 'Field', figma: { key: 'k-Field' }, props: { open: { type: 'boolean', default: false, axis: true, figma: 'open' } },
+    anatomy: { root: { kind: 'container' }, pick: { kind: 'instance', parent: 'root', component: 'Menu', key: 'k-menu', with: { open: 'false', Options: 'Search' }, withKeys: { Options: 'k-search' } }, ...(base && { 'pick/list': { kind: 'container', parent: 'pick' } }) },
+    variants: [{ when: { open: true }, set: { 'pick.with': { open: 'true', Options: 'Badge' }, 'pick.withKeys': { Options: 'k-badge' } }, add: { ...(!base && { 'pick/list': { kind: 'container', parent: 'pick' } }), 'pick/list/badge': { kind: 'instance', parent: 'pick/list', component: 'Badge', key: 'k-badge' } } }] });
+  const [closed, always] = [false, true].map((b) => { const f = { ...field(b), folder: 'field' }, l = { ...L, Menu: { ...menu, folder: 'menu' }, Field: f }; return [toElement(f, 'field', { naming: ELEMENT, library: l }), unsaidIn(f, { library: l })]; });
+  ok('…a drawing named only where the swap\'s place is not drawn competes with nothing: the component is drawn there and nothing is said',
+    /options: \[\(open\) && placed\(parts\["badge"\], renderBadge/.test(closed[0]) && !closed[1].some((u) => u.kind === 'ambiguous'), closed[0] + JSON.stringify(closed[1]));
+  ok('…and where the place is drawn at both, the mix is still said', always[1].some((u) => u.kind === 'ambiguous' && u.at === 'pick'), JSON.stringify(always[1]));
   // (a drawing the swap's key resolves to under another name than the value (another library's "Search (remote …)" given
   // as "Search"): the mark draws by the value's name, which names no drawing, so the keyed one's render is placed there,
   // as one placedAs leaves unresolved is. 2026-12-20: a navigation search's icon collapsed to its padding)
@@ -2963,8 +2974,13 @@ else {
       JSON.stringify(sw(holder(forms))) === '["Forms/search"]' && JSON.stringify(sw(holder(icons))) === '[]');
     ok('…a variant\'s keys are its own: none recorded (null) or one lacking the prop is unkeyed (retake), a local one said as local, never the base\'s',
       /retake/.test(at(null)) && /retake/.test(at({ Other: 'k-o' })) && /local component/.test(at({ 'slot {Options}': null })) && at({ 'slot {Options}': 'k-forms' }) === '');
-    ok('keysStated: a variant\'s set or add states the part\'s keys whole, null too; else the base\'s; an add with none has none',
-      keysStated({ 'p.withKeys': null }, null, 'p', { a: 'k' }) === null && keysStated({}, null, 'p', { a: 'k' }).a === 'k' && keysStated(null, { with: {} }, 'p', { a: 'k' }) === undefined && keysStated(null, { withKeys: { a: 'j' } }, 'p', { a: 'k' }).a === 'j');
+    const kc = { props: { x: { type: 'enum', values: ['1', '2'], default: '1' }, y: { type: 'enum', values: ['1', '2'], default: '1' } }, anatomy: { root, p: { kind: 'instance', parent: 'root', component: 'Pick', key: 'k-pick', withKeys: { a: 'k' } } },
+      variants: [{ when: { x: '2' }, set: { 'p.withKeys': { a: 'j' } } }, { when: { x: '2', y: '2' }, set: { 'p.with': { a: 'J' } } }] };
+    const ks = (v) => keysStated(kc, { when: {}, ...v }, 'p');
+    ok('keysStated: a variant\'s set or add states the part\'s keys whole, null too; an add with none has none',
+      ks({ set: { 'p.withKeys': null } }) === null && ks({ add: { p: { with: {} } } }) === undefined && ks({ add: { p: { withKeys: { a: 'j' } } } }).a === 'j');
+    ok('…one that states none has those its combination draws: the base\'s at rest, a simpler variant\'s where that one applies',
+      ks({ when: { y: '2' } }).a === 'k' && ks(kc.variants[1]).a === 'j');
     // (a refusal walking a placed instance's insides for the parity mapping is one build says too)
     const box = { component: 'Box', figma: { key: 'k-box' }, props: {}, anatomy: { root, pk: { kind: 'instance', parent: 'root', component: 'Pick', key: 'k-pick', with: { 'slot {Options}': 'Slot' } } }, variants: [] };
     const outer = { component: 'Outer', figma: { key: 'k-outer' }, props: {}, anatomy: { root, b: { kind: 'instance', parent: 'root', component: 'Box', key: 'k-box' }, 'b/pk': { kind: 'instance', parent: 'b', component: 'Pick', key: 'k-pick', with: { 'slot {Options}': 'Star' } } }, variants: [] };
