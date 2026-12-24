@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { toElement, toParity, DOM } from './to-markup.mjs';
-import { sheetAndGaps, missingSaid, BASE } from './to-code.mjs';
+import { sheetAndGaps, missingSaid, placedSaid, BASE } from './to-code.mjs';
 import { edgeStore, generatorOf, keptDir, keep, closureOf, sha } from './edge-store.mjs';
 import { createRequire } from 'node:module';
 export { closureOf, closuresOf } from './edge-store.mjs';
@@ -38,8 +38,8 @@ function drawing(c, { library, settings, naming, settingsOf = null, hooks = null
   const mapping = selfMapping(c, { library, settings, naming });
   // (and each part's selector by id, which the mapping does not write: what a holder's reading finds it by, so in the hash)
   // (the hooks its parts read, which the components placing it set: to-code's edgeHooks, `hooks` where drawnAll has them)
-  const { css: sheet, missing } = sheetAndGaps(c, c.folder, { naming, settings, library, settingsOf, ...(hooks && { hooks }) });
-  return { drawn: { markup: toElement(c, c.folder, { naming, library, settings, settingsOf }), sheet, mapping, parts: mapping.byId }, lines: missingSaid(c.component, missing) };
+  const { css: sheet, missing, unstated } = sheetAndGaps(c, c.folder, { naming, settings, library, settingsOf, ...(hooks && { hooks }) });
+  return { drawn: { markup: toElement(c, c.folder, { naming, library, settings, settingsOf }), sheet, mapping, parts: mapping.byId }, lines: [...missingSaid(c.component, missing), ...placedSaid(c.component, unstated)] };
 }
 
 /* Its parity mapping alone, for a reader that needs no more (from-code's self source): selfDrawn's. */

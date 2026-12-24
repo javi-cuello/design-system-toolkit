@@ -3993,6 +3993,12 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const row = (id) => ({ contract: 1, component: 'Row', folder: 'row', props: {}, variants: [], anatomy: { root: { kind: 'container' }, cell: { kind: 'instance', parent: 'root', component: 'Cell' }, [`cell/${id}`]: { kind: 'instance', parent: 'cell', order: 0, component: 'Foreign', key: 'k9', width: 24, height: 24 }, [`cell/${id}/glyph`]: { kind: 'graphic', parent: `cell/${id}`, order: 0, width: 16, height: 16 } } });
   const by = (id) => sheetAndGaps(row(id), 'row', { library: { Cell: cell, Row: row(id) } }).unstated.assisted;
   ok('a layer taken for a placed component\'s part by its place alone is said beside the sheet; one of the part\'s name is not', JSON.stringify(by('close')) === '{"by-place":["cell/close"]}' && JSON.stringify(by('slot')) === '{}', JSON.stringify([by('close'), by('slot')]));
+  // (the drawn page says it too: a reader of its log alone would take the pick for a certainty)
+  { const { selfDrawn } = await import('./site.mjs'), log = console.error, heard = [];
+    console.error = (x) => heard.push(String(x));
+    try { for (const id of ['close', 'slot']) selfDrawn(row(id), { library: { Cell: cell, Row: row(id) }, settings: {} }); } finally { console.error = log; }
+    const picks = heard.filter((x) => /by its place/.test(x));
+    ok('...and by the page that draws the component, once, naming the layer', picks.length === 1 && /^site: Row: .*cell\/close$/.test(picks[0]), JSON.stringify(heard)); }
   // (every reader of a placed component's insides, not the opened ones alone: one of two parts taken by its place is said,
   // at rest or in a variant; the one pair there is, and one its name finds, are certain and say nothing)
   const g = (order, o = {}) => ({ kind: 'graphic', parent: 'root', order, width: 8, height: 8, background: '#000000', ...o });

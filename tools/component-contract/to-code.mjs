@@ -285,6 +285,8 @@ export function withTokenNames(c, settings, fn) {
 }
 /* What a component's sheet says of the tokens it could not name, and the fix. */
 export const missingSaid = (component, missing) => [...missing].map(([name, why]) => `${component} binds ${name}, which the token build writes per collection, and its stored spec says ${why === 'no collection recorded' ? 'no collection' : why}: take the snapshot again (plugin 0.96.0 on)`);
+/* The layers sheetAndGaps took for a placed component's part by their place, as lines the same two say. */
+export const placedSaid = (component, { assisted }) => (assisted['by-place'] ? [`${component}: taken for a placed component's part by its place, no part there having its name and several it could be: ${assisted['by-place'].join(', ')}`] : []);
 
 /*
  * A text entry: Figma draws its placeholder and its value as two texts in one box, a boolean swapping them; code
@@ -4287,7 +4289,7 @@ if (isMain) (async () => {
     if (unnamed.size) { broken++; for (const line of missingSaid(f, unnamed)) console.error(`to-code: ${line}`); }
     const lacks = unstated.gaps.filter((g) => g.kind === 'not-recorded').length;
     if (lacks) console.error(`to-code: ${f}: ${lacks} fact(s) the contract does not record, not written, named at the top of ${f}.css`);
-    if (unstated.assisted['by-place']) console.error(`to-code: ${f}: taken for a placed component's part by its place, no part there having its name and several it could be: ${unstated.assisted['by-place'].join(', ')}`);
+    for (const line of placedSaid(f, unstated)) console.error(`to-code: ${line}`);
     files.set(`${f}.css`, draft ? css.replace(BANNER, DRAFT) : css);
   }
   // a write replaces only what it wrote (code-standard rule 58): its own files, known by the banner
