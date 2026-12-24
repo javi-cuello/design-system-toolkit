@@ -111,6 +111,7 @@ It reads a project's stored specs and, for the code commands, its rendered code,
 |---|---|
 | `derive.cjs` | reads a spec into a contract and checks it rebuilds |
 | `layers.mjs` | draws one combination from the contract's layers |
+| `fold-states.mjs` | makes a keyboard-focus boolean part of the state prop, where the settings rule it |
 | `write.cjs` | writes every contract in a folder |
 | `rules.mjs` | the translation table between Figma, the contract and CSS |
 | `rules-paint.mjs` | paints |

@@ -93,7 +93,7 @@ export async function main() {
   const { contracts: officialContracts } = await import('./official.mjs');
   // (the toolkit's own page draws a keyboard-focus boolean folded into the state, fold-states.mjs: read against the same view)
   const listed = officialContracts(req('../snapshot/projects.cjs').layout(null, label)), storedOf = new Map(listed.map((x) => [x.folder, x.contract]));
-  const official = self ? new Map(Object.entries(foldedLibrary(Object.fromEntries(storedOf)))) : storedOf;
+  const official = self ? new Map(Object.values(foldedLibrary(contractLibrary([...storedOf]))).map((c) => [c.folder, c])) : storedOf;
   // (the swap values' spellings the snapshot records, indexed once for every placed instance read: figmaNameIn)
   const swapSpelling = figmaNameIn(official.values());
   // the library's own settings, the ones to-code and to-markup write its sheet under (its pointer states' pseudo-classes:

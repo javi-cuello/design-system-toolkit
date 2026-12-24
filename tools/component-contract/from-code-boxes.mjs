@@ -801,14 +801,18 @@ export function insidePlaced(raw, id, marks = new Set()) {
 }
 
 /* A placed part's point with, on an axis code centres it, its far edge as measured (`inset`: its x, y, end and bottom in
-   its parent), as derive.cjs writes a centred part's: (x - end) / 2 is its centre's distance from the parent's. A far edge
+   its parent), as derive.cjs writes a centred part's: (x - end) / 2 is its centre's distance from the parent's. So
+   its near edge is that measure's too, the one laid out at Figma's whole px (insetsIn), never another's beside it. A far edge
    already said stays. And on an axis code scales it with its parent (a share), its far edge as measured too, as derive.cjs
    writes a scaled part's where the parent states no number: x + w + end is the parent's size it is a share of.
    Tested by test-from-code.mjs. */
 export function centredEdges(at, constraints, inset) {
   const out = { ...at }, far = (c) => c === 'center' || c === 'scale';
-  if (far(constraints.horizontal) && out.end == null && inset.end != null) out.end = inset.end;
-  if (far(constraints.vertical) && out.bottom == null && inset.bottom != null) out.bottom = inset.bottom;
+  for (const [k, near, end] of [['horizontal', 'x', 'end'], ['vertical', 'y', 'bottom']]) {
+    if (!far(constraints[k]) || out[end] != null || inset[end] == null) continue;
+    out[end] = inset[end];
+    if (constraints[k] === 'center' && inset[near] != null) out[near] = inset[near];
+  }
   return out;
 }
 

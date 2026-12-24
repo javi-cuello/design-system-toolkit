@@ -34,7 +34,7 @@ import { fileURLToPath } from 'node:url';
 import { isDrawing, partsOf, HOUSE, MARKUP_BANNER as BANNER } from './to-code.mjs';
 import { homeIn, officials } from './official.mjs';
 import { contractLibrary } from './layers.mjs';
-import { foldStates } from './fold-states.mjs';
+import { foldStates, foldedLibrary } from './fold-states.mjs';
 import { FRAMEWORKS, withProjectIcons, originsOf, ORIGINS, DOM } from './to-markup-props.mjs';
 import { namingFault, toParity, toSnippet, toGallery, toReact, toElement, toStories, storybookOf } from './to-markup-write.mjs';
 // (another library's instance whose insides the contract records is drawn open, its layers this component's own:
@@ -101,7 +101,8 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
   const STORE = require('../snapshot/store.cjs'), gone = new Map(STORE.goneFolders(where.paths).map((g) => [g.folder, g.to]));
   const stored = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => !gone.has(f) && fs.existsSync(path.join(dir, f, 'contract.json'))).sort() : [];
   const folderOf = {};
-  for (const f of stored) { const x = of(JSON.parse(fs.readFileSync(path.join(dir, f, 'contract.json'), 'utf8')), f); x.folder ||= f; folderOf[f] = foldStates(x, settingsOf(f)).contract; }
+  for (const f of stored) { const x = of(JSON.parse(fs.readFileSync(path.join(dir, f, 'contract.json'), 'utf8')), f); x.folder ||= f; folderOf[f] = x; }
+  for (const c of Object.values(foldedLibrary(contractLibrary(Object.entries(folderOf)), settingsOf))) folderOf[c.folder] = c;
   // (two of one name, filed apart by key, both held: layers.mjs contractLibrary)
   const library = contractLibrary(Object.entries(folderOf));
   // (the project's own icons, as its store and its icon component state them: projectIcons)

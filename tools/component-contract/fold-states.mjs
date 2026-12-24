@@ -8,7 +8,7 @@
  * given is never written on. Folded only where nothing is lost, else left as it is, `left` saying why.
  * unfold(combo, folded) → the design's own combination, for what compares a reading with the design. */
 import { createRequire } from 'node:module';
-import { stacked, meets } from './layers.mjs';
+import { stacked, meets, expand, placedOf, bareProp } from './layers.mjs';
 
 const { contractSettings } = createRequire(import.meta.url)('../snapshot/projects.cjs');
 
@@ -50,7 +50,7 @@ function view(c, { prop, on, state, value }) {
   const values = p.values.flatMap((v) => (v === state ? [v, value] : [v]));
   const spelled = p.figmaValues && { figmaValues: p.values.flatMap((v, i) => (v === state ? [p.figmaValues[i], value] : [p.figmaValues[i]])) };
   props[key] = { ...p, values, ...spelled, pointer: [...new Set([...(p.pointer || []), state, value])] };
-  return { contract: { ...c, props, variants, ...lists }, folded: { key, prop, on, state, value, was: gone.default } };
+  return { contract: { ...c, props, variants, ...lists }, folded: { key, prop, on, state, value, was: gone.default, figma: { prop: gone.figma, key: p.figma, state: p.figmaValues ? p.figmaValues[p.values.indexOf(state)] : state, rest: p.figmaValues ? p.figmaValues[p.values.indexOf(p.default)] : p.default } } };
 }
 
 /* Whether two entries can write one layer: a shared one, or either takes a layer away (and all it holds with it). */
@@ -66,7 +66,39 @@ export function unfold(combo, folded) {
 
 /* A library as what writes code takes it: each contract folded by its own settings (the ones it carries, where none are
    handed), a component and whatever places it alike. The library given, and its keys and order, are left as they are. */
-export const foldedLibrary = (library, settingsOf = () => undefined) => Object.fromEntries(Object.entries(library).map(([k, c]) => [k, foldStates(c, settingsOf(c.folder) ?? contractSettings(c)).contract]));
+export function foldedLibrary(library, settingsOf = () => undefined) {
+  const views = Object.entries(library).map(([k, c]) => [k, foldStates(c, settingsOf(c.folder) ?? contractSettings(c))]);
+  const out = Object.fromEntries(views.map(([k, v]) => [k, v.contract])), folds = new Map(views.filter(([, v]) => v.folded).map(([, v]) => [v.contract, v.folded]));
+  return folds.size ? Object.fromEntries(Object.entries(out).map(([k, c]) => [k, placing(c, (e) => folds.get(placedOf(out, e)))])) : out;
+}
+/* What a component gives the ones it places (`with`, by Figma's own names), said as their folded view takes it: the
+   boolean goes, and the state it narrowed is the new value where the ruled side was given at that state. One bound to a
+   prop of the holder's, where the state it lands on is not stated, stays as it is, and is said as a prop the placed one lacks. */
+function placing(c, foldOf) {
+  const said = (w, e) => {
+    const name = w && typeof w === 'object' && Object.keys(w), fold = name && name.length && foldOf(e), f = fold && fold.figma;
+    const at = f && name.find((k) => bareProp(k) === f.prop);
+    if (!at) return w;
+    const { [at]: given, ...rest } = w, side = typeof given === 'boolean' ? given : { true: true, false: false }[String(given).toLowerCase()];
+    if (side === undefined) return w;
+    const state = name.find((k) => bareProp(k) === f.key) ?? f.key, now = rest[state] ?? f.rest;
+    if (side !== fold.on) return rest;
+    return /^\{.*\}$/.test(String(now)) ? w : now === f.state ? { ...rest, [state]: fold.value } : rest;
+  };
+  const parts = (o) => { let hit = false; const next = Object.fromEntries(Object.entries(o || {}).map(([id, e]) => { const w = said(e.with, e); return [id, w === e.with ? e : (hit = true, { ...e, with: w })]; })); return hit ? next : o; };
+  const sets = (v) => {
+    let hit = false;
+    const next = Object.fromEntries(Object.entries(v.set || {}).map(([path, w]) => {
+      if (!path.endsWith('.with') || !w || typeof w !== 'object') return [path, w];
+      const id = path.slice(0, -'.with'.length), e = expand(c, v.when || {})[id], to = e ? said(w, { ...e, ...(v.set[`${id}.component`] && { component: v.set[`${id}.component`], key: v.set[`${id}.key`] }) }) : w;
+      if (to !== w) hit = true;
+      return [path, to];
+    }));
+    return hit ? next : v.set;
+  };
+  const anatomy = parts(c.anatomy), variants = (c.variants || []).map((v) => { const add = parts(v.add), set = sets(v); return add === v.add && set === v.set ? v : { ...v, ...(add && { add }), ...(set && { set }) }; });
+  return anatomy === c.anatomy && variants.every((v, i) => v === c.variants[i]) ? c : { ...c, anatomy, ...(c.variants && { variants }) };
+}
 /* Whether a state drawn by `pseudo` is focus a pointer gives, the component's states (`pseudos`) drawing keyboard focus
    apart: there `:focus` is forced by itself, never with the ring real keyboard focus brings (cdp.mjs forceState `plain`).
    Each is said with its colon or without, as a setting or a mapping writes it. */

@@ -3326,6 +3326,8 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 { // a part code centres reads back both edges as measured, as derive.cjs writes a centred part's: (x - end) / 2 its centre's offset
   const { centredEdges } = await import('./from-code.mjs');
   const at = centredEdges({ x: 8.3, y: 9.75 }, { horizontal: 'center', vertical: 'center' }, { x: 8.3, y: 9.75, end: 7.7, bottom: 10.25 });
+  // (a text laid out at Figma's whole px says both edges: one kept from another measure would put it off the middle)
+  assert.deepEqual(centredEdges({ x: 165.59, y: 3 }, { horizontal: 'center', vertical: 'min' }, { x: 165.5, y: 4, end: 165.5, bottom: 8 }), { x: 165.5, y: 3, end: 165.5 });
   const pinnedEnd = centredEdges({ x: 2, y: 0, end: 4 }, { horizontal: 'center', vertical: 'min' }, { x: 2, y: 0, end: 6, bottom: 3 });
   // covers from-code: constraint-center
   ok('a centred part keeps its far edges as measured; a far edge the CSS says stays; a part pinned to an edge gains none', at.end === 7.7 && at.bottom === 10.25 && pinnedEnd.end === 4 && pinnedEnd.bottom === undefined);

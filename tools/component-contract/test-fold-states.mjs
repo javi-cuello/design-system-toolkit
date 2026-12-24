@@ -78,6 +78,18 @@ ok('a library is folded each by its own settings, its keys and order kept, itsel
   assert.equal(out.A, foldStates(a, settings).contract);
   assert.equal(library.A, a);
 });
+ok('what a component gives a placed one is said as its folded view takes it: the boolean goes, and the ruled side at its state is the new value', () => {
+  const button = { ...design(), folder: 'button' }; button.props.state.figma = 'State';
+  const row = { component: 'Row', folder: 'row', props: { live: { type: 'boolean', default: false } }, anatomy: { root: { kind: 'container' }, plain: { kind: 'instance', parent: 'root', component: 'Button', with: { 'Show ring': false, State: 'Rest', Label: 'A' } } },
+    variants: [{ when: { live: true }, set: { 'plain.with': { 'Show ring': true, State: 'Focused', Label: 'A' } }, add: { more: { kind: 'instance', parent: 'root', component: 'Button', with: { 'Show ring': 'True', State: 'Pressed' } }, open: { kind: 'instance', parent: 'root', component: 'Button', with: { 'Show ring': '{live}' } }, other: { kind: 'instance', parent: 'root', component: 'Gone', with: { 'Show ring': true } } } }] };
+  const was = JSON.stringify(row), alone = { component: 'Alone', folder: 'alone', props: {}, anatomy: { root: { kind: 'container' } } };
+  const out = foldedLibrary({ Button: button, Row: row, Alone: alone }, (f) => (f === 'button' ? settings : {}));
+  assert.deepEqual(out.Row.anatomy.plain.with, { State: 'Rest', Label: 'A' });
+  const [v] = out.Row.variants;
+  assert.deepEqual([v.set['plain.with'], v.add.more.with, v.add.open.with, v.add.other.with], [{ State: 'focused-ring', Label: 'A' }, { State: 'Pressed' }, { 'Show ring': '{live}' }, { 'Show ring': true }]);
+  assert.equal(JSON.stringify(row), was);
+  assert.equal(out.Alone, alone);
+});
 ok('focus is plain only where the component draws keyboard focus apart, each said with its colon or without', () => {
   assert.equal(plainFocus(':focus', [':hover', ':focus', ':focus-visible']), true);
   assert.equal(plainFocus('focus', ['focus', 'focus-visible']), true);
