@@ -103,6 +103,25 @@ test('land speed: the median held time of the last five lands that carry their t
   assert.equal(LAND_LIMIT, 768);
 });
 
+test('a red says which checks failed and whose session it was; the checks that turn lands red are counted, most first', async () => {
+  const { redChecks, redLine, branches, QUICK } = await import('./work-metrics.mjs');
+  const r = repo(); r.commit('x', '2026-12-01T10:00:00Z', '2026-12-01T10:00:00Z');
+  const sha = r.git({}, 'rev-parse', 'HEAD').stdout.trim(), file = path.join(r.dir, 'h.jsonl'), had = process.env.CLAUDE_CODE_SESSION_ID;
+  process.env.CLAUDE_CODE_SESSION_ID = 's-1';
+  try {
+    const red = record(r.dir, { branch: 'b', sha }, 'red', file, { failed: ['H3', 'readmes'] });
+    assert.deepEqual([red.failed, red.session], [['H3', 'readmes'], 's-1']);
+    assert.ok(!('failed' in record(r.dir, { branch: 'b', sha }, 'landed', file)), 'a land names none');
+    const quick = record(r.dir, { branch: 'b', sha }, QUICK, file, { failed: ['readmes', 'readmes'] }), now = red.at, all = [red, quick, { ...quick, failed: ['plain'] }, { ...quick, failed: ['b4'] }, { at: now, branch: 'old', outcome: 'red' }];
+    const got = redChecks(all, now - 1, now + 9);
+    assert.deepEqual(got, { checks: [{ check: 'readmes', full: 1, quick: 1 }, { check: 'H3', full: 1, quick: 0 }, { check: 'b4', full: 0, quick: 1 }, { check: 'plain', full: 0, quick: 1 }], unsaid: 1 });
+    assert.equal(redLine(got, 2), "lands turned red by: readmes (1 in the full check, 1 before the queue) · H3 (1 in the full check) · 2 more checks · 1 kept with no check's name");
+    assert.equal(redLine(redChecks(all, now + 5, now + 9)), '', 'none in the window: no line');
+    assert.deepEqual(branches(all, now - 1, now + 9).map((b) => [b.branch, b.attempts, b.reds]), [['b', 1, 1], ['old', 1, 1]], 'a red before the queue is no attempt at landing');
+  } finally { if (had === undefined) delete process.env.CLAUDE_CODE_SESSION_ID; else process.env.CLAUDE_CODE_SESSION_ID = had; }
+  r.clean();
+});
+
 test('record keeps a land\'s queued and held seconds; a line without them stays readable', () => {
   const r = repo(); r.commit('x', '2026-12-01T10:00:00Z', '2026-12-01T10:00:00Z');
   const sha = r.git({}, 'rev-parse', 'HEAD').stdout.trim(), file = path.join(r.dir, 'h.jsonl');

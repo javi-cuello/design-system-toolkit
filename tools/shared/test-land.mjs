@@ -375,6 +375,9 @@ assert.equal(queued(main).find((q) => q.branch === 'worktree-h')?.sha, git(H, 'r
   assert.equal(runs(), n0, 'no full check');
   assert.equal(quick() - q0, 1, 'one quick check');
   assert.equal(queued(main).some((q) => q.branch === 'worktree-n11'), false, 'not queued');
+  // (S78: 130 of 650 lands were red, and the history named no check)
+  { const h = fs.readFileSync(path.join(main, '.git', 'land-history.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((e) => e.branch === 'worktree-n11').pop();
+    assert.deepEqual([h?.outcome, h?.failed], ['quick', ['every README and skill reads plainly']], 'the history names the check that stopped it before the queue'); }
   { const e = events().filter((x) => x.kind === 'land').pop(); assert.equal(e?.outcome, 'red', 'a red quick check is a red land'); assert.match(e.why, /quick check is red/); }
   // fixed, it is checked quick again and lands
   fs.writeFileSync(path.join(H, 'n11.txt'), 'n11\n'); git(H, 'commit', '-qam', 'n11 fixed');

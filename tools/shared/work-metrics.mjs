@@ -29,7 +29,9 @@ const git = (dir, ...a) => spawnSync('git', ['-C', dir, ...a], { encoding: 'utf8
 export const historyFile = (main) => path.join(git(main, 'rev-parse', '--path-format=absolute', '--git-common-dir').trim(), 'land-history.jsonl');
 export const REVIEW = /\breview\b/i;
 
-/* One line per queue outcome (landed, red, refused), with what git says of the branch at that moment. */
+/* One line per queue outcome (landed, red, refused), with what git says of the branch at that moment, the session that
+   asked and, for a red, the checks that failed (S78: 130 of 650 lands were red and nothing said on what). A red of the
+   quick check before the queue is `quick`: no attempt and no red land, but its checks are counted with the others. */
 export function record(main, b, outcome, file = historyFile(main), times = {}) {
   const base = git(main, 'merge-base', 'origin/main', b.sha).trim();
   const log = base ? git(main, 'log', '--format=%at%x09%s', `${base}..${b.sha}`).split('\n').filter(Boolean) : [];
@@ -39,7 +41,8 @@ export function record(main, b, outcome, file = historyFile(main), times = {}) {
     reviews: log.filter((l) => REVIEW.test(l.split('\t').slice(1).join('\t'))).length,
     first: log.length ? Math.min(...log.map((l) => +l.split('\t')[0])) : null, born,
     // when it was queued and how long the step deciding it held the lock, in seconds (lines before 2026-12-05 lack both)
-    queued: times.queued ?? null, held: times.held ?? null, step: times.step ?? null, checked: times.checked ?? null };
+    queued: times.queued ?? null, held: times.held ?? null, step: times.step ?? null, checked: times.checked ?? null,
+    session: process.env.CLAUDE_CODE_SESSION_ID || null, ...(times.failed?.length && { failed: times.failed }) };
   fs.appendFileSync(file, JSON.stringify(entry) + '\n');
   return entry;
 }
@@ -57,10 +60,25 @@ export function lands(main, since, until, ref = 'origin/main') {
     hours: (g[g.length - 1].ct - Math.min(...g.map((r) => r.at))) / 3600 }));
 }
 
+export const QUICK = 'quick';
+/* Which checks turned a land red in [since, until), most lands stopped first: { check, full, quick } — after the queue, with
+   the lock held, or before it. `unsaid`: the reds kept before their checks were. */
+export function redChecks(entries, since, until) {
+  const by = new Map(); let unsaid = 0;
+  for (const e of entries) {
+    if (!(e.at >= since && e.at < until) || !['red', QUICK].includes(e.outcome)) continue;
+    if (!e.failed) unsaid++;
+    for (const c of new Set(e.failed || [])) { const r = by.get(c) || { check: c, full: 0, quick: 0 }; r[e.outcome === QUICK ? 'quick' : 'full']++; by.set(c, r); }
+  }
+  return { checks: [...by.values()].sort((a, b) => b.full - a.full || b.quick - a.quick || (a.check < b.check ? -1 : 1)), unsaid };
+}
+export const redLine = ({ checks, unsaid }, n = 5) => (checks.length || unsaid ? `lands turned red by: ${[...checks.slice(0, n).map((c) => `${c.check} (${[c.full && `${c.full} in the full check`, c.quick && `${c.quick} before the queue`].filter(Boolean).join(', ')})`),
+  ...(checks.length > n ? [`${checks.length - n} more checks`] : []), ...(unsaid ? [`${unsaid} kept with no check's name`] : [])].join(' · ')}` : '');
+
 /* Branches in the window from the queue's history: attempts, reds before landing, landed, worktree age at the end. */
 export function branches(entries, since, until) {
   const by = new Map();
-  for (const e of entries.filter((e) => e.at >= since && e.at < until)) {
+  for (const e of entries.filter((e) => e.outcome !== QUICK && e.at >= since && e.at < until)) {
     const b = by.get(e.branch) || { branch: e.branch, attempts: 0, reds: 0, lands: 0, landed: false, age: null };
     // a red is a failed check; a conflict or a refused push is an attempt, never a red
     b.attempts++; if (e.outcome === 'landed') { b.landed = true; b.lands++; } else if (e.outcome === 'red') b.reds++;
@@ -102,7 +120,7 @@ export function tokens(repo, since, until, root = PROJECTS()) {
 
 export const median = (xs) => { const s = xs.filter(Number.isFinite).sort((a, b) => a - b); return s.length ? s[Math.floor((s.length - 1) / 2)] : null; };
 const n1 = (x) => (x === null ? '—' : String(Math.round(x * 10) / 10));
-const readHistory = (file) => { try { return fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean); } catch { return []; } };
+export const readHistory = (file) => { try { return fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean); } catch { return []; } };
 
 export function summary(main, since, until, { file = historyFile(main), ref = 'origin/main', root } = {}) {
   const s = Math.floor(Date.parse(since) / 1000), u = Math.floor(Date.parse(until) / 1000);

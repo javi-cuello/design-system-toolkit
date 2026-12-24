@@ -27,7 +27,7 @@
  * reset to the landed commit. Which commits are new is asked of git by content (git cherry), so a branch landed
  * before and committed on since brings only its new commits. Merge commits are not replayed: their parents' are.
  */
-import { record } from './work-metrics.mjs';
+import { record, QUICK } from './work-metrics.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -90,14 +90,14 @@ export const trainOf = (main) => process.env.TOOLKIT_TRAIN_MJS || path.join(main
 export const outcomeOf = (main, branch, sha) => readJSON(path.join(outcomes(main), `${encodeURIComponent(branch)}@${sha}`))?.outcome || null;
 /* Off the queue, only as queued: a branch queued again at a newer commit meanwhile stays. The outcome is kept for the
    bin/land that queued it, which may be another process waiting on the lock. */
-function unqueue(main, b, outcome, said = []) {
+function unqueue(main, b, outcome, said = [], failed = []) {
   fs.mkdirSync(outcomes(main), { recursive: true });
   writeJSON(path.join(outcomes(main), `${encodeURIComponent(b.branch)}@${b.sha}`), { outcome, at: Date.now(), ...(outcome === 'red' && { outside: outsidePrint() }), ...(said.length && { said }) });
   if (readJSON(qfile(main, b.branch))?.sha === b.sha) fs.rmSync(qfile(main, b.branch), { force: true });
   // and kept for good, unlike these outcomes: what work-metrics.mjs reads to say whether the method makes work better (§D 28)
   // with the seconds from queued to this outcome, and those the step deciding it held the lock (S0b's measure)
   const now = Date.now(), times = { queued: Number.isFinite(b.at) ? Math.round(b.at / 1000) : null, held: heldSince ? Math.round((now - heldSince) / 1000) : null,
-    step: heldSince ? Math.round(heldSince / 1000) : null, checked: stepChecked };
+    step: heldSince ? Math.round(heldSince / 1000) : null, checked: stepChecked, failed };
   try { record(main, b, outcome, undefined, times); } catch { /* a metric never blocks a land */ }
 }
 
@@ -445,7 +445,7 @@ async function step(main, me, state) {
   if (!recorded) failed = [];
   if (code !== 0) {
     if (load) say(`this red was measured on a swamped machine (${load}): read its failures as load before blaming a branch`);
-    if (applied.length === 1) { say(`${applied[0].branch} is red on main: fix it, then land again`); unqueue(main, applied[0], 'red'); setGroups(main, rest); return null; }
+    if (applied.length === 1) { say(`${applied[0].branch} is red on main: fix it, then land again`); unqueue(main, applied[0], 'red', [], shown.map(stepName)); setGroups(main, rest); return null; }
     const sus = blame(failed, applied, homes);
     if (sus && sus.length && sus.length < applied.length) {
       const clean = applied.filter((a) => !sus.includes(a));
@@ -977,6 +977,7 @@ async function landRun(from, target, { again = false, after = null } = {}) {
   if (quick.code !== 0) {
     say(`${branch} at ${sha.slice(0, 8)}: the quick check's run:\n${quick.out.trimEnd().split('\n').map((l) => `  ${l}`).join('\n')}`);
     endedRed = true;
+    try { record(main, { branch, sha }, QUICK, undefined, { failed: quick.failed }); } catch { /* a metric never blocks a land */ }
     say(`${branch} not queued: the quick check is red: ${quick.failed.join(', ') || 'see its run above'}. Fix it, commit, then land again`);
     return 1;
   }

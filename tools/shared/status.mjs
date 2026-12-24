@@ -549,6 +549,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // a wait for the measuring lock past ten minutes, named with its holder (lock.mjs longWaits), plan or none: a read held
   // behind others is said while it waits, never found an hour later (2026-12-18)
   if (!a.includes('--exit')) for (const l of (await import('./lock.mjs')).longWaits()) console.log(wrap(l));
+  // (the last three days: what a check moved ahead of the queue would save)
+  if (!a.includes('--exit')) { const m = await import('./work-metrics.mjs'), now = Date.now() / 1000, l = m.redLine(m.redChecks(m.readHistory(m.historyFile(TOOLKIT)), now - 3 * 86400, now + 1)); if (l) console.log(wrap(l)); }
   const file = opt('--plan') || (session ? planPath(session) : null);
   let text; try { text = fs.readFileSync(file, 'utf8'); } catch { console.error(`status: no plan to read (${file || 'no --plan and no CLAUDE_CODE_SESSION_ID'})`); process.exit(2); }
   const stage = opt('--exit');
