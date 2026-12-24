@@ -1063,8 +1063,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   // (2026-12-03: a land spent 2703 s on this gate and judged nothing: three readings each stopped at 900 s, one of them
   // this change's, read after its project's base had already been stopped. A project with one side stopped is a skip
   // whatever the other reads, so the other is not started; the base, read first, is the one a land most often reads cold)
-  const sides = fs.readFileSync(starts, 'utf8').trim().split('\n');
-  ok('…its project\'s other side is never read: the base, read first and stopped, is the only reading started, twice (read again once)', sides.length === 2 && sides.every((s) => /\/base$/.test(s)) && new RegExp(`^skip: ${aliasOf('p')}: the base .*: its self reading took over 1 s and was stopped`, 'm').test(slow.stdout), `${sides.join(', ')}\n${said(slow)}`);
+  // (the gate's own line says it read again: a reading stopped before its process logged a start leaves none here)
+  const sides = fs.existsSync(starts) ? fs.readFileSync(starts, 'utf8').trim().split('\n') : [];
+  ok('…its project\'s other side is never read: the base, read first and stopped, is the only reading started, twice (read again once)', sides.length <= 2 && sides.every((s) => /\/base$/.test(s)) && slow.stdout.match(/: read again, once, alone,/g)?.length === 1 && new RegExp(`^skip: ${aliasOf('p')}: the base .*: its self reading took over 1 s and was stopped`, 'm').test(slow.stdout), `${sides.join(', ')}\n${said(slow)}`);
 
   // (S0 F6: the browser leg, read through Chrome, held as the self and second legs are, but only where its own code moved
   // (BROWSER_READER: from-code.mjs's closure, not eval.mjs). The reader back to reading each as accepted, a project that
