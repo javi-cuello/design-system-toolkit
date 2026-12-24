@@ -64,7 +64,8 @@ function survey() {
     const opts = [...s.options];
     const first = opts[0] ? opts[0].text.trim() : '';
     const rest = /^all\b/i.test(first) ? opts.slice(1) : opts.filter((o) => o !== s.selectedOptions[0]);
-    return { name: label(s), disabled: s.disabled, first, choosable: rest.filter((o) => !o.disabled).length, hidden: opts.filter((o) => o.hidden || o.style.display === 'none').length };
+    // (computed, so a stylesheet's hide counts as an attribute's or an inline one's does; an option goes with its group)
+    return { name: label(s), disabled: s.disabled, first, choosable: rest.filter((o) => !o.disabled).length, hidden: opts.filter((o) => [o, o.parentElement].some((x) => getComputedStyle(x).display === 'none')).length };
   });
   // A bar: the nearest box around a search field that also holds a facet, up to three levels out.
   const bars = [...document.querySelectorAll('input[type="search"]')].filter(shown).flatMap((q) => {

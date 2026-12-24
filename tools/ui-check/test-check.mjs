@@ -52,6 +52,8 @@ const bounded = write('bounded.html', '<script>console.error("The above error oc
 const [t, b] = await checkPages([threw, bounded]);
 ok('a page that threw while loading is an error naming the exception', /failed while it loaded.*exception: TypeError: boom on load/.test(t.error || '') && !t.findings);
 ok('a page whose error boundary logged is an error too', /console\.error: The above error occurred/.test(b.error || ''));
+const [styled] = await checkPages([write('styled.html', `<style>.gone { display: none }</style><select aria-label="Status"><option>All statuses (3)</option><option>Open (3)</option><option class="gone">Closed (0)</option><optgroup class="gone" label="Old"><option>Archived (0)</option></optgroup></select>`)]);
+ok('rule 5: an option hidden by a stylesheet, or by its group, is seen as one hidden inline is', (styled.findings || []).some((x) => /rule 5: menu "Status" hides 2 option/.test(x)), JSON.stringify(styled));
 const { crashed } = await import('./trouble.mjs');
 ok('an error from any script counts, a CDN-hosted bundle\'s included; a failed request does not', crashed(['exception: TypeError: x (from https://cdn.example/app.js)', 'request failed: net::ERR_ABORTED']).length === 1);
 ok('--allow leaves out what the caller names: a dev server\'s warning, a known widget', crashed(['console.error: Each child in a list should have a unique "key" prop.', 'console.error: beacon refused (from https://widget.example/w.js)'], /unique "key"|widget\.example/).length === 0);
