@@ -49,17 +49,18 @@ for (const { folder: d, spec } of req('../snapshot/store.cjs').readSpecs(SPECS))
   components.push({ name: spec.name || d, props: spec.props, variants: spec.variants });
 }
 if (!components.length) { console.error(`validate: no spec read under ${path.relative(REPO, SPECS)}${only ? ` for "${only}"` : ''}`); process.exit(2); }
-const input = path.join(os.tmpdir(), `validate-${path.basename(REPO)}.json`);
-fs.writeFileSync(input, JSON.stringify(components));
 const contract = req('../snapshot/projects.cjs');
 const ctx = CONTEXT ? contract.auditContext(CONTEXT) : { libraries: {} };
 const states = CONTEXT ? contract.validatorStates(ctx) : null;
 // The target is the context document's codeTarget, the one fact the docs site reads too; none recorded, nothing to validate.
 const targets = [...new Set(Object.values(ctx.libraries || {}).map((l) => l.codeTarget).filter(Boolean))];
 if (targets.length !== 1) { console.log(`validate: ${targets.length ? `the libraries record ${targets.length} code targets (${targets.join(', ')}); run per library` : 'no codeTarget recorded in the context document'} — nothing validated`); process.exit(0); }
+// (a folder of the run's own: two runs over repos of one name shared a file)
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'validate-')), input = path.join(temp, 'components.json');
+fs.writeFileSync(input, JSON.stringify(components));
 const args = [ENGINE, '--target', targets[0], '--snapshot', ...(STYLES && fs.existsSync(STYLES) ? ['--text-styles', STYLES] : []), ...(states ? ['--states', JSON.stringify(states)] : []), input];
-const run = spawnSync('node', args, { encoding: 'utf8', maxBuffer: 1 << 26 });
-fs.rmSync(input, { force: true });
+const run = spawnSync(process.execPath, args, { encoding: 'utf8', maxBuffer: 1 << 26 });
+fs.rmSync(temp, { recursive: true, force: true });
 if (run.status === 2 || !run.stdout) { console.error(run.stderr || 'validate: the engine failed'); process.exit(2); }
 const { silent, findings } = JSON.parse(run.stdout);
 const note = silent.length ? ` (snapshot path; ${silent.join(', ')} read live only)` : '';
