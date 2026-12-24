@@ -5,9 +5,9 @@
  */
 const { spawn } = require('child_process');
 
-// what a project's steps may take together, in a delivery or a land: a check step's own ceiling (land.mjs STEP_MS).
-// TOOLKIT_AFTER_STEPS_MS is the tests'
-const STEPS_MS = +process.env.TOOLKIT_AFTER_STEPS_MS || 1800000;
+// what the steps of one delivery may take together, and all of a land's work after its push, over every project: a
+// check step's own ceiling (land.mjs STEP_MS). TOOLKIT_AFTER_STEPS_MS is the tests'
+const stepsMs = () => +process.env.TOOLKIT_AFTER_STEPS_MS || 1800000;
 
 /* One step: { status, out, first, last, why }. `first` its summary, its label dropped, `last` its last line, `why` how it
    ended where it failed. It runs in a group of its own, killed whole past `timeout`, its pipes closed: a child
@@ -19,7 +19,7 @@ const runStep = (step, repo, { env, timeout }) => new Promise((done) => {
   const end = (status) => {
     clearTimeout(timer);
     const out = text.trimEnd(), lines = out.split('\n').map((l) => l.trim()).filter(Boolean);
-    done({ status, out, first: (lines[0] || '').replace(new RegExp(`^${step.label}:\\s*`), ''), last: lines.at(-1) || '', why: late ? `stopped after ${Math.ceil(timeout / 1000)} s, the time its steps had left` : `exit ${status}` });
+    done({ status, out, first: (lines[0] || '').startsWith(`${step.label}:`) ? lines[0].slice(step.label.length + 1).trim() : lines[0] || '', last: lines.at(-1) || '', why: late ? `stopped after ${Math.ceil(timeout / 1000)} s, the time its steps had left` : `exit ${status}` });
   };
   child.stdout.on('data', (c) => { text += c; });
   child.stderr.on('data', (c) => { text += c; });
@@ -27,17 +27,16 @@ const runStep = (step, repo, { env, timeout }) => new Promise((done) => {
   child.on('error', (e) => { text = e.message; end(1); });
 });
 
-/* The steps in order, each awaited, so a caller's other work goes on beside a slow one. Bounded together
-   by STEPS_MS. `after(step, result)` is told of each. Stops at a required step that fails: { step, ...result } of it,
+/* The steps in order, each awaited, so a caller's other work goes on beside a slow one. Together they
+   end by `until`, a time. `after(step, result)` is told of each. Stops at a required step that fails: { step, ...result } of it,
    else null. */
-async function runSteps(steps, repo, { env = process.env, after = () => {} } = {}) {
-  const end = Date.now() + STEPS_MS;
+async function runSteps(steps, repo, { env = process.env, until = Date.now() + stepsMs(), after = () => {} } = {}) {
   for (const step of steps) {
-    const result = await runStep(step, repo, { env, timeout: Math.max(1, end - Date.now()) });
+    const result = await runStep(step, repo, { env, timeout: Math.max(1, until - Date.now()) });
     after(step, result);
     if (result.status !== 0 && step.required) return { step, ...result };
   }
   return null;
 }
 
-module.exports = { runSteps };
+module.exports = { runSteps, stepsMs };

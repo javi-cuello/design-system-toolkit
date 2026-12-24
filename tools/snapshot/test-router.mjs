@@ -444,6 +444,13 @@ test('a step that outlives its bound is stopped and said, though a child that le
   }
 });
 
+test('a step\'s label is read as text, never as a pattern', async () => {
+  const { createRequire } = await import('node:module');
+  const { runSteps } = createRequire(import.meta.url)('./after-steps.cjs'), firsts = [];
+  await runSteps([{ label: 'C++ build', run: 'echo "C++ build: 3 made"' }, { label: 'a(b', run: 'echo done' }], os.tmpdir(), { after: (s, r) => firsts.push(r.first) });
+  assert.deepEqual(firsts, ['3 made', 'done']);
+});
+
 test('deliveries to one project are serialised, and two projects still run at once', async () => {
   const { root } = world([]);
   const made = [];

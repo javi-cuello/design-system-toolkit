@@ -419,7 +419,7 @@ const now = ['component-contract/derive.cjs', 'snapshot/spec.cjs'].map((f) => fs
 const out = {};
 for (const dir of args.slice(0, args.findIndex((a) => a.startsWith('--')))) { const rederive = [], bad = [];
   for (const d of fs.readdirSync(dir).sort()) { const c = fs.readFileSync(path.join(dir, d, 'contract.json'), 'utf8'); if (c === now) continue; if (c.includes('HAND')) bad.push(d + ': neither'); else rederive.push(d); }
-  out[path.resolve(dir)] = { specs: 2, rederive, bad }; }
+  out[path.resolve(dir)] = fs.existsSync(path.join(dir, '..', 'late')) ? { specs: 2, rederive: [], bad: ['no answer'], none: 'its derive ran over' } : { specs: 2, rederive, bad }; }
 // (its start and end logged under its root; it goes on once a second check has started beside it, and the first root's
 // once another has ended, or after 20 s where none does)
 const log = process.env.TOOLKIT_CHECKS_LOG, root = process.env.TOOLKIT_PROJECTS_ROOT;
@@ -427,6 +427,8 @@ if (log) { const note = (w) => fs.appendFileSync(log, w + ' ' + root + '\\n'), s
   note('start'); const until = Date.now() + 20000;
   while (Date.now() < until && (seen('start') < 2 || (root === process.env.TOOLKIT_CHECKS_LAST && !seen('end')))) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
   note('end'); }
+// (a derive that never ends, under the check: its pid said)
+if (process.env.TOOLKIT_CHECK_HANGS) require('child_process').spawnSync('sh', ['-c', 'echo $$ >> "$0"; exec sleep 300', process.env.TOOLKIT_CHECK_HANGS]);
 if (fs.existsSync(path.join(root, 'no-answer'))) { console.error('its check broke'); process.exit(1); }
 console.log(JSON.stringify(out));\n`);
   put('tools/component-contract/write.cjs', `const fs = require('fs'), path = require('path'); const dir = process.argv[2], only = process.argv.slice(4);
@@ -488,6 +490,8 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   const shortP = project('p14');
   fs.writeFileSync(path.join(shortP.repo, 'snapshot.config.json'), JSON.stringify({ name: 'p14', toolkitPin: 'abc1234' }) + '\n');
   git(shortP.repo, 'add', '.'); git(shortP.repo, 'commit', '-qm', 'pinned short'); git(shortP.repo, 'push', '-q', 'origin', 'main');
+  // p15's base derive gives no answer: said, never read as nothing to re-derive
+  const lateP = project('p15'); fs.writeFileSync(path.join(lateP.comps, '..', 'late'), ''); git(lateP.repo, 'add', '.'); git(lateP.repo, 'commit', '-qm', 'late'); git(lateP.repo, 'push', '-q', 'origin', 'main');
   // lib1 is an outside library under a public root (round-trip's, one repo with no remote, as round-trip-libraries is),
   // which the land's reading gate holds to the base's derive: re-derived and committed there too, nothing to push
   // (report a450daac: left stale by a derive change, every later land was red on main's own state); another session's
@@ -563,6 +567,7 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   assert.match(r.out, /p13: pins the toolkit at aaaaaaaaaa: its contracts follow its pin, not re-derived here/, r.out);
   assert.equal(read(shortP, 'alpha'), was); assert.equal(count(shortP), '2');
   assert.match(r.out, /p14: pins toolkit "abc1234", not a full commit: its contracts left alone, not re-derived here; set one with tools\/project-check\/pin\.mjs/, r.out);
+  assert.match(r.out, /p15: no answer: its derive ran over: its contracts not re-derived; node tools\/snapshot\/check-specs\.cjs \S+ --against [0-9a-f]{10} asks again/, r.out);
   // p5: not on its default branch: its main pushed, its checkout and its branch left, said
   assert.equal(read(branch, 'alpha'), was);
   assert.equal(count(branch), '1');
@@ -618,6 +623,21 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   assert.ok(!fs.readFileSync(storesLog, 'utf8').split('\n').some((l) => l === pubRoot || l === pubRoot2), `no public root listed: ${fs.readFileSync(storesLog, 'utf8')}`);
   assert.equal(fs.readFileSync(path.join(lib, 'alpha', 'contract.json'), 'utf8'), was, r.out);
   assert.equal(git(pubRoot, 'log', '-1', '--format=%s'), 'stale again', r.out);
+  const quietLand = r;
+  // a derive that never ends: the check is stopped with it at the one bound all projects share, and they are named in a line
+  const X = wt('n17'), hangs = path.join(tmp, 'hangs');
+  fs.writeFileSync(path.join(X, 'tools', 'snapshot', 'spec.cjs'), 's3\n'); git(X, 'commit', '-qam', 'spec: moved again');
+  Object.assign(process.env, { TOOLKIT_CHECK_HANGS: hangs, TOOLKIT_AFTER_STEPS_MS: '15000' });
+  const t0 = Date.now(), cut = await quiet(() => land(X));
+  delete process.env.TOOLKIT_CHECK_HANGS; delete process.env.TOOLKIT_AFTER_STEPS_MS;
+  assert.equal(cut.code, 0, cut.out);
+  assert.ok(Date.now() - t0 < 200000, 'the land waited for the derive');
+  assert.match(cut.out, /not reached in the 15 s all projects share after a push: p1, .*\blib1, .*: contracts not re-derived; node /, cut.out);
+  assert.equal(cut.out.split('\n').filter((l) => /not reached in the/.test(l)).length, 1, cut.out);
+  assert.equal(git(tracked.origin, 'rev-parse', 'main'), before, cut.out);
+  const pids = fs.readFileSync(hangs, 'utf8').trim().split('\n').map(Number);
+  assert.ok(pids.length && pids.every((p) => { try { process.kill(p, 0); return false; } catch { return true; } }), `a derive left running: ${pids}`);
+  r = quietLand;
   fs.rmSync(path.join(tmp, 'round-trip-roots')); // (where the bench set the registered roots)
   process.env.TOOLKIT_PROJECTS_ROOT = path.join(tmp, 'no-projects');
   assert.equal(r.code, 0, r.out);

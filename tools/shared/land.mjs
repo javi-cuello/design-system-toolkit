@@ -33,7 +33,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 import { hold, release, limiter, lockLost, slots } from './lock.mjs';
 import { run as check } from './check-cache.mjs';
 import { mainOf, link, copied, unserved, installMoved, temp, sweepTemp, fresh } from './worktree.mjs';
@@ -45,7 +44,7 @@ import { greenTag } from '../project-check/pin.mjs';
 import { logFailure } from '../claude-hooks/events.mjs';
 import crypto from 'node:crypto';
 
-const { gitIn: git, quietEnv, quietGit, fetchTimeoutMs } = createRequire(import.meta.url)('./quiet-git.cjs');
+const { gitIn: git, quietEnv, quietGit, runGroup, fetchTimeoutMs } = createRequire(import.meta.url)('./quiet-git.cjs');
 const tryGit = (dir, ...a) => { try { return { ok: true, out: git(dir, ...a) }; } catch (e) { return { ok: false, out: [e.stdout, e.stderr].map((s) => String(s || '').trim()).filter(Boolean).join('\n') || e.message }; } };
 // a local pre-push hook's reason reaches a piped stdout, not stderr: both are kept, or the push is said refused with no why (2026-11-26)
 // (the last line said, and whether the run ended red rather than refused: what a failed run records of itself, events.mjs)
@@ -730,6 +729,7 @@ async function quickCheck(main, sha) {
    A store the branch does not hold is said, never written; a contract neither derive made is said on its own and left.
    A landing that moves no file the derive reads (check-specs.cjs --inputs) asks no project; every land says a re-derive
    commit still unpushed on a project's own branch, and leaves its push to the person.
+   All of it, over every project, has one bound (after-steps.cjs stepsMs): past it the ones left are named in one line.
    Every line said is returned, for the outcome a waiter reads. Best effort: said, never a failed landing.
    2026-12-01: projects re-derived by hand and pushed ahead of their land turned every other session's land red.
    2026-12-24: written in the checkout itself, a save made during a build could be committed, or put back over. */
@@ -741,6 +741,9 @@ async function rederive(dir, base, sha) {
 async function rederiveIn(made, dir, base, sha) {
   const req = createRequire(import.meta.url), { configAbove, pinAbove } = req('./toolkit-pin.cjs'), { expand, HOME } = req('../snapshot/projects.cjs');
   const said = [], tell = (l) => { said.push(l); say(l); };
+  // (what is left of that bound caps each reading, fetch, build and push)
+  const { runSteps, stepsMs } = req('../snapshot/after-steps.cjs'), bound = stepsMs(), until = Date.now() + bound;
+  const within = (ms) => Math.max(1, Math.min(ms, until - Date.now())), over = () => Date.now() >= until;
   const tool = (rel) => path.join(dir, 'tools', ...rel.split('/'));
   if (!['snapshot/projects.cjs', 'snapshot/check-specs.cjs', 'component-contract/write.cjs'].every((t) => fs.existsSync(tool(t)))) return said;
   const run = (args, { cwd, timeout = 60000, env = process.env } = {}) => {
@@ -748,25 +751,40 @@ async function rederiveIn(made, dir, base, sha) {
     catch (e) { return failed(e, e.code === 'ETIMEDOUT', timeout); }
   };
   const failed = (e, late, timeout) => {
-    const why = late ? `stopped after ${timeout / 1000} s` : [e.stderr, e.message].map((s) => String(s || '').trim()).find(Boolean) || 'failed';
+    const why = late ? `stopped after ${Math.ceil(timeout / 1000)} s` : [e.stderr, e.message].map((s) => String(s || '').trim()).find(Boolean) || 'failed';
     // (the last line, but a refusal's own reason where there is one: the project-write guard ends on its hint)
     const lines = why.split('\n').map((l) => l.trim()).filter(Boolean);
     return { ok: false, out: String(e.stdout || '').trim(), err: lines.find((l) => /^refused: /.test(l)) || why.split('\n').pop(), whole: lines.join('; ') };
   };
-  const NODE_MS = 900000, node = (...a) => run([process.execPath, ...a], { timeout: NODE_MS });
+  // (a toolkit script, in a process group of its own: stopped at its limit, what it started goes with it)
+  const NODE_MS = 900000, nodeIn = (env, ...a) => {
+    const timeout = within(NODE_MS), r = runGroup(process.execPath, a, { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26, timeout });
+    return r.status === 0 ? { ok: true, out: r.stdout.trim() } : failed({ stdout: r.stdout, stderr: r.stderr, message: r.error?.message }, r.over, timeout);
+  };
+  const node = (...a) => nodeIn(process.env, ...a);
   // (a store under a public root is read and written under that root, as its layout resolves there; `trees`, a line
   // "<label>=<folder>" for each project read from a worktree of it: projects.cjs worktreeOf)
   const envIn = (root, trees) => ({ ...process.env, ...(root && { TOOLKIT_PROJECTS_ROOT: root }), ...(trees && { TOOLKIT_WORKTREE: trees }) });
   // (the same, beside others)
-  const nodeBeside = (env, ...a) => promisify(execFile)(process.execPath, a, { encoding: 'utf8', maxBuffer: 1 << 26, timeout: NODE_MS, env })
-    .then((r) => ({ ok: true, out: r.stdout.trim() }), (e) => failed(e, e.killed, NODE_MS));
+  const nodeBeside = (env, ...a) => new Promise((resolve) => {
+    const timeout = within(NODE_MS), c = spawn(process.execPath, a, { env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '', stderr = '', late = false;
+    const kill = () => { try { process.kill(-c.pid, 'SIGKILL'); } catch { /* the group is gone */ } };
+    const timer = setTimeout(() => { late = true; kill(); c.stdout.destroy(); c.stderr.destroy(); }, timeout);
+    process.on('exit', kill); // (a land that exits meanwhile leaves none running)
+    const end = (r) => { clearTimeout(timer); process.off('exit', kill); resolve(r); };
+    c.stdout.setEncoding('utf8'); c.stderr.setEncoding('utf8');
+    c.stdout.on('data', (d) => { stdout += d; }); c.stderr.on('data', (d) => { stderr += d; });
+    c.on('error', (e) => end(failed({ message: e.message }, false, timeout)));
+    c.on('close', (code) => end(code === 0 ? { ok: true, out: stdout.trim() } : failed({ stdout, stderr }, late, timeout)));
+  });
   const pg = (cwd, ...a) => run(['git', ...a], { cwd });
   // the branch a repo's contracts go to: its remote's default one, just fetched ({ remote, branch, tip }), or its own main
   // or master where it has no remote ({ branch, tip }); with `why`, and the step that settles it, where it may not be written
   const mainAt = (top) => {
     const remotes = pg(top, 'remote').out.split('\n').filter(Boolean), remote = remotes.includes('origin') ? 'origin' : remotes[0];
     if (!remote) { const branch = ['main', 'master'].find((b) => pg(top, 'rev-parse', '--verify', '-q', `refs/heads/${b}`).ok); return branch ? { branch, tip: `refs/heads/${branch}` } : { why: 'it has no remote and no main or master', step: `git -C ${top} branch` }; }
-    const f = quietGit(top, ['fetch', '-q', remote], { ms: fetchTimeoutMs() });
+    const f = quietGit(top, ['fetch', '-q', remote], { ms: within(fetchTimeoutMs()) });
     // (the remote's HEAD as last fetched, else asked of the remote: a repo pushed from a `git init` has none recorded)
     const branch = pg(top, 'symbolic-ref', '-q', '--short', `refs/remotes/${remote}/HEAD`).out.slice(remote.length + 1)
       || /^ref: refs\/heads\/(\S+)\s+HEAD$/m.exec(quietGit(top, ['ls-remote', '--symref', remote, 'HEAD']).stdout || '')?.[1];
@@ -775,7 +793,7 @@ async function rederiveIn(made, dir, base, sha) {
   };
   // every registered store, where its layout puts it (projects.cjs stores: a repo's snapshot.config.json paths)
   const listOf = (root, trees) => {
-    const listed = run([process.execPath, tool('snapshot/projects.cjs'), 'stores'], { timeout: NODE_MS, env: envIn(root, trees) });
+    const listed = nodeIn(envIn(root, trees), tool('snapshot/projects.cjs'), 'stores');
     if (!listed.ok) { tell(`contracts not re-derived${root ? ` under ${root}` : ''}: the project list did not read (${listed.err})`); return null; }
     return listed.out.split('\n').filter(Boolean).map((l) => { const i = l.indexOf('\t'); return { label: l.slice(0, i), comps: l.slice(i + 1), root }; });
   };
@@ -825,10 +843,10 @@ async function rederiveIn(made, dir, base, sha) {
     // (the project's installed packages, copied once a worktree, for its builds and its hooks)
     if (!tree.given) { for (const l of link(mainOf(top), at, null, false, copied)) console.error(`${label}: ${l}`); tree.given = true; }
     const ignored = () => git(at, 'ls-files', '-o', '-i', '--exclude-standard', '--directory').split('\n').filter(Boolean), had = ignored();
-    const w = run([process.execPath, tool('component-contract/write.cjs'), read, '--only', ...folders], { timeout: NODE_MS, env });
+    const w = nodeIn(env, tool('component-contract/write.cjs'), read, '--only', ...folders);
     if (!w.ok) return stop(`write.cjs failed (${w.err})`);
     inTree('add', '-A');
-    const red = await req('../snapshot/after-steps.cjs').runSteps(own.steps, own.repo, { env, after: (step, r) => {
+    const red = await runSteps(own.steps, own.repo, { env, until, after: (step, r) => {
       if (r.status === 0) { inTree('add', '-A'); return; }
       if (step.required) return;
       inTree('checkout', '-q', '--', ':/'); inTree('clean', '-q', '-fd');
@@ -848,7 +866,7 @@ async function rederiveIn(made, dir, base, sha) {
     if (unpushed()) return stop(...unpushed()); // (committed while its build ran)
     const now = git(at, 'rev-parse', 'HEAD');
     // (named, never the push default, and never forced)
-    const p = to.remote ? run(['git', 'push', '-q', to.remote, `${now}:refs/heads/${to.branch}`], { cwd: at, timeout: 120000, env: quietEnv(at, env) }) : { ok: true };
+    const p = to.remote ? run(['git', 'push', '-q', to.remote, `${now}:refs/heads/${to.branch}`], { cwd: at, timeout: within(120000), env: quietEnv(at, env) }) : { ok: true };
     if (!p.ok) return stop(`the push was refused (${p.whole})`);
     // the checkout that has the branch out follows only by git's own fast-forward, which refuses over a person's work
     const held = heldAt();
@@ -883,6 +901,7 @@ async function rederiveIn(made, dir, base, sha) {
   // each store read, and written, in a worktree of its repo at the branch its contracts go to, never where a person works;
   // one that branch does not hold (untracked, ignored, in no repo) is read where it is and never written
   for (const s of derived) {
+    if (over()) break;
     s.read = s.comps; s.top = pg(s.comps, 'rev-parse', '--show-toplevel').out;
     if (!s.top) continue;
     const real = fs.realpathSync(s.comps), segs = real.split(path.sep), i = segs.lastIndexOf(HOME), folder = i > 0 ? segs.slice(0, i).join(path.sep) : configAbove(real);
@@ -905,17 +924,21 @@ async function rederiveIn(made, dir, base, sha) {
   // the lock has slots; report c5e778e3: one after another, each up to 15 minutes. Said, and then written, in the roots'
   // order, whichever answers first)
   const all = {}, limit = limiter(slots());
-  const answers = await Promise.all(roots.map((root) => limit(() => nodeBeside(envs.get(root), tool('snapshot/check-specs.cjs'), ...derived.filter((s) => s.root === root).map((s) => s.read), '--against', base, '--contracts', '--json'))));
+  const answers = await Promise.all(roots.map((root) => limit(() => nodeBeside(envs.get(root), tool('snapshot/check-specs.cjs'), ...derived.filter((s) => s.root === root).map((s) => s.read || s.comps), '--against', base, '--contracts', '--json'))));
   for (const [i, root] of roots.entries()) {
     const c = answers[i];
-    try { Object.assign(all, JSON.parse(c.out)); } catch { tell(`contracts not re-derived${root ? ` under ${root}` : ''}: the check gave no answer (${c.err || 'no output'})`); if (!root) return said; }
+    try { Object.assign(all, JSON.parse(c.out)); } catch { if (over()) continue; tell(`contracts not re-derived${root ? ` under ${root}` : ''}: the check gave no answer (${c.err || 'no output'})`); if (!root) return said; }
   }
   const subject = pg(dir, 'log', '-1', '--format=%s', `${base}..${sha}`, '--', ...moved).out || pg(dir, 'log', '-1', '--format=%s', sha).out;
+  const unreached = [];
   for (const s of derived) {
     const { label, comps, root } = s;
+    // (past the bound: named below, but one whose answer is that nothing is to be written)
+    if (over()) { const a = s.read && all[path.resolve(s.read)]; if (!a || a.none || a.rederive?.length) unreached.push(label); continue; }
     if (s.why) { tell(`${label}: ${s.why}: not re-derived, nothing written`); continue; }
     const r = all[path.resolve(s.read)] || all[fs.realpathSync(s.read)];
     if (!r) { tell(`${label}: contracts not re-derived: the check did not read its store`); continue; }
+    if (r.none) { tell(`${label}: no answer: ${r.none}: its contracts not re-derived; node tools/snapshot/check-specs.cjs ${comps} --against ${base.slice(0, 10)} asks again`); continue; }
     const folders = r.rederive || [];
     // a contract neither derive made is the project's to settle, said apart, never written over
     if (folders.length && r.bad.length) tell(`${label}: left as it is, ${r.bad.length} contract(s) the landed derive cannot account for: ${r.bad.join('; ')}`);
@@ -927,6 +950,7 @@ async function rederiveIn(made, dir, base, sha) {
     if (own.why) { tell(`${label}: ${own.why}: not re-derived, nothing written; once it is right: ${cmd}`); continue; }
     try { await rewrite(s, { own, names, folders, cmd, env: envs.get(root), subject, moved }); } catch (e) { tell(`${label}: ${names} not re-derived (${e.message.split('\n')[0]}): ${cmd}`); }
   }
+  if (unreached.length) tell(`not reached in the ${bound / 1000} s all projects share after a push: ${unreached.join(', ')}: contracts not re-derived; node tools/snapshot/check-specs.cjs <components folder> --against ${base.slice(0, 10)} names each one's`);
   return said;
 }
 

@@ -234,7 +234,7 @@ only part that is about that project rather than about the format.
 
 The steps of one delivery have 30 minutes together; past them the running one is stopped and said to have failed.
 
-`bin/land` runs the `library` list again, under the same bound, where a landed change re-derives the project's contracts. It commits the tracked files those steps change with the contracts. A `required` step that fails leaves the project as it was. Where the project's hooks want trailers of their own on that commit, `commitTrailers` gives each one its value: `"commitTrailers": { "Board": "none — remade by the toolkit" }`.
+`bin/land` runs the `library` list again where a landed change re-derives the project's contracts; there one such bound is shared by all projects. It commits the tracked files those steps change with the contracts. A `required` step that fails leaves the project as it was. Where the project's hooks want trailers of their own on that commit, `commitTrailers` gives each one its value: `"commitTrailers": { "Board": "none — remade by the toolkit" }`.
 
 Two repos used to write their own, and the toolkit a third for projects with
 no repo: one format, three shapes, and fixes in each that the others lacked.
