@@ -28,13 +28,14 @@ const meets = (node, prop, record) => { const a = get(node, prop).find((x) => x.
 // covers parity: case-small-caps-forced
 ok('small caps forced on every letter is all-small-caps, never small-caps', meets(T({ textCase: 'SMALL_CAPS_FORCED' }), 'font-variant-caps', { 'font-variant-caps': 'all-small-caps' }) === true
   && meets(T({ textCase: 'SMALL_CAPS_FORCED' }), 'font-variant-caps', { 'font-variant-caps': 'small-caps' }) === false);
+const kinds = (doc, prop, measured) => diff([{ ...doc, assertions: doc.assertions.filter((a) => a.prop === prop) }], measured).map((r) => r.kind).join();
 // https://www.w3.org/TR/compositing-1/#isolation: anything that makes a stacking context isolates the group
 // covers parity: blend-pass-through
 ok('a group that passes its layers\' blending through isolates nothing; a normal one does', (() => {
   const g = (blendMode, kid = 'MULTIPLY') => ({ blendMode, children: [{ name: 'K', type: 'FRAME', w: 1, h: 1, sizing: 'FIXED/FIXED', blendMode: kid }] });
-  const open = { isolation: 'auto', opacity: '1' }, shut = { isolation: 'isolate', opacity: '1' };
+  const drawn = (own) => ({ '-stack': [{ at: [0], context: true, z: 0, level: 0 }, { at: [0], level: 0, ...own }] }), open = drawn({}), shut = drawn({ context: true, z: 0, lifted: true });
   return meets(g('PASS_THROUGH'), '-isolated', open) === true && meets(g('PASS_THROUGH'), '-isolated', shut) === false && meets(g('NORMAL'), '-isolated', shut) === true && meets(g('NORMAL'), '-isolated', open) === false
-    && meets(g('NORMAL'), '-isolated', { ...open, opacity: '0.5' }) === true && meets(g('PASS_THROUGH'), 'mix-blend-mode', { 'mix-blend-mode': 'normal' }) === true
+    && meets(g('NORMAL'), '-isolated', drawn({ lifted: true })) === false && meets(g('NORMAL'), '-isolated', drawn({ isolates: true })) === true && kinds({ assertions: get(g('NORMAL'), '-isolated'), layer: 'X', selector: '.x' }, '-isolated', { X: { '-stack': null } }) === 'unresolved' && meets(g('PASS_THROUGH'), 'mix-blend-mode', { 'mix-blend-mode': 'normal' }) === true
     && get(g(undefined), '-isolated').length === 0 && get(g('NORMAL', null), '-isolated').length === 0;
 })());
 // https://www.w3.org/TR/compositing-1/#background-blend-mode: background layers do not blend with what is behind the element
@@ -119,7 +120,6 @@ const rows = (node, record, prop) => diff([{ layer: 'X', selector: '.x', asserti
 ok('an image the element does not draw itself is said, never passed over', (() => { const [r, ...more] = rows(image('IMAGE:FILL'), { 'background-image': 'none', attrs: {} }, '-image-fit'); return !more.length && r.kind === 'unresolved' && /child element/.test(r.detail); })());
 // one layer among its siblings, as the mapping addresses them
 const among = (parent, kids, name) => adapt({ name: 'P', type: 'FRAME', w: 100, h: 50, sizing: 'FIXED/FIXED', ...parent, children: kids.map((k) => ({ type: 'FRAME', sizing: 'FIXED/FIXED', x: 0, y: 0, w: 10, h: 10, ...k })) }, { layers: Object.fromEntries(kids.map((k) => [k.name, `.${k.name}`])) }, { snapshot: SNAPSHOT, tier: 'Dark', parity: { position: true } }).find((d) => d.layer === name);
-const kinds = (doc, prop, measured) => diff([{ ...doc, assertions: doc.assertions.filter((a) => a.prop === prop) }], measured).map((r) => r.kind).join();
 // https://www.w3.org/TR/css-masking-1/#the-mask-mode; https://developers.figma.com/docs/plugins/api/properties/nodes-ismask: a mask masks its subsequent siblings
 // covers parity: mask
 ok('what follows a mask is cut by one, by luminance only where the mask is; a layer before it is not asked, and one that draws no cut is said', (() => {
@@ -151,9 +151,13 @@ ok('a list\'s items are as far apart as it says; a text that is no list is not a
 ok('paragraphs are as far apart as the text says; one alone has none to space', (() => { const h = (text) => T({ paragraphSpacing: 12, text }), at = (v) => rows(h('One\nTwo'), { '-paragraph-gap': v }, '-paragraph-gap')[0].kind; return at('12px') === 'match' && at('0px') === 'differs' && at(null) === 'unresolved' && get(h('One'), '-paragraph-gap').length === 0; })());
 // https://www.w3.org/TR/CSS22/zindex.html; https://developers.figma.com/docs/plugins/api/properties/nodes-itemreversezindex
 // covers parity: reverse-z-index
-ok('of two layers that overlap the first is on top where the parent says so, by z-index or by document order', (() => {
-  const doc = (parent, x = 5) => among(parent, [{ name: 'A' }, { name: 'B', x }], 'B'), at = (za, zb, sa = 1, sb = 2) => kinds(doc({ firstOnTop: true }), '-on-top', { A: { self: sa, 'z-index': za }, B: { self: sb, 'z-index': zb } });
-  return at('2', '1') === 'match' && at('auto', 'auto') === 'differs' && at('1', '2') === 'differs' && at('auto', 'auto', 2, 1) === 'match' && kinds(doc({ firstOnTop: true }), '-on-top', { B: { self: 2, 'z-index': '1' } }) === 'unresolved'
+ok('of two layers that overlap the first is on top where the parent says so, by what stacks each from the root down', (() => {
+  const doc = (parent, x = 5) => among(parent, [{ name: 'A' }, { name: 'B', x }], 'B'), root = { at: [0], context: true, z: 0, level: 0 }, z = (n) => ({ context: true, z: n, lifted: true });
+  const box = (i, more) => ({ at: [i], level: 0, ...more }), at = (a, b) => kinds(doc({ firstOnTop: true }), '-on-top', { A: { '-stack': a && [root, ...a] }, B: { '-stack': b && [root, ...b] } }), top = { ...z(0), top: true };
+  return at([box(0, z(2))], [box(1, z(1))]) === 'match' && at([box(0)], [box(1)]) === 'differs' && at([box(0, z(1))], [box(1, z(2))]) === 'differs' && at([box(1)], [box(0)]) === 'match'
+    // inside a wrapper of z-index 2, over a z-index 1 beside the wrapper; in a modal dialog, over a z-index 5 outside it
+    && at([box(0, z(2)), box(0)], [box(1, z(1))]) === 'match' && at([box(0, z(0)), box(0, z(9))], [box(1, z(1))]) === 'differs' && at([box(0, top), box(0, z(1))], [box(1, z(5))]) === 'match'
+    && at([box(0, top)], [box(1, top)]) === 'unresolved' && at(null, [box(1)]) === 'unresolved' && kinds(doc({ firstOnTop: true }), '-on-top', { B: { '-stack': [root, box(1)] } }) === 'unresolved'
     && ![doc({}), doc({ firstOnTop: true }, 20)].some((d) => d.assertions.some((a) => a.prop === '-on-top'));
 })());
 // https://developers.figma.com/docs/plugins/api/Constraints/; https://www.w3.org/TR/cssom-1/#resolved-values: an inset resolves to its used value

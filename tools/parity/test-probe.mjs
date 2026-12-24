@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { launch, newPage, attach, navigate, viewport, call, forceState, findChrome } from '../shared/cdp.mjs';
+import { paintsOver } from '../shared/paint-order.mjs';
 import { probeSource, measure } from './probe.mjs';
 import { diff, BAD } from './diff.mjs';
 import { adapt } from './adapt.mjs';
@@ -237,6 +238,42 @@ try {
   { const fills = async (id) => (await read({ L: { selector: id, props: ['-fills-box'] } }, {}, null)).k.L['-fills-box'], got = [];
     for (const id of ['#viewed', '#grown', '#canvas', '#unviewed', '#kept', '#inner', '#viewed::before', '#box']) got.push(await fills(id));
     ok('in Chrome a picture its box scales is an svg with a viewBox, an image or a canvas; an svg without one, an image kept at its own size, a part of an svg, a pseudo-element and a box of text are not', got.join() === 'yes,yes,yes,no,no,no,no,no', got.join()); }
+  // covers parity: reverse-z-index
+  // (Chrome's own order: elementsFromPoint gives what is under a point, the top one first)
+  { const cases = await call(tab, () => {
+      const host = document.body.appendChild(document.createElement('div')); host.id = 'piles';
+      const pick = (seed) => () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+      const looks = ['', '', '', 'position: relative', 'position: absolute', 'position: relative; z-index: 1', 'position: absolute; z-index: 2', 'position: relative; z-index: -1', 'position: relative; z-index: 0', 'opacity: 0.9', 'z-index: 2', 'z-index: -1',
+        'order: 1', 'order: -1', 'position: relative; order: 1', 'position: absolute; order: 1', 'z-index: 1; order: -1', 'opacity: 0.9; order: 1', 'float: left', 'display: flex', 'display: grid', 'display: contents', 'display: inline-block', 'contain: paint', 'clip-path: inset(0)', 'perspective: 9px',
+        'mask-image: linear-gradient(red, red)', 'view-transition-name: x', 'content-visibility: auto', 'transform-style: preserve-3d', 'contain: layout', 'will-change: clip-path', 'position: sticky'];
+      let id = 0;
+      return Array.from({ length: 400 }, (_, seed) => {
+        const next = pick(seed * 7919 + 1), all = [], top = host.appendChild(document.createElement('div'));
+        top.style.cssText = 'position: fixed; left: 0; top: 0; width: 60px; height: 60px; isolation: isolate; z-index: 9';
+        const grow = (up, deep) => { for (let i = 0; i < 1 + Math.floor(next() * 3); i++) { const n = up.appendChild(document.createElement('div')); n.id = `pile${id++}`; n.style.cssText = `width: 60px; height: 60px; flex: none; margin-bottom: -60px; ${looks[Math.floor(next() * looks.length)]}`; all.push(n); if (deep < 3 && next() < 0.7) grow(n, deep + 1); } };
+        grow(top, 0);
+        const hit = document.elementsFromPoint(30, 30).filter((n) => all.includes(n)).map((n) => n.id);
+        const html = top.outerHTML; top.style.display = 'none';
+        return { hit, html };
+      });
+    });
+    let asked = 0; const wrong = [];
+    for (const [k, c] of cases.entries()) {
+      await call(tab, ([i, on]) => { document.querySelector('#piles').children[i].style.display = on ? 'block' : 'none'; }, [k, true]);
+      const got = (await read(Object.fromEntries(c.hit.map((h) => [h, { selector: `#${h}`, props: ['-stack'] }])), {}, null)).k;
+      await call(tab, ([i, on]) => { document.querySelector('#piles').children[i].style.display = on ? 'block' : 'none'; }, [k, false]);
+      // (a box is hit by the line it lays inline boxes in as well, which is no paint of its own: those it holds are not asked beside it)
+      const inLine = (x, y) => got[y]['-stack'].length > got[x]['-stack'].length && got[y]['-stack'].slice(got[x]['-stack'].length).some((b) => b.level === 2) && got[x]['-stack'].every((b, i) => b.at.join() === got[y]['-stack'][i].at.join());
+      c.hit.forEach((x, i) => c.hit.slice(i + 1).forEach((y) => { if (inLine(x, y)) return; asked++; if (paintsOver(got[x]['-stack'], got[y]['-stack']) !== true || paintsOver(got[y]['-stack'], got[x]['-stack']) !== false) wrong.push([x, y, c.html]); }));
+    }
+    ok('in Chrome which of two boxes paints on top is read as the browser stacks them, whatever wraps, orders, floats or isolates them', asked > 1000 && wrong.length === 0, `${wrong.length} of ${asked}: ${JSON.stringify(wrong.sort((p, q) => p[2].length - q[2].length).slice(0, 4))}`); }
+  // covers parity: reverse-z-index
+  { await call(tab, () => { document.body.insertAdjacentHTML('beforeend', '<div id="over"><div style="position: relative; z-index: 2"><i id="wrapped-a"></i></div><b id="beside" style="position: relative; z-index: 1"></b><b id="high" style="position: fixed; z-index: 5"></b><dialog id="modal"><i id="bar" style="position: relative; z-index: 1"></i></dialog><p id="pop" popover="manual"><i id="tip"></i></p><dialog id="open-only"><i id="plain"></i></dialog></div>');
+      document.querySelector('#modal').showModal(); document.querySelector('#pop').showPopover(); document.querySelector('#open-only').show(); });
+    const ids = ['wrapped-a', 'beside', 'high', 'bar', 'tip', 'plain'], got = (await read(Object.fromEntries(ids.map((k) => [k, { selector: `#${k}`, props: ['-stack'] }])), {}, null)).k, over = (a, b) => paintsOver(got[a]['-stack'], got[b]['-stack']);
+    const seen = await call(tab, () => { document.querySelector('#over').remove(); return true; });
+    ok('in Chrome what a wrapper of a higher z-index holds is over a lower one beside it, and what a modal dialog or a popover holds is over any z-index outside; between the two, or in a dialog not modal, it is not taken for so',
+      seen && over('wrapped-a', 'beside') === true && over('bar', 'high') === true && over('high', 'bar') === false && over('tip', 'high') === true && !!over('tip', 'bar').unread && over('plain', 'high') === false, JSON.stringify(got)); }
   const still = await measure(tab, { k: { scope: '#one', layers: { L: { selector: '#box', props: ['width'] } } } });
   ok('two readings of a still page agree', still.moved.length === 0 && still.read.k.L.width === '124px');
   const moving = await measure(tab, { k: { scope: null, layers: { W: { selector: '#wobble', props: ['width'] } } } });

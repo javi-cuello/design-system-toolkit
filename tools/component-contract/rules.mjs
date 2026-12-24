@@ -18,6 +18,7 @@
  * normal (css-flexbox-1 §8.3); a block-level box's auto width fills its container, its auto height is its content's
  * (css2 §10.3.3, §10.6.3); an inline-level box (inline-flex) shrinks to fit.
  */
+import { paintsOver } from '../shared/paint-order.mjs';
 import { WEIGHTS, faceWeight, weightName, radialOf } from '../parity/values.mjs';
 export { radialOf };
 import { NUMBER } from './rules-paint.mjs';
@@ -978,20 +979,20 @@ export function sizeFromCss(axis, own, parent, { root = false, stretched = false
 }
 
 /* A box's children in the order they paint, the contract's `order`: `xs` in markup order, each with its CSS order
-   (`cssOrder`) and how it stacks (`stack`: from-code stackOf, { out, lifted, z }). The children in the flow keep the
+   (`cssOrder`) and how it stacks (`stack`: from-code stackOf, { out, lifted, z, chain }). The children in the flow keep the
    order the box lays them out in (CSS order, then markup: what their `order` says first is their place); a child out of
-   the flow takes its place by paint alone, its CSS order moving nothing (CSS Flexbox 4.1): after the last child in the
-   flow it paints over (CSS 2 Appendix E: by z-index; at one z-index, an unpositioned child in the flow under a positioned
-   one; among positioned ones, markup order, which Chromium keeps for flex items too). Out-of-flow children in one place
-   go in paint order. A child in the flow that paints out of its laid-out order (positioned before a static sibling)
-   cannot say both: it says its layout. Runs in the page as well (from-code passes it as source); to-code draws by it. */
-export function siblingOrder(xs) {
-  const all = xs.map((e, i) => ({ e, i, s: e.stack || {} }));
+   the flow takes its place by paint alone: after the last child in the flow it paints over, as `over` tells it
+   (shared/paint-order.mjs paintsOver), from the chain the page gave each, else from the box's own children, which is all a
+   sheet states. Out-of-flow children in one place go in paint order. A child in the flow that paints out of its laid-out
+   order (positioned before a static sibling) cannot say both: it says its layout. Runs in the page as well (from-code
+   passes siblingOrderSource, `over` written into it); to-code draws by it. */
+export const siblingOrderSource = () => `(xs) => (${siblingOrder})(xs, ${paintsOver})`;
+export function siblingOrder(xs, over = paintsOver) {
+  const all = xs.map((e, i) => ({ e, i, s: e.stack || {} })), measured = all.every((x) => x.s.chain);
   const flow = all.filter((x) => !x.s.out).sort((a, b) => (a.e.cssOrder || 0) - (b.e.cssOrder || 0) || a.i - b.i);
-  flow.forEach((x, r) => { x.r = r; });
-  const plain = (x) => x.s.z == null && !x.s.out && !x.s.lifted;
-  const key = (x) => [x.s.z ?? 0, plain(x) ? 0 : 1, plain(x) ? x.r : x.i];
-  const under = (a, b) => { const p = key(a), q = key(b); for (let k = 0; k < 3; k++) if (p[k] !== q[k]) return p[k] < q[k]; return false; };
+  const chain = ({ e, i, s }) => (measured ? s.chain : [{ at: [0], context: true, z: 0, level: 0 },
+    { at: [i], ...(!s.out && { order: e.cssOrder || 0 }), ...(s.z != null && { context: true, z: s.z }), ...((s.z != null || s.out || s.lifted) && { lifted: true }), level: 2 }]);
+  const under = (a, b) => over(chain(b), chain(a)) === true;
   const outs = all.filter((x) => x.s.out).sort((a, b) => (under(a, b) ? -1 : under(b, a) ? 1 : 0));
   const slot = new Map(outs.map((o) => [o, flow.reduce((at, f, k) => (under(f, o) ? k : at), -1)]));
   const res = outs.filter((o) => slot.get(o) === -1);
@@ -1060,7 +1061,9 @@ export function spillingParts(n, t, seen = new Set(), cut = 0) {
 /* Whether a box in the flow paints with the positioned ones (siblingOrder's `lifted`), in markup order, with no z-index of
    its own: positioned (relative, sticky), or a stacking context of its own (CSS 2 Appendix E; css-color 4 on opacity;
    css-transforms 1 and 2 on transform, translate, rotate, scale; filter-effects on filter and backdrop-filter;
-   compositing on isolation and mix-blend-mode; css-will-change). `get` gives a property's value by its CSS name: a
+   compositing on isolation and mix-blend-mode; css-will-change; css-contain 2 on contain and content-visibility;
+   css-masking 1 on clip-path and mask-image; css-transforms 2 on perspective and transform-style; css-view-transitions 1
+   on view-transition-name). `get` gives a property's value by its CSS name: a
    computed style's (from-code stackOf) or the declarations to-code writes (restacked), one rule for both. Runs in the
    page as well (passed as liftsAloneSource, CSS's own words written into it). */
 export const liftsAloneSource = () => `(get) => (${liftsAlone})(get, ${JSON.stringify(CSS_WIDE)})`;
@@ -1069,8 +1072,9 @@ export function liftsAlone(get, wide = CSS_WIDE) {
   const said = (p, none) => { const x = v(p); return x !== '' && !none.includes(x) && !wide.includes(x.toLowerCase()); };
   const o = v('opacity');
   return /^(relative|sticky)$/.test(v('position')) || (said('opacity', []) && !(Number.isFinite(+o) && +o >= 1))
-    || ['transform', 'translate', 'rotate', 'scale', 'filter', 'backdrop-filter'].some((p) => said(p, ['none'])) || said('isolation', ['auto']) || said('mix-blend-mode', ['normal'])
-    || /\b(opacity|transform|translate|rotate|scale|filter|isolation|mix-blend-mode|position)\b/.test(v('will-change'));
+    || ['transform', 'translate', 'rotate', 'scale', 'filter', 'backdrop-filter', 'perspective', 'clip-path', 'mask-image', 'view-transition-name'].some((p) => said(p, ['none'])) || said('isolation', ['auto']) || said('mix-blend-mode', ['normal'])
+    || /\b(layout|paint|strict|content)\b/.test(v('contain')) || v('content-visibility') === 'auto' || v('transform-style') === 'preserve-3d'
+    || /\b(opacity|transform|translate|rotate|scale|filter|isolation|mix-blend-mode|position|perspective|clip-path|mask|mask-image|view-transition-name|transform-style)\b/.test(v('will-change'));
 }
 
 /* A combination of the design's in a drawing's words, as the round trip compares them: each prop the drawing's of the

@@ -86,6 +86,25 @@ import { judge } from '../parity/external.mjs';
     } finally { await browser.close(); }
   }
 }
+// which of two parts out of the flow paints on top is read from all that stacks each, a wrapper that is no part included
+{ const fs = await import('node:fs'), { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs'), { walkPage } = await import('./from-code-page.mjs');
+  if (!fs.existsSync(findChrome())) ok('Chrome is here to read what paints over what (none found: install Chrome, the toolkit\'s one browser)', false);
+  else {
+    const browser = await launch({});
+    try {
+      const tab = await attach(await newPage(browser.endpoint));
+      const orders = async (inside) => { await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>.bar { position: relative; width: 90px; height: 90px } .bar__a, .bar__b { position: absolute; inset: 0; background: #eee } dialog { padding: 0; border: 0 }</style><div id="stage"><div class="bar">${inside}</div></div>` });
+        await call(tab, () => { const d = document.querySelector('dialog'); if (d) d.showModal(); return true; });
+        const raw = await walkPage({ call, figmaContract: null, others: {}, partClass: '^bar__(.+)$', partModifiers: null, iconClass: null, marks: [], shownSel: {}, zeroShown: {}, swapSel: {}, ownRoots: {}, named: [], designNames: null, L: { tab, container: '#stage', instancePattern: null, root: '.bar' }, rootAt: '.bar', drawnHere: saysNothing, entryIds: null, modeKeys: [], stateKeyed: null, glyphs: {} });
+        return raw.filter((e) => e.parent === 'root').sort((x, y) => x.order - y.order).map((e) => e.id).join(); };
+      const A = '<div class="bar__a"></div>', B = '<div class="bar__b" style="z-index: 1"></div>';
+      const got = [await orders(`<div style="display: contents">${A}</div>${B}`), await orders(`<div style="position: relative; z-index: 2">${A}</div>${B}`), await orders(`<dialog>${A}</dialog><div class="bar__b" style="z-index: 5"></div>`)];
+      // covers from-code: css-z-index
+      ok('in Chrome a part in a wrapper of z-index 2 is read over a sibling of z-index 1, one in a wrapper that stacks nothing under it, and a modal dialog over a z-index 5 beside it', got.join(' ') === 'div,b b,div b,dialog', JSON.stringify(got));
+      tab.close();
+    } finally { await browser.close(); }
+  }
+}
 // a field, a select and a picture are cut by the browser's own sheet, an input's by !important: what each computes to is
 // no word of the component's, and its author's hidden computes to clip there too (2026-12-23)
 { const fs = await import('node:fs'), { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs'), PAGE = await import('./from-code-page.mjs'), X = await import('../parity/external.mjs');
@@ -2162,17 +2181,17 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // flex or grid item (CSS Flexbox 4.1, 4.3), and an absolute child paints over the box's unpositioned children, in markup
 // order among the positioned, a z-index over all (CSS 2 Appendix E); the children in the flow keep their laid-out order
 {
-  const { stackOf, laidOutOf } = await import('./from-code.mjs'), { siblingOrder, liftsAloneSource } = await import('./rules.mjs');
-  const stackIn = new Function(`return ${stackOf.toString()}`)(), laid = new Function(`return ${laidOutOf.toString()}`)(), stack = (n, style, lifts) => stackIn(n, style, lifts, laid), order = new Function(`return ${siblingOrder.toString()}`)(), lifts = new Function(`return ${liftsAloneSource()}`)();
+  const { stackOf, laidOutOf } = await import('./from-code.mjs'), { siblingOrderSource, liftsAloneSource } = await import('./rules.mjs');
+  const stackIn = new Function(`return ${stackOf.toString()}`)(), laid = new Function(`return ${laidOutOf.toString()}`)(), stack = (n, style, lifts) => stackIn(n, style, lifts, laid), order = new Function(`return ${siblingOrderSource()}`)(), lifts = new Function(`return ${liftsAloneSource()}`)();
   const style = styleOf;
   const kid = (st) => ({ style: { display: 'block', position: 'static', zIndex: 'auto', ...st }, parentElement: { style: { display: 'flex' } } });
   const said = (n) => JSON.stringify(stack(n, style, lifts));
   // (an unpositioned child that makes a stacking context of its own paints with the positioned, in markup order: CSS 2
   // Appendix E, css-color's note on opacity, css-transforms)
   ok('a child in the flow that stacks alone (see-through, transformed, filtered, isolated, blended) is lifted; one at its defaults is not',
-    ['opacity: 0.5', 'transform: matrix(1, 0, 0, 1, 2, 0)', 'rotate: 45deg', 'translate: 2px', 'scale: -1 1', 'filter: blur(2px)', 'isolation: isolate', 'mixBlendMode: multiply', 'willChange: transform']
+    ['opacity: 0.5', 'transform: matrix(1, 0, 0, 1, 2, 0)', 'rotate: 45deg', 'translate: 2px', 'scale: -1 1', 'filter: blur(2px)', 'isolation: isolate', 'mixBlendMode: multiply', 'willChange: transform', 'contain: paint', 'clipPath: circle(50%)', 'perspective: 100px', 'maskImage: linear-gradient(red, red)', 'viewTransitionName: bar', 'contentVisibility: auto', 'transformStyle: preserve-3d', 'willChange: clip-path']
       .every((d) => { const [k, v] = d.split(': '); return said(kid({ [k]: v })) === '{"lifted":true}'; })
-    && said(kid({ opacity: '1', transform: 'none', rotate: 'none', filter: 'none', isolation: 'auto', mixBlendMode: 'normal', willChange: 'auto' })) === '{}');
+    && said(kid({ opacity: '1', transform: 'none', rotate: 'none', filter: 'none', isolation: 'auto', mixBlendMode: 'normal', willChange: 'auto', contain: 'size', clipPath: 'none', perspective: 'none', maskImage: 'none', viewTransitionName: 'none', contentVisibility: 'visible', transformStyle: 'flat' })) === '{}');
   // covers from-code: css-z-index
   ok('what stacks a child: out of the flow, positioned in it, a z-index where it applies (positioned, or a flex item), none on a block\'s child',
     said(kid({ position: 'absolute' })) === '{"out":true}' && said(kid({ position: 'relative' })) === '{"lifted":true}' && said(kid({})) === '{}'
@@ -2203,6 +2222,15 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   ok('a z-index puts an absolute child between the children it paints over and under, and absolute children in z order',
     ids([{ id: 'a', stack: { z: 1 } }, { id: 'abs', stack: { out: true, z: 2 } }, { id: 'b', stack: { z: 3 } }]) === 'a,abs,b'
     && ids([{ id: 'abs', stack: { out: true, z: 2 } }, { id: 'abs2', stack: { out: true, z: 1 } }, { id: 'a', stack: { z: 3 } }]) === 'abs2,abs,a');
+  // covers from-code: css-z-index
+  { const root = { at: [0], context: true, z: 0, level: 0 }, box = (i, more) => ({ at: [i], level: 0, ...more }), z = (n) => ({ context: true, z: n, lifted: true });
+    const part = (id, stack, ...chain) => ({ id, stack: { ...stack, chain: [root, ...chain] } });
+    ok('a part inside a wrapper of z-index 2 paints over a sibling of z-index 1, whatever its own z-index, and one in a modal dialog over a higher z-index outside it',
+      ids([part('a', { out: true }, box(0, z(2)), box(0, { lifted: true })), part('b', { out: true, z: 1 }, box(1, z(1)))]) === 'b,a'
+      && ids([part('bar', { out: true, z: 1 }, box(0, { ...z(0), top: true }), box(0, z(1))), part('high', { out: true, z: 5 }, box(1, z(5)))]) === 'high,bar'); }
+  // browser-fact:flex-order-sorts-layout-and-paint
+  ok('a CSS order moves what a positioned child in the flow paints over; one out of the flow counts as order 0',
+    ids([{ id: 'a', cssOrder: 1, stack: { lifted: true } }, { id: 'abs', cssOrder: 2, stack: { out: true } }]) === 'abs,a' && ids([{ id: 'a', stack: { lifted: true } }, { id: 'abs', cssOrder: -1, stack: { out: true } }]) === 'a,abs');
   ok('below 0 it paints under the flow; a child in the flow positioned after it in the markup paints over it',
     ids([{ id: 'a' }, { id: 'abs', stack: { out: true, z: -1 } }]) === 'abs,a'
     && ids([{ id: 'abs', stack: { out: true } }, { id: 'a', stack: { lifted: true } }]) === 'abs,a' && ids([{ id: 'a', stack: { lifted: true } }, { id: 'abs', stack: { out: true } }]) === 'a,abs');
@@ -2250,13 +2278,13 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // …and the walk itself over that markup, the page a stand-in that computes what each element is given here (no browser)
 {
   const { walkPage } = await import('./from-code-page.mjs'), { kebab } = await import('./oracle-dom.mjs');
-  const BASE = { display: 'block', position: 'static', visibility: 'visible', opacity: '1', order: '0', zIndex: 'auto', contain: 'none', overflowX: 'visible', overflowY: 'visible', transform: 'none', translate: 'none', rotate: 'none', scale: 'none', perspective: 'none', filter: 'none', backdropFilter: 'none', willChange: 'auto', backgroundColor: 'rgba(0, 0, 0, 0)', backgroundImage: 'none', boxShadow: 'none', outlineStyle: 'none', outlineWidth: '0px', content: 'normal', mixBlendMode: 'normal', maskImage: 'none', clipPath: 'none', direction: 'ltr', flexDirection: 'row', flexWrap: 'nowrap', justifyContent: 'normal', alignItems: 'normal', alignContent: 'normal', columnGap: 'normal', rowGap: 'normal', cursor: 'auto', width: 'auto', height: 'auto', transitionDuration: '0s', animationName: 'none', backgroundBlendMode: 'normal', aspectRatio: 'auto', isolation: 'auto', color: 'rgb(0, 0, 0)', float: 'none',
+  const BASE = { display: 'block', position: 'static', visibility: 'visible', opacity: '1', order: '0', zIndex: 'auto', contain: 'none', overflowX: 'visible', overflowY: 'visible', transform: 'none', translate: 'none', rotate: 'none', scale: 'none', perspective: 'none', filter: 'none', backdropFilter: 'none', willChange: 'auto', backgroundColor: 'rgba(0, 0, 0, 0)', backgroundImage: 'none', boxShadow: 'none', outlineStyle: 'none', outlineWidth: '0px', content: 'normal', mixBlendMode: 'normal', maskImage: 'none', clipPath: 'none', direction: 'ltr', flexDirection: 'row', flexWrap: 'nowrap', justifyContent: 'normal', alignItems: 'normal', alignContent: 'normal', columnGap: 'normal', rowGap: 'normal', cursor: 'auto', width: 'auto', height: 'auto', transitionDuration: '0s', animationName: 'none', backgroundBlendMode: 'normal', aspectRatio: 'auto', isolation: 'auto', color: 'rgb(0, 0, 0)', float: 'none', cssFloat: 'none',
     ...Object.fromEntries(['Top', 'Right', 'Bottom', 'Left'].flatMap((k) => [[`border${k}Width`, '0px'], [`border${k}Style`, 'none'], [`border${k}Color`, 'rgb(0, 0, 0)'], [`padding${k}`, '0px'], [`margin${k}`, '0px']])), ...Object.fromEntries(['TopLeft', 'TopRight', 'BottomRight', 'BottomLeft'].map((k) => [`border${k}Radius`, '0px'])) };
   const styleOf = (n, pseudo) => { const st = { ...BASE, ...(pseudo ? {} : n.css) }; st.overflow = st.overflowX === st.overflowY ? st.overflowX : `${st.overflowX} ${st.overflowY}`; return new Proxy(st, { get: (o, p) => (p === 'getPropertyValue' ? (k) => Object.entries(o).find(([q]) => kebab(q) === k)?.[1] ?? '' : p === 'length' ? 0 : o[p] ?? '') }); };
   const el = (cls, css, rect, attrs = {}, kids = []) => {
     const at = { ...(cls && { class: cls }), ...attrs }, n = { nodeType: 1, tagName: 'DIV', localName: 'div', css, childNodes: kids, children: kids, childElementCount: kids.length, firstElementChild: kids[0] || null, firstChild: kids[0] || null, classList: cls ? [cls] : [], className: cls, textContent: '', hidden: false, style: {}, isConnected: true, parentElement: null, ownerDocument: { styleSheets: [], getAnimations: () => [] }, getAnimations: () => [], attributes: [],
       hasAttribute: (a) => a in at, getAttribute: (a) => at[a] ?? null, setAttribute: (a, v) => { at[a] = String(v); }, removeAttribute: (a) => { delete at[a]; }, get attributes() { return Object.entries(at).map(([name, value]) => ({ name, value })); }, getBoundingClientRect: () => { const [x, y, w, h] = rect; return { left: x, top: y, right: x + w, bottom: y + h, x, y, width: w, height: h }; }, getClientRects: () => [rect],
-      contains: (m) => { for (let q = m; q; q = q.parentElement) if (q === n) return true; return false; }, matches: () => false, closest: () => null, querySelector: () => null, querySelectorAll: () => [], scrollWidth: rect[2], clientWidth: rect[2], scrollHeight: rect[3], clientHeight: rect[3] };
+      contains: (m) => { for (let q = m; q; q = q.parentElement) if (q === n) return true; return false; }, matches: () => false, getRootNode: () => ({}), closest: () => null, querySelector: () => null, querySelectorAll: () => [], scrollWidth: rect[2], clientWidth: rect[2], scrollHeight: rect[3], clientHeight: rect[3] };
     kids.forEach((c) => { c.parentElement = n; }); return n;
   };
   const walkAll = (call, tab) => walkPage({ call, figmaContract: null, others: {}, partClass: '^held__(.+)$', partModifiers: null, iconClass: null, marks: [], shownSel: {}, zeroShown: {}, swapSel: {}, ownRoots: {}, named: [], designNames: null, L: { tab, container: '#stage', instancePattern: null, root: '.held' }, rootAt: '.held', drawnHere: saysNothing, entryIds: null, modeKeys: [], stateKeyed: null, glyphs: {} });

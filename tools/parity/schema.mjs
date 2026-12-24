@@ -24,6 +24,7 @@
  * what lets a project allow a pixel of box rounding without allowing that.
  */
 import { COLOUR, parseColour, parseShadow, parseGradient, parseRadial, splitTop } from './values.mjs';
+import { paintsOver } from '../shared/paint-order.mjs';
 import CAPABILITIES from '../component-contract/capabilities.json' with { type: 'json' };
 
 /* What a kind's `read` returns when its question has nothing to be asked of:
@@ -171,9 +172,6 @@ function corners(v, box) {
 }
 
 const SIDES = ['top', 'right', 'bottom', 'left'];
-// What makes a stacking context at any value but `none`:
-// https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Positioned_layout/Stacking_context
-const STACKS = ['transform', 'rotate', 'scale', 'translate', 'filter', 'backdrop-filter', 'perspective', 'clip-path', 'mask-image'];
 
 // The CSS that says how an image fills its box: the properties of capabilities.json's cells that set Figma's scaleMode.
 const IMAGE_FIT = [...new Set(CAPABILITIES.filter((c) => c.figma.some((f) => f.field === 'scaleMode')).flatMap((c) => c.css.map((x) => x.property).filter(Boolean)))];
@@ -260,8 +258,7 @@ export const KINDS = {
   // OpenType features, whatever their order; one with no number is on (css-fonts-4 §6.12).
   features: { compare: (e, a) => canonFeatures(e) === canonFeatures(a) },
 
-  // Whether the element isolates what blends inside it: every stacking context does (compositing-1 §isolation). A flex
-  // item's z-index makes one with no position set; its parent is not in the record, so that one is not seen here.
+  // Whether the element isolates what blends inside it: every stacking context does (compositing-1 §isolation).
   /* An element cut to a mask beside it (css-masking-1): its own clip-path or mask-image. An ancestor's is not in the
      record, so an element with neither is said. A luminance mask is one only where mask-mode says so. */
   masked: {
@@ -298,18 +295,16 @@ export const KINDS = {
     read: ({ record, assertion: a }) => record[a.prop] || unread(`${a.from}, where the element holds no two ${a.prop === '-paragraph-gap' ? 'paragraphs' : 'list items'} to read it from`),
     compare: (e, a, _, t = {}) => (/px$/.test(e) ? near(parseFloat(e), parseFloat(a), (t.length || 0) + 0.01) : e === a),
   },
-  /* Which of two overlapping layers of one parent is on top: the higher z-index, and at one z-index the later in the
-     document (CSS2 Appendix E). `expected` is where this layer is beside each earlier one it overlaps. */
+  /* Which of two overlapping layers is on top, by what stacks each from the root down (shared/paint-order.mjs). `expected`
+     is where this layer is beside each earlier one it overlaps. */
   stacked: {
-    core: true,
-    reads: ['z-index'],
+    reads: ['-stack'],
     read: ({ record: r, measured, assertion: a }) => {
-      const z = (x) => (Number.isFinite(parseFloat(x['z-index'])) ? parseFloat(x['z-index']) : 0);
       if (!a.over.length) return SKIP; // the bottom one: each layer over it asks
       const lost = a.over.filter((l) => !measured[l]);
       if (lost.length) return unread(`which of ${lost.join(', ')} and this layer is on top, where the first is not measured`);
-      const under = (p) => z(p) > z(r) || (z(p) === z(r) && p.self > r.self);
-      const all = a.over.map((l) => under(measured[l]));
+      const all = a.over.map((l) => paintsOver(measured[l]['-stack'], r['-stack'])), why = all.find((x) => x.unread);
+      if (why) return unread(`which of ${a.over.join(', ')} and this layer is on top: ${why.unread}`);
       return all.every(Boolean) ? 'under' : all.some(Boolean) ? 'between' : 'over';
     },
     compare: (e, a) => e === a,
@@ -336,12 +331,8 @@ export const KINDS = {
     },
   },
   isolated: {
-    reads: ['isolation', 'opacity', 'position', 'z-index', ...STACKS, 'mix-blend-mode'],
-    read: ({ record: r }) => {
-      const set = (p, none) => r[p] !== undefined && r[p] !== '' && r[p] !== none;
-      return r.isolation === 'isolate' || parseFloat(r.opacity) < 1 || /^(fixed|sticky)$/.test(r.position) || (/^(relative|absolute)$/.test(r.position) && set('z-index', 'auto')) || set('mix-blend-mode', 'normal')
-        || STACKS.some((p) => set(p, 'none')) ? 'isolate' : 'auto';
-    },
+    reads: ['-stack'],
+    read: ({ record: r }) => { const own = (r['-stack'] || []).at(-1); return !own ? unread('whether the element isolates what blends inside it, where what stacks it is not recorded') : own.context || own.isolates ? 'isolate' : 'auto'; },
     compare: (e, a) => e === a,
   },
 

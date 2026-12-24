@@ -390,14 +390,16 @@ export function wordsRect(n, range, nodes = wordNodes) {
    in its place (`boxes`, laidOutOf), as cssOrderOf; where there are several (a host with two children), `out` only where
    every one is out, `lifted` where any is lifted or out (an absolute box paints with the positioned), and the greatest
    z, a box with none at level 0: the part paints no lower than its highest box, so a z at or below 0 beside a box at
-   level 0 says nothing, and a negative one stands only where every box has one. None laid out, nothing said. rules.mjs siblingOrder orders by it. Runs in the page (passed as source); tested by
+   level 0 says nothing, and a negative one stands only where every box has one. None laid out, nothing said. `chain`, where
+   `paint` ({ chainOf, over }: shared/paint-order.mjs stackingChain and paintsOver) is given: what stacks its topmost box from
+   the page's root down, a wrapper that is no part included. rules.mjs siblingOrder orders by it. Runs in the page (passed as source); tested by
    test-from-code.mjs. */
-export function stackOf(n, style, liftsAlone, boxes) {
+export function stackOf(n, style, liftsAlone, boxes, paint = null) {
   // (a part turned in a wrapper that is a box, as turnOf reads it: the wrapper is what its parent lays out and stacks)
   const w = n.parentElement && n.parentElement.hasAttribute && n.parentElement.hasAttribute('data-turn') ? n.parentElement : null;
   const P = w ? w.parentElement : n.parentElement;
   const turned = !!w && style(w).display !== 'contents', up = P && P.hasAttribute && P.hasAttribute('data-contract-scroll') && style(P).display === 'contents' ? P.parentElement : P;
-  const bs = (turned ? [w] : boxes(n, style)).map((x) => style(x));
+  const els = turned ? [w] : boxes(n, style), bs = els.map((x) => style(x));
   if (!bs.length) return {};
   const laid = !!up && /flex|grid/.test(style(up).display);
   const outOf = (b) => b.position === 'absolute' || b.position === 'fixed';
@@ -405,7 +407,8 @@ export function stackOf(n, style, liftsAlone, boxes) {
   const said = zs.filter(Number.isFinite), every = said.length === zs.length, z = every ? Math.max(...said) : Math.max(0, ...said);
   // (a box at a negative z paints under level 0, so it lifts the part only where every box is under it)
   const out = bs.every(outOf), lifted = !out && bs.some((b, i) => (every || !(zs[i] < 0)) && (outOf(b) || liftsAlone((p) => b[p.replace(/-([a-z])/g, (_, x) => x.toUpperCase())])));
-  return { ...(out && { out: true }), ...(lifted && { lifted: true }), ...(said.length && (every || z > 0) && { z }) };
+  const chain = paint && els.map((x) => paint.chainOf(x, null, liftsAlone, style)).reduce((a, b) => (paint.over(b, a) === true ? b : a));
+  return { ...(out && { out: true }), ...(lifted && { lifted: true }), ...(said.length && (every || z > 0) && { z }), ...(chain && { chain }) };
 }
 
 /* An element's own words as it draws them, from its text nodes (an element child's words are that child's, but for the

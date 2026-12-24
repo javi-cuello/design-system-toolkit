@@ -64,6 +64,8 @@
  *                  object-fit grows it
  *   -cell          the grid lines the element stands on, `{ row, column }`, each
  *                  { start, span } or { unread: why } (shared/page-place.mjs)
+ *   -stack         what decides where the element paints, from the root to it
+ *                  (shared/paint-order.mjs stackingChain), null where unknown
  *   -rendered      'yes' where the element draws something anyone can see, in
  *                  a box with both extents: a fill, an edge, a shadow, words
  *                  (a control's value), a picture, or a child that does; an
@@ -88,11 +90,13 @@
 import { unstable } from './measurements.mjs';
 import { outlineDrawn } from '../shared/outline.mjs';
 import { gridCell } from '../shared/page-place.mjs';
+import { stackingChain } from '../shared/paint-order.mjs';
+import { liftsAloneSource } from '../component-contract/rules.mjs';
 
 /* Runs IN THE PAGE: it travels as its source, so it uses nothing from here but
    `outlineDrawn` (shared/outline.mjs), the outline a style paints, an auto one
-   at any width, and `gridCell` (shared/page-place.mjs), the lines a box stands
-   on, both by the reader's rule: probeSource puts them beside it. */
+   at any width, `gridCell` (shared/page-place.mjs), the lines a box stands on,
+   and `stackingChain` with `lifts` (rules.mjs liftsAlone), what stacks it, all by the reader's rule: probeSource puts them beside it. */
 export function probe(sections, opts) {
   opts = opts || {};
   const out = { __theme: document.documentElement.getAttribute('data-theme') };
@@ -366,6 +370,7 @@ export function probe(sections, opts) {
     }
     if (p === '-text') return wordsOf(el);
     if (p === '-fills-box') return !pseudo && (/^(IMG|VIDEO|CANVAS)$/.test(el.tagName) ? /^(fill|contain|cover)$/.test(cs.objectFit) : el.tagName === 'svg' && !!el.viewBox.baseVal && el.viewBox.baseVal.width > 0) ? 'yes' : 'no';
+    if (p === '-stack') return stackingChain(el, pseudo, lifts, getComputedStyle);
     if (p === '-cell') return pseudo ? null : gridCell(el, getComputedStyle);
     // between two paragraphs, or two items of a list, as drawn; and where an item's marker is
     if (p === '-paragraph-gap' || p === '-item-gap' || p === '-item-position') {
@@ -459,7 +464,7 @@ export function probe(sections, opts) {
 }
 
 /** The probe as the source a DevTools evaluate takes. */
-export const probeSource = () => `((outlineDrawn, gridCell) => (${probe}))(${outlineDrawn}, ${gridCell})`;
+export const probeSource = () => `((outlineDrawn, gridCell, stackingChain, lifts) => (${probe}))(${outlineDrawn}, ${gridCell}, ${stackingChain}, ${liftsAloneSource()})`;
 
 /**
  * Read `sections` twice, a fifth of a second apart, through `tab`
