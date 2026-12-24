@@ -103,7 +103,7 @@ function writer(file, sessions) {
 /* The eight lines. `sessions` the plan's (a Set); `stages` the ones checked out; `since` ms their work began; `exitAt` when the last
    of them exited ('' before); `tree` the toolkit; `due` the reports' reading (status.mjs dueFor); `reviewOf` the plan's
    review of a stage; `shown` a project's name as this may print it. */
-export async function read({ text, stages, sessions, since, exitAt, tree, due, reviewOf, shown = (n) => n, roots, trial, dropped = [], signs = [] }) {
+export async function read({ text, stages, sessions, since, exitAt, tree, due, reviewOf, shown, roots, trial, dropped = [], signs = [] }) {
   const main = mainOf(tree), out = [];
   const line = async (name, get) => { const items = []; let unread = ''; try { await get(items); } catch (e) { unread = e.message.split('\n')[0]; } out.push({ line: name, items, unread }); };
   // (asked once; what throws here is said on each line that needs it, never read as nobody's)

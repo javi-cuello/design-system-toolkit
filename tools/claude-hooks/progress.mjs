@@ -16,8 +16,8 @@ import { person } from './stop-items.mjs';
 import { planDone, progressRows, PROGRESS_HEAD, PROGRESS_SHAPE } from './stages.mjs';
 
 // chosen 2026-12-24 with the person's third ask: a table at least each hour of work, and when a row moved this many points
-export const SHOW_EVERY = 3600 * 1000;
-export const MOVED = 10;
+const SHOW_EVERY = 3600 * 1000;
+const MOVED = 10;
 
 /* The last progress table in a text, its rows { item, pct }, or null: a box or markdown table under PROGRESS_HEAD, in any
    letter case. */
@@ -66,7 +66,7 @@ export function lastShown(file, now) {
 /* Why the table is due, one clause each; none when it is not. A shown name may be cut (…) to the table's
    width, or wrapped: its first line is the start of the row's. */
 const sameItem = (row, shown) => { const [a, b] = [row, shown.replace(/\s*(…|\.\.\.)$/, '')].map((x) => x.toLowerCase().replace(/[`*]/g, '').trim()); return a === b || (b.length >= 8 && a.startsWith(b)); };
-export function dueWhy(rows, shown) {
+function dueWhy(rows, shown) {
   if (shown.worked >= SHOW_EVERY) return ['no progress table shown in the last hour of work'];
   if (!shown.rows) return [];
   const left = [...shown.rows], why = [];
