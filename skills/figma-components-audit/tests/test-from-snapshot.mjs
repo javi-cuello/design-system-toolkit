@@ -17,6 +17,9 @@ const fresh = () => JSON.parse(JSON.stringify(FX));
 const input = (fx) => ({ pages: fx.tokens._meta.sources.K1.pages, specs: fx.specs, tokens: fx.tokens, fileKey: fx.fileKey });
 const keys = (out) => out.audited.flatMap((e) => e.candidates.map((c) => e.set + " | " + c.key));
 const stored = (fx = fresh()) => auditStored(input(fx), fx.settings.tokens, fx.settings.optionOrder);
+// a paint in each combination of its collections' modes, and the modes it has a colour in
+const byMode = ({ cols, at }) => Object.fromEntries(Object.entries(cols).reduce((all, [c, { modes }]) => all.flatMap((x) => modes.map((m) => ({ ...x, [c]: m }))), [{}]).map((m) => [Object.values(m).join(", "), at(m)]));
+const modesOf = (paint) => Object.entries(byMode(paint)).filter(([, c]) => !c.unread).map(([m]) => m);
 const setOf = (facts, name) => facts.pages.flatMap((p) => p.sets).find((s) => s.name === name);
 
 let out = await stored();
@@ -123,12 +126,12 @@ expect("and names each check it dropped, on the component it was dropped from", 
   expect("…save where every collection holds it at 0 in every mode: then it is zero whichever it is, and no gap", [(await off.f.resolveVar("Opacity/loading")).zero, off.said.includes("opacity " + at + "Veil")], [true, false]);
   expect("a page surface two collections hold is a gap, and no surface", [none.f.file.surfaces, none.f.file.surfacesShared, none.said.filter((x) => x.startsWith("page surface"))], [[], [{ name: bg, collections: ["Semantic", "Primitives"] }], ["page surface " + bg]]);
   expect("…and so is one the tokens do not hold", factsFromSnapshot(input(fresh()), { pageSurfaces: ["No/such"] }).unstated.gaps.map((g) => g.kind + " " + g.at), ["page surface No/such"]);
-  const page = (primitive, light) => { const y = fresh(), K = y.tokens.collections; K.Primitives.values.Value[bg] = primitive; K.Semantic.values.Light[bg] = light; const r = factsFromSnapshot(input(y), { pageSurfaces: [bg] }); return [r.file.surfaces.map((s) => Object.keys(s.colours).join("/")), r.unstated.gaps.filter((g) => g.kind === "page surface").map((g) => g.why)]; };
+  const page = (primitive, light) => { const y = fresh(), K = y.tokens.collections; K.Primitives.values.Value[bg] = primitive; K.Semantic.values.Light[bg] = light; const r = factsFromSnapshot(input(y), { pageSurfaces: [bg] }); return [r.file.surfaces.map((s) => modesOf(s.colours).join("/")), r.unstated.gaps.filter((g) => g.kind === "page surface").map((g) => g.why)]; };
   expect("…a number of the same name is no surface, so the one colour is", page(8, "#ffffff"), [["Light/Dark"], []]);
   expect("…a value that cannot be read may be a colour, so the name is in both collections and neither is taken", page(null, "#ffffff"), [[], ["`" + bg + "` is in the collections Semantic and Primitives, and the store does not say which this is"]]);
   { const z = fresh(); delete z.tokens.collections.Semantic.values.Dark[bg];
-    expect("…a mode that lacks the name is a gap, as one it cannot read", factsFromSnapshot(input(z), { pageSurfaces: [bg] }).unstated.gaps.filter((g) => g.kind === "page surface").map((g) => g.why), ["`" + bg + "` has no colour that can be read in Dark (" + bg + ", which has no value in Semantic's Dark)"]); }
-  expect("…a mode whose colour cannot be read is a gap, the others measured", page(8, null), [["Dark"], ["`" + bg + "` has no colour that can be read in Light"]]);
+    expect("…a mode that lacks the name says so to the scan, which says it", byMode(factsFromSnapshot(input(z), { pageSurfaces: [bg] }).file.surfaces[0].colours).Dark, { unread: bg + ", which has no value in Semantic's Dark" }); }
+  expect("…a mode whose colour cannot be read leaves the others measured", page(8, null), [["Dark"], []]);
   const y = fresh(); y.tokens.collections.Semantic.values.Light[bg] = y.tokens.collections.Semantic.values.Dark[bg] = null;
   expect("…and with none in any mode, a gap and no surface", ((r) => [r.file.surfaces, r.unstated.gaps.filter((g) => g.kind === "page surface").length])(factsFromSnapshot(input(y), { pageSurfaces: [bg] })), [[], 1]); }
 
@@ -158,9 +161,9 @@ expect("resolveVar says a variable that is 0 in every mode is zero", await F.res
     r.audited.flatMap((e) => e.candidates.filter((c) => /^accessibility\|non-text\|/.test(c.key)).map((c) => e.set + " | " + c.text.replace(/, so .*/, ""))),
     ['Button | Icon "Glyph" has 1.1:1 contrast against its surface in Dark, below the 3:1 non-text minimum (WCAG 1.4.11)']);
   const f = factsFromSnapshot(input(fx), T);
-  expect("resolveVar gives a colour token's every mode", Object.keys((await f.resolveVar("Colour/Icon/faint")).colours), ["Light", "Dark"]);
+  expect("resolveVar gives a colour token's every mode", modesOf((await f.resolveVar("Colour/Icon/faint")).colours), ["Light", "Dark"]);
   expect("the page surfaces the settings name, in every mode, and the KB's component pages reach the scan",
-    [f.file.surfaces.map((x) => x.name + ":" + Object.keys(x.colours).join("/")), "checkbox" in (f.file.kb || {})], [["Colour/Bg/default:Light/Dark"], true]); }
+    [f.file.surfaces.map((x) => x.name + ":" + modesOf(x.colours).join("/")), "checkbox" in (f.file.kb || {})], [["Colour/Bg/default:Light/Dark"], true]); }
 
 // Rule 3: a property the links name counts as used
 expect("rule 3: the set carries the properties its links name", setOf(F.facts, "Button").linked, ["Show icon", "Label"]);
@@ -197,7 +200,7 @@ expect("the file counts only the tokens it owns, as the live scan does", [F.file
   const inkOf = (r) => setOf(r.facts, "Button").children[0].children[0].fills[0].color;
   expect("a colour that points into another collection is read in that one's mode, the default or the layer's", [inkOf(led()), inkOf(led({ Hues: "Light" }))], [{ r: 0, g: 0, b: 0 }, { r: 1, g: 1, b: 1 }]);
   expect("...a layer set in one collection's mode leaves the others in their own, two of one theme too", [inkOf(led({ Part: "Light" }, false, true)), inkOf(led({ Part: "Light", Hues: "Light" }, false, true))], [{ r: 0, g: 0, b: 0 }, { r: 1, g: 1, b: 1 }]);
-  expect("...and a page surface in each mode that moves it", Object.fromEntries(Object.entries(led().file.surfaces[0].colours).map(([m, c]) => [m, c.r])), { Light: 1, Dark: 0 });
+  expect("...and a page surface in each mode that moves it", Object.fromEntries(Object.entries(byMode(led().file.surfaces[0].colours)).map(([m, c]) => [m, c.r])), { Dark: 0, Light: 1 });
   expect("...one the store does not settle is a gap, never the stored colour", [inkOf(led(null, true)), led(null, true).unstated.gaps.some((g) => g.kind === "fill colour" && /aliases ink/.test(g.why)), led(null, true).unstated.gaps.some((g) => g.kind === "variable value" && /Colour\/Part\/ink/.test(g.at))], [undefined, true, true]); }
 // (the same layer in a stored run: its colour in every mode, the collections it pins in the mode each is set to)
 { const fx = fresh(), K = fx.tokens.collections, n = "Colour/Part/ink", to = (collection) => ({ id: "v", collection, collectionId: "C:" + collection, modeId: "1:0", modes: 2 });
@@ -205,11 +208,16 @@ expect("the file counts only the tokens it owns, as the live scan does", [F.file
   K.Hues = { id: "C:Hues", modes: ["Light", "Dark"], defaultMode: "Light", values: { Light: { ink: "#333333" }, Dark: { ink: "#eeeeee" } }, alias: {}, aliasTo: {} };
   K.Part = { id: "C:Part", modes: ["Compact", "Wide"], defaultMode: "Compact", values: { Compact: { [n]: "#333333", raw: "#000000" }, Wide: { [n]: "#333333", raw: "#ffffff" } }, alias: each({ [n]: "ink" }), aliasTo: each({ [n]: to("Hues") }) };
   const f = factsFromSnapshot(input(fx));
-  const seen = async (name, pins) => { const t = await f.resolveVar(name, pins); return Object.fromEntries(Object.entries(t.colours).map(([m, c]) => [m, Math.round(c.r * 255)])); };
-  expect("a stored colour is given in its collection's modes and in those of the one it points into", await seen(n), { Compact: 51, Wide: 51, Light: 51, Dark: 238 });
+  const seen = async (name, pins) => { const t = await f.resolveVar(name, pins); return Object.fromEntries(Object.entries(byMode(t.colours)).map(([m, c]) => [m, c.unread || Math.round(c.r * 255)])); };
+  expect("a stored colour is given in its collection's modes and in those of the one it points into", await seen(n), { "Compact, Light": 51, "Compact, Dark": 238, "Wide, Light": 51, "Wide, Dark": 238 });
   expect("...with that one pinned, in its mode alone", [await seen(n, { Hues: "Dark" }), await seen(n, { Hues: "Light" })], [{ Compact: 238, Wide: 238 }, { Compact: 51, Wide: 51 }]);
-  expect("...with only its own pinned, still in the other's modes", await seen(n, { Part: "Wide" }), { Compact: 51, Wide: 51, Light: 51, Dark: 238 });
-  expect("...and a colour that points nowhere, in the mode its collection is pinned to", await seen("raw", { Part: "Wide" }), { Compact: 255, Wide: 255 }); }
+  expect("...with only its own pinned, still in the other's modes", await seen(n, { Part: "Wide" }), { Light: 51, Dark: 238 });
+  expect("...and a colour that points nowhere, in the mode its collection is pinned to", await seen("raw", { Part: "Wide" }), { "": 255 });
+  // (it moves in the other collection in one of its own modes alone; and there to one the store does not hold)
+  K.Part.values.Wide.half = "#333333"; K.Part.values.Compact.half = "#000000"; K.Part.alias = { Compact: {}, Wide: { half: "ink" } }; K.Part.aliasTo = { Compact: {}, Wide: { half: to("Hues") } };
+  expect("...one led on in one mode alone, in every combination", await factsFromSnapshot(input(fx)).resolveVar("half").then((t) => Object.values(byMode(t.colours)).map((c) => Math.round(c.r * 255))), [0, 0, 51, 238]);
+  K.Part.aliasTo.Wide.half = { id: "g", collection: "Gone", collectionId: "C:Gone", modeId: "9:0", modes: 2 };
+  expect("...and one led to a collection the store does not hold says its other modes are not known", /^half, which aliases ink, .*: its other modes are not known$/.test((await factsFromSnapshot(input(fx)).resolveVar("half")).colours.more), true); }
 expect("a page with no stored component is still listed, in order", F.facts.pages.map((p) => p.name), ["Cover", "❖ Button", "❖ Icon button", "_Parts"]);
 { const fx = fresh(); fx.specs[2].variants[0].children[0] = { name: "Gone", type: "INSTANCE", w: 1, h: 1, instanceOf: null };
   const f = factsFromSnapshot(input(fx));

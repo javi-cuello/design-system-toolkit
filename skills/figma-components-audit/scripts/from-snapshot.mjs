@@ -47,7 +47,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import snapshotSpec from '../../../tools/snapshot/spec.cjs';
-import { baseMode, everyValue, valueAt, valuesByMode } from '../../../tools/snapshot/tokens.cjs';
+import { baseMode, everyValue, reachOf, readToken, valueAt } from '../../../tools/snapshot/tokens.cjs';
 import { componentOfInstance } from '../../../tools/component-contract/layers.mjs';
 import { parseColour as readColour, faceWeight } from '../../../tools/parity/values.mjs';
 import { componentBlocks } from '../../../tools/shared/kb-facts.mjs';
@@ -120,16 +120,29 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
       : sharedBy(name, l.map((x) => x.collection)) }; };
   // (0 in every mode of the one it is, or of every one it may be, and of each it is read through)
   const allZero = (x) => (x.e ? [x.e] : x.coll ? [] : x.holders).flatMap((h) => { const all = everyValue(tokens, h.collection, x.name); return all.unread ? [null] : all.values; }).every((v, _, all) => all.length > 0 && v === 0) && !!(x.e || !x.coll);
+  // (each collection's mode where nobody set one)
+  const atRest = Object.fromEntries(Object.entries(C).map(([c, e]) => [c, baseMode(e)]));
+  // a variable's colour as the scanner's WCAG checks read one (audit.js, a paint), or null where no value of it is one: in any
+  // combination of modes, a collection the store does not hold taken in the mode its own is in
+  const paint = new Map();
+  const coloursOf = (collection, name, pins = {}) => {
+    const key = JSON.stringify([collection, name, pins]);
+    if (!paint.has(key)) {
+      const { through, unread } = reachOf(tokens, collection, name, pins), got = new Map(), pinned = pins[collection] ?? null;
+      const at = (modes) => { const k = JSON.stringify(through.map((c) => modes[c]));
+        if (!got.has(k)) { const r = readToken(tokens, name, { ...atRest, ...modes, ...pins, default: pinned ?? modes[collection] ?? atRest[collection] }, collection), c = r.unread ? null : parseColour(r.value); got.set(k, c || { unread: r.unread || `${name} has no colour in ${through.map((x) => modes[x]).join(' and ') || 'its one mode'}` }); }
+        return got.get(k); };
+      paint.set(key, everyValue(tokens, collection, name).values.some((v) => parseColour(v)) ? { cols: Object.fromEntries(through.map((c) => [c, { modes: C[c].modes, base: atRest[c] }])), at, more: unread } : null);
+    }
+    return paint.get(key);
+  };
   const resolveVar = async (id, pins = {}) => { const x = entryOf(id); if (!x.held) return null;
     if (!x.e) return { name: x.name, collection: x.coll, collectionId: x.coll, key: null, zero: allZero(x) };
-    // (its colour in every mode, the store's values being resolved already, for the scanner's WCAG checks)
-    const colours = {};
-    for (const [m, v] of Object.entries(valuesByMode(tokens, x.e.collection, x.name, pins).values)) { const c = parseColour(v); if (c) colours[m] = c; }
+    const colours = coloursOf(x.e.collection, x.name, pins);
     return { name: x.name, collection: x.e.collection, collectionId: x.e.collection, key: null, zero: allZero(x),
-      ...(Object.keys(colours).length ? { colours } : {}) }; };
+      ...(colours && { colours }) }; };
   // a bound variable's value, in the mode the layer sets for each collection, else that collection's default: every one is
   // stated, as in Figma a layer set in one collection's mode moves no other, a sheet's axis (tokens.cjs withAxes) or not
-  const atRest = Object.fromEntries(Object.entries(C).map(([c, e]) => [c, baseMode(e)]));
   const boundAt = (id, modes) => { const x = entryOf(id); if (!x.e) return { unread: x.why };
     const own = (C[x.e.collection].values || {})[(modes || {})[x.e.collection]], m = own && Object.hasOwn(own, x.name) ? modes[x.e.collection] : x.e.defaultMode;
     return valueAt(tokens, x.e.collection, m, x.name, { ...atRest, ...modes }); };
@@ -359,10 +372,9 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
     // while a value that cannot be read may be one, so it counts among the collections that hold the name)
     const held = vars.get(nm) || [], found = held.filter((e) => Object.values(e.values).some((v) => parseColour(v) || !['number', 'boolean'].includes(typeof v) && !(typeof v === 'string' && !/[#(]/.test(v))));
     if (found.length > 1) { surfacesShared.push({ name: nm, collections: found.map((e) => e.collection) }); gap(nm, 'page surface', sharedBy(nm, found.map((e) => e.collection))); continue; }
-    const [e] = found, { values: by, unread: lost } = e ? valuesByMode(tokens, e.collection, nm) : { values: {}, unread: {} }, modes = e ? [...new Set([...C[e.collection].modes, ...Object.keys(by), ...Object.keys(lost)])] : [], c = Object.fromEntries(modes.map((m) => [m, parseColour(by[m])]).filter(([, x]) => x)), unread = modes.filter((m) => !c[m]);
-    if (unread.length === modes.length) { gap(nm, 'page surface', held.length ? `\`${nm}\` has no colour that can be read` : entryOf(nm).why); continue; }
-    if (unread.length) gap(nm, 'page surface', `\`${nm}\` has no colour that can be read in ${unread.map((m) => (lost[m] ? `${m} (${lost[m]})` : m)).join(' and ')}`);
-    surfaces.push({ name: nm, colours: c });
+    const c = found.length ? coloursOf(found[0].collection, nm) : null;
+    // (one with a colour in some modes alone is measured there, and the scan says where it is not known)
+    if (c) surfaces.push({ name: nm, colours: c }); else gap(nm, 'page surface', held.length ? `\`${nm}\` has no colour that can be read` : entryOf(nm).why);
   }
   let kb = null;
   try { kb = componentBlocks(join(HERE, '..', '..', '..')); } catch { kb = null; }
@@ -394,7 +406,9 @@ export async function auditStored(input, T = {}, SCALES = {}) {
   const { facts, resolveVar, file, unseen, held, unstated } = factsFromSnapshot(input, T, SCALES);
   const checkFacts = await loadCheckFacts();
   // (the scanner's clock says when a live file was read; a stored run's time is its caller's to say)
-  const { at: _clock, ...out } = await checkFacts(facts, T, SCALES, [], resolveVar, file);
+  const { at: _clock, unread = [], ...out } = await checkFacts(facts, T, SCALES, [], resolveVar, file);
+  // (where the scan met a colour in a mode the store does not settle: not checked there)
+  for (const { at, why } of unread) unstated.gaps.push({ at, kind: 'contrast', why });
   const blind = (k) => unseen.some((p) => k === p || String(k).startsWith(p + '|'));
   for (const e of out.audited) e.candidates = e.candidates.filter((c) => {
     if (!blind(c.key)) return true;

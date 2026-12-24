@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.162] - 2026-12-24
+### Fixed
+- Contrast is measured in every combination of the modes a page can show, and a colour not known in some mode is said
+
 ## [0.25.161] - 2026-12-24
 ### Fixed
 - Contrast is measured in the modes of every collection a colour is read through, and a collection a layer pins is read in that mode alone

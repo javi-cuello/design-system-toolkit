@@ -582,9 +582,9 @@ async function runUpdateIcon() {
 async function resolveVariableColor(variable, depth) {
   depth = depth || 0;
   if (depth > 5) return { r: 0.6, g: 0.6, b: 0.6 };
-  var modeIds = Object.keys(variable.valuesByMode);
-  if (!modeIds.length) return { r: 0.6, g: 0.6, b: 0.6 };
-  var value = variable.valuesByMode[modeIds[0]];
+  // the mode Figma draws a collection in where nobody set one: its default, which need not be the first it lists
+  var collection = await figma.variables.getVariableCollectionByIdAsync(variable.variableCollectionId);
+  var value = collection && variable.valuesByMode[collection.defaultModeId];
   if (value && value.type === 'VARIABLE_ALIAS') {
     var aliased = await figma.variables.getVariableByIdAsync(value.id);
     if (aliased) return resolveVariableColor(aliased, depth + 1);

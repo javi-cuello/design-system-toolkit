@@ -576,6 +576,8 @@ expect("a layer that is the same in every variant still fires when some forget i
 {
   const rgb = (r, g, b, a = 1) => ({ r, g, b, a });
   const WHITE = rgb(1, 1, 1), BLACK = rgb(0, 0, 0);
+  // (a colour of one collection, by its modes: the paint resolveVar and the page surfaces give, its base the first)
+  const byMode = (of) => ({ cols: { theme: { modes: Object.keys(of), base: Object.keys(of)[0] } }, at: (m) => of[m.theme || Object.keys(of)[0]] });
   const mini = (sets, extra = {}) => ({ pages: [{ name: "❖ A11y", id: "p:1", sets }], vars: extra.vars || {},
     file: Object.assign({ collections: [], variables: 0, pages: 1, textStyles: 0, effectStyles: 0 }, extra.file || {}),
     settings: { tokens: Object.assign({}, FX.settings.tokens, { textContrast: 4.5, largeTextContrast: 3, nonTextContrast: 3, focusWidth: 2, focusState: "Focus",
@@ -589,9 +591,9 @@ expect("a layer that is the same in every variant still fires when some forget i
 
   // 1. Non-text contrast (1.4.11): an icon, in every mode; a form control's border
   const bound = (id) => ({ fills: [{ id }] });
-  const vars = { "V:bg": { name: "Surface/Default", collection: "Semantic", key: "k", colours: { Light: WHITE, Dark: rgb(0.08, 0.08, 0.08) } },
-    "V:ic": { name: "Icon/Default", collection: "Semantic", key: "k", colours: { Light: rgb(0.2, 0.2, 0.2), Dark: rgb(0.25, 0.25, 0.25) } },
-    "V:ic2": { name: "Icon/Strong", collection: "Semantic", key: "k", colours: { Light: rgb(0.2, 0.2, 0.2), Dark: rgb(0.9, 0.9, 0.9) } } };
+  const vars = { "V:bg": { name: "Surface/Default", collection: "Semantic", key: "k", colours: byMode({ Light: WHITE, Dark: rgb(0.08, 0.08, 0.08) }) },
+    "V:ic": { name: "Icon/Default", collection: "Semantic", key: "k", colours: byMode({ Light: rgb(0.2, 0.2, 0.2), Dark: rgb(0.25, 0.25, 0.25) }) },
+    "V:ic2": { name: "Icon/Strong", collection: "Semantic", key: "k", colours: byMode({ Light: rgb(0.2, 0.2, 0.2), Dark: rgb(0.9, 0.9, 0.9) }) } };
   const glyph = (icon) => mini([aSet("Tag", [variant("Size=Small", [leaf("VECTOR", "Glyph", { width: 16, height: 16, fills: paint(0.2, 0.2, 0.2), boundVariables: bound(icon) }), leaf("TEXT", "Label", { fills: paint(0, 0, 0), fontSize: 14 })], { boundVariables: bound("V:bg") })], { Size: { type: "VARIANT", variantOptions: ["Small"] } })], { vars });
   let r = await go(glyph("V:ic"));
   expect("WCAG 1.4.11: an icon that passes in Light and fails in Dark is raised, naming the mode",
@@ -626,8 +628,8 @@ expect("a layer that is the same in every variant still fires when some forget i
 
   // 4. No surface of its own: measured over the page surfaces the settings name, in every mode, else undetermined
   const link = (text, surfaces) => mini([aSet("Inline link", [variant("Size=Small", [leaf("TEXT", "Label", Object.assign({ fontSize: 14 }, text))], { fills: paint(0, 0, 0).map((p) => Object.assign(p, { opacity: 0.04 })) })], { Size: { type: "VARIANT", variantOptions: ["Small"] } })],
-    { vars: { "V:tx": { name: "Text/Link", collection: "Semantic", key: "k", colours: { Light: rgb(0.1, 0.2, 0.6), Dark: rgb(0.6, 0.75, 1) } } }, file: { surfaces } });
-  const page = [{ name: "Background/Primary", colours: { Light: WHITE, Dark: BLACK } }];
+    { vars: { "V:tx": { name: "Text/Link", collection: "Semantic", key: "k", colours: byMode({ Light: rgb(0.1, 0.2, 0.6), Dark: rgb(0.6, 0.75, 1) }) } }, file: { surfaces } });
+  const page = [{ name: "Background/Primary", colours: byMode({ Light: WHITE, Dark: BLACK }) }];
   r = await go(link({ fills: paint(0.6, 0.6, 0.6) }, []));
   expect("with no page surface named, text on a translucent root is undetermined, said in settings, never a pass",
     [keyed(r, "Inline link", /^accessibility\|on-page\|/), (r.settings || []).filter((x) => /^pageSurfaces unset/.test(x) && /Inline link/.test(x)).length], [[], 1]);
@@ -1291,31 +1293,38 @@ expect("a layer that is the same in every variant still fires when some forget i
     g.root.children = x.pages.map((p) => ({ type: "PAGE", name: p.name, id: "p:" + p.name, children: p.sets, loadAsync: async () => {}, findAllWithCriteria: () => p.sets }));
     g.variables.getLocalVariablesAsync = async () => vs; g.variables.getVariableByIdAsync = async (id) => vs.find((v) => v.id === id) || null;
     g.variables.getVariableCollectionByIdAsync = async (id) => ({ id, name: "Coll " + id, key: id, defaultModeId: "m", modes: [{ modeId: "m", name: "Light" }, ...(dark ? [{ modeId: "d", name: "Dark" }] : [])] });
-    return ((await live(x, g)).settings || []).filter((s) => /^pageSurfaces: Bg/.test(s)); };
+    return ((await live(x, g)).settings || []).filter((s) => /^pageSurfaces: Bg|the page surface Bg/.test(s)); };
   expect("a page surface one variable holds is measured over, with nothing said", await surfacesOf(["V:1"]), []);
-  expect("…one with no colour in a mode says so, the others measured", await surfacesOf(["V:1"], { type: "VARIABLE_ALIAS", id: "V:gone" }), ["pageSurfaces: Bg/page has no colour this file can read in Dark, so nothing is measured over it there"]);
+  expect("…one with no colour in a mode says so, the others measured", await surfacesOf(["V:1"], { type: "VARIABLE_ALIAS", id: "V:gone" }), ["contrast is not measured where a colour is not known: the page surface Bg/page (Bg/page points to a variable this file cannot read)"]);
   expect("…one two collections hold is never the first's, and the note names both", await surfacesOf(["V:1", "V:2"]), ["pageSurfaces: Bg/page is in the collections Coll CV:1 and Coll CV:2, and the settings do not say which, so nothing is measured over it"]);
   // contrast through an alias into another collection, whose modes are its own and which a layer may pin
   { const g = (x) => ({ r: x, g: x, b: x, a: 1 }), to = (id) => ({ type: "VARIABLE_ALIAS", id });
-    const colls = { P: ["Value"], S: ["Compact", "Wide"], H: ["Light", "Dark"], Q: ["Soft", "Loud"] };
+    const colls = { P: ["Value"], S: ["Compact", "Wide"], H: ["Light", "Dark"], Q: ["Soft", "Loud"], U: ["light", "dark"], D: ["Dark", "Light"], V: ["Light", "Dark", "Contrast"] }, base = { D: "Light" }; let notes = [];
     const modes = (c) => colls[c].map((name) => ({ modeId: c + ":" + name, name }));
     const held = { part: ["P", { "P:Value": to("ink") }], sized: ["S", { "S:Compact": to("ink"), "S:Wide": to("ink") }], ink: ["H", { "H:Light": g(0.2), "H:Dark": g(0.9) }],
+      both: ["S", { "S:Compact": g(0.1), "S:Wide": to("half") }], half: ["H", { "H:Light": g(0.1), "H:Dark": g(0.9) }], lost: ["S", { "S:Compact": g(0.1), "S:Wide": to("gone") }], cased: ["U", { "U:light": g(0.1), "U:dark": g(0.9) }], paper: ["H", { "H:Light": g(0.95), "H:Dark": g(0.05) }], sheet: ["D", { "D:Light": g(0.95), "D:Dark": g(0.05) }], wide: ["V", { "V:Light": g(0.1), "V:Dark": g(0.9), "V:Contrast": g(0) }],
       far: ["P", { "P:Value": to("mid") }], mid: ["H", { "H:Light": g(0.2), "H:Dark": to("end") }], end: ["Q", { "Q:Soft": g(0.2), "Q:Loud": g(0.9) }] };
     const vs = Object.entries(held).map(([id, [c, valuesByMode]]) => ({ id, name: id, key: id, resolvedType: "COLOR", variableCollectionId: c, valuesByMode }));
-    const shown = async (id, pins) => { const x = fresh(); x.settings.tokens = { ...x.settings.tokens, nonTextContrast: 3 };
+    const shown = async (id, pins, ground) => { const x = fresh(); x.settings.tokens = { ...x.settings.tokens, nonTextContrast: 3 };
       const icon = leaf("VECTOR", "Glyph", { width: 16, height: 16, fills: paint(0.2, 0.2, 0.2), boundVariables: { fills: [to(id)] }, explicitVariableModes: pins || {} });
-      const v = leaf("COMPONENT", "Size=Small", { width: 40, height: 40, layoutMode: "HORIZONTAL", fills: paint(1, 1, 1), children: [icon, leaf("TEXT", "Label", { fills: paint(0, 0, 0), fontSize: 14 })] });
+      const v = leaf("COMPONENT", "Size=Small", { width: 40, height: 40, layoutMode: "HORIZONTAL", fills: paint(1, 1, 1), ...(ground && { boundVariables: { fills: [to(ground)] } }), children: [icon, leaf("TEXT", "Label", { fills: paint(0, 0, 0), fontSize: 14 })] });
       x.pages = [{ name: "❖ Mark", sets: [leaf("COMPONENT_SET", "Mark", { description: "A probe.", componentPropertyDefinitions: { Size: { type: "VARIANT", variantOptions: ["Small"] } }, children: [v] })] }];
       const f = figmaOf(x, async (k) => k); f.variables.getVariableByIdAsync = async (i) => vs.find((y) => y.id === i) || null;
-      f.variables.getVariableCollectionByIdAsync = async (i) => ({ id: i, name: i, key: i, defaultModeId: modes(i)[0].modeId, modes: modes(i) });
-      return keyed(await live(x, f), "Mark", /^accessibility\|non-text\|/).map((y) => (/ surface(?: in ([^,]+(?:, [A-Z]\w+)*))?, below/.exec(y) || [])[1] || "as pinned"); };
+      f.variables.getVariableCollectionByIdAsync = async (i) => ({ id: i, name: i, key: i, defaultModeId: base[i] ? i + ":" + base[i] : modes(i)[0].modeId, modes: modes(i) });
+      const out = await live(x, f); notes = out.settings || [];
+      return keyed(out, "Mark", /^accessibility\|non-text\|/).map((y) => (/ surface(?: in ([^,]+(?:, [A-Z]\w+)*))?, below/.exec(y) || [])[1] || "as pinned"); };
     expect("a colour of a one-mode collection is measured in the modes of the one it points into", await shown("part"), ["Dark"]);
     expect("…a layer that pins that one is measured in that mode alone: passing", await shown("part", { H: "H:Light" }), []);
     expect("…and failing", await shown("part", { H: "H:Dark" }), ["as pinned"]);
     expect("…a layer that pins only its own collection is still measured in the other's modes", await shown("sized", { S: "S:Wide" }), ["Dark"]);
     expect("…and both pinned, in neither's", [await shown("sized", { S: "S:Wide", H: "H:Light" }), await shown("sized", { S: "S:Wide", H: "H:Dark" })], [[], ["as pinned"]]);
     expect("…a collection met only in another's second mode is walked where a layer pins that mode", [await shown("far", { H: "H:Dark" }), await shown("far", { H: "H:Dark", Q: "Q:Soft" })], [["Loud"], []]);
-    expect("…and unpinned, that second mode shows its default: it passes", await shown("far"), []); }
+    expect("…and unpinned, in every combination of the two", await shown("far"), ["Dark and Loud"]);
+    expect("a colour that moves only in one collection's second mode is measured there in every mode of the other", await shown("both"), ["Wide and Dark"]);
+    expect("a mode whose colour cannot be read is said, and never judged by another's", [await shown("lost"), notes.some((x) => /^contrast is not measured where a colour is not known: Mark \/ Glyph \(lost points to a variable this file cannot read\)/.test(x))], [[], true]);
+    // (over a surface of its own theme, whose modes are spelt otherwise: the two move together)
+    expect("two collections of one theme move together, whatever case their modes are in", await shown("cased", null, "paper"), []);
+    expect("…and one without the mode stays in its default, not in the first it lists", await shown("wide", null, "sheet"), []); }
   // a large enabled library whose imports keep arriving, one every 10 ms, past the hold (here 50 ms) in all: slow, not hung
   const slow = (fx, figma) => new AsyncFunction("figma", "TARGETS", "SCALES", "TOKENS", "setTimeout", src)(
     figma, [], fx.settings.optionOrder, fx.settings.tokens, (f) => realTimeout(f, 50));

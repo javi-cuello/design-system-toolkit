@@ -25,7 +25,7 @@
 //               rules read.
 //   T           the TOKENS object; SCALES and TARGETS as the caller prepends
 //               them.
-//   resolveVar  async (id, pins) -> { name, collection, key, zero, colours } | null, `colours` read with `pins`' collections in the mode each gives (zero: every mode resolves to 0;
+//   resolveVar  async (id, pins) -> { name, collection, key, zero, colours } | null, `colours` a paint (below, { cols, at, more }) read with `pins`' collections in the mode each gives (zero: every mode resolves to 0;
 //               the contrast walk reads it only live, where a variant has findAll). Live, a cached read
 //               of the variable and its collection; headless, a map.
 //   file        { collections: [{ modes: [{ name }] }], variables, pages,
@@ -221,35 +221,45 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
       const bound=s.boundVariables?s.boundVariables.fills:s.fills.map(p=>p.boundVariables&&p.boundVariables.color);
       return {type:"TEXT",name:n.name,fills:s.fills,fontSize:def(s.fontSize,n.fontSize),fontWeight:def(s.fontWeight,n.fontWeight),boundVariables:bound&&bound.some(Boolean)?{fills:bound}:{}}; }); };
   const solid=n=>Array.isArray(n.fills)?n.fills.filter(f=>f.visible!==false&&f.type==="SOLID").pop()||null:null;
-  // ---- Colour in every mode, for the WCAG checks below (figma-standard rules 32, 39). A bound paint is its variable's
-  // colour in each mode, as resolveVar answers it (`colours`, aliases followed by mode NAME, scripts/probes.js
-  // FCA.resolveInMode's rule), with the variable's own alpha; a collection the layer or an ancestor pins is
-  // read in that mode, wherever an alias meets it. A raw
-  // paint, or a variable with no colours, is the colour on screen, keyed "". A map is { mode: {r,g,b,a} }.
+  // ---- Colour in every mode, for the WCAG checks below (figma-standard rules 32, 39). A paint is read, never stored:
+  // { cols, at, more }. `cols` ({ id: { modes, base } }) are the collections of several modes it is read through and no
+  // layer pins, `at(modes)` its { r, g, b, a } where each is in the mode given ({ id: mode name }), or { unread: why }, and
+  // `more` why some mode of it is not known at all. A bound paint is its variable's (resolveVar's `colours`), with the
+  // variable's own alpha; a raw one is the colour on screen, in no collection.
   const NONTEXT=typeof TOK.nonTextContrast==="number"?TOK.nonTextContrast:null;
   const STATED=new Set(Array.isArray(TOK.stated)?TOK.stated:[]);
-  const SURFACES=(file&&Array.isArray(file.surfaces)?file.surfaces:[]).filter(s=>s&&s.colours&&Object.keys(s.colours).length);
   const A11Y_UNDETERMINED=[];
-  const pick=(map,m)=>map[m]||map[""]||map[Object.keys(map)[0]];
-  const modesOf=(...maps)=>{ const s=new Set(); for(const x of maps) if(x) for(const k of Object.keys(x)) if(k) s.add(k); return s.size?[...s]:[""]; };
-  // a map with every colour's alpha times k: a layer's opacity, and its ancestors', over its paints
-  const fade=(map,k)=>map&&(k>=1?map:Object.fromEntries(Object.entries(map).map(([m,c])=>[m,Object.assign({},c,{a:def(c.a,1)*k})])));
+  const UNREAD=new Map(); // why a colour was not known, by the component it was first met in
+  const raw=c=>({cols:{},at:()=>c}), under=(a,b)=>({cols:Object.assign({},a.cols,b&&b.cols),more:a.more||(b&&b.more)});
+  // Every combination of modes a page can show `cols` in: each collection's modes with each other's, but for those that share
+  // two mode names or more (a theme's primitives and its semantics), which a page sets together, one without that name staying
+  // in its base. → [{ modes: { id: mode name }, on: [the name each group is in] }]
+  const same=x=>String(x).toLowerCase().replace(/[^\p{L}\p{N}]+/gu,"-");
+  const combosOf=cols=>{ let groups=[];
+    for(const [id,c] of Object.entries(cols)){ const mine={cols:[[id,c]],names:new Map(c.modes.map(m=>[same(m),m]))};
+      const joins=g=>g.cols.some(([,d])=>d.modes.filter(m=>mine.names.has(same(m))).length>1), met=groups.filter(joins);
+      groups=[...groups.filter(g=>!met.includes(g)),{cols:[...met.flatMap(g=>g.cols),...mine.cols],names:new Map([...met.flatMap(g=>[...g.names]),...mine.names])}]; }
+    return groups.reduce((all,g)=>all.flatMap(x=>[...g.names].map(([k,name])=>({on:[...x.on,name],
+      modes:Object.assign({},x.modes,Object.fromEntries(g.cols.map(([id,c])=>[id,c.modes.find(m=>same(m)===k)||c.base])))}))),[{on:[],modes:{}}]); };
+  // a paint with its alpha times k: a layer's opacity, and its ancestors', over it
+  const fade=(p,k)=>p&&(k>=1?p:Object.assign({},p,{at:m=>{ const c=p.at(m); return c.unread?c:Object.assign({},c,{a:def(c.a,1)*k}); }}));
   const over=(c,g)=>{ const a=def(c.a,1); return {r:c.r*a+g.r*(1-a),g:c.g*a+g.g*(1-a),b:c.b*a+g.b*(1-a)}; };
+  // (a page surface with no colour in some mode says so, and one with none in any is no surface)
+  const SURFACES=(file&&Array.isArray(file.surfaces)?file.surfaces:[]).filter(s=>{ const got=combosOf(s.colours.cols).map(x=>s.colours.at(x.modes)); for(const x of got) if(x.unread) UNREAD.set(x.unread,"the page surface "+s.name); return got.some(x=>!x.unread); });
   const paintModes=async(n,field,pins)=>{
     const ps=Array.isArray(n[field])?n[field]:[]; let i=-1;
     for(let j=ps.length-1;j>=0;j--) if(ps[j].visible!==false&&ps[j].type==="SOLID"&&ps[j].color){ i=j; break; }
     if(i<0) return null;
     const p=ps[i], bv=n.boundVariables&&n.boundVariables[field], al=bv&&[].concat(bv)[i];
     if(al&&al.id){ const t=await resolveVar(al.id,pins);
-      if(t&&t.colours){ const out={};
+      if(t&&t.colours){ const c=t.colours, got=combosOf(c.cols).map(x=>c.at(x.modes)), read=got.filter(x=>!x.unread);
         // the paint's own opacity on top of the variable's alpha; a paint whose opacity is only the variable's alpha
         // carried over (a stored snapshot writes it so) is not counted twice
-        const po=def(p.opacity,1), carried=Object.values(t.colours).some(c=>c&&Math.abs(def(c.a,1)-po)<0.01);
-        for(const [m,c] of Object.entries(t.colours)) if(c&&typeof c.r==="number") out[m]={r:c.r,g:c.g,b:c.b,a:def(c.a,1)*(carried?1:po)};
-        // (the pins are read already: where they leave one colour, the page's mode is not what it is seen in)
-        const all=Object.values(out); if(all.length&&Object.keys(pins||{}).length&&all.every(c=>JSON.stringify(c)===JSON.stringify(all[0]))) return {"":all[0]};
-        if(Object.keys(out).length) return out; } }
-    return {"":{r:p.color.r,g:p.color.g,b:p.color.b,a:def(p.opacity,1)}};
+        const po=def(p.opacity,1), k=read.some(x=>Math.abs(def(x.a,1)-po)<0.01)?1:po;
+        if(read.length) return fade(c,k);
+        // (none of it can be read: the colour Figma drew holds for the mode it was drawn in)
+        return Object.assign(raw({r:p.color.r,g:p.color.g,b:p.color.b,a:po}),{more:got[0].unread}); } }
+    return raw({r:p.color.r,g:p.color.g,b:p.color.b,a:def(p.opacity,1)});
   };
   const strokeWeightOf=n=>{ if(!(Array.isArray(n.strokes)&&n.strokes.some(p=>p.visible!==false&&p.type==="SOLID"))) return 0;
     const ws=[n.strokeWeight,n.strokeTopWeight,n.strokeRightWeight,n.strokeBottomWeight,n.strokeLeftWeight].filter(x=>typeof x==="number"); return ws.length?Math.max(...ws):0; };
@@ -257,7 +267,7 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
   // shadow's colour nor its size, so a shadow ring is measured live only)
   const ringOf=n=>{ const w=strokeWeightOf(n); if(w>0) return {width:w,stroke:true};
     const sh=(n.effects||[]).find(e=>e.visible!==false&&e.type==="DROP_SHADOW"&&e.spread>0&&e.color);
-    return sh?{width:sh.spread,colour:{"":{r:sh.color.r,g:sh.color.g,b:sh.color.b,a:def(sh.color.a,1)}}}:null; };
+    return sh?{width:sh.spread,colour:raw({r:sh.color.r,g:sh.color.g,b:sh.color.b,a:def(sh.color.a,1)})}:null; };
   const ringSig=n=>JSON.stringify([(n.strokes||[]).filter(p=>p.visible!==false),strokeWeightOf(n),(n.effects||[]).filter(e=>e.visible!==false&&e.type==="DROP_SHADOW"&&e.spread>0)]);
   const plain=x=>typeof x==="symbol"?"mixed":x;
   // Everything a person sees in a variant but its colours (colour alone, 1.4.1), and its colours
@@ -906,7 +916,7 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
         const hid=new Set();
         for(const h of (v.findAll?v.findAll(x=>x.opacity===0&&b(x,"opacity")):[])){ const t=await resolveVar(h.boundVariables.opacity.id); if(t&&t.zero) hid.add(h); }
         const myRings=rings.get(v)||new Map();
-        // what each layer is judged as, and against which surface: `bg` a {mode: colour} map, or null where nothing
+        // what each layer is judged as, and against which surface: `bg` a paint, or null where nothing
         // opaque lies under it inside the component
         const subjects=[];
         // `op` is the opacity of the layer and every ancestor, multiplied; `outer` the surface outside the parent
@@ -928,23 +938,28 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
           const own=await paintModes(n,"fills",pn);
           if(formKind&&interactive&&!ring&&strokeWeightOf(n)>0&&BOX.has(n.type)){ const s=fade(await paintModes(n,"strokes",pn),op); if(s) into.push({kind:"border",at,n,name:n.name,fg:[s],fill:own,op,bg}); }
           let surf=bg;
-          if(own){ const out={}; let ok=true;
-            for(const m of modesOf(own,bg)){ const f=pick(own,m), a=f.a*op; if(a>=1){ out[m]={r:f.r,g:f.g,b:f.b}; continue; }
-              const g=bg&&pick(bg,m); if(!g){ ok=false; break; } out[m]=over(Object.assign({},f,{a}),g); }
-            surf=ok?out:null; }
+          // (its own fill over what lies under it; see-through in some mode, with nothing under it, it is no surface)
+          if(own){ const seen=fade(own,op), whole=x=>x.unread||def(x.a,1)>=1;
+            surf=bg||combosOf(seen.cols).every(x=>whole(seen.at(x.modes)))?Object.assign(under(seen,bg),{at:m=>{ const f=seen.at(m); if(whole(f)) return f; const g=bg.at(m); return g.unread?g:over(f,g); }}):null; }
           for(const c of n.children||[]) await walkA(c,path+"/"+c.name,surf,pn,into,op,bg,n);
         };
         await walkA(v,"",null,{},subjects);
         // a subject is measured where its surface is known; where it is not, over each page surface the settings name
         const judge=(s,bg)=>{ const need=s.kind==="text"?(s.large?TOK.largeTextContrast:TOK.textContrast):NONTEXT; if(!need) return null;
-          let worst=null;
-          for(const m of modesOf(...s.fg,bg,s.fill||null)){ const g=pick(bg,m);
+          const all=[...s.fg,bg,...(s.fill?[s.fill]:[])], seen=new Map(); let worst=null;
+          const unread=why=>{ if(why&&!UNREAD.has(why)) UNREAD.set(why,set.name+" / "+s.name); };
+          for(const p of all) unread(p.more);
+          for(const {modes,on} of combosOf(all.reduce((u,p)=>under(p,u),raw()).cols)){ const [g,...cs]=[bg,...s.fg].map(p=>p.at(modes)), f=s.kind==="border"&&s.fill?s.fill.at(modes):null;
+            const lost=[g,...cs,...(f?[f]:[])].find(c=>c.unread); if(lost){ unread(lost.unread); continue; }
             // a shape is seen by whichever of its paints stands out (an outlined radio by its stroke, a filled icon by its fill)
-            let got=Math.max(...s.fg.map(f=>{ const c=pick(f,m); return contrastRatio(over(c,g),g); }));
+            let got=Math.max(...cs.map(c=>contrastRatio(over(c,g),g)));
             // a border shows the control's edge where the fill does that already
-            if(s.kind==="border"&&s.fill){ const f=pick(s.fill,m); got=Math.max(got,contrastRatio(over(Object.assign({},f,{a:f.a*s.op}),g),g)); }
-            if(got<need&&(!worst||got<worst.got)) worst={got,m}; }
-          return worst&&{got:worst.got,mode:worst.m,need}; };
+            if(f) got=Math.max(got,contrastRatio(over(Object.assign({},f,{a:def(f.a,1)*s.op}),g),g));
+            seen.set(JSON.stringify(on),got); if(got<need&&(!worst||got<worst.got)) worst={got,on}; }
+          if(!worst) return null;
+          // the modes it fails in: those that, changed alone, would change what is seen
+          const moves=(_,i)=>[...seen].some(([k,got])=>{ const on=JSON.parse(k); return got!==worst.got&&on[i]!==worst.on[i]&&on.every((x,j)=>j===i||x===worst.on[j]); });
+          return {got:worst.got,mode:worst.on.filter(moves).join(" and "),need}; };
         const late=subjects.filter(s=>!s.bg);
         for(const s of subjects.filter(s=>s.bg&&s.kind!=="text")){ const w=judge(s,s.bg); if(!w) continue;
           const bag=s.kind==="ring"?ringLow:nonText; const e=(bag[s.at]=bag[s.at]||{name:s.name,kind:s.kind,need:w.need,min:w.got,modes:new Set(),variants:[],on:{v,n:s.n}}); e.min=Math.min(e.min,w.got); if(w.mode) e.modes.add(w.mode); e.variants.push(v.name); }
@@ -1541,11 +1556,12 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
     scoped={scope:walked.length+" of "+(walked.length+skipped)+" components on the pages read: "+walked.join(", "), ...walk}; measures=null; }
   // contrast over the page, where a component draws no surface of its own and the settings name none: undetermined, never a pass
   const named=Array.isArray(TOK.pageSurfaces)?TOK.pageSurfaces:[], unfound=named.filter(x=>!SURFACES.some(s=>s.name===x));
+  if(UNREAD.size) settingsNotes.push("contrast is not measured where a colour is not known: "+[...UNREAD].slice(0,3).map(([why,at])=>at+" ("+why+")").join("; ")+(UNREAD.size>3?"; and "+(UNREAD.size-3)+" more":""));
   const shared=new Map((file&&Array.isArray(file.surfacesShared)?file.surfacesShared:[]).map(s=>[s.name,s.collections]));
   for(const x of unfound) settingsNotes.push("pageSurfaces: "+x+(shared.has(x)?" is in the collections "+shared.get(x).join(" and ")+", and the settings do not say which":" is no colour variable this file can read")+", so nothing is measured over it");
   if(!Object.keys(KB).length) settingsNotes.push("KBLOCKS not given: the knowledge base's component pages did not reach the scan, so form-control borders and the Accessibility section were not checked");
   if(A11Y_UNDETERMINED.length) settingsNotes.push((named.length?"pageSurfaces not found":"pageSurfaces unset")+": "+A11Y_UNDETERMINED.reduce((a,x)=>a+x.layers,0)+" layers in "+A11Y_UNDETERMINED.length+" component"+(A11Y_UNDETERMINED.length===1?"":"s")+" draw on no surface of their own, so their contrast over the page is undetermined (e.g. "+A11Y_UNDETERMINED.slice(0,3).map(x=>x.set).join(", ")+")");
-  return {audited:out, measures:measures, ...(scoped?{scopeMeasures:scoped}:{}), ran:ran, ...(settingsNotes.length?{settings:settingsNotes}:{}), at:new Date().toISOString()};
+  return {audited:out, measures:measures, ...(scoped?{scopeMeasures:scoped}:{}), ran:ran, ...(settingsNotes.length?{settings:settingsNotes}:{}), ...(UNREAD.size?{unread:[...UNREAD].map(([why,at])=>({at,why}))}:{}), at:new Date().toISOString()};
 }
 if (typeof figma === "undefined") return checkFacts;
 
@@ -1554,21 +1570,31 @@ const idc={};
 async function tn(id,depth=0){if(idc[id])return idc[id];const v=await figma.variables.getVariableByIdAsync(id);const c=v?await figma.variables.getVariableCollectionByIdAsync(v.variableCollectionId):null;if(!v)return idc[id]=null;
   // zero: every mode resolves to 0, an alias only when every mode of its target does (any mode may be active), so a layer bound to it never shows
   let zero=true;for(const x of Object.values(v.valuesByMode)){const z=x&&x.type==="VARIABLE_ALIAS"?(depth<4&&(await tn(x.id,depth+1))?.zero===true):x===0;if(!z){zero=false;break;}}
-  // a colour variable's value in each mode of its collection, by mode name (colourOf, below, follows aliases by name)
-  const colours=v.resolvedType==="COLOR"&&c?await coloursIn(v,c):null;
+  // a colour variable as checkFacts reads one, in every mode of every collection it is read through
+  const colours=v.resolvedType==="COLOR"&&c?await coloursOf(id):null;
   return idc[id]={name:v.name,collection:c&&c.name,key:c&&c.key,zero,collectionId:c&&c.id,modeNames:c?Object.fromEntries(c.modes.map(m=>[m.modeId,m.name])):null,colours};}
-// a colour variable in each mode of its collection and of each it is read through that moves it, by mode name; `pins`
-// ({ collection id: mode id }): the collections a layer sets, each in that mode whatever the page's
-async function coloursIn(v,c,pins){ const out={}, seen=new Map(), at=async m=>colourOf(v,m,0,pins,seen).catch(()=>null), sig=x=>JSON.stringify(x&&[x.r,x.g,x.b,x.a]);
-  for(const m of c.modes){ const x=await at(m.name); if(x) out[m.name]=x; }
-  for(const far of seen.values()){ if(far.id===c.id||(pins&&pins[far.id])) continue; const got=[]; // (one met on the way is walked too)
-    for(const m of far.modes) got.push([m.name,await at(m.name)]);
-    if(new Set(got.map(([,x])=>sig(x))).size>1) for(const [m,x] of got) if(x&&!out[m]) out[m]=x; }
-  return out; }
+// A colour variable as checkFacts' paint ({ cols, at }): each collection met on the way through its aliases, but those `pins`
+// ({ collection id: mode id }) sets, which a layer or an ancestor holds in that mode whatever the page's.
+const vars=new Map();
+const loaded=id=>{ if(!vars.has(id)) vars.set(id,(async()=>{ const v=await figma.variables.getVariableByIdAsync(id).catch(()=>null), c=v&&await figma.variables.getVariableCollectionByIdAsync(v.variableCollectionId).catch(()=>null);
+  return c?{v,c}:null; })()); return vars.get(id); };
+async function coloursOf(id,pins={}){ const met=new Map(), cols={};
+  const base=c=>c.modes.find(m=>m.modeId===c.defaultModeId)||c.modes[0], held=c=>c.modes.find(m=>m.modeId===pins[c.id]);
+  const walk=async x=>{ if(met.has(x)) return; const it=await loaded(x); met.set(x,it); if(!it) return;
+    const pin=held(it.c); if(!pin&&it.c.modes.length>1) cols[it.c.id]={modes:it.c.modes.map(m=>m.name),base:base(it.c).name};
+    for(const m of pin?[pin]:it.c.modes){ const t=it.v.valuesByMode[m.modeId]; if(t&&t.type==="VARIABLE_ALIAS") await walk(t.id); } };
+  await walk(id);
+  const name=(met.get(id)||{v:{name:id}}).v.name;
+  return {cols,at:modes=>{ const via=new Set(); let x=id;
+    for(;;){ const it=met.get(x); if(!it) return {unread:name+" points to a variable this file cannot read"};
+      if(via.has(x)) return {unread:name+" aliases itself"}; via.add(x);
+      const m=held(it.c)||it.c.modes.find(y=>y.name===modes[it.c.id])||base(it.c), t=it.v.valuesByMode[m.modeId];
+      if(t&&t.type==="VARIABLE_ALIAS"){ x=t.id; continue; }
+      return t&&typeof t.r==="number"?t:{unread:name+" has no colour in "+it.c.name+"'s "+m.name}; } }}; }
 // what a layer's bound variable is: tn's, its colours read with the modes the layer and its ancestors set
 const pinned=new Map();
 async function resolveVar(id,pins){ const t=await tn(id); if(!t||!t.colours||!pins||!Object.keys(pins).length) return t;
-  const key=id+JSON.stringify(pins); if(!pinned.has(key)){ const v=await figma.variables.getVariableByIdAsync(id), c=await figma.variables.getVariableCollectionByIdAsync(v.variableCollectionId); pinned.set(key,Object.assign({},t,{colours:await coloursIn(v,c,pins)})); }
+  const key=id+JSON.stringify(pins); if(!pinned.has(key)) pinned.set(key,Object.assign({},t,{colours:await coloursOf(id,pins)}));
   return pinned.get(key); }
 const pages=[];
 for(const p of figma.root.children){
@@ -1577,15 +1603,9 @@ for(const p of figma.root.children){
     .filter(n=>!(n.type==="COMPONENT"&&n.parent&&n.parent.type==="COMPONENT_SET"))});
 }
 const colls=await figma.variables.getLocalVariableCollectionsAsync();
-// Each local colour variable's value in its collection's default mode, aliases followed
+// Each local colour variable's value in its default mode, and that of each collection it is read through
 // (by mode name, then the target's default), for the raw-colour suggestion.
 const collById=Object.fromEntries(colls.map(c=>[c.id,c]));
-async function colourOf(v,modeName,hops=0,pins=null,seen=null){ const c=collById[v.variableCollectionId]||await figma.variables.getVariableCollectionByIdAsync(v.variableCollectionId).catch(()=>null); if(!c) return null;
-  if(seen) seen.set(c.id,c);
-  const mode=(pins&&pins[c.id]&&c.modes.find(m=>m.modeId===pins[c.id]))||(modeName&&c.modes.find(m=>m.name===modeName))||c.modes.find(m=>m.modeId===c.defaultModeId)||c.modes[0];
-  const x=v.valuesByMode[mode.modeId];
-  if(x&&x.type==="VARIABLE_ALIAS"){ if(hops>=6) return null; const t=await figma.variables.getVariableByIdAsync(x.id).catch(()=>null); return t?colourOf(t,modeName||mode.name,hops+1,pins,seen):null; }
-  return x&&typeof x.r==="number"?x:null; }
 // The palette: the file's own colour variables, and every colour variable its components already bind. A file whose
 // variables all come from a linked library has no local ones (the workshop's example library, 2026-11-20), yet the
 // variables its components use are readable by id, so the advice can still name one.
@@ -1637,9 +1657,9 @@ try{ if(anyRaw&&SEM.length&&figma.teamLibrary){
     fromLibrary.push(...got.filter(x=>x&&x!==STALL)); } } }
 catch(e){ /* no access to the library: the components' own variables stand in */ }
 const seen=new Set();
-const colours=(await Promise.all([...fromLibrary,...localColour,...used].filter(v=>!seen.has(v.id)&&seen.add(v.id)).map(async v=>{ const x=await colourOf(v).catch(()=>null);
+const colours=(await Promise.all([...fromLibrary,...localColour,...used].filter(v=>!seen.has(v.id)&&seen.add(v.id)).map(async v=>{ const x=(await coloursOf(v.id)).at({});
   const c=collById[v.variableCollectionId]||await figma.variables.getVariableCollectionByIdAsync(v.variableCollectionId).catch(()=>null);
-  return x?{name:v.name,collection:c&&c.name,r:x.r,g:x.g,b:x.b,a:x.a===undefined?1:x.a}:null; }))).filter(Boolean);
+  return !x.unread?{name:v.name,collection:c&&c.name,r:x.r,g:x.g,b:x.b,a:x.a===undefined?1:x.a}:null; }))).filter(Boolean);
 // The page surfaces the settings name (pageSurfaces), each in every mode, for a component that draws no surface of its own
 const surfaceVars=[...fromLibrary,...localColour,...used];
 const surfaces=[], surfacesShared=[];
@@ -1648,9 +1668,7 @@ for(const nm of (typeof TOKENS!=="undefined"&&TOKENS&&Array.isArray(TOKENS.pageS
   const held=[...new Map(surfaceVars.filter(x=>x.name===nm).map(x=>[x.id,x])).values()], v=held[0]; if(!v) continue;
   if(held.length>1){ surfacesShared.push({name:nm,collections:await Promise.all(held.map(async x=>((await tn(x.id).catch(()=>null))||{}).collection||x.variableCollectionId))}); continue; }
   const t=await tn(v.id).catch(()=>null);
-  if(t&&t.colours&&Object.keys(t.colours).length){ surfaces.push({name:nm,colours:t.colours});
-    const unread=Object.values(t.modeNames).filter(m=>!t.colours[m]);
-    if(unread.length) stalled.push("pageSurfaces: "+nm+" has no colour this file can read in "+unread.join(" and ")+", so nothing is measured over it there"); } }
+  if(t&&t.colours) surfaces.push({name:nm,colours:t.colours}); }
 const file={
   colours, surfaces, surfacesShared, kb:typeof KBLOCKS!=="undefined"?KBLOCKS:null,
   collections:colls.map(c=>({modes:c.modes.map(m=>({name:m.name}))})),

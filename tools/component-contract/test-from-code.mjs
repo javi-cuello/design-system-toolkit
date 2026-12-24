@@ -1551,7 +1551,7 @@ ok('a percentage radius is of the box, not pixels: 50% on a 120px avatar is a fu
     Part: { id: 'C:Part', modes: ['Value'], defaultMode: 'Value', values: { Value: { label: '#111111', far: '#222222' } }, alias: { Value: { label: 'ink', far: 'gone' } }, aliasTo: { Value: { label: led, far: { ...led, collection: 'Brand', collectionId: 'C:Brand' } } } } } }, 'dark');
   const row = (n) => t.find((r) => r[0] === n);
   ok('a token that aliases another collection\'s has the value it leads to at the mode asked, every mode\'s beside it, and none where that is not known',
-    row('label')[1] === '#eeeeee' && JSON.stringify(row('label')[4]) === '["#111111","#eeeeee","#111111"]' && row('far')[1] === undefined && designTokenFor('text', '#111111', t).value === '#111111' && !designTokenFor('text', '#111111', t).token, JSON.stringify([row('label'), row('far')])); }
+    row('label')[1] === '#eeeeee' && JSON.stringify(row('label')[4]) === '["#111111","#eeeeee"]' && row('far')[1] === undefined && designTokenFor('text', '#111111', t).value === '#111111' && !designTokenFor('text', '#111111', t).token, JSON.stringify([row('label'), row('far')])); }
 // 2026-12-14 (no guesses, F36): a root font size the page does not give is never taken as 16: no rem is read, and it is said
 { const src = sourceOf('from-code.mjs');
   ok('the root font size is read from the page, never defaulted: none readable, no rem length is read and the reading says so',

@@ -1,6 +1,6 @@
 {
   "name": "lucide-icon-importer",
-  "version": "1.15.5",
+  "version": "1.15.6",
   "private": true,
   "devDependencies": {
     "@figma/plugin-typings": "1.142.0"

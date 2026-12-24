@@ -68,6 +68,9 @@ function step(snapshot, collection, at, name) {
   return home ? { home, to } : { away: (entry.aliasTo[at] || {})[name] || {}, to, why, value: vals[name] };
 }
 const isMode = (at) => (m) => String(m || '').toLowerCase() === at.toLowerCase();
+/* Whether the value stored for an alias to a variable not held here (step's `away`) is the only one: each collection it is read through
+   has one mode, or is kept (`on`) in the one it was read at. */
+const settled = ({ away: { modes, collection, further } }, at, on) => !!further && [...(modes === 1 ? [] : [collection]), ...further].every((c) => c && isMode(at)(on[c]));
 const RETAKE = ', nor says where it leads from there (plugin 0.155.0 does: take the snapshot again)';
 
 /** `{ value }`, or `{ unread: why }`: a name no collection holds, or one the snapshot does not settle (`among`,
@@ -154,9 +157,7 @@ function readings(snapshot, collection, name, mode, met = [], via = []) {
       continue;
     }
     // (not held: the value stored is the one only where each collection it is read through has one mode, or is kept in this one)
-    const { modes, collection: led, further } = one.away, crossed = [...(modes === 1 ? [] : [led]), ...(further || [])];
-    const known = further && crossed.every((c) => c && isMode(at)(on[c]));
-    out.push({ met: now, value: one.value, ...(!known && { unread: `${name}, which aliases ${one.to}, ${one.why}: its other modes are not known` }) });
+    out.push({ met: now, value: one.value, ...(!settled(one, at, on) && { unread: `${name}, which aliases ${one.to}, ${one.why}: its other modes are not known` }) });
   }
   return out;
 }
@@ -167,19 +168,25 @@ function everyValue(snapshot, collection, name, mode) {
   return { values: [...new Set(all.filter((r) => 'value' in r).map((r) => r.value))], unread: (all.find((r) => r.unread) || {}).unread || null };
 }
 
-/** `name` of `collection` by mode, its own and any other collection's that moves the value, each read as a page in that mode
- *  reads it: `{ values: { mode: value }, unread: { mode: why } }`. `held` ({ collection: mode }): collections a layer sets, each
- *  in that mode whatever the page's. */
-function valuesByMode(snapshot, collection, name, held = {}) {
-  const all = (snapshot && snapshot.collections) || {}, entry = all[collection] || {}, own = entry.modes || Object.keys(entry.values || {});
-  const led = own.some((m) => pointed(entry, m, name)), values = {}, unread = {};
-  for (const c of led ? new Set([entry, ...Object.values(all)]) : [entry]) {
-    const read = (c === entry ? own : c.modes || []).map((m) => [m, led ? readToken(snapshot, name, Object.keys(held).length ? { default: m, ...held } : m, collection) : valueAt(snapshot, collection, held[collection] ?? m, name)]);
-    if (c !== entry && same(read.map(([, r]) => (r.unread ? null : [r.value])))) continue;
-    for (const [m, r] of read) if (r.unread) unread[m] = r.unread; else values[m] = r.value;
-  }
-  // (two collections with a mode of one name: read in that mode by both, the same answer)
-  return { values, unread };
+/** The collections of several modes `name` of `collection` is read through, in any mode of each: `{ through, unread }`, `unread` why
+ *  some mode of it is not known, or null. `held` ({ collection: mode }): those a layer sets, read in that mode alone and left out. A
+ *  caller gives readToken a mode for each of `through`, and so reads it in any combination of them. */
+function reachOf(snapshot, collection, name, held = {}) {
+  const all = (snapshot && snapshot.collections) || {}, met = new Set(), through = new Set();
+  let unread = null;
+  const walk = (c, n) => {
+    const key = JSON.stringify([c, n]), entry = all[c] || {}, modes = entry.modes || Object.keys(entry.values || {}), pin = held[c] === undefined ? undefined : modeOf(entry, held[c]);
+    if (met.has(key)) return;
+    met.add(key);
+    if (pin === undefined && modes.length > 1) through.add(c);
+    for (const at of pin === undefined ? modes : [pin]) {
+      const one = step(snapshot, c, at, n);
+      if (one.home) walk(one.home, one.to);
+      else if (one.away && !settled(one, at, held)) unread ||= `${name}, which aliases ${one.to}, ${one.why}: its other modes are not known`;
+    }
+  };
+  walk(collection, name);
+  return { through: [...through], unread };
 }
 
 /** What a walk of every value of a snapshot could not read, as one line for a tool that goes on without them, or null: how
@@ -218,4 +225,4 @@ function homesOf(...contracts) {
   return (name) => (homes.get(name) ? [...homes.get(name)] : undefined);
 }
 
-module.exports = { valueOf, readToken, valueAt, withAxes, baseMode, readings, everyValue, valuesByMode, unreadNote, homesOf };
+module.exports = { valueOf, readToken, valueAt, withAxes, baseMode, readings, everyValue, reachOf, unreadNote, homesOf };

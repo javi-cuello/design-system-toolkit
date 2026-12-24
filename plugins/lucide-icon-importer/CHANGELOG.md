@@ -1,5 +1,9 @@
 # Changelog — lucide-icon-importer
 
+## [1.15.6] - 2026-12-24
+### Fixed
+- A colour's swatch shows its default mode, where it showed the first mode the collection lists
+
 ## [1.15.5] - 2026-12-23
 ### Fixed
 - **Opening the plugin, or Update icon, no longer edits the file by itself.** The Tools entry was rewritten at every start; it is written once, with the first icon added.
