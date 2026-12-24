@@ -131,23 +131,30 @@ export function readScript(source, file = 'x.tsx') {
     // code that asks first whether the element is in the page (or Lit's `hasUpdated`), and what follows an `await`, is not the constructor's
     const LIVE = ['isConnected', 'hasUpdated'];
     const asks = (n) => all.some((x) => within(x, n) && (LIVE.includes(member(x)?.name) || (x.type === 'Identifier' && (LIVE.includes(x.name) || LIVE.includes(member(value(x))?.name)))));
-    // which answer of a question means the element is in the page: its yes, its no, or, asked in a way not read here, either
-    const live = (n) => {
-      const v = value(n);
-      if (v?.type === 'UnaryExpression' && v.operator === '!') { const q = live(v.argument); return { yes: q.no, no: q.yes }; }
-      if (v?.type === 'LogicalExpression' && v.operator !== '??') { const a = live(v.left), b = live(v.right), and = v.operator === '&&'; return { yes: and ? a.yes || b.yes : a.yes && b.yes, no: and ? a.no && b.no : a.no || b.no }; }
+    /* What follows a piece of code, still while the element is made: it goes 'on'; a loop or a switch is left ('skip'); it is
+       'late', past an `await` or with the element in the page; or nothing does ('left'). Several ways end as the first that can. */
+    const ends = (all) => ['on', 'skip', 'late'].find((e) => all.includes(e)) || 'left';
+    const unskip = (end) => (end === 'skip' ? 'on' : end);
+    const inTurn = (nodes, see) => { for (const n of nodes) { const end = n ? walk(n, see) : 'on'; if (end !== 'on') return end; } return 'on'; };
+    // a branch: its code is read only for an answer given while the element is made
+    const ways = (q, see, yes, no) => (q.unread && q.yes !== 'on' && q.no !== 'on' ? 'on' : ends([q.yes === 'on' ? inTurn([yes], see) : q.yes, q.no === 'on' ? inTurn([no], see) : q.no]));
+    /* What follows each answer of a question, its own words read on the way. One that asks for the element in a way not read here
+       (`unread`) says nothing of either answer, so neither is judged. */
+    const ask = (n, see, seen = new Set()) => {
+      const v = value(n), named = v !== unwrap(n), sub = (x) => ask(x, named ? { hits: [], uses: [] } : see, seen), turned = (q) => ({ ...q, yes: q.no, no: q.yes });
+      if (seen.has(v)) return { yes: 'on', no: 'on' };
+      seen.add(v);
+      if (v?.type === 'UnaryExpression' && v.operator === '!') return turned(sub(v.argument));
+      if (v?.type === 'LogicalExpression' && v.operator !== '??') {
+        const and = v.operator === '&&', l = sub(v.left), goes = and ? l.yes : l.no, r = goes === 'on' ? sub(v.right) : { yes: goes, no: goes }, unread = l.unread || r.unread;
+        return and ? { yes: r.yes, no: ends([l.no, r.no]), unread } : { yes: ends([l.yes, r.yes]), no: r.no, unread };
+      }
       const same = v?.type === 'BinaryExpression' && /^[!=]==?$/.test(v.operator) && [[v.left, v.right], [v.right, v.left]].find(([, b]) => b.type === 'BooleanLiteral');
-      if (same) { const q = live(same[0]); return same[1].value === v.operator.startsWith('=') ? q : { yes: q.no, no: q.yes }; }
-      if (isCall(v) && calleeName(v) === 'Boolean' && v.arguments.length === 1) return live(v.arguments[0]);
-      const asked = asks(n);
-      return { yes: asked, no: asked && !(member(v) || v?.type === 'Identifier') };
-    };
-    // the ways through a branch, [code or none, in the page there]: each read from the same point. What follows is judged
-    // from the ways that reach it with the element not in the page: past an `await` only when each has one, not at all when none is left
-    const ways = (n, see, ...all) => {
-      const from = see.end, unread = all.every(([, there]) => there), on = [];
-      for (const [w, there] of all) { if (there) continue; see.end = from; if (w) walk(w, see); if (!w || !leaves(w)) on.push(see.end); }
-      see.end = unread ? from : on.length ? Math.max(...on) : Math.min(from, n.end);
+      if (same) { const q = sub(same[0]); return same[1].value === v.operator.startsWith('=') ? q : turned(q); }
+      if (isCall(v) && calleeName(v) === 'Boolean' && v.arguments.length === 1) return sub(v.arguments[0]);
+      const end = named ? 'on' : walk(n, see);
+      if (end !== 'on' || !asks(n)) return { yes: end, no: end };
+      return member(v) || v?.type === 'Identifier' ? { yes: 'late', no: 'on' } : { yes: 'late', no: 'late', unread: true };
     };
     // an operation runs once its own words are known: one given an `await` is late
     const waits = (n) => n && (n.type === 'AwaitExpression' || (!FUNCTIONS.has(n.type) && kids(n).some(waits)));
@@ -156,24 +163,42 @@ export function readScript(source, file = 'x.tsx') {
       if (isCall(p) && p.callee === x && p.arguments.some(waits)) return true;
       if (!(p.object === x || p.callee === x || p.expression === x)) return false;
     } return false; };
-    const leaves = (n) => /^(?:Return|Throw)Statement$/.test(n.type) || (n.type === 'BlockStatement' && n.body.length > 0 && leaves(n.body.at(-1)));
+    const LOOPS = new Set(['ForStatement', 'ForInStatement', 'ForOfStatement', 'WhileStatement', 'DoWhileStatement']);
+    const LEAVES = { ReturnStatement: 'left', ThrowStatement: 'left', BreakStatement: 'skip', ContinueStatement: 'skip', AwaitExpression: 'late' };
     const walk = (n, see) => {
-      if (n.start >= see.end || isClass(n) || (FUNCTIONS.has(n.type) && !now(n))) return;
-      if (n.type === 'IfStatement' || n.type === 'ConditionalExpression') { const q = live(n.test); walk(n.test, see); ways(n, see, [n.consequent, q.yes], [n.alternate, q.no]); return; }
-      if (n.type === 'LogicalExpression') { const q = live(n.left), and = n.operator === '&&', or = n.operator === '||'; walk(n.left, see); ways(n, see, [n.right, and ? q.yes : or && q.no], [null, and ? q.no : or && q.yes]); return; }
+      if (isClass(n) || (FUNCTIONS.has(n.type) && !now(n))) return 'on';
+      if (FUNCTIONS.has(n.type)) { inTurn(kids(n), see); return 'on'; } // (run on the spot, it leaves no one but itself)
+      if (n.type === 'IfStatement' || n.type === 'ConditionalExpression') return ways(ask(n.test, see), see, n.consequent, n.alternate);
+      if (n.type === 'LogicalExpression' && n.operator !== '??') return ways(ask(n, see), see);
+      if (n.type === 'LogicalExpression') { const end = walk(n.left, see); return end === 'on' ? ends([walk(n.right, see), 'on']) : end; }
+      if (LOOPS.has(n.type)) {
+        const end = inTurn(kids(n).filter((k) => k !== n.body && k !== n.test), see); if (end !== 'on') return end;
+        const q = n.test ? ask(n.test, see) : { yes: 'on', no: 'on' }, body = n.await ? 'late' : q.yes === 'on' ? walk(n.body, see) : 'left';
+        return body === 'late' ? body : ends([unskip(body), q.unread ? 'on' : q.no]); // (a body that waits is taken as run: a miss where it runs no time)
+      }
+      if (n.type === 'SwitchStatement') {
+        const end = walk(n.discriminant, see); if (end !== 'on') return end;
+        const cases = n.cases.map((c) => inTurn([c.test, ...c.consequent], see));
+        for (let i = cases.length - 2; i >= 0; i--) if (cases[i] === 'on') cases[i] = cases[i + 1]; // (it falls into the next)
+        return unskip(ends(n.cases.some((c) => !c.test) ? cases : [...cases, 'on']));
+      }
+      if (n.type === 'TryStatement') {
+        const tried = walk(n.block, see); if (tried === 'late') return tried;
+        const end = n.handler ? ends([tried, walk(n.handler, see)]) : tried, last = inTurn([n.finalizer], see);
+        return last === 'on' ? end : last;
+      }
       const m = member(n), mine = m?.name && isThis(m.of) && !hit(m.name) && !late(n) && runs(n, m.name);
       if (m?.name && isThis(m.of) && hit(m.name) && !late(n)) see.hits.push(n.property);
       if (mine) see.uses.push([n.property, mine]);
       if (n.type === 'VariableDeclarator' && n.id.type === 'ObjectPattern' && isThis(n.init)) see.hits.push(...n.id.properties.filter((p) => p.key && hit(nameOf(p.key, p.computed))));
-      if (n.type === 'ForOfStatement' && n.await) { walk(n.right, see); see.end = Math.min(see.end, n.body.start); return; }
-      for (const k of kids(n)) walk(k, see);
-      if (n.type === 'AwaitExpression') see.end = Math.min(see.end, n.end);
+      const end = inTurn(kids(n), see);
+      return end !== 'on' ? (n.type === 'LabeledStatement' ? unskip(end) : end) : LEAVES[n.type] || 'on';
     };
-    const looked = new Map(), look = (f) => { if (!looked.has(f)) { const see = { hits: [], uses: [], end: Infinity }; looked.set(f, see); for (const k of kids(f)) walk(k, see); } return looked.get(f); };
+    const looked = new Map(), look = (f) => { if (!looked.has(f)) { const see = { hits: [], uses: [] }; looked.set(f, see); inTurn(kids(f), see); } return looked.get(f); };
     const reached = (f) => { const seen = new Set([f]); for (const g of seen) { if (look(g).hits.length) return true; for (const [, to] of look(g).uses) seen.add(to); } return false; };
-    const first = { hits: [], uses: [], end: Infinity };
+    const first = { hits: [], uses: [] };
     for (const m of c.body.body) {
-      if (m.type === 'ClassMethod' && m.kind === 'constructor') { for (const x of m.params) walk(x, first); walk(m.body, first); first.end = Infinity; }
+      if (m.type === 'ClassMethod' && m.kind === 'constructor') inTurn([...m.params, m.body], first);
       if (/^Class(?:Private|Accessor)?Property$/.test(m.type) && !m.static && m.value) walk(m.value, first);
     }
     return [...first.hits, ...first.uses.filter(([, f]) => reached(f)).map(([n]) => n)];
