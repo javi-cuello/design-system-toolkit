@@ -322,6 +322,9 @@ async function stepAgain(dir, line) {
   } finally { fs.rmSync(st, { recursive: true, force: true }); }
 }
 // (a frozen copy's path is another at every land, and no part of the name)
+/* The checks the closing summary of a bin/check run names, in the words it prints: one name for a check, whichever run
+   turned a land red (work-metrics.mjs counts by it). The last summary: a step's detail may quote another's. */
+export const summaryNames = (out) => { const l = String(out || '').split('\n'), at = l.findLastIndex((x) => /^== \d+ FAILED/.test(x)); return at < 0 ? [] : l.slice(at + 1).filter((x) => /^ {2}- /.test(x)).map((x) => x.slice(4)); };
 const stepName = (line) => line.split('\t').slice(1).filter((f) => !/\/(?:frozen|run)-\d+-/.test(f)).join(' ') || line.split('\t')[0];
 /* A step's re-run output as a land says it: its last 30 lines, indented, never none (a red always prints its reason). */
 export const againTail = (out) => (String(out || '').trimEnd().split('\n').filter((l) => l.trim()).slice(-30).map((l) => `  ${l}`).join('\n') || '  (it printed nothing)');
@@ -446,7 +449,7 @@ async function step(main, me, state) {
   if (!recorded) failed = [];
   if (code !== 0) {
     if (load) say(`this red was measured on a swamped machine (${load}): read its failures as load before blaming a branch`);
-    if (applied.length === 1) { say(`${applied[0].branch} is red on main: fix it, then land again`); unqueue(main, applied[0], 'red', [], shown.map(stepName)); setGroups(main, rest); return null; }
+    if (applied.length === 1) { say(`${applied[0].branch} is red on main: fix it, then land again`); const names = summaryNames(got.tail); unqueue(main, applied[0], 'red', [], names.length ? names : shown.map(stepName)); setGroups(main, rest); return null; }
     const sus = blame(failed, applied, homes);
     if (sus && sus.length && sus.length < applied.length) {
       const clean = applied.filter((a) => !sus.includes(a));
@@ -547,7 +550,7 @@ function stopTrain(main, branch) {
 const early = (l) => { const [tag, fn] = l.split('\t'); return /(?:^|,)(?:project|home):/.test(tag) && !/chrome|lockdir/.test(tag) && fn !== 's_suite'; };
 const listOf = (dir) => spawnSync('sh', [path.join(dir, 'bin', 'check'), '--list'], { cwd: dir, encoding: 'utf8' });
 // (such a step named as the check prints it: its arguments hold the frozen folder's path, another at every land)
-const titleOf = (s, out) => (!s.startsWith('s_suite\t') && /^\s*(\S.*?)\s+FAIL\b/m.exec(out)?.[1]) || stepName(s);
+const titleOf = (s, out) => /^\s*(\S.*?)\s+FAIL\b/m.exec(out)?.[1] || stepName(s);
 function earlySteps(dir, onto, files, listed) {
   if (files.every((f) => f.endsWith('.md')) || !listed.split('\n').some(early)) return [];
   if (!judgeIn(dir, onto)) return []; // (said there; the full check judges them)
@@ -696,9 +699,7 @@ async function quickCheck(main, sha) {
       c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; });
       c.on('error', (e) => resolve({ code: 1, out: String(e.message), failed: [] }));
       c.on('close', (code) => {
-        const sum = out.split('\n'), at = sum.findIndex((l) => /^== \d+ FAILED/.test(l));
-        const failed = at < 0 ? [] : sum.slice(at + 1).filter((l) => /^ {2}- /.test(l)).map((l) => l.slice(4));
-        resolve({ code: code ?? 1, out, failed });
+        resolve({ code: code ?? 1, out, failed: summaryNames(out) });
       });
     });
     // (a red is said at once, the warm stopped: no reading is owed a batch that will not queue)
@@ -1018,7 +1019,7 @@ async function landRun(from, target, { again = false, after = null } = {}) {
   const before = readJSON(qfile(main, branch));
   if (before?.after && !after) say(`${branch} was held back until ${before.after}: queued again without it, that hold is dropped`);
   const at = Date.now();
-  writeJSON(qfile(main, branch), { branch, sha, at, pid: process.pid, ...(after && { after }) });
+  writeJSON(qfile(main, branch), { branch, sha, at, pid: process.pid, session: process.env.CLAUDE_CODE_SESSION_ID || null, ...(after && { after }) });
   say(`${branch} queued at ${sha.slice(0, 8)}${after ? `, held back until ${after} is on origin/main` : ''}`);
   // (said, never a refusal: a git error here leaves the queue as it is)
   try { for (const o of overlaps(main, { branch, sha, after }, queued(main))) say(o); } catch { /* nothing said */ }

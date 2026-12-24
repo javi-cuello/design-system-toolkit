@@ -99,11 +99,11 @@ While a session's plan is open, every prompt carries the plan's agreed method an
 | What | Where it is set |
 |---|---|
 | What goes: the Aim's method, execution, exits and success lines, then the newest rulings; what is left out is named | `planBrief` in [`gates.mjs`](gates.mjs) |
-| Room: 9,000 characters, under Claude Code's 10,000 a hook string | `PROMPT_PLAN_CHARS` |
+| Room: 4,000 characters, as the plan itself is in the context already | `PROMPT_PLAN_CHARS` |
 | Its own hook entry, so the closing pass's open items keep their own room | `hooks.mjs brief` |
 | The open items: the newest whole, the older held for the next prompt | `OPEN_ITEMS_CHARS` in [`hooks.mjs`](hooks.mjs) |
 | Sent whole once a context and when it changes; else one line pointing back | `planBriefAgain` |
 | Not sent with a machine notice, such as a task's result | `machinePrompt` |
-| At the first call in a worktree, the rulings that name it or its branch, with their dated sub-lines, within 6,000 characters; once an agent and a context, and again when one changes; `TOOLKIT_RULES=off` silences it | `frontRulings` in [`gates.mjs`](gates.mjs), `hooks.mjs edit` |
+| At the first call in a worktree, the rulings that name it or its branch, with their dated sub-lines, within 3,000 characters; once an agent and a context, and again when one changes; `TOOLKIT_RULES=off` silences it | `frontRulings` in [`gates.mjs`](gates.mjs), `hooks.mjs edit` |
 
 A session start says when the `brief` entry is missing from the settings.

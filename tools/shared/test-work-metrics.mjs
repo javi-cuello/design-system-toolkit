@@ -111,6 +111,9 @@ test('a red says which checks failed and whose session it was; the checks that t
   try {
     const red = record(r.dir, { branch: 'b', sha }, 'red', file, { failed: ['H3', 'readmes'] });
     assert.deepEqual([red.failed, red.session], [['H3', 'readmes'], 's-1']);
+    assert.equal(record(r.dir, { branch: 'b', sha, session: 's-2' }, 'red', file).session, 's-2', 'the session that queued it, whichever land decided it');
+    const { summaryNames } = await import('./land.mjs');
+    assert.deepEqual(summaryNames('  - quoted\n== 1 FAILED\n  - old\n\n== 2 FAILED, 3 green\n  - shared/test-x.mjs\n  - plain words\nend'), ['shared/test-x.mjs', 'plain words'], 'the last summary, in its own words');
     assert.ok(!('failed' in record(r.dir, { branch: 'b', sha }, 'landed', file)), 'a land names none');
     const quick = record(r.dir, { branch: 'b', sha }, QUICK, file, { failed: ['readmes', 'readmes'] }), now = red.at, all = [red, quick, { ...quick, failed: ['plain'] }, { ...quick, failed: ['b4'] }, { at: now, branch: 'old', outcome: 'red' }];
     const got = redChecks(all, now - 1, now + 9);
