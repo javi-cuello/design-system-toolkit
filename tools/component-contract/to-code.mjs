@@ -1239,10 +1239,14 @@ export function condition(c, n, key, value, t = HOUSE, mains = null, library = {
     // two apart has one state at a time, so the wider gives way where the narrower holds; and a box pressed is hovered too:
     // which yields to which is projects.cjs YIELDS, never the order the design lists them in)
     const raw = pseudoClasses(t), over = (v) => (raw[v] ? (p.values || []).filter((w) => PROJECTS.YIELDS[raw[w]] === raw[v]) : []);
-    // (only where the design draws the winner: a kind with no press keeps its hover while pressed. `:where`, so what is
-    // excepted adds nothing to the rule's weight; `disabled` is `notDrawn`'s)
-    const undrawn = (w) => { const at = (c.invalid || []).filter((x) => Object.keys(x).length === 2 && [].concat(x[key] ?? []).includes(w)).flatMap((x) => { const o = Object.keys(x).find((k) => k !== key); return o === dis || !c.props[o] || c.props[o].role === 'interaction' ? [] : [].concat(x[o]).map((y) => condition(c, n, o, y, t, mains, library)); }); return at.length ? `:not(:where(${[...new Set(at)].join(', ')}))` : ''; };
-    const live = (v) => PS[v] + (HELD[v] ? holds(HELD[v]) : others(v)) + (notDrawn(v) ? `:not(${disabled})` : '') + over(v).map((w) => `:not(${live(w)}${undrawn(w)})`).join('');
+    // (only where the design draws the winner: a kind with no press keeps its hover while pressed, and the press's own rule
+    // gives way there. Such kinds are the design's undrawn pairs of one prop and this state, as `notDrawn` reads
+    // `disabled`'s: a combination undrawn at three props or more is not read, so there the winner's rule holds)
+    const undrawn = (w) => [...new Set((c.invalid || []).filter((x) => Object.keys(x).length === 2 && [].concat(x[key] ?? []).includes(w)).flatMap((x) => { const o = Object.keys(x).find((k) => k !== key); return o === dis || !c.props[o] || c.props[o].role === 'interaction' ? [] : [].concat(x[o]).map((y) => condition(c, n, o, y, t, mains, library)); }))];
+    const only = (v, w) => { const at = undrawn(w).filter((k) => !undrawn(v).includes(k)); return at.length ? `:where(${at.join(', ')})` : ''; }; // the kinds drawn in v and not in w
+    const holding = (v) => PS[v] + (HELD[v] ? holds(HELD[v]) : others(v)) + (notDrawn(v) ? `:not(${disabled})` : '');
+    const live = (v) => holding(v) + over(v).map((w) => `:not(${holding(w)}${only(v, w) && `:not(${only(v, w)})`})`).join('')
+      + (p.values || []).filter((x) => over(x).includes(v) && only(x, v)).map((x) => `:not(${holding(x)}${only(x, v)})`).join('');
     if (PS[value]) return live(value);
     if (HELD[value] && !(value === p.default && named.includes(value))) return holds(HELD[value]) + (p.values || []).filter((v) => PS[v] && HELD[v] === HELD[value]).map((v) => `:not(${live(v)})`).join('');
     // (and where the product sets values of its own too, a disabled or read-only state, the default is not those:
