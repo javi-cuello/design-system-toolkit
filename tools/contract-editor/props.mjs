@@ -226,7 +226,7 @@ export function toContract(component, drafts, base = {}, parts = null) {
   // a prop no longer there left out of each (any value: the clip folded at more, never at a value that is gone), and an
   // entry that is no list dropped
   // (and the sizes derive says Figma hugs at, hugHeld, keyed `<part>.<width|height>`, alike)
-  for (const [name, partOf, rename] of [['clipFolded', (at) => at, renamed], ['hugHeld', (at) => at.slice(0, at.lastIndexOf('.')), field]]) {
+  for (const [name, partOf, rename] of [['clipFolded', (at) => at, renamed], ['outgrown', (at) => at, renamed], ['hugHeld', (at) => at.slice(0, at.lastIndexOf('.')), field]]) {
     if (!rest[name] || typeof rest[name] !== 'object') continue;
     const folded = Object.fromEntries(Object.entries(rest[name]).filter(([, cs]) => Array.isArray(cs))
       .map(([at, cs]) => [rename(at), cs.filter((x) => x && typeof x === 'object' && !Array.isArray(x)).map((x) => Object.fromEntries(Object.entries(rekey(x)).filter(([k]) => k in props)))])
@@ -435,7 +435,7 @@ export function contractProblems(c) {
   // their values
   const drawn = new Set([...Object.keys(a), ...(Array.isArray(c.variants) ? c.variants : []).flatMap((v) => Object.keys((v && typeof v.add === 'object' && v.add) || {}))]);
   // (and hugHeld: a part's width or height each, `<part>.<width|height>`, with the combinations Figma hugs it at)
-  for (const [name, what] of [['clipFolded', 'a part each, with the combinations its clip is folded at'], ['hugHeld', 'a part\'s width or height each, with the combinations Figma hugs it at']]) {
+  for (const [name, what] of [['clipFolded', 'a part each, with the combinations its clip is folded at'], ['outgrown', 'a part each, with the combinations its contents outgrow its height at'], ['hugHeld', 'a part\'s width or height each, with the combinations Figma hugs it at']]) {
     if (c[name] != null && (typeof c[name] !== 'object' || Array.isArray(c[name]))) say(name, `is an object: ${what}.`);
     else for (const [key, cs] of Object.entries(c[name] || {})) {
       const at = `${name}.${key}`, held = name === 'hugHeld' && /^(.+)\.(width|height)$/.exec(key), id = name === 'hugHeld' ? (held ? held[1] : null) : key;

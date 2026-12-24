@@ -1982,6 +1982,24 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const two = derive({ name: 'S', id: '9:4', props: { Status: ['a', 'b'], Size: ['s', 'm'] }, variants: ['a', 'b'].flatMap((v) => ['s', 'm'].map((z) => ({ ...spec(v === 'a' ? frame([icon]) : { ...frame([icon]), sizing: 'FIXED/FIXED' }).variants[0], name: `Status=${v}, Size=${z}` }))) });
   // covers derive: size-hug variant
   ok('…at the combinations it hugs at, folded: not where it is fixed', JSON.stringify(two.hugHeld) === '{"icon.height":[{"status":"a"}]}', JSON.stringify(two.hugHeld)); }
+{ // a box of a fixed height whose contents already outgrow it as drawn: said beside the part (outgrown), so code grows every other
+  const label = (h, more = {}) => ({ name: 'Label', type: 'TEXT', text: 'Words', x: 0, y: 0, w: 40, h, sizing: 'HUG/HUG', ...more });
+  const root = (kids, more = {}) => ({ type: 'COMPONENT', w: 80, h: 40, layout: 'HORIZONTAL', pad: [8, 0, 8, 0], gap: 4, align: 'MIN/CENTER', sizing: 'FIXED/FIXED', children: kids, ...more });
+  const of = (kids, more) => derive({ name: 'S', id: '9:4', props: {}, variants: [{ name: 'Default', ...root(kids, more) }] }).outgrown;
+  const frame = (h, kids) => ({ name: 'Content', type: 'FRAME', x: 0, y: 8, w: 80, h, layout: 'VERTICAL', pad: [0, 0, 0, 0], gap: 0, align: 'CENTER/MIN', sizing: 'FILL/FILL', children: kids });
+  const two = [label(16), label(16, { name: 'More', y: 16 })], tall = { root: [{}] }, all = JSON.stringify;
+  ok('a box of a fixed height says it where its words and paddings are taller than it, and not where they fit', all(of([label(28)])) === all(tall) && of([label(24)]) === undefined, all([of([label(28)]), of([label(24)])]));
+  ok('…by a thousandth of a pixel too, which a browser rounds up to its own unit, and not by a millionth, the sizes\' own rounding', all(of([label(24.001)])) === all(tall) && of([label(24.000001)]) === undefined);
+  ok('…one under another with the gaps between, side by side the tallest, and what a filling frame holds, never the room it was given',
+    all(of(two, { layout: 'VERTICAL' })) === all(tall) && of(two) === undefined && all(of([frame(24, two)])) === all(tall) && of([frame(24, [label(16)])]) === undefined, all([of(two, { layout: 'VERTICAL' }), of(two), of([frame(24, two)]), of([frame(24, [label(16)])])]));
+  ok('…in rows that wrap, from the first row\'s top to the last one\'s foot; a gap shared out is none',
+    all(of(two, { wrap: true })) === all(tall) && of([label(24)], { wrap: true }) === undefined && of([label(12), label(12, { name: 'More', y: 20 })], { layout: 'VERTICAL', align: 'SPACE_BETWEEN/MIN', gap: 10 }) === undefined, all([of(two, { wrap: true })]));
+  ok('…and not where it hugs, clips, or holds no words, nor for a layer out of its flow',
+    [of([label(28)], { sizing: 'FIXED/HUG' }), of([label(28)], { clips: true }), of([{ ...label(28), type: 'RECTANGLE' }]), of([label(28, { absolute: true })])].every((x) => x === undefined));
+  const sized = derive({ name: 'S', id: '9:4', props: { Size: ['s', 'm'] }, variants: ['s', 'm'].map((z) => ({ name: `Size=${z}`, ...root([label(z === 's' ? 28 : 24)]) })) });
+  ok('…at the combinations it does, beside the part', all(sized.outgrown) === '{"root":[{"size":"s"}]}' && !('outgrown' in sized.anatomy.root), all(sized.outgrown));
+  const shown = derive({ name: 'S', id: '9:4', props: { Size: ['s', 'm'], Note: 'BOOLEAN' }, variants: ['s', 'm'].flatMap((z) => [{ name: `Size=${z}`, ...root([label(16)], { layout: 'VERTICAL' }) }, { name: `Size=${z}, Note=true`, ...root([label(16), label(16, { name: 'Note', y: 20 })], { layout: 'VERTICAL' }) }]) });
+  ok('…and by a boolean\'s value where only its flipped tree does', all(shown.outgrown) === '{"root":[{"note":true}]}', all(shown.outgrown)); }
 { // a card hugging its height while its content fills it there: Figma makes such a frame fixed on that axis, and one still
   // saying hug keeps its drawn size (figma-fact:hug-along-fill-keeps-size); said hug, code collapsed it to 0 (2026-12-03)
   const text = { name: 'T', type: 'TEXT', text: 'x', w: 100, h: 20, sizing: 'FILL/HUG' };

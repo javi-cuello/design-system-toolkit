@@ -37,8 +37,8 @@ export function figmaSide(contract) {
   const atDefault = (x) => (Object.keys(x).some((k) => k in def && x[k] !== def[k]) ? [] : [Object.fromEntries(Object.entries(x).filter(([k]) => !(k in def)))]);
   // (and a hug kept at a size, derive's hugHeld, alike)
   const atDefaults = (m) => (m && typeof m === 'object' ? Object.fromEntries(Object.entries(m).map(([id, cs]) => [id, (Array.isArray(cs) ? cs : []).flatMap(atDefault)]).filter(([, cs]) => cs.length)) : undefined);
-  const clipFolded = atDefaults(contract.clipFolded), hugHeld = atDefaults(contract.hugHeld);
-  return { ...contract, props, variants, ...(invalid !== undefined && { invalid }), ...(clipFolded && { clipFolded }), ...(hugHeld && { hugHeld }) };
+  const clipFolded = atDefaults(contract.clipFolded), hugHeld = atDefaults(contract.hugHeld), outgrown = atDefaults(contract.outgrown);
+  return { ...contract, props, variants, ...(invalid !== undefined && { invalid }), ...(clipFolded && { clipFolded }), ...(hugHeld && { hugHeld }), ...(outgrown && { outgrown }) };
 }
 
 /* The places inside a part and what the lists hold there: { fields, css }, `fields` those Figma holds, `css` those only

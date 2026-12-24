@@ -4,7 +4,7 @@
    waits for). Small contracts are generated as the self leg generates them (site.mjs), opened in headless Chrome and
    read by the readers that judge a library: ax.mjs (the tree, axe, Tab), css-lint's gates (static-gates.mjs) and
    shots.mjs (the pixels). Each case is a row: what is drawn, how it is read, and the output spoilt, where the same
-   reading must find a fault. A fact today's output breaks has no row: it stays waived, and says so. */
+   reading must find a fault. */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -54,8 +54,21 @@ const CONTRACTS = {
   moving: { component: 'Moving', props: {}, anatomy: { root: { kind: 'container', width: 80, height: 40, transition: 'opacity 1s' } }, variants: [] },
   turning: { component: 'Turning', props: {}, anatomy: { root: { kind: 'container', width: 80, height: 40, animation: 'turn 2s infinite' } }, variants: [] },
   fixed: { component: 'Fixed', props: {}, anatomy: { root: box({ width: 100, height: 40 }), label: text('Words that take more than the one line drawn', { width: 'fill' }) }, variants: [] },
+  column: { component: 'Column', props: {}, anatomy: { root: box({ width: 100, height: 40, layout: { direction: 'column', align: 'center' } }), label: text('Words that take more than the one line drawn', { width: 'fill' }) }, variants: [] },
+  holder: { component: 'Holder', props: {}, anatomy: { root: box({ width: 160, height: 56 }), held: { kind: 'instance', parent: 'root', component: 'Fixed' } }, variants: [] },
+  cut: { component: 'Cut', props: {}, anatomy: { root: box({ width: 100, height: 40, overflow: 'hidden' }), label: text('Words that take more than the one line drawn', { width: 'fill' }) }, variants: [] },
+  short: { component: 'Short', props: {}, anatomy: { root: box({ width: 200, height: 40 }), label: text('Words') }, variants: [] },
+  overrun: { component: 'Overrun', outgrown: { root: [{}] }, props: {}, anatomy: { root: box({ width: 200, height: 20 }), label: text('Words') }, variants: [] },
+  clipped: { component: 'Clipped', props: {}, anatomy: { root: { kind: 'container', width: 40, height: 40, layout: { direction: 'row' } }, glyph: { kind: 'graphic', parent: 'root', width: 16, height: 16, background: 'C/ink', paths: [{ data: 'M 8 0 L 16 16 L 0 16 Z', windingRule: 'NONZERO' }] } }, variants: [] },
+  masked: { component: 'Masked', props: {}, anatomy: { root: { kind: 'container', width: 40, height: 40, layout: { direction: 'row' } }, glyph: { kind: 'graphic', parent: 'root', width: 16, height: 16, background: 'C/ink', paths: [{ data: 'M 0 0 L 6 0 L 6 16 L 0 16 Z', windingRule: 'NONZERO' }, { data: 'M 10 0 L 16 0 L 16 16 L 10 16 Z', windingRule: 'NONZERO' }] } }, variants: [] },
+  shaded: { component: 'Shaded', props: {}, anatomy: { root: { kind: 'container', width: 40, height: 40, layout: { direction: 'row' } }, glyph: { kind: 'graphic', parent: 'root', width: 16, height: 16, background: { type: 'GRADIENT_LINEAR', angle: 90, stops: [{ color: 'C/ink', position: 0 }, { color: 'C/focus', position: 1 }] }, paths: [{ data: 'M 8 0 L 16 16 L 0 16 Z', windingRule: 'NONZERO' }] } }, variants: [] },
+  'glyph-action': { component: 'Glyph action', props: { disabled: flag('Disabled') }, anatomy: { root: { kind: 'container', width: 40, height: 40, layout: { direction: 'row' } }, icon: { kind: 'instance', parent: 'root', component: 'Clipped' } }, variants: [{ when: { disabled: true }, set: { 'root.opacity': 0.3 } }] },
+  two: { component: 'Two', props: {}, anatomy: { root: { kind: 'container', width: 40, height: 40 }, disc: { kind: 'graphic', parent: 'root', width: 16, height: 16, absolute: { x: 0, y: 0 }, background: 'C/ink', paths: [{ data: 'M 8 0 L 16 16 L 0 16 Z', windingRule: 'NONZERO' }], order: 0 }, tick: { kind: 'graphic', parent: 'root', width: 16, height: 16, absolute: { x: 4, y: 4 }, background: 'C/ground', paths: [{ data: 'M 0 0 L 6 0 L 6 16 L 0 16 Z', windingRule: 'NONZERO' }, { data: 'M 10 0 L 16 0 L 16 16 L 10 16 Z', windingRule: 'NONZERO' }], order: 1 } }, variants: [] },
+  ground: { component: 'Ground', props: {}, anatomy: { root: { kind: 'container', width: 80, height: 40 }, blob: { kind: 'graphic', parent: 'root', width: 16, height: 16, absolute: { x: 0, y: 0 }, background: 'C/chosen', paths: [{ data: 'M 8 0 L 16 16 L 0 16 Z', windingRule: 'NONZERO' }], order: 0 }, label: text('Words', { absolute: { x: 0, y: 0 }, order: 1 }) }, variants: [] },
+  washed: { component: 'Washed', props: {}, anatomy: { root: box({ width: 100, background: { type: 'GRADIENT_LINEAR', angle: 90, stops: [{ color: 'C/ground', position: 0 }, { color: 'C/chosen', position: 1 }] } }), label: text('Words') }, variants: [] },
+  share: { component: 'Share', props: {}, anatomy: { root: { kind: 'container', width: 200, height: 60, layout: { direction: 'row' } }, side: { kind: 'container', parent: 'root', width: 40, height: 'fill', background: 'C/ink' }, label: text('Words') }, variants: [] },
 };
-const SETTINGS = { ...HOUSE, elements: { Action: 'button', 'Icon action': 'button', Field: 'input', Link: 'a', Option: 'button' }, textEntry: { placeholder: 'Placeholder', value: 'Value' }, checkedAxis: 'Selected' };
+const SETTINGS = { ...HOUSE, elements: { Action: 'button', 'Icon action': 'button', 'Glyph action': 'button', Field: 'input', Link: 'a', Option: 'button' }, textEntry: { placeholder: 'Placeholder', value: 'Value' }, checkedAxis: 'Selected' };
 const library = contractLibrary(Object.entries(CONTRACTS).map(([folder, c]) => [folder, recordSettings({ contract: 1, ...c }, SETTINGS)]));
 const drawn = drawnAll(library, { settingsOf: () => SETTINGS, dir: null });
 const COLOURS = { '--c-ink': '#595959', '--c-ground': '#fff', '--c-focus': '#000', '--c-chosen': '#bbb' };
@@ -254,11 +267,49 @@ try {
   // covers kb: code-a11y.reduced-motion-and-colour-scheme-in-code.1 code-a11y.reduced-motion-and-colour-scheme-in-code.4
   ok('a transition and an animation stop for who asks for less motion, by the base\'s one block, and run for who does not', r.is && free === '1s' && said.length === 0, JSON.stringify({ r: r.said, free, said }));
   await media(tab, { 'prefers-reduced-motion': '' });
-  // ── what today's output breaks: the fact is waived in coverage.json as broken. Once it no longer breaks it is red here,
-  // so its waiver goes with its fix: its case is written above, tagged, and its line here taken out ──
-  const broken = (what, still) => ok(`waived as broken, and still is: ${what}`, still, 'it holds now: write its case, and take its fact out of coverage.json');
-  await open(); await show(['fixed']);
-  broken('text runs out of a box of a stated height', await tab.evaluate(`(() => { const b = document.querySelector('ds-fixed'); return b.scrollHeight > b.clientHeight; })()`));
+  // (a glyph's own pixels: the shot with it and without it, so what stands behind it counts for nothing)
+  const lost = async () => {
+    const out = [];
+    for (const scheme of ['light', 'dark']) for (const [folder, q, args] of [['clipped', 'glyph'], ['masked', 'glyph'], ['shaded', 'glyph'], ['glyph-action', 'glyph'], ['two', 'disc'], ['two', 'tick']]) {
+      await media(tab, { 'forced-colors': 'active', 'prefers-color-scheme': scheme }); await show([folder, args || {}]);
+      const seen = await screenshot(tab); await tab.evaluate(`document.querySelector('[data-part="${q}"], .${q}').style.visibility = 'hidden'; true`);
+      if (seen === await screenshot(tab)) out.push(`${scheme}: ${folder}'s ${q} is not drawn`);
+    }
+    return out;
+  };
+  r = await holds(lost, [css(/background: (CanvasText|LinkText|ButtonText|GrayText);|forced-color-adjust: none;/g, '')]);
+  ok('a glyph drawn as a box cut to its shape, by a clip or a mask, of a colour or a gradient, alone, in a button or over another, is drawn in forced colours', r.is, r.said);
+  const inks = async () => {
+    await media(tab, FORCED); await show(['clipped'], ['glyph-action'], ['glyph-action', { disabled: true }]);
+    return tab.evaluate(`(() => { const s = document.getElementById('stage'), [plain, on, off] = [...s.querySelectorAll('[data-part="glyph"]')].map((e) => getComputedStyle(e).backgroundColor), of = (v, tag, dis) => { const b = document.createElement(tag); b.style.color = v; s.append(b); return getComputedStyle(b).color; }; return [[plain, of('CanvasText', 'i')], [on, of('ButtonText', 'i')], [off, of('GrayText', 'i')]].flatMap(([a, b], i) => (a === b ? [] : [['a glyph alone', 'a button\\'s', 'a disabled button\\'s'][i] + ' is ' + a + ', not ' + b])); })()`);
+  };
+  r = await holds(inks, [css(/background: GrayText;/g, '')]);
+  ok('…and takes the colour of the words it stands with: the page\'s, a button\'s, a disabled button\'s', r.is, r.said);
+  // (a gradient or a shape that is a ground says nothing by itself: the page drops the paint, and the words on it stay
+  // readable, which a system colour under them would end)
+  const words = async () => { const out = []; for (const f of ['washed', 'ground']) { await media(tab, FORCED); await show([f]); const seen = await screenshot(tab); await tab.evaluate(`document.querySelector('ds-${f} [data-part="label"]').style.visibility = 'hidden'; true`); if (seen === await screenshot(tab)) out.push(`${f}: its words are not seen`); const bg = await tab.evaluate(`getComputedStyle(document.querySelector('ds-${f}')).backgroundImage + (document.querySelector('ds-${f} [data-part="blob"]') ? getComputedStyle(document.querySelector('ds-${f} [data-part="blob"]')).backgroundColor : '')`); if (/gradient|rgb\(0, 0, 0\)/.test(bg)) out.push(`${f}: ${bg} is under its words`); } return out; };
+  r = await holds(words, [css(/$/g, ' @media (forced-colors: active) { ds-washed, ds-ground [data-part="blob"] { background: CanvasText !important; } ds-washed { background-image: linear-gradient(red, red) !important; forced-color-adjust: none; } }')]);
+  // covers kb: code-a11y.reduced-motion-and-colour-scheme-in-code.11
+  ok('a gradient or a shape that is only a ground is dropped there, and the words on it are read', r.is, r.said);
+  // (a reader's larger text: the root's font size doubled, as a browser's text setting does; and text spacing, WCAG 1.4.12)
+  const TALL = ['fixed', 'column', 'holder', 'cut'];
+  const spills = async () => {
+    const out = [];
+    for (const [how, style] of [['longer', ''], ['text twice its size', ':root { --t-md-font-size: 28px; }'], ['spaced', '* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; }']]) {
+      await show(...TALL.map((f) => [f]));
+      out.push(...await tab.evaluate(`(() => { const s = document.createElement('style'); s.textContent = ${JSON.stringify(style)}; document.head.append(s); const out = ${JSON.stringify(TALL.slice(0, 3))}.filter((f) => { const e = document.querySelector('ds-' + f), b = e.getBoundingClientRect(), t = e.querySelector('[data-part="label"]').getBoundingClientRect(); return t.bottom > b.bottom + 0.5; }).map((f) => ${JSON.stringify(how)} + ': ' + f); if (document.querySelector('ds-cut').getBoundingClientRect().height !== 40) out.push('a box that cuts its words grew'); s.remove(); return out; })()`));
+    }
+    return out;
+  };
+  r = await holds(spills, [css(/min-block-size: fit-content;/g, '')]);
+  // covers kb: design-a11y.zoom-reflow-and-text-spacing.2 design-a11y.zoom-reflow-and-text-spacing.4
+  ok('a box of a stated height grows with its words, longer, larger or spaced, in a row, a column or a component placed; one that cuts them does not', r.is, r.said);
+  const drawnAs = async () => { await show(['overrun']); return tab.evaluate(`document.querySelector('ds-overrun').getBoundingClientRect().height`); };
+  await open(); const kept20 = await drawnAs();
+  ok('a box whose words outgrow it in the design (the contract\'s outgrown) stays as drawn, and its sheet says so', kept20 === 20 && /block-size: [^;]*;[^\n]*what it holds outgrows it in the design/.test(drawn.overrun.sheet) && !drawn.overrun.sheet.includes('min-block-size'), JSON.stringify([kept20, drawn.overrun.sheet]));
+  const heights = async () => { await show(['short'], ['share']); return tab.evaluate(`['ds-short', 'ds-share', 'ds-share [data-part="side"]'].map((q) => document.querySelector(q).getBoundingClientRect().height)`); };
+  await open(); const now = await heights(); await open(css(/min-block-size: fit-content;/g, '')); const before = await heights();
+  ok('at the design\'s own words a box of a stated height measures as it did, and so does what fills it', now.join() === '40,60,60' && before.join() === now.join(), JSON.stringify({ now, before }));
 } finally { for (const s of sites) await s.close(); await browser.close(); }
 console.log(`test-access-facts: ${n - bad} of ${n} passed`);
 process.exit(bad ? 1 : sd ? 0 : 77);

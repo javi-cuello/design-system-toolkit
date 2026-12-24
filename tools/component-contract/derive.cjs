@@ -229,6 +229,28 @@ function twinsOf(n) {
   for (const k of Object.keys(n.propTypes || {})) if (by.has(bareProp(k)) && !(k in n.propValues)) by.get(bareProp(k)).push([k, undefined, null]);
   return by;
 }
+/* Whether a box of a fixed height holds, as drawn, more than that height: its words, or what stands beside them, already
+   run out of it in the design. Read off the drawn sizes the walk records, a boolean's flipped tree among them: a layer's
+   own height (its turned box's), a filling frame's contents (its own height is the room it was given, not what it
+   needs), one under another with the gaps between, or the tallest side by side (in rows that wrap and in a grid, from
+   the top of the first to the foot of the last, where each is drawn), and the paddings. 1e-5: measured
+   2026-12-24 over the fixed boxes with words of three libraries, a sum was over by a millionth (the sizes' own rounding)
+   or by 0.001 and more (the design's, which a browser rounds up to its own unit), and nothing between. */
+const LAID = new Set(['HORIZONTAL', 'VERTICAL', 'GRID']);
+const flowing = (n) => (n.children || []).filter((c) => c && !c.absolute && c.visible !== false);
+const wordsIn = (n) => LAID.has(n.layout) && flowing(n).some((c) => c.type === 'TEXT' || wordsIn(c));
+function neededHeight(n) {
+  const kids = flowing(n), fills = (c) => String(c.sizing || '').split('/')[1] === 'FILL' && c.type !== 'TEXT';
+  const turnedBox = (c) => { const r = ((c.rotation || 0) * Math.PI) / 180; return c.rotation ? Math.abs(c.w * Math.sin(r)) + Math.abs(c.h * Math.cos(r)) : c.h; };
+  const tall = kids.map((c) => Math.max(!fills(c) ? turnedBox(c) : LAID.has(c.layout) ? neededHeight(c) : 0, c.minHeight || 0));
+  const pad = Array.isArray(n.pad) ? n.pad[0] + n.pad[2] : 0;
+  if (!kids.length) return pad;
+  if (n.wrap || n.layout === 'GRID') return pad + Math.max(...kids.map((c, i) => c.y + tall[i])) - Math.min(...kids.map((c) => c.y));
+  if (n.layout === 'HORIZONTAL') return pad + Math.max(...tall);
+  // (a gap shared out of the room left is none where no room is left)
+  return pad + tall.reduce((sum, h) => sum + h, 0) + (/^SPACE_BETWEEN/.test(String(n.align)) ? 0 : (n.gap || 0) * (kids.length - 1));
+}
+const outgrows = (n) => !n.clips && LAID.has(n.layout) && String(n.sizing || '').split('/')[1] === 'FIXED' && wordsIn(n) && neededHeight(n) > n.h + 1e-5;
 function element(n, parent, known, up = null, axes = [], turned = false, kinds = false) {
   const b = n.bindings || {};
   const e = { kind: KIND[n.type] || 'graphic' };
@@ -447,6 +469,8 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
   // (as Figma draws it: none on a pill, figma-fact:smoothing-capped-by-side)
   { const s = smoothingEffect(n.smoothing, n.radius, n.w, n.h, n.sizing, n.constraints); if (s) e.smoothing = s; }
   if (n.clips) e.overflow = 'hidden';
+  // (said beside the parts, the contract's outgrown: anatomies takes it off)
+  if (outgrows(n)) e.outgrown = true;
   // which way it scrolls in a prototype (Figma's overflowDirection; NONE says nothing), and the notes written on it
   if (n.overflowDirection && n.overflowDirection !== 'NONE') e.overflowDirection = n.overflowDirection;
   if (Array.isArray(n.notes) && n.notes.length) e.annotations = n.notes;
@@ -1282,6 +1306,8 @@ function untakenPlaces(rows, flat, trees, props, { L = null, figmaProps = {} } =
 const FOLDED = new WeakMap();
 // (the parts that hug in Figma at the size they are written at, by flat entry: deriveWith's hugHeld)
 const HELD = new WeakMap();
+// (the parts whose contents outgrow their fixed height as drawn, by flat entry: deriveWith's outgrown)
+const OUTGROWN = new WeakMap();
 function anatomies(trees, characters, known, L, mains = null, found = null, axes = [], figmaProps = {}, turned = null, cut = null, ownCut = null) {
   // (each tree read as the variant it is of: a boolean's flipped tree as the one it was flipped from, the variant a
   // record's `variants` names)
@@ -1299,6 +1325,7 @@ function anatomies(trees, characters, known, L, mains = null, found = null, axes
     delete x.insidesHug;
   }
   for (const f of flat) { const m = new Map(); for (const [k, x] of Object.entries(f.anatomy)) if (x && x.hugHeld) { m.set(k, x.hugHeld); delete x.hugHeld; } if (m.size) HELD.set(f, m); }
+  for (const f of flat) { const s = new Set(); for (const [k, x] of Object.entries(f.anatomy)) if (x && x.outgrown) { s.add(k); delete x.outgrown; } if (s.size) OUTGROWN.set(f, s); }
   // a boolean only shows and hides: a layer its flipped tree shares with the variant it was flipped from is that
   // variant's, but for its place (a flip is walked from a detached instance, whose sizes are its own: a root 420 wide)
   // (its place among its siblings, and a part placed at a point its own point in that tree, flipPoint: what a boolean
@@ -2933,6 +2960,25 @@ function deriveBody(stored, known, { stateAxis: libraryAxis = HOUSE.stateAxis ||
     hugHeld[`${id}.${ax}`] = !fixed.size && at.length === held.size ? [{}] : fold(at, axes.map((k) => [k, props[k].type === 'boolean' ? [false, true] : props[k].values]));
   }
   if (Object.keys(hugHeld).length) contract.hugHeld = hugHeld;
+  // the boxes of a fixed height whose contents already outgrow it as drawn (outgrows), beside the parts as hugHeld is:
+  // each with the variant-axis combinations it does so at, folded, and, where only a boolean's flipped tree does, that
+  // boolean's value with them. Two booleans turned together are no tree the walk takes, so that pair is not said
+  const outgrown = {}, outgrownAt = (i, id) => i >= 0 && (OUTGROWN.get(flat[i]) || new Set()).has(id);
+  for (const id of [...new Set(flat.flatMap((f) => [...(OUTGROWN.get(f) || [])]))].sort()) {
+    const by = new Map();
+    flat.forEach((f, i) => {
+      const from = trees[i].from, flipped = from != null && from >= 0;
+      if (!outgrownAt(i, id) || (flipped && outgrownAt(from, id))) return;
+      const turned = flipped ? Object.fromEntries(Object.keys(props).filter((k) => !axes.includes(k) && rows[i].when[k] !== rows[from].when[k]).map((k) => [k, rows[i].when[k]])) : {};
+      const k = j(turned), at = by.get(k) || by.set(k, { turned, cells: new Map() }).get(k);
+      at.cells.set(j(cell(i)), cell(i));
+    });
+    outgrown[id] = [...by.values()].flatMap(({ turned, cells }) => {
+      const drawn = new Set(rows.map((_, i) => j(cell(i))));
+      return (cells.size === drawn.size ? [{}] : fold([...cells.values()], axes.map((k) => [k, props[k].type === 'boolean' ? [false, true] : props[k].values]))).map((w) => ({ ...w, ...turned }));
+    });
+  }
+  if (Object.keys(outgrown).length) contract.outgrown = outgrown;
   // the colour each placed component the store keeps no spec of (one of the library's own icons) draws its glyph in, as the
   // walk records it on the instance left bare (its `glyph`, snapshot 0.134.0): beside the parts, never on one a reading is
   // compared by, read through the library (layers.mjs placedGlyphIn, ownGlyphOf) as a main's own glyph colour is

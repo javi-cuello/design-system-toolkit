@@ -906,6 +906,7 @@ ok('and its drawing, a component of its own name, is held to it', verify(one, { 
   // (and a hug kept at a size, derive's hugHeld, alike)
   const hh = figmaSide({ ...two, hugHeld: { 'a.width': [{ size: 'lg', graphic: 'none' }, { graphic: 'cup' }], 'c.height': [{ graphic: 'cup' }] } });
   ok('…and hugHeld alike', JSON.stringify(hh.hugHeld) === '{"a.width":[{"size":"lg"}]}', JSON.stringify(hh.hugHeld));
+  ok('…and outgrown', JSON.stringify(figmaSide({ ...two, outgrown: { a: [{ size: 'lg', graphic: 'none' }, { graphic: 'cup' }] } }).outgrown) === '{"a":[{"size":"lg"}]}');
   ok('one matcher says whether a combination holds at a point: every key it names alike, none named holds everywhere',
     holdsAt({ size: 'lg' }, { size: 'lg', on: true }) && holdsAt({}, { size: 'sm' }) && !holdsAt({ size: 'lg' }, { size: 'sm' }) && !holdsAt({ on: false }, { on: true })
     && (() => { const t = { contract: 1, component: 'tag', props: { size: { type: 'enum', values: ['sm', 'lg'], default: 'sm', figma: 'Size' } }, anatomy: { root: { kind: 'container' } }, variants: [] };

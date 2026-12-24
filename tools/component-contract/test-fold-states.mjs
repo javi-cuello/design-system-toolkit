@@ -79,8 +79,8 @@ ok('a combination the design lacks is lacked in the view alike', () => {
   assert.deepEqual(f.invalid, [{ state: 'focused-ring', size: 's' }, { state: 'focused', size: 'l' }, { state: 'focused-ring', size: 'l' }]);
 });
 ok('what a contract says of one layer by state is said of both values', () => {
-  const f = foldStates(design({ when: { label: { state: ['focused'] }, icon: { state: ['pressed'] } }, clipFolded: { icon: [{ state: 'focused' }, {}] }, hugHeld: { 'icon.width': [{ showRing: true, state: 'focused' }] } }), settings).contract;
-  assert.deepEqual([f.when, f.clipFolded, f.hugHeld], [{ label: { state: ['focused', 'focused-ring'] }, icon: { state: ['pressed'] } }, { icon: [{ state: 'focused' }, { state: 'focused-ring' }, {}] }, { 'icon.width': [{ state: 'focused-ring' }] }]);
+  const f = foldStates(design({ when: { label: { state: ['focused'] }, icon: { state: ['pressed'] } }, clipFolded: { icon: [{ state: 'focused' }, {}] }, hugHeld: { 'icon.width': [{ showRing: true, state: 'focused' }] }, outgrown: { icon: [{ state: 'focused' }] } }), settings).contract;
+  assert.deepEqual([f.when, f.clipFolded, f.outgrown, f.hugHeld], [{ label: { state: ['focused', 'focused-ring'] }, icon: { state: ['pressed'] } }, { icon: [{ state: 'focused' }, { state: 'focused-ring' }, {}] }, { icon: [{ state: 'focused' }, { state: 'focused-ring' }] }, { 'icon.width': [{ state: 'focused-ring' }] }]);
   assert.match(foldStates(design({ when: { label: { showRing: [true] } } }), settings).left, /drawn at its values/);
 });
 ok('no ruling, no such prop or no such state: the design as it is', () => {

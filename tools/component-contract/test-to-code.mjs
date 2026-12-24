@@ -4190,6 +4190,15 @@ ok('a placed component stretched by its insets takes no size from its main', dec
       && noValue.status === 2 && noValue.css === null && /stateValues: Act, State=Pressed: the design has no such value \(Enabled, Active\)/.test(noValue.err), JSON.stringify([gone, noValue]));
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 }
+{ // a box of a stated height grows with the words in its flow, and only where nothing it holds is cut or scrolled at a
+  // height of its own (wordsSize), nor outgrows it in the design; the measured half is test-access-facts.mjs's
+  const k = (root, parts, more = {}) => toCss(under({ contract: 1, component: 'Gr', props: {}, anatomy: { root: { kind: 'container', width: 80, height: 40, layout: { direction: 'column' }, ...root }, ...parts }, variants: [], ...more }), 'gr', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
+  const words = { kind: 'text', parent: 'root', content: 'Words' }, grows = (css) => css.includes('min-block-size: fit-content');
+  const pane = (more) => ({ pane: { kind: 'container', parent: 'root', height: 'fill', layout: { direction: 'column' }, ...more }, words: { ...words, parent: 'pane' } });
+  ok('a box of a stated height, a number or a token, keeps it and grows with its words, held in it or deeper',
+    [k({}, { words }), k({ height: 'Size/lg' }, { words }), k({}, pane({}))].every((x) => grows(x) && /\n {4}block-size: /.test(x)));
+  ok('…and one that holds none, holds them out of its flow, cuts or scrolls them, holds a part that does, states its least or most, or is outgrown in the design, does not',
+    ![k({}, {}), k({}, { words: { ...words, position: 'absolute', absolute: { x: 0, y: 0 } } }), k({ overflow: 'hidden' }, { words }), k({ overflow: 'hidden', overflowDirection: 'VERTICAL' }, { words }), k({}, pane({ overflow: 'hidden' })), k({ maxHeight: 60 }, { words }), k({ height: 'hug' }, { words }), k({}, { words }, { outgrown: { root: [{}] } })].some(grows)); }
 { // the checked state's frame in forced colours; what it shows is test-access-facts.mjs's
   const { FORCED_FRAME } = await import('./to-code.mjs');
   const on = (figma, settings) => toCss(under({ contract: 1, component: 'Ch', props: { on: { type: 'boolean', default: false, axis: true, figma } }, anatomy: { root: { kind: 'container', width: 80, height: 40, background: 'C/a' } }, variants: [{ when: { on: true }, set: { 'root.background': 'C/b' } }] }, settings), 'ch', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, settings: { ...HOUSE, ...settings } });

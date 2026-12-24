@@ -30,7 +30,7 @@ function view(c, { prop, on, state, value }) {
   if (!p || !(p.values || []).includes(state)) return left(`the design has no ${state} state it narrows`);
   if (p.values.includes(value)) return left(`the state already has a value ${value}`);
   // (the boolean draws nothing away from the state it narrows: every condition that names it names that state)
-  const free = [...(c.variants || []).map((v) => v.when || {}), ...['clipFolded', 'hugHeld'].flatMap((f) => Object.values(c[f] || {}).flat())].find((w) => prop in w && w[key] !== state);
+  const free = [...(c.variants || []).map((v) => v.when || {}), ...['clipFolded', 'hugHeld', 'outgrown'].flatMap((f) => Object.values(c[f] || {}).flat())].find((w) => prop in w && w[key] !== state);
   if (free) return left(`it draws something outside ${state} (${JSON.stringify(free)})`);
   if (Object.values(c.when || {}).some((w) => prop in w)) return left('a layer is drawn at its values');
   // a condition as the folded prop says it: the ruled side is the new value, the other the old, neither named both
@@ -45,9 +45,9 @@ function view(c, { prop, on, state, value }) {
   const from = new Map(), variants = inTurn.flatMap((v) => said(v.when || {}).map((when) => { const w = { ...v, when }; from.set(w, inTurn.indexOf(v)); return w; }));
   const applied = stacked(variants.filter((v) => v.combination));
   if (applied.some((v, i) => applied.slice(i + 1).some((w) => from.get(w) < from.get(v) && meets(v.when, w.when) && touchOneLayer(v, w)))) return left('its combinations would apply in another order');
-  // (what else a contract says by combination: the ones it lacks, a layer's (clipFolded, hugHeld), and the values each layer is drawn at)
+  // (what else a contract says by combination: the ones it lacks, a layer's (clipFolded, hugHeld, outgrown), and the values each layer is drawn at)
   const byLayer = (f) => c[f] && { [f]: Object.fromEntries(Object.entries(c[f]).map(([id, ws]) => [id, ws.flatMap(said)])) };
-  const lists = { ...(c.invalid && { invalid: c.invalid.filter((w) => !(prop in w) || w[key] === state).flatMap(said) }), ...byLayer('clipFolded'), ...byLayer('hugHeld'),
+  const lists = { ...(c.invalid && { invalid: c.invalid.filter((w) => !(prop in w) || w[key] === state).flatMap(said) }), ...byLayer('clipFolded'), ...byLayer('hugHeld'), ...byLayer('outgrown'),
     ...(c.when && { when: Object.fromEntries(Object.entries(c.when).map(([id, w]) => [id, (w[key] || []).includes(state) ? { ...w, [key]: [...w[key], value] } : w])) }) };
   const { [prop]: gone, ...props } = c.props;
   const values = p.values.flatMap((v) => (v === state ? [v, value] : [v]));

@@ -207,6 +207,12 @@ ok('derive\'s clipFolded is checked: a part each, a list of combinations of prop
   assert.deepEqual(contractProblems({ ...c, clipFolded: [] }).map((p) => p.where), ['clipFolded']);
 });
 
+ok('derive\'s outgrown is checked as clipFolded is', () => {
+  const c = toContract('Button', [draft({ name: 'Size', type: 'enum', values: ['lg', 'md'], default: 'md' })]);
+  assert.deepEqual(contractProblems({ ...c, anatomy: { root: { kind: 'container' } }, outgrown: { root: [{ size: 'lg' }] } }), []);
+  assert.deepEqual(contractProblems({ ...c, anatomy: { root: { kind: 'container' } }, outgrown: { root: [{ size: 'xl' }], j: [{}] } }).map((p) => p.where), ['outgrown.root[0].size', 'outgrown.j']);
+});
+
 ok('derive\'s hugHeld is checked: a part\'s width or height each, a list of combinations', () => {
   const c = toContract('Button', [draft({ name: 'Size', type: 'enum', values: ['lg', 'md'], default: 'md' })]);
   assert.deepEqual(contractProblems({ ...c, anatomy: { root: { kind: 'container' }, i: { kind: 'container', parent: 'root' } }, hugHeld: { 'i.height': [{ size: 'lg' }], 'i.width': [{}] } }), []);

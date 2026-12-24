@@ -707,21 +707,6 @@
   },
   {
    "date": "2026-12-24",
-   "reason": "met in part, stage S3: a checked state told by paint alone, its fill, border colour or text colour, keeps a frame in forced colours (to-code.mjs FORCED_FRAME, held by tools/component-contract/test-access-facts.mjs); a glyph drawn as a box's background takes the canvas's colour there and vanishes, and a gradient is dropped: neither has a case yet",
-   "cells": [
-    "kb:code-a11y.reduced-motion-and-colour-scheme-in-code.11"
-   ]
-  },
-  {
-   "date": "2026-12-24",
-   "reason": "today's output breaks it, stage S3: a box the design gives a height is written with block-size, so longer text runs out of it; tools/component-contract/test-access-facts.mjs shows it broken",
-   "cells": [
-    "kb:design-a11y.zoom-reflow-and-text-spacing.2",
-    "kb:design-a11y.zoom-reflow-and-text-spacing.4"
-   ]
-  },
-  {
-   "date": "2026-12-24",
    "reason": "the element, role or attribute it asks for is the component's kind's, which no contract states: stage S4's semantics field gives it, being built from the kind a project states, and its case comes with it",
    "cells": [
     "kb:code-a11y.aria-the-first-rule-and-when-it-is.7",

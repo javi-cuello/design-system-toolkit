@@ -2117,6 +2117,25 @@ const openedAt = (a, icon, mains, sample = false) => { const h = hostOf(a, icon,
 const hostThrough = (a, id, mains, sample = false) => { const near = hostOf(a, id, sample); return near && openedAt(a, near, mains, sample) ? hostOf(a, near, sample) : near; };
 /* Every layer any combination records, as chain names it: the base's, else the first variant's that adds it (findAdded). */
 const allOf = (c) => Object.assign({}, ...[...(c.variants || [])].reverse().map((v) => v.add || {}), c.anatomy);
+/* Whether box `id` of the parts `a` is sized down by words in its flow, its own or a placed component's (`mains`, at the
+   props it is placed at): true; false, it holds none, or they stand out of the flow, where no size of the box follows
+   them; null, where something between cuts or scrolls what it holds at no height of its own, so the box's content is
+   longer than the design shows it. Tested by test-to-code.mjs. */
+export function wordsSize(a, id, mains, depth = 0) {
+  if (depth > 32) return null;
+  let out = false;
+  for (const [k, x] of Object.entries(a)) {
+    if (x.parent !== id || leavesFlow(x.position) || x.absolute) continue;
+    const m = x.kind === 'instance' && mains && mains !== NO_MAINS && x.component ? mains(x.component, x.key) : null, R = m ? atProps(m, x.with) || {} : null;
+    const e = R && R.root ? { ...R.root, ...x } : x;
+    if (e.kind === 'text') { out = true; continue; }
+    if (typeof e.height !== 'number' && (e.overflow === 'hidden' || SCROLLS.test(e.overflowDirection || ''))) return null;
+    const inside = R ? wordsSize(R, 'root', mains, depth + 1) : wordsSize(a, k, mains, depth + 1);
+    if (inside === null) return null;
+    out ||= inside;
+  }
+  return out;
+}
 /* The frames whose markup holds a box for what scrolls, `[data-scroll]`, by id, each with its parts fixed in some variant,
    which stay outside that box: a frame of this component's own that scrolls in some variant and holds a part fixed in some
    variant beside one never fixed. CSS fixes a part to the box that contains it (css.mjs, `contain: layout` on the frame),
@@ -2897,6 +2916,8 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     // only its insides are this component's own parts)
     if (e.fallback) e = { ...e, kind: 'instance' };
     const unheld = e.kind === 'instance' && mains !== NO_MAINS && !(e.component && mains(e.component, e.key));
+    // (asked of every layer any combination records, so a state that hides the words does not take the minimum back)
+    const holdsWords = (x, at) => { const m = x.kind === 'instance' && !unheld && mains !== NO_MAINS ? mains(x.component, x.key) : null; return (m ? wordsSize(atProps(m, x.with) || {}, 'root', mains) : wordsSize({ ...allOf(c), ...a }, at, mains)) === true; };
     let asked;
     const { decls, unread, unstated, rooms, before, after } = declarations(e, asked = { picture: (e.kind === 'instance' ? unheld : !!e.foreign) && !!loneGlyph(a, id), pseudo: !slotted && !(e.kind === 'instance' && !unheld), vector: vectorSvgOf(c, id, t), root: id === 'root', paragraphs: paragraphed(c, id, t), holds: holds(e.kind) || unheld, row: !parent || !isColumn((parent.layout || {}).direction), reversed: !!parent && isReversed((parent.layout || {}).direction), wrap: !!(parent && parent.layout && parent.layout.wrap), flow: !!(parent && parent.layout && parent.layout.direction), grid: !!(parent && parent.layout && parent.layout.direction === 'grid'), anchors, box, pull, inset, words: wordsOf(c, e), up: turnBoxed(e, parent) ? null : parent, above: boxesOver(a, parent) }, namesFor(t));
     const kept = (e.kind === 'instance' && !unheld) || slotted ? decls.filter(([p]) => PLACED.test(p)) : decls;
@@ -2930,6 +2951,16 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       if (e.layout && swappedDrawing(c, id, e, mains)) kept.push(...declarations({ layout: e.layout }, { ...ictx, holds: true }, namesFor(t)).decls);
     }
     if (fluid) kept.push(['inline-size', '100%']);
+    // a box the design gives a height that holds words keeps that height and grows past it where they need more, a reader's
+    // larger text or a longer translation (knowledge: ui/design/accessibility.md, *Zoom, reflow and text spacing*): its
+    // height stays definite, so a share of it still resolves (browser-fact:percent-height-resolves), and its minimum is
+    // its content's. Not one that cuts or scrolls what it holds, nor one whose least or most the design states
+    if (!slotted && e.kind !== 'text' && kept.some(([p, v]) => p === 'block-size' && !/%|^(auto|unset|fit-content)$/.test(v)) && !kept.some(([p]) => /^(min|max)-block-size$/.test(p))
+      && e.overflow !== 'hidden' && !SCROLLS.test(e.overflowDirection || '') && !turned.has(id) && holdsWords(e, id)) {
+      // (one whose contents outgrow it in the design, the contract's outgrown, stays as drawn at every combination, and says so)
+      if (!(c.outgrown || {})[id]) kept.push(['min-block-size', 'fit-content', MADE.grows]);
+      else for (const d of kept) if (d[0] === 'block-size') d[2] = d[2] ? `${d[2]}; ${MADE.outgrown}` : MADE.outgrown;
+    }
     // (a button's parts are spans, phrasing inside its <button> (to-markup): a frame of no auto layout, or a mark, in a
     // box that lays out none either is inline there and keeps no size; a box all the same, as a div would be)
     if (id !== 'root' && !slotted && (e.kind === 'container' || unheld) && controlOf(c) && !kept.some(([p]) => p === 'display') && !(parent && parent.layout && parent.layout.direction) && !(leavesFlow(e.position) || e.absolute)) kept.push(['display', 'block']);
@@ -4146,6 +4177,22 @@ const checkedFrames = (c) => {
   FRAMES.set(c, out);
   return out;
 };
+/* What a glyph drawn as a box cut to its shape (a mask, a clip-path) takes in forced colours, where every fill is the
+   canvas's colour and a gradient is dropped, so it would vanish (knowledge/code/accessibility.md, *Forced colours: what
+   else the palette takes*): the colour of the text it stands with, a system colour, which forced colours keep. `null`
+   for a part that is none. Alone in its frame, or beside glyphs of its own fill, it takes the text's colour; one of
+   several fills laid over each other is a picture, and keeps its own colours, as an image does there. One laid out of
+   the flow beside anything but glyphs is a ground, or a mark on one: a text's colour there would hide the words. */
+const shapedParts = (c, rules) => new Set(rules.flatMap((r) => Object.entries(r.parts).filter(([id, d]) => (allOf(c)[id] || {}).kind === 'graphic' && [...d].some(([p, { v }]) => (p === 'mask' || p === 'clip-path') && v !== 'unset' && v !== 'none')).map(([id]) => id)));
+const forcedGlyph = (c, id, shaped) => {
+  if (!shaped.has(id)) return null;
+  const all = allOf(c), e = all[id], up = all[e.parent], beside = Object.entries(all).filter(([k, x]) => k !== id && x.parent === e.parent).map(([, x]) => x);
+  if (!up || (up.layout && !e.absolute && !leavesFlow(e.position)) || !beside.length) return 'text';
+  if (beside.some((x) => x.kind !== 'graphic')) return null;
+  return beside.every((x) => !x.background || JSON.stringify(x.background) === JSON.stringify(e.background)) ? 'text' : 'picture';
+};
+// (a control's words are its element's own system colour, CSS Color 4 §6.2: a button's, a disabled one's, a link's)
+const GLYPH_INK = [['', 'CanvasText'], [':where(a[href] *)', 'LinkText'], [':where(button *)', 'ButtonText'], [':where(:disabled *)', 'GrayText']];
 /* What a rule's part takes in forced colours, by property. */
 const forcedMarks = (c, r, id, decls) => (r.frame ? [['border-image', (allOf(c)[id] || {}).kind === 'text' ? `${FORCED_FRAME} / 3px` : FORCED_FRAME]] : forcedOutline(c, r, decls) ? [['outline', FORCED_OUTLINE]] : []);
 
@@ -4430,6 +4477,7 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   // (the root's axes it hugs on in every rule that sizes them, behind a host that draws no box: written on the host)
   const hugsOnHost = new Set(through(n, c) ? ['inline-size', 'block-size'].filter((q) => { const vs = rules.map((r) => (r.parts.root || new Map()).get(q)).filter(Boolean); return vs.length && vs.every((d) => d.v === 'fit-content'); }) : []);
   const unusable = (k) => !IDENT.test(k), atDefault = (k, v) => v === ((c.props || {})[k] || {}).default;
+  const shaped = shapedParts(c, rules);
   for (const r0 of [...rules, ...checkedFrames(c)]) {
     if (Object.entries(r0.when).some(([k, v]) => unusable(k) && !atDefault(k, v)) || (r0.except || []).some(([k, v]) => unusable(k) && atDefault(k, v))) continue;
     const r = Object.entries(r0.when).some(([k]) => unusable(k)) || (r0.except || []).some(([k]) => unusable(k))
@@ -4512,6 +4560,10 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
       // an interaction state (hover, press, focus) that differs from the box before it by its fill alone: forced colours replace every fill, so the
       // state would show nothing; it takes an outline in the system's colour there (set by its own rule, so the rules after
       // it, a focus ring's among them, still outrank it); a checked one its frame
+      // (a glyph's fill written here, by the colour of the words it stands with)
+      const fill = decls.get('background'), glyph = fill && !/^(unset|none|transparent)$/.test(fill.v) ? forcedGlyph(c, id, shaped) : null;
+      if (glyph === 'picture') lines.push('  @media (forced-colors: active) {', `    ${selector} { forced-color-adjust: none; }`, '  }');
+      if (glyph === 'text') lines.push('  @media (forced-colors: active) {', ...GLYPH_INK.map(([within, ink]) => `    ${within && selector.includes(',') ? `:is(${selector})` : selector}${within} { background: ${ink}; }`), '  }');
       const marks = forcedMarks(c, r, id, decls);
       if (marks.length) lines.push('  @media (forced-colors: active) {', `    ${selector} { ${marks.map(([p, v]) => `${p}: ${v};`).join(' ')} }`, '  }');
       // and sets it on what it holds, so a dimmed component inside does not dim again (to a quarter)
