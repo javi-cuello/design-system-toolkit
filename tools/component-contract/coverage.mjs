@@ -70,7 +70,14 @@ export const TAG = /^\s*\/\/ covers ([a-z-]+(?:,[a-z-]+)*): (\S.*)$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 // (the files this code reads for an enforcer, bin/check and the hooks' gates, are joined from parts: bin/get follows a path it can read in code, and would take the claude hooks and the checks with every skill that holds this file. coverage.json is data bin/get never reads (it follows code files only; `bin/get --list tools/component-contract` is the same with its paths whole), so the paths it names are written whole, from the repo root)
 // (a scenario waiver names its stage as "stage S4b", never a bare token a first match could guess at)
-const STAGE = /\bstage (S\d+[a-z]?)\b/;
+const STAGE = /\bstage (S\d+[a-z]?)\b/, STAGES = new RegExp(STAGE, 'g');
+/* What a waiver's reason fails to say of when it ends: every one names its stage as "stage S<n>", or opens "no stage: ",
+   and names none otherwise, as an exit reads that form alone (46 kinds waived to "S3" were owed to S3 unseen until its
+   last day, 2026-12-24). '' where it says it. */
+export function untimed(reason) {
+  const r = String(reason || ''), named = STAGE.test(r), never = r.startsWith('no stage: '), loose = /\bS\d+[a-z]?\b/.exec(r.replace(STAGES, ''));
+  return loose ? `names ${loose[0]} without the word before it: write "stage ${loose[0]}", which is what an exit reads` : named === never ? 'says no stage it waits for: "stage S<n>", or "no stage: <why none will close it>"' : '';
+}
 
 /* The scenario matrix. Work starts in Figma, the contract or code alike: every change is listed here once, for all three;
    one that moves or removes a component (CARRIED) is also a row per output that is not the start, whose old files or
@@ -402,6 +409,7 @@ export function classify(all, tags, waivers, sources = specSources(), scen = { r
     const at = `coverage.json waiver ${i + 1}`;
     if (!DATE.test(w.date || '')) errors.push(`${at}: no date (YYYY-MM-DD)`);
     if (!(typeof w.reason === 'string' && w.reason.trim())) errors.push(`${at}: no reason`);
+    else if (untimed(w.reason)) errors.push(`${at}: its reason ${untimed(w.reason)}`);
     for (const k of w.cells || []) {
       if (!all.has(k)) errors.push(`${at}: ${k} is no cell now: take it out`);
       else if (covered.has(k)) errors.push(`${at}: ${k} is covered by ${all.get(k).family === 'scenario' ? 'its four' : 'a test'} now: take it out`);
@@ -420,8 +428,8 @@ export function classify(all, tags, waivers, sources = specSources(), scen = { r
   return { covered, rows: [...rows.values()], unclassified, errors, chrome: [...chrome].filter((k) => !waived.has(k)) };
 }
 
-/* The scenario cells a stage still owes: those waived under a reason that names it. */
-export const waiversFor = (all, waivers, stage) => (waivers || []).filter((w) => (w.reason || '').match(STAGE)?.[1] === stage).flatMap((w) => (w.cells || []).filter((k) => all.get(k)?.family === 'scenario'));
+/* The cells a stage still owes, of every family: those waived under a reason that names it. */
+export const waiversFor = (all, waivers, stage) => (waivers || []).filter((w) => [...(w.reason || '').matchAll(STAGES)].some((m) => m[1] === stage)).flatMap((w) => (w.cells || []).filter((k) => all.has(k)));
 
 /* The mission's statements against the scenario rows: { lines, errors, statements, stages, plan }.
    A statement is `tested` where every one of them is covered and no waiver names it, `part` where only some are or a waiver still
@@ -539,7 +547,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   if (stage) {
     const left = waiversFor(cells(), waivers, stage);
     const result = classify(cells(), readTags(), waivers, specSources(), { root: ROOT, entries: scenarios || {} });
-    console.log(left.length ? `${stage}: ${left.length} scenario cells still waived for it: ${left.join(' ')}` : `${stage}: no scenario cell is waived for it`);
+    console.log(left.length ? `${stage}: ${left.length} cells still waived for it: ${left.join(' ')}` : `${stage}: no cell is waived for it`);
     for (const e of result.errors) console.log(`error: ${e}`);
     process.exit(left.length || result.errors.length ? 1 : 0);
   }

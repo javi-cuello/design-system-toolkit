@@ -154,13 +154,6 @@
    ]
   },
   {
-   "date": "2026-12-24",
-   "reason": "parity's schema reads it, and no stage gives it a case: Chrome, the one browser parity runs in, has no such property, so every reading is empty and a run says it was not read; the day Chrome has it, tools/parity/test-probe-properties.mjs is red and asks for its row",
-   "cells": [
-    "probe:hanging-punctuation"
-   ]
-  },
-  {
    "date": "2026-12-04",
    "reason": "parity does not read it (tools/parity/schema.mjs: not in PROPS, nor in what a kind of KINDS reads), so nothing measures it: which of these a component can draw is stage S4's to decide",
    "cells": [
@@ -802,7 +795,14 @@
   },
   {
    "date": "2026-12-24",
-   "reason": "it is about a whole page, its shared styles or its scripts, which no generated component holds: the frontend-build skill's audit of the built page judges it, by the code standard and by the knowledge page",
+   "reason": "no stage: parity's schema reads it, and no stage gives it a case: Chrome, the one browser parity runs in, has no such property, so every reading is empty and a run says it was not read; the day Chrome has it, tools/parity/test-probe-properties.mjs is red and asks for its row",
+   "cells": [
+    "probe:hanging-punctuation"
+   ]
+  },
+  {
+   "date": "2026-12-24",
+   "reason": "no stage: it is about a whole page, its shared styles or its scripts, which no generated component holds: the frontend-build skill's audit of the built page judges it, by the code standard and by the knowledge page",
    "cells": [
     "kb:code-a11y.visible-focus.1",
     "kb:code-a11y.visible-focus.3",
@@ -857,7 +857,7 @@
   },
   {
    "date": "2026-12-24",
-   "reason": "it is about how a component is designed, which generated code only repeats: the figma-components-audit skill judges the drawn focus ring, contrast and target, and a person what it leaves as a question",
+   "reason": "no stage: it is about how a component is designed, which generated code only repeats: the figma-components-audit skill judges the drawn focus ring, contrast and target, and a person what it leaves as a question",
    "cells": [
     "kb:code-a11y.visible-focus.9",
     "kb:code-a11y.reduced-motion-and-colour-scheme-in-code.2",
@@ -873,7 +873,7 @@
   },
   {
    "date": "2026-12-24",
-   "reason": "it is about a screen or a flow as designed, and no skill reads one for it: the frontend-build skill's audit of a design is walked by a person, who judges it by the design standard and the knowledge page",
+   "reason": "no stage: it is about a screen or a flow as designed, and no skill reads one for it: the frontend-build skill's audit of a design is walked by a person, who judges it by the design standard and the knowledge page",
    "cells": [
     "kb:design-a11y.annotations-as-a-design-deliverable.1",
     "kb:design-a11y.annotations-as-a-design-deliverable.2",
@@ -920,7 +920,7 @@
   },
   {
    "date": "2026-12-24",
-   "reason": "it is how a team works or points to another page, and nothing generated can meet or break it: a person judges it, at a design or code review",
+   "reason": "no stage: it is how a team works or points to another page, and nothing generated can meet or break it: a person judges it, at a design or code review",
    "cells": [
     "kb:code-a11y.menus-menu-buttons-and-toolbars.10",
     "kb:code-a11y.tooltips-and-toggletips.8",

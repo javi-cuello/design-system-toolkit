@@ -67,7 +67,7 @@ const tags = readTags(root);
 ok('tags are read from tracked test files only (a scratch one is not), prose that says "covers" is no tag, and one tag may name several legs',
   tags.length === 5 && tags.every((t) => t.file === 'tools/x/test-x.mjs') && tags[0].legs.join() === 'derive,to-code' && tags[0].line === 1);
 
-const waivers = [{ date: '2026-12-04', reason: 'parity does not read it', cells: ['probe:speak'] }];
+const waivers = [{ date: '2026-12-04', reason: 'no stage: parity does not read it', cells: ['probe:speak'] }];
 const r = classify(all, tags, waivers);
 const row = (leg) => r.rows.find((x) => x.leg === leg);
 ok('a tagged cell is covered, a listed one waived, any other unclassified',
@@ -187,6 +187,11 @@ const errs = (ts, ws) => classify(all, ts, ws).errors;
 ok('a tag naming no cell is an error: a typo, a leg the capability does not cross, a removed id',
   errs(tagsIn('// covers derive: gapp', 'test-y.mjs'), []).some((e) => /test-y\.mjs:1: covers derive:gapp, which is no cell/.test(e))
   && errs(tagsIn('// covers to-code: smoothing', 't'), []).length === 1 && errs(tagsIn('// covers probe: colour', 't'), []).length === 1);
+{ // (2026-12-24: 46 kinds waived to "S3" and 198 facts waived to nothing were owed to S3, and its exit, which reads "stage S3", saw none until the last day)
+  const said = (reason) => errs([], [{ date: '2026-12-24', reason, cells: ['probe:speak'] }]).filter((e) => /its reason/.test(e)).length;
+  ok('a waiver of any family says the stage it waits for as an exit reads it, or that no stage will close it', JSON.stringify(['generated markup: S3', 'stage S3, and S4', 'nobody reads it', 'no stage: stage S3 has it', 'stage S3 builds it', 'stage S3, then stage S4b', 'no stage: Chrome has no such property'].map(said)) === '[1,1,1,1,0,0,0]');
+  ok('…and each stage named owes the cell, whatever its family', ['S3', 'S4b'].every((x) => waiversFor(new Map([['probe:speak', { family: 'property' }]]), [{ reason: 'stage S3, then stage S4b', cells: ['probe:speak'] }], x).length === 1));
+}
 ok('a waiver with no date or no reason is an error', errs([], [{ reason: 'x', cells: [] }]).some((e) => /no date/.test(e)) && errs([], [{ date: '2026-12-04', reason: ' ', cells: [] }]).some((e) => /no reason/.test(e)));
 ok('a waiver on a cell a test now covers, on no cell, or twice is an error',
   errs(tags, [{ date: '2026-12-04', reason: 'x', cells: ['derive:gap'] }]).some((e) => /covered by a test now/.test(e))
@@ -197,7 +202,7 @@ const run = (env, ...a) => spawnSync(process.execPath, [path.join(HERE, 'coverag
 write('tools/component-contract/coverage.json', JSON.stringify({ waivers: [...waivers, { date: '2026-12-05', reason: 'all of it waits stage S4', cells: [...all.keys()].filter((k) => all.get(k).family === 'scenario') }], scenarios: {} }));
 const stageRun = run({ TOOLKIT_COVERAGE_ROOT: root }, '--stage', 'S4');
 ok('--stage S4 exits 1 while a cell is waived for it, naming one; a stage nothing waits on, 0; a stage that is no stage, 2',
-  stageRun.status === 1 && /S4: \d+ scenario cells still waived for it: .*figma:create/.test(stageRun.stdout) && run({ TOOLKIT_COVERAGE_ROOT: root }, '--stage', 'S2c').status === 0 && run({ TOOLKIT_COVERAGE_ROOT: root }, '--stage', 'later').status === 2, stageRun.stdout);
+  stageRun.status === 1 && /S4: \d+ cells still waived for it: .*figma:create/.test(stageRun.stdout) && run({ TOOLKIT_COVERAGE_ROOT: root }, '--stage', 'S2c').status === 0 && run({ TOOLKIT_COVERAGE_ROOT: root }, '--stage', 'later').status === 2, stageRun.stdout);
 write('tools/component-contract/coverage.json', JSON.stringify({ waivers, scenarios: { 'editor:save-official': { ...good, measure: 'node tools/x/gone.mjs --count' } } }));
 const stageErr = run({ TOOLKIT_COVERAGE_ROOT: root }, '--stage', 'S2c');
 ok('--stage prints the classification errors too, and is red on them though nothing waits on the stage', stageErr.status === 1 && /^error: .*gone\.mjs is not there/m.test(stageErr.stdout), stageErr.stdout);
@@ -210,7 +215,7 @@ const grown = run({ TOOLKIT_COVERAGE_ROOT: root }, '--check');
 const count = (o) => +(o.match(/unclassified (\d+):/) || [])[1];
 ok('a new editor action without a row is red: one more cell nothing names', grown.status === 1 && count(grown.stdout) === count(red.stdout) + 1 && /scenario +editor +0 +0 +6 +6/.test(grown.stdout), grown.stdout);
 write('tools/contract-editor/serve.mjs', "if (action === 'save-official') {}\nif (action === 'archive') {}\n");
-write('tools/component-contract/coverage.json', JSON.stringify({ mission, waiting: waitOf(r.unclassified), waivers: [...waivers, { date: '2026-12-04', reason: 'no case yet stage S4', cells: r.unclassified }] }));
+write('tools/component-contract/coverage.json', JSON.stringify({ mission, waiting: waitOf(r.unclassified), waivers: [...waivers, { date: '2026-12-04', reason: 'no case yet, stage S4', cells: r.unclassified }] }));
 const green = run({ TOOLKIT_COVERAGE_ROOT: root }, '--check');
 ok('…and 0 once every cell is covered or waived', green.status === 0 && !/error|unclassified \d/.test(green.stdout), green.stdout);
 write('tools/component-contract/coverage.json', JSON.stringify({ mission, waiting: waitOf(r.unclassified), waivers: [{ date: '2026-12-04', cells: r.unclassified }] }));
@@ -219,7 +224,7 @@ ok('…and 1 on an error, though nothing is unclassified', run({ TOOLKIT_COVERAG
 {
   const kept = 'editor:save-official', gapped = r.unclassified.filter((k) => k !== kept);
   const says = ({ over = {}, entry = {}, wait = waitOf(gapped), owed = [] } = {}) => { write('tools/component-contract/coverage.json', JSON.stringify({ mission: { ...mission, ...over }, scenarios: { [kept]: { ...good, statements: named, ...entry } },
-    waiting: wait, waivers: [...waivers, { date: '2026-12-04', reason: 'no case yet stage S4', cells: gapped }, ...owed] })); const x = run({ TOOLKIT_COVERAGE_ROOT: root }, '--check'); return { status: x.status, out: x.stdout, errors: x.stdout.split('\n').filter((l) => /^error/.test(l)) }; };
+    waiting: wait, waivers: [...waivers, { date: '2026-12-04', reason: 'no case yet, stage S4', cells: gapped }, ...owed] })); const x = run({ TOOLKIT_COVERAGE_ROOT: root }, '--check'); return { status: x.status, out: x.stdout, errors: x.stdout.split('\n').filter((l) => /^error/.test(l)) }; };
   const only = (x, re) => x.status === 1 && x.errors.length === 1 && re.test(x.errors[0]);
   const two = { statements: { ...mission.statements, 3.4: { goal: '1', says: 'a change can be undone' } }, stages: { S6: ['1.1', '3.4'] } }, owe = (w) => [{ date: '2026-12-23', reason: 'owed: undo', statements: ['3.4'], cells: [], ...w }];
   const whole = says(), bare = says({ over: two }), dated = says({ over: two, owed: owe() }), undated = says({ over: two, owed: owe({ date: undefined }) });
@@ -239,7 +244,7 @@ ok('…and 1 on an error, though nothing is unclassified', run({ TOOLKIT_COVERAG
   const line = (x, id) => (x.out.match(new RegExp(`^${id.replace('.', '\\.')} .*$`, 'm')) || [''])[0], done = says({ over: two, entry: { statements: ['3.4'] } });
   ok('each statement is printed with its rows: tested where every one has a test, part where some have or a test is still owed, no test where none has', / 1 of 1 rows +tested$/.test(line(done, '3.4')) && / 0 of \d+ rows +no test$/.test(line(done, '1.1'))
     && new RegExp(` 1 of ${SC} rows +part$`).test(line(whole, '1.1')) && / 1 of 1 rows +part$/.test(line(says({ over: two, entry: { statements: ['3.4'] }, owed: owe() }), '3.4')), done.out);
-  write('tools/component-contract/coverage.json', JSON.stringify({ waivers: [...waivers, { date: '2026-12-04', reason: 'no case yet stage S4', cells: r.unclassified }] }));
+  write('tools/component-contract/coverage.json', JSON.stringify({ waivers: [...waivers, { date: '2026-12-04', reason: 'no case yet, stage S4', cells: r.unclassified }] }));
   ok('a coverage.json with no mission is red, saying so', /^error: coverage\.json: no mission/m.test(run({ TOOLKIT_COVERAGE_ROOT: root }, '--check').stdout));
   write('tools/component-contract/coverage.json', JSON.stringify({ mission, waiting: waitOf(r.unclassified), waivers: [{ date: '2026-12-04', cells: r.unclassified }] }));
 }
