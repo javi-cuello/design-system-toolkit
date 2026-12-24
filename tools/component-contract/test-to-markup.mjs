@@ -1536,6 +1536,11 @@ ok('a custom element with no hyphen in its name is refused (HTML: a valid custom
   ok('…and one named className, style or onClick is too', !wrong(cls), wrong(cls));
   const two = it({ size: pick('Size', { code: 'scale' }), scale: pick('Scale') }, { element: 'button', coded: true }), gap = unsaidOf(two).filter((u) => u.kind === 'one-name');
   ok('two props one name in code would answer to: the one code gave it keeps it, the other is no argument, a gap naming both, never renamed and never thrown', !wrong(two) && gap.length === 1 && gap[0].at === 'props.scale' && /Scale/.test(gap[0].why) && /Size/.test(gap[0].why) && propsOf(two, {}).map((x) => `${x.key}:${x.name}`).join() === 'size:scale' && !/scaleOption/.test(el(two)), wrong(two) || JSON.stringify(gap));
+  // (two properties of the design code spells alike: one is numbered, so both are said, two of the very same name too)
+  const both = (...names) => { const c = it(Object.fromEntries(names.map((x, i) => [`p${i}`, i ? { type: 'boolean', default: false, figma: x } : pick(x)]))); return [c, unsaidOf(c).filter((u) => u.kind === 'one-name')]; };
+  for (const names of [['Show icon', 'Show-icon'], ['Icon', 'Icon']]) { const [c, said] = both(...names), keys = propsOf(c, {}).map((x) => x.name);
+    ok(`two properties of the design with one name in code, ${names.join(' and ')}, are both said, by the name each has here`, said.length === 1 && new RegExp(`${names.map((x) => `"${x}"`).join(' and ')}: 2 properties in the design and one name in code`).test(said[0].why) && [re(c), el(c), ph(c)].every((x) => x.includes(said[0].why)), JSON.stringify([said, keys])); }
+  ok('…and two code tells apart say nothing', !both('Icon', 'Icon size')[1].length, JSON.stringify(both('Icon', 'Icon size')[1]));
   const parts = it({ parts: txt('Parts', { sets: ['t'] }) });
   ok('a prop called Parts keeps its name to its caller, beside what a holder sets inside', !wrong(parts) && /\{ parts: parts_ = "x", /.test(el(parts)), wrong(parts));
   const misspelt = it({ type: pick('Type'), title: txt('Title', { sets: ['t'] }) }, { element: 'buton' });

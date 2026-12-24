@@ -907,16 +907,6 @@
    ]
   },
   {
-   "date": "2026-12-24",
-   "reason": "kinds new with their component pages (round-trip's ask): to-markup has no test on the markup it generates for these kinds yet: S3, generated markup (the markup-gen front)",
-   "cells": [
-    "markup:menu",
-    "markup:pagination",
-    "markup:table",
-    "markup:treegrid"
-   ]
-   },
-   {
    "date": "2026-12-23",
    "reason": "owed: a change made in Figma followed to the code as well; the rows that create, change, add or remove in Figma stop at the contract",
    "statements": [

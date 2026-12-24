@@ -67,6 +67,18 @@ const KINDS = componentKinds(`## Component kinds
 | Combobox | combobox | none | | Open=True → aria-expanded on input | input → input; listbox → listbox |
 | Date picker | date-picker | picker | | Open=True → aria-expanded on calendar | field → field; calendar → calendar-button; popup → popup |
 | Date range picker | date-range-picker | picker | aria-label | Open=True → aria-expanded on calendar | start → start field; end → end field; calendar → calendar-button; popup → popup |
+| Menu | menu | none | | Open=True → aria-expanded on trigger | trigger → trigger; panel → menu; edit → item; rule → separator; view → group; grid → checkbox item; small → radio item; large → radio item |
+| Menu item | menu | item | Label | | |
+| Menu check | menu | checkbox item | Label | Selected=True → aria-checked | |
+| Menu radio | menu | radio item | Label | Selected=True → aria-checked | |
+| Pages | pagination | navigation | aria-label | | list → list; before → item; one → item; two → item; gap → ellipsis; after → item; prev → previous; first → page; second → current; next → next |
+| Page link | pagination | page | Label | | |
+| Paged link | pagination | page | Label | Selected=True → aria-current=page | |
+| Next link | pagination | next | Label | | |
+| Results | pagination | range | | | |
+| Page size | pagination | page-size | aria-label | | |
+| Files | treegrid | treegrid | aria-label | Open=True → aria-expanded on folder; Open=True → aria-level=1 on folder | heads → row; name → column header; size → column header; folder → row; folder_name → cell; folder_size → cell |
+| Files row | treegrid | row | | Open=True → aria-expanded | cell → cell; cell_2 → cell |
 | Time picker | time-picker | none | | Open=True → aria-expanded on clock | field → field; clock → time-button; listbox → listbox |
 `);
 const SAID = { ...HOUSE, componentKinds: KINDS, checkedAxis: 'Selected', textEntry: { placeholder: 'Placeholder', value: 'Value' }, elements: {
@@ -74,7 +86,7 @@ const SAID = { ...HOUSE, componentKinds: KINDS, checkedAxis: 'Selected', textEnt
   // (the switch, the slider and the file input are named by their row alone)
   Label: 'label', Link: 'a', Checkbox: 'input', Radio: 'input', 'Plain tick': 'input', 'Filter chip': 'input',
   Select: 'select', Option: 'option', 'Icon button': 'button', Segment: 'button', Tab: 'button', 'Plain tab': 'button', 'Toolbar button': 'button', 'Accordion header': 'button',
-  Trigger: 'button', 'Choice group': 'fieldset', Legend: 'legend', 'Tree item': 'li', Tree: 'ul', 'Link tab': 'a', 'Tab nav': 'nav' } };
+  Trigger: 'button', 'Page link': 'a', 'Paged link': 'a', 'Next link': 'a', Pages: 'nav', 'Page size': 'select', 'Choice group': 'fieldset', Legend: 'legend', 'Tree item': 'li', Tree: 'ul', 'Link tab': 'a', 'Tab nav': 'nav' } };
 const library = {};
 const flag = (figma) => ({ type: 'boolean', default: false, figma }), words = (figma, value, sets) => ({ type: 'string', default: value, figma, sets: [sets] });
 const box = (parent, order = 0) => ({ kind: 'container', layout: { direction: 'row', gap: 4 }, ...(parent && { parent, order }) });
@@ -143,16 +155,26 @@ add('Tabs by prop', { reviews: flag('Reviews') }, row, [{ when: { reviews: true 
 add('Pane handle', {}, {});
 add('Tree', {}, { item: place('root', 0, 'Tree item', { Label: 'Folder', Selected: 'True' }), item_2: place('root', 1, 'Tree item', { Label: 'File' }) });
 
+for (const x of ['Menu item', 'Menu check', 'Menu radio', 'Page link', 'Paged link', 'Next link']) worded(x, x, picked, {}, round);
+add('Menu', opens, { trigger: place('root', 0, 'Trigger') }, [{ when: { open: true }, add: { panel: box('root', 1), edit: place('panel', 0, 'Menu item', { Label: 'Rename' }), rule: drawing('panel', 1), view: box('panel', 2), grid: place('view', 0, 'Menu check', { Label: 'Grid', Selected: 'True' }), small: place('view', 1, 'Menu radio', { Label: 'Small', Selected: 'True' }), large: place('view', 2, 'Menu radio', { Label: 'Large' }) } }]);
+const linkIn = (parent, component, Label, more = {}) => place(parent, 0, component, { Label, ...more });
+add('Pages', {}, { list: box('root', 0), before: box('list', 0), prev: linkIn('before', 'Page link', 'Previous'), one: box('list', 1), first: linkIn('one', 'Page link', '1'), two: box('list', 2), second: linkIn('two', 'Page link', '2'), gap: box('list', 3), dots: text('gap', 0, '…'), after: box('list', 4), next: linkIn('after', 'Next link', 'Next') });
+worded('Results', '1 to 10 of 103');
+add('Page size', { value: words('Value', '10', 'value') }, { value: text('root', 0, '10') });
+const cellIn = (parent, order) => box(parent, order);
+add('Files', opens, { heads: box('root', 0), name: cellIn('heads', 0), name_words: text('name', 0, 'Name'), size: cellIn('heads', 1), size_words: text('size', 0, 'Size'), folder: box('root', 1), folder_name: cellIn('folder', 0), folder_words: text('folder_name', 0, 'Invoices'), folder_size: cellIn('folder', 1), folder_bytes: text('folder_size', 0, '4 KB') });
+add('Files row', opens, { cell: box('root', 0), cell_words: text('cell', 0, 'Invoices'), cell_2: box('root', 1), cell_bytes: text('cell_2', 0, '4 KB') });
+
 /* ── the page ── */
 // the selectors the cases count, asked of each drawing as it is read
-const SELECTORS = ['button[tabindex="-1"]', 'button[aria-haspopup="dialog"]', '[role="heading"][aria-level="3"]', 'nav a', 'input[type="search"]', '[tabindex="0"][role="separator"][aria-valuenow="40"]', '[aria-invalid]', '[role="option"][aria-selected="false"]', '[role="option"][aria-selected="true"]', 'a[href]', 'a[href] [aria-hidden="true"]', 'button[type="button"]', 'button[type="submit"]', 'input', 'label input[type=file]', 'label[for]', 'label[for] ~ input[type=file]', 'nav a[aria-current="page"]', 'select > option', 'select > option[disabled][hidden]', 'select[name="food"]', '[aria-invalid="true"]', 'textarea', 'textarea:disabled', 'textarea[aria-invalid="true"][aria-describedby="hint"]', 'textarea[placeholder="Add a note"]'];
+const SELECTORS = ['a[rel="prev"]', 'a[rel="next"]', 'a[aria-current="page"]', '[role="row"][aria-level="1"]', '[role="menuitem"][aria-disabled="true"]', '[role="status"]', '[aria-hidden]', 'button[tabindex="-1"]', 'button[aria-haspopup="dialog"]', '[role="heading"][aria-level="3"]', 'nav a', 'input[type="search"]', '[tabindex="0"][role="separator"][aria-valuenow="40"]', '[aria-invalid]', '[role="option"][aria-selected="false"]', '[role="option"][aria-selected="true"]', 'a[href]', 'a[href] [aria-hidden="true"]', 'button[type="button"]', 'button[type="submit"]', 'input', 'label input[type=file]', 'label[for]', 'label[for] ~ input[type=file]', 'nav a[aria-current="page"]', 'select > option', 'select > option[disabled][hidden]', 'select[name="food"]', '[aria-invalid="true"]', 'textarea', 'textarea:disabled', 'textarea[aria-invalid="true"][aria-describedby="hint"]', 'textarea[placeholder="Add a note"]'];
 const site = await serveSite(siteFiles(library)), browser = await launch({});
 try {
   const tab = await attach(await newPage(browser.endpoint));
   await navigate(tab, `${site.url}index.html`);
   await waitFor(tab, 'window.ready');
   // what the browser makes of `html`, put on the page as it stands, or of components drawn in the order given, each
-  // `[name, props]`: its accessibility tree's nodes, how many elements a selector finds, the ids an attribute names that are
+  // `[name, props, parts]`: its accessibility tree's nodes, how many elements a selector finds, the ids an attribute names that are
   // there, and the value a field holds
   const read = async () => {
     const { nodes, unread } = await readAx(tab, '#stage');
@@ -164,7 +186,7 @@ try {
     for (const s of SELECTORS) has[s] = await call(tab, (x) => document.querySelector('#stage').querySelectorAll(x).length, s);
     return { ...seen, has: (s) => { assert.ok(s in has, `SELECTORS lacks ${s}`); return has[s]; }, of: (role) => nodes.filter((n) => n.role === role) };
   };
-  const draw = async (...what) => { await call(tab, (xs) => { document.querySelector('#stage').replaceChildren(...xs.map(([f, p]) => window.R[f](p || {}))); }, what.map(([name, p]) => [library[name].folder, p])); return read(); };
+  const draw = async (...what) => { await call(tab, (xs) => { document.querySelector('#stage').replaceChildren(...xs.map(([f, p, parts]) => window.R[f](p || {}, undefined, parts || undefined))); }, what.map(([name, p, parts]) => [library[name].folder, p, parts])); return read(); };
   const written = async (html) => { await call(tab, (x) => { document.querySelector('#stage').innerHTML = x; }, html); return read(); };
   const named = (nodes, ...names) => nodes.length === names.length && nodes.every((n, i) => n.name === names[i]);
 
@@ -340,6 +362,56 @@ try {
   { const p = await draw(['Tree', { 'aria-label': 'Files' }]);
     // covers markup: tree-view
     ok('tree-view: a named tree of items, the chosen one selected', named(p.of('tree'), 'Files') && named(p.of('treeitem'), 'Folder', 'File') && p.of('treeitem')[0].states.selected === true, p.html); }
+
+  /* ── a menu ── */
+  { const at = { open: true, viewLabel: 'View' }, p = await draw(['Menu', at]), shut = await draw(['Menu', { open: false }]), checks = p.of('menuitemradio').map((x) => x.states.checked).join();
+    // covers markup: menu
+    ok('menu: a button that says its menu is open, and the menu it controls named by it, holding its items, a separator told and a named group', named(p.of('button'), 'Untitled') && p.of('button')[0].states.expanded === true && /<button [^>]*aria-haspopup="menu"/.test(p.html) && named(p.of('menu'), 'Untitled') && p.tied['aria-controls'] === 1 && named(p.of('menuitem'), 'Rename') && p.of('separator').length === 1 && p.has('[aria-hidden]') === 0 && named(p.of('group'), 'View'), p.html);
+    // covers markup: menu
+    ok('…its checkbox and radio items named by their words and checked as each is, every item focusable and none a tab stop', named(p.of('menuitemcheckbox'), 'Grid') && p.of('menuitemcheckbox')[0].states.checked === true && named(p.of('menuitemradio'), 'Small', 'Large') && checks === 'true,false' && (p.html.match(/role="menuitem\w*"[^>]* tabindex="-1"/g) || []).length === 4, p.html);
+    // covers markup: menu
+    ok('…closed, the button says so, refers to no menu that is not there, and there is none', shut.of('button')[0].states.expanded === false && !/aria-controls/.test(shut.html) && shut.of('menu').length === 0, shut.html);
+    const off = await draw(['Menu item', { disabled: true }]);
+    // covers markup: menu
+    ok('…and a disabled item says so and stays where the keys reach it', off.has('[role="menuitem"][aria-disabled="true"]') === 1 && off.of('menuitem')[0].focusable, off.html);
+    await apart('menu', 'Menu', at, 2);
+    const { react, php } = written3('Menu');
+    // covers markup: menu
+    ok('…and in React and a snippet, its keys said once', /aria-haspopup=\{"menu"\} aria-controls=\{open \? panelId : undefined\}/.test(react) && /role="menu" id=\{panelId\} aria-labelledby=\{triggerId\}/.test(react) && /role="separator"/.test(react) && /'aria-haspopup' => 'menu', 'aria-controls' => \$open \? \$panelId : null/.test(php) && /role="menu" id=/.test(php) && /role="separator"/.test(php)
+      && Object.values(written3('Menu')).every((x) => (x.match(/menu: its keys \(ArrowDown, ArrowUp, Home, End, Printable, Escape, Tab\)/g) || []).length === 1), react + php);
+    for (const [x, role] of [['Menu item', 'menuitem'], ['Menu check', 'menuitemcheckbox'], ['Menu radio', 'menuitemradio']]) for (const [fw, code] of Object.entries(written3(x)))
+      // covers markup: menu
+      ok(`menu: ${x} (${fw}) is a ${role} no tab stop, ${role === 'menuitem' ? 'with no checked state' : 'its checked state the prop\'s'}, its keys said`, new RegExp(`role(=|: )"${role}"`).test(code) && /tabindex(=\{|="|: ")-1/i.test(code) && /aria-checked/.test(code) === (role !== 'menuitem') && /its kind: its keys \(/.test(code), code); }
+
+  /* ── pagination ── */
+  { const to = (x) => ({ props: { href: `#${x}` } }), p = await draw(['Pages', { label: 'Results pages' }, { prev: to(1), first: to(1), second: to(2), next: to(3) }]);
+    // covers markup: pagination
+    ok('pagination: a named navigation holding a list of its links and its gap, each link named by its words and in the tab order', named(p.of('navigation'), 'Results pages') && p.of('list').length === 1 && p.of('listitem').length === 5 && named(p.of('link'), 'Previous', '1', '2', 'Next') && p.of('link').every((x) => x.focusable), p.html);
+    // covers markup: pagination
+    ok('…the current page alone is aria-current, the previous and next alone rel', p.has('a[aria-current="page"]') === 1 && /aria-current="page"[^>]*><span[^>]*>2</.test(p.html) && p.has('a[rel="prev"]') === 1 && p.has('a[rel="next"]') === 1 && !/role="link"/.test(p.html), p.html);
+    const on = await draw(['Paged link', { selected: true, href: '#2' }]), off = await draw(['Paged link', { href: '#2' }]);
+    // covers markup: pagination
+    ok('…a page link says it is the current one by its own prop, and only then', on.has('a[aria-current="page"]') === 1 && off.has('a[aria-current="page"]') === 0 && named(off.of('link'), 'Paged link'), on.html);
+    const size = await draw(['Page size', { label: 'Rows per page', options: [{ value: '10', label: '10' }, { value: '20', label: '20' }] }]), range = await draw(['Results']);
+    // covers markup: pagination
+    ok('…the page size is a named select, and the range a status holding its words', named(size.of('combobox'), 'Rows per page') && size.has('select > option') === 2 && size.values.length === 0 && range.has('[role="status"]') === 1 && />1 to 10 of 103</.test(range.html) && range.of('status')[0].focusable === false, size.html + range.html);
+    const { react, php } = written3('Pages'), said = written3('Next link'), current = written3('Paged link');
+    // covers markup: pagination
+    ok('…and in React and a snippet', /<nav [^>]*aria-label=\{label/.test(react) && /label="Previous" href=\{prevHref\} rel="prev"/.test(react) && /label="2" href=\{secondHref\} aria-current="page"/.test(react) && (react.match(/role="listitem"/g) || []).length === 5 && /'label' => 'Previous', 'attrs' => \['rel' => 'prev'\]/.test(php) && /'label' => '2', 'attrs' => \['aria-current' => 'page'\]/.test(php) && (php.match(/role="listitem"/g) || []).length === 5
+      && /rel="next"/.test(said.react) && /rel: "next"/.test(said.wc) && /rel="next"/.test(said.php) && /aria-current=\{selected \? "page" : undefined\}/.test(current.react) && /\$selected \? ' aria-current=/.test(current.php) && Object.values(written3('Results')).every((x) => /role(=|: )"status"/.test(x)), react + php + said.php); }
+
+  /* ── a treegrid ── */
+  { const p = await draw(['Files', { label: 'Files', open: true }]), shut = await draw(['Files', { label: 'Files' }]), row = await draw(['Files row', { open: true }]);
+    // covers markup: treegrid
+    ok('treegrid: a named treegrid of rows, their headers and cells named by their words', named(p.of('treegrid'), 'Files') && named(p.of('row'), 'Name Size', 'Invoices 4 KB') && named(p.of('columnheader'), 'Name', 'Size') && named(p.of('gridcell'), 'Invoices', '4 KB'), p.html);
+    // covers markup: treegrid
+    ok('…a row that opens says whether it is open and its level, one that does not says neither', p.of('row')[1].states.expanded === true && shut.of('row')[1].states.expanded === false && p.of('row')[0].states.expanded === undefined && p.has('[role="row"][aria-level="1"]') === 1 && row.of('row')[0].states.expanded === true && row.of('gridcell').length === 2, p.html + row.html);
+    // covers markup: treegrid
+    ok('…each row, header and cell can take the focus its keys move, and none is a tab stop of its own', [...p.of('row'), ...p.of('columnheader'), ...p.of('gridcell')].every((x) => x.focusable) && (p.html.match(/tabindex="-1"/g) || []).length === 6 && !/tabindex="0"/.test(p.html), p.html);
+    for (const [fw, code] of Object.entries(written3('Files')))
+      // covers markup: treegrid
+      ok(`treegrid (${fw}): the same roles, name and states, the keys of the grid, its rows and its cells each said once`, ['treegrid', 'row', 'columnheader', 'gridcell'].every((r) => new RegExp(`role(=|: )"${r}"`).test(code)) && /aria-label/.test(code) && /aria-expanded/.test(code) && /aria-level/.test(code) && [/its kind: its keys \(Tab, PageUp/g, /row: its keys \(ArrowRight/g, /cell: its keys \(ArrowRight/g].every((x) => (code.match(x) || []).length === 1), code);
+    ok('treegrid: a row placed by itself is asked for no name of its caller', !/accessible name/.test(written3('Files row').react), written3('Files row').react); }
 
   { const p = await draw(['Pane handle', { label: 'Files', 'aria-valuenow': '40' }]);
     // covers markup: window-splitter

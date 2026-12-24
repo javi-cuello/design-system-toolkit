@@ -21,7 +21,7 @@ const CLASS = { kind: 'class', prefix: 'ds-', part: '__' };
 // what the library says of its components: the native element, where it is one (audit-settings components.elements)
 const elements = { 'Status indicator': 'span', 'Page header': 'header', 'Page footer': 'footer', 'Main navigation': 'nav', 'Menu button': 'button',
   'Usage meter': 'meter', 'Upload progress': 'progress', Divider: 'hr', 'Inline code': 'code', 'Person photo': 'img', 'List item': 'li', List: 'ul',
-  'Page link': 'a', 'Dialog title': 'h2', Dialog: 'dialog', 'Confirm dialog': 'dialog', 'Side drawer': 'dialog', 'Text field': 'input', 'Field label': 'label', 'Close button': 'button', 'Titled dialog': 'dialog', 'Two-text dialog': 'dialog', 'Optional title dialog': 'dialog', 'Bare dialog': 'dialog', 'Undo button': 'button', 'Saved toast': 'li', 'Toast list': 'ul', Facts: 'dl', 'Labelled meter': 'meter', 'Labelled progress': 'progress', 'Plain box': 'div', 'Code box': 'code', 'Picked colour': 'select', 'Turning divider': 'hr', 'Code block': 'pre', Story: 'article', Alert: 'section', 'Trail of pages': 'nav', Crumb: 'a', 'Off link': 'a' };
+  'Page link': 'a', 'Dialog title': 'h2', Dialog: 'dialog', 'Confirm dialog': 'dialog', 'Side drawer': 'dialog', 'Text field': 'input', 'Field label': 'label', 'Close button': 'button', 'Titled dialog': 'dialog', 'Two-text dialog': 'dialog', 'Optional title dialog': 'dialog', 'Bare dialog': 'dialog', 'Undo button': 'button', 'Saved toast': 'li', 'Toast list': 'ul', Facts: 'dl', 'Labelled meter': 'meter', 'Labelled progress': 'progress', 'Plain box': 'div', 'Code box': 'code', 'Picked colour': 'select', 'Turning divider': 'hr', 'Code block': 'pre', Story: 'article', Alert: 'section', 'Trail of pages': 'nav', Crumb: 'a', 'Price rows': 'table', 'Price head': 'th', 'Price team': 'th', 'Price sum': 'td', 'Price row': 'tr', 'Off link': 'a' };
 // (and the kind of each, as its context document's table says it: its part of the kind, its name, its states, its layers' parts)
 const KINDS = componentKinds(`## Component kinds
 
@@ -64,6 +64,13 @@ const KINDS = componentKinds(`## Component kinds
 | Saved toast | toast | toast | | | undo → action; close → close |
 | List | list | list | | | |
 | List item | list | item | | | |
+| Prices | table | table | caption | | words → caption; heads → header row group; head_row → row; plan → column header; cost → column header; body → body row group; row → row; team → row header; sum → cell |
+| Price rows | table | table | aria-label | | row → row; plan → column header; body_row → row; team → row header; sum → cell |
+| Price head | table | column header | | Sort=Ascending → aria-sort=ascending; Sort=Descending → aria-sort=descending; Sort=None → aria-sort=none | sort → sort button |
+| Price team | table | row header | Label | | |
+| Price sum | table | cell | | | |
+| Price row | table | row | | | plan → column header; cost → column header |
+| Price scroll | table | scroll region | aria-label | | table → table |
 | Offers | carousel | carousel | aria-label | | slides → slides; slide → slide; back → previous-next; next → previous-next |
 | Facts | description-list | list | aria-label | | row → row; key → key; value → value; row_2 → row; key_2 → key; value_2 → value |
 | Plain facts | description-list | list | aria-label | | row → row; key → key; value → value |
@@ -148,6 +155,17 @@ contract('Offers', { parts: { back: placed('Close button'), next: placed('Close 
 const pairs = { row: { kind: 'container' }, key: held('row', 0, text('Status')), value: held('row', 1, text('Running')) };
 contract('Facts', { parts: { ...pairs, row_2: { kind: 'container' }, key_2: held('row_2', 0, text('Address')), value_2: held('row_2', 1, text('10.0.4.12')) } });
 contract('Plain facts', { parts: pairs });
+const holds = (parent, order) => held(parent, order, { kind: 'container' });
+contract('Prices', { parts: { words: text('Plans and prices'), heads: { kind: 'container' }, head_row: holds('heads', 0), plan: holds('head_row', 0), plan_words: held('plan', 0, text('Plan')), cost: holds('head_row', 1), cost_words: held('cost', 0, text('Cost')), body: { kind: 'container' }, row: holds('body', 0), team: holds('row', 0), team_words: held('team', 0, text('Team')), sum: holds('row', 1), sum_words: held('sum', 0, text('12')) } });
+contract('Price head', { props: { sort: { type: 'enum', values: ['none', 'ascending', 'descending'], figmaValues: ['None', 'Ascending', 'Descending'], default: 'none', figma: 'Sort' } }, parts: { sort: placed('Undo button') } });
+contract('Price team', { props: { label: words('Label', 'Team', 'label') }, parts: { label: text('{label}') } });
+contract('Price sum', { props: { label: words('Label', '12', 'label') }, parts: { label: text('{label}') } });
+contract('Price row', { parts: { plan: placed('Price head'), cost: placed('Price head') } });
+contract('Price rows', { parts: { row: { kind: 'container' }, plan: holds('row', 0), plan_words: held('plan', 0, text('Plan')), body_row: { kind: 'container' }, team: held('body_row', 0, placed('Price team')), sum: held('body_row', 1, placed('Price sum')) } });
+contract('Price scroll', { parts: { table: placed('Prices') } });
+// a slot with nothing drawn in it, and one the design fills
+contract('Open box', { props: { extra: { type: 'slot', figma: 'Extra' } }, parts: { extra: { kind: 'slot', content: '{extra}' } } });
+contract('Filled box', { props: { extra: { type: 'slot', figma: 'Extra' } }, parts: { extra: { kind: 'slot', content: '{extra}' }, 'extra/sample': held('extra', 0, text('Sample')) } });
 for (const x of ['Plain box', 'Code box']) contract(x, { parts: { icon: mark } });
 
 // what a component's React file returns: the drawing, never the types or the notes over it
@@ -185,6 +203,19 @@ const unsaidKind = { ...library['Page link'] };
 PROJECTS.recordSettings(unsaidKind, { ...HOUSE, elements });
 const bare0 = toReact(unsaidKind, 'page-link', { naming: CLASS, library: {} }), none0 = toReact(PROJECTS.recordSettings({ ...library['Page link'] }, { ...HOUSE, elements, componentKinds: { 'Page link': { kind: 'none', part: null, name: null, states: [] } } }), 'page-link', { naming: CLASS, library: {} });
 ok('a component with no row is written as one the row says is of no kind, but for the one gap that says so', bare0.replace('/*\n * frontend-build: its kind: no Component kinds row for Page link\n */\n', '') === none0 && bare0 !== none0, bare0 + none0);
+
+/* ── a table, its rows and cells ── */
+// covers markup: table
+ok('a table named by its caption, its groups, rows, headers and cells each in the role its page gives', everywhere('Prices', /role="table" aria-labelledby=\{titleId\}.*role="caption" id=\{titleId\}.*role="rowgroup".*role="row".*role="columnheader".*role="columnheader".*role="rowgroup".*role="row".*role="rowheader".*role="cell"/,
+  /role: "table", "aria-labelledby": titleId.*role: "caption", id: titleId.*role: "columnheader".*role: "rowheader".*role: "cell"/s, /role="table" aria-labelledby="[^>]*>.*role="caption" id=.*role="columnheader".*role="rowheader".*role="cell"/s), inReact('Prices') + element('Prices') + phpOf('Prices'));
+// covers markup: table
+ok('…a header cell is a <th> of its scope, its sort the prop\'s, and a cell a <td>', everywhere('Price head', /<th [^>]*aria-sort=\{sort === "ascending" \? "ascending" : .*\} scope="col"/, /h\("th", \{ \.\.\.rest, "aria-sort": sort === "ascending".*scope: "col"/, /<th<\?= \$sort === 'ascending'.*aria-sort=.* scope="col"/)
+  && everywhere('Price team', /<th [^>]*scope="row"/, /h\("th", \{[^}]*scope: "row"/, /<th [^>]*scope="row"/) && everywhere('Price sum', /<td /, /h\("td"/, /<td[ >]/) && everywhere('Price row', /<tr /, /h\("tr"/, /<tr[ >]/), inReact('Price head') + element('Price head') + phpOf('Price head') + phpOf('Price team'));
+// covers markup: table
+ok('…what stands in a row is read as part of it: a row, and a header named by the sort button in it, ask their caller for no name; the table and its scroll region do', ['Price row', 'Price head', 'Price team', 'Price sum'].every((x) => !callerNamesOf(library[x], library).length) && ['Price rows', 'Price scroll'].every((x) => callerNamesOf(library[x], library).map((y) => y.name).join() === 'label'), JSON.stringify(['Price row', 'Price head', 'Price team', 'Price sum', 'Price rows', 'Price scroll'].map((x) => [x, callerNamesOf(library[x], library)])));
+ok('…a box drawn in a <tr> of the table, and a component whose own element stands in one, which HTML allows in none, are said', [reactFile, element, phpFile].every((f) => /Plan: drawn as a <span>, which HTML does not allow in <tr>/.test(f('Price rows'))) && [element, phpFile].every((f) => /Body_row: its <tr> holds each component it places in that one's own element/.test(f('Price rows'))) && !/its <tr> holds/.test(reactFile('Price rows')), reactFile('Price rows') + element('Price rows'));
+/* ── a slot given nothing ── */
+ok('a slot given nothing, with no sample in the design, draws no box; one with a sample draws it', everywhere('Open box', /\{extra != null && extra !== false && extra !== "" && \( <\w+ [^>]*data-slot="extra"/, /extra !== false && extra !== ""\) && h\("div", \{ "data-part": "extra"/, /if \(\(string\) \$slots->extra\(\) !== ''\)/) && !/extra !== ""/.test(inReact('Filled box') + element('Filled box')) && !/\(string\) \$slots->extra/.test(phpOf('Filled box')) && /Sample/.test(inReact('Filled box')), inReact('Open box') + element('Open box') + phpOf('Open box') + inReact('Filled box'));
 
 if (!fs.existsSync(findChrome())) ok('Chrome is here to draw the web components in (none found: install Chrome, the one browser these tests use)', false);
 else {
@@ -318,6 +349,22 @@ else {
       ok('…and in React and a snippet', /popoverTarget=\{panelId\}/.test(inReact(name)) && /popover="auto" id=\{panelId\}/.test(inReact(name)) && /'popovertarget' => \$panelId/.test(phpOf(name)) && /popover(="|' => ')auto/.test(phpOf(name)), inReact(name) + phpOf(name));
     }
     ok('a snippet hands a placed part\'s name to it as its own variable, with no row for either, through a holder of the holder too', /snippet\('ds\/menu-button', \['label' => \$menuLabel/.test(phpOf('Main navigation')) && /snippet\('ds\/main-navigation', \['label' => \$navLabel, 'menuLabel' => \$navMenuLabel/.test(phpOf('Page header')) && !/'attrs' => \['label'/.test(phpOf('Main navigation') + phpOf('Page header')), phpOf('Main navigation') + phpOf('Page header'));
+
+    /* ── a table ── */
+    const prices = await draw('Prices');
+    // covers markup: table
+    ok('a table is told as one: named by its caption, its rows in their groups, each header and cell its words, in no tab order', prices.tree.join() === 'table:Plans and prices,caption:,rowgroup:,row:,columnheader:Plan,columnheader:Cost,rowgroup:,row:,rowheader:Team,cell:12' && !prices.stops && !prices.axe.length, prices);
+    const wide = await draw('Price scroll', { label: 'Prices, scrolls' });
+    // covers markup: table
+    ok('…and one that scrolls sits in a named region in the tab order', wide.tree.slice(0, 2).join() === 'region:Prices, scrolls,table:Plans and prices' && wide.host.tabindex === '0' && wide.stops === 1 && !wide.axe.length, wide);
+    const native = await draw('Price rows', { label: 'Prices' });
+    // covers markup: table
+    ok('…one the library says is a <table> is one, its rows <tr>, its placed cells <th scope=row> and <td>', native.tags[1] === 'table' && native.tags.filter((x) => x === 'tr').length === 2 && /<th [^>]*scope="row"/.test(native.html) && native.tags.includes('td') && ['table:Prices', 'columnheader:Plan', 'rowheader:Team', 'cell:12'].every((x) => native.tree.includes(x)) && !native.axe.length, native);
+    const sorted = [await draw('Price head', { sort: 'ascending' }), await draw('Price head', { sort: 'descending' }), await draw('Price head')];
+    // covers markup: table
+    ok('…a sorted column says which way on its header, whose button is the one tab stop', sorted.map((x) => x.inner['aria-sort']).join() === 'ascending,descending,none' && sorted.every((x) => x.stops === 1 && x.tree.join() === 'columnheader:Undo,button:Undo'), sorted);
+    const [open, given, filled] = [await draw('Open box'), await draw('Open box', { extra: 'More' }), await draw('Filled box')];
+    ok('a slot given nothing leaves no empty box on the page, given words it holds them, and one with a sample shows that', !/data-part="extra"/.test(open.html) && given.told === 'More' && filled.told === 'Sample', [open, given, filled]);
 
     /* ── a name, only where ARIA lets the element have one, and from the title the contract states ── */
     ok('a wordless box or <code>, which ARIA prohibits a name on, asks its caller for none; a wordless dialog, picture or navigation does',

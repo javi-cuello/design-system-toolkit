@@ -79,6 +79,8 @@ export function namingPartOf(c, library = {}) {
   if ((ask && ask.name.by === 'aria-label') || wrappedOf(c)) return null;
   // (the one part its row ties to a heading, where its page names it by another element)
   if (ask && ask.name.value.includes('aria-labelledby') && (el || rootRole(c))) { const t = Object.entries(kindAsks(c).parts).filter(([id, p]) => id !== 'root' && p.role.value === 'heading'); if (t.length === 1) return { id: t[0][0] }; }
+  // (the one part its row ties to an element its page takes the name from, a table's caption)
+  if (ask) { const t = Object.entries(kindAsks(c).parts).filter(([id, p]) => id !== 'root' && p.element.value && p.element.value === p.part && ask.name.value.includes(p.part)); if (t.length === 1) return { id: t[0][0] }; }
   // (a <fieldset> whose kind the project states, by the one <legend> placed straight in it)
   if (ask && el === 'fieldset' && ask.element.value === el) { const xs = Object.entries(c.anatomy || {}).filter(([, e]) => e.parent === 'root' && e.kind === 'instance' && placedOf(library, e) && controlOf(placedOf(library, e)) === 'legend'); if (xs.length === 1) return { id: xs[0][0], child: true }; }
   // (the text of the prop its Component kinds row says names it, where its role takes no name from its content)
@@ -93,10 +95,21 @@ export function namingPartOf(c, library = {}) {
   const heads = titlesIn(c, library), from = heads.length ? heads : ownParts(c).filter((x) => x.e.kind === 'text');
   return from.length > 1 ? { many: from.map((x) => x.id) } : from.length ? { id: from[0].id } : null;
 }
-export const iconOnlyOf = (c, library = {}) => (!!controlOf(c) && !titlePartOf(c) && takesName(nativeOf(c)) && !namingPartOf(c, library)) || mustBeNamed(c, library);
+export const iconOnlyOf = (c, library = {}) => (!!controlOf(c) && !titlePartOf(c) && takesName(nativeOf(c)) && !namingPartOf(c, library) && !unnamedKind(c, library)) || mustBeNamed(c, library);
+/* Whether its kind asks no name of its caller. Only a role WAI-ARIA has stand in another (its required context role: a row, a
+   cell, a column header), which a reader is told as part of that one; a role that stands alone (a nav, one of several on a
+   page) is still asked for, whatever its page leaves out. Of those: its page states no source of a name and the role needs
+   none (a table's row), or the name is its content and a component placed in it brings the words (a sort button in a header). */
+const unnamedKind = (c, library) => {
+  const ask = kindAsks(c).parts.root, rule = ask && !ask.name.by && roleRule(ask.role.value);
+  if (!rule || !rule.context.length) return false;
+  if (!ask.name.value.length) return !rule.accessibleNameRequired;
+  return ask.name.value.includes('content') && rule.nameFrom.includes('contents') && ownParts(c).some((x) => { const m = x.e.kind === 'instance' && placedOf(library, x.e); return !!m && (!!titlePartOf(m) || !!controlOf(m)); });
+};
 /* Whether HTML's index says an element is interactive content: one a browser gives focus and keys, which no role gives a box
-   (code-standard rule 8). */
-export const interactive = (el) => !!contentOf()[el] && kindNames(contentOf()[el].categories).includes('interactive');
+   (code-standard rule 8). Interactive content is flow content (https://html.spec.whatwg.org/multipage/dom.html#interactive-content):
+   a <th>, which the index marks so under a condition and is no flow content, takes neither. */
+export const interactive = (el) => !!contentOf()[el] && ['interactive', 'flow'].every((k) => kindNames(contentOf()[el].categories).includes(k));
 /* Whether a <label> can name it, one of HTML's labelable elements. */
 export const labelable = (el) => !!contentOf()[el] && kindNames(contentOf()[el].categories).includes('labelable');
 export const roleRule = (role) => rolesOf().roles[role] || null;
@@ -475,6 +488,11 @@ export function unsaidOf(c, library = {}, lang = JS, settings = HOUSE) {
     const on = p.type === 'instance' ? driven.filter(([id]) => (p.swaps || []).includes(id)) : [];
     if (on.length && on.every(([, by]) => by.size && !by.has(key))) out.push({ at: `props.${key}`, kind: 'ambiguous', why: `${p.figma || key}: linked to ${on.map(([id]) => partName(id)).join(' and ')}, which another swap drives at every combination: its argument draws nothing, and what it swaps is frontend-build's to say` });
   }
+  // (names the design tells apart that code spells alike, a space for a dash, or two properties of one name: propIds numbers
+  // one of them, so both are said; a name code gave stands)
+  const alike = new Map();
+  for (const [key, p] of Object.entries(c.props || {})) if (p.figma && !codeWord(c, p)) { const word = camel(bareProp(p.figma)); alike.set(word, [...(alike.get(word) || []), [key, p]]); }
+  for (const [word, xs] of alike) if (xs.length > 1) out.push({ at: `props.${xs[0][0]}`, kind: 'one-name', why: `${xs.map(([, p]) => str(p.figma)).join(' and ')}: ${xs.length} properties in the design and one name in code, ${word}, so they are ${xs.map(([k, p]) => `${k} (${str(p.figma)}${p.type === 'boolean' ? ', a boolean' : ''})`).join(' and ')} here: rename either in the design` });
   if (iconOnlyOf(c, library) && codeWords(c).has('label')) out.push({ at: 'root', kind: 'one-name', why: 'its accessible name: label is a prop of its own in code, so its caller is not asked for a second one: whether that prop is the name, frontend-build\'s to say' });
   // (an element the settings name that HTML does not have: its props are named as any element's)
   for (const el of elementsOf(c)) if (!isElement(el) && !el.includes('-')) out.push({ at: 'root', kind: 'no-element', why: `its element: audit-settings components.elements says <${el}>, which HTML does not have: correct it there` });
@@ -560,14 +578,17 @@ function misplacedIn(c, all, library) {
   if (!el || boundRoleOf(el) || !contentOf()[el] || VOID.has(el)) return out;
   const names = (xs) => xs.map((x) => `<${x}>`).join(', ');
   if (!mayHold('body', el)) add('root', `its element: HTML allows <${el}> only in ${names(namedBy(el))}, and this file does not write one round it, so the parser drops it wherever its holder is no such element; frontend-build's to place`);
-  const kids = kindNames(contentOf()[el].children), closed = !['flow', 'phrasing', 'transparent'].some((k) => kids.includes(k));
+  const closedOf = (up) => { const kids = kindNames(contentOf()[up].children); return ['flow', 'phrasing', 'transparent'].some((k) => kids.includes(k)) ? null : kids; }, closed = closedOf(el);
   if (closed) for (const [id, e] of Object.entries(all)) {
     if (!e || id === 'root' || insidePlaced(all, id, library)) continue;
     const m = e.kind === 'instance' ? placedOf(library, e) : null, said = m && controlOf(m);
     if (said && boundRoleOf(said) && mayHold(el, said)) { add(id, `${partName(id)}: ${m.component} is an <${said}>, which <${el}> holds, and is drawn as a <div> in its role: no <${said}> of the <${el}>, which has none to choose; frontend-build's to write`); continue; }
-    if (e.parent !== 'root') continue;
-    const drawn = m ? elementsOf(m).at(-1) : layerElement(c, id) || (e.kind === 'container' && !phrasing(c) ? 'div' : 'span');
-    if (contentOf()[drawn] && !mayHold(el, drawn)) add(id, `${partName(id)}: drawn as a <${drawn}>, which HTML does not allow in <${el}> (it holds ${kids.join(', ')}); frontend-build's to write`);
+    // (its holder: the component's own element, or a layer drawn as one of that element's, a table's <tr>)
+    const up = e.parent === 'root' ? el : layerElement(c, e.parent), kids = up && closedOf(up);
+    if (!kids) continue;
+    // (a layer inside an element is a span, to-markup-build.mjs drawnNode, where it is none of that element's own)
+    const drawn = m ? elementsOf(m).at(-1) : layerElement(c, id) || 'span';
+    if (contentOf()[drawn] && !mayHold(up, drawn)) add(id, `${partName(id)}: drawn as a <${drawn}>, which HTML does not allow in <${up}> (it holds ${kids.join(', ')}); frontend-build's to write`);
   }
   return out;
 }
