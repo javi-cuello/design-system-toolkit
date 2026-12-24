@@ -1,5 +1,6 @@
 # History — skill-standard
 
+- 1.18.1 (2026-12-24): §A clause C says what its check reads, "client"; "customer" and "account" have other senses in skills, so a reader judges them. No rule changed.
 - 1.18.0 (2026-12-24): §A clause A: a skill changed since origin/main with its version unmoved is refused, committed or not (`check-standards.mjs`); it was a warning over uncommitted files.
 - 1.17.0 (2026-12-22): §A clause M: a skill that translates says in its SKILL.md where a missing fact is named, and carries the case `[M] A missing fact is a gap` (`translators.mjs`).
 - 1.16.0 (2026-12-16): §B 13: a text style that binds a hidden variable is never imported by key on desktop (its import never answers); refused from its stored bindings.

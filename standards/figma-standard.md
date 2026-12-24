@@ -1,6 +1,6 @@
 # Figma standard — how a design-system library is built in Figma
 
-**Version 2.42.0** — history in [`changelog/figma-standard.md`](changelog/figma-standard.md).
+**Version 2.42.1** — history in [`changelog/figma-standard.md`](changelog/figma-standard.md).
 
 **Scope.** How a component library is built inside Figma: variant axes and states, how everything in it is named (components, properties and their values, parts, layers, pages, tokens and styles, which code takes as written), page structure, and the token rules that only Figma can hold. How any rule is admitted, enforced, changed and retired is [`toolkit-standard.md`](toolkit-standard.md)'s (§C).
 
@@ -130,7 +130,7 @@ Cite a rule as `figma-standard rule N`.
 
     *Evidence:* 2026-10-15, one live web library: a square Rest fill behind 36 rounded button variants, a Hover fill over a Date picker's Press variant and on two Focus radios, all fixed that day.
 
-   *Checked:* `skills/figma-components-audit/tests/test-audit.mjs` "figma-standard rule 48: a resting token added in Hover only, and a Hover token in Press, are raised; a knob at rest in every state is not".
+   *Checked:* `skills/figma-components-audit/tests/test-audit.mjs` "figma-standard rule 48: a resting token added in Hover only, and a Hover token in Press, are raised; a knob at rest in every state is not". It reads a set's visible layers and a placed instance's own bindings, never the layers inside that instance, and only states some token of the set names.
 
 50. **A library that mirrors keeps order in auto layout and says what mirrors.** Where a project ships a right-to-left language (`rtlLanguages`), nothing that must follow reading direction is pinned to one edge or drawn into the component; no layer, property or option says left or right (rule 21's position words); a directional icon records in its description whether it mirrors (`Right to left: mirrors` or `Right to left: stays`); and a component with anything that mirrors, or deliberately does not, says so in a `Right to left` section of its description: uneven padding by leading and trailing, end alignment, corners rounded on one side, a text box wider than its text aligned to a side, a text case only Latin has. Every text style binds its font family (rule 43), so a mode per script switches the typeface. Where the project also draws right-to-left screens first, rule 59 adds a `Direction` axis. A project with no right-to-left language is not held to it.
 

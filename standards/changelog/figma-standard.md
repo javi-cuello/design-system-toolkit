@@ -1,5 +1,6 @@
 # History — figma-standard
 
+- 2.42.1 (2026-12-24): rule 48 says what its check reads: visible layers, never those inside a placed instance, and states a token names. No rule changed.
 - 2.42.0 (2026-12-22): rule 29 names minimum and maximum width and height among the values bound, a non-control's included, as the components audit already checked (report c63f0080).
 - 2.41.0 (2026-12-17): rule 40, an icon-only component's name is its caller's, required in code (`label`, a holder's name per placed control); Figma states nothing, the `Label` TEXT property of 2.40.0 and `variants.nameProp` withdrawn (delegated, agreed; report e6110015).
 - 2.40.0 (2026-12-17): rule 40, an icon-only component's name has one source, a `Label` TEXT property on a hidden text layer, written as `aria-label`; an annotation is no source (report e6110015).

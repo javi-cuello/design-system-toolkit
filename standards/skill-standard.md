@@ -1,6 +1,6 @@
 # Skill standard — definition of done for a skill and a plugin
 
-**Version 1.18.0** — history in [`changelog/skill-standard.md`](changelog/skill-standard.md).
+**Version 1.18.1** — history in [`changelog/skill-standard.md`](changelog/skill-standard.md).
 
 What a skill (`skills/`) and a plugin (`plugins/`) must be before they are committed. What every standard shares, including how these clauses are enforced and changed, is [`toolkit-standard.md`](toolkit-standard.md)'s; this file adds only what is particular to a skill or a plugin.
 
@@ -68,7 +68,7 @@ The unit of per-project configuration is a **project**. Not a client, not a cust
 
 *Why:* "client" imports an agency framing that is wrong in most contexts the toolkit runs in — in-house teams, personal libraries, open-source systems — and it leaks into user-facing output. It is also ambiguous against the technical sense of client/server. Grep is the test; there is no acceptable exception.
 
-*Checked:* `standards/tests/check.sh` "bare 'client'".
+*Checked:* `standards/tests/check.sh` "bare 'client'". *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — for "customer" and "account", which a skill also uses in their own sense (a Figma account, a guide that names no customer), so a reader says whether one means the project.
 
 ### D — Zero project-specific data embedded
 
