@@ -4,9 +4,10 @@ import { isDeepStrictEqual } from 'node:util';
 import { sourceOf } from './source-of.mjs';
 import assert from 'node:assert/strict';
 import { ok, passed } from './fixtures/drawn-offline.mjs';
-import { thrown, twoOptions } from './fixtures/cases.mjs';
-import { pxOf, boxed, saysNothing, styleOf, laidOut, put, styledAt, attrsOf, inputOf } from './fixtures/page-stand-ins.mjs';
-import { always, itself } from '../shared/fixtures/answers.mjs';
+import { pxOf, boxed, saysNothing, styleOf, laidOut, put, styledAt, walkOf } from './fixtures/page-stand-ins.mjs';
+import { onPage } from './fixtures/on-page.mjs';
+import { stackBox as box, stacksAt as z, fixedTrack as track } from '../shared/fixtures/placed.mjs';
+import { always } from '../shared/fixtures/answers.mjs';
 
 import { sameAsRead } from './rules.mjs';
 import { slotState, flagsTakenBy, flagsInside, wordsDrawn, swapsRead, markGlyph, markColourInside, modesInside, wordNodes, heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, runsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, readFrom, offerFor, governedReading, argsAtDefaults, controlsApi, cornerOf, cornersOf, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, placedAxes, asDesignSwaps, asShape, rootSaysWidth, varWidthOn, wholeShadowStyle, joinedNames, boundText, dropOwnGlyph, propSwapped, sameWhen, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, stackLikeDesign, textTypeSource, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, swapReading, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, markupNames, renamedJoins, foreignAsInstance, figmaNamesOf, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, boxFillKept, ownColourIds, codeStyled, labelSlots, slotSaid, zeroKin, combosFor, ownImage, undrawnLayer, blurLayers, glyphKnown, dropAround, placedWith, namedBy, windingOf, stretchedLength, unplacedLength, huggedRoom, designHugsOn, insetsStretch, swapLayerOf, ownPaddingRead, saidGlyph, glyphKeywordByDesign, boxPadding, placedLayoutOf, designedNames } from './from-code.mjs';
@@ -31,23 +32,17 @@ import { judge } from '../parity/external.mjs';
 
 // a video and a coded list as the walk finds them on a page of a project's own, which to-code writes neither of (written
 // with no browser to run it, 2026-12-23: what each comes to is held by the cases on videoPaint and listSpacingSaid above)
-{ const fs = await import('node:fs'), { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs'), { walkPage } = await import('./from-code-page.mjs'), { isDeepStrictEqual } = await import('node:util');
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to walk a page with a video and a list in (none found: install Chrome, the toolkit\'s one browser)', false);
-  else {
-    const browser = await launch({});
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>body { margin: 0 } .hero { display: flex; flex-direction: column; width: 400px } video { width: 320px; height: 180px; object-fit: cover; background: #102030 } ul { margin: 0; padding: 0; list-style: none } li + li { margin-top: 8px }</style><div id="stage"><div class="hero"><video><source src="none.mp4"><p>No video here</p></video><ul><li>One</li><li>Two</li></ul><a href="https://example.com/">More</a><a>Here</a></div></div>' });
-      const raw = await walkPage({ call, figmaContract: null, others: {}, partClass: null, partModifiers: null, iconClass: null, marks: [], shownSel: {}, zeroShown: {}, swapSel: {}, ownRoots: {}, named: [], designNames: null, L: { tab, container: '#stage', instancePattern: null, root: '.hero' }, rootAt: '.hero', drawnHere: saysNothing, entryIds: null, modeKeys: [], stateKeyed: null, glyphs: {} });
-      const video = (raw || []).find((e) => e.video), list = (raw || []).find((e) => (e.unsaid || []).some((w) => /stand 8px apart/.test(w)));
-      ok('a video is walked as a layer of its own, its fit and its box\'s colour with it and none of its fallback words a part; a list says the space its items\' margins make',
-        !!video && video.kind === 'container' && JSON.stringify(video.video) === '{"objectFit":"cover","objectPosition":"50% 50%"}' && /16, 32, 48/.test(video.background) && !raw.some((e) => e.parent === video.id) && !!list, JSON.stringify(raw));
-      const words = (w) => (raw || []).find((e) => e.kind === 'text' && e.content === w) || {};
-      // covers from-code: hyperlink
-      ok('a text that is itself a link says where it goes, as a run of one does; an <a> with no href is no link (HTML §4.5.1)', isDeepStrictEqual(words('More').hyperlink, { type: 'URL', value: 'https://example.com/' }) && words('Here').content === 'Here' && !('hyperlink' in words('Here')), JSON.stringify(raw));
-      tab.close();
-    } finally { await browser.close(); }
-  }
+{ const { navigate, call } = await import('../shared/cdp.mjs'), { walkPage } = await import('./from-code-page.mjs'), { isDeepStrictEqual } = await import('node:util');
+  await onPage('walk a page with a video and a list in', async (tab) => {
+    await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>body { margin: 0 } .hero { display: flex; flex-direction: column; width: 400px } video { width: 320px; height: 180px; object-fit: cover; background: #102030 } ul { margin: 0; padding: 0; list-style: none } li + li { margin-top: 8px }</style><div id="stage"><div class="hero"><video><source src="none.mp4"><p>No video here</p></video><ul><li>One</li><li>Two</li></ul><a href="https://example.com/">More</a><a>Here</a></div></div>' });
+    const raw = await walkPage(walkOf(call, tab, '.hero'));
+    const video = (raw || []).find((e) => e.video), list = (raw || []).find((e) => (e.unsaid || []).some((w) => /stand 8px apart/.test(w)));
+    ok('a video is walked as a layer of its own, its fit and its box\'s colour with it and none of its fallback words a part; a list says the space its items\' margins make',
+      !!video && video.kind === 'container' && JSON.stringify(video.video) === '{"objectFit":"cover","objectPosition":"50% 50%"}' && /16, 32, 48/.test(video.background) && !raw.some((e) => e.parent === video.id) && !!list, JSON.stringify(raw));
+    const words = (w) => (raw || []).find((e) => e.kind === 'text' && e.content === w) || {};
+    // covers from-code: hyperlink
+    ok('a text that is itself a link says where it goes, as a run of one does; an <a> with no href is no link (HTML §4.5.1)', isDeepStrictEqual(words('More').hyperlink, { type: 'URL', value: 'https://example.com/' }) && words('Here').content === 'Here' && !('hyperlink' in words('Here')), JSON.stringify(raw));
+  });
 }
 // a list's li the design does not draw goes, though the page says it may shrink (2026-12-23: read since then, it kept it)
 { const { dropWrappers = always([]) } = await import('./from-code-paint.mjs'), design = { root: { kind: 'container' }, item: { kind: 'instance', parent: 'root' } };
@@ -58,133 +53,109 @@ import { judge } from '../parity/external.mjs';
 }
 // a textarea scrolls by the browser's own sheet: the scroll is the component's where a rule of its author's says how either
 // axis overflows; and a text entry the design draws as a box is that box, its words a text in it (2026-12-23)
-{ const fs = await import('node:fs'), { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs'), PAGE = await import('./from-code-page.mjs'), X = await import('../parity/external.mjs');
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to read whose a scroll is in (none found: install Chrome, the toolkit\'s one browser)', false);
-  else {
-    const browser = await launch({});
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>.bar > * { width: 60px; height: 40px; background: #eee } .asked { overflow: auto } .axis { overflow-y: scroll } .logical { overflow-block: auto } .box { overflow: auto }</style><div id="stage"><div class="bar"><textarea class="bare">A</textarea><textarea class="asked">B</textarea><textarea class="axis">C</textarea><textarea class="logical">D</textarea><div class="box"><p style="height: 90px">E</p></div></div></div>` });
-      const walked = (more = {}) => PAGE.walkPage({ call, figmaContract: null, others: {}, partClass: null, partModifiers: null, iconClass: null, marks: [], shownSel: {}, zeroShown: {}, swapSel: {}, ownRoots: {}, named: [], designNames: null, L: { tab, container: '#stage', instancePattern: null, root: '.bar' }, rootAt: '.bar', drawnHere: saysNothing, entryIds: null, modeKeys: [], stateKeyed: null, glyphs: {}, ...more });
-      const raw = await walked();
-      if (PAGE.ownClips) await PAGE.ownClips(raw, { ...X, call, tab, styles: new Map(), styledAt });
-      const ids = await call(tab, () => Object.fromEntries([...document.querySelectorAll('.bar > *')].map((n) => [n.className, n.getAttribute('data-contract-id')])));
-      const of = (c) => raw.find((e) => e.id === ids[c]) || { missing: c };
-      ok("a textarea's scroll is the browser's where no rule of its author's says how it overflows", !of('bare').missing && !('overflowDirection' in of('bare')) && !('overflow' in of('bare')), JSON.stringify(of('bare')));
-      ok('…and the component\'s where one does, on both axes, on one or by a logical word, as a box\'s is', ['asked', 'axis', 'logical', 'box'].every((c) => !of(c).missing && of(c).overflowDirection), JSON.stringify(['asked', 'axis', 'logical', 'box'].map(of)));
-      ok('…with no mark of the asking left on a part', !raw.some((e) => 'scrollAsked' in e), JSON.stringify(raw));
-      // (the page as each design draws the entry: a box holding one text, two, none, and a text itself)
-      const page = '<!doctype html><style>.f { display: flex } .f input { width: 90px; height: 24px; color: rgb(1, 2, 3) }</style><div id="stage"><div class="f"><input value="Ada"></div></div>';
-      const entry = async (held, kind = 'container') => { await navigate(tab, 'http://round-trip.test/', { html: page });
-        return walked({ named: [['.f input', 'field', kind]], drawnHere: () => ({ root: { kind: 'container' }, field: { kind, parent: 'root' }, ...Object.fromEntries(held.map((id) => [id, { kind: 'text', parent: 'field' }])) }), L: { tab, container: '#stage', instancePattern: null, root: '.f' }, rootAt: '.f' }); };
-      const one = await entry(['field/value']), two = await entry(['field/value', 'field/hint']), none = await entry([]), plain = await entry([], 'text');
-      const words = (r) => r.filter((e) => e.content === 'Ada'), box = (r) => r.find((e) => e.id === 'field') || {};
-      ok('a text entry the design draws as a box is that box, its words the one text the design holds in it, by its id', box(one).kind === 'container' && words(one).length === 1 && words(one)[0].id === 'field/value' && words(one)[0].parent === 'field' && words(one)[0].entryNamed === true && words(one)[0].entryOf === 'field' && /1, 2, 3/.test(words(one)[0].color), JSON.stringify(one));
-      ok('…under a name of its own where the design holds several texts in the box, or none: which one they are is not said', [two, none].every((r) => box(r).kind === 'container' && words(r).length === 1 && words(r)[0].id === 'field/text' && !('entryNamed' in words(r)[0])), JSON.stringify([two, none]));
-      ok('…and one the design draws as a text is that text, with nothing in it', box(plain).kind === 'text' && words(plain).length === 1 && words(plain)[0].id === 'field', JSON.stringify(plain));
-      tab.close();
-    } finally { await browser.close(); }
-  }
+{ const { navigate, call } = await import('../shared/cdp.mjs'), PAGE = await import('./from-code-page.mjs'), X = await import('../parity/external.mjs');
+  await onPage('read whose a scroll is in', async (tab) => {
+    await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>.bar > * { width: 60px; height: 40px; background: #eee } .asked { overflow: auto } .axis { overflow-y: scroll } .logical { overflow-block: auto } .box { overflow: auto }</style><div id="stage"><div class="bar"><textarea class="bare">A</textarea><textarea class="asked">B</textarea><textarea class="axis">C</textarea><textarea class="logical">D</textarea><div class="box"><p style="height: 90px">E</p></div></div></div>` });
+    const walked = (more = {}) => PAGE.walkPage(walkOf(call, tab, '.bar', more));
+    const raw = await walked();
+    if (PAGE.ownClips) await PAGE.ownClips(raw, { ...X, call, tab, styles: new Map(), styledAt });
+    const ids = await call(tab, () => Object.fromEntries([...document.querySelectorAll('.bar > *')].map((n) => [n.className, n.getAttribute('data-contract-id')])));
+    const of = (c) => raw.find((e) => e.id === ids[c]) || { missing: c };
+    ok("a textarea's scroll is the browser's where no rule of its author's says how it overflows", !of('bare').missing && !('overflowDirection' in of('bare')) && !('overflow' in of('bare')), JSON.stringify(of('bare')));
+    ok('…and the component\'s where one does, on both axes, on one or by a logical word, as a box\'s is', ['asked', 'axis', 'logical', 'box'].every((c) => !of(c).missing && of(c).overflowDirection), JSON.stringify(['asked', 'axis', 'logical', 'box'].map(of)));
+    ok('…with no mark of the asking left on a part', !raw.some((e) => 'scrollAsked' in e), JSON.stringify(raw));
+    // (the page as each design draws the entry: a box holding one text, two, none, and a text itself)
+    const page = '<!doctype html><style>.f { display: flex } .f input { width: 90px; height: 24px; color: rgb(1, 2, 3) }</style><div id="stage"><div class="f"><input value="Ada"></div></div>';
+    const entry = async (held, kind = 'container') => { await navigate(tab, 'http://round-trip.test/', { html: page });
+      return walked({ named: [['.f input', 'field', kind]], drawnHere: () => ({ root: { kind: 'container' }, field: { kind, parent: 'root' }, ...Object.fromEntries(held.map((id) => [id, { kind: 'text', parent: 'field' }])) }), L: { tab, container: '#stage', instancePattern: null, root: '.f' }, rootAt: '.f' }); };
+    const one = await entry(['field/value']), two = await entry(['field/value', 'field/hint']), none = await entry([]), plain = await entry([], 'text');
+    const words = (r) => r.filter((e) => e.content === 'Ada'), box = (r) => r.find((e) => e.id === 'field') || {};
+    ok('a text entry the design draws as a box is that box, its words the one text the design holds in it, by its id', box(one).kind === 'container' && words(one).length === 1 && words(one)[0].id === 'field/value' && words(one)[0].parent === 'field' && words(one)[0].entryNamed === true && words(one)[0].entryOf === 'field' && /1, 2, 3/.test(words(one)[0].color), JSON.stringify(one));
+    ok('…under a name of its own where the design holds several texts in the box, or none: which one they are is not said', [two, none].every((r) => box(r).kind === 'container' && words(r).length === 1 && words(r)[0].id === 'field/text' && !('entryNamed' in words(r)[0])), JSON.stringify([two, none]));
+    ok('…and one the design draws as a text is that text, with nothing in it', box(plain).kind === 'text' && words(plain).length === 1 && words(plain)[0].id === 'field', JSON.stringify(plain));
+  });
 }
 // which of two parts out of the flow paints on top is read from all that stacks each, a wrapper that is no part included
-{ const fs = await import('node:fs'), { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs'), { walkPage } = await import('./from-code-page.mjs');
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to read what paints over what (none found: install Chrome, the toolkit\'s one browser)', false);
-  else {
-    const browser = await launch({});
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      const orders = async (inside, said = false) => { await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>.bar { position: relative; width: 90px; height: 90px } .bar__a, .bar__b { position: absolute; inset: 0; background: #eee } dialog { padding: 0; border: 0 }</style><div id="stage"><div class="bar">${inside}</div></div>` });
-        await call(tab, () => { const d = document.querySelector('dialog'); if (d) d.showModal(); return true; });
-        const raw = await walkPage({ call, figmaContract: null, others: {}, partClass: '^bar__(.+)$', partModifiers: null, iconClass: null, marks: [], shownSel: {}, zeroShown: {}, swapSel: {}, ownRoots: {}, named: [], designNames: null, L: { tab, container: '#stage', instancePattern: null, root: '.bar' }, rootAt: '.bar', drawnHere: saysNothing, entryIds: null, modeKeys: [], stateKeyed: null, glyphs: {} });
-        const parts = raw.filter((e) => e.parent === 'root').sort((x, y) => x.order - y.order); return said ? parts.flatMap((e) => e.unsaid || []).join() : parts.map((e) => e.id).join(); };
-      const A = '<div class="bar__a"></div>', B = '<div class="bar__b" style="z-index: 1"></div>';
-      const got = [await orders(`<div style="display: contents">${A}</div>${B}`), await orders(`<div style="position: relative; z-index: 2">${A}</div>${B}`), await orders(`<dialog>${A}</dialog><div class="bar__b" style="z-index: 5"></div>`)];
-      // covers from-code: css-z-index
-      ok('in Chrome a part in a wrapper of z-index 2 is read over a sibling of z-index 1, one in a wrapper that stacks nothing under it, and a modal dialog over a z-index 5 beside it', got.join(' ') === 'div,b b,div b,dialog', JSON.stringify(got));
-      // covers from-code: css-z-index
-      const lost = [await orders(`<div class="bar__a" style="display: ruby; position: relative">a</div>${B}`, true), await orders(`${A}${B}`, true)];
-      ok('…and where the page does not say what stacks one of two parts, that is said, never left out', /^which of .* paints on top: what stacks one of them is not recorded/.test(lost[0]) && lost[1] === '', JSON.stringify(lost));
-      tab.close();
-    } finally { await browser.close(); }
-  }
+{ const { navigate, call } = await import('../shared/cdp.mjs'), { walkPage } = await import('./from-code-page.mjs');
+  await onPage('read what paints over what', async (tab) => {
+    const orders = async (inside, said = false) => { await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>.bar { position: relative; width: 90px; height: 90px } .bar__a, .bar__b { position: absolute; inset: 0; background: #eee } dialog { padding: 0; border: 0 }</style><div id="stage"><div class="bar">${inside}</div></div>` });
+      await call(tab, () => { const d = document.querySelector('dialog'); if (d) d.showModal(); return true; });
+      const raw = await walkPage(walkOf(call, tab, '.bar', { partClass: '^bar__(.+)$' }));
+      const parts = raw.filter((e) => e.parent === 'root').sort((x, y) => x.order - y.order); return said ? parts.flatMap((e) => e.unsaid || []).join() : parts.map((e) => e.id).join(); };
+    const A = '<div class="bar__a"></div>', B = '<div class="bar__b" style="z-index: 1"></div>';
+    const got = [await orders(`<div style="display: contents">${A}</div>${B}`), await orders(`<div style="position: relative; z-index: 2">${A}</div>${B}`), await orders(`<dialog>${A}</dialog><div class="bar__b" style="z-index: 5"></div>`)];
+    // covers from-code: css-z-index
+    ok('in Chrome a part in a wrapper of z-index 2 is read over a sibling of z-index 1, one in a wrapper that stacks nothing under it, and a modal dialog over a z-index 5 beside it', got.join(' ') === 'div,b b,div b,dialog', JSON.stringify(got));
+    // covers from-code: css-z-index
+    const lost = [await orders(`<div class="bar__a" style="display: ruby; position: relative">a</div>${B}`, true), await orders(`${A}${B}`, true)];
+    ok('…and where the page does not say what stacks one of two parts, that is said, never left out', /^which of .* paints on top: what stacks one of them is not recorded/.test(lost[0]) && lost[1] === '', JSON.stringify(lost));
+  });
 }
 // a field, a select and a picture are cut by the browser's own sheet, an input's by !important: what each computes to is
 // no word of the component's, and its author's hidden computes to clip there too (2026-12-23)
-{ const fs = await import('node:fs'), { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs'), PAGE = await import('./from-code-page.mjs'), X = await import('../parity/external.mjs');
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to read whose a cut is in (none found: install Chrome, the toolkit\'s one browser)', false);
-  else {
-    const browser = await launch({});
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      const PICTURE = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2210%22 height=%2210%22/%3E';
-      await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>.bar > * { width: 60px; height: 20px; background: #eee } .cut { overflow: hidden } .one { overflow-x: hidden } .logical { overflow-inline: hidden; overflow-block: clip } .token { --o: hidden; overflow: var(--o) } .shown { --o: visible; overflow: var(--o) } .past { overflow: clip; overflow-clip-margin: 4px }</style><div id="stage"><div class="bar"><input class="bare"><input class="cut"><input class="one"><input class="logical"><input class="token"><input class="shown"><select class="pick"><option>A</option></select><img class="pic" alt="" src="${PICTURE}"><div class="cut box">B</div><div class="past">C</div></div></div>` });
-      const raw = await PAGE.walkPage({ call, figmaContract: null, others: {}, partClass: null, partModifiers: null, iconClass: null, marks: [], shownSel: {}, zeroShown: {}, swapSel: {}, ownRoots: {}, named: [], designNames: null, L: { tab, container: '#stage', instancePattern: null, root: '.bar' }, rootAt: '.bar', drawnHere: saysNothing, entryIds: null, modeKeys: [], stateKeyed: null, glyphs: {} });
-      // (as the run asks it, once the walk is done)
-      if (PAGE.ownClips) await PAGE.ownClips(raw, { ...X, call, tab, styles: new Map(), styledAt });
-      const ids = await call(tab, () => Object.fromEntries([...document.querySelectorAll('.bar > *')].map((n) => [n.className, n.getAttribute('data-contract-id')])));
-      const of = (c) => raw.find((e) => e.id === ids[c]) || { missing: c }, cut = (c) => of(c).missing || of(c).overflow || null, margin = (c) => (of(c).unsaid || []).some((w) => /overflow-clip-margin/.test(w));
-      ok('a cut the browser forces on an input or a select is not the component\'s: none is read where no rule of its own cuts both axes', isDeepStrictEqual(['bare', 'one', 'shown', 'pick'].map(cut), [null, null, null, null]), JSON.stringify(raw));
-      ok('…an input its author cuts, computing to clip, is still read cut, through a token too, as a box is by either word', isDeepStrictEqual(['cut', 'token', 'cut box', 'past'].map(cut), Array(4).fill('hidden')), JSON.stringify(raw));
-      ok('…and so is one cut by the two logical words alone', cut('logical') === 'hidden', JSON.stringify(of('logical')));
-      ok('…the margin the browser cuts a select or a picture at is no line of the component\'s', !of('pick').missing && !of('pic').missing && !margin('pick') && !margin('pic'), JSON.stringify([of('pick'), of('pic')]));
-      ok('…and one its author writes is still said', margin('past'), JSON.stringify(of('past')));
-      ok('…with nothing the asking needed left on a part or the page', !raw.some((e) => 'clipAsked' in e) && await call(tab, () => !document.querySelector('.bar [style]')), JSON.stringify(raw));
-      tab.close();
-    } finally { await browser.close(); }
-  }
+{ const { navigate, call } = await import('../shared/cdp.mjs'), PAGE = await import('./from-code-page.mjs'), X = await import('../parity/external.mjs');
+  await onPage('read whose a cut is in', async (tab) => {
+    const PICTURE = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2210%22 height=%2210%22/%3E';
+    await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>.bar > * { width: 60px; height: 20px; background: #eee } .cut { overflow: hidden } .one { overflow-x: hidden } .logical { overflow-inline: hidden; overflow-block: clip } .token { --o: hidden; overflow: var(--o) } .shown { --o: visible; overflow: var(--o) } .past { overflow: clip; overflow-clip-margin: 4px }</style><div id="stage"><div class="bar"><input class="bare"><input class="cut"><input class="one"><input class="logical"><input class="token"><input class="shown"><select class="pick"><option>A</option></select><img class="pic" alt="" src="${PICTURE}"><div class="cut box">B</div><div class="past">C</div></div></div>` });
+    const raw = await PAGE.walkPage(walkOf(call, tab, '.bar'));
+    // (as the run asks it, once the walk is done)
+    if (PAGE.ownClips) await PAGE.ownClips(raw, { ...X, call, tab, styles: new Map(), styledAt });
+    const ids = await call(tab, () => Object.fromEntries([...document.querySelectorAll('.bar > *')].map((n) => [n.className, n.getAttribute('data-contract-id')])));
+    const of = (c) => raw.find((e) => e.id === ids[c]) || { missing: c }, cut = (c) => of(c).missing || of(c).overflow || null, margin = (c) => (of(c).unsaid || []).some((w) => /overflow-clip-margin/.test(w));
+    ok('a cut the browser forces on an input or a select is not the component\'s: none is read where no rule of its own cuts both axes', isDeepStrictEqual(['bare', 'one', 'shown', 'pick'].map(cut), [null, null, null, null]), JSON.stringify(raw));
+    ok('…an input its author cuts, computing to clip, is still read cut, through a token too, as a box is by either word', isDeepStrictEqual(['cut', 'token', 'cut box', 'past'].map(cut), Array(4).fill('hidden')), JSON.stringify(raw));
+    ok('…and so is one cut by the two logical words alone', cut('logical') === 'hidden', JSON.stringify(of('logical')));
+    ok('…the margin the browser cuts a select or a picture at is no line of the component\'s', !of('pick').missing && !of('pic').missing && !margin('pick') && !margin('pic'), JSON.stringify([of('pick'), of('pic')]));
+    ok('…and one its author writes is still said', margin('past'), JSON.stringify(of('past')));
+    ok('…with nothing the asking needed left on a part or the page', !raw.some((e) => 'clipAsked' in e) && await call(tab, () => !document.querySelector('.bar [style]')), JSON.stringify(raw));
+  });
 }
 // what a page of a project's own says that no order holds, or against the window: each said with its value (2026-12-23)
-{ const fs = await import('node:fs'), { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs'), { walkPage, readSizes } = await import('./from-code-page.mjs'), { authoredWidth } = await import('../parity/external.mjs');
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to walk a page with a stacked and a fixed box in (none found: install Chrome, the toolkit\'s one browser)', false);
-  else {
-    const browser = await launch({});
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>body { margin: 0 } .bar { position: fixed; inset: auto 0 0 0; z-index: 9; display: flex; cursor: pointer } .bar > * { width: 40px; height: 20px } .up { position: relative; z-index: 3 } .pin { position: fixed; top: 8px } .alone { position: relative; z-index: 4 } .bar > .grow { width: auto; flex: 1 1 200px } .tiles { display: grid; grid-template-columns: 16px 16px; gap: 8px 4px }</style><div id="stage"><div class="bar"><div class="up">A</div><div class="plain"><b class="alone">B</b></div><div class="pin">C</div><div class="grow">D</div><div class="tiles"><i>E</i><i>F</i></div></div></div>' });
-      const walked = (more = {}) => walkPage({ call, figmaContract: null, others: {}, partClass: null, partModifiers: null, iconClass: null, marks: [], shownSel: {}, zeroShown: {}, swapSel: {}, ownRoots: {}, named: [], designNames: null, L: { tab, container: '#stage', instancePattern: null, root: '.bar', ...more }, rootAt: '.bar', drawnHere: saysNothing, entryIds: null, modeKeys: [], stateKeyed: null, glyphs: {} });
-      const raw = await walked(), again = await walked();
-      const root = (raw || []).find((e) => e.parent == null) || {}, by = (w) => (raw || []).find((e) => e.content === w) || {}, says = (e, re) => (e.unsaid || []).some((w) => re.test(w));
-      // covers from-code: css-z-index css-cursor
-      ok('a child whose z-index paints it out of its order says so, one its order holds does not, and a root says its own', says(by('A'), /`z-index: 3`/) && !says(raw.find((e) => e.id === 'div_2') || {}, /z-index/) && says(root, /`z-index: 9`/), JSON.stringify(raw));
-      ok('an only child\'s z-index is said: no order can hold it', says(by('B'), /`z-index: 4`/), JSON.stringify(raw));
-      // (what a walk leaves on the page, a mark or a class, would show in the next one)
-      ok('one page walked twice gives the same bytes', !!raw && JSON.stringify(again) === JSON.stringify(raw), JSON.stringify([raw, again]));
-      // (and its sizes from the sheet, the walk before them each time)
-      const sized = async () => { const parts = await walked(), notes = [], shown = await call(tab, () => Object.fromEntries([...document.querySelectorAll('[data-contract-id]')].map((n) => [n.getAttribute('data-contract-id'), [getComputedStyle(n).display, getComputedStyle(n.parentElement).display]])));
-        await readSizes({ authoredWidth, call, L: { tab }, notes, A: { add() {} }, raw: parts, styles: new Map(), readCut: async () => {}, lengthOf: pxOf, mark: new Set(), turnedIds: new Set(), unsized: [], pulledBy: {}, insetBy: {}, shown, insets: {} }); return { parts, notes }; };
-      const once = await sized(), twice = await sized(), grid = ((once.parts.find((e) => (e.layout || {}).direction === 'grid') || {}).layout || {}).grid || {}, grown = once.parts.find((e) => e.content === 'D') || {};
-      ok('a page with a grid and a part that grows from a basis, walked and sized twice, gives the same bytes: the grid\'s gaps read, the part a fill and its basis said', JSON.stringify(once) === JSON.stringify(twice) && grid.rowGap === 8 && grid.columnGap === 4 && grown.width === 'fill' && once.notes.some((w) => w.startsWith(`${grown.id}: width`) && /`flex-basis: 200px`/.test(w)), JSON.stringify([once, twice]));
-      ok('a cursor is the part\'s that sets it, never what it holds', root.cursor === 'pointer' && !raw.some((e) => e !== root && e.cursor), JSON.stringify(raw));
-      ok('a root and a part fixed against the window say so', /position: fixed/.test(root.unfixed || '') && /position: fixed/.test(by('C').unfixed || ''), JSON.stringify(raw));
-      // a cursor the page gives every element of the part's kind is the element's, no statement of the component's
-      // (from-code bareCursor): apart from one its own class sets, by what the page gives and no list of tags
-      await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>button { cursor: pointer } button:disabled { cursor: not-allowed } .grab { cursor: grab } output { cursor: help } .bar > * { width: 40px; height: 20px }</style><div id="stage"><div class="bar"><button class="go" data-x="1">Go</button><button disabled>Off</button><button class="grab">Drag</button><output>Kind</output><input type="radio" name="one" checked></div></div>' });
-      const page = () => call(tab, () => [document.documentElement.outerHTML.replace(/ data-contract-[a-z]+="[^"]*"/g, ''), document.querySelector('input').checked]);
-      const was = await page(), kinds = await walked(), left = await page(), bare = await walked({ codeOnly: true });
-      const cursors = (parts) => ['Go', 'Off', 'Drag', 'Kind'].map((w) => { const e = (parts || []).find((x) => x.content === w) || {}; return [e.cursor, e.elementCursor]; });
-      ok('a button\'s cursor from the page\'s own button rule is the element\'s, not the component\'s', isDeepStrictEqual(cursors(kinds)[0], [undefined, 'pointer']), JSON.stringify(kinds));
-      ok('a disabled button\'s cursor from the page\'s own rule is the element\'s too', isDeepStrictEqual(cursors(kinds)[1], [undefined, 'not-allowed']), JSON.stringify(kinds));
-      ok('a cursor a part\'s own class sets on a button stays the component\'s', isDeepStrictEqual(cursors(kinds)[2], ['grab', undefined]), JSON.stringify(kinds));
-      ok('any element\'s own cursor is told by what the page gives it, whatever its tag', isDeepStrictEqual(cursors(kinds)[3], [undefined, 'help']), JSON.stringify(kinds));
-      ok('a contract from code alone takes the cursor a class sets, never the element\'s nor its mark', isDeepStrictEqual(cursors(bare), [[undefined, undefined], [undefined, undefined], ['grab', undefined], [undefined, undefined]]), JSON.stringify(bare));
-      ok('asking for an element\'s own cursor leaves the page as it was, a radio\'s choice with it', isDeepStrictEqual(was, left) && left[1] === true, JSON.stringify([was, left]));
-      // (inherited through an element that is no part, a list's wrapper here: the cursor is that element's, the page's or its class's)
-      await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>ul { margin: 0; padding: 0 } li { display: block; cursor: help } .hold { cursor: grab } b { display: block; height: 20px }</style><div id="stage"><ul class="bar"><li><b>Page</b></li><li class="hold"><b>Class</b></li></ul></div>' });
-      const inside = await walked(), through = ['Page', 'Class'].map((w) => { const e = (inside || []).find((x) => x.content === w) || {}; return [e.parent, e.cursor, e.elementCursor]; });
-      ok('a cursor a part inherits from an element that is no part is told by what sets it: the page\'s own rule is the element\'s, a class\'s is said', isDeepStrictEqual(through, [['root', undefined, 'help'], ['root', 'grab', undefined]]), JSON.stringify(inside));
-      // (the page's body has a cursor of its own: an element's rule is told from what it would inherit where it stands)
-      await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>body { cursor: default } button { cursor: pointer } .handle { cursor: grab } .close { cursor: default } .press { cursor: pointer } .bar * { height: 20px }</style><div id="stage"><div class="bar"><div class="handle"><b class="close">Close</b><b>Held</b><button>Plain</button><button class="press">Press</button></div></div></div>' });
-      const wasIn = await call(tab, () => document.documentElement.outerHTML.replace(/ data-contract-[a-z]+="[^"]*"/g, '')), nested = await walked(), nestedLeft = await call(tab, () => document.documentElement.outerHTML.replace(/ data-contract-[a-z]+="[^"]*"/g, '')), nestedBare = await walked({ codeOnly: true }), one = (parts, w) => (parts || []).find((x) => x.content === w) || {}, saidOn = (parts, w) => (one(parts, w).unsaid || []).filter((x) => /^`cursor: /.test(x));
-      ok('a cursor a class sets back to the page\'s own, inside a part with another, stays the component\'s', [nested, nestedBare].every((l) => one(l, 'Close').cursor === 'default' && !('elementCursor' in one(l, 'Close'))) && !('cursor' in one(nested, 'Held')) && one(nested, 'Plain').elementCursor === 'pointer', JSON.stringify(nested));
-      ok('a class\'s cursor equal to the one the page gives the element is said, once; the element\'s alone is not', [nested, nestedBare].every((l) => saidOn(l, 'Press').length === 1 && !saidOn(l, 'Plain').length && !saidOn(l, 'Close').length) && one(nested, 'Press').elementCursor === 'pointer', JSON.stringify([nested, nestedBare]));
-      // (a cursor the page gives everything, `*`, is no class's: none is said on a part that names no class of its own)
-      await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>* { cursor: default } button { cursor: help } .card { cursor: pointer } .press { cursor: help } .bar * { height: 20px }</style><div id="stage"><div class="bar"><div class="card"><b>Bare</b><b class="other">Other</b><button class="press">Press</button></div></div></div>' });
-      const every = await walked();
-      ok('a cursor only the page\'s rule for everything sets is not said to be a class\'s; one a class sets apart from it is', ['Bare', 'Other'].every((w) => one(every, w).elementCursor === 'default' && !saidOn(every, w).length) && saidOn(every, 'Press').length === 1, JSON.stringify(every));
-      ok('asking what an element inherits leaves the page as it was', wasIn === nestedLeft, JSON.stringify([wasIn, nestedLeft]));
-      tab.close();
-    } finally { await browser.close(); }
-  }
+{ const { navigate, call } = await import('../shared/cdp.mjs'), { walkPage, readSizes } = await import('./from-code-page.mjs'), { authoredWidth } = await import('../parity/external.mjs');
+  await onPage('walk a page with a stacked and a fixed box in', async (tab) => {
+    await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>body { margin: 0 } .bar { position: fixed; inset: auto 0 0 0; z-index: 9; display: flex; cursor: pointer } .bar > * { width: 40px; height: 20px } .up { position: relative; z-index: 3 } .pin { position: fixed; top: 8px } .alone { position: relative; z-index: 4 } .bar > .grow { width: auto; flex: 1 1 200px } .tiles { display: grid; grid-template-columns: 16px 16px; gap: 8px 4px }</style><div id="stage"><div class="bar"><div class="up">A</div><div class="plain"><b class="alone">B</b></div><div class="pin">C</div><div class="grow">D</div><div class="tiles"><i>E</i><i>F</i></div></div></div>' });
+    const walked = (more = {}) => walkPage(walkOf(call, tab, '.bar', {}, more));
+    const raw = await walked(), again = await walked();
+    const root = (raw || []).find((e) => e.parent == null) || {}, by = (w) => (raw || []).find((e) => e.content === w) || {}, says = (e, re) => (e.unsaid || []).some((w) => re.test(w));
+    // covers from-code: css-z-index css-cursor
+    ok('a child whose z-index paints it out of its order says so, one its order holds does not, and a root says its own', says(by('A'), /`z-index: 3`/) && !says(raw.find((e) => e.id === 'div_2') || {}, /z-index/) && says(root, /`z-index: 9`/), JSON.stringify(raw));
+    ok('an only child\'s z-index is said: no order can hold it', says(by('B'), /`z-index: 4`/), JSON.stringify(raw));
+    // (what a walk leaves on the page, a mark or a class, would show in the next one)
+    ok('one page walked twice gives the same bytes', !!raw && JSON.stringify(again) === JSON.stringify(raw), JSON.stringify([raw, again]));
+    // (and its sizes from the sheet, the walk before them each time)
+    const sized = async () => { const parts = await walked(), notes = [], shown = await call(tab, () => Object.fromEntries([...document.querySelectorAll('[data-contract-id]')].map((n) => [n.getAttribute('data-contract-id'), [getComputedStyle(n).display, getComputedStyle(n.parentElement).display]])));
+      await readSizes({ authoredWidth, call, L: { tab }, notes, A: { add() {} }, raw: parts, styles: new Map(), readCut: async () => {}, lengthOf: pxOf, mark: new Set(), turnedIds: new Set(), unsized: [], pulledBy: {}, insetBy: {}, shown, insets: {} }); return { parts, notes }; };
+    const once = await sized(), twice = await sized(), grid = ((once.parts.find((e) => (e.layout || {}).direction === 'grid') || {}).layout || {}).grid || {}, grown = once.parts.find((e) => e.content === 'D') || {};
+    ok('a page with a grid and a part that grows from a basis, walked and sized twice, gives the same bytes: the grid\'s gaps read, the part a fill and its basis said', JSON.stringify(once) === JSON.stringify(twice) && grid.rowGap === 8 && grid.columnGap === 4 && grown.width === 'fill' && once.notes.some((w) => w.startsWith(`${grown.id}: width`) && /`flex-basis: 200px`/.test(w)), JSON.stringify([once, twice]));
+    ok('a cursor is the part\'s that sets it, never what it holds', root.cursor === 'pointer' && !raw.some((e) => e !== root && e.cursor), JSON.stringify(raw));
+    ok('a root and a part fixed against the window say so', /position: fixed/.test(root.unfixed || '') && /position: fixed/.test(by('C').unfixed || ''), JSON.stringify(raw));
+    // a cursor the page gives every element of the part's kind is the element's, no statement of the component's
+    // (from-code bareCursor): apart from one its own class sets, by what the page gives and no list of tags
+    await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>button { cursor: pointer } button:disabled { cursor: not-allowed } .grab { cursor: grab } output { cursor: help } .bar > * { width: 40px; height: 20px }</style><div id="stage"><div class="bar"><button class="go" data-x="1">Go</button><button disabled>Off</button><button class="grab">Drag</button><output>Kind</output><input type="radio" name="one" checked></div></div>' });
+    const page = () => call(tab, () => [document.documentElement.outerHTML.replace(/ data-contract-[a-z]+="[^"]*"/g, ''), document.querySelector('input').checked]);
+    const was = await page(), kinds = await walked(), left = await page(), bare = await walked({ codeOnly: true });
+    const cursors = (parts) => ['Go', 'Off', 'Drag', 'Kind'].map((w) => { const e = (parts || []).find((x) => x.content === w) || {}; return [e.cursor, e.elementCursor]; });
+    ok('a button\'s cursor from the page\'s own button rule is the element\'s, not the component\'s', isDeepStrictEqual(cursors(kinds)[0], [undefined, 'pointer']), JSON.stringify(kinds));
+    ok('a disabled button\'s cursor from the page\'s own rule is the element\'s too', isDeepStrictEqual(cursors(kinds)[1], [undefined, 'not-allowed']), JSON.stringify(kinds));
+    ok('a cursor a part\'s own class sets on a button stays the component\'s', isDeepStrictEqual(cursors(kinds)[2], ['grab', undefined]), JSON.stringify(kinds));
+    ok('any element\'s own cursor is told by what the page gives it, whatever its tag', isDeepStrictEqual(cursors(kinds)[3], [undefined, 'help']), JSON.stringify(kinds));
+    ok('a contract from code alone takes the cursor a class sets, never the element\'s nor its mark', isDeepStrictEqual(cursors(bare), [[undefined, undefined], [undefined, undefined], ['grab', undefined], [undefined, undefined]]), JSON.stringify(bare));
+    ok('asking for an element\'s own cursor leaves the page as it was, a radio\'s choice with it', isDeepStrictEqual(was, left) && left[1] === true, JSON.stringify([was, left]));
+    // (inherited through an element that is no part, a list's wrapper here: the cursor is that element's, the page's or its class's)
+    await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>ul { margin: 0; padding: 0 } li { display: block; cursor: help } .hold { cursor: grab } b { display: block; height: 20px }</style><div id="stage"><ul class="bar"><li><b>Page</b></li><li class="hold"><b>Class</b></li></ul></div>' });
+    const inside = await walked(), through = ['Page', 'Class'].map((w) => { const e = (inside || []).find((x) => x.content === w) || {}; return [e.parent, e.cursor, e.elementCursor]; });
+    ok('a cursor a part inherits from an element that is no part is told by what sets it: the page\'s own rule is the element\'s, a class\'s is said', isDeepStrictEqual(through, [['root', undefined, 'help'], ['root', 'grab', undefined]]), JSON.stringify(inside));
+    // (the page's body has a cursor of its own: an element's rule is told from what it would inherit where it stands)
+    await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>body { cursor: default } button { cursor: pointer } .handle { cursor: grab } .close { cursor: default } .press { cursor: pointer } .bar * { height: 20px }</style><div id="stage"><div class="bar"><div class="handle"><b class="close">Close</b><b>Held</b><button>Plain</button><button class="press">Press</button></div></div></div>' });
+    const wasIn = await call(tab, () => document.documentElement.outerHTML.replace(/ data-contract-[a-z]+="[^"]*"/g, '')), nested = await walked(), nestedLeft = await call(tab, () => document.documentElement.outerHTML.replace(/ data-contract-[a-z]+="[^"]*"/g, '')), nestedBare = await walked({ codeOnly: true }), one = (parts, w) => (parts || []).find((x) => x.content === w) || {}, saidOn = (parts, w) => (one(parts, w).unsaid || []).filter((x) => /^`cursor: /.test(x));
+    ok('a cursor a class sets back to the page\'s own, inside a part with another, stays the component\'s', [nested, nestedBare].every((l) => one(l, 'Close').cursor === 'default' && !('elementCursor' in one(l, 'Close'))) && !('cursor' in one(nested, 'Held')) && one(nested, 'Plain').elementCursor === 'pointer', JSON.stringify(nested));
+    ok('a class\'s cursor equal to the one the page gives the element is said, once; the element\'s alone is not', [nested, nestedBare].every((l) => saidOn(l, 'Press').length === 1 && !saidOn(l, 'Plain').length && !saidOn(l, 'Close').length) && one(nested, 'Press').elementCursor === 'pointer', JSON.stringify([nested, nestedBare]));
+    // (a cursor the page gives everything, `*`, is no class's: none is said on a part that names no class of its own)
+    await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>* { cursor: default } button { cursor: help } .card { cursor: pointer } .press { cursor: help } .bar * { height: 20px }</style><div id="stage"><div class="bar"><div class="card"><b>Bare</b><b class="other">Other</b><button class="press">Press</button></div></div></div>' });
+    const every = await walked();
+    ok('a cursor only the page\'s rule for everything sets is not said to be a class\'s; one a class sets apart from it is', ['Bare', 'Other'].every((w) => one(every, w).elementCursor === 'default' && !saidOn(every, w).length) && saidOn(every, 'Press').length === 1, JSON.stringify(every));
+    ok('asking what an element inherits leaves the page as it was', wasIn === nestedLeft, JSON.stringify([wasIn, nestedLeft]));
+  });
 }
 // a value the reader has no field for is read as the browser takes it or said, never taken as another: a basis its content
 // gives (css-flexbox-1 §7.2.1: `content` is the item's content, its width not asked), a basis written before the growth
@@ -236,58 +207,52 @@ import { judge } from '../parity/external.mjs';
 
 // browser-fact:percent-height-resolves: the heights Chrome draws are what sizeFromCss says of the same declarations: hug at the
 // content's 10, a share at that share of the parent, a fill at the whole of it
-{ const fs = await import('node:fs'), { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs'), { sizeFromCss } = await import('./rules.mjs');
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to draw a height in per cent in (none found: install Chrome, the toolkit\'s one browser)', false);
-  else {
-    const browser = await launch({});
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      const row = { display: 'flex' }, grid = { display: 'grid', 'grid-template-columns': 'auto auto' }, css = (o) => Object.entries(o).map(([k, v]) => `${k}: ${v}`).join('; ');
-      const ups = [row, { ...row, 'align-items': 'center' }, { display: 'block' }, grid, { ...grid, 'align-items': 'start' }], heights = ['50%', 'calc(50% - 4px)', '100%'];
-      const under = [['', '50%'], ['height: 160px', '50%'], ['', 'calc(50% + 10px)'], ['height: 160px', 'calc(50% + 10px)']].flatMap(([outer, height]) => [row, { display: 'block' }].map((up) => [outer, { ...up, height }]));
-      const cells = [...ups.map((up) => ['', up]), ...under].flatMap(([outer, up]) => heights.map((height) => ({ outer, up, height })));
-      await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>* { box-sizing: border-box } i { display: block; width: 10px }</style>${cells.map((c) => `<div style="${c.outer}"><div style="${css(c.up)}"><b style="display: block; width: 20px; height: ${c.height}"><i style="height: 10px"></i></b><i style="height: 60px"></i></div></div>`).join('')}` });
-      const drawn = await call(tab, () => [...document.querySelectorAll('b')].map((b) => [b.getBoundingClientRect().height, b.parentElement.getBoundingClientRect().height]));
-      const read = cells.map((c, i) => ({ ...c, own: drawn[i][0], of: drawn[i][1], ...sizeFromCss('height', { display: 'block', height: c.height }, c.up) }));
-      const share = (c) => (c.height === '100%' ? c.of : c.of / 2 - (/calc/.test(c.height) ? 4 : 0));
-      const plain = read.slice(0, ups.length * heights.length), pct = read.slice(plain.length);
-      ok('in Chrome, a height in per cent of a parent its content sizes leaves the box at its own content, in a row that stretches as in any other, and in a grid cell it is a share of the row; sizeFromCss says each',
-        plain.every((c) => (c.up.display === 'grid' ? c.own === share(c) && (c.lossy ? /calc/.test(c.height) : c.value === (c.height === '100%' ? 'fill' : c.height)) : c.own === 10 && c.value === 'hug' && !c.lossy)), JSON.stringify(plain));
-      ok('…and of a parent itself sized in per cent it is a share, or its own content, by what holds that parent, which sizeFromCss says it cannot tell',
-        pct.every((c) => c.own === (c.outer ? share(c) : 10) && c.value === 'hug' && c.lossy.includes(`\`${c.height}\``)), JSON.stringify(pct));
-      // a parent with no height of its own that what holds it stretches has one: read whole, as readSizes does
-      const { readSizes } = await import('./from-code-page.mjs'), { authoredWidth } = await import('../parity/external.mjs');
-      const holds = [row, { ...row, 'flex-wrap': 'wrap' }, grid, { ...row, 'align-items': 'start' }, { ...grid, 'align-items': 'start' }, { ...row, 'flex-direction': 'column' }, { display: 'block' }].flatMap((o) => ['', 'margin-block: auto', 'align-self: start'].map((own) => [css(o), own]));
-      await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>* { box-sizing: border-box } i { display: block; width: 10px } b { display: block; width: 20px; height: 50% }</style>${holds.map(([o, own], k) => `<div style="${o}"><div data-contract-up="p${k}" style="${own}"><b data-contract-id="p${k}"><i style="height: 10px"></i></b></div><i style="height: 80px"></i></div>`).join('')}` });
-      const tall = await call(tab, () => [...document.querySelectorAll('b')].map((b) => b.getBoundingClientRect().height)), raw = holds.map((_, k) => ({ id: `p${k}`, kind: 'container', parent: 'box', order: k, layout: { direction: 'column' }, box: [20, tall[k]] }));
-      await readSizes({ authoredWidth, call, L: { tab }, notes: [], A: { add() {} }, raw, styles: new Map(), lengthOf: always(null), mark: new Set(), turnedIds: new Set(), unsized: [], pulledBy: {}, insetBy: {}, shown: Object.fromEntries(raw.map((e) => [e.id, ['block', 'block']])), insets: {} });
-      ok('in Chrome, a height in per cent of a parent that a row or a grid stretches is that share, and its own content where the parent is not stretched; it reads so',
-        tall.filter((h) => h === 40).length === 3 && raw.every((e, k) => e.height === (tall[k] === 40 ? '50%' : 'hug')), JSON.stringify(raw.map((e, k) => [holds[k], tall[k], e.height])));
-      // …and one that has its height any other way: Chrome is asked whether the share resolves, never a list of layouts
-      const col = 'display: flex; flex-direction: column', given = { grown: [`${col}; height: 160px`, 'flex: 1 1 0'], 'grown in a column its content sizes': [col, 'flex: 1 1 0'], 'pinned top and bottom': ['position: relative; height: 160px', 'position: absolute; top: 0; bottom: 0'], 'pinned at the top alone': ['position: relative; height: 160px', 'position: absolute; top: 0'], 'a share of a stated height': ['height: 160px', 'height: 50%'], 'a share of no height': ['', 'height: 50%'], 'by a ratio': ['', 'aspect-ratio: 1; width: 80px'], 'a least height alone': ['', 'min-height: 80px'], 'its content': ['', ''] };
-      const names = Object.keys(given), at = Object.fromEntries(names.map((k, i) => [k, i]));
-      await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>* { box-sizing: border-box } i { display: block; width: 10px } b { display: block; width: 20px; height: 50%; padding: 3px; min-height: 4px; max-height: 300px; transition: height 1s }</style>${Object.values(given).map(([o, own], k) => `<div style="${o}"><div data-contract-up="g${k}" style="${own}"><b data-contract-id="g${k}"${k % 2 ? ' style="color: red"' : ''}><i style="height: 10px"></i></b></div><i style="height: 20px"></i></div>`).join('')}` });
-      const page = () => call(tab, () => [...document.querySelectorAll('b')].map((b) => [b.getBoundingClientRect().height, b.parentElement.getBoundingClientRect().height, b.getAttribute('style'), b.getAnimations().length]));
-      const before = await page(), parts = names.map((_, k) => ({ id: `g${k}`, kind: 'container', parent: 'box', order: k, layout: { direction: 'column' }, box: [20, before[k][0]] }));
-      await readSizes({ authoredWidth, call, L: { tab }, notes: [], A: { add() {} }, raw: parts, styles: new Map(), lengthOf: always(null), mark: new Set(), turnedIds: new Set(), unsized: [], pulledBy: {}, insetBy: {}, shown: Object.fromEntries(parts.map((e) => [e.id, ['block', 'block']])), insets: {} });
-      const is = (k) => parts[at[k]].height, whole = ['grown', 'grown in a column its content sizes', 'pinned top and bottom', 'a share of a stated height', 'by a ratio'], none = ['pinned at the top alone', 'a share of no height', 'a least height alone', 'its content'];
-      ok('in Chrome, a height in per cent of a parent grown in a column of stated height, pinned top and bottom, sized by a share that resolves or by a ratio is that share, and its own content under one pinned at the top alone, given only a least height or sized by its content; it reads so, and the page is left as it was',
-        whole.every((k) => before[at[k]][0] === before[at[k]][1] / 2 && is(k) === '50%') && none.every((k) => before[at[k]][0] === 16 && is(k) === 'hug') && JSON.stringify(await page()) === JSON.stringify(before), JSON.stringify([names.map((k) => [k, ...before[at[k]], is(k)]), await page()]));
-      // a part that fills the height of its row up to a cap, as css.mjs writes it by what the row says of itself: as tall as
-      // the row or its cap, where Figma stands it, but that a row hugging its content holds a capped one at its start
-      const { declarations } = await import('./css.mjs'), aligns = { start: 'flex-start', center: 'center', end: 'flex-end' };
-      const caps = ['hug', 60].flatMap((height) => Object.keys(aligns).flatMap((crossAlign) => [40, 200].flatMap((cap) => ['container', 'instance'].map((kind) => ({ height, crossAlign, cap, kind }))))).map((c) => {
-        const { decls, unread } = declarations({ kind: c.kind, width: 20, height: 'fill', maxHeight: c.cap, layout: { direction: 'column' } }, { holds: true, row: true, flow: true, up: { height: c.height, layout: { direction: 'row', crossAlign: c.crossAlign } } }, { token: itself });
-        return { ...c, own: Object.fromEntries(decls), unread, row: { display: 'flex', 'align-items': aligns[c.crossAlign], ...(c.height === 60 && { height: '60px' }) } }; });
-      await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>* { box-sizing: border-box } i { display: block; width: 10px }</style>${caps.map((c) => `<div style="${css(c.row)}"><b style="${css(c.own)}"><i style="height: 10px"></i></b><i style="height: 60px"></i></div>`).join('')}` });
-      const stood = await call(tab, () => [...document.querySelectorAll('b')].map((b) => { const r = b.getBoundingClientRect(), u = b.parentElement.getBoundingClientRect(); return [r.height, r.top - u.top]; }));
-      const moved = (c) => c.height === 'hug' && c.crossAlign !== 'start';
-      ok('in Chrome, a part that fills its row\'s height up to a cap is as tall as the row or the cap, in a row that hugs as in one of stated height, and reads back a fill; where a hugging row centres it or ends it the cap holds it at the start, said',
-        caps.every((c, i) => stood[i][0] === Math.min(60, c.cap) && stood[i][1] === (moved(c) ? 0 : (60 - stood[i][0]) * { start: 0, center: 0.5, end: 1 }[c.crossAlign]) && (sizeFromCss('height', c.own, c.row).value === 'fill')
-          && c.unread.some((u) => /^maxHeight /.test(u)) === moved(c)), JSON.stringify(caps.map((c, i) => [c.height, c.crossAlign, c.cap, c.kind, ...stood[i], c.own, c.unread])));
-      tab.close();
-    } finally { await browser.close(); }
-  }
+{ const { navigate, call } = await import('../shared/cdp.mjs'), { sizeFromCss } = await import('./rules.mjs');
+  await onPage('draw a height in per cent in', async (tab) => {
+    const row = { display: 'flex' }, grid = { display: 'grid', 'grid-template-columns': 'auto auto' }, css = (o) => Object.entries(o).map(([k, v]) => `${k}: ${v}`).join('; ');
+    const ups = [row, { ...row, 'align-items': 'center' }, { display: 'block' }, grid, { ...grid, 'align-items': 'start' }], heights = ['50%', 'calc(50% - 4px)', '100%'];
+    const under = [['', '50%'], ['height: 160px', '50%'], ['', 'calc(50% + 10px)'], ['height: 160px', 'calc(50% + 10px)']].flatMap(([outer, height]) => [row, { display: 'block' }].map((up) => [outer, { ...up, height }]));
+    const cells = [...ups.map((up) => ['', up]), ...under].flatMap(([outer, up]) => heights.map((height) => ({ outer, up, height })));
+    await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>* { box-sizing: border-box } i { display: block; width: 10px }</style>${cells.map((c) => `<div style="${c.outer}"><div style="${css(c.up)}"><b style="display: block; width: 20px; height: ${c.height}"><i style="height: 10px"></i></b><i style="height: 60px"></i></div></div>`).join('')}` });
+    const drawn = await call(tab, () => [...document.querySelectorAll('b')].map((b) => [b.getBoundingClientRect().height, b.parentElement.getBoundingClientRect().height]));
+    const read = cells.map((c, i) => ({ ...c, own: drawn[i][0], of: drawn[i][1], ...sizeFromCss('height', { display: 'block', height: c.height }, c.up) }));
+    const share = (c) => (c.height === '100%' ? c.of : c.of / 2 - (/calc/.test(c.height) ? 4 : 0));
+    const plain = read.slice(0, ups.length * heights.length), pct = read.slice(plain.length);
+    ok('in Chrome, a height in per cent of a parent its content sizes leaves the box at its own content, in a row that stretches as in any other, and in a grid cell it is a share of the row; sizeFromCss says each',
+      plain.every((c) => (c.up.display === 'grid' ? c.own === share(c) && (c.lossy ? /calc/.test(c.height) : c.value === (c.height === '100%' ? 'fill' : c.height)) : c.own === 10 && c.value === 'hug' && !c.lossy)), JSON.stringify(plain));
+    ok('…and of a parent itself sized in per cent it is a share, or its own content, by what holds that parent, which sizeFromCss says it cannot tell',
+      pct.every((c) => c.own === (c.outer ? share(c) : 10) && c.value === 'hug' && c.lossy.includes(`\`${c.height}\``)), JSON.stringify(pct));
+    // a parent with no height of its own that what holds it stretches has one: read whole, as readSizes does
+    const { readSizes } = await import('./from-code-page.mjs'), { authoredWidth } = await import('../parity/external.mjs');
+    const holds = [row, { ...row, 'flex-wrap': 'wrap' }, grid, { ...row, 'align-items': 'start' }, { ...grid, 'align-items': 'start' }, { ...row, 'flex-direction': 'column' }, { display: 'block' }].flatMap((o) => ['', 'margin-block: auto', 'align-self: start'].map((own) => [css(o), own]));
+    await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>* { box-sizing: border-box } i { display: block; width: 10px } b { display: block; width: 20px; height: 50% }</style>${holds.map(([o, own], k) => `<div style="${o}"><div data-contract-up="p${k}" style="${own}"><b data-contract-id="p${k}"><i style="height: 10px"></i></b></div><i style="height: 80px"></i></div>`).join('')}` });
+    const tall = await call(tab, () => [...document.querySelectorAll('b')].map((b) => b.getBoundingClientRect().height)), raw = holds.map((_, k) => ({ id: `p${k}`, kind: 'container', parent: 'box', order: k, layout: { direction: 'column' }, box: [20, tall[k]] }));
+    await readSizes({ authoredWidth, call, L: { tab }, notes: [], A: { add() {} }, raw, styles: new Map(), lengthOf: () => null, mark: new Set(), turnedIds: new Set(), unsized: [], pulledBy: {}, insetBy: {}, shown: Object.fromEntries(raw.map((e) => [e.id, ['block', 'block']])), insets: {} });
+    ok('in Chrome, a height in per cent of a parent that a row or a grid stretches is that share, and its own content where the parent is not stretched; it reads so',
+      tall.filter((h) => h === 40).length === 3 && raw.every((e, k) => e.height === (tall[k] === 40 ? '50%' : 'hug')), JSON.stringify(raw.map((e, k) => [holds[k], tall[k], e.height])));
+    // …and one that has its height any other way: Chrome is asked whether the share resolves, never a list of layouts
+    const col = 'display: flex; flex-direction: column', given = { grown: [`${col}; height: 160px`, 'flex: 1 1 0'], 'grown in a column its content sizes': [col, 'flex: 1 1 0'], 'pinned top and bottom': ['position: relative; height: 160px', 'position: absolute; top: 0; bottom: 0'], 'pinned at the top alone': ['position: relative; height: 160px', 'position: absolute; top: 0'], 'a share of a stated height': ['height: 160px', 'height: 50%'], 'a share of no height': ['', 'height: 50%'], 'by a ratio': ['', 'aspect-ratio: 1; width: 80px'], 'a least height alone': ['', 'min-height: 80px'], 'its content': ['', ''] };
+    const names = Object.keys(given), at = Object.fromEntries(names.map((k, i) => [k, i]));
+    await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>* { box-sizing: border-box } i { display: block; width: 10px } b { display: block; width: 20px; height: 50%; padding: 3px; min-height: 4px; max-height: 300px; transition: height 1s }</style>${Object.values(given).map(([o, own], k) => `<div style="${o}"><div data-contract-up="g${k}" style="${own}"><b data-contract-id="g${k}"${k % 2 ? ' style="color: red"' : ''}><i style="height: 10px"></i></b></div><i style="height: 20px"></i></div>`).join('')}` });
+    const page = () => call(tab, () => [...document.querySelectorAll('b')].map((b) => [b.getBoundingClientRect().height, b.parentElement.getBoundingClientRect().height, b.getAttribute('style'), b.getAnimations().length]));
+    const before = await page(), parts = names.map((_, k) => ({ id: `g${k}`, kind: 'container', parent: 'box', order: k, layout: { direction: 'column' }, box: [20, before[k][0]] }));
+    await readSizes({ authoredWidth, call, L: { tab }, notes: [], A: { add() {} }, raw: parts, styles: new Map(), lengthOf: () => null, mark: new Set(), turnedIds: new Set(), unsized: [], pulledBy: {}, insetBy: {}, shown: Object.fromEntries(parts.map((e) => [e.id, ['block', 'block']])), insets: {} });
+    const is = (k) => parts[at[k]].height, whole = ['grown', 'grown in a column its content sizes', 'pinned top and bottom', 'a share of a stated height', 'by a ratio'], none = ['pinned at the top alone', 'a share of no height', 'a least height alone', 'its content'];
+    ok('in Chrome, a height in per cent of a parent grown in a column of stated height, pinned top and bottom, sized by a share that resolves or by a ratio is that share, and its own content under one pinned at the top alone, given only a least height or sized by its content; it reads so, and the page is left as it was',
+      whole.every((k) => before[at[k]][0] === before[at[k]][1] / 2 && is(k) === '50%') && none.every((k) => before[at[k]][0] === 16 && is(k) === 'hug') && JSON.stringify(await page()) === JSON.stringify(before), JSON.stringify([names.map((k) => [k, ...before[at[k]], is(k)]), await page()]));
+    // a part that fills the height of its row up to a cap, as css.mjs writes it by what the row says of itself: as tall as
+    // the row or its cap, where Figma stands it, but that a row hugging its content holds a capped one at its start
+    const { declarations } = await import('./css.mjs'), aligns = { start: 'flex-start', center: 'center', end: 'flex-end' };
+    const caps = ['hug', 60].flatMap((height) => Object.keys(aligns).flatMap((crossAlign) => [40, 200].flatMap((cap) => ['container', 'instance'].map((kind) => ({ height, crossAlign, cap, kind }))))).map((c) => {
+      const { decls, unread } = declarations({ kind: c.kind, width: 20, height: 'fill', maxHeight: c.cap, layout: { direction: 'column' } }, { holds: true, row: true, flow: true, up: { height: c.height, layout: { direction: 'row', crossAlign: c.crossAlign } } }, { token: (v) => v });
+      return { ...c, own: Object.fromEntries(decls), unread, row: { display: 'flex', 'align-items': aligns[c.crossAlign], ...(c.height === 60 && { height: '60px' }) } }; });
+    await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>* { box-sizing: border-box } i { display: block; width: 10px }</style>${caps.map((c) => `<div style="${css(c.row)}"><b style="${css(c.own)}"><i style="height: 10px"></i></b><i style="height: 60px"></i></div>`).join('')}` });
+    const stood = await call(tab, () => [...document.querySelectorAll('b')].map((b) => { const r = b.getBoundingClientRect(), u = b.parentElement.getBoundingClientRect(); return [r.height, r.top - u.top]; }));
+    const moved = (c) => c.height === 'hug' && c.crossAlign !== 'start';
+    ok('in Chrome, a part that fills its row\'s height up to a cap is as tall as the row or the cap, in a row that hugs as in one of stated height, and reads back a fill; where a hugging row centres it or ends it the cap holds it at the start, said',
+      caps.every((c, i) => stood[i][0] === Math.min(60, c.cap) && stood[i][1] === (moved(c) ? 0 : (60 - stood[i][0]) * { start: 0, center: 0.5, end: 1 }[c.crossAlign]) && (sizeFromCss('height', c.own, c.row).value === 'fill')
+        && c.unread.some((u) => /^maxHeight /.test(u)) === moved(c)), JSON.stringify(caps.map((c, i) => [c.height, c.crossAlign, c.cap, c.kind, ...stood[i], c.own, c.unread])));
+  });
 }
 // the fields only a page shows, read whole from one component the toolkit writes: grid-gap strokes-in-layout max-width
 // align-left-center-right align-justified css-color-mix shadow-on-text mixed-ranges; and a text's link, which its sheet
@@ -2226,7 +2191,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
     ids([{ id: 'a', stack: { z: 1 } }, { id: 'abs', stack: { out: true, z: 2 } }, { id: 'b', stack: { z: 3 } }]) === 'a,abs,b'
     && ids([{ id: 'abs', stack: { out: true, z: 2 } }, { id: 'abs2', stack: { out: true, z: 1 } }, { id: 'a', stack: { z: 3 } }]) === 'abs2,abs,a');
   // covers from-code: css-z-index
-  { const root = { at: [0], context: true, z: 0, level: 0 }, box = (i, more) => ({ at: [i], level: 0, ...more }), z = (n) => ({ context: true, z: n, lifted: true });
+  { const root = { at: [0], context: true, z: 0, level: 0 };
     const part = (id, stack, ...chain) => ({ id, stack: { ...stack, chain: [root, ...chain] } });
     ok('a part inside a wrapper of z-index 2 paints over a sibling of z-index 1, whatever its own z-index, and one in a modal dialog over a higher z-index outside it',
       ids([part('a', { out: true }, box(0, z(2)), box(0, { lifted: true })), part('b', { out: true, z: 1 }, box(1, z(1)))]) === 'b,a'
@@ -2287,10 +2252,10 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   const el = (cls, css, rect, attrs = {}, kids = []) => {
     const at = { ...(cls && { class: cls }), ...attrs }, n = { nodeType: 1, tagName: 'DIV', localName: 'div', css, childNodes: kids, children: kids, childElementCount: kids.length, firstElementChild: kids[0] || null, firstChild: kids[0] || null, classList: cls ? [cls] : [], className: cls, textContent: '', hidden: false, style: {}, isConnected: true, parentElement: null, ownerDocument: { styleSheets: [], getAnimations: () => [] }, getAnimations: () => [], attributes: [],
       hasAttribute: (a) => a in at, getAttribute: (a) => at[a] ?? null, setAttribute: (a, v) => { at[a] = String(v); }, removeAttribute: (a) => { delete at[a]; }, get attributes() { return Object.entries(at).map(([name, value]) => ({ name, value })); }, getBoundingClientRect: () => { const [x, y, w, h] = rect; return { left: x, top: y, right: x + w, bottom: y + h, x, y, width: w, height: h }; }, getClientRects: () => [rect],
-      contains: (m) => { for (let q = m; q; q = q.parentElement) if (q === n) return true; return false; }, matches: () => false, getRootNode: () => ({}), closest: () => null, querySelector: () => null, querySelectorAll: () => [], scrollWidth: rect[2], clientWidth: rect[2], scrollHeight: rect[3], clientHeight: rect[3] };
+      contains: (m) => { for (let q = m; q; q = q.parentElement) if (q === n) return true; return false; }, matches: () => false, getRootNode: saysNothing, closest: () => null, querySelector: () => null, querySelectorAll: () => [], scrollWidth: rect[2], clientWidth: rect[2], scrollHeight: rect[3], clientHeight: rect[3] };
     kids.forEach((c) => { c.parentElement = n; }); return n;
   };
-  const walkAll = (call, tab) => walkPage({ call, figmaContract: null, others: {}, partClass: '^held__(.+)$', partModifiers: null, iconClass: null, marks: [], shownSel: {}, zeroShown: {}, swapSel: {}, ownRoots: {}, named: [], designNames: null, L: { tab, container: '#stage', instancePattern: null, root: '.held' }, rootAt: '.held', drawnHere: saysNothing, entryIds: null, modeKeys: [], stateKeyed: null, glyphs: {} });
+  const walkAll = (call, tab) => walkPage(walkOf(call, tab, '.held', { partClass: '^held__(.+)$' }));
   const read = async (root) => {
     const stage = el('stage', {}, [0, 0, 400, 400], {}, [root]), had = ['document', 'getComputedStyle', 'CSS', 'Node'].map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
     const put = (k, v) => Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true });
@@ -7285,7 +7250,7 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
     put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
     put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
     put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
-    const track = (value) => ({ type: 'FIXED', value }), words = (order, more) => ({ kind: 'text', parent: 'cells', order, content: 'Words', typography: 'literal 16/24 regular Kit Sans', color: '#000000', width: 100, ...more });
+    const words = (order, more) => ({ kind: 'text', parent: 'cells', order, content: 'Words', typography: 'literal 16/24 regular Kit Sans', color: '#000000', width: 100, ...more });
     const anatomy = { root: { kind: 'container', width: 300, maxWidth: 400, border: { color: '#ff00ff', width: 2, inLayout: true }, layout: { direction: 'column' } },
       cells: { kind: 'container', parent: 'root', order: 0, width: 280, layout: { direction: 'grid', grid: { columns: 2, rows: 2, columnSizes: [track(100), track(100)], rowSizes: [track(24), track(24)], columnGap: 8, rowGap: 12 } } },
       'cells/middle': words(0, { textAlign: 'center' }), 'cells/last': words(1, { textAlign: 'end' }), 'cells/both': words(2, { textAlign: 'justify', shadow: { layers: [{ type: 'DROP_SHADOW', x: 1, y: 2, blur: 3, spread: 0, color: '#0000ff' }] } }) };
@@ -7441,7 +7406,7 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
     try {
       const tab = await attach(await newPage(browser.endpoint));
       const walked = async (css, held) => { await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>body { margin: 0 } p { margin: 0 } .box { width: 200px; ${css} }</style><div id="stage"><div class="box">${held}</div></div>` });
-        const raw = await walkPage({ call, figmaContract: null, others: {}, partClass: null, partModifiers: null, iconClass: null, marks: [], shownSel: {}, zeroShown: {}, swapSel: {}, ownRoots: {}, named: [], designNames: null, L: { tab, container: '#stage', instancePattern: null, root: '.box' }, rootAt: '.box', drawnHere: saysNothing, entryIds: null, modeKeys: [], stateKeyed: null, glyphs: {} });
+        const raw = await walkPage(walkOf(call, tab, '.box'));
         return (raw || []).find((e) => e.parent == null) || {}; };
       const cuts = async (css) => { const r = await walked(`display: flex; ${css}`, '<i>A</i><i>B</i>'); return [r.overflow ?? null, (r.unsaid || []).filter((w) => /overflow/.test(w)).map((w) => /`([^`]+)`/.exec(w)[1])]; };
       // css-overflow-3 §3.1: clip cuts at the overflow clip edge, the padding box while overflow-clip-margin (§3.2) is 0; beside

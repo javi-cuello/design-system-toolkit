@@ -3,6 +3,7 @@
 import { ok, passed } from './fixtures/drawn-offline.mjs';
 import { pxOf, saysNothing, styleOf, laidOut, styledAt } from './fixtures/page-stand-ins.mjs';
 import { gives, always } from '../shared/fixtures/answers.mjs';
+import { laidAt } from '../shared/fixtures/placed.mjs';
 import { blurLayers, withBlurs, visibilityOf, visibleAgrees } from './from-code.mjs';
 
 // The capabilities no other case here asserts on and a pure reader answers: a row states one in CSS and gives the
@@ -383,7 +384,7 @@ import { blurLayers, withBlurs, visibilityOf, visibleAgrees } from './from-code.
     // covers from-code: stroke-miter
     ok('…and its miter limit, as the number it is, the 4 both sides start at left out', line({ miter: '10' }).stroke.strokeMiterLimit === 10 && !('strokeMiterLimit' in line({}).stroke), JSON.stringify(line({ miter: '10' }))); }
   // css-lists-3, css-display-3: a list laid out as a block spaces its items by their margins, collapsed (CSS2 §8.3.1); each is a part of its own, where Figma's listSpacing is one text's
-  { const L = await import('./from-code-looks.mjs'), said = L.listSpacingSaid ? new Function(`return ${L.listSpacingSaid}`)() : () => null;
+  { const L = await import('./from-code-looks.mjs'), said = L.listSpacingSource ? new Function(`return ${L.listSpacingSource()}`)() : () => null;
     const li = (marginTop, marginBottom, display = 'list-item') => ({ display, marginTop, marginBottom }), ul = { display: 'block' };
     // covers from-code: list-spacing
     ok('a list whose items stand apart by their margins says the space between them, margins that meet collapsed; one with none, one item shown, or a flex list, whose gap is its layout\'s, says nothing',
@@ -535,9 +536,9 @@ import { blurLayers, withBlurs, visibilityOf, visibleAgrees } from './from-code.
     && cell(kid({ gridRowStart: '1', gridRowEnd: 'auto', gridColumnStart: '1', gridColumnEnd: 'auto' }, { display: 'flex', getAttribute: () => 'board' }), 'board', style, laid) === null
     && cell(kid({ gridRowStart: '1', gridRowEnd: 'auto', gridColumnStart: '1', gridColumnEnd: 'auto' }), 'other', style, laid) === null);
   // covers from-code: grid-child-anchor
-  const tracks = { display: 'grid', gridTemplateColumns: '338px 338px', gridTemplateRows: '40px 40px', columnGap: '16px', rowGap: '8px', direction: 'ltr' }, boxed = (l, t, w, h) => ({ getBoundingClientRect: () => ({ left: l, top: t, right: l + w, bottom: t + h, width: w, height: h }), offsetLeft: l, offsetTop: t, offsetWidth: w, offsetHeight: h });
-  const board = { ...tracks, getAttribute: () => 'board', scrollLeft: 0, scrollTop: 0, ...boxed(0, 0, 692, 88), children: [] }, auto = { gridRowStart: 'auto', gridRowEnd: 'auto', gridColumnStart: 'auto', gridColumnEnd: 'auto' };
-  ok('…a layer the browser places is read at the cell it lands on, marked so, as one its sheet places there is', said(cell({ ...kid(auto, board), ...boxed(354, 48, 338, 40) }, 'board', style, laid)) === said({ row: 1, column: 1, rowSpan: 1, columnSpan: 1, landed: true })
-    && cell({ ...kid(auto, board), ...boxed(100, 48, 338, 40) }, 'board', style, laid).unplaced === 'its box is at no one line\'s edge');
+  const tracks = { display: 'grid', gridTemplateColumns: '338px 338px', gridTemplateRows: '40px 40px', columnGap: '16px', rowGap: '8px', direction: 'ltr' };
+  const board = { ...tracks, getAttribute: () => 'board', scrollLeft: 0, scrollTop: 0, ...laidAt(0, 0, 692, 88), children: [] }, auto = { gridRowStart: 'auto', gridRowEnd: 'auto', gridColumnStart: 'auto', gridColumnEnd: 'auto' };
+  ok('…a layer the browser places is read at the cell it lands on, marked so, as one its sheet places there is', said(cell({ ...kid(auto, board), ...laidAt(354, 48, 338, 40) }, 'board', style, laid)) === said({ row: 1, column: 1, rowSpan: 1, columnSpan: 1, landed: true })
+    && cell({ ...kid(auto, board), ...laidAt(100, 48, 338, 40) }, 'board', style, laid).unplaced === 'its box is at no one line\'s edge');
 }
 passed();

@@ -10,6 +10,7 @@ import { partNames } from './part-names.mjs';
 import { judge as judgeRoles, blocks } from './ax.mjs';
 import { diff } from './diff.mjs';
 import { gridCell } from '../shared/page-place.mjs';
+import { laidAt, stackBox as box, stacksAt as z, fixedTrack as px } from '../shared/fixtures/placed.mjs';
 import { KINDS } from './schema.mjs';
 import { REASONS } from './spec-keys.mjs';
 import { SNAPSHOT as DESIGN, of, kindOf, F, ok, passed } from './adapt-fixtures.mjs';
@@ -157,8 +158,8 @@ ok('paragraphs are as far apart as the text says; one alone has none to space', 
 // https://www.w3.org/TR/CSS22/zindex.html; https://developers.figma.com/docs/plugins/api/properties/nodes-itemreversezindex
 // covers parity: reverse-z-index
 ok('of two layers that overlap the first is on top where the parent says so, by what stacks each from the root down', (() => {
-  const doc = (parent, x = 5) => among(parent, [{ name: 'A' }, { name: 'B', x }], 'B'), root = { at: [0], context: true, z: 0, level: 0 }, z = (n) => ({ context: true, z: n, lifted: true });
-  const box = (i, more) => ({ at: [i], level: 0, ...more }), at = (a, b) => kinds(doc({ firstOnTop: true }), '-on-top', { A: { '-stack': a && [root, ...a] }, B: { '-stack': b && [root, ...b] } }), top = { ...z(0), top: true };
+  const doc = (parent, x = 5) => among(parent, [{ name: 'A' }, { name: 'B', x }], 'B'), root = { at: [0], context: true, z: 0, level: 0 };
+  const at = (a, b) => kinds(doc({ firstOnTop: true }), '-on-top', { A: { '-stack': a && [root, ...a] }, B: { '-stack': b && [root, ...b] } }), top = { ...z(0), top: true };
   return at([box(0, z(2))], [box(1, z(1))]) === 'match' && at([box(0)], [box(1)]) === 'differs' && at([box(0, z(1))], [box(1, z(2))]) === 'differs' && at([box(1)], [box(0)]) === 'match'
     // inside a wrapper of z-index 2, over a z-index 1 beside the wrapper; in a modal dialog, over a z-index 5 outside it
     && at([box(0, z(2)), box(0)], [box(1, z(1))]) === 'match' && at([box(0, z(0)), box(0, z(9))], [box(1, z(1))]) === 'differs' && at([box(0, top), box(0, z(1))], [box(1, z(5))]) === 'match'
@@ -501,7 +502,7 @@ ok('a blended shadow is said, never compared as a plain one', ['FRAME', 'TEXT', 
   // https://www.w3.org/TR/css-grid-1/#auto-tracks, #grid-auto-flow-property
   // covers parity: grid-track-sizes
   ok('rows the page\'s content makes are held to the size the sheet gives them, the written ones as written, whatever their count; columns are counted as before, and a count the template does not tell is said', (() => {
-    const HUG = { type: 'HUG' }, px = (value) => ({ type: 'FIXED', value }), at = (expected, list, made, axis = 'row') => { const prop = `grid-template-${axis}s`;
+    const HUG = { type: 'HUG' }, at = (expected, list, made, axis = 'row') => { const prop = `grid-template-${axis}s`;
       return diff([{ layer: 'X', selector: '.x', assertions: [{ kind: 'tracks', prop, expected, from: 'rowSizes' }] }], { X: { [prop]: list, '-tracks': made && { [axis]: { written: 0, auto: ['auto'], grows: true, before: false, empty: 0, ...made } } } })[0].kind; };
     return at([HUG, HUG], '20px 30px 20px', {}) === 'match' && at([HUG, HUG, HUG], '20px', {}) === 'match' && at([px(40), HUG], '40px 9px 9px', { written: 1 }) === 'match' && at([px(40), HUG], '44px 9px 9px', { written: 1 }) === 'differs'
       && at([HUG, HUG], '40px 40px 40px', { auto: ['40px'] }) === 'differs' && at([px(40), px(40)], '40px 40px 40px', { auto: ['40px'] }) === 'match' && at([px(40), px(30)], '40px 40px 40px', { auto: ['40px'] }) === 'differs'
@@ -511,7 +512,7 @@ ok('a blended shadow is said, never compared as a plain one', ['FRAME', 'TEXT', 
   // https://www.w3.org/TR/css-grid-1/#line-placement: lines count from 1; Figma's anchors from 0
   // covers parity: grid-child-span grid-child-anchor grid-child-align fill-in-grid
   const cellAt = (own, grid = {}, box = [0, 0, 338, 40]) => {
-    const boxed = ([l, t, w, h], st, more) => ({ st: { position: 'static', transform: 'none', justifySelf: 'auto', alignSelf: 'auto', gridRowStart: 'auto', gridRowEnd: 'auto', gridColumnStart: 'auto', gridColumnEnd: 'auto', ...st }, getBoundingClientRect: () => ({ left: l, top: t, right: l + w, bottom: t + h, width: w, height: h }), offsetLeft: l, offsetTop: t, offsetWidth: w, offsetHeight: h, ...more });
+    const boxed = (at, st, more) => ({ st: { position: 'static', transform: 'none', justifySelf: 'auto', alignSelf: 'auto', gridRowStart: 'auto', gridRowEnd: 'auto', gridColumnStart: 'auto', gridColumnEnd: 'auto', ...st }, ...laidAt(...at), ...more });
     const el = boxed(box, own), up = boxed([0, 0, 692, 88], { display: 'grid', gridTemplateColumns: '338px 338px', gridTemplateRows: '40px 40px', columnGap: '16px', rowGap: '8px', justifyItems: 'normal', alignItems: 'normal', direction: 'ltr', ...grid }, { children: [el], scrollLeft: 0, scrollTop: 0 });
     el.parentElement = up;
     return { '-cell': gridCell(el, (x) => x.st) };

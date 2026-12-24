@@ -10,7 +10,7 @@ import { CLEARED, UNCLIPPED, fillsFromCss, sameAsRead, typeValue, spacingFromCss
 import { perCollection, tokenProperty, collectionSlug } from '../tokens/names.mjs';
 import { compareNames } from '../shared/output.mjs';
 import { isDeepStrictEqual } from 'node:util';
-import { clearValue, atProps, nameInside, changedPaths, variantDefaults, expand, NONE, assistsOf, sameColour } from './from-code-boxes.mjs';
+import { barePx, clearValue, atProps, nameInside, changedPaths, variantDefaults, expand, NONE, assistsOf, sameColour } from './from-code-boxes.mjs';
 import { keepsName, unsetBy } from './from-code-props.mjs';
 import { typedText } from './from-code-type.mjs';
 const req = createRequire(import.meta.url);
@@ -948,10 +948,12 @@ export function svgStroke(v) {
 /* The space between a list's items their margins make (`s` the list's computed style, `items` each `<li>`'s, in order), as
    a line: the contract's `listSpacing` is a text's, between items that are its own paragraphs, and these are parts. Margins
    that meet collapse to the largest above 0 and the least below it, summed (CSS2 §8.3.1). Null where none; a flex or grid
-   list's gap and margins are its layout's. Self-contained: run in the page. Tested by test-from-code.mjs. */
-export function listSpacingSaid(s, items) {
+   list's gap and margins are its layout's. Run in the page, sent
+   as listSpacingSource, `px` the boxes' barePx beside it. Tested by test-from-code-capabilities.mjs. */
+export const listSpacingSource = () => `((barePx) => ${listSpacingSaid})(${barePx})`;
+function listSpacingSaid(s, items, px = barePx) {
   if (/flex|grid/.test(s.display)) return null;
-  const shown = items.filter((x) => x.display !== 'none'), px = (v) => parseFloat(v) || 0;
+  const shown = items.filter((x) => x.display !== 'none');
   const apart = shown.slice(1).map((x, i) => { const two = [px(shown[i].marginBottom), px(x.marginTop)]; return Math.max(0, ...two) + Math.min(0, ...two); });
   return apart.some((v) => v !== 0) ? `its items stand ${[...new Set(apart)].map((v) => `${v}px`).join(', ')} apart by their margins: the contract has a list's spacing inside one text only, and each item is read as a part` : null;
 }

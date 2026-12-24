@@ -116,7 +116,7 @@ export function aliasHome(tokens, from, mode, name) {
 }
 /** A colour at an opacity, a percentage (developers.figma.com VariableValue), as Figma's {r,g,b,a}, or { gap }: how an
  *  opacity meets a colour's own alpha is not stated. */
-export function atOpacity(colour, opacity) {
+function atOpacity(colour, opacity) {
   if (!isColour(colour) || figmaRgba(colour).a < 1) return { gap: `${typeof colour === 'object' ? JSON.stringify(colour) : colour} no opaque colour to give one opacity` };
   return typeof opacity === 'number' && opacity >= 0 && opacity <= 100 ? { ...figmaRgba(colour), a: opacity / 100 } : { gap: `${typeof opacity === 'object' ? JSON.stringify(opacity) : opacity} no percentage` };
 }

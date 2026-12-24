@@ -11,6 +11,9 @@ export const drawnParent = (n) => n.assignedSlot || n.parentElement || ((n.getRo
 export const drawnKids = (p) => (p.localName === 'slot' && p.assignedElements().length ? p.assignedElements() : [...(p.shadowRoot || p).children]);
 export const laidSource = () => `const drawnParent = ${drawnParent}, drawnKids = ${drawnKids};`;
 
+// a computed length as its px number, whole as computed; one that is no number (auto, normal, none) is 0
+export const barePx = (v) => parseFloat(v) || 0;
+
 // a line or a span as a computed grid placement writes it: a whole number, `span n`, else null; and whether it leaves the line to the browser
 const wholeOf = (v) => (/^[1-9]\d*$/.test(v) ? +v : null);
 const spanOf = (v) => wholeOf((/^span (\d+)$/.exec(v) || [])[1]);
@@ -75,7 +78,7 @@ function usedTracks(g, k) {
   const tracks = String(g[`gridTemplate${k}s`]).replace(/\[[^\]]*\]/g, ' ').trim().split(/\s+/);
   return tracks.every((t) => /^[\d.]+(e-?\d+)?px$/.test(t)) ? tracks : null;
 }
-const inPage = (fn) => `(() => { ${laidSource()} const wholeOf = ${wholeOf}, spanOf = ${spanOf}, isFree = ${isFree}, linesOf = ${linesOf}; ${[statedTracks, gridItems, tracksBefore, usedTracks, gridCell, gridMakes].join('\n')}\nreturn ${fn.name}; })()`;
+const inPage = (fn) => `(() => { ${laidSource()} const barePx = ${barePx}, wholeOf = ${wholeOf}, spanOf = ${spanOf}, isFree = ${isFree}, linesOf = ${linesOf}; ${[statedTracks, gridItems, tracksBefore, usedTracks, gridCell, gridMakes].join('\n')}\nreturn ${fn.name}; })()`;
 export const gridMakesSource = () => inPage(gridMakes);
 
 /* The lines box `el` stands on in the grid it is an item of: { row, column }, each { start, span }, `landed` where the
@@ -90,7 +93,7 @@ export const gridMakesSource = () => inPage(gridMakes);
    edge, moved from its place, stuck to an edge as its holder scrolls, or in no grid is unread. `style` is getComputedStyle. */
 export const gridCellSource = () => inPage(gridCell);
 export function gridCell(el, style) {
-  const s = style(el), px = (v) => parseFloat(v) || 0;
+  const s = style(el), px = barePx;
   let up = drawnParent(el);
   while (up && style(up).display === 'contents') up = drawnParent(up);
   const g = up && style(up);

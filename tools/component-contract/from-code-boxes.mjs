@@ -555,9 +555,9 @@ export function markFill(cs, clear) {
   return [cs.maskImage, cs.webkitMaskImage].every((m) => !m || m === 'none') ? c : null;
 }
 
-/* A computed length as its px number, whole as computed; one that is no number (auto, normal, none) is 0. The one owner
-   for a page function that can be handed it (from-code-figma's drawsPast); one a case sends alone carries its own. */
-export const barePx = (v) => parseFloat(v) || 0;
+/* A computed length as its px number, whole as computed; one that is no number (auto, normal, none) is 0: page-place's
+   own, for a page function that can be handed it (from-code-figma's drawsPast); one a case sends alone carries its own. */
+export { barePx } from '../shared/page-place.mjs';
 
 /* Where a text's words sit in its box, measured, never read off the property css.mjs writes (align-content): the words'
    rect (a Range over them) against the box's content box, where the box has height to spare beyond them; centre where

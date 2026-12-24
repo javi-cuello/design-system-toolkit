@@ -50,7 +50,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `push-hook.mjs` | whether a repo's pushes run its check |
 | `dep-links.mjs`, `pnpmfile.cjs` | links to installed packages: none into a removed worktree, no pnpm write through one |
 | `check-cache.mjs` | `bin/check`'s lock and green-run cache |
-| `gate-base.mjs` | whether a branch began before a gate landed, so the gate warns on it |
+| `gate-base.mjs` | whether a branch predates a gate, which then only warns |
 | `facts.mjs` | files resting on Figma or the browser |
 | `cases.mjs` | a test's cases, printed and counted |
 | `count.mjs` | a check's items |
@@ -58,8 +58,8 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `hash.mjs` | SHA-256 |
 | `scratch-repo.mjs` | a test's git repo |
 | `lock.mjs` | the one measuring lock, and a lock per key (a draw's Figma file) |
-| `fs-events.mjs` | which file-watch events say nothing new (macOS's late and self events) |
-| `worktree.mjs` | worktrees, and their commits main lacks |
+| `fs-events.mjs` | file-watch events saying nothing new (macOS's late and self events) |
+| `worktree.mjs` | worktrees, and commits main lacks |
 | `land.mjs` | `bin/land`, the one way work reaches main |
 | `owned-run.mjs` | a script that ends with its caller, and what runs under it too |
 | `land-bench.mjs` | what land.mjs's two suites share |
@@ -68,34 +68,34 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `phase-checkout.mjs` | `bin/status --checkout`: what a stage left behind |
 | `status.mjs` | `bin/status`: a staged plan's status tables and stage exits. Table 0 ranks stages, blockers and unblocks; table 3, count moves. Its `--progress` draws progress rows. `--due` lists reports a session owes. `--machines` lists stray `wip/*` branches |
 | `work-metrics.mjs` | whether the work method (toolkit-standard §D 28) helps, per land and branch |
-| `land-gap.mjs` | `GAP`: how far apart two commits on main may sit and be one land |
+| `land-gap.mjs` | `GAP`: how far apart one land's commits on main may sit |
 | `cdp.mjs` | the Chrome DevTools client |
-| `outline.mjs` | the outline a computed style paints (an `auto` one at any width), for reader and parity probe |
-| `page-place.mjs` | the grid lines a rendered box stands on, for reader and parity probe |
-| `paint-order.mjs` | which of two elements the browser paints on top, for reader and parity probe |
+| `outline.mjs` | the outline a style paints (an `auto` one at any width), for reader and parity probe |
+| `page-place.mjs` | a rendered box's grid lines, for the same two |
+| `paint-order.mjs` | which of two elements paints on top, for the same two |
 | `machines.mjs` | `bin/status --machines`: each project origin's `wip/*` branches holding commits its main lacks |
-| `chromes.mjs` | finds `cdp.mjs`'s headless Chromes and kills the orphans |
+| `chromes.mjs` | kills `cdp.mjs`'s orphaned headless Chromes |
 | `figma-route.mjs` | the route a job takes to Figma: bridge, cloud or REST |
 | `free-port.mjs` | a free port for tests |
 | `busy.mjs` | CPU load for a test, ending with it |
 | `origin.mjs` | whether a request comes from Figma |
-| `figma-rest.cjs` | the one rule for a Figma REST call that is rate-limited (429) |
+| `figma-rest.cjs` | the one rule for a rate-limited (429) Figma REST call |
 | `real-path.mjs` | a path in its on-disk spelling |
 | `trial.cjs` | a branch's guard against writing a real project, and the copy to try on |
 | `judged-run.mjs` | a check's command over a project as a land judges it: `--site` gives it a site built from that copy, `--build-site` builds one |
 | `output.mjs` | the same written file for the same input |
 | `dependents.mjs` | the files that read a changed file, by distance |
 | `import-closure.mjs` | the files a module runs through |
-| `stale-self.mjs` | a service restarting once a file it bound changes |
+| `stale-self.mjs` | restarts a service once its files change |
 | `dialect.cjs` | which English spelling a project uses |
 | `names.js` | how a component's Figma name is shown |
 | `slug.mjs` | a name as one kebab-case slug, in any script |
 | `overrides.mjs` | what a screen may set inside a placed component; the screens skills' shared classes, reset, plan and counts |
 | `screens-walk.js` | a product file's screens as the screens audit and repair read them: pages, the walk, placed instances, and the judge (Figma's reset on a clone) |
-| `screens-session.mjs` | those two skills' sessions in node: exempt pages, library keys, token, prelude, a run's service |
-| `screens-diff.mjs` | a screen at a saved version against now, through Figma's REST API: `--file <key> --version <id> --screen <id>` for each field that differs, `--versions` for the list |
-| `fake-clone.mjs` | a stand-in Figma for tests, whose clone, reset and swap behave as Figma's did live |
-| `fixtures/slug-corpus.mjs` | the names every copy of the slug is tested on |
+| `screens-session.mjs` | the node side of those two skills' sessions: exempt pages, library keys and token, the script's prelude, a service for a run |
+| `screens-diff.mjs` | a screen at a saved version against now, through Figma's REST API. `--file <key> --version <id> --screen <id>` lists each field that differs. `--versions` lists versions. |
+| `fake-clone.mjs` | a stand-in Figma for tests; clone, reset and swap behave as live |
+| `fixtures/slug-corpus.mjs` | names every slug copy is tested on |
 | `built.mjs` | what a test's copy of the tree leaves out |
 | `prop-attr.mjs` | a prop's name as an HTML attribute |
 | `colour.js` | sRGB, contrast ratio and OKLab maths |

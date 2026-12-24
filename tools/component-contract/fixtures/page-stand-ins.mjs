@@ -7,7 +7,7 @@ import { always } from '../../shared/fixtures/answers.mjs';
 export const pxOf = (v) => (/^-?[\d.]+px$/.test(v || '') ? parseFloat(v) : null);
 // an element at a box (`r`: left, top, right, bottom), of a computed style, holding others
 export const boxed = (r, st = {}, kids = []) => ({ r, st, children: kids, getBoundingClientRect: () => ({ left: r[0], top: r[1], right: r[2], bottom: r[3] }) });
-// what the design draws, or a story's args hold, where neither says anything
+// what the design draws, a story's args hold, or a root node has, where none says anything
 export const saysNothing = () => ({});
 // the style of an element that holds its own (`style`), or that is one
 export const styleOf = (x) => x.style || x;
@@ -15,6 +15,9 @@ export const styleOf = (x) => x.style || x;
 export const laidOut = { hasAttribute: always(false), getClientRects: always([1]) };
 // the selector of a part by the id the walk marks it with
 export const styledAt = (id) => `[data-contract-id="${id}"]`;
+// what walkPage is asked of the one component on a page, by its root's selector, where its contract says nothing of it:
+// `more` says otherwise, `place` says more of where it stands
+export const walkOf = (call, tab, root, more = {}, place = {}) => ({ call, figmaContract: null, others: {}, partClass: null, partModifiers: null, iconClass: null, marks: [], shownSel: {}, zeroShown: {}, swapSel: {}, ownRoots: {}, named: [], designNames: null, L: { tab, container: '#stage', instancePattern: null, root, ...place }, rootAt: root, drawnHere: saysNothing, entryIds: null, modeKeys: [], stateKeyed: null, glyphs: {}, ...more });
 // a file of a stand-in project, its folder made: text and bytes as they are, anything else as JSON
 export const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' || Buffer.isBuffer(x) ? x : JSON.stringify(x)); };
 // what an element answers of its attributes, and an input of a page by its attributes alone
