@@ -1,6 +1,6 @@
 # Tree view
 
-A tree view shows a hierarchy of items whose parents open and close in place: files and folders, symbols in code, nested categories. This page owns the tree view as a component, in design, in Figma and in code: its parts, opening and closing, selection and the current item, actions in a row, children that load late, and indentation and density. What spans components stays elsewhere: a site's or product's navigation is [sidebars: *Nesting and expandable groups*](../patterns/sidebars.md#nesting-and-expandable-groups); content shown and hidden under headings is [accordion](accordion.md) and [disclosure](../patterns/disclosure.md); a hierarchy of rows with columns is [disclosure: *Expandable table rows*](../patterns/disclosure.md#expandable-table-rows) and [data grid](../patterns/data-grid.md); choosing one or many from a flat list is [selection](../patterns/selection.md). The keyboard model and the roles are [code accessibility: *Composite widgets and roving tabindex*](../../code/accessibility.md#composite-widgets-and-roving-tabindex), which this page applies.
+A tree view shows a hierarchy of items whose parents open and close in place: files and folders, symbols in code, nested categories. This page owns the tree view as a component, in design, in Figma and in code: its parts, opening and closing, selection and the current item, actions in a row, children that load late, and indentation and density. What spans components stays elsewhere: a site's or product's navigation is [sidebars: *Nesting and expandable groups*](../patterns/sidebars.md#nesting-and-expandable-groups); content shown and hidden under headings is [accordion](accordion.md) and [disclosure](../patterns/disclosure.md); a hierarchy of rows with columns is [treegrid](treegrid.md); choosing one or many from a flat list is [selection](../patterns/selection.md). The keyboard model and the roles are [code accessibility: *Composite widgets and roving tabindex*](../../code/accessibility.md#composite-widgets-and-roving-tabindex), which this page applies.
 
 ```kb-facts
 {
@@ -98,7 +98,7 @@ A tree view shows a hierarchy of items whose parents open and close in place: fi
 **How**
 - [moderate] **Few actions, one kind.** Fluent: "Limit the number of quick actions to one or two at the most". PatternFly: "We recommend using 1 type of action across the whole tree" ([Fluent 2](https://fluent2.microsoft.design/components/web/react/core/tree/usage), [PatternFly](https://www.patternfly.org/components/tree-view/design-guidelines)).
 - [moderate] **Every row action has a second route.** Fluent asks for "an alternate method, such as a toolbar or menu" ([Fluent 2](https://fluent2.microsoft.design/components/web/react/core/tree/usage)). Primer keeps nodes free of interactive elements "besides the chevron", a leading action excepted ([Primer guidelines](https://primer.style/product/components/tree-view/guidelines/)).
-- [moderate] **Rows that carry several controls change the role.** Cloudscape's `ariaRole="list"` renders nested lists with toggles and actions in the tab order. React Aria renders a single-column `treegrid` ([Cloudscape interfaces](https://github.com/cloudscape-design/components/blob/main/src/tree-view/interfaces.ts), [React Aria useTree](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria/src/tree/useTree.ts)). [Code accessibility](../../code/accessibility.md#composite-widgets-and-roving-tabindex) says when each fits.
+- [moderate] **Rows that carry several controls change the role.** Cloudscape's `ariaRole="list"` renders nested lists with toggles and actions in the tab order. React Aria renders a single-column `treegrid` ([Cloudscape interfaces](https://github.com/cloudscape-design/components/blob/main/src/tree-view/interfaces.ts), [React Aria useTree](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria/src/tree/useTree.ts)). [Code accessibility](../../code/accessibility.md#composite-widgets-and-roving-tabindex) says when each fits, and [treegrid](treegrid.md) when a tree becomes one.
 
 **Cases**
 - Each folder row has rename, delete and "more" buttons inside a `treeitem` → keep one action per row and a toolbar for the rest. Or move to nested lists or a treegrid.
@@ -109,7 +109,7 @@ A tree view shows a hierarchy of items whose parents open and close in place: fi
 - [required] An icon-only action has its own name (code-standard rule 18).
 
 **Build**
-- [moderate] A row with one action keeps `role="tree"`; a row with several takes nested lists of buttons or a `treegrid` ([code accessibility: *Composite widgets and roving tabindex*](../../code/accessibility.md#composite-widgets-and-roving-tabindex); Cloudscape and React Aria as above).
+- [moderate] A row with one action keeps `role="tree"`; a row with several takes nested lists of buttons or a [treegrid](treegrid.md) ([code accessibility: *Composite widgets and roving tabindex*](../../code/accessibility.md#composite-widgets-and-roving-tabindex); Cloudscape and React Aria as above).
 
 **Check**
 - *Script:* could flag a `treeitem` that holds more than one focusable descendant.
@@ -200,7 +200,7 @@ A tree view shows a hierarchy of items whose parents open and close in place: fi
 - *Script*: figma-components-audit runs the rules cited above. The contract lists `Open`, `Selected`, `Size` and depth, so a value code lacks shows in the parity report.
 - *Judgement*: placed at its deepest level with guides on, does the item still fit its label?
 
-**Sources.** The Carbon, Primer, Fluent 2, PatternFly, Elastic and Cloudscape kits, read 2026-12-22; Carbon's Code Connect file. The Atlassian kit draws a table tree instead, with `indentLevel` `0` to `3` and `isExpanded` on its cell (the Atlassian kit, read 2026-12-22). The Material 3, Codex and USWDS kits have no tree page.
+**Sources.** The Carbon, Primer, Fluent 2, PatternFly, Elastic and Cloudscape kits, read 2026-12-22; Carbon's Code Connect file. The Atlassian kit draws a table tree instead: [treegrid: *In Figma*](treegrid.md#in-figma). The Material 3, Codex and USWDS kits have no tree page.
 
 ## Alignment with code
 

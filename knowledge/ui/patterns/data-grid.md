@@ -1,6 +1,6 @@
 # Data grid
 
-When a table becomes a data grid and how to build one: the threshold between them; a table of inputs edited in place; anatomy; the toolbar and bulk actions; column management (resize, reorder, hide, pin); editing; copy and paste; pagination or virtual scroll; the keyboard model and focus; roles; performance. A data grid is an interactive widget with a tabular structure: people move through it cell by cell, edit cells, select ranges, and manage its columns. Everything a grid shares with a table stays in [tables](tables.md) (what earns a column, alignment, cell content, density, sticky header, sorting, selection and bulk actions, empty and loading states, captions); filtering its rows is [filtering](filtering.md). This page adds only what a grid changes. It serves design-standard's principles *efficient for people who know it* and *for everyone, in any context*, and applies design-standard rule 2 (the layout holds still while the grid's rows change).
+When a table becomes a data grid and how to build one: the threshold between them; a table of inputs edited in place; anatomy; the toolbar and bulk actions; column management (resize, reorder, hide, pin); editing; copy and paste; pagination or virtual scroll; the keyboard model and focus; roles; performance. A data grid is an interactive widget with a tabular structure: people move through it cell by cell, edit cells, select ranges, and manage its columns. Everything a grid shares with a table stays in [tables](tables.md) (what earns a column, alignment, cell content, bulk actions, empty and loading states) and [table](../components/table.md) (captions, sorting, row selection, sticky header, density); filtering its rows is [filtering](filtering.md); rows that nest are [treegrid](../components/treegrid.md). This page adds only what a grid changes. It serves design-standard's principles *efficient for people who know it* and *for everyone, in any context*, and applies design-standard rule 2 (the layout holds still while the grid's rows change).
 
 ## Table or data grid
 
@@ -98,7 +98,7 @@ Saving and error states, their attributes and the status region are [*Editing*](
 
 **How**
 - [required] Toolbar and bar: [tables: selection and bulk actions](tables.md#selection-and-bulk-actions) owns the swap; Carbon's toolbar holds "global table actions such as table settings, complex filters, exporting, or editing table data", up to five ([Carbon data table](https://carbondesignsystem.com/components/data-table/usage/)). The filter bar follows design-standard rule 3 and [filtering](filtering.md).
-- [weak] Column header: label, sort control ([tables: headers and sorting](tables.md#headers-and-sorting)), a resize handle at its trailing edge, and a column menu (sort, hide, pin) behind one button; nothing else in the header ([Atlassian's dynamic table](https://atlassian.design/components/dynamic-table/usage): "Never put additional controls like links or buttons in table headings").
+- [weak] Column header: label, sort control ([table: headers and sorting](../components/table.md#headers-and-sorting)), a resize handle at its trailing edge, and a column menu (sort, hide, pin) behind one button; nothing else in the header ([Atlassian's dynamic table](https://atlassian.design/components/dynamic-table/usage): "Never put additional controls like links or buttons in table headings").
 - [weak] Editable cells: a subtle affordance (an edit cursor on hover and focus, a faint field outline, or a pencil in the header), never a field drawn in every cell at rest; Material marks editable fields with placeholder text ([Material data tables](https://m1.material.io/components/data-tables.html)).
 - [weak] Footer: `101 to 150 of 1,204` or `1,204 rows`, and pagination where used ([tables: pagination or load more](tables.md#pagination-or-load-more)).
 
@@ -285,7 +285,7 @@ One value edited in place outside a grid is the [inline edit](../components/inli
 - [strong] Inside a cell: Enter or F2 enters the cell (an editor or the cell's widgets) and suspends grid navigation; Escape or F2 restores it (APG).
 - [strong] Selection keys where selection exists (APG): Shift+Space selects the row, Control+Space the column, Control+A all, Shift+arrows extend.
 - [moderate] Focus lands on the cell or on the one control inside it: MUI X focuses "the first inner element with tabIndex={0}", else the cell ([MUI X accessibility](https://mui.com/x/react-data-grid/accessibility/)). Fluent's DataGrid defaults to cell focus (`focusMode` "cell"), with composite and row modes ([Fluent DataGrid source](https://github.com/microsoft/fluentui/blob/master/packages/react-components/react-table/library/src/components/DataGrid/DataGrid.types.ts)).
-- [strong] Focus and selection are separate states, drawn differently. APG: in a multi-select treegrid "the selected state is independent of the focus", and "It is important that the visual design distinguish between items that are selected and the item that has focus" ([APG treegrid](https://www.w3.org/WAI/ARIA/apg/patterns/treegrid/)). The Codex kit's cell has hover, active and selected states, and the Fluent 2 kit's cell a separate Focus boolean (read 2026-12-22). Row selection itself is [tables: selection and bulk actions](tables.md#selection-and-bulk-actions).
+- [strong] Focus and selection are separate states, drawn differently. APG: in a multi-select treegrid "the selected state is independent of the focus", and "It is important that the visual design distinguish between items that are selected and the item that has focus" ([APG treegrid](https://www.w3.org/WAI/ARIA/apg/patterns/treegrid/)). The Codex kit's cell has hover, active and selected states, and the Fluent 2 kit's cell a separate Focus boolean (read 2026-12-22). Row selection itself is [table: *Row selection*](../components/table.md#row-selection).
 - [weak] The grid lists its keys in its own help. The Elastic kit's data grid has a `Keyboard shortcuts` popover in its toolbar listing APG's keys, with Enter to `Open cell details and actions` and Escape to close them (read 2026-12-22).
 - [weak] Returning by Tab restores the last active cell, not the first.
 - [required] Re-sorting or reloading keeps focus on the same record's cell where it still exists (code-standard rule 14).
@@ -296,7 +296,7 @@ One value edited in place outside a grid is the [inline edit](../components/inli
 - Typing in an edited cell moves focus on arrow keys → in edit mode arrows move the caret; Escape returns to navigation.
 
 **Accessibility**
-- [required] 2.1.1 Keyboard, 2.4.3 Focus Order, 2.4.7 Focus Visible, 2.4.11 Focus Not Obscured (frozen headers and columns, [tables: sticky header and first column](tables.md#sticky-header-and-first-column)).
+- [required] 2.1.1 Keyboard, 2.4.3 Focus Order, 2.4.7 Focus Visible, 2.4.11 Focus Not Obscured (frozen headers and columns, [table: sticky header and first column](../components/table.md#sticky-header-and-first-column)).
 - [required] Keyboard shortcuts beyond APG's are documented in the grid's help; a single-character one can be turned off or remapped, or acts only while the grid has focus (2.1.4).
 
 **Build**
@@ -315,7 +315,7 @@ One value edited in place outside a grid is the [inline edit](../components/inli
 ## Roles
 
 **What good looks like**
-- [required] A grid is `role="grid"` (or `treegrid` for nested rows) with the owned roles [WAI-ARIA 1.2 grid](https://www.w3.org/TR/wai-aria-1.2/#grid) requires; a table stays a native `table`.
+- [required] A grid is `role="grid"` (or `treegrid` for nested rows, [treegrid](../components/treegrid.md)) with the owned roles [WAI-ARIA 1.2 grid](https://www.w3.org/TR/wai-aria-1.2/#grid) requires; a table stays a native `table`.
 - [required] The roles are complete or absent ([WAI-ARIA 1.2 grid](https://www.w3.org/TR/wai-aria-1.2/#grid), required owned elements; [row](https://www.w3.org/TR/wai-aria-1.2/#row), required context role).
 
 **How**

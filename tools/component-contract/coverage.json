@@ -832,6 +832,16 @@
    "cells": [
     "kb:code-a11y.reduced-motion-and-colour-scheme-in-code.11"
    ]
+  },
+  {
+   "date": "2026-12-24",
+   "reason": "kinds new with their component pages (round-trip's ask): to-markup has no test on the markup it generates for these kinds yet: S3, generated markup (the markup-gen front)",
+   "cells": [
+    "markup:menu",
+    "markup:pagination",
+    "markup:table",
+    "markup:treegrid"
+   ]
   }
  ],
  "scenarios": {
