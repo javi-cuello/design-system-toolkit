@@ -1,0 +1,7 @@
+{
+ "report": "07ea8fa8",
+ "at": 1798116583,
+ "test": "tools/parity/test-project.mjs",
+ "case": "pointer focus is held by itself where a ruled boolean draws keyboard focus and the mapping leaves it out",
+ "red": "2026-12-24"
+}
