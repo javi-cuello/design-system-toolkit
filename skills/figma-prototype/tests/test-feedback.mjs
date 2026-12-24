@@ -10,12 +10,12 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { openThreads, kinds, send, reach } from '../scripts/figma-feedback.mjs';
 
-const c = (id, message, at, more = {}) => ({ id, message, created_at: at, user: { handle: 'Javi' }, resolved_at: null, client_meta: { node_id: '74:62150', node_offset: { x: 1, y: 1 } }, ...more });
+const c = (id, message, at, more = {}) => ({ id, message, created_at: at, user: { handle: 'Javi' }, resolved_at: null, client_meta: { node_id: '1:2', node_offset: { x: 1, y: 1 } }, ...more });
 
 test('a person\'s comment on a layer is open, with the layer it is pinned to', () => {
   const t = openThreads([c('1', 'The dialog title should say New employee', '2026-11-11T10:00:00Z')]);
   assert.equal(t.length, 1);
-  assert.equal(t[0].node, '74:62150');
+  assert.equal(t[0].node, '1:2');
   assert.deepEqual(t[0].offset, { x: 1, y: 1 });
   assert.equal(t[0].text, 'The dialog title should say New employee');
 });

@@ -75,7 +75,7 @@ const load = (fig, { hangs = false } = {}) => {
 }
 {
   // (…and where the file binds the variable elsewhere, it is taken by the id the REST file gives, with no import)
-  const k40 = 'c0424f12bf74f9531a30722d341fb54c8da81655', ids = variableIdsOf({ children: [{ boundVariables: { paddingTop: { type: 'VARIABLE_ALIAS', id: `VariableID:${k40}/4:556` } } }] });
+  const k40 = '0123456789abcdef0123456789abcdef01234567', ids = variableIdsOf({ children: [{ boundVariables: { paddingTop: { type: 'VARIABLE_ALIAS', id: `VariableID:${k40}/4:556` } } }] });
   ok('the file\'s variable ids by key, from its REST JSON', ids[k40] === `VariableID:${k40}/4:556`, JSON.stringify(ids));
   const one = variablesOf({ collections: { G: { defaultMode: 'M', values: { M: { 'Spacing/40': 40 } }, keys: { 'Spacing/40': k40 }, scopes: { 'Spacing/40': ['GAP'] } } } });
   const { box, screen } = screenOf(), fig = FAKE.figmaWith([F('PAGE', 'Flows', 'P1', { children: [screen] })]), L = load(fig, { hangs: true });
@@ -456,7 +456,7 @@ for (const [what, takes] of [['the value picked', true], ['another value', false
 }
 {
   // (the printed write read neither the file's comments nor the ids of the variables it binds)
-  const k40 = 'c0424f12bf74f9531a30722d341fb54c8da81655', id = `VariableID:${k40}/4:556`, doc = { document: { children: [{ boundVariables: { paddingTop: { type: 'VARIABLE_ALIAS', id } } }] } };
+  const k40 = '0123456789abcdef0123456789abcdef01234567', id = `VariableID:${k40}/4:556`, doc = { document: { children: [{ boundVariables: { paddingTop: { type: 'VARIABLE_ALIAS', id } } }] } };
   const send = (no = []) => async (u) => { const c = /comments$/.test(u), bad = no.includes(c ? 'comments' : 'file'); return { ok: !bad, status: bad ? 403 : 200, json: async () => (c ? { comments: [{ client_meta: { node_id: '7:7' } }] } : doc) }; };
   const all = await SESSION.fileReads('K', { comments: true, token: 't', fetch: send() }), none = await SESSION.fileReads('K', { comments: true, token: 't', fetch: send(['file', 'comments']) });
   ok('the file\'s variables by id and its comments, read over REST', all.given.ids[k40] === id && all.given.comments.ids.join() === '7:7' && !all.unread.length, JSON.stringify(all));

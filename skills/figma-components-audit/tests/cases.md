@@ -1334,7 +1334,7 @@ ones to check twice, because they read as plausible in either direction.
 Assert the measurement: correcting it took a full scan from 33 candidates to 7.
 
 Assert the second finding from the same run, which the new failure-recording
-surfaced: a generated fix reported *"Job list component (0:8711) not found"*
+surfaced: a generated fix reported *"Job list component (0:1) not found"*
 for a component sitting at exactly that id. The id was correct — the code looked
 it up before `loadAllPagesAsync()`, and a node on an unloaded page is not found.
 `fix.txt` now specifies the lookup order explicitly (load, then
