@@ -437,9 +437,10 @@ export function waiversNaming(stage, root) {
    phase must review work against principles before exiting"): a plan block, one line a principle, judged as the push
    gate judges a review's answers (claude-hooks/moves.mjs). `### Principles review of <stage> at <commit> (<date>)`. */
 const reviewHead = (stage, at, date) => `### Principles review of ${stage} at ${at} (${date})`;
+// (the block ends at the next heading as high as its own: a deeper one is a line of it)
 export function reviewOf(text, stage) {
-  const all = [...String(text || '').matchAll(/^#+ +Principles review of (S\d+[a-z]?) at ([0-9a-f]{7,40}) \((\d{4}-\d{2}-\d{2})\)[ \t]*\n([\s\S]*?)(?=^#+ |(?![\s\S]))/gm)];
-  return all.filter((m) => m[1] === stage).map(([, , at, date, body]) => ({ at, date, body })).sort((a, b) => a.date.localeCompare(b.date)).pop() || null;
+  const all = [...String(text || '').matchAll(/^(#+) +Principles review of (S\d+[a-z]?) at ([0-9a-f]{7,40}) \((\d{4}-\d{2}-\d{2})\)[ \t]*\n([\s\S]*?)(?=^(?!\1#)#+ |(?![\s\S]))/gm)];
+  return all.filter((m) => m[2] === stage).map(([, , , at, date, body]) => ({ at, date, body })).sort((a, b) => a.date.localeCompare(b.date)).pop() || null;
 }
 /* Whether a logged exit is this plan's: by its file, or its title where the file moved. */
 const ofPlan = (e, plan, text) => path.resolve(String(e.plan || '')) === path.resolve(plan) || (!!e.title && e.title === planTitle(text));
@@ -479,9 +480,10 @@ async function statementsOf(body, stage, root, text, list) {
   if (!its(planTitle(text))) return { said: m.stages[stage] ? `the round trip's statements: not asked, ${stage} here being no stage of "${m.plan || 'no plan named'}" (coverage.json, the mission's \`plan\`)` : '', why: [], held: [], asks: [] };
   const claims = m.stages[stage] || [], was = new Set(loggedExits().filter((e) => e.code === 0 && its(e.title)).flatMap((e) => e.statements || []));
   const gone = [...new Set([...claims, ...was])].filter((id) => !m.statements.some((s) => s.id === id));
-  const lines = body.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => ({ l, read: l.match(/^\W*(\d+\.\d+): (true|false|not shown) — ([^\s<].*)$/) })).map(({ l, read }) => ({ l, read: read && REASON(read[3]) ? read : null }));
-  const letter = new RegExp(`^\\W*(?:${list.map((p) => p.id).join('|')})(?: · [^:]+)?: (?:not )?met\\b`);
-  const unread = lines.filter(({ l, read }) => (read ? !m.statements.some((s) => s.id === read[1]) : !letter.test(l)));
+  const SAID = /\d+\.\d+: (?:true|false|not shown)\b/; // one answer a line: a second inside it would be read by no one
+  const lines = body.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => ({ l, read: l.match(/^(?:- )?(\d+\.\d+): (true|false|not shown) — ([^\s<].*)$/) })).map(({ l, read }) => ({ l, read: read && REASON(read[3]) && !SAID.test(read[3]) ? read : null }));
+  const letter = new RegExp(`^(?:- )?(?:${list.map((p) => p.id).join('|')})(?: · [^:]+)?: (?:not )?met\\b`);
+  const unread = lines.filter(({ l, read }) => (read ? !m.statements.some((s) => s.id === read[1]) : !letter.test(l) || SAID.test(l)));
   const judged = m.statements.map((s) => {
     // (of two lines the one that is not true counts)
     const mine = lines.filter(({ read }) => read?.[1] === s.id).map(({ read }) => read), [, , answer, saw] = mine.find((r) => r[2] !== 'true') || mine[0] || [];
