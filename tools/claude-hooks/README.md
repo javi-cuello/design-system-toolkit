@@ -111,6 +111,7 @@ A project's start also says, once, each reading a land moved in it on purpose: a
 | `reports.mjs` | the reports projects file for the toolkit to fix (`bin/report`) |
 | `state.mjs` | the reports log and each project's memory, shared between machines through a private git repo (`bin/state`) |
 | `clear-prune.mjs` | keeps one session per name: other idle copies of a name, and stubs with no message, go to the Trash |
+| `gates-bench.mjs` | what the gates' two suites share |
 | `loose-ends.mjs` | loose ends: a change's, a message's, a session's |
 | `token-measure.mjs` | token use before vs after (`--before`, `--after`, `--project`) |
 

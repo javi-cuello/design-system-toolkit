@@ -23,7 +23,7 @@ delete process.env.TOOLKIT_LOCK_HELD; // run under bin/check, which holds it: th
    reading of what a run writes (tools/toolkit-check/shares.mjs) looks for them. */
 export function gatesBench(tmp) {
   process.env.TMPDIR = tmp;
-  process.env.TOOLKIT_TRANSCRIPTS = path.join(tmp, 'projects'); // never the real sessions' transcripts
+  process.env.TOOLKIT_TRANSCRIPTS = path.join(tmp, 'projects'); // projects-path: Claude Code's transcripts, in this suite's temp folder, never the real sessions'
   return { session };
 }
 

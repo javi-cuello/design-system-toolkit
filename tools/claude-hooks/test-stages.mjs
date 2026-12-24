@@ -397,7 +397,7 @@ test('piece clock: an outcome written in the edit that changes the Goal counts f
   let k = 0;
   // an edit's own gate call sees the plan as it stood before it; then the open piece is set past its appetite
   const see = () => planGate(s.id, s.file, REPOS, { id: `se${k++}`, name: 'Edit', input: { file_path: P, old_string: 'a', new_string: 'b' } }, TOOLKIT);
-  const late = () => { see(); fs.appendFileSync(startFile(), JSON.stringify({ ...last(), at: Date.now() - 2 * 3600 * 1000 }) + '\n'); };
+  const late = () => { see(); fs.appendFileSync(startFile(), JSON.stringify({ ...last(), at: Date.now() - 2 * 3600 * 1000 }) + '\n'); }; // not-shared: the start file is in this suite's own state folder
   const gate = () => planGate(s.id, s.file, REPOS, { id: `sa${k++}`, name: 'Agent', input: { description: 'Build it', prompt: 'build it', subagent_type: 'general-purpose' } }, TOOLKIT);
   plan('Stage: S0'); see();
   plan('Stage: S1\noutcome: land'); late();

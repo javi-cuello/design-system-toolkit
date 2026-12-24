@@ -373,10 +373,10 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   // the same list, cheated: what would lower a number by hiding it is said (review of 2026-12-22)
   execFileSync('git', ['-C', repo, 'reset', '-q', '--hard']);
   const OWNED = 'tools/toolkit-check/owned.json', { translators } = JSON.parse(readFileSync(at(TRANSLATORS), 'utf8'));
-  const name = before.C1.items.find((i) => i.text && i.file !== OWNED), debt = translators[0], leaves = translators.find((t) => t !== debt && /^skills\/.*\.mjs$/.test(t.path)); // (a skill's script: no counter loads it, so what is red is the entry alone)
+  const name = before.C1.items.find((i) => i.text && i.file !== OWNED), debt = translators.find((t) => untruths.some((u) => t.owed?.[u] || t.paid?.[u])), leaves = translators.find((t) => t !== debt && /^skills\/.*\.mjs$/.test(t.path)); // (a skill's script: no counter loads it, so what is red is the entry alone)
   writeFileSync(at('tools/planted.mjs'), `export function ${name.id}() {}\n`);
   json(OWNED, (d) => { for (const o of d.owned) o.names = o.names?.filter((x) => x !== name.id); });
-  json(TRANSLATORS, (d) => { d.translators = d.translators.filter((t) => t.path !== leaves.path); for (const u of untruths) delete d.translators.find((t) => t.path === debt.path).owed[u]; });
+  json(TRANSLATORS, (d) => { d.translators = d.translators.filter((t) => t.path !== leaves.path); const t = d.translators.find((x) => x.path === debt.path); for (const u of untruths) for (const k of [t.owed, t.paid]) delete k?.[u]; });
   rmSync(at(leaves.path));
   const twice = JSON.parse(readFileSync(at('tools/claude-hooks/loose-ends.json'), 'utf8')).allowed.lines[0];
   appendFileSync(at(twice.file), `\n${readFileSync(at(twice.file), 'utf8').split('\n').find((l) => l.includes(twice.text))}\n`);
