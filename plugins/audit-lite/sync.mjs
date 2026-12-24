@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { tokens as scanned } from '../../tools/toolkit-check/test-outside-lists.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../..');
@@ -26,6 +27,13 @@ const SCANNER = 'skills/figma-components-audit/scanner';
 const REFERENCES = 'skills/figma-components-audit/references';
 const FOUNDATIONS = 'skills/figma-foundations-audit/scripts';
 const CODE = path.join(HERE, 'code.js');
+// a script without the line comments that stand alone on their line, read by the scanner, so a `//` in a string stays;
+// those above a named number stay too, since they say why it is that number (toolkit-check/widened.mjs)
+const NUMBER = /^(?:[ \t]*\/\/.*\n)*(?:const|let) [A-Z][A-Z0-9_]* = [-\d[{]/;
+const uncommented = (src) => scanned(src).comments
+  .map((c) => ({ ...c, line: src.lastIndexOf('\n', c.at) + 1 }))
+  .filter((c) => c.text.startsWith('//') && !/^\/\/\s*(@ts|eslint)/.test(c.text) && !src.slice(c.line, c.at).trim() && !NUMBER.test(src.slice(c.line)))
+  .reduceRight((out, c) => out.slice(0, c.line) + out.slice(c.to + 1), src);
 const BLOCK = /\/\* audit-lite generated start[\s\S]*?\/\* audit-lite generated end \*\//;
 
 const settings = JSON.parse(read('standards/audit-settings.json'));
@@ -131,7 +139,9 @@ return { liveChecks, liveApplies };
 const live = registry.stages.filter((s) => s.id === 'tokens' || s.id === 'icons');
 if (live.length !== 2 || JSON.stringify(live[0].gather) !== JSON.stringify(live[1].gather)) throw new Error('sync: the tokens and icons stages no longer share one gather in ' + REGISTRY_FILE);
 // (its own generated block's marks left out: a block inside this one would end it early for the readers of these marks)
-const snapshotSrc = read(live[0].gather.script).replace(/\/\* design-system-snapshot generated (?:start|end)[^\n]*\*\/\n/g, '');
+// (and its line comments: they explain the code where it is written and edited, and the copy is only run. A type comment
+// and one a checker obeys stay, since the copy is type-checked)
+const snapshotSrc = uncommented(read(live[0].gather.script).replace(/\/\* design-system-snapshot generated (?:start|end)[^\n]*\*\/\n/g, ''));
 const ICON_PAGE = /^const ICON_PAGE_NAME = .*;$/m;
 if (!ICON_PAGE.exec(snapshotSrc)) throw new Error('sync: ' + live[0].gather.script + ' has no one-line ICON_PAGE_NAME');
 // (by its name: the file open here has no router to send its settings, so the snapshot plugin's own reading of a name)

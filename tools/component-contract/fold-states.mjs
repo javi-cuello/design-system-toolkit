@@ -5,8 +5,7 @@
  * key and the side ruled, the state value it narrows and the value the fold adds to the state prop.
  *
  * foldStates(contract, settings) → { contract, folded } or { contract, left }: a view for what writes code; the contract
- * given is never written on. Folded only where nothing is lost, else left as it is, `left` saying why.
- * unfold(combo, folded) → the design's own combination, for what compares a reading with the design. */
+ * given is never written on. Folded only where nothing is lost, else left as it is, `left` saying why. */
 import { createRequire } from 'node:module';
 import { stacked, meets, expand, placedOf, bareProp } from './layers.mjs';
 
@@ -57,17 +56,10 @@ function view(c, { prop, on, state, value }) {
 const layersOf = (v) => new Set([...Object.keys(v.add || {}), ...Object.keys(v.set || {}).map((k) => k.slice(0, k.lastIndexOf('.')))]);
 const touchOneLayer = (v, w) => { const b = layersOf(w); return !!((v.remove || []).length || (w.remove || []).length) || [...layersOf(v)].some((id) => [...b].some((o) => o === id || o.startsWith(`${id}.`) || id.startsWith(`${o}.`))); };
 
-export function unfold(combo, folded) {
-  if (!folded) return combo;
-  const { key, prop, on, state, value, was } = folded, { [key]: at, ...rest } = combo;
-  if (at === undefined) return combo;
-  return at === value ? { ...rest, [key]: state, [prop]: on } : { ...rest, [key]: at, [prop]: at === state ? !on : was };
-}
-
 /* A library as what writes code takes it: each contract folded by its own settings (the ones it carries, where none are
    handed), a component and whatever places it alike. The library given, and its keys and order, are left as they are. */
-export function foldedLibrary(library, settingsOf = () => undefined) {
-  const views = Object.entries(library).map(([k, c]) => [k, foldStates(c, settingsOf(c.folder) ?? contractSettings(c))]);
+export function foldedLibrary(library, settingsOf = null) {
+  const views = Object.entries(library).map(([k, c]) => [k, foldStates(c, settingsOf?.(c.folder) ?? contractSettings(c))]);
   const out = Object.fromEntries(views.map(([k, v]) => [k, v.contract])), folds = new Map(views.filter(([, v]) => v.folded).map(([, v]) => [v.contract, v.folded]));
   return folds.size ? Object.fromEntries(Object.entries(out).map(([k, c]) => [k, placing(c, (e) => folds.get(placedOf(out, e)))])) : out;
 }

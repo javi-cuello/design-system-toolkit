@@ -65,7 +65,9 @@ async function generatorOf(root) {
   const dir = fs.existsSync(path.join(root, 'tools/component-contract/site.mjs')) ? path.join(root, 'tools/component-contract') : HERE;
   const from = (f) => import(pathToFileURL(path.join(dir, f)).href);
   // one after another: Node 22 refuses dtcg.js's require of values.mjs while another import is still loading it
-  const site = await from('site.mjs'), markup = await from('to-markup.mjs'), code = await from('to-code.mjs'), layers = await from('layers.mjs'), fold = await from('fold-states.mjs');
+  const site = await from('site.mjs'), markup = await from('to-markup.mjs'), code = await from('to-code.mjs'), layers = await from('layers.mjs');
+  // (a tree from before the fold has no such file: its library is taken as it is stored)
+  const fold = fs.existsSync(path.join(dir, 'fold-states.mjs')) && await from('fold-states.mjs');
   const gates = await from('static-gates.mjs'), official = await from('official.mjs'), names = await from('../tokens/names.mjs');
   return { dir, site, markup, code, layers, fold, gates, official, names, projects: createRequire(path.join(dir, 'site.mjs'))('../snapshot/projects.cjs') };
 }
@@ -73,7 +75,8 @@ async function generatorOf(root) {
 /* A project's own library, read where its context document says it is. */
 function libraryIn(where, G) {
   const settingsOf = G.projects.librarySettingsFor(where.paths.components);
-  const library = G.markup.withProjectIcons(G.fold.foldedLibrary(G.layers.contractLibrary(G.official.contracts(where).map(({ folder, contract }) => [folder, contract]))), where, { framework: 'web-components' });
+  const stored = G.layers.contractLibrary(G.official.contracts(where).map(({ folder, contract }) => [folder, contract]));
+  const library = G.markup.withProjectIcons(G.fold ? G.fold.foldedLibrary(stored) : stored, where, { framework: 'web-components' });
   return { library, tokens: fs.existsSync(where.paths.tokens) ? json(where.paths.tokens) : { collections: {}, textStyles: [] }, settings: {}, settingsOf, where, fileOf: (f) => `components/${f}/contract.json` };
 }
 /* The library `root` holds, as the generator takes it: { at, library, tokens, settings, settingsOf, where, fileOf }. */

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Tests of fold-states.mjs: a boolean that narrows a state, folded into the state prop and taken back out. */
 import assert from 'node:assert/strict';
-import { foldStates, unfold, foldedLibrary, plainFocus } from './fold-states.mjs';
+import { foldStates, foldedLibrary, plainFocus } from './fold-states.mjs';
 import { expand } from './layers.mjs';
 
 let passed = 0;
@@ -23,6 +23,13 @@ const design = (more = {}) => ({
   ],
   ...more,
 });
+// the design's own combination of one of the folded view's
+function unfold(combo, folded) {
+  if (!folded) return combo;
+  const { key, prop, on, state, value, was } = folded, { [key]: at, ...rest } = combo;
+  if (at === undefined) return combo;
+  return at === value ? { ...rest, [key]: state, [prop]: on } : { ...rest, [key]: at, [prop]: at === state ? !on : was };
+}
 const everyCombo = (c) => Object.entries(c.props).reduce((all, [k, p]) => all.flatMap((w) => (p.type === 'boolean' ? [true, false] : p.values).map((v) => ({ ...w, [k]: v }))), [{}]);
 
 ok('every combination of the folded view draws what the design draws at the one it unfolds to', () => {

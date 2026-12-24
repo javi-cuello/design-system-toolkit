@@ -102,6 +102,8 @@ const inDialog = (sel) => `document.querySelector('[data-dialog] ${sel}')`;
 const setName = async (name) => { await js(`${inDialog('[data-name]')}.focus(); ${inDialog('[data-name]')}.value = ''`); await type(name); await js(`${inDialog('[data-name]')}.value = ${JSON.stringify(name)}; ${inDialog('[data-name]')}.dispatchEvent(new Event('input'))`); };
 const save = () => js(`${inDialog('[data-dialog-save]')}.click()`);
 const cancel = () => js(`${inDialog('[data-dialog-cancel]')}.click()`);
+// a draft left open asks first: it is dropped
+const dropDraft = async () => { if (await dialogOpen()) await js(`${inDialog('[data-dialog-delete]')}.click()`); };
 // an enum's options in the dialog: each removed by its button, then typed with Enter
 const setOptions = async (values) => {
   await js(`(() => { for (let k = 0; k < 50; k++) { const b = ${inDialog('.ce-chip__remove')}; if (!b) return; b.click(); } })()`);
@@ -1104,7 +1106,7 @@ try {
       // the library's own again, the placed icon discarded
       await js(`document.querySelector('[data-view="props"]').click()`);
       await js(`[...document.querySelectorAll('[data-nav-list] [data-open]')].find((b) => b.dataset.open === ${JSON.stringify(name)}).click()`);
-      if (await dialogOpen()) await js(`${inDialog('[data-dialog-delete]')}.click()`);
+      await dropDraft();
       ok('and discarded, the component is the library\'s again', !Object.entries((await json()).anatomy).some(([k, e]) => !had.has(k) && e.component === icon));
     }
     // a library component's preview draws its placed components with their values, and the project's icons
@@ -1156,7 +1158,7 @@ try {
       ok('the library has Button, a fixture of these checks', await js(`!!document.querySelector('[data-nav-list] [data-open="Button"]')`));
       {
         await js(`document.querySelector('[data-nav-list] [data-open="Button"]').click()`);
-        if (await dialogOpen()) await js(`${inDialog('[data-dialog-delete]')}.click()`);
+        await dropDraft();
         // a row says only what its kind does not: no "False by default", no "Interaction states:" again, no "Default:"
         const said = await js(`[...document.querySelectorAll('[data-list] .ce-row__summary')].map((x) => x.textContent).join('|')`);
         ok('a prop row says only what its kind does not', !/False by default|a property in Figma|Interaction states:|Default:/.test(said) && /\(default\)/.test(said));
@@ -1182,16 +1184,16 @@ try {
         await js(`[...document.querySelector('.ce-menu:popover-open').querySelectorAll('button')].find(b => b.textContent === 'Delete').click()`);
         ok('a deletion offers Undo, with a close beside it and no timer', await js(`!document.querySelector('[data-undo]').hidden && !!document.querySelector('[data-undo-close]')`));
         await js(`document.querySelector('[data-nav-list] [data-open="Badge"]').click()`);
-        if (await dialogOpen()) await js(`${inDialog('[data-dialog-delete]')}.click()`);
+        await dropDraft();
         ok('opening another component takes the undo away, so it cannot land on the wrong page', await js(`document.querySelector('[data-undo]').hidden`) && (await json()).component === 'Badge');
         // a library component with no props is read, not started: no drop target, nothing to add
         await js(`document.querySelector('[data-nav-list] [data-open="Graphic/bubble"]').click()`);
-        if (await dialogOpen()) await js(`${inDialog('[data-dialog-delete]')}.click()`);
+        await dropDraft();
         ok('a library component with no props says it has none, unoutlined, and Variants that it has one look, with no action', await js(`(() => { const e = document.querySelector('[data-empty]'); return /No props/.test(e.textContent) && getComputedStyle(e).borderStyle === 'none'; })()`)
           && await js(`(() => { document.querySelector('[data-view="variants"]').click(); const e = document.querySelector('[data-variants] > .ce-empty'); return /One look/.test(e?.textContent) && !e.querySelector('button'); })()`));
         await js(`document.querySelector('[data-view="props"]').click()`);
         await js(`document.querySelector('[data-nav-list] [data-open="Button"]').click()`);
-        if (await dialogOpen()) await js(`${inDialog('[data-dialog-delete]')}.click()`);
+        await dropDraft();
         await js(`document.querySelector('[data-view="variants"]').click()`);
         // the grid starts at the defaults, which change nothing; another cell lists what it changes
         ok('the grid starts at the defaults, which change nothing, with the palette\'s room, Preview there to open as on any tab', await atDefaults() && await js(`document.querySelectorAll('[data-variants] [data-change]').length === 0 && !document.querySelector('.ce-palette').checkVisibility() && !document.querySelector('[data-json-toggle]').disabled && document.querySelector('#json-pane').hidden === (document.querySelector('[data-json-toggle]').getAttribute('aria-expanded') === 'false')`));
@@ -1219,7 +1221,7 @@ try {
       ok('the library has Badge, a fixture of these checks', await js(`!!document.querySelector('[data-nav-list] [data-open="Badge"]')`));
       {
         await js(`document.querySelector('[data-nav-list] [data-open="Badge"]').click()`);
-        if (await dialogOpen()) await js(`${inDialog('[data-dialog-delete]')}.click()`);
+        await dropDraft();
         await js(`document.querySelector('[data-edit-draft]').click()`);
         await js(`document.querySelector('[data-figma-menu]').click()`);
         ok('a linked draft\'s Figma menu offers Pull, Push as new and Update the library component', await js(`[...document.querySelectorAll('#figma-menu:popover-open button')].map(b => b.textContent).join('|')`) === 'Pull from Figma|Push as new component|Update the library component…');
@@ -1238,7 +1240,7 @@ try {
         if (await dialogOpen()) await cancel();
         // a draft not linked that bears a library component's name (as Pull from code opens one) is proposed, never pushed
         await js(`document.querySelector('[data-new]').click()`);
-        if (await dialogOpen()) await js(`${inDialog('[data-dialog-delete]')}.click()`);
+        await dropDraft();
         await js(`(() => { const f = document.querySelector('[data-component]'); f.value = 'Badge'; f.dispatchEvent(new Event('input')); })()`);
         // read as it opens: the name is taken in at once. It once closed again under a slow machine's late scroll of the
         // JSON pane (CI, 2026-11-12 and 2026-12-07), which a pane beside the menu no longer does (closeOnScroll)
@@ -1266,7 +1268,7 @@ try {
         ok('ended, it goes, and what the run said is shown', await js(`document.querySelector('[data-busy]').hidden`) && /held by the test/.test(await js(`document.querySelector('[data-dialog] [data-sync-output]')?.textContent || ''`)));
         await js(`${inDialog('[data-dialog-save]')}.click()`);
         await js(`document.querySelector('[data-new]').click()`);
-        if (await dialogOpen()) await js(`${inDialog('[data-dialog-delete]')}.click()`);
+        await dropDraft();
         await js(`(() => { const f = document.querySelector('[data-component]'); f.value = 'Fresh tag'; f.dispatchEvent(new Event('input')); })()`);
         await js(`document.querySelector('[data-figma-menu]').click()`);
         ok('a new component has nothing in Figma to pull, and the item says so', await js(`(() => { const b = [...document.querySelectorAll('#figma-menu button')].find(b => b.firstChild.textContent === 'Pull from Figma'); return b.disabled && /Not one of the library/.test(b.textContent); })()`));
@@ -1492,7 +1494,7 @@ try {
       const badge = await js(`(() => { const b = document.querySelector('[data-nav-list] [data-open="Badge"]'); b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
       await mouse('mousePressed', badge.x, badge.y);
       await mouse('mouseReleased', badge.x, badge.y);
-      if (await dialogOpen()) await js(`${inDialog('[data-dialog-delete]')}.click()`);
+      await dropDraft();
       await waitFor(tab, `document.querySelector('[data-component]').value === 'Badge'`, { timeout: 5000 });
       await js(`history.back()`);
       await waitFor(tab, `document.querySelector('[data-component]').value === 'Button'`, { timeout: 5000 }).catch(() => {});
@@ -1557,10 +1559,10 @@ try {
       await navigate(tab, url);
       await waitFor(tab, `!!document.querySelector('[data-nav-list] [data-draft="Badge"]')`);
       await js(`document.querySelector('[data-nav-list] [data-draft="Badge"]').click()`);
-      if (await dialogOpen()) await js(`${inDialog('[data-dialog-delete]')}.click()`);
+      await dropDraft();
       ok('a draft whose library component changed since says what changed, above the tabs', await js(`(() => { const b = document.querySelector('[data-stale]'); return !b.hidden && /Figma has changed Badge/.test(b.textContent) && /props removed: gone/.test(b.textContent) && !!b.querySelector('[data-stale-open]'); })()`));
       await js(`document.querySelector('[data-stale-open]').click()`);
-      if (await dialogOpen()) await js(`${inDialog('[data-dialog-delete]')}.click()`);
+      await dropDraft();
       ok('and Figma\'s version opens, the notice gone and the draft still listed', await js(`document.querySelector('[data-stale]').hidden && document.querySelector('[data-component]').value === 'Badge' && !!document.querySelector('[data-nav-list] [data-draft="Badge"]')`));
       // a library component left open to be read, the library changed since: it reopens as the library has it, no notice
       await js(`(() => { const s = JSON.parse(sessionStorage.getItem('contract-editor:draft') || localStorage.getItem('contract-editor:draft')); delete s.draft; s.from = { ...s.from, props: { gone: { type: 'boolean', default: false } } }; sessionStorage.setItem('contract-editor:draft', JSON.stringify(s)); localStorage.setItem('contract-editor:draft', JSON.stringify(s)); })()`);
@@ -1585,7 +1587,7 @@ try {
       await navigate(tab, url + '?tab=anatomy');
       await waitFor(tab, `!!document.querySelector('[data-nav-list] [data-draft="Chip"]')`);
       await js(`document.querySelector('[data-nav-list] [data-draft="Chip"]').click()`);
-      if (await dialogOpen()) await js(`${inDialog('[data-dialog-delete]')}.click()`);
+      await dropDraft();
       await js(`document.querySelector('[data-view="anatomy"]').click()`);
       await js(`[...document.querySelectorAll('[data-parts] .ce-row')].find((x) => x.querySelector('.ce-row__name')?.textContent === 'Dot').querySelector('.ce-row__main').click()`);
       await waitFor(tab, `!!document.querySelector('[data-switch="Show dot"]')`, { timeout: 3000 }).catch(() => {});
@@ -1601,11 +1603,11 @@ try {
     await navigate(tab, url);
     await waitFor(tab, `!!document.querySelector('[data-json]')`);
     await js(`document.querySelector('[data-new]').click()`);
-    if (await dialogOpen()) await js(`${inDialog('[data-dialog-delete]')}.click()`);
+    await dropDraft();
     const pill = { component: 'Pill', props: { feedback: { type: 'enum', values: ['warning', 'info'], default: 'warning' }, showIcon: { type: 'boolean', default: true, shows: ['icon'] } },
       anatomy: { root: { kind: 'container' }, label: { kind: 'text', parent: 'root' }, icon: { kind: 'instance', parent: 'root' } }, variants: [{ when: { feedback: 'info' }, set: { 'label.color': 'Colour/Text/Muted' } }] };
     await js(`(() => { const t = document.querySelector('[data-json]'); t.value = ${JSON.stringify(JSON.stringify(pill))}; t.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('[data-json-apply]').click(); })()`);
-    if (await dialogOpen()) await js(`${inDialog('[data-dialog-delete]')}.click()`);
+    await dropDraft();
     await js(`document.querySelector('[data-view="variants"]').click()`);
     await waitFor(tab, `!!document.querySelector('[data-variants] [data-with-booleans]')`, { timeout: 3000 }).catch(() => {});
     const cells = () => js(`document.querySelectorAll('[data-variants] [data-combo]').length`);
@@ -1623,7 +1625,7 @@ try {
     await navigate(tab, url);
     await waitFor(tab, `!!document.querySelector('[data-json]')`);
     await js(`document.querySelector('[data-new]').click()`);
-    if (await dialogOpen()) await js(`${inDialog('[data-dialog-delete]')}.click()`);
+    await dropDraft();
     const pill = { component: 'Pill', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, label: { kind: 'text', parent: 'root', order: 0, content: 'Label' },
       dot: { kind: 'graphic', shape: 'ellipse', parent: 'root', order: 1, width: 12, height: 12 }, box: { kind: 'container', parent: 'root', order: 2, width: 40, height: 24 } } };
     await js(`(() => { const t = document.querySelector('[data-json]'); t.value = ${JSON.stringify(JSON.stringify(pill))}; t.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('[data-json-apply]').click(); })()`);
@@ -1725,7 +1727,7 @@ try {
     // the library component updated: its dialog waits as the others do
     await hold({ ok: false, output: 'Badge has changed in the library' });
     await js(`document.querySelector('[data-nav-list] [data-open="Badge"]').click()`);
-    if (await dialogOpen()) await js(`${inDialog('[data-dialog-delete]')}.click()`);
+    await dropDraft();
     await js(`document.querySelector('[data-edit-draft]').click()`);
     await js(`document.querySelector('[data-figma-menu]').click()`);
     await js(`[...document.querySelectorAll('#figma-menu button')].find((b) => b.firstChild.textContent === 'Update the library component…').click()`);

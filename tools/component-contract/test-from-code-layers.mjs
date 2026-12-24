@@ -12,22 +12,22 @@ const { expand } = createRequire(import.meta.url)('./derive.cjs');
 { // a colour read on a mark that is a held drawing's instance goes to the graphic inside its boxes, where the design says it
   const warn = { component: 'Warn', props: {}, anatomy: { root: { kind: 'container' }, box: { kind: 'container', parent: 'root', width: 15 }, 'box/glyph': { kind: 'graphic', parent: 'box', background: 'C/icon', width: 15, paths: [{ data: 'M0' }], constraints: { horizontal: 'scale' }, absolute: { x: 0, y: 0 } } }, variants: [] };
   const flat = { component: 'Flat', props: {}, anatomy: { root: { kind: 'container' }, glyph: { kind: 'graphic', parent: 'root', background: 'C/icon' } }, variants: [] };
-  const mains = (nm) => ({ Warn: warn, Flat: flat })[nm] || null, atP = (m) => m.anatomy;
+  const mains = (nm) => ({ Warn: warn, Flat: flat })[nm] || null, byPart = ({ anatomy }) => anatomy;
   const read = () => ({ anatomy: { root: { kind: 'container' }, icon: { kind: 'container', parent: 'root' }, 'icon/mark': { kind: 'instance', parent: 'icon', component: 'Warn', background: 'C/inverse', collections: { 'C/inverse': 'Color' } }, 'icon/flat': { kind: 'instance', parent: 'icon', component: 'Flat', background: 'C/inverse' } }, variants: [] });
-  const r = read(), moved = markColourInside(r, mains, atP);
+  const r = read(), moved = markColourInside(r, mains, byPart);
   ok('markColourInside: a mark of a drawing whose graphic sits in a box says its colour on that graphic, the box beside it, and none on itself',
     moved && !('background' in r.anatomy['icon/mark']) && !r.anatomy['icon/mark'].collections && r.anatomy['icon/mark/box/glyph'].background === 'C/inverse' && r.anatomy['icon/mark/box/glyph'].parent === 'icon/mark/box'
     && r.anatomy['icon/mark/box'].parent === 'icon/mark' && r.anatomy['icon/mark/box/glyph'].collections['C/inverse'] === 'Color' && !r.anatomy['icon/mark/box/glyph'].paths && !r.anatomy['icon/mark/box/glyph'].constraints && !r.anatomy['icon/mark/box/glyph'].absolute, JSON.stringify(r.anatomy));
   ok('…a graphic at the root keeps the colour on the mark, as read before', r.anatomy['icon/flat'].background === 'C/inverse' && !r.anatomy['icon/flat/glyph']);
   const same = read(); same.anatomy['icon/mark'].background = 'C/icon';
-  ok('…a colour the drawing already draws its graphic in is no override, left as read', !markColourInside(same, mains, atP) && same.anatomy['icon/mark'].background === 'C/icon');
+  ok('…a colour the drawing already draws its graphic in is no override, left as read', !markColourInside(same, mains, byPart) && same.anatomy['icon/mark'].background === 'C/icon');
   const had = read(); had.anatomy['icon/mark/box/glyph'] = { kind: 'graphic', parent: 'icon/mark', background: 'C/own' };
-  ok('…and a mark with layers read under it already is left as read', !markColourInside(had, mains, atP) && had.anatomy['icon/mark'].background === 'C/inverse');
+  ok('…and a mark with layers read under it already is left as read', !markColourInside(had, mains, byPart) && had.anatomy['icon/mark'].background === 'C/inverse');
   // (2026-12-19: a 16 drawing's mark read at a 12 box draws its layers at 12/16, as to-markup's markSays says them on
   // the mark: the layers taken down to the instance at that scale, never at the drawing's own size)
   const scaled = read(); warn.anatomy.root.width = 20; warn.anatomy.root.height = 20; warn.anatomy.box.height = 15; warn.anatomy['box/glyph'].height = 15;
-  Object.assign(scaled.anatomy['icon/mark'], { width: 16, height: 12 }); markColourInside(scaled, mains, atP);
-  const unsized = read(); markColourInside(unsized, mains, atP);
+  Object.assign(scaled.anatomy['icon/mark'], { width: 16, height: 12 }); markColourInside(scaled, mains, byPart);
+  const unsized = read(); markColourInside(unsized, mains, byPart);
   delete warn.anatomy.root.width; delete warn.anatomy.root.height; delete warn.anatomy.box.height; delete warn.anatomy['box/glyph'].height;
   { const { lengthsAt } = await import('./from-code.mjs'), at = (b, kx, ky) => { const r = lengthsAt({ border: b }, kx, ky); return JSON.stringify([r.at.border, r.unsaid]); }, b = { color: 'Line', width: 1, dash: [4, 2] };
     const got = [at(b, 2, 2), at(b, 2, 3), at({ color: 'Line', dash: [4, 2] }, 2, 2), at({ ...b, dash: 'dashed' }, 2, 2), at(b, 1, 1)].join(' ');
@@ -45,7 +45,7 @@ const { expand } = createRequire(import.meta.url)('./derive.cjs');
     const tok = structuredClone(pad); tok.component = 'Tok'; tok.anatomy.box.layout.padding.start = 'Space/2';
     const ms = (nm) => ({ Pad: pad, Tok: tok })[nm] || null;
     const mk = (o, up = {}, variants = []) => ({ anatomy: { root: { kind: 'container' }, icon: { kind: 'container', parent: 'root', ...up }, 'icon/mark': { kind: 'instance', parent: 'icon', component: 'Pad', background: 'C/inverse', ...o } }, variants });
-    const go = (r) => { const said = []; markColourInside(r, ms, atP, said); modesInside(r, ms, atP, said); const b = r.anatomy['icon/mark/box'], g = r.anatomy['icon/mark/box/glyph'];
+    const go = (r) => { const said = []; markColourInside(r, ms, byPart, said); modesInside(r, ms, byPart, said); const b = r.anatomy['icon/mark/box'], g = r.anatomy['icon/mark/box/glyph'];
       return { said, r, base: b && [b.width, b.height, b.radius, b.border.width, b.layout.gap, Object.values(b.layout.padding), g.width, g.height] }; };
     const at = (k) => [16 * k, 16 * k, 4 * k, k, 2 * k, [k, 2 * k, k, 2 * k], 12 * k, 14 * k], is = sameJson;
     const big = go(mk({ width: 16, height: 16 }, {}, [{ when: { size: 'l' }, set: { 'icon/mark.width': 32, 'icon/mark.height': 32 } }])), s = big.r.variants[0].set;
@@ -69,18 +69,18 @@ const { expand } = createRequire(import.meta.url)('./derive.cjs');
     const two = go(mk({ width: 'fill', height: 16 }, { width: 24, layout: { padding: { top: 0, end: 4, bottom: 0, start: 4 } } }, [{ when: { a: true }, set: { 'icon.width': 40 } }, { when: { b: true }, set: { 'icon.layout': { padding: { top: 0, end: 0, bottom: 0, start: 0 } } } }]));
     ok('…and two variants that each move the box and can hold at once are said, where the reading states neither\'s size', two.r.variants[0].set['icon/mark/box.width'] === 32 && two.r.variants[1].set['icon/mark/box.width'] === 24 && two.said.some((x) => /hold at once/.test(x)), JSON.stringify(two)); }
   const other = read(); delete other.anatomy['icon/mark'].collections; warn.anatomy['box/glyph'].collections = { 'C/icon': 'Main colours' };
-  markColourInside(other, mains, atP); delete warn.anatomy['box/glyph'].collections;
+  markColourInside(other, mains, byPart); delete warn.anatomy['box/glyph'].collections;
   ok('…the graphic keeps none of its main\'s collections, which name the main\'s own colour, not the one read', !other.anatomy['icon/mark/box/glyph'].collections, JSON.stringify(other.anatomy['icon/mark/box/glyph']));
   const varied = read(); varied.variants = [{ when: { tone: 'warn' }, set: { 'icon/mark.background': 'C/warn', 'icon/mark.collections': { 'C/warn': 'Color' }, 'icon/flat.background': 'C/warn' } }];
-  markColourInside(varied, mains, atP);
+  markColourInside(varied, mains, byPart);
   const vs = varied.variants[0].set;
   ok('…a variant\'s colour on a mark whose colour went inside goes to the same graphic, its collections with it; a mark left as read keeps its variant\'s',
     vs['icon/mark/box/glyph.background'] === 'C/warn' && vs['icon/mark/box/glyph.collections']['C/warn'] === 'Color' && !('icon/mark.background' in vs) && !('icon/mark.collections' in vs) && vs['icon/flat.background'] === 'C/warn', JSON.stringify(vs));
   const swapped = read(); swapped.variants = [{ when: { tone: 'warn' }, set: { 'icon/mark.component': 'Flat', 'icon/mark.background': 'C/warn' } }];
-  markColourInside(swapped, mains, atP);
+  markColourInside(swapped, mains, byPart);
   ok('…but one whose variant places another component there keeps the colour on the mark, as its graphic is not the one read under it', swapped.variants[0].set['icon/mark.background'] === 'C/warn', JSON.stringify(swapped.variants[0].set));
   const readded = read(); readded.variants = [{ when: { tone: 'a' }, add: { 'icon/mark': { kind: 'instance', parent: 'icon', component: 'Flat' } }, set: { 'icon/mark.background': 'C/warn' } }, { when: { tone: 'b' }, remove: ['icon/mark'], set: { 'icon/mark.background': 'C/warn' } }];
-  markColourInside(readded, mains, atP);
+  markColourInside(readded, mains, byPart);
   ok('…nor one whose variant adds its own layer there or removes it', readded.variants.every((v) => v.set['icon/mark.background'] === 'C/warn'), JSON.stringify(readded.variants));
   // (review of 8fd55c58a: a mark a variant adds whose colour went inside, coloured by a wider variant that holds with it:
   // that colour goes to the same graphic; one set at a variant that cannot hold with the add stays as read)
@@ -88,16 +88,16 @@ const { expand } = createRequire(import.meta.url)('./derive.cjs');
   const onAdd = { anatomy: { root: { kind: 'container' }, icon: { kind: 'container', parent: 'root' } }, variants: [{ when: { after: true }, add: { 'icon/after': addedMark() } },
     { when: { after: true, tone: 'warn' }, set: { 'icon/after.background': 'C/warn', 'icon/after.collections': { 'C/warn': 'Color' } } },
     { when: { after: false, tone: 'warn' }, set: { 'icon/after.background': 'C/warn' } }] };
-  markColourInside(onAdd, mains, atP);
+  markColourInside(onAdd, mains, byPart);
   ok('…a variant\'s colour on a mark another variant adds, whose colour went inside, goes to the same graphic where the two hold together',
     onAdd.variants[0].add['icon/after/box/glyph'].background === 'C/inverse' && onAdd.variants[1].set['icon/after/box/glyph.background'] === 'C/warn'
     && onAdd.variants[1].set['icon/after/box/glyph.collections']['C/warn'] === 'Color' && !('icon/after.background' in onAdd.variants[1].set)
     && onAdd.variants[2].set['icon/after.background'] === 'C/warn', JSON.stringify(onAdd.variants));
   const two = read(); two.variants = [{ when: { tone: 'warn' }, set: { 'icon/mark.background': 'C/warn', 'icon/mark.collections': { 'C/warn': 'Color', 'C/line': 'Lines' } } }];
-  markColourInside(two, mains, atP);
+  markColourInside(two, mains, byPart);
   ok('…and only the colour\'s own collection goes with it, any other staying on the mark', JSON.stringify(two.variants[0].set['icon/mark/box/glyph.collections']) === '{"C/warn":"Color"}' && JSON.stringify(two.variants[0].set['icon/mark.collections']) === '{"C/line":"Lines"}', JSON.stringify(two.variants[0].set));
   const bare = read(); bare.variants = [{ when: { tone: 'warn' }, set: { 'icon/mark.background': 'C/warn' } }];
-  markColourInside(bare, mains, atP);
+  markColourInside(bare, mains, byPart);
   ok('…and a variant\'s colour with no collection of its own clears the base colour\'s on the graphic, which names the base colour, not this one',
     bare.anatomy['icon/mark/box/glyph'].collections['C/inverse'] === 'Color' && bare.variants[0].set['icon/mark/box/glyph.background'] === 'C/warn' && Object.hasOwn(bare.variants[0].set, 'icon/mark/box/glyph.collections') && bare.variants[0].set['icon/mark/box/glyph.collections'] === null, JSON.stringify(bare.variants[0].set));
 }

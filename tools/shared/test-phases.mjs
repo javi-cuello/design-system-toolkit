@@ -26,6 +26,7 @@ ok('a new way of counting is refused until every library is recounted', only(loc
 const recount = (was, now) => phase({ recount: { from: 5, to: 6, was, now } });
 ok('…and both numbers must meet the bar', !lockProblems(recount({ a: 96 }, { a: 97 }), phase(), { ...code, definition: 6 }).length && only(lockProblems(recount({ a: 90 }, { a: 100 }), phase(), { ...code, definition: 6 }), /under 95%/)
   && only(lockProblems(recount({ a: 96, b: 96 }, { a: 96 }), phase(), { ...code, definition: 6 }), /recount/));
+ok('a gap no longer set aside counts stricter, and stands', !lockProblems(phase(), phase(), { ...code, namedGaps: [] }).length);
 ok('a new kind of gap set aside is refused', only(lockProblems(phase(), phase(), { ...code, namedGaps: ['g', 'h'] }), /set aside/));
 ok('an exit names each criterion nothing reads', unread(phase({}, crit(), crit({ id: 'bytes', read: null, step: 'build it' })).P).join() === 'bytes: no command reads it (build it)');
 const o = overLimit({ a: 2, b: 5, c: 1 }, { a: 3, b: 5 });

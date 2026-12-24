@@ -15,9 +15,9 @@ import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { same } from '../component-contract/read-cache.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.resolve(HERE, '../..'), FILE = 'tools/component-contract/phases.json';
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /* A target no easier than another: a floor no lower, a count of faults no higher, or none worse than the start made a count. */
 const asHard = (now, was) => (was.atLeast != null ? now.atLeast >= was.atLeast : was.worse != null ? now.bad != null || now.worse <= was.worse : now.bad != null && now.bad <= was.bad);
@@ -40,7 +40,9 @@ export function lockProblems(now, was, { definition, namedGaps }) {
       if (!all.length || !same(Object.keys(r.was || {}).sort(), Object.keys(r.now || {}).sort())) out.push(`${id}: opened counting by version ${p.definition}, the code counts by ${definition}: record a recount with every library's share both ways`);
       else if (all.some((n) => n < least)) out.push(`${id}: a library is under ${least}% by one of the two ways of counting`);
     }
-    if (!same([...p.namedGaps || []].sort(), [...namedGaps].sort())) out.push(`${id}: the gaps set aside are not the ones it opened with (${(p.namedGaps || []).join(', ')})`);
+    // (one dropped since makes the count stricter, so only one added is said)
+    const more = namedGaps.filter((g) => !(p.namedGaps || []).includes(g));
+    if (more.length) out.push(`${id}: a gap is set aside that it did not open with (${more.join(', ')})`);
   }
   for (const [id, p] of Object.entries(was || {})) {
     if (!p.opened) continue;
@@ -81,7 +83,7 @@ async function countHere() {
   }
   return out;
 }
-export function unanswered(roots) {
+function unanswered(roots) {
   const out = {};
   for (const r of roots) {
     const c = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--count-root'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: r } });

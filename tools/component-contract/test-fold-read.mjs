@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import { findChrome } from '../shared/cdp.mjs';
 import { foldStates } from './fold-states.mjs';
 import { roundTrip } from './to-figma.mjs';
+import { put } from './fixtures/page-stand-ins.mjs';
 
 const { recordSettings, librarySettingsFor } = createRequire(import.meta.url)('../snapshot/projects.cjs');
 let failed = 0;
@@ -27,7 +28,6 @@ process.env.TOOLKIT_PROJECTS_ROOT = home;
 /* One reading: the design given, the state rulings given, and what the self leg says of the button. */
 function readAt(label, design, stateValues) {
   const repo = path.join(home, label), own = path.join(repo, 'figma-design-system'), comps = path.join(own, 'snapshot', 'components');
-  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
   put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: label, paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
   put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
   put(path.join(own, 'snapshot', 'tokens.json'), {});

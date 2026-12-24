@@ -111,7 +111,7 @@ It reads a project's stored specs and, for the code commands, its rendered code,
 |---|---|
 | `derive.cjs` | reads a spec into a contract and checks it rebuilds |
 | `layers.mjs` | draws one combination from the contract's layers |
-| `fold-states.mjs` | makes a keyboard-focus boolean part of the state prop, where the settings rule it |
+| `fold-states.mjs` | folds a ruled focus boolean into its state |
 | `write.cjs` | writes every contract in a folder |
 | `rules.mjs` | the translation table between Figma, the contract and CSS |
 | `rules-paint.mjs` | paints |
@@ -191,7 +191,7 @@ html-rendering.mjs  what the browser gives each HTML element, taken back by the 
 
 ## How it fits
 
-- **The drawing is faithful to the code.** `to-figma.mjs` draws every prop the code exposes and every part it renders. Even a pointless-looking prop. Differences from the library belong to the comparison and audit. Ask before excluding anything.
+- **The drawing is faithful to the code.** `to-figma.mjs` draws every prop the code exposes and every part it renders. Differences from the library belong to the audit. Ask before excluding anything.
 - [REFERENCE.md](REFERENCE.md) holds the detail: every module, [the contract's shape](REFERENCE.md#the-shape-contract-1) and how it is checked.
 - [snapshot](../snapshot/README.md) stores the specs this folder reads.
 - [parity](../parity/README.md) holds code to the spec, which stays the source of truth.
@@ -200,11 +200,11 @@ html-rendering.mjs  what the browser gives each HTML element, taken back by the 
 
 ## Working the round trip
 
-The round trip judges the machinery; components are only references. Every finding becomes a pipeline fix, tested on a made-up contract. A fix found on one library is measured on every library before it lands, with no rise anywhere.
+The round trip judges the machinery, never components. Every finding becomes a pipeline fix, tested on a made-up contract. A fix found on one library is measured on every library before it lands, with no rise anywhere.
 
 - One measure command, from a pinned worktree: `measure.mjs --root <dir> --projects <label,…>`. Re-read only what moved (`eval --projects`).
 - Each multi-library run appends one line per leg to `round-trip/rounds.jsonl` (`--round`). Accepting refuses stale readings unless `--accept-stale`.
-- Every land redraws the Figma leg offline and re-reads the self legs; a `Reading:` trailer excuses its component, `Reading-cause:` a held-out one. None excuses a share under 95%. After a land touching drawing, redraw every library live (`--draw`): a flipped component blocks the next land.
+- Every land redraws the Figma leg offline and re-reads the self legs; a `Reading:` trailer excuses its component, `Reading-cause:` a held-out one. None excuses a share under 95%. After one touching drawing, redraw every library live (`--draw`): a flipped component blocks the next land.
 - A push judges a reading by the project's own inputs only, never by the toolkit moving since (`--pinned`).
 - [Fixing from a reading](REFERENCE.md#fixing-from-a-reading): how many at once, and what a fixer is told.
 - Look at the drawn pages before reporting a number: a visible difference with no row is a gap in the measure, fixed first.

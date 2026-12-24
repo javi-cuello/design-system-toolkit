@@ -2,6 +2,10 @@
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
 
+## [0.25.152] - 2026-12-24
+### Changed
+- The snapshot plugin's code is carried without the comments that stand on a line of their own: the copy is only run, and the file is about a tenth smaller.
+
 ## [0.25.151] - 2026-12-24
 ### Changed
 - Synced with figma-foundations-audit 1.38.1: a run whose unused-token check did not run carries each reason by itself.

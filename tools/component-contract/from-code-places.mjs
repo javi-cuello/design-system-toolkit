@@ -220,6 +220,7 @@ export function insetsIn(doc, unturnSrc, turnSrc, laidSrc) {
     texts.forEach(back);
     texts.forEach((n, i) => {
       if (!(own[i] > 0) || Math.abs(own[i] - most[i]) > 0.02) return;
+      // (what a border-box width holds beside its content: https://www.w3.org/TR/css-sizing-3/#box-sizing)
       const s = getComputedStyle(n), side = s.boxSizing === 'border-box' ? ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth'].reduce((t, k) => t + (parseFloat(s[k]) || 0), 0) : 0;
       put(n, { transition: 'none', width: `${Math.ceil(+(own[i] - side - (parseFloat(s.letterSpacing) || 0)).toFixed(4)) + side}px` });
     });

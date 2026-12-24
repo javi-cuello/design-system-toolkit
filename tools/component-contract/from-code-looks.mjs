@@ -482,7 +482,8 @@ export function ringlessFocus(design, id, when, settings = undefined) {
     && ['border', 'shadow'].every((f) => isDeepStrictEqual(a[f], b[f])) && !isDeepStrictEqual(at, rest);
 }
 /* Whose rule gives the outline of the element at `selector` each of its fields, for browserRing: authoredRule's answer; and
-   the browser's (`ua`) where no rule at all writes the field, as Chrome's sheet leaves a button's outline-offset unsaid. */
+   the browser's (`ua`) where no rule at all writes the field, as Chrome's sheet leaves a button's outline-offset unsaid.
+   (the four longhands of https://www.w3.org/TR/css-ui-4/#outline-props) */
 export const outlineRules = (tab, selector, cache = null) => Promise.all(['outline-style', 'outline-color', 'outline-width', 'outline-offset'].map(async (p) =>
   (await authoredRule(tab, selector, p, cache)) || ((await authoredOwn(tab, selector, p, cache)) == null ? { selector: null, at: null, ua: true } : null)));
 
