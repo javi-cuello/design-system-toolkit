@@ -726,6 +726,7 @@ export const lackedInside = (inner, match, M) => Object.keys(inner).filter((rel)
   const up = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : null, mk = up ? match[up] : 'root';
   return !!mk && !['instance', 'slot'].includes((M[mk] || {}).kind);
 });
+// what the sheet's note of such a layer ends in: no part of the component it is in, so no rule, said apart from what CSS cannot say
 // a placed layer the markup draws itself, from a prop that swaps it: its component is none the library draws, or a drawing
 const markSwapped = (c, id, e, mains) => !!e && e.kind === 'instance' && (!mains(e.component, e.key ?? null) || isDrawing(mains(e.component, e.key ?? null))) && Object.values(c.props || {}).some((q) => q.type === 'instance' && (q.swaps || []).includes(id));
 const POINTER_WITH = new WeakMap();
