@@ -1,0 +1,7 @@
+{
+ "report": "36f44a51",
+ "at": 1797973446,
+ "test": "tools/snapshot/test-router.mjs",
+ "case": "tokens: the canonical shape, and a style a file deletes is gone from the s",
+ "red": "2026-12-24"
+}

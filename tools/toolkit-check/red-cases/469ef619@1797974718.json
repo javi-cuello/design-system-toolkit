@@ -1,0 +1,7 @@
+{
+ "report": "469ef619",
+ "at": 1797974718,
+ "test": "plugins/design-system-snapshot/tests/test-walk.mjs",
+ "case": "join is kept where it is not Figma",
+ "red": "2026-12-24"
+}

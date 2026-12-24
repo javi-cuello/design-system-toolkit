@@ -6,12 +6,20 @@
  *   node tools/toolkit-check/red-first.mjs                 each fix with no red run on record
  *   node tools/toolkit-check/red-first.mjs --count [--items] [--root <dir>]   how many have none, of all
  *   node tools/toolkit-check/red-first.mjs --prove <commit> --test <file> --case "<its name>"   runs the case, writes the record
+ *       --report <id>                                    that report's record alone, where a commit settles several
+ *       --report <id> --from <later commit>              the case is that commit's, for a fix whose own tests cannot show it
+ *       --reversed <later commit> --own "<its case>"     the fix's case was turned round there, in the same test
  *
  * --prove puts the commit's tests and fixtures on the code before it, in a copy, where the test must fail naming the
  * case (one that dies before the case proves nothing), then runs the test at the commit, where it must pass. The record
  * may be amended into the fix or follow it: a fix is known by its report and its author date. A squash, or a pick that sets
  * the date anew, leaves the record's date on no fix: it then stands for one, the first later fix of that report whose own
  * tests hold the case.
+ * --from puts the later commit's one test on the code before the fix and at the fix, and reads that case alone: red, then
+ * passed. A case that dies on something the old code has not (an export, a file) shows no behaviour and is refused, so it
+ * asks through what the old code had. The record says which commit the case came from.
+ * --reversed runs both sides of the later commit: the fix's case passed before it and is red at it, and its own case was red
+ * before it and passes at it. The record keeps that own case, and it is the one a test must hold today.
  * The count reads the record and that a test still holds the case; it reruns nothing, so a record written by hand passes
  * it, and so does a case since weakened under its name. A fix that names no report is not seen. A fix of prose alone has
  * no code to test, and one of several commits is proven at those that touch a test.
@@ -33,6 +41,7 @@ const TEST = new RegExp(JSON.parse(fs.readFileSync(path.join(ROOT, 'tools/claude
 const runMs = (test) => Math.max(10 * 60 * 1000, allowed(JSON.parse(fs.readFileSync(path.join(ROOT, RECORD), 'utf8')), `s_suite ${test}`) || 0);
 const git = (root, ...a) => execFileSync('git', ['-C', root, ...a], { encoding: 'utf8', maxBuffer: 1 << 28 });
 const idOf = (report, at) => `${report}@${at}`;
+const today = (r) => (r.reversed ? r.reversed.case || '\0' : r.case); // the case a test must still hold: a reversed fix's is the one that turned it round
 
 export function read(root) {
   if (git(root, 'rev-parse', '--is-shallow-repository').trim() === 'true') throw new Error(`${root} has no whole history, so its fixes cannot be read`);
@@ -52,7 +61,7 @@ export function read(root) {
   for (const c of commits) for (const report of c.ids) {
     const id = idOf(report, c.authored), r = records.get(id);
     const lack = c.prose || (!c.tests && tested.has(report)) ? '' : !c.tests ? 'changes code and no test' : !r ? 'no red run on record'
-      : !(r.test && r.case && /^20\d\d-\d\d-\d\d$/.test(r.red)) ? 'its record names no test, case or day' : !tests.some((t) => t.includes(r.case)) ? `no test holds its case any more: "${r.case}"` : '';
+      : !(r.test && r.case && /^20\d\d-\d\d-\d\d$/.test(r.red)) ? 'its record names no test, case or day' : !tests.some((t) => t.includes(today(r))) ? `no test holds its case any more: "${today(r)}"` : '';
     if (items.has(id)) continue; // (one commit picked twice into this history)
     items.set(id, { file: OWN, id, bad: lack ? 1 : 0 });
     if (lack) why.push(`${id} (${c.sha}): ${lack}`);
@@ -60,16 +69,24 @@ export function read(root) {
   return { items: [...items.values()], why };
 }
 
-/* Runs `test` with the commit's tests on the code before it, then at the commit → the record, or throws saying why not. */
-function prove(root, commit, test, name) {
-  const sha = git(root, 'rev-parse', '--verify', `${commit}^{commit}`).trim();
-  const fix = readMain(root, sha).commits.find((c) => sha.startsWith(c.sha));
-  if (!fix) throw new Error(`${commit} settles no report: its message has no Report: trailer`);
-  const changed = git(root, 'diff', '--name-only', '--no-renames', '--diff-filter=d', `${sha}^`, sha).split('\n').filter((f) => TEST.test(f) || /(^|\/)fixtures?\//.test(f));
-  if (!changed.includes(test)) throw new Error(`${test} is no test this commit changed: ${changed.join(', ') || 'it changed none'}`);
-  if (!name.trim() || !git(root, 'show', `${sha}:${test}`).includes(name)) throw new Error(`${test} holds no case named "${name}" at ${commit}`);
+/* What a run says of one case: 'red' where a line that is no pass names it, 'green' where only a pass does, else ''. A
+   suite prints the line of code it died at, ok('…, which is neither. */
+function saidOf(out, name) {
+  const lines = out.split('\n').filter((l) => l.includes(name));
+  return lines.some((l) => !/^\s*(ok\b|✔|PASS\b)/.test(l)) ? 'red' : lines.some((l) => /^\s*(ok|✔|PASS)[\s:]/.test(l)) ? 'green' : '';
+}
+const LACKS = /is not a function|is not a constructor|does not provide an export named|ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND|ERR_PACKAGE_PATH_NOT_EXPORTED/;
+const tail = (out) => out.trim().split('\n').slice(-12).join('\n');
+const holds = (root, sha, test, name) => name.trim() && git(root, 'ls-tree', '--name-only', sha, '--', test).trim() === test && git(root, 'show', `${sha}:${test}`).includes(name);
+
+/* A copy of the repository to run one test in: run(code, tests, files) → { status, out }, the code at one commit and the
+   files at another. */
+function inCopy(root, test, work) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'red-first-')), copy = path.join(tmp, 'repo');
-  const run = () => {
+  const run = (code, tests, files) => {
+    git(copy, 'checkout', '-q', '-f', '--detach', code);
+    for (const p of git(copy, 'ls-files', '*package.json').split('\n').filter(Boolean)) { const at = path.join(path.dirname(p), 'node_modules'); if (fs.existsSync(path.join(root, at)) && !fs.existsSync(path.join(copy, at))) fs.symlinkSync(path.join(root, at), path.join(copy, at)); }
+    if (files.length) git(copy, 'checkout', '-q', tests, '--', ...files);
     const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(TOOLKIT_|NODE_TEST|GIT_)/.test(k))), TOOLKIT_STATE_DIR: path.join(tmp, 'state'), TOOLKIT_REPORTS_FETCH: 'off', NO_COLOR: '1' };
     const r = spawnSync(test.endsWith('.sh') ? 'bash' : test.endsWith('.py') ? 'python3' : process.execPath, [test], { cwd: copy, env, encoding: 'utf8', timeout: runMs(test), maxBuffer: 1 << 28 });
     if (r.error) throw new Error(`${test} did not run to its end: ${r.error.message}`);
@@ -78,18 +95,55 @@ function prove(root, commit, test, name) {
   try {
     fs.mkdirSync(path.join(tmp, 'state'));
     git(root, 'clone', '-q', '--shared', '--no-checkout', root, copy);
-    git(copy, 'checkout', '-q', '--detach', `${sha}^`);
-    for (const p of git(copy, 'ls-files', '*package.json').split('\n').filter(Boolean)) { const at = path.join(path.dirname(p), 'node_modules'); if (fs.existsSync(path.join(root, at)) && !fs.existsSync(path.join(copy, at))) fs.symlinkSync(path.join(root, at), path.join(copy, at)); }
-    git(copy, 'checkout', '-q', sha, '--', ...changed);
-    const before = run();
-    if (before.status === 0) throw new Error(`${test} passes on the code before ${commit}: the case was never red`);
-    if (!before.out.split('\n').some((l) => l.includes(name) && !/^\s*(ok\b|✔|PASS\b)/.test(l))) throw new Error(`${test} fails on the code before ${commit}, and not at "${name}":\n${before.out.trim().split('\n').slice(-12).join('\n')}`);
-    git(copy, 'checkout', '-q', '-f', '--detach', sha);
-    const after = run();
-    if (after.status !== 0) throw new Error(`${test} fails at ${commit} too:\n${after.out.trim().split('\n').slice(-12).join('\n')}`);
+    return work(run);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
-  const red = new Date().toISOString().slice(0, 10);
-  return fix.ids.map((report) => ({ report, at: fix.authored, test, case: name, red }));
+}
+
+/* Runs `test` with the commit's tests (or --from's one) on the code before it, then at the commit → the records, or throws saying why not. */
+function prove(root, commit, { test, name, report, from, reversed, own }) {
+  const shaOf = (c) => git(root, 'rev-parse', '--verify', `${c}^{commit}`).trim();
+  const sha = shaOf(commit);
+  const fix = readMain(root, sha).commits.find((c) => sha.startsWith(c.sha));
+  if (!fix) throw new Error(`${commit} settles no report: its message has no Report: trailer`);
+  if (report && !fix.ids.includes(report)) throw new Error(`${commit} does not settle ${report}: it settles ${fix.ids.join(', ')}`);
+  const ids = report ? [report] : fix.ids, day = () => new Date().toISOString().slice(0, 10);
+  const later = (c) => { const l = shaOf(c); if (l === sha || spawnSync('git', ['-C', root, 'merge-base', '--is-ancestor', sha, l]).status !== 0) throw new Error(`${c} is not later than ${commit}`); return l; };
+  const cameFrom = (l) => ({ commit: l.slice(0, 10), at: Number(git(root, 'log', '-1', '--format=%at', l)) });
+  const changedBy = (c) => git(root, 'diff', '--name-only', '--no-renames', '--diff-filter=d', `${c}^`, c).split('\n').filter((f) => TEST.test(f) || /(^|\/)fixtures?\//.test(f));
+  if (from) {
+    if (!report) throw new Error(`--from proves one report: name it with --report (${fix.ids.join(', ')})`);
+    const l = later(from);
+    if (!TEST.test(test) || !holds(root, l, test, name)) throw new Error(`${test} holds no case named "${name}" at ${from}`);
+    inCopy(root, test, (run) => {
+      const before = run(`${sha}^`, l, [test]), was = saidOf(before.out, name);
+      if (was === 'green') throw new Error(`${test} passes "${name}" on the code before ${commit}: the case was never red`);
+      if (was !== 'red') throw new Error(`${test} fails on the code before ${commit}, and not at "${name}":\n${tail(before.out)}`);
+      const lack = before.out.split('\n').find((x) => LACKS.test(x));
+      if (lack) throw new Error(`${test} dies on what the code before ${commit} has not, so it shows no behaviour: ${lack.trim()}`);
+      const after = run(sha, l, [test]);
+      if (saidOf(after.out, name) !== 'green') throw new Error(`${test} does not pass "${name}" at ${commit}:\n${tail(after.out)}`);
+    });
+    return [{ report, at: fix.authored, test, case: name, red: day(), from: cameFrom(l) }];
+  }
+  const changed = changedBy(sha);
+  if (!changed.includes(test)) throw new Error(`${test} is no test this commit changed: ${changed.join(', ') || 'it changed none'}`);
+  if (!holds(root, sha, test, name)) throw new Error(`${test} holds no case named "${name}" at ${commit}`);
+  const l = reversed && later(reversed), theirs = l ? changedBy(l) : [];
+  if (l && !holds(root, l, test, own)) throw new Error(`${test} holds no case named "${own}" at ${reversed}: name its own case with --own`);
+  if (l && holds(root, l, test, name)) throw new Error(`${test} still holds "${name}" at ${reversed}: it is not reversed`);
+  inCopy(root, test, (run) => {
+    const before = run(`${sha}^`, sha, changed);
+    if (before.status === 0) throw new Error(`${test} passes on the code before ${commit}: the case was never red`);
+    if (saidOf(before.out, name) !== 'red') throw new Error(`${test} fails on the code before ${commit}, and not at "${name}":\n${tail(before.out)}`);
+    const after = run(sha, sha, []);
+    if (after.status !== 0) throw new Error(`${test} fails at ${commit} too:\n${tail(after.out)}`);
+    if (!l) return;
+    for (const [code, tests, files, which, want, where] of [[`${l}^`, sha, changed, name, 'green', 'before'], [l, sha, changed, name, 'red', 'at'], [`${l}^`, l, theirs, own, 'red', 'before'], [l, l, [], own, 'green', 'at']]) {
+      const r = run(code, tests, files), got = saidOf(r.out, which);
+      if (got !== want) throw new Error(`${reversed} does not reverse it: "${which}" is ${got || 'not reached'} ${where} ${reversed}, not ${want}:\n${tail(r.out)}`);
+    }
+  });
+  return ids.map((id) => ({ report: id, at: fix.authored, test, case: name, red: day(), ...(l && { reversed: { ...cameFrom(l), case: own } }) }));
 }
 function record(root, records) {
   fs.mkdirSync(path.join(root, RECORDS), { recursive: true });
@@ -100,7 +154,7 @@ const isMain = (() => { try { return fs.realpathSync(process.argv[1]) === fs.rea
 if (isMain) {
   const root = countRoot(ROOT), flag = (n) => { const i = process.argv.indexOf(n); return i < 0 ? '' : process.argv[i + 1] || ''; };
   if (process.argv.includes('--prove')) {
-    try { console.log(`red before, green after: ${record(root, prove(root, flag('--prove'), flag('--test'), flag('--case'))).join(', ')}`); } catch (e) { console.error(e.message); process.exit(1); }
+    try { console.log(`red before, green after: ${record(root, prove(root, flag('--prove'), { test: flag('--test'), name: flag('--case'), report: flag('--report'), from: flag('--from'), reversed: flag('--reversed'), own: flag('--own') })).join(', ')}`); } catch (e) { console.error(e.message); process.exit(1); }
   } else {
     const { items, why } = read(root);
     if (counting()) sayCount(items);

@@ -1,0 +1,7 @@
+{
+ "report": "fb38e7e9",
+ "at": 1797963741,
+ "test": "tools/component-contract/test-draw-target.mjs",
+ "case": "to-figma --screen --library takes the screen from the library named",
+ "red": "2026-12-24"
+}

@@ -1,0 +1,7 @@
+{
+ "report": "577bd909",
+ "at": 1797974718,
+ "test": "tools/component-contract/test-to-code.mjs",
+ "case": "the sheet writes no rule under the project",
+ "red": "2026-12-24"
+}

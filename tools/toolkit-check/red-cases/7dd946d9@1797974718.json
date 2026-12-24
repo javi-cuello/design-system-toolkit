@@ -1,0 +1,7 @@
+{
+ "report": "7dd946d9",
+ "at": 1797974718,
+ "test": "tools/component-contract/test-from-code.mjs",
+ "case": "a mapping of whole combinations reads an inner disabled as an axis does",
+ "red": "2026-12-24"
+}

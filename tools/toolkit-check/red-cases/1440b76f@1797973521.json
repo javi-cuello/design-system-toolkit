@@ -1,0 +1,7 @@
+{
+ "report": "1440b76f",
+ "at": 1797973521,
+ "test": "tools/toolkit-check/test-pre-push-names.mjs",
+ "case": "a file resting on Figma with no Figma-facts: trailer is not committed, by the trailer it lacks",
+ "red": "2026-12-24"
+}

@@ -1,0 +1,7 @@
+{
+ "report": "da899eaf",
+ "at": 1797969080,
+ "test": "tools/parity/test-adapt.mjs",
+ "case": "an INSIDE stroke in the layout whose width nothing records leaves an alignment unresolved",
+ "red": "2026-12-24"
+}

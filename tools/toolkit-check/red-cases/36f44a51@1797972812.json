@@ -1,0 +1,7 @@
+{
+ "report": "36f44a51",
+ "at": 1797972812,
+ "test": "tools/parity/test-adapt.mjs",
+ "case": "binding is read in the collection it names itself, whatever the layer records for that name",
+ "red": "2026-12-24"
+}

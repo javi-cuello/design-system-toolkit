@@ -89,3 +89,71 @@ test('a red run is found after its fix is squashed or picked under another date,
   put('test-tri.mjs', T('another case')); git('add', '-A'); git('commit', '-q', '--amend', '--no-edit');
   assert.ok(bad().includes('99999999'), 'a squash whose tests do not hold the case is not proven by it');
 });
+
+// one repository of its own for --from and --reversed: a fix of two reports whose own test cannot show the second
+{ const at = fs.mkdtempSync(path.join(os.tmpdir(), 'test-red-from-')), it = scratchRepo(at);
+  test.after(() => fs.rmSync(at, { recursive: true, force: true }));
+  const add = (message, files) => { for (const [f, t] of Object.entries(files)) it.put(f, t); it.git('add', '-A'); it.git('commit', '-qm', message); return it.git('rev-parse', 'HEAD'); };
+  const go = (...a) => { const r = spawnSync(process.execPath, [SCRIPT, '--root', at, ...a], { encoding: 'utf8' }); return { status: r.status, out: r.stdout + r.stderr }; };
+  const dir = path.join(at, 'tools/toolkit-check/red-cases'), kept = () => (fs.existsSync(dir) ? fs.readdirSync(dir).map((f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'))) : []);
+  const left = () => read(at).items.filter((i) => i.bad).map((i) => i.id.split('@')[0]).sort();
+  // cases that each say their own result, one failing never hiding the next
+  const each = (cases) => `import * as kit from './kit.mjs';\nlet bad = 0;\n${cases.map(([name, cond]) => `try { const good = ${cond}; if (!good) bad++; console.log((good ? 'ok ' : 'not ok ') + ${JSON.stringify(name)}); } catch (e) { bad++; console.log('not ok ' + ${JSON.stringify(name)} + ': ' + e.message); }`).join('\n')}\nprocess.exit(bad ? 1 : 0);\n`;
+  let two, later, before;
+  test('--from: a case a later commit wrote, red before the fix and passed at it, is that one report\'s record, naming its commit, though another case of that test fails there', () => {
+    it.git('init', '-q');
+    before = add('start', { 'kit.mjs': 'export const double = (n) => n + 1;\nexport const half = (n) => n;\nexport const same = (n) => n;\n' });
+    two = add('fix two\n\nReport: aaaaaaaa\nReport: bbbbbbbb', { 'kit.mjs': 'export const double = (n) => n * 2;\nexport const half = (n) => n / 2;\nexport const same = (n) => n;\nexport const third = (n) => n / 3;\n', 'test-kit.mjs': CASE('two doubled is four', 4).replace('double(2)', 'double(4) - 4') });
+    later = add('its cases', { 'test-own.mjs': each([['four halved is two', 'kit.half(4) === 2'], ['one is itself', 'kit.same(1) === 1'], ['nine by three', 'kit.third(9) === 3'], ['not yet true', 'kit.double(1) === 5']]) });
+    const r = go('--prove', two, '--report', 'bbbbbbbb', '--from', later, '--test', 'test-own.mjs', '--case', 'four halved is two');
+    // the third case dies on an export the old code has not, so the file as a whole is refused
+    assert.match(r.out, /has not, so it shows no behaviour: .*third is not a function/);
+    later = add('its cases, asked through what was there', { 'test-own.mjs': each([['four halved is two', 'kit.half(4) === 2'], ['one is itself', 'kit.same(1) === 1'], ['not yet true', 'kit.double(1) === 5']]) });
+    const good = go('--prove', two, '--report', 'bbbbbbbb', '--from', later, '--test', 'test-own.mjs', '--case', 'four halved is two');
+    assert.equal(good.status, 0, good.out);
+    assert.deepEqual(kept().map((k) => [k.report, k.test, k.case, k.from.commit, typeof k.from.at]), [['bbbbbbbb', 'test-own.mjs', 'four halved is two', later.slice(0, 10), 'number']]);
+    assert.deepEqual(left(), ['aaaaaaaa'], 'the other report of that commit is left to its own case');
+    it.put('test-own.mjs', each([['one is itself', 'true']]));
+    assert.deepEqual(left(), ['aaaaaaaa', 'bbbbbbbb'], 'and it falls when no test holds the case today');
+    it.git('checkout', '-q', '--', 'test-own.mjs');
+  });
+  test('--from refuses a commit that is not later, a report the fix does not settle or none named, a case green before, and one not passed at the fix', () => {
+    const was = kept().length, from = (c, report, name) => go('--prove', two, ...(report ? ['--report', report] : []), '--from', c, '--test', 'test-own.mjs', '--case', name);
+    it.git('checkout', '-q', '--detach', before);
+    it.put('test-own.mjs', each([['four halved is two', 'kit.half(4) === 2']])); it.git('add', 'test-own.mjs'); it.git('commit', '-qm', 'beside it');
+    const aside = it.git('rev-parse', 'HEAD');
+    it.git('checkout', '-q', '-');
+    for (const c of [before, two, aside]) assert.match(from(c, 'bbbbbbbb', 'four halved is two').out, /is not later than/);
+    assert.match(from(later, 'cccccccc', 'four halved is two').out, /does not settle cccccccc/);
+    assert.match(from(later, '', 'four halved is two').out, /name it with --report/);
+    assert.match(from(later, 'bbbbbbbb', 'one is itself').out, /the case was never red/);
+    assert.match(from(later, 'bbbbbbbb', 'not yet true').out, /does not pass "not yet true" at/);
+    assert.match(from(later, 'bbbbbbbb', 'no such').out, /holds no case named/);
+    const stops = add('one that stops first', { 'test-stops.mjs': `import { half } from './kit.mjs';\nif (half(8) !== 4) { console.error('stopped'); process.exit(1); }\nconsole.log('ok a later case');\n` });
+    assert.match(go('--prove', two, '--report', 'bbbbbbbb', '--from', stops, '--test', 'test-stops.mjs', '--case', 'a later case').out, /and not at "a later case"/);
+    assert.equal(kept().length, was, 'and none of them writes');
+  });
+  test('--reversed: a fix whose case a later commit turned round is held by that commit\'s own case, both sides of it run', () => {
+    const T = (name, want) => `import { rim } from './rim.mjs';\nif (rim() !== ${want}) { console.error('not ok ${name}'); process.exit(1); }\nconsole.log('ok ${name}');\n`, R = (n) => `export const rim = () => ${n};\n`;
+    add('a rim', { 'rim.mjs': R(0) });
+    const guess = add('guess\n\nReport: dddddddd', { 'rim.mjs': R(1), 'test-rim.mjs': T('a rim is one', 1) });
+    const idle = add('tidy', { 'test-rim.mjs': `${T('a rim is one', 1)}// tidied\n` });
+    const renamed = add('renamed', { 'test-rim.mjs': T('a rim is still one', 1) });
+    const turned = add('no guess', { 'rim.mjs': R(2), 'test-rim.mjs': T('a rim is two', 2) });
+    const after = add('after', { 'test-rim.mjs': T('a rim is two', 2) + '// after\n' });
+    const back = (c, own) => go('--prove', guess, '--test', 'test-rim.mjs', '--case', 'a rim is one', '--reversed', c, '--own', own);
+    assert.match(back(idle, 'a rim is one').out, /it is not reversed/);
+    assert.match(back(renamed, 'a rim is still one').out, /does not reverse it: "a rim is one" is green at/, 'a case only renamed is not reversed');
+    assert.match(back(after, 'a rim is two').out, /does not reverse it: "a rim is one" is red before/, 'a commit after the one that turned it is not that one');
+    assert.match(back(turned, '').out, /name its own case with --own/);
+    assert.match(back(guess, 'a rim is one').out, /is not later than/);
+    assert.ok(left().includes('dddddddd'));
+    const r = back(turned, 'a rim is two');
+    assert.equal(r.status, 0, r.out);
+    assert.deepEqual(kept().filter((k) => k.report === 'dddddddd').map((k) => [k.case, k.reversed.commit, k.reversed.case]), [['a rim is one', turned.slice(0, 10), 'a rim is two']]);
+    assert.ok(!left().includes('dddddddd'));
+    it.put('test-rim.mjs', T('a rim is one', 1));
+    assert.ok(left().includes('dddddddd'), 'and it falls with the case that turned it round');
+    it.git('checkout', '-q', '--', 'test-rim.mjs');
+  });
+}

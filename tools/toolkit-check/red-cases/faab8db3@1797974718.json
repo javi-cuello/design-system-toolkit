@@ -1,0 +1,7 @@
+{
+ "report": "faab8db3",
+ "at": 1797974718,
+ "test": "tools/component-contract/test-eval.mjs",
+ "case": "alone, narrower in code by that share of less than 1 px a text",
+ "red": "2026-12-24"
+}

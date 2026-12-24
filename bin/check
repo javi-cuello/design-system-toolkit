@@ -827,6 +827,7 @@ tools/component-contract/test-contract.mjs                       -
 tools/component-contract/test-contract-facts.mjs                 -
 tools/component-contract/test-count-same-output.mjs              -
 tools/component-contract/test-coverage.mjs                       chrome
+tools/component-contract/test-dated-fixes.mjs                    -
 tools/component-contract/test-draw-target.mjs                    -
 tools/component-contract/test-edge-store.mjs                     -
 tools/component-contract/test-eval.mjs                           chrome
@@ -1008,6 +1009,7 @@ tools/snapshot/test-guidance.cjs                                 -
 tools/snapshot/test-judged-homes.mjs                             tree,home:toolkit  # its stand-ins read through projects.cjs, which keeps state under ~/.toolkit
 tools/snapshot/test-main-root.cjs                                -
 tools/snapshot/test-mcp.mjs                                      -
+tools/snapshot/test-mcp-bridge.mjs                               -
 tools/snapshot/test-payload.mjs                                  -
 tools/snapshot/test-recipes.mjs                                  -
 tools/snapshot/test-router.mjs                                   -

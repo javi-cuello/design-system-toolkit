@@ -1,0 +1,7 @@
+{
+ "report": "ae1c4b66",
+ "at": 1797974718,
+ "test": "plugins/design-system-snapshot/tests/test-walk.mjs",
+ "case": "a variable only an unplaced variant of another library",
+ "red": "2026-12-24"
+}
