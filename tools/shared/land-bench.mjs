@@ -26,7 +26,7 @@ export async function landBench(tmp) {
   const trainCalled = (how) => { try { return fs.readFileSync(trainCalls, 'utf8').split('\n').filter((l) => l === (how || 'measure')).length; } catch { return 0; } };
   const calledTo = async (n, how) => { for (const t0 = Date.now(); trainCalled(how) < n && Date.now() - t0 < 5000;) await new Promise((res) => setTimeout(res, 50)); return trainCalled(how); };
   const events = () => { try { return fs.readFileSync(path.join(tmp, 'state', 'toolkit-events.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
-  const { land, queued, judgeInForTest } = await import('./land.mjs');
+  const { land, queued, judgeInForTest, readingsKept } = await import('./land.mjs');
 
   const remote = path.join(tmp, 'remote.git'), main = path.join(tmp, 'main'), count = path.join(tmp, 'runs');
   const git = (dir, ...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -52,5 +52,5 @@ export async function landBench(tmp) {
   const edit = (dir, file, text, msg) => { fs.writeFileSync(path.join(dir, file), text); git(dir, 'commit', '-qam', msg || `${file}: ${text.trim()}`); };
   const remoteHas = (file) => git(remote, 'show', `main:${file}`);
   const quiet = async (f) => { const log = console.log; const out = []; console.log = (l) => out.push(l); try { return { code: await f(), out: out.join('\n') }; } finally { console.log = log; } };
-  return { trainCalled, calledTo, events, land, queued, judgeInForTest, remote, main, count, git, READS, runs, wt, edit, remoteHas, quiet };
+  return { trainCalled, calledTo, events, land, queued, judgeInForTest, readingsKept, remote, main, count, git, READS, runs, wt, edit, remoteHas, quiet };
 }

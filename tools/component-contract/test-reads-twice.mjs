@@ -56,6 +56,10 @@ ok('a double reading that did not finish is an error, never an answer', bad().le
 const names = fs.readdirSync(path.join(repo, 'tools/contract-editor/sample/components'));
 assert.throws(() => record(repo, { chrome, read: () => { const r = answer(Object.fromEntries(names.map((c) => [c, 'not read'])))(); return { ...r, stdout: `${names.map((c) => `${c}: not read — ${c}: no design\n`).join('')}${r.stdout}` }; } }), /^Error: not measured: none of the \d+ components was read, nothing kept: not read: \S+: no design$/);
 ok('a reading in which every component broke is not measured, its cause said, never kept as every one bad', bad().length === 0, bad());
+{ const reader = path.join(repo, 'tools/component-contract/eval.mjs'), was = fs.readFileSync(reader, 'utf8'), keeps = () => fs.readdirSync(path.join(TMP, 'kept/reads-twice')).length, n = keeps(); let why = '';
+  fs.writeFileSync(reader, `${was}\n// one state`);
+  try { record(repo, { chrome, read: () => { fs.writeFileSync(reader, `${was}\n// another`); return answer()(); } }); } catch (e) { why = e.message; }
+  ok('a reader that changed while it read keeps no answer, for what it was or for what it is', /changed in .* while it was read, nothing kept/.test(why) && keeps() === n && unread(), why); fs.writeFileSync(reader, was); }
 ok('one not read keeps the cause the reading gave', saidBy('a: not read — a: no face\n  a: not read\nx self, read twice: 1 of 2 the same both times', ['a', 'b'])?.a === 'not read: a: no face');
 ok('a total that is not the components named is no answer', saidBy('x self, read twice: 2 of 2 the same both times', ['a', 'b', 'c']) === null && saidBy('x self, read twice: 1 of 2 the same both times', ['a', 'b']) === null);
 fs.rmSync(path.join(repo, 'tools/contract-editor/sample/components'), { recursive: true }); fs.mkdirSync(path.join(repo, 'tools/contract-editor/sample/components'));

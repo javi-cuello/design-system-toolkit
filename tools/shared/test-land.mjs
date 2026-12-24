@@ -8,12 +8,11 @@ import path from 'node:path';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { landBench } from './land-bench.mjs';
-import { readingsKept } from './land.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-land-')));
 process.env.TOOLKIT_LOCK_DIR = path.join(tmp, 'lock'); // set here, not in the bench: bin/check reads from a suite whose lock it takes
-const { trainCalled, events, land, queued, judgeInForTest, remote, main, count, git, READS, runs, wt, edit, remoteHas, quiet } = await landBench(tmp);
+const { trainCalled, events, land, queued, judgeInForTest, readingsKept, remote, main, count, git, READS, runs, wt, edit, remoteHas, quiet } = await landBench(tmp);
 
 // (PS2 re-review M2) a freeze past its budget is stopped with every process it started, the root unset and the reason said:
 // never "not frozen (exit null)" with a child of it still writing
@@ -69,12 +68,13 @@ const { trainCalled, events, land, queued, judgeInForTest, remote, main, count, 
 // the double readings a joined tree lacks are made before it is checked, by its own principles.mjs; one not made is said, and a tree without the flag is left alone
 { const F = path.join(tmp, 'readings'), f = path.join(F, 'tools/toolkit-check/principles.mjs'), asked = path.join(tmp, 'asked');
   fs.mkdirSync(path.dirname(f), { recursive: true });
-  const says = (code) => { fs.writeFileSync(f, code); fs.rmSync(asked, { force: true }); return quiet(async () => readingsKept(F)); }, made = () => fs.existsSync(asked) && fs.readFileSync(asked, 'utf8');
+  const says = (code, ms) => { fs.writeFileSync(f, code); fs.rmSync(asked, { force: true }); return quiet(() => readingsKept(F, ms)); }, made = () => fs.existsSync(asked) && fs.readFileSync(asked, 'utf8');
   const note = `import fs from 'node:fs'; if (process.argv.includes('--record')) fs.writeFileSync(${JSON.stringify(asked)}, process.cwd());`;
   assert.equal((await says(note)).out.trim(), ''); assert.equal(made(), F);
   assert.match((await says(`${note} console.log('B4 here: no browser'); process.exit(1);`)).out, /the double readings were not made: B4 here: no browser/);
   await says(`import fs from 'node:fs'; fs.writeFileSync(${JSON.stringify(asked)}, '');`); assert.equal(made(), false);
-  const land = fs.readFileSync(path.join(HERE, 'land.mjs'), 'utf8'); assert.ok(/readingsKept\(dir\);\n\s*judgedLine = judgeIn/.test(land) && /readingsKept\(t\.dir\);\n\s*const quick/.test(land), 'asked before the quick check and before the full one'); }
+  const kid = path.join(tmp, 'readings-kid'), over = await says(`import fs from 'node:fs'; import { spawn } from 'node:child_process'; if (process.argv.includes('--record')) { fs.writeFileSync(${JSON.stringify(kid)}, String(spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', detached: true }).pid)); setInterval(() => {}, 1000); }`, 3000);
+  assert.match(over.out, /not made: stopped after 3 s, with all they started/); assert.ok(!/^[^Z\s]/.test(spawnSync('ps', ['-o', 'state=', '-p', fs.readFileSync(kid, 'utf8')], { encoding: 'utf8' }).stdout.trim()), 'a reading in a group of its own is ended too'); }
 
 // (finding 3) a frozen folder that cannot be removed (EACCES stands for EBUSY/EPERM): said, the land still lands and its lock is released
 const locked = path.join(tmp, 'judged', `frozen-${process.pid}-a-locked`);
@@ -1014,6 +1014,16 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
     assert.equal(fs.readFileSync(path.join(main, 'pk', 'node_modules', 'from.txt'), 'utf8'), 'two', `main's packages follow its lockfile: ${r.out}`);
     assert.match(r.out, /pk: its packages were not its package-lock\.json's: installed in the main checkout \(npm ci\)/);
   } finally { process.env.PATH = was; } }
+
+// they are asked for before the quick check and again before the full one, never inside either: each asking notes how many of both had run
+{ const asked = path.join(tmp, 'asked-when'), R = wt('readings'), f = path.join(R, 'tools/toolkit-check/principles.mjs');
+  const lines = (g) => (fs.existsSync(g) ? fs.readFileSync(g, 'utf8').split('\n').filter(Boolean).length : 0), quick = () => lines(`${count}.quick`), q0 = quick(), n0 = runs();
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, `import fs from 'node:fs'; const lines = (g) => (fs.existsSync(g) ? fs.readFileSync(g, 'utf8').split('\\n').filter(Boolean).length : 0);\nif (process.argv.includes('--record')) fs.appendFileSync(${JSON.stringify(asked)}, lines(${JSON.stringify(`${count}.quick`)}) + ' ' + lines(${JSON.stringify(count)}) + '\\n');\n`);
+  git(R, 'add', '.'); git(R, 'commit', '-qm', 'readings');
+  const r = await quiet(() => land(R)); assert.equal(r.code, 0, r.out);
+  const when = fs.readFileSync(asked, 'utf8').trim().split('\n');
+  assert.ok(quick() > q0 && runs() > n0, r.out); assert.equal(when[0], `${q0} ${n0}`, 'before the quick check'); assert.equal(when.at(-1), `${quick()} ${n0}`, 'before the full one, the quick one done'); }
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('test-land: passed');

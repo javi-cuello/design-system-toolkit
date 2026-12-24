@@ -88,6 +88,7 @@ export function record(root, { read = twiceBy(root), at = new Date().toISOString
     // (none read at all is a reading that broke, not that many components that differ: not measured, its cause said)
     const whys = Object.values(said);
     if (whys.length && whys.every((w) => w.startsWith('not read'))) throw new Error(`not measured: none of the ${whys.length} components was read, nothing kept: ${whys[0]}`);
+    if (keptAt(root, chrome) !== file) throw new Error(`the reader or the sample changed in ${root} while it was read, nothing kept: read it again`);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(`${file}.${process.pid}`, JSON.stringify({ at, said })); fs.renameSync(`${file}.${process.pid}`, file);
     return said;

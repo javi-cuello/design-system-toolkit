@@ -36,7 +36,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFile, execFileSync } from 'node:child_process';
-import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { countRoot, readItems, tally, keyOf } from '../shared/count.mjs';
 import { answer } from '../shared/output.mjs';
@@ -45,7 +44,6 @@ import { lockDir } from '../shared/lock.mjs';
 import { pidAlive, link, mainOf } from '../shared/worktree.mjs';
 import { storePath } from '../claude-hooks/reports.mjs';
 import { notSlower, RECORD } from './step-times.mjs';
-const { runGroup } = createRequire(import.meta.url)('../shared/quiet-git.cjs');
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 export const LIST = 'standards/toolkit-standard.md';
@@ -115,17 +113,18 @@ async function keptOr(code, c, sha, make) {
   for (const f of fs.readdirSync(dir).filter((x) => x.startsWith(`${c.id}-`)).sort((a, b) => age(b) - age(a)).slice(KEEP)) fs.rmSync(path.join(dir, f), { force: true });
   return got;
 }
-const UNKEPT = /^not recorded here: /, RECORDING = 900000; // chosen (2026-12-24): a double reading of the sample takes minutes on a loaded machine
+const UNKEPT = /^not recorded here: /;
 /* The reading a counter found not kept, made by its own `--record` on the tree it counts: a land joins its branch with a main nobody
-   read it on, and was red for that alone (2026-12-24, twice). → what it said, where it failed. */
-const recorded = (code, c, root) => { const r = runGroup(process.execPath, [path.join(code, c.script), '--record', '--root', root], { encoding: 'utf8', timeout: +process.env.TOOLKIT_RECORDING_MS || RECORDING, maxBuffer: 1 << 26, env: { ...process.env, TOOLKIT_LOCK_DIR: lockDir() } }); return r.over ? 'it ran past its limit and was stopped, with all it started' : r.status === 0 ? '' : reasonOf(r.stderr || r.error?.message || `exit ${r.status}`); };
+   read it on, and was red for that alone (2026-12-24, twice). No limit here: it may wait for a measuring slot, and the land that asks
+   ends it (land.mjs readingsKept). → what it said, where it failed. */
+const recorded = (code, c, root) => new Promise((done) => execFile(process.execPath, [path.join(code, c.script), '--record', '--root', root], { encoding: 'utf8', maxBuffer: 1 << 26, env: { ...process.env, TOOLKIT_LOCK_DIR: lockDir() } }, (e, out, err) => done(e ? reasonOf(err || e.message) : '')));
 /* → { <id>: { n, of, items } | { why } }. `sha`: the commit `root` holds, whole and unchanged, where its answers may be kept.
-   `record`: a reading not kept is made first, which takes a measuring slot. */
-export async function counts(root, { code = root, list = listOf(code), sha = null, limit = LIMIT, only = null, record = false } = {}) {
+   `record`, a list: a reading not kept is made first, which takes a measuring slot, and one that could not be is told in it. */
+export async function counts(root, { code = root, list = listOf(code), sha = null, limit = LIMIT, only = null, record = null } = {}) {
   const all = countersOf(list), got = {}, queue = all.filter((c) => !only || only.includes(c.id)), ask = async (c, ms) => { got[c.id] = await keptOr(code, c, sha, () => run(code, c, root, ms)); };
   await Promise.all(Array.from({ length: AT_ONCE }, async () => { for (let c; (c = queue.shift());) await ask(c, limit); }));
   for (const c of all) if (got[c.id]?.late) await ask(c, limit * ALONE);
-  if (record) for (const c of all) if (UNKEPT.test(got[c.id]?.why || '')) { const failed = recorded(code, c, root); if (failed) got[c.id] = { why: `its reading was not kept, and making it failed: ${failed}` }; else await ask(c, limit * ALONE); }
+  if (record) for (const c of all) if (UNKEPT.test(got[c.id]?.why || '')) { const failed = await recorded(code, c, root); if (failed) record.push(`${c.id}: making it failed: ${failed}`); if (failed) got[c.id] = { why: `its reading was not kept, and making it failed: ${failed}` }; else await ask(c, limit * ALONE); }
   return Object.fromEntries(all.map((c) => [c.id, got[c.id] || { unasked: true }]));
 }
 
@@ -258,7 +257,7 @@ const LESS = /counts less \((20\d\d-\d\d-\d\d), ([A-J]\d+)\): (\S.*)/g;
    them reads beside its own code, written `join(HERE, '<list>.json')`, `join(ROOT, …)` or `new URL('<list>.json', import.meta.url)`.
    A list read from the tree it counts is worse()'s, item by item. */
 const LISTS = /\bjoin\((HERE|ROOT), '([\w./-]+\.json)'\)|\bnew URL\('([\w./-]+\.json)', import\.meta\.url\)/g;
-async function letGo(root, base, then, after, { from = 'origin/main', tell = () => {}, record = false }) {
+async function letGo(root, base, then, after, { from = 'origin/main', tell = () => {}, record = null }) {
   const read = (dir, f) => { try { return fs.readFileSync(path.join(dir, f), 'utf8'); } catch { return null; } };
   const moved = new Map(), differs = (script) => { // (a file only this tree's counter imports: the one that names it changed too)
     if (!moved.has(script)) moved.set(script, importClosure([path.join(base.dir, script)]).map((f) => path.relative(base.dir, f)).flatMap((f) => [f, ...[...(read(base.dir, f) || '').matchAll(LISTS)].map((m) => path.join(m[1] === 'ROOT' ? '' : path.dirname(f), m[2] || m[3]))]).some((f) => read(base.dir, f) !== read(root, base.now(f))));
@@ -288,7 +287,7 @@ async function letGo(root, base, then, after, { from = 'origin/main', tell = () 
    not here. `bad`: every part of that list this one lost, and every item worse. A stage's exit gives `at` and its name,
    `from`: only the parts with a number are its, and one its start's list lacks is compared all the same where this
    tree's counter gives that tree a number; with none, it is new. */
-export async function against(root, { at = null, from, list, after, tell, record = false }) {
+export async function against(root, { at = null, from, list, after, tell, record = null }) {
   const base = baseTree(root, at);
   if (!base) return null;
   const has = (file, text) => { const f = path.join(root, file); return fs.existsSync(f) && (!text || fs.readFileSync(f, 'utf8').includes(text)); };
@@ -321,8 +320,9 @@ if (isMain) {
   if (process.argv.includes('--record')) {
     // (whether a counter has a reading to keep is its own script's to say, by the flag that makes it)
     const kept = list.map((p) => ({ ...p, parts: p.parts.filter((x) => x.id && fs.existsSync(path.join(root, x.script)) && fs.readFileSync(path.join(root, x.script), 'utf8').includes("'--record'")) })).filter((p) => p.parts.length);
-    const now = await counts(root, { list: kept, record: true }), base = await against(root, { list: kept, after: now, tell: () => {}, record: true });
-    const none = [['here', now], ['at its base', base?.before || {}]].flatMap(([where, got]) => Object.entries(got).filter(([, c]) => c.why).map(([id, c]) => `${id} ${where}: ${c.why}`));
+    const none = [], now = await counts(root, { list: kept, record: none }), base = await against(root, { list: kept, after: now, tell: () => {}, record: none });
+    if (!base) none.push('its base was not read: no origin/main here; git fetch origin main');
+    for (const [where, got] of [['here', now], ['at its base', base?.before || {}]]) for (const [id, c] of Object.entries(got)) if (c.why && !none.some((l) => l.startsWith(`${id}:`))) none.push(`${id} ${where}: ${c.why}`);
     console.log(none.join('\n') || `${countersOf(kept).map((c) => c.id).join(', ') || 'no counter'}: read, here and at its base`);
     process.exit(none.length ? 1 : 0);
   }

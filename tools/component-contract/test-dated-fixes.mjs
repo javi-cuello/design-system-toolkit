@@ -76,11 +76,16 @@ test('report 0fa32fd8: the fact that no CSS states Figma\'s rounding without mea
 test('report 002818f4: a commit that moves only the facts of a component page of the knowledge base is among what the reading gate reads', async () => {
   const { GATE, readsAt } = await import('./reading-gate.mjs');
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'dated-fixes-')), page = 'knowledge/ui/components/box.md';
-  const put = (f, text) => { fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true }); fs.writeFileSync(path.join(repo, f), text); };
   const git = (...a) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...a], { stdio: 'pipe' });
-  const commit = (attr) => { put(page, `# Box\n\n\`\`\`kb-facts\n${JSON.stringify({ kind: 'box', parts: [{ part: 'root', element: 'button', role: null, name: [attr], aria: [], pseudo: [], keys: [] }], sources: [] })}\n\`\`\`\n`); git('add', '.'); git('commit', '-qm', attr); };
+  const facts = (attr) => JSON.stringify({ kind: 'box', parts: [{ part: 'root', element: 'button', role: null, name: [attr], aria: [], pseudo: [], keys: [] }], sources: [] });
+  const commit = (attr) => {
+    for (const f of [page, ...[...GATE.entries, ...GATE.also].map((x) => path.posix.join('tools/component-contract', x))]) {
+      fs.mkdirSync(path.join(repo, path.dirname(f)), { recursive: true });
+      fs.writeFileSync(path.join(repo, f), f === page ? `# Box\n\n\`\`\`kb-facts\n${facts(attr)}\n\`\`\`\n` : '');
+    }
+    git('add', '.'); git('commit', '-qm', attr);
+  };
   try {
-    for (const f of [...GATE.entries, ...GATE.also]) put(path.posix.join('tools/component-contract', f), '');
     git('init', '-q'); commit('content'); commit('aria-label');
     assert.ok(readsAt(repo, ['HEAD~1', 'HEAD']).includes(page));
   } finally { fs.rmSync(repo, { recursive: true, force: true }); }
