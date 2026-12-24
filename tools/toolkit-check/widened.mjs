@@ -13,6 +13,9 @@
  * A waiver: an entry with a `reason`, or in a list named waivers, exceptions, allowed or exempt, in a JSON file that is
  * no fixture or sample; one in a list named `not` says what a thing is and waives nothing. It needs a date and a reason,
  * and what it covers may not grow after its date.
+ * A waiver is named by its list and reason, so one that gains the date it lacked is the same one, mended; the date tells apart
+ * two of one list and reason.
+ * counts less (2026-12-24, E3): a waiver is no longer named by its date, so each undated one the older count names is still counted here, under a name without it
  * Not opened: a number with no name, an object of numbers over several lines, a number in a data file, shell and Python.
  */
 import crypto from 'node:crypto';
@@ -130,11 +133,12 @@ export function read(root) {
       let was; try { was = waiversOf(r.text); } catch { continue; } // (a revision that never parsed holds no waiver)
       for (const w of was) { if (!first.has(w.key)) first.set(w.key, new Map()); for (const c of w.covers) if (!first.get(w.key).has(c)) first.get(w.key).set(c, r.day); }
     }
+    const named = (w) => JSON.stringify([w.list, w.reason || w.covers]), shared = now.map(named).filter((n, i, all) => all.indexOf(n) !== i);
     for (const w of now) {
       const seen = first.get(w.key), began = seen && [...seen.values()].sort()[0];
       const grew = seen ? w.covers.filter((c) => (seen.get(c) || today) > began && (seen.get(c) || today) > w.date) : [];
       const name = w.reason || w.covers.join(' '), lack = !w.reason ? 'no reason' : !w.date ? 'no date' : grew.length ? `covers ${grew.length} more since its date, ${grew[0]} the first` : '';
-      push({ file, what: `${w.list} ${w.date} ${name.slice(0, 60)} #${crypto.createHash('sha256').update(w.key).digest('hex').slice(0, 6)}`, text: JSON.stringify(name).slice(1, -1) }, lack);
+      push({ file, what: `${w.list} ${shared.includes(named(w)) ? `${w.date} ` : ''}${name.slice(0, 60)} #${crypto.createHash('sha256').update(named(w)).digest('hex').slice(0, 6)}`, text: JSON.stringify(name).slice(1, -1) }, lack);
     }
   }
   if (!bounds || !log.length) throw new Error(`no named number was read under ${root}`);

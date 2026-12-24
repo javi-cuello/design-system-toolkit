@@ -23,6 +23,7 @@
  * The count reads the record and that a test still holds the case; it reruns nothing, so a record written by hand passes
  * it, and so does a case since weakened under its name. A fix that names no report is not seen. A fix of prose alone has
  * no code to test, and one of several commits is proven at those that touch a test.
+ * counts less (2026-12-24, E2): a fix whose case a later commit turned round is held by that commit's own case, which the older count cannot read
  */
 import fs from 'node:fs';
 import os from 'node:os';

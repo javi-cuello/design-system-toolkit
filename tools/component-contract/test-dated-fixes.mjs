@@ -5,12 +5,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import { brokenMain } from './fixtures/figma-stand-ins.mjs';
+import { inputOf } from './fixtures/page-stand-ins.mjs';
 
 const require = createRequire(import.meta.url), fromCode = () => import('./from-code.mjs');
 
 test('report d1e14a60: a readonly box saying aria-haspopup false or empty opens nothing, so it reads read-only', async () => {
   const { flagsInside } = await fromCode();
-  const read = (attrs) => flagsInside({ tagName: 'DIV' }, [{ tagName: 'INPUT', type: 'text', required: false, readOnly: false, hasAttribute: (f) => f in attrs, getAttribute: (f) => attrs[f] ?? null }], ['required', 'readonly']).join();
+  const read = (attrs) => flagsInside({ tagName: 'DIV' }, [inputOf(attrs)], ['required', 'readonly']).join();
   assert.deepEqual(['false', '', 'dialog'].map((v) => read({ readonly: '', 'aria-haspopup': v })), ['readonly', 'readonly', '']);
 });
 test('report 951033fd: a held instance read again after a variant opened it by its component alone has its kind restated by no variant', async () => {
@@ -53,7 +55,7 @@ test('report 6ac98463: a mitre limit, a top border\'s weight or a padding a swap
 });
 test('report fa624f30: a placed component whose own spec derive cannot read is a gap naming it, never passed for one not held', () => {
   const { derive, mainsFrom } = require('./derive.cjs');
-  const broken = { name: 'Broken', id: '9:90', key: 'kb', props: {}, variants: [{ name: 'Broken', type: 'COMPONENT', get children() { throw new Error('its tree is cut short'); } }] };
+  const broken = brokenMain();
   const host = { name: 'Host', id: '9:91', props: {}, variants: [{ name: 'Host', type: 'COMPONENT', layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'HUG/HUG', children: [{ name: 'Part', type: 'INSTANCE', instanceOf: 'Broken', w: 8, h: 8, sizing: 'FIXED/FIXED' }] }] };
   const gaps = ((derive(host, ['Broken'], { mains: mainsFrom({ Broken: broken }) }).unstated || {}).gaps || []).map((g) => `${g.at}: ${g.why}`);
   assert.ok(gaps.some((g) => /\(Broken\): .*its tree is cut short/.test(g)), JSON.stringify(gaps));

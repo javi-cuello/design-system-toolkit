@@ -73,6 +73,12 @@ test('a waiver needs a date and a reason, in a field or in its words', () => {
   assert.deepEqual(waiversOf(JSON.stringify({ checks: [{ why: 'x' }], gate: { reason: 'x' } })), [], 'a why elsewhere is no waiver');
   assert.deepEqual(waiversOf(JSON.stringify({ not: [{ reason: 'reads a file, no converter', paths: ['a'] }], own: [{ reason: 'r', paths: ['b'] }] })).map((w) => w.list), ['own'], 'what a thing is, said with a reason, waives nothing');
 });
+test('a waiver given the date it lacked keeps its name, and two of one list and reason are told apart by theirs', () => {
+  const names = (...ws) => read(repo(at('2026-01-01', base), { day: '2026-01-02', files: { 'w.json': { waivers: ws.flatMap((w) => w.waivers) } } })).items.filter((i) => i.file === 'w.json').map((i) => i.what);
+  assert.deepEqual(names(W({ date: undefined })), names(W()));
+  const two = names(W(), W({ date: '2026-01-03', cells: ['b'] }));
+  assert.equal(new Set(two).size, 2, two.join());
+});
 test('what a waiver covers may shrink, and may not grow after its date', () => {
   assert.deepEqual(waived(['2026-01-02', W({ cells: ['a', 'b'] })], ['2026-02-02', W()]), [0]);
   assert.deepEqual(waived(['2026-01-02', W()], ['2026-02-02', W({ cells: ['a', 'b'] })]), [1]);

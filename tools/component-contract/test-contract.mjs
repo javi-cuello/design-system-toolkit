@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { isDeepStrictEqual } from 'node:util';
 import { ok, passed } from './fixtures/cases.mjs';
+import { brokenMain } from './fixtures/figma-stand-ins.mjs';
 
 const require = createRequire(import.meta.url);
 const { alignFromFigma: alignFromFigmaOf } = await import('./rules.mjs');
@@ -737,7 +738,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
 }
 {
   // a held component whose own spec cannot be read is said on whoever places it, never passed for one not held
-  const broken = { name: 'Broken', id: '9:90', key: 'kb', props: {}, variants: [{ name: 'Broken', type: 'COMPONENT', get children() { throw new Error('its tree is cut short'); } }] };
+  const broken = brokenMain();
   const host = (of) => ({ name: 'Host', id: '9:91', props: {}, variants: [{ name: 'Host', type: 'COMPONENT', layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'HUG/HUG', children: [{ name: 'Part', type: 'INSTANCE', instanceOf: of, w: 8, h: 8, sizing: 'FIXED/FIXED' }] }] });
   const said = (of) => ((derive(host(of), ['Broken'], { mains: mainsFrom({ Broken: broken }) }).unstated || {}).gaps || []).filter((g) => g.kind === 'main-unread');
   const [held, stranger] = [said('Broken'), said('Stranger')];

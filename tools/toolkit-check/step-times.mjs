@@ -18,6 +18,7 @@
  * milliseconds; and `spread`, the share a step's own kept runs differed by under different loads, which takes the margin's
  * place where it is the wider: a few runs at one load differ by little, and say nothing of a busier machine. A step run once per project is one step, under its function's name alone, its longest run read.
  * counts less (2026-12-24, H3): the copy before it looks for kept times in the git folder of the clone it is run from, which has none, and counts all 374 steps bad; given this machine's own it counts 7, as this one does
+ * counts less (2026-12-24, H3): a file it imports, count.mjs, changed, and the copy before it again reads a clone with no kept times, so finds every step bad
  * What it does not open: how loaded the machine was at the run it judges, and the land's own re-runs.
  * A step the record lacks and a recorded one that is gone are each counted bad. A recorded step with no kept time yet
  * (new on this branch, its time written in the record from its author's own run) is named on stderr, which every check

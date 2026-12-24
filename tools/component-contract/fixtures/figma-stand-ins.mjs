@@ -26,3 +26,5 @@ export const watchTimers = () => {
   globalThis.clearTimeout = (t) => { uncleared.delete(t); realClear(t); };
   return { real, realClear, uncleared, running: () => [...uncleared.keys()].filter((t) => !fired.has(t)).length, restore: () => { globalThis.setTimeout = real; globalThis.clearTimeout = realClear; } };
 };
+// a stored component whose own tree cannot be read
+export const brokenMain = () => ({ name: 'Broken', id: '9:90', key: 'kb', props: {}, variants: [{ name: 'Broken', type: 'COMPONENT', get children() { throw new Error('its tree is cut short'); } }] });
