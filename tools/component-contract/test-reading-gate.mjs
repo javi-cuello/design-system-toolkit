@@ -516,6 +516,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   if (process.env.DELAY_MS) await new Promise((r) => setTimeout(r, Number(process.env.DELAY_MS)));
   // (STARTS: each reading started, one line, the side by the folder it reads from)
   if (process.env.STARTS) fs.appendFileSync(process.env.STARTS, \`\${process.env.TOOLKIT_PROJECTS_ROOT}\\n\`);
+  // (SLOW_ONCE: the first reading started alone hangs, as one under load; the file says it did)
+  if (process.env.SLOW_ONCE && !fs.existsSync(process.env.SLOW_ONCE)) { fs.writeFileSync(process.env.SLOW_ONCE, ''); await new Promise(() => setInterval(() => {}, 1000)); }
   if (process.env.SLOW && (!process.env.SLOW_ONLY || process.argv.includes(process.env.SLOW_ONLY))) { process.on('SIGTERM', () => {}); (await import('node:child_process')).spawn(process.execPath, ['-e', \`setTimeout(() => require('fs').writeFileSync(\${JSON.stringify(process.env.SLOW)}, 'late'), 3000)\`], { stdio: 'ignore' }); await new Promise(() => setInterval(() => {}, 1000)); }
   const a = process.argv.slice(2), leg = a.includes('--self') ? 'self' : a.includes('--browser') ? 'browser' : 'second', where = req('../snapshot/projects.cjs').layout(null, a[a.indexOf('--project') + 1]);
   // (a store its contracts are not what its specs derive now is refused, as eval.mjs refuses it: its own staleContracts)
@@ -583,6 +585,16 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   fs.appendFileSync(path.join(repo, 'tools', 'component-contract', 'README.md'), '\nA line.\n'); git('commit', '-qam', 'docs');
   const unrelated = gate();
   ok('an unrelated land: the self legs\' code is its base\'s, so nothing is read and it passes', unrelated.status === 0 && /the self legs' code is its base's/.test(unrelated.stdout) && !fs.existsSync(cache), said(unrelated));
+  { // (report 851858ef: a reading stopped under load refused a land after 29 min, no code at fault)
+    const at = git('rev-parse', 'HEAD').stdout.trim(), startsAt = path.join(R, 'starts-again'), sidesRead = () => fs.readFileSync(startsAt, 'utf8').trim().split('\n').map((l) => path.basename(l)).join(' ');
+    fs.appendFileSync(evalFile, '\n// read again\n'); git('commit', '-qam', 'the reader touched');
+    const again = gate({ TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-again'), STARTS: startsAt, SLOW_ONCE: path.join(R, 'slow-once'), TOOLKIT_READING_GATE_TIMEOUT_S: '12', TOOLKIT_READING_GATE_GRACE_MS: '300' });
+    ok('a reading stopped for its time is read again once, alone, and its project judged', again.status === 0 && /its self reading took over 12 s and was stopped.*: read again, once, alone/.test(again.stdout) && !/^skip: /m.test(again.stdout) && sidesRead() === 'base base base head head', `${sidesRead()}\n${said(again)}`);
+    fs.rmSync(startsAt);
+    const noRoom = gate({ TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-no-room'), STARTS: startsAt, SLOW: path.join(R, 'late-no-room'), TOOLKIT_READING_GATE_TIMEOUT_S: '2', TOOLKIT_READING_GATE_GRACE_MS: '300', TOOLKIT_STEP_STARTED: String(Date.now() / 1000), TOOLKIT_CHECK_STEP_CEILING_MS: '2000' });
+    ok('a reading stopped with none of its step left is not started again, said', noRoom.status === 77 && /^skip: .*was stopped; not read again: none of the step.s time is left$/m.test(noRoom.stdout) && sidesRead() === 'base', `${sidesRead()}\n${said(noRoom)}`);
+    git('reset', '-q', '--hard', at);
+  }
   { // (report 65cce3bd: the project edited between the copy the key was hashed from and the copy the base read; the
     // stand-in Chrome, asked its version between the two, makes the edit)
     const at = git('rev-parse', 'HEAD').stdout.trim(), doc = path.join(home, 'design-system-context.md'), was = fs.readFileSync(doc, 'utf8'), kept = { TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-edited') };
@@ -1001,7 +1013,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   // this change's, read after its project's base had already been stopped. A project with one side stopped is a skip
   // whatever the other reads, so the other is not started; the base, read first, is the one a land most often reads cold)
   const sides = fs.readFileSync(starts, 'utf8').trim().split('\n');
-  ok('…its project\'s other side is never read: the base, read first and stopped, is the only reading started', sides.length === 1 && /\/base$/.test(sides[0]) && new RegExp(`^skip: ${aliasOf('p')}: the base .*: its self reading took over 1 s and was stopped`, 'm').test(slow.stdout), `${sides.join(', ')}\n${said(slow)}`);
+  ok('…its project\'s other side is never read: the base, read first and stopped, is the only reading started, twice (read again once)', sides.length === 2 && sides.every((s) => /\/base$/.test(s)) && new RegExp(`^skip: ${aliasOf('p')}: the base .*: its self reading took over 1 s and was stopped`, 'm').test(slow.stdout), `${sides.join(', ')}\n${said(slow)}`);
 
   // (S0 F6: the browser leg, read through Chrome, held as the self and second legs are, but only where its own code moved
   // (BROWSER_READER: from-code.mjs's closure, not eval.mjs). The reader back to reading each as accepted, a project that

@@ -356,7 +356,7 @@ const run = (args, { env, timeout }) => new Promise((done) => {
    fault, a file busy; a program it would not start ends on the code (spawn EAGAIN). A folder where a file should be, or
    one closed to its reader (EISDIR, EACCES, ELOOP), is the project's own. */
 export const unopened = (said) => /\b(EMFILE|ENFILE|EIO|EAGAIN|EBUSY|ENOMEM|ENOSPC|ETIMEDOUT)\b/.test(String(said || ''));
-export async function readSide(tools, root, label, components, { work, legs = LEGS, held = [], own = null, t0 = Date.now() }) {
+export async function readSide(tools, root, label, components, { work, legs = LEGS, held = [], own = null, t0 = Date.now(), until = Infinity }) {
   // (`components`: one list for every leg, or { leg: [component] }, each leg read with its own; `own`: { leg: [component] },
   // a leg's accepted ones where it reads others too, runOf)
   const compsOf = (leg) => (Array.isArray(components) ? components : components[leg] || []);
@@ -364,7 +364,8 @@ export async function readSide(tools, root, label, components, { work, legs = LE
   const evalFile = path.join(tools, 'component-contract', 'eval.mjs');
   const env = { ...process.env, TOOLKIT_PROJECTS_ROOT: root, TOOLKIT_LOCK_DIR: lockDir() }; // not-shared: the same lock and read cache as the working tree's, named for a base taken out of git, never moved
   // (t0: when the side's budget began; the head's re-derive before it has its own, REDERIVE_TIMEOUT)
-  const left = () => Math.max(1, TIMEOUT() * 1000 - (Date.now() - t0));
+  // (until: when a reading taken again ends whatever its budget, the step's own time)
+  const budget = Math.max(1, Math.min(TIMEOUT() * 1000, until - t0)), left = () => Math.max(1, budget - (Date.now() - t0)), over = (what) => ({ error: `${what} took over ${Math.ceil(budget / 1000)} s and was stopped`, slow: true });
   const times = {}, refusals = {};
   // (a side whose eval.mjs is from before --outcomes is read without it: its refusals are unknown (null), so none is stale)
   const records = fs.readFileSync(evalFile, 'utf8').includes("'--outcomes'");
@@ -374,7 +375,7 @@ export async function readSide(tools, root, label, components, { work, legs = LE
     const outcomes = path.join(work, `outcomes-${leg}-${process.hrtime.bigint()}.json`);
     const r = await run([evalFile, '--project', label, `--${leg}`, '--jobs', String(JOBS()), ...(records ? ['--outcomes', outcomes] : []), ...compsOf(leg)], { env, timeout: left() });
     times[leg] = (Date.now() - tl) / 1000;
-    if (r.over) return { error: `its ${leg} reading took over ${TIMEOUT()} s and was stopped`, slow: true };
+    if (r.over) return over(`its ${leg} reading`);
     // (1: a component not read, a finding its count says; 2 or more: the run broke. 2 is eval's own refusal of what the
     // project gives it, as a contract its derive no longer makes: `broke`, the project's own at the base; a signal or
     // another code is the machine's, a skip, and so is a file the system had no room or time to open, wherever eval read
@@ -388,6 +389,7 @@ export async function readSide(tools, root, label, components, { work, legs = LE
   const runner = path.join(work, 'measure.mjs'), out = path.join(work, `counts-${process.hrtime.bigint()}.json`);
   if (!fs.existsSync(runner)) fs.writeFileSync(runner, RUNNER); // not-shared: the gate's own temp folder
   const r = await run([runner, evalFile, label, all.join(','), legs.join(','), out, held.filter((h) => all.includes(h)).join(','), JSON.stringify(Object.fromEntries(legs.map((leg) => [leg, own ? own[leg] || [] : compsOf(leg)])))], { env, timeout: left() });
+  if (r.over) return over('its measure');
   try {
     const o = JSON.parse(fs.readFileSync(out, 'utf8'));
     // (a component not read, and why, kept beside the refusals as kind NOT_READ: never unmoved)
@@ -563,7 +565,7 @@ const underRoot = (root, f) => {
 /* One project judged: copied twice into the run's temp folder (trial.cjs copy), the base's counts from the cache or its own read,
    this change's read, and the falls. Its lines, kept to be said together: { lines, judged, failed, skipped } (skipped:
    it, or one of its components, could not be judged, so the gate is a skip at best). */
-async function judgeProject({ root, label, name, acc, excused, browserMoved, held = [], causes = new Map(), unread: layoutError }, { base, baseCode, headCode, baseTools, work, limit, heldExcused = new Map() }) {
+async function judgeProject({ root, label, name, acc, excused, browserMoved, held = [], causes = new Map(), unread: layoutError }, { base, baseCode, headCode, baseTools, work, limit, heldExcused = new Map(), until = Infinity }) {
   // (its layout does not read under this change: the project's own data where its base cannot read it either, whatever
   // words each gives (a change that rewords projects.cjs's errors is no red on it), a skip that never refuses the land, the
   // rest still judged; this change's where the base reads it, or where the base's read itself broke: its tooling, never
@@ -622,11 +624,11 @@ async function judgeProject({ root, label, name, acc, excused, browserMoved, hel
         if (n) { lost = true; return { error: n.replace(/^skip: [^:]+: /, '') }; }
         // (kept by the copy it reads, made after the one hashed above: the project may have been edited between)
         readKeys = keysOf(baseCode, baseRoot);
-        return limit(() => side(async () => { const run = runOf(acc, baseRead); return readSide(await baseTools(), baseRoot, label, run.components, { work, legs: run.legs, own: run.own, held }); }));
+        return limit(() => side(async () => { const run = runOf(acc, baseRead); return readSide(await baseTools(), baseRoot, label, run.components, { work, legs: run.legs, own: run.own, held, until }); }));
       })(),
       // (the re-derive and the reading one task in one slot, each under its own limit: REDERIVE_TIMEOUT, then TIMEOUT)
       limit(() => side(async () => {
-        const d = await rederiveCopy(headRoot, label, base);
+        const td = Date.now(), d = await rederiveCopy(headRoot, label, base, { timeout: () => Math.min(REDERIVE_TIMEOUT() * 1000 - (Date.now() - td), until - Date.now()) });
         if (d.error) return { error: `its copy could not be re-derived as the land will: ${d.error}`, slow: d.slow };
         if (d.folders.length) { const hs = new Set(held), n = d.folders.filter((f) => hs.has(f)).length; lines.push(`${name}: re-derived on its copy, as the land will: ${[...d.folders.filter((f) => !hs.has(f)), ...(n ? [`${n} held-out`] : [])].join(', ')}`); }
         // (this change's counts kept where the next land's base looks them up: its reader code, the project as this land
@@ -636,7 +638,7 @@ async function judgeProject({ root, label, name, acc, excused, browserMoved, hel
         const hk = keysOf(headCode, headRoot), kept = keptOf(hk);
         headRead = toRead(kept);
         if (!headRead.length) return mergeLegs(Object.values(kept));
-        const run = runOf(acc, headRead), r = await readSide(path.join(TOOLKIT, 'tools'), headRoot, label, run.components, { work, legs: run.legs, own: run.own, held });
+        const run = runOf(acc, headRead), r = await readSide(path.join(TOOLKIT, 'tools'), headRoot, label, run.components, { work, legs: run.legs, own: run.own, held, until });
         if (!r.counts) return r;
         // (whole legs only, as the base's)
         keepLegs(hk, r, acc, headRead);
@@ -648,13 +650,13 @@ async function judgeProject({ root, label, name, acc, excused, browserMoved, hel
     // as a project step red on main too is (project-red.mjs). The project's own check keeps it in front of its session.
     // 2026-12-11: one project's stale contract refused every land that moved the browser read)
     if (b && b.error && b.broke) return { lines: [...lines, `warn: ${name}: the base (${base.slice(0, 9)}) cannot read it, the project's own and the same on main, not this change's: ${b.error.replace(/\.$/, '')}: fix it in the project, from its own session (a stale contract: node tools/component-contract/write.cjs), then its readings are judged again`], baseBroke: true };
-    if (b && b.error && !b.unread) return { lines: [...lines, `skip: ${name}: the base (${base.slice(0, 9)}): ${b.error}`], skipped: true, browserSkip: acc.legs.includes('browser') };
+    if (b && b.error && !b.unread) return { lines: [...lines, `skip: ${name}: the base (${base.slice(0, 9)}): ${b.error}`], skipped: true, slow: b.slow, browserSkip: acc.legs.includes('browser') };
     if (b && b.counts) { keepLegs(readKeys, b, acc, baseRead); baseSide = mergeLegs([...Object.values(baseKept), ...baseRead.map((leg) => legOfSide(b, acc, leg))]); }
     const was = baseSide && baseSide.counts;
     // (where the time went, each side's legs: what a slow land is read from)
     const spent = (side, r) => (r && r.times ? [`${side} ${Object.entries(r.times).map(([l, s]) => `${l} ${s.toFixed(1)}s`).join(', ')}`] : []);
     // (one stopped for its time is not judged, said; one that broke is this change's to answer)
-    if (now.error && now.slow) return { lines: [...lines, `skip: ${name}: this change's reading: ${now.error}`], skipped: true, browserSkip: acc.legs.includes('browser') };
+    if (now.error && now.slow) return { lines: [...lines, `skip: ${name}: this change's reading: ${now.error}`], skipped: true, slow: true, browserSkip: acc.legs.includes('browser') };
     if (now.error) return { lines: [...lines, `${name}: this change's reading failed: ${now.error}`], failed: true };
     // (an accepted component the base gave no count is not judged, each named: a fall nothing can see)
     // (one neither side counts, refused the same way or by neither, is unmoved, said as stale; any other gap is judged as any gap)
@@ -1298,8 +1300,8 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
     })).get(root);
     outside = judgeOutside({ repo, base, work, excusedOf, heldExcused: held.named, baseTools }).catch((e) => ({ lines: [`skip: outside: not judged (${sentence(e.message)})`], failed: false, skipped: 1, judged: 0 }));
     const limit = limiter(PARALLEL());
-    await Promise.all(tasks.map(async (task) => {
-      const r = await judgeProject(task, { base, baseCode, headCode: head, baseTools, work, limit, heldExcused: held.named });
+    const judge = (task, until) => judgeProject(task, { base, baseCode, headCode: head, baseTools, work, limit, heldExcused: held.named, until });
+    const settle = (task, r) => {
       for (const l of r.lines) say(l);
       if (r.judged) judged++;
       if (r.judged && !r.failed && !r.skipped) moved.push(task.name);
@@ -1310,8 +1312,18 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
       if (r.browserSkip && task.browserMoved) browserUnjudged.push(task.name);
       if (!r.judged) skippedProjects++;
       unjudgedComponents += r.unjudgedComponents || 0;
-    }));
+    };
+    const slow = [];
+    await Promise.all(tasks.map(async (task) => { const r = await judge(task); if (r.slow) slow.push({ task, r }); else settle(task, r); }));
     const o = await outside;
+    // (one stopped for its time says the machine was slow, nothing of the change: judged once more, alone, every other
+    // reading over, in what the step has left (report 851858ef). Stopped again, it is the skip it was)
+    for (const { task, r } of slow) {
+      const until = Date.now() + stepLeftMs(), last = r.lines.at(-1);
+      if (until <= Date.now()) { settle(task, { ...r, lines: [...r.lines.slice(0, -1), `${last}; not read again: none of the step's time is left`] }); continue; }
+      say(`${last.replace(/^skip: /, '')}: read again, once, alone, ${Math.floor((until - Date.now()) / 1000)} s of the step left`);
+      settle(task, await judge(task, until));
+    }
     if (o.lines.length > 1 || o.skipped) for (const l of o.lines) say(l);
     if (o.failed) failed = true;
     if (o.skipped) skippedAny = true;
