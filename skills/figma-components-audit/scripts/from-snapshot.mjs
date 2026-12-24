@@ -4,6 +4,9 @@
  *
  *   node scripts/from-snapshot.mjs --input in.json [--settings s.json]
  *
+ *   --input     { pages, specs, tokens, fileKey }, described below
+ *   --settings  one library's audit settings, { TOKENS, SCALES }; absent, both are empty
+ *
  * `scanner/audit.js` gathers facts live and judges them in `checkFacts`, a pure
  * function (it returns checkFacts when `figma` is not in scope). This adapter
  * builds the same facts from what the snapshot stored, so the audit service can

@@ -9,6 +9,7 @@
 //   node describe-coverage.mjs <tokens.json> [--only <regex>] [--json]
 //
 // --only keeps the collections whose name matches (case-blind), e.g. semantic.
+// --json prints the per-collection result as JSON instead of the readable lines.
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 

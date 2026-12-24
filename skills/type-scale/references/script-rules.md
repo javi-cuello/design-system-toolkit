@@ -27,6 +27,7 @@ These are the rules `scripts/generate.mjs` applies once every choice is recorded
 ## Primitives
 
 - Sizes are numbered by position. The base is `Font/Size/100`, and each step up adds 100.
+- Each size's rem value is its px over the root size, `--root` (default 16).
 - The steps under the base are 75, 50 and 25. The 75 is Polaris's (naming-text-styles); 50 and 25 continue it.
 - Weights are `Font/Weight/regular`, `Font/Weight/medium` and `Font/Weight/semibold`.
 - Families are named by role: `Font/Family/text`, `Font/Family/display` and `Font/Family/code`. Never by classification, such as `sans`.
@@ -70,7 +71,7 @@ These are the rules `scripts/generate.mjs` applies once every choice is recorded
 
 ## Content
 
-With `--scope content`, long-form content reads in `Body/lg`.
+With `--scope content`, long-form content reads in `Body/lg` by default, one step over the base. `--content-body md` sets it in `Body/md`, the base. The headings below are measured from that body size.
 
 | Heading | Size |
 |---|---|

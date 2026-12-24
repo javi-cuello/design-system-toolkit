@@ -1,5 +1,6 @@
 # Changelog — figma-doc-generator
 
+- 1.30.2 (2026-12-24): `scripts/describe-coverage.mjs`'s usage says what `--json` prints (independent review). No rule changed.
 - 1.30.1 (2026-12-23): `scripts/verify.js` says the `leaves` words its call is sent with, and that the first load of the other three scripts is a write (report a1a929b5).
 - 1.30.0 (2026-12-23): an effect preview links its style by the key the snapshot states, or says why not; style imports are asked for together, given up after 15 s, each with its reason; a mode matched to another collection's by name is counted (`modeName`). Source hashes change. Case D52.
 - 1.29.0 (2026-12-23): a shadow swatch is bound by its variable's key; a name several collections hold is a gap. `rem` letter spacing needs a stated root size, else "-" and a gap. A swatch pinned to a first mode is counted (`swatchMode`) at any alias depth. Source hashes change.

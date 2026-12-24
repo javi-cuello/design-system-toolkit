@@ -72,5 +72,14 @@ check("--strict counts quoted hits too",
 check("tilde fences work too", "```\n", [])
 check("unclosed fence swallows the rest", "Prose.\n```\ntrailing—dash\n", [])
 
+# Empty input is refused, never reported clean: a broken pipe would otherwise pass.
+for label, text in (("empty stdin is refused", ""), ("whitespace-only stdin is refused", "  \n\n")):
+    r = subprocess.run([sys.executable, str(SCRIPT)], input=text, capture_output=True, text=True)
+    if r.returncode == 2 and r.stderr.startswith("usage:") and "clean" not in r.stderr and not r.stdout:
+        passed += 1
+    else:
+        failed += 1
+        print(f"FAIL {label}\n  got exit {r.returncode}, stderr {r.stderr!r}")
+
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

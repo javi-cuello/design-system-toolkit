@@ -1,5 +1,6 @@
 # Changelog — figma-plugin-creator
 
+- 1.20.6 (2026-12-24): `scripts/conformance.mjs`'s usage says what `--json` prints (independent review). No rule changed.
 - 1.20.5 (2026-12-23): `GENERATORS` names the snapshot plugin's own generated block, written by its `sync.mjs`.
 - 1.20.4 (2026-12-10): `conformance.mjs` §2 no longer reads `componentPropertyReferences.mainComponent`, a property reference's key, as the sync `node.mainComponent` it bans: the snapshot plugin's walk reads that key and the check refused its land. Case P2.
 - 1.20.3 (2026-12-02): names the mode it runs in, a coding agent or a chat app, and the project's agent instructions as AGENTS.md or CLAUDE.md, never one host alone (skill-standard §A clause L).

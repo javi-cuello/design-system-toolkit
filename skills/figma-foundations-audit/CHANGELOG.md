@@ -1,5 +1,6 @@
 # Changelog — figma-foundations-audit
 
+- 1.38.4 (2026-12-24): `scripts/from-snapshot.mjs`'s usage says what `--input`, `--tokens` and `--parents` take (independent review). No rule changed.
 - 1.38.3 (2026-12-24): a live run, and an icon's glyph, reach the token bound by its key, never a namesake; two icon sets of one name and a glyph of two colours use both their tokens. A token renamed since is reached by its key, and one two collections hold under one key is used in both. Case F38.
 - 1.38.2 (2026-12-23): a token only a later mode of its collection holds is checked too: names were read from the first mode alone. Case F36. A page the store counts no component on is empty, no gap. Case F33. A use reaches the token its record names, never a namesake. Case F37.
 - 1.38.1 (2026-12-23): where the unused check does not run, a live run gives each reason by itself: what Figma did not give, and that other files may use the tokens (report b61237ba). Case F34.

@@ -10,7 +10,8 @@ Hits are split by region. A tell inside a fenced code block, a blockquote or
 an inline code span is *shown* but not counted, because the skill's own
 false-positive guidance says not to rewrite watched phrases inside
 quotations or examples: a guide teaching what an em dash looks like has to
-contain one. Only prose hits set the exit code.
+contain one. Only prose hits set the exit code. Empty input exits 2 with
+the usage line, so a broken pipe is never reported clean.
 
     python3 scan-tells.py draft.md
     cat draft.md | python3 scan-tells.py
@@ -126,6 +127,12 @@ def main() -> int:
             return 2
     else:
         text = sys.stdin.read()
+
+    # Nothing to scan is a broken pipe or a wrong path, never a clean draft.
+    if not text.strip():
+        print(f"{ap.format_usage().strip()}\nnothing to scan: "
+              f"{args.file or 'stdin'} is empty", file=sys.stderr)
+        return 2
 
     prose, quoted = scan(text, allow_dashes=args.allow_dashes)
     if args.strict:

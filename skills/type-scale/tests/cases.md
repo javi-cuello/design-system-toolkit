@@ -1,4 +1,6 @@
-# Eval cases — type-scale (v1.2.4)
+# Eval cases — type-scale (v1.2.6)
+
+**Walked: 2026-12-24 for 1.2.6** — `node tests/test-generate.mjs` 24 passed. Two tuning flags named in SKILL.md and script-rules.md, no rule or default changed; A10 (content in `Body/lg`, the default) read against the corrected *Content* line and holds.
 
 **Walked: 2026-12-10 for 1.2.4** — one *Open:* line added under *Known limitations*; no step, default or output changed, so every case read against it still holds.
 

@@ -13,10 +13,12 @@
  *   node scaffold-design-system.mjs --root ../my-project --vendor acme
  *   node scaffold-design-system.mjs --root . --vendor acme --prefix ds --dry-run
  *
+ * --root    the Kirby project's root, the folder holding site/. Default `.`.
  * --vendor  the plugin's vendor half (`<vendor>/design-system`) and the
  *           config namespace (`<vendor>.designsystem.gallery`). Required.
  * --prefix  the element and snippet prefix: `ds` gives <ds-button> and
  *           snippet('ds/button'). Default `ds`.
+ * --dry-run lists what it would write and writes nothing.
  */
 import { readdirSync, readFileSync, writeFileSync, mkdirSync, existsSync, statSync, chmodSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'

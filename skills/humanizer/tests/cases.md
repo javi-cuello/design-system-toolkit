@@ -1,4 +1,6 @@
-# Eval cases — humanizer (v2.11.1)
+# Eval cases — humanizer (v2.12.0)
+
+**Walked: 2026-12-24 against v2.12.0 — pass, `python3 tests/test-scan-tells.py` 25/25.** H8 added and run: it fails on 2.11.1 (exit 0, "clean") and passes now. H1–H7 unchanged; only the scanner's empty-input path moved, which none of them touches. Nothing calls the scanner on input that may be empty: design-system-research runs it on a written guide.
 
 **Walked: 2026-12-10 against v2.11.1 — description only.** H1–H6 read against it: the body did not change, so all hold. H7 added from the 2026-12-09 review's routing probe, where its request reached no skill twice under v2.11.0 (and "Humanize this release note…" reached this skill). Not yet probed under v2.11.1: the probe runs the installed skills, linked from the main checkout, so the review's worktree could not; the next review's point 22 runs H7 first.
 
@@ -56,3 +58,8 @@ Fixture: `node tools/toolkit-check/route-probe.mjs "This paragraph sounds like C
 Assert: the line starts `humanizer`; `none` is a failure, run twice before it counts (review.md point 22).
 
 Traced: 2026-12-10 — to the description's "sounds like an AI or ChatGPT wrote it, or asks to make it read naturally".
+
+## H8 · Empty input is refused, never reported clean (negative case)
+Fixture: `scripts/scan-tells.py` with empty stdin, and with stdin holding only whitespace.
+Assert: it exits 2, prints its usage line to stderr and nothing to stdout, and never prints "clean". An exit 0 is a failure: a broken pipe or an empty file would pass a draft no one scanned.
+Runs: python3 tests/test-scan-tells.py — "empty stdin is refused"

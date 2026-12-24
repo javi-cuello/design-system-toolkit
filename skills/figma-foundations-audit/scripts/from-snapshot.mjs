@@ -4,6 +4,12 @@
  *
  *   node scripts/from-snapshot.mjs --input facts-in.json [--tokens t.json] [--parents p.json]
  *
+ *   --input    { pages, pageComponents, specs, icons }, described below
+ *   --tokens   the project's TOKENS settings (sectionHeader, componentPages, pageMarker and
+ *              the rest the checks read); absent, every project-set rule is skipped
+ *   --parents  tools/snapshot/graph.cjs's parentsByName: which component is placed in which
+ *              (references/gather.md); absent, each instance's own stored key, id or name
+ *
  * `scripts/foundations.js` gathers { pages, components } from the live file
  * and hands them to `checkFacts`, which is pure. Every one of those facts is
  * already in the snapshot — `_meta.pages` is the page list in file order, and

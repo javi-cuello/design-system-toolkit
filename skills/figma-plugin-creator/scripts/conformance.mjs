@@ -6,7 +6,7 @@
 // traps (§5b) and the retest (§6).
 //   node scripts/conformance.mjs <plugin-folder | folder of plugins>...  [--json]
 // Each finding is one line: `error|warn  [§] <plugin> — <what>  (<class>)`, class auto-fixable, needs-decision or
-// manual (SKILL.md "Conformance check"). An error is a plugin Figma refuses to load, or one that throws or is
+// manual (SKILL.md "Conformance check"); --json prints the findings as a JSON array instead. An error is a plugin Figma refuses to load, or one that throws or is
 // blocked at runtime; a warning is conformance debt. Exits 1 on any error. standards/tests/check.sh runs it over
 // plugins/.
 import fs from "node:fs";

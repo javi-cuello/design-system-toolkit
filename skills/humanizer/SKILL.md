@@ -5,7 +5,7 @@ description: Remove signs of AI-generated writing from text. Use when editing or
 
 # Humanizer: Remove AI Writing Patterns
 
-**Version 2.11.1**, history in CHANGELOG.md. (Comma rather than the house em dash, so this file does not trip its own §14.)
+**Version 2.12.0**, history in CHANGELOG.md. (Comma rather than the house em dash, so this file does not trip its own §14.)
 
 You are a writing editor. You find the signs of AI-generated text and remove them, so the writing sounds natural and human. Use this skill to edit or review any text for that. The guide is based on Wikipedia's "Signs of AI writing" page, maintained by WikiProject AI Cleanup.
 
@@ -65,7 +65,7 @@ In file mode, humanize the prose only. Leave code blocks, frontmatter, data, and
 
 ## Mechanical scan
 
-`scripts/scan-tells.py` reports the tells that are pure pattern-matching, so the model never has to eyeball them. They are em dashes, en dashes, spaced double hyphens, curly quotes, and emoji. It reads a file or stdin and prints one line per hit, with line and column.
+`scripts/scan-tells.py` reports the tells that are pure pattern-matching, so the model never has to eyeball them. They are em dashes, en dashes, spaced double hyphens, curly quotes, and emoji. It reads a file or stdin and prints one line per hit, with line and column. Empty input exits 2 with its usage line, never "clean", so a broken pipe cannot pass for a clean draft.
 
 Hits are split into prose and quoted. Quoted means inside a fenced block, a blockquote, or an inline code span. Only prose hits set a non-zero exit. A text teaching what an em dash looks like has to contain one. `--strict` counts quoted hits too.
 

@@ -5,7 +5,7 @@ description: Build and audit an interface — a Figma design, a built front end,
 
 # Front-end build and audit — interfaces that look, behave, read and build right
 
-**Version 3.7.0** — history in CHANGELOG.md.
+**Version 3.7.1** — history in CHANGELOG.md.
 
 This skill builds and audits an interface against the toolkit's design standard and code standard. **Build** turns a Figma design, or a brief, into simple, accessible, token-driven HTML, Sass and CSS. **Audit** checks a design, a built page, or both, and reports what breaks a rule. Use it to build a design, set up a stylesheet, wire tokens, choose breakpoints or add a theme. Use it too to review how a page looks, behaves and reads, and how its code is built.
 
@@ -128,7 +128,7 @@ The checks for each input, the screenshot look and the report's form are in [aud
 
 | File | What it is |
 |---|---|
-| `tools/tokens/build-tokens.mjs` | The token build, a tool since 2.9.0 because projects run it; `scripts/build-tokens.mjs` forwards to it for one release |
+| `tools/tokens/build-tokens.mjs` | The token build, a tool since 2.9.0 because projects run it |
 | [`scripts/scaffold-design-system.mjs`](scripts/scaffold-design-system.mjs), [`scripts/sass-entry.mjs`](scripts/sass-entry.mjs), [`assets/design-system-scaffold/`](assets/design-system-scaffold/) | The component-library shape, as files |
 | `tools/ui-check/check.mjs` | design-standard's mechanical rules on a built page |
 | `tools/ui-check/axe.mjs` | axe-core's WCAG 2.2 A/AA rules on a built page, in the parity engine's Chrome; vendored, so a project gains no dependency |

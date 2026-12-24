@@ -1,5 +1,6 @@
 # Changelog — figma-component-descriptions
 
+- 1.30.1 (2026-12-24): `scripts/sections.mjs`'s usage says what `--file-key` selects and lists `--recipes` in its synopsis (independent review). No rule changed.
 - 1.30.0 (2026-12-23): a boolean on the component's own text or frame names that layer, a part no axis condition selects names up to 5 variants, else their count and a gap, and verify.js knows the layers of siblings that share one text. Generated lines change where a component has either. Case D34.
 - 1.29.1 (2026-12-23): Composition lists every nested component: two instances of one name with different mains are both listed, two components that share a name stay apart, and every unreadable instance is a gap; the report names the gaps too. Case D33.
 - 1.29.0 (2026-12-22): `composition.js` and `sections.mjs` name what the source does not say in one shape, `unstated` (toolkit-standard §D 15): gaps by layer or prop in place of `broken` and `gaps`, and the KB part or WCAG level a rule chose as `assisted`; what the writer adds is `prompts`.

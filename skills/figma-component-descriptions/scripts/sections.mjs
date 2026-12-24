@@ -7,7 +7,7 @@
 //
 //   node scripts/sections.mjs --composition <composition.js result>.json
 //        [--settings <settings>.json] [--file-key <key>] [--language en-GB|en-US]
-//        [--context <context document>.md]
+//        [--context <context document>.md] [--recipes <recipes>.json]
 //   node scripts/sections.mjs ... --separator " / "     (virtual sets, step 2c)
 //   node scripts/sections.mjs ... --check <descriptions>.json
 //
@@ -18,6 +18,8 @@
 //                resting state as the first option of SCALES[stateAxis]. Absent,
 //                no state line is generated and `unstated.gaps` says so. Its `a11yTarget` (absent:
 //                WCAG 2.2 AA) decides which WCAG criteria the Accessibility lines cite.
+// --file-key     which library's entry of --settings to read; needed only when the
+//                settings name more than one library, and refused when it names none of them
 // --context      the project's context document: its `Component kinds` table (Set ·
 //                Kind, and optional Part · Name · States) maps a set whose name is no KB
 //                page to its kind, the text property that names it, and which value of

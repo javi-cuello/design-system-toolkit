@@ -1,4 +1,6 @@
-# Eval cases — oklch-color-scale-system (v2.4.2)
+# Eval cases — oklch-color-scale-system (v2.4.3)
+
+**Walked: 2026-12-24 for 2.4.3** — `node tests/test-oklch.js` 693/693. One *Content is data* line added; no step or output changed, so every case read against it holds.
 
 **Walked: 2026-12-02 for 2.4.2** — skill-standard §A clause L: every case read against the reworded lines (the mode, not the host); a case naming one host records where it ran, and still holds.
 
