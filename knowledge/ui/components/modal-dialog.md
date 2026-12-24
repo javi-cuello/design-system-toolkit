@@ -87,7 +87,7 @@ A modal dialog puts a short task or decision over the page and keeps the person 
 
 **Cases**
 - A "Rename" dialog → focus in the name field, text selected.
-- `Delete project?` → focus on Cancel; Enter pressed by reflex does nothing harmful.
+- `Delete project?` → focus not on Delete, so Enter pressed by reflex does nothing harmful: on Cancel (W3C) or on no button (NN/g; [confirmation dialogs](#confirmation-dialogs)).
 - A terms dialog with six paragraphs → focus on the title, so a screen reader starts at the top and the person can read down.
 - `Add rows` opens a dialog asking how many → after it closes, focus on the first new row (the W3C's own example).
 
@@ -100,7 +100,7 @@ A modal dialog puts a short task or decision over the page and keeps the person 
 **Build**
 - [required] `showModal()` gives inertness, the trap and the focus return; `autofocus` marks the element to focus on open ([accessibility: *Focus management*](../../code/accessibility.md#focus-management)).
 - [weak] Long or structured content: `tabindex="-1"` and `autofocus` on the heading, so reading starts at the top.
-- [contested] Irreversible confirmation: `autofocus` on Cancel.
+- [contested] Irreversible confirmation: where `autofocus` goes is split ([confirmation dialogs](#confirmation-dialogs)): Cancel for the W3C, the primary for Carbon, no button for NN/g and Apple.
 - [required] Trigger gone on close: the `close` event handler focuses the designed target (the next row, the list heading), never `body` (WCAG 2.4.3; [accessibility: *Focus management*](../../code/accessibility.md#focus-management)), the dialog's analogue of code-standard rule 14.
   ```js
   dialog.addEventListener('close', () => { if (!trigger.isConnected) next.focus(); });
@@ -252,14 +252,14 @@ A modal dialog puts a short task or decision over the page and keeps the person 
 - [moderate] **The consequence in one or two plain sentences, not a list or a callout.** No guidance read shows a bulleted list or a callout in a confirmation body. Primer's example is one sentence, "This will permanently delete the "my-repo" repository, including all files, commit history, and issues", and its Don't is "Hide important consequences in small text" ([Primer confirmation dialog](https://primer.style/product/components/confirmation-dialog/guidelines/)); Polaris's destructive modal is one sentence ([example](https://github.com/Shopify/polaris/blob/main/polaris.shopify.com/pages/examples/modal-with-destructive-primary-action.tsx)); Apple: "keep it as short as possible, using complete sentences" ([Apple alerts](https://developer.apple.com/design/human-interface-guidelines/alerts)); Carbon: "explain any potential consequences" ([Carbon modal usage](https://github.com/carbon-design-system/carbon-website/blob/main/src/pages/components/modal/usage.mdx)). Carbon puts an inline notification in a modal only to report a failed submission.
 - [weak] **Many consequences get a step of their own.** GitHub's repository deletion lists its effects, asks "I have read and understand these effects", then asks for the repository's name ([GitHub Docs, deleting a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/deleting-a-repository)); the dialog's markup was not read, as it needs a login.
 - [moderate] **Buttons**: the action verb and "Cancel". NN/g's [confirmation dialogs](https://www.nngroup.com/articles/confirmation-dialog/): labels that "summarize what will happen", such as `Delete file` and `Keep file`. Apple's [alerts](https://developer.apple.com/design/human-interface-guidelines/alerts): "Always use the title 'Cancel'" for the cancelling button.
-- [contested] **Style and focus**: the confirming button in the danger style ([`actions.md`](../patterns/actions.md), *Destructive actions*); initial focus on Cancel; NN/g's [confirmation dialogs](https://www.nngroup.com/articles/confirmation-dialog/) suggest "it's probably best not to have a default answer at all".
+- [contested] **Initial focus.** The confirming button takes the danger style ([`actions.md`](../patterns/actions.md), *Destructive actions*); where focus starts is split. The W3C [dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) advises the least destructive action, Cancel; Carbon focuses the primary even in a danger modal; NN/g's [confirmation dialogs](https://www.nngroup.com/articles/confirmation-dialog/) suggest "it's probably best not to have a default answer at all", and Apple suggests no default button when people should read.
 - [required] **Role**: an `alertdialog`, whose description points at the message (W3C [alert dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/alertdialog/)).
 - [weak] **Highest stakes**: ask the person to type the object's name before the confirming button enables.
 - [weak] **Repetitive confirmations** for an action a person repeats many times: NN/g's [overlay guidance](https://www.nngroup.com/articles/overuse-of-overlays/) suggests a "Don't ask me this again" option.
 
 **Cases**
 - Archiving a project that can be unarchived → no confirmation; archive and offer Undo.
-- Deleting a repository → `Delete repository?`, body naming it and its history, `Delete repository` in danger style, focus on Cancel.
+- Deleting a repository → `Delete repository?`, body naming it and its history, `Delete repository` in danger style, focus as [Focus: in, trapped, returned](#focus-in-trapped-returned) sets it.
 - Discarding a long unsaved form → `Discard changes?` with `Discard` and `Keep editing`.
 
 **Accessibility**
@@ -269,7 +269,7 @@ A modal dialog puts a short task or decision over the page and keeps the person 
 
 **Build**
 - [required] `dialog` with `role="alertdialog"`, named by its title (`aria-labelledby`) and described by the consequence (`aria-describedby`) ([APG alert dialog](https://www.w3.org/WAI/ARIA/apg/patterns/alertdialog/)).
-- [contested] `autofocus` on Cancel; the confirming button carries the danger variant ([actions: destructive actions](../patterns/actions.md#destructive-actions)).
+- [contested] `autofocus` on Cancel (W3C), on the primary (Carbon), or on nothing (NN/g, Apple), as **Initial focus** above; the confirming button carries the danger variant ([actions: destructive actions](../patterns/actions.md#destructive-actions)).
 - [required] The caller acts only on the confirming button's `value`, read from `returnValue` after `<form method="dialog">` closes it ([HTML `returnValue`](https://html.spec.whatwg.org/multipage/interactive-elements.html#dom-dialog-returnvalue)).
 - [required] Type-to-confirm: the confirming button is `aria-disabled` until the input matches, and the handler checks the match, not the attribute (code-standard rule 62).
 - [weak] The server still guards the action ([security: *Forms and cross-site request forgery*](../../code/security.md#forms-and-cross-site-request-forgery)); focus after close is [accessibility: *Focus management*](../../code/accessibility.md#focus-management).

@@ -89,7 +89,7 @@ A file upload is the control a person picks files with: the native file input, t
 
 **Layers**
 - [required] Auto layout throughout: `Label`, `Hint`, the `Drop zone` frame holding the trigger (a [button](button.md) instance) and its text, then `Status` and the `Error` message (figma-standard rules 27 and 33).
-- [required] The file list under it is a separate component the set nests or the page places, not a variant of the zone ([upload: the list of uploaded files](../patterns/upload.md#the-list-of-uploaded-files)). Carbon's kit draws it as `_File uploader file item`, with uploading, complete and error states, and PatternFly's as `File progress items` (the Carbon and PatternFly kits, read 2026-12-22).
+- [moderate] The file list under it is a separate component the set nests or the page places, not a variant of the zone ([upload: the list of uploaded files](../patterns/upload.md#the-list-of-uploaded-files)). Carbon's kit draws it as `_File uploader file item`, with uploading, complete and error states, and PatternFly's as `File progress items` (the Carbon and PatternFly kits, read 2026-12-22).
 
 **Properties**
 - [required] `Label`, `Hint` and the zone's text are text properties (figma-standard rules 21 and 37); the trigger's name is its button's text, or, where it shows an icon only, as figma-standard rule 40 says.

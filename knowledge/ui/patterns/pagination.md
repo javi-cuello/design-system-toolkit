@@ -1,6 +1,6 @@
 # Pagination
 
-How a long list is split and walked: whether to page it, load more on request or load as the reader scrolls; how many items a page shows; the range and total; and how paging lives with filters, sorting, the address and the Back button. It serves the principles *show state* (the reader always knows where in the list they are and how much is left), *people in control* (the reader asks for more; nothing loads or moves on its own) and *for everyone, in any context* (paging that a keyboard and a screen reader can use, and a footer that stays reachable). It applies design-standard rule 2 (the pager does not move when the page changes) and design-standard rule 11 (the total counts what the list counts). The pager itself, its parts, page size select, range text and jump field, is the [pagination](../components/pagination.md) component's page. It supersedes the short section navigation.md used to hold, which now only points here; paging inside a data grid is [data grid: pagination or virtual scroll](data-grid.md#pagination-or-virtual-scroll), and a table's own pager is [tables: pagination or load more](tables.md#pagination-or-load-more). Moving through a linear journey such as a form is never pagination: it is a Continue button and a Back link ([forms](forms.md#form-structure)).
+How a long list is split and walked: whether to page it, load more on request or load as the reader scrolls; how many items a page shows; the range and total; and how paging lives with filters, sorting, the address and the Back button. It serves the principles *show state* (the reader always knows where in the list they are and how much is left), *people in control* (the reader asks for more; nothing loads or moves on its own) and *for everyone, in any context* (paging that a keyboard and a screen reader can use, and a footer that stays reachable). It applies design-standard rule 2 (the pager does not move when the page changes) The pager itself, its parts, page size select, range text and jump field, is the [pagination](../components/pagination.md) component's page. It supersedes the short section navigation.md used to hold, which now only points here; paging inside a data grid is [data grid: pagination or virtual scroll](data-grid.md#pagination-or-virtual-scroll), and a table's own pager is [tables: pagination or load more](tables.md#pagination-or-load-more). Moving through a linear journey such as a form is never pagination: it is a Continue button and a Back link ([forms](forms.md#form-structure)).
 
 ## Choosing pagination, load more or infinite scroll
 
@@ -70,12 +70,12 @@ A selector, where a data table has one, is the [pagination component's page size
 - *Script:* could assert the page size is a query parameter, survives a reload, and that changing it keeps the first visible item on screen.
 - *Judgement:* Does anyone need a different size, or is the default right for nearly everyone?
 
-**Sources:** NN/g and Friedman as linked; NN/g prefers one default plus View all to a selector, so lists follow NN/g, and data tables keep Carbon's selector ([page size select](../components/pagination.md#page-size-select)).
+**Sources:** NN/g and Friedman as linked; they differ on the selector: NN/g prefers one default plus View all, and Carbon puts a page size select in its table pager ([page size select](../components/pagination.md#page-size-select)).
 
 ## Range and total
 
 **Use when / don't use**
-- [required] Always show the range and total near the list ("41–60 of 213"), counted the way the list counts (design-standard rule 11). Carbon's table pager shows both the item range and the page count ([Carbon pagination](https://carbondesignsystem.com/components/pagination/usage/)).
+- [moderate] Show the range and total near the list ("41–60 of 213"), counted the way the list counts. Carbon's table pager shows both the item range and the page count ([Carbon pagination](https://carbondesignsystem.com/components/pagination/usage/)); GOV.UK puts the page position in the title (below).
 - [weak] Don't show a total you cannot compute; say "Showing 1–50" and offer Next, or "more than 1,000" when the backend can only estimate ([data: numbers](data.md#numbers)).
 
 The range text inside a table's pager and a jump to page field are the [pagination component's](../components/pagination.md#range-text-and-jump-to-page).
@@ -104,7 +104,7 @@ The range text inside a table's pager and a jump to page field are the [paginati
 - *Script:* could assert the title contains the page number, the range equals the rows shown and the total equals the unpaged count.
 - *Judgement:* Can the total be counted, and is it counted the way the list counts?
 
-**Sources:** Carbon and GOV.UK as linked; they agree on showing position, and the total wherever it can be counted is design-standard rule 11.
+**Sources:** Carbon and GOV.UK as linked; they agree on showing position, and Carbon also shows the total.
 
 ## Load more
 

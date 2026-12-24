@@ -100,13 +100,13 @@ Pagination is the pager under a paged list: a labelled navigation of page links,
 - *Script:* could assert the select has a visible label, offers no more than three sizes, and that focus is still on it after the list redraws.
 - *Judgement:* Do the choices differ enough that a reader would pick one over paging on?
 
-**Sources:** NN/g and Carbon as linked; NN/g prefers one default plus View all to a selector, so lists follow NN/g and data tables keep Carbon's selector.
+**Sources:** NN/g and Carbon as linked; where they differ on having a selector at all is the pattern's ([page size and items per page](../patterns/pagination.md#page-size-and-items-per-page)).
 
 ## Range text and jump to page
 
 **Use when / don't use**
 - [weak] A **jump to page** field or select only when readers have a reason to reach a page by number: very long lists sorted by something meaningful (date, name).
-- [moderate] Range text in the pager on a data table, as Carbon's shows the item range and the page count beside its selects ([Carbon pagination](https://carbondesignsystem.com/components/pagination/usage/)); the range and total near the list, and an unknown total, are the pattern's ([range and total](../patterns/pagination.md#range-and-total)).
+- [weak] Range text in the pager on a data table, as Carbon's shows the item range and the page count beside its selects ([Carbon pagination](https://carbondesignsystem.com/components/pagination/usage/)); the range and total near the list, and an unknown total, are the pattern's ([range and total](../patterns/pagination.md#range-and-total)).
 
 **How**
 - [weak] Jump to page is a small number field with a Go button, accepting only 1 to the last page, with an error that says the range; or a select of pages when there are fewer than about 50.

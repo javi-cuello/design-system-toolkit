@@ -196,7 +196,7 @@ A chip is a compact, rounded control for one value: a value to filter by, a valu
 - [required] The filter chip's axes run `Size → Selected → Disabled → State` (figma-standard rules 1 to 4).
 - [contested] **Disabled as its own axis or a `State` value.** `Disabled` is a `State` value in the Material 3, Fluent and Cloudscape kits and Carbon's selectable tag (read 2026-12-22). figma-standard rule 1 departs: `Disabled` is a False/True axis just before `State`.
 - [required] Selected differs from unselected by the check and the fill, never colour alone (WCAG 1.4.1); states follow figma-standard rule 31.
-- [required] The input chip's states include the remove button's, an instance carrying its own, plus Focus on the chip where the chip takes focus, as Primer's token does for Backspace ([Primer Token](https://primer.style/product/components/token/)).
+- [required] The input chip's states include the remove button's, an instance carrying its own, plus Focus on the chip where the chip takes focus (figma-standard rules 31 and 39), as Primer's token does for Backspace ([Primer Token](https://primer.style/product/components/token/)) and React Aria's and MUI's do in code ([*Alignment with code*](#alignment-with-code), States).
 - [contested] **Whether the input chip draws `Selected`.** Material 3's `Input chip`, Primer's `Token` (`selected?` beside `remove?`) and Fluent's `Tag` (`Selected` beside `Dismiss`) draw it. Carbon's read-only tag, Atlassian's `Tag` and Cloudscape's `Token` do not (all read 2026-12-22). A set that draws it needs code that can select a removable chip ([*Alignment with code*](#alignment-with-code), States).
 - [required] Sizes follow figma-standard rule 6.
 

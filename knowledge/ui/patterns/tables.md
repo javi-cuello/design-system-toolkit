@@ -483,14 +483,13 @@ How actions on one row show: always, on hover over the content, on hover in a co
 
 ## Selection and bulk actions
 
-The checkbox column, the select-all checkbox and what a click on a row does are [table: *Row selection*](../components/table.md#row-selection); this section keeps what spans the table and its toolbar.
+The checkbox column, the select-all checkbox (what it selects included) and what a click on a row does are [table: *Row selection*](../components/table.md#row-selection); this section keeps what spans the table and its toolbar.
 
 **Use when / don't use**
 - [weak] Add selection only when there are actions that apply to several rows at once.
 - [weak] Don't add checkboxes to a table with no bulk actions; a row link opens one record.
 
 **How**
-- [contested] **What the header checkbox selects.** The page: Cloudscape ("only selects rows visible on the page", [Cloudscape table view](https://cloudscape.design/patterns/resource-management/view/table-view/)), PatternFly's "Select page" ([PatternFly bulk selection](https://www.patternfly.org/patterns/bulk-selection)). Every row: MUI X, unless `checkboxSelectionVisibleOnly` ([MUI X row selection](https://mui.com/x/react-data-grid/row-selection/)), and React Aria, whose select-all is "all" ([React Aria selection](https://react-aria.adobe.com/selection)).
 - [moderate] Selecting shows a bulk action bar in place of the toolbar, with the count ("3 selected") and Cancel; while it is active, per-row actions are disabled ([Carbon](https://carbondesignsystem.com/components/data-table/usage/): the bar "appears at the top of the table", row actions "should be disabled", cancel at the "far right of the bar"). Polaris puts its promoted bulk actions in the sticky header. The bar's basics are [actions: toolbars and bulk actions](actions.md#toolbars-and-bulk-actions).
 - [strong] Across pages: after "select all on this page", offer "Select all 1,204 results"; say which is in force. Polaris shows "Select all {itemsLength}+ {resourceNamePlural}" only when there are more items, and "… in this filter" under a filter ([Polaris strings](https://github.com/Shopify/polaris/blob/main/polaris-react/locales/en.json)); PatternFly separates "Select page" from "Select all"; the Elastic kit's utility bar shows "Select all {#}" only when the whole page is selected and there are more pages.
 - [moderate] **Selection across pages and filters is lost.** Lost: Cloudscape ("Navigating via the pagination functionality overwrites any selection"), MUI X on filter unless `keepNonExistentRowsSelected`. No source read keeps it. PatternFly keeps the selection after a bulk action: "the selection state persists — even after the action has completed — until the user purposefully changes the selection". Carbon and Polaris say nothing. Whichever, the count says what is in force (*Cases*; [selection: select all and clear all](selection.md#select-all-and-clear-all) for select all under a filter).

@@ -35,12 +35,12 @@ Regenerate beside the committed copy and diff, never over it: code-standard rule
 
 **What good looks like**
 - [moderate] The same source and generator give byte-identical output on any machine, so a diff is always a real change.
-- [required] CI regenerates and fails when the committed output differs (code-standard rule 23).
+- [required] The diff covers every file the generator writes, the types, the manifest and the docs as well as the code, so a source change merged without regeneration fails on whichever output it moved (code-standard rule 23).
 
 **How**
 - [moderate] **No timestamp, no machine in the output.** Style Dictionary dropped the timestamp from its default header in version 4 because, run in CI on a pull request, "output files always show a diff in git due to the timestamp changing" ([Style Dictionary v4 migration](https://github.com/style-dictionary/style-dictionary/blob/main/docs/src/content/docs/versions/v4/migration.md)); it is now opt-in (`fileHeaderTimestamp: false` in [Style Dictionary `fileHeader.js`](https://github.com/style-dictionary/style-dictionary/blob/main/lib/common/formatHelpers/fileHeader.js)). The same holds for absolute paths, the user name and map ordering that depends on the runtime: sort what the source does not order.
 - [moderate] **Generation is a step someone runs; the check is what makes it happen.** "Go generate is never run automatically by go build, go test, and so on. It must be run explicitly" ([Go `generate`](https://github.com/golang/go/blob/master/src/cmd/go/internal/generate/generate.go)). Without a CI step that regenerates and diffs, a source change merged without regeneration ships stale output.
-- [required] **The check fails on a missing input.** A regeneration that finds no source writes nothing and diffs clean; the check asserts its input was found first (code-standard rule 30).
+- [required] **The check fails on a missing input.** A regeneration that finds no source writes nothing, and against an output folder emptied in the same change it diffs clean; the freshness check counts the source files it read and the files it wrote, and fails at zero before it diffs (code-standard rule 30).
 
 **Cases**
 - Every pull request touches all token files though no token changed → the header carries a date; drop it.
