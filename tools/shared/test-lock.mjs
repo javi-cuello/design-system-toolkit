@@ -34,7 +34,8 @@ assert.equal(holder(), null, 'both released');
 
 // a holder killed outright (no cleanup of its own) lets go: the system frees the lock, nothing is left to take over
 const k = spawn('node', [LOCK, '--run', 'killed', '--', 'sleep', '30'], { env, detached: true });
-await until(() => holder() !== null);
+// (its name is written a moment after the lock is taken; until then holder() says 'a run', pid 0)
+await until(() => (holder() || {}).pid === k.pid);
 assert.equal(holder().what, 'killed');
 process.kill(k.pid, 'SIGKILL'); // the node holder alone: its lock child sees the pipe close and lets go
 await until(() => holder() === null);
