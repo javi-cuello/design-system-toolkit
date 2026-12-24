@@ -16,7 +16,9 @@ const one = (ms) => new Map([['s_a', ms]]);
 ok('at the margin is not over it', bad(one(200), { steps: { s_a: 100 } }) === '');
 ok('one past it is', bad(one(201), { steps: { s_a: 100 } }) === 's_a');
 ok('the margin is the record\'s own', bad(one(120), { margin: 0.1, steps: { s_a: 100 } }) === 's_a');
-ok('a step with its own spread is held to that, not the margin', bad(one(131), { spread: { s_a: 0.3 }, steps: { s_a: 100 } }) === 's_a' && bad(one(130), { spread: { s_a: 0.3 }, steps: { s_a: 100 } }) === '');
+ok('a step whose spread is wider than the margin is held to the spread', bad(one(401), { spread: { s_a: 3 }, steps: { s_a: 100 } }) === 's_a' && bad(one(400), { spread: { s_a: 3 }, steps: { s_a: 100 } }) === '');
+// (2026-12-24: 0.11 taken from five runs at one load; main's own runs of that step differed by over 1)
+ok('a spread narrower than the margin leaves the margin', bad(one(200), { spread: { s_a: 0.11 }, steps: { s_a: 100 } }) === '' && bad(one(201), { spread: { s_a: 0.11 }, steps: { s_a: 100 } }) === 's_a');
 const runsOf = (...r) => { while (r.length < RECENT) r.push(r.at(-1)); return { recent: { s_a: r.map(([ms, load]) => ({ ms, load })) } }; };
 ok('a spread is how much longer a run took under a higher load', spreads(runsOf([100, 0.5], [150, 2])).get('s_a') === 0.5);
 ok('a longer run at the same load, or a lower one, is the step and widens nothing', spreads(runsOf([100, 1], [300, 1], [400, 0.5])).get('s_a') === 0);

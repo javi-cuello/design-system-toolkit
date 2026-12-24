@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * Which steps of the check run slower than their recorded time by more than the spread or margin beside it (toolkit-standard
+ * Which steps of the check run slower than their recorded time by more than the wider of the margin and their spread (toolkit-standard
  * §D 0 H3).
  *
  *   node tools/toolkit-check/step-times.mjs --count [--root <dir>] [--items] [--durations <file>]
@@ -16,7 +16,7 @@
  * known to be the step's doing: it is said, not counted, and a run at that load or a lower one settles it.
  * The record is step-times.json: `margin`, the share over a step's recorded time it may take, and `steps`, each step's
  * milliseconds; and `spread`, the share a step's own kept runs differed by under different loads, which takes the margin's
- * place for a step that has one. A step run once per project is one step, under its function's name alone, its longest run read.
+ * place where it is the wider: a few runs at one load differ by little, and say nothing of a busier machine. A step run once per project is one step, under its function's name alone, its longest run read.
  * What it does not open: how loaded the machine was at the run it judges, and the land's own re-runs.
  * A step the record lacks and a recorded one that is gone are each counted bad. A recorded step with no kept time yet
  * (new on this branch, its time written in the record from its author's own run) is named on stderr, which every check
@@ -99,7 +99,7 @@ export function slower(steps, record, runs = new Map(), tell = () => {}) {
   if (!steps.size) throw new Error('step-times: no step listed');
   if (!(record.margin >= 0)) throw new Error(`step-times: ${RECORD} states no margin`);
   const known = record.steps || {}, blind = [...steps.values()].every((ms) => ms === null);
-  const over = (name, ms) => ms > known[name] * (1 + (record.spread?.[name] ?? record.margin)), byName = new Map(), loaded = [];
+  const over = (name, ms) => ms > known[name] * (1 + Math.max(record.margin, record.spread?.[name] ?? 0)), byName = new Map(), loaded = [];
   for (const [k, r] of runs) { const name = k.startsWith('[') ? JSON.parse(k)[0] : k; byName.set(name, [...(byName.get(name) || []), r]); }
   // (every run since its last one within its time ran under a higher load than one within it: the machine's doing, for all that is known)
   const excused = (name) => { const late = (byName.get(name) || []).filter((r) => over(name, r.at(-1).ms)); return late.length > 0 && late.every((r) => {

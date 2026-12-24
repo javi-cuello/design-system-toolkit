@@ -1,5 +1,5 @@
 {
- "why": "Each step's milliseconds at its last green run when it was recorded, and the share over it a later run may take. The margin is chosen, not measured, and holds only for a step with no `spread`: that is measured, the most one of the step's kept runs took over another under a lower load, taken once by --record when the scheduler has kept enough runs. A time is moved here only with the date and what made the step longer, in `moved`.",
+ "why": "Each step's milliseconds at its last green run when it was recorded, and the share over it a later run may take. The margin is chosen, not measured, and is the least a step is allowed; a `spread` wider than it takes its place: that is measured, the most one of the step's kept runs took over another under a lower load, taken once by --record when the scheduler has kept enough runs. A time is moved here only with the date and what made the step longer, in `moved`.",
  "margin": 1,
  "moved": {},
  "spread": {
@@ -89,7 +89,7 @@
   "s_services": 208,
   "s_skills_install": 8276,
   "s_specs": 1783,
-  "s_phase_record": 1500,
+  "s_phase_record": 5041,
   "s_stale_accepted": 1523,
   "s_stamps": 179,
   "s_standards": 11585,
@@ -216,7 +216,7 @@
   "s_suite tools/component-contract/test-to-figma-tokens.mjs": 3359,
   "s_suite tools/component-contract/test-to-figma.mjs": 94009,
   "s_suite tools/component-contract/test-to-figma-waits.mjs": 3313,
-  "s_suite tools/component-contract/test-to-markup-icons.mjs": 128,
+  "s_suite tools/component-contract/test-to-markup-icons.mjs": 318,
   "s_suite tools/component-contract/test-to-markup.mjs": 5712,
   "s_suite tools/component-contract/test-walk-derive.mjs": 160,
   "s_suite tools/component-contract/test-walk-keys.mjs": 801,
@@ -264,7 +264,7 @@
   "s_suite tools/figma-audit/test-stored-components.mjs": 1113,
   "s_suite tools/memory-check/test-check.mjs": 324,
   "s_suite tools/memory-check/test-sessions.mjs": 454,
-  "s_suite tools/parity/test-adapt-facts.mjs": 174,
+  "s_suite tools/parity/test-adapt-facts.mjs": 391,
   "s_suite tools/parity/test-adapt.mjs": 392,
   "s_suite tools/parity/test-aria-exceptions.mjs": 112,
   "s_suite tools/parity/test-ax.mjs": 6498,
