@@ -19,7 +19,7 @@ import { drawnParent, drawnKids, laidSource } from './page-place.mjs';
    Null where it cannot be known: a pseudo-element other than ::before and ::after, a box of a display not named here, a
    child its parent draws nowhere, or what a foreignObject holds. `lifts` is rules.mjs liftsAlone. */
 export const stackingChainSource = () => `(() => { ${laidSource()} return ${stackingChain}; })()`;
-export function stackingChain(el, pseudo, lifts, style) {
+function stackingChain(el, pseudo, lifts, style) {
   if (pseudo && !/^::(before|after)$/.test(pseudo)) return null;
   const line = [];
   for (let n = el; n; n = drawnParent(n)) line.unshift(n);
@@ -37,6 +37,7 @@ export function stackingChain(el, pseudo, lifts, style) {
     const own = (p) => (p === 'position' ? '' : s.getPropertyValue(p));
     // (a part of an svg paints in document order: no property here moves it)
     if (n && inSvg(n)) { chain.push({ at, level: 0, ...(lifts(own, { moved }) && { isolates: true }) }); at = []; return; }
+    // (the displays Appendix E and flex and grid layout place: https://www.w3.org/TR/css-display-3/#the-display-properties)
     if (!/^(block|flow-root|list-item|inline|(inline-)?(block|flex|grid|table)|-webkit-(inline-)?box|table-(row|cell|caption|(row|header|footer)-group))$/.test(s.display)) known = false;
     const out = /^(absolute|fixed)$/.test(s.position), item = !!holder && /flex|grid|box$/.test(holder.display), root = chain.length === 0;
     // (a picture or a control in a line is atomic, and has a client box where it draws at all; a plain inline has none: CSSOM View §dom-element-clientwidth)

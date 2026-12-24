@@ -59,7 +59,7 @@ function tracksBefore(grid, k, style) {
    (grid-auto-flow, §7.7), `before` as tracksBefore, `empty` how many of its used tracks after the written ones no item
    stands on, which only a line the sheet states makes (§8.5: placing an item adds the tracks it stands on); null where an
    item's lines are not told. Null for no grid. */
-export function gridMakes(el, style) {
+function gridMakes(el, style) {
   const g = style(el);
   if (!/grid/.test(g.display)) return null;
   const items = gridItems(el, style);

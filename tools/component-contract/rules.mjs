@@ -1076,12 +1076,18 @@ export function liftsAlone(get, { inline = false, moved = [] } = {}, wide = CSS_
   const v = (p) => String(get(p) ?? '').trim();
   const said = (none) => (p) => { const x = v(p); return x !== '' && x !== none && !wide.includes(x.toLowerCase()); };
   const o = v('opacity'), named = v('will-change').split(/\s*,\s*/).map((w) => w.replace(/^-?webkit-/, ''));
+  // https://www.w3.org/TR/css-masking-1/#the-mask-image, https://www.w3.org/TR/filter-effects-1/#FilterProperty, https://www.w3.org/TR/css-view-transitions-1/#named-and-transitioning
+  const anyBox = ['filter', 'backdrop-filter', 'clip-path', 'mask-image', 'mask-border-source', '-webkit-mask-box-image-source', 'view-transition-name'];
+  // https://www.w3.org/TR/css-will-change-1/#will-change, and what Chrome takes of it: browser-fact:what-makes-a-stacking-context
+  const names = /^(transform|translate|rotate|scale|offset|offset-path|offset-position|perspective|transform-style|box-reflect|contain|position|clip-path|mask|mask-image|mask-box-image|mask-box-image-source|isolation|mix-blend-mode|view-transition-name)$/;
+  // https://www.w3.org/TR/web-animations-1/#side-effects-section, and what Chrome takes of it: the same fact
+  const animated = /^(opacity|transform|translate|rotate|scale|filter|backdrop-filter|clip-path)$/;
   return /^(relative|sticky)$/.test(v('position')) || (said('')('opacity') && !(Number.isFinite(+o) && +o >= 1))
-    || ['filter', 'backdrop-filter', 'clip-path', 'mask-image', 'mask-border-source', '-webkit-mask-box-image-source', 'view-transition-name'].some(said('none')) || said('auto')('isolation') || said('normal')('mix-blend-mode')
-    || named.some((w) => /^(opacity|filter|backdrop-filter)$/.test(w)) || moved.some((w) => /^(opacity|transform|translate|rotate|scale|filter|backdrop-filter|clip-path)$/.test(w))
+    || anyBox.some(said('none')) || said('auto')('isolation') || said('normal')('mix-blend-mode')
+    || named.some((w) => /^(opacity|filter|backdrop-filter)$/.test(w)) || moved.some((w) => animated.test(w))
     || (!inline && (['transform', 'translate', 'rotate', 'scale', 'offset-path', 'perspective', '-webkit-box-reflect'].some(said('none')) || said('normal')('offset-position') || said('flat')('transform-style') || said('visible')('backface-visibility') || said('visible')('content-visibility')
       || /\b(layout|paint|strict|content)\b/.test(v('contain'))
-      || named.some((w) => /^(transform|translate|rotate|scale|offset|offset-path|offset-position|perspective|transform-style|box-reflect|contain|position|clip-path|mask|mask-image|mask-box-image|mask-box-image-source|isolation|mix-blend-mode|view-transition-name)$/.test(w))));
+      || named.some((w) => names.test(w))));
 }
 
 /* A combination of the design's in a drawing's words, as the round trip compares them: each prop the drawing's of the
