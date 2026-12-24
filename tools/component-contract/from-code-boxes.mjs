@@ -805,16 +805,24 @@ export function insidePlaced(raw, id, marks = new Set()) {
    its near edge is that measure's too, the one laid out at Figma's whole px (insetsIn), never another's beside it. A far edge
    already said stays. And on an axis code scales it with its parent (a share), its far edge as measured too, as derive.cjs
    writes a scaled part's where the parent states no number: x + w + end is the parent's size it is a share of. Its point
-   and size are read off the page as drawn, so its far edge is that page's (`inset.drawn`, where the two layouts differ).
+   and size are read off the page as drawn, so its far edge is that page's (edgesOf).
    Tested by test-from-code.mjs. */
 export function centredEdges(at, constraints, inset) {
+  const on = edgesOf(constraints, inset);
   const out = { ...at }, far = (c) => c === 'center' || c === 'scale';
   for (const [k, near, end] of [['horizontal', 'x', 'end'], ['vertical', 'y', 'bottom']]) {
     if (!far(constraints[k]) || out[end] != null || inset[end] == null) continue;
-    out[end] = (constraints[k] === 'scale' && inset.drawn ? inset.drawn : inset)[end];
+    out[end] = on[end];
     if (constraints[k] === 'center' && inset[near] != null) out[near] = inset[near];
   }
   return out;
+}
+
+/* A placed part's four edges, each axis whole from one layout (insetsIn): one code scales with its parent from the page as
+   drawn, which its size is read off too, any other from the one at Figma's whole px. Tested by test-from-code.mjs. */
+export function edgesOf(constraints, inset) {
+  const across = constraints.horizontal === 'scale' && inset.drawn || inset, down = constraints.vertical === 'scale' && inset.drawn || inset;
+  return { x: across.x, y: down.y, end: across.end, bottom: down.bottom };
 }
 
 /* A placed part's far edge (`side` end or bottom) as Figma measures it, from its parent's outer edge: the inset the sheet

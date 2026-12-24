@@ -3,7 +3,7 @@ import { outlineDrawn } from '../shared/outline.mjs';
 import { weightName, insetStroke, sideStrokes } from '../parity/values.mjs';
 import { figmaNameProperty, figmaModesProperty, figmaWithProperty, quarter } from './to-code.mjs';
 import { siblingOrder, stackedFirst, childOrder, spillingParts, clipsOverflow, liftsAloneSource, placeFromCss, layoutFromCss, sizeFromCss, shrinkFromCss } from './rules.mjs';
-import { opensPlaced, nameInside, cssOrderOf, cellOf, keptPlace, scrollBoxOf, fixedIn, glyphsDrawn, ownLayer, wordsAsDrawn, standInAttrs, wordNodes, runsAsDrawn, borderSides, stackOf, turnOf, ownBoxOf, boxOpacity, laidOutOf, laidOutRect, stackedAs, placedBoxOf, layerShown, shownState, aroundGone, markFill, glyphless, alignedOf, wordsRect, MARK_FIELDS, paintedClear, glyphBox, fillsBox, listWrapper, repeatId, afterRing, childrenMeet, statedName, PLACE_CSS, farEdge, centredEdges, SIZING_CSS, WORD_CSS, sizingOn, roomTaken, rootSaysWidth, varWidthOn } from './from-code-boxes.mjs';
+import { opensPlaced, nameInside, cssOrderOf, cellOf, keptPlace, scrollBoxOf, fixedIn, glyphsDrawn, ownLayer, wordsAsDrawn, standInAttrs, wordNodes, runsAsDrawn, borderSides, stackOf, turnOf, ownBoxOf, boxOpacity, laidOutOf, laidOutRect, stackedAs, placedBoxOf, layerShown, shownState, aroundGone, markFill, glyphless, alignedOf, wordsRect, MARK_FIELDS, paintedClear, glyphBox, fillsBox, listWrapper, repeatId, afterRing, childrenMeet, statedName, PLACE_CSS, farEdge, centredEdges, edgesOf, SIZING_CSS, WORD_CSS, sizingOn, roomTaken, rootSaysWidth, varWidthOn } from './from-code-boxes.mjs';
 import { once, cornerOf, elementOfLayer, cornersOf, ownWords, bareCursor, listSpacingSaid, entryInk, shadowOnlyRings, shadowDrops, lineCap, centreRing, outsideRing, flagsTakenBy, flagsInside, HTML_BOOLEAN, boxSelector, scrollSelector, flowSelector, scrollsAs } from './from-code-looks.mjs';
 import { textTypeSource, unsaidSource, namesRead } from './from-code-type.mjs';
 import { htmlNames, attributesOf } from '../shared/web-names.mjs';
@@ -612,7 +612,7 @@ export async function readSizes({
             for (const k of ['horizontal', 'vertical']) if (measured[k] && place.constraints[k] === 'min' && statedCentre(pos, k)) place.constraints[k] = 'center';
             // said as the snapshot says it: pinned top left is Figma's default, left out
             if (place.constraints.horizontal === 'min' && place.constraints.vertical === 'min') delete e.constraints; else e.constraints = place.constraints;
-            const o = place.offsets, at = { x: insets[e.id].x, y: insets[e.id].y, ...(e.absolute || {}) };
+            const o = place.offsets, on = edgesOf(place.constraints, insets[e.id]), at = { x: on.x, y: on.y, ...(e.absolute || {}) };
             // (a point the sheet writes as a share of the parent, a scale constraint's 79.7936%, is that share of the
             // parent's length, never the box the engine rounds it to in 1/64 px: shareOf, as for a size below)
             if (up) for (const [k, dim] of [['x', 'width'], ['y', 'height']]) {
@@ -620,8 +620,8 @@ export async function readSizes({
               if (s != null) at[k] = s;
             }
             // (a far inset as written, from inside the border the parent draws, as Figma's from its outer edge: farEdge)
-            if (o.end != null) at.end = farEdge(lengthOf(o.end), up && up.border, 'end') ?? insets[e.id].end;
-            if (o.bottom != null) at.bottom = farEdge(lengthOf(o.bottom), up && up.border, 'bottom') ?? insets[e.id].bottom;
+            if (o.end != null) at.end = farEdge(lengthOf(o.end), up && up.border, 'end') ?? on.end;
+            if (o.bottom != null) at.bottom = farEdge(lengthOf(o.bottom), up && up.border, 'bottom') ?? on.bottom;
             Object.assign(at, centredEdges(at, place.constraints, insets[e.id]));
             if (!unplaced) e.absolute = at;
             // pinned to both edges, its size is theirs; on an axis it is not, its own or what it holds

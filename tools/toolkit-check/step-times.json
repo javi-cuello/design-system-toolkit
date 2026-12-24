@@ -1,7 +1,9 @@
 {
  "why": "Each step's milliseconds at its last green run when it was recorded, and the share over it a later run may take. The margin is chosen, not measured, and is the least a step is allowed; a `spread` wider than it takes its place: that is measured, the most one of the step's kept runs took over another under a lower load, taken once by --record when the scheduler has kept enough runs. A time is moved here only with the date and what made the step longer, in `moved`.",
  "margin": 1,
- "moved": {},
+ "moved": {
+  "s_suite tools/component-contract/test-to-markup-icons.mjs": "2026-12-24: 128 was its author's run of it alone; its two runs inside a check took 254 and 318"
+ },
  "spread": {
   "s_audit_rows": 1.81,
   "s_breaking_rows": 1.57,
@@ -89,7 +91,7 @@
   "s_services": 208,
   "s_skills_install": 8276,
   "s_specs": 1783,
-  "s_phase_record": 5041,
+  "s_phase_record": 1500,
   "s_stale_accepted": 1523,
   "s_stamps": 179,
   "s_standards": 11585,
@@ -264,7 +266,7 @@
   "s_suite tools/figma-audit/test-stored-components.mjs": 1113,
   "s_suite tools/memory-check/test-check.mjs": 324,
   "s_suite tools/memory-check/test-sessions.mjs": 454,
-  "s_suite tools/parity/test-adapt-facts.mjs": 391,
+  "s_suite tools/parity/test-adapt-facts.mjs": 174,
   "s_suite tools/parity/test-adapt.mjs": 392,
   "s_suite tools/parity/test-aria-exceptions.mjs": 112,
   "s_suite tools/parity/test-ax.mjs": 6498,
@@ -337,7 +339,7 @@
   "s_suite tools/shared/test-screens-diff.mjs": 251,
   "s_suite tools/shared/test-slug.mjs": 189,
   "s_suite tools/shared/test-stale-self.mjs": 2805,
-  "s_suite tools/shared/test-phases.mjs": 1500,
+  "s_suite tools/shared/test-phases.mjs": 204,
   "s_suite tools/shared/test-status.mjs": 8805,
   "s_suite tools/shared/test-text-units.mjs": 110,
   "s_suite tools/shared/test-train.mjs": 141410,
