@@ -66,8 +66,9 @@ const AT_ONCE = Math.max(1, Math.min(4, Math.floor(os.availableParallelism() / 3
 const LIMIT = 60000; // chosen: twice the longest counter's time alone on a loaded machine (26 s, load 31 on 12 cores, 2026-12-23)
 const ALONE = 5; // chosen (2026-12-23): how many times its limit a counter that passed it gets when run again by itself
 
-/* One counter, by `code`'s script, on the tree at `root` → { n, of, items, beside? } or { why, late? }. `beside`: what it says on stderr */
-const run = (code, c, root, limit) => new Promise((done) => execFile(process.execPath, [path.join(code, c.script), ...c.args, '--items', '--root', root], { encoding: 'utf8', timeout: limit, maxBuffer: 1 << 26 }, (e, out, err) => {
+/* One counter, by `code`'s script, on the tree at `root` → { n, of, items, beside? } or { why, late? }. `beside`: what it says on stderr.
+   What this machine keeps (a double reading) is told to it: a base's counter runs from a clone, whose own .git holds none. */
+const run = (code, c, root, limit) => new Promise((done) => execFile(process.execPath, [path.join(code, c.script), ...c.args, '--items', '--root', root], { encoding: 'utf8', timeout: limit, maxBuffer: 1 << 26, env: { ...process.env, TOOLKIT_LOCK_DIR: lockDir() } }, (e, out, err) => {
   const items = e ? null : readItems(out);
   done(items ? { ...tally(items), items, ...(err.trim() && { beside: err.trim().split('\n') }) } : e?.killed && e.signal === 'SIGTERM' ? { late: true, why: `it ran past ${limit / 1000} s` }
     : { why: reasonOf(err || (e && e.message) || 'it printed no items (tools/shared/count.mjs)') });
