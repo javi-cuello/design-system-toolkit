@@ -6,7 +6,7 @@
     "warnUntil": "2026-12-21T00:00:00Z",
     "kinds": {
       "_": "A kind added since has its own two dates, read the same way.",
-      "shortcut": { "since": "2026-12-25T12:00:00Z", "warnUntil": "2027-01-01T00:00:00Z" }
+      "shortcut": { "since": "2026-12-25T12:00:00Z", "warnUntil": "2026-12-26T12:00:00Z" }
     }
   },
   "files": {
@@ -92,28 +92,102 @@
   },
   "shortcut": {
     "kind": "shortcut",
-    "_": "A shortcut admitted in words (toolkit-standard §D 10): what a change says of itself that it does not do, or does wrong. Read in a commit's message, its Open: section too, a turn's last message, a Markdown file (`files.prose`: a research or knowledge page names the limits of what it studied) and a comment, never in a string, a quote, a heading or a table row. `labels` open a line or a sentence and end in a colon; `sentences` open one and need none, read only in a message and in `log` files, the records of a change (what a named part still does to a thing: a subject only described, \"a\", \"any\", \"one that\", says how the change works); `phrases` stand anywhere; a space in either is any white space, a wrapped line's end too. A bare `Left:` counts only where its sentence says how the thing shipped behaves (still, not, never), since saved work lists its next steps under the same word. Kept from the words of main's messages, READMEs and comments of 2026-12-10 to 2026-12-24, read hit by hit; the last two phrases are the person's own (2026-12-24). Allowed where the same sentence names an owner that resolves (`waiver.owner`, or a keep(shortcut) waiver), or cites the outside fact it rests on (`research.source`, a test of our own aside). `fix` is what a refusal says.",
-    "start": "(?:^|[.!?)][*_]*\\s+)[\\s*_>(-]*",
+    "_": "A shortcut admitted in words (toolkit-standard §D 10): what a change says of itself that it does not do, or does wrong. Read in a commit's message, its Open: section too, a turn's last message, a Markdown file (`files.prose`: a research or knowledge page names the limits of what it studied) and a comment, never in a string, a quote, a heading or a table row. `labels` open a line or a sentence and end in a colon; `sentences` open one and need none, read only in a message and in `log` files, the records of a change (what a named part still does to a thing: a subject only described, \"a\", \"any\", \"one that\", says how the change works); `says` stand anywhere, in any case, by what an admission says: one's own work called a hack, its quality conceded, the proper answer named and not given, an edge left; `words` are the word lists they share, by name in braces. One is none where the words before it in its clause deny it or take it away (`denied`), or its clause says the thing is gone (`settled`). `still` counts only with a fault in its sentence. A space in any is any white space, a wrapped line's end too. A bare `Left:` counts only where its sentence says how the thing shipped behaves (still, not, never), since saved work lists its next steps under the same word. Kept from the words of main's messages, READMEs and comments of 2026-12-10 to 2026-12-24, read hit by hit. Allowed where the same sentence names an owner that resolves (`waiver.owner`, or a keep(shortcut) waiver), or cites the outside fact it rests on (`research.source`, a test of our own aside). `fix` is what a refusal says.",
+    "start": "(?:^|[.!?)]:?[*_]*\\s+)[\\s*_>(-]*",
     "labels": [
       "(?:Known l|L)imit(?:ation)?s?(?:,? [^.:;\\n]{1,30})?",
       "Unfinished",
+      "(?:Caveat|Downside|Drawback|Shortcoming|Known issue)s?",
+      "Edge cases? [^.:;\\n]{1,30}",
       "Not (?:built|covered|fixed|handled|solved|closed)\\b[^.:;\\n]{0,40}",
       "Left(?:,? said| open| as (?:judged|named|said|it was))\\b[^.:;\\n]{0,24}",
       "Left(?=[*_]*:[^.]{0,240}?\\b(?:still(?! (?:being|running|writing)\\b)|not|cannot|never|no longer|unchanged)\\b)"
     ],
+    "comments": {
+      "_": "The comments of a file `files.code` does not name: where one stands, by the file's ending.",
+      "\\.html?$": "<!--[\\s\\S]*?-->|/\\*[\\s\\S]*?\\*/",
+      "\\.php$": "<!--[\\s\\S]*?-->|/\\*[\\s\\S]*?\\*/|(?<=^|\\s)(?://|#)\\s.*",
+      "\\.ya?ml$": "(?<=^|\\s)#\\s.*"
+    },
     "log": "(^|/)CHANGELOG\\.md$|(^|/)changelog/",
     "sentences": [
       "(?:Still|Left) open\\b",
-      "(?!(?:A|An|One|Any|Each|Every|Both|No|Where|If|When|While|It|This|That|There|What|Which|Who|Whether|How)\\b)[A-Z][\\w.'/-]*(?: (?!(?:that|which|where|with|whose|says|and|but|so)\\b)[\\w.'/-]+){0,5} still [a-z]+s (?:a|an|the|each|every|its|their|no|all|one|only)\\b"
+      "(?!(?:A|An|One|Any|Each|Every|Both|No|Where|If|When|While|It|This|That|There|What|Which|Who|Whether|How)\\b)[A-Z][\\w.'/-]*(?: (?!(?:that|which|where|with|whose|says|and|but|so)\\b)[\\w.'/-]+){0,5} still (?!(?:passes|holds|works|resolves|stands|opens)\\b)[a-z]+s (?:a|an|the|each|every|its|their|no|all|one|only)\\b(?=[^.]*\\b(?:missing|wrong|old|stale|whole|only|not|no|never|nothing|without|twice|by hand|lost|as (?:red|none|new|plain))\\b|(?<=still (?:loses|fails|breaks|misses|skips|drops|ignores|lacks|guesses) \\w+))"
     ],
-    "phrases": [
-      "[Kk]nown (?:limit|gap)",
-      "[Ll]imits?, accepted",
-      "[Kk]nown(?:,| and| but) not (?:handled|solved|fixed|closed)",
-      "(?:case|gap)\\b[^.;]{0,50}\\bnot (?:solved|closed)",
-      "(?:[Nn]ot|[Ll]ess than) ideal",
-      "[Ww]orks,? so (?:I|we|it|this|that)(?:'ll| will)? (?:leave|stays?|keep|is left)"
-    ],
+    "words": {
+      "START": "(?<=(?:(?<!\\S[\\x20\\t]{0,9}\\n)^|[.!?])[\\s*_-]{0,9})",
+      "ADJ": "(?:(?!(?:no|not|never|without|nor|that|which|rule|forbid\\w*|refus\\w*|remov\\w*|replac\\w*)\\b)[\\w-]+ )",
+      "HACK": "(?:hacks?|work-?arounds?|stop-?gaps?|band-?aids?|kludges?|(?:quick|dirty)(?:[ -]and[ -]dirty)?[ -](?:fix(?:es)?|patch(?:es)?)|(?:temporary|interim) (?:measures?|fix(?:es)?|solutions?|patch(?:es)?|steps?|shims?))",
+      "GOOD": "(?:ideal|clean(?:est)?|proper|perfect|pretty|prettiest|great|elegant|nice(?:st)?|robust|beautiful|optimal|best|finest|proudest)",
+      "POOR": "(?:ugly|gross|unreadable|convoluted|horrible|awful|nasty|clunky|crude|brittle|fragile|clumsy|hairy|rough|inelegant|messy|sloppy|naive)",
+      "CONCEDED": "(?:(?:not|isn't|aren't|less than|far from|hardly)(?: (?:the|a|my|exactly|very|quite|particularly|that|so|really|entirely|all))* {GOOD}(?: (?:approach|way|solution|fix|code|answer|thing))?)",
+      "KEPT": "(?:works?|stays?|kept|keep|leave|left|will do|do(?:es)? the job|job done|good enough|better than|enough|passes|functional|fine|ship(?:s|ped|ping)?|going with|liv(?:e|ing) with)"
+    },
+    "says": {
+      "own work": [
+        "(?:this|that|these|our|my) {ADJ}{0,2}{HACK}",
+        "(?:this|it|that|which|these|they|here)(?:'s| is| are| was| remains?| stays?| feels like) {ADJ}{0,5}?{HACK}",
+        "(?:is|are|was|stays|remains) (?:only |just |still )?an? {ADJ}?{HACK}",
+        "as an? {ADJ}{0,2}{HACK}",
+        "(?:add(?:s|ed)?|us(?:es?|ed)|put(?:s|ting)? in|appl(?:y|ies|ied)|keeps?|went (?:with|for)|going with|settled (?:on|for)|introduc(?:es?|ed)|threw in|slap(?:s|ped)(?: on| in)?|wedged in|resort(?:s|ed)? to) (?:an? |the |some |this )?{ADJ}{0,2}{HACK}",
+        "(?<=(?:(?<!\\S[\\x20\\t]{0,9}\\n)^|[.!?:;(])[\\s*_-]{0,9})(?:an? |the )?{ADJ}?{HACK}(?=\\s*[:,.]| (?:for|over|around|until|here|to|so|that|while|because|since)\\b)(?!(?: [\\w-]+){0,8} (?:is|are|was|were)\\b)",
+        "(?:hacky|hackish|kludgy|janky)",
+        "(?:I|we) {ADJ}?(?:hack(?:ed)?|kludged?|fudged?)",
+        "work(?:s|ed|ing) around",
+        "paper(?:s|ed|ing)? over",
+        "(?:hid(?:es?|ing)|mask(?:s|ed|ing)?|cover(?:s|ed|ing)? up|silenc(?:es?|ed|ing)) the {ADJ}?(?:symptom|problem|bug|issue|cause|fault|failure)s?",
+        "without (?:address|fix|solv|understand|explain)ing (?:why|it|the)",
+        "(?:is|are|stays?|remains?) (?:only |just )?temporary(?! [\\w-])",
+        "{START}temporary(?=\\s*:)"
+      ],
+      "conceded quality": [
+        "{START}{CONCEDED}",
+        "(?:this|it|that|which)(?:'s| is) (?:[\\w-]+ ){0,2}?{CONCEDED}",
+        "{CONCEDED},? (?:but|though|yet|still|and it)",
+        "{POOR},? but (?:it|this|that|they|we|I)",
+        "admittedly",
+        "(?:can|could|will|'ll|to) live with (?:it|this|that|them)",
+        "(?:keeping|kept|leaving|left) (?:it|this|that|them) (?:that way|as[ -]is|like (?:this|that))",
+        "{START}(?:(?:this|it|that)(?:'s| is) )?(?:(?:a bit|a little|rather|pretty|quite|somewhat|really|kind of) )?{POOR},? (?:but|though|yet)",
+        "{POOR}\\b[^.]{0,60}\\b(?:but|though|yet|so|and)\\b[^.]{0,60}\\b{KEPT}",
+        "{KEPT}\\b[^.]{0,30}\\b(?:though|if|but|however)\\b[^.]{0,20}\\b{POOR}",
+        "(?:quick|simple)[ -](?:and|n)[ -]dirty",
+        "good enough (?:here|for (?:this|us|now|the moment)|to (?:ship|keep))",
+        "works,? so (?:I|we|it|this|that)(?:'ll| will)? (?:leave|stays?|keep|is left)"
+      ],
+      "proper answer not done": [
+        "(?:proper|real|right|correct|true|root|actual|underlying|clean(?:er)?|better) (?:fix|solution|cause|problem|way|approach|repair) (?:is(?! (?:[\\w-]+ed|shown|known|said|written|given|found|told|named)\\b)|would|lies|sits|needs|belongs|remains|stays)",
+        "(?:(?:real|root|actual|underlying) (?:cause|bug|issue|problem|fault|race)|underlying)(?: [\\w-]+){0,6}? (?:is|are|stays?|remains?) (?:still|left|untouched|elsewhere|there|unfixed|not (?:fixed|solved|addressed|touched|found|known))",
+        "doing (?:this|it|that) (?:right|properly|cleanly|well) (?:means|needs|would|takes|requires|is)",
+        "(?:I|we) (?:skipped|punted|(?:ran|run) out of time|left (?:it|that|this|them))|(?:(?:I|we) |{START})(?:(?:(?:did|have|could) not|(?:did|have|could)n't) (?:[\\w-]+ )?(?:fix|handle|touch|do|done|solve|cover|check|test|move|port|wire|find|found|figure|get|got|have time|had time|look|bother|rewrit|refactor|clean|track|investigat)[\\w-]*)",
+        "ideally[^.;]{0,90} (?:would|should|could|but)",
+        "(?:should really|really should)",
+        "(?:belongs|should|ought to|needs to)\\b[^.;]{0,80},? but (?:I|we|it|this|that|for now|not|there)\\b",
+        "(?:needs?|wants?|deserves?|until|awaits?|for|with) (?:an?|the) (?:real|proper|better|cleaner|correct|actual|permanent|long-term) (?:fix|solution|refactor|rewrite|approach|parser|implementation)",
+        "(?:would|could|might) (?:be|have been) (?:cleaner|better|nicer|more (?:robust|proper|correct))"
+      ],
+      "edge left": [
+        "(?:an?|one|another|the (?:one|only)) known (?:limit(?:ation)?|gap|issue)|known (?:limit(?:ation)?|gap|issue)s?,? (?:[\\w-]+ ){0,4}?(?:accepted|asserted|stays?|remains?|is|are)",
+        "limits?, accepted",
+        "known(?:,| and| but) not (?:handled|solved|fixed|closed)",
+        "(?<=(?:(?<!\\S[\\x20\\t]{0,9}\\n)^|[.!?;:,(])[\\s*_-]{0,9})(?:still )?not (?:yet )?(?:handled|supported|covered|solved)(?=\\s*(?:[.;)]|$))",
+        "(?:will still (?:fail|crash|break|lose|miss|leak|hang|flicker|flake)|can still (?:crash|break|lose|miss|leak|hang|flicker|flake))",
+        "(?:(?:this|the) (?:fix|change|patch)|this|it) only (?:handles|covers|fixes|supports|helps)|(?:(?:this|the) (?:fix|change|patch)|this) (?:breaks|falls over) (?:if|when|on|for|with)",
+        "(?:case|gap)\\b[^.;]{0,50}\\bnot (?:solved|closed)",
+        "(?:remains?|stays?|still|is|are) (?:unsupported|unhandled|uncovered|unsolved|unfixed)",
+        "(?:is|are|remains?) not (?:handled|supported|covered|solved)(?=\\s*(?:[.;)]|$)| by this| here| yet| in this)",
+        "(?:still|stays?|remains?) hard-?coded|hard-?coded (?:here|until|since|because)|hard-?coded,? since",
+        "(?:is|are) (?:only|just|still) (?:just )?a guess",
+        "(?:is|are|stays?) special-cased",
+        "(?<=(?:(?<!\\S[\\x20\\t]{0,9}\\n)^|[.!?;:,])[\\s*_-]{0,9})(?:(?:this|it|the (?:fix|check|patch|change)) (?:still )?)?(?:does not|doesn't) (?:yet )?(?:handle|cover|support|catch|reach)",
+        "(?:does not|doesn't|do not|don't|cannot|can't) (?:yet (?:handle|cover|support|catch|read)|(?:handle|cover|support|catch|read) [^.;]{0,60} yet)",
+        "{START}not (?:yet )?tested (?:on|with|against|in)",
+        "(?:those|these|they|which|and|it|this) (?:is|are) still (?:wrong|broken|missing|lost|failing|slow|untested)",
+        "for the (?:moment|time being)"
+      ]
+    },
+    "denied": "(?:almost|using|no|not|never|without|nor|none|instead of|rather than|than|whether|if|refus\\w+|forbid\\w*|reject\\w*|flag(?:s|ged)?|call(?:s|ed)?|catch(?:es)?|reports?|asks?|removes?|removed|removing|drops?|dropped|replac(?:es|ed|ing)|lifts?|lifted|closes|closed|fixes|fixed|retires?|retired|deletes?|deleted|ends|takes? (?:out|away))",
+    "settled": "(?<!\\b(?:until|till|once|when|before|if)\\b[^.;]{0,30})(?:(?:is|are|was|were|been|now) (?:now |all )?(?:gone|removed|dropped|replaced|lifted|closed|fixed|retired|deleted|solved|refused|forbidden|rejected|reported|flagged|cleared|taken (?:out|away))|no longer|goes away)",
     "fix": "A shortcut admitted in words is fixed properly now, or owned: open a report (bin/report open) and name it in that sentence (report <id>; stage <id> where a stage of the plan builds it). A true limit of Figma, the browser or another outside thing cites its fact (figma-fact:<id>, browser-fact:<id>) or its source's URL there. Taking the words out settles nothing: a full-size change's review answers a \"Shortcuts:\" line over the whole diff (toolkit-standard §D 10)."
   },
   "openSection": {
@@ -142,7 +216,7 @@
     "closers": "^\\s*[*_]*(?:Measure|Toolkit|Knowledge|Docs|Needed from you|Course|Outcome|After|Review|Next|Done|Landed)[*_]*\\s*:"
   },
   "research": {
-    "_": "A gap settled in a message (an agent's hand-back, a turn's last message) or a plan (its head, at the plan gate; a stage's lines, at its exit) carries external research (toolkit-standard §D 10): a line that settles one (`settles`, not negated: `negated` before it or `: none` after it; or, on a line naming a gap, `gapWords`, a call put to the person, `toPerson`, or one of `settlesOnGap`; read outside quotes, code and the `Open:` and `Needed from you:` sections, which their own checks govern; any case) names a source on the same line (`source`): a URL or a domain with a path whose host is no placeholder (`placeholderHosts`), a test or probe in a repo (`test`: a path whose file is a test- or probe- one or sits in a tests/ or probes/ folder), or a probed Figma fact (`fact`, §D 14). Any other path in the repo is none: a reading of the toolkit's own code is no source. A line that only describes the rule (`describes`: it cites §D 10, names the check, or states the rule's condition: a set-aside only once proved or researched, what a set-aside needs) settles nothing. Each line is said once (its key).",
+    "_": "A gap settled in a message (an agent's hand-back, a turn's last message) or a plan (its head, at the plan gate; a stage's lines, at its exit) carries external research (toolkit-standard §D 10): a line that settles one (`settles`, not negated: `negated` before it or `: none` after it; or, on a line naming a gap, `gapWords`, a call put to the person, `toPerson`, or one of `settlesOnGap`; read outside quotes, code and the `Open:` and `Needed from you:` sections, which their own checks govern; any case) names a source on the same line (`source`): a URL or a domain with a path whose host is no placeholder (`placeholderHosts`), a test or probe in a repo (`test`: a path whose file is a test- or probe- one or sits in a tests/ or probes/ folder), or a probed fact (`fact`, §D 14) its store holds. Any other path in the repo is none: a reading of the toolkit's own code is no source. A line that only describes the rule (`describes`: it cites §D 10, names the check, or states the rule's condition: a set-aside only once proved or researched, what a set-aside needs) settles nothing. Each line is said once (its key).",
     "kind": "unresearched-gap",
     "toPerson": [
       "\\byour (?:decision|ruling|call)\\b",
@@ -172,7 +246,7 @@
       "domain": "\\b((?:[a-z0-9-]+\\.)+(?:com|org|io|dev|net|app|design|gov|edu|co|ai|so|sh|me|info))/[\\w./#?=&%-]+",
       "placeholderHosts": "^(?:localhost|127\\.0\\.0\\.1|(?:[\\w-]+\\.)*example\\.(?:com|org))(?::\\d+)?$",
       "test": "(?:^|[^\\w/.-])(?:[\\w.-]+/)+(?:(?:tests?|probes)/(?:[\\w.-]+/)*[\\w.-]+|(?:test|probe)-[\\w.-]+)\\.(?:mjs|cjs|js|ts|sh|py)\\b",
-      "fact": "\\b(?:figma|browser)-fact[:]\\s?[a-z0-9][\\w-]*"
+      "fact": "\\b(figma|browser)-fact[:]\\s?([a-z0-9][\\w-]*)"
     }
   },
   "failure": {

@@ -12,7 +12,7 @@
  * --check is bin/check's step (LE2): a branch's own loose ends refuse it; --replay and --bench only read.
  *   --check [--base origin/main]           the commits since the base and the lines not yet committed: exit 1 on any
  *   --all                                  every tracked file, and allowed entries gone stale (bin/check's full run)
- *   --all --count [--root <dir>]           how many, those allowed by name with them, of the tracked files (§D 0)
+ *   --all --count [--root <dir>]           how many, those allowed by name and the standing shortcuts with them, of the tracked files (§D 0)
  *   --messages <git range>                 the deferrals and shortcuts the range's messages say (messages-check.sh, before the cache)
  *   --replay --since <date> [--ref main]   walk the ref's commits since the date: added lines and messages, per kind
  *   --bench                                time the scan of a turn's diff (the last commits on the ref), p50 and p95
@@ -26,6 +26,7 @@ import { createRequire } from 'node:module';
 import * as STAGES from './stages.mjs';
 import { plansDir, hasTranscript } from './state-dir.mjs';
 import { counting, countRoot, sayCount } from '../shared/count.mjs';
+import { KINDS as STORES } from '../shared/facts.mjs';
 import { code } from '../toolkit-check/strip.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -146,44 +147,66 @@ export function addedLines(diff) {
 /* ── admitted shortcuts ────────────────────────────────────────────────────────────────────────────────────────────── */
 
 const SHORT = VOCAB.shortcut, anySpace = (s) => s.replace(/ /g, '\\s+');
-const LABELS = anySpace(`(?:${SHORT.labels.join('|')})`) + '[\\s*_]*:', SAID = anySpace(`\\b(?:${SHORT.phrases.join('|')})\\b`), OPENING = anySpace(`(?:${SHORT.sentences.join('|')})`), LOG = re(SHORT.log);
+const LABELS = anySpace(`(?:${SHORT.labels.join('|')})`) + '[\\s*_]*:', OPENING = anySpace(`(?:${SHORT.sentences.join('|')})`), LOG = re(SHORT.log);
+// (a word list may hold another's name: named until none is left)
+const named = (s) => { const t = s.replace(/\{([A-Z]+)\}/g, (_, k) => SHORT.words[k]); return t === s ? t : named(t); };
+const SAYS = Object.entries(SHORT.says).map(([by, says]) => ({ by, re: re(anySpace(`(?<![\\w-])(?=\\w)(?:${named(says.join('|'))})(?![\\w-])`), 'gim') }));
+const DENIED = re(anySpace(`(?<![\\w-])${SHORT.denied}(?![\\w-])`), 'i'), SETTLED = re(anySpace(`\\b(?:${SHORT.settled})\\b`), 'i');
 // (a sentence opens after another's end, a list item's mark, or a line with nothing on the one before it: never where a wrapped line goes on)
-const SHORTCUT = re(`${SHORT.start}(${LABELS})|(?:(?<!\\S[ \\t]*\\n)^[\\s*_>(]*|[.!?)]:?[*_]*\\s+|^\\s*(?:[-*+]|\\d+[.)])\\s+)(${OPENING})|(${SAID})`, 'gm'), MAY_ADMIT = re(`${LABELS}|${OPENING}|${SAID}`);
+const SHORTCUT = re(`${SHORT.start}(${LABELS})|(?:(?<!\\S[ \\t]*\\n)^[\\s*_>(]*|[.!?)]:?[*_]*\\s+|^\\s*(?:[-*+]|\\d+[.)])\\s+)(${OPENING})`, 'gm');
 const spaces = (s) => s.replace(/[^\n]/g, ' '), plain = (s) => s.replace(/[\s*/#]+/g, ' ').trim();
+const COMMENTS = Object.entries(SHORT.comments).filter(([k]) => k !== '_').map(([ending, stands]) => ({ ending: re(ending), stands: re(stands, 'gm') }));
 const MARK = /^\s*(?:\/\/|\/?\*+(?!\/)|#+)/gm;
 /* Where one sentence ends and the next begins: a full stop, a blank line, a list item, a trailer's or a label's line. */
 const BREAK = /[.!?][)\]"'*_`]*\s+(?=[^a-z\s])|\n\s*\n|\n\s*(?:[-*+]|\d+[.)])\s|\n(?=[A-Z][\w-]*:\s)/g;
 
 /* A code file's comments alone, each at its own line and column, everything else blank. */
 function commentsOf(file, text) {
+  const own = COMMENTS.find((c) => c.ending.test(file));
+  if (own) { let out = '', at = 0; for (const m of text.matchAll(own.stands)) { out += spaces(text.slice(at, m.index)) + m[0]; at = m.index + m[0].length; } return (out + spaces(text.slice(at))).replace(/<!--|-->/g, spaces).replace(MARK, spaces); }
   if (!JS_FAMILY.test(file) && !/^#!.*\bnode\b/.test(text)) return text.replace(/^.*$/gm, (l) => { const m = l.match(/^\s*#|\s#(?=\s[^'"`]*$)/); return m ? ' '.repeat(m.index + m[0].length) + l.slice(m.index + m[0].length) : ''; });
   const bare = code(text).split('\n');
   return text.split('\n').map((l, i) => { let n = 0; if (bare[i].trim()) while (n < l.length && l[n] === bare[i][n]) n++; return ' '.repeat(n) + l.slice(n); }).join('\n').replace(MARK, spaces);
 }
 
+/* Where one clause ends and the next begins, in one sentence. */
+const CLAUSE = /[;:]\s|,?\s(?:but|yet|though|although)\s/g;
+/* Whether a sentence says, of the words standing at [from, to] in it, that they are denied or done with. */
+function denied(sentence, from, to) {
+  const cuts = [...sentence.matchAll(CLAUSE)], start = cuts.findLast((c) => c.index + c[0].length <= from), end = cuts.find((c) => c.index >= to);
+  const at = start ? start.index + start[0].length : 0;
+  return DENIED.test(sentence.slice(at, from)) || SETTLED.test(sentence.slice(at, end?.index));
+}
 /* The shortcuts a text admits with no owner in the sentence that admits them (shortcut in loose-ends.json), read outside
-   quotes and code; `log`: the text records a change, so its `sentences` count. [{ line, phrase: the sentence }] */
+   quotes and code; `log`: the text records a change, so its `sentences` count. [{ line, phrase: the sentence, by: what
+   the admission says, a key of `says`, or how it opens }] */
 function admitted(text, ctx, log) {
+  const bare = strip(text, spaces), found = [];
+  for (const m of bare.matchAll(SHORTCUT)) if (log || !m[2]) found.push({ at: m.index + m[0].length - (m[1] || m[2]).length, by: m[1] ? 'label' : 'still' });
+  for (const { by, re: say } of SAYS) for (const m of bare.matchAll(say)) found.push({ at: m.index, end: m.index + m[0].length, by });
+  if (!found.length) return [];
   const breaks = [...text.matchAll(BREAK)], read = new Set(); // (a sentence is one hit, however many of its words match)
-  return [...strip(text, spaces).matchAll(SHORTCUT)].filter((m) => log || !m[2]).flatMap((m) => {
-    const at = m.index + m[0].length - (m[1] || m[2] || m[3]).length;
-    const from = breaks.findLast((b) => b.index + b[0].length <= at), to = breaks.find((b) => b.index > at);
-    if (read.has(from)) return [];
+  return found.flatMap(({ at, end, by }) => {
+    const before = breaks.findLast((b) => b.index + b[0].length <= at), to = breaks.find((b) => b.index > at)?.index;
+    const from = before ? before.index + before[0].length : 0;
+    // (a question asks, and admits nothing)
+    if (read.has(from) || (end && (bare[to] === '?' || /\?\s*$/.test(bare.slice(from, to)) || denied(bare.slice(from, to), at - from, end - from)))) return [];
     read.add(from);
-    const sentence = text.slice(from ? from.index + from[0].length : 0, to?.index);
+    const sentence = text.slice(from, to);
     const owned = outside(sentence) || waivers(sentence, ctx).ok.has(SHORT.kind) || [...sentence.matchAll(OWNER)].some(([o]) => ownerResolves(o, ctx));
-    return owned ? [] : [{ line: text.slice(0, at).split('\n').length, phrase: plain(sentence) }];
-  });
+    return owned ? [] : [{ line: text.slice(0, at).split('\n').length, phrase: plain(sentence), by }];
+  }).sort((a, b) => a.line - b.line);
 }
 
+const MAY_OPEN = re(`${LABELS}|${OPENING}`), mayAdmit = (text) => MAY_OPEN.test(text) || SAYS.some(({ re: say }) => text.search(say) >= 0);
 /* …and those a file's added lines hold, read in the whole file where `at` gives it, so a sentence is whole. One whose
    sentence the same change takes away elsewhere (`at.gone`) was moved, never added. */
 function admittedIn(file, lines, prose, ctx, at) {
-  if (!MAY_ADMIT.test(lines.map((a) => a.text).join('\n').replace(MARK, spaces))) return [];
+  if (!mayAdmit(lines.map((a) => a.text).join('\n').replace(MARK, spaces))) return [];
   const own = new Map(lines.map((a) => [a.line, a]));
   const text = at ? at.content(file) : Array.from({ length: lines.at(-1).line }, (_, i) => own.get(i + 1)?.text ?? '').join('\n');
   return admitted(prose ? text : commentsOf(file, text), ctx, LOG.test(file)).filter((h) => own.has(h.line) && !(prose ? DATA_LINE : TABLE_ROW).test(own.get(h.line).text) && !at?.gone?.().includes(h.phrase))
-    .map((h) => ({ kind: SHORT.kind, file, line: h.line, text: own.get(h.line).text.trim(), phrase: h.phrase }));
+    .map((h) => ({ kind: SHORT.kind, file, line: h.line, text: own.get(h.line).text.trim(), phrase: h.phrase, by: h.by }));
 }
 
 const exempt = (file) => VOCAB.exempt.paths.some((p) => file === p || file.endsWith('/' + p));
@@ -244,7 +267,7 @@ export function scanAdded(lines, ctx = defaultCtx(), at = null) {
       else { flush(); if (shaped) run.push(item); }
     }
     flush();
-    if (is.code || is.prose) hits.push(...admittedIn(file, ls, is.prose, ctx, at));
+    if (is.code || is.prose || COMMENTS.some((c) => c.ending.test(file))) hits.push(...admittedIn(file, ls, is.prose, ctx, at));
   }
   if (!at) return hits;
   const ranges = new Map(), theirs = new Map();
@@ -323,7 +346,7 @@ export function scanMessage(text, ctx = defaultCtx()) {
     for (const m of l.matchAll(PHRASES)) if (!asked.some(([a, b]) => m.index >= a && m.index < b)) hits.push({ kind: VOCAB.deferral.kind, line: i + 1, text: l.trim(), phrase: m[1].toLowerCase() });
   });
   const raw = String(text).split('\n');
-  for (const h of admitted(String(text), ctx, true)) if (!TABLE_ROW.test(raw[h.line - 1])) hits.push({ kind: SHORT.kind, line: h.line, text: raw[h.line - 1].trim(), phrase: h.phrase, open: at[h.line - 1].state !== 'out' });
+  for (const h of admitted(String(text), ctx, true)) if (!TABLE_ROW.test(raw[h.line - 1])) hits.push({ kind: SHORT.kind, line: h.line, text: raw[h.line - 1].trim(), phrase: h.phrase, by: h.by, open: at[h.line - 1].state !== 'out' });
   return hits;
 }
 
@@ -397,13 +420,16 @@ const SETTLES = re(`(${R.settles.join('|')})`, 'gi'), ON_GAP = re(`(${[...R.sett
 const GAP_WORDS = re(R.gapWords, 'i'), NEGATED = re(R.negated, 'i'), NONE_AFTER = re(R.noneAfter, 'i');
 const DESCRIBES = re(`(?:${R.describes.join('|')})`, 'i');
 const URL = re(R.source.url, 'gi'), DOMAIN = re(R.source.domain, 'gi'), PLACEHOLDER = re(R.source.placeholderHosts, 'i');
-const TEST_PATH = re(R.source.test), FACT = re(R.source.fact, 'i');
+const TEST_PATH = re(R.source.test), FACT = re(R.source.fact, 'gi');
+// the ids a fact's store holds, read once
+const factIds = {};
+const holdsFact = (kind, id) => (factIds[kind] ??= new Set(JSON.parse(fs.readFileSync(path.join(HERE, '../..', STORES[kind].store), 'utf8')).facts.map((f) => f.id))).has(id);
 /* Whether a raw line cites a source: a test or probe path, a figma-fact, or a URL or domain path on a real host. */
 export const cited = (line) => TEST_PATH.test(String(line || '')) || outside(line);
-/* …one outside the repo: a figma-fact or a browser-fact, or a URL or domain path on a real host. */
+/* …one outside the repo: a figma-fact or a browser-fact its store holds, or a URL or domain path on a real host. */
 function outside(line) {
   const l = String(line || '');
-  if (FACT.test(l)) return true;
+  for (const [, kind, id] of l.matchAll(FACT)) if (holdsFact(kind.toLowerCase(), id)) return true;
   const real = (host) => !PLACEHOLDER.test(host.replace(/^[^@]*@/, ''));
   let rest = l, ok = false;
   rest = rest.replace(URL, (m, host) => { if (real(host)) ok = true; return ' '; });
@@ -1244,14 +1270,17 @@ async function main(argv) {
   const ctx = defaultCtx();
   await ctx.ready;
   if (argv.includes('--all')) {
-    // --all --count [--root <dir>]: the loose ends, those allowed by name with them, beside every tracked file (toolkit-standard §D 0)
+    // --all --count [--root <dir>]: the loose ends, those allowed by name and the shortcuts admitted with no owner with them, beside
+    // every tracked file (toolkit-standard §D 0). The shortcuts joined the count on 2026-12-24: listed and not counted, they
+    // could grow unseen; both sides of a comparison are read by the tree's own counter, so none is new by that
     if (counting(argv)) {
       const root = countRoot(repo, argv);
       const named = JSON.parse(fs.readFileSync(path.join(root, 'tools/claude-hooks/loose-ends.json'), 'utf8')).allowed?.lines ?? [];
       const ends = new Map();
       // (each line an entry allows is one, so a second copy of it is counted)
       const copies = ({ file, text }) => { try { return fs.readFileSync(path.join(root, file), 'utf8').split('\n').filter((l) => l.includes(text)).length; } catch { return 1; /* its file gone: --all says so */ } };
-      for (const { file, kind, text } of [...checkAll(root, { ctx }).hits, ...named.flatMap((x) => Array(copies(x) || 1).fill(x))]) {
+      const { hits, standing } = checkAll(root, { ctx });
+      for (const { file, kind, text } of [...hits, ...standing, ...named.flatMap((x) => Array(copies(x) || 1).fill(x))]) {
         const at = `${file}\n${kind}\n${text}`;
         ends.set(at, { file, what: `${kind}: ${text}`, text, bad: (ends.get(at)?.bad || 0) + 1 });
       }
@@ -1262,7 +1291,7 @@ async function main(argv) {
     for (const h of r.hits) console.log(`${h.kind}: ${h.file}:${h.line}: ${h.text.slice(0, 120)}`);
     for (const x of r.stale) console.log(x.gone === 'owner' ? `allowed, its owner gone: ${x.file} (${x.kind}): ${x.owner} no longer resolves; fix the line, or give the entry an owner that does` : `allowed, its line gone: ${x.file} (${x.kind}): take the entry out of loose-ends.json`);
     for (const h of r.standing) console.log(`standing ${h.kind}: ${h.file}:${h.line}: ${h.phrase.slice(0, 120)}`);
-    console.log(r.hits.length || r.stale.length ? `${r.hits.length} loose end(s) in the tree, ${r.stale.length} allowed entr(ies) gone stale` : `no loose end in the tree${r.standing.length ? `; ${r.standing.length} shortcut(s) admitted before ${enforced(SHORT.kind).since}, none added since` : ''}`);
+    console.log(r.hits.length || r.stale.length ? `${r.hits.length} loose end(s) in the tree, ${r.stale.length} allowed entr(ies) gone stale` : `no loose end in the tree${r.standing.length ? `; ${r.standing.length} shortcut(s) stand admitted with no owner, counted by --count` : ''}`);
     return r.hits.length || r.stale.length ? 1 : 0;
   }
   if (argv.includes('--messages')) {

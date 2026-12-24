@@ -593,6 +593,11 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   assert.match(messagesWhy(g, at, 'HEAD') || '', /Toolkit: a trailer git does not read/, 'a land whose trailer git does not read is refused');
   gg('commit', '-q', '--amend', '--allow-empty', '-m', 'set apart\n\n- a change\n\nToolkit: tools/x.mjs');
   assert.equal(messagesWhy(g, at, 'HEAD'), null, 'the same trailer set apart passes');
+  // (a shell that exports a branch's CHECK_SAVING lands nothing it would only save)
+  const clean = gg('rev-parse', 'HEAD'); gg('commit', '-q', '--allow-empty', '-m', 'half\n\nUnfinished: the rows are not written.');
+  process.env.CHECK_SAVING = '1';
+  try { assert.match(messagesWhy(g, at, 'HEAD') || '', /Unfinished: the rows are not written/, 'a land is never told it is a save'); } finally { delete process.env.CHECK_SAVING; }
+  gg('reset', '-q', '--hard', clean);
   // a branch's own messages: only what a land replays; a glued commit main already holds by content never refuses it
   { const { ownMessagesWhy } = await import('./land.mjs');
     gg('checkout', '-q', '-b', 'side', at); fs.writeFileSync(path.join(g, 'f.txt'), 'f\n'); gg('add', 'f.txt');

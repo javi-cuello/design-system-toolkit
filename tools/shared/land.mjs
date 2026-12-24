@@ -311,7 +311,7 @@ async function stepAgain(dir, line) {
     return await new Promise((resolve) => {
       let late = false;
       const c = execFile('sh', [path.join(dir, 'bin', 'check'), '--step', ...line.split('\t')], { cwd: dir, encoding: 'utf8', maxBuffer: 1 << 28,
-        env: { ...process.env, TOOLKIT_CHECK_STATE: path.join(st, 's'), TOOLKIT_CHECK_RERUN_FILE: '', TOOLKIT_STEP_STARTED: String(Date.now() / 1000), TOOLKIT_CHECK_STEP_CEILING_MS: String(STEP_MS) } },
+        env: { ...process.env, TOOLKIT_CHECK_STATE: path.join(st, 's'), TOOLKIT_CHECK_RERUN_FILE: '', TOOLKIT_STEP_STARTED: String(Date.now() / 1000), TOOLKIT_CHECK_STEP_CEILING_MS: String(STEP_MS), CHECK_SAVING: '' } },
       (err, stdout, stderr) => { clearTimeout(timer); const cut = err ? openTitle(stdout || '') : '';
         // (one cut before its verdict is given it here, under the title it had printed, as the scheduler names it)
         resolve({ ok: !err, late, out: `${stdout || ''}${stderr || ''}${cut ? `\n${cut} FAIL (no verdict of its own)` : ''}${late ? `\n(stopped with the processes under it: it ran past ${STEP_MS / 1000} s)` : ''}` }); });
@@ -350,7 +350,8 @@ export const messagesWhy = (dir, base, checked) => (base ? messagesIn(dir, `${ba
    included. */
 export function messagesIn(dir, range) {
   const script = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'toolkit-check', 'messages-check.sh');
-  const r = spawnSync('sh', [script, ...[].concat(range)], { cwd: dir, encoding: 'utf8' });
+  // (what a land pushes is never a mere save, whatever the shell it runs in says: CHECK_SAVING is a branch's own)
+  const r = spawnSync('sh', [script, ...[].concat(range)], { cwd: dir, encoding: 'utf8', env: { ...process.env, CHECK_SAVING: '' } });
   if (r.status === 0) { if ((r.stderr || '').trim()) process.stderr.write(`${r.stderr.trim()}\n`); return null; } // a warning
   if (r.status === 1) return `${r.stdout.trim()}\n(then land again)`;
   return `the commit messages could not be read: ${String(r.stderr || (r.error && r.error.message) || (r.signal && `the scan was ended by ${r.signal}`) || r.status).trim()}`;

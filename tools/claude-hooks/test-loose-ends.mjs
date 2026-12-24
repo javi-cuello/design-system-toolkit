@@ -466,6 +466,12 @@ test('the whole-tree check finds a tracked file\'s loose end and says each allow
     const r = checkAll(dir, { ctx });
     assert.deepEqual(r.hits.map((h) => `${h.kind} ${h.file}:${h.line}`), ['empty-catch a.mjs:1']);
     assert.ok(r.stale.length > 0 && r.stale.every((x) => x.file && x.why), 'no allowed line is in this repo: each is said gone');
+    // a shortcut that stands admitted is counted beside it (§D 0's E1), so it cannot grow unseen
+    fs.mkdirSync(path.join(dir, 'tools/claude-hooks'), { recursive: true }); fs.writeFileSync(path.join(dir, 'tools/claude-hooks/loose-ends.json'), '{}');
+    const count = () => spawnSync(process.execPath, [path.join(HERE, 'loose-ends.mjs'), '--all', '--count', '--root', dir], { encoding: 'utf8' }).stdout.split(' ')[0];
+    assert.equal(count(), '1');
+    fs.writeFileSync(path.join(dir, 'README.md'), 'Known limit: a list of one is read as none.\n'); g('add', 'README.md');
+    assert.equal(count(), '2');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -1344,10 +1350,28 @@ test('a message that admits a shortcut is a hit; one that says how the change wo
   assert.equal(shortcuts('x: a fix\n\nOpen:\n- Unfinished: the rows are not written, waits on the lock').length, 1, 'under Open: too');
 });
 
+// the review's and the person's own words, sentences written before the patterns were, and one unseen by who wrote them
+const SAID_OF_ITSELF = {
+  'own work': ['This is a workaround, the real cause is in the reader.', 'Hacky, but it works.', 'The timeout is doubled as a stopgap until the slow reader is found.', 'THIS HACK keeps the menu open.', 'This papers over the race with a retry.', 'Temporary: the old path is read as well.', 'This is a hack, not a fix.', 'The retry is a stopgap; it goes once the reader is replaced.', 'This masks the problem rather than solving it.'],
+  'conceded quality': ['Not the cleanest approach, but it gets the job done.', 'The selector is brittle, but it will do.', 'The name is special to one file, which is not great.', 'I know this is ugly; it works, so it stays.', 'Good enough for now, though it repeats itself.'],
+  'proper answer not done': ['The proper fix is to read the tree once.', 'Ideally the two readers would share one parser.', 'The number should really be computed from the tokens.', 'The root cause is in the snapshot writer, which is left alone.', 'Doing this right means one reader, which I skipped.'],
+  'edge left': ['Pages with two footers remain unsupported.', 'Nested slots are not handled.', 'Doesn\'t handle nested media queries yet.', 'Not tested on Windows paths.', 'The width is still hardcoded.', 'A known limitation of the reader.'],
+};
+const LOOK_ALIKE = [
+  'A hack is refused, never kept with a note.', 'No hack, no workaround, no special case by name.', 'The workaround for the empty list is gone: the reader returns no row.', 'Removes the band-aid over the lock and takes the lock itself.',
+  'The star hack is a CSS trick for old browsers.', 'The page `quick-fix.html` opens the panel.', 'The review asks whether a change is a stopgap.', 'The temporary folder is deleted when the run ends.', 'The ideal width of a line is 66 characters.',
+  'The root cause was a stale key; the key now holds the content.', 'The library works around a Safari bug (https://bugs.webkit.org/show_bug.cgi?id=1234).', 'A dirty tree is left as it is, but its lines are kept.',
+  'The page still passes every check.', 'The menu still opens the list.', 'Removes the known limit on nested slots.', 'The known gap in the footer is closed.', 'Lifts the limit of ten rows.', 'It says what it does not cover.', 'See the known limits of the reader.',
+];
+test('an admission is read by what it says of the work, in any case; words that deny it or say it is gone are none', () => {
+  for (const [by, all] of Object.entries(SAID_OF_ITSELF)) for (const m of all) assert.equal(scanMessage(`x: a fix\n\n${m}`, ctx).filter((h) => h.kind === 'shortcut').length, 1, `${by}: ${m}`);
+  for (const m of LOOK_ALIKE) assert.deepEqual(shortcuts(`x: a fix\n\n${m}`), [], m);
+});
+
 test('an admitted shortcut passes where its own sentence names an owner that resolves or cites an outside fact', () => {
   const line = (tail) => shortcuts(`x: a fix\n\nLimit: a turned box keeps its width ${tail}`).length;
-  for (const owner of ['(report abcdef12).', '(stage LE2).', '(figma-fact:rotate-in-flow).', '(browser-fact:float-on-flex-item).', '(https://www.w3.org/TR/css-flexbox-1/#flex-containers).']) assert.equal(line(owner), 0, owner);
-  for (const owner of ['(report 0badc0de).', '(stage LE9).', '(report 99999999).', '. The next part is report abcdef12.', '(see tools/a.mjs:12).']) assert.equal(line(owner), 1, owner);
+  for (const owner of ['(report abcdef12).', '(stage LE2).', '(figma-fact:node-by-id-sublayer-refused).', '(browser-fact:outline-offset-snaps-as-border-width).', '(https://www.w3.org/TR/css-flexbox-1/#flex-containers).']) assert.equal(line(owner), 0, owner);
+  for (const owner of ['(report 0badc0de).', '(stage LE9).', '(report 99999999).', '(figma-fact:no-such-fact).', '(browser-fact:node-by-id-sublayer-refused).', '. The next part is report abcdef12.', '(see tools/a.mjs:12).']) assert.equal(line(owner), 1, owner);
 });
 
 test('a comment, a README and a changelog are read for admitted shortcuts; a string, a heading and a table row are not', () => {
@@ -1356,6 +1380,9 @@ test('a comment, a README and a changelog are read for admitted shortcuts; a str
   assert.deepEqual(kinds(diff('bin/x', '# Limit: a fetch with no remote is skipped')), ['shortcut']);
   assert.deepEqual(kinds(diff('README.md', 'Known limits: a renamed file is read as new.')), ['shortcut']);
   assert.deepEqual(kinds(diff('p/CHANGELOG.md', '- 1.2.0: Names are joined. Contrast still reads each mode on the whole layer.')), ['shortcut']);
+  assert.deepEqual(kinds(diff('p/CHANGELOG.md', '- 2.138.0 (2026-12-24): Known limitations: a renamed file is read as new.')), ['shortcut'], 'after a date in brackets');
+  for (const [f, l] of [['a.php', '<?php f(); // Known limit: a list of one is read as none'], ['a.php', '# Known limit: a list of one is read as none'], ['a.html', '<p>x</p> <!-- Known limit: a list of one is read as none -->'], ['.github/workflows/a.yml', 'run: x # Known limit: a list of one is read as none']]) assert.deepEqual(kinds(diff(f, l)), ['shortcut'], l);
+  for (const [f, l] of [['a.php', "<?php $s = 'Known limit: x';"], ['a.html', '<p>Known limit: ten rows</p>'], ['a.yml', 'name: "Known limit: x"']]) assert.deepEqual(kinds(diff(f, l)), [], l);
   assert.deepEqual(kinds(diff('README.md', 'Contrast still reads each mode on the whole layer.')), [], 'only the record of a change says it of the change');
   assert.deepEqual(kinds(diff('a.mjs', "const s = 'Known limit: x';")), []);
   assert.deepEqual(kinds(diff('README.md', '## Known limits', '| Limit: a | b |')), []);
@@ -1378,11 +1405,11 @@ test('a shortcut is refused in the branch check and the message check, warned wh
     g({}, 'init', '-q', '-b', 'main'); fs.writeFileSync(path.join(dir, 'a.mjs'), 'f();\n'); g({}, 'add', 'a.mjs'); g({}, 'commit', '-q', '-m', 'base');
     g({}, 'checkout', '-q', '-b', 'work');
     fs.writeFileSync(path.join(dir, 'a.mjs'), '// Known limit: a list of one is read as none\nf();\n');
-    const early = '2026-12-24T10:00:00Z', within = Date.parse('2026-12-28T00:00:00Z');
+    const early = '2026-12-24T10:00:00Z', within = Date.parse('2026-12-26T11:00:00Z');
     g(on(early), 'commit', '-q', '-am', 'a: before the rule\n\nUnfinished: the rows are not written.');
     const queued = checkBranch(dir, { base: 'main', ctx, now: within });
     assert.deepEqual([queued.refused.length, queued.warned.map((h) => h.kind)], [0, ['shortcut', 'shortcut']], 'a queued commit is warned');
-    assert.equal(checkBranch(dir, { base: 'main', ctx, now: Date.parse('2027-01-02T00:00:00Z') }).refused.length, 2, 'and refused once its window closes');
+    assert.equal(checkBranch(dir, { base: 'main', ctx, now: Date.parse('2026-12-26T12:00:00Z') }).refused.length, 2, 'and refused once its window closes, a day after the rule');
     fs.writeFileSync(path.join(dir, 'b.mjs'), '// Limit: a second list is dropped\n'); g({}, 'add', 'b.mjs');
     g(on('2026-12-26T10:00:00Z'), 'commit', '-q', '-m', 'b: after it\n\nUnfinished: the cells are not written.');
     const now = checkBranch(dir, { base: 'main', ctx, now: within });
