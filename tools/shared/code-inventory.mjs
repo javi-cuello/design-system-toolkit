@@ -35,6 +35,15 @@ export function codeComponents(dir) {
 // any script count, as the slug reads them.
 export const nameKey = (s) => composed(s).toLowerCase().replace(SEP, '');
 
+/* The code's component of a name: one spelled exactly so, else one of its key (TAB and Tab are two). Of several, the one
+   least deep, then the first of those spelled so and the last of the rest. */
+export function componentNamed(code, name) {
+  const keyed = code.filter((c) => nameKey(c.name) === nameKey(name)), exact = keyed.filter((c) => c.name === name);
+  const depth = (c) => String(c.path || c.name).split('/').length, from = exact.length ? exact : keyed;
+  const near = from.filter((c) => depth(c) === Math.min(...from.map(depth)));
+  return exact.length ? near[0] : near.at(-1);
+}
+
 /**
  * Figma's component pages against the code's components. A page is in code
  * when the code has a component of its name, or of the name the project says
@@ -43,9 +52,7 @@ export const nameKey = (s) => composed(s).toLowerCase().replace(SEP, '');
  * one component in code, so a pair does not use the code component up.
  */
 export function compare(figma, code, libraryName = () => null) {
-  // (two of one key, TAB and Tab, are told apart by their exact spelling)
-  const byKey = Map.groupBy(code, (c) => nameKey(c.name));
-  const named = (name) => { const all = byKey.get(nameKey(name)) || []; return all.find((c) => c.name === name) || all.at(-1); };
+  const named = (name) => componentNamed(code, name);
   const both = [], figmaOnly = [], matched = new Set();
   for (const page of figma) {
     const own = named(page.title);

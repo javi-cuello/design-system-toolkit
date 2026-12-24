@@ -40,7 +40,7 @@ import { fileURLToPath } from 'node:url';
 import { collect, pairElements, elementOfKey, selectorFor, rootPattern } from './pair.mjs';
 import { displayName } from '../shared/names.js';
 import { compareNames, writeReport } from '../shared/output.mjs';
-import { codeComponents, nameKey } from '../shared/code-inventory.mjs';
+import { codeComponents, componentNamed, nameKey } from '../shared/code-inventory.mjs';
 import { shadowOrder, styleNamed, parseColour, figmaWeight, insetStroke, insetStrokeVars, splitTop, sideWinner, shorthandOf, COLOUR } from './values.mjs';
 import { probeSource } from './probe.mjs';
 import { cssWide } from '../shared/web-names.mjs';
@@ -986,20 +986,22 @@ export function propsSide(repo, lib, contract, map, argTypes) {
   const fw = lib.codeProfile || {};
   const fwName = (lib.frameworkComponents || {})[contract.component];
   const codeDir = path.join(repo, lib.code.components);
-  // the component's folder, found as the docs site finds it (codeComponents, nameKey): its path or name as written, else the
-  // same name but for case, spacing and punctuation. A folder at the top with no file of its name stands after those; the
-  // name less what leads it (`1 Chip`) is tried after the whole one
-  const shown = displayName(contract.component), depth = (c) => c.path.split('/').length;
-  const top = fs.existsSync(codeDir) ? fs.readdirSync(codeDir, { withFileTypes: true }).filter((e) => !e.isFile() && !e.name.startsWith('.')).map((e) => ({ name: e.name, path: e.name })).sort((a, b) => compareNames(a.name, b.name)) : [];
-  const folders = [...(codeComponents(codeDir) || []).sort((a, b) => depth(a) - depth(b)), ...top];
-  const at = [map.code, shown, shown.replace(/^[^\p{L}]+/u, ''), fwName].filter(Boolean).map((n) => folders.find((c) => c.path === n) || folders.find((c) => c.name === n) || folders.find((c) => nameKey(c.name) === nameKey(n))).find(Boolean), own = at && at.path;
+  // the component's folder, found as the docs site finds it (codeComponents, componentNamed): its path as written, else its
+  // name. A folder at the top with no file of its name stands after those, and so does one the map names by its path, which
+  // may hold an index alone; the name less what leads it (`1 Chip`) is tried after the whole one
+  const isDir = (d) => { try { return fs.statSync(d).isDirectory(); } catch { return false; } };
+  const shown = displayName(contract.component), components = codeComponents(codeDir) || [];
+  const top = isDir(codeDir) ? fs.readdirSync(codeDir).filter((e) => !e.startsWith('.') && isDir(path.join(codeDir, e))).map((e) => ({ name: e, path: e })).sort((a, b) => compareNames(a.name, b.name)) : [];
+  const mapped = (n) => (n === map.code && n.includes('/') && isDir(path.join(codeDir, n)) ? { name: path.basename(n), path: n } : null);
+  const at = [map.code, shown, shown.replace(/^[^\p{L}]+/u, ''), fwName].filter(Boolean).map((n) => [...components, ...top].find((c) => c.path === n) || mapped(n) || componentNamed(components, n) || componentNamed(top, n)).find(Boolean), own = at && at.path;
   const readTs = (f) => { for (const x of [f, `${f}.ts`, `${f}.tsx`, `${f}.d.ts`, path.join(f, 'index.d.ts')]) { try { if (fs.statSync(x).isFile()) return fs.readFileSync(x, 'utf8'); } catch { /* next */ } } return null; };
   const moduleAt = (spec) => (fw.modules && spec.startsWith(fw.modules) ? path.join(repo, 'node_modules', spec, spec.split('/').pop()) : null);
   // the props type named for the component, or one that ends so from one of its words on (ArcDataGridProps), by nameKey too:
-  // `text-input` exports TextInputProps. With none, the folder's name as a type can be written (`C++` is C)
+  // `text-input` exports TextInputProps. With none, the folder's name as a type can be written: `C++` is C, `1Chip` Chip
   const typesFile = own && (fs.existsSync(path.join(codeDir, own, `${at.name}.types.ts`)) ? path.join(codeDir, own, `${at.name}.types`) : path.join(codeDir, own, at.name));
-  const namedFor = (type) => [...type.matchAll(/^|(?=[\p{Lu}\p{N}])/gu)].some((m) => nameKey(type.slice(m.index)) === nameKey(at.name));
-  const propsType = own && ([...(readTs(typesFile) || '').matchAll(/export\s+(?:type|interface)\s+([\p{L}\p{N}_$]+)Props(?![\p{L}\p{N}_$])/gu)].map((x) => x[1]).filter(namedFor).sort((a, b) => a.length - b.length)[0] || at.name.replace(/[^\p{L}\p{N}_$]+/gu, '')) + 'Props';
+  const typed = own && at.name.replace(/^[^\p{L}_$]+/u, '');
+  const namedFor = (type) => [...type.matchAll(/^|(?=[\p{Lu}\p{N}])/gu)].some((m) => nameKey(type.slice(m.index)) === nameKey(typed));
+  const propsType = own && ([...(readTs(typesFile) || '').matchAll(/export\s+(?:type|interface)\s+([\p{L}\p{M}\p{N}_$]+)Props(?![\p{L}\p{M}\p{N}_$])/gu)].map((x) => x[1]).filter(namedFor).sort((a, b) => a.length - b.length)[0] || typed.replace(/[^\p{L}\p{M}\p{N}_$]+/gu, '')) + 'Props';
   const api = own ? readApi(typesFile, propsType, readTs, moduleAt, fw) : {};
   const code = { ...Object.fromEntries(Object.entries(api).map(([k, v]) => [k, { options: v.values && v.values.length ? v.values : null, from: v.from }])),
     ...Object.fromEntries(Object.entries(argTypes).map(([k, v]) => [k, { from: api[k] ? api[k].from : 'story', options: v.options || (api[k] && api[k].values && api[k].values.length ? api[k].values : null), default: v.default }])) };
@@ -1145,7 +1147,7 @@ export async function pairedElements(tab, show, contract, map, value, textStyle,
 export function engineFiles() {
   const here = path.dirname(fileURLToPath(import.meta.url)), contract = path.join(here, '../component-contract');
   const fromCode = fs.readdirSync(contract).filter((f) => /^from-code(-[a-z]+)*\.mjs$/.test(f)).sort().map((f) => path.join(contract, f));
-  return [...['external.mjs', 'pair.mjs', 'probe.mjs', 'values.mjs', 'project.mjs', 'session.mjs', 'hosts.mjs', '../shared/cdp.mjs', '../shared/names.js', '../shared/outline.mjs', '../shared/colour.js', '../component-contract/derive.cjs', '../component-contract/layers.mjs', '../component-contract/official.mjs', '../snapshot/tokens.cjs', '../snapshot/projects.cjs', '../snapshot/store.cjs'].map((f) => path.join(here, f)), ...fromCode];
+  return [...['external.mjs', 'pair.mjs', 'probe.mjs', 'values.mjs', 'project.mjs', 'session.mjs', 'hosts.mjs', '../shared/cdp.mjs', '../shared/names.js', '../shared/outline.mjs', '../shared/colour.js', '../shared/code-inventory.mjs', '../shared/slug.mjs', '../shared/web-names.mjs', 'states.mjs', '../component-contract/rules.mjs', '../component-contract/part-chains.mjs', '../component-contract/fold-states.mjs', '../component-contract/derive.cjs', '../component-contract/layers.mjs', '../component-contract/official.mjs', '../snapshot/tokens.cjs', '../snapshot/projects.cjs', '../snapshot/store.cjs'].map((f) => path.join(here, f)), ...fromCode];
 }
 
 /* A built Storybook's stories: each id, and the one story a component's name
