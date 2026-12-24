@@ -63,7 +63,7 @@ What good code means in terms a check can count, and the evidence for and agains
 
 **What good looks like**
 - [strong] A blocking rule flags what is almost always a bug; a rule of taste warns or is left off.
-- [required] A coverage gate at 0% or a mutation run with `"break": null` is reported as a measure, not listed among the gates, and a gate that can fail runs unpiped so its own exit status reaches CI (code-standard rules 30 and 49).
+- [required] A coverage gate at 0% or a mutation run with `"break": null` is reported as a measure, not listed among the gates (code-standard rule 30); each gate that can fail has a CI step of its own, invoked as code-standard rule 49 sets out.
 
 **How**
 - [strong] **Correctness presets stay small.** ESLint's recommended set is 64 rules, all for likely errors, none on complexity or length ([ESLint recommended config](https://github.com/eslint/eslint/blob/main/packages/js/src/configs/eslint-recommended.js)); typescript-eslint's `recommended` holds rules "whose reports are almost always for a bad practice and/or likely bug", and its `strict` set is "more opinionated" and not stable under semver ([typescript-eslint configs](https://typescript-eslint.io/users/configs/)). Turn on the preset, then add a rule only for a defect it would have caught (code-standard rule 28).

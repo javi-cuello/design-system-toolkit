@@ -75,7 +75,7 @@ A selector, where a data table has one, is the [pagination component's page size
 ## Range and total
 
 **Use when / don't use**
-- [moderate] Show the range and total near the list ("41–60 of 213"), counted the way the list counts. Carbon's table pager shows both the item range and the page count ([Carbon pagination](https://carbondesignsystem.com/components/pagination/usage/)); GOV.UK puts the page position in the title (below).
+- [weak] Show the range and total near the list ("41–60 of 213"), counted the way the list counts. Carbon's table pager shows both the item range and the page count ([Carbon pagination](https://carbondesignsystem.com/components/pagination/usage/)); GOV.UK puts the page position in the title (below).
 - [weak] Don't show a total you cannot compute; say "Showing 1–50" and offer Next, or "more than 1,000" when the backend can only estimate ([data: numbers](data.md#numbers)).
 
 The range text inside a table's pager and a jump to page field are the [pagination component's](../components/pagination.md#range-text-and-jump-to-page).

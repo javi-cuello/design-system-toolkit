@@ -208,7 +208,7 @@ A number input takes a quantity a person may also step up or down: a count, a pa
   | step button `Disabled=True` | `disabled`, set when the value reaches `min` or `max` |
 
 **States**
-- [moderate] Carbon disables both buttons when the field is disabled or read-only; Ant hides them then ([Carbon NumberInput source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/NumberInput/NumberInput.tsx), [Ant InputNumber source](https://github.com/ant-design/ant-design/blob/master/components/input-number/index.tsx)).
+- [contested] **The steppers of a disabled or read-only field.** Carbon disables both buttons; Ant hides them ([Carbon NumberInput source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/NumberInput/NumberInput.tsx), [Ant InputNumber source](https://github.com/ant-design/ant-design/blob/master/components/input-number/index.tsx)).
 - [moderate] React Aria sets `data-disabled`, `data-readonly`, `data-required` and `data-invalid` on the field ([React Aria Components NumberField](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria-components/src/NumberField.tsx)).
 - [moderate] Native `type="number"` matches `:in-range` and `:out-of-range` against `min` and `max`; a text input with a scripted spin button does not.
 

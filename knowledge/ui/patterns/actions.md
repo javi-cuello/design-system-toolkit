@@ -171,7 +171,8 @@ How an interface offers things to do, across its controls: button or link, how d
 - [weak] No primary in an action bar (Primer); icon buttons ghost.
 - [strong] Related actions grouped, divided, in a fixed order; "More" keeps the bar's order.
 - [required] Bulk: a bar naming the count (`3 selected`), its actions, and Cancel; per-row actions disabled meanwhile (Carbon). It replaces the toolbar at the same height so the table does not move (design-standard rule 2).
-- [weak] A header checkbox selects the visible page; `Select all 240` is a separate step.
+
+What the header checkbox selects is the table's: [table: *Row selection*](../components/table.md#row-selection).
 
 **Cases**
 - A rich-text editor with twelve buttons → one toolbar, one tab stop, arrows between, rarest in "More" when narrow.

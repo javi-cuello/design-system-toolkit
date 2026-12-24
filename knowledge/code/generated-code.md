@@ -35,7 +35,7 @@ Regenerate beside the committed copy and diff, never over it: code-standard rule
 
 **What good looks like**
 - [moderate] The same source and generator give byte-identical output on any machine, so a diff is always a real change.
-- [required] The diff covers every file the generator writes, the types, the manifest and the docs as well as the code, so a source change merged without regeneration fails on whichever output it moved (code-standard rule 23).
+- [required] The diff covers every file the generator writes, the types, the manifest and the docs as well as the code, so a source change merged without regeneration fails on whichever output it moved (toolkit-standard §D 23: what the source determines is generated; code-standard rule 23 applies it to token files and compiled stylesheets).
 
 **How**
 - [moderate] **No timestamp, no machine in the output.** Style Dictionary dropped the timestamp from its default header in version 4 because, run in CI on a pull request, "output files always show a diff in git due to the timestamp changing" ([Style Dictionary v4 migration](https://github.com/style-dictionary/style-dictionary/blob/main/docs/src/content/docs/versions/v4/migration.md)); it is now opt-in (`fileHeaderTimestamp: false` in [Style Dictionary `fileHeader.js`](https://github.com/style-dictionary/style-dictionary/blob/main/lib/common/formatHelpers/fileHeader.js)). The same holds for absolute paths, the user name and map ordering that depends on the runtime: sort what the source does not order.
