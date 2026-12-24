@@ -284,6 +284,10 @@ git(['checkout', '-q', '.']);
     ok('…nor an answer to a letter that is no principle\'s', unread('Z: met — tools/count.mjs:1'), r.stderr);
     const sent = [...EMPTY, ...BESIDE, `1.2: false - ${LOST}`, 'Z: met — tools/count.mjs:1'], said = [...r.stderr.matchAll(/^  - "(.*)" is a line of the review that reads as no/gm)].map((m) => m[1]);
     ok('…and the lines that do read are not among them', said.length >= sent.length && said.every((l) => sent.includes(l)), said.filter((l) => !sent.includes(l)).join('\n')); }
+  { const r = exit(`1.1: true — ${SAW}`, '1.2: not shown — nobody has a second machine');
+    ok('…and one the stage does not claim, said not shown, is printed with its reason', /^  1\.2 it is undone: not shown \(nobody has a second machine/m.test(r.stdout), r.stdout + r.stderr); fs.rmSync(exits); }
+  { const r = exit(`### 1.1: false — ${SAW}`, '### Notes', `1.1: false — ${SAW}`, '```', '### Principles review of S0 at abcdef1 (2026-12-11)', '```');
+    for (const why of ['a heading inside the block', "an answer after the block's end", 'a review inside a code fence']) ok(`a review's fault of shape is said by its line: ${why}`, r.status === 2 && new RegExp(`line \\d+[:,][^\\n]*${why}`).test(r.stderr), r.stderr); }
   inKit('tools/component-contract/coverage.json', '{'); refused('statements that cannot be read refuse it, never skipped', /statements do not read: /, exit(`1.1: true — ${SAW}`));
   const asks = (r) => /statement 1\.\d is/.test(r.stderr);
   missionIs({ S1: ['1.1'], S2: ['1.2'] }); earlier(OURS, '1.2');
@@ -686,7 +690,7 @@ ok('no plan named and no session: refused', noPlan.status === 2 && /plan/.test(n
   fs.writeFileSync(path.join(talks, '0ddba110.jsonl'), '{"bridgeSessionId":"cse_Out1"}\n');
   fs.writeFileSync(path.join(sessions, '1.json'), JSON.stringify({ sessionId: '0ddba110', pid: process.pid, name: 'round-trip' }));
   const file = path.join(home, 'toolkit-plan-0ddba110.md'), log = path.join(oState, 'toolkit-stage-exits.jsonl'), store = path.join(oState, 'reports.jsonl');
-  const write = (extra = '', review = 'A met: x.mjs:1') => fs.writeFileSync(file, `# Outs\nOwner: round-trip (session 0ddba110)\n## Stages\n| Stage | Goal | Measure | Exit | Needs | Unblocks | Impact | Size |\n|---|---|---|---|---|---|---|---|\n| S0 base | a | m | \`true\` | – | – | aim | 1 |\n| S1 next | b | m | \`false\` | S0 | – | aim | 1 |\n\n## Current stage: S1\n${extra}\n\n# Principles review of S0 at abcdef1 (2026-12-24)\n${review}\n`);
+  const write = (extra = '', review = 'A: met — x.mjs:1') => fs.writeFileSync(file, `# Outs\nOwner: round-trip (session 0ddba110)\n## Stages\n| Stage | Goal | Measure | Exit | Needs | Unblocks | Impact | Size |\n|---|---|---|---|---|---|---|---|\n| S0 base | a | m | \`true\` | – | – | aim | 1 |\n| S1 next | b | m | \`false\` | S0 | – | aim | 1 |\n\n## Current stage: S1\n${extra}\n\n# Principles review of S0 at abcdef1 (2026-12-24)\n${review}\n`);
   const oEnv = { ...env, TOOLKIT_STATE_DIR: oState, TOOLKIT_PROJECTS_ROOT: oRoot, TOOLKIT_PLANS_DIR: home, TOOLKIT_SESSIONS_DIR: sessions, TOOLKIT_TRANSCRIPTS: path.dirname(talks), TOOLKIT_ROUND_TRIP_ROOTS: path.join(home, 'no-roots'), TOOLKIT_STATUS_WAIVERS_ROOT: M };
   const out = (stages = 'S0', ...a) => { const r = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--checkout', ...[].concat(stages), '--plan', file, ...a], { encoding: 'utf8', env: oEnv }); return { ...r, all: (r.stdout + r.stderr).replace(/\n +/g, ' ') }; }; // (its wrapped lines joined)
   const exited = (o) => fs.writeFileSync(log, JSON.stringify({ stage: 'S0', code: 0, at: new Date(Date.now() + 1000).toISOString(), command: 'true', plan: file, title: 'Outs', ...o }) + '\n');
@@ -723,11 +727,14 @@ ok('no plan named and no session: refused', noPlan.status === 2 && /plan/.test(n
   ok('a commit of its session not pushed is left, by its sha', unpushed.status === 1 && unpushed.all.includes(g(M, 'log', '-1', '--format=%h')), unpushed.all);
   g(M, 'push', '-q', 'origin', 'main');
   // a review's open point
-  write('Carried: branch worktree-leftover to S1: its next step', 'A not met: the second case');
+  write('Carried: branch worktree-leftover to S1: its next step', 'A: not met — the second case');
   const point = out();
   ok('a review point not met, with no report and no stage, is left', point.status === 1 && /review point S0 A/.test(point.all), point.all);
+  write('Carried: branch worktree-leftover to S1: its next step', 'A not met: the second case');
+  const loose = out();
+  ok('a review line that reads as no answer is not read as met', loose.status === 2 && /Review points \(not read\)[^]*S0's review, line/.test(loose.all) && !recorded(), loose.all);
   // carried to a stage still to run: passes, shown, recorded, and no reader takes the line for an exit
-  write('Carried: branch worktree-leftover to S1: its next step', 'A not met: the second case — S1');
+  write('Carried: branch worktree-leftover to S1: its next step', 'A: not met — the second case — S1');
   const late = out();
   ok('a commit landed after the exit is judged by main check too', late.status === 1 && /no whole check of main has passed with it/.test(late.all) && !recorded(), late.all);
   g(M, 'tag', 'green/2026-12-24T01-00-00Z');

@@ -376,7 +376,7 @@ export function reviewBlock(text, stage) {
 }
 /* A reviewer's report, for the gate that keeps what was heard: { <letter>: [its answers] }. A letter with a line that does not read
    has that line's error in place of its answers, so it is asked again; a hidden line counts only where nothing else answers. */
-const UNREAD = 'unread: ';
+export const UNREAD = 'unread: ';
 export function principleAnswers(text, list = principleList(), first = 1) {
   const { letters, errors } = readReview(text, { list, first }), out = { ...letters };
   for (const quiet of [false, true]) for (const e of errors.filter((x) => x.id && x.why.startsWith('inside ') === quiet)) {

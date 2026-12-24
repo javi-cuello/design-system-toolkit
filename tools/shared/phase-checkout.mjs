@@ -24,7 +24,7 @@ import { lacking } from './machines.mjs';
 import { madeOr, mainOf } from './worktree.mjs';
 import { PROJECTS, worktreeOwner } from '../claude-hooks/owners.mjs';
 import { stateDir } from '../claude-hooks/state-dir.mjs';
-import { principleAnswers, principleList, heldStage } from '../claude-hooks/moves.mjs';
+import { UNREAD, principleAnswers, principleList, heldStage } from '../claude-hooks/moves.mjs';
 import { reportState } from '../claude-hooks/stages.mjs';
 
 const req = createRequire(import.meta.url);
@@ -205,8 +205,11 @@ export async function read({ text, stages, sessions, since, exitAt, tree, due, r
     for (const s of stages) {
       const got = reviewOf(text, s);
       if (!got) { none.push(s); continue; }
-      const answers = Object.entries(principleAnswers(got.body, asked));
+      const answers = Object.entries(principleAnswers(got.body, asked, got.first));
       if (!answers.length) throw new Error(`${s}'s review holds no answer that could be read`);
+      // (one it cannot read may be a point left open)
+      const lost = answers.flatMap(([, said]) => said).find((x) => x.startsWith(UNREAD));
+      if (lost) throw new Error(`${s}'s review, ${lost.slice(UNREAD.length)}`);
       for (const [id, said] of answers) for (const a of said.filter((x) => /^not/i.test(x))) {
         const report = (/\breport ([0-9a-f]{8})\b/i.exec(a) || [])[1], state = report ? reportState(report) : 'no report named';
         if (state === 'unread') throw new Error(`report ${report}, which ${s}'s answer ${id} names`);
