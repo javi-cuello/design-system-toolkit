@@ -269,6 +269,10 @@ const toggled = { component: 'Toggle', props: { icon: { type: 'instance', figma:
   ok('two layers a pointer state hands to each other\'s prop are a copy each for that state, drawing that state\'s prop where the other axis holds, and no gap',
     /"data-icon": iconSelected\b/.test(at('a', 'rest')) && /"data-icon": \(?selected\)? \? icon : iconSelected/.test(at('a', 'hover')) && /"data-icon": icon\b/.test(at('b', 'rest')) && /"data-icon": \(?selected\)? \? iconSelected : icon\b/.test(at('b', 'hover')) && !/icon given by/.test(o), o);
   ok('…the sheet showing the copy its state draws and hiding the other', /\[data-part="a"\]\[data-pointer="hover"\] \{\s*display: none;/.test(css) && /:hover[^{]*\[data-part="a"\]\[data-pointer="rest"\] \{\s*display: none;/.test(css), css);
+  // (2026-12-24: focused from the keyboard is :focus and :focus-visible at once: it drew both states' copies, two icons)
+  { const v = c.variants[0], two = { ...c, props: { ...c.props, state: { ...st, values: ['rest', 'focus', 'focus-visible'], pointer: ['focus', 'focus-visible'], figmaValues: ['Rest', 'Focus', 'Focus visible'] } }, variants: ['focus', 'focus-visible'].map((state) => ({ ...v, when: { ...v.when, state } })) };
+    const opts = { naming: ELEMENT, library: { Toggle: two }, settings: { ...HOUSE, pseudoClasses: { focus: ':focus', 'focus-visible': ':focus-visible' } } }, sheet = toCss(two, 'toggle', opts), ruleAt = (re) => new RegExp(`${re}[^{},]*\\[data-part="b"\\]\\[data-pointer="focus"\\] \\{\\s*display: none;`).test(sheet);
+    ok('a control in two pointer states at once draws one copy: the later state\'s rule hides the earlier state\'s copy', ruleAt(':focus-visible[^{}]*') && /:focus-visible[^{]*\[data-part="b"\]\[data-pointer="focus-visible"\] \{\s*display: revert;/.test(sheet), sheet); }
   // (handed over by the other axis alone, no copy: a hover changes no icon there)
   const plain = { ...c, variants: [toggled.variants[0]] };
   ok('…and none where only the other axis hands them over', !/data-pointer/.test(toElement(plain, 'toggle', { naming: ELEMENT, library: { Toggle: plain } }))); }

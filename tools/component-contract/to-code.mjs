@@ -3234,6 +3234,12 @@ export function rulesOf(c, mains, t = HOUSE) {
       if (own.size) parts[id] = own;
     }
     for (const part of swapped) for (const o of swapMisses(c, part, now, held, mains)) (parts[o.part] ||= new Map()).set(o.property, o.d);
+    // (two pointer states can hold at once, a control focused from the keyboard is `:focus` and `:focus-visible`: the rule
+    // that shows one state's copy hides every other's, so the last state written is the one copy drawn, never two)
+    for (const [k, own] of Object.entries(parts)) {
+      const copies = (/^.+::pointer=(?!rest$)/.exec(k) || [])[0], d = own.get('display');
+      if (copies && d && d.v !== 'none') for (const o of Object.keys(now)) if (o !== k && o.startsWith(copies)) (parts[o] ||= new Map()).set('display', { v: 'none' });
+    }
     // a part a pointer state takes away (a field's chevron at focus, where another stands): the markup holds it at every
     // state, so the sheet hides it there (to-markup names it pointerGone); the outermost part gone, its insides with it
     for (const id of gone) if ((cascadeOf(held, id).get('display') || {}).v !== 'none') (parts[id] ||= new Map()).set('display', { v: 'none' });

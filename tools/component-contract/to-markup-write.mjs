@@ -654,6 +654,8 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
   // here styles past the instance (code-standard rule 5). One this component draws a copy of itself is read below.
   // (an instance inside one this component copies itself, or itself copied, stays read as below: its copy's rest copy
   // inside, a gap not closed here)
+  // (`lastOf`: at two states at once, focused and focused from the keyboard, the copy the sheet shows is the later one's)
+  const lastOf = (all, u, at) => at(u) + all.slice(all.indexOf(u) + 1).map((v) => `:not(${at(v)})`).join('');
   const mine = pointerWithOf(c, settings, mains), openedOnce = new Map();
   const inMine = (h) => [...mine.keys()].some((k) => h === k || h.startsWith(`${k}/`));
   for (const h of Object.keys(byId)) {
@@ -670,7 +672,7 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
         // (the copy's hook where it stands in the tail, whatever sits between it and the instance: a control, a wrapper)
         const tail = s.slice(hs.length), i = tail.lastIndexOf(hook), end = i + hook.length;
         if (i < 0 || /[\w-]/.test(tail[end] || '')) return s;
-        return ['rest', ...all].map((u) => `${hs}${u === 'rest' ? all.map((v) => `:not(${at(v)})`).join('') : at(u)}${tail.slice(0, end)}[data-pointer="${u}"]${tail.slice(end)}`).join(', ');
+        return ['rest', ...all].map((u) => `${hs}${u === 'rest' ? all.map((v) => `:not(${at(v)})`).join('') : lastOf(all, u, at)}${tail.slice(0, end)}[data-pointer="${u}"]${tail.slice(end)}`).join(', ');
       };
       for (const k of Object.keys(byId)) {
         const was = byId[k], now = shown(k, was);
@@ -690,7 +692,7 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
     // button's native <button>)
     const tail = sel.slice(root.length), hookAt = ((h, i) => (i < 0 ? tail.length : i + h.length))(n.part(partSeg(c, cp)), tail.lastIndexOf(n.part(partSeg(c, cp)))), all = [...states], at = (v) => condition(c, n, key, v, settings, mains, library);
     const shown = (x) => (typeof x !== 'string' || (x !== sel && !x.startsWith(`${sel} `)) ? x
-      : ['rest', ...all].map((u) => `${root}${u === 'rest' ? all.map((v) => `:not(${at(v)})`).join('') : at(u)}${tail.slice(0, hookAt)}[data-pointer="${u}"]${tail.slice(hookAt)}${x.slice(sel.length)}`).join(', '));
+      : ['rest', ...all].map((u) => `${root}${u === 'rest' ? all.map((v) => `:not(${at(v)})`).join('') : lastOf(all, u, at)}${tail.slice(0, hookAt)}[data-pointer="${u}"]${tail.slice(hookAt)}${x.slice(sel.length)}`).join(', '));
     for (const k of Object.keys(layers)) layers[k] = shown(layers[k]);
     for (const k of Object.keys(byId)) byId[k] = shown(byId[k]);
   }
