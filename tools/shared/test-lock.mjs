@@ -30,6 +30,7 @@ assert.match(b.stderr, /waiting for first run \(pid \d+/, 'and said who held the
 assert.equal(b.stdout.split('\n')[1].trim(), '10', 'the run is niced');
 await new Promise((r) => a.on('close', r));
 assert.match(aOut, /start-a\nend-a/);
+await until(() => !holder()); // (its helper ends a moment after the run it served)
 assert.equal(holder(), null, 'both released');
 
 // a holder killed outright (no cleanup of its own) lets go: the system frees the lock, nothing is left to take over
