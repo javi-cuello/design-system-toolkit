@@ -1,0 +1,7 @@
+{
+ "report": "3b9fccd2",
+ "at": 1798112560,
+ "test": "tools/component-contract/test-oracle-figma.mjs",
+ "case": "nor with ",
+ "red": "2026-12-24"
+}
