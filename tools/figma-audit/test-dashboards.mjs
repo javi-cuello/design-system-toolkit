@@ -217,27 +217,33 @@ ok('an address no project has is refused by name', r.code === 404 && /no project
 // a restart from the address: stopped, started again, the page sent to its site
 await via('GET', '/echo');
 const before1 = svc.live.get('quiet').child.pid, qr = forksOf('quiet').length;
-r = await via('GET', '/_restart');
+r = await via('POST', '/_restart');
 ok('its address restarts the dashboard and sends the page to its site', r.code === 302 && r.headers.location === `http://quiet.localhost:${front}/` && svc.live.get('quiet') && svc.live.get('quiet').child.pid !== before1 && forksOf('quiet').length === qr + 1, `${r.code} ${r.t} ${JSON.stringify(forksOf('quiet'))}`);
 ok('the dashboard it stopped is not brought back as well', (await sleep(500), forksOf('quiet').length === qr + 1));
+// opening the address changes nothing: it gives a button, whose post is the restart
+const opened = svc.live.get('quiet').child.pid;
+r = await via('GET', '/_restart');
+ok('opening the restart address restarts nothing and gives a button that posts to it', r.code === 200 && /<form method="post"><button>Restart quiet<\/button><\/form>/.test(r.t) && svc.live.get('quiet').child.pid === opened, `${r.code} ${r.t}`);
+r = await via('POST', '/_restart', { origin: `http://held.localhost:${front}` });
+ok('a restart posted from another origin is refused', r.code === 403 && svc.live.get('quiet').child.pid === opened, `${r.code} ${r.t}`);
 // two asked at once (a double click): one restart, both sent to the site
 const qd = forksOf('quiet').length;
-const [d1, d2] = await Promise.all([via('GET', '/_restart'), via('GET', '/_restart')]);
+const [d1, d2] = await Promise.all([via('POST', '/_restart'), via('POST', '/_restart')]);
 ok('two restarts asked at once make one, and both are sent to the site', d1.code === 302 && d2.code === 302 && forksOf('quiet').length === qd + 1, `${d1.code} ${d2.code} ${JSON.stringify(forksOf('quiet'))}`);
 // the always-on one: restarted once, never brought back a second time by its exit
 const pf = forksOf('pub').length;
-r = await via('GET', '/_restart', { label: 'pub' });
+r = await via('POST', '/_restart', { label: 'pub' });
 ok('an always-on dashboard restarted is started once', r.code === 302 && (await sleep(600), forksOf('pub').length === pf + 1), `${r.code} ${JSON.stringify(forksOf('pub'))}`);
-r = await via('GET', '/_restart', { site: 'cross-site', mode: 'navigate' });
+r = await via('POST', '/_restart', { site: 'cross-site', mode: 'navigate' });
 ok('a restart another site asks, even by a link, is refused', r.code === 403);
 await via('GET', '/echo', { label: 'busy' });
 const bpid = svc.live.get('busy').child.pid;
-r = await via('GET', '/_restart', { label: 'busy' });
+r = await via('POST', '/_restart', { label: 'busy' });
 ok('one with work in progress is not restarted, and the page says how to anyway', r.code === 409 && /work in progress[^]*_restart\?now/.test(r.j.error) && svc.live.get('busy').child.pid === bpid, r.t);
-r = await via('GET', '/_restart?now', { label: 'busy' });
+r = await via('POST', '/_restart?now', { label: 'busy' });
 ok('?now restarts it anyway', r.code === 302 && svc.live.get('busy').child.pid !== bpid, r.t);
 await via('GET', '/echo', { label: 'byhand' });
-r = await via('GET', '/_restart', { label: 'byhand' });
+r = await via('POST', '/_restart', { label: 'byhand' });
 ok('one the front door did not start is not restarted from here, and says where', r.code === 409 && /not started by the front door/.test(r.j.error), r.t);
 // an adopted service that goes away: its address is not left pointing at it
 await new Promise((r2) => hand.close(r2));

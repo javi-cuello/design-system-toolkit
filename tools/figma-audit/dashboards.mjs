@@ -9,8 +9,8 @@
  *   http://<label>.localhost:9220/       the project's site at an address that never moves: relayed to its dashboard
  *                                        wherever it runs, started if stopped (macOS, browsers and node resolve
  *                                        *.localhost to this machine; each project is its own origin)
- *   http://<label>.localhost:9220/_restart  its dashboard restarted (onto the files on disk), then its site; refused
- *                                        while it has work in progress, unless ?now
+ *   http://<label>.localhost:9220/_restart  a button that restarts its dashboard (a POST here: onto the files on disk),
+ *                                        then its site; refused while it has work in progress, unless ?now
  *   http://127.0.0.1:9220/               the projects, each a link to its address
  *   http://127.0.0.1:9220/open/<label>   started if stopped, then sent to its Audits page, or with ?to=<page> to that
  *                                        page of its site (?to= alone: the site's home)
@@ -225,14 +225,16 @@ export function onDemand({ discover, fork, root = null, front = FRONT, idle = ID
     req.on('aborted', () => up.destroy());
     req.pipe(up);
   };
-  /* A dashboard restarted from its address: stopped and started again (on the files on disk), then the page sent to its
-     site. Only one the front door started: another was started elsewhere, and is restarted there. One with work in
+  /* A dashboard restarted by a POST to its address: stopped and started again (on the files on disk), then the page sent
+     to its site. Opened, the address gives the button that posts, so a page load or a prefetch never restarts one. Only one the front door started: another was started elsewhere, and is restarted there. One with work in
      progress (an audit's plugin call, a build) is refused, saying so, unless the address says ?now. Never from another
      site, not even by a link. */
+  const page = (res, title, body) => send(res, 200, `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><main><h1>${esc(title)}</h1>${body}</main></html>`, 'text/html; charset=utf-8');
   // one restart at a time per project: a second asked meanwhile (a double click) waits for the first and shares its end
   const restarting = new Map(); // label → Promise of { status, error } or null
   const restart = async (req, res, p, self) => {
     if (req.headers['sec-fetch-site'] === 'cross-site') return send(res, 403, { error: 'cross_site' });
+    if (req.method !== 'POST') return page(res, `Restart ${p.label}`, `<form method="post"><button>Restart ${esc(p.label)}</button></form>`);
     const now = /[?&]now(=|&|$)/.test(req.url);
     if (!restarting.has(p.label)) restarting.set(p.label, restartOnce(p, self, now).finally(() => restarting.delete(p.label)));
     const refused = await restarting.get(p.label);
@@ -285,7 +287,7 @@ export function onDemand({ discover, fork, root = null, front = FRONT, idle = ID
       const restartOf = (p) => (live.get(p.label) && addressOf(p.label, host) ? ` · <a href="${esc(`${addressOf(p.label, host)}/_restart`)}" aria-label="restart ${esc(p.label)}">restart</a>` : '');
       const rows = projects.map((p) => `<li><a href="${esc(addressOf(p.label, host) ? `${addressOf(p.label, host)}/` : `/open/${encodeURIComponent(p.label)}`)}">${esc(p.label)}</a> · ${p.port}${state(live.get(p.label))}${restartOf(p)}</li>`).join('');
       const body = rows ? `<ul>${rows}</ul>` : '<p>No project has a dashboard: a project is served once its context document gives it a <code>port</code>.</p>';
-      return send(res, 200, `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Dashboards</title><main><h1>Dashboards</h1>${body}</main></html>`, 'text/html; charset=utf-8');
+      return page(res, 'Dashboards', body);
     }
     // the system MCP, its dashboard gone, comes back here by DOCS_URL's port: the project whose own port it is
     const again = url.pathname.match(/^\/reopen\/(\d+)$/);

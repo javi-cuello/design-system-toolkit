@@ -16,7 +16,7 @@ Give the project's context document a port in its project block, one the other p
 {"name": "Acme", "phase": "design", "port": 9232}
 ```
 
-Nothing else changes: open it at `http://<label>.localhost:9220/`. The front door relays that address to the project's dashboard, started if stopped, wherever it runs. macOS, browsers and node resolve `*.localhost` to this machine. `http://127.0.0.1:9220/` lists the projects and reads them on every request. A port changed takes effect at the dashboard's next start. Its own port is taken when free; else the dashboard starts on another in the range, and the address follows it. `http://<label>.localhost:9220/_restart` restarts it.
+Nothing else changes: open it at `http://<label>.localhost:9220/`. The front door relays that address to the project's dashboard, started if stopped, wherever it runs. macOS, browsers and node resolve `*.localhost` to this machine. `http://127.0.0.1:9220/` lists the projects and reads them on every request. A port changed takes effect at the dashboard's next start. Its own port is taken when free; else the dashboard starts on another in the range, and the address follows it. `http://<label>.localhost:9220/_restart` gives a button that restarts it; only its POST does, from that address's own origin.
 
 ## Use from a session
 

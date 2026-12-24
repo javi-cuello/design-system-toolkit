@@ -107,7 +107,7 @@ export async function restartDashboard(label, { port = null } = {}) {
   const FRONT = port || (await import('../figma-audit/dashboards.mjs')).FRONT;
   const http = await import('node:http');
   return new Promise((ok) => {
-    const q = http.request({ host: '127.0.0.1', port: FRONT, path: '/_restart', method: 'GET', headers: { Host: `${label}.localhost:${FRONT}`, Origin: `http://${label}.localhost:${FRONT}` }, timeout: 20000 }, (res) => { let t = ''; res.on('data', (c) => { t += c; }); res.on('end', () => ok(res.statusCode < 400 ? { ok: true } : { ok: false, why: (t || String(res.statusCode)).slice(0, 120) })); });
+    const q = http.request({ host: '127.0.0.1', port: FRONT, path: '/_restart', method: 'POST', headers: { Host: `${label}.localhost:${FRONT}`, Origin: `http://${label}.localhost:${FRONT}` }, timeout: 20000 }, (res) => { let t = ''; res.on('data', (c) => { t += c; }); res.on('end', () => ok(res.statusCode < 400 ? { ok: true } : { ok: false, why: (t || String(res.statusCode)).slice(0, 120) })); });
     q.on('timeout', () => { q.destroy(); ok({ ok: false, why: 'the front door did not answer' }); }); q.on('error', (e) => ok({ ok: false, why: e.message }));
     q.end();
   });

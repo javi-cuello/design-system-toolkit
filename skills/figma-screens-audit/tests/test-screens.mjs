@@ -292,12 +292,12 @@ ok('run with no selection walks every screen', (await api2.run(['Archive'], []))
   const late = { connectedService: async () => null, letGo: () => {}, running: () => [], statusOf: async (s) => { polls++; return { files: polls >= 2 ? [{ fileKey: 'F' }] : [] }; } };
   const run = await serviceForScreens('F', { services: late, starter: starter(), say, poll: 1, wait: 1000 });
   ok('…else starts a run\'s own and waits for the file to reach it', run.svc.port === 9301 && run.svc.transient && /started on port 9301/.test(said[0]) && stopped === 0, JSON.stringify({ run, said }));
-  // (the front door's answers to a restart: 302 to the dashboard's page when done, 409 when it is busy)
+  // (the front door's answers to a restart: 302 to the dashboard's page when done, 409 when it is busy; opened, not posted, only its button)
   {
     const { restartDashboard } = await import('../../../tools/shared/screens-session.mjs');
     const http = await import('node:http');
     for (const [code, want] of [[302, true], [409, false]]) {
-      const srv = http.createServer((q, r) => { r.writeHead(code, code === 302 ? { Location: '/' } : {}); r.end(code === 409 ? '{"error":"busy"}' : ''); });
+      const srv = http.createServer((q, r) => { if (q.method !== 'POST') { r.writeHead(200); return r.end('the button, nothing restarted'); } r.writeHead(code, code === 302 ? { Location: '/' } : {}); r.end(code === 409 ? '{"error":"busy"}' : ''); });
       await new Promise((go) => srv.listen(0, '127.0.0.1', go));
       const got = await restartDashboard('sample', { port: srv.address().port });
       srv.close();
