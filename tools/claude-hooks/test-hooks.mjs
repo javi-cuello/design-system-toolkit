@@ -696,7 +696,7 @@ test('the stop refuses a claimed report once, through hooks.mjs', (t) => {
 test('a loose-ends block still hands the closing pass\'s items over; a temp file left blocks once', (t) => {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hooks-order-')));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  for (const d of ['tools/claude-hooks', 'tools/shared']) fs.cpSync(path.join(TOOLKIT, d), path.join(dir, d), { recursive: true });
+  for (const d of ['tools/claude-hooks', 'tools/shared', 'tools/toolkit-check/strip.mjs']) fs.cpSync(path.join(TOOLKIT, d), path.join(dir, d), { recursive: true });
   fs.writeFileSync(path.join(dir, 'tools/claude-hooks/gates.mjs'), 'export const stopGate = () => null;\nexport const scriptWritten = () => ({});\n');
   fs.mkdirSync(path.join(dir, 'tools/toolkit-check'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'tools/toolkit-check/closing.mjs'), "console.log('toolkit: the review owed on the order test');\n");
@@ -732,7 +732,7 @@ test('a loose-ends block still hands the closing pass\'s items over; a temp file
 test('a slow front\'s crossing is kept when the reply already holds a lesson, and a new one asks with the way out, through hooks.mjs', (t) => {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hooks-slow-')));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  for (const d of ['tools/claude-hooks', 'tools/shared']) fs.cpSync(path.join(TOOLKIT, d), path.join(dir, d), { recursive: true, filter: (f) => !f.includes('node_modules') });
+  for (const d of ['tools/claude-hooks', 'tools/shared', 'tools/toolkit-check/strip.mjs']) fs.cpSync(path.join(TOOLKIT, d), path.join(dir, d), { recursive: true, filter: (f) => !f.includes('node_modules') });
   fs.writeFileSync(path.join(dir, 'tools/claude-hooks/gates.mjs'), 'export const stopGate = () => null;\nexport const scriptWritten = () => ({});\nexport const isReview = () => false;\nexport const reviewRounds = () => ({});\n');
   fs.mkdirSync(path.join(dir, 'tools/toolkit-check'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'tools/toolkit-check/closing.mjs'), '');

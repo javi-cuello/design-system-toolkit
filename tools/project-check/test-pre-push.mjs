@@ -48,6 +48,16 @@ r = spawnSync('node', [HOOK, repo], { input: `refs/heads/main ${d} refs/heads/wi
 ok('a push to wip/* is checked like any branch, and refused while the check is red', r.status === 1 && ran() === before + 1 && !/wip branch/.test(r.stdout));
 r = spawnSync('node', [HOOK, repo], { input: `refs/heads/main ${d} refs/heads/main ${c}\n`, encoding: 'utf8' });
 ok('the same commit pushed to main is checked and refused', r.status === 1 && ran() === before + 2);
+// a shortcut a message admits is saved on a branch and refused on the default one, though the branch's check left the code green
+write('bin/check', '#!/bin/sh\necho "saving=$CHECK_SAVING" >> "$(dirname "$0")/../.git/ran"\nexit 0\n'); write('site/e.php', 'e');
+process.env.GIT_AUTHOR_DATE = '2026-12-26T10:00:00Z'; // (after the day the kind is refused from)
+const left = commit('e: the rows\n\nUnfinished: the cells are not written.');
+delete process.env.GIT_AUTHOR_DATE;
+const send = (ref, from) => spawnSync('node', [HOOK, repo], { input: `refs/heads/main ${left} refs/heads/${ref} ${from}\n`, encoding: 'utf8', env: { ...process.env, CHECK_SAVING: '' } });
+r = send('work', d);
+ok('a push to a branch saves a commit whose message admits a shortcut', r.status === 0 && /saving=1\n$/.test(fs.readFileSync(path.join(repo, '.git/ran'), 'utf8')), r.stdout + r.stderr);
+r = send('main', d);
+ok('the default branch refuses it, the same code checked green before', r.status === 1 && /shortcut: [0-9a-f]{8} message line 3/.test(r.stdout) && /bin\/report open/.test(r.stdout), r.stdout + r.stderr);
 fs.rmSync(repo, { recursive: true, force: true });
 
 

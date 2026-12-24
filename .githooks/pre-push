@@ -25,8 +25,10 @@ REPO="$(git rev-parse --show-toplevel 2>/dev/null)" || REPO=""
 # this push sends that no remote has yet is read against the same names
 # bin/check searches the files for (messages-named.sh).
 # (the scans are messages-check.sh's, the one entry bin/check and bin/land call too: names and unread trailers)
-while read -r _ lsha _ rsha; do
+while read -r _ lsha rref rsha; do
   case "$lsha" in *[!0]*) ;; *) continue ;; esac
+  # a branch may save unfinished work that says so; main may not receive it
+  if [ "$rref" = refs/heads/main ]; then unset CHECK_SAVING; else export CHECK_SAVING=1; fi
   # a remote commit this clone never fetched (a force push) cannot bound the range: read all no remote has
   if case "$rsha" in *[!0]*) git rev-parse -q --verify "$rsha^{commit}" >/dev/null ;; *) false ;; esac
   then HITS=$("$REPO/tools/toolkit-check/messages-check.sh" "$rsha..$lsha" 2>&1); RC=$? ; else HITS=$("$REPO/tools/toolkit-check/messages-check.sh" "$lsha" --not --remotes 2>&1); RC=$?; fi

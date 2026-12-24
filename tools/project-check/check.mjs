@@ -54,7 +54,7 @@ const { freePort } = await import('../shared/free-port.mjs');
 const { undeclared, renderChanged, pipedVerdicts, trailerReport, unread, knowledgeReport } = await import('./loop.mjs');
 const { realPath } = await import('../shared/real-path.mjs');
 // the loose ends a branch adds (toolkit-standard §D 10): the one owner, as the toolkit's own bin/check reads it
-const { checkBranch, said } = await import('../claude-hooks/loose-ends.mjs');
+const { checkBranch, howTo, said } = await import('../claude-hooks/loose-ends.mjs');
 // a shipped copy of the docs site's api/ and the site's own, compared by the one rule the build hashes it with
 const { apiFiles } = await import('../docs-site/agent-copy.mjs');
 // code the validate gate reads: what an agent writes a screen in
@@ -225,8 +225,8 @@ const GATES = [
       const base = range.split('..')[0];
       let r;
       try { r = checkBranch(REPO, { base, committed: !!BASE }); } catch (e) { return `the loose-ends check could not read ${base}: ${String(e.message || e).split('\n')[0]}`; }
-      for (const h of r.warned) console.log(`  warn (authored before the gate) ${said(h)}`);
-      return r.refused.length ? `${r.refused.length} loose end(s) added since ${base.slice(0, 12)}\n${r.refused.map((h) => `  ${said(h)}`).join('\n')}\n  Close each, or waive it on its line with keep(<kind>): <reason> — <owner> (an open report, a stage, or person <date>)` : null;
+      for (const h of r.warned) console.log(`  warn (${h.where === 'message' && process.env.CHECK_SAVING === '1' ? 'saved on a branch: the default branch refuses it' : 'authored before the gate'}) ${said(h)}`);
+      return r.refused.length ? `${r.refused.length} loose end(s) added since ${base.slice(0, 12)}\n${r.refused.map((h) => `  ${said(h)}`).join('\n')}\n  Close each, or waive it on its line with keep(<kind>): <reason> — <owner> (an open report, a stage, or person <date>)${howTo(r.refused) && `\n  ${howTo(r.refused)}`}` : null;
     } },
   // (a copy upgrade-notices.mjs judges, a clone or a frozen root, has no hook: the hook is the live checkout's fact)
   { id: 'hook', name: 'a push runs this check', rule: '§D 13',

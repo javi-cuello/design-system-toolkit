@@ -3,7 +3,8 @@
  * tools/claude-hooks/loose-ends.mjs — the one owner of what a loose end, a hack or an unsaid gap looks like in an added
  * line or a message (toolkit-standard §D 10): a marker (TODO, a skipped test, a bare ignore, `|| true` in a check, a
  * silent catch, commented-out code, --no-verify) in a line a change adds, and a deferral phrase ("not yet", "for now")
- * in a message outside its `Open:` section, and a gap a message settles with no source cited (unresearched). Its
+ * in a message outside its `Open:` section, a shortcut admitted in words with no owner ("a known limit", "Unfinished:"),
+ * in either, and a gap a message settles with no source cited (unresearched). Its
  * vocabulary is loose-ends.json. An exception is a same-line
  * `keep(<kind>): <reason> — <owner>`, the owner an open report (`report <id>`), a stage not yet passed (`stage <id>`)
  * or `person <date>`; one whose owner does not resolve is a hit of its own.
@@ -12,7 +13,7 @@
  *   --check [--base origin/main]           the commits since the base and the lines not yet committed: exit 1 on any
  *   --all                                  every tracked file, and allowed entries gone stale (bin/check's full run)
  *   --all --count [--root <dir>]           how many, those allowed by name with them, of the tracked files (§D 0)
- *   --messages <git range>                 the deferrals the range's messages say (messages-check.sh, before the cache)
+ *   --messages <git range>                 the deferrals and shortcuts the range's messages say (messages-check.sh, before the cache)
  *   --replay --since <date> [--ref main]   walk the ref's commits since the date: added lines and messages, per kind
  *   --bench                                time the scan of a turn's diff (the last commits on the ref), p50 and p95
  */
@@ -25,6 +26,7 @@ import { createRequire } from 'node:module';
 import * as STAGES from './stages.mjs';
 import { plansDir, hasTranscript } from './state-dir.mjs';
 import { counting, countRoot, sayCount } from '../shared/count.mjs';
+import { code } from '../toolkit-check/strip.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const VOCAB = JSON.parse(fs.readFileSync(path.join(HERE, 'loose-ends.json'), 'utf8'));
@@ -43,8 +45,8 @@ const OPEN = re(VOCAB.deferral.open, 'i');
 const OPEN_LABEL = re(VOCAB.deferral.open.slice(VOCAB.deferral.open.indexOf('(?:Left ')), 'i');
 const PHRASES = re(`\\b(${VOCAB.deferral.phrases.join('|')})\\b`, 'gi');
 const GEN_START = re(VOCAB.generated.start), GEN_END = re(VOCAB.generated.end);
-const WAIVER = re(VOCAB.waiver.pattern, 'g'), ANY_WAIVER = re(VOCAB.waiver.any, 'g');
-export const KINDS = [...MARKERS.map((m) => m.kind), VOCAB.commented.kind, VOCAB.deferral.kind, VOCAB.waiver.kind];
+const OWNER = re(VOCAB.waiver.owner, 'g'), WAIVER = re(VOCAB.waiver.pattern + VOCAB.waiver.owner, 'g'), ANY_WAIVER = re(VOCAB.waiver.any, 'g');
+export const KINDS = [...MARKERS.map((m) => m.kind), VOCAB.commented.kind, VOCAB.deferral.kind, VOCAB.shortcut.kind, VOCAB.waiver.kind];
 
 /* ── owners ─────────────────────────────────────────────────────────────────────────────────────────────────────────── */
 
@@ -141,6 +143,49 @@ export function addedLines(diff) {
   return out;
 }
 
+/* ── admitted shortcuts ────────────────────────────────────────────────────────────────────────────────────────────── */
+
+const SHORT = VOCAB.shortcut, anySpace = (s) => s.replace(/ /g, '\\s+');
+const LABELS = anySpace(`(?:${SHORT.labels.join('|')})`) + '[\\s*_]*:', SAID = anySpace(`\\b(?:${SHORT.phrases.join('|')})\\b`), OPENING = anySpace(`(?:${SHORT.sentences.join('|')})`), LOG = re(SHORT.log);
+// (a sentence opens after another's end, a list item's mark, or a line with nothing on the one before it: never where a wrapped line goes on)
+const SHORTCUT = re(`${SHORT.start}(${LABELS})|(?:(?<!\\S[ \\t]*\\n)^[\\s*_>(]*|[.!?)]:?[*_]*\\s+|^\\s*(?:[-*+]|\\d+[.)])\\s+)(${OPENING})|(${SAID})`, 'gm'), MAY_ADMIT = re(`${LABELS}|${OPENING}|${SAID}`);
+const spaces = (s) => s.replace(/[^\n]/g, ' '), plain = (s) => s.replace(/[\s*/#]+/g, ' ').trim();
+const MARK = /^\s*(?:\/\/|\/?\*+(?!\/)|#+)/gm;
+/* Where one sentence ends and the next begins: a full stop, a blank line, a list item, a trailer's or a label's line. */
+const BREAK = /[.!?][)\]"'*_`]*\s+(?=[^a-z\s])|\n\s*\n|\n\s*(?:[-*+]|\d+[.)])\s|\n(?=[A-Z][\w-]*:\s)/g;
+
+/* A code file's comments alone, each at its own line and column, everything else blank. */
+function commentsOf(file, text) {
+  if (!JS_FAMILY.test(file) && !/^#!.*\bnode\b/.test(text)) return text.replace(/^.*$/gm, (l) => { const m = l.match(/^\s*#|\s#(?=\s[^'"`]*$)/); return m ? ' '.repeat(m.index + m[0].length) + l.slice(m.index + m[0].length) : ''; });
+  const bare = code(text).split('\n');
+  return text.split('\n').map((l, i) => { let n = 0; if (bare[i].trim()) while (n < l.length && l[n] === bare[i][n]) n++; return ' '.repeat(n) + l.slice(n); }).join('\n').replace(MARK, spaces);
+}
+
+/* The shortcuts a text admits with no owner in the sentence that admits them (shortcut in loose-ends.json), read outside
+   quotes and code; `log`: the text records a change, so its `sentences` count. [{ line, phrase: the sentence }] */
+function admitted(text, ctx, log) {
+  const breaks = [...text.matchAll(BREAK)], read = new Set(); // (a sentence is one hit, however many of its words match)
+  return [...strip(text, spaces).matchAll(SHORTCUT)].filter((m) => log || !m[2]).flatMap((m) => {
+    const at = m.index + m[0].length - (m[1] || m[2] || m[3]).length;
+    const from = breaks.findLast((b) => b.index + b[0].length <= at), to = breaks.find((b) => b.index > at);
+    if (read.has(from)) return [];
+    read.add(from);
+    const sentence = text.slice(from ? from.index + from[0].length : 0, to?.index);
+    const owned = outside(sentence) || waivers(sentence, ctx).ok.has(SHORT.kind) || [...sentence.matchAll(OWNER)].some(([o]) => ownerResolves(o, ctx));
+    return owned ? [] : [{ line: text.slice(0, at).split('\n').length, phrase: plain(sentence) }];
+  });
+}
+
+/* …and those a file's added lines hold, read in the whole file where `at` gives it, so a sentence is whole. One whose
+   sentence the same change takes away elsewhere (`at.gone`) was moved, never added. */
+function admittedIn(file, lines, prose, ctx, at) {
+  if (!MAY_ADMIT.test(lines.map((a) => a.text).join('\n').replace(MARK, spaces))) return [];
+  const own = new Map(lines.map((a) => [a.line, a]));
+  const text = at ? at.content(file) : Array.from({ length: lines.at(-1).line }, (_, i) => own.get(i + 1)?.text ?? '').join('\n');
+  return admitted(prose ? text : commentsOf(file, text), ctx, LOG.test(file)).filter((h) => own.has(h.line) && !(prose ? DATA_LINE : TABLE_ROW).test(own.get(h.line).text) && !at?.gone?.().includes(h.phrase))
+    .map((h) => ({ kind: SHORT.kind, file, line: h.line, text: own.get(h.line).text.trim(), phrase: h.phrase }));
+}
+
 const exempt = (file) => VOCAB.exempt.paths.some((p) => file === p || file.endsWith('/' + p));
 
 /* The line ranges [from, to] a generator wrote in a file's text (its "generated start" to "generated end"). */
@@ -199,6 +244,7 @@ export function scanAdded(lines, ctx = defaultCtx(), at = null) {
       else { flush(); if (shaped) run.push(item); }
     }
     flush();
+    if (is.code || is.prose) hits.push(...admittedIn(file, ls, is.prose, ctx, at));
   }
   if (!at) return hits;
   const ranges = new Map(), theirs = new Map();
@@ -228,10 +274,15 @@ export function headerEnd(text) {
   return i;
 }
 
-/* The tree at a commit: a file's text ('' where the commit has none) and a folder's names, each read once. */
-function atCommit(repo, sha) {
+/* The words a diff takes away, whatever file it takes them from. */
+const goneFrom = (diff) => { let words; return () => (words ??= plain(diff.split('\n').filter((l) => /^-(?!-- )/.test(l)).map((l) => l.slice(1)).join('\n'))); };
+
+/* The tree at a commit: a file's text ('' where the commit has none), a folder's names, each read once, and what its
+   `diff` takes away. */
+function atCommit(repo, sha, diff) {
   const dirs = new Map();
   return {
+    gone: goneFrom(diff),
     content: (file) => { try { return git(repo, ['show', `${sha}:${file}`]); } catch { return ''; /* no file there: no block */ } },
     list: (dir) => {
       if (!dirs.has(dir)) { try { dirs.set(dir, git(repo, ['ls-tree', '--name-only', sha, `${dir}/`]).split('\n').map((n) => n.slice(dir.length + 1))); } catch { dirs.set(dir, []); /* no folder there */ } }
@@ -242,19 +293,21 @@ function atCommit(repo, sha) {
 
 /* ── messages ──────────────────────────────────────────────────────────────────────────────────────────────────────── */
 
-/* A message with what it quotes taken out: fenced blocks, code spans, double and curly quotes, single-quoted spans. */
-export function strip(text) {
+/* A message with what it quotes taken out: fenced blocks, code spans, double and curly quotes, single-quoted spans. With
+   `put`, what stands in each one's place (spaces of its length, so every other character keeps its own). */
+export function strip(text, put = null) {
+  const out = put || (() => '');
   return String(text)
-    .replace(/```[\s\S]*?```/g, (m) => m.split('\n').map(() => '·').join('\n'))
-    .replace(/`[^`\n]*`/g, '')
-    .replace(/"[^"\n]*"/g, '')
-    .replace(/“[^”\n]*”/g, '')
-    .replace(/‘[^’\n]*’/g, '')
-    .replace(/(^|[^\w])'[^'\n]*'(?!\w)/g, '$1');
+    .replace(/```[\s\S]*?```/g, put || ((m) => m.split('\n').map(() => '·').join('\n')))
+    .replace(/`[^`\n]*`/g, out)
+    .replace(/"[^"\n]*"/g, out)
+    .replace(/“[^”\n]*”/g, out)
+    .replace(/‘[^’\n]*’/g, out)
+    .replace(/(^|[^\w])('[^'\n]*')(?!\w)/g, (m, before, quoted) => before + out(quoted));
 }
 
 /* The deferral phrases a message says outside its `Open:` section (from an `Open:` line to the next blank line or
-   heading): [{ kind, line, text, phrase }]. */
+   heading), and the shortcuts it admits anywhere (`open` where that is in the section): [{ kind, line, text, phrase }]. */
 export function scanMessage(text, ctx = defaultCtx()) {
   const hits = [];
   const at = walkOpen(text);
@@ -269,12 +322,14 @@ export function scanMessage(text, ctx = defaultCtx()) {
     const asked = [...l.matchAll(/[^.!?]*\?/g)].map((q) => [q.index, q.index + q[0].length]);
     for (const m of l.matchAll(PHRASES)) if (!asked.some(([a, b]) => m.index >= a && m.index < b)) hits.push({ kind: VOCAB.deferral.kind, line: i + 1, text: l.trim(), phrase: m[1].toLowerCase() });
   });
+  const raw = String(text).split('\n');
+  for (const h of admitted(String(text), ctx, true)) if (!TABLE_ROW.test(raw[h.line - 1])) hits.push({ kind: SHORT.kind, line: h.line, text: raw[h.line - 1].trim(), phrase: h.phrase, open: at[h.line - 1].state !== 'out' });
   return hits;
 }
 
 const NOTHING = re(VOCAB.openSection.nothing, 'i');
 const CLOSER = re(VOCAB.openSection.closers);
-const TABLE_ROW = /^\s*\|.*\|\s*$/;
+const TABLE_ROW = /^\s*\|.*\|\s*$/, DATA_LINE = /^\s*\|.*\|\s*$|^#+\s/;
 const BLOCKER = re(`\\b(${VOCAB.openSection.blockers.join('|')})\\b`, 'i');
 const BULLET = /^\s*([-*+]|\d+[.)])\s+/;
 const SELF_WAIT = re(VOCAB.openSection.selfWait, 'i');
@@ -344,9 +399,11 @@ const DESCRIBES = re(`(?:${R.describes.join('|')})`, 'i');
 const URL = re(R.source.url, 'gi'), DOMAIN = re(R.source.domain, 'gi'), PLACEHOLDER = re(R.source.placeholderHosts, 'i');
 const TEST_PATH = re(R.source.test), FACT = re(R.source.fact, 'i');
 /* Whether a raw line cites a source: a test or probe path, a figma-fact, or a URL or domain path on a real host. */
-export function cited(line) {
+export const cited = (line) => TEST_PATH.test(String(line || '')) || outside(line);
+/* …one outside the repo: a figma-fact or a browser-fact, or a URL or domain path on a real host. */
+function outside(line) {
   const l = String(line || '');
-  if (TEST_PATH.test(l) || FACT.test(l)) return true;
+  if (FACT.test(l)) return true;
   const real = (host) => !PLACEHOLDER.test(host.replace(/^[^@]*@/, ''));
   let rest = l, ok = false;
   rest = rest.replace(URL, (m, host) => { if (real(host)) ok = true; return ' '; });
@@ -415,6 +472,8 @@ export function stopCheck(message, { wrote, stepped = true, turn = '', seen = ne
   }
   if (wrote) {
     for (const h of scanMessage(message, ctx)) {
+      // (one under Open: is held by its blocker, below)
+      if (h.kind === SHORT.kind) { if (!h.open) found.push({ key: `shortcut|${h.text}`, say: `a shortcut admitted with no owner, line ${h.line}: ${h.phrase.slice(0, 120)}` }); continue; }
       found.push(h.kind === VOCAB.deferral.kind
         ? { key: `deferral|${h.phrase}|${h.text}`, say: `"${h.phrase}" outside Open:, line ${h.line}: ${h.text.slice(0, 120)}` }
         : { key: `waiver|${h.note}|${h.text}`, say: `a waiver whose owner does not resolve, line ${h.line}: ${h.note}` });
@@ -434,6 +493,7 @@ export function stopCheck(message, { wrote, stepped = true, turn = '', seen = ne
       + (lesson ? 'Write the "lesson:" line itself, in the reply or the plan: naming the failure or the slowness under Open: does not meet it. ' : '')
       + (rest ? `Close ${lesson ? 'each other one' : 'each'} now, or name it under "Open:" with what blocks it (blocked by, waits on, your decision, report <id>, another session, session <name>, stage <id>); `
       + 'a deferral that must stay takes keep(deferral): <reason> — <owner> on its line. ' : '')
+      + (fresh.some((f) => f.key.startsWith('shortcut|')) ? `${SHORT.fix} ` : '')
       + (fresh.some((f) => f.key.startsWith('research|')) ? `${RESEARCH_FIX} ` : '')
       + 'Then end again. Each is said once.',
   };
@@ -986,14 +1046,14 @@ export function turnAdded(edited, commits, repos, ctx = defaultCtx(), budget = V
   for (const [repo, { files, shas }] of byRepo) {
     if (files.size) {
       const rel = [...files];
-      const lines = addedLines(git(repo, ['diff', 'HEAD', '-U0', '--no-color', '--no-ext-diff', '--', ...rel]) || '');
+      const diff = git(repo, ['diff', 'HEAD', '-U0', '--no-color', '--no-ext-diff', '--', ...rel]) || '', lines = addedLines(diff);
       for (const f of (git(repo, ['ls-files', '-o', '--exclude-standard', '-z', '--', ...rel]) || '').split('\0').filter(Boolean)) {
         let text = ''; try { text = fs.readFileSync(path.join(repo, f), 'utf8'); } catch { continue; /* gone since listed */ }
         if (!text.includes('\0')) text.split('\n').forEach((t, i) => lines.push({ file: f, line: i + 1, text: t }));
       }
       // (an uncommitted line counts where the session's own Edit or Write put it in: one left there before is another's)
       const own = (h) => { const t = put.get(path.join(repo, h.file)); return t == null || t.includes(h.text); };
-      for (const h of scanAdded(lines, ctx, atDisk(repo))) if (own(h)) out.push({ ...h, commit: '' });
+      for (const h of scanAdded(lines, ctx, atDisk(repo, diff))) if (own(h)) out.push({ ...h, commit: '' });
     }
     if (!shas.size || git(repo, ['rev-parse', '--verify', '-q', 'origin/main']) === null) continue;
     // (its commits a local branch still holds and origin/main lacks: one amended away, rebased or landed is not read)
@@ -1003,8 +1063,9 @@ export function turnAdded(edited, commits, repos, ctx = defaultCtx(), budget = V
     for (const rec of (git(repo, ['show', '--no-walk', '-U0', '--no-color', '--no-ext-diff', '--format=%x1e%H%x1f%B%x1d', ...mine]) || '').split('\x1e').slice(1)) {
       const [head, diff = ''] = rec.split('\x1d');
       const [sha, body = ''] = head.split('\x1f');
-      for (const h of scanMessage(body, ctx)) out.push({ ...h, file: 'message', commit: sha.slice(0, 8) });
-      for (const h of scanAdded(addedLines(diff), ctx, atCommit(repo, sha))) out.push({ ...h, commit: sha.slice(0, 8) });
+      // (a branch may save unfinished work that says so; the land refuses it)
+      for (const h of scanMessage(body, ctx)) if (h.kind !== SHORT.kind) out.push({ ...h, file: 'message', commit: sha.slice(0, 8) });
+      for (const h of scanAdded(addedLines(diff), ctx, atCommit(repo, sha, diff))) out.push({ ...h, commit: sha.slice(0, 8) });
     }
   }
   return out;
@@ -1027,7 +1088,7 @@ export function replay(repo, { since, ref = 'main', ctx = defaultCtx() } = {}) {
   for (const rec of git(repo, ['log', '-p', '-U0', '--no-color', '--no-ext-diff', '--format=%x1e%H', ...range]).split('\x1e').slice(1)) {
     const nl = rec.indexOf('\n');
     const sha = rec.slice(0, nl);
-    for (const h of scanAdded(addedLines(rec.slice(nl + 1)), ctx, atCommit(repo, sha))) hits.push({ ...h, commit: sha.slice(0, 8), where: 'code' });
+    for (const h of scanAdded(addedLines(rec.slice(nl + 1)), ctx, atCommit(repo, sha, rec.slice(nl + 1)))) hits.push({ ...h, commit: sha.slice(0, 8), where: 'code' });
   }
   return { commits, hits };
 }
@@ -1063,32 +1124,40 @@ function writeLog(repo, since, ref, result) {
   return file;
 }
 
-/* The tree as it stands on disk: a file's text and a folder's names, for the lines a change has not committed yet. */
-function atDisk(repo) {
+/* The tree as it stands on disk: a file's text, a folder's names and what `diff` takes away, for the lines a change has
+   not committed yet. */
+function atDisk(repo, diff = '') {
   return {
+    gone: goneFrom(diff),
     content: (file) => { try { return fs.readFileSync(path.join(repo, file), 'utf8'); } catch { return ''; /* gone or never there: no block */ } },
     list: (dir) => { try { return fs.readdirSync(path.join(repo, dir)); } catch { return []; /* no folder there */ } },
   };
 }
 
-/* Where a hit goes: warned where its commit was authored before VOCAB.enforced.since and the warning window is still
-   open (VOCAB.enforced.warnUntil), else refused. */
+/* The two dates a kind is enforced by: its own (enforced.kinds), else the gate's. */
+const enforced = (kind) => VOCAB.enforced.kinds[kind] || VOCAB.enforced;
+/* Where a hit goes: warned where its commit was authored before its kind's `since` and the warning window is still
+   open (`warnUntil`), else refused. */
 function sorter(now = Date.now()) {
-  const since = Date.parse(VOCAB.enforced.since), until = Date.parse(VOCAB.enforced.warnUntil);
   const refused = [], warned = [];
-  const put = (h, at) => (now < until && Number.isFinite(at) && at < since ? warned : refused).push(h);
+  const put = (h, at) => (now < Date.parse(enforced(h.kind).warnUntil) && Number.isFinite(at) && at < Date.parse(enforced(h.kind).since) ? warned : refused).push(h);
   return Object.assign(put, { refused, warned });
 }
 
-/* The deferrals the messages of a range say (git rev-list arguments), sorted as checkBranch sorts. bin/check reads them
-   before its cache, as messages-check.sh reads project names: a message is not in the tree a cached green is keyed by. */
+/* The deferrals and shortcuts the messages of a range say (git rev-list arguments), sorted as checkBranch sorts. bin/check
+   reads them before its cache, as messages-check.sh reads project names: a message is not in the tree a cached green is
+   keyed by. CHECK_SAVING=1 (the commit-msg hook, and a push to any branch but main): the commits are saved, not landed, so
+   a shortcut is warned: unfinished work is saved saying what is left of it, and main does not receive it unowned. */
 export function checkMessages(repo, range, ctx = defaultCtx(), now = Date.now()) {
   const put = sorter(now);
   let commits = 0;
   for (const rec of git(repo, ['log', '--no-merges', '--format=%x1e%H%x1f%aI%x1f%B', ...range]).split('\x1e').slice(1)) {
     const [sha, when, body] = rec.split('\x1f');
     commits++;
-    for (const h of scanMessage(body, ctx)) put({ ...h, commit: sha.slice(0, 8), where: 'message' }, Date.parse(when));
+    for (const h of scanMessage(body, ctx)) {
+      const hit = { ...h, commit: sha.slice(0, 8), where: 'message' };
+      if (h.kind === SHORT.kind && process.env.CHECK_SAVING === '1') put.warned.push(hit); else put(hit, Date.parse(when));
+    }
   }
   return { refused: put.refused, warned: put.warned, commits };
 }
@@ -1105,26 +1174,30 @@ export function checkBranch(repo, { base, ctx = defaultCtx(), now = Date.now(), 
   for (const rec of git(repo, ['log', '--no-merges', '-p', '-U0', '--no-color', '--no-ext-diff', '--format=%x1e%H%x1f%aI', `${from}..HEAD`]).split('\x1e').slice(1)) {
     const nl = rec.indexOf('\n');
     const [sha, when] = rec.slice(0, nl).split('\x1f');
-    for (const h of scanAdded(addedLines(rec.slice(nl + 1)), ctx, atCommit(repo, sha))) put({ ...h, commit: sha.slice(0, 8), where: 'code' }, Date.parse(when));
+    for (const h of scanAdded(addedLines(rec.slice(nl + 1)), ctx, atCommit(repo, sha, rec.slice(nl + 1)))) put({ ...h, commit: sha.slice(0, 8), where: 'code' }, Date.parse(when));
   }
   // (a push sends only commits: what is not committed is not read for it)
   if (committed) return { refused: put.refused, warned: put.warned, commits: m.commits };
   // (the lines not committed yet, a new file's included: git diff leaves untracked files out; a binary one has no lines)
-  const lines = addedLines(git(repo, ['diff', 'HEAD', '-U0', '--no-color', '--no-ext-diff']));
+  const diff = git(repo, ['diff', 'HEAD', '-U0', '--no-color', '--no-ext-diff']), lines = addedLines(diff);
   for (const f of git(repo, ['ls-files', '-o', '--exclude-standard', '-z']).split('\0').filter(Boolean)) {
     let text = ''; try { text = fs.readFileSync(path.join(repo, f), 'utf8'); } catch { continue; /* gone since listed */ }
     if (text.includes('\0')) continue;
     text.split('\n').forEach((t, i) => lines.push({ file: f, line: i + 1, text: t }));
   }
-  for (const h of scanAdded(lines, ctx, atDisk(repo))) put.refused.push({ ...h, commit: 'uncommitted', where: 'code' });
+  for (const h of scanAdded(lines, ctx, atDisk(repo, diff))) put.refused.push({ ...h, commit: 'uncommitted', where: 'code' });
   return { refused: put.refused, warned: put.warned, commits: m.commits };
 }
 /* One hit as the checks say it: its kind, where (a commit's message line, or file:line) and its text. */
-export const said = (h) => `${h.kind}: ${h.commit}${h.where === 'message' ? ` message line ${h.line}` : ` ${h.file}:${h.line}`}: ${h.text.slice(0, 120)}${h.phrase ? ` ("${h.phrase}")` : ''}${h.note ? ` (${h.note})` : ''}`;
+export const said = (h) => `${h.kind}: ${h.commit}${h.where === 'message' ? ` message line ${h.line}` : ` ${h.file}:${h.line}`}: ${h.text.slice(0, 120)}${h.phrase ? ` ("${h.phrase.slice(0, 160)}")` : ''}${h.note ? ` (${h.note})` : ''}`;
+/* What to do about hits, beyond closing each: what their kinds say for themselves (shortcut.fix). '' for none. */
+export const howTo = (hits) => (hits.some((h) => h.kind === SHORT.kind) ? SHORT.fix : '');
 
 /* The whole tree: every tracked file's lines read as added (LE4, bin/check's full run), and each allowed line (loose-ends.json
    allowed.lines) whose line is gone or whose owner no longer resolves, said so the list holds only what is still owed.
-   → { hits, stale: [entry with gone: 'line' | 'owner'] } */
+   A shortcut admitted there with no owner stands from before its kind was refused, since a change adds none: `standing`,
+   said and not refused.
+   → { hits, standing, stale: [entry with gone: 'line' | 'owner'] } */
 export function checkAll(repo, { ctx = defaultCtx(), allowedLines = ALLOWED } = {}) {
   const lines = [];
   for (const f of git(repo, ['ls-files', '-z']).split('\0').filter(Boolean)) {
@@ -1132,11 +1205,11 @@ export function checkAll(repo, { ctx = defaultCtx(), allowedLines = ALLOWED } = 
     if (text.includes('\0')) continue;
     text.split('\n').forEach((t, i) => lines.push({ file: f, line: i + 1, text: t }));
   }
-  const hits = scanAdded(lines, ctx, atDisk(repo));
+  const { hits = [], standing = [] } = Object.groupBy(scanAdded(lines, ctx, atDisk(repo)), (h) => (h.kind === SHORT.kind ? 'standing' : 'hits'));
   // (an entry owed to someone, its `owner` a handle as a waiver's is, holds only while that owner resolves)
   const stale = allowedLines.filter((x) => !lines.some((l) => l.file === x.file && l.text.includes(x.text))).map((x) => ({ ...x, gone: 'line' }));
   for (const x of allowedLines) if (x.owner && !stale.some((y) => y.file === x.file && y.text === x.text) && !ownerResolves(x.owner, ctx, { kind: x.kind, reason: x.why })) stale.push({ ...x, gone: 'owner' });
-  return { hits, stale };
+  return { hits, standing, stale };
 }
 
 /* ── bench ─────────────────────────────────────────────────────────────────────────────────────────────────────────── */
@@ -1152,7 +1225,7 @@ export function bench(repo, { ref = 'main', turns = VOCAB.bench.turns, ctx = def
     const diff = git(repo, ['show', '-U0', '--no-color', '--no-ext-diff', '--format=%B', sha]);
     const message = git(repo, ['log', '-1', '--format=%B', sha]);
     const t1 = performance.now();
-    scanAdded(addedLines(diff), ctx, atCommit(repo, sha));
+    scanAdded(addedLines(diff), ctx, atCommit(repo, sha, diff));
     scanMessage(message, ctx);
     const t2 = performance.now();
     scan.push(t2 - t1); total.push(t2 - t0);
@@ -1188,7 +1261,8 @@ async function main(argv) {
     const r = checkAll(repo, { ctx });
     for (const h of r.hits) console.log(`${h.kind}: ${h.file}:${h.line}: ${h.text.slice(0, 120)}`);
     for (const x of r.stale) console.log(x.gone === 'owner' ? `allowed, its owner gone: ${x.file} (${x.kind}): ${x.owner} no longer resolves; fix the line, or give the entry an owner that does` : `allowed, its line gone: ${x.file} (${x.kind}): take the entry out of loose-ends.json`);
-    console.log(r.hits.length || r.stale.length ? `${r.hits.length} loose end(s) in the tree, ${r.stale.length} allowed entr(ies) gone stale` : 'no loose end in the tree');
+    for (const h of r.standing) console.log(`standing ${h.kind}: ${h.file}:${h.line}: ${h.phrase.slice(0, 120)}`);
+    console.log(r.hits.length || r.stale.length ? `${r.hits.length} loose end(s) in the tree, ${r.stale.length} allowed entr(ies) gone stale` : `no loose end in the tree${r.standing.length ? `; ${r.standing.length} shortcut(s) admitted before ${enforced(SHORT.kind).since}, none added since` : ''}`);
     return r.hits.length || r.stale.length ? 1 : 0;
   }
   if (argv.includes('--messages')) {
@@ -1198,16 +1272,18 @@ async function main(argv) {
     const RANGE_OPT = /^--(not|all|no-merges|no-walk(=(sorted|unsorted))?|remotes(=.+)?|branches(=.+)?|tags(=.+)?|exclude=.+)$/;
     if (!range.length || range.some((a) => a.startsWith('-') && !RANGE_OPT.test(a))) { console.error('loose-ends: --messages takes a git range'); return 2; }
     const r = checkMessages(repo, range, ctx);
+    if (process.env.CHECK_SAVING === '1') for (const h of r.warned) if (h.kind === SHORT.kind) console.error(`saved on a branch; the land refuses it: ${said(h)}`);
     for (const h of r.refused) console.log(said(h));
+    if (howTo(r.refused)) console.log(howTo(r.refused));
     return r.refused.length ? 1 : 0;
   }
   if (argv.includes('--check')) {
     const base = arg('--base') || 'origin/main';
     if (base.startsWith('-')) { console.error('loose-ends: --base takes a ref, never an option'); return 2; }
     let r; try { r = checkBranch(repo, { base, ctx }); } catch (e) { console.error(e.code === 'NOBASE' ? `loose-ends: ${e.message}` : `loose-ends: the check failed: ${String(e.stack || e.message || e).split('\n').slice(0, 3).join(' | ')}`); return 2; }
-    for (const h of r.warned) console.log(`warn (authored before ${VOCAB.enforced.since}) ${said(h)}`);
+    for (const h of r.warned) console.log(`warn (authored before ${enforced(h.kind).since}, refused from ${enforced(h.kind).warnUntil}) ${said(h)}`);
     for (const h of r.refused) console.log(said(h));
-    if (r.refused.length) console.log(`${r.refused.length} loose end(s) added: close each, or waive it on its line with keep(<kind>): <reason> — <owner> (an open report, a stage, or person <date>)`);
+    if (r.refused.length) console.log(`${r.refused.length} loose end(s) added: close each, or waive it on its line with keep(<kind>): <reason> — <owner> (an open report, a stage, or person <date>)${howTo(r.refused) && `\n${howTo(r.refused)}`}`);
     else console.log(`no loose end added (${r.commits} commit(s) since ${base}${r.warned.length ? `; ${r.warned.length} in older commits, warned` : ''})`);
     return r.refused.length ? 1 : 0;
   }

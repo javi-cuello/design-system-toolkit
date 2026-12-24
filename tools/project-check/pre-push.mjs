@@ -26,6 +26,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { handOff } from './pin.mjs';
 await handOff(path.resolve(process.argv[2] || '.'), 'tools/project-check/pre-push.mjs'); // a project's pinned toolkit runs its push hook (PS4)
+const { checkMessages, howTo, said } = await import('../claude-hooks/loose-ends.mjs');
 
 const REPO = path.resolve(process.argv[2] || '.');
 const git = (args) => execFileSync('git', ['-C', REPO, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
@@ -57,6 +58,10 @@ for (const l of input) {
   let code;
   try { code = git(['diff', '--name-only', base || `${localSha}~1`, localSha]).split('\n').filter((f) => f && !exempt.some((e) => f.startsWith(e))); } catch { code = [`(cannot compare ${base} with ${localSha})`]; }
   if (!code.length) { markGreen(localSha, remoteRef); continue; } // (nothing gated changed: green as its base)
+  // (the default branch's messages are read here, before the reuse below: the same code pushed to a branch was green with
+  // a shortcut its message only saved)
+  const refused = remoteRef === DEFAULT && base ? checkMessages(REPO, [`${base}..${localSha}`]).refused : [];
+  if (refused.length) { console.log(`pre-push: ${refused.length} loose end(s) in the messages this push sends, push refused\n${refused.map((h) => `  ${said(h)}`).join('\n')}\n${howTo(refused)}`); process.exit(1); }
   const fp = fingerprint(localSha);
   if (fs.existsSync(GREEN) && fs.readFileSync(GREEN, 'utf8') === fp) { console.log('pre-push: this code already passed bin/check — not re-running'); markGreen(localSha, remoteRef); continue; }
   /* bin/check reads the working tree, so it can vouch only for the commit
@@ -75,7 +80,7 @@ for (const l of input) {
     process.exit(1);
   }
   console.log('pre-push: code is in this push — running bin/check');
-  const r = spawnSync(path.join(REPO, 'bin/check'), [], { stdio: 'inherit', env: { ...process.env, GIT_PUSHING: '1', CHECK_BASE: base || '' } });
+  const r = spawnSync(path.join(REPO, 'bin/check'), [], { stdio: 'inherit', env: { ...process.env, GIT_PUSHING: '1', CHECK_BASE: base || '', CHECK_SAVING: remoteRef === DEFAULT ? '' : '1' } });
   if (r.status !== 0) { console.log('pre-push: bin/check failed; push refused'); process.exit(1); }
   fs.writeFileSync(GREEN, fp);
   markGreen(localSha, remoteRef);

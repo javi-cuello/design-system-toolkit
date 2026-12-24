@@ -1,5 +1,6 @@
 #!/bin/sh
 # What the commit messages of a range say that no file check reads: messages-check.sh <git rev-list arguments…>
+# (CHECK_SAVING=1: the commits are kept on a branch, not landed: a shortcut a message admits is warned, and refused at the land)
 # The one entry bin/check (before its cache), bin/land (tools/shared/land.mjs), .githooks/pre-push and .githooks/commit-msg (the commit being made) call, so the
 # scans cannot drift apart: a message naming a project (messages-named.sh), a trailer git does not read
 # (trailers-unread.mjs) a commit touching a toolkit interface file without its Knowledge: pages (knowledge-unread.mjs) and one touching a file resting on Figma or the browser without its facts (facts-unread.mjs). Exits 0 with nothing printed where the range is clean; 1 with each finding under its heading;
@@ -11,7 +12,7 @@ NAMED=$(sh "$HERE/messages-named.sh" "$@") || { echo "the commit messages could 
 UNREAD=$(node "$HERE/trailers-unread.mjs" "$@") || { echo "the commit messages could not be read for their trailers" >&2; exit 2; }
 KB=$(node "$HERE/knowledge-unread.mjs" "$@") || { echo "the commit messages could not be read for their Knowledge: trailers" >&2; exit 2; }
 FACTS=$(node "$HERE/facts-unread.mjs" "$@") || { echo "the commits could not be read for their Figma-facts: and Browser-facts: trailers" >&2; exit 2; }
-# (and a deferral said outside Open:, the loose ends a message may not carry: tools/claude-hooks/loose-ends.mjs, LE2; in the
+# (and a deferral said outside Open:, a shortcut admitted with no owner, the loose ends a message may not carry: tools/claude-hooks/loose-ends.mjs, LE2; in the
 # caller's repo, as the scans above read it, never the script's own)
 LOOSE=$(node "$HERE/../claude-hooks/loose-ends.mjs" --repo . --messages "$@"); [ $? -le 1 ] || { echo "the commit messages could not be read for loose ends" >&2; exit 2; }
 [ -z "$NAMED$UNREAD$KB$FACTS$LOOSE" ] && exit 0
@@ -19,5 +20,5 @@ LOOSE=$(node "$HERE/../claude-hooks/loose-ends.mjs" --repo . --messages "$@"); [
 [ -z "$UNREAD" ] || printf 'these commits hold trailer lines git does not read (reword them):\n%s\n' "$(printf '%s\n' "$UNREAD" | sed 's/^/  /')"
 [ -z "$KB" ] || printf 'these commits touch toolkit interface files and do not name the knowledge pages they followed (toolkit-standard §D 21; "Knowledge: <page>[, <page>…]", or "Knowledge: none — <why>" naming the page judged not to apply):\n%s\n' "$(printf '%s\n' "$KB" | sed 's/^/  /')"
 [ -z "$FACTS" ] || printf 'these commits rest on how Figma or the browser works and do not name the facts they relied on or added (toolkit-standard §D 14; "Figma-facts: <id>[, <id>…]", "Browser-facts: <id>", or "none — <why>"; a new probe adds its fact in the same commit):\n%s\n' "$(printf '%s\n' "$FACTS" | sed 's/^/  /')"
-[ -z "$LOOSE" ] || printf 'these commit messages defer outside Open: (reword them, or move it under Open: with what blocks it):\n%s\n' "$(printf '%s\n' "$LOOSE" | sed 's/^/  /')"
+[ -z "$LOOSE" ] || printf 'these commit messages defer outside Open: (reword them, or move it under Open: with what blocks it) or admit a shortcut nobody owns:\n%s\n' "$(printf '%s\n' "$LOOSE" | sed 's/^/  /')"
 exit 1

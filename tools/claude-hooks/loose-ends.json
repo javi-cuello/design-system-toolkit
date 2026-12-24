@@ -3,12 +3,17 @@
   "enforced": {
     "_": "A hit in a commit authored before `since` is warned, never refused, until `warnUntil`: a branch begun before the gate landed (LE2); after it every hit is refused, so an amend into an old commit cannot keep a hit warned.",
     "since": "2026-12-14T12:00:00Z",
-    "warnUntil": "2026-12-21T00:00:00Z"
+    "warnUntil": "2026-12-21T00:00:00Z",
+    "kinds": {
+      "_": "A kind added since has its own two dates, read the same way.",
+      "shortcut": { "since": "2026-12-25T12:00:00Z", "warnUntil": "2027-01-01T00:00:00Z" }
+    }
   },
   "files": {
     "code": "\\.(m?js|cjs|ts|tsx|jsx|py|sh|bash|zsh|rb|swift|kt|scss|css|astro|vue|svelte)$|(^|/)bin/[^/.]+$|(^|/)hooks/[^/.]+$",
     "test": "(^|/)(test-[^/]+|test_[^/]+\\.py|[^/]+_test\\.py|[^/]+\\.(test|spec)\\.[^/]+)$|(^|/)tests?/(.+/)?[^/]+\\.(m?js|cjs|ts|py|sh)$",
     "check": "(^|/)bin/|(^|/)(test-[^/]+|[^/]+\\.(test|spec)\\.[^/]+)$|(^|/)tests?/(.+/)?[^/]+\\.(sh|m?js)$|(^|/)toolkit-check/|(^|/)[^/]*check[^/]*\\.(sh|m?js)$|(^|/)\\.github/workflows/[^/]+\\.ya?ml$",
+    "prose": "^(?!(?:.*/)?(?:research|knowledge)/).*\\.md$",
     "checkShell": "((^|/)bin/[^/.]+|(^|/)bin/.+\\.(sh|bash|zsh)|(^|/)tests?/(.+/)?[^/]+\\.sh|(^|/)toolkit-check/.+\\.sh|(^|/)[^/]*check[^/]*\\.sh|(^|/)test-[^/]+\\.sh|(^|/)\\.github/workflows/[^/]+\\.ya?ml)$"
   },
   "exempt": {
@@ -85,6 +90,32 @@
     ],
     "open": "(?:^\\s*(?:[-+]\\s+)?[*_>#-]*\\s*|[.!?]\\s+[*_]*)(?:Left |Still )?Open(?: items)?\\s*[*_]*\\s*:"
   },
+  "shortcut": {
+    "kind": "shortcut",
+    "_": "A shortcut admitted in words (toolkit-standard §D 10): what a change says of itself that it does not do, or does wrong. Read in a commit's message, its Open: section too, a turn's last message, a Markdown file (`files.prose`: a research or knowledge page names the limits of what it studied) and a comment, never in a string, a quote, a heading or a table row. `labels` open a line or a sentence and end in a colon; `sentences` open one and need none, read only in a message and in `log` files, the records of a change (what a named part still does to a thing: a subject only described, \"a\", \"any\", \"one that\", says how the change works); `phrases` stand anywhere; a space in either is any white space, a wrapped line's end too. A bare `Left:` counts only where its sentence says how the thing shipped behaves (still, not, never), since saved work lists its next steps under the same word. Kept from the words of main's messages, READMEs and comments of 2026-12-10 to 2026-12-24, read hit by hit; the last two phrases are the person's own (2026-12-24). Allowed where the same sentence names an owner that resolves (`waiver.owner`, or a keep(shortcut) waiver), or cites the outside fact it rests on (`research.source`, a test of our own aside). `fix` is what a refusal says.",
+    "start": "(?:^|[.!?)][*_]*\\s+)[\\s*_>(-]*",
+    "labels": [
+      "(?:Known l|L)imit(?:ation)?s?(?:,? [^.:;\\n]{1,30})?",
+      "Unfinished",
+      "Not (?:built|covered|fixed|handled|solved|closed)\\b[^.:;\\n]{0,40}",
+      "Left(?:,? said| open| as (?:judged|named|said|it was))\\b[^.:;\\n]{0,24}",
+      "Left(?=[*_]*:[^.]{0,240}?\\b(?:still(?! (?:being|running|writing)\\b)|not|cannot|never|no longer|unchanged)\\b)"
+    ],
+    "log": "(^|/)CHANGELOG\\.md$|(^|/)changelog/",
+    "sentences": [
+      "(?:Still|Left) open\\b",
+      "(?!(?:A|An|One|Any|Each|Every|Both|No|Where|If|When|While|It|This|That|There|What|Which|Who|Whether|How)\\b)[A-Z][\\w.'/-]*(?: (?!(?:that|which|where|with|whose|says|and|but|so)\\b)[\\w.'/-]+){0,5} still [a-z]+s (?:a|an|the|each|every|its|their|no|all|one|only)\\b"
+    ],
+    "phrases": [
+      "[Kk]nown (?:limit|gap)",
+      "[Ll]imits?, accepted",
+      "[Kk]nown(?:,| and| but) not (?:handled|solved|fixed|closed)",
+      "(?:case|gap)\\b[^.;]{0,50}\\bnot (?:solved|closed)",
+      "(?:[Nn]ot|[Ll]ess than) ideal",
+      "[Ww]orks,? so (?:I|we|it|this|that)(?:'ll| will)? (?:leave|stays?|keep|is left)"
+    ],
+    "fix": "A shortcut admitted in words is fixed properly now, or owned: open a report (bin/report open) and name it in that sentence (report <id>; stage <id> where a stage of the plan builds it). A true limit of Figma, the browser or another outside thing cites its fact (figma-fact:<id>, browser-fact:<id>) or its source's URL there. Taking the words out settles nothing: a full-size change's review answers a \"Shortcuts:\" line over the whole diff (toolkit-standard §D 10)."
+  },
   "openSection": {
     "_": "An `Open:` section, when a writing turn's last message has one (LE3; none is needed when nothing open goes unnamed, the person's ruling of 2026-12-19): each item under it naming what blocks it in one of these forms (the plan's blocker forms, with their inflections). An item whose blocker is the session's own background work (`selfWait`: its agent, its land) is blocked only on a turn that also took a step (a tool call): a turn that only waits has stopped (the person's ruling of 2026-12-19). The lock is not one: it may be another session's, a real blocker. A line opening another closing label (`closers`: Docs:, Toolkit:, Measure:, Needed from you: …) ends the section.",
     "nothing": "^[\\W_]*(?:nothing|none|n/?a)(?![a-z])|^[\\s*_—–-]+$",
@@ -141,7 +172,7 @@
       "domain": "\\b((?:[a-z0-9-]+\\.)+(?:com|org|io|dev|net|app|design|gov|edu|co|ai|so|sh|me|info))/[\\w./#?=&%-]+",
       "placeholderHosts": "^(?:localhost|127\\.0\\.0\\.1|(?:[\\w-]+\\.)*example\\.(?:com|org))(?::\\d+)?$",
       "test": "(?:^|[^\\w/.-])(?:[\\w.-]+/)+(?:(?:tests?|probes)/(?:[\\w.-]+/)*[\\w.-]+|(?:test|probe)-[\\w.-]+)\\.(?:mjs|cjs|js|ts|sh|py)\\b",
-      "fact": "\\bfigma-fact[:]\\s?[a-z0-9][\\w-]*"
+      "fact": "\\b(?:figma|browser)-fact[:]\\s?[a-z0-9][\\w-]*"
     }
   },
   "failure": {
@@ -164,7 +195,8 @@
   },
   "waiver": {
     "kind": "waiver",
-    "pattern": "keep\\(([a-z-]+)\\)\\s*:\\s*(.*?)\\s+[—-]{1,2}\\s+(report\\s+[0-9a-f]{8}|stage\\s+[A-Za-z]+\\d+[a-z]?|person\\s+\\d{4}-\\d{2}-\\d{2})\\b",
+    "pattern": "keep\\(([a-z-]+)\\)\\s*:\\s*(.*?)\\s+[—-]{1,2}\\s+",
+    "owner": "\\b(report\\s+[0-9a-f]{8}|stage\\s+[A-Za-z]+\\d+[a-z]?|person\\s+\\d{4}-\\d{2}-\\d{2})\\b",
     "any": "\\bkeep\\(([a-z-]+)\\)\\s*:"
   },
   "replay": {

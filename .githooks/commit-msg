@@ -25,7 +25,7 @@ SAID=""
 for ON in "$HEAD" "$(git rev-parse -q --verify "$HEAD^")"; do
   [ -n "$ON" ] || continue
   MADE=$(printf '%s\n' "$MSG" | git commit-tree "$TREE" -p "$ON") || { echo "commit-msg: the message could not be read; the land reads it" >&2; exit 0; }
-  OUT=$(cd "$REPO" && sh "$CHECK" "$ON..$MADE" 2>&1); RC=$?
+  OUT=$(cd "$REPO" && CHECK_SAVING=1 sh "$CHECK" "$ON..$MADE" 2>&1); RC=$?
   [ "$RC" = 1 ] || { [ -z "$OUT" ] || printf 'commit-msg: %s\n' "$OUT" >&2; exit 0; }
   [ -n "$SAID" ] || SAID=$(printf '%s\n' "$OUT" | sed "s/$(printf %.7s "$MADE")[0-9a-f]* //")
 done

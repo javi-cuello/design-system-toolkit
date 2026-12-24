@@ -1310,3 +1310,93 @@ test('a session log that cannot be looked at is an error to every reader at the 
     }
   } finally { fs.chmodSync(shut, 0o700); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+/* ── admitted shortcuts (2026-12-25): what a change says of itself that it leaves wrong or undone ───────────────────── */
+
+const shortcuts = (m) => scanMessage(m, ctx).filter((h) => h.kind === 'shortcut').map((h) => h.phrase);
+// what commits and changelog lines said of themselves, reworded
+const ADMITTED = [
+  'Unfinished: 40 values of two libraries stay unresolved by name.',
+  'Unfinished: a held-back rule is not said in the sheet.',
+  'Unfinished: a shared width is lost with flex rows, a named gap; the reader does not read the added cell back.',
+  'The style is written now.\nStill open in the other writer, which draws no such layer.',
+  'A missing name is refused.\nThe first form of --prove still takes a missing name as red.',
+  'Contrast still reads each mode on the whole layer.',
+  'Left: the sheet\'s selectors still follow the old order.',
+  'Left open: the glyph wiring has no test of its own.',
+  'Limit: a ring drawn as the box\'s own background reads as a tint.',
+  'Not built: a colour function inside another.',
+  'A floated item stops the walk: known, not handled.',
+  'This is not ideal, but it works so I leave it.',
+];
+// words that say how the change works, whose limit it is, or what comes next
+const DESCRIBED = [
+  'A question naming no such property still reads.',
+  'What is left to differ is Figma\'s to change.',
+  'A gap 4 px off still moves the row.',
+  'Left: the review, then the land.',
+  'The rule refuses "Known limit: x" in a message.',
+  'The list, not built by hand, is read from the store.',
+];
+test('a message that admits a shortcut is a hit; one that says how the change works is not', () => {
+  for (const m of ADMITTED) assert.equal(shortcuts(`x: a fix\n\n${m}`).length, 1, m);
+  for (const m of DESCRIBED) assert.deepEqual(shortcuts(`x: a fix\n\n${m}`), [], m);
+  assert.equal(shortcuts('x: a fix\n\nOpen:\n- Unfinished: the rows are not written, waits on the lock').length, 1, 'under Open: too');
+});
+
+test('an admitted shortcut passes where its own sentence names an owner that resolves or cites an outside fact', () => {
+  const line = (tail) => shortcuts(`x: a fix\n\nLimit: a turned box keeps its width ${tail}`).length;
+  for (const owner of ['(report abcdef12).', '(stage LE2).', '(figma-fact:rotate-in-flow).', '(browser-fact:float-on-flex-item).', '(https://www.w3.org/TR/css-flexbox-1/#flex-containers).']) assert.equal(line(owner), 0, owner);
+  for (const owner of ['(report 0badc0de).', '(stage LE9).', '(report 99999999).', '. The next part is report abcdef12.', '(see tools/a.mjs:12).']) assert.equal(line(owner), 1, owner);
+});
+
+test('a comment, a README and a changelog are read for admitted shortcuts; a string, a heading and a table row are not', () => {
+  assert.deepEqual(kinds(diff('a.mjs', '// Known limit: a box restacked twice is read as plain')), ['shortcut']);
+  assert.deepEqual(kinds(diff('a.mjs', 'f(); // a floated item stops the walk: known, not handled')), ['shortcut']);
+  assert.deepEqual(kinds(diff('bin/x', '# Limit: a fetch with no remote is skipped')), ['shortcut']);
+  assert.deepEqual(kinds(diff('README.md', 'Known limits: a renamed file is read as new.')), ['shortcut']);
+  assert.deepEqual(kinds(diff('p/CHANGELOG.md', '- 1.2.0: Names are joined. Contrast still reads each mode on the whole layer.')), ['shortcut']);
+  assert.deepEqual(kinds(diff('README.md', 'Contrast still reads each mode on the whole layer.')), [], 'only the record of a change says it of the change');
+  assert.deepEqual(kinds(diff('a.mjs', "const s = 'Known limit: x';")), []);
+  assert.deepEqual(kinds(diff('README.md', '## Known limits', '| Limit: a | b |')), []);
+  assert.deepEqual(kinds(diff('research/a.md', 'Limit: the study read two systems.')), []);
+});
+
+test('an admission the same change only moves is not added', () => {
+  const line = 'Known limits: a renamed file is read as new.', d = diff('b/README.md', line);
+  const at = (gone) => ({ content: () => line, list: () => [], gone: () => gone });
+  assert.deepEqual(kinds(d, at([line])), []);
+  assert.deepEqual(kinds(d, at([])), ['shortcut']);
+});
+
+test('a shortcut is refused in the branch check and the message check, warned while a branch only saves it', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'loose-ends-'));
+  try {
+    const on = (day) => ({ GIT_AUTHOR_DATE: day, GIT_COMMITTER_DATE: day });
+    const g = (env, ...a) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...a], { stdio: 'pipe', encoding: 'utf8', env: { ...process.env, ...env } });
+    const cli = (env, ...a) => spawnSync(process.execPath, [path.join(HERE, 'loose-ends.mjs'), '--repo', dir, ...a], { encoding: 'utf8', env: { ...process.env, ...env } });
+    g({}, 'init', '-q', '-b', 'main'); fs.writeFileSync(path.join(dir, 'a.mjs'), 'f();\n'); g({}, 'add', 'a.mjs'); g({}, 'commit', '-q', '-m', 'base');
+    g({}, 'checkout', '-q', '-b', 'work');
+    fs.writeFileSync(path.join(dir, 'a.mjs'), '// Known limit: a list of one is read as none\nf();\n');
+    const early = '2026-12-24T10:00:00Z', within = Date.parse('2026-12-28T00:00:00Z');
+    g(on(early), 'commit', '-q', '-am', 'a: before the rule\n\nUnfinished: the rows are not written.');
+    const queued = checkBranch(dir, { base: 'main', ctx, now: within });
+    assert.deepEqual([queued.refused.length, queued.warned.map((h) => h.kind)], [0, ['shortcut', 'shortcut']], 'a queued commit is warned');
+    assert.equal(checkBranch(dir, { base: 'main', ctx, now: Date.parse('2027-01-02T00:00:00Z') }).refused.length, 2, 'and refused once its window closes');
+    fs.writeFileSync(path.join(dir, 'b.mjs'), '// Limit: a second list is dropped\n'); g({}, 'add', 'b.mjs');
+    g(on('2026-12-26T10:00:00Z'), 'commit', '-q', '-m', 'b: after it\n\nUnfinished: the cells are not written.');
+    const now = checkBranch(dir, { base: 'main', ctx, now: within });
+    assert.deepEqual(now.refused.map((h) => `${h.kind} ${h.where}`).sort(), ['shortcut code', 'shortcut message']);
+    const check = cli({}, '--check', '--base', 'main');
+    assert.ok(check.status === 1 && /bin\/report open/.test(check.stdout) && /"Shortcuts:"/.test(check.stdout), `${check.stdout}${check.stderr}`);
+    const land = cli({}, '--messages', 'main..HEAD'), save = cli({ CHECK_SAVING: '1' }, '--messages', 'main..HEAD');
+    assert.ok(land.status === 1 && /bin\/report open/.test(land.stdout), land.stdout);
+    assert.ok(save.status === 0 && !save.stdout && /the land refuses it/.test(save.stderr), `${save.status} ${save.stdout}${save.stderr}`);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a last message that admits a shortcut with no owner blocks once; under Open: with its blocker it does not', () => {
+  assert.deepEqual(keys('Landed.\nLimit: a turned box keeps its width.'), ['shortcut']);
+  assert.match(said('Landed.\nLimit: a turned box keeps its width.').reason, /bin\/report open/);
+  assert.equal(said('Landed.\nLimit: a turned box keeps its width (report abcdef12).'), null);
+});
