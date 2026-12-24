@@ -1,0 +1,10 @@
+{
+ "report": "002818f4",
+ "at": 1797974718,
+ "test": "tools/component-contract/test-dated-fixes.mjs",
+ "case": "report 002818f4: a commit that moves only the facts of a component page of the knowledge base is among what the reading gate reads",
+ "red": "2026-12-24",
+ "from": {
+  "at": 1798151034
+ }
+}
