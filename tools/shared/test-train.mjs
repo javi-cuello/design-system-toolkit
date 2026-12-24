@@ -472,6 +472,17 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) { console.log("noise"); 
     fs.writeFileSync(path.join(qd, 'worktree-z'), JSON.stringify({ branch: 'worktree-z', sha: git(main, 'rev-parse', 'HEAD'), at: Date.now() }));
     r = train(main, 'measure', '--plan', plan); assert.match(r.out, /no measure started \(.*\): on bin\/land's queue still: worktree-z/, r.out);
     fs.rmSync(path.join(qd, 'worktree-z'));
+    // report e4570640: the queue empty, a land still under the lock (its branch withdrawn while it was checked): it can yet
+    // move main, so nothing starts beside it. The land that asks as it ends holds the lock too, and is not waited for
+    { const holding = path.join(tmp, 'holding.mjs');
+      fs.writeFileSync(holding, `import { spawnSync } from 'node:child_process';\nconst { hold, release } = await import(${JSON.stringify(path.join(HERE, 'lock.mjs'))});\nawait hold('bin/land y', { first: true, say: () => {} });\nif (process.argv[2]) { const r = spawnSync(process.execPath, [${JSON.stringify(TRAIN)}, 'measure', '--plan', process.argv[2]], { cwd: ${JSON.stringify(main)}, encoding: 'utf8' }); console.log(r.stdout); } else { console.log('held'); await new Promise((res) => process.stdin.on('end', res).resume()); }\nrelease();\n`); // not-shared: TOOLKIT_LOCK_DIR is set to tmp above, in the environment it is run with
+      const other = spawn(process.execPath, [holding], { env, stdio: ['pipe', 'pipe', 'inherit'] }), gone = new Promise((res) => other.on('close', res));
+      await new Promise((res) => other.stdout.once('data', res));
+      try { r = train(main, 'measure', '--plan', plan); } finally { other.stdin.end(); await gone; }
+      assert.match(r.out, /no measure started: a land holds the measuring lock \(bin\/land y/, `no measure starts while a land is running, its queue empty: ${r.out}`);
+      const asked = spawnSync(process.execPath, [holding, plan], { env, encoding: 'utf8' });
+      assert.match(asked.stdout, /full measure of stage S7 for a started/, `the land that asks as it ends starts it: ${asked.stdout}${asked.stderr}`);
+      await until(() => count() === 'a a a b b b'); await new Promise((res) => setTimeout(res, 1500)); }
     // waitLine: a whole-stage run refused on lib-b starts lib-b's one-project run, once
     const { waitLine } = await import('../component-contract/measure.mjs');
     fs.writeFileSync(path.join(tmp, 'whole.sh'), `#!/bin/sh\necho "$*" >> "${libs}-w"\n[ "$#" = 0 ] && { echo ${JSON.stringify(`${waitLine(['lib-b'])}, under the S2 bar`)}; exit 2; }\nexit 0\n`, { mode: 0o755 });

@@ -621,9 +621,10 @@ function decide(main, plan, all, only) {
   if (only && !again.length) return [];
   if (st.why && !again.length) { say(`no measure started: ${st.why}`); return []; }
   tryGit(main, 'fetch', '-q', 'origin');
-  // (a batch still under the lock can land, though a withdrawal emptied the queue: its own end starts them)
-  const h = only && landing();
-  if (h) { say(`no measure started: a land holds the measuring lock (${describe(h)}); its end starts them`); return []; }
+  // (a batch still under the lock can land, though a withdrawal emptied the queue: its own end starts them. The land that
+  // asked, this run's own parent, has pushed already and is only letting go: report e4570640)
+  const h = landing();
+  if (h && (only || h.pid !== process.ppid)) { say(`no measure started: a land holds the measuring lock (${describe(h)}); its end starts them`); return []; }
   const head = tryGit(main, 'rev-parse', 'HEAD').out;
   const libs = st.why ? [] : st.measure ? libsOf(st.measure) : [null], whole = st.measure ? readMeasure([...all].reverse().find((x) => x.measure?.log && x.measure.measure === st.measure)?.measure || {}) : null;
   // (a whole-stage run refused by measure.mjs's waitLine: each project it named gets its own one-project run)
