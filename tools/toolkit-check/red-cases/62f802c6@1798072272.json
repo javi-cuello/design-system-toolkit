@@ -1,0 +1,7 @@
+{
+ "report": "62f802c6",
+ "at": 1798072272,
+ "test": "tools/component-contract/test-reading-gate.mjs",
+ "case": "a component accepted on another leg alone is in no share of this one, read alone or beside it",
+ "red": "2026-12-24"
+}
