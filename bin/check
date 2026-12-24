@@ -824,6 +824,7 @@ tools/claude-hooks/test-state.mjs                                tree
 tools/claude-hooks/test-stop-items.mjs                           -
 tools/claude-hooks/test-token-measure.mjs                        tree
 tools/claude-hooks/test-validate-turn.mjs                        -
+tools/component-contract/test-access-facts.mjs                   chrome
 tools/component-contract/test-analyze.mjs                        -
 tools/component-contract/test-battery.mjs                        chrome,lockdir
 tools/component-contract/test-clashes-held.mjs                   -
