@@ -1,0 +1,7 @@
+{
+ "report": "6cd9d4df",
+ "at": 1798083171,
+ "test": "tools/project-check/test-upgrade-notices.mjs",
+ "case": "a notice names the sheets the tag would change and the settings new since the pin, or since the commit judged of a project with none",
+ "red": "2026-12-24"
+}
