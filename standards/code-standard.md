@@ -1,6 +1,6 @@
 # Code standard — front-end defaults for any project that ships HTML, CSS and JavaScript
 
-**Version 1.49.0** — history in [`changelog/code-standard.md`](changelog/code-standard.md).
+**Version 1.49.1** — history in [`changelog/code-standard.md`](changelog/code-standard.md).
 
 **Scope.** How the code of a site or app is structured: markup, styles, the scripts that enhance them, and how a design-system component is implemented. Project-agnostic by construction: it requires no framework, no CMS and no file layout. Its Web components and React sections hold only for a project that uses them. It governs no directory of this repo; like `figma-standard.md` it holds cross-project defaults that a project applies.
 
@@ -56,7 +56,7 @@
 
    *Why:* it lets the stylesheet rename anything without breaking behaviour, and it keeps the markup free of styling vocabulary. If structure-only selectors stop being containable, the honest fix is classes again, argued in a note — not added quietly.
 
-   *Evidence:* one project removed classes, added them back, and removed them again within a week; the third position held because the landmark-and-heading completeness of rule 1 made it workable. A smoke check counting rows by `data-job` survived the heading level moving twice and the card becoming a component. The component class came when a React project's sheets were generated (2026-10-22): its root is a `<button>`, so no custom element is there to select, and the classes are generated with the sheet, never written. **Mechanical** for "no class attribute except the two allowed", and under class naming those of the generated sheet's *Parts* line. *Checked:* `tools/css-lint/check.mjs` "gate('hooks are attributes, never classes', 6", over each class the markup writes out; one the source computes is not in the text. *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — for a computed class, and a script that finds an element by one.
+   *Evidence:* one project removed classes, added them back, and removed them again within a week; the third position held because the landmark-and-heading completeness of rule 1 made it workable. A smoke check counting rows by `data-job` survived the heading level moving twice and the card becoming a component. The component class came when a React project's sheets were generated (2026-10-22): its root is a `<button>`, so no custom element is there to select, and the classes are generated with the sheet, never written. **Mechanical** for "no class attribute except the two allowed", and under class naming those of the generated sheet's *Parts* line. *Checked:* `tools/css-lint/check.mjs` "gate('hooks are attributes, never classes', 6", over each class the markup writes out; one the source computes is not in the text. A project's check refuses only what the push adds (`--since`), and counts the classes standing before it. *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — for a computed class, and a script that finds an element by one.
 
 50. **A rule that names a parent does not follow its markup.** Structure-only selectors (rule 6) encode the DOM into the stylesheet, so a block moved to a new parent is silently unstyled: the old selector does not match the wrong thing, it matches nothing. When a block changes parent, grep the compiled stylesheet for the selector naming its old home in the same change, and either move the rule with it or make the selector a list covering both homes.
 
@@ -231,7 +231,7 @@ For components written in React. Rules 43 and 47 own the client boundary, 38 the
 
     *Why:* author CSS overrides the attribute's user-agent `display: none`, so a `display: flex` box with `hidden` set is visible and `hidden === true` at the same time.
 
-    *Evidence:* one project's collapsed description showed in full with its "Read more" button under it, because the block was a flex column. **Mechanical.** *Checked:* `tools/css-lint/check.mjs` "gate('hidden beats the sheet', 17" (each project's check calls it).
+    *Evidence:* one project's collapsed description showed in full with its "Read more" button under it, because the block was a flex column. **Mechanical.** *Checked:* `tools/css-lint/check.mjs` "gate('hidden beats the sheet', 17" (each project's check calls it): red where the source proves the fault. A `warn` line names what it cannot tell: an unread sheet, a condition, two files' order, a modifier the element may not carry, a script's hide.
 
 18. **Icon-only controls have names; decorative images have empty alt.** An icon-only button or link carries `aria-label`; the glyph is `aria-hidden`; decorative images, a decorative illustration among them, are `alt=""`, while a logo or an image that is a link or a button takes `alt` naming what it is or where it goes (WCAG 1.1.1). A component that takes an icon-only shape requires the label rather than defaulting it.
 

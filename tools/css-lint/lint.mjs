@@ -43,7 +43,7 @@ export const blankComments = (text, { line = true } = {}) => {
 
 /* A compiled sheet as style rules and its top-level statements. Small on
    purpose: sass output is regular; a rule under @keyframes is not a style rule. A rule's `path` is its layers from the
-   outermost, `conditional` whether an @media or the like holds it; `layers` the sheet's layer paths in their order. */
+   outermost, `when` the conditions that hold it (@media and the like), '' for none; `layers` the sheet's layer paths in their order. */
 export function parse(css) {
   const text = blankComments(css, { line: false });
   const rules = [], top = [], stack = [], layers = [];
@@ -62,12 +62,12 @@ export function parse(css) {
       if (stack.length === 0) top.push(at || prelude);
       const inKeyframes = stack.some((s) => s.at === '@keyframes');
       const layer = [...stack].reverse().find((s) => s.at === '@layer');
-      const rule = at || inKeyframes ? null : { selector: prelude, decls: [], layer: layer ? layer.name : null, path: within(), conditional: stack.some((s) => s.at && s.at !== '@layer') };
+      const rule = at || inKeyframes ? null : { selector: prelude, decls: [], layer: layer ? layer.name : null, path: within(), when: stack.filter((s) => s.at && s.at !== '@layer').map((s) => s.prelude.replace(/\s+/g, ' ')).join(' ') };
       if (rule) rules.push(rule);
       const name = at === '@layer' ? prelude.replace(/^@layer\s*/, '').trim() : null;
       const names = name === null ? [] : name ? name.split('.') : [`(unnamed at ${i})`];
       if (names.length) place(names);
-      stack.push({ at, rule, name, names });
+      stack.push({ at, prelude, rule, name, names });
       continue;
     }
     if (ch === ';') {
@@ -336,7 +336,7 @@ export const literalTokens = (source, byValue, families) => {
    the attribute, carrying a component class, needs `[hidden] { display: none }`
    on that class, or once globally, that the cascade takes over every display the
    element is given: a reset in an early layer loses to the component's own
-   (the review of 2026-12-24). Read off JSX-shaped markup. */
+   (the review of 2026-12-24). A fault is what the source proves; the rest is said as not told. Read off JSX-shaped markup. */
 /* A template's PHP blocks masked, newlines kept: `<x id="<?= $id ?>" hidden>`
    ended at the `?>` inside the id, and the attribute after it went unread. */
 const phpless = (s) => s.replace(/<\?(=|php)[\s\S]*?\?>/g, (m) => m.replace(/[^\n]/g, 'x'));
@@ -369,7 +369,7 @@ export const hiddenByScript = (markup, naming) => {
 /* Every `display` the sheets (parse's) give, with what the cascade weighs: importance, layer, specificity, place. */
 const { split, heavier, weightOf } = selectorsOf();
 const displays = (sheets) => sheets.flatMap((sheet) => sheet.rules.flatMap((r) => r.decls.filter((d) => d.prop === 'display').flatMap((d) => split(r.selector).map((s) => s.trim()).map((selector) => ({
-  sheet, selector, at: r.decls.indexOf(d), rule: sheet.rules.indexOf(r), path: r.path, conditional: r.conditional, none: /^none\b/.test(d.value), important: /!\s*important$/.test(d.value) })))));
+  sheet, selector, at: r.decls.indexOf(d), rule: sheet.rules.indexOf(r), path: r.path, when: r.when, none: /^none\b/.test(d.value), important: /!\s*important$/.test(d.value) })))));
 /* Whether `a`'s layer comes after `b`'s, where every sheet naming both says so; null where none does or two differ. A
    layer's own rules come after its sublayers', and unlayered ones after every layer (css-cascade-5 §6.4). */
 const later = (a, b, sheets) => {
@@ -379,38 +379,56 @@ const later = (a, b, sheets) => {
   const said = new Set(sheets.filter((s) => s.layers.includes(x) && s.layers.includes(y)).map((s) => s.layers.indexOf(x) > s.layers.indexOf(y)));
   return said.size === 1 ? [...said][0] : null;
 };
-/* Whether the cascade surely takes `a` over `b`: two files' order is no proof, since a page may load them either way. */
-const beats = (a, b, sheets) => {
+/* Whether the cascade takes `a` over `b`; null where the source does not tell: two files' order, since a page may load
+   them either way, and two layers' where a sheet went unread, since that sheet may state another order. */
+const beats = (a, b, sheets, unread) => {
   if (a.important !== b.important) return a.important;
-  if (a.path.join('.') !== b.path.join('.')) return later(a.path, b.path, sheets) === !a.important;
+  if (a.path.join('.') !== b.path.join('.')) { const after = later(a.path, b.path, unread ? [] : sheets); return after === null ? null : after === !a.important; }
   const weight = heavier(weightOf(a.selector), weightOf(b.selector));
-  return weight ? weight > 0 : a.sheet === b.sheet && (a.rule - b.rule || a.at - b.at) > 0;
+  return weight ? weight > 0 : a.sheet === b.sheet ? (a.rule - b.rule || a.at - b.at) > 0 : null;
 };
 /* The compound a selector ends in, which is the element it styles; null for a pseudo-element or one never hidden. */
 const subjectOf = (selector) => {
   let depth = 0, at = 0;
   for (let i = 0; i < selector.length; i++) { const ch = selector[i]; if (ch === '(' || ch === '[') depth++; else if (ch === ')' || ch === ']') depth--; else if (!depth && /[\s>+~]/.test(ch)) at = i + 1; }
-  const subject = selector.slice(at);
-  return /::|:(?:before|after)\b|:not\(\s*\[hidden\]\s*\)/.test(subject) ? null : subject.replace(/:(?:not|has)\((?:[^()]|\([^()]*\))*\)/g, '');
+  const subject = selector.slice(at), NOT = /:(not|has)\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)/g;
+  const shownOnly = [...subject.matchAll(NOT)].some(([, name, list]) => name === 'not' && split(list).includes('[hidden]'));
+  return shownOnly || /::|:(?:before|after)\b/.test(subject) ? null : subject.replace(NOT, '');
 };
-const GLOBAL = '[hidden]';
-const hidesOf = (all) => all.filter((d) => d.none && !d.conditional);
-export const hiddenGlobally = (sheets) => hidesOf(displays(sheets)).some((d) => d.selector === GLOBAL);
-/* The selectors whose display no global rule beats, nor one of their own with [hidden] added. */
-export const pastGlobal = (sheets) => {
-  const all = displays(sheets), hides = hidesOf(all);
-  return [...new Set(all.filter((d) => !d.none && subjectOf(d.selector) !== null
-    && !hides.some((h) => (h.selector === GLOBAL || h.selector === d.selector + GLOBAL) && beats(h, d, sheets))).map((d) => d.selector))];
+/* What a hide's selector is with its [hidden] taken off: '' for a global one; null where it does not end in it. The
+   `until-found` exception is the reset of Tailwind 4 (its preflight.css). */
+const HIDDEN = /\[hidden\](?::where\(:not\(\[hidden=(["']?)until-found\1\]\)\)|:not\(\[hidden=(["']?)until-found\2\]\))?$/;
+const hiddenOf = (selector) => (HIDDEN.test(selector) ? selector.replace(HIDDEN, '').replace(/^\*$/, '') : null);
+export const hiddenGlobally = (sheets) => displays(sheets).some((d) => d.none && !d.when && hiddenOf(d.selector) === '');
+/* What the cascade says of a display `d` on a hidden element: 'hidden', 'shown', or null where the source does not tell.
+   `own`: the selectors every such element matches. `may`: whether a selector could match one. */
+const outcome = (d, all, sheets, { own, may, unread }) => {
+  const holds = (h) => !h.when || h.when === d.when;
+  const sure = (h) => own.includes(h.selector) || ['', d.selector, ...own].includes(hiddenOf(h.selector));
+  const nones = all.filter((h) => h.none), said = nones.filter((h) => sure(h) && holds(h)).map((h) => beats(h, d, sheets, unread));
+  if (said.includes(true)) return 'hidden';
+  const perhaps = nones.some((h) => !(sure(h) && holds(h)) && (sure(h) || (h.selector.includes('[hidden') && may(h.selector))) && beats(h, d, sheets, unread) !== false);
+  return unread || d.when || !own.includes(d.selector) || said.includes(null) || perhaps ? null : 'shown';
+};
+/* The displays no global rule surely beats, nor one of their own with [hidden] added. Which element a script hides is not
+   in the source, so none is a proven fault. */
+export const pastGlobal = (sheets, { unread = false } = {}) => {
+  const all = displays(sheets);
+  return all.filter((d) => !d.none && subjectOf(d.selector) !== null && outcome(d, all, sheets, { own: [], may: () => false, unread }) !== 'hidden');
 };
 /* The lines where a script sets the attribute. Which element it hides is not in the source, so only a global rule answers for it. */
 export const scriptHides = (source) => source.split('\n').flatMap((line, i) => (/\.hidden\s*=(?!=)|\b(set|toggle)Attribute\(\s*['"`]hidden['"`]/.test(line) ? [i + 1] : []));
-export const unhidden = (classes, sheets) => {
-  const all = displays(sheets), hides = hidesOf(all);
-  return classes.filter((cls) => {
-    const named = new RegExp(`(^|[^\\w-])${cls}(?![\\w-])`), own = new RegExp(`(^|[\\s,>.])${cls}\\[hidden\\]`);
-    const its = hides.filter((h) => h.selector === GLOBAL || own.test(h.selector));
-    const shown = all.filter((d) => { const s = d.none ? null : subjectOf(d.selector); return s !== null && (s === '*' || s === GLOBAL || named.test(s)); });
-    return !its.length || shown.some((d) => !its.some((h) => beats(h, d, sheets)));
+/* The displays that keep a hidden element on the page: { name, selector, sheet, when, told }, `told` false where the
+   source does not prove it (an unread sheet, a condition, an order between files, a selector the element may not match, a
+   modifier's among them). */
+export const unhidden = (names, sheets, { unread = false } = {}) => {
+  const all = displays(sheets);
+  return names.flatMap((name) => {
+    const named = new RegExp(`(^|[^\\w-])${name}(--[\\w-]+)?(?![\\w-])`), own = [name, `.${name}`, '*'];
+    const may = (selector) => { const s = subjectOf(selector); return s !== null && (named.test(s) || !/[.#]|^[a-z]/i.test(s.replace(/\[[^\]]*\]/g, ''))); };
+    return all.filter((d) => { const s = d.none ? null : subjectOf(d.selector); return s !== null && (s === '*' || s === '[hidden]' || named.test(s)); })
+      .map((d) => [d, outcome(d, all, sheets, { own, may, unread })]).filter(([, o]) => o !== 'hidden')
+      .map(([{ selector, sheet, when }, o]) => ({ name, selector, sheet, when, told: o === 'shown' }));
   });
 };
 
@@ -418,18 +436,31 @@ export const unhidden = (classes, sheets) => {
    a utility the rule keeps nor, under class naming, a generated one (`naming.prefix`). A value the source computes is not
    read: what it holds is not in the text. */
 const UTILITIES = ['visually-hidden', 'honeypot'];
-export const strayClasses = (markup, naming) => {
-  const text = phpless(markup), found = new Map();
+export const strayOnes = (markup, naming) => {
+  const text = phpless(markup), found = [];
   for (const m of text.matchAll(/\s(?:class|className)=(?:"([^"{]*)"|'([^'{]*)')/g)) {
     const value = m[1] ?? m[2], from = m.index + m[0].length - 1 - value.length;
     for (const { 0: c, index } of value.matchAll(/\S+/g)) {
       const at = from + index; // (masked where the template prints it, so the two texts differ there)
       if (markup.slice(at, at + c.length) !== c || UTILITIES.includes(c) || (naming.kind === 'class' && c.startsWith(naming.prefix))) continue;
-      const line = markup.slice(0, at).split('\n').length;
-      found.set(line, [...(found.get(line) || []), c]);
+      found.push({ line: markup.slice(0, at).split('\n').length, name: c });
     }
   }
-  return [...found].map(([line, names]) => `${line}  ${names.join(' ')}`);
+  return found;
+};
+const byLine = (ones) => { const m = new Map(); for (const { line, name } of ones) m.set(line, [...(m.get(line) || []), name]); return [...m].map(([line, names]) => `${line}  ${names.join(' ')}`); };
+export const strayClasses = (markup, naming) => byLine(strayOnes(markup, naming));
+/* Those of a change alone: `files` its files as { was, now, removed, added }, their text before and after and the lines
+   that left and came. A class on a line that came pays for itself with the same one on a line that left, here or in
+   another file, so a line reworded or moved adds none. One list a file. */
+export const strayAdded = (files, naming) => {
+  const left = files.flatMap((f) => strayOnes(f.was, naming).filter((o) => f.removed.has(o.line)).map((o) => o.name));
+  return files.map((f) => byLine(strayOnes(f.now, naming).filter((o) => {
+    if (!f.added.has(o.line)) return false;
+    const k = left.indexOf(o.name);
+    if (k >= 0) left.splice(k, 1);
+    return k < 0;
+  })));
 };
 
 /* Code-standard rule 18: an icon-only control has a name; an `aria-label` defaulted to empty is a silent omission. */

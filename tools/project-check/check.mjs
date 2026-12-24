@@ -184,7 +184,9 @@ const changedCode = () => {
 
 const GATES = [
   { id: 'styles', na: or(archived, noCode), name: 'the stylesheet rules no measurement can see', rule: 'code-standard, as tools/css-lint/README.md lists',
-    needs: () => (config.styles ? null : 'no `styles` in snapshot.config.json'), cmd: () => ['node', T('tools/css-lint/check.mjs'), '--repo', REPO] },
+    needs: () => (config.styles ? null : 'no `styles` in snapshot.config.json'), 
+    // (with no branch to count from, what is committed stands and only what is not yet is the change)
+    cmd: () => ['node', T('tools/css-lint/check.mjs'), '--repo', REPO, '--since', range ? range.split('..')[0] : 'HEAD'], show: /^warn / },
   { id: 'tokens', name: 'the front-end standard holds', rule: 'code-standard 51-55',
     na: () => archived() || (!fs.existsSync(path.join(REPO, 'bin/tokens')) && (noDesign() ? 'no design and no bin/tokens' : noCode() ? `${noCode()} and no bin/tokens` : null)),
     needs: () => null, cmd: () => ['node', T('tools/tokens/check.mjs'), '--repo', REPO] },

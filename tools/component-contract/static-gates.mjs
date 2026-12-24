@@ -33,8 +33,8 @@ export const NOT_A_SHEET = {
   blankComments: 'a reader', parse: 'a reader', blocksIn: 'a reader', blockOf: 'a reader', boundFamilies: 'a reader', tokenLengths: 'a reader', hiddenGlobally: 'a reader',
   reaching: 'class naming; parts named by attribute are descendantCombinators and reachesPast', unexplainedIndented: 'indented Sass',
   motionUnasked: "a whole project's sheets; one component's motion is unreduced's, below, asked declaration by declaration",
-  hiddenByScript: 'markup', emptyLabels: 'markup', presentationalAttrs: 'markup', variantCollisions: 'markup', unhidden: 'markup',
-  scriptHides: 'a script', modifiedClicks: 'a script', inlineScriptForks: 'a script', needlessClient: 'a script', functionProps: 'a script',
+  hiddenByScript: 'markup', emptyLabels: 'markup', presentationalAttrs: 'markup', variantCollisions: 'markup', unhidden: 'markup', strayOnes: 'markup', strayClasses: 'markup', strayAdded: 'markup',
+  pastGlobal: "a whole project's sheets, and what a script hides", scriptHides: 'a script', modifiedClicks: 'a script', inlineScriptForks: 'a script', needlessClient: 'a script', functionProps: 'a script',
 };
 /* The gates that ask more than the sheet. A dark tier is this sheet's to answer for only where nothing served with it
    (`beside`: to-code's BASE and the project's tokens) declares a color-scheme. */

@@ -8,6 +8,8 @@
  *   node tools/css-lint/check.mjs --config <file>   (a file holding only `styles`,
  *        for a codebase with no snapshot, such as the docs site; paths are
  *        read from the file's folder unless --repo names another)
+ *   --since <commit>   a class written as a hook (code-standard rule 6) is a finding only on what changed since that
+ *        commit; the ones standing are counted and said
  *
  *   sources     folders holding the stylesheets, read as written
  *   skip        substrings of paths that are not hand-written sheets (generated, an entry list)
@@ -21,13 +23,16 @@
  *   markup      folders and `markupExt` of the markup the hidden and label gates read
  *   tokens      folders of the generated token sheets the literal-is-token gate reads
  *
- * A gate whose inputs a project does not name is said as not run, never as clean.
+ * A gate whose inputs a project does not name is said as not run, never as clean. What the source cannot tell is a `warn`
+ * line with its place, never a finding.
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import * as L from './lint.mjs';
 import { walkRepo } from '../shared/walk.mjs';
+import { addedLines } from '../claude-hooks/loose-ends.mjs';
 
 const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
 const req = createRequire(import.meta.url);
@@ -58,7 +63,30 @@ const compile = (f) => {
 };
 
 const results = [];
-const gate = (name, rule, found, note) => results.push({ name, rule, found, note });
+// `warned`: { why, list }, said and never counted
+const gate = (name, rule, found, note, warned) => results.push({ name, rule, found, note, warned });
+
+/* The classes written as hooks (code-standard rule 6), each `file:line  names`: all of them, and with --since those of the
+   change alone (its commits since the branch left that commit, and what is not committed yet). */
+const strayIn = (files) => {
+  const all = files.flatMap((f) => L.strayClasses(read(f), S.naming).map((l) => `${rel(f)}:${l}`));
+  const since = arg('--since');
+  if (!since) return { found: all };
+  const git = (...a) => execFileSync('git', ['-C', REPO, '-c', 'core.quotePath=false', ...a], { encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'pipe'] });
+  let added;
+  try {
+    const base = git('merge-base', since, 'HEAD').trim(), names = new Set(files.map(rel));
+    // (-R swaps the two prefixes, and addedLines reads b/ alone)
+    const linesOf = (...way) => { const m = new Map(); for (const { file, line } of addedLines(git('diff', ...way, '-U0', '--relative', '--no-renames', '--no-color', '--no-ext-diff', '--src-prefix=b/', '--dst-prefix=b/', base))) { const f = file.replace(/\t$/, ''); m.set(f, (m.get(f) || new Set()).add(line)); } return m; };
+    const came = linesOf(), left = linesOf('-R');
+    for (const f of git('ls-files', '-z', '--others', '--exclude-standard').split('\0').filter((x) => names.has(x))) came.set(f, new Set(read(path.join(REPO, f)).split('\n').map((_, i) => i + 1)));
+    // (a file moved or deleted is read too: what left it pays for the same class come elsewhere)
+    const changed = [...new Set([...came.keys(), ...left.keys()])].filter((f) => names.has(f) || (left.has(f) && f.endsWith(S.markupExt || '.tsx')));
+    added = L.strayAdded(changed.map((f) => ({ was: left.has(f) ? git('show', `${base}:./${f}`) : '', now: names.has(f) ? read(path.join(REPO, f)) : '', removed: left.get(f) || new Set(), added: came.get(f) || new Set() })), S.naming).flatMap((l, i) => l.map((x) => `${changed[i]}:${x}`));
+  } catch (e) { return { found: [`git could not read what changed since ${since}: ${String(e.stderr || e.message).trim().split('\n')[0]}`] }; }
+  const standing = all.length - added.length;
+  return { found: added, warned: standing ? { why: `${standing} line(s) written before ${since.slice(0, 10)}, standing`, list: [] } : undefined };
+};
 
 // code-standard rule 4: layers
 if (S.compiled) gate('layers', 4, L.unlayered(read(path.join(REPO, S.compiled))).map((s) => `${S.compiled}: ${s}`));
@@ -106,17 +134,32 @@ if (S.tokens) {
 // code-standard rules 17 and 18, off the markup
 if (S.markup) {
   const all = S.markup.flatMap((d) => walk(path.join(REPO, d))), files = all.filter((f) => f.endsWith(S.markupExt || '.tsx'));
-  const sheets = S.compile ? sources.map((f) => L.parse(compile(f))) : S.compiled ? [L.parse(read(path.join(REPO, S.compiled)))] : null;
+  const parsed = (css, file) => Object.assign(L.parse(css), { file });
+  const sheets = S.compile ? sources.map((f) => parsed(compile(f), rel(f))) : S.compiled ? [parsed(read(path.join(REPO, S.compiled)), S.compiled)] : null;
+  // sheets the page may load and nothing here read: one skipped, where each source is read on its own, and one imported
+  const unread = !sheets ? [] : [...(S.compile ? (S.sources || []).flatMap((d) => walk(path.join(REPO, d))).filter((f) => /\.(s[ac]ss|css)$/.test(f) && skipped(f)).map(rel) : []),
+    ...sheets.filter((s) => s.top.includes('@import')).map((s) => `an @import in ${s.file}`)];
+  const missed = unread.length ? `; not read: ${unread.slice(0, 3).join(', ')}${unread.length > 3 ? ` and ${unread.length - 3} more` : ''}` : '';
+  const at = (d) => `${d.sheet.file}: ${d.selector}${d.when ? ` in ${d.when}` : ''}`;
+  const untold = (list) => (list.length ? { why: `not told from the source${missed}`, list: [...new Set(list)] } : undefined);
   const hiddenOnes = S.naming ? [...new Set(files.flatMap((f) => L.hiddenByScript(read(f), S.naming)))] : [];
   // nothing found hidden is the reader's silence, not a pass (code-standard 30)
   if (!sheets || !S.naming) gate('hidden beats the sheet', 17, null, S.naming ? 'no `compiled` or `compile`' : 'no `naming`');
   else if (!hiddenOnes.length) gate('hidden beats the sheet', 17, null, `no element the markup hides was found in ${files.length} file(s)`);
-  else gate('hidden beats the sheet', 17, L.unhidden(hiddenOnes, sheets), `${hiddenOnes.length} hidden by the markup`);
+  else {
+    const kept = L.unhidden(hiddenOnes, sheets, { unread: unread.length > 0 }), say = (d) => `${at(d)} gives ${d.name} a display that ${d.told ? 'beats' : 'may beat'} its [hidden]`;
+    gate('hidden beats the sheet', 17, [...new Set(kept.filter((d) => d.told).map(say))], `${hiddenOnes.length} hidden by the markup`, untold(kept.filter((d) => !d.told).map(say)));
+  }
   const scripted = [...new Set([...files, ...all.filter((f) => /\.[cm]?[jt]sx?$/.test(f))])].flatMap((f) => L.scriptHides(read(f)).map((n) => `${rel(f)}:${n}`));
-  if (sheets && scripted.length) gate("a script's hide beats the sheet", 17, L.hiddenGlobally(sheets) ? L.pastGlobal(sheets).map((s) => `${s} sets a display the global [hidden] rule does not beat`) : null, L.hiddenGlobally(sheets) ? `${scripted.length} set by a script, one global rule` : `no global [hidden] rule, and the source does not say what these hide: ${scripted.join(', ')}`);
+  if (sheets && scripted.length) {
+    const global = L.hiddenGlobally(sheets);
+    gate("a script's hide beats the sheet", 17, global ? [] : null, global ? `${scripted.length} set by a script, one global rule` : `no global [hidden] rule, and the source does not say what these hide: ${scripted.join(', ')}`,
+      global ? untold(L.pastGlobal(sheets, { unread: unread.length > 0 }).map((d) => `${at(d)} sets a display the global [hidden] rule may not beat`)) : undefined);
+  }
   // code-standard rule 6: with no prefix the generated classes cannot be told from written ones
   const told = S.naming && (S.naming.kind === 'element' || S.naming.prefix);
-  gate('hooks are attributes, never classes', 6, told ? files.flatMap((f) => L.strayClasses(read(f), S.naming).map((l) => `${rel(f)}:${l}`)) : null, told ? undefined : 'no `naming`, or class naming with no `prefix`');
+  const stray = told ? strayIn(files) : { found: null };
+  gate('hooks are attributes, never classes', 6, stray.found, told ? undefined : 'no `naming`, or class naming with no `prefix`', stray.warned);
   gate('icon controls are named', 18, files.flatMap((f) => L.emptyLabels(read(f)).map((n) => `${rel(f)}:${n}`)));
 } else { gate('hidden beats the sheet', 17, null, 'no `markup`'); gate('hooks are attributes, never classes', 6, null, 'no `markup`'); gate('icon controls are named', 18, null, 'no `markup`'); }
 
@@ -214,10 +257,11 @@ if (S.markup) {
 }
 
 let failed = 0;
-for (const { name, rule, found, note } of results) {
+for (const { name, rule, found, note, warned } of results) {
   if (found === null) { console.log(`note  ${name} (code-standard rule ${rule}) not run: ${note}`); continue; }
-  console.log(`${found.length ? 'RED  ' : 'ok   '} ${name} (code-standard rule ${rule})${found.length ? ` — ${found.length}` : ''}${note ? ` (${note})` : ''}`);
-  for (const f of process.env.STYLES_ALL ? found : found.slice(0, 30)) console.log(`        ${f}`);
+  const first = (list) => (process.env.STYLES_ALL ? list : list.slice(0, 30)).map((f) => `        ${f}`), head = `${name} (code-standard rule ${rule})`;
+  if (found.length || !warned) console.log([`${found.length ? 'RED  ' : 'ok   '} ${head}${found.length ? ` — ${found.length}` : ''}${note ? ` (${note})` : ''}`, ...first(found)].join('\n'));
+  if (warned) console.log([`warn  ${head}${warned.list.length ? ` — ${warned.list.length}` : ''} ${warned.why}`, ...first(warned.list)].join('\n'));
   failed += found.length;
 }
 console.log(`styles: ${sources.length} sheets, ${results.filter((r) => r.found).length} gates run, ${failed ? `${failed} finding(s)` : 'green'}`);

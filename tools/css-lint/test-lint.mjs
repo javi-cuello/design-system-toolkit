@@ -7,7 +7,7 @@ import { readScript, runsHooksLint } from './components.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 let n = 0;
@@ -77,6 +77,28 @@ ok('what the design binds is read off the specs: a binding names its family',
   fs.writeFileSync(path.join(repo, 'styles.config.json'), JSON.stringify({ styles: { compiled: 'a.css', markup: ['.'], naming: BEM } }));
   const said = (css) => { fs.writeFileSync(path.join(repo, 'a.css'), css); return spawnSync(process.execPath, [fileURLToPath(new URL('./check.mjs', import.meta.url)), '--config', path.join(repo, 'styles.config.json')], { encoding: 'utf8' }).stdout.split('\n').find((l) => l.includes('hidden beats the sheet')) || ''; };
   const RESET = '@layer reset { [hidden] { display: none } }', PART = '@layer components { .ds-z { display: grid } }', lost = said(`${RESET} ${PART}`), held = said(`${PART} ${RESET}`);
+  // a source skipped, or a script's hide, is said with its place and turns nothing red
+  const whole = (...a) => spawnSync(process.execPath, [fileURLToPath(new URL('./check.mjs', import.meta.url)), '--config', path.join(repo, 'styles.config.json'), ...a], { encoding: 'utf8' }).stdout;
+  fs.writeFileSync(path.join(repo, 'a.css'), `${RESET} ${PART}`);
+  fs.writeFileSync(path.join(repo, 'a.tsx'), 'note.hidden = true;\n');
+  const scripts = whole();
+  ok("code-standard rule 17: a script's hide a later layer may beat is a warning with its place, never red", /^warn +a script's hide beats the sheet[^\n]*not told from the source\n +a\.css: \.ds-z sets/m.test(scripts) && !/^RED +a script's hide/m.test(scripts));
+  fs.writeFileSync(path.join(repo, 'a.css'), `@import url("reset.css"); ${PART}`);
+  fs.writeFileSync(path.join(repo, 'a.tsx'), '<p className="ds-z" hidden>x</p>\n');
+  const imported = whole();
+  ok('code-standard rule 17: with a sheet imported and not read, a display is a warning naming both', /^warn +hidden beats the sheet[^\n]*not told from the source; not read: an @import in a\.css\n +a\.css: \.ds-z gives ds-z/m.test(imported) && !/^RED +hidden/m.test(imported));
+  // code-standard rule 6: only what a change adds is a finding; the rest is counted
+  const git = (...a) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' });
+  const stray = (out) => (/^(\w+) +hooks are attributes[^\n]*(?:\n {8}[^\n]*)*/m.exec(out) || [''])[0];
+  git('init', '-q'); fs.writeFileSync(path.join(repo, 'a.tsx'), '<p className="old">x</p>\n<p className="card">x</p>\n'); git('add', '-A'); git('commit', '-qm', 'one');
+  const first = git('rev-parse', 'HEAD').trim(), standing = whole('--since', first);
+  fs.writeFileSync(path.join(repo, 'a.tsx'), '<p className="old">reworded</p>\n<i className="js-new">y</i>\n');
+  fs.writeFileSync(path.join(repo, 'b.tsx'), '<p className="card">moved</p>\n'); git('add', '-A'); git('commit', '-qm', 'two');
+  const pushed = whole('--since', first), unread = whole('--since', 'nowhere');
+  ok('code-standard rule 6: classes standing before the change are counted and said, never red', /^warn /.test(stray(standing)) && /2 line\(s\) written before/.test(stray(standing)) && !/^RED +hooks/m.test(standing));
+  ok('code-standard rule 6: a class the change adds is red alone; one on a line it rewords or moves is not', /^RED /.test(stray(pushed)) && /— 1\n {8}a\.tsx:2 {2}js-new$/.test(stray(pushed)) && /^warn +hooks[^\n]*2 line\(s\)/m.test(pushed));
+  ok('code-standard rule 6: a commit git cannot read is red, never a pass', /^RED /.test(stray(unread)) && /could not read/.test(stray(unread)));
+  fs.rmSync(path.join(repo, 'b.tsx'));
   fs.writeFileSync(path.join(repo, 'a.tsx'), '<p className="js-open">x</p>\n');
   const hook = spawnSync(process.execPath, [fileURLToPath(new URL('./check.mjs', import.meta.url)), '--config', path.join(repo, 'styles.config.json')], { encoding: 'utf8' }).stdout;
   ok('code-standard rule 6: the check fails a class written as a hook', /RED +hooks are attributes, never classes[^\n]*\n +a\.tsx:1  js-open/.test(hook));
@@ -85,7 +107,7 @@ ok('what the design binds is read off the specs: a binding names its family',
 }
 ok('code-standard rule 17: an element a script hides, by class or as a custom element, needs [hidden] to beat its display',
   JSON.stringify(L.hiddenByScript('<div className="ds-x__step" hidden={n !== 1}>\n<input type="hidden" name="a" />\n<p className={`ds-z ${more}`} hidden>', BEM)) === '["ds-x__step","ds-z"]'
-  && JSON.stringify(L.unhidden(['ds-x__step', 'ds-z'], [L.parse('@layer a { .ds-x__step { display: flex } .ds-x__step[hidden] { display: none } .ds-z { display: grid } }')])) === '["ds-z"]'
+  && JSON.stringify(L.unhidden(['ds-x__step', 'ds-z'], [L.parse('@layer a { .ds-x__step { display: flex } .ds-x__step[hidden] { display: none } .ds-z { display: grid } }')]).map((d) => [d.name, d.told])) === '[["ds-z",true]]'
   && L.unhidden(['ds-z'], [L.parse('@layer base { [hidden] { display: none } }')]).length === 0
   && JSON.stringify(L.hiddenByScript('<ds-error-message hidden>\n<ds-tag>', EL)) === '["ds-error-message"]'
   && L.unhidden(['ds-error-message'], [L.parse('@layer c{ds-error-message[hidden]{display:none}}')]).length === 0);
@@ -95,22 +117,35 @@ ok('code-standard rule 17: a line where a script sets `hidden` is read, never on
   && L.hiddenGlobally([L.parse('@layer b{[hidden]{display:none !important}}')])
   && !L.hiddenGlobally([L.parse('.ds-x[hidden]{display:none}')]));
 {
-  const past = (...css) => L.unhidden(['ds-z'], css.map((c) => L.parse(c))).length === 1, Z = '.ds-z { display: grid }', H = '[hidden] { display: none }', SURE = '[hidden] { display: none !important }';
+  const says = (css, o) => { const l = L.unhidden(['ds-z'], css.map((c) => L.parse(c)), o); return !l.length ? 'ok' : l.some((d) => d.told) ? 'red' : 'untold'; };
+  const past = (...css) => says(css) === 'red', untold = (...css) => says(css) === 'untold', Z = '.ds-z { display: grid }', H = '[hidden] { display: none }', SURE = '[hidden] { display: none !important }';
   ok('code-standard rule 17: a global [hidden] rule in a layer before the one that gives a display is named; in a later one it is not',
     past(`@layer reset { ${H} } @layer components { ${Z} }`) && past(`@layer components, reset; @layer components { ${H} } @layer reset { ${Z} }`)
     && !past(`@layer components, reset; @layer reset { ${H} } @layer components { ${Z} }`) && !past(`@layer reset { ${SURE} } @layer components { ${Z} }`));
   ok('code-standard rule 17: importance turns the layers round, and an unlayered display beats a layered hide',
     past(`@layer a { .ds-z { display: grid !important } } @layer b { ${SURE} }`) && !past(`@layer a { ${SURE} } .ds-z { display: grid !important }`) && past(`@layer a { ${H} } ${Z}`));
   ok('code-standard rule 17: in one layer the heavier selector wins, then the last one',
-    past(`${H} ${Z}`) && !past(`${Z} ${H}`) && past(`.a .ds-z { display: flex } ${H}`) && !past(`.ds-z[hidden] { display: none } ${Z}`));
-  ok('code-standard rule 17: a sublayer comes before its own layer, and a hide only a condition holds is none',
-    past(`@layer a { ${Z} @layer b { ${H} } }`) && !past(`@layer a { ${H} @layer b { ${Z} } }`) && past(`${Z} @media print { ${H} }`));
+    past(`${H} ${Z}`) && !past(`${Z} ${H}`) && untold(`.a .ds-z { display: flex } ${H}`) && !past(`.ds-z[hidden] { display: none } ${Z}`));
+  ok('code-standard rule 17: a sublayer comes before its own layer, and a hide only a condition holds is not told',
+    past(`@layer a { ${Z} @layer b { ${H} } }`) && !past(`@layer a { ${H} @layer b { ${Z} } }`) && untold(`${Z} @media print { ${H} }`));
   ok('code-standard rule 17: a display on a part, a pseudo-element or the element while shown is not the hidden element\'s',
     !past(`${H} .ds-z .b { display: flex } .ds-z::before { display: block } .ds-z:not([hidden]) { display: flex } .ds-z-more { display: flex }`));
   ok('code-standard rule 17: over several files a layer order one of them states is read, and the files\' own order proves nothing',
-    !past('@layer components, late;', `@layer late { ${H} }`, `@layer components { ${Z} }`) && past(`@layer late { ${H} }`, `@layer components { ${Z} }`) && past(Z, H));
+    !past('@layer components, late;', `@layer late { ${H} }`, `@layer components { ${Z} }`) && untold(`@layer late { ${H} }`, `@layer components { ${Z} }`) && untold(Z, H) && untold(H, Z));
+  ok('code-standard rule 17: with a sheet unread, no order of layers and no missing hide is told, and an important hide still is',
+    says([`@layer reset { ${H} } @layer components { ${Z} }`], { unread: true }) === 'untold' && says([Z], { unread: true }) === 'untold' && says([`@layer reset { ${SURE} } @layer components { ${Z} }`], { unread: true }) === 'ok');
+  ok('code-standard rule 17: a display and its [hidden] under one condition pass, a display a condition holds is not told',
+    !past(`@media (width > 9px) { ${Z} .ds-z[hidden] { display: none } }`) && !untold(`@media (width > 9px) { ${Z} .ds-z[hidden] { display: none } }`) && untold(`${H} @media (width > 9px) { ${Z} }`));
+  ok('code-standard rule 17: *[hidden] and the reset with the until-found exception hide globally',
+    ['*[hidden]', "[hidden]:where(:not([hidden='until-found']))", '[hidden]:where(:not([hidden=until-found]))'].every((g) => L.hiddenGlobally([L.parse(`${g} { display: none }`)]) && says([`${Z} ${g} { display: none }`]) === 'ok' && past(`${g} { display: none } ${Z}`)));
+  ok('code-standard rule 17: a display with [hidden] anywhere in its :not() is given only while shown',
+    says(['.ds-z:not(.a, [hidden]) { display: flex }']) === 'ok' && says(['.ds-z:not([hidden], :is(.a, .b)) { display: flex }']) === 'ok' && past(Z));
+  ok('code-standard rule 17: a modifier\'s display that beats [hidden] is named, as not told: the element may not carry it',
+    untold(`.ds-z[hidden] { display: none } .ds-z--row.ds-z--row.ds-z--row { display: flex }`) && says([`.ds-z[hidden] { display: none } .ds-z--row { display: flex }`]) === 'ok');
+  ok('code-standard rule 17: a hide under a selector this reads no further is not told, never a fault',
+    untold(`${Z} main [hidden] { display: none }`) && past(`${Z} .ds-y[hidden] { display: none }`));
   ok('code-standard rule 17: a script\'s hide is named where a display beats the global rule, never where its own [hidden] answers',
-    JSON.stringify(L.pastGlobal([L.parse(`@layer a { ${H} } @layer b { ${Z} .ds-y { display: flex } .ds-y[hidden] { display: none } }`)])) === '[".ds-z"]' && L.pastGlobal([L.parse(`@layer a { ${SURE} } @layer b { ${Z} }`)]).length === 0);
+    JSON.stringify(L.pastGlobal([L.parse(`@layer a { ${H} } @layer b { ${Z} .ds-y { display: flex } .ds-y[hidden] { display: none } }`)]).map((d) => d.selector)) === '[".ds-z"]' && L.pastGlobal([L.parse(`@layer a { ${SURE} } @layer b { ${Z} }`)]).length === 0);
 }
 {
   const page = '<p class="visually-hidden">\n<b className="ds-x__y card">\n<i class="honeypot js-open">\n<u className={cx("made")} data-class="z">\n<?php /* */ ?><s class="<?= $c ?> big">';

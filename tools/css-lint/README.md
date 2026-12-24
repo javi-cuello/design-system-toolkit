@@ -21,7 +21,7 @@ A codebase with no snapshot names its sheets in a file holding only `styles`, re
 | anchor reset | 48 | no component sheet un-underlines its links; the base layer does, once |
 | literal reason | 22 | a literal carries its reason beside it (brace and indented Sass) |
 | literal is a token | 22, 46 | a length equal to a token of the family the design binds there, by the stored specs |
-| hooks are attributes, never classes | 6 | no class written in markup but the two utilities and the generated ones |
+| hooks are attributes, never classes | 6 | no class written in markup but the two utilities and the generated ones; `--since <commit>`: only new ones |
 | hidden beats the sheet | 17 | an element a script hides has a `[hidden] { display: none }` the cascade takes over its `display` |
 | icon controls are named | 18 | no empty `aria-label` |
 | no presentational attribute as a variant | 10 | no `align`, `bgcolor`, `border` and kin on any element, no `width` or `height` on a custom one |
@@ -48,7 +48,7 @@ A codebase with no snapshot names its sheets in a file holding only `styles`, re
 
 This table is the one list of these gates: other files point here. Code-standard rule 15 needs the rendered page, so `tools/parity/pages.mjs` holds it.
 
-A gate whose inputs a project does not name prints *not run*, never *ok*. It exits 1 on any finding (`STYLES_ALL=1` lists every one, not the first 30 a gate).
+A gate with unnamed inputs prints *not run*, never *ok*. What the source cannot tell only warns. It exits 1 on any finding (`STYLES_ALL=1` lists every one, not the first 30 a gate).
 
 ## Test
 
