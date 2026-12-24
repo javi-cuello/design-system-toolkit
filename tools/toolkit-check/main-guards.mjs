@@ -19,7 +19,7 @@
  * And how the script ends: a JSON answer printed and then process.exit is cut at 64 KB on a pipe (2026-12-24, seven
  * scripts), so its print is awaited (tools/shared/output.mjs answer), or process.exitCode set and the script left to end.
  * Read from the syntax tree: the print, then an exit any statement after it reaches, up to its function's end, past a
- * switch or a loop it breaks out of and into a finally around it. It does not follow calls between functions: a function
+ * switch or a loop it breaks out of and into a finally around it; an `answer` alone as a statement is such a print. It does not follow calls between functions: a function
  * that prints JSON and returns to a caller that exits is not found, so such a print is awaited by hand.
  * Lists each one of all three; exits 1 when there is any.
  * Tested by test-main-guards.mjs.
@@ -51,7 +51,7 @@ export function throwing(text) {
 
 // the JSON answers in one file's text printed with no wait and followed by process.exit
 export function cutShort(text) {
-  if (!/JSON\.stringify/.test(text) || !/process\.exit\(/.test(text)) return [];
+  if (!/JSON\.stringify|\banswer\(/.test(text) || !/process\.exit\(/.test(text)) return [];
   const { all, up, kids, find } = scopesOf(text), said = (n) => text.slice(n.start, n.end), isFunction = (n) => /Function|Method$/.test(n.type);
   const holds = (n, is) => is(n) || (!isFunction(n) && kids(n).some((k) => holds(k, is)));
   const json = (n) => n.type === 'CallExpression' && said(n.callee) === 'JSON.stringify';
@@ -61,9 +61,10 @@ export function cutShort(text) {
   const lines = (n) => (n.type === 'ArrayExpression' ? n.elements.some((e) => e && isJson(e)) : n.type === 'CallExpression' && n.callee.property?.name === 'map' && isFunction(n.arguments[0] || n) && isJson(n.arguments[0].body));
   // (the whole of what is printed: a line of words that holds a value in JSON is no answer)
   const isJson = (n) => json(n) || (n.type === 'Identifier' && given(n)) || (n.type === 'CallExpression' && n.callee.property?.name === 'join' && lines(n.callee.object)) || (n.type === 'ConditionalExpression' && (isJson(n.consequent) || isJson(n.alternate)))
-    || (n.type === 'BinaryExpression' && isJson(n.left)) || (n.type === 'TemplateLiteral' && n.expressions.length === 1 && !n.quasis.some((q) => q.value.cooked.trim()) && isJson(n.expressions[0]));
+    || (n.type === 'BinaryExpression' && (isJson(n.left) || (n.left.type === 'StringLiteral' && !n.left.value.trim() && isJson(n.right)))) || (n.type === 'TemplateLiteral' && n.expressions.length === 1 && !n.quasis.some((q) => q.value.cooked.trim()) && isJson(n.expressions[0]));
   const exits = (n) => holds(n, (x) => x.type === 'CallExpression' && said(x.callee) === 'process.exit');
-  const prints = (n) => n.type === 'CallExpression' && (said(n.callee) === 'console.log' || (said(n.callee) === 'process.stdout.write' && n.arguments.length === 1)) && n.arguments.some(isJson);
+  // (a write given its encoding still has no callback to wait on; `answer` alone on its line is not awaited)
+  const prints = (n) => n.type === 'CallExpression' && (((/^console\.(?:log|info|debug)$/.test(said(n.callee)) || (said(n.callee) === 'process.stdout.write' && n.arguments.slice(1).every((a) => a.type === 'StringLiteral'))) && n.arguments.some(isJson)) || (said(n.callee) === 'answer' && up.get(n).type === 'ExpressionStatement'));
   const reached = (n) => {
     // (`left`: the statement the path went out by, until the switch or loop a break or continue ends at)
     let left = null;
