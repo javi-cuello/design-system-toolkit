@@ -31,6 +31,10 @@ const REACHES = new Set(['getAttribute', 'getAttributeNames', 'getAttributeNode'
   'innerHTML', 'outerHTML', 'textContent', 'innerText', 'children', 'childNodes', 'childElementCount', 'firstChild', 'lastChild', 'firstElementChild', 'lastElementChild', 'parentNode', 'parentElement',
   'attributes', 'className', 'classList', 'dataset', 'style', 'id', 'hidden', 'tabIndex', 'title', 'lang', 'dir', 'slot', 'role', 'inert']);
 const reaches = (name) => REACHES.has(name) || /^aria[A-Z]/.test(name || '');
+// the ones a base class commonly declares as properties of its own: under a base this file does not show, none is judged
+const REFLECTED = /^(?:className|id|hidden|tabIndex|title|lang|dir|slot|role|inert|style|aria[A-Z]\w*)$/;
+// the bases whose own members are known: the platform's and Lit's
+const BASES = /^(?:HTML\w*Element|LitElement|ReactiveElement)$/;
 const RUNS_NOW = new Set(['forEach', 'map', 'flatMap', 'filter', 'some', 'every', 'find', 'findIndex', 'reduce', 'from', 'sort']);
 
 // what may hold the word "true" or "false": every attribute of HTML's own that is no boolean (an option's `value`, `draggable`),
@@ -94,7 +98,7 @@ export function readScript(source, file = 'x.tsx') {
     const isBase = (n, seen) => {
       const v = value(n);
       if (isClass(v)) return isElement(v, seen);
-      if (v?.type === 'Identifier') return /^(?:HTML\w*Element|LitElement|ReactiveElement)$/.test(v.name) || names.has(v.name);
+      if (v?.type === 'Identifier') return BASES.test(v.name) || names.has(v.name);
       // (a mixin: what it is given is an element, so what it returns is one)
       return isCall(v) && v.arguments.some((a) => isBase(a, seen));
     };
@@ -119,15 +123,23 @@ export function readScript(source, file = 'x.tsx') {
      class's own methods, getters or setters runs when it is used there, and the fault is named at that use. */
   function busy(c) {
     const own = new Map(c.body.body.filter((m) => m.key && !m.static).map((m) => [`${m.kind === 'get' || m.kind === 'set' ? m.kind : 'is'} ${nameOf(m.key, m.computed)}`, m]));
-    // (Lit's `static properties`, an object or a getter that returns one, declares each of its names as the class's own; a base in the same file declares its own too)
-    const declares = (c, seen = new Set()) => {
-      if (!isClass(c) || seen.has(c)) return [];
-      seen.add(c);
-      const listed = c.body.body.filter((m) => m.static && m.key && nameOf(m.key, m.computed) === 'properties').flatMap((m) => (m.value ? [value(m.value)] : (m.body?.body || []).filter((r) => r.type === 'ReturnStatement').map((r) => value(r.argument))));
-      return [...c.body.body.filter((m) => m.key && !m.static), ...listed.flatMap((o) => (o?.properties || []).filter((p) => p.key))].map((m) => nameOf(m.key, m.computed)).concat(declares(value(c.superClass), seen));
+    // the classes it is made of: itself, its bases, and what a mixin wraps round them; null for one this file does not show
+    const madeOf = (n, seen = new Set()) => {
+      const v = value(n);
+      if (!v || seen.has(v)) return [];
+      seen.add(v);
+      if (isClass(v)) return [v, ...madeOf(v.superClass, seen)];
+      if (!isCall(v)) return v.type === 'Identifier' && BASES.test(v.name) ? [] : [null];
+      const mixin = value(v.callee);
+      return [...(FUNCTIONS.has(mixin?.type) ? all.filter((k) => isClass(k) && within(k, mixin)) : [null]), ...v.arguments.flatMap((b) => madeOf(b, seen))];
     };
-    const declared = new Set(declares(c));
-    const hit = (name) => reaches(name) && !declared.has(name);
+    // (Lit's `static properties`, an object or a getter that returns one, declares each of its names as the class's own)
+    const declares = (k) => {
+      const listed = k.body.body.filter((m) => m.static && m.key && nameOf(m.key, m.computed) === 'properties').flatMap((m) => (m.value ? [value(m.value)] : (m.body?.body || []).filter((r) => r.type === 'ReturnStatement').map((r) => value(r.argument))));
+      return [...k.body.body.filter((m) => m.key && !m.static), ...listed.flatMap((o) => (o?.properties || []).filter((p) => p.key))].map((m) => nameOf(m.key, m.computed));
+    };
+    const parts = madeOf(c), declared = new Set(parts.filter(Boolean).flatMap(declares)), unseen = parts.includes(null);
+    const hit = (name) => reaches(name) && !declared.has(name) && !(unseen && REFLECTED.test(name));
     const now = (f) => runsNow(up.get(f), f);
     // what a use runs of the class's own: a method called, a getter read, a setter given a value; a generator called runs nothing yet
     const runs = (n, name) => {
@@ -265,7 +277,8 @@ export function readScript(source, file = 'x.tsx') {
   }
 
   /* Code-standard rule 75: an element's own event says whether it bubbles, and with a shadow root whether it leaves it:
-     both default to false. One sent on the document or the window has nowhere to go. */
+     both default to false. Only one seen sent on the element itself is judged: a bus, a part of it, the document or the
+     window is no place it leaves from, and one handed to other code to send is not followed. */
   function silentEvents(elementOf, isBase) {
     const holdsShadow = (c, seen = new Set()) => {
       if (seen.has(c)) return false; seen.add(c);
@@ -274,10 +287,10 @@ export function readScript(source, file = 'x.tsx') {
       const from = (n) => { const v = value(n); return isClass(v) ? holdsShadow(v, seen) : v?.type === 'Identifier' ? /^(?:LitElement|ReactiveElement)$/.test(v.name) : isCall(v) && v.arguments.some((a) => isBase(a, new Set()) && from(a)); };
       return Boolean(c.superClass && from(c.superClass));
     };
-    const onPage = (e) => all.some((n) => { const m = calledOn(n, 'dispatchEvent'); return m && page(m.of) && n.arguments[0] && value(n.arguments[0]) === e; });
+    const sent = (e) => all.some((n) => { const m = calledOn(n, 'dispatchEvent'); return m && isThis(m.of) && n.arguments[0] && value(n.arguments[0]) === e; });
     return all.filter((n) => {
       const c = n.type === 'NewExpression' && ['CustomEvent', 'Event'].includes(unwrap(n.callee).name) && elementOf(n);
-      if (!c || onPage(n)) return false;
+      if (!c || !sent(n)) return false;
       const o = n.arguments[1] ? value(n.arguments[1]) : null;
       if (o && (o.type !== 'ObjectExpression' || o.properties.some((p) => p.type === 'SpreadElement'))) return false;
       return !o || !propOf(o, 'bubbles') || (holdsShadow(c) && !propOf(o, 'composed'));
@@ -308,19 +321,23 @@ export function readScript(source, file = 'x.tsx') {
   /* Code-standard rule 77: a key made while rendering, or one with a position in a list that nothing else in it tells
      apart: what stands beside it is the same for the whole list (`useId()`, an outer row's id), and no comment says the
      list never reorders. A list of numbers made to be walked (`[...Array(n).keys()]`) is not seen to be positions, nor is
-     a made key in a function that another returns or a hook keeps: only what the outermost function runs is rendering. */
+     a made key in a function that another returns or a hook keeps, nor one in a helper another file calls: only what a
+     component, a hook or a `render` in this file runs is rendering. */
   function positionKeys() {
     const found = [], MADE = /^(?:uuid(?:v\d)?|v[1-7]|nanoid|cuid|createId|uniqueId)$/;
     const isMade = (n) => { const m = isCall(n) && member(n.callee); return (n.type === 'NewExpression' && n.callee.name === 'Date' && !n.arguments.length) || (m ? (/^(?:random|randomUUID|now)$/.test(m.name) && /^(?:Math|crypto|Date|performance)$/.test(member(m.of)?.name ?? unwrap(m.of).name)) || m.name === 'uniqueId' : isCall(n) && MADE.test(calleeName(n) || '')); };
     // the calls a function is handed to, written there or by its name
     const takers = (f) => all.filter((n) => isCall(n) && n.arguments.some((a) => value(a) === f));
-    // whether `n` runs as its outermost function does: a handler written inside it makes its key once, when it is called
+    // a component, a hook or a `render`, by the name it is written under or by React's wrapper round it
+    const called = (f) => { const p = up.get(f), k = f.key || (/Property$/.test(p.type) && p.key); return k ? nameOf(k, (f.key ? f : p).computed) : ownName(f); };
+    const renders = (f) => /^(?:[A-Z]|use[A-Z]|render$)/.test(called(f) || '') || (up.get(f).type === 'ExportDefaultDeclaration' && !f.id) || takers(f).some((c) => /^(?:memo|forwardRef)$/.test(calleeName(c) || ''));
+    const callsIt = (n, f) => { const m = member(n.callee); return value(n.callee) === f || runsNow(n, f) || Boolean(m?.name && isThis(m.of) && m.name === called(f) && above(n, isClass) === above(f, isClass)); };
+    // whether `n` runs while one renders: a handler makes its key once, when it is called, and a module its own once
     const rendering = (n, seen = new Set()) => {
       const f = above(n, (a) => FUNCTIONS.has(a.type));
-      if (!f || !above(f, (a) => FUNCTIONS.has(a.type))) return true;
-      if (seen.has(f)) return false;
+      if (!f || seen.has(f)) return false;
       seen.add(f);
-      return all.some((c) => isCall(c) && (value(c.callee) === f || runsNow(c, f)) && rendering(c, seen));
+      return renders(f) || all.some((c) => isCall(c) && callsIt(c, f) && rendering(c, seen));
     };
     const placeIn = (n, f) => {
       const m = member(n.callee), at = n.arguments.findIndex((a) => value(a) === f), of = m && unwrap(m.of);
