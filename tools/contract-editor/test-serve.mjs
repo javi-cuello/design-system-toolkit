@@ -6,6 +6,9 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { importClosure } from '../shared/import-closure.mjs';
+import { isDeepStrictEqual } from 'node:util';
+import { fromContract, toContract } from './props.mjs';
+import { fromAnatomy } from './anatomy.mjs';
 
 let n = 0;
 // (what each action's asserts are, counted: an assert counts under the action last sent to /sync, or the group a test names; `--count` prints them, the measure the scenario cells name)
@@ -181,6 +184,74 @@ fs.writeFileSync(path.join(where.parity, 'from-code', a[2] + '.json'), JSON.stri
     rmSync(join(snap, 'badge'), { recursive: true });
     ok('a component deleted in Figma is said gone, and dropping its official contract removes the file', (await sync({ action: 'pull-figma' })).facts.behind.some((d) => d.kind === 'gone' && d.component === 'Badge')
       && (await sync({ action: 'drop-official', component: 'Badge', key: KEYD })).ok && !existsSync(join(home, 'contracts', `${KEYD}.json`)));
+    /* What only the contract says, each kind a person can state in the editor, written beside a reading of Figma that has none of
+       it: Figma is not behind for it, and after Figma changes something else and its version is taken, it is all still there.
+       `says`: what cannot be kept beside what Figma has now, refused and said, the official contract as it was. */
+    const rest = { contract: 1, component: 'Chip', figma: { name: 'Chip', key: KEY, id: '1:1' },
+      props: { size: { type: 'enum', values: ['sm', 'md'], figmaValues: ['sm', 'md'], default: 'md', figma: 'Size' }, state: { type: 'enum', values: ['rest', 'hover'], figmaValues: ['Rest', 'Hover'], default: 'rest', figma: 'State', role: 'interaction', pointer: ['hover'] }, label: { type: 'string', figma: 'Label', sets: ['label'] }, icon: { type: 'instance', figma: 'Icon' } },
+      anatomy: { root: { kind: 'container', layout: { direction: 'row' }, background: 'C/a' }, label: { kind: 'text', parent: 'root', order: 0, content: '{label}' }, note: { kind: 'text', parent: 'root', order: 1, content: 'Hi' } },
+      variants: [{ when: { state: 'hover' }, set: { 'root.background': 'C/b' } }], invalid: [{ size: 'sm', state: 'hover' }],
+      unstated: { gaps: [{ at: 'label.typography', kind: 'text-style', why: 'x' }, { at: 'props.label.default', kind: 'text-default', why: 'x' }], assisted: {} } };
+    const of = (change) => { const c = JSON.parse(JSON.stringify(rest)); change(c); return c; };
+    const put = (offic, read) => { writeFileSync(join(home, 'contracts', `${KEY}.json`), JSON.stringify(offic)); writeFileSync(join(snap, 'chip', 'contract.json'), JSON.stringify(read)); };
+    const lateNow = async () => (await sync({ action: 'pull-figma' })).facts.behind.find((d) => d.key === KEY && d.kind === 'changed');
+    const take = () => sync({ action: 'take-figma', component: 'Chip', key: KEY });
+    const loading = { type: 'boolean', default: false, only: 'code' };
+    const only = {
+      'a code-only on/off': (c) => { c.props = { loading, ...c.props }; },
+      'a code-only event': (c) => { c.props.onRemove = { type: 'event', only: 'code' }; },
+      'a code-only number': (c) => { c.props.maxLength = { type: 'number', default: 40, only: 'code' }; },
+      'a prop marked Figma only': (c) => { c.props.state.only = 'figma'; },
+      'a default Figma\'s reading could not say': (c) => { c.props.label.default = 'Tag'; c.unstated.gaps.pop(); },
+      'a swap\'s default, which no reading states': (c) => { c.props.icon.default = 'Icon/check'; },
+      'a part\'s field the reading could not read': (c) => { c.anatomy.label.typography = 'Body/sm'; },
+      'a part\'s field Figma has none for': (c) => { c.anatomy.root.cursor = 'pointer'; },
+      'one of a variant\'s': (c) => { c.variants[0].set['root.cursor'] = 'pointer'; },
+      'words from a code-only prop': (c) => { c.props.hint = { type: 'string', only: 'code', sets: ['note'] }; c.anatomy.note.content = '{hint}'; },
+      'a layer at a code-only prop\'s value': (c) => { c.props.loading = loading; c.variants.push({ when: { loading: true }, set: { 'label.opacity': 0.5 } }); },
+      'a layer at its default alone': (c) => { c.props.loading = loading; c.variants[0].when.loading = false; },
+      'a combination ruled out at its value': (c) => { c.props.loading = loading; c.invalid.push({ size: 'sm', loading: true }); },
+      'a part drawn only at its value': (c) => { c.props.loading = loading; c.when = { note: { loading: [false] } }; },
+    };
+    const moved = (c) => { c.anatomy.root.radius = 'R/1'; };
+    const failed = [];
+    for (const [what, change] of Object.entries(only)) {
+      put(of(change), rest);
+      const calm = await lateNow();
+      put(of(change), of(moved));
+      const late = await lateNow(), t = await take(), want = of((c) => { change(c); moved(c); }), left = official(KEY), after = await lateNow();
+      const c = of(change), open = fromContract(c), saved = toContract(open.component, open.drafts, open.base, fromAnatomy(c.anatomy, open.drafts, c.props));
+      if (!isDeepStrictEqual(saved, c)) failed.push(`${what}: opened in the editor and saved: ${JSON.stringify(saved)}`);
+      if (calm) failed.push(`${what}: said behind: ${calm.brief}`);
+      if (!late || late.brief.split('\n').length !== 2 || !/anatomy\.root\.radius: nothing \(Figma has R\/1\)/.test(late.brief)) failed.push(`${what}: the brief: ${late && late.brief}`);
+      const flat = (x) => JSON.stringify(x, (k, v) => (v && typeof v === 'object' && !Array.isArray(v) && k !== 'props' ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
+      if (!t.ok || flat(left) !== flat(want) || after) failed.push(`${what}: after the take ${t.output}\n${flat(left)}\nwanted\n${flat(want)}\n${after ? after.brief : ''}`);
+    }
+    ok('what only the contract says is never what Figma is behind on, and is still there once opened and saved, and after Figma\'s version is taken, each kind the editor writes', !failed.length, failed.join('\n'));
+    // what Figma can say is Figma's once taken, and said in the brief before
+    put(of((c) => { c.props.size.default = 'sm'; c.anatomy.root.background = 'C/z'; c.props.loading = loading; }), rest);
+    const brief = (await lateNow()).brief;
+    ok('beside it, what both can say is in the brief and becomes Figma\'s', /props\.size\.default: sm \(Figma has md\)/.test(brief) && /anatomy\.root\.background: C\/z/.test(brief) && !/loading/.test(brief)
+      && (await take()).ok && official(KEY).props.size.default === 'md' && official(KEY).anatomy.root.background === 'C/a' && official(KEY).props.loading.only === 'code', brief);
+    const clash = {
+      'a code-only prop Figma now has': [(c) => { c.props.loading = loading; }, (c) => { c.props.loading = { type: 'boolean', default: true, figma: 'Loading' }; }, /props\.loading: code only .* Figma has a prop of that name/],
+      'a Figma-only prop Figma no longer has': [(c) => { c.props.state.only = 'figma'; }, (c) => { delete c.props.state; c.variants = []; delete c.invalid; }, /props\.state\.only: "figma".*no longer has state/],
+      'a field of a part no longer drawn': [(c) => { c.anatomy.note.cursor = 'pointer'; }, (c) => { delete c.anatomy.note; }, /anatomy\.note\.cursor: "pointer".*no longer has note/],
+      'a layer on one': [(c) => { c.props.loading = loading; c.variants.push({ when: { loading: true }, set: { 'note.opacity': 0.5 } }); }, (c) => { delete c.anatomy.note; }, /the layer at loading true: note is no longer in Figma/],
+      'a default of a prop of another kind now': [(c) => { c.props.label.default = 'Tag'; }, (c) => { c.props.label = { type: 'slot', figma: 'Label' }; }, /props\.label\.default: "Tag".*cannot take now/],
+      'a layer at a code-only default Figma redrew': [(c) => { c.props.loading = loading; c.variants[0].when.loading = false; }, (c) => { c.variants[0].set['root.background'] = 'C/q'; }, /the layer at state hover, loading false: Figma draws another/],
+      'words both now give': [(c) => { c.props.hint = { type: 'string', only: 'code', sets: ['note'] }; c.anatomy.note.content = '{hint}'; }, (c) => { c.anatomy.note.content = '{label}'; }, /anatomy\.note\.content: \{hint\}.*\{label\} in Figma/],
+    };
+    const quiet = [];
+    for (const [what, [mine, theirs, says]] of Object.entries(clash)) {
+      put(of(mine), of(theirs));
+      const kept = readFileSync(join(home, 'contracts', `${KEY}.json`), 'utf8');
+      await sync({ action: 'pull-figma' });
+      const t = await take();
+      if (t.status !== 409 || !says.test(t.output) || readFileSync(join(home, 'contracts', `${KEY}.json`), 'utf8') !== kept) quiet.push(`${what}: ${t.status} ${t.output}`);
+    }
+    ok('what cannot be kept beside what Figma has now is refused and said, the official contract as it was', !quiet.length, quiet.join('\n'));
+    put(chip('md'), chip('md')); await sync({ action: 'pull-figma' });
     // Push as new: only into the project's own scratch file, as the round trip's gate decides (draw-target.mjs)
     const draft = { ...chip('md'), component: 'Draft', figma: undefined };
     const push = (into) => sync({ action: 'push-figma', contract: draft, into });

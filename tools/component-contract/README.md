@@ -144,6 +144,7 @@ It reads a project's stored specs and, for the code commands, its rendered code,
 | `part-chains.mjs` | where each part sits in the markup |
 | `oracle-dom.mjs` | holds the rendered code to the contract with a reader of its own |
 | `official.mjs` | decides which contract is the official one |
+| `stated.mjs` | splits what Figma can say of a contract from what only the contract says |
 | `contract-rows.mjs` | a component's properties table, from its contract |
 | `analyze.mjs` | a library's own contradictions |
 | `clashes.json` | Figma-code clashes |

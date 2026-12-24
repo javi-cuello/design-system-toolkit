@@ -3138,7 +3138,7 @@ function renderBehind() {
   const said = { changed: `Figma is behind the official contract of ${d.component}.`, new: `${d.component} is in Figma and has no official contract yet.`, gone: `${d.component} is no longer in Figma; its official contract stays.` }[d.kind];
   const act = (action, word, done) => el('button', { type: 'button', class: 'button', text: word, onclick: () => {
     const run = async () => { const r = await ask(action, { component: d.component, key: d.key }).finally(busy(`${word}…`)); return r.ok ? async () => { await reopen(d.key, d.component); status(done); } : refusedBy(r); };
-    openDialog(word, word, el('p', { text: action === 'drop-official' ? `${d.component}'s official contract is deleted. Undo is not possible here; its file is in the project's history.` : `${d.component}'s official contract becomes what Figma has now, every difference taken. To take some only, use Edit as draft instead.` }), run);
+    openDialog(word, word, el('p', { text: action === 'drop-official' ? `${d.component}'s official contract is deleted. Undo is not possible here; its file is in the project's history.` : `${d.component}'s official contract becomes what Figma has now, every difference in the brief taken. What only the contract says, such as a code-only prop, stays. To take some only, use Edit as draft instead.` }), run);
   } });
   box.replaceChildren(el('p', {}, el('strong', { text: `${said} ` })),
     el('button', { type: 'button', class: 'button', text: 'Copy brief for Figma', onclick: async () => { try { await navigator.clipboard.writeText(d.brief); status('Copied the brief for Figma.'); } catch { told('The brief for Figma', d.brief); } } }),

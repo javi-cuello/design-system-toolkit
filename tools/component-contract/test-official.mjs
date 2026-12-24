@@ -62,6 +62,13 @@ try {
   ok('a component renamed in Figma keeps its official contract, by its key', contracts(where())[0].contract.component === 'Chip'
     && differences(official, { ...chip, component: 'Tag' }).some((d) => d.at === 'component'));
 
+  // what only the contract says is nothing to ask of Figma, but dropping the official files would lose it
+  put('chip', chip);
+  fs.writeFileSync(o.fileOf(KEY), JSON.stringify({ ...chip, props: { ...chip.props, loading: { type: 'boolean', default: false, only: 'code' } } })); // not-shared: under TOOLKIT_PROJECTS_ROOT, set to a temp folder above
+  const drop = switchTo('acme', 'figma');
+  ok('a code-only prop is nothing Figma is behind on, and switching back to Figma is still refused, naming it', !behind(where()).length && drop.refused && drop.asks && /props\.loading/.test(drop.said) && fs.existsSync(o.dir));
+  fs.writeFileSync(o.fileOf(KEY), JSON.stringify(official)); // not-shared: under TOOLKIT_PROJECTS_ROOT, set to a temp folder above
+
   put('badge', { ...chip, component: 'Badge', figma: { name: 'Badge', key: KEY2, id: '2:2' } });
   fs.rmSync(path.join(comps, 'chip'), { recursive: true });
   const kinds = behind(where()).map((d) => `${d.kind}:${d.component}`).sort();

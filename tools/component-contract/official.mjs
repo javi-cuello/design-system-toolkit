@@ -12,7 +12,7 @@
  *
  *   node tools/component-contract/official.mjs --project <label>                     which source, and what Figma is behind on
  *   node tools/component-contract/official.mjs --project <label> --switch contract   the contracts as they are become the official ones
- *   node tools/component-contract/official.mjs --project <label> --switch figma      lists what Figma is behind on; with --confirm, drops the official files
+ *   node tools/component-contract/official.mjs --project <label> --switch figma      lists what would be lost; with --confirm, drops the official files
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -22,14 +22,14 @@ import { libraryOf } from '../parity/project.mjs';
 
 import { realpathSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { same, askedOf } from './stated.mjs';
+export { same };
 
 /* A contract's fingerprint: a reading taken of another contract than today's is stale (eval.mjs). */
 export const hashOf = (contract) => createHash('sha1').update(JSON.stringify(contract)).digest('hex').slice(0, 12);
 const require = createRequire(import.meta.url);
 const projects = require('../snapshot/projects.cjs');
 
-const sorted = (x) => (Array.isArray(x) ? x.map(sorted) : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, sorted(x[k])])) : x);
-export const same = (a, b) => JSON.stringify(sorted(a ?? null)) === JSON.stringify(sorted(b ?? null));
 const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 
 /* The project's components library's source, read from the context document `where` names (a worktree's own, where
@@ -132,8 +132,10 @@ export function contracts(where) {
 export const PENDING = "No official contracts yet; Figma's reading is used. Run official.mjs --switch contract to take them, or set source figma.";
 
 /* Where Figma is behind the official contracts: a component whose reading differs (`changed`), one Figma has that has no
-   official contract yet (`new`), one with an official contract Figma no longer has (`gone`). Empty in figma mode, and where no official contracts are taken yet (PENDING). */
-export function behind(where) {
+   official contract yet (`new`), one with an official contract Figma no longer has (`gone`). Empty in figma mode, and where no official contracts are taken yet (PENDING).
+   What only the contract says is no difference (stated.mjs): `asked` is the official contract as Figma could say it, which
+   the brief is made from. `whole` counts those too: what dropping the official contracts would lose. */
+export function behind(where, { whole = false } = {}) {
   const o = officials(where);
   if (o.source !== 'contract' || !o.held) return [];
   const read = readings(where);
@@ -146,7 +148,8 @@ export function behind(where) {
     const official = inOneSpelling(readJson(f));
     // where Figma keeps the component (its node, its name there) is Figma's to say, not a difference
     const bare = (c) => ({ ...c, figma: { ...c.figma, id: null, name: null } });
-    if (!same(bare(official), bare(r.contract))) out.push({ kind: 'changed', component: official.component, folder: r.folder, figma: r.contract, official });
+    const asked = whole ? official : askedOf(official, r.contract);
+    if (!same(bare(asked), bare(r.contract))) out.push({ kind: 'changed', component: official.component, folder: r.folder, figma: r.contract, official, asked });
   }
   for (const official of o.all()) if (!byKey.has(official.figma && official.figma.key)) out.push({ kind: 'gone', component: official.component, folder: null, figma: null, official });
   return out;
@@ -170,7 +173,7 @@ export function figmaBrief(d) {
   const say = (v) => (v === undefined ? 'nothing' : typeof v === 'string' ? v : JSON.stringify(v));
   if (d.kind === 'new') return `${d.component}: in Figma, not in the official contracts. Take it as official in the contract editor, or remove it from the library.`;
   if (d.kind === 'gone') return `${d.component}: in the official contracts, no longer in the library. Draw it (the contract editor's Push to Figma), or drop its official contract.`;
-  const lines = differences(d.official, d.figma).filter((x) => x.at !== 'figma.id' && x.at !== 'figma.name');
+  const lines = differences(d.asked || d.official, d.figma).filter((x) => x.at !== 'figma.id' && x.at !== 'figma.name');
   return [`${d.component} in Figma, to match the official contract:`, ...lines.map((x) => `- ${x.at}: ${say(x.official)} (Figma has ${say(x.figma)})`)].join('\n');
 }
 
@@ -182,7 +185,7 @@ const setSource = (where, libKey, source) => projects.setLibrary(where.doc, libK
 const lib = (where) => { const { libKey } = libraryOf(where.label); const l = libKey && projects.auditContext(where.doc).libraries[libKey]; return (l && l.source) || ''; };
 
 /* Into contract mode: each component's contract as it is becomes its official file, and the setting says so. Back to
-   figma mode: refused while Figma is behind on anything, unless confirmed, since the official files are then dropped
+   figma mode: refused while a contract says anything Figma's reading does not, unless confirmed, since the official files are then dropped
    (`asks`: this refusal alone is lifted by confirming, the guard's never). */
 export function switchTo(label, to, { confirm = false } = {}) {
   const where = projects.layout(null, label);
@@ -208,9 +211,9 @@ export function switchTo(label, to, { confirm = false } = {}) {
   }
   if (to !== 'figma') throw new Error(`--switch figma or --switch contract, not ${to}`);
   if (o.source !== 'contract') return { said: `${label} already takes Figma as its source.` };
-  const lost = o.held ? behind(where) : [];
+  const lost = o.held ? behind(where, { whole: true }) : [];
   if (!lost.length || confirm) { const no = guard(); if (no) return { refused: true, said: no }; }
-  if (lost.length && !confirm) return { refused: true, asks: true, said: `Figma is behind on ${lost.length} component(s); switching back drops the official contracts, and with them:\n${lost.map(figmaBrief).join('\n')}\nRun again with --confirm to switch anyway.` };
+  if (lost.length && !confirm) return { refused: true, asks: true, said: `Figma's reading differs on ${lost.length} component(s); switching back drops the official contracts, and with them:\n${lost.map(figmaBrief).join('\n')}\nRun again with --confirm to switch anyway.` };
   fs.rmSync(o.dir, { recursive: true, force: true });
   setSource(where, libKey, 'figma');
   return { said: `${label} takes Figma as its source again${lost.length ? `; ${lost.length} difference(s) dropped` : ''}.` };

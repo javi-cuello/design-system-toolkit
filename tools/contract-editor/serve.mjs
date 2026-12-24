@@ -29,6 +29,7 @@ import { parityMode, libraryOf } from '../parity/project.mjs';
 import { codeComponents, compare } from '../shared/code-inventory.mjs';
 import { officials, readings, behind, figmaBrief, same, switchTo, PENDING } from '../component-contract/official.mjs';
 import { drawFacts, drawTargetRefusal, clearsKept, confirmedUpdate } from '../component-contract/draw-target.mjs';
+import { takeFrom } from '../component-contract/stated.mjs';
 import { samePath } from '../shared/real-path.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
 import { drawRoute } from '../shared/figma-route.mjs';
@@ -451,8 +452,11 @@ async function sync(body) {
     } else if (action === 'take-figma') {
       const late = facts.behind.find((d) => d.key === now.figma.key && d.figma);
       if (!late) return { status: 400, ok: false, output: `Figma is not behind on ${name}.` };
+      // what only the contract says stays; what Figma has now leaves no place for is the person's to settle, never dropped unsaid
+      const took = fs.existsSync(file) ? takeFrom(JSON.parse(fs.readFileSync(file, 'utf8')), late.figma) : { contract: late.figma, conflicts: [] };
+      if (took.conflicts.length) return { status: 409, ok: false, output: `Not taken: ${name}'s official contract says what Figma's version leaves no place for. Settle each in Edit as draft, save it as official, then take Figma's version.\n${took.conflicts.map((x) => `- ${x}`).join('\n')}` };
       { const no = treeRefusal(where); if (no) return no; }
-      fs.writeFileSync(file, JSON.stringify(late.figma, null, 2) + '\n');
+      fs.writeFileSync(file, JSON.stringify(took.contract, null, 2) + '\n');
     } else {
       if (!fs.existsSync(file)) return { status: 400, ok: false, output: `${name} has no official contract file to drop.` };
       { const no = treeRefusal(where); if (no) return no; }

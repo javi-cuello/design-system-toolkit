@@ -59,6 +59,8 @@ import { declarations } from './css.mjs';
 import FEATURES from './capabilities.json' with { type: 'json' };
 import { FEATURE_FIELDS, noFigmaFieldAt } from './feature-fields.mjs';
 import { GAP_KINDS, gapList, takenSaid } from './gap-list.mjs';
+import { figmaSide } from './stated.mjs';
+export { figmaSide };
 import CONTRACT_FIELDS from './contract-fields.json' with { type: 'json' };
 
 import { realpathSync } from 'node:fs';
@@ -1076,31 +1078,6 @@ function ranked(x, other) {
   return out;
 }
 
-
-/* The contract as Figma holds it: a prop the contract says is code's alone (`only: 'code'`, the contract editor's
-   "Exists in") is no property or axis of the drawing, so the combinations it moves are drawn at its default and the
-   rest of them go. Tested by test-to-figma.mjs. */
-export function figmaSide(contract) {
-  const gone = Object.entries(contract.props || {}).filter(([, p]) => p && p.only === 'code');
-  if (!gone.length) return contract;
-  const def = Object.fromEntries(gone.map(([k, p]) => [k, p.default]));
-  const props = Object.fromEntries(Object.entries(contract.props).filter(([k]) => !(k in def)));
-  const variants = (contract.variants || []).flatMap((v) => {
-    const keys = Object.keys(v.when || {}).filter((k) => k in def);
-    if (!keys.length) return [v];
-    if (keys.some((k) => v.when[k] !== def[k])) return [];
-    // one that named only code-only props at their defaults holds for every combination drawn
-    return [{ ...v, when: Object.fromEntries(Object.entries(v.when).filter(([k]) => !(k in def))) }];
-  });
-  // a combination not drawn that names one: as for a variant
-  const invalid = Array.isArray(contract.invalid) ? contract.invalid.flatMap((x) => (Object.keys(x).some((k) => k in def && x[k] !== def[k]) ? [] : [Object.fromEntries(Object.entries(x).filter(([k]) => !(k in def)))])).filter((x) => Object.keys(x).length) : contract.invalid;
-  // and an icon's folded clip (derive's clipFolded): a combination as an invalid one, but one emptied holds everywhere
-  const atDefault = (x) => (Object.keys(x).some((k) => k in def && x[k] !== def[k]) ? [] : [Object.fromEntries(Object.entries(x).filter(([k]) => !(k in def)))]);
-  // (and a hug kept at a size, derive's hugHeld, alike)
-  const atDefaults = (m) => (m && typeof m === 'object' ? Object.fromEntries(Object.entries(m).map(([id, cs]) => [id, (Array.isArray(cs) ? cs : []).flatMap(atDefault)]).filter(([, cs]) => cs.length)) : undefined);
-  const clipFolded = atDefaults(contract.clipFolded), hugHeld = atDefaults(contract.hugHeld);
-  return { ...contract, props, variants, ...(invalid !== undefined && { invalid }), ...(clipFolded && { clipFolded }), ...(hugHeld && { hugHeld }) };
-}
 
 /* Which of Figma's sizing properties each of a part's own sizes is set by: its width the horizontal one, its height the
    vertical; turned a quarter, the other way round, as Figma lays out the turned box and says its sizing on the parent's
