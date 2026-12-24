@@ -21,13 +21,14 @@ const isFree = (v) => v === 'auto' || /^span /.test(v);
 const linesOf = (s, k) => [s[`grid${k}Start`], s[`grid${k}End`]].map((v) => String(v).trim());
 
 /* How many tracks grid `el` states on axis `k` (Row, Column): `written` those its template sizes, `named` those its areas
-   draw (css-grid-1 §7.1: the explicit grid is the larger). `written` is null where the template leaves the count to the
+   draw, `stated` the larger, which is the explicit grid (css-grid-1 §7.1). `written` is null where the template leaves the count to the
    browser: auto-fill, auto-fit, a subgrid. The template is read as computed before layout, which a computed style never gives. */
 function statedTracks(el, k, style) {
   const words = (t) => { const out = ['']; let deep = 0; for (const c of t.trim()) { deep += c === '(' ? 1 : c === ')' ? -1 : 0; if (/\s/.test(c) && !deep) out.push(''); else out[out.length - 1] += c; } return out.filter(Boolean); };
   const count = (t) => words(t).reduce((n, w) => { const m = /^repeat\(\s*(\d+)\s*,([^]*)\)$/.exec(w); return n + (m ? m[1] * count(m[2]) : 1); }, 0);
   const said = el.computedStyleMap ? String(el.computedStyleMap().get(`grid-template-${k.toLowerCase()}s`)) : null, areas = String(style(el).gridTemplateAreas).match(/"[^"]*"/g) || [];
-  return { written: said === null || /\bauto-fi(ll|t)\b|\bsubgrid\b/.test(said) ? null : said === 'none' ? 0 : count(said.replace(/\[[^\]]*\]/g, ' ')), named: k === 'Row' ? areas.length : areas.length && words(areas[0].slice(1, -1)).length, auto: words(style(el)[`gridAuto${k}s`] || '') };
+  const written = said === null || /\bauto-fi(ll|t)\b|\bsubgrid\b/.test(said) ? null : said === 'none' ? 0 : count(said.replace(/\[[^\]]*\]/g, ' ')), named = k === 'Row' ? areas.length : areas.length && words(areas[0].slice(1, -1)).length;
+  return { written, stated: Math.max(written || 0, named), auto: words(style(el)[`gridAuto${k}s`] || '') };
 }
 
 /* The items of grid `grid` in its flow, as computed styles: what a box of display: contents holds stands for it, and a
@@ -46,7 +47,7 @@ function gridItems(grid, style) {
    Known to hold none: every item starts by itself, at a line from the first on, or at a name (css-grid-1 §8.3), and none
    is spanned or turned round (§8.3.1) to a line before it. */
 function tracksBefore(grid, k, style) {
-  const { written, named } = statedTracks(grid, k, style), stated = Math.max(written || 0, named);
+  const { stated } = statedTracks(grid, k, style);
   // (a line counted from the end stands at the first or after it while the template states as many)
   const from = (v) => wholeOf(v) ?? (/^-\d+$/.test(v) && -v <= stated + 1 ? stated + 2 + +v : null);
   return !gridItems(grid, style).every(({ s }) => {
@@ -60,15 +61,17 @@ function tracksBefore(grid, k, style) {
 /* The tracks grid `el` makes on each axis, { row, column }: `written` how many its template sizes (statedTracks), `auto`
    the sizes it gives any other (grid-auto-rows, css-grid-1 §7.6), `grows` whether its content adds tracks there
    (grid-auto-flow, §7.7), `before` as tracksBefore, `empty` how many of its used tracks after the written ones no item
-   stands on, which only a line the sheet states makes (§8.5: placing an item adds the tracks it stands on); null where an
-   item's lines are not told. Null for no grid. */
+   stands on, which only an area or a line the sheet states makes (§7.1; §8.5: placing an item adds the tracks it stands
+   on); null where an item's lines are not told. Null for no grid. */
 function gridMakes(el, style) {
   const g = style(el);
   if (!/grid/.test(g.display)) return null;
   const items = gridItems(el, style);
   const cells = items.map((x) => (x.el ? gridCell(x.el, style) : { row: { unread: true }, column: { unread: true } }));
-  const at = (k) => { const { written, auto } = statedTracks(el, k, style), list = usedTracks(g, k), on = cells.map((c) => c[k.toLowerCase()]);
-    const bare = (items.some(({ s }) => !linesOf(s, k).every(isFree)) && list ? list : []).filter((_, i) => i >= (written || 0) && !on.some((c) => c.start <= i + 1 && i + 1 < c.start + c.span)).length;
+  const at = (k) => { const { written, stated, auto } = statedTracks(el, k, style), list = usedTracks(g, k), on = cells.map((c) => c[k.toLowerCase()]);
+    // (a count the template leaves to the browser holds the areas' rows too, and is said by its null)
+    const lined = items.some(({ s }) => !linesOf(s, k).every(isFree));
+    const bare = (list || []).filter((_, i) => i >= (written || 0) && (lined || (written !== null && i < stated)) && !on.some((c) => c.start <= i + 1 && i + 1 < c.start + c.span)).length;
     return { written, auto, grows: /^column/.test(g.gridAutoFlow) === (k === 'Column'), before: tracksBefore(el, k, style), empty: bare && on.some((c) => c.unread) ? null : bare }; };
   return { row: at('Row'), column: at('Column') };
 }

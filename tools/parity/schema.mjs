@@ -378,7 +378,7 @@ export const KINDS = {
      takes of the first, and a HUG one is counted, its size being its content's. Where the page holds more or fewer than
      Figma along the axis its content fills (probe.mjs -tracks), the tracks its template sizes are compared so, and each
      of Figma's after them by the size the sheet gives any other track (grid-auto-rows, css-grid-1 §7.6). A track no item
-     stands on is made by a line the sheet states, not by content, so a list with one is compared whole. */
+     stands on is made by an area or a line the sheet states, not by content, so a list with one is compared whole. */
   tracks: {
     reads: ['grid-template-columns', 'grid-template-rows', '-tracks'],
     read: ({ record: r, assertion: { prop, expected } }) => {

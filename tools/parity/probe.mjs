@@ -61,7 +61,8 @@
  *                  that paints one, null where none does
  *   -fills-box     the content box, `{ w, h }`, of a picture its box scales: an
  *                  svg by its viewBox or its symbols', or an image, a video or
- *                  a canvas by its object-fit; 'no' of any other element, null
+ *                  a canvas by its object-fit, or of the one that fills an
+ *                  element drawing nothing else; 'no' of any other, null
  *                  where it is not known
  *   -cell          the grid lines the element stands on, `{ row, column }`, each
  *                  { start, span } or { unread: why } (shared/page-place.mjs)
@@ -323,15 +324,18 @@ export function probe(sections, opts) {
   const paints = (e) => {
     const r = e.getBoundingClientRect();
     if (!(r.width > 0 && r.height > 0) || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+    return paintsItself(e) || [...e.children].some(paints);
+  };
+  // (the same of the element alone, whatever its children draw)
+  const paintsItself = (e) => {
     if (/^(IMG|VIDEO|CANVAS|IFRAME|OBJECT|EMBED)$/.test(e.tagName) || e.namespaceURI === 'http://www.w3.org/2000/svg') return true;
     const s = getComputedStyle(e);
     if (!clearColour(s.backgroundColor) || s.backgroundImage !== 'none' || s.boxShadow !== 'none') return true;
     if (['Top', 'Right', 'Bottom', 'Left'].some((x) => parseFloat(s[`border${x}Width`]) > 0 && s[`border${x}Style`] !== 'none' && !clearColour(s[`border${x}Color`]))) return true;
     if (outlineDrawn(s, e) && !clearColour(s.outlineColor)) return true;
-    if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName)) return !!e.value || [...e.children].some(paints);
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName)) return !!e.value;
     if ([...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) return true;
-    if (['::before', '::after'].some((w) => { const c = getComputedStyle(e, w).content; return c && c !== 'none' && c !== 'normal'; })) return true;
-    return [...e.children].some(paints);
+    return ['::before', '::after'].some((w) => { const c = getComputedStyle(e, w).content; return c && c !== 'none' && c !== 'normal'; });
   };
   // The layout's border box, before any transform: a spinner turning under
   // the rect read a different width each pass. `auto` (an inline box, which
@@ -346,12 +350,22 @@ export function probe(sections, opts) {
   /* What a picture is drawn to: its content box, { w, h }, where its box scales it; 'no' where what it draws has a size of
      its own; null where neither is known. An svg is scaled by its viewBox (SVG 2 §8.2), or by that of each symbol it uses
      at the size of its box (§5.5: a <use> of no size is 100%); one with neither draws in px, where nothing it holds is
-     sized by it. An image, a video or a canvas is by its object-fit (css-images-3 §the-object-fit). */
+     sized by it. An image, a video or a canvas is by its object-fit (css-images-3 §the-object-fit).
+     An element that draws nothing but one picture filling it is scaled as that picture: one with room to spare is a box of its own. */
   const fillsBox = (el, cs) => {
     const side = (p, a, b) => parseFloat(borderBox(el, cs, p)) - [a, b].reduce((t, x) => t + parseFloat(cs[`padding${x}`]) + parseFloat(cs[`border${x}Width`]), 0);
     const box = () => ({ w: side('width', 'Left', 'Right'), h: side('height', 'Top', 'Bottom') });
     if (/^(IMG|VIDEO|CANVAS)$/.test(el.tagName)) return /^(fill|contain|cover)$/.test(cs.objectFit) ? box() : cs.objectFit === 'none' ? 'no' : null;
     if (/^(OBJECT|EMBED)$/.test(el.tagName) || !/^(normal|none)$/.test(cs.content)) return null;
+    const kids = el.tagName !== 'svg' && !paintsItself(el) ? [...el.children].filter(paints) : [];
+    if (kids.length === 1) {
+      const s = getComputedStyle(kids[0]), to = fillsBox(kids[0], s);
+      // (an inline box is as high as its line, not as what it holds)
+      const filled = ['width', 'height'].every((p) => (p === 'height' && cs.display === 'inline') || Math.abs(parseFloat(borderBox(kids[0], s, p)) - box()[p[0]]) <= 0.5);
+      if (to !== 'no' && +s.zoom !== 1) return null;
+      if (to === 'no' || !filled) return 'no';
+      return [s.transform, s.translate, s.rotate, s.scale, s.offsetPath].every((v) => v === 'none') ? to : null;
+    }
     if (el.tagName !== 'svg') return !el.childNodes.length && /url\(|image-set\(/.test(`${cs.backgroundImage} ${cs.maskImage}`) ? null : 'no';
     const viewed = (n) => !!n.viewBox && !!n.viewBox.baseVal && n.viewBox.baseVal.width > 0;
     if (viewed(el)) return box();
