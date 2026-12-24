@@ -61,6 +61,24 @@ async function saveAsk() {
   } catch { return ''; /* advice only */ }
 }
 const saveSaid = () => { try { fs.writeFileSync(saveMark(), 'asked\n'); } catch { /* asked again next call */ } };
+// the progress table the person is owed (progress.mjs, toolkit-standard §D 28), for the main session only: beside a tool
+// call, or as a refusal at a turn's end. Its mark, written once it is printed, holds when it was last asked and where
+// ('call' or 'stop'): beside a call it is asked once in HAND_EVERY; at a turn's end always, but on a stop after a refusal
+// only when no stop asked it within HAND_EVERY, so a second stop passes
+const HAND_EVERY = 600 * 1000; // chosen 2026-12-24: a table handed over and not yet shown is handed over again after ten minutes
+const progressMark = () => path.join(os.tmpdir(), `toolkit-progress-${payload.session_id || 'none'}`);
+async function progressAsk(stop = false) {
+  if (payload.agent_id || !payload.session_id || process.env.TOOLKIT_GATES === 'off' || process.env.TOOLKIT_EVAL_COPY || !inEcosystem(payload.cwd || process.cwd())) return {};
+  let asked = null;
+  try { asked = { at: fs.statSync(progressMark()).mtimeMs, where: fs.readFileSync(progressMark(), 'utf8').trim() }; } catch { /* never asked */ }
+  if (asked && STARTED - asked.at < HAND_EVERY && (!stop || (payload.stop_hook_active && asked.where === 'stop'))) return {};
+  try {
+    const plan = (await import('./state-dir.mjs')).planPath(payload.session_id);
+    if (!fs.existsSync(plan)) return {};
+    return await (await import('./progress.mjs')).ask({ plan, transcript: payload.transcript_path, now: STARTED, last: payload.last_assistant_message });
+  } catch (e) { return { unread: `The progress check (${SHOWN}/tools/claude-hooks/progress.mjs) failed and did not judge whether the person was shown the table: ${String(e?.message ?? e).split('\n')[0]}.` }; }
+}
+const progressSaid = (what) => { try { fs.writeFileSync(progressMark(), what + '\n'); return true; } catch { return false; } };
 // the start after a compaction opens a new cycle, before anything slow can cut it off
 if (mode === 'start' && payload.source === 'compact' && saveMark()) fs.rmSync(saveMark(), { force: true });
 // the plan's brief last handed over whole (hooks.mjs brief): a start, a compaction's included, begins a context without it
@@ -75,7 +93,7 @@ if (mode === 'start' && payload.session_id) try {
 if (mode === 'start') {
   try {
     for (const n of fs.readdirSync(os.tmpdir())) {
-      if (!/^toolkit-(plan-brief|compact-save)-/.test(n)) continue;
+      if (!/^toolkit-(plan-brief|compact-save|progress)-/.test(n)) continue;
       const f = path.join(os.tmpdir(), n);
       if (Date.now() - fs.statSync(f).mtimeMs > 14 * 864e5) fs.rmSync(f, { force: true });
     }
@@ -215,6 +233,8 @@ if (mode === 'edit' && ['Read', 'Grep', 'Glob'].includes(payload.tool_name)) {
   } catch { /* advice only */ }
   const save = await saveAsk();
   if (save) { note = [note, save].filter(Boolean).join('\n\n'); saveSaid(); }
+  const { due, unread } = await progressAsk(), progress = due || unread;
+  if (progress) { note = [note, progress].filter(Boolean).join('\n\n'); progressSaid('call'); }
   if (note) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: note } }));
   untimedSaid();
   process.exit(0);
@@ -292,6 +312,8 @@ if (mode === 'edit') {
   }
   // the main session nearing a compaction saves its rulings and prunes its plan first, once a cycle (marked in say)
   const save = !refused ? await saveAsk() : '';
+  // the progress table due to the person, handed over beside the call (progress.mjs; marked in say)
+  const { due, unread } = refused ? {} : await progressAsk(), progress = due || unread;
   if (refused) {
     console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: refused } }));
     process.exit(0);
@@ -303,8 +325,9 @@ if (mode === 'edit') {
   const say = (text) => {
     if (broken) { seen.add('gate-broken'); try { fs.writeFileSync(seenFile, [...seen].join('\n')); } catch { /* said again next call */ } }
     if (front) { for (const k of frontKeys) seen.add(k); try { fs.writeFileSync(seenFile, [...seen].join('\n')); } catch { /* said again next call */ } }
-    const all = [broken, note, economy, save, front, text].filter(Boolean).join('\n\n');
+    const all = [broken, note, economy, save, progress, front, text].filter(Boolean).join('\n\n');
     if (save) saveSaid();
+    if (progress) progressSaid('call');
     untimedSaid();
     if (economyMark) try { fs.writeFileSync(economyMark, 'bash\n'); } catch { /* said again next call */ }
     if (all) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: all } }));
@@ -537,9 +560,9 @@ if (mode === 'stop') {
    block too, so a fix is read; each finding once, by its key kept per session, which is what ends the loop. A turn that
    wrote nothing, or with no transcript to tell, is never touched; a check that throws is said once a turn.
    TOOLKIT_LOOSE=off, or TOOLKIT_GATES=off with the gates, turns it off. */
-async function looseEnds() {
+async function looseEnds(said = '') {
   if (process.env.TOOLKIT_LOOSE === 'off' || process.env.TOOLKIT_GATES === 'off' || process.env.TOOLKIT_EVAL_COPY || !inEcosystem(payload.cwd || process.cwd())) return;
-  let found = null, note = '';
+  let found = null, note = said;
   const seenFile = path.join(os.tmpdir(), `toolkit-loose-${payload.session_id || 'none'}`);
   try {
     if (!hasTranscript(fs, payload.transcript_path)) return;
@@ -549,7 +572,7 @@ async function looseEnds() {
     const turn = await lastTurn(payload.transcript_path);
     // (the lines a turn added are read only for a turn that wrote: a question answered costs no git call)
     const state = await sessionState(payload.transcript_path, { repos: ecosystemDirs(), added: turn.wrote, cwd: payload.cwd || process.cwd() });
-    note = state.note || '';
+    note = [said, state.note].filter(Boolean).join('\n');
     // (a failure the turn shows asks for its lesson that turn; review rounds from the push gate's own state)
     let rounds = {}; try { rounds = (await import('./gates.mjs')).reviewRounds(payload.session_id); } catch { /* no gate state: no round counted */ }
     const failed = await failureCheck(payload.transcript_path, { turn: turn.turn, rounds, session: payload.session_id || process.env.CLAUDE_CODE_SESSION_ID || '', repos: ecosystemDirs() });
@@ -580,8 +603,11 @@ if (!inEcosystem(payload.cwd || process.cwd())) process.exit(0);
 // a turn that ends near a compaction saves first, if no tool call asked it (saveAsk): a stop after another gate's
 // block asks here, so that block never skips it; a plain stop asks below, once its items are handed over
 const saveStop = async () => { const save = await saveAsk(); if (save) { saveSaid(); console.log(JSON.stringify({ decision: 'block', reason: save })); process.exit(0); } };
+// so does a turn that ends with the progress table due: refused once (progress.mjs ask), its mark kept first, so a mark
+// that cannot be written never refuses twice; what could not be read is said with the turn's last message
+const progressStop = async () => { const { due, unread } = await progressAsk(true); if (due && progressSaid('stop')) { console.log(JSON.stringify({ decision: 'block', reason: due })); process.exit(0); } return unread || ''; };
 if (mode === 'stop' && payload.stop_hook_active) await saveStop();
-if (mode === 'stop' && payload.stop_hook_active) { await looseEnds(); process.exit(0); }
+if (mode === 'stop' && payload.stop_hook_active) { await looseEnds(await progressStop()); process.exit(0); }
 // a start records its process's session before anything slow (economy.mjs predecessor): a start cut at its timeout
 // leaves no older record for the next /clear to read as its own; an eval copy's or gates-off start records nothing
 let prev = '';
@@ -656,6 +682,6 @@ async function handOver() {
 if (mode === 'stop') {
   await handOver().catch((e) => console.error(`open items not handed over: ${e.message}`));
   await saveStop();
-  await looseEnds();
+  await looseEnds(await progressStop());
   process.exit(0);
 }

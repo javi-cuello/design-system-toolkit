@@ -57,12 +57,40 @@ export function headRange(text) {
 }
 export function headLines(text) {
   const { title, end } = headRange(text);
-  return title < 0 ? 0 : String(text || '').split('\n').slice(title + 1, end).filter((l) => l.trim()).length;
+  // (the progress rows are not counted: a plan with many work items is no longer a head to read)
+  return title < 0 ? 0 : String(text || '').split('\n').slice(title + 1, end).filter((l) => l.trim()).length - progressRows(text).rows.length;
 }
 /* The plan's text with every line outside `keep(i)` blanked, so a reader's line numbers stay the file's. */
 const only = (text, keep) => String(text || '').split('\n').map((l, i) => (keep(i) ? l : '')).join('\n');
 /* The head's text, the file's line numbers kept: what a gate reads of the plan, its history below left out. */
 export const headText = (text) => { const { end } = headRange(text); return only(text, (i) => i < end); };
+// the heading named exactly (its name, then a space, bracket or punctuation, never "Rulings-free"), outside fences, to
+// the next heading of its level or above outside fences (review of 3a990798)
+export const section = (text, h) => {
+  const named = new RegExp(`^(#+)\\s*${h}(?![\\w-])`, 'i'), out = [];
+  let fence = false, level = 0;
+  for (const l of String(text || '').split('\n')) {
+    if (/^\s*(```|~~~)/.test(l)) { fence = !fence; if (level) out.push(l); continue; }
+    const head = !fence && l.match(/^(#+)\s/);
+    if (level) { if (head && head[1].length <= level) break; out.push(l); continue; }
+    const m = !fence && l.match(named);
+    if (m) level = m[1].length;
+  }
+  return out.length ? out.join('\n') + '\n' : '';
+};
+/* A plan's work items and how far each is, for the progress table the person is shown (progress.mjs): the list items of
+   the head's "## Progress" section, `- <work item> | <0–100>% | <waits on, or empty>`. An item of another shape goes to
+   `unread`, never dropped. */
+export const PROGRESS_HEAD = ['Work item', 'Progress', 'Waits on'];
+export const PROGRESS_SHAPE = '- <work item> | <0–100>% | <waits on, or empty>';
+export function progressRows(text) {
+  const rows = [], unread = [];
+  for (const l of section(headText(text), 'Progress').split('\n').filter((x) => /^\s*[-*]\s/.test(x))) {
+    const m = l.match(/^\s*[-*]\s+(.*?\S)\s*\|\s*(\d{1,3})\s*%\s*(?:\|(.*))?$/);
+    if (m && Number(m[2]) <= 100) rows.push({ item: m[1], pct: Number(m[2]), waits: (m[3] || '').trim() }); else unread.push(l.trim());
+  }
+  return { rows, unread };
+}
 /* A stage's own lines, the file's line numbers kept: its row in the stage table and every section whose heading starts
    with it ("## Current stage: S2", "## S1 (closed …)") and every table row it heads, a section to the next heading of its level or above, outside fences. */
 export function stageText(text, id) {

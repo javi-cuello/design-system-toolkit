@@ -49,6 +49,10 @@
  *                                            (stages.mjs logCheckout), and the stages that need them may open. Exit 0
  *                                            clean, 1 something left or an exit not logged, 2 a line not read
  *
+ *   bin/status --progress [--plan <file>]    the plan's work items as one table (stages.mjs progressRows: its "## Progress"
+ *                                            lines), what the hooks ask a session to show the person (claude-hooks/progress.mjs);
+ *                                            exit 2 with no rows, or with a line there it could not read
+ *
  * The plan is the session's (state-dir.mjs planPath, by CLAUDE_CODE_SESSION_ID) unless --plan names one. Projects are
  * the default projects root's, every registered root's (as --meets reads them), and TOOLKIT_PROJECTS_ROOT's too where it
  * names another (only it, for a test's root under the temp folder), each with a ledger. A stage takes a ledger measure
@@ -61,7 +65,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { planPath } from '../claude-hooks/state-dir.mjs';
-import { CURRENT, currentStages, stageRows, exitCommand, logExit, logCheckout, tornExits, exitsFile, stagesToRun, planTitle, stageOrder, orderWarning, loggedExits, cellOf, stageText, noteCurrent, revalidationGaps } from '../claude-hooks/stages.mjs';
+import { CURRENT, currentStages, stageRows, exitCommand, logExit, logCheckout, tornExits, exitsFile, stagesToRun, planTitle, stageOrder, orderWarning, loggedExits, cellOf, stageText, noteCurrent, revalidationGaps, progressRows, PROGRESS_HEAD, PROGRESS_SHAPE } from '../claude-hooks/stages.mjs';
 import { EXIT_ANSWER, principleList, principleAnswers, principleGaps, openStages, heldStage, NO_LIST } from '../claude-hooks/moves.mjs';
 import { listOf, counts, worse, against, oneStore } from '../toolkit-check/principles.mjs';
 import { importClosure } from './import-closure.mjs';
@@ -118,6 +122,8 @@ export const wrap = (text, max = WIDTH) => {
 };
 // (floored, the cells and the number: a share under a whole-number target never shows it, 94.96 is 94%, and a full bar is 100%)
 export const bar = (pct, n = 10) => { pct = Math.min(100, Math.max(0, pct)); const f = Math.floor((pct / 100) * n + 1e-9); return '█'.repeat(f) + '░'.repeat(n - f) + ` ${String(Math.floor(pct + 1e-9)).padStart(3)}%`; };
+/* The progress table: a row a work item, its bar never cut. */
+export const progressTable = (rows) => render(PROGRESS_HEAD, rows.map((r) => [r.item, bar(r.pct), r.waits]), WIDTH, [1]);
 
 /* The projects with a rounds ledger, each with the last panel line per leg: a held-out line (`set`) left out, a line
    under an older definition than the leg's newest left out (two definitions never compare), and a draw's line
@@ -540,6 +546,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const r = report(machines(P.repos(), shown, { toolkit: TOOLKIT }));
     console.log(r.lines.join('\n'));
     process.exit(r.code);
+  }
+  if (a.includes('--progress')) {
+    const file = opt('--plan') || (process.env.CLAUDE_CODE_SESSION_ID ? planPath(process.env.CLAUDE_CODE_SESSION_ID) : null);
+    let text; try { text = fs.readFileSync(file, 'utf8'); } catch { console.error(`status: no plan to read (${file || 'no --plan and no CLAUDE_CODE_SESSION_ID'})`); process.exit(2); }
+    const { rows, unread } = progressRows(text);
+    if (rows.length) console.log(progressTable(rows));
+    if (unread.length || !rows.length) console.error(`status: ${unread.length ? `not read under "## Progress": ${unread.join(' / ')}` : 'the plan\'s head has no rows under "## Progress"'}; write each as "${PROGRESS_SHAPE}"`);
+    process.exit(unread.length || !rows.length ? 2 : 0);
   }
   const quiet = a.includes('--exit') || a.includes('--checkout'); // (their own answer alone)
   // the train's line above the tables (train.mjs summaryLine): fronts ready, the last batch, the measure, a re-plan due

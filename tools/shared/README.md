@@ -62,7 +62,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `train.mjs` | `bin/train`, reviewed branches handed to bin/land |
 | `phases.mjs` | phase targets |
 | `phase-checkout.mjs` | `bin/status --checkout`: what a stage left behind |
-| `status.mjs` | `bin/status`: a staged plan's status tables and stage exits. Table 0 ranks stages, blockers and unblocks; table 3, count moves. `--due` lists reports a session owes. `--machines` lists stray `wip/*` branches |
+| `status.mjs` | `bin/status`: a staged plan's status tables and stage exits. Table 0 ranks stages, blockers and unblocks; table 3, count moves. Its `--progress` draws progress rows. `--due` lists reports a session owes. `--machines` lists stray `wip/*` branches |
 | `work-metrics.mjs` | whether the work method (toolkit-standard §D 28) helps, per land and branch |
 | `land-gap.mjs` | `GAP`: how far apart two commits on main may sit and be one land |
 | `cdp.mjs` | the Chrome DevTools client |

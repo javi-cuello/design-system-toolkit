@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.135.0 (2026-12-24): §D 28: a long session shows the person its progress table by itself, each hour of work and when an item moves ten points; the hooks hand it over and refuse once a turn that ends without it.
 - 2.134.0 (2026-12-24): §D 28 a phase is checked out: `bin/status --checkout` lists what a stage's work left behind, and the stage that needs it opens once that is on record.
 - 2.133.1 (2026-12-24): §D 28 Tokens: the compaction window is 350k tokens, was 200k; the save before it is asked at 310k.
 - 2.133.0 (2026-12-24): §D 8: a report is held only with the run that proves it on today's toolkit and the stage its fix waits for; it ends once that stage is no longer to run in an open plan, not after a day, and each stage's exit asks for it again.

@@ -49,8 +49,8 @@ test('prompt hands over what stop kept, once, as context the user does not see',
   assert.equal(fs.existsSync(pending), false);
 });
 
-test('a start sweeps the brief and save marks of sessions untouched for a fortnight', () => {
-  const old = Array.from(['plan-brief', 'compact-save'], (k) => path.join(os.tmpdir(), `toolkit-${k}-test-${process.pid}-old`));
+test('a start sweeps the brief, save and progress marks of sessions untouched for a fortnight', () => {
+  const old = Array.from(['plan-brief', 'compact-save', 'progress'], (k) => path.join(os.tmpdir(), `toolkit-${k}-test-${process.pid}-old`));
   const young = path.join(os.tmpdir(), `toolkit-plan-brief-test-${process.pid}-young`);
   try {
     for (const f of [...old, young]) fs.writeFileSync(f, 'x\n');
@@ -995,4 +995,94 @@ test('the first call in a front\'s worktree is told the plan\'s rulings that nam
   fs.writeFileSync(plan, `${fs.readFileSync(plan, 'utf8')}`.replace('# Plan: x\n', '# Plan: x\nStatus: done\n'));
   assert.equal(edit('a-copy', 'agent-2').additionalContext, undefined, 'a done plan says nothing');
   fs.rmSync(path.join(os.tmpdir(), `toolkit-rules-${session_id}`), { force: true });
+});
+
+/* The progress table a long session owes the person (progress.mjs, toolkit-standard §D 28). Each case's own transcript:
+   an entry every five minutes of `worked`, so its work is that long, a table shown `ago` minutes before the end. */
+const progressCase = async (t, { worked = 65, shown = null, ago = 10, rows = ['one | 40% | a ruling', 'two | 90% |'], plan = '', name }) => {
+  const { progressTable } = await import('../shared/status.mjs');
+  const session_id = `test-${process.pid}-${Date.now()}-progress-${name}`, now = Date.now();
+  const files = { plan: path.join(process.env.TOOLKIT_STATE_DIR, `toolkit-plan-${session_id}.md`), transcript: path.join(process.env.TOOLKIT_STATE_DIR, `${session_id}.jsonl`), mark: path.join(os.tmpdir(), `toolkit-progress-${session_id}`) };
+  const write = (r) => fs.writeFileSync(files.plan, plan || `# Plan: x\n\n## Progress\n${r.map((x) => `- ${x}`).join('\n')}\n`);
+  if (plan !== null) write(rows);
+  const said = (m, text) => JSON.stringify({ type: 'assistant', timestamp: new Date(now - m * 60000).toISOString(), message: { content: [{ type: 'text', text }] } });
+  const L = [];
+  for (let m = worked; m >= 0; m -= 5) L.push(said(m, 'working'), ...(shown && m === ago ? [said(m, `Here it is.\n\`\`\`\n${progressTable(shown)}\n\`\`\``)] : []));
+  fs.writeFileSync(files.transcript, L.join('\n') + '\n');
+  t.after(() => { for (const f of Object.values(files)) { try { fs.chmodSync(f, 0o600); } catch { /* not there */ } fs.rmSync(f, { force: true }); } });
+  const send = (mode, extra) => { const r = spawnSync('node', [path.join(HERE, 'hooks.mjs'), mode], { input: JSON.stringify({ session_id, cwd: TOOLKIT, transcript_path: files.transcript, ...extra }), encoding: 'utf8', env: { ...process.env, TOOLKIT_RULES: 'off', TOOLKIT_VALIDATE: 'off', TOOLKIT_CLOSING: 'off', TOOLKIT_LOOSE: '' } }); return JSON.parse(r.stdout || '{}'); };
+  return { ...files, write, table: progressTable, call: (extra = {}) => send('edit', { tool_name: 'Read', tool_input: { file_path: '/nowhere/x.md' }, ...extra }).hookSpecificOutput?.additionalContext || '', stop: (extra = {}) => send('stop', { last_assistant_message: 'Done for now.', ...extra }) };
+};
+const ONE = { item: 'one', pct: 40, waits: 'a ruling' }, TWO = { item: 'two', pct: 90, waits: '' };
+
+test('progress table: due after an hour of work with none shown, handed over once in ten minutes', async (t) => {
+  const c = await progressCase(t, { name: 'hour' });
+  const text = c.call();
+  assert.match(text, /owed the progress table[\s\S]*│ one +│ ████░░░░░░ +40% │ a ruling/, 'progress table: due after an hour of work with none shown');
+  assert.equal(c.call(), '', 'not again within ten minutes');
+  fs.utimesSync(c.mark, new Date(Date.now() - 11 * 60000), new Date(Date.now() - 11 * 60000));
+  assert.match(c.call(), /owed the progress table/, 'still not shown: handed over again after ten minutes');
+  const short = await progressCase(t, { name: 'short', worked: 50 });
+  assert.equal(short.call(), '', 'fifty minutes of work is no hour');
+});
+
+test('progress table: shown ten minutes ago, due only for a row that moved ten points, is new or is done', async (t) => {
+  const c = await progressCase(t, { name: 'moved', shown: [ONE, { ...TWO, pct: 95 }] });
+  c.write(['one | 49% | a ruling', 'two | 95% |']);
+  assert.equal(c.call(), '', 'nine points is not due');
+  c.write(['one | 50% | a ruling', 'two | 95% |']);
+  assert.match(c.call(), /"one" went from 40% to 50%/, 'progress table: shown ten minutes ago, due only for a row that moved ten points');
+  fs.rmSync(c.mark); c.write(['one | 40% |', 'two | 100% |']);
+  assert.match(c.call(), /"two" went from 95% to 100%/, 'done is due, whatever the points');
+  fs.rmSync(c.mark); c.write(['one | 40% |', 'two | 95% |', 'three | 0% |']);
+  assert.match(c.call(), /"three" is new/, 'a new row is due');
+  const long = 'a work item whose name is far longer than the whole width of the table it is drawn in, to its end';
+  const cut = await progressCase(t, { name: 'cut', rows: [`${long} | 40% |`], shown: [{ item: long, pct: 40, waits: '' }] });
+  assert.equal(cut.call(), '', 'a name cut to the width is the same row');
+});
+
+test('progress table: never for a subagent, a session with no plan or a done plan', async (t) => {
+  const c = await progressCase(t, { name: 'agent' });
+  assert.equal(c.call({ agent_id: 'a1' }), '', 'a subagent');
+  assert.match(c.call(), /owed the progress table/, 'progress table: never for a subagent, yet due in its session');
+  const none = await progressCase(t, { name: 'none', plan: null });
+  assert.equal(none.call(), '', 'no plan');
+  assert.deepEqual(none.stop(), {}, 'no plan at a stop');
+  const done = await progressCase(t, { name: 'done', plan: '# Plan: x\nStatus: done\n\n## Progress\n- one | 100% |\n' });
+  assert.equal(done.call(), '', 'a done plan');
+});
+
+test('progress table: a turn that ends while it is due is refused once, and a reply holding it passes', async (t) => {
+  const c = await progressCase(t, { name: 'stop' });
+  const first = c.stop();
+  assert.equal(first.decision, 'block', 'progress table: a turn that ends while it is due is refused once');
+  assert.match(first.reason, /show this table to the person/);
+  assert.notEqual(c.stop({ stop_hook_active: true }).decision, 'block', 'the second stop passes');
+  const held = await progressCase(t, { name: 'held' });
+  assert.notEqual(held.stop({ last_assistant_message: `So far:\n\`\`\`\n${held.table([ONE, TWO])}\n\`\`\`` }).decision, 'block', 'the reply holds the table');
+});
+
+test('progress table: a transcript that cannot be read is said, never taken as shown or as none', async (t) => {
+  const c = await progressCase(t, { name: 'unread' });
+  fs.chmodSync(c.transcript, 0);
+  assert.match(c.call(), /not judged: this session's transcript was not read/, 'progress table: a transcript that cannot be read is said');
+});
+
+test('progress table: a plan with no rows after an hour is told how to write them, a row of another shape is named', async (t) => {
+  const c = await progressCase(t, { name: 'rows', plan: '# Plan: x\n\n## Aim\nx\n' });
+  assert.match(c.call(), /no rows to draw: under a "## Progress" heading.*<work item> \| <0–100>%/, 'progress table: a plan with no rows after an hour is told how to write them');
+  const odd = await progressCase(t, { name: 'odd', plan: '# Plan: x\n\n## Progress\n- one | 40% |\n- two, nearly there\n- three | 140% |\n' });
+  assert.match(odd.call(), /Not read under "## Progress".*- two, nearly there \/ - three \| 140% \|/);
+});
+
+test('progress table: a night without a record is ten minutes of work, and an hour is found past the first read', async (t) => {
+  const { lastShown, tableIn } = await import('./progress.mjs');
+  const { TAIL } = await import('./economy.mjs');
+  const c = await progressCase(t, { name: 'night' });
+  const at = (m, pad = 0) => JSON.stringify({ type: 'user', timestamp: new Date(1e12 - m * 60000).toISOString(), pad: 'x'.repeat(pad) });
+  fs.writeFileSync(c.transcript, [at(610), at(605), at(5), at(0)].join('\n') + '\n');
+  assert.deepEqual(lastShown(c.transcript, 1e12), { rows: null, worked: 20 * 60000 }, 'progress table: a night without a record is ten minutes of work');
+  fs.writeFileSync(c.transcript, Array.from({ length: 13 }, (_, i) => at((12 - i) * 5, TAIL / 8)).join('\n') + '\n');
+  assert.equal(lastShown(c.transcript, 1e12).worked, 60 * 60000);
+  assert.equal(tableIn('│ Stage │ Now │\n│ S1 │ 40% │'), null, 'another table is not the progress table');
 });

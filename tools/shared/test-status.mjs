@@ -606,6 +606,16 @@ const noPlan = spawnSync(process.execPath, [path.join(HERE, 'status.mjs')], { en
   fs.writeFileSync(rp, P('S1', `Revalidated (${today}): aim: a; needs: S0 done; exit: ran, before: 1; size: 1; moved: none; holds\nTokens (${today}): models: sonnet; parallel: none; trimmed: tail; clears: between pieces; budget: 200k\n`));
   ok('re-validation: written, the stage is no longer unvalidated', /current: S1\)/.test(show()) && !/unvalidated/.test(show()), show());
 }
+// --progress: the plan's work items as one table, what the hooks ask a session to show (claude-hooks/progress.mjs)
+{
+  const pp = path.join(tmp, 'progress.md'), show = (body) => { fs.writeFileSync(pp, body); return spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--progress', '--plan', pp], { encoding: 'utf8', env }); };
+  const r = show(`# Plan\n\n## Progress\n- the screens | 60% | the person\n- ${'a long item '.repeat(12)} | 5% | ${'something else '.repeat(8)}\n- landed | 100%\n\n# Log\n## Progress\n- old | 1% |\n`), ls = r.stdout.trim().split('\n');
+  ok('progress table: a bar a row, a line between every row, all of one width under 80 columns', r.status === 0 && ls.length === 9 && /│ the screens +│ ██████░░░░ +60% │ the person/.test(r.stdout) && /│ landed +│ ██████████ 100% │/.test(r.stdout) && !/old/.test(r.stdout) && ls.filter((l) => l.startsWith('├')).length === 3 && ls.every((l) => [...l].length === [...ls[0]].length && [...l].length < 80), r.stdout + r.stderr);
+  const bad = show('# Plan\n\n## Progress\n- one | 40% |\n- two soon\n');
+  ok('progress table: a line it cannot read is named, exit 2', bad.status === 2 && /│ one /.test(bad.stdout) && /two soon/.test(bad.stderr), bad.stderr);
+  const none = show('# Plan\n');
+  ok('progress table: a plan with no rows is refused with the shape to write', none.status === 2 && none.stdout === '' && /no rows under "## Progress"; write each as/.test(none.stderr), none.stderr);
+}
 ok('no plan named and no session: refused', noPlan.status === 2 && /plan/.test(noPlan.stderr));
 
 // a phase checkout (--checkout): a small toolkit with a remote, a plan of session "0ddba110", S0 exited and S1 current

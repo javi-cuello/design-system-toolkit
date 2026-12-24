@@ -23,6 +23,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { progressRows } from './stages.mjs';
 
 // the person's ruling of 2026-12-14 (an agent's report at most 15 lines), toolkit-standard §D 28 Tokens
 export const REPORT_LINES = 15;
@@ -51,10 +52,12 @@ export function reportRefusal(text) {
 }
 
 // the last 4 MiB of a transcript: what its last request and its current turn need, at any transcript's size
-function tail(file) {
+// (progress.mjs asks for more, until it has an hour of work); null when it could not be read
+export const TAIL = 4 << 20;
+export function tail(file, bytes = TAIL) {
   try {
     const fd = fs.openSync(file, 'r');
-    const size = fs.fstatSync(fd).size, len = Math.min(size, 4 << 20), buf = Buffer.alloc(len);
+    const size = fs.fstatSync(fd).size, len = Math.min(size, bytes), buf = Buffer.alloc(len);
     fs.readSync(fd, buf, 0, len, size - len); fs.closeSync(fd);
     return buf.toString('utf8');
   } catch { return null; }
@@ -219,14 +222,15 @@ export function compactInstructions({ plan }) {
    night never reached a plan (round-trip, 2026-12-18, a ruling asked again after the reset). PreCompact gives the
    session no turn (its stdout instructs the summariser), so the ask comes at SAVE_AT tokens, once per compaction
    cycle: the caller writes `mark` once the ask is printed, and the start after a compaction removes it. The main session only.
-   The head is counted by `head` and held to `headBudget` (stages.mjs headLines and HEAD_LINES, passed by the caller); the whole by PLAN_LINES. */
+   The head is counted by `head` and held to `headBudget` (stages.mjs headLines and HEAD_LINES, passed by the caller); the whole by PLAN_LINES.
+   Neither counts the progress rows (stages.mjs progressRows). */
 export function saveAsk({ transcript, plan, mark, head: count = null, headBudget = 0, headOf = null }) {
   if (!transcript || !mark || fs.existsSync(mark)) return '';
   const tokens = lastContext(transcript);
   if (tokens === null || tokens < SAVE_AT) return '';
   let size = ' It is not written yet.';
   if (plan && fs.existsSync(plan)) {
-    const text = fs.readFileSync(plan, 'utf8'), n = text.split('\n').filter((l) => l.trim()).length, head = count ? count(text) : null, chars = headOf ? headOf(text).length : 0;
+    const text = fs.readFileSync(plan, 'utf8'), n = text.split('\n').filter((l) => l.trim()).length - progressRows(text).rows.length, head = count ? count(text) : null, chars = headOf ? headOf(text).length : 0;
     const over = [head !== null && head > headBudget && `a head over its ${headBudget}`, n > PLAN_LINES && `a whole over its ${PLAN_LINES}`, chars > HEAD_CHARS && `a head of ${chars} characters, over its ${HEAD_CHARS} (a long line is as costly as many: cut it to what still binds, its story below "# Log")`].filter(Boolean);
     size = ` It has ${head !== null ? `${head} head lines and ` : ''}${n} non-blank lines in all${over.length ? `: ${over.join(', ')}` : ` (at most ${headBudget} and ${PLAN_LINES})`}.`;
   }

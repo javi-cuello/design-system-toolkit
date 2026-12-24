@@ -23,7 +23,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { stateDir, planPath, hasTranscript, inFolder } from './state-dir.mjs';
-import { planDone, inFlight, phaseGaps, currentStages, headText, progressGaps, lessonGaps, logProgress, appetiteMs, pieceStart, pieceEnd, openPiece, pieceOf, outcomeLines } from './stages.mjs';
+import { planDone, inFlight, phaseGaps, currentStages, headText, progressGaps, lessonGaps, logProgress, appetiteMs, pieceStart, pieceEnd, openPiece, pieceOf, outcomeLines, section } from './stages.mjs';
 import { isToolkit, movesGaps, keepPromise, movesOwed, movesBrief, answered, unanswered, setQuestions, NOTHING, numbers, counter, SHAPE, TEST_FILE, ANSWER, principleList, principleAnswers, principleGaps, principlesBrief, judged, openStages, REPORT_HOW, NO_LIST } from './moves.mjs';
 import { unresearched } from './loose-ends.mjs';
 import { spawnSync } from 'node:child_process';
@@ -114,7 +114,7 @@ export function sweepState(from = os.tmpdir(), to = stateDir(), days = 30) {
 const WEEK = 7 * 24 * 3600 * 1000;
 
 export const off = () => process.env.TOOLKIT_GATES === 'off' || !!process.env.TOOLKIT_EVAL_COPY;
-export { planPath };
+export { planPath, section };
 const statePath = (session) => path.join(stateDir(), `toolkit-gates-${session || 'none'}.json`);
 
 const empty = () => ({ files: {}, wide: [] });
@@ -1127,20 +1127,6 @@ const settle = (st, list) => { st.settled ||= {}; for (const f of list) if (st.t
 
 /* What the plan lacks: a missing section, a Measure without `before:`, a Budget without `appetite:`, a staged plan
    without its `success:` line, or a bin/check run in the transcript. */
-// the heading named exactly (its name, then a space, bracket or punctuation, never "Rulings-free"), outside fences, to
-// the next heading of its level or above outside fences (review of 3a990798)
-export const section = (text, h) => {
-  const named = new RegExp(`^(#+)\\s*${h}(?![\\w-])`, 'i'), out = [];
-  let fence = false, level = 0;
-  for (const l of String(text || '').split('\n')) {
-    if (/^\s*(```|~~~)/.test(l)) { fence = !fence; if (level) out.push(l); continue; }
-    const head = !fence && l.match(/^(#+)\s/);
-    if (level) { if (head && head[1].length <= level) break; out.push(l); continue; }
-    const m = !fence && l.match(named);
-    if (m) level = m[1].length;
-  }
-  return out.length ? out.join('\n') + '\n' : '';
-};
 // each repo's check ends on one of these: the toolkit's ("green…", "== N FAILED…"), and the projects' own
 // ("== all green", "== FAILURES above", "RED")
 // (a project's bin/check, tools/project-check/check.mjs, closes "toolkit gates: green" or "toolkit gates: N RED")
