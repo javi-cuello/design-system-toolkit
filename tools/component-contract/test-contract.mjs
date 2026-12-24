@@ -1553,6 +1553,11 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const Q = asPlaced({ root: { kind: 'container' }, content: { kind: 'container', parent: 'root' }, 'content/showIconIcon': { kind: 'container', parent: 'content', name: 'Icon' }, 'content/showIconIcon/v': { kind: 'graphic', parent: 'content/showIconIcon' } });
   ok('a part named for its boolean is keyed by its layer\'s name, and what is under it follows', Q.M['content/icon'] && Q.M['content/icon/v'] && Q.M['content/icon/v'].parent === 'content/icon' && Q.back['content/icon'] === 'content/showIconIcon');
   ok('two parts that would meet under one name keep their own, and what is under one follows its key', P['content/showIconIcon/glyph'] && P['content/showIconIcon/glyph'].parent === 'content/showIconIcon' && P['content/icon']);
+  { // an icon a reading marks as a glyph is the instance placed there where it names that icon, whatever the design calls the layer; no other glyph is, nor one the library's own walk holds
+    const { placedMatch } = require('./layers.mjs'), M = { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'Icons/Information', order: 0 } };
+    const at = (asset, reading) => { const m = placedMatch(M, { 'arrow-right': { kind: 'graphic', parent: 'root', asset, order: 0 } }, { reading }); return `${m.match['arrow-right'] || '-'} ${[...m.byPlace].join()} ${m.unsure.size}`; };
+    ok('a read glyph that names the icon placed there is that icon, taken by its place and certain', at('information', true) === 'icon arrow-right 0', at('information', true));
+    ok('…and one that names another icon, or none, or that no reading marked, is no part of it', [at('Warning', true), at(undefined, true), at('Information', false)].every((x) => x === '-  0'), [at('Warning', true), at(undefined, true), at('Information', false)]); }
   // 2026-12-01: a part keyed by its layer's name says that name back, as a walked layer there does (derive names a layer
   // only where its id cannot say it): its recorded name kept, a menu's shortcut placed bare read "Keyboard shortcut"
   // where the same layer walked in the library read none
