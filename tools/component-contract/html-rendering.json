@@ -3,6 +3,7 @@
   "heldBy": "tools/component-contract/test-to-code.mjs \"the rendering list reads what a rule gives an element by its name alone\"",
   "licence": "Copyright WHATWG (Apple, Google, Mozilla, Microsoft), Creative Commons Attribution 4.0 International",
   "elements": {
+    "[popover]": ["position","inset","width","height","margin","border","padding","overflow","color","background-color"],
     "a": ["color","text-decoration","cursor"],
     "address": ["display","font-style","unicode-bidi"],
     "area": ["display","color","text-decoration","cursor"],

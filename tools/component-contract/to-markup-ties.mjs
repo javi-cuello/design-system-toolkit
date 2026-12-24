@@ -4,7 +4,7 @@
    row ties to it. `tiesOf` says which layer refers to which, `writeTies` writes it on the tree build made, by ids each
    drawing makes its own. What they leave open is a gap, never a pair by position (toolkit-standard §D 15). Reached through
    to-markup.mjs only; tested by test-markup-kinds-controls.mjs and test-markup-kinds-display.mjs. */
-import { nativeOf, wrappedOf, entryOf, kindAsks, rolesOf } from './to-code.mjs';
+import { nativeOf, wrappedOf, entryOf, kindAsks, rolesOf, popoverOf } from './to-code.mjs';
 import { placedOf, partName, everyLayer } from './layers.mjs';
 import { implicitRole, VOCAB } from '../shared/kb-facts.mjs';
 import { IDENT } from '../shared/prop-attr.mjs';
@@ -21,6 +21,7 @@ const underIn = (all, id, up) => { for (let k = (all[id] || {}).parent; k; k = (
      opens      [{ from: [ids], to: [ids], controls, popup }]  what a part controls: `controls`, its page asks aria-controls;
                 `popup`, the token its aria-haspopup takes, the role of what it opens
      describes  [{ from: id, to: [ids] }]                       a control's aria-describedby
+     pops       { to: id, from: [{ id, action }] }              a popover and the buttons that work it (popovertarget)
      label      { from: id, to: id } or null                    the one <label> and the one field that takes its name from one
      asked      [{ part, attr, name, type }]                    what only its caller can say, an argument each
      gaps       [why]
@@ -63,10 +64,17 @@ export function tiesOf(c, library = {}, seen = new Set()) {
   const labels = Object.keys(all).filter((id) => id !== 'root' && !insidePlaced(all, id, library) && mainOf(id) && nativeOf(mainOf(id)) === 'label');
   if (fields.length === 1 && labels.length === 1) out.label = { from: labels[0], to: fields[0] };
 
+  // a popover and the buttons that work it, by HTML's popovertarget: one popover, or nothing says which is meant
+  const pop = popoverOf(c);
+  if (pop && pop.popover.length === 1) out.pops = { to: pop.popover[0], from: pop.triggers.map((id) => ({ id, action: (asks[id].attributes.value || {}).popovertargetaction || null })) };
+  else if (pop) out.gaps.push(`its kind: ${pop.popover.length} popovers, and nothing says which each button opens: no popovertarget written`);
+
   // what is left for the caller: the name of a part whose page takes it from outside and nothing here gives, and a property
   // its role requires that no source states (a heading's level, which is the page's outline)
   const ask = (id, attr, end, type) => out.asked.push({ part: id, attr, name: argName(id, end), type });
   for (const id of ids) {
+    // (a mark its page names, a status's: only where the component draws no words at any value does it alone say it)
+    if ((all[id] || {}).kind === 'graphic' && asks[id].name.value.includes('aria-label') && roleRule(asks[id].role.value) && !Object.entries(all).some(([k, e]) => k !== 'root' && ['text', 'instance', 'slot'].includes(e.kind))) { ask(id, 'aria-label', 'Label', 'string'); continue; }
     const a = asks[id], e = all[id] || {}, m = mainOf(id), own = m && reached(id) ? implicitRole(reached(id), rolesOf()) : null, rule = roleRule(a.role.value || own);
     if (e.kind === 'graphic' || (e.kind === 'instance' && !m) || !rule) continue;
     if (!own || own !== a.role.value) for (const p of rule.requiredProps) if (!isState(p) && p !== 'aria-controls' && !a.states.stated.some((s) => s.attr.split('=')[0] === p)) ask(id, p, cap(p.slice('aria-'.length)), 'number | string');
@@ -135,12 +143,22 @@ export function writeTies(c, ties, { children, marks, asks, propsOfPlaced, lang,
     const boxed = to.map((t) => { for (let up = all[t].parent; up; up = (all[up] || {}).parent) { const mine = from.filter((f) => underIn(all, f, up)); if (mine.length) return mine.length === 1 && to.filter((x) => underIn(all, x, up)).length === 1 ? [mine[0], t, null] : null; } return null; });
     if (boxed.every(Boolean)) return boxed;
     const said = to.length === 1 ? from.map((f) => [f, at(f).map(isOn)[0] ?? null]) : [];
+    // (one whose page gives them no state, a carousel's previous and next: each works the one there is)
+    if (said.length && !asks[from[0]].aria.some((a) => isState(a.split('=')[0]))) return from.map((f) => [f, to[0], null]);
     if (!said.length || said.some(([, on]) => on === null)) { told(`its kind: ${from.length} of ${asks[from[0]].part} and ${to.length} of ${asks[to[0]].part}, and nothing says which is whose: they are not tied`); return []; }
     told(`its kind: the design draws one ${asks[to[0]].part}, of the ${asks[from[0]].part} that is on: the others' are the page's to give`);
     return said.filter(([, on]) => on !== false).map(([f, on]) => [f, to[0], on === true ? null : on]);
   };
 
   if (ties.label && at(ties.label.to).length) for (const l of at(ties.label.from)) put(l.y, jsx ? 'htmlFor' : 'for', idOf(ties.label.to), beside(ties.label.to, l.on));
+  if (ties.pops && at(ties.pops.to).length) {
+    for (const x of at(ties.pops.to)) x.y.attrs.push(['popover', { lit: 'auto' }]);
+    for (const { id, action } of ties.pops.from) for (const x of at(id)) {
+      put(x.y, jsx ? 'popoverTarget' : 'popovertarget', idOf(ties.pops.to), beside(ties.pops.to, x.on));
+      if (action) x.y.attrs.push([jsx ? 'popoverTargetAction' : 'popovertargetaction', { lit: action }]);
+    }
+    told(`its kind: ${partName(ties.pops.to)} is a popover, which the browser draws in the middle of the page once opened: its place beside what opens it is frontend-build's to give (anchor positioning)`);
+  }
   for (const { from, to, controls, popup } of ties.opens) {
     const pairs = pairsOf(from.filter((f) => at(f).length), to.filter((t) => at(t).length));
     for (const [f, t, on] of pairs) for (const x of at(f)) {

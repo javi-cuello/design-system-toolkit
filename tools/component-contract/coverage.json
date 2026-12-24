@@ -594,63 +594,6 @@
   },
   {
    "date": "2026-12-04",
-   "reason": "to-markup has no test on the markup it generates for this kind yet: S3, generated markup (the markup-gen front)",
-   "cells": [
-    "markup:accordion",
-    "markup:alert",
-    "markup:badge",
-    "markup:breadcrumbs",
-    "markup:card",
-    "markup:checkbox",
-    "markup:chip",
-    "markup:combobox",
-    "markup:drawer",
-    "markup:feedback-message",
-    "markup:label",
-    "markup:link",
-    "markup:modal-dialog",
-    "markup:popover",
-    "markup:progress-indicator",
-    "markup:radio",
-    "markup:search-input",
-    "markup:segmented-control",
-    "markup:select",
-    "markup:slider",
-    "markup:spinner",
-    "markup:switch",
-    "markup:tabs",
-    "markup:text-area",
-    "markup:toast",
-    "markup:tooltip"
-   ]
-  },
-  {
-   "date": "2026-12-23",
-   "reason": "nineteen kinds whose component pages were written after the round trip's own list: to-markup has no test on the markup it generates for them: S3, generated markup (the markup-gen front)",
-   "cells": [
-    "markup:carousel",
-    "markup:feed",
-    "markup:listbox",
-    "markup:meter",
-    "markup:toolbar",
-    "markup:window-splitter",
-    "markup:avatar",
-    "markup:code-snippet",
-    "markup:date-range-picker",
-    "markup:description-list",
-    "markup:divider",
-    "markup:header",
-    "markup:inline-edit",
-    "markup:status-indicator",
-    "markup:time-picker",
-    "markup:date-picker",
-    "markup:list",
-    "markup:number-input",
-    "markup:tree-view"
-   ]
-  },
-  {
-   "date": "2026-12-04",
    "reason": "no tool's test asserts its result meets this fact yet: the accessibility leg (tools/parity/ax.mjs) reads names, roles, states and Tab stops, by axe-core and the tree; facts on keys past Tab, focus moves, live regions, motion and the rest are S3's; design facts wait for a check that reads Figma for them",
    "cells": [
     "kb:code-a11y.aria-the-first-rule-and-when-it-is.2",
@@ -954,13 +897,6 @@
    "cells": [
     "screens:measured",
     "screens:reached"
-   ]
-  },
-  {
-   "date": "2026-12-08",
-   "reason": "to-markup has no test on the markup it generates for this kind yet: the file-upload page is new (report eecde385); S3, generated markup (the markup-gen front)",
-   "cells": [
-    "markup:file-upload"
    ]
   },
   {

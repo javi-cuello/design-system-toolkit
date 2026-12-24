@@ -65,7 +65,8 @@ export function nativeState(attr, el, p) {
 /* One part's facts, as the page and WAI-ARIA state them: `gap(kind, why)` is called for each the page lacks. `ruled` is
    what components.elements says of it ({ element }), or null where the setting is silent; `stated`, the row's States for it. */
 export function partFacts(p, { from, roles, ruled = null, stated = [], gap }) {
-  const sel = selectorOf(p.element), aria = `aria-query ${roles.version}`;
+  // (a selector of one attribute and no tag, `[popover]`: what the part has, whatever element it is)
+  const sel = selectorOf(p.element), [, bare = null] = /^\[([a-z-]+)\]$/.exec(p.element || '') || [], aria = `aria-query ${roles.version}`;
   const kept = !!sel && (!ruled || ruled.element === sel.tag);
   const element = ruled ? { value: ruled.element, from: 'components.elements' } : sel ? { value: sel.tag, from } : none();
   if (!ruled && !sel) gap('element', p.element ? `states no one element: \`${p.element}\`` : 'states no element');
@@ -84,7 +85,7 @@ export function partFacts(p, { from, roles, ruled = null, stated = [], gap }) {
   if (lacks.length) gap('states', `states no ${lacks.join(', ')}, which a ${role.value} requires`);
   return {
     part: p.part, element, type,
-    attributes: kept && Object.keys(sel.attributes).length ? { value: sel.attributes, from } : none(),
+    attributes: kept && Object.keys(sel.attributes).length ? { value: sel.attributes, from } : bare ? { value: { [bare]: true }, from } : none(),
     role,
     name: { value: p.name, from, by: null, nameFrom: rule ? rule.nameFrom : null, required: rule ? rule.accessibleNameRequired : null, ruleFrom: rule ? aria : null },
     states: { value: ariaSplit(p).states, from, pseudo: p.pseudo, stated: stated.map(({ prop, value, attr }) => ({ prop, value, attr, native: nativeState(attr, element.value, p) })) },

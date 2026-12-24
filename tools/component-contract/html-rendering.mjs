@@ -7,7 +7,7 @@
  *                                                           https://html.spec.whatwg.org/multipage/rendering.html
  *
  * Read: every rule that reaches an element by its name alone, a heading by its level (`:heading(2)`), a link by
- * `:link` and `:any-link`. A rule that asks for more (an attribute, a state, a parent) is not the element's own look, and
+ * `:link` and `:any-link`, and `[popover]`, the look any element takes as one. A rule that asks for more (an attribute, a state, a parent) is not the element's own look, and
  * an `!important` one is no author's to take back. Tested by test-to-code.mjs.
  */
 import fs from 'node:fs';
@@ -22,7 +22,7 @@ const reached = (sel) => {
   const h = /^:heading(?:\(([\d,\s]+)\))?$/.exec(sel);
   if (h) return (h[1] ? h[1].split(',').map(Number).filter((n) => LEVELS.includes(n)) : LEVELS).map((n) => `h${n}`);
   if (sel === ':link' || sel === ':any-link') return ['a', 'area'];
-  return /^[a-z][a-z0-9]*$/.test(sel) ? [sel] : [];
+  return /^[a-z][a-z0-9]*$|^\[popover\]$/.test(sel) ? [sel] : [];
 };
 const commas = (s) => { const out = ['']; let depth = 0; for (const ch of s) { if (ch === '(') depth++; if (ch === ')') depth--; if (ch === ',' && !depth) out.push(''); else out[out.length - 1] += ch; } return out.map((x) => x.trim()); };
 export function renderingFrom(page, known = Object.keys(htmlContent().elements)) {
@@ -34,7 +34,7 @@ export function renderingFrom(page, known = Object.keys(htmlContent().elements))
     // (a rule inside an at-rule is behind its condition: left with the braces it sits in)
     for (const [, prelude, body] of css.replace(/@namespace[^;]*;/g, '').replace(/@[^{;]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
       const own = body.split(';').map((d) => d.trim()).filter((d) => d && !/!\s*important$/.test(d)).map((d) => d.slice(0, d.indexOf(':')).trim());
-      for (const el of commas(prelude).flatMap(reached)) if (known.includes(el)) elements[el] = [...new Set([...(elements[el] || []), ...own])];
+      for (const el of commas(prelude).flatMap(reached)) if (known.includes(el) || el === '[popover]') elements[el] = [...new Set([...(elements[el] || []), ...own])];
     }
   }
   if (!updated || !elements.a || !elements.h1 || !elements.fieldset) throw new Error('html-rendering: the page is not the section this reads');

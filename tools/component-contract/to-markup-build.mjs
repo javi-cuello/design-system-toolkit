@@ -1,12 +1,12 @@
 /* The element tree every framework's markup is written from: `build`, one contract's parts, attributes and states.
    Reached through to-markup.mjs only. */
-import { HOUSE, disabledValues, settingsOfContract, namer, partsOf, pointerWordsOf, pointerWithOf, heldOf, entryOf, boundRoleOf, controlOf, childrenOf, partSeg, copyOf, selectorOf, pseudoClasses, pointerModesOf, turnedParts, scrollBoxes, vectorSvgOf, paragraphed, runCuts, runsUncarried, isDrawing, ownPointerOf, placedPseudo, pointerAt, checkedKey, entryProps, disabledKey, nativeOf, wrappedOf, CHECKED, choiceOf } from './to-code.mjs';
+import { HOUSE, disabledValues, settingsOfContract, namer, partsOf, pointerWordsOf, pointerWithOf, heldOf, entryOf, boundRoleOf, controlOf, childrenOf, partSeg, copyOf, selectorOf, pseudoClasses, pointerModesOf, turnedParts, scrollBoxes, vectorSvgOf, paragraphed, runCuts, runsUncarried, isDrawing, ownPointerOf, placedPseudo, pointerAt, checkedKey, entryProps, disabledKey, nativeOf, wrappedOf, CHECKED, choiceOf, layerElement, popoverOf } from './to-code.mjs';
 import { roundPaths } from './rules.mjs';
 import { stacked, holdsAt, meets, placedOf, partName, variantDefaults, expand, foreignOpened, swapIn, isProp, figmaNames, figmaWord } from './layers.mjs';
 import { IDENT } from '../shared/prop-attr.mjs';
 import { optionName, takes, clashSaid, VOID } from '../shared/web-names.mjs';
 import { importNames } from '../shared/code-names.mjs';
-import { JS, opened, propsOf, argsOf, callerNamesOf, phrasing, unsaidOf, pointerWords, MODES, wholeIn, isSelf, emptyShape, at, ownIconDrawn, swapKeysOf, FOREIGN_ATTRS, ICONS, atProps, asPlaced, placedFolder, unexposed, lackOf, codeValueOf, overrideHost, iconOnlyOf, namingPartOf, callerLinksOf, namesTaken, mayHold, namedByAlt, hidesInside, kindAsks, roleFor, rootRole, roleRule, interactive, asksInput } from './to-markup-props.mjs';
+import { JS, opened, propsOf, argsOf, callerNamesOf, phrasing, unsaidOf, pointerWords, MODES, wholeIn, isSelf, emptyShape, at, ownIconDrawn, swapKeysOf, FOREIGN_ATTRS, ICONS, atProps, asPlaced, placedFolder, unexposed, lackOf, codeValueOf, overrideHost, iconOnlyOf, namingPartOf, callerLinksOf, namesTaken, mayHold, namedByAlt, hidesInside, kindAsks, roleFor, rootRole, roleRule, interactive, asksInput, roleApart, drawsNoWords } from './to-markup-props.mjs';
 import { inOrder, detachedHost, insideOf, markOf, testAt, conditionOf, kindIn, redrawnAsShape, keyOfSwap, heldByKey, twiceWhy, unkeyedWhy, keysStated } from './to-markup-insides.mjs';
 import { atCopyOf, exportOf } from './to-markup-write.mjs';
 import { tiesOf, writeTies, reachedOf } from './to-markup-ties.mjs';
@@ -405,7 +405,8 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
     if (!why) out.push(...states);
     // focus: a part that is a tab stop of its own, or one its holder's script moves to, on an element a browser gives none
     if (!why && ask.focus.length && !interactive(el) && !has.includes(tabKey) && ask.focus[0] !== 'active-descendant' && !(ask.focus[0] === 'roving' && holdsRoving(ask))) { const v = ask.focus[0] === 'self' ? 0 : -1; out.push([tabKey, { lit: jsx ? v : String(v) }]); }
-    if (!why && ((!(ask.role.native && interactive(el)) && ask.focus.some((f) => f !== 'self')) || (ask.keys.length && !interactive(el)))) told(`${id === 'root' ? 'its kind' : `its kind: ${ask.part}`}: ${ask.keys.length ? `its keys (${ask.keys.join(', ')})` : 'where its focus goes'}: the page's script gives them, knowledge/ui/components/${asks.kind}.md`);
+    // (a popover's keys are the browser's own, https://html.spec.whatwg.org/multipage/popover.html)
+    if (!why && !(popoverOf(c) || { popover: [] }).popover.includes(id) && ((!(ask.role.native && interactive(el)) && ask.focus.some((f) => f !== 'self')) || (ask.keys.length && !interactive(el)))) told(`${id === 'root' ? 'its kind' : `its kind: ${ask.part}`}: ${ask.keys.length ? `its keys (${ask.keys.join(', ')})` : 'where its focus goes'}: the page's script gives them, knowledge/ui/components/${asks.kind}.md`);
     return out;
   };
   // (a composite, whose items carry the roving tab stop: WAI-ARIA gives its role aria-activedescendant or an orientation)
@@ -456,10 +457,15 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
         if (theirs && !remade) { if (theirs.role.value !== ask.role.value) told(`its kind: ${partName(id)} is a ${ask.part}, a ${ask.role.value || 'part of no role'}, and ${x.placed.component}'s own row says ${theirs.role.value || 'no role'}: that row's is written`); return { ...x, attrs: [...x.attrs, ...saidOn(x), ...states, ...still] }; }
         return { ...x, attrs: [...x.attrs, ...saidOn(x), ...askedOf(id, ask, el, given).filter(([k]) => k !== 'type'), ...still] };
       }
+      // (a mark that is all the component says, named by its caller: a picture, told where it has that name)
+      if (said.length && x.attrs.some(([k]) => k === 'aria-hidden')) {
+        const y = said[0], r = ref(y.name), rest = x.attrs.filter(([k]) => k !== 'aria-hidden');
+        return { ...x, attrs: [...rest, ...(lang.php ? [['role', { code: lang.str(ask.role.value), when: `${r} != null` }], [y.attr, { code: r, when: `${r} != null` }], ['aria-hidden', { code: lang.str('true'), when: `${r} == null` }]] : [['role', { code: `${r} ? ${lang.str(ask.role.value)} : ${nothing}` }], [y.attr, { code: r }], ['aria-hidden', { code: `${r} ? ${nothing} : ${lang.str('true')}` }]])] };
+      }
       if (x.entry || x.attrs.some(([k]) => k === 'aria-hidden')) return x;
       // (a part its page says is for the eye alone, a label's required mark: out of the name)
       if (ask.states.value.includes('aria-hidden=true')) return { ...x, attrs: [...x.attrs, ['aria-hidden', { lit: 'true' }]] };
-      return { ...x, attrs: [...x.attrs, ...saidOn(x), ...askedOf(id, ask, null, [...x.attrs.map(([k]) => k), ...owed])] };
+      return { ...x, attrs: [...x.attrs, ...saidOn(x), ...askedOf(id, ask, x.tag === layerElement(c, id) ? x.tag : null, [...x.attrs.map(([k]) => k), ...owed])] };
     };
     return Array.isArray(got) ? got.map(on) : on(got);
   };
@@ -497,7 +503,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
     // where it cannot be, unsaidOf says why)
     const { own, icons, icon, slot, toHeld, snippet: ownDrawn, inline: ownInline } = ownIconDrawn(c, part, library, props, !!lang.php);
     if (icons.length > 1 && !icon) refuse(id, 'ambiguous', `${partName(id)}: swapped by ${icons.map((x) => x.name).join(' and ')}, and the layer says which drives it by none: frontend-build's to say`);
-    const tag = e.kind === 'text' || control || inline ? 'span' : 'div';
+    const tag = layerElement(c, id) || (e.kind === 'text' || control || inline ? 'span' : 'div');
     let out;
     if (!toHeld && (icon || (e.kind === 'instance' && !placedOf(library, e)))) {
       // (one no prop swaps is unsaidOf's, said once there)
@@ -847,8 +853,8 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
       if ((ownUndrawn(e.with) || vs.map(stated).some(({ w, when }) => ownUndrawn(w) && !pointerWords(c, when)) || byMine) && !gaps.includes(gap)) gaps.push(gap);
       for (const x of props.filter((y) => y.pass && y.pass.part === id && y.type !== 'value')) { const i = given.findIndex(([k]) => k === x.pass.to); if (i >= 0) given.splice(i, 1); given.push([x.pass.to, { code: ref(x.name) }]); }
       used.add(Object.keys(library).find((k2) => library[k2] === placed) || placed.component);
-      // (and, of one whose kind its project states, what its caller gives it: its snippet's own variables, an aria-label or an options)
-      const callersOwn = lang.php && Object.keys(kindAsks(opened(placed, library)).parts).length ? callerNamesOf(opened(placed, library), library).map((x) => x.name) : [];
+      // (and what its caller gives it: its snippet's own variables, an aria-label or an options)
+      const callersOwn = lang.php ? callerNamesOf(opened(placed, library), library).map((x) => x.name) : [];
       return { placed: placed, bound: nameIn(placed), folder: placedFolder(placed), attrs: given, hook: hook(id, copy), own: [...theirs.map((x) => x.name), ...callersOwn], ...(withParts && { parts: partsCode(id, e, copy), key: partSeg(c, id) }) };
     }
   };
@@ -935,6 +941,10 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   const mute = !control && !role && !dis && !disables && offs[0];
   // (what its kind asks of its own element: on the control where it has one, else on the box, its hooks)
   if (rootAsk) (control ? own : hooks).push(...askedOf('root', rootAsk, native, own.map(([k]) => k)));
+  const apart = n.element && !own.some(([k]) => k === 'role') ? roleApart(control) : null;
+  if (apart) own.push(['role', { lit: apart }]);
+  // (a part its page gives no role a name could go on, drawn with no words: what it stands for is told by nothing)
+  if (rootAsk && !names.some((y) => y.attr === 'aria-label') && rootAsk.asRole === 'generic' && drawsNoWords(c)) gaps.push(`its kind: it draws no words${[...parts.values()].some((p) => p.e.kind === 'text') ? ' at some values' : ''}, and a ${rootAsk.part} takes no name, so a reader is told nothing: the words it stands for, visually hidden in it or beside it, are frontend-build's to write, knowledge/ui/components/${asks.kind}.md`);
   const boxRole = !control && rootRole(c), rolled = boxRole && roleRule(boxRole);
   if (mute && rolled && [...rolled.props, ...rolled.requiredProps].includes('aria-disabled')) { if (!hooks.some(([k]) => k === 'aria-disabled')) hooks.push(ariaDisabled(offSaid)); }
   else if (mute) gaps.push(`${mute.name}: no element or role is stated for it, so only the look is drawn and nothing announces it: aria-disabled is a widget role's to take`);
@@ -1052,6 +1062,6 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   // (after its own name, whose id the parts share)
   const ids = writeTies(c, ties, { children, marks, asks: asks.parts, propsOfPlaced: (m) => propsOf(m, library, lang, settings), lang, jsx, taken: ['titleId', ...props.map((x) => x.name)], told });
   // (a web component's host stands round its element, so a list's own children are hosts, which HTML allows in no <ul>)
-  if (n.element && control && !empty && !mayHold(control, null) && drawnIn.some((k) => { const e = (parts.get(k.id || k) || {}).e; return e && e.kind === 'instance' && placedOf(library, e); })) gaps.push(`its <${control}> holds each component it places in that one's own element (<${n.root}>'s kind), which HTML does not allow there: the parts it takes sit one element too deep`)
+  if (n.element && control && !empty && !mayHold(control, null) && drawnIn.some((k) => { const e = (parts.get(k.id || k) || {}).e; return e && e.kind === 'instance' && placedOf(library, e); })) gaps.push(`its <${control}> holds each component it places in that one's own element (<${n.root}>'s kind), which HTML does not allow there: ${apart ? `its role ${apart} and theirs are written, so a reader is told them as drawn, and the element between stays` : 'the parts it takes sit one element too deep'}`)
   return { n, props, gaps, unsaid, hooks, own, children, control, wrapped, native, options, chosen, typed: typed && ours('type'), ours, entry, busy: busyCode, inline, placed: [...used].sort(), nameIn, ids: [...(labelled ? ['titleId'] : []), ...ids], iconOnly: iconOnlyOf(c, library) && !nameArg, nameBy, offLink: !!offLink && offSaid, modeNames: new Set(modes.map(([k]) => k)) };
 }

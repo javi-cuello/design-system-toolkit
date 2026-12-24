@@ -38,7 +38,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { officials, homeIn } from './official.mjs';
-import { expand, drawLayers, stacked, variantDefaults, kebab, camel, placedOf as heldBy, contractLibrary, openForeign, foreignOpened, takenByPlace, swapsOf, placedGlyphIn, defaultGlyphIn } from './layers.mjs';
+import { expand, drawLayers, stacked, variantDefaults, kebab, camel, placedOf as heldBy, contractLibrary, openForeign, foreignOpened, takenByPlace, swapsOf, placedGlyphIn, defaultGlyphIn, everyLayer } from './layers.mjs';
 import { foldedDraft, foldedLibrary, unfolded, plainOf } from './fold-states.mjs';
 import { declarations, holds, rem, NOTE, MADE, borderBox, fractional, outlineOf, strokeWidths, strokeChannel, isColumn, isRow, isReversed, leavesFlow } from './css.mjs';
 import { FIGMA_STACKS, blendToCss, CENTRE_SHIFT, INLINE_SIGNS, vectorAsSvg, belowZero, splitsParagraphs, heldOpacity, heldGlyph, loneGlyph, bareGlyph, glyphOnly, rawColour, siblingOrder, liftsAlone, clipsOverflow, spillingParts, CLEARED, UNCLIPPED, hookName, sameDecl, maskCuts } from './rules.mjs';
@@ -49,7 +49,7 @@ import { attrWords, propAttr, IDENT } from '../shared/prop-attr.mjs';
 import { cssWide } from '../shared/web-names.mjs'; import { literalRe } from '../shared/code-names.mjs';
 import CSS_VALUES from './css-values.json' with { type: 'json' };
 import RENDERING from './html-rendering.json' with { type: 'json' };
-import { htmlContent } from './html-content.mjs';
+import { htmlContent, kindNames } from './html-content.mjs';
 import { ariaRoles, componentBlocks, implicitRole, kindRow } from '../shared/kb-facts.mjs';
 import { controlKinds } from './control-kinds.mjs';
 import { textStyleFields } from '../tokens/build-tokens.mjs';
@@ -1138,9 +1138,25 @@ export function kindAsks(c) {
   if (was && was.t === t) return was.asks;
   const row = kindRow(c.component, t.componentKinds), blocks = row && row.kind ? (BLOCKS ||= componentBlocks(KB_ROOT)) : {};
   const asks = controlKinds(c, t, blocks, row ? rolesOf() : null);
-  for (const p of Object.values(asks.parts)) { const { focus, keys, aria, role } = blocks[asks.kind].parts.find((x) => x.part === p.part); Object.assign(p, { focus, keys, aria, asRole: role }); }
+  for (const p of Object.values(asks.parts)) { const { focus, keys, aria, role } = blocks[asks.kind].parts.find((x) => x.part === p.part); Object.assign(p, { focus, keys, aria, asRole: role, others: [...new Set(blocks[asks.kind].parts.filter((x) => x.part !== p.part && x.role && x.role !== 'generic').map((x) => x.role))] }); }
   ASKED.set(c, { t, asks });
   return asks;
+}
+/* The layers of a component that are a popover and what works it, as its kind's page says it by HTML's own attributes:
+   { popover: [ids], triggers: [ids] }, or null where either is missing (a popover alone is opened by its holder). */
+export function popoverOf(c) {
+  const at = Object.entries(kindAsks(c).parts).filter(([id]) => id !== 'root'), having = (attr) => at.filter(([, p]) => Object.hasOwn(p.attributes.value || {}, attr)).map(([id]) => id);
+  const popover = having('popover'), triggers = [...having('popovertarget'), ...having('popovertargetaction')];
+  return popover.length && triggers.length ? { popover, triggers } : null;
+}
+/* The element a layer is drawn as where HTML lets the component's own hold it by name and nothing of its text or flow kind
+   (html-content.mjs: a <dl>'s div, dt and dd, a <ul>'s li): the one its kind's page states for the part, or null, a box as
+   any layer. Its look from the browser is taken back as the component's own is (browserLook). */
+export function layerElement(c, id) {
+  const up = controlOf(c), want = id === 'root' ? null : ((kindAsks(c).parts[id] || {}).element || {}).value;
+  if (!want || !ELEMENTS.has(up) || !ELEMENTS.has(want) || boundRoleOf(want)) return null;
+  const kids = kindNames(htmlContent().elements[up].children);
+  return kids.includes(want) && !['flow', 'phrasing', 'transparent'].some((k) => kids.includes(k)) ? want : null;
 }
 /* The checked state as a Component kinds row may write it: the input's own attribute, or the ARIA state that attribute says. */
 export const CHECKED = /^(aria-)?checked$/;
@@ -4040,6 +4056,10 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   if (moved.length) lines.push(`/* Shown or hidden as the default mode of the collection it points into has it; another mode there says otherwise, and is not written: ${said(moved.map((x) => `${x} (${settings.booleanModes[x].otherwise.join(', ')})`).join('; '))}. */`);
   const face = browserLook(controlOf(c));
   if (face.length) lines.push('', '@layer base {', `  ${n.root}${through(n, c)} { ${face.map((p) => `${p}: unset;`).join(' ')} }`, '}');
+  for (const id of Object.keys(everyLayer(c))) {
+    const look = [...new Set([...browserLook(layerElement(c, id)), ...((popoverOf(c) || { popover: [] }).popover.includes(id) ? browserLook('[popover]') : [])])];
+    if (look.length) lines.push('', '@layer base {', `  ${n.element ? `${n.root} ` : ''}${n.part(partSeg(c, id))} { ${look.map((p) => `${p}: unset;`).join(' ')} }`, '}');
+  }
   lines.push('', `@layer ${layer} {`);
   const signAt = lines.length;
   // each boolean variable a part shows or hides by, declared per mode (booleanDecls)
@@ -4065,6 +4085,8 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
     lines.push(`  :where(${n.root}) { position: relative; }`, `  :where(${box}:has(> ${input}:focus-visible)) { outline: auto; }`,
       `  ${box} > ${input} { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; margin: 0; opacity: 0; cursor: inherit;${over ? ` z-index: ${over + 1};` : ''} }`);
   }
+  // a popover: shut, the browser draws none, which the display written here would undo; open, its place is the browser's
+  for (const id of (popoverOf(c) || { popover: [] }).popover) lines.push(`  ${n.element ? `${n.root} ` : ''}${n.part(partSeg(c, id))}[popover]:not(:popover-open) { display: none; }`);
   // a knob is read before the value it stands in for: the ring a part gives way to its holder's, and the disabled dim a
   // holder sets to 1 on what it holds so it dims once (code-standard rule 62), named as the scaffold names them
   const knob = (k, v) => `var(--${(naming && naming.prefix) || ''}${k}, ${v})`;

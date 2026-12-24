@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { partsOf, controlOf, nativeOf, wrappedOf, kindAsks, rolesOf, checkedKey, boundRoleOf, unsaidSettings, HOUSE, entryOf, disabledKey, busyIn, settingsOfContract, pseudoClasses, combinations, pointerAt, isDrawing, MARKUP_BANNER as BANNER } from './to-code.mjs';
+import { partsOf, controlOf, nativeOf, wrappedOf, kindAsks, rolesOf, checkedKey, boundRoleOf, unsaidSettings, HOUSE, layerElement, entryOf, disabledKey, busyIn, settingsOfContract, pseudoClasses, combinations, pointerAt, isDrawing, MARKUP_BANNER as BANNER } from './to-code.mjs';
 import { typeOfValue, PARAGRAPH_BREAK } from './rules.mjs';
 import { openForeign, camel, placedOf, partName, swapIn, bareProp, isProp, figmaNames, argId, expand, swapsOf, variantDefaults, everyLayer, booleanRoles, ownLayerId, slotLayerName } from './layers.mjs';
 import { IDENT } from '../shared/prop-attr.mjs';
@@ -107,10 +107,31 @@ export function roleFor(ask, el, has = []) {
   const { value: role } = ask.role, rule = roleRule(role), wants = ask.element.value;
   if (!role || role === 'generic' || (el && implicitRole(ask.type.value ? `${el}[type=${ask.type.value}]` : el, rolesOf()) === role)) return {};
   // (a role that owns others, a listbox its options, is their box: its items are what a person works)
-  if (interactive(wants) && !interactive(el) && !(rule && rule.owns.length)) return { why: `a ${role} is a <${wants}>, whose focus and keys no role gives a ${el ? `<${el}>` : 'box'}: name it in audit-settings components.elements, or place a component that is one` };
+  // (HTML calls an <img> interactive for its usemap alone: a part its page gives no key and no focus is none)
+  if (interactive(wants) && [...(ask.focus || []), ...(ask.keys || [])].length && !interactive(el) && !(rule && rule.owns.length)) return { why: `a ${role} is a <${wants}>, whose focus and keys no role gives a ${el ? `<${el}>` : 'box'}: name it in audit-settings components.elements, or place a component that is one` };
   const lacks = rule ? rule.requiredProps.filter((a) => !has.includes(a)) : [];
   if (lacks.length) return { why: `role ${role} requires ${lacks.join(', ')}, and the row's States give${lacks.length > 1 ? ' them' : ' it'} from no prop: not written` };
+  // (a role that must own others, WAI-ARIA's required owned elements, where its page gives it children in roles and none is
+  // one: a <dl>'s terms are no list items, so on its own element nothing is written, as the element says it)
+  if (rule && rule.owns.length && ask.others && ask.others.length && !ask.others.some((r) => ownedBy(role).has(r))) return el === wants ? {} : { why: `a ${role} must hold ${rule.owns.join(' or ')}, and its page gives it ${ask.others.join(', ')}: not written; audit-settings components.elements naming ${wants} says it` };
   return { role };
+}
+// the roles a role must own, and those these must in turn (a grid's rows, their cells)
+const ownedBy = (role, seen = new Set()) => { for (const r of (roleRule(role) || { owns: [] }).owns) if (!seen.has(r)) { seen.add(r); ownedBy(r, seen); } return seen; };
+/* Whether a component draws no word at some combination of its props: no text, no component placed, no slot; the design
+   then says nothing a reader is told. */
+export const drawsNoWords = (c) => {
+  const says = (all) => Object.entries(all).some(([id, e]) => id !== 'root' && e && ['text', 'instance', 'slot'].includes(e.kind)), D = variantDefaults(c);
+  return Object.keys(c.anatomy || {}).length > 1 && combinations(c).some((w) => !says(expand(c, { ...D, ...w })));
+};
+/* The role an element has of itself, said on it where a web component's or a snippet's own element stands between it and the
+   one HTML asks it to sit in or hold (a <ul> and its <li>): said in so many words a role reaches through a box of no role
+   (WAI-ARIA 1.2, required owned elements), where the element alone does not (axe's `list` and `listitem`). Null for one
+   HTML holds anywhere. */
+export function roleApart(el) {
+  if (!el || !contentOf()[el] || interactive(el)) return null;
+  const role = implicitRole(el, rolesOf()), rule = roleRule(role);
+  return rule && ((rule.context.length && !mayHold('body', el)) || (rule.owns.length && !mayHold(el, null))) ? role : null;
 }
 /* The role the kind writes on a component's own element, or null (a text entry's is its input's). */
 export const asksInput = (c, ask) => !!ask && !!entryOf(c) && ['input', 'textarea'].includes(ask.element.value);
@@ -539,7 +560,7 @@ function misplacedIn(c, all, library) {
     const m = e.kind === 'instance' ? placedOf(library, e) : null, said = m && controlOf(m);
     if (said && boundRoleOf(said) && mayHold(el, said)) { add(id, `${partName(id)}: ${m.component} is an <${said}>, which <${el}> holds, and is drawn as a <div> in its role: no <${said}> of the <${el}>, which has none to choose; frontend-build's to write`); continue; }
     if (e.parent !== 'root') continue;
-    const drawn = m ? elementsOf(m).at(-1) : e.kind === 'container' && !phrasing(c) ? 'div' : 'span';
+    const drawn = m ? elementsOf(m).at(-1) : layerElement(c, id) || (e.kind === 'container' && !phrasing(c) ? 'div' : 'span');
     if (contentOf()[drawn] && !mayHold(el, drawn)) add(id, `${partName(id)}: drawn as a <${drawn}>, which HTML does not allow in <${el}> (it holds ${kids.join(', ')}); frontend-build's to write`);
   }
   return out;

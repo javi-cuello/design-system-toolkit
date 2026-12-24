@@ -21,7 +21,7 @@ const CLASS = { kind: 'class', prefix: 'ds-', part: '__' };
 // what the library says of its components: the native element, where it is one (audit-settings components.elements)
 const elements = { 'Status indicator': 'span', 'Page header': 'header', 'Page footer': 'footer', 'Main navigation': 'nav', 'Menu button': 'button',
   'Usage meter': 'meter', 'Upload progress': 'progress', Divider: 'hr', 'Inline code': 'code', 'Person photo': 'img', 'List item': 'li', List: 'ul',
-  'Page link': 'a', 'Dialog title': 'h2', Dialog: 'dialog', 'Confirm dialog': 'dialog', 'Side drawer': 'dialog', 'Text field': 'input', 'Field label': 'label', 'Close button': 'button', 'Titled dialog': 'dialog', 'Two-text dialog': 'dialog', 'Optional title dialog': 'dialog', 'Bare dialog': 'dialog', 'Labelled meter': 'meter', 'Labelled progress': 'progress', 'Plain box': 'div', 'Code box': 'code', 'Picked colour': 'select', 'Turning divider': 'hr', 'Code block': 'pre', Story: 'article', Alert: 'section', 'Trail of pages': 'nav', Crumb: 'a' };
+  'Page link': 'a', 'Dialog title': 'h2', Dialog: 'dialog', 'Confirm dialog': 'dialog', 'Side drawer': 'dialog', 'Text field': 'input', 'Field label': 'label', 'Close button': 'button', 'Titled dialog': 'dialog', 'Two-text dialog': 'dialog', 'Optional title dialog': 'dialog', 'Bare dialog': 'dialog', 'Undo button': 'button', 'Saved toast': 'li', 'Toast list': 'ul', Facts: 'dl', 'Labelled meter': 'meter', 'Labelled progress': 'progress', 'Plain box': 'div', 'Code box': 'code', 'Picked colour': 'select', 'Turning divider': 'hr', 'Code block': 'pre', Story: 'article', Alert: 'section', 'Trail of pages': 'nav', Crumb: 'a' };
 // (and the kind of each, as its context document's table says it: its part of the kind, its name, its states, its layers' parts)
 const KINDS = componentKinds(`## Component kinds
 
@@ -46,8 +46,25 @@ const KINDS = componentKinds(`## Component kinds
 | Field | feedback-message | none | | Invalid=True → aria-invalid on input | input → control; message → feedback-message |
 | Two-hint field | feedback-message | none | | | input → control; hint → feedback-message; error → feedback-message |
 | Popover box | popover | popover | | | |
+| Share | popover | none | | | open → trigger; panel → popover; close → close |
+| Share box | popover | none | | | open → trigger; panel → popover |
 | Unnamed button | segmented-control | segment | | On=True → aria-pressed | |
 | Stateless item | tree-view | item | | | |
+| Page header | header | header | | | brand → identity link; account → utility action |
+| Page footer | header | footer | | | links → footer navigation |
+| Person photo | avatar | avatar | aria-label | | |
+| Person initials | avatar | avatar | aria-label | | |
+| Badge | badge | badge | | | |
+| Dot badge | badge | badge | | | |
+| Folding badge | badge | badge | | | |
+| Status indicator | status-indicator | indicator | | | marker → marker |
+| Dot status | status-indicator | indicator | | | dot → marker |
+| Saved toast | toast | toast | | | undo → action; close → close |
+| List | list | list | | | |
+| List item | list | item | | | |
+| Offers | carousel | carousel | aria-label | | slides → slides; slide → slide; back → previous-next; next → previous-next |
+| Facts | description-list | list | aria-label | | row → row; key → key; value → value; row_2 → row; key_2 → key; value_2 → value |
+| Plain facts | description-list | list | aria-label | | row → row; key → key; value → value |
 `);
 const library = {};
 const folderOf = (name) => name.toLowerCase().replace(/ /g, '-');
@@ -69,8 +86,8 @@ contract('Spinner', { props: { size: { type: 'enum', values: ['sm', 'lg'], defau
 contract('Card', { props: { body: { type: 'slot', figma: 'Body' } }, parts: { body: { kind: 'slot', content: '{body}' } } });
 contract('Menu button', { parts: { icon: mark } });
 contract('Main navigation', { parts: { menu: placed('Menu button') } });
-contract('Page header', { parts: { nav: placed('Main navigation'), account: placed('Menu button') } });
-contract('Page footer', { parts: { note: text('All rights reserved') } });
+contract('Page header', { parts: { brand: placed('Page link'), nav: placed('Main navigation'), account: placed('Menu button') } });
+contract('Page footer', { parts: { note: text('All rights reserved'), links: placed('Main navigation') } });
 contract('Usage meter', {});
 contract('Upload progress', {});
 contract('Divider', {});
@@ -79,7 +96,9 @@ contract('Person photo', {});
 contract('List item', { parts: { label: text('Oslo') } });
 contract('List', { parts: { one: placed('List item'), two: placed('List item') } });
 
+contract('Undo button', { props: { label: words('Label', 'Undo', 'label') }, parts: { label: text('{label}') } });
 contract('Page link', { props: { label: words('Label', 'Home', 'label') }, parts: { label: text('{label}') } });
+contract('Toast list', { parts: { saved: placed('Saved toast') } });
 contract('Trail', { parts: { first: placed('Page link'), last: placed('Page link') } });
 contract('Trail bar', { parts: { trail: placed('Trail') } });
 contract('Dialog title', { props: { label: words('Label', 'Delete file', 'label') }, parts: { label: text('{label}') } });
@@ -112,8 +131,19 @@ contract('Live message', { parts: { note: text('Saved') } });
 contract('Crumb', { props: { label: words('Label', 'Home', 'label'), current: { type: 'boolean', default: false, figma: 'Current' } }, parts: { label: text('{label}') } });
 contract('Trail of pages', { parts: { list: { kind: 'container' }, item: held('list', 0, { kind: 'container' }), item_2: held('list', 1, { kind: 'container' }), crumb: held('item', 0, placed('Crumb')), crumb_2: held('item_2', 0, { ...placed('Crumb'), with: { Label: 'Lamps', Current: 'True' } }) } });
 contract('Popover box', { parts: { note: text('Share') } });
+contract('Share', { parts: { open: placed('Undo button'), panel: { kind: 'container', layout: { direction: 'column', gap: 4 } }, words: held('panel', 0, text('Copy the link')), close: held('panel', 1, placed('Close button')) } });
+contract('Share box', { parts: { open: placed('Undo button'), panel: placed('Popover box') } });
 contract('Unnamed button', { props: { on: { type: 'boolean', default: false, figma: 'On' } }, parts: { icon: mark } });
 contract('Stateless item', { parts: { label: text('File') } });
+contract('Person initials', { parts: { letters: text('AR') } });
+contract('Dot badge', { props: { tone: tones('Tone') }, parts: { dot: mark }, variants: toned('tone') });
+contract('Folding badge', { props: { compact: { type: 'boolean', default: false, figma: 'Compact' } }, parts: { dot: mark }, variants: [{ when: { compact: false }, add: { label: { parent: 'root', order: 1, ...text('Draft') } } }] });
+contract('Dot status', { props: { type: tones('Type') }, parts: { dot: mark }, variants: toned('type') });
+contract('Saved toast', { parts: { note: text('File saved'), undo: placed('Undo button'), close: placed('Close button') } });
+contract('Offers', { parts: { back: placed('Close button'), next: placed('Close button'), slides: { kind: 'container' }, slide: held('slides', 0, { kind: 'container' }), words: held('slide', 0, text('Oak lamps')) } });
+const pairs = { row: { kind: 'container' }, key: held('row', 0, text('Status')), value: held('row', 1, text('Running')) };
+contract('Facts', { parts: { ...pairs, row_2: { kind: 'container' }, key_2: held('row_2', 0, text('Address')), value_2: held('row_2', 1, text('10.0.4.12')) } });
+contract('Plain facts', { parts: pairs });
 for (const x of ['Plain box', 'Code box']) contract(x, { parts: { icon: mark } });
 
 // what a component's React file returns: the drawing, never the types or the notes over it
@@ -176,16 +206,27 @@ else {
     };
 
     /* ── words with a drawing beside them, or a drawing alone: no role, no name, no tab stop, the drawing hidden ── */
-    // (a badge and a status indicator untagged: one whose words a variant takes away keeps none for a reader, badge.md's dot-only)
     const quiet = (d) => !d.roles && !d.tree.length && !d.stops && !d.axe.length && !/aria-label/.test(d.html);
     const badge = await draw('Badge', { label: 'Failed', tone: 'error' });
+    // covers markup: badge
     ok('a badge is its words, read once, in no role and no tab stop', quiet(badge) && badge.told === 'Failed', badge);
     ok('…its tone the host\'s attribute, its icon hidden beside the words', badge.host.tone === 'error' && badge.drawings.join() === 'true', badge);
     ok('…and in React the same: a span, its tone an attribute, its icon hidden', /^ return \( <span [^>]*data-tone=\{tone\}[^>]*> <svg [^>]*aria-hidden="true"/.test(inReact('Badge')) && !/role=|aria-label/.test(inReact('Badge')), inReact('Badge'));
 
+    const dot = await draw('Dot badge', { tone: 'error' }), saysNone = /it draws no words( at some values)?, and a \w+ takes no name/;
+    // covers markup: badge
+    ok('a badge drawn with no words, a dot, tells a reader nothing, and the file says so; one that loses them at a value too, and one with words not', quiet(dot) && dot.told === '' && saysNone.test(reactFile('Dot badge')) && saysNone.test(phpOf('Dot badge') + toSnippet(library['Dot badge'], 'dot-badge', { naming: { kind: 'element', prefix: 'ds-' }, library }))
+      && /at some values/.test(reactFile('Folding badge')) && !saysNone.test(reactFile('Badge')), [dot, reactFile('Folding badge')]);
+
     const status = await draw('Status indicator', { label: 'Stopped', type: 'error' });
+    // covers markup: status-indicator
     ok('a status indicator is a span holding its words, in no role and no tab stop', quiet(status) && status.tags[1] === 'span' && status.told === 'Stopped', status);
     ok('…its type the host\'s attribute, its marker hidden beside the words', (status.host.type || status.host['data-type']) === 'error' && status.drawings.join() === 'true', status);
+
+    const lone = await draw('Dot status', { dotLabel: 'Failed' }), unnamed = await draw('Dot status');
+    // covers markup: status-indicator
+    ok('a status drawn as its marker alone is a picture named by its caller, who is asked for the name; with none, hidden and never a nameless picture', lone.tree.join() === 'img:Failed' && !lone.axe.length && callerNamesOf(library['Dot status'], library).map((x) => x.name).join() === 'dotLabel' && !unnamed.tree.length && unnamed.drawings.join() === 'true', [lone, unnamed]);
+    ok('…in React and a snippet too, and one with words beside it asks for none', /role=\{dotLabel \? "img" : undefined\} aria-label=\{dotLabel\}/.test(inReact('Dot status')) && /\$dotLabel != null \? ' role="' \. esc\('img'/.test(phpOf('Dot status')) && !callerNamesOf(library['Status indicator'], library).length, inReact('Dot status') + phpOf('Dot status'));
 
     const spinner = await draw('Spinner', { size: 'lg' });
     // covers markup: spinner
@@ -201,12 +242,13 @@ else {
     // covers markup: card
     ok('…and in React a div, which may hold a heading', /^ return \( <div /.test(inReact('Card')) && !/role=|aria-label/.test(inReact('Card')), inReact('Card'));
 
-    /* ── the part of a kind written right, its kind untagged: something else its page asks is not ── */
     const header = await draw('Page header', { navLabel: 'Main', accountLabel: 'Account', navMenuLabel: 'Menu' });
+    // covers markup: header
     ok('a header is the page\'s banner by its element, its navigation and its icon-only button named by its caller',
-      header.tags[1] === 'header' && !header.roles && ['banner:', 'navigation:Main', 'button:Account'].every((x) => header.tree.includes(x)), header);
-    const footer = await draw('Page footer');
-    ok('a footer is the page\'s contentinfo by its element', footer.tags[1] === 'footer' && !footer.roles && footer.tree.some((x) => x.startsWith('contentinfo:')), footer);
+      header.tags[1] === 'header' && !/<header[^>]* role=/.test(header.html) && ['banner:', 'navigation:Main', 'button:Account', 'link:Home'].every((x) => header.tree.includes(x)), header);
+    const footer = await draw('Page footer', { linksLabel: 'Legal', linksMenuLabel: 'Menu' });
+    // covers markup: header
+    ok('a footer is the page\'s contentinfo by its element, its navigation named', footer.tags[1] === 'footer' && !footer.roles && footer.tree.some((x) => x.startsWith('contentinfo:')) && footer.tree.includes('navigation:Legal') && !footer.axe.length, footer);
     const meter = await draw('Usage meter', { label: 'Storage', value: 40, min: 0, max: 50 });
     // covers markup: meter
     ok('a meter that draws no words is a <meter>, its value, range and name its caller\'s, on it and not on its host',
@@ -221,14 +263,52 @@ else {
     const code = await draw('Inline code', { snippet: 'npm test' });
     ok('inline code is a <code> holding its text', code.tags[1] === 'code' && code.tree.join() === 'code:' && code.told === 'npm test' && !code.axe.length, code);
     const photo = await draw('Person photo', { label: 'Ana Ruiz' });
+    // covers markup: avatar
     ok('a picture of a person is an <img> named by its caller', photo.tags[1] === 'img' && photo.tree.join() === 'img:Ana Ruiz', photo);
     ok('…by its alt, the name HTML gives a picture, in all three frameworks, never an aria-label', photo.inner.alt === 'Ana Ruiz' && !('aria-label' in photo.inner) && /alt=\{label \?\? rest\["alt"\]\}/.test(inReact('Person photo')) && /alt="/.test(phpOf('Person photo')) && !/aria-label/.test(inReact('Person photo') + phpOf('Person photo')), [photo, phpOf('Person photo')]);
     const beside = await draw('Person photo', { label: '' });
+    // covers markup: avatar
     ok('…and one beside the name, given empty words, is a picture a reader skips', beside.inner.alt === '' && !beside.tree.some((x) => x.startsWith('img')), beside);
+    const initials = await draw('Person initials', { label: 'Ana Ruiz' });
+    // covers markup: avatar
+    ok('…and one drawn as initials is one picture named by its caller, its letters not read', initials.tree.join() === 'img:Ana Ruiz' && !initials.axe.length && callerNamesOf(library['Person initials'], library).map((x) => x.name).join() === 'label' && everywhere('Person initials', /<span [^>]*role="img" aria-label=\{label/, /role: "img", "aria-label": label/, /<ds-person-initials role="img"/), initials);
+    // covers markup: list
     ok('in React a list is a <ul> holding its items\' own <li>, nothing between', /<ul [^>]*> <ListItem [^>]*\/> <ListItem [^>]*\/> <\/ul>/.test(inReact('List')) && /^ return \( <li /.test(inReact('List item')), inReact('List') + inReact('List item'));
-    // (the host is what the sheet styles, to-code's `through`, so it goes when that does)
-    const list = await draw('List');
-    ok('a known fault, said in the file: as a web component each item\'s host stands between the <ul> and its <li>', list.axe.includes('list') && /ds-list-item><li|<ds-list-item[^>]*><li/.test(list.html) && /frontend-build: its <ul> holds each component/.test(toElement(library.List, 'list', { naming: { kind: 'element', prefix: 'ds-' }, library })), list);
+    const list = await draw('List', { label: 'Cities' });
+    // covers markup: list
+    ok('a list as a web component says its role and each item\'s, which reach each other through the item\'s own element between them; a snippet too, and React, with nothing between, neither',
+      list.tree.join() === 'list:Cities,listitem:,listitem:' && !list.axe.length && /<ul role="list"/.test(phpOf('List')) && /<li role="listitem"/.test(phpOf('List item')) && !/role=/.test(inReact('List') + inReact('List item')), [list, phpOf('List')]);
+    const toasts = await draw('Toast list', { savedCloseLabel: 'Close' });
+    // covers markup: toast
+    ok('a toast is an item of the list it is placed in, a tab stop, its action named by its words and its close by its caller', ['listitem:', 'button:Undo', 'button:Close'].every((x) => toasts.tree.includes(x)) && toasts.stops === 3 && !toasts.axe.length, toasts);
+    // covers markup: toast
+    ok('…in React an <li> in the tab order, its Escape and its missing region said', /<li [^>]*tabIndex=\{0\}/.test(inReact('Saved toast')) && /its keys \(Escape\)/.test(reactFile('Saved toast')) && /ties no layer to region of toast/.test(reactFile('Saved toast')) && /<li [^>]*tabindex="0"/.test(phpOf('Saved toast')), reactFile('Saved toast'));
+
+    /* ── a carousel, a description list, a popover ── */
+    const offers = await draw('Offers', { label: 'Offers', backLabel: 'Previous', nextLabel: 'Next', slideLabel: '1 of 5' });
+    // covers markup: carousel
+    ok('a carousel is a named region of slides, each a named group, its previous and next both controlling the slides', offers.tree.join() === 'region:Offers,button:Previous,button:Next,group:1 of 5' && !offers.axe.filter((x) => x !== 'target-size').length
+      && ((ids) => ids.length === 2 && ids[0] === ids[1] && new RegExp(`<div[^>]* id="${ids[0]}"[^>]*><div[^>]*role="group"`).test(offers.html))([...offers.html.matchAll(/aria-controls="([^"]+)"/g)].map((m) => m[1])), offers);
+    // covers markup: carousel
+    ok('…and in React and a snippet', (inReact('Offers').match(/aria-controls=\{slidesId\}/g) || []).length === 2 && (phpOf('Offers').match(/'aria-controls' => \$slidesId/g) || []).length === 2 && /role="group"/.test(inReact('Offers')), inReact('Offers') + phpOf('Offers'));
+    const facts = await draw('Facts', { label: 'Lamp' }), left = await tab.evaluate('getComputedStyle(document.querySelector("#drawn dd")).marginInlineStart');
+    // covers markup: description-list
+    ok('a description list is a named <dl> of rows, each a <div> of its <dt> and <dd>, the indent a browser gives a <dd> taken back', /^dl,div,dt,dd,div,dt,dd$/.test(facts.tags.slice(1).join()) && !facts.roles && !facts.axe.length && ['term:Status', 'term:Address'].every((x) => facts.tree.includes(x)) && facts.inner['aria-label'] === 'Lamp' && left === '0px', [facts, left]);
+    // covers markup: description-list
+    ok('…in React and a snippet too; drawn as a box, its words are a term and a definition and no list, whose items they are not', /<dl [^>]*> <div [^>]*> <dt [^>]*>.*<\/dt> <dd /.test(inReact('Facts')) && /<dl[\s\S]*<dt [\s\S]*<dd /.test(phpOf('Facts')) && /role="term".*role="definition"/.test(inReact('Plain facts')) && !/role="list"/.test(inReact('Plain facts')) && /a list must hold listitem/.test(reactFile('Plain facts')), inReact('Facts') + reactFile('Plain facts'));
+    const popped = async (name, props) => {
+      const d = await draw(name, props), look = () => tab.evaluate('(() => { const p = document.querySelector("#drawn [popover]"), s = getComputedStyle(p); return [p.matches(":popover-open"), s.display !== "none", s.borderTopWidth, s.paddingTop, s.backgroundColor].join(); })()'), press = (sel) => tab.evaluate(`document.querySelector('#drawn ${sel}').click()`);
+      const shut = await look(); await press('button[popovertarget]'); const open = await look();
+      if (props.closeLabel) await press('button[popovertargetaction=hide]'); else await press('button[popovertarget]');
+      return { ...d, seen: [shut, open, await look()].map((x) => x.split(',').slice(0, 2).join()), look: open.split(',').slice(2).join() };
+    };
+    for (const [name, props] of [['Share', { closeLabel: 'Close' }], ['Share box', {}]]) {
+      const d = await popped(name, props);
+      // covers markup: popover
+      ok(`a popover, ${name === 'Share' ? 'a frame of its holder\'s with a close button in it' : 'a component placed'}, is shut till its button is pressed and shut by one, by the browser alone, its border, padding and ground not the browser's`, d.seen.join('|') === 'false,false|true,true|false,false' && d.look === '0px,0px,rgba(0, 0, 0, 0)' && !d.axe.length, d);
+      ok('…and in React and a snippet', /popoverTarget=\{panelId\}/.test(inReact(name)) && /popover="auto" id=\{panelId\}/.test(inReact(name)) && /'popovertarget' => \$panelId/.test(phpOf(name)) && /popover(="|' => ')auto/.test(phpOf(name)), inReact(name) + phpOf(name));
+    }
+    ok('a snippet hands a placed part\'s name to it as its own variable, with no row for either, through a holder of the holder too', /snippet\('ds\/menu-button', \['label' => \$menuLabel/.test(phpOf('Main navigation')) && /snippet\('ds\/main-navigation', \['label' => \$navLabel, 'menuLabel' => \$navMenuLabel/.test(phpOf('Page header')) && !/'attrs' => \['label'/.test(phpOf('Main navigation') + phpOf('Page header')), phpOf('Main navigation') + phpOf('Page header'));
 
     /* ── a name, only where ARIA lets the element have one, and from the title the contract states ── */
     ok('a wordless box or <code>, which ARIA prohibits a name on, asks its caller for none; a wordless dialog, picture or navigation does',
