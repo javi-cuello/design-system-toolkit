@@ -37,6 +37,8 @@ test('a number never changed is sound, and one changed with no date, or an old o
   assert.deepEqual(bad(repo(at('2026-01-02', 'const A = 1;'), at('2026-02-02', 'const A = 2; // more fit'))), ['A']);
   assert.deepEqual(bad(repo(at('2026-01-02', 'const A = 1; // chosen 2026-01-02'), at('2026-02-02', 'const A = 2; // chosen 2026-01-02'))), ['A']);
   assert.deepEqual(bad(repo(at('2026-01-02', 'const L = { n: 1 };'), at('2026-02-02', 'const L = { n: 2 };'))), ['L']);
+  assert.deepEqual(bad(repo(at('2026-01-02', 'const W = 9;\nfoo();\nconst A = 1;'), at('2026-02-02', 'const W = 9;\nfoo();\nconst A = W - 4;'))), ['A'], 'now worked out from another');
+  assert.deepEqual(bad(repo(at('2026-01-02', 'const A = W - 4;'), at('2026-02-02', 'const A = W - 8;'))), ['A']);
 });
 test('a date before the change is of the value before it, or of none, however near', () => {
   for (const said of ['2026-01-02', '2026-01-20', '2026-02-01']) assert.deepEqual(bad(repo(at('2026-01-02', 'const A = 1;'), at('2026-02-02', `const A = 2; // measured ${said}`))), ['A'], said);

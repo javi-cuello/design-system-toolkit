@@ -42,7 +42,7 @@ export function record(main, b, outcome, file = historyFile(main), times = {}) {
     first: log.length ? Math.min(...log.map((l) => +l.split('\t')[0])) : null, born,
     // when it was queued and how long the step deciding it held the lock, in seconds (lines before 2026-12-05 lack both)
     queued: times.queued ?? null, held: times.held ?? null, step: times.step ?? null, checked: times.checked ?? null,
-    session: b.session || process.env.CLAUDE_CODE_SESSION_ID || null, // (the one that queued it: another session's land may decide it)
+    session: (b.session === undefined ? process.env.CLAUDE_CODE_SESSION_ID : b.session) || null, // (the one that queued it, none where a person's shell did: another session's land may decide it)
     ...(times.failed?.length && { failed: times.failed }) };
   fs.appendFileSync(file, JSON.stringify(entry) + '\n');
   return entry;

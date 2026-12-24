@@ -6,7 +6,7 @@
  *   node tools/toolkit-check/widened.mjs                       each one: where it is and what it lacks
  *   node tools/toolkit-check/widened.mjs --count [--items] [--root <dir>]   how many lack a dated reason, of all
  *
- * A bound: a named number of a tool's code (test-constants.mjs DECL, or a line of numbers under one name), read as it
+ * A bound: a named number of a tool's code (test-constants.mjs DECL, a line of numbers under one name, or a number worked out from another named one), read as it
  * stands and followed back through git to the commit that last changed its value, into the file it came from where one
  * commit moved it. Changed, it needs a comment on its line or directly above whose date is that of the change or
  * later. Which way is wider no line says, so a tightening is held to it too.
@@ -25,6 +25,8 @@ import { DECL, bare } from './test-constants.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const NUMBERS = /^(?:export\s+)?const\s+([A-Z][A-Z0-9_]*)\s*=\s*(\{\s*(?:(?:[\w$]+|'[^']*'|"[^"]*")\s*:\s*[-+\d.][\d_.e\s*/()+-]*,?\s*)+\}|\[\s*(?:[-+\d.][\d_.e\s*/()+-]*,?\s*)+\]);/;
+// (a bound worked out from another named one: `SAVE_AT = COMPACT_WINDOW - 40000`)
+const DERIVED = /^(?:export\s+)?const\s+([A-Z][A-Z0-9_]*)\s*=\s*([A-Z][A-Z0-9_]*\s*[-+*/]\s*[\d_.]+);/;
 const DATE = /\b20\d\d-\d\d-\d\d\b/g, NOT_OURS = /(^|\/)(test-[^/]+|tests?|node_modules|vendor|fixtures?|sample)(\/|$)|\.min\.js$/;
 const LISTS = new Set(['waivers', 'exceptions', 'allowed', 'exempt']);
 const git = (root, args, input) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', input, maxBuffer: 1 << 29, stdio: ['pipe', 'pipe', 'inherit'] });
@@ -33,7 +35,7 @@ const comment = (l) => !bare(`${l}\nconst KEPT = 1;`).length, unit = (name) => !
 
 /* The named numbers a line declares: [[name, value]]. */
 export function numbersOf(line) {
-  const o = NUMBERS.exec(line), m = !o && DECL.exec(line);
+  const o = NUMBERS.exec(line) || DERIVED.exec(line), m = !o && DECL.exec(line);
   const all = o ? [[o[1], o[2]]] : m ? m[1].split(/,\s*(?=[A-Z])/).map((d) => [d.slice(0, d.indexOf('=')).trim(), d.slice(d.indexOf('=') + 1)]) : [];
   return all.filter(([n]) => !unit(n)).map(([n, v]) => [n, v.replace(/[\s_]/g, '')]);
 }
@@ -42,14 +44,14 @@ export function boundsOf(text) {
   const lines = text.split('\n');
   return lines.flatMap((l, i) => numbersOf(l).map(([name, value]) => {
     let j = i - 1, said = l.includes('//') || l.includes('/*') ? l : '';
-    while (j >= 0 && (DECL.test(lines[j]) || NUMBERS.test(lines[j]))) j--;
+    while (j >= 0 && [DECL, NUMBERS, DERIVED].some((d) => d.test(lines[j]))) j--;
     while (j >= 0 && comment(lines[j])) said += `\n${lines[j--]}`;
     return { name, value, said };
   }));
 }
 /* git's log of the lines that declare a number, newest first → [{ day, gone, come }], each a Map of file → Map of name → value. */
 function changes(root) {
-  const log = git(root, ['log', '-p', '-U0', '--no-renames', '--no-ext-diff', '--no-color', '--format=%x00%as', '-G^(export +)?const +[A-Z][A-Z0-9_]* *= *[-+({[0-9]', 'HEAD', '--', '*.mjs', '*.cjs', '*.js']);
+  const log = git(root, ['log', '-p', '-U0', '--no-renames', '--no-ext-diff', '--no-color', '--format=%x00%as', '-G^(export +)?const +[A-Z][A-Z0-9_]* *= *([-+({[0-9]|[A-Z][A-Z0-9_]* *[-+*/] *[0-9])', 'HEAD', '--', '*.mjs', '*.cjs', '*.js']);
   return log.split('\0').filter((c) => c.trim()).map((c) => {
     const at = { gone: new Map(), come: new Map(), day: c.slice(0, 10) }; let from = '', to = '';
     for (const l of c.split('\n')) {

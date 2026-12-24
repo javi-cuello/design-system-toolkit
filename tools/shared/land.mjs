@@ -323,8 +323,10 @@ async function stepAgain(dir, line) {
 }
 // (a frozen copy's path is another at every land, and no part of the name)
 /* The checks the closing summary of a bin/check run names, in the words it prints: one name for a check, whichever run
-   turned a land red (work-metrics.mjs counts by it). The last summary: a step's detail may quote another's. */
-export const summaryNames = (out) => { const l = String(out || '').split('\n'), at = l.findLastIndex((x) => /^== \d+ FAILED/.test(x)); return at < 0 ? [] : l.slice(at + 1).filter((x) => /^ {2}- /.test(x)).map((x) => x.slice(4)); };
+   turned a land red (work-metrics.mjs counts by it). The last summary: a step's detail may quote another's. Its list ends
+   at the first line of another kind (what was skipped or warned of is listed after it), and a killed step's own output,
+   indented, is no name. */
+export const summaryNames = (out) => { const l = String(out || '').split('\n'), at = l.findLastIndex((x) => /^== \d+ FAILED/.test(x)); if (at < 0) return []; const rest = l.slice(at + 1), end = rest.findIndex((x) => !/^ {2}- /.test(x)); return rest.slice(0, end < 0 ? undefined : end).map((x) => x.slice(4)).filter((x) => /^\S/.test(x)); };
 const stepName = (line) => line.split('\t').slice(1).filter((f) => !/\/(?:frozen|run)-\d+-/.test(f)).join(' ') || line.split('\t')[0];
 /* A step's re-run output as a land says it: its last 30 lines, indented, never none (a red always prints its reason). */
 export const againTail = (out) => (String(out || '').trimEnd().split('\n').filter((l) => l.trim()).slice(-30).map((l) => `  ${l}`).join('\n') || '  (it printed nothing)');
@@ -429,7 +431,7 @@ async function step(main, me, state) {
   const count = +([...(got.tail || '').matchAll(/^== (\d+) FAILED/gm)].pop() || [])[1] || 0;
   // only a step no branch in the batch touches can be a flake: one a branch touches (its new test, now timing-bound)
   // stays red and goes to blame, however it runs alone
-  let homes = {}; try { homes = stepHomes(fs.readFileSync(path.join(dir, 'bin', 'check'), 'utf8')); } catch { /* none: suites and the named steps only */ }
+  let called = [], homes = {}; try { homes = stepHomes(fs.readFileSync(path.join(dir, 'bin', 'check'), 'utf8')); } catch { /* none: suites and the named steps only */ }
   if (failed.some((l) => l.split('\t')[0] === 's_reading_gate')) {
     const reads = readsOf(dir, base);
     if (reads) homes.s_reading_gate = reads; else say('the reading gate could not say which files it reads (reading-gate.mjs --reads): its red is blamed by its folder');
@@ -440,6 +442,7 @@ async function step(main, me, state) {
     // (a step still red run again says why, its re-run's own last lines: the full run's detail may be a kill's or cut)
     const again = []; for (const l of failed) again.push({ l, r: await stepAgain(dir, l) });
     const still = again.filter((x) => !x.r.ok).map((x) => x.l);
+    called = again.filter((x) => !x.r.ok).map((x) => titleOf(x.l, x.r.out)); // (one its re-run cleared turned nothing red)
     for (const { l, r } of again.filter((x) => !x.r.ok)) say(`${stepName(l)}, run again alone, still red:\n${againTail(r.out)}`);
     if (!still.length) { const line = `${applied.map((a) => a.branch).join(', ')}: ${failed.map(stepName).join(', ')} failed, then passed run again alone, and no branch here touches ${failed.length === 1 ? 'it' : 'them'}: a flake, landed past it`; say(line); got.cleared?.(`bin/check: green, by bin/land\n${line}`); code = 0; }
     else failed = still;
@@ -449,7 +452,7 @@ async function step(main, me, state) {
   if (!recorded) failed = [];
   if (code !== 0) {
     if (load) say(`this red was measured on a swamped machine (${load}): read its failures as load before blaming a branch`);
-    if (applied.length === 1) { say(`${applied[0].branch} is red on main: fix it, then land again`); const names = summaryNames(got.tail); unqueue(main, applied[0], 'red', [], names.length ? names : shown.map(stepName)); setGroups(main, rest); return null; }
+    if (applied.length === 1) { say(`${applied[0].branch} is red on main: fix it, then land again`); const names = called.length ? called : summaryNames(got.tail); unqueue(main, applied[0], 'red', [], names.length ? names : shown.map(stepName)); setGroups(main, rest); return null; }
     const sus = blame(failed, applied, homes);
     if (sus && sus.length && sus.length < applied.length) {
       const clean = applied.filter((a) => !sus.includes(a));
@@ -550,7 +553,7 @@ function stopTrain(main, branch) {
 const early = (l) => { const [tag, fn] = l.split('\t'); return /(?:^|,)(?:project|home):/.test(tag) && !/chrome|lockdir/.test(tag) && fn !== 's_suite'; };
 const listOf = (dir) => spawnSync('sh', [path.join(dir, 'bin', 'check'), '--list'], { cwd: dir, encoding: 'utf8' });
 // (such a step named as the check prints it: its arguments hold the frozen folder's path, another at every land)
-const titleOf = (s, out) => /^\s*(\S.*?)\s+FAIL\b/m.exec(out)?.[1] || stepName(s);
+const titleOf = (s, out) => /^\s*(\S.*?)\s+FAIL\b/m.exec(out)?.[1] || stepName(s).replace(/^tools\//, '');
 function earlySteps(dir, onto, files, listed) {
   if (files.every((f) => f.endsWith('.md')) || !listed.split('\n').some(early)) return [];
   if (!judgeIn(dir, onto)) return []; // (said there; the full check judges them)
