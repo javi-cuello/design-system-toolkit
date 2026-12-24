@@ -1961,6 +1961,12 @@ ok('an absent flag is off only where it is HTML\'s own boolean attribute; a data
     { const off = { State: { Enabled: { disabled: false }, Disabled: { disabled: true }, Checked: { checked: true }, 'Checked disabled': { checked: true, disabled: true } } }, on = (host, inner = []) => placedAxes(off, null, host, { takes: ['checked', 'disabled'], inner, innerDisabled: true }).w.State;
       const got = [on({ checked: '' }), on({}, ['checked']), on({ 'data-disabled': 'false' })].join();
       ok('a value that asks a flag off gives way to an inner control\'s flag where the host writes nothing of it, and stands where the host writes it off', got === 'Checked disabled,Checked disabled,Enabled', got); }
+    // covers report 9635421a: a disabled control inside a host that writes no `disabled` was read as Enabled
+    { const how = { takes: ['disabled'], innerDisabled: true }, ax = { Enabled: { disabled: false }, Disabled: { disabled: true } }, one = (host, o = how) => placedAxes({ State: ax }, null, host, o).w.State;
+      const whole = { 'State=Enabled, On=False': { disabled: false, checked: false }, 'State=Disabled, On=False': { disabled: true } }, w = placedAxes(null, whole, {}, { ...how, takes: ['disabled', 'checked'] }).w.State;
+      const busy = placedAxes({ State: { Rest: { loading: false, disabled: false }, Loading: { loading: true, disabled: false }, Off: { disabled: true } } }, null, { loading: '' }, how).w.State;
+      const got = [one({}), one({ 'data-disabled': 'false' }), one({}, { takes: ['disabled'] }), w, busy].join();
+      ok('a host that writes no disabled is the disabled its control states, on an axis or a whole combination; one that writes it off, or states it is busy, stays so', got === 'Disabled,Enabled,Enabled,Disabled,Loading', got); }
     const two = (inner) => placedAxes({ Required: { No: { required: false }, Yes: { required: true } } }, null, {}, { takes: ['required'], inner }).w.Required;
     ok('…and a value asking a flag off is never read where an inner control states it', two(['required']) === 'Yes' && two([]) === 'No', `${two(['required'])} ${two([])}`);
     const ro = (host) => placedAxes({ RO: { No: {}, Yes: { readonly: true } } }, null, host, { takes: ['readonly'], inner: ['readonly'] }).w.RO;
