@@ -134,7 +134,7 @@ tool("get_contract", {
 
 tool("validate", {
   description: "Check generated code against this design system: every raw colour (and the token that holds it, if one does), every token name the library does not have, every raw HTML element the library has a component for (<button> where it has Button), every library component defined in the code instead of imported (a copy), with `from` given every library component imported from elsewhere, and, with a component named, every prop value its contract does not have; `props` says which contract that was, or why none was read. Run it on what you wrote before handing it over.",
-  inputSchema: { code: z.string().describe("The markup, styles or component code to check"), component: z.string().optional().describe("The component the code renders, to hold its props to its contract"), from: z.array(z.string()).optional().describe("Where the system's components are imported from, as prefixes, e.g. ['@/design-system/']") },
+  inputSchema: { code: z.string().describe("The markup, styles or component code to check"), component: z.string().optional().describe("The component the code renders, to hold its props to its contract: slug, title or set name, or a set's `folder:<name>`"), from: z.array(z.string()).optional().describe("Where the system's components are imported from, as prefixes, e.g. ['@/design-system/']") },
 }, async ({ code, component, from }) => {
   const { validate, contractFor } = await import("./validate.mjs");
   const { page, why } = component ? await findPage(component) : { why: "no component named" };

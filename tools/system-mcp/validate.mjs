@@ -95,7 +95,7 @@ export function contractFor(page, name) {
   // (its exact name first: ".Button" and "Button" are two sets of the same words)
   const named = (t) => [(x) => String(x), (x) => String(x).toLowerCase(), words].map((as) => page.components.filter((c) => as(c.name) === as(t))).find((hits) => hits.length) || [];
   // (part of a set's name, as pageNamed takes it, where the page's own title does not hold it)
-  const holds = (t) => String(t).toLowerCase().includes(String(name).trim().toLowerCase()), part = holds(page.title) || page.slug === name ? [] : page.components.filter((c) => holds(c.name));
+  const low = (t) => String(t).trim().toLowerCase(), holds = (t) => low(t).includes(low(name)), part = holds(page.title) || low(page.slug) === low(name) ? [] : page.components.filter((c) => holds(c.name));
   const folder = folderIn(name), hits = (folder ? [page.components.filter((c) => c.folder === folder)] : [named(name), part, named(page.title)]).find((h) => h.length) || page.components;
   if (hits.length > 1) return { contract: null, why: `"${name}" names ${hits.map((c) => `${c.name} (folder:${c.folder})`).join(' and ')}: ask for one by the name in brackets` };
   const [set] = hits;
