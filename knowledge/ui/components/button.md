@@ -6,9 +6,10 @@ A button does something here: submits, saves, opens a dialog, toggles, deletes. 
 {
   "kind": "button",
   "parts": [
-    {"part": "button", "element": "button", "role": "button", "name": ["content", "aria-labelledby", "aria-label"], "aria": ["aria-describedby", "aria-disabled", "aria-pressed", "aria-haspopup=menu", "aria-expanded"], "pseudo": [":hover", ":active", ":focus-visible", ":disabled"], "keys": ["Enter", "Space"], "focus": ["self"]}
+    {"part": "button", "element": "button", "role": "button", "name": ["content", "aria-labelledby", "aria-label"], "aria": ["aria-describedby", "aria-disabled", "aria-pressed", "aria-haspopup=menu", "aria-expanded"], "pseudo": [":hover", ":active", ":focus-visible", ":disabled"], "keys": ["Enter", "Space"], "focus": ["self"],
+     "or": [{"when": "href", "element": "a[href]", "role": "link", "aria": ["aria-describedby", "aria-disabled"], "pseudo": [":any-link", ":hover", ":active", ":focus-visible"], "keys": ["Enter"]}]}
   ],
-  "sources": ["https://www.w3.org/WAI/ARIA/apg/patterns/button/", "https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/", "https://www.w3.org/TR/html-aam-1.0/"]
+  "sources": ["https://www.w3.org/WAI/ARIA/apg/patterns/button/", "https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/", "https://www.w3.org/WAI/ARIA/apg/patterns/link/", "https://www.w3.org/TR/html-aam-1.0/", "https://html.spec.whatwg.org/multipage/text-level-semantics.html#the-a-element"]
 }
 ```
 
@@ -391,6 +392,31 @@ The menu button and its menu are built as [menu: *Opening, focus and keys*](menu
 - *Judgement*: would a header button serve as well?
 
 **Sources.** Only Material documents the FAB among the sources read; its absence from the others is the evidence for "rarely".
+
+## Buttons that go somewhere
+
+Whether a control navigates or acts is [actions: *Buttons or links*](../patterns/actions.md#buttons-or-links); the element table is [HTML semantics: *Links and buttons*](../../code/html-semantics.md#links-and-buttons). This section says what the button component does when an instance has a destination.
+
+**Use when / don't use**
+- [strong] A button, an icon button among them, whose instance has a destination renders an `a href` in the button's look, never a `button` with a click handler that changes the address: Carbon's `Button` renders an `a` when given `href` ([Carbon ButtonBase source](https://raw.githubusercontent.com/carbon-design-system/carbon/main/packages/react/src/components/Button/ButtonBase.tsx)), Material Web's buttons and icon button render an `a` when `href` is set ([Material Web button source](https://raw.githubusercontent.com/material-components/material-web/main/button/internal/button.ts), [Material Web icon button source](https://raw.githubusercontent.com/material-components/material-web/main/iconbutton/internal/icon-button.ts)), Polaris renders a link from `url` ([Polaris UnstyledButton source](https://raw.githubusercontent.com/Shopify/polaris/main/polaris-react/src/components/UnstyledButton/UnstyledButton.tsx)), and Primer and Atlassian ship link buttons that render an `a` ([Primer LinkButton source](https://raw.githubusercontent.com/primer/react/main/packages/react/src/Button/LinkButton.tsx), [Atlassian link button](https://atlassian.design/components/button/link-button/examples), [Atlassian link icon button](https://atlassian.design/components/button/link-icon-button/usage)).
+
+**How**
+- [contested] **One component with a destination prop, or a link button apart.** Carbon (`href`), Material Web (`href`) and Polaris (`url`) switch the element inside the one `Button`; Primer (`LinkButton`) and Atlassian (`LinkButton`, `LinkIconButton`) ship a component of its own, and React Aria keeps `Link` apart from `Button`, whose `elementType="a"` stays `role="button"` and drops the `href` ([React Aria useButton source](https://raw.githubusercontent.com/adobe/react-spectrum/main/packages/react-aria/src/button/useButton.ts)). Either way the look is the button's and the element is the link (sources above).
+- [contested] **A disabled button that goes somewhere.** Atlassian drops the `href` and adds `aria-disabled="true"` and `role="link"` ([Atlassian link button](https://atlassian.design/components/button/link-button/examples)); Polaris renders an `a` with no `href` (Polaris UnstyledButton source); Carbon renders a disabled `button` instead (Carbon ButtonBase source); Material Web keeps the `href`, sets `aria-disabled` and `tabindex="-1"`, and cancels the click (Material Web button source). code-standard rule 62 takes Atlassian's shape.
+
+**Accessibility**
+- [required] The role says what activation does, so the instance is announced as a link and takes Enter only, as a native link does; Space, which a button takes, scrolls the page (WCAG 4.1.2 and 2.1.1; [APG link](https://www.w3.org/WAI/ARIA/apg/patterns/link/)).
+
+**Build**
+- [required] The same wrapper holds an `a href` in place of the `button`, carrying the variant, so one stylesheet serves both (code-standard rules 8 and 9): `<ds-button appearance="primary"><a href="/start">Start now</a></ds-button>`, as [actions: *Buttons or links*](../patterns/actions.md#buttons-or-links) builds it. The selectors already read `> :is(button, a)` (*Button hierarchy*).
+- [required] A disabled one drops its `href`, takes `role="link"` and says `aria-disabled="true"` (code-standard rule 62); `type`, `aria-pressed`, `aria-haspopup` and `aria-expanded` belong to a `button` and are not carried onto the `a`.
+- [required] Modified clicks and middle-click stay the browser's (code-standard rule 21).
+
+**Check**
+- *Script* could: flag a `button` whose handler sets `location` or calls a router's navigate, and an `a` in the button's wrapper carrying `type` or `aria-pressed`.
+- *Judgement*: does each instance drawn as a button change the address? Then it is this section's link.
+
+**Sources.** Carbon, Material Web, Polaris, Primer and React Aria source and Atlassian's docs, as linked, read 2026-12-24. Systems split on one component or two and on the disabled link; both items are contested and name each side.
 
 ## In Figma
 
