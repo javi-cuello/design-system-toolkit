@@ -74,8 +74,9 @@ export const stacked = (combos) => combos.map((v, i) => [v, i]).sort((a, b) => O
 export function drawLayers(contract, layers, combo) {
   // one copy, every layer applied to it in turn
   // a copy of each part, its field values shared with the contract, a layer's as the base's: applyTo replaces a field
-  // whole, never writes inside one, so only the parts need copying (a whole-anatomy clone was a read's largest cost, and
-  // a clone of each layer's values a quarter of a large library's sheets)
+  // whole, so only the parts need copying (a whole-anatomy clone was a read's largest cost, a clone of each layer's
+  // values a quarter of a large library's sheets). A reader that writes inside a value writes in the contract itself:
+  // from-code-figma.mjs means to, on the layouts it marks
   const out = Object.fromEntries(Object.entries((contract && contract.anatomy) || {}).map(([id, e]) => [id, { ...e }]));
   for (const v of layers) prune(applyTo(out, v));
   for (const c of stacked(Array.isArray(combo) ? combo : combo ? [combo] : [])) prune(applyTo(out, c));

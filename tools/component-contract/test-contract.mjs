@@ -120,6 +120,13 @@ ok('a left icon moves the label along: order is part of the anatomy',
 // covers derive: variant state-hover fill-solid var-color
 ok('every stored variant rebuilds from the contract', selfCheck(spec, c).length === 0
   && JSON.stringify(expand(c, { size: 'small', state: 'hover' }).content.background) === '"Bg/hover"');
+// what a layer adds and sets is the contract's own, as its base's fields are: one combination's drawing changes neither it nor another's
+{
+  const frozen = (x) => { if (x && typeof x === 'object') { Object.values(x).forEach(frozen); Object.freeze(x); } return x; };
+  const v = { props: { s: { default: 'a' } }, anatomy: { root: { kind: 'container', layout: { gap: 1 } } }, variants: [{ when: { s: 'b' }, add: { x: { kind: 'text', parent: 'root', layout: { gap: 2 } } }, set: { 'root.layout': { gap: 3 } } }, { when: { s: 'c' }, add: { x: { kind: 'text', parent: 'root' } }, set: { 'x.content': 'c' } }] };
+  const was = JSON.stringify(v), drawn = (s) => JSON.stringify(expand(frozen(v), { s })), b = drawn('b');
+  ok('a layer is drawn from the contract without writing in it, and one drawing leaves the next as it was', drawn('c') !== b && drawn('b') === b && JSON.stringify(v) === was && /"gap":3/.test(b) && /"gap":2/.test(b));
+}
 
 const blind = JSON.parse(JSON.stringify(c));
 blind.variants.find((v) => !v.combination && v.when.size === 'small').set['content/label.typography'] = 'Label/md';
