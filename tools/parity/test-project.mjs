@@ -107,6 +107,13 @@ ok('a project whose every page is a route may name the app host, and then owes t
     const held = (await loadProject(repo)).targets[0].variants.get('Size=md').pseudo;
     writeFileSync(file, JSON.stringify({ badge: { root: 'ds-badge', axes: { Size: { md: { pseudo: 'Fokus', on: 'a' } } } } }));
     const unsaid = (await loadProject(repo)).targets[0].variants.get('Size=md').pseudo;
+    // (2026-12-24, a review: focus a pointer gives was forced with the ring keyboard focus brings)
+    const spec = join(repo, 'design/components/badge/figma.json'), drawn = fs.readFileSync(spec, 'utf8');
+    writeFileSync(spec, JSON.stringify({ ...JSON.parse(drawn), variants: [{ name: 'Size=md' }, { name: 'Size=lg' }] }));
+    const plainOf = async (Size) => { writeFileSync(file, JSON.stringify({ badge: { root: 'ds-badge', axes: { Size } } })); return [...(await loadProject(repo)).targets[0].variants.values()].map((r) => `${r.pseudo || 'rest'}:${!!r.plain}`).sort().join(); };
+    const apart = await plainOf({ md: { pseudo: 'focus', on: 'a' }, lg: { pseudo: 'Focus', on: 'a' } }), alone = await plainOf({ md: { pseudo: 'focus', on: 'a' }, lg: {} });
+    writeFileSync(spec, drawn);
+    ok('pointer focus is held by itself where the mapping draws keyboard focus apart, and only there', apart === 'focus-visible:false,focus:true' && alone === 'focus:false,rest:false', [apart, alone]);
     writeFileSync(file, was);
     ok('a state a mapping writes in the design\'s word is held as the settings\' pseudo-class, and one they do not name stays as written', held === 'focus-visible' && unsaid === 'Fokus');
   }

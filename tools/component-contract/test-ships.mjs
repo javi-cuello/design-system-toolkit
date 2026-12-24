@@ -8,7 +8,7 @@ import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { PARTS, bareOf, count, judged, libraryOf, logicalOf, readAtOnce, setBy, themesOf, tokensCssOf, typesOf, unboundOf } from './ships.mjs';
+import { PARTS, bareOf, count, judged, libraryOf, logicalOf, readAtOnce, setBy, shownOf, themesOf, tokensCssOf, typesOf, unboundOf } from './ships.mjs';
 import { contentFrom, htmlContent } from './html-content.mjs';
 import { prune } from './read-cache.mjs';
 import * as markup from './to-markup.mjs';
@@ -38,6 +38,11 @@ for (const part of ['audits', 'published']) {
   const own = { markup, code, layers, official, projects: createRequire(import.meta.url)('../snapshot/projects.cjs') }, asked = [], stored = await libraryOf(OWN, own);
   const folded = await libraryOf(OWN, { ...own, fold: { foldedLibrary: (l) => { asked.push(Object.keys(l).length); return Object.fromEntries(Object.entries(l).map(([k, c]) => [k, { ...c, seenFolded: true }])); } } });
   ok('a library the tree keeps is judged folded, as a project\'s is, where the tree judged folds', asked.join() === String(Object.keys(stored.library).length) && Object.values(folded.library).filter((c) => c.seenFolded).length === asked[0], asked);
+}
+{ // (2026-12-24, a review: a state was forced by a list of three words, never by the library's settings)
+  const own = { markup, code, layers }, c = { component: 'B', folder: 'b', props: { state: { type: 'enum', role: 'interaction', values: ['rest', 'focused', 'keyboard', 'lifted'], default: 'rest', pointer: ['focused', 'keyboard', 'lifted'] } }, anatomy: { root: { kind: 'container' } }, variants: ['focused', 'keyboard', 'lifted'].map((state) => ({ when: { state }, set: {} })) };
+  const settings = { ...code.HOUSE, pseudoClasses: { Focused: ':focus', Keyboard: ':focus-visible' } }, shown = shownOf(c, { library: { B: c }, settingsOf: () => settings }, own);
+  same('a state is forced as the pseudo-class the library\'s settings give it, pointer focus by itself where keyboard focus is drawn apart, and one they do not name is not read', shown.map((s) => [s.pointer, !!s.plain, !!s.why]), [[null, false, false], ['focus', true, false], ['focus-visible', false, false], [null, false, true]]);
 }
 { // the keys of a kind are not written yet: what waits for them is said beside the number, and what is read as bad is in it
   const own = { markup, code, layers, official, projects: createRequire(import.meta.url)('../snapshot/projects.cjs') }, L = await libraryOf(OWN, own), said = [], roles = { button: ['button'] };

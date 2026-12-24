@@ -25,6 +25,7 @@ import { launch, pool, forceState, findChrome } from '../shared/cdp.mjs';
 import { variantValues } from '../shared/names.js';
 import { serve } from './serve.mjs';
 import { layerAt } from './layers.mjs';
+import { heldOn } from './states.mjs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
@@ -283,7 +284,7 @@ export function readShares(jobs, key, { tabs, least }) {
 
 /* A page driven into the state its mapping names, focus included; `live` where its host is (an app's route), holding
    what `docs` measures still (measuredOf). */
-export async function drivePage(tab, t, { pseudo, on, live = false, docs = null } = {}) {
+export async function drivePage(tab, t, { pseudo, plain = false, on, live = false, docs = null } = {}) {
   const m = t.mapping;
   // scrolled to a layer: the page scrolls that layer's element, or the box that holds it;
   // a mapping may name the box itself (`scroller`), which is how a page whose content
@@ -293,7 +294,7 @@ export async function drivePage(tab, t, { pseudo, on, live = false, docs = null 
   const held = [];
   if (pseudo) {
     if (!on) throw new Error(`the :${pseudo} state needs the element that takes it — the mapping declares no \`state\` selector`);
-    held.push({ selector: on, pseudo });
+    held.push(heldOn(on, { pseudo, plain }));
   }
   if (m.page && m.page.focus) held.push({ selector: m.page.focus, pseudo: 'focus-visible' });
   if (held.length) await forceState(tab, held);

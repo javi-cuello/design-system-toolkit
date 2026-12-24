@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { inputsHash, scratch, lockfiles, measuredOf, session, servedFrom, foreignApp, sharedPages, readShares, windowFor } from './session.mjs';
+import { inputsHash, scratch, lockfiles, measuredOf, session, servedFrom, foreignApp, sharedPages, readShares, windowFor, drivePage } from './session.mjs';
 import { spawn } from 'node:child_process';
 
 const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'parity-inputs-'));
@@ -274,4 +274,19 @@ console.log('readShares: ok');
   execFileSync('git', ['-C', r, 'worktree', 'remove', '--force', w]);
   fs.rmSync(r, { recursive: true, force: true });
   console.log('buildStories: staged in the git folder: ok');
+}
+// (2026-12-24, a review: a page driven into a pointer's focus was given keyboard focus with it, so a component that draws
+// the two apart was measured with the ring its design holds back) what each target forces, read from the calls the tab takes
+{
+  const forced = async (state) => {
+    const sent = [], list = (id) => ({ result: id === 'pair' ? [{ name: '0', value: { objectId: 'hit' } }, { name: '1', value: { objectId: 'above' } }] : id === 'hit' ? [{ name: '0', value: { objectId: 'el' } }] : [] });
+    const tab = { send: async (method, p) => {
+      if (method === 'CSS.forcePseudoState' && p.forcedPseudoClasses.length) sent.push(p.forcedPseudoClasses.join('+'));
+      return method === 'Runtime.evaluate' ? { result: { objectId: 'pair' } } : method === 'Runtime.getProperties' ? list(p.objectId) : method === 'DOM.requestNode' ? { nodeId: 1 } : method === 'DOM.describeNode' ? { node: { backendNodeId: 1 } } : {};
+    } };
+    await drivePage(tab, { mapping: {} }, { ...state, on: 'button' });
+    return sent.join();
+  };
+  assert.deepEqual([await forced({ pseudo: 'focus', plain: true }), await forced({ pseudo: 'focus' }), await forced({ pseudo: 'hover' })], ['focus', 'focus+focus-visible', 'hover'], 'drivePage: a pointer\'s focus is forced by itself');
+  console.log('drivePage: a pointer\'s focus is forced by itself: ok');
 }

@@ -46,6 +46,8 @@ import { cssWide } from '../shared/web-names.mjs';
 import { lockfiles } from './session.mjs';
 import { pseudoClasses, pseudoName, settingsOfContract } from '../component-contract/to-code.mjs';
 import { chainsOf } from '../component-contract/part-chains.mjs';
+import { plainFocus } from '../component-contract/fold-states.mjs';
+import { heldOn } from './states.mjs';
 import { ReadStopped } from './hosts.mjs';
 
 import { realpathSync } from 'node:fs';
@@ -375,7 +377,9 @@ export function argsFor(when, map) {
     }
     // `code` names the prop for the property check without setting it
   }
-  return { args, pseudo: narrow && pseudo === narrow.from ? narrow.to : pseudo };
+  if (narrow && pseudo === narrow.from) pseudo = narrow.to;
+  const plain = plainFocus(pseudo, Object.values(map.props || {}).flatMap((m) => Object.values((m && m.pseudo) || {})));
+  return { args, pseudo, ...(plain && { plain }) };
 }
 
 /* Where a difference shows, in a reader's words: every combination checked,
@@ -1705,11 +1709,11 @@ async function main() {
         continue;
       }
       const show1 = async (when) => {
-        const { args, pseudo } = argsFor(when, m);
+        const { args, pseudo, plain } = argsFor(when, m);
         await show(m.story, args, m);
         const first = Object.values(m.elements)[0].selector;
         await waitFor(tab, `!!document.querySelector(${JSON.stringify(first)})`, { timeout: 15000 });
-        if (pseudo) await forceState(tab, [{ selector: m.elements[m.pseudoOn || Object.keys(m.elements)[0]].selector, pseudo }]);
+        if (pseudo) await forceState(tab, [heldOn(m.elements[m.pseudoOn || Object.keys(m.elements)[0]].selector, { pseudo, plain })]);
         // measured once its transitions have run (a framework's may take 150ms), and a colour read halfway is neither
         await (await import('./hosts.mjs')).settled(tab, `${m.story}${pseudo ? ` at ${pseudo}` : ''}`);
       };

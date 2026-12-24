@@ -468,19 +468,21 @@ export const BROWSER_RING = 'the design draws no focus ring here: the browser\'s
    (keepsRing) and draws none at the combination read (`when`: ringlessFocus), and no rule of the page's gives the outline its style, colour, width or offset (`rules`: outlineRules'). A
    rule nobody can name (an inline style) is the page's. With no design the code is all there is, and its ring is read as drawn. Tested by test-from-code.mjs. */
 export const browserRing = (o, design, id, settings, rules, when) => !!(o && o.auto && !o.after && design) && rules.every((r) => r && r.ua) && !keepsRing(design, id, settings) && ringlessFocus(design, when, settings);
-/* Whether the design draws a focus at `when` and no ring of any shape there: against the same props at rest it shows no
-   part more, no part another stroke or shadow, and no placed part other props (what those draw is its own component's to say),
-   and something else says the focus (a tint). A focus drawn as
-   rest is, or with a part, a stroke or a shadow more, answers no: there the browser's outline is read as drawn, a row,
-   never set aside as the design's own choice. Tested by test-from-code.mjs. */
+/* Whether the design draws a focus at `when` and no ring of any shape there: against the same props at rest, all that
+   differs is the paint of parts in the flow, a tint. Whatever else differs (a part more, a stroke, a shadow, an opacity,
+   a place, a size, another component placed) may draw a ring, and so may the paint of a part placed out of the flow: each
+   answers no, as a focus drawn as rest is does. There the browser's outline is read as drawn, a row, never set aside as
+   the design's own choice. Limit: a ring drawn as the box's own background reads as a tint. Tested by test-from-code.mjs. */
+const TINT = new Set(['background', 'fillStyle', 'color']);
 export function ringlessFocus(design, when, settings = undefined) {
   const ps = pseudoClasses(settings), focus = (v) => ps[v] === ':focus' || ps[v] === ':focus-visible';
   const w = { ...variantDefaults(design), ...when }, [k, p] = Object.entries(design.props || {}).find(([q, x]) => x && x.role === 'interaction' && focus(w[q])) || [];
   if (!k || focus(p.default)) return false;
   const at = expand(design, w), rest = expand(design, { ...w, [k]: p.default });
-  const shown = (x) => !!x && x.visible !== false;
-  return !Object.keys(at).some((i) => shown(at[i]) && (!shown(rest[i]) || !isDeepStrictEqual(at[i].visible, rest[i].visible)))
-    && !Object.keys(at).some((i) => shown(at[i]) && ['border', 'shadow', 'with'].some((f) => !isDeepStrictEqual(at[i][f], (rest[i] || {})[f]))) && !isDeepStrictEqual(at, rest);
+  const parts = [...new Set([...Object.keys(at), ...Object.keys(rest)])].filter((i) => !isDeepStrictEqual(at[i], rest[i]));
+  const placed = (i) => !!i && !!at[i] && (at[i].position === 'absolute' || placed(at[i].parent));
+  const tinted = (a, b) => !!a && !!b && [...new Set([...Object.keys(a), ...Object.keys(b)])].every((f) => TINT.has(f) || isDeepStrictEqual(a[f], b[f]));
+  return parts.length > 0 && parts.every((i) => !placed(i) && tinted(at[i], rest[i]));
 }
 /* Whose rule gives the outline of the element at `selector` each of its fields, for browserRing: authoredRule's answer; and
    the browser's (`ua`) where no rule at all writes the field, as Chrome's sheet leaves a button's outline-offset unsaid; null where no element is there to ask.

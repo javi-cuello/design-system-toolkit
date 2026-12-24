@@ -42,6 +42,7 @@ import { pathToFileURL } from 'node:url';
 import { layerAt } from './layers.mjs';
 import { schemesOf } from './hosts.mjs';
 import { isPseudo, pseudoOf } from './states.mjs';
+import { plainFocus } from '../component-contract/fold-states.mjs';
 import { OWNERS } from './waivers.mjs';
 /* What a project's facts lack is said to its user, never thrown as a stack: an error made here carries `usage`, and each
    command that loads a project prints its message and exits 2 (from-code, run, gates, pages). */
@@ -324,11 +325,14 @@ export function scopeTargets(all, words) {
 const schemesOfLabel = (label) => schemesOf((require('../snapshot/projects.cjs').tokenSettings(label) || {}).modes);
 
 /* A state a mapping writes in the design's own word is the pseudo-class the library's settings give it (states.mjs), read
-   only where a mapping writes one; a word they do not name stays as written, which the run says (adapt.mjs). */
+   only where a mapping writes one; a word they do not name stays as written, which the run says (adapt.mjs). Focus of a
+   component that draws keyboard focus apart is said `plain` (states.mjs heldOn). */
 function heldAs(variants, folder, component, settingsOf) {
   for (const r of variants.values()) {
     if (r.pseudo && !isPseudo(r.pseudo)) r.pseudo = pseudoOf(r.pseudo, settingsOf()(folder));
   }
+  const all = [...variants.values()].map((r) => r.pseudo).filter(Boolean);
+  for (const r of variants.values()) if (plainFocus(r.pseudo, all)) r.plain = true;
   return variants;
 }
 

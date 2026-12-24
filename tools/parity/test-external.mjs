@@ -105,6 +105,11 @@ ok('a combination becomes the story\'s args and the pointer state to force',
   JSON.stringify(argsFor({ size: 's', disabled: true, state: 'hover', icon: false }, map)) === JSON.stringify({ args: { children: 'Go', size: 's', disabled: true }, pseudo: 'hover' })
   && argsFor({ role: 'tertiary' }, { props: { role: { arg: 'variant', values: { tertiary: 'text' } } } }).args.variant === 'text');
 
+// (2026-12-24, a review: focus a pointer gives was forced with the ring keyboard focus brings)
+const twoFoci = { props: { state: { pseudo: { focus: ':focus', focusVisible: ':focus-visible' } } } }, heldFocus = (map, state) => { const { pseudo, plain } = argsFor({ state }, map); return [pseudo.replace(/^:/, ''), !!plain].join(); };
+ok('pointer focus of a map that draws keyboard focus apart is forced by itself, and no other state',
+  heldFocus(twoFoci, 'focus') === 'focus,true' && heldFocus(twoFoci, 'focusVisible') === 'focus-visible,false' && heldFocus({ props: { state: { pseudo: { focus: ':focus' } } } }, 'focus') === 'focus,false');
+
 const W = (feedback, state) => ({ feedback, state, icon: false });
 const rows = [W('neutral', 'rest'), W('neutral', 'hover'), W('danger', 'rest'), W('danger', 'hover')].flatMap((when) => [
   { verdict: 'differs', element: 'root', field: 'border-width', when, want: 1, got: 0 },

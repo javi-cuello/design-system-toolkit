@@ -52,6 +52,7 @@ import { parse, blankComments } from '../css-lint/lint.mjs';
 import { htmlContent, contentFaultsSource } from './html-content.mjs';
 import { serveSite } from './served.mjs';
 import { cacheDir } from './read-cache.mjs';
+import { plainFocus } from './fold-states.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), OWN = path.join(HERE, '..', '..');
 const req = createRequire(import.meta.url);
@@ -136,9 +137,11 @@ const statedIn = (x) => {
 export const bareOf = (L) => new Set(each(L).flatMap((c) => statedIn(c).filter(([k, v]) => (k === 'opacity' || k === 'weight') && typeof v === 'string').map(([, v]) => v)));
 
 /* ── the browser's one reading ── */
-/* Every combination a page can show, each with the arguments its render function takes and the pointer state forced. */
+/* Every combination a page can show, each with the arguments its render function takes and the pointer state forced: the
+   pseudo-class the library's settings give it (`pointer`), and whether it is focus a pointer gives (`plain`, fold-states.mjs plainFocus). */
 export function shownOf(c, L, G) {
   const byKey = new Map(G.markup.propsOf(c, L.library).map((x) => [x.key, x])), dflt = G.layers.variantDefaults(c), entry = G.code.entryOf(c), off = G.code.disabledKey(c, L.settingsOf(c.folder)), out = [];
+  const ps = G.code.pseudoClasses(L.settingsOf(c.folder)), drawn = (k) => c.props[k].pointer.map((v) => ps[v]).filter(Boolean);
   for (const m of G.code.combinations(c)) {
     const full = { ...dflt, ...m }, pointer = Object.entries(full).find(([k, v]) => ((c.props[k] || {}).pointer || []).includes(v)), args = {};
     let why = null;
@@ -146,11 +149,12 @@ export function shownOf(c, L, G) {
       const x = byKey.get(k);
       if (entry && k === entry.flag) { if (v === entry.on) args.value = 'Value'; } else if (x) args[x.name] = v; else if (!(pointer && k === pointer[0]) && v !== (c.props[k] || {}).default) why = `its code takes no ${k}`;
     }
+    if (pointer && !ps[pointer[1]]) why = `no pseudo-class of the library's settings draws its ${pointer.join(' ')}`;
     if (pointer) { const x = byKey.get(pointer[0]); if (x) args[x.name] = c.props[pointer[0]].default; }
     const name = Object.entries(full).map(([k, v]) => `${k}=${v}`).join(', ') || 'at rest';
     // (a disabled control takes neither hover nor focus: a state no page shows)
     if (pointer && full[off] === true) continue;
-    out.push({ name, args, why, pointer: pointer ? { hover: 'hover', focus: 'focus-visible', press: 'active' }[pointer[1]] || null : null });
+    out.push({ name, args, why, pointer: (pointer && ps[pointer[1]]?.replace(/^:/, '')) || null, ...(pointer && plainFocus(ps[pointer[1]], drawn(pointer[0])) && { plain: true }) });
   }
   return out;
 }
@@ -209,7 +213,7 @@ async function readInBrowser(L, G, limit) {
         try {
           await theme(0);
           await tab.evaluate(`document.getElementById('stage').replaceChildren(window.R[${JSON.stringify(c.folder)}](${JSON.stringify(s.args)})); true`);
-          if (s.pointer) await forceState(tab, [{ selector: G.markup.partSelector(c, G.code.namer(c.folder, G.site.ELEMENT), 'root'), pseudo: s.pointer }]);
+          if (s.pointer) await forceState(tab, [{ selector: G.markup.partSelector(c, G.code.namer(c.folder, G.site.ELEMENT), 'root'), pseudo: s.pointer, ...(s.plain && { plain: true }) }]);
           const r = await tab.evaluate(`({ content: contentFaults('#stage', ELEMENTS), wide: document.documentElement.scrollWidth, turned: unmirrored('#stage') })`);
           const text = {};
           for (const i of own) {

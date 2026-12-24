@@ -19,6 +19,7 @@ import { withoutComments } from './faces.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { notBuilt } from '../shared/built.mjs';
 import { ok, passed, noFacts } from './fixtures/drawn-offline.mjs';
+import { face } from './fixtures/face.mjs';
 
 // every excuse the fixtures below meet, by its gap id: each must be met once (checked at the end)
 const HERE_W = path.dirname(new URL(import.meta.url).pathname);
@@ -246,6 +247,22 @@ ok('a component measured since the accept is held until accepted; one that came 
   const at = 'chip #Title#1:1=a, Title#1:2=false', got = [read([{ at, kind: 'twin-props', why: 'w' }]), read(null)];
   ok('two properties of one name a contract says as its gap are counted unsaid on the self and second legs, so neither leg is strictly the same',
     JSON.stringify(got) === JSON.stringify([[[at], [at]], [[], []]]) && !isStrict({ rows: [], assisted: {}, unsaid: [{ at, kind: 'twin-props' }] }), got);
+  fs.rmSync(home, { recursive: true, force: true });
+}
+// (2026-12-24: the count asked the stored contract, so a text the page drew at its served face's own line was counted as one
+// whose line height nothing states, and a component read whole was no longer strict)
+{
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-lined-')), comps = path.join(home, 'components'), sheet = path.join(home, 'faces.css');
+  const put = (at, x) => { fs.mkdirSync(path.dirname(at), { recursive: true }); fs.writeFileSync(at, x); };
+  const c = { contract: 1, component: 'Host', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 40, height: 20 }, label: { kind: 'text', parent: 'root', order: 0, content: 'AI', typography: 'literal 12/0 regular Synthetic Line' } } };
+  put(path.join(comps, 'host', 'contract.json'), JSON.stringify(c)); put(path.join(home, 'face.ttf'), face('Synthetic Line', { ascender: 1100 }));
+  put(sheet, "@font-face { font-family: 'Synthetic Line'; font-weight: 400; src: url('./face.ttf'); }");
+  for (const leg of ['self', 'self2']) put(path.join(home, 'round-trip', leg, 'from-code', 'host.json'), JSON.stringify({ ...c, asFigma: c }));
+  put(path.join(home, 'round-trip', 'taken.json'), JSON.stringify({ self: { host: { hash: hashOf(c) } }, second: { host: { hash: hashOf(c) } } }));
+  const lines = (stylesheets) => { const { self, second } = measure({ projectDir: home, paths: { components: comps, ...(stylesheets && { stylesheets }) } }, ['host']).legs;
+    return [self.host, second.host].map((x) => (x.unsaid || []).filter((u) => u.kind === 'line-height').length).join(); };
+  const got = [lines([sheet]), lines(null)];
+  ok('a text at Auto line height the page draws at its served face\'s own line is not counted unsaid on either leg, and one whose face is not served is', got.join('|') === '0,0|1,1', got);
   fs.rmSync(home, { recursive: true, force: true });
 }
 // the project's own icon drawn in place (to-markup's svg data-own-icon, from-code ownIconsRead's `ownIcons`) is one mark

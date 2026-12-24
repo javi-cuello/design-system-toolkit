@@ -9,7 +9,7 @@
 import { createRequire } from 'node:module';
 import { stacked, meets, expand, placedOf, bareProp } from './layers.mjs';
 
-const { contractSettings } = createRequire(import.meta.url)('../snapshot/projects.cjs');
+const { contractSettings, NARROWER } = createRequire(import.meta.url)('../snapshot/projects.cjs');
 
 /* A folded view's own record of its fold (`folded` below), kept through every copy of the contract and out of its JSON: what
    names the design's variants (to-markup-write.mjs toParity) or folds what places it still knows the boolean. */
@@ -108,4 +108,4 @@ function placing(c, foldOf) {
    apart: there `:focus` is forced by itself, never with the ring real keyboard focus brings (cdp.mjs forceState `plain`).
    Each is said with its colon or without, as a setting or a mapping writes it. */
 const bare = (p) => String(p || '').replace(/^:/, '');
-export const plainFocus = (pseudo, pseudos) => bare(pseudo) === 'focus' && pseudos.some((p) => bare(p) === 'focus-visible');
+export const plainFocus = (pseudo, pseudos) => pseudos.some((p) => NARROWER[`:${bare(p)}`] === `:${bare(pseudo)}`);

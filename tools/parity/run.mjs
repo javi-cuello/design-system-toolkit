@@ -36,7 +36,7 @@ import { diff, BAD } from './diff.mjs';
 import { measure } from './probe.mjs';
 import { pageOnlyLines } from './page-only.mjs';
 import { partNames } from './part-names.mjs';
-import { isFocus } from './states.mjs';
+import { isFocus, heldOn } from './states.mjs';
 import { asWaiver, staleAcross, looseBounds, appWaivers, recordExcused, translationsFor, translationRules, stale, exercises, a11yWaiver, a11yRuleOf } from './waivers.mjs';
 import { lessons, lessonsIndex, deviations, triage } from './lessons.mjs';
 import { forceState, releaseStates } from '../shared/cdp.mjs';
@@ -330,7 +330,7 @@ async function measureOne(tab, j, via, secondary, opened = false) {
       ? ROUTES.open(tab, { route: m.route, tier: j.tier, viewport: win, keepFocus, targets: measuredOf(j.t, j.docs) })
       : PAGE.open(tab, pageAsk(j)), name);
   } else await releaseStates(tab);   // the state the variant before held, let go: this one holds its own or none
-  await TIME.timed('drive', () => drivePage(tab, j.t, { pseudo: j.r.pseudo, on: j.on, live: via === 'app', docs: j.docs }), name);
+  await TIME.timed('drive', () => drivePage(tab, j.t, { pseudo: j.r.pseudo, plain: j.r.plain, on: j.on, live: via === 'app', docs: j.docs }), name);
   const { read, moved } = await TIME.timed('probe', () => measure(tab, { v: sectionOf(j, null) }, secondary && !planFor(j.docs).core ? BESIDE : PROBE), name);
   if (moved.length) throw new Error(`a measurement did not repeat within one render — ${moved.slice(0, 4).join('; ')}`);
   if (via === j.host) await TIME.timed('extras', () => extras(tab, j, null, via), name);
@@ -347,7 +347,7 @@ async function measureMany(tab, group, tier, win) {
   await TIME.timed('open', () => PAGE.open(tab, sections, { tier: tier.toLowerCase(), viewport: win })); // one page for many targets: not attributed
   const held = group.filter((j) => j.r.pseudo).map((j) => {
     if (!j.on) throw new Error(`${j.t.name} ${j.name}: the :${j.r.pseudo} state needs the element that takes it — the mapping declares no \`state\` selector`);
-    return { selector: j.on, pseudo: j.r.pseudo, within: PAGE.scope(j.key) };
+    return heldOn(j.on, j.r, PAGE.scope(j.key));
   });
   if (held.length) await TIME.timed('state', () => forceState(tab, held));
   const { read, moved } = await TIME.timed('probe', () => measure(tab, Object.fromEntries(group.map((j) => [j.key, sectionOf(j, PAGE.scope(j.key))])), PROBE));

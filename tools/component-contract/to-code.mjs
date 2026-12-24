@@ -1237,7 +1237,7 @@ export function condition(c, n, key, value, t = HOUSE, mains = null, library = {
     const others = (v) => [...new Set((p.values || []).filter((w) => HELD[w] && HELD[w] !== HELD[v] && (!PS[v] || PS[w] === PS[v])).map((w) => HELD[w]))].map((x) => `:not(${holds(x)})`).join('');
     // (keyboard focus is `:focus` too, https://www.w3.org/TR/selectors-4/#the-focus-visible-pseudo: a design that draws the
     // two apart has one state at a time, so the wider gives way where the narrower holds)
-    const raw = pseudoClasses(t), narrower = (v) => (raw[v] === ':focus' ? (p.values || []).filter((w) => raw[w] === ':focus-visible') : []);
+    const raw = pseudoClasses(t), narrower = (v) => (raw[v] ? (p.values || []).filter((w) => PROJECTS.NARROWER[raw[w]] === raw[v]) : []);
     const live = (v) => PS[v] + (HELD[v] ? holds(HELD[v]) : others(v)) + (notDrawn(v) ? `:not(${disabled})` : '') + narrower(v).map((w) => `:not(${live(w)})`).join('');
     if (PS[value]) return live(value);
     if (HELD[value] && !(value === p.default && named.includes(value))) return holds(HELD[value]) + (p.values || []).filter((v) => PS[v] && HELD[v] === HELD[value]).map((v) => `:not(${live(v)})`).join('');
@@ -4202,10 +4202,11 @@ if (isMain) (async () => {
   const hooks = edgeHooks(library, settingsOf, demandsOf);
   if (only.length && !draft) for (const f of [...folders]) { const x = Object.values(library).find((y) => y.folder === f); for (const row of x ? demandsOf(x) : []) if (!folders.includes(row[1]) && !gone.has(row[1]) && fs.existsSync(path.join(dir, row[1], 'contract.json'))) folders.push(row[1]); }
   // (a draft's own hooks are read once it is stored: said)
-  if (draft) { const set = [...new Set(edgeDemandsOf({ ...draft, folder: only[0] }, { ...library, [draft.component]: { ...draft, folder: only[0] } }, settingsOf).map((r) => r[1]))]; if (set.length) console.log(`to-code: the draft sets hooks that ${set.join(', ')} read once it is stored and their sheets written again`); }
+  const drafted = draft && foldedDraft(PROJECTS.recordSettings(draft, settingsOf(only[0])), library);
+  if (draft) { const own = { ...drafted, folder: only[0] }, set = [...new Set(edgeDemandsOf(own, { ...library, [draft.component]: own }, settingsOf).map((r) => r[1]))]; if (set.length) console.log(`to-code: the draft sets hooks that ${set.join(', ')} read once it is stored and their sheets written again`); }
   for (const f of folders) {
     // (a draft, read by no loader, under the settings of the folder the store would give it)
-    const c = draft ? foldedDraft(PROJECTS.recordSettings(draft, settingsOf(f)), library) : Object.values(library).find((x) => x.folder === f);
+    const c = drafted || Object.values(library).find((x) => x.folder === f);
     const own = draft ? PROJECTS.contractSettings(draft) : settingsOf(f), left = unfolded(c);
     if (left) console.error(`to-code: ${f}: ${left}`);
     const s = withIcons(ringSettings(own, { dir, folder: f, contract: c, naming: styles.naming, library, draft: !!draft, framework: config.framework, ...handMap({ ...c, folder: f }, own) }), { ...c, folder: f });
