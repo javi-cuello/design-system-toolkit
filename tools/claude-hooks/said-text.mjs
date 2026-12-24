@@ -9,12 +9,11 @@ import { fileURLToPath } from 'node:url';
 import { code, spaces } from '../toolkit-check/strip.mjs';
 
 const SHORT = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'loose-ends.json'), 'utf8')).shortcut;
-const re = (s, f = '') => new RegExp(s, f);
 export const anySpace = (s) => s.replace(/ /g, '\\s+');
 export const JS_FAMILY = /\.(m?js|cjs|ts|tsx|jsx|css|scss|astro|vue|svelte)$/;
-const DENIED = re(anySpace(`(?<![\\w-])${SHORT.denied}(?![\\w-])`), 'i'), SETTLED = re(anySpace(`\\b(?:${SHORT.settled})\\b`), 'i');
+const DENIED = new RegExp(anySpace(`(?<![\\w-])${SHORT.denied}(?![\\w-])`), 'i'), SETTLED = new RegExp(anySpace(`\\b(?:${SHORT.settled})\\b`), 'i');
 export const plain = (s) => s.replace(/[\s*/#]+/g, ' ').trim();
-export const COMMENTS = Object.entries(SHORT.comments).filter(([k]) => k !== '_').map(([ending, stands]) => ({ ending: re(ending), stands: re(stands, 'gm') }));
+export const COMMENTS = Object.entries(SHORT.comments).filter(([k]) => k !== '_').map(([ending, stands]) => ({ ending: new RegExp(ending), stands: new RegExp(stands, 'gm') }));
 export const MARK = /^\s*(?:\/\/|\/?\*+(?!\/)|#+)/gm;
 /* Where one sentence ends and the next begins: a full stop, a blank line, a list item, a trailer's or a label's line. */
 export const BREAK = /[.!?][)\]"'*_`]*\s+(?=[^a-z\s])|\n\s*\n|\n\s*(?:[-*+]|\d+[.)])\s|\n(?=[A-Z][\w-]*:\s)/g;
