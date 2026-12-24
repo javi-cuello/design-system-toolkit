@@ -113,7 +113,10 @@ test('a red says which checks failed and whose session it was; the checks that t
     assert.deepEqual([red.failed, red.session], [['H3', 'readmes'], 's-1']);
     assert.equal(record(r.dir, { branch: 'b', sha, session: 's-2' }, 'red', file).session, 's-2', 'the session that queued it, whichever land decided it');
     assert.equal(record(r.dir, { branch: 'b', sha, session: null }, 'red', file).session, null, 'one queued by no session is not given to the one deciding');
-    const { summaryNames } = await import('./land.mjs');
+    const { summaryNames, titleOf } = await import('./land.mjs');
+    // a suite stopped before it printed its name takes the one bin/check prints (s_suite)
+    assert.deepEqual(['skills/a/tests/test-a.mjs', 'bin/test-b.mjs', 'tools/shared/test-c.mjs'].map((s) => titleOf(`s_suite\t${s}`, 'stopped at its time')), ['a/test-a.mjs', 'test-b.mjs', 'shared/test-c.mjs']);
+    assert.equal(titleOf('s_suite\ttools/shared/test-c.mjs', '  shared/test-c.mjs --live   FAIL\n'), 'shared/test-c.mjs --live');
     assert.deepEqual(summaryNames('  - quoted\n== 1 FAILED\n  - old\n\n== 2 FAILED, 3 green\n  - shared/test-x.mjs\n  - plain words\nend'), ['shared/test-x.mjs', 'plain words'], 'the last summary, in its own words');
     assert.deepEqual(summaryNames('== 1 FAILED (detail above each):\n  - readmes\n  -    at run (x.mjs:1)\n   and 1 skipped (could not run here):\n  - parity\n'), ['readmes'], 'neither a skipped one nor a killed step\'s output');
     assert.ok(!('failed' in record(r.dir, { branch: 'b', sha }, 'landed', file)), 'a land names none');

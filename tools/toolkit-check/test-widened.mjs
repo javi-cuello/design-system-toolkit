@@ -29,7 +29,10 @@ test('a named number is read alone, in a run and as a line of numbers; a unit, a
   assert.deepEqual(numbersOf('export const A = 3, B = 4 * 1_000;'), [['A', '3'], ['B', '4*1000']]);
   assert.deepEqual(numbersOf("const LIMITS = { words: 800, 'a-b': 2 };"), [['LIMITS', "{words:800,'a-b':2}"]]);
   assert.deepEqual(numbersOf('const RUN = [1, 0.5];'), [['RUN', '[1,0.5]']]);
-  for (const l of ['const DAY = 24 * 3600;', 'const SCHEMA_VERSION = 2;', "const NAME = 'x3';", "const TAGS = { 0: 'cmap' };"]) assert.deepEqual(numbersOf(l), [], l);
+  // worked out from another one: either order, any way a number is written, in a run
+  for (const v of ['W - 4e4', '40000 - W', '24*HOUR', '(W - 5) / 2', 'W - KEPT']) assert.deepEqual(numbersOf(`const A = ${v};`), [['A', v.replace(/ /g, '')]], v);
+  assert.deepEqual(numbersOf('const HOUR = 36e5, OLD = 24 * HOUR;'), [['OLD', '24*HOUR']]);
+  for (const l of ['const A = OTHER;', 'const DAY = 24 * 3600;', 'const SCHEMA_VERSION = 2;', "const NAME = 'x3';", "const TAGS = { 0: 'cmap' };"]) assert.deepEqual(numbersOf(l), [], l);
   assert.deepEqual(boundsOf('// one\n// two\nconst A = 1;\nconst B = 2; // three\nfoo();\nconst C = 3;').map((b) => b.said.split('\n').filter(Boolean).length), [2, 3, 0]);
 });
 test('a number never changed is sound, and one changed with no date, or an old one, is not', () => {

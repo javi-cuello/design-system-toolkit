@@ -452,7 +452,7 @@ async function step(main, me, state) {
   if (!recorded) failed = [];
   if (code !== 0) {
     if (load) say(`this red was measured on a swamped machine (${load}): read its failures as load before blaming a branch`);
-    if (applied.length === 1) { say(`${applied[0].branch} is red on main: fix it, then land again`); const names = called.length ? called : summaryNames(got.tail); unqueue(main, applied[0], 'red', [], names.length ? names : shown.map(stepName)); setGroups(main, rest); return null; }
+    if (applied.length === 1) { say(`${applied[0].branch} is red on main: fix it, then land again`); const names = called.length ? called : summaryNames(got.tail); unqueue(main, applied[0], 'red', [], names.length ? names : shown.map((l) => titleOf(l, ''))); setGroups(main, rest); return null; }
     const sus = blame(failed, applied, homes);
     if (sus && sus.length && sus.length < applied.length) {
       const clean = applied.filter((a) => !sus.includes(a));
@@ -552,8 +552,8 @@ function stopTrain(main, branch) {
    moves none of them (reports abca0e37, 127efed0: they were said 25 minutes into the full check, the lock held). */
 const early = (l) => { const [tag, fn] = l.split('\t'); return /(?:^|,)(?:project|home):/.test(tag) && !/chrome|lockdir/.test(tag) && fn !== 's_suite'; };
 const listOf = (dir) => spawnSync('sh', [path.join(dir, 'bin', 'check'), '--list'], { cwd: dir, encoding: 'utf8' });
-// (such a step named as the check prints it: its arguments hold the frozen folder's path, another at every land)
-const titleOf = (s, out) => /^\s*(\S.*?)\s+FAIL\b/m.exec(out)?.[1] || stepName(s).replace(/^tools\//, '');
+// (such a step named as the check prints it: its arguments hold the frozen folder's path, another at every land; one stopped before it printed, as bin/check's s_suite would have)
+export const titleOf = (s, out) => /^\s*(\S.*?)\s+FAIL\b/m.exec(out)?.[1] || stepName(s).replace(/^(bin|tools|skills|plugins|standards)\//, '').replace('/tests/', '/');
 function earlySteps(dir, onto, files, listed) {
   if (files.every((f) => f.endsWith('.md')) || !listed.split('\n').some(early)) return [];
   if (!judgeIn(dir, onto)) return []; // (said there; the full check judges them)
