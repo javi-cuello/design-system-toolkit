@@ -1,0 +1,7 @@
+{
+ "report": "eec2171a",
+ "at": 1798150864,
+ "test": "tools/shared/test-check-cache.mjs",
+ "case": "a quick check waits for the one before it, and says for which",
+ "red": "2026-12-24"
+}
