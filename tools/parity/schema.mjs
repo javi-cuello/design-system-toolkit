@@ -171,6 +171,8 @@ function corners(v, box) {
   return [...h, ...w].map((x) => x * f);
 }
 
+// The tracks of a computed list, its line names aside.
+const trackList = (v) => String(v).replace(/\[[^\]]*\]/g, ' ').trim().split(/\s+/);
 const SIDES = ['top', 'right', 'bottom', 'left'];
 
 // The CSS that says how an image fills its box: the properties of capabilities.json's cells that set Figma's scaleMode.
@@ -370,11 +372,22 @@ export const KINDS = {
   },
 
   /* A grid's tracks: a computed list is in px, so a FIXED track is compared by its size, FLEX tracks by the share each
-     takes of the first, and a HUG one is counted, its size being its content's. */
+     takes of the first, and a HUG one is counted, its size being its content's. Where the page holds more or fewer than
+     Figma along the axis its content fills (probe.mjs -tracks), the tracks its template sizes are compared so, and each
+     of Figma's after them by the size the sheet gives any other track (grid-auto-rows, css-grid-1 §7.6). */
   tracks: {
-    show: (v) => (Array.isArray(v) ? v.map((t) => (t.type === 'FIXED' ? `${t.value}px` : t.type === 'FLEX' ? `${t.value}fr` : 'fit-content')).join(' ') : v),
-    compare: (e, a, _, t = {}) => {
-      const got = String(a).replace(/\[[^\]]*\]/g, ' ').trim().split(/\s+/);
+    reads: ['grid-template-columns', 'grid-template-rows', '-tracks'],
+    read: ({ record: r, assertion: { prop, expected } }) => {
+      const list = trackList(r[prop]), axis = /columns$/.test(prop) ? 'column' : 'row', m = r['-tracks'] && r['-tracks'][axis];
+      if (list.length === expected.length || !list.every((x) => /px$/.test(x)) || (m && !m.grows)) return r[prop];
+      const why = !m ? 'how many its template sizes is not recorded' : m.written === null ? 'its template leaves their count to the browser' : m.before ? 'it may have some before its first line' : expected.slice(m.written).some((x) => x.type === 'FLEX') ? 'Figma shares out one the page\'s content makes' : null;
+      return why ? unread(`a grid's ${axis}s, ${list.length} on the page and ${expected.length} in Figma, where ${why}`) : { list, written: m.written, auto: m.auto };
+    },
+    show: (v) => (v && v.list ? v.list.join(' ') : Array.isArray(v) ? v.map((t) => (t.type === 'FIXED' ? `${t.value}px` : t.type === 'FLEX' ? `${t.value}fr` : 'fit-content')).join(' ') : v),
+    compare: (all, a, _, t = {}) => {
+      const e = a.list ? all.slice(0, a.written) : all, got = a.list ? a.list.slice(0, a.written) : trackList(a);
+      const made = a.list ? all.slice(a.written).map((x, i) => [x, a.auto[i % a.auto.length]]) : [];
+      if (!made.every(([x, by]) => (x.type === 'FIXED' ? /px$/.test(by) && near(`${x.value}px`, by, t.length) : /^(auto|min-content|max-content)$/.test(by)))) return false;
       if (got.length !== e.length || !got.every((x) => /^[\d.]+px$/.test(x))) return false;
       const px = got.map(parseFloat), i0 = e.findIndex((x) => x.type === 'FLEX' && x.value > 0);
       return e.every((x, i) => (x.type === 'FIXED' ? near(`${x.value}px`, got[i], t.length) : x.type !== 'FLEX' || i0 < 0 || Math.abs(px[i] - (px[i0] * x.value) / e[i0].value) <= 0.1));

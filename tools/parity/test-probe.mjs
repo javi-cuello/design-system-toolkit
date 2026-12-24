@@ -234,6 +234,13 @@ try {
     ok('in Chrome a box the browser places in a grid is read at the line it lands on: past the last written track, counted from the end, right to left with its free space shared out, and in as many columns as fit; one with tracks before the first line, centred in its cell or moved is said',
       got[0] === '1/1 1/1, 1/1 2/1, 2/1 1/2' && got[1] === '1/1 1/1, 1/1 2/1' && got[2] === '1/1 1/1, 1/1 2/1, 1/1 3/1, 2/1 1/1' && got[3] === '1/1 its grid may have tracks before its first line, 1/1 its grid may have tracks before its first line'
       && got[4] === '1/1 its box is at no one line\'s edge, it is drawn away from its place it is drawn away from its place' && await tab.evaluate(`getComputedStyle(document.querySelector('#before')).gridTemplateColumns`) === '40px 40px 338px 338px', JSON.stringify(got)); }
+  // covers parity: grid-track-sizes
+  { await call(tab, () => document.body.insertAdjacentHTML('beforeend', '<div id="made" style="display: grid"><i></i><i></i><i></i></div><div id="part" style="display: grid; grid-template-rows: [a] repeat(2, minmax(5px, auto) [b] calc(4px + 5px)) 20px; grid-auto-rows: 12px 30px"><i style="grid-row: -9"></i></div><div id="fit" style="display: grid; height: 90px; grid-template-rows: repeat(auto-fill, 20px); grid-auto-flow: column"></div>'));
+    const at = async (id) => (await read({ L: { selector: `#${id}`, props: ['-tracks'] } }, {}, null)).k.L['-tracks'], said = (x) => x && [x.written, x.auto.join(' '), x.grows, x.before].join();
+    const got = [...(await Promise.all(['made', 'part', 'fit'].map(at))).map((x) => said(x.row)), said((await at('fit')).column), await at('box')];
+    await call(tab, () => { for (const id of ['made', 'part', 'fit']) document.querySelector(`#${id}`).remove(); return true; });
+    ok('in Chrome a grid says how many rows its template sizes, a repeat counted out, what sizes the rest, which way its content adds to it, and that some may stand before its first line; one that fills by itself gives no count, and a box that is no grid nothing',
+      JSON.stringify(got) === JSON.stringify(['0,auto,true,false', '5,12px 30px,true,true', ',auto,false,false', '0,auto,true,false', null]), JSON.stringify(got)); }
   // covers parity: instance-scale
   { const fills = async (id) => (await read({ L: { selector: id, props: ['-fills-box'] } }, {}, null)).k.L['-fills-box'], got = [];
     for (const id of ['#viewed', '#grown', '#canvas', '#unviewed', '#kept', '#inner', '#viewed::before', '#box']) got.push(await fills(id));
