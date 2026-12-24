@@ -79,7 +79,7 @@
   "figma": "One value per axis, so one is drawn at a time",
   "platform": "The user action pseudo-classes are not mutually exclusive",
   "clash": "CSS needs an order; Figma draws none for hover plus focus plus active",
-  "rule": "Emit in one fixed order, hover, focus-visible, active, with later winning per property; a combination is never invented as a variant",
+  "rule": "The one that gives way is written to not match while the other holds: focus to focus-visible, hover to active (tools/snapshot/projects.cjs YIELDS). Hover with focus is in no map: the rules' order decides. A combination is never invented as a variant",
   "decidedBy": "library setting",
   "source": "https://drafts.csswg.org/selectors-4/#useraction-pseudos",
   "opened": true,

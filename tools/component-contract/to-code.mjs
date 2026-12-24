@@ -1236,9 +1236,10 @@ export function condition(c, n, key, value, t = HOUSE, mains = null, library = {
     const holds = (x) => named.some((v) => HELD[v] === x) ? isNamed(named.find((v) => HELD[v] === x)) : `:is(${[x, ...(control || placed.length ? reach(x) : []), ...(native ? [`:has(> ${controlSel(native)}${x})`] : []), ...(p.values || []).filter((v) => HELD[v] === x && !PS[v]).map((v) => `[${n.attr(key)}="${v}"]`)].join(', ')})`;
     const others = (v) => [...new Set((p.values || []).filter((w) => HELD[w] && HELD[w] !== HELD[v] && (!PS[v] || PS[w] === PS[v])).map((w) => HELD[w]))].map((x) => `:not(${holds(x)})`).join('');
     // (keyboard focus is `:focus` too, https://www.w3.org/TR/selectors-4/#the-focus-visible-pseudo: a design that draws the
-    // two apart has one state at a time, so the wider gives way where the narrower holds)
-    const raw = pseudoClasses(t), narrower = (v) => (raw[v] ? (p.values || []).filter((w) => PROJECTS.NARROWER[raw[w]] === raw[v]) : []);
-    const live = (v) => PS[v] + (HELD[v] ? holds(HELD[v]) : others(v)) + (notDrawn(v) ? `:not(${disabled})` : '') + narrower(v).map((w) => `:not(${live(w)})`).join('');
+    // two apart has one state at a time, so the wider gives way where the narrower holds; and a box pressed is hovered too:
+    // which yields to which is projects.cjs YIELDS, never the order the design lists them in)
+    const raw = pseudoClasses(t), over = (v) => (raw[v] ? (p.values || []).filter((w) => PROJECTS.YIELDS[raw[w]] === raw[v]) : []);
+    const live = (v) => PS[v] + (HELD[v] ? holds(HELD[v]) : others(v)) + (notDrawn(v) ? `:not(${disabled})` : '') + over(v).map((w) => `:not(${live(w)})`).join('');
     if (PS[value]) return live(value);
     if (HELD[value] && !(value === p.default && named.includes(value))) return holds(HELD[value]) + (p.values || []).filter((v) => PS[v] && HELD[v] === HELD[value]).map((v) => `:not(${live(v)})`).join('');
     // (and where the product sets values of its own too, a disabled or read-only state, the default is not those:
