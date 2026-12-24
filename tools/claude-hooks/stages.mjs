@@ -91,7 +91,7 @@ export function loggedExits(file = exitsFile()) {
   const all = text.split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
   // a phase checkout's line (logCheckout) is no exit, so no reader is given one: it marks the exits it answers for
   const outs = all.filter((e) => e.kind === 'checkout');
-  return all.filter((e) => e.kind !== 'checkout').map((e) => (e.checkout === 'owed' && outs.some((c) => c.stage === e.stage && samePlan(c, e.plan, e.title)) ? { ...e, checkout: 'done' } : e));
+  return all.filter((e) => e.kind !== 'checkout').map((e) => (e.checkout === 'owed' && outs.some((c) => c.stage === e.stage && String(c.at) >= String(e.at) && samePlan(c, e.plan, e.title)) ? { ...e, checkout: 'done' } : e));
 }
 /* An exit owes its phase checkout (§D 28; bin/status --checkout), said on its own line: one logged before that shipped
    says nothing, and owes none. */
@@ -541,11 +541,12 @@ export const inFlight = (at, now = Date.now()) => now - at < OPEN_FOR;
 /* The stages still to run, each with the open plans that have it, the shared plans folder's and each session's: what a
    report may be held for (reports.mjs). A stage leaves by its logged exit, its waiver or its dropped row, and with its plan: done, gone, or a
    session's untouched for two weeks. A plan the other machine alone has is no plan here, so a hold for its stage is asked
-   again. A folder or a plan that is there and cannot be read is said, never read as none. */
-export function stagesToRun({ now = Date.now(), exits = loggedExits() } = {}) {
+   again. A folder or a plan that is there and cannot be read is said, never read as none. `shared`: the shared folder's
+   plans alone. */
+export function stagesToRun({ now = Date.now(), exits = loggedExits(), shared = false } = {}) {
   const read = (what, get, none) => { try { return get(); } catch (e) { if (e.code === 'ENOENT') return none; throw new Error(`${what} was not read: ${e.code || e.message}`); } };
   const inside = (dir, mine) => read(`the folder of plans ${path.basename(dir)}`, () => fs.readdirSync(dir), []).filter(mine).map((f) => path.join(dir, f));
-  const own = inside(stateDir(), (f) => /^toolkit-plan-.+(?<!\.done)\.md$/.test(f)).filter((p) => inFlight(read(`the plan ${path.basename(p)}`, () => fs.statSync(p).mtimeMs, 0), now));
+  const own = shared ? [] : inside(stateDir(), (f) => /^toolkit-plan-.+(?<!\.done)\.md$/.test(f)).filter((p) => inFlight(read(`the plan ${path.basename(p)}`, () => fs.statSync(p).mtimeMs, 0), now));
   const toRun = new Map();
   for (const plan of [...inside(plansDir(), (f) => f.endsWith('.md')), ...own]) {
     const text = read(`the plan ${path.basename(plan)}`, () => fs.readFileSync(plan, 'utf8'), '');

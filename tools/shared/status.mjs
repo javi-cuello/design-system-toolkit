@@ -494,16 +494,17 @@ const readReports = async (ask) => {
 async function dueFor(ids, at = {}) {
   const { due, dueNote } = await import('../claude-hooks/reports.mjs');
   const { nameOf } = await import('./lock.mjs');
-  const seen = new Map(); let unread = '', unrouted = '', name = '';
+  // (a session no longer running has no name: one of them named is enough to read what is routed by name)
+  const seen = new Map(), nameless = []; let unread = '', routed = false, name = '';
   for (const id of [...new Set(ids.filter(Boolean))]) {
     const its = nameOf(id, process.env.TOOLKIT_SESSIONS_DIR || undefined);
     name = its || name;
     const d = due(id, { ...at, name: its, fetch: !seen.size });
     for (const r of d.due) seen.set(r.id, r);
-    unread ||= d.unread; unrouted ||= d.unrouted;
+    unread ||= d.unread; if (d.unrouted) nameless.push(d.unrouted); else routed = true;
   }
   const list = [...seen.values()];
-  return { due: list, note: dueNote({ due: list, unread }), name, unread, unrouted };
+  return { due: list, note: dueNote({ due: list, unread }), name, unread, unrouted: routed ? '' : nameless[0] || '' };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
@@ -562,12 +563,17 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const file = opt('--plan') || (session ? planPath(session) : null);
   let text; try { text = fs.readFileSync(file, 'utf8'); } catch { console.error(`status: no plan to read (${file || 'no --plan and no CLAUDE_CODE_SESSION_ID'})`); process.exit(2); }
   if (a.includes('--checkout')) {
-    const stages = (opt('--checkout') || '').split(',').filter(Boolean), all = stageOrder(text, file, undefined, () => null).stages, no = stages.filter((s) => !all.some((x) => x.id === s));
+    // ("S7,S3", "S7, S3" and "S7 S3" are one ask: every word up to the next flag)
+    const asked = a.slice(a.indexOf('--checkout') + 1), end = asked.findIndex((w) => w.startsWith('--'));
+    const stages = [...new Set((end < 0 ? asked : asked.slice(0, end)).join(',').split(/[\s,]+/).filter(Boolean))], all = stageOrder(text, file, undefined, () => null).stages, no = stages.filter((s) => !all.some((x) => x.id === s));
     if (!stages.length || no.length) { console.error(`status: --checkout <stage>[,<stage>]: ${no.length ? `the plan's stage table has no row ${no.join(', ')}` : 'name a stage'}`); process.exit(2); }
     const { read, judge, linesOf, trialFolder } = await import('./phase-checkout.mjs');
-    const mine = path.basename(file).match(/^toolkit-plan-([^.]+?)\.md$/)?.[1] || session;
-    if (!mine) { console.error('status: whose work it is cannot be told: the plan\'s file names no session, and there is no CLAUDE_CODE_SESSION_ID'); process.exit(2); }
-    const exited = loggedExits().filter((e) => e.code === 0 && stages.includes(e.stage) && (path.resolve(String(e.plan || '')) === path.resolve(file) || (e.title && e.title === planTitle(text))));
+    // whose: the session its file is named for, and each it was named for when a stage of it was logged (a session taking a
+    // plan up moves it to its own path)
+    const ofPlan = (e) => path.resolve(String(e.plan || '')) === path.resolve(file) || (e.title && e.title === planTitle(text)), named = (f) => path.basename(String(f || '')).match(/^toolkit-plan-([^.]+?)\.md$/)?.[1];
+    const mine = new Set([named(file) || session, ...loggedExits().filter(ofPlan).map((e) => named(e.plan))].filter(Boolean));
+    if (!mine.size) { console.error('status: whose work it is cannot be told: the plan\'s file names no session, and there is no CLAUDE_CODE_SESSION_ID'); process.exit(2); }
+    const exited = loggedExits().filter((e) => e.code === 0 && stages.includes(e.stage) && ofPlan(e));
     // each stage's work began at the exit before its own; closed together, the earliest of them
     const began = stages.map((s) => lastExit(text, file, s, { but: stages, before: exited.find((e) => e.stage === s)?.at }) || (currentStages(text).includes(s) ? `${noteCurrent(file, s).since}T00:00:00` : ''));
     const since = Math.min(...began.map((x) => Date.parse(x) || 0)), unlogged = stages.filter((s) => !all.find((x) => x.id === s).done);
@@ -575,10 +581,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const { carried, dropped } = linesOf(text), tree = process.env.TOOLKIT_STATUS_WAIVERS_ROOT || TOOLKIT;
     let r;
     try {
-      r = judge(await read({ text, stages, session: mine, since, exitAt: unlogged.length ? '' : exited.map((e) => e.at).sort().pop() || '', tree, dropped, reviewOf,
-        // (a report held for one of these stages is due, whichever is asked first)
-        due: async () => { const got = []; for (const s of stages) got.push(await dueFor([mine], { stage: s, since })); return { due: [...new Map(got.flatMap((g) => g.due).map((x) => [x.id, x])).values()], unread: got.map((g) => g.unread).find(Boolean) || '', unrouted: got.map((g) => g.unrouted).find(Boolean) || '' }; },
-        roots: () => [...new Set([P.root(), ...P.registeredRoots()])].flatMap((root) => P.homes(root).map((h) => ({ ...h, root }))), shown: (n, root) => (P.publicRoot(root) ? n : aliasOf(n)), trial: process.env.TOOLKIT_STATUS_WAIVERS_ROOT ? path.join(P.root(), 'temp', 'trial') : trialFolder() }), { carried, toRun: stagesToRun(), closing: stages });
+      // where this plan's leftovers may go: its own stages still to run, and a shared plan's where its table has no such row
+      const toRun = new Set([...all.filter((s) => !s.done).map((s) => s.id), ...[...stagesToRun({ shared: true }).keys()].filter((id) => !all.some((s) => s.id === id))]);
+      r = judge(await read({ text, stages, sessions: mine, since, exitAt: unlogged.length ? '' : exited.map((e) => e.at).sort().pop() || '', tree, dropped, reviewOf,
+        // (a report held for one of these stages is due, whichever is asked first; and the session running this is asked too, as
+        // --exit asks it: what it claimed is this work's)
+        due: async () => { const got = []; for (const s of stages) got.push(await dueFor([...new Set([...mine, session])].filter(Boolean), { stage: s, since })); return { due: [...new Map(got.flatMap((g) => g.due).map((x) => [x.id, x])).values()], unread: got.map((g) => g.unread).find(Boolean) || '', unrouted: got.map((g) => g.unrouted).find(Boolean) || '' }; },
+        roots: () => [...new Set([P.root(), ...P.registeredRoots()])].flatMap((root) => P.homes(root).map((h) => ({ ...h, root }))), shown: (n, root) => (P.publicRoot(root) ? n : aliasOf(n)), trial: process.env.TOOLKIT_STATUS_WAIVERS_ROOT ? path.join(P.root(), 'temp', 'trial') : trialFolder() }), { carried, toRun, holds: stagesToRun(), closing: stages });
     } catch (e) { console.error(`status: the checkout was not read, nothing recorded: ${e.message}`); process.exit(2); }
     console.log(`${stages.join(', ')} checkout, work since ${since ? new Date(since).toISOString().slice(0, 16) : 'the start of its session'}\n${render(['Line', 'State'], r.rows.map(([l, state]) => [l, state]))}`);
     // (under the table, whole: a name cut short to fit a cell cannot be acted on)

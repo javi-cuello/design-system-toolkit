@@ -612,14 +612,15 @@ ok('no plan named and no session: refused', noPlan.status === 2 && /plan/.test(n
 { const home = path.join(tmp, 'out'), M = path.join(home, 'main'), oState = path.join(home, 'state'), oRoot = path.join(home, 'projects'), sessions = path.join(home, 'sessions'), talks = path.join(home, 'talks', 'x');
   for (const d of [M, oState, oRoot, sessions, talks]) fs.mkdirSync(d, { recursive: true });
   const g = (dir, ...a) => { const r = spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' }); assert.equal(r.status, 0, `git ${a.join(' ')}: ${r.stderr}`); return r.stdout.trim(); };
-  g(M, 'init', '-q', '-b', 'main'); g(M, 'commit', '-q', '--allow-empty', '-m', 'base');
+  // (its tools are these, so a library is judged by the real check)
+  g(M, 'init', '-q', '-b', 'main'); fs.symlinkSync(path.resolve(HERE, '..'), path.join(M, 'tools')); g(M, 'add', 'tools'); g(M, 'commit', '-q', '-m', 'base');
   g(home, 'init', '-q', '--bare', 'origin.git'); g(M, 'remote', 'add', 'origin', path.join(home, 'origin.git')); g(M, 'push', '-q', 'origin', 'main'); g(M, 'tag', 'green/2026-12-24T00-00-00Z');
   fs.writeFileSync(path.join(talks, '0ddba110.jsonl'), '{"bridgeSessionId":"cse_Out1"}\n');
   fs.writeFileSync(path.join(sessions, '1.json'), JSON.stringify({ sessionId: '0ddba110', pid: process.pid, name: 'round-trip' }));
   const file = path.join(home, 'toolkit-plan-0ddba110.md'), log = path.join(oState, 'toolkit-stage-exits.jsonl'), store = path.join(oState, 'reports.jsonl');
   const write = (extra = '', review = 'A met: x.mjs:1') => fs.writeFileSync(file, `# Outs\n## Stages\n| Stage | Goal | Measure | Exit | Needs | Unblocks | Impact | Size |\n|---|---|---|---|---|---|---|---|\n| S0 base | a | m | \`true\` | – | – | aim | 1 |\n| S1 next | b | m | \`false\` | S0 | – | aim | 1 |\n\n## Current stage: S1\n${extra}\n\n# Principles review of S0 at abcdef1 (2026-12-24)\n${review}\n`);
-  const oEnv = { ...env, TOOLKIT_STATE_DIR: oState, TOOLKIT_PROJECTS_ROOT: oRoot, TOOLKIT_PLANS_DIR: home, TOOLKIT_SESSIONS_DIR: sessions, TOOLKIT_TRANSCRIPTS: path.dirname(talks), TOOLKIT_ROUND_TRIP_ROOTS: '', TOOLKIT_STATUS_WAIVERS_ROOT: M };
-  const out = (stages = 'S0', ...a) => { const r = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--checkout', stages, '--plan', file, ...a], { encoding: 'utf8', env: oEnv }); return { ...r, all: (r.stdout + r.stderr).replace(/\n +/g, ' ') }; }; // (its wrapped lines joined)
+  const oEnv = { ...env, TOOLKIT_STATE_DIR: oState, TOOLKIT_PROJECTS_ROOT: oRoot, TOOLKIT_PLANS_DIR: home, TOOLKIT_SESSIONS_DIR: sessions, TOOLKIT_TRANSCRIPTS: path.dirname(talks), TOOLKIT_ROUND_TRIP_ROOTS: path.join(home, 'no-roots'), TOOLKIT_STATUS_WAIVERS_ROOT: M };
+  const out = (stages = 'S0', ...a) => { const r = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--checkout', ...[].concat(stages), '--plan', file, ...a], { encoding: 'utf8', env: oEnv }); return { ...r, all: (r.stdout + r.stderr).replace(/\n +/g, ' ') }; }; // (its wrapped lines joined)
   const exited = (o) => fs.writeFileSync(log, JSON.stringify({ stage: 'S0', code: 0, at: new Date(Date.now() + 1000).toISOString(), command: 'true', plan: file, title: 'Outs', ...o }) + '\n');
   const recorded = () => fs.existsSync(log) && fs.readFileSync(log, 'utf8').split('\n').filter((l) => /"kind":"checkout"/.test(l)).length;
   write(); fs.writeFileSync(store, '');
@@ -659,8 +660,66 @@ ok('no plan named and no session: refused', noPlan.status === 2 && /plan/.test(n
   ok('a review point not met, with no report and no stage, is left', point.status === 1 && /review point S0 A/.test(point.all), point.all);
   // carried to a stage still to run: passes, shown, recorded, and no reader takes the line for an exit
   write('Carried: branch worktree-leftover to S1: its next step', 'A not met: the second case — S1');
+  const late = out();
+  ok('a commit landed after the exit is judged by main check too', late.status === 1 && /no whole check of main has passed with it/.test(late.all) && !recorded(), late.all);
+  g(M, 'tag', 'green/2026-12-24T01-00-00Z');
   const pass = out();
   ok('a leftover carried to an open stage passes, is shown with its stage, and the checkout is recorded', pass.status === 0 && /carried to S1: branch worktree-leftover/.test(pass.all) && /carried to S1: review point S0 A/.test(pass.all) && recorded() === 1, pass.all);
+  // each case below leaves one thing, and takes it away
+  const has = (name, re, r = out()) => ok(name, r.status === 1 && re.test(r.all), r.all), clean = (name) => { const r = out(); ok(name, r.status === 0, r.all); };
+  // where a leftover may go: another session's plan has stages of the same names
+  const other = (f, id) => fs.writeFileSync(f, `# Other\n## Stages\n| Stage | Goal | Measure | Exit | Needs | Unblocks | Impact | Size |\n|---|---|---|---|---|---|---|---|\n| ${id} theirs | a | m | \`false\` | – | – | aim | 1 |\n\n## Current stage: ${id}\n`);
+  other(path.join(oState, 'toolkit-plan-ffff.md'), 'S9'); other(path.join(home, 'shared.md'), 'S8');
+  const to = (s) => write(`Carried: branch worktree-leftover to ${s}: its next step`);
+  to('S9'); has('a leftover carried to a stage of another session plan is refused', /worktree-leftover[^]*carried to S9, which is not/);
+  to('S8'); clean('a leftover carried to a stage of a shared plan passes');
+  to('S1'); const two = out(['S0,', 'S1']);
+  ok('stages with a space between them are all checked out', /^S0, S1 checkout/.test(two.stdout), two.all);
+  // a session the plan had before, by its logged exit
+  const was = fs.readFileSync(log, 'utf8');
+  fs.appendFileSync(log, JSON.stringify({ stage: 'S0', code: 1, at: '2026-12-20T00:00:00Z', plan: path.join(home, 'toolkit-plan-1dead110.md'), title: 'Outs' }) + '\n');
+  fs.writeFileSync(path.join(talks, '1dead110.jsonl'), '{}\n');
+  const mute = out();
+  ok('a session whose transcript names no id refuses, and says why', mute.status === 2 && /session 1dead110 names no id/.test(mute.all), mute.all);
+  fs.writeFileSync(path.join(talks, '1dead110.jsonl'), '{"bridgeSessionId":"cse_Out2"}\n');
+  g(M, 'commit', '-q', '--allow-empty', '-m', 'before\n\nClaude-Session: https://claude.ai/code/session_Out2');
+  has('a commit of a session the plan had before is left', /commit [0-9a-f]+: toolkit, [^\n]*before/);
+  g(M, 'reset', '-q', '--hard', 'HEAD~1'); fs.writeFileSync(log, was);
+  // the session running the checkout is asked for its reports too
+  fs.writeFileSync(store, [{ at, kind: 'open', v: 2, id: 'd0e0d0e2', tool: 't', where: 'w', repro: 'r', expected: 'e', actual: 'a', project: 'p', head: 'h' }, { at, kind: 'claim', id: 'd0e0d0e2', session: 'cafe0001' }].map((e) => JSON.stringify(e)).join('\n') + '\n');
+  const ran = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--checkout', 'S0', '--plan', file], { encoding: 'utf8', env: { ...oEnv, CLAUDE_CODE_SESSION_ID: 'cafe0001' } });
+  ok('a report the running session holds is left', ran.status === 1 && /report d0e0d0e2/.test(ran.stdout), ran.stdout + ran.stderr);
+  fs.writeFileSync(store, '');
+  // a trial copy and a tag
+  const copy = path.join(oRoot, 'temp', 'trial', 'worktree-tried'); fs.mkdirSync(copy, { recursive: true }); g(M, 'tag', 'keep-me');
+  has('a trial copy is left', /copy worktree-tried: owner not known/); has('a tag of its session is left', /tag keep-me: delete it/);
+  fs.rmSync(copy, { recursive: true }); g(M, 'tag', '-d', 'keep-me');
+  // a project: its library, its worktrees, its files and its branches
+  const shop = path.join(oRoot, 'shop'), parts = path.join(shop, 'figma-design-system', 'snapshot', 'components'), button = path.join(parts, 'button', 'figma.json');
+  fs.mkdirSync(path.dirname(button), { recursive: true }); fs.writeFileSync(path.join(shop, 'figma-design-system', 'design-system-context.md'), '# Shop\n'); fs.writeFileSync(path.join(shop, 'kept.txt'), 'k');
+  g(shop, 'init', '-q', '-b', 'main'); g(shop, 'add', '.'); g(shop, 'commit', '-q', '-m', 'base');
+  g(home, 'init', '-q', '--bare', 'shop.git'); g(shop, 'remote', 'add', 'origin', path.join(home, 'shop.git')); g(shop, 'push', '-q', 'origin', 'main'); clean('a project with nothing left is clean');
+  const ship = () => { g(shop, 'add', '.'); g(shop, 'commit', '-q', '-m', 'button'); g(shop, 'push', '-q', 'origin', 'main'); };
+  fs.writeFileSync(button, '{"name":"button","variants":[{},{}]}'); ship();
+  has('a library not what main derives is left, its component named', /library \S+: 1 contract\(s\) not what main derives: button/);
+  fs.writeFileSync(button, '{'); ship();
+  const torn = out();
+  ok('a library that could not be judged refuses, and says why', torn.status === 2 && /Libraries \(not read\)[^]*JSON/.test(torn.all), torn.all);
+  g(shop, 'rm', '-rq', 'figma-design-system/snapshot'); ship(); clean('a component gone from a library is not judged');
+  fs.rmSync(path.join(shop, 'kept.txt')); has('a file deleted and not committed is left', /kept\.txt: uncommitted/); g(shop, 'checkout', '-q', '--', 'kept.txt');
+  for (const f of ['a', 'b', 'c', 'd']) { fs.mkdirSync(path.join(shop, 'shots'), { recursive: true }); fs.writeFileSync(path.join(shop, 'shots', f), f); }
+  has('four new files of one folder are one item, the folder', /shots\/: 4 files uncommitted, owner not known/); fs.rmSync(path.join(shop, 'shots'), { recursive: true });
+  const side = path.join(home, 'side'); g(shop, 'worktree', 'add', '-q', '-b', 'side', side); fs.writeFileSync(path.join(side, 'new.txt'), 'n');
+  has('a file uncommitted in a worktree of a project is left', /@side\/new\.txt: uncommitted/); fs.rmSync(path.join(side, 'new.txt'));
+  g(side, 'commit', '-q', '--allow-empty', '-m', 'aside\n\nClaude-Session: https://claude.ai/code/session_Out1'); g(side, 'push', '-q', 'origin', 'side');
+  has('a commit pushed to a branch the project does not ship from is left', /pushed and not on origin\/main: aside/); g(shop, 'worktree', 'remove', '--force', side); g(shop, 'branch', '-qD', 'side'); g(shop, 'push', '-q', 'origin', ':side'); clean('its branch gone, nothing is left');
+  fs.writeFileSync(path.join(shop, '.git', 'HEAD'), 'torn');
+  const lost = out();
+  ok('a project whose git does not answer refuses, never passed over', lost.status === 2 && /not read: git rev-parse/.test(lost.all), lost.all);
+  // a checkout answers the exits before it, never one after
+  const { loggedExits } = await import('../claude-hooks/stages.mjs'), twice = path.join(home, 'twice.jsonl');
+  fs.writeFileSync(twice, [['1'], ['2', 'checkout'], ['3']].map(([d, kind]) => JSON.stringify({ stage: 'S0', code: 0, at: `2026-12-0${d}T00:00:00Z`, plan: file, title: 'Outs', ...(kind ? { kind } : { checkout: 'owed' }) })).join('\n') + '\n');
+  assert.deepEqual(loggedExits(twice).map((e) => e.checkout), ['done', 'owed'], 'a stage exited again after its checkout owes one again'); n++;
 }
 
 fs.rmSync(tmp, { recursive: true, force: true });
