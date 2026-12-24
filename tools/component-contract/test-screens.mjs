@@ -451,12 +451,13 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
 // (report a0fc2f41): the instance at its place, and one of several of its name by its number; one its name alone finds is
 // not. It is drawn, so it is said in `taken`, never in `missing`, whose readers refuse or count a loss
 {
+  const { GAP_KINDS, gapList, takenSaid } = await import('./gap-list.mjs');
   const icon = (name, children = []) => ({ type: 'INSTANCE', name, instanceOf: name, instanceOfKey: `old-${name}`, props: {}, w: 20, h: 20, children });
   const I = (name, o = {}) => ({ name, type: 'INSTANCE', of: `k-${name}`, ...o }), T = (name, characters, o = {}) => ({ name, type: 'TEXT', characters, ...o });
   const variants = Object.fromEntries(['Bar', 'x', 'y', 'house', 'Card'].map((k) => [k, { [k]: `k-${k.toLowerCase()}` }]));
-  const draw = async (children, layers, card = []) => {
+  const draw = async (children, layers, card = [], bars = 1) => {
     const f = fakeFigma({ known: { 'k-bar': { name: 'Bar', layers }, 'k-x': { name: 'x' }, 'k-y': { name: 'y' }, 'k-house': { name: 'house' }, 'k-card': { name: 'Card', layers: card } } });
-    const tree = { type: 'FRAME', name: 'S', w: 200, h: 60, children: [{ type: 'INSTANCE', name: 'Bar', instanceOf: 'Bar', instanceOfKey: 'old-bar', props: {}, w: 200, h: 40, children }] };
+    const tree = { type: 'FRAME', name: 'S', w: 200, h: 60, children: Array.from({ length: bars }, () => ({ type: 'INSTANCE', name: 'Bar', instanceOf: 'Bar', instanceOfKey: 'old-bar', props: {}, w: 200, h: 40, children: structuredClone(children) })) };
     const r = await runOffline(pluginCode(screenContract({ ...screen, tree }), { variants }, { screen: {} }), f);
     if (r.error) throw new Error(r.error);
     return { rows: (r.taken || []).map((t) => t.why), assisted: r.unstated.assisted['by-place'] || 0, missing: r.missing, taken: r.taken };
@@ -467,6 +468,8 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
   check('a screen\'s instance found only by its place is said, with the layer asked for and the one taken, and is no loss', only(place, 'house in Bar (no layer there has that name: the instance at its place taken, x)'), place);
   const twins = await draw([text('Row', 'a'), text('Row', 'b')], [T('Row', 'a'), T('Row', 'b')]);
   check('a screen\'s layers of one name, told apart by their number alone, are each said, and are no loss', only(twins, ...[1, 2].map((i) => `Row in Bar (several layers there have that name: number ${i} of them taken)`)), twins);
+  const pair = await draw([text('Row', 'a'), text('Row', 'b')], [T('Row', 'a'), T('Row', 'b')], [], 2);
+  check('…and the same two in a second instance of it are said at their own places and counted', pair.rows.length === 2 && pair.assisted === 4 && pair.taken.every((t) => t.count === 2 && new Set(t.paths).size === 2) && takenSaid(pair.taken).split('(at 2 places)').length === 3, pair);
   const second = await draw([icon('x'), icon('x')], [I('x'), I('y')]);
   check('a second of a name the instance holds once is said as its number absent, never as no layer of that name', only(second, 'x in Bar (number 2 of that name asked for, and 1 there: the instance at its place taken, y)'), second);
   const third = await draw([icon('x'), icon('x'), icon('x')], [I('x'), I('x'), I('y')]);
@@ -528,9 +531,10 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
   }
 
   // the kinds themselves: one that lost nothing never reaches `missing`, is counted by its rule, and the closing line ends with it
-  const { GAP_KINDS, gapList, takenSaid } = await import('./gap-list.mjs');
   const drawnKinds = Object.keys(GAP_KINDS).filter((k) => GAP_KINDS[k].drawn);
   const lists = drawnKinds.map((k) => { const l = gapList(() => 'here'); l.say(k, 'w'); return { k, missing: [...l], taken: l.taken(), unstated: l.unstated() }; });
+  const again = drawnKinds.map((k) => { const l = gapList(); l.say(k, 'one of 2', 'a').say(k, 'one of 3', 'a').say(k, 'one of 2', 'b'); return l.taken(); });
+  check('a layer found again under other words is one row still, and another place of the same words is counted', again.every((t) => t.length === 1 && t[0].count === 2 && t[0].paths.join() === 'a,b'), again);
   check('every kind marked drawn is said apart from what is missing, counted as assisted, and said on the closing line', drawnKinds.length > 0 && lists.every((l) => !l.missing.length && l.taken.length === 1 && !l.unstated.gaps.length && l.unstated.assisted[l.k] === 1 && takenSaid(l.taken).includes('w')) && takenSaid([]) === '', lists);
 }
 console.log(`${n}/${n} passed`);

@@ -22,23 +22,30 @@ export const GAP_KINDS = {
    (`say`) and every place it was met (`at`, the part being drawn unless handed in); `again` adds this place to the rows a
    test finds, false where it finds none. `unstated` is the rows still held in the one shape, { gaps: [{ at, kind, why }],
    assisted }, `at` the first place; a row met at more than one carries their `count` and `paths` (none for `unstated(false)`).
-   A row taken back is in neither. `taken` is the rows of a kind marked `drawn`, [{ at, kind, why }]: a notice, no loss.
+   A row taken back is in neither. `taken` is the rows of a kind marked `drawn`, [{ at, kind, why }] with `count` and `paths` as
+   above, each layer said once and counted in `assisted`: a notice, no loss.
    Written into the plugin code. */
 export function gapList(at = () => 'the drawing') {
-  const missing = new Set(), said = new Map(), drawn = new Map();
+  const missing = new Set(), said = new Map(), drawn = new Map(), places = new Set();
   missing.say = (kind, why, where = at()) => {
     if (!Object.prototype.hasOwnProperty.call(GAP_KINDS, kind)) throw new Error(`no gap kind ${kind}`);
-    if (GAP_KINDS[kind].drawn) { if (!drawn.has(why)) drawn.set(why, { at: where, kind, why }); return missing; }
+    if (GAP_KINDS[kind].drawn) {
+      // (one layer, one row: found again once a layer beside it was hidden, its words would count those anew)
+      if (places.has(`${kind}\n${where}`)) return missing;
+      places.add(`${kind}\n${where}`);
+      drawn.set(why, { kind, at: [...((drawn.get(why) || {}).at || []), where] });
+      return missing;
+    }
     if (!missing.has(why)) said.set(why, { at: new Set(), kind });
     said.get(why).at.add(where);
     return missing.add(why);
   };
   missing.again = (test) => { const rows = [...missing].filter((why) => test(String(why))); for (const why of rows) said.get(why).at.add(at()); return rows.length > 0; };
   missing.kindOf = (why) => said.get(why).kind;
-  missing.taken = () => [...drawn.values()];
+  missing.taken = () => [...drawn].map(([why, { kind, at: met }]) => ({ at: met[0], kind, why, ...(met.length > 1 && { count: met.length, paths: met }) }));
   missing.unstated = (paths = true) => {
     const gaps = [], assisted = {};
-    for (const { kind } of drawn.values()) assisted[kind] = (assisted[kind] || 0) + 1;
+    for (const { kind, at: met } of drawn.values()) assisted[kind] = (assisted[kind] || 0) + met.length;
     for (const why of missing) { const { at: met, kind } = said.get(why), all = [...met]; if (GAP_KINDS[kind].assisted) assisted[kind] = (assisted[kind] || 0) + 1; else gaps.push({ at: all[0], kind, why: String(why), ...(all.length > 1 && { count: all.length, ...(paths && { paths: all }) }) }); }
     return { gaps, assisted };
   };
@@ -46,4 +53,4 @@ export function gapList(at = () => 'the drawing') {
 }
 
 /* The layers a drawing took by less than their own name (its result's `taken`), as its closing line ends with them; none, ''. */
-export const takenSaid = (taken) => ((taken || []).length ? `; drawn, taken by less than its own name: ${taken.map((t) => t.why).join(', ')}` : '');
+export const takenSaid = (taken) => ((taken || []).length ? `; drawn, taken by less than its own name: ${taken.map((t) => `${t.why}${t.count ? ` (at ${t.count} places)` : ''}`).join(', ')}` : '');

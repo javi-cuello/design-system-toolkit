@@ -5339,7 +5339,7 @@ const DATA_NS = ${DQ}; const smoothingEffect = ${req('../snapshot/spec.cjs').smo
   // (each row said at its layer: the variant's name, then the layers down to it)
   const missing = gapList(() => 'the library set');
   // (what the drawing took by less than its own name is the update's too: said, never refused for)
-  for (const t of res.taken || []) missing.say(t.kind, t.why, t.at);
+  for (const t of res.taken || []) for (const at of t.paths || [t.at]) missing.say(t.kind, t.why, at);
   const whereIs = (n) => { const up = []; for (let x = n; x && x.type !== 'COMPONENT_SET' && x.type !== 'PAGE'; x = x.type === 'COMPONENT' ? null : x.parent) up.unshift(x.name); return up.join(' › '); };
   // each font loaded once, bounded as the drawing's are (half a minute), its answer kept: one Figma never answers is
   // said once and never hung on (the drawing's loader is not in scope here, in the library's set)
