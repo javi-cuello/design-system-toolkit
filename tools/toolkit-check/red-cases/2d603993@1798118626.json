@@ -1,0 +1,7 @@
+{
+ "report": "2d603993",
+ "at": 1798118626,
+ "test": "tools/component-contract/test-ships.mjs",
+ "case": "a control that shows nothing at keyboard focus",
+ "red": "2026-12-24"
+}
