@@ -23,14 +23,14 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { counting, countRoot, sayCount } from '../shared/count.mjs';
 import { readMain } from '../claude-hooks/reports.mjs';
-import { RECORD } from './step-times.mjs';
+import { RECORD, allowed } from './step-times.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const OWN = 'tools/toolkit-check/red-first.mjs', RECORDS = 'tools/toolkit-check/red-cases';
 const TEST = new RegExp(JSON.parse(fs.readFileSync(path.join(ROOT, 'tools/claude-hooks/loose-ends.json'), 'utf8')).files.test);
-// (ten minutes, or four times the file's recorded time where that is more: a six-minute suite passed ten under load,
-// 2026-12-24, and its fix could not be proven)
-const runMs = (test) => Math.max(10 * 60 * 1000, 4 * (JSON.parse(fs.readFileSync(path.join(ROOT, RECORD), 'utf8')).steps[`s_suite ${test}`] || 0));
+// (ten minutes, or what the check allows the suite where that is more, its recorded time and measured spread: a six-minute
+// suite passed ten under load, 2026-12-24, and its fix could not be proven)
+const runMs = (test) => Math.max(10 * 60 * 1000, allowed(JSON.parse(fs.readFileSync(path.join(ROOT, RECORD), 'utf8')), `s_suite ${test}`) || 0);
 const git = (root, ...a) => execFileSync('git', ['-C', root, ...a], { encoding: 'utf8', maxBuffer: 1 << 28 });
 const idOf = (report, at) => `${report}@${at}`;
 

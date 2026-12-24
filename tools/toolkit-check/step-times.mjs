@@ -97,12 +97,14 @@ export function spreads(last) {
   }
   return out;
 }
+/* The milliseconds a step may take: its recorded time over by the wider of the margin and its own measured spread. */
+export const allowed = (record, name) => record.steps[name] * (1 + Math.max(record.margin, record.spread?.[name] ?? 0));
 /* The items: { file, what, text?, bad }. `runs`: runsOf's. `tell`: handed what was not judged. */
 export function slower(steps, record, runs = new Map(), tell = () => {}) {
   if (!steps.size) throw new Error('step-times: no step listed');
   if (!(record.margin >= 0)) throw new Error(`step-times: ${RECORD} states no margin`);
   const known = record.steps || {}, blind = [...steps.values()].every((ms) => ms === null);
-  const over = (name, ms) => ms > known[name] * (1 + Math.max(record.margin, record.spread?.[name] ?? 0)), byName = new Map(), loaded = [];
+  const over = (name, ms) => ms > allowed(record, name), byName = new Map(), loaded = [];
   for (const [k, r] of runs) { const name = k.startsWith('[') ? JSON.parse(k)[0] : k; byName.set(name, [...(byName.get(name) || []), r]); }
   // (every run since its last one within its time ran under a higher load than one within it: the machine's doing, for all that is known)
   const excused = (name) => { const late = (byName.get(name) || []).filter((r) => over(name, r.at(-1).ms)); return late.length > 0 && late.every((r) => {
@@ -145,15 +147,15 @@ export function notSlower(names, { here, there, list, record, run = runStep, tel
   for (const name of names) {
     const known = record.steps?.[name], mine = lines.filter((f) => isStep(f[0] || '') && nameOf(f) === name);
     if (!known || !mine.length || name === 's_principles' || mine.some((f) => f.some((x) => x.startsWith('<')))) continue; // (the step this runs in is not run inside itself)
-    const share = 1 + Math.max(record.margin, record.spread?.[name] ?? 0), most = Math.max(60000, known * share * 3);
-    const fine = (x, y) => x <= known * share || (y > known * share && x <= y * NEAR);
+    const within = allowed(record, name), most = Math.max(60000, within * 3);
+    const fine = (x, y) => x <= within || (y > within && x <= y * NEAR);
     const time = (dir) => { let max = 0; for (const f of mine) { const left = until - clock(), ms = left > 0 ? run(dir, f, Math.min(most, left)) : null; if (ms === null) return null; max = Math.max(max, ms); } return max; };
     let a = time(here), b = a === null ? null : time(there);
     if (a !== null && b !== null && !fine(a, b)) { const b2 = time(there), a2 = time(here); if (a2 === null || b2 === null) a = null; else { a = Math.min(a, a2); b = Math.min(b, b2); } }
     if (a === null || b === null) { tell(`${name}: did not finish green when run again on both trees, or not in the time these runs have, so judged by its kept time`); continue; }
     if (!fine(a, b)) { tell(`${name}: run again on both trees: ${s(a)} here, ${s(b)} before this change`); continue; }
     out.push(name);
-    tell(`${name}: over its kept time, and when run again within it, or over it before this change too (${s(a)} here, ${s(b)} there): not this change's doing${b > known * share ? `. Slow on both, against ${s(known)} recorded: bin/report open --where "bin/check ${name.split(' ')[0]}" --impact slow` : ''}`);
+    tell(`${name}: over its kept time, and when run again within it, or over it before this change too (${s(a)} here, ${s(b)} there): not this change's doing${b > within ? `. Slow on both, against ${s(known)} recorded: bin/report open --where "bin/check ${name.split(' ')[0]}" --impact slow` : ''}`);
   }
   return out;
 }
