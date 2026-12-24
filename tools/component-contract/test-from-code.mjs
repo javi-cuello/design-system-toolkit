@@ -2859,6 +2859,8 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
     // (2026-12-24, a second review: what may draw a ring was listed, so whatever the list lacked was a tint)
     'a ring faded in': drawing({ set: { 'halo.opacity': 1 } }, { ...none.anatomy, halo: halo({ opacity: 0 }) }), 'a placed part swapped for another': drawing({ set: { 'inp.component': 'Input focused', 'inp.key': 'k2' } }, { ...none.anatomy, inp: { kind: 'instance', component: 'Input', key: 'k1', parent: 'root' } }),
     'a ring moved out from under the box': drawing({ set: { 'halo.absolute': { x: -4, y: -4, end: -4, bottom: -4 } } }, { ...none.anatomy, halo: halo({ absolute: { x: 0, y: 0, end: 0, bottom: 0 } }) }), 'a plate behind the box painted': drawing({ set: { 'halo.background': 'Focus/ring' } }, { ...none.anatomy, halo: halo({ border: undefined }) }),
+    // (2026-12-24, a third review: a frame with no layout gives its parts a point and no position)
+    'a plate placed in a frame with no layout painted': drawing({ set: { 'halo.background': 'Focus/ring' } }, { ...none.anatomy, halo: halo({ border: undefined, position: undefined }) }),
     'a part inside such a plate painted': drawing({ set: { 'glow.background': 'Focus/ring' } }, { ...none.anatomy, halo: halo({ border: undefined }), glow: { kind: 'container', parent: 'halo' } }) };
   const missed = Object.entries(rings).filter(([, d]) => at(auto, d, [ua, ua])).map(([n]) => n);
   ok(`a focus the design draws by a ring of any shape is never said to have none (${missed.join(', ') || 'none missed'})`, !missed.length);
@@ -5159,7 +5161,13 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   const mains = heldOf({ Card: card, Link: link }), own = (m, v) => (v === 'hover' ? ':focus-visible' : null);
   ok('a placed component\'s pointer value is named by the same pseudo-class forced or drawn by the holder',
     JSON.stringify(forwardedAt(card, { state: 'hover' }, mains, own)) === '[{"id":"link","pseudo":"focus-visible"}]'
-    && JSON.stringify(drawnAsOf(card, { shown: true, state: 'rest' }, mains, undefined, undefined, own).map((x) => x.pseudo)) === '["focus-visible"]'); }
+    && JSON.stringify(drawnAsOf(card, { shown: true, state: 'rest' }, mains, undefined, undefined, own).map((x) => x.pseudo)) === '["focus-visible"]');
+  // (2026-12-24, a third review: its pointer focus was forced with keyboard focus, which it draws apart)
+  const field = { ...link, props: { state: { ...link.props.state, values: ['rest', 'focused', 'ringed'], figmaValues: ['Rest', 'Focused', 'Ringed'], pointer: ['focused', 'ringed'] } } }, foci = { focused: ':focus', ringed: ':focus-visible' };
+  const at = (value, main) => { const holder = { ...card, variants: [{ when: { shown: true }, set: { 'link.with': { State: value } } }, { when: { state: 'hover' }, set: { 'link.with': { State: value } } }] }, on = heldOf({ Card: holder, Link: main }), is = (m, v) => foci[v] || null;
+    return [forwardedAt(holder, { state: 'hover' }, on, is), drawnAsOf(holder, { shown: true, state: 'rest' }, on, undefined, undefined, is)].map((xs) => xs.map((x) => `${x.pseudo}:${!!x.plain}`).join()).join(' '); };
+  const one = { ...field, props: { state: { ...field.props.state, pointer: ['focused'] } } }, says = [at('Focused', field), at('Ringed', field), at('Focused', one)];
+  ok('…and its pointer focus is said to be forced by itself where it draws keyboard focus apart, only there', JSON.stringify(says) === JSON.stringify(['focus:true focus:true', 'focus-visible:false focus-visible:false', 'focus:false focus:false']), says); }
 // (second review of 2026-11-28: and while the placed one is at none of its own pointer states, whatever the holder's: a
 // holder with no pointer state of its own, the placed component's sheet loaded first, its own :active stands)
 { const fs = await import('node:fs');
@@ -5215,6 +5223,12 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
       const asked = [], send = tab.send.bind(tab);
       tab.send = (method, params) => { if (method === 'CSS.forcePseudoState' && (params.forcedPseudoClasses || []).length) asked.push(send('DOM.describeNode', { nodeId: params.nodeId }).then((r) => r.node.backendNodeId)); return send(method, params); };
       const seen = await drawnAsSeen(tab, [{ id: 'link', selector: sel, pseudo: 'hover' }]);
+      // (2026-12-24, a third review: a placed component's pointer focus was asked with keyboard focus beside it)
+      const classes = new Set(), sent = tab.send;
+      tab.send = (method, params) => { if (method === 'CSS.forcePseudoState') for (const p of params.forcedPseudoClasses || []) classes.add(p); return sent(method, params); };
+      await drawnAsSeen(tab, [{ id: 'link', selector: sel, pseudo: 'focus', plain: true }]);
+      tab.send = sent;
+      ok('a placed component\'s pointer focus is asked by itself, where it draws keyboard focus apart', [...classes].join() === 'focus', [...classes]);
       tab.send = send;
       const forced = new Set(await Promise.all(asked));
       ok('a placed component\'s drawn pointer value is asked with it forced alone, never its holder with it', seen.length === 1 && forced.size === 1, JSON.stringify([seen, forced.size]));

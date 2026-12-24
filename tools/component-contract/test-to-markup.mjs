@@ -22,7 +22,7 @@ import { face, wrap } from './fixtures/face.mjs';
 import { serveSite } from './served.mjs';
 import { plan } from './to-figma.mjs';
 import { codeFigma, axisValueOf, axisDefault, mappingArgs, carries } from './from-code.mjs';
-import { combinations, toCss, namer, drawn, entryOf, sampleSelector, HOUSE, BASE as BASE_CSS } from './to-code.mjs';
+import { combinations, toCss, namer, drawn, entryOf, sampleSelector, HOUSE, pseudoName, BASE as BASE_CSS } from './to-code.mjs';
 import { createRequire } from 'node:module';
 import { expand, variantDefaults, foreignOpened, openForeign } from './layers.mjs';
 import { uncommented } from './css.mjs';
@@ -2289,7 +2289,7 @@ else {
         await tab.evaluate(`document.getElementById('stage').replaceChildren(window.R[${JSON.stringify(c.folder)}](${JSON.stringify(args)}))`);
         // (a pointer state with no name in code is handed as `_`, which reaches the host as an attribute: the sweep's own)
         if (!('_' in args)) trees.push([c.folder, args, await tab.evaluate(`(${CANON})(document.getElementById('stage').firstChild)`)]);
-        if (pointer) await forceState(tab, [{ selector: partSelector(c, nm, 'root'), pseudo: { hover: 'hover', focus: 'focus-visible', press: 'active' }[pointer[1]] }]);
+        if (pointer) await forceState(tab, [{ selector: partSelector(c, nm, 'root'), pseudo: pseudoName(pointer[1], SAMPLE_SETTINGS) }]);
         const there = new Set(Object.keys(expand(c, full)));
         for (const part of all.values()) {
           // what a pointer state adds or takes away is the stylesheet's or a gap; a field's two texts are its one input

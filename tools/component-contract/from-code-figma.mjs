@@ -4,6 +4,7 @@ import { isColourFunction } from '../shared/colour.js';
 import { shadowOrder } from '../parity/values.mjs';
 import { sentence, camel, everyLayer } from './layers.mjs';
 import { ringOf, ownPointerOf } from './to-code.mjs';
+import { plainOf } from './fold-states.mjs';
 import { spillingParts, clipsOverflow, inWordsOf } from './rules.mjs';
 import { pageCode } from './read-cache.mjs';
 import { createHash } from 'node:crypto';
@@ -667,7 +668,7 @@ export async function drawnAsSeen(tab, targets) {
     // a button's `ds-button:hover > button`)
     let after;
     try {
-      await forceState(tab, [{ selector: x.selector, pseudo: x.pseudo, toHost: true }]);
+      await forceState(tab, [{ selector: x.selector, pseudo: x.pseudo, toHost: true, ...(x.plain && { plain: true }) }]);
       await (await import('../parity/hosts.mjs')).settled(tab, `${x.pseudo} on ${x.selector}`);
       after = await look(x.selector);
     } finally { await releaseStates(tab); }
@@ -678,7 +679,8 @@ export async function drawnAsSeen(tab, targets) {
 
 /* The placed components the design passes a pointer state of their own at this combination `combo` of this one's
    props, itself at a pointer state (a radio's icon given State Focus at focus, a picker's select at hover): each part id
-   with the pseudo-class, without its colon, that draws that state in its own sheet. Read from the anatomy the variants
+   with the pseudo-class, without its colon, that draws that state in its own sheet, `plain` where that is the focus a
+   pointer gives (fold-states.mjs plainOf). Read from the anatomy the variants
    make at that combination (derive's expand), so a later variant giving the instance its rest takes it out, and one the
    anatomy draws at a pointer value of its own is in; never at rest. `mainOf(component, key)` finds the placed contract,
    `pseudoFor(main, value)` its pseudo-class for one of its pointer values. Real focus or hover lands inside such a
@@ -692,7 +694,7 @@ export function forwardedAt(c, combo, mainOf, pseudoFor) {
     if (!e || e.kind !== 'instance' || !e.with || typeof e.with !== 'object') continue;
     const main = mainOf(e.component, e.key ?? null), own = ownPointerOf(main, e.with);
     const ps = own && pseudoFor(main, own.v);
-    if (ps) out.push({ id, pseudo: ps.replace(/^:/, '') });
+    if (ps) out.push({ id, pseudo: ps.replace(/^:/, ''), ...(plainOf(main, ps, pseudoFor) && { plain: true }) });
   }
   return out;
 }

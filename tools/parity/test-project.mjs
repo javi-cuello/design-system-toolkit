@@ -112,6 +112,10 @@ ok('a project whose every page is a route may name the app host, and then owes t
     writeFileSync(spec, JSON.stringify({ ...JSON.parse(drawn), variants: [{ name: 'Size=md' }, { name: 'Size=lg' }] }));
     const plainOf = async (Size) => { writeFileSync(file, JSON.stringify({ badge: { root: 'ds-badge', axes: { Size } } })); return [...(await loadProject(repo)).targets[0].variants.values()].map((r) => `${r.pseudo || 'rest'}:${!!r.plain}`).sort().join(); };
     const apart = await plainOf({ md: { pseudo: 'focus', on: 'a' }, lg: { pseudo: 'Focus', on: 'a' } }), alone = await plainOf({ md: { pseudo: 'focus', on: 'a' }, lg: {} });
+    // (2026-12-24, a third review: a keyboard state the mapping leaves out was no state of the design's)
+    writeFileSync(spec, JSON.stringify({ ...JSON.parse(drawn), variants: [{ name: 'Size=md' }, { name: 'Size=Focus' }] }));
+    const left = await plainOf({ md: { pseudo: 'focus', on: 'a' }, Focus: {} }), named = await plainOf({ md: {}, Focus: { pseudo: 'focus', on: 'a' } });
+    ok('…and where the design draws it in a state the mapping leaves out, never by the state the mapping itself forces', left === 'focus:true,rest:false' && named === 'focus:false,rest:false', [left, named]);
     writeFileSync(spec, drawn);
     ok('pointer focus is held by itself where the mapping draws keyboard focus apart, and only there', apart === 'focus-visible:false,focus:true' && alone === 'focus:false,rest:false', [apart, alone]);
     writeFileSync(file, was);

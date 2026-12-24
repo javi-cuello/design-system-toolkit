@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { argId, camel, contractLibrary, libraryChanged, placedOf } from './layers.mjs';
+import { argId, camel, contractLibrary, libraryChanged } from './layers.mjs';
 import { foldStates, foldedLibrary, plainFocus } from './fold-states.mjs';
 import { swappedDrawing, placedPseudo, drawnAsOf } from './to-code.mjs';
 import { ownIconOf, propsOf } from './to-markup.mjs';
@@ -760,8 +760,6 @@ async function selfSource(project, name, { second = false, shared = null } = {})
   // refused at close, never skipped in silence (a stale selector)
   const forwardMain = req('./derive.cjs').byComponentName(Object.values(library)), forwardSel = partsById(() => drawnMapping(c), container) || {};
   const forwardPseudo = (main, v) => placedPseudo(main, v, settingsOf);
-  const plainIn = (id, pseudo) => { const e = c.anatomy[id] || (c.variants || []).map((v) => (v.add || {})[id]).find(Boolean), main = e && placedOf(library, e);
-    return !!main && plainFocus(pseudo, Object.values(main.props || {}).flatMap((p) => (p.pointer || []).map((v) => forwardPseudo(main, v)))); };
   // (shared with its forks, below: a selector is stale only where no window's render matched it)
   const forwardTried = shared ? shared.forwardTried : new Map();
   let elements;
@@ -815,7 +813,7 @@ async function selfSource(project, name, { second = false, shared = null } = {})
   // flag by its own, the state by the design's value; what forwardedAt and drawnAsOf read
   // (selfPlan's: what a render at these args draws, read when it is asked, src.stateArg being set after)
   const planOf = (all) => selfPlan(all, { c, own, flag, entry, pseudoOf: src.pseudoOf, stateArg: src.stateArg,
-    forwarded: (combo) => forwardedAt(c, combo, forwardMain, forwardPseudo).filter((x) => forwardSel[x.id]).map((x) => ({ selector: forwardSel[x.id], pseudo: x.pseudo })) });
+    forwarded: (combo) => forwardedAt(c, combo, forwardMain, forwardPseudo).filter((x) => forwardSel[x.id]).map(({ id, pseudo, plain }) => ({ selector: forwardSel[id], pseudo, ...(plain && { plain }) })) });
   const tokens = project.snapshot;
   const src = {
     governed: true, self: true, label: project.config.project, tab, lib, repo: project.repo, out: path.join(where.projectDir, 'round-trip', second ? 'self2' : 'self'), mode: tier, tokens,
@@ -855,8 +853,8 @@ async function selfSource(project, name, { second = false, shared = null } = {})
     // to-code's drawnAsOf, each with its selector: taken at that state only where the page shows it so, seenAs)
     forwardedOf(all) {
       const { combo, __state } = planOf(all);
-      if (!src.pseudoOf[__state]) return drawnAsOf(c, { ...variantDefaults(c), ...combo }, forwardMain, settingsOf(c.folder), undefined, forwardPseudo).filter((x) => forwardSel[x.id]).map(({ id, pseudo }) => ({ id, pseudo, selector: forwardSel[id] }));
-      return forwardedAt(c, combo, forwardMain, forwardPseudo).filter((x) => forwardSel[x.id]).map((x) => (plainIn(x.id, x.pseudo) ? { ...x, plain: true } : x));
+      if (!src.pseudoOf[__state]) return drawnAsOf(c, { ...variantDefaults(c), ...combo }, forwardMain, settingsOf(c.folder), undefined, forwardPseudo).filter((x) => forwardSel[x.id]).map(({ id, pseudo, plain }) => ({ id, pseudo, ...(plain && { plain }), selector: forwardSel[id] }));
+      return forwardedAt(c, combo, forwardMain, forwardPseudo).filter((x) => forwardSel[x.id]);
     },
     // (those of them the page draws as their pseudo-class does, drawnAsSeen: one question of the rendered page's, kept by
     // the read cache as any other)

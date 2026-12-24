@@ -109,3 +109,6 @@ function placing(c, foldOf) {
    Each is said with its colon or without, as a setting or a mapping writes it. */
 const bare = (p) => String(p || '').replace(/^:/, '');
 export const plainFocus = (pseudo, pseudos) => pseudos.some((p) => NARROWER[`:${bare(p)}`] === `:${bare(pseudo)}`);
+/* The same of a placed component `main`, by the pseudo-class `pseudoFor(main, value)` gives each of its pointer values:
+   what everything that forces a placed component's own state asks (to-code's drawnAsOf, from-code's forwardedAt). */
+export const plainOf = (main, pseudo, pseudoFor) => plainFocus(pseudo, Object.values(main.props || {}).flatMap((p) => (p.pointer || []).map((v) => pseudoFor(main, v))));

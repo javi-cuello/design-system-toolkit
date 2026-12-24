@@ -39,7 +39,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { officials, homeIn } from './official.mjs';
 import { expand, drawLayers, stacked, variantDefaults, kebab, camel, placedOf as heldBy, contractLibrary, openForeign, foreignOpened, swapsOf, placedGlyphIn, defaultGlyphIn } from './layers.mjs';
-import { foldedDraft, foldedLibrary, unfolded } from './fold-states.mjs';
+import { foldedDraft, foldedLibrary, unfolded, plainOf } from './fold-states.mjs';
 import { declarations, holds, rem, NOTE, MADE, borderBox, fractional, outlineOf, strokeWidths, strokeChannel, isColumn, isRow, isReversed, leavesFlow } from './css.mjs';
 import { FIGMA_STACKS, blendToCss, CENTRE_SHIFT, INLINE_SIGNS, vectorAsSvg, belowZero, splitsParagraphs, heldOpacity, heldGlyph, bareGlyph, glyphOnly, rawColour, siblingOrder, liftsAlone, clipsOverflow, spillingParts, CLEARED, UNCLIPPED, hookName, sameDecl, maskCuts } from './rules.mjs';
 const { atProps, propsAt, asPlaced, placedMatch, placedAs, ownGlyphOf, OWN, RUN_OWN } = createRequire(import.meta.url)('./derive.cjs');
@@ -677,7 +677,7 @@ export function drawnAsOf(c, when, mains = NO_MAINS, t = HOUSE, a = expand(c, wh
     if (up) continue;
     const m = mains(e.component, e.key ?? null), { q, v } = ownPointerOf(m, e.with) || {}, ps = q && pseudoFor(m, v);
     if (!ps) continue;
-    out.push({ id, m, w: e.with, rest: { ...e.with, [q.figma]: (q.figmaValues || [])[(q.values || []).indexOf(q.default)] ?? q.default }, pseudo: ps.replace(/^:/, '') });
+    out.push({ id, m, w: e.with, rest: { ...e.with, [q.figma]: (q.figmaValues || [])[(q.values || []).indexOf(q.default)] ?? q.default }, pseudo: ps.replace(/^:/, ''), ...(plainOf(m, ps, pseudoFor) && { plain: true }) });
   }
   return out;
 }

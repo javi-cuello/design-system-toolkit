@@ -472,7 +472,8 @@ export const browserRing = (o, design, id, settings, rules, when) => !!(o && o.a
    differs is the paint of parts in the flow, a tint. Whatever else differs (a part more, a stroke, a shadow, an opacity,
    a place, a size, another component placed) may draw a ring, and so may the paint of a part placed out of the flow: each
    answers no, as a focus drawn as rest is does. There the browser's outline is read as drawn, a row, never set aside as
-   the design's own choice. Limit: a ring drawn as the box's own background reads as a tint. Tested by test-from-code.mjs. */
+   the design's own choice. A part is out of the flow by its position, or by its point in a frame with no layout (derive's
+   `absolute`). Limit: a ring drawn as the paint of the box, of a wrapper in the flow or of a vector reads as a tint. Tested by test-from-code.mjs. */
 const TINT = new Set(['background', 'fillStyle', 'color']);
 export function ringlessFocus(design, when, settings = undefined) {
   const ps = pseudoClasses(settings), focus = (v) => ps[v] === ':focus' || ps[v] === ':focus-visible';
@@ -480,7 +481,7 @@ export function ringlessFocus(design, when, settings = undefined) {
   if (!k || focus(p.default)) return false;
   const at = expand(design, w), rest = expand(design, { ...w, [k]: p.default });
   const parts = [...new Set([...Object.keys(at), ...Object.keys(rest)])].filter((i) => !isDeepStrictEqual(at[i], rest[i]));
-  const placed = (i) => !!i && !!at[i] && (at[i].position === 'absolute' || placed(at[i].parent));
+  const placed = (i) => !!i && !!at[i] && (at[i].position === 'absolute' || !!at[i].absolute || placed(at[i].parent));
   const tinted = (a, b) => !!a && !!b && [...new Set([...Object.keys(a), ...Object.keys(b)])].every((f) => TINT.has(f) || isDeepStrictEqual(a[f], b[f]));
   return parts.length > 0 && parts.every((i) => !placed(i) && tinted(at[i], rest[i]));
 }

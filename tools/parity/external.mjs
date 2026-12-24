@@ -378,7 +378,8 @@ export function argsFor(when, map) {
     // `code` names the prop for the property check without setting it
   }
   if (narrow && pseudo === narrow.from) pseudo = narrow.to;
-  const plain = plainFocus(pseudo, Object.values(map.props || {}).flatMap((m) => Object.values((m && m.pseudo) || {})));
+  // (`apart`, effectiveProps': the keyboard focus the design draws, which is forced elsewhere)
+  const plain = plainFocus(pseudo, Object.values(map.props || {}).flatMap((m) => [...Object.values((m && m.pseudo) || {}), ...((m && m.apart) || [])]));
   return { args, pseudo, ...(plain && { plain }) };
 }
 
@@ -736,7 +737,7 @@ export function effectiveProps(contract, overrides, api, story, fw = {}) {
     if (hand !== undefined && !paired && !(p.type === 'enum' && p.role !== 'interaction' && hand && typeof hand === 'object' && !('fixed' in hand) && !hand.pseudo && !hand.missing)) { out[k] = hand; continue; }
     const at = 'default' in p && p.type !== 'string' ? p.default : undefined;
     // (a State axis that holds no pointer state, Initial and Submitted, is an enum where the code has one for it: joined below)
-    if (p.role === 'interaction' && ((p.pointer || []).length || !joinProp(p.figma || k, p, api, fw).arg)) { out[k] = { pseudo: Object.fromEntries((p.pointer || []).filter((v) => PS[v] && PS[v] !== ':focus-visible').map((v) => [v, PS[v].slice(1)])), skip: p.values.filter((v) => v !== p.default && (v === 'focus' || !(p.pointer || []).includes(v))) }; continue; }
+    if (p.role === 'interaction' && ((p.pointer || []).length || !joinProp(p.figma || k, p, api, fw).arg)) { const apart = (p.pointer || []).map((v) => PS[v]).filter((c) => c === ':focus-visible'); out[k] = { ...(apart.length && { apart }), pseudo: Object.fromEntries((p.pointer || []).filter((v) => PS[v] && PS[v] !== ':focus-visible').map((v) => [v, PS[v].slice(1)])), skip: p.values.filter((v) => v !== p.default && (v === 'focus' || !(p.pointer || []).includes(v))) }; continue; }
     // (else the one enum the story offers whose options say every design value: by the values, as the name failed)
     // (never where the name met two code props: that is listed, not settled by the values)
     // (a person's code prop, paired by same-as.mjs, is the arg its values are joined against)

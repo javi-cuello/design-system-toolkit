@@ -767,9 +767,9 @@ export function shareBar(name, set, leg, now, bases) {
   const shareOf = (l) => (id && l && !l.cut && !(l.stale > 0) ? legShare(id, l) : null), s = shareOf(now);
   if (!s && known && id && (now?.cut || now?.stale > 0)) return { failed: true, lines: [`${name}: known ${leg}: ${now.cut ? 'cut short' : `${now.stale} reading(s) stale`}, so its share is not known: refused, read it whole`] };
   if (!s && id) {
-    // (a base whose own reading is stale or cut was read once: it had a share, and none here is a loss of it)
-    const had = bases.map(shareOf).filter(Boolean)[0], once = bases.some((b) => b && (b.cut || b.stale > 0));
-    const base = had ? `${had.n} of ${had.of} at the base` : 'read at the base, stale or cut short there', lost = !!had || once;
+    // (a base whose own reading is stale, cut or in part unchecked was read once: it had a share, and none here is a loss of it)
+    const had = bases.map(shareOf).filter(Boolean)[0], once = bases.some((b) => b && (b.cut || b.stale > 0 || (b.unchecked || []).length > 0));
+    const base = had ? `${had.n} of ${had.of} at the base` : 'read at the base, stale, cut short or in part unchecked there', lost = !!had || once;
     if (!known) return { failed: false, lines: lost ? [`${name}: held-out ${leg}: ${now?.cut ? 'cut short' : now?.stale > 0 ? `${now.stale} reading(s) stale` : 'nothing read'}, so its share is not known; ${base}`] : [] };
     return { failed: lost, lines: [`${name}: known ${leg}: nothing read, so its share is not known${lost ? `; ${base}: refused, read it` : ', here or at the base'}`] };
   }

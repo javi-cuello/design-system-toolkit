@@ -110,6 +110,12 @@ const twoFoci = { props: { state: { pseudo: { focus: ':focus', focusVisible: ':f
 ok('pointer focus of a map that draws keyboard focus apart is forced by itself, and no other state',
   heldFocus(twoFoci, 'focus') === 'focus,true' && heldFocus(twoFoci, 'focusVisible') === 'focus-visible,false' && heldFocus({ props: { state: { pseudo: { focus: ':focus' } } } }, 'focus') === 'focus,false');
 
+// (2026-12-24, a third review: a map made from the contract leaves keyboard focus out, so it never said it is drawn apart)
+{ const pointed = (values) => { const c = { props: { state: { type: 'enum', role: 'interaction', figma: 'State', values: ['rest', ...values], default: 'rest', pointer: values } } };
+    __cr(import.meta.url)('../snapshot/projects.cjs').recordSettings(c, { pseudoClasses: { focused: ':focus', ringed: ':focus-visible' } });
+    return heldFocus({ props: effectiveProps(c, {}, {}, {}) }, 'focused'); };
+  ok('…and of a map made from a contract that draws both, which leaves keyboard focus out', pointed(['focused', 'ringed']) === 'focus,true' && pointed(['focused']) === 'focus,false', [pointed(['focused', 'ringed']), pointed(['focused'])]); }
+
 const W = (feedback, state) => ({ feedback, state, icon: false });
 const rows = [W('neutral', 'rest'), W('neutral', 'hover'), W('danger', 'rest'), W('danger', 'hover')].flatMap((when) => [
   { verdict: 'differs', element: 'root', field: 'border-width', when, want: 1, got: 0 },
