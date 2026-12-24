@@ -1,6 +1,6 @@
 # Skill standard — definition of done for a skill and a plugin
 
-**Version 1.17.0** — history in [`changelog/skill-standard.md`](changelog/skill-standard.md).
+**Version 1.18.0** — history in [`changelog/skill-standard.md`](changelog/skill-standard.md).
 
 What a skill (`skills/`) and a plugin (`plugins/`) must be before they are committed. What every standard shares, including how these clauses are enforced and changed, is [`toolkit-standard.md`](toolkit-standard.md)'s; this file adds only what is particular to a skill or a plugin.
 
@@ -37,13 +37,13 @@ Related: [`figma-standard.md`](figma-standard.md) governs the design and naming 
 - 1.0.0 (2026-08-01): first version.
 ```
 
-A reason, a decision or a constraint lives in the skill's text, a reference or a case, never only in its history (toolkit-standard §C clause A). Each version appears once, and a skill whose files changed since HEAD carries a bump. **A change confined to `tests/` needs no bump:** the version describes the skill's behaviour, and cases carry their own provenance in the cases header and its `Walked:` line; if reviewing a cases file demanded a bump, the bump would move the version the header must match and re-break the header check, forever.
+A reason, a decision or a constraint lives in the skill's text, a reference or a case, never only in its history (toolkit-standard §C clause A). Each version appears once, and a skill whose files changed since origin/main carries a bump, committed or not. **A change confined to `tests/` needs no bump:** the version describes the skill's behaviour, and cases carry their own provenance in the cases header and its `Walked:` line; if reviewing a cases file demanded a bump, the bump would move the version the header must match and re-break the header check, forever.
 
 Semver, interpreted for skills: **patch** = wording, typos, clarifications that cannot change behaviour; **minor** = new capability, new step, changed default that stays backward-compatible; **major** = a run that would now produce materially different output from the same input.
 
 *Why:* the version is the only thing that distinguishes a skill from a stale copy of itself: skills are symlinked, backed up and duplicated across environments. History kept inside `SKILL.md` was loaded into every run and grew to 139 KB in one skill, most of it reasoning its rules did not carry.
 
-*Checked:* `standards/tests/check.sh` "no '**Version X.Y.Z**' line"; `standards/tests/check.sh` "changed since HEAD but still"; `tools/toolkit-check/check-standards.mjs` "one line of reference, under 300 characters".
+*Checked:* `standards/tests/check.sh` "no '**Version X.Y.Z**' line"; `tools/toolkit-check/check-standards.mjs` "changed since origin/main and the version went from"; `tools/toolkit-check/check-standards.mjs` "one line of reference, under 300 characters".
 
 ### B — Project context block (conditional)
 

@@ -15,7 +15,7 @@ bin/closing                                            # what is open across the
 
 | File | Job |
 |---|---|
-| `check-standards.mjs` | Every rule names a check that exists, every citation resolves, every setting is registered. Every knowledge section on code has a rule or a reason ([toolkit-standard](../../standards/toolkit-standard.md) §C). |
+| `check-standards.mjs` | Every rule names a check that exists, every citation resolves, every setting is registered, a changed document moves its version. Every knowledge section on code has a rule or a reason ([toolkit-standard](../../standards/toolkit-standard.md) §C). |
 | `rules.mjs`, `strip.mjs`, `settings-allowlist.json` | What `check-standards.mjs` reads rules, code and accepted literals through. |
 | `check-parallel.mjs` | Runs `bin/check`'s steps a few at a time, the longest by its last run first, and parts steps sharing a resource. Its output reads as a serial run's. A step past 30 min is killed and named red. Flags: --workers, --limit, --durations, --state. |
 | `ceiling.mjs` | A step's ceiling, and `stepLeftMs()`: how much of it is left, so a long part skips before the kill. |

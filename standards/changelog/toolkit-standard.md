@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.141.0 (2026-12-24): §C clause A: a standard changed since origin/main with its version unmoved is refused, by the reader that holds skills to the same (`check-standards.mjs`).
 - 2.140.0 (2026-12-24): §D 10: a sentence that tells a cause, a time, a need or a scope admits no shortcut; the words' measured reach is stated; the review's "Shortcuts:" answer is one JSON object, and one not whole is said back.
 - 2.139.0 (2026-12-24): §D 10: a shortcut is read by what an admission says, in any words; older commits are warned until 2026-12-26 12:00 UTC; a cited fact is one its store holds; those standing in the tree are counted in `E1`.
 - 2.138.0 (2026-12-24): §D 10: the review's "none found" names a line read in every changed code file, and a row is fixed only at a line changed since it was named.

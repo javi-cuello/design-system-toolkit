@@ -1,6 +1,6 @@
 # Toolkit standard — the root every other standard defers to
 
-**Version 2.140.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
+**Version 2.141.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
 
 What holds for everything the toolkit contains, whatever kind of thing it is: how a rule is admitted, enforced, tested, changed and retired (§C), and how the parts hold together as one system (§D). Anything common to two standards belongs here and nowhere else.
 
@@ -25,11 +25,11 @@ Guidance past the rules, fundamentals and patterns with their sources, is in [`k
 
 ### A — A version, and a history that only records
 
-Each standard carries `**Version X.Y.Z**` under its H1, and its history in `standards/changelog/<standard>.md`: one line per version, newest first, saying what changed. A reason, a decision or a constraint lives in the rule it belongs to, never only in the history; the history is reference, read when someone asks when something changed.
+Each standard carries `**Version X.Y.Z**` under its H1, and its history in `standards/changelog/<standard>.md`: one line per version, newest first, saying what changed. A standard changed since origin/main moves its version. A reason, a decision or a constraint lives in the rule it belongs to, never only in the history; the history is reference, read when someone asks when something changed.
 
 *Why:* decisions written into changelog entries stopped governing anything: the rule they qualified read the same, so the next reader followed the rule and missed the decision. 25 KB of one standard's 74 KB was history, much of it reasoning its rules did not carry.
 
-*Checked:* `tools/toolkit-check/check-standards.mjs` "history runs newest first"; `tools/toolkit-check/check-standards.mjs` "one line of reference".
+*Checked:* `tools/toolkit-check/check-standards.mjs` "history runs newest first"; `tools/toolkit-check/check-standards.mjs` "changed since origin/main and the version went from"; `tools/toolkit-check/check-standards.mjs` "one line of reference".
 
 ### B — Scope and precedence declared, and kept true
 

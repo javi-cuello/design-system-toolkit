@@ -206,14 +206,6 @@ if [ -d skills ]; then
                     err "[K] $s — ${f#"$d"} is over use_figma's 50,000 characters"
             done
         fi
-
-        # Changed without a bump. Changes confined to tests/ are exempt, or this
-        # chases the header check above forever (skill-standard §A clause A).
-        if [ "$in_git" -eq 1 ] && [ -n "$(git diff --name-only HEAD -- "$d" 2>/dev/null | grep -v '/tests/' | head -1)" ]; then
-            old=$(git show "HEAD:${d%/}/SKILL.md" 2>/dev/null | grep -m1 -oE '\*\*Version [0-9]+\.[0-9]+\.[0-9]+\*\*' | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
-            [ -n "$old" ] && [ "$old" = "$sv" ] &&
-                warn "[A] $s — changed since HEAD but still v$sv; bump it in the same commit"
-        fi
     done
 
     echo

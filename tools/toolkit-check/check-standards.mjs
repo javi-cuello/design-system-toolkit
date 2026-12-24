@@ -14,6 +14,7 @@
 //             that does not exist, or a pair whose file no longer holds its string;
 //   history   a standard with no history file, a version with no history line, a
 //             history line holding more than reference, history out of order (§C A);
+//             a skill or a standard changed since origin/main with its version unmoved;
 //   citations a citation of a rule or part its standard does not have, or of a
 //             retired form (§C clause C); a standard citing a heading its file
 //             does not have (§C clause B);
@@ -163,6 +164,27 @@ for (const h of histories) {
     const m = l.match(/^- (\d+\.\d+\.\d+)[ (+]/);
     if (m) { if (prev && !newer(prev, m[1])) problems.push(`${h}:${i + 1}: ${m[1]} sits below ${prev}; history runs newest first`); prev = m[1]; }
   });
+}
+
+// ─── a change moves its version (§C clause A, skill-standard §A clause A) ────
+// Judged from the merge base with origin/main to the working tree, so a commit hides nothing and older history is not
+// read. A skill's files are its folder's, tests/ left out; a standard is its one file. New on the branch owes nothing.
+const VERSION = /\*\*Version (\d+\.\d+\.\d+)\*\*/;
+const tryGit = (args) => { try { return execFileSync("git", args, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); } catch { return ""; } };
+const base = tryGit(["merge-base", "refs/remotes/origin/main", "HEAD"]).trim();
+if (!base) problems.push("versions: no merge base with origin/main can be read, so no change was held to its version; fetch origin/main");
+else {
+  const changed = new Set([...git(["diff", "--name-only", "--no-renames", base]).split("\n").filter(Boolean), ...dirty]);
+  const owes = new Map();
+  for (const f of changed) {
+    const skill = f.match(/^skills\/([^/]+)\/(?!tests\/)/);
+    const doc = skill ? `skills/${skill[1]}/SKILL.md` : /^standards\/[^/]+-standard\.md$/.test(f) ? f : null;
+    if (doc && has(doc) && !owes.has(doc)) owes.set(doc, f);
+  }
+  for (const [doc, f] of owes) {
+    const was = (tryGit(["show", `${base}:${doc}`]).match(VERSION) || [])[1], now = (read(doc).match(VERSION) || [])[1];
+    if (was && now && !newer(now, was)) problems.push(`${doc}: ${f} changed since origin/main and the version went from ${was} to ${now}; move it, with its history line, in the same commit`);
+  }
 }
 
 // ─── citations (§C clause C) ─────────────────────────────────────────────────

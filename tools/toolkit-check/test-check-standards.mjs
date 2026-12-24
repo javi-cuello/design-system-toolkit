@@ -35,7 +35,7 @@ const tree = (o = {}) => {
   put("s/reader.js", o.reader || "read(settings.stateAxis, settings.semantic, settings.pinnedLast)");
   for (const [rel, text] of Object.entries(o.files || {})) put(rel, text);
   const g = (...a) => execFileSync("git", ["-C", d, ...a], { encoding: "utf8" });
-  g("init", "-q"); g("add", "-A"); g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init");
+  g("init", "-q"); g("add", "-A"); g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init"); g("update-ref", "refs/remotes/origin/main", "HEAD");
   return d;
 };
 const run = (d, fix, env = {}) => spawnSync("node", [join(here, "check-standards.mjs")].concat(fix ? ["--fix"] : []),
@@ -365,6 +365,30 @@ ok("…but a Case and a fenced line are not items", !/w\.md:11:/.test(wOut) && !
   ok("…and one that differs owes its Overrides line", /naming-preferences booleanPrefix differs from the house default/.test(block({ booleanPrefix: "Has " })));
   const inAudit = run(tree({ naming, settings: { ...SETTINGS, "audit-defaults": { ...SETTINGS["audit-defaults"], naming: { booleanPrefix: "Show " } } } })).stdout;
   ok("a naming section back in the audit settings is refused", /a naming section; naming preferences live in standards\/naming-preferences\.json/.test(inAudit));
+}
+// 2026-12-24: a skill or a standard changed since origin/main moves its version, committed or not (§C clause A): the
+// check read only the uncommitted, so 89 commits of a fortnight changed a skill and kept its version.
+{
+  const SKILL = (v) => `# S\n\n**Version ${v}** — history in CHANGELOG.md.\n`, LOG = (v) => `# Changelog — s\n\n- ${v} (2026-01-01): first.\n`;
+  const skill = (v = "1.0.0") => ({ "skills/s/SKILL.md": SKILL(v), "skills/s/CHANGELOG.md": LOG(v) });
+  const after = (files, { commit = true, noMain = false } = {}) => {
+    const t = tree({ files: { ...skill(), "skills/s/scripts/a.js": "1\n", "skills/s/tests/a.js": "1\n" } }), g = (...a) => execFileSync("git", ["-C", t, "-c", "user.name=t", "-c", "user.email=t@t", ...a]);
+    for (const [rel, text] of Object.entries(files)) { mkdirSync(join(t, dirname(rel)), { recursive: true }); writeFileSync(join(t, rel), text); }
+    if (commit) { g("add", "-A"); g("commit", "-qm", "change", "--allow-empty"); }
+    if (noMain) g("update-ref", "-d", "refs/remotes/origin/main");
+    return run(t);
+  };
+  const owed = (r, doc) => r.status === 1 && r.stdout.includes(`${doc}: `) && /changed since origin\/main and the version went from/.test(r.stdout);
+  const script = { "skills/s/scripts/a.js": "2\n" }, rule = FIGMA().replace("**One.** Text.", "**One.** Other text.");
+  ok("a committed script change with its skill at the old version is refused", owed(after(script), "skills/s/SKILL.md"));
+  ok("…an uncommitted one too, and a file not yet added", owed(after(script, { commit: false }), "skills/s/SKILL.md") && owed(after({ "skills/s/scripts/b.js": "1\n" }, { commit: false }), "skills/s/SKILL.md"));
+  ok("…and a version moved back", owed(after({ ...script, ...skill("0.9.0") }), "skills/s/SKILL.md"));
+  ok("…but one whose version moved passes, and so does a change confined to tests/", after({ ...script, ...skill("1.0.1") }).status === 0 && after({ "skills/s/tests/a.js": "2\n" }).status === 0);
+  ok("a committed standard change at the old version is refused", owed(after({ "standards/figma-standard.md": rule }), "standards/figma-standard.md"));
+  ok("…but one whose version moved passes", after({ "standards/figma-standard.md": rule.replace("1.0.0", "1.1.0"), "standards/changelog/figma-standard.md": HISTORY("figma-standard", "1.1.0") }).status === 0);
+  ok("a skill new since origin/main owes no move", after({ "skills/n/SKILL.md": SKILL("1.0.0"), "skills/n/CHANGELOG.md": LOG("1.0.0") }).status === 0);
+  const blind = after({}, { noMain: true });
+  ok("with no origin/main to read, it says so and never passes", blind.status === 1 && /no merge base with origin\/main can be read/.test(blind.stdout));
 }
 // 2026-12-24: every section of a knowledge page on code has the rule that owns it, or a written reason for having none.
 {
