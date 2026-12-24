@@ -41,7 +41,7 @@ import { officials, homeIn } from './official.mjs';
 import { expand, drawLayers, stacked, variantDefaults, kebab, camel, placedOf as heldBy, contractLibrary, openForeign, foreignOpened, swapsOf, placedGlyphIn, defaultGlyphIn } from './layers.mjs';
 import { foldedDraft, foldedLibrary, unfolded, plainOf } from './fold-states.mjs';
 import { declarations, holds, rem, NOTE, MADE, borderBox, fractional, outlineOf, strokeWidths, strokeChannel, isColumn, isRow, isReversed, leavesFlow } from './css.mjs';
-import { FIGMA_STACKS, blendToCss, CENTRE_SHIFT, INLINE_SIGNS, vectorAsSvg, belowZero, splitsParagraphs, heldOpacity, heldGlyph, bareGlyph, glyphOnly, rawColour, siblingOrder, liftsAlone, clipsOverflow, spillingParts, CLEARED, UNCLIPPED, hookName, sameDecl, maskCuts } from './rules.mjs';
+import { FIGMA_STACKS, blendToCss, CENTRE_SHIFT, INLINE_SIGNS, vectorAsSvg, belowZero, splitsParagraphs, heldOpacity, heldGlyph, loneGlyph, bareGlyph, glyphOnly, rawColour, siblingOrder, liftsAlone, clipsOverflow, spillingParts, CLEARED, UNCLIPPED, hookName, sameDecl, maskCuts } from './rules.mjs';
 const { atProps, propsAt, asPlaced, placedMatch, placedAs, ownGlyphOf, OWN, RUN_OWN } = createRequire(import.meta.url)('./derive.cjs');
 const { folderOf } = createRequire(import.meta.url)('../snapshot/store.cjs');
 import { cssName, tokenProperty } from '../tokens/names.mjs';
@@ -2585,7 +2585,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     if (e.fallback) e = { ...e, kind: 'instance' };
     const unheld = e.kind === 'instance' && mains !== NO_MAINS && !(e.component && mains(e.component, e.key));
     let asked;
-    const { decls, unread, unstated, rooms, before, after } = declarations(e, asked = { pseudo: !slotted && !(e.kind === 'instance' && !unheld), vector: vectorSvgOf(c, id, t), root: id === 'root', paragraphs: paragraphed(c, id, t), holds: holds(e.kind) || unheld, row: !parent || !isColumn((parent.layout || {}).direction), reversed: !!parent && isReversed((parent.layout || {}).direction), wrap: !!(parent && parent.layout && parent.layout.wrap), flow: !!(parent && parent.layout && parent.layout.direction), grid: !!(parent && parent.layout && parent.layout.direction === 'grid'), anchors, box, pull, inset, words: wordsOf(c, e), up: turnBoxed(e, parent) ? null : parent, above: boxesOver(a, parent) }, namesFor(t));
+    const { decls, unread, unstated, rooms, before, after } = declarations(e, asked = { picture: (e.kind === 'instance' ? unheld : !!e.foreign) && !!loneGlyph(a, id), pseudo: !slotted && !(e.kind === 'instance' && !unheld), vector: vectorSvgOf(c, id, t), root: id === 'root', paragraphs: paragraphed(c, id, t), holds: holds(e.kind) || unheld, row: !parent || !isColumn((parent.layout || {}).direction), reversed: !!parent && isReversed((parent.layout || {}).direction), wrap: !!(parent && parent.layout && parent.layout.wrap), flow: !!(parent && parent.layout && parent.layout.direction), grid: !!(parent && parent.layout && parent.layout.direction === 'grid'), anchors, box, pull, inset, words: wordsOf(c, e), up: turnBoxed(e, parent) ? null : parent, above: boxesOver(a, parent) }, namesFor(t));
     const kept = (e.kind === 'instance' && !unheld) || slotted ? decls.filter(([p]) => PLACED.test(p)) : decls;
     // a mask of its frame: the parts after it cut to its shape, the mask itself not painted (rules.mjs maskCuts)
     const cut = parent && maskCuts(a, e.parent)[id];

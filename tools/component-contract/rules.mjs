@@ -254,6 +254,12 @@ export const sizeToFigma = (w) => (SIZE_ROWS.find((r) => r[0] === w) || [])[1];
 // (layers.mjs holds them: glyphOnly, the box of a glyph scaled with its icon said beside its colour)
 export { GLYPH_WORDS, GLYPH_BOX, glyphOnly };
 export const heldGlyph = (holder, glyph, lone) => !!lone && !!holder && !!glyph && glyph.kind === 'graphic' && glyph.background != null && holder.background == null && glyphOnly(glyph);
+/* The one layer inside `hid` of anatomy `a`, where it is a glyph saying no more than its colour (glyphOnly): an icon, which
+   code draws as one picture its box scales. */
+export const loneGlyph = (a, hid) => {
+  const inside = Object.keys(a).filter((k) => k.startsWith(`${hid}/`)), glyph = inside.length === 1 && a[inside[0]].parent === hid ? a[inside[0]] : null;
+  return glyph && glyphOnly(glyph) ? glyph : null;
+};
 /* The same glyph painted with nothing (its fills emptied: a glyph kept hidden behind its swap's other layer), the one
    rule to-code and to-figma's comparison share: instance `hid` of anatomy `a`, of a component the library does not hold
    (`mains`, none given: none held) and placed inside no other instance, whose one layer is such a glyph, saying nothing
@@ -263,8 +269,8 @@ export const bareGlyph = (a, hid, mains = null) => {
   const holder = a[hid];
   if (!holder || holder.kind !== 'instance' || holder.background != null || (mains && mains(holder.component, holder.key))) return false;
   for (let p = holder.parent; p; p = (a[p] || {}).parent) if ((a[p] || {}).kind === 'instance') return false;
-  const inside = Object.keys(a).filter((k) => k.startsWith(`${hid}/`)), glyph = inside.length === 1 && a[inside[0]].parent === hid ? a[inside[0]] : null;
-  return !!glyph && glyph.background == null && glyph.fillStyle == null && glyphOnly(glyph);
+  const glyph = loneGlyph(a, hid);
+  return !!glyph && glyph.background == null && glyph.fillStyle == null;
 };
 /* Its opacity on the instance: one layer in a group shows at the group's opacity times its own, so the instance's times
    the glyph's, to the three places a reading keeps (from-code: 0.38 by 0.38 is 0.144); the glyph's own where the

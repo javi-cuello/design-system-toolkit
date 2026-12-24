@@ -71,6 +71,7 @@ const PAGE = `<!doctype html><html data-theme="dark"><head><style>
   <div class="board" id="board"><i></i><i></i><i style="grid-column: 1 / -1"></i></div><div class="board" id="ended" dir="rtl" style="justify-content: space-between; border: 3px solid; padding: 0 5px"><i></i><i></i></div>
   <div class="board" id="filled" style="grid-template-columns: repeat(auto-fill, minmax(200px, 1fr))"><i></i><i></i><i></i><i></i></div><div class="board" id="before" style="grid-auto-columns: 40px"><i style="grid-column: -5"></i><i></i></div>
   <div class="board" id="mid"><i style="justify-self: center; width: 30px"></i><i style="translate: 4px"></i></div>
+  <svg id="viewed" viewBox="0 0 16 16" width="12" height="12"><g id="inner"></g></svg><svg id="unviewed" width="12" height="12"></svg><img id="grown" alt="" width="12" height="12"><img id="kept" alt="" width="12" height="12" style="object-fit: none"><canvas id="canvas" width="16" height="16"></canvas>
   <div id="wobble"></div><script>let w = 1; setInterval(() => { document.getElementById('wobble').style.width = (w++) + 'px'; }, 30);</script>
 </body></html>`;
 const server = createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end(PAGE); });
@@ -232,6 +233,10 @@ try {
     ok('in Chrome a box the browser places in a grid is read at the line it lands on: past the last written track, counted from the end, right to left with its free space shared out, and in as many columns as fit; one with tracks before the first line, centred in its cell or moved is said',
       got[0] === '1/1 1/1, 1/1 2/1, 2/1 1/2' && got[1] === '1/1 1/1, 1/1 2/1' && got[2] === '1/1 1/1, 1/1 2/1, 1/1 3/1, 2/1 1/1' && got[3] === '1/1 its grid may have tracks before its first line, 1/1 its grid may have tracks before its first line'
       && got[4] === '1/1 its box is at no one line\'s edge, it is drawn away from its place it is drawn away from its place' && await tab.evaluate(`getComputedStyle(document.querySelector('#before')).gridTemplateColumns`) === '40px 40px 338px 338px', JSON.stringify(got)); }
+  // covers parity: instance-scale
+  { const fills = async (id) => (await read({ L: { selector: id, props: ['-fills-box'] } }, {}, null)).k.L['-fills-box'], got = [];
+    for (const id of ['#viewed', '#grown', '#canvas', '#unviewed', '#kept', '#inner', '#viewed::before', '#box']) got.push(await fills(id));
+    ok('in Chrome a picture its box scales is an svg with a viewBox, an image or a canvas; an svg without one, an image kept at its own size, a part of an svg, a pseudo-element and a box of text are not', got.join() === 'yes,yes,yes,no,no,no,no,no', got.join()); }
   const still = await measure(tab, { k: { scope: '#one', layers: { L: { selector: '#box', props: ['width'] } } } });
   ok('two readings of a still page agree', still.moved.length === 0 && still.read.k.L.width === '124px');
   const moving = await measure(tab, { k: { scope: null, layers: { W: { selector: '#wobble', props: ['width'] } } } });

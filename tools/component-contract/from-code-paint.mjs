@@ -268,7 +268,8 @@ export async function readPaint({
           const v = parseFloat(/^\s*var\(/.test(own || '') ? await call(L.tab, ([q, p]) => { const n = document.querySelector(q); return n ? getComputedStyle(n).getPropertyValue(p) : null; }, [styledAt(id), FIGMA_SCALE]) : own);
           const placed = e.kind === 'instance' || typeof e.foreign === 'string' || typeof e.asset === 'string' || mark.has(id);
           if (Number.isFinite(v) && placed) x.scaleFactor = v;
-          if (Number.isFinite(v)) once(notes, `${id}: \`${FIGMA_SCALE}: ${v}\`: ${placed ? SCALE_UNDRAWN : 'on no placed component, the only layer Figma scales so; not read'}`); }
+          // (an icon is one drawing its box scales: nothing undrawn)
+          if (Number.isFinite(v) && !(typeof e.asset === 'string' || mark.has(id))) once(notes, `${id}: \`${FIGMA_SCALE}: ${v}\`: ${placed ? SCALE_UNDRAWN : 'on no placed component, the only layer Figma scales so; not read'}`); }
         if (x.mixBlend) { if (x.blend === undefined) x.blend = blendFromCss(x.mixBlend); delete x.mixBlend; }
         if (x.isolation) { const b = isolatedBlend(x.isolation, await authoredValue(L.tab, styledAt(id), 'mix-blend-mode', styles), await authoredOwn(L.tab, styledAt(id), FIGMA_STACKS, styles) === 'true'); delete x.isolation; if (b && x.blend === undefined) x.blend = b; }
         if (x.border) {

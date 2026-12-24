@@ -59,6 +59,9 @@
  *                  is; null where it holds none
  *   -under         the background the element sits on: its nearest ancestor
  *                  that paints one, null where none does
+ *   -fills-box     'yes' where the element is a picture its box scales: an svg
+ *                  with a viewBox, or an image, a video or a canvas whose
+ *                  object-fit grows it
  *   -cell          the grid lines the element stands on, `{ row, column }`, each
  *                  { start, span } or { unread: why } (shared/page-place.mjs)
  *   -rendered      'yes' where the element draws something anyone can see, in
@@ -362,6 +365,7 @@ export function probe(sections, opts) {
       return seen && paints(el) ? 'yes' : 'no';
     }
     if (p === '-text') return wordsOf(el);
+    if (p === '-fills-box') return !pseudo && (/^(IMG|VIDEO|CANVAS)$/.test(el.tagName) ? /^(fill|contain|cover)$/.test(cs.objectFit) : el.tagName === 'svg' && !!el.viewBox.baseVal && el.viewBox.baseVal.width > 0) ? 'yes' : 'no';
     if (p === '-cell') return pseudo ? null : gridCell(el, getComputedStyle);
     // between two paragraphs, or two items of a list, as drawn; and where an item's marker is
     if (p === '-paragraph-gap' || p === '-item-gap' || p === '-item-position') {

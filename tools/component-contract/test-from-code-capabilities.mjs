@@ -232,7 +232,7 @@ import { blurLayers, withBlurs, visibilityOf, visibleAgrees } from './from-code.
     const m = { '--figma-scale': '0.75' }, told = [await saidOf(m, it), await saidOf({}, it)];
     ok('a scale read back is said not drawn: the code draws what the instance holds unscaled', told[0][0] === 0.75 && told[0][1].length === 1 && /drawn unscaled/.test(told[0][1][0]) && !told[1][1].length, JSON.stringify(told));
     const box = await saidOf(m, {}), icon = await saidOf(m, { kind: 'graphic', asset: 'Icon/plus' }), open = await saidOf(m, { foreign: 'Held' });
-    ok('a scale marked on an element that is no placed component is not read, and is said; an icon the code names, or one drawn open, keeps it', box[0] === null && /not read/.test(box[1][0]) && icon[0] === 0.75 && open[0] === 0.75, JSON.stringify([box, icon, open]));
+    ok('a scale marked on an element that is no placed component is not read, and is said; an icon the code names keeps it with nothing said, a drawing its box scales; one drawn open keeps it, said', box[0] === null && /not read/.test(box[1][0]) && icon[0] === 0.75 && !icon[1].length && open[0] === 0.75 && /drawn unscaled/.test(open[1][0]), JSON.stringify([box, icon, open]));
     const hook = { '--figma-scale': 'var(--x-wrap__it__--figma-scale, 0.75)' }, hooked = [await saidOf(hook, it, ' 0.5'), await saidOf(hook, it, '')];
     ok('a scale written through a hook reads as the value drawn there: the placing component\'s, or none where it takes it away', hooked[0][0] === 0.5 && hooked[1][0] === null && !hooked[1][1].length, JSON.stringify(hooked)); }
   // a text's parts: colours alone stay colorRanges; parts that differ in more are styledTextSegments, equal neighbours one, never both

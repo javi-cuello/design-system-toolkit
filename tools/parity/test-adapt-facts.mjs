@@ -131,6 +131,12 @@ ok('what follows a mask is cut by one, by luminance only where the mask is; a la
 // covers parity: instance-scale
 ok('an instance resized with the scale tool is scaled as much by the code, by transform, scale or zoom', [{ transform: 'matrix(1.5, 0, 0, 1.5, 0, 0)' }, { transform: 'none', scale: '1.5' }, { transform: 'none', zoom: '1.5' }].every((r) => meets({ type: 'INSTANCE', scaleFactor: 1.5 }, '-scale', r) === true)
   && meets({ type: 'INSTANCE', scaleFactor: 1.5 }, '-scale', { transform: 'none', scale: 'none', zoom: '1' }) === false && get({ type: 'INSTANCE' }, '-scale').length === 0);
+// covers parity: instance-scale
+ok('a picture drawn to its box is scaled by the box it has, with any transform on it; an element that holds its own is asked its transform, and a size not known is said', (() => {
+  const at = (picture, side, more, w = 12) => rows({ type: 'INSTANCE', scaleFactor: 0.75, w, h: w }, { transform: 'none', scale: 'none', zoom: '1', width: side, height: side, '-fills-box': picture, ...more }, '-scale')[0].kind;
+  return at('yes', '12px') === 'match' && at('yes', '16px') === 'differs' && at('yes', '16px', { scale: '0.75' }) === 'match' && at('yes', '12px', { scale: '0.75' }) === 'differs' && at('no', '12px') === 'differs' && at('no', '16px', { scale: '0.75' }) === 'match'
+    && at('yes', 'auto') === 'unresolved' && at('yes', '12px', {}, null) === 'unresolved';
+})());
 // https://www.w3.org/TR/css-text-4/#hanging-punctuation-property
 // covers parity: hanging-punctuation
 ok('hung punctuation is hanging-punctuation: first; a browser without the property is said', (() => { const h = T({ hangingPunctuation: true }), at = (v) => rows(h, { 'hanging-punctuation': v }, 'hanging-punctuation')[0].kind; return at('first') === 'match' && at('none') === 'differs' && at('') === 'unresolved'; })());

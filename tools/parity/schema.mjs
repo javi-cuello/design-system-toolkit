@@ -275,14 +275,16 @@ export const KINDS = {
     // (a store from before the type was recorded: that it is cut is all that is asked)
     compare: (e, a) => !/^[A-Z]+$/.test(e) || (e === 'LUMINANCE') === (a === 'LUMINANCE'),
   },
-  // How far an element is scaled: its transform's, its scale's and its zoom's together (css-transforms-2 §ctm, css-viewport-1 §zoom).
+  // How far an element is scaled: its transform's, its scale's and its zoom's together (css-transforms-2 §ctm, css-viewport-1
+  // §zoom), and, for a picture drawn to its box (probe.mjs -fills-box), its box's over the box unscaled (`box`, the scaled one).
   scaled: {
-    reads: ['transform', 'scale', 'zoom'],
-    read: ({ record: r }) => {
+    reads: ['transform', 'scale', 'zoom', '-fills-box', 'width', 'height'],
+    read: ({ record: r, assertion: { expected, box } }) => {
       const m = /^matrix\(([^)]*)\)$/.exec(r.transform || ''), [a, b, c, d] = m ? m[1].split(',').map(Number) : [1, 0, 0, 1];
       if (!m && r.transform && r.transform !== 'none') return unread(`a scale inside ${r.transform}`);
       const [sx = 1, sy = sx] = !r.scale || r.scale === 'none' ? [] : r.scale.split(/\s+/).map(Number), z = parseFloat(r.zoom);
-      return +(Math.sqrt(Math.abs((a * d - b * c) * sx * sy)) * (Number.isFinite(z) ? z : 1)).toFixed(4);
+      const grown = r['-fills-box'] !== 'yes' ? 1 : box ? expected * Math.sqrt((parseFloat(r.width) / box.w) * (parseFloat(r.height) / box.h)) : NaN;
+      return Number.isFinite(grown) ? +(Math.sqrt(Math.abs((a * d - b * c) * sx * sy)) * (Number.isFinite(z) ? z : 1) * grown).toFixed(4) : unread('the scale of a picture drawn to its box, where a size is not known');
     },
     compare: (e, a, _, t = {}) => near(e, a, (t.scaled || 0) + 1e-3),
   },

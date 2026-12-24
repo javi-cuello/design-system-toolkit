@@ -872,7 +872,7 @@ export function assertionsFor(at, ctx) {
   if (listed) { const r = spaced('listSpacing'); if (r) put('parts', '-item-gap', r, 'the space between list items'); }
   if (listed && node.hangingList) add('parts', '-item-position', 'outside', 'a list whose markers hang outside its text');
   if (node.hangingPunctuation) add('hangs', 'hanging-punctuation', 'first', 'hangingPunctuation', { hint: 'hanging-punctuation: first' });
-  if (node.scaleFactor) add('scaled', '-scale', node.scaleFactor, 'scaleFactor', { hint: `transform: scale(${node.scaleFactor}), or zoom` });
+  if (node.scaleFactor) add('scaled', '-scale', node.scaleFactor, 'scaleFactor', { hint: `transform: scale(${node.scaleFactor}), or zoom`, ...(node.w > 0 && node.h > 0 && { box: { w: node.w, h: node.h } }) });
   // how the layer stays while its frame scrolls, by the word Figma's REST gives it (HasFramePropertiesTrait scrollBehavior)
   if (node.scrollBehavior === 'FIXED') add('text', 'position', 'fixed', 'the layer stays put while its frame scrolls');
   if (node.scrollBehavior === 'STICKY_SCROLLS') add('text', 'position', 'sticky', 'the layer sticks while its frame scrolls');

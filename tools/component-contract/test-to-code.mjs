@@ -4070,6 +4070,10 @@ ok('a placed component stretched by its insets takes no size from its main', dec
     && /\.hold__it[^}]*position-anchor: --menu-button;/.test(placed({ positionAnchor: '--menu-button' })), placed({ positionAnchor: '--menu-button' }));
   // covers to-code: instance-scale
   ok('an instance scaled as a whole keeps its scaled size and says what it holds is drawn unscaled, no scale or zoom written; one not scaled, nothing', /scaleFactor \(2: /.test(placed({ scaleFactor: 2 })) && /inline-size: 2\.5rem/.test(placed({ scaleFactor: 2 })) && !/^\s*(scale|zoom):/m.test(placed({ scaleFactor: 2 })) && !/scaleFactor/.test(placed({})), placed({ scaleFactor: 2 }));
+  // covers to-code: instance-scale
+  { const holding = (kids) => sheetAndGaps({ contract: 1, component: 'Hold', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 40, height: 40, layout: { direction: 'row', gap: 0 } }, it: { kind: 'instance', component: 'Icon', key: 'k', parent: 'root', order: 0, width: 12, height: 12, scaleFactor: 0.75 }, ...Object.fromEntries(kids.map((k, i) => [`it/${i}`, { parent: 'it', order: i, ...k }])) } }, 'hold', { library: {} }).css;
+    const glyph = { kind: 'graphic', name: 'Vector', background: '#ff0000' };
+    ok('a scaled icon that is one glyph is a drawing its box scales: nothing said undrawn; one holding two, or a text, is still said', !/scaleFactor/.test(holding([glyph])) && /--figma-scale: 0\.75/.test(holding([glyph])) && /scaleFactor/.test(holding([glyph, glyph])) && /scaleFactor/.test(holding([{ kind: 'text', content: 'A' }])), holding([glyph])); }
   const quarter = toCss({ contract: 1, component: 'Turn', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 40, height: 40, layout: { direction: 'row', gap: 0 } }, bar: { kind: 'container', parent: 'root', order: 0, width: 40, height: 4, rotation: 90 } } }, 'turn');
   // covers to-code: css-container-query css-property-registered
   ok('no field holds a container query or a registered property, so a sheet writes no @container and no @property', !/@container|@property/.test(quarter) && /container-type/.test(quarter), quarter);

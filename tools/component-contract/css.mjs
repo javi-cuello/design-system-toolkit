@@ -182,7 +182,7 @@ function givenHeight(b, [up, ...above] = []) {
 }
 const startsAcross = (up) => [undefined, 'start', 'stretch'].includes((up.layout || {}).crossAlign);
 
-export function declarations(e, { vector = false, root = false, holds = false, row = true, reversed, wrap = false, flow = false, grid = false, anchors = false, box = null, pull = null, inset = null, words = null, paragraphs = false, pseudo = false, up = null, above = [] } = {}, names) {
+export function declarations(e, { vector = false, picture = false, root = false, holds = false, row = true, reversed, wrap = false, flow = false, grid = false, anchors = false, box = null, pull = null, inset = null, words = null, paragraphs = false, pseudo = false, up = null, above = [] } = {}, names) {
   // (a token named by the collection this layer records, where the names know layers: to-code tokenNames.at)
   // (and the gap tokens below 0 the names carry, to-code namesFor, kept whichever layer names them)
   // (and each colour token's least alpha in any theme, whichever layer names it)
@@ -748,11 +748,12 @@ export function declarations(e, { vector = false, root = false, holds = false, r
   if (rotation) put('rotate', `${-rotation}deg`);
   // a mirror: its own property, as rotate is, so neither undoes the other
   // a layer scaled as a whole (Figma's scaleFactor): its size here is the scaled one already, so scale would leave the
-  // room the unscaled box takes and zoom would grow that size again: neither is written, and it is said
+  // room the unscaled box takes and zoom would grow that size again: neither is written, and it is said, but of an icon that is
+  // one glyph (`picture`), a drawing its box scales
   const scaled = take('scaleFactor');
   // (and carried raw, for from-code to read back: rules.mjs FIGMA_SCALE)
   if (typeof scaled === 'number') put(FIGMA_SCALE, String(scaled));
-  if (scaled !== undefined) unread.push(`scaleFactor (${scaled}: ${SCALE_UNDRAWN})`);
+  if (scaled !== undefined && !picture) unread.push(`scaleFactor (${scaled}: ${SCALE_UNDRAWN})`);
   const flip = take('flip');
   if (flip === 'x' || flip === 'y') put('scale', flip === 'x' ? '-1 1' : '1 -1');
   if (take('mask')) unread.push('mask');
