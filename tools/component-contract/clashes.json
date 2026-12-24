@@ -11,7 +11,7 @@
   "opened": true,
   "basis": "page",
   "status": "held",
-  "where": "component-contract/to-code.mjs:1208",
+  "where": "component-contract/to-code.mjs:1220",
   "test": "component-contract/test-to-code.mjs:1621"
  },
  {
@@ -40,7 +40,7 @@
   "opened": true,
   "basis": "page; Selectors 4 suggests showing focus on any element that takes keyboard input",
   "status": "held",
-  "where": "component-contract/to-code.mjs:1208",
+  "where": "component-contract/to-code.mjs:1236",
   "test": "component-contract/test-to-code.mjs:1256"
  },
  {
@@ -55,7 +55,7 @@
   "opened": true,
   "basis": "page",
   "status": "held",
-  "where": "component-contract/to-code.mjs:1208",
+  "where": "component-contract/to-code.mjs:1236",
   "test": "component-contract/test-to-code.mjs:1256"
  },
  {
@@ -70,7 +70,7 @@
   "opened": true,
   "basis": "page; the axis test is this list's proposal",
   "status": "held",
-  "where": "component-contract/to-code.mjs:1208",
+  "where": "component-contract/to-code.mjs:1236",
   "test": "component-contract/test-to-code.mjs:1629"
  },
  {
@@ -79,14 +79,14 @@
   "figma": "One value per axis, so one is drawn at a time",
   "platform": "The user action pseudo-classes are not mutually exclusive",
   "clash": "CSS needs an order; Figma draws none for hover plus focus plus active",
-  "rule": "The one that gives way is written to not match while the other holds: focus to focus-visible, hover to active (tools/snapshot/projects.cjs YIELDS). Focus with hover or with a press is not decided (`undecided`): the rules' order draws one. A combination is never invented as a variant",
+  "rule": "The one that gives way is written to not match while the other holds: focus to focus-visible, hover to active (tools/snapshot/projects.cjs YIELDS), save on a kind the design draws no winner for, which keeps the other's look. Focus with hover or with a press is not decided (`undecided`): the rules' order draws one. A combination is never invented as a variant",
   "decidedBy": "library setting",
   "source": "https://drafts.csswg.org/selectors-4/#useraction-pseudos",
   "opened": true,
   "basis": "page",
   "status": "differs",
   "undecided": [[":active", ":focus"], [":active", ":focus-visible"], [":focus", ":hover"], [":focus-visible", ":hover"]],
-  "where": "component-contract/to-code.mjs:1241",
+  "where": "component-contract/to-code.mjs:1253",
   "stage": "S3"
  },
  {
@@ -117,7 +117,7 @@
   "opened": true,
   "basis": "page",
   "status": "differs",
-  "where": "component-contract/to-code.mjs:1234",
+  "where": "component-contract/to-code.mjs:1278",
   "test": "component-contract/test-to-code.mjs:899",
   "stage": "S4"
  },
@@ -252,7 +252,7 @@
   "opened": true,
   "basis": "page",
   "status": "held",
-  "where": "component-contract/to-code.mjs:1229",
+  "where": "component-contract/to-code.mjs:1273",
   "test": "component-contract/test-to-markup.mjs:1560"
  },
  {
@@ -295,7 +295,7 @@
   "opened": true,
   "basis": "page; hover behaviour during drag is not verified",
   "status": "differs",
-  "where": "component-contract/to-code.mjs:1241",
+  "where": "component-contract/to-code.mjs:1285",
   "test": "component-contract/test-to-markup.mjs:562",
   "stage": "S4"
  },
@@ -808,7 +808,7 @@
   "opened": true,
   "basis": "page",
   "status": "differs",
-  "where": "to-code.mjs:1336; css.mjs:665",
+  "where": "to-code.mjs:2513; css.mjs:665",
   "test": "test-to-code.mjs:1308",
   "stage": "S4"
  },
@@ -899,7 +899,7 @@
   "opened": true,
   "basis": "inference",
   "status": "differs",
-  "where": "to-markup-build.mjs:856; to-code.mjs:1077",
+  "where": "to-markup-build.mjs:856; to-code.mjs:291",
   "test": "test-to-markup.mjs:165",
   "stage": "S4"
  },
@@ -930,7 +930,7 @@
   "opened": true,
   "basis": "page",
   "status": "untested",
-  "where": "to-code.mjs:131; to-code.mjs:150",
+  "where": "to-code.mjs:144; to-code.mjs:150",
   "stage": "S3"
  },
  {
@@ -945,7 +945,7 @@
   "opened": true,
   "basis": "page; extent of popup limits is inference",
   "status": "differs",
-  "where": "to-code.mjs:134; to-markup-build.mjs:788",
+  "where": "to-code.mjs:145; to-markup-build.mjs:788",
   "stage": "S4"
  },
  {
@@ -960,7 +960,7 @@
   "opened": true,
   "basis": "page",
   "status": "untested",
-  "where": "to-code.mjs:150",
+  "where": "to-code.mjs:145",
   "stage": "S3"
  },
  {
@@ -1053,7 +1053,7 @@
   "opened": true,
   "basis": "page",
   "status": "held",
-  "where": "to-code.mjs:1302",
+  "where": "to-code.mjs:1324",
   "test": "test-to-code.mjs:1253"
  },
  {
@@ -1068,7 +1068,7 @@
   "opened": true,
   "basis": "page",
   "status": "untested",
-  "where": "to-code.mjs:132",
+  "where": "to-code.mjs:143",
   "stage": "S3"
  },
  {
@@ -1083,7 +1083,7 @@
   "opened": true,
   "basis": "page; reversal from auto layout not cited",
   "status": "held",
-  "where": "to-code.mjs:1039; css.mjs:740",
+  "where": "to-code.mjs:2641; css.mjs:740",
   "test": "test-to-code.mjs:638"
  },
  {
@@ -1175,7 +1175,7 @@
   "opened": true,
   "basis": "test: react-dom 19.2.9 server output",
   "status": "held",
-  "where": "to-code.mjs:1240",
+  "where": "to-code.mjs:1284",
   "test": "test-to-code.mjs:897"
  },
  {
