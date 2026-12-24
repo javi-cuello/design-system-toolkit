@@ -1,0 +1,7 @@
+{
+ "report": "909909ea",
+ "at": 1798147130,
+ "test": "bin/test-set-key.mjs",
+ "case": "the command registers the exact version the package.json pins, never latest",
+ "red": "2026-12-24"
+}

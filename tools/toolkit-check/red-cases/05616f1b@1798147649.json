@@ -1,0 +1,7 @@
+{
+ "report": "05616f1b",
+ "at": 1798147649,
+ "test": "tools/ui-check/test-check.mjs",
+ "case": "rule 5: an option hidden by a stylesheet, or by its group, is seen as one hidden inline is",
+ "red": "2026-12-24"
+}

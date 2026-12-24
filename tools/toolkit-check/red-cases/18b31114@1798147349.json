@@ -1,0 +1,7 @@
+{
+ "report": "18b31114",
+ "at": 1798147349,
+ "test": "skills/figma-screens-repair/tests/test-offers.mjs",
+ "case": "an empty file, as a run that failed leaves, is named as no JSON, with no stack",
+ "red": "2026-12-24"
+}

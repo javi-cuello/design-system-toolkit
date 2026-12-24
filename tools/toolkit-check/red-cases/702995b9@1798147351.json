@@ -1,0 +1,7 @@
+{
+ "report": "702995b9",
+ "at": 1798147351,
+ "test": "tools/figma-audit/test-services.mjs",
+ "case": "with the dashboards service down, launchctl is named on macOS alone, and elsewhere the command that starts it by hand",
+ "red": "2026-12-24"
+}

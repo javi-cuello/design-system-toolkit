@@ -1,0 +1,7 @@
+{
+ "report": "1615bb57",
+ "at": 1798147132,
+ "test": "tools/figma-audit/test-dashboards.mjs",
+ "case": "opening the restart address restarts nothing and gives a button that posts to it",
+ "red": "2026-12-24"
+}
