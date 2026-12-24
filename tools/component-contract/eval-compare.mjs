@@ -542,25 +542,23 @@ export const isSameApartFromGaps = (x, allowed = NAMED_GAPS) => !!x.rows && comp
 const assistedFields = (x) => Object.values(x.assisted || {}).reduce((a, l) => a + l.length, 0);
 const strictCount = (x) => x.rows.length + (x.left || []).length + assistedFields(x) + (x.unsaid || []).length;
 
-/* The kinds below (ROW_KINDS) that name a possibility and no cause: no trailer excuses a move by one. */
-export const UNPROVEN_KINDS = ['text-width-unmeasured'];
-
 /* The kinds a row is tagged with, each from a fact the stored snapshot gives the reader, never from how a row moved: what
    the land's reading gate (reading-gate.mjs) excuses a held-out component's move by, named in a `Reading-cause:` trailer,
-   since a held-out component is never named (panel.mjs readHeldOut). */
+   since a held-out component is never named (panel.mjs readHeldOut). `unproven`: it names a possibility and no cause, so
+   no trailer excuses a move by it. */
 export const ROW_KINDS = {
-  'text-default-unrecorded': 'a row at a text a text property sets, or at a placed instance whose component has a text property, where the stored figma.json records no default for that property (no textDefaults entry: a walk before snapshot 0.136.0)',
-  'slot-layers-unrecorded': 'a row at a slot layer or inside one, or a props row differing in slot properties alone, of a component whose stored figma.json records no slot property\'s layers (no slots[].layers: a walk before snapshot 0.137.0)',
-  'generator-unsaid': 'a row at a place the generated file\'s gap list holds, as the reading\'s `unsaid` gives it (to-markup unsaidIn, S2 NG-b): one of its own entries, a row at or inside a part it names, a text a prop it names sets, or a props row differing only in props it names',
-  'raw-against-token': 'a row where one side names a token and the other holds a plain number or colour, the value the code wrote with no var naming that token (from-code keeps it raw, S2 NG-a), which the compare could not hold to the token by its value there',
-  'zero-token-assisted': 'an entry the reading marks assisted by design-zero-token (from-code: a zero the code wrote raw, given the design\'s zero token at that place, counted in the strict count, never a value of its own)',
-  'empty-prop-assisted': 'an entry the reading marks assisted by empty-shows (from-code emptyShows: a design boolean the code says by whether a text is given, read as that boolean), counted in the strict count',
-  'joined-prop-assisted': 'an entry the reading marks assisted by joined-prop (from-code joinedPropKeys: a code prop the project\'s own mapping joins to a design prop of another name), counted in the strict count',
-  'worded-prop-assisted': 'an entry the reading marks assisted by design-prop-for-words (from-code: a code prop whose words fill the part a design prop fills, given that prop\'s name), counted in the strict count',
-  'entry-text-assisted': 'an entry the reading marks assisted by design-entry-text (from-code: a text field\'s words, given the id and name of the one text layer the design draws in that box), counted in the strict count',
-  'no-figma-field': 'a row of the browser leg at a field Figma has none for, stated by the project\'s own code and by the design nowhere: every feature of capabilities.json that names the field gives it no Figma field (a cursor, a box that may shrink)',
-  'field-unwalked': 'a row of the browser leg at a field the code states and the design does not, which the walk that took the stored file never read: walk-releases.json dates the field to a release after the one the token snapshot records for that file; a file with no release recorded has none of this kind',
-  'text-width-unmeasured': 'a row at a part scaled with a box auto-width texts alone make as wide, narrower in code by its share of less than 1 px a text: Figma\'s rounding up could account for it and so could a text narrower in code, and the reading holds no width of the code\'s texts to tell them apart (scaledTextWidthRounded); no named gap, so it counts as a difference',
+  'text-default-unrecorded': { says: 'a row at a text a text property sets, or at a placed instance whose component has a text property, where the stored figma.json records no default for that property (no textDefaults entry: a walk before snapshot 0.136.0)' },
+  'slot-layers-unrecorded': { says: 'a row at a slot layer or inside one, or a props row differing in slot properties alone, of a component whose stored figma.json records no slot property\'s layers (no slots[].layers: a walk before snapshot 0.137.0)' },
+  'generator-unsaid': { says: 'a row at a place the generated file\'s gap list holds, as the reading\'s `unsaid` gives it (to-markup unsaidIn, S2 NG-b): one of its own entries, a row at or inside a part it names, a text a prop it names sets, or a props row differing only in props it names' },
+  'raw-against-token': { says: 'a row where one side names a token and the other holds a plain number or colour, the value the code wrote with no var naming that token (from-code keeps it raw, S2 NG-a), which the compare could not hold to the token by its value there' },
+  'zero-token-assisted': { says: 'an entry the reading marks assisted by design-zero-token (from-code: a zero the code wrote raw, given the design\'s zero token at that place, counted in the strict count, never a value of its own)' },
+  'empty-prop-assisted': { says: 'an entry the reading marks assisted by empty-shows (from-code emptyShows: a design boolean the code says by whether a text is given, read as that boolean), counted in the strict count' },
+  'joined-prop-assisted': { says: 'an entry the reading marks assisted by joined-prop (from-code joinedPropKeys: a code prop the project\'s own mapping joins to a design prop of another name), counted in the strict count' },
+  'worded-prop-assisted': { says: 'an entry the reading marks assisted by design-prop-for-words (from-code: a code prop whose words fill the part a design prop fills, given that prop\'s name), counted in the strict count' },
+  'entry-text-assisted': { says: 'an entry the reading marks assisted by design-entry-text (from-code: a text field\'s words, given the id and name of the one text layer the design draws in that box), counted in the strict count' },
+  'no-figma-field': { says: 'a row of the browser leg at a field Figma has none for, stated by the project\'s own code and by the design nowhere: every feature of capabilities.json that names the field gives it no Figma field (a cursor, a box that may shrink)' },
+  'field-unwalked': { says: 'a row of the browser leg at a field the code states and the design does not, which the walk that took the stored file never read: walk-releases.json dates the field to a release after the one the token snapshot records for that file; a file with no release recorded has none of this kind' },
+  'text-width-unmeasured': { says: 'a row at a part scaled with a box auto-width texts alone make as wide, narrower in code by its share of less than 1 px a text: Figma\'s rounding up could account for it and so could a text narrower in code, and the reading holds no width of the code\'s texts to tell them apart (scaledTextWidthRounded); no named gap, so it counts as a difference', unproven: true },
 };
 /* The auto-width texts a layer's width is made of, where nothing else in it can vary: `{ n, texts }`, `n` the px the
    rounding of their widths can add along it (a row: each text; a column: its widest, 1), `texts` their ids; or null.

@@ -8,7 +8,7 @@ import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { launch, pageTarget, newPage, attach, navigate, viewport, media, screenshot, call, waitFor, pool, paintReady, findChrome, forceState, releaseStates } from './cdp.mjs';
+import { launch, pageTarget, newPage, attach, navigate, viewport, media, screenshot, call, waitFor, pool, paintReady, findChrome, forceState, releaseStates, CHROME_FAULTS } from './cdp.mjs';
 
 // launch() reaps first: a "toolkit Chrome" whose parent is gone (here node run under the name chrome, orphaned by its shell) is
 // killed and its profile removed before another browser is added. Before the Chrome skip: it needs no Chrome.
@@ -242,8 +242,15 @@ try {
     });
     await new Promise((r) => fake.listen(0, '127.0.0.1', r));
     const e = await failure(within(5000, newPage(`http://127.0.0.1:${fake.address().port}`, { timeout: how === 'close' ? 4000 : 400 }), 'newPage hung'));
-    ok(`newPage fails when the browser goes: ${how}`, e instanceof Error && said.test(e.message));
+    ok(`newPage fails when the browser goes: ${how}`, e instanceof Error && said.test(e.message) && e.code === CHROME_FAULTS.gone);
     for (const s of held) s.destroy(); fake.close();
+  }
+
+  { // a browser gone half-way through a command: its kind in the error and leading its message, for a reader in another process
+    const b = await launch({ chrome: CHROME }), t = await attach(await pageTarget(b.endpoint)), asked = failure(within(20000, t.evaluate('new Promise(() => {})'), 'the command hung'));
+    await b.close();
+    const e = await asked;
+    ok('a command whose browser goes away fails as the machine\'s fault, by its code', e.code === CHROME_FAULTS.gone && e.message.startsWith(`${CHROME_FAULTS.gone}: the `));
   }
 
   { // the wait for a target has one ceiling, not one a try (the review of aa1e3809: 30 tries of 90 s each)

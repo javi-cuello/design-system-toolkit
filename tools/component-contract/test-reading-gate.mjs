@@ -10,7 +10,7 @@ import path from 'node:path';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { acceptedOf, fallsOf, unmeasured, notJudged, inputsOf, READER, staleOf, staleLine, gapText, baseLayoutError, gapsSaid, NOT_READ, pruneKept, KEEP_DAYS, missSaid, countsKey, lastBySet, brokeIn, outsideFalls, heldCountExcuses, judgeFalls, baseUsable , takeBase } from './reading-gate.mjs';
+import { acceptedOf, fallsOf, unmeasured, notJudged, inputsOf, READER, staleOf, staleLine, gapText, baseLayoutError, gapsSaid, NOT_READ, pruneKept, KEEP_DAYS, missSaid, countsKey, lastBySet, notReadIn, outsideFalls, heldCountExcuses, judgeFalls, baseUsable , takeBase } from './reading-gate.mjs';
 import { worse } from './eval.mjs';
 import { installedChrome } from '../shared/cdp.mjs';
 import { codeFiles } from './offline-figma.mjs';
@@ -51,8 +51,10 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
   ok('a read the machine refused is told by its error code, whatever its reader says before it; a project\'s own broken file is not one', !wrong.length, wrong);
 }
 { // (report 2d2bdf5e: a Chrome that did not answer was the project's own broken data)
-  const { unopened } = await import('./reading-gate.mjs'), { CHROME_UNREAD } = await import('../shared/cdp.mjs');
-  ok('a Chrome that did not answer in time is the machine refusing, as one broken or not there', !!CHROME_UNREAD && unopened(`Error: ${CHROME_UNREAD}`) && !unopened('Error: its contract could not be read'));
+  const { unopened } = await import('./reading-gate.mjs'), { chromeUnread, CHROME_FAULTS } = await import('../shared/cdp.mjs');
+  ok('a Chrome that did not answer in time is the machine refusing, as one broken or not there', unopened(chromeUnread().stack) && chromeUnread().code === CHROME_FAULTS.unread && !unopened('Error: its contract could not be read'));
+  const n = notReadIn(`a: not read — Error: ${CHROME_FAULTS.gone}: the browser closed the DevTools connection mid-run\nb: not read — it threw`);
+  ok('notReadIn: a component whose browser went away is lost by the machine, one that threw broke by itself', Object.keys(n.lost).join() === 'a' && n.broke.join() === 'b', JSON.stringify(n));
 }
 { // an outside library's reading kept by every input (report 48ec009a)
   const was = process.env.TOOLKIT_READING_GATE_CACHE;
@@ -287,7 +289,7 @@ export const counts = () => ({});
   // (review of c12a9a111: tried and broken before the stop, a held-out count the cut leaves open, a base with no time left)
   const cutBroke = outsideFalls('lib', last, { panel: cutAt({ sameSet: ['a'], read: { a: '1' }, broke: ['b'] }), 'held-out': cutAt({ sameSet: ['h1', 'h2'], read: { h1: '1', h2: '2' } }) });
   ok('…one it tried and could not read fell; only one it never reached is not judged', cutBroke.failed && cutBroke.lines.some((l) => /no longer the same: b$/.test(l)) && cutBroke.lines.some((l) => /1 panel component\(s\) not read .*: c$/.test(l)), cutBroke.lines.join('\n'));
-  ok('brokeIn: each component a leg says it could not read, once; one read, and a line that only holds the words, are none', brokeIn('a: strictly the same\nb: not read — boom: not read — x\nc d: not read — y\nb: not read — z\n not read — q').join() === 'b,c d' && brokeIn(null).length === 0);
+  ok('notReadIn: each component a leg says it could not read, once; one read, and a line that only holds the words, are none', notReadIn('a: strictly the same\nb: not read — boom: not read — x\nc d: not read — y\nb: not read — z\n not read — q').broke.join() === 'b,c d' && notReadIn(null).broke.length === 0);
   { const l3 = { 'held-out': { ...last['held-out'], sameSet: ['h1', 'h2', 'h3'] } }, n3 = { 'held-out': cutAt({ sameSet: ['h1'], read: { h1: '1', h2: '2' } }) }, by = (n) => outsideFalls('lib', l3, n3, new Map(), new Map([['lib', { n, why: 'meant so' }]]));
     ok('…a held-out count is held between those fallen and those with the ones not read; outside that it is red', !by(1).failed && !by(2).failed && by(2).skipped && by(0).failed && by(3).failed, by(2).lines.join('\n')); }
   { const noBase = () => judgeFalls('lib', last, { panel: cutAt({ sameSet: ['a'], read: { a: '1', b: '2', c: '3' } }), 'held-out': cutAt({ sameSet: ['h1', 'h2'], read: { h1: '1', h2: '2' } }) }, { readBase: async () => ({ error: 'no time' }) });
@@ -313,7 +315,8 @@ export const counts = () => ({});
     } finally { fs.rmSync(process.env.TOOLKIT_READING_GATE_CACHE, { recursive: true, force: true }); if (was === undefined) delete process.env.TOOLKIT_READING_GATE_CACHE; else process.env.TOOLKIT_READING_GATE_CACHE = was; }
   }
   { // (readOutside itself, over an eval whose leg and round each end every way: what broke on the leg is red in all of them)
-    const { readOutside, cutLines, judgeFalls } = await import('./reading-gate.mjs');
+    const { readOutside, cutLines, judgeFalls, waited } = await import('./reading-gate.mjs');
+    { const t = Date.now(), never = new Promise(() => {}); await waited(never, 50); await waited(never, -5); await waited(Promise.resolve(), 60000); ok('waited: a reading never waits past the time kept for it, nor longer than what it waits for', Date.now() - t < 30000); }
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cut-round-'));
     try {
       const hang = 'setTimeout(() => {}, 60000);', wrong = [];
@@ -346,6 +349,9 @@ export const counts = () => ({});
       const [one, none, dead] = await Promise.all([taken(halt('x', 'y', 'b'), exit1, some, 7500), taken(halt('x', 'y', 'z'), exit1, some, 7500), taken(halt('x', 'y', 'z'), exit1, 'process.exit(2);', 7500)]);
       const unreached = (t, cs) => t.j.lines.some((l) => l.startsWith('outside: lib: ') && l.endsWith(`panel component(s) not read in its reading, which stopped itself after three failures in a row: refused, not judged: ${cs}`));
       ok('a leg that stopped itself: what broke is no longer the same, what it never reached is not read, never fallen, a held-out one counted', one.j.failed && one.j.lines.some((l) => /1 panel component\(s\) the same at .*no longer the same: b$/.test(l)) && unreached(one, 'c') && one.j.lines.some((l) => /1 held-out component\(s\) not read in /.test(l)) && !one.j.lines.join().includes('h2'), JSON.stringify(one));
+      // (a browser gone in an outside library's leg: the machine's, alone an error read again, beside a real break a cut)
+      const goneSaid = 'b: not read — Error: ECHROMEGONE: the browser closed the DevTools connection mid-run', [alone, beside, theirs, noChrome] = await Promise.all([taken(goneSaid, exit1, some, 7500), taken(`${goneSaid}\nc: not read — it threw`, exit1, some, 7500), taken(`${goneSaid}\nc: not read — it threw`, exit1, some, 7500, true), taken('', "console.error('Error: ECHROMEUNREAD: no version'); process.exitCode = 2;", some, 7500)]);
+      ok('readOutside: what the machine lost or refused is to be read again, an error alone and on the base, a cut beside what broke by itself', [alone, beside, theirs, noChrome].every((x) => x.r.again === 'machine') && !alone.r.now && /the machine lost 1 component/.test(alone.r.error) && beside.j.failed && beside.j.broken && !theirs.r.now && !noChrome.r.now, JSON.stringify([alone, beside, theirs, noChrome]));
       ok('…red too where none that broke was the same before, no component said as fallen', none.j.failed && none.j.broken && none.j.falls === 0 && unreached(none, 'b, c') && !/no longer the same/.test(none.j.lines.join()), JSON.stringify(none));
       ok('…and where its round died as well', dead.j.failed && dead.j.broken, JSON.stringify(dead));
       const all = { panel: { sameSet: ['a', 'b', 'c'] }, 'held-out': { sameSet: ['h1', 'h2'] } }, gone = { panel: { sameSet: ['a'] }, 'held-out': { sameSet: ['h1'] } };
@@ -359,7 +365,7 @@ export const counts = () => ({});
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
     { const half = { panel: { sameSet: ['a'] }, 'held-out': cutLines({}, 'reading, which broke', ['z'])['held-out'] }, j = await judgeFalls('lib', last, half, { readBase: async () => ({ error: 'it died' }) });
       ok('judgeFalls: a fall in a set read whole stays red beside a set that was not, the base unread', j.failed && j.whole && !j.broken, JSON.stringify(j)); }
-    ok('…and the base\'s reading there is asked for its minute only when taken fresh (inTime, inside readKept)', /const read = inTime\(until, \(\) => readOutside\(/.test(fs.readFileSync(new URL('./reading-gate.mjs', import.meta.url), 'utf8')));
+    ok('…and the base\'s reading there is asked for its minute only when taken fresh (inTime, inside readKept)', /inTime\(until, \(\) => readOutside\(/.test(fs.readFileSync(new URL('./reading-gate.mjs', import.meta.url), 'utf8')));
   }
   { // (report ef3d2f06: one component, b, in every state on the change's side by every one on the base's)
     const at = (o) => ({ panel: { sameSet: ['a', 'c'], read: { a: '1', c: '3' }, ...o }, 'held-out': { sameSet: ['h1', 'h2'], read: { h1: '1', h2: '2' } } }), same = { sameSet: ['a', 'b', 'c'], read: { a: '1', b: '2', c: '3' } };
@@ -509,12 +515,21 @@ export async function accessibilityOf(readings, folders, contractOf, waiversOf) 
 // (BIAS: one number for every count, or one per count key with a default)
 const biasOf = (k) => (typeof BIAS === 'number' ? BIAS : BIAS[k] ?? BIAS.default ?? 0);
 // (HANG_MEASURE: this change's measure, which imports this file, hangs)
+// (MEASURE_MS: this change's measure takes so long)
+if (process.env.MEASURE_MS && path.basename(process.argv[1] || '') === 'measure.mjs' && (process.env.TOOLKIT_PROJECTS_ROOT || '').endsWith(path.sep + 'head')) await new Promise((r) => setTimeout(r, Number(process.env.MEASURE_MS)));
 if (process.env.HANG_MEASURE && path.basename(process.argv[1] || '') === 'measure.mjs' && (process.env.TOOLKIT_PROJECTS_ROOT || '').endsWith(path.sep + 'head')) await new Promise(() => setInterval(() => {}, 1000));
 if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(process.argv[1])) {
   // (SLOW: a reading that starts a child writing later, then hangs: the gate must stop both; SLOW_ONLY: one library's alone)
   if (process.env.DELAY_MS) await new Promise((r) => setTimeout(r, Number(process.env.DELAY_MS)));
   // (STARTS: each reading started, one line, the side by the folder it reads from)
   if (process.env.STARTS) fs.appendFileSync(process.env.STARTS, \`\${process.env.TOOLKIT_PROJECTS_ROOT}\\n\`);
+  // (this change's own reading of a private project: HEAD_MS, takes so long; HEAD_REFUSED, the machine gives it no Chrome;
+  // HEAD_LOST, a component whose browser goes away; each time, or once where ONCE names a file that is not there yet)
+  const headRead = (process.env.TOOLKIT_PROJECTS_ROOT || '').endsWith(path.sep + 'head'), once = () => { if (!process.env.ONCE) return true; if (fs.existsSync(process.env.ONCE)) return false; fs.writeFileSync(process.env.ONCE, ''); return true; };
+  if (headRead && process.env.HEAD_MS) await new Promise((r) => setTimeout(r, Number(process.env.HEAD_MS)));
+  if (headRead && process.env.HEAD_REFUSED && once()) { console.error('eval.mjs: ' + (await import('../shared/cdp.mjs')).chromeUnread().stack); process.exit(2); }
+  const lostNow = headRead && process.env.HEAD_LOST && once() ? process.env.HEAD_LOST.split(',') : [];
+  for (const c of lostNow) { console.log(c + ': not read — Error: ECHROMEGONE: the browser closed the DevTools connection mid-run'); process.exitCode = 1; }
   // (SLOW_ONCE: the first reading started alone hangs, as one under load; the file says it did)
   if (process.env.SLOW_ONCE && !fs.existsSync(process.env.SLOW_ONCE)) { fs.writeFileSync(process.env.SLOW_ONCE, ''); await new Promise(() => setInterval(() => {}, 1000)); }
   if (process.env.SLOW && (!process.env.SLOW_ONLY || process.argv.includes(process.env.SLOW_ONLY))) { process.on('SIGTERM', () => {}); (await import('node:child_process')).spawn(process.execPath, ['-e', \`setTimeout(() => require('fs').writeFileSync(\${JSON.stringify(process.env.SLOW)}, 'late'), 3000)\`], { stdio: 'ignore' }); await new Promise(() => setInterval(() => {}, 1000)); }
@@ -558,7 +573,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   const said = {};
   for (const [c, k] of Object.entries(refuse)) if (acc[leg] && c in acc[leg]) { said[c] = { kind: k, message: \`\${c}: the mapping says no why\${head ? process.env.REFUSE_WORDS_HEAD || '' : ''}\` }; process.exitCode = 1; }
   if (a.includes('--outcomes')) fs.writeFileSync(a[a.indexOf('--outcomes') + 1], JSON.stringify(said));
-  for (const [key, cs] of Object.entries(acc)) if (key === leg || key.startsWith(leg + ' ')) was[key] = Object.fromEntries(Object.entries(cs).filter(([c]) => c !== process.env.MISS && !(!head && c === process.env.MISS_BASE) && !(c in refuse) && !noFirst(c)).map(([c, k]) => [c, k + biasOf(key)]));
+  for (const [key, cs] of Object.entries(acc)) if (key === leg || key.startsWith(leg + ' ')) was[key] = Object.fromEntries(Object.entries(cs).filter(([c]) => c !== process.env.MISS && !(!head && c === process.env.MISS_BASE) && !(c in refuse) && !noFirst(c) && !lostNow.includes(c)).map(([c, k]) => [c, k + biasOf(key)]));
   fs.writeFileSync(file(where), JSON.stringify(was));
   const given = head ? process.env.ROWS_HEAD : process.env.ROWS_BASE;
   if (given) fs.writeFileSync(rowsFile(where), given);
@@ -590,7 +605,18 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     const again = gate({ TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-again'), STARTS: startsAt, SLOW_ONCE: path.join(R, 'slow-once'), TOOLKIT_READING_GATE_TIMEOUT_S: '12', TOOLKIT_READING_GATE_GRACE_MS: '300' });
     ok('a reading stopped for its time is read again once, alone, and its project judged', again.status === 0 && /its self reading took over 12 s and was stopped.*: read again, once, alone/.test(again.stdout) && !/^skip: /m.test(again.stdout) && sidesRead() === 'base base base head head', `${sidesRead()}\n${said(again)}`);
     const hung = gate({ TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-hung'), HANG_MEASURE: '1', TOOLKIT_READING_GATE_TIMEOUT_S: '12', TOOLKIT_READING_GATE_GRACE_MS: '300' });
-    ok('a measure of this change that hangs alone too fails it, never a skip', hung.status === 1 && /read again, once, alone/.test(hung.stdout) && /its measure took over 12 s and was stopped, twice, the second time alone$/m.test(hung.stdout) && !/^skip: /m.test(hung.stdout), said(hung));
+    ok('a measure of this change that hangs alone too fails it, never a skip', hung.status === 1 && /read again, once, alone/.test(hung.stdout) && /its measure took over 12 s and was stopped, read again alone, while the base's ended within its limit: a hang of this change's$/m.test(hung.stdout) && !/^skip: /m.test(hung.stdout), said(hung));
+    const quick = (name, more) => gate({ TOOLKIT_READING_GATE_CACHE: path.join(R, `cache-${name}`), TOOLKIT_READING_GATE_GRACE_MS: '300', ...more }), last = (r, re) => re.test(r.stdout.split('\n').filter((l) => l.startsWith(`${aliasOf('p')}: `) || l.startsWith(`skip: ${aliasOf('p')}: `)).at(-1) || '');
+    const reads = quick('hung-read', { HEAD_MS: '60000', TOOLKIT_READING_GATE_TIMEOUT_S: '6' });
+    ok('a reading of this change that hangs alone too, the base read within its limit, fails it, never a skip', reads.status === 1 && /this change's reading: its self reading took over 6 s and was stopped, read again alone, while the base's ended/.test(reads.stdout) && !/^skip: /m.test(reads.stdout), said(reads));
+    const own = quick('own-limit', { HEAD_MS: '3500', MEASURE_MS: '7000', TOOLKIT_READING_GATE_TIMEOUT_S: '12' });
+    ok('a measure has a limit of its own, never what its reading left', own.status === 0 && !/took over/.test(own.stdout), said(own));
+    const refused = quick('refused', { HEAD_REFUSED: '1' }), refusedOnce = quick('refused-once', { HEAD_REFUSED: '1', ONCE: path.join(R, 'refused-once') });
+    ok('a reading of this change the machine refused, no Chrome giving its version, is read again and then a skip, never red', refused.status === 77 && /read again, once, alone/.test(refused.stdout) && last(refused, /^skip: .*this change's reading: .*version could not be read/), said(refused));
+    ok('…and judged where the second reading is given one', refusedOnce.status === 0 && /read again, once, alone/.test(refusedOnce.stdout) && !/^skip: /m.test(refusedOnce.stdout), said(refusedOnce));
+    const gone = quick('lost', { HEAD_LOST: 'box' }), goneOnce = quick('lost-once', { HEAD_LOST: 'box', ONCE: path.join(R, 'lost-once') });
+    ok('a component whose browser went away in this change\'s reading is read again and then a skip naming it on each leg it was lost on, never a fall', gone.status === 77 && /read again, once, alone/.test(gone.stdout) && /^skip: .*the machine lost in this change's reading again second box, self box \(ECHROMEGONE/m.test(gone.stdout) && !/not measured/.test(gone.stdout), said(gone));
+    ok('…and judged where the second reading keeps its browser', goneOnce.status === 0 && !/^skip: /m.test(goneOnce.stdout), said(goneOnce));
     fs.rmSync(startsAt);
     const noRoom = gate({ TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-no-room'), STARTS: startsAt, SLOW: path.join(R, 'late-no-room'), TOOLKIT_READING_GATE_TIMEOUT_S: '2', TOOLKIT_READING_GATE_GRACE_MS: '300', TOOLKIT_STEP_STARTED: String(Date.now() / 1000), TOOLKIT_CHECK_STEP_CEILING_MS: '2000' });
     ok('a reading stopped with none of its step left is not started again, said', noRoom.status === 77 && /^skip: .*was stopped; not read again: none of the step.s time is left$/m.test(noRoom.stdout) && sidesRead() === 'base', `${sidesRead()}\n${said(noRoom)}`);
@@ -613,8 +639,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     index('one'); fs.writeFileSync(accFile, JSON.stringify({ self: { box: 0 }, browser: { bx: 1 } }));
     fs.writeFileSync(doc, `# p\n${fence('snapshot-routing', { files: { library: [{ key: 'KEYA', id: 'IDA', roles: ['components', 'tokens'] }] } })}${fence('audit-settings', { libraries: { KEYA: { code: { parity: { host: { kind: 'storybook', dir: outside, tag: 'v1' } } } } } })}`);
     fs.appendFileSync(path.join(repo, 'tools', 'component-contract', 'from-code.mjs'), '\n// the browser read touched\n'); git('commit', '-qam', 'the browser read touched');
-    const built = { TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-built'), CHROME: plain }, b1 = gate(built), b2 = gate(built); index('two'); const b3 = gate(built);
+    const built = { TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-built'), CHROME: plain }, b1 = gate(built), b2 = gate(built); index('two'); const b3 = gate(built); fs.writeFileSync(path.join(outside, 'main.css'), '.bx { gap: 2px }'); const b4 = gate(built);
     ok('a pinned build rebuilt under its tag is read again, on the browser leg alone, and one unchanged is not', b1.status === 0 && /the base's counts reused/.test(b2.stdout) && /the base's browser counts not kept: the nearest kept differs in build$/m.test(b3.stdout) && /the base's self counts reused, browser read/.test(b3.stdout), said(b1) + said(b2) + said(b3));
+    ok('…and so is one whose styles alone the rebuild changed, its stories the same', b4.status === 0 && /the base's browser counts not kept: the nearest kept differs in build$/m.test(b4.stdout), said(b4));
     fs.writeFileSync(accFile, accWas); fs.writeFileSync(doc, was);
     git('reset', '-q', '--hard', at);
   }
@@ -959,7 +986,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   ok('a branch whose derive rewrites a stored contract reads the project as the land leaves it (re-derived on its copy), never "broke"', rederived.status === 0 && !/broke|failed/.test(rederived.stdout) && /re-derived on its copy, as the land will: button/.test(rederived.stdout), said(rederived));
   // (a re-derive past its own limit: its check stood in for by one that waits, in the working tree)
   const specsFile = path.join(repo, 'tools', 'snapshot', 'check-specs.cjs'), specsWas = fs.readFileSync(specsFile, 'utf8');
-  fs.writeFileSync(specsFile, specsWas.replace(/^(#!.*\n)?/, (m) => `${m}if (process.argv.includes('--against') && process.env.SPECS_WAIT_MS) { const t = Date.now() + Number(process.env.SPECS_WAIT_MS); while (Date.now() < t); }\n`));
+  fs.writeFileSync(specsFile, specsWas.replace(/^(#!.*\n)?/, (m) => `${m}if (process.argv.includes('--against') && process.env.SPECS_WAIT_MS) { const t = Date.now() + Number(process.env.SPECS_WAIT_MS); while (Date.now() < t); }\nif (process.argv.includes('--against') && process.env.SPECS_LONG) { const json = JSON.stringify; JSON.stringify = (x, ...a) => { const s = json(x, ...a); return s && s.includes('"rederive"') ? s.replace(/\}$/, () => ',"long":"' + 'x'.repeat(Number(process.env.SPECS_LONG)) + '"}') : s; }; }\n`));
+  const long = gate({ SPECS_LONG: '1200000', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-long') });
+  ok('a contract check whose answer is over 1 MB is read whole', long.status === 0 && /re-derived on its copy, as the land will: button/.test(long.stdout), said(long));
   const hung = gate({ SPECS_WAIT_MS: '5000', TOOLKIT_READING_GATE_REDERIVE_TIMEOUT_S: '1', TOOLKIT_READING_GATE_GRACE_MS: '300' });
   ok('a re-derive past its own limit is a skip said as slow, never red', hung.status === 77 && /^skip: .*re-derived as the land will: its contracts' check against the base took over 1 s/m.test(hung.stdout), said(hung));
   ok('…and a project not judged owes no re-pin: none is named', !/re-pin owed/.test(hung.stdout), said(hung));

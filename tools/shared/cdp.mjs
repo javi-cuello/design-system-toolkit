@@ -24,12 +24,18 @@ import { join } from 'node:path';
 import { reapChromes } from './chromes.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/* The machine's faults with Chrome, by code: the installed one gave no version (`unread`), or one went away or never
+   opened (`gone`). The code leads the message, as the system's own do (EMFILE), so a reader in another process has it too
+   (reading-gate.mjs unopened). A command with no reply on an open connection is no such fault: the page may be looping. */
+export const CHROME_FAULTS = { unread: 'ECHROMEUNREAD', gone: 'ECHROMEGONE' };
+const chromeFault = (code, said) => Object.assign(new Error(`${code}: ${said}`), { code });
+const chromeGone = (said) => chromeFault(CHROME_FAULTS.gone, said);
 /* No wait on the browser is without a ceiling: a request to its DevTools endpoint fails after 90 s, as a command does. */
-const ask = (url, timeout = 90_000) => fetch(url, { signal: AbortSignal.timeout(timeout) });
+const ask = (url, timeout = 90_000) => fetch(url, { signal: AbortSignal.timeout(timeout) }).catch((e) => { throw chromeGone(`the browser's DevTools endpoint did not answer: ${e.cause?.message || e.message}`); });
 /* `p`, or a refusal when the socket closes or 90 s pass first (`end`: the caller's own, shared by its waits). */
 const orClosed = (ws, p, what, timeout = 90_000, end = Date.now() + timeout) => { let timer; return Promise.race([p, new Promise((_, rej) => {
-  ws.addEventListener('close', () => rej(new Error(`the browser closed the DevTools connection before it had ${what}`)));
-  timer = setTimeout(() => { rej(new Error(`the browser has not ${what} in ${timeout / 1000}s: it has stopped answering`)); ws.close(); }, Math.max(1, end - Date.now()));
+  ws.addEventListener('close', () => rej(chromeGone(`the browser closed the DevTools connection before it had ${what}`)));
+  timer = setTimeout(() => { rej(chromeGone(`the browser has not ${what} in ${timeout / 1000}s: it has stopped answering`)); ws.close(); }, Math.max(1, end - Date.now()));
 })]).finally(() => clearTimeout(timer)); };
 
 /*
@@ -75,9 +81,9 @@ export function findChrome() {
 /* The Chrome findChrome finds, as it says its version ('' where there is none), and its major (null where none): what a
    reading is taken under, so one taken under another major is said stale (Chrome 158 read flex-start as flow-start). */
 export function chromeVersion(chrome = findChrome(), timeout = 10_000) { try { return execFileSync(chrome, ['--version'], { encoding: 'utf8', timeout }); } catch { return ''; } }
-/* What a reader says where no Chrome gave its version, too slow, broken or not there: the machine's to answer for, never
-   the project's data (reading-gate.mjs unopened knows it by these words). */
-export const CHROME_UNREAD = 'the installed Chrome\'s version could not be read';
+/* What a reader throws where no Chrome gave its version, too slow, broken or not there: the machine's to answer for, never
+   the project's data. */
+export const chromeUnread = () => chromeFault(CHROME_FAULTS.unread, 'the installed Chrome\'s version could not be read');
 export function chromeMajor(version = chromeVersion()) { const m = /(\d+)\./.exec(version); return m ? +m[1] : null; }
 /* The installed Chrome's major, asked once more with a longer wait where it gave none: under load it missed the 10 s it is
    given, and every reading of a library was then said stale (an S2 exit read not met, 2026-12-22). null where there is none.
@@ -140,7 +146,7 @@ async function launchOnce({ chrome = findChrome(), port = 0, profile, args = [],
   await close();
   // the one fix said with the failure: where the browser is, when it is not where the toolkit looks
   const hint = existsSync(chrome) ? '' : `; install Google Chrome, or set CHROME to a Chrome or Chromium binary (CHROME=/path/to/chrome)`;
-  throw Object.assign(new Error(`no browser from ${chrome}: ${why}${hint}`), { timedOut });
+  throw Object.assign(chromeGone(`no browser from ${chrome}: ${why}${hint}`), { timedOut });
 }
 
 /*
@@ -166,7 +172,7 @@ export async function pageTarget(cdp, tries = 30, timeout = 90_000) {
     last = page ? page.id : null;
     await new Promise((r) => setTimeout(r, 200));
   }
-  throw new Error(`no page target settled on ${cdp} — is the browser up?`);
+  throw chromeGone(`no page target settled on ${cdp} — is the browser up?`);
 }
 
 /*
@@ -204,7 +210,7 @@ export async function newPage(cdp, { timeout = 90_000 } = {}) {
     if (page) return page;
     await new Promise((r) => setTimeout(r, 100));
   }
-  throw new Error(`the window ${targetId} never appeared on ${cdp}`);
+  throw chromeGone(`the window ${targetId} never appeared on ${cdp}`);
 }
 
 /**
@@ -228,7 +234,7 @@ export async function attach(page) {
   let dead = null;
   const bury = (why) => {
     if (dead) return;
-    dead = new Error(why);
+    dead = chromeGone(why);
     for (const [, w] of waiting) w.rej(dead);
     waiting.clear();
   };
