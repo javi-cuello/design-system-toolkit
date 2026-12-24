@@ -161,7 +161,7 @@ const missionIs = (stages, of = 'Plan') => { const waits = [...cells(kit).keys()
     waiting: Object.fromEntries(waits.map((k) => [k, ['1.2']])), waivers: [{ date: '2026-12-01', reason: 'later', cells: waits }] })); };
 missionIs({ S9: ['1.1', '1.2'] });
 git(['init', '-q']); commit('before the stage', '2026-12-01'); const landed = commit('the stage', '2026-12-10');
-const base0 = fs.readFileSync(plan, 'utf8'), AREAS = ['code', 'tests', 'docs', 'changelogs', 'commits', 'waivers'];
+const base0 = fs.readFileSync(plan, 'utf8'), AREAS = ['hacks', 'code', 'tests', 'docs', 'changelogs', 'commits', 'waivers'];
 const SWEPT = (stage, at, lines = AREAS.map((a) => `${a}: clean — read by a fresh agent: the whole diff, two finds fixed before`), on = '2026-12-10') => `### Exit sweep of ${stage} at ${at} (${on})\n${lines.join('\n')}\n`;
 const REVIEW = (stage, at, lines, on = '2026-12-10') => `${SWEPT(stage, at, undefined, on)}### Principles review of ${stage} at ${at} (${on})\n${lines.join('\n')}\n`;
 const A = 'A: met — A1 is no worse, tools/count.mjs:1', B = 'B · Same: met — `tools/test-count.mjs` "of"';
@@ -181,11 +181,12 @@ const refusedExit = (name, re, stage = 'S0', not = null) => { const r = run('--e
 // (the person, 2026-12-24: "all needs to be rechecked for loose ends and hacks before exiting a phase")
 { const bare = (at = landed) => REVIEW('S0', at, [A, B]).replace(/^[^]*?(?=### Principles)/, ''), clean = AREAS.map((a) => `${a}: clean — read by a fresh agent: the whole diff, two finds fixed before`);
   const swap = (i, l) => clean.map((x, k) => (k === i ? l : x)).filter((x) => x !== null), sweep = (name, re, lines, at) => { reviewed(bare(), SWEPT('S0', at || landed, lines)); return refusedExit(name, re); };
-  reviewed(bare()); refusedExit('no exit sweep: refused, and the block to write said whole', new RegExp(`holds no sweep of S0's work for hacks and loose ends[^]*### Exit sweep of S0 at ${landed}[0-9a-f]* \\(\\d{4}-\\d\\d-\\d\\d\\)\\ncode: clean — read by <who>[^]*\\nwaivers: clean`));
-  sweep('a sweep that skips an area names it', /\n {2}- waivers: no line/, swap(5, null));
-  sweep('an area with finds left is no clean one', /"code: 3 left[^]*not written "<area>: clean — read by/, swap(0, 'code: 3 left — read by a fresh agent: the whole diff'));
-  sweep('an area with no reader named', /"docs: clean — read by nobody[^]*names no reader/, swap(2, 'docs: clean — read by nobody: the whole diff of it'));
-  sweep('…or whose line does not say what was read', /"docs: clean — read by an agent: ok": does not say what was read/, swap(2, 'docs: clean — read by an agent: ok'));
+  reviewed(bare()); refusedExit('no exit sweep: refused, and the block to write said whole', new RegExp(`holds no sweep of S0's work for hacks and loose ends[^]*### Exit sweep of S0 at ${landed}[0-9a-f]* \\(\\d{4}-\\d\\d-\\d\\d\\)\\nhacks: clean — read by <who>[^]*\\nwaivers: clean`));
+  sweep('a sweep that skips an area names it', /\n {2}- waivers: no line/, swap(6, null));
+  sweep('…the hunt for hacks over the whole diff among them', /\n {2}- hacks: no line/, swap(0, null));
+  sweep('an area with finds left is no clean one', /"code: 3 left[^]*not written "<area>: clean — read by/, swap(1, 'code: 3 left — read by a fresh agent: the whole diff'));
+  sweep('an area with no reader named', /"docs: clean — read by nobody[^]*names no reader/, swap(3, 'docs: clean — read by nobody: the whole diff of it'));
+  sweep('…or whose line does not say what was read', /"docs: clean — read by an agent: ok": does not say what was read/, swap(3, 'docs: clean — read by an agent: ok'));
   sweep('an area answered twice, the second a doubt', /not written "<area>/, [...clean, 'code: one hack left']);
   sweep('a sweep of a commit that is no history here', /its sweep is of abcdef1, which is no commit/, clean, 'abcdef1');
   reviewed(bare(), SWEPT('S1', landed)); refusedExit('a sweep of another stage is none of this one\'s', /holds no sweep of S0's work/); }

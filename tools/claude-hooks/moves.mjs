@@ -376,10 +376,10 @@ export function reviewBlock(text, stage, title = REVIEW) {
 }
 /* A stage's exit sweep (toolkit-standard §D 28; the person, 2026-12-24: "all needs to be rechecked for loose ends and hacks before
    exiting a phase"): all the stage put on main read again, area by area, by readers who did not write it, until a read finds nothing.
-   Its block is `### Exit sweep of <stage> at <commit> (<date>)`, reviewBlock's grammar, and holds one line an area and nothing else:
+   `hacks` is the whole diff read once more for shortcuts and workarounds nobody admitted, whatever file they are in. Its block is `### Exit sweep of <stage> at <commit> (<date>)`, reviewBlock's grammar, and holds one line an area and nothing else:
    `<area>: clean — read by <who>: <what was read, and what the reads before it found>`, in plain text, three words or more. → the
    reasons it does not stand, [] where it does. */
-export const REVIEW = 'Principles review', SWEEP = 'Exit sweep', SWEPT = ['code', 'tests', 'docs', 'changelogs', 'commits', 'waivers'];
+export const REVIEW = 'Principles review', SWEEP = 'Exit sweep', SWEPT = ['hacks', 'code', 'tests', 'docs', 'changelogs', 'commits', 'waivers'];
 export const SWEPT_BY = 'clean — read by <who>: <what was read, and what the reads before it found>';
 export function sweepFaults({ body, first = 1 }) {
   const met = new Map(), why = [];
