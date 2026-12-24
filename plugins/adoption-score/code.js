@@ -1,4 +1,4 @@
-// Adoption score — v0.8.36 · skill-standard v1.9.0
+// Adoption score — v0.8.37 · skill-standard v1.9.0
 // @ts-check
 // A widget that scores how closely a file's screens use its design system: system components, detaches, colour,
 // spacing and text styles. The scan is figma-components-audit's composed-frame check, copied in below by sync.mjs.
@@ -120,8 +120,11 @@ const FCA_FACTORY = function () {
     }
     return findings;
   };
+  // One set's opts: its own state axis where the settings name one (opts.stateAxes, null for none), whose recorded order
+  // is not the library axis's, so opts.states goes with it.
+  const optsFor = (set, opts) => { const own = (opts || {}).stateAxes; return own && Object.prototype.hasOwnProperty.call(own, set.name) ? Object.assign({}, opts, { stateAxis: own[set.name], states: undefined }) : opts || {}; };
   FCA.schema = (set, opts) => ({ set: set.name, axes: axesOf(set.componentPropertyDefinitions).map((a) => a.name),
-    findings: FCA.schemaFindings(set.componentPropertyDefinitions || {}, opts) });
+    findings: FCA.schemaFindings(set.componentPropertyDefinitions || {}, optsFor(set, opts)) });
 
   // ---- §2 property naming -----------------------------------------------
   // A property name's case, prefix and suffix are the scanner's (audit.js
@@ -179,7 +182,7 @@ const FCA_FACTORY = function () {
   // `expected` is the baseline for this component's archetype, discovered from
   // the library's own components — never a fixed table.
   FCA.stateCoverage = (set, expected, opts) => {
-    opts = opts || {};
+    opts = optsFor(set, opts);
     const defs = set.componentPropertyDefinitions || {};
     const st = opts.stateAxis && defs[opts.stateAxis];
     const present = st ? st.variantOptions : [];
@@ -203,7 +206,7 @@ const FCA_FACTORY = function () {
   // on every other axis, and their stroke signatures (paints and per-side
   // weights, depth 4) must differ.
   FCA.focusRings = (set, opts) => {
-    opts = opts || {};
+    opts = optsFor(set, opts);
     const S = opts.stateAxis, F = opts.focus, R = opts.rest;
     if (!S || !F || !R) return { set: set.name, skip: "stateAxis, focus and rest are required" };
     const vs = FCA.variantsOf(set).map((v) => ({ v, p: FCA.parseVariant(v.name) }));
@@ -906,7 +909,7 @@ const FCA_FACTORY = function () {
       await page.loadAsync();
       for (const set of page.findAllWithCriteria({ types: ["COMPONENT_SET"] })) {
         const defs = set.componentPropertyDefinitions;
-        const findings = FCA.schemaFindings(defs, opts).concat(FCA.propertyNamingFindings(defs, opts));
+        const findings = FCA.schemaFindings(defs, optsFor(set, opts)).concat(FCA.propertyNamingFindings(defs, opts));
         if (findings.length) out.push({ page: page.name, set: set.name, findings });
       }
     }

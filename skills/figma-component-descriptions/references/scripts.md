@@ -112,6 +112,7 @@ The settings file is what `node tools/snapshot/projects.cjs settings <project> <
 | Setting | What it decides |
 |---|---|
 | `TOKENS.stateAxis`, `TOKENS.disabledAxis` | The state and disabled axes |
+| `TOKENS.stateAxes` | The state axis of a component that spells it otherwise, by name; `null` for none |
 | First option of `SCALES[stateAxis]` | The resting state |
 | `TOKENS.pointerStates` | State-axis options code supplies, which are no attribute |
 | `TOKENS.a11yTarget` | The WCAG level cited; the context document's `audit-settings` value, WCAG 2.2 AA when unset |

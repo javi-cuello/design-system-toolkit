@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.168] - 2026-12-25
+### Fixed
+- A component whose settings name its own state axis is read by it, as the full audit reads it
+
 ## [0.25.167] - 2026-12-25
 ### Fixed
 - Each part of a text in parts is judged by its own size, and a layer in a mode of an extended collection is said as not judged

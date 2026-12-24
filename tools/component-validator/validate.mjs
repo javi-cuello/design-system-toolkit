@@ -806,6 +806,8 @@ export function silentClasses(components, target, findings) {
 
 // `known` is every component name an instance may resolve to (a whole store's,
 // where the caller holds one); absent, the names of the components given.
+/* The state axis one component is judged by: its own where the settings name one (projects.cjs validatorStates `own`), else its library's. */
+const statesIn = (states, c) => (states && states.own && Object.hasOwn(states.own, c.name) ? states.own[c.name] : states);
 export function validate(components, target, { textStyles, framework, frameworkMap, states, known } = {}) {
   const base = TARGETS[target];
   if (!base) throw new Error(`unknown target "${target}"; one of ${targets.join(', ')}`);
@@ -837,9 +839,9 @@ export function validate(components, target, { textStyles, framework, frameworkM
     // and the audit record filed two decisions as one row. The question whose
     // rows are already on record keeps the bare key.
     const add = (variant) => (cls, layer, detail, align, expected, shared, aspect) => out.push({ class: cls, component: c.name, variant, layer, detail, align, expected, shared, key: [cls, shared || layer, aspect].filter(Boolean).join('|') });
-    for (const r of rules) if (r.component) r.component(c, add(''), { states });
+    for (const r of rules) if (r.component) r.component(c, add(''), { states: statesIn(states, c) });
     for (const v of c.variants || []) {
-      for (const r of rules) if (r.variant) r.variant(c, v, add(v.name), { states });
+      for (const r of rules) if (r.variant) r.variant(c, v, add(v.name), { states: statesIn(states, c) });
       /*
        * The component's OWN layers. An instance is visited — a rule may have
        * something to say about the instance itself, its size, its position in
@@ -868,7 +870,7 @@ export function validate(components, target, { textStyles, framework, frameworkM
         // Stopping the descent was not enough: `_App header - Accessories`
         // went on reporting "Avatar uses 60% corner smoothing", because the
         // smoothing sits on the instance NODE, which was still being examined.
-        for (const r of rules) if (r.node && (!instance || r.onInstance)) for (const x of n.parts || [named]) r.node(x, ancestors, add(v.name), c, { states, known });
+        for (const r of rules) if (r.node && (!instance || r.onInstance)) for (const x of n.parts || [named]) r.node(x, ancestors, add(v.name), c, { states: statesIn(states, c), known });
         if (instance) return;
         for (const k of n.children || []) walk(k, [...ancestors, n]);
       };
@@ -1022,9 +1024,10 @@ export function translations(components, target, { states } = {}) {
       const named = `${ls.slice(0, 3).map((x) => (x === 'The component' ? x : `**${x}**`)).join(', ')}${ls.length > 3 ? ` and ${ls.length - 3} more` : ''}`;
       out.push({ id: f.id, component: c.name, ...f.say(named, f.first, ls.length, f.key), layers: ls });
     }
+    const st = statesIn(states, c);
     for (const [name, v] of Object.entries(c.props || {})) {
       const k = name.replace(/#\d+:\d+$/, '').trim().toLowerCase();
-      const rule = set.props.find(([, test]) => test(k, v, states && states.axis));
+      const rule = set.props.find(([, test]) => test(k, v, st && st.axis));
       if (rule) out.push({ id: rule[0], component: c.name, ...rule[2](name.replace(/#\d+:\d+$/, '').trim(), v, k), layers: [] });
     }
   }

@@ -1,5 +1,6 @@
 # Changelog — figma-component-descriptions
 
+- 1.31.0 (2026-12-24): a component whose settings name its own state axis (variants.stateAxes) is read by that axis, and one said to have none has none.
 - 1.30.2 (2026-12-24): scripts/sweep-diff.mjs ends by its exit code, never an exit straight after the print: on a pipe that cut the answer at 64 KB, so a sweep of 3,000 components read as broken JSON.
 - 1.30.1 (2026-12-24): `scripts/sections.mjs`'s usage says what `--file-key` selects and lists `--recipes` in its synopsis (independent review). No rule changed.
 - 1.30.0 (2026-12-23): a boolean on the component's own text or frame names that layer, a part no axis condition selects names up to 5 variants, else their count and a gap, and verify.js knows the layers of siblings that share one text. Generated lines change where a component has either. Case D34.

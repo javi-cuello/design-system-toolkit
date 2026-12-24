@@ -335,6 +335,13 @@ ok('a component measured since the accept is held until accepted; one that came 
   fs.writeFileSync(path.join(home, 'parity', 'from-code', 'tag.json'), JSON.stringify({ of: hashOf(c), chrome: 158, reader: 'r1', asFigma: c }));
   ok('a reading from code when today\'s reader could not be hashed is stale, as the self leg\'s is', /its reader could not be checked today \(boom\)/.test(measure(where, [], { chrome: 158, browserUnchecked: 'boom' }).legs.browser.tag.stale));
   ok('a reading from code by today\'s reader is current; by other reader code, stale', !measure(where, [], { chrome: 158, browserReader: 'r1' }).legs.browser.tag.stale && measure(where, [], { chrome: 158, browserReader: 'r2' }).legs.browser.tag.stale === 'read by other reader code than today\'s');
+  // report 1c0af3e0: a reading taken before one kept the declaration each value came from (`stated`), holding a row only the
+  // code states, is refused as old, under a push's pin too: never excused, never the component's loss
+  { const at = (more, extra, c0 = c) => { fs.writeFileSync(path.join(home, 'parity', 'from-code', 'tag.json'), JSON.stringify({ of: hashOf(c0), chrome: 158, reader: 'r1', ...more, asFigma: { ...c, anatomy: { root: { ...c.anatomy.root, ...extra } } } })); return measure(where, [], { chrome: 158, browserReader: 'r2' }, { pinned: true }).legs.browser.tag; };
+    for (const extra of [{ cursor: 'pointer' }, { flexShrink: 3 }]) { const [k, v] = Object.entries(extra)[0], old = at({}, extra), kept = at({ stated: { [`root.${k}`]: [{ from: 'css', value: String(v), computed: String(v) }] } }, extra), none = at({ stated: {} }, extra);
+      ok(`a reading with no \`stated\` and a ${k} only the code states is refused as old under a pin; one that keeps it, or keeps none, is judged`, old.rows.length === 1 && /before a reading kept the declaration/.test(old.stale) && kept.rows.length === 1 && !kept.stale && !none.stale, JSON.stringify([old, kept, none])); }
+    ok('…and an old reading with no such row stands', !at({}, {}).stale && !at({}, { background: 'C/b' }).stale);
+    fs.writeFileSync(path.join(home, 'parity', 'from-code', 'tag.json'), JSON.stringify({ of: hashOf(c), chrome: 158, reader: 'r1', asFigma: c })); }
   { const { readerCode } = await import('./from-code.mjs');
     ok('from-code\'s reader hash covers its import closure less the run gates, and skipping the generators gives the self leg\'s', /^[0-9a-f]{40}$/.test(readerCode()) && readerCode() === readerCode() && readerCode(['to-markup.mjs', 'to-code.mjs']) !== readerCode()); }
   // the files that only decide whether a run goes ahead are left out of the hash, and still exist where it names them

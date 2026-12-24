@@ -50,6 +50,7 @@
 // tests/test-sections.mjs runs it on a fixture.
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { variantValues } from '../../../tools/shared/names.js';
 import { componentBlocks, componentKinds, implicitRole, kindOf, kindRow, VOCAB, wcagCriteria } from '../../../tools/shared/kb-facts.mjs';
 
@@ -302,7 +303,7 @@ function accessibility(subject, props, { stateAxis, disabledAxis, restState, poi
 }
 
 export { componentKinds };
-export function sections(subject, { stateAxis = null, disabledAxis = null, restState = null, pointerStates = null, language = 'en-GB', recipes = null, kinds = null, a11yTarget = null, blocks = kbBlocks() } = {}) {
+export function sections(subject, { stateAxis = null, stateless = false, disabledAxis = null, restState = null, pointerStates = null, language = 'en-GB', recipes = null, kinds = null, a11yTarget = null, blocks = kbBlocks() } = {}) {
   if (!HEADINGS[language]) throw new Error('generated lists are English (en-GB or en-US); for ' + language + ' they are written by hand');
   const gaps = [], assisted = {}, prompts = [];
   const gap = (at, kind, why) => gaps.push({ at, kind, why });
@@ -330,7 +331,7 @@ export function sections(subject, { stateAxis = null, disabledAxis = null, restS
   }
   const state = stateAxis && props.find((p) => p.type === 'VARIANT' && p.name === stateAxis);
   const disabled = disabledAxis && props.find((p) => (p.type === 'VARIANT' || p.type === 'BOOLEAN') && p.name === disabledAxis);
-  if (props.some((p) => p.type === 'VARIANT') && !stateAxis) gap(subject.name, 'behaviour', 'no stateAxis setting: the interactive-states line is not generated');
+  if (props.some((p) => p.type === 'VARIANT') && !stateAxis && !stateless) gap(subject.name, 'behaviour', 'no stateAxis setting: the interactive-states line is not generated');
   let states = null;
   if (state) {
     if (restState && state.options.includes(restState)) states = state.options.filter((o) => o !== restState);
@@ -452,6 +453,13 @@ export function check(markdown, generated, language = 'en-GB') {
 }
 
 // What a settings file printed by projects.cjs gives this script.
+// One component's: its own state axis where the settings name one (variants.stateAxes, by the one resolver), at rest at that axis's own first option.
+export function settingsOf(opts, name) {
+  if (!opts.stateAxes) return opts;
+  const stateAxis = createRequire(import.meta.url)('../../../tools/snapshot/projects.cjs').stateAxisIn(opts, name);
+  return { ...opts, stateAxis, restState: restOf(opts.scales, stateAxis), stateless: stateAxis === null && opts.stateAxis !== null };
+}
+const restOf = (scales, axis) => (axis && Array.isArray((scales || {})[axis]) ? scales[axis][0] : null);
 export function settingsFrom(printed, fileKey) {
   const keys = Object.keys(printed || {});
   const k = fileKey || (keys.length === 1 ? keys[0] : null);
@@ -459,7 +467,7 @@ export function settingsFrom(printed, fileKey) {
   const t = printed[k].TOKENS || {}, scales = printed[k].SCALES || {};
   // (the project's accessibility target and the state-axis options code supplies, where its TOKENS say them)
   return { stateAxis: t.stateAxis || null, disabledAxis: t.disabledAxis || null,
-           restState: t.stateAxis && Array.isArray(scales[t.stateAxis]) ? scales[t.stateAxis][0] : null,
+           restState: restOf(scales, t.stateAxis), ...(t.stateAxes && { stateAxes: t.stateAxes, scales }),
            ...(t.a11yTarget && { a11yTarget: t.a11yTarget }), ...(Array.isArray(t.pointerStates) && { pointerStates: t.pointerStates }) };
 }
 
@@ -474,7 +482,7 @@ if (process.argv[1] && (() => { try { return realpathSync(process.argv[1]); } ca
   try { kinds = arg('--context') ? componentKinds(text(arg('--context'))) : null; } catch (e) { console.error(`${arg('--context')}: ${e.message}`); process.exit(1); }
   const opts = Object.assign(arg('--settings') ? settingsFrom(json(arg('--settings')), arg('--file-key')) : {}, { language: arg('--language') || 'en-GB', recipes: arg('--recipes') ? json(arg('--recipes')) : null, kinds });
   const subjects = [].concat(json(arg('--composition')));
-  let out = subjects.map((s) => Object.assign({ generatedBy: GENERATED_BY }, sections(s, opts)));
+  let out = subjects.map((s) => Object.assign({ generatedBy: GENERATED_BY }, sections(s, settingsOf(opts, s.name))));
   // --separator: each virtual set's members become one entry, their union (step 2c)
   if (arg('--separator')) {
     const groups = virtualGroups(subjects, arg('--separator'));

@@ -291,7 +291,7 @@ export function emptyShape(c, id) {
    (build) and counted by eval.mjs (its `unsaid`), which keeps the component out of the strict count. One owner: the
    markup's header and the count read this list. `library`: the store by component name (none known, no placed
    component is taken to be another library's). Kinds:
-   - element, checked-axis, text-entry: a setting unsaid (to-code unsaidSettings);
+   - element, checked-axis, text-entry, state-axis: a setting unsaid (to-code unsaidSettings);
    - unusable-name: a prop whose id (its Figma name camel-cased, `50% height` → `50Height`) is no name code can use: no
      argument is written for it (propsOf), never one renamed, which is the project's to rule (2026-12-17);
    - no-such-prop, no-such-value: what this component gives a placed one that the placed one's contract does not have

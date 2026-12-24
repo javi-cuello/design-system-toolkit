@@ -417,14 +417,17 @@ export function measure(where, only = [], now = {}, { legs: asked = null, older 
     return { ...r0, old, rows: [...r0.rows, ...(old ? [] : unofferedRows(contract, code.unoffered))] };
   };
   // (why a browser reading is stale, or null: its read failed, of another contract, build, Chrome or reader than today's)
-  const browserStale = (folder, contract, code, old) => { const failedCode = ((taken.browser || {})[folder] || {}).failed;
-    return failedCode ? `its last read failed (${failedCode}): this one is older` : !code.of ? 'taken before readings were fingerprinted' : code.of !== hashOf(contract) ? 'its contract changed since' : old ? 'taken before each value it was not driven to carried its cause' : builtMoved(code.built) || browserMoved(code.chrome) || readerMoved(code.reader, folder); };
+  // (`stated`, the declarations a browser reading keeps, is on every one read since it was: one without it that holds a row
+  // only the code states can neither excuse that row nor count it against the component, under a push's pin either)
+  const undeclared = (code, rows) => !code.stated && rows.some((r) => r.library == null && r.drawn != null);
+  const browserStale = (folder, contract, code, old, rows) => { const failedCode = ((taken.browser || {})[folder] || {}).failed;
+    return failedCode ? `its last read failed (${failedCode}): this one is older` : !code.of ? 'taken before readings were fingerprinted' : code.of !== hashOf(contract) ? 'its contract changed since' : old ? 'taken before each value it was not driven to carried its cause' : undeclared(code, rows) ? 'taken before a reading kept the declaration each value came from (its `stated`)' : builtMoved(code.built) || browserMoved(code.chrome) || readerMoved(code.reader, folder); };
   const folderOfContract = new Map(contracts(where).map(({ folder, contract }) => [contract, folder]));
   // (each placed component's own browser rows, read once, for the rows a placing component's reading shares with it: ownedRows)
   const ownBrowser = new Map();
   const ownRowsOf = (f) => {
     // (none where that reading failed or is stale, as its own leg says it: a row is then this component's, kept)
-    if (!ownBrowser.has(f)) { const c = contracts(where).find((x) => x.folder === f), code = c && read(path.join(readings, `${f}.json`)); const r = c && code && code.asFigma ? browserRows(c.contract, code, true) : null; ownBrowser.set(f, r && !browserStale(f, c.contract, code, r.old) ? r.rows : null); }
+    if (!ownBrowser.has(f)) { const c = contracts(where).find((x) => x.folder === f), code = c && read(path.join(readings, `${f}.json`)); const r = c && code && code.asFigma ? browserRows(c.contract, code, true) : null; ownBrowser.set(f, r && !browserStale(f, c.contract, code, r.old, r.rows) ? r.rows : null); }
     return ownBrowser.get(f);
   };
   for (const { folder, contract } of contracts(where)) {
@@ -444,7 +447,7 @@ export function measure(where, only = [], now = {}, { legs: asked = null, older 
       // (a row inside a placed component its own reading already counts: counted there, once)
       const split = ownedRows(r1.rows, code.asFigma, library, (f) => (f === folder ? null : ownRowsOf(f)));
       const r = { ...r1, rows: split.rows, owned: split.owned };
-      const st = browserStale(folder, contract, code, old);
+      const st = browserStale(folder, contract, code, old, r1.rows);
       legs.browser[folder] = { rows: r.rows, ...(r.owned.length && { owned: r.owned }), ...withGuesses(tagsOf(code, 'browser', contract), r1), combinations: r.combinations, ...(r.byValue && { byValue: r.byValue.length }), ...predicted(code), ...(r.cut && { cut: r.cut }), ...notComparedOf(r, code), ...(st && { stale: st }), ...pinnedOf('browser', folder, st),
         ...(Object.keys(code.skipped || {}).length && { skippedCombinations: (roundTrip(skippedAsInvalid(contract, code.skipped), code.asFigma, { limit: 0 }).invalid || 0) - (roundTrip(contract, code.asFigma, { limit: 0 }).invalid || 0) }),
         ...((code.unmatched || []).length && { unmatched: code.unmatched }) }; }

@@ -108,7 +108,13 @@ Findings collapse on their advice, not their detail. A layer gets one decision p
 - A rule sees the instance node itself only when it declares `onInstance`. Those rules are about the placement: absolute position, icon size, MU8's square artboard.
 - Smoothing, strokes, fills, effects and line heights inherited from the main component are not the parent's findings.
 
-**The state axis is the library's, passed in.** Callers pass `states: { axis, options }`, read by `contract.validatorStates` from the library's `stateAxis` and `optionOrder`. The CLI takes `--states`.
+**The state axis is the library's, passed in.** Callers pass `states`, read by `contract.validatorStates` from the library's settings. The CLI takes `--states`.
+
+| In `states` | From the settings |
+|---|---|
+| `axis` | `stateAxis` |
+| `options` | `optionOrder` |
+| `own` | `stateAxes`: each component named there, `null` for none |
 
 - W7's axis check, WT1, I12 and the hit-target rules read that axis.
 - With none recorded, they stay silent rather than guess.

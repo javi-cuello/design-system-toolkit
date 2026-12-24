@@ -140,7 +140,7 @@ The session probe reports what the scanner does not: `State` options off the rec
 
 **Engine:** `FCA.schema(set, opts)` in `scripts/probes.js`. Its pure half, `FCA.schemaFindings(defs, opts)`, is tested.
 
-The state axis and vocabulary are the project's, passed in as `opts.stateAxis` and `opts.states` (the recorded order). Each one missing **skips** its check. Never hard-code one library's axes or states: a touch-first library with no `Hover` would fail wholesale.
+The state axis and vocabulary are the project's, passed in as `opts.stateAxis` and `opts.states` (the recorded order). Pass the settings' `stateAxes`, where they have any, as `opts.stateAxes`: a set named there is read by its own axis. Each one missing **skips** its check. Never hard-code one library's axes or states: a touch-first library with no `Hover` would fail wholesale.
 
 It reports:
 
@@ -248,7 +248,7 @@ These implement the rules in [conventions-universal.md](conventions-universal.md
 
 A `Press` or `Hover` variant identical to `Rest` is a product bug. It outranks any token or naming finding.
 
-**Engine: `scanner/audit.js`**, the `states` rule. The state axis is `TOKENS.stateAxis`, and the resting value is `SCALES[stateAxis][0]`. For each variant not at rest, it finds the resting sibling equal on every other axis.
+**Engine: `scanner/audit.js`**, the `states` rule. The state axis is `TOKENS.stateAxis`, or the one `TOKENS.stateAxes` names for that component, and the resting value is `SCALES[stateAxis][0]`. For each variant not at rest, it finds the resting sibling equal on every other axis.
 
 It compares a signature of every layer: fills, strokes, visible effects, opacity and visibility. The root is included, except its name. Identical is a candidate.
 

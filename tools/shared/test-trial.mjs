@@ -466,7 +466,7 @@ try {
   const drop = await sync({ action: 'drop-official', component: 'Gone', key: GONE });
   ok('editor, branch: dropping an official contract is refused by the guard, the file kept', drop.status === 409 && /^refused:/.test(drop.output) && fs.existsSync(path.join(ac.home, 'contracts', `${GONE}.json`)), drop);
   const back = await sync({ action: 'settings', source: 'figma' });
-  ok('editor, branch: settings refused for their own reason first (Figma is behind), not by the guard', back.status === 409 && /Figma is behind/.test(back.output) && !/refused:/.test(back.output), back);
+  ok('editor, branch: settings refused for their own reason first (Figma\'s reading differs), not by the guard', back.status === 409 && /Figma's reading differs/.test(back.output) && !/refused:/.test(back.output), back);
   const scratch = await sync({ action: 'settings', scratch: 'abcdefghij12' });
   ok('editor, branch: a setting that writes is refused by the guard, the context document kept', scratch.status === 409 && /^refused:/.test(scratch.output) && !/abcdefghij12/.test(fs.readFileSync(path.join(ac.home, 'design-system-context.md'), 'utf8')), scratch);
   const plan = await sync({ action: 'connect-repo', repo: nocfg });

@@ -1145,6 +1145,13 @@ export function unsaidSettings(c) {
   // asked of a library that states neither the setting nor the value)
   const ps = pseudoClasses(t), ruled = PROJECTS.ruledStates(c), has = (o, v) => Object.prototype.hasOwnProperty.call(o, v), busy = busyIn(c, t);
   const isStated = (key) => statedIn(t, key), housePs = isStated('pseudoClasses') ? {} : pseudoClasses(HOUSE), houseBusy = isStated('busyStates') ? () => false : busyIn(c, HOUSE);
+  // (a component with no state axis, an option of which is a word the library gives the pointer: whether that axis is its
+  // state axis is the setting's to say, never the words'; once a component, every such axis named. One such word among
+  // several others is a name like them, a product called Focus in a list of logos, and asks nothing)
+  if (PROJECTS.forComponent(t.stateAxes || undefined, c.component) === undefined && !Object.values(c.props || {}).some((p) => p.role === 'interaction')) {
+    const words = new Set((t.pointerStates || []).map(kebab)), held = Object.entries(c.props || {}).map(([k, p]) => [k, p, p.type === 'enum' ? (p.values || []).flatMap((v, i) => (words.has(v) ? [(p.figmaValues || [])[i] ?? v] : [])) : []]).filter(([, p, vs]) => vs.length > 1 || (vs.length && p.values.length === 2));
+    if (held.length) out.push({ at: `props.${held[0][0]}`, kind: 'state-axis', why: `${held.map(([k, , vs]) => `${fig(k)} (${vs.join(', ')})`).join('; ')}: options the library's pointerStates name, on an axis no setting says is a state axis; audit-settings variants.stateAxes says it, for ${JSON.stringify(c.component)}: ${held.map(([k]) => JSON.stringify(fig(k))).join(' or ')}, or null for none; drawn as an ordinary option until it does` });
+  }
   for (const [k, p] of Object.entries(c.props || {})) if (p.role === 'interaction') (p.values || []).forEach((v, i) => {
     const spelt = `${t.stateAxis || fig(k)}=${(p.figmaValues || [])[i] ?? v}`;
     // (busyIn lets the library's own list win over its own ruling: said with both, save where the ruling's attribute says busy too)

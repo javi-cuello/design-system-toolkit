@@ -1,5 +1,6 @@
 # Changelog — figma-components-audit
 
+- 2.76.0 (2026-12-24): a component whose settings name its own state axis (variants.stateAxes) is read by that axis, and one said to have none has none.
 - 2.75.19 (2026-12-25): each part of a text in parts is judged by the size and weight it is bound to itself, and a layer in a mode of an extended collection is said as not judged, live and stored. Cases in test-audit.mjs and test-from-snapshot.mjs.
 - 2.75.18 (2026-12-25): The slug of a mode's name is written into the scanner and the probes by one generator, and the stored audit still reads tokens after the router reloads them.
 - 2.75.17 (2026-12-25): The contrast checks' text is in shorter sentences, one subject a paragraph.

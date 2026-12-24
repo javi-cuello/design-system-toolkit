@@ -92,6 +92,15 @@ ok('a name reads as a button in any spelling, and a radio, a group or a bar of b
     ok('variants.checkedAxis by component name: each one stated is read (null, none, said), one left out is unsaid',
       /:checked/.test(condition(per.r, n, 'selected', true, byName)) && !/:checked/.test(condition(per.t, n, 'selected', true, byName)) && !/:checked/.test(condition(per.o, n, 'selected', true, byName))
       && !unsaidSettings(per.r).length && !unsaidSettings(per.t).length && unsaidSettings(per.o).map((u) => u.kind).join() === 'checked-axis', JSON.stringify(Object.values(per).map(unsaidSettings)));
+    // report 1611dec2: an axis holding the library's pointer words that no setting names as a state axis is asked, never taken for one
+    { const own = (axes, on = {}, role) => { const c = { component: 'Caption', props: Object.fromEntries(axes.map(([figma, ...vs]) => [figma.toLowerCase(), { type: 'enum', figma, default: vs[0].toLowerCase(), values: vs.map((v) => v.toLowerCase()), figmaValues: vs, ...(role && { role, pointer: ['hover'] }) }])), anatomy: { root: { kind: 'container' } }, variants: [] };
+        P.recordSettings(c, { ...HOUSE, stateAxis: 'state', pointerStates: ['hover', 'pressed', 'focused'], ...on }); return unsaidSettings(c).filter((u) => u.kind === 'state-axis'); };
+      const states = ['States', 'Rest', 'Hover', 'Pressed', 'Off'], look = ['Look', 'Plain', 'Focused'], one = own([states]), both = own([states, look]);
+      ok('an axis with the library\'s pointer states under a name no setting states is said once, with the setting that settles it',
+        one.length === 1 && one[0].at === 'props.states' && /^States \(Hover, Pressed\): .*variants\.stateAxes .*"Caption": "States", or null/.test(one[0].why)
+        && both.length === 1 && /^States \(Hover, Pressed\); Look \(Focused\): .*"Caption": "States" or "Look", or null/.test(both[0].why), JSON.stringify([one, both]));
+      ok('…and none is where the setting says it, or says none, the contract marks a state axis, no option is such a word, or one among several others is',
+        ![own([states], { stateAxes: { Caption: 'States' } }), own([states], { stateAxes: { Caption: null } }), own([states], {}, 'interaction'), own([['Tone', 'Plain', 'Loud']]), own([['Logo', 'Atlas', 'Focused', 'Trail']])].flat().length && own([states], { stateAxes: { Other: 'States' } }).length === 1); }
     // report b6ec24af: a state is what a setting says of it, in any language, the English word no better known
     const german = (component, on = {}) => ({ component, props: { zustand: { type: 'enum', role: 'interaction', figma: 'Zustand', default: 'ruhe', values: ['ruhe', 'gedrueckt', 'disabled', 'laedt'], figmaValues: ['Ruhe', 'Gedrueckt', 'Disabled', 'Laedt'] },
       deaktiviert: { type: 'boolean', default: false, figma: 'Deaktiviert' }, zeigtIcon: { type: 'boolean', default: true, figma: 'Zeigt Icon', shows: ['icon'] } }, anatomy: { root: { kind: 'container' }, icon: { kind: 'container', parent: 'root' } },

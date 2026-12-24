@@ -460,6 +460,10 @@ expect("a layer that is the same in every variant still fires when some forget i
   s.children[hoverI] = Object.assign(JSON.parse(JSON.stringify(restV)), { name: s.children[hoverI].name });
   const SC = Object.assign({}, fx.settings.optionOrder, { Status: fx.settings.optionOrder.State });
   const renamed = await run(fx, { scales: SC, tokens: Object.assign({}, fx.settings.tokens, { stateAxis: "Status" }) });
+  // (named for this one component, the library keeping its own; and null, a component with none: report 1611dec2)
+  const byName = await run(fx, { scales: SC, tokens: Object.assign({}, fx.settings.tokens, { stateAxes: { "Password input": "Status" } }) });
+  expect("…and one the settings name for that component alone gets it too", keyed(byName, "Password input", /^states\|/), keyed(renamed, "Password input", /^states\|/));
+  expect("…while one they say has none gets none", keyed(await run(fx, { scales: SC, tokens: Object.assign({}, fx.settings.tokens, { stateAxis: "Status", stateAxes: { "Password input": null } }) }), "Password input", /^states\|/), []);
   expect("a state axis named otherwise still gets the renders-nothing check", keyed(renamed, "Password input", /^states\|/),
     ["Password input | error states | Hidden=True, Validation=None, Disabled=False, Status=Hover looks identical to its Rest sibling, so people get no sign the component is in that state"]);
 }

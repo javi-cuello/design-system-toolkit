@@ -137,8 +137,9 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
   // SCALES.State[0] is the resting state by construction, since the scale is
   // written in canonical order. A library calling the axis something else says
   // so in `stateAxis`, and one with no recorded scale skips the check.
-  const SAXIS=TOK.stateAxis||null;
-  const SREST=(SAXIS&&typeof SCALES!=="undefined"&&SCALES&&SCALES[SAXIS]&&SCALES[SAXIS][0])||null;
+  // A component that calls it something else than its library is named in `stateAxes`, null for none: projects.cjs
+  // stateAxisIn, copied because Figma imports nothing, held to it by test-audit.mjs.
+  const stateAxisIn=name=>TOK.stateAxes&&Object.prototype.hasOwnProperty.call(TOK.stateAxes,name)?TOK.stateAxes[name]:TOK.stateAxis||null;
   // An EMPTY target list means every set. A first run has no fingerprints to
   // enumerate from, and "scan nothing" is never what a caller meant by "audit".
   const want=new Set(TARGETS);
@@ -148,7 +149,7 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
   // scale; the rest always run. A row of a family that did not run may not
   // be closed by this run, and the writer holds the caller to that.
   const ran=["naming","structure","properties","metadata","tokens","accessibility"];
-  if(SREST) ran.push("states");
+  if(typeof SCALES!=="undefined"&&SCALES&&[TOK.stateAxis,...Object.values(TOK.stateAxes||{})].some(a=>a&&SCALES[a]&&SCALES[a][0])) ran.push("states");
   if(typeof SCALES!=="undefined"&&SCALES&&Object.keys(SCALES).length) ran.push("schema");
   // A note is compared across the library, so only a full run can say no component shares it.
   if(all) ran.push("annotations");
@@ -451,6 +452,8 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
     for(const set of tops){
       if(!all && !want.has(set.name)){ skipped++; continue; }
       const defs=set.componentPropertyDefinitions||{};
+      const SAXIS=stateAxisIn(set.name);
+      const SREST=(SAXIS&&typeof SCALES!=="undefined"&&SCALES&&SCALES[SAXIS]&&SCALES[SAXIS][0])||null;
       const vs=set.type==="COMPONENT_SET"?set.children:[set];
       const F=[];
       // The layer paths any variant draws visibly, so a layer one variant hides and another shows is not dead.
@@ -1379,8 +1382,8 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
       // figma-standard rule 3: each disabled variant sits immediately after its
       // rest sibling (the variant equal on every other axis). The order of a
       // set's children is its variant order. Rest is the state scale's first step.
-      if(set.type==="COMPONENT_SET"&&TOK.disabledAxis&&TOK.stateAxis&&typeof SCALES!=="undefined"&&SCALES&&SCALES[TOK.stateAxis]){
-        const D=TOK.disabledAxis, S=TOK.stateAxis, rest=SCALES[TOK.stateAxis][0];
+      if(set.type==="COMPONENT_SET"&&TOK.disabledAxis&&SREST){
+        const D=TOK.disabledAxis, S=SAXIS, rest=SREST;
         const props=(v)=>variantValues(v.name);
         const others=(p)=>Object.keys(p).filter(k=>k!==D&&k!==S).sort().map(k=>k+"="+p[k]).join(", ");
         const kids=set.children.map(props);

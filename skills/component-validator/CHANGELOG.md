@@ -1,5 +1,6 @@
 # Changelog — component-validator
 
+- 2.37.0 (2026-12-24): a component whose settings name its own state axis (variants.stateAxes) is read by that axis, and one said to have none has none.
 - 2.36.0 (2026-12-23): a gap of the live walk says its component, variant and layer by name in `at`, as the stored audit does, with the node's id in `id`. A text in parts is judged part by part, where it was a gap. A line height is judged by its own value, stored pixels included. Cases WF3, WF6.
 - 2.35.0 (2026-12-23): the live walk names a mixed line height, letter spacing or font size as a gap, reads a stroke weight or corner radius per side or corner where it differs, and no longer stops at a broken instance. Two properties of one name are a gap. Cases WF3 to WF5.
 - 2.34.1 (2026-12-22): the report names the walk's `unstated.gaps` (skill-standard §A clause M). Case WF2.

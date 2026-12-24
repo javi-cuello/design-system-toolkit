@@ -952,7 +952,7 @@ export async function main() {
       a11y: [...a11y.values()],
       // (every field taken from the design, by rule: eval.mjs counts a component holding one the same only as assisted)
       // (and the same with what could not be read, in the one shape a translator counts its gaps in: unstatedOf)
-      ...(stated.size && { stated: statedOut(stated) }), assisted: A.out(), unstated: unstatedOf(fromCode, { notes, gaps: shaped.gaps, assisted: A.out() }), declared: [...declared].sort(), contract: fromCode, asFigma: shaped.contract, ...(ownIcons.length && { ownIcons }),
+      ...(!self && { stated: statedOut(stated) }), assisted: A.out(), unstated: unstatedOf(fromCode, { notes, gaps: shaped.gaps, assisted: A.out() }), declared: [...declared].sort(), contract: fromCode, asFigma: shaped.contract, ...(ownIcons.length && { ownIcons }),
       // (a compared library's joins as read, the person's exceptions among them; each design prop no join reached, listed and
       // never guessed; and every design value not rendered, by prop: eval.mjs leaves those combinations uncounted)
       ...(figmaContract && !L.governed && joinsOf(figmaContract, (side.map || {}).props, fromCode, L.m || {})), ...(L.built && { built: L.built }) };

@@ -32,6 +32,11 @@ ok('W7 · a recorded state option (Loading) is not a finding', !R.web.some(x => 
 ok('W7 · a state value outside the recorded options', validate([{ name: 'Tab', props: { State: ['Rest', 'Hover', 'Selected'] }, variants: [] }], 'web', { states: ST }).some(x => x.class === 'W7' && x.layer === 'State' && /Selected/.test(x.detail)));
 ok('W7 · no recorded state axis, no state-axis check', !validate([{ name: 'Tab', props: { State: ['Rest', 'Selected'] }, variants: [] }], 'web').some(x => x.class === 'W7'));
 ok('W7 · a renamed state axis is read from the settings', validate([{ name: 'Tab', props: { Interaction: ['Idle', 'Selected'] }, variants: [] }], 'web', { states: { axis: 'Interaction', options: ['Idle'] } }).some(x => x.class === 'W7' && x.layer === 'Interaction' && /Selected/.test(x.detail)));
+{ const own = { axis: 'State', options: ['Rest', 'Hover'], own: { Caption: { axis: 'States', options: ['Rest'] }, Tag: null } }, at = (name, props) => validate([{ name, props, variants: [] }], 'web', { states: own }).filter((x) => x.class === 'W7').map((x) => x.layer).join();
+  ok('W7 · a component is judged by its own state axis where the settings name one, by none where they say none, else by its library\'s',
+    at('Caption', { States: ['Rest', 'Odd'], State: ['Rest', 'Odd'] }) === 'States' && at('Tag', { State: ['Rest', 'Odd'] }) === '' && at('Tab', { State: ['Rest', 'Odd'] }) === 'State');
+  const said = (name, axis) => translations([{ name, props: { [axis]: ['Rest', 'Hover'] }, variants: [] }], 'web', { states: own }).some((x) => x.id === 'WT1');
+  ok('WT1 · and its pseudo-classes are translated from that axis', said('Caption', 'States') && !said('Tag', 'State') && said('Tab', 'State')); }
 ok('WT1 · no recorded state axis, no pseudo-class translation', !translations([{ name: 'T', props: { State: ['Rest', 'Hover'] }, variants: [] }], 'web').some((x) => x.id === 'WT1'));
 ok('W7 · an Icon boolean is not a state', !R.web.some(x => x.class === 'W7' && x.component === 'Clean button'));
 ok('W8 · a max width on a fill child, and not a fixed leaf beside it', has('web', 'W8', 'Card', 'Body') && !has('web', 'W8', 'Card', 'Avatar'));

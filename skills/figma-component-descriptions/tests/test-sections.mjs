@@ -10,6 +10,7 @@ import { spawnSync } from 'node:child_process';
 import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import * as S from '../scripts/sections.mjs';
 import { sections, check, settingsFrom, union, virtualGroups } from '../scripts/sections.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -37,6 +38,14 @@ ok('sections: neither the state nor the disabled axis gets an "offers" line',
   !g.behaviour.some((l) => /`(State|Disabled)` axis offers/.test(l)));
 ok('sections: a part one axis value selects exactly is said as that condition',
   g.composition.includes('Contains `Spinner` where `Size` is `Large`'));
+{ // a component's own state axis (variants.stateAxes): its line and its rest are that axis's; null, it has none (report 1611dec2)
+  const own = (axis, stateAxes) => { const t = json('sections-settings.json'), k = Object.keys(t)[0]; t[k].TOKENS.stateAxes = stateAxes; t[k].SCALES.Phase = ['Idle', 'Hover'];
+    const from = settingsFrom(t), subject = { name: 'Caption', properties: [{ name: axis, type: 'VARIANT', options: ['Idle', 'Hover'] }], variantNames: [axis + '=Idle', axis + '=Hover'], parts: [] };
+    return sections(subject, S.settingsOf ? S.settingsOf(from, subject.name) : from); };
+  const line = (r) => r.behaviour.filter((l) => /^Interactive states/.test(l)).join(), offers = (r) => r.behaviour.some((l) => /axis offers/.test(l));
+  ok('sections: a component whose settings name its own state axis has that one\'s states, by that axis\'s own rest', /`Phase` axis \(`Hover`\)/.test(line(own('Phase', { Caption: 'Phase' }))) && !offers(own('Phase', { Caption: 'Phase' })));
+  const none = own('State', { Caption: null });
+  ok('sections: …and one they say has none has no states line, its State an option like another, with no gap for a setting', line(none) === '' && offers(none) && !said(none).some((x) => /no stateAxis setting/.test(x))); }
 const badge = button.parts.find((p) => p.name === 'Badge'), rest = button.variantNames.filter((v) => !badge.variants.includes(v));
 const most = sections(Object.assign({}, button, { parts: [Object.assign({}, badge, { variants: rest })] }), settings);
 ok('sections: a part no condition selects names its variants, or the ones without it where those are fewer, and is no gap',

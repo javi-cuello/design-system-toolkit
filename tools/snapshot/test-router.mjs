@@ -2617,6 +2617,10 @@ test('validatorStates: one library\'s state axis and options by file key; none w
   const ctx = { libraries: { A: { tokens: { stateAxis: 'State' }, optionOrder: { State: ['Rest', 'Hover'] } }, B: { tokens: {}, optionOrder: {} } } };
   assert.deepEqual(contract.validatorStates(ctx, 'A'), { axis: 'State', options: ['Rest', 'Hover'] });
   assert.equal(contract.validatorStates(ctx, 'B'), null);
+  // (a component with its own axis, or none, beside it: report 1611dec2)
+  const own = { libraries: { A: { tokens: { stateAxis: 'State', stateAxes: { Caption: 'States', Tag: null } }, optionOrder: { State: ['Rest', 'Hover'], States: ['Rest'] } }, B: { tokens: { stateAxes: { Chip: 'Phase' } } } } };
+  assert.deepEqual(contract.validatorStates(own, 'A'), { axis: 'State', options: ['Rest', 'Hover'], own: { Caption: { axis: 'States', options: ['Rest'] }, Tag: null } });
+  assert.deepEqual(contract.validatorStates(own, 'B'), { axis: null, options: null, own: { Chip: { axis: 'Phase', options: null } } });
   assert.equal(contract.validatorStates(ctx), null);
 });
 

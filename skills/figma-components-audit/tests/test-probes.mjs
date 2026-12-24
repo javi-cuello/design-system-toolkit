@@ -58,6 +58,10 @@ expect("schema: a single-option axis; axis order and default-first are the scann
   FCA.schemaFindings(defs, OPTS), [
     'axis "Size" has a single option ("md") — no choice offered; leftover or deliberately staged?',
   ]);
+{ const set = (name, on) => ({ type: "COMPONENT_SET", name, children: [], componentPropertyDefinitions: on }), own = { ...OPTS, stateAxes: { Caption: "Phase", Tag: null } };
+  expect("a component's own state axis is the one its probes read; null, it has none",
+    [FCA.stateCoverage(set("Caption", { Phase: axis(["Rest", "Hover"]) }), ["Rest", "Focus"], own).missing, FCA.stateCoverage(set("Tag", { State: axis(["Rest"]) }), ["Rest"], own).missing, FCA.schema(set("Tag", { State: axis(["Hover", "Odd"]) }), own).findings, FCA.schema(set("Card", { State: axis(["Rest", "Odd"]) }), own).findings.length],
+    [["Focus"], ["Rest"], [], 1]); }
 defs = { State: axis(["Hover", "Rest", "Loading"]) };
 expect("schema: vocabulary, and order among the known options only",
   FCA.schemaFindings(defs, OPTS), ["State has non-standard options: Loading", "State options out of canonical order"]);

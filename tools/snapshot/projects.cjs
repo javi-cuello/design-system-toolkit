@@ -1131,11 +1131,16 @@ function interfaceLimits(label, settingsPath = SETTINGS) {
  * `variants.stateAxis` and that axis's recorded options. With no file key, the
  * one every library agrees on, or null where they differ. Null means the
  * validator's state checks stay silent, which is the rule for a setting that
- * is absent; every caller of the validator reads it here.
+ * is absent; every caller of the validator reads it here. A component the
+ * settings give its own state axis (`variants.stateAxes`) has its own entry in
+ * `own`, by name, null for none.
  */
 function validatorStates(ctx, fileKey) {
-  const of = (lib) => lib && lib.tokens && lib.tokens.stateAxis
-    ? { axis: lib.tokens.stateAxis, options: (lib.optionOrder || {})[lib.tokens.stateAxis] || null } : null;
+  const of = (lib) => {
+    const t = (lib && lib.tokens) || {}, at = (axis) => (axis ? { axis, options: (lib.optionOrder || {})[axis] || null } : null);
+    const own = Object.keys(t.stateAxes || {}).map((n) => [n, at(stateAxisIn(t, n))]);
+    return own.length ? { ...(at(t.stateAxis) || { axis: null, options: null }), own: Object.fromEntries(own) } : at(t.stateAxis);
+  };
   const libs = (ctx && ctx.libraries) || {};
   if (fileKey) return of(libs[fileKey]);
   const all = Object.values(libs).map(of);
