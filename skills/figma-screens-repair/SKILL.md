@@ -5,7 +5,7 @@ description: "Repair a Figma product file's screens in place, for what a script 
 
 # Figma Screens Repair
 
-**Version 1.27.1** — history in CHANGELOG.md.
+**Version 1.27.2** — history in CHANGELOG.md.
 
 **The goal: clean screens.** Every part comes from the main library only. No change a component's properties do not allow, invalid or stale: both are cleared. Nothing valid breaks. A design that drops one of these to be simpler is refused, never offered.
 
@@ -32,6 +32,8 @@ Match the file's `fileKey` against its registry. Read its exempt pages and wheth
    ```
 
    It lists the visible reverts first, distinct changes first, so the person sees exactly what will look different. Each names the field, the screen's value, the component's and where. It is the plan the write is held to, from the same function. It writes nothing on a screen; the shared judge (`tools/shared/screens-walk.js`) clones each screen onto a throwaway page it removes. Show the findings and the dry run together.
+
+   A run with neither flag walks the whole file but the pages `--exempt "Cover,Archive"` names. Give the project's exempt pages; without it, the house's are left out (Cover). With `--go`, the audit after leaves out the same pages.
 2. **Show the plan and ask for the go**, once per file. Name the file, the count of screens, and anything it leaves.
 3. **Write, only on that go.** Never write to a file without the go given for it. A write is held to the dry run the go was given on: `--approved <dry run result.json>`, whose plan each screen must still have. The approval names its file, and any other file refuses it. A write is refused in any file a project registers as a library or a docs file (`draw-target.mjs` `screensWriteRefusal`). A restore that does not bring everything back stops the run.
    - **Dry run and write together**, only after the person's go for the file: `--go`, beside `--findings` and `--file`. It writes from a dry run of its own made just before, never from the one shown.
