@@ -1,0 +1,11 @@
+{
+ "report": "46386c18",
+ "at": 1797974718,
+ "test": "tools/component-contract/test-dated-fixes.mjs",
+ "case": "report 46386c18: on a page made by hand",
+ "red": "2026-12-24",
+ "from": {
+  "commit": "821eed4aab",
+  "at": 1798125721
+ }
+}
