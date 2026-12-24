@@ -355,8 +355,10 @@ ok('…and refuses a count it does not have', counted('others').status === 2 && 
 // the toolkit's own cells: every one classified
 const real = run({}, '--check');
 ok('the toolkit\'s own cells are all classified: --check exits 0', real.status === 0, real.stdout.split('\n').filter((l) => /^error|^unclassified/.test(l)).join('\n'));
-{ const { mission: live } = JSON.parse(fs.readFileSync(path.join(HERE, 'coverage.json'), 'utf8')), ids = Object.keys(live?.statements || {});
-  ok('the mission holds its ten statements, each with its goal and who shows it, and each printed once', ids.join() === '1.1,1.2,1.3,2.1,2.2,2.3,3.1,3.2,3.3,3.4' && ids.every((id) => { const s = live.statements[id]; return live.goals[s.goal] && id.startsWith(`${s.goal}.`) && s.says && s.agent && s.someoneElse && real.stdout.split('\n').filter((l) => l.startsWith(`${id} ${s.says} `)).length === 1; }), real.stdout); }
+{ const { mission: live, waivers: held } = JSON.parse(fs.readFileSync(path.join(HERE, 'coverage.json'), 'utf8')), ids = Object.keys(live?.statements || {});
+  ok('the mission holds its ten statements, each with its goal and who shows it, and each printed once', ids.join() === '1.1,1.2,1.3,2.1,2.2,2.3,3.1,3.2,3.3,3.4' && ids.every((id) => { const s = live.statements[id]; return live.goals[s.goal] && id.startsWith(`${s.goal}.`) && s.says && s.agent && s.someoneElse && real.stdout.split('\n').filter((l) => l.startsWith(`${id} ${s.says} `)).length === 1; }), real.stdout);
+  // (a refused second edit is not both edits kept; a change taken from Figma is not compared with the rest)
+  for (const id of ['2.2', '3.3']) ok(`statement ${id}, whose rows do not show the whole of it, is owed a test, so its rows alone never print it tested`, held.some((w) => w.date && /^owed: /.test(w.reason) && !w.cells.length && w.statements?.includes(id))); }
 ok('an option nobody reads is refused', run({}, '--chek').status === 2);
 
 console.log(`${n} passed`);

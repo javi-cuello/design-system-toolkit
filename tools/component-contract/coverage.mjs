@@ -448,7 +448,7 @@ function missionOf({ mission, scenarios = {}, waiting = {}, waivers = [] }, all,
     const s = statements[id], n = [...ks].filter((k) => covered.has(k)).length;
     if (!n && !owed.has(id) && ![...ks].some((k) => waived.has(k))) errors.push(`coverage.json: statement ${id} (${s.says}): no scenario row tests it and no dated waiver names it`);
     if (!claimed.has(id)) errors.push(`coverage.json: statement ${id} (${s.says}): no stage of the mission's \`stages\` claims it, so no exit would ask for it`);
-    return { id, says: s.says, state: !n ? 'no test' : n < ks.size || owed.has(id) ? 'part' : 'tested',
+    return { id, says: s.says, agent: s.agent, someoneElse: s.someoneElse, state: !n ? 'no test' : n < ks.size || owed.has(id) ? 'part' : 'tested',
       count: `${n} of ${ks.size} rows` };
   });
   const lines = judged.map((s) => `${s.id} ${pad(s.says, 60)}${pad(s.count, 34)}${s.state}`);

@@ -204,9 +204,9 @@ const m = moved(contractBefore, after.contract);
 ok('the library changed and delivered again: the official contract moves (the Size value, the rebound padding, the radius), and rebuilds every stored variant',
   hasMedium(after.contract) && m.at.some((x) => /radius/.test(x)) && m.added.includes('{"size":"large"}') && selfCheck(after.spec, after.contract).length === 0, JSON.stringify(m));
 const stale = tool('to-code.mjs', coded, '--check');
-// (coverage.json scenarios: library:update)
 ok('to-code --check reports the sheet stale before it is regenerated', stale.status === 1 && /chip\.css differs from what the contract generates/.test(stale.stderr), stale.stderr + stale.stdout);
 const again = [tool('to-code.mjs', coded), tool('to-markup.mjs', coded)];
+// (coverage.json scenarios: library:update)
 ok('regenerated, to-code --check is clean', again.every((r) => r.status === 0) && tool('to-code.mjs', coded, '--check').status === 0, again.map((r) => r.stderr).join('\n'));
 const css = sheet(coded);
 ok('the sheet now carries each change: a rule for the new Size value, the rebound padding, the new radius',

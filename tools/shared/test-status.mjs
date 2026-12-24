@@ -156,7 +156,7 @@ for (const f of Object.values(A11Y_PAGES)) inKit(f, '# A\n');
 inKit('tools/contract-editor/serve.mjs', "if (action === 'save-official') {}\n"); inKit('tools/x/test-s.mjs', "ok('a draft is saved');\n  // covers probe: color\n");
 inKit('bin/check', 'tools/x/test-s.mjs    -\n');
 const missionIs = (stages, of = 'Plan') => { const waits = [...cells(kit).keys()].filter((k) => k !== ROW && k !== 'probe:color');
-  inKit('tools/component-contract/coverage.json', JSON.stringify({ mission: { plan: of, goals: { 1: 'x' }, statements: { 1.1: { says: 'it arrives', principles: ['A', 'B'] }, 1.2: { says: 'it is undone' } }, stages },
+  inKit('tools/component-contract/coverage.json', JSON.stringify({ mission: { plan: of, goals: { 1: 'x' }, statements: { 1.1: { says: 'it arrives', agent: 'from each start', someoneElse: 'picks a change', principles: ['A', 'B'] }, 1.2: { says: 'it is undone' } }, stages },
     scenarios: { [ROW]: { rule: 'toolkit-standard §D 0', test: 'tools/x/test-s.mjs "a draft is saved"', measure: 'node tools/count.mjs --count', enforcer: 'check:suite tools/x/test-s.mjs', statements: ['1.1'] } },
     waiting: Object.fromEntries(waits.map((k) => [k, ['1.2']])), waivers: [{ date: '2026-12-01', reason: 'later', cells: waits }] })); };
 missionIs({ S9: ['1.1', '1.2'] });
@@ -258,32 +258,45 @@ git(['checkout', '-q', '.']);
   const exit = (...lines) => { fs.writeFileSync(plan, text + lines.map((l) => `${l}\n`).join('')); const r = run('--exit', 'S0', '--sweep', 'none found'); fs.writeFileSync(plan, text); return r; };
   const refused = (name, re, r) => ok(name, r.status === 2 && re.test(r.stderr) && !fs.existsSync(exits), r.stdout + r.stderr);
   missionIs({ S0: ['1.1'], S2: ['1.2'] });
-  { const r = exit(); refused('a statement the stage claims and no one tried refuses the exit, and the block to write asks for it', /statement 1\.1 is not shown: no line of the review[^]*\nB: …\n1\.1: true\|false\|not shown — <who/, r); }
-  refused('…so does a line that does not say who saw what', /"1\.1: true" is a line of the review that reads as no/, exit('1.1: true'));
-  refused('…one said not shown', /statement 1\.1 is not shown: no one could open it/, exit('1.1: not shown — no one could open it'));
-  refused('…and one said false, with what was seen', /statement 1\.1 is false: a fresh agent saw the colour lost/, exit('1.1: false — a fresh agent saw the colour lost'));
-  missionIs({ S0: ['1.1', '1.2'] }); refused('a claimed statement said true with no test is not shown, its count named', /statement 1\.2 is not shown: a fresh agent[^\n]*; 0 of \d+ rows have a test/, exit(`1.1: true — ${SAW}`, `1.2: true — ${SAW}`));
+  { const r = exit(); refused('a statement the stage claims and no one tried refuses the exit, and the block to write asks for it', /statement 1\.1 is not shown: no line of the review[^]*\nB: …\n1\.1: true\|false\|not shown — <who/, r);
+    ok('…naming what an agent tries, and what someone who did not make the work does', /\n1\.1: [^\n]*an agent: from each start[^\n]*someone who did not make it: picks a change/.test(r.stderr), r.stderr); }
+  // (each fault of a review is its own line of the refusal, so one exit shows many)
+  missionIs({ S0: ['1.1', '1.2', '9.9'] });
+  { const r = exit('1.1: not shown — no one could open it', `1.2: true — ${SAW}`);
+    refused('…so does one said not shown', /statement 1\.1 is not shown: no one could open it/, r);
+    refused('…a claimed statement said true with no test is not shown, its count named', /statement 1\.2 is not shown: a fresh agent[^\n]*; 0 of \d+ rows have a test/, r);
+    refused('…and a stage claiming a statement the mission has not', /statement 9\.9 is not in the mission \(coverage\.json\), and S0 claims it/, r); }
+  { const r = exit(`1.1: true — ${SAW}`, '1.1: false — the colour was lost', '1.2: false — a fresh agent saw the colour lost');
+    refused('…one said false, with what was seen', /statement 1\.2 is false: a fresh agent saw the colour lost/, r);
+    refused('…and of two lines on one statement, the one that is not true counts', /statement 1\.1 is false: the colour was lost/, r); }
   missionIs({ S0: ['1.1'], S2: ['1.2'] });
-  refused('…the line left as the block writes it does not read', /"1\.1: true — <who[^\n]*" is a line of the review that reads as no/, exit('1.1: true — <who tried what, and what they saw>'));
-  refused('…and of two lines on one statement, the one that is not true counts', /statement 1\.1 is false: the colour was lost/, exit(`1.1: true — ${SAW}`, '1.1: false — the colour was lost'));
-  for (const l of ['1.1: false — <button> lost', '1.1: false - lost', '**1.1**: false — lost', '1.1: False — lost', '1.1. false — lost', '_1.1_: false — lost', '- [x] 1.1: false — lost', 'Statement 1.1: false — lost', '1.7: false — lost', 'I saw 1.1 lost', '- [X] 1.1: false — lost', 'and the colour was lost']) refused(`…nor is a line beside it passed over that does not read: ${l}`, /"[^\n]*lost" is a line of the review that reads as no[^\n]*, the id one of 1\.1, 1\.2/, exit(`1.1: true — ${SAW}`, l));
-  refused('…on a statement the stage does not claim too', /"1\.2: false - lost" is a line of the review that reads as no/, exit(`1.1: true — ${SAW}`, '1.2: false - lost'));
-  missionIs({ S0: ['1.1', '9.9'], S2: ['1.2'] }); refused('…and a stage claiming a statement the mission has not', /statement 9\.9 is not in the mission \(coverage\.json\), and S0 claims it/, exit(`1.1: true — ${SAW}`)); missionIs({ S0: ['1.1'], S2: ['1.2'] });
+  { const LOST = 'the colour was lost', EMPTY = ['1.1: true', '1.1: true — x', '1.1: true — …', '1.1: true — … … …', '1.1: true — TODO', '1.1: true — <who tried what, and what they saw>', '1.1: true — who tried what, and what they saw'];
+    const BESIDE = [`1.1: false — <button> ${LOST}`, `1.1: false - ${LOST}`, `**1.1**: false — ${LOST}`, `1.1: False — ${LOST}`, `1.1. false — ${LOST}`, `_1.1_: false — ${LOST}`, `- [x] 1.1: false — ${LOST}`, `Statement 1.1: false — ${LOST}`, `1.7: false — ${LOST}`, 'I saw 1.1 lost', `- [X] 1.1: false — ${LOST}`, `and ${LOST}`];
+    git(['update-ref', 'refs/remotes/origin/main', 'HEAD~1']);
+    const r = exit(`1.1: true — ${SAW}`, ...EMPTY, ...BESIDE, `1.2: false - ${LOST}`, 'Z: met — tools/count.mjs:1'); git(['update-ref', '-d', 'refs/remotes/origin/main']);
+    const unread = (l) => r.stderr.split('\n').some((x) => x.startsWith(`  - "${l}" is a line of the review that reads as no`) && /the id one of 1\.1, 1\.2$/.test(x));
+    refused('a review of a commit that has not landed refuses the exit', /its review is of \w+, which has not landed: origin\/main has it not/, r);
+    for (const l of EMPTY) ok(`a line that does not say who saw what does not read: ${l}`, unread(l), r.stderr);
+    for (const l of BESIDE) ok(`…nor is a line beside a true one passed over that does not read: ${l}`, unread(l), r.stderr);
+    ok('…on a statement the stage does not claim too', unread(`1.2: false - ${LOST}`), r.stderr);
+    ok('…nor an answer to a letter that is no principle\'s', unread('Z: met — tools/count.mjs:1'), r.stderr);
+    ok('…and the lines that do read are not among them', !/"(?:A: met|B · Same|1\.1: true — a fresh)[^\n]*" is a line of the review/.test(r.stderr), r.stderr); }
   inKit('tools/component-contract/coverage.json', '{'); refused('statements that cannot be read refuse it, never skipped', /statements do not read: /, exit(`1.1: true — ${SAW}`));
   const asks = (r) => /statement 1\.\d is/.test(r.stderr);
   missionIs({ S1: ['1.1'], S2: ['1.2'] }); earlier(OURS, '1.2');
   { const r = exit(`1.2: false — ${SAW}`); ok('a statement an earlier exit logged true and now said false refuses it, claimed or not', r.status === 2 && /statement 1\.2 is false, and an earlier exit logged it true/.test(r.stderr), r.stdout + r.stderr); }
-  { const r = exit(); ok('…and so does one whose test is gone since, though no one said it false', r.status === 2 && /statement 1\.2 is not shown, and an earlier exit logged it true: .*0 of \d+ rows/.test(r.stderr), r.stderr); }
-  earlier(OURS, '9.9'); { const r = exit(); ok('…and one taken out of the mission since', r.status === 2 && /statement 9\.9 is not in the mission \(coverage\.json\), and an earlier exit logged it true/.test(r.stderr), r.stderr); }
+  earlier(OURS, '1.2', '9.9');
+  { const r = exit(); ok('…and so does one whose test is gone since, though no one said it false', r.status === 2 && /statement 1\.2 is not shown, and an earlier exit logged it true: .*0 of \d+ rows/.test(r.stderr), r.stderr);
+    ok('…and one taken out of the mission since', /statement 9\.9 is not in the mission \(coverage\.json\), and an earlier exit logged it true/.test(r.stderr), r.stderr); }
   earlier({ title: 'Another plan' }, '1.2'); { const r = exit(); ok('…never one another plan logged, though in this plan\'s own file', !asks(r), r.stderr); }
   fs.rmSync(exits); // S0 exited there: one already exited is asked nothing
   missionIs({ S0: ['1.1'], S2: ['1.2'] }, 'Another plan'); { const r = exit(); ok('a stage of the same name in a plan the mission does not name is asked for no statement', !asks(r) && /the round trip's statements: not asked, S0 here being no stage of "Another plan"/.test(r.stdout), r.stdout + r.stderr); }
   earlier({ title: 'Another plan: its first name' }, '1.1'); { const r = exit(); ok('…so is one written into the file a plan of the mission\'s had, which is said', !asks(r) && /statements: not asked/.test(r.stdout), r.stdout + r.stderr); }
-  fs.rmSync(exits); missionIs({ S0: ['1.1'], S2: ['1.2'] });
-  git(['update-ref', 'refs/remotes/origin/main', 'HEAD~1']); refused('a review of a commit that has not landed refuses the exit', /its review is of \w+, which has not landed: origin\/main has it not/, exit(`1.1: true — ${SAW}`)); git(['update-ref', '-d', 'refs/remotes/origin/main']);
+  fs.rmSync(exits); missionIs({ S0: ['1.1'], S2: ['1.2'], S9: ['1.2'] });
   fs.writeFileSync(plan, `${text}1.1: true — ${SAW}\n`); }
 const pass = run('--exit', 'S0', '--sweep', '2 hacks, 1 loose end');
 ok('…one shown true passes, logged, and one it does not claim is printed not shown', new RegExp('^  1\\.1 it arrives: true \\(a fresh agent', 'm').test(pass.stdout) && /^  not shown, and not S0's to show: 1\.2$/m.test(pass.stdout) && JSON.parse(fs.readFileSync(exits, 'utf8').trim().split('\n').pop()).statements?.join() === '1.1', pass.stdout + pass.stderr);
+ok('…and a stage that claims statements and is not in the plan\'s table is printed, those in it not', /^  claimed by a stage the plan's table has not, so no exit asks for them: S9 \(1\.2\)$/m.test(pass.stdout), pass.stdout);
 git(['checkout', '-q', '.']);
 fs.rmSync(path.join(state, 'reports.jsonl'));
 const logged = JSON.parse(fs.readFileSync(exits, 'utf8').trim().split('\n').pop());

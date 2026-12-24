@@ -469,16 +469,19 @@ function unreviewed(at, git) {
    review names a landed commit). The review is a closed form: a line of it that is neither a principle's answer nor a
    statement's, one the mission has, refuses the exit, so none is passed over. The stages are those of the plan whose title
    starts as the mission's `plan`, never told by its file, which a next plan may take over: another plan's are asked
-   nothing, said where the mission has a stage of that name. → { said, why, held: the ids true, claims } */
-async function statementsOf(body, stage, root, text) {
+   nothing, said where the mission has a stage of that name. A reason is three words or more, the form's own never one; that
+   it says what was seen is the reader's to judge. `list`: the principles. → { said, why, held: the ids true, asks: the lines to write } */
+const WHO = 'who tried what, and what they saw', REASON = (t) => (t.match(/\p{L}{2,}/gu) || []).length > 2 && !t.includes(WHO);
+async function statementsOf(body, stage, root, text, list) {
   const { missionAt } = await import('../component-contract/coverage.mjs');
-  let m; try { m = missionAt(root); } catch (e) { return { said: '', why: [`the round trip's statements do not read: ${e.message.trim().split('\n')[0]}`], held: [], claims: [] }; }
+  let m; try { m = missionAt(root); } catch (e) { return { said: '', why: [`the round trip's statements do not read: ${e.message.trim().split('\n')[0]}`], held: [], asks: [] }; }
   const its = (title) => !!m.plan && String(title).startsWith(m.plan);
-  if (!its(planTitle(text))) return { said: m.stages[stage] ? `the round trip's statements: not asked, ${stage} here being no stage of "${m.plan || 'no plan named'}" (coverage.json, the mission's \`plan\`)` : '', why: [], held: [], claims: [] };
+  if (!its(planTitle(text))) return { said: m.stages[stage] ? `the round trip's statements: not asked, ${stage} here being no stage of "${m.plan || 'no plan named'}" (coverage.json, the mission's \`plan\`)` : '', why: [], held: [], asks: [] };
   const claims = m.stages[stage] || [], was = new Set(loggedExits().filter((e) => e.code === 0 && its(e.title)).flatMap((e) => e.statements || []));
   const gone = [...new Set([...claims, ...was])].filter((id) => !m.statements.some((s) => s.id === id));
-  const lines = body.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => ({ l, read: l.match(/^\W*(\d+\.\d+): (true|false|not shown) — ([^\s<].*)$/) }));
-  const unread = lines.filter(({ l, read }) => (read ? !m.statements.some((s) => s.id === read[1]) : !/^\W*[A-Z](?: · [^:]+)?: (?:not )?met\b/.test(l)));
+  const lines = body.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => ({ l, read: l.match(/^\W*(\d+\.\d+): (true|false|not shown) — ([^\s<].*)$/) })).map(({ l, read }) => ({ l, read: read && REASON(read[3]) ? read : null }));
+  const letter = new RegExp(`^\\W*(?:${list.map((p) => p.id).join('|')})(?: · [^:]+)?: (?:not )?met\\b`);
+  const unread = lines.filter(({ l, read }) => (read ? !m.statements.some((s) => s.id === read[1]) : !letter.test(l)));
   const judged = m.statements.map((s) => {
     // (of two lines the one that is not true counts)
     const mine = lines.filter(({ read }) => read?.[1] === s.id).map(({ read }) => read), [, , answer, saw] = mine.find((r) => r[2] !== 'true') || mine[0] || [];
@@ -486,9 +489,11 @@ async function statementsOf(body, stage, root, text) {
     return { ...s, answer: answer === 'true' && lacks.length ? 'not shown' : answer || 'not shown', why: [saw, ...lacks].filter(Boolean).join('; ') };
   });
   const own = judged.filter((s) => claims.includes(s.id) || s.answer !== 'not shown'), rest = judged.filter((s) => !own.includes(s)).map((s) => s.id);
-  return { claims, held: judged.filter((s) => s.answer === 'true').map((s) => s.id),
-    said: [`the round trip's statements, ${stage} claiming ${claims.join(', ') || 'none'}:`, ...own.map((s) => `  ${s.id} ${s.says}: ${s.answer} (${s.why})`), ...(rest.length ? [`  not shown, and not ${stage}'s to show: ${rest.join(', ')}`] : [])].join('\n'),
-    why: [...unread.map(({ l }) => `"${l}" is a line of the review that reads as no principle's answer ("A: met — …") and no statement's: write it "<id>: true|false|not shown — <who tried what, and what they saw>", the id one of ${m.statements.map((s) => s.id).join(', ')}`), ...gone.map((id) => `statement ${id} is not in the mission (coverage.json), and ${claims.includes(id) ? `${stage} claims it` : 'an earlier exit logged it true'}`), ...judged.filter((s) => (claims.includes(s.id) && s.answer !== 'true') || (was.has(s.id) && (s.answer === 'false' || s.state !== 'tested'))).map((s) => `statement ${s.id} is ${s.answer}${was.has(s.id) ? ', and an earlier exit logged it true' : ''}: ${s.why}`)] };
+  const rows = stageRows(text).map((r) => r.id), absent = Object.entries(m.stages).filter(([s]) => !rows.includes(s)).map(([s, ids]) => `${s} (${ids.join(', ')})`);
+  const asks = judged.filter((s) => claims.includes(s.id)).map((s) => `${s.id}: true|false|not shown — <${WHO}; an agent: ${s.agent}; someone who did not make it: ${s.someoneElse}>`);
+  return { asks, held: judged.filter((s) => s.answer === 'true').map((s) => s.id),
+    said: [`the round trip's statements, ${stage} claiming ${claims.join(', ') || 'none'}:`, ...own.map((s) => `  ${s.id} ${s.says}: ${s.answer} (${s.why})`), ...(rest.length ? [`  not shown, and not ${stage}'s to show: ${rest.join(', ')}`] : []), ...(absent.length ? [`  claimed by a stage the plan's table has not, so no exit asks for them: ${absent.join(', ')}`] : [])].join('\n'),
+    why: [...unread.map(({ l }) => `"${l}" is a line of the review that reads as no principle's answer ("A: met — …") and no statement's: write it "<id>: true|false|not shown — <${WHO}>", in three words or more, the id one of ${m.statements.map((s) => s.id).join(', ')}`), ...gone.map((id) => `statement ${id} is not in the mission (coverage.json), and ${claims.includes(id) ? `${stage} claims it` : 'an earlier exit logged it true'}`), ...judged.filter((s) => (claims.includes(s.id) && s.answer !== 'true') || (was.has(s.id) && (s.answer === 'false' || s.state !== 'tested'))).map((s) => `statement ${s.id} is ${s.answer}${was.has(s.id) ? ', and an earlier exit logged it true' : ''}: ${s.why}`)] };
 }
 /* → { said, refused, held }: each principle's numbers at the stage's start and now, and why the exit waits, '' when it does
    not. Read in the tree at `root`. */
@@ -509,7 +514,7 @@ async function principlesReview(text, plan, stage, root) {
     const gaps = principleGaps(principleAnswers(got.body.replace(/^\W*\d+\.\d+: .*$/gm, ''), list), { trees: [root], stages: openStages(text, plan, stage), held: heldStage, diff: at ? [stageStart(text, plan, stage, git) || `${at}^`, at] : null, now }, list);
     if (gaps.length) why.push(`its review answers ${list.length - gaps.length} of the ${list.length} principles\n${gaps.map((g) => `    ${g.id} · ${g.name}: ${g.why}`).join('\n')}`);
   }
-  const mission = await statementsOf(got?.body || '', stage, root, text); why.push(...mission.why);
+  const mission = await statementsOf(got?.body || '', stage, root, text, list); why.push(...mission.why);
   const write = why.length > 0;
   // the start's, by the same counters, compared item by item as a land's are (principles.mjs)
   const from = stageStart(text, plan, stage, git), told = [];
@@ -521,7 +526,7 @@ async function principlesReview(text, plan, stage, root) {
   const how = new Map(numbered.flatMap((p) => p.parts).filter((x) => x.id).map((x) => [x.id, ` (node ${[x.script, ...x.args].join(' ')} --items)`]));
   for (const l of start ? start.bad : worse({}, now, { was: [] })) why.push(`${l}${how.get(l.split(':')[0]) || ''}`);
   return { held: mission.held, said: `${stage}'s principles, at its start (${from.slice(0, 9) || 'not known'}) → now (${head}):\n${said.join('\n')}\n${mission.said}`,
-    refused: why.length ? `${why.map((w) => `\n  - ${w}`).join('')}${write ? `\nWrite in the plan, under "# Log"${got ? ', in place of the old one' : ''}, a line a principle, each ${EXIT_ANSWER}:\n${reviewHead(stage, git('rev-parse', '--short=9', git('merge-base', 'HEAD', 'origin/main') || 'HEAD'), new Date().toLocaleDateString('sv'))}\n${[...list.map((p) => `${p.id}: …`), ...mission.claims.map((id) => `${id}: true|false|not shown — <who tried what, and what they saw>`)].join('\n')}` : ''}` : '' };
+    refused: why.length ? `${why.map((w) => `\n  - ${w}`).join('')}${write ? `\nWrite in the plan, under "# Log"${got ? ', in place of the old one' : ''}, a line a principle, each ${EXIT_ANSWER}:\n${reviewHead(stage, git('rev-parse', '--short=9', git('merge-base', 'HEAD', 'origin/main') || 'HEAD'), new Date().toLocaleDateString('sv'))}\n${[...list.map((p) => `${p.id}: …`), ...mission.asks].join('\n')}` : ''}` : '' };
 }
 
 /* What the reports say, or exit 2 with why they were not read: a hold whose stage log or plan cannot be read is no verdict. */

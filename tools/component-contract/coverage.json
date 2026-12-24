@@ -1019,6 +1019,22 @@
     "3.4"
    ],
    "cells": []
+  },
+  {
+   "date": "2026-12-24",
+   "reason": "owed: a change made in Figma, and a component created, renamed or deleted there, compared with everything else before and after; their rows assert the change alone",
+   "statements": [
+    "2.2"
+   ],
+   "cells": []
+  },
+  {
+   "date": "2026-12-24",
+   "reason": "owed: two edits made at once, both there at the end; the two rows with a test show the second edit refused, which keeps the first and not both",
+   "statements": [
+    "3.3"
+   ],
+   "cells": []
   }
  ],
  "scenarios": {
@@ -1346,7 +1362,7 @@
   },
   "library:update": {
    "rule": "toolkit-standard §D 23",
-   "test": "tools/component-contract/test-resnapshot.mjs \"to-code --check reports the sheet stale before it is regenerated\"",
+   "test": "tools/component-contract/test-resnapshot.mjs \"regenerated, to-code --check is clean\"",
    "measure": "node tools/component-contract/test-resnapshot.mjs --count",
    "enforcer": "check:suite tools/component-contract/test-resnapshot.mjs",
    "statements": [
@@ -1432,31 +1448,38 @@
  "waiting": {
   "contract:create": [
    "1.1",
-   "1.2"
+   "1.2",
+   "2.2"
   ],
   "contract:delete": [
    "1.1",
-   "1.2"
+   "1.2",
+   "2.2"
   ],
   "contract:delete-figma": [
    "1.1",
-   "1.2"
+   "1.2",
+   "2.2"
   ],
   "contract:delete-code": [
    "1.1",
-   "1.2"
+   "1.2",
+   "2.2"
   ],
   "contract:rename": [
    "1.1",
-   "1.2"
+   "1.2",
+   "2.2"
   ],
   "contract:rename-figma": [
    "1.1",
-   "1.2"
+   "1.2",
+   "2.2"
   ],
   "contract:rename-code": [
    "1.1",
-   "1.2"
+   "1.2",
+   "2.2"
   ],
   "contract:graded-logged": [
    "3.2"
