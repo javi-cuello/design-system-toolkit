@@ -460,11 +460,11 @@ const HANDBACK = /agent-message from="([\w-]+)">\s*\[Subagent hand-back\][^\n]*?
 (events.mjs: an agent/deadline event for its id, any time), read at its hand-back, its background notification or its
 foreground result, never from its report's words: a reviewer quotes failure phrases. `slow` is slowness's over `repos`
 (a front past its appetite, a long lock wait). No transcript: none. */
-export async function failureCheck(transcript, { turn = '', rounds = {}, session = '', events, repos = [], waits } = {}) {
+export async function failureCheck(transcript, { turn = '', rounds = {}, session = '', events, repos = [], waits, budgetMs } = {}) {
   const out = { failures: [], lesson: false, slow: [] };
   if (!hasTranscript(fs, transcript)) return out;
   // (slowness without a failure: the same ask, from the session's fronts and lock waits, never the turn's text)
-  out.slow = await slowness(session, { repos, waits });
+  out.slow = await slowness(session, { repos, waits, budgetMs });
   const { linesBackward, backgroundOutcomes, backgroundId, mayEnd, mayAgentLaunch } = await import('./stop-items.mjs');
   const { isReview } = await import('./gates.mjs');
   const calls = new Map(), results = [], notes = [];
