@@ -34,6 +34,7 @@ import { parseColour as colour } from '../parity/values.mjs';
 import { cssName, cssFamily } from '../tokens/names.mjs';
 import { namesOf } from '../snapshot/owns.cjs';
 import { composed, slug } from '../shared/slug.mjs';
+import { answer } from '../shared/output.mjs';
 import { nameKey } from '../shared/code-inventory.mjs';
 
 import { realpathSync } from 'node:fs';
@@ -239,7 +240,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     else for (const f of found) console.log(`${file}:${f.line}  ${f.kind}: ${f.found}${f.use ? `  → ${f.use}` : ''}`);
     n += found.length;
   }
-  if (asJson) { console.log(JSON.stringify(all)); process.exit(n ? 1 : 0); }
+  if (asJson) { await answer(all); process.exit(n ? 1 : 0); }
   console.log(n ? `${n} finding(s) in ${files.length} file(s)${unheld}` : `clean (${files.length} file(s)): every colour a token, every token, value and component the library has${unheld}`);
   process.exit(n ? 1 : 0);
 }

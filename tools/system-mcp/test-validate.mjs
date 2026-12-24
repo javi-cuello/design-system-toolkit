@@ -65,6 +65,10 @@ ok('a hidden input is no field: it is not a raw element', !validate('<input type
   fs.writeFileSync(a, '.x { color: #123456; }'); fs.writeFileSync(b, '.y { color: transparent; }');
   const here = path.dirname(new URL(import.meta.url).pathname);
   const r = spawnSync(process.execPath, [path.join(here, 'validate.mjs'), a, b, '--api', path.join(here, 'fixtures/site/api'), '--json'], { encoding: 'utf8' });
+  fs.writeFileSync(a, Array.from({ length: 1500 }, (_, i) => `.x { color: #${(0x123456 + i).toString(16)}; }`).join('\n'));
+  const long = spawnSync(process.execPath, [path.join(here, 'validate.mjs'), a, '--api', path.join(here, 'fixtures/site/api'), '--json'], { encoding: 'utf8', maxBuffer: 1 << 26 });
+  let all = []; try { all = JSON.parse(long.stdout); } catch { /* said below */ }
+  ok('findings past what a pipe takes at once reach their reader whole', long.stdout.length > 65536 && all.length === 1500);
   fs.rmSync(dir, { recursive: true, force: true });
   const out = JSON.parse(r.stdout);
   ok('--api and --json: each finding carries its file, and the exit says there was one', r.status === 1 && out.length === 1 && out[0].file === a && out[0].found === '#123456');

@@ -277,14 +277,14 @@ function rederiveAt(dirs, base, { repo = TOOLKIT, root = process.env.TOOLKIT_PRO
 
 module.exports = { checkSpecs, againstBase, deriveInputs, rederiveAt };
 
-if (require.main === module) {
+if (require.main === module) (async () => {
   // --against <base>: the land's reading (againstBase), of one store or several; --json gives { [dir]: { specs,
   // rederive, bad } } for land.mjs, and --contracts asks only of the contracts, as its post-push re-derive does.
   // --inputs: the files this tree's derive reads (deriveInputs). --rederive-at <base> <dir>...: rederiveAt, its JSON
   // (trial.cjs freeze runs it as a child, never a require: freeze is no input of the derive).
-  const args = process.argv.slice(2);
+  const args = process.argv.slice(2), { answer } = require('../shared/output.mjs');
   if (args[0] === '--inputs') { console.log(deriveInputs().join('\n')); process.exit(0); }
-  if (args[0] === '--rederive-at' && args[1] && args.length > 2) { console.log(JSON.stringify(rederiveAt(args.slice(2), args[1]))); process.exit(0); }
+  if (args[0] === '--rederive-at' && args[1] && args.length > 2) { await answer(rederiveAt(args.slice(2), args[1])); process.exit(0); }
   const at = args.findIndex((a) => a.startsWith('--'));
   const dirs = at < 0 ? args : args.slice(0, at), rest = at < 0 ? [] : args.slice(at);
   const opt = (k) => { const i = rest.indexOf(k); return i < 0 ? null : rest[i + 1]; };
@@ -296,7 +296,7 @@ if (require.main === module) {
   if (rest.includes('--json')) {
     const all = base ? againstBase(dirs, base, { contracts: rest.includes('--contracts') }) : { [path.resolve(dirs[0])]: checkSpecs(path.resolve(dirs[0])) };
     const out = Object.fromEntries(Object.entries(all).map(([d, r]) => [d, { specs: r.specs, rederive: r.rederive || [], bad: r.bad }]));
-    console.log(JSON.stringify(out));
+    await answer(out);
     process.exit(Object.values(out).some((r) => !r.specs || r.bad.length) ? 1 : 0);
   }
   let dir = path.resolve(dirs[0]);
@@ -332,4 +332,4 @@ if (require.main === module) {
   // nothing read is not clean (code-standard 30): an empty or missing folder passed as "0 specs" (2026-10-31)
   if (!specs) { console.log(`  no spec in ${dir}: nothing was checked`); process.exit(1); }
   if (bad.length) { console.log('  ' + bad.join('\n  ')); process.exit(1); }
-}
+})();

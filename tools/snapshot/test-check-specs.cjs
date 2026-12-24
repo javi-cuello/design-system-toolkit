@@ -128,6 +128,12 @@ ok('a base that cannot be read leaves a stale contract red, said', nobase.rederi
 const j = spawnSync(process.execPath, [path.join(__dirname, 'check-specs.cjs'), handed, '--against', 'HEAD', '--contracts', '--json'], { encoding: 'utf8' });
 let jo = null; try { jo = JSON.parse(j.stdout); } catch { /* said below */ }
 ok('the command with --against --json gives the list and the failures, and fails on a hand edit', j.status === 1 && jo && jo[handed] && Array.isArray(jo[handed].rederive) && jo[handed].bad.length === 1, j.stdout + j.stderr);
+// (report 5a57941e: a pipe takes 64 KB at a time, and the exit cut the rest: a large library's list was no JSON)
+const wide = path.join(path.dirname(handed), 'wide'), many = Array.from({ length: 600 }, (_, i) => `b${String(i).padStart(3, '0')}-${'x'.repeat(200)}`);
+for (const f of many) fs.cpSync(path.join(handed, 'button'), path.join(wide, f), { recursive: true });
+const wj = spawnSync(process.execPath, [path.join(__dirname, 'check-specs.cjs'), wide, '--against', 'HEAD', '--contracts', '--json'], { encoding: 'utf8', maxBuffer: 1 << 26 });
+let wo = null; try { wo = JSON.parse(wj.stdout); } catch { /* said below */ }
+ok('a list past what a pipe takes at once reaches its reader whole', wj.stdout.length > 65536 && wo && wo[wide] && wo[wide].bad.length === many.length, `${wj.stdout.length} characters, ends ${JSON.stringify(wj.stdout.slice(-80))}`);
 const lbl = spawnSync(process.execPath, [path.join(__dirname, 'check-specs.cjs'), good, '--against', 'HEAD', '--label', 'p'], { encoding: 'utf8' });
 ok('the command with --against passes a store the change does not move', lbl.status === 0, lbl.stdout + lbl.stderr);
 

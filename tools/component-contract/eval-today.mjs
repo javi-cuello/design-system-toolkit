@@ -304,9 +304,6 @@ export async function staleToday(where, label, legs, { today = (names) => todayO
   }
   return { unchecked: unchecked.length ? unchecked.join('; ') : null, sets: out };
 }
-/* A run's answer as one JSON line, awaited before process.exit: a pipe takes 64 KB at a time, and an exit straight after
-   the print cuts the rest (2026-12-22: a library's standing reached bin/train ready cut, as no JSON). */
-export const answer = (x) => new Promise((done) => process.stdout.write(`${JSON.stringify(x)}\n`, done));
 /* The flags --standing takes beside it, what bin/train ready asks main's eval.mjs for before it asks main's side
    (a capability read from the module, never its source text). */
 export const STANDING_FLAGS = ['--reader-only'];

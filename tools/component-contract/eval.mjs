@@ -79,7 +79,8 @@ import { mechanisms, nearest, stageCauses, PHASE_DETAIL_MAX, phaseLines, guardLa
 import { staleContracts, rewriteHint, panelNames, unknownNames, withPlaced, staleTokens, behindRefusal, walkVersion, measure, reportScope, counts } from './eval-compare.mjs';
 import { pickPanel, ledgerSets, librarySets, figmaRoundLines, drawLedger, figmaBase, roundSaid, report, accessibilityOf, accessibilityLine, diff, scoped, causesOf, staleOf, acceptOutcome, setLines, checkOutcome } from './eval-report.mjs';
 import { drawScreens, savesVersion, draw } from './eval-draw.mjs';
-import { answer, publishedNow, scratchNow, noteScratch, figmaStaleToday, standing, staleToday, figmaToday, precheckRefusals, todayBuilt } from './eval-today.mjs';
+import { answer } from '../shared/output.mjs';
+import { publishedNow, scratchNow, noteScratch, figmaStaleToday, standing, staleToday, figmaToday, precheckRefusals, todayBuilt } from './eval-today.mjs';
 import { rankReadings, drawTargets, adoptAll, serviceForDraw, startService, claimedPorts, PROJECTS_USAGE, openLog, asyncStepRunner, exitOnSignals, drawAll, projectsOptions, runAll, stepRunner, heldOutRefused, holdsLock, shortRead, routeTaken, cloudFallBack, roundsFile, toolkitCommit, REFRESH_LEGS, refresh, readSelf, readTwice, uncheckedLegs, reportRound, mutateVerdict } from './eval-legs.mjs';
 const req = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -631,7 +632,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   if ([self, second, browser, refreshing].filter(Boolean).length > 1) { console.error('--self, --second, --browser and --refresh are each a run of their own'); process.exit(2); }
   // the refusals a mapping earns with no browser opened (a finding about its component, from-code's exit 3), as the gate and
   // bin/check read them: { component: { kind, message } }
-  if (refusalsOnly) { const r = await precheckRefusals(label, argv); if (outcomesFile) fs.writeFileSync(outcomesFile, JSON.stringify(r)); else console.log(JSON.stringify(r)); process.exit(); }
+  if (refusalsOnly) { const r = await precheckRefusals(label, argv); if (outcomesFile) fs.writeFileSync(outcomesFile, JSON.stringify(r)); else await answer(r); process.exit(); }
   if (refreshing) {
     const legs = legsAsked ? legsAsked.split(',') : REFRESH_LEGS;
     if (!legs.length || legs.some((l) => !REFRESH_LEGS.includes(l))) { console.error(`--refresh reads again the ${REFRESH_LEGS.join(', ')} legs: --legs names some of them`); process.exit(2); }
