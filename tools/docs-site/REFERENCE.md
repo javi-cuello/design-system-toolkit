@@ -8,6 +8,15 @@ A build, by hand or by the dashboard service, runs through `build.mjs`: it
 waits for any other build of the engine to finish, builds beside the site and
 swaps it in, so a failed build never leaves the site empty.
 
+Before the swap, `agent-copy.mjs` writes what agents read, for a `DOCS_OUT` build too:
+
+- Each page's `index.md` beside its `index.html`, drawn from that HTML by `tools/system-mcp/page-text.mjs`. One rule covers every page, the home page included, and any static host serves it.
+- In `llms.txt`, the pages it does not link already.
+- In `api/index.json`, `snapshot.commit`: the project's commit when the build started. It is null outside a git repo, with uncommitted changes, or where git gave no commit or status. `snapshot.tree` says which.
+- In `api/index.json`, `snapshot.hash`: one hash over every `api/` file, the `snapshot` block left out. It moves only when the data does.
+
+A site built right after a snapshot says "uncommitted changes" until the next build after the commit.
+
 - Astro stages every build in one folder, `.astro/.prerender`, and two at once break each other.
 - The lock, `lock.mjs`, is touched every 30 seconds while a build runs, so only one left by a build that died goes stale, after two minutes.
 - A stale lock whose holder still runs, the same pid started at the same time, is kept, and any is dead after six hours.
@@ -51,10 +60,12 @@ nobody maintains a second status.
   editor answers there; a published copy never offers it. The editor links back
   to the component's page, read from this site's `api/index.json`, which
   gives each set's `path`.
-- **For agents:** `/llms.txt` lists every component page with its first line
-  of guidance and its JSON (`api/components/<slug>.json`), then the index,
-  token and change JSON. It points into the JSON API rather than copying the
-  pages again (knowledge/ui/profiles/documentation.md *Docs for agents*).
+- **For agents:** `/llms.txt` lists every component page as Markdown with its
+  first line of guidance and its JSON (`api/components/<slug>.json`), then the
+  index, token, change and audit JSON, then the other pages. Each page links its
+  Markdown in its head and its footer. The Audits page has none: its dashboard
+  is drawn by script, so an agent reads `api/audit.json`
+  (knowledge/ui/profiles/documentation.md *Docs for agents*).
 - **Guidance:** each component's description, parsed by the toolkit's
   `guidance.cjs` (purpose, Usage, Don't, Behaviour, Composition, Code gen
   notes). A Don't item naming another component links to it.

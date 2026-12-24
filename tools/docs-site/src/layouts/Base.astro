@@ -12,9 +12,13 @@ import { HOSTNAME } from '../../../figma-audit/dashboards.mjs';
 interface Props {
   title: string;
   navMin?: number; // the fewest headings that draw On this page (default 4); 0 keeps it drawn whatever shows (Audits: its tabs and files change the headings, and the rail must not come and go)
+  markdown?: boolean; // false: the page has no Markdown copy
 }
-const { title } = Astro.props;
+const { title, markdown = true } = Astro.props;
 const here = Astro.url.pathname.replace(/\/$/, '') || '/';
+// The page's Markdown, index.md beside its index.html: one rule for every page, the home page included, and any static
+// host serves it. The build writes the file for each page whose head links one (agent-copy.mjs).
+const twin = markdown && `${here === '/' ? '' : here}/index.md`;
 
 // The project's own stylesheets (its @font-face rules, typically), so
 // specimens render in the faces the product ships. Compiled here because they
@@ -101,6 +105,7 @@ import frameScript from '../../../../stock-ui/frame.js?raw';
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title} · {project.name}</title>
+    {twin && <link rel="alternate" type="text/markdown" href={twin} />}
     <link rel="icon" href={favicon} />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -201,7 +206,7 @@ import frameScript from '../../../../stock-ui/frame.js?raw';
         <div class="container page-body" data-page-nav={pageNav ? '' : undefined} data-page-nav-min={Astro.props.navMin}><slot /></div>
       </main>
 
-      <footer class="site-foot">Figma snapshot {stamp}{meta.hash && <> · <code>{meta.hash}</code></>}</footer>
+      <footer class="site-foot">Figma snapshot {stamp}{meta.hash && <> · <code>{meta.hash}</code></>}{twin && <> · <a href={twin}>View as Markdown</a></>}</footer>
     </div>
     <p class="visually-hidden" aria-live="polite" data-announce></p>
     <script is:inline set:html={themeScript} />

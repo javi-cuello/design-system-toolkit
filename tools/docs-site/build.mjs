@@ -19,6 +19,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { take, hold } from './lock.mjs';
+import { writeAgentCopy } from './agent-copy.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const label = process.env.DOCS_PROJECT;
@@ -28,7 +29,8 @@ if (!existsSync(pkg)) { console.error(`no Astro install in ${HERE} (run pnpm ins
 const astro = join(HERE, 'node_modules', 'astro', JSON.parse(readFileSync(pkg, 'utf8')).bin.astro);
 
 // where the site goes, read before the lock is taken, so a project that does not resolve never holds it
-const SITE = createRequire(import.meta.url)('../snapshot/projects.cjs').layout(null, label).site;
+const layout = createRequire(import.meta.url)('../snapshot/projects.cjs').layout(null, label);
+const SITE = layout.site;
 const out = process.env.DOCS_OUT || join(SITE, '..', '.site-next');
 
 // the engine's lock (lock.mjs): kept fresh while this build runs, however long; one left by a build that died is taken after two minutes
@@ -54,6 +56,8 @@ try {
     child.on('exit', (c) => resolve(c ?? 1));
     child.on('error', () => resolve(1));
   });
+  // before the swap, so a site is never live without them; a failure here fails the build
+  if (code === 0 && !stopped) writeAgentCopy(out);
   if (!process.env.DOCS_OUT && code === 0 && !stopped) {
     // the swap: the live site is replaced in two renames, never emptied
     const old = `${SITE}.old`;

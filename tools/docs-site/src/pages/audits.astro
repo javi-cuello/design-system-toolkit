@@ -10,8 +10,10 @@ import Base from '../layouts/Base.astro';
 import Time from '../components/Time.astro';
 import { auditedAt } from '../lib/tracker.js';
 import Dashboard from '../dashboard/Dashboard.astro';
+// No Markdown copy: the dashboard is drawn by script, so the built page holds no findings, and a copy would read as
+// none. An agent reads them in api/audit.json, which llms.txt links.
 ---
-<Base title="Audits" navMin={0}>
+<Base title="Audits" navMin={0} markdown={false}>
   <!-- the page's hero band, as a component page has, with the actions on its right. .dash-hero is a root of the
        dashboard's @scope, and context.js mirrors the dashboard's state onto it, so its rules (read-only, scanned, ready) reach these -->
   <div class="hero dash-hero" slot="hero">

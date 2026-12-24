@@ -104,4 +104,19 @@ ok('and never reads the stale live site', !/object Object/.test(said) && /clean:
   ok('…and a variant whose options are not recorded says so in their own cell', /Not recorded/.test(pageOf('tag').match(/<th scope="row"[^>]*>Tone<\/th>\s*<td[^>]*>[^<]*<\/td>\s*<td[^>]*>(.*?)<\/td>/s)?.[1] || ''), pageOf('tag').match(/Tone<\/th>[\s\S]{0,300}/)?.[0]);
   ok("a component missing from the code's parity record is a gap, and no verdict is written", gap(button, 'parity') === 'button' && button.parity === null && JSON.stringify(button.unstated.assisted) === '{}', JSON.stringify(button));
 }
+
+// what a built site says to agents (2026-12-24, report 9611eb7b): each page's Markdown beside its HTML
+{
+  const at = path.join(root, 'gaps-site'), read = (f) => fs.readFileSync(path.join(at, f), 'utf8'), has = (f) => fs.existsSync(path.join(at, f));
+  const pages = fs.readdirSync(at, { recursive: true }).filter((f) => f.endsWith('.html'));
+  const twin = (f) => (read(f).match(/<link rel="alternate" type="text\/markdown" href="\/([^"]*)"/) || [])[1];
+  const drawn = pages.filter((f) => !twin(f)).sort();
+  ok('every built page links its Markdown, the audit dashboard and the 404 page alone excepted', drawn.join() === '404.html,audits/index.html' && pages.length > 6, drawn.join());
+  const wrong = pages.filter((f) => twin(f) && (twin(f) !== f.replace(/html$/, 'md') || !has(twin(f)) || !/^# \S/m.test(read(twin(f)))));
+  ok('…and each is there beside its HTML, with the page heading in it', !wrong.length && !has('audits/index.md') && !has('404.md'), wrong.join());
+  const index = read('llms.txt'), links = [...index.matchAll(/\]\(\/([^)]*\.md)\)/g)].map((m) => m[1]);
+  ok('llms.txt links each Markdown page once', links.length === new Set(links).size && links.slice().sort().join() === pages.map(twin).filter(Boolean).sort().join(), index);
+  const badge = read(links.find((f) => /badge/.test(f)));
+  ok('a component page keeps its tables and links as Markdown', /^\| Property \| .*\|\n\| --- \|/m.test(badge) && /\[[^\]]+\]\([^)]+\)/.test(badge) && !/<\/?(td|div|span|table)\b/.test(badge), badge.slice(0, 1500));
+}
 console.log(`${n}/${n} passed`);

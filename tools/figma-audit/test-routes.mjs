@@ -259,6 +259,12 @@ try {
   fs.writeFileSync(path.join(dir, "site", "404.html"), "<h1>not here</h1>");
   ok("the site's index is served", (await ask("GET", "/")).text === "<h1>home</h1>");
   ok("a folder is served as its index", (await ask("GET", "/page")).text === "<h1>page</h1>");
+  // (2026-12-24: both went out as application/octet-stream, which a browser downloads and an agent cannot read as text)
+  fs.writeFileSync(path.join(dir, "site", "page", "index.md"), "# page");
+  fs.writeFileSync(path.join(dir, "site", "llms.txt"), "# site");
+  const types = [];
+  for (const p of ["/page/index.md", "/llms.txt"]) types.push((await ask("GET", p)).headers["content-type"]);
+  ok("a page in Markdown and llms.txt are served as text", types.join() === "text/markdown; charset=utf-8,text/plain; charset=utf-8", types.join());
   for (const p of ["/../secret.txt", "/%2e%2e/secret.txt", "/page/%2e%2e/%2e%2e/secret.txt"]) {
     const r = await ask("GET", p);
     ok(`a path out of the site is never served (${p})`, r.code === 404 && !r.text.includes("outside the site"));

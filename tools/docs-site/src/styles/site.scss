@@ -678,7 +678,7 @@ $xxl: 90rem;
       &[data-copied]::after { content: " ✓"; color: var(--accent); }
     }
 
-    .pills { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+    .pills { display: flex; flex-wrap: wrap; gap: var(--space-4); margin: 0; padding: 0; list-style: none; }
     // The badge's shape is the UI system's (.pill in stock-ui); a default
     // value is marked by its edge.
     .pill--default { background: var(--accent-soft); border-color: var(--accent); }
