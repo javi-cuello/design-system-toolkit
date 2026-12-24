@@ -420,6 +420,14 @@ const out = {};
 for (const dir of args.slice(0, args.findIndex((a) => a.startsWith('--')))) { const rederive = [], bad = [];
   for (const d of fs.readdirSync(dir).sort()) { const c = fs.readFileSync(path.join(dir, d, 'contract.json'), 'utf8'); if (c === now) continue; if (c.includes('HAND')) bad.push(d + ': neither'); else rederive.push(d); }
   out[path.resolve(dir)] = { specs: 2, rederive, bad }; }
+// (its start and end logged under its root; it goes on once a second check has started beside it, and the first root's
+// once another has ended, or after 20 s where none does)
+const log = process.env.TOOLKIT_CHECKS_LOG, root = process.env.TOOLKIT_PROJECTS_ROOT;
+if (log) { const note = (w) => fs.appendFileSync(log, w + ' ' + root + '\\n'), seen = (w) => fs.readFileSync(log, 'utf8').split('\\n').filter((l) => l.startsWith(w + ' ')).length;
+  note('start'); const until = Date.now() + 20000;
+  while (Date.now() < until && (seen('start') < 2 || (root === process.env.TOOLKIT_CHECKS_LAST && !seen('end')))) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+  note('end'); }
+if (fs.existsSync(path.join(root, 'no-answer'))) { console.error('its check broke'); process.exit(1); }
 console.log(JSON.stringify(out));\n`);
   put('tools/component-contract/write.cjs', `const fs = require('fs'), path = require('path'); const dir = process.argv[2], only = process.argv.slice(4);
 const now = ['component-contract/derive.cjs', 'snapshot/spec.cjs'].map((f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')).join('');
@@ -498,7 +506,10 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   const pubRoot2 = path.join(tmp, 'public-libraries-2'), lib3 = libStore(pubRoot2, 'lib3');
   fs.writeFileSync(path.join(pubRoot2, '.round-trip-public'), '');
   git(tmp, 'init', '-q', '-b', 'main', pubRoot2); git(pubRoot2, 'add', '.'); git(pubRoot2, 'commit', '-qm', 'libraries'); git(pubRoot2, 'checkout', '-q', '-b', 'feature');
-  fs.writeFileSync(process.env.TOOLKIT_ROUND_TRIP_ROOTS, `${pubRoot}\n${pubRoot2}\n`);
+  // a third public root, listed before them, whose check gives no answer: said for that root, and the others go on
+  const mute = path.join(tmp, 'public-libraries-mute'), lib4 = libStore(mute, 'lib4');
+  for (const f of ['.round-trip-public', 'no-answer']) fs.writeFileSync(path.join(mute, f), '');
+  fs.writeFileSync(process.env.TOOLKIT_ROUND_TRIP_ROOTS, `${mute}\n${pubRoot}\n${pubRoot2}\n`);
   const V = wt('n15'), V2 = wt('n15b');
   fs.writeFileSync(path.join(V, 'tools', 'snapshot', 'spec.cjs'), 's2\n'); git(V, 'commit', '-qam', 'spec: a moved field');
   fs.writeFileSync(path.join(V, 'n15.txt'), 'n15\n'); git(V, 'add', 'n15.txt'); git(V, 'commit', '-qm', 'n15: a later commit');
@@ -506,9 +517,23 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   fs.writeFileSync(path.join(V2, 'n15b.txt'), 'n15b\n'); git(V2, 'add', 'n15b.txt'); git(V2, 'commit', '-qm', 'n15b');
   fs.writeFileSync(path.join(main, '.git', 'land-queue', 'worktree-n15b'), JSON.stringify({ branch: 'worktree-n15b', sha: git(V2, 'rev-parse', 'HEAD'), at: Date.now() + 1000 }));
   const v2sha = git(V2, 'rev-parse', 'HEAD');
+  // (report c5e778e3: the roots were checked one after another while the land held its slot)
+  const checksLog = path.join(tmp, 'checks-log'), slotsAt = process.env.TOOLKIT_LOCK_SLOTS;
+  Object.assign(process.env, { TOOLKIT_CHECKS_LOG: checksLog, TOOLKIT_CHECKS_LAST: projects, TOOLKIT_LOCK_SLOTS: '2' });
   r = await quiet(() => land(V));
+  delete process.env.TOOLKIT_CHECKS_LOG; delete process.env.TOOLKIT_CHECKS_LAST;
+  if (slotsAt === undefined) delete process.env.TOOLKIT_LOCK_SLOTS; else process.env.TOOLKIT_LOCK_SLOTS = slotsAt;
   assert.equal(r.code, 0, r.out);
   assert.equal(remoteHas('tools/snapshot/spec.cjs'), 's2', 'the toolkit landed first');
+  const checks = fs.readFileSync(checksLog, 'utf8').trim().split('\n').map((l) => l.split(' '));
+  assert.deepEqual(checks.filter(([w]) => w === 'start').map(([, at]) => at).sort(), [projects, mute, pubRoot, pubRoot2].sort(), 'each root is checked once');
+  let running = 0; const most = Math.max(...checks.map(([w]) => (running += w === 'start' ? 1 : -1)));
+  assert.equal(most, 2, `the roots are checked side by side, as many as the lock has slots: ${checks.join(' | ')}`);
+  assert.notEqual(checks.find(([w]) => w === 'end')[1], projects, 'the first root answers after another');
+  assert.ok(r.out.includes(`contracts not re-derived under ${mute}: the check gave no answer (its check broke)`), r.out);
+  assert.equal(fs.readFileSync(path.join(lib4, 'alpha', 'contract.json'), 'utf8'), was, r.out);
+  const saidAt = [`under ${mute}:`, 'p1: alpha, beta re-derived', 'lib1: alpha, beta re-derived', 'lib3: on branch'].map((s) => r.out.indexOf(s));
+  assert.ok(saidAt.every((n, i) => n >= 0 && (!i || n > saidAt[i - 1])), `said in the roots' order, whichever answered first: ${r.out}`);
   assert.doesNotMatch(r.out, /p1[12]:/, `a note line is no store: ${r.out}`);
   // p1: one commit on its remote, only the two contracts, the subject and trailer of what moved
   const p1 = (...a) => git(tracked.origin, ...a);

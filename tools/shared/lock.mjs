@@ -37,6 +37,13 @@ export const lockDir = () => process.env.TOOLKIT_LOCK_DIR || common();
 /* bin/check and bin/land take slot 0 alone (`first`): land rebases and pushes in one shared worktree, and a queued
    check takes the answer of the same tree's run before it, so both need their kind one at a time; measures take any slot. */
 export const slots = () => Math.max(1, +process.env.TOOLKIT_LOCK_SLOTS || Math.floor(os.cpus().length / 4));
+/* At most `n` of the calls run at once, the rest queued in order. */
+export function limiter(n) {
+  let running = 0;
+  const waiting = [];
+  const next = () => { if (running >= n || !waiting.length) return; running++; const { f, ok, no } = waiting.shift(); f().then(ok, no).finally(() => { running--; next(); }); };
+  return (f) => new Promise((ok, no) => { waiting.push({ f, ok, no }); next(); });
+}
 const lockFile = (i = 0) => path.join(lockDir(), `toolkit-measure${i ? `.${i}` : ''}.flock`);
 const infoFile = (i = 0) => path.join(lockDir(), `toolkit-measure${i ? `.${i}` : ''}.holder.json`);
 /* The short slot, apart from the measuring slots: a short read (eval.mjs --self/--second of one component, no panel,

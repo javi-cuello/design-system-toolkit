@@ -61,7 +61,7 @@ import { same } from './official.mjs';
 import { libraryOf, pinnedBuild } from '../parity/project.mjs';
 import { waiversByFolder } from '../parity/waivers.mjs';
 import { CHROME_FAULTS, installedChrome } from '../shared/cdp.mjs';
-import { lockDir, slots } from '../shared/lock.mjs';
+import { limiter, lockDir, slots } from '../shared/lock.mjs';
 import { stepLeftMs } from '../toolkit-check/ceiling.mjs';
 import { MEASURES, legShare } from '../shared/status.mjs';
 import { COMPONENTS as PAGES, blockIn } from '../shared/kb-facts.mjs';
@@ -886,13 +886,6 @@ export function causeExcuses(repo, base) {
   return { named, refused };
 }
 
-/* At most `n` of the calls run at once, the rest queued in order. */
-export function limiter(n) {
-  let running = 0;
-  const waiting = [];
-  const next = () => { if (running >= n || !waiting.length) return; running++; const { f, ok, no } = waiting.shift(); f().then(ok, no).finally(() => { running--; next(); }); };
-  return (f) => new Promise((ok, no) => { waiting.push({ f, ok, no }); next(); });
-}
 /* The outside libraries (a public registered root's: projects.cjs publicRoot), held to their own rounds ledger (report
    181bb66f: 9050dad8 landed green and lost a trailing icon on material3's self leg). Round-trip's rulings, 2026-12-18: the
    self leg alone ("second leg not read at land"); the base line is the copy's newest self line per set (the panel's, no

@@ -33,8 +33,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { hold, release, lockLost, slots } from './lock.mjs';
-import { owned, treeOf } from './owned-run.mjs';
+import { promisify } from 'node:util';
+import { hold, release, limiter, lockLost, slots } from './lock.mjs';
 import { run as check } from './check-cache.mjs';
 import { mainOf, link, unserved, installMoved, temp, fresh } from './worktree.mjs';
 import { dependents } from './dependents.mjs';
@@ -509,7 +509,7 @@ async function step(main, me, state) {
   // the projects' contracts this landing's derive rewrites, now that it is main, before any waiter is told it landed:
   // the lines go in each landed branch's outcome, so its own bin/land says them too (a crash is said, never a failed landing)
   let said = [];
-  try { said = rederive(dir, base, sha); } catch (e) { said = [`contracts not re-derived: ${e.message.split('\n')[0]}`]; say(said[0]); }
+  try { said = await rederive(dir, base, sha); } catch (e) { said = [`contracts not re-derived: ${e.message.split('\n')[0]}`]; say(said[0]); }
   if (applied.some((a) => same(a, me))) state.said = true;
   for (const a of applied) {
     unqueue(main, a, 'landed', said);
@@ -728,22 +728,27 @@ async function quickCheck(main, sha) {
 // (git that never prompts: quiet-git.cjs, its one owner)
 const { quietEnv } = createRequire(import.meta.url)('./quiet-git.cjs');
 const RE_DERIVED = 'Contracts re-derived after ';
-function rederive(dir, base, sha) {
+async function rederive(dir, base, sha) {
   const said = [], tell = (l) => { said.push(l); say(l); };
   const tool = (rel) => path.join(dir, 'tools', ...rel.split('/'));
   if (!['snapshot/projects.cjs', 'snapshot/check-specs.cjs', 'component-contract/write.cjs'].every((t) => fs.existsSync(tool(t)))) return said;
   const run = (args, { cwd, timeout = 60000, env = process.env } = {}) => {
     try { return { ok: true, out: execFileSync(args[0], args.slice(1), { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26, timeout }).trim() }; }
-    catch (e) {
-      const why = e.code === 'ETIMEDOUT' ? `stopped after ${timeout / 1000} s` : [e.stderr, e.message].map((s) => String(s || '').trim()).find(Boolean) || 'failed';
-      // (the last line, but a refusal's own reason where there is one: the project-write guard ends on its hint)
-      const lines = why.split('\n').map((l) => l.trim()).filter(Boolean);
-      return { ok: false, out: String(e.stdout || '').trim(), err: lines.find((l) => /^refused: /.test(l)) || why.split('\n').pop(), whole: why.split('\n').map((l) => l.trim()).filter(Boolean).join('; ') };
-    }
+    catch (e) { return failed(e, e.code === 'ETIMEDOUT', timeout); }
   };
-  const node = (...a) => run([process.execPath, ...a], { timeout: 900000 });
+  const failed = (e, late, timeout) => {
+    const why = late ? `stopped after ${timeout / 1000} s` : [e.stderr, e.message].map((s) => String(s || '').trim()).find(Boolean) || 'failed';
+    // (the last line, but a refusal's own reason where there is one: the project-write guard ends on its hint)
+    const lines = why.split('\n').map((l) => l.trim()).filter(Boolean);
+    return { ok: false, out: String(e.stdout || '').trim(), err: lines.find((l) => /^refused: /.test(l)) || why.split('\n').pop(), whole: lines.join('; ') };
+  };
+  const NODE_MS = 900000, node = (...a) => run([process.execPath, ...a], { timeout: NODE_MS });
   // (a store under a public root is read and written under that root, as its layout resolves there)
-  const nodeIn = (root, ...a) => run([process.execPath, ...a], { timeout: 900000, env: root ? { ...process.env, TOOLKIT_PROJECTS_ROOT: root } : process.env });
+  const envIn = (root) => (root ? { ...process.env, TOOLKIT_PROJECTS_ROOT: root } : process.env);
+  const nodeIn = (root, ...a) => run([process.execPath, ...a], { timeout: NODE_MS, env: envIn(root) });
+  // (the same, beside others)
+  const nodeBeside = (root, ...a) => promisify(execFile)(process.execPath, a, { encoding: 'utf8', maxBuffer: 1 << 26, timeout: NODE_MS, env: envIn(root) })
+    .then((r) => ({ ok: true, out: r.stdout.trim() }), (e) => failed(e, e.killed, NODE_MS));
   const pg = (cwd, ...a) => run(['git', ...a], { cwd });
   // where a repo may be written: its default branch, tracking it ({ remote, branch }); else { why }
   const target = (cwd) => {
@@ -818,10 +823,13 @@ function rederive(dir, base, sha) {
   if (!listedStores.length) return said;
   const derived = unpinned();
   if (!derived.length) return said;
-  // (one check per root, its stores read under it)
-  const all = {};
-  for (const root of [...new Set(derived.map((s) => s.root))]) {
-    const c = nodeIn(root, tool('snapshot/check-specs.cjs'), ...derived.filter((s) => s.root === root).map((s) => s.comps), '--against', base, '--contracts', '--json');
+  // (one check per root, its stores read under it, side by side as the land holds its slot meanwhile, at most as many as
+  // the lock has slots; report c5e778e3: one after another, each up to 15 minutes. Said, and then written, in the roots'
+  // order, whichever answers first)
+  const all = {}, roots = [...new Set(derived.map((s) => s.root))], limit = limiter(slots());
+  const answers = await Promise.all(roots.map((root) => limit(() => nodeBeside(root, tool('snapshot/check-specs.cjs'), ...derived.filter((s) => s.root === root).map((s) => s.comps), '--against', base, '--contracts', '--json'))));
+  for (const [i, root] of roots.entries()) {
+    const c = answers[i];
     try { Object.assign(all, JSON.parse(c.out)); } catch { tell(`contracts not re-derived${root ? ` under ${root}` : ''}: the check gave no answer (${c.err || 'no output'})`); if (!root) return said; }
   }
   const subject = pg(dir, 'log', '-1', '--format=%s', `${base}..${sha}`, '--', ...moved).out || pg(dir, 'log', '-1', '--format=%s', sha).out;
