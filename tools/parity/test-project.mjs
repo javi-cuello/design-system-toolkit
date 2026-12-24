@@ -121,6 +121,32 @@ ok('a project whose every page is a route may name the app host, and then owes t
     writeFileSync(file, was);
     ok('a state a mapping writes in the design\'s word is held as the settings\' pseudo-class, and one they do not name stays as written', held === 'focus-visible' && unsaid === 'Fokus');
   }
+  // report 07ea8fa8: keyboard focus drawn by a boolean (variants.stateValues, made stateFolds) was no state of the design's
+  {
+    const root = mkdtempSync(join(tmpdir(), 'ruled-ring-')), home = join(root, 'ring'), own = join(home, 'figma-design-system'), src = 'https://www.w3.org/TR/selectors-4/#the-focus-visible-pseudo';
+    const put = (f, x) => { mkdirSync(path.dirname(join(home, f)), { recursive: true }); writeFileSync(join(home, f), typeof x === 'string' ? x : JSON.stringify(x)); };
+    const was = process.env.TOOLKIT_PROJECTS_ROOT;
+    process.env.TOOLKIT_PROJECTS_ROOT = root;
+    try {
+      put('snapshot.config.json', { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'ring', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', screens: 'figma-design-system/snapshot/screens' }, parity: { ...config.parity, mappings: { components: { json: 'parity.json' } } } });
+      put('figma-design-system/snapshot/tokens.json', { collections: {} });
+      const at = 'figma-design-system/snapshot/components/btn/';
+      put(`${at}contract.json`, { contract: 1, component: 'Btn', props: { showRing: { type: 'boolean', default: false, figma: 'Show ring' }, state: { type: 'enum', role: 'interaction', values: ['rest', 'focused'], figmaValues: ['Rest', 'Focused'], pointer: ['focused'], default: 'rest', figma: 'State' } }, anatomy: { root: { kind: 'container' } }, variants: [] });
+      const plains = async (ring, names, axes) => {
+        const stateValues = { '*': { 'State=Focused': { pseudo: ':focus', source: src }, ...(ring && { 'Show ring=True': { pseudo: ':focus-visible', source: src } }) } };
+        writeFileSync(join(own, 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ libraries: { K: { name: 'P', variants: { stateAxis: 'State', stateValues } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo: home, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
+        put(`${at}figma.json`, { name: 'Btn', variants: names.map((name) => ({ name })) });
+        put('parity.json', { btn: { root: 'ds-btn', axes } });
+        return [...(await loadProject(home)).targets[0].variants].filter(([, r]) => r.pseudo).map(([name, r]) => `${name}:${r.pseudo}:${!!r.plain}`).join(' | ');
+      };
+      const State = { Rest: {}, Focused: { pseudo: 'focus', on: 'a' } }, bare = ['State=Rest', 'State=Focused'], both = ['State=Focused, Show ring=False', 'State=Focused, Show ring=True'];
+      const name = 'pointer focus is held by itself where a ruled boolean draws keyboard focus and the mapping leaves it out';
+      const got = [await plains(true, bare, { State }), await plains(true, both, { State, 'Show ring': { False: {} } }), await plains(false, bare, { State })];
+      ok(name, eq(got, ['State=Focused:focus:true', 'State=Focused, Show ring=False:focus:true', 'State=Focused:focus:false']));
+      ok('…never the variant that draws the boolean, which the mapping itself forces: its ring is the design\'s',
+        await plains(true, both, { State, 'Show ring': { False: {}, True: {} } }) === 'State=Focused, Show ring=False:focus:true | State=Focused, Show ring=True:focus:false');
+    } finally { if (was === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = was; fs.rmSync(root, { recursive: true, force: true }); }
+  }
   const { session } = await import('./session.mjs');
   const S = await session(p, { page: true, app: false, browser: false, say: () => {} });
   ok('and its pages come up through the session and the host it names, no browser asked',

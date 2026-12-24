@@ -43,6 +43,7 @@ import { layerAt } from './layers.mjs';
 import { schemesOf } from './hosts.mjs';
 import { isPseudo, pseudoOf } from './states.mjs';
 import { plainFocus } from '../component-contract/fold-states.mjs';
+import { camel } from '../component-contract/layers.mjs';
 import { OWNERS } from './waivers.mjs';
 /* What a project's facts lack is said to its user, never thrown as a stack: an error made here carries `usage`, and each
    command that loads a project prints its message and exits 2 (from-code, run, gates, pages). */
@@ -327,14 +328,17 @@ const schemesOfLabel = (label) => schemesOf((require('../snapshot/projects.cjs')
 /* A state a mapping writes in the design's own word is the pseudo-class the library's settings give it (states.mjs), read
    only where a mapping writes one; a word they do not name stays as written, which the run says (adapt.mjs). Focus of a
    component that draws keyboard focus apart is said `plain` (states.mjs heldOn): in a state the mapping writes, or in one
-   of its design's (`drawn`, its variants' names) the mapping leaves out. */
+   of its design's (`drawn`, its variants' names) the mapping leaves out; and where a boolean draws it (`stateFolds`), in
+   every state but the ones that draw the boolean, whose ring is the design's. */
 function heldAs(variants, folder, drawn, settingsOf) {
   for (const r of variants.values()) {
     if (r.pseudo && !isPseudo(r.pseudo)) r.pseudo = pseudoOf(r.pseudo, settingsOf()(folder));
   }
   const all = [...variants.values()].map((r) => r.pseudo).filter(Boolean);
   if (all.some((p) => p === 'focus')) all.push(...new Set(drawn.filter((v) => !(variants.get(v.name) || {}).pseudo).flatMap((v) => String(v.name || '').split(', ').map((x) => pseudoOf(x.slice(x.indexOf('=') + 1), settingsOf()(folder))))));
-  for (const r of variants.values()) if (plainFocus(r.pseudo, all)) r.plain = true;
+  const folds = all.some((p) => p === 'focus') ? settingsOf()(folder).stateFolds || [] : [];
+  const draws = (name, { prop, on }) => pairs(name).some(([axis, x]) => camel(axis) === prop && x === (on ? 'True' : 'False'));
+  for (const [name, r] of variants) if (plainFocus(r.pseudo, [...all, ...folds.filter((f) => !draws(name, f)).map((f) => f.pseudo)])) r.plain = true;
   return variants;
 }
 
