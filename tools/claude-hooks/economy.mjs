@@ -208,8 +208,11 @@ export function readRun({ transcript, sessionId, agent, tool, id }) {
    its stdout as instructions for the compaction summary", under 10,000 characters). The summary is all the session keeps,
    so it names what a cleared session had to find again on 2026-12-17: a branch landed but unrecorded, a land still
    running that was started twice. */
+// (98104b9d: two sessions' summaries ran to 24,000 tokens each, and with the plan read whole after them each started
+// at 120k of a window that compacts at 167k: ten minutes' work between two)
+export const SUMMARY_CHARS = 24000, HEAD_CHARS = 16000;
 export function compactInstructions({ plan }) {
-  return `This session carries on after the summary as if nothing happened, so keep in it, exactly: the task in flight and the very next step; this session's plan (${plan}) and the stage it is on; every worktree and branch it made, with what is committed and whether it is landed, landing (its task id) or waiting on what; every background task and agent still running, its id, what it does and where its result lands; each file edited and not yet committed; the Open: items with their blockers; the person's rulings and requests of this session, in their words; and what is already done, so it is not done twice.`;
+  return `This session carries on after the summary as if nothing happened, so keep in it, exactly: the task in flight and the very next step; this session's plan (${plan}) and the stage it is on; every worktree and branch it made, with what is committed and whether it is landed, landing (its task id) or waiting on what; every background task and agent still running, its id, what it does and where its result lands; each file edited and not yet committed; the Open: items with their blockers; the person's rulings and requests of this session, in their words; and what is already done, so it is not done twice. Keep the whole summary under ${SUMMARY_CHARS} characters, every section counted: each start pays for it again. What the plan, a standard, CLAUDE.md or memory holds is named by its place, never repeated: of the person's messages, quote only those the plan does not hold yet; of landed work, its commit alone; of a file, its path and what is left to do in it.`;
 }
 
 /* Before a compaction, the session saves what the summary would lose: the summary is lossy, and rulings given across a
@@ -217,22 +220,22 @@ export function compactInstructions({ plan }) {
    session no turn (its stdout instructs the summariser), so the ask comes at SAVE_AT tokens, once per compaction
    cycle: the caller writes `mark` once the ask is printed, and the start after a compaction removes it. The main session only.
    The head is counted by `head` and held to `headBudget` (stages.mjs headLines and HEAD_LINES, passed by the caller); the whole by PLAN_LINES. */
-export function saveAsk({ transcript, plan, mark, head: count = null, headBudget = 0 }) {
+export function saveAsk({ transcript, plan, mark, head: count = null, headBudget = 0, headOf = null }) {
   if (!transcript || !mark || fs.existsSync(mark)) return '';
   const tokens = lastContext(transcript);
   if (tokens === null || tokens < SAVE_AT) return '';
   let size = ' It is not written yet.';
   if (plan && fs.existsSync(plan)) {
-    const text = fs.readFileSync(plan, 'utf8'), n = text.split('\n').filter((l) => l.trim()).length, head = count ? count(text) : null;
-    const over = [head !== null && head > headBudget && `a head over its ${headBudget}`, n > PLAN_LINES && `a whole over its ${PLAN_LINES}`].filter(Boolean);
-    size = ` It has ${head !== null ? `${head} head lines and ` : ''}${n} non-blank lines in all${over.length ? `: ${over.join(' and ')}` : ` (at most ${headBudget} and ${PLAN_LINES})`}.`;
+    const text = fs.readFileSync(plan, 'utf8'), n = text.split('\n').filter((l) => l.trim()).length, head = count ? count(text) : null, chars = headOf ? headOf(text).length : 0;
+    const over = [head !== null && head > headBudget && `a head over its ${headBudget}`, n > PLAN_LINES && `a whole over its ${PLAN_LINES}`, chars > HEAD_CHARS && `a head of ${chars} characters, over its ${HEAD_CHARS} (a long line is as costly as many: cut it to what still binds, its story below "# Log")`].filter(Boolean);
+    size = ` It has ${head !== null ? `${head} head lines and ` : ''}${n} non-blank lines in all${over.length ? `: ${over.join(', ')}` : ` (at most ${headBudget} and ${PLAN_LINES})`}.`;
   }
   return `This session's context is at ${Math.round(tokens / 1000)}k of the ${COMPACT_WINDOW / 1000}k compaction window, and the summary a compaction writes is lossy (toolkit-standard §D 28, Tokens). Now, before more work: write into this session's plan (${plan}) every ruling the person gave and every lesson learnt since it last changed, rulings in their words under "## Rulings" and lessons under "## Lessons". Then prune it: closed pieces and dated progress notes move below its "# Log" heading, or go where git log already holds them; rulings in force and open items with their blockers stay; older rulings and lessons move below "# Log" when the head runs over.${size} Then carry on with the work.`;
 }
 
 /* SessionStart with source "compact": the session goes on with the step in flight, as the summary names it. */
 export function compactResume({ plan }) {
-  const read = plan && fs.existsSync(plan) ? `this session's plan (${plan}), its Rulings and Lessons first, then ` : '';
+  const read = plan && fs.existsSync(plan) ? `this session's plan (${plan}), its head down to "# Log" alone, Rulings and Lessons first, then ` : '';
   return `This session was compacted just now (toolkit-standard §D 28, Tokens): carry on with the step in flight the summary names, at once, without asking, unless the person's last message asks for something else. Before the next edit, re-read ${read}git status in each worktree the summary names; a background task it names reports here when it finishes, so never start it again.`;
 }
 

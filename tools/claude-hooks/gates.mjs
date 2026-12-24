@@ -1496,7 +1496,7 @@ function close(session, st, keepSince = false) {
    not fit left out, and what is left out is named with where to read it. A plan read only at the start and a
    compaction let a mid-run ask be answered from chat alone: the Aim's agreed execution strategy was missed and a fresh
    one proposed (the person, 2026-12-18). Null where the plan is done or holds neither. */
-export const PROMPT_PLAN_CHARS = 9000;
+export const PROMPT_PLAN_CHARS = 4000;
 export const PROMPT_PLAN_ASK = 'Before answering, check the ask against these; name the ruling or Aim line it falls under, or say it is new.';
 const METHOD_WORD = '(?:method|execution|exits|success)';
 const METHOD_LINE = new RegExp(`^[\\s>*_\`+-]*(?:\\d+[.)]\\s*)?[*_\`]*${METHOD_WORD}[*_\`]*\\s*[:(]`, 'i');
@@ -1517,7 +1517,7 @@ function rulingsOf(head) {
    said at the first call in that worktree (hooks.mjs edit), once an agent and a context, and again when one of them changes. A parked front
    reopened in the session that parked it ran 25 minutes on an approach its ruling's sub-line had taken back
    (report bd85ff2b). Null where the plan is done or none names it. */
-const FRONT_RULINGS_CHARS = 6000; // beside the other notes, under Claude Code's 10,000 a hook string
+const FRONT_RULINGS_CHARS = 3000; // (98104b9d: carried by every worktree's first call, in each context)
 export function frontRulings(text, name, plan) {
   if (!text || planDone(text)) return null;
   // its branch's name too (worktree-<name>), in any case or emphasis; never a longer name or a file's

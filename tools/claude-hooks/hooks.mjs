@@ -57,7 +57,7 @@ async function saveAsk() {
   if (payload.agent_id || !saveMark() || process.env.TOOLKIT_GATES === 'off' || process.env.TOOLKIT_EVAL_COPY || !inEcosystem(payload.cwd || process.cwd())) return '';
   try {
     const [{ planPath }, e, st] = await Promise.all([import('./state-dir.mjs'), import('./economy.mjs'), import('./stages.mjs')]);
-    return e.saveAsk({ transcript: payload.transcript_path, plan: planPath(payload.session_id), mark: saveMark(), head: st.headLines, headBudget: st.HEAD_LINES });
+    return e.saveAsk({ transcript: payload.transcript_path, plan: planPath(payload.session_id), mark: saveMark(), head: st.headLines, headBudget: st.HEAD_LINES, headOf: st.headText });
   } catch { return ''; /* advice only */ }
 }
 const saveSaid = () => { try { fs.writeFileSync(saveMark(), 'asked\n'); } catch { /* asked again next call */ } };

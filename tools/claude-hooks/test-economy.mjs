@@ -296,6 +296,9 @@ test('a start from /clear knows its own predecessor in the same process: its pla
 test('a full context compacts and carries on: the summary keeps the work in flight, the start after it resumes', () => {
   const said = compactInstructions({ plan: '/s/toolkit-plan-x.md' });
   for (const kept of [/very next step/, /toolkit-plan-x\.md/, /worktree and branch[\s\S]*landed, landing \(its task id\)/, /background task and agent still running, its id/, /not yet committed/, /Open: items with their blockers/, /rulings and requests[\s\S]*in their words/, /not done twice/]) assert.match(said, kept);
+  // (98104b9d: no size asked, 24,000 tokens each time)
+  assert.match(said, /under \d+ characters, every section counted/, 'the summary has a size');
+  assert.match(said, /quote only those the plan does not hold yet/, 'and repeats nothing the plan holds');
   assert.ok(said.length < 10000, "under PreCompact's 10,000 characters");
   // through the hook: PreCompact prints it for any folder; SessionStart with source compact says to carry on
   const state = fs.mkdtempSync(path.join(os.tmpdir(), 'economy-compact-'));
@@ -309,7 +312,7 @@ test('a full context compacts and carries on: the summary keeps the work in flig
   assert.match(start, /unless the person's last message asks for something else/, 'a /compact typed before other work is not overruled');
   assert.doesNotMatch(compactResume({ plan: path.join(state, 'none.md') }), /none\.md/, 'a plan that does not exist is not named');
   fs.writeFileSync(path.join(state, 'p.md'), '# P\n');
-  assert.match(compactResume({ plan: path.join(state, 'p.md') }), /p\.md\), its Rulings and Lessons first, then git status/, 'the saved rulings are read first');
+  assert.match(compactResume({ plan: path.join(state, 'p.md') }), /p\.md\), its head down to "# Log" alone, Rulings and Lessons first, then git status/, 'the saved rulings are read first');
   assert.doesNotMatch(run('start', { session_id: 'cy', transcript_path: path.join(state, 'cy.jsonl'), cwd: TOOLKIT, source: 'startup' }, { TOOLKIT_STATE_DIR: state }).stdout, /compacted just now/, 'a plain start says nothing of it');
 });
 
@@ -321,13 +324,17 @@ test('near a compaction, the session saves its rulings and prunes its plan first
   fs.writeFileSync(plan, `# P\n${lines(PLAN_LINES)}`);
   assert.equal(ask(SAVE_AT - 1), '', 'below SAVE_AT: nothing');
   const said = ask(SAVE_AT);
-  for (const kept of [/160k of the 200k/, /plan \(.*plan\.md\)/, /every ruling the person gave[\s\S]*"## Rulings"[\s\S]*"## Lessons"/, /below its "# Log" heading/, /rulings in force and open items with their blockers stay/, new RegExp(`\\d+ head lines and ${PLAN_LINES + 1} non-blank lines in all: a head over its ${HEAD_LINES} and a whole over its ${PLAN_LINES}`)]) assert.match(said, kept);
+  for (const kept of [/160k of the 200k/, /plan \(.*plan\.md\)/, /every ruling the person gave[\s\S]*"## Rulings"[\s\S]*"## Lessons"/, /below its "# Log" heading/, /rulings in force and open items with their blockers stay/, new RegExp(`\\d+ head lines and ${PLAN_LINES + 1} non-blank lines in all: a head over its ${HEAD_LINES}, a whole over its ${PLAN_LINES}`)]) assert.match(said, kept);
   assert.ok(!fs.existsSync(mark), 'the caller marks it, once printed');
   fs.writeFileSync(mark, 'asked\n');
   assert.equal(ask(SAVE_AT + 9000), '', 'asked once a cycle');
   fs.rmSync(mark);
   fs.writeFileSync(plan, `# P\n${lines(10)}\n# Log\n${lines(100)}\n`);
   assert.match(ask(SAVE_AT), /10 head lines and 112 non-blank lines in all \(at most/, 'a prune below # Log shortens the head, the whole is told too');
+  // a head within its lines may still be long: a line of 8,000 characters is one line
+  fs.writeFileSync(plan, `# P\n- ${'word '.repeat(4000)}\n# Log\n${'x'.repeat(9000)}\n`);
+  { const { headText } = await import('./stages.mjs');
+    assert.match(saveAsk({ transcript: at(SAVE_AT), plan, mark, head: headLines, headBudget: HEAD_LINES, headOf: headText }), /a head of 20\d\d\d characters, over its \d+/, 'the head is held to a size, its log is not'); }
   assert.match(ask(SAVE_AT, path.join(d, 'none.md')), /plan \(.*none\.md\)[\s\S]*not written yet/, 'a plan not yet written is still named');
   // a compaction since the last request: no usage known yet, nothing asked
   const after = at(SAVE_AT); fs.appendFileSync(after, JSON.stringify({ type: 'system', subtype: 'compact_boundary' }) + '\n');
