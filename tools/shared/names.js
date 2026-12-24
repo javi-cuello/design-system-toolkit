@@ -15,6 +15,10 @@ export const displayName = (name) => String(name).replace(/^(?:[^/]+\/(?=\S))+/,
 // docs site each split it their own way (one on a bare `,`, one keeping a part with no `=` as a key).
 export const variantValues = (name) => Object.fromEntries(String(name ?? '').split(/,\s*/).filter((p) => p.includes('=')).map((p) => { const i = p.indexOf('='); return [p.slice(0, i).trim(), p.slice(i + 1).trim()]; }));
 
+// The variant a spec's component places when nobody picks one: the one it records (`defaultVariant`). `stands`: a set whose
+// default is not recorded, or not held, so its first stands in and the reader says so. A component alone has no axis and none.
+export const defaultVariantOf = (spec) => { const vs = spec.variants || [], own = vs.find((v) => v.name === spec.defaultVariant); return { variant: own || vs[0] || null, stands: !own && vs.length > 1 && Object.values(spec.props || {}).some(Array.isArray) }; };
+
 // A name Figma gave a node itself, read by the node's type: its own word for the type, numbered (`Frame 12`, `Line 3`,
 // `Union 2`), and bare for the shapes an import names (`Vector`, `Ellipse`; `!` marks a word that may stand bare). Never by
 // the word alone (a frame someone called `Vector` is named) and never a word Figma does not give (`Icon`, `path`). The

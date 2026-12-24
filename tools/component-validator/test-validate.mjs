@@ -269,6 +269,9 @@ ok('mui · overlays do not count toward a position: the trailing icon is still l
   !t1('MU5').some((f) => f.component === 'Password input'));
 ok('mui · a Chip trailing icon behind a boolean that is not a delete affordance',
   t1('MU6').length === 1 && /deleteIcon/.test(t1('MU6')[0].detail));
+{ const bare = { name: 'State=Hover', type: 'COMPONENT', w: 80, h: 24, children: [{ name: 'Label', type: 'TEXT', w: 40, h: 16 }] }, whole = { ...treeComps.find((c) => c.name === 'Chip').variants[0], name: 'State=Default' };
+  const chip = (defaultVariant) => validate([{ name: 'Chip', props: { Icon: 'BOOLEAN', State: ['Hover', 'Default'] }, defaultVariant, variants: [bare, whole] }], 'web', { framework: 'mui', frameworkMap: tmap }).filter((f) => f.class === 'MU6').length;
+  ok('mui · a Chip is judged on the variant recorded as its default, not the first listed', chip('State=Default') === 1 && chip('State=Hover') === 0); }
 // MU7 was withdrawn: a `Value text` property is how a Select's DISPLAYED
 // value is set, not evidence of typing, and it flagged a Dropdown input that
 // sits beside its own Autocomplete — the split the rule was looking for.

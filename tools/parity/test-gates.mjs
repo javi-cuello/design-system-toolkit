@@ -44,6 +44,14 @@ ok('a switch turned inside the placed instance is a finding on that inner layer,
   ok('a text prop named without " text" is still words, by its type in the library',
     !unnamedOverrides(named('Role'), { layers: new Set(), library: typed }).length);
 }
+// report c62145c3: the first variant drawn was taken for the default
+{
+  const set = (defaultVariant) => overrides({ library, targets: [{ name: 'a', mapping: { layers: { Marker: '.m' } }, spec: { props: { State: ['Hover', 'Default'] }, defaultVariant,
+    variants: [{ ...frame(['Blue']), name: 'State=Hover' }, { ...frame(['Purple']), name: 'State=Default' }] } }] });
+  const held = set('State=Default'), none = set(undefined), said = (r) => JSON.stringify(r).includes('records no default variant');
+  ok('a set is compared on the variant it records as its default, not the first drawn', !JSON.stringify(held).includes('Blue') && !said(held));
+  ok('a set with no default recorded is compared on its first, and says so', JSON.stringify(none).includes('Blue') && said(none));
+}
 // Review 2026-10-02 round 2, R10: an `overrides` reason had no staleness.
 {
   const T = (name, fills, ov) => ({ name, kind: 'screen', mapping: { layers: { Marker: '.m' }, overrides: ov }, spec: { variants: [frame(fills)] } });

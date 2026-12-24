@@ -38,7 +38,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { layerIndex } from './layers.mjs';
 import { componentOfInstance } from '../component-contract/layers.mjs';
-import { isPrimitive } from '../shared/names.js';
+import { defaultVariantOf, isPrimitive } from '../shared/names.js';
 import { SPEC_KEYS, unreadRules } from './adapt.mjs';
 import { propTypeIn, propsOf, libraryIndex, placedVariant } from './placed.mjs';
 import { isFocus } from './states.mjs';
@@ -580,12 +580,14 @@ export function overrides(project) {
   const results = [];
   for (const t of project.targets) {
     const m = t.mapping;
-    const tree = t.spec.variants[0];
+    const { variant: tree, stands } = defaultVariantOf(t.spec);
+    const skip = (why) => unread.set(why, [...(unread.get(why) || []), t.name]);
+    if (stands) skip(`the walk records no default variant this set holds, so its first, ${tree.name}, was compared in its place — walk the library again`);
     const layers = new Set(Object.keys(m.layers).filter((l) => m.layers[l]));
     const used = new Set();
     for (const u of unnamedOverrides(tree, { layers, waived: m.overrides || {}, library: project.library, walked: project.walked, used, excluded: m.excluded || {} })) {
       if (u.field === 'variant') out.push(`${t.name}: ${u.layer} places ${u.unresolved}, whose variant neither its name, its props nor a recorded default gives, so what the frame changes in it was not compared — walk the library again, or say why under \`overrides\` as "${u.layer}.variant"`);
-      else if (u.unresolved) unread.set(notCompared(u), [...(unread.get(notCompared(u)) || []), t.name]);
+      else if (u.unresolved) skip(notCompared(u));
       else out.push(`${t.name}: ${u.layer}.${u.field} — the frame changes this inside the component it places; map the layer, or say why under \`overrides\` (${JSON.stringify(u.was)} → ${JSON.stringify(u.now)}${u.against ? `, against the set's default ${u.against}: the instance states no variant` : ''})`);
     }
     results.push({ name: t.name, declared: m.overrides || {}, used });

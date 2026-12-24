@@ -17,6 +17,7 @@
  */
 import fs from 'node:fs';
 import spec from '../snapshot/spec.cjs';
+import { defaultVariantOf } from '../shared/names.js';
 
 const STATE_WORDS = /^(checked|selected|open|active|expanded|pressed|disabled|hovered?|focused|current|is[A-Z]\w*)$/i;
 const CSS_BLENDS = new Set(['MULTIPLY', 'SCREEN', 'OVERLAY', 'DARKEN', 'LIGHTEN', 'COLOR_DODGE', 'COLOR_BURN', 'HARD_LIGHT', 'SOFT_LIGHT', 'DIFFERENCE', 'EXCLUSION', 'HUE', 'SATURATION', 'COLOR', 'LUMINOSITY']);
@@ -295,7 +296,7 @@ const muiRules = (map) => [
       if (map[c.name] !== 'Chip') return;
       const props = c.props || {};
       const bools = Object.keys(props).filter((k) => props[k] === 'BOOLEAN').map((k) => k.replace(/#\d+:\d+$/, ''));
-      const v0 = (c.variants || [])[0];
+      const v0 = defaultVariantOf(c).variant;
       const kids = (v0 && v0.children) || [];
       const trailing = kids.length > 1 && kids[kids.length - 1];
       if (!trailing || !(trailing.type === 'INSTANCE' || /icon/i.test(trailing.name))) return;

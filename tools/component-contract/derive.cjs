@@ -45,7 +45,7 @@ const j = (x) => JSON.stringify(x);
 const { variantDefaults, cutsWords, apply, expand, partName, camel, kebab, propIds, valueIds, bareProp, isProp, figmaNames, propNamed, keyMatches, placedGlyphIn, defaultGlyphIn, keyIndex, groupOf } = require('./layers.mjs');
 
 /* A variant's name as prop values: "Size=Large, Left icon=True". */
-const { variantValues: valuesOf } = require('../shared/names.js');
+const { variantValues: valuesOf, defaultVariantOf } = require('../shared/names.js');
 
 const KIND = { TEXT: 'text', INSTANCE: 'instance', SLOT: 'slot', FRAME: 'container', GROUP: 'container', COMPONENT: 'container', COMPONENT_SET: 'container', SECTION: 'container' };
 // alignment and sizing words, from the one table every direction reads
@@ -1097,8 +1097,9 @@ function read(stored) {
   // the default variant first, where the plugin recorded which it is (0.50.0 on), on a copy: the stored spec is the caller's
   // (none recorded, or one the set does not hold: its first stands in, said to a caller that gives the walk's release;
   // a component alone, read again with a boolean turned, has no variant axis and no default to record)
-  if (SAID && SAID.release !== undefined && spec.variants.length > 1 && Object.values(spec.props || {}).some(Array.isArray) && !spec.variants.some((v) => v.name === spec.defaultVariant)) gap('root', 'default-variant', `${spec.defaultVariant ? `the default variant recorded, ${spec.defaultVariant}, is not one of this set's` : 'the walk records no default variant of this set'}: its first, ${spec.variants[0].name}, stands in for it`);
-  if (spec.defaultVariant) { const i = spec.variants.findIndex((v) => v.name === spec.defaultVariant); if (i > 0) spec = { ...spec, variants: [spec.variants[i], ...spec.variants.filter((_, x) => x !== i)] }; }
+  const { variant: first, stands } = defaultVariantOf(spec);
+  if (SAID && SAID.release !== undefined && stands) gap('root', 'default-variant', `${spec.defaultVariant ? `the default variant recorded, ${spec.defaultVariant}, is not one of this set's` : 'the walk records no default variant of this set'}: its first, ${spec.variants[0].name}, stands in for it`);
+  if (first !== spec.variants[0]) spec = { ...spec, variants: [first, ...spec.variants.filter((v) => v !== first)] };
   const { trees, hides } = layout(spec);
   // a link is a list of names below the variant, numbered as paths() numbers them: by the store's names, so one under a
   // part sameParts addresses by another name is addressed by that name too (each it takes, where variants differ)

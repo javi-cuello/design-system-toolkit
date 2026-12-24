@@ -1,12 +1,16 @@
 // node tools/shared/test-names.mjs — a component's and a variant's name, read one way.
 import assert from 'node:assert/strict';
-import { displayName, fullName, variantValues, hasDefaultName } from './names.js';
+import { displayName, fullName, variantValues, hasDefaultName, defaultVariantOf } from './names.js';
 
 let n = 0;
 const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok  ' + name); };
 ok('a name without its folder and status marker', displayName('Forms/🚧 Text input') === 'Text input' && fullName('Forms/🚧 Text input') === 'Forms/Text input');
 ok('a variant name is its pairs', JSON.stringify(variantValues('Size=Large, Left icon=True')) === '{"Size":"Large","Left icon":"True"}');
 ok('a part with no = is no pair, and spaces round either side go', JSON.stringify(variantValues('Default,  State = Hover')) === '{"State":"Hover"}');
+{ const [hover, rest] = [{ name: 'State=Hover' }, { name: 'State=Default' }], set = (o) => defaultVariantOf({ props: { State: ['Hover', 'Default'] }, variants: [hover, rest], ...o });
+  ok('the default variant is the one the spec records, wherever it is listed', set({ defaultVariant: 'State=Default' }).variant === rest && set({ defaultVariant: 'State=Default' }).stands === false);
+  ok('a set whose default is not recorded, or not held, says its first stands in', [undefined, 'State=Gone'].every((defaultVariant) => { const r = set({ defaultVariant }); return r.variant === hover && r.stands === true; }));
+  ok('a component alone, or two frames with no axis, has no default to miss', set({ variants: [hover] }).stands === false && set({ props: { Icon: 'BOOLEAN' } }).stands === false && defaultVariantOf({}).variant === null); }
 ok('nothing is no pairs', JSON.stringify(variantValues(undefined)) === '{}' && JSON.stringify(variantValues('')) === '{}');
 // a name Figma gave a node, read by the node's type: one rule for the parity gates and the components audit
 const d = (type, name) => hasDefaultName({ type, name });
