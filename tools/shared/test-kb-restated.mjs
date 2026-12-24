@@ -38,11 +38,16 @@ const owned = fixture({ 'knowledge/ui/a.md': [
   '- [required] Keep one owner (toolkit-standard §D 21). <!-- id: a.3 -->',
   '- [required] Follow the [clause](https://www.w3.org/TR/wcag/). <!-- id: a.4 -->',
   '- [required] Follow https://example.com/law for it. <!-- id: a.5 -->',
-  '- [required] Follow [the dialog page](dialog.md). <!-- id: a.6 -->',
   '- [required] 1.4.4 Resize Text holds for it. <!-- id: a.7 -->',
 ].join('\n') + '\n' });
 const o = check(owned);
 ok('each owner form passes: a spec pointer, a rule handle, a section handle, a link, a resolving WCAG number', o.status === 0 && ownerless(owned).length === 0);
+
+const linked = fixture({ 'knowledge/ui/a.md': '- [required] Follow [the dialog page](dialog.md).\n- [required] Follow [the dialog page](dialog.md).\n- [required] Per [HTML](https://html.spec.whatwg.org/).\n' });
+const count = (...a) => spawnSync('node', [here, '--count', ...a, '--root', linked], { encoding: 'utf8' }).stdout.trim();
+ok('a [required] line that only links a toolkit page names no owner, and is counted', ownerless(linked).length === 2 && count() === '2 of 3');
+ok('…each line an item of its own, two alike told apart', new Set(JSON.parse(count('--items')).map((i) => i.what)).size === 3);
+ok('…and --check, which refuses a line pointing at nothing, says how many they are', check(linked).status === 0 && /2 rest on another toolkit page/.test(check(linked).stdout));
 
 const fake = fixture({ 'knowledge/ui/a.md': '- [required] Version 1.9.9 holds.\n' });
 ok('a number that does not resolve in wcag-sc.json is no owner', check(fake).status === 1 && ownerless(fake).length === 1);

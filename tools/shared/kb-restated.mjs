@@ -7,20 +7,24 @@
  *   candidates(root)         → [{ file, line, patterns: [], text }] over knowledge/**.md (README.md, code fences and
  *                            headings left out): each line matching a pattern, a candidate list for readers
  *   ownerless(root)          → the candidates weighted `[required]` that name no owner: a `spec:` pointer, a standard's
- *                            rule handle ("<x>-standard rule N", "toolkit-standard §D 21"), or a link,
- *                            or a bare WCAG success-criterion number that resolves in vendor/wcag-sc.json
+ *                            rule handle ("<x>-standard rule N", "toolkit-standard §D 21"), a link to a source on the
+ *                            web, or a bare WCAG success-criterion number that resolves in vendor/wcag-sc.json; a link
+ *                            to another toolkit page is none, since that page restates no rule either
  *
  *   changedSince(root, rev)  → Map(file → Set(line)): the knowledge/ lines added or changed since the git revision
  *
  *   node tools/shared/kb-restated.mjs           list the candidates
  *   node tools/shared/kb-restated.mjs --since <rev>   only those on lines changed since <rev> (the review's point 7)
- *   node tools/shared/kb-restated.mjs --check   exit 1 listing each `[required]` line that names no owner, as file:line
+ *   node tools/shared/kb-restated.mjs --check   exit 1 listing each `[required]` line that points at nothing, as file:line
+ *   node tools/shared/kb-restated.mjs --count   the `[required]` lines that name no owner, of all of them (count.mjs): a
+ *                                               number that may only fall (principles.mjs)
  *   (and --root <dir> for another checkout; any other option is refused with this usage, exit 2)
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
+import { counting, sayCount } from './count.mjs';
 
 export const PATTERNS = {
   wcag_sc: /\b(?:SC\s*)?[1-4]\.[0-9]{1,2}\.[0-9]{1,2}\b/,
@@ -32,7 +36,8 @@ export const PATTERNS = {
   spec_name: /\b(?:WAI-ARIA|HTML spec|HTML Living Standard|accname|CSS spec|HIG|Material guidelines)\b/,
   required_weight: /\[required\]/,
 };
-const OWNER = /<!--[^>]*\bspec: |\b[a-z]+-standard rules? \d+|\btoolkit-standard §D \d+|\]\([^)\s]+\)|https?:\/\//;
+const OWNER = /<!--[^>]*\bspec: |\b[a-z]+-standard rules? \d+|\btoolkit-standard §D \d+|https?:\/\//;
+const LINK = /\]\([^)\s]+\)/;
 
 const SC = new Set(Object.keys(JSON.parse(fs.readFileSync(new URL('../ui-check/vendor/wcag-sc.json', import.meta.url), 'utf8')).criteria));
 const hasOwner = (text) => OWNER.test(text) || (text.match(/\b[1-4]\.\d{1,2}\.\d{1,2}\b/g) || []).some((n) => SC.has(n));
@@ -71,14 +76,22 @@ export function changedSince(root, rev) {
   return out;
 }
 
-export const ownerless = (root) => candidates(root).filter((c) => c.patterns.includes('required_weight') && !hasOwner(c.text));
+const required = (root) => candidates(root).filter((c) => c.patterns.includes('required_weight'));
+export const ownerless = (root) => required(root).filter((c) => !hasOwner(c.text));
 
 function main(args) {
   // an option it does not know is refused: --since and --help once listed every candidate, as a bare run does (2026-12-10)
-  const unknown = args.filter((a, i) => a.startsWith('-') && !['--root', '--since', '--check'].includes(a) && !['--root', '--since'].includes(args[i - 1]));
-  if (unknown.length) { console.error(`kb-restated: no such option ${unknown.join(', ')}\nusage: node tools/shared/kb-restated.mjs [--since <rev> | --check] [--root <dir>]`); process.exitCode = 2; return; }
+  const unknown = args.filter((a, i) => a.startsWith('-') && !['--root', '--since', '--check', '--count', '--items'].includes(a) && !['--root', '--since'].includes(args[i - 1]));
+  if (unknown.length) { console.error(`kb-restated: no such option ${unknown.join(', ')}\nusage: node tools/shared/kb-restated.mjs [--since <rev> | --check | --count] [--root <dir>]`); process.exitCode = 2; return; }
   const ri = args.indexOf('--root');
   const root = ri >= 0 ? path.resolve(args[ri + 1]) : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+  if (counting(args)) {
+    const seen = new Map();
+    return sayCount(required(root).map((c) => {
+      const key = `${c.file}\n${c.text}`, n = (seen.get(key) || 0) + 1; seen.set(key, n);
+      return { file: c.file, what: n > 1 ? `${c.text} (${n})` : c.text, text: c.text, bad: hasOwner(c.text) ? 0 : 1 };
+    }), args);
+  }
   if (!args.includes('--check')) {
     const si = args.indexOf('--since');
     if (si >= 0 && !args[si + 1]) { console.error('kb-restated: --since needs a revision (a commit, a tag or a branch)'); process.exitCode = 2; return; }
@@ -87,9 +100,9 @@ function main(args) {
     for (const c of candidates(root)) if (!changed || changed.get(c.file)?.has(c.line)) console.log(`${c.file}:${c.line} ${c.patterns.join(',')}`);
     return;
   }
-  const bad = ownerless(root);
-  if (!bad.length) { console.log('every [required] line names its owner'); return; }
-  console.log(`${bad.length} [required] line${bad.length === 1 ? '' : 's'} name no owner (a spec: pointer, a standard's rule handle, a link or a WCAG number)`);
+  const none = ownerless(root), bad = none.filter((c) => !LINK.test(c.text));
+  if (!bad.length) { console.log(`every [required] line points at something${none.length ? `; ${none.length} rest on another toolkit page, which is no owner (--count)` : ''}`); return; }
+  console.log(`${bad.length} [required] line${bad.length === 1 ? '' : 's'} point at nothing (a spec: pointer, a standard's rule handle, a link or a WCAG number)`);
   console.log(bad.map((c) => `${c.file}:${c.line}`).join('\n'));
   process.exitCode = 1; // never process.exit: it cuts a piped listing short
 }

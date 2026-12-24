@@ -316,6 +316,7 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
     A5: () => writeFileSync(at('tools/planted-list.mjs'), "const PLANTED = [['border-radius', 1], ['min-width', 2], ['text-align', 3]];\nconsole.log(PLANTED);\n"),
     A6: () => replaceOnce('tools/component-contract/contract-rows.mjs', 'export function propsOf(contract, spec, gaps = []) {\n', "export function propsOf(contract, spec, gaps = []) {\n  if (contract.component === 'Tag' && contract.figma && !contract.figma.id) return [{ id: 'planted' }];\n"),
     A7: () => json('tools/component-contract/capabilities.json', (d) => { const c = d.find((x) => !x.figma.some((f) => f.field === 'scaleMode')); Object.assign(c, { css: 'planted', relation: 'same' }); }),
+    A8: () => appendFileSync(at('knowledge/code/accessibility.md'), '\n- [required] Planted, as [the page on markup](html-semantics.md) says.\n'),
     B1: () => appendFileSync(at(PASS), '\nconsole.log(Date.now());\n'),
     B2: () => appendFileSync(at(PASS), '\nconsole.log(new Date(0).getHours());\n'),
     B3: () => appendFileSync(at(PASS), "\nimport { readdirSync as listed } from 'node:fs'; console.log(listed(new URL('.', import.meta.url)).join());\n"),

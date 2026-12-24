@@ -1097,9 +1097,9 @@ step "every fact's spec pointer resolves in the pinned axe-core and aria-query"
 OUT=$(node tools/shared/kb-facts.mjs --spec 2>&1)
 [ $? -eq 0 ] && { ok; printf '%s\n' "$OUT" | tail -1 | sed 's/^/  /'; } || bad "$(printf '%s\n' "$OUT" | head -20)"
 }
-# toolkit-standard §D 21: a page restates no rule. A [required] line names its owner (tools/shared/kb-restated.mjs).
+# toolkit-standard §D 21: a page restates no rule. A [required] line points at its owner (tools/shared/kb-restated.mjs; one that only links a toolkit page is counted, A8).
 s_kb_restated() {
-step "every [required] knowledge line names its owner"
+step "every [required] knowledge line points at its owner"
 OUT=$(node tools/shared/kb-restated.mjs --check 2>&1)
 [ $? -eq 0 ] && ok || bad "$(printf '%s\n' "$OUT" | head -20)"
 }
