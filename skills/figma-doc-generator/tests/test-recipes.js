@@ -1003,9 +1003,9 @@ console.log("test-recipes — the page recipe against a fake Figma\n");
 
 /* 1.20.0 — every tier an alias passes through is pinned to the column's mode (D46) */
 .then(async function () {
- for (const [light, dark] of [["Light", "Dark"], ["Day", "Night"]]) {
+ for (const [light, dark, stated = true] of [["Light", "Dark"], ["Day", "Night"], ["Day", "Night", false]]) {
   const PL = "p/l", PD = "p/d", EL = "e/l", ED = "e/d";
-  const prim = { id: "cP", name: "Primitives", modes: [{ modeId: PL, name: light }, { modeId: PD, name: dark }] };
+  const prim = { id: "cP", name: "Primitives", ...(stated && { defaultModeId: PD }), modes: [{ modeId: PL, name: light }, { modeId: PD, name: dark }] };
   const parent = { id: "c1", name: "Semantic - Brand", modes: coll.modes };
   const ext = { id: "cE", name: "Brand C", isExtension: true, parentVariableCollectionId: "c1", variableIds: ["s1", "k1"],
     modes: [{ modeId: EL, name: "Light", parentModeId: LIGHT }, { modeId: ED, name: "Dark", parentModeId: DARK }] };
@@ -1026,7 +1026,11 @@ console.log("test-recipes — the page recipe against a fake Figma\n");
   const tblSet = makeSet("Table - Colour", ["Alias=False", "Alias=True"], makeTableVariant);
   await global.generate("Brand C", "Brand C", "hex", shSet, tblSet, "Name").then(page => {
     const said = (JSON.parse(page.getPluginData("dg.expect")).unstated || { assisted: {} }).assisted.swatchMode;
-    if (light !== "Light") { check("alias chain: a deeper collection with no mode of the column's name is counted as assisted, once a cell", !!said && said.length === 4 && new Set(said).size === 4, JSON.stringify(said)); return; }
+    if (light !== "Light") { check("alias chain: a deeper collection with no mode of the column's name is counted as assisted, once a cell", !!said && said.length === 4 && new Set(said).size === 4, JSON.stringify(said));
+      const pins = page.findAll(n => n.type === "INSTANCE" && /^Cell/.test(n.name) && n.explicitVariableModes && n.explicitVariableModes.cP).map(n => n.explicitVariableModes.cP);
+      const first = JSON.parse(page.getPluginData("dg.expect")).unstated.assisted.firstMode;
+      if (stated) check("alias chain: such a collection is pinned to its default mode, not its first", pins.length > 0 && pins.every(m => m === PD) && !first, JSON.stringify([pins, first]));
+      else check("alias chain: a collection whose default mode is not stated is pinned to its first, and said once", pins.length > 0 && pins.every(m => m === PL) && JSON.stringify(first) === '["Primitives"]', JSON.stringify([pins, first])); return; }
     check("alias chain: no first mode is said where every collection has the column's mode", !said, JSON.stringify(said));
     const byName = (JSON.parse(page.getPluginData("dg.expect")).unstated || { assisted: {} }).assisted.modeName || [];
     check("alias chain: a mode matched to another collection's by its name is counted, once a pair of collections", byName.length === 1 && /^Brand C -> /.test(byName[0]), JSON.stringify(byName));
@@ -1193,6 +1197,10 @@ console.log("test-recipes — the page recipe against a fake Figma\n");
   const a = await run("kA"), b = await run("kB");
   check("swatch: the style's variable key picks between two of one name", a.id === "vA" && b.id === "vB" && !a.u.gaps.length && !b.u.gaps.length, JSON.stringify([a, b]));
   check("swatch: pinned to its collection's own default mode, not the first listed", a.pinned === "cA/light", a.pinned);
+  { const bare = { ...vidx, collById: { ...vidx.collById, cA: { id: "cA", name: "Brand A", modes } } }, f = await run("kA", bare);
+    check("shadow colour: a collection whose default mode is not stated is shown in its first, and said", f.pinned === "cA/dark" && JSON.stringify(f.u.assisted.firstMode) === '["Brand A"]' && !a.u.assisted.firstMode, JSON.stringify(f)); }
+  { const u = { gaps: [], assisted: {} }, pins = {}, deep = { id: "cD", name: "Deep", modes }, by = await global.pinAliasChain({ setExplicitVariableModeForCollection: (c, m) => { pins[c.id] = m; } }, { collById: { cD: deep } }, { variableCollectionId: "cD", valuesByMode: { dark: 1, light: 2 } }, "Contrast", null, u);
+    check("alias chain: a deeper collection whose default mode is not stated is pinned to its first, and said by the chain's own walk", by === true && pins.cD === "dark" && JSON.stringify(u.assisted.firstMode) === '["Deep"]', JSON.stringify([by, pins, u])); }
   const n = await run(undefined), g = n.u.gaps[0] || {};
   check("unstated: a shadow colour named with no key, where two collections hold the name, binds nothing and names both",
     n.u.gaps.length === 1 && g.at === "Soft[0].color" && g.kind === "swatch" && /Brand A.*Brand B/.test(g.why) && n.on === false && n.pinned === null, JSON.stringify(n));

@@ -87,12 +87,12 @@ const tool = (name, config, fn) => server.registerTool(name, { ...config, annota
 const has = (hay, q) => String(hay || "").toLowerCase().includes(q);
 // A collection stores values per mode: values[mode][name], alias[mode][name], and aliasTo[mode][name], the collection the
 // alias leads into (snapshot 0.151.0 on): a name alone may be held by several. The value is the one there, in the
-// same mode where the two share an axis, else that collection's default (tokens.cjs), or null with why it is not known (`unread`). A mode the variable has no value in is null.
+// same mode where the two share an axis, else that collection's default (tokens.cjs), or null with why it is not known (`unread`); `unsaid`, why an older snapshot cannot say it holds in this mode. A mode the variable has no value in is null.
 const variableOf = (tokens, key, name) => { const c = tokens.collections[key]; return Object.fromEntries((c.modes || []).map((m) => {
   const alias = c.alias && c.alias[m] && c.alias[m][name];
-  const { value = null, unread } = valueAt(tokens, key, m, name);
+  const { value = null, unread, unsaid } = valueAt(tokens, key, m, name);
   const to = alias && c.aliasTo && c.aliasTo[m] && c.aliasTo[m][name];
-  return [m, alias ? { value, alias, ...(unread && { unread }), ...(to && { collection: to.collection || to.collectionId }) } : value];
+  return [m, alias ? { value, alias, ...(unread && { unread }), ...(unsaid && { unsaid }), ...(to && { collection: to.collection || to.collectionId }) } : value];
 })); };
 
 // The page a component's name asks for, or why there is not one of them (validate.mjs: its command asks the same way).

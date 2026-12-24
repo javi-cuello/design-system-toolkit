@@ -1,4 +1,4 @@
-// Adoption score — v0.8.33 · skill-standard v1.9.0
+// Adoption score — v0.8.34 · skill-standard v1.9.0
 // @ts-check
 // A widget that scores how closely a file's screens use its design system: system components, detaches, colour,
 // spacing and text styles. The scan is figma-components-audit's composed-frame check, copied in below by sync.mjs.
@@ -229,8 +229,16 @@ const FCA_FACTORY = function () {
   // One bound variable in one mode, following aliases BY MODE NAME — into
   // modes[0] returns a real colour that is simply the wrong one. `api` is
   // { variable(id), collection(id) }, async; it defaults to figma.variables.
-  // The value is rgba: never drop `a`.
-  FCA.resolveInMode = async (varId, modeName, api, hops) => {
+  // The value is rgba: never drop `a`. A mode is found by its slug, as the token
+  // build pairs two collections' modes (tools/tokens/modes.cjs axisKey): `modeSlug`
+  // is audit.js's copy, held to its owner by tests/test-probes.mjs. A collection of
+  // several modes with none of that name is read in its default, and `defaulted` on the answer names
+  // it (a value that is no colour then comes as { value, defaulted }).
+  const modeSlug=name=>{ const n=String(name).normalize("NFC").replace(/[\u200C\u200D]/g,"").trim();
+    return (/^-\s*(?=[0-9])/.test(n)?"minus-":"")+n.replace(/([\p{Ll}\p{N}])(\p{Lu})/gu,"$1-$2").toLowerCase()
+      .replace(/(?:[^\p{L}\p{Mn}\p{Mc}\p{N}]|[\uFE00-\uFE0F\u{E0100}-\u{E01EF}])+/gu,"-").replace(/^-+|-+$/g,""); };
+  FCA.resolveInMode = async (varId, modeName, api, hops, defaulted) => {
+    defaulted = defaulted || [];
     hops = hops || 0;
     api = api || { variable: (id) => figma.variables.getVariableByIdAsync(id),
                    collection: (id) => figma.variables.getVariableCollectionByIdAsync(id) };
@@ -239,10 +247,13 @@ const FCA_FACTORY = function () {
     const c = await api.collection(v.variableCollectionId);
     if (!c) return undefined;
     // (no mode of that name, a single-mode primitives collection: its default mode in Figma, not its first)
-    const m = c.modes.find((x) => x.name === modeName) || c.modes.find((x) => x.modeId === c.defaultModeId) || c.modes[0];
+    const asked = c.modes.find((x) => x.name === modeName) || c.modes.find((x) => modeSlug(x.name) && modeSlug(x.name) === modeSlug(modeName));
+    const m = asked || c.modes.find((x) => x.modeId === c.defaultModeId) || c.modes[0];
+    if (!asked && c.modes.length > 1) defaulted.push((c.name || v.variableCollectionId) + ": " + m.name);
     const val = v.valuesByMode[m.modeId];
-    if (val && val.type === "VARIABLE_ALIAS") return hops < 6 ? FCA.resolveInMode(val.id, modeName, api, hops + 1) : undefined;
-    return val;
+    if (val && val.type === "VARIABLE_ALIAS") return hops < 6 ? FCA.resolveInMode(val.id, modeName, api, hops + 1, defaulted) : undefined;
+    if (!defaulted.length || val === undefined) return val;
+    return val && typeof val.r === "number" ? Object.assign({}, val, { defaulted }) : { value: val, defaulted };
   };
 
   // ---- §3.8 text property coverage and overflow -------------------------

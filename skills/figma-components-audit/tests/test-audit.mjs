@@ -11,6 +11,8 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import modesOf from "../../../tools/tokens/modes.cjs";
+const { axisKey } = modesOf;
 
 const here = dirname(fileURLToPath(import.meta.url));
 const src = readFileSync(join(here, "..", "scanner", "audit.js"), "utf8");
@@ -1295,24 +1297,31 @@ expect("a layer that is the same in every variant still fires when some forget i
     g.variables.getVariableCollectionByIdAsync = async (id) => ({ id, name: "Coll " + id, key: id, defaultModeId: "m", modes: [{ modeId: "m", name: "Light" }, ...(dark ? [{ modeId: "d", name: "Dark" }] : [])] });
     return ((await live(x, g)).settings || []).filter((s) => /^pageSurfaces: Bg|the page surface Bg/.test(s)); };
   expect("a page surface one variable holds is measured over, with nothing said", await surfacesOf(["V:1"]), []);
-  expect("…one with no colour in a mode says so, the others measured", await surfacesOf(["V:1"], { type: "VARIABLE_ALIAS", id: "V:gone" }), ["contrast is not measured where a colour is not known: the page surface Bg/page (Bg/page points to a variable this file cannot read)"]);
+  expect("…one with no colour in a mode says so, the others measured", await surfacesOf(["V:1"], { type: "VARIABLE_ALIAS", id: "V:gone" }), ["contrast is not judged in every mode: the page surface Bg/page (Bg/page points to a variable this file cannot read)"]);
   expect("…one two collections hold is never the first's, and the note names both", await surfacesOf(["V:1", "V:2"]), ["pageSurfaces: Bg/page is in the collections Coll CV:1 and Coll CV:2, and the settings do not say which, so nothing is measured over it"]);
   // contrast through an alias into another collection, whose modes are its own and which a layer may pin
   { const g = (x) => ({ r: x, g: x, b: x, a: 1 }), to = (id) => ({ type: "VARIABLE_ALIAS", id });
-    const colls = { P: ["Value"], S: ["Compact", "Wide"], H: ["Light", "Dark"], Q: ["Soft", "Loud"], U: ["light", "dark"], D: ["Dark", "Light"], V: ["Light", "Dark", "Contrast"] }, base = { D: "Light" }; let notes = [];
+    const STEPS = ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6"];
+    const colls = { P: ["Value"], S: ["Compact", "Wide"], H: ["Light", "Dark"], Q: ["Soft", "Loud"], U: ["light", "dark"], D: ["Dark", "Light"], V: ["Light", "Dark", "Contrast"], E: ["Dark", "Light"], N: ["Default", "Compact"], K: ["Default", "Compact", "Wide"], ...Object.fromEntries(STEPS.map((c) => [c, [1, 2, 3, 4].map((i) => c + i)])) }, base = { D: "Light" }; let notes = [], counted = [];
     const modes = (c) => colls[c].map((name) => ({ modeId: c + ":" + name, name }));
     const held = { part: ["P", { "P:Value": to("ink") }], sized: ["S", { "S:Compact": to("ink"), "S:Wide": to("ink") }], ink: ["H", { "H:Light": g(0.2), "H:Dark": g(0.9) }],
       both: ["S", { "S:Compact": g(0.1), "S:Wide": to("half") }], half: ["H", { "H:Light": g(0.1), "H:Dark": g(0.9) }], lost: ["S", { "S:Compact": g(0.1), "S:Wide": to("gone") }], cased: ["U", { "U:light": g(0.1), "U:dark": g(0.9) }], paper: ["H", { "H:Light": g(0.95), "H:Dark": g(0.05) }], sheet: ["D", { "D:Light": g(0.95), "D:Dark": g(0.05) }], wide: ["V", { "V:Light": g(0.1), "V:Dark": g(0.9), "V:Contrast": g(0) }],
-      far: ["P", { "P:Value": to("mid") }], mid: ["H", { "H:Light": g(0.2), "H:Dark": to("end") }], end: ["Q", { "Q:Soft": g(0.2), "Q:Loud": g(0.9) }] };
-    const vs = Object.entries(held).map(([id, [c, valuesByMode]]) => ({ id, name: id, key: id, resolvedType: "COLOR", variableCollectionId: c, valuesByMode }));
-    const shown = async (id, pins, ground) => { const x = fresh(); x.settings.tokens = { ...x.settings.tokens, nonTextContrast: 3 };
-      const icon = leaf("VECTOR", "Glyph", { width: 16, height: 16, fills: paint(0.2, 0.2, 0.2), boundVariables: { fills: [to(id)] }, explicitVariableModes: pins || {} });
-      const v = leaf("COMPONENT", "Size=Small", { width: 40, height: 40, layoutMode: "HORIZONTAL", fills: paint(1, 1, 1), ...(ground && { boundVariables: { fills: [to(ground)] } }), children: [icon, leaf("TEXT", "Label", { fills: paint(0, 0, 0), fontSize: 14 })] });
+      far: ["P", { "P:Value": to("mid") }], mid: ["H", { "H:Light": g(0.2), "H:Dark": to("end") }], end: ["Q", { "Q:Soft": g(0.2), "Q:Loud": g(0.9) }],
+      either: ["H", { "H:Light": to("end"), "H:Dark": g(0.9) }], night: ["E", { "E:Light": g(0.95), "E:Dark": g(0.05) }],
+      dense: ["N", { "N:Default": g(0.1), "N:Compact": g(0.9) }], card: ["K", { "K:Default": g(0.95), "K:Compact": g(0.05), "K:Wide": g(0.95) }],
+      // (numbers a mode moves: an opacity, a percent in Figma, and a text's size)
+      dim: ["H", { "H:Light": 100, "H:Dark": 30 }], fades: ["P", { "P:Value": to("dim") }], gone0: ["H", { "H:Light": 100, "H:Dark": 0 }], sizes: ["S", { "S:Compact": 14, "S:Wide": 28 }], bold: ["Q", { "Q:Soft": 700, "Q:Loud": 400 }], word: ["Q", { "Q:Soft": "Regular", "Q:Loud": "Bold" }], still: ["P", { "P:Value": "Bold" }],
+      // (six collections of four modes, each read from the one before: 4,096 combinations; it fails in Z2's third mode)
+      ...Object.fromEntries(STEPS.map((c, i) => ["step" + i, [c, Object.fromEntries([1, 2, 3, 4].map((n) => [c + ":" + c + n, i === 1 && n === 3 ? g(0.9) : i < 5 ? to("step" + (i + 1)) : g(0.1)]))]])) };
+    const vs = Object.entries(held).map(([id, [c, valuesByMode]]) => ({ id, name: id, key: id, resolvedType: ["dim", "fades", "gone0", "sizes", "bold", "word", "still"].includes(id) ? "FLOAT" : "COLOR", variableCollectionId: c, valuesByMode }));
+    const shown = async (id, pins, ground, as = "VECTOR", copies = 1, more = {}) => { const x = fresh(); x.settings.tokens = { ...x.settings.tokens, nonTextContrast: 3 };
+      const icon = (n) => leaf(as, "Glyph" + (n || ""), { fontSize: 14, width: 16, height: 16, fills: paint(0.2, 0.2, 0.2), boundVariables: { fills: [to(id)] }, explicitVariableModes: pins || {}, ...more, boundVariables: { fills: [to(id)], ...more.boundVariables } });
+      const v = leaf("COMPONENT", "Size=Small", { width: 40, height: 40, layoutMode: "HORIZONTAL", fills: paint(1, 1, 1), ...(ground && { boundVariables: { fills: [to(ground)] } }), children: [...[...Array(copies).keys()].map(icon), leaf("TEXT", "Label", { fills: paint(0, 0, 0), fontSize: 14 })] });
       x.pages = [{ name: "❖ Mark", sets: [leaf("COMPONENT_SET", "Mark", { description: "A probe.", componentPropertyDefinitions: { Size: { type: "VARIANT", variantOptions: ["Small"] } }, children: [v] })] }];
       const f = figmaOf(x, async (k) => k); f.variables.getVariableByIdAsync = async (i) => vs.find((y) => y.id === i) || null;
       f.variables.getVariableCollectionByIdAsync = async (i) => ({ id: i, name: i, key: i, defaultModeId: base[i] ? i + ":" + base[i] : modes(i)[0].modeId, modes: modes(i) });
-      const out = await live(x, f); notes = out.settings || [];
-      return keyed(out, "Mark", /^accessibility\|non-text\|/).map((y) => (/ surface(?: in ([^,]+(?:, [A-Z]\w+)*))?, below/.exec(y) || [])[1] || "as pinned"); };
+      const out = await live(x, f); notes = out.settings || []; counted = [out.measures.contrastTotal, out.measures.contrastPass];
+      return keyed(out, "Mark", as === "TEXT" ? /^accessibility\|contrast\|.*Glyph/ : /^accessibility\|non-text\|/).map((y) => (/ surface(?: in (.+?))?, below/.exec(y) || [])[1] || "as pinned"); };
     expect("a colour of a one-mode collection is measured in the modes of the one it points into", await shown("part"), ["Dark"]);
     expect("…a layer that pins that one is measured in that mode alone: passing", await shown("part", { H: "H:Light" }), []);
     expect("…and failing", await shown("part", { H: "H:Dark" }), ["as pinned"]);
@@ -1321,10 +1330,35 @@ expect("a layer that is the same in every variant still fires when some forget i
     expect("…a collection met only in another's second mode is walked where a layer pins that mode", [await shown("far", { H: "H:Dark" }), await shown("far", { H: "H:Dark", Q: "Q:Soft" })], [["Loud"], []]);
     expect("…and unpinned, in every combination of the two", await shown("far"), ["Dark and Loud"]);
     expect("a colour that moves only in one collection's second mode is measured there in every mode of the other", await shown("both"), ["Wide and Dark"]);
-    expect("a mode whose colour cannot be read is said, and never judged by another's", [await shown("lost"), notes.some((x) => /^contrast is not measured where a colour is not known: Mark \/ Glyph \(lost points to a variable this file cannot read\)/.test(x))], [[], true]);
+    expect("a mode whose colour cannot be read is said, and never judged by another's", [await shown("lost"), notes.some((x) => /^contrast is not judged in every mode: Mark \/ Glyph \(lost points to a variable this file cannot read\)/.test(x))], [[], true]);
     // (over a surface of its own theme, whose modes are spelt otherwise: the two move together)
     expect("two collections of one theme move together, whatever case their modes are in", await shown("cased", null, "paper"), []);
-    expect("…and one without the mode stays in its default, not in the first it lists", await shown("wide", null, "sheet"), []); }
+    // (a set of modes that is not the same is another axis, however many names the two have in common)
+    expect("two collections with some modes in common and not all are set each on its own, and a mixed miss is raised", await shown("wide", null, "sheet"), ["D: Dark and V: Light, D: Dark and Contrast, D: Light and V: Dark"]);
+    expect("…unrelated ones too, a mode's name both have saying whose it is", await shown("dense", null, "card"), ["K: Default and N: Compact, K: Compact and N: Default, Wide and N: Compact"]);
+    // text on the component's own surface takes the same walk
+    expect("text on its own component's surface is measured in every mode of the collections it is read through", [await shown("part", null, null, "TEXT"), counted], [["Dark"], [2, 1]]);
+    expect("…and in every combination of them, its surface's too", [await shown("both", null, null, "TEXT"), await shown("dense", null, "card", "TEXT")], [["Wide and Dark"], ["K: Default and N: Compact, K: Compact and N: Default, Wide and N: Compact"]]);
+    expect("…and one that passes in them all is not raised", [await shown("ink", { H: "H:Light" }, null, "TEXT"), counted], [[], [2, 2]]);
+    // a layer's opacity and a text's size, where a mode moves them: the fault is in that mode alone
+    const dims = (id) => ({ opacity: 1, boundVariables: { opacity: to(id) } }), sized = (fontSize, bound, fontWeight = 400) => ({ fontSize, fontWeight, fills: paint(0.5, 0.5, 0.5), boundVariables: { fills: undefined, ...bound } });
+    expect("an opacity a mode moves is measured in that mode, straight or through another collection, for text and icon", [await shown("end", { Q: "Q:Soft" }, null, "TEXT", 1, dims("dim")), await shown("end", { Q: "Q:Soft" }, null, "VECTOR", 1, dims("fades")), await shown("end", { Q: "Q:Soft", H: "H:Light" }, null, "TEXT", 1, dims("dim"))], [["Dark"], ["Dark"], []]);
+    expect("…and where it is 0 there the layer is not shown, so not judged", await shown("end", { Q: "Q:Soft" }, null, "TEXT", 1, dims("gone0")), []);
+    expect("a text that is large in one mode alone is held to the small text's minimum in the other", [await shown("x", null, null, "TEXT", 1, sized(28, { fontSize: [to("sizes")] })), await shown("x", { S: "S:Wide" }, null, "TEXT", 1, sized(28, { fontSize: [to("sizes")] })), await shown("x", null, null, "TEXT", 1, sized(20, { fontWeight: [to("bold")] }, 700))], [["Compact"], [], ["Loud"]]);
+    expect("…and an opacity whose variable cannot be read is judged as drawn, and said", [await shown("end", { Q: "Q:Soft" }, null, "TEXT", 1, dims("ink")), notes.some((x) => /Mark \/ Glyph \(its opacity is bound to a variable this run cannot read, so/.test(x))], [[], true]);
+    expect("…a weight that is a word is said where a mode moves it, and nothing where none does", [await shown("x", null, null, "TEXT", 1, { ...sized(20, { fontWeight: [to("word")] }), fontName: { family: "Inter", style: "Regular" } }), notes.some((x) => /a font weight of Bold is no number/.test(x)), await shown("x", null, null, "TEXT", 1, sized(20, { fontWeight: [to("still")] }, 700)), notes.some((x) => /no number|cannot read, so/.test(x))], [["Soft"], true, [], false]);
+    // the page nobody switched: one axis, its collections resting in two of its modes
+    expect("a page nobody switched is measured, each collection in its own default", [await shown("cased", null, "night"), await shown("cased", null, "night", "TEXT")], [["E: Dark with U: light"], ["E: Dark with U: light"]]);
+    expect("every mode a colour fails in is named, not the worst alone", [await shown("either"), await shown("either", null, null, "TEXT")], [["Loud, Dark"], ["Loud, Dark"]]);
+    expect("past a bound each collection is moved alone, a miss it makes still raised, and the run says so", [await shown("step0"), notes.some((x) => /^contrast is not judged in every mode: Mark \/ Glyph \(its colours have 4096 combinations of modes, over the 1024 judged/.test(x))], [["Z23"], true]);
+    await shown("lost", null, null, "VECTOR", 5);
+    expect("a colour not known names the first layers it is met in and how many more", notes.filter((x) => /lost points/.test(x)).map((x) => (/mode: (.*?) \(/.exec(x) || [])[1]), ["Mark / Glyph, Mark / Glyph1, Mark / Glyph2 and 2 more"]);
+    expect("a variable the run cannot read is judged as drawn, and said", [await shown("nowhere"), notes.some((x) => /Mark \/ Glyph \(it is bound to a variable this run cannot read, so it is judged only as Figma drew it\)/.test(x))], [[], true]);
+    expect("…and never against another colour in a mode it was not drawn in", [await shown("part", null, "nowhere"), await shown("part", null, "nowhere", "TEXT"), await shown("part", null, "gone")], [[], [], []]); }
+  // which collections move together is the token build's rule, by a copy Figma can hold
+  { const copy = new Function(/const modeSlug=[\s\S]*?const axisKey=.*\n/.exec(src)[0] + "return axisKey;")();
+    const sets = [["Light", "Dark"], ["dark", "LIGHT"], ["Light", "Dark", "Contrast"], ["Default", "Compact"], ["darkMode", "light mode"], ["Dark-mode", "Light_Mode"], ["5. Responsive: Mobile", "Desktop"], ["-1", "1"], ["- 2", "2"], ["\u26D4\uFE0F Old", "Ne\u200Dw"], ["Cafe\u0301", "\u0422\u0451\u043C\u043D\u0430\u044F"], ["HTMLView", "iOSApp"], ["\uFF21", "\u{10400}"], [" Dark ", "Light"]];
+    expect("the scanner's axisKey answers as tools/tokens/modes.cjs's", sets.map(copy), sets.map((x) => axisKey(x))); }
   // a large enabled library whose imports keep arriving, one every 10 ms, past the hold (here 50 ms) in all: slow, not hung
   const slow = (fx, figma) => new AsyncFunction("figma", "TARGETS", "SCALES", "TOKENS", "setTimeout", src)(
     figma, [], fx.settings.optionOrder, fx.settings.tokens, (f) => realTimeout(f, 50));

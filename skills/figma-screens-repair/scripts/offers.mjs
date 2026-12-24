@@ -48,7 +48,7 @@ export function variablesOf(tokens) {
 }
 /* The variables with a key whose default value the stored tokens do not settle, so none is offered: [{ kind, why }] */
 export const unreadValues = (tokens) => Object.entries((tokens && tokens.collections) || {}).flatMap(([collection, c]) => { const mode = c.defaultMode || (c.modes || [])[0];
-  return Object.keys((c.values || {})[mode] || {}).filter((name) => (c.keys || {})[name] && !(c.hidden || []).includes(name)).map((name) => valueAt(tokens, collection, mode, name).unread).filter(Boolean).map((why) => ({ kind: 'variable value', why: `not offered: ${why}` })); });
+  return Object.keys((c.values || {})[mode] || {}).filter((name) => (c.keys || {})[name] && !(c.hidden || []).includes(name)).map((name) => valueAt(tokens, collection, mode, name)).filter((r) => r.unread || r.unsaid).map((r) => ({ kind: 'variable value', why: r.unread ? `not offered: ${r.unread}` : `offered at the value stored: ${r.unsaid}` })); });
 /* The stored tokens a library owns: a collection or text style it takes from another library (`remote`) left out, so a
    move neither binds to one nor counts it as the library's. */
 export const ownTokens = (t) => ({ ...t, collections: Object.fromEntries(Object.entries((t && t.collections) || {}).filter(([, c]) => !c.remote)), textStyles: ((t && t.textStyles) || []).filter((s) => !s.remote) });

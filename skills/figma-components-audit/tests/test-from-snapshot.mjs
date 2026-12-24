@@ -213,11 +213,26 @@ expect("the file counts only the tokens it owns, as the live scan does", [F.file
   expect("...with that one pinned, in its mode alone", [await seen(n, { Hues: "Dark" }), await seen(n, { Hues: "Light" })], [{ Compact: 238, Wide: 238 }, { Compact: 51, Wide: 51 }]);
   expect("...with only its own pinned, still in the other's modes", await seen(n, { Part: "Wide" }), { Light: 51, Dark: 238 });
   expect("...and a colour that points nowhere, in the mode its collection is pinned to", await seen("raw", { Part: "Wide" }), { "": 255 });
+  K.Part.values = { Compact: { ...K.Part.values.Compact, dim: 100 }, Wide: { ...K.Part.values.Wide, dim: 0 } };
+  const dim = factsFromSnapshot(input(fx)), numbers = async (pins) => byMode((await dim.resolveVar("dim", pins, true)).numbers);
+  expect("a stored number is given in its modes where one is asked for, 0 too, a pinned one alone", [await numbers(), await numbers({ Part: "Wide" }), "numbers" in (await dim.resolveVar("dim"))], [{ Compact: 100, Wide: 0 }, { "": 0 }, false]);
   // (it moves in the other collection in one of its own modes alone; and there to one the store does not hold)
   K.Part.values.Wide.half = "#333333"; K.Part.values.Compact.half = "#000000"; K.Part.alias = { Compact: {}, Wide: { half: "ink" } }; K.Part.aliasTo = { Compact: {}, Wide: { half: to("Hues") } };
   expect("...one led on in one mode alone, in every combination", await factsFromSnapshot(input(fx)).resolveVar("half").then((t) => Object.values(byMode(t.colours)).map((c) => Math.round(c.r * 255))), [0, 0, 51, 238]);
   K.Part.aliasTo.Wide.half = { id: "g", collection: "Gone", collectionId: "C:Gone", modeId: "9:0", modes: 2 };
   expect("...and one led to a collection the store does not hold says its other modes are not known", /^half, which aliases ink, .*: its other modes are not known$/.test((await factsFromSnapshot(input(fx)).resolveVar("half")).colours.more), true); }
+// (a snapshot of before plugin 0.151.0 says an alias's name and not its collection: one held by a collection of several modes moves
+// unseen, so its colour is known only at rest; one held by collections of one mode alone is the value stored)
+{ const fx = fresh(), K = fx.tokens.collections, each = (f) => ({ Compact: f, Wide: f });
+  K.Hues = { id: "C:Hues", modes: ["Light", "Dark"], defaultMode: "Light", values: { Light: { ink: "#333333", deep: "#333333" }, Dark: { ink: "#eeeeee", deep: "#eeeeee" } }, alias: {} };
+  K.Raw = { id: "C:Raw", modes: ["Value"], values: { Value: { grey: "#333333", led: "#333333" } }, alias: { Value: { led: "deep" } } };
+  K.Old = { id: "C:Old", modes: ["Compact", "Wide"], defaultMode: "Compact", values: each({ moves: "#333333", rests: "#333333", far: "#333333", lost: "#333333" }), alias: each({ moves: "ink", rests: "grey", far: "led", lost: "nobody" }) };
+  K.Mate = { id: "C:Mate", modes: ["Dark", "Light"], defaultMode: "Light", values: { Light: { mate: "#333333" }, Dark: { mate: "#eeeeee" } }, alias: { Light: { mate: "ink" }, Dark: { mate: "ink" } } };
+  const said = async (n) => { const c = (await factsFromSnapshot(input(fx)).resolveVar(n)).colours, at = (m) => { const x = c.at({ Old: "Compact", Hues: "Light", Mate: "Light", ...m }); return x.unread ? /does not say whose/.test(x.unread) : "known"; };
+    return [at({}), at({ Old: "Wide" }), at({ Hues: "Dark", Mate: "Dark" }), Object.keys(c.cols).sort().join()]; };
+  expect("an alias an older snapshot says no collection for is known where every collection it may lead to gives its value, and else said, straight or through another",
+    [await said("moves"), await said("far"), await said("rests")], [["known", "known", true, "Hues,Old"], ["known", "known", true, "Hues,Old"], ["known", "known", "known", "Old"]]);
+  expect("...one to a variable not held is known only at rest, and one to a collection of its own axis in every mode", [await said("lost"), (await said("mate")).slice(0, 3)], [["known", true, "known", "Old"], ["known", "known", "known"]]); }
 expect("a page with no stored component is still listed, in order", F.facts.pages.map((p) => p.name), ["Cover", "❖ Button", "❖ Icon button", "_Parts"]);
 { const fx = fresh(); fx.specs[2].variants[0].children[0] = { name: "Gone", type: "INSTANCE", w: 1, h: 1, instanceOf: null };
   const f = factsFromSnapshot(input(fx));

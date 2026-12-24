@@ -530,6 +530,20 @@ test('an alias whose name finds a variable holding another value than Figma reso
   assert.deepEqual(tokenProperty('border/default', 'Theme', kept, slugsOf(t)), { css: '--theme-border-default' });
 });
 
+test('collections move together where their modes are the same set, and only there', () => {
+  const { axisKey, axesOf } = createRequire(import.meta.url)('./modes.cjs'), D = createRequire(import.meta.url)('./dtcg.js');
+  const sets = { same: [['Light', 'Dark'], ['dark', 'LIGHT']], some: [['Default', 'Compact'], ['Default', 'Compact', 'Wide']], words: [['5. Wide', 'Extra small'], ['extra-small', '5-wide']], none: [['A', 'B'], ['C', 'D']] };
+  const together = Object.fromEntries(Object.entries(sets).map(([k, [a, b]]) => [k, axisKey(a) === axisKey(b)]));
+  assert.deepEqual(together, { same: true, some: false, words: true, none: false });
+  assert.equal(axisKey(['Dark', 'Light', 'Dim']), 'dark|dim|light');
+  // (the axes a sheet's switches are written from, and dtcg.js's copy of the rule, which a plugin loads alone, on the same sets)
+  for (const [k, two] of Object.entries(sets)) {
+    const named = two.map((modes, i) => ({ name: `c${i}`, modes }));
+    assert.equal(axesOf(named).length === 1, together[k], k);
+    assert.equal(D.resolutions(named.map((c) => ({ collection: c.name, variants: c.modes.map((mode) => ({ mode, file: `${c.name}/${mode}` })) }))).length === two[0].length, together[k], `dtcg.js: ${k}`);
+  }
+});
+
 test('an axis key does not depend on the machine locale: members sort by code point', () => {
   const code = "const M=require('./tools/tokens/modes.cjs');const m=(n)=>({name:n,modes:['x','y']});console.log(M.axesOf([m('y'),m('j')])[0].key)";
   const key = (loc) => execFileSync(process.execPath, ['-e', code], { cwd: join(dirname(fileURLToPath(import.meta.url)), '../..'), env: { ...process.env, LC_ALL: loc, LANG: loc }, encoding: 'utf8' }).trim();

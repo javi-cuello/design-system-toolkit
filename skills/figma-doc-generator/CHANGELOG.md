@@ -1,5 +1,6 @@
 # Changelog — figma-doc-generator
 
+- 1.30.4 (2026-12-24): A swatch or sample of a mode a collection does not have is drawn in that collection's default mode, as Figma draws it, where its first was taken; a first mode still taken, where no default is stated, is said.
 - 1.30.3 (2026-12-24): The page check names the kind of what it leaves in the file, and no longer describes it in words.
 - 1.30.2 (2026-12-24): `scripts/describe-coverage.mjs`'s usage says what `--json` prints (independent review). No rule changed.
 - 1.30.1 (2026-12-23): `scripts/verify.js` says the `leaves` words its call is sent with, and that the first load of the other three scripts is a write (report a1a929b5).

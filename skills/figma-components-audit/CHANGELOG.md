@@ -1,5 +1,6 @@
 # Changelog — figma-components-audit
 
+- 2.75.11 (2026-12-24): contrast, text's too, is measured in every combination of modes a page can show, of a colour, an opacity or a text's size; each collection was moved alone, so a miss that takes two passed. Every failing mode is named, and what is not judged is said. Case A167.
 - 2.75.10 (2026-12-24): contrast is measured in every combination of the modes a page can show; each collection was moved alone, so a miss that takes two passed. A colour not known in some mode is said, never judged by another's. Case A167.
 - 2.75.9 (2026-12-24): contrast is measured in the modes of every collection a colour is read through, live and stored, where only its own was asked; one the layer pins is read in that mode alone, and moves no other collection's. Case A167.
 - 2.75.8 (2026-12-24): on a stored run, a fill or stroke colour is read with every collection's own mode stated: a layer set in one collection's mode moves no other's, as in Figma. Contrast is measured in the modes of every collection a colour is read through, live and stored; one the layer pins is read in that mode alone, where only the colour's own collection was asked. Case A167.

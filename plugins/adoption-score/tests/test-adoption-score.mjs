@@ -79,5 +79,11 @@ ok('without library access, library components are Other libraries, never a gues
 const ui = fs.readFileSync(path.join(HERE, '..', 'code.js'), 'utf8');
 ok('the card no longer warns that any library counts, and asks for no token to name the system', !/Any library counts as the system/.test(ui) && /Counts as the system/.test(ui) && /Add libraries by link…/.test(ui) && /Run again to list the libraries/.test(ui) && /setNotSystem\(notSystem\.filter/.test(ui) && !/System libraries/.test(ui));
 
+// (2026-12-24, a review: a collection whose mode is `dark`, asked for in "Dark", gave its light value; the block is probes.js's, written by sync.mjs)
+new Function('module', 'figma', '__html__', 'keys', `${ui}\nkeys.fca = FCA_FACTORY();`)({ exports: {} }, figma, '', keys);
+const modeIn = async (modes, asked) => keys.fca.resolveInMode('v', asked, { variable: async () => ({ variableCollectionId: 'c', valuesByMode: { 1: 'first', 2: 'second' } }), collection: async () => ({ defaultModeId: '1', modes: modes.map((name, i) => ({ name, modeId: String(i + 1) })) }) });
+ok('a variable is read in the mode asked for, whatever the case its collection writes it in', await modeIn(['light', 'dark'], 'Dark') === 'second', await modeIn(['light', 'dark'], 'Dark'));
+ok('…and whatever stands between its words', await modeIn(['Light', 'High contrast'], 'high-contrast') === 'second', await modeIn(['Light', 'High contrast'], 'high-contrast'));
+
 console.log(failed ? `${failed} failed, ${passed} passed` : `${passed} passed`);
 process.exit(failed ? 1 : 0);

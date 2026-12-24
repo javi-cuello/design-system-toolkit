@@ -60,7 +60,7 @@ const takenBy = (node, V, i) => { const w = strokeWidths(node)[i], r = w === nul
    included); on a leaf the two draw alike at a border-box size, so a border, as the stroke says it unless left out. */
 const borderRoom = (node) => ((node.children || []).length ? strokeEffect(node, 'strokesInLayout') === true : node.strokesInLayout !== false);
 const { nameOf } = require("../snapshot/graph.cjs");
-const { readToken } = require('../snapshot/tokens.cjs');
+const { readToken, vouched } = require('../snapshot/tokens.cjs');
 const { slug } = require('../snapshot/spec.cjs');
 
 const SIDES = ['top', 'right', 'bottom', 'left'];
@@ -174,7 +174,7 @@ function resolver(snapshot, tier, typeTier, modes = null, collections = null) {
   // tier for every other: a Mobile section's spacing resolves at Mobile on any screen, report ba6b626b)
   // (`collections`: the one a layer's token is bound in, where the walk recorded that several hold its name)
   // (`from`: a style's binding names its variable's collection itself, which the layer's record does not speak for)
-  const token = (name, mode = tier, from = collections && Object.hasOwn(collections, name) ? collections[name] : undefined) => readToken(snapshot, name, modes ? { ...modes, default: mode } : mode, from);
+  const token = (name, mode = tier, from = collections && Object.hasOwn(collections, name) ? collections[name] : undefined) => vouched(readToken(snapshot, name, modes ? { ...modes, default: mode } : mode, from));
   const colour = (name, from) => {
     const literal = parseColour(name);
     if (literal) return { value: css(literal) };
@@ -1074,7 +1074,7 @@ function tokensOf(ctx) {
     for (const name of [...new Set([...Object.keys(types), ...Object.keys(syntax)])].sort()) {
       const WEB = (syntax[name] || {}).WEB, type = /^(TIMING|EASING)$/.test(types[name]) ? types[name] : null;
       if (!WEB && !type) continue;
-      const { value, unread } = readToken(ctx.snapshot, name, ctx.tier, ctx.prefixed ? c : undefined);
+      const { value, unread } = vouched(readToken(ctx.snapshot, name, ctx.tier, ctx.prefixed ? c : undefined));
       const web = /^(?:var\(\s*(--[^\s,()]+)\s*\)|(--[^\s,()]+))$/.exec(String(WEB || '').trim());
       out.push({ name, type, value, ...(unread && { unread }), syntax: !!WEB, web: web ? web[1] || web[2] : null, exported: tokenProperty(name, c, ctx.prefixed || null, ctx.slugs || null).css || null });
     }

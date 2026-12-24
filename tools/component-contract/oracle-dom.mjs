@@ -68,7 +68,7 @@ export function combosOf(c) {
 export function resolver(tokens) {
   const { axesOf } = req('../tokens/modes.cjs');
   const { pathFor } = req('../tokens/dtcg.js');
-  const { baseMode, valueAt, readings } = req('../snapshot/tokens.cjs');
+  const { baseMode, valueAt, readings, vouched } = req('../snapshot/tokens.cjs');
   const slug = (s) => pathFor(String(s), '')[0];
   const cols = Object.entries((tokens && tokens.collections) || {}).map(([name, e]) => ({ name, modes: e.modes || [], base: baseMode(e), values: e.values || {} }));
   let axes = [];
@@ -81,13 +81,13 @@ export function resolver(tokens) {
     for (const col of cols) {
       if (home && col.name !== home) continue;
       const m = modeOf(col, modes);
-      if (Object.hasOwn(col.values[m] || {}, name)) return valueAt(tokens, col.name, m, name, Object.fromEntries(cols.map((c) => [c.name, modeOf(c, modes)]))).value;
+      if (Object.hasOwn(col.values[m] || {}, name)) return vouched(valueAt(tokens, col.name, m, name, Object.fromEntries(cols.map((c) => [c.name, modeOf(c, modes)])))).value;
     }
     return undefined;
   };
   // (the same token in each of its collection's modes, by mode: a row whose drawn value is one of these is the page's
   // base mode, not the part's)
-  value.modes = (name) => { for (const col of cols) if (col.modes.some((m) => Object.hasOwn(col.values[m] || {}, name))) return Object.fromEntries(readings(tokens, col.name, name).filter((r) => 'value' in r).map((r) => [[...new Set(r.met.filter(([c]) => cols.find((x) => x.name === c).modes.length > 1).map(([, m]) => m))].join(', '), r.value])); return {}; };
+  value.modes = (name) => { for (const col of cols) if (col.modes.some((m) => Object.hasOwn(col.values[m] || {}, name))) return Object.fromEntries(readings(tokens, col.name, name).map(vouched).filter((r) => 'value' in r).map((r) => [[...new Set(r.met.filter(([c]) => cols.find((x) => x.name === c).modes.length > 1).map(([, m]) => m))].join(', '), r.value])); return {}; };
   return value;
 }
 

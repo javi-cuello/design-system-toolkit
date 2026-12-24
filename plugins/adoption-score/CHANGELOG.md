@@ -1,6 +1,10 @@
 # Changelog — Adoption score
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.8.34] - 2026-12-24
+### Fixed
+- A mode is found by the name the token build pairs collections by, and a value read in a collection's default mode for want of one says so
+
 ## [0.8.33] - 2026-12-24
 ### Fixed
 - A token holding a space or a line break is refused when it is typed and before it is sent, in words that never show it: the error Figma's fetch gives repeats it whole.

@@ -1509,9 +1509,10 @@ function forComponent(value, component, byName = () => true) {
    below 0 whatever the rest is (`belowZero`). */
 const tokenRangeOf = (t) => rangesOf(t).tokenRange;
 function rangesOf(t) {
-  const { everyValue } = require('./tokens.cjs'), out = {}, unknown = new Set();
+  const { everyValue, vouched } = require('./tokens.cjs'), out = {}, unknown = new Set();
   for (const [col, c] of Object.entries((t && t.collections) || {})) for (const k of new Set(Object.values(c.values || {}).flatMap((vs) => Object.keys(vs || {})))) {
-    const { values, unread } = everyValue(t, col, k);
+    const got = everyValue(t, col, k), { values, unread } = got;
+    if (values.some((v) => typeof v === 'number')) vouched(got); // (a colour has no range to doubt)
     if (unread) unknown.add(k);
     for (const v of values) if (typeof v === 'number') out[k] = out[k] ? [Math.min(out[k][0], v), Math.max(out[k][1], v)] : [v, v];
   }

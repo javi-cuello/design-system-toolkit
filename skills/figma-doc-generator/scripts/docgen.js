@@ -765,10 +765,24 @@ globalThis.__DOCGEN_FACTORY = function () {
   }
 
   // The mode of a collection whose name matches a column's mode, else its
-  // first: a Light column pins every collection in the chain to Light.
-  function modeIdByName(modes, name) {
+  // default, the one Figma draws where nobody set one: a Light column pins every
+  // collection in the chain to Light.
+  function modeIdByName(modes, name, defaultModeId) {
     for (var i = 0; i < modes.length; i++) if (modes[i].name === name) return modes[i].modeId;
+    for (var j = 0; j < modes.length; j++) if (modes[j].modeId === defaultModeId) return defaultModeId;
     return modes.length ? modes[0].modeId : null;
+  }
+
+  // modeIdByName for a collection: { modeId, named }, `named` false where it has
+  // several modes and none of the name. One whose default mode is not stated is
+  // read in its first, and `unstated` counts it once (`firstMode`).
+  function modeFor(coll, name, unstated) {
+    var several = coll.modes.length > 1, named = !several || coll.modes.some(function (m) { return m.name === name; });
+    if (!named && unstated && !coll.modes.some(function (m) { return m.modeId === coll.defaultModeId; })) {
+      var said = unstated.assisted.firstMode = unstated.assisted.firstMode || [];
+      if (said.indexOf(coll.name) === -1) said.push(coll.name);
+    }
+    return { modeId: modeIdByName(coll.modes, name, coll.defaultModeId), named: named };
   }
 
   // The collection to pin for a variable of collection `collId` on a page that
@@ -1080,7 +1094,7 @@ globalThis.__DOCGEN_FACTORY = function () {
     lineHeightLabel: lineHeightLabel, letterSpacingLabel: letterSpacingLabel,
     unitFormMix: unitFormMix, remRowVerdict: remRowVerdict,
     RUNGS: RUNGS, nextRung: nextRung, normaliseWidths: normaliseWidths,
-    boxOverflow: boxOverflow, modeIdByName: modeIdByName, pinTarget: pinTarget,
+    boxOverflow: boxOverflow, modeIdByName: modeIdByName, modeFor: modeFor, pinTarget: pinTarget,
     srcHash: srcHash, stripComments: stripComments, literalLabel: literalLabel,
     stylesFromSnapshot: stylesFromSnapshot,
     verifyDoc: verifyDoc, VERIFY_CHROME: VERIFY_CHROME, VERIFY_WORDS: VERIFY_WORDS

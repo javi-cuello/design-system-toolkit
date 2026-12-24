@@ -28,6 +28,10 @@ function kindOf(modes) {
   return 'other';
 }
 
+/** Which axis a collection's modes make: the slugs of its modes, sorted, as one string. Two collections with the same key move
+ *  together, any other two each on their own, so a page can show every combination of them. */
+const axisKey = (modes) => modes.map(slug).sort(byCodePoint).join('|');
+
 /**
  * The axes of a set of collections: [{ key, kind, modes, members }], modes and
  * members as slugs, members in name order. `collections` is [{ name, modes }]
@@ -40,8 +44,7 @@ function axesOf(collections) {
   const S = DTCG.collectionSlugs(collections);
   for (const c of [...collections].sort((a, b) => byCodePoint(S[a.name], S[b.name]))) {
     if (c.modes.length < 2) continue;
-    const modes = c.modes.map(slug);
-    const set = [...modes].sort().join('|');
+    const modes = c.modes.map(slug), set = axisKey(c.modes);
     if (!bySet.has(set)) bySet.set(set, { modes, members: [], names: [] });
     bySet.get(set).members.push(S[c.name]);
     bySet.get(set).names.push(c.name);
@@ -101,11 +104,11 @@ const switched = (axis, modes) => { const own = switchEntries(axis, modes); retu
  *  collection nobody set (`otherwise`: each mode of another axis that gives another value, or one not known, `Theme: Light`,
  *  and modes of several that do so only together, `Theme: Light with Size: Small`); `{ unread }`, why its value is not known. */
 function booleanByMode(tokens, collection, name) {
-  const own = tokens.collections[collection].modes, read = own.map((m) => [m, T.valueAt(tokens, collection, m, name)]);
+  const own = tokens.collections[collection].modes, read = own.map((m) => [m, T.vouched(T.valueAt(tokens, collection, m, name))]);
   const lost = read.find(([, r]) => r.unread);
   if (lost) return { unread: lost[1].unread };
   const axes = axesOfTokens(tokens), axisOf = (c) => axes.find((a) => a.names.includes(c)) || c, moved = [];
-  for (const [m, r] of read) for (const { met, value, unread } of T.readings(tokens, collection, name, m)) {
+  for (const [m, r] of read) for (const { met, value, unread } of T.readings(tokens, collection, name, m).map(T.vouched)) {
     if (!unread && value === r.value) continue;
     const by = new Map([[axisOf(collection), null]]); // axis → the first collection of it met off its default
     for (const [c, x] of met) if (!by.has(axisOf(c)) && x !== T.baseMode(tokens.collections[c])) by.set(axisOf(c), `${c}: ${x}`);
@@ -152,4 +155,4 @@ function readBooleans(tokens, projectModes = {}) {
   return { written, leftOut };
 }
 
-module.exports = { slug, THEME, RESPONSIVE, kindOf, axesOf, axesOfTokens, modeOf, keyed, collectionsOf, attribute, attributesOf, sameModes, switchEntries, switched, booleanByMode, booleanModes, booleansLeftOut };
+module.exports = { slug, THEME, RESPONSIVE, kindOf, axisKey, axesOf, axesOfTokens, modeOf, keyed, collectionsOf, attribute, attributesOf, sameModes, switchEntries, switched, booleanByMode, booleanModes, booleansLeftOut };

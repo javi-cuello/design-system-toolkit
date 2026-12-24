@@ -241,7 +241,7 @@ export function partProblems(parts) {
  */
 export function tokenLists(snapshot = {}, readToken) {
   const colours = [];
-  const lengths = [], unread = new Set(), hasDark = Object.values(snapshot.collections || {}).some((c) => Object.keys(c.values || {}).some((m) => /^dark$/i.test(m)));
+  const lengths = [], unread = new Set(), unsaid = new Set(), hasDark = Object.values(snapshot.collections || {}).some((c) => Object.keys(c.values || {}).some((m) => /^dark$/i.test(m)));
   for (const [collection, c] of Object.entries(snapshot.collections || {})) {
     // the collection's default mode in Figma; else its first, as it names its modes; else the first it holds
     const base = [c.defaultMode, (c.modes || [])[0], ...Object.keys(c.values || {})].find((m) => m && (c.values || {})[m]);
@@ -252,8 +252,9 @@ export function tokenLists(snapshot = {}, readToken) {
     const scoped = (t, name) => ({ ...(c.scopes && c.scopes[name] ? { ...t, scopes: c.scopes[name] } : t), ...(hidden.has(name) ? { private: true } : {}) });
     for (const name of Object.keys((c.values || {})[base] || {})) {
       // (the mode called Dark, which a token of one mode takes from the collection it aliases)
-      const { value: v, unread: why } = readToken(snapshot, name, base, collection), dark = hasDark ? readToken(snapshot, name, 'dark', collection) : {};
+      const { value: v, unread: why, unsaid: old } = readToken(snapshot, name, base, collection), dark = hasDark ? readToken(snapshot, name, 'dark', collection) : {};
       for (const x of [why, dark.unread]) if (x) unread.add(x);
+      for (const x of [old, dark.unsaid]) if (x) unsaid.add(x);
       if (typeof v === 'string' && /^#|^rgba?\(/.test(v)) colours.push(scoped({ group: collection, name, value: v, ...(typeof dark.value === 'string' && dark.value !== v ? { dark: dark.value } : {}) }, name));
       else if (typeof v === 'number') lengths.push(scoped({ group: name.split('/')[0], name, value: v }, name));
     }
@@ -289,7 +290,7 @@ export function tokenLists(snapshot = {}, readToken) {
     const vs = ((owns.iconVariables || {})[icon] || []).filter((x) => x.name === name), own = vs.length > 1 ? null : vs.length ? holding(name, vs[0]) : { name };
     if (own) iconColours[icon] = own; else delete iconColours[icon];
   }
-  return { colours, lengths, shadows, ...(unread.size ? { unread: [...unread] } : {}), ...(Object.keys(iconColours).length ? { iconColours } : {}), textStyles: (snapshot.textStyles || []).map((s) => s.name), textStyleOf };
+  return { colours, lengths, shadows, ...(unread.size ? { unread: [...unread] } : {}), ...(unsaid.size ? { unsaid: [...unsaid] } : {}), ...(Object.keys(iconColours).length ? { iconColours } : {}), textStyles: (snapshot.textStyles || []).map((s) => s.name), textStyleOf };
 }
 
 /* The colour an icon is drawn in until it is given one, { name, group } (tokenLists iconColours), by its component's name. */

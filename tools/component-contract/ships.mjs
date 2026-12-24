@@ -10,7 +10,7 @@
  *   content    HTML that parses again as itself, each element where the HTML Standard's index allows it (html-content.mjs)
  *   types      TypeScript over the React file, strict, with React's own types
  *   lint       the rules of static-gates.mjs over its sheet, markup and icon files
- *   contrast   every theme of the tokens, its text judged by axe on the ground the library states
+ *   contrast   every combination of modes that gives its colours, its text judged by axe on the ground the library states
  *   sideways   no sideways scroll in a page 320 CSS px wide
  *   mirrored   right to left: no physical left or right where CSS has a logical one, and every box mirrored
  *   keyboard   an interactive component's keyboard and focus script plays with no fault
@@ -59,7 +59,7 @@ import { plainFocus } from './fold-states.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), OWN = path.join(HERE, '..', '..');
 const req = createRequire(import.meta.url);
-const { baseMode, valueAt, everyValue, unreadNote, withAxes } = req('../snapshot/tokens.cjs');
+const { baseMode, valueAt, everyValue, reachOf, unreadNote, withAxes } = req('../snapshot/tokens.cjs'), MODES = req('../tokens/modes.cjs'), { opacityScale } = req('../tokens/dtcg.js');
 const NONE = 'not measurable here: ';
 const SAMPLE = 'tools/contract-editor/sample', CONTEXT = 'design-system-context.md';
 const AUDITS = ['figma-components-audit', 'figma-foundations-audit', 'component-validator'];
@@ -108,32 +108,70 @@ const each = (L) => Object.values(L.library).sort((a, b) => byCodePoint(a.folder
 
 /* ── the tokens, a sheet for each theme ── */
 const isColour = (v) => typeof v === 'string' && /^(#|rgb|hsl|oklch|oklab|lab|lch|color\()/i.test(v);
-/* The themes: each mode of each collection that holds colours and has more than one mode, the rest at their first. */
-export function themesOf(tokens) {
-  const cols = Object.entries(tokens.collections || {}), of = cols.filter(([, c]) => (c.modes || []).length > 1 && c.modes.some((m) => Object.values(c.values[m] || {}).some(isColour)));
-  return of.length ? of.flatMap(([col, c]) => c.modes.map((mode) => ({ name: of.length > 1 ? `${col}: ${mode}` : mode, modes: { [col]: mode } }))) : [{ name: 'the one theme', modes: {} }];
+/* Every token as the sheet names it: [custom property, collection, name], and true where contrast is judged by it though it is no
+   colour (`judged`: a name an opacity, a text's size or its weight is bound to, judgedBy). */
+export const tokensHeld = (tokens, cssName, judged = new Set()) => Object.entries(tokens.collections || {}).flatMap(([col, c]) => [...new Set(Object.values(c.values || {}).flatMap(Object.keys))].map((name) => [cssName('', name), col, name, ...(judged.has(name) ? [true] : [])]));
+/* The size and weight a text style's variables give it, as its own custom properties, where each value is a number: a mode moves them too. */
+export const stylesHeld = (tokens, cssName) => (tokens.textStyles || []).flatMap((t) => [['fontSize', 'font-size'], ['fontWeight', 'font-weight']].flatMap(([k, css]) => {
+  const b = (t.bound || {})[k], got = b && (tokens.collections || {})[b.collection] ? everyValue(tokens, b.collection, b.name).values : [];
+  return got.length && got.every((v) => typeof v === 'number') ? [[`${cssName('', t.name)}-${css}`, b.collection, b.name, true]] : [];
+}));
+/* How many combinations of modes one component is read in: a bound, since they multiply (one public library's colours all
+   together have 306,360). A quarter of the audit's 1,024 (its audit.js MOST_COMBINATIONS), whose combination is arithmetic: here
+   each is drawn and read by a browser. Which combinations there are is one rule, held to the audit's by test-ships.mjs. What is past it is said, and the component is bad. */
+export const THEMES = 256;
+/* The themes `held` can be shown in: every combination of the modes its colours, and what else contrast is judged by, are read through, collections of one axis
+   (tokens/modes.cjs) moving as one and the rest in their default mode. The first is the page nobody switched, each collection
+   in its own default: where two of one axis differ in it, a step of that axis of its own, met with every mode of the others. Of several axes, a name says those off their
+   default. `of`: how many there are, `themes` the first `limit` of them. */
+export function themesOf(tokens, held = tokensHeld(tokens, (_, n) => n), limit = THEMES) {
+  const cols = tokens.collections || {}, values = (col, name) => Object.values(cols[col].values || {}).map((v) => v[name]);
+  const reached = new Set(held.filter(([, col, name, judged]) => judged || values(col, name).some(isColour)).flatMap(([, col, name]) => reachOf(tokens, col, name).through));
+  const axes = MODES.axesOfTokens(tokens).map((a) => a.names.filter((n) => reached.has(n))).filter((names) => names.length).map((names) => {
+    const [col] = names, base = baseMode(cols[col]), as = MODES.slug(base), one = names.every((n) => MODES.slug(baseMode(cols[n])) === as);
+    return { col, modes: one ? [base, ...cols[col].modes.filter((m) => m !== base)] : [null, ...cols[col].modes], atRest: (m) => m === null || (one && m === base) };
+  });
+  if (!axes.length) return { themes: [{ name: 'the one theme', modes: {} }], of: 1 };
+  const every = axes.reduce((t, a) => t * a.modes.length, 1), themes = [];
+  for (let i = 0; i < every && themes.length < limit; i++) {
+    let left = i;
+    const on = axes.map((a) => { const m = a.modes[left % a.modes.length]; left = Math.floor(left / a.modes.length); return [a, m]; });
+    const name = on.filter(([a, m]) => m !== null && (axes.length === 1 || !a.atRest(m))).map(([a, m]) => (axes.length === 1 ? m : `${a.col}: ${m}`)).join(' with ') || 'the default modes';
+    themes.push({ name, modes: Object.fromEntries(on.filter(([, m]) => m !== null).map(([a, m]) => [a.col, m])) });
+  }
+  return { themes, of: every };
 }
 /* The mode each collection is in in a theme: the one the theme gives it or its axis (tokens.cjs withAxes), else its default, the one the written sheet has with no attribute. */
 const modesIn = (tokens, modes) => { const on = withAxes(tokens, modes); return Object.fromEntries(Object.entries(tokens.collections || {}).map(([n, c]) => [n, on[n] || baseMode(c)])); };
-/* A token as a theme's sheet writes it (`at`: modesIn). */
-const readIn = (tokens, at, col, name) => valueAt(tokens, col, at[col], name, at);
-/* The custom properties a theme moves, null for the one theme: those its own axis's collections set, and any other's that points
-   into it at values that differ by its modes. A state naming none of them is drawn the same there as in the first. */
-export const setBy = (tokens, theme, cssName) => {
-  const at = Object.entries(withAxes(tokens, theme.modes)), cols = Object.entries(tokens.collections || {});
-  if (!at.length) return null;
-  const each = new Map(at.map(([col]) => [col, tokens.collections[col].modes.map((m) => modesIn(tokens, { [col]: m }))]));
-  const moved = ([of, c]) => at.flatMap(([col]) => (of === col || !c.aliasTo ? [] : Object.keys((c.alias || {})[baseMode(c)] || {}).filter((name) => new Set(each.get(col).map((on) => JSON.stringify(readIn(tokens, on, of, name)))).size > 1)));
-  return new Set([...at.flatMap(([col, mode]) => Object.keys(tokens.collections[col].values[mode] || {})), ...cols.flatMap(moved)].map((name) => cssName('', name)));
-};
-/* `bare`: the tokens that are plain numbers, read off where the library binds them (bareOf), never off a name. */
-export function tokensCssOf(tokens, modes, cssName, bare = new Set()) {
-  const out = [], at = modesIn(tokens, modes);
-  for (const [col, c] of Object.entries(tokens.collections || {})) for (const name of Object.keys(c.values[at[col]] || {})) {
-    const v = readIn(tokens, at, col, name).value;
-    if (typeof v !== 'number' && typeof v !== 'string') continue; // a token of a shape this does not write, or whose value the snapshot does not settle: left undefined, and a component that names it is not read
-    out.push(`${cssName('', name)}: ${typeof v === 'number' ? (bare.has(name) ? v : `${v}px`) : v};`);
+/* `held` as a theme's sheet writes it: `css`, and `unread`, why one it leaves undefined has no known value there. `bare`: the
+   tokens that are plain numbers, each with what divides it (100 for an opacity counted to 100, else 1), read off where the
+   library binds them (bareOf), never off a name. */
+function writtenIn(tokens, modes, held, bare) {
+  const at = modesIn(tokens, modes), written = new Map(), lost = new Map();
+  for (const [property, col, name] of held) {
+    const { value: v, unread } = valueAt(tokens, col, at[col], name, at);
+    if (unread) lost.set(property, unread);
+    else if (typeof v === 'number' || typeof v === 'string') written.set(property, typeof v !== 'number' ? v : bare.has(name) ? v / bare.get(name) : property.endsWith('-font-weight') ? v : `${v}px`); // (a token of another shape is left undefined, and a component that names it is not read)
   }
+  return { css: [...written].map(([k, v]) => `${k}: ${v};`).join(' '), unread: [...lost].filter(([k]) => !written.has(k)).map(([, why]) => why) };
+}
+/* Every set of modes a layer of these contracts can be under by its own or a parent's pin ({ axis key: mode }), as the markup
+   writes one (tokens/modes.cjs attribute); a layer under none left out. */
+export function pinsOf(contracts) {
+  const by = {};
+  for (const c of contracts) for (const [k, v] of statedIn(c)) if (k === 'modes' && v && typeof v === 'object') for (const [key, mode] of Object.entries(v)) if (typeof mode === 'string') (by[key] ||= new Set()).add(mode);
+  return Object.keys(by).sort(byCodePoint).reduce((l, key) => l.flatMap((p) => [p, ...[...by[key]].sort(byCodePoint).map((m) => ({ ...p, [key]: m }))]), [{}]).slice(1);
+}
+/* The themes that draw `held` apart, each once under the first of its names: { name, css, unread, pinned }, `pinned` what a layer
+   under each of `pins` has there, by the pins as JSON; and `past`, what the bound left out, or null. */
+export function drawnApart(tokens, held, bare = new Map(), limit = THEMES, pins = []) {
+  const axes = MODES.axesOfTokens(tokens), under = (modes, pin) => ({ ...withAxes(tokens, modes), ...Object.fromEntries(axes.filter((a) => pin[a.key]).flatMap((a) => a.names.map((n) => [n, tokens.collections[n].modes.find((m) => MODES.slug(m) === pin[a.key])]).filter(([, m]) => m))) });
+  const { themes, of } = themesOf(tokens, held, limit), seen = new Set(), apart = [];
+  for (const t of themes) { const w = { ...writtenIn(tokens, t.modes, held, bare), pinned: {} }; for (const p of pins) { const x = writtenIn(tokens, under(t.modes, p), held, bare); w.pinned[JSON.stringify(p)] = x.css; w.unread = [...new Set([...w.unread, ...x.unread])]; } const key = JSON.stringify(w); if (!seen.has(key)) { seen.add(key); apart.push({ name: t.name, ...w }); } }
+  return { apart, past: themes.length < of ? `${themes.length} of the ${of} combinations of its modes read` : null };
+}
+export function tokensCssOf(tokens, modes, cssName, bare = new Map()) {
+  const out = [writtenIn(tokens, modes, tokensHeld(tokens, cssName), bare).css];
   for (const t of tokens.textStyles || []) { const b = cssName('', t.name); out.push(`${b}-font-family: ${t.family};`, `${b}-font-size: ${t.size}px;`, `${b}-font-weight: ${t.weight};`, `${b}-line-height: ${t.lineHeight}px;`, `${b}-letter-spacing: ${t.letterSpacing}px;`); }
   return `:root { ${out.join(' ')} }`;
 }
@@ -148,9 +186,30 @@ const statedIn = (x) => {
   }
   return out;
 };
-export const bareOf = (L) => new Set(each(L).flatMap((c) => statedIn(c).filter(([k, v]) => (k === 'opacity' || k === 'weight') && typeof v === 'string').map(([, v]) => v)));
+// (each with what its number is divided by: an opacity variable counts to 100, figma-fact:opacity-variable-counts-to-100, and CSS's
+// opacity to 1; a library whose own are all 1 or less is read as it is written, tokens/dtcg.js opacityScale)
+export const bareOf = (L) => {
+  const at = (key) => [...new Set(each(L).flatMap((c) => statedIn(c).filter(([k, v]) => k === key && typeof v === 'string').map(([, v]) => v)))], faded = at('opacity');
+  const by = opacityScale(Object.values((L.tokens || {}).collections || {}).flatMap((c) => Object.values(c.values || {}).flatMap((m) => faded.map((n) => m[n]))));
+  return new Map([...at('weight').map((n) => [n, 1]), ...faded.map((n) => [n, by])]);
+};
+
+/* The names an opacity, a text's size or its weight is bound to: what contrast is judged by beside the colours. */
+export const judgedBy = (L) => new Set(each(L).flatMap((c) => statedIn(c).filter(([k, v]) => ['opacity', 'fontSize', 'weight'].includes(k) && typeof v === 'string').map(([, v]) => v)));
 
 /* ── the browser's one reading ── */
+/* In the page: each layer under a pinned mode given that mode's tokens (`pinned`, drawnApart's), the nearest pin of an axis
+   winning, as its attribute does in the sheet the token build writes. A set of pins no contract states throws. */
+const pinLayers = (pinned) => {
+  const keys = [...new Set(Object.keys(pinned).flatMap((p) => Object.keys(JSON.parse(p))))].sort((a, b) => (a < b ? -1 : 1));
+  for (const el of document.querySelectorAll(keys.map((k) => `#stage [data-${k}]`).join())) {
+    const on = {}; for (const k of keys) { const at = el.closest(`#stage [data-${k}]`); if (at) on[k] = at.getAttribute(`data-${k}`); }
+    const css = pinned[JSON.stringify(on)];
+    if (css === undefined) throw new Error(`a layer is in modes no contract states: ${JSON.stringify(on)}`);
+    for (const d of css.split('; ')) { const cut = d.indexOf(': '); if (cut > 0) el.style.setProperty(d.slice(0, cut), d.slice(cut + 2).replace(/;$/, '')); }
+  }
+  return true;
+};
 /* Every combination a page can show, each with the arguments its render function takes and the pointer state forced: the
    pseudo-class the library's settings give it (`pointer`), and whether it is focus a pointer gives (`plain`, fold-states.mjs plainFocus). */
 export function shownOf(c, L, G) {
@@ -226,7 +285,7 @@ export function readAtOnce(L, G, limit) {
   return { states, read, n, of: order.reduce((t, f) => t + states[f].length, 0) };
 }
 async function readInBrowser(L, G, limit) {
-  const themes = themesOf(L.tokens), bare = bareOf(L), elements = htmlContent().elements, out = {}, ground = L.settings.ground ? G.names.cssName('', L.settings.ground) : null;
+  const held = [...tokensHeld(L.tokens, G.names.cssName, judgedBy(L)), ...stylesHeld(L.tokens, G.names.cssName)], bare = bareOf(L), elements = htmlContent().elements, out = {}, ground = L.settings.ground ? G.names.cssName('', L.settings.ground) : null;
   const { drawn, failed } = G.gates.drawnEach(L.library, { settingsOf: L.settingsOf }), once = readAtOnce(L, G, limit), closure = G.site.closuresOf(L.library);
   for (const [f, why] of Object.entries(failed)) out[f] = { unread: `not drawn: ${why}` };
   for (const c of each(L)) if (!out[c.folder] && !once.read.has(c.folder)) out[c.folder] = { unread: `not read: one run reads ${limit} states, and its ${once.states[c.folder].length} are past them (--states <n> reads more)` };
@@ -238,9 +297,7 @@ async function readInBrowser(L, G, limit) {
     await waitFor(tab, '!!window.ready');
     await viewport(tab, 320, 800);
     await tab.evaluate(`{ const s = document.createElement('style'); s.textContent = 'body { margin: 0;${ground ? ` background: var(${ground});` : ''} }'; document.head.append(s); const t = document.createElement('style'); t.id = 'theme'; document.head.append(t); window.unmirrored = ${unmirrored}; window.contentFaults = ${contentFaultsSource()}; window.ELEMENTS = ${JSON.stringify(elements)}; }`);
-    const themeCss = themes.map((t) => `@layer tokens { ${tokensCssOf(L.tokens, t.modes, G.names.cssName, bare)} }`);
-    const theme = (i) => tab.evaluate(`document.getElementById('theme').textContent = ${JSON.stringify(themeCss[i])}; true`);
-    const sets = themes.map((t) => setBy(L.tokens, t, G.names.cssName));
+    const theme = (css) => tab.evaluate(`document.getElementById('theme').textContent = ${JSON.stringify(`@layer tokens { :root { ${css} } }`)}; true`);
     const all = Object.values(drawn).map((d) => d.sheet).join('\n');
     for (const c of each(L)) {
       if (out[c.folder]) continue;
@@ -250,30 +307,35 @@ async function readInBrowser(L, G, limit) {
       if (missing.length) { out[c.folder] = { unread: `its sheet names ${missing.length} token(s) this library's tokens do not define: ${missing.slice(0, 3).join(', ')}` }; continue; }
       const states = {}, roles = new Set();
       out[c.folder] = { states, roles: [] };
-      const names = new Set([ground, ...[...closure([c.folder])].flatMap((f) => [...((drawn[f] || {}).sheet || '').matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]))]);
-      const own = themes.map((t, i) => i).filter((i) => !i || [...names].some((v) => sets[i].has(v)));
+      const placed = new Set(closure([c.folder])), names = new Set([ground, ...[...placed].flatMap((f) => [...((drawn[f] || {}).sheet || '').matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]))]);
+      const { apart, past } = drawnApart(L.tokens, held.filter(([property]) => names.has(property)), bare, THEMES, pinsOf(each(L).filter((x) => placed.has(x.folder))));
+      const pin = async (t) => { if (Object.keys(t.pinned).length) await tab.evaluate(`(${pinLayers})(${JSON.stringify(t.pinned)})`); };
       for (const s of once.states[c.folder]) {
         if (s.why) { states[s.name] = { unread: s.why }; continue; }
         try {
-          await theme(0);
+          await theme(apart[0].css);
           await tab.evaluate(`document.getElementById('stage').replaceChildren(window.R[${JSON.stringify(c.folder)}](${JSON.stringify(s.args)})); true`);
+          await pin(apart[0]);
           if (s.pointer) await forceState(tab, [{ selector: G.markup.partSelector(c, G.code.namer(c.folder, G.site.ELEMENT), 'root'), pseudo: s.pointer, ...(s.plain && { plain: true }) }]);
           const r = await tab.evaluate(`({ content: contentFaults('#stage', ELEMENTS), wide: document.documentElement.scrollWidth, turned: unmirrored('#stage') })`);
           const text = {};
-          for (const i of own) {
-            if (i) await theme(i);
+          for (const [i, t] of apart.entries()) {
+            if (i && t.unread.length) { text[t.name] = t.unread.map((why) => `not decided, ${why}`); continue; } // (the page would draw it as the theme before did)
+            if (i) { await theme(t.css); await pin(t); }
             const a = await axeAt(tab, '#stage'), of = (list, is) => list.filter((v) => (v.id === 'color-contrast') === is).flatMap((v) => v.paths.map((p) => `${v.id}: ${p}`));
             if (!i) { r.axe = of(a.axe, false); r.widgets = a.widgets; r.composite = a.composite; }
-            text[themes[i].name] = [...of(a.axe, true), ...of(a.incomplete, true).map((x) => `not decided, ${x}`)];
+            text[t.name] = [...of(a.axe, true), ...of(a.incomplete, true).map((x) => `not decided, ${x}`), ...t.unread.map((why) => `not decided, ${why}`)];
           }
+          if (past) text['every combination'] = [`not decided, ${past}`];
           const ax = await readAx(tab, '#stage');
           if (ax.unread) throw new Error(ax.unread);
           for (const n of ax.nodes) if (r.widgets.includes(n.role) || n.focusable) roles.add(n.role);
           // (a pointer state is forced already; focus is asked of every other, in each theme that draws it apart)
           const reached = s.pointer ? [] : await keyboardReached(tab, ax.nodes, r.composite);
-          if (reached.length) for (const i of own) {
-            await theme(i);
-            for (const p of await unshownFocus(tab, reached)) r.axe.push(`focus-visible: ${p} shows nothing at keyboard focus (${themes[i].name})`);
+          if (reached.length) for (const t of apart) {
+            if (t !== apart[0] && t.unread.length) continue; // (said above: not drawn)
+            await theme(t.css); await pin(t);
+            for (const p of await unshownFocus(tab, reached)) r.axe.push(`focus-visible: ${p} shows nothing at keyboard focus (${t.name})`);
           }
           delete r.widgets; delete r.composite;
           states[s.name] = { ...r, text };

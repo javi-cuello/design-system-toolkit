@@ -476,7 +476,7 @@ export const blursLast = (ls) => [...ls.filter((l) => !/_BLUR$/.test((l && l.typ
    holding the name at different values there. Tested by test-to-figma.mjs. */
 const axesSeen = new WeakMap();
 export function tokenValueAt(tokens, name, A, id) {
-  const MODES = req('../tokens/modes.cjs'), cols = Object.entries((tokens && tokens.collections) || {});
+  const MODES = req('../tokens/modes.cjs'), { readToken, vouched } = req('../snapshot/tokens.cjs'), cols = Object.entries((tokens && tokens.collections) || {});
   // (the axes once per tokens file)
   if (tokens && !axesSeen.has(tokens)) axesSeen.set(tokens, MODES.axesOfTokens(tokens));
   const axes = (tokens && axesSeen.get(tokens)) || [];
@@ -497,8 +497,8 @@ export function tokenValueAt(tokens, name, A, id) {
     if (!Object.values(c.values || {}).some((m) => m && name in m)) continue;
     // (an alias is read where it leads, each collection in the mode in force here: tokens.cjs; a mode not stated is no
     // mode's name there, so what differs by it is unread)
-    const mode = modeIn(cname, c), leads = mode != null && c.aliasTo && ((c.alias || {})[mode] || {})[name];
-    const v = mode == null ? undefined : leads ? req('../snapshot/tokens.cjs').readToken(tokens, name, Object.fromEntries(cols.map(([k, x]) => [k, modeIn(k, x) ?? 'a mode not stated'])), cname).value : ((c.values || {})[mode] || {})[name];
+    const mode = modeIn(cname, c), leads = mode != null && ((c.alias || {})[mode] || {})[name];
+    const v = mode == null ? undefined : leads ? vouched(readToken(tokens, name, Object.fromEntries(cols.map(([k, x]) => [k, modeIn(k, x) ?? 'a mode not stated'])), cname)).value : ((c.values || {})[mode] || {})[name];
     if (v === undefined) return undefined;
     vals.add(JSON.stringify(v));
   }
@@ -4761,9 +4761,9 @@ export const styleIdsOf = (n) => {
    mode left out (derive leaves a fill that paints nothing out, the style kept alone). The drawing sets a style only where
    this equals the part's colour: one edited since is drawn as its colour and said, never the style's old colour. */
 export function styleColours(tokenFile, names) {
-  const { everyValue } = req('../snapshot/tokens.cjs'), clear = (c) => { const x = parseColour(String(c)); return !!x && x[3] < 0.5 / 255; };
+  const { everyValue, vouched } = req('../snapshot/tokens.cjs'), clear = (c) => { const x = parseColour(String(c)); return !!x && x[3] < 0.5 / 255; };
   // (a value the snapshot does not settle is not known to be clear)
-  const modes = (n) => { const got = Object.keys((tokenFile && tokenFile.collections) || {}).map((col) => everyValue(tokenFile, col, n)), vs = got.flatMap((g) => (g.unread ? [...g.values, null] : g.values)); return vs.length ? vs : [n]; };
+  const modes = (n) => { const got = Object.keys((tokenFile && tokenFile.collections) || {}).map((col) => vouched(everyValue(tokenFile, col, n))), vs = got.flatMap((g) => (g.unread ? [...g.values, null] : g.values)); return vs.length ? vs : [n]; };
   return Object.fromEntries(((tokenFile && tokenFile.paintStyles) || []).filter((x) => names.includes(x.name))
     .map((x) => [x.name, (x.paints || []).map((q) => (q.type === 'SOLID' ? q.color : q.type === 'IMAGE' ? 'IMAGE' : q)).filter((c) => !(typeof c === 'string' && modes(c).every(clear)))]));
 }
@@ -4813,6 +4813,8 @@ export function textVarsOf(p, tokenFile) {
 export const drawnValues = (...asked) => Object.fromEntries(drawnReads(...asked).filter(([, r]) => r.value != null).map(([n, r]) => [n, r.value]));
 /* Why each token the snapshot holds has no value there, `{ name: why }`: said where its variable cannot be bound (RUNTIME's V). */
 export const unreadValues = (...asked) => Object.fromEntries(drawnReads(...asked).filter(([, r]) => r.unread && r.among).map(([n, r]) => [n, r.unread]));
+/* Why a drawn value may be another in its mode, one line, or null: an older snapshot does not say whose an alias is. */
+export const unsaidValues = (...asked) => req('../snapshot/tokens.cjs').doubtNote(drawnReads(...asked).map(([, r]) => r.unsaid).filter(Boolean));
 function drawnReads(tokenFile, names, mode, p, set) {
   const { readToken, homesOf } = req('../snapshot/tokens.cjs');
   const from = homesOf(...p.variants.map(({ anatomy }) => ({ anatomy })), { anatomy: { set: { set } } });
@@ -6450,6 +6452,8 @@ export function drawingOf(c, where, { settings, into, folder = null, mains, toke
   keys.effects = Object.fromEntries(Object.entries(Object.groupBy((tokenFile.effects || []).filter((fx) => fx.key && want.effects.includes(fx.name)), (fx) => fx.name)).filter(([, xs]) => new Set(xs.map((x) => x.key)).size === 1).map(([n, xs]) => [n, xs[0].key]));
   keys.values = drawnValues(tokenFile, want.vars, settings.mode, withOwnParts(p, derived.ownParts), arrangement && arrangement.set);
   keys.valuesUnread = unreadValues(tokenFile, want.vars, settings.mode, withOwnParts(p, derived.ownParts), arrangement && arrangement.set);
+  const unsaid = unsaidValues(tokenFile, want.vars, settings.mode, withOwnParts(p, derived.ownParts), arrangement && arrangement.set);
+  if (unsaid) console.error(`${p.name}: ${unsaid}`);
   // the scratch file is the library's own file: what it holds is taken from it (RUNTIME's ownKeys), published or not
   keys.ownFile = !!libKey && into === libKey;
   keys.modes = modeSets(tokenFile, { ownFile: keys.ownFile });

@@ -1,6 +1,6 @@
 # Figma standard — how a design-system library is built in Figma
 
-**Version 2.42.2** — history in [`changelog/figma-standard.md`](changelog/figma-standard.md).
+**Version 2.42.3** — history in [`changelog/figma-standard.md`](changelog/figma-standard.md).
 
 **Scope.** How a component library is built inside Figma: variant axes and states, how everything in it is named (components, properties and their values, parts, layers, pages, tokens and styles, which code takes as written), page structure, and the token rules that only Figma can hold. How any rule is admitted, enforced, changed and retired is [`toolkit-standard.md`](toolkit-standard.md)'s (§C).
 
@@ -154,9 +154,9 @@ Cite a rule as `figma-standard rule N`.
 
     *Evidence:* (Mechanism, not an incident.) A paint caches the colour of the mode on screen, so one reading checks one mode; following aliases into their target's first mode once gave Light and Dark identical ratios, so an alias is followed by mode name.
 
-   *Checked:* `skills/figma-components-audit/scanner/audit.js` "accessibility|contrast|"; `skills/figma-components-audit/scanner/audit.js` "accessibility|non-text|"; `skills/figma-components-audit/scanner/audit.js` "accessibility|on-page|" — text over an opaque surface inside its component, in the mode each variant resolves to; icons and form-control borders in every mode; layers with no surface of their own over the page surfaces; disabled variants exempt.
+   *Checked:* `skills/figma-components-audit/scanner/audit.js` "accessibility|contrast|"; `skills/figma-components-audit/scanner/audit.js` "accessibility|non-text|"; `skills/figma-components-audit/scanner/audit.js` "accessibility|on-page|" — text, icons, form-control borders and focus rings, each over its surface in every combination of the modes its colours are read through, a layer's own set mode kept, past 1,024 combinations each collection alone and said so; layers with no surface of their own over the page surfaces; disabled variants exempt.
 
-   *Reviewed:* `skills/figma-components-audit/SKILL.md` "bin/closing --judgement figma-standard" — every other mode, and translucent surfaces, which one reading cannot see; the reader names the failing token pair and its mode.
+   *Reviewed:* `skills/figma-components-audit/SKILL.md` "bin/closing --judgement figma-standard" — the colours the run says it could not judge in every mode, and translucent surfaces; the reader names the failing token pair and its mode.
 
 33. **A component is built from auto-layout frames, never groups, and its text hugs vertically.** A `GROUP` inside a component becomes a frame; a boolean operation inside an icon is not a group. A text layer has no fixed height unless it truncates by design (`ENDING`, a maximum line count) or fills its parent by instruction.
 

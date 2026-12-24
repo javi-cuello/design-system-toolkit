@@ -8,7 +8,7 @@ import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { PARTS, bareOf, count, judged, libraryOf, logicalOf, readAtOnce, setBy, shownOf, themesOf, tokensCssOf, typesOf, unboundOf } from './ships.mjs';
+import { PARTS, THEMES, bareOf, count, drawnApart, judged, judgedBy, libraryOf, logicalOf, readAtOnce, shownOf, stylesHeld, themesOf, tokensCssOf, tokensHeld, typesOf, unboundOf } from './ships.mjs';
 import * as ships from './ships.mjs';
 import { INDEX, contentFrom, contentJson, htmlContent, indexCut } from './html-content.mjs';
 import { prune } from './read-cache.mjs';
@@ -75,16 +75,52 @@ same('a corner, a side and a value take their logical names', ['margin-left:0', 
   ['margin-inline-start', 'inset-inline-start', 'border-start-end-radius', 'border-inline-start-width', 'text-align: end', 'float: inline-start']);
 same('what has no logical twin, or is one, is no fault', ['margin-inline-start:0', 'text-align:start', 'width:0', 'scroll-snap-align:left'].map((d) => { const [prop, value] = d.split(':'); return logicalOf({ prop, value }); }), [null, null, null, null]);
 const colours = { collections: { Look: { modes: ['Light', 'Dark'], values: { Light: { 'Color/a': '#fff' }, Dark: { 'Color/a': '#000' } } }, Size: { modes: ['md', 'sm'], values: { md: { 'Space/4': 4 }, sm: { 'Space/4': 2 } } } } };
-same('a theme is a mode of a collection that holds colours', themesOf(colours).map((t) => t.name), ['Light', 'Dark']);
+const named = (t) => themesOf(t).themes.map((x) => x.name), plain = (_, n) => `--${n}`, apartOf = (t, ...names) => drawnApart(t, tokensHeld(t, plain).filter(([, , n]) => names.includes(n))).apart;
+same('a theme is a mode of a collection that holds colours', named(colours), ['Light', 'Dark']);
+{ // (2026-12-24, a review: a theme moved one collection, so an axis was read once a collection and no two axes together)
+  const c = (name, values, defaultMode) => ({ modes: Object.keys(values), defaultMode: defaultMode || Object.keys(values)[0], values: Object.fromEntries(Object.entries(values).map(([m, v]) => [m, { [name]: v }])) });
+  const look = c('look', { Light: '#ffffff', Dark: '#000000' }), raw = c('raw', { light: '#fffffe', dark: '#000001' }), ink = c('ink', { Strong: '#111111', Soft: '#777777' }), wide = c('wide', { Strong: '#222222', Soft: '#888888', Wide: '#999999' });
+  same('two collections of the same modes are one theme a mode, once', named({ collections: { Look: look, Raw: raw } }), ['Light', 'Dark']);
+  same('two axes that hold colours are combined, the page nobody switched first, and a name says what is off its default', named({ collections: { Look: look, Ink: ink } }), ['the default modes', 'Ink: Soft', 'Look: Dark', 'Ink: Soft with Look: Dark']);
+  same('collections that share only some of their modes are two axes', themesOf({ collections: { Ink: ink, Wide: wide } }).of, 6);
+  same('the first theme is the default mode, wherever it stands in the list', named({ collections: { Look: c('look', { Dark: '#000000', Light: '#ffffff' }, 'Light') } }), ['Light', 'Dark']);
+  const apart = { collections: { Look: look, Raw: c('raw', { Light: '#fffffe', Dark: '#000001' }, 'Dark') } };
+  same('two of one axis with other defaults: the page nobody switched is a theme of its own', [named(apart), apartOf(apart, 'look', 'raw').map((x) => x.css)], [['the default modes', 'Light', 'Dark'], ['--look: #ffffff; --raw: #000001;', '--look: #ffffff; --raw: #fffffe;', '--look: #000000; --raw: #000001;']]);
+  const led = (m, collection) => ({ alias: { [m]: { look: collection.toLowerCase() } }, aliasTo: { [m]: { look: { id: 'v', collection, collectionId: collection, modeId: '1:0', modes: 2, further: [] } } } });
+  const pair = { collections: { Look: { ...look, ...led('Dark', 'Ink'), id: 'Look' }, Ink: { ...ink, id: 'Ink' } } };
+  same('a colour that another axis moves only in a mode off its default is read in the pair', apartOf(pair, 'look').map((x) => [x.name, x.css]), [['the default modes', '--look: #ffffff;'], ['Look: Dark', '--look: #111111;'], ['Ink: Soft with Look: Dark', '--look: #777777;']]);
+  same('a component is read in the themes that draw its own tokens apart, and no others', apartOf({ collections: { Look: look, Ink: ink } }, 'ink').map((x) => x.name), ['Strong', 'Soft']);
+  const holed = { collections: { Look: { ...look, values: { ...look.values, Dark: {} } } } }, dark = apartOf(holed, 'look')[1];
+  same('a token with no known value in a theme is said there, never drawn as in the theme before', [dark.name, dark.css, dark.unread.length], ['Dark', '', 1]);
+  // (the audit's scanner has its own copy, since Figma imports nothing: the same tokens, the same pages)
+  { const src = fs.readFileSync(new URL('../../skills/figma-components-audit/scanner/audit.js', import.meta.url), 'utf8');
+    const combosOf = new Function('def', `${/  const modeSlug=[\s\S]*?combosMet\.set\(id,got\); return got; \};\n/.exec(src)[0]} return combosOf;`)((x, y) => (x === undefined ? y : x));
+    const shade = (modes, base) => ({ modes, defaultMode: base, values: Object.fromEntries(modes.map((m, i) => [m, { [`${modes.join('')}${base}`]: `#0000${i}${i}` }])) });
+    const both = { collections: { Ink: shade(['Light', 'Dark'], 'Light'), Night: shade(['dark', 'light'], 'dark'), Wide: shade(['Light', 'Dark', 'Dim'], 'Dim'), Size: shade(['Big', 'Small'], 'Small') } }, C = both.collections;
+    const page = (on) => JSON.stringify(Object.keys(C).map((c) => on[c] ?? C[c].defaultMode)), slugOn = (modes) => createRequire(import.meta.url)('../snapshot/tokens.cjs').withAxes(both, modes);
+    const drawn = themesOf(both).themes.map((t) => page(slugOn(t.modes))).sort(), judged = combosOf(Object.fromEntries(Object.entries(C).map(([n, c]) => [n, { name: n, modes: c.modes, base: c.defaultMode }]))).list.map((x) => page(x.modes)).sort();
+    same('the pages a component is drawn in are those the audit judges a colour in', drawn, judged);
+    same('...each once, an axis nobody switched beside every mode of the others', [new Set(drawn).size, drawn.length], [18, 18]); }
+  const many = { collections: Object.fromEntries('abcdefghi'.split('').map((x) => [x, c(x, { [`${x}1`]: '#000000', [`${x}2`]: '#ffffff' })])) }, cut = drawnApart(many, tokensHeld(many, plain));
+  same('past the bound, how many were read is said', [cut.apart.length, cut.past], [THEMES, '256 of the 512 combinations of its modes read']);
+}
 same('a collection no theme names is in its default mode, wherever that stands in its list', [undefined, 'Small'].map((defaultMode) => /size: 1px/.test(tokensCssOf({ collections: { Size: { modes: ['Big', 'Small'], defaultMode, values: { Big: { 'size': 9 }, Small: { 'size': 1 } } } } }, {}, (_, n) => `--${n}`))), [false, true]);
 { const t = { collections: { Theme: { id: 'c', modes: ['Dark', 'Light'], defaultMode: 'Light', values: { Dark: { ink: '#000000' }, Light: { ink: '#ffffff' } } },
     Part: { modes: ['Big', 'Small'], defaultMode: 'Small', values: { Big: { edge: '#ff0000' }, Small: { edge: '#ffffff' } }, alias: { Small: { edge: 'ink' } }, aliasTo: { Small: { edge: { id: 'v', collection: 'Theme', collectionId: 'c', modeId: '1:0', modes: 2 } } } } } };
-  same('a token that points into a theme only in its own default mode is moved by it', setBy(t, { modes: { Theme: 'Dark' } }, (_, n) => n).has('edge'), true); }
-same('a library with no second mode has one theme', themesOf({ collections: { Look: { modes: ['Only'], values: { Only: { 'Color/a': '#fff' } } } } }).length, 1);
+  same('a token that points into a theme only in its own default mode is moved by it', apartOf(t, 'edge').some((x) => x.name === 'Theme: Dark'), true); }
+same('a library with no second mode has one theme', named({ collections: { Look: { modes: ['Only'], values: { Only: { 'Color/a': '#fff' } } } } }), ['the one theme']);
 ok('a theme writes its own mode, the rest at their first', /: #000;/.test(tokensCssOf(colours, { Look: 'Dark' }, cssName)) && /: 4px;/.test(tokensCssOf(colours, { Look: 'Dark' }, cssName)));
 
 ok('a token bound at an opacity is a plain number, whatever its name', /: 0\.4;/.test(tokensCssOf({ collections: { A: { modes: ['x'], values: { x: { 'Fade/a': 0.4 } } } } }, {}, cssName, bareOf({ library: { a: { folder: 'a', anatomy: { root: { opacity: 'Fade/a' } } } } }))));
-same('a theme is asked of what its own collection sets, the one theme of nothing', [themesOf(colours)[1], themesOf({ collections: {} })[0]].map((t) => { const s = setBy(colours, t, cssName); return s && [...s]; }), [[cssName('', 'Color/a')], null]);
+{ // (an opacity variable counts to 100, and was written `opacity: 40`, which CSS draws as 1; and only a colour's modes were read, though an opacity or a text's size alone can fail)
+  const one = (v) => ({ modes: Object.keys(v), defaultMode: Object.keys(v)[0], values: Object.fromEntries(Object.entries(v).map(([m, x]) => [m, x])) });
+  const t = { collections: { Look: one({ Light: { 'Fade/a': 100, ink: '#000000' }, Dark: { 'Fade/a': 40, ink: '#000000' } }), Size: one({ Big: { px: 28, wt: 700 }, Small: { px: 14, wt: 400 } }) }, textStyles: [{ name: 'Body', size: 28, bound: { fontSize: { name: 'px', collection: 'Size' }, fontWeight: { name: 'wt', collection: 'Size' } } }] };
+  const L = { tokens: t, library: { a: { folder: 'a', anatomy: { root: { opacity: 'Fade/a' } } } } }, read = (held) => drawnApart(t, held, bareOf(L)).apart.map((x) => [x.name, x.css]);
+  same('an opacity a mode moves is a theme of its own, in the number CSS counts by', read(tokensHeld(t, plain, judgedBy(L)).filter(([, , n]) => n === 'Fade/a')), [['Light', '--Fade/a: 1;'], ['Dark', '--Fade/a: 0.4;']]);
+  same('...and so is a text size or weight a style is bound to', read(stylesHeld(t, plain)), [['Big', '--Body-font-size: 28px; --Body-font-weight: 700;'], ['Small', '--Body-font-size: 14px; --Body-font-weight: 400;']]);
+  same('...and a number contrast is not judged by moves none', read(tokensHeld(t, plain, judgedBy(L)).filter(([, , n]) => n === 'px')).length, 1);
+}
+same('a component no colour of which moves is read once', [apartOf(colours, 'Space/4').map((t) => t.name), named({ collections: {} })], [['the one theme'], ['the one theme']]);
 
 const index = '<span class=pubdate>1 May 2026</span>', row = (...c) => `<tr><th>${c[0]}<td>x<td>${c[1]}<td>flow<td>${c[2]}<td>g<td>D`;
 const page = `Last Updated ${index}<table><caption>List of elements</caption><tr><th>Element<th>Description<th>Categories<th>Parents<th>Children<th>Attributes<th>Interface${row('<a href=x>div</a>', 'flow; palpable', 'flow*')}${row('button', 'flow; phrasing', 'phrasing*')}${row('h1, h2', 'flow', 'phrasing')}</table>`;
@@ -182,6 +218,26 @@ else {
     await alone('axe', 'a control that shows nothing at keyboard focus', () => contract('button', (d) => { for (const v of d.variants) if (v.add && v.add.focusRing) v.add.focusRing.border.color = 'Color/Background/surface'; }));
     await alone('content', 'a summary outside details', () => json('settings.json', (d) => { d.elements['Graphic/bubble'] = 'summary'; }));
     await alone('contrast', 'text in a border\'s colour', () => contract('tag', (d) => { d.anatomy.label.color = 'Color/Border/default'; }));
+    // (2026-12-24, a review: a miss that takes two modes was read in neither)
+    const two = (soft) => () => {
+      json('tokens.json', (d) => {
+        d.collections.Ink = { id: 'C:Ink', modes: ['Strong', 'Soft'], defaultMode: 'Strong', values: { Strong: { 'Ink/x': '#ffffff' }, Soft: { 'Ink/x': soft } } };
+        const s = d.collections.Semantic; s.values.Light['Color/Text/pair'] = '#000000'; s.values.Dark['Color/Text/pair'] = '#ffffff';
+        (s.alias ||= {}).Dark = { ...s.alias.Dark, 'Color/Text/pair': 'Ink/x' }; (s.aliasTo ||= {}).Dark = { ...s.aliasTo.Dark, 'Color/Text/pair': { id: 'v', collection: 'Ink', collectionId: 'C:Ink', modeId: '1:0', modes: 2, further: [] } };
+      });
+      contract('tag', (d) => { d.anatomy.label.color = 'Color/Text/pair'; });
+    };
+    fresh(); two('#000000')();
+    const was = (await count('contrast', root)).find((i) => i.file.includes('/tag/')); // (black on the dark theme's own ground)
+    ok('contrast: text that fails only in two modes together is bad, and both are named', was.bad && was.why.every((x) => x.includes('Ink: Soft with Semantic: Dark')), was);
+    fresh(); two('#ffffff')();
+    ok('contrast: …and none where the pair reads', !(await count('contrast', root)).find((i) => i.file.includes('/tag/')).bad);
+    // a layer's own pinned mode is the one it is read in, on every page
+    await alone('contrast', 'text pinned to a theme it cannot be read in on this page', () => { two('#ffffff')(); contract('tag', (d) => { d.anatomy.label.modes = { theme: 'dark' }; }); });
+    fresh(); two('#000000')(); contract('tag', (d) => { d.anatomy.label.modes = { theme: 'light' }; });
+    const held = (await count('contrast', root)).find((i) => i.file.includes('/tag/'));
+    ok('contrast: ...and is in no other: black is black on the light page, and fails on the dark one\'s ground', held.bad && held.why.every((x) => /Semantic: Dark/.test(x)) && held.why.some((x) => !/Ink: Soft/.test(x)), held);
+    await alone('contrast', 'text only an opacity\'s other mode makes faint', () => { json('tokens.json', (d) => { d.collections.Dim = { id: 'C:Dim', modes: ['Off', 'On'], defaultMode: 'Off', values: { Off: { 'Fade/x': 1 }, On: { 'Fade/x': 0.2 } } }; }); contract('tag', (d) => { d.anatomy.label.opacity = 'Fade/x'; }); });
     await alone('sideways', 'a component 400px wide', () => { contract('graphic-bubble', (d) => { d.anatomy.root.width = 'Size/wide'; }); json('tokens.json', (d) => { d.collections.Dimension.values.Default['Size/wide'] = 400; }); });
     await alone('mirrored', 'text aligned to the physical left', () => contract('tag', (d) => { d.anatomy.label.textAlign = 'left'; }));
     await alone('keyboard', 'one more component drawn at hover that takes no focus', () => { const { state } = JSON.parse(fs.readFileSync(path.join(root, SAMPLE, 'components/option-row/contract.json'), 'utf8')).props; contract('tag', (d) => { d.props.state = state; }); });
@@ -241,9 +297,9 @@ else {
 // a token that points into a collection of several modes is read there, never as the one value stored beside it (report ccaf5c15)
 { const c = (values, alias = {}) => ({ id: `C:${Object.keys(values.Light)[0]}`, modes: ['Light', 'Dark'], defaultMode: 'Light', values, alias: { Light: alias, Dark: alias }, aliasTo: Object.fromEntries(['Light', 'Dark'].map((m) => [m, Object.fromEntries(Object.keys(alias).map((n) => [n, { id: 'v', collection: 'Raw', collectionId: 'C:Raw/a', modeId: '1:0', modes: 2, further: [] }]))])) });
   const t = { collections: { Look: c({ Light: { 'Look/a': '#ffffff' }, Dark: { 'Look/a': '#000000' } }, { 'Look/a': 'Raw/a' }), Raw: c({ Light: { 'Raw/a': '#ffffff' }, Dark: { 'Raw/a': '#000000' } }) } }, names = ['Look/a', 'Raw/a'].map((n) => cssName('', n));
-  ok('a theme moves every collection of its axis, whichever of them names it', ['Look', 'Raw'].every((col) => { const css = tokensCssOf(t, { [col]: 'Dark' }, cssName), by = setBy(t, { modes: { [col]: 'Dark' } }, cssName); return names.every((n) => css.includes(`${n}: #000000;`) && by.has(n)); }), tokensCssOf(t, { Look: 'Dark' }, cssName)); }
+  ok('a theme moves every collection of its axis, whichever of them names it', ['Look', 'Raw'].every((col) => { const css = tokensCssOf(t, { [col]: 'Dark' }, cssName), of = apartOf(t, `${col}/a`).map((x) => x.name); return names.every((n) => css.includes(`${n}: #000000;`)) && of.join() === 'Light,Dark'; }), tokensCssOf(t, { Look: 'Dark' }, cssName)); }
 { const t = { collections: { Part: { id: 'C:Part', modes: ['Light'], defaultMode: 'Light', values: { Light: { 'Part/x': '#ffffff' } }, alias: { Light: { 'Part/x': 'Theme/x' } }, aliasTo: { Light: { 'Part/x': { id: 'v', collection: 'Theme', collectionId: 'C:Theme', modeId: '1:0', modes: 2 } } } }, Theme: { id: 'C:Theme', modes: ['Dark', 'Light'], defaultMode: 'Dark', values: { Dark: { 'Theme/x': '#000000' }, Light: { 'Theme/x': '#ffffff' } }, alias: {}, aliasTo: {} } } }, at = (mode) => tokensCssOf(t, { Theme: mode }, cssName), p = cssName('', 'Part/x');
-  ok('a theme writes a token that points into it at its own value, and moves it', at('Dark').includes(`${p}: #000000;`) && at('Light').includes(`${p}: #ffffff;`) && setBy(t, { modes: { Theme: 'Light' } }, cssName).has(p), at('Dark'));
+  ok('a theme writes a token that points into it at its own value, and moves it', at('Dark').includes(`${p}: #000000;`) && at('Light').includes(`${p}: #ffffff;`) && apartOf(t, 'Part/x').map((x) => x.name).join() === 'Dark,Light', at('Dark'));
   const L = { tokens: t, library: { a: { folder: 'a', anatomy: { root: { fill: 'Part/x' } } } } };
   ok('a raw colour equal to what a pointed token is in any mode is one it names', unboundOf({ folder: 'b', anatomy: { root: { fill: '#000000' } } }, L, G).some((x) => JSON.stringify(x).includes('Part/x')), JSON.stringify(unboundOf({ folder: 'b', anatomy: { root: { fill: '#000000' } } }, L, G))); }
 passed();

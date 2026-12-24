@@ -214,7 +214,7 @@ const codeOf = (v) => sassName(c.name, v) || (inCss(v.name, v.kind) ? cssName(c.
                                   {v.aliases[m] && <span class="value__alias" title={v.aliases[m]}>{short(v.aliases[m])}</span>}
                                   {val === undefined
                                     ? <span class="muted" title={v.unread[m] || `The snapshot holds no value for it in ${m}`}>Not known</span>
-                                    : <button type="button" class="value__raw" data-copy={fmt(val) + unit} aria-label={`Copy ${fmt(val)}${unit}`}>{fmt(val)}{unit}</button>}
+                                    : <button type="button" class="value__raw" title={v.unsaid[m]} data-copy={fmt(val) + unit} aria-label={`Copy ${fmt(val)}${unit}`}>{fmt(val)}{unit}</button>}
                                 </span>
                               </span>
                             </td>

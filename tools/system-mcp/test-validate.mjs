@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // tools/system-mcp/validate.mjs: generated code held to the tokens and a contract.
 import assert from 'node:assert/strict';
-import { validate, unwaived, pageNamed, contractFor } from './validate.mjs';
+import { coloursUnread, validate, unwaived, pageNamed, contractFor } from './validate.mjs';
 
 let n = 0;
 const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
@@ -146,6 +146,13 @@ ok('a commented-out import is not read; a live one after a block comment keeps i
     && V("const r = /`/g;\n// import { Button } from './old';\nconst y = `z`;").length === 0);
 }
 // a token that points into a collection of several modes is read there, never as the one value stored beside it (report ccaf5c15)
+{ // (2026-12-24, a review: a raw colour was held to a collection's first mode, whatever its default)
+  const at = (more) => ({ collections: { Theme: { modes: ['Dark', 'Light'], values: { Dark: { 'Ink/a': '#000000' }, Light: { 'Ink/b': '#ffffff', 'Ink/a': '#ffffff' } }, ...more } } }), use = (t, code) => validate(code, t).map((x) => x.use || null);
+  ok('a raw colour is held to the default mode, wherever it stands in the list', use(at({ defaultMode: 'Light' }), 'a { color: #ffffff; }')[0] !== null && use(at({ defaultMode: 'Light' }), 'a { color: #000000; }')[0] === null);
+  ok('…and to the first where a snapshot states none', use(at({}), 'a { color: #000000; }')[0] === 'Ink/a');
+  const away = { modes: ['Dark', 'Light'], values: { Dark: { x: '#000000' }, Light: { x: '#ffffff' } }, alias: { Light: { x: 'y' } }, aliasTo: { Light: { x: { id: 'v', collection: 'Gone', modes: 2 } } } };
+  ok('a colour not known in the default mode is counted, one not known in another is not', /^1 of 1 colour/.test(coloursUnread({ collections: { A: { ...away, defaultMode: 'Light' } } }) || '') && coloursUnread({ collections: { A: { ...away, defaultMode: 'Dark' } } }) === null);
+}
 { const t = { collections: { Part: { id: 'C:Part', modes: ['Light'], defaultMode: 'Light', values: { Light: { 'Part/x': '#efefef' } }, alias: { Light: { 'Part/x': 'Theme/x' } }, aliasTo: { Light: { 'Part/x': { id: 'v', collection: 'Theme', collectionId: 'C:Theme', modeId: '1:0', modes: 2 } } } }, Theme: { id: 'C:Theme', modes: ['Dark', 'Light'], defaultMode: 'Dark', values: { Dark: { 'Theme/x': '#101010' }, Light: { 'Theme/x': '#efefef' } }, alias: {}, aliasTo: {} } } }, use = (hex) => validate(`a { color: ${hex}; }`, t).find((f) => f.kind === 'raw colour');
   ok('a raw colour is named by a pointed token at its value, never the stored one of another mode', JSON.stringify([use('#101010').use, 'use' in use('#efefef')]) === '["Part/x",false]'); }
 console.log(`${n}/${n} passed`);

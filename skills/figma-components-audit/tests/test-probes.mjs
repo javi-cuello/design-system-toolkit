@@ -10,6 +10,7 @@
 // FCA.fix.gridLayout also run here, against stand-in nodes.
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -131,8 +132,20 @@ expect("resolve: an alias is followed BY MODE NAME, not into the target's first 
 expect("resolve: a missing variable is undefined, not a throw", await FCA.resolveInMode("nope", "Dark", api), undefined);
 // a target with no mode of that name is read at its default mode in Figma, not its first
 const COLLS2 = { ...COLLS, "c-pal": { defaultModeId: "p-d", modes: [{ name: "Blue", modeId: "p-l" }, { name: "Base", modeId: "p-d" }] } };
-expect("resolve: a target lacking the mode reads its default mode, not its first",
-  await FCA.resolveInMode("sem", "Dark", { ...api, collection: async (id) => COLLS2[id] || null }), { r: 0, g: 0, b: 0, a: 0.05 });
+expect("resolve: a target lacking the mode reads its default mode, not its first, and says so",
+  await FCA.resolveInMode("sem", "Dark", { ...api, collection: async (id) => COLLS2[id] || null }), { r: 0, g: 0, b: 0, a: 0.05, defaulted: ["c-pal: Base"] });
+expect("resolve: ...a mode the variable's own collection lacks is said too, and a collection of one mode, which has no other, is not",
+  [await FCA.resolveInMode("sem", "Sepia", { ...api, collection: async (id) => ({ ...COLLS[id], name: id === "c-sem" ? "Semantic" : "Palette", ...(id === "c-pal" && { modes: [{ name: "Value", modeId: "p-l" }] }) }) })], [{ r: 1, g: 1, b: 1, a: 1, defaulted: ["Semantic: Light"] }]);
+expect("resolve: ...and a value that is no colour comes with it",
+  await FCA.resolveInMode("gap", "Dark", { variable: async () => ({ variableCollectionId: "c", valuesByMode: { d: 8 } }), collection: async () => ({ name: "Space", defaultModeId: "d", modes: [{ name: "Wide", modeId: "w" }, { name: "Base", modeId: "d" }] }) }), { value: 8, defaulted: ["Space: Base"] });
+
+// (a mode is found as modes.cjs pairs two collections' modes: by its slug, the exact name first)
+{ const src = (f) => readFileSync(new URL(f, import.meta.url), "utf8"), slugIn = (s) => new Function(/const modeSlug=[\s\S]*?\/g,""\); \};\n/.exec(s)[0] + "return modeSlug;")();
+  const { slug } = createRequire(import.meta.url)("../../../tools/tokens/modes.cjs"), names = ["Dark", "dark", "High contrast", "highContrast", "high-contrast", "-1", "- 1", "ÉTÉ", "🌮 Dark", "Default - 2", "!"];
+  const mine = slugIn(src("../scripts/probes.js"));
+  expect("resolve: the probes' slug of a mode answers as tools/tokens/modes.cjs's", names.map((n) => mine(n)), names.map((n) => slug(n) || ""));
+  const two = { variable: async () => ({ variableCollectionId: "c", valuesByMode: { a: 1, b: 2, c: 3 } }), collection: async () => ({ name: "T", defaultModeId: "a", modes: [{ name: "Light", modeId: "a" }, { name: "high contrast", modeId: "b" }, { name: "High-contrast", modeId: "c" }] }) };
+  expect("resolve: a mode is found whatever its case and separators, its exact name first", [await FCA.resolveInMode("v", "HighContrast", two), await FCA.resolveInMode("v", "High-contrast", two), await FCA.resolveInMode("v", "Dim", two)], [2, 3, { value: 1, defaulted: ["T: Light"] }]); }
 
 // ---- §3.8 text coverage ------------------------------------------------
 s = set("Card", {}, [node("COMPONENT", "Size=md", { children: [

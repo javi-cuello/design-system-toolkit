@@ -315,6 +315,11 @@ eq(D.boxOverflow({x:100,width:300},{x:90,width:280}), 30, 'boxOverflow: a pill r
 eq(D.boxOverflow({x:100,width:200},{x:90,width:280}), 0, 'boxOverflow: a text inside its cell is 0');
 eq(D.modeIdByName([{modeId:'a',name:'Light'},{modeId:'b',name:'Dark'}],'Dark'), 'b', 'modeIdByName: matches by name (D46)');
 eq(D.modeIdByName([{modeId:'x',name:'Mode 1'}],'Dark'), 'x', 'modeIdByName: a single-mode collection falls back to its mode');
+eq(D.modeIdByName([{modeId:'a',name:'Day'},{modeId:'b',name:'Night'}],'Dark','b'), 'b', 'modeIdByName: no mode of the name is the default one, not the first (D46)');
+{ const said={assisted:{}}, day=[{modeId:'a',name:'Day'},{modeId:'b',name:'Night'}];
+const got=[{name:'P',modes:day},{name:'P',modes:day},{name:'Q',modes:day,defaultModeId:'b'},{name:'One',modes:day.slice(0,1)}].map(c=>D.modeFor(c,'Dark',said));
+eq(JSON.stringify(got), JSON.stringify([{modeId:'a',named:false},{modeId:'a',named:false},{modeId:'b',named:false},{modeId:'a',named:true}]), 'modeFor: the default mode where none has the name, the first where no default is stated');
+eq(JSON.stringify(said.assisted), JSON.stringify({firstMode:['P']}), 'modeFor: a first mode taken for want of a default is said, once a collection (D46)'); }
 eq(D.pinTarget('p', {id:'e', isExtension:true, parentVariableCollectionId:'p'}), 'e', 'pinTarget: an extension stands in for its parent (D46)');
 eq(D.pinTarget('q', {id:'e', isExtension:true, parentVariableCollectionId:'p'}), 'q', 'pinTarget: any other collection pins itself');
 

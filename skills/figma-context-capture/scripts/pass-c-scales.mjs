@@ -154,6 +154,7 @@ export function scales(passC, tokens = null) {
         for (const n of f.names) {
           // (one that points into another collection has its value there; one not known is a gap, never the stored value)
           const got = Object.hasOwn(vals, n) ? valueAt(held, c.name, mode, n) : {};
+          if (got.unsaid) unread.push({ at: c.key + "/" + n + "/" + mode, kind: "value", why: got.unsaid });
           if (typeof got.value === "number") (byMode[mode] || (byMode[mode] = [])).push(got.value);
           else if (got.unread) unread.push({ at: c.key + "/" + n + "/" + mode, kind: "value", why: got.unread });
           else if (!isColour(vals[n]) && !isWord(entry, n, vals[n])) unread.push({ at: c.key + "/" + n + "/" + mode, kind: "value", why: vals[n] == null ? "the snapshot holds no value" : JSON.stringify(vals[n]) + " is no number" });

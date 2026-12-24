@@ -1,5 +1,6 @@
 # History — figma-standard
 
+- 2.42.3 (2026-12-24): rule 32's check covers text, icons, form-control borders and focus rings in every combination of the modes their colours are read through; what is left to a reader is what the run says it could not judge.
 - 2.42.2 (2026-12-25): rule 35 names the two checks it already had: a single-option axis and one that only shows or hides a layer. No rule changed.
 - 2.42.1 (2026-12-24): rule 48 says what its check reads: visible layers, never those inside a placed instance, and states a token names. No rule changed.
 - 2.42.0 (2026-12-22): rule 29 names minimum and maximum width and height among the values bound, a non-control's included, as the components audit already checked (report c63f0080).

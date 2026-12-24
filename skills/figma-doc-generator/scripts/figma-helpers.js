@@ -197,7 +197,8 @@ async function bindSwatch(cell, variable, collectionObj, modeId) {
    extension is pinned in its parent's place, and its overrides are followed.
    A mode matched by its name is counted once a pair of collections (`modeName`).
    True where a collection has several modes and none of the column's name: its
-   first one is pinned, and the caller says so. */
+   default one is pinned, and the caller says so; its first, counted by
+   DOCGEN.modeFor, where no default is stated. */
 async function pinAliasChain(cell, idx, v, modeName, docColl, unstated) {
   var seen = {}, first = false;
   for (var d = 0; v && d < 10; d++) {
@@ -205,8 +206,8 @@ async function pinAliasChain(cell, idx, v, modeName, docColl, unstated) {
     if (!c || seen[c.id]) break;
     seen[c.id] = true;
     var pin = DOCGEN.pinTarget(c.id, docColl) === c.id ? c : docColl;
-    var mId = DOCGEN.modeIdByName(pin.modes, modeName);
-    if (pin.modes.length > 1 && !pin.modes.some(function (m) { return m.name === modeName; })) first = true;
+    var at = DOCGEN.modeFor(pin, modeName, unstated), mId = at.modeId;
+    if (!at.named) first = true;
     // Figma relates no mode of one collection to another's: the shared name is this page's assumption
     else if (unstated && docColl && pin.id !== docColl.id && pin.modes.length > 1) {
       var by = unstated.assisted.modeName = unstated.assisted.modeName || [], pair = docColl.name + " -> " + pin.name;
@@ -214,7 +215,7 @@ async function pinAliasChain(cell, idx, v, modeName, docColl, unstated) {
     }
     cell.setExplicitVariableModeForCollection(pin, mId);
     var vals = pin !== c && v.valuesByModeForCollectionAsync ? await v.valuesByModeForCollectionAsync(pin) : v.valuesByMode;
-    var val = vals[mId] !== undefined ? vals[mId] : v.valuesByMode[DOCGEN.modeIdByName(c.modes, modeName)];
+    var val = vals[mId] !== undefined ? vals[mId] : v.valuesByMode[DOCGEN.modeFor(c, modeName, unstated).modeId];
     if (!val || val.type !== "VARIABLE_ALIAS") break;
     v = await resolveAlias(idx, val.id);
   }

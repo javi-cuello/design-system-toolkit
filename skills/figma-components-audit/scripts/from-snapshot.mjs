@@ -122,25 +122,27 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
   const allZero = (x) => (x.e ? [x.e] : x.coll ? [] : x.holders).flatMap((h) => { const all = everyValue(tokens, h.collection, x.name); return all.unread ? [null] : all.values; }).every((v, _, all) => all.length > 0 && v === 0) && !!(x.e || !x.coll);
   // (each collection's mode where nobody set one)
   const atRest = Object.fromEntries(Object.entries(C).map(([c, e]) => [c, baseMode(e)]));
-  // a variable's colour as the scanner's WCAG checks read one (audit.js, a paint), or null where no value of it is one: in any
-  // combination of modes, a collection the store does not hold taken in the mode its own is in
+  // a variable's colour, or its number (`as`), as the scanner's WCAG checks read one (audit.js, a paint), or null where no value of it is one: in any
+  // combination of modes, a collection the store does not hold taken in the mode its own is in; one an older snapshot cannot say
+  // holds in a combination (`unsaid`) is known only at rest, where Figma stored it
   const paint = new Map();
-  const coloursOf = (collection, name, pins = {}) => {
-    const key = JSON.stringify([collection, name, pins]);
+  const numberOf = (v) => (typeof v === 'number' || (typeof v === 'string' && !parseColour(v)) ? v : null); // (a font weight may be a word)
+  const valuesOf = (collection, name, pins = {}, as = parseColour) => {
+    const key = JSON.stringify([collection, name, pins, as === numberOf]);
     if (!paint.has(key)) {
       const { through, unread } = reachOf(tokens, collection, name, pins), got = new Map(), pinned = pins[collection] ?? null;
       const at = (modes) => { const k = JSON.stringify(through.map((c) => modes[c]));
-        if (!got.has(k)) { const r = readToken(tokens, name, { ...atRest, ...modes, ...pins, default: pinned ?? modes[collection] ?? atRest[collection] }, collection), c = r.unread ? null : parseColour(r.value); got.set(k, c || { unread: r.unread || `${name} has no colour in ${through.map((x) => modes[x]).join(' and ') || 'its one mode'}` }); }
+        if (!got.has(k)) { const r = readToken(tokens, name, { ...atRest, ...modes, ...pins, default: pinned ?? modes[collection] ?? atRest[collection] }, collection), why = r.unread || (through.some((x) => (modes[x] ?? atRest[x]) !== atRest[x]) && r.unsaid), c = why ? null : as(r.value); got.set(k, c ?? { unread: why || `${name} has no ${as === numberOf ? 'value' : 'colour'} in ${through.map((x) => modes[x]).join(' and ') || 'its one mode'}` }); }
         return got.get(k); };
-      paint.set(key, everyValue(tokens, collection, name).values.some((v) => parseColour(v)) ? { cols: Object.fromEntries(through.map((c) => [c, { modes: C[c].modes, base: atRest[c] }])), at, more: unread } : null);
+      paint.set(key, everyValue(tokens, collection, name).values.some((v) => as(v) !== null) ? { cols: Object.fromEntries(through.map((c) => [c, { modes: C[c].modes, base: atRest[c] }])), at, more: unread } : null);
     }
     return paint.get(key);
   };
-  const resolveVar = async (id, pins = {}) => { const x = entryOf(id); if (!x.held) return null;
+  const resolveVar = async (id, pins = {}, numbers = false) => { const x = entryOf(id); if (!x.held) return null;
     if (!x.e) return { name: x.name, collection: x.coll, collectionId: x.coll, key: null, zero: allZero(x) };
-    const colours = coloursOf(x.e.collection, x.name, pins);
+    const colours = valuesOf(x.e.collection, x.name, pins);
     return { name: x.name, collection: x.e.collection, collectionId: x.e.collection, key: null, zero: allZero(x),
-      ...(colours && { colours }) }; };
+      ...(colours && { colours }), ...(numbers && { numbers: valuesOf(x.e.collection, x.name, pins, numberOf) }) }; };
   // a bound variable's value, in the mode the layer sets for each collection, else that collection's default: every one is
   // stated, as in Figma a layer set in one collection's mode moves no other, a sheet's axis (tokens.cjs withAxes) or not
   const boundAt = (id, modes) => { const x = entryOf(id); if (!x.e) return { unread: x.why };
@@ -372,7 +374,7 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
     // while a value that cannot be read may be one, so it counts among the collections that hold the name)
     const held = vars.get(nm) || [], found = held.filter((e) => Object.values(e.values).some((v) => parseColour(v) || !['number', 'boolean'].includes(typeof v) && !(typeof v === 'string' && !/[#(]/.test(v))));
     if (found.length > 1) { surfacesShared.push({ name: nm, collections: found.map((e) => e.collection) }); gap(nm, 'page surface', sharedBy(nm, found.map((e) => e.collection))); continue; }
-    const c = found.length ? coloursOf(found[0].collection, nm) : null;
+    const c = found.length ? valuesOf(found[0].collection, nm) : null;
     // (one with a colour in some modes alone is measured there, and the scan says where it is not known)
     if (c) surfaces.push({ name: nm, colours: c }); else gap(nm, 'page surface', held.length ? `\`${nm}\` has no colour that can be read` : entryOf(nm).why);
   }

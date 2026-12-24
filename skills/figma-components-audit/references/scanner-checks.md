@@ -363,7 +363,7 @@ A text of mixed sizes is read by its smallest run, and disabled variants are exe
 
 ### 3.7c Text-on-surface contrast (resolved values, every mode)
 
-**Scanner, the mode on screen**. `audit.js` raises `accessibility|contrast` as an `error`. It judges each text layer over an opaque surface inside the same component, in the mode each variant resolves to.
+**Scanner, every mode**. `audit.js` raises `accessibility|contrast` as an `error`. It judges each text layer over an opaque surface inside the same component, in every combination of modes, as §3.7d says.
 
 - **Thresholds**: the target level's `textContrast`, or `largeTextContrast` for large text (24px, or 18.66px at weight 700). They are 4.5:1 and 3:1 at AA, 7:1 and 4.5:1 at AAA. Without them the check does not run.
 - **Alpha**: the text's alpha is blended over the surface.
@@ -371,11 +371,11 @@ A text of mixed sizes is read by its smallest run, and disabled variants are exe
 - **Exempt**: disabled variants.
 - **Opacity 0**: a layer at opacity 0 and its children are skipped. The exception is an opacity bound to a variable that is not 0 in every mode, which another mode may show. That test runs live only, so a headless run judges every bound 0.
 
-It also feeds the Contrast measure and the score's Accessibility dimension. It is the one contrast engine. Its luminance is `tools/shared/colour.js`'s, held to it character for character by `tools/shared/test-colour.mjs`. What one reading cannot see stays the agent's, as a `review`: every other mode, and a translucent surface, which the scanner does not judge.
+It also feeds the Contrast measure and the score's Accessibility dimension. It is the one contrast engine. Its luminance is `tools/shared/colour.js`'s, held to it character for character by `tools/shared/test-colour.mjs`. A translucent surface over an opaque one is composited, not skipped. What the run says it did not judge in every mode stays the agent's, as a `review`.
 
 > Report the pairing and the ratio. Resolve the two bound variables to token names, so the report says *which tokens* fail together. The fix usually belongs to the token: never "fix" contrast by unbinding or rebinding a semantic colour. Semi-transparent fills make the nearest-solid-ancestor model approximate. Treat ratios within about 0.3 of the threshold as "verify by eye", and skip disabled-state variants entirely.
 
-**Check the other modes, not only the one resolved**. A paint's `color` is cached for the mode a variant resolves to, so the scanner is silent about the rest. The mode nobody has open is the one that ships broken. For each other mode, resolve the pair's two bound variables with `FCA.resolveInMode`. Take the ratio with `contrastRatio` from `tools/shared/colour.js` (node).
+**Checking a pair by hand, check every mode**. A paint's `color` is cached for the mode a variant resolves to. The mode nobody has open is the one that ships broken. For each other mode, resolve the pair's two bound variables with `FCA.resolveInMode`. Take the ratio with `contrastRatio` from `tools/shared/colour.js` (node).
 
 ```js
 // Enumerate the modes to iterate, then re-resolve each failing pair per mode.
@@ -383,7 +383,7 @@ const cols = await figma.variables.getLocalVariableCollectionsAsync();
 return cols.map(c => ({ collection: c.name, key: c.key, modes: c.modes.map(m => m.name) }));
 ```
 
-**Engine:** `FCA.resolveInMode(varId, modeName)` in `scripts/probes.js`: one bound variable in one mode, never the cached paint. It follows each alias **by mode name**, falling back to the target's default mode only where it has no mode of that name. It returns the value with its alpha. It returns `undefined` for a missing variable, or a chain that does not end within six hops. Its lookups are injectable, which is how the test proves the dark value is not the light one.
+**Engine:** `FCA.resolveInMode(varId, modeName)` in `scripts/probes.js`: one bound variable in one mode, never the cached paint. It follows each alias **by mode name**, falling back to the target's default mode only where it has no mode of that name. It returns the value with its alpha. `defaulted` on it names each collection of several modes read in its default for want of that name. It returns `undefined` for a missing variable, or a chain that does not end within six hops. Its lookups are injectable, which is how the test proves the dark value is not the light one.
 
 **Follow the alias by mode NAME, not to the target's first mode**. An alias object read as a colour gives `NaN`, which passes every threshold. Following it into `modes[0]` is worse: it returns a real colour that is the wrong one. On one live library, every sampled semantic token resolved its Dark value to the Light colour that way. Light and Dark then reported identical ratios, which reads as a theme-invariant token, not a broken resolver.
 
@@ -395,9 +395,11 @@ Figma maps no collection's modes to another's, so name matching is the available
 
 `accessibility|non-text|<path>`: an icon or a form control's border is under `nonTextContrast` against the surface beside it in some mode. An icon is a vector, boolean, star, polygon or ellipse, 64px or less. A `review`, or an `error` where the library states `nonTextContrast` itself.
 
-- **Every mode.** Each bound colour is read in every combination of the modes a page can show: those of each collection it and the surface are read through. Collections that share two mode names or more, as a theme's primitives and semantics do, move together. One without a mode of that name stays in its default. A collection the layer or an ancestor pins is read in that mode alone. The finding names the modes that make it fail (`in Wide and Dark`). A colour not known in some mode is not judged there, and the run says so: under `settings`, and in a stored run's `unstated.gaps`. A raw paint is the colour on screen.
+- **Every mode.** Each bound colour is read in every combination of the modes a page can show: those of each collection it and the surface are read through. Collections with exactly the same set of modes, as a theme's primitives and semantics have, move together, as in the token build (`tools/tokens/modes.cjs` `axisKey`). Any other two move each on their own. Where such collections have different defaults, the page nobody switched is judged too, each in its own (`in Tone: Light with Base: Dark`). A collection the layer or an ancestor pins is read in that mode alone.
+- **The finding names every mode it fails in**, each as few modes as decide it: `in Dark, Wide and Loud` fails in Dark whatever else is set, and in Wide with Loud. It names six and counts the rest. With no mode named, some variant fails in all of those judged. A mode's name two collections use carries its collection's (`Card: Compact`).
+- **What is not judged is said**, under `settings` and in a stored run's `unstated.gaps`, with the first three layers and how many more. A colour not known in some mode is not judged there. One whose variable cannot be read is judged only as Figma drew it, against the rest in its default modes. So is one read through an alias whose collection the snapshot does not record (taken before plugin 0.151.0). Past 1,024 combinations, each collection's modes are judged only with the others in their default. A raw paint is the colour on screen.
 - **A shape is seen by any paint that stands out**: an outlined radio by its stroke, a filled icon by its fill.
-- **Opacity counts.** A paint's own opacity, and the layer's and every ancestor's, fade it before it is measured. A fill under a translucent layer (an 8% state layer) is composited through, never an opaque surface.
+- **Opacity counts.** A paint's own opacity, and the layer's and every ancestor's, fade it before it is measured, in each mode that moves an opacity's variable; where one makes it 0 the layer is not shown there, so not judged. A text's size and weight are read in each mode the same way. A fill under a translucent layer (an 8% state layer) is composited through, never an opaque surface.
 - **An icon beside its label is not asked.** In an interactive set whose variant shows text, its icons repeat the label. 1.4.11 covers only graphics needed to understand, so it skips them.
 - **Borders only where they are the boundary.** A border is judged only in an interactive set whose knowledge-base kind is a form control. That is a kind with a form role or element: checkbox, radio, switch, text box, combo box, slider. A button's text identifies it, so its border is not required.
 - **The kind** is the Accessibility section's source (`KB checkbox`). Else it is the set's row in the project's `Component kinds`, else its name as a slug, as `figma-component-descriptions` gives it. Where the border's own control fill already stands apart from the surface, the edge is visible and the border passes.

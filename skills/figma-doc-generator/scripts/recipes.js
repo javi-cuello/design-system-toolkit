@@ -52,12 +52,9 @@ async function fillValueCell(cell, row, mode, modeNames, fmt, idx, collObj, unst
       if (pc) {
         // Match the target collection's mode BY NAME, so a Light column shows the
         // primitive's Light value and not merely its first mode.
-        var pmId = null;
-        for (var i = 0; i < pc.modes.length; i++) if (pc.modes[i].name === mode.name) pmId = pc.modes[i].modeId;
-        // no mode of that name: its first one, and said where there was a choice
-        var first = pmId === null && pc.modes.length > 1;
-        if (pmId === null) pmId = pc.modes[0].modeId;
-        await bindSwatch(cell, pv, pc, pmId);
+        // No mode of that name: its default one, and said where there was a choice.
+        var to = DOCGEN.modeFor(pc, mode.name, unstated), first = !to.named;
+        await bindSwatch(cell, pv, pc, to.modeId);
         if (await pinAliasChain(cell, idx, pv, mode.name, collObj, unstated)) first = true;
         if (first) assistAt(unstated, "swatchMode", at);
       }
@@ -401,7 +398,7 @@ async function fillEffectRow(cells, eff, vidx, fmt, unstated, at) {
           ", and the snapshot records no key to tell them apart: take a new snapshot");
       } else if (held.length && held[0].id) {
         var pc = vidx.collById[held[0].variableCollectionId];
-        if (pc) await bindSwatch(cells[c], held[0], pc, pc.defaultModeId);
+        if (pc) await bindSwatch(cells[c], held[0], pc, DOCGEN.modeFor(pc, null, unstated).modeId);
         if (pc && pc.modes.length > 1) assistAt(unstated, "swatchMode", at + ".color");   // one swatch, several modes: the default is shown
       } else if (isColor) {
         // The token is real but UNREACHABLE from here — a hidden primitive tier
