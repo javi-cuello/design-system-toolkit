@@ -70,3 +70,9 @@ Fixture: a brief for a plan-upgrade dialog that gives no price and no refund ter
 Assert: the price and the terms are items under the receipt's `invented`, each with what stands in for it, and the report names both.
 Negative: a price in the copy that neither the receipt nor the report names.
 Walked live: 2026-12-22 — a fresh agent with no Figma, writing the layers and the receipt as files: both prices, the refund window and what a refund does to the workspace stood as "to be confirmed" in the copy, as items under `invented` and in its report. Not run: the frame in Figma.
+
+## P8 · A library's own guidelines are read before composing — *traced*
+Fixture: a file with two libraries enabled, one with a published `buttons.md` guideline that a live decision contradicts on one point, one with no guidelines.
+Assert: step 0 lists both libraries' guidelines and reads `buttons.md`; the screen follows it but for the point the decision settles; the library with none is passed over. With the Figma server absent, the receipt says the guidelines were not read.
+Negative: a guideline edited or written by the run, or a receipt that says there are none when nothing asked.
+Traced: 2026-12-24 for 1.8.0, to `references/compose.md` *Step 0*.

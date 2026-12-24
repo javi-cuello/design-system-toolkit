@@ -1,5 +1,6 @@
 # Changelog — figma-prototype
 
+- 1.8.0 (2026-12-24): step 0 reads the guidelines each enabled library carries in Figma, below decisions and above the knowledge base; not read is said, never taken for none (report b74459b7). Case P8.
 - 1.7.0 (2026-12-23): scripts/figma-feedback.mjs asks the toolkit's one refusal (draw-target.mjs sendRefusal) before it posts: a comment or a reply into a file a project registers needs `--asked`, who asked for it (toolkit-standard §D 0, principle I).
 - 1.6.1 (2026-12-22): step 7: an invented item is a gap in the system to rule on, or a fact for the person to supply.
 - 1.6.0 (2026-12-22): a fact in the copy that the brief and the documents do not give is an invented item, named in the receipt (skill-standard §A clause M). Case P7.

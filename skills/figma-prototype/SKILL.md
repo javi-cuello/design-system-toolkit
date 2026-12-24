@@ -5,7 +5,7 @@ description: Compose a screen or short flow in Figma from a project's own compon
 
 # Figma prototype — screens composed from the library, for a designer to continue
 
-**Version 1.7.0** — history in CHANGELOG.md.
+**Version 1.8.0** — history in CHANGELOG.md.
 
 This skill composes a screen or short flow in Figma from a project's own library, on a scratch page, for a designer to continue. It reads what the project decided first, starts from the closest existing screen and leaves a receipt on each frame. It also handles the comments people leave on a composed prototype. Use it to prototype a screen or flow from the library, or to act on feedback left on one. The result is never a source of truth and never converted to code: code is built from the same template.
 
@@ -17,7 +17,7 @@ The plan behind it is the agent prototyping plan, Outcome 4; the evidence is `kn
 
 ## Compose
 
-0. **Read what was decided and what was said**: the product file, the decisions, the guidance pages, then the open feedback. The order and rules are in [compose.md](references/compose.md), *Step 0*. Handle feedback on a prototype before composing anything new (*Feedback on a prototype*).
+0. **Read what was decided and what was said**: the product file, the decisions, the guidance pages, each enabled library's own guidelines, then the open feedback. The order and rules are in [compose.md](references/compose.md), *Step 0*. Handle feedback on a prototype before composing anything new (*Feedback on a prototype*).
 1. **Know the whole system before building.** List every component the library offers, not only those the reference screen holds ([compose.md](references/compose.md), *Step 1*). Use only these; anything else the screen needs is invented, built from what exists and marked.
 2. **Find the reference.** List the screens built on the template ([compose.md](references/compose.md), *Step 2*). Start from a copy of the closest one, never the bare template, and change only what the content decides.
 3. **Walk the knowledge base, where the toolkit is present**, beside the project's guidance page for each topic ([compose.md](references/compose.md), *Step 3*). The guidance page wins where they differ. A run without the toolkit skips this and says so in the receipt.
