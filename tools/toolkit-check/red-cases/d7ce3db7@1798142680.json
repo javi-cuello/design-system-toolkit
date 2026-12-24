@@ -1,0 +1,7 @@
+{
+ "report": "d7ce3db7",
+ "at": 1798142680,
+ "test": "tools/component-contract/test-from-code.mjs",
+ "case": "in Chrome a part in a wrapper of z-index 2 is read over a sibling of z-index 1",
+ "red": "2026-12-24"
+}

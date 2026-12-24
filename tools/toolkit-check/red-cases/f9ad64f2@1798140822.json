@@ -1,0 +1,7 @@
+{
+ "report": "f9ad64f2",
+ "at": 1798140822,
+ "test": "tools/parity/test-adapt.mjs",
+ "case": "a fill bound to a token is opaque or see-through by the token",
+ "red": "2026-12-24"
+}

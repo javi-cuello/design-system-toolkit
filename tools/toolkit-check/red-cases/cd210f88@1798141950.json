@@ -1,0 +1,7 @@
+{
+ "report": "cd210f88",
+ "at": 1798141950,
+ "test": "tools/parity/test-adapt-facts.mjs",
+ "case": "a picture drawn to its box is scaled by the box it has",
+ "red": "2026-12-24"
+}
