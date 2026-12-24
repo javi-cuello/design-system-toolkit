@@ -311,7 +311,7 @@ export function contractEntry(entry, b) {
     const p = (props[id] = props[id] || {});
     for (const [option, rule] of Object.entries(options)) {
       const v = valueOf(id, option);
-      if (rule && rule.pseudo) (p.pseudo = p.pseudo || {})[v] = rule.pseudo;
+      if (rule && rule.pseudo) { (p.pseudo = p.pseudo || {})[v] = rule.pseudo; if (rule.narrows) p.narrows = rule.narrows; }
       else if (rule && 'skip' in rule) (p.skip = p.skip || []).push(v);
       // an option that sets no arg draws at the story's own default: the arg is left unset
       else if (!rule || !Object.keys(rule).length) (p.values = p.values || {})[v] = undefined;
@@ -361,10 +361,12 @@ export function unsaidWhy(folder, mapping) {
 /* A combination as the story's args and the pointer state to force. */
 export function argsFor(when, map) {
   const args = { ...(map.fixed || {}) };
-  let pseudo = null;
+  let pseudo = null, narrow = null;
   for (const [k, m] of Object.entries(map.props || {})) {
     const v = when[k];
     if (typeof m === 'string') args[m] = v;
+    // (a boolean that narrows another prop's state does nothing away from it: project.mjs expand)
+    else if (m && m.narrows) { if (m.pseudo[v]) narrow = { from: m.narrows, to: m.pseudo[v] }; }
     else if (m && m.pseudo) pseudo = m.pseudo[v] || pseudo;
     else if (m && m.arg) {
       if (!m.values || !(String(v) in m.values)) args[m.arg] = v;
@@ -373,7 +375,7 @@ export function argsFor(when, map) {
     }
     // `code` names the prop for the property check without setting it
   }
-  return { args, pseudo };
+  return { args, pseudo: narrow && pseudo === narrow.from ? narrow.to : pseudo };
 }
 
 /* Where a difference shows, in a reader's words: every combination checked,

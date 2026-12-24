@@ -11,6 +11,10 @@ import { stacked, meets, expand, placedOf, bareProp } from './layers.mjs';
 
 const { contractSettings } = createRequire(import.meta.url)('../snapshot/projects.cjs');
 
+/* A folded view's own record of its fold (`folded` below), kept through every copy of the contract and out of its JSON: what
+   names the design's variants (to-markup-write.mjs toParity) or folds what places it still knows the boolean. */
+export const FOLD = Symbol('fold');
+
 const VIEWS = new WeakMap();
 export function foldStates(c, settings) {
   const fold = ((settings || {}).stateFolds || [])[0];
@@ -49,7 +53,8 @@ function view(c, { prop, on, state, value }) {
   const values = p.values.flatMap((v) => (v === state ? [v, value] : [v]));
   const spelled = p.figmaValues && { figmaValues: p.values.flatMap((v, i) => (v === state ? [p.figmaValues[i], value] : [p.figmaValues[i]])) };
   props[key] = { ...p, values, ...spelled, pointer: [...new Set([...(p.pointer || []), state, value])] };
-  return { contract: { ...c, props, variants, ...lists }, folded: { key, prop, on, state, value, was: gone.default, figma: { prop: gone.figma, key: p.figma, state: p.figmaValues ? p.figmaValues[p.values.indexOf(state)] : state, rest: p.figmaValues ? p.figmaValues[p.values.indexOf(p.default)] : p.default } } };
+  const folded = { key, prop, on, state, value, was: gone.default, boolean: gone, figma: { prop: gone.figma, key: p.figma, state: p.figmaValues ? p.figmaValues[p.values.indexOf(state)] : state, rest: p.figmaValues ? p.figmaValues[p.values.indexOf(p.default)] : p.default } };
+  return { contract: { ...c, props, variants, ...lists, [FOLD]: folded }, folded };
 }
 
 /* Whether two entries can write one layer: a shared one, or either takes a layer away (and all it holds with it). */
@@ -60,9 +65,17 @@ const touchOneLayer = (v, w) => { const b = layersOf(w); return !!((v.remove || 
    handed), a component and whatever places it alike. The library given, and its keys and order, are left as they are. */
 export function foldedLibrary(library, settingsOf = null) {
   const views = Object.entries(library).map(([k, c]) => [k, foldStates(c, settingsOf?.(c.folder) ?? contractSettings(c))]);
-  const out = Object.fromEntries(views.map(([k, v]) => [k, v.contract])), folds = new Map(views.filter(([, v]) => v.folded).map(([, v]) => [v.contract, v.folded]));
-  return folds.size ? Object.fromEntries(Object.entries(out).map(([k, c]) => [k, placing(c, (e) => folds.get(placedOf(out, e)))])) : out;
+  const out = Object.fromEntries(views.map(([k, v]) => [k, v.contract]));
+  return views.some(([, v]) => v.folded) ? Object.fromEntries(Object.entries(out).map(([k, c]) => [k, placing(c, (e) => placedOf(out, e)?.[FOLD])])) : out;
 }
+/* A draft no library holds, as foldedLibrary would take it once stored: folded by the settings it carries (recordSettings),
+   and what it gives the components of `library`, a folded one, said as their views take it. */
+export function foldedDraft(c, library) {
+  const { contract } = foldStates(c, contractSettings(c)), held = { ...library, [c.component]: contract };
+  return placing(contract, (e) => placedOf(held, e)?.[FOLD]);
+}
+/* Why a component's ruled boolean is still a prop of its own, a line for whoever runs what writes code, or null. */
+export const unfolded = (c) => foldStates(c, contractSettings(c)).left || null;
 /* What a component gives the ones it places (`with`, by Figma's own names), said as their folded view takes it: the
    boolean goes, and the state it narrowed is the new value where the ruled side was given at that state. One bound to a
    prop of the holder's, where the state it lands on is not stated, stays as it is, and is said as a prop the placed one lacks. */

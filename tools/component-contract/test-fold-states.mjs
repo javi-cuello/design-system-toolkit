@@ -1,8 +1,19 @@
 #!/usr/bin/env node
 /* Tests of fold-states.mjs: a boolean that narrows a state, folded into the state prop and taken back out. */
 import assert from 'node:assert/strict';
-import { foldStates, foldedLibrary, plainFocus } from './fold-states.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { foldStates, foldedDraft, foldedLibrary, plainFocus } from './fold-states.mjs';
 import { expand } from './layers.mjs';
+import { sheetAndGaps } from './to-code.mjs';
+import { toParity } from './to-markup-write.mjs';
+import { expand as rendered } from '../parity/project.mjs';
+import { argsFor } from '../parity/external.mjs';
+import projects from '../snapshot/projects.cjs';
+
+const { recordSettings } = projects;
 
 let passed = 0;
 const ok = (name, fn) => { fn(); passed++; console.log(`ok ${name}`); };
@@ -104,4 +115,55 @@ ok('focus is plain only where the component draws keyboard focus apart, each sai
   assert.equal(plainFocus('focus', ['hover', 'focus']), false);
   assert.equal(plainFocus(undefined, ['focus-visible']), false);
 });
+const RULED = { stateFolds: [{ prop: 'showRing', on: true, state: 'focused', value: 'focus-visible' }], pseudoClasses: { Focused: ':focus', 'focus-visible': ':focus-visible', Pressed: ':active' }, pointerStates: ['focused', 'focus-visible', 'pressed'] };
+const spelt = () => { const c = design(); c.folder = 'button'; c.props.state.figma = 'State'; c.props.size.figma = 'Size'; c.props.size.figmaValues = ['S', 'L']; return c; };
+ok('the sheet: a rule of focus alone gives way where the browser shows keyboard focus, which is `:focus` too', () => {
+  const c = spelt(); c.variants[0].set['root.background'] = 'tint'; c.variants[2].set = { 'root.background': 'kept' };
+  const { css } = sheetAndGaps(foldStates(c, RULED).contract, 'button', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, settings: { ...RULED } });
+  const heads = css.replace(/\/\*[\s\S]*?\*\//g, '').split('}').map((r) => r.split('{').at(-2) || '').filter((h) => /:focus(?!-)/.test(h));
+  assert.ok(heads.length, css);
+  for (const h of heads) assert.match(h, /:not\([^{]*:focus-visible/, h);
+  assert.match(css.replace(/:not\([^{]*\)/g, ''), /:focus-visible/);
+});
+ok('the mapping: every variant the design names renders, the boolean\'s side forcing keyboard focus whichever the name says first', () => {
+  const m = toParity(foldStates(spelt(), RULED).contract, 'button', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, settings: { ...RULED } });
+  for (const name of [(r, s) => `Size=S, State=${s}, Show ring=${r}`, (r, s) => `Show ring=${r}, State=${s}, Size=S`]) {
+    const names = [['False', 'Rest'], ['False', 'Focused'], ['True', 'Focused'], ['True', 'Pressed']].map(([r, s]) => name(r, s));
+    const got = rendered(m, names.map((n) => ({ name: n })));
+    assert.deepEqual(names.map((n) => got.get(n) && (got.get(n).pseudo ?? null)), [null, 'focus', 'focus-visible', 'active'], names[0]);
+  }
+});
+ok('…and so where an outside library\'s variant is asked for by its props, in any order', () => {
+  const map = { args: {}, props: { state: { pseudo: { Focused: 'focus', Pressed: 'active' } }, ring: { pseudo: { True: 'focus-visible' }, narrows: 'focus' } } };
+  const forced = [{ state: 'Focused', ring: 'True' }, { ring: 'True', state: 'Focused' }, { ring: 'False', state: 'Focused' }, { ring: 'True', state: 'Pressed' }, { ring: 'True' }].map((v) => argsFor(v, map).pseudo);
+  assert.deepEqual(forced, ['focus-visible', 'focus-visible', 'focus', 'active', null]);
+});
+{
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fold-cli-')), home = path.join(root, 'fold'), put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
+  try {
+    const own = path.join(home, 'figma-design-system'), src = 'https://www.w3.org/TR/selectors-4/#the-focus-visible-pseudo';
+    const button = (component, more = []) => ({ contract: 1, component, props: { showRing: { type: 'boolean', default: false, figma: 'Show ring' }, state: { type: 'enum', role: 'interaction', values: ['rest', 'focused', 'pressed'], figmaValues: ['Rest', 'Focused', 'Pressed'], pointer: ['focused', 'pressed'], default: 'rest', figma: 'State' } },
+      anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 4 }, background: '#ffffff' } }, variants: [{ when: { state: 'focused' }, set: { 'root.background': '#eeeeee' } }, { when: { showRing: true, state: 'focused' }, set: { 'root.background': '#ff0000' }, combination: true }, ...more] });
+    put(path.join(home, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'fold', framework: 'react', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', componentStyles: 'styles', generated: 'markup' }, styles: { naming: { kind: 'class', prefix: 'ds-', part: '__' } } });
+    put(path.join(own, 'snapshot', 'tokens.json'), {});
+    put(path.join(own, 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ libraries: { K: { name: 'P', variants: { stateAxis: 'State', pseudoClasses: { Pressed: ':active' }, stateValues: { '*': { 'State=Focused': { pseudo: ':focus', source: src }, 'Show ring=True': { pseudo: ':focus-visible', source: src } } } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo: home, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
+    put(path.join(own, 'snapshot', 'components', 'btn', 'contract.json'), button('Btn'));
+    const fresh = button('Fresh'); fresh.anatomy.inner = { kind: 'instance', parent: 'root', order: 0, component: 'Btn', with: { 'Show ring': 'True', State: 'Focused' } };
+    put(path.join(home, 'fresh.json'), fresh);
+    put(path.join(home, 'loose.json'), button('Loose', [{ when: { showRing: true }, set: { 'root.background': '#00ff00' } }]));
+    const run = (tool, draft) => { const out = tool === 'to-code' ? path.join(home, `sheet-${draft}`) : path.join(own, 'snapshot', 'components', draft), r = spawnSync(process.execPath, [path.join(import.meta.dirname, `${tool}.mjs`), '--repo', home, '--contract', path.join(home, `${draft}.json`), ...(tool === 'to-code' ? ['--out', out] : [])], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: root } });
+      return { said: r.stderr, text: fs.existsSync(out) ? fs.readdirSync(out, { recursive: true }).filter((f) => fs.statSync(path.join(out, f)).isFile()).map((f) => fs.readFileSync(path.join(out, f), 'utf8')).join('\n') : '' }; };
+    const code = run('to-code', 'fresh'), markup = run('to-markup', 'fresh');
+    ok('a draft no library holds folds by its own settings, in its sheet and its markup', () => {
+      assert.match(code.text, /:focus-visible/, code.said + code.text); assert.doesNotMatch(code.text, /show-ring/);
+      assert.ok(markup.text, markup.said); assert.doesNotMatch(markup.text, /showRing/);
+    });
+    ok('…and says what it gives a placed one as its folded view takes it', () => {
+      const btn = { ...spelt(), component: 'Btn', folder: 'btn' }, library = foldedLibrary({ Btn: btn }, () => RULED);
+      assert.deepEqual(foldedDraft(recordSettings(structuredClone(fresh), {}), library).anatomy.inner.with, { State: 'focus-visible' });
+    });
+    const left = ['to-code', 'to-markup'].map((t) => run(t, 'loose'));
+    ok('a ruled boolean that stays a prop is said to whoever runs what writes code', () => { for (const x of left) assert.match(x.said, /loose: .*draws something outside focused/, x.said); });
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+}
 console.log(`${passed} passed`);

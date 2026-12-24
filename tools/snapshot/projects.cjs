@@ -1358,11 +1358,15 @@ function booleanRuled(c, key) {
  * one that narrows no state of the design is `why`, for the refusal. */
 function stateFolds(t, component, c, pseudoOf) {
   const p = Object.values((c && c.props) || {}).find((q) => q && q.role === 'interaction');
+  const taken = new Set();
   return Object.entries(statesRuled(t, component) || {}).flatMap(([key, x]) => {
     const at = booleanRuled(c, key);
     if (!at || !x || valueRuled(t, key) !== null) return [];
     const wider = NARROWER[x.pseudo], state = wider && p && (p.values || []).find((v) => pseudoOf(v) === wider);
     if (state === undefined || !state) return [{ key, why: wider ? `${key}: no state of the design is ruled ${wider}, which ${x.pseudo} narrows` : `${key}: a boolean's pseudo narrows a state's (${Object.keys(NARROWER).join(', ')})` }];
+    // (a state is narrowed once: a second boolean ruled the same has no value left to be)
+    if (taken.has(state)) return [{ key, twice: true, why: `${key}: ${component} has another boolean ruled ${x.pseudo} at ${state}, and one alone narrows it` }];
+    taken.add(state);
     return [{ key, prop: at[0], on: at[1], state, value: x.pseudo.slice(1), pseudo: x.pseudo }];
   });
 }
@@ -1435,7 +1439,7 @@ function stateValuesRefused(held) {
       const v = valueRuled(t, key);
       // (a boolean's: a component that has it and no such state keeps it a prop, refused only where it folds in none)
       const folds = v === null ? held.flatMap(([d, s]) => (s && s.stateValues === all && booleanRuled(d, key) ? foldsOf(t, d).filter((f) => f.key === key) : [])) : [];
-      if (folds.length) { if (folds.every((f) => f.why)) out.add(`*, ${folds[0].why}`); continue; }
+      if (folds.length) { if (folds.every((f) => f.why)) out.add(`*, ${folds[0].why}`); else for (const f of folds) if (f.twice) out.add(`*, ${f.why}`); continue; }
       if (v === null) out.add(`*, ${key}: names no value of the state axis${t.stateAxis ? `, ${t.stateAxis}` : ''}`);
       else if (!held.some(([d, s]) => s && s.stateValues === all && stateSpellings(d).has(v))) out.add(`*, ${key}: no component of the design has such a value`);
     }

@@ -9,6 +9,7 @@ import { importNames, importSaid } from '../shared/code-names.mjs';
 import { phpStr, pascal, codeName, placedFolder, isSelf, PHP, propsOf, opened, JS, ownIconParts, pointerWords, wholeIn, storyIdOf, titleOf, cap, NAMING } from './to-markup-props.mjs';
 import { detachedHost, detachedWhere, insideOf } from './to-markup-insides.mjs';
 import { build } from './to-markup-build.mjs';
+import { FOLD } from './fold-states.mjs';
 const str = JSON.stringify;
 
 /* ── React ───────────────────────────────────────────────────────────── */
@@ -450,6 +451,18 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
     // (each value as the variant names spell it, for a layer path that holds another part at some values: layersWhen)
     if (axes[fig]) wordOf[key] = { fig, of: (v) => (p.type === 'boolean' ? spelt(v === true) : word(v, (p.values || []).indexOf(v))), dflt: p.default };
   }
+  // (a boolean folded into its state, fold-states.mjs: a variant's name still says it, at its own axis, and beside the state
+  // it narrows its side forces the narrower pseudo-class)
+  const fold = c[FOLD], foldFig = fold && (fold.boolean.figma || fold.prop), foldWord = (on) => { const w = (fold.boolean.figmaValues || []).find((y) => String(y).toLowerCase() === String(on)); return w ?? (on ? 'True' : 'False'); };
+  if (fold && PSEUDO[fold.state] && PSEUDO[fold.value]) axes[foldFig] = Object.fromEntries([false, true].map((on) => [foldWord(on), on === fold.on ? { pseudo: PSEUDO[fold.value], narrows: PSEUDO[fold.state] } : {}]));
+  // (a combination as a variant's name spells it: the state beside its boolean where the design names both, the narrowed
+  // one also by the folded view's own value, which a name read off the contract has)
+  const named = (keys, w) => {
+    const said = Object.fromEntries(keys.map((k) => { const x = w[k], o = wordOf[k]; return [o.fig, x === o.dflt ? [null, o.of(x)] : o.of(x)]; }));
+    const x = fold && keys.includes(fold.key) ? w[fold.key] : null, at = x && wordOf[fold.key];
+    if (x === null || (x !== fold.value && x !== fold.state)) return [said];
+    return x === fold.state ? [{ ...said, [foldFig]: [null, foldWord(!fold.on)] }] : [said, { ...said, [at.fig]: at.of(fold.state), [foldFig]: foldWord(fold.on) }];
+  };
   const parts = partsOf(c, settings);
   const root = selectorOf(c, n, 'root');
   // a layer as the store spells its path (tools/parity layers.mjs): a repeat by its number, Item#2
@@ -714,7 +727,7 @@ export function toParity(c, folder, { naming, library = {}, platform = null, fra
     if ([...moved].every((k) => places.get(k) === repeats.get(k))) continue;
     const over = {};
     for (const id of under) { const p = pathWith(id, places), v = valueAt(id); if (v !== undefined && JSON.stringify(layers[p]) !== JSON.stringify(v)) over[p] = v; }
-    if (Object.keys(over).length) layersWhen.push({ when: Object.fromEntries(keysAll.map((k) => { const x = w[k], o = wordOf[k]; return [o.fig, x === o.dflt ? [null, o.of(x)] : o.of(x)]; })), layers: over });
+    if (Object.keys(over).length) layersWhen.push(...named(keysAll, w).map((when) => ({ when, layers: over })));
   }
   return Object.defineProperties({ storyId: storyIdOf(titleOf(c, platform), 'Default'), root, state: root, axes, layers, ...(layersWhen.length && { layersWhen }), ...(unnumbered.length && { unnumbered: whyOne }), waivers: {} }, { byId: { value: byId }, refused: { value: refusedIn }, paths: { value: Object.fromEntries([...parts.keys()].map((id) => [id, pathOf(id)])) } });
 }

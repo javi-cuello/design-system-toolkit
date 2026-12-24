@@ -212,17 +212,20 @@ export function expand(mapping, variants, conventions = {}) {
     if (!mapping.axes) continue;
     const args = {};
     const layers = { ...mapping.layers };
-    let pseudo, on, ok = true;
+    let pseudo, on, ok = true, narrow = null;
     for (const [axis, value] of pairs(v.name)) {
       const declared = mapping.axes[axis];
       if (!declared || !(value in declared)) { ok = false; break; }
       const rule = declared[value];
+      // (one that narrows another axis's state, whichever the name says first: keyboard focus, beside focus alone)
+      if (rule && rule.narrows) { narrow = rule; continue; }
       if (rule && rule.pseudo) { pseudo = rule.pseudo; on = rule.on; }
       // an axis value may say a layer is a different element there (`layers`)
       if (rule && rule.layers) Object.assign(layers, rule.layers);
       Object.assign(args, rule && rule.args ? rule.args : rule);
     }
     if (!ok) continue;
+    if (narrow && pseudo === narrow.narrows) pseudo = narrow.pseudo;
     // and a path that is another element at some values together (`layersWhen`: the second of two Buttons is plain
     // where the first is not drawn): each entry whose every axis is at one of its words, null an axis the name leaves out
     const at = variantValues(v.name);

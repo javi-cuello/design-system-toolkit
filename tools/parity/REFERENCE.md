@@ -14,7 +14,7 @@ One format for every project, keyed by Figma's own names, wherever it lives (a g
 |---|---|
 | `storyId` (or `route`) | where the component is drawn |
 | `root`, `state` | the component's element, and where a pointer state is forced (`state: { layer }` names a layer) |
-| `axes` | Figma prop → option → the args it sets, `{ pseudo }` for a forced state (with args beside it, a state over a value the product holds: both are sent), or `{ skip: why }` |
+| `axes` | Figma prop → option → the args it sets, `{ pseudo }` for a forced state (with args beside it, a state over a value the product holds: both are sent), `{ pseudo, narrows }` for a boolean that turns another axis's forced state (`narrows`) into this one and does nothing away from it, or `{ skip: why }` |
 | `props` | Figma prop → what no option says: `arg`, `code` (the component's own prop), `fixed` |
 | `layers` | stored layer path (`Content > Label`, `Aside#2`) → selector, or a ruling `{ selector, fields, why }` / `{ skip: why }` |
 | `layersWhen` | `[{ when: { Axis: word \| [null, word] }, layers }]`: paths that are another element in the variants whose every axis is at one of its words (null: the name leaves the axis out), laid over `layers` there; to-markup writes it where a variant numbers two namesakes otherwise (the second alone is plain) |

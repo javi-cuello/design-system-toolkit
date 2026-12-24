@@ -3086,6 +3086,10 @@ test('a boolean ruled the narrower half of a state is a fold of that state, and 
   assert.strictEqual(two({}), '');
   assert.strictEqual(contract.componentSettings(set({ '*': rules }), 'Split', bare).stateFolds, undefined);
   assert.match(two({ Split: ring }), /^Split, Show ring=True: no state of the design is ruled :focus/);
+  // (a second boolean ruled the same at one state has no value left to be: said, never dropped)
+  const halo = made('Button'); halo.props.halo = { type: 'boolean', figma: 'Show halo', default: false };
+  for (const all of [{ '*': { ...focus, ...ring, 'Show halo=True': ring['Show ring=True'] } }, { '*': focus, Button: { ...ring, 'Show halo=True': ring['Show ring=True'] } }])
+    assert.match(contract.stateValuesRefused([[halo, set(all)]]).join('; '), /Show halo=True: Button has another boolean ruled :focus-visible at focused/);
   const enumProp = made('Button'); enumProp.props.showRing.type = 'enum';
   assert.match(no({ ...focus, ...ring }, enumProp), /names no value of the state axis/, 'a prop that is no boolean');
 });

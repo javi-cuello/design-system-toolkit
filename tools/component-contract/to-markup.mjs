@@ -34,7 +34,7 @@ import { fileURLToPath } from 'node:url';
 import { isDrawing, partsOf, HOUSE, MARKUP_BANNER as BANNER } from './to-code.mjs';
 import { homeIn, officials } from './official.mjs';
 import { contractLibrary } from './layers.mjs';
-import { foldStates, foldedLibrary } from './fold-states.mjs';
+import { foldedDraft, foldedLibrary, unfolded } from './fold-states.mjs';
 import { FRAMEWORKS, withProjectIcons, originsOf, ORIGINS, DOM } from './to-markup-props.mjs';
 import { namingFault, toParity, toSnippet, toGallery, toReact, toElement, toStories, storybookOf } from './to-markup-write.mjs';
 // (another library's instance whose insides the contract records is drawn open, its layers this component's own:
@@ -113,7 +113,8 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
   const draft = contractFlag && JSON.parse(fs.readFileSync(path.resolve(contractFlag), 'utf8'));
   const only = args.filter((a) => !a.startsWith('--'));
   // (a draft, read by no loader, under the settings of the folder the store would give it)
-  const jobs = draft ? [((f) => [f, foldStates(require('../snapshot/projects.cjs').recordSettings(draft, settingsOf(f)), settingsOf(f)).contract])(require('../snapshot/store.cjs').folderOf(draft.component, platform))] : stored.filter((f) => !only.length || only.includes(f)).map((f) => [f, folderOf[f]]);
+  const jobs = draft ? [((f) => [f, foldedDraft(require('../snapshot/projects.cjs').recordSettings(draft, settingsOf(f)), library)])(require('../snapshot/store.cjs').folderOf(draft.component, platform))] : stored.filter((f) => !only.length || only.includes(f)).map((f) => [f, folderOf[f]]);
+  for (const [f, c] of jobs) { const left = unfolded(c); if (left) console.error(`to-markup: ${f}: ${left}`); }
   // what is in a gone folder besides the store's own record: generated (ours, by the banner) or the project's
   const rel = (f) => path.relative(where.repo, f);
   const generated = (f) => fs.readFileSync(f, 'utf8').includes(BANNER);
@@ -126,7 +127,7 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
   // a component's files as this project takes them, `into` its folder: --check compares them, a run writes them
   const filesIn = (into, folder, c) => {
     const sheet = where.paths.componentStyles && path.relative(into, path.join(where.paths.componentStyles, `${folder}.css`));
-    return filesFor(c, folder, { framework, naming, library, platform: c.platform || platform, stylesheet: sheet && (sheet.startsWith('.') ? sheet : `./${sheet}`), storybook, settings: settingsOf(folder), settingsOf });
+    return filesFor(c, folder, { framework, naming, library, platform: c.platform || platform, stylesheet: sheet && (sheet.startsWith('.') ? sheet : `./${sheet}`), storybook, settings: draft ? require('../snapshot/projects.cjs').contractSettings(c) : settingsOf(folder), settingsOf });
   };
   // --check reads only: red on a generated file that differs from what its contract generates now, and on anything
   // left in a gone folder (code-standard rule 23)

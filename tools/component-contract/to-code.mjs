@@ -39,7 +39,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { officials, homeIn } from './official.mjs';
 import { expand, drawLayers, stacked, variantDefaults, kebab, camel, placedOf as heldBy, contractLibrary, openForeign, foreignOpened, swapsOf, placedGlyphIn, defaultGlyphIn } from './layers.mjs';
-import { foldStates, foldedLibrary } from './fold-states.mjs';
+import { foldedDraft, foldedLibrary, unfolded } from './fold-states.mjs';
 import { declarations, holds, rem, NOTE, MADE, borderBox, fractional, outlineOf, strokeWidths, strokeChannel, isColumn, isRow, isReversed, leavesFlow } from './css.mjs';
 import { FIGMA_STACKS, blendToCss, CENTRE_SHIFT, INLINE_SIGNS, vectorAsSvg, belowZero, splitsParagraphs, heldOpacity, heldGlyph, bareGlyph, glyphOnly, rawColour, siblingOrder, liftsAlone, clipsOverflow, spillingParts, CLEARED, UNCLIPPED, hookName, sameDecl, maskCuts } from './rules.mjs';
 const { atProps, propsAt, asPlaced, placedMatch, placedAs, ownGlyphOf, OWN, RUN_OWN } = createRequire(import.meta.url)('./derive.cjs');
@@ -1235,7 +1235,10 @@ export function condition(c, n, key, value, t = HOUSE, mains = null, library = {
     const isNamed = (v) => (v === p.default ? `:is([${n.attr(key)}="${v}"], :not([${n.attr(key)}]))` : `[${n.attr(key)}="${v}"]`);
     const holds = (x) => named.some((v) => HELD[v] === x) ? isNamed(named.find((v) => HELD[v] === x)) : `:is(${[x, ...(control || placed.length ? reach(x) : []), ...(native ? [`:has(> ${controlSel(native)}${x})`] : []), ...(p.values || []).filter((v) => HELD[v] === x && !PS[v]).map((v) => `[${n.attr(key)}="${v}"]`)].join(', ')})`;
     const others = (v) => [...new Set((p.values || []).filter((w) => HELD[w] && HELD[w] !== HELD[v] && (!PS[v] || PS[w] === PS[v])).map((w) => HELD[w]))].map((x) => `:not(${holds(x)})`).join('');
-    const live = (v) => PS[v] + (HELD[v] ? holds(HELD[v]) : others(v)) + (notDrawn(v) ? `:not(${disabled})` : '');
+    // (keyboard focus is `:focus` too, https://www.w3.org/TR/selectors-4/#the-focus-visible-pseudo: a design that draws the
+    // two apart has one state at a time, so the wider gives way where the narrower holds)
+    const raw = pseudoClasses(t), narrower = (v) => (raw[v] === ':focus' ? (p.values || []).filter((w) => raw[w] === ':focus-visible') : []);
+    const live = (v) => PS[v] + (HELD[v] ? holds(HELD[v]) : others(v)) + (notDrawn(v) ? `:not(${disabled})` : '') + narrower(v).map((w) => `:not(${live(w)})`).join('');
     if (PS[value]) return live(value);
     if (HELD[value] && !(value === p.default && named.includes(value))) return holds(HELD[value]) + (p.values || []).filter((v) => PS[v] && HELD[v] === HELD[value]).map((v) => `:not(${live(v)})`).join('');
     // (and where the product sets values of its own too, a disabled or read-only state, the default is not those:
@@ -4202,8 +4205,10 @@ if (isMain) (async () => {
   if (draft) { const set = [...new Set(edgeDemandsOf({ ...draft, folder: only[0] }, { ...library, [draft.component]: { ...draft, folder: only[0] } }, settingsOf).map((r) => r[1]))]; if (set.length) console.log(`to-code: the draft sets hooks that ${set.join(', ')} read once it is stored and their sheets written again`); }
   for (const f of folders) {
     // (a draft, read by no loader, under the settings of the folder the store would give it)
-    const c = draft ? foldStates(PROJECTS.recordSettings(draft, settingsOf(f)), settingsOf(f)).contract : Object.values(library).find((x) => x.folder === f);
-    const s = withIcons(ringSettings(settingsOf(f), { dir, folder: f, contract: c, naming: styles.naming, library, draft: !!draft, framework: config.framework, ...handMap({ ...c, folder: f }, settingsOf(f)) }), { ...c, folder: f });
+    const c = draft ? foldedDraft(PROJECTS.recordSettings(draft, settingsOf(f)), library) : Object.values(library).find((x) => x.folder === f);
+    const own = draft ? PROJECTS.contractSettings(draft) : settingsOf(f), left = unfolded(c);
+    if (left) console.error(`to-code: ${f}: ${left}`);
+    const s = withIcons(ringSettings(own, { dir, folder: f, contract: c, naming: styles.naming, library, draft: !!draft, framework: config.framework, ...handMap({ ...c, folder: f }, own) }), { ...c, folder: f });
     const { rules } = rulesOf(c, mains, s);
     const off = selfCheck(c, rules, mains, s);
     if (off.length) { broken++; console.error(`to-code: ${f}: ${off.length} declaration(s) the stylesheet does not rebuild, first ${JSON.stringify(off[0])}`); }
