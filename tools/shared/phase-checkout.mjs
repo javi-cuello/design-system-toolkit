@@ -18,7 +18,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { lacking } from './machines.mjs';
 import { made, mainOf } from './worktree.mjs';
@@ -205,25 +205,29 @@ export async function read({ text, stages, sessions, since, exitAt, tree, due, r
     }
     if (none.length) throw new Error(`the plan holds no "Principles review of ${none.join(', ')}"`);
   });
-  await line('Libraries', (items) => {
-    const failed = [];
+  await line('Libraries', async (items) => {
+    const failed = [], judging = [];
     for (const r of repos()) {
       const dirs = new Map();
       // (every branch, landed or not, and a commit nobody signed: what changed in a library is judged as it stands now)
       const files = list(git(r.dir, 'log', '--branches', `--since=${new Date(since).toISOString()}`, '--name-only', `--format=%x00${TRAILER}`)).reduce((a, l) => { if (l[0] === '\0') a.on = signedBy(l.slice(1)) !== false; else if (a.on) a.files.add(l); return a; }, { on: false, files: new Set() }).files;
       for (const { f } of looseOf(r.dir)) files.add(f);
       for (const f of files) { const m = /^(.*\/snapshot\/(?:[^/]+\/)?components)\/([^/]+)\//.exec(f); if (m) dirs.set(m[1], (dirs.get(m[1]) || new Set()).add(m[2])); }
-      for (const [d, only] of dirs) {
-        // main's derive, never this tree's: what main would write is what a library must hold (the project's root is its own)
-        const run = spawnSync(process.execPath, ['-e', 'try { const { checkSpecs } = require(process.argv[1]); console.log("\\n" + JSON.stringify(checkSpecs(process.argv[2], { only: JSON.parse(process.argv[3]), contracts: true }).bad)); } catch (e) { console.error(e.message.split("\\n")[0]); process.exit(1); }', path.join(main, 'tools/snapshot/check-specs.cjs'), path.join(r.dir, d), JSON.stringify([...only])], { encoding: 'utf8', timeout: 300_000, maxBuffer: 1 << 26, env: { ...process.env, TOOLKIT_PROJECTS_ROOT: r.root } });
-        // (its last line is the error: what the check warns of comes before it)
+      // main's derive, never this tree's: what main would write is what a library must hold (the project's root is its own);
+      // side by side, a whole library taking minutes (a hang alone meets the limit: 200 s of work, 2026-12-24, on a loaded machine)
+      for (const [d, only] of dirs) judging.push((async () => {
+        const { e, printed, err } = await new Promise((done) => execFile(process.execPath, ['-e', 'try { const { checkSpecs } = require(process.argv[1]); console.log("\\n" + JSON.stringify(checkSpecs(process.argv[2], { only: JSON.parse(process.argv[3]), contracts: true }).bad)); } catch (e) { console.error(e.message.split("\\n")[0]); process.exit(1); }', path.join(main, 'tools/snapshot/check-specs.cjs'), path.join(r.dir, d), JSON.stringify([...only])], { encoding: 'utf8', timeout: 1_800_000, maxBuffer: 1 << 26, env: { ...process.env, TOOLKIT_PROJECTS_ROOT: r.root } }, (...got) => done({ e: got[0], printed: got[1], err: got[2] })));
         const name = d.replace(/\/?figma-design-system\/.*$/, '').split('/').pop() || r.name;
-        if (run.error || run.status !== 0) { failed.push(`${shown(name, r.root)}: ${(run.error?.message || run.stderr || '').trim().split('\n').pop() || `exit ${run.status}`}`); continue; }
+        // (its last line is the error: what the check warns of comes before it)
+        if (e) { failed.push(`${shown(name, r.root)}: ${e.killed ? 'it was stopped at its time limit, or printed too much' : err.trim().split('\n').pop() || e.message.split('\n')[0]}`); return; }
         // (`bad` holds a stale contract, a missing one and a spec none can be derived from, each "<folder>: <why>")
-        const bad = [...new Set(JSON.parse(run.stdout.trim().split('\n').pop()).map((l) => l.split(': ')[0]))];
+        const bad = [...new Set(JSON.parse(printed.trim().split('\n').pop()).map((l) => l.split(': ')[0]))];
         if (bad.length) items.push({ kind: 'library', name: shown(name, r.root), what: `${bad.length} contract(s) not what main derives: ${few(bad)}` });
-      }
+      })());
     }
+    await Promise.all(judging);
+    // (by name, never by which ended first)
+    items.sort((a, b) => (a.name < b.name ? -1 : 1)); failed.sort();
     if (failed.length) throw new Error(few(failed));
   });
   await line('Trial copies, tags', (items) => {
