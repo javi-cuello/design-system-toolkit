@@ -124,14 +124,17 @@ export function slower(steps, record, runs = new Map(), tell = () => {}) {
 function runStep(dir, fields, most) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'step-times-')), env = { ...process.env, TOOLKIT_LOCK_HELD: '1', TOOLKIT_CHECK_STATE: path.join(tmp, 'step') };
   delete env.TOOLKIT_CHECK_RERUN_FILE; // (this run settles a time, and is no red of the land's)
+  delete env.TOOLKIT_REPORTS_FILE; // (the copy the counts read: a suite names its own)
   const t0 = process.hrtime.bigint();
   try { const r = spawnSync('sh', [path.join(dir, 'bin/check'), '--step', ...fields], { cwd: dir, env, stdio: 'ignore', timeout: most }); return r.status === 0 ? Number((process.hrtime.bigint() - t0) / 1000000n) : null; } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }
 const MOST = 5; // chosen (2026-12-24): more steps than this over their time at once is no one step's noise, and timing each again would hold the land
-/* Of the steps `names` found over their time on the tree `here` and not on `there`, the one it came from: those that are not `here`'s doing, each
-   run now on both, one after the other, and no slower here than there by more than the step is allowed over its record. A
-   step slower at first is run on both once more, in the other order, and its shorter time on each side is read. One that
-   reads a frozen copy no land named, fails or never ends on either side, or is not in the record stays as it was judged.
+const NEAR = 1.25; // chosen (2026-12-24): two runs of one step one after the other, the shorter of two on each side, differ by less than what the record allows between days
+/* Of the steps `names` found over their time on the tree `here` and not on `there`, the one it came from: those that are
+   not `here`'s doing. Each is run now on both, one after the other, and let go within its time here, or over it there
+   too and here no more than NEAR times that. One that is neither is run on both once more, in the other order, and its
+   shorter time on each side is read. One that reads a frozen copy no land named, fails or never ends on either side, or
+   is not in the record stays as it was judged. The lock's shares are not asked: it runs one step at a time.
    `list`: bin/check --list. */
 export function notSlower(names, { here, there, list, record, run = runStep, tell = () => {} }) {
   const frozen = process.env.TOOLKIT_JUDGED_ROOT, out = [], s = (ms) => `${(ms / 1000).toFixed(1)} s`;
@@ -141,13 +144,14 @@ export function notSlower(names, { here, there, list, record, run = runStep, tel
     const known = record.steps?.[name], mine = lines.filter((f) => isStep(f[0] || '') && nameOf(f) === name);
     if (!known || !mine.length || name === 's_principles' || mine.some((f) => f.some((x) => x.startsWith('<')))) continue; // (the step this runs in is not run inside itself)
     const share = 1 + Math.max(record.margin, record.spread?.[name] ?? 0), most = Math.max(60000, known * share * 3);
+    const fine = (x, y) => x <= known * share || (y > known * share && x <= y * NEAR);
     const time = (dir) => { let max = 0; for (const f of mine) { const ms = run(dir, f, most); if (ms === null) return null; max = Math.max(max, ms); } return max; };
     let a = time(here), b = a === null ? null : time(there);
-    if (a !== null && b !== null && a > b * share) { const b2 = time(there), a2 = time(here); if (a2 === null || b2 === null) a = null; else { a = Math.min(a, a2); b = Math.min(b, b2); } }
+    if (a !== null && b !== null && !fine(a, b)) { const b2 = time(there), a2 = time(here); if (a2 === null || b2 === null) a = null; else { a = Math.min(a, a2); b = Math.min(b, b2); } }
     if (a === null || b === null) { tell(`${name}: did not finish green when run again on both trees, so judged by its kept time`); continue; }
-    if (a > b * share) { tell(`${name}: run again on both trees: ${s(a)} here, ${s(b)} before this change`); continue; }
+    if (!fine(a, b)) { tell(`${name}: run again on both trees: ${s(a)} here, ${s(b)} before this change`); continue; }
     out.push(name);
-    tell(`${name}: over its kept time, and no slower here than before this change when run again (${s(a)} here, ${s(b)} there): not this change's doing${b > known * share ? `. Slow on both, against ${s(known)} recorded: bin/report open --where "bin/check ${name.split(' ')[0]}" --impact slow` : ''}`);
+    tell(`${name}: over its kept time, and when run again within it, or over it before this change too (${s(a)} here, ${s(b)} there): not this change's doing${b > known * share ? `. Slow on both, against ${s(known)} recorded: bin/report open --where "bin/check ${name.split(' ')[0]}" --impact slow` : ''}`);
   }
   return out;
 }

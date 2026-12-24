@@ -49,6 +49,8 @@ ok('no project is named', nameOf(['s_p', 'one', '/h/one']) === 's_p');
   ok('one slow on both is let go, and the report to file is said', both.let_go === 's_a' && /Slow on both.*bin\/report open/.test(both.said), JSON.stringify(both));
   const mended = again({ h: [90], b: [95] });
   ok('one within its time on both is let go with nothing to file', mended.let_go === 's_a' && !/bin\/report/.test(mended.said), JSON.stringify(mended));
+  ok('one this change took over its time stays bad, however near its time it was', again({ h: [390, 390], b: [196, 196] }).let_go === '');
+  ok('one slow on both, and slower still here, stays bad', again({ h: [390, 390], b: [210, 210] }).let_go === '');
   ok('one slow turn of the machine is not this change', again({ h: [500, 100], b: [100, 100] }).let_go === 's_a');
   ok('one that fails here or there stays as it was judged', again({ h: [null], b: [] }).let_go === '' && again({ h: [100], b: [null] }).let_go === '');
   const six = ['a', 'b', 'c', 'd', 'e', 'f'].map((c) => 's_' + c);

@@ -321,7 +321,8 @@ async function stepAgain(dir, line) {
     });
   } finally { fs.rmSync(st, { recursive: true, force: true }); }
 }
-const stepName = (line) => line.split('\t').slice(1).join(' ') || line.split('\t')[0];
+// (a frozen copy's path is another at every land, and no part of the name)
+const stepName = (line) => line.split('\t').slice(1).filter((f) => !/\/(?:frozen|run)-\d+-/.test(f)).join(' ') || line.split('\t')[0];
 /* A step's re-run output as a land says it: its last 30 lines, indented, never none (a red always prints its reason). */
 export const againTail = (out) => (String(out || '').trimEnd().split('\n').filter((l) => l.trim()).slice(-30).map((l) => `  ${l}`).join('\n') || '  (it printed nothing)');
 function setGroups(main, g) { if (g.length) writeJSON(splitFile(main), g); else fs.rmSync(splitFile(main), { force: true }); }
@@ -540,7 +541,8 @@ function stopTrain(main, branch) {
    summary names as failed. A commit that does not merge is refused here, as the replay would. */
 /* The steps only the full check runs that need no browser and no folder kept to the lock's holder, and are no suite: each
    project's stored contracts, the offline drawing, the phase record. Read off bin/check's own list, so a new one comes in
-   by itself, and judged over reference copies frozen for this alone (ownSuites removes them); a change of documents alone
+   by itself, and judged over reference copies frozen for this alone (ownSuites removes them), save the
+   phase record, which reads the live ones as it does in the full check; a change of documents alone
    moves none of them (reports abca0e37, 127efed0: they were said 25 minutes into the full check, the lock held). */
 const early = (l) => { const [tag, fn] = l.split('\t'); return /(?:^|,)(?:project|home):/.test(tag) && !/chrome|lockdir/.test(tag) && fn !== 's_suite'; };
 const listOf = (dir) => spawnSync('sh', [path.join(dir, 'bin', 'check'), '--list'], { cwd: dir, encoding: 'utf8' });
