@@ -126,17 +126,26 @@ console.log('ok the validate gate asks where the system\'s own code is');
 }
 // a copy upgrade-notices judges (TOOLKIT_JUDGED_COPY) has no pre-push hook and no upstream, facts of the live checkout:
 // its hook gate and the four that count a branch's commits are not applicable there, never RED, or every copy reads red at
-// every tag; a project's own run still holds them
+// every tag (a project's own fact missing stays RED); a project's own run still holds them
 {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'copy-'));
   fs.writeFileSync(path.join(dir, 'snapshot.config.json'), '{}');
   spawnSync('git', ['-C', dir, 'init', '-q']);
   const gate = (name, env) => (spawnSync(process.execPath, [path.join(HERE, 'check.mjs'), '--repo', dir, '--plan'], { encoding: 'utf8', env: { ...process.env, ...env } }).stdout.split('\n').find((l) => l.startsWith(name)) || '');
-  const COUNTED = ['every commit says where its lesson went', 'every interface commit names the knowledge it followed', 'no loose end added on this branch', 'changed code uses the system\'s components and tokens'];
+  const VALIDATE = 'changed code uses the system\'s components and tokens';
+  const COUNTED = ['every commit says where its lesson went', 'every interface commit names the knowledge it followed', 'no loose end added on this branch'];
   try {
     assert.match(gate('a push runs this check', {}), /RED .*no pre-push hook/);
     for (const name of COUNTED) assert.match(gate(name, {}), /RED — not run/, name);
     for (const name of ['a push runs this check', ...COUNTED]) assert.match(gate(name, { TOOLKIT_JUDGED_COPY: '1' }), /not applicable: a copy upgrade-notices judges/, name);
+    // (the variable inherited by a live project's push, or by a run on a branch with an upstream, exempts nothing)
+    assert.match(gate('a push runs this check', { TOOLKIT_JUDGED_COPY: '1', GIT_PUSHING: '1' }), /RED/);
+    assert.doesNotMatch(gate(COUNTED[0], { TOOLKIT_JUDGED_COPY: '1', CHECK_BASE: 'HEAD' }), /not applicable/);
+    // (what the system's own code is, a project states: one that does not is red in its copy too)
+    assert.match(gate(VALIDATE, { TOOLKIT_JUDGED_COPY: '1' }), /RED — not run: no `check\.validate\.system`/);
+    fs.writeFileSync(path.join(dir, 'snapshot.config.json'), JSON.stringify({ check: { validate: { system: ['ui/'] } } }));
+    assert.match(gate(VALIDATE, {}), /RED — not run: no upstream branch/);
+    assert.match(gate(VALIDATE, { TOOLKIT_JUDGED_COPY: '1' }), /not applicable: a copy upgrade-notices judges/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   console.log('ok a judged copy\'s hook gate and those that count its commits are not applicable, a project\'s own are held');
 }

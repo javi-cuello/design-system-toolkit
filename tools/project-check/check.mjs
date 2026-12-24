@@ -157,7 +157,8 @@ const noDesignOrCode = () => noDesign() || noCode();
 const archived = () => (label && contract.archived(contract.layout(null, label)) ? 'archived (its context document\'s phase)' : null);
 // a copy upgrade-notices judges: no push runs from it and it has no upstream, so there is no hook to ask for and no commit
 // of a branch to count; those gates judge the project's own pushes, never what the toolkit's tag changes
-const judgedCopy = () => (process.env.TOOLKIT_JUDGED_COPY === '1' ? 'a copy upgrade-notices judges, which no push runs from' : null);
+// (a copy has no upstream and is never pushed: the variable left set in a live project's shell exempts nothing on a push or a branch with an upstream)
+const judgedCopy = () => (process.env.TOOLKIT_JUDGED_COPY === '1' && !range && process.env.GIT_PUSHING !== '1' ? 'a copy upgrade-notices judges, which no push runs from' : null);
 const or = (...fs) => () => fs.reduce((r, f) => r || f(), null);
 // the tracked entries carrying sass-entry.mjs's begin marker, read once
 // (a git that cannot list them is an error, never an empty list read as not applicable; a tracked path that is not a
@@ -231,7 +232,8 @@ const GATES = [
   { id: 'hook', name: 'a push runs this check', rule: '§D 13',
     na: judgedCopy,
     needs: () => null, fn: () => { const lacks = tagHookMissing(REPO); if (lacks) console.log(`  warn ${lacks}`); return pushHookProblem(REPO, /tools\/project-check\/pre-push\.mjs/, 'run tools/project-check/init.mjs --repo <dir>, which writes the shim and sets core.hooksPath (two projects\' own hooks had drifted apart: one skipped content-only pushes and cached a green tree, the other did neither)'); } },
-  { id: 'validate', na: or(judgedCopy, archived, noDesignOrCode), name: 'changed code uses the system\'s components and tokens', rule: '§D 15, knowledge/code/agent-prototyping.md',
+  // (a copy has no branch to count and no built site; a `check.validate.system` not stated is the project's own fact, held there too)
+  { id: 'validate', na: or(() => (V.system ? judgedCopy() : null), archived, noDesignOrCode), name: 'changed code uses the system\'s components and tokens', rule: '§D 15, knowledge/code/agent-prototyping.md',
     needs: () => (!V.system ? 'no `check.validate.system`: the path prefixes of the design system\'s own code'
       : !range ? 'no upstream branch to count commits from' : noSite()),
     fn: () => {

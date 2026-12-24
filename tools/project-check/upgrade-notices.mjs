@@ -24,7 +24,8 @@
  * said, no notice. A pinned project whose pin is more than PIN_WEEKS behind the newest tag is nagged the same way, once
  * per pin. A project pinned at the tag and red there is its own red. A notice or nag the project confirmed is never filed
  * again for the same tag or pin. A copy is judged with TOOLKIT_JUDGED_COPY set, so its gate leaves out the push hook and
- * the gates that count a branch's commits (a live checkout's facts no copy holds); a gate exiting other than 0 or 1 judged nothing, said. Each project's reading of
+ * the gates that count a branch's commits (a live checkout's facts no copy holds), and where the toolkit judging is too
+ * old to know that, those reds are left out here (OWED); a gate exiting other than 0 or 1 judged nothing, said. Each project's reading of
  * the store and its filing run under a lock in the state folder (two runs at once file once), and each notice is one
  * append (reports.mjs open's triage). After a run, the pinned copies in ~/.toolkit/pins that neither the tag nor any
  * project pins are pruned (pin.mjs prunePins). Never a gate, never read by a land; it writes nothing in any project, only
@@ -32,9 +33,7 @@
  * filing and pruning nothing. Exit 2 where the toolkit's origin cannot be asked for its tags. Run daily before the review
  * where the review is on (tools/service/supervisor.mjs). Tested by test-upgrade-notices.mjs.
  *
- * Limits: --no-browser (a copy has no built pages or server to load); a tag or pin older than TOOLKIT_JUDGED_COPY still
- * holds its copy's hook gate, and one older than 2026-12-24 its commit gates, so a pinned project red at such a pin only
- * there reads as its own red. A setting is named because it is new, not because it was tried: which one keeps a sheet is
+ * Limits: --no-browser (a copy has no built pages or server to load). A setting is named because it is new, not because it was tried: which one keeps a sheet is
  * the project's to see.
  */
 import fs from 'node:fs';
@@ -52,6 +51,7 @@ const { PROJECT_GREEN, timeOf, onOrigin } = req('../shared/green-tags.cjs');
 const { quietGit, fetchTimeoutMs } = req('../shared/quiet-git.cjs');
 const { pinOf, writePin } = req('../shared/toolkit-pin.cjs');
 const contract = req('../snapshot/projects.cjs');
+const { metaOf } = req('../shared/trial.cjs');
 
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 /* Four weeks: the notices already follow every red tag, so the nag is for a pin left still; twice the fortnight a report
@@ -85,8 +85,9 @@ function listed(cmd, { root = null, judged = false } = {}) {
 // the project's label as bin/report reads it (reports.mjs labelOf))
 const repoOf = (home) => { const parts = home.split(path.sep), i = parts.lastIndexOf('figma-design-system'); return i > 0 ? parts.slice(0, i).join(path.sep) : path.dirname(home); };
 
-/* The reference copies at `sha`, frozen as a land freezes them: Map(label → { repo, root }), the run's roots kept to
-   release. */
+/* The reference copies at `sha`, frozen as a land freezes them: Map(label → { repo, root, roots, at }), the run's roots
+   kept to release. `at` is when the project's own commit was made or tagged green: the frozen root is one new repo, so
+   its HEAD tells the freeze's day, and only its account (trial.cjs metaOf) the project's. */
 const made = [];
 function frozenAt(sha, refs) {
   const r = node([tool('shared/trial.cjs'), 'freeze', sha], { TOOLKIT_FREEZE_OWNER: String(process.pid) });
@@ -95,11 +96,12 @@ function frozenAt(sha, refs) {
   const out = new Map();
   // (the round-trip roots a land's steps read beside it: the public ones alone, never the live registered copies)
   const roots = `${root}.roots`;
-  for (const h of listed('homes', { root })) if (refs.has(h.name)) { const repo = repoOf(h.at); out.set(path.basename(repo), { repo, root, roots }); }
+  const taken = new Map(((metaOf(root) || {}).commits || []).map((c) => [c.label, c.tag ? timeOf(c.tag) : c.time]));
+  for (const h of listed('homes', { root })) if (refs.has(h.name)) { const repo = repoOf(h.at); out.set(path.basename(repo), { repo, root, roots, at: taken.get(h.name) }); }
   return { copies: out };
 }
 
-/* A project's copy from its origin's newest project-green tag, at `sha`'s derive: { repo, root } or { why }. */
+/* A project's copy from its origin's newest project-green tag, at `sha`'s derive: { repo, root, roots, at } or { why }. */
 const ROUTING = /```json snapshot-routing\s*\n([\s\S]*?)\n```/;
 function greenCopy(p, sha) {
   const url = tryGit(p.repo, 'remote', 'get-url', 'origin');
@@ -135,7 +137,7 @@ function greenCopy(p, sha) {
     let out = null; try { out = JSON.parse(d.stdout); } catch { /* said below */ }
     if (d.status !== 0 || !out || out.why) return { why: `its contracts were not re-derived at ${short(sha)} (${(out && out.why) || lastLine(d)}): not judged` };
   }
-  return { repo, root, roots, tag };
+  return { repo, root, roots, at: timeOf(tag) };
 }
 
 /* One project's copy at `sha`, built once, alone save a reference copy: { repo, root } | { why }. A reference copy is the one freeze at
@@ -155,6 +157,11 @@ function copyAt(sha, label, plan) {
   return greenBy.get(key);
 }
 
+/* The gates a copy cannot answer, in the words an older toolkit's gate says them red (one that does not know a judged
+   copy, or holds its commit gates: before 2026-12-24): no upstream to count commits from, no hook. A run red on these
+   alone judged nothing of the project's red, so a project pinned there still gets its notice. Kept while any project may
+   pin such a commit: a published tag's gate is never rewritten. */
+export const OWED = /RED — not run: no upstream branch to count commits from|^a push runs this check +RED/;
 /* The project's gate over a copy, run by the toolkit at `sha`: { red, lines } or { why }. */
 async function judge(c, sha) {
   let dir; try { dir = await pinnedCopy(sha); } catch (e) { return { why: `the toolkit at ${short(sha)} could not be made: ${e.message.split('\n')[0]}` }; }
@@ -166,26 +173,33 @@ async function judge(c, sha) {
   if (r.status === null) return { why: `its gate at ${short(sha)} was stopped (${r.error ? r.error.code : r.signal}): not judged` };
   // (1 is a gate red; any other exit, a hand-off refused or a crash, judged nothing)
   if (r.status !== 0 && r.status !== 1) return { why: `its gate at ${short(sha)} exited ${r.status} (${lastLine(r)}): not judged` };
-  const out = String(r.stdout || ''), lines = out.split('\n').filter((l) => /\bRED\b|\bFAIL|✗/.test(l)).slice(0, 5);
-  return { red: r.status !== 0, lines: lines.length ? lines : [lastLine(r)], sheets: [...new Set([...out.matchAll(SHEET)].map((m) => m[1]))] };
+  const TOTAL = /^toolkit gates: (\d+) RED$/m;
+  const out = String(r.stdout || ''), said = out.split('\n').filter((l) => /\bRED\b|\bFAIL|✗/.test(l) && !TOTAL.test(l)), owed = said.filter((l) => OWED.test(l)).length;
+  const red = r.status !== 0 && !(owed && Number((TOTAL.exec(out) || [])[1]) === owed);
+  const lines = said.filter((l) => !OWED.test(l)).slice(0, 5);
+  return { red, lines: lines.length ? lines : [lastLine(r)], sheets: sheetsIn(out) };
 }
 
 /* What a red tag would do to the sheets a project generates, and the settings that may keep them: those the toolkit knew
-   at `sha` and not at the project's pin or, unpinned, on the day the commit judged was made. '' where no sheet moves.
+   at `sha` and not at the project's pin or, unpinned, when the commit judged was made or tagged green. '' where no sheet moves.
    A guess the toolkit stopped is kept by stating it, and the project is told so before its sheets move (report 6cd9d4df). */
-const SHEET = /(\S+\.css) differs from what the contract generates/g, NAMED = 5;
+const NAMED = 5;
+/* The generated sheets a gate's output says to-code would write otherwise or remove, each once. The words are to-code.mjs's
+   --check, their owner, and the test reads them off a real run of it; a sheet it says is hand-written it never touches. */
+export const sheetsIn = (out) => [...new Set([...out.matchAll(/([^\s;]+\.css) (?:differs from what the contract generates|was generated and its component is|has no contract)/g)].map((m) => m[1]))];
 const settingsAt = (at) => {
   const leaves = (o, p = '') => Object.entries(o).flatMap(([k, v]) => (k.startsWith('_') ? [] : v && typeof v === 'object' ? leaves(v, `${p}${k}.`) : [p + k]));
-  try { return leaves(JSON.parse(tryGit(TOOLKIT, 'show', `${at}:standards/audit-settings.json`))['audit-keys']); } catch { return null; }
+  // (derived: what the toolkit works out from the others, no project states one)
+  try { const { derived, ...stated } = JSON.parse(tryGit(TOOLKIT, 'show', `${at}:standards/audit-settings.json`))['audit-keys']; return leaves(stated); } catch { return null; }
 };
 function moved(c, sha, pin, sheets) {
   if (!sheets.length) return '';
-  const made = pin ? '' : tryGit(c.repo, 'show', '-s', '--format=%cI', 'HEAD');
+  const made = !pin && c.at ? new Date(c.at).toISOString() : '';
   const from = pin ? resolved(pin) : made && tryGit(TOOLKIT, 'rev-list', '-1', '--first-parent', `--before=${made}`, sha);
   const was = from && settingsAt(from), now = settingsAt(sha), fresh = was && now && now.filter((k) => !was.includes(k));
   const some = `${sheets.slice(0, NAMED).join(', ')}${sheets.length > NAMED ? ` and ${sheets.length - NAMED} more` : ''}`;
-  const since = pin ? `its pin ${short(pin)}` : `${String(made).slice(0, 10)}, when the commit judged was made`;
-  return `${sheets.length} generated sheet${sheets.length > 1 ? 's' : ''} would change (${some}), and ${!fresh ? 'which settings are new could not be read'
+  const since = pin ? `its pin ${short(pin)}` : `${made.slice(0, 10)}, the day the commit judged was made or tagged green`;
+  return `${sheets.length} generated sheet${sheets.length > 1 ? 's' : ''} would change or go (${some}), and ${!fresh ? 'which settings are new could not be read'
     : fresh.length ? `the settings new since ${since} that may keep them: ${fresh.join(', ')}` : `no setting is new since ${since}`}`;
 }
 
@@ -247,8 +261,9 @@ function notice(label, dir, tag, sha, v) {
   if (said) return say(`${label}: ${v.red ? 'red' : 'green'} at ${tag}, already on ${said.id}${said.done ? ' (confirmed)' : ''}`);
   const greenAgain = /green again at [^;]*$/.test(note);
   if (!v.red) return r && !greenAgain ? add(label, r, `green again at ${tag}: bump the pin to it (tools/project-check/pin.mjs), then bin/report confirm closes this`) : say(`${label}: green at ${tag}`);
-  // (what the notice says already is not said again)
-  const more = v.moved && !note.includes(v.moved) ? `: ${v.moved}` : '';
+  // (what the notice said last of the sheets is not said again, save after a green between: they move anew)
+  const last = note.split('; ').filter((x) => /generated sheets? would change/.test(x)).pop() || '';
+  const now = v.moved || (last && 'no generated sheet would change now'), more = now && (greenAgain || !last.endsWith(now)) ? `: ${now}` : '';
   if (r) return add(label, r, `${greenAgain ? 'red again' : 'still red'} at ${tag} (${short(sha)})${more}`);
   file(label, dir, `upgrade notice: red at ${tag} (${short(sha)}), ${v.pin ? `green at its pin ${short(v.pin)}` : 'not pinned, so judged against no pin'}${more}`, {
     repro: `node tools/project-check/pin.mjs <project> ${sha} in the toolkit's checkout, then the project's own check`,
