@@ -249,7 +249,7 @@ export function factsFromSnapshot({ pages: names = [], pageComponents = [], spec
 if (process.argv[1] && process.argv[1].endsWith('from-snapshot.mjs')) {
   const arg = (f, d) => { const i = process.argv.indexOf(f); return i === -1 ? d : process.argv[i + 1]; };
   const input = arg('--input', null);
-  if (!input) { console.error('usage: from-snapshot.mjs --input <{pages, specs}.json> [--tokens t.json] [--parents p.json]'); process.exit(2); }
+  if (!input) { console.error('usage: from-snapshot.mjs --input <{pages, pageComponents, specs, icons}.json> [--tokens t.json] [--parents p.json]'); process.exit(2); }
   // a missing or unreadable input is one line naming it, never a stack (as tools/figma-audit/scores.mjs)
   const readJson = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch (e) { console.error(`${f}: ${e.code === 'ENOENT' ? 'no such file' : e.code === 'EISDIR' ? 'a folder, not a file' : 'not JSON (' + e.message + ')'}`); process.exit(1); } };
   const T = arg('--tokens', null) ? readJson(arg('--tokens')) : {};

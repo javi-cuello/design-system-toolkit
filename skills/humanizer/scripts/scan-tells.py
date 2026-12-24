@@ -128,7 +128,7 @@ def main() -> int:
     else:
         text = sys.stdin.read()
 
-    # Nothing to scan is a broken pipe or a wrong path, never a clean draft.
+    # Nothing to scan is a broken pipe or an empty file, never a clean draft.
     if not text.strip():
         print(f"{ap.format_usage().strip()}\nnothing to scan: "
               f"{args.file or 'stdin'} is empty", file=sys.stderr)

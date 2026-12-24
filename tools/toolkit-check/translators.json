@@ -664,12 +664,6 @@
       ]
     },
     {
-      "reason": "forwards to tools/tokens/build-tokens.mjs, which is listed",
-      "paths": [
-        "skills/frontend-build/scripts/build-tokens.mjs"
-      ]
-    },
-    {
       "reason": "primitives a listed translator uses (docgen.js, recipes.js, the relink steps)",
       "paths": [
         "skills/figma-doc-generator/scripts/figma-helpers.js",

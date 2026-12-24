@@ -1,5 +1,6 @@
 # Changelog — type-scale
 
+- 1.2.7 (2026-12-24): The tuning-flags note is its own paragraph, under the readability limit. No rule changed.
 - 1.2.6 (2026-12-24): *What the script decides* names the tuning flags `--root` and `--content-body`, and script-rules.md says content reads in `Body/lg` only by default (independent review). No rule changed.
 - 1.2.5 (2026-12-22): *Sources* says its rules come from the knowledge base or the toolkit's research guides, which closes the *Open:* line of 1.2.4. No rule changed.
 - 1.2.4 (2026-12-10): an *Open:* line under *Known limitations*: four *Sources* rows are research guides, though the line above them says every rule comes from the knowledge base (independent review). No rule changed.
