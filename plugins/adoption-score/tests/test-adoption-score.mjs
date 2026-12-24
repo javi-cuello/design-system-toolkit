@@ -49,6 +49,16 @@ ok('a run with libraries set by link keeps its own count', lib(score({ ...t, sys
 ok('a scan that found no library components counts none in the system', lib(score({ ...t, libs: [] })).pass === 0 && lib(score({ ...t, libs: [] })).label === 'System components');
 ok('a run kept from before this version, with no libraries listed, scores as before', lib(score({ ...t, libs: undefined })).pass === 20);
 
+// A token a header cannot carry: fetch repeats it whole in its error, so it is refused before it is sent.
+const realFetch = globalThis.fetch, sent = [];
+globalThis.fetch = async (url, { headers }) => { sent.push(url); throw new TypeError(`Headers.append: "${headers['X-Figma-Token']}" is an invalid header value.`); };
+// (read beside the exports, since only this test asks for it)
+const keys = {};
+new Function('module', 'figma', '__html__', 'keys', `${fs.readFileSync(path.join(HERE, '..', 'code.js'), 'utf8')}\nkeys.of = libraryKeys;`)({ exports: {} }, figma, '', keys);
+const said = await keys.of({ fileKey: 'K', name: 'Core' }, 'figd_secret\npart').then(() => '', (e) => e.message);
+globalThis.fetch = realFetch;
+ok('a token no header can carry is refused before it is sent, and never shown in the error', !/figd_secret|part/.test(said) && /copy it again/.test(said) && !sent.length, said);
+
 const nolib = { ...figma, widget, teamLibrary: { getAvailableLibraryVariableCollectionsAsync: async () => { throw new Error('no access'); } } };
 const mod2 = { exports: {} };
 new Function('module', 'figma', '__html__', fs.readFileSync(path.join(HERE, '..', 'code.js'), 'utf8'))(mod2, nolib, '');

@@ -101,3 +101,15 @@ test('a comment into a file a project registers is refused unless the person ask
     for (const args of [['GOODSCREENS', '--on', '1:2', 'a question', '--asked', 'the person, on this run'], ['SCRATCHFILE', '--reply', '12', 'done'], ['GOODSCREENS']]) assert.match(run(...args), /^2 figma-feedback: no Figma token/, args.join(' '));
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
+
+test('a key no header can carry is none: said, never sent, and its text shown nowhere', () => {
+  const FEEDBACK = fileURLToPath(new URL('../scripts/figma-feedback.mjs', import.meta.url)), home = fs.mkdtempSync(path.join(os.tmpdir(), 'feedback-key-'));
+  try {
+    fs.mkdirSync(path.join(home, '.config/keys'), { recursive: true });
+    fs.writeFileSync(path.join(home, '.config/keys/figma-claude'), 'figd_first\nsecond\n');
+    const r = spawnSync(process.execPath, [FEEDBACK, 'SCRATCHFILE'], { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: home, TOOLKIT_PROJECTS_ROOT: path.join(home, 'Projects') } });
+    assert.match(r.stderr, /the figma-claude key holds a line break[^]*no Figma token/);
+    assert.equal(r.status, 2);
+    assert.ok(!/figd_first|second/.test(r.stderr + r.stdout), 'the key is not repeated');
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});

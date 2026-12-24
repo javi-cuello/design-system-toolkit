@@ -113,7 +113,7 @@ async function publishedOf(files, token, { read = publishedLists } = {}) {
  */
 const TOKEN_FILE = () => process.env.FIGMA_TOKEN_FILE || require('node:path').join(require('node:os').homedir(), '.config/figma/token');
 // (one that no header can carry, a line break kept in it, is none: fetch would repeat it whole in its error)
-const sendable = (t) => { if (!t || /^[\x21-\x7e]+$/.test(t)) return t || null; console.error('the Figma token holds a line break, a space or a character no header takes: set it again with bin/set-key'); return null; };
+const sendable = (t, what = 'Figma token') => { if (!t || /^[\x21-\x7e]+$/.test(t)) return t || null; console.error(`the ${what} holds a line break, a space or a character no header takes: set it again with bin/set-key`); return null; };
 function tokenFor(repo, config) {
   if (process.env.FIGMA_TOKEN) return sendable(process.env.FIGMA_TOKEN.trim());
   if (repo && config && config.figmaToken) {
@@ -181,7 +181,7 @@ async function componentOrigin(key, token, { send = globalThis.fetch, sleep } = 
   return null;
 }
 
-module.exports = { released, publishedLists, publishedOf, tokenFor, lastEdit, newest, componentOrigin };
+module.exports = { released, publishedLists, publishedOf, tokenFor, sendable, lastEdit, newest, componentOrigin };
 
 /* `node version.cjs <fileKey> published|named` — for a check that wants the
    live answer (FIGMA_TOKEN in the environment). */

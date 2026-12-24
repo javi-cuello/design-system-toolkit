@@ -111,8 +111,8 @@ if (process.argv[1] && (() => { try { return realpathSync(process.argv[1]); } ca
   }
   const no = flag ? sendRefusal(key, { does: 'writes', asked }) : null;
   if (no) { console.error(`figma-feedback: ${no.replace("asked: '<who asked>'", "--asked '<who asked>'")}`); process.exit(2); }
-  const { tokenFor } = createRequire(import.meta.url)('../../../tools/snapshot/version.cjs');
-  const own = (() => { try { return readFileSync(`${homedir()}/.config/keys/figma-claude`, 'utf8').trim(); } catch { return ''; } })();
+  const { tokenFor, sendable } = createRequire(import.meta.url)('../../../tools/snapshot/version.cjs');
+  const own = (() => { try { return sendable(readFileSync(`${homedir()}/.config/keys/figma-claude`, 'utf8').trim(), 'figma-claude key') || ''; } catch { return ''; } })();
   const token = tokenFor();
   if (!token && !own) { console.error('figma-feedback: no Figma token (bin/set-key figma)'); process.exit(2); }
   const call = async (path, as, init = {}, soft = false) => {

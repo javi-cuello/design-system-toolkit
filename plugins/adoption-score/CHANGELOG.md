@@ -1,6 +1,10 @@
 # Changelog — Adoption score
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.8.33] - 2026-12-24
+### Fixed
+- A token holding a space or a line break is refused when it is typed and before it is sent, in words that never show it: the error Figma's fetch gives repeats it whole.
+
 ## [0.8.32] - 2026-12-22
 ### Changed
 - Synced with figma-components-audit 2.72.1: a part of a text with no text style, bound to a type variable of another library, is named.

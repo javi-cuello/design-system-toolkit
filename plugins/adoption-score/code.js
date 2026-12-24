@@ -1,4 +1,4 @@
-// Adoption score — v0.8.32 · skill-standard v1.9.0
+// Adoption score — v0.8.33 · skill-standard v1.9.0
 // @ts-check
 // A widget that scores how closely a file's screens use its design system: system components, detaches, colour,
 // spacing and text styles. The scan is figma-components-audit's composed-frame check, copied in below by sync.mjs.
@@ -1084,8 +1084,14 @@ function parseLink(/** @type {string} */ link) {
   return { fileKey: m[1], name };
 }
 
+// A token no header can carry (a space or a line break kept in it) is refused before it is sent: fetch repeats a bad header
+// whole in its error, and this window shows that error.
+const BAD_TOKEN = 'The token holds a space, a line break or a character no token has: copy it again from Figma, into Add libraries by link… in the widget’s menu.';
+const sendableToken = (/** @type {string} */ t) => /^[\x21-\x7e]+$/.test(t);
+
 // Every published component's key in a library, from Figma's REST API (one call per library, Tier 3).
 async function libraryKeys(/** @type {{ fileKey: string, name: string }} */ lib, /** @type {string} */ token) {
+  if (!sendableToken(token)) throw new Error(BAD_TOKEN);
   let res;
   try { res = await fetch(`https://api.figma.com/v1/files/${lib.fileKey}/components`, { headers: { 'X-Figma-Token': token } }); }
   catch (e) { throw new Error(`${lib.name}: could not reach Figma (${String((e && /** @type {any} */ (e).message) || e)})`); }
@@ -1215,6 +1221,7 @@ function openLibraries(/** @type {any[]} */ libraries, /** @type {(libs: any[]) 
           if (bad.length) { figma.ui.postMessage({ type: 'error', message: 'Not a Figma file link: ' + bad.join(', ') }); return; }
           const token = String(msg.token || '').trim();
           if (parsed.length && !token && !(await figma.clientStorage.getAsync('token'))) { figma.ui.postMessage({ type: 'error', message: 'A token is needed to read the libraries.' }); return; }
+          if (token && !sendableToken(token)) { figma.ui.postMessage({ type: 'error', message: BAD_TOKEN }); return; }
           if (token) await figma.clientStorage.setAsync('token', token);
           // one entry per library file, however many links name it
           const seen = new Set();
