@@ -12,28 +12,53 @@ import { stateDir, plansDir } from './state-dir.mjs';
 import { events, fold, readMain } from './reports.mjs';
 
 const ID = 'S\\d+[a-z]?';
-const DATED = '\\(\\d{4}-\\d{2}-\\d{2}\\)';
 // "Current stage: S0", as a line or a heading (never across lines: bin/status reads the stage's fronts from that line on)
 export const CURRENT = `^[ \\t#>*_-]*Current stage[*_]*[ \\t]*:[ \\t]*[*_]*(${ID})\\b`;
 export const currentStages = (text) => [...String(text || '').matchAll(new RegExp(CURRENT, 'gim'))].map((m) => m[1]);
+/* The text's lines → [{ n, raw, text, hid }]: `text` without what a comment or a fence holds, `hid` the one that holds it all. */
+export function shownLines(text, first = 1) {
+  let fence = '', note = false;
+  return String(text || '').split(/\r?\n/).map((raw, i) => {
+    const line = { n: first + i, raw, text: '', hid: '' }, mark = note ? null : raw.match(/^\s*(?:[-*] +)?(`{3,}|~{3,})(.*)$/);
+    if (fence) { if (mark && mark[1].startsWith(fence) && !mark[2].trim()) fence = ''; return { ...line, hid: 'a code fence' }; }
+    if (mark && !(mark[1][0] === '`' && mark[2].includes('`'))) { fence = mark[1]; return { ...line, hid: 'a code fence' }; }
+    for (let rest = raw; rest;) {
+      const at = note ? rest.indexOf('-->') : rest.replace(/(`+)[^`]*\1/g, (m) => ' '.repeat(m.length)).indexOf('<!--');
+      // (an opener inside a sentence and never closed there is prose about one)
+      if (at < 0 || (!note && (line.text + rest.slice(0, at)).trim() && !rest.includes('-->', at))) { if (!note) line.text += rest; break; }
+      if (!note) line.text += rest.slice(0, at);
+      rest = rest.slice(at + (note ? 3 : 4)); note = !note;
+    }
+    return { ...line, hid: raw.trim() && !line.text.trim() ? 'an HTML comment' : '' };
+  });
+}
+/* The plan's text as its reader sees it: a line an HTML comment or a code fence holds is blank, the line numbers kept. */
+export const shown = (text) => shownLines(text).map((l) => l.text).join('\n');
+/* Whether the plan holds "Deviation (<date>): <what><why>", the one form that lets a gate through: shown, and not struck out.
+   `date`: that day alone, any where none is given. */
+export const deviates = (text, what = '', date = '\\d{4}-\\d{2}-\\d{2}') => new RegExp(`^[^\\w~]*Deviation \\(${date}\\):\\s*${what}\\S`, 'm').test(shown(text));
 const cellsOf = (line) => line.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
-/* Every table whose first header cell is "Stage", in the plan's order, each its rows: { id, cells: { <header>: <text> } }.
-   The first is the stage table; a later one is a Backlog. */
-export function stageTables(text) {
-  const lines = String(text || '').split('\n'), tables = [];
+/* Every table shown whose first header cell is "Stage", in the plan's order, each its rows: { id, cells: { <header>: <text> } }, the id
+   plain or marked (**S1**, `S1`). The first is the stage table; a later one is a Backlog. A row whose first cell is no stage goes to
+   `unread`, never dropped unsaid (stageOrder): a stage missed there is held to nothing. */
+const idOf = (cell) => (String(cell || '').trim().match(new RegExp(`^[*_\`]*(${ID})(?!\\w)`)) || [])[1];
+function tablesOf(text) {
+  const lines = shown(text).split('\n'), tables = [], unread = [];
   for (let i = 0; i < lines.length; i++) {
     if (!lines[i].trim().startsWith('|') || !/^stage$/i.test(cellsOf(lines[i])[0] || '')) continue;
     const head = cellsOf(lines[i]), rows = [];
     let j = i + 1;
     for (; j < lines.length && lines[j].trim().startsWith('|'); j++) {
-      const c = cellsOf(lines[j]), id = (c[0].match(new RegExp(`^(${ID})\\b`)) || [])[1];
+      const c = cellsOf(lines[j]), id = idOf(c[0]);
+      if (!id && !c.every((x) => /^:?-*:?$/.test(x))) unread.push(lines[j].trim());
       if (id) rows.push({ id, cells: Object.fromEntries(head.map((h, k) => [h, c[k] || ''])) });
     }
     tables.push(rows);
     i = j - 1;
   }
-  return tables;
+  return { tables, unread };
 }
+export const stageTables = (text) => tablesOf(text).tables;
 /* The stage table's rows, in the plan's order. */
 export const stageRows = (text) => stageTables(text)[0] || [];
 /* The one reader of a column: the cell under the first header that starts with `name` (any case, markup ignored), or
@@ -85,7 +110,7 @@ export const PROGRESS_HEAD = ['Work item', 'Progress', 'Waits on'];
 export const PROGRESS_SHAPE = '- <work item> | <0–100>% | <waits on, or empty>';
 export function progressRows(text) {
   const rows = [], unread = [];
-  for (const l of section(headText(text), 'Progress[ \\t]*$').split('\n').filter((x) => /^\s*([-*+]|\d+[.)])\s|\|/.test(x))) {
+  for (const l of shown(section(headText(text), 'Progress[ \\t]*$')).split('\n').filter((x) => /^\s*([-*+]|\d+[.)])\s|\|/.test(x))) {
     const m = l.match(/^\s*(?:[-*+]|\d+[.)])\s+(.*?\S)\s*\|\s*(\d{1,3})\s*%\s*(?:\|(.*))?$/);
     if (m && Number(m[2]) <= 100) rows.push({ item: m[1], pct: Number(m[2]), waits: (m[3] || '').trim() }); else unread.push(l.trim());
   }
@@ -103,7 +128,7 @@ export function stageText(text, id) {
     const h = !fence && lines[i].match(/^(#+)\s+(.*)$/);
     if (h) level = named.test(h[2]) ? h[1].length : level && h[1].length > level ? level : 0;
     if (level) keep.add(i);
-    else if (/^\s*\|/.test(lines[i]) && lines[i].split('|')[1]?.trim().split(/\s/)[0] === id) keep.add(i);
+    else if (/^\s*\|/.test(lines[i]) && idOf(lines[i].split('|')[1]) === id) keep.add(i);
   }
   return only(text, (i) => keep.has(i));
 }
@@ -128,7 +153,7 @@ export const tornExits = (file = exitsFile()) => (fs.existsSync(file) ? fs.readF
 export const logExit = (entry, file = exitsFile()) => fs.appendFileSync(file, JSON.stringify({ ...entry, checkout: 'owed' }) + '\n');
 export const logCheckout = (entry, file = exitsFile()) => fs.appendFileSync(file, JSON.stringify({ ...entry, kind: 'checkout' }) + '\n');
 /* Is this line of the shared log the plan's: at its path, or under its title? */
-const samePlan = (e, plan, title) => path.resolve(String(e.plan || '')) === path.resolve(String(plan || '')) || (!!title && e.title === title);
+export const samePlan = (e, plan, title) => path.resolve(String(e.plan || '')) === path.resolve(String(plan || '')) || (!!title && e.title === title);
 /* A stage passed: a logged 0 of its own exit command, logged for this plan (the log is shared by every plan): at its
    path, or under its title (its first `# ` line), which a plan keeps when the session-start hook has it moved to the next
    session's path. Two plans sharing a title would share their exits. */
@@ -139,7 +164,7 @@ const passed = (...a) => passes(...a).length > 0;
 // passed, and its phase checkout not on record; an exit from before checkouts settles it
 const owesCheckout = (...a) => passed(...a) && passes(...a).every((e) => e.checkout === 'owed');
 // a stage's exit waived in its own form, "Deviation (YYYY-MM-DD): exit Sx: <why>"
-const waived = (text, id) => new RegExp(`^\\W*Deviation ${DATED}:\\s*exit ${id}\\s*:\\s*\\S`, 'm').test(text);
+const waived = (text, id) => deviates(text, `exit ${id}\\s*:\\s*`);
 
 /* The order of a plan's stages (§D 28): by what each unblocks, then by its impact for its size, never by what is in
    flight. Four columns carry it: Needs (stage ids, `report <id>`, `session <name>`, `person: <what>`, each with an
@@ -198,7 +223,8 @@ export function reportState(id, read = readReports) {
    stage blocked with nothing unblocked); `top` the first-ranked unblocked stage, or null. `blocks(id)` is reportState's
    shape. `owes`: exited, its phase checkout not on record, which blocks what needs it. */
 export function stageOrder(text, plan, exits = loggedExits(), blocks = reportState) {
-  const [rows = [], ...later] = stageTables(text), gaps = [], warnings = [];
+  const { tables: [rows = [], ...later], unread } = tablesOf(text), warnings = [];
+  const gaps = unread.map((l) => `the stage table's row "${l.slice(0, 80)}" to start with its stage's id, S<n>: a row that does not is no stage (§D 28)`);
   const have = ORDER_COLUMNS.filter((c) => rows.length && cellOf(rows[0], c) !== null);
   const shaped = have.length > 0, whole = have.length === ORDER_COLUMNS.length;
   if (shaped && !whole) gaps.push(`the stage table's ${ORDER_COLUMNS.filter((c) => !have.includes(c)).join(', ')} column(s): a table that orders its stages carries all four, ${ORDER_COLUMNS.join(', ')} (§D 28)`);
@@ -359,7 +385,7 @@ export function phaseGaps(text, goal, plan, exits = loggedExits(), blocks = repo
   if (cur.length > 1) return [`one "Current stage:" line (the plan has ${cur.length}: ${cur.join(', ')})`];
   const now = cur[0], gaps = [];
   const piece = (String(goal || '').match(new RegExp(`^[ \\t>*_-]*Stage[*_]*\\s*:\\s*[*_]*(${ID})\\b`, 'im')) || [])[1];
-  const deviation = new RegExp(`^\\W*Deviation ${DATED}:\\s*\\S`, 'm').test(goal || '');
+  const deviation = deviates(goal);
   if (!piece) gaps.push(`a "Stage: ${now}" line under Goal: the stage this piece serves (the plan's current stage is ${now})`);
   else if (piece !== now && !deviation) gaps.push(`this piece is ${piece}, the current stage is ${now}: work the current stage, or add "Deviation (<date>): <why>" under Goal`);
   const rows = stageRows(text), at = rows.findIndex((r) => r.id === now);
@@ -371,7 +397,7 @@ export function phaseGaps(text, goal, plan, exits = loggedExits(), blocks = repo
   // top-ranked unblocked one, or the plan says why not
   const order = rows.length ? stageOrder(text, plan, exits, blocks) : { shaped: false, stages: [], gaps: [], warnings: [] };
   gaps.push(...order.gaps);
-  const orderWaived = new RegExp(`^\\W*Deviation ${DATED}:\\s*order ${now}\\s*:\\s*\\S`, 'm').test(text);
+  const orderWaived = deviates(text, `order ${now}\\s*:\\s*`);
   const doneCell = (r) => /^\W*done\b/i.test(cellOf(r, 'Today') || '');
   const owed = rows.filter((r, i) => ((!order.shaped && i < at) || doneCell(r)) && !passed(r, exits, plan, planTitle(text)) && !waived(text, r.id)).map((r) => r.id);
   // a top stage the plan calls done is owed its exit, not the current stage: the exit's gap below says so
@@ -563,8 +589,8 @@ export function pieceEnd(text, plan, now = Date.now(), file = startFile()) {
   try { fs.appendFileSync(file, JSON.stringify({ plan: path.resolve(String(plan)), title: planTitle(text), at: now, end: true, saw: outcomeLines(text) }) + '\n'); } catch { /* read-only */ }
 }
 
-// a line that says only that ("Status: done"), never a sentence about when it will be
-export const planDone = (text) => /^[ \t>*_#-]*status[ \t*_]*:[ \t*_]*done[ \t*_.\r]*$/im.test(text || '');
+// a line shown that says only that ("Status: done"), never a sentence about when it will be
+export const planDone = (text) => /^[ \t>*_#-]*status[ \t*_]*:[ \t*_]*done[ \t*_.]*$/im.test(shown(text));
 // a plan untouched for two weeks is no longer work in flight: it is not handed on
 const OPEN_FOR = 14 * 24 * 3600 * 1000;
 export const inFlight = (at, now = Date.now()) => now - at < OPEN_FOR;

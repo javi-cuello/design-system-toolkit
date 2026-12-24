@@ -25,19 +25,24 @@ import { madeOr, mainOf } from './worktree.mjs';
 import { PROJECTS, worktreeOwner } from '../claude-hooks/owners.mjs';
 import { stateDir } from '../claude-hooks/state-dir.mjs';
 import { UNREAD, principleAnswers, principleList, heldStage } from '../claude-hooks/moves.mjs';
-import { reportState } from '../claude-hooks/stages.mjs';
+import { reportState, shown as shownText } from '../claude-hooks/stages.mjs';
 
 const req = createRequire(import.meta.url);
 const KINDS = 'worktree|branch|stash|copy|tag|commit|file|report|library|review point';
 const UNKNOWN = 'owner not known';
 const MINE = /^\.(?:land$|at-)/; // the toolkit's own worktrees: bin/land's, and worktree.mjs temp()'s
 
-/* The plan's own lines: { carried: [{ kind, name, stage, why }], dropped: [name], signs: [{ session, id }] }. */
-export function linesOf(text) {
-  const all = (re) => [...String(text || '').matchAll(re)];
+/* The plan's own lines, those shown: { carried: [{ kind, name, stage, why }], dropped: [name], signs: [{ session, id }], unread }, `unread`
+   each that starts as one of them and does not read ("Dropped:" only where a commit follows: a plan says so of a step too). */
+const linesRead = (seen) => {
+  const all = (re) => [...seen.matchAll(re)];
   return { carried: all(new RegExp(`^[ \\t>*_-]*Carried:[ \\t]*(${KINDS})[ \\t]+\`?([^\`\\n]+?)\`?[ \\t]+to[ \\t]+(S\\d+[a-z]?)[ \\t]*:[ \\t]*(\\S.*)$`, 'gm')).map(([, kind, name, stage, why]) => ({ kind, name, stage, why })),
     dropped: all(/^[ \t>*_-]*Dropped:[ \t]*`?([0-9a-f]{7,40})`?[ \t]*:[ \t]*\S/gm).map((m) => m[1]),
     signs: all(/^[ \t>*_-]*Signed:[ \t]*`?([0-9a-f]{8})[0-9a-f-]*`?[ \t]+`?(?:session_)?([A-Za-z0-9]+)`?[ \t]*:[ \t]*\S/gm).map((m) => ({ session: m[1], id: m[2] })) };
+};
+export function linesOf(text) {
+  const seen = shownText(text), set = [...seen.matchAll(/^[^\w\n]*(?:Carried:|Signed:|Dropped:[ \t]*`?[0-9a-f]{7,40}\b).*$/gm)].map(([l]) => l.trim());
+  return { ...linesRead(seen), unread: set.filter((l) => !Object.values(linesRead(l)).some((x) => x.length)) };
 }
 
 /* Judging alone, nothing read: `lines` as read() gives them, `toRun` the stages this plan may carry to (a Map or Set),
@@ -199,14 +204,16 @@ export async function read({ text, stages, sessions, since, exitAt, tree, due, r
     const why = [d.unread && `what settles a report: ${d.unread}`, d.unrouted].filter(Boolean).join('; ');
     if (why) throw new Error(why);
   });
-  await line('Review points', (items) => {
+  await line('Review points', async (items) => {
     const none = [], asked = principleList();
     if (!asked.length) throw new Error("principles.mjs's list, which names the answers");
     for (const s of stages) {
-      const got = reviewOf(text, s);
+      const { block: got, why } = await reviewOf(text, s);
+      if (why.length) throw new Error(`${s}'s review, ${why[0]}${why.length > 1 ? ` (and ${why.length - 1} more)` : ''}`);
       if (!got) { none.push(s); continue; }
       const answers = Object.entries(principleAnswers(got.body, asked, got.first));
-      if (!answers.length) throw new Error(`${s}'s review holds no answer that could be read`);
+      const silent = asked.filter((p) => !answers.some(([id]) => id === p.id)).map((p) => p.id);
+      if (silent.length) throw new Error(`${s}'s review answers nothing for ${silent.join(', ')}`);
       // (one it cannot read may be a point left open)
       const lost = answers.flatMap(([, said]) => said).find((x) => x.startsWith(UNREAD));
       if (lost) throw new Error(`${s}'s review, ${lost.slice(UNREAD.length)}`);

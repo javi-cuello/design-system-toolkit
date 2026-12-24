@@ -162,7 +162,7 @@ const missionIs = (stages, of = 'Plan') => { const waits = [...cells(kit).keys()
 missionIs({ S9: ['1.1', '1.2'] });
 git(['init', '-q']); commit('before the stage', '2026-12-01'); const landed = commit('the stage', '2026-12-10');
 const base0 = fs.readFileSync(plan, 'utf8'), AREAS = ['hacks', 'code', 'tests', 'docs', 'changelogs', 'commits', 'waivers'];
-const SWEPT = (stage, at, lines = AREAS.map((a) => `${a}: clean — read by a fresh agent: the whole diff, two finds fixed before`), on = '2026-12-10') => `### Exit sweep of ${stage} at ${at} (${on})\n${lines.join('\n')}\n`;
+const SWEPT = (stage, at, lines = AREAS.map((a) => `${a}: clean — read by agent a1b2c3d4e5: the whole diff, two finds fixed before`), on = '2026-12-10') => `### Exit sweep of ${stage} at ${at} (${on})\n${lines.join('\n')}\n`;
 const REVIEW = (stage, at, lines, on = '2026-12-10') => `${SWEPT(stage, at, undefined, on)}### Principles review of ${stage} at ${at} (${on})\n${lines.join('\n')}\n`;
 const A = 'A: met — A1 is no worse, tools/count.mjs:1', B = 'B · Same: met — `tools/test-count.mjs` "of"';
 fs.writeFileSync(path.join(state, 'toolkit-stage-current.jsonl'), JSON.stringify({ plan, stage: 'S0', since: '2026-12-05', first: true }) + '\n');
@@ -179,15 +179,24 @@ const refusedExit = (name, re, stage = 'S0', not = null) => { const r = run('--e
   ok('…once', r.stderr.split('### Principles review').length === 2 && r.stderr.split('<letter>: met').length === 2, r.stderr);
   ok('each principle\'s number at the stage\'s start and now, one with none said so', /A · Derived: A1 0 → 0\n {2}B · Same: no number/.test(r.stdout), r.stdout); }
 // (the person, 2026-12-24: "all needs to be rechecked for loose ends and hacks before exiting a phase")
-{ const bare = (at = landed) => REVIEW('S0', at, [A, B]).replace(/^[^]*?(?=### Principles)/, ''), clean = AREAS.map((a) => `${a}: clean — read by a fresh agent: the whole diff, two finds fixed before`);
+{ const bare = (at = landed) => REVIEW('S0', at, [A, B]).replace(/^[^]*?(?=### Principles)/, ''), clean = AREAS.map((a) => `${a}: clean — read by agent a1b2c3d4e5: the whole diff, two finds fixed before`);
   const swap = (i, l) => clean.map((x, k) => (k === i ? l : x)).filter((x) => x !== null), sweep = (name, re, lines, at) => { reviewed(bare(), SWEPT('S0', at || landed, lines)); return refusedExit(name, re); };
-  reviewed(bare()); refusedExit('no exit sweep: refused, and the block to write said whole', new RegExp(`holds no sweep of S0's work for hacks and loose ends[^]*### Exit sweep of S0 at ${landed}[0-9a-f]* \\(\\d{4}-\\d\\d-\\d\\d\\)\\nhacks: clean — read by <who>[^]*\\nwaivers: clean`));
+  reviewed(bare()); refusedExit('no exit sweep: refused, and the block to write said whole', new RegExp(`holds no sweep of S0's work for hacks and loose ends[^]*### Exit sweep of S0 at ${landed}[0-9a-f]* \\(\\d{4}-\\d\\d-\\d\\d\\)\\nhacks: clean — read by agent <id>[^]*\\nwaivers: clean`));
   sweep('a sweep that skips an area names it', /\n {2}- waivers: no line/, swap(6, null));
   sweep('…the hunt for hacks over the whole diff among them', /\n {2}- hacks: no line/, swap(0, null));
   sweep('an area with finds left is no clean one', /"code: 3 left[^]*not written "<area>: clean — read by/, swap(1, 'code: 3 left — read by a fresh agent: the whole diff'));
   sweep('an area with no reader named', /"docs: clean — read by nobody[^]*names no reader/, swap(3, 'docs: clean — read by nobody: the whole diff of it'));
-  sweep('…or whose line does not say what was read', /"docs: clean — read by an agent: ok": does not say what was read/, swap(3, 'docs: clean — read by an agent: ok'));
-  sweep('an area answered twice, the second a doubt', /not written "<area>/, [...clean, 'code: one hack left']);
+  sweep('…or whose line does not say what was read', /"docs: clean — read by agent a1b2c3d4e5: ok": does not say what was read/, swap(3, 'docs: clean — read by agent a1b2c3d4e5: ok'));
+  sweep('…or a word for one', /names no reader/, swap(3, 'docs: clean — read by the author: the whole diff of it'));
+  sweep('…or that repeats the form', /does not say what was read/, swap(3, 'docs: clean — read by agent a1b2c3d4e5: what was read, and what the reads before it found'));
+  sweep('an area answered twice, the second a doubt', /"code: one hack left[^]*a second answer for code, beside line/, [...clean, 'code: one hack left']);
+  sweep('…or twice clean', /a second answer for code, beside line/, [...clean, clean[1]]);
+  sweep('an area the sweep has not', /colours is no area of a sweep/, [...clean, 'colours: clean — read by agent a1b2c3d4e5: the whole diff']);
+  sweep('an area struck out, or indented as code', /not plain text[^]*indented as code/, swap(0, `~~${clean[0]}~~\n    ${clean[1]}`));
+  sweep('a find under the last line, as a heading', /"### code: 3 hacks left": not written/, [...clean, '### code: 3 hacks left']);
+  sweep('…or under a heading of its own', /"code: 3 hacks left": an answer after the block's end/, [...clean, '### More', 'code: 3 hacks left']);
+  reviewed(bare(), SWEPT('S0', landed, swap(1, 'code: 3 hacks left')), SWEPT('S0', landed)); refusedExit('two sweeps of one stage: neither hides the other', /a second sweep of S0, beside line/);
+  { const text = `${base0}# Log\n${bare()}${SWEPT('S0', landed)}`.replace(/\n/g, '\r\n'); fs.writeFileSync(plan, text); const r = run('--exit', 'S0', '--sweep', 'none found'); ok('a plan with CRLF line ends holds its sweep and its review', !/holds no (?:sweep|review)/.test(r.stderr), r.stderr); if (fs.existsSync(exits)) fs.rmSync(exits); }
   sweep('a sweep of a commit that is no history here', /its sweep is of abcdef1, which is no commit/, clean, 'abcdef1');
   reviewed(bare(), SWEPT('S1', landed)); refusedExit('a sweep of another stage is none of this one\'s', /holds no sweep of S0's work/); }
 reviewed(REVIEW('S1', landed, [A, B]));
@@ -230,7 +239,7 @@ git(['checkout', '-q', '.']);
   refusedExit('a commit of its session after the review makes it stale, and is named; another session\'s does not', new RegExp(`stale: 1 commit\\(s\\) of its work came after ${landed}[^]*${mine} one more of the stage`), 'S0', /another session's/);
   reviewed(REVIEW('S0', 'abcdef123', [A, `B: not met — report ${id}`]));
   refusedExit('a review of a commit that is not here is refused', /abcdef123, which is no commit of this tree's history/);
-  reviewed(REVIEW('S0', landed, [A, B]), REVIEW('S1', mine, [A, B], '2026-12-12'), REVIEW('S0', mine, [A, `B: not met — report ${id}, built there`], '2026-12-12')); }
+  reviewed(REVIEW('S1', mine, [A, B], '2026-12-12'), REVIEW('S0', mine, [A, `B: not met — report ${id}, built there`], '2026-12-12')); }
 // both sides of each number, every pair of states: a side never measured is refused and said, never read as no worse.
 // A side is { a, b: each file's faults }, or null where the counter fails on that tree; `unlisted`: its list lacks the part
 { const was = { a: 1, b: 0 }, L = (side, unlisted = false) => ({ side, unlisted }), NEW = /A1 new → /, FAILS = /^A1: not measured: /, DROPPED = /^A1: the start counts it and this list does not/, UNKNOWN = /^A1: not measured on the start's tree, so not compared: /;
@@ -699,13 +708,14 @@ ok('no plan named and no session: refused', noPlan.status === 2 && /plan/.test(n
 { const home = path.join(tmp, 'out'), M = path.join(home, 'main'), oState = path.join(home, 'state'), oRoot = path.join(home, 'projects'), sessions = path.join(home, 'sessions'), talks = path.join(home, 'talks', 'x');
   for (const d of [M, oState, oRoot, sessions, talks]) fs.mkdirSync(d, { recursive: true });
   const g = (dir, ...a) => { const r = spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' }); assert.equal(r.status, 0, `git ${a.join(' ')}: ${r.stderr}`); return r.stdout.trim(); };
-  // (its tools are these, so a library is judged by the real check)
-  g(M, 'init', '-q', '-b', 'main'); fs.symlinkSync(path.resolve(HERE, '..'), path.join(M, 'tools')); g(M, 'add', 'tools'); g(M, 'commit', '-q', '-m', 'base');
+  // (its tools and pages are these, so a library is judged by the real check, and the mission is read)
+  g(M, 'init', '-q', '-b', 'main'); for (const d of ['tools', 'knowledge', 'standards', 'bin']) { fs.symlinkSync(path.resolve(HERE, '../..', d), path.join(M, d)); g(M, 'add', d); } g(M, 'commit', '-q', '-m', 'base');
   g(home, 'init', '-q', '--bare', 'origin.git'); g(M, 'remote', 'add', 'origin', path.join(home, 'origin.git')); g(M, 'push', '-q', 'origin', 'main'); g(M, 'tag', 'green/2026-12-24T00-00-00Z');
   fs.writeFileSync(path.join(talks, '0ddba110.jsonl'), '{"bridgeSessionId":"cse_Out1"}\n');
   fs.writeFileSync(path.join(sessions, '1.json'), JSON.stringify({ sessionId: '0ddba110', pid: process.pid, name: 'round-trip' }));
   const file = path.join(home, 'toolkit-plan-0ddba110.md'), log = path.join(oState, 'toolkit-stage-exits.jsonl'), store = path.join(oState, 'reports.jsonl');
-  const write = (extra = '', review = 'A: met — x.mjs:1') => fs.writeFileSync(file, `# Outs\nOwner: round-trip (session 0ddba110)\n## Stages\n| Stage | Goal | Measure | Exit | Needs | Unblocks | Impact | Size |\n|---|---|---|---|---|---|---|---|\n| S0 base | a | m | \`true\` | – | – | aim | 1 |\n| S1 next | b | m | \`false\` | S0 | – | aim | 1 |\n\n## Current stage: S1\n${extra}\n\n# Principles review of S0 at abcdef1 (2026-12-24)\n${review}\n`);
+  const { principleList } = await import('../claude-hooks/moves.mjs'), rest = principleList().slice(1).map(({ id }) => `${id}: met — x.mjs:1`).join('\n');
+  const write = (extra = '', review = 'A: met — x.mjs:1', others = rest) => fs.writeFileSync(file, `# Outs\nOwner: round-trip (session 0ddba110)\n## Stages\n| Stage | Goal | Measure | Exit | Needs | Unblocks | Impact | Size |\n|---|---|---|---|---|---|---|---|\n| S0 base | a | m | \`true\` | – | – | aim | 1 |\n| S1 next | b | m | \`false\` | S0 | – | aim | 1 |\n\n## Current stage: S1\n${extra}\n\n# Principles review of S0 at abcdef1 (2026-12-24)\n${review}\n${others}\n`);
   const oEnv = { ...env, TOOLKIT_STATE_DIR: oState, TOOLKIT_PROJECTS_ROOT: oRoot, TOOLKIT_PLANS_DIR: home, TOOLKIT_SESSIONS_DIR: sessions, TOOLKIT_TRANSCRIPTS: path.dirname(talks), TOOLKIT_ROUND_TRIP_ROOTS: path.join(home, 'no-roots'), TOOLKIT_STATUS_WAIVERS_ROOT: M };
   const out = (stages = 'S0', ...a) => { const r = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--checkout', ...[].concat(stages), '--plan', file, ...a], { encoding: 'utf8', env: oEnv }); return { ...r, all: (r.stdout + r.stderr).replace(/\n +/g, ' ') }; }; // (its wrapped lines joined)
   const exited = (o) => fs.writeFileSync(log, JSON.stringify({ stage: 'S0', code: 0, at: new Date(Date.now() + 1000).toISOString(), command: 'true', plan: file, title: 'Outs', ...o }) + '\n');
@@ -748,6 +758,18 @@ ok('no plan named and no session: refused', noPlan.status === 2 && /plan/.test(n
   write('Carried: branch worktree-leftover to S1: its next step', 'A not met: the second case');
   const loose = out();
   ok('a review line that reads as no answer is not read as met', loose.status === 2 && /Review points \(not read\)[^]*S0's review, line/.test(loose.all) && !recorded(), loose.all);
+  for (const [what, extra, review, others, say] of [
+    ['a letter with no answer', '', undefined, '', /answers nothing for B, C/],
+    ['a line of it that answers nothing', '', 'A: met — x.mjs:1\nB fails: two hacks left', undefined, /B fails: two hacks left[^]*neither a letter's/],
+    ['an answer under a heading after it', '', undefined, `${rest}\n# More\nB: not met — a hack`, /an answer after the block's end/],
+    ['a second review of the stage', '# Principles review of S0 at abcdef1 (2026-12-25)\nA: not met — a hack\n# More', undefined, undefined, /a second review of S0/],
+  ]) { write(extra, review, others); const r = out(); ok(`a review is not clean over ${what}`, r.status === 2 && /Review points \(not read\)/.test(r.all) && say.test(r.all) && !recorded(), r.all); }
+  write('Carried: brnch worktree-leftover to S1: its next step\nDropped: abcdef2');
+  const typo = out();
+  ok('a Carried or Dropped line that does not read is said, never passed over', typo.status === 2 && /"Carried: brnch[^]*"Dropped: abcdef2"/.test(typo.all) && !recorded(), typo.all);
+  write('<!-- Carried: branch worktree-leftover to S1: its next step -->');
+  const hidden = out();
+  ok('one inside a comment carries nothing', hidden.status === 1 && /branch leftover|branch worktree-leftover/.test(hidden.all), hidden.all);
   // carried to a stage still to run: passes, shown, recorded, and no reader takes the line for an exit
   write('Carried: branch worktree-leftover to S1: its next step', 'A: not met — the second case — S1');
   const late = out();

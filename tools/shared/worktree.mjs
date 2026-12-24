@@ -22,6 +22,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { deviates } from '../claude-hooks/stages.mjs';
 
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 import { gitIn as git } from './quiet-git.cjs';
@@ -309,7 +310,7 @@ export function capRefusal(main, session, name, plan, today, planFile) {
   // (one git did not read is no front to refuse on: the Stop hook says it)
   const open = fronts(main, session, plan).filter((f) => !f.unread);
   if (open.length < 2 || open.some((f) => f.name === name)) return null;
-  if (new RegExp(`^\\W*Deviation \\(${today}\\):\\s*\\S`, 'm').test(plan)) return null;
+  if (deviates(plan, '', today)) return null;
   return `${name} would be a third front; open: ${open.map((f) => `${f.name} (${f.ahead} commit${f.ahead === 1 ? '' : 's'})`).join(', ')}. `
     + `Land or remove one (bin/land; git worktree remove), mark it parked on its line in the plan, or add "Deviation (${today}): <why>" to ${planFile}`;
 }

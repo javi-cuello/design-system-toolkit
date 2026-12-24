@@ -140,6 +140,7 @@ test('a new session is told of the plans other sessions left open, never its own
   const hours = new Date(Date.now() - 2 * 3600 * 1000); fs.utimesSync(path.join(dir, 'toolkit-gates-other.json'), hours, hours);
   const open = openPlans('me', dir);
   assert.deepEqual(open.map((p) => [p.title, p.live]).sort(), [['In use', true], ['The round trip', false]], 'a plan whose session acted within the hour is listed and marked; one whose session went quiet is offered');
+  assert.equal(planDone('<!-- Status: done -->\n```\nStatus: done\n```\n'), false, 'a line nobody sees says nothing');
   assert.equal(planDone('Status: done\r\n'), true, 'a line ending in CRLF still says done');
   fs.rmSync(dir, { recursive: true, force: true });
 });

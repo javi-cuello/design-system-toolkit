@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { reviewLaunch, rulesBrief, planGate, wentOn, inlineScript, stopGate, shellWrites, shellDir, bareShell, readOnlyShell, scriptWritten, planPath, size, advance, isReview, lineDiff, isPush, CHECK_TAIL, citing, reviewedTrees, reviewHookGap, briefHookGap, treeSig, statePath, carryPath } from './gates.mjs';
 import { stageOrder, orderWarning, reportState, planTitle, exitCommand, numberingGaps, startFile, goalHash } from './stages.mjs';
-import { counter, movesOf, movesOwed, answered, principleList, principleAnswers, hearHunt, huntOwed, judged } from './moves.mjs';
+import { counter, movesOf, movesOwed, answered, principleList, principleAnswers, principleGaps, hearHunt, huntOwed, judged, readReview, reviewBlock } from './moves.mjs';
 import { fold } from './reports.mjs';
 import { note, gateCost, gateOf, target, RETRY_MS } from './refusals.mjs';
 import { gatesBench, HERE, TOOLKIT, REPOS, realCount, COUNTS, fakeCounts, dated, ticking, gitIn, touched, realTouched, fixes, user, harness, PLAN_TEXT, DONE, call, edit, review, hunted, MET, ANSWERS, result, withId, checkResult, at, lines } from './gates-bench.mjs';
@@ -1960,7 +1960,7 @@ test('an answer on a principle or a class ends where the hunt\'s begins', () => 
 
 test('a principle\'s answer: only "met" or "not met" opens one, and a report that is not open owns nothing', () => {
   const [a, b] = principleList(), of = (t) => principleAnswers(t);
-  assert.deepEqual(of(`${a.id}: unmet — bin/check:1\n${a.id}: partly met — bin/check:1`), {});
+  for (const t of ['unmet', 'partly met']) assert.match(of(`${a.id}: ${t} — bin/check:1`)[a.id].join(), /^unread: line 1, .*: not written "<letter>: met/, t);
   assert.deepEqual(of(`${a.id}: met —\n  bin/check:1\n${b.id}: not met — S3\n\nbin/check:2`), { [a.id]: ['met —\n  bin/check:1'], [b.id]: ['not met — S3'] });
   const on = (r) => ({ trees: [TOOLKIT], stages: [], report: () => r });
   assert.equal(judged('not met — report 1a2b3c4d', on('open')), '');
@@ -1969,6 +1969,61 @@ test('a principle\'s answer: only "met" or "not met" opens one, and a report tha
   assert.match(judged('met — at 10:30, https://x.dev/a.mjs:1', on()), /names no file:line/, 'a time and an address are no file');
 });
 
+const FORM = [{ id: 'A', name: 'Derived' }, { id: 'B', name: 'Same' }], HEAD = '### Principles review of S0 at abcdef1 (2026-12-10)', SEEN = 'an agent changed it and saw it';
+test('a review\'s letters: each form accepted reads, each form refused is said by its line', () => {
+  const of = (t) => principleAnswers(t, FORM);
+  for (const t of ['A: met — x:1', '- A: met — x:1', '* A: met — x:1', 'A · Derived: met — x:1', '**A**: met — x:1', '**A:** met — x:1', '- **A · Derived**: met — x:1', '<result>A: met — x:1</result>', 'Two findings.\nA: met — x:1', 'A: met — x:1\nClass: y:2', 'A: met — x:1\n1.1: true — y:2', 'A: met — x:1\n### More y:2', 'A: met — x:1\n\ny:2', 'use `<!--` there\nA: met — x:1', 'an <!-- opener\nA: met — x:1', '<!-- a -->\nA: met — x:1', '```\na\n```\nA: met — x:1', '```\nA: met — old:1\n```\nA: met — x:1']) assert.deepEqual(of(t), { A: ['met — x:1'] }, t);
+  for (const [t, why, n = 1] of [['A:met — x:1', 'no space after the colon'], ['A:not met — S3', 'no space after'], ['~~A: met — x:1~~', 'struck'], ['> A: met — x:1', 'not written'], ['#### A: met — x:1', 'not written'], ['A met — x:1', 'not written'], ['a: met — x:1', 'not written'], ['A: Met — x:1', 'not written'], ['1. A: met — x:1', 'not written'], ['A · Same: met — x:1', 'A is "Derived"'], ['\n<!--\nA: met — x:1\n-->', 'inside an HTML comment', 3], ['<!-- A: met — x:1 -->', 'inside an HTML comment'], ['<!--\nA: met — x:1', 'inside an HTML comment', 2], ['```\nA: met — x:1\n```', 'inside a code fence', 2], ['~~~md\n```\nA: met — x:1\n~~~', 'inside a code fence', 3], ['A: met — x:1\nA:met — y:1', 'no space after', 2]]) assert.match(of(t).A?.join() || '', new RegExp(`^unread: line ${n}, "[^]*: ${why}`), t);
+  assert.deepEqual(of('A reader has met its limit: met\nI met a case'), {}, 'prose sets out to answer nothing');
+  assert.match(of('A: met — bin/check:1\nA: not met — a hack left').A[0], /^unread: met and not met/, 'one report that says both has not answered');
+  const on = { trees: [TOOLKIT] };
+  assert.match(principleGaps(of('A: met — bin/check:1\nZ: met — bin/check:1'), on, FORM)[0].why, /^no answer; unread: line 2, "Z: met[^]*Z is no principle's letter/);
+});
+test('a stage table: a marked id is a stage, a row that names none is said, and a Deviation nobody sees waives nothing', () => {
+  const T = (rows, more = '') => `# P\n## Stages\n| Stage | Exit |\n|---|---|\n${rows}\n\n${more}`, of = (t) => { const o = stageOrder(t, '/p.md', [], () => null); return [o.stages.map((s) => `${s.id} ${s.done}`), o.gaps.length]; };
+  assert.deepEqual(of(T('| **S0** base | `true` |\n| `S1` | `true` |')), [['S0 false', 'S1 false'], 0]);
+  assert.deepEqual(of(T('| S0 | `true` |\n| Stage one | `true` |')), [['S0 false'], 1]);
+  assert.deepEqual(of(`\`\`\`\n${T('| S9 | `true` |')}\n\`\`\`\n${T('| S0 | `true` |')}`), [['S0 false'], 0], 'a table in a fence is no table');
+  const W = 'Deviation (2026-12-24): exit S0: ruled';
+  assert.deepEqual([W, `<!-- ${W} -->`, `~~${W}~~`, `\`\`\`\n${W}\n\`\`\``].map((w) => of(T('| S0 | `true` |', w))[0][0]), ['S0 true', 'S0 false', 'S0 false', 'S0 false']);
+});
+test('a review\'s block: every line of it reads or is said, and it has one start and one end', () => {
+  const read = (t) => readReview(t, { list: FORM, statements: ['1.1', '1.2'], first: 5 });
+  const good = read(`A: met — x:1\n\n- B · Same: not met — S3\n1.1: true — ${SEEN}\n- 1.2: not shown — no one could open it`);
+  assert.deepEqual([good.errors, good.letters, good.statements.map((s) => [s.id, s.answer, s.n])], [[], { A: ['met — x:1'], B: ['not met — S3'] }, [['1.1', 'true', 8], ['1.2', 'not shown', 9]]]);
+  for (const [l, why] of [['A:met — x:1', 'no space after'], ['Z: met — x:1', 'Z is no principle'], ['A: partly met — x:1', 'not written'], ['**A**: met — x:1', 'not plain'], ['~~A: met — x:1~~', 'not plain'], [`A: met — x:1, though 1.1: false — ${SEEN}`, 'a second answer'], [`1.1:true — ${SEEN}`, 'not written .*no space after'], ['1.2: not shown', 'not written'], [`1.1: False — ${SEEN}`, 'not written'], [`1.1: true - ${SEEN}`, 'not written'], ['1.1: true — ok', 'its reason says nothing'], [`1.7: true — ${SEEN}`, '1.7 is no statement'], [`1.1: true — ${SEEN}, though 1.2: false`, 'a second answer'], [`#### 1.1: false — ${SEEN}`, 'a heading inside'], [`<!-- 1.1: true — ${SEEN} -->`, 'inside an HTML comment'], ['a note', 'neither']]) {
+    const r = read(`B: met — x:1\n${l}`);
+    assert.deepEqual([r.errors.length, r.errors[0]?.n, r.letters, r.statements], [1, 6, { B: ['met — x:1'] }, []], l); assert.match(r.errors[0].why, new RegExp(`^${why}`), l);
+  }
+  assert.deepEqual(read(`\`\`\`\n1.1: true — ${SEEN}\n\`\`\``).statements, []);
+  const block = (t) => { const r = reviewBlock(t, 'S0'); return [r.block?.body.trim() ?? null, r.errors.map((e) => `${e.n} ${e.why.slice(0, 20)}`)]; };
+  for (const [t, body, errors, why] of [
+    [`# Log\n${HEAD}\nA: met\n### Notes\nit went well`, 'A: met', [], 'a heading as high ends it, and notes go under it'],
+    [`${HEAD}\nA: met\n## Next\n`, 'A: met', [], 'so does a higher one'],
+    [`${HEAD}\nA: met\n#### Notes\nB: met`, 'A: met\n#### Notes\nB: met', [], 'a deeper one is a line of it'],
+    [`${HEAD}\nA: met\n### 1.1: false — lost\nB: met`, 'A: met\n### 1.1: false — lost\nB: met', [], 'nor does one that holds an answer'],
+    [`${HEAD}\nA: met\n\`\`\`\n# sh\n\`\`\`\nB: met`, 'A: met\n```\n# sh\n```\nB: met', [], 'nor a line of a fence'],
+    [`${HEAD}\nA: met\n### More\n1.1: false — lost`, 'A: met', ['4 an answer after the '], 'an answer past the end is said'],
+    [`<!--\n${HEAD}\nA: met\n-->`, null, ['2 a review inside an H'], 'a block commented out'],
+    [`\`\`\`\n${HEAD}\nA: met\n\`\`\``, null, ['2 a review inside a co'], 'a block in a fence'],
+    [`${HEAD.replace('review', 'Review')}\nA: met`, null, ["1 a review's heading i"], 'a heading that does not read'],
+    [`${HEAD.replace('S0', 'S1')}\nA: met`, null, [], "another stage's"],
+    [`${HEAD}\nA: met\n${HEAD.replace('10)', '09)')}\nB: met`, 'A: met', ['3 a second review of S0'], 'of two, the second is said, whatever its date'],
+    [`${HEAD.replace('-10)', '-99)')}\nA: met`, null, ["1 a review's heading i"], 'a day no calendar has'],
+  ]) assert.deepEqual(block(t), [body, errors.map((e) => e.slice(0, e.indexOf(' ') + 21))], why);
+});
+test('the push gate reads a reviewer\'s report by the one reader: hidden and misformed answers hold it, by their line', () => {
+  const s = session([user('build it'), edit('a.mjs', 200)]), [a, b, c] = principleList(), rest = ANSWERS.split('\n').slice(3).join('\n');
+  fs.writeFileSync(planPath(s.id), PLAN_TEXT);
+  const push = (id) => String(planGate(s.id, s.file, REPOS, { id, name: 'Bash', input: { command: 'git push' } }, TOOLKIT)), add = (id, text) => fs.appendFileSync(s.file, [withId(review(), id), checkResult(id, text)].map((x) => JSON.stringify(x)).join('\n') + '\n');
+  try {
+    add('c1', `${a.id}:met — bin/check:1\n<!--\n${b.id}: met — bin/check:1\n-->\n\`\`\`\n${c.id}: met — bin/check:1\n\`\`\`\n${rest}`);
+    const said = push('c2');
+    for (const [p, why] of [[a, 'line 1, [^\\n]*no space after the colon'], [b, 'line 3, [^\\n]*inside an HTML comment'], [c, 'line 6, [^\\n]*inside a code fence']]) assert.match(said, new RegExp(`\\n  ${p.id} · ${p.name}: unread: ${why}`));
+    add('c3', [a, b, c].map((p) => `${p.id}: met — bin/check:1`).join('\n'));
+    assert.doesNotMatch(push('c4'), /of the \d+ principles/, 'asked again and answered, it holds nothing');
+  } finally { s.clean(); }
+});
 const LATE = { '*': { late: true, why: 'the count took over 8 s' } };
 test('a count that ran out of time says "not counted": the edit passes, the push waits, and it is no pass at the close', () => {
   const s = session([user('build it')]), plan = planPath(s.id), push = (id) => planGate(s.id, s.file, REPOS, { id, name: 'Bash', input: { command: 'git push' } }, TOOLKIT);
