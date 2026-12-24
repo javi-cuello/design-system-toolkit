@@ -179,9 +179,9 @@ For a component registered with `customElements.define`: rule 8's behaviour-heav
 
     *Evidence:* Maintainer-decreed 2026-12-23. Run read-only over the registered projects on 2026-12-24: every such listener was taken back. **Mechanical.** *Checked:* `tools/css-lint/check.mjs` "a listener on the page is taken back"
 
-75. **An element's event says how far it goes.** An element fires its own event only for what it alone knows. It states `bubbles`, and `composed` too where it has a shadow root. Native events pass through and are never sent again.
+75. **An element's event says how far it goes.** An element fires its own event only for what it alone knows. It states `bubbles`, and `composed` too where it has a shadow root. Native events pass through and are never sent again, save one that stops at the shadow root: `change` bubbles but is not composed, so the element sends it on.
 
-    *Why:* both default to false, so an event that says neither reaches only a listener on the element itself, in silence.
+    *Why:* both default to false, so an event that says neither is heard on the element alone.
 
     *Evidence:* Maintainer-decreed 2026-12-23. Run read-only over the registered projects on 2026-12-24: no element to judge yet. **Mechanical.** *Checked:* `tools/css-lint/check.mjs` "an element's event says how far it goes"
 
@@ -199,13 +199,13 @@ For components written in React. Rules 43 and 47 own the client boundary, 38 the
 
     *Why:* React keeps state and typed text by key, so a position hands them to the wrong item once the list changes.
 
-    *Evidence:* Maintainer-decreed 2026-12-23. Run read-only over the registered projects on 2026-12-24: five position keys in two projects, none with a reason. **Mechanical.** *Checked:* `tools/css-lint/check.mjs` "a key comes from the data"
+    *Evidence:* Maintainer-decreed 2026-12-23. Run read-only over the registered projects on 2026-12-24: seven position keys in two projects, none with a reason. **Mechanical.** *Checked:* `tools/css-lint/check.mjs` "a key comes from the data"
 
-78. **A control can be changed.** A native control given `value` or `checked` also gets its change handler, or `readOnly`. It never gets its default beside it. A component with a value works both ways, by the native names: `defaultValue` alone, or `value` with `onChange`.
+78. **A control can be changed.** A native control given `value` or `checked` also gets its change handler, `readOnly` or `disabled`. It never gets its default beside it. A component with a value works both ways, by the native names: `defaultValue` alone, or `value` with `onChange`.
 
     *Why:* a value with no handler is a field nobody can type in, and one that has both switches owner half way.
 
-    *Evidence:* Maintainer-decreed 2026-12-23. One library's generated components had no change handler, and nothing in them could be controlled. Run read-only over the registered projects on 2026-12-24: every control could be changed. **Mechanical.** *Checked:* `tools/css-lint/check.mjs` "a control can be changed"
+    *Evidence:* Maintainer-decreed 2026-12-23. One library's generated components had no change handler, and nothing in them could be controlled. Run read-only over the registered projects on 2026-12-24: every control could be changed. **Mechanical.** *Checked:* `tools/css-lint/check.mjs` "a control can be changed", on native controls; a component that works both ways is read by a reviewer.
 
 ## Accessibility
 
@@ -297,7 +297,7 @@ For components written in React. Rules 43 and 47 own the client boundary, 38 the
 
     *Why:* one unescaped value runs a stranger's script as the reader.
 
-    *Evidence:* Maintainer-decreed 2026-12-23. Run read-only over the registered projects on 2026-12-24: four places in two projects wrote raw HTML with no reason beside it. **Mechanical.** *Checked:* `tools/css-lint/check.mjs` "no markup made from a value"
+    *Evidence:* Maintainer-decreed 2026-12-23. Run read-only over the registered projects on 2026-12-24: one place in one project wrote raw HTML with no reason beside it. The gate reads scripts and components. An `.astro` page's `set:html` and a script written inside a page are not read. **Mechanical.** *Checked:* `tools/css-lint/check.mjs` "no markup made from a value"
 
 ## Tokens and literals
 

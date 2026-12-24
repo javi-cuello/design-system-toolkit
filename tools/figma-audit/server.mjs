@@ -1404,6 +1404,11 @@ const server = createServer(held(async (req, res) => {
       // null clears an entry (readers take it as none), but a top-level key is the record's own: `rows` set to null
       // was every row gone; a nested null is stored as sent
       if (keys.length === 1 && value == null) return json(res, 400, { error: "a top-level key is never cleared: patch inside it" });
+      // the page shows `fix` and `rec` as markup, and only /rows escapes them (rows.mjs)
+      if (keys[0] === "rows") {
+        const rows = keys.length === 1 ? Object.values(value) : [keys.length === 2 ? value : { [keys[2]]: true }];
+        if (rows.some((r) => r && typeof r === "object" && ("fix" in r || "rec" in r))) return json(res, 400, { error: "a finding's own words (`fix`, `rec`) are filed by POST /rows, which escapes them" });
+      }
       const foreign = unknownLib(lib);
       if (foreign) return json(res, 400, { ok: false, error: foreign });
       await inOrder(lib, async () => {

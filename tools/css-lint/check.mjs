@@ -27,7 +27,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import * as L from './lint.mjs';
-import * as C from './components.mjs';
 import { walkRepo } from '../shared/walk.mjs';
 
 const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
@@ -138,26 +137,37 @@ if (S.markup) {
 
 // code-standard rules 71 to 79: what a component's own source shows, web components and React each on their files
 {
-  const scripts = (S.markup || []).flatMap((d) => walk(path.join(REPO, d))).filter((f) => /\.[cm]?[jt]sx?$/.test(f) && !skipped(f));
-  const at = (files, read_) => files.flatMap((f) => read_(read(f)).map((n) => `${rel(f)}:${n}`));
-  const elements = scripts.filter((f) => C.definesElement(read(f))), jsx = scripts.filter((f) => /\.[jt]sx$/.test(f));
-  const none = S.markup ? null : 'no `markup`';
-  const some = (name, rule, files, read_, why) => (files.length ? gate(name, rule, at(files, read_)) : gate(name, rule, null, none || why));
-  const noElement = 'no custom element in the `markup` scripts', noJsx = 'no .jsx/.tsx markup';
-  some('an element is defined once', 71, elements, C.unguardedDefine, noElement);
-  some('a constructor leaves the element alone', 72, elements, C.busyConstructor, noElement);
-  some('a boolean attribute is there or not', 73, elements, C.booleanAsWord, noElement);
-  some('a listener on the page is taken back', 74, scripts, C.leftListeners, 'no script in the `markup`');
-  some("an element's event says how far it goes", 75, elements, C.silentEvents, noElement);
-  const manifest = path.join(REPO, 'package.json');
-  if (jsx.length) gate("React's own rules are run", 76, [...at(scripts, C.hooksLintOff), ...(fs.existsSync(manifest) && C.runsHooksLint(JSON.parse(read(manifest))) ? [] : ['package.json: no script runs ESLint with `eslint-plugin-react-hooks`'])]);
-  else gate("React's own rules are run", 76, null, none || noJsx);
-  some('a key comes from the data', 77, jsx, C.keyFromPosition, noJsx);
-  some('a control can be changed', 78, jsx, C.stuckControls, noJsx);
-  some('no markup made from a value', 79, scripts, C.rawMarkup, 'no script in the `markup`');
+  const markup = (S.markup || []).flatMap((d) => walk(path.join(REPO, d))).filter((f) => !skipped(f)), scripts = markup.filter((f) => /\.[cm]?[jt]sx?$/.test(f));
+  // (the syntax tree is read by the docs site's parser; without its packages nothing here ran)
+  let C = null;
+  try { C = await import('./components.mjs'); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; }
+  const files = [], unread = [], names = new Set();
+  if (C) for (const f of scripts) {
+    try { const script = C.readScript(read(f), f); files.push([f, script]); script.defines.forEach((n) => names.add(n)); } catch (e) { if (!(e instanceof SyntaxError)) throw e; unread.push(rel(f)); }
+  }
+  const judged = files.map(([f, script]) => ({ f, ...script.judge(names) })), elements = judged.filter((j) => j.elements), jsx = judged.filter((j) => j.jsx);
+  const out = !S.markup ? 'no `markup`' : !C ? "the docs site's packages are not installed (cd tools/docs-site && pnpm install --frozen-lockfile)" : null;
+  const missed = unread.length ? `not read, their syntax does not parse: ${unread.join(', ')}` : '';
+  const some = (name, rule, on, why, { more = [], note = '' } = {}) => (out || !on.length ? gate(name, rule, null, [out || why, missed].filter(Boolean).join('; '))
+    : gate(name, rule, [...on.flatMap((j) => j.faults[rule].map((n) => `${rel(j.f)}:${n}`)), ...more], [note, missed].filter(Boolean).join('; ')));
+  const noElement = 'no custom element in the `markup` scripts', noJsx = 'no JSX in the `markup` scripts', noScript = 'no script in the `markup`';
+  some('an element is defined once', 71, elements, noElement);
+  some('a constructor leaves the element alone', 72, elements, noElement);
+  some('a boolean attribute is there or not', 73, elements, noElement);
+  some('a listener on the page is taken back', 74, judged, noScript);
+  some("an element's event says how far it goes", 75, elements, noElement);
+  // the manifests from each component's folder up to the repo's: in a workspace the plugin and the script may sit apart
+  const above = (dir) => (dir === REPO || !dir.startsWith(REPO) ? [REPO] : [dir, ...above(path.dirname(dir))]);
+  const manifests = [...new Set(jsx.flatMap((j) => above(path.dirname(j.f))))].map((d) => path.join(d, 'package.json')).filter((f) => fs.existsSync(f)).map((f) => JSON.parse(read(f)));
+  some("React's own rules are run", 76, jsx, noJsx, { more: jsx.length && !C.runsHooksLint(manifests) ? ['package.json: no script runs ESLint with `eslint-plugin-react-hooks`'] : [] });
+  some('a key comes from the data', 77, jsx, noJsx);
+  some('a control can be changed', 78, jsx, noJsx);
+  const pages = markup.filter((f) => /\.(?:astro|html?|vue|svelte|mdx)$/.test(f)).length;
+  some('no markup made from a value', 79, judged, noScript, { note: pages ? `${pages} page file(s) not read (.astro, .html, .vue, .svelte, .mdx)` : '' });
 }
 // code-standard rule 80: the sheets that move ask whether the reader wants less motion
-gate('motion asks first', 80, C.motionUnasked(sources.map(read).join('\n')) ? ['a transition or an animation, and no sheet asks `prefers-reduced-motion`'] : []);
+if (sources.length) gate('motion asks first', 80, L.motionUnasked(sources.map((f) => L.blankComments(read(f), { line: /\.s[ac]ss$/.test(f) })).join('\n')) ? ['a transition or an animation, and no sheet asks `prefers-reduced-motion`'] : []);
+else gate('motion asks first', 80, null, 'no sheet in the `sources`');
 
 // code-standard rule 42, over every sheet as written: a box sized to its text's design box
 gate('no declaration made to agree with a check', 42, sources.flatMap((f) => L.textBoxHeights(read(f)).map((l) => `${rel(f)}:${l}`)));

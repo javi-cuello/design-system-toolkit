@@ -347,9 +347,9 @@ export function app({ base, shell, login, params = {}, prefix, schemes }) {
   };
   return {
     scope: null,
-    async open(tab, { route: wanted, tier, viewport, keepFocus, targets = null }) {
+    async open(tab, { route: wanted, tier, viewport, keepFocus, targets = null, scheme = schemeOf(tier, schemes) }) {
       if (viewport) await setViewport(tab, viewport[0], viewport[1]);
-      await media(tab, { 'prefers-color-scheme': schemeOf(tier, schemes) });
+      await media(tab, { 'prefers-color-scheme': scheme });
       const path = await route(tab, wanted);
       const url = `${base}${path}`;
       tab.trouble.length = 0;

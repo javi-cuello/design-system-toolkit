@@ -21,7 +21,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { counting, countRoot, sayCount } from '../shared/count.mjs';
-import { scopesOf } from './scopes.mjs';
+import { scopesOf } from '../shared/scopes.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'), LIST = 'tools/toolkit-check/translators.json';
 

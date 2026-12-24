@@ -563,3 +563,8 @@ export const functionProps = (source, isClient) => {
    which clips the glyphs a text control paints past it. By line. */
 export const textBoxHeights = (source) => blankComments(source).split('\n').flatMap((l, i) => (
   /(^|[\s;{])(block-size|height|min-block-size|min-height)\s*:\s*calc\((?=[^;]*size)(?=[^;]*line-height)[^;]*\*/.test(l) ? [`${i + 1}  ${l.trim()}`] : []));
+
+/* Code-standard rule 80: the sheets, read together with their comments blanked, move something and none asks whether the
+   reader wants less motion. Moving is a transition or an animation that takes time, a smooth scroll or a view transition;
+   a time held in a variable is taken to be one. */
+export const motionUnasked = (css) => /(?:^|[\s;{])(?:(?:transition|animation)(?:-duration)?\s*:[^;}]*(?:(?<![\w.])(?=[\d.]*[1-9])[\d.]+m?s\b|var\(|\$)|scroll-behavior\s*:\s*smooth\b|@view-transition\b)/.test(css) && !/prefers-reduced-motion/.test(css);

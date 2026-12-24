@@ -64,6 +64,21 @@ export async function axeScoped(scope, tags, also) {
 export const axeProbe = (disable = []) =>
   `async () => { ${AXE}\n; return (${run})(${JSON.stringify(TAGS)}, ${JSON.stringify(disable)}); }`;
 
+export const SCHEMES = ['light', 'dark'];
+/* A page's violations read in each scheme ([scheme, violations] pairs), as one list: one found in both is one entry, its
+   help ending "(light, dark)". The same nodes in the other scheme: a contrast pair that differs there is kept beside the
+   first, marked. */
+export function bothSchemes(reads) {
+  const seen = new Map();
+  for (const [scheme, violations] of reads) for (const v of violations) {
+    const key = v.id + '\n' + v.targets.map((t) => t.replace(/ \([\d.]+:1, .*\)$/, '')).join('\n');
+    if (!seen.has(key)) { seen.set(key, { ...v, schemes: [scheme] }); continue; }
+    const kept = seen.get(key); kept.schemes.push(scheme);
+    kept.targets = kept.targets.map((t, i) => (v.targets[i] && v.targets[i] !== t ? `${t} · ${scheme}${v.targets[i].slice(v.targets[i].lastIndexOf(' ('))}` : t));
+  }
+  return [...seen.values()].map(({ schemes, ...v }) => ({ ...v, help: `${v.help} (${schemes.join(', ')})` }));
+}
+
 export async function axePages(urls, { disable = [], allow = null } = {}) {
   const browser = await launch({ chrome: CHROME });
   const results = [];
@@ -73,8 +88,8 @@ export async function axePages(urls, { disable = [], allow = null } = {}) {
     // (2026-11-26, a done row's number on its tint), so neither is left to the machine
     for (const url of urls) {
       try {
-        const seen = new Map();                 // a violation found in both schemes is one entry, "(light, dark)"
-        for (const scheme of ['light', 'dark']) {
+        const reads = [];
+        for (const scheme of SCHEMES) {
           await media(tab, { 'prefers-color-scheme': scheme });
           // a fresh load for each scheme: the same address with a #fragment would otherwise not reload, and a page that
           // reads matchMedia once at load would keep the first scheme
@@ -83,19 +98,13 @@ export async function axePages(urls, { disable = [], allow = null } = {}) {
           const broke = crashed(tab.trouble, allow);
           if (broke.length) throw new Error(crashNote(broke, 'while it loaded'));
           await tab.evaluate(AXE);
-          for (const v of await call(tab, run, TAGS, disable)) {
-            const key = v.id + '\n' + v.targets.map((t) => t.replace(/ \([\d.]+:1, .*\)$/, '')).join('\n');
-            if (!seen.has(key)) { seen.set(key, { ...v, schemes: [scheme] }); continue; }
-            // the same nodes in the other scheme: a contrast pair that differs there is kept beside the first, marked
-            const kept = seen.get(key); kept.schemes.push(scheme);
-            kept.targets = kept.targets.map((t, i) => (v.targets[i] && v.targets[i] !== t ? `${t} · ${scheme}${v.targets[i].slice(v.targets[i].lastIndexOf(' ('))}` : t));
-          }
+          reads.push([scheme, await call(tab, run, TAGS, disable)]);
           // late work that crashed after load (a lazy chunk, an effect after data) is caught once axe has run; unlike
           // check.mjs's tab switch, axe read the crashed page itself, so its violations are not kept
           const late = crashed(tab.trouble, allow);
           if (late.length) throw new Error(crashNote(late, 'after it loaded'));
         }
-        results.push({ url, violations: [...seen.values()].map(({ schemes, ...v }) => ({ ...v, help: `${v.help} (${schemes.join(', ')})` })) });
+        results.push({ url, violations: bothSchemes(reads) });
       } catch (e) { results.push({ url, error: String(e.message || e).split('\n')[0] }); }
     }
   } finally { await browser.close(); }

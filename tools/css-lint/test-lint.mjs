@@ -3,7 +3,7 @@
 // the shape it must allow (code-standard rule 41). Run by bin/check.
 import assert from 'node:assert/strict';
 import * as L from './lint.mjs';
-import * as C from './components.mjs';
+import { readScript, runsHooksLint } from './components.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -210,61 +210,88 @@ ok('review, 2026-10-03: indented Sass keeps its reduced-motion block by indentat
   ok('…a block comment still blanks, and a // inside a string or a url stays', L.blankComments('a /* x */ b // c\nurl(http://x) "//y"').replace(/\s+/g, ' ').trim() === 'a b url(http://x) "//y"', JSON.stringify(L.blankComments('a /* x */ b // c\nurl(http://x) "//y"')));
 }
 
-// tools/css-lint/components.mjs, code-standard rules 71 to 80: a violation, then the shape each must allow
+// tools/css-lint/components.mjs, code-standard rules 71 to 79: a violation however it is spelled, then the shape each must allow
 {
-  const el = (body) => `class DsTabs extends HTMLElement {\n${body}\n}`;
-  const at = (found) => found.join();
-  ok('code-standard rule 71: a define with no guard is named, by call and by decorator; one that asks the registry first is not',
-    at(C.unguardedDefine("// customElements.get\ncustomElements.define('ds-tabs', DsTabs);")) === '2' && at(C.unguardedDefine("@customElement('ds-tabs')")) === '1'
-    && at(C.unguardedDefine("if (!customElements.get('ds-tabs')) customElements.define('ds-tabs', DsTabs);")) === '');
-  ok('code-standard rule 72: a constructor that reads an attribute or writes children is named; its shadow root, a listener that runs later, and another class are not',
-    at(C.busyConstructor(el("constructor() {\n super();\n this.size = this.getAttribute('size');\n this.innerHTML = '';\n}"))) === '4,5'
-    && at(C.busyConstructor(el("constructor() {\n super();\n this.attachShadow({ mode: 'open' }).innerHTML = '<slot></slot>';\n this.addEventListener('click', () => { this.setAttribute('open', ''); });\n this.f = () => this.children;\n}\nconnectedCallback() { this.innerHTML = ''; }"))) === ''
-    && at(C.busyConstructor("class Store extends EventTarget { constructor() { super(); this.children = []; } }")) === '');
-  ok('code-standard rule 73: a boolean read or written as a word is named; presence, an ARIA state, a data hook and draggable are not',
-    at(C.booleanAsWord("this.getAttribute('selected') === 'true';\nthis.setAttribute('open', 'false');\nthis.setAttribute('open', String(!this.open));")) === '1,2,3'
-    && at(C.booleanAsWord("this.hasAttribute('selected'); this.toggleAttribute('open', on);\nb.setAttribute('aria-expanded', 'true'); b.getAttribute('data-on') === 'true'; b.setAttribute('draggable', 'true');")) === '');
-  ok('code-standard rule 74: a listener on the document with no removal is named, in an element and in an effect; a removed one, a signal, once, and a script of the page are not',
-    at(C.leftListeners(el("connectedCallback() {\n document.addEventListener('keydown', this.k);\n}"))) === '3'
-    && at(C.leftListeners("useEffect(() => {\n window.addEventListener('resize', f);\n window.removeEventListener('scroll', f);\n}, []);")) === '2'
-    && at(C.leftListeners(el("connectedCallback() {\n document.addEventListener('keydown', this.k);\n window.addEventListener('a', f, { signal });\n window.addEventListener('b', f, { once: true });\n}\ndisconnectedCallback() { document.removeEventListener('keydown', this.k); }"))) === ''
-    && at(C.leftListeners("document.addEventListener('click', f);")) === '');
-  ok('code-standard rule 75: an event that says nothing of bubbling is named, and in a shadow root one that says nothing of composed; one that says it is not',
-    at(C.silentEvents(el("a() {\n this.dispatchEvent(new CustomEvent('ds-open', { detail: { n: 1 } }));\n}"))) === '3'
-    && at(C.silentEvents(el("a() {\n this.attachShadow({ mode: 'open' });\n this.dispatchEvent(new CustomEvent('ds-open', { bubbles: true }));\n}"))) === '4'
-    && at(C.silentEvents(el("a() { this.dispatchEvent(new CustomEvent('ds-open', { bubbles: true, detail: f(1) })); }"))) === '');
-  const off = ['// eslint', 'disable', 'next', 'line'].join('-');
-  ok('code-standard rule 76: a React lint rule switched off with no reason is named; a reason after two dashes or on the line above, and a rule of another plugin, are not',
-    at(C.hooksLintOff(`${off} react-hooks/exhaustive-deps\n}, []);`)) === '1'
-    && at(C.hooksLintOff(`${off} react-hooks/exhaustive-deps -- once, on mount\n// Once, on mount.\n${off} react-hooks/exhaustive-deps\n${off} no-alert`)) === '');
-  ok('…a package runs them when it carries the plugin and a script calls the linter, not on either alone',
-    C.runsHooksLint({ devDependencies: { 'eslint-config-next': '16' }, scripts: { lint: 'eslint .' } })
-    && !C.runsHooksLint({ devDependencies: { 'eslint-plugin-react-hooks': '7' }, scripts: { test: 'x' } }) && !C.runsHooksLint({ scripts: { lint: 'eslint .' } }));
-  ok('code-standard rule 77: a key from the position or made while rendering is named; one from the data, and a position said to be safe, are not',
-    at(C.keyFromPosition('{rows.map((r, i) => (\n <li key={i}>{r}</li>))}\n{rows.map((r) => <li key={Math.random()}>{r}</li>)}')) === '2,3'
-    && at(C.keyFromPosition('{rows.map((r, i) => <li key={r.id}>{i}</li>)}\n{rows.map(({ a, b }, i) => <li key={b}>{i}</li>)}\n{/* the weeks of a month never reorder */}\n{weeks.map((w, i) => <tr key={i} />)}')) === '');
-  ok('code-standard rule 78: a control held with no handler, or both held and free, is named; a handler, read-only, a spread and the value of a radio are not',
-    at(C.stuckControls('<input value={v} />\n<input type="checkbox" checked={on} />\n<select value={v} defaultValue="a" onChange={f}>')) === '1,2,3'
-    && at(C.stuckControls('<input value={v} onChange={(e) => set(e.target.value)} />\n<input value={v} readOnly />\n<input {...props} value={v} />\n<input type="radio" value={v} />\n<input defaultValue={v} />')) === '');
-  ok('code-standard rule 79: markup joined from a value and the raw HTML prop are named; a fixed string, an escaping tag and one that says why it is safe are not',
-    at(C.rawMarkup("a.innerHTML = `<b>${name}</b>`;\na.insertAdjacentHTML('beforeend', '<b>' + name);\n<div dangerouslySetInnerHTML={{ __html: h }} />\na.innerHTML = item.text;")) === '1,2,3,4'
-    && at(C.rawMarkup("a.innerHTML = '<b>x</b>';\na.innerHTML = '';\na.innerHTML = `<b>\n</b>`;\na.innerHTML = html`<b>${name}</b>`;\n// a number of ours\na.innerHTML = `<b>${count}</b>`;\n")) === '');
+  const lines = (rule, source, file = 'x.tsx', names) => readScript(source, file).judge(names).faults[rule].join();
+  const el = (body, head = 'class DsTabs extends HTMLElement') => `${head} {\n${body}\n}`;
+  const off = ['eslint', 'disable'].join('-'), next = `// ${off}-next-line`;
+  // [name, rule, [source, the lines at fault, file]…]
+  const cases = [
+    ['code-standard rule 71: a define with no guard is named, by call and by decorator; one that asks the registry for that very name first is not', 71,
+      ["// customElements.get\ncustomElements.define('ds-tabs', DsTabs);", '2'], ["@customElement('ds-tabs')\nclass DsTabs extends LitElement {}", '1', 'x.ts'],
+      ["customElements.get('ds-other');\ncustomElements.define('ds-tabs', DsTabs);", '2'],
+      ["if (!customElements.get('ds-tabs')) customElements.define('ds-tabs', DsTabs);", ''], ["const tag = 'ds-tabs';\nif (!window.customElements.get('ds-tabs')) window.customElements.define(tag, DsTabs);", '']],
+    ['code-standard rule 72: a constructor that reads an attribute or writes children is named, by any name for the element and in a field; its shadow root and what runs later are not', 72,
+      [el("constructor() {\n super();\n this.size = this.getAttribute('size');\n this.innerHTML = '';\n}"), '4,5'],
+      [el("constructor(a = f()) {\n super();\n const x = this.dataset;\n this.id = 'x';\n const self = this; self.hidden = true;\n const { children } = this;\n [1].forEach(() => { this.append(1); });\n}"), '4,5,6,7,8'],
+      [el("size = this.getAttribute('size');"), '2'],
+      [el("constructor() {\n super();\n this.attachShadow({ mode: 'open' }).innerHTML = '<slot></slot>';\n this.addEventListener('click', function () { this.children; });\n this.f = () =>\n  this.setAttribute('open', '');\n}\nconnectedCallback() { this.innerHTML = ''; }"), ''],
+      ["class Store extends EventTarget { constructor() { super(); this.children = []; } }\nclass DsTabs extends HTMLElement {}", '']],
+    ['…a class is an element through a base of its own, a mixin, its define, or a base another file defines', 72,
+      ["class Base extends HTMLElement {}\nclass A extends Base { constructor() { super(); this.innerHTML = ''; } }", '2'], ["class A extends Focus(HTMLElement) { x = this.getAttribute('a'); }", '1'],
+      ["const Mixed = (B) => class extends B { constructor() { super(); this.innerHTML = ''; } };\nclass A extends Mixed(HTMLElement) {}", '1'],
+      ["class A<T> extends Base { constructor() { super(); this.innerHTML = ''; } }\ncustomElements.define('ds-a', A);", '1', 'x.ts'], ["class A extends Other { constructor() { super(); this.innerHTML = ''; } }", '1', 'x.js', new Set(['Other'])],
+      ["class A extends Other { constructor() { super(); this.innerHTML = ''; } }", '']],
+    ['code-standard rule 73: a boolean read or written as a word is named, either way round, through a name and in markup; presence, ARIA, a data hook and the attributes that take the words are not', 73,
+      ["this.getAttribute('selected') === 'true';\nthis.setAttribute('open', 'false');\nthis.setAttribute('open', String(!this.open));\nthis.setAttribute('open', String(on));\nthis.setAttribute('x', on ? 'true' : 'false');\n'true' === this.getAttribute('open');\nconst h = '<ds-x open=\"false\"></ds-x>';\nconst g = `<ds-x\n open=\"false\">`;", '1,2,3,4,5,6,7,9'],
+      ["const v = this.getAttribute('open');\nif (v === 'true') f();", '2'], ['const a = <ds-x open="false" />;', '1'],
+      ["this.hasAttribute('selected'); this.toggleAttribute('open', on);\nb.setAttribute('aria-expanded', 'true'); b.getAttribute('data-on') === 'true'; b.setAttribute('draggable', 'true'); b.setAttribute('focusable', 'false'); b.setAttribute('value', String(v)); const a = <svg focusable=\"false\" aria-hidden=\"true\" />;", '']],
+    ['code-standard rule 74: a listener on the page with no removal of the same event, handler and target is named, in an element and in an effect; a removed one, a signal, once, and a script of the page are not', 74,
+      [el("connectedCallback() {\n document.addEventListener('keydown', this.k);\n}"), '3'], ["function useSize() {\n useEffect(() => {\n  window.addEventListener('resize', f);\n  window.removeEventListener('scroll', f);\n }, []);\n}", '3'],
+      [el("connectedCallback() {\n this.ownerDocument.addEventListener('a', this.a);\n document.body.addEventListener('b', this.b);\n document.addEventListener('c', () => signal());\n document.addEventListener('d', this.d.bind(this));\n document.addEventListener('e', this.f);\n}\ndisconnectedCallback() { document.removeEventListener('e', this.g); document.removeEventListener('d', this.d.bind(this)); }"), '3,4,5,6,7'],
+      [el("connectedCallback() {\n document.addEventListener('keydown', this.k);\n window.addEventListener('a', f, { signal });\n window.addEventListener('b', f, { once: true });\n const o = { signal: c.signal }; window.addEventListener('c', f, o);\n}\ndisconnectedCallback() { document.removeEventListener(\"keydown\", this.k); }"), ''],
+      ["document.addEventListener('click', f);\nexport function A() { useEffect(() => {}, []); return <a />; }", '']],
+    ['code-standard rule 75: an event that says nothing of bubbling is named, and in a shadow root one that says nothing of composed; one that says it, one on the page and options made elsewhere are not', 75,
+      [el("a() {\n this.dispatchEvent(new CustomEvent('ds-open', { detail: { bubbles: 1 } }));\n this.dispatchEvent(new Event('change'));\n}"), '3,4'],
+      [el("a() {\n this.attachShadow({ mode: 'open' });\n this.dispatchEvent(new CustomEvent('ds-open', { bubbles: true }));\n}"), '4'], ["class A extends LitElement { a() { this.dispatchEvent(new CustomEvent<X>('o', { bubbles: true })); } }", '1', 'x.ts'],
+      [el("a() { const o = { bubbles: true }; this.dispatchEvent(new CustomEvent('o', o)); document.dispatchEvent(new CustomEvent('x')); this.dispatchEvent(new CustomEvent('o', given)); }"), '']],
+    ['code-standard rule 76: a React lint rule switched off with no reason is named, by name or with every other; a reason after two dashes or on the line above, and a rule of another plugin, are not', 76,
+      [`${next} react-hooks/exhaustive-deps\nuseEffect(f, []);`, '1'], [`/** What it does here. */\n${next} react-hooks/exhaustive-deps\nuseEffect(f, []);`, '2'], [`/* ${off} */\nconst a = <a />;`, '1'],
+      [`${next} react-hooks/exhaustive-deps -- once, on mount\n// Once, on mount.\n${next} react-hooks/exhaustive-deps\n${next} no-alert`, ''], [`/* ${off} */\nconst a = 1;`, '']],
+    ['code-standard rule 77: a key from the position or made while rendering is named, however it is written; one from the data, one kept between renders and a position said to be safe are not', 77,
+      ['const a = <ul>{rows.map((r, i) => (\n <li key={i}>{r}</li>))}\n{rows.map((r) => <li key={Math.random()}>{r}</li>)}</ul>;', '2,3'],
+      ...['`row-${i}`', "'r' + i", 'i.toString()', 'String(i)', 'uuid()', '`${r.id}-${Date.now()}`'].map((k) => [`const a = rows.map(function (r, i) { return <li key={${k}} />; });`, '1']),
+      ['const a = Array.from({ length }, (_, i) => <li key={i} />);', '1'], ['const row = (r, i) => <li key={i} />;\nconst b = rows.map(row);', '1'], ["const a = rows.map((r, i) => React.createElement('li', { key: i }));", '1'],
+      ['function A() { const out = []; for (let i = 0; i < 3; i++) out.push(<li key={i} />); return out; }', '1'], ['function A() {\n const k = uuid();\n return <a key={k} />; }', '3'],
+      ['// TODO fix this one\nconst a = rows.map((r, i) => <li key={i} />);', '2'], ['const z = 1; // a fixed list of dots\nconst a = rows.map((r, i) => <li key={i} />);', '2'],
+      ['const a = <ul>{rows.map((r, i) => <li key={r.id}>{i}</li>)}\n{rows.map(({ a, b }, i) => <li key={b}>{i}</li>)}\n{/* the weeks of a month never reorder */}\n{weeks.map((w, i) => <tr key={i} />)}</ul>;', ''],
+      ['/* the dots of a pager,\n   never reordered */\nconst a = rows.map((r, i) => <li key={i} />);', ''], ['const n = xs.map((x, id) => id);\nconst b = rows.map((r) => { const { id } = r; return <li key={id} />; });', ''],
+      ['function A() { const k = useMemo(() => uuid(), []); return <a key={k} />; }', '']],
+    ['code-standard rule 78: a control held with nothing to change it, or both held and free, is named; a handler, read-only, disabled, a spread and the value of a radio are not', 78,
+      ["const a = <><input value={v} />\n<input type=\"checkbox\" checked={on} />\n<select value={v} defaultValue=\"a\" onChange={f} />\n<input value=\"x\" />\n<input value={v} readOnly={false} />\n<input value={v} style={{ ...s }} /></>;", '1,2,3,4,5,6'],
+      ['const a = <><input value={v} onChange={(e) => set(e.target.value)} /><input value={v} readOnly /><input {...props} value={v} /><input type="radio" value={v} /><input defaultValue={v} /><input type="image" value="x" /><input value={v} disabled /><input value={undefined} /><input type={t} value={v} /></>;', '']],
+    ['code-standard rule 79: markup joined from a value is named at every door into the page; a fixed string, an escaping tag and one that says why it is safe are not', 79,
+      ["a.innerHTML = `<b>${name}</b>`;\na.insertAdjacentHTML('beforeend', '<b>' + name);\nconst x = <div dangerouslySetInnerHTML={{ __html: h }} />;\na.innerHTML = item.text;\na.innerHTML = '<b>X</b>'.replace('X', name);\na.innerHTML = '' || name;\na.setHTMLUnsafe(n);\ndocument.write(n);\nr.createContextualFragment(n);\nunsafeHTML(n);\nconst p = { dangerouslySetInnerHTML: { __html: n } };", '1,2,3,4,5,6,7,8,9,10,11'],
+      ["a.innerHTML = '<b>x</b>'; a.innerHTML = ''; a.innerHTML = `<b>\n</b>`; a.innerHTML = html`<b>${name}</b>`; a.innerHTML = on ? '<b>a</b>' : '<b>b</b>';\n// a number of ours\na.innerHTML = `<b>${count}</b>`;\ntype P = { dangerouslySetInnerHTML?: { __html: string } };\nconst K = '<i></i>'; a.innerHTML = K; const q = <a dangerouslySetInnerHTML={undefined} />; stream.write(x);", '']],
+  ];
+  for (const [name, rule, ...asks] of cases) {
+    const wrong = asks.map(([source, want, file, names]) => [want, lines(rule, source, file, names), source]).filter(([want, got]) => want !== got);
+    ok(name, !wrong.length, wrong.map(([want, got, source]) => `want [${want}] got [${got}]: ${source}`).join('\n'));
+  }
+  ok('…a package runs React\'s rules when it carries the plugin and a script calls the linter, in one manifest or two, not on either alone',
+    runsHooksLint([{ devDependencies: { 'eslint-config-next': '16' }, scripts: { lint: 'eslint .' } }]) && runsHooksLint([{ devDependencies: { 'eslint-config-react-app': '7' } }, { scripts: { lint: 'turbo run lint' } }])
+    && !runsHooksLint([{ devDependencies: { 'eslint-plugin-react-hooks': '7' }, scripts: { test: 'x' } }]) && !runsHooksLint([{ scripts: { lint: 'eslint .' } }]));
   ok('code-standard rule 80: sheets that move and never ask about reduced motion are named; ones that ask, and ones that do not move, are not',
-    C.motionUnasked('.a { transition: opacity 0.2s }') && !C.motionUnasked('.a { transition: opacity 0.2s }\n@media (prefers-reduced-motion: reduce) { * { transition: none } }')
-    && !C.motionUnasked('.a { transition: none }\n/* animation: spin 1s */'));
+    ['.a { transition: opacity 0.2s }', '.a { transition: opacity var(--fast) }', '.a { animation-duration: 1s }', 'html { scroll-behavior: smooth }', '@view-transition { navigation: auto }'].every((css) => L.motionUnasked(css))
+    && !L.motionUnasked('.a { transition: opacity 0.2s }\n@media (prefers-reduced-motion: reduce) { * { transition: none } }')
+    && ['.a { transition: none }', '.a { transition: 0ms; animation-duration: 0.0s }', '.a { transition-property: opacity }'].every((css) => !L.motionUnasked(css)));
   // the runner: a project with an element and a page in React is judged on each, and one with neither is said not run
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'styles-components-'));
   fs.mkdirSync(path.join(dir, 'src'));
-  fs.writeFileSync(path.join(dir, 'src', 'tabs.js'), "class DsTabs extends HTMLElement {}\ncustomElements.define('ds-tabs', DsTabs);\n");
-  fs.writeFileSync(path.join(dir, 'src', 'list.tsx'), 'export const List = ({ rows }) => rows.map((r, i) => <li key={i}>{r}</li>);\n');
-  fs.writeFileSync(path.join(dir, 'styles.json'), JSON.stringify({ styles: { sources: ['src'], markup: ['src'] } }));
-  fs.writeFileSync(path.join(dir, 'bare.json'), JSON.stringify({ styles: { sources: ['src'] } }));
+  for (const [file, text] of [
+    ['src/tabs.js', "class DsTabs extends HTMLElement {}\ncustomElements.define('ds-tabs', DsTabs);\n"],
+    ['src/list.tsx', 'export const List = ({ rows }) => rows.map((r, i) => <li key={i}>{r}</li>);\n'],
+    ['src/broken.ts', 'const = ;\n'], ['src/page.astro', '<p set:html={x} />\n'],
+    ['src/a.scss', '// prefers-reduced-motion\n.a { transition: opacity 0.2s }\n'],
+    ['styles.json', JSON.stringify({ styles: { sources: ['src'], markup: ['src'] } })],
+    ['bare.json', JSON.stringify({ styles: { sources: ['none'] } })],
+  ]) fs.writeFileSync(path.join(dir, file), text);
   const check = fileURLToPath(new URL('./check.mjs', import.meta.url));
   const run = (file) => spawnSync(process.execPath, [check, '--config', path.join(dir, file)], { encoding: 'utf8' }).stdout;
   const judged = run('styles.json'), bare = run('bare.json');
   fs.rmSync(dir, { recursive: true, force: true });
-  ok('check.mjs: an element, a key and a package with no React lint are each named by file; with no markup named the gates say not run',
-    /rule 71\) — 1\n\s+src\/tabs\.js:2/.test(judged) && /rule 77\) — 1\n\s+src\/list\.tsx:1/.test(judged) && /rule 76\) — 1\n\s+package\.json/.test(judged)
-    && [71, 72, 73, 74, 75, 76, 77, 78, 79].every((r) => new RegExp(`note  .*rule ${r}\\) not run`).test(bare)));
+  ok('check.mjs: an element, a key, a package with no React lint and a sheet asking only in a comment are each named; what was not read is said, and with nothing to read the gates say not run',
+    /rule 71\) — 1 .*broken\.ts.*\n\s+src\/tabs\.js:2/.test(judged) && /rule 77\) — 1 .*\n\s+src\/list\.tsx:1/.test(judged) && /rule 76\) — 1 .*\n\s+package\.json/.test(judged) && /rule 80\) — 1/.test(judged)
+    && /rule 79\) \(1 page file\(s\) not read/.test(judged) && [71, 72, 73, 74, 75, 76, 77, 78, 79, 80].every((r) => new RegExp(`note  .*rule ${r}\\) not run`).test(bare)), judged + bare);
 }
 console.log(`${n}/${n} passed`);

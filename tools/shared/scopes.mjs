@@ -1,8 +1,9 @@
 /*
  * A script's syntax tree with every name found where it is declared: the one walk the checks that follow a value through
- * a file share (name-branches.mjs, source-matches.mjs). What a value then means is each check's own.
+ * a file share (toolkit-check's figma-writes, name-branches, run-leaves and source-matches, css-lint's components.mjs). What a value then means is each check's own.
  *
- *   scopesOf(text) → { ast, all, up, kids, find }
+ *   scopesOf(text, plugins) → { ast, comments, all, up, kids, find }
+ *     plugins   Babel's names for what the file is written in beside JavaScript ('typescript', 'jsx', …), none by default
  *     all       every node, a parent before its children; up: node → its parent; kids(node): its children
  *     find(id)  where the name an Identifier node says is declared → { scope, value, written }, or null where no scope of
  *               the file declares it. value: the node it was given, or null for one declared twice, taken apart or imported;
@@ -15,8 +16,8 @@ import { fileURLToPath } from 'node:url';
 
 const { parse } = createRequire(path.join(path.dirname(fileURLToPath(import.meta.url)), '../docs-site/package.json'))('@babel/parser');
 
-export function scopesOf(text) {
-  const ast = parse(text, { sourceType: 'unambiguous', allowReturnOutsideFunction: true, allowAwaitOutsideFunction: true, errorRecovery: true, plugins: ['importAttributes'] }).program;
+export function scopesOf(text, plugins = []) {
+  const { program: ast, comments } = parse(text, { sourceType: 'unambiguous', allowReturnOutsideFunction: true, allowAwaitOutsideFunction: true, errorRecovery: true, plugins: ['importAttributes', ...plugins] });
   const up = new WeakMap(), scopes = new WeakMap(), all = [];
   const kids = (n) => Object.entries(n).flatMap(([k, v]) => (/^(?:loc|extra|.*Comments)$/.test(k) ? [] : Array.isArray(v) ? v : [v])).filter((v) => v && typeof v.type === 'string');
   (function walk(n, parent) { up.set(n, parent); if (/Function|^Program$|^BlockStatement$|^For|Method$/.test(n.type)) scopes.set(n, new Map()); all.push(n); for (const k of kids(n)) walk(k, n); })(ast, null);
@@ -37,5 +38,5 @@ export function scopesOf(text) {
     if (n.type === 'ForOfStatement' && n.left.type === 'VariableDeclaration' && n.left.declarations[0].id.type === 'Identifier') find(n.left.declarations[0].id).value = { type: 'Walked', of: n.right };
     if (n.type === 'AssignmentExpression' && n.left.type === 'Identifier') { const f = find(n.left); if (f) f.written = true; }
   }
-  return { ast, all, up, kids, find };
+  return { ast, comments, all, up, kids, find };
 }

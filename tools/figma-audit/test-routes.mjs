@@ -153,6 +153,11 @@ try {
   ok("/patch with no path is a 400", (await post("/patch", { value: 1 })).code === 400);
   ok("/patch merges one path into the record", (await post("/patch", { path: "rows.n1-1", value: { done: true } })).json.ok === true
     && (await ask("GET", "/data")).json.rows["n1-1"].done === true && (await ask("GET", "/data")).json.rows["n1-1"].comp === "Button");
+  // 2026-12-24: a finding's own words are shown as markup, escaped by rows.mjs as they are filed; /patch wrote them as sent
+  for (const [path, value] of [["rows.n1-1", { done: true, fix: ["<img src=x onerror=alert(1)>"] }], ["rows.n1-1.fix", ["x"]], ["rows.n1-1.rec.0", "x"], ["rows", { "n1-1": { rec: ["x"] } }]]) {
+    const r = await post("/patch", { path, value }), row = (await ask("GET", "/data")).json.rows["n1-1"];
+    ok(`/patch refuses a finding's own words (${path})`, r.code === 400 && /POST \/rows/.test(r.json.error) && !("fix" in row) && !("rec" in row));
+  }
   // a key no record and no routing names creates no record of its own (/rows's guard, on every writer)
   { const r = await post("/patch", { path: "rows.n1-1", value: { done: true }, lib: "NOT-A-LIBRARY" });
     ok("/patch naming a library this project does not know is refused, and creates no record", r.code === 400 && /does not know the file key/.test(r.json.error) && !fs.existsSync(path.join(dir, "audit", "NOT-A-LIBRARY.json"))); }

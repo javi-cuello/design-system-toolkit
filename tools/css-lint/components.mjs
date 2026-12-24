@@ -1,163 +1,330 @@
 /*
  * tools/css-lint/components.mjs — what a component's own source can be judged on with no build and no browser: the gates
- * of code-standard's Web components and React sections. check.mjs runs them over a project's `markup`; each takes one
- * file's text and returns the 1-based lines at fault, comments blanked. They read text, not a syntax tree, so each is
- * kept to a shape that is wrong wherever it stands, and what it cannot see is said beside it.
+ * of code-standard's Web components and React sections, read off the file's syntax tree (tools/shared/scopes.mjs), so a
+ * fault is one however it is spelled. check.mjs runs them over a project's `markup`.
+ *
+ *   readScript(source, file) → { defines, judge(names) }     throws where the file cannot be parsed
+ *     defines       the class names it hands to customElements.define
+ *     judge(names)  → { elements, jsx, faults }: does it hold a custom element, does it hold JSX, and the 1-based lines at
+ *                   fault under each rule's number (71 to 79). names: the class names any file of the project defines.
+ *   runsHooksLint(manifests) → do these package.json files, read together, run React's own lint?
+ *
+ * A name is followed to its value inside one file, never across an import, and a value that cannot be followed is not
+ * called a fault, except where the rule asks for a proof of safety (79). What else each cannot see is said beside it.
  */
-import { blankComments } from './lint.mjs';
+import { scopesOf } from '../shared/scopes.mjs';
+import { isBoolean, takes } from '../shared/web-names.mjs';
 
-const lineOf = (text, at) => text.slice(0, at).split('\n').length;
-/* The text from an opening bracket to the one that closes it, strings and template literals stepped over. */
-function balanced(text, open) {
-  const close = { '{': '}', '(': ')' }[text[open]];
-  let depth = 0, quote = null;
-  for (let i = open; i < text.length; i++) {
-    const ch = text[i];
-    if (quote) { if (ch === '\\') i++; else if (ch === quote) quote = null; continue; }
-    if (ch === '"' || ch === "'" || ch === '`') quote = ch;
-    else if (ch === text[open]) depth++;
-    else if (ch === close && --depth === 0) return text.slice(open, i + 1);
+const FUNCTIONS = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression', 'ClassMethod', 'ClassPrivateMethod', 'ObjectMethod']);
+const WRAPPED = new Set(['TSAsExpression', 'TSSatisfiesExpression', 'TSNonNullExpression', 'TSTypeAssertion', 'ParenthesizedExpression']);
+const isClass = (n) => n?.type === 'ClassDeclaration' || n?.type === 'ClassExpression';
+const lineOf = (n) => n.loc.start.line;
+const unwrap = (n) => { while (n && WRAPPED.has(n.type)) n = n.expression; return n; };
+const isCall = (n) => n?.type === 'CallExpression' || n?.type === 'OptionalCallExpression';
+const extensionOf = (file) => /\.([^.]+)$/.exec(file)?.[1] || '';
+const pluginsOf = (file) => ({ ts: ['typescript'], mts: ['typescript'], cts: ['typescript'], tsx: ['typescript', 'jsx'] }[extensionOf(file)] || ['jsx']).concat('decorators', 'decoratorAutoAccessors');
+
+// what an element's own attributes and children are reached by, from inside it
+const REACHES = new Set(['getAttribute', 'getAttributeNames', 'getAttributeNode', 'setAttribute', 'hasAttribute', 'hasAttributes', 'removeAttribute', 'toggleAttribute',
+  'append', 'appendChild', 'prepend', 'insertBefore', 'replaceChildren', 'replaceChild', 'removeChild', 'insertAdjacentHTML', 'insertAdjacentElement', 'insertAdjacentText', 'setHTMLUnsafe',
+  'querySelector', 'querySelectorAll', 'getElementsByTagName', 'getElementsByClassName', 'closest', 'matches',
+  'innerHTML', 'outerHTML', 'textContent', 'innerText', 'children', 'childNodes', 'childElementCount', 'firstChild', 'lastChild', 'firstElementChild', 'lastElementChild', 'parentNode', 'parentElement',
+  'attributes', 'className', 'classList', 'dataset', 'style', 'id', 'hidden', 'tabIndex', 'title', 'lang', 'dir', 'slot', 'role', 'inert']);
+const reaches = (name) => REACHES.has(name) || /^aria[A-Z]/.test(name || '');
+const RUNS_NOW = new Set(['forEach', 'map', 'flatMap', 'filter', 'some', 'every', 'find', 'findIndex', 'reduce', 'from', 'sort']);
+
+// attributes that take the words "true" and "false": HTML's own, https://html.spec.whatwg.org/multipage/indices.html#attributes-3
+const WORDS = new Set(['contenteditable', 'draggable', 'spellcheck', 'writingsuggestions',
+  // …and SVG's, https://github.com/wooorm/property-information/blob/main/lib/svg.js
+  'autoreverse', 'externalresourcesrequired', 'focusable', 'preservealpha']);
+const isWord = (name) => !name || /^(?:aria|data)-/i.test(name) || WORDS.has(name.toLowerCase());
+
+// the input types whose `value` nobody types, so React asks for no handler:
+// https://github.com/facebook/react/blob/main/packages/react-dom-bindings/src/shared/ReactControlledValuePropTypes.js
+const UNTYPED = new Set(['button', 'checkbox', 'image', 'hidden', 'radio', 'reset', 'submit']);
+
+export function readScript(source, file = 'x.tsx') {
+  const { all, up, kids, find, comments } = scopesOf(source, pluginsOf(file)), lines = source.split('\n');
+  const textOf = (n) => source.slice(n.start, n.end);
+  const above = (n, is) => { for (let a = up.get(n); a; a = up.get(a)) if (is(a)) return a; return null; };
+  const within = (n, root) => n === root || above(n, (a) => a === root) !== null;
+
+  /* The node a value was written as: a name followed to what it was given, where nothing is assigned to it after. */
+  function value(n, deep = 0) {
+    n = unwrap(n);
+    if (n?.type !== 'Identifier' || deep > 8) return n;
+    const f = find(n);
+    return f && !f.written && f.value?.loc ? value(f.value, deep + 1) : n;
   }
-  return text.slice(open);
-}
-/* Does a comment on the line, or the one above, say why? What a gate marks "unless said" asks here. */
-function saidIn(source, text) {
-  const written = source.split('\n'), code = text.split('\n');
-  return (n) => [n, n - 1].some((k) => k > 0 && /\/\/|\/\*/.test(written[k - 1]) && written[k - 1].trimEnd() !== code[k - 1].trimEnd());
-}
-const elementClass = /\bclass\b[^{;]*\bextends\s+(?:HTML\w*Element|LitElement|ReactiveElement)\b/;
+  const word = (n) => { const v = value(n); return v?.type === 'StringLiteral' ? v.value : v?.type === 'TemplateLiteral' && !v.expressions.length ? v.quasis[0].value.cooked : null; };
+  const keyOf = (n) => word(n) ?? textOf(unwrap(n));
+  const nameOf = (key, computed) => (computed ? word(key) : key.type === 'PrivateName' ? `#${key.id.name}` : key.name ?? key.value ?? null);
+  const member = (n) => { n = unwrap(n); return n?.type === 'MemberExpression' || n?.type === 'OptionalMemberExpression' ? { of: n.object, name: nameOf(n.property, n.computed) } : null; };
+  const calledOn = (n, name) => { const m = isCall(n) && member(n.callee); return m && m.name === name ? m : null; };
+  const calleeName = (n) => { const c = unwrap(n.callee); return c.type === 'Identifier' ? c.name : member(c)?.name; };
+  const propOf = (o, name) => o.properties.find((p) => p.type !== 'SpreadElement' && nameOf(p.key, p.computed) === name);
+  const isNothing = (n) => n?.type === 'NullLiteral' || (n?.type === 'Identifier' && n.name === 'undefined');
+  const isThis = (n) => value(n)?.type === 'ThisExpression';
 
-/* Does this file hold a custom element? */
-export const definesElement = (source) => { const text = blankComments(source); return elementClass.test(text) || /\bcustomElements\s*\.\s*define\s*\(/.test(text); };
+  /* The page's own long-lived targets, by whichever name they are reached: 'document', 'window', 'document.body', or null. */
+  function page(n) {
+    const v = value(n), m = member(v);
+    if (v?.type === 'Identifier') return find(v) ? null : { document: 'document', window: 'window', globalThis: 'window', self: 'window' }[v.name] || null;
+    if (!m) return null;
+    if (m.name === 'ownerDocument') return 'document';
+    if (m.name === 'defaultView') return 'window';
+    const of = page(m.of);
+    return of === 'window' && m.name === 'document' ? 'document' : of === 'document' && ['body', 'documentElement', 'head'].includes(m.name) ? `document.${m.name}` : null;
+  }
+  const isRegistry = (n) => { const v = value(n); return (v?.type === 'Identifier' && v.name === 'customElements' && !find(v)) || (member(v)?.name === 'customElements' && page(member(v).of) === 'window'); };
+  const registry = (name) => all.filter((n) => { const m = calledOn(n, name); return m && isRegistry(m.of); });
 
-/* Code-standard rule 71: a second define of one name throws. A file that asks the registry first is guarded; Lit's
-   decorator defines with no question, so it is a define too. */
-export const unguardedDefine = (source) => {
-  const text = blankComments(source);
-  if (/\bcustomElements\s*\.\s*get\s*\(/.test(text)) return [];
-  return [...text.matchAll(/\bcustomElements\s*\.\s*define\s*\(|@customElement\s*\(/g)].map((m) => lineOf(text, m.index));
-};
+  // which classes are custom elements
+  const defined = registry('define').filter((n) => n.arguments.length > 1), handed = new Set(), defines = new Set();
+  for (const n of defined) {
+    const to = value(n.arguments[1]), c = to.type === 'ThisExpression' ? above(n, isClass) : to;
+    if (isClass(c)) handed.add(c); else if (c.type === 'Identifier') defines.add(c.name);
+  }
+  const ownName = (c) => c.id?.name || (up.get(c)?.type === 'VariableDeclarator' ? up.get(c).id.name : undefined);
+  for (const c of handed) if (ownName(c)) defines.add(ownName(c));
+  const byDecorator = all.filter((n) => n.type === 'Decorator' && isCall(n.expression) && calleeName(n.expression) === 'customElement');
+  function judge(names = defines) {
+    const mixed = new Set();
+    const isBase = (n, seen) => {
+      const v = value(n);
+      if (isClass(v)) return isElement(v, seen);
+      if (v?.type === 'Identifier') return /^(?:HTML\w*Element|LitElement|ReactiveElement)$/.test(v.name) || names.has(v.name);
+      // (a mixin: what it is given is an element, so what it returns is one)
+      return isCall(v) && v.arguments.some((a) => isBase(a, seen));
+    };
+    const isElement = (c, seen = new Set()) => !seen.has(c) && Boolean(seen.add(c)) && (handed.has(c) || mixed.has(c) || names.has(ownName(c)) || byDecorator.some((d) => up.get(d) === c) || Boolean(c.superClass && isBase(c.superClass, seen)));
+    const classes = all.filter(isClass);
+    for (const n of all) if (isCall(n) && n.arguments.some((a) => isBase(a, new Set()))) { const made = value(n.callee); if (FUNCTIONS.has(made?.type)) for (const c of classes) if (within(c, made)) mixed.add(c); }
+    const elements = classes.filter((c) => isElement(c)), jsx = all.some((n) => n.type === 'JSXElement' || n.type === 'JSXFragment');
+    const elementOf = (n) => above(n, (a) => elements.includes(a));
+    const at = (found) => [...new Set(found.map((n) => (typeof n === 'number' ? n : lineOf(n))))].sort((a, b) => a - b);
+    return { elements: elements.length > 0 || defined.length > 0, jsx, faults: {
+      71: at(unguarded()), 72: at(elements.flatMap(busy)), 73: at(wordsForBooleans()), 74: at(leftListeners(elementOf)), 75: at(silentEvents(elementOf, isBase)),
+      76: at(lintOff(jsx)), 77: at(positionKeys()), 78: at(stuckControls()), 79: at(rawMarkup()) } };
+  }
 
-/* Code-standard rule 72: the constructor of a custom element touches neither its attributes nor its children. Its
-   shadow root is its own, and a function written there runs later. */
-export const busyConstructor = (source) => {
-  const text = blankComments(source), found = [];
-  if (!elementClass.test(text)) return found;
-  for (const m of text.matchAll(/\bconstructor\s*\([^)]*\)\s*\{/g)) {
-    const from = m.index + m[0].length - 1, body = balanced(text, from);
-    for (const t of body.matchAll(/\bthis\s*\.\s*(?:(?:get|set|has|remove|toggle)Attribute|append|appendChild|prepend|replaceChildren|insertAdjacent\w+|querySelector(?:All)?|closest)\s*\(|\bthis\s*\.\s*(?:innerHTML|textContent|className|children|childNodes|firstElementChild|parentElement|parentNode)\b|\bthis\s*\.\s*(?:classList|dataset|style)\s*\./g)) {
-      const before = body.slice(0, t.index), arrow = before.lastIndexOf('=>');
-      // (after an arrow whose body is still open here: that function runs later)
-      if (arrow >= 0) { const tail = before.slice(arrow + 2), brace = tail.search(/\S/); if (tail[brace] === '{' ? balanced(body, arrow + 2 + brace).length > t.index - arrow - 2 - brace : !/[;\n]/.test(tail)) continue; }
-      found.push(lineOf(text, from + t.index));
+  /* Code-standard rule 71: a second define of one name throws, so each asks the registry for that name first. Lit's
+     decorator defines with no question. */
+  const asked = new Set(registry('get').filter((n) => n.arguments.length).map((n) => keyOf(n.arguments[0])));
+  const unguarded = () => [...defined.filter((n) => !asked.has(keyOf(n.arguments[0]))), ...byDecorator];
+
+  /* Code-standard rule 72: what runs while the element is made, its constructor and its fields, touches neither its
+     attributes nor its children. A function written there runs later, unless it is called on the spot. */
+  function busy(c) {
+    const own = new Set(c.body.body.map((m) => m.key && nameOf(m.key, m.computed))), found = [];
+    const hit = (name) => reaches(name) && !own.has(name);
+    const now = (f) => { const p = up.get(f); return isCall(p) && (unwrap(p.callee) === f || (p.arguments.includes(f) && RUNS_NOW.has(calleeName(p)))); };
+    const walk = (n) => {
+      if (isClass(n) || (FUNCTIONS.has(n.type) && !now(n))) return;
+      const m = member(n);
+      if (m && isThis(m.of) && hit(m.name)) found.push(n.property);
+      if (n.type === 'VariableDeclarator' && n.id.type === 'ObjectPattern' && isThis(n.init)) found.push(...n.id.properties.filter((p) => p.key && hit(nameOf(p.key, p.computed))));
+      kids(n).forEach(walk);
+    };
+    for (const m of c.body.body) {
+      if (m.type === 'ClassMethod' && m.kind === 'constructor') { m.params.forEach(walk); walk(m.body); }
+      if (/^Class(?:Private|Accessor)?Property$/.test(m.type) && !m.static && m.value) walk(m.value);
     }
+    return found;
   }
-  return found;
-};
 
-/* Code-standard rule 73: a boolean attribute compared with, or written as, a word. An ARIA state, a `data-` hook and
-   HTML's own attributes that take "true" or "false" are words by definition. */
-// (enumerated by the HTML standard's attribute index: https://html.spec.whatwg.org/multipage/indices.html#attributes-3)
-const WORDS = new Set(['contenteditable', 'draggable', 'spellcheck', 'writingsuggestions']);
-export const booleanAsWord = (source) => {
-  const text = blankComments(source);
-  return [...text.matchAll(/\bgetAttribute\(\s*(['"])([\w-]+)\1\s*\)\s*[!=]==?\s*(['"])(?:true|false)\3|\bsetAttribute\(\s*(['"])([\w-]+)\4\s*,\s*(?:(['"])(?:true|false)\6|String\(\s*!)/g)]
-    .filter((m) => { const name = (m[2] || m[5]).toLowerCase(); return !/^(aria|data)-/.test(name) && !WORDS.has(name); })
-    .map((m) => lineOf(text, m.index));
-};
-
-/* Code-standard rule 74: what a component adds to the document or the window, it takes away. Read in a file holding a
-   custom element or a React effect: a listener with no removal of its event, no `signal` and no `once`. A page's own
-   script lives as long as the page and is not asked. */
-export const leftListeners = (source) => {
-  const text = blankComments(source), found = [];
-  if (!elementClass.test(text) && !/\buse(?:Layout|Insertion)?Effect\s*\(/.test(text)) return found;
-  for (const m of text.matchAll(/\b(document|window)\s*\.\s*addEventListener\s*\(/g)) {
-    const call = balanced(text, m.index + m[0].length - 1), event = /^\(\s*([^,]+?)\s*,/.exec(call);
-    if (!event || /\bsignal\b|\bonce\s*:\s*true/.test(call)) continue;
-    const taken = [...text.matchAll(new RegExp(`\\b${m[1]}\\s*\\.\\s*removeEventListener\\s*\\(\\s*([^,]+?)\\s*,`, 'g'))].some((r) => r[1] === event[1]);
-    if (!taken) found.push(lineOf(text, m.index));
+  /* Code-standard rule 73: a boolean attribute compared with, or written as, a word. An ARIA state, a `data-` hook and
+     the attributes that take "true" or "false" are words by definition. Markup in a string is read a piece at a time:
+     a tag cut in two by a `${}` before the attribute is not seen. */
+  function wordsForBooleans() {
+    const found = [], isTruth = (n) => /^(?:true|false)$/.test(word(n) ?? '');
+    const askedOf = new Set(all.filter((n) => calledOn(n, 'hasAttribute') || calledOn(n, 'toggleAttribute')).map((n) => n.arguments[0] && word(n.arguments[0])));
+    const isBool = (n) => { const v = value(n); return v?.type === 'BooleanLiteral' || (v?.type === 'UnaryExpression' && v.operator === '!') || (v?.type === 'BinaryExpression' && /^(?:[!=]==?|[<>]=?|in|instanceof)$/.test(v.operator)) || (v?.type === 'LogicalExpression' && isBool(v.left) && isBool(v.right)) || Boolean(calledOn(v, 'hasAttribute')); };
+    // what a value turned into text was: String(x), `${x}`, x.toString(), x + ''
+    const inText = (n) => { const v = value(n); return isCall(v) && calleeName(v) === 'String' ? v.arguments[0] : calledOn(v, 'toString') ? calledOn(v, 'toString').of : v?.type === 'TemplateLiteral' && v.expressions.length === 1 && v.quasis.every((q) => !q.value.raw) ? v.expressions[0] : v?.type === 'BinaryExpression' && v.operator === '+' && word(v.right) === '' ? v.left : null; };
+    for (const n of all) {
+      if (n.type === 'BinaryExpression' && /^[!=]==?$/.test(n.operator)) for (const [a, b] of [[n.left, n.right], [n.right, n.left]]) {
+        const v = value(a);
+        if (calledOn(v, 'getAttribute') && v.arguments[0] && !isWord(word(v.arguments[0])) && isTruth(b)) found.push(n);
+      }
+      if (calledOn(n, 'setAttribute') && n.arguments.length > 1) {
+        const name = word(n.arguments[0]), v = value(n.arguments[1]), x = inText(v);
+        if (!isWord(name) && (isTruth(v) || (v.type === 'ConditionalExpression' && isTruth(v.consequent) && isTruth(v.alternate)) || (x && (isBool(x) || isBoolean(name.toLowerCase()) || askedOf.has(name))))) found.push(n);
+      }
+      if (n.type === 'StringLiteral' || n.type === 'TemplateElement') {
+        const text = n.type === 'StringLiteral' ? n.value : n.value.raw;
+        for (const tag of text.matchAll(/<[a-z][\w-]*\s[^<>]*/g)) for (const a of tag[0].matchAll(/\s([\w:-]+)=(["'])(?:true|false)\2/g)) if (!isWord(a[1])) found.push(lineOf(n) + text.slice(0, tag.index + a.index + 1).split('\n').length - 1);
+      }
+      if (n.type === 'JSXAttribute' && n.value?.type === 'StringLiteral' && /^(?:true|false)$/.test(n.value.value) && /^[a-z]/.test(up.get(n).name.name || '') && !isWord(n.name.name)) found.push(n);
+    }
+    return found;
   }
-  return found;
-};
 
-/* Code-standard rule 75: an element's own event says whether it bubbles; both default to false, so an event sent with
-   neither reaches only a listener on the element itself. */
-export const silentEvents = (source) => {
-  const text = blankComments(source), found = [];
-  if (!elementClass.test(text)) return found;
-  for (const m of text.matchAll(/\bnew\s+CustomEvent\s*(?:<[^>()]*>)?\s*\(/g)) {
-    const call = balanced(text, m.index + m[0].length - 1);
-    if (!/\bbubbles\b/.test(call) || (/\battachShadow\b|\bextends\s+LitElement\b/.test(text) && !/\bcomposed\b/.test(call))) found.push(lineOf(text, m.index));
+  /* Code-standard rule 74: what a component adds to the page it takes away: in an element's class or a React component,
+     a listener on the document, its body or the window needs a removal of the same event, handler and phase, a `signal`
+     or `once`. A page's own script lives as long as the page and is not asked. */
+  const isEffect = (n) => isCall(n) && /^use(?:Layout|Insertion)?Effect$/.test(calleeName(n) || '');
+  function leftListeners(elementOf) {
+    const holds = all.filter((n) => isEffect(n) || n.type === 'JSXElement' || n.type === 'JSXFragment');
+    const componentOf = (n) => { let out = null; for (let a = up.get(n); a; a = up.get(a)) if (FUNCTIONS.has(a.type) && holds.some((h) => within(h, a))) out = a; return out; };
+    // { capture } of the options, or null where they end the listener themselves or cannot be read
+    const phase = (n) => {
+      const o = n && value(n);
+      if (!o || isNothing(o)) return { capture: false };
+      if (o.type === 'BooleanLiteral') return { capture: o.value };
+      if (o.type !== 'ObjectExpression' || o.properties.some((p) => p.type === 'SpreadElement') || propOf(o, 'signal')) return null;
+      const once = propOf(o, 'once'), capture = propOf(o, 'capture');
+      return once && value(once.value)?.value !== false ? null : { capture: Boolean(capture && value(capture.value)?.value !== false) };
+    };
+    const same = (a, b) => a.arguments.length > 1 && b.arguments.length > 1 && keyOf(a.arguments[0]) === keyOf(b.arguments[0]) && textOf(unwrap(a.arguments[1])) === textOf(unwrap(b.arguments[1]));
+    // (a function written in place, or bound there, is a new one each time: no removal can name it)
+    const isNew = (n) => { const h = unwrap(n); return FUNCTIONS.has(h?.type) || Boolean(calledOn(h, 'bind')); };
+    return all.filter((n) => {
+      const on = calledOn(n, 'addEventListener'), target = on && page(on.of), root = target && (elementOf(n) || componentOf(n));
+      const p = root && phase(n.arguments[2]);
+      if (!p) return false;
+      return isNew(n.arguments[1]) || !all.some((r) => { const off = calledOn(r, 'removeEventListener'); return off && page(off.of) === target && within(r, root) && same(n, r) && (phase(r.arguments[2])?.capture ?? p.capture) === p.capture; });
+    });
   }
-  return found;
-};
 
-/* Code-standard rule 76: one of React's own rules switched off with no reason: ESLint's own form, after two dashes, or
-   a comment of its own on the line above. Comments are what is read here, so nothing is blanked. */
-export const hooksLintOff = (source) => {
-  const lines = source.split('\n');
-  return lines.flatMap((l, i) => (/eslint-(?:disable|disable-line|disable-next-line)\b[^*\n]*\breact-hooks\//.test(l) && !/\s--\s*\S/.test(l)
-    && !(i && /^\s*(?:\/\/|\/?\*|\{\/\*)/.test(lines[i - 1]) && !/eslint-/.test(lines[i - 1])) ? [i + 1] : []));
-};
-/* …and whether a package runs them at all: the plugin, or a config that carries it, in its manifest, and a script that
-   calls the linter. Which rules its config turns on is the project's lint to say; this cannot see it. */
-// (Next's config carries the plugin: https://nextjs.org/docs/app/api-reference/config/eslint)
-const HOOKS_LINT = ['eslint-plugin-react-hooks', 'eslint-config-next'];
-export const runsHooksLint = (manifest) => HOOKS_LINT.some((n) => ['dependencies', 'devDependencies'].some((k) => Object.hasOwn(manifest[k] || {}, n)))
-  && Object.values(manifest.scripts || {}).some((c) => /\b(?:eslint|next lint)\b/.test(c));
-
-/* Code-standard rule 77: a key made while rendering, or from the position in the list with no comment saying the list
-   never reorders. */
-export const keyFromPosition = (source) => {
-  const text = blankComments(source), said = saidIn(source, text), found = [];
-  for (const m of text.matchAll(/\bkey=\{/g)) {
-    const value = balanced(text, m.index + 4).slice(1, -1).trim();
-    if (/\bMath\.random\(|\bcrypto\.randomUUID\(|\bDate\.now\(/.test(value)) { found.push(lineOf(text, m.index)); continue; }
-    const bare = /^(?:String\(\s*)?([A-Za-z_$][\w$]*)\)?$/.exec(value);
-    // (the nearest callback above that names it: its second parameter is the position)
-    if (bare && [...text.slice(0, m.index).matchAll(/\.(?:map|flatMap)\s*\(\s*\(([^()]*)\)\s*=>/g)].some((c) => (c[1].replace(/\{[^}]*\}|\[[^\]]*\]/g, '_').split(',')[1] || '').trim().replace(/\s*:.*$/, '') === bare[1]) && !said(lineOf(text, m.index))) found.push(lineOf(text, m.index));
+  /* Code-standard rule 75: an element's own event says whether it bubbles, and with a shadow root whether it leaves it:
+     both default to false. One sent on the document or the window has nowhere to go. */
+  function silentEvents(elementOf, isBase) {
+    const holdsShadow = (c, seen = new Set()) => {
+      if (seen.has(c)) return false; seen.add(c);
+      if (c.body.body.some((m) => m.key && nameOf(m.key, m.computed) === 'createRenderRoot')) return false;
+      if (all.some((n) => { const m = calledOn(n, 'attachShadow'); return m && isThis(m.of) && within(n, c); })) return true;
+      const from = (n) => { const v = value(n); return isClass(v) ? holdsShadow(v, seen) : v?.type === 'Identifier' ? /^(?:LitElement|ReactiveElement)$/.test(v.name) : isCall(v) && v.arguments.some((a) => isBase(a, new Set()) && from(a)); };
+      return Boolean(c.superClass && from(c.superClass));
+    };
+    const onPage = (e) => all.some((n) => { const m = calledOn(n, 'dispatchEvent'); return m && page(m.of) && n.arguments[0] && value(n.arguments[0]) === e; });
+    return all.filter((n) => {
+      const c = n.type === 'NewExpression' && ['CustomEvent', 'Event'].includes(unwrap(n.callee).name) && elementOf(n);
+      if (!c || onPage(n)) return false;
+      const o = n.arguments[1] ? value(n.arguments[1]) : null;
+      if (o && (o.type !== 'ObjectExpression' || o.properties.some((p) => p.type === 'SpreadElement'))) return false;
+      return !o || !propOf(o, 'bubbles') || (holdsShadow(c) && !propOf(o, 'composed'));
+    });
   }
-  return found;
-};
 
-/* Code-standard rule 78: a native control given `value` or `checked` with nothing that can change it, or both the
-   controlled and the uncontrolled one. A spread may carry the handler, so it is not judged. */
-export const stuckControls = (source) => {
-  const text = blankComments(source), found = [];
-  for (const m of text.matchAll(/<(input|select|textarea)\b/g)) {
-    let depth = 0, end = m.index;
-    for (; end < text.length; end++) { const ch = text[end]; if (ch === '{') depth++; else if (ch === '}') depth--; else if (ch === '>' && !depth) break; }
-    const tag = text.slice(m.index, end), flat = tag.replace(/=\{/g, (x) => `\0${x}`);
-    const has = (name) => new RegExp(`\\s${name}(?=[\\s=/\\0]|$)`).test(flat);
-    if (/\{\s*\.\.\./.test(tag)) continue;
-    const both = (has('value') && has('defaultValue')) || (has('checked') && has('defaultChecked'));
-    // (a radio, a checkbox and a button carry a `value` that is never typed)
-    const fixed = /\stype=(?:["']|\{\s*["'])(?:radio|checkbox|hidden|submit|button|reset)/.test(tag);
-    const held = /\s(?:value|checked)=\{/.test(tag) && (has('checked') || !fixed);
-    if (both || (held && !has('onChange') && !has('onInput') && !has('readOnly') && !has('disabled'))) found.push(lineOf(text, m.index));
+  /* Does a comment say why? One with two words or more, that is no order to a tool, no note of work left and no
+     description of a function: on the line itself, or alone on the lines just above. */
+  const alone = (c) => /^\s*\{?\s*$/.test(lines[c.loc.start.line - 1].slice(0, c.loc.start.column));
+  const isReason = (c) => { const t = c.value; return !(c.type === 'CommentBlock' && t.startsWith('*')) && !/^\s*(?:TODO|FIXME|XXX|HACK)\b|^[\s*]*(?:eslint-|@ts-|prettier-ignore|biome-ignore)/.test(t) && (t.match(/[\p{L}\p{N}]{2,}/gu) || []).length > 1; };
+  const said = (...asked) => asked.some((line) => {
+    if (comments.some((c) => c.loc.start.line === line && !alone(c) && isReason(c))) return true;
+    for (let end = line - 1; ;) { const c = comments.find((x) => x.loc.end.line === end && alone(x)); if (!c) return false; if (isReason(c)) return true; end = c.loc.start.line - 1; }
+  });
+
+  /* Code-standard rule 76: one of React's own rules switched off, by name or with every other, and no reason given: ESLint's
+     own form, after two dashes, or a comment. */
+  function lintOff(jsx) {
+    const react = jsx || all.some((n) => isCall(n) && /^use[A-Z]/.test(calleeName(n) || ''));
+    return comments.filter((c) => {
+      const m = /^[\s*]*eslint-(?:disable|disable-line|disable-next-line)(?![\w-])([\s\S]*)$/.exec(c.value);
+      if (!m) return false;
+      const [names, why] = m[1].split(/\s-{2,}\s/);
+      return (/\breact-hooks\//.test(names) || (react && !names.trim())) && !why?.trim() && !said(c.loc.start.line);
+    });
   }
-  return found;
-};
 
-/* Code-standard rule 79: markup made from a value: anything but one fixed string written as HTML, or React's raw-HTML
-   prop, with no comment on its line or the one above saying why the value is safe. A tag that escapes what it is given
-   (`html`) is no raw template. */
-export const rawMarkup = (source) => {
-  const text = blankComments(source), said = saidIn(source, text), found = [];
-  const at = (i) => { const n = lineOf(text, i); if (!said(n)) found.push(n); };
-  for (const m of text.matchAll(/\bdangerouslySetInnerHTML\b\s*[=:]/g)) at(m.index);
-  for (const m of text.matchAll(/\.(?:innerHTML|outerHTML)\s*\+?=(?!=)\s*|\.insertAdjacentHTML\s*\(\s*[^,]+,\s*/g)) {
-    const rest = text.slice(m.index + m[0].length);
-    const fixed = rest.match(/^(?:'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\$]|\\.|\$(?!\{))*`)/);
-    const joined = fixed && /^\s*\+/.test(rest.slice(fixed[0].length));
-    if ((!fixed || joined) && !/^html\s*`/.test(rest)) at(m.index);
+  /* Code-standard rule 77: a key made while rendering, or made only of the position in the list with no comment saying
+     the list never reorders. A list of numbers made to be walked (`[...Array(n).keys()]`) is not seen to be positions. */
+  function positionKeys() {
+    const found = [], MADE = /^(?:uuid(?:v\d)?|v[1-7]|nanoid|cuid|createId|uniqueId)$/;
+    const isMade = (n) => { const m = isCall(n) && member(n.callee); return (n.type === 'NewExpression' && n.callee.name === 'Date' && !n.arguments.length) || (m ? (/^(?:random|randomUUID|now)$/.test(m.name) && /^(?:Math|crypto|Date|performance)$/.test(member(m.of)?.name ?? unwrap(m.of).name)) || m.name === 'uniqueId' : isCall(n) && MADE.test(calleeName(n) || '')); };
+    // the calls a function is handed to, written there or by its name
+    const takers = (f) => all.filter((n) => isCall(n) && n.arguments.some((a) => value(a) === f));
+    const placeIn = (n, f) => {
+      const m = member(n.callee), at = n.arguments.findIndex((a) => value(a) === f), of = m && unwrap(m.of);
+      if (!m) return -1;
+      if (at === 1 && ((m.name === 'from' && of.name === 'Array') || (/^(?:map|forEach)$/.test(m.name) && (of.name === 'Children' || member(of)?.name === 'Children')))) return 1;
+      if (at !== 0 || (value(of)?.type === 'NewExpression' && value(of).callee.name === 'Map')) return -1;
+      return /^(?:map|flatMap|forEach)$/.test(m.name) ? 1 : m.name === 'reduce' ? 2 : -1;
+    };
+    const counts = (f) => { const loop = f.scope; return loop?.type === 'ForStatement' && all.some((n) => n.type === 'UpdateExpression' && within(n, loop) && n.argument.type === 'Identifier' && find(n.argument) === f); };
+    // what a key is made of: 'made', 'place' or 'data', a fixed word being none of them
+    const partsOf = (n, calls, deep = 0) => {
+      n = unwrap(n);
+      const all_ = (list) => list.flatMap((x) => partsOf(x, calls, deep));
+      if (!n || deep > 8 || /Literal$/.test(n.type) && n.type !== 'TemplateLiteral') return [];
+      if (n.type === 'TemplateLiteral') return all_(n.expressions);
+      if (n.type === 'BinaryExpression' || n.type === 'LogicalExpression') return all_([n.left, n.right]);
+      if (n.type === 'ConditionalExpression') return all_([n.consequent, n.alternate]);
+      if (n.type === 'UnaryExpression') return all_([n.argument]);
+      if (isMade(n)) return ['made'];
+      if (isCall(n)) { const m = member(n.callee), args = n.arguments.filter((a) => !FUNCTIONS.has(a.type)); return /^use[A-Z]/.test(calleeName(n) || '') || args.length < n.arguments.length ? ['data'] : all_([...(m ? [m.of] : []), ...args]); }
+      if (n.type !== 'Identifier') return ['data'];
+      const f = find(n);
+      if (f?.value?.type === 'Handed') { const own = takers(f.value.to).filter((c) => placeIn(c, f.value.to) === f.value.i); calls.push(...own); return [own.length ? 'place' : 'data']; }
+      if (f && counts(f)) { calls.push(f.scope); return ['place']; }
+      // (one made once, outside every function, stays the same from render to render)
+      return f && !f.written && f.value?.loc && above(f.value, (a) => FUNCTIONS.has(a.type)) ? partsOf(f.value, calls, deep + 1) : /^(?:Math|Number|String|undefined)$/.test(n.name) && !f ? [] : ['data'];
+    };
+    const judged = (node, key, holder) => {
+      const calls = [], parts = partsOf(key, calls);
+      if (parts.includes('made')) found.push(node);
+      else if (parts.includes('place') && !parts.includes('data') && !said(lineOf(node), lineOf(holder), ...calls.flatMap((c) => [lineOf(c), lineOf(unwrap(c.callee)?.property || c)]))) found.push(node);
+    };
+    for (const n of all) {
+      if (n.type === 'JSXAttribute' && n.name.name === 'key' && n.value?.type === 'JSXExpressionContainer') judged(n, n.value.expression, up.get(n));
+      if (isCall(n) && /^(?:createElement|cloneElement)$/.test(calleeName(n) || '') && value(n.arguments[1])?.type === 'ObjectExpression') { const k = propOf(value(n.arguments[1]), 'key'); if (k?.value) judged(k, k.value, n); }
+    }
+    return found;
   }
-  return found.sort((a, b) => a - b);
-};
 
-/* Code-standard rule 80: motion in a project's sheets, read together, that nowhere ask whether the reader wants less of it. */
-export const motionUnasked = (css) => {
-  const text = blankComments(css, { line: false });
-  return /(?:^|[\s;{])(?:transition|animation)(?:-duration)?\s*:(?!\s*(?:none|0s|inherit|initial|unset)\b)/.test(text) && !/prefers-reduced-motion/.test(text);
-};
+  /* Code-standard rule 78: a native control given `value` or `checked` with nothing that can change it, or both the
+     controlled and the uncontrolled one. React's own question. A spread may carry the handler, and a `type` made as the
+     page runs may be one that is never typed in, so neither is judged; one built with createElement is not read. */
+  // (the controls a person fills in are those HTML lets be `required`: a button's or an option's `value` is its own)
+  function stuckControls() {
+    return all.filter((n) => {
+      if (n.type !== 'JSXOpeningElement' || !takes(n.name.name, 'required')) return false;
+      const given = new Map(n.attributes.filter((a) => a.type === 'JSXAttribute').map((a) => [a.name.name, a.value?.type === 'JSXExpressionContainer' ? value(a.value.expression) : a.value || true]));
+      const has = (name) => given.has(name) && !isNothing(given.get(name)), can = (name) => has(name) && given.get(name).value !== false;
+      if ((has('value') && has('defaultValue')) || (has('checked') && has('defaultChecked'))) return true;
+      if (n.attributes.some((a) => a.type === 'JSXSpreadAttribute')) return false;
+      const type = given.get('type'), typed = !type || (type.type === 'StringLiteral' && !UNTYPED.has(type.value)), held = ['onChange', 'readOnly', 'disabled'].some(can);
+      return !held && (has('checked') || (has('value') && typed && !can('onInput')));
+    });
+  }
+
+  /* Code-standard rule 79: markup made from a value: anything but fixed words written as HTML, with no comment saying why
+     the value is safe. A tag that escapes what it is given (`html`) is no raw template. */
+  function rawMarkup() {
+    const fixed = (n, deep = 0) => {
+      const v = value(n);
+      if (!v || deep > 20) return false;
+      if (v === true || /^(?:String|Numeric|Boolean|Null)Literal$/.test(v.type) || isNothing(v)) return true;
+      if (v.type === 'TemplateLiteral') return v.expressions.every((e) => fixed(e, deep + 1));
+      if (v.type === 'TaggedTemplateExpression') return v.tag.name === 'html' || v.tag.name === 'svg';
+      if ((v.type === 'BinaryExpression' && v.operator === '+') || v.type === 'LogicalExpression') return fixed(v.left, deep + 1) && fixed(v.right, deep + 1);
+      return v.type === 'ConditionalExpression' && fixed(v.consequent, deep + 1) && fixed(v.alternate, deep + 1);
+    };
+    // React's prop: { __html }, or whatever holds one
+    const safe = (n) => { const o = value(n); if (isNothing(o)) return true; const h = o?.type === 'ObjectExpression' && propOf(o, '__html'); return Boolean(h) && fixed(h.value); };
+    const found = [], ask = (n, ok) => { const s = above(n, (a) => /Statement$|Declaration$/.test(a.type)), tag = n.type === 'JSXAttribute' ? up.get(n) : s; if (!ok && !said(lineOf(n), ...(tag ? [lineOf(tag)] : []))) found.push(n); };
+    for (const n of all) {
+      const m = n.type === 'AssignmentExpression' && member(n.left), c = isCall(n) && member(n.callee);
+      if (m && ['innerHTML', 'outerHTML', 'srcdoc'].includes(m.name)) ask(n.left.property || n, fixed(n.right));
+      if (c && c.name === 'insertAdjacentHTML') ask(n, fixed(n.arguments[1]));
+      if (c && ['setHTMLUnsafe', 'createContextualFragment'].includes(c.name)) ask(n, fixed(n.arguments[0]));
+      if (c && ['write', 'writeln'].includes(c.name) && page(c.of) === 'document') ask(n, n.arguments.every((a) => fixed(a)));
+      if (isCall(n) && ['unsafeHTML', 'unsafeSVG'].includes(calleeName(n))) ask(n, fixed(n.arguments[0]));
+      if (n.type === 'JSXAttribute' && n.name.name === 'dangerouslySetInnerHTML') ask(n, n.value?.type === 'JSXExpressionContainer' && safe(n.value.expression));
+      if (n.type === 'JSXAttribute' && n.name.name === 'srcDoc') ask(n, n.value?.type === 'StringLiteral' || (n.value?.type === 'JSXExpressionContainer' && fixed(n.value.expression)));
+      if (n.type === 'ObjectProperty' && up.get(n).type === 'ObjectExpression' && nameOf(n.key, n.computed) === 'dangerouslySetInnerHTML') ask(n, safe(n.value));
+    }
+    return found;
+  }
+
+  return { defines, judge };
+}
+
+/* The other half of code-standard rule 76: does the project run React's rules at all: the plugin, or a config that carries it, in a
+   manifest, and a script that calls the linter. Which rules its config turns on is the project's lint to say. */
+// (these two carry the plugin: https://nextjs.org/docs/app/api-reference/config/eslint and
+// https://github.com/facebook/create-react-app/blob/main/packages/eslint-config-react-app/package.json)
+const HOOKS_LINT = ['eslint-plugin-react-hooks', 'eslint-config-next', 'eslint-config-react-app'];
+export const runsHooksLint = (manifests) => manifests.some((m) => HOOKS_LINT.some((n) => ['dependencies', 'devDependencies'].some((k) => Object.hasOwn(m[k] || {}, n))))
+  && manifests.some((m) => Object.values(m.scripts || {}).some((c) => /\b(?:eslint|next lint)\b|\bturbo\b[^&|;]*\blint\b/.test(c)));

@@ -572,9 +572,10 @@ if (has("standards/toolkit-standard.md")) {
 }
 
 // every section of a knowledge page on code has a rule or a written reason for having none, and the list names nothing gone
-const COVERAGE = "standards/code-coverage.json";
+const COVERAGE = "standards/code-coverage.json", CODE_PAGES = "knowledge/code";
+if (has(CODE_PAGES) && !has(COVERAGE)) problems.push(`${COVERAGE}: missing; it names the owner of every section of ${CODE_PAGES}`);
 if (has(COVERAGE)) {
-  const { kinds = {}, pages = {} } = JSON.parse(read(COVERAGE)), dir = "knowledge/code";
+  const { kinds = {}, pages = {} } = JSON.parse(read(COVERAGE)), dir = CODE_PAGES;
   const judge = (at, owner) => {
     if (!owner || !owner.length) return problems.push(`${COVERAGE}: ${at} has neither a rule nor a reason; name the rule that owns it, or "<kind> — <why>"`);
     if (typeof owner === "string") {
@@ -588,9 +589,12 @@ if (has(COVERAGE)) {
   const there = has(dir) ? readdirSync(join(ROOT, dir)).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3)) : [];
   for (const page of Object.keys(pages)) if (!there.includes(page)) problems.push(`${COVERAGE}: lists ${page}, which is no page of ${dir}`);
   for (const page of there) {
-    const owner = pages[page];
-    if (!owner || typeof owner === "string" || Array.isArray(owner)) { judge(page, owner); continue; }
-    const sections = [...unfence(read(`${dir}/${page}.md`)).matchAll(/^## (.+)$/gm)].map((m) => m[1].trim());
+    const owner = pages[page], text = unfence(read(`${dir}/${page}.md`));
+    if (!owner || typeof owner === "string" || Array.isArray(owner)) {
+      if (owner && text.includes("[required]")) problems.push(`${COVERAGE}: ${page} has [required] lines and one answer for the whole page; name each section's owner`);
+      judge(page, owner); continue;
+    }
+    const sections = [...text.matchAll(/^## (.+)$/gm)].map((m) => m[1].trim());
     for (const s of sections) judge(`${page}: ${s}`, owner[s]);
     for (const s of Object.keys(owner)) if (!sections.includes(s)) problems.push(`${COVERAGE}: ${page} lists "${s}", which is no section of it`);
   }

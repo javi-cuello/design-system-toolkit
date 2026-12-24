@@ -26,6 +26,7 @@ const PAGES = {
   '/swap-kept': '<main><h1>S</h1><form><input type=checkbox name=t value=a></form><div aria-live=polite id=r>0</div><script>document.querySelector("form").addEventListener("change",(e)=>{const f=e.currentTarget,k=e.target.value;f.innerHTML=f.innerHTML;document.getElementById("r").textContent=Date.now();f.querySelector(`input[value="${k}"]`).focus({preventScroll:true})})</script></main>',
   '/no-alt': '<main><h1>A</h1><img src="x.png"></main>',
   '/dark': '<style>.box{width:40px}@media (prefers-color-scheme: dark){.wide{width:200px}}</style><main><h1>D</h1><div class=box><div class=wide>x</div></div></main>',
+  '/faint': '<title>F</title><style>@media (prefers-color-scheme: dark){p{color:#777;background:#666}}</style><main><h1>F</h1><p>Words</p><img src="x.png"></main>',
   '/escape': '<style>.disc{width:120px;height:120px;padding:0}.art{width:260px;height:20px}.logo{display:block;width:60px}.wrap{width:40px}.scroll{width:40px;overflow:auto}.abs{position:absolute;left:3000px;width:10px;height:10px}</style><main><h1>E</h1><div class="disc"><div class="art"></div></div><div class="wrap"><img class="logo" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="60" height="10"></div><div class="scroll"><div class="art"></div></div><div class="abs"></div></main>',
 };
 const server = createServer((q, r) => { const b = PAGES[new URL(q.url, 'http://x').pathname]; r.writeHead(b ? 200 : 404, { 'Content-Type': 'text/html' }); r.end(`<!doctype html><html><body style="margin:0">${b || ''}</body></html>`); });
@@ -71,6 +72,9 @@ try {
   const ruledOut = (await axe(tabs, { base, axe: { disable: ['image-alt'] } }, '/no-alt')).problems.join('\n');
   ok('the axe gate names a WCAG violation by rule; a page without it, and a rule the project ruled out, do not raise it',
     /\/no-alt: image-alt \(critical\)/.test(noAlt) && !/image-alt/.test(plainAxe) && !/image-alt/.test(ruledOut) && /html-has-lang/.test(ruledOut));
+  const faint = (await axe({ ...tabs, acquire: tabs.acquire, release: tabs.release, discard: tabs.discard, scheme: 'light' }, { base }, '/faint')).problems;
+  ok('the axe gate reads both colour schemes: a fault in the dark one alone is named with it, and one in both is said once',
+    faint.filter((p) => /color-contrast .*\(dark\)/.test(p)).length === 1 && faint.filter((p) => /image-alt .*\(light, dark\)/.test(p)).length === 1 && faint.filter((p) => /image-alt/.test(p)).length === 1);
   ok('a page that did not load is a problem, never a pass', dead.problems.length === 1 && /did not report/.test(dead.problems[0]));
 } finally { b.close(); server.close(); }
 console.log(`\n${n} passed`);

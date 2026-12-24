@@ -45,7 +45,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `repo-config.cjs` | reads a repo's `snapshot.config.json` |
 | `green-tags.cjs` | the form of the `green/` and `project-green/` tags that say a commit was checked green, and their reading |
 | `quiet-git.cjs` | git that never waits on a person (`quietEnv`), its time bounds, and `runGroup`, which kills a child and all it started |
-| `toolkit-pin.cjs` | the toolkit commit a project pins (`toolkitPin`): its one reader, writer and judge (`pinOf`: a full commit, or why not) |
+| `toolkit-pin.cjs` | the toolkit commit a project pins (`toolkitPin`): its one reader, writer and judge (`pinOf`) |
 | `privacy.cjs` | a private project's alias, and the masking that keeps its label out of a land's lines (an origin's URL, a copy's folder, a held-out component) |
 | `push-hook.mjs` | whether a repo's pushes run its check |
 | `dep-links.mjs`, `pnpmfile.cjs` | links to installed packages: none into a removed worktree, no pnpm write through one |
@@ -66,7 +66,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `land-gap.mjs` | `GAP`: how far apart two commits on main may sit and still be one land. It has no imports, for folders a skill takes whole |
 | `cdp.mjs` | the Chrome DevTools client |
 | `outline.mjs` | the outline a computed style paints (an `auto` one at any width), for reader and parity probe |
-| `machines.mjs` | `bin/status --machines`: each project origin's `wip/*` branches holding commits its main lacks. Project work goes to main. |
+| `machines.mjs` | `bin/status --machines`: each project origin's `wip/*` branches holding commits its main lacks |
 | `chromes.mjs` | finds `cdp.mjs`'s headless Chromes and kills the orphans |
 | `figma-route.mjs` | the route a job takes to Figma: bridge, cloud or REST |
 | `free-port.mjs` | a free port for tests |
@@ -94,6 +94,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `colour.js` | sRGB, contrast ratio and OKLab maths |
 | `web-names.mjs` | names HTML, ARIA, CSS and frameworks keep |
 | `code-names.mjs` | names a generated component binds |
+| `scopes.mjs` | a script's syntax tree, each name tied to its declaration |
 | `text-units.js` | line height and spacing per font size |
 | `knowledge.mjs` | the knowledge pages for an interface file |
 | `kb-quotes.mjs` | each quote on a knowledge page, checked against the page it cites |

@@ -317,7 +317,7 @@ Several skills write to one project's record, so they write rows the same way. T
 |---|---|
 | `GET /` | the docs site (the dashboard is at `/audits/`) |
 | `GET /data`, `PUT /data` | the whole record; a `lib` no record and no routing names is refused, as `/rows` refuses one |
-| `POST /patch` | one entry — how a tick or note is saved without racing the rest; a nested `null` is stored (readers take it as none), a top-level key set to `null` is refused (`rows` would lose every row), and so is an unknown `lib` |
+| `POST /patch` | one entry — how a tick or note is saved without racing the rest; a nested `null` is stored (readers take it as none), a top-level key set to `null` is refused (`rows` would lose every row), and so are an unknown `lib` and a finding's own words (`fix`, `rec`), which only `POST /rows` escapes |
 | `POST /exec` | `{ code, fileKey, timeout, does }`, with `asked` where a write needs it (below), and `by`, an id of the caller's own that `/status` gives back, straight to the Figma plugin; the value comes back at `result.result`. A caller outside the page sends `origin: http://127.0.0.1:<port>`, or the answer is `cross_origin`. A script read from disk this way ran 280 s, where the bridge's own call stops at 300 s |
 | `POST /claude` | proxied to the provider's API (Anthropic, else OpenAI); the route keeps its old name |
 | `GET /status` | is the plugin attached, and to which file; `claude` says whether a model is set up, `ai` names its provider; each file's `busy` is the run holding it and the `by` its caller sent with `/exec`, so a waiting Verify knows its own run. A call over 10 s, or one that timed out, is logged with its time before Figma started it, running and coming back |

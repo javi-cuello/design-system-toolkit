@@ -22,7 +22,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { needs } from './shares.mjs';
-import { scopesOf } from './scopes.mjs';
+import { scopesOf } from '../shared/scopes.mjs';
 import { stripComments } from './strip.mjs';
 import { counting, countRoot, sayCount } from '../shared/count.mjs';
 

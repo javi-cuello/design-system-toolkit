@@ -71,7 +71,6 @@ run-leaves.mjs       suites that leave files outside their folder
 figma-doors.mjs      ways to write in Figma that nothing refuses
 figma-writes.mjs     what a script may write in Figma, for figma-doors
 figma-api.json       what the Figma typings say, written by figma-writes.mjs --write
-scopes.mjs           each name where it is declared, for the above
 shares.mjs           what a script shares with the machine
 ```
 

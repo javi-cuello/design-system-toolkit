@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
-import { scopesOf } from './scopes.mjs';
+import { scopesOf } from '../shared/scopes.mjs';
 import API from './figma-api.json' with { type: 'json' };
 
 /* Figma's own typings say what a node has: every method, and every property that can be set. */

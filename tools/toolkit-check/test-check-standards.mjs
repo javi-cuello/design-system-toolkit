@@ -378,6 +378,12 @@ ok("…but a Case and a fenced line are not items", !/w\.md:11:/.test(wOut) && !
   ok("a rule that does not exist is refused", one({ p: ["figma-standard 99"] }, /cites figma-standard rule 99, a rule its standard does not have/));
   ok("a rule named in no known form is refused", one({ p: ["rule 1"] }, /names "rule 1", which is no/));
   ok("a row for a section or a page that is gone is refused", one({ p: { Held: "choice — x", Loose: "choice — x", Gone: "choice — x" } }, /lists "Gone", which is no section/) && one({ p: "choice — x", q: "choice — x" }, /lists q, which is no page/));
+  // 2026-12-24: a page with required lines once passed under one reason for all of it, and a tree with no list at all passed.
+  const must = page.replace("x", "- [required] x");
+  const listed = (pages) => run(tree({ files: { "knowledge/code/p.md": must, ...(pages && { "standards/code-coverage.json": JSON.stringify({ kinds: { choice: "x" }, pages }) }) } })).stdout.split("\n").filter((l) => l.includes("code-coverage.json"));
+  ok("a page with required lines is refused under one reason for the whole page", listed({ p: "choice — x" }).length === 1 && /p has \[required\] lines/.test(listed({ p: "choice — x" })[0]));
+  ok("…and under one rule for the whole page", /p has \[required\] lines/.test(listed({ p: ["figma-standard 1"] })[0] || ""));
+  ok("pages on code with no list of their owners are refused", /missing/.test(listed(null)[0] || ""));
 }
 console.log(pass + " passed, " + fail + " failed");
 process.exit(fail ? 1 : 0);

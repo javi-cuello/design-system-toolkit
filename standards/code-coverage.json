@@ -2,6 +2,7 @@
   "about": "Every section of the knowledge pages on code, with the rules that own it or the reason it has none: `<standard> <rule>`, or `<kind> — <why>`. Read by tools/toolkit-check/check-standards.mjs.",
   "kinds": {
     "choice": "every way the page weighs is allowed, or only some projects need it",
+    "outside": "a server, its host, an account or a machine decides it, and no line of interface code can break it",
     "design": "how the interface looks, behaves or reads, which design-standard or knowledge/ui owns",
     "method": "how to work or measure, which no line of code can break",
     "candidate": "it waits for the run that would prove it (toolkit-standard, the lifecycle of a rule)"
@@ -13,15 +14,15 @@
       "Visible focus": ["code-standard 66", "code-standard 40"],
       "Focus management": ["code-standard 14", "code-standard 19"],
       "Composite widgets and roving tabindex": "candidate — arrow-key movement in a composite role failed in one run; candidates.md holds it",
-      "Menus, menu buttons and toolbars": ["design-standard 17", "design-standard 12"],
+      "Menus, menu buttons and toolbars": ["code-standard 8", "code-standard 18", "code-standard 19", "code-standard 20", "code-standard 62"],
       "Tooltips and toggletips": "design — when a tooltip fits is knowledge/ui's",
-      "Data grids": "candidate — a grid's keyboard has met no run; the page holds the pattern",
+      "Data grids": ["code-standard 8", "code-standard 14", "code-standard 15", "code-standard 20"],
       "Selection controls past the native set": ["code-standard 8", "code-standard 9"],
       "Live regions and status messages": ["code-standard 14"],
       "Hidden content": ["code-standard 17"],
       "Reduced motion and colour scheme in code": ["code-standard 80", "code-standard 16"],
       "Keyboard access and modified clicks": ["code-standard 21"],
-      "Keyboard shortcuts": "choice — a project that adds shortcuts follows the page",
+      "Keyboard shortcuts": ["code-standard 21", "code-standard 36"],
       "Testing with a keyboard and a screen reader": "method — how a person tests; axe's half is code-standard 81"
     },
     "adoption": "method — how a system is taken up",
@@ -37,7 +38,14 @@
       "Print styles": "choice — only a project whose pages are printed writes a print sheet"
     },
     "candidates": "candidate — the page is the list of them",
-    "code-connect": "method — linking Figma to code, which adds nothing to the code itself",
+    "code-connect": {
+      "Inspect without Code Connect": ["code-standard 52"],
+      "What it is": "method — linking Figma to code, which adds nothing to the code itself",
+      "What it checks": "method — linking Figma to code, which adds nothing to the code itself",
+      "How to support it": "method — linking Figma to code, which adds nothing to the code itself",
+      "How to use it": "method — linking Figma to code, which adds nothing to the code itself",
+      "Known limits": "method — linking Figma to code, which adds nothing to the code itself"
+    },
     "code-quality": {
       "Types, coverage and mutation: what each finds": "method — which measure finds which fault",
       "Churn, complexity and length as predictors": "method — complexity and length predict, they do not judge",
@@ -103,7 +111,7 @@
       "Custom elements": ["code-standard 8"]
     },
     "i18n": {
-      "Language and direction": ["code-standard 81"],
+      "Language and direction": ["code-standard 1", "code-standard 81"],
       "Logical properties and mirroring": "candidate — logical properties are used by habit in one project; candidates.md holds it",
       "Bidirectional text": "choice — only a project with right-to-left text needs it",
       "Numbers, dates, plurals and lists": "choice — the platform's Intl, where a project has locales",
@@ -131,7 +139,7 @@
     },
     "performance": {
       "Core Web Vitals": "choice — the targets are the project's; the page gives the published ones",
-      "Images": ["code-standard 18"],
+      "Images": ["code-standard 12", "code-standard 18", "code-standard 26"],
       "Fonts": "choice — how fonts load is the project's hosting",
       "CSS delivery": "choice — how sheets load is the project's hosting",
       "JavaScript delivery": ["code-standard 47"],
@@ -171,16 +179,57 @@
       "Truncation and line clamps": ["code-standard 57"],
       "Safe areas": "choice — only a page drawn under a notch needs it"
     },
-    "security-operations": "choice — the project's servers and accounts, no part of a page",
-    "security-platform": "choice — the project's host, no part of a page",
-    "security-server": "choice — the project's server, no part of a page",
+    "security-operations": {
+      "How small businesses are breached": "method — how attacks begin, told so the rest is read",
+      "Accounts that control everything": "outside — the owner's accounts",
+      "Recovery and phone numbers": "outside — the owner's accounts",
+      "Sessions, tokens and access": "outside — who may sign in to the services",
+      "Social engineering aimed at developers": "method — how a person is tricked",
+      "The computer (macOS)": "outside — the machine's settings",
+      "AI coding agents and MCP servers": ["toolkit-standard §D 24"],
+      "Domains and DNS": "outside — the registrar's settings",
+      "Email from your domain": "outside — the domain's records",
+      "Personal and client data": "outside — how a business keeps its data",
+      "Incident response": "method — what to do after a breach",
+      "Legal duties in the EU": "outside — the business's duties",
+      "Recurring routine": "method — what to check each month and year"
+    },
+    "security-platform": {
+      "Patching exploited flaws": "outside — which versions a project runs",
+      "npm supply chain": "outside — the package manager's settings",
+      "Backups and restore tests": "outside — the database's host",
+      "Secrets and tokens": ["toolkit-standard §D 26"],
+      "GitHub and CI": "outside — the repository's settings",
+      "Database roles and row-level security": "outside — the database",
+      "Generated database APIs": "outside — the database's own API",
+      "Hosting and preview deployments": "outside — the host's settings",
+      "Database connections and poolers": "outside — the database's connection",
+      "Monitoring": "outside — what the host watches",
+      "Data minimisation and encryption at rest": "outside — what the database keeps",
+      "Denial of service and spend limits": "outside — the host's limits"
+    },
+    "security-server": {
+      "Threat model and what attacks web apps most": "method — what to defend first",
+      "Access control on every object and action": "outside — the server decides who may act",
+      "Framework entry points and the proxy": "outside — the server's routes",
+      "Validation and injection": "outside — the server checks what it is sent",
+      "Authentication and sessions": "outside — the server signs a person in",
+      "File uploads and server-side requests": "outside — the server takes the file",
+      "Caching private responses": "outside — the server's headers",
+      "Rate limits, bots and cost exhaustion": "outside — the server's limits",
+      "Webhooks and cron endpoints": "outside — the server's routes",
+      "Errors, logging and alerts": "outside — what the server records",
+      "Features that call a language model": ["toolkit-standard §D 24"],
+      "Security headers and CORS": "outside — the server's headers",
+      "Security testing before release": "method — how to test a server"
+    },
     "security": {
       "Escaping by context (XSS)": ["code-standard 79"],
       "Content Security Policy": "choice — a server's header; code-standard 36 keeps scripts out of templates",
       "Third-party scripts and Subresource Integrity": "choice — which scripts a site carries is the project's",
       "Sanitising user HTML": ["code-standard 79"],
-      "Forms and cross-site request forgery": "choice — the server's half of a form",
-      "Clickjacking": "choice — a server's header",
+      "Forms and cross-site request forgery": "outside — the server checks where a form was sent from",
+      "Clickjacking": "outside — a server's header",
       "Local development servers": "candidate — one local service took any page's request; candidates.md holds it",
       "Secrets never in front-end code": ["toolkit-standard §D 26"],
       "Dependency hygiene": "choice — the project's package manager and its lock file"
@@ -196,7 +245,21 @@
       "Evals: testing the agent, not the code": "method — tests of an agent, not of code",
       "Test fixtures as one module": "candidate — copies of a fixture forked in one project; candidates.md holds it"
     },
-    "token-taxonomy": ["figma-standard 1"],
+    "token-taxonomy": {
+      "Name grammar and segment order": ["figma-standard 49", "figma-standard 55"],
+      "Property words": ["figma-standard 55"],
+      "Role and status words": ["figma-standard 22", "figma-standard 55", "figma-standard 61"],
+      "Intensity levels per property": ["figma-standard 32", "figma-standard 55"],
+      "Palette scales": ["figma-standard 24"],
+      "Scale naming for size, space, radius and the rest": ["code-standard 54", "figma-standard 44"],
+      "Interaction states": ["figma-standard 48", "figma-standard 55"],
+      "Focus": ["figma-standard 39", "code-standard 66"],
+      "Inverse, on-colour and fixed colours": ["figma-standard 32", "figma-standard 47"],
+      "Borders": ["figma-standard 55"],
+      "Elevation and shadow names": ["figma-standard 43"],
+      "Typography, layers, opacity and breakpoints": ["code-standard 54", "figma-standard 43"],
+      "What makes a taxonomy last": "method — how a vocabulary is kept, not what a name says"
+    },
     "tokens": {
       "Three tiers": ["code-standard 22", "code-standard 53"],
       "Component token names, worked through": ["code-standard 52"],
@@ -213,7 +276,7 @@
       "Control sizes at a glance": ["design-standard 16"],
       "Height tokens": ["code-standard 22"],
       "Width tokens": ["code-standard 46", "code-standard 54"],
-      "A Figma size schema, by consensus": ["figma-standard 1"],
+      "A Figma size schema, by consensus": "choice — the page gives it for consultation; no rule adopts it",
       "Density": "choice — only a system with a density setting needs it"
     },
     "web-components": {
@@ -221,7 +284,7 @@
       "The constructor and the lifecycle": ["code-standard 72"],
       "Attributes, properties and reflection": ["code-standard 9", "code-standard 73"],
       "Light DOM or shadow DOM": "choice — the page weighs both; code-standard 8 says when an element is registered at all",
-      "Styling from inside a shadow root: `:host`, `:state()` and the published styling API": "choice — only an element with a shadow root needs it; code-standard 38 owns the override",
+      "Styling from inside a shadow root: `:host`, `:state()` and the published styling API": "candidate — no project writes a shadow root; its rule waits for the first that does",
       "Rendering once, updating in place": ["code-standard 14", "code-standard 72"],
       "Children and slots": ["code-standard 13"],
       "Wrapping a native control, or being one": ["code-standard 8"],

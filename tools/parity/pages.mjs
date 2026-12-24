@@ -201,7 +201,7 @@ async function pagesOf(tabs, F, only) {
 async function onPage(tabs, url, width, fn) {
   const tab = await tabs.acquire();
   try {
-    if (tabs.go) await tabs.go(tab, url, width);
+    if (tabs.go) await tabs.go(tab, url, width, tabs.scheme);
     else {
       await cdp.viewport(tab, width, tabs.height || HOUSE.componentWindowHeight);
       // code-standard 35: the scheme is the check's (the project's drawn tier), never the machine's
@@ -232,14 +232,16 @@ export async function structure(tabs, F, only) {
 }
 
 export async function axe(tabs, F, only) {
-  const { axeProbe } = await import('../ui-check/axe.mjs');
+  const { axeProbe, bothSchemes, SCHEMES } = await import('../ui-check/axe.mjs');
   const probe = axeProbe((F.axe && F.axe.disable) || []);
   const pages = await pagesOf(tabs, F, only);
   const problems = [];
   for (const p of pages) {
-    const r = await onPage(tabs, F.base + p, widthOf(tabs), probe);
-    if (r.failed) { problems.push(`${p}: did not report (${r.failed})`); continue; }
-    for (const v of r) problems.push(`${p}: ${v.id} (${v.impact}) ${v.help} — ${v.targets.slice(0, 3).join(', ')}${v.targets.length > 3 ? ` and ${v.targets.length - 3} more` : ''}`);
+    // both colour schemes (code-standard 81), side by side; a fault in both is said once, "(light, dark)"
+    const found = await Promise.all(SCHEMES.map((scheme) => onPage({ ...tabs, scheme }, F.base + p, widthOf(tabs), probe)));
+    const failed = found.find((r) => r.failed);
+    if (failed) { problems.push(`${p}: did not report (${failed.failed})`); continue; }
+    for (const v of bothSchemes(SCHEMES.map((scheme, i) => [scheme, found[i]]))) problems.push(`${p}: ${v.id} (${v.impact}) ${v.help} — ${v.targets.slice(0, 3).join(', ')}${v.targets.length > 3 ? ` and ${v.targets.length - 3} more` : ''}`);
   }
   return { pages, problems };
 }
@@ -284,7 +286,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   if (!(F && F.base) && !viaApp) { console.log('neither parity.pages.base nor an app with screen routes: no pages to check, and that is not a pass'); process.exit(1); }
   const S = await session(project, { page: false, app: Boolean(viaApp), say: () => {} });
   const G = viaApp
-    ? { acquire: S.acquire, release: S.release, discard: S.discard, go: (tab, route, width) => S.ROUTES.open(tab, { route, tier: project.parity.tiers[0], viewport: [width, project.limits.componentWindowHeight] }) }
+    ? { acquire: S.acquire, release: S.release, discard: S.discard, go: (tab, route, width, scheme) => S.ROUTES.open(tab, { route, tier: project.parity.tiers.find((t) => schemeOf(t, project.schemes) === scheme) || project.parity.tiers[0], scheme, viewport: [width, project.limits.componentWindowHeight] }) }
     : { acquire: S.acquire, release: S.release, discard: S.discard, scheme: schemeOf(project.parity.tiers[0], project.schemes) };
   // the window each page is measured in: the interface settings' width, the parity engine's window height
   Object.assign(G, { width: project.limits.viewportWidth, height: project.limits.componentWindowHeight });
