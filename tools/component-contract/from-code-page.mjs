@@ -511,9 +511,10 @@ export function walkPage({
           if (host) host.overlap = true;
           // (a z-index no order holds: it paints the child over or under a sibling its place in the order puts it the other side of)
           // (its own, or that of a wrapper of it alone: the first stacking context below the boxes all of them stand in)
-          const chains = ranked.map((e) => (e.stack && e.stack.chain) || []), alike = (i) => chains.every((c) => c[i] && c[i].at.join() === chains[0][i].at.join());
-          let shared = 0; while (ranked.length > 1 && alike(shared)) shared++;
-          if (first === false) ranked.forEach((e, i) => { const z = (x) => ((((x.stack || {}).chain || []).slice(shared).find((b) => b.context)) || {}).z ?? 0; if (z(e) && ranked.some((x, j) => (z(e) - z(x)) * (i - j) < 0)) (e.unsaid || (e.unsaid = [])).push(`\`z-index: ${z(e)}\`: it stacks out of its place in the order, which is read as laid out`); });
+          // (the boxes they share are told by two chains or more; a child with no chain is taken by its own z-index)
+          const chains = ranked.map((e) => (e.stack || {}).chain).filter(Boolean), alike = (i) => chains.every((c) => c[i] && c[i].at.join() === chains[0][i].at.join());
+          let shared = 0; while (chains.length > 1 && alike(shared)) shared++;
+          if (first === false) ranked.forEach((e, i) => { const z = (x) => { const { chain, z: own } = x.stack || {}; return (chain && chains.length > 1 ? (chain.slice(shared).find((b) => b.context) || {}).z : own) ?? 0; }; if (z(e) && ranked.some((x, j) => (z(e) - z(x)) * (i - j) < 0)) (e.unsaid || (e.unsaid = [])).push(`\`z-index: ${z(e)}\`: it stacks out of its place in the order, which is read as laid out`); });
           // (two whose paint order the page does not tell: an order the browser keeps to itself, never taken from the markup's)
           ranked.forEach((e, i) => ranked.slice(i + 1).forEach((x, j) => { const told = e.stack && x.stack && (e.stack.out || x.stack.out) && paint.over(e.stack.chain, x.stack.chain); if (told && told.unread) (x.unsaid || (x.unsaid = [])).push(`which of ${e.id} and this part paints on top: ${told.unread}`); }));
           // (nor one on the only child its box holds, which stacks among what lies outside the box, or nothing)

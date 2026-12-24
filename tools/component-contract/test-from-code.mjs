@@ -89,6 +89,10 @@ import { judge } from '../parity/external.mjs';
     // covers from-code: css-z-index
     const lost = [await orders(`<div class="bar__a" style="display: ruby; position: relative">a</div>${B}`, true), await orders(`${A}${B}`, true)];
     ok('…and where the page does not say what stacks one of two parts, that is said, never left out', /^which of .* paints on top: what stacks one of them is not recorded/.test(lost[0]) && lost[1] === '', JSON.stringify(lost));
+    // covers from-code: css-z-index
+    const rest = '<div class="bar__b" style="position: relative">b</div><div class="bar__c" style="display: ruby">c</div>', up = '<div class="bar__a" style="position: relative; z-index: 3">a</div>';
+    const beside = [await orders(`${up}${rest}`, true), await orders(`<div style="position: relative; z-index: 3"><div class="bar__a" style="position: relative">a</div></div>${rest}`, true), await orders(`${up}<div class="bar__c" style="display: ruby">c</div>`, true)];
+    ok('…and a part that paints out of its place is said beside one whose stacking is not told, by its own z-index or its wrapper\'s', beside.every((w) => /`z-index: 3`: it stacks out of its place/.test(w)), JSON.stringify(beside));
   });
 }
 // a field, a select and a picture are cut by the browser's own sheet, an input's by !important: what each computes to is
