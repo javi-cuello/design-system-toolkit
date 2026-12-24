@@ -93,14 +93,17 @@ import { judge } from '../parity/external.mjs';
     const browser = await launch({});
     try {
       const tab = await attach(await newPage(browser.endpoint));
-      const orders = async (inside) => { await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>.bar { position: relative; width: 90px; height: 90px } .bar__a, .bar__b { position: absolute; inset: 0; background: #eee } dialog { padding: 0; border: 0 }</style><div id="stage"><div class="bar">${inside}</div></div>` });
+      const orders = async (inside, said = false) => { await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>.bar { position: relative; width: 90px; height: 90px } .bar__a, .bar__b { position: absolute; inset: 0; background: #eee } dialog { padding: 0; border: 0 }</style><div id="stage"><div class="bar">${inside}</div></div>` });
         await call(tab, () => { const d = document.querySelector('dialog'); if (d) d.showModal(); return true; });
         const raw = await walkPage({ call, figmaContract: null, others: {}, partClass: '^bar__(.+)$', partModifiers: null, iconClass: null, marks: [], shownSel: {}, zeroShown: {}, swapSel: {}, ownRoots: {}, named: [], designNames: null, L: { tab, container: '#stage', instancePattern: null, root: '.bar' }, rootAt: '.bar', drawnHere: saysNothing, entryIds: null, modeKeys: [], stateKeyed: null, glyphs: {} });
-        return raw.filter((e) => e.parent === 'root').sort((x, y) => x.order - y.order).map((e) => e.id).join(); };
+        const parts = raw.filter((e) => e.parent === 'root').sort((x, y) => x.order - y.order); return said ? parts.flatMap((e) => e.unsaid || []).join() : parts.map((e) => e.id).join(); };
       const A = '<div class="bar__a"></div>', B = '<div class="bar__b" style="z-index: 1"></div>';
       const got = [await orders(`<div style="display: contents">${A}</div>${B}`), await orders(`<div style="position: relative; z-index: 2">${A}</div>${B}`), await orders(`<dialog>${A}</dialog><div class="bar__b" style="z-index: 5"></div>`)];
       // covers from-code: css-z-index
       ok('in Chrome a part in a wrapper of z-index 2 is read over a sibling of z-index 1, one in a wrapper that stacks nothing under it, and a modal dialog over a z-index 5 beside it', got.join(' ') === 'div,b b,div b,dialog', JSON.stringify(got));
+      // covers from-code: css-z-index
+      const lost = [await orders(`<div class="bar__a" style="display: ruby; position: relative">a</div>${B}`, true), await orders(`${A}${B}`, true)];
+      ok('…and where the page does not say what stacks one of two parts, that is said, never left out', /^which of .* paints on top: what stacks one of them is not recorded/.test(lost[0]) && lost[1] === '', JSON.stringify(lost));
       tab.close();
     } finally { await browser.close(); }
   }

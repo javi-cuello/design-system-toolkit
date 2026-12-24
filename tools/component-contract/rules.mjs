@@ -1059,22 +1059,29 @@ export function spillingParts(n, t, seen = new Set(), cut = 0) {
 }
 
 /* Whether a box in the flow paints with the positioned ones (siblingOrder's `lifted`), in markup order, with no z-index of
-   its own: positioned (relative, sticky), or a stacking context of its own (CSS 2 Appendix E; css-color 4 on opacity;
-   css-transforms 1 and 2 on transform, translate, rotate, scale; filter-effects on filter and backdrop-filter;
-   compositing on isolation and mix-blend-mode; css-will-change; css-contain 2 on contain and content-visibility;
-   css-masking 1 on clip-path and mask-image; css-transforms 2 on perspective and transform-style; css-view-transitions 1
-   on view-transition-name). `get` gives a property's value by its CSS name: a
-   computed style's (from-code stackOf) or the declarations to-code writes (restacked), one rule for both. Runs in the
-   page as well (passed as liftsAloneSource, CSS's own words written into it). */
-export const liftsAloneSource = () => `(get) => (${liftsAlone})(get, ${JSON.stringify(CSS_WIDE)})`;
-export function liftsAlone(get, wide = CSS_WIDE) {
+   its own: positioned (relative, sticky), or a stacking context of its own. What makes one, by its specification (each under
+   https://www.w3.org/TR/): opacity (css-color-4 §transparency); transform (css-transforms-1 §transform-rendering); translate,
+   rotate, scale, perspective, transform-style and backface-visibility (css-transforms-2); offset-path, a transform's effects,
+   and in Chrome offset-position (motion-1 §offset-path-property); filter (filter-effects-1); backdrop-filter (filter-effects-2); clip-path, mask-image and
+   mask-border-source, in Chrome -webkit-mask-box-image-source (css-masking-1); isolation and mix-blend-mode
+   (compositing-1); contain, and content-visibility, which contains (css-contain-2); view-transition-name
+   (css-view-transitions-1 §named-and-transitioning); -webkit-box-reflect; and any of them named in will-change
+   (css-will-change-1 §will-change) or moved by an animation current or in effect (`moved`, by name: web-animations-1
+   §side-effects-section). Chrome takes fewer names than properties in each, and on a plain inline box (`inline`) fewer
+   again in will-change and no transform, perspective or containment by value (browser-fact:what-makes-a-stacking-context).
+   `get` gives a property's value by its CSS name: a computed style's (from-code stackOf) or the declarations to-code writes
+   (restacked), one rule for both. Runs in the page as well (passed as liftsAloneSource, CSS's own words written into it). */
+export const liftsAloneSource = () => `(get, how) => (${liftsAlone})(get, how, ${JSON.stringify(CSS_WIDE)})`;
+export function liftsAlone(get, { inline = false, moved = [] } = {}, wide = CSS_WIDE) {
   const v = (p) => String(get(p) ?? '').trim();
-  const said = (p, none) => { const x = v(p); return x !== '' && !none.includes(x) && !wide.includes(x.toLowerCase()); };
-  const o = v('opacity');
-  return /^(relative|sticky)$/.test(v('position')) || (said('opacity', []) && !(Number.isFinite(+o) && +o >= 1))
-    || ['transform', 'translate', 'rotate', 'scale', 'filter', 'backdrop-filter', 'perspective', 'clip-path', 'mask-image', 'view-transition-name'].some((p) => said(p, ['none'])) || said('isolation', ['auto']) || said('mix-blend-mode', ['normal'])
-    || /\b(layout|paint|strict|content)\b/.test(v('contain')) || v('content-visibility') === 'auto' || v('transform-style') === 'preserve-3d'
-    || /\b(opacity|transform|translate|rotate|scale|filter|isolation|mix-blend-mode|position|perspective|clip-path|mask|mask-image|view-transition-name|transform-style)\b/.test(v('will-change'));
+  const said = (none) => (p) => { const x = v(p); return x !== '' && x !== none && !wide.includes(x.toLowerCase()); };
+  const o = v('opacity'), named = v('will-change').split(/\s*,\s*/).map((w) => w.replace(/^-?webkit-/, ''));
+  return /^(relative|sticky)$/.test(v('position')) || (said('')('opacity') && !(Number.isFinite(+o) && +o >= 1))
+    || ['filter', 'backdrop-filter', 'clip-path', 'mask-image', 'mask-border-source', '-webkit-mask-box-image-source', 'view-transition-name'].some(said('none')) || said('auto')('isolation') || said('normal')('mix-blend-mode')
+    || named.some((w) => /^(opacity|filter|backdrop-filter)$/.test(w)) || moved.some((w) => /^(opacity|transform|translate|rotate|scale|filter|backdrop-filter|clip-path)$/.test(w))
+    || (!inline && (['transform', 'translate', 'rotate', 'scale', 'offset-path', 'perspective', '-webkit-box-reflect'].some(said('none')) || said('normal')('offset-position') || said('flat')('transform-style') || said('visible')('backface-visibility') || said('visible')('content-visibility')
+      || /\b(layout|paint|strict|content)\b/.test(v('contain'))
+      || named.some((w) => /^(transform|translate|rotate|scale|offset|offset-path|offset-position|perspective|transform-style|box-reflect|contain|position|clip-path|mask|mask-image|mask-box-image|mask-box-image-source|isolation|mix-blend-mode|view-transition-name)$/.test(w))));
 }
 
 /* A combination of the design's in a drawing's words, as the round trip compares them: each prop the drawing's of the

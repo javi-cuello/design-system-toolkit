@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { launch, newPage, attach, navigate, viewport, call, forceState, findChrome } from '../shared/cdp.mjs';
+import { launch, newPage, attach, navigate, viewport, call, forceState, findChrome, screenshot } from '../shared/cdp.mjs';
 import { paintsOver } from '../shared/paint-order.mjs';
 import { probeSource, measure } from './probe.mjs';
 import { diff, BAD } from './diff.mjs';
@@ -84,6 +84,12 @@ await navigate(tab, `http://127.0.0.1:${server.address().port}/`);
 await tab.evaluate('scrollTo(0, 500); true');
 const read = (layers, opts, scope = '#one') => tab.evaluate(`${probeSource()}(${JSON.stringify({ k: { scope, layers } })}, ${JSON.stringify(opts || {})})`);
 const one = async (selector, props, opts) => (await read({ L: { selector, props } }, opts)).k.L;
+// the colour drawn at each point of the window, [r, g, b, a]
+const coloursAt = async (points) => call(tab, async (png, at) => {
+  const i = new Image(); i.src = `data:image/png;base64,${png}`; await i.decode();
+  const g = new OffscreenCanvas(i.width, i.height).getContext('2d'); g.drawImage(i, 0, 0);
+  return at.map(([x, y]) => [...g.getImageData(x, y, 1, 1).data]);
+}, await screenshot(tab), points);
 
 try {
   // 2026-12-11 (S2 F19): words drawn one block per paragraph (to-markup's data-paragraph) are the text's own: its words a
@@ -246,34 +252,55 @@ try {
     for (const id of ['#viewed', '#grown', '#canvas', '#unviewed', '#kept', '#inner', '#viewed::before', '#box']) got.push(await fills(id));
     ok('in Chrome a picture its box scales is an svg with a viewBox, an image or a canvas; an svg without one, an image kept at its own size, a part of an svg, a pseudo-element and a box of text are not', got.join() === 'yes,yes,yes,no,no,no,no,no', got.join()); }
   // covers parity: reverse-z-index
-  // (Chrome's own order: elementsFromPoint gives what is under a point, the top one first)
+  // (Chrome's own order: the colour drawn, the top box made clear, the next one drawn, until the page's own white)
   { const cases = await call(tab, () => {
       const host = document.body.appendChild(document.createElement('div')); host.id = 'piles';
       const pick = (seed) => () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
-      const looks = ['', '', '', 'position: relative', 'position: absolute', 'position: relative; z-index: 1', 'position: absolute; z-index: 2', 'position: relative; z-index: -1', 'position: relative; z-index: 0', 'opacity: 0.9', 'z-index: 2', 'z-index: -1',
-        'order: 1', 'order: -1', 'position: relative; order: 1', 'position: absolute; order: 1', 'z-index: 1; order: -1', 'opacity: 0.9; order: 1', 'float: left', 'display: flex', 'display: grid', 'display: contents', 'display: inline-block', 'contain: paint', 'clip-path: inset(0)', 'perspective: 9px',
-        'mask-image: linear-gradient(red, red)', 'view-transition-name: x', 'content-visibility: auto', 'transform-style: preserve-3d', 'contain: layout', 'will-change: clip-path', 'position: sticky'];
-      let id = 0;
+      const looks = ['', '', '', 'position: relative', 'position: absolute', 'position: relative; z-index: 1', 'position: absolute; z-index: 2', 'position: relative; z-index: -1', 'position: relative; z-index: 0', 'opacity: 0.9999', 'z-index: 2', 'z-index: -1',
+        'order: 1', 'order: -1', 'position: relative; order: 1', 'position: absolute; order: 1', 'z-index: 1; order: -1', 'opacity: 0.9999; order: 1', 'float: left', 'display: flex', 'display: grid', 'display: contents', 'display: inline-block', 'contain: paint', 'clip-path: inset(0)', 'perspective: 9px',
+        'mask-image: linear-gradient(red, red)', 'view-transition-name: x', 'content-visibility: auto', 'transform-style: preserve-3d', 'contain: layout', 'will-change: clip-path', 'position: sticky',
+        'display: inline', 'display: inline', 'display: inline; padding-right: 20px', 'display: inline; padding-right: 20px; position: relative', 'display: inline; padding-right: 20px; opacity: 0.9999', 'display: inline; will-change: opacity', 'display: inline; padding-right: 20px; will-change: transform'];
       return Array.from({ length: 400 }, (_, seed) => {
         const next = pick(seed * 7919 + 1), all = [], top = host.appendChild(document.createElement('div'));
-        top.style.cssText = 'position: fixed; left: 0; top: 0; width: 60px; height: 60px; isolation: isolate; z-index: 9';
-        const grow = (up, deep) => { for (let i = 0; i < 1 + Math.floor(next() * 3); i++) { const n = up.appendChild(document.createElement('div')); n.id = `pile${id++}`; n.style.cssText = `width: 60px; height: 60px; flex: none; margin-bottom: -60px; ${looks[Math.floor(next() * looks.length)]}`; all.push(n); if (deep < 3 && next() < 0.7) grow(n, deep + 1); } };
+        top.style.cssText = `position: fixed; left: ${(seed % 20) * 20}px; top: ${Math.floor(seed / 20) * 20}px; width: 20px; height: 20px; overflow: hidden; isolation: isolate; z-index: 9; font: 20px/20px monospace; background: white`;
+        const grow = (up, deep) => { for (let i = 0; i < 1 + Math.floor(next() * 3); i++) { const n = up.appendChild(document.createElement('div')); n.id = `pile${seed}-${all.length}`; n.style.cssText = `width: 20px; height: 20px; flex: none; margin-bottom: -20px; background: rgb(${(all.length % 16) * 16}, ${(all.length >> 4) * 16}, 0); ${looks[Math.floor(next() * looks.length)]}`; all.push(n.id); if (deep < 3 && next() < 0.7) grow(n, deep + 1); } };
         grow(top, 0);
-        const hit = document.elementsFromPoint(30, 30).filter((n) => all.includes(n)).map((n) => n.id);
-        const html = top.outerHTML; top.style.display = 'none';
-        return { hit, html };
+        return { all, hit: [], html: top.outerHTML };
       });
     });
-    let asked = 0; const wrong = [];
-    for (const [k, c] of cases.entries()) {
-      await call(tab, ([i, on]) => { document.querySelector('#piles').children[i].style.display = on ? 'block' : 'none'; }, [k, true]);
-      const got = (await read(Object.fromEntries(c.hit.map((h) => [h, { selector: `#${h}`, props: ['-stack'] }])), {}, null)).k;
-      await call(tab, ([i, on]) => { document.querySelector('#piles').children[i].style.display = on ? 'block' : 'none'; }, [k, false]);
-      // (a box is hit by the line it lays inline boxes in as well, which is no paint of its own: those it holds are not asked beside it)
-      const inLine = (x, y) => got[y]['-stack'].length > got[x]['-stack'].length && got[y]['-stack'].slice(got[x]['-stack'].length).some((b) => b.level === 2) && got[x]['-stack'].every((b, i) => b.at.join() === got[y]['-stack'][i].at.join());
-      c.hit.forEach((x, i) => c.hit.slice(i + 1).forEach((y) => { if (inLine(x, y)) return; asked++; if (paintsOver(got[x]['-stack'], got[y]['-stack']) !== true || paintsOver(got[y]['-stack'], got[x]['-stack']) !== false) wrong.push([x, y, c.html]); }));
+    const middles = cases.map((_, k) => [(k % 20) * 20 + 10, Math.floor(k / 20) * 20 + 10]);
+    const got = (await read(Object.fromEntries(cases.flatMap((c) => c.all.map((h) => [h, { selector: `#${h}`, props: ['-stack'] }]))), {}, null)).k;
+    for (let left = true; left;) {
+      const tops = (await coloursAt(middles)).map(([r, g, blue], k) => (blue > 127 ? null : cases[k].all[Math.round(r / 16) + Math.round(g / 16) * 16]));
+      tops.forEach((id, k) => id && cases[k].hit.push(id));
+      left = await call(tab, (ids) => { for (const id of ids) document.getElementById(id).style.background = 'none'; return ids.length > 0; }, tops.filter(Boolean));
     }
-    ok('in Chrome which of two boxes paints on top is read as the browser stacks them, whatever wraps, orders, floats or isolates them', asked > 1000 && wrong.length === 0, `${wrong.length} of ${asked}: ${JSON.stringify(wrong.sort((p, q) => p[2].length - q[2].length).slice(0, 4))}`); }
+    // (one pair the page cannot settle by its two elements alone is said, never answered: a line broken round a block)
+    let asked = 0, broken = 0; const wrong = [], over = (x, y) => paintsOver(got[x]['-stack'], got[y]['-stack']);
+    for (const c of cases) c.hit.forEach((x, i) => c.hit.slice(i + 1).forEach((y) => { asked++; if (/broken round a block/.test(over(x, y).unread) && /broken round a block/.test(over(y, x).unread)) broken++; else if (over(x, y) !== true || over(y, x) !== false) wrong.push([x, y, c.html]); }));
+    await call(tab, () => { document.querySelector('#piles').remove(); return true; });
+    ok('in Chrome which of two boxes paints on top is read as the browser stacks them, whatever wraps, orders, floats or isolates them; a line broken round a block that holds the other is said', asked > 19000 && broken === 2 && wrong.length === 0, `${wrong.length} of ${asked}, ${broken} said: ${JSON.stringify(wrong.sort((p, q) => p[2].length - q[2].length).slice(0, 3))}`); }
+  // (each property the browser knows named in will-change, each value that may stack, and animations that ended: a box that
+  // stacks is drawn over the one after it)
+  { const asks = await call(tab, () => {
+      const names = [...new Set([...getComputedStyle(document.body), 'mask', 'mask-border', 'mask-border-source', 'offset', '-webkit-transform', '-webkit-box-reflect', '-webkit-mask-box-image', '-webkit-mask-box-image-source', 'scroll-position', 'contents'])].filter((p) => !p.startsWith('--')).map((p) => `will-change: ${p}`);
+      const said = ['transform: translate(0)', 'translate: 0px', 'rotate: 0deg', 'scale: 1', 'offset-path: path("M10 10 L20 10")', 'offset-position: 5px 5px', 'perspective: 9px', 'transform-style: preserve-3d', 'backface-visibility: hidden', 'contain: layout', 'contain: paint', 'contain: style', 'contain: size', 'contain: content',
+        'content-visibility: auto', 'content-visibility: hidden', 'container-type: size', 'filter: blur(0)', 'backdrop-filter: blur(0)', 'opacity: 0.9999', 'clip-path: inset(0)', 'mask-image: linear-gradient(red, red)', '-webkit-mask-box-image: linear-gradient(red, red)', '-webkit-box-reflect: below', 'isolation: isolate', 'mix-blend-mode: darken',
+        'view-transition-name: q', 'overflow: hidden', 'columns: 2', 'z-index: 1', 'zoom: 1.0001', 'position: relative', 'position: sticky', 'will-change: top, transform'];
+      const to = ['opacity: 1', 'transform: none', 'translate: none', 'rotate: none', 'scale: none', 'filter: none', 'backdrop-filter: none', 'clip-path: none', 'offset-path: none', 'perspective: none', 'mask-image: none', 'color: red'], ended = to.flatMap((_, i) => ['', 'forwards'].map((fill) => `animation: ended${i} 1ms ${fill}`)), host = document.body.appendChild(document.createElement('div'));
+      host.id = 'stacks'; host.style.cssText = 'position: fixed; inset: 0; z-index: 9; background: white; font: 10px/14px monospace';
+      host.innerHTML = `<style>${to.map((css, i) => `@keyframes ended${i} { to { ${css} } }`).join(' ')}</style>`;
+      const all = [...names, ...said, ...ended].flatMap((css) => [['div', 'width: 14px; height: 14px', 'margin-top: -14px', css], ['span', 'padding-right: 40px', 'margin-left: -40px', css]]);
+      host.insertAdjacentHTML('beforeend', all.map(([tag, size, back, css], i) => `<div style="position: absolute; isolation: isolate; overflow: hidden; width: 14px; height: 14px; left: ${(i % 50) * 16}px; top: ${Math.floor(i / 50) * 16}px"><${tag} id="stack${i}" style='${size}; background: red; ${css}'></${tag}><${tag} id="after${i}" style="${size}; ${back}; background: blue"></${tag}></div>`).join(''));
+      for (const a of host.getAnimations({ subtree: true })) a.finish();
+      return all.map(([tag, , , css]) => `${tag} { ${css} }`);
+    });
+    const at = asks.map((_, i) => [(i % 50) * 16 + 7, Math.floor(i / 50) * 16 + 7]), seen = await coloursAt(at);
+    const got = (await read(Object.fromEntries(asks.flatMap((_, i) => ['stack', 'after'].map((w) => [`${w}${i}`, { selector: `#${w}${i}`, props: ['-stack'] }]))), {}, null)).k;
+    // (a box moved off the point, or drawing nothing there, is neither colour nor the two darkened to black: none is let by)
+    const wrong = asks.filter((_, i) => { const over = paintsOver(got[`stack${i}`]['-stack'], got[`after${i}`]['-stack']); return !/^(255,0,0|0,0,0|0,0,255)$/.test(seen[i].slice(0, 3).join()) || over !== (seen[i][2] === 0); });
+    await call(tab, () => { document.querySelector('#stacks').remove(); return true; });
+    ok('in Chrome what makes a stacking context is read as the browser makes it: each property named in will-change, each value, and an animation that ended and holds, on a block and in a line', asks.length > 800 && wrong.length === 0, `${wrong.length} of ${asks.length}: ${wrong.join(' ')} ${JSON.stringify(asks.map((x, i) => [x, seen[i]]).filter(([x, c]) => c[1] || wrong.includes(x)))}`); }
   // covers parity: reverse-z-index
   { await call(tab, () => { document.body.insertAdjacentHTML('beforeend', '<div id="over"><div style="position: relative; z-index: 2"><i id="wrapped-a"></i></div><b id="beside" style="position: relative; z-index: 1"></b><b id="high" style="position: fixed; z-index: 5"></b><dialog id="modal"><i id="bar" style="position: relative; z-index: 1"></i></dialog><p id="pop" popover="manual"><i id="tip"></i></p><dialog id="open-only"><i id="plain"></i></dialog></div>');
       document.querySelector('#modal').showModal(); document.querySelector('#pop').showPopover(); document.querySelector('#open-only').show(); });
@@ -281,6 +308,12 @@ try {
     const seen = await call(tab, () => { document.querySelector('#over').remove(); return true; });
     ok('in Chrome what a wrapper of a higher z-index holds is over a lower one beside it, and what a modal dialog or a popover holds is over any z-index outside; between the two, or in a dialog not modal, it is not taken for so',
       seen && over('wrapped-a', 'beside') === true && over('bar', 'high') === true && over('high', 'bar') === false && over('tip', 'high') === true && !!over('tip', 'bar').unread && over('plain', 'high') === false, JSON.stringify(got)); }
+  // covers parity: reverse-z-index
+  { await call(tab, () => { document.body.insertAdjacentHTML('beforeend', '<style>#host::after { content: ""; position: absolute; inset: 0 }</style><div id="host"><i id="light" slot="last" style="position: absolute; inset: 0"></i><i id="undrawn"></i></div><div id="read" style="display: ruby"></div>');
+      document.querySelector('#host').attachShadow({ mode: 'open' }).innerHTML = '<p></p><p></p><p></p><slot name="last"></slot>'; });
+    const got = (await read(Object.fromEntries([['after', '#host::after'], ['light', '#light'], ['undrawn', '#undrawn'], ['ruby', '#read']].map(([k, selector]) => [k, { selector, props: ['-stack'] }])), {}, null)).k, over = (a, b) => paintsOver(got[a]['-stack'], got[b]['-stack']);
+    await call(tab, () => { document.querySelector('#host').remove(); document.querySelector('#read').remove(); return true; });
+    ok('in Chrome a ::after is over all its element\'s shadow tree holds; a child no slot draws, or a box of a display not known, is said', over('after', 'light') === true && over('light', 'after') === false && !!over('undrawn', 'light').unread && !!over('ruby', 'light').unread, JSON.stringify(got)); }
   const still = await measure(tab, { k: { scope: '#one', layers: { L: { selector: '#box', props: ['width'] } } } });
   ok('two readings of a still page agree', still.moved.length === 0 && still.read.k.L.width === '124px');
   const moving = await measure(tab, { k: { scope: null, layers: { W: { selector: '#wobble', props: ['width'] } } } });

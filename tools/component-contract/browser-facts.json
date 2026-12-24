@@ -56,7 +56,7 @@
       "id": "flex-order-sorts-layout-and-paint",
       "fact": "A flex or grid container lays its items out sorted by ascending order, ties in source order, an item with none at 0, and paints them in that order-modified document order: a static, a relatively positioned, a z-index and an opacity item alike, with all each holds, moves over or under a sibling of its paint level by its order. An absolutely positioned child counts as order 0 whatever its own (CSS Flexbox 1 §5.4 and §4.3).",
       "status": "checked",
-      "source": "tools/parity/test-probe.mjs \"in Chrome which of two boxes paints on top is read as the browser stacks them, whatever wraps, orders, floats or isolates them\" (in Chrome, against elementsFromPoint over 400 made pages); CSS Flexbox 1 §5.4 (https://www.w3.org/TR/css-flexbox-1/#order-property) and §4.3 (https://www.w3.org/TR/css-flexbox-1/#painting); CSS Grid 1 §4.1 (https://www.w3.org/TR/css-grid-1/#order-property)",
+      "source": "tools/parity/test-probe.mjs \"in Chrome which of two boxes paints on top is read as the browser stacks them, whatever wraps, orders, floats or isolates them\" (in Chrome, against the colours drawn over 400 made pages); CSS Flexbox 1 §5.4 (https://www.w3.org/TR/css-flexbox-1/#order-property) and §4.3 (https://www.w3.org/TR/css-flexbox-1/#painting); CSS Grid 1 §6.3 (https://www.w3.org/TR/css-grid-1/#order-property)",
       "on": "2026-12-24"
     },
     {
@@ -113,6 +113,13 @@
       "fact": "`:focus-visible` forced through CDP (CSS.forcePseudoState) applies the author rules but focuses nothing, so a text field paints no caret; a field focused for real does.",
       "status": "checked",
       "source": "tools/component-contract/test-ships.mjs \"a control that shows nothing at keyboard focus is found, whatever would have drawn its ring\" (in Chrome 159)",
+      "on": "2026-12-24"
+    },
+    {
+      "id": "what-makes-a-stacking-context",
+      "fact": "Chrome 159 makes a stacking context for a value other than the initial one of opacity, filter, backdrop-filter, clip-path, mask-image, -webkit-mask-box-image-source, isolation, mix-blend-mode and view-transition-name on any box, and of transform, translate, rotate, scale, perspective, transform-style, backface-visibility, offset-path, offset-position, content-visibility and -webkit-box-reflect, and for layout or paint containment, on any but a plain inline box. Named in will-change, each of these does so but backface-visibility and content-visibility, and so do position, contain, mask and offset; on a plain inline box only opacity, filter and backdrop-filter do. An animation current or in effect, one ended that fills forwards included, does so where it moves opacity, transform, translate, rotate, scale, filter, backdrop-filter or clip-path, on a plain inline box too, whatever value it ends at.",
+      "status": "checked",
+      "source": "tools/parity/test-probe.mjs \"in Chrome what makes a stacking context is read as the browser makes it: each property named in will-change, each value, and an animation that ended and holds, on a block and in a line\" (in Chrome, every property a computed style lists, by the colour drawn); https://www.w3.org/TR/css-will-change-1/#will-change; https://www.w3.org/TR/web-animations-1/#side-effects-section",
       "on": "2026-12-24"
     },
     {

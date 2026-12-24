@@ -515,7 +515,7 @@ export function walkPage({
           let shared = 0; while (ranked.length > 1 && alike(shared)) shared++;
           if (first === false) ranked.forEach((e, i) => { const z = (x) => ((((x.stack || {}).chain || []).slice(shared).find((b) => b.context)) || {}).z ?? 0; if (z(e) && ranked.some((x, j) => (z(e) - z(x)) * (i - j) < 0)) (e.unsaid || (e.unsaid = [])).push(`\`z-index: ${z(e)}\`: it stacks out of its place in the order, which is read as laid out`); });
           // (two whose paint order the page does not tell: an order the browser keeps to itself, never taken from the markup's)
-          ranked.forEach((e, i) => ranked.slice(i + 1).forEach((x, j) => { const a = chains[i], b = chains[i + 1 + j], told = a.length && b.length && (e.stack.out || x.stack.out) && paint.over(a, b); if (told && told.unread) (x.unsaid || (x.unsaid = [])).push(`which of ${e.id} and this part paints on top: ${told.unread}`); }));
+          ranked.forEach((e, i) => ranked.slice(i + 1).forEach((x, j) => { const told = e.stack && x.stack && (e.stack.out || x.stack.out) && paint.over(e.stack.chain, x.stack.chain); if (told && told.unread) (x.unsaid || (x.unsaid = [])).push(`which of ${e.id} and this part paints on top: ${told.unread}`); }));
           // (nor one on the only child its box holds, which stacks among what lies outside the box, or nothing)
           if (ranked.length === 1 && Number.isFinite((ranked[0].stack || {}).z)) (ranked[0].unsaid || (ranked[0].unsaid = [])).push(`\`z-index: ${ranked[0].stack.z}\`: it is the only part its box holds, so no order says it`);
           ranked.forEach((e, i) => { if (!e.keepOrder) e.order = i; delete e.keepOrder; delete e.cssOrder; delete e.stack; delete e.rect; delete e.rects; });
