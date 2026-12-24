@@ -62,12 +62,12 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `fs-events.mjs` | macOS file-watch events that say nothing new |
 | `worktree.mjs` | worktrees, and commits main lacks |
 | `land.mjs` | `bin/land`, the one way work reaches main |
-| `owned-run.mjs` | a script that ends with its caller, and what runs under it too |
+| `owed.mjs` | what lands had no time to judge |
 | `land-bench.mjs` | what land.mjs's two suites share |
 | `train.mjs` | `bin/train`, reviewed branches handed to bin/land |
 | `phases.mjs` | phase targets |
 | `phase-checkout.mjs` | `bin/status --checkout`: what a stage left behind |
-| `status.mjs` | `bin/status`: a staged plan's status tables and stage exits. Table 0 ranks stages, blockers and unblocks; table 3, count moves. Its `--progress` draws progress rows. `--due` lists reports a session owes. `--machines` lists stray `wip/*` branches |
+| `status.mjs` | `bin/status`: a staged plan's status tables and stage exits. Table 0 ranks stages, blockers and unblocks; table 3, count moves. Its `--progress` draws progress rows. `--due` lists reports a session owes |
 | `work-metrics.mjs` | whether the work method (toolkit-standard §D 28) helps, per land and branch |
 | `land-gap.mjs` | `GAP`: how far apart one land's commits on main may sit |
 | `cdp.mjs` | the Chrome DevTools client |
