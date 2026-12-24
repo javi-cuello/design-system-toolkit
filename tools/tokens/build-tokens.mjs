@@ -32,6 +32,10 @@
  *     (`breakpoints`, the base the one mapped to null) is written from that breakpoint's width; every mode is
  *     `[data-<axis>="<mode>"]`. Where the document says nothing, a Light/Dark axis takes the colour scheme and a
  *     Mobile/Tablet/Desktop one Mobile, then sm and md, by those names alone: a guess, said as one;
+ *   - each block of a colour scheme's axis, the base, the preference's and every attribute's, says its own
+ *     `color-scheme`, so scroll bars and native controls follow the theme however it was chosen (code-standard rule
+ *     16; `light dark` on :root alone would follow the system past a theme chosen against it). Which mode is light and
+ *     which dark is only what the project states (tokens.modes `colorScheme`): unstated, none is written and it is a gap;
  *   - every mode, the base too, is also an attribute (`modeSelector`), so a layer
  *     set to a mode in Figma (a component's small variant at its Mobile type) is
  *     that mode in code wherever it sits: its block re-declares the axis's tokens
@@ -74,6 +78,15 @@ export function switchesOf(axis, modes = {}, assisted = {}) {
   if (guess) console.warn(`tokens: ${axis.members.join(', ')}: guessed by its modes' names to switch by ${guess.colorScheme ? 'the colour scheme' : 'breakpoint (mobile first, then sm, md)'}; say how in the context document's audit-settings tokens.modes`);
   return guess || {};
 }
+/* The `color-scheme` of an axis's mode (code-standard rule 16), from the project's own `colorScheme` alone, never a mode's
+   name; null where it states none. `gapsIn`: the modes it is not stated for, of an axis that moves colours. An entry with no
+   `colorScheme` has answered: its modes are no colour scheme. */
+const schemeOf = (axis, modes) => {
+  const own = MODES.switchEntries(axis, modes), said = Object.assign({}, ...own.map((o) => o.colorScheme));
+  const of = (mode) => ['light', 'dark'].filter((k) => said[k] !== undefined && MODES.slug(said[k]) === mode).join(' ') || null;
+  return { of, gapsIn: own.length && !own.some((o) => o.colorScheme) ? [] : axis.modes.filter((m) => !of(m)) };
+};
+const withScheme = (body, scheme) => (body && scheme ? body.replace(/\}$/, `  color-scheme: ${scheme};\n}`) : body);
 const CORNER = { 45: 'to top right', 135: 'to bottom right', 225: 'to bottom left', 315: 'to top left' };
 /** The CSS angle a Figma gradient angle becomes. Diagonals are corner
  *  keywords: Figma's angle lives in the node's unit square and stretches with
@@ -427,6 +440,11 @@ async function build(SD, collections, { kept, dropped }, { tokens, out, write, b
     based.set(axis, mode);
     return mode;
   };
+  const schemes = new Map(axes.map((a) => [a, schemeOf(a, modes)]));
+  for (const a of axes) for (const s of a.members) {
+    const at = schemes.get(a).gapsIn;
+    if (at.length && at.some((m) => [...tokensOf(read(collections.get(s).modes.get(m)))].some(([, t]) => t.$type === 'color'))) unstated.gaps.push({ at: s, kind: 'color-scheme', why: `light or dark is not stated for ${at.join(', ')}, so no color-scheme is written there: scroll bars and native controls may not follow; say it in the context document's audit-settings tokens.modes` });
+  }
   const baseFiles = [...single, ...axes.flatMap((a) => a.members.map((s) => collections.get(s).modes.get(baseMode(a))))];
 
   // Breakpoints, read straight from the files: they are Sass, not properties. A token is one by its name and its
@@ -489,7 +507,7 @@ async function build(SD, collections, { kept, dropped }, { tokens, out, write, b
   const asFile = (p) => p.replace(new RegExp(`(^|\\.)${ROOT_SD}(?=\\.|$)`, 'g'), '$1$$root');
   const singleSlugs = new Set([...collections].filter(([, c]) => c.modes.size === 1).map(([k]) => k));
   const withAliases = (axis, hit) => (t) => notBreakpoint(t) && (axis.members.includes(t.path[0]) || (singleSlugs.has(t.path[0]) && (hit.has(asFile(t.path.join('.'))) || refsIn(t.original && (t.original.$value ?? t.original.value)).some((r) => hit.has(asFile(r))))));
-  const parts = [`/* ${banner} */`, '', await block(baseFiles, 'base.css', ':root', notBreakpoint)];
+  const parts = [`/* ${banner} */`, '', withScheme(await block(baseFiles, 'base.css', ':root', notBreakpoint), axes.map((a) => schemes.get(a).of(baseMode(a))).find(Boolean))];
 
   // the page's own switches first (the system's dark preference, a breakpoint), then every mode as its attribute,
   // last, so an element set to one wins over what it would inherit (an attribute on :root over a media query's :root)
@@ -500,7 +518,7 @@ async function build(SD, collections, { kept, dropped }, { tokens, out, write, b
       const own = axis.members.map((s) => collections.get(s).modes.get(mode));
       const sources = [...baseFiles.filter((f) => !axis.members.some((s) => collections.get(s).modes.get(base) === f)), ...own];
       const m = mode.toLowerCase();
-      const body = await block(sources, `${m}.css`, `[${attr}="${m}"]`, withAliases(axis, hit));
+      const body = withScheme(await block(sources, `${m}.css`, `[${attr}="${m}"]`, withAliases(axis, hit)), schemes.get(axis).of(mode));
       if (!body) continue;
       // (a theme on screen only: a page printed in the dark tier prints near-white text on white paper)
       scoped.push(colorScheme ? ['', '@media screen {', indent(body), '}'] : ['', body]);

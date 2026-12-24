@@ -155,9 +155,8 @@
   },
   {
    "date": "2026-12-24",
-   "reason": "parity's schema names it, and no page in Chrome can show a difference in it: the adapter only ever says it cannot tell grid-auto-rows' size, and Chrome has no hanging-punctuation (tools/parity/test-probe-properties.mjs, UNSHOWN)",
+   "reason": "parity's schema reads it, and no stage gives it a case: Chrome, the one browser parity runs in, has no such property, so every reading is empty and a run says it was not read; the day Chrome has it, tools/parity/test-probe-properties.mjs is red and asks for its row",
    "cells": [
-    "probe:grid-auto-rows",
     "probe:hanging-punctuation"
    ]
   },
@@ -728,14 +727,6 @@
    "cells": [
     "kb:design-a11y.zoom-reflow-and-text-spacing.2",
     "kb:design-a11y.zoom-reflow-and-text-spacing.4"
-   ]
-  },
-  {
-   "date": "2026-12-24",
-   "reason": "today's output breaks it, stage S3: tools/tokens/build-tokens.mjs writes a dark tier and no color-scheme, and neither does the base layer (to-code.mjs BASE); css-lint's colorSchemeMissing reads it, and no test asks it of the built tokens",
-   "cells": [
-    "kb:code-a11y.reduced-motion-and-colour-scheme-in-code.3",
-    "kb:code-a11y.reduced-motion-and-colour-scheme-in-code.7"
    ]
   },
   {

@@ -36,6 +36,8 @@ const ROWS = {
   'grid-template-columns': ['40px 1fr', 'tracks', null, [{ type: 'FIXED', value: 40 }, { type: 'FLEX', value: 1 }], 'display: grid; width: 200px'],
   'grid-template-rows': ['40px 1fr', 'tracks', null, [{ type: 'FIXED', value: 40 }, { type: 'FLEX', value: 1 }], 'display: grid; height: 200px'],
   'grid-auto-flow': ['column', 'text', null, 'row', 'display: grid', 'initial'],
+  // (its kind is the adapter's, which states no size for it today: Figma gives none, and a run says so, test-adapt-facts.mjs)
+  'grid-auto-rows': ['40px', 'text', null, '40px', 'display: grid'],
   'grid-row-start': ['2', 'gridLine', null, { start: 2, span: 1 }],
   'grid-column-start': ['2', 'gridLine', null, { start: 2, span: 1 }],
   'grid-row-end': ['span 2', 'gridLine', 'grid-row-start', { start: 2, span: 2 }, 'grid-row-start: 2'],
@@ -77,7 +79,6 @@ const ROWS = {
 };
 /* What the schema reads and no page here can show, and why: these stay waived. */
 const UNSHOWN = {
-  'grid-auto-rows': 'the adapter only ever says it cannot tell its size (adapt.mjs, gridAutoTracks), so no value of it is judged',
   'hanging-punctuation': 'Chrome has no such property, so its reading is empty whatever the page says',
 };
 
@@ -117,12 +118,15 @@ try {
     return right ? [] : [`${r.p}: ${JSON.stringify({ a, b })}`];
   });
   const bad = wrong(at);
-  // covers probe: stroke-linecap stroke-linejoin stroke-miterlimit font-variation-settings font-feature-settings font-style margin-top margin-left align-content aspect-ratio text-shadow grid-template-columns grid-template-rows grid-auto-flow grid-row-start grid-column-start grid-row-end grid-column-end justify-self align-self text-decoration-style text-underline-offset text-decoration-thickness text-decoration-color text-decoration-skip-ink text-indent text-box-trim text-box-edge position clip-path mask-image mask-mode transform scale zoom z-index left top isolation perspective right bottom margin-right margin-bottom translate background-size background-repeat background-position object-fit overflow-x overflow-y text-wrap-style
+  // covers probe: stroke-linecap stroke-linejoin stroke-miterlimit font-variation-settings font-feature-settings font-style margin-top margin-left align-content aspect-ratio text-shadow grid-template-columns grid-template-rows grid-auto-flow grid-auto-rows grid-row-start grid-column-start grid-row-end grid-column-end justify-self align-self text-decoration-style text-underline-offset text-decoration-thickness text-decoration-color text-decoration-skip-ink text-indent text-box-trim text-box-edge position clip-path mask-image mask-mode transform scale zoom z-index left top isolation perspective right bottom margin-right margin-bottom translate background-size background-repeat background-position object-fit overflow-x overflow-y text-wrap-style
   ok('each property, set on one of two like elements, is read and the other is found and named', rows.length > 0 && !bad.length, bad.join('\n'));
   // red without the reading: the property taken out of what the probe answers, each row's two elements are told apart no more
   const blind = diff(docs, Object.fromEntries([['last', read.v.last], ...rows.flatMap((r) => ['with', 'without'].map((k) => { const without = ({ [r.p]: _, ...rest }) => rest, rec = read.v[`${r.p} ${k}`]; return [`${r.p} ${k}`, { ...without(rec), ...(rec['-asked'] && { '-asked': without(rec['-asked']) }) }]; }))])).filter((x) => x.kind !== 'pageOnly');
   const same = (r) => { const [x, y] = ['with', 'without'].map((k) => blind.find((b) => b.layer === `${r.p} ${k}`)); return x.kind === y.kind; };
   ok('…and by that property alone: with its reading taken away, neither element is told from the other', rows.every(same), rows.filter((r) => !same(r)).map((r) => r.p).join(' '));
+  // what is named as not shown is asked of the browser too: the day it has the property, its row is written above
+  const known = Object.keys(UNSHOWN), has = await tab.evaluate(`${JSON.stringify(known)}.filter((p) => p in document.documentElement.style)`);
+  ok('what no page here can show is no property of this Chrome', !has.length, `write a row for ${has.join(' ')}, and take it out of coverage.json`);
   // each row planned by itself, the fixed record read only where its own kind asks for it: what a kind reads never hangs on
   // another layer's kind having asked (an img's object-fit was read only beside a layer that is placed)
   const alone = { true: {}, false: {} };

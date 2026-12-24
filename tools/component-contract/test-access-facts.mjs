@@ -6,6 +6,9 @@
    shots.mjs (the pixels). Each case is a row: what is drawn, how it is read, and the output spoilt, where the same
    reading must find a fault. A fact today's output breaks has no row: it stays waived, and says so. */
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { siteFiles, drawnAll } from './site.mjs';
 import { BASE, HOUSE } from './to-code.mjs';
@@ -15,6 +18,7 @@ import { serveSite } from './served.mjs';
 import { a11yRead, judge } from '../parity/ax.mjs';
 import { png } from '../parity/shots.mjs';
 import { modifiedClicks } from '../css-lint/lint.mjs';
+import { buildTokens } from '../tokens/build-tokens.mjs';
 import { findChrome, launch, newPage, attach, navigate, media, viewport, screenshot, waitFor } from '../shared/cdp.mjs';
 
 const { recordSettings } = createRequire(import.meta.url)('../snapshot/projects.cjs');
@@ -47,6 +51,18 @@ const library = contractLibrary(Object.entries(CONTRACTS).map(([folder, c]) => [
 const drawn = drawnAll(library, { settingsOf: () => SETTINGS, dir: null });
 const COLOURS = { '--c-ink': '#595959', '--c-ground': '#fff', '--c-focus': '#000', '--c-chosen': '#bbb' };
 const tokens = (more = {}) => `:root { ${Object.entries({ ...COLOURS, ...more }).map(([k, v]) => `${k}: ${v};`).join(' ')} --t-md-font-family: sans-serif; --t-md-font-size: 14px; }`;
+/* The same colours as the token build writes them, in two modes the project says are its light and its dark, by names that
+   say neither; null where Style Dictionary is not installed (tools/tokens, `pnpm install`), a skip. */
+const sd = (() => { try { return createRequire(new URL('../tokens/package.json', import.meta.url)).resolve('style-dictionary'); } catch { return null; } })();
+const builtTokens = async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'access-facts-'));
+  try {
+    fs.mkdirSync(path.join(dir, 'tier'));
+    for (const [mode, ground, ink] of [['chalk', '#ffffff', '#000000'], ['slate', '#000000', '#ffffff']]) fs.writeFileSync(path.join(dir, 'tier', `${mode}.json`), JSON.stringify({ tier: { c: { ground: { $type: 'color', $value: ground }, ink: { $type: 'color', $value: ink } } } }));
+    const made = await buildTokens((await import(pathToFileURL(sd).href)).default, { tokens: dir, out: '', write: false, modes: { Tier: { colorScheme: { light: 'Chalk', dark: 'Slate' } } } });
+    return `${made.get('_tokens.scss')}\n:root { --t-md-font-family: sans-serif; --t-md-font-size: 14px; }`;
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+};
 const files = (tokensCss) => siteFiles(library, { tokensCss, settingsOf: () => SETTINGS, drawn });
 
 const browser = await launch({});
@@ -163,6 +179,28 @@ try {
   await show(['surface', { faded: true }]); const faded = await rows();
   // covers kb: design-a11y.colour-independence-and-contrast.8
   ok('text in a box drawn at half opacity is measured as it lands, though its tokens pass', whole.length === 0 && faded.join() === 'axe:color-contrast', JSON.stringify({ whole, faded }));
+  if (sd) {
+    const tokensCss = await builtTokens();
+    // (`Canvas` is the ground the browser gives its own parts, https://drafts.csswg.org/css-color-4/#css-system-colors, picked by color-scheme)
+    const native = async () => {
+      const out = [];
+      for (const system of ['light', 'dark']) for (const [where, mode] of [['page', null], ['page', 'chalk'], ['page', 'slate'], ['part', 'chalk'], ['part', 'slate']]) {
+        await media(tab, { 'forced-colors': 'none', 'prefers-color-scheme': system }); await show(['surface']);
+        const [ours, theirs] = await tab.evaluate(`(() => {
+          const page = document.documentElement, stage = document.getElementById('stage'), at = ${where === 'page'} ? page : stage;
+          for (const e of [page, stage]) e.removeAttribute('data-tier'); if (${JSON.stringify(mode)}) at.setAttribute('data-tier', ${JSON.stringify(mode)});
+          stage.insertAdjacentHTML('beforeend', '<i id="own" style="background: Canvas"></i>');
+          return [document.querySelector('ds-surface'), document.getElementById('own')].map((e) => getComputedStyle(e).backgroundColor.match(/[\\d.]+/g).slice(0, 3).reduce((a, x) => a + Number(x), 0) < 384);
+        })()`);
+        if (ours !== theirs) out.push(`${system} system, ${where} ${mode || 'unchosen'}: ${theirs ? 'dark' : 'light'} controls on a ${ours ? 'dark' : 'light'} ground`);
+      }
+      return out;
+    };
+    await open({ tokensCss }); const follows = await native(), spoilt = [];
+    for (const to of ['', 'color-scheme: light dark;']) { await open({ tokensCss: tokensCss.replaceAll(/(?<![-\w])color-scheme: (?:light|dark);/g, to) }); spoilt.push(await native()); }
+    // covers kb: code-a11y.reduced-motion-and-colour-scheme-in-code.3 code-a11y.reduced-motion-and-colour-scheme-in-code.7
+    ok('the browser\'s own parts take the theme\'s ground, chosen by the system, on the page or on a part, from the built tokens', follows.length === 0 && spoilt.every((x) => x.length > 0), JSON.stringify({ follows, spoilt }));
+  } else console.log('skip: style-dictionary is not installed in tools/tokens (`pnpm install` there): the built tokens\' color-scheme is not read');
   const dimmed = async () => { await show(['action', { disabled: true }]); const o = await tab.evaluate(`['ds-action > button', 'ds-action [data-part="label"]'].map((s) => Number(getComputedStyle(document.querySelector(s)).opacity))`); return [...await rows({ disabled: true }), ...(o.join() === '0.3,1' ? [] : [`dimmed ${o.join(' and ')}`])]; };
   r = await holds(dimmed, [js('action', 'disabled: disabled', '"data-disabled": String(disabled)'), css('--ds-dim: 1;', 'opacity: 0.3;')]);
   // covers kb: design-a11y.colour-independence-and-contrast.9
@@ -179,4 +217,4 @@ try {
   broken('text runs out of a box of a stated height', await tab.evaluate(`(() => { const b = document.querySelector('ds-fixed'); return b.scrollHeight > b.clientHeight; })()`));
 } finally { for (const s of sites) await s.close(); await browser.close(); }
 console.log(`test-access-facts: ${n - bad} of ${n} passed`);
-process.exit(bad ? 1 : 0);
+process.exit(bad ? 1 : sd ? 0 : 77);

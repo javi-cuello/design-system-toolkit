@@ -11,6 +11,8 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { buildTokens, shadowCss, modeSelector, breakpointName, breakpointOf } from './build-tokens.mjs';
+import { rulesOf } from './sheet.cjs';
+import { colorSchemeMissing } from '../css-lint/lint.mjs';
 
 // A registered project repo with Style Dictionary installed lends it, read from the projects the toolkit knows
 // (as test-check.mjs does): this read ~/Projects, a folder only one machine has, and skipped silently elsewhere.
@@ -128,9 +130,41 @@ test('with no resolver, the build says so, naming the collection and the base it
 // (toolkit-standard §D 15: what a name or an order gave is marked beside the files, never in one)
 test('what no resolver and no context document states is marked as assisted, and nothing is where both state it', { skip }, async () => {
   const run = async (dir, modes) => (await warned(() => buildTokens(SD, { tokens: dir, out: '', write: false, modes })))[0].unstated;
-  assert.deepEqual(await run(folder(THEMED)), { gaps: [], assisted: { 'colour-scheme-by-name': ['palette'], 'base-mode': ['palette'] } });
+  const bare = await run(folder(THEMED));
+  assert.deepEqual(bare.gaps.map((g) => [g.at, g.kind]), [['palette', 'color-scheme']]);
+  assert.deepEqual(bare, { gaps: bare.gaps, assisted: { 'colour-scheme-by-name': ['palette'], 'base-mode': ['palette'] } });
   const stated = resolver(folder(THEMED), 'palette', ['light', 'dark'], 'light', true);
   assert.deepEqual(await run(stated, { palette: { colorScheme: { light: 'light', dark: 'dark' } } }), { gaps: [], assisted: {} });
+});
+
+// (code-standard rule 16) each block's own color-scheme, by its selector: { selector: scheme | null }, the at-rule before it
+const schemesIn = (css) => Object.fromEntries(rulesOf(css).filter((b) => b.decls.length).map((b) => [[...b.within, b.prelude].join(' '), (/(?:^|[;\s])color-scheme:\s*([^;]+);/.exec(b.own) || [])[1] || null]));
+const SAID = { Semantic: { colorScheme: { light: 'White', dark: 'Gray 100' } } };
+const TIERS = (...names) => ({ semantic: Object.fromEntries(names.map((n, i) => [n, { ink: colour(`#${String(i).repeat(6)}`) }])) });
+const builtWith = (dir, modes) => warned(() => buildTokens(SD, { tokens: dir, out: '', write: false, modes })).then(([f]) => [schemesIn(f.get('_tokens.scss')), f.unstated.gaps.filter((g) => g.kind === 'color-scheme'), f.get('_tokens.scss')]);
+test('each block of a stated colour scheme says its own color-scheme: the base, the preference and each attribute', { skip }, async () => {
+  const [at, gaps, css] = await builtWith(resolver(folder(TIERS('gray-100', 'white')), 'semantic', ['white', 'gray-100'], 'white', true), SAID);
+  assert.deepEqual(at, { ':root': 'light', '@media screen and (prefers-color-scheme: dark) :root:not([data-semantic="white"])': 'dark', '@media screen [data-semantic="gray-100"]': 'dark', '@media screen [data-semantic="white"]': 'light' });
+  assert.deepEqual(gaps, []);
+  assert.equal(colorSchemeMissing(css), false);
+});
+test('…and a library drawn dark first says dark on its base and light where light is asked', { skip }, async () => {
+  const [at] = await builtWith(resolver(folder(TIERS('gray-100', 'white')), 'semantic', ['gray-100', 'white'], 'gray-100', true), SAID);
+  assert.deepEqual(at, { ':root': 'dark', '@media screen and (prefers-color-scheme: light) :root:not([data-semantic="gray-100"])': 'light', '@media screen [data-semantic="gray-100"]': 'dark', '@media screen [data-semantic="white"]': 'light' });
+});
+test('a mode no one says is light or dark has no color-scheme, whatever its name, and is a gap naming it', { skip }, async () => {
+  const none = (at) => Object.values(at).every((x) => x === null);
+  const [named, a] = await builtWith(folder(TIERS('dark', 'light')), {});
+  assert.ok(none(named), JSON.stringify(named)); assert.deepEqual(a.map((g) => g.at), ['semantic']); assert.match(a[0].why, /dark, light/);
+  const [other, b] = await builtWith(folder(TIERS('gray-100', 'white')), {});
+  assert.ok(none(other), JSON.stringify(other)); assert.match(b[0].why, /gray-100, white/);
+  // of three, the one left out alone
+  const [three, c] = await builtWith(folder(TIERS('gray-10', 'gray-100', 'white')), SAID);
+  assert.equal(three['@media screen [data-semantic="gray-10"]'], null); assert.equal(three['@media screen [data-semantic="gray-100"]'], 'dark');
+  assert.equal(c.length, 1); assert.match(c[0].why, /not stated for gray-10,/);
+  // an axis the project says is no colour scheme, and one that moves no colour, owe none
+  assert.deepEqual((await builtWith(folder(TIERS('gray-100', 'white')), { Semantic: {} }))[1], []);
+  assert.deepEqual((await builtWith(folder({ type: LIBRARY.type, primitive: LIBRARY.primitive }), {}))[1], []);
 });
 
 test('lengths are rem except the ones that must not scale; colours are untouched', { skip }, async () => {
