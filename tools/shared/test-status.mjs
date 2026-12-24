@@ -158,8 +158,10 @@ const refusedExit = (name, re, stage = 'S0', not = null) => { const r = run('--e
 // (the person, 2026-12-23: a phase closed on fewer criteria than it named)
 { const kept = path.join(kit, 'tools/component-contract/phases.json');
   const exitOf = (record) => { fs.mkdirSync(path.dirname(kept), { recursive: true }); fs.writeFileSync(kept, JSON.stringify(record)); const r = run('--exit', 'S0', '--sweep', 'none found'); fs.rmSync(kept); return r; };
-  const blind = exitOf({ S0: { criteria: [{ id: 'bytes', read: null, step: 'built first' }] } }), none = exitOf({ S9: { criteria: [] } });
-  ok('an exit is refused while a criterion of its record has no command, or it has no record; nothing logged', blind.status === 2 && /bytes: no command reads it/.test(blind.stderr) && none.status === 2 && /no record of its criteria/.test(none.stderr) && !fs.existsSync(exits), blind.stderr + none.stderr); }
+  const blind = exitOf({ S0: { criteria: [{ id: 'bytes', read: null, step: 'built first' }] } }), none = exitOf({ S1: { criteria: [] } }), other = exitOf({ S9: { criteria: [] } });
+  ok('an exit is refused while a criterion of its record has no command, or it has no record; nothing logged', blind.status === 2 && /bytes: no command reads it/.test(blind.stderr) && none.status === 2 && /no record of its criteria/.test(none.stderr) && !fs.existsSync(exits), blind.stderr + none.stderr);
+  // (cc7db4ed: one plan's record of its stages refused every other plan's exit)
+  ok('a plan with no stage in the record is not refused for having none', !/no record of its criteria/.test(other.stderr), other.stderr); }
 { const r = refusedExit('no review: refused, nothing logged, and the block to write said once, whole', new RegExp(`holds no review of S0's work[^]*### Principles review of S0 at ${landed}[0-9a-f]* \\(\\d{4}-\\d\\d-\\d\\d\\)\\nA: …\\nB: …\\n$`));
   ok('…once', r.stderr.split('### Principles review').length === 2 && r.stderr.split('<letter>: met').length === 2, r.stderr);
   ok('each principle\'s number at the stage\'s start and now, one with none said so', /A · Derived: A1 0 → 0\n {2}B · Same: no number/.test(r.stdout), r.stdout); }

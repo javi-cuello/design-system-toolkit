@@ -573,7 +573,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const tree = process.env.TOOLKIT_STATUS_WAIVERS_ROOT || TOOLKIT;
     // a phase does not close while one of its own criteria has no command that reads it (phases.mjs; the person, 2026-12-23)
     const kept = path.join(tree, 'tools/component-contract/phases.json'), phases = fs.existsSync(kept) ? JSON.parse(fs.readFileSync(kept, 'utf8')) : null;
-    const uncounted = !phases ? [] : phases[stage] ? unread(phases[stage]) : [`${stage}: no record of its criteria`];
+    // (asked of a plan that keeps records, one of its stages holding one: no other's stages are named there)
+    const uncounted = phases?.[stage] ? unread(phases[stage]) : phases && stageOrder(text, file).stages.some((s) => phases[s.id]) ? [`${stage}: no record of its criteria`] : [];
     if (uncounted.length) { console.error(`status: ${stage}'s exit is refused, nothing logged: its record (tools/component-contract/phases.json)\n${uncounted.map((l) => `  ${l}`).join('\n')}`); process.exit(2); }
     // (one already exited, by its logged 0, was asked then)
     if (!stageOrder(text, file).stages.find((s) => s.id === stage)?.done) {
