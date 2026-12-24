@@ -5320,6 +5320,25 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
       await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><div data-contract-id="box" style="width: 120px; height: 48px; display: flex"><x-b data-contract-id="two" style="display: contents"><i style="width: 10px; height: 8px; margin-left: 20px"></i><i style="width: 10px; height: 8px"></i></x-b><x-b data-contract-id="host" style="display: contents"><i data-contract-id="host/part" style="width: 16px; height: 16px"></i></x-b></div>' });
       const two = await insetsAt();
       ok('a contents host with two children is measured by their union; one whose one child is a part, by that child', JSON.stringify(two.two) === '{"x":20,"y":0,"end":80,"bottom":40}' && JSON.stringify(two.host) === '{"x":40,"y":0,"end":64,"bottom":32}', JSON.stringify(two));
+      // 2026-12-24: a box of auto-width texts centred in a parent: its room is the parent's width less the texts' whole px,
+      // as Figma stores each (figma-fact:auto-width-text-rounds-up), and what is no rounding still moves it
+      const roomOf = async (inner, { box = 'display: flex', words = '' } = {}) => {
+        await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>p { margin: 0; font: 12px Helvetica, Arial, sans-serif; ${words} }</style><div data-contract-id="card" style="position: relative; width: 360px; height: 80px"><div data-contract-id="box" style="position: absolute; left: 50%; translate: -50% 0; ${box}">${inner}</div></div>` });
+        const raw = await call(tab, () => [...document.querySelectorAll('p')].map((n) => n.getBoundingClientRect().width)), html = () => call(tab, () => document.body.innerHTML);
+        const was = await html(), at = await insetsAt();
+        return { raw, room: +(at.box.x + at.box.end).toFixed(2), kept: was === await html() };
+      };
+      const up = (r) => r.raw.reduce((t, w) => t + Math.ceil(w), 0), one = '<p data-contract-id="t">slot</p>';
+      const single = await roomOf(one), five = await roomOf('<p>slot</p><p>Label</p><p>Typography</p><p>il</p><p>Headline</p>'), column = await roomOf('<p>slot</p><p>Typography</p>', { box: 'display: flex; flex-direction: column' });
+      ok('the room beside auto-width texts is read with each as wide as Figma stores it, its advance rounded up: one, a row, a column\'s widest; the page is left as it was',
+        single.raw[0] % 1 !== 0 && single.room === 360 - up(single) && five.room === 360 - up(five) && column.room === 360 - Math.ceil(Math.max(...column.raw)) && single.kept && five.kept, JSON.stringify([single, five, column]));
+      const gap = await roomOf('<p>slot</p><p>Label</p><p>Typography</p><p>il</p><p>Headline</p>', { box: 'display: flex; gap: 1px' }), less = await roomOf('<p>slo</p>'), spaced = await roomOf(one, { words: 'letter-spacing: 0.5px;' });
+      ok('…a gap 4 px off in a row of five and a missing letter still move the room; a last letter\'s spacing, which Figma leaves out, does not',
+        gap.room === five.room - 4 && less.room > single.room && spaced.room === 360 - Math.ceil(spaced.raw[0] - 0.5), JSON.stringify([gap, less, spaced]));
+      const wrapped = await roomOf('<p>Typography Headline</p>', { box: 'width: 70.5px' }), given = await roomOf('<p style="width: 40.4px">slot</p>'), cut = await roomOf('<p style="max-width: 20.4px; overflow: hidden; white-space: nowrap">Typography</p>');
+      ok('…and a text that wraps, one given a width and one cut short keep the width they have', wrapped.room === 289.5 && Math.abs(given.room - 319.6) < 0.05 && Math.abs(cut.room - 339.6) < 0.05, JSON.stringify([wrapped, given, cut]));
+      const whole = await roomOf('<p>———</p>');
+      ok('…and one already a whole px wide gains none', whole.raw[0] === 36 && whole.room === 324, JSON.stringify(whole));
     } finally { await browser.close(); }
   }
 }

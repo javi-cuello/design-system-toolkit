@@ -203,13 +203,32 @@ export function insetsIn(doc, unturnSrc, turnSrc, laidSrc) {
   const { restore } = new Function(`return ${unturnSrc}`)()(doc.documentElement), turnOf = new Function(`return ${turnSrc}`)(), [laid, laidRect] = new Function(`return ${laidSrc}`)();
   // (where each is laid out, its parent too: laidOutRect; one with no box laid out says no inset, left out)
   const rectOf = (n) => laidRect(n, getComputedStyle, laid);
+  // (each text as wide as its words is laid out at the whole px Figma stores it at, its advance rounded up, a last letter's
+  // spacing left out (figma-fact:auto-width-text-rounds-up), and the browser's own layout then says where every box beside
+  // or around it sits: no room is worked out here, and a gap, a missing letter or another size still moves it. A text is one
+  // where its box is as wide as max-content on its own; one wrapped, cut, filling or given a width is wider or narrower and
+  // keeps it, as does an inline one, which takes no width)
+  const texts = [...doc.querySelectorAll('[data-contract-id], [data-contract-id] *')].filter((n) => !n.children.length && n.textContent.trim()), styled = texts.map((n) => n.getAttribute('style'));
+  // (set before it is removed: Chrome leaves style="" where a style written by script alone is removed)
+  const back = (n, i) => { n.setAttribute('style', styled[i] ?? ''); if (styled[i] === null) n.removeAttribute('style'); };
+  const put = (n, o) => { for (const [k, v] of Object.entries(o)) n.style.setProperty(k, v, 'important'); };
+  const widths = () => texts.map((n) => parseFloat(getComputedStyle(n).width));
   try {
+    const own = widths();
+    for (const n of texts) put(n, { transition: 'none', flex: 'none', 'min-width': '0', 'max-width': 'none', width: 'max-content' });
+    const most = widths();
+    texts.forEach(back);
+    texts.forEach((n, i) => {
+      if (!(own[i] > 0) || Math.abs(own[i] - most[i]) > 0.02) return;
+      const s = getComputedStyle(n), side = s.boxSizing === 'border-box' ? ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth'].reduce((t, k) => t + (parseFloat(s[k]) || 0), 0) : 0;
+      put(n, { transition: 'none', width: `${Math.ceil(+(own[i] - side - (parseFloat(s.letterSpacing) || 0)).toFixed(4)) + side}px` });
+    });
     return Object.fromEntries([...doc.querySelectorAll('[data-contract-id]')].flatMap((n) => {
       // (a part turned in a wrapper that is a box: the wrapper's, the box its parent lays out or places, to-code turnedParts)
       const tn = turnOf(n, getComputedStyle), r = rectOf(tn.flow), p = rectOf(tn.frame), q = (v) => +v.toFixed(2);
       return r && p ? [[n.getAttribute('data-contract-id'), { x: q(r.left - p.left), y: q(r.top - p.top), end: q(p.right - r.right), bottom: q(p.bottom - r.bottom) }]] : [];
     }));
-  } finally { restore(); }
+  } finally { texts.forEach(back); restore(); }
 }
 
 /* Whether an absolutely placed box's written size leaves it to shrink to fit (css2 §10.3.7): none written, auto or a
