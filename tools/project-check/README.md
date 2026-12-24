@@ -40,7 +40,7 @@ It redirects the one design system it found; in a repo with several, the others 
 | `validate.mjs` | what the code target cannot draw as designed, off the stored snapshot |
 | `init.mjs` | connects a code repo, as below |
 | `pin.mjs` | pins the toolkit commit a project's gates run at (`toolkitPin`), a tip bin/land tagged `green/` |
-| `upgrade-notices.mjs` | `[--dry-run]`: files a `bin/report` upgrade notice to each project the newest `green/` tag turns red. It nags a pin over four weeks behind and prunes unneeded pinned copies. Never a gate; runs daily before the review (`tools/service`) |
+| `upgrade-notices.mjs` | `[--dry-run]`: files a `bin/report` upgrade notice to each project the newest `green/` tag turns red. It names the sheets that would change and the new settings. It nags a pin over four weeks behind and prunes unneeded pinned copies. Never a gate; runs daily before the review (`tools/service`) |
 | `stand-in-toolkit.mjs` | the tests' stand-in toolkit |
 | `test-*.mjs` | the tests, each over a throwaway repo |
 

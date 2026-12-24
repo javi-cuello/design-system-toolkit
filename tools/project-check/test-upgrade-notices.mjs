@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Tests for upgrade-notices.mjs (PS4): a stand-in toolkit whose green tags turn a stand-in project's copies red, then
    green again; each project copy judged at the newest tag, a red one filed one upgrade notice (bin/report's store), a
-   second run filing none, a pin past PIN_WEEKS nagged once, nothing filed again once confirmed, a project red at its own
+   second run filing none, a red one naming the sheets and new settings, a pin past PIN_WEEKS nagged once, nothing filed again once confirmed, a project red at its own
    pin's tag left alone, a gate that cannot run not judged, two runs at once filing once, an unresolvable pin not nagged,
    the pinned copies pruned (an archived project's pin kept), a project judged at its pin building only its own copy
    there, a pin said caught up and later behind said again, and no project file written.
@@ -25,7 +25,7 @@ try {
   const tk = st.tk, put = st.put, commit = st.commit, green = st.green;
   // the project's gate: red where the toolkit's VERSION says so; it logs the copy it read, the commit it ran at and the
   // copy's own `state` file, so the test sees which copy was judged at which tag
-  put('tools/project-check/check.mjs', `import fs from 'node:fs';\nimport path from 'node:path';\nimport { handOff } from './pin.mjs';\nconst repo = path.resolve(process.argv[process.argv.indexOf('--repo') + 1]);\nawait handOff(repo, 'tools/project-check/check.mjs');\nconst v = fs.readFileSync(new URL('../../VERSION', import.meta.url), 'utf8').trim();\nlet s = ''; try { s = fs.readFileSync(path.join(repo, 'state'), 'utf8').trim(); } catch { /* no state file: s stays empty */ }\nfs.appendFileSync(process.env.LOG, JSON.stringify({ repo, root: process.env.TOOLKIT_PROJECTS_ROOT, v, s, copy: process.env.TOOLKIT_JUDGED_COPY }) + '\\n');\nif (v.endsWith('broken')) { console.error('the gate could not run'); process.exit(2); }\nif (v.endsWith('red')) { console.log('RED a gate the toolkit changed'); process.exit(1); }\nconsole.log('ok');\n`);
+  put('tools/project-check/check.mjs', `import fs from 'node:fs';\nimport path from 'node:path';\nimport { handOff } from './pin.mjs';\nconst repo = path.resolve(process.argv[process.argv.indexOf('--repo') + 1]);\nawait handOff(repo, 'tools/project-check/check.mjs');\nconst v = fs.readFileSync(new URL('../../VERSION', import.meta.url), 'utf8').trim();\nlet s = ''; try { s = fs.readFileSync(path.join(repo, 'state'), 'utf8').trim(); } catch { /* no state file: s stays empty */ }\nfs.appendFileSync(process.env.LOG, JSON.stringify({ repo, root: process.env.TOOLKIT_PROJECTS_ROOT, v, s, copy: process.env.TOOLKIT_JUDGED_COPY }) + '\\n');\nif (v.endsWith('broken')) { console.error('the gate could not run'); process.exit(2); }\nif (v.endsWith('red')) { console.log('RED a gate the toolkit changed'); console.log('  to-code: ' + fs.readFileSync(new URL('../../SHEETS', import.meta.url), 'utf8').trim()); process.exit(1); }\nconsole.log('ok');\n`);
   // projects.cjs: homes and stores, of the projects root or, --judged, of the reference copies' root (STANDIN_JUDGED);
   // required, its context document's name and a project's phase, as its project block states it
   put('tools/snapshot/projects.cjs', `const fs = require('fs'), path = require('path');\nconst CONTEXT = 'design-system-context.md';\nconst project = (doc) => { try { const m = fs.readFileSync(doc, 'utf8').match(/"phase": "(\\w+)"/); return { phase: m ? m[1] : 'design' }; } catch { return { error: 'cannot read ' + doc }; } };\nconst archivedHome = (home) => project(path.join(home, CONTEXT)).phase === 'archived';\nmodule.exports = { CONTEXT, project, archivedHome };\nif (require.main === module) { const root = process.argv[3] === '--judged' ? process.env.STANDIN_JUDGED : process.env.TOOLKIT_PROJECTS_ROOT;\nfor (const p of fs.readdirSync(root).sort()) { const home = path.join(root, p, 'figma-design-system'); if (!fs.existsSync(home)) continue; console.log(p + '\\t' + (process.argv[2] === 'stores' ? path.join(home, 'snapshot', 'components') : home)); } }\n`);
@@ -33,6 +33,9 @@ try {
   put('tools/shared/trial.cjs', `const fs = require('fs'), os = require('os'), path = require('path');\nif (process.argv[2] === 'freeze') { const root = path.join(fs.mkdtempSync(path.join(process.env.TMPROOT, 'frozen-' + process.env.TOOLKIT_FREEZE_OWNER + '-')), 'copies'); fs.cpSync(process.env.STANDIN_JUDGED, root, { recursive: true }); fs.appendFileSync(process.env.LOG, JSON.stringify({ froze: process.argv[3] }) + '\\n'); console.log(root); }\nif (process.argv[2] === 'release') for (const f of fs.readdirSync(process.env.TMPROOT)) if (f.startsWith('frozen-' + process.argv[3] + '-')) fs.rmSync(path.join(process.env.TMPROOT, f), { recursive: true, force: true });\n`); // not-shared: a stand-in script's text, run only in the temp toolkit's copy
   // check-specs.cjs --rederive-at <base> <store>…: a copy's contracts re-derived at the commit it is judged at
   put('tools/snapshot/check-specs.cjs', `const fs = require('fs');\nif (process.argv[2] === '--rederive-at') { fs.appendFileSync(process.env.LOG, JSON.stringify({ rederived: process.argv[3], stores: process.argv.slice(4) }) + '\\n'); console.log(JSON.stringify({ written: [] })); }\n`);
+  // the sheets a red gate says it would write otherwise, in to-code.mjs --check's words, and the settings a project may state
+  const settings = (...names) => put('standards/audit-settings.json', JSON.stringify({ 'audit-keys': { components: Object.fromEntries(names.map((n) => [n, 'what it sets'])) } }));
+  put('SHEETS', ''); settings('rootHeight');
   put('VERSION', 'A green\n');
   const A = commit('A: green');
 
@@ -99,6 +102,8 @@ try {
   ok('…beta\'s copy is its project-green tag\'s, never its later commit, a hand-named tag nor a tag off origin\'s main on it, re-derived at the tag it is judged at', judgedLog().some((j) => j.repo && j.repo.endsWith('/beta') && j.s === 'tagged') && !judgedLog().some((j) => j.s === 'live') && judgedLog().some((j) => j.rederived === A), judgedLog());
 
   put('VERSION', 'B red\n');
+  put('SHEETS', ['a', 'b', 'c', 'd', 'e', 'f'].map((n) => `${n}.css differs from what the contract generates`).join('; ') + ' (code-standard rule 23)\n');
+  settings('rootHeight', 'rootWidth');
   const B = commit('B: a change that turns the projects red');
   green(B, 'green/20261201T000001Z');
   const dry = run('--dry-run');
@@ -113,6 +118,9 @@ try {
   const betaRed = betaN.filter((e) => /upgrade notice/.test(notes(e.id).join(' ')));
   ok('a tag that turns a copy red files exactly one upgrade notice to that project', second.status === 0 && alphaN.length === 1 && betaRed.length === 1 && /red at green\/20261201T000001Z/.test(notes(betaRed[0].id)[0]), { out: second.stdout, err: second.stderr, ev: events() });
   ok('…beta\'s copy judged at the tag (its pin set to the tag in the copy) and at its own pin, green there', judgedLog().some((j) => j.repo && j.repo.endsWith('/beta') && j.v === 'B red') && /green at its pin/.test(notes(betaRed[0].id)[0]), { log: judgedLog(), notes: notes(betaRed[0].id) });
+  const sheets = (since) => new RegExp(`: 6 generated sheets would change \\(a\\.css, b\\.css, c\\.css, d\\.css, e\\.css and 1 more\\), and the settings new since ${since} that may keep them: components\\.rootWidth$`);
+  ok('a notice names the sheets the tag would change and the settings new since the pin, or since the commit judged of a project with none',
+    sheets(`its pin ${A.slice(0, 10)}`).test(notes(betaRed[0].id)[0]) && sheets('\\d{4}-\\d\\d-\\d\\d, when the commit judged was made').test(notes(alphaN[0].id)[0]), [notes(betaRed[0].id), notes(alphaN[0].id)]);
   ok('…routed to the project as a ruling for it in its open event, one append: its session start lists it, and closing it is the project\'s confirm', events().filter((e) => e.id === betaRed[0].id).length === 1 && opened('beta').every((e) => e.triage && e.triage.class === 'ruling'), events());
   const nags = () => opened('beta').filter((e) => /pin nag/.test(notes(e.id).join(' ')));
   ok('an archived project is said and never judged, its red tag filing it no notice and its old pin no nag', opened('omega').length === 0 && /omega: archived \(its context document's phase\): not judged, its pin not nagged/.test(second.stdout) && !judgedLog().some((j) => j.repo && j.repo.endsWith('/omega')), { out: second.stdout, ev: opened('omega') });
@@ -127,6 +135,7 @@ try {
   green(C, 'green/20261202T000000Z');
   const fourth = run();
   ok('a later tag still red adds to the open notice, never a new one', fourth.status === 0 && opened('beta').length === 2 && opened('alpha').length === 1 && /still red at green\/20261202T000000Z/.test(notes(betaRed[0].id).pop()), { out: fourth.stdout, notes: notes(betaRed[0].id) });
+  ok('…the sheets it named already not said again', !/generated sheet/.test(notes(betaRed[0].id).pop().split('; ').pop()), notes(betaRed[0].id));
   ok('…and the nag, its pin unmoved, is not said again', nags().length === 1 && notes(nags()[0].id).length === 1, events());
 
   put('VERSION', 'D green\n');
@@ -144,7 +153,7 @@ try {
   ok('once the project confirms, a run at the same tag files nothing: no nag again for a pin already nagged', sixth.status === 0 && events().length === confirmed, { out: sixth.stdout, ev: events().slice(confirmed) });
 
   // E red: delta is pinned at E itself (its project-green tag says so) and red there: its own red, nothing filed
-  put('VERSION', 'E red\n');
+  put('VERSION', 'E red\n'); put('SHEETS', '');
   const E = commit('E: red again');
   green(E, 'green/20261204T000000Z');
   const delta = project('projects', 'delta', { pin: E });
@@ -155,6 +164,7 @@ try {
   ok('a project pinned at the newest tag and red there is its own red: said, nothing filed', seventh.status === 0 && opened('delta').length === 0 && /delta: red at green\/20261204T000000Z, the toolkit it pins: the project's own red, no notice/.test(seventh.stdout), { out: seventh.stdout, err: seventh.stderr });
   const eNotices = opened('beta').filter((e) => notes(e.id).some((n) => n.includes('green/20261204T000000Z')));
   ok('…beta, its last notice confirmed, gets a new one for E', eNotices.length === 1, events());
+  ok('…naming no sheet where none would change', !/generated sheet/.test(notes(eNotices[0].id).join()), notes(eNotices[0].id));
   confirmAll('beta'); confirmAll('alpha');
   const atE = events().length, eighth = run();
   ok('a notice the project confirmed is never filed again for the same tag', eighth.status === 0 && events().length === atE, { out: eighth.stdout, ev: events().slice(atE) });
