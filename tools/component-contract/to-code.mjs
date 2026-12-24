@@ -4478,7 +4478,7 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   const hugsOnHost = new Set(through(n, c) ? ['inline-size', 'block-size'].filter((q) => { const vs = rules.map((r) => (r.parts.root || new Map()).get(q)).filter(Boolean); return vs.length && vs.every((d) => d.v === 'fit-content'); }) : []);
   const unusable = (k) => !IDENT.test(k), atDefault = (k, v) => v === ((c.props || {})[k] || {}).default;
   const shaped = shapedParts(c, rules);
-  for (const r0 of [...rules, ...checkedFrames(c)]) {
+  for (const r0 of [...statesInOrder(rules, c, settings), ...checkedFrames(c)]) {
     if (Object.entries(r0.when).some(([k, v]) => unusable(k) && !atDefault(k, v)) || (r0.except || []).some(([k, v]) => unusable(k) && atDefault(k, v))) continue;
     const r = Object.entries(r0.when).some(([k]) => unusable(k)) || (r0.except || []).some(([k]) => unusable(k))
       ? { ...r0, when: Object.fromEntries(Object.entries(r0.when).filter(([k]) => !unusable(k))), ...(r0.except ? { except: r0.except.filter(([k]) => !unusable(k)) } : {}) } : r0;
@@ -4487,6 +4487,7 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
     // (and not while a state it is kept from holds: a part only that state draws, which the browser matches with this one)
     const rootCond = Object.entries(r.when).map(([k, v]) => `:where(${condition(c, n, k, v, settings, mains, library)})`).join('')
       + (r.except || []).map(([k, v]) => `:where(:not(${condition(c, n, k, v, settings, mains, library)}))`).join('');
+    const ruleAt = lines.length;
     // what this rule sets inside a placed component, through that component's hooks on the instance (code-standard rules 5, 38),
     // one block per instance, after the rule's own
     const edges = new Map();
@@ -4582,6 +4583,7 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
     // holds an element: as one selector weight, the later would roll the empty size back, revert-layer undoing every
     // declaration of this layer, https://drafts.csswg.org/css-cascade-5/#revert-layer)
     if (r === baseRule) for (const [id, q] of unsaid) lines.push(`  ${partSel(id)}${emptied.has(`${id}\0${q}`) ? (id === 'root' && wrappedOf(c) ? `:has(> :not(${nativeOf(c)}))` : ':has(*)') : ''} {`, `    ${q}: ${hooked(id, q, CORNERS.includes(q) && reads.get(id).has('border-radius') ? hooked(id, 'border-radius', 'revert-layer') : 'revert-layer')};`, '  }');
+    hoverOnly(lines, ruleAt, r, c, settings);
   }
   // the inline axis's sign by direction, where a part is centred across (rules.mjs CENTRE_SHIFT) or an edge of one side is
   // drawn as an inset shadow (css.mjs alongInline): in the sheet itself, as a
@@ -4590,6 +4592,42 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   if (lines.some((l) => l.includes(`var(${INLINE_SIGN}`)) || centresAcross(c)) lines.splice(signAt, 0, `  ${INLINE_SIGNS}`);
   lines.push('}', '');
   return { css: lines.join('\n'), gaps };
+}
+
+/* The rules in the order a sheet writes them: where two pointer states the browser holds at once set one property, the
+   later in projects.cjs STACKED is drawn, whichever the design lists first. No drawing of the design moves by it: it holds
+   one state at a time, so a rule passes only rules of its other states, and no rule that may hold beside it and sets a
+   property of the same family (its first word), on any part, as two parts can be one element. One held back by such a rule
+   stays where it was, and is `held` (test-to-code-states.mjs asks). */
+export function statesInOrder(rules, c, t = HOUSE, held = []) {
+  const PS = pseudoClasses(t), key = Object.keys(c.props || {}).find((k) => c.props[k].role === 'interaction');
+  const rank = (r) => (r.except ? -1 : PROJECTS.STACKED.findIndex((x) => x.includes(PS[r.when[key]])));
+  const sets = (r) => new Set(Object.values(r.parts).flatMap((d) => [...d.keys()].map((p) => (/^(inset|left|right|top|bottom)/.test(p) ? 'inset' : /gap$/.test(p) ? 'gap' : p.split('-')[0]))));
+  const meets = (a, b) => Object.entries(a.parts).some(([id, d]) => b.parts[id] && [...d.keys()].some((p) => b.parts[id].has(p)));
+  const out = [...rules];
+  for (let i = out.length - 1; i >= 0; i--) {
+    const r = out[i], mine = rank(r); if (mine < 1) continue;
+    const under = (x) => { const its = rank(x); return its >= 0 && its < mine && meets(r, x); };
+    const last = out.findLastIndex((x, j) => j > i && under(x)); if (last < 0) continue;
+    const own = sets(r), stops = out.slice(i + 1, last + 1).some((x) => (rank(x) < 0 || x.when[key] === r.when[key]) && [...sets(x)].some((p) => own.has(p)));
+    if (stops) held.push(r); else { out.splice(i, 1); out.splice(last, 0, r); }
+  }
+  return out;
+}
+
+/* The lines a rule wrote (from `at` on), held to where the pointer hovers (knowledge/code/css-architecture.md, Interaction
+   states): a tap leaves the box matching :hover until the next one, on a device that has no hover to leave. A rule that
+   asks for the hover stands inside `@media (hover: hover)`; one that asks for its absence (the rest look's) is written
+   again where nothing hovers, :hover there never true, or a tapped box would match neither and lose its rest look; one that
+   may ask for either (`except`) takes both. Right after it, so the rules' order is the one selfCheck replays. */
+const HOVERS = '@media (hover: hover)', NO_HOVER = '@media not (hover: hover)';
+function hoverOnly(lines, at, r, c, t) {
+  const own = lines.slice(at);
+  if (!own.some((l) => l.includes(':hover'))) return;
+  const PS = pseudoClasses(t), asks = Object.entries(r.when).some(([k, v]) => ((c.props || {})[k] || {}).role === 'interaction' && PS[v] === ':hover');
+  const block = (query, ls) => [`  ${query} {`, ...ls.map((l) => `  ${l}`), '  }'], still = block(NO_HOVER, own.map((l) => l.replaceAll(':hover', ':not(*)')));
+  if (asks || (r.except || []).length) lines.splice(at, own.length, ...block(HOVERS, own));
+  if (!asks) lines.push(...still);
 }
 
 /* The settings a sheet for a project's markup is written, and its code read, under. A ring code cannot paint as its box's

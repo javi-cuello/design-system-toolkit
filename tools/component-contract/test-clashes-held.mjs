@@ -69,4 +69,14 @@ const say = (x) => JSON.stringify(x, null, 1);
   ok('…and one cut at more is clamped at the maximum the design records, in the box the clamp needs',
     more.every((d, i) => d['-webkit-line-clamp'] === String(i + 2) && d.display === '-webkit-box' && d['-webkit-box-orient'] === 'vertical' && d.overflow === 'hidden'), say(more)); }
 
+// dr-stroke-align: a stroke outside its box or across its edge is an outline (code-standard rule 63), and a focus ring never takes its place
+// covers to-code: stroke-outside stroke-center state-focus
+{ const state = { type: 'enum', values: ['rest', 'focus'], default: 'rest', role: 'interaction', pointer: ['focus'], figma: 'State' };
+  const ring = { kind: 'graphic', parent: 'root', position: 'absolute', absolute: { x: -4, y: -4, end: -4, bottom: -4 }, constraints: { horizontal: 'stretch', vertical: 'stretch' }, border: { color: 'C/focus', width: 2 } };
+  const lost = ['outside', 'center'].flatMap((align) => [{}, { background: 'C/fill', radius: 4 }].flatMap((face) => {
+    const rules = sheetRules(sheet(made({}, { props: { state }, anatomy: { root: { ...ROOT, ...face, border: { color: 'C/line', width: 2, align } } }, variants: [{ when: { state: 'focus' }, add: { ring } }] })));
+    const own = rules.filter((r) => r.d.outline && !/::after$/.test(r.sel)), drawn = rules.filter((r) => /:focus-visible/.test(r.sel) && /::after$/.test(r.sel) && /--c-focus/.test(r.d.outline || ''));
+    return own.length === 1 && own[0].sel === '.ds-it' && own[0].d.outline === '2px solid var(--c-line)' && drawn.length === 1 ? [] : [say([align, face, own, drawn])]; }));
+  ok('a stroke outside a box or across its edge stays while the box is focused, the ring a box of its own beside it', !lost.length, lost.join('\n')); }
+
 passed();

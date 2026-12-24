@@ -911,7 +911,7 @@ ok('Selected is the attribute or a checked control in the box; a box naming no c
   ok('an outer box laid out at a drawn width keeps that width, never 100% of its room', holds(fixed, 'inline-size', '3rem') && !holds(fixed, 'inline-size', '100%'), fixed); }
 // (2026-12-11, S2 NG-b, no-guess row 21: a state drawn by its fill alone took, in forced colours, an outline 2px wide and
 // -2px out, values no one stated; its style and the system's colour, width and offset left at CSS's initial values)
-{ const forced = sheetRules(css).filter((r) => r.at === '@media (forced-colors: active)'), frames = forced.filter((r) => 'border-image' in r.d), hover = forced.filter((r) => !frames.includes(r));
+{ const forced = sheetRules(css).filter((r) => r.at.endsWith('@media (forced-colors: active)')), frames = forced.filter((r) => 'border-image' in r.d), hover = forced.filter((r) => !frames.includes(r));
   ok('in forced colours a pointer state drawn by its fill alone takes an outline of the system colour, its width and offset no one\'s, and the checked state a frame and no outline',
     hover.length > 0 && hover.every((r) => r.d.outline === 'solid Highlight' && !('outline-offset' in r.d)) && frames.length > 0 && frames.every((r) => !('outline' in r.d)), JSON.stringify(forced)); }
 // (2026-12-11, S2 NG-b, no-guess row 91: a stroke whose weight nothing records was drawn 1px wide, on a box and a vector)
@@ -2241,8 +2241,9 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const css = toCss(c, 'tile', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
   ok('a part a pointer state also puts in is hidden by the sheet where the contract draws none, shown at that state',
     has(css, /\.ds-tile:where\(:is\(\[data-kind="plain"\], :not\(\[data-kind\]\)\)\):where\([^{]*:not\(:hover\)[^{]*\) > \.ds-tile__border$/, { 'display': 'none' })
-    // (hidden by a rule naming its whole combination alone, so no rule shows it again: nothing to undo a display with)
-    && sheetRules(css).filter((r) => 'display' in r.d).length === 2 && selfCheck(c, rulesOf(c).rules).length === 0);
+    // (hidden by a rule naming its whole combination alone, so no rule shows it again: nothing to undo a display with; said
+    // once more where nothing hovers, to-code hoverOnly)
+    && sheetRules(css).filter((r) => 'display' in r.d && r.at !== '@media not (hover: hover)').length === 2 && sheetRules(css).filter((r) => r.at && 'display' in r.d).every((r) => r.d.display === 'none') && selfCheck(c, rulesOf(c).rules).length === 0);
   // (a placed component is hidden the same way, and never shown again by a display of this sheet's: its own sheet's holds,
   // whatever its props make it; a library's dropdown's read-only tag, whose content read as filling under display: unset)
   const tag = { contract: 1, component: 'Tag', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } } }, variants: [] };

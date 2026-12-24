@@ -20,13 +20,14 @@
   "figma": "Nothing: a variant has no notion of input device",
   "platform": "@media (hover: hover)",
   "clash": "Whether the primary input can hover is a media feature; Figma cannot record it",
-  "rule": "Wrap hover rules in @media (hover: hover) only where the library setting says so; nothing is read back to Figma",
-  "decidedBy": "library setting",
+  "rule": "A rule that asks for :hover stands in @media (hover: hover), as knowledge/code/css-architecture.md (Interaction states) requires: a tap may leave :hover matching. A rule that asks for no hover is written again under `not (hover: hover)` with :hover never true, so a tapped box keeps its rest look. Nothing is read back to Figma",
+  "decidedBy": "platform",
   "source": "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@media/hover",
   "opened": true,
   "basis": "page",
-  "status": "missing",
-  "stage": "S3"
+  "status": "held",
+  "where": "component-contract/to-code.mjs hoverOnly",
+  "test": "component-contract/test-to-code-states.mjs"
  },
  {
   "id": "state-focus",
@@ -79,15 +80,15 @@
   "figma": "One value per axis, so one is drawn at a time",
   "platform": "The user action pseudo-classes are not mutually exclusive",
   "clash": "CSS needs an order; Figma draws none for hover plus focus plus active",
-  "rule": "The one that gives way is written to not match while the other holds: focus to focus-visible, hover to active (tools/snapshot/projects.cjs YIELDS), save on a kind the design draws no winner for, which keeps the other's look. Focus with hover or with a press is not decided (`undecided`): the rules' order draws one. A combination is never invented as a variant",
-  "decidedBy": "library setting",
-  "source": "https://drafts.csswg.org/selectors-4/#useraction-pseudos",
+  "rule": "The one that gives way is written to not match while the other holds: focus to focus-visible, hover to active (tools/snapshot/projects.cjs YIELDS), save on a kind the design draws no winner for, which keeps the other's look. Focus gives way to neither and neither to it: each keeps what it alone sets, and what two set is drawn hover, then focus, then press over it (STACKED), the order Carbon's and Material's button sheets write. A rule that may hold beside a state and sets the same keeps its place, and there the rules' order still draws one. A combination is never invented as a variant",
+  "decidedBy": "platform",
+  "source": "https://www.w3.org/TR/CSS2/selector.html",
   "opened": true,
-  "basis": "page",
+  "basis": "page (5.11: conflicting rules are settled by the normal cascading order); the order is read in the two systems' sheets",
   "status": "differs",
-  "undecided": [[":active", ":focus"], [":active", ":focus-visible"], [":focus", ":hover"], [":focus-visible", ":hover"]],
-  "where": "component-contract/to-code.mjs:1253",
-  "stage": "S3"
+  "where": "component-contract/to-code.mjs statesInOrder; snapshot/projects.cjs YIELDS, STACKED",
+  "stage": "S3",
+  "test": "component-contract/test-to-code-states.mjs"
  },
  {
   "id": "state-disabled",
@@ -989,10 +990,9 @@
   "source": "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@media/prefers-reduced-motion",
   "opened": true,
   "basis": "page",
-  "status": "differs",
-  "where": "css.mjs:719; static-gates.mjs:77",
-  "test": "test-static-gates.mjs:63",
-  "stage": "S3"
+  "status": "held",
+  "where": "component-contract/to-code.mjs BASE; component-contract/static-gates.mjs unreducedMotion",
+  "test": "component-contract/test-access-facts.mjs (in Chrome); component-contract/test-static-gates.mjs"
  },
  {
   "id": "ua-modes",
@@ -1015,15 +1015,14 @@
   "figma": "Stroke INSIDE, CENTER or OUTSIDE",
   "platform": "border sits inside the border box; outline outside and takes no space",
   "clash": "No centred border in CSS",
-  "rule": "INSIDE = border with border-box; OUTSIDE = spread shadow; CENTER = a pseudo-element or two shadows of half the width. Never outline: that property belongs to focus and forced colours.",
+  "rule": "INSIDE = border in the layout, an inset ring off it; OUTSIDE = an outline, or a spread shadow beside an effect style; CENTER = an outline pulled in by half its width, or two shadows where the width is not whole (code-standard rule 63). A focus ring on a box so stroked is a box of its own, so neither takes the other's place",
   "decidedBy": "platform",
   "source": "https://developers.figma.com/docs/plugins/api/properties/nodes-strokealign/",
   "opened": true,
-  "basis": "page; the CSS mapping is inference",
-  "status": "differs",
-  "where": "css.mjs:130-144; css.mjs:614",
-  "test": "test-to-code.mjs:429",
-  "stage": "S3"
+  "basis": "page; the CSS mapping is code-standard rule 63's",
+  "status": "held",
+  "where": "component-contract/css.mjs strokeChannel; component-contract/to-code.mjs ringBox",
+  "test": "component-contract/test-clashes-held.mjs; component-contract/test-to-code.mjs"
  },
  {
   "id": "dr-stroke-layout",
@@ -1098,7 +1097,7 @@
   "opened": true,
   "basis": "page; equivalence of AUTO is not verified",
   "status": "differs",
-  "where": "css.mjs:67",
+  "where": "component-contract/rules.mjs typeFromFigma: a text with no style has its share turned to px in the contract itself, so the sheet cannot write it; a text style's is a ratio already (tokens/from-snapshot.mjs)",
   "test": "test-to-code-facts.mjs:281",
   "stage": "S3"
  },

@@ -1364,6 +1364,12 @@ const NARROWER = { ':focus-visible': ':focus' };
  * Every narrower one over its wider, and a press over the hover it is made under: no part of it, so no fold reads this. */
 // (CSS 2 §5.11.3, https://www.w3.org/TR/CSS2/selector.html: an element may match several at once)
 const YIELDS = { ...NARROWER, ':active': ':hover' };
+/* And which is drawn where neither gives way: focus is a look of its own beside hover's and a press's (knowledge/ui/design/visual.md,
+ * Visual states of controls: a ring, seen on every surface, separate from hover), so each keeps what it alone sets, and what
+ * two of them set is the later one's here. CSS names no winner (CSS 2 §5.11, https://www.w3.org/TR/CSS2/selector.html: "the
+ * normal cascading order determines the outcome"); the order is the one Carbon's button mixin and Material's button sheet
+ * both write, hover, focus, active (@carbon/styles scss/components/button/_mixins.scss; @material/web button/internal/_shared.scss). */
+const STACKED = [[':hover'], [':focus', ':focus-visible'], [':active']];
 function booleanRuled(c, key) {
   const m = /^(.+)=(True|False)$/.exec(key), at = m && Object.entries((c && c.props) || {}).find(([, p]) => p && p.type === 'boolean' && p.figma === m[1]);
   return at ? [at[0], m[2] === 'True'] : null;
@@ -1788,7 +1794,7 @@ function judgedHomes() {
   return [...seen.values()];
 }
 
-module.exports = { jsonBlock, realOf, readOr, NARROWER, YIELDS, walkedAt, releaseIn, says, componentSettings, heldStates, stateValuesRefused, sourceIn, currentColorTokenOf, undrawnPointerStates, undrawnPointerSaid, archived, judgedHomes, homeIn, a11yLevelOf, DECISIONS, decisionsOf, decisionsText, rulingsDocOf, CONTEXT, root, defaultRoot, MAIN, mainOf, PUBLIC_MARK, rootsFile, registeredRoots, publicRoot, privateRoots, dtcgOf, prefixedOf, saidOnce, fileSettings, recordSettings, contractSettings, forComponent, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, storeMains, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, coded, archivedHome, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, rolesOfFile, auditOf, layout, locate, names, namesOf, project, projects, route, routing, say, under, belowZeroOf, tokenRangeOf, ruledStates, tokenAlphaOf, stateAxisIn, stateKey, stateAxesRefused, isObject };
+module.exports = { jsonBlock, realOf, readOr, NARROWER, YIELDS, walkedAt, releaseIn, says, componentSettings, heldStates, stateValuesRefused, sourceIn, currentColorTokenOf, undrawnPointerStates, undrawnPointerSaid, archived, judgedHomes, homeIn, a11yLevelOf, DECISIONS, decisionsOf, decisionsText, rulingsDocOf, CONTEXT, root, defaultRoot, MAIN, mainOf, PUBLIC_MARK, rootsFile, registeredRoots, publicRoot, privateRoots, dtcgOf, prefixedOf, saidOnce, fileSettings, recordSettings, contractSettings, forComponent, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, storeMains, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, coded, archivedHome, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, rolesOfFile, auditOf, layout, locate, names, namesOf, project, projects, route, routing, say, under, belowZeroOf, tokenRangeOf, ruledStates, tokenAlphaOf, stateAxisIn, stateKey, stateAxesRefused, isObject, STACKED };
 
 // Every project and its home, one per line, for the shell scripts:
 //   node tools/snapshot/projects.cjs homes [--judged]    → <label><TAB><home>
