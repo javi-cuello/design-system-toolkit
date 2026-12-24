@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 let n = 0;
-const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
+const ok = (name, cond, why = '') => { n++; assert.ok(cond, `${name}\n${why}`); console.log('ok', name); };
 const BEM = { kind: 'class', prefix: 'ds-', part: '__' }, EL = { kind: 'element', prefix: 'ds-' };
 
 ok('code-standard rule 4: a bare rule or a bare @media outside a layer is named; layers, keyframes, faces and @charset pass',
@@ -240,36 +240,44 @@ ok('review, 2026-10-03: indented Sass keeps its reduced-motion block by indentat
       [el("constructor() {\n super();\n this.load();\n this.each();\n this.draw();\n this.fill();\n this.a();\n}\nasync load() { await go(); this.innerHTML = ''; }\n*each() { this.append(1); }\ndraw() { if (this.isConnected) this.append(1); this.isConnected && this.append(1); }\nfill() { if (!this.isConnected) return; this.append(1); }\na() { this.b(); }\nb() { this.a(); }"), ''],
       [el("constructor() {\n super();\n this.go();\n this.add();\n this.each();\n this.on();\n this.again();\n}\nasync go() { this.innerHTML = await load(); }\nasync add() { this.classList.add(await x); }\nasync each() { for await (const x of s) this.append(x); }\non() { const on = this.isConnected; if (on) this.append(1); if (this.hasUpdated) this.append(2); }\nagain() { const { isConnected } = this; if (!isConnected) return; this.append(1); }"), ''],
       [el("constructor() {\n super();\n this.go();\n this.add();\n}\nasync go() { this.innerHTML = async () => await load(); }\nasync add() { this.append(1, await this.load()); this.append(1); }\nload() { this.append(1); }"), '4,5'],
-      [el("constructor() {\n super();\n this.load();\n this.a();\n if (this.isConnected) return;\n this.draw();\n}\nasync load() { this.innerHTML = ''; await go(); }\na() { this.b(); }\nb() { this.a(); this.append(1); }\ndraw() { this.append(1); }"), '4,5,7'],
-      [el("constructor() {\n super();\n if (!this.isConnected) this.append(1);\n this.isConnected || this.append(1);\n if (this.isConnected) this.append(1); else this.append(2);\n const off = !this.isConnected;\n off ? this.append(1) : 0;\n if (off || x) return;\n this.append(1);\n}"), '4,5,6,8'],
+      [el("constructor() {\n super();\n this.load();\n this.a();\n if (this.isConnected) return;\n this.draw();\n}\nasync load() { this.innerHTML = ''; await go(); }\na() { this.b(); }\nb() { this.a(); this.append(1); }\ndraw() { this.append(1); }"), '4,5'],
+      [el("constructor() {\n super();\n if (!this.isConnected) this.append(1);\n this.isConnected || this.append(1);\n if (this.isConnected) this.append(1); else this.append(2);\n const off = !this.isConnected;\n off ? this.append(1) : 0;\n if (off || x) return;\n this.append(1);\n}"), ''],
       [el("constructor() {\n super();\n if (this.isConnected && x) this.append(1);\n if (this.isConnected) { this.append(1); } else { return; }\n this.append(1);\n}"), ''],
-      [el("constructor() { super(); this.load(); this.both(); }\nasync load() { if (a) await f(); this.innerHTML = ''; }\nasync both() { if (a) await f(); else { await g(); } this.innerHTML = ''; }"), '2'],
+      [el("constructor() { super(); this.load(); this.both(); }\nasync load() { if (a) await f(); this.innerHTML = ''; }\nasync both() { if (a) await f(); else { await g(); } this.innerHTML = ''; }"), ''],
       [el("constructor() { super(); this.a(); }\nasync a() { if (a) return; else await f(); this.append(1); }"), ''],
       [el("constructor() { super(); this.a(); }\nasync a() { if (!this.isConnected) await x; this.append(1); }"), ''],
       [el("constructor() { super(); this.a(); }\nasync a() { if (this.isConnected) f(); else await g(); this.append(1); }"), ''],
-      [el("constructor() { super(); this.a(); }\nasync a() { if (this.isConnected) await f(); this.append(1); }"), '2'],
+      [el("constructor() { super(); this.a(); }\nasync a() { if (this.isConnected) await f(); this.append(1); }"), ''],
       [el("constructor() { super(); this.a(); }\nasync a() { if (a) return; await f(); this.append(1); }"), ''],
-      [el("constructor() { super(); this.a(); }\nasync a() { if (a) { await f(); return; } this.append(1); }"), '2'],
-      [el("constructor() { super(); this.a(); }\nasync a() { if (this.isConnected === false) this.append(1); if (this.isConnected !== false) this.append(1); }"), '2'],
+      [el("constructor() { super(); this.a(); }\nasync a() { if (a) { await f(); return; } this.append(1); }"), ''],
+      [el("constructor() { super(); this.a(); }\nasync a() { if (this.isConnected === false) this.append(1); if (this.isConnected !== false) this.append(1); }"), ''],
       [el("constructor() { super(); this.a(); }\nasync a() { const on = Boolean(this.isConnected); if (on) this.append(1); }"), ''],
       [el("constructor() { super(); this.a(); }\nasync a() { if (this.isConnected) return; else return; this.append(1); }"), ''],
       [el("constructor() { super(); this.a(); }\nasync a() { if (x === this.isConnected) f(); this.append(1); }"), '2'],
-      [el("constructor() { super(); this.a(); }\nasync a() { a && await f(); this.append(1); }"), '2'],
+      [el("constructor() { super(); this.a(); }\nasync a() { a && await f(); this.append(1); }"), ''],
       [el("constructor() { super(); this.a(); }\nasync a() { this.isConnected || await f(); this.append(1); }"), ''],
-      // (an await inside the question, a function run on the spot, a loop, a switch and a try: what follows is what can be reached)
+      // (an await inside the question, a function run on the spot, a loop, a switch and a try: past an `await` in any branch nothing is judged, as no branch is weighed against another)
       [el("constructor() { super(); this.a(); }\nasync a() { if (this.src && await f()) this.append(1); }"), ''],
       [el("constructor() { super(); this.a(); }\nasync a() { if (!p || !(await f())) return; this.append(1); }"), ''],
-      [el("constructor() { super(); this.a(); }\nasync a() { if (this.src || await f()) this.append(1); }"), '2'],
+      [el("constructor() { super(); this.a(); }\nasync a() { if (this.src || await f()) this.append(1); }"), ''],
       [el("constructor() { super(); this.a(); }\nasync a() { for (const x of y) { if (!this.isConnected) continue; this.append(1); } }"), ''],
       [el("constructor() { super(); this.a(); }\nasync a() { for (const x of y) { if (x) continue; f(); } this.append(1); }"), '2'],
       [el("constructor() { super(); this.a(); }\nasync a() { for (const x of y) await x; this.append(1); }"), ''],
       [el("constructor() { super(); this.a(); }\nasync a() { while (!this.isConnected) await f(); this.append(1); }"), ''],
       [el("constructor() { super(); this.a(); }\nasync a() { switch (x) { case 1: case 2: await f(); break; default: return; } this.append(1); }"), ''],
-      [el("constructor() { super(); this.a(); }\nasync a() { switch (x) { case 1: return; case 2: await f(); } this.append(1); }"), '2'],
+      [el("constructor() { super(); this.a(); }\nasync a() { switch (x) { case 1: return; case 2: await f(); } this.append(1); }"), ''],
       [el("constructor() { super(); this.a(); }\nasync a() { try { await f(); } catch { g(); } this.append(1); }"), ''],
       [el("constructor() { super(); this.a(); }\nasync a() { try { f(); } catch { return; } this.append(1); }"), '2'],
       [el("constructor() { super(); x.map((r) => { if (r) return 1; else return 2; }); this.innerHTML = 1; }"), '2'],
       [el("constructor() { super(); (async () => { await f(); })(); this.append(1); }"), '2'],
+      // (a question about the page sets its own branches aside, and what follows only where one of them leaves; one about anything else sets nothing aside)
+      [el("constructor() { super(); if (this.isConnected) f(); this.append(1); }"), '2'],
+      [el("constructor() { super(); const c = this.isConnected; if ((c && x) || (c && y)) this.append(1); }"), ''],
+      [el("constructor() { super(); const c = this.isConnected; for (const k of y) { switch (k) { default: if (!c) continue; } this.append(1); } }"), ''],
+      [el("constructor() { super(); switch (x) { default: if (y) break; return; } this.append(1); }"), '2'],
+      [el("constructor() { super(); this.a(); }\nasync a() { do { this.append(1); } while (await f()); }"), '2'],
+      [el("constructor() { super(); this.a(); }\nasync a() { switch (x) { case await f(): break; default: this.append(1); } }"), ''],
+      [el("constructor() { super(); this.a(); }\nasync a() { for await (const x of y) this.append(x); }"), ''],
       ["var NS = NS || {};\n" + el("constructor() { super(); if (NS) this.append(1); }"), '3'],
       ["class A extends LitElement {\n static properties = { title: {}, hidden: {} };\n constructor() { super(); this.title = ''; this.hidden = false; this.id = 'x'; }\n}", '3'],
       ["class A extends LitElement {\n static properties = { title: {}, hidden: {} };\n constructor() { super(); this.title = ''; this.hidden = false; }\n}", ''],
