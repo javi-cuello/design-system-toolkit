@@ -294,6 +294,7 @@ TOOLKIT="$(node -e "console.log(require('./snapshot.config.json').toolkit)")"
     fs.symlinkSync(canonical.comps, path.join(repo, 'ds'));
     const of = req('./projects.cjs').storeLibraries(canonical.comps);
     assert.ok(of && of.doc === path.join(tmp, 'projects', 'px', 'figma-design-system', 'design-system-context.md'), `the exact path's project: ${of && of.doc}`); }
+  git(RT, 'reset', '-q', '--hard', 'HEAD~1'); // (pb and pg, which a land's check is red on)
   // a land killed during a build: the checkout as it was, and the worktree it left swept by a later land
   const was = stateOf(waits), wt3 = path.join(main, '.claude', 'worktrees', 'killed'), had = git(waits.origin, 'rev-parse', 'main');
   git(main, 'worktree', 'add', '-q', '-b', 'worktree-killed', wt3, 'origin/main');
