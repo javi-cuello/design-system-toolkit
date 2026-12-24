@@ -18,6 +18,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { spaces as blank } from '../toolkit-check/strip.mjs';
 
 /*
  * Why an excuse must name its reason. Free text let three keys say "not yet
@@ -228,7 +229,6 @@ const KEYWORDS_BEFORE_REGEX = new Set(['return', 'typeof', 'in', 'of', 'case', '
 /* JavaScript with its comments, strings, templates and regular expressions blanked to spaces, the same length. */
 function codeOnly(s) {
   let out = '', prev = '', word = '';
-  const blank = (t) => t.replace(/[^\n]/g, ' ');
   for (let i = 0; i < s.length;) {
     const c = s[i], d = s[i + 1];
     let end = -1;

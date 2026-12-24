@@ -7,6 +7,9 @@ import { basename } from "node:path";
 // are enough) ends in an operator, an opening bracket or a keyword, never in `++`/`--`, a name, a number or a `)`.
 const valueMayBegin = (before) => !/(\+\+|--)\s*$/.test(before) && /(^|[(,=:[!&|?{};+\-*%<>~^]|\b(?:return|typeof|case|in|of|delete|void|throw|new|else|do))\s*$/.test(before);
 
+/** A text with every character but its line ends a space, so what is left beside it keeps its line and column. */
+export const spaces = (s) => s.replace(/[^\n]/g, ' ');
+
 // Comments are prose and may cite anything; strings and regexes are code.
 // A small scanner rather than a regex: `//` inside a string is not a comment, and a comment may hold quotes.
 // Templates nest through ${}: a stack of what each level is, "`" in a template's text or a number (the open braces) in
@@ -17,7 +20,7 @@ const IN_QUOTE = /[^\\'"\n]+/y, IN_TEMPLATE = /[^\\`$]+/y, IN_CODE = /[^/`'"{}]+
 // line up character by character: a word found in the second is code, never quoted.
 export function code(src, { blank = false } = {}) {
   let out = "", q = null;
-  const stack = [], said = blank ? (x) => (x || "").replace(/[^\n]/g, " ") : (x) => x || "";
+  const stack = [], said = blank ? (x) => spaces(x || "") : (x) => x || "";
   // a run of characters that mean nothing here is copied whole
   const run = (re, i, quoted) => { re.lastIndex = i; const m = re.exec(src); if (m) out += quoted ? said(m[0]) : m[0]; return m ? re.lastIndex : i; };
   for (let i = 0; i < src.length; i++) {

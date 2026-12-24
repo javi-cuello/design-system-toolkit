@@ -27,7 +27,8 @@ import * as STAGES from './stages.mjs';
 import { plansDir, hasTranscript } from './state-dir.mjs';
 import { counting, countRoot, sayCount } from '../shared/count.mjs';
 import { KINDS as STORES } from '../shared/facts.mjs';
-import { code } from '../toolkit-check/strip.mjs';
+import { spaces } from '../toolkit-check/strip.mjs';
+import { anySpace, plain, denied, commentsOf, COMMENTS, MARK, BREAK, JS_FAMILY } from './said-text.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const VOCAB = JSON.parse(fs.readFileSync(path.join(HERE, 'loose-ends.json'), 'utf8'));
@@ -40,7 +41,7 @@ const CATCH_OPEN = re(VOCAB.emptyCatchOpen), CATCH_CLOSE = re(VOCAB.emptyCatchCl
 /* A line the vocabulary allows a kind on, with its reason (loose-ends.json allowed.lines). */
 const ALLOWED = (VOCAB.allowed && VOCAB.allowed.lines) || [];
 const allowed = (file, kind, text) => ALLOWED.some((x) => x.file === file && x.kind === kind && String(text).includes(x.text));
-const COMMENT = re(VOCAB.commented.comment), CODE = re(VOCAB.commented.code), JS_FAMILY = /\.(m?js|cjs|ts|tsx|jsx|css|scss|astro|vue|svelte)$/;
+const COMMENT = re(VOCAB.commented.comment), CODE = re(VOCAB.commented.code);
 const OPEN = re(VOCAB.deferral.open, 'i');
 // (the Open: label alone, its line-position part taken off: a transcript line is JSON, its newlines escaped)
 const OPEN_LABEL = re(VOCAB.deferral.open.slice(VOCAB.deferral.open.indexOf('(?:Left ')), 'i');
@@ -146,37 +147,13 @@ export function addedLines(diff) {
 
 /* ── admitted shortcuts ────────────────────────────────────────────────────────────────────────────────────────────── */
 
-const SHORT = VOCAB.shortcut, anySpace = (s) => s.replace(/ /g, '\\s+');
+const SHORT = VOCAB.shortcut;
 const LABELS = anySpace(`(?:${SHORT.labels.join('|')})`) + '[\\s*_]*:', OPENING = anySpace(`(?:${SHORT.sentences.join('|')})`), LOG = re(SHORT.log);
 // (a word list may hold another's name: named until none is left)
 const named = (s) => { const t = s.replace(/\{([A-Z]+)\}/g, (_, k) => SHORT.words[k]); return t === s ? t : named(t); };
 const SAYS = Object.entries(SHORT.says).map(([by, says]) => ({ by, re: re(anySpace(`(?<![\\w-])(?=\\w)(?:${named(says.join('|'))})(?![\\w-])`), 'gim') }));
-const DENIED = re(anySpace(`(?<![\\w-])${SHORT.denied}(?![\\w-])`), 'i'), SETTLED = re(anySpace(`\\b(?:${SHORT.settled})\\b`), 'i');
 // (a sentence opens after another's end, a list item's mark, or a line with nothing on the one before it: never where a wrapped line goes on)
 const SHORTCUT = re(`${SHORT.start}(${LABELS})|(?:(?<!\\S[ \\t]*\\n)^[\\s*_>(]*|[.!?)]:?[*_]*\\s+|^\\s*(?:[-*+]|\\d+[.)])\\s+)(${OPENING})`, 'gm');
-const spaces = (s) => s.replace(/[^\n]/g, ' '), plain = (s) => s.replace(/[\s*/#]+/g, ' ').trim();
-const COMMENTS = Object.entries(SHORT.comments).filter(([k]) => k !== '_').map(([ending, stands]) => ({ ending: re(ending), stands: re(stands, 'gm') }));
-const MARK = /^\s*(?:\/\/|\/?\*+(?!\/)|#+)/gm;
-/* Where one sentence ends and the next begins: a full stop, a blank line, a list item, a trailer's or a label's line. */
-const BREAK = /[.!?][)\]"'*_`]*\s+(?=[^a-z\s])|\n\s*\n|\n\s*(?:[-*+]|\d+[.)])\s|\n(?=[A-Z][\w-]*:\s)/g;
-
-/* A code file's comments alone, each at its own line and column, everything else blank. */
-function commentsOf(file, text) {
-  const own = COMMENTS.find((c) => c.ending.test(file));
-  if (own) { let out = '', at = 0; for (const m of text.matchAll(own.stands)) { out += spaces(text.slice(at, m.index)) + m[0]; at = m.index + m[0].length; } return (out + spaces(text.slice(at))).replace(/<!--|-->/g, spaces).replace(MARK, spaces); }
-  if (!JS_FAMILY.test(file) && !/^#!.*\bnode\b/.test(text)) return text.replace(/^.*$/gm, (l) => { const m = l.match(/^\s*#|\s#(?=\s[^'"`]*$)/); return m ? ' '.repeat(m.index + m[0].length) + l.slice(m.index + m[0].length) : ''; });
-  const bare = code(text).split('\n');
-  return text.split('\n').map((l, i) => { let n = 0; if (bare[i].trim()) while (n < l.length && l[n] === bare[i][n]) n++; return ' '.repeat(n) + l.slice(n); }).join('\n').replace(MARK, spaces);
-}
-
-/* Where one clause ends and the next begins, in one sentence. */
-const CLAUSE = /[;:]\s|,?\s(?:but|yet|though|although)\s/g;
-/* Whether a sentence says, of the words standing at [from, to] in it, that they are denied or done with. */
-function denied(sentence, from, to) {
-  const cuts = [...sentence.matchAll(CLAUSE)], start = cuts.findLast((c) => c.index + c[0].length <= from), end = cuts.find((c) => c.index >= to);
-  const at = start ? start.index + start[0].length : 0;
-  return DENIED.test(sentence.slice(at, from)) || SETTLED.test(sentence.slice(at, end?.index));
-}
 /* The shortcuts a text admits with no owner in the sentence that admits them (shortcut in loose-ends.json), read outside
    quotes and code; `log`: the text records a change, so its `sentences` count. [{ line, phrase: the sentence, by: what
    the admission says, a key of `says`, or how it opens }] */

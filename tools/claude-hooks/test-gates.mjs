@@ -1809,9 +1809,9 @@ test('push gate: the review that lets work through answers every principle, each
   const s = session([user('build it'), edit('a.mjs', 200)]), more = (...r) => fs.appendFileSync(s.file, r.map((x) => JSON.stringify(x)).join('\n') + '\n');
   const all = principleList(), [a, b, c, d] = all, set = ANSWERS.split('\n').slice(-2).join('\n');
   assert.ok(all.length > 1 && all.every((p) => push(s, 'x1').includes(`\n  ${p.id} · ${p.name}`)), 'the brief asks each, as §D 0 lists them');
-  const lines = (over) => all.map((p) => over[p.id] ?? `${p.id}: met — bin/check:1`).filter(Boolean).join('\n') + `\n${hunted(['bin/check:1'])}`;
+  const lines = (over) => all.map((p) => over[p.id] ?? `${p.id}: met — bin/check:1`).filter(Boolean).join('\n');
   let k = 0; const hear = (text) => more(withId(review(), `r${++k}`), checkResult(`r${k}`, text));
-  hear(`${set}\n${lines({ [a.id]: '', [b.id]: `${b.id}: met — tools/gone.mjs:3`, [c.id]: `${c.id}: met — bin/check:99999`, [d.id]: `${d.id}: met — it is fine` })}`);
+  hear(`${set}\n${lines({ [a.id]: '', [b.id]: `${b.id}: met — tools/gone.mjs:3`, [c.id]: `${c.id}: met — bin/check:99999`, [d.id]: `${d.id}: met — it is fine` })}\n${hunted(['bin/check:1'])}`);
   const said = push(s, 'x2');
   assert.match(said, new RegExp(`answered ${all.length - 4} of the ${all.length} principles`));
   for (const [p, why] of [[a, 'no answer'], [b, 'cites tools/gone.mjs:3, which does not exist'], [c, 'cites bin/check:99999, and that file has \\d+ line'], [d, 'names no file:line']]) assert.match(said, new RegExp(`\\n  ${p.id} · ${p.name}: [^\\n]*${why}`));

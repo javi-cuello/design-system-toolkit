@@ -72,7 +72,7 @@ bin/report open --where tools/parity/diff.mjs:40 --repro "<command>" --expected 
 
 A report on a file that already has one asks: `--same <id>` joins it, `--new` opens another. The rest is in [`reports.mjs`](reports.mjs)'s header.
 
-A project's start also says, once, each reading a land moved in it on purpose: a `Reading:` trailer naming its alias.
+A project's start says, once, each reading a land moved in it on purpose: a `Reading:` trailer naming its alias.
 
 ## Switches
 
@@ -112,7 +112,7 @@ A project's start also says, once, each reading a land moved in it on purpose: a
 | `state.mjs` | the reports log and each project's memory, shared between machines through a private git repo (`bin/state`) |
 | `clear-prune.mjs` | keeps one session per name: other idle copies of a name, and stubs with no message, go to the Trash |
 | `gates-bench.mjs` | what the gates' two suites share |
-| `loose-ends.mjs` | loose ends: a change's, a message's, a session's |
+| `loose-ends.mjs`, `said-text.mjs` | loose ends: a change's, a message's, a session's |
 | `token-measure.mjs` | token use before vs after (`--before`, `--after`, `--project`) |
 
 Each file's full job is under [What each file does](REFERENCE.md#what-each-file-does). A plan's Claims weigh who reads the touched files; this command lists them:

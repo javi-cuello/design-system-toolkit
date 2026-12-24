@@ -12,6 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { addedLines, VOCAB } from './loose-ends.mjs';
 import { appetiteMs, dated, pieceOf, keepOnPiece, stageOrder, reportState } from './stages.mjs';
 import { listOf, nowhere } from '../toolkit-check/principles.mjs';
@@ -215,7 +216,7 @@ export function hearHunt(hunt, text, repo, by, all, report) {
   const heard = huntAnswers(String(text || '').replace(/&(lt|gt|amp);/g, (_, k) => ({ lt: '<', gt: '>', amp: '&' })[k]));
   if (!heard.length) return;
   huntOf(hunt);
-  const place = (ref) => path.relative(repo, path.resolve(repo, ref)), word = (v) => typeof v === 'string' && !!v.trim(), since = {};
+  const place = (ref) => path.relative(repo, path.resolve(repo, ref)), word = createRequire(import.meta.url)('../snapshot/projects.cjs').says, since = {};
   let now;
   const tree = () => (now ??= touched.now(repo)), change = touched.of(repo);
   const settles = (how, open) => (/^withdrawn:/i.test(how) ? how.slice(10).split(/\s+/).filter((w) => /\p{L}/u.test(w)).length > 2
