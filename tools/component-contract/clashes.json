@@ -12,7 +12,7 @@
   "basis": "page",
   "status": "held",
   "where": "component-contract/to-code.mjs:1208",
-  "test": "component-contract/test-to-code.mjs:1569"
+  "test": "component-contract/test-to-code.mjs:1621"
  },
  {
   "id": "state-hover-touch",
@@ -41,7 +41,7 @@
   "basis": "page; Selectors 4 suggests showing focus on any element that takes keyboard input",
   "status": "held",
   "where": "component-contract/to-code.mjs:1208",
-  "test": "component-contract/test-to-code.mjs:1204"
+  "test": "component-contract/test-to-code.mjs:1256"
  },
  {
   "id": "state-focus-visible",
@@ -56,7 +56,7 @@
   "basis": "page",
   "status": "held",
   "where": "component-contract/to-code.mjs:1208",
-  "test": "component-contract/test-to-code.mjs:1204"
+  "test": "component-contract/test-to-code.mjs:1256"
  },
  {
   "id": "state-active",
@@ -71,7 +71,7 @@
   "basis": "page; the axis test is this list's proposal",
   "status": "held",
   "where": "component-contract/to-code.mjs:1208",
-  "test": "component-contract/test-to-code.mjs:1577"
+  "test": "component-contract/test-to-code.mjs:1629"
  },
  {
   "id": "state-user-action-together",
@@ -809,7 +809,7 @@
   "basis": "page",
   "status": "differs",
   "where": "to-code.mjs:1336; css.mjs:665",
-  "test": "test-to-code.mjs:1256",
+  "test": "test-to-code.mjs:1308",
   "stage": "S4"
  },
  {
@@ -1054,7 +1054,7 @@
   "basis": "page",
   "status": "held",
   "where": "to-code.mjs:1302",
-  "test": "test-to-code.mjs:1201"
+  "test": "test-to-code.mjs:1253"
  },
  {
   "id": "dr-box",

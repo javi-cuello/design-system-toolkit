@@ -1198,6 +1198,18 @@ function controlsOf(c) {
   return CONTROLS.get(c).v;
 }
 
+/* The kinds `these` names and `those` does not, as few as they merge to: each names some props (a value or a list), a prop
+   left out being any value. Worked out kind by kind over the props either names, so two lists told by other props are one
+   question; then those alike but for one prop are one, and a prop with all its values is left out. */
+function kindsLess(these, those, props) {
+  if (!these.length) return [];
+  const names = [...new Set([...these, ...those].flatMap(Object.keys))].sort(), all = (k) => (props[k].type === 'boolean' ? [false, true] : props[k].values || []);
+  const each = (kinds) => new Map(kinds.flatMap((x) => names.reduce((rows, k) => rows.flatMap((r) => (k in x ? [].concat(x[k]) : all(k)).map((y) => [...r, y])), [[]])).map((r) => [JSON.stringify(r), r]));
+  const gone = each(those);
+  let left = [...each(these)].filter(([id]) => !gone.has(id)).map(([, r]) => r.map((y) => [y]));
+  names.forEach((k, i) => { left = [...groupBy(left, (r) => JSON.stringify(r.filter((_, j) => j !== i))).values()].map((g) => g[0].map((vs, j) => (j === i ? g.flatMap((r) => r[i]) : vs))); });
+  return left.map((r) => Object.fromEntries(names.map((k, i) => [k, r[i]]).filter(([k, vs]) => vs.length < all(k).length)));
+}
 /* The selector a prop's value is chosen by, on the root. `mains` and `library` as chain takes them, so a placed control
    is reached as the part rules reach it. */
 export function condition(c, n, key, value, t = HOUSE, mains = null, library = {}) {
@@ -1240,10 +1252,12 @@ export function condition(c, n, key, value, t = HOUSE, mains = null, library = {
     // which yields to which is projects.cjs YIELDS, never the order the design lists them in)
     const raw = pseudoClasses(t), over = (v) => (raw[v] ? (p.values || []).filter((w) => PROJECTS.YIELDS[raw[w]] === raw[v]) : []);
     // (only where the design draws the winner: a kind with no press keeps its hover while pressed, and the press's own rule
-    // gives way there. Such kinds are the design's undrawn pairs of one prop and this state, as `notDrawn` reads
-    // `disabled`'s: a combination undrawn at three props or more is not read, so there the winner's rule holds)
-    const undrawn = (w) => [...new Set((c.invalid || []).filter((x) => Object.keys(x).length === 2 && [].concat(x[key] ?? []).includes(w)).flatMap((x) => { const o = Object.keys(x).find((k) => k !== key); return o === dis || !c.props[o] || c.props[o].role === 'interaction' ? [] : [].concat(x[o]).map((y) => condition(c, n, o, y, t, mains, library)); }))];
-    const only = (v, w) => { const at = undrawn(w).filter((k) => !undrawn(v).includes(k)); return at.length ? `:where(${at.join(', ')})` : ''; }; // the kinds drawn in v and not in w
+    // gives way there. Such kinds are the design's undrawn combinations with this state, each by all its other props; where
+    // that is `disabled` alone, `notDrawn` has it. One naming a second pointer state is not read: there the winner's rule holds)
+    const undrawn = (w) => (c.invalid || []).filter((x) => [].concat(x[key] ?? []).includes(w)).flatMap((x) => { const { [key]: _, ...kind } = x, ks = Object.keys(kind);
+      return !ks.length || (ks.length === 1 && ks[0] === dis && x[dis] === true) || ks.some((k) => !c.props[k] || c.props[k].role === 'interaction') ? [] : [kind]; });
+    const only = (v, w) => { const at = kindsLess(undrawn(w), undrawn(v), c.props).flatMap((kind) => Object.entries(kind).reduce((all, [k, vs]) => all.flatMap((a) => vs.map((y) => a + condition(c, n, k, y, t, mains, library))), ['']));
+      return at.length ? `:where(${at.join(', ')})` : ''; }; // the kinds drawn in v and not in w
     const holding = (v) => PS[v] + (HELD[v] ? holds(HELD[v]) : others(v)) + (notDrawn(v) ? `:not(${disabled})` : '');
     const live = (v) => holding(v) + over(v).map((w) => `:not(${holding(w)}${only(v, w) && `:not(${only(v, w)})`})`).join('')
       + (p.values || []).filter((x) => over(x).includes(v) && only(x, v)).map((x) => `:not(${holding(x)}${only(x, v)})`).join('');
