@@ -2,15 +2,18 @@
 // What counts as a component in code, and how a Figma name meets a code name.
 //
 //   node tools/shared/test-code-inventory.mjs
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { codeComponents, compare, nameKey } from './code-inventory.mjs';
 
+const made = [];
+after(() => made.forEach((root) => rmSync(root, { recursive: true, force: true })));
 const tree = (files) => {
   const root = mkdtempSync(join(tmpdir(), 'code-inventory-'));
+  made.push(root);
   for (const f of files) { mkdirSync(join(root, f, '..'), { recursive: true }); writeFileSync(join(root, f), ''); }
   return root;
 };

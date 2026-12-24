@@ -127,12 +127,14 @@ function rawColour(text) {
 }
 
 export function validate(code, tokens, contract = null, components = [], { from = [] } = {}) {
-  const have = new Map(components.map((c) => [String(c).toLowerCase(), c]));
   // the library component a name in code is: capital first, as a component is written, and a constant (BUTTON) is none,
-  // save where the library's own name is all capitals (QR)
+  // save where the library's own name is all capitals (QR). Of several, the one spelled so, else all of them are said
   const byCode = Map.groupBy(components, nameKey);
-  const inLibrary = (n) => { const all = /^\p{Lu}/u.test(n) ? byCode.get(nameKey(n)) || [] : []; return all.find((c) => c === n) || all.find((c) => /\p{Ll}/u.test(n) || !/\p{Ll}/u.test(c)); };
-  const componentFor = (tag, type) => [...(type ? REPLACES[`${tag} ${type}`] || [] : []), ...(REPLACES[tag] || [])].map((n) => have.get(n.toLowerCase())).find(Boolean);
+  const inLibrary = (n) => {
+    const all = /^\p{Lu}/u.test(n) ? (byCode.get(nameKey(n)) || []).filter((c) => /\p{Ll}/u.test(n) || !/\p{Ll}/u.test(c)) : [];
+    return all.find((c) => c === n) || all.join(' or ');
+  };
+  const componentFor = (tag, type) => [...(type ? REPLACES[`${tag} ${type}`] || [] : []), ...(REPLACES[tag] || [])].map(inLibrary).find(Boolean);
   const out = [];
   const values = [];
   for (const c of Object.values(tokens.collections || {})) {
@@ -167,7 +169,7 @@ export function validate(code, tokens, contract = null, components = [], { from 
       if (prefixes.some((f) => v.startsWith(f)) && !vars.has(v)) out.push({ kind: 'unknown token', found: `var(--${v})`, line: i + 1 });
     }
     // a raw element the library has a component for: lower case in JSX or HTML is the element itself
-    if (have.size) for (const m of line.matchAll(/<([a-z]+)\b([^>]*)/g)) {
+    if (components.length) for (const m of line.matchAll(/<([a-z]+)\b([^>]*)/g)) {
       const type = (m[2].match(/\btype\s*=\s*["'{]\s*["']?([a-z]+)/) || [])[1];
       // a hidden input carries a value for a form, and is no field anyone sees
       const use = m[1] === 'input' && type === 'hidden' ? null : componentFor(m[1], type);
