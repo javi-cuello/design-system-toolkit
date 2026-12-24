@@ -44,6 +44,7 @@ import { codeComponents, componentNamed, nameKey } from '../shared/code-inventor
 import { shadowOrder, styleNamed, parseColour, figmaWeight, insetStroke, insetStrokeVars, splitTop, sideWinner, shorthandOf, COLOUR } from './values.mjs';
 import { probeSource } from './probe.mjs';
 import { cssWide } from '../shared/web-names.mjs';
+import { importClosure } from '../shared/import-closure.mjs';
 import { lockfiles } from './session.mjs';
 import { pseudoClasses, pseudoName, settingsOfContract } from '../component-contract/to-code.mjs';
 import { chainsOf } from '../component-contract/part-chains.mjs';
@@ -993,7 +994,7 @@ export function propsSide(repo, lib, contract, map, argTypes) {
   const shown = displayName(contract.component), components = codeComponents(codeDir) || [];
   const top = isDir(codeDir) ? fs.readdirSync(codeDir).filter((e) => !e.startsWith('.') && isDir(path.join(codeDir, e))).map((e) => ({ name: e, path: e })).sort((a, b) => compareNames(a.name, b.name)) : [];
   const mapped = (n) => (n === map.code && n.includes('/') && isDir(path.join(codeDir, n)) ? { name: path.basename(n), path: n } : null);
-  const at = [map.code, shown, shown.replace(/^[^\p{L}]+/u, ''), fwName].filter(Boolean).map((n) => [...components, ...top].find((c) => c.path === n) || mapped(n) || componentNamed(components, n) || componentNamed(top, n)).find(Boolean), own = at && at.path;
+  const at = [map.code, shown, shown.replace(/^[^\p{L}]+/u, ''), fwName].filter(Boolean).map((n) => components.find((c) => c.path === n) || mapped(n) || componentNamed(components, n) || componentNamed(top, n)).find(Boolean), own = at && at.path;
   const readTs = (f) => { for (const x of [f, `${f}.ts`, `${f}.tsx`, `${f}.d.ts`, path.join(f, 'index.d.ts')]) { try { if (fs.statSync(x).isFile()) return fs.readFileSync(x, 'utf8'); } catch { /* next */ } } return null; };
   const moduleAt = (spec) => (fw.modules && spec.startsWith(fw.modules) ? path.join(repo, 'node_modules', spec, spec.split('/').pop()) : null);
   // the props type named for the component, or one that ends so from one of its words on (ArcDataGridProps), by nameKey too:
@@ -1142,13 +1143,9 @@ export async function pairedElements(tab, show, contract, map, value, textStyle,
   return { elements: Object.fromEntries(Object.entries({ ...auto, ...rulings }).filter(([, e]) => !e.skip)), paired, notCompared, drawn: Object.fromEntries(Object.entries(drawn).map(([k, x]) => [k, [...x]])) };
 }
 
-/* The files a component's kept result depends on, the engine's own: from-code.mjs with each part it is split into
-   (from-code-*.mjs), since the tokens a drift is named by are picked in one of those. */
-export function engineFiles() {
-  const here = path.dirname(fileURLToPath(import.meta.url)), contract = path.join(here, '../component-contract');
-  const fromCode = fs.readdirSync(contract).filter((f) => /^from-code(-[a-z]+)*\.mjs$/.test(f)).sort().map((f) => path.join(contract, f));
-  return [...['external.mjs', 'pair.mjs', 'probe.mjs', 'values.mjs', 'project.mjs', 'session.mjs', 'hosts.mjs', '../shared/cdp.mjs', '../shared/names.js', '../shared/outline.mjs', '../shared/colour.js', '../shared/code-inventory.mjs', '../shared/slug.mjs', '../shared/web-names.mjs', 'states.mjs', '../component-contract/rules.mjs', '../component-contract/part-chains.mjs', '../component-contract/fold-states.mjs', '../component-contract/derive.cjs', '../component-contract/layers.mjs', '../component-contract/official.mjs', '../snapshot/tokens.cjs', '../snapshot/projects.cjs', '../snapshot/store.cjs'].map((f) => path.join(here, f)), ...fromCode];
-}
+/* The files a component's kept result depends on, the engine's own: all this one runs through, the parts of from-code.mjs a
+   drift's token is picked in included. */
+export const engineFiles = () => importClosure([fileURLToPath(import.meta.url)]);
 
 /* A built Storybook's stories: each id, and the one story a component's name
    finds, keyed without case or punctuation ("App header" is the story
@@ -1743,7 +1740,7 @@ async function main() {
   // (a library upgrade moves neither the build stamp nor its sources), the mode, and how the run pairs
   const contracts = sha(...allContracts.map((c) => JSON.stringify(c)));
   const lock = lockfiles(repo, repo).lock.map((f) => fs.readFileSync(f)).join('');
-  const shared = sha(engine, fs.readFileSync(path.join(out, '.parity-hash'), 'utf8'), fs.readFileSync(where.paths.tokens, 'utf8'), contracts, sha(lock), map.mode, String(autoPair), JSON.stringify(lib.frameworkComponents || {}), [...audited].sort().join('|'));
+  const shared = sha(engine, fs.readFileSync(path.join(out, '.parity-hash'), 'utf8'), fs.readFileSync(where.paths.tokens, 'utf8'), contracts, sha(lock), map.mode, String(autoPair), JSON.stringify([lib.frameworkComponents, lib.codeProfile, lib.frameworkProfile]), [...audited].sort().join('|'));
   const why = (field, what, from) => whyUnread(tokens, map.mode, field, what, from);
   let reused = 0;
   const t0 = Date.now();

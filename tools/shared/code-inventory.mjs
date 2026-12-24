@@ -24,7 +24,7 @@ export function codeComponents(dir) {
     for (const e of entries) if (e.isDirectory() && !e.name.startsWith('.') && e.name !== 'node_modules') walk(join(at, e.name), [...rel, e.name]);
   };
   walk(dir, []);
-  return found.sort((a, b) => compareNames(a.name, b.name));
+  return found.sort((a, b) => compareNames(a.name, b.name) || compareNames(a.path, b.path)); // (never in the disk's order)
 }
 
 // Names compare without case, spacing or punctuation: Figma's "Autocomplete

@@ -62,6 +62,10 @@ test('one name spelled several ways has one key, its marks kept', () => {
   assert.equal(nameKey('--'), '');
 });
 
+test('two folders of one name are listed by their path, never in the order the disk gives them', () => {
+  assert.deepEqual(codeComponents(tree(['b/Chip/Chip.tsx', 'a/Chip/Chip.tsx', 'B2/Chip/Chip.tsx', 'a.tsx'])).map((c) => c.path), ['a/Chip', 'b/Chip', 'B2/Chip']);
+});
+
 test('two components of one key are paired by their exact spelling', () => {
   const r = compare([{ title: 'TAB' }, { title: 'Tab' }], [{ name: 'TAB' }, { name: 'Tab' }]);
   assert.deepEqual(r.both.map((b) => [b.page.title, b.code.name]), [['TAB', 'TAB'], ['Tab', 'Tab']]);

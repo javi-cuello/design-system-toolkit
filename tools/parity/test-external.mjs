@@ -700,12 +700,11 @@ ok('a px length with a leading plus sign is read, as CSS writes a number', winni
 { const files = engineFiles(), text = files.map((f) => readFileSync(f, 'utf8'));
   ok('the engine a kept result is keyed on holds the code that picks and offers its tokens',
     ['designTokenFor', 'tokenTable', 'offerFor'].every((name) => text.some((s) => new RegExp(`^export (function ${name}\\(|const ${name} =)`, "m").test(s))), files.map((f) => f.split('/').pop()).join(' ')); }
-// 2026-12-24: the readers of a component's folder and type stood outside the list, so a kept result outlived a change to them
-{ const here = path.dirname(engineFiles()[0]), own = readFileSync(path.join(here, 'external.mjs'), 'utf8'), held = new Set(engineFiles());
-  // the writer of the code reads settings here, and the report's writer orders names: neither changes what was measured
-  const apart = ['to-code.mjs', 'output.mjs'];
-  const left = [...own.matchAll(/^import .* from '(\.[^']+)';/gm)].map((m) => path.join(here, m[1])).filter((f) => !held.has(f) && !apart.includes(path.basename(f)));
-  ok('the engine a kept result is keyed on holds every file external.mjs reads with', left.length === 0, left.join(' ')); }
+// 2026-12-24: the readers of a component's folder and type stood outside the list, so a kept result outlived a change to them;
+// then what a listed file reads in its turn did (rules-paint.mjs, the house settings)
+{ const held = new Set(engineFiles().map((f) => path.basename(f))), asked = ['external.mjs', 'code-inventory.mjs', 'rules-paint.mjs', 'to-code.mjs', 'output.mjs', 'audit-settings.json', 'from-code-paint.mjs'];
+  const left = asked.filter((f) => !held.has(f));
+  ok('the engine a kept result is keyed on holds every file it runs through, at any depth', left.length === 0, left.join(' ')); }
 // 2026-12-23: a project of code alone, no tokens file read from its sheets yet, is told the tool that reads them, before anything is built
 { const { mkdirSync } = await import('node:fs'), { openLibrary } = await import('./external.mjs');
   const root = mkdtempSync(path.join(tmpdir(), 'no-tokens-'));
@@ -734,12 +733,13 @@ ok('a px length with a leading plus sign is read, as CSS writes a number', winni
   let found, typed; try { found = [side('Date picker'), side('Picker', { code: 'Forms/DatePicker' }), side('1 Chip'), side('Tabs'), side('Legacy'), side('Tag')]; typed = ['C++', 'C#', 'Text input', 'Art', 'Data grid'].map((c) => side(c)); } finally { rmSync(root, { recursive: true, force: true }); }
   ok('a component is found where the docs site finds it, at any depth, less a leading number, and never in a hidden folder', found.join(' ') === 'Forms/DatePicker(month) Forms/DatePicker(month) Chip(tone) undefined() Legacy(old) Tag(is)', found.join(' '));
   ok('a props type is found however the folder spells its name, and another word ending so is not it', typed.join(' ') === 'C++(std) C#(net) text-input(size) Art(frame) DataGrid(rows)', typed.join(' ')); }
-// 2026-12-24: four folders the rule above lost: an index alone, a name with marks, two of one key, a leading digit
+// 2026-12-24: four folders the rule above lost: an index alone, a name with marks, two of one key, a leading digit; and one with an index alone, taken before
+// the component of its name that stands deeper
 { const { mkdirSync } = await import('node:fs'), { propsSide } = await import('./external.mjs');
   const root = mkdtempSync(path.join(tmpdir(), 'folder-lost-'));
-  const files = { 'Forms/Select/index.tsx': '', 'हिन्दी/हिन्दी.tsx': 'export type हिन्दीProps = { shabd?: string };', 'text-input/text-input.tsx': 'export type TextInputProps = { old?: string };', 'TextInput/TextInput.tsx': 'export type TextInputProps = { size?: string };', '1Chip/1Chip.tsx': 'export type ChipProps = { tone?: string };' };
+  const files = { 'Tabs/index.ts': '', 'Navigation/Tabs/Tabs.tsx': 'export type TabsProps = { value?: string };', 'Forms/Select/index.tsx': '', 'हिन्दी/हिन्दी.tsx': 'export type हिन्दीProps = { shabd?: string };', 'text-input/text-input.tsx': 'export type TextInputProps = { old?: string };', 'TextInput/TextInput.tsx': 'export type TextInputProps = { size?: string };', '1Chip/1Chip.tsx': 'export type ChipProps = { tone?: string };' };
   for (const [f, text] of Object.entries(files)) { mkdirSync(path.join(root, 'src', path.dirname(f)), { recursive: true }); writeFileSync(path.join(root, 'src', f), `${text}\n`); }
   const side = (component, map = {}) => { const r = propsSide(root, { code: { components: 'src' }, codeProfile: {} }, { component, props: {} }, { props: {}, ...map }, {}); return `${r.own}(${Object.keys(r.api)})`; };
-  let got; try { got = [side('Picker', { code: 'Forms/Select' }), side('हिन्दी'), side('Text input'), side('1 Chip')]; } finally { rmSync(root, { recursive: true, force: true }); }
-  ok('a folder is found with an index alone, with marks in its name, by the docs site pick of two, and led by a digit', got.join(' ') === 'Forms/Select() हिन्दी(shabd) TextInput(size) 1Chip(tone)', got.join(' ')); }
+  let got; try { got = [side('Picker', { code: 'Forms/Select' }), side('हिन्दी'), side('Text input'), side('1 Chip'), side('Tabs')]; } finally { rmSync(root, { recursive: true, force: true }); }
+  ok('a folder is found with an index alone, with marks in its name, by the docs site pick of two, and led by a digit', got.join(' ') === 'Forms/Select() हिन्दी(shabd) TextInput(size) 1Chip(tone) Navigation/Tabs(value)', got.join(' ')); }
 console.log(`${n}/${n} passed`);
