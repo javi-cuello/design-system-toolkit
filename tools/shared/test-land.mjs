@@ -407,7 +407,7 @@ assert.equal(queued(main).find((q) => q.branch === 'worktree-h')?.sha, git(H, 'r
   put('tools/snapshot/projects.cjs', `const fs = require('fs'), path = require('path'); const root = process.env.TOOLKIT_PROJECTS_ROOT;
 // (each listing's root logged, so a land that moves no derive is seen to list no public root)
 if (process.argv[2] === 'stores' && process.env.TOOLKIT_STORES_LOG) fs.appendFileSync(process.env.TOOLKIT_STORES_LOG, root + '\\n');
-if (process.argv[2] === 'stores') for (const p of fs.readdirSync(root).sort()) { const h = path.join(root, p, 'figma-design-system', 'snapshot', 'components');
+if (process.argv[2] === 'stores') for (const p of fs.readdirSync(root).sort()) { const at = (process.env.TOOLKIT_WORKTREE || '').split('\\n').find((l) => l.startsWith(p + '=')), h = path.join(at ? at.slice(p.length + 1) : path.join(root, p), 'figma-design-system', 'snapshot', 'components');
   // (both note forms the real one prints for a store that cannot be checked: a layout not read, a store not there)
   console.log(p + '\\t' + (fs.existsSync(path.join(root, p, 'layout-bad')) ? 'layout not read: the snapshot-routing block is not valid JSON' : fs.existsSync(h) ? h : 'no store at ' + h)); }
 // (the registered roots that hold the public mark, as the real one lists them)
@@ -474,7 +474,7 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   // p6's remote refuses this push; the next land pushes the commit it left
   const hook = path.join(refusing.origin, 'hooks', 'pre-receive');
   fs.writeFileSync(hook, '#!/bin/sh\necho "refused for now" >&2\nexit 1\n', { mode: 0o755 });
-  // p10's too; then another session commits beside the re-derive it left, which the next land says, never pushes
+  // p10's too; then its session commits, which the next land never pushes
   const stranded = project('p10'), hook10 = path.join(tmp, 'p10.git', 'hooks', 'pre-receive');
   fs.writeFileSync(hook10, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
   // p11's layout cannot be read and p12 has no store yet: their note lines are bin/check's to say, never a store here
@@ -532,7 +532,7 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   assert.notEqual(checks.find(([w]) => w === 'end')[1], projects, 'the first root answers after another');
   assert.ok(r.out.includes(`contracts not re-derived under ${mute}: the check gave no answer (its check broke)`), r.out);
   assert.equal(fs.readFileSync(path.join(lib4, 'alpha', 'contract.json'), 'utf8'), was, r.out);
-  const saidAt = [`under ${mute}:`, 'p1: alpha, beta re-derived', 'lib1: alpha, beta re-derived', 'lib3: on branch'].map((s) => r.out.indexOf(s));
+  const saidAt = [`under ${mute}:`, 'p1: alpha, beta re-derived', 'lib1: alpha, beta re-derived', 'lib3: alpha, beta re-derived'].map((s) => r.out.indexOf(s));
   assert.ok(saidAt.every((n, i) => n >= 0 && (!i || n > saidAt[i - 1])), `said in the roots' order, whichever answered first: ${r.out}`);
   assert.doesNotMatch(r.out, /p1[12]:/, `a note line is no store: ${r.out}`);
   // p1: one commit on its remote, only the two contracts, the subject and trailer of what moved
@@ -544,15 +544,15 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   assert.equal(execFileSync('git', ['-C', tracked.repo, 'status', '--porcelain'], { encoding: 'utf8' }), ' M notes.txt\nA  staged.txt\n', 'the other session\'s work stays as it was, uncommitted');
   assert.match(r.out, /p1: alpha, beta re-derived, committed and pushed/, r.out);
   assert.equal(fs.readFileSync(pushEnv, 'utf8').trim(), '0|ssh -o BatchMode=yes -o ConnectTimeout=10', 'a push never waits on a prompt');
-  // p2: written, its store untracked, nothing committed
-  assert.equal(read(ignored, 'beta'), now);
+  // p2: its store ignored, so on no branch: said, nothing written or committed
+  assert.equal(read(ignored, 'beta'), was);
   assert.equal(count(ignored), '1', 'nothing committed');
-  assert.match(r.out, /p2: alpha, beta re-derived; not tracked in its repo \(untracked or ignored\): written, nothing committed/, r.out);
-  // p3: uncommitted changes to those paths: not written, not committed, said
+  assert.match(r.out, /p2: its store is not on main \(untracked, ignored or on another branch\): alpha, beta not re-derived, nothing written: node /, r.out);
+  // p3: uncommitted changes to those paths: pushed from the worktree, its checkout left as it is, said
   assert.equal(read(dirty, 'alpha'), 'd1\ns1 local\n', 'its uncommitted file is untouched');
   assert.equal(read(dirty, 'beta'), was);
-  assert.equal(count(dirty), '1');
-  assert.match(r.out, /p3: uncommitted changes to alpha\/contract\.json: not re-derived, nothing committed/, r.out);
+  assert.equal(count(dirty), '1'); assert.equal(git(dirty.origin, 'rev-list', '--count', 'main'), '2');
+  assert.match(r.out, /p3: alpha, beta re-derived, committed and pushed; its checkout stays where it was \(.*\): commit or drop the uncommitted changes, then git -C \S+ pull --ff-only origin main/, r.out);
   // p4: the contract neither derive made is said on its own and left; the other is re-derived and committed alone
   assert.equal(read(hand, 'beta'), 'HAND\n');
   assert.equal(read(hand, 'alpha'), now);
@@ -563,21 +563,22 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   assert.match(r.out, /p13: pins the toolkit at aaaaaaaaaa: its contracts follow its pin, not re-derived here/, r.out);
   assert.equal(read(shortP, 'alpha'), was); assert.equal(count(shortP), '2');
   assert.match(r.out, /p14: pins toolkit "abc1234", not a full commit: its contracts left alone, not re-derived here; set one with tools\/project-check\/pin\.mjs/, r.out);
-  // p5: not on its default branch: nothing written, said
+  // p5: not on its default branch: its main pushed, its checkout and its branch left, said
   assert.equal(read(branch, 'alpha'), was);
   assert.equal(count(branch), '1');
-  assert.match(r.out, /p5: on feature, not its default branch origin\/main tracked: not re-derived, nothing written/, r.out);
-  // p6: committed, the push refused, said
-  assert.equal(count(refusing), '2');
-  assert.match(r.out, /p6: alpha, beta re-derived and committed; the push was refused \(.*refused for now.*\)/, r.out);
-  // p7, p8: ahead of their upstream with what is not a re-derive: nothing written, nothing pushed, said
+  assert.match(r.out, /p5: alpha, beta re-derived, committed and pushed; its checkout stays where it was \(main is not checked out\): git -C \S+ fetch origin main:main/, r.out);
+  // p6: the push refused: nothing kept, said
+  assert.equal(count(refusing), '1'); assert.equal(read(refusing, 'alpha'), was);
+  assert.match(r.out, /p6: the push was refused \(.*refused for now.*\): alpha, beta not re-derived, nothing committed; node /, r.out);
+  // p7, p8: a commit of their own, never pushed with it: the re-derive lands on what the remote holds, said
   assert.equal(read(foreign, 'alpha'), was); assert.equal(count(foreign), '2');
-  assert.match(r.out, /p7: 1 commit\(s\) not on origin\/main that are not re-derived contracts: not re-derived, nothing written/, r.out);
+  assert.match(r.out, /p7: alpha, beta re-derived, committed and pushed; its checkout stays where it was \(.*\): git -C \S+ pull --rebase origin main/, r.out);
+  assert.equal(git(foreign.origin, 'show', 'main:notes.txt'), 'n', 'their commit is theirs to push');
   assert.equal(read(posing, 'alpha'), was);
-  assert.match(r.out, /p8: 1 commit\(s\) not on origin\/main that are not re-derived contracts/, r.out);
-  // p9: its uncommitted spec holds it back
-  assert.equal(read(specced, 'alpha'), was);
-  assert.match(r.out, /p9: uncommitted changes to alpha\/figma\.json: not re-derived/, r.out);
+  assert.equal(git(posing.origin, 'show', 'main:notes.txt'), 'n', r.out);
+  // p9: derived from its committed spec, the uncommitted one kept
+  assert.match(r.out, /p9: alpha, beta re-derived, committed and pushed$/m, r.out);
+  assert.equal(git(specced.repo, 'status', '--porcelain'), 'M figma-design-system/snapshot/components/alpha/figma.json');
   // lib1: re-derived under its public root and committed in its repo alone, the other session's file left uncommitted
   assert.equal(fs.readFileSync(path.join(lib, 'alpha', 'contract.json'), 'utf8'), now, r.out);
   assert.equal(git(pubRoot, 'log', '-1', '--format=%s'), 'Contracts re-derived after spec: a moved field', r.out);
@@ -587,11 +588,12 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   // lib2: its uncommitted contract refused and untouched, nothing of it written
   assert.equal(fs.readFileSync(path.join(lib2, 'alpha', 'contract.json'), 'utf8'), 'd1\ns1 local\n', r.out);
   assert.equal(fs.readFileSync(path.join(lib2, 'beta', 'contract.json'), 'utf8'), was, r.out);
-  assert.match(r.out, /lib2: uncommitted changes to alpha\/contract\.json: not re-derived, nothing committed/, r.out);
-  // lib3: no remote, on a branch of its own: skipped, said, nothing written or committed
+  assert.match(r.out, /lib2: main could not be moved to it \(.*\): alpha, beta not re-derived, nothing committed; commit or drop the uncommitted changes, then TOOLKIT_PROJECTS_ROOT=/, r.out);
+  // lib3: no remote, on a branch of its own: its main moved, checked out nowhere, the branch and its files left
   assert.equal(fs.readFileSync(path.join(lib3, 'alpha', 'contract.json'), 'utf8'), was, r.out);
   assert.equal(git(pubRoot2, 'rev-list', '--count', 'HEAD'), '1', r.out);
-  assert.match(r.out, /lib3: on branch feature, not main or master, with no remote: not re-derived, nothing written/, r.out);
+  assert.equal(git(pubRoot2, 'rev-list', '--count', 'main'), '2', r.out);
+  assert.match(r.out, /lib3: alpha, beta re-derived and committed; no remote to push to/, r.out);
   // the waiter of the batch's other branch is told the same lines
   // (its outcome carries them, and a bin/land waiting on it says them, once)
   const v2 = { branch: 'worktree-n15b', sha: v2sha };
@@ -602,7 +604,8 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   assert.equal(told.code, 'landed', told.out);
   assert.match(told.out, /p1: alpha, beta re-derived, committed and pushed/, `the waiter sees them: ${told.out}`);
   assert.equal(told.out.split('\n').filter((l) => /p1: alpha/.test(l)).length, 1, told.out);
-  // a landing that moves a tool derive does not read re-derives nothing, and pushes what a refused push left
+  // a landing that moves a tool derive does not read re-derives nothing; a re-derive commit a land once left on a
+  // project's main is said, never pushed
   fs.rmSync(hook); fs.rmSync(hook10);
   fs.writeFileSync(path.join(stranded.repo, 'notes.txt'), 'theirs\n'); git(stranded.repo, 'commit', '-qam', 'their work');
   const before = git(tracked.origin, 'rev-parse', 'main');
@@ -620,12 +623,9 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   assert.equal(r.code, 0, r.out);
   assert.equal(git(tracked.origin, 'rev-parse', 'main'), before);
   assert.doesNotMatch(r.out, /alpha, beta re-derived|uncommitted changes/, r.out);
-  assert.equal(git(refusing.origin, 'log', '-1', '--format=%s', 'main'), 'Contracts re-derived after spec: a moved field', r.out);
-  assert.match(r.out, /p6: 1 commit of re-derived contracts pushed/, r.out);
   assert.equal(git(stranded.origin, 'rev-list', '--count', 'main'), '1', 'nothing of p10 pushed');
-  assert.match(r.out, /p10: 1 commit of re-derived contracts not pushed: 1 other commit not on origin\/main sits with it/, r.out);
-  assert.equal(git(posing.origin, 'rev-list', '--count', 'main'), '1', 'a commit only named like a re-derive is never pushed');
-  assert.doesNotMatch(r.out, /p8: .*pushed/, r.out); }
+  assert.equal(git(posing.origin, 'show', 'main:notes.txt'), 'n', 'a commit only named like a re-derive is never pushed');
+  assert.match(r.out, /p8: 1 commit\(s\) of re-derived contracts not pushed: git -C (\S+) pull --rebase && git -C \1 push/, r.out); }
 
 { // the messages a land would push: no origin/main is a refusal, never an empty range read clean
   const { messagesWhy } = await import('./land.mjs');

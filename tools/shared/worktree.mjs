@@ -87,23 +87,27 @@ function runInstall(cwd, cmd, args) {
    a folder whose lockfile differs is linked to the main checkout's as it stands, and said. A failed install leaves no
    folder behind. The whole pass holds a lock in the worktree's own git folder. Returns one line per install made,
    failed or skipped. */
-export function link(main, dir, install = runInstall, own = false) {
+export function link(main, dir, install = runInstall, own = false, place = fs.symlinkSync) {
   if (fs.realpathSync(main) === fs.realpathSync(dir)) return [];
   restore(main);
   // (`own`: the folders the main checkout installs, each installed from the tree's own lockfile, never linked)
   const list = installs(main);
-  exclude(main, list);
-  return locked(path.join(git(dir, 'rev-parse', '--path-format=absolute', '--git-dir'), 'worktree-mjs-link.lock'), () => pass(main, dir, list, install, own));
+  if (place === fs.symlinkSync) exclude(main, list);
+  return locked(path.join(git(dir, 'rev-parse', '--path-format=absolute', '--git-dir'), 'worktree-mjs-link.lock'), () => pass(main, dir, list, install, own, place));
 }
+/* link()'s `place` for a tree whose builds are another's to write (land.mjs rederive): a copy, sharing the disk's blocks
+   where it can, and never a link by full path, so nothing a build writes there reaches the main checkout. */
+export const copied = (from, to) => fs.cpSync(fs.realpathSync(from), to, { recursive: true, verbatimSymlinks: true, mode: fs.constants.COPYFILE_FICLONE,
+  filter: (f) => !(lstat(f).isSymbolicLink() && path.isAbsolute(fs.readlinkSync(f))) });
 /* (`own`: every node_modules installed from the tree's own lockfile, never linked to the main checkout's, for a tree
    that must not follow the main checkout's later installs: a project's pinned toolkit, project-check/pin.mjs) */
-function pass(main, dir, list, install, own) {
+function pass(main, dir, list, install, own, place) {
   const said = [];
   for (const p of list) {
     const to = path.join(dir, p), from = path.join(main, p);
     let st = lstat(to);
     if (!fs.existsSync(path.dirname(to))) continue; // the branch has no such folder: nothing to serve
-    if (path.basename(p) !== 'node_modules') { if (!st) fs.symlinkSync(from, to); continue; }
+    if (path.basename(p) !== 'node_modules') { if (!st) place(from, to); continue; }
     const pkg = path.dirname(p), lockOf = (root) => LOCKS.find(([f]) => read(path.join(root, pkg, f)) !== null);
     // no package here, the branch or main before it having deleted it: the folder is there for its other files or our link
     if (read(path.join(dir, pkg, 'package.json')) === null) { if (st?.isSymbolicLink()) fs.unlinkSync(to); continue; }
@@ -117,11 +121,11 @@ function pass(main, dir, list, install, own) {
     const than = stale && ours === read(path.join(main, pkg, file)) ? "the one the main checkout's packages were installed from" : "the main checkout's";
     if (!own && ours !== null && ours === read(path.join(main, pkg, file)) && !stale) {
       if (real && stamp !== null) fs.rmSync(to, { recursive: true, force: true }); // our install from another lockfile
-      if (!lstat(to)) fs.symlinkSync(from, to);
+      if (!lstat(to)) place(from, to);
       continue;
     }
     if (real && (stamp === null || stamp === ours)) continue; // installed by hand, or already from this lockfile
-    if (!install) { if (!st) fs.symlinkSync(from, to); if (!real) said.push(`${pkg}: its ${file} differs from ${than}: linked to the main checkout's all the same (no install here)`); continue; }
+    if (!install) { if (!st) place(from, to); if (!real) said.push(`${pkg}: its ${file} differs from ${than}: linked to the main checkout's all the same (no install here)`); continue; }
     if (st?.isSymbolicLink()) fs.unlinkSync(to); // the link only: the main checkout's folder is never written
     if (own && ours === null) continue; // (a folder the tree does not install, no lockfile there: nothing to give it)
     if (!lock || ours === null) { said.push(`${pkg}: its ${file} differs from the main checkout's and it has no lockfile to install from: left without node_modules`); continue; }
@@ -357,7 +361,8 @@ export function sweepTemp(main, now = Date.now(), alive = pidAlive) {
   return gone;
 }
 export function pidAlive(pid) { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } }
-export function temp(anyDir, rev) {
+/* (`give`: what the tree gets of the main checkout's installs, link-only unless told) */
+export function temp(anyDir, rev, give = (main, dir) => link(main, dir, null)) {
   const main = mainOf(anyDir);
   sweepTemp(main); // each new one clears what killed runs left
   // under the checkout's own .claude/worktrees, where a full check was proved to run every step (2026-11-20)
@@ -365,8 +370,9 @@ export function temp(anyDir, rev) {
   // behind by its removal, and one sweepTemp's name never matched)
   const sha = git(main, 'rev-parse', '--verify', `${rev}^{commit}`);
   const dir = path.join(main, '.claude', 'worktrees', `.at-${sha.slice(0, 8)}-${process.pid}-${Date.now()}`);
+  exclude(main, ['.claude/worktrees/']); // (never an untracked folder in the checkout it is made beside)
   git(main, 'worktree', 'add', '-q', '--detach', dir, rev);
-  for (const l of link(main, dir, null)) console.error(`worktree: ${l}`); // installs nothing: made afresh for each check
+  for (const l of give(main, dir)) console.error(`worktree: ${l}`); // installs nothing: made afresh for each check
   return { dir, remove: () => { try { git(main, 'worktree', 'remove', '--force', dir); } catch { fs.rmSync(dir, { recursive: true, force: true }); try { git(main, 'worktree', 'prune'); } catch { /* next prune */ } } } };
 }
 

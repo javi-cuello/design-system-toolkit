@@ -8,13 +8,14 @@
 // (2026-12-01: projects re-derived by hand and pushed ahead of their land turned every other land red; a second review
 // found the tests stubbing the step, the stores' place and the push, and three wiring bugs passing under them).
 // A project behind its remote, diverged from it, or whose remote does not answer; its own builds, passing, failing and
-// over uncommitted work; and the trailers its hooks want are walked in the same land, each a project (report 4e500279).
+// over uncommitted work; a person who saves or switches branch during one; a hook that refuses; and the trailers its hooks
+// want are walked in the same land, each a project (report 4e500279). Last, a land killed during a build, and the next.
 // test-land.mjs case (v) walks each refusal with stand-ins; this one proves the real pieces meet.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { notBuilt } from './built.mjs';
@@ -35,7 +36,7 @@ delete process.env.TOOLKIT_LOCK_HELD; delete process.env.TOOLKIT_CHECK_FRESH; de
 process.env.TOOLKIT_STATE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'land-contracts-state-')); // a failed land's event stays here (events.mjs)
 process.env.GIT_AUTHOR_NAME = process.env.GIT_COMMITTER_NAME = 't';
 process.env.GIT_AUTHOR_EMAIL = process.env.GIT_COMMITTER_EMAIL = 't@t';
-const { land } = await import('./land.mjs');
+const { land } = await import('./land.mjs'), { TEMP_STALE_MS } = await import('./worktree.mjs');
 const git = (dir, ...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const quiet = async (f) => { const log = console.log; const out = []; console.log = (l) => out.push(l); try { return { code: await f(), out: out.join('\n') }; } finally { console.log = log; } };
 try {
@@ -136,23 +137,36 @@ TOOLKIT="$(node -e "console.log(require('./snapshot.config.json').toolkit)")"
   const blocked = live('lb', '1002'); elsewhere(blocked, 'notes.txt', 'theirs\n'); edit(blocked, 'mine\n');
   const diverged = live('lc', '1003'); elsewhere(diverged, 'more.txt', 'more\n'); edit(diverged, 'session\n'); git(diverged.repo, 'commit', '-qam', 'a session at work');
   const gone = live('ld', '1004'); git(gone.repo, 'remote', 'set-head', 'origin', '--auto'); fs.renameSync(gone.origin, `${gone.origin}.away`);
-  // a tracked sheet built, an untracked file beside it, an uncommitted note left alone, and the trailer a hook demands
-  const builder = live('le', '1005', { 'bin/styles': `${BUILD}echo made > new.txt\n` }, { ...builds(styles), commitTrailers: { Board: 'none — remade by the toolkit' } });
+  // a tracked sheet built, an untracked file and an ignored one beside it, an uncommitted note left alone, and the trailer a
+  // hook demands; its installed packages are a copy, which the build writes in, with no link by full path out of it
+  const PACKAGES = { '.gitignore': 'node_modules/\n*.bin\n', 'package.json': '{}\n', 'node_modules/dep/v': 'installed\n' };
+  const builder = live('le', '1005', { ...PACKAGES, 'bin/styles': `${BUILD}grep -q installed node_modules/dep/v\ntest ! -e node_modules/linked\necho built > node_modules/dep/v\necho made > new.txt\necho made > out.bin\n` }, { ...builds(styles), commitTrailers: { Board: 'none — remade by the toolkit' } });
+  fs.symlinkSync(builder.repo, path.join(builder.repo, 'node_modules', 'linked'));
   hook(builder, 'commit-msg', 'grep -q "^Board: none" "$1" || { echo "no Board: trailer" >&2; exit 1; }');
   edit(builder, 'mine\n');
-  // a required build that fails once it has written; one not required, which fails beside one that does not
-  const failing = live('lf', '1006', { 'bin/styles': `${BUILD}echo made > new.txt\necho broken > notes.txt\necho first\necho "no such token"\nexit 3\n` }, builds(styles));
+  // a required build that fails once it has written, an ignored file too; one not required, which fails beside one that does not
+  const failing = live('lf', '1006', { ...PACKAGES, 'bin/styles': `${BUILD}echo made > new.txt\necho half > out.bin\necho broken > notes.txt\necho first\necho "no such token"\nexit 3\n` }, builds(styles));
   edit(failing, 'mine\n');
   const lenient = live('lg', '1007', { 'bin/styles': BUILD, 'bin/extra': '#!/bin/sh\necho half > sheet.css\necho half > notes.txt\necho "extra is broken"\nexit 1\n' }, builds(styles, { label: 'extra', run: 'bin/extra' }));
-  // a build that writes over uncommitted work; a push refused, whose commit a later land takes up; trailers the land refuses
+  // a build that writes a file its person has changed; a push refused; trailers the land refuses; a toolkit by a relative path
   const over = live('lh', '1008', { 'bin/styles': `${BUILD}echo built > notes.txt\n` }, builds(styles)); edit(over, 'mine\n');
-  const stranded = live('li', '1009', { 'bin/styles': BUILD }, builds(styles)), refuses = hook(stranded, 'pre-push', 'echo "not today" >&2; exit 1');
-  const clashing = live('ll', '1012'), denies = hook(clashing, 'pre-push', 'exit 1');
+  const denied = live('li', '1009', { 'bin/styles': BUILD }, builds(styles)); hook(denied, 'pre-push', 'echo "not today" >&2; exit 1');
   const misnamed = live('lj', '1010', {}, { commitTrailers: { Toolkit: 'none' } });
+  const relative = live('ll', '1012', { 'bin/styles': BUILD }, { ...builds(styles), toolkit: '../../toolkit' });
+  // a person at work while the build runs (the build does it, in their checkout): a file saved, with a build that passes and
+  // one that fails; a branch switched and committed to. And a commit its hook refuses
+  const theirsAt = (label) => path.join(tmp, 'projects', label);
+  const saved = live('lm', '1013', { 'bin/styles': `${BUILD}echo saved > "${theirsAt('lm')}/notes.txt"\n` }, builds(styles));
+  const savedRed = live('ln', '1014', { 'bin/styles': `${BUILD}echo saved > "${theirsAt('ln')}/notes.txt"\nexit 1\n` }, builds(styles));
+  const switched = live('lo', '1015', { 'bin/styles': `${BUILD}cd "${theirsAt('lo')}"\ngit checkout -q -b feature\necho feature > notes.txt\ngit commit -qam "a feature"\n` }, builds(styles));
+  const hooked = live('lp', '1016', { 'bin/styles': BUILD }, builds(styles)); hook(hooked, 'commit-msg', 'echo "no such rule" >&2; exit 1');
+  // one whose build waits where the test asks it to, for the land killed at the end
+  const hold = path.join(tmp, 'hold'), building = path.join(tmp, 'building');
+  const waits = live('lz', '1017', { 'bin/styles': `${BUILD}if [ -e "${hold}" ]; then ps -o pgid= $$ > "${building}.tmp"; mv "${building}.tmp" "${building}"; sleep 600; fi\n` }, builds(styles));
   // a toolkit elsewhere, which does not hold the landed commit
   const old = path.join(tmp, 'toolkit-old'); execFileSync('git', ['clone', '-q', remote, old], { stdio: 'ignore' });
   const elder = live('lk', '1011', { 'bin/styles': BUILD }, { ...builds(styles), toolkit: old });
-  const untouched = Object.entries({ lb: blocked, lc: diverged, ld: gone, lf: failing, lh: over, lj: misnamed, lk: elder }).map(([label, p]) => ({ label, p, was: stateOf(p) }));
+  const untouched = Object.entries({ lb: blocked, lc: diverged, ld: gone, lf: failing, lh: over, li: denied, lj: misnamed, lk: elder, ll: relative, lp: hooked }).map(([label, p]) => ({ label, p, was: stateOf(p) }));
 
   // the branch: derive gives every contract a field it did not have
   const wt = path.join(main, '.claude', 'worktrees', 'moved');
@@ -178,32 +192,44 @@ TOOLKIT="$(node -e "console.log(require('./snapshot.config.json').toolkit)")"
   assert.equal(git(behind.origin, 'rev-parse', 'main~1'), theirs, r.out);
   assert.deepEqual(files(behind), [behind.rel]);
   assert.doesNotMatch(body(behind), /Built:|Knowledge:/);
-  // each that stands in the way, and the step that settles it
-  assert.match(r.out, new RegExp(`lb: 1 commit\\(s\\) behind origin/main, and git refused to fast-forward it \\(.*notes\\.txt.*\\): not re-derived, nothing written: commit or drop the uncommitted changes, then git -C ${blocked.repo} pull --ff-only, then: node `), r.out);
-  assert.match(r.out, new RegExp(`lc: 1 commit\\(s\\) behind origin/main, with 1 of its own that are not re-derived contracts: not re-derived, nothing written: git -C ${diverged.repo} pull --rebase && git -C ${diverged.repo} push, then: node `), r.out);
+  // each checkout that could not follow, and the step that settles it: the re-derive is on its remote all the same
+  assert.match(r.out, new RegExp(`lb: button re-derived, committed and pushed; its checkout stays where it was \\(.*notes\\.txt.*\\): commit or drop the uncommitted changes, then git -C ${blocked.repo} pull --ff-only origin main`), r.out);
+  assert.match(r.out, new RegExp(`lc: button re-derived, committed and pushed; its checkout stays where it was \\(.*\\): git -C ${diverged.repo} pull --rebase origin main`), r.out);
+  assert.equal(git(diverged.origin, 'show', 'main:notes.txt'), 'notes', 'a session commit is never pushed');
   assert.match(r.out, new RegExp(`ld: origin could not be fetched \\(.*\\), so what it holds is not known: not re-derived, nothing written: git -C ${gone.repo} fetch origin, then: node `), r.out);
   assert.match(r.out, /lj: snapshot\.config\.json: commitTrailers names "Toolkit", which the land writes itself: not re-derived, nothing written/, r.out);
-  assert.match(r.out, new RegExp(`lk: its builds run the toolkit at ${old}, which does not hold [0-9a-f]{10}, landed now: button not re-derived, nothing committed; git -C ${old} pull --ff-only, then: node .* && cd ${elder.repo} && bin/styles`), r.out);
+  assert.match(r.out, new RegExp(`lk: its builds run the toolkit at ${old}, which does not hold [0-9a-f]{10}, landed now \\(git -C ${old} pull --ff-only\\): not re-derived, nothing written; once it is right: node .* && cd ${elder.repo} && bin/styles`), r.out);
+  assert.match(r.out, /ll: snapshot\.config\.json: its builds need "toolkit" as ~\/ or a full path, not "\.\.\/\.\.\/toolkit": not re-derived, nothing written/, r.out);
   // the sheet built from the re-derived contract by the landed toolkit, in the same commit, its trailers one block
   assert.equal(git(builder.origin, 'show', 'main:sheet.css'), '1\n1', r.out);
   assert.deepEqual(files(builder), ['sheet.css', builder.rel]);
-  assert.match(body(builder), /\n\nToolkit: tools\/component-contract\/derive\.cjs\nBuilt: \["sheet\.css"\]\nBoard: none — remade by the toolkit\nKnowledge: none — .*$/);
-  assert.match(r.out, /le: its builds wrote new\.txt, not tracked in its repo: left there, not committed/, r.out);
-  assert.equal(git(builder.repo, 'status', '--porcelain'), 'M notes.txt\n?? new.txt', 'the uncommitted note stays its session\'s');
+  assert.match(body(builder), /\n\nToolkit: tools\/component-contract\/derive\.cjs\nBoard: none — remade by the toolkit\nKnowledge: none — .*$/);
+  assert.match(r.out, /le: new\.txt, out\.bin written, not tracked in its repo: not committed, nor in its checkout; to have them there: node /, r.out);
+  assert.equal(git(builder.repo, 'status', '--porcelain'), 'M notes.txt', 'the uncommitted note stays its session\'s');
+  assert.equal(git(builder.repo, 'rev-parse', 'HEAD'), git(builder.origin, 'rev-parse', 'main'), 'the checkout followed');
+  assert.equal(fs.readFileSync(path.join(builder.repo, 'node_modules', 'dep', 'v'), 'utf8'), 'installed\n', 'a build writes in a copy of the packages');
   // a build that fails: a required one leaves nothing of itself or the contracts, another only what it wrote
-  assert.match(r.out, /lf: its required build "styles" failed \(no such token\): all it wrote is put back: button not re-derived, nothing committed; once it passes: node /, r.out);
-  assert.match(r.out, /lg: its build "extra" failed \(extra is broken\): what it wrote is put back, the rest goes on/, r.out);
+  assert.match(r.out, /lf: its required build "styles" failed \(no such token\): button not re-derived, nothing committed; once it passes: node /, r.out);
+  assert.ok(!fs.existsSync(path.join(failing.repo, 'out.bin')), 'an ignored file a failed build wrote is not left');
+  assert.match(r.out, /lg: its build "extra" failed \(extra is broken\): what it wrote is dropped, the rest goes on/, r.out);
   assert.deepEqual(files(lenient), ['sheet.css', lenient.rel], r.out);
   assert.equal(git(lenient.origin, 'show', 'main:sheet.css'), '1\n1', r.out);
   assert.equal(git(lenient.repo, 'status', '--porcelain'), '', r.out);
-  assert.match(r.out, /lh: its builds write over uncommitted work in notes\.txt, put back as it was: button not re-derived/, r.out);
-  assert.match(r.out, /li: button re-derived and committed; the push was refused \(.*not today.*\)/, r.out);
-  assert.deepEqual(fs.readdirSync(os.tmpdir()).filter((f) => f.startsWith(`kept-tree-${process.pid}-`)), [], 'no kept copy is left');
-  // and its remote moves on before the next land, which rebases that commit and pushes it
-  fs.rmSync(refuses); const passed = elsewhere(stranded, 'more.txt', 'more\n');
-  // another's moves on in the very contract, so its rebase stops and is undone
-  fs.rmSync(denies); elsewhere(clashing, clashing.rel, 'theirs\n'); const clash = stateOf(clashing);
-  assert.match(git(clashing.repo, 'log', '-1', '--format=%s'), /^Contracts re-derived after /, r.out);
+  assert.match(r.out, /lh: button re-derived, committed and pushed; its checkout stays where it was \(.*notes\.txt.*\)/, r.out);
+  // a commit or a push refused: nothing kept
+  assert.match(r.out, /li: the push was refused \(.*not today.*\): button not re-derived, nothing committed; node /, r.out);
+  assert.match(r.out, /lp: its commit was refused \(.*no such rule.*\): button not re-derived, nothing committed; node /, r.out);
+  for (const p of [failing, denied, misnamed, elder, relative, hooked, savedRed]) assert.equal(git(p.origin, 'rev-list', '--count', 'main'), '1', `${p.repo}: ${r.out}`);
+  // a save during the build stays the person's, uncommitted, whether the build passes or fails
+  for (const p of [saved, savedRed]) assert.deepEqual({ status: git(p.repo, 'status', '--porcelain'), notes: stateOf(p).files[2] }, { status: 'M notes.txt', notes: 'saved\n' }, r.out);
+  assert.deepEqual(files(saved), ['sheet.css', saved.rel]);
+  // a branch switched during the build keeps its commit: main gets the re-derive alone
+  assert.deepEqual(files(switched), ['sheet.css', switched.rel], r.out);
+  assert.equal(git(switched.origin, 'rev-list', '--count', 'main'), '2', r.out);
+  assert.equal(git(switched.repo, 'log', '-1', '--format=%D %s'), 'HEAD -> feature a feature');
+  assert.match(r.out, new RegExp(`lo: button re-derived, committed and pushed; its checkout stays where it was \\(main is not checked out\\): git -C ${switched.repo} fetch origin main:main`), r.out);
+  const trees = (p) => git(p.repo, 'worktree', 'list', '--porcelain').split('\n').filter((l) => l.startsWith('worktree ')).map((l) => l.slice(9));
+  for (const p of [behind, failing, denied, hooked, switched]) assert.equal(trees(p).length, 1, 'no worktree is left');
   // and the check on main now holds the projects' contracts to main's derive: green with nothing to re-derive
   const after = execFileSync(process.execPath, [path.join(main, 'tools', 'snapshot', 'check-specs.cjs'), canonical.comps, moved.comps, '--against', git(remote, 'rev-parse', 'main'), '--json'], { encoding: 'utf8', cwd: main });
   for (const c of [canonical.comps, moved.comps]) { const x = JSON.parse(after)[c]; assert.ok(x.bad.length === 0 && x.rederive.length === 0, after); }
@@ -218,12 +244,6 @@ TOOLKIT="$(node -e "console.log(require('./snapshot.config.json').toolkit)")"
   const r2 = await quiet(() => land(wt2));
   assert.equal(r2.code, 0, r2.out);
   assert.match(r2.out, /landed worktree-next/, r2.out);
-  assert.match(r2.out, /li: 1 commit of re-derived contracts pushed/, r2.out);
-  assert.equal(git(stranded.origin, 'rev-parse', 'main~1'), passed, r2.out);
-  assert.deepEqual(files(stranded), ['sheet.css', stranded.rel], r2.out);
-  assert.match(r2.out, new RegExp(`ll: 1 commit\\(s\\) of re-derived contracts not pushed: 1 commit\\(s\\) behind origin/main, and git refused to rebase the 1 re-derive commit\\(s\\) waiting there \\(.*\\): git -C ${clashing.repo} reset --keep @\\{u\\}`), r2.out);
-  assert.deepEqual(stateOf(clashing), clash, r2.out);
-  assert.equal(git(clashing.repo, 'symbolic-ref', '--short', 'HEAD'), 'main', r2.out);
   assert.match(r2.out, /reference copies judged at [0-9a-f]{8} \(no project-green tag: its commit, 0 day\(s\) old\); 2 contract\(s\) re-derived under the base's derive/, r2.out);
   assert.equal(git(RT, 'rev-parse', 'HEAD'), rtAt, 'the land committed nothing to the reference copies');
   assert.equal(git(RT, 'status', '--porcelain'), '', 'the land wrote nothing into the reference copies');
@@ -274,5 +294,30 @@ TOOLKIT="$(node -e "console.log(require('./snapshot.config.json').toolkit)")"
     fs.symlinkSync(canonical.comps, path.join(repo, 'ds'));
     const of = req('./projects.cjs').storeLibraries(canonical.comps);
     assert.ok(of && of.doc === path.join(tmp, 'projects', 'px', 'figma-design-system', 'design-system-context.md'), `the exact path's project: ${of && of.doc}`); }
+  // a land killed during a build: the checkout as it was, and the worktree it left swept by a later land
+  const was = stateOf(waits), wt3 = path.join(main, '.claude', 'worktrees', 'killed'), had = git(waits.origin, 'rev-parse', 'main');
+  git(main, 'worktree', 'add', '-q', '-b', 'worktree-killed', wt3, 'origin/main');
+  fs.appendFileSync(path.join(wt3, 'tools', 'component-contract', 'derive.cjs'), '\n{ const d1 = module.exports.derive; module.exports.derive = (...a) => ({ ...d1(...a), movedAgain: true }); }\n');
+  git(wt3, 'commit', '-qam', 'derive: another field', '-m', 'Figma-facts: none — a test fixture, no Figma mechanic\nBrowser-facts: none — a test fixture, no browser mechanic');
+  fs.writeFileSync(hold, '');
+  const killed = spawn(process.execPath, ['--input-type=module', '-e', `const { land } = await import(${JSON.stringify(path.join(HERE, 'land.mjs'))}); process.exit(await land(${JSON.stringify(wt3)}));`], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let killedOut = ''; for (const o of [killed.stdout, killed.stderr]) o.on('data', (d) => { killedOut += d; });
+  const ended = new Promise((done) => killed.on('close', done));
+  while (!fs.existsSync(building) && killed.exitCode === null) await new Promise((done) => setTimeout(done, 50));
+  assert.ok(fs.existsSync(building), killedOut);
+  killed.kill('SIGKILL'); process.kill(-Number(fs.readFileSync(building, 'utf8')), 'SIGKILL'); await ended;
+  fs.rmSync(hold);
+  assert.deepEqual(stateOf(waits), was, 'a land killed during a build wrote nothing in the checkout');
+  assert.equal(git(waits.origin, 'rev-parse', 'main'), had);
+  const [, left] = trees(waits); assert.ok(left, 'the killed land left its worktree');
+  // (aged past the bound a sweep keeps a worktree for: its name carries when it was made)
+  git(waits.repo, 'worktree', 'move', left, left.replace(/\d+$/, (at) => at - TEMP_STALE_MS - 1000));
+  const wt4 = path.join(main, '.claude', 'worktrees', 'after');
+  git(main, 'worktree', 'add', '-q', '-b', 'worktree-after', wt4, 'origin/main');
+  fs.writeFileSync(path.join(wt4, 'after.txt'), 'after\n'); git(wt4, 'add', 'after.txt'); git(wt4, 'commit', '-qm', 'after');
+  const r4 = await quiet(() => land(wt4));
+  assert.equal(r4.code, 0, r4.out);
+  assert.equal(trees(waits).length, 1, 'the next land swept it');
+  assert.deepEqual(stateOf(waits), was, r4.out);
 } finally { for (const d of [tmp, process.env.TOOLKIT_STATE_DIR]) fs.rmSync(d, { recursive: true, force: true }); }
 console.log('test-land-contracts: passed');
