@@ -218,8 +218,11 @@ function baseTree(root, at) {
 const LESS = /counts less \((20\d\d-\d\d-\d\d), ([A-J]\d+)\): (\S.*)/g;
 /* What a counter changed since the base lets go: the base's own, where its file differs, reads this tree too, and each item
    it finds worse than the new one does is named. Red without a line of the new file, one the base's lacks, that names the
-   counter, one file holding several, and gives the reason in words, dated the base commit's day or later (widened.mjs asks the same of a bound). Only the counter's own
-   file is compared: one loosened through a file it imports, or a list it reads, is not seen here. */
+   counter, one file holding several, and gives the reason in words, dated the base commit's day or later (widened.mjs asks
+   the same of a bound). Only the counter's own file may say it. Compared with it: the files it imports, and each list one of
+   them reads beside its own code, written `join(HERE, '<list>.json')`, `join(ROOT, …)` or `new URL('<list>.json', import.meta.url)`.
+   A list read from the tree it counts is worse()'s, item by item. */
+const LISTS = /\bjoin\((HERE|ROOT), '([\w./-]+\.json)'\)|\bnew URL\('([\w./-]+\.json)', import\.meta\.url\)/g;
 async function letGo(root, base, then, after, { from = 'origin/main', tell = () => {} }) {
   const read = (dir, f) => { try { return fs.readFileSync(path.join(dir, f), 'utf8'); } catch { return null; } };
   const moved = new Map(), differs = (script) => { // (a file only this tree's counter imports: the one that names it changed too)

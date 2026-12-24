@@ -3409,8 +3409,7 @@ function patchFigma() {
       if (r.saved) await officialNow(was);
       // (shown whole either way: what was kept is said in its first line)
       told(r.ok ? `${name} updated in the library` : `${name} not updated`, r.output);
-    });
-    return [];
+    };
   });
 }
 async function pullCode() {

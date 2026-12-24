@@ -138,7 +138,7 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   ok('…and nothing is said', !/changed counter/.test(run('--check').out), run('--check').out);
   back();
   // …and so is one loosened through a file it imports, however far down; its reason stands in the counter's own file, for that counter alone
-  { const at = git('rev-parse', 'HEAD'), MARKS = "export const marks = (t) => t.split('MARK').length - 1;", LAX = MARKS.replace("t.split('MARK').length - 1", '0'), FAR = COUNT.replace("fs.readFileSync(r + '/' + x, 'utf8').split('MARK').length - 1", "marks(fs.readFileSync(r + '/' + x, 'utf8'))").replace("import fs from 'node:fs';", "import fs from 'node:fs'; import { marks } from './near.mjs';"), WHY = `// counts less (${DAY}): one mark alone is a heading, never a fault`;
+  { const at = git('rev-parse', 'HEAD'), MARKS = "export const marks = (t) => t.split('MARK').length - 1;", LAX = MARKS.replace("t.split('MARK').length - 1", '0'), FAR = COUNT.replace("fs.readFileSync(r + '/' + x, 'utf8').split('MARK').length - 1", "marks(fs.readFileSync(r + '/' + x, 'utf8'))").replace("import fs from 'node:fs';", "import fs from 'node:fs'; import { marks } from './near.mjs';"), WHY = `// counts less (${DAY}, A1): one mark alone is a heading, never a fault`;
     put('tools/count.mjs', FAR); put('tools/near.mjs', "export { marks } from './far.mjs';"); put('tools/far.mjs', MARKS);
     git('add', '.'); git('commit', '-qm', 'a counter that imports'); git('update-ref', 'refs/remotes/origin/main', 'HEAD');
     put('tools/far.mjs', LAX);

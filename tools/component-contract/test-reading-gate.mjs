@@ -168,7 +168,7 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
   ok('…and a trailer that states fewer held-out components than are worse excuses none', two.failed && !/\b[hi]\b/.test(two.lines.join(' ').replace('held-out', '')), two);
 }
 { // a leg's held-out line is over that leg's own components, whichever legs are read beside it (report 62f802c6)
-  const { readSide, heldBar, runOf } = await import('./reading-gate.mjs'), at = path.join(R, 'own-legs'), tools = path.join(at, 'tools'), put = (f, text) => { fs.mkdirSync(path.dirname(path.join(tools, f)), { recursive: true }); fs.writeFileSync(path.join(tools, f), text); };
+  const { readSide, shareBar, runOf } = await import('./reading-gate.mjs'), at = path.join(R, 'own-legs'), tools = path.join(at, 'tools'), put = (f, text) => { fs.mkdirSync(path.dirname(path.join(tools, f)), { recursive: true }); fs.writeFileSync(path.join(tools, f), text); };
   put('snapshot/projects.cjs', 'exports.layout = (_, label) => ({ projectDir: label });\n');
   // (READ: { leg: { component: rows, or null for one not read } }; eval's round line is its own, whatever the leg's list)
   put('component-contract/eval.mjs', `export { roundLines } from ${JSON.stringify(new URL('./eval-legs.mjs', import.meta.url).href)};
@@ -178,12 +178,14 @@ export const measure = (w, names, t, { legs }) => ({ legs: Object.fromEntries(le
 export const withKinds = (w, m) => m;
 export const counts = () => ({});
 `);
-  const row = [{ at: 'x', library: 1, drawn: 2 }], barOf = async (read, legs, { components = { self: ['a', 'b'], browser: ['a', 'c'] }, own } = {}) => { process.env.READ = JSON.stringify(read); const work = fs.mkdtempSync(path.join(at, 'w-')); try { return (await readSide(tools, at, 'lib', components, { work, legs, own, held: ['a', 'b', 'c'] })).bars; } finally { delete process.env.READ; } };
+  const row = [{ at: 'x', library: 1, drawn: 2 }], barOf = async (read, legs, { components = { self: ['a', 'b'], browser: ['a', 'c'] }, own, set = 'held-out', held = ['a', 'b', 'c'] } = {}) => { process.env.READ = JSON.stringify(read); const work = fs.mkdtempSync(path.join(at, 'w-')); try { return Object.fromEntries(Object.entries((await readSide(tools, at, 'lib', components, { work, legs, own, held })).bars).map(([leg, sets]) => [leg, sets[set]])); } finally { delete process.env.READ; } };
   const good = { self: { a: [], b: [] }, browser: { a: [], c: [] } }, alone = await barOf(good, ['self']), beside = await barOf(good, ['self', 'browser']);
   ok('a component accepted on another leg alone is in no share of this one, read alone or beside it', alone.self && alone.self.of === 2 && alone.self.same === 2 && JSON.stringify(beside.self) === JSON.stringify(alone.self) && beside.browser.of === 2, { alone, beside });
   const second = runOf({ accepted: { self: { a: 0, b: 0 }, second: { a: 0, c: 0 } } }, ['self', 'second']), round = await barOf({ self: { a: [], b: [] }, second: { a: [], c: [] } }, second.legs, second);
   ok('and one the self leg reads for the second leg alone is read, and in no share of the self leg', second.components.self.join() === 'a,b,c' && JSON.stringify(round.self) === JSON.stringify(alone.self), { second, round });
-  const fell = await barOf({ ...good, self: { a: [], b: row } }, ['self', 'browser']), gone = await barOf({ ...good, self: { a: [] } }, ['self', 'browser']), line = (n) => ({ ...alone.self, strictly: n, apartFromGaps: n }), judge = (b) => heldBar('lib', 'self', { ...b.self, strictly: b.self.same, apartFromGaps: b.self.same }, [line(2)]);
+  const fell = await barOf({ ...good, self: { a: [], b: row } }, ['self', 'browser']), gone = await barOf({ ...good, self: { a: [] } }, ['self', 'browser']), line = (n) => ({ ...alone.self, strictly: n, apartFromGaps: n }), judge = (b, set = 'held-out') => shareBar('lib', set, 'self', { ...b.self, strictly: b.self.same, apartFromGaps: b.self.same }, [line(2)]);
+  const known = { set: 'known', held: ['c'] }, whole = await barOf(good, ['self', 'browser'], known), lost = await barOf({ ...good, self: { a: [] } }, ['self', 'browser'], known);
+  ok('the known components are in a share of their own, over the leg they are accepted on, and one not read lowers it', whole.self.of === 2 && whole.self.same === 2 && whole.browser.of === 1 && judge(lost, 'known').failed && !judge(whole, 'known').failed, { whole, lost });
   ok('and one accepted on this leg that fell, or was not read, is still refused', judge(fell).failed && judge(gone).failed && gone.self.of === 2 && !judge(beside).failed, { fell, gone });
 }
 { // a held-out set held at every land to its known components' bar (principle D3): counted, never named

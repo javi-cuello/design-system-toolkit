@@ -281,13 +281,15 @@ for (const leg of legs.split(',')) for (const h of heldArg.split(',').filter(Boo
   const kinds = E.rowKinds ? E.rowKinds(where, h, e, x.unsaid || [], leg) : [];
   (held[leg] ||= {})[h] = e.map((r, i) => (kinds[i] ? { ...r, kind: kinds[i] } : r));
 }
-// (and the round line of those components, and of the known ones, on each leg, as the ledger's is counted: the shares a stage's bar is held to, shareBar)
+// (and the round line of those components, and of the known ones, on each leg, as the ledger's is counted: the shares a
+// stage's bar is held to, shareBar; each leg over its own list alone, one with no entry counted as not read, so the legs
+// read beside it change no share)
 const bars = {};
 if (E.roundLines && E.withKinds) {
-  const heldNames = new Set(heldArg.split(',').filter(Boolean)), kinded = E.withKinds(where, m);
+  const heldNames = new Set(heldArg.split(',').filter(Boolean)), own = JSON.parse(ownArg);
   for (const set of ['known', 'held-out']) {
-    const only = Object.fromEntries(Object.entries(kinded.legs).map(([leg, cs]) => [leg, Object.fromEntries(Object.entries(cs).filter(([h]) => heldNames.has(h) === (set === 'held-out')))]));
-    for (const { leg, apartFromGaps, strictly, same, setAside, measured, stale, of, definition } of E.roundLines(label, { ...kinded, legs: only }, {})) (bars[leg] ||= {})[set] = { apartFromGaps, strictly, same, setAside, measured, stale, of, definition };
+    const only = Object.fromEntries(legs.split(',').map((leg) => [leg, Object.fromEntries((own[leg] || []).filter((h) => heldNames.has(h) === (set === 'held-out')).map((h) => [h, (m.legs[leg] || {})[h] || { skipped: '${NO_READING}' }]))]));
+    for (const { leg, apartFromGaps, strictly, same, setAside, measured, stale, of, definition } of E.roundLines(label, E.withKinds(where, { ...m, legs: only }), {})) (bars[leg] ||= {})[set] = { apartFromGaps, strictly, same, setAside, measured, stale, of, definition };
   }
 }
 // (every count of the legs read: the rows and the derived ones, left, predicted, strict)
