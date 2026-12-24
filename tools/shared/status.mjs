@@ -466,7 +466,7 @@ async function principlesReview(text, plan, stage, root) {
   const list = principleList(root), why = [], head = git('rev-parse', '--short=9', 'HEAD');
   if (!list.length) return { said: '', refused: ` ${NO_LIST}` };
   // the numbers, by this tree's counters, counted once: a "met" is held to them, and they are compared with the start's below
-  const numbered = listOf(root), now = await counts(root, { list: numbered });
+  const numbered = listOf(root), now = await counts(root, { list: numbered, record: true }); // (a reading not kept is made, as a land's is)
   const got = reviewOf(text, stage), at = got && git('rev-parse', '--verify', '--quiet', `${got.at}^{commit}`);
   if (!got) why.push(`the plan holds no review of ${stage}'s work against the principles`);
   else {
@@ -481,7 +481,7 @@ async function principlesReview(text, plan, stage, root) {
   const from = stageStart(text, plan, stage, git), told = [];
   if (!from) why.push(`where ${stage} began is not known, so its numbers are compared with nothing: no other stage of this plan has a logged exit, and ${stage} is not its "Current stage:"`);
   let start = null;
-  try { start = from ? await against(root, { at: from, from: 'the start', list: numbered, after: now, tell: (l) => told.push(l) }) : null; if (from && !start) throw new Error(`no commit ${from}`); } catch (e) { why.push(`the principles' numbers were not counted at its start: ${e.message.trim().split('\n')[0]}`); }
+  try { start = from ? await against(root, { at: from, from: 'the start', list: numbered, after: now, tell: (l) => told.push(l), record: true }) : null; if (from && !start) throw new Error(`no commit ${from}`); } catch (e) { why.push(`the principles' numbers were not counted at its start: ${e.message.trim().split('\n')[0]}`); }
   const n = (c) => c?.n ?? 'not measured', at0 = (id) => (start && !start.was.includes(id) ? 'new' : n(start?.before[id]));
   const said = [...numbered.map((p) => `  ${p.id} · ${p.name}: ${p.parts.filter((x) => x.id).map((x) => `${x.id} ${at0(x.id)} → ${n(now[x.id])}`).join(', ') || 'no number: its parts are held by tests, or by nothing yet'}`), ...told.map((l) => `  ${l}`)];
   const how = new Map(numbered.flatMap((p) => p.parts).filter((x) => x.id).map((x) => [x.id, ` (node ${[x.script, ...x.args].join(' ')} --items)`]));

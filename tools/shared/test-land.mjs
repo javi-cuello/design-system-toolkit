@@ -8,6 +8,7 @@ import path from 'node:path';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { landBench } from './land-bench.mjs';
+import { readingsKept } from './land.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-land-')));
@@ -64,6 +65,16 @@ const { trainCalled, events, land, queued, judgeInForTest, remote, main, count, 
   const h = await quiet(() => judgeInForTest(F, 'HEAD'));
   assert.equal(process.env.TOOLKIT_JUDGED_ROOT, path.join(JD, `frozen-${process.pid}-x`, 'copies'), h.out);
   delete process.env.TOOLKIT_JUDGED_ROOT; }
+
+// the double readings a joined tree lacks are made before it is checked, by its own principles.mjs; one not made is said, and a tree without the flag is left alone
+{ const F = path.join(tmp, 'readings'), f = path.join(F, 'tools/toolkit-check/principles.mjs'), asked = path.join(tmp, 'asked');
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  const says = (code) => { fs.writeFileSync(f, code); fs.rmSync(asked, { force: true }); return quiet(async () => readingsKept(F)); }, made = () => fs.existsSync(asked) && fs.readFileSync(asked, 'utf8');
+  const note = `import fs from 'node:fs'; if (process.argv.includes('--record')) fs.writeFileSync(${JSON.stringify(asked)}, process.cwd());`;
+  assert.equal((await says(note)).out.trim(), ''); assert.equal(made(), F);
+  assert.match((await says(`${note} console.log('B4 here: no browser'); process.exit(1);`)).out, /the double readings were not made: B4 here: no browser/);
+  await says(`import fs from 'node:fs'; fs.writeFileSync(${JSON.stringify(asked)}, '');`); assert.equal(made(), false);
+  const land = fs.readFileSync(path.join(HERE, 'land.mjs'), 'utf8'); assert.ok(/readingsKept\(dir\);\n\s*judgedLine = judgeIn/.test(land) && /readingsKept\(t\.dir\);\n\s*const quick/.test(land), 'asked before the quick check and before the full one'); }
 
 // (finding 3) a frozen folder that cannot be removed (EACCES stands for EBUSY/EPERM): said, the land still lands and its lock is released
 const locked = path.join(tmp, 'judged', `frozen-${process.pid}-a-locked`);

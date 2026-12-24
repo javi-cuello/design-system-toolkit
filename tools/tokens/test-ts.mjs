@@ -81,6 +81,8 @@ const over = run('generate-ts.mjs', dir, kept);
 ok('a folder that holds other files keeps them, and a module of an earlier run goes', over.status === 0 && fs.existsSync(at('mine.ts')) && fs.existsSync(at('sub/a.txt')) && fs.existsSync(at('semantic.ts')) && !fs.existsSync(at('gone.ts')), over.stderr + fs.readdirSync(kept));
 fs.writeFileSync(at('index.ts'), 'export {};\n'); const way = run('generate-ts.mjs', dir, kept);
 ok('…and a file of another\'s under a name it writes is refused, nothing written', way.status === 1 && /index\.ts in .* was not written by this tool/.test(way.stderr) && fs.readFileSync(at('index.ts'), 'utf8') === 'export {};\n', way.stderr);
+fs.renameSync(at('index.ts'), at('Index.ts')); fs.mkdirSync(at('x.ts')); const cased = run('generate-ts.mjs', dir, kept);
+ok('…in other capitals too, a folder named as a module beside it', cased.status === 1 && /Index\.ts in .* was not written by this tool/.test(cased.stderr) && fs.readFileSync(at('Index.ts'), 'utf8') === 'export {};\n', cased.stderr);
 
 // nothing to read is a failure, never a pass
 const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'tokens-ts-empty-'));

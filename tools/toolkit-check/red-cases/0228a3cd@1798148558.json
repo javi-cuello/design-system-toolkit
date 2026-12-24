@@ -1,0 +1,7 @@
+{
+ "report": "0228a3cd",
+ "at": 1798148558,
+ "test": "tools/tokens/test-ts.mjs",
+ "case": "a folder that holds other files keeps them, and a module of an earlier run goes",
+ "red": "2026-12-24"
+}

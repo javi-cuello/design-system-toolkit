@@ -1,0 +1,7 @@
+{
+ "report": "2b40acce",
+ "at": 1798148558,
+ "test": "tools/project-check/test-pin.mjs",
+ "case": "the gates a project runs hand off to its pin: its check, its hooks, its token build and its parity run",
+ "red": "2026-12-24"
+}

@@ -317,8 +317,8 @@ export function measure(where, only = [], now = {}, { legs: asked = null, older 
   // (a Figma reading's own rule is figmaStale's, which --meets reads too: one owner)
   const stale = (leg, folder, contract) => { const t = (taken[leg] || {})[folder]; return !t ? 'taken before readings were fingerprinted' : t.failed ? `its last read failed (${t.failed}): this one is older` : unchecked(leg) ? unchecked(leg) : t.kept ? 'kept from an earlier drawing (this run did not draw it)' : t.hash !== hashOf(contract) ? 'its contract changed since' : leg === 'self' ? moved(t, now.inputs && now.inputs[folder], 'self', folder, ownNow(folder)) : null; };
   const figmaStaleOf = (folder, contract, back) => figmaStale((taken.figma || {})[folder], folder, contract, back, now, pinned ? pin('figma', folder) : null);
-  // a reading from code of another pinned build than today's (its tag or its stories), or of none recorded, is stale
-  const builtMoved = (was) => (!now.built ? null : !was ? 'taken before its build was recorded' : was.tag !== now.built.tag ? `read from the build of ${was.tag}, ${now.built.tag} pinned now` : was.index !== now.built.index ? 'its build\'s stories changed since' : null);
+  // a reading from code of another pinned build than today's (its tag, its stories or the code it serves), or of none recorded, is stale
+  const builtMoved = (was) => (!now.built ? null : !was ? 'taken before its build was recorded' : was.tag !== now.built.tag ? `read from the build of ${was.tag}, ${now.built.tag} pinned now` : was.index !== now.built.index ? 'its build changed since (its stories, or the code it serves)' : null);
   // a reading from code taken under another Chrome major, or before its Chrome was recorded, is stale
   const browserMoved = (was) => (!now.chrome ? null : !was ? 'taken before its Chrome was recorded' : was !== now.chrome ? `taken under Chrome ${was}, ${now.chrome} installed now` : null);
   // a reading from code read by other reader code than today's (from-code's `reader`, its whole import closure), or before

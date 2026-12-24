@@ -203,6 +203,20 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   ok('a reading nobody kept is not measured where none is asked for', /^not recorded here/.test((await kept(false)).why));
   put('broken', ''); ok('…its making, failed, is not measured either, and says why', /making it failed: no browser/.test((await kept(true)).why)); rmSync(join(root, 'broken'));
   ok('…and with --record it is made, then counted', (await kept(true)).of === 1);
+  // the flag a land gives: this tree's reading and its base's, each made where it is not kept, and nothing else counted
+  { const at = git('rev-parse', 'HEAD'), made = join(root, '.git/made'), KEPT = readFileSync(join(root, 'tools/kept.mjs'), 'utf8');
+    put('tools/kept.mjs', KEPT.replace("fs.writeFileSync(f, '');", `{ fs.writeFileSync(f, ''); fs.appendFileSync(${JSON.stringify(made)}, at + '\\n'); }`)); put('standards/toolkit-standard.md', md([COUNTER, '  - `A2` n: `tools/kept.mjs --count`']));
+    git('add', 'tools', 'standards'); git('commit', '-qm', 'a counter with a reading to keep'); git('update-ref', 'refs/remotes/origin/main', 'HEAD'); put('data/z', 'clean'); rmSync(join(root, 'kept'), { force: true });
+    const r = run('--record'), roots = readFileSync(made, 'utf8').trim().split('\n');
+    ok('--record makes the reading of this tree and of the one it began from', r.status === 0 && r.out.trim() === 'A2: read, here and at its base' && roots.length === 2 && roots.includes(root) && new Set(roots).size === 2, `${r.out}\n${roots}`);
+    rmSync(join(root, 'kept')); put('broken', ''); const no = run('--record');
+    ok('…and is red where one could not be made, naming which', no.status === 1 && /^A2 here: .*making it failed: no browser$/.test(no.out.trim()), no.out);
+    const asked = readFileSync(made, 'utf8'); run('--check'); ok('…and --check makes none', readFileSync(made, 'utf8') === asked && !existsSync(join(root, 'kept')));
+    git('reset', '-q', '--hard', at); git('update-ref', 'refs/remotes/origin/main', at); rmSync(join(root, 'broken'), { force: true }); put('tools/kept.mjs', KEPT); }
+  // one past its limit is ended with all it started, and says so
+  put('tools/kept.mjs', `import fs from 'node:fs'; import { spawn } from 'node:child_process'; if (process.argv.includes('--record')) { fs.writeFileSync(${JSON.stringify(join(root, 'kid'))}, String(spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' }).pid)); setInterval(() => {}, 1000); } else { console.error('not recorded here: no reading'); process.exit(1); }`);
+  process.env.TOOLKIT_RECORDING_MS = '2000'; const hung = await kept(true); delete process.env.TOOLKIT_RECORDING_MS; await new Promise((r) => setTimeout(r, 200));
+  ok('…one past its limit is stopped with all it started', /ran past its limit and was stopped/.test(hung.why) && !/^[^Z\s]/.test(spawnSync('ps', ['-o', 'state=', '-p', readFileSync(join(root, 'kid'), 'utf8')], { encoding: 'utf8' }).stdout.trim()), hung.why);
   put('tools/late.mjs', 'setTimeout(() => {}, 60000);');
   ok('…and one past it again is not measured, and says so', /ran past 1 s/.test((await counts(root, { list: LATE, limit: 200 })).A1.why));
   back();

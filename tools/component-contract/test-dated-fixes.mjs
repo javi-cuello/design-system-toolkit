@@ -4,6 +4,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { brokenMain } from './fixtures/figma-stand-ins.mjs';
 import { inputOf } from './fixtures/page-stand-ins.mjs';
@@ -69,4 +72,16 @@ test('report 0fa32fd8: the fact that no CSS states Figma\'s rounding without mea
   const f = JSON.parse(fs.readFileSync(new URL('./figma-facts.json', import.meta.url), 'utf8')).facts.find((x) => x.id === 'auto-width-text-rounds-up');
   assert.match(f.source, /https:\/\/drafts\.csswg\.org\/css-sizing-4\//);
   assert.match(f.fact, /calc-size\(\)/);
+});
+test('report 002818f4: a commit that moves only the facts of a component page of the knowledge base is among what the reading gate reads', async () => {
+  const { GATE, readsAt } = await import('./reading-gate.mjs');
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'dated-fixes-')), page = 'knowledge/ui/components/box.md';
+  const put = (f, text) => { fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true }); fs.writeFileSync(path.join(repo, f), text); };
+  const git = (...a) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...a], { stdio: 'pipe' });
+  const commit = (attr) => { put(page, `# Box\n\n\`\`\`kb-facts\n${JSON.stringify({ kind: 'box', parts: [{ part: 'root', element: 'button', role: null, name: [attr], aria: [], pseudo: [], keys: [] }], sources: [] })}\n\`\`\`\n`); git('add', '.'); git('commit', '-qm', attr); };
+  try {
+    for (const f of [...GATE.entries, ...GATE.also]) put(path.posix.join('tools/component-contract', f), '');
+    git('init', '-q'); commit('content'); commit('aria-label');
+    assert.ok(readsAt(repo, ['HEAD~1', 'HEAD']).includes(page));
+  } finally { fs.rmSync(repo, { recursive: true, force: true }); }
 });

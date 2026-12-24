@@ -277,6 +277,15 @@ export function readsOf(dir, base, head = 'HEAD') {
    owned by it (TOOLKIT_FREEZE_OWNER): removed once its step is done (trial.cjs release). Its line (the copies'
    commits, no label) said, and returned for the landed line; '' where it could not be frozen, said, and bin/check
    freezes its own. */
+/* The double reading a principle counts, made for the tree `dir` holds and for main's where this machine keeps none: a land
+   joins its branch with a main nobody read it on, and was red for that alone (2026-12-24, twice). One that could not be made is said here, and the check's
+   own count then says it was not measured. A tree older than the flag has none to make. */
+export function readingsKept(dir) {
+  const f = path.join(dir, 'tools', 'toolkit-check', 'principles.mjs');
+  if (!fs.existsSync(f) || !fs.readFileSync(f, 'utf8').includes("'--record'")) return;
+  const r = runGroup(process.execPath, [f, '--record'], { cwd: dir, encoding: 'utf8', timeout: 3600000 }); // chosen: four readings of its own 15-minute limit
+  if (r.status !== 0) say(`the double readings were not made: ${r.over ? 'they ran over an hour and were stopped' : (r.stdout || r.stderr || `exit ${r.status}`).trim().split('\n').pop()}`);
+}
 function judgeIn(dir, base) {
   delete process.env.TOOLKIT_JUDGED_ROOT; delete process.env.TOOLKIT_FREEZE_RAN_OVER;
   // (the freeze's own budget, its re-derive included, as trial.cjs owns it, given to it and a margin after: so this
@@ -422,6 +431,7 @@ async function step(main, me, state) {
       // machine's 10 cores: one full check at four took 768 s, against 15 to 25 minutes at two that day, nothing red from load)
       load = loadNote();
       if (load) say(`measuring on a swamped machine: ${load}`);
+      readingsKept(dir);
       judgedLine = judgeIn(dir, base);
       stepChecked = true;
       try { code = await check(dir, ['--no-fix', '--workers=4'], got); } finally { delete process.env.TOOLKIT_CHECK_RERUN_FILE; }
@@ -699,6 +709,7 @@ async function quickCheck(main, sha) {
     // tree before the lock (reading-gate.mjs --warm, which never refuses): under the lock the gate reuses a reading only
     // where every input is the same, report 48ec009a: atlassian 1475 s, carbon 941 s, material3 760 s held the lock)
     warm = warmOutside(t.dir, onto);
+    readingsKept(t.dir);
     const quick = await new Promise((resolve) => {
       let out = '';
       const c = spawn(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'check-cache.mjs'), t.dir, '--quick', '--no-fix'], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, TOOLKIT_CHECK_NO_EVENT: '1' } }); // (its red is the land's, which records it once)
@@ -740,7 +751,7 @@ async function quickCheck(main, sha) {
    Every line said is returned, for the outcome a waiter reads. Best effort: said, never a failed landing.
    2026-12-01: projects re-derived by hand and pushed ahead of their land turned every other session's land red. */
 // (git that never prompts: quiet-git.cjs, its one owner)
-const { quietEnv } = createRequire(import.meta.url)('./quiet-git.cjs');
+const { quietEnv, runGroup } = createRequire(import.meta.url)('./quiet-git.cjs');
 const RE_DERIVED = 'Contracts re-derived after ';
 function rederive(dir, base, sha) {
   const said = [], tell = (l) => { said.push(l); say(l); };
