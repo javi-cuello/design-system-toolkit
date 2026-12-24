@@ -16,6 +16,7 @@
  * refusal where the code passes closes every caller that declares. A file that also names use_figma in words it prints
  * hands a session code to paste there, past every refusal: it needs a tracked test that finds the document the same after
  * it (leavesDocument). A plugin is shut too where every write it can make waits for a press (unasked). Every other door is bad.
+ * counts less (2026-12-25, I2): a write request is read with the address it goes to, so a POST to this machine's own service (screens-session.mjs restarting it) is no REST write to Figma
  * What it does not open: a script that hands its request to another file's REST call, and which address a request goes to
  * in a file that names the API; a session calling a Figma tool itself, past every script here, and the skills' text and Python
  * that give it code to paste; whether the refusal comes before the first write; and which of the doors a test's helper

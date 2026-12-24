@@ -401,20 +401,20 @@ const HIDDEN = /\[hidden\](?::where\(:not\(\[hidden=(["']?)until-found\1\]\)\)|:
 const hiddenOf = (selector) => (HIDDEN.test(selector) ? selector.replace(HIDDEN, '').replace(/^\*$/, '') : null);
 export const hiddenGlobally = (sheets) => displays(sheets).some((d) => d.none && !d.when && hiddenOf(d.selector) === '');
 /* What the cascade says of a display `d` on a hidden element: 'hidden', 'shown', or null where the source does not tell.
-   `own`: the selectors every such element matches. `may`: whether a selector could match one. */
+   `own`: the selectors every such element matches. `may`: whether a selector could match one; without it none is known to. */
 const outcome = (d, all, sheets, { own, may, unread }) => {
   const holds = (h) => !h.when || h.when === d.when;
   const sure = (h) => own.includes(h.selector) || ['', d.selector, ...own].includes(hiddenOf(h.selector));
   const nones = all.filter((h) => h.none), said = nones.filter((h) => sure(h) && holds(h)).map((h) => beats(h, d, sheets, unread));
   if (said.includes(true)) return 'hidden';
-  const perhaps = nones.some((h) => !(sure(h) && holds(h)) && (sure(h) || (h.selector.includes('[hidden') && may(h.selector))) && beats(h, d, sheets, unread) !== false);
+  const perhaps = nones.some((h) => !(sure(h) && holds(h)) && (sure(h) || (h.selector.includes('[hidden') && may?.(h.selector))) && beats(h, d, sheets, unread) !== false);
   return unread || d.when || !own.includes(d.selector) || said.includes(null) || perhaps ? null : 'shown';
 };
 /* The displays no global rule surely beats, nor one of their own with [hidden] added. Which element a script hides is not
    in the source, so none is a proven fault. */
 export const pastGlobal = (sheets, { unread = false } = {}) => {
   const all = displays(sheets);
-  return all.filter((d) => !d.none && subjectOf(d.selector) !== null && outcome(d, all, sheets, { own: [], may: () => false, unread }) !== 'hidden');
+  return all.filter((d) => !d.none && subjectOf(d.selector) !== null && outcome(d, all, sheets, { own: [], unread }) !== 'hidden');
 };
 /* The lines where a script sets the attribute. Which element it hides is not in the source, so only a global rule answers for it. */
 export const scriptHides = (source) => source.split('\n').flatMap((line, i) => (/\.hidden\s*=(?!=)|\b(set|toggle)Attribute\(\s*['"`]hidden['"`]/.test(line) ? [i + 1] : []));
