@@ -41,7 +41,7 @@ const fresh = (home, c, folder = 'tag') => { fs.mkdirSync(path.join(home, 'round
   const { tokensRead, namesIn } = await import('./eval.mjs');
   const named = namesIn([{ description: 'grows to scale; a database', anatomy: { a: { kind: 'instance', component: 'Icon/arrow-left / Size=16', constraints: { horizontal: 'scale' } } } }, { props: { icon: { default: 'x' } } }]);
   const snap = (icons, extra = {}) => ({ _meta: { file: 'UI', fileKey: 'K', snapshotAt: extra.at || 't1', version: { id: extra.at || 't1' }, hash: extra.at || 'h1', pages: ['P'], icons,
-    sources: { K: { at: extra.at || 't1', seq: 1, plugin: '0.1', owns: { icons, iconSizes: Object.fromEntries(icons.map((i) => [i, [16]])), iconColours: Object.fromEntries(icons.map((i) => [i, 'Icon/strong'])) } } } },
+    sources: { K: { at: extra.at || 't1', seq: 1, plugin: '0.1', owns: { icons, iconSizes: Object.fromEntries(icons.map((i) => [i, [16]])), iconColours: Object.fromEntries(icons.map((i) => [i, 'Icon/strong'])), iconVariables: Object.fromEntries(icons.map((i) => [i, [{ name: 'Icon/strong', id: 'V:1' }]])) } } } },
     collections: { Semantic: { values: { Light: extra.values || { 'A/one': '#000', 'A/two': '#fff' } } } } });
   const key = (s) => JSON.stringify(tokensRead(s, named));
   const base = key(snap(['arrow-left', 'x']));

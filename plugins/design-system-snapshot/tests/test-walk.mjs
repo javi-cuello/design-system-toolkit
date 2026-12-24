@@ -665,7 +665,7 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
   ok("three mains the bindings' read had no answer for are said, and leave the walk its own three tries", JSON.stringify(slow.run.said()) === "[0,0,0]" && after === dot && /4 instance/.test(b.unread[0].reason), JSON.stringify([slow.run.said(), b.unread]));
   // (the audit's facts: a variable Figma refuses, or never gives, is said beside the names it gave)
   const alias = (id) => ({ type: "VARIABLE_ALIAS", id });
-  const facts = async (ask) => { const f = at([{ type: "FRAME", id: "f", name: "Row", children: [], explicitVariableModes: { "VariableCollectionId:1:1": "m" }, boundVariables: { itemSpacing: alias("v:a"), width: alias("v:b") } }], { variables: { ...figma.variables, getLocalVariablesAsync: noneAsync, getLocalVariableCollectionsAsync: noneAsync, getVariableCollectionByIdAsync: async () => null, getVariableByIdAsync: async (id) => (id === "v:b" ? ask() : { id, name: id }) }, getLocalTextStylesAsync: noneAsync, getLocalPaintStylesAsync: noneAsync, getLocalEffectStylesAsync: noneAsync }); const r = await f.run.collectFacts(); return [r.used.join(), (r.unreadable || []).map((u) => u.reason).join()]; };
+  const facts = async (ask) => { const f = at([{ type: "FRAME", id: "f", name: "Row", children: [], explicitVariableModes: { "VariableCollectionId:1:1": "m" }, boundVariables: { itemSpacing: alias("v:a"), width: alias("v:b") } }], { variables: { ...figma.variables, getLocalVariablesAsync: noneAsync, getLocalVariableCollectionsAsync: noneAsync, getVariableCollectionByIdAsync: async () => null, getVariableByIdAsync: async (id) => (id === "v:b" ? ask() : { id, name: id }) }, getLocalTextStylesAsync: noneAsync, getLocalPaintStylesAsync: noneAsync, getLocalEffectStylesAsync: noneAsync }); const r = await f.run.collectFacts(); return [r.used.map((v) => v.name).join(), (r.unreadable || []).map((u) => u.reason).join()]; };
   const [threw, never, gone] = [await facts(() => Promise.reject(new Error("no connection"))), await facts(() => new Promise(() => {})), await facts(async () => null)];
   ok("a variable the components bind that Figma refuses or never gives is said in the facts, never left out as unused; one it says is gone is not", [threw, never].every(([u, w]) => u === "v:a" && /did not give 1 variable/.test(w)) && gone[0] === "v:a" && gone[1] === "", JSON.stringify([threw, never, gone]));
 }
@@ -677,7 +677,7 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
     const page = { type: "PAGE", id: "p1", name: "Card", loadAsync: async () => {}, children: [comp] }; comp.parent = page;
     searchable(page);
     const variables = { ...figma.variables, getLocalVariablesAsync: noneAsync, getLocalVariableCollectionsAsync: noneAsync, getVariableCollectionByIdAsync: async () => null, getVariableByIdAsync: async (id) => ({ id, name: id, valuesByMode: {} }), ...x.variables };
-    return vm.runInContext(src + "\n;({ collectTokens, namesShared, walk, notesOf, glyphFill, variable, collectionOf, collectScreens, boundKept, boundSet, bound: () => boundIds, said: () => boundUnread(), collectScreensOf: (f) => { const pg = figma.root.children[0]; pg.children = [f]; f.parent = pg; return collectScreens(); } })", vm.createContext({ figma: { ...figma, root: { name: "Lib", getPluginData: () => "", setPluginData: () => {}, children: [page] }, getNodeByIdAsync: async () => null, getLocalTextStylesAsync: noneAsync, getLocalPaintStylesAsync: noneAsync, getLocalEffectStylesAsync: noneAsync, ...x, variables }, console, setTimeout, clearTimeout }));
+    return vm.runInContext(src + "\n;({ collectTokens, namesShared, walk, notesOf, glyphPaints, variable, collectionOf, collectScreens, boundKept, boundSet, bound: () => boundIds, said: () => boundUnread(), collectScreensOf: (f) => { const pg = figma.root.children[0]; pg.children = [f]; f.parent = pg; return collectScreens(); } })", vm.createContext({ figma: { ...figma, root: { name: "Lib", getPluginData: () => "", setPluginData: () => {}, children: [page] }, getNodeByIdAsync: async () => null, getLocalTextStylesAsync: noneAsync, getLocalPaintStylesAsync: noneAsync, getLocalEffectStylesAsync: noneAsync, ...x, variables }, console, setTimeout, clearTimeout }));
   };
   const row = (x) => ({ ...box("Row", "FRAME", []), id: "f", boundVariables: {}, ...x });
   const has = (r, ...parts) => r.said().some((u) => parts.every((t) => `${u.name} ${u.reason}`.includes(t)));
@@ -710,8 +710,8 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
   const dw = await run(words, deaf).walk(words, 0);
   ok("…a text's own field too", (dw.bindings || {}).fontSize === "lib/v:gone", JSON.stringify(dw.bindings));
   const paint = (id) => ({ type: "SOLID", color: { r: 0, g: 0, b: 0 }, boundVariables: { color: alias(id) } }), glyph = { ...box("Glyph", "COMPONENT", [{ ...box("A", "VECTOR"), fills: [paint("lib/v:gone")] }, { ...box("B", "VECTOR"), fills: [paint("lib/v:b")] }]), id: "g1" };
-  const drawn = await run(glyph, deaf).glyphFill(glyph);
-  ok("…and an icon's glyph is said painted with it, never with the next layer's variable", drawn === "lib/v:gone", String(drawn));
+  const drawn = await run(glyph, deaf).glyphPaints(glyph);
+  ok("…and an icon's glyph is said painted with it, never with the next layer's variable, which is said after it", drawn.map((v) => v.name).join() === "lib/v:gone,lib/v:b", JSON.stringify(drawn));
   const axesShut = { getFontFamilyVariationAxes: () => { throw new Error("fonts not loaded"); } }, fr = run(words, axesShut), fw = await fr.walk(words, 0);
   ok("a font's axes Figma refuses are said, by the run and on the text, the axes its face states kept", has(fr, "font axes of Inter", "Words (w) fontName", "fonts not loaded") && /fonts not loaded/.test((fw.unread || {}).fontName) && JSON.stringify(fw.variationSettings) === '{"wght":400}', JSON.stringify([fr.said(), fw]));
   const mix = Symbol("mixed"), parted = { ...words, fontName: mix, boundVariables: {}, getStyledTextSegments: (keys) => [300, 700].map((wght, i) => ({ start: i, end: i + 1, ...(keys.includes("fontName") && { fontName: { family: "Inter", style: "Regular", variationSettings: { wght } } }) })) }, pr = run(parted, axesShut), pw = await pr.walk(parted, 0);
@@ -930,7 +930,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
 
 // run as another plugin runs it: `__html__` shadowed, `FACTS` set, `return __headless()` appended.
 {
-  const vars = { "V:1": { id: "V:1", name: "Icon/default", remote: false }, "V:2": { id: "V:2", name: "Space/4", remote: false }, "V:3": { id: "V:3", name: "Scratch/only", remote: false } };
+  const vars = { "V:1": { id: "V:1", key: "k1", variableCollectionId: "C:1", name: "Icon/default", remote: false }, "V:2": { id: "V:2", key: "k2", variableCollectionId: "C:1", name: "Space/4", remote: false }, "V:3": { id: "V:3", name: "Scratch/only", remote: false } };
   const solid = (bound) => ({ type: "SOLID", visible: true, color: { r: 0, g: 0, b: 0 }, ...(bound ? { boundVariables: { color: { type: "VARIABLE_ALIAS", id: bound } } } : {}) });
   const glyph = (name, fill) => ({ type: "COMPONENT", name, width: 16, visible: true, fills: [], strokes: [], children: [{ type: "VECTOR", name: "v", visible: true, fills: [fill], strokes: [], children: [] }],
     exportAsync: async () => { throw new Error("the facts mode exported an SVG"); } });
@@ -958,14 +958,14 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
     vm.createContext({ figma: ff, __html__: "<ui/>", console, setTimeout, clearTimeout }));
   ok("facts mode: run inside a plugin with a __html__ of its own, the shadow keeps it headless and it answers", facts && facts.fileKey === "K" && Array.isArray(facts.icons));
   ok("…each icon variant with its size, unbound paints and glyph fill, and no SVG",
-    JSON.stringify(facts.icons) === JSON.stringify([{ name: "plus", size: 16, unbound: 0, fill: "Icon/default" }, { name: "plus", size: 24, unbound: 1 }]));
+    JSON.stringify(facts.icons) === JSON.stringify([{ name: "plus", size: 16, unbound: 0, fill: "Icon/default", variables: [{ name: "Icon/default", id: "V:1", key: "k1", collectionId: "C:1" }] }, { name: "plus", size: 24, unbound: 1 }]));
   // 0.153.0: how many components each page holds, in the page list's order; a page Figma refuses to read is null, never 0
   ok("each page says how many components it holds, a set once, in the page list's order", JSON.stringify(facts.tokens._meta.pages) === JSON.stringify(["❖ Button", "❖ Icons"]) && JSON.stringify(facts.tokens._meta.pageComponents) === JSON.stringify([1, 1]), JSON.stringify([facts.tokens._meta.pages, facts.tokens._meta.pageComponents]));
   const countOn = vm.runInContext(src + "\n;componentsOn", vm.createContext({ figma: { root }, console }));
   ok("…a page Figma refuses to read has no count, never 0; one that holds none has 0", countOn({ name: "Shut", findAllWithCriteria: () => { throw new Error("the page is not loaded"); } }) === null && countOn(page("Cover", [])) === 0);
   ok("…the icon page and its sets, as a snapshot names them", facts.iconPage === "❖ Icons" && JSON.stringify(facts.iconSets) === JSON.stringify(["plus"]));
-  // the icon page's glyph colour reaches the unused check through the icon facts (owns.iconColours), as the stored specs leave the icon page out
-  ok("…the variables the components bind, by name, off the icon and scratch pages as the stored specs are, and those components counted", JSON.stringify(facts.used) === JSON.stringify(["Space/4"]) && facts.components === 1, JSON.stringify(facts.used));
+  // the icon page's glyph colour reaches the unused check through the icon facts (owns.iconVariables), as the stored specs leave the icon page out
+  ok("…the variables the components bind, each with its id, key and collection, off the icon and scratch pages as the stored specs are, and those components counted", JSON.stringify(facts.used) === JSON.stringify([{ name: "Space/4", id: "V:2", key: "k2", collectionId: "C:1" }]) && facts.components === 1, JSON.stringify(facts.used));
   ok("…and skipInvisibleInstanceChildren put back as it was, so the caller's next read sees every layer", ff.skipInvisibleInstanceChildren === false);
   ok("a text style records its case and decoration, the defaults included, so none reads as unknown", facts.tokens.textStyles[0].textCase === "ORIGINAL" && facts.tokens.textStyles[0].textDecoration === "NONE");
   ok("…an Auto line height nothing measures or bounds is recorded unmeasured, with no number guessed", facts.tokens.textStyles.length === 1 && facts.tokens.textStyles[0].lineHeightSource === "unmeasured" && facts.tokens.textStyles[0].lineHeight === null && wrote.length === 0, wrote.join(", "));

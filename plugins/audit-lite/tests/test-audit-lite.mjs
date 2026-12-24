@@ -399,7 +399,7 @@ const plugin = ({ fileKey, store = {} }) => {
   const col = (values, extra = {}) => ({ modes: ['Light'], values: { Light: values }, alias: { Light: {} }, descriptions: extra.descriptions || {} });
   const facts = { tokens: { _meta: {}, collections: { Primitives: col({ 'Size/4': 4, 'Size/8': 8, 'Grey/1': '#eee' }, { descriptions: { 'Size/4': 'Small gaps' } }) },
     textStyles: [{ name: 'Body', bound: { fontSize: { name: 'Size/4' } }, authored: { letterSpacing: { unit: 'PIXELS', value: 0 } } }], paintStyles: [], effects: [] },
-    icons: [{ name: 'plus', size: 16, unbound: 1 }, { name: 'plus', size: 24, unbound: 0 }, { name: 'minus', size: 16, unbound: 0 }], iconSets: ['plus', 'minus'], iconPage: 'Icons', used: ['Size/8'], components: 2 };
+    icons: [{ name: 'plus', size: 16, unbound: 1 }, { name: 'plus', size: 24, unbound: 0 }, { name: 'minus', size: 16, unbound: 0 }], iconSets: ['plus', 'minus'], iconPage: 'Icons', used: [{ name: 'Size/8' }], components: 2 };
   ok('the bundled tokens and icons checks are library.mjs\'s, finding for finding', JSON.stringify(LIBRARY.liveChecks(facts, 'K', { names: null })) === JSON.stringify(lib.liveChecks(facts, 'K', { names: null })));
   ok('…and so is when they apply', JSON.stringify(LIBRARY.liveApplies(facts)) === JSON.stringify(lib.liveApplies(facts)));
   const live = LIBRARY.liveChecks(facts, 'K', { names: null });
@@ -425,7 +425,7 @@ const plugin = ({ fileKey, store = {} }) => {
   // Old and New both hold `ink`, and Use/text aliases New's (report ca2ef576)
   const two = (used) => ({ tokens: { _meta: { sources: { K: { plugin: '0.151.0', owns: { collections: ['Old', 'New', 'Use'] } } } }, textStyles: [], effects: [],
     collections: Object.fromEntries([['Old', 'ink'], ['New', 'ink'], ['Use', 'text']].map(([c, n], i) => [c, { id: 'VariableCollectionId:' + i + ':1', key: 'c' + i, modes: ['V'], values: { V: { [n]: i } }, keys: { [n]: 'k' + i }, descriptions: {},
-      alias: { V: c === 'Use' ? { text: 'ink' } : {} }, ...(c === 'Use' && { aliasTo: { V: { text: { id: 'VariableID:1:9', collection: 'New', collectionId: 'VariableCollectionId:1:1' } } } }) }])) }, icons: [], iconSets: [], used, components: 1 });
+      alias: { V: c === 'Use' ? { text: 'ink' } : {} }, ...(c === 'Use' && { aliasTo: { V: { text: { id: 'VariableID:1:9', collection: 'New', collectionId: 'VariableCollectionId:1:1' } } } }) }])) }, icons: [], iconSets: [], used: used.map((name) => ({ name })), components: 1 });
   const unusedIn = (l, used) => { const t = l.liveChecks(two(used), 'K', { names: null, selfUsed: true }).tokens; return JSON.stringify([t.findings.filter((f) => f.rule === 'tokens-unused').map((f) => f.where), t.unstated || null]); };
   ok('the bundled checks follow an alias to the collection it records, as library.mjs does', unusedIn(LIBRARY, ['text']) === '[["Old"],null]' && unusedIn(lib, ['text']) === '[["Old"],null]', unusedIn(LIBRARY, ['text']));
   const shared = report(Object.assign({}, r2, { library: { tokens: LIBRARY.liveChecks(two(['ink', 'text']), 'K', { names: null, selfUsed: true }).tokens } }), { fileName: 'X', fileKey: 'K', date: 'd' });

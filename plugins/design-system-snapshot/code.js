@@ -1,4 +1,4 @@
-// Design system snapshot — v0.153.0 · plugin-standard v1.1.0
+// Design system snapshot — v0.154.0 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1556,7 +1556,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.153.0';
+const VERSION = '0.154.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -2611,25 +2611,25 @@ const unboundPaints = (node) => {
   visit(node);
   return n;
 };
-/* The variable an icon's glyph is painted with: the first visible solid fill or
-   stroke bound to one, what an instance of it is drawn in until it is given a
-   colour. The SVG it exports as carries the colour and not its token. One Figma
-   does not answer is named by its id (0.150.1): passed over, the next layer's was said. */
-const glyphFill = async (node) => {
+/* The variables an icon's glyph is painted with: those its visible solid fills and strokes bind, in drawing order, each
+   once ({ name, id, key, collectionId }). The first is what an instance of it is drawn in until it is given a colour;
+   the SVG it exports as carries the colour and not its token. One Figma does not answer is named by its id (0.150.1):
+   passed over, the next layer's was said. */
+const glyphPaints = async (node) => {
+  /** @type {Map<string, any>} */ const out = new Map();
   const visit = async (x) => {
-    if (x.visible === false) return null;
-    for (const kind of ['fills', 'strokes']) {
-      const paints = Array.isArray(x[kind]) ? x[kind] : [];
-      for (const p of paints) {
-        if (!p || p.type !== 'SOLID' || p.visible === false || !(p.boundVariables && p.boundVariables.color)) continue;
-        const v = await variable(p.boundVariables.color.id);
-        return v ? v.name : p.boundVariables.color.id;
-      }
+    if (x.visible === false) return;
+    for (const kind of ['fills', 'strokes']) for (const p of Array.isArray(x[kind]) ? x[kind] : []) {
+      if (!p || p.type !== 'SOLID' || p.visible === false || !(p.boundVariables && p.boundVariables.color)) continue;
+      const { id } = p.boundVariables.color;
+      if (out.has(id)) continue;
+      const v = await variable(id);
+      out.set(id, v ? { name: v.name, ...varIds(v) } : { name: id, id });
     }
-    for (const c of x.children || []) { const r = await visit(c); if (r) return r; }
-    return null;
+    for (const c of x.children || []) await visit(c);
   };
-  return visit(node);
+  await visit(node);
+  return [...out.values()];
 };
 /* The page a node sits on, null for one on none (a remote main). */
 const pageOf = (/** @type {BaseNode | null} */ n) => { let p = n && n.parent; while (p && p.type !== 'PAGE') p = p.parent; return p; };
@@ -2688,8 +2688,8 @@ const iconFacts = async (/** @type {(ComponentSetNode | ComponentNode)[]} */ ico
       // are stored and drawn apart, never one glyph written over the other)
       const out = { name: s.name, size: m ? +m[1] : Math.round(k.width), ...(s.key && { key: s.key }) };
       if (svg) out.svg = await k.exportAsync({ format: 'SVG_STRING' });
-      const fill = await glyphFill(k);
-      icons.push(Object.assign(out, { unbound: unboundPaints(k) }, fill ? { fill } : {}));
+      const variables = await glyphPaints(k);
+      icons.push(Object.assign(out, { unbound: unboundPaints(k) }, variables.length ? { fill: variables[0].name, variables } : {}));
     }
   }
   return icons;
@@ -3658,8 +3658,8 @@ if (!HEADLESS) {
 /*
  * The facts the audit's tokens and icons stages read (figma-foundations-audit
  * scripts/library.mjs, liveView), from the live file: the tokens payload, the
- * icon facts without their SVGs, the variables the file's own components bind
- * by name, and how many components it has off the icon and scratch pages. The
+ * icon facts without their SVGs, the variables the file's own components bind,
+ * each by its name, id, key and collection's id, and how many components it has off the icon and scratch pages. The
  * same reader as a snapshot, so the live audit and the store cannot describe a
  * token in two shapes (toolkit-standard §D 5).
  */
@@ -3670,9 +3670,9 @@ async function collectFacts() {
   const iconPage = figma.root.children.find(isIconPage);
   const iconSets = iconPage ? componentSets(iconPage) : [];
   const icons = await iconFacts(iconSets, false);
-  // what the components bind, off the icon page as the stored specs are: a glyph's colour counts through the icon facts (owns.iconColours)
+  // what the components bind, off the icon page as the stored specs are: a glyph's colours count through the icon facts (owns.iconVariables)
   const pages = storedPages().filter((p) => p !== iconPage);
-  const used = new Set();
+  /** @type {Map<string, any>} */ const used = new Map();
   const bound = await boundOn(pages);
   // (a variable Figma does not give is one whose use is not known: counted and said, never read as unused. A collection's id
   // among them, a mode a layer sets, names no variable)
@@ -3680,11 +3680,11 @@ async function collectFacts() {
   for (const id of bound) {
     if (id.startsWith('VariableCollectionId:')) continue;
     const v = await variable(id).catch(() => { lost++; return null; });
-    if (v) used.add(v.name); else if (missed.has(id)) lost++;
+    if (v) used.set(v.id, { name: v.name, ...varIds(v) }); else if (missed.has(id)) lost++;
   }
   const unread = [...bound.unread, ...refusedReads.values(), ...(lost ? [{ name: 'what the components bind', reason: `Figma did not give ${lost} variable(s) they bind: which ones is not known` }] : [])];
   const components = pages.reduce((n, p) => n + componentSets(p).length, 0);
-  return { tokens, icons, iconSets: iconSets.map((s) => s.name), iconPage: iconPage ? iconPage.name : null, used: [...used].sort(), components, ...(unread.length && { unreadable: unread }) };
+  return { tokens, icons, iconSets: iconSets.map((s) => s.name), iconPage: iconPage ? iconPage.name : null, used: [...used.values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : a.id < b.id ? -1 : 1)), components, ...(unread.length && { unreadable: unread }) };
 }
 
 // No `return` at the top level: Figma evaluates this file as a SCRIPT, and a

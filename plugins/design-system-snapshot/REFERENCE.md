@@ -54,6 +54,8 @@ A window run says where its time went: `_meta.timing` (a library's under `tokens
 
 An instance records its properties three ways. `props` has each value by the property's name. `propTypes` (0.153.0 on) has each type by Figma's own key, its id included. `propValues` (0.153.0 on) is there only where two properties share a name, and has each one's value by that key. An instance of another library's set also says how many variants the set has (`instanceOfVariants`, 0.153.0 on).
 
+An icon records every variable its glyph is painted with (`variables`, 0.154.0 on), each by its name, id, key and collection's id. The store keeps them as `owns.iconVariables`, by icon name. `fill` is the first one's name: what an instance is drawn in until it is given a colour.
+
 A snapshot writes nothing Figma counts as a change to a component: a boolean-flipped variant is walked on a live instance on the temporary page, as the frame it would detach to, never detached (0.111.0). A detach left two components of one library listed as modified in the publish dialog.
 
 ## Expects of the library

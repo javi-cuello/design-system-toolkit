@@ -299,3 +299,7 @@ Fixture: two collections each holding a token of one name, and a third whose tok
 Assert: the first collection's token is unused. Where only the name is recorded, both are kept as used and `unstated.assisted.use` lists them.
 Negative: the first collection's token counts as used because its namesake is.
 Runs: node tests/test-foundations.mjs — "an alias reaches the variable its recorded collection holds, and its namesake in another collection is unused", "an alias an older snapshot names alone reaches every variable of the name, and the run says which were kept so".
+
+## F38 · What a live file binds says which token
+Assert: a live run's bound variables and an icon glyph's colours reach the token by the key Figma gives, so a namesake in another collection is unused. Two icon sets of one name, and a glyph of two colours, use every token they are painted with. A store that kept an icon's colour by name alone keeps every namesake and says so (`unstated.assisted.use`). Found 2026-12-24: the snapshot plugin held each variable and passed on its name (report 8ddb1a5f).
+Runs: node tests/test-foundations.mjs — "a live component reaches the variable it binds, and its namesake in another collection is unused", "two icon sets of one name painted with two variables use both, and so does one glyph of two colours", "a store that kept an icon colour by its name alone keeps every namesake, and says so"

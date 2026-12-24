@@ -44,6 +44,9 @@ function ownsOf(incoming, { iconSets = [], iconPage = null, icons = [] } = {}) {
     ...(icons.every((i) => typeof i.unbound === 'number') && { unboundIcons: icons.filter((i) => i.unbound > 0).map((i) => `${i.name}@${i.size}`) }),
     // the variable each icon's glyph is painted with (plugin 0.63.0): what an instance is drawn in until given a colour
     ...(icons.some((i) => i.fill) && { iconColours: Object.fromEntries(icons.filter((i) => i.fill).map((i) => [i.name, i.fill])) }),
+    // and every variable its glyphs are painted with, by id, key and collection (plugin 0.154.0): what tells one from its
+    // namesake in another collection, and keeps the second colour of a glyph and of a second set of the same name
+    ...(icons.some((i) => i.variables) && { iconVariables: icons.reduce((m, i) => { for (const v of i.variables || []) if (!(m[i.name] ||= []).some((x) => x.id === v.id)) m[i.name].push(v); return m; }, {}) }),
     // each icon set's files by its key (plugin 0.140.0) and size, as the store writes them (store.cjs iconFilesOf): what
     // an instance, which records its set's key, is drawn from, two sets of one name apart (to-markup ownIconOf)
     ...(icons.some((i) => i.key && i.file) && { iconFiles: icons.filter((i) => i.key && i.file).reduce((m, i) => ((m[i.key] = { ...(m[i.key] || {}), [i.size]: i.file }), m), {}) }) } : null;

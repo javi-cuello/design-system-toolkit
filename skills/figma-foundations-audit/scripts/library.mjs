@@ -120,10 +120,15 @@ export function tokenChecks({ tokens, source, used = new Map() }) {
     for (const s of tokens.textStyles || []) for (const b of Object.values(s.bound || {})) use(b.name, b);
     for (const s of tokens.effects || []) for (const l of s.layers || []) for (const b of Object.values(l.bound || {})) use(b.name, b);
     for (const [n, records] of used) for (const r of records) use(n, r);
-    // An icon's glyph colour is a use (any source's owns.iconColours): an instance is drawn in it until given another.
+    // An icon's glyph colours are uses (any source's owns.iconVariables; a store from before 0.154.0 has one name per icon,
+    // iconColours): an instance is drawn in them until given another.
     // The live `used` leaves the icon page out (the snapshot plugin's facts mode), as the stored specs do, so both
     // paths count a glyph's token here, once.
-    for (const src of Object.values((tokens._meta || {}).sources || {})) for (const v of Object.values((src.owns || {}).iconColours || {})) use(v, null);
+    for (const src of Object.values((tokens._meta || {}).sources || {})) {
+      const { iconVariables, iconColours } = src.owns || {};
+      if (iconVariables) for (const v of Object.values(iconVariables).flat()) use(v.name, v);
+      else for (const n of Object.values(iconColours || {})) use(n, null);
+    }
     for (const [c, n] of queue) for (const [mode, names] of Object.entries(tokens.collections[c].alias || {})) {
       if (!names[n]) continue;
       const { home } = aliasHome(tokens, c, mode, n) || {};
@@ -319,8 +324,10 @@ export function watchTargets(record, tokens) {
 export function liveChecks(facts, fileKey, { names = null, slug = (s) => s, selfUsed = false } = {}) {
   const tokens = liveView(facts, fileKey);
   const applies = liveApplies(facts), unreadable = facts.unreadable || [];
+  /** @type {Map<string, any[]>} */ const usedBy = new Map();
+  for (const v of facts.used || []) usedBy.set(v.name, [...(usedBy.get(v.name) || []), v]);
   return {
-    tokens: applies.tokens ? { ...tokenChecks({ tokens, source: fileKey, used: selfUsed && !unreadable.length ? new Map((facts.used || []).map((n) => [n, [null]])) : null }), ...(unreadable.length && { unreadable }), ...(!selfUsed && { usedElsewhere: true }) } : null,
+    tokens: applies.tokens ? { ...tokenChecks({ tokens, source: fileKey, used: selfUsed && !unreadable.length ? usedBy : null }), ...(unreadable.length && { unreadable }), ...(!selfUsed && { usedElsewhere: true }) } : null,
     icons: applies.icons ? iconChecks({ tokens, source: fileKey, names, slug }) : null,
   };
 }

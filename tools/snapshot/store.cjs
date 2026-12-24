@@ -157,7 +157,7 @@ function mergeTokens(before, incoming, { iconSets = [], iconPage = null, iconGro
   const moved = stored ? Object.keys(stored).filter((k) => !alias.has(k) && orphan(k)) : [];
   const sources = stored && Object.fromEntries(Object.entries(stored).filter(([k]) => (k === id || !alias.has(k)) && !moved.includes(k)));
   const earlier = stored && [id, ...alias].map((k) => stored[k]).find(Boolean);
-  const keep = exported || (earlier && earlier.owns && earlier.owns.iconSizes ? { iconSizes: earlier.owns.iconSizes, ...(earlier.owns.unboundIcons && { unboundIcons: earlier.owns.unboundIcons }), ...(earlier.owns.iconColours && { iconColours: earlier.owns.iconColours }), ...(earlier.owns.iconFiles && { iconFiles: earlier.owns.iconFiles }) } : null);
+  const keep = exported || (earlier && earlier.owns && earlier.owns.iconSizes ? { iconSizes: earlier.owns.iconSizes, ...(earlier.owns.unboundIcons && { unboundIcons: earlier.owns.unboundIcons }), ...(earlier.owns.iconColours && { iconColours: earlier.owns.iconColours }), ...(earlier.owns.iconVariables && { iconVariables: earlier.owns.iconVariables }), ...(earlier.owns.iconFiles && { iconFiles: earlier.owns.iconFiles }) } : null);
   if (keep) Object.assign(owns, keep);
   // Each icon's group, the frame or section the file keeps it in (plugin
   // 0.55.0), so the docs head each group as the file does. A run without it

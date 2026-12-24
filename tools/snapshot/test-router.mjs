@@ -1159,7 +1159,7 @@ test('DESIGN-ONLY: a project with no repo is stored in its own toolkit folder, a
     comps.previews = [{ name: 'Button', w: 10, h: 10, png: Buffer.from('png').toString('base64'), dark: Buffer.from('drk').toString('base64'),
       anatomy: { w: 12, h: 12, png: Buffer.from('ana').toString('base64'), parts: [{ name: 'Label', type: 'text', x: 2, y: 2, w: 8, h: 8 }] },
       variants: [{ name: 'Product=Alpha', png: Buffer.from('aca').toString('base64'), dark: Buffer.from('acd').toString('base64') }] }];
-    comps.icons = [{ name: 'check', size: 16, svg: '<svg/>', fill: 'Colour/Icon/strong' }];
+    comps.icons = [{ name: 'check', size: 16, svg: '<svg/>', fill: 'Colour/Icon/strong', variables: [{ name: 'Colour/Icon/strong', id: 'V:9', key: 'kv', collectionId: 'C:9' }] }];
     comps.iconGroups = { check: 'Accessibility' };
     comps.iconDescriptions = { check: 'done, tick' };
     // the core file's text style, which the components file's text uses: sent as another library's (plugin 0.78.0)
@@ -1177,6 +1177,7 @@ test('DESIGN-ONLY: a project with no repo is stored in its own toolkit folder, a
     assert.deepEqual(owned('COMPS').iconGroups, { check: 'Accessibility' }, "each icon's group is kept with the file that sent it");
     assert.deepEqual(owned('COMPS').iconDescriptions, { check: 'done, tick' }, 'and its description');
     assert.deepEqual(owned('COMPS').iconColours, { check: 'Colour/Icon/strong' }, 'and the variable its glyph is painted with');
+    assert.deepEqual(owned('COMPS').iconVariables, { check: [{ name: 'Colour/Icon/strong', id: 'V:9', key: 'kv', collectionId: 'C:9' }] }, 'by its id, key and collection too');
     assert.deepEqual(owned('COMPS').textStyles, [], "another library's style the components file sends is not its own");
     assert.deepEqual([owned('COMPS').effects, owned('COMPS').remoteEffects], [[], ['Raised']], "nor another library's effect style, which is listed as that library's");
     assert.ok(JSON.parse(fs.readFileSync(path.join(docDir, 'snapshot/tokens.json'), 'utf8')).effects.some((x) => x.name === 'Raised'), 'and shown where no file owns it');

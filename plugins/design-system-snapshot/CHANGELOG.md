@@ -1,6 +1,12 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.154.0] - 2026-12-24
+### Added
+- Each icon says every variable its glyph is painted with (`variables`: name, id, key, collection's id), where `fill` named the first alone. Retake needed for it to show.
+### Changed
+- The audit's facts name each variable the components bind the same way (`used`), so a namesake in another collection is not taken for it.
+
 ## [0.153.0] - 2026-12-23
 ### Added
 - An instance records each property's type by Figma's own key (`propTypes`): a text "true" and a boolean read the same. Two properties of one name each keep their value (`propValues`); `props` holds the last. Retake needed for it to show.

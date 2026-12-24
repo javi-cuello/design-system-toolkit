@@ -193,7 +193,7 @@ export async function selfKeys(label, where, only = []) {
    every self and second reading). The order of the tokens is kept: a reader takes the first that holds a value. Tested
    by test-eval.mjs. */
 const SNAPSHOT_WHEN = ['snapshotAt', 'fileId', 'version', 'hash', 'pages', 'components', 'collectionCounts'], SOURCE_WHEN = ['at', 'seq', 'version', 'atOrAfter', 'pages'];
-const ICON_LISTS = ['icons', 'unboundIcons'], ICON_MAPS = ['iconSizes', 'iconColours', 'iconGroups', 'iconDescriptions'];
+const ICON_LISTS = ['icons', 'unboundIcons'], ICON_MAPS = ['iconSizes', 'iconColours', 'iconVariables', 'iconGroups', 'iconDescriptions'];
 export function tokensRead(snapshot, named) {
   if (!snapshot || typeof snapshot !== 'object' || !snapshot._meta) return snapshot ?? null;
   const placed = (x) => named.has(String(typeof x === 'string' ? x : (x && x.name) || '').toLowerCase());

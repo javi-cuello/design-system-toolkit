@@ -47,7 +47,9 @@ export function merged(repo, ref, main) {
 const mtime = (f) => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
 const days = (ms) => `${Math.floor(ms / DAY)}d`;
 
-/* Every linked worktree and local branch, and every stash, with what decides its fate. */
+/* Every linked worktree and local branch over a day old, and every stash, with what decides its fate. A younger one is
+   nobody's leftover (removable, parkable and leftovers all ask for a day), so its status and merge are not read: with 17
+   of them that was most of the time this takes. */
 function inventory(repo, now) {
   const main = mainOf(repo);
   const items = [];
@@ -64,6 +66,9 @@ function inventory(repo, now) {
     // installed packages, a build cache, and the links bin/worktree makes to the main checkout's installs
     // (tools/shared/worktree.mjs); -unormal whatever status.showUntrackedFiles says
     const admin = there ? git(f.worktree, ['rev-parse', '--absolute-git-dir']) : null;
+    const tip = Number(git(repo, ['log', '-1', '--format=%ct', f.HEAD])) * 1000 || 0;
+    const age = now - Math.max(tip, admin ? mtime(path.join(admin, 'index')) : 0, there ? mtime(f.worktree) : 0);
+    if (age <= DAY) return;
     const st = there ? git(f.worktree, ['status', '--porcelain', '--ignored=matching', '-unormal']) : '';
     const made = (p) => /(^|\/)(node_modules|\.astro)\/?$/.test(p) || (() => { try { return fs.lstatSync(path.join(f.worktree, p.replace(/\/$/, ''))).isSymbolicLink(); } catch { return false; } })();
     const lines = st === null ? null : st.split('\n').filter(Boolean);
@@ -72,16 +77,14 @@ function inventory(repo, now) {
     const ignoredOwn = lines === null || lines.some((l) => l.startsWith('!! ') && !made(l.slice(3)));
     // a merge, cherry-pick, revert or rebase in progress: half-done by someone, never committed or removed by a sweep
     const busy = !!admin && ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply', 'BISECT_LOG'].some((x) => fs.existsSync(path.join(admin, x)));
-    const tip = Number(git(repo, ['log', '-1', '--format=%ct', f.HEAD])) * 1000 || 0;
-    const age = now - Math.max(tip, admin ? mtime(path.join(admin, 'index')) : 0, there ? mtime(f.worktree) : 0);
     items.push({ kind: 'worktree', path: f.worktree, branch, tip: f.HEAD || '', dirty, ignoredOwn, busy, merged: !!main && merged(repo, f.HEAD, main), age, locked: 'locked' in f });
   });
   for (const l of (git(repo, ['for-each-ref', 'refs/heads', '--format=%(refname:short) %(committerdate:unix) %(objectname)']) || '').split('\n').filter(Boolean)) {
     const [branch, at, tip] = l.split(' ');
     if (`refs/heads/${branch}` === main || held.has(branch)) continue;
     // its age is its last change, its tip's date or its last reflog entry (made today at an old commit is a day old tomorrow)
-    const moved = Number(git(repo, ['log', '-g', '-1', '--format=%ct', `refs/heads/${branch}`])) * 1000 || 0;
-    items.push({ kind: 'branch', branch, tip, dirty: false, merged: !!main && merged(repo, `refs/heads/${branch}`, main), age: now - Math.max(Number(at) * 1000, moved) });
+    const moved = Number(git(repo, ['log', '-g', '-1', '--format=%ct', `refs/heads/${branch}`])) * 1000 || 0, age = now - Math.max(Number(at) * 1000, moved);
+    if (age > DAY) items.push({ kind: 'branch', branch, tip, dirty: false, merged: !!main && merged(repo, `refs/heads/${branch}`, main), age });
   }
   for (const l of (git(repo, ['stash', 'list', '--format=%gd %ct %gs']) || '').split('\n').filter(Boolean)) {
     const [ref, at, ...msg] = l.split(' ');

@@ -675,7 +675,7 @@ expect("and checkFacts reads the adapter's facts unchanged",
   };
   // Icon/x is bound by nothing but the plus icon's glyph: the facts' `used` leaves the icon page out, as the stored specs do
   const icons = [{ name: "plus", size: 24, unbound: 0, fill: "Icon/x" }, { name: "plus", size: 16, unbound: 0 }, { name: "spark", size: 16, unbound: 2 }, { name: "minus", size: 16, unbound: 0 }, { name: "minus", size: 24, unbound: 0 }];
-  const facts = { tokens: payload, icons, iconSets: ["plus", "spark", "minus"], iconPage: "❖ Icons", used: ["Size/8", "Text/soft"], components: 3 };
+  const facts = { tokens: payload, icons, iconSets: ["plus", "spark", "minus"], iconPage: "❖ Icons", used: [{ name: "Size/8" }, { name: "Text/soft" }], components: 3 };
   const stored = store.mergeTokens(null, payload, { iconSets: facts.iconSets, iconPage: facts.iconPage, icons, ref: "K" });
   const live = liveView(facts, "K");
   // the stored path's own input: the specs of the file's components, as the snapshot watch reads them
@@ -693,7 +693,7 @@ expect("and checkFacts reads the adapter's facts unchanged",
   // Two files: T holds the tokens (and a few documentation components of its own), C the components that bind them.
   // The store reads C's specs and finds Text/soft and Text/base used; a live run on T cannot see C, so it runs no unused check.
   const payloadT = { ...payload, _meta: { ...payload._meta, fileKey: "T" } };
-  const factsT = { ...facts, tokens: payloadT, used: ["Size/8"], components: 2 };
+  const factsT = { ...facts, tokens: payloadT, used: [{ name: "Size/8" }], components: 2 };
   const payloadC = { _meta: { file: "Web", fileKey: "C", snapshot: "2026-11-21", plugin: "0.81.2", pages: [] }, collections: { Semantic: { ...payload.collections.Semantic, remote: true } }, textStyles: [], paintStyles: [], effects: [] };
   const storedTC = store.mergeTokens(store.mergeTokens(null, payloadT, { iconSets: facts.iconSets, iconPage: facts.iconPage, icons, ref: "T" }), payloadC, { ref: "C" });
   const specsC = [{ name: "Field", fills: ["Text/soft"], text: { color: "Text/base" } }];
@@ -764,7 +764,20 @@ expect("and checkFacts reads the adapter's facts unchanged",
     read(store({}, { textStyles: [{ name: "Body", bound: { fontSize: { collection: "New", name: "ink" } } }] })), [["Old: ink."], undefined]);
   const twin = store({ ...alias, aliasTo: { V: { text: led(2) } } }); twin.collections.Old.keys.ink = "2-ink";
   expect("a variable two collections hold under one key is one variable, used in both", read(twin), [[], undefined]);
-  expect("a live file follows an alias by the same record", liveChecks({ tokens: store({ ...alias, aliasTo: { V: { text: led(2) } } }), icons: [], iconSets: [], used: ["text"], components: 1 }, "T", { selfUsed: true }).tokens.findings.filter((f) => f.rule === "tokens-unused").map((f) => f.where), ["Old"]);
+  expect("a live file follows an alias by the same record", liveChecks({ tokens: store({ ...alias, aliasTo: { V: { text: led(2) } } }), icons: [], iconSets: [], used: [{ name: "text" }], components: 1 }, "T", { selfUsed: true }).tokens.findings.filter((f) => f.rule === "tokens-unused").map((f) => f.where), ["Old"]);
+
+  // What a live file binds, and what an icon glyph is painted with, says which variable too (report 8ddb1a5f, case F38).
+  const ink = (n) => ({ name: "ink", id: `VariableID:${n}:9`, key: `${n}-ink`, collectionId: `VariableCollectionId:${n}:1` }), text = { name: "text", id: "VariableID:3:9", key: "3-text", collectionId: "VariableCollectionId:3:1" };
+  const unusedIn = (r) => r.findings.filter((f) => f.rule === "tokens-unused").map((f) => f.where);
+  const liveOn = (used, icons = []) => { const r = liveChecks({ tokens: store({}), icons, iconSets: [...new Set(icons.map((i) => i.name))], iconPage: "Icons", used, components: 1 }, "T", { selfUsed: true }).tokens; return [unusedIn(r), r.unstated]; };
+  expect("a live component reaches the variable it binds, and its namesake in another collection is unused", liveOn([ink(2), text]), [["Old"], undefined]);
+  expect("a live file whose components bind both of two namesakes uses both", liveOn([ink(1), ink(2), text]), [[], undefined]);
+  const glyph = (name, size, ...variables) => ({ name, size, unbound: 0, ...(variables.length && { fill: variables[0].name, variables }) });
+  expect("an icon glyph reaches the variable it is painted with, and its namesake in another collection is unused", liveOn([text], [glyph("plus", 16, ink(2))]), [["Old"], undefined]);
+  expect("two icon sets of one name painted with two variables use both, and so does one glyph of two colours",
+    [liveOn([text], [glyph("plus", 16, ink(1)), glyph("plus", 16, ink(2))]), liveOn([], [glyph("plus", 16, ink(2), text)])], [[[], undefined], [["Old"], undefined]]);
+  const older = store({}); older._meta.sources.T.owns.iconColours = { plus: "ink" };
+  expect("a store that kept an icon colour by its name alone keeps every namesake, and says so", read(older, namesUsed([{ name: "Card", fills: ["text"], variables: { text } }])), [[], { gaps: [], assisted: { use: ["Old/ink", "New/ink"] } }]);
 }
 
 // Report f01da68f: the run hands on each component it read by its id, so a row follows a component drawn again.

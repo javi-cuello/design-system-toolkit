@@ -1414,6 +1414,9 @@ function ownsOf(incoming, { iconSets = [], iconPage = null, icons = [] } = {}) {
     ...(icons.every((i) => typeof i.unbound === 'number') && { unboundIcons: icons.filter((i) => i.unbound > 0).map((i) => `${i.name}@${i.size}`) }),
     // the variable each icon's glyph is painted with (plugin 0.63.0): what an instance is drawn in until given a colour
     ...(icons.some((i) => i.fill) && { iconColours: Object.fromEntries(icons.filter((i) => i.fill).map((i) => [i.name, i.fill])) }),
+    // and every variable its glyphs are painted with, by id, key and collection (plugin 0.154.0): what tells one from its
+    // namesake in another collection, and keeps the second colour of a glyph and of a second set of the same name
+    ...(icons.some((i) => i.variables) && { iconVariables: icons.reduce((m, i) => { for (const v of i.variables || []) if (!(m[i.name] ||= []).some((x) => x.id === v.id)) m[i.name].push(v); return m; }, {}) }),
     // each icon set's files by its key (plugin 0.140.0) and size, as the store writes them (store.cjs iconFilesOf): what
     // an instance, which records its set's key, is drawn from, two sets of one name apart (to-markup ownIconOf)
     ...(icons.some((i) => i.key && i.file) && { iconFiles: icons.filter((i) => i.key && i.file).reduce((m, i) => ((m[i.key] = { ...(m[i.key] || {}), [i.size]: i.file }), m), {}) }) } : null;
@@ -1610,10 +1613,15 @@ function tokenChecks({ tokens, source, used = new Map() }) {
     for (const s of tokens.textStyles || []) for (const b of Object.values(s.bound || {})) use(b.name, b);
     for (const s of tokens.effects || []) for (const l of s.layers || []) for (const b of Object.values(l.bound || {})) use(b.name, b);
     for (const [n, records] of used) for (const r of records) use(n, r);
-    // An icon's glyph colour is a use (any source's owns.iconColours): an instance is drawn in it until given another.
+    // An icon's glyph colours are uses (any source's owns.iconVariables; a store from before 0.154.0 has one name per icon,
+    // iconColours): an instance is drawn in them until given another.
     // The live `used` leaves the icon page out (the snapshot plugin's facts mode), as the stored specs do, so both
     // paths count a glyph's token here, once.
-    for (const src of Object.values((tokens._meta || {}).sources || {})) for (const v of Object.values((src.owns || {}).iconColours || {})) use(v, null);
+    for (const src of Object.values((tokens._meta || {}).sources || {})) {
+      const { iconVariables, iconColours } = src.owns || {};
+      if (iconVariables) for (const v of Object.values(iconVariables).flat()) use(v.name, v);
+      else for (const n of Object.values(iconColours || {})) use(n, null);
+    }
     for (const [c, n] of queue) for (const [mode, names] of Object.entries(tokens.collections[c].alias || {})) {
       if (!names[n]) continue;
       const { home } = aliasHome(tokens, c, mode, n) || {};
@@ -1809,8 +1817,10 @@ function watchTargets(record, tokens) {
 function liveChecks(facts, fileKey, { names = null, slug = (s) => s, selfUsed = false } = {}) {
   const tokens = liveView(facts, fileKey);
   const applies = liveApplies(facts), unreadable = facts.unreadable || [];
+  /** @type {Map<string, any[]>} */ const usedBy = new Map();
+  for (const v of facts.used || []) usedBy.set(v.name, [...(usedBy.get(v.name) || []), v]);
   return {
-    tokens: applies.tokens ? { ...tokenChecks({ tokens, source: fileKey, used: selfUsed && !unreadable.length ? new Map((facts.used || []).map((n) => [n, [null]])) : null }), ...(unreadable.length && { unreadable }), ...(!selfUsed && { usedElsewhere: true }) } : null,
+    tokens: applies.tokens ? { ...tokenChecks({ tokens, source: fileKey, used: selfUsed && !unreadable.length ? usedBy : null }), ...(unreadable.length && { unreadable }), ...(!selfUsed && { usedElsewhere: true }) } : null,
     icons: applies.icons ? iconChecks({ tokens, source: fileKey, names, slug }) : null,
   };
 }
@@ -3114,7 +3124,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.153.0';
+const VERSION = '0.154.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -3902,25 +3912,25 @@ const unboundPaints = (node) => {
   visit(node);
   return n;
 };
-/* The variable an icon's glyph is painted with: the first visible solid fill or
-   stroke bound to one, what an instance of it is drawn in until it is given a
-   colour. The SVG it exports as carries the colour and not its token. One Figma
-   does not answer is named by its id (0.150.1): passed over, the next layer's was said. */
-const glyphFill = async (node) => {
+/* The variables an icon's glyph is painted with: those its visible solid fills and strokes bind, in drawing order, each
+   once ({ name, id, key, collectionId }). The first is what an instance of it is drawn in until it is given a colour;
+   the SVG it exports as carries the colour and not its token. One Figma does not answer is named by its id (0.150.1):
+   passed over, the next layer's was said. */
+const glyphPaints = async (node) => {
+  /** @type {Map<string, any>} */ const out = new Map();
   const visit = async (x) => {
-    if (x.visible === false) return null;
-    for (const kind of ['fills', 'strokes']) {
-      const paints = Array.isArray(x[kind]) ? x[kind] : [];
-      for (const p of paints) {
-        if (!p || p.type !== 'SOLID' || p.visible === false || !(p.boundVariables && p.boundVariables.color)) continue;
-        const v = await variable(p.boundVariables.color.id);
-        return v ? v.name : p.boundVariables.color.id;
-      }
+    if (x.visible === false) return;
+    for (const kind of ['fills', 'strokes']) for (const p of Array.isArray(x[kind]) ? x[kind] : []) {
+      if (!p || p.type !== 'SOLID' || p.visible === false || !(p.boundVariables && p.boundVariables.color)) continue;
+      const { id } = p.boundVariables.color;
+      if (out.has(id)) continue;
+      const v = await variable(id);
+      out.set(id, v ? { name: v.name, ...varIds(v) } : { name: id, id });
     }
-    for (const c of x.children || []) { const r = await visit(c); if (r) return r; }
-    return null;
+    for (const c of x.children || []) await visit(c);
   };
-  return visit(node);
+  await visit(node);
+  return [...out.values()];
 };
 /* The page a node sits on, null for one on none (a remote main). */
 const pageOf = (/** @type {BaseNode | null} */ n) => { let p = n && n.parent; while (p && p.type !== 'PAGE') p = p.parent; return p; };
@@ -3972,8 +3982,8 @@ const iconFacts = async (/** @type {(ComponentSetNode | ComponentNode)[]} */ ico
       const m = /Size=(\d+)/.exec(k.name);
       const out = { name: s.name, size: m ? +m[1] : Math.round(k.width), ...(s.key && { key: s.key }) };
       if (svg) out.svg = await k.exportAsync({ format: 'SVG_STRING' });
-      const fill = await glyphFill(k);
-      icons.push(Object.assign(out, { unbound: unboundPaints(k) }, fill ? { fill } : {}));
+      const variables = await glyphPaints(k);
+      icons.push(Object.assign(out, { unbound: unboundPaints(k) }, variables.length ? { fill: variables[0].name, variables } : {}));
     }
   }
   return icons;
@@ -4702,8 +4712,8 @@ if (!HEADLESS) {
 /*
  * The facts the audit's tokens and icons stages read (figma-foundations-audit
  * scripts/library.mjs, liveView), from the live file: the tokens payload, the
- * icon facts without their SVGs, the variables the file's own components bind
- * by name, and how many components it has off the icon and scratch pages. The
+ * icon facts without their SVGs, the variables the file's own components bind,
+ * each by its name, id, key and collection's id, and how many components it has off the icon and scratch pages. The
  * same reader as a snapshot, so the live audit and the store cannot describe a
  * token in two shapes (toolkit-standard §D 5).
  */
@@ -4715,17 +4725,17 @@ async function collectFacts() {
   const iconSets = iconPage ? componentSets(iconPage) : [];
   const icons = await iconFacts(iconSets, false);
   const pages = storedPages().filter((p) => p !== iconPage);
-  const used = new Set();
+  /** @type {Map<string, any>} */ const used = new Map();
   const bound = await boundOn(pages);
   let lost = 0;
   for (const id of bound) {
     if (id.startsWith('VariableCollectionId:')) continue;
     const v = await variable(id).catch(() => { lost++; return null; });
-    if (v) used.add(v.name); else if (missed.has(id)) lost++;
+    if (v) used.set(v.id, { name: v.name, ...varIds(v) }); else if (missed.has(id)) lost++;
   }
   const unread = [...bound.unread, ...refusedReads.values(), ...(lost ? [{ name: 'what the components bind', reason: `Figma did not give ${lost} variable(s) they bind: which ones is not known` }] : [])];
   const components = pages.reduce((n, p) => n + componentSets(p).length, 0);
-  return { tokens, icons, iconSets: iconSets.map((s) => s.name), iconPage: iconPage ? iconPage.name : null, used: [...used].sort(), components, ...(unread.length && { unreadable: unread }) };
+  return { tokens, icons, iconSets: iconSets.map((s) => s.name), iconPage: iconPage ? iconPage.name : null, used: [...used.values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : a.id < b.id ? -1 : 1)), components, ...(unread.length && { unreadable: unread }) };
 }
 
 /* The names more than one collection holds (sharedOf), from the collections collectTokens reads, by names alone: the
