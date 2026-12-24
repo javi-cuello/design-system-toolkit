@@ -343,7 +343,7 @@ export function ciMain(repo, ask = (args) => execFileSync('gh', args, { cwd: rep
   if (reds.length) return { reds };
   // (and an older green says nothing of a newest push nobody judged)
   const unjudged = newest.find((r) => r.conclusion !== 'success');
-  if (unjudged) return { unread: `the newest push's ${unjudged.workflowName} was ${unjudged.conclusion}` };
+  if (unjudged) return { unread: `${unjudged.workflowName}'s newest push run was ${unjudged.conclusion}` };
   // the check runs on a push: with none among the runs read, a code scan's green says nothing of it
   return runs.some((r) => r.event === 'push') ? { green: true } : { unread: `none of the last ${read} runs is a push's check that passed` };
 }

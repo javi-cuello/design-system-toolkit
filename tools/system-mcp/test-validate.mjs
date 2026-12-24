@@ -90,6 +90,11 @@ ok('a hidden input is no field: it is not a raw element', !validate('<input type
   ok('percentages, none, capitals and a black in commas are raw colours; a call CSS cannot read, and one of parts, are not',
     said('a{b:rgb(77% 5% 13%);c:hsl(none 0% 50%);d:RGB(196 5 13);e:hsl(0, 0%, 0%);f:hsla(0, 0%, 0%, 0%)}') === 'rgb(77% 5% 13%)|hsl(none 0% 50%)|RGB(196 5 13)=Color/red|hsl(0, 0%, 0%)'
     && said('hsl(210, 0.5, 0.5); rgb(from red r g b); rgba($brand, .5); rgb(${r}, 1, 2); hsl(0 0% 0% / none)') === '' && said('rgba(#c4050d, .5)') === '#c4050d=Color/red', said('hsl(210, 0.5, 0.5); rgb(from red r g b); rgba(#c4050d, .5)'));
+  ok('a link to an id of five or seven hex letters is no colour', said('<a href="#added">#12345</a> #abcdef0') === '');
+  { const { contractFor } = await import('./validate.mjs'), p = { slug: 'dialog', title: 'Dialog', components: [{ name: 'Dialog', folder: 'dialog' }, { name: 'Dialog foot', folder: 'dialog-foot' }], contracts: { dialog: {}, 'dialog-foot': {} } };
+    ok('part of a set name finds that set, never its page main one', ['foot', 'dial', 'dialog'].map((n) => contractFor(p, n).key).join() === 'dialog-foot,dialog,dialog'); }
+  { const at = Date.now(); validate(`export default /*${'x'.repeat(4000)}*/ Foo`, { collections: {} }, null, ['Button'], { from: ['@/ds/'] });
+    ok('a long comment inside an export is read in step with its length', Date.now() - at < 1000, `${Date.now() - at} ms`); }
   const { pageNamed, contractFor } = await import('./validate.mjs');
   const pages = [['menu', 'Menu', 'Item', 'menu-item'], ['list', 'List', 'Item', 'list-item'], ['toast', 'Toast', 'item', 'toast-item']].map(([slug, title, name, folder]) => ({ slug, title, sets: [{ name: title, folder: slug }, { name, folder }] }));
   const at = (name) => pageNamed(pages, name).page?.slug, why = (name) => pageNamed(pages, name).why || '';

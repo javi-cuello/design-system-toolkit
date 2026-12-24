@@ -39,7 +39,7 @@ function quietEnv(repo, env = process.env) {
 
 /* `env` without the variables a hook sets to name its own repo: under GIT_DIR, `git -C <dir>` reads the hook's repo, not
    <dir>'s. */
-const ownRepoEnv = (env = process.env) => Object.fromEntries(Object.entries(env).filter(([k]) => !/^GIT_(DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|OBJECT_DIRECTORY|PREFIX)$/.test(k)));
+const ownRepoEnv = (env = process.env) => Object.fromEntries(Object.entries(env).filter(([k]) => !/^GIT_(DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|OBJECT_DIRECTORY|PREFIX|NAMESPACE)$/.test(k)));
 
 /* A child run in a process group of its own and, once it ends or runs past `timeout`, that whole group SIGKILLed: a
    child stopped alone left its own children running (PS2 re-review). spawnSync's result, with `over` where it ran past

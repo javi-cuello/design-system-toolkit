@@ -74,7 +74,7 @@ const folderIn = (name) => (/^folder:(.+)$/.exec(String(name).trim()) || [])[1];
 
 /**
  * The page a name asks for, of api/index.json's: by its slug or title, a set's name (its exact spelling first), else words
- * inside either; or by a set's `folder:`. Several at the first of these that answers: null, and `why` names them.
+ * inside either; or by a set's `folder:`. Several at the first of these that answers: null, and `why` names them; `none` where nothing holds the name.
  */
 export function pageNamed(pages, name) {
   const q = String(name).trim(), low = (x) => String(x || '').toLowerCase(), is = (x) => low(x) === low(q), has = (x) => low(x).includes(low(q));
@@ -83,7 +83,7 @@ export function pageNamed(pages, name) {
   const hits = tiers.map((of) => pages.map((page) => ({ page, by: of(page) })).filter(({ by }) => (Array.isArray(by) ? by.length : by))).find((h) => h.length) || [];
   if (hits.length === 1) return { page: hits[0].page };
   const said = hits.map(({ page, by }) => `${page.title} (${Array.isArray(by) ? by.map((s) => (s.folder ? `folder:${s.folder}` : page.slug)).join(', ') : page.slug})`);
-  return { page: null, why: hits.length ? `"${q}" is on ${hits.length} pages: ${said.join(', ')}. Ask for one by the name in brackets` : `No component matches "${q}"` };
+  return { page: null, why: hits.length ? `"${q}" is on ${hits.length} pages: ${said.join(', ')}. Ask for one by the name in brackets` : `No component matches "${q}"`, none: !hits.length };
 }
 
 /**
@@ -94,7 +94,9 @@ export function contractFor(page, name) {
   const words = (t) => (String(t).toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).join(' '), keys = Object.keys(page.contracts || {});
   // (its exact name first: ".Button" and "Button" are two sets of the same words)
   const named = (t) => [(x) => String(x), (x) => String(x).toLowerCase(), words].map((as) => page.components.filter((c) => as(c.name) === as(t))).find((hits) => hits.length) || [];
-  const folder = folderIn(name), hits = (folder ? [page.components.filter((c) => c.folder === folder)] : [name, page.title].map(named)).find((h) => h.length) || page.components;
+  // (part of a set's name, as pageNamed takes it, where the page's own title does not hold it)
+  const holds = (t) => String(t).toLowerCase().includes(String(name).trim().toLowerCase()), part = holds(page.title) || page.slug === name ? [] : page.components.filter((c) => holds(c.name));
+  const folder = folderIn(name), hits = (folder ? [page.components.filter((c) => c.folder === folder)] : [named(name), part, named(page.title)]).find((h) => h.length) || page.components;
   if (hits.length > 1) return { contract: null, why: `"${name}" names ${hits.map((c) => `${c.name} (folder:${c.folder})`).join(' and ')}: ask for one by the name in brackets` };
   const [set] = hits;
   if (set && keys.includes(set.folder)) return { contract: page.contracts[set.folder], key: set.folder };
@@ -113,6 +115,8 @@ function rawColour(text) {
   const at = text[0] === '#' ? {} : FUNCTIONS.map((f) => f.exec(text)).find(Boolean);
   if (!at) return null;
   const c = colour(text.toLowerCase()), alpha = at.groups?.alpha;
+  // (a hash of five or seven digits is no colour: a link to #added)
+  if (text[0] === '#' && !c) return null;
   return { c, clear: c ? c[3] === 0 : alpha !== undefined && (/^none$/i.test(alpha) || parseFloat(alpha) === 0) };
 }
 
@@ -180,7 +184,7 @@ export function validate(code, tokens, contract = null, components = [], { from 
   const live = String(code).replace(/("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, (c, str) => (str ? c : c.replace(/[^\n]/g, ' ')))
     // and a whole-line comment always, should a stray backtick have opened a template above it
     .replace(/^[ \t]*\/\/.*$/gm, '');
-  if (from.length) for (const m of live.matchAll(/\b(import|export)\s+(?!type\b)(?:(\w+)\s*,?\s*)?(?:\{([^}]*)\})?\s*from\s*['"]([^'"]+)['"]/g)) {
+  if (from.length) for (const m of live.matchAll(/\b(import|export)\s+(?!type\b)(?:(\w+)\s*(?:,\s*)?)?(?:\{([^}]*)\}\s*)?from\s*['"]([^'"]+)['"]/g)) {
     const spec = m[4];
     if (from.some((f) => spec.startsWith(f) || spec === f.replace(/\/$/, ''))) continue;
     // both sides of an alias: `Button as B` and `Local as Button` each bring a Button in

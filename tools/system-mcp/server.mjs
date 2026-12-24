@@ -124,10 +124,10 @@ tool("search", {
 
 tool("get_contract", {
   description: "A component's contract: its props (types, values, defaults), anatomy and what each prop value changes, every value a token. Read it before writing the component's markup.",
-  inputSchema: { name: z.string().describe("Slug, page title or set name, e.g. 'chip'") },
+  inputSchema: { name: z.string().describe("Slug, page title or set name, e.g. 'chip', or a set's `folder:<name>`") },
 }, async ({ name }) => {
-  const { page, why } = await findPage(name);
-  if (!page) return reply({ error: `${why}. Try search.` });
+  const { page, why, none } = await findPage(name);
+  if (!page) return reply({ error: `${why}.${none ? " Try search." : ""}` });
   const contracts = (await get("components/" + page.slug + ".json")).contracts || {};
   return reply(Object.keys(contracts).length ? contracts : { error: `${page.title} has no contract yet: the library needs a snapshot` });
 });
@@ -145,10 +145,10 @@ tool("validate", {
 
 tool("get_component", {
   description: "One component page in full: its sets with properties and defaults, guidance (purpose, usage, don'ts, behaviour, accessibility), implementation notes, related parts, change log and audit findings.",
-  inputSchema: { name: z.string().describe("Slug, page title or set name, e.g. 'button' or 'Date picker'") },
+  inputSchema: { name: z.string().describe("Slug, page title or set name, e.g. 'button' or 'Date picker', or a set's `folder:<name>`") },
 }, async ({ name }) => {
-  const { page, why } = await findPage(name);
-  if (!page) return reply({ error: `${why}. Try search.` });
+  const { page, why, none } = await findPage(name);
+  if (!page) return reply({ error: `${why}.${none ? " Try search." : ""}` });
   return reply(await get("components/" + page.slug + ".json"));
 });
 
@@ -176,7 +176,7 @@ tool("get_tokens", {
 tool("get_changes", {
   description: "The change log, newest first: what moved in each snapshot, per component, with each change's level for Figma files and for code where graded. `total` counts the entries that match, `entries` holds the first `limit` of them. Filter by component and date.",
   inputSchema: {
-    component: z.string().optional().describe("Slug, title or set name"),
+    component: z.string().optional().describe("Slug, title or set name, or a set's `folder:<name>`"),
     since: z.string().optional().describe("ISO date, e.g. 2026-09-01"),
     limit: z.number().int().min(1).max(100).default(20),
   },
@@ -203,7 +203,7 @@ tool("get_changes", {
 tool("get_audit", {
   description: "Audit findings, component scores and runs: open rows by default, optionally for one component; each component's 0–100 score with its dimensions; and the latest runs with what each found and cost.",
   inputSchema: {
-    component: z.string().optional().describe("Slug, title or set name"),
+    component: z.string().optional().describe("Slug, title or set name, or a set's `folder:<name>`"),
     include_closed: z.boolean().default(false),
     runs: z.number().int().min(0).max(50).default(5).describe("How many recent runs to include"),
     limit: z.number().int().min(1).max(500).default(50).describe("How many rows to return"),

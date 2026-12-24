@@ -64,7 +64,8 @@ const sassEntry = await import('../../skills/frontend-build/scripts/sass-entry.m
 
 // run from a git hook, git exports where the repo is, and a step that makes a scratch
 // repo would write into the project's instead (toolkit's bin/check clears the same)
-for (const v of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY', 'GIT_PREFIX', 'GIT_NAMESPACE']) delete process.env[v];
+const kept = createRequire(import.meta.url)('../shared/quiet-git.cjs').ownRepoEnv();
+for (const v of Object.keys(process.env)) if (!(v in kept)) delete process.env[v];
 
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const argv = process.argv.slice(2);
