@@ -226,6 +226,8 @@ try {
   {
     const { r, rows } = await at('<div id="h"><template shadowrootmode="open"><button>Go</button></template></div>', null);
     ok('a button in an open shadow root is under the scope: read, reached by Tab, no unreachable row', r.nodes.some((x) => x.role === 'button' && x.path) && r.tab.length === 1 && rows.every((x) => x.rule !== 'unreachable'), JSON.stringify({ nodes: r.nodes, tab: r.tab, rows }));
+    const { r: bad } = await at('<div id="h"><template shadowrootmode="open"><p>Text</p><button></button></template></div>', null);
+    ok('a violation inside a shadow root is filed under the element it is on, never its host', bad.axe.some((v) => v.id === 'button-name') && bad.axe.every((v) => v.paths.join() === 'div:nth-of-type(1) > button:nth-of-type(1)'), JSON.stringify(bad.axe));
   }
   {
     // (2026-12-04, a library's button: its custom element host is display: contents, with no node of its own in the tree)

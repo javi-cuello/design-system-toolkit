@@ -39,21 +39,22 @@ async function run(tags, disabled) {
   const r = await window.axe.run(document, { runOnly: { type: 'tag', values: tags }, rules, resultTypes: ['violations'] });
   // a contrast failure carries its measured pair, so a reader sees the colours without re-running it
   const pair = (n) => { const m = /contrast of ([\d.]+) \(foreground color: (#\w+), background color: (#\w+)/.exec(n.failureSummary || ''); return m ? ` (${m[1]}:1, ${m[2]} on ${m[3]})` : ''; };
-  return r.violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, targets: v.nodes.map((n) => n.target.join(' ') + pair(n)) }));
+  return r.violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, targets: v.nodes.map((n) => n.target.flat().join(' ') + pair(n)) }));
 }
 
 /* The same run as a page function another runner can call on its own tab
    (tools/parity/pages.mjs's axe gate): axe injected, then run, in one call. */
 /* axe on one part of a page (tools/parity/ax.mjs, a component): the source to inject once, and a page function that
-   runs the WCAG A and AA rules, and the rules `also` names, on what `scope` selects: [{ id, targets }], each target the
-   element's own selector list as axe gives it. `AXE_VERSION` keys a kept answer (the file is 500 kB; its first line
+   runs the WCAG A and AA rules, and the rules `also` names, on what `scope` selects: [{ id, targets }], each target
+   { element, said }: the element itself, inside a shadow root too, null where axe holds none (a frame's), and axe's own
+   selector for it. `AXE_VERSION` keys a kept answer (the file is 500 kB; its first line
    names the version). */
 export const AXE_SOURCE = AXE;
 export const AXE_VERSION = AXE.slice(0, 40).match(/axe v([\d.]+)/)[1];
 export async function axeScoped(scope, tags, also) {
   const ids = [...new Set([...window.axe.getRules(tags).map((r) => r.ruleId), ...also])];
-  const r = await window.axe.run(scope, { runOnly: { type: 'rule', values: ids }, resultTypes: ['violations', 'incomplete'] });
-  const of = (list) => list.map((v) => ({ id: v.id, targets: v.nodes.map((n) => n.target.join(' ')) }));
+  const r = await window.axe.run(scope, { runOnly: { type: 'rule', values: ids }, resultTypes: ['violations', 'incomplete'], elementRef: true });
+  const of = (list) => list.map((v) => ({ id: v.id, targets: v.nodes.map((n) => ({ element: n.element || null, said: n.target.flat().join(' ') })) }));
   // (incomplete: what axe could not decide, contrast over an image, and a rule that threw: unmeasured, never met)
   return { violations: of(r.violations), incomplete: of(r.incomplete) };
 }

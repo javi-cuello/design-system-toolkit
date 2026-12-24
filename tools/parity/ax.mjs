@@ -232,7 +232,9 @@ export async function axeAt(tab, scope) {
   return tab.evaluate(`(async (sel, tags, pathSrc) => {
     const pathIn = new Function('return ' + pathSrc)(), scope = document.querySelector(sel);
     const found = await (${axeScoped})(sel, tags, ['tabindex']);
-    const at = (t) => { let e = null; try { e = document.querySelector(t); } catch { /* a defensive guard: a target querySelector rejects keeps axe's own string (axe escapes what it emits, so this is not expected) */ } return e ? pathIn(e, scope) || t : t; };
+    // (the element axe itself holds, never its selector asked of the page again: one inside a shadow root is a list of
+    // selectors, which joined as one matched the host)
+    const at = (t) => pathIn(t.element, scope) || t.said;
     const roles = axe.utils.getStandards().ariaRoles;
     const paths = (list) => list.map((v) => ({ id: v.id, paths: v.targets.map(at) }));
     return { axe: paths(found.violations), incomplete: paths(found.incomplete),
