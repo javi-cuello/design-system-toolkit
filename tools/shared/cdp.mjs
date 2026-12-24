@@ -74,7 +74,11 @@ export function findChrome() {
 
 /* The Chrome findChrome finds, as it says its version ('' where there is none), and its major (null where none): what a
    reading is taken under, so one taken under another major is said stale (Chrome 158 read flex-start as flow-start). */
-export function chromeVersion(chrome = findChrome(), timeout = 10_000) { try { return execFileSync(chrome, ['--version'], { encoding: 'utf8', timeout }); } catch { return ''; } }
+let versionError = null; // (the last ask's error code, null where it answered: chromeUnread)
+export function chromeVersion(chrome = findChrome(), timeout = 10_000) { versionError = null; try { return execFileSync(chrome, ['--version'], { encoding: 'utf8', timeout }); } catch (e) { versionError = e.code || null; return ''; } }
+/* Why the version last asked was not read, its error code kept: a Chrome too slow to answer (ETIMEDOUT) is the machine's
+   to answer for, and a reader of the words alone (reading-gate.mjs unopened) could not tell. */
+export const chromeUnread = () => new Error(`the installed Chrome's version could not be read${versionError ? `: ${versionError}` : ''}`);
 export function chromeMajor(version = chromeVersion()) { const m = /(\d+)\./.exec(version); return m ? +m[1] : null; }
 /* The installed Chrome's major, asked once more with a longer wait where it gave none: under load it missed the 10 s it is
    given, and every reading of a library was then said stale (an S2 exit read not met, 2026-12-22). null where there is none.

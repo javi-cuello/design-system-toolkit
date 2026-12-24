@@ -50,6 +50,13 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
   const wrong = Object.entries(said).filter(([m, is]) => unopened(m) !== is).map(([m]) => m);
   ok('a read the machine refused is told by its error code, whatever its reader says before it; a project\'s own broken file is not one', !wrong.length, wrong);
 }
+{ // (report 2d2bdf5e: a Chrome that did not answer was the project's own broken data, by words that dropped its code)
+  const { unopened } = await import('./reading-gate.mjs'), cdp = await import('../shared/cdp.mjs'), unread = () => String(cdp.chromeUnread?.());
+  const slow = path.join(R, 'chrome-late'); fs.writeFileSync(slow, '#!/bin/sh\nsleep 3\n', { mode: 0o755 });
+  cdp.chromeVersion(slow, 200);
+  const late = unread(); cdp.chromeVersion(path.join(R, 'no-chrome'));
+  ok('a Chrome that did not answer in time is the machine refusing, told by its error code; one not there is not', unopened(late) && /could not be read: ETIMEDOUT/.test(late) && /ENOENT/.test(unread()) && !unopened(unread()), [late, unread()]);
+}
 { // an outside library's reading kept by every input (report 48ec009a)
   const was = process.env.TOOLKIT_READING_GATE_CACHE;
   process.env.TOOLKIT_READING_GATE_CACHE = path.join(R, 'outside-cache');
@@ -576,6 +583,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   fs.appendFileSync(path.join(repo, 'tools', 'component-contract', 'README.md'), '\nA line.\n'); git('commit', '-qam', 'docs');
   const unrelated = gate();
   ok('an unrelated land: the self legs\' code is its base\'s, so nothing is read and it passes', unrelated.status === 0 && /the self legs' code is its base's/.test(unrelated.stdout) && !fs.existsSync(cache), said(unrelated));
+  fs.rmSync(cache, { recursive: true, force: true });
   // (a component page's facts block judges the self legs' accessibility: a block changed, added or taken away moves a
   // reading, and its page is among the files a red gate is blamed on (report 002818f4: a land of a page alone was "no
   // reading can move"). Its prose judges nothing: a land of wording read every library and project again)

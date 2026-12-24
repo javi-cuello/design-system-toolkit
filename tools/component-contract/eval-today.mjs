@@ -12,7 +12,7 @@ import { libraryOf } from '../parity/project.mjs';
 import { withProjectIcons, ownIconFiles } from './to-markup.mjs';
 import { contractLibrary } from './layers.mjs';
 import { foldedLibrary } from './fold-states.mjs';
-import { installedChrome } from '../shared/cdp.mjs';
+import { chromeUnread, installedChrome } from '../shared/cdp.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
 import { closureOf, closuresOf, sha as hash } from './edge-store.mjs';
 import { facesOf } from './faces.mjs';
@@ -178,7 +178,7 @@ export async function selfKeys(label, where, only = []) {
   // project's faces (each served by its content's hash, so their rules say their bytes), and the Chrome major and
   // system the page is measured in
   const chrome = installedChrome();
-  if (chrome == null) throw new Error('the installed Chrome\'s version could not be read');
+  if (chrome == null) throw chromeUnread();
   const fonts = facesOf(where).css, env = JSON.stringify((await import('../parity/session.mjs')).envOf(project));
   const project_ = [fonts, env, where.paths.styles ? read(path.join(where.paths.styles, '_tokens.scss')) : '', JSON.stringify(project.parity), JSON.stringify(tokensRead(project.snapshot, namesIn(Object.values(library)))), JSON.stringify(project.lib || null), JSON.stringify(Object.values(library)), chrome, `${process.platform} ${(await import('node:os')).release()}`];
   const shared = hash([readerCode(), read(path.join(HERE, '..', '..', 'standards', 'audit-settings.json')), read(path.join(HERE, '..', '..', 'standards', 'naming-preferences.json')), BASE, DOM, JSON.stringify(pseudoClasses()), ...project_.slice(0, 2), ...unscoped, ...project_.slice(2)]);
