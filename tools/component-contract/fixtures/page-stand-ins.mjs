@@ -17,5 +17,6 @@ export const laidOut = { hasAttribute: always(false), getClientRects: always([1]
 export const styledAt = (id) => `[data-contract-id="${id}"]`;
 // a file of a stand-in project, its folder made: text and bytes as they are, anything else as JSON
 export const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' || Buffer.isBuffer(x) ? x : JSON.stringify(x)); };
-// an input of a page, by its attributes alone
-export const inputOf = (attrs, type = 'text') => ({ tagName: 'INPUT', type, required: false, readOnly: false, hasAttribute: (f) => f in attrs, getAttribute: (f) => attrs[f] ?? null });
+// what an element answers of its attributes, and an input of a page by its attributes alone
+export const attrsOf = (attrs) => ({ hasAttribute: (f) => f in attrs, getAttribute: (f) => attrs[f] ?? null });
+export const inputOf = (attrs, type = 'text') => ({ tagName: 'INPUT', type, required: false, readOnly: false, ...attrsOf(attrs) });

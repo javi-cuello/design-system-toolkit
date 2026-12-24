@@ -5,7 +5,7 @@ import { sourceOf } from './source-of.mjs';
 import assert from 'node:assert/strict';
 import { ok, passed } from './fixtures/drawn-offline.mjs';
 import { thrown, twoOptions } from './fixtures/cases.mjs';
-import { pxOf, boxed, saysNothing, styleOf, laidOut, put, styledAt, inputOf } from './fixtures/page-stand-ins.mjs';
+import { pxOf, boxed, saysNothing, styleOf, laidOut, put, styledAt, attrsOf, inputOf } from './fixtures/page-stand-ins.mjs';
 import { always, itself } from '../shared/fixtures/answers.mjs';
 
 import { sameAsRead } from './rules.mjs';
@@ -2230,7 +2230,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   const M = await import('./from-code-boxes.mjs');
   const [boxOf, held, turn, orderOf, cell, stack, laid, kept] = ['scrollBoxOf', 'fixedIn', 'turnOf', 'cssOrderOf', 'cellOf', 'stackOf', 'laidOutOf', 'keptPlace'].map((k) => M[k] && new Function(`return ${M[k].toString()}`)());
   const style = (n) => n.style, at = { 'data-contract-id': 'root' };
-  const el = (st, attrs = {}, kids = []) => { const n = { nodeType: 1, style: { display: 'block', position: 'static', visibility: 'visible', order: '0', contain: 'none', overflowX: 'visible', overflowY: 'visible', ...st }, children: kids, childNodes: kids, childElementCount: kids.length, hasAttribute: (a) => a in attrs, getAttribute: (a) => attrs[a] ?? null, getClientRects: laidOut.getClientRects }; kids.forEach((c) => { c.parentElement = n; }); n.firstElementChild = kids[0] || null; return n; };
+  const el = (st, attrs = {}, kids = []) => { const n = { nodeType: 1, style: { display: 'block', position: 'static', visibility: 'visible', order: '0', contain: 'none', overflowX: 'visible', overflowY: 'visible', ...st }, children: kids, childNodes: kids, childElementCount: kids.length, ...attrsOf(attrs), getClientRects: laidOut.getClientRects }; kids.forEach((c) => { c.parentElement = n; }); n.firstElementChild = kids[0] || null; return n; };
   const drawn = (display, frame = { contain: 'layout' }) => { const a = el({ order: '2' }), b = el({}), head = el({ position: 'fixed' }), box = el({ display, position: 'relative', overflowY: 'auto', overflowX: 'hidden' }, { 'data-scroll': '', 'data-contract-scroll': 'root' }, [a, b]); return { a, b, head, box, root: el({ display: 'flex', ...frame }, at, [box, head]) }; };
   const on = drawn('flex'), off = drawn('contents'), foreign = drawn('flex', { contain: 'none' });
   ok('the box to-code draws for what scrolls is found by its mark in a frame that contains; the same name on foreign code, its frame containing nothing, is a part like any other',
@@ -2312,7 +2312,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   const { cssOrderOf, keptPlace, laidOutOf } = await import('./from-code.mjs');
   const [orderOf, kept, laid] = [cssOrderOf, keptPlace, laidOutOf].map((f) => new Function(`return ${f.toString()}`)());
   const style = (n) => n.style;
-  const el = (st, attrs = {}, kids = []) => { const n = { style: { display: 'block', position: 'static', visibility: 'visible', ...st }, children: kids, hasAttribute: (a) => a in attrs, getAttribute: (a) => attrs[a] ?? null, getClientRects: laidOut.getClientRects }; kids.forEach((c) => { c.parentElement = n; }); n.firstElementChild = kids[0] || null; return n; };
+  const el = (st, attrs = {}, kids = []) => { const n = { style: { display: 'block', position: 'static', visibility: 'visible', ...st }, children: kids, ...attrsOf(attrs), getClientRects: laidOut.getClientRects }; kids.forEach((c) => { c.parentElement = n; }); n.firstElementChild = kids[0] || null; return n; };
   const content = el({ order: '2' }), caret = el({ order: '1' }), wrap = el({ display: 'contents' }, { 'data-turn': '' }, [caret]), shade = el({ position: 'absolute' });
   el({ display: 'flex' }, { 'data-contract-id': 'pop' }, [content, wrap, shade]);
   const at = (n, o) => kept(n, 'pop', o, style, laid, orderOf);
