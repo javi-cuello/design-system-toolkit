@@ -124,7 +124,7 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
     if (!x.e) return { name: x.name, collection: x.coll, collectionId: x.coll, key: null, zero: allZero(x) };
     // (its colour in every mode, the store's values being resolved already, for the scanner's WCAG checks)
     const colours = {};
-    for (const [m, v] of Object.entries(valuesByMode(tokens, x.e.collection, x.name))) { const c = parseColour(v); if (c) colours[m] = c; }
+    for (const [m, v] of Object.entries(valuesByMode(tokens, x.e.collection, x.name).values)) { const c = parseColour(v); if (c) colours[m] = c; }
     return { name: x.name, collection: x.e.collection, collectionId: x.e.collection, key: null, zero: allZero(x),
       ...(Object.keys(colours).length ? { colours } : {}) }; };
   // a bound variable's value, in the mode the layer sets for each collection, else that collection's default
@@ -357,9 +357,9 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
     // while a value that cannot be read may be one, so it counts among the collections that hold the name)
     const held = vars.get(nm) || [], found = held.filter((e) => Object.values(e.values).some((v) => parseColour(v) || !['number', 'boolean'].includes(typeof v) && !(typeof v === 'string' && !/[#(]/.test(v))));
     if (found.length > 1) { surfacesShared.push({ name: nm, collections: found.map((e) => e.collection) }); gap(nm, 'page surface', sharedBy(nm, found.map((e) => e.collection))); continue; }
-    const [e] = found, by = e ? valuesByMode(tokens, e.collection, nm) : {}, modes = e ? [...new Set([...C[e.collection].modes, ...Object.keys(by)])] : [], c = Object.fromEntries(modes.map((m) => [m, parseColour(by[m])]).filter(([, x]) => x)), unread = modes.filter((m) => !c[m]);
+    const [e] = found, { values: by, unread: lost } = e ? valuesByMode(tokens, e.collection, nm) : { values: {}, unread: {} }, modes = e ? [...new Set([...C[e.collection].modes, ...Object.keys(by), ...Object.keys(lost)])] : [], c = Object.fromEntries(modes.map((m) => [m, parseColour(by[m])]).filter(([, x]) => x)), unread = modes.filter((m) => !c[m]);
     if (unread.length === modes.length) { gap(nm, 'page surface', held.length ? `\`${nm}\` has no colour that can be read` : entryOf(nm).why); continue; }
-    if (unread.length) gap(nm, 'page surface', `\`${nm}\` has no colour that can be read in ${unread.join(' and ')}`);
+    if (unread.length) gap(nm, 'page surface', `\`${nm}\` has no colour that can be read in ${unread.map((m) => (lost[m] ? `${m} (${lost[m]})` : m)).join(' and ')}`);
     surfaces.push({ name: nm, colours: c });
   }
   let kb = null;

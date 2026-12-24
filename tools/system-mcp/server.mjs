@@ -15,8 +15,10 @@ import { basename, resolve } from "node:path";
 import { fileIn } from "./serve-folder.mjs";
 import { decode, textOf } from "./page-text.mjs";
 import ownsFile from "../snapshot/owns.cjs";
+import tokensFile from "../snapshot/tokens.cjs";
 
 const { namesOf } = ownsFile;
+const { valueAt, unreadNote } = tokensFile;
 
 const { DOCS_URL, DOCS_DIR } = process.env;
 if (!DOCS_URL === !DOCS_DIR) {
@@ -84,13 +86,14 @@ const tool = (name, config, fn) => server.registerTool(name, { ...config, annota
 });
 const has = (hay, q) => String(hay || "").toLowerCase().includes(q);
 // A collection stores values per mode: values[mode][name], alias[mode][name], and aliasTo[mode][name], the collection the
-// alias leads into (snapshot 0.151.0 on): a name alone may be held by several. A mode the variable has no value in is null.
-const variableOf = (c, name) => Object.fromEntries((c.modes || []).map((m) => {
+// alias leads into (snapshot 0.151.0 on): a name alone may be held by several. The value is the one there, in that
+// collection's default mode (tokens.cjs), or null with why it is not known (`unread`). A mode the variable has no value in is null.
+const variableOf = (tokens, key, name) => { const c = tokens.collections[key]; return Object.fromEntries((c.modes || []).map((m) => {
   const alias = c.alias && c.alias[m] && c.alias[m][name];
-  const value = ((c.values || {})[m] || {})[name] ?? null;
+  const { value = null, unread } = valueAt(tokens, key, m, name);
   const to = alias && c.aliasTo && c.aliasTo[m] && c.aliasTo[m][name];
-  return [m, alias ? { value, alias, ...(to && { collection: to.collection || to.collectionId }) } : value];
-}));
+  return [m, alias ? { value, alias, ...(unread && { unread }), ...(to && { collection: to.collection || to.collectionId }) } : value];
+})); };
 
 // The page a component's name asks for, or why there is not one of them (validate.mjs: its command asks the same way).
 const findPage = async (name) => (await import("./validate.mjs")).pageNamed((await get("index.json")).components || [], name);
@@ -144,8 +147,9 @@ tool("validate", {
   const { validate, contractFor } = await import("./validate.mjs");
   const named = component ? await findPage(component) : { why: "no component named" };
   const held = named.page ? contractFor(await get("components/" + named.page.slug + ".json"), named) : { contract: null, why: named.why };
-  const found = validate(code, await get("tokens.json"), held.contract, ((await get("index.json")).components || []).map((p) => p.title), { from: from || [] });
-  return reply({ clean: !found.length, findings: found, props: held.contract ? `held to ${held.key}'s contract` : `not checked: ${held.why}` });
+  const tokens = await get("tokens.json"), lost = unreadNote(tokens);
+  const found = validate(code, tokens, held.contract, ((await get("index.json")).components || []).map((p) => p.title), { from: from || [] });
+  return reply({ clean: !found.length, findings: found, props: held.contract ? `held to ${held.key}'s contract` : `not checked: ${held.why}`, ...(lost && { colours: `raw colours not held to every token: ${lost}` }) });
 });
 
 tool("get_component", {
@@ -174,7 +178,7 @@ tool("get_tokens", {
   const names = namesOf(c).filter((n) => !query || has(n, query.toLowerCase()));
   return reply({ collection: key, modes: c.modes,
     total: names.length,
-    variables: Object.fromEntries(names.slice(0, 300).map((n) => [n, { ...variableOf(c, n), ...(c.descriptions && c.descriptions[n] ? { description: c.descriptions[n] } : {}) }])),
+    variables: Object.fromEntries(names.slice(0, 300).map((n) => [n, { ...variableOf(tokens, key, n), ...(c.descriptions && c.descriptions[n] ? { description: c.descriptions[n] } : {}) }])),
     truncated: names.length > 300 });
 });
 

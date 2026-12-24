@@ -40,7 +40,7 @@ const firstLine = (s) => {
   return i < lines.length - 1 ? `${lines[i]} …` : lines[i];
 };
 // A mode column earns its place only where some value differs by mode.
-const varies = modes.length > 1 && c.vars.some((v) => new Set(modes.map((m) => JSON.stringify([v.values[m], v.aliases[m]]))).size > 1);
+const varies = modes.length > 1 && c.vars.some((v) => new Set(modes.map((m) => JSON.stringify([v.values[m], v.aliases[m], v.unread[m]]))).size > 1);
 const cols = varies ? modes : [modes[0]];
 /*
  * Past a few modes, side by side stops being a comparison.
@@ -55,11 +55,13 @@ const ground = (m) => (!varies ? '' : /dark/i.test(m) ? 'on-dark' : /light/i.tes
 // Text variables have no token type, so the build writes no property for them.
 const inCss = (n, v) => typeof v === 'number' || isColour(v) || /(^|\/)(family|weight)/i.test(n);
 const list = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : xs[0]);
+// Every mode's value, one not known as undefined: a drawing of the value wants them all, else the table says which is not.
+const known = (v) => modes.map((m) => v.values[m]);
 // A ramp (a scale of one hue, stepped 1…12) reads as a strip, as Altitude,
 // Geist and Atlassian draw theirs: a whole scale in a glance instead of a
 // dozen table rows. Every value a colour, five steps or more, each named by
 // its step number.
-const isRamp = (vars) => vars.length >= 5 && vars.every((v) => /^\d/.test(leaf(v.name)) && Object.values(v.values).every(isColour));
+const isRamp = (vars) => vars.length >= 5 && vars.every((v) => /^\d/.test(leaf(v.name)) && known(v).every(isColour));
 // Figma stores an easing as an object — `{ type, easingFunctionCubicBezier }`
 // — and printed with String() it read "[object Object]". CSS reads the curve.
 const bezier = (v) => (v && typeof v === 'object' && v.easingFunctionCubicBezier) || null;
@@ -71,7 +73,7 @@ const easing = (v) => {
 const fmt = (v) => (typeof v === 'number' ? +v.toFixed(3) : easing(v) || String(v));
 // A group of easings reads as curves, as a ramp reads as a strip: the shape is
 // the value, and `cubic-bezier(0.18, 0, 0, 1)` does not show it.
-const isCurves = (vars) => vars.every((v) => Object.values(v.values).every(bezier));
+const isCurves = (vars) => vars.every((v) => known(v).every(bezier));
 // The curve in a unit box, y flipped. Every plot shares one scale, so a
 // control point past the box is an overshoot you can see.
 const curvePath = (v) => { const b = bezier(v); return `M0 1 C${b.x1} ${1 - b.y1} ${b.x2} ${1 - b.y2} 1 0`; };
@@ -83,7 +85,7 @@ const job = (name) => (/enter|entrance|decelerat/i.test(leaf(name)) ? 'enter' : 
 // Durations as one scale, not four tables: a bar per step, sized against the
 // longest in the collection so the tiers compare. Values are seconds, as
 // Figma's API writes every time.
-const isDurations = (vars) => vars.every((v) => /duration/i.test(v.name) && Object.values(v.values).every((x) => typeof x === 'number'));
+const isDurations = (vars) => vars.every((v) => /duration/i.test(v.name) && known(v).every((x) => typeof x === 'number'));
 const longest = Math.max(0, ...c.vars.filter((v) => /duration/i.test(v.name)).map((v) => v.values[cols[0]]).filter((x) => typeof x === 'number'));
 // An alias by its last two segments, as Fluent writes `grey[16]`: the family
 // the column already implies is noise ("Colour/Palette/Grey/12" → "Grey/12").
@@ -117,7 +119,7 @@ const modeCss = `@layer components { ${modes.map((m) => `[data-views="mode"][dat
 const modeOptions = [...(manyModes ? [] : [{ value: '', label: modes.length === 2 ? 'Both' : 'All modes' }]), ...modes.map((m) => ({ value: m, label: m }))];
 const id = (...parts) => slug(parts.filter(Boolean).join(' ')) || 'variables';
 // The property each variable becomes, or null where the build writes none.
-const codeOf = (v) => sassName(c.name, v) || (inCss(v.name, v.values[cols[0]]) ? cssName(c.name, v.name) : null);
+const codeOf = (v) => sassName(c.name, v) || (inCss(v.name, v.kind) ? cssName(c.name, v.name) : null);
 ---
 <Base title={`${c.label} (tokens)`}>
   <h1>{c.label}</h1>
@@ -197,7 +199,7 @@ const codeOf = (v) => sassName(c.name, v) || (inCss(v.name, v.values[cols[0]]) ?
                         <td class="token-code">
                           {code
                             ? <button type="button" class="code-chip" data-copy={sass ? `@include from(${code}) { }` : `var(${code})`} aria-label={`Copy ${code}`}>{code}</button>
-                            : <span class="muted" title={bezier(v.values[cols[0]]) ? 'The token build has no easing type yet, so it writes no property for them' : 'Text variables have no token type, so the build writes no property for them'}>no CSS property</span>}
+                            : <span class="muted" title={bezier(v.kind) ? 'The token build has no easing type yet, so it writes no property for them' : 'Text variables have no token type, so the build writes no property for them'}>no CSS property</span>}
                         </td>
                         {cols.map((m) => {
                           const val = v.values[m];
@@ -210,7 +212,9 @@ const codeOf = (v) => sassName(c.name, v) || (inCss(v.name, v.values[cols[0]]) ?
                                 {isColour(val) && <span class="value__swatch" style={`--swatch: ${val}`}></span>}
                                 <span class="value__text">
                                   {v.aliases[m] && <span class="value__alias" title={v.aliases[m]}>{short(v.aliases[m])}</span>}
-                                  <button type="button" class="value__raw" data-copy={fmt(val) + unit} aria-label={`Copy ${fmt(val)}${unit}`}>{fmt(val)}{unit}</button>
+                                  {val === undefined
+                                    ? <span class="muted" title={v.unread[m] || `The snapshot holds no value for it in ${m}`}>Not known</span>
+                                    : <button type="button" class="value__raw" data-copy={fmt(val) + unit} aria-label={`Copy ${fmt(val)}${unit}`}>{fmt(val)}{unit}</button>}
                                 </span>
                               </span>
                             </td>

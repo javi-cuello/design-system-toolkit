@@ -87,7 +87,7 @@ export function resolver(tokens) {
   };
   // (the same token in each of its collection's modes, by mode: a row whose drawn value is one of these is the page's
   // base mode, not the part's)
-  value.modes = (name) => { for (const col of cols) if (col.modes.some((m) => Object.hasOwn(col.values[m] || {}, name))) return valuesByMode(tokens, col.name, name); return {}; };
+  value.modes = (name) => { for (const col of cols) if (col.modes.some((m) => Object.hasOwn(col.values[m] || {}, name))) return valuesByMode(tokens, col.name, name).values; return {}; };
   return value;
 }
 

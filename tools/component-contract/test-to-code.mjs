@@ -729,6 +729,8 @@ const upright = { contract: 1, component: 'Upright', props: { orientation: { typ
     // (report ccaf5c15: one that points into another collection takes what that one holds in each of its modes; not held, its range is not known)
     { const Part = { id: 'C:Part', modes: ['Light'], values: { Light: { 'gap/x': 4 } }, alias: { Light: { 'gap/x': 'g' } }, aliasTo: { Light: { 'gap/x': { id: 'v', collection: 'Theme', collectionId: 'C:Theme', modeId: '1:0', modes: 2 } } } }, Theme = { id: 'C:Theme', modes: ['Dark', 'Light'], values: { Dark: { g: 8 }, Light: { g: 4 } }, alias: {}, aliasTo: {} };
       ok('tokenRangeOf: a token that points into another collection ranges over that one\'s modes, and has no range where it is not held', JSON.stringify([tokenRangeOf({ collections: { Part, Theme } })['gap/x'], tokenRangeOf({ collections: { Part } })]) === '[[4,8],{}]', JSON.stringify(tokenRangeOf({ collections: { Part, Theme } }))); }
+    { const led = (value, modes) => ({ id: 'C:Part', modes: ['A', 'B'], values: { A: { 'gap/n': -2 }, B: { 'gap/n': value } }, alias: { B: { 'gap/n': 'g' } }, aliasTo: { B: { 'gap/n': { id: 'v', collection: 'Gone', collectionId: 'C:Gone', modeId: '1:0', modes } } } }), both = [led(4, 2), led(-6, undefined)].map((Part) => [belowZeroOf({ collections: { Part } }), tokenRangeOf({ collections: { Part } })]);
+      ok('belowZero: a token below 0 in one mode is said whatever another holds that is not known; only its range is dropped', JSON.stringify(both) === '[[["gap/n"],{}],[["gap/n"],{}]]', JSON.stringify(both)); }
     ok('tokenRangeOf: each number token\'s least and most across modes, a colour never',
       JSON.stringify(tokenRangeOf({ collections: { a: { values: { light: { 'space/100': 8, 'c/x': '#000' }, dense: { 'space/100': 4 } } }, b: { values: { one: { 'size/x': -2 } } } } })) === JSON.stringify({ 'space/100': [4, 8], 'size/x': [-2, -2] }));
     ok('the settings\' belowZero: the number tokens a snapshot gives below 0 in some mode, by name, a colour or a positive one never',
@@ -3762,6 +3764,12 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   // a variable no mode axis holds as a boolean the sheet can set (a page-wide switch moves its axis): said unwritten, as before
   const off = toCss(spec('Show/Glow'), 'bar', { naming: { kind: 'class', prefix: '', part: '__' }, settings });
   ok('…one the settings hold no modes for stays unwritten and said', /Not written[^\n]*visible on spacer/.test(off) && !/--display/.test(off), off);
+  // (one that another collection's mode moves is written at that one's default, the other mode said; one whose value is not
+  // held is a missing fact, said as not recorded and never as what CSS cannot say, a placed part's too)
+  const said = toCss(spec('Show/Led'), 'bar', { naming: { kind: 'class', prefix: '', part: '__' }, settings: { ...HOUSE, booleanModes: { 'Show/Led': { key: 'part', base: 'a', modes: { a: false }, otherwise: ['Theme: Light'] } } } });
+  ok('…one another collection\'s mode moves is written at its default mode, and the other mode is said', /--show-led--display: none/.test(said) && /says otherwise, and is not written: Show\/Led \(Theme: Light\)/.test(said), said);
+  const lost = toCss(spec('Show/Lost'), 'bar', { naming: { kind: 'class', prefix: '', part: '__' }, settings: { ...HOUSE, booleansLeftOut: { 'Show/Lost': 'not-known: Show/Lost, which aliases Far, held nowhere' } } });
+  ok('…one whose value the snapshot does not hold is said as not recorded, with why', /Not recorded by the contract[^\n]*spacer\.visible \(the snapshot does not hold the value of Show\/Lost, which aliases Far/.test(lost) && !/Not written[^\n]*visible/.test(lost), lost);
   // (a slot is a div, a block, by its own display: to-markup)
   const slot = toCss({ contract: 1, component: 'Bar', props: {}, anatomy: { root: { kind: 'container' }, s: { kind: 'slot', parent: 'root', width: 40, height: 20, visible: 'Breakpoint/XL+L+M' } }, variants: [] }, 'bar', { naming: { kind: 'class', prefix: '', part: '__' }, settings });
   ok('…a slot with no display of its own falls back to a block', ((sheetRules(slot).find((r) => r.sel === '.bar > .bar__s') || {}).d || {}).display === 'var(--breakpoint-xl-l-m--display, block)', slot);

@@ -33,7 +33,7 @@ import { fileURLToPath } from 'node:url';
 import { parseColour as colour } from '../parity/values.mjs';
 import { cssName, cssFamily } from '../tokens/names.mjs';
 import { namesOf } from '../snapshot/owns.cjs';
-import { valueAt } from '../snapshot/tokens.cjs';
+import { valueAt, unreadNote } from '../snapshot/tokens.cjs';
 import { composed, slug } from '../shared/slug.mjs';
 import { answer } from '../shared/output.mjs';
 import { nameKey } from '../shared/code-inventory.mjs';
@@ -232,7 +232,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     contract = held.contract;
     if (!contract) console.error(`props not checked: ${held.why}`);
   }
-  const unheld = component && !contract ? '; props not checked' : '';
+  // (a raw colour that is a token's value not read is named with no token)
+  const lost = unreadNote(tokens);
+  if (lost) console.error(`raw colours not held to every token: ${lost}`);
+  const unheld = `${component && !contract ? '; props not checked' : ''}${lost ? '; some token values not read' : ''}`;
   let n = 0;
   const all = [];
   for (const file of files) {

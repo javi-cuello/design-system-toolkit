@@ -2949,9 +2949,10 @@ registerHooks({ resolve: (s, c, next) => (/\\/eval\\.mjs$/.test(c.parentURL || '
     && gt(same, paged)('tip.visible', { library: 'Show/Count', drawn: null }) === null && gt(same, paged)('tip.visible', { library: 'Show/Gone', drawn: null }) === null);
   // (report 926f1da4: a boolean the token build gives no reason for leaving out is a difference, never excused)
   ok('…and only by the reason the token build gives (settings `booleansLeftOut`), each its own gap; with no reason, or one nobody described, it is a difference',
-    ['page-switch', 'two-collections', 'mode-without-value', 'another-axis'].every((w) => gt(same, leftOut(w))('tip.visible', { library: 'Show/Tip', drawn: null }) === `visibility-${w}`
+    ['page-switch', 'two-collections', 'mode-without-value'].every((w) => gt(same, leftOut(w))('tip.visible', { library: 'Show/Tip', drawn: null }) === `visibility-${w}`
       && leftToCode(c, null, leftOut(w), { tokens: same })('tip.visible', { library: 'Show/Tip', drawn: null }))
-    && gt(same)('tip.visible', { library: 'Show/Tip', drawn: null }) === null && gt(same, leftOut('new-reason'))('tip.visible', { library: 'Show/Tip', drawn: null }) === null);
+    && gt(same)('tip.visible', { library: 'Show/Tip', drawn: null }) === null && gt(same, leftOut('new-reason'))('tip.visible', { library: 'Show/Tip', drawn: null }) === null
+     && gt(same, leftOut('not-known: Show/Tip, which aliases a variable the snapshot does not hold'))('tip.visible', { library: 'Show/Tip', drawn: null }) === null);
   // 2026-12-11 (S2 F26): a boolean a mode axis the sheet sets holds (settings `booleanModes`) is written (to-code
   // booleanDecls), so a reading with none is a difference there; the gap stays where the sheet cannot write it
   ok('…and only where the sheet cannot write it: a boolean the settings give modes for, on a part not placed, is a difference',
@@ -3023,7 +3024,7 @@ registerHooks({ resolve: (s, c, next) => (/\\/eval\\.mjs$/.test(c.parentURL || '
       && gd('root.modes', { library: { theme: 'a', density: 'b' }, drawn: null, pointer: true, rest: null }) === null
       && gm('root.modes', { library: { theme: 'a' }, drawn: null, pointer: true, rest: null }) === 'pointer-modes'
       && gapOf(cm, null, { ...built, pseudoClasses: {} })('root.modes', { library: { theme: 'a' }, drawn: null, pointer: true, rest: null }) === 'pointer-modes'); }
-  ok('every gap id is described', ['pointer-only-part', 'path-radius', 'one-css-name', 'unexposed-override', 'exposed-unforwarded', 'pointer-with', 'pointer-modes', 'visibility-page-switch', 'visibility-two-collections', 'visibility-mode-without-value', 'visibility-another-axis', 'placed-own-look', 'inside-foreign', 'foreign-own', 'unbound-prop'].every((id) => typeof GAPS[id] === 'string'));
+  ok('every gap id is described', ['pointer-only-part', 'path-radius', 'one-css-name', 'unexposed-override', 'exposed-unforwarded', 'pointer-with', 'pointer-modes', 'visibility-page-switch', 'visibility-two-collections', 'visibility-mode-without-value', 'placed-own-look', 'inside-foreign', 'foreign-own', 'unbound-prop'].every((id) => typeof GAPS[id] === 'string'));
   ok('leftToCode is gapOf said as yes or no', leftToCode(c)('picker/hint') === true && leftToCode(c)('root.width') === false); }
 
 // a count derived from an accepted leg (`self strict`) that accepted.json does not hold yet is said, never failed on: it

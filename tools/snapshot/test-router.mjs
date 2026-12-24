@@ -1782,6 +1782,26 @@ test('tokens: an alias into a collection not held, from one with modes of its ow
   assert.equal(read({ Part: 'Dark', Brand: 'Dark' }).value, undefined, 'one the layer names no mode for takes its own default, which is not known to be that one');
 });
 
+test('tokens: every value of a pointed token, or why one is not known, by each reader that walks them', async () => {
+  const { leads, store } = await aliasing();
+  const { everyValue, valuesByMode, valueAt, unreadNote } = (await import('node:module')).createRequire(import.meta.url)('./tokens.cjs');
+  assert.deepEqual(everyValue(store(), 'Screen', 'title'), { values: ['#111', '#eee'], unread: null });
+  assert.deepEqual(valuesByMode(store(), 'Part', 'label'), { values: { Value: '#111', Light: '#111', Dark: '#eee' }, unread: {} });
+  assert.equal(unreadNote(store()), null, 'nothing to say where every value is read');
+  const gap = store({ Theme: { id: 'C:Theme', modes: ['Light', 'Dark'], defaultMode: 'Light', values: { Light: { ink: '#111' }, Dark: {} }, alias: {}, aliasTo: {} } });
+  const why = "ink, which has no value in Theme's Dark";
+  assert.deepEqual(everyValue(gap, 'Part', 'label'), { values: ['#111'], unread: `label, which aliases ${why}` }, 'the target lacks a value in one mode');
+  assert.deepEqual(everyValue(gap, 'Screen', 'title').unread, `title, which aliases label, which aliases ${why}`, 'and so one alias further');
+  assert.deepEqual(valuesByMode(gap, 'Part', 'label'), { values: { Value: '#111', Light: '#111' }, unread: { Dark: `label, which aliases ${why}` } });
+  const Own = { modes: ['A', 'B'], values: { A: { x: 1 }, B: {} } };
+  assert.deepEqual(valuesByMode({ collections: { Own } }, 'Own', 'x'), { values: { A: 1 }, unread: { B: "x, which has no value in Own's B" } });
+  assert.deepEqual(valueAt({ collections: { Own } }, 'Own', 'B', 'x'), { unread: "x, which has no value in Own's B" });
+  // (a store of plugin 0.152 to 0.154 says how many modes the collection led to has, and none further: how many are not read, and what reads them)
+  const old = { collections: { Part: leads('Part', 'label', 'ink', ['Brand', 1]), Other: { modes: ['Value'], values: { Value: { plain: 1 } } } } };
+  assert.match(unreadNote(old), /^1 of 2 token values could not be read from this snapshot \(label, which aliases ink.*\): the library needs a new snapshot, by plugin 0\.155\.0 or later$/);
+  assert.match(unreadNote({ collections: { Part: leads('Part', 'label', 'ink', ['Brand', 2, []]) } }), /^1 of 1 [^:]*$/, 'one a new snapshot would not settle asks for none');
+});
+
 test('tokens: the canonical shape, and a style a file deletes is gone from the store, while another file\'s stays', async () => {
   const { createRequire } = await import('node:module');
   const store = createRequire(import.meta.url)('./store.cjs');

@@ -35,7 +35,7 @@ import { rawColour } from './rules.mjs';
 import { knownOf, mainsIn, glyphsIn, releaseOf, seg, oldestRelease } from './geometry.mjs';
 
 const req = createRequire(import.meta.url);
-const { valueAt } = req('../snapshot/tokens.cjs');
+const { valueAt, unreadNote } = req('../snapshot/tokens.cjs');
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 export const KINDS = ['padding', 'gap', 'radius', 'stroke', 'sizing', 'token', 'fill', 'textStyle', 'text', 'effect', 'child', 'order', 'visibility', 'instance', 'instanceProps', 'slot', 'identity'];
@@ -650,6 +650,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   if (where.error) { console.error(where.error); process.exit(2); }
   const s = summary(runMutations(where, { sample, seed, legs }));
   for (const l of lines(label, s, { seed, sample })) console.log(l);
+  const lost = unreadNote(read(where.paths.tokens));
+  if (lost) console.log(`no swap was made to a token whose value is not known: ${lost}`);
   const low = belowFloor(s);
   if (check && low.length) { console.log(`under the floor (${Math.round(FLOOR * 100)}% of a kind caught, where it applied ${FLOOR_MIN} times or more): ${low.join('; ')}`); process.exit(1); }
 }

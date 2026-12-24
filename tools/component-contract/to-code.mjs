@@ -216,17 +216,17 @@ export const tokenNames = {
 /* The names for a sheet written under settings `t`: tokenNames, with the token names the build gives below 0 in some mode
    (the settings' belowZero), so css.mjs says a gap bound to one by pull-backs, by its value, never its name (rules.mjs
    belowZero), and each colour token's least alpha (tokenAlpha). `t` a contract's library's settings; a placed component's are its own library's (placedSettings). */
-export const namesFor = (t) => (t && (t.belowZero || t.booleanModes || t.tokenAlpha) ? { ...tokenNames, ...(t.belowZero && { belowZero: t.belowZero }), ...(t.tokenAlpha && { tokenAlpha: t.tokenAlpha }), ...(t.booleanModes && { visibility: (name) => visibilityProperty(t, name) }) } : tokenNames);
+export const namesFor = (t) => (t && (t.belowZero || t.booleanModes || t.tokenAlpha || t.booleansLeftOut) ? { ...tokenNames, ...(t.belowZero && { belowZero: t.belowZero }), ...(t.tokenAlpha && { tokenAlpha: t.tokenAlpha }), ...(t.booleanModes && { visibility: (name) => visibilityProperty(t, name) }), ...(t.booleansLeftOut && { visibilityLost: (name) => visibilityLost(t, name) }) } : tokenNames);
 /* The custom property a part's display is read through where a boolean variable shows or hides it per mode (settings
    `booleanModes`, tokens/modes.cjs): the variable's own name with `--display`, which no token's name can be (the build
    joins slugged segments by one hyphen, shared/slug.mjs SEP collapsing every run of separators). Undefined where no mode axis the sheet can set holds it. */
 export const visibilityName = (name) => `${cssName('', name)}--display`;
 export const visibilityProperty = (t, name) => (t && t.booleanModes && Object.prototype.hasOwnProperty.call(t.booleanModes, name) ? visibilityName(name) : undefined);
+/* Why the value of a boolean variable is not known (settings `booleansLeftOut`, `not-known: <why>`), or undefined. */
+const visibilityLost = (t, name) => { const why = Object.hasOwn(t.booleansLeftOut, name) ? /^not-known: (.*)$/s.exec(t.booleansLeftOut[name]) : null; return why ? `the snapshot does not hold the value of ${why[1]}` : undefined; };
 const MODES = createRequire(import.meta.url)('../tokens/modes.cjs');
-/* The declarations a sheet makes for each boolean variable a part of `c` shows or hides by (`visible`, on a part or set by a
-   variant): [selector, property, value], the base mode on :root and every mode under its attribute (tokens/modes.cjs
-   attribute), as the token build writes a mode's tokens; `none` where the variable is false, `initial` where true. */
-export function booleanDecls(c, t) {
+/* Each boolean variable a part of `c` shows or hides by that the sheet declares, in name order. */
+function booleansIn(c, t) {
   const names = new Set(), take = (v) => { if (typeof v === 'string' && visibilityProperty(t, v)) names.add(v); };
   // (a part a variant sets it on by its kind wherever it is drawn, the base or a variant's add: a placed one writes none)
   const kindOf = (id) => ((c.anatomy || {})[id] || (c.variants || []).map((v) => (v.add || {})[id]).find(Boolean) || {}).kind;
@@ -235,8 +235,14 @@ export function booleanDecls(c, t) {
     for (const [k, x] of Object.entries(v.set || {})) if (/\.visible$/.test(k) && kindOf(k.slice(0, -'.visible'.length)) !== 'instance') take(x);
     for (const e of Object.values(v.add || {})) if (e && e.kind !== 'instance') take(e.visible);
   }
+  return [...names].sort();
+}
+/* The declarations a sheet makes for each boolean variable a part of `c` shows or hides by (`visible`, on a part or set by a
+   variant): [selector, property, value], the base mode on :root and every mode under its attribute (tokens/modes.cjs
+   attribute), as the token build writes a mode's tokens; `none` where the variable is false, `initial` where true. */
+export function booleanDecls(c, t) {
   const out = [];
-  for (const name of [...names].sort()) {
+  for (const name of booleansIn(c, t)) {
     const { key, base, modes } = t.booleanModes[name], p = visibilityProperty(t, name), at = (on) => (on ? 'initial' : 'none');
     if (base in modes) out.push([':root', p, at(modes[base])]);
     for (const [m, on] of Object.entries(modes)) out.push([`[${MODES.attribute(key)}="${m}"]`, p, at(on)]);
@@ -3897,6 +3903,9 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   if (there.length) lines.push(`/* No part of the component it is in, so no rule here (the markup is to draw it, with a style of its own): ${said(there.map(([f, ids]) => `${at(ids)} (inside ${f}`).join('; '))}. */`);
   if (cannot.length) lines.push(`/* Not written, as CSS cannot say it: ${said(cannot.map(([f, ids]) => `${f} on ${at(ids)}`).join('; '))}. */`);
   if (gaps.length) lines.push(`/* Not recorded by the contract, so not written (${gaps.length}): ${said(gaps.map((g) => `${g.at} (${g.why})`).join('; '))}. */`);
+  // (a boolean variable another collection's mode moves is written as that collection's default mode has it: tokens/modes.cjs)
+  const moved = booleansIn(c, settings).filter((x) => settings.booleanModes[x].otherwise);
+  if (moved.length) lines.push(`/* Shown or hidden as the default mode of the collection it points into has it; another mode there says otherwise, and is not written: ${said(moved.map((x) => `${x} (${settings.booleanModes[x].otherwise.join(', ')})`).join('; '))}. */`);
   const face = browserLook(controlOf(c));
   if (face.length) lines.push('', '@layer base {', `  ${n.root}${through(n, c)} { ${face.map((p) => `${p}: unset;`).join(' ')} }`, '}');
   lines.push('', `@layer ${layer} {`);

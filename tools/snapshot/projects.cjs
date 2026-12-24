@@ -1505,16 +1505,19 @@ function forComponent(value, component, byName = () => true) {
 }
 /* Each number token of a snapshot's tokens (its collections' values by mode) with the least and the most it takes across
    modes, of its own collection and of any it points into, name → [least, most]: what a size or gap bound to it can be.
-   One the snapshot does not settle in every mode has none: its range is not known. */
-function tokenRangeOf(t) {
+   One the snapshot does not settle in every mode has none: its range is not known. One with a known value below 0 is
+   below 0 whatever the rest is (`belowZero`). */
+const tokenRangeOf = (t) => rangesOf(t).tokenRange;
+function rangesOf(t) {
   const { everyValue } = require('./tokens.cjs'), out = {}, unknown = new Set();
   for (const [col, c] of Object.entries((t && t.collections) || {})) for (const k of new Set(Object.values(c.values || {}).flatMap((vs) => Object.keys(vs || {})))) {
     const { values, unread } = everyValue(t, col, k);
     if (unread) unknown.add(k);
     for (const v of values) if (typeof v === 'number') out[k] = out[k] ? [Math.min(out[k][0], v), Math.max(out[k][1], v)] : [v, v];
   }
+  const belowZero = Object.keys(out).filter((k) => out[k][0] < 0).sort();
   for (const k of unknown) delete out[k];
-  return out;
+  return { tokenRange: out, belowZero };
 }
 /* The library's own variable named as CSS's currentColor keyword (a snapshot's tokens, any collection), or null: the
    settings' `currentColorToken`. A design that binds it names that variable, with its value per mode, never the keyword:
@@ -1522,7 +1525,7 @@ function tokenRangeOf(t) {
 const currentColorTokenOf = (t) => Object.values((t && t.collections) || {}).flatMap((c) => Object.values(c.values || {})).flatMap((vs) => Object.keys(vs || {})).find((k) => /^currentcolor$/i.test(k)) || null;
 /* The number tokens a snapshot's tokens give a value below 0 in some mode, sorted: the settings' `belowZero`
    (rules.mjs belowZero). */
-const belowZeroOf = (t) => Object.entries(tokenRangeOf(t)).filter(([, [least]]) => least < 0).map(([k]) => k).sort();
+const belowZeroOf = (t) => rangesOf(t).belowZero;
 /* Each colour token's least alpha across the modes a snapshot's tokens give it, by name: the settings' `tokenAlpha`. One
    with a mode that does not resolve or that gives it no value, or opaque in one collection and not in another that holds its name, is left out:
    whether it may be seen through is not known. */
@@ -1562,7 +1565,7 @@ function librarySettingsFor(componentsDir, projectsDir) {
   // (and the least and the most each number token takes in any mode, `tokenRange` (tokenRangeOf): where a part spaced or
   // stroked by one can reach, to-code ringCovered; only where there are any)
   let belowZero = [], tokenRange = {};
-  try { const range = tokenRangeOf(JSON.parse(fs.readFileSync(of.snapshotTokens, 'utf8'))); belowZero = Object.entries(range).filter(([, [least]]) => least < 0).map(([k]) => k).sort(); tokenRange = Object.fromEntries(Object.entries(range).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0))); } catch { /* no snapshot: none known */ }
+  try { const ranges = rangesOf(JSON.parse(fs.readFileSync(of.snapshotTokens, 'utf8'))); belowZero = ranges.belowZero; tokenRange = Object.fromEntries(Object.entries(ranges.tokenRange).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0))); } catch { /* no snapshot: none known */ }
   // (and each colour token's least alpha in any mode, `tokenAlpha` (tokenAlphaOf): whether a fill bound to one hides what is
   // behind it, css.mjs; only where there are any)
   let tokenAlpha = {};

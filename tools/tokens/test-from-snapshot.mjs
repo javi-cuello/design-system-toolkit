@@ -666,9 +666,21 @@ test('a boolean variable that moves by mode is said per mode, by the axis attrib
   t.collections.Whole = { modes: ['Value'], values: { Value: { 'Show/Half': true } } };
   assert.ok('Show/Half' in MODES.booleanModes(t) && !('Show/Half' in MODES.booleansLeftOut(t)));
   assert.deepEqual(MODES.booleansLeftOut({ collections: { Flat: t.collections.Flat } }), {});
-  // (report ccaf5c15: one another collection's mode moves is not its own mode's to say)
+  // (report ccaf5c15: one that points into another collection is read in that one's default mode, as Figma draws a
+  // collection nobody set, and the mode there that says otherwise is said with it)
   const led = { collections: { Part: { id: 'C:Part', modes: ['Light'], defaultMode: 'Light', values: { Light: { 'Part/x': true } }, alias: { Light: { 'Part/x': 'Theme/x' } }, aliasTo: { Light: { 'Part/x': { id: 'v', collection: 'Theme', collectionId: 'C:Theme', modeId: '1:0', modes: 2 } } } }, Theme: { id: 'C:Theme', modes: ['Dark', 'Light'], defaultMode: 'Dark', values: { Dark: { 'Theme/x': false }, Light: { 'Theme/x': true } }, alias: {}, aliasTo: {} } } };
-  assert.deepEqual([MODES.booleanModes(led)['Part/x'], MODES.booleansLeftOut(led)['Part/x']], [undefined, 'another-axis']);
+  assert.deepEqual([MODES.booleanModes(led)['Part/x'], MODES.booleansLeftOut(led)['Part/x']], [{ key: 'part', base: 'light', modes: { light: false }, otherwise: ['Theme: Light'] }, undefined]);
+  // (the same through a second alias, and where the two modes agree nothing is said)
+  const far = structuredClone(led), to = (collection, modes) => ({ id: 'v', collection, collectionId: `C:${collection}`, modeId: '1:0', modes });
+  far.collections.Mid = { id: 'C:Mid', modes: ['Value'], defaultMode: 'Value', values: { Value: { 'Mid/x': true } }, alias: { Value: { 'Mid/x': 'Theme/x' } }, aliasTo: { Value: { 'Mid/x': to('Theme', 2) } } };
+  far.collections.Part.alias.Light['Part/x'] = 'Mid/x'; far.collections.Part.aliasTo.Light['Part/x'] = to('Mid', 1);
+  assert.deepEqual(MODES.booleanModes(far)['Part/x'], { key: 'part', base: 'light', modes: { light: false }, otherwise: ['Theme: Light'] });
+  far.collections.Theme.values.Light['Theme/x'] = false;
+  assert.deepEqual(MODES.booleanModes(far)['Part/x'], { key: 'part', base: 'light', modes: { light: false } });
+  // (what it points to not held: a missing fact, said as one with its reason)
+  delete led.collections.Theme;
+  assert.equal(MODES.booleanModes(led)['Part/x'], undefined);
+  assert.match(MODES.booleansLeftOut(led)['Part/x'], /^not-known: Part\/x, which aliases Theme\/x, whose collection \(Theme\) this snapshot holds no entry of/);
 });
 
 test('an alias whose name two other collections hold at the same value is marked, the first taken; one collection holds it: not', () => {

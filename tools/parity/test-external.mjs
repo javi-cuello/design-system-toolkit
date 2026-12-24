@@ -118,6 +118,11 @@ ok('a name two collections hold is read in the one its element records', (() => 
   ok('a letter spacing in px is read against its size, one in another unit is a gap, and one the design leaves unmeasured is said', spaced.differs === 0 && spaced.same === 5 && spaced.unmeasured.join() === 'd' && set.unstated.gaps.map((g) => g.at).join() === 'c,f', JSON.stringify([spaced, set.unstated]));
   const modal = await tokenSides({ collections: { P: { modes: ['V', 'W'], defaultMode: 'V', values: { V: { 'Size/s': 4, 'Size/m': 7 }, W: { 'Size/s': 6, 'Size/m': 7 } } } } }, dir, { sizes: { Size: spec.sizes.Size } });
   ok('a size another mode holds with another value is marked as compared at its default mode', modal.ours[0].value === 4 && modal.unstated.assisted['size-at-default-mode'].join() === 'Size/s', JSON.stringify(modal));
+  // (a size that points into another collection has that one's modes: led to 4 and 8, held or, its other modes not known, not)
+  const led = (Far) => tokenSides({ collections: { P: { id: 'C:P', modes: ['V'], defaultMode: 'V', values: { V: { 'Size/s': 4 } }, alias: { V: { 'Size/s': 'Dim/s' } }, aliasTo: { V: { 'Size/s': { id: 'v', collection: 'Far', collectionId: 'C:Far', modeId: '1:0', modes: 2 } } } }, ...(Far && { Far: { id: 'C:Far', modes: ['V', 'W'], defaultMode: 'V', values: Far, alias: {}, aliasTo: {} } }) } }, dir, { sizes: { Size: spec.sizes.Size } });
+  const ledTo = await led({ V: { 'Dim/s': 4 }, W: { 'Dim/s': 8 } }), half = await led({ V: { 'Dim/s': 4 }, W: {} }), flat = await led({ V: { 'Dim/s': 4 }, W: { 'Dim/s': 4 } });
+  ok('…and so is one whose other value is in a mode of the collection it points into, or is not known there; one the same in both is not',
+    [ledTo, half, flat].map((x) => `${x.ours[0].value} ${x.unstated.assisted['size-at-default-mode']}`).join('|') === '4 Size/s|4 Size/s|4 ', JSON.stringify([ledTo, half, flat]));
   const clash = await tokenSides({ collections: { P: { modes: ['V', 'W'], defaultMode: 'V', values: { V: { 'Size/s': 4 }, W: { 'Size/s': 6 } } }, Q: { modes: ['V'], values: { V: { 'Size/s': 9 } } } } }, dir, { sizes: { Size: spec.sizes.Size } });
   ok('…and one that could not be read is not marked as compared', !!clash.ours[0].unread && clash.unstated.assisted['size-at-default-mode'].length === 0, JSON.stringify(clash));
   rmSync(dir, { recursive: true });

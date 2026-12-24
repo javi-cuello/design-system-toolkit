@@ -13,7 +13,7 @@
  */
 const DTCG = require('./dtcg.js');
 const { byCodePoint } = require('../shared/output.mjs');
-const { everyValue } = require('../snapshot/tokens.cjs');
+const { everyValue, valueAt } = require('../snapshot/tokens.cjs');
 
 const slug = (name) => DTCG.pathFor(String(name), '')[0];
 const THEME = new Set(['light', 'dark']);
@@ -96,22 +96,32 @@ const switchEntries = (axis, modes) => Object.entries(modes || {}).filter(([n]) 
  *  responsive set of mode names, which the build guesses so (build-tokens.mjs switchesOf). */
 const switched = (axis, modes) => { const own = switchEntries(axis, modes); return own.length ? own.some((o) => Object.keys(o.colorScheme || {}).length > 0 || Object.keys(o.breakpoints || {}).length > 0) : axis.kind !== 'other'; };
 
-/** A boolean of a collection in each of its modes, { mode as a slug: boolean }, one that points into another collection read
- *  there; null where a mode of that other collection moves it, or its value is not known: its own modes do not say it. */
+/** A boolean of a collection in each of its modes: `{ modes: { mode as a slug: boolean } }`, one that points into another
+ *  collection read there in that one's default mode, as Figma draws a collection nobody set (`otherwise`: each mode of
+ *  another collection that gives another value, or one not known, `Theme: Light`); `{ unread }`, why its value is not known. */
 function booleanByMode(tokens, collection, name) {
-  const read = tokens.collections[collection].modes.map((m) => [slug(m), everyValue(tokens, collection, name, m)]);
-  return read.every(([, r]) => !r.unread && r.values.length === 1) ? Object.fromEntries(read.map(([m, r]) => [m, r.values[0]])) : null;
+  const own = tokens.collections[collection].modes, read = own.map((m) => [m, valueAt(tokens, collection, m, name)]);
+  const lost = read.find(([, r]) => r.unread);
+  if (lost) return { unread: lost[1].unread };
+  const otherwise = new Set();
+  for (const [m, r] of read) {
+    const every = everyValue(tokens, collection, name, m);
+    if (!every.unread && every.values.length === 1) continue;
+    for (const [c, e] of Object.entries(tokens.collections)) if (c !== collection) for (const x of e.modes || []) if (valueAt(tokens, collection, m, name, { [c]: x }).value !== r.value) otherwise.add(`${c}: ${x}`);
+  }
+  return { modes: Object.fromEntries(read.map(([m, r]) => [slug(m), r.value])), ...(otherwise.size && { otherwise: [...otherwise].sort() }) };
 }
 
 /** The boolean variables of a snapshot's tokens that a mode axis holds, as a sheet sets them per mode: { name: { key,
  *  base, modes: { mode: boolean } } }, modes as slugs, `base` the collection's default mode (Figma's, which the build
  *  writes on :root). The token build writes no boolean (DTCG has none), so a sheet that shows or hides a part by one
  *  declares it itself, under the attribute the build writes that mode under (`attribute`). A collection of one mode is
- *  no axis: its one value is the base, its key the one a layer's own mode of it is written under (`keyed`). */
+ *  no axis: its one value is the base, its key the one a layer's own mode of it is written under (`keyed`). `otherwise`:
+ *  the modes of another collection that would move it (booleanByMode), which the sheet says and does not write. */
 const booleanModes = (tokens, projectModes) => readBooleans(tokens, projectModes).written;
 /** Why each boolean variable `booleanModes` leaves out is left out, { name: why }: `mode-without-value`, a mode of its
  *  collection holds no boolean for it; `two-collections`, two hold its name at other values, so no one axis moves it;
- *  `another-axis`, it points into another collection whose modes move it, or whose value the snapshot does not settle;
+ *  `not-known: <why>`, the snapshot does not hold what it points to: a missing fact, which excuses no reading;
  *  `page-switch`, a page-wide switch moves its axis (build-tokens.mjs switchesOf: the project's `modes` naming one of
  *  its collections with a colour scheme or breakpoints, else a theme or responsive set of mode names), whose base and
  *  media queries the build alone writes. */
@@ -124,13 +134,13 @@ function readBooleans(tokens, projectModes = {}) {
       if (!modes.some((m) => typeof at(m, v) === 'boolean')) continue;
       if (!modes.every((m) => typeof at(m, v) === 'boolean')) { leftOut[v] ||= 'mode-without-value'; continue; }
       const by = booleanByMode(tokens, name, v);
-      if (!by) { leftOut[v] = 'another-axis'; continue; }
-      const said = JSON.stringify(by);
+      if (by.unread) { leftOut[v] = `not-known: ${by.unread}`; continue; }
+      const said = JSON.stringify(by.modes);
       if (seen.has(v) && seen.get(v) !== said) { seen.set(v, null); continue; }
       seen.set(v, said);
       const a = axes.find((x) => (x.names || []).includes(name));
       if (a && switched(a, projectModes)) { leftOut[v] = 'page-switch'; continue; }
-      written[v] = { key: a ? a.key : slug(name), base: slug(c.defaultMode || modes[0]), modes: by };
+      written[v] = { key: a ? a.key : slug(name), base: slug(c.defaultMode || modes[0]), ...by };
     }
   }
   for (const [v, said] of seen) if (said === null) leftOut[v] = 'two-collections';

@@ -894,7 +894,7 @@ function opacityTokens(contracts, snapshot, collection) {
    two sides is. `contracts`: the library's, which record what a layer's opacity
    is bound to. → { ours, theirs, unstated }: what neither side's files settle. */
 export async function tokenSides(snapshot, repo, spec, contracts = []) {
-  const { readToken } = req('../snapshot/tokens.cjs'), { namesOf } = req('../snapshot/owns.cjs');
+  const { readToken, everyValue } = req('../snapshot/tokens.cjs'), { namesOf } = req('../snapshot/owns.cjs');
   const unstated = { gaps: [], assisted: { 'opacity-by-name': [], 'size-at-default-mode': [] } };
   const mod = async (f) => import(path.join(repo, f));
   const ours = [], theirs = [];
@@ -927,8 +927,9 @@ export async function tokenSides(snapshot, repo, spec, contracts = []) {
     if (!names.size) unstated.gaps.push({ at: prefix, kind: 'no-group', why: `no collection holds a token under ${prefix}/, which the map pairs with ${ex}` });
     for (const n of names) {
       const { value, unread } = readToken(snapshot, n, ''); ours.push({ group: 'size', name: n, words: [as, ...tokenWords(n.slice(prefix.length + 1))], value, unread });
-      // (the code's module holds one value; a size with another in a further mode is compared at its default one, said)
-      if (!unread && Object.values(snapshot.collections).some((c) => new Set(Object.values(c.values || {}).filter((m) => Object.hasOwn(m, n)).map((m) => JSON.stringify(m[n]))).size > 1)) unstated.assisted['size-at-default-mode'].push(n);
+      // (the code's module holds one value; a size with another in a further mode, of its own collection or one it points into,
+      // or one not known there, is compared at its default one, said)
+      if (!unread && Object.keys(snapshot.collections).some((c) => { const every = everyValue(snapshot, c, n); return every.unread || every.values.length > 1; })) unstated.assisted['size-at-default-mode'].push(n);
     }
     for (const [p, v] of leaves((await mod(file))[ex])) theirs.push({ group: 'size', name: `${ex}.${p.join('.')}`, words: [as, ...tokenWords(p)], value: v });
   }
@@ -1897,7 +1898,7 @@ async function main() {
     report.unstated = unstated;
     console.log(`tokens: ${Object.entries(report.tokens).map(([g, x]) => `${g} ${x.checked} checked, ${x.differs} differ, ${x.missing} missing in code, ${x.onlyInCode} only in code${x.unmeasured ? `, ${x.unmeasured.length} with a field unmeasured in the design` : ''}`).join('; ')}`);
     for (const x of unstated.gaps) console.log(`  not compared: ${x.at}: ${x.why}`);
-    for (const [kind, how] of [['opacity-by-name', 'read as a percent by name alone'], ['size-at-default-mode', 'other modes hold another value, compared at the default one']]) if (unstated.assisted[kind].length) console.log(`  ${how}: ${unstated.assisted[kind].join(', ')}`);
+    for (const [kind, how] of [['opacity-by-name', 'read as a percent by name alone'], ['size-at-default-mode', 'other modes hold another value, or one not known, compared at the default one']]) if (unstated.assisted[kind].length) console.log(`  ${how}: ${unstated.assisted[kind].join(', ')}`);
   }
   report.seconds = Math.round((Date.now() - t0) / 1000);
   // the same code reads back to the same file: a run that found nothing new leaves it as it was

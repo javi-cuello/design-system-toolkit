@@ -983,7 +983,9 @@ export function declarations(e, { vector = false, picture = false, root = false,
   // §3). Its own display is the one written above, else its element's (to-markup: a div for a box or a slot, else a span;
   // a box drawn as a span inside a control is made a block by to-code all the same, which this declaration stands for); a placed
   // component's is its own sheet's, which no fallback here can say, so it stays unread, as one no mode axis sets is
-  const vis = e.visible;
+  const vis = e.visible, lost = typeof vis === 'string' && names && names.visibilityLost ? names.visibilityLost(vis) : undefined;
+  // (one whose value the snapshot does not hold is a missing fact, no limit of CSS)
+  if (lost) { take('visible'); lack('visible', lost); }
   const visProp = typeof vis === 'string' && visibility ? visibility(vis) : undefined;
   if (visProp && e.kind !== 'instance') {
     take('visible');

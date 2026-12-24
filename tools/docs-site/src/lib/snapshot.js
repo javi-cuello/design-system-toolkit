@@ -68,17 +68,19 @@ export const figmaUrl = (nodeId, folder) => url((folder && keyOf(index.component
 /** The key of the Figma file a component came from, or null where none is known. */
 export const libraryOf = (folder) => keyOf(index.components[folder]?.file) || onlyKey;
 
-// Every variable, per collection, with its value and alias per mode. A name
+// Every variable, per collection, with its value and alias per mode, an alias's value read where it leads (tokens.cjs,
+// the one reader); a mode whose value is not known has none, and `unread` says why. `kind` is a stored value, for its type. A name
 // can live in two collections (one library's `Semantic - Brand` redefines
 // `Colour/Level/base` per brand), so each collection keeps its own.
 const byCollection = new Map();
 for (const [collection, c] of Object.entries(snapshot.collections)) {
   const vars = new Map();
   for (const mode of c.modes) {
-    for (const [name, value] of Object.entries(c.values[mode] || {})) {
-      if (!vars.has(name)) vars.set(name, { name, collection, modes: c.modes, values: {}, aliases: {} });
+    for (const [name, stored] of Object.entries(c.values[mode] || {})) {
+      if (!vars.has(name)) vars.set(name, { name, collection, modes: c.modes, values: {}, aliases: {}, unread: {}, kind: stored });
       const v = vars.get(name);
-      v.values[mode] = value;
+      const { value, unread } = tokens.valueAt(snapshot, collection, mode, name);
+      if (unread) v.unread[mode] = unread; else v.values[mode] = value;
       const alias = c.alias?.[mode]?.[name];
       if (alias) v.aliases[mode] = alias;
     }
@@ -129,7 +131,7 @@ export const slug = specModule.slug;
 const STATIC = new Set(['typography', 'effects', 'paints', 'icons']);
 export const collectionPages = Object.entries(snapshot.collections || {})
   .filter(([name]) => !localCollections.has(name))
-  .map(([name]) => ({ name, label: name.replace(/^\s*\d+[.)]\s*/, ''), vars: collectionVariables(name).filter((v) => !isPrivateName(v.name) && !Object.values(v.values).every((x) => typeof x === 'boolean')) }))
+  .map(([name]) => ({ name, label: name.replace(/^\s*\d+[.)]\s*/, ''), vars: collectionVariables(name).filter((v) => !isPrivateName(v.name) && typeof v.kind !== 'boolean') }))
   .filter((c) => c.vars.length)
   // A collection named like a static Foundations page (Typography, Effects,
   // Icons) would share its URL, and one of the two would not be built.
