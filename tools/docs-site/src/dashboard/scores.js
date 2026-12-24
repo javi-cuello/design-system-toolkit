@@ -85,6 +85,7 @@ export function renderChecks(cat) {
     wrap.appendChild(head);
     if (dim.why) {
       const p = document.createElement("p");
+      // authored in the skill's checks.json, never read from a file being audited
       p.className = "dim-why"; p.innerHTML = dim.why;
       wrap.appendChild(p);
     }

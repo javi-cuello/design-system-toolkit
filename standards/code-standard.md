@@ -1,8 +1,10 @@
 # Code standard — front-end defaults for any project that ships HTML, CSS and JavaScript
 
-**Version 1.47.0** — history in [`changelog/code-standard.md`](changelog/code-standard.md).
+**Version 1.48.0** — history in [`changelog/code-standard.md`](changelog/code-standard.md).
 
-**Scope.** How the code of a site or app is structured: markup, styles, the scripts that enhance them, and how a design-system component is implemented. Project-agnostic by construction — it names no framework, no CMS, no file layout. It governs no directory of this repo; like `figma-standard.md` it holds cross-project defaults that a project applies.
+**Scope.** How the code of a site or app is structured: markup, styles, the scripts that enhance them, and how a design-system component is implemented. Project-agnostic by construction: it requires no framework, no CMS and no file layout. Its Web components and React sections hold only for a project that uses them. It governs no directory of this repo; like `figma-standard.md` it holds cross-project defaults that a project applies.
+
+**What it covers.** [`code-coverage.json`](code-coverage.json) lists every section of the knowledge pages on code, with the rule that owns it or the reason it has none. A section with neither is refused.
 
 **Precedence** is the root's (toolkit-standard *Precedence*). `figma-standard.md` governs the *design* side (Figma libraries) and the names both sides share; `design-standard.md` governs how the interface looks, behaves and reads, and decides what an accessible design does; this file governs what the design becomes in code, and how. Where the two meet — tokens, component variants — the handles cross-cite rather than restate.
 
@@ -149,6 +151,62 @@
 
    *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — at the independent review of the change that touches it (the closing pass, `bin/closing`).
 
+## Web components
+
+For a component registered with `customElements.define`: rule 8's behaviour-heavy kind, or a library that ships elements. The reasons and the sources are [the web components page](../knowledge/code/web-components.md)'s.
+
+71. **An element is defined once.** The module that registers a name asks the registry first: `if (!customElements.get('ds-tabs')) customElements.define('ds-tabs', DsTabs)`.
+
+    *Why:* a second define of one name throws, and the script stops there. Two bundles holding the same element are enough.
+
+    *Evidence:* Maintainer-decreed 2026-12-23. Run read-only over the registered projects on 2026-12-24: none registers an element, so it has judged none of theirs yet. **Mechanical.** *Checked:* `tools/css-lint/check.mjs` "an element is defined once"
+
+72. **A constructor leaves the element alone.** It calls `super()`, sets private state and may attach a shadow root. Reading attributes, reading children and writing either waits for `connectedCallback`, which may run more than once.
+
+    *Why:* `document.createElement` runs the constructor before any attribute or child exists, and the browser refuses an element whose constructor added some.
+
+    *Evidence:* Maintainer-decreed 2026-12-23. Run read-only over the registered projects on 2026-12-24: no element to judge yet. **Mechanical.** *Checked:* `tools/css-lint/check.mjs` "a constructor leaves the element alone"
+
+73. **A boolean attribute is there or not.** It is read with `hasAttribute` and written with `toggleAttribute`, never as the word `true` or `false`. An ARIA state, a `data-` hook, and the HTML attributes that take those words keep them.
+
+    *Why:* `open="false"` is still open to CSS, to HTML and to every other reader.
+
+    *Evidence:* Maintainer-decreed 2026-12-23. One library's generated components wrote every boolean as a word, and a sheet keyed on the attribute matched both values. Run read-only over the registered projects on 2026-12-24: no element to judge yet. **Mechanical.** *Checked:* `tools/css-lint/check.mjs` "a boolean attribute is there or not"
+
+74. **A listener on the page is taken back.** What a component adds to `document` or `window` it removes when it leaves: `removeEventListener`, an `AbortController`'s `signal`, or `once`. This holds for a custom element and for a React effect alike.
+
+    *Why:* the page outlives the component, so the listener keeps acting for an element that is gone. A stray `keydown` can swallow keys the page needs.
+
+    *Evidence:* Maintainer-decreed 2026-12-23. Run read-only over the registered projects on 2026-12-24: every such listener was taken back. **Mechanical.** *Checked:* `tools/css-lint/check.mjs` "a listener on the page is taken back"
+
+75. **An element's event says how far it goes.** An element fires its own event only for what it alone knows. It states `bubbles`, and `composed` too where it has a shadow root. Native events pass through and are never sent again.
+
+    *Why:* both default to false, so an event that says neither reaches only a listener on the element itself, in silence.
+
+    *Evidence:* Maintainer-decreed 2026-12-23. Run read-only over the registered projects on 2026-12-24: no element to judge yet. **Mechanical.** *Checked:* `tools/css-lint/check.mjs` "an element's event says how far it goes"
+
+## React
+
+For components written in React. Rules 43 and 47 own the client boundary, 38 the caller's overrides, 13 the slots and 74 an effect's listeners. The reasons and the sources are [the React page](../knowledge/code/react.md)'s.
+
+76. **React's own rules are run.** A project with React components runs ESLint with `eslint-plugin-react-hooks`, or a config that carries it. A line that switches one of its rules off says why.
+
+    *Why:* React's compiler and its next release assume these rules hold, and most breaches look right until a second render.
+
+    *Evidence:* Maintainer-decreed 2026-12-23. Run read-only over the registered projects on 2026-12-24: one of two React projects ran no such lint; the other's one switched-off rule said why. **Mechanical.** *Checked:* `tools/css-lint/check.mjs` "React's own rules are run"
+
+77. **A key comes from the data.** It is an id or a value of the item. The position in the list is a key only where a comment says the list never reorders. Nothing made while rendering is a key.
+
+    *Why:* React keeps state and typed text by key, so a position hands them to the wrong item once the list changes.
+
+    *Evidence:* Maintainer-decreed 2026-12-23. Run read-only over the registered projects on 2026-12-24: five position keys in two projects, none with a reason. **Mechanical.** *Checked:* `tools/css-lint/check.mjs` "a key comes from the data"
+
+78. **A control can be changed.** A native control given `value` or `checked` also gets its change handler, or `readOnly`. It never gets its default beside it. A component with a value works both ways, by the native names: `defaultValue` alone, or `value` with `onChange`.
+
+    *Why:* a value with no handler is a field nobody can type in, and one that has both switches owner half way.
+
+    *Evidence:* Maintainer-decreed 2026-12-23. One library's generated components had no change handler, and nothing in them could be controlled. Run read-only over the registered projects on 2026-12-24: every control could be changed. **Mechanical.** *Checked:* `tools/css-lint/check.mjs` "a control can be changed"
+
 ## Accessibility
 
 14. **A live swap keeps the reader's place.** When a script replaces a region's `innerHTML`, it first records the focused control by identity (id, or name + value + index for duplicated controls), swaps, then focuses the replacement without scrolling. The live region itself persists — its contents change, never the element.
@@ -193,6 +251,18 @@
 
     *Evidence:* one project's bars marked the current item by a class in one bar and not the other, and marked nothing on a company page or a job post; the parity run, once it read `aria-current` as the selected state, found the frames marking it inconsistently too, and the ruling settled both (2026-10-03). **Mechanical** where the design marks a selected item. *Checked:* `tools/parity/schema.mjs` "attrs['aria-current'] !== 'false'", which reads `aria-current` (any value but `false`) or `aria-selected="true"` as selected.
 
+80. **Motion asks first.** A project whose sheets hold a transition or an animation answers `prefers-reduced-motion`: one block in the base layer. Motion that says something becomes a fade or a still state, rather than nothing.
+
+    *Why:* large movement makes some readers ill, and they have already told the browser.
+
+    *Evidence:* Maintainer-decreed 2026-12-23. Run read-only over the registered projects on 2026-12-24: every one with motion answers it. The gate sees that the question is asked, not what each motion becomes. **Mechanical.** *Checked:* `tools/css-lint/check.mjs` "motion asks first"
+
+81. **What a script can measure of WCAG 2.2 A and AA passes on every page, in both colour schemes.** axe measures it on the rendered page: names, roles, valid ARIA, contrast, and targets of 24 by 24 pixels. A keyboard and a screen reader still judge the rest.
+
+    *Why:* these are the faults a machine finds for nothing, and a person meets first.
+
+    *Evidence:* Maintainer-decreed 2026-12-23. One library's generated components had no native control inside a radio and no label tied to its field. The gate ran in every project's check before this rule named it. **Mechanical.** *Checked:* `tools/project-check/check.mjs` "axe: WCAG 2.2 A and AA on the pages"
+
 ## Progressive enhancement
 
 20. **Every interaction has a working no-script path, and a render never writes.** Forms are real GET or POST forms with a `noscript` submit where the script removes the button; a modal opens from `popovertarget` before `showModal()` takes over; a disclosure shows everything when the script that collapses it is absent. Rendering a page may not write to storage — a read that lazily persists (a generated id, a cache) is a write.
@@ -222,6 +292,12 @@
     *Evidence:* maintainer-decreed 2026-11-16, when the knowledge base became external evidence only (toolkit-standard §D 21) and 2 items stating it with no source outside the toolkit moved here (browser-support, javascript).
 
     *Reviewed:* `skills/frontend-build/SKILL.md` "Hold it to the whole of the knowledge" — at its audit; no script reads it.
+
+79. **No markup is made from a value.** Text goes in as text: `textContent`, a template that escapes, or JSX. Where HTML must be written from a value (`innerHTML`, `dangerouslySetInnerHTML`), a comment beside it says why the value is safe.
+
+    *Why:* one unescaped value runs a stranger's script as the reader.
+
+    *Evidence:* Maintainer-decreed 2026-12-23. Run read-only over the registered projects on 2026-12-24: four places in two projects wrote raw HTML with no reason beside it. **Mechanical.** *Checked:* `tools/css-lint/check.mjs` "no markup made from a value"
 
 ## Tokens and literals
 

@@ -701,6 +701,7 @@ export function build() {
         // text when a script rewrites it ("Working…").
         const row_ = 'rid-' + esc(id) + ' where-' + esc(id);
         const about = (self) => 'id="' + self + '" aria-labelledby="' + self + ' ' + row_ + '"';
+        // Safe as markup: each value passes through esc here, and a finding's own words were escaped by rows.mjs before they were stored.
         row.innerHTML =
           '<input class="checkbox tick" type="checkbox" id="tick-' + esc(id) + '" aria-labelledby="markDoneLabel ' + row_ + '">' +
           '<div class="row-body">' +

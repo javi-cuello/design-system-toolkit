@@ -366,5 +366,18 @@ ok("…but a Case and a fenced line are not items", !/w\.md:11:/.test(wOut) && !
   const inAudit = run(tree({ naming, settings: { ...SETTINGS, "audit-defaults": { ...SETTINGS["audit-defaults"], naming: { booleanPrefix: "Show " } } } })).stdout;
   ok("a naming section back in the audit settings is refused", /a naming section; naming preferences live in standards\/naming-preferences\.json/.test(inAudit));
 }
+// 2026-12-24: every section of a knowledge page on code has the rule that owns it, or a written reason for having none.
+{
+  const page = "# P\n\n## Held\n\nx\n\n## Loose\n\nx\n\n```\n## Fenced\n```\n";
+  const cover = (pages) => run(tree({ files: { "knowledge/code/p.md": page, "standards/code-coverage.json": JSON.stringify({ kinds: { choice: "x" }, pages }) } })).stdout.split("\n").filter((l) => l.includes("code-coverage.json"));
+  const one = (pages, re) => { const out = cover(pages); return out.length === 1 && re.test(out[0]); };
+  ok("a section with a rule and one with a reason pass", cover({ p: { Held: ["figma-standard 1"], Loose: "choice — the project decides" } }).length === 0);
+  ok("a section with neither rule nor reason is refused", one({ p: { Held: ["figma-standard 1"] } }, /p: Loose has neither a rule nor a reason/));
+  ok("…and a page nobody listed", one({}, /p has neither a rule nor a reason/));
+  ok("a reason of no known kind, or with no why, is refused", one({ p: "later — soon" }, /its kind one of choice/) && one({ p: "choice" }, /its kind one of choice/));
+  ok("a rule that does not exist is refused", one({ p: ["figma-standard 99"] }, /cites figma-standard rule 99, a rule its standard does not have/));
+  ok("a rule named in no known form is refused", one({ p: ["rule 1"] }, /names "rule 1", which is no/));
+  ok("a row for a section or a page that is gone is refused", one({ p: { Held: "choice — x", Loose: "choice — x", Gone: "choice — x" } }, /lists "Gone", which is no section/) && one({ p: "choice — x", q: "choice — x" }, /lists q, which is no page/));
+}
 console.log(pass + " passed, " + fail + " failed");
 process.exit(fail ? 1 : 0);

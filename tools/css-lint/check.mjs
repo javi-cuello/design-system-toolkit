@@ -27,6 +27,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import * as L from './lint.mjs';
+import * as C from './components.mjs';
 import { walkRepo } from '../shared/walk.mjs';
 
 const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
@@ -106,13 +107,14 @@ if (S.tokens) {
 // code-standard rules 17 and 18, off the markup
 if (S.markup) {
   const all = S.markup.flatMap((d) => walk(path.join(REPO, d))), files = all.filter((f) => f.endsWith(S.markupExt || '.tsx'));
-  const rules = S.compile ? sources.flatMap((f) => L.parse(compile(f)).rules) : L.parse(read(path.join(REPO, S.compiled))).rules;
-  const hiddenOnes = [...new Set(files.flatMap((f) => L.hiddenByScript(read(f), S.naming)))];
+  const rules = S.compile ? sources.flatMap((f) => L.parse(compile(f)).rules) : S.compiled ? L.parse(read(path.join(REPO, S.compiled))).rules : null;
+  const hiddenOnes = S.naming ? [...new Set(files.flatMap((f) => L.hiddenByScript(read(f), S.naming)))] : [];
   // nothing found hidden is the reader's silence, not a pass (code-standard 30)
-  if (!hiddenOnes.length) gate('hidden beats the sheet', 17, null, `no element the markup hides was found in ${files.length} file(s)`);
+  if (!rules || !S.naming) gate('hidden beats the sheet', 17, null, S.naming ? 'no `compiled` or `compile`' : 'no `naming`');
+  else if (!hiddenOnes.length) gate('hidden beats the sheet', 17, null, `no element the markup hides was found in ${files.length} file(s)`);
   else gate('hidden beats the sheet', 17, L.unhidden(hiddenOnes, rules), `${hiddenOnes.length} hidden by the markup`);
   const scripted = [...new Set([...files, ...all.filter((f) => /\.[cm]?[jt]sx?$/.test(f))])].flatMap((f) => L.scriptHides(read(f)).map((n) => `${rel(f)}:${n}`));
-  if (scripted.length) gate("a script's hide beats the sheet", 17, L.hiddenGlobally(rules) ? [] : null, L.hiddenGlobally(rules) ? `${scripted.length} set by a script, one global rule` : `no global [hidden] rule, and the source does not say what these hide: ${scripted.join(', ')}`);
+  if (rules && scripted.length) gate("a script's hide beats the sheet", 17, L.hiddenGlobally(rules) ? [] : null, L.hiddenGlobally(rules) ? `${scripted.length} set by a script, one global rule` : `no global [hidden] rule, and the source does not say what these hide: ${scripted.join(', ')}`);
   gate('icon controls are named', 18, files.flatMap((f) => L.emptyLabels(read(f)).map((n) => `${rel(f)}:${n}`)));
 } else { gate('hidden beats the sheet', 17, null, 'no `markup`'); gate('icon controls are named', 18, null, 'no `markup`'); }
 
@@ -133,6 +135,29 @@ if (S.markup) {
   if (jsx.length) gate('a client boundary pays for its own behaviour', 47, jsx.filter((f) => L.needlessClient(read(f))).map(rel));
   else gate('a client boundary pays for its own behaviour', 47, null, 'no .jsx/.tsx markup: no client boundary to pay for');
 } else { gate('a state is a pseudo-class, disabled the control\'s own', 9, null, 'no `markup`'); gate('one enhancement, one implementation', 36, null, 'no `markup`'); gate('a client boundary pays for its own behaviour', 47, null, 'no `markup`'); }
+
+// code-standard rules 71 to 79: what a component's own source shows, web components and React each on their files
+{
+  const scripts = (S.markup || []).flatMap((d) => walk(path.join(REPO, d))).filter((f) => /\.[cm]?[jt]sx?$/.test(f) && !skipped(f));
+  const at = (files, read_) => files.flatMap((f) => read_(read(f)).map((n) => `${rel(f)}:${n}`));
+  const elements = scripts.filter((f) => C.definesElement(read(f))), jsx = scripts.filter((f) => /\.[jt]sx$/.test(f));
+  const none = S.markup ? null : 'no `markup`';
+  const some = (name, rule, files, read_, why) => (files.length ? gate(name, rule, at(files, read_)) : gate(name, rule, null, none || why));
+  const noElement = 'no custom element in the `markup` scripts', noJsx = 'no .jsx/.tsx markup';
+  some('an element is defined once', 71, elements, C.unguardedDefine, noElement);
+  some('a constructor leaves the element alone', 72, elements, C.busyConstructor, noElement);
+  some('a boolean attribute is there or not', 73, elements, C.booleanAsWord, noElement);
+  some('a listener on the page is taken back', 74, scripts, C.leftListeners, 'no script in the `markup`');
+  some("an element's event says how far it goes", 75, elements, C.silentEvents, noElement);
+  const manifest = path.join(REPO, 'package.json');
+  if (jsx.length) gate("React's own rules are run", 76, [...at(scripts, C.hooksLintOff), ...(fs.existsSync(manifest) && C.runsHooksLint(JSON.parse(read(manifest))) ? [] : ['package.json: no script runs ESLint with `eslint-plugin-react-hooks`'])]);
+  else gate("React's own rules are run", 76, null, none || noJsx);
+  some('a key comes from the data', 77, jsx, C.keyFromPosition, noJsx);
+  some('a control can be changed', 78, jsx, C.stuckControls, noJsx);
+  some('no markup made from a value', 79, scripts, C.rawMarkup, 'no script in the `markup`');
+}
+// code-standard rule 80: the sheets that move ask whether the reader wants less motion
+gate('motion asks first', 80, C.motionUnasked(sources.map(read).join('\n')) ? ['a transition or an animation, and no sheet asks `prefers-reduced-motion`'] : []);
 
 // code-standard rule 42, over every sheet as written: a box sized to its text's design box
 gate('no declaration made to agree with a check', 42, sources.flatMap((f) => L.textBoxHeights(read(f)).map((l) => `${rel(f)}:${l}`)));

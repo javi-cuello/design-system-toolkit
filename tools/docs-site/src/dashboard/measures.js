@@ -494,7 +494,7 @@ function renderAboutMeasures(doc) {
   const intro = document.getElementById("measuresIntro");
   const host = document.getElementById("measuresAbout");
   if (!intro || !host || !doc) return;
-  intro.innerHTML = doc.intro || "";
+  intro.innerHTML = doc.intro || "";           // authored in the skill's measures.json
   host.textContent = "";
   for (const def of doc.measures || []) {
     const wrap = document.createElement("div");

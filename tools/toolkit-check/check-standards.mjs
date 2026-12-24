@@ -571,6 +571,31 @@ if (has("standards/toolkit-standard.md")) {
     problems.push(`toolkit-standard §D ${r.handle}: on no principle's "Rules:" line (§D 0); add it to the one it serves`);
 }
 
+// every section of a knowledge page on code has a rule or a written reason for having none, and the list names nothing gone
+const COVERAGE = "standards/code-coverage.json";
+if (has(COVERAGE)) {
+  const { kinds = {}, pages = {} } = JSON.parse(read(COVERAGE)), dir = "knowledge/code";
+  const judge = (at, owner) => {
+    if (!owner || !owner.length) return problems.push(`${COVERAGE}: ${at} has neither a rule nor a reason; name the rule that owns it, or "<kind> — <why>"`);
+    if (typeof owner === "string") {
+      const [, kind, why] = owner.match(/^(\S+) — (\S.*)$/) || [];
+      if (!why || !Object.hasOwn(kinds, kind)) problems.push(`${COVERAGE}: ${at} says "${owner}"; a reason is "<kind> — <why>", its kind one of ${Object.keys(kinds).join(", ")}`);
+      return;
+    }
+    // a rule that does not exist, or is retired, is the citation check's above, which reads this file too
+    for (const rule of owner) if (!handles[(rule.match(/^(\S+) (?:§[A-Z] )?\S+$/) || [])[1]]) problems.push(`${COVERAGE}: ${at} names "${rule}", which is no "<standard> <rule>"`);
+  };
+  const there = has(dir) ? readdirSync(join(ROOT, dir)).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3)) : [];
+  for (const page of Object.keys(pages)) if (!there.includes(page)) problems.push(`${COVERAGE}: lists ${page}, which is no page of ${dir}`);
+  for (const page of there) {
+    const owner = pages[page];
+    if (!owner || typeof owner === "string" || Array.isArray(owner)) { judge(page, owner); continue; }
+    const sections = [...unfence(read(`${dir}/${page}.md`)).matchAll(/^## (.+)$/gm)].map((m) => m[1].trim());
+    for (const s of sections) judge(`${page}: ${s}`, owner[s]);
+    for (const s of Object.keys(owner)) if (!sections.includes(s)) problems.push(`${COVERAGE}: ${page} lists "${s}", which is no section of it`);
+  }
+}
+
 const READERS = SCANNERS.concat(process.env.STANDARDS_READERS ? process.env.STANDARDS_READERS.split(",") : ["tools/figma-audit/server.mjs", "tools/snapshot/projects.cjs", "tools/docs-site/src/lib/project.js", "tools/ui-check/check.mjs"]);
 const readSrc = READERS.filter(has).map((r) => code(read(r))).join("\n");
 for (const sec of [...SECTIONS, "derived"]) for (const k of Object.keys(keys[sec] || {}))

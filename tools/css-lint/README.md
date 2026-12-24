@@ -4,12 +4,10 @@ The stylesheet rules of [code-standard](../../standards/code-standard.md) that a
 script can read in the source, without rendering a page. Each gate below finds
 the violations of one rule.
 
-`lint.mjs` holds the gates, as functions of what they read. `media.mjs` reads
-whether a media query holds under reduced motion. The static gates of
-[component-contract](../component-contract/README.md) ask it too.
+`lint.mjs` holds the gates on sheets, `components.mjs` those on components.
 
-`check.mjs` runs the gates over a project. The project states only facts, in
-`styles` in its `snapshot.config.json`. The header of `check.mjs` lists the keys.
+`check.mjs` runs them over a project, which states only facts, in `styles` in its
+`snapshot.config.json`. The script's header lists the keys.
 
 Each
 project's check calls it through the `styles` gate of [tools/project-check](../project-check/README.md):
@@ -44,6 +42,16 @@ A codebase with no snapshot names its sheets in a file holding only
 | a layout container is a component | 11 | no rule outside the components layer sets the max width a container component sets |
 | no declaration made to agree with a check | 42 | no height computed as a text's size times its line height |
 | a function never crosses to the client | 43 | no inline function handed from a server module to a component imported from a client module |
+| an element is defined once | 71 | `customElements.define` in a file that never asks `customElements.get` |
+| a constructor leaves the element alone | 72 | no attribute or child read or written there |
+| a boolean attribute is there or not | 73 | never compared with, or set to, `"true"` or `"false"` |
+| a listener on the page is taken back | 74 | in an element or an effect: a removal, a `signal` or `once` |
+| an element's event says how far it goes | 75 | `bubbles`, and `composed` with a shadow root |
+| React's own rules are run | 76 | the hooks lint in `package.json` and its scripts; none switched off unexplained |
+| a key comes from the data | 77 | no position, unless said; nothing made while rendering |
+| a control can be changed | 78 | `value` or `checked` with a handler, never beside its default |
+| no markup made from a value | 79 | no joined HTML, unless said |
+| motion asks first | 80 | the sheets read `prefers-reduced-motion` |
 
 This table is the one list of the rules these gates hold; the files that
 mention the gates point here rather than copy it. Code-standard rule 15 (a count is not part

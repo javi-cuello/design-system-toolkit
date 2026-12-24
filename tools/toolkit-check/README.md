@@ -15,21 +15,21 @@ bin/closing                                            # what is open across the
 
 | File | Job |
 |---|---|
-| `check-standards.mjs` | Every rule names a check that exists, every citation resolves, every setting is registered ([toolkit-standard](../../standards/toolkit-standard.md) §C). |
+| `check-standards.mjs` | Every rule names a check that exists, every citation resolves, every setting is registered. Every knowledge section on code has a rule or a reason ([toolkit-standard](../../standards/toolkit-standard.md) §C). |
 | `rules.mjs`, `strip.mjs`, `settings-allowlist.json` | What `check-standards.mjs` reads rules, code and accepted literals through. |
-| `check-parallel.mjs` | Runs `bin/check`'s steps a few at a time, the longest by its last run first, and keeps apart steps that share a resource. The output reads as a serial run's. A step past 30 min is killed and named red. Flags: --workers, --limit, --durations, --state (its header). |
-| `ceiling.mjs` | A step's ceiling, and `stepLeftMs()`: how much of it is left, so a long part of a step skips before the kill. |
-| `project-red.mjs` | Judges a red in a step that reads a project's own data. It compares the red with the record main's own run left with `--record`, kept 14 days in `~/.toolkit/project-red`. With no record, main's toolkit runs the step again. The same red only warns; another blocks. |
+| `check-parallel.mjs` | Runs `bin/check`'s steps a few at a time, the longest by its last run first, and parts steps sharing a resource. Its output reads as a serial run's. A step past 30 min is killed and named red. Flags: --workers, --limit, --durations, --state. |
+| `ceiling.mjs` | A step's ceiling, and `stepLeftMs()`: how much of it is left, so a long part skips before the kill. |
+| `project-red.mjs` | Judges a red in a step that reads a project's own data. It compares the red with the record main's own run left with `--record`, kept 14 days in `~/.toolkit/project-red`. With no record, main's toolkit reruns the step. The same red warns; another blocks. |
 | `check-runs.mjs` | Every assertion a skill's `tests/cases.md` says it runs still exists in the test it names. |
 | `owned-check.mjs` + `owned.json` | Fails a repo that writes again a job the toolkit owns, instead of calling the toolkit. |
 | `principles.mjs` | The principles' parts and numbers (§D 0). `--check` compares by item with main's, bar §C clause D's trade. |
 | `leftovers.mjs` | Worktrees, branches and stashes left behind. It removes what is clean, old and merged, and parks work untouched for a week. It also runs `tools/shared/chromes.mjs`, which kills headless Chromes left by a run that is gone. |
 | `translators.mjs` + `translators.json` | Every file that turns a design, a contract or code into another form is listed, with what it owes (§D 15). A debt main lacks fails. So does a round-trip converter with no same-output case (§D 23), or a translating skill with no gap case (skill-standard §A clause M). |
-| `twins.mjs` | Warns when two projects each wrote the same job, before the toolkit owns it. |
+| `twins.mjs` | Warns when two projects wrote the same job. |
 | `readability.mjs` + `readability.json` | Every README and skill reads plainly (§D 22, skill-standard §A clause I). |
 | `readmes.mjs` | Every folder has a README in the agreed shape (§D 22). |
 | `restated.mjs` + `restated.json` | Prose that restates what another file owns agrees with it (§D 22). |
-| `main-guards.mjs` | Every script's "am I the one being run" guard works through a symlink and on import. |
+| `main-guards.mjs` | Every script's "am I being run" guard works through a symlink and on import. |
 | `project-names.sh` | The project names the toolkit may never carry, as one regex. |
 | `messages-named.sh` | The commits of a range whose messages name a project. |
 | `trailers-unread.mjs` | The commits of a range with a trailer line git does not read. |

@@ -279,7 +279,7 @@ const GATES = [
     show: /assertions matched|^time:|warning: slower/ },
   { id: 'structure', na: or(archived, noCode), name: 'the markup keeps its structural contract', rule: 'code-standard 1', browser: true,
     needs: () => (config.parity && (config.parity.pages || config.parity.app) ? null : 'no `parity.pages` (where the pages are served) and no `parity.app`'), cmd: () => ['node', T('tools/parity/pages.mjs'), '--repo', REPO, 'structure'] },
-  { id: 'axe', na: or(archived, noCode), name: 'axe: WCAG 2.2 A and AA on the pages', rule: 'design-standard (accessibility)', browser: true,
+  { id: 'axe', na: or(archived, noCode), name: 'axe: WCAG 2.2 A and AA on the pages', rule: 'code-standard 81', browser: true,
     needs: () => (config.parity && (config.parity.pages || config.parity.app) ? null : 'no `parity.pages` (where the pages are served) and no `parity.app`'), cmd: () => ['node', T('tools/parity/pages.mjs'), '--repo', REPO, 'axe'] },
   { id: 'overflow', na: or(archived, noCode), name: 'nothing is drawn outside its box', rule: 'design-code-parity', browser: true,
     needs: () => (config.parity && (config.parity.pages || config.parity.app) ? null : 'no `parity.pages` (where the pages are served) and no `parity.app`'), cmd: () => ['node', T('tools/parity/pages.mjs'), '--repo', REPO, 'overflow'] },
