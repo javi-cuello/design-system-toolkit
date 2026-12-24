@@ -675,7 +675,7 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   ok('…nor the only pair there is; two layers for one part are', !placed({ icon: box(0, 'A') }, { dot: box(0, 'B') }).length && placed({ icon: box(0, 'A') }, { dot: box(0, 'B'), spot: box(1, 'B') }).join() === 'b/dot');
   { const { colourKept } = await import('./from-code.mjs'), at = (parts) => { const A = assistsOf(); colourKept(A, { root: { kind: 'container' }, b: { kind: 'instance', parent: 'root', component: 'B' }, 'b/dot': { ...box(0, 'B'), parent: 'b' } }, (n) => (n === 'B' ? { component: 'B', props: {}, anatomy: { root: { kind: 'container' }, ...parts }, variants: [] } : null), { reading: true, partial: true }); return JSON.stringify(A.out()); };
     ok('a layer read against one of several parts, taken by its place, is assisted, as a value read and chosen is; the only pair is not', at({ icon: box(0, 'A'), badge: box(1, 'B') }) === '{"by-place":["anatomy.b/dot"]}' && at({ icon: box(0, 'A') }) === '{}', at({ icon: box(0, 'A'), badge: box(1, 'B') })); }
-  const inst = (order, component) => ({ kind: 'instance', parent: 'root', order, component });
-  ok('…nor one the only part of its component there; of two of that component, it is', !placed({ icon: inst(0, 'Star') }, { star: inst(0, 'Star') }).length && placed({ lead: inst(0, 'Star'), trail: inst(1, 'Star') }, { star: inst(0, 'Star') }).join() === 'b/star');
+  const star = (order) => ({ ...box(order), kind: 'instance', component: 'Star' });
+  ok('…nor one the only part of its component there; of two of that component, it is', !placed({ icon: star(0) }, { star: star(0) }).length && placed({ lead: star(0), trail: star(1) }, { star: star(0) }).join() === 'b/star');
 }
 passed();
