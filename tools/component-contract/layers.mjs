@@ -280,7 +280,7 @@ export function placedMatch(M, inner, { reading = false } = {}) {
     const e = inner[k], at = Object.keys(M).filter((mk) => mk !== 'root' && (M[mk].parent || 'root') === mp && M[mk].kind === asGlyphOf(e, M[mk], reading).kind && (M[mk].order ?? 0) === (e.order ?? 0) && !taken.has(mk));
     if (at.length !== 1) continue;
     match[k] = at[0]; taken.add(at[0]); byPlace.add(k);
-    const kind = M[at[0]].kind, parts = Object.keys(M).filter((mk) => mk !== 'root' && (M[mk].parent || 'root') === mp && M[mk].kind === kind && !named.has(mk));
+    const kind = M[at[0]].kind, parts = Object.keys(M).filter((mk) => mk !== 'root' && (M[mk].parent || 'root') === mp && M[mk].kind === kind && asGlyphOf(e, M[mk], reading).kind === kind && !named.has(mk));
     const layers = Object.keys(inner).filter((o) => !named.has(o) && (o.includes('/') ? o.slice(0, o.lastIndexOf('/')) : 'root') === up && asGlyphOf(inner[o], M[at[0]], reading).kind === kind);
     if (parts.length > 1 || layers.length > 1) unsure.add(k);
   }

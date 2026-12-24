@@ -4009,6 +4009,17 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   const told = [picked(tile('icon', 'badge'), host(dot)), picked(tile('icon', 'badge'), late), picked(tile('icon'), host({ ...dot, 'cell/spot': g(1, { parent: 'cell' }) })), picked(tile('icon'), host(dot)), picked(tile('icon', 'badge'), host({ 'cell/icon': dot['cell/dot'] }))];
   ok('a value written to one of several parts a layer could be is said, at rest and in a variant; the only pair there is says nothing',
     told.slice(0, 3).every((x) => x === '{"by-place":["cell/dot"]}') && told.slice(3).every((x) => x === '{}'), told.join(' '));
+  // (a pick only two props together make: each alone draws the one pair there is)
+  { const on = (k, v, o) => ({ when: { [k]: v }, ...o }), bool = (figma) => ({ type: 'boolean', default: false, figma });
+    const sized = { ...tile('icon'), props: { size: { type: 'enum', figma: 'Size', values: ['small', 'large'], figmaValues: ['Small', 'Large'], default: 'small' } }, variants: [{ when: { size: 'large' }, add: { badge: g(1) } }] };
+    const joint = host({}, [on('on', true, { add: dot }), on('big', true, { set: { 'cell.with': { Size: 'Large' } } }), on('tone', 'warm', { set: { 'cell.background': '#ffffff' } })], { on: bool('On'), big: bool('Big'), tone: { type: 'enum', figma: 'Tone', values: ['cold', 'warm'], figmaValues: ['Cold', 'Warm'], default: 'cold' } });
+    ok('a pick that only two props together make is said, though neither alone makes one', picked(sized, joint) === '{"by-place":["cell/dot"]}', picked(sized, joint));
+    const { combosAt = () => [] } = await import('./to-code.mjs');
+    ok('…read at the combinations that change what is matched, and no more: a colour of the placed part multiplies none', combosAt(joint, 'cell').length === 4, String(combosAt(joint, 'cell').length));
+    // (and a pick that would only be one at a value the instance is not placed with is certain at the one it is)
+    const other = { kind: 'instance', parent: 'root', component: 'Tile' }, wide = { ...cell, props: { ...cell.props, size: sized.props.size }, anatomy: { root: cell.anatomy.root, slot: { ...other, order: 0 } }, variants: [{ when: { size: 'large' }, add: { end: { ...other, order: 1 } } }] };
+    const at = (w) => { const r = row('close'); r.anatomy.cell = { ...r.anatomy.cell, ...(w && { with: w }) }; return JSON.stringify(sheetAndGaps(r, 'row', { library: { Cell: wide, Row: r } }).unstated.assisted); };
+    ok('a layer that could be a part only another size draws is certain at the size it is placed with, and said at that other', at(null) === '{}' && at({ Size: 'Large' }) === '{"by-place":["cell/close"]}', at(null) + at({ Size: 'Large' })); }
   const alone = { ...cell, anatomy: { root: cell.anatomy.root, slot: cell.anatomy.slot } }, one = sheetAndGaps(row('close'), 'row', { library: { Cell: alone, Row: row('close') } }).unstated.assisted;
   ok('…and one opened in the only place it could be says nothing', JSON.stringify(one) === '{}', JSON.stringify(one));
   const { openForeign } = await import('./layers.mjs'), lib = { Cell: cell, Row: row('close') };

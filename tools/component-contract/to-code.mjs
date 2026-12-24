@@ -2223,20 +2223,42 @@ function placedGlyph(a, host, rel, m, mains) {
 /* The layers recorded inside a placed instance, each matched to the part of its component it is (layers.mjs placedMatch).
    What each match leaves unsure is said once for the contract, pickedByPlace, for the sheet and the markup alike. */
 const placedOf = (a, host, M) => innerMatch(a, host, M).match;
+/* The combinations of a contract's props that draw what is inside the instance at `host` in different ways: the product of the
+   values its layers there name, the default and one no layer names (any other draws as that one), of the props whose layers
+   add, remove or place a part there or change what is placed; one for each set of those layers that holds. */
+// (what a match reads of a part, layers.mjs placedMatch and derive's placedAs: its style moves no match)
+const MATCHED_BY = new Set(['kind', 'parent', 'order', 'component', 'key', 'with', 'asset']);
+export function combosAt(c, host) {
+  const inside = (k) => k === host || k.startsWith(`${host}/`), under = (k) => { const i = k.lastIndexOf('.'); return i > 0 && inside(k.slice(0, i)) && MATCHED_BY.has(k.slice(i + 1)); };
+  const vs = (c.variants || []).filter((v) => [...(v.remove || []), ...Object.keys(v.add || {})].some(inside) || Object.keys(v.set || {}).some(under));
+  const d = variantDefaults(c), by = new Map();
+  for (const v of vs) for (const [k, x] of Object.entries(v.when || {})) by.set(k, (by.get(k) || new Set([d[k]])).add(x));
+  for (const [k, xs] of by) { const q = (c.props || {})[k] || {}, other = (q.type === 'boolean' ? [true, false] : q.values || []).find((x) => !xs.has(x)); if (other !== undefined) xs.add(other); }
+  const out = new Map(), keys = [...by.keys()];
+  const walk = (i, w, on) => {
+    if (i === keys.length) { const sig = on.map((v) => vs.indexOf(v)).join(); if (!out.has(sig)) out.set(sig, { ...d, ...w }); return; }
+    for (const x of by.get(keys[i])) walk(i + 1, { ...w, [keys[i]]: x }, on.filter((v) => !(keys[i] in (v.when || {})) || v.when[keys[i]] === x));
+  };
+  walk(0, {}, vs);
+  return [...out.values()];
+}
 /* The layers of a contract inside a placed component that are taken for one of its parts by their place where more than one
-   could be meant (layers.mjs placedMatch, `unsure`), at the defaults and at each variant that touches such a layer, and those
-   layers.mjs opens so (takenByPlace): what the sheet and the markup say in `assisted`. Tested by test-to-code.mjs. */
+   could be meant (layers.mjs placedMatch, `unsure`), at every combination that draws them another way (combosAt): what the sheet
+   and the markup say in `assisted`. One layers.mjs opens as such a pick (takenByPlace, read over all the component's variants) is
+   said where no combination here matches it at all: matched at the props it is placed with, that match is the answer. Tested by
+   test-to-code.mjs. */
 export function pickedByPlace(c, library = {}, mains = heldOf(library || {})) {
-  const out = new Set(takenByPlace(c, library)), o = openForeign(c, library), dflt = variantDefaults(o);
+  const out = new Set(), met = new Set(), o = openForeign(c, library);
   const hosts = Object.entries(Object.assign({}, ...(o.variants || []).map((v) => v.add || {}), o.anatomy)).filter(([, e]) => e && e.kind === 'instance').map(([id]) => id);
-  const touches = (v) => [...(v.remove || []), ...Object.keys(v.add || {}), ...Object.keys(v.set || {})].some((k) => hosts.some((h) => k.startsWith(`${h}/`) || k.startsWith(`${h}.`)));
-  for (const w of hosts.length ? [dflt, ...(o.variants || []).filter(touches).map((v) => ({ ...dflt, ...v.when }))] : []) {
-    const a = expand(o, w);
-    for (const h of hosts) {
-      const e = a[h], m = e && e.kind === 'instance' && Object.keys(a).some((k) => k.startsWith(`${h}/`)) && mains(e.component, e.key);
-      if (m) for (const r of innerMatch(a, h, placedAs(a, h, m, mains).M).unsure) out.add(`${h}/${r}`);
-    }
+  const all = [...Object.keys(o.anatomy), ...(o.variants || []).flatMap((v) => Object.keys(v.add || {}))];
+  for (const h of hosts) if (all.some((k) => k.startsWith(`${h}/`))) for (const w of combosAt(o, h)) {
+    const a = expand(o, w), e = a[h], m = e && e.kind === 'instance' && Object.keys(a).some((k) => k.startsWith(`${h}/`)) && mains(e.component, e.key);
+    if (!m) continue;
+    const { match, unsure } = innerMatch(a, h, placedAs(a, h, m, mains).M);
+    for (const r of Object.keys(match)) met.add(`${h}/${r}`);
+    for (const r of unsure) out.add(`${h}/${r}`);
   }
+  for (const id of takenByPlace(c, library)) if (!met.has(id)) out.add(id);
   return [...out].sort();
 }
 

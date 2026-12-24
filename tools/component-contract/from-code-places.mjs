@@ -17,8 +17,9 @@ const req = createRequire(import.meta.url);
 /* Whether the placed component `m` (the instance `hid`'s, in `anatomy`) has the layer `id` inside it, matched as derive
    matches an instance's layers to its component's parts (placedMatch: by its address, else by parent, kind and order):
    at the instance's props, or at a variant's of the component, so a status icon another status shows stays its
-   component's. One it has at none is the design's own, added in the instance, whose place derive keeps; so is one its place
-   alone gives where several could be meant (`unsure`), as derive leaves it unmatched. Tested by
+   component's. One it has at none is the design's own, added in the instance, whose place derive keeps. One its place alone
+   gives where several could be meant is the part derive takes it for on a reading too, which says the pick (`placed`): one
+   reading holds one answer. Tested by
    test-from-code.mjs. */
 export function statedIn(anatomy, hid, id, m, mainOf) {
   const { placedAs, innerMatch } = req('./derive.cjs');
@@ -27,7 +28,7 @@ export function statedIn(anatomy, hid, id, m, mainOf) {
   const figmaOf = (when) => Object.fromEntries(Object.entries(when || {}).map(([k, v]) => { const q = (m.props || {})[k] || {}, i = (q.values || []).indexOf(v);
     return [q.figma || k, q.type === 'enum' && q.figmaValues && i >= 0 ? q.figmaValues[i] : v]; }));
   const at = [anatomy[hid].with, ...(m.variants || []).map((v) => ({ ...(anatomy[hid].with || {}), ...figmaOf(v.when) }))];
-  return at.some((w) => { const { match, unsure } = innerMatch(anatomy, hid, placedAs({ ...anatomy, [hid]: { ...anatomy[hid], with: w } }, hid, m, mainOf).M); return !!match[rel] && !unsure.has(rel); });
+  return at.some((w) => { const { match } = innerMatch(anatomy, hid, placedAs({ ...anatomy, [hid]: { ...anatomy[hid], with: w } }, hid, m, mainOf).M); return !!match[rel]; });
 }
 
 /* The layout a part of a reading has, for where its children sit (unplacedIn, outOfFlowIn): a placed instance's is its

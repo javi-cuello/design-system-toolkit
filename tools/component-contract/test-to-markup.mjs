@@ -2180,6 +2180,17 @@ const repoWith = (config) => { const repo = fs.mkdtempSync(path.join(os.tmpdir()
   try {
     ok('for web components it writes the one helper every component builds with, beside them', /written, 0 kept, web-components/.test(cli(wc)) && fs.readFileSync(path.join(wc, 'components', 'dom.js'), 'utf8') === DOM);
   } finally { fs.rmSync(wc, { recursive: true, force: true }); }
+  // (a pick by place is said by the run and by --check, as to-code says its sheet's; a run with none says nothing of it)
+  { const g = (parent, order) => ({ kind: 'graphic', parent, order, width: 8, height: 8, background: '#000000' }), made = fs.mkdtempSync(path.join(os.tmpdir(), 'to-markup-')), at = path.join(made, 'components');
+    const put = (c) => { fs.mkdirSync(path.join(at, c.folder), { recursive: true }); fs.writeFileSync(path.join(at, c.folder, 'contract.json'), JSON.stringify(c)); };
+    const said = (...args) => (require('node:child_process').spawnSync(process.execPath, [toMarkup, '--repo', made, ...args], { encoding: 'utf8' }).stderr.match(/^to-markup: row: taken for a placed component's part by its place.*$/gm) || []);
+    try {
+      fs.writeFileSync(path.join(made, 'snapshot.config.json'), JSON.stringify({ framework: 'web-components', paths: { components: 'components' }, styles: { naming: ELEMENT } }));
+      put({ contract: 1, component: 'Row', folder: 'row', props: {}, variants: [], anatomy: { root: { kind: 'container' }, cell: { kind: 'instance', parent: 'root', component: 'Cell' }, 'cell/dot': g('cell', 0) } });
+      const cell = (...ids) => put({ contract: 1, component: 'Cell', folder: 'cell', props: {}, variants: [], anatomy: { root: { kind: 'container' }, ...Object.fromEntries(ids.map((id, i) => [id, g('root', i)])) } });
+      cell('icon', 'badge'); const two = [said(), said('--check')]; cell('icon'); const one = said();
+      ok('the CLI says a layer taken for one of several parts by its place, writing and checking; the only pair there is, nothing', two.every((x) => x.length === 1 && / it could be: cell\/dot$/.test(x[0])) && !one.length, JSON.stringify([two, one]));
+    } finally { fs.rmSync(made, { recursive: true, force: true }); } }
   const kirby = repoWith({ framework: 'kirby', paths: { components: 'components' }, styles: { naming: KIRBY } });
   try {
     const out = cli(kirby);
