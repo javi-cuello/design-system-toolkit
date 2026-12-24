@@ -50,12 +50,12 @@ export function closuresOf(library) {
   };
 }
 
-/* The hash of the code a module runs through, and of the house naming preferences HOUSE is built from, read by a path
-   importClosure does not follow (projects.cjs); null where a file of it cannot be read: then nothing is kept or taken. */
+/* The hash of the code a module runs through, and of the two files it reads by a path importClosure does not
+   follow: the house naming preferences HOUSE is built from (projects.cjs) and HTML's content index (html-content.mjs); null where a file of it cannot be read: then nothing is kept or taken. */
 export function generatorOf(file) { try {
   const h = createHash('sha1');
   for (const f of importClosure([file])) h.update(path.relative(path.dirname(file), f)).update('\0').update(fs.readFileSync(f)).update('\0');
-  try { h.update(fs.readFileSync(path.join(path.dirname(file), '..', '..', 'standards', 'naming-preferences.json'))); } catch { /* none */ }
+  for (const f of [['..', '..', 'standards', 'naming-preferences.json'], ['html-content.json']]) try { h.update(fs.readFileSync(path.join(path.dirname(file), ...f))); } catch { /* none */ }
   return h.digest('hex');
 } catch { return null; } }
 // (taken as the module loads, as site.mjs's GENERATOR is, and for its reason)
@@ -65,7 +65,8 @@ const DEMANDS = generatorOf(fileURLToPath(import.meta.url));
 export const keptDir = () => (process.env.TOOLKIT_SELF_DRAWN_CACHE === '0' ? null : path.join(os.tmpdir(), 'toolkit-self-drawn'));
 /* One file kept, whole or not at all; one that cannot be written is worked out again next time. */
 export function keep(file, value) {
-  try { fs.mkdirSync(path.dirname(file), { recursive: true }); const tmp = `${file}.${process.pid}`; fs.writeFileSync(tmp, JSON.stringify(value)); fs.renameSync(tmp, file); } catch { /* next time */ }
+  const tmp = `${file}.${process.pid}`;
+  try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(tmp, JSON.stringify(value)); fs.renameSync(tmp, file); } catch { try { fs.rmSync(tmp, { force: true }); } catch { /* nothing was written there */ } }
 }
 const rowsIn = (x) => Array.isArray(x) && x.every((r) => Array.isArray(r) && r.length >= 4 && r.slice(0, 4).every((v) => typeof v === 'string'));
 
