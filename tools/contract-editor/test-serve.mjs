@@ -68,12 +68,13 @@ writeFileSync(join(copy, 'design-system-context.md'), '# copy\n\n```json snapsho
 async function serve(at, fn, args = ['--snapshot', at], env = {}) {
   const server = spawn(process.execPath, [fileURLToPath(new URL('./serve.mjs', import.meta.url)), '--port', '0', ...args], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, TOOLKIT_PROJECTS_ROOT: join(dir, 'projects'), TOOLKIT_ROUND_TRIP_ROOTS: join(dir, 'none'), ...env } });
   // however this process ends, the server ends with it: one left running holds the caller's output open, and bin/check waits on it for ever
-  process.on('exit', () => server.kill());
+  const end = () => server.kill();
+  process.on('exit', end);
   const url = await new Promise((res, rej) => {
     server.stdout.on('data', (d) => { const m = String(d).match(/http:\/\/localhost:\d+/); if (m) res(m[0]); });
     server.on('exit', () => rej(new Error('the server stopped')));
   });
-  try { await fn(url); } finally { server.kill(); }
+  try { await fn(url); } finally { server.kill(); process.off('exit', end); }
 }
 
 try {
@@ -133,7 +134,12 @@ try {
   const tools = join(dir, 'tools'), LOG = join(dir, 'asked.jsonl');
   mkdirSync(tools);
   writeFileSync(join(tools, 'to-figma.mjs'), `import fs from 'node:fs'; const a = process.argv.slice(2);
-fs.appendFileSync(${JSON.stringify(LOG)}, JSON.stringify({ tool: 'to-figma', args: a.slice(1), update: process.env.TOOLKIT_LIBRARY_UPDATE, contract: JSON.parse(fs.readFileSync(a[0], 'utf8')) }) + '\\n'); console.log('drew ' + a.slice(1).join(' '));`);
+// (the real gate asked of what it was given, as to-figma asks it before it writes: the files are gone once the run ends)
+import { patchRefusal } from ${JSON.stringify(new URL('../component-contract/draw-target.mjs', import.meta.url).href)};
+const said = (f) => a[a.indexOf(f) + 1], gate = a.includes('--base') && patchRefusal(said('--project'), said('--into'), { base: said('--base'), target: said('--patch'), contract: a[0] });
+fs.appendFileSync(${JSON.stringify(LOG)}, JSON.stringify({ tool: 'to-figma', gate, args: a.slice(1), update: process.env.TOOLKIT_LIBRARY_UPDATE, clears: process.env.TOOLKIT_CLEARS_KEPT, contract: JSON.parse(fs.readFileSync(a[0], 'utf8')) }) + '\\n'); console.log('drew ' + a.slice(1).join(' '));
+const fails = ${JSON.stringify(join(dir, 'fails'))}; if (fs.existsSync(fails) && fs.readFileSync(fails, 'utf8') === (a.includes('--verify') ? 'verify' : 'draw')) { console.error('the stand-in failed'); process.exit(1); }
+if (fs.existsSync(${JSON.stringify(join(dir, 'hangs'))})) { console.log('drew half'); setInterval(() => {}, 1000); }`);
   writeFileSync(join(tools, 'from-code.mjs'), `import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module';
 const a = process.argv.slice(2), where = createRequire(import.meta.url)(${JSON.stringify(fileURLToPath(new URL('../snapshot/projects.cjs', import.meta.url)))}).layout(null, a[1]);
 fs.appendFileSync(${JSON.stringify(LOG)}, JSON.stringify({ tool: 'from-code', args: a }) + '\\n'); fs.mkdirSync(path.join(where.parity, 'from-code'), { recursive: true });
@@ -199,7 +205,28 @@ fs.writeFileSync(path.join(where.parity, 'from-code', a[2] + '.json'), JSON.stri
     const [patch, verify] = asked().slice(before);
     ok('Update the library component patches the node the snapshot names, held to the base, then verifies; the draft is saved as the official contract',
       patched.ok && patched.saved === true && patch.args.join(' ').startsWith('--patch 1:1 --base ') && patch.args.slice(-4).join(' ') === '--project acme --into KEYA' && verify.args.includes('--verify') && patch.contract.props.size.default === 'sm' && official(KEY).props.size.default === 'sm');
-    ok('the library update alone is told the person confirmed it: not its read back, nor Push as new', patch.update === 'contract-editor' && verify.update === undefined && drew.update === undefined);
+    ok('the library update alone carries the person\'s yes, to this very update, and the gate takes it: not its read back, nor Push as new', patch.gate === null && /^[0-9a-f]{64}$/.test(patch.update) && verify.update === undefined && drew.update === undefined, JSON.stringify(patch));
+    // (what the two keep in the library file is cleared after them, so they alone are told it is: a new component's draw goes to a scratch file, which keeps its parts)
+    ok('the library update and its read back are told the editor clears what they keep in the file, Push as new is not', patch.clears === 'contract-editor' && verify.clears === 'contract-editor' && drew.clears === undefined);
+    // Figma took the change or it did not, and what it drew is the draft or it is not: two answers, never one
+    const failing = async (at) => { writeFileSync(join(dir, 'fails'), at); const held = await chipNow(); try { return await sync({ action: 'patch-figma', contract: held, base: held, confirm: true }); } finally { rmSync(join(dir, 'fails')); } };
+    ok('an update Figma took and its read back confirmed is ok and updated', patched.ok === true && patched.updated === true && !/did not confirm/.test(patched.output));
+    const unheld = await failing('verify');
+    ok('an update whose read back failed is not ok: the answer says the library was changed and is not confirmed, with what the read back said', unheld.ok === false && unheld.updated === true && /library was updated, but reading it back did not confirm/.test(unheld.output) && /the stand-in failed/.test(unheld.output), JSON.stringify(unheld));
+    const from = asked().length, undone = await failing('draw');
+    ok('an update that failed is neither ok nor updated, and nothing is read back', undone.ok === false && undone.updated === false && /the stand-in failed/.test(undone.output) && asked().slice(from).length === 1, JSON.stringify(undone));
+    // each request refused before anything is written or drawn, by its own reason
+    const still = async (name, body, status, re) => { const at = asked().length, was = readFileSync(join(home, 'contracts', `${KEY}.json`), 'utf8'), r = await sync(body);
+      ok(`${name}, and nothing is drawn nor saved`, r.status === status && r.ok === false && re.test(r.output) && asked().length === at && readFileSync(join(home, 'contracts', `${KEY}.json`), 'utf8') === was, JSON.stringify(r)); };
+    for (const [what, contract] of [['no contract', undefined], ['a contract that names no component', { props: {} }]]) await still(`Push as new with ${what} is refused`, { action: 'push-figma', contract, into: 'abcdefghij12' }, 400, /^No contract to draw\.$/);
+    for (const [what, more] of [['no draft', { base }], ['no library component the draft was made from', { contract: edited }], ['a library component with no name', { contract: edited, base: {} }]]) await still(`an update with ${what} is refused`, { action: 'patch-figma', confirm: true, ...more }, 400, /^No draft, or no library component it was made from\.$/);
+    const lost = { ...base, component: 'Lost', figma: { ...base.figma, key: 'f'.repeat(40) } };
+    await still('an update of a component the library no longer has is refused, naming it', { action: 'patch-figma', confirm: true, contract: lost, base: lost }, 400, /^Lost is no longer in acme's library\.$/);
+    // (a snapshot whose component carries no node id: nothing says which node to update)
+    const KEYN = '9'.repeat(40), noNode = { ...chip('md'), component: 'Nodeless', figma: { name: 'Nodeless', key: KEYN } };
+    mkdirSync(join(snap, 'nodeless')); writeFileSync(join(snap, 'nodeless', 'contract.json'), JSON.stringify(noNode));
+    await still('an update of a component the snapshot names no node for is refused', { action: 'patch-figma', confirm: true, contract: noNode, base: noNode }, 400, /^The snapshot names no node for Nodeless/);
+    rmSync(join(snap, 'nodeless'), { recursive: true }); await sync({ action: 'pull-figma' });
     const askedBefore = asked().length;
     const late = await sync({ action: 'patch-figma', confirm: true, contract: edited, base: { ...base, props: { size: { type: 'enum', values: ['sm', 'md'], default: 'md' } } } });
     group = 'concurrent-draft-library';
@@ -221,6 +248,39 @@ fs.writeFileSync(path.join(where.parity, 'from-code', a[2] + '.json'), JSON.stri
     const parted = await save('edit-anatomy', (c) => { c.variants = []; delete c.anatomy.label; return c; });
     ok('a part removed from the anatomy is gone from the official contract, its variant layer with it', parted.r.ok && !parted.now.anatomy.label && parted.now.variants.length === 0);
   }, ['--project', 'acme'], { TOOLKIT_CONTRACT_TOOLS: tools });
+  // a project's tree this checkout may not write (shared/trial.cjs: a copy made by hand, which its mark names another root
+  // for): the draft would become the official contract first, so the update stops there, before Figma
+  {
+    const mark = join(home, '.trial-copy'), file = join(home, 'contracts', `${KEY}.json`);
+    writeFileSync(mark, join(dir, 'elsewhere') + '\n');
+    await serve(null, async (url) => {
+      const base = (await (await fetch(url + '/project.json?label=acme')).json()).contracts.find((c) => c.figma.key === KEY), at = asked().length, was = readFileSync(file, 'utf8');
+      const r = await fetch(url + '/sync', { method: 'POST', headers: { origin: url }, body: JSON.stringify({ label: 'acme', action: 'patch-figma', confirm: true, contract: { ...base, props: {} }, base }) }), said = await r.json();
+      ok('an update that would save the draft in a tree this checkout may not write is refused, and nothing is drawn nor saved', r.status === 409 && said.ok === false && /a copy made by hand/.test(said.output) && asked().length === at && readFileSync(file, 'utf8') === was, JSON.stringify(said));
+    }, ['--project', 'acme'], { TOOLKIT_CONTRACT_TOOLS: tools, TOOLKIT_WRITE_PROJECT: '1' });
+    rmSync(mark);
+  }
+  // a tool that never ends is stopped at the server's limit, its answer saying so under what the tool had said
+  { writeFileSync(join(dir, 'hangs'), '');
+    await serve(null, async (url) => {
+      const r = await (await fetch(url + '/sync', { method: 'POST', headers: { origin: url }, body: JSON.stringify({ label: 'acme', action: 'push-figma', contract: { ...chip('md'), component: 'Draft', figma: undefined }, into: 'abcdefghij12' }) })).json();
+      ok('a tool stopped at its time limit is not ok, and the answer says the limit stopped it, with what the tool had said', r.ok === false && /drew half/.test(r.output) && /to-figma\.mjs was stopped: it had not ended in 1\.5 s/.test(r.output), JSON.stringify(r));
+    }, ['--project', 'acme'], { TOOLKIT_CONTRACT_TOOLS: tools, TOOLKIT_CONTRACT_LIMIT: '1500' });
+    rmSync(join(dir, 'hangs')); }
+  // by the cloud, the update's parts are kept in the library file: cleared by the server when it ends, and said where they were not
+  {
+    mkdirSync(join(dir, 'snapshot'), { recursive: true });
+    writeFileSync(join(dir, 'snapshot', 'mcp.mjs'), `export const FORGET = 'forget';`);
+    writeFileSync(join(tools, 'lend.mjs'), `import fs from 'node:fs'; export const cloudRunner = async (repo, key, how) => async (code) => { fs.appendFileSync(${JSON.stringify(LOG)}, JSON.stringify({ tool: 'cloud', key, code, keep: how.keep }) + '\\n'); if (fs.existsSync(${JSON.stringify(join(dir, 'uncleared'))})) throw new Error('the cloud is away'); };`);
+    await serve(null, async (url) => {
+      const update = async () => { const base = (await (await fetch(url + '/project.json?label=acme')).json()).contracts.find((c) => c.figma.key === KEY), at = asked().length; const r = await (await fetch(url + '/sync', { method: 'POST', headers: { origin: url }, body: JSON.stringify({ label: 'acme', action: 'patch-figma', confirm: true, contract: base, base }) })).json(); return { r, did: asked().slice(at) }; };
+      const cleared = await update();
+      ok('an update by the cloud clears what it kept in the library file, after its read back', cleared.r.ok && cleared.did.map((x) => x.tool).join() === 'to-figma,to-figma,cloud' && cleared.did[2].key === 'KEYA' && cleared.did[2].code === 'forget' && cleared.did[2].keep === false && !/not cleared/.test(cleared.r.output), JSON.stringify(cleared));
+      writeFileSync(join(dir, 'uncleared'), '');
+      const left = await update();
+      ok('what an update kept in the library file and could not clear is said in its answer', left.r.updated === true && /What the update kept in KEYA was not cleared \(the cloud is away\)/.test(left.r.output), JSON.stringify(left));
+    }, ['--project', 'acme'], { TOOLKIT_CONTRACT_TOOLS: tools, TOOLKIT_DRAW_ROUTE: 'cloud' });
+  }
   // two of one name (store.cjs foldersOf: the second under a suffix of its key): each is addressed by its folder or key
   const twins = join(dir, 'projects', 'twins', 'figma-design-system');
   const tracker = (key, id) => ({ contract: 1, component: 'Tracker', figma: { name: 'Tracker', key, id }, props: {}, anatomy: { root: { kind: 'container' } }, variants: [] });
@@ -248,6 +308,11 @@ fs.writeFileSync(path.join(where.parity, 'from-code', a[2] + '.json'), JSON.stri
     writeFileSync(doc, was.replace(/\{"files".*/, `{${r.output.match(/"files": \{.*?\}\] \}/)[0].replace(/<.*?>/, 'NOLIBKEY0123')}}`));
     const then = await post(url, { label: 'nolib', action: 'settings', scratch: 'abcdefghij12' });
     ok('and with what it says to add added, the scratch file is saved', then.ok && then.facts.scratch === 'abcdefghij12', then.output);
+    // a component of a project that names no library file: nothing says which file to update
+    writeFileSync(doc, was);
+    mkdirSync(join(nolib, 'snapshot', 'components', 'chip'), { recursive: true }); writeFileSync(join(nolib, 'snapshot', 'components', 'chip', 'contract.json'), JSON.stringify(chip('md')));
+    const drawn = asked().length, homeless = await post(url, { label: 'nolib', action: 'patch-figma', confirm: true, contract: chip('sm'), base: chip('md') });
+    ok('an update in a project that names no library file is refused, and nothing is drawn', homeless.status === 400 && /or nolib names no library file\.$/.test(homeless.output) && asked().length === drawn, homeless.output);
   }, ['--project', 'nolib'], { TOOLKIT_CONTRACT_TOOLS: tools });
   await serve(null, async (url) => {
     const drawn = asked().filter((a) => a.tool === 'to-figma').length, no = /COPYLIB01234 is the project's own library/;

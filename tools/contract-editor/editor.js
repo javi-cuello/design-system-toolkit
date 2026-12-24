@@ -3305,7 +3305,7 @@ function pushFigma({ asNew = false } = {}) {
   const name = state.component.trim();
   const done = busy(`Drawing ${name} in Figma…`);
   status(`Drawing ${name} in Figma…`);
-  ask('push-figma', { contract: contractNow(), into: scratch }).finally(done).then((r) => (r.ok ? status(`Drawn in Figma: ${r.output.split('\n').pop()}`) : told('Not drawn in Figma', r.output)));
+  ask('push-figma', { contract: contractNow(), into: scratch }).finally(done).then((r) => { if (r.ok) status(`Drew ${name} in Figma.`); told(r.ok ? `${name} drawn in Figma` : 'Not drawn in Figma', r.output); });
 }
 /* The library's settings, kept in its context document and nowhere else (serve.mjs refuses them where it names no library): the scratch file a new component is drawn
    into, never the library, and the source of truth (serve.mjs's settings action, official.mjs's switch). */
@@ -3405,12 +3405,13 @@ function patchFigma() {
     source === 'contract' ? el('p', { class: 'ce-hint', text: `The draft is saved as ${name}'s official contract first, whether or not Figma takes it.` }) : null);
   openDialog(`Update ${name} in the library`, 'Update the library', body, async () => {
     const r = await ask('patch-figma', { contract: contractNow(), base: was, confirm: true }).finally(busy(`Updating ${name} in the library…`));
-    if (!r.ok && !r.saved) return refusedBy(r);
+    if (!r.ok && !r.saved && !r.updated) return refusedBy(r);
     return async () => {
       // saved as official before Figma was asked, so the draft is done with either way
       if (r.saved) await officialNow(was);
       // (shown whole either way: what was kept is said in its first line)
-      told(r.ok ? `${name} updated in the library` : `${name} not updated`, r.output);
+      // (one that failed may have changed part of the set, which the tool's own words say: the title claims neither)
+      told(r.ok ? `${name} updated in the library` : r.updated ? `${name} updated in the library, not confirmed` : `The update of ${name} failed`, r.output);
     };
   });
 }

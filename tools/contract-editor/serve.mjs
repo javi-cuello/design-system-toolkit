@@ -28,7 +28,7 @@ import { tokenLists, usedGroups } from './anatomy.mjs';
 import { parityMode, libraryOf } from '../parity/project.mjs';
 import { codeComponents, compare } from '../shared/code-inventory.mjs';
 import { officials, readings, behind, figmaBrief, same, switchTo, PENDING } from '../component-contract/official.mjs';
-import { drawFacts, drawTargetRefusal } from '../component-contract/draw-target.mjs';
+import { drawFacts, drawTargetRefusal, confirmedUpdate } from '../component-contract/draw-target.mjs';
 import { samePath } from '../shared/real-path.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
 import { drawRoute } from '../shared/figma-route.mjs';
@@ -195,8 +195,13 @@ const fileFor = (url) => {
  */
 // (TOOLKIT_CONTRACT_TOOLS: a test's stand-ins for the tools an action runs, to-figma, from-code, to-code and to-markup, in place of the real ones)
 const CONTRACT = process.env.TOOLKIT_CONTRACT_TOOLS || path.join(HERE, '..', 'component-contract');
-const run = (args, env = process.env) => new Promise((resolve) => execFile(process.execPath, args, { cwd: path.join(HERE, '..', '..'), timeout: 600000, maxBuffer: 1 << 24, env },
-  (e, out, err) => resolve({ ok: !e, output: `${out || ''}${err || ''}`.trim() })));
+// (TOOLKIT_CONTRACT_LIMIT: a test's shorter limit, in ms)
+const LIMIT = Number(process.env.TOOLKIT_CONTRACT_LIMIT) || 600000;
+/* Why a tool ended that did not end by itself, or null: stopped at the limit, or by anything else that is not an exit of its
+   own, whose words are then all there is to show. What it had begun in Figma may go on there, or stand half done. */
+const endedBy = (e, tool) => (!e || typeof e.code === 'number' ? null : e.killed && !e.code ? `${path.basename(tool)} was stopped: it had not ended in ${LIMIT / 1000} s. What it had begun may still go on in Figma: look there before trying again.` : `${path.basename(tool)} was stopped: ${e.code || e.signal || e.message}.`);
+const run = (args, env = process.env) => new Promise((resolve) => execFile(process.execPath, args, { cwd: path.join(HERE, '..', '..'), timeout: LIMIT, maxBuffer: 1 << 24, env },
+  (e, out, err) => resolve({ ok: !e, output: [`${out || ''}${err || ''}`.trim(), endedBy(e, args[0])].filter(Boolean).join('\n') })));
 // a component among the contracts by its Figma key, else by its name (a draft from before keys were sent)
 const byKey = (list, c) => (!c ? null : c.figma && c.figma.key ? list.find((x) => x.figma && x.figma.key === c.figma.key) || null : list.find((x) => x.component === c.component) || null);
 /* A write into a project's tree refused from a toolkit branch not on its upstream (shared/trial.cjs): asked at the write
@@ -362,20 +367,22 @@ async function sync(body) {
     fs.writeFileSync(was, JSON.stringify(reading ? reading.contract : base));
     // (the patch may keep its parts in the library through the cloud: cleared here when it and its verify end, §D 29)
     // (the marker given to these two runs alone, never the server's shared environment: a request beside it keeps its own)
-    // (the update alone is told the person confirmed it, in the page's dialog: draw-target.mjs patchRefusal)
+    // (the update alone carries the person's yes from the page's dialog, to this one update: draw-target.mjs confirmedUpdate)
     const clears = { ...process.env, TOOLKIT_CLEARS_KEPT: 'contract-editor' };
-    let r, v;
+    let r, v, left = '';
     try {
-      r = await run([path.join(CONTRACT, 'to-figma.mjs'), file, '--patch', id, '--base', was, '--project', label, '--into', libKey], { ...clears, TOOLKIT_LIBRARY_UPDATE: 'contract-editor' });
+      r = await run([path.join(CONTRACT, 'to-figma.mjs'), file, '--patch', id, '--base', was, '--project', label, '--into', libKey], { ...clears, TOOLKIT_LIBRARY_UPDATE: confirmedUpdate({ into: libKey, target: id, contract: file, base: was }) });
       v = r.ok ? await run([path.join(CONTRACT, 'to-figma.mjs'), file, '--verify', '--patch', id, '--project', label, '--into', libKey], clears) : null;
     } finally {
       // (the route the drawing went by, as its one owner says it: report 4067e459; an unreadable setting is no cloud run)
       if ((() => { try { return drawRoute() === 'cloud'; } catch { return false; /* the draw itself refused that setting, said there */ } })()) {
-        try { const { cloudRunner } = await import(path.join(CONTRACT, 'lend.mjs')); const { FORGET } = await import(path.join(CONTRACT, '..', 'snapshot', 'mcp.mjs')); await (await cloudRunner(where.repo, libKey, { into: libKey, keep: false }))(FORGET, 60000, { does: 'reads', leaves: 'nothing: it clears what the drawings kept' }); } catch (e) { console.error(`what the patch kept in ${libKey} was not cleared (${String(e && e.message || e).split('\n')[0]})`); }
+        try { const { cloudRunner } = await import(path.join(CONTRACT, 'lend.mjs')); const { FORGET } = await import(path.join(CONTRACT, '..', 'snapshot', 'mcp.mjs')); await (await cloudRunner(where.repo, libKey, { into: libKey, keep: false }))(FORGET, 60000, { does: 'reads', leaves: 'forget' }); } catch (e) { left = `What the update kept in ${libKey} was not cleared (${String(e && e.message || e).split('\n')[0]}).`; }
       }
     }
     fs.rmSync(dir, { recursive: true, force: true });
-    return { status: 200, ok: r.ok, saved: !!reading, output: [r.output, v && v.output].filter(Boolean).join('\n') };
+    // (`updated`: Figma took the change; `ok`: and it was read back as the draft. The page says one without the other)
+    const unheld = v && !v.ok && 'The library was updated, but reading it back did not confirm that it matches the draft:';
+    return { status: 200, ok: !!v && v.ok, updated: r.ok, saved: !!reading, output: [r.output, unheld, v && v.output, left].filter(Boolean).join('\n') };
   }
   // a new component's stylesheet written into the repo from the draft, by the tool that writes it (to-code.mjs), and,
   // where the repo names its framework, its markup, parity mapping and story (to-markup.mjs)

@@ -1738,6 +1738,32 @@ try {
     await go(); await answered('[data-dialog][open] .ce-error');
     ok('Update the library waits for the answer, and a refusal is said in its own dialog', waits && await title() === 'Update Badge in the library' && /has changed in the library/.test(await js(`document.querySelector('[data-dialog-errors]').textContent`)));
     await cancel();
+    // the answer's two facts, whether Figma took the update and whether it was read back as the draft, each in the title
+    for (const [what, reply, said] of [
+      ['read back as the draft is said updated', { ok: true, updated: true }, 'Badge updated in the library'],
+      ['not confirmed by its read back is said so, never only updated', { ok: false, updated: true }, 'Badge updated in the library, not confirmed'],
+      ['that failed once the draft was saved is said failed, not that nothing changed', { ok: false, updated: false, saved: true }, 'The update of Badge failed']]) {
+      await hold({ ...reply, output: 'what the tools said' });
+      await js(`document.querySelector('[data-figma-menu]').click()`);
+      await js(`[...document.querySelectorAll('#figma-menu button')].find((b) => b.firstChild.textContent === 'Update the library component…').click()`);
+      await save(); await go(); await answered('[data-dialog][open] [data-sync-output]');
+      const at = await title(), text = await js(`(${inDialog('[data-sync-output]')} || {}).textContent || ''`);
+      ok(`an update ${what}, with all the tools said`, at === said && text === 'what the tools said');
+      await cancel();
+    }
+    // a new component drawn: what the drawing left out is said above its last line, so all of it is shown
+    // (into the scratch file, kept by the server itself in this run's own project)
+    await free(); await settings(); await set('scratch', 'abcdefghij12'); await save(); await waitFor(tab, `!document.querySelector('[data-dialog]').open`, { timeout: 5000 }).catch(() => {});
+    await js(`document.querySelector('[data-nav-list] [data-open="Badge"]').click()`); await dropDraft(); await js(`document.querySelector('[data-edit-draft]').click()`);
+    for (const [what, reply, said] of [['drawn is', { ok: true }, 'Badge drawn in Figma'], ['not drawn is', { ok: false }, 'Not drawn in Figma']]) {
+      await hold({ ...reply, output: 'not drawn: a prop\nChip timed: 2 s' });
+      await js(`document.querySelector('[data-figma-menu]').click()`);
+      await js(`[...document.querySelectorAll('#figma-menu button')].find((b) => b.firstChild.textContent === 'Push as new component').click()`);
+      await go(); await answered('[data-dialog][open] [data-sync-output]');
+      const at = await title(), text = await js(`(${inDialog('[data-sync-output]')} || {}).textContent || ''`);
+      ok(`Push as new ${what} shown with all the tool said`, at === said && text === 'not drawn: a prop\nChip timed: 2 s');
+      await cancel();
+    }
     await free();
   }
   // the sample's context document left with no library (this run's copy): Settings has nowhere to save a scratch file. Last,
