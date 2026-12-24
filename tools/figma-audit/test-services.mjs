@@ -160,6 +160,7 @@ try {
     const front = { asked: [] };
     front.server = http.createServer((req, res) => { front.asked.push(req.url); res.end(JSON.stringify(req.url === '/checkout' ? { root: ROOT } : { port: 9303 })); });
     await new Promise((r) => front.server.listen(0, '127.0.0.1', r));
+    front.port = front.server.address().port;
     const auditDir = path.join(dir, 'project', 'audit');
     const projects = () => ({ homes: () => [{ name: 'p' }], layout: () => ({ audit: auditDir }) });
     const said = [];
@@ -174,7 +175,11 @@ try {
       projects: () => ({ homes: () => [{ name: 'p', home: mainHome }], layout: () => ({ audit: path.join(dir, 'worktree', 'figma-design-system', 'audit') }) }),
       list: () => (front.asked.some((u) => u.startsWith('/start')) ? [{ pid: 3, port: '9303', data: mainAudit, server: SERVER }] : []), connected: async () => null }).catch((e) => e);
     ok('a project pointed at a worktree: its dashboard started by its main home, and found', fromWorktree && fromWorktree.port === '9303', fromWorktree && fromWorktree.message);
-    front.server.close();
+    await new Promise((r) => front.server.close(r));
+    // nothing answers at the front door: the fix named is this machine's own, launchd being macOS's alone
+    const toldOn = (platform) => ensureServiceFor(auditDir, { front: front.port, env: {}, projects, platform, list: () => [onDemand], say: (m) => said.push(m) }).then(() => '', (e) => e.message);
+    const [mac, linux] = [await toldOn('darwin'), await toldOn('linux')];
+    ok('with the dashboards service down, launchctl is named on macOS alone, and elsewhere the command that starts it by hand', /launchctl bootstrap /.test(mac) && !/launchctl|Library/.test(linux) && /node tools\/service\/supervisor\.mjs/.test(linux), JSON.stringify({ mac, linux }));
   }
   // 6. a borrowed dashboard started on demand is kept alive while the run lives: a gap between its calls longer than
   // its idle wait (IDLE_MS, here 1.5 s) no longer stops it under the run's pinned port

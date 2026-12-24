@@ -105,6 +105,13 @@ export const serviceFor = (auditDir) => pick(running(), auditDir);
    cannot name is asked, as call() would ask it (vouch), and is not ours when it refuses. */
 export const ours = async (svc) => (svc.server ? samePath(svc.server, SERVER) : vouch(svc).then(() => true, () => false));
 
+/* What starts the dashboards service, or restarts it, on this machine: the login item is launchd's, on macOS alone;
+   elsewhere it is run by hand (docs/setup.md). */
+const RUN = 'node tools/service/supervisor.mjs';
+export const serviceCommands = (platform = process.platform) => (platform === 'darwin'
+  ? { start: 'launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.toolkit.plist', restart: 'launchctl kickstart -k gui/$(id -u)/com.toolkit' }
+  : { start: RUN, restart: `stop ${RUN}, then start it again` });
+
 /* A project's service, started if it is stopped: the dashboards are started on demand (dashboards.mjs, server.mjs
    --all), so a tool that needs one asks the front door for it by the project's label, and then finds it as ever. One
    found running is asked /alive first, which moves its idle clock on; one that stopped meanwhile is started again. One
@@ -116,7 +123,7 @@ export const ours = async (svc) => (svc.server ? samePath(svc.server, SERVER) : 
    the folder, a running service `fileKey` is already connected to (connectedService) is returned, marked `borrowed`,
    and none is started: the Desktop Bridge dials the services running when it starts, so one started beside a connected
    one went unanswered until the plugin was reopened (2026-12-12). */
-export async function ensureServiceFor(auditDir, { fileKey = null, within = 20000, every = 500, list = running, front = FRONT, root = ROOT, env = process.env,
+export async function ensureServiceFor(auditDir, { fileKey = null, within = 20000, every = 500, list = running, front = FRONT, root = ROOT, env = process.env, platform = process.platform,
   projects = () => createRequire(import.meta.url)('../snapshot/projects.cjs'), borrow = false, connected = (keys) => connectedService(keys, { list }), say = (m) => console.error(m) } = {}) {
   const found = pick(list(), auditDir);
   if (found) { try { await request(found, '/alive', undefined, { timeout: 3000 }); return found; } catch { /* stopping: started again below */ } }
@@ -136,7 +143,7 @@ export async function ensureServiceFor(auditDir, { fileKey = null, within = 2000
       let t = ''; res.setEncoding('utf8'); res.on('data', (c) => { t += c; }); res.on('end', () => { try { ok(JSON.parse(t)); } catch { fail(new Error(`the dashboards front door answered ${res.statusCode}`)); } });
     });
     req.on('timeout', () => req.destroy(new Error('no answer in 60 s')));
-    req.on('error', (e) => fail(e.code === 'ECONNREFUSED' ? new Error(`no dashboard serves ${home.name}, and the dashboards service (the toolkit's login item) is not running to start one: launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.toolkit.plist`) : e));
+    req.on('error', (e) => fail(e.code === 'ECONNREFUSED' ? new Error(`no dashboard serves ${home.name}, and the dashboards service is not running to start one: ${serviceCommands(platform).start}`) : e));
     req.end();
   });
   // asked first which checkout's dashboards it starts: one this checkout would refuse (vouch) is not started for nothing

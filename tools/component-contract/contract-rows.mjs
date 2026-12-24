@@ -251,13 +251,13 @@ if (isMain && process.argv[2] === '--live') {
   const { libraryKey } = await import('../snapshot/mcp.mjs');
   const lib = libraryKey(entries(w.files && w.files.library), file);
   if (lib.error) { console.error(`${label}: ${lib.error}`); process.exit(1); }
-  const { ensureServiceFor, call } = await import('../figma-audit/services.mjs');
+  const { ensureServiceFor, call, serviceCommands } = await import('../figma-audit/services.mjs');
   let svc; try { svc = await ensureServiceFor(w.audit || join(dirname(w.doc), 'audit'), { fileKey: lib.key }); } catch (e) { console.error(`${label}: ${e.message}`); process.exit(1); }
   let r;
   try { r = await call(svc, '/table-rows', { fileKey: lib.key, pages }); }
   catch (e) {
     // a service started before /table-rows existed answers its plain-text 404, which is not JSON
-    const old = e instanceof SyntaxError ? ' The audit service runs an older server.mjs: launchctl kickstart -k gui/$UID/com.toolkit, then run this again.' : '';
+    const old = e instanceof SyntaxError ? ` The audit service runs an older server.mjs: ${serviceCommands().restart}, then run this again.` : '';
     console.error(`${label}: ${e.message}${old}`); process.exit(1);
   }
   // a failed read answers ok:false, with or without its reason

@@ -36,7 +36,7 @@ import { createRequire } from 'node:module';
 import fs, { realpathSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { drawServiceFor, running, call, figmaExec, pick, statusOf, connectedService, ensureServiceFor, ours } from './services.mjs';
+import { drawServiceFor, running, call, figmaExec, pick, statusOf, connectedService, ensureServiceFor, ours, serviceCommands } from './services.mjs';
 import { samePath } from '../shared/real-path.mjs';
 import { NS } from '../component-contract/cloud-draw.mjs';
 import { lentFile } from '../component-contract/lend.mjs';
@@ -344,7 +344,7 @@ export const world = (where, own = false, fix = null, { borrow = true } = {}) =>
   own,
   keys: own ? [] : keysOf((where.paths || {}).components),
   fresh: own ? null : (fileKey) => freshOf(where.paths || {}, lentFile(fileKey)),
-  serviceFix: process.env.TOOLKIT_BRIDGE_PORT ? `nothing serves port ${process.env.TOOLKIT_BRIDGE_PORT}, which TOOLKIT_BRIDGE_PORT names: the run that set it has ended; unset it` : fix || `the dashboards service starts it when it is opened (http://127.0.0.1:9220/); if that page does not answer, start the service: launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.toolkit.plist`,
+  serviceFix: process.env.TOOLKIT_BRIDGE_PORT ? `nothing serves port ${process.env.TOOLKIT_BRIDGE_PORT}, which TOOLKIT_BRIDGE_PORT names: the run that set it has ended; unset it` : fix || `the dashboards service starts it when it is opened (http://127.0.0.1:9220/); if that page does not answer, start the service: ${serviceCommands().start}`,
   service: (fileKey) => serviceOf(where, fileKey, { borrow }), listeners,
   servicePids: (svc) => { try { return running().filter((x) => x.data && samePath(x.data, svc.data)).map((x) => x.pid); } catch { return []; } },
   status: (svc) => call(svc, '/status'), exec: (svc, f, code, t, says) => figmaExec(svc, f, code, t, { does: 'reads', ...says }),
