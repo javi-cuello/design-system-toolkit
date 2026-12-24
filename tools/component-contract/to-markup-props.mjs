@@ -3,12 +3,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import { partsOf, controlOf, boundRoleOf, unsaidSettings, HOUSE, entryOf, disabledKey, busyIn, settingsOfContract, pseudoClasses, combinations, pointerAt, isDrawing, MARKUP_BANNER as BANNER } from './to-code.mjs';
 import { typeOfValue, PARAGRAPH_BREAK } from './rules.mjs';
 import { openForeign, camel, placedOf, partName, swapIn, bareProp, isProp, figmaNames, argId, expand, swapsOf, variantDefaults, everyLayer, booleanRoles, ownLayerId, slotLayerName } from './layers.mjs';
 import { IDENT } from '../shared/prop-attr.mjs';
 import { optionName, takes, isElement, VOID } from '../shared/web-names.mjs';
 import { htmlContent, kindNames } from './html-content.mjs';
+import { ariaRoles, componentBlocks, implicitRole, kindRow } from '../shared/kb-facts.mjs';
+import { controlKinds } from './control-kinds.mjs';
 import { JS, PHP, phpStr, HANDLERS, passable, takenFrom, mergedSwaps, literalRe } from '../shared/code-names.mjs';
 import { slotPartOf, swapOf, slotParts, sampled, keyOfSwap, heldByKey, twiceWhy, unkeyedWhy } from './to-markup-insides.mjs';
 import { snippetBase } from './to-markup-write.mjs';
@@ -16,6 +19,7 @@ import { snippetBase } from './to-markup-write.mjs';
 // layers.mjs openForeign, asked only of a library the markup is given, as no library holds nothing)
 const require = createRequire(import.meta.url);
 const str = JSON.stringify;
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 // (the attributes that say another library's instance drawn open: never on its mark, which says only the glyph passed)
 export const FOREIGN_ATTRS = new Set(['data-component', 'data-key', 'data-with']);
@@ -45,9 +49,89 @@ export const codeName = (c) => { const s = c.folder && require('../snapshot/stor
 // (code-standard rule 18; knowledge/code/react.md, *Icon-only needs a name, by type*)
 // (a group drawn in its ARIA role, an optgroup outside a select, has no native label: its own words, a visible title, name it
 // by aria-labelledby, titlePartOf, the first of its texts and said where it has several; one with none takes its name from its caller as an icon-only control does)
-export const titlePartsOf = (c) => [...partsOf(c).values()].filter((x) => x.e.kind === 'text' && !x.inside && !x.slotted);
-const titlePartOf = (c) => titlePartsOf(c)[0] || null;
-export const iconOnlyOf = (c) => !!controlOf(c) && !titlePartOf(c);
+const titlePartsOf = (c) => [...partsOf(c).values()].filter((x) => x.e.kind === 'text' && !x.inside && !x.slotted);
+export const titlePartOf = (c) => titlePartsOf(c)[0] || null;
+/* What WAI-ARIA says of naming an element: the roles HTML-AAM gives it (aria-query's elementRoles, aria-roles.json; its
+   bound role where it is drawn in one), those WAI-ARIA prohibits a name on left out (its nameFrom,
+   https://www.w3.org/TR/wai-aria-1.2/#namefromprohibited): a <div>, a <p> or a <code> has none. An element HTML-AAM gives
+   no role (a <label>, an <iframe>) has none either. Read once, and only where asked. */
+let ROLES = null, BLOCKS = null;
+const rolesOf = () => (ROLES ||= ariaRoles());
+const nameableRoles = (el) => {
+  const { roles, elements } = rolesOf(), of = boundRoleOf(el) ? [boundRoleOf(el)] : elements.filter(([e]) => e.name === el).flatMap(([, r]) => r);
+  return [...new Set(of)].filter((r) => roles[r] && !roles[r].nameFrom.includes('prohibited')).map((r) => ({ role: r, ...roles[r] }));
+};
+export const takesName = (el) => nameableRoles(el).length > 0;
+/* Whether a reader is told nothing of what an element holds: ARIA's children presentational, of its one role. */
+export const hidesInside = (el) => { const xs = nameableRoles(el); return xs.length > 0 && xs.every((r) => r.childrenPresentational); };
+/* Whether HTML names an element by its alt: one it embeds that takes it, an <img>
+   (https://html.spec.whatwg.org/multipage/images.html#alt). */
+export const namedByAlt = (el) => !!contentOf()[el] && takes(el, 'alt') && kindNames(contentOf()[el].categories).includes('embedded');
+/* Whether an element must have a name and its content gives none (a dialog, a meter, a progress bar), one that holds a
+   value of its own (a select, a textarea: HTML's submittable elements) aside, as what is drawn in it is that value. */
+const namedApart = (el) => !!contentOf()[el] && !VOID.has(el) && !kindNames(contentOf()[el].categories).includes('submittable')
+  && nameableRoles(el).some((r) => r.accessibleNameRequired && !r.nameFrom.includes('contents'));
+/* The part that names such an element, or a group drawn in its role: { id }, with `first`, of how many texts it is the first; or { many }, the ids where several could and
+   the contract states none; or null. Stated: the one placed component its library says is a heading or a <label>, else the
+   only text of its own. Tested by test-markup-kinds-display.mjs. */
+export function namingPartOf(c, library = {}) {
+  const el = controlOf(c), ask = kindAsks(c).parts.root, rule = ask && roleRule(ask.role.value);
+  if (ask && ask.name.by === 'aria-label') return null;
+  // (the text of the prop its Component kinds row says names it, where its role takes no name from its content)
+  if (rule && ask.name.by && !entryOf(c) && !rule.nameFrom.includes('contents') && !rule.nameFrom.includes('prohibited') && (rootRole(c) || (el && ask.role.native))) {
+    const p = Object.entries(c.props || {}).filter(([k, x]) => k === ask.name.by || x.figma === ask.name.by).map(([, x]) => x);
+    if (p.length === 1 && (p[0].sets || []).length === 1) return { id: p[0].sets[0] };
+  }
+  if (!el) return null;
+  if (boundRoleOf(el) === 'group') { const [t, ...rest] = titlePartsOf(c); return t ? { id: t.id, first: rest.length ? rest.length + 1 : 0 } : null; }
+  if (boundRoleOf(el) || !namedApart(el)) return null;
+  const own = [...partsOf(c).values()].filter((x) => !x.inside && !x.slotted);
+  const heads = own.filter((x) => { const m = x.e.kind === 'instance' && placedOf(library, x.e), said = m && controlOf(m); return !!said && (said === 'label' || nameableRoles(said).some((r) => r.role === 'heading')); });
+  const from = heads.length ? heads : own.filter((x) => x.e.kind === 'text');
+  return from.length > 1 ? { many: from.map((x) => x.id) } : from.length ? { id: from[0].id } : null;
+}
+export const iconOnlyOf = (c, library = {}) => (!!controlOf(c) && !titlePartOf(c) && takesName(controlOf(c)) && !namingPartOf(c, library)) || mustBeNamed(c, library);
+/* What the kind its project's Component kinds row states asks of a component's markup (control-kinds.mjs), each part with
+   its page's `focus` and `keys`: the one reading of it, for the names below and the tree (to-markup-build.mjs). Read once
+   for a contract and its settings, the pages only where a row names a kind. Tested by test-markup-kinds-controls.mjs. */
+const ASKED = new WeakMap();
+export function kindAsks(c) {
+  const t = settingsOfContract(c), was = ASKED.get(c);
+  if (was && was.t === t) return was.asks;
+  const row = kindRow(c.component, t.componentKinds), blocks = row && row.kind ? (BLOCKS ||= componentBlocks(ROOT)) : {};
+  const asks = controlKinds(c, t, blocks, row ? rolesOf() : null);
+  for (const p of Object.values(asks.parts)) { const { focus, keys } = blocks[asks.kind].parts.find((x) => x.part === p.part); Object.assign(p, { focus, keys }); }
+  ASKED.set(c, { t, asks });
+  return asks;
+}
+/* Whether HTML's index says an element is interactive content: one a browser gives focus and keys, which no role gives a box
+   (code-standard rule 8). */
+export const interactive = (el) => !!contentOf()[el] && kindNames(contentOf()[el].categories).includes('interactive');
+export const roleRule = (role) => rolesOf().roles[role] || null;
+/* The role a part's kind asks, as the markup can say it on `el` (null: a box): { role }, written; {}, the element's own or
+   none asked; { why }, not written, as the role alone would claim what the element does not do or lacks a state the role
+   requires (`has`: the aria attributes it is given). */
+export function roleFor(ask, el, has = []) {
+  const { value: role } = ask.role, rule = roleRule(role), wants = ask.element.value;
+  if (!role || role === 'generic' || (el && implicitRole(ask.type.value ? `${el}[type=${ask.type.value}]` : el, rolesOf()) === role)) return {};
+  // (a role that owns others, a listbox its options, is their box: its items are what a person works)
+  if (interactive(wants) && !interactive(el) && !(rule && rule.owns.length)) return { why: `a ${role} is a <${wants}>, whose focus and keys no role gives a ${el ? `<${el}>` : 'box'}: name it in audit-settings components.elements, or place a component that is one` };
+  const lacks = rule ? rule.requiredProps.filter((a) => !has.includes(a)) : [];
+  if (lacks.length) return { why: `role ${role} requires ${lacks.join(', ')}, and the row's States give${lacks.length > 1 ? ' them' : ' it'} from no prop: not written` };
+  return { role };
+}
+/* The role the kind writes on a component's own element, or null (a text entry's is its input's). */
+export const asksInput = (c, ask) => !!ask && !!entryOf(c) && ['input', 'textarea'].includes(ask.element.value);
+export const rootRole = (c) => { const ask = kindAsks(c).parts.root; return ask && !asksInput(c, ask) && !boundRoleOf(controlOf(c)) ? roleFor(ask, controlOf(c), ask.states.stated.map((s) => s.attr.split('=')[0])).role || null : null; };
+/* Whether its caller must name it: its row's Name says aria-label, a name set in code, and its role takes one; or the role
+   written must have one (WAI-ARIA) and nothing drawn gives it. */
+const mustBeNamed = (c, library) => {
+  const ask = kindAsks(c).parts.root;
+  if (!ask) return false;
+  const rule = roleRule(rootRole(c));
+  if (ask.name.by === 'aria-label') { const own = rule || (controlOf(c) || asksInput(c, ask) ? roleRule(ask.role.value) : null); return !!own && !own.nameFrom.includes('prohibited'); }
+  return !!rule && rule.accessibleNameRequired && !(rule.nameFrom.includes('contents') && titlePartOf(c)) && !namingPartOf(c, library);
+};
 /* The accessible names a component requires from its caller, in code (figma-standard rule 40; Figma states none: delegated
    by the person, agreed between the round-trip session and a project's session, 2026-12-17): an icon-only control's own, `label`,
    its aria-label; and, for each control (or holder of one) it places itself, one named camelCase(part id) + the placed
@@ -57,7 +141,7 @@ export const iconOnlyOf = (c) => !!controlOf(c) && !titlePartOf(c);
 const partArg = (id) => { const m = /^(.*?)(_\d+)?$/.exec(String(id)); return camel(m[1]) + (m[2] || ''); };
 export function callerNamesOf(c, library = {}, seen = new Set()) {
   if (seen.has(placedFolder(c) || c.component)) return [];
-  const words = codeWords(c), out = iconOnlyOf(c) && !words.has('label') ? [{ name: 'label', part: null, passes: null }] : [];
+  const words = codeWords(c), out = iconOnlyOf(c, library) && !words.has('label') ? [{ name: 'label', part: null, passes: null }] : [];
   // (a name code gave a prop of its own is that prop's, never asked for a second time: unsaidOf's one-name)
   if (!library || !Object.keys(library).length) return out;
   const all = everyLayer(c);
@@ -70,6 +154,21 @@ export function callerNamesOf(c, library = {}, seen = new Set()) {
   }
   return out;
 }
+/* The destination of each link a component places, which only its caller knows, in React: `<part>Href`, passed down as that
+   link's href, through a holder as a name is; the page's own to give in the other two (a web component's `parts`, a
+   snippet's gap). `taken`: the names its props and names have, which one of these steps off. Tested by test-markup-kinds-display.mjs. */
+export function callerLinksOf(c, library = {}, taken = new Set(), seen = new Set()) {
+  if (seen.has(placedFolder(c)) || !Object.keys(library).length) return [];
+  const all = everyLayer(c), out = [], deeper = new Set([...seen, placedFolder(c)]);
+  for (const [id, e] of Object.entries(all)) {
+    const m = e && e.kind === 'instance' && !insidePlaced(all, id, library) ? placedOf(library, e) : null;
+    if (!m || isSelf(m, c)) continue;
+    const within = opened(m, library), theirs = [...(controlOf(within) === 'a' ? ['href'] : []), ...callerLinksOf(within, library, namesTaken(within, library), deeper).map((x) => x.name)];
+    for (const passes of theirs) { const plain = partArg(id) + cap(passes), name = taken.has(plain) ? optionName(plain, taken) : plain; out.push({ name, part: id, passes, link: true }); }
+  }
+  return out;
+}
+export const namesTaken = (c, library) => new Set([...argsOf(c, library, JS, settingsOfContract(c)).props, ...callerNamesOf(c, library)].map((x) => x.name));
 /* What eval lists as required from the caller beside a reading's `unsaid` (to-markup callerNamesOf): each name, at the part
    it passes to (`root`, its own). Tested by test-to-markup.mjs. */
 export const requiredIn = (c, { library = {} } = {}) => callerNamesOf(opened(c, library), library).map((x) => ({ at: x.part || 'root', name: x.name }));
@@ -353,7 +452,7 @@ export function unsaidOf(c, library = {}, lang = JS, settings = HOUSE) {
     const on = p.type === 'instance' ? driven.filter(([id]) => (p.swaps || []).includes(id)) : [];
     if (on.length && on.every(([, by]) => by.size && !by.has(key))) out.push({ at: `props.${key}`, kind: 'ambiguous', why: `${p.figma || key}: linked to ${on.map(([id]) => partName(id)).join(' and ')}, which another swap drives at every combination: its argument draws nothing, and what it swaps is frontend-build's to say` });
   }
-  if (iconOnlyOf(c) && codeWords(c).has('label')) out.push({ at: 'root', kind: 'one-name', why: 'its accessible name: label is a prop of its own in code, so its caller is not asked for a second one: whether that prop is the name, frontend-build\'s to say' });
+  if (iconOnlyOf(c, library) && codeWords(c).has('label')) out.push({ at: 'root', kind: 'one-name', why: 'its accessible name: label is a prop of its own in code, so its caller is not asked for a second one: whether that prop is the name, frontend-build\'s to say' });
   // (an element the settings name that HTML does not have: its props are named as any element's)
   for (const el of elementsOf(c)) if (!isElement(el) && !el.includes('-')) out.push({ at: 'root', kind: 'no-element', why: `its element: audit-settings components.elements says <${el}>, which HTML does not have: correct it there` });
   const all = everyLayer(c);
@@ -425,7 +524,8 @@ export function unsaidOf(c, library = {}, lang = JS, settings = HOUSE) {
    name it. */
 let CONTENT = null;
 const contentOf = () => CONTENT || (CONTENT = htmlContent().elements);
-const mayHold = (up, el) => { const kids = kindNames(contentOf()[up].children); return kids.includes(el) || kindNames(contentOf()[el].categories).some((k) => kids.includes(k)); };
+// (`el` null: a custom element, in every flow and phrasing place, https://html.spec.whatwg.org/multipage/custom-elements.html#custom-elements-core-concepts)
+export const mayHold = (up, el) => { const kids = kindNames(contentOf()[up].children); return kids.includes(el) || (el ? kindNames(contentOf()[el].categories) : ['flow', 'phrasing', 'transparent']).some((k) => kids.includes(k)); };
 const namedBy = (el) => Object.keys(contentOf()).filter((up) => kindNames(contentOf()[up].children).includes(el)).sort();
 /* Where the element the settings state for a component stands or holds what HTML does not allow (report ab361a84; HTML
    Standard, 4.10.7 select, 4.10.10 option, 4.9.8 tr, 4.9.9 td, their content models and contexts): said, as the file still

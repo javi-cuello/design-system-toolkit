@@ -13,7 +13,8 @@
  *                          `<!-- id: <page>.<section>.<n> -->`
  *   validate(root)       → [error, …]; empty when every block and id is sound
  *   componentKinds(md)   → { <set name>: { kind, part, name, states } } from a context document's
- *                          `Component kinds` tables (Set · Kind, optional Part · Name · States)
+ *                          `Component kinds` tables (Set · Kind, optional Part · Name · States · Layers, the last
+ *                          `<layer> → <part>` entries, given as `layers` on a row that states them)
  *   kindRow(name, kinds) → a set's row in them, by its name or its name's slug, or null
  *   slugOf(name), kindOf(name, blocks, kinds) → the kind a component is: its Component kinds row's,
  *                          where it has one (the project outranks a name), else the page its name names
@@ -180,6 +181,18 @@ export function statesOf(cell) {
     return { prop: m[1].trim(), value: m[2] ? m[2].trim() : null, attr: m[3] };
   });
 }
+/* `layer → part` entries, `;`-separated, as a Component kinds Layers cell writes them (backticks gone): which part of the
+   kind each layer is, so no part is ever matched by a layer's name. */
+export function layersOf(cell) {
+  const out = String(cell || '').split(';').map((e) => e.trim()).filter(Boolean).map((e) => {
+    const m = e.match(/^(.+?)\s*(?:→|->)\s*(\S+)$/);
+    if (!m) throw new Error('Component kinds: a Layers entry is `layer → part`, not `' + e + '`');
+    return { layer: m[1], part: m[2] };
+  });
+  const twice = out.find((x, i) => out.findIndex((y) => y.layer === x.layer) < i);
+  if (twice) throw new Error('Component kinds: a Layers cell gives `' + twice.layer + '` two parts');
+  return out;
+}
 /* Every `Component kinds` table of a context document (one per library section, or one for the project), merged. */
 export function componentKinds(markdown) {
   const lines = String(markdown || '').replace(/\r\n?/g, '\n').split('\n');
@@ -197,7 +210,8 @@ export function componentKinds(markdown) {
       const get = (n) => (head.indexOf(n) > -1 ? c[head.indexOf(n)] || '' : '');
       if (!get('set') || /^\{.*\}$/.test(get('set'))) continue;
       // a dash says the set is no interactive kind, as `none` does (slugOf would read it as no Kind at all)
-      out[get('set')] = { kind: /^[-–—]$/.test(get('kind')) ? 'none' : get('kind') ? slugOf(get('kind')) : null, part: get('part') || null, name: get('name') || null, states: statesOf(get('states')) };
+      const layers = layersOf(get('layers'));
+      out[get('set')] = { kind: /^[-–—]$/.test(get('kind')) ? 'none' : get('kind') ? slugOf(get('kind')) : null, part: get('part') || null, name: get('name') || null, states: statesOf(get('states')), ...(layers.length && { layers }) };
     }
   });
   return out;
@@ -382,10 +396,10 @@ if (self) (async () => {
     const aq = createRequire(path.join(path.resolve(dir), 'package.json'));
     const { roles, elementRoles } = aq('./lib/index.js'), version = aq('./package.json').version;
     const flat = (x) => [...new Set((x || []).flat(Infinity))].sort();
-    const out = Object.fromEntries(roles.keys().sort().map((k) => { const r = roles.get(k); return [k, { requiredProps: Object.keys(r.requiredProps || {}).sort(), props: Object.keys(r.props || {}).sort(), context: flat(r.requiredContextRole), owns: flat(r.requiredOwnedElements), childrenPresentational: r.childrenPresentational === true }]; }));
+    const out = Object.fromEntries(roles.keys().sort().map((k) => { const r = roles.get(k); return [k, { requiredProps: Object.keys(r.requiredProps || {}).sort(), props: Object.keys(r.props || {}).sort(), context: flat(r.requiredContextRole), owns: flat(r.requiredOwnedElements), childrenPresentational: r.childrenPresentational === true, nameFrom: [...r.nameFrom], accessibleNameRequired: r.accessibleNameRequired }]; }));
     // (and its elementRoles, HTML-AAM's implicit roles: [{ name, attributes }, roles], read by implicitRole)
     const elements = [...elementRoles.entries()].map(([k, v]) => [{ name: k.name, attributes: (k.attributes || []).map((a) => ({ name: a.name, ...(a.value !== undefined && { value: a.value }), ...(a.constraints && { constraints: a.constraints }) })) }, [...v].sort()]);
-    fs.writeFileSync(ROLES_FILE, JSON.stringify({ source: `aria-query's lib roles (its version: vendor/package.json, and the version field here, held to it by test-kb-facts): requiredProps, props, requiredContextRole, requiredOwnedElements (flattened), childrenPresentational; and its elementRoles, the implicit role of each element`, version, roles: out, elements }, null, 1) + '\n');
+    fs.writeFileSync(ROLES_FILE, JSON.stringify({ source: `aria-query's lib roles (its version: vendor/package.json, and the version field here, held to it by test-kb-facts): requiredProps, props, requiredContextRole, requiredOwnedElements (flattened), childrenPresentational, nameFrom, accessibleNameRequired; and its elementRoles, the implicit role of each element`, version, roles: out, elements }, null, 1) + '\n');
     console.log(`aria-roles.json: ${Object.keys(out).length} roles from aria-query ${version}`);
     process.exit(0);
   }

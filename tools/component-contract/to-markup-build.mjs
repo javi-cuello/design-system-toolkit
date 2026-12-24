@@ -2,11 +2,11 @@
    Reached through to-markup.mjs only. */
 import { HOUSE, disabledValues, settingsOfContract, namer, partsOf, pointerWordsOf, pointerWithOf, heldOf, entryOf, boundRoleOf, controlOf, childrenOf, partSeg, copyOf, selectorOf, pseudoClasses, pointerModesOf, turnedParts, scrollBoxes, vectorSvgOf, paragraphed, runCuts, runsUncarried, isDrawing, ownPointerOf, placedPseudo, pointerAt, checkedKey, entryProps, disabledKey } from './to-code.mjs';
 import { roundPaths } from './rules.mjs';
-import { stacked, holdsAt, meets, placedOf, partName, variantDefaults, expand, foreignOpened, swapIn, isProp, figmaNames } from './layers.mjs';
+import { stacked, holdsAt, meets, placedOf, partName, variantDefaults, expand, foreignOpened, swapIn, isProp, figmaNames, figmaWord } from './layers.mjs';
 import { IDENT } from '../shared/prop-attr.mjs';
 import { takes, clashSaid, VOID } from '../shared/web-names.mjs';
 import { importNames } from '../shared/code-names.mjs';
-import { JS, opened, propsOf, argsOf, callerNamesOf, phrasing, unsaidOf, pointerWords, MODES, wholeIn, isSelf, emptyShape, at, ownIconDrawn, swapKeysOf, FOREIGN_ATTRS, ICONS, atProps, asPlaced, placedFolder, unexposed, lackOf, codeValueOf, overrideHost, titlePartsOf, iconOnlyOf } from './to-markup-props.mjs';
+import { JS, opened, propsOf, argsOf, callerNamesOf, phrasing, unsaidOf, pointerWords, MODES, wholeIn, isSelf, emptyShape, at, ownIconDrawn, swapKeysOf, FOREIGN_ATTRS, ICONS, atProps, asPlaced, placedFolder, unexposed, lackOf, codeValueOf, overrideHost, iconOnlyOf, namingPartOf, callerLinksOf, namesTaken, mayHold, namedByAlt, hidesInside, kindAsks, roleFor, rootRole, roleRule, interactive, asksInput } from './to-markup-props.mjs';
 import { inOrder, detachedHost, insideOf, markOf, testAt, conditionOf, kindIn, redrawnAsShape, keyOfSwap, heldByKey, twiceWhy, unkeyedWhy, keysStated } from './to-markup-insides.mjs';
 import { atCopyOf, exportOf } from './to-markup-write.mjs';
 import { TRUE, FALSE, EVERYWHERE, raw, not, all, any, knowing, simplified, whenCode, choice } from './to-markup-when.mjs';
@@ -23,7 +23,9 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   // (the accessible names its caller gives, callerNamesOf: arguments of their own, required, with no default and no Figma
   // prop; the snippet, which no type makes its caller give them, says them)
   const names = callerNamesOf(c, library);
-  for (const x of names) props.push({ key: x.name, p: {}, name: x.name, type: 'string', default: undefined, caller: x });
+  // (and, in React, the destination of each link it places, callerLinksOf)
+  const links = jsx ? callerLinksOf(c, library, namesTaken(c, library)) : [];
+  for (const x of [...names, ...links]) props.push({ key: x.name, p: {}, name: x.name, type: 'string', default: undefined, caller: x });
   const parts = partsOf(c, settings), spoken = pointerWordsOf(c, settings), copied = pointerWithOf(c, settings, heldOf(library || {}));
   const entry = entryOf(c);
   // (an element HTML allows only in a parent the markup never gives it, an option: a div in its ARIA role, boundRoleOf)
@@ -34,6 +36,9 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   // (a refusal the drawing meets, said and counted as unsaidOf's are: one list, the file's and eval's)
   const refuse = (at, kind, why) => { if (!gaps.includes(why)) { gaps.push(why); unsaid.push({ at, kind, why }); } };
   const used = new Set(); // the placed components the markup draws, each imported once
+  // (what the kind its project states asks of it and of each layer the row ties to a part: control-kinds.mjs)
+  const asks = kindAsks(c), told = (why) => { if (!gaps.includes(why)) gaps.push(why); };
+  for (const g of asks.unstated.gaps) told(`its kind: ${g.at === 'root' || g.at === 'layers' ? '' : `${partName(g.at)}: `}${g.why}`);
   const kids = childrenOf(parts);
   for (const [up, list] of kids) kids.set(up, inOrder(c, list));
   const seg = (id) => partSeg(c, copyOf(c, id) || id);
@@ -364,7 +369,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   // laid out by, in every combination: where it is not turned so, the sheet makes the wrapper no box (display: contents)
   const turned = turnedParts(c);
   const node = (part, fill = false) => {
-    const got = drawnNode(part, fill);
+    const got = asks.parts[part.id] ? asPart(part.id, drawnNode(part, fill)) : drawnNode(part, fill);
     if (!got || fill || !turned.has(part.id)) return got;
     // (a pointer state's copy's wrapper marked with its state too, the sheet showing and hiding it there: to-code's chain)
     const mark = (x) => (x.hook || x.attrs || []).filter(([k]) => k === 'data-pointer');
@@ -374,6 +379,65 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   // what a frame holds: where its parts scroll beside one fixed in it (to-code scrollBoxes), those that scroll in one box,
   // at the first one's place, in every combination (where the frame does not scroll, the sheet makes it no box)
   const boxes = scrollBoxes(c);
+  /* The attributes a kind's part asks on `el` (null: a box), beside those it has: its type, role and states, each only as
+     a source states it, and what the element alone does not do said (roleFor). */
+  const tabKey = jsx ? 'tabIndex' : 'tabindex', nothing = jsx ? 'undefined' : 'null';
+  const askedOf = (id, ask, el, has = []) => {
+    const at = id === 'root' ? 'its kind' : `its kind: ${partName(id)}`, out = [], rule = roleRule(ask.role.value);
+    if (ask.type.value && el === ask.element.value && !has.includes('type')) out.push(['type', { lit: ask.type.value }]);
+    const states = statesOn(ask, rule, at).filter(([k]) => !has.includes(k));
+    const { role, why } = roleFor(ask, el, [...has, ...states.map(([k]) => k)]);
+    if (why) told(`${at}: ${why}`);
+    if (role && !has.includes('role')) out.push(['role', { lit: role }]);
+    // (a state is its role's to have: none on a box whose role is not written)
+    if (!why) out.push(...states);
+    // focus: a part that is a tab stop of its own, or one its holder's script moves to, on an element a browser gives none
+    if (!why && ask.focus.length && !interactive(el) && !has.includes(tabKey) && ask.focus[0] !== 'active-descendant' && !(id === 'root' && ask.focus[0] === 'roving' && holdsRoving(ask))) { const v = ask.focus[0] === 'self' ? 0 : -1; out.push([tabKey, { lit: jsx ? v : String(v) }]); }
+    if (!why && (ask.focus.some((f) => f !== 'self') || (ask.keys.length && !interactive(el)))) told(`${at}: ${ask.keys.length ? `its keys (${ask.keys.join(', ')})` : 'where its focus goes'}: the page's script gives them, knowledge/ui/components/${asks.kind}.md`);
+    return out;
+  };
+  // (a composite, whose items carry the roving tab stop: WAI-ARIA gives its role aria-activedescendant or an orientation)
+  const holdsRoving = (ask) => { const r = roleRule(ask.role.value); return !!r && r.props.includes('aria-activedescendant') && !r.context.length; };
+  /* The row's States as attributes: `Prop=Value -> aria-x`, "true" where the prop is that value and "false" elsewhere;
+     `aria-x=token`, the token there and no attribute elsewhere. */
+  const statesOn = (ask, rule, at) => {
+    const by = new Map();
+    for (const { prop, value, attr } of ask.states.stated) {
+      const [name, token = 'true'] = attr.split('='), say = `${prop}${value === null ? '' : `=${value}`} → ${attr}`;
+      if (!name.startsWith('aria-')) { told(`${at}: its States say ${say}, the element's own state and no attribute: frontend-build's to give`); continue; }
+      if (rule && ![...rule.requiredProps, ...rule.props].includes(name)) { told(`${at}: its States say ${say}, which a ${ask.role.value} does not take (aria-query): not written`); continue; }
+      const xs = props.filter((y) => !y.caller && (y.key === prop || y.p.figma === prop)), x = xs.length === 1 ? xs[0] : null;
+      const lit = !x ? null : x.type === 'boolean' ? (value === null ? true : /^(true|false)$/i.test(value) ? /^true$/i.test(value) : null) : x.type === 'enum' && value !== null ? (x.p.values || []).find((v, i) => ((x.p.figmaValues || [])[i] ?? figmaWord(v)) === value) : null;
+      if (lit === null || lit === undefined || (x.type === 'enum' && !x.values.includes(lit))) { told(`${at}: its States say ${say}, and no one prop in code has that value${(c.props[prop] || {}).role === 'interaction' ? ' (a pointer state is the browser\'s)' : ''}: not written`); continue; }
+      const cond = x.type === 'boolean' ? (lit ? ref(x.name) : `!${ref(x.name)}`) : `${ref(x.name)} === ${lang.str(lit)}`;
+      by.set(name, [...(by.get(name) || []), [cond, token]]);
+    }
+    return [...by].map(([name, xs]) => {
+      const off = xs.some(([, v]) => v === 'true') ? lang.str('false') : null;
+      const code = xs.reduceRight((rest, [cond, v]) => `${cond} ? ${lang.str(v)} : ${/\?/.test(rest) && lang.php ? `(${rest})` : rest}`, off || (lang.php ? 'null' : nothing));
+      return [name, lang.php && !off ? { code, when: xs.map(([cond]) => cond).join(' || ') } : { code }];
+    });
+  };
+  /* A tied layer as its kind's part: the attributes on the element drawn; on a placed component, only what its own kind
+     does not say, passed down to its element. */
+  const asPart = (id, got) => {
+    const ask = asks.parts[id], on = (x) => {
+      if (!x || x.comment || (!x.tag && !x.placed && !x.node)) return x;
+      if (x.node && 'when' in x) return { ...x, node: on(x.node) };
+      if (x.placed) {
+        const mine = opened(x.placed, library), theirs = kindAsks(mine).parts.root, el = controlOf(mine), given = x.attrs.map(([k]) => k);
+        // (one HTML allows in its parent alone says its role and focus itself: boundRoleOf)
+        if (boundRoleOf(el)) return x;
+        // (a step button, a native control its page gives no focus of its own: out of the tab order)
+        const still = interactive(el) && !ask.focus.length && !given.includes(tabKey) ? [[tabKey, { lit: jsx ? -1 : '-1' }]] : [];
+        if (theirs) { if (theirs.role.value !== ask.role.value) told(`its kind: ${partName(id)} is a ${ask.part}, a ${ask.role.value || 'part of no role'}, and ${x.placed.component}'s own row says ${theirs.role.value || 'no role'}: that row's is written`); return { ...x, attrs: [...x.attrs, ...still] }; }
+        return { ...x, attrs: [...x.attrs, ...askedOf(id, ask, el, given).filter(([k]) => k !== 'type'), ...still] };
+      }
+      if (x.entry || x.attrs.some(([k]) => k === 'aria-hidden')) return x;
+      return { ...x, attrs: [...x.attrs, ...askedOf(id, ask, null, x.attrs.map(([k]) => k))] };
+    };
+    return Array.isArray(got) ? got.map(on) : on(got);
+  };
   const heldNodes = (id, fill = false) => {
     const list = kids.get(id) || [], fixed = boxes.get(id), draw = (ks) => ks.flatMap((k) => node(k, fill)).filter(Boolean);
     if (!fixed) return draw(list);
@@ -694,6 +758,8 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
       // (only where the one placed here requires it: a variant that swaps in another component, a worded link, is passed none)
       const takes = new Set(names.some((y) => y.part === id) ? callerNamesOf(opened(placed, library), library).map((y) => y.name) : []);
       for (const x of names.filter((y) => y.part === id && takes.has(y.passes))) given.push([x.passes, { code: ref(x.name) }]);
+      const at0 = opened(placed, library), hrefs = new Set(links.some((y) => y.part === id) ? [...(controlOf(at0) === 'a' ? ['href'] : []), ...callerLinksOf(at0, library, namesTaken(at0, library)).map((y) => y.name)] : []);
+      for (const x of links.filter((y) => y.part === id && hrefs.has(y.passes))) given.push([x.passes, { code: ref(x.name) }]);
       // (content given for a prop, over whatever it was given before)
       const giveContent = (name, items) => {
         for (let i = given.length - 1; i >= 0; i--) if (given[i][0] === name) given.splice(i, 1);
@@ -761,6 +827,8 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   };
   const figmaWordOf = (k) => (c.props[k] || {}).figma || k;
   // a text entry: one input, its own value the Value text and its ::placeholder the Placeholder (to-code's entryOf)
+  // (the part its input is: the component's own where that is an input, else the one the row ties to the entry's layers)
+  const entryAsk = entry && [asksInput(c, asks.parts.root) && asks.parts.root, ...[entry.value, entry.placeholder, entry.input, entry.box].map((id) => asks.parts[id])].find((x) => x && ['input', 'textarea'].includes(x.element.value));
   const input = () => {
     const ph = props.find((x) => x.input === 'placeholder');
     // a snippet has no rest to carry the field's value to its input: it is the snippet's own, left out while empty
@@ -768,7 +836,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
     // (a textarea's value is its text, a module's taken from the rest it is passed in; React's takes it as a prop: it has
     // no value attribute, https://html.spec.whatwg.org/multipage/form-elements.html#the-textarea-element)
     const tag = entry.element || 'input', inside = tag === 'textarea', words = !inside || jsx ? null : value ? ref(value.name) : lang.php ? null : 'rest.value';
-    return { tag, control: true, entry: true, attrs: [...hook('input'), ...(ph ? [['placeholder', { code: ref(ph.name) }]] : []), ...(value && !inside ? [['value', { code: ref(value.name), filled: true }]] : []), ...(words === 'rest.value' ? [['value', { code: 'null' }]] : []), ...(offCode ? [['disabled', { code: offCode, bool: true }]] : [])], children: words ? [{ code: words }] : [] };
+    return { tag, control: true, entry: true, attrs: [...hook('input'), ...(ph ? [['placeholder', { code: ref(ph.name) }]] : []), ...(value && !inside ? [['value', { code: ref(value.name), filled: true }]] : []), ...(words === 'rest.value' ? [['value', { code: 'null' }]] : []), ...(offCode ? [['disabled', { code: offCode, bool: true }]] : []), ...(nameArg && !control && !boxRole ? [callerName()] : []), ...(entryAsk ? askedOf(entryAsk === asks.parts.root ? 'root' : entry.value, entryAsk, tag) : [])], children: words ? [{ code: words }] : [] };
   };
   // the root's hooks: each prop value an attribute (a boolean "true" or "false", as the sheet reads both defaults),
   // Disabled the control's own, a busy state the control's aria-disabled
@@ -800,7 +868,8 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   if (jsx) takenArg('className', 'its class is its own alone');
   if (jsx && entry) takenArg('style', 'none is written');
   if (!lang.php && busyCode) takenArg('onClick', 'the click it refuses while busy is that prop\'s to refuse');
-  if (control === 'input') gaps.push('its input type: the settings name an <input>, not which kind (a checkbox, a radio button, text), so none is written and the browser takes it for text');
+  const rootAsk = !entry || entryAsk !== asks.parts.root ? asks.parts.root : null;
+  if (control === 'input' && !(rootAsk && rootAsk.type.value)) gaps.push('its input type: the settings name an <input>, not which kind (a checkbox, a radio button, text), so none is written and the browser takes it for text');
   // busy, a submit button is a plain one, so the form it is in is not sent either
   if (typed) own.push(['type', !ours('type') ? { lit: 'button' } : { code: busyCode ? (lang.php ? `(${busyCode}) ? 'button' : $type` : `${busyCode} ? "button" : type`) : ref('type') }]);
   const dis = props.find((x) => x.native);
@@ -814,20 +883,34 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   if (offCode && control && !role) own.push(['disabled', { code: offCode, bool: true }]);
   // (an element HTML gives no disabled: the state is the attribute its sheet keys on, propsOf, and what else it takes no
   // source states, so it is said)
-  const offProp = props.find((x) => x.attr && x.key === disabledKey(c, settings)), offs = [...(offProp ? [{ name: offProp.name, code: ref(offProp.name) }] : []), ...ruledOff];
-  const off = offs.length ? { name: offs.map((x) => x.name).join(', ') } : null, undisabled = control && !takes(controlOf(c), 'disabled') && off;
+  const offProp = props.find((x) => x.attr && x.key === disabledKey(c, settings)), offs = [...(offProp ? [{ name: offProp.name, code: ref(offProp.name) }] : []), ...ruledOff], offSaid = offs.map((x) => x.code).join(' || ');
+  const undisabled = control && !takes(controlOf(c), 'disabled') && offs[0];
   // (a link takes aria-disabled, WAI-ARIA 1.2 https://www.w3.org/TR/wai-aria-1.2/#aria-disabled: its state is stated there,
   // beside a busy one; an element of no such role is not given one, so it is said)
   const offLink = undisabled && control === 'a' && !role;
-  if (offLink) own.push(ariaDisabled([...offs.map((x) => x.code), busyCode && `(${busyCode})`].filter(Boolean).join(' || ')));
-  const mute = !control && !role && !dis && !disables && off;
-  if (mute) gaps.push(`${mute.name}: no element or role is stated for it, so only the look is drawn and nothing announces it: aria-disabled is a widget role's to take`);
-  if (offLink) gaps.push(`${undisabled.name}: aria-disabled says it, but HTML gives an <a> no disabled attribute: a disabled link drops its href and takes role="link" (code-standard rule 62), its href the caller's`);
+  if (offLink) own.push(ariaDisabled([offSaid, busyCode && `(${busyCode})`].filter(Boolean).join(' || ')));
+  // (and, disabled, no destination: an <a> with no href is no link to follow, so it says role="link" itself (HTML,
+  // https://html.spec.whatwg.org/multipage/links.html#links-created-by-a-and-area-elements; code-standard rule 62); a
+  // snippet takes both out of what it is given, toSnippet)
+  if (offLink) {
+    const off = offSaid, other = (name) => (ours(name) ? `rest.${name}` : jsx ? 'undefined' : 'null');
+    if (lang.php) own.push(['role', { code: off, bool: 'link' }]);
+    else own.push(...(ours('href') ? [['href', { code: `(${off}) ? ${jsx ? 'undefined' : 'null'} : rest.href` }]] : []), ['role', { code: `(${off}) ? "link" : ${other('role')}` }]);
+  }
+  const mute = !control && !role && !dis && !disables && offs[0];
+  // (what its kind asks of its own element: on the control where it has one, else on the box, its hooks)
+  if (rootAsk) (control ? own : hooks).push(...askedOf('root', rootAsk, control, own.map(([k]) => k)));
+  const boxRole = !control && rootRole(c), rolled = boxRole && roleRule(boxRole);
+  if (mute && rolled && [...rolled.props, ...rolled.requiredProps].includes('aria-disabled')) { if (!hooks.some(([k]) => k === 'aria-disabled')) hooks.push(ariaDisabled(offSaid)); }
+  else if (mute) gaps.push(`${mute.name}: no element or role is stated for it, so only the look is drawn and nothing announces it: aria-disabled is a widget role's to take`);
+  if (offLink) gaps.push(`${undisabled.name}: aria-disabled says it, but HTML gives an <a> no disabled attribute, so while it is one it drops its href and takes role="link" (code-standard rule 62); a click handler its caller adds still runs, frontend-build's to refuse`);
   else if (undisabled) gaps.push(`${undisabled.name}: HTML gives ${/^[aeiou]/.test(control) ? 'an' : 'a'} <${control}> no disabled attribute, so only the look is drawn and nothing announces it: frontend-build's to say what it is there`);
   // (its accessible name, its caller's (figma-standard rule 40): the control's aria-label, a caller's own aria-label where
   // none is given (the snippet takes it from $attrs, toSnippet), left out where neither is)
-  const nameArg = props.find((x) => x.caller && !x.caller.part);
-  if (nameArg && control) own.push(["aria-label", lang.php ? { code: ref(nameArg.name), when: `${ref(nameArg.name)} != null` } : { code: `${ref(nameArg.name)} ?? rest["aria-label"]` }]);
+  // (a picture's is its alt, namedByAlt)
+  const nameArg = props.find((x) => x.caller && !x.caller.part), nameBy = namedByAlt(control) ? 'alt' : 'aria-label';
+  const callerName = () => [nameBy, lang.php ? { code: ref(nameArg.name), when: `${ref(nameArg.name)} != null` } : { code: `${ref(nameArg.name)} ?? rest["${nameBy}"]` }];
+  if (nameArg && (control || boxRole)) (control ? own : hooks).push(callerName());
   if (busyCode && control) {
     if (!role && !offLink) own.push(ariaDisabled(busyCode));
     gaps.push(`${busy.name}: say it in the page's status region as it starts and ends (knowledge/code/react.md, *The native element first*)`);
@@ -870,8 +953,9 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
       if (!u || empty || ancestors(part.id).some((up) => /^(exposed-)?part$/.test(String(unexposed(c, up, placed))))) continue;
       gaps.push(/^exposed/.test(u) ? `${partName(part.id)}: inside ${partName(overrideHost(c, part.id))}, which exposes it in Figma: forward its props` : `${partName(part.id)}: drawn here inside ${partName(overrideHost(c, part.id))}, which has no prop for it — an override frontend-build adds, or a prop to give that component`);
     } }
-  if (!control && !entry) gaps.push(`its element and role: a ${n.element ? 'custom element' : inline ? 'span' : 'div'} until frontend-build says what it is (code-standard rule 8)`);
-  if (entry) gaps.push(`its text entry: ${entry.element ? `audit-settings components.elements says a <${entry.element}>` : 'an <input>, as audit-settings components.elements does not say whether it is an input or a textarea'}; ${entry.element === 'textarea' ? 'its label is' : 'its type (text, search, email) and its label are'} stated by no source, so not written: frontend-build's to give`);
+  if (boxRole) gaps.push(`its element: a ${n.element ? 'custom element' : inline ? 'span' : 'div'} in the role ${boxRole}${rootAsk.element.value && !interactive(rootAsk.element.value) ? `; audit-settings components.elements naming ${rootAsk.element.value} has it written as one` : ''}`);
+  else if (!control && !entry) gaps.push(`its element and role: a ${n.element ? 'custom element' : inline ? 'span' : 'div'} until frontend-build says what it is (code-standard rule 8)`);
+  if (entry) gaps.push(`its text entry: ${entryAsk && entryAsk.type.value ? `a <${entry.element || 'input'}> of the type ${entryAsk.type.value}, as its kind's page says; ${nameArg ? 'its name is its caller\'s' : 'its label is stated by no source, so not written: frontend-build\'s to give'}` : `${entry.element ? `audit-settings components.elements says a <${entry.element}>` : 'an <input>, as audit-settings components.elements does not say whether it is an input or a textarea'}; ${entry.element === 'textarea' ? 'its label is' : 'its type (text, search, email) and its label are'} stated by no source, so not written: frontend-build's to give`}`);
   // (the settings name its texts, and the design does not draw them as the two an entry is read from: entryOf)
   const texts = entry ? {} : entryProps(c);
   // (and what becomes of the texts there: an <input> shows nothing inside it, a <textarea> words alone)
@@ -886,9 +970,28 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   if (lang.php) for (const x of names) gaps.push(`${x.name}: ${x.part ? `${partName(x.part)}'s accessible name, passed down as its ${x.passes}` : 'its accessible name, its caller\'s to give'} (figma-standard rule 40); nothing here requires it`);
   // (a group named by its visible title: aria-labelledby that part, by an id each drawing makes its own (`titleId`: dom.js
   // uid, React's useId, PHP's random_bytes), so two on a page never share one; code-standard rule 9)
-  const titles = role === 'group' ? titlePartsOf(c) : [], title = titles[0], titleHook = title && hook(title.id)[0];
-  const titleNode = titleHook && (function find(list) { for (const x of list || []) { const y = x.node || x; if ((y.attrs || []).some(([k, v]) => k === titleHook[0] && v && v.lit === titleHook[1].lit)) return y; const z = find(y.children); if (z) return z; } return null; })(children);
+  // (and a dialog, a meter or a progress bar by the one part its contract states as its title, namingPartOf; drawn only at
+  // some values, `when`, the name is its there alone)
+  const title = namingPartOf(c, library), titleHook = title && title.id && hook(title.id)[0], isTitle = (y) => [...(y.attrs || []), ...(y.hook || [])].some(([k, v]) => k === titleHook[0] && v && v.lit === titleHook[1].lit);
+  const found = titleHook && (function find(list, when) { for (const x of list || []) { const y = x.node || x, on = x.when ? [...when, x.when] : when; if (isTitle(y)) return { y, on }; const z = !y.placed && find(y.children, on); if (z) return z; } return null; })(children, []);
+  const titleNode = found && found.y;
+  if (title && title.many) gaps.push(`its accessible name: a <${control}> needs one and ${title.many.map(partName).join(', ')} could each be it, the contract stating none as its title: aria-label or aria-labelledby, its caller's to give`);
+  if (titleNode && title.first) gaps.push(`its accessible name: taken from ${partName(title.id)}, the first of its ${title.first} texts; which one is its title the design does not say`);
   const titleId = lang.php ? '$titleId' : 'titleId';
-  if (titleNode) { titleNode.attrs.push(['id', { code: titleId }]); own.push(['aria-labelledby', { code: titleId }]); if (titles.length > 1) gaps.push(`its accessible name: taken from ${partName(title.id)}, the first of its ${titles.length} texts; which one is its title the design does not say`); }
-  return { n, props, gaps, unsaid, hooks, own, children, control, typed: typed && ours('type'), ours, entry, busy: busyCode, inline, placed: [...used].sort(), nameIn, titled: !!titleNode, iconOnly: iconOnlyOf(c) && !nameArg, modeNames: new Set(modes.map(([k]) => k)) };
+  const on = found ? found.on.map((w) => `(${w})`).join(' && ') : '', none = jsx ? 'undefined' : 'null';
+  const nameAs = (attr, x) => (control ? own : hooks).push([attr, !on ? x : lang.php ? { code: x.code ?? lang.str(x.lit), when: on } : { code: `${on} ? ${x.code ?? lang.str(x.lit)} : ${none}` }]);
+  // (a meter or a progress bar draws nothing put inside it and a reader is told nothing of it, ARIA's children
+  // presentational, so an id there names nothing in Chrome: the title's own words are its aria-label)
+  const words = titleNode && (titleNode.children || []).length === 1 && titleNode.children[0], shut = !!titleNode && hidesInside(control);
+  const labelled = !!titleNode && !shut;
+  if (labelled) { titleNode.attrs.push(['id', { code: titleId }]); nameAs('aria-labelledby', { code: titleId }); }
+  if (shut) {
+    if (words && !words.when && !words.raw && (words.code !== undefined || typeof words.lit === 'string')) nameAs('aria-label', words);
+    else gaps.push(`its accessible name: ${partName(title.id)} is its title, and its words are not one text this file holds: aria-label, its caller's to give`);
+    gaps.push(`${partName(title.id)}: a browser draws nothing put inside a <${control}>, so its words are its aria-label alone: to be seen, frontend-build's to write beside it`);
+  }
+  if (titleNode && on) gaps.push(`its accessible name: ${partName(title.id)} names it, and is not drawn at every value: where it is not, aria-label is its caller's to give`);
+  // (a web component's host stands round its element, so a list's own children are hosts, which HTML allows in no <ul>)
+  if (n.element && control && !empty && !mayHold(control, null) && drawnIn.some((k) => { const e = (parts.get(k.id || k) || {}).e; return e && e.kind === 'instance' && placedOf(library, e); })) gaps.push(`its <${control}> holds each component it places in that one's own element (<${n.root}>'s kind), which HTML does not allow there: the parts it takes sit one element too deep`)
+  return { n, props, gaps, unsaid, hooks, own, children, control, typed: typed && ours('type'), ours, entry, busy: busyCode, inline, placed: [...used].sort(), nameIn, titled: labelled, iconOnly: iconOnlyOf(c, library) && !nameArg, nameBy, offLink: !!offLink && offSaid, modeNames: new Set(modes.map(([k]) => k)) };
 }

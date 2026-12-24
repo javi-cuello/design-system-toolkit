@@ -1,5 +1,5 @@
 {
- "source": "aria-query's lib roles (its version: vendor/package.json, and the version field here, held to it by test-kb-facts): requiredProps, props, requiredContextRole, requiredOwnedElements (flattened), childrenPresentational; and its elementRoles, the implicit role of each element",
+ "source": "aria-query's lib roles (its version: vendor/package.json, and the version field here, held to it by test-kb-facts): requiredProps, props, requiredContextRole, requiredOwnedElements (flattened), childrenPresentational, nameFrom, accessibleNameRequired; and its elementRoles, the implicit role of each element",
  "version": "5.3.2",
  "roles": {
   "alert": {
@@ -25,7 +25,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "alertdialog": {
    "requiredProps": [],
@@ -51,7 +55,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": true
   },
   "application": {
    "requiredProps": [],
@@ -82,7 +90,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": true
   },
   "article": {
    "requiredProps": [],
@@ -109,7 +121,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "banner": {
    "requiredProps": [],
@@ -134,7 +150,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "blockquote": {
    "requiredProps": [],
@@ -159,7 +179,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "button": {
    "requiredProps": [],
@@ -188,7 +212,12 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": true
+   "childrenPresentational": true,
+   "nameFrom": [
+    "author",
+    "contents"
+   ],
+   "accessibleNameRequired": true
   },
   "caption": {
    "requiredProps": [],
@@ -217,7 +246,11 @@
     "table"
    ],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "prohibited"
+   ],
+   "accessibleNameRequired": false
   },
   "cell": {
    "requiredProps": [],
@@ -248,7 +281,12 @@
     "row"
    ],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author",
+    "contents"
+   ],
+   "accessibleNameRequired": false
   },
   "checkbox": {
    "requiredProps": [
@@ -282,7 +320,12 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": true
+   "childrenPresentational": true,
+   "nameFrom": [
+    "author",
+    "contents"
+   ],
+   "accessibleNameRequired": true
   },
   "code": {
    "requiredProps": [],
@@ -307,7 +350,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "prohibited"
+   ],
+   "accessibleNameRequired": false
   },
   "columnheader": {
    "requiredProps": [],
@@ -347,7 +394,12 @@
     "row"
    ],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author",
+    "contents"
+   ],
+   "accessibleNameRequired": true
   },
   "combobox": {
    "requiredProps": [
@@ -384,7 +436,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": true
   },
   "command": {
    "requiredProps": [],
@@ -409,7 +465,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "complementary": {
    "requiredProps": [],
@@ -434,7 +494,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "composite": {
    "requiredProps": [],
@@ -461,7 +525,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "contentinfo": {
    "requiredProps": [],
@@ -486,7 +554,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "definition": {
    "requiredProps": [],
@@ -511,7 +583,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "deletion": {
    "requiredProps": [],
@@ -536,7 +612,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "prohibited"
+   ],
+   "accessibleNameRequired": false
   },
   "dialog": {
    "requiredProps": [],
@@ -562,7 +642,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": true
   },
   "directory": {
    "requiredProps": [],
@@ -587,7 +671,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "doc-abstract": {
    "requiredProps": [],
@@ -617,7 +705,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "doc-acknowledgments": {
    "requiredProps": [],
@@ -647,7 +739,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "doc-afterword": {
    "requiredProps": [],
@@ -677,7 +773,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "doc-appendix": {
    "requiredProps": [],
@@ -707,7 +807,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "doc-backlink": {
    "requiredProps": [],
@@ -737,7 +841,12 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author",
+    "contents"
+   ],
+   "accessibleNameRequired": true
   },
   "doc-biblioentry": {
    "requiredProps": [],
@@ -772,7 +881,11 @@
     "doc-bibliography"
    ],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": true
   },
   "doc-bibliography": {
    "requiredProps": [],
@@ -804,7 +917,11 @@
    "owns": [
     "doc-biblioentry"
    ],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "doc-biblioref": {
    "requiredProps": [],
@@ -834,7 +951,12 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author",
+    "contents"
+   ],
+   "accessibleNameRequired": true
   },
   "doc-chapter": {
    "requiredProps": [],
@@ -864,7 +986,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "doc-colophon": {
    "requiredProps": [],
@@ -894,7 +1020,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "doc-conclusion": {
    "requiredProps": [],
@@ -924,7 +1054,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "doc-cover": {
    "requiredProps": [],
@@ -954,7 +1088,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "doc-credit": {
    "requiredProps": [],
@@ -984,7 +1122,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "doc-credits": {
    "requiredProps": [],
@@ -1014,7 +1156,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "doc-dedication": {
    "requiredProps": [],
@@ -1044,7 +1190,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "doc-endnote": {
    "requiredProps": [],
@@ -1079,7 +1229,11 @@
     "doc-endnotes"
    ],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "doc-endnotes": {
    "requiredProps": [],
@@ -1111,7 +1265,11 @@
    "owns": [
     "doc-endnote"
    ],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "doc-epigraph": {
    "requiredProps": [],
@@ -1141,7 +1299,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "doc-epilogue": {
    "requiredProps": [],
@@ -1171,7 +1333,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "doc-errata": {
    "requiredProps": [],
@@ -1201,7 +1367,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "doc-example": {
    "requiredProps": [],
@@ -1231,7 +1401,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "doc-footnote": {
    "requiredProps": [],
@@ -1261,7 +1435,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "doc-foreword": {
    "requiredProps": [],
@@ -1291,7 +1469,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "doc-glossary": {
    "requiredProps": [],
@@ -1324,7 +1506,11 @@
     "definition",
     "term"
    ],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "doc-glossref": {
    "requiredProps": [],
@@ -1354,7 +1540,12 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author",
+    "contents"
+   ],
+   "accessibleNameRequired": true
   },
   "doc-index": {
    "requiredProps": [],
@@ -1384,7 +1575,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "doc-introduction": {
    "requiredProps": [],
@@ -1414,7 +1609,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "doc-noteref": {
    "requiredProps": [],
@@ -1444,7 +1643,12 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author",
+    "contents"
+   ],
+   "accessibleNameRequired": true
   },
   "doc-notice": {
    "requiredProps": [],
@@ -1474,7 +1678,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "doc-pagebreak": {
    "requiredProps": [],
@@ -1509,7 +1717,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": true
+   "childrenPresentational": true,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": true
   },
   "doc-pagefooter": {
    "requiredProps": [],
@@ -1541,7 +1753,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "prohibited"
+   ],
+   "accessibleNameRequired": false
   },
   "doc-pageheader": {
    "requiredProps": [],
@@ -1573,7 +1789,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "prohibited"
+   ],
+   "accessibleNameRequired": false
   },
   "doc-pagelist": {
    "requiredProps": [],
@@ -1603,7 +1823,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "doc-part": {
    "requiredProps": [],
@@ -1633,7 +1857,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": true
   },
   "doc-preface": {
    "requiredProps": [],
@@ -1663,7 +1891,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "doc-prologue": {
    "requiredProps": [],
@@ -1693,14 +1925,22 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "doc-pullquote": {
    "requiredProps": [],
    "props": [],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "doc-qna": {
    "requiredProps": [],
@@ -1730,7 +1970,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "doc-subtitle": {
    "requiredProps": [],
@@ -1760,7 +2004,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "doc-tip": {
    "requiredProps": [],
@@ -1790,7 +2038,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "doc-toc": {
    "requiredProps": [],
@@ -1820,7 +2072,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "document": {
    "requiredProps": [],
@@ -1845,7 +2101,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "emphasis": {
    "requiredProps": [],
@@ -1870,7 +2130,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "prohibited"
+   ],
+   "accessibleNameRequired": false
   },
   "feed": {
    "requiredProps": [],
@@ -1897,7 +2161,11 @@
    "owns": [
     "article"
    ],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "figure": {
    "requiredProps": [],
@@ -1922,7 +2190,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "form": {
    "requiredProps": [],
@@ -1947,7 +2219,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "generic": {
    "requiredProps": [],
@@ -1972,7 +2248,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "prohibited"
+   ],
+   "accessibleNameRequired": false
   },
   "graphics-document": {
    "requiredProps": [],
@@ -2002,7 +2282,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": true
   },
   "graphics-object": {
    "requiredProps": [],
@@ -2033,7 +2317,12 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author",
+    "contents"
+   ],
+   "accessibleNameRequired": false
   },
   "graphics-symbol": {
    "requiredProps": [],
@@ -2063,7 +2352,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": true
+   "childrenPresentational": true,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": true
   },
   "grid": {
    "requiredProps": [],
@@ -2097,7 +2390,11 @@
     "row",
     "rowgroup"
    ],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": true
   },
   "gridcell": {
    "requiredProps": [],
@@ -2136,7 +2433,12 @@
     "row"
    ],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author",
+    "contents"
+   ],
+   "accessibleNameRequired": false
   },
   "group": {
    "requiredProps": [],
@@ -2163,7 +2465,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "heading": {
    "requiredProps": [
@@ -2191,7 +2497,12 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author",
+    "contents"
+   ],
+   "accessibleNameRequired": true
   },
   "img": {
    "requiredProps": [],
@@ -2216,7 +2527,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": true
+   "childrenPresentational": true,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": true
   },
   "input": {
    "requiredProps": [],
@@ -2242,7 +2557,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "insertion": {
    "requiredProps": [],
@@ -2267,7 +2586,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "prohibited"
+   ],
+   "accessibleNameRequired": false
   },
   "landmark": {
    "requiredProps": [],
@@ -2292,7 +2615,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "link": {
    "requiredProps": [],
@@ -2320,7 +2647,12 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author",
+    "contents"
+   ],
+   "accessibleNameRequired": true
   },
   "list": {
    "requiredProps": [],
@@ -2347,7 +2679,11 @@
    "owns": [
     "listitem"
    ],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "listbox": {
    "requiredProps": [],
@@ -2384,7 +2720,11 @@
     "group",
     "option"
    ],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": true
   },
   "listitem": {
    "requiredProps": [],
@@ -2415,7 +2755,11 @@
     "list"
    ],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "log": {
    "requiredProps": [],
@@ -2440,7 +2784,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "main": {
    "requiredProps": [],
@@ -2465,7 +2813,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "mark": {
    "requiredProps": [],
@@ -2493,7 +2845,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "prohibited"
+   ],
+   "accessibleNameRequired": false
   },
   "marquee": {
    "requiredProps": [],
@@ -2518,7 +2874,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": true
   },
   "math": {
    "requiredProps": [],
@@ -2543,7 +2903,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "menu": {
    "requiredProps": [],
@@ -2576,7 +2940,11 @@
     "menuitemcheckbox",
     "menuitemradio"
    ],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "menubar": {
    "requiredProps": [],
@@ -2609,7 +2977,11 @@
     "menuitemcheckbox",
     "menuitemradio"
    ],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "menuitem": {
    "requiredProps": [],
@@ -2643,7 +3015,12 @@
     "menubar"
    ],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author",
+    "contents"
+   ],
+   "accessibleNameRequired": true
   },
   "menuitemcheckbox": {
    "requiredProps": [
@@ -2684,7 +3061,12 @@
     "menubar"
    ],
    "owns": [],
-   "childrenPresentational": true
+   "childrenPresentational": true,
+   "nameFrom": [
+    "author",
+    "contents"
+   ],
+   "accessibleNameRequired": true
   },
   "menuitemradio": {
    "requiredProps": [
@@ -2725,7 +3107,12 @@
     "menubar"
    ],
    "owns": [],
-   "childrenPresentational": true
+   "childrenPresentational": true,
+   "nameFrom": [
+    "author",
+    "contents"
+   ],
+   "accessibleNameRequired": true
   },
   "meter": {
    "requiredProps": [
@@ -2756,7 +3143,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": true
+   "childrenPresentational": true,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": true
   },
   "navigation": {
    "requiredProps": [],
@@ -2781,14 +3172,20 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "none": {
    "requiredProps": [],
    "props": [],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [],
+   "accessibleNameRequired": false
   },
   "note": {
    "requiredProps": [],
@@ -2813,7 +3210,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "option": {
    "requiredProps": [
@@ -2845,7 +3246,12 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": true
+   "childrenPresentational": true,
+   "nameFrom": [
+    "author",
+    "contents"
+   ],
+   "accessibleNameRequired": true
   },
   "paragraph": {
    "requiredProps": [],
@@ -2870,7 +3276,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "prohibited"
+   ],
+   "accessibleNameRequired": false
   },
   "presentation": {
    "requiredProps": [],
@@ -2895,7 +3305,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "prohibited"
+   ],
+   "accessibleNameRequired": false
   },
   "progressbar": {
    "requiredProps": [],
@@ -2924,7 +3338,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": true
+   "childrenPresentational": true,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": true
   },
   "radio": {
    "requiredProps": [
@@ -2955,7 +3373,12 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": true
+   "childrenPresentational": true,
+   "nameFrom": [
+    "author",
+    "contents"
+   ],
+   "accessibleNameRequired": true
   },
   "radiogroup": {
    "requiredProps": [],
@@ -2989,7 +3412,11 @@
    "owns": [
     "radio"
    ],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": true
   },
   "range": {
    "requiredProps": [],
@@ -3017,7 +3444,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "region": {
    "requiredProps": [],
@@ -3042,7 +3473,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": true
   },
   "roletype": {
    "requiredProps": [],
@@ -3067,7 +3502,9 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [],
+   "accessibleNameRequired": false
   },
   "row": {
    "requiredProps": [],
@@ -3111,7 +3548,12 @@
     "gridcell",
     "rowheader"
    ],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author",
+    "contents"
+   ],
+   "accessibleNameRequired": false
   },
   "rowgroup": {
    "requiredProps": [],
@@ -3142,7 +3584,12 @@
    "owns": [
     "row"
    ],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author",
+    "contents"
+   ],
+   "accessibleNameRequired": false
   },
   "rowheader": {
    "requiredProps": [],
@@ -3183,7 +3630,12 @@
     "rowgroup"
    ],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author",
+    "contents"
+   ],
+   "accessibleNameRequired": true
   },
   "scrollbar": {
    "requiredProps": [
@@ -3217,7 +3669,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": true
+   "childrenPresentational": true,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "search": {
    "requiredProps": [],
@@ -3242,7 +3698,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "searchbox": {
    "requiredProps": [],
@@ -3277,7 +3737,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": true
   },
   "section": {
    "requiredProps": [],
@@ -3302,7 +3766,9 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [],
+   "accessibleNameRequired": false
   },
   "sectionhead": {
    "requiredProps": [],
@@ -3327,7 +3793,12 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author",
+    "contents"
+   ],
+   "accessibleNameRequired": false
   },
   "select": {
    "requiredProps": [],
@@ -3355,7 +3826,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "separator": {
    "requiredProps": [],
@@ -3386,7 +3861,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": true
+   "childrenPresentational": true,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "slider": {
    "requiredProps": [
@@ -3423,7 +3902,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": true
+   "childrenPresentational": true,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": true
   },
   "spinbutton": {
    "requiredProps": [],
@@ -3458,7 +3941,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": true
   },
   "status": {
    "requiredProps": [],
@@ -3483,7 +3970,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "strong": {
    "requiredProps": [],
@@ -3508,7 +3999,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "prohibited"
+   ],
+   "accessibleNameRequired": false
   },
   "structure": {
    "requiredProps": [],
@@ -3533,7 +4028,9 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [],
+   "accessibleNameRequired": false
   },
   "subscript": {
    "requiredProps": [],
@@ -3558,7 +4055,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "prohibited"
+   ],
+   "accessibleNameRequired": false
   },
   "superscript": {
    "requiredProps": [],
@@ -3583,7 +4084,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "prohibited"
+   ],
+   "accessibleNameRequired": false
   },
   "switch": {
    "requiredProps": [
@@ -3617,7 +4122,12 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": true
+   "childrenPresentational": true,
+   "nameFrom": [
+    "author",
+    "contents"
+   ],
+   "accessibleNameRequired": true
   },
   "tab": {
    "requiredProps": [],
@@ -3650,7 +4160,12 @@
     "tablist"
    ],
    "owns": [],
-   "childrenPresentational": true
+   "childrenPresentational": true,
+   "nameFrom": [
+    "author",
+    "contents"
+   ],
+   "accessibleNameRequired": false
   },
   "table": {
    "requiredProps": [],
@@ -3680,7 +4195,11 @@
     "row",
     "rowgroup"
    ],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": true
   },
   "tablist": {
    "requiredProps": [],
@@ -3712,7 +4231,11 @@
    "owns": [
     "tab"
    ],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "tabpanel": {
    "requiredProps": [],
@@ -3737,7 +4260,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": true
   },
   "term": {
    "requiredProps": [],
@@ -3762,7 +4289,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "textbox": {
    "requiredProps": [],
@@ -3797,7 +4328,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": true
   },
   "time": {
    "requiredProps": [],
@@ -3822,7 +4357,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "timer": {
    "requiredProps": [],
@@ -3847,7 +4386,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "toolbar": {
    "requiredProps": [],
@@ -3875,7 +4418,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   },
   "tooltip": {
    "requiredProps": [],
@@ -3900,7 +4447,12 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author",
+    "contents"
+   ],
+   "accessibleNameRequired": true
   },
   "tree": {
    "requiredProps": [],
@@ -3935,7 +4487,11 @@
     "group",
     "treeitem"
    ],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": true
   },
   "treegrid": {
    "requiredProps": [],
@@ -3973,7 +4529,11 @@
     "row",
     "rowgroup"
    ],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": true
   },
   "treeitem": {
    "requiredProps": [
@@ -4011,7 +4571,12 @@
     "tree"
    ],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author",
+    "contents"
+   ],
+   "accessibleNameRequired": true
   },
   "widget": {
    "requiredProps": [],
@@ -4036,7 +4601,9 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [],
+   "accessibleNameRequired": false
   },
   "window": {
    "requiredProps": [],
@@ -4062,7 +4629,11 @@
    ],
    "context": [],
    "owns": [],
-   "childrenPresentational": false
+   "childrenPresentational": false,
+   "nameFrom": [
+    "author"
+   ],
+   "accessibleNameRequired": false
   }
  },
  "elements": [

@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { validate, ariaSplit, componentBlocks, factIds, unresolved, ariaRoles, wcagCriteria, COMPONENTS, A11Y_PAGES, componentKinds, kindOf, kindRow, implicitRole, kbConstant, variants } from './kb-facts.mjs';
+import { validate, ariaSplit, componentBlocks, factIds, unresolved, ariaRoles, wcagCriteria, COMPONENTS, A11Y_PAGES, componentKinds, kindOf, kindRow, implicitRole, kbConstant, variants, layersOf } from './kb-facts.mjs';
 import { axeStandards } from '../ui-check/axe-standards.mjs';
 
 const TK = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -108,6 +108,16 @@ ok('componentKinds: every Component kinds table is read and merged, a template p
   JSON.stringify(Object.keys(kindsK)) === '["Toggle","Checkbox","Tree"]' && kindsK.Toggle.kind === 'switch' && kindsK.Tree.states[0].attr === 'aria-expanded');
 assert.throws(() => componentKinds('## Component kinds\n\n| Name | Thing |\n|---|---|\n| a | b |\n'), /Set and a Kind column/);
 ok('componentKinds: (negative) a table without Set and Kind is refused, not read as empty', true);
+const layersK = componentKinds('## Component kinds\n\n| Set | Kind | Layers |\n|---|---|---|\n| Tabs | tabs | `panel` -> `tabpanel`; tab row/tab 1 → tab |\n| Toggle | switch | |\n');
+ok('componentKinds: a Layers cell ties each layer to a part, with either arrow; a row stating none has no layers',
+  JSON.stringify(layersK.Tabs.layers) === '[{"layer":"panel","part":"tabpanel"},{"layer":"tab row/tab 1","part":"tab"}]' && !('layers' in layersK.Toggle));
+assert.throws(() => layersOf('panel'), /Layers entry is/);
+assert.throws(() => layersOf('panel -> tabpanel; panel -> tab'), /two parts/);
+ok('layersOf: (negative) an entry with no part, or one layer given two, is refused', true);
+ok('aria-roles.json keeps where each role takes its name from and whether it must have one, for every role',
+  Object.values(ariaRoles().roles).every((r) => Array.isArray(r.nameFrom) && typeof r.accessibleNameRequired === 'boolean')
+  && ariaRoles().roles.switch.nameFrom.join() === 'author,contents' && ariaRoles().roles.switch.accessibleNameRequired === true
+  && ariaRoles().roles.tablist.nameFrom.join() === 'author' && ariaRoles().roles.tablist.accessibleNameRequired === false);
 ok('kindOf: the row outranks the name; a row naming a kind with no page is null, never the name\'s slug; no row, the slug',
   kindOf('Checkbox', blocksK, kindsK) === 'switch' && kindOf('Tree', blocksK, kindsK) === null && kindOf('Button', blocksK, kindsK) === 'button' && kindOf('Checkbox', blocksK) === 'checkbox');
 ok('kindRow: a set is found by its name or its name\'s slug (a parity target\'s folder)', kindRow('toggle', kindsK) === kindsK.Toggle && kindRow('Nothing', kindsK) === null);

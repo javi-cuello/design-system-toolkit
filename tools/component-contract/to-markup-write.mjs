@@ -102,7 +102,7 @@ export function toReact(c, folder, { naming, library = {}, stylesheet = null, se
     root.attrs = [...t.own, cls, ...t.hooks, ...(guarded ? [['onClick', { code: `${t.busy} ? undefined : onClick` }]] : [])];
   }
   const doc = (x) => {
-    const what = x.caller ? (x.caller.part ? `${partName(x.caller.part)}'s accessible name, passed down as its ${x.caller.passes} (figma-standard rule 40).` : 'Its accessible name, the control\'s aria-label (figma-standard rule 40).') : x.type === 'icon' ? 'The icon\'s name.' : x.type === 'node' ? 'What a caller puts here.' : x.busy && x.busy.length ? `${x.busy.map(str).join(' or ')} keeps the control focusable and refuses its action.` : '';
+    const what = x.caller && x.caller.link ? `Where ${partName(x.caller.part)} leads, passed down as its ${x.caller.passes}; undefined where it is no link.` : x.caller ? (x.caller.part ? `${partName(x.caller.part)}'s accessible name, passed down as its ${x.caller.passes} (figma-standard rule 40).` : `Its accessible name, the control's ${t.nameBy} (figma-standard rule 40).`) : x.type === 'icon' ? 'The icon\'s name.' : x.type === 'node' ? 'What a caller puts here.' : x.busy && x.busy.length ? `${x.busy.map(str).join(' or ')} keeps the control focusable and refuses its action.` : '';
     return `  /** ${said(`${what ? `${what} ` : ''}${litOf(x) != null ? `@default ${litOf(x)}` : ''}`.trim())} */`.replace('  /**  */', '').replace(/ \*\/$/, ' */').replace('/** @', '/** @');
   };
   const lines = [...bannerOf(t, c.component, missing),
@@ -118,7 +118,7 @@ export function toReact(c, folder, { naming, library = {}, stylesheet = null, se
     ...(own.length ? [
       `type Own = {`,
       // (an accessible name its caller gives, figma-standard rule 40, is required: no default, the caller's to give)
-      ...own.flatMap((x) => [doc(x), `  ${x.name}${x.caller ? '' : '?'}: ${types.get(x.name) || tsType(x)};`].filter((l) => l.trim())),
+      ...own.flatMap((x) => [doc(x), `  ${x.name}${x.caller ? '' : '?'}: ${types.get(x.name) || tsType(x)}${x.caller && x.caller.link ? ' | undefined' : ''};`].filter((l) => l.trim())),
       `};`,
       '',
       `export type ${name}Props = Own & Omit<ComponentPropsWithRef<${str(target)}>, keyof Own>${t.iconOnly ? ` & { 'aria-label': string }` : ''};`,
@@ -355,10 +355,11 @@ export function toSnippet(c, folder, { naming, library = {}, settings = HOUSE, s
     ' */',
     // (the accessible name, its caller's (figma-standard rule 40): a caller's own aria-label in $attrs where none is given,
     // taken out of what is spread, so the attribute is written once)
-    ...own.map((x) => `${PHP.ref(x.name)} = $${x.name} ?? ${x.caller && !x.caller.part && t.control ? "($attrs['aria-label'] ?? null)" : phpDefault(x)};`),
+    ...own.map((x) => `${PHP.ref(x.name)} = $${x.name} ?? ${x.caller && !x.caller.part ? `($attrs['${t.nameBy}'] ?? null)` : phpDefault(x)};`),
     ...(t.typed ? ["$type = $type ?? 'button';"] : []),
     ...(t.titled ? ["$titleId = 'ds-' . bin2hex(random_bytes(4));"] : []),
-    t.control || t.entry ? `$restAttrs = ${base}_attrs(${own.some((x) => x.caller && !x.caller.part) && t.control ? "array_diff_key($attrs ?? [], ['aria-label' => true])" : '$attrs ?? []'});` : `$restAttrs = ${base}_attrs(array_merge($attrs ?? [], $host ?? []));`,
+    // (and a disabled link's href and role, build's `offLink`)
+    t.control || t.entry ? `$restAttrs = ${base}_attrs(${((given) => (t.offLink ? `${t.offLink} ? array_diff_key(${given}, ['href' => true, 'role' => true]) : ${given.startsWith('$') ? `(${given})` : given}` : given))(own.some((x) => x.caller && !x.caller.part) ? `array_diff_key($attrs ?? [], ['${t.nameBy}' => true])` : '$attrs ?? []')});` : `$restAttrs = ${base}_attrs(array_merge(${own.some((x) => x.caller && !x.caller.part) ? `array_diff_key($attrs ?? [], ['${t.nameBy}' => true])` : '$attrs ?? []'}, $host ?? []));`,
     ...(t.control || t.entry ? [`$hostAttrs = ${base}_attrs($host ?? []);`] : []),
     '?>',
     phpOf(host, 0, base), ''].join('\n');
