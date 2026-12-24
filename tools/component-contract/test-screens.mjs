@@ -158,6 +158,25 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
   const p = await compareScreen({ ...screen, tree: withProp(false, [img]) }, withProp(true, [icon, img]));
   ok('…but one shown under an instance whose props the drawing set otherwise stays the drawing\'s difference', !p.overrides.length && p.rows.some((x) => /avatar\/icon$/.test(x.at)), JSON.stringify(p));
 }
+// what the walk that stored a screen never recorded is no difference of its drawing: a literal text's size and face came
+// with 0.82.0; the release is the index's, now or at a revision
+{
+  const fs = (await import('node:fs')).default, os = (await import('node:os')).default, path = (await import('node:path')).default, { execFileSync } = await import('node:child_process');
+  const { screensAt, compareScreen } = await import('./eval.mjs');
+  const words = (own) => ({ type: 'FRAME', name: 'S', w: 100, h: 100, children: [{ type: 'TEXT', name: 'Label', text: 'Hi', textStyle: 'literal', w: 20, h: 12, ...own }] });
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'screens-walk-')), dir = path.join(repo, 'screens', 'one'), index = path.join(repo, 'index.json');
+  const g = (...a) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_AUTHOR_NAME: 'x', GIT_AUTHOR_EMAIL: 'x@x', GIT_COMMITTER_NAME: 'x', GIT_COMMITTER_EMAIL: 'x@x' } });
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'figma.json'), JSON.stringify({ name: 'One', page: 'P', id: '1:1', tree: words({}) }));
+    const walkedBy = (plugin) => fs.writeFileSync(index, JSON.stringify({ screens: { F: { walks: { one: plugin } } } }));
+    walkedBy('0.81.0'); g('init', '-q'); g('add', '-A'); g('commit', '-q', '-m', 'one'); const rev = g('rev-parse', 'HEAD').trim(); walkedBy('0.154.0');
+    const where = { repo, paths: { screens: path.join(repo, 'screens'), index } }, drawn = words({ fontSize: 12, fontFamily: 'Inter', fontWeight: 400, fontStyle: 'Regular', lineHeight: 16 });
+    const said = async (r) => (await compareScreen(screensAt(where, r)[0], drawn)).rows.filter((x) => /typography$/.test(x.at)).length;
+    const got = [await said(rev), await said(null)];
+    ok('a face an older walk never recorded is no difference of the drawing, one a newer walk leaves out is', got.join() === '0,1', got.join());
+  } finally { fs.rmSync(repo, { recursive: true, force: true }); }
+}
 // eval.mjs --screens (drawScreens): a registered file is refused; each stored screen drawn by to-figma --screen, read
 // back by id and compared part by part; a reference read at a git revision
 {

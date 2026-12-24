@@ -2033,6 +2033,10 @@ function writeScreens(p, P, { now = new Date(), version, states = [], ids: route
   Object.assign(meta, { file: p._meta.file || null, snapshotAt: meta.hash === hash ? meta.snapshotAt : now.toISOString(), hash, version: version || null });
   const unstated = payload.unstatedOf(p);
   if (unstated) meta.unstated = unstated; else delete meta.unstated;
+  // (the plugin release that walked each screen, screenWalks: one no longer ready keeps its own walk's. Here, never in its
+  // figma.json, which its picture's stamp and the frame's changes are read from: a new release is no edit)
+  const walks = meta.walks || {};
+  meta.walks = Object.fromEntries(owned[fileId].map((id) => [id, written.has(id) ? p._meta.plugin || null : walks[id] || null]));
   writeIfChanged(P.index, text(withAudit(index, audit)));
 
   say('ready', `${ready.length} of ${p.screens.length} frames marked ready for dev${images ? `, ${images} exported as images` : ''}`);
@@ -2140,6 +2144,8 @@ function readScreen(dir, id) {
   return { id, name: spec.name, page: spec.page, figmaId: spec.id, devStatus: spec.devStatus, tree: spec.tree,
     reference: ref ? { file: path.join(dir, id, ref.f), scale: +ref.f.match(/@([\d.]+)x/)[1], stale: ref.stale } : null };
 }
+/** The plugin release that walked each stored screen, by id, from the index; a screen it names none for is not in it. */
+const screenWalks = (index) => Object.assign({}, ...Object.values((index && index.screens) || {}).map((m) => m.walks || {}));
 function readScreens(dir) {
   if (!dir || !fs.existsSync(dir)) return [];
   return fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory())
@@ -2194,4 +2200,4 @@ function iconComponentName(page, name) {
   return own.replace(/^_/, '').indexOf(pageName.replace(/^_/, '')) === 0 ? own : `${pageName}/${own}`;
 }
 
-module.exports = { remoteKept, recordUnreadKeys, ARRIVALS, alignReleases, versionLess, attrsOrdered, recordedFields, knownFor, GRADE_RULES, gradeOf, storedGrade, DEFAULT_PATHS, PATH_KEYS, paths, iconComponents, iconComponentName, mergeTokens, diff, grade, gradeLines, recordChanges, readChanges, writeChanges, emptyChange, replaceFiles, pruneSpecs, goneFolders, folderOf, foldersOf, iconFilesOf, clashSuffixOf, recordOf, writeLibrary, writeScreens, readSpec, readSpecs, readScreen, readScreens, screenIds, STATES, FRAME_NAME };
+module.exports = { remoteKept, recordUnreadKeys, ARRIVALS, alignReleases, versionLess, attrsOrdered, recordedFields, knownFor, GRADE_RULES, gradeOf, storedGrade, DEFAULT_PATHS, PATH_KEYS, paths, iconComponents, iconComponentName, mergeTokens, diff, grade, gradeLines, recordChanges, readChanges, writeChanges, emptyChange, replaceFiles, pruneSpecs, goneFolders, folderOf, foldersOf, iconFilesOf, clashSuffixOf, recordOf, writeLibrary, writeScreens, readSpec, readSpecs, readScreen, readScreens, screenWalks, screenIds, STATES, FRAME_NAME };

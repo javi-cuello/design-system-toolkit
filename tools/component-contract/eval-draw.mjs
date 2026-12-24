@@ -25,18 +25,20 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
    by part, with the stored screen it was drawn from. It draws into a copy of the screens file only: a file the project
    registers (its library or screens file) is production, refused unless the screens skill passes its in-place ask
    (--in-place, the user's ruling, 2026-12-11). The reference is the stored screens as committed now, or at a git
-   revision (--reference <rev>: a snapshot taken after a library swap can hold slot fills fallen back to their default). */
+   revision (--reference <rev>: a snapshot taken after a library swap can hold slot fills fallen back to their default).
+   Each with the plugin release that walked it (`walk`, null where none is recorded), from the index beside them. */
 export function screensAt(where, rev = null) {
-  const { readScreens } = req('../snapshot/store.cjs');
-  if (!rev) return readScreens(where.paths.screens);
+  const { readScreens, screenWalks } = req('../snapshot/store.cjs');
+  const walked = (screens, index) => { let walks = {}; try { walks = screenWalks(JSON.parse(index())); } catch { /* no index: no walk is recorded */ } return screens.map((s) => ({ ...s, walk: walks[s.id] || null })); };
+  if (!rev) return walked(readScreens(where.paths.screens), () => fs.readFileSync(where.paths.index, 'utf8'));
   if (!where.repo) throw new Error('--reference reads the stored screens at a git revision, and this project names no repo');
   // (./: the path from where.repo, a project folder inside a larger repo too)
-  const rel = `./${path.relative(where.repo, where.paths.screens)}`;
+  const at = (p) => `./${path.relative(where.repo, p)}`, rel = at(where.paths.screens);
   const git = (args) => execFileSync('git', ['-C', where.repo, ...args], { encoding: 'utf8', maxBuffer: 1 << 28 });
-  return git(['ls-tree', '-d', '--name-only', `${rev}:${rel}`]).split('\n').filter(Boolean).flatMap((id) => {
+  return walked(git(['ls-tree', '-d', '--name-only', `${rev}:${rel}`]).split('\n').filter(Boolean).flatMap((id) => {
     let j; try { j = JSON.parse(git(['show', `${rev}:${rel}/${id}/figma.json`])); } catch { return []; }
     return [{ id, name: j.name, page: j.page, figmaId: j.id, devStatus: j.devStatus, tree: j.tree }];
-  });
+  }), () => git(['show', `${rev}:${at(where.paths.index)}`]));
 }
 /* One screen read back against the one it was drawn from, by the one comparer (to-figma roundTrip, as the Figma leg
    compares a component): both trees read as contracts the same way (screenContract), each row a place where the drawing
@@ -50,7 +52,8 @@ export async function compareScreen(stored, read, { handWords = [] } = {}) {
   // (both sides whole, keepAll: what the drawing left to the library inside an instance is compared too, so a change the
   // original made there by hand comes back as a row, listed below as its hand override, never lost)
   const back = screenContract({ ...stored, tree: cut(stored.tree, read) }, { keepAll: true });
-  const r = roundTrip(screenContract(stored, { keepAll: true }), back);
+  // (held to what the walk that stored it recorded, as a component is to its library's release)
+  const r = roundTrip(screenContract(stored, { keepAll: true }), back, { libraryRelease: stored.walk });
   const handMade = screenContract(stored).handMade || {};
   // a library layer the drawing shows and the stored screen lacks, inside an instance (no slot between): the original hid
   // it by hand, with no property of the component's to say so, a custom override the clean drawing does not carry. Its

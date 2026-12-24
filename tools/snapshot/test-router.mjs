@@ -1362,6 +1362,21 @@ test('screens: frames stored under the document id are the same file once the ke
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('screens: the index holds the release that walked each one, a screen no longer ready its own', async () => {
+  const { createRequire } = await import('node:module');
+  const store = createRequire(import.meta.url)('./store.cjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'walks-'));
+  const P = { screens: path.join(dir, 'screens'), index: path.join(dir, 'index.json'), logs: null };
+  const frame = (name, id) => ({ section: 'S', page: 'P', frame: name, id, devStatus: { type: 'READY_FOR_DEV' }, tree: { name, type: 'FRAME', w: 1 } });
+  const post = (plugin, ...screens) => store.writeScreens({ _meta: { fileId: 'W', plugin }, screens }, P), read = () => store.screenWalks(JSON.parse(fs.readFileSync(P.index, 'utf8')));
+  post('0.81.0', frame('<S> 1-1 - List', '1:1'), frame('<S> 1-2 - Card', '1:2'));
+  const was = fs.readFileSync(path.join(P.screens, 's--p--list', 'figma.json'), 'utf8');
+  post('0.154.0', frame('<S> 1-1 - List', '1:1'));
+  assert.deepEqual(read(), { 's--p--card': '0.81.0', 's--p--list': '0.154.0' });
+  assert.equal(fs.readFileSync(path.join(P.screens, 's--p--list', 'figma.json'), 'utf8'), was, 'a new release alone is no edit of the screen');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('screens: what 0.135.0 began recording beside the names is no edit on a frame walked before it; between two 0.135.0 frames it is one', async () => {
   const { createRequire } = await import('node:module');
   const store = createRequire(import.meta.url)('./store.cjs');
