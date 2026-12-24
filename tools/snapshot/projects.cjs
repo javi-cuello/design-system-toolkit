@@ -1521,7 +1521,7 @@ const currentColorTokenOf = (t) => Object.values((t && t.collections) || {}).fla
    (rules.mjs belowZero). */
 const belowZeroOf = (t) => Object.entries(tokenRangeOf(t)).filter(([, [least]]) => least < 0).map(([k]) => k).sort();
 /* Each colour token's least alpha across the modes a snapshot's tokens give it, by name: the settings' `tokenAlpha`. One
-   with a mode that does not resolve, or opaque in one collection and not in another that holds its name, is left out:
+   with a mode that does not resolve or that gives it no value, or opaque in one collection and not in another that holds its name, is left out:
    whether it may be seen through is not known. */
 function tokenAlphaOf(t) {
   const { figmaRgba, isComposed, composedColour } = require('../tokens/from-snapshot.mjs'), { readToken } = require('./tokens.cjs'), out = {}, lost = new Set();
@@ -1531,6 +1531,7 @@ function tokenAlphaOf(t) {
       const rgba = isComposed(v) ? composedColour(t, v, (name, home) => readToken(t, name, mode, home)) : typeof v === 'string' ? figmaRgba(v) : null;
       if (rgba && rgba.a !== undefined) own[k] = Math.min(own[k] ?? 1, rgba.a); else lost.add(k);
     }
+    for (const mode of new Set([...(c.modes || []), ...Object.keys(c.values || {})])) for (const k of Object.keys(own)) if (((c.values || {})[mode] || {})[k] === undefined) lost.add(k);
     for (const [k, a] of Object.entries(own)) { if (k in out && (out[k] === 1) !== (a === 1)) lost.add(k); out[k] = Math.min(out[k] ?? 1, a); }
   }
   return Object.fromEntries(Object.entries(out).filter(([k]) => !lost.has(k)).sort(([x], [y]) => (x < y ? -1 : 1)));
