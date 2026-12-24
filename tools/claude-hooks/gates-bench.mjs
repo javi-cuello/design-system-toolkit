@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { planPath, statePath } from './gates.mjs';
 import * as movesModule from './moves.mjs';
@@ -28,10 +29,18 @@ export function gatesBench(tmp) {
 
 // no case counts the real tree but the one that says so
 export const realCount = counter.run, COUNTS = { A1: { n: 4, of: 33 }, C1: { n: 0, of: 24 }, H1: { why: 'broken' } };
-counter.run = () => COUNTS;
+export const fakeCounts = () => COUNTS;
+counter.run = fakeCounts;
 // the lines a change touched: here any line the tree has, so an answer can cite a file that stands; the real reader has its own case
 export const touched = movesModule.touched || {}, realTouched = touched.of;
 touched.of = (tree) => ({ has: (ref) => { const [, f, n] = ref.match(/^(.*):(\d+)$/); try { return !f.startsWith('..') && n > 0 && n <= fs.readFileSync(path.join(tree, f), 'utf8').trimEnd().split('\n').length; } catch { return false; } } });
+
+// a record dated long ago: a shell call's span is read from disk, and a file another session saves now must not fall in it
+export const dated = (rec) => ({ ...rec, timestamp: '2020-01-01T00:00:00.000Z' });
+// records dated one second apart, the first an hour ago
+export const ticking = () => { let clock = Date.now() - 3600 * 1000; return (rec) => ({ ...rec, timestamp: new Date(clock += 1000).toISOString() }); };
+// git in a repo of a case's own
+export const gitIn = (r, ...a) => spawnSync('git', ['-C', r, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' });
 
 let n = 0;
 /* A session: a transcript built from turns, and its own id so no state leaks.
@@ -39,9 +48,7 @@ let n = 0;
 function session(lines, { checked = true } = {}) {
   const id = `test-gates-${process.pid}-${n++}`;
   const file = path.join(os.tmpdir(), `${id}.jsonl`);
-  // dated long ago: a shell call's span is read from disk, and a file another session saves now must not fall in it
-  const old = (rec) => ({ ...rec, timestamp: '2020-01-01T00:00:00.000Z' });
-  const opening = checked ? [old(withId(call('Bash', { command: 'bin/check' }), `check-${id}`)), old(checkResult(`check-${id}`))] : [];
+  const opening = checked ? [dated(withId(call('Bash', { command: 'bin/check' }), `check-${id}`)), dated(checkResult(`check-${id}`))] : [];
   fs.writeFileSync(file, [...opening, ...lines].map((l) => JSON.stringify(l)).join('\n') + '\n');
   return { id, file, clean: () => { for (const f of [file, planPath(id), statePath(id)]) fs.rmSync(f, { force: true }); } };
 }

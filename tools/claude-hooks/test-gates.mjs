@@ -9,7 +9,7 @@ import { stageOrder, orderWarning, reportState, planTitle, exitCommand, numberin
 import { counter, movesOf, movesOwed, answered, principleList, principleAnswers, judged } from './moves.mjs';
 import { fold } from './reports.mjs';
 import { note, gateCost, gateOf, target, RETRY_MS } from './refusals.mjs';
-import { gatesBench, HERE, TOOLKIT, REPOS, realCount, COUNTS, touched, realTouched, user, harness, PLAN_TEXT, DONE, call, edit, review, MET, ANSWERS, result, withId, checkResult, at, lines } from './gates-bench.mjs';
+import { gatesBench, HERE, TOOLKIT, REPOS, realCount, COUNTS, fakeCounts, dated, ticking, gitIn, touched, realTouched, user, harness, PLAN_TEXT, DONE, call, edit, review, MET, ANSWERS, result, withId, checkResult, at, lines } from './gates-bench.mjs';
 
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-gates-')));
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -357,7 +357,6 @@ test('plan gate: the call that makes the work full is refused until a plan exist
   fs.writeFileSync(planPath(late.id), PLAN_TEXT);
   assert.equal(planGate(late.id, late.file, REPOS, next, TOOLKIT), null, 'a check after the first edit is read from the transcript: nothing to write');
   late.clean();
-  const dated = (rec) => ({ ...rec, timestamp: '2020-01-01T00:00:00.000Z' }); // see session(): a shell call's span is read from disk
   // the advised filter keeps the closing line of a red run with several failures, which `tail -2` cut (2026-12-20)
   {
     const red = 'step a ok\n== 3 FAILED (detail above each):\n  - s_one\n  - s_two\n  - s_three\n';
@@ -495,7 +494,7 @@ test('review gate: full-size edits are reviewed once per batch, at the push, nev
 
 test('review rounds: the review that opens a tree\'s third round is refused until its prompt names the root cause the findings share and every reader of the fact', () => {
   // two repos of their own, each with real worktrees, so a tree is one that exists and its state is read from it
-  const git = (r, ...a) => spawnSync('git', ['-C', r, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' });
+  const git = gitIn;
   const mk = (name) => {
     const r = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), name)));
     spawnSync('git', ['init', '-q', r]); git(r, 'commit', '-q', '--allow-empty', '-m', 'x');
@@ -505,8 +504,8 @@ test('review rounds: the review that opens a tree\'s third round is refused unti
   };
   const R = mk('rounds-a-'), R2 = mk('rounds-b-'), RS = [R, R2];
   const W = (t, r = R) => path.join(r, '.claude/worktrees', t);
-  let clock = Date.now() - 3600 * 1000, k = 0;
-  const at = (rec) => ({ ...rec, timestamp: new Date(clock += 1000).toISOString() });
+  let k = 0;
+  const at = ticking();
   const touch = (t, r = R) => fs.appendFileSync(path.join(W(t, r), 'a.mjs'), `x${k++}\n`);
   const ed = (t, lines = 5) => at({ type: 'assistant', cwd: R, message: { content: [{ type: 'tool_use', id: `e${k++}`, name: 'Edit', input: { file_path: path.join(W(t), 'a.mjs'), old_string: 'a', new_string: Array(lines).fill('b').join('\n') } }] } });
   const rv = (id, prompt, msg) => { const rec = at(withId(review({ prompt }), id)); if (msg) rec.message.id = msg; return rec; };
@@ -1593,7 +1592,7 @@ test('plan gate: a toolkit piece names the numbers it moves before its first edi
   try {
     fs.writeFileSync(planPath(s.id), MOVES('moves: A1 to 3'));
     assert.match(String(bigEdit(s, 'm1')), /A1 to 3, no better than its 2 now/, 'counted again at each ask, never kept from the last');
-  } finally { counter.run = () => COUNTS; }
+  } finally { counter.run = fakeCounts; }
   for (const [line, want] of [['', /lacks a "moves: <id> to <n>"/], ['moves: fewer hacks', /"fewer hacks" is not/], ['moves: none', /"none" is not/], ['moves: none — x', /"none — x" is not/], ['moves: none — a.mjs:3', /is not/], ['moves: B1 to 0', /B1, which no counter has/],
     ['moves: A1 to 4', /A1 to 4, no better than its 4 now/], ['moves: C1 to 0', /C1 to 0, no better than its 0 now/], ['moves: H1 to 0', /H1, not measured \(broken\)/], ['moves: A1 to 2, B1 to 0', /B1, which no counter has/]]) {
     fs.writeFileSync(planPath(s.id), MOVES(line));
@@ -1609,7 +1608,7 @@ test('plan gate: a toolkit piece names the numbers it moves before its first edi
     assert.deepEqual([lastStart(s).before, lastStart(s).promised], [COUNTS, { A1: 2 }], 'a Goal changed mid-piece keeps the first numbers and the first promise');
     counter.run = () => ({ A1: { n: 3, of: 33 } });
     assert.match(movesOwed(planPath(s.id), { text: MOVES('moves: A1 to 3'), measure: 'moves: A1 to 3', landed: true, said: '' }).join(), /A1 from 4 of 33 to 2, now 3 of 33/, 'and a line rewritten to an easier number is held to the first');
-  } finally { counter.run = () => COUNTS; }
+  } finally { counter.run = fakeCounts; }
   s.clean();
 });
 
@@ -1639,7 +1638,7 @@ test('plan gate: a counter a branch adds is counted in that branch\'s own tree, 
     fs.writeFileSync(planPath(o.id), MOVES('moves: A1 to 2, B1 to 2, Z1 to 0'));
     assert.match(String(inTree(o, 'n4')), /Z1, which no counter has/, 'an id no tree has is still refused');
     o.clean();
-  } finally { counter.run = () => COUNTS; fs.rmSync(W, { recursive: true, force: true }); }
+  } finally { counter.run = fakeCounts; fs.rmSync(W, { recursive: true, force: true }); }
 });
 
 test('plan gate: the refusal lists the files still in work, never every file the session touched', () => {
@@ -1697,7 +1696,7 @@ test('the promise recorded at the first edit is the one judged: the plan reworde
     fs.writeFileSync(plan, ENDED(`moves: A1 to 2\n${line}`));
     assert.match(owed(), /its changed promise said in the closing message, as the plan has it: "moves changed \(2026-12-22\): A1 to 3/, 'unsaid');
     assert.equal(stopGate(s.id, s.file, REPOS, `${CLOSE}\n**${line}**`), null, 'said');
-  } finally { counter.run = () => COUNTS; }
+  } finally { counter.run = fakeCounts; }
   // the next piece of the same plan: the change was the last one's
   fs.writeFileSync(plan, MOVES(`moves: A1 to 2\n${line}`).replace('## Goal\nx', '## Goal\nnext'));
   // (dated here: Linux stamps a file by a clock some milliseconds behind Date.now(), so a write just after the close reads as before it)
@@ -1757,7 +1756,7 @@ test('the closing gate lets a piece land once its promised number holds', () => 
   fs.writeFileSync(plan, MOVES('moves: A1 to 2').replace('3 of 9 differ\n', '3 of 9 differ\nafter: node eval.mjs — 1 of 9 differ\n').replace('## Goal\nx', '## Goal\nx\ncourse: kept\noutcome: land'));
   bigEdit(s);
   counter.run = () => ({ A1: { n: 2, of: 33 } });
-  try { assert.equal(stopGate(s.id, s.file, REPOS, DONE + '\nDocs: README.md still right.'), null, 'kept: it closes'); } finally { counter.run = () => COUNTS; }
+  try { assert.equal(stopGate(s.id, s.file, REPOS, DONE + '\nDocs: README.md still right.'), null, 'kept: it closes'); } finally { counter.run = fakeCounts; }
   s.clean();
 });
 
@@ -1861,7 +1860,7 @@ test('a count that ran out of time says "not counted": the edit passes, the push
     assert.deepEqual(lastStart(s).before, { A1: { n: 2, of: 33 } }, 'the start is recorded once counted');
     fs.writeFileSync(plan, ENDED('moves: A1 to 2\nmoves changed (2026-12-22): A1 to 1 — it began at 2'));
     assert.equal(push('p3'), null, 'a dated change frees it');
-  } finally { counter.run = () => COUNTS; }
+  } finally { counter.run = fakeCounts; }
   s.clean();
 });
 
@@ -1888,7 +1887,7 @@ test('counter: a gate counts the numbers a plan promises, and only those', () =>
     assert.deepEqual(asked, [['A1']], 'all of them take longer than a hook has');
     assert.deepEqual(lastStart(s).before, { A1: { n: 4, of: 33 } }, 'one not asked for is no start number');
     s.clean();
-  } finally { counter.run = () => COUNTS; }
+  } finally { counter.run = fakeCounts; }
   const got = realCount(TOOLKIT, false, ['H1']);
   assert.ok(got['*']?.late || (!got.H1.unasked && got.A1.unasked), JSON.stringify(got));
 });

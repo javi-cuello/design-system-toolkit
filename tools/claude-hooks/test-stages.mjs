@@ -10,7 +10,7 @@ import { planDone, noteCurrent, revalidationGaps, currentFile, REVALIDATE_FROM, 
 import { principleList, principleGaps, judged } from './moves.mjs';
 import { listOf } from '../toolkit-check/principles.mjs';
 import { note } from './refusals.mjs';
-import { gatesBench, TOOLKIT, REPOS, touched, user, PLAN_TEXT, DONE, call, edit, review, withId, at, lines } from './gates-bench.mjs';
+import { gatesBench, TOOLKIT, REPOS, ticking, gitIn, touched, user, PLAN_TEXT, DONE, call, edit, review, withId, at, lines } from './gates-bench.mjs';
 
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-stages-')));
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -444,13 +444,13 @@ test('stage size: a stage past its Size in days takes no new full-size piece unt
 });
 
 test('review cap: after the Root-cause round, a further review is refused until the outcome says land or park (§D 28)', () => {
-  const git = (r, ...a) => spawnSync('git', ['-C', r, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' });
+  const git = gitIn;
   const R = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cap-')));
   spawnSync('git', ['init', '-q', R]); git(R, 'commit', '-q', '--allow-empty', '-m', 'x');
   const W = path.join(R, '.claude/worktrees', 'w1');
   git(R, 'worktree', 'add', '-q', '-b', 'worktree-w1', W); fs.writeFileSync(path.join(W, 'a.mjs'), 'a\n'); git(W, 'add', 'a.mjs'); git(W, 'commit', '-q', '-m', 'a');
-  let clock = Date.now() - 3600 * 1000, k = 0;
-  const at = (rec) => ({ ...rec, timestamp: new Date(clock += 1000).toISOString() });
+  let k = 0;
+  const at = ticking();
   const touch = () => fs.appendFileSync(path.join(W, 'a.mjs'), `x${k++}\n`);
   const ROOT = '\nRoot cause: both findings came from deriving the slot twice; the derive now has one owner.\nClass: the slot; readers a.mjs:3 (fixed), b.mjs:9 (reads the derived one)';
   const on = (id, extra = '') => at(withId(review({ prompt: `Review the diff in ${W}${extra}` }), id));
