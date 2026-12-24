@@ -6,13 +6,13 @@ The agent looks up the project's components, contracts, tokens, screen recipe,
 change log and audit. It also checks the code it wrote (`validate`). Named `docs-mcp` until 2026-11-04: it serves the
 system, not only its docs.
 
-It reads the site's JSON API — `tools/docs-site/src/pages/api/`, written at build
-time beside the pages — over HTTP. The local dashboard service and a deployed
-copy of the site serve the same files, so the only thing that changes between
-them is `DOCS_URL`.
+It reads the site's JSON API, written at build time beside the pages
+(`tools/docs-site/src/pages/api/`), over HTTP or from a folder. The local
+dashboard service and a deployed copy of the site serve the same files. Only
+`DOCS_URL` changes between them; `DOCS_DIR` names a folder instead.
 
 **One instance, one project.** Projects are different customers. A server is
-started with one project's URL. It has no way to name, list or reach another.
+started with one project's URL or folder. It has no way to name, list or reach another.
 Each project is its own entry in the client's config.
 
 ## Tools
@@ -25,12 +25,12 @@ Each project is its own entry in the client's config.
 | `validate` | generated code checked against the library and its contracts |
 | `get_component` | one component's page in full |
 | `get_tokens` | collections, or one collection's variables per mode |
-| `get_changes` | the change log, newest first |
+| `get_changes` | the change log, newest first, with how many entries match |
 | `get_audit` | findings, component scores and recent runs |
 | `get_project_knowledge` | what the project decided and how it designs |
 | `get_screen_recipe` | how this project builds a screen, from its stored screens |
-| `list_pages` | every page of the site, found by following its own links |
-| `read_page` | any page as plain text, as a reader sees it |
+| `list_pages` | the pages the site lists in `llms.txt` or links to: path and title |
+| `read_page` | any page as Markdown, as a reader sees it |
 
 [REFERENCE.md](REFERENCE.md#tools) says in full what each tool returns.
 
@@ -43,6 +43,7 @@ drawn by script, and its data is `get_audit`.
 
     (cd tools/system-mcp && pnpm install --frozen-lockfile)
     DOCS_URL=http://127.0.0.1:9232 node tools/system-mcp/server.mjs      # one project's port
+    DOCS_DIR=<folder> node tools/system-mcp/server.mjs                   # a built site, or a copy of its api/
 
 In the Claude app, `~/Library/Application Support/Claude/claude_desktop_config.json`, and in another agent's file as [docs/setup.md](../../docs/setup.md#another-agent) shows (TOML for Codex):
 
@@ -54,9 +55,11 @@ In the Claude app, `~/Library/Application Support/Claude/claude_desktop_config.j
       }
     }
 
-On this machine, point `DOCS_URL` at the project's address, `http://<label>.localhost:9220`. The dashboards' front door starts its dashboard when stopped, and relays to it wherever it runs. A port address still works: the server knows the project by its label (`DOCS_PROJECT`, else the one whose port `DOCS_URL` names), never by the port.
+On this machine, point `DOCS_URL` at the project's address, `http://<label>.localhost:9220`. The dashboards' front door starts its dashboard when stopped, and relays to it wherever it runs. A port address still works. The server knows the project by its label: `DOCS_PROJECT`, else the one whose port `DOCS_URL` names.
 
 Deployed, `DOCS_URL` is the site's address. The server needs nothing else.
+
+Set exactly one of `DOCS_URL` and `DOCS_DIR`. A folder gives the same tools and answers. [REFERENCE.md](REFERENCE.md#from-a-folder) says what it holds.
 
 ## Before and after generating
 
@@ -75,14 +78,14 @@ It exits 1 on a finding. Project-check's `validate` gate runs it over the code a
 ## Test
 
     node tools/system-mcp/smoke.mjs http://127.0.0.1:9232
-    node tools/system-mcp/smoke.mjs <project home>/site      # a built site, served on a free port
+    node tools/system-mcp/smoke.mjs <project home>/site      # a built site, served on a free port, then read as a folder
 
 The smoke test starts the server as a client would and calls every tool. It fails on any error
 or empty answer. It also fails when the page list misses the foundations or changes pages. `bin/check` runs it on every project's built site. Without this folder's packages it is a skip (exit 77), never a pass.
 
     node tools/system-mcp/test-server.mjs
 
-This test holds every tool's exact answer over `fixtures/site/`. That folder is a committed stand-in of what the docs site writes. So the server is tested where no project has a built site, CI included. `bin/check` always runs it; it skips as the smoke does. Both serve a folder with `serve-folder.mjs`. [REFERENCE.md](REFERENCE.md#test-fixture) says how the fixture is made and kept in step.
+This test holds every tool's exact answer over `fixtures/site/`. That folder is a committed stand-in of what the docs site writes. So the server is tested where no project has a built site, CI included. `bin/check` always runs it; it skips as the smoke does. Both serve a folder with `serve-folder.mjs`. `page-text.mjs` turns a page into Markdown. [REFERENCE.md](REFERENCE.md#test-fixture) says how the fixture is made and kept in step.
 
 ## Limits
 

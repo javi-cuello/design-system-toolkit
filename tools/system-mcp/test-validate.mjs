@@ -68,6 +68,23 @@ ok('a hidden input is no field: it is not a raw element', !validate('<input type
   ok('a §6 ruling scoped validate waives only the finding it names whole: its file and what was found; another scope waives nothing',
     left.length === 2 && left.every((f) => !(f.file === 'src/a.css' && f.found === '#fff')));
 }
+{
+  const sets = (folders) => Object.entries(folders).map(([name, folder]) => ({ name, folder })), page = { title: 'Dialog', components: sets({ 'Dialog': 'dialog', '_Dialog - Item': 'dialog-item', 'Dialog foot': 'dialog-foot' }), contracts: { 'dialog-item': { a: 1 }, dialog: { b: 1 } } };
+  const { contractFor } = await import('./validate.mjs'), of = (name) => contractFor(page, name);
+  ok('a set is held to its own contract, its page\'s name to the page\'s, and one without says so', of('_dialog - item').key === 'dialog-item' && of('Dialog').key === 'dialog' && of('dial').key === 'dialog'
+    && of('Dialog foot').contract === null && /Dialog foot has no contract of its own; its page has dialog-item, dialog/.test(of('Dialog foot').why) && /Dialog has no contract/.test(contractFor({ ...page, contracts: undefined }, 'Dialog').why));
+  // (a folder is not its set's name: a second set of the same words gets one of its own, a phone's carries its platform)
+  const twins = { title: 'Button', components: sets({ '.Button': 'button', 'Button': 'button-ff00aa' }), contracts: { button: {}, 'button-ff00aa': {} } };
+  const phone = { title: 'Button', components: sets({ 'Button': 'ios-button', 'Button group': 'ios-button-group' }), contracts: { 'ios-button': {}, 'ios-button-group': {} } };
+  const held = [[twins, 'Button'], [twins, 'button'], [twins, '.Button'], [phone, 'Button'], [phone, 'button-group']].map(([p, name]) => contractFor(p, name).key);
+  ok('a set is found by its folder, its exact name first', held.join() === 'button-ff00aa,button-ff00aa,button,ios-button,ios-button-group', held.join());
+  const unsure = contractFor({ ...twins, components: sets({ '.Button': 'button', '_Button': 'button-ff00aa' }) }, 'button');
+  ok('a name two sets share is said, never the first of them', !unsure.contract && /names \.Button and _Button/.test(unsure.why), JSON.stringify(unsure));
+}
+{
+  const raw = validate('a { color: hsl(210 40% 50%); background: oklch(0.7 0.1 200); fill: hsl(var(--brand)); stroke: hsl(0 0% 0% / 0); outline-color: rgba(var(--blue-5), .5) } const c = color("x1") + lab(5, 2);', { collections: {} });
+  ok('a colour written in any CSS function is raw, one made of a variable or fully clear is not', raw.map((x) => x.found).join() === 'hsl(210 40% 50%),oklch(0.7 0.1 200)', JSON.stringify(raw));
+}
 ok('a commented-out import is not read; a live one after a block comment keeps its line',
   validate("// import { Button } from './old-button';\n/*\nimport { Button } from './old';\n*/\nimport { Button } from '@/design-system/button';", { collections: {} }, null, ['Button'], { from: ['@/design-system/'] }).length === 0
   && validate("/* a\nb */\nimport { Button } from './old';", { collections: {} }, null, ['Button'], { from: ['@/design-system/'] })[0].line === 3);

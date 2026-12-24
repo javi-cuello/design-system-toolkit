@@ -69,6 +69,21 @@ const REPLACES = {
 // a component's title as code names it: Text input → TextInput
 const pascal = (t) => String(t).split(/[^A-Za-z0-9]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join('');
 
+/**
+ * The contract a named component's props are held to, on its page's data (api/components/<slug>.json): the set of that
+ * name, or the page's own when the page is what was named, by the folder its contract is stored under. Else null and `why`.
+ */
+export function contractFor(page, name) {
+  const words = (t) => (String(t).toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).join(' '), keys = Object.keys(page.contracts || {});
+  // (its exact name first: ".Button" and "Button" are two sets of the same words)
+  const named = (t) => [(x) => String(x), (x) => String(x).toLowerCase(), words].map((as) => page.components.filter((c) => as(c.name) === as(t))).find((hits) => hits.length) || [];
+  const hits = [name, page.title].map(named).find((h) => h.length) || page.components;
+  if (hits.length > 1) return { contract: null, why: `"${name}" names ${hits.map((c) => c.name).join(' and ')}: ask for one by its exact name` };
+  const [set] = hits;
+  if (set && keys.includes(set.folder)) return { contract: page.contracts[set.folder], key: set.folder };
+  return { contract: null, why: keys.length && set ? `${set.name} has no contract of its own; its page has ${keys.join(', ')}` : `${page.title} has no contract` };
+}
+
 export function validate(code, tokens, contract = null, components = [], { from = [] } = {}) {
   const have = new Map(components.map((c) => [String(c).toLowerCase(), c]));
   const byCode = new Map(components.map((c) => [pascal(c), c]));
@@ -91,12 +106,12 @@ export function validate(code, tokens, contract = null, components = [], { from 
   lines.forEach((line, i) => {
     // a comment documents code, it is not code (`<button>` in a JSDoc line)
     if (/^\s*(\/\/|\/\*|\*)/.test(line)) return;
-    // a colour written raw
-    for (const m of line.matchAll(/#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)/g)) {
+    // a colour written raw: a hex or one of CSS's colour functions (https://www.w3.org/TR/css-color-4/#color-syntax)
+    for (const m of line.matchAll(/#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)|(?<![\w-])(?:hsla?\(\s*[\d.-]|(?:hwb|(?:ok)?lab|(?:ok)?lch)\(\s*[\d.]+%?\s(?!,)|color\(\s*[a-z][\w-]*\s+[\d.-])[^()]*\)/g)) {
       const c = colour(m[0]);
       // fully transparent draws nothing: no token is wanted for it
-      if (!c || c[3] === 0) continue;
-      const hit = values.find(([, v]) => same(colour(v), c));
+      if (c ? c[3] === 0 : /^(#|rgb)/.test(m[0]) || /[/,]\s*0(\.0+)?%?\s*\)$/.test(m[0])) continue;
+      const hit = c && values.find(([, v]) => same(colour(v), c));
       out.push({ kind: 'raw colour', found: m[0], ...(hit && { use: hit[0] }), line: i + 1 });
     }
     // a token named that the library does not have
@@ -160,10 +175,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const { components: pages } = await get('index.json');
   let contract = null;
   if (component) {
-    const page = pages.find((p) => p.slug === component.toLowerCase() || p.title.toLowerCase() === component.toLowerCase());
+    const page = pages.find((p) => p.slug === component.toLowerCase() || p.title.toLowerCase() === component.toLowerCase() || p.sets.some((s) => s.name.toLowerCase() === component.toLowerCase()));
     if (!page) { console.error(`no component "${component}"`); process.exit(2); }
-    contract = Object.values((await get(`components/${page.slug}.json`)).contracts || {})[0] || null;
+    const held = contractFor(await get(`components/${page.slug}.json`), component);
+    contract = held.contract;
+    if (!contract) console.error(`props not checked: ${held.why}`);
   }
+  const unheld = component && !contract ? '; props not checked' : '';
   let n = 0;
   const all = [];
   for (const file of files) {
@@ -173,6 +191,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     n += found.length;
   }
   if (asJson) { console.log(JSON.stringify(all)); process.exit(n ? 1 : 0); }
-  console.log(n ? `${n} finding(s) in ${files.length} file(s)` : `clean (${files.length} file(s)): every colour a token, every token, value and component the library has`);
+  console.log(n ? `${n} finding(s) in ${files.length} file(s)${unheld}` : `clean (${files.length} file(s)): every colour a token, every token, value and component the library has${unheld}`);
   process.exit(n ? 1 : 0);
 }

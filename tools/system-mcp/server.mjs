@@ -1,17 +1,27 @@
 #!/usr/bin/env node
 // Read-only MCP server over ONE project's docs site. It reads the site's JSON
 // API (tools/docs-site/src/pages/api/), so the same server works against the local
-// dashboard service and a deployed copy: only DOCS_URL changes. One instance
+// dashboard service, a deployed copy (DOCS_URL) and a folder (DOCS_DIR). One instance
 // is one project, and nothing here can reach another; projects are different
 // customers, so each gets its own entry in the client's config.
 //
 //   DOCS_URL=http://127.0.0.1:9232 [DOCS_PROJECT=<label>] node server.mjs
+//   DOCS_DIR=<folder> node server.mjs     a built site, or a copy of its api/ (and .md pages), read from disk: no port
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
+import { readdirSync, readFileSync } from "node:fs";
+import { basename, resolve } from "node:path";
+import { fileIn } from "./serve-folder.mjs";
+import { decode, textOf } from "./page-text.mjs";
 
-const BASE = (process.env.DOCS_URL || "").replace(/\/$/, "");
-if (!BASE) { console.error("Set DOCS_URL to one project's docs site, e.g. http://127.0.0.1:9232"); process.exit(2); }
+const { DOCS_URL, DOCS_DIR } = process.env;
+if (!DOCS_URL === !DOCS_DIR) {
+  console.error(`Set exactly one of DOCS_URL (one project's docs site, e.g. http://127.0.0.1:9232) and DOCS_DIR (a folder holding its built site, or a copy of its api/): ${DOCS_URL ? "both are" : "neither is"} set`);
+  process.exit(2);
+}
+const DIR = DOCS_DIR ? resolve(DOCS_DIR) : null;
+const BASE = DIR || DOCS_URL.replace(/\/$/, "");
 
 // A project's dashboard on this machine runs on demand (tools/figma-audit/dashboards.mjs), stops when idle, and may be
 // started off its own port. So on this machine the project is known by its label, never by a port: DOCS_PROJECT, else
@@ -43,7 +53,12 @@ async function ours() {
   checked = Date.now();
 }
 // the read tried again once only when it threw, never when finding the project did (that already went through the front door)
-const read = async (path) => { await ours(); try { return await fetch(base + path); } catch { checked = 0; await ours(); return fetch(base + path); } };
+// A folder is read straight from disk, answered as a site would answer.
+const read = async (path) => {
+  if (DIR) { const f = fileIn(DIR, path); return new Response(f && readFileSync(f), { status: f ? 200 : 404 }); }
+  await ours(); try { return await fetch(base + path); } catch { checked = 0; await ours(); return fetch(base + path); }
+};
+const missed = (path, status) => Object.assign(new Error(DIR && status === 404 ? `${path} is not in ${DIR}` : `${base}${path} answered ${status}`), { status });
 
 // A minute's cache: a conversation asks several questions of the same files,
 // and the site only changes when a snapshot or an audit lands.
@@ -53,7 +68,7 @@ async function get(path) {
   if (hit && Date.now() - hit.at < 60000) return hit.data;
   let r;
   r = await read("/api/" + path);
-  if (!r.ok) throw new Error(`${base}/api/${path} answered ${r.status}${r.status === 404 ? " (is the site built with the API?)" : ""}`);
+  if (!r.ok) { const e = missed("/api/" + path, r.status); if (r.status === 404) e.message += " (is the site built with the API?)"; throw e; }
   const data = await r.json();
   cache.set(path, { at: Date.now(), data });
   return data;
@@ -85,7 +100,7 @@ async function findPage(name) {
 // tool's error, which names the URL and the status, instead of a server that
 // only says it disconnected.
 const index = await get("index.json").catch(() => null);
-const server = new McpServer({ name: "system-" + (index ? index.project.id : new URL(BASE).host), version: "1.0.0" }, {
+const server = new McpServer({ name: "system-" + (index ? index.project.id : DIR ? basename(DIR) : new URL(BASE).host), version: JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")).version }, {
   // when, before what: an agent with this server loaded and instructions that read as documentation never called it
   // while building a page (skill-evals' first screen baselines, 2026-11-04)
   instructions: `The ${index ? index.project.name : "project's"} design system, which this project's interface is built from: its components, tokens, change log and audit. ` +
@@ -94,12 +109,12 @@ const server = new McpServer({ name: "system-" + (index ? index.project.id : new
 });
 
 tool("overview", {
-  description: "What this design system's docs hold: project, snapshot, every component page with a one-line summary, its audit score (0–100) and open findings, token collections, change-log and audit totals.",
+  description: "What this design system's docs hold: project, snapshot (its date, the project commit the data was built from, or why there is none, and a hash that moves only when the data does), every component page with a one-line summary, its audit score (0–100) and open findings, token collections, change-log and audit totals.",
   inputSchema: {},
 }, async () => reply(await get("index.json")));
 
 tool("search", {
-  description: "Find components (by name or guidance text) and tokens (by name) matching a query.",
+  description: "Find components (by name or guidance text), tokens and styles (by name) matching a query: the first 100 tokens and 50 styles, with how many were found.",
   inputSchema: { query: z.string().describe("Words to look for, e.g. 'date picker' or 'surface'") },
 }, async ({ query }) => {
   const q = query.toLowerCase();
@@ -110,7 +125,7 @@ tool("search", {
   for (const [collection, c] of Object.entries(tokens.collections || {}))
     for (const name of namesOf(c)) if (has(name, q)) tokenHits.push(collection + " / " + name);
   const styles = ["textStyles", "paintStyles", "effects"].flatMap((k) => (tokens[k] || []).filter((s) => has(s.name, q)).map((s) => k + ": " + s.name));
-  return reply({ components, tokens: tokenHits.slice(0, 100), styles: styles.slice(0, 50), truncated: tokenHits.length > 100 });
+  return reply({ components, tokens: tokenHits.slice(0, 100), styles: styles.slice(0, 50), found: { tokens: tokenHits.length, styles: styles.length }, truncated: tokenHits.length > 100 || styles.length > 50 });
 });
 
 tool("get_contract", {
@@ -124,14 +139,14 @@ tool("get_contract", {
 });
 
 tool("validate", {
-  description: "Check generated code against this design system: every raw colour (and the token that holds it, if one does), every token name the library does not have, every raw HTML element the library has a component for (<button> where it has Button), every library component defined in the code instead of imported (a copy), with `from` given every library component imported from elsewhere, and, with a component named, every prop value its contract does not have. Run it on what you wrote before handing it over.",
+  description: "Check generated code against this design system: every raw colour (and the token that holds it, if one does), every token name the library does not have, every raw HTML element the library has a component for (<button> where it has Button), every library component defined in the code instead of imported (a copy), with `from` given every library component imported from elsewhere, and, with a component named, every prop value its contract does not have; `props` says which contract that was, or why none was read. Run it on what you wrote before handing it over.",
   inputSchema: { code: z.string().describe("The markup, styles or component code to check"), component: z.string().optional().describe("The component the code renders, to hold its props to its contract"), from: z.array(z.string()).optional().describe("Where the system's components are imported from, as prefixes, e.g. ['@/design-system/']") },
 }, async ({ code, component, from }) => {
-  const { validate } = await import("./validate.mjs");
-  let contract = null;
-  if (component) { const page = await findPage(component); if (page) contract = Object.values((await get("components/" + page.slug + ".json")).contracts || {})[0] || null; }
-  const found = validate(code, await get("tokens.json"), contract, ((await get("index.json")).components || []).map((p) => p.title), { from: from || [] });
-  return reply({ clean: !found.length, findings: found });
+  const { validate, contractFor } = await import("./validate.mjs");
+  const page = component && await findPage(component);
+  const held = page ? contractFor(await get("components/" + page.slug + ".json"), component) : { contract: null, why: component ? `no component matches "${component}"` : "no component named" };
+  const found = validate(code, await get("tokens.json"), held.contract, ((await get("index.json")).components || []).map((p) => p.title), { from: from || [] });
+  return reply({ clean: !found.length, findings: found, props: held.contract ? `held to ${held.key}'s contract` : `not checked: ${held.why}` });
 });
 
 tool("get_component", {
@@ -153,18 +168,19 @@ tool("get_tokens", {
   const tokens = await get("tokens.json");
   const cols = tokens.collections || {};
   if (!collection) return reply({ collections: Object.entries(cols).map(([n, c]) => ({ name: n, modes: c.modes, count: namesOf(c).length })),
-                                   textStyles: (tokens.textStyles || []).map((s) => s.name), effects: (tokens.effects || []).map((s) => s.name) });
+                                   textStyles: (tokens.textStyles || []).map((s) => s.name), paintStyles: (tokens.paintStyles || []).map((s) => s.name), effects: (tokens.effects || []).map((s) => s.name) });
   const key = Object.keys(cols).find((k) => k.toLowerCase() === collection.toLowerCase());
   if (!key) return reply({ error: `No collection "${collection}".`, collections: Object.keys(cols) });
   const c = cols[key];
   const names = namesOf(c).filter((n) => !query || has(n, query.toLowerCase()));
   return reply({ collection: key, modes: c.modes,
+    total: names.length,
     variables: Object.fromEntries(names.slice(0, 300).map((n) => [n, { ...variableOf(c, n), ...(c.descriptions && c.descriptions[n] ? { description: c.descriptions[n] } : {}) }])),
     truncated: names.length > 300 });
 });
 
 tool("get_changes", {
-  description: "The change log, newest first: what moved in each snapshot, per component, with each change's level for Figma files and for code where graded. Filter by component and date.",
+  description: "The change log, newest first: what moved in each snapshot, per component, with each change's level for Figma files and for code where graded. `total` counts the entries that match, `entries` holds the first `limit` of them. Filter by component and date.",
   inputSchema: {
     component: z.string().optional().describe("Slug, title or set name"),
     since: z.string().optional().describe("ISO date, e.g. 2026-09-01"),
@@ -175,18 +191,19 @@ tool("get_changes", {
     const page = await findPage(component);
     if (!page) return reply({ error: `No component matches "${component}".` });
     const c = await get("components/" + page.slug + ".json");
-    return reply(c.changes.filter((e) => !since || e.at >= since).reverse().slice(0, limit));
+    const own = c.changes.filter((e) => !since || e.at >= since).reverse();
+    return reply({ total: own.length, entries: own.slice(0, limit) });
   }
-  const log = (await get("changes.json")).filter((e) => !since || e.at >= since).reverse().slice(0, limit);
+  const log = (await get("changes.json")).filter((e) => !since || e.at >= since).reverse();
   // Folder lists run to hundreds of names on a bulk change; the graded
   // changes are the readable part, the counts say how much moved.
-  return reply(log.map((e) => {
-    const c = e.components || {}, t = e.tokens || {};
+  return reply({ total: log.length, entries: log.slice(0, limit).map((e) => {
+    const c = e.components || {}, t = e.tokens || {}, graded = (e.grade && e.grade.changes) || [];
     return { at: e.at, file: e.file,
       components: { added: c.added || [], removed: c.removed || [], changed: (c.changed || []).length > 40 ? `${c.changed.length} components` : c.changed || [] },
       tokens: { added: (t.added || []).length, removed: (t.removed || []).length, changed: (t.changed || []).length },
-      changes: ((e.grade && e.grade.changes) || []).slice(0, 40).map((x) => ({ type: x.group, figma: x.figma, code: x.code, subject: x.subject, what: x.what })) };
-  }));
+      graded: graded.length, changes: graded.slice(0, 40).map((x) => ({ type: x.group, figma: x.figma, code: x.code, subject: x.subject, what: x.what })) };
+  }) });
 });
 
 tool("get_audit", {
@@ -207,13 +224,14 @@ tool("get_audit", {
     rows = rows.filter((r) => r.page === page.slug);
   }
   const scores = page ? (audit.scores || []).filter((s) => s.page === page.slug) : (audit.scores || []);
-  return reply({ total: rows.length, rows: rows.slice(0, limit), scores, runs: audit.runs.slice(0, runs) });
+  return reply({ total: rows.length, rows: rows.slice(0, limit), scores, totalRuns: audit.runs.length, runs: audit.runs.slice(0, runs) });
 });
 
 // ---- every page, as text ---------------------------------------------------
 // The JSON tools answer exact questions; these two make the rest of the site
 // readable without an endpoint per page, which would drift the day a page
-// changes. The page list is found by following the site's own links, so a
+// changes. The page list is the site's own: what its llms.txt lists (the
+// build adds every page with a Markdown copy) and what its links reach, so a
 // new page is listed without anything here knowing it exists.
 const pageCache = new Map();
 async function html(path) {
@@ -221,40 +239,42 @@ async function html(path) {
   if (hit && Date.now() - hit.at < 60000) return hit.text;
   let r;
   r = await read(path);
-  if (!r.ok) throw new Error(`${base}${path} answered ${r.status}`);
+  if (!r.ok) throw missed(path, r.status);
   const text = await r.text();
   pageCache.set(path, { at: Date.now(), text });
   return text;
 }
 const linksOf = (h) => [...h.matchAll(/href="(\/[^"#?]*)"/g)].map((m) => m[1].replace(/\/$/, "") || "/")
-  .filter((u) => !/^\/(_astro|api|audit\/|previews)\b/.test(u) && !/\.(css|js|json|png|svg|ico|webp)$/.test(u));
+  .filter((u) => !/^\/((_astro|api|previews)(\/|$)|audit\/)/.test(u) && !/\.(css|js|json|md|png|svg|ico|webp)$/.test(u));
+// A page's Markdown, as the docs site's build writes it beside the HTML (tools/docs-site/agent-copy.mjs).
+const twinOf = (p) => `${p === "/" ? "" : p}/index.md`;
 async function allPages(cap = 600) {
-  const seen = new Set(["/"]), queue = ["/"], out = [];
+  // a folder without the site's HTML: its pages are the .md files it holds, each titled by its first heading
+  if (DIR && !fileIn(DIR, "/")) {
+    // (each name encoded, as an address is: a folder may be called "100%")
+    const files = readdirSync(DIR, { recursive: true }).map((f) => "/" + f.split(/[\\/]/).map(encodeURIComponent).join("/")).filter((f) => f.endsWith(".md")).sort();
+    const twins = files.filter((f) => f.endsWith("/index.md"));
+    if (!twins.length) throw new Error(`${DIR} holds no pages, HTML or Markdown: the other tools read its api/`);
+    const pages = await Promise.all(twins.map(async (f) => { const path = f.slice(0, -"/index.md".length) || "/"; return { path, title: ((await html(twinOf(path))).match(/^# (.+)$/m) || [])[1] || path }; }));
+    return { pages, unread: files.filter((f) => !twins.includes(f)).map((f) => `${f}: not a page's index.md`), left: 0 };
+  }
+  const out = [], unread = [];
+  let listed = ""; try { listed = await html("/llms.txt"); } catch (e) { unread.push(`/llms.txt: ${e.message}; only pages the site links to are listed`); }
+  const seen = new Set(["/", ...[...listed.matchAll(/\]\((\/[^)\s]*)index\.md\)/g)].map((m) => m[1].replace(/\/$/, "") || "/")]), queue = [...seen];
   while (queue.length && out.length < cap) {
     const u = queue.shift();
-    let h; try { h = await html(u); } catch { continue; }
+    let h; try { h = await html(u); } catch (e) { unread.push(`${u}: ${e.message}`); continue; }
     const title = (h.match(/<title>([^<]*)<\/title>/) || [])[1] || u;
     out.push({ path: u, title: decode(title) });
     for (const l of linksOf(h)) if (!seen.has(l)) { seen.add(l); queue.push(l); }
   }
-  return out;
+  return { pages: out, unread, left: queue.length };
 }
-const decode = (t) => t.replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
-  .replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n))
-  .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)));
-// The page's main content as plain text: headings marked, table rows as
-// cells joined by " | ", list items as "- ". Scripts, styles and drawings go.
-function textOf(h) {
-  const main = (h.match(/<main[\s\S]*?<\/main>/) || [h])[0];
-  return decode(main
-    // (no text a reader sees: https://html.spec.whatwg.org/multipage/rendering.html#hidden-elements, and a drawing)
-    .replace(/<(script|style|svg|template)[\s\S]*?<\/\1>/g, "")
-    .replace(/<h([1-6])[^>]*>/g, (_, n) => "\n\n" + "#".repeat(+n) + " ").replace(/<\/h[1-6]>/g, "\n")
-    .replace(/<\/t[dh]>\s*<t[dh][^>]*>/g, " | ").replace(/<tr[^>]*>/g, "\n").replace(/<li[^>]*>/g, "\n- ")
-    .replace(/<(br|\/p|\/div|\/section|\/table|\/ul|\/ol|\/dt|\/dd|\/figcaption)[^>]*>/g, "\n")
-    // A space, not nothing: a label and its number sit in sibling elements
-    // ("Finished" and "41"), and removing the tags ran them together.
-    .replace(/<[^>]+>/g, " ")).replace(/[ \t]+/g, " ").replace(/ *\n */g, "\n").replace(/\n\s*\n\s*\n+/g, "\n\n").trim();
+// A page as Markdown: rendered from its HTML, or from a folder without it, the page's own .md as the build rendered it.
+async function pageText(p) {
+  try { return textOf(await html(p)); } catch (e) { if (!DIR || e.status !== 404) throw e; }
+  // (the page named, not the file tried last)
+  try { return (await html(twinOf(p))).trimEnd(); } catch (e) { throw e.status === 404 ? missed(p, 404) : e; }
 }
 
 tool("get_project_knowledge", {
@@ -266,7 +286,7 @@ tool("get_project_knowledge", {
   },
 }, async ({ part, scope, topic }) => {
   let k;
-  try { k = await get("knowledge.json"); } catch (e) { if (!/answered 404/.test(e.message)) throw e; return reply({ note: "This site publishes no project knowledge: rebuild it with the current docs site." }); }
+  try { k = await get("knowledge.json"); } catch (e) { if (e.status !== 404) throw e; return reply({ note: "This site publishes no project knowledge: rebuild it with the current docs site." }); }
   const decisions = scope ? k.decisions.filter((d) => d.scope.toLowerCase() === scope.toLowerCase()) : k.decisions;
   let guidance = k.guidance;
   // a topic filters the guidance only: asked with part product or decisions, it is no error
@@ -288,7 +308,7 @@ tool("get_screen_recipe", {
   // a site built before the page has none: said, not an error, and how to get it
   let r;
   // only a missing page; a site that does not answer or a broken file is the error it is
-  try { r = await get("screens.json"); } catch (e) { if (!/answered 404/.test(e.message)) throw e; return reply({ screens: 0, note: "This site has no screen recipe: rebuild it with the current docs site (the recipe is api/screens.json, tools/snapshot/recipes.cjs)." }); }
+  try { r = await get("screens.json"); } catch (e) { if (e.status !== 404) throw e; return reply({ screens: 0, note: "This site has no screen recipe: rebuild it with the current docs site (the recipe is api/screens.json, tools/snapshot/recipes.cjs)." }); }
   if (!r.screens) return reply({ screens: 0, note: "This project has no stored screens to derive a recipe from." });
   const s = section && section.toLowerCase(), p = path && path.toLowerCase();
   const inSection = (x) => !s || (x || "").toLowerCase() === s;
@@ -306,23 +326,24 @@ tool("get_screen_recipe", {
 });
 
 tool("list_pages", {
-  description: "Every page of this project's docs site, found by following its own links: path and title. Use read_page to read one.",
+  description: "The pages of this project's docs site, as its llms.txt lists them and its links reach them: path and title. `unread` names what could not be read. Use read_page to read one.",
   inputSchema: { filter: z.string().optional().describe("Only pages whose path or title contains this") },
 }, async ({ filter }) => {
   const q = filter && filter.toLowerCase();
-  const pages = (await allPages()).filter((p) => !q || has(p.path, q) || has(p.title, q));
-  return reply({ count: pages.length, pages });
+  const { pages: all, unread, left } = await allPages();
+  const pages = all.filter((p) => !q || has(p.path, q) || has(p.title, q));
+  return reply({ count: pages.length, pages, ...(unread.length && { unread }), ...(left && { more: `${left} more linked pages were not read: the list stops at ${all.length}` }) });
 });
 
 tool("read_page", {
-  description: "Any docs-site page as plain text — foundations, component pages, the tracker, the change log, the overview — exactly what a reader of the site sees. The audit dashboard is drawn by script, so its data comes from get_audit instead.",
+  description: "Any docs-site page as Markdown — foundations, component pages, the tracker, the change log, the overview — exactly what a reader of the site sees. The audit dashboard is drawn by script, so its data comes from get_audit instead.",
   inputSchema: {
     path: z.string().describe("A path from list_pages, e.g. /foundations/typography or /components/button"),
     offset: z.number().int().min(0).default(0).describe("Character offset, to read a long page in parts"),
   },
 }, async ({ path, offset }) => {
-  const p = "/" + String(path).replace(/^https?:\/\/[^/]+/, "").replace(/^\/+|\/+$/g, "");
-  const text = textOf(await html(p === "/" ? "/" : p));
+  const p = "/" + String(path).replace(/^https?:\/\/[^/]+/, "").replace(/[?#].*/, "").replace(/^\/+|\/+$/g, "").replace(/(^|\/)index\.(md|html)$/, "");
+  const text = await pageText(p);
   const part = text.slice(offset, offset + 40000);
   return reply({ path: p, length: text.length, offset, text: part, more: offset + part.length < text.length });
 });

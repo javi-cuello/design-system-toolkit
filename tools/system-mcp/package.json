@@ -1,5 +1,6 @@
 {
   "name": "toolkit-system-mcp",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "Read-only MCP server over one project's docs-site JSON API.",

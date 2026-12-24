@@ -68,7 +68,7 @@ FIGMA_ACCESS_TOKEN = "<token>"
 FIGMA_WS_HOST = "::1"
 ```
 
-The project's [system MCP server](../tools/system-mcp/README.md) is registered the same way, with its own command and `DOCS_URL`. Copilot CLI reads both skills folders, so it meets each skill twice, as two links to one folder. Cursor is not listed: its documentation could not be read to confirm its folders. Sources: GitHub's Copilot docs, VS Code's agent skills and MCP references, OpenAI's Codex docs, and Gemini CLI's docs.
+The project's [system MCP server](../tools/system-mcp/README.md) is registered the same way, with its own command and `DOCS_URL`, or `DOCS_DIR` for a built folder. Copilot CLI reads both skills folders, so it meets each skill twice, as two links to one folder. Cursor is not listed: its documentation could not be read to confirm its folders. Sources: GitHub's Copilot docs, VS Code's agent skills and MCP references, OpenAI's Codex docs, and Gemini CLI's docs.
 
 *Open:* Copilot, Codex and Gemini CLI have not been tried with these steps on a real machine. None is installed on the maintainer's machines (2026-12-16), so the folders and entries above follow each vendor's pages only.
 

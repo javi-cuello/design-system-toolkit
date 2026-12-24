@@ -1,0 +1,9 @@
+# Project A
+
+## Components
+
+- [Button](/components/button/index.md): Starts an action the user asks for.
+
+## Other pages
+
+- [Paints](/foundations/paints/index.md)
