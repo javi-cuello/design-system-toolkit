@@ -169,6 +169,20 @@ ok('a --contracts reading of a store unchanged since is the one kept, not derive
 fs.writeFileSync(path.join(byBase, 'button', 'contract.json'), JSON.stringify({ made: 'hand' }));
 const moved2 = againstBase(byBase, baseSha, { contracts: true, repo: fake, main: baseSha });
 ok('…and a store changed since is read anew', !moved2.reused && moved2.rederive.length === 0 && moved2.bad.length === 1, JSON.stringify(moved2));
+// what an earlier land left owing (land's --owed): a contract made by the derive main held when it was last committed is
+// listed to re-derive under a later base, one no derive made is left and named; without the asking both stay red
+{ const repo = folder('owed'), sh = (at, ...a) => require('node:child_process').execFileSync('git', ['-C', repo, ...a], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t', GIT_AUTHOR_DATE: at, GIT_COMMITTER_DATE: at } });
+  const comps = path.join(repo, 'components'), when = (min) => new Date(Date.now() + min * 60000).toISOString();
+  write(comps, 'button', compact(button), { contractOf: (s) => ({ made: 'base', name: s.name }) });
+  const hand = compact(button); hand.name = 'Hand'; write(comps, 'hand', hand, { contractOf: () => ({ made: 'hand' }) });
+  sh(when(1), 'init', '-q'); sh(when(1), 'add', '.'); sh(when(1), 'commit', '-qm', 'made before main moved');
+  // main tagged as each land pushed: base before that commit, main after it
+  const stamp = (min) => `green/${when(min).replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z')}`;
+  fg('tag', stamp(0), baseSha); fg('tag', stamp(2), mainSha);
+  const ask = (owed) => againstBase(comps, mainSha, { contracts: true, owed, repo: fake, main: mainSha });
+  const plain = ask(false), asked = ask(true);
+  ok('a check holds a contract to its base alone, an older derive\'s red', plain.rederive.length === 0 && plain.bad.length === 2, JSON.stringify(plain));
+  ok('…asked what is owed, the older derive\'s is to re-derive and the hand edit is left', JSON.stringify([asked.rederive, asked.left]) === '[["button"],["hand"]]' && asked.bad.length === 1, JSON.stringify(asked)); }
 // a full reading (bin/check's) is kept too, for land's --contracts reading after its push; and the key holds what the
 // derive options read beside the store (its tokens' dtcg files) and the projects root they are resolved under
 const keyed = store('keyed', (s) => ({ made: 'base', name: s.name }));
@@ -192,8 +206,7 @@ const multi = spawnSync(process.execPath, [path.join(__dirname, 'check-specs.cjs
 let mo = null; try { mo = JSON.parse(multi.stdout); } catch { /* said below */ }
 ok('the command takes several stores and answers each by its folder', mo && mo[good] && mo[handed] && mo[handed].bad.length === 1 && multi.status === 1, multi.stdout + multi.stderr);
 
-// a project whose repo holds commits its upstream does not (a re-derive whose push was refused) is named by the check,
-// never failed: the next bin/land pushes a re-derive's commit
+// a project whose repo holds commits its upstream does not is named by the check, never failed: its session's to push
 { const repo = folder('ahead'), origin = path.join(root, 'ahead.git');
   const run = (...a) => require('node:child_process').execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } });
   run('init', '-q', '--bare', '-b', 'main', origin); run('-C', repo, 'init', '-q', '-b', 'main'); run('-C', repo, 'remote', 'add', 'origin', origin);

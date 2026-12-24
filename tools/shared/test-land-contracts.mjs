@@ -9,7 +9,9 @@
 // found the tests stubbing the step, the stores' place and the push, and three wiring bugs passing under them).
 // A project behind its remote, diverged from it, or whose remote does not answer; its own builds, passing, failing and
 // over uncommitted work; a person who saves or switches branch during one; a hook that refuses; and the trailers its hooks
-// want are walked in the same land, each a project (report 4e500279). Last, a land killed during a build, and the next.
+// want are walked in the same land, each a project (report 4e500279). Then what a land leaves owing, told by the project alone:
+// one a push refused, re-derived by the next land though that moves no derive; and a land killed during a build, whose
+// contracts the next land re-derives.
 // test-land.mjs case (v) walks each refusal with stand-ins; this one proves the real pieces meet.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -220,6 +222,8 @@ TOOLKIT="$(node -e "console.log(require('./snapshot.config.json').toolkit)")"
   assert.match(r.out, /li: the push was refused \(.*not today.*\): button not re-derived, nothing committed; node /, r.out);
   assert.match(r.out, /lp: its commit was refused \(.*no such rule.*\): button not re-derived, nothing committed; node /, r.out);
   for (const p of [failing, denied, misnamed, elder, relative, hooked, savedRed]) assert.equal(git(p.origin, 'rev-list', '--count', 'main'), '1', `${p.repo}: ${r.out}`);
+  // what is still owed is said in one line, by the land that left it
+  assert.match(r.out, /^\s*(?:land: )?contracts still owed: ld, lf, li, lj, lk, ll, ln, lp: the next land re-derives them/m, r.out);
   // a save during the build stays the person's, uncommitted, whether the build passes or fails
   for (const p of [saved, savedRed]) assert.deepEqual({ status: git(p.repo, 'status', '--porcelain'), notes: stateOf(p).files[2] }, { status: 'M notes.txt', notes: 'saved\n' }, r.out);
   assert.deepEqual(files(saved), ['sheet.css', saved.rel]);
@@ -241,8 +245,14 @@ TOOLKIT="$(node -e "console.log(require('./snapshot.config.json').toolkit)")"
   git(main, 'worktree', 'add', '-q', '-b', 'worktree-next', wt2, 'origin/main');
   fs.writeFileSync(path.join(wt2, 'notes.txt'), 'a change no derive reads\n');
   git(wt2, 'add', 'notes.txt'); git(wt2, 'commit', '-qm', 'notes');
+  fs.rmSync(path.join(denied.repo, '.git', 'hooks', 'pre-push')); // (what refused its push is settled)
   const r2 = await quiet(() => land(wt2));
   assert.equal(r2.code, 0, r2.out);
+  // what the land before left owing is re-derived, though this one moves no file the derive reads; what is current is not
+  assert.match(r2.out, /li: button re-derived, committed and pushed/, r2.out);
+  assert.match(body(denied), /^Contracts re-derived after derive: a field every contract carries\n\nToolkit: tools\/component-contract\/derive\.cjs$/m);
+  assert.deepEqual(files(denied), ['sheet.css', denied.rel], r2.out);
+  assert.doesNotMatch(r2.out, /\b(px|pm|la|le): button/, r2.out);
   assert.match(r2.out, /landed worktree-next/, r2.out);
   assert.match(r2.out, /reference copies judged at [0-9a-f]{8} \(no project-green tag: its commit, 0 day\(s\) old\); 2 contract\(s\) re-derived under the base's derive/, r2.out);
   assert.equal(git(RT, 'rev-parse', 'HEAD'), rtAt, 'the land committed nothing to the reference copies');
@@ -296,6 +306,9 @@ TOOLKIT="$(node -e "console.log(require('./snapshot.config.json').toolkit)")"
     assert.ok(of && of.doc === path.join(tmp, 'projects', 'px', 'figma-design-system', 'design-system-context.md'), `the exact path's project: ${of && of.doc}`); }
   git(RT, 'reset', '-q', '--hard', 'HEAD~1'); // (pb and pg, which a land's check is red on)
   // a land killed during a build: the checkout as it was, and the worktree it left swept by a later land
+  // (one contract no derive made, a person's edit: left as it is by every land)
+  const byHand = path.join(behind.repo, behind.rel);
+  fs.writeFileSync(byHand, fs.readFileSync(byHand, 'utf8').replace('"movedByTheChange": true', '"movedByTheChange": "by hand"')); git(behind.repo, 'commit', '-qam', 'by hand'); git(behind.repo, 'push', '-q', 'origin', 'main');
   const was = stateOf(waits), wt3 = path.join(main, '.claude', 'worktrees', 'killed'), had = git(waits.origin, 'rev-parse', 'main');
   git(main, 'worktree', 'add', '-q', '-b', 'worktree-killed', wt3, 'origin/main');
   fs.appendFileSync(path.join(wt3, 'tools', 'component-contract', 'derive.cjs'), '\n{ const d1 = module.exports.derive; module.exports.derive = (...a) => ({ ...d1(...a), movedAgain: true }); }\n');
@@ -319,6 +332,11 @@ TOOLKIT="$(node -e "console.log(require('./snapshot.config.json').toolkit)")"
   const r4 = await quiet(() => land(wt4));
   assert.equal(r4.code, 0, r4.out);
   assert.equal(trees(waits).length, 1, 'the next land swept it');
-  assert.deepEqual(stateOf(waits), was, r4.out);
+  // and what the killed land never re-derived is re-derived now, told by the contracts alone; a hand edit is never taken for it
+  assert.match(r4.out, /lz: button re-derived, committed and pushed/, r4.out);
+  assert.equal(JSON.parse(git(waits.origin, 'show', `main:${waits.rel}`)).movedAgain, true, r4.out);
+  assert.equal(git(waits.origin, 'log', '-1', '--format=%s', 'main'), 'Contracts re-derived after derive: another field');
+  assert.match(r4.out, /la: left as it is, 1 contract\(s\) no landed derive made: button/, r4.out);
+  assert.equal(git(behind.origin, 'log', '-1', '--format=%s', 'main'), 'by hand', r4.out);
 } finally { for (const d of [tmp, process.env.TOOLKIT_STATE_DIR]) fs.rmSync(d, { recursive: true, force: true }); }
 console.log('test-land-contracts: passed');

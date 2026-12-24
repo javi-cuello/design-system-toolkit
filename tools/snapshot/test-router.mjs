@@ -426,6 +426,24 @@ test('the answer is the OUTCOME: a refusal is 409, a failed required step is 500
   });
 });
 
+test('a step that outlives its bound is stopped and said, though a child that left it still holds its output', async () => {
+  // (the child leaves the step's group, so the kill never reaches it and its pipe stays open)
+  const { projectsDir, made: [p] } = world([{ name: 'held', files: { library: { id: 'H' } },
+    step: `node -e "const c = require('child_process').spawn('sleep', ['120'], { detached: true, stdio: 'inherit' }); require('fs').writeFileSync('held.pid', String(c.pid)); c.unref()"; sleep 120` }]);
+  process.env.TOOLKIT_AFTER_STEPS_MS = '3000';
+  try {
+    await serving(projectsDir, async ({ post }) => {
+      const t = Date.now(), r = await post('/library', lib('H')), said = await r.text();
+      assert.equal(r.status, 500, said);
+      assert.match(said, /the required step "recorded" failed: stopped after 3 s/);
+      assert.ok(Date.now() - t < 60000, 'the delivery waited for the child');
+    });
+  } finally {
+    delete process.env.TOOLKIT_AFTER_STEPS_MS;
+    try { process.kill(Number(fs.readFileSync(path.join(p.repo, 'held.pid'), 'utf8'))); } catch { /* never started */ }
+  }
+});
+
 test('deliveries to one project are serialised, and two projects still run at once', async () => {
   const { root } = world([]);
   const made = [];
