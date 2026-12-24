@@ -17,6 +17,8 @@ import { propsOf } from './to-markup-props.mjs';
   // covers from-code: variant
   ok('an axis takes the value whose args the host carries', axisValueOf(state, { loading: '' }) === 'loading');
   // a prop the markup renames in code (Type as typeOption) is carried on its host under its own name, type="square"
+  { const axes = attrsByArg({ isDisabled: { false: {}, true: { isDisabled: true } } }, [{ key: 'isDisabled', name: 'isDisabled', native: true, attr: false }]), at = (o) => placedAxes(axes, null, { appearance: 'primary' }, o).w.isDisabled;
+    ok("a placed component whose control says disabled is read at its design's disabled value, whatever the design calls that prop", at({ innerDisabled: true }) === 'true' && at({}) === 'false', JSON.stringify([at({ innerDisabled: true }), at({})])); }
   { const axes = attrsByArg({ Type: { Round: {}, Square: { typeOption: 'square' } } }, [{ key: 'type', name: 'typeOption', renamed: 'type', attr: true }]);
     ok('a renamed prop\'s arg is read by the attribute its host carries it as', axisValueOf(axes.Type, { type: 'square' }) === 'Square' && axisValueOf(axes.Type, {}) === undefined); }
   ok('an inner control\'s disabled counts only where the host says none: a busy loading button stays loading', axisValueOf(state, { loading: '' }, true) === 'loading' && axisValueOf(state, {}, true) === 'disabled');

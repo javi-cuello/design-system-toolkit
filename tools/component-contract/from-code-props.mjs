@@ -29,11 +29,12 @@ export function writtenArg(x, recorded = {}) {
 
 /* A mapping's axes with each arg named as the attribute the toolkit's markup writes it as on its host: a prop renamed in
    code (to-markup's `renamed`, Type as typeOption, as type is the element's own) keeps its contract name there, so a
-   placed one's attributes are read by that name. `props`: to-markup's propsOf; `recorded`: what the module written says it
+   placed one's attributes are read by that name; the one the element has of its own (`native`, isDisabled, which the
+   markup writes as its control's `disabled`) is read by that attribute. `props`: to-markup's propsOf; `recorded`: what the module written says it
    renamed (argument to key), asked first (writtenArg). Tested by test-from-code.mjs. */
 export function attrsByArg(axes, props, recorded = {}) {
   if (!axes) return axes;
-  const by = new Map(props.filter((x) => x.attr).map((x) => [writtenArg(x, recorded), x.key]).filter(([a, k]) => a && a !== k));
+  const by = new Map([...props.filter((x) => x.attr).map((x) => [writtenArg(x, recorded), x.key]), ...props.filter((x) => x.native).map((x) => [writtenArg(x, recorded) || x.name, 'disabled'])].filter(([a, k]) => a && a !== k));
   if (!by.size) return axes;
   return Object.fromEntries(Object.entries(axes).map(([ax, vals]) => [ax, Object.fromEntries(Object.entries(vals).map(([v, a]) => [v, a && typeof a === 'object' ? Object.fromEntries(Object.entries(a).map(([k, x]) => [by.get(k) ?? k, x])) : a]))]));
 }
