@@ -129,11 +129,11 @@ fs.writeFileSync(${JSON.stringify(pidFile)}, String(c.pid)); setInterval(() => {
 {
   const dir = fs.mkdtempSync(path.join(tmp, 'held-')), state = path.join(dir, 'state'); fs.mkdirSync(state);
   const lib = path.join(HERE, '..', '..', 'bin', 'check-lib.sh'), gate = path.join(dir, 'gate.sh');
-  fs.writeFileSync(gate, `FAIL=0; . "${lib}"; held sh -c 'echo "gate: judged one project"; echo "gate: reading the second"; sleep 30'; echo "never: $OUT"\n`);
+  fs.writeFileSync(gate, `FAIL=0; . "${lib}"; step "a gate (its title)"; held sh -c 'echo "gate: judged one project"; echo "gate: reading the second"; sleep 30'; echo "never: $OUT"\n`);
   const r = spawnSync('node', [SCHED, '--state', state, '--', 'sh', gate], { input: '-\ts_gate\n', encoding: 'utf8', timeout: 20000, env: { ...process.env, TOOLKIT_CHECK_STEP_CEILING_MS: '1500' } });
   assert.equal(r.status, 0, `the scheduler finished: ${r.stderr}`);
   const failed = fs.readFileSync(path.join(state, 'failed'), 'utf8');
-  assert.match(failed, /killed: past its 1\.5 s ceiling/, 'the gate is killed at its ceiling');
+  assert.match(failed, /^step 1 \(s_gate\) "a gate \(its title\)" killed: past its 1\.5 s ceiling/, 'the gate is killed at its ceiling, named by the title it had printed');
   assert.match(failed, /its last 2 line\(s\) before the kill:\n {4}gate: judged one project\n {4}gate: reading the second/, 'and its failure shows what it had said');
 }
 

@@ -134,13 +134,15 @@ export function schedule({ steps, workers, limits, state, runner, last = null, c
           running.delete(s); for (const t of s.tags) held[t]--;
           const read = (f) => { try { return fs.readFileSync(st + f, 'utf8'); } catch { return ''; } };
           let failed = read('.failed');
+          // (check-lib.sh step prints its title and leaves the line open until its verdict: a step cut there is named by it)
+          const title = /(?:^|\n)(\S[^\n]*?) +$/.exec(out)?.[1], cut = `step ${s.i + 1} (${s.fields.join(' ')})${title ? ` "${title}"` : ''}`;
           if (killed !== null) {
             // (what it had said so far, held as it ran by check-lib.sh held: a kill never leaves its reason unprinted)
             const said = read('.held').trimEnd().split('\n').filter(Boolean).slice(-40);
-            failed = `step ${s.i + 1} (${s.fields.join(' ')}) killed: past its ${fmt(ceilingMs)} ceiling, ran ${fmt(killed)}\n` + (said.length ? `  its last ${said.length} line(s) before the kill:\n${said.map((l) => `    ${l}`).join('\n')}\n` : '') + failed;
+            failed = `${cut} killed: past its ${fmt(ceilingMs)} ceiling, ran ${fmt(killed)}\n` + (said.length ? `  its last ${said.length} line(s) before the kill:\n${said.map((l) => `    ${l}`).join('\n')}\n` : '') + failed;
             const rf = process.env.TOOLKIT_CHECK_RERUN_FILE; // the step died before it could note itself
             if (rf) try { fs.appendFileSync(rf, s.fields.join('\t') + '\n'); } catch { /* the re-run is a courtesy */ }
-          } else if (code !== 0 && !failed) failed = `step ${s.i + 1} (${s.fields.join(' ')}) ended with exit ${code} and no result\n`;
+          } else if (code !== 0 && !failed) failed = `${cut} ended with exit ${code} and no result\n`;
           done[s.i] = { out, err, failed, skipped: read('.skipped'), warned: read('.warned'), ms: killed !== null ? null : Number((process.hrtime.bigint() - t0) / 1000000n), load: Math.round(os.loadavg()[0] / os.cpus().length * 100) / 100 };
           flush();
           if (printed === steps.length) resolve(done); else pump();

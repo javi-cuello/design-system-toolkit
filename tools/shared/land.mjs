@@ -325,8 +325,8 @@ async function stepAgain(dir, line) {
 /* The checks the closing summary of a bin/check run names, in the words it prints: one name for a check, whichever run
    turned a land red (work-metrics.mjs counts by it). The last summary: a step's detail may quote another's. Its list ends
    at the first line of another kind (what was skipped or warned of is listed after it), and a killed step's own output,
-   indented, is no name; the step itself, which printed none, takes titleOf's. */
-export const summaryNames = (out) => { const l = String(out || '').split('\n'), at = l.findLastIndex((x) => /^== \d+ FAILED/.test(x)); if (at < 0) return []; const rest = l.slice(at + 1), end = rest.findIndex((x) => !/^ {2}- /.test(x)); return rest.slice(0, end < 0 ? undefined : end).map((x) => x.slice(4)).filter((x) => /^\S/.test(x)).map((x) => { const cut = /^step \d+ \((.+)\) (?:killed|ended)\b/.exec(x); return cut ? titleOf(cut[1].split(' ').join('\t'), '') : x; }); };
+   indented, is no name; the step itself takes the title check-parallel.mjs quotes, or titleOf's where it printed none. */
+export const summaryNames = (out) => { const l = String(out || '').split('\n'), at = l.findLastIndex((x) => /^== \d+ FAILED/.test(x)); if (at < 0) return []; const rest = l.slice(at + 1), end = rest.findIndex((x) => !/^ {2}- /.test(x)); return rest.slice(0, end < 0 ? undefined : end).map((x) => x.slice(4)).filter((x) => /^\S/.test(x)).map((x) => { const cut = /^step \d+ \((.+?)\)(?: "(.+)")? (?:killed|ended)\b/.exec(x); return cut ? cut[2] || titleOf(cut[1].split(' ').join('\t'), '') : x; }); };
 const stepName = (line) => line.split('\t').slice(1).filter((f) => !/\/(?:frozen|run)-\d+-/.test(f)).join(' ') || line.split('\t')[0];
 /* A step's re-run output as a land says it: its last 30 lines, indented, never none (a red always prints its reason). */
 export const againTail = (out) => (String(out || '').trimEnd().split('\n').filter((l) => l.trim()).slice(-30).map((l) => `  ${l}`).join('\n') || '  (it printed nothing)');
@@ -553,7 +553,7 @@ function stopTrain(main, branch) {
 const early = (l) => { const [tag, fn] = l.split('\t'); return /(?:^|,)(?:project|home):/.test(tag) && !/chrome|lockdir/.test(tag) && fn !== 's_suite'; };
 const listOf = (dir) => spawnSync('sh', [path.join(dir, 'bin', 'check'), '--list'], { cwd: dir, encoding: 'utf8' });
 // (such a step named as the check prints it: its arguments hold the frozen folder's path, another at every land; one stopped before it printed, as bin/check's s_suite would have)
-export const titleOf = (s, out) => /^\s*(\S.*?)\s+FAIL\b/m.exec(out)?.[1] || stepName(s).replace(/^(bin|tools|skills|plugins|standards)\//, '').replace('/tests/', '/');
+export const titleOf = (s, out) => /^\s*(\S.*?)\s+FAIL\b/m.exec(out)?.[1] || /(?:^|\n)(\S[^\n]*?) +(?:\n\(stopped [^\n]*)?$/.exec(out)?.[1] || stepName(s).replace(/^(bin|tools|skills|plugins|standards)\//, '').replace('/tests/', '/');
 function earlySteps(dir, onto, files, listed) {
   if (files.every((f) => f.endsWith('.md')) || !listed.split('\n').some(early)) return [];
   if (!judgeIn(dir, onto)) return []; // (said there; the full check judges them)
