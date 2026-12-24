@@ -1379,15 +1379,24 @@ const server = createServer(held(async (req, res) => {
        * which made it a loaded gun rather than a daily one.
        *
        * The guard is the minimum that distinguishes a record from a mistake:
-       * an object with a `rows` object. It does NOT validate the rows — that
-       * is `applyRows`'s job, and a stricter check here would reject the
-       * migrations this route exists to allow.
+       * an object with a `rows` object, and no finding's own words but
+       * those the record holds (below). It does not validate the rest of a
+       * row — that is `applyRows`'s job, and a stricter check here would
+       * reject the migrations this route exists to allow.
        */
       if (!next || typeof next !== "object" || Array.isArray(next) || !next.rows || typeof next.rows !== "object" || Array.isArray(next.rows))
         return json(res, 400, { ok: false, error: "that is not a record: a record is an object with a `rows` object" });
       const foreign = unknownLib(url.searchParams.get("lib"));
       if (foreign) return json(res, 400, { ok: false, error: foreign });
-      await writeData(next, url.searchParams.get("lib"));
+      const lib = url.searchParams.get("lib");
+      // a finding's own words are shown as markup, and only /rows escapes them: a record sent whole keeps those it holds
+      const changed = await inOrder(lib, async () => {
+        const held = (await readData(lib).catch(() => null))?.rows || {}, words = (r) => JSON.stringify([r?.fix, r?.rec]);
+        const bad = Object.keys(next.rows).find((k) => words(next.rows[k]) !== words(undefined) && words(next.rows[k]) !== words(held[k]));
+        if (!bad) await writeData(next, lib);
+        return bad;
+      });
+      if (changed) return json(res, 400, { ok: false, error: `${changed}: a finding's own words (\`fix\`, \`rec\`) are filed by POST /rows, which escapes them` });
       return json(res, 200, { ok: true });
     }
 

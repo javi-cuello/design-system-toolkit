@@ -90,7 +90,7 @@
       "Types and docs emitted with the code": "method — what a generator should emit beside the code"
     },
     "html-semantics": {
-      "Document metadata": "choice — each page's metadata is the site's content",
+      "Document metadata": ["code-standard 81"],
       "Share previews": "choice — each page's share card is the site's content",
       "Headings and the outline": ["code-standard 1"],
       "Landmarks": ["code-standard 1", "code-standard 3"],
@@ -105,7 +105,7 @@
       "Search and filter forms": ["code-standard 20", "code-standard 67"],
       "Images and alt": ["code-standard 18"],
       "Video, audio and captions": "choice — only a project with video or audio needs it",
-      "Charts in markup": "design — a chart's text alternative is knowledge/ui's",
+      "Charts in markup": ["code-standard 6", "code-standard 20", "code-standard 21", "code-standard 22", "code-standard 53"],
       "Code samples and live examples": "choice — only a documentation site needs it",
       "Valid nesting and no div soup": ["code-standard 1", "code-standard 8"],
       "Custom elements": ["code-standard 8"]
@@ -140,7 +140,7 @@
     "performance": {
       "Core Web Vitals": "choice — the targets are the project's; the page gives the published ones",
       "Images": ["code-standard 12", "code-standard 18", "code-standard 26"],
-      "Fonts": "choice — how fonts load is the project's hosting",
+      "Fonts": ["code-standard 42", "code-standard 54"],
       "CSS delivery": "choice — how sheets load is the project's hosting",
       "JavaScript delivery": ["code-standard 47"],
       "Caching and compression": "choice — a server's setting, not the code's",
@@ -169,7 +169,7 @@
       "Intrinsic layout first": ["code-standard 11", "code-standard 57"],
       "Grids that fill their rows": ["code-standard 54"],
       "One page grid and one container element": ["code-standard 3", "code-standard 46"],
-      "Container queries": "choice — a page or a container query; code-standard 54 owns the breakpoints",
+      "Container queries": ["code-standard 2", "code-standard 54", "code-standard 68"],
       "Breakpoints": ["code-standard 54"],
       "Fluid type": ["code-standard 54"],
       "Tables on small screens": ["design-standard 8"],

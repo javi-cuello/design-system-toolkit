@@ -13,7 +13,7 @@
  * called a fault, except where the rule asks for a proof of safety (79). What else each cannot see is said beside it.
  */
 import { scopesOf } from '../shared/scopes.mjs';
-import { isBoolean, takes } from '../shared/web-names.mjs';
+import { isAttribute, isBoolean, takes } from '../shared/web-names.mjs';
 
 const FUNCTIONS = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression', 'ClassMethod', 'ClassPrivateMethod', 'ObjectMethod']);
 const WRAPPED = new Set(['TSAsExpression', 'TSSatisfiesExpression', 'TSNonNullExpression', 'TSTypeAssertion', 'ParenthesizedExpression']);
@@ -33,11 +33,10 @@ const REACHES = new Set(['getAttribute', 'getAttributeNames', 'getAttributeNode'
 const reaches = (name) => REACHES.has(name) || /^aria[A-Z]/.test(name || '');
 const RUNS_NOW = new Set(['forEach', 'map', 'flatMap', 'filter', 'some', 'every', 'find', 'findIndex', 'reduce', 'from', 'sort']);
 
-// attributes that take the words "true" and "false": HTML's own, https://html.spec.whatwg.org/multipage/indices.html#attributes-3
-const WORDS = new Set(['contenteditable', 'draggable', 'spellcheck', 'writingsuggestions',
-  // …and SVG's, https://github.com/wooorm/property-information/blob/main/lib/svg.js
-  'autoreverse', 'externalresourcesrequired', 'focusable', 'preservealpha']);
-const isWord = (name) => !name || /^(?:aria|data)-/i.test(name) || WORDS.has(name.toLowerCase());
+// what may hold the word "true" or "false": every attribute of HTML's own that is no boolean (an option's `value`, `draggable`),
+// and SVG's four, https://github.com/wooorm/property-information/blob/main/lib/svg.js
+const WORDS = new Set(['autoreverse', 'externalresourcesrequired', 'focusable', 'preservealpha']);
+const isWord = (name) => { const n = name?.toLowerCase(); return !n || /^(?:aria|data)-/.test(n) || WORDS.has(n) || (isAttribute(n) && !isBoolean(n)); };
 
 // the input types whose `value` nobody types, so React asks for no handler:
 // https://github.com/facebook/react/blob/main/packages/react-dom-bindings/src/shared/ReactControlledValuePropTypes.js
@@ -114,23 +113,52 @@ export function readScript(source, file = 'x.tsx') {
   const unguarded = () => [...defined.filter((n) => !asked.has(keyOf(n.arguments[0]))), ...byDecorator];
 
   /* Code-standard rule 72: what runs while the element is made, its constructor and its fields, touches neither its
-     attributes nor its children. A function written there runs later, unless it is called on the spot. */
+     attributes nor its children. A function written there runs later, unless it is called on the spot; one of the
+     class's own methods, getters or setters runs when it is used there, and the fault is named at that use. */
   function busy(c) {
-    const own = new Set(c.body.body.map((m) => m.key && nameOf(m.key, m.computed))), found = [];
-    const hit = (name) => reaches(name) && !own.has(name);
+    const own = new Map(c.body.body.filter((m) => m.key && !m.static).map((m) => [`${m.kind === 'get' || m.kind === 'set' ? m.kind : 'is'} ${nameOf(m.key, m.computed)}`, m]));
+    // (Lit's `static properties`, an object or a getter that returns one, declares each of its names as the class's own)
+    const listed = c.body.body.filter((m) => m.static && m.key && nameOf(m.key, m.computed) === 'properties').flatMap((m) => (m.value ? [value(m.value)] : (m.body?.body || []).filter((r) => r.type === 'ReturnStatement').map((r) => value(r.argument))));
+    const declared = new Set([...own.values()].map((m) => nameOf(m.key, m.computed)).concat(listed.flatMap((o) => (o?.properties || []).filter((p) => p.key).map((p) => nameOf(p.key, p.computed)))));
+    const hit = (name) => reaches(name) && !declared.has(name);
     const now = (f) => { const p = up.get(f); return isCall(p) && (unwrap(p.callee) === f || (p.arguments.includes(f) && RUNS_NOW.has(calleeName(p)))); };
-    const walk = (n) => {
-      if (isClass(n) || (FUNCTIONS.has(n.type) && !now(n))) return;
-      const m = member(n);
-      if (m && isThis(m.of) && hit(m.name)) found.push(n.property);
-      if (n.type === 'VariableDeclarator' && n.id.type === 'ObjectPattern' && isThis(n.init)) found.push(...n.id.properties.filter((p) => p.key && hit(nameOf(p.key, p.computed))));
-      kids(n).forEach(walk);
+    // what a use runs of the class's own: a method called, a getter read, a setter given a value; a generator called runs nothing yet
+    const runs = (n, name) => {
+      const p = up.get(n), called = isCall(p) && unwrap(p.callee) === n, given = p.type === 'AssignmentExpression' && p.left === n;
+      const m = own.get(`${given ? 'set' : 'get'} ${name}`) || (called && own.get(`is ${name}`)), f = m && (m.value ? value(m.value) : m);
+      return FUNCTIONS.has(f?.type) && !f.generator ? f : null;
     };
+    // code that asks first whether the element is in the page (or Lit's `hasUpdated`), and what follows an `await`, is not the constructor's
+    const LIVE = ['isConnected', 'hasUpdated'];
+    const asks = (n) => all.some((x) => within(x, n) && (LIVE.includes(member(x)?.name) || (x.type === 'Identifier' && (LIVE.includes(x.name) || LIVE.includes(member(value(x))?.name)))));
+    // an operation runs once its own words are known: one given an `await` is late
+    const waits = (n) => n && (n.type === 'AwaitExpression' || (!FUNCTIONS.has(n.type) && kids(n).some(waits)));
+    const late = (n) => { for (let x = n, p = up.get(x); p; x = p, p = up.get(p)) {
+      if (p.type === 'AssignmentExpression' && p.left === x) return waits(p.right);
+      if (isCall(p) && p.callee === x && p.arguments.some(waits)) return true;
+      if (!(p.object === x || p.callee === x || p.expression === x)) return false;
+    } return false; };
+    const leaves = (n) => /^(?:Return|Throw)Statement$/.test(n.type) || (n.type === 'BlockStatement' && n.body.length > 0 && leaves(n.body.at(-1)));
+    const walk = (n, see) => {
+      if (n.start >= see.end || isClass(n) || (FUNCTIONS.has(n.type) && !now(n))) return;
+      if (n.type === 'IfStatement' && asks(n.test)) { if (n.alternate) walk(n.alternate, see); if (leaves(n.consequent)) see.end = Math.min(see.end, n.end); return; }
+      if (['LogicalExpression', 'ConditionalExpression'].includes(n.type) && asks(n.left || n.test)) return;
+      const m = member(n), mine = m?.name && isThis(m.of) && !hit(m.name) && !late(n) && runs(n, m.name);
+      if (m?.name && isThis(m.of) && hit(m.name) && !late(n)) see.hits.push(n.property);
+      if (mine) see.uses.push([n.property, mine]);
+      if (n.type === 'VariableDeclarator' && n.id.type === 'ObjectPattern' && isThis(n.init)) see.hits.push(...n.id.properties.filter((p) => p.key && hit(nameOf(p.key, p.computed))));
+      if (n.type === 'ForOfStatement' && n.await) { walk(n.right, see); see.end = Math.min(see.end, n.body.start); return; }
+      for (const k of kids(n)) walk(k, see);
+      if (n.type === 'AwaitExpression') see.end = Math.min(see.end, n.end);
+    };
+    const looked = new Map(), look = (f) => { if (!looked.has(f)) { const see = { hits: [], uses: [], end: Infinity }; looked.set(f, see); for (const k of kids(f)) walk(k, see); } return looked.get(f); };
+    const reached = (f) => { const seen = new Set([f]); for (const g of seen) { if (look(g).hits.length) return true; for (const [, to] of look(g).uses) seen.add(to); } return false; };
+    const first = { hits: [], uses: [], end: Infinity };
     for (const m of c.body.body) {
-      if (m.type === 'ClassMethod' && m.kind === 'constructor') { m.params.forEach(walk); walk(m.body); }
-      if (/^Class(?:Private|Accessor)?Property$/.test(m.type) && !m.static && m.value) walk(m.value);
+      if (m.type === 'ClassMethod' && m.kind === 'constructor') { for (const x of m.params) walk(x, first); walk(m.body, first); first.end = Infinity; }
+      if (/^Class(?:Private|Accessor)?Property$/.test(m.type) && !m.static && m.value) walk(m.value, first);
     }
-    return found;
+    return [...first.hits, ...first.uses.filter(([, f]) => reached(f)).map(([n]) => n)];
   }
 
   /* Code-standard rule 73: a boolean attribute compared with, or written as, a word. An ARIA state, a `data-` hook and
@@ -228,8 +256,9 @@ export function readScript(source, file = 'x.tsx') {
     });
   }
 
-  /* Code-standard rule 77: a key made while rendering, or made only of the position in the list with no comment saying
-     the list never reorders. A list of numbers made to be walked (`[...Array(n).keys()]`) is not seen to be positions. */
+  /* Code-standard rule 77: a key made while rendering, or one with a position in a list that nothing else in it tells
+     apart: what stands beside it is the same for the whole list (`useId()`, an outer row's id), and no comment says the
+     list never reorders. A list of numbers made to be walked (`[...Array(n).keys()]`) is not seen to be positions. */
   function positionKeys() {
     const found = [], MADE = /^(?:uuid(?:v\d)?|v[1-7]|nanoid|cuid|createId|uniqueId)$/;
     const isMade = (n) => { const m = isCall(n) && member(n.callee); return (n.type === 'NewExpression' && n.callee.name === 'Date' && !n.arguments.length) || (m ? (/^(?:random|randomUUID|now)$/.test(m.name) && /^(?:Math|crypto|Date|performance)$/.test(member(m.of)?.name ?? unwrap(m.of).name)) || m.name === 'uniqueId' : isCall(n) && MADE.test(calleeName(n) || '')); };
@@ -243,28 +272,32 @@ export function readScript(source, file = 'x.tsx') {
       return /^(?:map|flatMap|forEach)$/.test(m.name) ? 1 : m.name === 'reduce' ? 2 : -1;
     };
     const counts = (f) => { const loop = f.scope; return loop?.type === 'ForStatement' && all.some((n) => n.type === 'UpdateExpression' && within(n, loop) && n.argument.type === 'Identifier' && find(n.argument) === f); };
-    // what a key is made of: 'made', 'place' or 'data', a fixed word being none of them
-    const partsOf = (n, calls, deep = 0) => {
+    // what a key is made of, a fixed word being none of it: { made }, { place: the function or loop it counts, calls: who runs
+    // it } or { data: the node it is read from }
+    const partsOf = (n, deep = 0) => {
       n = unwrap(n);
-      const all_ = (list) => list.flatMap((x) => partsOf(x, calls, deep));
+      const all_ = (list) => list.flatMap((x) => partsOf(x, deep));
       if (!n || deep > 8 || /Literal$/.test(n.type) && n.type !== 'TemplateLiteral') return [];
       if (n.type === 'TemplateLiteral') return all_(n.expressions);
       if (n.type === 'BinaryExpression' || n.type === 'LogicalExpression') return all_([n.left, n.right]);
       if (n.type === 'ConditionalExpression') return all_([n.consequent, n.alternate]);
       if (n.type === 'UnaryExpression') return all_([n.argument]);
-      if (isMade(n)) return ['made'];
-      if (isCall(n)) { const m = member(n.callee), args = n.arguments.filter((a) => !FUNCTIONS.has(a.type)); return /^use[A-Z]/.test(calleeName(n) || '') || args.length < n.arguments.length ? ['data'] : all_([...(m ? [m.of] : []), ...args]); }
-      if (n.type !== 'Identifier') return ['data'];
+      if (isMade(n)) return [{ made: true }];
+      if (isCall(n)) { const m = member(n.callee), args = n.arguments.filter((a) => !FUNCTIONS.has(a.type)); return /^use[A-Z]/.test(calleeName(n) || '') || args.length < n.arguments.length ? [{ data: n }] : all_([...(m ? [m.of] : []), ...args]); }
+      if (n.type !== 'Identifier') return [{ data: n }];
       const f = find(n);
-      if (f?.value?.type === 'Handed') { const own = takers(f.value.to).filter((c) => placeIn(c, f.value.to) === f.value.i); calls.push(...own); return [own.length ? 'place' : 'data']; }
-      if (f && counts(f)) { calls.push(f.scope); return ['place']; }
+      if (f?.value?.type === 'Handed') { const own = takers(f.value.to).filter((c) => placeIn(c, f.value.to) === f.value.i); return [own.length ? { place: f.value.to, calls: own } : { data: n }]; }
+      if (f && counts(f)) return [{ place: f.scope, calls: [f.scope] }];
       // (one made once, outside every function, stays the same from render to render)
-      return f && !f.written && f.value?.loc && above(f.value, (a) => FUNCTIONS.has(a.type)) ? partsOf(f.value, calls, deep + 1) : /^(?:Math|Number|String|undefined)$/.test(n.name) && !f ? [] : ['data'];
+      return f && !f.written && f.value?.loc && above(f.value, (a) => FUNCTIONS.has(a.type)) ? partsOf(f.value, deep + 1) : /^(?:Math|Number|String|undefined)$/.test(n.name) && !f ? [] : [{ data: n }];
     };
+    // whether a value read there changes from one turn of `place` to the next: a name in it is declared inside that turn
+    const isName = (x) => { const p = up.get(x); return x.type === 'Identifier' && !(['MemberExpression', 'OptionalMemberExpression'].includes(p.type) && p.property === x && !p.computed) && !(p.type === 'ObjectProperty' && p.key === x && !p.computed && !p.shorthand); };
+    const varies = (data, place) => all.some((x) => { const f = isName(x) && within(x, data) && find(x); return Boolean(f) && within(f.scope, place) && !(f.scope !== place && within(f.scope, data)); });
     const judged = (node, key, holder) => {
-      const calls = [], parts = partsOf(key, calls);
-      if (parts.includes('made')) found.push(node);
-      else if (parts.includes('place') && !parts.includes('data') && !said(lineOf(node), lineOf(holder), ...calls.flatMap((c) => [lineOf(c), lineOf(unwrap(c.callee)?.property || c)]))) found.push(node);
+      const parts = partsOf(key), places = parts.filter((p) => p.place);
+      if (parts.some((p) => p.made)) found.push(node);
+      else if (places.some((p) => !parts.some((d) => d.data && varies(d.data, p.place))) && !said(lineOf(node), lineOf(holder), ...places.flatMap((p) => p.calls).flatMap((c) => [lineOf(c), lineOf(unwrap(c.callee)?.property || c)]))) found.push(node);
     };
     for (const n of all) {
       if (n.type === 'JSXAttribute' && n.name.name === 'key' && n.value?.type === 'JSXExpressionContainer') judged(n, n.value.expression, up.get(n));
@@ -290,14 +323,16 @@ export function readScript(source, file = 'x.tsx') {
   }
 
   /* Code-standard rule 79: markup made from a value: anything but fixed words written as HTML, with no comment saying why
-     the value is safe. A tag that escapes what it is given (`html`) is no raw template. */
+     the value is safe. A tag that escapes what it is given is no raw template: `html` or `svg`, imported under that name.
+     One the file makes itself (`String.raw`) escapes nothing it can be seen to. */
+  const taken = (tag) => all.some((n) => /^Import(?:Default)?Specifier$/.test(n.type) && ['html', 'svg'].includes(n.imported ? n.imported.name ?? n.imported.value : n.local.name) && find(tag) === find(n.local));
   function rawMarkup() {
     const fixed = (n, deep = 0) => {
       const v = value(n);
       if (!v || deep > 20) return false;
       if (v === true || /^(?:String|Numeric|Boolean|Null)Literal$/.test(v.type) || isNothing(v)) return true;
       if (v.type === 'TemplateLiteral') return v.expressions.every((e) => fixed(e, deep + 1));
-      if (v.type === 'TaggedTemplateExpression') return v.tag.name === 'html' || v.tag.name === 'svg';
+      if (v.type === 'TaggedTemplateExpression') return (v.tag.type === 'Identifier' && taken(v.tag)) || !v.quasi.expressions.length;
       if ((v.type === 'BinaryExpression' && v.operator === '+') || v.type === 'LogicalExpression') return fixed(v.left, deep + 1) && fixed(v.right, deep + 1);
       return v.type === 'ConditionalExpression' && fixed(v.consequent, deep + 1) && fixed(v.alternate, deep + 1);
     };

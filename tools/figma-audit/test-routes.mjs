@@ -158,6 +158,14 @@ try {
     const r = await post("/patch", { path, value }), row = (await ask("GET", "/data")).json.rows["n1-1"];
     ok(`/patch refuses a finding's own words (${path})`, r.code === 400 && /POST \/rows/.test(r.json.error) && !("fix" in row) && !("rec" in row));
   }
+  // …and a record sent whole is no way round it: the words it already holds stay, new ones are refused
+  { const file = path.join(dir, "audit", fs.readdirSync(path.join(dir, "audit")).find((f) => f.endsWith(".json"))), before = fs.readFileSync(file, "utf8"), held = JSON.parse(before), row = held.rows["n1-1"];
+    const sent = (fix) => ask("PUT", "/data", { origin: SELF, body: { ...held, rows: { "n1-1": { ...row, fix } } } });
+    const r = await sent(["<img src=x onerror=alert(1)>"]);
+    ok("PUT /data refuses a finding's own words the record does not hold, and writes nothing", r.code === 400 && /POST \/rows/.test(r.json.error) && fs.readFileSync(file, "utf8") === before);
+    fs.writeFileSync(file, JSON.stringify({ ...held, rows: { "n1-1": { ...row, fix: ["kept"] } } }));
+    ok("PUT /data keeps the words the record holds", (await sent(["kept"])).json.ok === true);
+    fs.writeFileSync(file, before); }
   // a key no record and no routing names creates no record of its own (/rows's guard, on every writer)
   { const r = await post("/patch", { path: "rows.n1-1", value: { done: true }, lib: "NOT-A-LIBRARY" });
     ok("/patch naming a library this project does not know is refused, and creates no record", r.code === 400 && /does not know the file key/.test(r.json.error) && !fs.existsSync(path.join(dir, "audit", "NOT-A-LIBRARY.json"))); }
