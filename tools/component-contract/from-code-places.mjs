@@ -212,12 +212,14 @@ export function insetsIn(doc, unturnSrc, turnSrc, laidSrc) {
   // (set before it is removed: Chrome leaves style="" where a style written by script alone is removed)
   const back = (n, i) => { n.setAttribute('style', styled[i] ?? ''); if (styled[i] === null) n.removeAttribute('style'); };
   const put = (n, o) => { for (const [k, v] of Object.entries(o)) n.style.setProperty(k, v, 'important'); };
+  // (each stays without its transition until all is put back and laid out: one let run would move the widths being read, and the page after)
+  const still = (n, i) => { back(n, i); put(n, { transition: 'none' }); };
   const widths = () => texts.map((n) => parseFloat(getComputedStyle(n).width));
   try {
     const own = widths();
     for (const n of texts) put(n, { transition: 'none', flex: 'none', 'min-width': '0', 'max-width': 'none', width: 'max-content' });
     const most = widths();
-    texts.forEach(back);
+    texts.forEach(still);
     texts.forEach((n, i) => {
       if (!(own[i] > 0) || Math.abs(own[i] - most[i]) > 0.02) return;
       // (what a border-box width holds beside its content: https://www.w3.org/TR/css-sizing-3/#box-sizing)
@@ -229,7 +231,7 @@ export function insetsIn(doc, unturnSrc, turnSrc, laidSrc) {
       const tn = turnOf(n, getComputedStyle), r = rectOf(tn.flow), p = rectOf(tn.frame), q = (v) => +v.toFixed(2);
       return r && p ? [[n.getAttribute('data-contract-id'), { x: q(r.left - p.left), y: q(r.top - p.top), end: q(p.right - r.right), bottom: q(p.bottom - r.bottom) }]] : [];
     }));
-  } finally { texts.forEach(back); restore(); }
+  } finally { texts.forEach(still); widths(); texts.forEach(back); restore(); }
 }
 
 /* Whether an absolutely placed box's written size leaves it to shrink to fit (css2 §10.3.7): none written, auto or a

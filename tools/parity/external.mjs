@@ -1353,10 +1353,10 @@ export async function authoredValue(tab, selector, property, cache = null) {
   const levels = await matchedLevels(tab, selector, cache);
   return levels ? throughInherit(levels, property, undefined, { rtl: rtlOf(levels) }).value : null;
 }
-/* What the element's own rules write for `property`, never what it inherits (a custom property does). */
+/* What the element's own rules write for `property`, never what it inherits (a custom property does): null where none does, undefined where no element is there. */
 export async function authoredOwn(tab, selector, property, cache = null) {
   const levels = await matchedLevels(tab, selector, cache);
-  return levels ? winning(levels[0] || [], property, { raw: true }) ?? null : null;
+  return levels ? winning(levels[0] || [], property, { raw: true }) ?? null : undefined;
 }
 export const wholeVars = (raw) => (raw ? splitTop(raw).map((p) => /^\s*var\(\s*(--[\w-]+)\s*\)\s*$/.exec(p)).filter(Boolean).map((m) => m[1]) : []);
 

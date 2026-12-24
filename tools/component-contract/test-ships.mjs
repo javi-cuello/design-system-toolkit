@@ -34,6 +34,11 @@ for (const part of ['audits', 'published']) {
   const r = spawnSync(process.execPath, [path.join(OWN, 'tools/component-contract/ships.mjs'), '--count', part, '--items'], { encoding: 'utf8' });
   ok(`${part}: on a library that holds nothing to read it from there is no number, and the reason is what is said first`, r.status === 1 && !r.stdout && /^not measurable here: no (audit of this library is stored|published\.json): /.test(r.stderr), r);
 }
+{ // (2026-12-24, a review: a project's library was judged folded, one kept in the tree as it is stored)
+  const own = { markup, code, layers, official, projects: createRequire(import.meta.url)('../snapshot/projects.cjs') }, asked = [], stored = await libraryOf(OWN, own);
+  const folded = await libraryOf(OWN, { ...own, fold: { foldedLibrary: (l) => { asked.push(Object.keys(l).length); return Object.fromEntries(Object.entries(l).map(([k, c]) => [k, { ...c, seenFolded: true }])); } } });
+  ok('a library the tree keeps is judged folded, as a project\'s is, where the tree judged folds', asked.join() === String(Object.keys(stored.library).length) && Object.values(folded.library).filter((c) => c.seenFolded).length === asked[0], asked);
+}
 { // the keys of a kind are not written yet: what waits for them is said beside the number, and what is read as bad is in it
   const own = { markup, code, layers, official, projects: createRequire(import.meta.url)('../snapshot/projects.cjs') }, L = await libraryOf(OWN, own), said = [], roles = { button: ['button'] };
   const read = (more = {}) => ({ components: Object.fromEntries(Object.values(L.library).map((c) => [c.folder, { states: {}, roles: { ...roles, ...more }[c.folder] || [] }])) });

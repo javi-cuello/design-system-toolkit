@@ -2834,6 +2834,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
       }
       ok('in Chrome, a focused button\'s ring is the browser\'s where the page writes none, the page\'s where it writes an outline (plain, through a var or inline) or its colour, offset or width alone',
         JSON.stringify(theirs) === '{"b":[true,true],"n":[true,true],"s":[true,false],"v":[true,false],"c":[true,false],"i":[true,false],"f":[true,false],"w":[true,false],"p":[true,false]}', JSON.stringify(theirs));
+      ok('…and a selector no element answers names nobody\'s rule, never the browser\'s', (await outlineRules(tab, '#gone')).every((r) => r === null) && (await outlineRules(tab, '#b')).every((r) => r && r.ua));
     } finally { await browser.close(); }
   }
 }
@@ -2851,7 +2852,10 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   const halo = (o) => ({ kind: 'graphic', shape: 'rectangle', parent: 'root', position: 'absolute', absolute: { x: -2, y: -2, end: -2, bottom: -2 }, constraints: { horizontal: 'stretch', vertical: 'stretch' }, border: { color: 'Focus', width: 2 }, ...o });
   const drawing = (v, anatomy = none.anatomy) => ({ props: state, anatomy, variants: [tint, { when: { state: 'focus' }, ...v }] });
   const rings = { 'a ring with uneven edges': drawing({ add: { halo: halo({ absolute: { x: -2, y: 2, end: -2, bottom: 2 } }) } }), 'a placed ring of any name': drawing({ add: { ind: halo({ kind: 'instance', component: 'Indicator', border: undefined }) } }),
-    'a ring held hidden at rest': drawing({ set: { 'halo.visible': true } }, { ...none.anatomy, halo: halo({ visible: false }) }), 'a stroke of the box': drawing({ set: { 'root.border': { color: 'Focus', width: 2 } } }), 'a shadow of the box': drawing({ set: { 'root.shadow': 'Focus/ring' } }) };
+    'a ring held hidden at rest': drawing({ set: { 'halo.visible': true } }, { ...none.anatomy, halo: halo({ visible: false }) }), 'a stroke of the box': drawing({ set: { 'root.border': { color: 'Focus', width: 2 } } }), 'a shadow of the box': drawing({ set: { 'root.shadow': 'Focus/ring' } }),
+    // (2026-12-24, a review: the box alone was asked)
+    'a stroke of a part inside': drawing({ set: { 'track.border': { color: 'Focus', width: 2 } } }, { ...none.anatomy, track: { kind: 'container', parent: 'root' } }), 'a shadow of a part inside': drawing({ set: { 'track.shadow': 'Focus/ring' } }, { ...none.anatomy, track: { kind: 'container', parent: 'root' } }),
+    'a placed part given its own focus': drawing({ set: { 'inp.with': { State: 'Focused' } } }, { ...none.anatomy, inp: { kind: 'instance', component: 'Input', parent: 'root', with: { State: 'Rest' } } }) };
   const missed = Object.entries(rings).filter(([, d]) => at(auto, d, [ua, ua])).map(([n]) => n);
   ok(`a focus the design draws by a ring of any shape is never said to have none (${missed.join(', ') || 'none missed'})`, !missed.length);
   ok('…nor a focus drawn as rest is, a combination that is no focus, or a design with no state', !at(auto, { ...none, variants: [] }, [ua, ua]) && !at(auto, none, [ua, ua], { state: 'rest' }) && !at(auto, { ...none, props: {} }, [ua, ua]));
@@ -5339,6 +5343,9 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
         gap.room === five.room - 4 && less.room > single.room && spaced.room === 360 - Math.ceil(spaced.raw[0] - 0.5), JSON.stringify([gap, less, spaced]));
       const wrapped = await roomOf('<p>Typography Headline</p>', { box: 'width: 70.5px' }), given = await roomOf('<p style="width: 40.4px">slot</p>'), cut = await roomOf('<p style="max-width: 20.4px; overflow: hidden; white-space: nowrap">Typography</p>');
       ok('…and a text that wraps, one given a width and one cut short keep the width they have', wrapped.room === 289.5 && Math.abs(given.room - 319.6) < 0.05 && Math.abs(cut.room - 339.6) < 0.05, JSON.stringify([wrapped, given, cut]));
+      // (2026-12-24, a review: the text's style put back between the two measures let its own transitions run)
+      const moving = await roomOf('<p style="min-width: 100.5px; transition: all 1s linear">slot</p>'), left = await call(tab, () => document.getAnimations().length);
+      ok('…a text with a transition is measured at rest, and nothing is left moving on the page', Math.abs(moving.room - 259.5) < 0.05 && left === 0 && moving.kept, JSON.stringify([moving, left]));
       const whole = await roomOf('<p>———</p>');
       ok('…and one already a whole px wide gains none', whole.raw[0] === 36 && whole.room === 324, JSON.stringify(whole));
     } finally { await browser.close(); }

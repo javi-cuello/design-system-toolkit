@@ -26,8 +26,9 @@ import css from '../component-contract/css-properties.json' with { type: 'json' 
 // the code of a script as tokens: strings, regexes, words and marks, each with where it starts; comments apart
 export function tokens(src) {
   const out = [], comments = [], nest = [];
-  // (a / starts a regex where a value cannot have just ended)
-  const ended = () => { const t = out[out.length - 1]; return t && (/^(string|regex|template)$/.test(t.kind) || (t.kind === 'word' && !/^(return|typeof|case|in|of|do|else|void|delete|throw|new|await|yield)$/.test(t.text)) || /^[)\]}]$/.test(t.text)); };
+  // (a / starts a regex where a value cannot have just ended: after a condition's own `)` too. Limit: one opening a statement right after a block's `}` is read as a division)
+  const condition = () => { const o = pair(out, out.length - 1, -1), w = out[o - 1]; return !!w && w.kind === 'word' && /^(if|while|for|with)$/.test(w.text) && out[o - 2]?.text !== '.'; };
+  const ended = () => { const t = out[out.length - 1]; return t && (/^(string|regex|template)$/.test(t.kind) || (t.kind === 'word' && !/^(return|typeof|case|in|of|do|else|void|delete|throw|new|await|yield)$/.test(t.text)) || (/^[)\]}]$/.test(t.text) && !(t.text === ')' && condition()))); };
   for (let i = 0; i < src.length;) {
     const c = src[i], until = (e, n) => (e < 0 ? src.length : e + n);
     if (/\s/.test(c)) { i++; continue; }
@@ -174,6 +175,9 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(file
   let failed = 0, n = 0;
   if (!process.argv.includes('--count')) {
     const ok = (name, cond, got) => { n++; if (!cond) failed++; console.log(`${cond ? 'ok' : 'FAIL'} ${name}${cond ? '' : `: ${JSON.stringify(got)}`}`); };
+    // (2026-12-24: a regex after a condition's `)` was read as a division, and the backtick in it opened a template that turned text and code round)
+    const misread = tokens("if (a.if(x) / 2) y; if (f(x)) /`/.test(s);\n// one\nconst t = `\n// words\n`;\n// two"), texts = misread.comments.map((c) => c.text).join();
+    ok("a regex right after a condition is a regex: a backtick in it opens no template, and a template's words are no comment", texts === '// one,// two' && misread.out.filter((x) => x.kind === 'regex').map((x) => x.text).join() === '`', texts);
     const read = (src) => outside(src).map((x) => `${x.shape} ${x.line}${x.sourced ? ' sourced' : ''}`).join(), case_ = (name, src, want) => ok(name, read(src) === want, read(src));
     case_('a Set of attribute names typed by hand', "const TAKEN = new Set(['role', 'title', 'lang', 'type']);", 'array 1');
     case_('the same as an object of flags, a split string and a regex', "const a = { role: 1, title: 1, lang: 1 };\nconst b = 'role title lang'.split(' ');\nconst c = /^(role|title|lang)$/;", 'flags 1,split 2,regex 3');

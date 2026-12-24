@@ -72,11 +72,14 @@ async function generatorOf(root) {
   return { dir, site, markup, code, layers, fold, gates, official, names, projects: createRequire(path.join(dir, 'site.mjs'))('../snapshot/projects.cjs') };
 }
 
+/* A library as the tree judged generates it: its ruled booleans folded, where that tree folds them (fold-states.mjs). */
+const foldedBy = (G, stored) => (G.fold ? G.fold.foldedLibrary(stored) : stored);
+
 /* A project's own library, read where its context document says it is. */
 function libraryIn(where, G) {
   const settingsOf = G.projects.librarySettingsFor(where.paths.components);
   const stored = G.layers.contractLibrary(G.official.contracts(where).map(({ folder, contract }) => [folder, contract]));
-  const library = G.markup.withProjectIcons(G.fold ? G.fold.foldedLibrary(stored) : stored, where, { framework: 'web-components' });
+  const library = G.markup.withProjectIcons(foldedBy(G, stored), where, { framework: 'web-components' });
   return { library, tokens: fs.existsSync(where.paths.tokens) ? json(where.paths.tokens) : { collections: {}, textStyles: [] }, settings: {}, settingsOf, where, fileOf: (f) => `components/${f}/contract.json` };
 }
 /* The library `root` holds, as the generator takes it: { at, library, tokens, settings, settingsOf, where, fileOf }. */
@@ -93,7 +96,7 @@ export async function libraryOf(root, G) {
   const said = json(fs.existsSync(file) ? file : path.join(OWN, SAMPLE, 'settings.json'));
   const settings = { ...G.code.HOUSE, ...said, tokenRange: G.projects.tokenRangeOf(tokens) }, dir = path.join(at, 'components');
   const folders = fs.readdirSync(dir).filter((f) => fs.existsSync(path.join(dir, f, 'contract.json'))).sort(byCodePoint);
-  const library = G.markup.withProjectIcons(G.layers.contractLibrary(folders.map((f) => [f, G.projects.recordSettings({ ...json(path.join(dir, f, 'contract.json')), folder: f }, settings)])),
+  const library = G.markup.withProjectIcons(foldedBy(G, G.layers.contractLibrary(folders.map((f) => [f, G.projects.recordSettings({ ...json(path.join(dir, f, 'contract.json')), folder: f }, settings)]))),
     { paths: { components: dir, icons: path.join(at, 'icons'), tokens: path.join(at, 'tokens.json') } }, { framework: 'web-components' });
   return { library, tokens, settings, settingsOf: () => settings, where: null, at, fileOf: (f) => `${SAMPLE}/components/${f}/contract.json` };
 }
