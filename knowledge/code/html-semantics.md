@@ -286,13 +286,11 @@ Key–value pairs are code-standard rule 1's.
 ## Table behaviour
 
 **What good looks like**
-- [strong] A sortable header is a `button` inside the `th`; the sorted column alone carries `aria-sort`.
-- [moderate] Selection is native checkboxes, each named by its row; the header checkbox shows the mixed state.
 - [strong] Sticky headers and frozen columns stick inside the table's own scroll container, and numeric columns align on the decimal place.
-- [weak] Everything here enhances a `table` that already reads correctly ([*Tables for data*](#tables-for-data)); this section implements [table: headers and sorting](../ui/components/table.md#headers-and-sorting), [row selection](../ui/components/table.md#row-selection), [sticky header and first column](../ui/components/table.md#sticky-header-and-first-column) and [alignment and figures](../ui/patterns/tables.md#alignment-and-figures).
+- [weak] Everything here enhances a `table` that already reads correctly ([*Tables for data*](#tables-for-data)); what each should be is the table page's, and this section is the markup: it implements [table: headers and sorting](../ui/components/table.md#headers-and-sorting), [row selection](../ui/components/table.md#row-selection), [sticky header and first column](../ui/components/table.md#sticky-header-and-first-column) and [alignment and figures](../ui/patterns/tables.md#alignment-and-figures).
 
 **How**
-- [strong] **Sorting.** "The header text of sortable columns is wrapped in a `button` element"; `aria-sort` "is set on the column header of the currently sorted column" and removed from it when another column is sorted; one off-screen sentence describing the sort buttons goes in the caption, "instead of to each button to prevent repetitious verbosity" ([APG sortable table](https://www.w3.org/WAI/ARIA/apg/patterns/table/examples/sortable-table/)). The direction icon is inside the button and `aria-hidden`; a short status message announces the new order, since not every screen reader announces `aria-sort` changing ([Roselli](https://adrianroselli.com/2021/04/sortable-table-columns.html)).
+- [strong] **Sorting.** "The header text of sortable columns is wrapped in a `button` element"; `aria-sort` "is set on the column header of the currently sorted column" and removed from it when another column is sorted, the APG example's side of the contested `aria-sort="none"` ([table: *Headers and sorting*](../ui/components/table.md#headers-and-sorting)); one off-screen sentence describing the sort buttons goes in the caption, "instead of to each button to prevent repetitious verbosity" ([APG sortable table](https://www.w3.org/WAI/ARIA/apg/patterns/table/examples/sortable-table/)). The direction icon is inside the button and `aria-hidden`; a short status message announces the new order, since not every screen reader announces `aria-sort` changing ([Roselli](https://adrianroselli.com/2021/04/sortable-table-columns.html)).
   ```html
   <th scope="col" aria-sort="descending">
     <button type="button" data-sort="size">Size (KB) <svg aria-hidden="true">…</svg></button></th>
@@ -304,7 +302,6 @@ Key–value pairs are code-standard rule 1's.
 - [required] **Truncation** is CSS (`overflow: hidden; text-overflow: ellipsis; white-space: nowrap`) on a cell with a set width, so the full value stays in the DOM (code-standard rule 29).
 
 **Cases**
-- `aria-sort="none"` on every unsorted header → remove it; only the sorted column carries the attribute.
 - A sort icon that is the only clickable thing in the header → the whole header text is the button.
 - A header checkbox with `aria-checked="mixed"` on a native `input` → set the `indeterminate` property; ARIA on a native checkbox competes with its own state.
 - A sticky header inside a wrapper with `overflow: hidden` never sticks to the page → it sticks to that wrapper; make the wrapper the scroll container or remove the overflow.
@@ -315,7 +312,7 @@ Key–value pairs are code-standard rule 1's.
 - [required] code-standard rule 6, code-standard rule 14 (focus stays on the header button through the re-render), code-standard rule 18 (the icon), code-standard rule 20.
 
 **Check**
-- *Script:* none yet. Could assert at most one `th[aria-sort]` per table and that it is not `none`, a `button` inside every sortable header, a name containing the row identifier on each row checkbox, and computed `text-align: end` with `tabular-nums` on cells of a numeric column.
+- *Script:* none yet. Could assert at most one `th[aria-sort]` other than `none` per table, a `button` inside every sortable header, a name containing the row identifier on each row checkbox, and computed `text-align: end` with `tabular-nums` on cells of a numeric column.
 - *Judgement:* With the keyboard alone, sort a column and select three rows: is focus where it was, and was each change announced once?
 
 **Sources:** APG, MDN and Roselli as linked. APG's example states no announcement; Roselli adds a status message, since a change of `aria-sort` alone is not reliably announced.

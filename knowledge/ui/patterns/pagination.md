@@ -95,7 +95,7 @@ The range text inside a table's pager and a jump to page field are the [paginati
 
 **Build**
 - [moderate] *Elements:* the range as text in the list's header, or a `caption` for a table.
-- [strong] *ARIA and keyboard:* none beyond native; a range that updates without reload sits in a polite live region (`role="status"`).
+- [weak] *ARIA and keyboard:* none beyond native; a range that updates without reload is [pagination: *Range text and jump to page*](../components/pagination.md#range-text-and-jump-to-page)'s Build.
 - [weak] *States:* the page, size and sort are all query parameters, so the title and range are rendered by the server from them.
 - [required] *Rules:* code-standard rule 15 (the count is a description, not part of a control's name), code-standard rule 20, code-standard rule 12 (no total renders when it is unknown).
 - [weak] *Detail:* [code: live regions and status messages](../../code/accessibility.md#live-regions-and-status-messages), [code: document metadata](../../code/html-semantics.md#document-metadata).

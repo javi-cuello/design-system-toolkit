@@ -29,7 +29,7 @@ Pagination is the pager under a paged list: a labelled navigation of page links,
 
 **Anatomy**
 - [strong] A labelled `nav` holding a list of page links, the current one marked with `aria-current="page"`, Previous and Next at the ends, and an ellipsis standing for each skipped run. GOV.UK, USWDS, Primer, MUI and Atlassian build it so ([GOV.UK template](https://github.com/alphagov/govuk-frontend/blob/main/packages/govuk-frontend/src/govuk/components/pagination/template.njk), [USWDS template](https://github.com/uswds/uswds/blob/develop/packages/usa-pagination/src/usa-pagination.twig), [Primer source](https://github.com/primer/react/blob/main/packages/react/src/Pagination/Pagination.tsx), [MUI source](https://github.com/mui/material-ui/blob/master/packages/mui-material/src/Pagination/Pagination.js), [Atlassian types](https://unpkg.com/@atlaskit/pagination@17.3.6/dist/types/types.d.ts)).
-- [contested] **Carbon's table pager is another shape.** Its `Pagination` is a `div`, not a landmark: a page size select labelled `Items per page:`, range text (`1–10 of 103 items`), a select of pages, and Previous and Next as icon buttons; its `PaginationNav` is the `nav` of numbered buttons ([Carbon Pagination source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/Pagination/Pagination.tsx), [Carbon PaginationNav source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/PaginationNav/PaginationNav.tsx)). This page takes the `nav` for every pager and adds the page size select and range text beside it on a data table ([page size select](#page-size-select), [range text and jump to page](#range-text-and-jump-to-page)).
+- [contested] **Carbon's table pager is another shape.** Its `Pagination` is a `div`, not a landmark: a page size select labelled `Items per page:`, range text (`1–10 of 103 items`), a select of pages, and Previous and Next as icon buttons; its `PaginationNav` is the `nav` of numbered buttons ([Carbon Pagination source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/Pagination/Pagination.tsx), [Carbon PaginationNav source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/PaginationNav/PaginationNav.tsx)). The systems in the item above take the `nav` for every pager; a data table's page size select and range text are [page size select](#page-size-select) and [range text and jump to page](#range-text-and-jump-to-page).
 - [required] Each page link, Previous and Next is a target with a visible focus ring (WCAG 2.5.8 and 2.4.7; figma-standard rules 26 and 39).
 
 ## Pagination anatomy
@@ -41,7 +41,7 @@ Pagination is the pager under a paged list: a labelled navigation of page links,
 
 **How**
 - [weak] **Order:** Previous, numbers, Next, left to right in reading order (GOV.UK); what Previous and Next do at the ends is *At the ends, absent or disabled*, below.
-- [contested] **At the ends, absent or disabled.** GOV.UK and USWDS leave Previous out on the first page and Next on the last ([GOV.UK template](https://github.com/alphagov/govuk-frontend/blob/main/packages/govuk-frontend/src/govuk/components/pagination/template.njk), [USWDS template](https://github.com/uswds/uswds/blob/develop/packages/usa-pagination/src/usa-pagination.twig)); Primer keeps them as `aria-disabled` text, and MUI, Carbon, Polaris and Atlassian disable the button ([Primer source](https://github.com/primer/react/blob/main/packages/react/src/Pagination/Pagination.tsx), [MUI usePagination](https://github.com/mui/material-ui/blob/master/packages/mui-material/src/usePagination/usePagination.js), [Carbon Pagination source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/Pagination/Pagination.tsx), [Polaris source](https://github.com/Shopify/polaris/blob/main/polaris-react/src/components/Pagination/Pagination.tsx)). This page takes GOV.UK's side, so the pager is links and nothing in it is inert.
+- [contested] **At the ends, absent or disabled.** GOV.UK and USWDS leave Previous out on the first page and Next on the last ([GOV.UK template](https://github.com/alphagov/govuk-frontend/blob/main/packages/govuk-frontend/src/govuk/components/pagination/template.njk), [USWDS template](https://github.com/uswds/uswds/blob/develop/packages/usa-pagination/src/usa-pagination.twig)); Primer keeps them as `aria-disabled` text, and MUI, Carbon, Polaris and Atlassian disable the button ([Primer source](https://github.com/primer/react/blob/main/packages/react/src/Pagination/Pagination.tsx), [MUI usePagination](https://github.com/mui/material-ui/blob/master/packages/mui-material/src/usePagination/usePagination.js), [Carbon Pagination source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/Pagination/Pagination.tsx), [Polaris source](https://github.com/Shopify/polaris/blob/main/polaris-react/src/components/Pagination/Pagination.tsx)).
 - [moderate] **Which numbers:** always the first and last page, the current page and at least one either side; an ellipsis stands for each skipped run (`1 … 4 [5] 6 … 20`). On a small screen GOV.UK keeps first, previous, current, next and last; Atlassian caps at seven slots including ellipses on small screens and 14 on large ([Atlassian pagination](https://atlassian.design/components/pagination/usage)); Primer defaults to one page at each end and two around the current ([Primer pagination](https://primer.style/product/components/pagination/)).
 - [weak] **The ellipsis is not a control.** Atlassian: it cannot be selected; the reader picks a nearby number. A reader who must reach page 37 of 80 directly gets a jump field (*Range text and jump to page* below).
 - [required] **Current page:** marked by more than colour (filled background or a heavy underline plus weight), and not looking like hover (WCAG 1.4.1).
@@ -50,7 +50,7 @@ Pagination is the pager under a paged list: a labelled navigation of page links,
 - [weak] **Labels:** `Previous` and `Next` as words beside the arrows; an arrow alone is a guess at small sizes.
 
 **Cases**
-- Page 7 of 7 still shows a greyed Next → remove it; GOV.UK omits it.
+- Page 7 of 7 shows a live Next that reloads page 7 → remove it, as GOV.UK does, or disable it, as Primer does.
 - Going from page 9 to page 10 moves Next 12px right and the reader's second click lands on "10" → keep the pager's width stable (design-standard rule 2).
 - A pager shows 1–20 as twenty links → first, last, current and one either side with ellipses; twenty links wrap and bury the current page.
 - A guide in four parts uses numbers 1–4 → Previous and Next labelled with the neighbouring part's title; numbers say nothing about what is on the next page.
@@ -62,12 +62,13 @@ Pagination is the pager under a paged list: a labelled navigation of page links,
 **Build**
 - [moderate] *Elements:* `<nav aria-label="Pagination">` holding a `ul` of `li > a`; the ellipsis an `li` with the character and no link; `rel="prev"` and `rel="next"` on the neighbours (GOV.UK's markup).
 - [moderate] *ARIA and keyboard:* no composite widget, so no arrow-key model: each link is a Tab stop and Enter follows it. Each number carries a name ("Page 3") through visible text plus a visually hidden prefix or `aria-label` (GOV.UK, Atlassian).
-- [required] *States:* `aria-current="page"` on exactly one link ([MDN aria-current](https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Reference/Attributes/aria-current): "Only mark one element in a set of elements as current"); Previous and Next at the ends follow *At the ends, absent or disabled*, above.
+- [required] *States:* `aria-current="page"` on exactly one link ([MDN aria-current](https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Reference/Attributes/aria-current): "Only mark one element in a set of elements as current").
+- [contested] *Ends:* Previous on the first page and Next on the last are left out or disabled, the two sides of *At the ends, absent or disabled*, above.
 - [required] *Rules:* code-standard rule 64 (current page), code-standard rule 20 (links, not buttons that call script), code-standard rule 21 (modified clicks open a page in a new tab), code-standard rule 18 (an arrow-only control is named), code-standard rule 12 (no pager renders for one page).
 - [weak] *Detail:* [code: navigation markup](../../code/html-semantics.md#navigation-markup), [code: links and buttons](../../code/html-semantics.md#links-and-buttons), [code: keyboard access and modified clicks](../../code/accessibility.md#keyboard-access-and-modified-clicks).
 
 **Check**
-- *Script:* could assert one `aria-current` per pager, no Previous on page 1 and no Next on the last, every page control an `a[href]`, no pager when there is one page, the pager's bounding box the same on page 1 and page 9, and its height one row at 320px.
+- *Script:* could assert one `aria-current` per pager, no live Previous on page 1 and no live Next on the last (absent or disabled), every page control an `a[href]`, no pager when there is one page, the pager's bounding box the same on page 1 and page 9, and its height one row at 320px.
 - *Judgement:* Does the reader need to reach arbitrary pages (numbers) or only the next one (Previous and Next)?
 
 **Sources:** GOV.UK, Atlassian, Primer, Carbon and MDN as linked. They differ on how many numbers to show (Atlassian up to 14, Primer five around and two at the ends, GOV.UK at least one either side); GOV.UK's minimum is the floor, and the others show more.
@@ -145,7 +146,7 @@ Pagination is the pager under a paged list: a labelled navigation of page links,
 **Variants and states**
 - [required] On the item, `Current` is a True/False variant before `State` (figma-standard rules 1 and 21).
 - [required] `State` follows figma-standard rules 4, 31 and 39; the current page stays a link in GOV.UK's markup, so `Current=True` pairs with Focus, Hover and Press as well as Rest ([GOV.UK template](https://github.com/alphagov/govuk-frontend/blob/main/packages/govuk-frontend/src/govuk/components/pagination/template.njk); figma-standard rule 2).
-- [contested] No Disabled variant on Previous and Next where the project takes GOV.UK's side that they are absent at the ends; a project that disables them draws one (*At the ends, absent or disabled*, above).
+- [contested] **A Disabled variant on Previous and Next.** A pager that disables them at the ends draws one; a pager that leaves them out needs none (*At the ends, absent or disabled*, above).
 - [required] Sizes follow figma-standard rule 6; Carbon's Code Connect maps a `Size` axis of Large, Medium and Small to `lg`, `md` and `sm` ([Carbon Pagination.figma.ts](https://github.com/carbon-design-system/carbon/blob/main/packages/react/code-connect/Pagination/Pagination.figma.ts)).
 
 **Tokens**
@@ -162,7 +163,7 @@ Pagination is the pager under a paged list: a labelled navigation of page links,
 
 **Structure**
 - [strong] One component whose items are generated from a page count and the current page, never authored one by one: GOV.UK (`items`), Primer (`pageCount`, `currentPage`), MUI (`count`, `page`, with `PaginationItem` for each) and Atlassian (`pages`, `selectedIndex`) ([GOV.UK template](https://github.com/alphagov/govuk-frontend/blob/main/packages/govuk-frontend/src/govuk/components/pagination/template.njk), [Primer source](https://github.com/primer/react/blob/main/packages/react/src/Pagination/Pagination.tsx), [MUI PaginationItem source](https://github.com/mui/material-ui/blob/master/packages/mui-material/src/PaginationItem/PaginationItem.js), [Atlassian types](https://unpkg.com/@atlaskit/pagination@17.3.6/dist/types/types.d.ts)).
-- [contested] **Links or buttons.** GOV.UK, Primer and USWDS (by default) render each page as a link with an `href` ([USWDS page item](https://github.com/uswds/uswds/blob/develop/packages/usa-pagination/src/includes/_pagination-button.twig)); MUI's item is a button unless given a link component, and Atlassian's and Carbon's `PaginationNav` are buttons (sources as above). This page takes links (code-standard rule 20).
+- [contested] **Links or buttons.** GOV.UK, Primer and USWDS (by default) render each page as a link with an `href` ([USWDS page item](https://github.com/uswds/uswds/blob/develop/packages/usa-pagination/src/includes/_pagination-button.twig)); MUI's item is a button unless given a link component, and Atlassian's and Carbon's `PaginationNav` are buttons (sources as above); code-standard rule 20 departs from the button side, since a link pages with no script.
 
 **Mapping**
 - [required] Each Figma axis maps to one attribute or prop, recorded once (code-standard rules 9 and 10; [figma-handoff: *Variants to attributes*](../../code/figma-handoff.md#variants-to-attributes)):
@@ -172,7 +173,7 @@ Pagination is the pager under a paged list: a labelled navigation of page links,
   | `Items slot` | one `li` per page shown, generated from the page count and current page |
   | `Label` | the page number, named `Page 3` by `aria-label` or hidden text |
   | `Current=True` | `aria-current="page"` on that link |
-  | Previous and Next booleans | rendered only when a neighbouring page exists |
+  | Previous and Next booleans | left out, or disabled, where no neighbouring page exists |
   | `Pagination ellipsis` | an `li` holding the character, no link |
   | `State=Hover`, `Press` | `:hover`, `:active`, set by the browser |
   | `State=Focus` | `:focus-visible` |
@@ -181,7 +182,7 @@ Pagination is the pager under a paged list: a labelled navigation of page links,
 **States**
 - [required] Hover, Press and Focus are browser states (code-standard rule 9).
 - [strong] Current is set by code from the current page, each writing `aria-current="page"`: GOV.UK's `current`, Primer's `currentPage`, MUI's `page` and Atlassian's `selectedIndex` (sources as above).
-- [moderate] After a page change in place, MUI moves focus back to the current page; a pager of links reloads, and the new page's focus starts at the top (MUI source as above; [pagination anatomy](#pagination-anatomy)).
+- [weak] After a page change in place, MUI moves focus back to the current page, the one system read that says; a pager of links reloads, and the new page's focus starts at the top (MUI source as above; [pagination anatomy](#pagination-anatomy)).
 
 **Differences**
 - [moderate] Primer's kit sets the count and current page as axes of 1 to 10, where its code takes any count; this page's slot holds any number (Primer Code Connect as above, [In Figma](#in-figma)).

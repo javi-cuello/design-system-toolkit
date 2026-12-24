@@ -332,7 +332,7 @@ One value edited in place outside a grid is the [inline edit](../components/inli
 - [required] 1.3.1 and 4.1.2: the roles convey the structure and that it is interactive; a partial set misleads.
 
 **Build**
-- [required] `role="grid"` (or `treegrid`) on a native `table`, so `tr`, `th` and `td` supply `row`, `columnheader`, `rowheader` and `gridcell`; on `div`s every role is written by hand ([code accessibility: *Data grids*](../../code/accessibility.md#data-grids)).
+- [required] `role="grid"` on a native `table`, so `tr`, `th` and `td` supply `row`, `columnheader`, `rowheader` and `gridcell`; on `div`s every role is written by hand ([code accessibility: *Data grids*](../../code/accessibility.md#data-grids)). A `treegrid` writes its row and cell roles by hand ([treegrid: *In code*](../components/treegrid.md#in-code)).
 - [required] States are ARIA where HTML has none: `aria-sort` on the sorted header, `aria-selected` on selected rows, `aria-readonly` on read-only cells ([code accessibility: *ARIA: the first rule, and when it is needed*](../../code/accessibility.md#aria-the-first-rule-and-when-it-is-needed)).
 - [weak] A library's roles are configured at its root, never patched cell by cell after each render.
 - [required] The grid is named by `aria-labelledby` pointing at its heading ([WAI-ARIA 1.2 `grid`](https://www.w3.org/TR/wai-aria-1.2/#grid); 4.1.2).
