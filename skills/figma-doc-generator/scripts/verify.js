@@ -22,9 +22,9 @@
  * What stays the agent's: whether each finding is a defect (governing lesson 3)
  * and the checks in SKILL.md Step 5 that are about intent rather than state.
  * Reads only; writes nothing. It calls helpers the other three scripts hold, so
- * the refusal before a draw cannot tell that by itself and asks for the words
+ * the refusal before a draw cannot tell that by itself and asks for the kind
  * of what it leaves. Send the call with
- *   leaves: 'the page as it was: verifyPage reads it back'
+ *   leaves: 'doc-check'
  * The first load of the three scripts keeps them in the file's plugin data: that
  * load is a write, and is sent as one.
  */

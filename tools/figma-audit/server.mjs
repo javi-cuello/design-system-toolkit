@@ -1466,7 +1466,7 @@ const server = createServer(held(async (req, res) => {
       let walk;
       // under node fetch's 300 s wait for headers, so a slow walk is said here rather than as "fetch failed" in the client
       try {
-        const r = await exec("const PAGES = " + JSON.stringify(only) + ";\n" + text + "\nreturn __headless();\n", 280000, fileKey || null, { does: "reads", leaves: "the parts a snapshot keeps while it runs" });
+        const r = await exec("const PAGES = " + JSON.stringify(only) + ";\n" + text + "\nreturn __headless();\n", 280000, fileKey || null, { does: "reads", leaves: "snapshot" });
         if (r && r.success === false) return json(res, 200, { ok: false, error: r.error || "the Figma call failed and gave no reason" });
         walk = r && typeof r === "object" && "result" in r ? r.result : r;
       } catch (e) {

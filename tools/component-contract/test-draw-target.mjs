@@ -51,6 +51,33 @@ ok('the toolkit\'s own copy of a public library is drawn in place, and only by t
   assert.match(why({ into: 'LIB', toolkitLibraries }) || '', /is not its scratch file/);
 });
 
+/* The scripts each kind is sent for (draw-target.mjs KINDS), as their callers build them: { kind: { name: code } }. With
+   nothing given and with what a run gives: a script is judged with its data in it, and a step left out changes what is found. */
+let built = null;
+const scripts = () => (built ??= (async () => {
+  const read = (p) => fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8'), all = (o) => Object.fromEntries(Object.entries(o).filter(([, c]) => c));
+  const mods = []; for (const f of ['../snapshot/mcp.mjs', './to-figma.mjs', './lend.mjs', '../figma-audit/probe.mjs', './to-figma-tokens.mjs', '../../skills/figma-screens-audit/scripts/session.mjs', '../../skills/figma-screens-repair/scripts/session.mjs', '../figma-audit/stages.mjs', './looks.mjs']) mods.push(await import(f)); // (one after another: a module both imported and required cannot load twice at once)
+  const [M, F, L, P, W, A, R, S, K] = mods;
+  const { stages } = JSON.parse(read('skills/figma-project-audit/scripts/stages.json')), gather = (snapshot) => Object.fromEntries(stages.filter((s) => s.gather?.served && (s.gather.served === 'snapshot') === snapshot).map((s) => [s.id, S.gatherCode(s, read(s.gather.script))]));
+  const given = { candidates: [{ name: 'S/8', key: 'k', value: 8, collection: 'Space', type: 'FLOAT', modes: { M: 8 }, scopes: ['GAP'] }], styles: [{ name: 'Body', key: 'kb', family: 'Inter', weight: 'Bold', size: 16 }], sources: { components: ['k'], styles: ['s'], variables: ['v'] }, official: [{ name: 'B', key: 'k', props: { Size: ['S'] } }], to: 'K', ids: { k: 'VariableID:1' }, comments: { ids: ['7:7'] }, picks: { '1:2': { a: { take: 'keep' } } }, approved: { '1:2': { 'x|y|z': 'q' } } };
+  const settings = { iconPages: '^Icons', pages: { iconPages: ['Icons'], componentPages: 'x' }, tokens: { groupSeparator: '/' }, sectionHeader: 'S', exclude: ['a'] };
+  const plan = [{ index: 1, name: 'P', sets: [{ id: '1:2', walks: 3, nodes: 3 }], icons: 0 }], inRun = (c) => `${M.HOLDS('t')}globalThis.__RUN = 'x';\ntry {\n${c}\n} finally { delete globalThis.__RUN; ${M.STAMP('t')} }`;
+  const doc = read('skills/figma-doc-generator/scripts/verify.js'), boot = /```js\n(\['dg\.[\s\S]*?)```/.exec(read('skills/figma-doc-generator/references/helpers.md'))[1];
+  return {
+    import: { lend: L.lendCode([{ key: 'k' }]), name: L.nameCode(['k']), elsewhere: `const KEYS = [['k', {}]];\n${P.ELSEWHERE}` },
+    probe: { inFile: P.IN_FILE, own: `const OWN = true;\n${P.IN_FILE}` },
+    look: { drawn: K.DRAWN(F.DRAWN_SET('P')), library: K.FROM_LIBRARY('1:2'), imported: K.IMPORTED('k') },
+    forget: { forget: M.FORGET }, wait: { compare: W.compareCode({}), found: `const s = ${F.DRAWN_SET('P')}; return s ? s.id : null;` },
+    memory: { lookup: F.lookupSource({}), paged: F.lookupPaged(F.lookupSource({}), 0), readback: F.readbackSource('a', 'b', 'c') },
+    scan: { ...gather(false), sweep: read('skills/figma-components-audit/scanner/sweep.js'), descriptions: read('skills/figma-component-descriptions/scripts/verify.js') },
+    'screens-scan': { list: A.listScript({}), session: A.sessionScript({ only: ['1:2'] }), libraries: A.librariesScript({}), picked: A.sessionScript({ selection: true }), given: A.sessionScript({ only: ['1:2'], go: true, sources: given.sources }) },
+    'dry-run': { repair: R.repairScript({ only: ['1:2'] }), picked: R.repairScript({ selection: true, gaps: { rows: [] } }), held: R.repairScript({ only: ['1:2'], file: 'F', approved: { '1:2': { hash: 'h' } } }), found: R.repairScript({ findings: { audited: [{ id: '1:2', candidates: [] }] } }),
+      ...Object.fromEntries(Array.from({ length: 16 }, (_, m) => [`relink ${m}`, R.relinkScript({ only: ['1:2'], given: Object.fromEntries(Object.entries({ candidates: [], styles: [], sources: {}, official: [] }).filter((__, i) => (m >> i) & 1)) })])), ...Object.fromEntries(R.RELINK_RULES.map((rule) => [`relink ${rule}`, R.relinkScript({ only: ['1:2'], given, rules: { '1:2': [rule] } })])), 'relink, all given': R.relinkScript({ only: ['1:2'], given, rules: { '1:2': ['screen-text', 'screen-foreign'] }, gaps: { rows: [{ id: '3', left: { why: 'x' } }], notRead: 'x', unread: [] } }) },
+    'doc-check': { verify: `${boot}${doc}\nreturn await verifyPage(figma.root.children.find((p) => p.name === 'Semantic'));` },
+    snapshot: all({ modes: `${F.modeCopiesCode('P')}\nreturn 1;`, ...Object.fromEntries([{}, settings].flatMap((s) => [...M.scriptCalls(s), ...M.calls(plan, s)]).map((c, i) => [`${i} ${c.call}`, inRun(c.code)])), plan: M.planCode(), bound: M.boundCode(), part: M.partCode({ pages: [1], scope: null }), holders: M.holdersCode('t'), screens: M.screensCode({}, ['1:2']), 'screens, set': M.screensCode(settings), names: M.screensCode({}, 'names'), cleanup: M.CLEANUP, claim: M.CLAIM('t'), beat: M.BEAT('t'), release: M.RELEASE('t'), forget: M.FORGET, rows: `const PAGES = 'x';\n${read('plugins/design-system-snapshot/code.js')}\nreturn __headless();\n`, ...gather(true) }),
+  };
+})());
+
 // what any call into Figma says of itself (sendRefusal), asked by the two doors: server.mjs exec and cloud-draw.mjs cloudExec
 { const list = { registered: new Set(['LIB', 'SCREENS', 'KIT']), unread: [{ doc: 'broken.md', text: 'key: ODDLIB' }], toolkitLibraries: new Set(['KIT']) };
   const send = (key, say) => D.sendRefusal(key, { ...say, facts: () => list });
@@ -61,16 +88,31 @@ ok('the toolkit\'s own copy of a public library is drawn in place, and only by t
   ok('a read passes in any file, the registry never read', () => { for (const key of ['LIB', 'SCRATCH', null]) assert.equal(D.sendRefusal(key, { does: 'reads', code: 'const n = await figma.getNodeByIdAsync("1:2"); return n.name;', facts: () => { throw new Error('read'); } }), null); });
   ok('a write sent as a read is refused by what its code calls, the call and its line named', () => { assert.match(reads("const n = await figma.getNodeByIdAsync('1:2');\nn.remove();") || '', /^refused: .*n\.remove \(line 2\)/); for (const code of ["figma.currentPage.children[0].name = 'x';", 'figma.newlyShipped();', "figma.root[figma.root.name]();", "eval('1');"]) assert.match(reads(code) || '', /^refused: /, code); });
   ok('…and one whose code is not handed over, or cannot be read, is no read', () => { for (const code of [undefined, null, '', 7, 'const = ;']) assert.match(reads(code) || '', /^refused: /, String(code)); });
-  ok('a read that puts something there and clears it says what, in words: a bare true is no answer', () => { const code = 'figma.createPage().remove();'; assert.equal(reads(code, { leaves: 'a page it removes' }), null); for (const leaves of [true, '', ' ', 1]) assert.match(reads(code, { leaves }) || '', /^refused: /); });
+  ok('what a read leaves is one named kind: free words, an unknown name or a bare true are refused, whatever the code does', () => { for (const code of ['figma.createPage().remove();', 'return 1;']) for (const leaves of ['a page it removes', 'nothing', 'constructor', true, '', ' ', 1]) assert.match(reads(code, { leaves }) || '', /^refused: what a read leaves is one named kind \(import, /, `${code} ${leaves}`); });
+  await okLater('each kind\'s own scripts pass as it, and its list is what the judge finds in them, no more', async () => {
+    const all = await scripts(), { unasked, api } = await import('../toolkit-check/figma-writes.mjs');
+    assert.deepEqual(Object.keys(all).sort(), [...D.KINDS.keys()].sort());
+    for (const [kind, codes] of Object.entries(all)) {
+      for (const [name, code] of Object.entries(codes)) assert.equal(reads(code, { leaves: kind }), null, `${kind}: ${name}`);
+      assert.deepEqual([...D.KINDS.get(kind).calls].sort(), [...new Set(Object.values(codes).flatMap((c) => unasked(c, '', api()).filter((w) => !w.inner).map((w) => w.what)))].sort(), kind);
+    }
+  });
+  ok('a kind whose calls make a page says so in its words, and one that sets a name on globalThis says that', () => { for (const [kind, { words, calls }] of D.KINDS) { if (calls.has('figma.createPage')) assert.match(words, /\bpage\b/, kind); if (calls.has('globalThis.__due set')) assert.match(words, /globalThis/, kind); } });
+  ok('a read that only fills records of its own is refused where it sets a property by a name worked out as it runs', () => assert.match(reads("const n = await figma.getNodeByIdAsync('1:2'), k = n.name; n[k] = 1;", { leaves: 'memory' }) || '', /a property set by a name worked out as it runs/));
+  await okLater('the same script with one more write outside its kind is refused, the call named', async () => {
+    for (const [kind, codes] of Object.entries(await scripts())) for (const [put, says] of [['figma.root.children[0].remove();', /figma\.root\.children|\?\.remove/], ['figma.newlyShipped();', /figma\.newlyShipped/]]) { const code = `${put}\n${Object.values(codes)[0]}`, no = reads(code, { leaves: kind }) || ''; assert.match(no, /^refused: sent as a read that leaves /, `${kind}: ${put}`); assert.match(no, says, kind); }
+    assert.match(reads('figma.root.children[0].remove();', { leaves: 'forget' }) || '', /its code may write what that kind does not: \?\.remove \(line 1\)/);
+    assert.match(reads('const = ;', { leaves: 'scan' }) || '', /^refused: .*could not be/);
+  });
   ok('a read not shown to write nothing is refused: a node out of a list, a global runner, another name for figma, a node an argument stands for', () => { for (const code of ['const a = Array.from(figma.currentPage.selection); a[0].remove();', 'const n = figma.root, a = []; a.push(n, 1); a[0].remove();', "globalThis.eval('1');", 'const f = figma; f.newThing();', 'const { newThing } = figma; newThing();', 'figma.root?.newThing?.();', "figma.root.children.forEach((n) => { n.name = 'x'; });", "const [n] = [...figma.root.children]; n.name = 'x';", "Object.assign(figma.root, { name: 'x' });"]) assert.match(reads(code) || '', /^refused: .*may write/, code); });
   await okLater('every read the toolkit sends with no word of what it leaves is shown to write nothing', async () => { const { aliveCode } = await import('./lend.mjs'), { inFile } = await import('../snapshot/unstored.mjs'); for (const code of ['return 1;', aliveCode([['k', { id: '1:2' }], ['s', { id: 'S:1', style: true }]]), inFile(['1:2'])]) assert.equal(reads(code), null, code); });
-  ok('a read sent with those words is told each time beside what its code may write, and one shown to write nothing is not', () => { const say = (code, leaves = 'a page it removes') => D.readNotice({ does: 'reads', code, leaves }); for (let i = 0; i < 2; i++) assert.match(say('figma.createPage().remove();') || '', /^sent as a read, may write: figma\.createPage \(line 1\).*; says it leaves a page it removes$/); assert.match(say('const = ;') || '', /could not be judged/); assert.equal(say('return 1;'), null); assert.equal(D.readNotice({ does: 'writes', code: 'figma.createPage();', leaves: 'x' }), null); });
+  ok('a read sent as a kind is told each time beside what its code may write, and one shown to write nothing is not', () => { const say = (code, leaves = 'snapshot') => D.readNotice({ does: 'reads', code, leaves }); for (let i = 0; i < 2; i++) assert.match(say('figma.createPage().remove();') || '', /^sent as a read, may write: figma\.createPage \(line 1\).*; its kind, snapshot, leaves the run's claim/); assert.equal(say('figma.createPage();', 'free words'), null); assert.equal(say('return 1;'), null); assert.equal(D.readNotice({ does: 'writes', code: 'figma.createPage();', leaves: 'snapshot' }), null); });
   ok('a write into a file no project registers passes, and into the toolkit\'s own copy of a public library', () => { for (const key of ['SCRATCH', 'KIT']) assert.equal(send(key, { does: 'writes' }), null); });
   ok('a write naming no file, or by an address, is refused, asked for or not', () => { for (const asked of [null, 'the person']) { assert.match(send(null, { does: 'writes', asked }) || '', /^refused: .*names no file/); assert.match(send('LIB/branch/B', { does: 'writes', asked }) || '', /write the file's key alone/); } }); }
 
 // what the file itself is, asked of Figma once a run: each answer here is a made-up one
-{ const asked = [], published = [], list = { registered: new Set(['LIB']), unread: [] };
-  const file = (key, body, { status = 200, token = 'none', release = gives(null) } = {}) => D.targetFileRefusal(key, { token, facts: () => list, published: (key) => { published.push(key); return release(); }, sleep: async () => {}, fetch: async (u) => { asked.push(String(u)); return { status, ok: status < 400, headers: { get: () => null }, json: gives(body), text: async () => JSON.stringify(body) }; } });
+{ const asked = [], published = [], told = [], list = { registered: new Set(['LIB', 'SCREENS']), notScreens: new Set(['LIB']), unread: [] };
+  const file = (key, body, { status = 200, token = 'none', release = gives(null), variables = { meta: { variables: {}, variableCollections: {} } }, by = 'targetFileRefusal' } = {}) => D[by](key, { token, say: (line) => told.push(line), facts: () => list, published: (key) => { published.push(key); return release(); }, sleep: async () => {}, fetch: async (u) => { asked.push(String(u)); return { status, ok: status < 400, headers: { get: () => null }, json: gives(/\/variables\/published$/.test(String(u)) ? variables : body), text: async () => JSON.stringify(body) }; } });
   await okLater('a branch of a registered file is refused, its main file named, read with its branch data', async () => {
     assert.match(await file('BRANCH', { document: {}, mainFileKey: 'LIB' }) || '', /BRANCH is a branch of LIB.*a file a project registers/);
     assert.match(asked.at(-1), /\/v1\/files\/BRANCH\?depth=1&branch_data=true$/);
@@ -93,6 +135,28 @@ ok('the toolkit\'s own copy of a public library is drawn in place, and only by t
   });
   await okLater('control: a registered file, let by only where the gate before this one lets it, is not asked for its publishes', async () => {
     const before = published.length; assert.equal(await file('LIB', { document: {} }, { release: async () => ({ id: 'p1' }) }), null); assert.equal(published.length, before);
+  });
+  const vars = { meta: { variables: { 'VariableID:1:2': { key: 'k' } }, variableCollections: {} } }, sets = { meta: { variables: {}, variableCollections: { 'VariableCollectionId:1:1': { key: 'c' } } } };
+  await okLater('a library that publishes variables alone, or only a collection of them, is refused as a published one', async () => {
+    for (const variables of [vars, sets]) assert.match(await file('TOKENS', { document: {} }, { variables }) || '', /TOKENS is a published library \(of variables\)/);
+    assert.match(asked.at(-1), /\/v1\/files\/TOKENS\/variables\/published$/);
+  });
+  await okLater('where Figma will not say whether variables are published, the run says so, in its words; where it says none are, nothing is said', async () => {
+    told.length = 0; assert.equal(await file('SCRATCH', { document: {} }), null); assert.deepEqual(told, []);
+    for (const variables of [{ status: 403, message: 'Limited by Figma plan' }, { status: 200 }]) assert.equal(await file('SCRATCH', { document: {} }, { variables }), null);
+    assert.equal(told.length, 2); assert.match(told[0], /^SCRATCH .*whether it publishes variables is not known \(Figma answered 200: Limited by Figma plan\)/);
+  });
+  await okLater('the screens repair is refused a branch of a library and an unregistered published library, by what Figma says', async () => {
+    const by = 'screensFileRefusal', release = async () => ({ id: 'p1', at: '2026-01-02' });
+    assert.match(await file('BRANCH', { document: {}, mainFileKey: 'LIB' }, { by }) || '', /BRANCH is a branch, and LIB is registered as a library/);
+    assert.match(await file('KIT', { document: {} }, { by, release }) || '', /KIT is a published library/);
+    assert.match(await file('BRANCH', { document: {}, mainFileKey: 'KIT' }, { by, release }) || '', /KIT is a published library/);
+    assert.match(await file('TOKENS', { document: {} }, { by, variables: vars }) || '', /TOKENS is a published library \(of variables\)/);
+    assert.match(await file('GONE', { document: {} }, { by, token: null }) || '', /GONE could not be read/);
+    assert.match(await file('LIB', { document: {} }, { by }) || '', /LIB is registered as a library/);
+  });
+  await okLater('control: the screens repair goes on in a screens file, a branch of one, and a copy', async () => {
+    for (const [key, body] of [['SCREENS', { document: {} }], ['BRANCH', { document: {}, mainFileKey: 'SCREENS' }], ['COPY', { document: {} }]]) assert.equal(await file(key, body, { by: 'screensFileRefusal' }), null, key);
   }); }
 
 const R = fs.mkdtempSync(path.join(os.tmpdir(), 'draw-target-'));
@@ -134,7 +198,7 @@ try {
 const stopAt = (what) => { fs.writeSync(2, 'STARTED ' + what + '\\n'); process.exit(99); };
 for (const k of ['spawn', 'spawnSync', 'execFile', 'execFileSync', 'exec', 'execSync', 'fork']) { const real = cp[k]; cp[k] = (cmd, ...a) => (cmd === 'git' || /check-specs\\.cjs/.test(String(a[0])) ? real(cmd, ...a) : stopAt(cmd + ' ' + String(a[0]))); }
 net.Socket.prototype.connect = () => stopAt('a connection'); // (the read of the file drawn into is answered: a file of its own, a branch where its key says so)
-globalThis.fetch = (u) => { const m = /\\/files\\/(\\w+)\\?depth=1&branch_data=true$/.exec(String(u)); const list = /\\/files\\/(\\w+)\\/(versions|components|styles)\\b/.exec(String(u)); if (list) return Promise.resolve(new Response(JSON.stringify(list[2] === 'versions' ? { versions: [] } : { meta: { components: /^PUBLISHED/.test(list[1]) ? [{ updated_at: '2026-01-02' }] : [], styles: [] } }))); if (!m) return stopAt('a fetch of ' + u); fs.writeSync(2, 'READ ' + m[1] + '\\n'); return Promise.resolve(new Response(JSON.stringify({ document: {}, ...(/BRANCH/.test(m[1]) && { mainFileKey: 'OTHERLIB' }) }))); };
+globalThis.fetch = (u) => { const m = /\\/files\\/(\\w+)\\?depth=1&branch_data=true$/.exec(String(u)); const list = /\\/files\\/(\\w+)\\/(versions|components|styles|variables)\\b/.exec(String(u)); if (list) return Promise.resolve(new Response(JSON.stringify(list[2] === 'variables' ? { meta: { variables: {}, variableCollections: {} } } : list[2] === 'versions' ? { versions: [] } : { meta: { components: /^PUBLISHED/.test(list[1]) ? [{ updated_at: '2026-01-02' }] : [], styles: [] } }))); if (!m) return stopAt('a fetch of ' + u); fs.writeSync(2, 'READ ' + m[1] + '\\n'); return Promise.resolve(new Response(JSON.stringify({ document: {}, ...(/BRANCH/.test(m[1]) && { mainFileKey: 'OTHERLIB' }) }))); };
 syncBuiltinESMExports();
 `);
   // (the cloud route: --projects … --draw takes the measuring slot only on the bridge's)
@@ -213,8 +277,14 @@ syncBuiltinESMExports();
     refused(direct('UNKNOWN'), /refused: good: UNKNOWN is not its scratch file/);
     refused(direct('INLIB', [], 'inplace'), /refused: inplace: .*the project's own library/);
   });
+  ok('the screens repair\'s gate refuses an address, a library or a docs file, and one a broken document names, each saying which', () => {
+    const list = { notScreens: new Set(['LIB']), unread: [{ doc: 'broken.md', text: 'key: ODDLIB' }] }, no = (key) => D.screensWriteRefusal(key, list) || '';
+    for (const key of ['LIB ', 'https://www.figma.com/design/LIB/Kit', 'SCREENS/branch/B']) assert.match(no(key), /write the file's key alone/, key);
+    assert.match(no('LIB'), /^LIB is registered as a library or a docs file, not as a screens file/); assert.match(no('ODDLIB'), /^ODDLIB is in broken\.md, which cannot be read/); assert.equal(no('SCREENS'), '');
+  });
   // (a read past the gate: the project's stored tokens, which these made-up projects have none of yet)
-  const PAST = /ENOENT.*\/snapshot\/tokens\.json/, confirmed = { TOOLKIT_LIBRARY_UPDATE: 'contract-editor' };
+  const PAST = /ENOENT.*\/snapshot\/tokens\.json/, other = path.join(R, 'other.json'), update = (more) => ({ TOOLKIT_LIBRARY_UPDATE: D.confirmedUpdate({ into: 'GOODLIB', target: '1:2', contract: report, base: report, ...more }) }), confirmed = update();
+  fs.writeFileSync(other, '{"contract":1,"component":"Other"}');
   ok('control: to-figma --run into the scratch file goes on past the gate, to the project\'s tokens', () => assert.match(direct('GOODSCRATCH').said, PAST));
   ok('to-figma --patch refuses the library without the editor\'s confirmation or without its base, and any other file, with nothing started', () => {
     refused(direct('GOODLIB', ['--patch', '1:2', '--base', report]), /refused: good: GOODLIB is its library.*contract editor/);
@@ -222,6 +292,13 @@ syncBuiltinESMExports();
     refused(direct('OTHERLIB', ['--patch', '1:2', '--base', report], 'good', confirmed), /refused: good: OTHERLIB is not its scratch file/);
     refused(direct('INLIB', ['--patch', '1:2', '--base', report], 'inplace'), /refused: inplace: INLIB is its library.*contract editor/);
     refused(direct('ABRANCH', ['--patch', '1:2'], 'branched'), /ABRANCH is a branch of OTHERLIB/);
+  });
+  ok('the library is updated only by the one update confirmed: a fixed word, or the word of another library, component, contract or base, opens nothing', () => {
+    const asked = { base: report, target: '1:2', contract: report }, env = (e, more) => { const was = process.env.TOOLKIT_PROJECTS_ROOT; process.env.TOOLKIT_PROJECTS_ROOT = projects; try { return D.patchRefusal('good', 'GOODLIB', { ...asked, ...more, env: e }); } finally { if (was === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = was; } };
+    assert.equal(env(confirmed), null);
+    for (const e of [{ TOOLKIT_LIBRARY_UPDATE: 'contract-editor' }, { TOOLKIT_LIBRARY_UPDATE: '1' }, update({ into: 'INLIB' }), update({ target: '1:3' }), update({ contract: other }), update({ base: other })]) assert.match(env(e) || '', /not the update the person confirmed/);
+    for (const more of [{ base: null }, { target: null }, { contract: null }]) assert.match(env(confirmed, more) || '', /updated only from the contract editor/);
+    assert.match(env(confirmed, { base: path.join(R, 'none.json') }) || '', /cannot be read/);
   });
   ok('control: to-figma --patch goes on past the gate into the scratch file, and into the library as the editor asks it, read back after it too', () => {
     for (const r of [direct('GOODSCRATCH', ['--patch', '1:2']), direct('GOODLIB', ['--patch', '1:2', '--base', report], 'good', { ...confirmed, TOOLKIT_CLEARS_KEPT: 'contract-editor' }), run([report, '--verify', '--patch', '1:2', '--project', 'good', '--into', 'GOODLIB'], projects, TO_FIGMA, { TOOLKIT_CLEARS_KEPT: 'contract-editor' })]) assert.match(r.said, PAST);
@@ -236,8 +313,9 @@ syncBuiltinESMExports();
     refused(run([report, '--verify', '--patch', '1:2', '--project', 'good', '--into', 'GOODLIB'], projects, TO_FIGMA), /refused: good: GOODLIB is its library.*contract editor/);
   });
   ok('an update of the library, and its reading back, ask what the file is as any other write does: a branch registered as one is refused', () => {
+    const onBranch = { TOOLKIT_LIBRARY_UPDATE: D.confirmedUpdate({ into: 'LIBBRANCH', target: '1:2', contract: report, base: report }) };
     const update = (more, env) => run([report, ...more, '--patch', '1:2', '--project', 'onbranch', '--into', 'LIBBRANCH'], projects, TO_FIGMA, { TOOLKIT_CLEARS_KEPT: 'contract-editor', ...env });
-    refused(update(['--base', report], confirmed), /LIBBRANCH is a branch of OTHERLIB/); refused(update(['--verify']), /LIBBRANCH is a branch of OTHERLIB/);
+    refused(update(['--base', report], onBranch), /LIBBRANCH is a branch of OTHERLIB/); refused(update(['--verify']), /LIBBRANCH is a branch of OTHERLIB/);
   });
   ok('to-figma --run refuses a branch, for a component and for a screen, with nothing started', () => {
     refused(direct('ABRANCH', [], 'branched'), /refused: branched: ABRANCH is a branch of OTHERLIB/);
@@ -288,6 +366,9 @@ syncBuiltinESMExports();
     const writes = (file) => [['--file', file, '--go'], ['--file', file, '--write', '--approved', dry(file)], ['--screen', '1:1', '--write', '--approved', dry(file)], ['--relink', tokens, '--file', file, '--write', '--approved', dry(file)]];
     ok('the screens repair\'s write is refused in a library, a docs file and one a broken document names, on every way it writes, with nothing started', () => {
       for (const [file, no] of [['GOODLIB', /GOODLIB is registered as a library or a docs file/], ['LIVEDOCS', /LIVEDOCS is registered as a library or a docs file/], ['BROKENDOCS', /BROKENDOCS is in \S+, which cannot be read/]]) for (const args of writes(file)) refused(repair(args), no);
+    });
+    ok('…and in a branch of a library and a published library no project registers, by what Figma says, on every way it writes, with nothing started', () => {
+      for (const [file, no] of [['LIBBRANCHED', /LIBBRANCHED is a branch, and OTHERLIB is registered as a library/], ['PUBLISHEDKIT', /PUBLISHEDKIT is a published library/]]) for (const args of writes(file)) { const r = repair(args); refused(r, no); assert.match(r.said, new RegExp(`READ ${file}\\n`)); }
     });
     ok('…and one whose approval names no file is refused, since nothing says where it would land', () => refused(repair(['--screen', '1:1', '--write', '--approved', dry('')]), /does not say which file/));
     ok('control: it goes on in a screens file, one that is also its project\'s library, and a copy; a dry run goes on in a library', () => {

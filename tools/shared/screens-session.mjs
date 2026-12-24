@@ -1,6 +1,6 @@
 // tools/shared/screens-session.mjs
 // What a session of the screens audit (figma-screens-audit) and of the repair (figma-screens-repair) both need on the
-// node side: the house's exempt pages, a library's published keys and components over REST, the token that reads
+// node side: the version saved before a write, the house's exempt pages, a library's published keys and components over REST, the token that reads
 // them, and the prelude every printed script starts with (the probes, OVERRIDES and the shared screens walk, inlined).
 // Never a skill's own: both call it (toolkit-standard §D 2).
 import fs from 'node:fs';
@@ -29,6 +29,12 @@ export function screensPrelude() {
 // the house's exempt pages, the one list Audit lite also falls back to
 export const houseExempt = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'standards/audit-settings.json'), 'utf8'))['audit-defaults'].pages.exemptPages;
 
+/* A version saved in a file's history before screens are written in it, by the audit's repair and by the screens drawn in
+   place (component-contract/eval-draw.mjs): `send(code)` any call that writes there. → its id, or null where Figma names
+   none: no version is then known to be saved, and the caller writes nothing (NO_VERSION, its words). */
+export const saveVersion = async (send, title) => (await send(`const v = await figma.saveVersionHistoryAsync(${JSON.stringify(title)}); return v && v.id;`)) || null;
+export const NO_VERSION = (file) => `Figma named no version when asked to save one of ${file}, so none is known to be saved`;
+
 /* A source library's published keys over REST: { components, variables, styles, unread: [{ kind, why }] }, and
    `named`, each published component as { key, name, set, setKey } (`set` its component set's name, or null, `setKey`
    that set's published key, joined by its node id, where it has one), for figma-screens-repair's relinks. */
@@ -51,13 +57,17 @@ export async function publishedKeys(fileKeys, { token, fetch: send = globalThis.
    library, its snapshot.config.json's figmaToken command run in its repo, else FIGMA_TOKEN or the machine's token
    file. `fail(why)` where there is none. */
 export function libraryToken(libraries, fail) {
-  const req = createRequire(import.meta.url), { projects } = req(path.join(ROOT, 'tools/snapshot/projects.cjs')), { readRepoConfig } = req(path.join(ROOT, 'tools/shared/repo-config.cjs'));
-  let owner = null; try { owner = projects().list.find((p) => p.repo && libraries.some((k) => JSON.stringify(p.files || {}).includes(k))) || null; } catch (e) { owner = null; }
-  let config = null; try { const r = owner ? readRepoConfig(owner.repo) : null; config = r && !r.error ? r.config : null; } catch (e) { config = null; }
-  const token = req(path.join(ROOT, 'tools/snapshot/version.cjs')).tokenFor(owner ? owner.repo : null, config);
+  const { token, owner } = tokenOf(libraries);
   if (!token) fail('--library reads the library over REST, and this machine has no Figma token: bin/set-key figma');
   console.error(`--library: the token of ${owner ? 'project ' + owner.name + ' (its snapshot.config.json, else the machine\'s)' : 'this machine (no project lists the library)'}`);
   return token;
+}
+/* The Figma token of the project that lists one of the `files`, else the machine's: { token, owner }, each null where there is none. */
+export function tokenOf(files) {
+  const req = createRequire(import.meta.url), { projects } = req(path.join(ROOT, 'tools/snapshot/projects.cjs')), { readRepoConfig } = req(path.join(ROOT, 'tools/shared/repo-config.cjs'));
+  let owner = null; try { owner = projects().list.find((p) => p.repo && files.some((k) => JSON.stringify(p.files || {}).includes(k))) || null; } catch (e) { owner = null; }
+  let config = null; try { const r = owner ? readRepoConfig(owner.repo) : null; config = r && !r.error ? r.config : null; } catch (e) { config = null; }
+  return { token: req(path.join(ROOT, 'tools/snapshot/version.cjs')).tokenFor(owner ? owner.repo : null, config), owner };
 }
 
 

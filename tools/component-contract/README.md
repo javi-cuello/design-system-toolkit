@@ -11,7 +11,7 @@ Each library snapshot writes a contract beside every stored spec. A check holds 
 - Node.
 - A project's stored Figma snapshot, with its component specs.
 - Chrome, to read code.
-- Figma's cloud to draw; the Desktop Bridge only into a library's own.
+- The Desktop Bridge to draw, with Figma's cloud its backup (`tools/shared/figma-route.mjs`).
 
 ## Run it
 

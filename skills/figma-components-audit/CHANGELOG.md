@@ -1,5 +1,6 @@
 # Changelog — figma-components-audit
 
+- 2.75.5 (2026-12-24): The scan's calls through the project service name the kind of what they leave, and no longer describe it in words.
 - 2.75.4 (2026-12-24): the gaps a stored run names are listed by the toolkit's one helper; the report is unchanged.
 - 2.75.3 (2026-12-24): `scripts/from-snapshot.mjs`'s usage says what `--input` and `--settings` take (independent review). No rule changed.
 - 2.75.2 (2026-12-23): on a stored run, another library's variant count is read from the snapshot (plugin 0.153.0 on), so text overridden on its instance is judged. A slash in a component's name makes no set of it, and a default the store does not hold is a gap, never the first variant's (A164).

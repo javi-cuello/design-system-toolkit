@@ -115,7 +115,8 @@ try {
   ok("a read goes through", (await door(library, "return 'd6'", "REALLIB", { does: "reads" })).ok && ran(library, "'d6'"));
   const planted = "figma.currentPage.name = 'd7'";
   refusedBy(`${SERVER}: a write sent as a read is refused by what its code calls, never sent`, await door(library, planted, "REALLIB", { does: "reads" }), planted, /its code may write: figma\.currentPage\.name set/);
-  ok("…and goes through where the caller says what it leaves there and clears", (await door(library, `${planted}; 'd8'`, "REALLIB", { does: "reads", leaves: "the test's name" })).ok);
+  refusedBy(`${SERVER}: …and in words of the caller's own, never sent`, await door(library, `${planted}; 'd8'`, "REALLIB", { does: "reads", leaves: "the test's name" }), "'d8'", /what a read leaves is one named kind/);
+  ok("…and a write its kind lists goes through", (await door(library, "figma.root.setSharedPluginData('n', 'd9', '')", "REALLIB", { does: "reads", leaves: "forget" })).ok);
   library.s.destroy();
   await waitFor(async () => !(await status()).files.length);
   const scratch = await connect();

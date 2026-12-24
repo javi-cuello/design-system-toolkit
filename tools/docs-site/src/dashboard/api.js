@@ -19,9 +19,6 @@ import { DASH, ctx } from './context.js';
  */
 const readOnly = () => DASH.dataset.readonly === "yes";
 const refuse = async () => ({ ok: false, error: "This is a read-only copy of the dashboard. Run the dashboard service to change anything." });
-/* What a scan the dashboard sends says it leaves in the file: its scripts hold writes a reading never runs, or build what
-   they set in memory, and its code alone does not show which (draw-target.mjs sendRefusal). */
-export const SCANS = "nothing: a scan's script holds writes only a fix runs";
 
 export const api = {
   // Read-only only when no service ever answered. A service that answered
@@ -66,7 +63,7 @@ export const api = {
                                       body: JSON.stringify({ path, value, lib: ctx.libKey }) });
     return r.json();
   },
-  // `say`: { does: "reads" }, with `leaves` where its code can write (SCANS), or { does: "writes", asked: "<who asked>" }, which the service refuses a call without (draw-target.mjs sendRefusal)
+  // `say`: { does: "reads" }, with `leaves`, the kind of what its code may leave, where it holds a write (draw-target.mjs KINDS), or { does: "writes", asked: "<who asked>" }, which the service refuses a call without (draw-target.mjs sendRefusal)
   // `wait` (queue.js queueWait), where one is shown: this call is the one it waits on while it is out, known to the service by its id
   async exec(code, say, timeout, fileKey, wait) {
     if (readOnly()) return refuse();

@@ -241,13 +241,14 @@ const TABLES = /^(?:Map|Set|WeakMap|WeakSet|Array|Date|RegExp|\w*Error|\w+Array)
 const FRESH = /^(?:map|filter|slice|concat|sort|toSorted|reverse|flat|flatMap|split|entries|keys|values|set|add|push|join|trim|replace|replaceAll|includes|indexOf|has|some|every|findIndex|toFixed|toString|toLowerCase|toUpperCase|startsWith|endsWith|padStart|padEnd|match|test)$/;
 const KEEPS_NONE = /^(?:includes|indexOf|has|get|delete|forEach|isArray|stringify|String|Number|Boolean|keys|isInteger|isFinite)$/;
 
-/* Every write a plugin can make with no press behind it: { line, what }, by a graph of its main file and of what its
+/* Every write a plugin can make with no press behind it: { line, what, inner? }, `inner` a call that is unshown but names no
+   write, by a graph of its main file and of what its
    window sends. A write passes only where neither opening the plugin, nor an event it listens to, nor a message sent
    without a press reaches it. What the graph cannot follow, and syntax the judge does not know, is on the list. */
 export function unasked(main, ui, { methods, props, plain, flat, sandbox, reads, typings }) {
   const S = scopesOf(main), find = S.find, where = new Map();
   S.find = (n) => { let r = where.get(n); if (r === undefined) where.set(n, r = find(n)); return r; }; // (each name is looked up once)
-  const found = new Map(), say = (n, what) => found.set(n.start, { line: n.loc.start.line, what });
+  const found = new Map(), say = (n, what, inner) => found.set(n.start, { line: n.loc.start.line, what, ...(inner && { inner }) });
   const unbound = (n) => n.type === 'Identifier' && !S.find(n);
   const its = (c, re) => { let o = c; while (isMember(o)) o = o.object; return unbound(o) && re.test(said(c)); }; // a global of that name, and no name of the script's
   // every value a name is given after its first; one taken out of something is { type: 'Taken', of, key }, its key as a table's below
@@ -467,6 +468,14 @@ export function unasked(main, ui, { methods, props, plain, flat, sandbox, reads,
     for (const r of names) if ([r.value, ...(given.get(r) || [])].some(odd)) strange.add(r);
   }
   reached.clear(); wilds.clear();
+  /* Whether a call not shown to be no write names none: a method the language has, a read of Figma's, or one the script put
+     under that name itself; or a bare name, a runner of code aside, that the script did not take out of figma itself. What such a call
+     may hold is said where it is written: a write is said where it is named, called or not. */
+  const inner = (c) => {
+    if (c.type === 'Identifier') { const r = S.find(c); return r ? [r.value, ...(given.get(r) || [])].every((v) => !v || v.type !== 'Taken' || !v.of || !its(v.of, /^figma\b/)) : !JS.runners.has(c.name); }
+    const k = isMember(c) ? nameOf(c) : null;
+    return k !== null && !methods.has(k) && (reads.has(k) || JS.methods.has(k) || (!its(c, /^figma\./) && made.has(k)));
+  };
   const check = (n) => {
     // (a class is judged only as an error by another name, and a tag only as the language's own)
     if (!KINDS.has(n.type) || (n.type === 'VariableDeclaration' && !/^(?:var|let|const)$/.test(n.kind)) || (n.type === 'ClassDeclaration' && !renamed(n)) || (n.type === 'TaggedTemplateExpression' && !its(n.tag, /^String\.raw$/)) || (n.type === 'ObjectMethod' && (n.kind !== 'method' || n.computed || n.generator)) || (isFn(n) && n.generator)) say(n, `${n.type}${n.kind && n.kind !== 'method' ? ` (${n.kind})` : ''}: not judged`);
@@ -484,7 +493,7 @@ export function unasked(main, ui, { methods, props, plain, flat, sandbox, reads,
     const c = isCall(n) || n.type === 'NewExpression' ? n.callee : null; if (!c) return;
     // (what the language's own function changes is the first thing it is handed)
     if (isMember(c) && its(c.object, /^Object$/) && !JS.statics.has(said(c))) { if (!nameOf(c) || !own(n.arguments[0])) say(n, `${said(c)} onto what may be a node`); return; }
-    if (!known(c)) say(n, isMember(c) && nameOf(c) === null ? 'a method called by a name worked out as it runs' : `${said(c)}: not shown to be no write`);
+    if (!known(c)) say(n, isMember(c) && nameOf(c) === null ? 'a method called by a name worked out as it runs' : `${said(c)}: not shown to be no write`, inner(c));
     // (a function handed to what calls it is called: by a method that takes one first, or by the language's own function after what it reads)
     const name = isMember(c) ? nameOf(c) : c.name, statics = isMember(c) && unbound(c.object) && JS.statics.has(said(c)) && !/^(?:console|Math|Object\.is)/.test(said(c));
     n.arguments.forEach((a, i) => { if ((statics ? i > 0 : (JS.calls.has(name) && (i === 0 || /^(?:then|replace|replaceAll)$/.test(name))) || its(c, /^Promise$/)) && odd(a)) say(a, `${said(a)}: not shown to be no write`); });

@@ -22,8 +22,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { houseExempt, libraryToken, publishedKeys, screensPrelude } from '../../../tools/shared/screens-session.mjs';
-import { screensWriteRefusal } from '../../../tools/component-contract/draw-target.mjs';
+import { houseExempt, libraryToken, NO_VERSION, publishedKeys, saveVersion, screensPrelude, tokenOf } from '../../../tools/shared/screens-session.mjs';
+import { screensFileRefusal } from '../../../tools/component-contract/draw-target.mjs';
 import { jsonFile, ownTokens, picksOf, variablesOf } from './offers.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -56,10 +56,12 @@ export function repairScript({ exempt = houseExempt(), selection = false, write 
 /* A script printed from a go refuses any other file it is run in: a copy holds the same layers under the same ids. */
 function sameFile(file) { return file ? [`if (figma.fileKey && figma.fileKey !== ${JSON.stringify(file)}) throw new Error("the go was given on another file (${file}): nothing was run");`] : []; }
 
-/* A bridge call that ends the run where a screen could not be put back, its rows kept beside the state file. */
 /* What a run says of its calls, which the bridge and the cloud ask of each (draw-target.mjs sendRefusal): a dry run reads,
    and a write is the one the person gave its go for (--approved), so the project's own screens file takes it. */
-const saysOf = (write) => (write ? { does: 'writes', asked: "the person's go on the dry run" } : { does: 'reads', leaves: 'nothing: a dry run plans its writes and makes none' });
+const saysOf = (write) => (write ? { does: 'writes', asked: "the person's go on the dry run" } : { does: 'reads', leaves: 'dry-run' });
+/* The version a write saves first (`run`, any bridge call), and the write refused where Figma names none. */
+const versionFirst = (run, svc, fileKey, what) => async () => { if (!await saveVersion((code) => run(svc, fileKey, code, 30000, saysOf(true)), `${what}: before the write`)) throw new Error(`refused: ${NO_VERSION(fileKey)}: nothing was written`); };
+/* A bridge call that ends the run where a screen could not be put back, its rows kept beside the state file. */
 const stopping = (run, state, what) => async (...a) => {
   const r = await run(...a);
   if (r && r.stopped) { fs.writeFileSync(state + '.stopped.json', JSON.stringify(r, null, 1)); throw new Error(`${what} stopped: ${r.stopped} (its rows: ${state}.stopped.json)`); }
@@ -93,7 +95,7 @@ export async function repairBatches({ svc, fileKey, screens, state, write = fals
   // (a version in the file's history, once, before its first write: a run taken up where it stopped already saved one.
   // Not a clean undo: Figma may title its last autosave, older than the call, figma-fact:save-version-labels-last-checkpoint;
   // a screen's own undo is its snapshot)
-  const fresh = write ? () => run(svc, fileKey, 'await figma.saveVersionHistoryAsync("Screens repair: before the write"); return true;', 30000, saysOf(write)) : null;
+  const fresh = write ? versionFirst(run, svc, fileKey, 'Screens repair') : null;
   const source = repairSource();
   return ofFile(fileKey, await figmaBatches(svc, fileKey, { items: screens, size: 1, state, per: 100000, fresh, ...saysOf(write), exec: stopping(run, state, 'the repair'), ...(say && { say }), code: (batch) => repairScript({ ...(exempt && { exempt }), write, findings, approved, only: batch, source }) }));
 }
@@ -258,7 +260,7 @@ const lateAgain = (run, ask, ping) => async (...a) => {
 export async function relinkBatches({ svc, fileKey, screens, state, write = false, given, rules = null, exec }) {
   const { figmaBatches, figmaExec } = await import('../../../tools/figma-audit/services.mjs');
   const run = exec || figmaExec;
-  const fresh = write ? () => run(svc, fileKey, 'await figma.saveVersionHistoryAsync("Screens relink: before the write"); return true;', 30000, saysOf(write)) : null;
+  const fresh = write ? versionFirst(run, svc, fileKey, 'Screens relink') : null;
   const source = relinkSource();
   const got = await figmaBatches(svc, fileKey, { items: screens, size: 1, state, per: 100000, fresh, ...saysOf(write), exec: stopping(write ? run : lateAgain(run, (id, late) => run(svc, fileKey, relinkScript({ only: [id], given, rules: late, source }), 100000, saysOf(false)), () => run(svc, fileKey, 'return true;', 10000, saysOf(false))), state, 'the relinks'), code: (batch) => relinkScript({ only: batch, given, rules, write, source }) });
   return ofFile(fileKey, got);
@@ -340,8 +342,8 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
   if (screen && findings && ![...(findings.screenIds || []), ...(findings.audited || []).map((s) => s.id)].includes(screen)) fail(`--screen ${screen} is not among the screens these findings read`);
   if (dryRun && fileKey) { const other = notFor(dryRun, fileKey); if (other) fail(other); }
   const goFile = write && dryRun ? filesOf(dryRun).find(Boolean) || null : null;
-  // (a write lands in a file of screens alone, asked before a service starts or a script is printed; a dry run only reads)
-  if (go || (write && dryRun)) { const into = fileKey || goFile, no = into ? screensWriteRefusal(into) : write && notFor(dryRun, null); if (no) fail(`refused: ${no}`); }
+  // (a write lands in a file of screens alone, no branch of a library nor a published one, by what Figma says it is, asked before a service starts or a script is printed; a dry run only reads)
+  if (go || (write && dryRun)) { const into = fileKey || goFile, no = into ? await screensFileRefusal(into, { token: tokenOf([into]).token }) : write && notFor(dryRun, null); if (no) fail(`refused: ${no}`); }
   if (to && !tokens) fail('--to-library goes with --relink <that library\'s stored tokens.json>');
   if (to && !screen && stoppedAt(findings)) fail(`--to-library needs an audit that ran to its end, and this one stopped: ${stoppedAt(findings)}`);
   if (to && libraries.length) fail('--to-library is the one library the screens end on: give no --library beside it');

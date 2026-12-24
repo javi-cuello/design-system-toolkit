@@ -1,5 +1,6 @@
 # Changelog — figma-screens-repair
 
+- 1.27.3 (2026-12-24): A write saves a version of the file first and is refused where Figma names none; it lands only in a file Figma itself says is of screens, never a library's branch or a published one; a dry run says what it leaves by its kind.
 - 1.27.2 (2026-12-24): the run says what `--exempt` does, which only the script's own usage named (report dd5da681).
 - 1.27.1 (2026-12-24): `offers.mjs` given an empty or broken file says which file and why, and exits 2, as `session.mjs` does; it ended in a stack trace (report 18b31114).
 - 1.27.0 (2026-12-23): a printed relink write reads the file's comments and variable ids, as `--file` does. A dry run tries a step not read in time once more, alone. A layer, collection, variable, style or component not read says whether Figma refused or did not answer.

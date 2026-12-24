@@ -251,7 +251,7 @@ export async function probe(label, fileKey, io, { through = null } = {}) {
   const given = new Set([...Object.keys(lentKeys), ...(io.keys || []).map(([k]) => k)]);
   const cand = !io.own && io.fresh ? io.fresh(fileKey) : null;
   const fresh = cand && { styles: (cand.styles || []).filter(([k]) => !given.has(k)), components: (cand.components || []).filter(([k]) => !given.has(k)) };
-  try { r = await within(io.exec(svc, fileKey, (io.own ? 'const OWN = true;\n' : '') + (io.keys && io.keys.length ? `const KEYS = ${JSON.stringify(io.keys)};\n` : '') + (Object.keys(lentKeys).length ? `const LENT = ${JSON.stringify(lentKeys)};\n` : '') + (fresh ? `const FRESH = ${JSON.stringify(fresh)};\n` : '') + IN_FILE, 65000, { does: 'reads', leaves: io.own ? 'nothing: in the library\'s own file it imports and marks nothing' : 'the library parts it imports, their keys kept in the file\'s shared data' }), 70000, 'the in-file checks'); } catch (e) { say('library', false, /timed? ?out|no answer|plugin_timeout/i.test(e.message) ? `mode 3: ${e.message}: a font load or a library import hangs; reopen the plugin in this file` : `the in-file checks failed: ${e.message}`); return out; }
+  try { r = await within(io.exec(svc, fileKey, (io.own ? 'const OWN = true;\n' : '') + (io.keys && io.keys.length ? `const KEYS = ${JSON.stringify(io.keys)};\n` : '') + (Object.keys(lentKeys).length ? `const LENT = ${JSON.stringify(lentKeys)};\n` : '') + (fresh ? `const FRESH = ${JSON.stringify(fresh)};\n` : '') + IN_FILE, 65000, { does: 'reads', leaves: 'probe' }), 70000, 'the in-file checks'); } catch (e) { say('library', false, /timed? ?out|no answer|plugin_timeout/i.test(e.message) ? `mode 3: ${e.message}: a font load or a library import hangs; reopen the plugin in this file` : `the in-file checks failed: ${e.message}`); return out; }
   const err = (x) => x && typeof x === 'object' && x.error;
   // Figma's servers out of reach (an instance's insides or an import met only "Unable to establish connection to
   // Figma") says nothing of the plugin, but no draw goes through it: every library import waits out its bound, and the
@@ -265,7 +265,7 @@ export async function probe(label, fileKey, io, { through = null } = {}) {
   // stopped answering and the network was fine (2026-12-07)
   const down = async (check, msg, keys) => {
     const others = keys && keys.length ? files.filter((k) => k !== fileKey).slice(0, 3) : [];
-    const seen = await Promise.all(others.map(async (k) => { try { return [k, await within(io.exec(svc, k, `const KEYS = ${JSON.stringify(keys)};\n` + ELSEWHERE, 25000, { does: 'reads', leaves: 'the library component it imports' }), 27000, 'an import')]; } catch (e) { return [k, { error: e.message }]; } }));
+    const seen = await Promise.all(others.map(async (k) => { try { return [k, await within(io.exec(svc, k, `const KEYS = ${JSON.stringify(keys)};\n` + ELSEWHERE, 25000, { does: 'reads', leaves: 'import' }), 27000, 'an import')]; } catch (e) { return [k, { error: e.message }]; } }));
     const fine = seen.filter(([, r]) => r === 'imports').map(([k]) => nameOf(k));
     const off = seen.filter(([, r]) => r && r.offline).map(([k]) => nameOf(k));
     const said = fine.length ? `imports in ${name} are not answering (${msg}); ${fine.join(', ')} ${fine.length > 1 ? 'import' : 'imports'} fine: close and reopen the Desktop Bridge plugin in ${name}`

@@ -1100,7 +1100,17 @@ test('a token comes from the environment, else the project\'s command, else the 
     fs.writeFileSync(path.join(dir, 'token'), 'from-file\n');
     assert.equal(tokenFor(dir, {}), 'from-file');
     assert.equal(tokenFor(dir, { figmaToken: 'echo from-command' }), 'from-command');
-    assert.equal(tokenFor(dir, { figmaToken: 'false' }), 'from-file');
+    { // a command that gives no token, and a config that cannot be read, are said before the machine's own token is used
+      const told = [], err = mock.method(console, 'error', (l) => told.push(l)), config = path.join(dir, 'snapshot.config.json');
+      try {
+        assert.equal(tokenFor(dir, { figmaToken: 'false' }), 'from-file'); assert.match(told.join('\n'), /figmaToken command .* failed \(exit 1\): this machine's own Figma token is used/);
+        assert.equal(tokenFor(dir, { figmaToken: 'exit 3; echo secret' }), 'from-file'); assert.equal(tokenFor(dir, { figmaToken: 'true' }), 'from-file'); tokenFor(dir, { figmaToken: 'true' });
+        assert.equal(told.length, 3, 'each said once'); assert.match(told[2], /answered nothing/); assert.doesNotMatch(told.join(), /secret/);
+        // (a caller that hands over no config: the project's own command is read, not passed over)
+        fs.writeFileSync(config, JSON.stringify({ figmaToken: 'echo from-config' })); for (const given of [{}, undefined, null]) assert.equal(tokenFor(dir, given), 'from-config');
+        fs.writeFileSync(config, '{'); assert.equal(tokenFor(dir, {}), 'from-file'); assert.match(told[3], /not known \(.*not valid JSON/);
+      } finally { err.mock.restore(); fs.rmSync(config, { force: true }); }
+    }
     process.env.FIGMA_TOKEN = 'from-env';
     assert.equal(tokenFor(dir, { figmaToken: 'echo from-command' }), 'from-env');
     // (a token no header can carry comes back whole in fetch's own error: it is none, and what is said does not hold it)

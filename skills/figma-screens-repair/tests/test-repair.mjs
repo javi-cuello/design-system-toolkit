@@ -987,7 +987,9 @@ for (const refuse of [false, true]) {
 // the whole-work review of 2026-12-22: what a run leaves out is in its result, and no flag is passed over
 {
   const os = await import('node:os'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'screens-repair-')), at = (name, x) => { const f = path.join(dir, name); fs.writeFileSync(f, JSON.stringify(x)); return f; };
-  const cli = (...args) => spawnSync(process.execPath, [fileURLToPath(new URL('../scripts/session.mjs', import.meta.url)), ...args], { encoding: 'utf8' });
+  // (what Figma says of the file a write names: a stand-in's answer, a file of its own)
+  const net = path.join(dir, 'net.mjs'); fs.writeFileSync(net, "globalThis.fetch = async () => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => ({ document: {}, versions: [], meta: { components: [], styles: [], variables: {}, variableCollections: {} } }) });");
+  const cli = (...args) => spawnSync(process.execPath, ['--import', net, fileURLToPath(new URL('../scripts/session.mjs', import.meta.url)), ...args], { encoding: 'utf8', env: { ...process.env, FIGMA_TOKEN: 'none' } });
   const audit = at('audit.json', { audited: [{ id: '1:1', candidates: [] }], screenIds: ['1:1', '1:2'], screens: 2 }), old = at('old.json', { audited: [{ id: '1:1', candidates: [] }], screens: 2 });
   const tokens = at('tokens.json', { collections: { C: { modes: ['M'], values: { M: { 'Space/2': 8 } }, keys: { 'Space/2': 'k1' } } } }), bare = at('bare.json', {}), dry = at('dry.json', [{ file: 'OTHER', rows: [{ id: '1:1', hash: 'h' }] }]);
   const empty = path.join(dir, 'empty.json'); fs.writeFileSync(empty, '');
@@ -1041,6 +1043,8 @@ for (const refuse of [false, true]) {
   try { await repairBatches({ svc: null, fileKey: 'F', screens: ['105:0'], state, write: true, approved, exec: async (svc, key, code) => new AF('figma', code)(fig), say: () => {} }); }
   finally { globalThis.figma = prev; }
   ok('a write run saves one version before its first write, whatever another run left, and writes', fig.versions.length === 1 && /before the write/.test(fig.versions[0]) && a.card.resets, JSON.stringify(fig.versions));
+  const ran = [], said = await repairBatches({ svc: null, fileKey: 'F', screens: ['105:0'], state: `${state}.unnamed`, write: true, approved, exec: async (svc, key, code) => { ran.push(code); return null; }, say: () => {} }).then(() => '', (e) => e.message);
+  ok('…and where Figma names no version the write is refused, no screen touched', ran.length === 1 && /saveVersionHistoryAsync/.test(ran[0]) && /named no version when asked to save one of F, .*nothing was written/.test(said), JSON.stringify([ran.length, said]));
 }
 // the review of d7574e73: every listed field nothing reverts is put back, seen or not (H1); a snapshot a restore did not
 // bring back is kept (M1); the write held to the approved plan (M3); a binding beside the root's own size is the

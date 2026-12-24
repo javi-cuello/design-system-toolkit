@@ -18,6 +18,7 @@
 const { execSync } = require('child_process');
 const { createHash } = require('crypto');
 const { limited } = require('../shared/figma-rest.cjs');
+const { readRepoConfig } = require('../shared/repo-config.cjs');
 
 /* Every read is bounded: with none, a Figma that took the connection and never
    answered held the snapshot, and every delivery queued behind it, for as long
@@ -43,6 +44,18 @@ function late(e, timeout) {
    page alone (30 versions) called a file with a named version 31 saves back
    unreleased. Pages are followed until one is found, to a bound. */
 const PAGES = 20;
+/* The newest version `is` holds of, from the first page read (`versions`) on, or null within the bound. */
+async function newestOf(is, versions, token, timeout) {
+  for (let page = 1; ; page++) {
+    const v = versions.versions.find(is);
+    if (v) return v;
+    const next = versions.pagination && versions.pagination.next_page;
+    // the token goes to Figma only
+    if (!next || page >= PAGES || !String(next).startsWith(`${API}/`)) return null;
+    versions = await get(String(next), token, timeout);
+    if (!versions.versions) throw new Error(versions.err || versions.message || 'no versions');
+  }
+}
 async function released(fileKey, mode, token, { timeout = TIMEOUT, before = null } = {}) {
   let versions = await get(`/v1/files/${fileKey}/versions?page_size=50`, token, timeout);
   // Figma reports an error as `err`, not `message`: a rate limit, before the
@@ -58,15 +71,8 @@ async function released(fileKey, mode, token, { timeout = TIMEOUT, before = null
   const latest = saved ? saved.created_at : null;
   const editedSince = (at) => (latest && at && latest > at ? latest : null);
   if (mode === 'named') {
-    for (let page = 1; ; page++) {
-      const v = versions.versions.find((x) => x.label && x.label.trim() !== '');
-      if (v) return { id: v.id, label: v.label, at: v.created_at, editedSince: editedSince(v.created_at) };
-      const next = versions.pagination && versions.pagination.next_page;
-      // the token goes to Figma only
-      if (!next || page >= PAGES || !String(next).startsWith(`${API}/`)) return null;
-      versions = await get(String(next), token, timeout);
-      if (!versions.versions) throw new Error(versions.err || versions.message || 'no versions');
-    }
+    const v = await newestOf((x) => x.label && x.label.trim() !== '', versions, token, timeout);
+    return v && { id: v.id, label: v.label, at: v.created_at, editedSince: editedSince(v.created_at) };
   }
   const last = await publishedLists(fileKey, token, { timeout });
   return last && { id: last.at, label: 'published', at: last.at, lists: last.lists, editedSince: editedSince(last.at) };
@@ -89,14 +95,29 @@ async function publishedLists(fileKey, token, { timeout = TIMEOUT } = {}) {
   return { at, lists, id: `${at} ${lists}` };
 }
 
-/* Each of `files`' last publish, { [key]: { id } | { why } }, never thrown: `why` is what stopped the read. A file that
+/* What a file's version history holds that a publish of variables alone would show in: { newest, named }, the id of its
+   newest version and of the newest with a name or a description (null for none), or { why }. Every publish adds a version
+   to the file's history, with the description typed at the publish (help.figma.com/hc/en-us/articles/360038006754 and
+   360025508373, read 2026-12-24). One published with no description is not told from an autosave: a version in the REST
+   answer has an id, a time, a label, a description and a user, and no kind (developers.figma.com/docs/rest-api/version-history-types/). */
+async function savesOf(fileKey, token, { timeout = TIMEOUT } = {}) {
+  try {
+    const first = await get(`/v1/files/${fileKey}/versions?page_size=50`, token, timeout);
+    if (!first.versions) return { why: String(first.err || first.message || 'no versions') };
+    const named = await newestOf((x) => `${x.label || ''}${x.description || ''}`.trim() !== '', first, token, timeout);
+    return { newest: first.versions[0] ? first.versions[0].id : null, named: named && named.id };
+  } catch (e) { return { why: String((e && e.message) || e).split('\n')[0] }; }
+}
+const publishedAndSaves = async (key, token) => { const v = await publishedLists(key, token); return v && { ...v, saves: await savesOf(key, token) }; };
+
+/* Each of `files`' last publish, { [key]: { id, saves } | { why } }, never thrown: `why` is what stopped the read. A file that
    lists nothing published has no known version: a library of variables alone publishes unseen (`publishedLists`), so no two
-   reads of it are the same publish. Where a file lists some, a publish of its variables alone is still unseen. `read`
-   is `publishedLists` (a stand-in in the tests). */
-async function publishedOf(files, token, { read = publishedLists } = {}) {
+   reads of it are the same publish. Where a file lists some, a publish of its variables alone shows in `saves` (savesOf).
+   `read` is a stand-in in the tests. */
+async function publishedOf(files, token, { read = publishedAndSaves } = {}) {
   const one = async (key) => {
     if (!token) return { why: 'no Figma token: bin/set-key figma' };
-    try { const v = await read(key, token); return v ? { id: v.id } : { why: 'Figma lists no published component or style in it, and a publish of variables alone would not show' }; } catch (e) { return { why: String((e && e.message) || e).split('\n')[0] }; }
+    try { const v = await read(key, token); return v ? { id: v.id, ...(v.saves && { saves: v.saves }) } : { why: 'Figma lists no published component or style in it, and a publish of variables alone would not show' }; } catch (e) { return { why: String((e && e.message) || e).split('\n')[0] }; }
   };
   return Object.fromEntries(await Promise.all(files.map(async (key) => [key, await one(key)])));
 }
@@ -104,7 +125,8 @@ async function publishedOf(files, token, { read = publishedLists } = {}) {
 /**
  * A project's Figma token: FIGMA_TOKEN, else the command its
  * snapshot.config.json names as `figmaToken` (run in the repo; a project
- * keeps its secret wherever its stack keeps secrets), else the machine's one
+ * keeps its secret wherever its stack keeps secrets; read here where `config`
+ * names none, so no caller has to load it; one that fails is said), else the machine's one
  * token file (FIGMA_TOKEN_FILE, default ~/.config/figma/token), else none.
  * The file is the default every project reaches without a step of its own:
  * one of two registered projects had no command, so its snapshot was never
@@ -114,10 +136,20 @@ async function publishedOf(files, token, { read = publishedLists } = {}) {
 const TOKEN_FILE = () => process.env.FIGMA_TOKEN_FILE || require('node:path').join(require('node:os').homedir(), '.config/figma/token');
 // (one that no header can carry, a line break kept in it, is none: fetch would repeat it whole in its error)
 const sendable = (t, what = 'Figma token') => { if (!t || /^[\x21-\x7e]+$/.test(t)) return t || null; console.error(`the ${what} holds a line break, a space or a character no header takes: set it again with bin/set-key`); return null; };
+// (each once a process: a run asks for the token many times. Never the command's own words, which may hold the secret)
+const toldOf = new Set(), tell = (line) => { if (!toldOf.has(line)) { toldOf.add(line); console.error(line); } };
 function tokenFor(repo, config) {
   if (process.env.FIGMA_TOKEN) return sendable(process.env.FIGMA_TOKEN.trim());
-  if (repo && config && config.figmaToken) {
-    try { const t = execSync(config.figmaToken, { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); if (t) return sendable(t); } catch { /* the file below */ }
+  let command = repo && config && config.figmaToken;
+  if (repo && !command) {
+    const r = readRepoConfig(repo);
+    if (r.error && !r.missing) tell(`whether the project names a figmaToken command is not known (${r.error}): this machine's own Figma token is used, where it has one`);
+    command = r.config && r.config.figmaToken;
+  }
+  if (command) {
+    let why = 'answered nothing';
+    try { const t = execSync(command, { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); if (t) return sendable(t); } catch (e) { why = `failed (${e.status == null ? e.signal || e.code || 'not started' : `exit ${e.status}`})`; }
+    tell(`the project's figmaToken command (${repo}/snapshot.config.json) ${why}: this machine's own Figma token is used, where it has one`);
   }
   try { return sendable(require('node:fs').readFileSync(TOKEN_FILE(), 'utf8').trim()); } catch { return null; }
 }

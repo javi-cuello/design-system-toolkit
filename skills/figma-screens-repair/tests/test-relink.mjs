@@ -422,7 +422,7 @@ for (const [what, takes] of [['the value picked', true], ['another value', false
   ok('…nor does an import the library never answers, which another try would not mend', /enable the library/.test(hung.offered[0].why) && RELINK.late() === false, JSON.stringify(hung));
   const go = async (first, second, o = {}) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'late-')), state = path.join(dir, 's.json'), codes = [];
-    const exec = async (svc, key, c, ms, say) => { const no = sendRefusal(key, { ...say, code: c }); if (no) throw new Error(no); if (c === 'return true;') { if (o.gone) throw new Error('not connected'); return true; } codes.push(c); if (/saveVersionHistoryAsync/.test(c)) return true; const r = codes.filter((x) => !/saveVersionHistoryAsync/.test(x)).length === 1 ? first : second; if (r instanceof Error) throw r; return r; };
+    const exec = async (svc, key, c, ms, say) => { const no = sendRefusal(key, { ...say, code: c }); if (no) throw new Error(no); if (c === 'return true;') { if (o.gone) throw new Error('not connected'); return true; } codes.push(c); if (/saveVersionHistoryAsync/.test(c)) return 'version' in o ? o.version : 'v1'; const r = codes.filter((x) => !/saveVersionHistoryAsync/.test(x)).length === 1 ? first : second; if (r instanceof Error) throw r; return r; };
     try { return { out: await SESSION.relinkBatches({ svc: {}, fileKey: 'f', screens: ['1:1'], state, given, rules, exec, ...o }), codes }; } finally { fs.rmSync(dir, { recursive: true }); }
   };
   const once = { write: false, rows: [{ rule: 'screen-text', id: '1:1', n: 1 }, { rule: 'screen-unbound', id: '1:1', n: 1, late: true }], short: [{ rule: 'screen-unbound', id: '1:1', why: 'x' }], unused: [{ rule: 'screen-text', id: 'a' }] };
@@ -440,6 +440,8 @@ for (const [what, takes] of [['the value picked', true], ['another value', false
   const left = await go({ rows: parts(3, true) }, { rows: [{ rule: 'screen-foreign', id: '1:1', left: { why: 'an import hung' } }] });
   ok('…and one that left the step whole, neither late nor failed, takes nobody\'s place', left.out[0].rows.length === 3 && left.out[0].rows[1].rebound.length === 3, JSON.stringify(left.out));
   const wrote = await go({ ...once, write: true }, null, { write: true, given: { ...given, approved: {} } });
+  const unnamed = []; for (const version of [null, undefined, '']) unnamed.push(await go({ ...once, write: true }, null, { write: true, version, given: { ...given, approved: {} } }).catch((e) => e.message));
+  ok('…and one whose version Figma does not name is refused, nothing written', unnamed.every((m) => /named no version when asked to save one of f, .*nothing was written/.test(m)), JSON.stringify(unnamed));
   ok('…and a write is never repeated', wrote.codes.length === 2 && /saveVersionHistoryAsync/.test(wrote.codes[0]) && wrote.out[0].rows[1].late === true, JSON.stringify(wrote.out));
 }
 {
@@ -462,7 +464,7 @@ for (const [what, takes] of [['the value picked', true], ['another value', false
   ok('the file\'s variables by id and its comments, read over REST', all.given.ids[k40] === id && all.given.comments.ids.join() === '7:7' && !all.unread.length, JSON.stringify(all));
   ok('…each that is refused named, no stop and no empty answer in its place', !('ids' in none.given) && none.unread.map((u) => u.kind).join() === 'variable ids,comments' && none.unread.every((u) => /403/.test(u.why)), JSON.stringify(none));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'print-')), at = (name, x) => { const f = path.join(dir, name); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); return f; };
-  const net = at('net.mjs', `globalThis.fetch = async (u) => ({ ok: true, status: 200, json: async () => (${JSON.stringify(doc)}) });`), stored = at('t.json', tokens), go = at('dry.json', [{ file: 'AnyFile', rows: [{ rule: 'screen-unbound', id: '1:1', bound: [] }] }]);
+  const net = at('net.mjs', `globalThis.fetch = async (u) => ({ ok: true, status: 200, json: async () => (/\\/files\\/\\w+\\/(?:versions|components|styles|variables)/.test(String(u)) ? { versions: [], meta: { components: [], styles: [], variables: {}, variableCollections: {} } } : ${JSON.stringify(doc)}) });`), stored = at('t.json', tokens), go = at('dry.json', [{ file: 'AnyFile', rows: [{ rule: 'screen-unbound', id: '1:1', bound: [] }] }]);
   const cli = (...a) => spawnSync(process.execPath, ['--import', pathToFileURL(net).href, path.join(HERE, '..', 'scripts', 'session.mjs'), '--relink', stored, '--screen', '1:1', ...a], { encoding: 'utf8', env: { ...process.env, FIGMA_TOKEN: 'none' } });
   const w = cli('--write', '--approved', go), d = cli();
   ok('a printed write carries them, its file named by the go', w.status === 0 && w.stdout.includes(id), w.stderr);

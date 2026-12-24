@@ -1,5 +1,6 @@
 # Changelog — figma-doc-generator
 
+- 1.30.3 (2026-12-24): The page check names the kind of what it leaves in the file, and no longer describes it in words.
 - 1.30.2 (2026-12-24): `scripts/describe-coverage.mjs`'s usage says what `--json` prints (independent review). No rule changed.
 - 1.30.1 (2026-12-23): `scripts/verify.js` says the `leaves` words its call is sent with, and that the first load of the other three scripts is a write (report a1a929b5).
 - 1.30.0 (2026-12-23): an effect preview links its style by the key the snapshot states, or says why not; style imports are asked for together, given up after 15 s, each with its reason; a mode matched to another collection's by name is counted (`modeName`). Source hashes change. Case D52.

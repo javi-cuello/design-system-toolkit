@@ -185,8 +185,10 @@ const answered = async (value, text) => { const o = await offers(); for (const g
   ok('variables Figma lists on no plan below Enterprise are known from the tokens of the library moved to', JSON.stringify(foreignGiven(unread, ['v1']).sources.variables) === '["v1"]' && !('variables' in foreignGiven(unread).sources) && foreignGiven({ ...unread, variables: ['v2'], unread: [] }, ['v1']).sources.variables[0] === 'v2');
   const w = world(), said = await run(w.fig, relinkScript({ only: ['1:1'], given: { candidates, styles, to: 'L' } }));
   ok('the run says the library it moves to, for the ranking after it', said.to === 'L' && offersOf(said, { variables: candidates, styles }).to === 'L', said);
-  const cmd = (...a) => spawnSync(process.execPath, [fileURLToPath(new URL('../scripts/session.mjs', import.meta.url)), '--screen', '1:1', ...a], { encoding: 'utf8' });
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'move-')), t = path.join(dir, 't.json'); fs.writeFileSync(t, JSON.stringify({ collections: {}, textStyles: styles }));
+  // (what Figma says of the file a write names: a stand-in's answer, a file of its own)
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'move-')), net = path.join(dir, 'net.mjs'); fs.writeFileSync(net, "globalThis.fetch = async () => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => ({ document: {}, versions: [], meta: { components: [], styles: [], variables: {}, variableCollections: {} } }) });");
+  const cmd = (...a) => spawnSync(process.execPath, ['--import', net, fileURLToPath(new URL('../scripts/session.mjs', import.meta.url)), '--screen', '1:1', ...a], { encoding: 'utf8', env: { ...process.env, FIGMA_TOKEN: 'none' } });
+  const t = path.join(dir, 't.json'); fs.writeFileSync(t, JSON.stringify({ collections: {}, textStyles: styles }));
   const alone = cmd('--to-library', 'L'), beside = cmd('--relink', t, '--to-library', 'L', '--library', 'M'), bare = cmd('--relink', t, '--to-library', '--write');
   const wrong = path.join(dir, 'd.json'); fs.writeFileSync(wrong, JSON.stringify([{ file: 'COPY', rows: [{ id: '1:1', hash: 'x', changes: [] }] }]));
   const loose = cmd('--relink', t, '--write'), mixed = cmd('--relink', t, '--write', '--approved', wrong);
