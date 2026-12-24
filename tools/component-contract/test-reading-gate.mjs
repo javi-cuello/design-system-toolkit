@@ -583,6 +583,27 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   fs.appendFileSync(path.join(repo, 'tools', 'component-contract', 'README.md'), '\nA line.\n'); git('commit', '-qam', 'docs');
   const unrelated = gate();
   ok('an unrelated land: the self legs\' code is its base\'s, so nothing is read and it passes', unrelated.status === 0 && /the self legs' code is its base's/.test(unrelated.stdout) && !fs.existsSync(cache), said(unrelated));
+  { // (report 65cce3bd: the project edited between the copy the key was hashed from and the copy the base read; the
+    // stand-in Chrome, asked its version between the two, makes the edit)
+    const at = git('rev-parse', 'HEAD').stdout.trim(), doc = path.join(home, 'design-system-context.md'), was = fs.readFileSync(doc, 'utf8'), kept = { TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-edited') };
+    const chromeAt = (name, first) => { const f = path.join(R, name); fs.writeFileSync(f, `#!/bin/sh\n${first}\necho "Google Chrome 158.0.1"\n`, { mode: 0o755 }); return f; };
+    fs.appendFileSync(evalFile, '\n// the base read of an edited copy\n'); git('commit', '-qam', 'the reader touched');
+    gate({ ...kept, CHROME: chromeAt('chrome-edits', `echo "# edited" >> "${doc}"`) });
+    const edited = fs.readFileSync(doc, 'utf8'), plain = chromeAt('chrome-plain', ':');
+    fs.writeFileSync(doc, was);
+    const back = gate({ ...kept, CHROME: plain });
+    ok('a base read of a project edited since its key was hashed is kept by what it read, never for the project before', edited !== was && back.status === 0 && /the base's self counts not kept/.test(back.stdout), said(back));
+    // (and a compared library's pinned build, rebuilt under the tag it had: the browser leg's counts are of the build before)
+    const accFile = path.join(home, 'round-trip', 'accepted.json'), accWas = fs.readFileSync(accFile, 'utf8'), fence = (kind, o) => `\n\`\`\`json ${kind}\n${JSON.stringify(o)}\n\`\`\`\n`;
+    const outside = path.join(R, 'pinned-build'), index = (x) => { fs.mkdirSync(outside, { recursive: true }); fs.writeFileSync(path.join(outside, 'index.json'), JSON.stringify({ entries: { [x]: {} } })); };
+    index('one'); fs.writeFileSync(accFile, JSON.stringify({ self: { box: 0 }, browser: { bx: 1 } }));
+    fs.writeFileSync(doc, `# p\n${fence('snapshot-routing', { files: { library: [{ key: 'KEYA', id: 'IDA', roles: ['components', 'tokens'] }] } })}${fence('audit-settings', { libraries: { KEYA: { code: { parity: { host: { kind: 'storybook', dir: outside, tag: 'v1' } } } } } })}`);
+    fs.appendFileSync(path.join(repo, 'tools', 'component-contract', 'from-code.mjs'), '\n// the browser read touched\n'); git('commit', '-qam', 'the browser read touched');
+    const built = { TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-built'), CHROME: plain }, b1 = gate(built), b2 = gate(built); index('two'); const b3 = gate(built);
+    ok('a pinned build rebuilt under its tag is read again, on the browser leg alone, and one unchanged is not', b1.status === 0 && /the base's counts reused/.test(b2.stdout) && /the base's browser counts not kept: the nearest kept differs in build$/m.test(b3.stdout) && /the base's self counts reused, browser read/.test(b3.stdout), said(b1) + said(b2) + said(b3));
+    fs.writeFileSync(accFile, accWas); fs.writeFileSync(doc, was);
+    git('reset', '-q', '--hard', at);
+  }
   { // (report 270148ef: a kind that says itself its cause was never measured)
     const at = git('rev-parse', 'HEAD').stdout.trim(), heldFile = path.join(home, 'round-trip', 'held-out.json'), row = (x) => ({ at: x, library: 'a', drawn: 'b' }), side = (...r) => JSON.stringify({ self: { rule: r }, second: { rule: r } });
     fs.writeFileSync(heldFile, JSON.stringify({ components: ['rule'] })); fs.writeFileSync(evalFile, stub(1));

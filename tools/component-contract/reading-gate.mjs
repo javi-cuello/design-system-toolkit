@@ -59,6 +59,7 @@ import { acceptedFile, readHeldOut } from './panel.mjs';
 import { worseRows, ROW_KINDS, roundsFile, noFigmaField } from './eval.mjs';
 import { UNPROVEN_KINDS } from './eval-compare.mjs';
 import { same } from './official.mjs';
+import { libraryOf, pinnedBuild } from '../parity/project.mjs';
 import { waiversByFolder } from '../parity/waivers.mjs';
 import { installedChrome } from '../shared/cdp.mjs';
 import { lockDir, slots } from '../shared/lock.mjs';
@@ -432,9 +433,10 @@ const legComponents = (acc, leg) => [...new Set(Object.values(legAccepted(acc, l
    round-trip/, which inputsOf leaves out), the runner that measured them (the gate's own code, which the reader's
    closure leaves out), and the held-out set, whose entries a side keeps (round-trip/ too). The base's and this change's
    alike: counts are what that code reads of those inputs, whichever land read them. The browser leg's also by `readings`
-   (placedReadings), the stored readings it does not read, which its measure takes placed components' rows from. Kept
+   (placedReadings), the stored readings it does not read, which its measure takes placed components' rows from, and by
+   `build`, the pinned build a compared library's code is read from (project.mjs pinnedBuild), rebuilt under one tag too. Kept
    beside the counts, so a miss says which part moved (missSaid). */
-export const countsParts = (code, label, inputs, acc, leg, held = [], chrome = installedChrome(), readings = null) => ({ code: Object.fromEntries(Object.entries(code).sort()), label, inputs, chrome, leg, components: legComponents(acc, leg), accepted: acc.hash, runner: sha(RUNNER), held: [...held].sort(), ...(leg === 'browser' && { readings }) });
+export const countsParts = (code, label, inputs, acc, leg, held = [], chrome = installedChrome(), readings = null, build = null) => ({ code: Object.fromEntries(Object.entries(code).sort()), label, inputs, chrome, leg, components: legComponents(acc, leg), accepted: acc.hash, runner: sha(RUNNER), held: [...held].sort(), ...(leg === 'browser' && { readings, ...(build && { build }) }) });
 /* A kept leg's file: its project and leg hashed as a prefix (missSaid reads only those), then its whole key. */
 const prefixOf = (label, leg) => sha(`${label}\0${leg}`).slice(0, 12);
 const KEPT_NAME = /^[0-9a-f]{12}-[0-9a-f]{40}\.json$/;
@@ -591,27 +593,26 @@ async function judgeProject({ root, label, name, acc, excused, browserMoved, hel
     const no = copyInto(headRoot);
     if (no) return { lines: [no], browserSkip: acc.legs.includes('browser') };
     // (the inputs, which key the base's counts, are the project as stored, taken before the re-derive below)
-    const inputs = inputsOf(headRoot, headRoot);
     // (each leg's counts kept apart: a land reading another set of legs finds the ones it shares. The base's legs not kept
     // are read alone, each miss said with the part of its key that moved, so a cold base is read from the line)
     const chrome = installedChrome();
     // (the browser leg's placed components' readings as stored, which neither side's browser read rewrites)
-    let readings = null;
-    if (acc.legs.includes('browser')) { const w = underRoot(headRoot, () => req('../snapshot/projects.cjs').layout(null, label)); readings = w && w.projectDir ? placedReadings(w.projectDir, acc, headRoot) : null; }
-    const keysOf = (code, at) => Object.fromEntries(acc.legs.map((leg) => { const parts = countsParts(code, label, at, acc, leg, held, chrome, readings); return [leg, { parts, file: countsKey(parts) }]; }));
+    const browserParts = (at) => underRoot(at, () => { const w = req('../snapshot/projects.cjs').layout(null, label), host = w?.doc && libraryOf(label).lib?.code?.parity?.host, b = host?.dir ? pinnedBuild(host, w.doc) : null; return [w?.projectDir ? placedReadings(w.projectDir, acc, at) : null, b && { tag: b.tag, stamp: b.stamp, index: b.index }]; });
+    // (every part of a key from the one copy `at`, the copy that side reads)
+    const keysOf = (code, at) => { const inputs = inputsOf(at, at), own = acc.legs.includes('browser') ? browserParts(at) : []; return Object.fromEntries(acc.legs.map((leg) => { const parts = countsParts(code, label, inputs, acc, leg, held, chrome, ...own); return [leg, { parts, file: countsKey(parts) }]; })); };
     const keptOf = (keys) => Object.fromEntries(acc.legs.map((leg) => [leg, keptAt(keys[leg].file)]).filter(([, k]) => k));
     // (the legs not kept; and the self leg with the second, kept or not: eval --second goes round from the copy's self
     // reading, which only a self read of this side's code makes. Review 2026-12-16: a second leg read alone found the
     // copy's stored self reading, stale or absent, and every second component went unread on every land)
     const toRead = (kept) => { const l = acc.legs.filter((leg) => !kept[leg]); return l.includes('second') && acc.legs.includes('self') ? LEGS.filter((x) => x === 'self' || l.includes(x)) : l; };
-    const baseKeys = keysOf(baseCode, inputs), baseKept = keptOf(baseKeys), baseRead = toRead(baseKept);
+    const baseKeys = keysOf(baseCode, headRoot), baseKept = keptOf(baseKeys), baseRead = toRead(baseKept);
     for (const leg of acc.legs.filter((l) => !baseKept[l])) lines.push(`${name}: the base's ${leg} counts not kept: ${missSaid(baseKeys[leg].parts)}`);
     let baseSide = baseRead.length ? null : mergeLegs(Object.values(baseKept)), headRead = acc.legs;
     // (the base and this change read side by side: one slot each, the read cache shared. The base is queued first, and
     // a side that could not be read leaves the other unstarted: the project is a skip whatever it would read.
     // 2026-12-03: a land spent 2703 s here judging nothing, three readings stopped at 900 s, one of them this change's
     // read after its project's base had been stopped)
-    let lost = false;
+    let lost = false, readKeys = baseKeys;
     const unread = { error: 'not read: its other side could not be', unread: true };
     const side = async (f) => { if (lost) return unread; const r = await f(); if (r.error) lost = true; return r; };
     const [b, now] = await Promise.all([
@@ -619,6 +620,8 @@ async function judgeProject({ root, label, name, acc, excused, browserMoved, hel
         // (a copy of its own: the copy's routing names the folder it was copied into)
         const n = copyInto(baseRoot);
         if (n) { lost = true; return { error: n.replace(/^skip: [^:]+: /, '') }; }
+        // (kept by the copy it reads, made after the one hashed above: the project may have been edited between)
+        readKeys = keysOf(baseCode, baseRoot);
         return limit(() => side(async () => { const run = runOf(acc, baseRead); return readSide(await baseTools(), baseRoot, label, run.components, { work, legs: run.legs, own: run.own, held }); }));
       })(),
       // (the re-derive and the reading one task in one slot, each under its own limit: REDERIVE_TIMEOUT, then TIMEOUT)
@@ -630,7 +633,7 @@ async function judgeProject({ root, label, name, acc, excused, browserMoved, hel
         // leaves it, re-derived, taken before the reading writes into the copy. Once it lands, the base's reading is the
         // one read here; and a land of the same tree again reads neither side. 2026-12-03: every land over a base whose
         // reader had just moved read that base afresh, a cold read past 900 s)
-        const hk = keysOf(headCode, inputsOf(headRoot, headRoot)), kept = keptOf(hk);
+        const hk = keysOf(headCode, headRoot), kept = keptOf(hk);
         headRead = toRead(kept);
         if (!headRead.length) return mergeLegs(Object.values(kept));
         const run = runOf(acc, headRead), r = await readSide(path.join(TOOLKIT, 'tools'), headRoot, label, run.components, { work, legs: run.legs, own: run.own, held });
@@ -646,7 +649,7 @@ async function judgeProject({ root, label, name, acc, excused, browserMoved, hel
     // 2026-12-11: one project's stale contract refused every land that moved the browser read)
     if (b && b.error && b.broke) return { lines: [...lines, `warn: ${name}: the base (${base.slice(0, 9)}) cannot read it, the project's own and the same on main, not this change's: ${b.error.replace(/\.$/, '')}: fix it in the project, from its own session (a stale contract: node tools/component-contract/write.cjs), then its readings are judged again`], baseBroke: true };
     if (b && b.error && !b.unread) return { lines: [...lines, `skip: ${name}: the base (${base.slice(0, 9)}): ${b.error}`], skipped: true, browserSkip: acc.legs.includes('browser') };
-    if (b && b.counts) { keepLegs(baseKeys, b, acc, baseRead); baseSide = mergeLegs([...Object.values(baseKept), ...baseRead.map((leg) => legOfSide(b, acc, leg))]); }
+    if (b && b.counts) { keepLegs(readKeys, b, acc, baseRead); baseSide = mergeLegs([...Object.values(baseKept), ...baseRead.map((leg) => legOfSide(b, acc, leg))]); }
     const was = baseSide && baseSide.counts;
     // (where the time went, each side's legs: what a slow land is read from)
     const spent = (side, r) => (r && r.times ? [`${side} ${Object.entries(r.times).map(([l, s]) => `${l} ${s.toFixed(1)}s`).join(', ')}`] : []);
