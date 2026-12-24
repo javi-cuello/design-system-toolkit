@@ -114,14 +114,19 @@ ok('two props of one name are two properties, each layer linked to its own by ke
 // states; a swap's default the drawn instance of the main the contract names by key; none stated, the property not made
 // and said (2026-12-11, no-guess audit rows 20 and 91: a swap took the first drawn instance's main, a text its name)
 {
-  const made = [], set = { addComponentProperty: (n, type, d) => { made.push(`${n} ${type} ${d}`); return `${n}#${made.length}`; } };
+  const made = [], set = { addComponentProperty: (n, type, d) => { made.push(`${n} ${type} ${d}`); return `${n}#${made.length}:0`; } };
   const icon = { type: 'INSTANCE' }, comps = [{ anatomy: { icon: { swapProps: ['icon'] } }, nodes: { icon } }];
   const P = { order: ['title', 'icon', 'title_2'], booleans: [{ key: 'title', figma: 'Title', default: true }], text: [{ key: 'title_2', figma: 'Title', default: 'Hello' }], swaps: [{ key: 'icon', figma: 'Icon', default: '1111111111111111111111111111111111111111' }] };
   const refs = {}, defaults = new Map(), missing = gapList();
   makeProps(P, set, comps, new Map([[icon, { id: 'M:1', key: '1111111111111111111111111111111111111111' }]]), refs, defaults, missing);
   // covers to-figma: instance-swap
   ok('makeProps: two props of one name are two properties, each kept by its key; a swap defaults to the drawn instance of the main it names',
-    made.join() === 'Title BOOLEAN true,Icon INSTANCE_SWAP M:1,Title TEXT Hello' && JSON.stringify(refs) === '{"title":"Title#1","icon":"Icon#2","title_2":"Title#3"}' && defaults.get('icon') === 'M:1' && !missing.size);
+    made.join() === 'Title BOOLEAN true,Icon INSTANCE_SWAP M:1,Title TEXT Hello' && JSON.stringify(refs) === '{"title":"Title#1:0","icon":"Icon#2:0","title_2":"Title#3:0"}' && defaults.get('icon') === 'M:1' && !missing.size);
+  // (a second of one name Figma numbers, Label2: it is renamed to the name the library's has, and its key kept)
+  const numbered = [], keys = [], setT = { addComponentProperty: (n) => { const key = `${n}${numbered.length ? 2 : ''}#${numbered.length}:0`; numbered.push(n); return key; }, editComponentProperty: (k, e) => { keys.push(`${k} ${e.name}`); return `${e.name}#${k.split('#')[1]}`; } }, refsT = {};
+  makeProps({ order: ['on', 'on_2'], booleans: [{ key: 'on', figma: 'On#5:3', default: true }, { key: 'on_2', figma: 'On#5:4', default: true }], text: [], swaps: [] }, setT, [], new Map(), refsT, new Map(), gapList());
+  ok('makeProps: two of one name, told by the library own keys, are both drawn by that name, never by the key',
+    numbered.join() === 'On,On' && keys.join() === 'On2#1:0 On' && JSON.stringify(refsT) === '{"on":"On#0:0","on_2":"On#1:0"}', JSON.stringify([numbered, keys, refsT]));
   const made2 = [], set2 = { addComponentProperty: (n, type, d) => { made2.push(`${n} ${type} ${d}`); return n; } }, m2 = gapList();
   makeProps({ order: ['t', 'b', 's', 'o'], booleans: [{ key: 'b', figma: 'B' }], text: [{ key: 't', figma: 'T' }], swaps: [{ key: 's', figma: 'S' }, { key: 'o', figma: 'O', default: '2222222222222222222222222222222222222222' }] }, set2, comps.map((c) => ({ ...c, anatomy: { icon: { swapProps: ['s', 'o'] } } })), new Map([[icon, { id: 'M:1', key: '1111111111111111111111111111111111111111' }]]), {}, new Map(), m2);
   ok('makeProps: a text, boolean or swap whose default the contract does not state is not made, said; a swap whose default no drawn instance places, said',

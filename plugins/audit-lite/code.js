@@ -3779,7 +3779,7 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
     /** @type {Record<string, unknown>} */ const swaps = {};
     /** @type {Record<string, string>} */ const propTypes = {};
     /** @type {Record<string, unknown>} */ const propValues = {};
-    const twin = (/** @type {string} */ k) => Object.keys(cps).some((x) => x !== k && bare(x) === bare(k));
+    const twin = (/** @type {string} */ k) => twinIn(Object.keys(cps), k);
     for (const k of Object.keys(cps)) {
       const cp = cps[k];
       propTypes[k] = cp.type;
@@ -4230,12 +4230,15 @@ async function kind() {
  * references inside it name the inner component's properties. A property
  * that drives its layers in some variants only names them (`variants`): a
  * set may give each size its own icon swap, both on the one Icon layer.
+ * `all` is every property key of the set, by which one of two that share a name
+ * is told (nameIn), where `keys` holds some alone.
  * @param {any[]} roots
  */
-function propLinks(roots, keys, kinds = ['characters', 'visible', 'mainComponent']) {
+function propLinks(roots, keys, kinds = ['characters', 'visible', 'mainComponent'], all = [...(keys || [])]) {
   const links = /** @type {Record<string, { kind: string, layers: string[][], variants?: string[], layerVariants?: string[][] }>} */ ({});
   const by = /** @type {Record<string, Set<string>[]>} */ ({});
   let root = '';
+  const named = (/** @type {string} */ k) => nameIn(all, k);
   /** @param {any} node @param {string[]} at @param {Set<string> | null} only @param {boolean} [inside] */
   const walk = (node, at, only, inside = false) => {
     const seen = /** @type {Record<string, number>} */ ({});
@@ -4245,7 +4248,7 @@ function propLinks(roots, keys, kinds = ['characters', 'visible', 'mainComponent
       for (const kind of kinds) {
         const ref = /** @type {any} */ (refs)[kind];
         if (!ref || (only ? !only.has(ref) : inside)) continue;
-        const prop = bare(ref), l = links[prop] || (links[prop] = { kind, layers: [] }), per = by[prop] || (by[prop] = []);
+        const prop = named(ref), l = links[prop] || (links[prop] = { kind, layers: [] }), per = by[prop] || (by[prop] = []);
         let i = l.layers.findIndex((x) => JSON.stringify(x) === JSON.stringify(here));
         if (i < 0) i = l.layers.push(here) - 1;
         (per[i] || (per[i] = new Set())).add(root);
@@ -4254,7 +4257,7 @@ function propLinks(roots, keys, kinds = ['characters', 'visible', 'mainComponent
     }
   };
   for (const v of roots) { root = v.name; walk(v, [], null); }
-  const only = new Set([...(keys || [])].filter((k) => k.includes('#') && !(bare(k) in links)));
+  const only = new Set([...(keys || [])].filter((k) => k.includes('#') && !(named(k) in links)));
   if (only.size) for (const v of roots) { root = v.name; walk(v, [], only); }
   const names = (/** @type {Set<string>} */ w) => roots.map((v) => v.name).filter((n) => w.has(n));
   for (const [prop, l] of Object.entries(links)) {
@@ -4360,15 +4363,16 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
     let defs;
     try { defs = s.componentPropertyDefinitions; } catch (e) { unreadable.push({ name: s.name, page: pageName, reason: message(e) }); return; }
     if (until && walkedHere && Date.now() > until) { const at = slice && slice[s.id] ? slice[s.id][0] : 0; cutShort = { id: s.id, at, of: (s.type === 'COMPONENT_SET' ? s.children.length : 1) * (1 + Object.keys(defs).filter((k) => defs[k].type === 'BOOLEAN').length) }; return; }
-    for (const k of Object.keys(defs)) props[bare(k)] = defs[k].type === 'VARIANT' ? defs[k].variantOptions : defs[k].type;
+    const named = (/** @type {string} */ k) => nameIn(Object.keys(defs), k);
+    for (const k of Object.keys(defs)) props[named(k)] = defs[k].type === 'VARIANT' ? defs[k].variantOptions : defs[k].type;
     /** @type {Record<string, unknown>} */ const swapDefaults = {};
     /** @type {Record<string, string>} */ const textDefaults = {};
-    for (const k of Object.keys(defs)) { const d = defs[k]; if (d.type === 'TEXT' && typeof d.defaultValue === 'string') textDefaults[bare(k)] = d.defaultValue; }
+    for (const k of Object.keys(defs)) { const d = defs[k]; if (d.type === 'TEXT' && typeof d.defaultValue === 'string') textDefaults[named(k)] = d.defaultValue; }
     for (const k of Object.keys(defs)) {
       const d = defs[k];
       if (d.type !== 'INSTANCE_SWAP' || typeof d.defaultValue !== 'string') continue;
       const sw = await swapOf(d.defaultValue);
-      swapDefaults[bare(k)] = sw.ref ? { name: sw.name, ...sw.ref } : { id: d.defaultValue };
+      swapDefaults[named(k)] = sw.ref ? { name: sw.name, ...sw.ref } : { id: d.defaultValue };
     }
     /*
      * A SLOT's settings, which live on the PROPERTY and not on the node.
@@ -4426,7 +4430,7 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
         out.preferredTypes = given.map((x) => (x && typeof x === 'object' && typeof x.type === 'string' ? x.type : null));
       }
       out.fields = Object.keys(d);
-      slots[bare(k)] = out;
+      slots[named(k)] = out;
     }
     /*
      * Which layers each property drives: a text property its words, a
@@ -4444,7 +4448,7 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
     const members = s.type === 'COMPONENT_SET' ? s.children : [s];
     const links = propLinks(members, new Set(Object.keys(s.componentPropertyDefinitions || {})));
     for (const prop of Object.keys(slots)) slots[prop].layers = [];
-    for (const [prop, l] of Object.entries(propLinks(members, new Set(Object.keys(slots)), ['slotContentId']))) {
+    for (const [prop, l] of Object.entries(propLinks(members, new Set(Object.keys(slots)), ['slotContentId'], Object.keys(defs)))) {
       if (!slots[prop]) continue;
       slots[prop].layers = l.layers;
       if (l.variants) slots[prop].variants = l.variants;
@@ -4479,7 +4483,7 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
           place(scratch(), inst);
           sizedLike(inst, v);
           inst.setProperties({ [k]: flipped });
-          treeName = `${v.name}, ${bare(k)}=${flipped ? 'True' : 'False'}`; trail.length = 0;
+          treeName = `${v.name}, ${named(k)}=${flipped ? 'True' : 'False'}`; trail.length = 0;
           const tree = await flippedWalk(inst, v);
           tree.name = treeName;
           variants.push(tree);
@@ -4598,6 +4602,8 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
 class Unreachable extends Error {}
 /** @param {unknown} e */
 const bare = (k) => k.replace(/#\d+:\d+$/, '');
+const twinIn = (/** @type {string[]} */ keys, /** @type {string} */ k) => keys.some((x) => x !== k && bare(x) === bare(k));
+const nameIn = (/** @type {string[]} */ keys, /** @type {string} */ k) => (twinIn(keys, k) ? k : bare(k));
 const message = (e) => String((e && typeof e === 'object' && /** @type {{message?: unknown}} */ (e).message) || e);
 /** The router refused the code: the window asks for it again. */
 class Unpaired extends Error {}

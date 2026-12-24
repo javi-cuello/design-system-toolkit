@@ -119,7 +119,7 @@ export const argId = (s) => (/^[a-z][A-Za-z0-9]*(?:_\d+)?$/.test(String(s)) ? St
    take a number. `list` is [{ name, flag }] (flag: a boolean that is not a variant axis), in the props' order; the ids
    come back in that order. */
 export function propIds(list) {
-  const c = list.map((x) => camel(x.name)), count = new Map();
+  const c = list.map((x) => camel(bareProp(x.name))), count = new Map();
   for (const x of c) count.set(x, (count.get(x) || 0) + 1);
   const used = new Set(c.filter((x) => count.get(x) === 1)), out = c.map((x) => (count.get(x) === 1 ? x : null));
   const claim = (i, want) => { let id = want, n = 2; while (used.has(id)) id = `${want}_${n++}`; used.add(id); out[i] = id; };
@@ -403,7 +403,7 @@ export const ownLayerId = (id, e, off) => {
   return last.startsWith(pre) && /^[A-Z]/.test(last.slice(pre.length)) ? [...segs.slice(0, -1), last[pre.length].toLowerCase() + last.slice(pre.length + 1)].join('/') : id;
 };
 // a slot's layer is named as its prop is in Figma: Figma names the slot property after it
-export const slotLayerName = (e, props) => { const ref = e.kind === 'slot' && typeof e.content === 'string' && /^\{(.+)\}$/.exec(e.content); return ref ? (props[ref[1]] || {}).figma ?? null : null; };
+export const slotLayerName = (e, props) => { const ref = e.kind === 'slot' && typeof e.content === 'string' && /^\{(.+)\}$/.exec(e.content); const name = ref ? (props[ref[1]] || {}).figma ?? null : null; return name === null ? null : bareProp(name); };
 /* A layer's name as Figma draws it: a bound slot's prop, else its own name, else the one its id says. Missing or null
    falls through (a set to null unsets it, setValue); an empty name is a name. */
 export const layerName = (id, e, props) => slotLayerName(e || {}, props || {}) ?? (e || {}).name ?? partName(id);

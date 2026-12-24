@@ -1214,7 +1214,8 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
     };
     diff(...sidesOf(A, listedWholeAt[i], { ...defaults, ...c }), '');
   }
-  const kinds = (x) => JSON.stringify(Object.fromEntries(Object.entries(x.props).map(([k, q]) => [q.figma || k, q.type]).sort()));
+  // (by name and type, two of one name each counted: Figma's key, which tells those two apart, is another in each file)
+  const kinds = (x) => JSON.stringify(Object.entries(x.props).map(([k, q]) => [bareProp(q.figma || k), q.type]).sort());
   byPointer = () => false; restAt = () => [null, false]; comboNow = null;
   if (kinds(library) !== kinds(drawn)) add('props', kinds(library), kinds(drawn));
   // each slot both sides have, by its settings and its preferred instances (keys sorted: Figma keeps their order, the
@@ -1223,7 +1224,8 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
   // set (figma-fact:slot-settings-all-or-none), so a key the library leaves out is no claim; one stating none beside a
   // drawing stating some is said not compared, never read as null; both stating none are the same, each slot never set
   // (2026-12-09: three slots of one library, drawn from a contract with no settings, were refused as not compared)
-  const slotsOf = (x) => new Map(Object.entries(x.props || {}).filter(([, q]) => q.type === 'slot').map(([k, q]) => [q.figma || k, q]));
+  // (two slots of one name are told apart by their contract ids, numbered alike on both sides)
+  const slotsOf = (x) => new Map(Object.entries(x.props || {}).filter(([, q]) => q.type === 'slot').map(([k, q]) => [q.figma && q.figma === bareProp(q.figma) ? q.figma : k, q]));
   const ls = slotsOf(library), ds = slotsOf(drawn), notCompared = [];
   if (runsUnread.size) notCompared.push(`colour runs code draws in one colour (a prop's words, or words a variant or state changes): ${runsUnread.size}`);
   if (farOnce.size) notCompared.push(`a scaled part's far edge stated on one side only (the parent's size it is a share of, which derive.cjs writes where that parent hugs or fills): ${farOnce.size}`);
@@ -1708,6 +1710,13 @@ export function variantFor(names, e, { dflt = null, sizeAxis = null, imageOf = (
   return filled.length === 1 ? { name: filled[0][0] } : { said: `${fit.length} variants fit, ${open.join(', ')} not stated and ${d ? `none at the default's ${words(Object.fromEntries(open.map((k) => [k, d[k]])))}` : 'its set\'s default variant not known'}` };
 }
 
+/* A property added under the name the contract gives it, and its key. Figma numbers one added under a name another has
+   (Icon2) and lets it be renamed to that name (figma-fact:two-properties-can-share-a-name). Inlined into the plugin. */
+export function addNamed(set, figma, type, value, more) {
+  const name = bareProp(figma), key = set.addComponentProperty(name, type, value, more), got = bareProp(key);
+  return got !== name && got.startsWith(name) && /^\d+$/.test(got.slice(name.length)) ? set.editComponentProperty(key, { name }) : key;
+}
+
 /* A set's text, boolean and swap properties, made in the plan's order and kept by the contract key (`refs`), never by
    name: two props of one name are two properties. Each made with the default the contract states, as Figma requires one
    (addComponentProperty's defaultValue); a prop with none is not made, and said (no-guess audit rows 20 and 91: a text's
@@ -1718,13 +1727,13 @@ export function variantFor(names, e, { dflt = null, sizeAxis = null, imageOf = (
 export function makeProps(P, set, comps, mainOf, refs, defaults, missing, recorded = null, idsRecorded = false) {
   for (const key of P.order || []) {
     const t = P.text.find((x) => x.key === key), b = P.booleans.find((x) => x.key === key), sw = (P.swaps || []).find((x) => x.key === key);
-    if (t) { if (typeof t.default === 'string' || typeof t.default === 'number') refs[t.key] = set.addComponentProperty(t.figma, 'TEXT', String(t.default)); else missing.say('unstated', `${t.figma} (a text property with no default stated: not made)`); }
-    else if (b) { if (typeof b.default === 'boolean') refs[b.key] = set.addComponentProperty(b.figma, 'BOOLEAN', b.default); else missing.say('unstated', `${b.figma} (a boolean property with no default stated: not made)`); }
+    if (t) { if (typeof t.default === 'string' || typeof t.default === 'number') refs[t.key] = addNamed(set, t.figma, 'TEXT', String(t.default)); else missing.say('unstated', `${t.figma} (a text property with no default stated: not made)`); }
+    else if (b) { if (typeof b.default === 'boolean') refs[b.key] = addNamed(set, b.figma, 'BOOLEAN', b.default); else missing.say('unstated', `${b.figma} (a boolean property with no default stated: not made)`); }
     // (a walked contract's swap default is the component its walk recorded, `recorded` (sw.key → { id }, reached by id or
     // key before this runs, the walk's swapDefaults, snapshot 0.135.0 on); none reached, not made, said)
     else if (sw && recorded) {
       const r = recorded.get(sw.key);
-      if (r) { defaults.set(sw.key, r.id); refs[sw.key] = set.addComponentProperty(sw.figma, 'INSTANCE_SWAP', r.id); }
+      if (r) { defaults.set(sw.key, r.id); refs[sw.key] = addNamed(set, sw.figma, 'INSTANCE_SWAP', r.id); }
       else missing.say('unstated', `${sw.figma} (an instance swap property whose default ${idsRecorded ? 'its walk does not record, or whose component was not reached' : 'is not recorded by key: retake at 0.135.0'}: not made)`);
     }
     else if (sw) {
@@ -1733,7 +1742,7 @@ export function makeProps(P, set, comps, mainOf, refs, defaults, missing, record
       // (a default from a reading of code names a glyph, not a component's key: no instance is matched to it by name)
       if (!/^[0-9a-f]{40}$/.test(sw.default)) { missing.say('unstated', `${sw.figma} (its default ${sw.default} is a name, not a component's key: not made)`); continue; }
       const at = placed.find(([n]) => mainOf.get(n).key === sw.default);
-      if (at) { defaults.set(sw.key, mainOf.get(at[0]).id); refs[sw.key] = set.addComponentProperty(sw.figma, 'INSTANCE_SWAP', mainOf.get(at[0]).id); } else missing.say('undrawn', `${sw.figma} (no instance of its default ${sw.default} drawn)`);
+      if (at) { defaults.set(sw.key, mainOf.get(at[0]).id); refs[sw.key] = addNamed(set, sw.figma, 'INSTANCE_SWAP', mainOf.get(at[0]).id); } else missing.say('undrawn', `${sw.figma} (no instance of its default ${sw.default} drawn)`);
     }
   }
 }
@@ -3755,7 +3764,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         } else { n = unplaced(figma.createFrame()); n.fills = []; standIn(n, e); missing.say('unreached', `${e.component} (not found in the library)`); }
       // a slot: Figma's own, its property made with it and named after it; the variants' slots of one name are one property
       // a slot with no property of this component's (one inside an instance drawn as a stand-in) is a frame
-      } else if (e.kind === 'slot' && (P.slots || []).some((sl) => sl.figma === e.name)) { n = nodes.root.createSlot(); n.fills = []; }
+      } else if (e.kind === 'slot' && (P.slots || []).some((sl) => bareProp(sl.figma) === e.name)) { n = nodes.root.createSlot(); n.fills = []; }
       // a vector with its own outline (derive's paths, snapshot 0.86.0 on) is drawn with it, never its box: a dot stays round
       else if (e.kind === 'graphic' && e.paths && !ids.some((x) => variant.anatomy[x].parent === id)) { n = unplaced(figma.createVector()); n.strokes = []; n.vectorPaths = e.paths; if (e.vertexRadii) await roundVertices(n, e, missing); }
       // a shape no icon names: a line (no width or no height, a divider) is Figma's vector, an ellipse its ellipse
@@ -4347,7 +4356,9 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   if (K.described) for (const [f, x] of Object.entries(K.described)) await tried(`the component's ${f}`, async () => { set[f] = x; return true; }, 'local');
   // each slot's property, made with its layer, given the slot's settings and description
   for (const sl of P.slots || []) {
-    const key = Object.keys(set.componentPropertyDefinitions).find((k) => bareProp(k) === sl.figma && set.componentPropertyDefinitions[k].type === 'SLOT');
+    const made = Object.keys(set.componentPropertyDefinitions).filter((k) => bareProp(k) === bareProp(sl.figma) && set.componentPropertyDefinitions[k].type === 'SLOT'), key = made[0];
+    // (two slots of one name: which of the drawn ones is this one is not stated, so neither's settings are given)
+    if (key && P.slots.filter((x) => bareProp(x.figma) === bareProp(sl.figma)).length > 1) { missing.say('ambiguous', `slot ${sl.figma} (${made.length} drawn of its name: its settings and preferred instances not given)`); continue; }
     if (!key) { missing.say('undrawn', `slot ${sl.figma} (no layer of it drawn)`); continue; }
     // a preferred instance is the snapshot's key of a component set or a component, which Figma takes with its type,
     // the walk's own (`types`) since snapshot 0.105.0; before it, the walk kept no type. Figma stores any type and key unchecked, a wrong type or an unpublished key alike
@@ -4927,6 +4938,7 @@ const dashedFor = ${dashedFor.toString()};
 ${propKeyFor.toString()}
 ${axisWord.toString()}
 ${variantFor.toString()}
+${addNamed.toString()}
 ${makeProps.toString()}
 ${pairProps.toString()}
 const styleIdsOf = ${styleIdsOf.toString()};
@@ -5722,7 +5734,7 @@ const DATA_NS = ${DQ}; const smoothingEffect = ${req('../snapshot/spec.cjs').smo
     // which no later update pairs with the drawing's, so each would add another. Not added, and said
     const holder = was ? null : gone.find((x) => nameOf(x) === nameOf(k) && defsOf(target)[x]);
     if (holder) { missing.say('undrawn', `property ${nameOf(k)} (${d.type}, not added: the set keeps its ${defsOf(target)[holder].type} property of that name, and Figma would add this one under another; what it would change is drawn at its default. To go on: rename either one, the kept one in Figma or the new one in the contract, or delete the kept one in Figma if no file needs it, then update again)`); continue; }
-    if (!was) { ids[k] = target.addComponentProperty(nameOf(k), d.type, d.defaultValue, d.preferredValues ? { preferredValues: d.preferredValues } : undefined); continue; }
+    if (!was) { ids[k] = addNamed(target, k, d.type, d.defaultValue, d.preferredValues ? { preferredValues: d.preferredValues } : undefined); continue; }
     ids[k] = was;
     if (d.type !== 'SLOT' && JSON.stringify(defsOf(target)[was].defaultValue) !== JSON.stringify(d.defaultValue)) target.editComponentProperty(was, { defaultValue: d.defaultValue });
     if (d.preferredValues && JSON.stringify(defsOf(target)[was].preferredValues) !== JSON.stringify(d.preferredValues)) target.editComponentProperty(was, { preferredValues: d.preferredValues });

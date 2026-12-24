@@ -231,7 +231,7 @@ const { derive, expand, ownStyling, ownInsides } = require('./derive.cjs');
     for (const _ of commits) take(next(), next());
     take(...['code.js', 'CHANGELOG.md'].map((f) => fs.readFileSync(new URL(`../../${P}${f}`, import.meta.url), 'utf8')));
     // (a value under a key the walk wrote before: the code that writes it, in each form it has had)
-    const VALUE = { 'bindings fontStyle': /\['fontStyle', \['fontStyle'\]\]|const TEXT_FIELDS = \[[^\]]*'fontStyle'/, 'blendMode NORMAL': /!== 'PASS_THROUGH'\) o\.blendMode = n\.blendMode/, 'bound blur': /of blur \? \[\['blur', 'radius'\]\]/ };
+    const VALUE = { 'props of one name': /props\[named\(k\)\] = /, 'bindings fontStyle': /\['fontStyle', \['fontStyle'\]\]|const TEXT_FIELDS = \[[^\]]*'fontStyle'/, 'blendMode NORMAL': /!== 'PASS_THROUGH'\) o\.blendMode = n\.blendMode/, 'bound blur': /of blur \? \[\['blur', 'radius'\]\]/ };
     const walks = [...releases].sort(([a], [b]) => (versionLess(a, b) ? -1 : 1)).map(([v, code]) => { const { keys, nested } = walkKeys(code); return { v, writes: (k) => (VALUE[k] ? VALUE[k].test(code) : keys.has(k) || nested.has(k)) }; });
     const wrong = (facts) => Object.entries(facts).flatMap(([r, keys]) => keys.map((k) => [k, r, walks.find((w) => w.writes(k))?.v])).filter(([, r, first]) => r !== first).map(([k, r, first]) => `${k}: ${r}, first written by ${first}`);
     // (and none left out: a key the walk began to write later is dated, or is one derive.cjs says the contract never holds,

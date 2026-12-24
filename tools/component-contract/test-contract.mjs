@@ -789,6 +789,16 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     JSON.stringify(split) === JSON.stringify([['part #On#1:2=false, On#1:3=false', ['Size=M']], ['part #On#1:2=true, On#1:3=false', ['Size=S']]]) && JSON.stringify(alike) === '[["part #On#1:2=true, On#1:3=false",null]]', JSON.stringify([split, alike]));
 }
 {
+  // two of a set's own properties of one name, each by Figma's key since 0.154.0: two props, each its own layer and default
+  const text = (name) => ({ name, type: 'TEXT', text: 'Go', w: 10, h: 10, sizing: 'HUG/HUG' }), tree = (name, ...kids) => ({ name, type: 'COMPONENT', layout: 'HORIZONTAL', align: 'MIN/MIN', sizing: 'HUG/HUG', children: kids });
+  const c = derive({ name: 'Card', id: '9:98', props: { 'Label#5:1': 'TEXT', 'Label#5:2': 'TEXT', 'On#5:3': 'BOOLEAN', 'On#5:4': 'BOOLEAN' }, defaults: { 'On#5:3': true, 'On#5:4': true }, textDefaults: { 'Label#5:1': 'One', 'Label#5:2': 'Two' },
+    links: { 'Label#5:1': { kind: 'characters', layers: [['Title']] }, 'Label#5:2': { kind: 'characters', layers: [['Note']] }, 'On#5:3': { kind: 'visible', layers: [['Title']] }, 'On#5:4': { kind: 'visible', layers: [['Note']] } },
+    variants: [tree('Card', text('Title'), text('Note')), tree('Card, On#5:3=False', text('Note')), tree('Card, On#5:4=False', text('Title'))] }, []);
+  ok('two properties of one name in a set are two props, numbered as any two of one id, each with its own default and layer',
+    Object.entries(c.props).map(([k, p]) => `${k} ${p.figma} ${p.default} ${p.shows || ''}`).join() === 'label Label#5:1 One ,label_2 Label#5:2 Two ,showOn On#5:3 true title,showOn_2 On#5:4 true note'
+    && c.anatomy.title.content === '{label}' && c.anatomy.note.content === '{label_2}', JSON.stringify([c.props, c.anatomy]));
+}
+{
   // a slot inside a placed instance is that instance's component's property: the host names no placeholder for it (it has
   // no such property), and one its component draws the same is its component's, left out
   const item = { name: 'Item', id: '9:7', props: { Content: 'SLOT' }, variants: [{ name: 'Item', type: 'COMPONENT', layout: 'VERTICAL', sizing: 'FIXED/HUG', w: 200, children: [

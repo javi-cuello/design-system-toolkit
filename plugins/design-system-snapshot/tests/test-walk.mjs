@@ -7,7 +7,7 @@ import vm from "node:vm";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
-import { figma, findById, ctx, cutShortNow, boundOn, walk, unrecorded, flippedWalk, finishedLine, propLinks, unboundPaints, componentName, collectComponents, place, loadPages, drawnIn, familyMetric, autoLineAt, unescaped, VERSION, freshLookups, nameKey, sharedOf, sizedLike, timingNow, laterModeVersions, readAs, copiesAre, ok, passed, eq, box, words, searchable, noLayers, noneAsync } from "./walk-bench.mjs";
+import { figma, findById, ctx, cutShortNow, boundOn, walk, unrecorded, flippedWalk, finishedLine, propLinks, unboundPaints, componentName, collectComponents, place, loadPages, drawnIn, familyMetric, autoLineAt, unescaped, VERSION, freshLookups, nameKey, sharedOf, sizedLike, timingNow, laterModeVersions, readAs, copiesAre, ok, passed, eq, box, words, searchable, noLayers, noneAsync, slot, text } from "./walk-bench.mjs";
 import { gives, always } from "../../../tools/shared/fixtures/answers.mjs";
 
 const src = readFileSync(fileURLToPath(new URL("../code.js", import.meta.url)), "utf8");
@@ -2118,8 +2118,6 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
 // a contract took the default from a layer's words and the slot's property from the layer's name). Each failed on 0.135.0.
 {
   const was = { root: figma.root, n: figma.getNodeByIdAsync };
-  const slot = (id, name, ref) => ({ ...box(name, "SLOT"), id, componentPropertyReferences: { slotContentId: ref } });
-  const text = (id, name, words, ref) => ({ ...box(name, "TEXT"), id, characters: words, componentPropertyReferences: { characters: ref } });
   const vA = { ...box("Size=sm", "COMPONENT"), id: "8:12", children: [text("8:14", "Label", "Go", "Label#4:1"), slot("8:15", "Items", "Content#4:2")] };
   const vB = { ...box("Size=lg", "COMPONENT"), id: "8:13", children: [text("8:16", "Label", "Go", "Label#4:1"), slot("8:17", "Items", "Content#4:2")] };
   const set = { type: "COMPONENT_SET", name: "Panel", id: "8:11", width: 100, height: 40, x: 0, y: 0, children: [vA, vB],

@@ -2383,7 +2383,7 @@ async function walk(n, depth, at, inInstance = false, asFrame = false) {
     // its value here too, by the same key (a swap's as `swapDefaults` has it: the name, the ids and keys)
     /** @type {Record<string, string>} */ const propTypes = {};
     /** @type {Record<string, unknown>} */ const propValues = {};
-    const twin = (/** @type {string} */ k) => Object.keys(cps).some((x) => x !== k && bare(x) === bare(k));
+    const twin = (/** @type {string} */ k) => twinIn(Object.keys(cps), k);
     for (const k of Object.keys(cps)) {
       const cp = cps[k];
       propTypes[k] = cp.type;
@@ -2981,13 +2981,16 @@ async function kind() {
  * references inside it name the inner component's properties. A property
  * that drives its layers in some variants only names them (`variants`): a
  * set may give each size its own icon swap, both on the one Icon layer.
+ * `all` is every property key of the set, by which one of two that share a name
+ * is told (nameIn), where `keys` holds some alone.
  * @param {any[]} roots
  */
-function propLinks(roots, keys, kinds = ['characters', 'visible', 'mainComponent']) {
+function propLinks(roots, keys, kinds = ['characters', 'visible', 'mainComponent'], all = [...(keys || [])]) {
   const links = /** @type {Record<string, { kind: string, layers: string[][], variants?: string[], layerVariants?: string[][] }>} */ ({});
   // (per property, per layer, the variants it is driven in)
   const by = /** @type {Record<string, Set<string>[]>} */ ({});
   let root = '';
+  const named = (/** @type {string} */ k) => nameIn(all, k);
   // (`only`: the set's keys no layer outside a placed instance takes, looked for inside them; null, not inside at all)
   /** @param {any} node @param {string[]} at @param {Set<string> | null} only @param {boolean} [inside] */
   const walk = (node, at, only, inside = false) => {
@@ -3000,7 +3003,7 @@ function propLinks(roots, keys, kinds = ['characters', 'visible', 'mainComponent
         // (inside a placed instance a reference is its component's own, unless it is one of this set's keys: a
         // property the set exposes on a nested layer)
         if (!ref || (only ? !only.has(ref) : inside)) continue;
-        const prop = bare(ref), l = links[prop] || (links[prop] = { kind, layers: [] }), per = by[prop] || (by[prop] = []);
+        const prop = named(ref), l = links[prop] || (links[prop] = { kind, layers: [] }), per = by[prop] || (by[prop] = []);
         let i = l.layers.findIndex((x) => JSON.stringify(x) === JSON.stringify(here));
         if (i < 0) i = l.layers.push(here) - 1;
         (per[i] || (per[i] = new Set())).add(root);
@@ -3011,7 +3014,7 @@ function propLinks(roots, keys, kinds = ['characters', 'visible', 'mainComponent
   for (const v of roots) { root = v.name; walk(v, [], null); }
   // a placed instance's insides are read only for a key no outer layer takes (walk 0.90.2): read whole, every instance
   // in every variant, they made a large library's snapshot many times slower
-  const only = new Set([...(keys || [])].filter((k) => k.includes('#') && !(bare(k) in links)));
+  const only = new Set([...(keys || [])].filter((k) => k.includes('#') && !(named(k) in links)));
   if (only.size) for (const v of roots) { root = v.name; walk(v, [], only); }
   const names = (/** @type {Set<string>} */ w) => roots.map((v) => v.name).filter((n) => w.has(n));
   for (const [prop, l] of Object.entries(links)) {
@@ -3145,19 +3148,21 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
     // (past its time before a set begins: stopped at its first walk here, before its slots and links are read for nothing;
     // its count as its walks count it, each variant and each boolean's flip of each)
     if (until && walkedHere && Date.now() > until) { const at = slice && slice[s.id] ? slice[s.id][0] : 0; cutShort = { id: s.id, at, of: (s.type === 'COMPONENT_SET' ? s.children.length : 1) * (1 + Object.keys(defs).filter((k) => defs[k].type === 'BOOLEAN').length) }; return; }
-    for (const k of Object.keys(defs)) props[bare(k)] = defs[k].type === 'VARIANT' ? defs[k].variantOptions : defs[k].type;
+    // (two of one name each under Figma's key, 0.154.0: by the name alone the last was kept)
+    const named = (/** @type {string} */ k) => nameIn(Object.keys(defs), k);
+    for (const k of Object.keys(defs)) props[named(k)] = defs[k].type === 'VARIANT' ? defs[k].variantOptions : defs[k].type;
     // each instance swap's default, by name and by what a drawing imports it by (swapOf, 0.135.0): `props` says its
     // type alone, and a drawing set the default it guessed; one Figma does not find is said by its raw id alone
     /** @type {Record<string, unknown>} */ const swapDefaults = {};
     // each text property's default (0.137.0, spec.cjs DEFAULTS_RELEASE): the property's own value, never the words a layer holds in some variant,
     // which no document says are it; one bound to a variable (an alias, no string) is not recorded
     /** @type {Record<string, string>} */ const textDefaults = {};
-    for (const k of Object.keys(defs)) { const d = defs[k]; if (d.type === 'TEXT' && typeof d.defaultValue === 'string') textDefaults[bare(k)] = d.defaultValue; }
+    for (const k of Object.keys(defs)) { const d = defs[k]; if (d.type === 'TEXT' && typeof d.defaultValue === 'string') textDefaults[named(k)] = d.defaultValue; }
     for (const k of Object.keys(defs)) {
       const d = defs[k];
       if (d.type !== 'INSTANCE_SWAP' || typeof d.defaultValue !== 'string') continue;
       const sw = await swapOf(d.defaultValue);
-      swapDefaults[bare(k)] = sw.ref ? { name: sw.name, ...sw.ref } : { id: d.defaultValue };
+      swapDefaults[named(k)] = sw.ref ? { name: sw.name, ...sw.ref } : { id: d.defaultValue };
     }
     /*
      * A SLOT's settings, which live on the PROPERTY and not on the node.
@@ -3228,7 +3233,7 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
       // Everything the runtime DID expose, so a reader can tell a field
       // that is absent from a field this plugin never asked for.
       out.fields = Object.keys(d);
-      slots[bare(k)] = out;
+      slots[named(k)] = out;
     }
     /*
      * Which layers each property drives: a text property its words, a
@@ -3252,7 +3257,7 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
     // (every slot's list written, empty where no layer references it, so a reader tells an unbound slot from an older
     // walk that read none)
     for (const prop of Object.keys(slots)) slots[prop].layers = [];
-    for (const [prop, l] of Object.entries(propLinks(members, new Set(Object.keys(slots)), ['slotContentId']))) {
+    for (const [prop, l] of Object.entries(propLinks(members, new Set(Object.keys(slots)), ['slotContentId'], Object.keys(defs)))) {
       if (!slots[prop]) continue;
       slots[prop].layers = l.layers;
       if (l.variants) slots[prop].variants = l.variants;
@@ -3307,7 +3312,7 @@ async function collectComponents({ withIcons, previews, darkModes, scope = null,
           // the boolean leaves where the component hugs (sizedLike)
           sizedLike(inst, v);
           inst.setProperties({ [k]: flipped });
-          treeName = `${v.name}, ${bare(k)}=${flipped ? 'True' : 'False'}`; trail.length = 0;
+          treeName = `${v.name}, ${named(k)}=${flipped ? 'True' : 'False'}`; trail.length = 0;
           const tree = await flippedWalk(inst, v);
           tree.name = treeName;
           variants.push(tree);
@@ -3490,6 +3495,9 @@ class Unreachable extends Error {}
 /** @param {unknown} e */
 // a property's name without the id Figma appends (`Label#12:3`); a `#` the name itself holds (`# of lines`) stays
 const bare = (k) => k.replace(/#\d+:\d+$/, '');
+// whether another of these properties has its name too, and the name each is recorded by: its own, or Figma's key where two share it
+const twinIn = (/** @type {string[]} */ keys, /** @type {string} */ k) => keys.some((x) => x !== k && bare(x) === bare(k));
+const nameIn = (/** @type {string[]} */ keys, /** @type {string} */ k) => (twinIn(keys, k) ? k : bare(k));
 const message = (e) => String((e && typeof e === 'object' && /** @type {{message?: unknown}} */ (e).message) || e);
 /** The router refused the code: the window asks for it again. */
 class Unpaired extends Error {}

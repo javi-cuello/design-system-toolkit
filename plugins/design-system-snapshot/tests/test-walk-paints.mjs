@@ -3,7 +3,7 @@
 // parts, a prototype and an instance, over the stand-in walk-bench.mjs loads.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { figma, walk, unrecorded, collectComponents, VERSION, freshLookups, ok, passed, eq, box, words, searchable, noneAsync } from "./walk-bench.mjs";
+import { figma, walk, unrecorded, collectComponents, VERSION, freshLookups, ok, passed, eq, box, words, searchable, noneAsync, slot, text } from "./walk-bench.mjs";
 
 // 0.145.0: what a paint, an effect, a text, a prototype and an instance say that the walk dropped, each under Figma's own name
 // and value (@figma/plugin-typings 1.142.0). A paint stays its one word while that says all of it. Each layer is walked twice.
@@ -194,4 +194,16 @@ import { figma, walk, unrecorded, collectComponents, VERSION, freshLookups, ok, 
   ok("an instance that empties or hides its component's fill and stroke says it has none, its weights kept; one whose component has none says nothing", [emptied, hidden].every((o) => eq(o.fills, []) && eq(o.strokes, []) && eq(o.strokeSides, [2, 2, 2, 2])) && !("fills" in bare) && !("strokes" in bare), JSON.stringify([emptied, hidden, bare]));
   figma.variables.getVariableByIdAsync = wasVariable;
 }
+// 0.154.0: two properties of one name in a set (figma-fact:two-properties-can-share-a-name), each under Figma's own key;
+// by the name the last alone was kept, its layers and default the other's too
+{ const wasRoot = figma.root;
+  const vT = { ...box("Card", "COMPONENT"), id: "8:42", children: [text("8:44", "Title", "Go", "Label#5:1"), text("8:45", "Note", "Go", "Label#5:2"), slot("8:46", "Top", "Body#5:3"), slot("8:47", "End", "Body#5:4"), text("8:48", "Lone", "Go", "Solo#5:5"), slot("8:49", "Mixed", "Solo2#5:6")],
+      componentPropertyDefinitions: { "Label#5:1": { type: "TEXT", defaultValue: "One" }, "Label#5:2": { type: "TEXT", defaultValue: "Two" }, "Body#5:3": { type: "SLOT", description: "" }, "Body#5:4": { type: "SLOT", description: "" }, "Solo#5:5": { type: "TEXT", defaultValue: "Alone" }, "Solo2#5:6": { type: "SLOT", description: "" }, "Solo2#5:7": { type: "TEXT", defaultValue: "words" } } };
+    const pg3 = { type: "PAGE", id: "page:T", name: "Card", children: [vT] }; vT.parent = pg3; searchable(pg3); figma.root = { children: [pg3] };
+    const [card] = await collectComponents({ withIcons: false, previews: [], darkModes: noneAsync });
+    ok("two of a set's own properties that share a name are each recorded under Figma's key, one held once by its name",
+      Object.keys(card.props).join() === "Label#5:1,Label#5:2,Body#5:3,Body#5:4,Solo,Solo2#5:6,Solo2#5:7" && JSON.stringify(card.textDefaults) === JSON.stringify({ "Label#5:1": "One", "Label#5:2": "Two", Solo: "Alone", "Solo2#5:7": "words" })
+      && JSON.stringify(Object.fromEntries(Object.entries(card.links).map(([k, l]) => [k, l.layers]))) === JSON.stringify({ "Label#5:1": [["Title"]], "Label#5:2": [["Note"]], Solo: [["Lone"]] })
+      && JSON.stringify(Object.fromEntries(Object.entries(card.slots).map(([k, x]) => [k, x.layers]))) === JSON.stringify({ "Body#5:3": [["Top"]], "Body#5:4": [["End"]], "Solo2#5:6": [["Mixed"]] }), JSON.stringify([card.props, card.textDefaults, card.links, card.slots]));
+  figma.root = wasRoot; }
 passed();
