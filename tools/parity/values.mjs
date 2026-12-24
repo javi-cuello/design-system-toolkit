@@ -14,14 +14,16 @@
  */
 import { oklabToLinearSrgb, linearToSrgb } from '../shared/colour.js';
 
-/** `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb()`/`rgba()` in either
- *  spelling, `color(srgb …)` and `oklab()` → `[r, g, b, a]` (0–255, alpha 0–1
- *  to three places, a percentage read as one), else null. The one reading of a
+/** `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `hsl()` and `hwb()` in
+ *  every spelling of literals, `color(srgb …)`, `oklab()` and `oklch()` →
+ *  `[r, g, b, a]` (0–255, alpha 0–1 to three places, a percentage read as one),
+ *  else null: a name, `lab()`, `lch()`, another `color()` space, a `var()`, a
+ *  `calc()` or a colour made from another is not read here. The one reading of a
  *  colour: the code audit kept its own, which alone read `oklab()` (what Chrome
  *  computes for a `color-mix()`) and a percentage alpha. */
 export function parseColour(value) {
   const s = String(value == null ? '' : value).trim();
-  const alpha = (x) => +(x === undefined ? 1 : x.endsWith('%') ? parseFloat(x) / 100 : +x).toFixed(3);
+  const alpha = (x) => +Math.min(1, Math.max(0, x === undefined ? 1 : /^none$/i.test(x) ? 0 : x.endsWith('%') ? parseFloat(x) / 100 : +x)).toFixed(3);
   const clamp = (x) => Math.round(255 * Math.min(1, Math.max(0, x)));
   let m;
   if ((m = /^#([0-9a-f]{3,8})$/i.exec(s))) {
@@ -31,10 +33,24 @@ export function parseColour(value) {
     const [r, g, b] = [0, 2, 4].map((i) => parseInt(n.slice(i, i + 2), 16));
     return [r, g, b, n.length === 8 ? +(parseInt(n.slice(6, 8), 16) / 255).toFixed(3) : 1];
   }
-  // `rgb(0 0 0 / .5)` and `rgba(0, 0, 0, .5)` are the same colour, and a
-  // browser uses both spellings depending on what it is reporting.
-  if ((m = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/i.exec(s))) {
-    return [Math.round(+m[1]), Math.round(+m[2]), Math.round(+m[3]), alpha(m[4])];
+  // `rgb(0 0 0 / .5)` and `rgba(0, 0, 0, .5)` are the same colour, and a browser uses both spellings depending on what it
+  // is reporting. The grammar, and hsl's and hwb's arithmetic: https://www.w3.org/TR/css-color-4/ (sections 5, 7 and 8)
+  if ((m = /^(rgba?|hsla?|hwb)\(\s*([^()]*?)\s*\)$/i.exec(s))) {
+    const space = m[1].slice(0, 3).toLowerCase(), old = m[2].includes(',');
+    const parts = (old ? /^([^\s,]+)\s*,\s*([^\s,]+)\s*,\s*([^\s,]+)(?:\s*,\s*([^\s,]+))?$/ : /^([^\s/]+)\s+([^\s/]+)\s+([^\s/]+)(?:\s*\/\s*([^\s/]+))?$/).exec(m[2]);
+    const read = parts && parts.slice(1).map((x) => (x === undefined ? { unit: '' } : /^none$/i.test(x) ? { n: 0, unit: 'none' }
+      : ((q) => q && { n: +q[1], unit: (q[2] || '').toLowerCase() })(/^([-+]?(?:\d*\.)?\d+(?:e[-+]?\d+)?)(%|deg|grad|rad|turn)?$/i.exec(x))));
+    if (!read || !read.every(Boolean)) return null;
+    const [a, b, c] = read, polar = space !== 'rgb', turn = { '': 1, none: 1, deg: 1, grad: 0.9, rad: 180 / Math.PI, turn: 360 };
+    // an angle only as the hue; in commas no `none`, rgb all of one kind, hsl's two in percentages, and no hwb at all
+    if (!read.every(({ unit }, i) => (polar && i === 0 ? unit in turn : ['', '%', 'none'].includes(unit)))) return null;
+    if (old && (space === 'hwb' || read.some((x) => x.unit === 'none') || (polar ? b.unit !== '%' || c.unit !== '%' : a.unit !== b.unit || b.unit !== c.unit))) return null;
+    if (!polar) return [a, b, c].map(({ n, unit }) => clamp(n / (unit === '%' ? 100 : 255))).concat(alpha(parts[4]));
+    const hue = (((a.n * turn[a.unit]) % 360) + 360) % 360, x = b.n / 100, y = c.n / 100;
+    const hsl = (sat, light) => [0, 8, 4].map((k) => (k + hue / 30) % 12).map((k) => light - sat * Math.min(light, 1 - light) * Math.max(-1, Math.min(k - 3, 9 - k, 1)));
+    const rgb = space === 'hsl' ? hsl(Math.max(0, x), y) : x + y >= 1 ? [0, 0, 0].fill(x / (x + y)) : hsl(1, 0.5).map((v) => v * (1 - x - y) + x);
+    // (to ten places first: 0.7 of a channel worked in floats falls a hair under its half)
+    return rgb.map((v) => clamp(+v.toFixed(10))).concat(alpha(parts[4]));
   }
   // srgb channels are 0–1 there, and this comparison works in 0–255: what Chrome reports once a transition settles
   if ((m = /^color\(\s*srgb\s+([-\d.e]+)\s+([-\d.e]+)\s+([-\d.e]+)(?:\s*\/\s*([\d.]+%?))?\s*\)$/i.exec(s))) {

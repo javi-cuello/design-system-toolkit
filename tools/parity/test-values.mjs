@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // node tools/parity/test-values.mjs — from the toolkit root.
 import assert from 'node:assert/strict';
-import { figmaWeight, weightName, WEIGHTS, sideStrokes, insetStrokeVars, insetStroke } from './values.mjs';
+import { figmaWeight, weightName, WEIGHTS, sideStrokes, insetStrokeVars, insetStroke, parseColour } from './values.mjs';
 
 let n = 0;
 const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
@@ -81,4 +81,17 @@ ok('the table cannot be changed by a caller', Object.isFrozen(WEIGHTS));
   ok('Figma\'s bottom-first effects are box-shadow\'s top-first list reversed, as a copy', JSON.stringify(shadowOrder(fig)) === JSON.stringify([{ c: 'top' }, { c: 'bottom' }]) && fig[0].c === 'bottom' && JSON.stringify(shadowOrder([])) === '[]'); }
 // (Chrome hands a length below 1e-4 back in exponent form; CSS Syntax 3 §4.3.13 lets a number carry one)
 ok('an inset stroke of a width in exponent form is that width, never -5', JSON.stringify(insetStroke('rgb(1, 2, 3) 0px 0px 0px 6.25e-05px inset')) === '{"width":0.0000625,"colour":"rgb(1, 2, 3)"}');
+// report 9ecd8d67: values worked by hand from https://www.w3.org/TR/css-color-4/ (hslToRgb, hwbToRgb)
+{
+  const read = (cases) => cases.filter(([s, want]) => JSON.stringify(parseColour(s)) !== JSON.stringify(want)).map(([s]) => `${s} read ${JSON.stringify(parseColour(s))}`).join('; ');
+  const all = (name, cases) => { const wrong = read(cases); ok(wrong ? `${name}: ${wrong}` : name, !wrong); };
+  all('a colour in percentage rgb, hsl or hwb is read as its channels', [
+    ['rgb(100% 0% 0%)', [255, 0, 0, 1]], ['rgb(77% 5% 13%)', [196, 13, 33, 1]], ['rgba(100%, 0%, 50%, 0.5)', [255, 0, 128, 0.5]], ['rgb(255 0% none / 50%)', [255, 0, 0, 0.5]],
+    ['hsl(0 100% 50%)', [255, 0, 0, 1]], ['hsl(210 40% 50%)', [77, 128, 179, 1]], ['HSLA(120, 100%, 25%, 25%)', [0, 128, 0, 0.25]], ['hsl(240deg 100 50 / none)', [0, 0, 255, 0]],
+    ['hsl(-120 100% 50%)', [0, 0, 255, 1]], ['hsl(0.5turn 100% 50%)', [0, 255, 255, 1]], ['hsl(200grad 100% 50%)', [0, 255, 255, 1]], ['hsl(3.14159265rad 100% 50%)', [0, 255, 255, 1]],
+    ['hwb(120 0% 0%)', [0, 255, 0, 1]], ['hwb(0 20% 40%)', [153, 51, 51, 1]], ['hwb(0 100% 100% / .5)', [128, 128, 128, 0.5]]]);
+  all('a channel or an alpha past its range is the end of the range', [['rgb(300 0 0)', [255, 0, 0, 1]], ['rgb(120% -5% 0%)', [255, 0, 0, 1]], ['rgb(0 0 0 / 150%)', [0, 0, 0, 1]], ['hsl(0 -20% 50%)', [128, 128, 128, 1]]]);
+  all('a colour CSS cannot read, or one in a form not read here, is null, never a wrong colour', ['rgb(100%, 0, 0)', 'rgb(none, 0, 0)', 'rgb(10deg 0 0)', 'hsl(210, 0.5, 0.5)', 'hsl(50% 50% 50%)', 'hsl(0 10deg 50%)', 'hwb(0, 0%, 0%)', 'hsl(0 0% 0% / 1turn)',
+    'hsl(var(--brand))', 'hsl(calc(1 * 2) 0% 0%)', 'rgb(from red r g b)', 'lab(50% 40 59)', 'lch(52% 72 50)', 'color(display-p3 1 0 0)', 'red'].map((s) => [s, null]));
+}
 console.log(`\n${n} passed`);
