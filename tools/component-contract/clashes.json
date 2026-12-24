@@ -512,9 +512,9 @@
   "source": "https://react.dev/reference/react-dom/components/common",
   "opened": true,
   "basis": "page",
-  "status": "untested",
+  "status": "held",
   "where": "shared/web-names.mjs:66",
-  "stage": "S3"
+  "test": "component-contract/test-clashes-held.mjs:24"
  },
  {
   "id": "name-htmlfor",
@@ -603,9 +603,9 @@
   "source": "https://react.dev/reference/react-dom/components/input",
   "opened": true,
   "basis": "page",
-  "status": "untested",
+  "status": "held",
   "where": "component-contract/to-markup-props.mjs:537",
-  "stage": "S3"
+  "test": "component-contract/test-clashes-held.mjs:36"
  },
  {
   "id": "own-details",
@@ -959,9 +959,9 @@
   "source": "https://html.spec.whatwg.org/multipage/rendering.html#flow-content-3",
   "opened": true,
   "basis": "page",
-  "status": "untested",
+  "status": "held",
   "where": "to-code.mjs:145",
-  "stage": "S3"
+  "test": "component-contract/test-clashes-held.mjs:47"
  },
  {
   "id": "ua-forced",
@@ -1067,9 +1067,9 @@
   "source": "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/box-sizing",
   "opened": true,
   "basis": "page",
-  "status": "untested",
+  "status": "held",
   "where": "to-code.mjs:143",
-  "stage": "S3"
+  "test": "component-contract/test-clashes-held.mjs:51"
  },
  {
   "id": "dr-stacking",
@@ -1159,9 +1159,9 @@
   "source": "https://react.dev/reference/react-dom/components/common",
   "opened": true,
   "basis": "test: react-dom 19.2.9 server output, plus page",
-  "status": "untested",
+  "status": "held",
   "where": "to-markup-build.mjs:803",
-  "stage": "S3"
+  "test": "component-contract/test-clashes-held.mjs:60"
  },
  {
   "id": "re-false-data",
@@ -1384,9 +1384,9 @@
   "source": "https://www.w3.org/TR/css-overflow-3/#text-overflow",
   "opened": false,
   "basis": "recalled; open the source before building",
-  "status": "untested",
+  "status": "held",
   "where": "component-contract/css.mjs:946",
-  "stage": "S3"
+  "test": "component-contract/test-clashes-held.mjs:68"
  },
  {
   "id": "ua-autofill",
