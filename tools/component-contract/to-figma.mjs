@@ -58,6 +58,7 @@ import { COLOUR_FUNCTION } from '../shared/colour.js';
 import { declarations } from './css.mjs';
 import FEATURES from './capabilities.json' with { type: 'json' };
 import { FEATURE_FIELDS, noFigmaFieldAt } from './feature-fields.mjs';
+import { GAP_KINDS, gapList, takenSaid } from './gap-list.mjs';
 import CONTRACT_FIELDS from './contract-fields.json' with { type: 'json' };
 
 import { realpathSync } from 'node:fs';
@@ -1429,49 +1430,6 @@ export function pairProps(target, fresh) {
     if (was.length) { used.add(was[0]); paired.set(k, was[0]); }
   }
   return { paired, gone: Object.keys(target).filter((k) => target[k].type !== 'VARIANT' && !used.has(k)), ambiguous: [...ambiguous] };
-}
-
-/* The kinds of gap a drawing says (toolkit-standard §D 15), each in one line; the three marked `assisted` are drawn by less
-   than an exact key, so they are counted by rule and are no gap. A row's words are `missing`'s, as its readers take them;
-   one marked `drawn` lost nothing, so it is never in `missing`, whose readers refuse or count a loss: it is in `taken`. */
-export const GAP_KINDS = {
-  unstated: { is: 'neither the contract nor the snapshot states it' },
-  ambiguous: { is: 'several answer to what is stated, and which one is not' },
-  unreached: { is: 'stated, and not found, not answered or not loaded in Figma' },
-  refused: { is: 'Figma refused the write, or kept another value' },
-  'no-figma-form': { is: 'Figma or its plugin API holds no such thing there' },
-  unlinked: { is: 'drawn at its value, without the style it names' },
-  kept: { is: 'the library holds it and the drawing states none: the update in place left it' },
-  undrawn: { is: 'stated, and not in the drawing as stated: its layer is not there, was made again, or came out otherwise' },
-  'by-name': { is: 'a variable bound by its name, its collection not reached or not stated', assisted: true },
-  'lowest-id': { is: 'one of several copies of a variable in the file, taken by the lowest id', assisted: true },
-  'by-place': { is: 'a layer inside a placed instance taken by its place, or by its number among several of its name', assisted: true, drawn: true },
-};
-/* What a drawing, an update in place and a text's ranges could not write (`missing`): a Set of rows, each said with its kind
-   (`say`) and every place it was met (`at`, the part being drawn unless handed in); `again` adds this place to the rows a
-   test finds, false where it finds none. `unstated` is the rows still held in the one shape, { gaps: [{ at, kind, why }],
-   assisted }, `at` the first place; a row met at more than one carries their `count` and `paths` (none for `unstated(false)`).
-   A row taken back is in neither. `taken` is the rows of a kind marked `drawn`, [{ at, kind, why }]: a notice, no loss.
-   Written into the plugin code. */
-export function gapList(at = () => 'the drawing') {
-  const missing = new Set(), said = new Map(), drawn = new Map();
-  missing.say = (kind, why, where = at()) => {
-    if (!Object.prototype.hasOwnProperty.call(GAP_KINDS, kind)) throw new Error(`no gap kind ${kind}`);
-    if (GAP_KINDS[kind].drawn) { if (!drawn.has(why)) drawn.set(why, { at: where, kind, why }); return missing; }
-    if (!missing.has(why)) said.set(why, { at: new Set(), kind });
-    said.get(why).at.add(where);
-    return missing.add(why);
-  };
-  missing.again = (test) => { const rows = [...missing].filter((why) => test(String(why))); for (const why of rows) said.get(why).at.add(at()); return rows.length > 0; };
-  missing.kindOf = (why) => said.get(why).kind;
-  missing.taken = () => [...drawn.values()];
-  missing.unstated = (paths = true) => {
-    const gaps = [], assisted = {};
-    for (const { kind } of drawn.values()) assisted[kind] = (assisted[kind] || 0) + 1;
-    for (const why of missing) { const { at: met, kind } = said.get(why), all = [...met]; if (GAP_KINDS[kind].assisted) assisted[kind] = (assisted[kind] || 0) + 1; else gaps.push({ at: all[0], kind, why: String(why), ...(all.length > 1 && { count: all.length, ...(paths && { paths: all }) }) }); }
-    return { gaps, assisted };
-  };
-  return missing;
 }
 
 /* What the plugin runs: the plan drawn, every value bound to the variable,
@@ -5246,9 +5204,6 @@ export const FAILED = `if (figma.root.getSharedPluginData(${DQ}, 'to-figma-runni
    keeps the last reading and draws it again. (A read of the file's own left unanswered, `(no answer: Figma busy)`,
    never reaches `missing`: the breaker refuses the drawing at once, and the refusal carries the row.) */
 export const unansweredOf = (missing) => missing.filter((m) => /\(no answer/.test(m) && !/^font of /.test(m.trim()));
-/* The layers a drawing took by less than their own name (its result's `taken`), as its closing line ends with them; none, ''. */
-export const takenSaid = (taken) => ((taken || []).length ? `; drawn, taken by less than its own name: ${taken.map((t) => t.why).join(', ')}` : '');
-
 /* What a run refused for silence printed (the runner's one `unanswered: <JSON array>` line), read by eval.mjs: the rows
    as data, never cut from prose, where a layer's name holds commas and colons. None printed, none. */
 export const UNANSWERED = 'unanswered: ';

@@ -8,6 +8,7 @@ import { screenContract, pluginCode } from './to-figma.mjs';
 import { fakeFigma, runOffline } from './offline-figma.mjs';
 import { NS } from './cloud-draw.mjs';
 import { keeps } from '../shared/fixtures/answers.mjs';
+import { heard } from './fixtures/cases.mjs';
 
 let n = 0;
 const ok = (name, cond, why = '') => { n++; assert.ok(cond, `${name} ${why}`); console.log('ok', name); };
@@ -488,9 +489,9 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
       fs.writeFileSync(path.join(dir, 'figma.json'), JSON.stringify({ name: 'S', page: 'P', id: '1:100', tree: { type: 'FRAME', name: 'S', w: 200, h: 60, layout: 'VERTICAL', children: [] } }));
       const where = { repo, paths: { screens: path.join(repo, 'screens') }, files: { library: { key: 'LIB' }, screens: { key: 'PROD' } } };
       for (const [what, d] of [['twins', twins], ['an instance at its place', place]]) {
-        const said = [], lost = d.missing.filter((m) => !/^Root's/.test(m));
+        const { said, say } = heard(), lost = d.missing.filter((m) => !/^Root's/.test(m));
         const run = () => ({ ok: true, out: `drawn screen 1:100 in 1.0s\nscreen missing: ${JSON.stringify(lost)}\n${d.taken ? `screen taken: ${JSON.stringify(d.taken)}\n` : ''}` });
-        const r = await drawScreens(where, 'p', 'COPY', { run, log: (l) => said.push(l), readBack: async (ids) => ({ _meta: { notFound: [] }, screens: ids.map((id) => ({ id, tree: { type: 'FRAME', name: 'S', w: 200, h: 60, layout: 'VERTICAL', children: [] } })) }) });
+        const r = await drawScreens(where, 'p', 'COPY', { run, log: say, readBack: async (ids) => ({ _meta: { notFound: [] }, screens: ids.map((id) => ({ id, tree: { type: 'FRAME', name: 'S', w: 200, h: 60, layout: 'VERTICAL', children: [] } })) }) });
         check(`eval --screens: ${what} drawn by less than the name are not counted as not drawn, and are said`, !said.some((l) => /not drawn/.test(l)) && said.some((l) => l.includes(`${d.rows.length} taken by less than its own name`)) && !r.results[0].missing.length && r.results[0].taken.length === d.rows.length, { said, r: r.results });
       }
     } finally { fs.rmSync(repo, { recursive: true, force: true }); }
@@ -527,7 +528,7 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
   }
 
   // the kinds themselves: one that lost nothing never reaches `missing`, is counted by its rule, and the closing line ends with it
-  const { GAP_KINDS, gapList, takenSaid } = await import('./to-figma.mjs');
+  const { GAP_KINDS, gapList, takenSaid } = await import('./gap-list.mjs');
   const drawnKinds = Object.keys(GAP_KINDS).filter((k) => GAP_KINDS[k].drawn);
   const lists = drawnKinds.map((k) => { const l = gapList(() => 'here'); l.say(k, 'w'); return { k, missing: [...l], taken: l.taken(), unstated: l.unstated() }; });
   check('every kind marked drawn is said apart from what is missing, counted as assisted, and said on the closing line', drawnKinds.length > 0 && lists.every((l) => !l.missing.length && l.taken.length === 1 && !l.unstated.gaps.length && l.unstated.assisted[l.k] === 1 && takenSaid(l.taken).includes('w')) && takenSaid([]) === '', lists);

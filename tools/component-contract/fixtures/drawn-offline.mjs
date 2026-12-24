@@ -1,6 +1,7 @@
 // What the suites of to-figma.mjs share: their one count of what passed, a contract to draw, and its drawing against the
 // stand-in for Figma (offline-figma.mjs).
-import { pluginCode, PATCH_AFTER, GAP_KINDS, gapList, trackSizes } from '../to-figma.mjs';
+import { pluginCode, PATCH_AFTER, trackSizes } from '../to-figma.mjs';
+import { GAP_KINDS, gapList } from '../gap-list.mjs';
 import { fakeFigma, runOffline } from '../offline-figma.mjs';
 import { gives } from '../../shared/fixtures/answers.mjs';
 

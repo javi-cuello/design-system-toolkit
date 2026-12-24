@@ -127,12 +127,13 @@ It reads a project's stored specs and, for the code commands, its rendered code,
 | `read-cache.mjs` | keeps the self reading's page answers (`TOOLKIT_READ_CACHE=off`: none) |
 | `to-figma.mjs` | draws a contract in Figma as a component set |
 | `placed-parts.mjs` | a placed instance's parts, for the compare |
+| `gap-list.mjs` | the gaps a drawing says |
 | `to-figma-tokens.mjs` | draws a token file as variables, in the scratch file alone |
 | `cloud-draw.mjs`, `lend.mjs` | the cloud route, its `--broker`, and the bridge's imports |
 | `looks.mjs` | compares the drawn set with the library by pixels |
 | `geometry.mjs` | holds the drawn set's reading to the library's, layer by layer |
 | `offline-figma.mjs`, `reading-gate.mjs` | run the drawing and self legs under this change's and the base's code |
-| `panel.mjs` | reads a library's fixed round-trip panel |
+| `panel.mjs` | reads a library's fixed panel |
 | `stored-state.mjs` | rows Figma will not draw again |
 | `mutate.mjs` | proves each compare catches known changes (`eval.mjs --mutate`) |
 | `eval.mjs` | runs the whole round trip and scores it |
@@ -141,7 +142,7 @@ It reads a project's stored specs and, for the code commands, its rendered code,
 | `oracle-figma.mjs` | holds the stored spec and the contract to Figma's REST API, field by field |
 | `oracle-figma-fixtures.mjs` | its suites' shared layers |
 | `part-chains.mjs` | where each part sits in the markup |
-| `oracle-dom.mjs` | holds the rendered code to the contract with a reader of its own |
+| `oracle-dom.mjs` | holds the rendered code to the contract, by its own reader |
 | `official.mjs` | decides which contract is the official one |
 | `contract-rows.mjs` | a component's properties table, from its contract |
 | `analyze.mjs` | a library's own contradictions |

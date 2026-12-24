@@ -1,0 +1,7 @@
+{
+ "report": "a0fc2f41",
+ "at": 1798116452,
+ "test": "tools/component-contract/test-screens.mjs",
+ "case": "instance found only by its place is said, with the layer asked for and the one taken",
+ "red": "2026-12-24"
+}
