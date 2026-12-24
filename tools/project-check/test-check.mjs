@@ -124,18 +124,21 @@ console.log('ok the validate gate asks where the system\'s own code is');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   console.log('ok a marked Sass entry missing a component folder is RED in any project, regenerated it is ok, unmarked not applicable');
 }
-// a copy upgrade-notices judges (TOOLKIT_JUDGED_COPY) has no pre-push hook, a fact of the live checkout: its hook gate
-// is not applicable there, never RED, or every copy reads red at every tag; a project's own run still holds it
+// a copy upgrade-notices judges (TOOLKIT_JUDGED_COPY) has no pre-push hook and no upstream, facts of the live checkout:
+// its hook gate and the four that count a branch's commits are not applicable there, never RED, or every copy reads red at
+// every tag; a project's own run still holds them
 {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'copy-'));
   fs.writeFileSync(path.join(dir, 'snapshot.config.json'), '{}');
   spawnSync('git', ['-C', dir, 'init', '-q']);
-  const hook = (env) => (spawnSync(process.execPath, [path.join(HERE, 'check.mjs'), '--repo', dir, '--plan'], { encoding: 'utf8', env: { ...process.env, ...env } }).stdout.split('\n').find((l) => l.startsWith('a push runs this check')) || '');
+  const gate = (name, env) => (spawnSync(process.execPath, [path.join(HERE, 'check.mjs'), '--repo', dir, '--plan'], { encoding: 'utf8', env: { ...process.env, ...env } }).stdout.split('\n').find((l) => l.startsWith(name)) || '');
+  const COUNTED = ['every commit says where its lesson went', 'every interface commit names the knowledge it followed', 'no loose end added on this branch', 'changed code uses the system\'s components and tokens'];
   try {
-    assert.match(hook({}), /RED .*no pre-push hook/);
-    assert.match(hook({ TOOLKIT_JUDGED_COPY: '1' }), /not applicable: a copy upgrade-notices judges/);
+    assert.match(gate('a push runs this check', {}), /RED .*no pre-push hook/);
+    for (const name of COUNTED) assert.match(gate(name, {}), /RED — not run/, name);
+    for (const name of ['a push runs this check', ...COUNTED]) assert.match(gate(name, { TOOLKIT_JUDGED_COPY: '1' }), /not applicable: a copy upgrade-notices judges/, name);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
-  console.log('ok a judged copy\'s hook gate is not applicable, a project\'s own is held');
+  console.log('ok a judged copy\'s hook gate and those that count its commits are not applicable, a project\'s own are held');
 }
 // a repo whose pushes run the check but whose green pushes get no project-green tag (no reference-transaction hook
 // handing them to tag-green.mjs) is warned by its own check, never RED: a missing tag skips no gate

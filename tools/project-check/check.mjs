@@ -155,6 +155,9 @@ const noDesignOrCode = () => noDesign() || noCode();
 // Figma, a snapshot, a reading or code is not applicable; the gates on its commits (owned, lessons, knowledge, looseEnds,
 // hook, verdicts) still run, a commit there being a commit like any other
 const archived = () => (label && contract.archived(contract.layout(null, label)) ? 'archived (its context document\'s phase)' : null);
+// a copy upgrade-notices judges: no push runs from it and it has no upstream, so there is no hook to ask for and no commit
+// of a branch to count; those gates judge the project's own pushes, never what the toolkit's tag changes
+const judgedCopy = () => (process.env.TOOLKIT_JUDGED_COPY === '1' ? 'a copy upgrade-notices judges, which no push runs from' : null);
 const or = (...fs) => () => fs.reduce((r, f) => r || f(), null);
 // the tracked entries carrying sass-entry.mjs's begin marker, read once
 // (a git that cannot list them is an error, never an empty list read as not applicable; a tracked path that is not a
@@ -208,14 +211,14 @@ const GATES = [
     needs: () => null, cmd: () => ['node', T('tools/toolkit-check/owned-check.mjs'), '--repo', REPO] },
   { id: 'pinned', na: or(archived, noDesign), name: 'the snapshot is at the published library', rule: 'snapshot-standard',
     needs: () => (!label ? 'not a registered project (no figma-design-system/ context document)' : tokenFor(REPO, config) ? null : 'no Figma token: FIGMA_TOKEN, the project\'s `figmaToken` command, or the machine\'s ~/.config/figma/token (bin/set-key figma)'), cmd: () => ['node', T('tools/snapshot/deliver.cjs'), label, '--pinned'] },
-  { id: 'lessons', name: 'every commit says where its lesson went', rule: '§D 8, §D 13',
+  { id: 'lessons', na: judgedCopy, name: 'every commit says where its lesson went', rule: '§D 8, §D 13',
     needs: () => (range ? null : 'no upstream branch to count commits from'), fn: () => {
       const bad = undeclared(REPO, range, C.exempt || [], TOOLKIT);
       return trailerReport(bad, range);
     } },
-  { id: 'knowledge', name: 'every interface commit names the knowledge it followed', rule: '§D 21',
+  { id: 'knowledge', na: judgedCopy, name: 'every interface commit names the knowledge it followed', rule: '§D 21',
     needs: () => (range ? null : 'no upstream branch to count commits from'), fn: () => knowledgeReport(unread(REPO, range, C.exempt || [], TOOLKIT), range) },
-  { id: 'looseEnds', name: 'no loose end added on this branch', rule: '§D 10',
+  { id: 'looseEnds', na: judgedCopy, name: 'no loose end added on this branch', rule: '§D 10',
     needs: () => (range ? null : 'no upstream branch to count commits from'), fn: () => {
       // (what the push lands on, or the branch's upstream: commits authored before the gate are warned in its window)
       const base = range.split('..')[0];
@@ -226,9 +229,9 @@ const GATES = [
     } },
   // (a copy upgrade-notices.mjs judges, a clone or a frozen root, has no hook: the hook is the live checkout's fact)
   { id: 'hook', name: 'a push runs this check', rule: '§D 13',
-    na: () => (process.env.TOOLKIT_JUDGED_COPY === '1' ? 'a copy upgrade-notices judges, which no push runs from' : null),
+    na: judgedCopy,
     needs: () => null, fn: () => { const lacks = tagHookMissing(REPO); if (lacks) console.log(`  warn ${lacks}`); return pushHookProblem(REPO, /tools\/project-check\/pre-push\.mjs/, 'run tools/project-check/init.mjs --repo <dir>, which writes the shim and sets core.hooksPath (two projects\' own hooks had drifted apart: one skipped content-only pushes and cached a green tree, the other did neither)'); } },
-  { id: 'validate', na: or(archived, noDesignOrCode), name: 'changed code uses the system\'s components and tokens', rule: '§D 15, knowledge/code/agent-prototyping.md',
+  { id: 'validate', na: or(judgedCopy, archived, noDesignOrCode), name: 'changed code uses the system\'s components and tokens', rule: '§D 15, knowledge/code/agent-prototyping.md',
     needs: () => (!V.system ? 'no `check.validate.system`: the path prefixes of the design system\'s own code'
       : !range ? 'no upstream branch to count commits from' : noSite()),
     fn: () => {
