@@ -1201,8 +1201,16 @@ ok('rest is also a disabled box hovered, where disabled hover is not drawn', con
       return [[':hover'], [':hover', ':active']].map((on) => sheetRules(sheet).filter((r) => r.d.display && / > \.ds-chip__mark$/.test(r.sel) && matches(r.sel.replace(/ > \.ds-chip__mark$/, ''), on, false)).at(-1).d.display !== 'none').join(); };
     // covers to-code: state-pressed state-hover
     ok('…and a part only hover draws is gone while the box is pressed, whichever is listed first', [['hover', 'press'], ['press', 'hover']].every((o) => shown(o) === 'true,false'), JSON.stringify([shown(['hover', 'press']), shown(['press', 'hover'])])); }
+  // covers to-code: state-pressed state-hover
+  { const kinds = (invalid) => toCss({ ...chip, props: { ...chip.props, state: { ...chip.props.state, values: ['rest', 'hover', 'press'], pointer: ['hover', 'press'] } }, invalid, variants: [{ when: { state: 'press' }, set: { 'root.background': 'C/press' } }, { when: { size: 'sm', state: 'hover' }, set: { 'root.background': 'C/hover-sm' } }] }, 'chip', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, settings: { ...HOUSE, pseudoClasses: { hover: ':hover', press: ':active' } } });
+    const held = (sheet) => drawn(sheet, [':hover', ':active'], true);
+    ok('…but a kind the design draws no press of keeps its hover while pressed, and its rule weighs the same', held(kinds([{ size: 'sm', state: 'press' }])) === 'var(--c-hover-sm)' && held(kinds([])) === 'var(--c-press)', held(kinds([{ size: 'sm', state: 'press' }]))); }
   // covers to-code: state-focus
-  ok('…and every pair the map names, each by the same rule: the one that yields never draws while the other holds', Object.entries(YIELDS).every(([win, lose]) => wins('lose', 'win', { lose, win })), JSON.stringify(YIELDS)); }
+  ok('…and every pair the map names, each by the same rule: the one that yields never draws while the other holds', Object.entries(YIELDS).every(([win, lose]) => wins('lose', 'win', { lose, win })), JSON.stringify(YIELDS));
+  // (a pair in neither is drawn by the rules' order with nobody told)
+  const undecided = JSON.parse(fs.readFileSync(new URL('./clashes.json', import.meta.url), 'utf8')).find((r) => r.id === 'state-user-action-together').undecided.map((x) => x.join(' '));
+  const all = [...new Set([...Object.values(HOUSE.pseudoClasses), ...Object.entries(YIELDS).flat()].filter(Boolean))].sort(), pairs = all.flatMap((x, i) => all.slice(i + 1).map((y) => [x, y]));
+  ok('…and every two pseudo-classes the settings can hold at once are in that map or said to be undecided, never both', pairs.length > 3 && pairs.every(([x, y]) => (YIELDS[x] === y || YIELDS[y] === x) !== undecided.includes(`${x} ${y}`)) && undecided.length === pairs.filter(([x, y]) => undecided.includes(`${x} ${y}`)).length, JSON.stringify(pairs)); }
 // rest, where the product sets states of its own (disabled, read-only, active), is none of them: a rule naming rest never
 // reaches a disabled box (a library's slider: a rest rule's display: none hid its handle at disabled and active)
 { const sl = { contract: 1, component: 'Slide', props: { state: { type: 'enum', values: ['rest', 'hover', 'disabled'], default: 'rest', role: 'interaction', pointer: ['hover'] } }, anatomy: { root: { kind: 'container' } }, variants: [] };

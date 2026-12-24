@@ -1239,7 +1239,10 @@ export function condition(c, n, key, value, t = HOUSE, mains = null, library = {
     // two apart has one state at a time, so the wider gives way where the narrower holds; and a box pressed is hovered too:
     // which yields to which is projects.cjs YIELDS, never the order the design lists them in)
     const raw = pseudoClasses(t), over = (v) => (raw[v] ? (p.values || []).filter((w) => PROJECTS.YIELDS[raw[w]] === raw[v]) : []);
-    const live = (v) => PS[v] + (HELD[v] ? holds(HELD[v]) : others(v)) + (notDrawn(v) ? `:not(${disabled})` : '') + over(v).map((w) => `:not(${live(w)})`).join('');
+    // (only where the design draws the winner: a kind with no press keeps its hover while pressed. `:where`, so what is
+    // excepted adds nothing to the rule's weight; `disabled` is `notDrawn`'s)
+    const undrawn = (w) => { const at = (c.invalid || []).filter((x) => Object.keys(x).length === 2 && [].concat(x[key] ?? []).includes(w)).flatMap((x) => { const o = Object.keys(x).find((k) => k !== key); return o === dis || !c.props[o] || c.props[o].role === 'interaction' ? [] : [].concat(x[o]).map((y) => condition(c, n, o, y, t, mains, library)); }); return at.length ? `:not(:where(${[...new Set(at)].join(', ')}))` : ''; };
+    const live = (v) => PS[v] + (HELD[v] ? holds(HELD[v]) : others(v)) + (notDrawn(v) ? `:not(${disabled})` : '') + over(v).map((w) => `:not(${live(w)}${undrawn(w)})`).join('');
     if (PS[value]) return live(value);
     if (HELD[value] && !(value === p.default && named.includes(value))) return holds(HELD[value]) + (p.values || []).filter((v) => PS[v] && HELD[v] === HELD[value]).map((v) => `:not(${live(v)})`).join('');
     // (and where the product sets values of its own too, a disabled or read-only state, the default is not those:
