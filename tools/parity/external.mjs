@@ -364,9 +364,9 @@ export function unsaidWhy(folder, mapping) {
    (fold-states.mjs plainFocus): in a state the map forces, or one it leaves out (`apart`, effectiveProps'). */
 const plainIn = (props, pseudo) => plainFocus(pseudo, Object.values(props || {}).flatMap((m) => [...Object.values((m && m.pseudo) || {}), ...((m && m.apart) || [])]));
 /* The states the first state prop of such a map forces, by the design's value: { value: { pseudo, plain? } }, its skipped
-   values left out; null where no prop forces one. from-code's compared reading takes its states here. */
+   values left out; null where no prop forces one. A boolean that narrows that prop's state (argsFor) is no state prop. from-code's compared reading takes its states here. */
 export function forcedStates(props) {
-  const m = Object.values(props || {}).find((x) => x && typeof x === 'object' && x.pseudo);
+  const m = Object.values(props || {}).find((x) => x && typeof x === 'object' && x.pseudo && !x.narrows);
   return m ? Object.fromEntries(Object.entries(m.pseudo).filter(([v]) => !(m.skip || []).includes(v)).map(([v, pseudo]) => [v, { pseudo, ...(plainIn(props, pseudo) && { plain: true }) }])) : null;
 }
 

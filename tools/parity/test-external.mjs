@@ -123,6 +123,8 @@ ok('pointer focus of a map that draws keyboard focus apart is forced by itself, 
   { const f = forcedStates(twoFoci.props), one = forcedStates({ a: 'tone', state: { pseudo: { focus: ':focus', gone: ':hover' }, skip: ['gone'] } });
     ok('forcedStates: a map\'s states by the design\'s values, pointer focus said to be forced by itself, a skipped one left out, none for a map that forces none',
       f.focus.plain === true && !f.focusVisible.plain && Object.keys(one).join() === 'focus' && !one.focus.plain && forcedStates({ a: 'tone' }) === null, [f, one]); }
+  ok('forcedStates: a boolean that narrows the state, listed before the state prop, is not taken for it',
+    Object.keys(forcedStates({ ring: { pseudo: { true: ':focus-visible' }, narrows: ':focus' }, state: { pseudo: { focused: ':focus' } } })).join() === 'focused');
   ok('…and of a map made from a contract that draws both, which leaves keyboard focus out', pointed(['focused', 'ringed']) === 'focus,true' && pointed(['focused']) === 'focus,false', [pointed(['focused', 'ringed']), pointed(['focused'])]); }
 
 const W = (feedback, state) => ({ feedback, state, icon: false });
