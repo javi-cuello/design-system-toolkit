@@ -367,10 +367,24 @@ function opening(c, library) {
   return { c: out, opened };
 }
 export const bareProp = (k) => String(k).replace(/#\d+:\d+$/, '');
-/* Whether a key an instance's props are given by (`with`, `withKeys`) is the property a contract calls `figma`: that very
-   key, or its name with Figma's id aside. One of two that share a name is called by its whole key, so its bare name is
-   neither's. The one test of it, every reader's of `with`; one that lets case aside hands both in lower case. */
-export const isProp = (k, figma) => String(k) === figma || bareProp(k) === figma;
+/* What Figma calls each of a component's props: the names a key is told among (propNamed). */
+export const figmaNames = (props) => Object.entries(props || {}).map(([k, q]) => String((q && q.figma) || k));
+/* The one of a component's property names (figmaNames) that a key an instance's props are given by (`with`, `withKeys`)
+   means, or null: that very name, else the only one it matches once Figma's id is set aside. A variant axis has no id, so
+   `Icon` is the axis beside a boolean `Icon#60:35`; two ids that differ are two properties, and a bare name two share is
+   neither's. `anyCase`: where none matches as spelled, the only one that does in another case. */
+export function propNamed(names, k, anyCase = false) {
+  const key = String(k), hasId = (x) => bareProp(x) !== x;
+  for (const as of anyCase ? [(x) => x, (x) => x.toLowerCase()] : [(x) => x]) {
+    const exact = names.filter((n) => as(n) === as(key));
+    if (exact.length) return exact.length === 1 ? exact[0] : null;
+    const alike = names.filter((n) => bareProp(as(n)) === bareProp(as(key)));
+    if (alike.length) return alike.length === 1 && !(hasId(key) && hasId(alike[0])) ? alike[0] : null;
+  }
+  return null;
+}
+/* Whether such a key is the property a contract calls `figma`, among all its component's: every reader's of `with`. */
+export const isProp = (k, figma, names, anyCase = false) => propNamed(names, k, anyCase) === String(figma);
 export const spellValue = (v) => kebab(String(v).replace(/^\s*-/, 'minus ').replace(/\+/g, ' plus ').replace(/&/g, ' and '));
 export function valueIds(list) {
   const k = list.map((v) => kebab(v)), count = (arr, x) => arr.filter((y) => y === x).length;

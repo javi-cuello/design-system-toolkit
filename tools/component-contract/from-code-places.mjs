@@ -1,6 +1,6 @@
 /* Where from-code.mjs puts a layer: insets, centring, turns, slots and swaps. Reached through from-code.mjs only. */
 import { createRequire } from 'node:module';
-import { kebab, setValue, isProp } from './layers.mjs';
+import { kebab, setValue, isProp, figmaNames } from './layers.mjs';
 import { EMPTY_ONLY, isDrawing } from './to-code.mjs';
 import { topWords, centredInset, centredShift } from './rules.mjs';
 import { atProps } from './from-code-boxes.mjs';
@@ -389,12 +389,12 @@ export function restOf(design) {
  * under `under` (the placement or a layer inside it), the one layer there holding that key. None recorded, two entries of one name, or two props given the
  * key, says no. Tested by test-from-code.mjs. */
 export function swapLayerOf(design, at, k, fc, prop, under) {
-  const base = design.anatomy || {}, vs = design.variants || [], low = (x) => String(x).toLowerCase();
+  const base = design.anatomy || {}, vs = design.variants || [];
   const of = (v, el, f) => (v && `${el}.${f}` in (v.set || {}) ? setValue(v.set[`${el}.${f}`]) : v && (v.add || {})[el] ? v.add[el][f] : base[el] && base[el][f]);
   const there = (v, el) => !!(base[el] || (v && (v.add || {})[el]));
   const names = Object.values(fc.props || {}).filter((p) => p && p.type === 'instance' && p.figma).map((p) => p.figma);
   if (!names.includes(prop) || (under !== at && !String(under).startsWith(`${at}/`))) return false;
-  const given = (wk, f, key) => { const xs = Object.keys(wk || {}).filter((y) => isProp(low(y), low(f))); return xs.length === 1 && wk[xs[0]] === key; };
+  const given = (wk, f, key) => { const xs = Object.keys(wk || {}).filter((y) => isProp(y, f, figmaNames(fc.props), true)); return xs.length === 1 && wk[xs[0]] === key; };
   const combos = [null, ...vs].filter((v) => there(v, at) && there(v, k));
   const hits = combos.map((v) => {
     const key = of(v, k, 'key'), wk = of(v, at, 'withKeys');

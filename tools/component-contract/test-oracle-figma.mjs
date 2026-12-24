@@ -364,7 +364,11 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     assert.ok(compareContract('chip', { ...twinSet, componentPropertyDefinitions: lone }, twin, ctx).rows.some((x) => JSON.stringify(x).includes('props.title_2')), 'a twin Figma lacks is said missing');
     // two of one name and type: told apart by their defaults before their order
     assert.deepEqual(propsOfDefs({ 'Title#2:1': { type: 'TEXT', defaultValue: 'B' }, 'Title#2:2': { type: 'TEXT', defaultValue: 'A' } }, { title: { type: 'string', default: 'A', figma: 'Title' }, title_2: { type: 'string', default: 'B', figma: 'Title' } }), { 'Title#2:1': 'title_2', 'Title#2:2': 'title' });
-    assert.deepEqual(propsOfDefs({ 'Title#2:1': { type: 'BOOLEAN' }, 'Title#2:2': { type: 'TEXT' } }, { title_2: { type: 'string', figma: 'Title' }, title: { type: 'boolean', figma: 'Title' } }), { 'Title#2:1': 'title', 'Title#2:2': 'title_2' }); }
+    assert.deepEqual(propsOfDefs({ 'Title#2:1': { type: 'BOOLEAN' }, 'Title#2:2': { type: 'TEXT' } }, { title_2: { type: 'string', figma: 'Title' }, title: { type: 'boolean', figma: 'Title' } }), { 'Title#2:1': 'title', 'Title#2:2': 'title_2' });
+    // a contract that states whole keys: the property of that very key, and in a set drawn anew, whose ids differ, by type and default
+    const keyed = { title_2: { type: 'string', default: 'A', figma: 'Title#2:2' }, title: { type: 'string', default: 'A', figma: 'Title#2:1' } }, text = { type: 'TEXT', defaultValue: 'A' };
+    assert.deepEqual(propsOfDefs({ 'Title#2:1': text, 'Title#2:2': text }, keyed), { 'Title#2:1': 'title', 'Title#2:2': 'title_2' }, 'twins stated by whole key pair by it');
+    assert.deepEqual(propsOfDefs({ 'Title#9:1': { type: 'TEXT', defaultValue: 'B' }, 'Title#9:2': text }, { ...keyed, title: { ...keyed.title, default: 'B' } }), { 'Title#9:1': 'title', 'Title#9:2': 'title_2' }, 'drawn anew: paired by name, type and default'); }
   const kinds = (r) => r.rows.map((x) => x.kind);
   // each change to the stored spec is a row of its field
   const cases = [

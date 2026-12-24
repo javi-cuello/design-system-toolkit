@@ -7,7 +7,7 @@
  * foldStates(contract, settings) → { contract, folded } or { contract, left }: a view for what writes code; the contract
  * given is never written on. Folded only where nothing is lost, else left as it is, `left` saying why. */
 import { createRequire } from 'node:module';
-import { stacked, meets, expand, placedOf, isProp } from './layers.mjs';
+import { stacked, meets, expand, placedOf, isProp, figmaNames } from './layers.mjs';
 
 const { contractSettings, NARROWER } = createRequire(import.meta.url)('../snapshot/projects.cjs');
 
@@ -53,7 +53,7 @@ function view(c, { prop, on, state, value }) {
   const values = p.values.flatMap((v) => (v === state ? [v, value] : [v]));
   const spelled = p.figmaValues && { figmaValues: p.values.flatMap((v, i) => (v === state ? [p.figmaValues[i], value] : [p.figmaValues[i]])) };
   props[key] = { ...p, values, ...spelled, pointer: [...new Set([...(p.pointer || []), state, value])] };
-  const folded = { key, prop, on, state, value, was: gone.default, boolean: gone, figma: { prop: gone.figma, key: p.figma, state: p.figmaValues ? p.figmaValues[p.values.indexOf(state)] : state, rest: p.figmaValues ? p.figmaValues[p.values.indexOf(p.default)] : p.default } };
+  const folded = { key, prop, on, state, value, was: gone.default, boolean: gone, figma: { names: figmaNames(c.props), prop: gone.figma, key: p.figma, state: p.figmaValues ? p.figmaValues[p.values.indexOf(state)] : state, rest: p.figmaValues ? p.figmaValues[p.values.indexOf(p.default)] : p.default } };
   return { contract: { ...c, props, variants, ...lists, [FOLD]: folded }, folded };
 }
 
@@ -82,11 +82,11 @@ export const unfolded = (c) => foldStates(c, contractSettings(c)).left || null;
 function placing(c, foldOf) {
   const said = (w, e) => {
     const name = w && typeof w === 'object' && Object.keys(w), fold = name && name.length && foldOf(e), f = fold && fold.figma;
-    const at = f && name.find((k) => isProp(k, f.prop));
+    const at = f && name.find((k) => isProp(k, f.prop, f.names));
     if (!at) return w;
     const { [at]: given, ...rest } = w, side = typeof given === 'boolean' ? given : { true: true, false: false }[String(given).toLowerCase()];
     if (side === undefined) return w;
-    const state = name.find((k) => isProp(k, f.key)) ?? f.key, now = rest[state] ?? f.rest;
+    const state = name.find((k) => isProp(k, f.key, f.names)) ?? f.key, now = rest[state] ?? f.rest;
     if (side !== fold.on) return rest;
     return /^\{.*\}$/.test(String(now)) ? w : now === f.state ? { ...rest, [state]: fold.value } : rest;
   };

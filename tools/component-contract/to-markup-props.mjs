@@ -5,7 +5,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { partsOf, controlOf, boundRoleOf, unsaidSettings, HOUSE, entryOf, disabledKey, busyIn, settingsOfContract, pseudoClasses, combinations, pointerAt, isDrawing, MARKUP_BANNER as BANNER } from './to-code.mjs';
 import { typeOfValue, PARAGRAPH_BREAK } from './rules.mjs';
-import { openForeign, camel, placedOf, partName, swapIn, bareProp, isProp, argId, expand, swapsOf, variantDefaults, everyLayer, booleanRoles, ownLayerId, slotLayerName } from './layers.mjs';
+import { openForeign, camel, placedOf, partName, swapIn, bareProp, isProp, figmaNames, argId, expand, swapsOf, variantDefaults, everyLayer, booleanRoles, ownLayerId, slotLayerName } from './layers.mjs';
 import { IDENT } from '../shared/prop-attr.mjs';
 import { optionName, takes, isElement, VOID } from '../shared/web-names.mjs';
 import { htmlContent, kindNames } from './html-content.mjs';
@@ -715,7 +715,7 @@ export const codeValueOf = (x, v) => { const i = (x.p.figmaValues || []).findInd
    One owner for every way a value reaches one: unsaidOf says it of this component's own, givenOf of one inside. */
 export function lackOf(placed, fig, v, library = {}, lang = JS, settings = HOUSE, unpassed = null) {
   if (v === undefined || v === null) return null;
-  const hit = Object.entries(placed.props || {}).find(([, p]) => isProp(fig, p.figma)), name = hit ? hit[1].figma : bareProp(fig), given = `${placed.component}'s ${name}, given ${str(v)} here`, at = `${placed.component} draws at its default there; frontend-build's to draw`;
+  const hit = Object.entries(placed.props || {}).find(([, p]) => isProp(fig, p.figma, figmaNames(placed.props))), name = hit ? hit[1].figma : bareProp(fig), given = `${placed.component}'s ${name}, given ${str(v)} here`, at = `${placed.component} draws at its default there; frontend-build's to draw`;
   if (!hit) return { at: name, kind: 'no-such-prop', why: `${given}: ${placed.component} has no prop of that name, so it is not passed and ${at}` };
   const [key, p] = hit;
   if (!IDENT.test(key)) return { at: key, kind: 'unusable-name', why: `${given}: its code name, ${str(key)}, is no name code can use, so it is not passed and ${at}` };
@@ -730,22 +730,22 @@ export function lackOf(placed, fig, v, library = {}, lang = JS, settings = HOUSE
    instance records for its swaps (derive's withKeys); `refuse`, told why, and its kind and prop, where a swap's value has
    none it needs or the placed one cannot take a value (lackOf) (else that is thrown: never matched by its name). */
 export function givenOf(placed, w, library = {}, lang = JS, settings = HOUSE, { keys = null, refuse = null } = {}) {
-  const theirs = propsOf(placed, library, lang, settings), out = {}, { left } = argsOf(placed, library, lang, settings);
+  const theirs = propsOf(placed, library, lang, settings), names = figmaNames(placed.props), out = {}, { left } = argsOf(placed, library, lang, settings);
   for (const [fig, v] of Object.entries(w || {})) {
     const lack = lackOf(placed, fig, v, library, lang, settings, left);
     if (lack) { if (refuse) refuse(lack.why, lack); else throw new Error(lack.why); continue; }
     // (by its Figma name as the design spells it, the property id Figma appends aside; never in another case, no-guess row 81)
-    const x = theirs.find((y) => (y.figmas || [y.p.figma]).some((f) => isProp(fig, f)));
+    const x = theirs.find((y) => (y.figmas || [y.p.figma]).some((f) => isProp(fig, f, names)));
     // (a swap that takes content, given a drawing by name, not a component of the library's this holder passes as its
     // own instance (placedItem): that name, which the placed one draws as its mark, swapOf's `swapped`)
     // (by its key: one of the library's, not a drawing alone, is placedItem's; no key recorded, neither, said)
     if (x && x.type === 'node' && x.swapped && typeof v === 'string') {
-      const key = keyOfSwap(keys, fig), m = heldByKey(library, key), two = twiceWhy(library, key);
+      const key = keyOfSwap(keys, fig, names), m = heldByKey(library, key), two = twiceWhy(library, key);
       if (two) { const why = `${placed.component}'s ${x.p.figma}: ${v}, ${two}: not passed`; if (refuse) refuse(why); else throw new Error(why); continue; }
       // (a key none holds where some contract of the library states no key of its own, one the project takes as its own
       // source: that one may be it, so neither is taken)
       const keyless = key && !m && Object.values(library).filter((y) => y && !(y.figma && y.figma.key)).map((y) => y.component);
-      if (!key || (keyless && keyless.length)) { const why = `${placed.component}'s ${x.p.figma}: ${v}, ${key ? `its key held by no component of the library, which holds ${keyless.join(', ')} with no key to tell` : unkeyedWhy(keys, fig)}: not passed`; if (refuse) refuse(why); else throw new Error(why); continue; }
+      if (!key || (keyless && keyless.length)) { const why = `${placed.component}'s ${x.p.figma}: ${v}, ${key ? `its key held by no component of the library, which holds ${keyless.join(', ')} with no key to tell` : unkeyedWhy(keys, fig, names)}: not passed`; if (refuse) refuse(why); else throw new Error(why); continue; }
       if (!m || isDrawing(m)) { out[x.name] = v; continue; }
     }
     if (!x || ['value', 'node', 'event'].includes(x.type)) continue;

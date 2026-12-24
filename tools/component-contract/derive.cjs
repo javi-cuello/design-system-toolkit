@@ -42,7 +42,7 @@ const saidOf = (S) => {
 };
 const j = (x) => JSON.stringify(x);
 // a combination drawn from its layers: one module, the editor's page reads it too
-const { variantDefaults, cutsWords, apply, expand, partName, camel, kebab, propIds, valueIds, bareProp, isProp, keyMatches, placedGlyphIn, defaultGlyphIn, keyIndex, groupOf } = require('./layers.mjs');
+const { variantDefaults, cutsWords, apply, expand, partName, camel, kebab, propIds, valueIds, bareProp, isProp, figmaNames, propNamed, keyMatches, placedGlyphIn, defaultGlyphIn, keyIndex, groupOf } = require('./layers.mjs');
 
 /* A variant's name as prop values: "Size=Large, Left icon=True". */
 const { variantValues: valuesOf } = require('../shared/names.js');
@@ -1538,7 +1538,7 @@ const LEADS = new Set(['destination', 'source']);
 function placedAt(m, withProps, variant) {
   const low = (x) => String(x).trim().toLowerCase(), figma = Object.entries(m.props || {}).map(([k, q]) => q.figma || k), w = withProps || {};
   const named = valuesIn(Object.fromEntries(figma.map((f) => [f, true])), variant), said = Object.entries(w);
-  return Object.entries(named).every(([axis, v]) => figma.some((f) => low(f) === low(axis)) || said.some(([k, x]) => low(bareProp(k)) === low(axis) && low(x) === low(v)))
+  return Object.entries(named).every(([axis, v]) => figma.some((f) => low(f) === low(axis)) || said.some(([k, x]) => low(k) === low(axis) && low(x) === low(v)))
     && sorted(propsAt(m, { ...w, ...named })) === sorted(propsAt(m, w));
 }
 function ledAlike(a, b, anatomy, id, m) {
@@ -1776,9 +1776,10 @@ let M = { ...drawn };
   // `into`: each swapped part (the component's own key) to the target whose drawing it now holds
   const low = (x) => String(x).toLowerCase(), swapped = [], into = {}, over = {}
   let placedKey = null;
+  const figmas = figmaNames(m.props);
   for (const [pk, q] of Object.entries(m.props || {})) {
     if (q.type !== 'instance' || !(q.swaps || []).length) continue;
-    const w = Object.entries(e.with || {}).find(([k]) => isProp(low(k), low(q.figma || pk)));
+    const w = Object.entries(e.with || {}).find(([k]) => isProp(k, q.figma || pk, figmas, true));
     if (!w) continue;
     for (const sid of q.swaps) {
       if (!M[sid] || !M[sid].component) continue;
@@ -2461,7 +2462,7 @@ function heldValue(q, v) {
    the names it was told from. */
 function propsGiven(m, withProps) {
   const low = (x) => String(x).toLowerCase(), names = new Map(Object.entries(m.props || {}).map(([k, q]) => [String(q.figma || k), k]));
-  const all = Object.entries(withProps || {}).map(([k, v]) => ({ name: names.has(k) ? k : bareProp(k), v })), given = new Set(all.map((x) => x.name));
+  const all = Object.entries(withProps || {}).map(([k, v]) => ({ name: propNamed([...names.keys()], k) ?? bareProp(k), v })), given = new Set(all.map((x) => x.name));
   return all.map(({ name, v }) => {
     if (names.has(name)) return { name, v, key: names.get(name) };
     const alike = [...names.keys()].filter((n) => low(n) === low(name)), rival = [...given].some((n) => n !== name && low(n) === low(name));
@@ -2605,14 +2606,13 @@ const turnedOf = (contract) => require('./to-code.mjs').turnedParts(contract);
    (`mains`, type instance): an instance whose main the store does not hold says no key, and is swapped by name; one whose
    main's name two folders share says why, as `$unkeyed`. */
 function swapKeysOf(trees, known, mains, out) {
-  const low = (x) => String(x).toLowerCase();
   for (const t of trees) for (const { node, segs } of t.list) {
     if (!node || node.type !== 'INSTANCE' || !node.props || !(node.children || []).length || !mains) continue;
     const main = nameOf(node.instanceOf, known), m = mains(main, node.instanceOfKey || null);
     // (a main two folders share is no one component: no swap of it is typed, so none is keyed, and the drawing says so
     // at each swap it then draws by name)
     if (!m && typeof mains.shared === 'function' && mains.shared(main)) { out.set(idOf(segs), { ...(out.get(idOf(segs)) || {}), $unkeyed: `its main's name, ${main}, is two folders'` }); continue; }
-    const swaps = Object.entries((m && m.props) || {}).filter(([, q]) => q && q.type === 'instance').map(([pk, q]) => low(q.figma || pk));
+    const swaps = Object.entries((m && m.props) || {}).filter(([, q]) => q && q.type === 'instance').map(([pk, q]) => q.figma || pk), figmas = figmaNames(m && m.props);
     if (!swaps.length) continue;
     const below = [];
     const look = (n) => { for (const c of n.children || []) { if (c.type === 'INSTANCE' && typeof c.instanceOf === 'string' && c.instanceOfKey) below.push([nameOf(c.instanceOf, known), c.instanceOfKey]); look(c); } };
@@ -2620,7 +2620,7 @@ function swapKeysOf(trees, known, mains, out) {
     if (!below.length) continue;
     const id = idOf(segs), mine = out.get(id) || {};
     for (const [k, v] of Object.entries(saidOnce(node, node.props))) {
-      if (typeof v !== 'string' || !v || !swaps.some((f) => isProp(low(k), f))) continue;
+      if (typeof v !== 'string' || !v || !swaps.includes(propNamed(figmas, k, true))) continue;
       const keys = [...new Set(below.filter(([n]) => n === v || n.endsWith(`/${v}`)).map(([, key]) => key))];
       if (!keys.length) continue;
       const byValue = mine[k] || (mine[k] = {}), key = keys.length === 1 ? keys[0] : null;

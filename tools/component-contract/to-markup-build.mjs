@@ -2,7 +2,7 @@
    Reached through to-markup.mjs only. */
 import { HOUSE, namer, partsOf, pointerWordsOf, pointerWithOf, heldOf, entryOf, boundRoleOf, controlOf, childrenOf, partSeg, copyOf, selectorOf, pseudoClasses, pointerModesOf, turnedParts, scrollBoxes, vectorSvgOf, paragraphed, runCuts, runsUncarried, isDrawing, ownPointerOf, placedPseudo, pointerAt, checkedKey, entryProps, disabledKey } from './to-code.mjs';
 import { roundPaths } from './rules.mjs';
-import { stacked, holdsAt, meets, placedOf, partName, variantDefaults, expand, foreignOpened, swapIn, isProp } from './layers.mjs';
+import { stacked, holdsAt, meets, placedOf, partName, variantDefaults, expand, foreignOpened, swapIn, isProp, figmaNames } from './layers.mjs';
 import { IDENT } from '../shared/prop-attr.mjs';
 import { takes, clashSaid, VOID } from '../shared/web-names.mjs';
 import { importNames } from '../shared/code-names.mjs';
@@ -592,9 +592,9 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
     }
     // a placed instance of the library's: the component, the props it is given and what this one puts in its slots
     function placedItem(e, copy = null) {
-      const placed = placedOf(library, e), theirs = propsOf(placed, library, lang, settings), { left } = argsOf(placed, library, lang, settings);
+      const placed = placedOf(library, e), theirs = propsOf(placed, library, lang, settings), figmas = figmaNames(placed.props), { left } = argsOf(placed, library, lang, settings);
       const valueOf = (fig, v, w = e.with || {}) => {
-        const x = theirs.find((y) => (y.figmas || [y.p.figma]).some((f) => isProp(fig, f)));
+        const x = theirs.find((y) => (y.figmas || [y.p.figma]).some((f) => isProp(fig, f, figmas)));
         // (one it cannot take, unsaidOf's to say: lackOf)
         if (!x || lackOf(placed, fig, v, library, lang, settings, left)) return null;
         if (v === undefined) return [x.name, { lit: undefined }];
@@ -674,15 +674,15 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
         const drawnKey = drawnKeys.size === 1 ? [...drawnKeys][0] : null;
         const by = (atProps(placed, e.with)[x.p.swaps[0]] || {}).swappedBy, byFigma = by && (placed.props[by] || {}).figma;
         // (neither said, and more than one given: none kept, never the first; no-guess row 81)
-        const mine = given.filter(([k]) => k === x.name), keyOf = (g) => keyOfSwap(e.withKeys, figOf.get(g));
+        const mine = given.filter(([k]) => k === x.name), keyOf = (g) => keyOfSwap(e.withKeys, figOf.get(g), figmas);
         // (by the key drawn there, else the one given for the prop that drives the layer, by its Figma name)
         // (or every one given the one component, by its key, and so one value: whichever drives the layer, that is it)
         const one = mine.length > 1 && keyOf(mine[0]) && mine.every((g) => keyOf(g) === keyOf(mine[0]) && same(g[1].lit, mine[0][1].lit));
-        const keep = (drawnKey && mine.find((g) => keyOf(g) === drawnKey)) || (byFigma && mine.find((g) => isProp(figOf.get(g) || '', byFigma))) || (mine.length === 1 || one ? mine[0] : null);
+        const keep = (drawnKey && mine.find((g) => keyOf(g) === drawnKey)) || (byFigma && mine.find((g) => isProp(figOf.get(g) || '', byFigma, figmas))) || (mine.length === 1 || one ? mine[0] : null);
         for (const g of mine) if (g !== keep) given.splice(given.indexOf(g), 1);
         // (one drawn there, and a value with no key to hold it to: why, as the walk says it)
         const unkeyedG = drawns.length ? mine.find((g) => !keyOf(g)) : null;
-        if (mine.length > 1 && !keep) refuse(id, unkeyedG ? 'unkeyed' : 'ambiguous', unkeyedG ? `${partName(id)}: ${x.name}, which Figma keeps one swap of per size, given ${mine.map(([, v]) => String(v.lit)).join(' and ')}, ${unkeyedWhy(e.withKeys, figOf.get(unkeyedG))}: none passed` : `${partName(id)}: ${x.name}, which Figma keeps one swap of per size, given ${mine.map(([, v]) => String(v.lit)).join(' and ')}, the instance drawing none of them: frontend-build's to say which`);
+        if (mine.length > 1 && !keep) refuse(id, unkeyedG ? 'unkeyed' : 'ambiguous', unkeyedG ? `${partName(id)}: ${x.name}, which Figma keeps one swap of per size, given ${mine.map(([, v]) => String(v.lit)).join(' and ')}, ${unkeyedWhy(e.withKeys, figOf.get(unkeyedG), figmas)}: none passed` : `${partName(id)}: ${x.name}, which Figma keeps one swap of per size, given ${mine.map(([, v]) => String(v.lit)).join(' and ')}, the instance drawing none of them: frontend-build's to say which`);
       }
       // (a placed control with no words of its own, or a holder of one, is given the name this one's caller gives for it,
       // callerNamesOf: never one of the design's, which states none, figma-standard rule 40)
@@ -713,8 +713,8 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
         // (each value by its key at its own combination, keysStated: a value given with no
         // key draws nothing, said; never by its name)
         const keysAt = (v) => keysStated(c, v, id);
-        const pairs = [[(e.with || {})[x.p.figma], keyOfSwap(e.withKeys, x.p.figma), e.withKeys, {}], ...vs.map((v) => [(stated(v).w || {})[x.p.figma], keyOfSwap(keysAt(v), x.p.figma), keysAt(v), v.when])].filter(([g]) => typeof g === 'string');
-        const unkeyedHere = [...new Set(pairs.filter(([, k]) => !k).map(([g, , ks]) => `${g} (${unkeyedWhy(ks, x.p.figma)})`))];
+        const pairs = [[(e.with || {})[x.p.figma], keyOfSwap(e.withKeys, x.p.figma, figmas), e.withKeys, {}], ...vs.map((v) => [(stated(v).w || {})[x.p.figma], keyOfSwap(keysAt(v), x.p.figma, figmas), keysAt(v), v.when])].filter(([g]) => typeof g === 'string');
+        const unkeyedHere = [...new Set(pairs.filter(([, k]) => !k).map(([g, , ks]) => `${g} (${unkeyedWhy(ks, x.p.figma, figmas)})`))];
         if (unkeyedHere.length) refuse(id, 'unkeyed', `${partName(id)}: ${x.name} given ${unkeyedHere.join(', ')}: not drawn there`);
         const twiceHere = [...new Set(pairs.flatMap(([g, k]) => { const why = twiceWhy(library, k); return why ? [`${g} (${why})`] : []; }))];
         if (twiceHere.length) refuse(id, 'ambiguous', `${partName(id)}: ${x.name} given ${twiceHere.join(', ')}: not drawn there`);

@@ -144,7 +144,7 @@ export function tokenChecks({ tokens, source, used = new Map() }) {
     for (const src of Object.values((tokens._meta || {}).sources || {})) {
       const { iconVariables, iconColours } = src.owns || {};
       if (iconVariables) { for (const [icon, vs] of Object.entries(iconVariables)) for (const v of vs) use(v.name, v, "the icon", icon); }
-      else for (const n of Object.values(iconColours || {})) use(n, null);
+      else for (const [icon, n] of Object.entries(iconColours || {})) use(n, null, "the icon", icon);
     }
     for (const [c, n] of queue) for (const [mode, names] of Object.entries(tokens.collections[c].alias || {})) {
       if (!names[n]) continue;

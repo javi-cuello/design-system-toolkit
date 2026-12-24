@@ -793,6 +793,8 @@ expect("and checkFacts reads the adapter's facts unchanged",
   expect("an alias to a published variable that two collections hold under one key is used in both, with nothing kept by its name", read(shared), [[], undefined]);
   const older = store({}); older._meta.sources.T.owns.iconColours = { plus: "ink" };
   expect("a store that kept an icon colour by its name alone keeps every namesake, and says so", read(older, namesUsed([{ name: "Card", fills: ["text"], variables: { text } }])), [[], { gaps: [], assisted: { use: ["Old/ink", "New/ink"] } }]);
+  older._meta.sources.T.owns.iconColours = { plus: "VariableID:2:9" };
+  expect("…and one that kept only an id is said by the icon that binds it", read(older, namesUsed([{ name: "Card", fills: ["text"], variables: { text } }]))[1].gaps.map((g) => `${g.at}: ${g.why.slice(0, 29)}`), ["plus: the icon binds VariableID:2:9"]);
 }
 
 // Report f01da68f: the run hands on each component it read by its id, so a row follows a component drawn again.

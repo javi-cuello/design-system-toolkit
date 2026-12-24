@@ -39,7 +39,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { SCREEN_SETS, PROP_FIELD, resetOverridesOf, fontsUnder } from '../shared/overrides.mjs';
-import { partName, figmaWord, camel, sentence, variantDefaults, holdsAt, bareProp, isProp, keyMatches, hiddenFromPublishing, componentOfInstance, stacked as stackedCombos, booleanRoles, layerName, ownLayerId, slotLayerName, everyLayer } from './layers.mjs';
+import { partName, figmaWord, camel, sentence, variantDefaults, holdsAt, bareProp, propNamed, figmaNames, keyMatches, hiddenFromPublishing, componentOfInstance, stacked as stackedCombos, booleanRoles, layerName, ownLayerId, slotLayerName, everyLayer } from './layers.mjs';
 import { WEIGHTS, parseColour } from '../parity/values.mjs';
 import { radialOf, ALIGN_DATA, SIZE_ROWS, centreOffset, heldOpacity, heldGlyph, bareGlyph, GLYPH_BOX, looksLikeValue, CLEARED, noPaintEither, belowZero, sameAsRead, inWordsOf, UNBLENDED, FAMILY_KEYWORD, familyNamed } from './rules.mjs';
 export { inWordsOf };
@@ -5164,11 +5164,10 @@ export function drawnValues(tokenFile, names, mode, p, set) {
    (2026-12-02). An instance whose main the library does not hold keeps every word as a possible swap, drawn by name. */
 export function needs(p, isVar = varNamer(), mains = null, set = null) {
   const els = p.variants.flatMap((v) => Object.values(v.anatomy));
-  const low = (x) => String(x).toLowerCase();
   const swapsOf = (e) => {
     const m = mains && e.kind === 'instance' && e.component ? mains(e.component, e.key || null) : null;
-    const typed = m && Object.entries(m.props || {}).filter(([, q]) => q && q.type === 'instance').map(([pk, q]) => low(q.figma || pk));
-    return Object.entries(e.with || {}).filter(([k, v]) => typeof v === 'string' && (!typed || typed.some((f) => isProp(low(k), f)))).map(([, v]) => v);
+    const typed = m && Object.entries(m.props || {}).filter(([, q]) => q && q.type === 'instance').map(([pk, q]) => q.figma || pk), names = figmaNames(m && m.props);
+    return Object.entries(e.with || {}).filter(([k, v]) => typeof v === 'string' && (!typed || typed.includes(propNamed(names, k, true)))).map(([, v]) => v);
   };
   const vars = new Set();
   for (const e of els) for (const t of [...[e.background, e.color, e.border && e.border.color, ...(Array.isArray(e.hiddenFills) ? e.hiddenFills.map((h) => h.paint) : []), ...(e.styledTextSegments || e.colorRanges || []).map((r) => r.color)].flat().flatMap((p) => (p && p.stops ? p.stops.map((st) => st.color) : [p && p.color ? p.color : p])), ...[].concat((e.border && e.border.width) || []), ...[].concat(e.radius ?? []), e.opacity, e.visible, e.layout && e.layout.gap, e.layout && e.layout.crossGap, e.layout && e.layout.grid && e.layout.grid.rowGap, e.layout && e.layout.grid && e.layout.grid.columnGap, ...Object.values((e.layout && e.layout.padding) || {}), ...Object.values(e.padding || {}), ...Object.values(e.bound || {}), ...((e.shadow && e.shadow.layers) || []).flatMap((l) => [l.color, l.secondaryColor, l.x, l.y, l.blur, l.spread]), e.width, e.height, e.minWidth, e.maxWidth, e.minHeight, e.maxHeight, ...[e, ...(e.styledTextSegments || [])].flatMap((x) => typeRead(x).bound.map(([, n]) => n))].flat()) if (isVar(t)) vars.add(t);

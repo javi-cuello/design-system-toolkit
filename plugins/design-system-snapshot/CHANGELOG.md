@@ -7,7 +7,7 @@ All notable changes. Format: Keep a Changelog; versioning: SemVer.
 ### Changed
 - The audit's facts name each variable the components bind the same way (`used`), so a namesake in another collection is not taken for it.
 ### Fixed
-- Two of a set's own properties that share a name are each recorded, under Figma's own key; the last alone was kept. Retake needed for it to show.
+- Two of a set's own properties that share a name are each recorded, and a layer linked to one names it, by the key it is stored under; the last alone was kept. Retake needed for it to show.
 - The audit's facts say how many variables Figma never gave for an icon, as they do for a component; one only an icon binds was called unused.
 - A variable only a gradient's stop binds counts as bound, in a component too. Retake needed for it to show.
 

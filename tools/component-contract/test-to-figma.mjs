@@ -2589,7 +2589,7 @@ delete globalThis.figma;
     && walk.children[0].children[0].instanceOfKey === 'theirs' && walk.children[1].children[0].instanceOfKey === 'kl', JSON.stringify(walk)); }
 { // only a swap's value is a component to look up: a placed slot item's words and variant values are not, where its
   // main is the library's; an instance whose main the library does not hold keeps every word, drawn by name
-  const item = { component: '_Menu item', figma: { key: 'km' }, props: { label: { type: 'text', figma: 'Label' }, state: { type: 'variant', figma: 'State' }, checked: { type: 'boolean', figma: 'Checked' }, icon: { type: 'instance', figma: 'Icon' } }, anatomy: {}, variants: [] };
+  const item = { component: '_Menu item', figma: { key: 'km' }, props: { label: { type: 'text', figma: 'Label' }, state: { type: 'variant', figma: 'State' }, checked: { type: 'boolean', figma: 'Checked' }, icon: { type: 'instance', figma: 'Icon#12:3' } }, anatomy: {}, variants: [] };
   const mains = (await import('./derive.cjs')).default.byComponentName([item]);
   const p = { variants: [{ anatomy: { root: { kind: 'container' }, slot: { kind: 'slot', parent: 'root' }, item: { kind: 'instance', parent: 'slot', component: '_Menu item', key: 'km', with: { Label: 'Caption', State: 'Rest', Checked: 'False', Icon: 'user-round' } }, other: { kind: 'instance', parent: 'root', component: 'Elsewhere', with: { Size: '16' } } } }] };
   ok('a slot item\'s text and variant values are not looked up as swaps; its swap\'s value is, and an unheld main\'s every word',
