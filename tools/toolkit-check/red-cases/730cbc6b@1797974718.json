@@ -1,0 +1,7 @@
+{
+ "report": "730cbc6b",
+ "at": 1797974718,
+ "test": "tools/component-contract/test-from-code.mjs",
+ "case": "the self leg reads an open stroked vector drawn as an SVG back",
+ "red": "2026-12-24"
+}

@@ -1,0 +1,7 @@
+{
+ "report": "140bce0c",
+ "at": 1797974718,
+ "test": "tools/component-contract/test-from-code.mjs",
+ "case": "as read there, never the opener",
+ "red": "2026-12-24"
+}
