@@ -40,7 +40,7 @@ import { chainsOf } from './part-chains.mjs';
 import { TOLERANCE } from './geometry.mjs';
 import { near } from '../parity/schema.mjs';
 import { ASKED, CURVES, heldBy, pageOnlyLines } from '../parity/page-only.mjs';
-import { CLEARED, familyNamed } from './rules.mjs';
+import { CLEARED, familyNamed, rawColour } from './rules.mjs';
 import { partHome } from '../tokens/from-snapshot.mjs';
 import { WEIGHTS, parseColour, splitTop } from '../parity/values.mjs';
 import { srgbToOklab, oklabToLinearSrgb, linearToSrgb } from '../shared/colour.js';
@@ -53,7 +53,7 @@ const { limited } = req('../shared/figma-rest.cjs');
 
 const weightOf = (w) => (typeof w === 'number' ? w : /^\d+$/.test(String(w)) ? +w : WEIGHTS[String(w || '').toLowerCase().replace(/[\s_-]|italic/g, '')] ?? null);
 const SIDES = ['top', 'end', 'bottom', 'start'];
-const COLOUR = /^(#|rgba?\(|hsla?\(|oklch\(|oklab\(|lab\(|lch\(|color\(|transparent$)/i;
+const isColour = (v) => rawColour(v) || /^transparent$/i.test(v);
 
 /* Each prop a layer is chosen by (a variant's or a conditional part's), across its values, less the invalid. */
 export function combosOf(c) {
@@ -366,9 +366,9 @@ export function expected(c, combo, { value, tokens }) {
   for (const [id, e] of Object.entries(drawn)) {
     const modes = modesAt(id);
     const num = (v) => (typeof v === 'number' ? v : typeof v === 'string' ? (typeof value(v, modes) === 'number' ? value(v, modes) : undefined) : undefined);
-    const col = (v) => (typeof v !== 'string' ? undefined : COLOUR.test(v) ? v : typeof value(v, modes) === 'string' ? value(v, modes) : undefined);
+    const col = (v) => (typeof v !== 'string' ? undefined : isColour(v) ? v : typeof value(v, modes) === 'string' ? value(v, modes) : undefined);
     const x = { kind: e.kind, parent: e.parent || null, tokens: {}, modes };
-    const tok = (f, v) => { if (typeof v === 'string' && !COLOUR.test(v)) x.tokens[f] = v; };
+    const tok = (f, v) => { if (typeof v === 'string' && !isColour(v)) x.tokens[f] = v; };
     const facts = factsOf(e, { num, col }, skip);
     if (Object.keys(facts).length) x.facts = facts;
     if (e.layout && e.kind !== 'text') {
@@ -443,8 +443,8 @@ export function expected(c, combo, { value, tokens }) {
       const v = paints && paints.length === 1 && paints[0].type === 'SOLID' ? col(paints[0].color) : undefined;
       if (!st) skip('paint style: no record');
       else if (v === undefined) skip('paint style not one solid colour');
-      else if (e.kind === 'text') { if (x.color === undefined) { x.color = v; if (!COLOUR.test(paints[0].color)) x.tokens.color = paints[0].color; } }
-      else if (x.background === undefined) { x.background = v; if (!COLOUR.test(paints[0].color)) x.tokens.background = paints[0].color; }
+      else if (e.kind === 'text') { if (x.color === undefined) { x.color = v; if (!isColour(paints[0].color)) x.tokens.color = paints[0].color; } }
+      else if (x.background === undefined) { x.background = v; if (!isColour(paints[0].color)) x.tokens.background = paints[0].color; }
     }
     if (typeof e.opacity === 'number') x.opacity = e.opacity;
     if (e.shadow !== undefined) skip('shadow');

@@ -40,7 +40,7 @@ import { fileURLToPath } from 'node:url';
 import { collect, pairElements, elementOfKey, selectorFor, rootPattern } from './pair.mjs';
 import { displayName } from '../shared/names.js';
 import { writeReport } from '../shared/output.mjs';
-import { shadowOrder, styleNamed, parseColour, figmaWeight, insetStroke, insetStrokeVars, splitTop, sideWinner, shorthandOf } from './values.mjs';
+import { shadowOrder, styleNamed, parseColour, figmaWeight, insetStroke, insetStrokeVars, splitTop, sideWinner, shorthandOf, COLOUR } from './values.mjs';
 import { probeSource } from './probe.mjs';
 import { cssWide } from '../shared/web-names.mjs';
 import { lockfiles } from './session.mjs';
@@ -835,7 +835,7 @@ export function cssShadows(css) {
   for (const ch of String(css)) { if (ch === '(') depth++; if (ch === ')') depth--; if (ch === ',' && depth === 0) { parts.push(cur); cur = ''; } else cur += ch; }
   if (cur.trim()) parts.push(cur);
   return parts.map((p) => {
-    const color = (p.match(/(?:rgba?|hsla?|hwb|oklch|oklab|lch|lab|color)\([^)]*\)|#[0-9a-f]{3,8}/i) || [''])[0];
+    const color = (p.match(COLOUR) || [''])[0];
     const nums = p.replace(color, '').match(new RegExp(`${NUMBER}(?=px)|\\b0\\b`, 'g')) || [];
     return { inset: /\binset\b/.test(p), x: +nums[0] || 0, y: +nums[1] || 0, blur: +nums[2] || 0, spread: +nums[3] || 0, color };
   });

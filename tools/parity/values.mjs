@@ -50,7 +50,7 @@ export function parseColour(value) {
     const hue = (((a.n * turn[a.unit]) % 360) + 360) % 360, x = b.n / 100, y = c.n / 100;
     const hsl = (sat, light) => [0, 8, 4].map((k) => (k + hue / 30) % 12).map((k) => light - sat * Math.min(light, 1 - light) * Math.max(-1, Math.min(k - 3, 9 - k, 1)));
     const rgb = space === 'hsl' ? hsl(Math.max(0, x), y) : x + y >= 1 ? [0, 0, 0].fill(x / (x + y)) : hsl(1, 0.5).map((v) => v * (1 - x - y) + x);
-    return rgb.map(clamp).concat(alpha(parts[4]));
+    return rgb.every(Number.isFinite) ? rgb.map(clamp).concat(alpha(parts[4])) : null; // (`1e400` is a number to CSS and none here)
   }
   // srgb channels are 0–1 there, and this comparison works in 0–255: what Chrome reports once a transition settles
   if ((m = /^color\(\s*srgb\s+([-\d.e]+)\s+([-\d.e]+)\s+([-\d.e]+)(?:\s*\/\s*([\d.]+%?))?\s*\)$/i.exec(s))) {
@@ -73,7 +73,7 @@ export function parseColour(value) {
  *  reading of a contract from code each parsed it, twice in one file. Runs in a page too: it travels as its source. */
 export function insetStroke(layer) {
   if (!/\binset\b/.test(layer)) return null;
-  const colour = (layer.match(/(?:rgba?|hsla?|hwb|oklch|oklab|lch|lab|color)\([^)]*\)|#[0-9a-f]{3,8}/i) || [''])[0];
+  const colour = (layer.match(COLOUR) || [''])[0];
   const len = layer.replace(colour, '').match(/-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?px/g) || [];
   return len.length >= 4 && len.slice(0, 3).every((v) => parseFloat(v) === 0) ? { width: parseFloat(len[3]), colour } : null;
 }
@@ -114,7 +114,7 @@ export function sideStrokes(layers) {
   const sides = { top: 0, end: 0, bottom: 0, start: 0 }, used = [];
   let colour = null, align = null;
   const read = (layer) => {
-    const c = (layer.match(/(?:rgba?|hsla?|hwb|oklch|oklab|lch|lab|color)\([^)]*\)|#[0-9a-f]{3,8}/i) || [''])[0];
+    const c = (layer.match(COLOUR) || [''])[0];
     const len = (layer.replace(c, '').match(/-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?px|(?<![\w.-])0(?![\w.])/g) || []).map((v) => parseFloat(v));
     const ring = len.length === 4 && len[2] === 0 && len[3] === 0 && (len[0] !== 0) !== (len[1] !== 0);
     return { c, len, ring, clear: /transparent|rgba\((?:[^,)]*,){3}\s*0\)|\/\s*0\s*\)/i.test(c || layer) };

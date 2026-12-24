@@ -94,6 +94,6 @@ ok('an inset stroke of a width in exponent form is that width, never -5', JSON.s
   ok('a gradient stop in hwb is its colour, and its place its own', JSON.stringify((parseGradient('linear-gradient(180deg, hwb(0 0% 0%) 10%, rgb(0 0 0) 100%)') || {}).stops || null).includes('255,0,0'));
   all('a channel or an alpha past its range is the end of the range', [['rgb(300 0 0)', [255, 0, 0, 1]], ['rgb(120% -5% 0%)', [255, 0, 0, 1]], ['rgb(0 0 0 / 150%)', [0, 0, 0, 1]], ['hsl(0 -20% 50%)', [128, 128, 128, 1]]]);
   all('a colour CSS cannot read, or one in a form not read here, is null, never a wrong colour', ['rgb(100%, 0, 0)', 'rgb(none, 0, 0)', 'rgb(10deg 0 0)', 'hsl(210, 0.5, 0.5)', 'hsl(50% 50% 50%)', 'hsl(0 10deg 50%)', 'hwb(0, 0%, 0%)', 'hsl(0 0% 0% / 1turn)',
-    'hsl(var(--brand))', 'hsl(calc(1 * 2) 0% 0%)', 'rgb(from red r g b)', 'lab(50% 40 59)', 'lch(52% 72 50)', 'color(display-p3 1 0 0)', 'red'].map((s) => [s, null]));
+    'hsl(var(--brand))', 'hsl(calc(1 * 2) 0% 0%)', 'rgb(from red r g b)', 'lab(50% 40 59)', 'lch(52% 72 50)', 'color(display-p3 1 0 0)', 'red', 'hsl(1e400 100% 50%)'].map((s) => [s, null]));
 }
 console.log(`\n${n} passed`);

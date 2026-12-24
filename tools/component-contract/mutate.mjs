@@ -31,6 +31,7 @@ import { roundTrip, inWordsOf, figmaSide, heldToLibrary } from './to-figma.mjs';
 import { leftToCode } from './eval.mjs';
 import { expand, groupOf } from './layers.mjs';
 import { contracts } from './official.mjs';
+import { rawColour } from './rules.mjs';
 import { knownOf, mainsIn, glyphsIn, releaseOf, seg, oldestRelease } from './geometry.mjs';
 
 const req = createRequire(import.meta.url);
@@ -50,7 +51,6 @@ export function rng(seed) {
 const hash = (s) => { let h = 2166136261; for (const ch of String(s)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0; };
 const pick = (r, xs) => (xs.length ? xs[Math.floor(r() * xs.length)] : undefined);
 const copy = (x) => JSON.parse(JSON.stringify(x));
-const isColour = (v) => typeof v === 'string' && /^(#[0-9a-f]{3,8}$|rgba?\(|hsla?\(|oklch\()/i.test(v.trim());
 
 /* What a mutation may swap to: every variable (its collection, and whether a colour or a number), paint and text style,
    and the library's components by name. tokens: the snapshot's tokens.json; library: its contracts. */
@@ -58,7 +58,7 @@ export function catalogueOf(tokens = {}, library = []) {
   const vars = new Map();
   for (const [collection, c] of Object.entries(tokens.collections || {})) for (const mode of Object.values(c.values || {})) for (const [name, value] of Object.entries(mode || {})) {
     if (vars.has(name)) continue;
-    const type = typeof value === 'number' || (typeof value === 'string' && /^-?\d+(\.\d+)?$/.test(value)) ? 'number' : isColour(value) ? 'colour' : 'other';
+    const type = typeof value === 'number' || (typeof value === 'string' && /^-?\d+(\.\d+)?$/.test(value)) ? 'number' : rawColour(value) ? 'colour' : 'other';
     vars.set(name, { collection, type, value: type === 'number' ? +value : value });
   }
   const paints = (tokens.paintStyles || []).map((p) => p.name);

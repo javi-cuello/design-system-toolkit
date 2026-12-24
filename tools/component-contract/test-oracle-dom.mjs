@@ -253,6 +253,8 @@ ok('a length\'s functions are worked out, and a unit not given is no number', le
     variants: [{ when: { tone: 'b' }, set: { 'root.background': '#ff0000' } }] };
   const v = resolver(TOKENS);
   const { parts } = expected(c, {}, { value: v, tokens: TOKENS });
+  { const paint = 'hwb(0 0% 0%)', x = expected({ ...c, variants: [], anatomy: { ...c.anatomy, root: { ...c.anatomy.root, background: paint } } }, {}, { value: v, tokens: TOKENS });
+    ok('a paint written in hwb is the colour itself, never a token name nothing resolves', x.parts.root.background === paint && !x.parts.root.tokens.background, `${x.parts.root.background}; ${JSON.stringify(x.parts.root.tokens)}`); }
   // covers oracle: item-spacing fill-solid var-color var-float
   ok('expected: gap and fill resolved from their tokens, no stroke where none is drawn', parts.root.gap === 8 && parts.root.background === '#ffffff' && parts.root.stroke.every((x) => x === 0));
   const box = (o = {}) => ({ box: { x: 0, y: 0, w: 40, h: 20 }, inParent: { x: 0, y: 0 }, shown: true, display: 'flex', direction: 'row', gap: { row: 0, column: 8 }, padding: { top: 4, end: 4, bottom: 4, start: 4 }, radius: [6, 6, 6, 6], background: [1, 1, 1, 1], border: [0, 0, 0, 0], borderColour: [null, null, null, null], shadows: [], outline: null, color: [0, 0, 0, 1], fontSize: 14, lineHeight: 20, fontWeight: 600, fontFamily: 'Inter', letterSpacing: 1.4, opacity: 1, ...o });
