@@ -59,7 +59,7 @@ import { plainFocus } from './fold-states.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), OWN = path.join(HERE, '..', '..');
 const req = createRequire(import.meta.url);
-const { valueAt, everyValue } = req('../snapshot/tokens.cjs');
+const { valueAt, everyValue, withAxes } = req('../snapshot/tokens.cjs');
 const NONE = 'not measurable here: ';
 const SAMPLE = 'tools/contract-editor/sample', CONTEXT = 'design-system-context.md';
 const AUDITS = ['figma-components-audit', 'figma-foundations-audit', 'component-validator'];
@@ -113,21 +113,24 @@ export function themesOf(tokens) {
   const cols = Object.entries(tokens.collections || {}), of = cols.filter(([, c]) => (c.modes || []).length > 1 && c.modes.some((m) => Object.values(c.values[m] || {}).some(isColour)));
   return of.length ? of.flatMap(([col, c]) => c.modes.map((mode) => ({ name: of.length > 1 ? `${col}: ${mode}` : mode, modes: { [col]: mode } }))) : [{ name: 'the one theme', modes: {} }];
 }
-/* A token as a theme's sheet writes it: each collection in the mode the theme gives it, else its first. */
-const readIn = (tokens, modes, col, name) => { const at = Object.fromEntries(Object.entries(tokens.collections || {}).map(([n, c]) => [n, modes[n] || c.modes[0]])); return valueAt(tokens, col, at[col], name, at); };
-/* The custom properties a theme moves, null for the one theme: those its own collection sets, and any other's that points
+/* The mode each collection is in in a theme: the one the theme gives it or its axis (tokens.cjs withAxes), else its first. */
+const modesIn = (tokens, modes) => { const on = withAxes(tokens, modes); return Object.fromEntries(Object.entries(tokens.collections || {}).map(([n, c]) => [n, on[n] || c.modes[0]])); };
+/* A token as a theme's sheet writes it (`at`: modesIn). */
+const readIn = (tokens, at, col, name) => valueAt(tokens, col, at[col], name, at);
+/* The custom properties a theme moves, null for the one theme: those its own axis's collections set, and any other's that points
    into it at values that differ by its modes. A state naming none of them is drawn the same there as in the first. */
 export const setBy = (tokens, theme, cssName) => {
-  const at = Object.entries(theme.modes), cols = Object.entries(tokens.collections || {});
+  const at = Object.entries(withAxes(tokens, theme.modes)), cols = Object.entries(tokens.collections || {});
   if (!at.length) return null;
-  const moved = ([of, c]) => at.flatMap(([col]) => (of === col || !c.aliasTo ? [] : Object.keys((c.alias || {})[c.modes[0]] || {}).filter((name) => new Set(tokens.collections[col].modes.map((m) => JSON.stringify(readIn(tokens, { [col]: m }, of, name)))).size > 1)));
+  const each = new Map(at.map(([col]) => [col, tokens.collections[col].modes.map((m) => modesIn(tokens, { [col]: m }))]));
+  const moved = ([of, c]) => at.flatMap(([col]) => (of === col || !c.aliasTo ? [] : Object.keys((c.alias || {})[c.modes[0]] || {}).filter((name) => new Set(each.get(col).map((on) => JSON.stringify(readIn(tokens, on, of, name)))).size > 1)));
   return new Set([...at.flatMap(([col, mode]) => Object.keys(tokens.collections[col].values[mode] || {})), ...cols.flatMap(moved)].map((name) => cssName('', name)));
 };
 /* `bare`: the tokens that are plain numbers, read off where the library binds them (bareOf), never off a name. */
 export function tokensCssOf(tokens, modes, cssName, bare = new Set()) {
-  const out = [];
-  for (const [col, c] of Object.entries(tokens.collections || {})) for (const name of Object.keys(c.values[modes[col] || c.modes[0]] || {})) {
-    const v = readIn(tokens, modes, col, name).value;
+  const out = [], at = modesIn(tokens, modes);
+  for (const [col, c] of Object.entries(tokens.collections || {})) for (const name of Object.keys(c.values[at[col]] || {})) {
+    const v = readIn(tokens, at, col, name).value;
     if (typeof v !== 'number' && typeof v !== 'string') continue; // a token of a shape this does not write, or whose value the snapshot does not settle: left undefined, and a component that names it is not read
     out.push(`${cssName('', name)}: ${typeof v === 'number' ? (bare.has(name) ? v : `${v}px`) : v};`);
   }

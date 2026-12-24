@@ -1782,6 +1782,38 @@ test('tokens: an alias into a collection not held, from one with modes of its ow
   assert.equal(read({ Part: 'Dark', Brand: 'Dark' }).value, undefined, 'one the layer names no mode for takes its own default, which is not known to be that one');
 });
 
+/* Collections by name, each `[default mode, { mode: { name: value, or '>Collection.name', an alias } }]`, as plugin 0.155.0 stores them. */
+const pointing = (cols) => ({ collections: Object.fromEntries(Object.entries(cols).map(([c, [defaultMode, held]]) => {
+  const values = {}, alias = {}, aliasTo = {};
+  for (const [m, vals] of Object.entries(held)) for (const [n, v] of Object.entries(vals)) {
+    const led = /^>([^.]+)\.(.+)$/.exec(v);
+    (values[m] ||= {})[n] = led ? 'stored' : v;
+    if (led) { (alias[m] ||= {})[n] = led[2]; (aliasTo[m] ||= {})[n] = { id: 'v', collection: led[1], collectionId: `C:${led[1]}`, modeId: '1:0', modes: cols[led[1]] ? Object.keys(cols[led[1]][1]).length : 2, further: [] }; }
+  }
+  return [c, { id: `C:${c}`, modes: Object.keys(held), defaultMode, values, alias, aliasTo }];
+})) });
+
+test('tokens: a collection asked in a mode is read through the others of its axis in that mode, and through one of another axis in its default', async () => {
+  const { valueAt, everyValue, valuesByMode, unreadNote } = (await import('node:module')).createRequire(import.meta.url)('./tokens.cjs');
+  const two = (l, d) => ['Light', { Light: l, Dark: d }];
+  const t = pointing({ Primitives: two({ grey: '#111' }, { grey: '#eee' }), Semantic: two({ ink: '>Primitives.grey' }, { ink: '>Primitives.grey' }) });
+  assert.deepEqual([valueAt(t, 'Semantic', 'Light', 'ink'), valueAt(t, 'Semantic', 'Dark', 'ink')], [{ value: '#111' }, { value: '#eee' }]);
+  assert.deepEqual(valueAt(t, 'Semantic', 'Dark', 'ink', { Primitives: 'Light' }), { value: '#111' }, 'the mode the caller hands governs');
+  assert.deepEqual(everyValue(t, 'Semantic', 'ink', 'Dark'), { values: ['#eee'], unread: null }, 'no page shows Semantic in Dark over Primitives in Light');
+  assert.deepEqual(valuesByMode(t, 'Semantic', 'ink'), { values: { Light: '#111', Dark: '#eee' }, unread: {} });
+  // (one mode set by its slugs, whatever case, spacing or order Figma's names have)
+  const spelt = pointing({ P: ['light mode', { 'light mode': { grey: '#111' }, 'dark mode': { grey: '#eee' } }], S: ['Light-Mode', { 'Dark-Mode': { ink: '>P.grey' }, 'Light-Mode': { ink: '>P.grey' } }] });
+  assert.deepEqual([valueAt(spelt, 'S', 'Dark-Mode', 'ink'), valuesByMode(spelt, 'S', 'ink').values['Dark-Mode']], [{ value: '#eee' }, '#eee']);
+  // (through a collection of one mode between them, and a mode handed for one of another axis moving that whole axis)
+  const far = pointing({ P: two({ grey: '#111' }, { grey: '#eee' }), Mid: ['Value', { Value: { mid: '>P.grey' } }], S: two({ ink: '>Mid.mid' }, { ink: '>Mid.mid' }), Size: ['Big', { Big: { edge: '>S.ink' }, Small: { edge: '>S.ink' } }] });
+  assert.deepEqual([valueAt(far, 'S', 'Dark', 'ink'), valueAt(far, 'Size', 'Small', 'edge'), valueAt(far, 'Size', 'Small', 'edge', { S: 'Dark' })], [{ value: '#eee' }, { value: '#111' }, { value: '#eee' }]);
+  assert.deepEqual(everyValue(far, 'Size', 'edge', 'Small').values, ['#111', '#eee'], 'an axis nobody set is read in each of its modes');
+  // (what a walk counts as unread is what it asks for)
+  const gone = pointing({ S: two({ ink: '>Gone.grey', wide: '>Gone.wide', plain: '#111' }, { ink: '>Gone.grey', wide: '>Gone.wide', plain: '#111' }) });
+  assert.match(unreadNote(gone), /^4 of 6 token values /);
+  assert.match(unreadNote(gone, { counts: (c, mode, name) => mode === 'Light' && name !== 'wide', what: 'colour' }), /^1 of 2 colour values /);
+});
+
 test('tokens: every value of a pointed token, or why one is not known, by each reader that walks them', async () => {
   const { leads, store } = await aliasing();
   const { everyValue, valuesByMode, valueAt, unreadNote } = (await import('node:module')).createRequire(import.meta.url)('./tokens.cjs');

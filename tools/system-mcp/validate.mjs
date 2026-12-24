@@ -129,6 +129,11 @@ function rawColour(text) {
   return { c, clear: c ? c[3] === 0 : alpha !== undefined && (/^none$/i.test(alpha) || parseFloat(alpha) === 0) };
 }
 
+// the values a raw colour is held to: each collection's in its first mode
+const heldMode = (c) => (c.modes || [])[0];
+/** How many of the colours a raw colour is held to could not be read, and why, or null (a variable's type as Figma states it, else by its stored value). */
+export const coloursUnread = (tokens) => unreadNote(tokens, { what: 'colour', counts: (name, mode, n, stored) => { const c = tokens.collections[name]; return mode === heldMode(c) && ((c.types || {})[n] ? c.types[n] === 'COLOR' : !!colour(stored)); } });
+
 export function validate(code, tokens, contract = null, components = [], { from = [] } = {}) {
   // the library component a name in code is: capital first, as a component is written, and a constant (BUTTON) is none,
   // save where the library's own name is all capitals (QR). Of several, the one spelled so, else all of them are said
@@ -141,7 +146,7 @@ export function validate(code, tokens, contract = null, components = [], { from 
   const out = [];
   const values = [];
   for (const [name, c] of Object.entries(tokens.collections || {})) {
-    const mode = (c.modes || [])[0];
+    const mode = heldMode(c);
     for (const n of Object.keys((c.values || {})[mode] || {})) values.push([n, valueAt(tokens, name, mode, n).value]);
   }
   // (every mode's: a token may be held in a later one alone)
@@ -233,9 +238,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (!contract) console.error(`props not checked: ${held.why}`);
   }
   // (a raw colour that is a token's value not read is named with no token)
-  const lost = unreadNote(tokens);
+  const lost = coloursUnread(tokens);
   if (lost) console.error(`raw colours not held to every token: ${lost}`);
-  const unheld = `${component && !contract ? '; props not checked' : ''}${lost ? '; some token values not read' : ''}`;
+  const unheld = `${component && !contract ? '; props not checked' : ''}${lost ? '; some colours not read' : ''}`;
   let n = 0;
   const all = [];
   for (const file of files) {

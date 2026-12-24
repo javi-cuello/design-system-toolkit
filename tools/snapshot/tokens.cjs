@@ -9,11 +9,13 @@
  * two). A name several hold with none recorded is read only where they all give one value: Figma binds a variable of one
  * collection (Variable.variableCollectionId), and which is not known (toolkit-standard §D 15).
  *
- * The mode: the collection's own where it has the one asked (matched without case: a run says `dark`, the file says
- * `Dark`), else its default mode in Figma (`defaultMode`; its first where a snapshot predates it), as a primitives
+ * The mode: the collection's own where it has the one asked (matched without case, else by the slug code writes it under,
+ * tokens/modes.cjs: a run says `dark`, the file says `Dark`), else its default mode in Figma (`defaultMode`; its first where a snapshot predates it), as a primitives
  * collection with no Light or Dark is the same in both. A mode no collection has is no mode of this file: a token whose
  * modes differ is then unread. `mode` may be an object: a mode per collection by its name (a layer's recorded `modes`,
- * `5. Responsive type: Mobile`), its `default` for every other.
+ * `5. Responsive type: Mobile`), its `default` for every other. A walk of one collection's modes (`valueAt`, `everyValue`)
+ * moves with it every collection of its axis, those sharing its set of modes (axesOf there: a theme's primitives and
+ * semantics), as the sheet writes them under one attribute.
  *
  * An alias into another collection (`aliasTo`, plugin 0.151.0 on): the value stored beside it holds for the one mode it
  * was read at, and Figma takes that collection's mode from the layer (Variable.resolveForConsumer). So it is read there,
@@ -24,6 +26,31 @@
  * unread, as is a circle of aliases. A collection stored before `aliasTo` gives the stored value.
  */
 const holds = (entry, name) => Object.values(entry.values || {}).some((vals) => vals && Object.hasOwn(vals, name));
+/* A collection's own mode by the name asked, whatever its case, else by its slug (required here, as below). */
+const modeOf = (entry, asked) => {
+  const modes = entry.modes || Object.keys(entry.values || {}), want = String(asked || '').toLowerCase();
+  if (!want) return undefined;
+  const own = modes.find((m) => m.toLowerCase() === want);
+  if (own !== undefined) return own;
+  const { slug } = require('../tokens/modes.cjs'), as = slug(want);
+  return as ? modes.find((m) => slug(m) === as) : undefined;
+};
+/** The mode Figma draws a collection in where nobody set one: its default, its first where a snapshot predates it. */
+const baseMode = (entry) => { const modes = entry.modes || Object.keys(entry.values || {}); return modes.includes(entry.defaultMode) ? entry.defaultMode : modes[0]; };
+/* The axes of a snapshot's collections, kept for the same names and modes asked again: a walk asks once per value. */
+let axesHeld = {};
+const axesIn = ({ collections }) => {
+  const of = JSON.stringify(Object.entries(collections).map(([n, c]) => [n, c.modes, c.remote]));
+  if (axesHeld.of !== of) axesHeld = { of, axes: require('../tokens/modes.cjs').axesOfTokens({ collections }) };
+  return axesHeld.axes;
+};
+/** A mode per collection ({ collection: mode }) and, with each, the rest of its axis in that mode, by each one's own name
+ *  for it: what `modes` says of a collection governs, and of two axis mates it sets apart the later moves the rest. */
+function withAxes(snapshot, modes) {
+  const axes = axesIn(snapshot), out = {};
+  for (const [c, m] of Object.entries(modes)) for (const n of (axes.find((a) => a.names.includes(c)) || { names: [] }).names) { const own = modeOf(snapshot.collections[n], m); if (own !== undefined) out[n] = own; }
+  return { ...out, ...modes };
+}
 const same = (values) => values.every((v) => JSON.stringify(v) === JSON.stringify(values[0]));
 
 /* Whether the value `collection` stores for a name in `mode` is an alias's, read where it points: a collection stored before
@@ -40,6 +67,7 @@ function step(snapshot, collection, at, name) {
   const { home, why } = require('../tokens/from-snapshot.mjs').aliasHome(snapshot, collection, at, name), to = entry.alias[at][name];
   return home ? { home, to } : { away: (entry.aliasTo[at] || {})[name] || {}, to, why, value: vals[name] };
 }
+const isMode = (at) => (m) => String(m || '').toLowerCase() === at.toLowerCase();
 const RETAKE = ', nor says where it leads from there (plugin 0.155.0 does: take the snapshot again)';
 
 /** `{ value }`, or `{ unread: why }`: a name no collection holds, or one the snapshot does not settle (`among`,
@@ -54,17 +82,16 @@ function follow(snapshot, name, mode, from, via) {
   const holders = all.filter(([c, entry]) => (!named || named.includes(c)) && holds(entry, name));
   if (!holders.length) return { unread: named ? `${name}, which ${named.join(' and ')} does not hold` : `${name}, which no collection holds` };
   const byCollection = mode && typeof mode === 'object' ? mode : null;
-  const modeOf = (entry, want) => (entry.modes || Object.keys(entry.values || {})).find((m) => m.toLowerCase() === want);
   const askedOf = (c) => String((byCollection ? (Object.hasOwn(byCollection, c) ? byCollection[c] : byCollection.default) : mode) || '');
   let none = null;
   const read = [], among = holders.map(([c]) => c);
   for (const [collection, entry] of holders) {
-    const asked = askedOf(collection), want = asked.toLowerCase(), values = entry.values || {}, modes = entry.modes || Object.keys(values);
-    const own = modeOf(entry, want);
-    if (want && own === undefined && !all.some(([, e]) => modeOf(e, want) !== undefined) && !same(modes.map((m) => (values[m] || {})[name]))) {
+    const asked = askedOf(collection), values = entry.values || {}, modes = entry.modes || Object.keys(values);
+    const own = modeOf(entry, asked);
+    if (asked && own === undefined && !all.some(([, e]) => modeOf(e, asked) !== undefined) && !same(modes.map((m) => (values[m] || {})[name]))) {
       return { unread: `${name}, whose value differs by mode, and no collection has a mode named ${asked}`, among };
     }
-    const at = own ?? (modes.includes(entry.defaultMode) ? entry.defaultMode : modes[0]), one = step(snapshot, collection, at, name);
+    const at = own ?? baseMode(entry), one = step(snapshot, collection, at, name);
     if (one.unread) { none ||= one.unread; continue; }
     if (!one.to) { read.push(one.value); continue; }
     const here = JSON.stringify([collection, name]);
@@ -75,8 +102,7 @@ function follow(snapshot, name, mode, from, via) {
       read.push(there.value);
       continue;
     }
-    const led = one.away, isAt = (m) => String(m || '').toLowerCase() === at.toLowerCase();
-    const first = led.modes === 1 || (led.collection && isAt(askedOf(led.collection)));
+    const led = one.away, isAt = isMode(at), first = led.modes === 1 || (led.collection && isAt(askedOf(led.collection)));
     if (!first || !(led.further ? led.further.every((c) => isAt(askedOf(c))) : (byCollection ? [byCollection.default, ...Object.values(byCollection)] : [mode]).every(isAt))) {
       const retake = !led.further && (first || led.modes === undefined);
       return { unread: `${name}, which aliases ${one.to}, ${one.why}${first && !led.further ? RETAKE : ''}`, among, ...(retake && { retake }) };
@@ -88,34 +114,46 @@ function follow(snapshot, name, mode, from, via) {
 }
 const valueOf = (snapshot, name, mode, from) => readToken(snapshot, name, mode, from).value;
 
-/** For a caller that walks a collection's own values: what `name` is in one `mode` of it, every other collection in the
- *  mode `modes` gives it ({ collection: mode }), else its default. `{ value }` or `{ unread: why }`, as readToken. */
+/** For a caller that walks a collection's own values: what `name` is in one `mode` of it, every collection sharing its axis
+ *  in that mode too, any other in its default; `modes` ({ collection: mode }) governs over both, each with its own axis.
+ *  `{ value }` or `{ unread: why }`, as readToken. */
 function valueAt(snapshot, collection, mode, name, modes = {}) {
   const entry = ((snapshot && snapshot.collections) || {})[collection];
   if (!entry) return { unread: `${name}, which no collection ${collection} holds` };
-  return pointed(entry, mode, name) ? readToken(snapshot, name, { ...modes, [collection]: mode }, collection) : step(snapshot, collection, mode, name);
+  if (!pointed(entry, mode, name)) return step(snapshot, collection, mode, name);
+  const { [collection]: _, ...others } = modes;
+  return readToken(snapshot, name, withAxes(snapshot, { ...others, [collection]: mode }), collection);
 }
 
-/** Every value `name` of `collection` takes, in every mode of each collection it is read through (`mode`: in that one of
- *  its own): `{ values, unread }`, `unread` why some are not known, or null. Its own modes are those it holds the name in: a
- *  store joins libraries, and one holds a variable only in its own modes; a collection it is led to answers for every mode. */
-function everyValue(snapshot, collection, name, mode, via = []) {
-  const entry = ((snapshot && snapshot.collections) || {})[collection] || {}, values = [], here = JSON.stringify([collection, name, mode]);
-  let unread = via.includes(here) ? `${name}, which aliases itself` : null;
-  for (const at of unread ? [] : mode ? [mode] : entry.modes || Object.keys(entry.values || {})) {
-    const one = step(snapshot, collection, at, name);
-    if (one.unread) { if (mode || via.length) unread ||= one.unread; continue; }
+/** Each way `name` of `collection` is read, over every mode of each axis it is read through (`mode`: in that one of its
+ *  own), an axis once met in a mode kept in it, as a page shows it: `{ met, value, unread }`, `met` the collections crossed
+ *  and their modes in order, `unread` why it is not known (beside a `value`, the one stored, in some mode not known). Its
+ *  own modes are those it holds the name in: a store joins libraries, and one holds a variable only in its own modes; a
+ *  collection it is led to answers for every mode. */
+function readings(snapshot, collection, name, mode, met = [], via = []) {
+  const entry = ((snapshot && snapshot.collections) || {})[collection] || {}, here = JSON.stringify([collection, name, mode]), out = [];
+  if (via.includes(here)) return [{ met, unread: `${name}, which aliases itself` }];
+  for (const at of mode ? [mode] : entry.modes || Object.keys(entry.values || {})) {
+    const one = step(snapshot, collection, at, name), now = [...met, [collection, at]];
+    if (one.unread) { if (mode || via.length) out.push({ met: now, unread: one.unread }); continue; }
+    if (!one.to) { out.push({ met: now, value: one.value }); continue; }
+    const on = withAxes(snapshot, Object.fromEntries(now));
     if (one.home) {
-      const got = everyValue(snapshot, one.home, one.to, one.home === collection ? at : undefined, [...via, here]);
-      values.push(...got.values);
-      if (got.unread) unread ||= `${name}, which aliases ${got.unread}`;
+      for (const r of readings(snapshot, one.home, one.to, on[one.home], now, [...via, here])) out.push({ ...r, ...(r.unread && { unread: `${name}, which aliases ${r.unread}` }) });
       continue;
     }
-    // (not held: the one value stored is all of them only where nothing it is read through has a second mode)
-    values.push(one.value);
-    if (one.away && !(one.away.modes === 1 && one.away.further && !one.away.further.length)) unread ||= `${name}, which aliases ${one.to}, ${one.why}: its other modes are not known`;
+    // (not held: the value stored is the one only where each collection it is read through has one mode, or is kept in this one)
+    const { modes, collection: led, further } = one.away, crossed = [...(modes === 1 ? [] : [led]), ...(further || [])];
+    const known = further && crossed.every((c) => c && isMode(at)(on[c]));
+    out.push({ met: now, value: one.value, ...(!known && { unread: `${name}, which aliases ${one.to}, ${one.why}: its other modes are not known` }) });
   }
-  return { values: [...new Set(values)], unread };
+  return out;
+}
+
+/** Every value `name` of `collection` takes (readings): `{ values, unread }`, `unread` why some are not known, or null. */
+function everyValue(snapshot, collection, name, mode) {
+  const all = readings(snapshot, collection, name, mode);
+  return { values: [...new Set(all.filter((r) => 'value' in r).map((r) => r.value))], unread: (all.find((r) => r.unread) || {}).unread || null };
 }
 
 /** `name` of `collection` by mode, its own and any other collection's that moves the value, each read as a page in that mode
@@ -133,15 +171,17 @@ function valuesByMode(snapshot, collection, name) {
 }
 
 /** What a walk of every value of a snapshot could not read, as one line for a tool that goes on without them, or null: how
- *  many of how many, the first one's reason, and that a new snapshot is needed where the store is too old to say. */
-function unreadNote(snapshot) {
+ *  many of how many, the first one's reason, and that a new snapshot is needed where the store is too old to say. A tool that
+ *  asks for some alone names them, `counts(collection, mode, name, stored)`, and says `what` they are. */
+function unreadNote(snapshot, { counts = () => true, what = 'token' } = {}) {
   let of = 0, first = null, retake = false, n = 0;
   for (const [collection, c] of Object.entries((snapshot && snapshot.collections) || {})) for (const [mode, held] of Object.entries(c.values || {})) for (const name of Object.keys(held || {})) {
+    if (!counts(collection, mode, name, held[name])) continue;
     const r = valueAt(snapshot, collection, mode, name);
     of++;
     if (r.unread) { n++; first ||= r.unread; retake ||= !!r.retake; }
   }
-  return n ? `${n} of ${of} token values could not be read from this snapshot (${first})${retake ? ': the library needs a new snapshot, by plugin 0.155.0 or later' : ''}` : null;
+  return n ? `${n} of ${of} ${what} values could not be read from this snapshot (${first})${retake ? ': the library needs a new snapshot, by plugin 0.155.0 or later' : ''}` : null;
 }
 
 /* Every token name in a value, however deep, a layer's own `collections` aside. */
@@ -166,4 +206,4 @@ function homesOf(...contracts) {
   return (name) => (homes.get(name) ? [...homes.get(name)] : undefined);
 }
 
-module.exports = { valueOf, readToken, valueAt, everyValue, valuesByMode, unreadNote, homesOf };
+module.exports = { valueOf, readToken, valueAt, withAxes, baseMode, readings, everyValue, valuesByMode, unreadNote, homesOf };

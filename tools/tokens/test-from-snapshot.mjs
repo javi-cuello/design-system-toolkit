@@ -683,6 +683,23 @@ test('a boolean variable that moves by mode is said per mode, by the axis attrib
   assert.match(MODES.booleansLeftOut(led)['Part/x'], /^not-known: Part\/x, which aliases Theme\/x, whose collection \(Theme\) this snapshot holds no entry of/);
 });
 
+test('a boolean read through its own axis moves with it, and one only two other axes move together is said', () => {
+  const MODES = createRequire(import.meta.url)('./modes.cjs');
+  // each collection: { mode: { name: boolean, or [collection, name], an alias } }, its first mode the default
+  const store = (cols) => ({ collections: Object.fromEntries(Object.entries(cols).map(([c, held]) => {
+    const each = (f) => Object.fromEntries(Object.entries(held).map(([m, vals]) => [m, Object.fromEntries(Object.entries(vals).flatMap(([n, v]) => { const x = f(v); return x === undefined ? [] : [[n, x]]; }))]));
+    return [c, { id: `C:${c}`, modes: Object.keys(held), defaultMode: Object.keys(held)[0], values: each((v) => (Array.isArray(v) ? true : v)), alias: each((v) => (Array.isArray(v) ? v[1] : undefined)),
+      aliasTo: each((v) => (Array.isArray(v) ? { id: 'v', collection: v[0], collectionId: `C:${v[0]}`, modeId: '1:0', modes: Object.keys(cols[v[0]]).length, further: [] } : undefined)) }];
+  })) });
+  const own = store({ A: { S: { s: ['B', 'b'] }, L: { s: ['B', 'b'] } }, B: { S: { b: true }, L: { b: false } } });
+  assert.deepEqual(MODES.booleanModes(own).s, { key: 'a', base: 's', modes: { s: true, l: false } });
+  const both = store({ Part: { Value: { x: ['One', 'x1'] } }, One: { A: { x1: true }, B: { x1: ['Two', 'x2'] } }, Two: { C: { x2: true }, D: { x2: false } } });
+  assert.deepEqual(MODES.booleanModes(both).x, { key: 'part', base: 'value', modes: { value: true }, otherwise: ['One: B with Two: D'] });
+  // (one a single axis moves is said once, not again beside each mode of the next)
+  both.collections.Two.values.C.x2 = false;
+  assert.deepEqual(MODES.booleanModes(both).x.otherwise, ['One: B']);
+});
+
 test('an alias whose name two other collections hold at the same value is marked, the first taken; one collection holds it: not', () => {
   const col = (values, alias = {}) => ({ modes: ['V'], values: { V: values }, alias: { V: alias }, scopes: {} });
   const by = (second) => toDtcgSnapshot({ collections: { A: col({ ink: '#112233', a: '#000001' }), B: col({ ink: second, b: '#000002' }), Use: col({ text: '#112233' }, { text: 'ink' }) } }).unstated.assisted['alias-home'];

@@ -288,13 +288,13 @@ try {
     ok("an alias answers the collection it leads into, by its name, else its id; none where none is recorded",
       v["Color/Background/Brand/primary"].Light.collection === "Ramp" && v["Color/Background/Brand/primary"].Light.value === null && /whose collection \(Ramp\) this snapshot holds no entry of/.test(v["Color/Background/Brand/primary"].Light.unread) && v["Color/Text/Neutral/primary"].Dark.collection === "c2" && !("collection" in sem0));
     const held = (await ask("validate", { code: "a { color: #123456; }" })).data;
-    ok("validate says how many token values it could not read, and that the library needs a new snapshot", /^raw colours not held to every token: 2 of \d+ token values.*needs a new snapshot/.test(held.colours), JSON.stringify(held));
+    ok("validate says how many of the colours it holds a raw one to it could not read, and that the library needs a new snapshot", /^raw colours not held to every token: 1 of \d+ colour values.*needs a new snapshot/.test(held.colours), JSON.stringify(held));
     edit("tokens.json", (x) => { x.collections.Ramp = { id: "c1", modes: ["Light", "Dark"], defaultMode: "Dark", values: { Light: { "Blue/500": "#0000ff" }, Dark: { "Blue/500": "#0000aa" } }, alias: {}, aliasTo: {} }; x.collections.Semantic.alias.Light["Color/Background/Brand/primary"] = "Blue/500"; });
     const c3 = new Client({ name: "system-mcp-test-3", version: "0" });
     try {
       await c3.connect(new StdioClientTransport({ command: process.execPath, args: [fileURLToPath(new URL("./server.mjs", import.meta.url))], env: { ...process.env, DOCS_URL: site2.url }, stderr: "ignore" }));
       const led = JSON.parse((await c3.callTool({ name: "get_tokens", arguments: { collection: "Semantic" } })).content[0].text).variables["Color/Background/Brand/primary"].Light;
-      ok("an alias's value is the one where it leads, in that collection's default mode, never the one stored beside it", led.value === "#0000aa" && !("unread" in led), JSON.stringify(led));
+      ok("an alias's value is the one where it leads, in the mode asked where the two collections share an axis, never the one stored beside it", led.value === "#0000ff" && !("unread" in led), JSON.stringify(led));
     } finally { await c3.close(); }
   } finally { if (c2) await c2.close(); if (site2) site2.close(); rmSync(dir, { recursive: true, force: true }); }
 }

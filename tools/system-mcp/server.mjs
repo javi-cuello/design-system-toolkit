@@ -18,7 +18,7 @@ import ownsFile from "../snapshot/owns.cjs";
 import tokensFile from "../snapshot/tokens.cjs";
 
 const { namesOf } = ownsFile;
-const { valueAt, unreadNote } = tokensFile;
+const { valueAt } = tokensFile;
 
 const { DOCS_URL, DOCS_DIR } = process.env;
 if (!DOCS_URL === !DOCS_DIR) {
@@ -86,8 +86,8 @@ const tool = (name, config, fn) => server.registerTool(name, { ...config, annota
 });
 const has = (hay, q) => String(hay || "").toLowerCase().includes(q);
 // A collection stores values per mode: values[mode][name], alias[mode][name], and aliasTo[mode][name], the collection the
-// alias leads into (snapshot 0.151.0 on): a name alone may be held by several. The value is the one there, in that
-// collection's default mode (tokens.cjs), or null with why it is not known (`unread`). A mode the variable has no value in is null.
+// alias leads into (snapshot 0.151.0 on): a name alone may be held by several. The value is the one there, in the
+// same mode where the two share an axis, else that collection's default (tokens.cjs), or null with why it is not known (`unread`). A mode the variable has no value in is null.
 const variableOf = (tokens, key, name) => { const c = tokens.collections[key]; return Object.fromEntries((c.modes || []).map((m) => {
   const alias = c.alias && c.alias[m] && c.alias[m][name];
   const { value = null, unread } = valueAt(tokens, key, m, name);
@@ -144,10 +144,10 @@ tool("validate", {
   description: "Check generated code against this design system: every raw colour (and the token that holds it, if one does), every token name the library does not have, every raw HTML element the library has a component for (<button> where it has Button), every library component defined in the code instead of imported (a copy), with `from` given every library component imported from elsewhere, and, with a component named, every prop value its contract does not have; `props` says which contract that was, or why none was read. Run it on what you wrote before handing it over.",
   inputSchema: { code: z.string().describe("The markup, styles or component code to check"), component: z.string().optional().describe("The component the code renders, to hold its props to its contract: slug, title or set name, or a set's `folder:<name>`"), from: z.array(z.string()).optional().describe("Where the system's components are imported from, as prefixes, e.g. ['@/design-system/']") },
 }, async ({ code, component, from }) => {
-  const { validate, contractFor } = await import("./validate.mjs");
+  const { validate, contractFor, coloursUnread } = await import("./validate.mjs");
   const named = component ? await findPage(component) : { why: "no component named" };
   const held = named.page ? contractFor(await get("components/" + named.page.slug + ".json"), named) : { contract: null, why: named.why };
-  const tokens = await get("tokens.json"), lost = unreadNote(tokens);
+  const tokens = await get("tokens.json"), lost = coloursUnread(tokens);
   const found = validate(code, tokens, held.contract, ((await get("index.json")).components || []).map((p) => p.title), { from: from || [] });
   return reply({ clean: !found.length, findings: found, props: held.contract ? `held to ${held.key}'s contract` : `not checked: ${held.why}`, ...(lost && { colours: `raw colours not held to every token: ${lost}` }) });
 });

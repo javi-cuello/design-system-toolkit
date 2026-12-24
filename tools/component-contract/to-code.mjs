@@ -723,8 +723,6 @@ export const lackedInside = (inner, match, M) => Object.keys(inner).filter((rel)
   const up = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : null, mk = up ? match[up] : 'root';
   return !!mk && !['instance', 'slot'].includes((M[mk] || {}).kind);
 });
-// what the sheet's note of such a layer ends in: no part of the component it is in, so no rule, said apart from what CSS cannot say
-const NO_PART = ', which has none for it)';
 // a placed layer the markup draws itself, from a prop that swaps it: its component is none the library draws, or a drawing
 const markSwapped = (c, id, e, mains) => !!e && e.kind === 'instance' && (!mains(e.component, e.key ?? null) || isDrawing(mains(e.component, e.key ?? null))) && Object.values(c.props || {}).some((q) => q.type === 'instance' && (q.swaps || []).includes(id));
 const POINTER_WITH = new WeakMap();
@@ -2435,7 +2433,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       if (!over) {
         const inner = Object.fromEntries(Object.keys(a).filter((k) => k.startsWith(`${host}/`)).map((k) => [k.slice(host.length + 1), a[k]])), { M } = placedAs(a, host, m, mains);
         const noPart = lackedInside(inner, placedOf(a, host, M), M).some((x) => rel === x || rel.startsWith(`${x}/`));
-        out[id] = { decls: new Map(), unread: [noPart ? `${a[host].component}${NO_PART}` : `an override on ${rel}, which matches no part of ${a[host].component}`] }; continue;
+        out[id] = { decls: new Map(), unread: noPart ? [] : [`an override on ${rel}, which matches no part of ${a[host].component}`], ...(noPart && { noPart: a[host].component }) }; continue;
       }
       // what differs here, and what differs at the defaults (the base rule writes it, so every combination says it: where
       // it no longer differs, the placed component's own value, not the base's override)
@@ -3248,7 +3246,7 @@ export function rulesOf(c, mains, t = HOUSE) {
   const dflt = variantDefaults(c);
   const layers = [{ when: {} }, ...(c.variants || []).filter((v) => !v.combination), ...(c.variants || []).filter((v) => v.combination)]
     .map((v, i) => ({ v, i })).sort((x, y) => Object.keys(x.v.when || {}).length - Object.keys(y.v.when || {}).length || x.i - y.i).map((x) => x.v);
-  const rules = [], unread = new Map(), gaps = new Map(), draw = drawnOnce(c);
+  const rules = [], unread = new Map(), noParts = new Map(), gaps = new Map(), draw = drawnOnce(c);
   DRAWN_FOR.set(rules, { c, mains, t, draw });
   const whenOf = (v) => (v.combination ? { ...v.when } : Object.fromEntries(Object.entries(v.when || {}).filter(([k, x]) => x !== dflt[k] || v.combination)));
   const swapped = swappedParts(layers.flatMap((v) => Object.keys(draw(c, { ...dflt, ...whenOf(v) }, mains, t))));
@@ -3259,9 +3257,11 @@ export function rulesOf(c, mains, t = HOUSE) {
     // (the parts a pointer state takes away here, hidden below)
     const gone = new Set(withTurns(c, sparingDrawn(c, pointerGone(c, full, dflt, mains, t, draw), draw.expand(c, full), mains)));
     const parts = {};
-    for (const [id, { decls, unread: u, gaps: lacks = [], back }] of Object.entries(now)) {
+    for (const [id, { decls, unread: u, gaps: lacks = [], back, noPart }] of Object.entries(now)) {
       // (what the contract does not record, by the part's own id: said apart from what CSS cannot say, and once)
       for (const g of lacks) { const at = `${id.replace(EDGE, '')}.${g.at}`; gaps.set(`${at} (${g.why})`, { ...g, at }); }
+      // (a layer the component it is in has no part for, by that component: no rule, said apart from what CSS cannot say)
+      if (noPart) noParts.set(noPart, new Set([...(noParts.get(noPart) || []), id]));
       const lacked = new Set(lacks.map((g) => `${g.at} (${g.why})`));
       for (const f of u) { if (lacked.has(f)) continue; if (!unread.has(f)) unread.set(f, new Set()); unread.get(f).add(id); }
       if (swapped.has(partOfKey(id))) continue;
@@ -3310,7 +3310,7 @@ export function rulesOf(c, mains, t = HOUSE) {
   }
   const lean = mergeAxes(c, rules);
   DRAWN_FOR.set(lean, { c, mains, t, draw });
-  return { rules: lean, unread, gaps: [...gaps.values()] };
+  return { rules: lean, unread, noParts, gaps: [...gaps.values()] };
 }
 /* The rules with each prop dropped from a condition where the rules that differ only in that prop's value all say the
    same: a part's look that only two props decide was one rule per combination of the others too (a component's 13,855;
@@ -3879,7 +3879,7 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   library ||= {};
   // (another library's instance whose insides the contract records is drawn open, as the markup draws it: openForeign)
   if (Object.keys(library).length) c = openForeign(c, library);
-  const { rules, unread, gaps } = rulesOf(c, mains, settings);
+  const { rules, unread, noParts, gaps } = rulesOf(c, mains, settings);
   const lines = [`/* ${BANNER} */`];
   // (never a prop whose key code cannot use: no markup sets it, and no rule is written on it)
   const keys = [...new Set(rules.flatMap((r) => Object.keys(r.when)))].filter((k) => IDENT.test(k));
@@ -3899,9 +3899,9 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   if (settings && (settings.absentParts || []).length) lines.push(`/* Not in the markup, so no rule for them or the layers under them: ${said(settings.absentParts.map((id) => `${id} ${n.part(partSeg(c, id))}`).join(', '))}. */`);
   // (the parts the markup draws whole as the project's own icon, `ownIcons`: said, as no rule names the layers under them)
   if (settings && (settings.ownIcons || []).length) lines.push(`/* Drawn whole as the project's own icon, so no rule for the layers under it: ${said(settings.ownIcons.map((id) => `${id} ${n.part(partSeg(c, id))}`).join(', '))}. */`);
-  const at = (ids) => [...new Set([...ids].map((id) => id.replace(EDGE, '')))].join(', '), there = [...unread].filter(([f]) => f.endsWith(NO_PART)), cannot = [...unread].filter(([f]) => !f.endsWith(NO_PART));
-  if (there.length) lines.push(`/* No part of the component it is in, so no rule here (the markup is to draw it, with a style of its own): ${said(there.map(([f, ids]) => `${at(ids)} (inside ${f}`).join('; '))}. */`);
-  if (cannot.length) lines.push(`/* Not written, as CSS cannot say it: ${said(cannot.map(([f, ids]) => `${f} on ${at(ids)}`).join('; '))}. */`);
+  const at = (ids) => [...new Set([...ids].map((id) => id.replace(EDGE, '')))].join(', ');
+  if (noParts.size) lines.push(`/* No part of the component it is in, so no rule here (the markup is to draw it, with a style of its own): ${said([...noParts].map(([inside, ids]) => `${at(ids)} (inside ${inside}, which has none for it)`).join('; '))}. */`);
+  if (unread.size) lines.push(`/* Not written, as CSS cannot say it: ${said([...unread].map(([f, ids]) => `${f} on ${at(ids)}`).join('; '))}. */`);
   if (gaps.length) lines.push(`/* Not recorded by the contract, so not written (${gaps.length}): ${said(gaps.map((g) => `${g.at} (${g.why})`).join('; '))}. */`);
   // (a boolean variable another collection's mode moves is written as that collection's default mode has it: tokens/modes.cjs)
   const moved = booleansIn(c, settings).filter((x) => settings.booleanModes[x].otherwise);
