@@ -1,0 +1,7 @@
+{
+ "report": "4f04e7b9",
+ "at": 1798122754,
+ "test": "tools/shared/test-status.mjs",
+ "case": "a logged 0 stays 0 and names the checkout still owed",
+ "red": "2026-12-24"
+}
