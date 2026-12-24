@@ -156,12 +156,13 @@ for (const [dir, folders] of Object.entries(JSON.parse(wanted))) {
 }
 fs.writeFileSync(out, JSON.stringify(res));`;
 function derivedAt(repo, sha, wanted) {
+  const ms = +process.env.TOOLKIT_DERIVE_AT_MS || 600000; // (the variable is the tests')
   let tree; try { tree = treeAt(repo, sha); } catch (e) { return { why: `git archive refused it: ${String(e.stderr || e.message).trim().split('\n').pop()}` }; }
   const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'check-specs-at-')), out = path.join(tmp, 'derived.json');
   try {
     const env = { ...process.env, TOOLKIT_PROJECTS_ROOT: require('./projects.cjs').root() };
-    const c = spawnSync(process.execPath, ['-e', AT_DERIVE, tree, JSON.stringify(wanted), out], { encoding: 'utf8', env, timeout: 600000, maxBuffer: 1 << 26 });
-    try { return { derived: JSON.parse(fs.readFileSync(out, 'utf8')) }; } catch { return { why: c.error ? (c.error.code === 'ETIMEDOUT' ? 'its derive ran over 600 s and was stopped' : c.error.message) : (c.stderr || '').trim().split('\n').pop() || 'its derive gave no answer' }; }
+    const c = spawnSync(process.execPath, ['-e', AT_DERIVE, tree, JSON.stringify(wanted), out], { encoding: 'utf8', env, timeout: ms, maxBuffer: 1 << 26 });
+    try { return { derived: JSON.parse(fs.readFileSync(out, 'utf8')) }; } catch { return { why: c.error ? (c.error.code === 'ETIMEDOUT' ? `its derive ran over ${ms / 1000} s and was stopped` : c.error.message) : (c.stderr || '').trim().split('\n').pop() || 'its derive gave no answer' }; }
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }
 
@@ -207,25 +208,25 @@ function againstBase(dirs, base, { contracts = false, repo = TOOLKIT, main = 'or
   const rest = {};
   for (const [dir, folders] of Object.entries(wanted)) {
     const r = res[dir];
-    if (!at.derived) { r.bad.push(`the base ${base} could not be read (${at.why}): every contract not what this tree's derive makes stays red`); continue; }
+    if (!at.derived) { r.none = `the base ${base} could not be read (${at.why})`; r.bad.push(`no answer: ${r.none}: every contract not what this tree's derive makes stays red`); continue; }
     r.rederive = folders.filter((d) => made(at.derived, dir, d));
     const left = folders.filter((d) => !r.rederive.includes(d));
     if (left.length) rest[dir] = left;
   }
   // what a rebase would settle, named so: only where origin/main is another commit than the base
   const mainSha = Object.keys(rest).length ? shaOf(repo, main) : null;
-  const byMain = mainSha && mainSha !== baseSha ? derivedAt(repo, mainSha, rest).derived : null;
+  const { derived: byMain, why: unasked } = mainSha && mainSha !== baseSha ? derivedAt(repo, mainSha, rest) : {};
   for (const dir of Object.keys(wanted)) {
     const r = res[dir];
     if (!at.derived) continue;
-    const swap = (l) => { const s = r.stale.find((x) => x.line === l); return !s ? l : r.rederive.includes(s.folder) ? null : made(byMain, dir, s.folder) ? MAIN_WHY(s.folder) : STALE_WHY(s.folder, baseSha); };
+    const swap = (l) => { const s = r.stale.find((x) => x.line === l); return !s ? l : r.rederive.includes(s.folder) ? null : made(byMain, dir, s.folder) ? MAIN_WHY(s.folder) : STALE_WHY(s.folder, baseSha) + (unasked ? `; no answer from origin/main's derive (${unasked})` : ''); };
     r.bad = r.bad.map(swap).filter(Boolean);
     r.core = r.core.map(swap).filter(Boolean);
   }
   for (const dir of list) {
     const r = res[dir];
-    // (kept only when the base was read: a reading with no base is never reused)
-    if (r.memo && (!wanted[dir] || at.derived)) {
+    // (kept only when each derive it asked answered: a reading with no answer is never reused)
+    if (r.memo && (!wanted[dir] || at.derived) && !(rest[dir] && unasked)) {
       try { fs.mkdirSync(path.dirname(r.memo), { recursive: true }); fs.writeFileSync(r.memo, JSON.stringify({ specs: r.specs, variants: r.variants, full: r.full, rederive: r.rederive, bad: r.core, core: r.core, stale: [] })); prune(path.dirname(r.memo)); } catch { /* kept nowhere: read again next time */ }
     }
     delete r.memo;
@@ -279,7 +280,8 @@ module.exports = { checkSpecs, againstBase, deriveInputs, rederiveAt };
 
 if (require.main === module) (async () => {
   // --against <base>: the land's reading (againstBase), of one store or several; --json gives { [dir]: { specs,
-  // rederive, bad } } for land.mjs, and --contracts asks only of the contracts, as its post-push re-derive does.
+  // rederive, bad, none } } for land.mjs (`none`: why the base's derive gave no answer), and --contracts asks only of
+  // the contracts, as its post-push re-derive does.
   // --inputs: the files this tree's derive reads (deriveInputs). --rederive-at <base> <dir>...: rederiveAt, its JSON
   // (trial.cjs freeze runs it as a child, never a require: freeze is no input of the derive).
   const args = process.argv.slice(2), { answer } = require('../shared/output.mjs');
@@ -295,7 +297,7 @@ if (require.main === module) (async () => {
   }
   if (rest.includes('--json')) {
     const all = base ? againstBase(dirs, base, { contracts: rest.includes('--contracts') }) : { [path.resolve(dirs[0])]: checkSpecs(path.resolve(dirs[0])) };
-    const out = Object.fromEntries(Object.entries(all).map(([d, r]) => [d, { specs: r.specs, rederive: r.rederive || [], bad: r.bad }]));
+    const out = Object.fromEntries(Object.entries(all).map(([d, r]) => [d, { specs: r.specs, rederive: r.rederive || [], bad: r.bad, none: r.none }]));
     await answer(out);
     process.exit(Object.values(out).some((r) => !r.specs || r.bad.length) ? 1 : 0);
   }

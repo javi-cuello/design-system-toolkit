@@ -169,6 +169,20 @@ ok('a --contracts reading of a store unchanged since is the one kept, not derive
 fs.writeFileSync(path.join(byBase, 'button', 'contract.json'), JSON.stringify({ made: 'hand' }));
 const moved2 = againstBase(byBase, baseSha, { contracts: true, repo: fake, main: baseSha });
 ok('…and a store changed since is read anew', !moved2.reused && moved2.rederive.length === 0 && moved2.bad.length === 1, JSON.stringify(moved2));
+// a derive stopped at its limit is no answer: said for that store, never read as nothing to re-derive, nothing kept
+{ const slow = (made) => { const at = path.join(fake, 'tools/component-contract/derive.cjs'), was = fs.readFileSync(at, 'utf8');
+    fs.writeFileSync(at, `Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60000);\n${was}// ${made}\n`); fg('commit', '-qam', made); return fg('rev-parse', 'HEAD'); };
+  const slowSha = slow('slow'), late = store('late', (s) => ({ made: 'base', name: s.name }));
+  process.env.TOOLKIT_DERIVE_AT_MS = '500';
+  const ask = (base, main) => againstBase(late, base, { contracts: true, repo: fake, main }), first = ask(slowSha, slowSha), second = ask(slowSha, slowSha);
+  ok('a base derive stopped at its limit is no answer for the store', /its derive ran over 0\.5 s and was stopped/.test(first.none || '') && first.rederive.length === 0 && first.bad.some((x) => /^no answer: /.test(x)), JSON.stringify(first));
+  ok('…and nothing of it is kept', !second.reused && !!second.none, JSON.stringify(second));
+  // origin/main's derive stopped: what the base answers holds, the rest is said as not known, and not kept either
+  fs.writeFileSync(path.join(late, 'button', 'contract.json'), JSON.stringify({ made: 'hand' }));
+  process.env.TOOLKIT_DERIVE_AT_MS = '3000'; // (the base's own derive answers well within it)
+  const hand = ask(baseSha, slowSha), hand2 = ask(baseSha, slowSha);
+  delete process.env.TOOLKIT_DERIVE_AT_MS;
+  ok('origin/main\'s derive stopped is said, and nothing kept', hand.bad.some((x) => /no answer from origin\/main's derive \(its derive ran over 3 s/.test(x)) && !hand2.reused, JSON.stringify([hand, hand2])); }
 // a full reading (bin/check's) is kept too, for land's --contracts reading after its push; and the key holds what the
 // derive options read beside the store (its tokens' dtcg files) and the projects root they are resolved under
 const keyed = store('keyed', (s) => ({ made: 'base', name: s.name }));
