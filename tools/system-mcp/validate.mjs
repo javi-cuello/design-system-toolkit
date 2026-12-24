@@ -79,7 +79,7 @@ export const codeNamed = (q) => { const key = CODE_NAME.test(composed(q)) && nam
 /**
  * What a name asks for, of api/index.json's pages: a page by its slug or title, a set by its name (its exact spelling
  * first), either as code writes it, else words inside either; or a set by its `folder:`. `page`, and `sets` where sets of it were named, not the page:
- * the one place a name asked for is resolved to its page. A private set is not asked for by a code name, which code has none for. Several pages at the first of these that answers: `page` null, and `why` names them; `none` where nothing holds the name.
+ * the one place a name asked for is resolved to its page. A private set answers its own name in any case, never a code spelling of it: code has none for it. Several pages at the first of these that answers: `page` null, and `why` names them; `none` where nothing holds the name.
  */
 export function pageNamed(pages, name) {
   const q = String(name).trim(), low = (x) => String(x || '').toLowerCase(),
@@ -87,7 +87,7 @@ export function pageNamed(pages, name) {
     worded = /\p{Ll}\p{Lu}/u.test(q) && CODE_NAME.test(composed(q)), is = (x) => (worded ? x === q : low(x) === low(q)), has = (x) => low(x).includes(low(q));
   const set = (as) => (p) => p.sets.filter(as), folder = folderIn(q), coded = codeNamed(q);
   const tiers = folder ? [set((s) => s.folder === folder)] : [(p) => is(p.slug), (p) => is(p.title), set((s) => s.name === q), set((s) => is(s.name)),
-    (p) => coded(p.slug) || coded(p.title), set((s) => !s.private && coded(s.name)), (p) => has(p.title) || p.sets.filter((s) => has(s.name))];
+    (p) => coded(p.slug) || coded(p.title), set((s) => (!s.private || low(s.name) === low(q)) && coded(s.name)), (p) => has(p.title) || p.sets.filter((s) => has(s.name))];
   const hits = tiers.map((of) => pages.map((page) => ({ page, by: of(page) })).filter(({ by }) => (Array.isArray(by) ? by.length : by))).find((h) => h.length) || [];
   if (hits.length === 1) return { page: hits[0].page, name: q, ...(Array.isArray(hits[0].by) && { sets: hits[0].by }) };
   const said = hits.map(({ page, by }) => `${page.title} (${Array.isArray(by) ? by.map((s) => (s.folder ? `folder:${s.folder}` : page.slug)).join(', ') : page.slug})`);
@@ -130,8 +130,8 @@ export function validate(code, tokens, contract = null, components = [], { from 
   const have = new Map(components.map((c) => [String(c).toLowerCase(), c]));
   // the library component a name in code is: capital first, as a component is written, and a constant (BUTTON) is none,
   // save where the library's own name is all capitals (QR)
-  const byCode = new Map(components.map((c) => [nameKey(c), c]));
-  const inLibrary = (n) => { const c = /^\p{Lu}/u.test(n) ? byCode.get(nameKey(n)) : null; return c && (/\p{Ll}/u.test(n) || !/\p{Ll}/u.test(c)) ? c : null; };
+  const byCode = Map.groupBy(components, nameKey);
+  const inLibrary = (n) => { const all = /^\p{Lu}/u.test(n) ? byCode.get(nameKey(n)) || [] : []; return all.find((c) => c === n) || all.find((c) => /\p{Ll}/u.test(n) || !/\p{Ll}/u.test(c)); };
   const componentFor = (tag, type) => [...(type ? REPLACES[`${tag} ${type}`] || [] : []), ...(REPLACES[tag] || [])].map((n) => have.get(n.toLowerCase())).find(Boolean);
   const out = [];
   const values = [];
