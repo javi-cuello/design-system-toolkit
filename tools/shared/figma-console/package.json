@@ -1,0 +1,8 @@
+{
+  "name": "figma-console-pin",
+  "private": true,
+  "description": "Never installed: names the version of the figma-console MCP server, which npx runs with the Figma token, so Dependabot can raise it. bin/set-key reads it for the command that registers the server, and docs/setup.md points here.",
+  "devDependencies": {
+    "figma-console-mcp": "2.5.2"
+  }
+}

@@ -160,5 +160,7 @@ ok('…and the key never appears in what it prints', !/zz_fresh/.test(r.out));
 fresh('zz zz_ figma-console\ntest zz_ true\n');
 r = run(['zz'], { clip: 'zz_fresh', env: { PATH: `${stub}:${nodeDir}:/usr/bin:/bin` } });
 ok('registered nowhere, it says the command that registers figma-console, the key read from its file', r.code === 0 && /not registered here: claude mcp add figma-console .*\$\(cat ~\/\.config\/keys\/figma\)/.test(r.out) && !/zz_fresh/.test(r.out));
+const registers = (/ -- npx -y figma-console-mcp@(\S+)\n/.exec(r.out) || [])[1];
+ok('the command registers the exact version the package.json pins, never latest', /^\d+\.\d+\.\d+$/.test(registers) && registers === JSON.parse(fs.readFileSync(new URL('../tools/shared/figma-console/package.json', import.meta.url), 'utf8')).devDependencies['figma-console-mcp']);
 
 console.log(`${n}/${n} passed`);

@@ -17,6 +17,7 @@ updates:
       - /plugins/theme-switcher
       - /tools/ui-check/vendor
       - /tools/component-contract/vendor
+      - /tools/shared/figma-console
       - /skills/frontend-build/assets/design-system-scaffold
       - /tools/figma-audit/copilot
       - /tools/figma-audit/codex

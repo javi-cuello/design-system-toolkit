@@ -210,15 +210,15 @@ while [ $# -gt 0 ]; do
     figma-console)
       # (every copy: ~/.claude.json, where claude mcp add writes, and ~/.claude/settings.json, where a hand-made entry may
       # sit; a copy left behind kept a revoked token, 2026-12-08. None: the one command that registers it, the key read
-      # from its file)
-      K="$key" node -e '
+      # from its file, the server at the version its package.json pins)
+      K="$key" PIN="$here/../tools/shared/figma-console/package.json" node -e '
         const fs = require("fs"), H = process.env.HOME, done = [];
         for (const f of [H + "/.claude.json", H + "/.claude/settings.json"]) {
           let j; try { j = JSON.parse(fs.readFileSync(f, "utf8")); } catch { continue; }
           const env = j.mcpServers && j.mcpServers["figma-console"] && j.mcpServers["figma-console"].env;
           if (env && "FIGMA_ACCESS_TOKEN" in env) { env.FIGMA_ACCESS_TOKEN = process.env.K; fs.writeFileSync(f, JSON.stringify(j, null, 2) + "\n"); done.push(f.replace(H, "~")); }
         }
-        console.log(done.length ? `figma-console\x27s copy updated in ${done.join(" and ")}: reconnect it in /mcp` : "figma-console is not registered here: claude mcp add figma-console --scope user -e FIGMA_ACCESS_TOKEN=\"$(cat ~/.config/keys/figma)\" -e FIGMA_WS_HOST=::1 -- npx -y figma-console-mcp@latest");' ;;
+        console.log(done.length ? `figma-console\x27s copy updated in ${done.join(" and ")}: reconnect it in /mcp` : "figma-console is not registered here: claude mcp add figma-console --scope user -e FIGMA_ACCESS_TOKEN=\"$(cat ~/.config/keys/figma)\" -e FIGMA_WS_HOST=::1 -- npx -y figma-console-mcp@" + JSON.parse(fs.readFileSync(process.env.PIN, "utf8")).devDependencies["figma-console-mcp"]);' ;;
     audit-service)
       # (not loaded here: nothing to restart; loaded and the restart fails: said, never swallowed)
       if launchctl list com.toolkit >/dev/null 2>&1; then

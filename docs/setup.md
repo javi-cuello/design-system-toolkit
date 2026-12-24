@@ -6,7 +6,7 @@ Everything on one machine: the skills in your AI agent, the services, and a firs
 - a Mac (the services install as launchd agents; on Linux, run them by hand);
 - Node 22.12 or later (22.23.4 for the docs site, Astro's floor) ([nodejs.org](https://nodejs.org), or `brew install node`), pnpm 12 (`brew install pnpm` or `npm install -g pnpm@12`; Node 25 and later no longer ship corepack), [Google Chrome](https://www.google.com/chrome/) (or `CHROME=/path/to/chrome` for another Chromium), and python3 (the Xcode Command Line Tools provide it: `xcode-select --install`);
 - the Figma desktop app;
-- an AI agent (Claude Code, Copilot, Codex or Gemini CLI) with the [figma-console MCP server](https://github.com/southleft/figma-console-mcp) and its Desktop Bridge plugin, for the skills that read or change a Figma file (last run with 1.46.0, as `figma-console-mcp@latest` resolved on 2026-11-01). Text edits go through it, not through Figma's own cloud MCP (`use_figma`): the cloud one loads only Figma's hosted fonts, so a library set in a font installed only on your machine (Inter Display, here) fails its first text edit with "font family does not exist" (seen 2026-11-01);
+- an AI agent (Claude Code, Copilot, Codex or Gemini CLI) with the [figma-console MCP server](https://github.com/southleft/figma-console-mcp) and its Desktop Bridge plugin, for the skills that read or change a Figma file (at the version [its package.json](../tools/shared/figma-console/package.json) pins, which Dependabot raises). Text edits go through it, not through Figma's own cloud MCP (`use_figma`): the cloud one loads only Figma's hosted fonts, so a library set in a font installed only on your machine (Inter Display, here) fails its first text edit with "font family does not exist" (seen 2026-11-01);
 - optionally, an Anthropic API key in `~/.figma-dashboard-key`, put there by `bin/set-key audit` on macOS, or an OpenAI one by `bin/set-key audit-openai` (for the audit page's chat and judgement pass; see [tools/figma-audit](../tools/figma-audit/README.md)) and a Cloudflare account with `npx wrangler login --device` (to publish a docs site).
 
 1. **Clone and install.** Projects are found beside the toolkit, in the folder that holds its checkout (`TOOLKIT_PROJECTS_ROOT` points elsewhere), so put it where your projects will live. These steps use `~/Projects`:
@@ -46,12 +46,12 @@ The skills follow the Agent Skills format, and `install.sh` links them into each
 | Codex | `~/.agents/skills` | `~/.codex/config.toml`, `[mcp_servers.<name>]` |
 | Gemini CLI | `~/.agents/skills` | `~/.gemini/settings.json`, `mcpServers` |
 
-In a JSON file, the entry is the same for each. Copilot's also takes a `type` (`"stdio"` in VS Code's reference, `"local"` in GitHub's) and `"tools": ["*"]`:
+In a JSON file, the entry is the same for each. `<version>` is the one [tools/shared/figma-console/package.json](../tools/shared/figma-console/package.json) pins: the server holds your Figma token, so it never runs as `@latest`. Copilot's also takes a `type` (`"stdio"` in VS Code's reference, `"local"` in GitHub's) and `"tools": ["*"]`:
 
 ```json
 "figma-console": {
   "command": "npx",
-  "args": ["-y", "figma-console-mcp@latest"],
+  "args": ["-y", "figma-console-mcp@<version>"],
   "env": { "FIGMA_ACCESS_TOKEN": "<token>", "FIGMA_WS_HOST": "::1" }
 }
 ```
@@ -61,7 +61,7 @@ In Codex's TOML:
 ```toml
 [mcp_servers.figma-console]
 command = "npx"
-args = ["-y", "figma-console-mcp@latest"]
+args = ["-y", "figma-console-mcp@<version>"]
 
 [mcp_servers.figma-console.env]
 FIGMA_ACCESS_TOKEN = "<token>"
