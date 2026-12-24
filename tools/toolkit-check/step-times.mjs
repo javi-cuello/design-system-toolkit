@@ -7,8 +7,8 @@
  *   node tools/toolkit-check/step-times.mjs --record [--root <dir>] [--durations <file>]
  *   node tools/toolkit-check/step-times.mjs --keep <before> <after> [--root <dir>] [--durations <file>]   bin/check's own
  *
- * It times nothing: it reads the times of green runs in check-durations.json (the git folder of the clone this script is
- * in). Each run is kept there with the commit it ran at (`trees`, written by --keep at the end of a bin/check: the steps
+ * It times nothing: it reads the times of green runs in check-durations.json, in the folder this machine keeps (lockDir,
+ * told by principles.mjs to a counter it runs from a clone). Each run is kept there with the commit it ran at (`trees`, written by --keep at the end of a bin/check: the steps
  * whose runs differ between the scheduler's file before and after it). A tree is judged by the newest run at its own
  * commit or one it came from, so a step this branch slowed is slower here and not at its base; a run with uncommitted
  * work counts only for a tree at that commit with uncommitted work. A step no such run timed is judged by its last time
@@ -31,6 +31,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { keyOf, RECENT } from './check-parallel.mjs';
+import { lockDir } from '../shared/lock.mjs';
 import { counting, countRoot, sayCount } from '../shared/count.mjs';
 
 const OWN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -122,7 +123,7 @@ const readJson = (f, none) => { try { return JSON.parse(fs.readFileSync(f, 'utf8
 
 if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() === fileURLToPath(import.meta.url)) {
   const root = countRoot(OWN), at = process.argv.indexOf('--durations');
-  const file = at > 0 ? process.argv[at + 1] : path.join(execFileSync('git', ['-C', OWN, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' }).trim(), 'check-durations.json');
+  const file = at > 0 ? process.argv[at + 1] : path.join(lockDir(), 'check-durations.json');
   const git = (...a) => execFileSync('git', ['-C', root, ...a], { encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   const inRepo = fs.existsSync(path.join(root, '.git')), head = inRepo ? git('rev-parse', 'HEAD') : '', dirty = inRepo && git('status', '--porcelain') !== '';
   if (process.argv.includes('--keep')) {

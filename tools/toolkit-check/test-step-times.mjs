@@ -56,6 +56,10 @@ try {
   fs.writeFileSync(kept, JSON.stringify({ s_a: 50, s_b: 6, ...runsOf([10, 1], [90, 2]) })); run('--record');
   ok('--record takes a spread once, and a later slower run never widens it', first === '{"s_a":0.2}' && spread() === first, `${first} ${spread()}`);
   ok('a step never timed is named, not passed in silence', (() => { fs.writeFileSync(kept, '{"s_b":6}'); const r = run('--count'); fs.writeFileSync(kept, '{"s_a":50,"s_b":6}'); return /never timed, so not judged: s_a/.test(r.stderr); })());
+  // (fa8f1d67: run from a clone, the base's counter looked in the clone's own git folder and found no times)
+  { const dir = path.join(root, 'kept'); fs.mkdirSync(dir); fs.writeFileSync(path.join(dir, 'check-durations.json'), '{"s_a":50,"s_b":6}');
+    const r = spawnSync(process.execPath, [fileURLToPath(new URL('./step-times.mjs', import.meta.url)), '--count', '--root', root], { encoding: 'utf8', env: { ...process.env, TOOLKIT_LOCK_DIR: dir } });
+    ok('the kept times are read where this machine keeps them, told by the one who runs the counter', r.stdout === '1 of 2\n', r.stdout + r.stderr); }
   ok('the slower step alone is counted, the same twice', run('--count').stdout === '1 of 2\n' && run('--count').stdout === '1 of 2\n');
 
   // two trees of one repo: this branch's run slows s_b, its base's did not
