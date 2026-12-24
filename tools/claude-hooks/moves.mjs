@@ -171,7 +171,7 @@ const NONE = /^\W*(?:nothing|none)\b/i;
 const says = (k, line, cited) => { const t = line.slice(line.indexOf(':') + 1); return k === 'Replaced' && NONE.test(t) ? inWords(unfiled(t).match(/(?:[—–:;,.]|\s-\s|\bbecause\b|\bsince\b)([\s\S]*)$/i)?.[1]) : inWords(t) && cited(t.match(FILE_LINE) || []); };
 // (a notification wraps the report in tags, its first line on the tag's own. An answer ends at a blank line or at the next one's word)
 const OPENS = `\\W*(?:${SET.map(([k]) => k).join('|')})\\W*:`;
-export const answered = (text, trees, read = {}) => SET.map(([k]) => k).filter((k) => [...String(text || '').replace(/<\/?[\w-]+>/g, '\n').matchAll(new RegExp(`^\\W*${k}\\W*:[\\s\\S]*?(?=\\n\\s*\\n|\\n${OPENS}|(?![\\s\\S]))`, 'gim'))].some((m) => says(k, m[0], (refs) => refs.some((ref) => cites(ref, trees, read)))));
+export const answered = (text, trees, read = {}) => SET.map(([k]) => k).filter((k) => [...String(text || '').replace(/<\/?[\w-]+>/g, '\n').matchAll(new RegExp(`^\\W*${k}\\W*:[\\s\\S]*?(?=\\n\\s*\\n|\\n(?:${OPENS}|\\W*Shortcuts\\b)|(?![\\s\\S]))`, 'gim'))].some((m) => says(k, m[0], (refs) => refs.some((ref) => cites(ref, trees, read)))));
 export const unanswered = (st) => (st.answers ? SET.map(([k]) => k).filter((k) => !st.answers.got.includes(k)) : []);
 const asks = (questions) => {
   const md = fs.readFileSync(path.join(HERE, 'standards/toolkit-standard.md'), 'utf8'), q = md.slice(md.indexOf('### 0 · '), md.indexOf('### 1 · ')).replace(/\s+/g, ' ');
@@ -179,69 +179,84 @@ const asks = (questions) => {
 };
 export const setQuestions = (keys = SET.map(([k]) => k)) => asks(SET.filter(([k]) => keys.includes(k)));
 
-/* The hunt for a shortcut nobody admits (§D 0, §D 10), asked of every repo's full-size review. Its answer has one form:
-   under "Shortcuts:", "none found" beside a line read in each code file the change touched, or a row each, a file:line
-   with words after it. Anything else there is said back, and the push waits. A row is open until an answer opening with
-   its file:line names the line that fixed it, which the work since the row was heard touched, or an open report. */
-const huntAsk = () => `${asks([['Shortcuts', /Which shortcut[^?]*\?/]])}\n    Answered "Shortcuts: none found, <a file:line read in each code file the change touched>", or "Shortcuts:" and a row each: "- <file:line>: <the shortcut> — <the proper solution>". Nothing else stands under it: the report's other words go above.`;
-const CODE = new RegExp(VOCAB.files.code), PLACE = FILE_LINE.source, MARK = /^\s*(?:[-*+]|\d+[.)])\s+/;
-const ITEM = new RegExp(`${MARK.source}|^\\s*(?:\\||[*\`]*${PLACE})`), NONE_FOUND = /^\W*(?:(?:none|nothing|no shortcuts) found|none(?!\s+[a-z]))\b/i;
-const CLOSES = new RegExp(`^\\W*((?:(?:both|all|now)\\s+)*)(?:fixed\\b((?:\\s+(?:both|all|now|at|in)\\b)*)(?:\\W*?(${PLACE})|\\W*$)|report\\W+[0-9a-f]{8}\\b)`, 'i');
-/* The lines under each "Shortcuts" of a report, a wrapped one with the line it goes on from and a table's header left out:
-   to a line that opens another answer, or the end of the report in what the harness wrapped it in. */
-function huntAnswers(text) {
-  const ends = new RegExp(`^(?:<>|agentId: |${OPENS}|${principleOpens(principleList())})`, 'i'), answers = [];
-  let said = null;
-  String(text || '').replace(/<\/?(?:result|agent-message)\b[^>]*>/g, '\n<>\n').split('\n').forEach((l, i, lines) => {
-    const head = l.match(/^\W*Shortcuts\W*?(?::(.*))?$/i);
-    if (head) answers.push(said = /\w/.test(head[1] || '') ? [head[1].replace(/^\**\s*/, '')] : []);
-    else if (ends.test(l)) said = null;
-    else if (!said || !/\w/.test(l) || (/^[\s|:]*-[\s|:-]*$/.test(lines[i + 1]) && lines[i + 1].includes('|') && !l.match(FILE_LINE))) return;
-    else if (ITEM.test(l) || !said.length || !lines[i - 1].trim()) said.push(l.trim());
-    else said[said.length - 1] += ` ${l.trim()}`;
-  });
-  return answers;
-}
-// the report a row names, open: judged by its id alone, whatever became of the lines beside it
-const ownedRow = (row, owner) => [...row.matchAll(/\breport\W+[0-9a-f]{8}\b/gi)].some(([id]) => !judged(`not met — ${id}`, { trees: [], ...owner }));
-/* A report's hunt heard into `hunt` ({ said, odd: [<each line in no form>], read: [<each file it names a touched line of>],
-   unread: [<the changed code files "none found" left out>], rows: { <file:line>: { was: <the tree as the row was heard>,
-   open: [<each open row there>], by: [<each answer that closed one>] } } }); `owner`: a test's own report store. */
-export function hearHunt(hunt, text, repo, owner) {
-  const read = {}, since = {}, place = (ref) => path.relative(repo, path.resolve(repo, ref)), file = (ref) => ref.replace(/:\d+$/, ''), wordless = (t) => !/[a-z]/i.test(t.replace(FILE_LINE, ''));
-  let now;
-  const fixed = (ref, was) => !!was && (now ??= touched.now(repo)) !== '' && cites(place(ref), [repo], { [repo]: since[was] ||= touched.of(repo, was, now) });
-  for (const said of huntAnswers(text)) {
-    const none = said.some((l) => NONE_FOUND.test(l)), odd = [], refs = [], heard = [];
-    for (const l of said) {
-      const s = l.replace(/[*`]/g, '').replace(MARK, '').replace(/^\W*\||\|\s*$/g, '').trim(), rest = s.replace(NONE_FOUND, ''), at = s.match(PLACE)?.[0];
-      const after = at ? s.slice(s.indexOf(at) + at.length) : '', closes = after.match(CLOSES), key = at && place(at), had = hunt.rows[key];
-      if (none && wordless(rest)) refs.push(...(s.match(FILE_LINE) || []).map(place));
-      else if (!at || rest !== s || wordless(l.startsWith('|') ? s : after) || (closes && !had)) odd.push(l);
-      else if (!closes) hunt.rows[key] = had?.open.length ? { ...had, open: [...new Set([...had.open, s])] } : { was: now ??= touched.now(repo), open: [s] };
-      else {
-        // (a message is delivered twice: an answer heard again is the one that closed its row, and one written twice is two)
-        heard.push(s);
-        const nth = `${s} ${heard.filter((x) => x === s).length}`;
-        if (had.by?.includes(nth) || !(closes[3] ? fixed(closes[3], had.was) : ownedRow(closes[0], owner))) continue;
-        hunt.rows[key] = { ...had, by: [...(had.by || []), nth], open: /both|all/i.test(closes[1] + closes[2]) ? [] : had.open.slice(1) };
-      }
-    }
-    if (odd.length || said.some((l) => l.match(FILE_LINE))) hunt.odd = odd;
-    if (!none) continue;
-    hunt.read = [...new Set([...(hunt.read || []), ...refs.filter((ref) => cites(ref, [repo], read)).map(file)])];
-    hunt.unread = [...new Set([...(read[repo] ||= touched.of(repo))].map(file))].filter((f) => CODE.test(f) && !hunt.read.includes(f));
-    hunt.said ||= hunt.read.length > 0 && !hunt.unread.length;
+/* The hunt for a shortcut nobody admits (§D 0, §D 10), asked of every repo's full-size review. Its answer is one JSON
+   object after the word "Shortcuts": taken whole, or said back with the reason, and the push waits. */
+const huntAsk = () => `${asks([['Shortcuts', /Which shortcut[^?]*\?/]])}
+    Answered in JSON after the label, all three lists there, [] for none, and no words beside it: "read", a line the change touched in each changed code file; "found", a row per shortcut; "closed", each row now settled, "by" the line that fixed it, "report <id>" (an open one) or "withdrawn: <why it is no shortcut>". Such as:
+    Shortcuts: {"read": ["src/a.mjs:12", "src/b.mjs:3"], "found": [{"at": "src/a.mjs:12", "what": "the timeout is raised to 90 s", "fix": "find what is slow"}], "closed": [{"at": "src/b.mjs:3", "by": "src/b.mjs:4"}]}`;
+const CODE = new RegExp(VOCAB.files.code);
+// a line whose first word is "Shortcuts", past marks, digits and the tags the harness wraps a report in
+const HUNT = /^(?:[\d_]|[^\w<\n]|<[^>\n]*>)*Shortcuts\b/im;
+/* A report's answers → [{ text, json, keys: how many it writes, tried: it is no mere sentence, why: it is no whole answer }]. */
+function huntAnswers(rest) {
+  const out = [];
+  for (let m; (m = rest.match(HUNT));) {
+    rest = rest.slice(m.index + m[0].length);
+    const open = rest.slice(0, rest.match(HUNT)?.index).match(/^(?:[^a-z{]|json)*\{|\{\s*"/i), from = open ? open.index + open[0].lastIndexOf('{') : 0;
+    let json = null, end = 0;
+    for (let i = rest.indexOf('}', from); open && !json && i >= 0; i = rest.indexOf('}', i + 1)) try { json = JSON.parse(rest.slice(from, i + 1).replace(/\s*\n\s*/g, ' ')); end = i + 1; } catch { /* not its last brace */ }
+    const after = rest.slice(end).match(/^.*/)[0].replace(/<[^>]*>/g, '');
+    out.push({ json, keys: rest.slice(from, end).match(/"\w+"\s*:/g)?.length, tried: !!open, text: `Shortcuts${json ? rest.slice(0, end) + after : rest.match(/^\W*[\s\S]*?(?=\n\s*\n|\s*<\/|$)/)[0]}`,
+      why: !json ? 'no whole JSON object follows the word' : /\p{L}/u.test(rest.slice(0, from).replace(/json/i, '') + after) ? 'words stand beside the JSON' : '' });
+    rest = rest.slice(end);
   }
+  return out;
 }
-/* What the hunt still owes the push, '' for nothing. */
-export function huntOwed(hunt, repo, owner) {
-  const open = Object.values(hunt.rows).flatMap((r) => r.open).filter((row) => !ownedRow(row, owner)), again = 'ask a reviewer of this batch again (SendMessage), or a fresh one';
-  const odd = hunt.odd?.length ? `the review of ${repo} answered "Shortcuts:" with ${hunt.odd.length} line(s) not in the form (toolkit-standard §D 10):\n${hunt.odd.map((l) => `  > ${l}`).join('\n')}\nTo have the whole answer in the form, ${again}, then push:\n${huntAsk()}` : '';
-  if (open.length) return `the review of ${repo} left ${open.length} shortcut(s) open (toolkit-standard §D 10):\n${open.map((r) => `  - ${r}`).join('\n')}\nBuild the proper solution of each, or open a report that owns it (${REPORT_HOW}), then ${again}, for a "Shortcuts:" line and an answer each: "- <the row's first file:line>: fixed, <file:line that fixed it, changed since the row was named>" or "- <the row's first file:line>: report <id>"; one answer closes one row, and "both fixed" or "all fixed" every row at that place${odd && `\nAnd ${odd}`}`;
-  if (odd || hunt.said || Object.keys(hunt.rows).length) return odd;
-  const left = hunt.read?.length ? hunt.unread : [];
-  return `the review of ${repo} ${left.length ? `found no shortcut and named no line read in ${left.length} changed code file(s)` : 'answered no "Shortcuts:" line, or named no line the change touched'} (toolkit-standard §D 10). To have it, ${again}${left.length ? `, for "Shortcuts: none found, <a file:line read in each>" or a row each, over these:\n${left.map((f) => `  - ${f}`).join('\n')}` : `, then push:\n${huntAsk()}`}`;
+const misfit = (o, keys, fits) => [...Object.keys(o ?? {}).filter((k) => !keys.includes(k)), ...keys.filter((k) => !fits(o?.[k]))].map((k) => `"${k}" is no key of the form, or is missing or empty`)[0];
+const fileOf = (ref) => ref.replace(/:\d+$/, '');
+// a hunt as this version keeps it; a new one ({}) and an older shape are one not yet answered
+const huntOf = (hunt) => (Array.isArray(hunt.rows) ? hunt : Object.assign(hunt, { said: false, read: [], rows: [], odd: [] }));
+/* A report's hunt heard into `hunt`: { said: a whole answer came, read: [<file>], rows: [{ at, what, fix, was: <the tree as it was
+   heard>, closed }], odd: [{ text, why, by, others, done }] }. `by`: the ids of the reviewer heard; `all`: every reviewer's so far. What was
+   said back is done once its own reviewer, or one launched since, answers whole. `report`: a test's own report store. */
+export function hearHunt(hunt, text, repo, by, all, report) {
+  const heard = huntAnswers(String(text || ''));
+  if (!heard.length) return;
+  huntOf(hunt);
+  const place = (ref) => path.relative(repo, path.resolve(repo, ref)), word = (v) => typeof v === 'string' && !!v.trim(), since = {};
+  let now;
+  const tree = () => (now ??= touched.now(repo)), change = touched.of(repo);
+  const settles = (how, open) => (/^withdrawn:/i.test(how) ? how.slice(10).split(/\s+/).filter((w) => /\p{L}/u.test(w)).length > 2
+    : /^report [0-9a-f]{8}$/.test(how) ? !judged(`not met — ${how}`, { trees: [], report })
+      : open.every(({ was }) => was && tree() && (since[was] ||= touched.of(repo, was, now)).has(place(how))));
+  const take = ({ json, keys }) => {
+    const { read, found, closed } = json;
+    const wrong = misfit(json, ['read', 'found', 'closed'], Array.isArray)
+      || [...found.map((r) => misfit(r, ['at', 'what', 'fix'], word)), ...closed.map((r) => misfit(r, ['at', 'by'], word))].find(Boolean);
+    if (wrong) return wrong;
+    if (keys !== 3 + 3 * found.length + 2 * closed.length) return 'a key stands twice in one object'; // (JSON.parse keeps the last alone)
+    if (![...read, ...found, ...closed].length) return 'all three lists are empty';
+    const far = read.find((ref) => !word(ref) || !change.has(place(ref)));
+    if (far !== undefined) return `"read" names ${JSON.stringify(far)}, which is no line the change touched`;
+    const rows = [...hunt.rows], done = [];
+    // (a message is delivered twice: the same row is one)
+    for (const f of found) if (!rows.some((r) => r.at === place(f.at) && r.what === f.what && r.fix === f.fix)) rows.push({ ...f, at: place(f.at), was: tree() });
+    for (const c of closed) {
+      const there = rows.filter((r) => r.at === place(c.at));
+      if (!there.length) return `"closed" names ${c.at}, where no row was found`;
+      if (!settles(c.by.trim(), there.filter((r) => !r.closed))) return `"${c.by}" does not close ${c.at}: it is no line changed since the row was heard, no open "report <id>", and no "withdrawn: <why>" of three words or more`;
+      done.push(...there);
+    }
+    for (const r of done) r.closed = true;
+    Object.assign(hunt, { said: true, rows, read: [...new Set([...hunt.read, ...read.map((ref) => fileOf(place(ref)))])] });
+    return '';
+  };
+  for (const a of heard) a.why ||= take(a);
+  const whole = heard.some((a) => !a.why), odd = heard.filter((a) => a.why && (a.tried || !whole));
+  if (whole) for (const o of hunt.odd) o.done ||= !by.some((id) => o.others.includes(id)) && !odd.some((a) => a.text === o.text);
+  for (const a of odd) if (!hunt.odd.some((o) => o.text === a.text && o.by.some((id) => by.includes(id)))) hunt.odd.push({ text: a.text, why: a.why, by, others: all.filter((id) => !by.includes(id)), done: false });
+}
+/* What the hunt still owes the push, '' for nothing: every changed code file as it is now must have been read. */
+export function huntOwed(hunt, repo) {
+  const { said, read, rows, odd } = huntOf(hunt), open = rows.filter((r) => !r.closed), back = odd.filter((o) => !o.done), list = (all) => all.map((l) => `\n  - ${l}`).join('');
+  const left = said ? [...new Set([...touched.of(repo)].map(fileOf))].filter((f) => CODE.test(f) && !read.includes(f)) : [];
+  const owed = [
+    !said && !back.length && 'answered no "Shortcuts:" line',
+    back.length && `gave ${back.length} "Shortcuts" answer(s) not in the form; the reviewer who sent each, or a fresh one, answers again:${list(back.map((o) => `${o.why}:\n    > ${o.text.replace(/\n/g, '\n    > ')}`))}`,
+    open.length && `left ${open.length} shortcut(s) open; build the proper solution of each, or open a report that owns it (${REPORT_HOW}), and have it closed:${list(open.map((r) => JSON.stringify(r, ['at', 'what', 'fix'])))}`,
+    left.length && `named no line read in ${left.length} changed code file(s):${list(left)}`,
+  ].filter(Boolean);
+  return owed.length ? `the review of ${repo} ${owed.join('\nand it ')}\nAsk a reviewer of this batch again (SendMessage), or a fresh one, then push (toolkit-standard §D 10):\n${huntAsk()}` : '';
 }
 export const NOTHING = 'in at least three words, or "Replaced: nothing — <why>", the why in three';
 /* What a toolkit push hands its reviewers beside the rules: before, promised and now of each number, and the questions. */
@@ -264,7 +279,7 @@ const principleOpens = (list) => list.map((p) => `\\W*${p.id}(?:\\W+${RE(p.name)
    follow), to the next answer or a blank line. */
 export function principleAnswers(text, list = principleList()) {
   const open = principleOpens(list), out = {};
-  for (const m of String(text || '').replace(/<\/?[\w-]+>/g, '\n').matchAll(new RegExp(`^(?:${open})[\\s\\S]*?(?=\\n\\s*\\n|\\n(?:${open})|(?![\\s\\S]))`, 'gim'))) {
+  for (const m of String(text || '').replace(/<\/?[\w-]+>/g, '\n').matchAll(new RegExp(`^(?:${open})[\\s\\S]*?(?=\\n\\s*\\n|\\n(?:${open}|\\W*Shortcuts\\b)|(?![\\s\\S]))`, 'gim'))) {
     const [, id, said] = m[0].match(/^\W*([A-Z])\b[\s\S]*?\b((?:not )?met\b[\s\S]*)$/i);
     (out[id.toUpperCase()] ||= []).push(said.trim());
   }

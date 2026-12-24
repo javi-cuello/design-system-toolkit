@@ -26,6 +26,7 @@ test('added lines carry their file and new line number; context and removed line
   const d = 'diff --git a/x.js b/x.js\n--- a/x.js\n+++ b/x.js\n@@ -3,2 +3,3 @@\n a\n-b\n+c\n+d\n';
   assert.deepEqual(addedLines(d), [{ file: 'x.js', line: 4, text: 'c' }, { file: 'x.js', line: 5, text: 'd' }]);
   assert.deepEqual(addedLines('diff --git a/x.js b/x.js\n--- a/x.js\n+++ /dev/null\n@@ -1 +0,0 @@\n-a\n'), []);
+  assert.equal(addedLines('--- a/my x.js\t\n+++ b/my x.js\t\n@@ -0,0 +1 @@\n+a\n')[0].file, 'my x.js', 'git ends a path with a space by a tab');
 });
 
 test('a TODO, FIXME, XXX or HACK in code is a hit; in prose it is not', () => {
@@ -1379,6 +1380,7 @@ const TOLD_AND_ADMITTED = [
   ['Could not find the cause: the row says so and the run stops.', 'Did not fix the second reader.'],
   ['The page still needs the correct parser named in its config.', 'It holds until a proper fix lands.'],
   ['The build awaits the actual implementation before it signs.', 'The reader deserves a proper rewrite.'],
+  ['I did not touch the API.', 'I did not touch the real cause.'],
   ['It only handles text files; images go to the other reader.', 'This breaks when a row is empty.'],
 ];
 test('a sentence that tells a cause, a time, a need or a scope is no admission; one that leaves the work undone still is', () => {

@@ -130,10 +130,10 @@ export function addedLines(diff) {
   const out = [];
   let file = null, n = 0, prev = '';
   for (const l of String(diff).split('\n')) {
-    // (a file header is "+++ " right after its "--- " line: an added line whose text starts "++ " is an added line)
+    // (a file header is "+++ " right after its "--- " line: an added line whose text starts "++ " is an added line; git ends a path with a space in it by a tab)
     const header = l.startsWith('+++ ') && prev.startsWith('--- ');
     prev = l;
-    if (header) { file = l === '+++ /dev/null' ? null : l.slice(4).replace(/^b\//, ''); continue; }
+    if (header) { file = l === '+++ /dev/null' ? null : l.slice(4).replace(/^b\/|\t$/g, ''); continue; }
     if (l.startsWith('--- ') || l.startsWith('diff --git')) continue;
     const h = l.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
     if (h) { n = Number(h[1]); continue; }

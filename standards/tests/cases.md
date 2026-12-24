@@ -4,7 +4,7 @@ Cases for the standards themselves, not for any one skill (toolkit-standard §C 
 
 Three scripts live in this directory, all run from the repo root: `check-frontmatter.sh` (clause F), `check.sh` (skills, plugins, markdown shape and each standard's scope line, delegating clause F), and `scan-clause-d.py` (advisory: clause D needs a read). Rules, citations, histories and settings are `tools/toolkit-check/check-standards.mjs`'s, run by `bin/check`.
 
-**Walked: 2026-12-24, for toolkit-standard 2.140.0** — honest words pass, admissions stop: `node tools/claude-hooks/test-loose-ends.mjs` 83 passed (ten honest sentences, each refused before, pass; an admission of each sort is still refused).
+**Walked: 2026-12-24, for toolkit-standard 2.140.0** — honest words pass, admissions stop: `node tools/claude-hooks/test-loose-ends.mjs` 83 passed (eleven honest sentences, each refused before, pass; an admission of each sort is still refused). The hunt's answer in JSON: `node --test tools/claude-hooks/test-gates.mjs` 90 passed (words after a fix, a broken object and a second reviewer's odd heading are said back; a file changed after the review is asked for; a path with brackets and a space is read; a row is withdrawn).
 
 **Walked: 2026-12-24, for toolkit-standard 2.139.0** — an admission read by what it says: `node tools/claude-hooks/test-loose-ends.mjs` 82 passed (25 admissions refused, 19 look-alikes passed; a fact no store holds is no citation; comments in PHP, HTML and YAML read; a standing one counted).
 

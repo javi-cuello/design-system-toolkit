@@ -882,8 +882,9 @@ const heard = (st, text) => { st.answers.got = [...new Set([...st.answers.got, .
    again at the push, where the plan's stages are known. */
 function heardPrinciples(st, by, text) {
   for (const [repo, p] of Object.entries(st.principles || {})) {
-    if (!p.by.some(by)) continue;
-    if (p.hunt) hearHunt(p.hunt, text, repo); // (none on a review launched before the hunt was asked)
+    const who = p.by.filter(by);
+    if (!who.length) continue;
+    if (p.hunt) hearHunt(p.hunt, text, repo, who, p.by); // (none on a review launched before the hunt was asked)
     for (const [id, said] of Object.entries(principleAnswers(text))) if (p.got[id] !== true) p.got[id] = said.some((t) => !judged(t, { trees: [repo] })) || [...(p.got[id] || []), ...said].slice(-3);
   }
 }
@@ -945,9 +946,10 @@ function record(st, line, repos, sub) {
       // the repo's check, run and its closing line come back (a background run's comes with its notification, and so
       // does a foreground run sent to the background, by a timeout, its length, a message or the person, each worded differently, after any output so far)
       if (r.tool_use_id in st.checks) { if (CHECK_END.test(out)) checked(st, r.tool_use_id, rec); else if (backgroundId('Bash', out) === null) delete st.checks[r.tool_use_id]; }
-      const agent = backgroundId('Agent', out);
-      if (st.answers?.by.includes(r.tool_use_id)) { if (agent) st.answers.by.push(agent); else heard(st, out); }
-      if (agent) { for (const p of Object.values(st.principles || {})) if (p.by.includes(r.tool_use_id)) p.by.push(agent); } else heardPrinciples(st, (id) => id === r.tool_use_id, out);
+      const agent = backgroundId('Agent', out), self = agent || out.match(/^agentId: ([\w-]+)/m)?.[1]; // (a foreground one is named at its report's end, and asked again by that name)
+      for (const o of [st.answers, ...Object.values(st.principles || {})]) if (self && o?.by.includes(r.tool_use_id)) o.by.push(self);
+      if (st.answers?.by.includes(r.tool_use_id) && !agent) heard(st, out);
+      if (!agent) heardPrinciples(st, (id) => id === r.tool_use_id || id === self, out);
       if (agent === null) st.reviewing = st.reviewing.filter((x) => x.id !== r.tool_use_id);
       else if (agent) for (const x of st.reviewing) if (x.id === r.tool_use_id) x.agent = agent;
     }
@@ -978,7 +980,7 @@ function record(st, line, repos, sub) {
       const all = plus(st.since, st.inherited), seen = Object.keys(all.files).filter((f) => !kept.includes(f));
       for (const repo of new Set(seen.map((f) => where(f, repos)?.repo).filter(Boolean))) {
         const own = seen.filter((f) => where(f, repos).repo === repo);
-        if (size({ files: Object.fromEntries(own.map((f) => [f, all.files[f]])), wide: all.wide.filter((f) => own.includes(f)) }).full) (st.principles ||= {})[repo] ||= { by: [], got: {}, hunt: { said: false, rows: {} } };
+        if (size({ files: Object.fromEntries(own.map((f) => [f, all.files[f]])), wide: all.wide.filter((f) => own.includes(f)) }).full) (st.principles ||= {})[repo] ||= { by: [], got: {}, hunt: {} };
       }
       if (c.id) for (const p of Object.values(st.principles || {})) p.by.push(c.id);
       const keep = { files: Object.fromEntries(kept.map((f) => [f, st.since.files[f]])), wide: st.since.wide.filter((f) => kept.includes(f)) };

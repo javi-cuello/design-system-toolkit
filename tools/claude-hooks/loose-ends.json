@@ -159,7 +159,7 @@
         "(?:proper|real|right|correct|true|clean(?:er)?|better) (?:fix|solution|way|approach|repair) would",
         "(?<=\\b(?:the|its|their) )(?<!\\b(?:when|where|while|unless|until|once) (?:the|its|their) )(?:real|root|actual|underlying) (?:cause|bug|issue|problem|fault|race)\\b[^.;]{0,60}? (?:is|are|stays?|remains?) (?:still )?(?:left (?:alone|open|there|in place|as (?:it )?is)|untouched|unfixed|not (?:fixed|solved|addressed|touched))",
         "doing (?:this|it|that) (?:right|properly|cleanly|well) (?:means|needs|would|takes|requires|is)",
-        "(?:I|we) (?:skipped|punted|(?:ran|run) out of time|left (?:it|that|this|them)(?! (?:[\\w-]+ )?for (?:an?|one|two|\\d+|some|several) (?:seconds?|minutes?|hours?|days?|while)\\b))|(?:(?:I|we) |{START})(?:(?:(?:did|have|could) not|(?:did|have|could)n't) (?:[\\w-]+ )?(?:fix|handle|touch|do|done|solve|cover|check|test|move|port|wire|get to|got to|have time|had time|bother|rewrit|refactor|clean)[\\w-]*)",
+        "(?:I|we) (?:skipped|punted|(?:ran|run) out of time|left (?:it|that|this|them)(?! (?:[\\w-]+ )?for (?:an?|one|two|\\d+|some|several) (?:seconds?|minutes?|hours?|days?|while)\\b))|(?:(?:I|we) |{START})(?:(?:(?:did|have|could) not|(?:did|have|could)n't) (?:[\\w-]+ )?(?:fix|handle|touch(?= [^.;]{0,60}\\b(?:cause|bug|issue|problem|fault|race)s?\\b)|do|done|solve|cover|check|test|move|port|wire|get to|got to|have time|had time|bother|rewrit|refactor|clean)[\\w-]*)",
         "ideally[^.;]{0,90} (?:would|should|could|but)",
         "(?:should really|really should)",
         "(?:belongs|should|ought to|needs to)\\b[^.;]{0,80},? but (?:I|we|it|this|that|for now|not|there)\\b",

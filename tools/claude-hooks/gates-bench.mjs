@@ -63,7 +63,8 @@ export const call = (name, input) => ({ type: 'assistant', cwd: TOOLKIT, message
 export const edit = (rel, lines = 1) => call('Edit', { file_path: path.join(TOOLKIT, rel), old_string: 'a', new_string: Array(lines).fill('b').join('\n') });
 export const review = (extra = {}) => call('Agent', { description: 'Review the gates', prompt: 'Review this diff', subagent_type: 'Explore', ...extra });
 // each principle answered and the hunt for shortcuts, at a line of the tree reviewed
-export const MET = (at) => principleList().map((p) => `${p.id}: met — ${at}`).join('\n') + `\nShortcuts: none found, ${at}`;
+export const hunted = (read, found = [], closed = []) => `Shortcuts: ${JSON.stringify({ read, found, closed })}`;
+export const MET = (at) => `${principleList().map((p) => `${p.id}: met — ${at}`).join('\n')}\n${hunted([at])}`;
 // a reviewer's report with both set answers and every principle (§D 0), each at a line this tree has
 export const ANSWERS = 'No High.\n' + MET('bin/check:1') + '\nClass: one reader skips rows, tools/claude-hooks/gates.mjs:1\nReplaced: a copy of the reader, tools/claude-hooks/moves.mjs:1';
 export const result = (id, is_error) => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, is_error, content: 'x' }] } });
