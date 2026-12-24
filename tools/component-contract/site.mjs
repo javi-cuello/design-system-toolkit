@@ -11,16 +11,14 @@
  * (the project's generated _tokens.scss, which is plain CSS, or a :root block built from a sample).
  */
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { toElement, toParity, DOM, ICONS, ownIconFiles } from './to-markup.mjs';
-import { sheetAndGaps, missingSaid, BASE, edgeDemandsOf, edgeHooks, placesAny, settingsOfContract } from './to-code.mjs';
-import { everyLayer, swapsOf } from './layers.mjs';
-import { importClosure } from '../shared/import-closure.mjs';
+import { toElement, toParity, DOM } from './to-markup.mjs';
+import { sheetAndGaps, missingSaid, BASE } from './to-code.mjs';
+import { edgeStore, generatorOf, keptDir, keep, closureOf } from './edge-store.mjs';
 import { createRequire } from 'node:module';
-const { byComponentName } = createRequire(import.meta.url)('./derive.cjs');
+export { closureOf, closuresOf } from './edge-store.mjs';
 
 export const ELEMENT = { kind: 'element', prefix: 'ds-' };
 
@@ -50,88 +48,23 @@ export function selfMapping(c, { library, settings, naming = ELEMENT }) {
   return toParity(c, c.folder, { naming, library, framework: 'web-components', settings });
 }
 
-/* The folders of `folders` and every component they place, transitively (`library` by component name, each with its
-   folder): what a component's drawing and reading are made from, beside it (drawnAll's key, eval.mjs selfInputs). */
-// (placed: an instance's `component`, or a variant's swap of one, `<part>.component` in its set, each with its `key`
-// beside it, resolved as the drawing resolves it, derive's byComponentName: by key first, then by name in any case; the
-// exact name too, so the closure is never narrower than either)
-export function closureOf(library, folders) { return closuresOf(library)(folders); }
-// (closureOf over one library asked many times, what each component places found once: `library` left unchanged meanwhile)
-export function closuresOf(library) {
-  const byFolder = Object.fromEntries(Object.values(library).map((c) => [c.folder, c])), main = byComponentName(Object.values(library));
-  const placedAt = new Map(), placed = (f) => {
-    if (placedAt.has(f)) return placedAt.get(f);
-    const out = new Set(), take = (name, key) => { for (const m of [main(name, key ?? null), library[name]]) if (m && m.folder) out.add(m.folder); };
-    JSON.stringify(byFolder[f], function (k, v) {
-      // (a contract's own name at its root is itself, not a part it places: read as one, it took the name's other copy)
-      if (typeof v === 'string' && k === 'component' && this !== byFolder[f]) take(v, this.key);
-      return v;
-    });
-    for (const x of swapsOf(byFolder[f])) take(x.component, x.key);
-    // (and a main a variant places by its key alone, the part's name kept: to-markup's instanceOut draws it there)
-    const c = byFolder[f] || {}, all = everyLayer(c);
-    for (const v of c.variants || []) for (const [k, key] of Object.entries(v.set || {})) { const id = k.slice(0, -'.key'.length); if (k.endsWith('.key') && typeof key === 'string' && !(`${id}.component` in v.set) && all[id] && all[id].component) take(all[id].component, key); }
-    placedAt.set(f, out);
-    return out;
-  };
-  return (folders) => {
-    const seen = new Set();
-    const visit = (f) => { if (seen.has(f) || !byFolder[f]) return; seen.add(f); for (const g of placed(f)) visit(g); };
-    for (const f of folders) visit(f);
-    return seen;
-  };
-}
-
 /* selfDrawn for every component of the library, by folder, each kept on disk between runs under the hash of what it is
    drawn from: the generator's code (site.mjs's import closure, and the house naming preferences), its settings and naming, and the contracts of it and
    every component it places (closureOf; checked on all three outside libraries, 2026-11-21: drawing a component from
    that closure alone writes the same as from the whole library). Every self reading drew the whole library, about three
    quarters of each (150 of 206 s, a library's reading, 2026-11-21). `dir` null, or TOOLKIT_SELF_DRAWN_CACHE=0, draws
    every one; a file that cannot be read or written is drawn. */
-const DRAWN_CACHE = path.join(os.tmpdir(), 'toolkit-self-drawn');
 // (taken as the module loads, beside the code it hashes: taken later, a run waiting on the measuring lock while the files
 // were edited kept its old drawings under the new code's hash, and every later run drew them from the cache)
 // (null where a file of it cannot be read: then nothing is kept or taken from the cache, every component drawn)
-export const GENERATOR = (() => { try {
-  const here = fileURLToPath(import.meta.url), h = createHash('sha1');
-  for (const f of importClosure([here])) h.update(path.relative(path.dirname(here), f)).update('\0').update(fs.readFileSync(f)).update('\0');
-  // and the house naming preferences HOUSE is built from, read by a path importClosure does not follow (projects.cjs)
-  try { h.update(fs.readFileSync(path.join(path.dirname(here), '..', '..', 'standards', 'naming-preferences.json'))); } catch { /* none */ }
-  return h.digest('hex');
-} catch { return null; } })();
-export function drawnAll(library, { settingsOf = () => undefined, naming = ELEMENT, only = null, dir = process.env.TOOLKIT_SELF_DRAWN_CACHE === '0' ? null : DRAWN_CACHE } = {}) {
-  const byFolder = Object.fromEntries(Object.values(library).map((c) => [c.folder, c]));
+export const GENERATOR = generatorOf(fileURLToPath(import.meta.url));
+export function drawnAll(library, { settingsOf = () => undefined, naming = ELEMENT, only = null, dir = keptDir() } = {}) {
   const out = {}, said = new Set();
-  // what each component is drawn from: the generator, its settings and naming, and the closure it places (closureOf)
-  // (where no settings are given, the ones each contract carries, as the generators read them (to-code settingsOfContract):
-  // a contract's own recorded settings are what its element, checked state and text entry are read from, S2 NG-b)
-  const settingsAt = (f) => settingsOf(f) ?? settingsOfContract(byFolder[f]);
-  // (and the project's own icons as the library takes them, to-markup's ICONS: how they are drawn, which component is
-  // which, and the stored files each component draws in place, ownIconFiles)
-  const I = library[ICONS], icons = JSON.stringify(I ? { call: I.call, named: [...I.named] } : null), filesOf = new Map();
-  const iconFiles = (f) => { if (!filesOf.has(f)) filesOf.set(f, JSON.stringify(ownIconFiles(byFolder[f], library))); return filesOf.get(f); };
-  // (each folder's part of a key, and each key, worked out once a call: every placer's key holds its whole closure, and
-  // working them out again for each was most of a reading the read cache answered whole, 12 of 15 s, 2026-12-17)
-  const once = (f) => { const m = new Map(); return (k) => { if (!m.has(k)) m.set(k, f(k)); return m.get(k); }; };
-  // (a folder's part by its own hash, so a key hashes each placed contract once, not once per placer)
-  const closure = closuresOf(library), partOf = once((f) => createHash('sha1').update(`${f}\0${JSON.stringify(byFolder[f])}\0${JSON.stringify(settingsAt(f))}\0${iconFiles(f)}`).digest('hex'));
-  const keyAt = once((folder) => createHash('sha1').update([GENERATOR, JSON.stringify(settingsAt(folder)), JSON.stringify(naming), icons, ...[...closure([folder])].sort().map((f) => `${f}\0${partOf(f)}`)].join('\0')).digest('hex'));
-  const keyOf = (c) => keyAt(c.folder);
-  // the hooks each component sets on what it places (to-code's edgeDemandsOf), kept beside the drawings under the same
-  // key, so a placed component's sheet reads the hooks the whole library sets, without drawing every placer again
-  // (`only`: a component that places none of them, at any depth, sets no hook they read, so it is not asked; every one
-  // that does is, wherever in the library it is: a placed component's sheet reads the hooks all its placers set)
-  const reaches = (f) => !only || [...closure([f])].some((g) => only.has(g));
-  const demands = (c, mains) => {
-    // (one that places nothing sets none, and keeps no file)
-    if (!placesAny(c) || !reaches(c.folder)) return [];
-    const file = dir && GENERATOR && path.join(dir, `${keyOf(c)}.edge.json`);
-    if (file) { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* not kept yet */ } }
-    const got = edgeDemandsOf(c, library, settingsOf, undefined, mains);
-    if (file) { try { fs.mkdirSync(dir, { recursive: true }); const tmp = `${file}.${process.pid}`; fs.writeFileSync(tmp, JSON.stringify(got)); fs.renameSync(tmp, file); } catch { /* found again next time */ } }
-    return got;
-  };
-  const hooks = edgeHooks(library, settingsOf, demands);
+  // what each component is drawn from: the generator, its settings and naming, and the closure it places; and the hooks
+  // each component sets on what it places, kept beside the drawings (edge-store.mjs, which owns both keys)
+  const store = edgeStore(library, { settingsOf, dir });
+  const keyOf = (c) => createHash('sha1').update([GENERATOR, JSON.stringify(naming), store.keyAt(c.folder)].join('\0')).digest('hex');
+  const hooks = store.hooks(only);
   // (`only`: the folders drawn, each still against the whole library, as a placed name resolves in it)
   for (const c of Object.values(library).filter((x) => !only || only.has(x.folder))) {
     const settings = settingsOf(c.folder), own = hooks.get(c.folder) || [];
@@ -143,7 +76,7 @@ export function drawnAll(library, { settingsOf = () => undefined, naming = ELEME
     if (file) { try { const kept = JSON.parse(fs.readFileSync(file, 'utf8')); if (kept.drawn && Array.isArray(kept.lines)) { out[c.folder] = kept.drawn; say(kept.lines, said); continue; } } catch { /* not kept yet */ } }
     const { drawn, lines } = drawing(c, { library, settings, naming, settingsOf, hooks: own });
     out[c.folder] = drawn; say(lines, said);
-    if (file) { try { fs.mkdirSync(dir, { recursive: true }); const tmp = `${file}.${process.pid}`; fs.writeFileSync(tmp, JSON.stringify({ drawn, lines })); fs.renameSync(tmp, file); } catch { /* drawn again next time */ } }
+    if (file) keep(file, { drawn, lines });
   }
   return out;
 }

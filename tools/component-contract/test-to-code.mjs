@@ -1451,6 +1451,71 @@ const require = createRequire(import.meta.url);
   } finally { fs.rmSync(repo, { recursive: true, force: true }); }
 }
 
+// Report: 091e55a8 — a sheet costs what it and the components placing it cost, never the whole library, and nothing twice:
+// what each component sets on what it places is asked of those alone and kept between runs (edge-store.mjs), each sheet
+// the same whatever is kept. Counted by the files kept, one per component worked out, in a temporary folder of the test's own
+{
+  const { spawnSync } = await import('node:child_process'), os = await import('node:os');
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'to-code-asked-')), tmp = path.join(repo, 'tmp'), kept = path.join(tmp, 'toolkit-self-drawn');
+  const text = (parent, color) => ({ kind: 'text', parent, color, content: 'x' }), inst = (parent, component) => ({ kind: 'instance', parent, component, with: {} });
+  const C = (component, parts) => ({ contract: 1, component, props: {}, anatomy: { root: { kind: 'container' }, ...parts }, variants: [] });
+  const lib = { tag: C('Tag', { text: text('root', 'C/strong') }), card: C('Card', { tag: inst('root', 'Tag'), 'tag/text': text('tag', 'C/danger') }),
+    page: C('Page', { card: inst('root', 'Card'), 'card/tag': inst('card', 'Tag'), 'card/tag/text': text('card/tag', 'C/info') }),
+    leaf: C('Leaf', { text: text('root', 'C/strong') }), far: C('Far', { leaf: inst('root', 'Leaf'), 'leaf/text': text('leaf', 'C/danger') }) };
+  try {
+    const put = (f, x) => { fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true }); fs.writeFileSync(path.join(repo, f), JSON.stringify(x)); };
+    put('snapshot.config.json', { paths: { components: 'components', componentStyles: 'styles' }, styles: { naming: { kind: 'class', prefix: 'ds-', part: '__' } } });
+    for (const [f, x] of Object.entries(lib)) put(`components/${f}/contract.json`, x);
+    fs.mkdirSync(tmp);
+    const files = () => (fs.existsSync(kept) ? fs.readdirSync(kept).filter((x) => x.endsWith('.edge.json')).sort() : []);
+    const stamp = () => files().map((x) => `${x} ${fs.statSync(path.join(kept, x)).ino}`).join();
+    const wipe = () => fs.rmSync(kept, { recursive: true, force: true });
+    const run = (names, env = {}) => {
+      const base = { ...process.env, TMPDIR: tmp, ...env }; if (!('TOOLKIT_SELF_DRAWN_CACHE' in env)) delete base.TOOLKIT_SELF_DRAWN_CACHE;
+      fs.rmSync(path.join(repo, 'styles'), { recursive: true, force: true });
+      const r = spawnSync(process.execPath, [new URL('./to-code.mjs', import.meta.url).pathname, '--repo', repo, ...names], { encoding: 'utf8', env: base });
+      const dir = path.join(repo, 'styles');
+      return r.status === 0 ? Object.fromEntries(fs.readdirSync(dir).sort().map((x) => [x, fs.readFileSync(path.join(dir, x), 'utf8')])) : { failed: r.stderr };
+    };
+    // (Far and Page asked: Far alone places Leaf; Card and Page place Tag)
+    const counts = [['far'], ['leaf'], ['tag'], ['page']].map((names) => { wipe(); run(names); return files().length; });
+    ok('one component asked: only it and the components placing it are worked out', counts.join() === '1,1,2,2', counts.join());
+    wipe(); const first = run(['tag']), was = stamp(), again = run(['tag']);
+    ok('a second run with nothing changed works out none', was !== '' && stamp() === was && isDeepStrictEqual(first, again), `${was}\n${stamp()}`);
+    put('components/card/contract.json', { ...lib.card, anatomy: { ...lib.card.anatomy, 'tag/text': text('tag', 'C/other') } });
+    run(['tag']); const moved = files().length;
+    put('components/card/contract.json', lib.card);
+    ok('a changed contract is worked out again, with each that places it', moved === 4, String(moved));
+    // (every ask, with nothing kept, all of it kept, a kept file that does not read or holds no rows, none written, and off)
+    const same = [], hooked = [];
+    for (const names of [['tag'], ['card'], ['page'], ['far', 'leaf'], []]) {
+      const off = run(names, { TOOLKIT_SELF_DRAWN_CACHE: '0' }); wipe(); const empty = run(names), full = run(names);
+      for (const [i, f] of files().entries()) fs.writeFileSync(path.join(kept, f), i % 2 ? '{"rows":[]}' : '[["part"');
+      const bad = run(names); wipe(); fs.writeFileSync(kept, ''); const unwritten = run(names); wipe();
+      same.push(!off.failed && [empty, full, bad, unwritten].every((x) => isDeepStrictEqual(x, off)));
+      if (off['tag.css']) hooked.push(/color: var\(--ds-tag__text__color, var\(--c-strong\)\)/.test(off['tag.css']));
+    }
+    const whole = run([]), alone = ['tag', 'card', 'page', 'leaf', 'far'].map((f) => run([f])[`${f}.css`] === whole[`${f}.css`]);
+    ok('the sheets are the same with nothing kept, all kept, a kept file that does not read, none writable, and off; one asked alone is the whole library\'s, its rule from its caller\'s demand in it',
+      same.every(Boolean) && alone.every(Boolean) && hooked.length > 1 && hooked.every(Boolean), JSON.stringify([same, alone, hooked]));
+  } finally { fs.rmSync(repo, { recursive: true, force: true }); }
+
+  // (what else a key holds, each counted by what is worked out)
+  const { edgeStore } = await import('./edge-store.mjs').catch(() => ({})), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'edge-store-'));
+  try {
+    const worked = (more = {}, library = Object.fromEntries(Object.entries(lib).map(([folder, x]) => [x.component, { ...x, folder }]))) => {
+      if (!edgeStore) return 'no store';
+      const asked = []; edgeStore(library, { settingsOf: always(HOUSE), dir, work: (c) => { asked.push(c.folder); return [['part', 'tag', 'text', 'color']]; }, ...more }).hooks(new Set(['tag'])); return asked.join();
+    };
+    const all = Object.fromEntries(Object.entries(lib).map(([folder, x]) => [x.component, { ...x, folder }])), other = { ...HOUSE, vectorSvg: false };
+    const keyed = { ...all, Card: { ...all.Card, anatomy: { ...all.Card.anatomy, icon: { ...inst('root', 'Gone'), key: 'k1' } } } }, glyph = (g) => ({ ...keyed, Leaf: { ...all.Leaf, glyphs: [{ key: 'k1', glyph: g }] } });
+    const seen = [worked(), worked(), worked({ settingsOf: always(other) }), worked({ sheetSettings: (c) => (c.folder === 'card' ? other : HOUSE) }), worked({ sheetSettings: always(HOUSE) }), worked({ generator: 'another' }),
+      worked({}, { ...all, 'tag-2': { ...all.Tag, folder: 'tag-2' } }), worked({}, glyph('C/a')), worked({}, glyph('C/a')), worked({}, glyph('C/b')), worked()];
+    ok('a changed setting, a sheet\'s own setting, a changed generator, a second component of a placed one\'s name, and an icon\'s colour recorded elsewhere each work out again; what is kept is not',
+      seen.join('|') === 'card,page||card,page|card,page|card|card,page|card,page|card,page||card,page|', seen.join('|'));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
 // a ring code draws as an element of its own (ringCovered) only where the markup the sheet serves holds that element: the
 // toolkit's own (to-markup's banner) or a project's whose parity mapping names the ring's hook. Markup written by hand
 // holds none, and there the sheet turned the box's outline off for an element that is not there: no focus ring at all,

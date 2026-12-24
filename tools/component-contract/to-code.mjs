@@ -3802,8 +3802,7 @@ function baseWrites(m, key, q, mains) {
   return !!(L.get(m).get(key) || new Set()).has(q);
 }
 /* Every hook a library's components set, by the folder of the component that reads it: its edgeDemandsOf rows.
-   `demands`, each component's where the caller keeps them (site.mjs drawnAll, from its cache; to-code's command, under
-   each sheet's settings), given the one lookup all of them share. */
+   `demands`, each component's where the caller keeps them (edge-store.mjs), given the one lookup all of them share. */
 const EDGE_HOOKS = new WeakMap();
 export function edgeHooks(library, settingsOf = null, demands = null) {
   const memo = !demands && (EDGE_HOOKS.get(library) || EDGE_HOOKS.set(library, new Map()).get(library));
@@ -4220,9 +4219,10 @@ if (isMain) (async () => {
   // (the hooks a placed component reads stay as they were where its placer's part is absent: its sheet is the same
   // whichever placer's markup draws it, and a hook nothing sets reads its own value)
   const sheetSettings = (x) => { const { absentParts, ...kept } = ringSettings(settingsOf(x.folder), { dir, folder: x.folder, contract: x, naming: styles.naming, library, framework: config.framework, ...handMap(x, settingsOf(x.folder)) }); return kept; };
-  const demands = new Map(), demandsOf = (x, held) => { if (!demands.has(x.folder)) demands.set(x.folder, edgeDemandsOf(x, library, settingsOf, sheetSettings(x), held)); return demands.get(x.folder); };
-  const hooks = edgeHooks(library, settingsOf, demandsOf);
-  if (only.length && !draft) for (const f of [...folders]) { const x = Object.values(library).find((y) => y.folder === f); for (const row of x ? demandsOf(x) : []) if (!folders.includes(row[1]) && !gone.has(row[1]) && fs.existsSync(path.join(dir, row[1], 'contract.json'))) folders.push(row[1]); }
+  // (asked of the components written and those that place them alone, and kept between runs: edge-store.mjs)
+  const { edgeStore } = await import('./edge-store.mjs'), store = edgeStore(library, { settingsOf, sheetSettings });
+  if (only.length && !draft) for (const f of [...folders]) { const x = Object.values(library).find((y) => y.folder === f); for (const row of x ? store.of(x, mains) : []) if (!folders.includes(row[1]) && !gone.has(row[1]) && fs.existsSync(path.join(dir, row[1], 'contract.json'))) folders.push(row[1]); }
+  const hooks = store.hooks(only.length ? new Set(folders) : null);
   // (a draft's own hooks are read once it is stored: said)
   const drafted = draft && foldedDraft(PROJECTS.recordSettings(draft, settingsOf(only[0])), library);
   if (draft) { const own = { ...drafted, folder: only[0] }, set = [...new Set(edgeDemandsOf(own, { ...library, [draft.component]: own }, settingsOf).map((r) => r[1]))]; if (set.length) console.log(`to-code: the draft sets hooks that ${set.join(', ')} read once it is stored and their sheets written again`); }
