@@ -1,0 +1,7 @@
+{
+ "report": "4e500279",
+ "at": 1798144766,
+ "test": "tools/tokens/test-check.mjs",
+ "case": "commitTrailers names the trailers a land adds to its commit: one git or the land would not take is said",
+ "red": "2026-12-24"
+}

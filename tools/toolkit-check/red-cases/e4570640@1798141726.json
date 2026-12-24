@@ -1,0 +1,7 @@
+{
+ "report": "e4570640",
+ "at": 1798141726,
+ "test": "tools/shared/test-train.mjs",
+ "case": "no measure starts while a land is running, its queue empty",
+ "red": "2026-12-24"
+}
