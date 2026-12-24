@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Tests of fold-states.mjs: a boolean that narrows a state, folded into the state prop and taken back out. */
 import assert from 'node:assert/strict';
-import { foldStates, unfold } from './fold-states.mjs';
+import { foldStates, unfold, foldedLibrary, plainFocus } from './fold-states.mjs';
 import { expand } from './layers.mjs';
 
 let passed = 0;
@@ -69,5 +69,20 @@ ok('no ruling, no such prop or no such state: the design as it is', () => {
   assert.equal(foldStates(c, {}).contract, c);
   assert.equal(foldStates(c, { stateFolds: [{ prop: 'other', on: true, state: 'focused', value: 'x' }] }).contract, c);
   assert.match(foldStates(c, { stateFolds: [{ prop: 'showRing', on: true, state: 'hovered', value: 'x' }] }).left, /no hovered state/);
+});
+ok('a library is folded each by its own settings, its keys and order kept, itself never written on', () => {
+  const a = { ...design(), folder: 'a' }, b = { ...design(), folder: 'b' }, library = { B: b, A: a };
+  const out = foldedLibrary(library, (f) => (f === 'a' ? settings : {}));
+  assert.deepEqual(Object.keys(out), ['B', 'A']);
+  assert.equal(out.B, b);
+  assert.equal(out.A, foldStates(a, settings).contract);
+  assert.equal(library.A, a);
+});
+ok('focus is plain only where the component draws keyboard focus apart, each said with its colon or without', () => {
+  assert.equal(plainFocus(':focus', [':hover', ':focus', ':focus-visible']), true);
+  assert.equal(plainFocus('focus', ['focus', 'focus-visible']), true);
+  assert.equal(plainFocus('focus-visible', ['focus', 'focus-visible']), false);
+  assert.equal(plainFocus('focus', ['hover', 'focus']), false);
+  assert.equal(plainFocus(undefined, ['focus-visible']), false);
 });
 console.log(`${passed} passed`);

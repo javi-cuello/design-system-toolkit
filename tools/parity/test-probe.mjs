@@ -189,6 +189,9 @@ try {
   ok('focus is :focus-visible on the element, which a :has() on an ancestor sees',
     await tab.evaluate(`getComputedStyle(document.querySelector('.field')).outlineStyle`) === 'solid');
   ok('and :focus-within on its ancestors', await tab.evaluate(`getComputedStyle(document.querySelector('.group')).backgroundColor`) === 'rgb(255, 255, 0)');
+  // focus a pointer gives: `:focus` alone, for a component whose sheet draws the two apart (component-contract/fold-states.mjs)
+  await forceState(tab, [{ selector: '#in', pseudo: 'focus', plain: true }]);
+  ok('plain focus is :focus alone, :focus-visible left out', await tab.evaluate(`(() => { const e = document.querySelector('#in'); return [e.matches(':focus'), e.matches(':focus-visible'), getComputedStyle(document.querySelector('.field')).outlineStyle].join(' '); })()`) === 'true false none');
   ok('a state selector that matches nothing is refused', await forceState(tab, [{ selector: '#none', pseudo: 'hover' }]).then(() => false, (e) => /matched no element/.test(e.message)));
 
   // 2026-12-03: an input whose ring was turned off with `outline-width: 0` drew Chrome's own: style auto is painted at

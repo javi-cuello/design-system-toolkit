@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { parseColour, shorthandOf, splitTop } from '../parity/values.mjs';
 import { contractLibrary, argId, camel } from './layers.mjs';
+import { foldedLibrary } from './fold-states.mjs';
 import { ringSettings } from './to-code.mjs';
 import { toParity, hiddenSwap } from './to-markup.mjs';
 import { LINES_CSS, writtenNowrap, linesFromCss, growsDown, autoResizeOf, lengthPx, gridFromSheet } from './rules.mjs';
@@ -90,7 +91,9 @@ export async function main() {
   try { L = await openSource(label, name, { rebuild, codeOnly, self, second }); } catch (e) { if (e.refusal) { console.error(refusalLine(e)); process.exit(3); } if (!e.usage) throw e; console.error(e.message); process.exit(2); }
   // the library's official contracts (official.mjs): Figma's readings, or the project's own where it takes the contract as its source
   const { contracts: officialContracts } = await import('./official.mjs');
-  const official = new Map(officialContracts(req('../snapshot/projects.cjs').layout(null, label)).map((x) => [x.folder, x.contract]));
+  // (the toolkit's own page draws a keyboard-focus boolean folded into the state, fold-states.mjs: read against the same view)
+  const listed = officialContracts(req('../snapshot/projects.cjs').layout(null, label)), storedOf = new Map(listed.map((x) => [x.folder, x.contract]));
+  const official = self ? new Map(Object.entries(foldedLibrary(Object.fromEntries(storedOf)))) : storedOf;
   // (the swap values' spellings the snapshot records, indexed once for every placed instance read: figmaNameIn)
   const swapSpelling = figmaNameIn(official.values());
   // the library's own settings, the ones to-code and to-markup write its sheet under (its pointer states' pseudo-classes:
@@ -925,7 +928,7 @@ export async function main() {
     // (a glyph the project's faces lack, drawn in a face of this machine's: the project's fact, said; the sizes of the text
     // around it are this machine's face's)
     for (const x of RUN.lacking) { const said = `a glyph the project's faces lack, so drawn in this machine's face, and the text around it sized by that face: ${x}`; once(notes, said); }
-    const report = { at: new Date().toISOString(), seconds: Math.round((Date.now() - t0) / 1000), ...(figmaContract && { of: (await import('./official.mjs')).hashOf(figmaContract) }), chrome: (await import('../shared/cdp.mjs')).installedChrome(), ...(!L.self && READER && { reader: READER }),
+    const report = { at: new Date().toISOString(), seconds: Math.round((Date.now() - t0) / 1000), ...(figmaContract && { of: (await import('./official.mjs')).hashOf(storedOf.get(name)) }), chrome: (await import('../shared/cdp.mjs')).installedChrome(), ...(!L.self && READER && { reader: READER }),
       // (the combinations left unread, as a number: none now, every one the design draws is read; eval.mjs holds any predicted)
       unread: 0, selfCheck: bad.length ? { notRebuilt: bad } : heldOut ? `every render rebuilt, ${heldOut} combination(s) of four props or more among them, each read: ${heldOut - fourLayers} rebuilt by the layers, ${fourLayers} kept as layers of their own, each from one read` : 'every render rebuilt, but fewer than four props vary: nothing was left unread to check the layers against',
       // (what the page could not tell, each among the notes too: eval counts it as a field not compared)

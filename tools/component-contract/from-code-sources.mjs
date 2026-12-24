@@ -3,7 +3,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { argId, camel, contractLibrary, libraryChanged } from './layers.mjs';
+import { argId, camel, contractLibrary, libraryChanged, placedOf } from './layers.mjs';
+import { foldStates, foldedLibrary, plainFocus } from './fold-states.mjs';
 import { swappedDrawing, placedPseudo, drawnAsOf } from './to-code.mjs';
 import { ownIconOf, propsOf } from './to-markup.mjs';
 import { CLEARED } from './rules.mjs';
@@ -182,6 +183,7 @@ export function governedReading(t, b, { stateAxis = null, container = '' } = {})
   // (what the axis's value sends beside its pseudo-class, a value the product holds under the pointer state)
   const heldBy = (w) => { const o = (((t.mapping.axes || {})[stateAxis]) || {})[w]; return o && typeof o === 'object' ? argsBeside(o) : {}; };
   for (const [n, v] of t.variants) if (v.pseudo && stateId) { const w = whenOf(n); if (w[stateId] && !pseudoOf[w[stateId]]) { const held = heldBy(variantValues(n)[stateAxis]); pseudoOf[w[stateId]] = { pseudo: v.pseudo, on: at(v.on || t.mapping.state || t.mapping.root), ...(Object.keys(held).length && { held }) }; } }
+  for (const x of Object.values(pseudoOf)) if (plainFocus(x.pseudo, Object.values(pseudoOf).map((y) => y.pseudo))) x.plain = true;
   return {
     pseudoOf,
     // (the mapping's variant at a combination, by name; and the design's own, which a mapping's name that adds a boolean
@@ -706,7 +708,7 @@ async function selfSource(project, name, { second = false, shared = null } = {})
   const where = project.where;
   // (the project's own icons drawn in place, each stored SVG under its mark, as the web components' generator draws them:
   // to-markup withProjectIcons)
-  const library = withProjectIcons(contractLibrary(contracts(where).map(({ folder, contract }) => [folder, contract])), where, { framework: 'web-components' });
+  const library = withProjectIcons(foldedLibrary(contractLibrary(contracts(where).map(({ folder, contract }) => [folder, contract])), settingsOf), where, { framework: 'web-components' });
   let c = Object.values(library).find((x) => x.folder === name);
   // (by the library as the design has it: a second trip's reading, put in it below, records no collection)
   const designed = { ...library }, tokenAt = shared ? shared.tokenAt : tokenReader(project.snapshot, () => { const whole = closureOf(designed, [name]); return Object.values(designed).filter((x) => whole.has(x.folder)); });
@@ -747,7 +749,9 @@ async function selfSource(project, name, { second = false, shared = null } = {})
   const mappingOf = (x) => { const m = drawnMapping(x); return { ...m, layers: Object.fromEntries(Object.entries(m.layers).filter(([, s]) => typeof s === 'string')) }; };
   // (the design it is read against: the stored one, else the contract's own, a project that starts from a contract or from
   // code storing none; on --second the contract as designed, never the reading put in its place)
-  const viewOf = (x) => storedView(project.paths.components, x.folder) || contractView(Object.values(designed).find((y) => y.folder === x.folder), designed);
+  // (one whose keyboard-focus boolean is folded into its state (fold-states.mjs) is read as folded, which no store holds)
+  const folds = new Set(contracts(where).filter(({ folder, contract }) => foldStates(contract, settingsOf(folder)).folded).map((x) => x.folder));
+  const viewOf = (x) => (!folds.has(x.folder) && storedView(project.paths.components, x.folder)) || contractView(Object.values(designed).find((y) => y.folder === x.folder), designed);
   const targetOf = (x) => { const mapping = mappingOf(x), view = viewOf(x); return { mapping, view, variants: expand(mapping, view.variants, project.parity.variants) }; };
   const t = targetOf(c), b = t.view.bridge;
   const G = governedReading(t, b, { stateAxis: lib.tokens && lib.tokens.stateAxis, container });
@@ -756,6 +760,8 @@ async function selfSource(project, name, { second = false, shared = null } = {})
   // refused at close, never skipped in silence (a stale selector)
   const forwardMain = req('./derive.cjs').byComponentName(Object.values(library)), forwardSel = partsById(() => drawnMapping(c), container) || {};
   const forwardPseudo = (main, v) => placedPseudo(main, v, settingsOf);
+  const plainIn = (id, pseudo) => { const e = c.anatomy[id] || (c.variants || []).map((v) => (v.add || {})[id]).find(Boolean), main = e && placedOf(library, e);
+    return !!main && plainFocus(pseudo, Object.values(main.props || {}).flatMap((p) => (p.pointer || []).map((v) => forwardPseudo(main, v)))); };
   // (shared with its forks, below: a selector is stale only where no window's render matched it)
   const forwardTried = shared ? shared.forwardTried : new Map();
   let elements;
@@ -850,7 +856,7 @@ async function selfSource(project, name, { second = false, shared = null } = {})
     forwardedOf(all) {
       const { combo, __state } = planOf(all);
       if (!src.pseudoOf[__state]) return drawnAsOf(c, { ...variantDefaults(c), ...combo }, forwardMain, settingsOf(c.folder), undefined, forwardPseudo).filter((x) => forwardSel[x.id]).map(({ id, pseudo }) => ({ id, pseudo, selector: forwardSel[id] }));
-      return forwardedAt(c, combo, forwardMain, forwardPseudo).filter((x) => forwardSel[x.id]);
+      return forwardedAt(c, combo, forwardMain, forwardPseudo).filter((x) => forwardSel[x.id]).map((x) => (plainIn(x.id, x.pseudo) ? { ...x, plain: true } : x));
     },
     // (those of them the page draws as their pseudo-class does, drawnAsSeen: one question of the rendered page's, kept by
     // the read cache as any other)

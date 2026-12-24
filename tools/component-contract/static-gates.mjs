@@ -20,6 +20,7 @@ import { applies, givenBy } from '../css-lint/media.mjs';
 import { ELEMENT, drawnAll } from './site.mjs';
 import { ICONS, ownIconOf, withProjectIcons } from './to-markup.mjs';
 import { placedOf } from './layers.mjs';
+import { foldedLibrary } from './fold-states.mjs';
 import { BASE, settingsOfContract } from './to-code.mjs';
 import { byCodePoint } from '../shared/output.mjs';
 import { cssWide } from '../shared/web-names.mjs';
@@ -194,7 +195,7 @@ export function staticLine(label, st) {
 /* A project's own: its contracts drawn as the self leg draws them, its tokens and what its specs bind. */
 export async function staticOfProject(where, folders) {
   const { contracts } = await import('./official.mjs'), { contractLibrary } = await import('./layers.mjs'), { facesOf } = await import('./faces.mjs'), { autoLinedLibrary } = await import('./line-box.mjs');
-  const library = autoLinedLibrary(withProjectIcons(contractLibrary(contracts(where).map(({ folder, contract }) => [folder, contract])), where, { framework: 'web-components' }), facesOf(where));
+  const library = autoLinedLibrary(withProjectIcons(foldedLibrary(contractLibrary(contracts(where).map(({ folder, contract }) => [folder, contract]))), where, { framework: 'web-components' }), facesOf(where));
   const tokens = path.join(where.paths.styles, '_tokens.scss'), tokensCss = fs.existsSync(tokens) ? fs.readFileSync(tokens, 'utf8') : '';
   return staticOf(drawnEach(library, { settingsOf: req('../snapshot/projects.cjs').librarySettingsFor(where.paths.components), ...(folders && { only: new Set(folders) }) }), library, { ...(folders && { folders }),
     beside: `${BASE}\n${tokensCss}`, lengths: L.tokenLengths([tokensCss]), families: Object.fromEntries(req('../snapshot/store.cjs').readSpecs(where.paths.components).map((x) => [x.folder, L.boundFamilies([x.spec])])) });

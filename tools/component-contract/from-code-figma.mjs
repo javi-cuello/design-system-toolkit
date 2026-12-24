@@ -643,7 +643,7 @@ export async function forceAt(tab, at, also = []) {
   // (and on each placed component the design passes a pointer state of its own at this combination, `also`
   // (forwardedAt): real focus or hover lands inside it, so its own pseudo-class fires beside the holder's; one the page
   // does not draw here is passed over and answered as missed)
-  const got = await forceState(tab, [{ selector: at.on, pseudo: at.pseudo }, ...also.map((x) => ({ ...x, optional: true }))]);
+  const got = await forceState(tab, [{ selector: at.on, pseudo: at.pseudo, ...(at.plain && { plain: true }) }, ...also.map((x) => ({ ...x, optional: true }))]);
   await (await import('../parity/hosts.mjs')).settled(tab, `${at.pseudo} on ${at.on}`);
   return got || { missed: [] };
 }

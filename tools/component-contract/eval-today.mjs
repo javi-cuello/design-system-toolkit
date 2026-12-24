@@ -11,6 +11,7 @@ import { nodesStand } from './rest-read.mjs';
 import { libraryOf } from '../parity/project.mjs';
 import { withProjectIcons, ownIconFiles } from './to-markup.mjs';
 import { contractLibrary } from './layers.mjs';
+import { foldedLibrary } from './fold-states.mjs';
 import { installedChrome } from '../shared/cdp.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
 import { closureOf, closuresOf } from './site.mjs';
@@ -151,7 +152,7 @@ export async function selfKeys(label, where, only = []) {
   const store = req('../snapshot/store.cjs');
   // (with the project's own icons, as the self leg draws them: from-code selfSource)
   // (each text at Auto line height at the px its served face draws it at, as from-code's self source draws it: line-box.mjs)
-  const library = autoLinedLibrary(withProjectIcons(contractLibrary(contracts(where).map(({ folder, contract }) => [folder, contract])), where, { framework: 'web-components' }), facesOf(where));
+  const library = autoLinedLibrary(withProjectIcons(foldedLibrary(contractLibrary(contracts(where).map(({ folder, contract }) => [folder, contract]))), where, { framework: 'web-components' }), facesOf(where));
   const byFolder = Object.fromEntries(Object.values(library).map((c) => [c.folder, c]));
   // (only a file that is not there is empty: any other failed read would move the key unsaid, report c3b2290a)
   const read = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return ''; throw new Error(`${f} could not be read: ${e.message}`); } };

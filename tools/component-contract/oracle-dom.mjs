@@ -30,6 +30,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { expand, variantDefaults, contractLibrary } from './layers.mjs';
+import { foldedLibrary } from './fold-states.mjs';
 import { selfSiteFiles, ELEMENT } from './site.mjs';
 import { serveSite, facesMissing } from './served.mjs';
 import { facesOf } from './faces.mjs';
@@ -901,7 +902,7 @@ async function main(argv) {
   // the files it is told to write, never into a real project from a toolkit branch (shared/trial.cjs)
   for (const f of [out, images]) if (f) req('../shared/trial.cjs').refuseProjectWrite(path.resolve(f));
   const { contracts } = await import('./official.mjs');
-  const library = contractLibrary(contracts(where).filter((x) => x.contract).map(({ folder, contract }) => [folder, contract]));
+  const library = foldedLibrary(contractLibrary(contracts(where).filter((x) => x.contract).map(({ folder, contract }) => [folder, contract])));
   let names = argv.filter((a) => !a.startsWith('--'));
   if (panel) names = [...names, ...JSON.parse(fs.readFileSync(path.join(where.projectDir, 'round-trip', 'panel.json'), 'utf8')).components];
   if (!names.length) names = Object.values(library).map((c) => c.folder).sort();

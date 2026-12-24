@@ -373,7 +373,7 @@ export async function forceState(tab, targets) {
   const grew = new Set();
   const hold = (nodeId, classes) => { const was = held.get(nodeId) || [], now = [...new Set([...was, ...classes])]; if (now.length !== was.length) { held.set(nodeId, now); grew.add(nodeId); } };
   // (a throw lets go of what it forced first)
-  try { for (const { selector, pseudo, within = null, optional = false, alone = false, toHost = false } of targets) {
+  try { for (const { selector, pseudo, within = null, optional = false, alone = false, toHost = false, plain = false } of targets) {
     const focus = /^focus/.test(pseudo);
     const { result } = await tab.send('Runtime.evaluate', {
       expression: `(() => {
@@ -407,7 +407,8 @@ export async function forceState(tab, targets) {
     // above it, it included, and none above that: a placed component's inner element, its own sheet keyed on its host's
     // state, never its holder's; one whose only custom element above is its holder, alone)
     if (!alone) for (const n of above) hold(n, [focus ? 'focus-within' : pseudo]);
-    for (const n of hit) hold(n, focus ? ['focus', 'focus-visible'] : [pseudo]);
+    // (`plain`: focus a pointer gives, which `:focus-visible` does not match; a component that draws the two apart)
+    for (const n of hit) hold(n, !focus ? [pseudo] : plain ? ['focus'] : ['focus', 'focus-visible']);
     await tab.send('Runtime.releaseObject', { objectId: result.objectId }).catch(() => {});
     // (each recorded before it is forced, so a throw between the two leaves nothing held unrecorded)
     for (const n of grew) {

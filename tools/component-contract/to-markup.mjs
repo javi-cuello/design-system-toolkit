@@ -34,6 +34,7 @@ import { fileURLToPath } from 'node:url';
 import { isDrawing, partsOf, HOUSE, MARKUP_BANNER as BANNER } from './to-code.mjs';
 import { homeIn, officials } from './official.mjs';
 import { contractLibrary } from './layers.mjs';
+import { foldStates } from './fold-states.mjs';
 import { FRAMEWORKS, withProjectIcons, originsOf, ORIGINS, DOM } from './to-markup-props.mjs';
 import { namingFault, toParity, toSnippet, toGallery, toReact, toElement, toStories, storybookOf } from './to-markup-write.mjs';
 // (another library's instance whose insides the contract records is drawn open, its layers this component's own:
@@ -100,7 +101,7 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
   const STORE = require('../snapshot/store.cjs'), gone = new Map(STORE.goneFolders(where.paths).map((g) => [g.folder, g.to]));
   const stored = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => !gone.has(f) && fs.existsSync(path.join(dir, f, 'contract.json'))).sort() : [];
   const folderOf = {};
-  for (const f of stored) { const x = of(JSON.parse(fs.readFileSync(path.join(dir, f, 'contract.json'), 'utf8')), f); x.folder ||= f; folderOf[f] = x; }
+  for (const f of stored) { const x = of(JSON.parse(fs.readFileSync(path.join(dir, f, 'contract.json'), 'utf8')), f); x.folder ||= f; folderOf[f] = foldStates(x, settingsOf(f)).contract; }
   // (two of one name, filed apart by key, both held: layers.mjs contractLibrary)
   const library = contractLibrary(Object.entries(folderOf));
   // (the project's own icons, as its store and its icon component state them: projectIcons)
@@ -111,7 +112,7 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
   const draft = contractFlag && JSON.parse(fs.readFileSync(path.resolve(contractFlag), 'utf8'));
   const only = args.filter((a) => !a.startsWith('--'));
   // (a draft, read by no loader, under the settings of the folder the store would give it)
-  const jobs = draft ? [((f) => [f, require('../snapshot/projects.cjs').recordSettings(draft, settingsOf(f))])(require('../snapshot/store.cjs').folderOf(draft.component, platform))] : stored.filter((f) => !only.length || only.includes(f)).map((f) => [f, folderOf[f]]);
+  const jobs = draft ? [((f) => [f, foldStates(require('../snapshot/projects.cjs').recordSettings(draft, settingsOf(f)), settingsOf(f)).contract])(require('../snapshot/store.cjs').folderOf(draft.component, platform))] : stored.filter((f) => !only.length || only.includes(f)).map((f) => [f, folderOf[f]]);
   // what is in a gone folder besides the store's own record: generated (ours, by the banner) or the project's
   const rel = (f) => path.relative(where.repo, f);
   const generated = (f) => fs.readFileSync(f, 'utf8').includes(BANNER);

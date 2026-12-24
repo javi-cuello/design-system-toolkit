@@ -7,7 +7,10 @@
  * foldStates(contract, settings) → { contract, folded } or { contract, left }: a view for what writes code; the contract
  * given is never written on. Folded only where nothing is lost, else left as it is, `left` saying why.
  * unfold(combo, folded) → the design's own combination, for what compares a reading with the design. */
+import { createRequire } from 'node:module';
 import { stacked, meets } from './layers.mjs';
+
+const { contractSettings } = createRequire(import.meta.url)('../snapshot/projects.cjs');
 
 const VIEWS = new WeakMap();
 export function foldStates(c, settings) {
@@ -60,3 +63,12 @@ export function unfold(combo, folded) {
   if (at === undefined) return combo;
   return at === value ? { ...rest, [key]: state, [prop]: on } : { ...rest, [key]: at, [prop]: at === state ? !on : was };
 }
+
+/* A library as what writes code takes it: each contract folded by its own settings (the ones it carries, where none are
+   handed), a component and whatever places it alike. The library given, and its keys and order, are left as they are. */
+export const foldedLibrary = (library, settingsOf = () => undefined) => Object.fromEntries(Object.entries(library).map(([k, c]) => [k, foldStates(c, settingsOf(c.folder) ?? contractSettings(c)).contract]));
+/* Whether a state drawn by `pseudo` is focus a pointer gives, the component's states (`pseudos`) drawing keyboard focus
+   apart: there `:focus` is forced by itself, never with the ring real keyboard focus brings (cdp.mjs forceState `plain`).
+   Each is said with its colon or without, as a setting or a mapping writes it. */
+const bare = (p) => String(p || '').replace(/^:/, '');
+export const plainFocus = (pseudo, pseudos) => bare(pseudo) === 'focus' && pseudos.some((p) => bare(p) === 'focus-visible');

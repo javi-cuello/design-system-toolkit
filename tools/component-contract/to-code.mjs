@@ -39,6 +39,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { officials, homeIn } from './official.mjs';
 import { expand, drawLayers, stacked, variantDefaults, kebab, camel, placedOf as heldBy, contractLibrary, openForeign, foreignOpened, swapsOf, placedGlyphIn, defaultGlyphIn } from './layers.mjs';
+import { foldStates } from './fold-states.mjs';
 import { declarations, holds, rem, NOTE, MADE, borderBox, fractional, outlineOf, strokeWidths, strokeChannel, isColumn, isRow, isReversed, leavesFlow } from './css.mjs';
 import { FIGMA_STACKS, blendToCss, CENTRE_SHIFT, INLINE_SIGNS, vectorAsSvg, belowZero, splitsParagraphs, heldOpacity, heldGlyph, bareGlyph, glyphOnly, rawColour, siblingOrder, liftsAlone, clipsOverflow, spillingParts, CLEARED, UNCLIPPED, hookName, sameDecl, maskCuts } from './rules.mjs';
 const { atProps, propsAt, asPlaced, placedMatch, placedAs, ownGlyphOf, OWN, RUN_OWN } = createRequire(import.meta.url)('./derive.cjs');
@@ -4167,7 +4168,7 @@ if (isMain) (async () => {
     if (!fs.existsSync(path.join(dir, d, 'contract.json'))) continue;
     let x;
     try { x = of(JSON.parse(fs.readFileSync(path.join(dir, d, 'contract.json'), 'utf8')), d); } catch (e) { console.error(`to-code: ${d}/contract.json does not read (${e.message}): refused, as the library would be drawn without it`); process.exit(2); }
-    x.folder ||= d; held.push([d, x]);
+    x.folder ||= d; held.push([d, foldStates(x, settingsOf(d)).contract]);
   }
   // (two of one name, filed apart by key, both held: layers.mjs contractLibrary)
   const library = contractLibrary(held);
@@ -4195,7 +4196,7 @@ if (isMain) (async () => {
   if (draft) { const set = [...new Set(edgeDemandsOf({ ...draft, folder: only[0] }, { ...library, [draft.component]: { ...draft, folder: only[0] } }, settingsOf).map((r) => r[1]))]; if (set.length) console.log(`to-code: the draft sets hooks that ${set.join(', ')} read once it is stored and their sheets written again`); }
   for (const f of folders) {
     // (a draft, read by no loader, under the settings of the folder the store would give it)
-    const c = draft ? PROJECTS.recordSettings(draft, settingsOf(f)) : of(JSON.parse(fs.readFileSync(path.join(dir, f, 'contract.json'), 'utf8')), f);
+    const c = foldStates(draft ? PROJECTS.recordSettings(draft, settingsOf(f)) : of(JSON.parse(fs.readFileSync(path.join(dir, f, 'contract.json'), 'utf8')), f), settingsOf(f)).contract;
     const s = withIcons(ringSettings(settingsOf(f), { dir, folder: f, contract: c, naming: styles.naming, library, draft: !!draft, framework: config.framework, ...handMap({ ...c, folder: f }, settingsOf(f)) }), { ...c, folder: f });
     const { rules } = rulesOf(c, mains, s);
     const off = selfCheck(c, rules, mains, s);
