@@ -40,7 +40,7 @@ export const slots = () => Math.max(1, +process.env.TOOLKIT_LOCK_SLOTS || Math.f
 const lockFile = (i = 0) => path.join(lockDir(), `toolkit-measure${i ? `.${i}` : ''}.flock`);
 const infoFile = (i = 0) => path.join(lockDir(), `toolkit-measure${i ? `.${i}` : ''}.holder.json`);
 /* The short slot, apart from the measuring slots: a short read (eval.mjs --self/--second of one component, no panel,
-   eval.mjs shortRead) takes it first (hold short), so it never queues behind a check, a land or a panel read (2026-12-18:
+   eval.mjs shortRead) or a quick check (check-cache.mjs) takes it first (hold short), so it never queues behind a check, a land or a panel read (2026-12-18:
    a one-component eval waited 20+ min behind a land's bin/check and panel reads). Held, the short read takes instead any
    measuring slot but slot 0 the measure rules would give it (below: an older measure waiter first, the probe grace),
    whichever of them frees first; never slot 0, since it yields to no one and a check or land arriving after it would

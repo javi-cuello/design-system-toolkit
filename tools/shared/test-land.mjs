@@ -337,7 +337,9 @@ assert.equal(queued(main).find((q) => q.branch === 'worktree-h')?.sha, git(H, 'r
   { const e = events().filter((x) => x.kind === 'land').pop(); assert.equal(e?.outcome, 'red', 'a red quick check is a red land'); assert.match(e.why, /quick check is red/); }
   // fixed, it is checked quick again and lands
   fs.writeFileSync(path.join(H, 'n11.txt'), 'n11\n'); git(H, 'commit', '-qam', 'n11 fixed');
-  r = await quiet(() => land(H));
+  process.env.LAND_WAITS = 'another quick check';
+  try { r = await quiet(() => land(H)); } finally { delete process.env.LAND_WAITS; }
+  assert.match(r.out, /measuring lock: waiting for another quick check/, 'a land whose quick check waits for the lock says so');
   assert.equal(r.code, 0, r.out);
   assert.equal(remoteHas('n11.txt'), 'n11');
   assert.equal(fs.readdirSync(path.join(main, '.claude', 'worktrees')).filter((f) => f.startsWith('.at-')).length, 0, 'no temporary worktree left'); }

@@ -144,9 +144,8 @@ fs.rmSync(path.join(repo, 'stray.txt'));
 fs.writeFileSync(path.join(repo, 'a.txt'), 'g\n'); git('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qam', 'seven');
 const slow = spawn('node', [CACHE, repo], { env: { ...base, SLOW: '1', TOOLKIT_CHECK_FRESH: '1' }, stdio: 'ignore' });
 for (let i = 0; i < 100 && runs() < 15; i++) await new Promise((res) => setTimeout(res, 50));
-const t0 = Date.now();
 r = check(['--quick'], { TOOLKIT_CHECK_FRESH: '1' });
-assert.ok(Date.now() - t0 < 1500 && !/waiting for/.test(r.stderr), 'a quick run does not wait for a full one');
+assert.doesNotMatch(r.stderr, /waiting for/, 'a quick run does not wait for a full one');
 await new Promise((res) => (slow.exitCode !== null ? res() : slow.on('close', res)));
 
 // A full run judges the frozen reference copies too (trial.cjs key): a green over the same tree is replayed only while

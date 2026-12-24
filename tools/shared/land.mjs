@@ -572,7 +572,7 @@ function unfreeze() {
   try { createRequire(import.meta.url)('./trial.cjs').release(process.pid); } catch (e) { say(`a frozen folder could not be removed (${e.message.split('\n')[0]}): the next freeze's sweep takes it, the lock is released as ever`); }
 }
 /* After a green --quick, the branch's own suites: those under the folders it changes, untagged (no browser, home or
-   project: they share nothing with a check under the lock or each other), at most OWN, outside the lock as --quick runs.
+   project: they share nothing with a check under the lock or each other), at most OWN, outside the lock.
    A red one is told now, never after a batch's full check (2026-12-03: every red batch that day came from a suite
    --quick skips). Then the untagged suites that read a changed file from anywhere else (dependents.mjs), the nearest
    first and the shortest among them, as many as fit in DEPENDENT_MS by the time each last took (bin/check's durations);
@@ -702,7 +702,7 @@ async function quickCheck(main, sha) {
       let out = '';
       const c = spawn(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'check-cache.mjs'), t.dir, '--quick', '--no-fix'], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, TOOLKIT_CHECK_NO_EVENT: '1' } }); // (its red is the land's, which records it once)
       c.stdout.setEncoding('utf8'); c.stderr.setEncoding('utf8');
-      c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; });
+      c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; for (const l of d.split('\n')) if (l.startsWith('measuring lock: ')) say(l); }); // (its wait for the lock is told as it waits, else a land looks hung)
       c.on('error', (e) => resolve({ code: 1, out: String(e.message), failed: [] }));
       c.on('close', (code) => {
         resolve({ code: code ?? 1, out, failed: summaryNames(out) });
