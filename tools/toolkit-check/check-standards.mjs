@@ -97,10 +97,12 @@ for (const f of standards) {
       // A grammar, not a reading of prose: the marker opens with pairs, `path` "string" or
       // `path` `symbol`, joined by ";". Only those are checks; the first thing that is not a
       // pair ends them, and what follows is prose (§C clause D). Parsing prose lists lost a
-      // string in every shape tried (review rounds 4 to 7).
+      // string in every shape tried (review rounds 4 to 7). A pair written later in that prose names a file and a
+      // string all the same, so the reading starts again at each (57 of 570 went unread, one of them stale, 2026-12-24).
       const PAIR = /^\s*`([\w.-]+\/[\w./-]*[\w-]|[\w-]+\.\w+)`\s+(?:"([^"\n]+)"|`([^`\s/]+)`)/;
-      let rest = c[1], pairs = 0;
-      for (let m; (m = rest.match(PAIR)); ) {
+      const LATER = /`[\w.-]+\/[\w./-]*[\w-]`\s+"[^"\n]+"/;
+      let rest = c[1], pairs = 0, prose = false;
+      for (let m; (m = rest.match(PAIR) || (pairs && rest.search(LATER) >= 0 && (prose = true, rest = rest.slice(rest.search(LATER))).match(PAIR))); ) {
         const [, rel, str, sym] = m; let lit = str || sym;
         pairs++;
         if (!TOP.has(rel.split("/")[0]) && rel.includes("/")) problems.push(`${at}: *Checked:* names ${rel}, which is not in this repo`);
@@ -127,11 +129,11 @@ for (const f of standards) {
         // …or a tail that ends at a stray quote before the next ";" or the line's end ("a " b").
         if (/^\w/.test(rest) || /^\s+[^;\n"]*"\s*(;|\n|$)/.test(rest)) problems.push(`${at}: the string "${lit}" from ${rel} is followed by "${rest.split(/\s/)[0]}"; a name holding a double quote is cut at it, so quote a part without one`);
         const sep = rest.match(/^\s*;/);
-        if (!sep) break;
+        if (!sep) continue;
         rest = rest.slice(sep[0].length);
         // A ";" promises another pair; without this, a path with no string, or a string broken across
         // a line, ended the checks in silence and passed.
-        if (!PAIR.test(rest)) { problems.push(`${at}: after ";" comes "${rest.trim().slice(0, 40)}", not a \`path\` "string" pair; name the string, keep it on one line, or end the pairs before the prose`); break; }
+        if (!prose && !PAIR.test(rest)) { problems.push(`${at}: after ";" comes "${rest.trim().slice(0, 40)}", not a \`path\` "string" pair; name the string, keep it on one line, or end the pairs before the prose`); break; }
       }
       if (!pairs) problems.push(`${at}: ${c[0].slice(0, 11)} opens with no pair; start it with \`path\` "string" pairs joined by ";" — for *Reviewed:*, the file that prompts the reading`);
     }

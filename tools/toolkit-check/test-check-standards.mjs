@@ -72,6 +72,13 @@ ok("a *Checked:* ends with its paragraph: a pair in the next line's evidence doe
 d = tree({ figma: FIGMA("1. **One.** Text about `*Why:*`.\n\n   *Reviewed:* `s/rule.js` \"check|one\" — when read.\n") });
 d = tree({ figma: FIGMA("1. **One.** Text.\n\n   *Why:* a reason.\n\n   *Checked:* `s/rule.js` \"check|one\" and \"gone *Why:* x\".\n") });
 d = tree({ figma: FIGMA("1. **One.** Text.\n\n   *Why:* a reason.\n\n   *Checked:* `s/rule.js` \"check|one\";\n   `s/scan.js` \"GONE\" — then prose.\n") });
+{
+  const cites = (tail) => run(tree({ rule: "ok('check|one'); ok('a name\\'s own');", figma: FIGMA("1. **One.** Text.\n\n   *Why:* a reason.\n\n   *Checked:* `s/rule.js` \"check|one\" — then prose; " + tail + "\n") })).stdout;
+  ok("a pair after prose is checked as the first ones are", /s\/scan\.js holds "GONE" in no code/.test(cites('and `s/scan.js` "GONE" for the rest.')) && /names s\/none\.js, which does not exist/.test(cites('`s/none.js` "x".')));
+  ok("…and every one of them, with the strings that follow its path", /holds "LAST" in no code/.test(cites('`s/rule.js` "check|one" for one, `s/rule.js` "check|one", "LAST" for two.')));
+  ok("…and prose after it, or a path with no string, is not one", /standards clean/.test(cites('`s/rule.js` "check|one"; more prose, and `s/none.js` by name.')));
+  ok("a quote the code escapes is the same name", /standards clean/.test(cites('`s/rule.js` "a name\'s own".')));
+}
 ok("every pair joined by ; is checked, across a wrapped line", /s\/scan\.js holds "GONE" in no code/.test(run(d).stdout));
 // 2026-12-16: after one path, a list of strings joined by "," or ";" had only its first checked (S28's review).
 for (const j of [",", ";", " and", ", and", " (a note),", " (a note);"]) {
