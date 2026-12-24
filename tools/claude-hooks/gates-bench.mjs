@@ -65,7 +65,7 @@ export const review = (extra = {}) => call('Agent', { description: 'Review the g
 // each principle answered and the hunt for shortcuts, at a line of the tree reviewed
 export const MET = (at) => principleList().map((p) => `${p.id}: met — ${at}`).join('\n') + `\nShortcuts: none found, ${at}`;
 // a reviewer's report with both set answers and every principle (§D 0), each at a line this tree has
-export const ANSWERS = MET('bin/check:1') + '\nNo High.\nClass: one reader skips rows, tools/claude-hooks/gates.mjs:1\nReplaced: a copy of the reader, tools/claude-hooks/moves.mjs:1';
+export const ANSWERS = 'No High.\n' + MET('bin/check:1') + '\nClass: one reader skips rows, tools/claude-hooks/gates.mjs:1\nReplaced: a copy of the reader, tools/claude-hooks/moves.mjs:1';
 export const result = (id, is_error) => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, is_error, content: 'x' }] } });
 export const withId = (rec, id) => { rec.message.content[0].id = id; return rec; };
 export const checkResult = (id, out = 'skills ok\ngreen') => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: out }] } });

@@ -179,62 +179,69 @@ const asks = (questions) => {
 };
 export const setQuestions = (keys = SET.map(([k]) => k)) => asks(SET.filter(([k]) => keys.includes(k)));
 
-/* The hunt for a shortcut nobody admits (§D 0, §D 10), asked of every repo's full-size review: "none found" beside a line
-   read in each code file the change touched, or a row each. A row is open until an answer opening with its file:line names
-   the line that fixed it, which the work since the row was heard touched, or the open report that owns it. */
-const huntAsk = () => `${asks([['Shortcuts', /Which shortcut[^?]*\?/]])}\n    Answered "Shortcuts: none found, <a file:line read in each code file the change touched>", or "Shortcuts:" and a row each: "- <file:line>: <the shortcut> — <the proper solution>".`;
-const FIXED = /(?:^|[—–:;,.(]\s*)fixed\b\W*(?:at |in )?([\w.@/-]+:\d+)/i, ROW = /^\s*(?:[-*]|\d+[.)])\s+|^\s*(?=[*`]*[\w.@/-]+:\d)/;
-const NONE_FOUND = /^\W*(?:none|nothing)(?:\s+found\b|\s*(?:[^\w\s]|$))/i, CODE = new RegExp(VOCAB.files.code);
-/* The rows under each "Shortcuts:" of a report, the words on its own line first: to a line that opens another answer, or a
-   blank one no row follows. A row opens at a list mark or at a file:line. */
-function huntRows(text) {
-  const answers = [], ends = new RegExp(`^(?:${OPENS}|\\W*[A-Z]\\b[^\\n:]*:\\W*(?:not )?met\\b)`);
-  let rows = null;
-  const lines = String(text || '').replace(/<\/?[\w-]+>/g, '\n').split('\n');
-  lines.forEach((l, i) => {
-    const head = l.match(/^\W*Shortcuts\W*:(.*)$/i);
-    if (head) answers.push(rows = [head[1]]);
-    else if (!rows) return;
-    else if (ends.test(l) || (!l.trim() && !ROW.test(lines.slice(i).find((x) => x.trim()) || ''))) rows = null;
-    // (the lines read after "none found" are its own, one a line or not)
-    else if (ROW.test(l) && !(rows.length === 1 && NONE_FOUND.test(rows[0]))) rows.push(l.replace(ROW, ''));
-    else rows[rows.length - 1] += ` ${l.trim()}`;
+/* The hunt for a shortcut nobody admits (§D 0, §D 10), asked of every repo's full-size review. Its answer has one form:
+   under "Shortcuts:", "none found" beside a line read in each code file the change touched, or a row each, a file:line
+   with words after it. Anything else there is said back, and the push waits. A row is open until an answer opening with
+   its file:line names the line that fixed it, which the work since the row was heard touched, or an open report. */
+const huntAsk = () => `${asks([['Shortcuts', /Which shortcut[^?]*\?/]])}\n    Answered "Shortcuts: none found, <a file:line read in each code file the change touched>", or "Shortcuts:" and a row each: "- <file:line>: <the shortcut> — <the proper solution>". Nothing else stands under it: the report's other words go above.`;
+const CODE = new RegExp(VOCAB.files.code), PLACE = FILE_LINE.source, MARK = /^\s*(?:[-*+]|\d+[.)])\s+/;
+const ITEM = new RegExp(`${MARK.source}|^\\s*(?:\\||[*\`]*${PLACE})`), NONE_FOUND = /^\W*(?:(?:none|nothing|no shortcuts) found|none(?!\s+[a-z]))\b/i;
+const CLOSES = new RegExp(`^\\W*((?:(?:both|all|now)\\s+)*)(?:fixed\\b((?:\\s+(?:both|all|now|at|in)\\b)*)(?:\\W*?(${PLACE})|\\W*$)|report\\W+[0-9a-f]{8}\\b)`, 'i');
+/* The lines under each "Shortcuts" of a report, a wrapped one with the line it goes on from and a table's header left out:
+   to a line that opens another answer, or the end of the report in what the harness wrapped it in. */
+function huntAnswers(text) {
+  const ends = new RegExp(`^(?:<>|agentId: |${OPENS}|${principleOpens(principleList())})`, 'i'), answers = [];
+  let said = null;
+  String(text || '').replace(/<\/?(?:result|agent-message)\b[^>]*>/g, '\n<>\n').split('\n').forEach((l, i, lines) => {
+    const head = l.match(/^\W*Shortcuts\W*?(?::(.*))?$/i);
+    if (head) answers.push(said = /\w/.test(head[1] || '') ? [head[1].replace(/^\**\s*/, '')] : []);
+    else if (ends.test(l)) said = null;
+    else if (!said || !/\w/.test(l) || (/^[\s|:]*-[\s|:-]*$/.test(lines[i + 1]) && lines[i + 1].includes('|') && !l.match(FILE_LINE))) return;
+    else if (ITEM.test(l) || !said.length || !lines[i - 1].trim()) said.push(l.trim());
+    else said[said.length - 1] += ` ${l.trim()}`;
   });
-  return answers.map((a) => a.map((r) => r.replace(/[*`]/g, '').trim()).filter(Boolean));
+  return answers;
 }
 // the report a row names, open: judged by its id alone, whatever became of the lines beside it
 const ownedRow = (row, owner) => [...row.matchAll(/\breport\W+[0-9a-f]{8}\b/gi)].some(([id]) => !judged(`not met — ${id}`, { trees: [], ...owner }));
-/* A report's hunt heard into `hunt` ({ said, read: [<each file it names a touched line of>], unread: [<the changed code
-   files "none found" left out>], rows: { <file:line>: { was: <the tree as the row was heard>, open: [<each open row there>] } } });
-   `owner`: a test's own report store. */
+/* A report's hunt heard into `hunt` ({ said, odd: [<each line in no form>], read: [<each file it names a touched line of>],
+   unread: [<the changed code files "none found" left out>], rows: { <file:line>: { was: <the tree as the row was heard>,
+   open: [<each open row there>], by: [<each answer that closed one>] } } }); `owner`: a test's own report store. */
 export function hearHunt(hunt, text, repo, owner) {
-  const read = {}, since = {};
+  const read = {}, since = {}, place = (ref) => path.relative(repo, path.resolve(repo, ref)), file = (ref) => ref.replace(/:\d+$/, ''), wordless = (t) => !/[a-z]/i.test(t.replace(FILE_LINE, ''));
   let now;
-  const fixed = (row, was) => { const ref = row.match(FIXED)?.[1]; return !!(ref && was) && (now ??= touched.now(repo)) !== '' && cites(ref, [repo], { [repo]: since[was] ||= touched.of(repo, was, now) }); };
-  for (const rows of huntRows(text)) for (const row of rows) {
-    if (NONE_FOUND.test(row)) {
-      const refs = (row.match(FILE_LINE) || []).filter((ref) => cites(ref, [repo], read));
-      const file = (ref) => (ref.startsWith(repo + path.sep) ? ref.slice(repo.length + 1) : ref).replace(/:\d+$/, '');
-      hunt.read = [...new Set([...(hunt.read || []), ...refs.map(file)])];
-      hunt.unread = [...new Set([...(read[repo] ||= touched.of(repo))].map(file))].filter((f) => CODE.test(f) && !hunt.read.includes(f));
-      hunt.said ||= hunt.read.length > 0 && !hunt.unread.length;
-      continue;
+  const fixed = (ref, was) => !!was && (now ??= touched.now(repo)) !== '' && cites(place(ref), [repo], { [repo]: since[was] ||= touched.of(repo, was, now) });
+  for (const said of huntAnswers(text)) {
+    const none = said.some((l) => NONE_FOUND.test(l)), odd = [], refs = [], heard = [];
+    for (const l of said) {
+      const s = l.replace(/[*`]/g, '').replace(MARK, '').replace(/^\W*\||\|\s*$/g, '').trim(), rest = s.replace(NONE_FOUND, ''), at = s.match(PLACE)?.[0];
+      const after = at ? s.slice(s.indexOf(at) + at.length) : '', closes = after.match(CLOSES), key = at && place(at), had = hunt.rows[key];
+      if (none && wordless(rest)) refs.push(...(s.match(FILE_LINE) || []).map(place));
+      else if (!at || rest !== s || wordless(l.startsWith('|') ? s : after) || (closes && !had)) odd.push(l);
+      else if (!closes) hunt.rows[key] = had?.open.length ? { ...had, open: [...new Set([...had.open, s])] } : { was: now ??= touched.now(repo), open: [s] };
+      else {
+        // (a message is delivered twice: an answer heard again is the one that closed its row, and one written twice is two)
+        heard.push(s);
+        const nth = `${s} ${heard.filter((x) => x === s).length}`;
+        if (had.by?.includes(nth) || !(closes[3] ? fixed(closes[3], had.was) : ownedRow(closes[0], owner))) continue;
+        hunt.rows[key] = { ...had, by: [...(had.by || []), nth], open: /both|all/i.test(closes[1] + closes[2]) ? [] : had.open.slice(1) };
+      }
     }
-    const at = (row.match(FILE_LINE) || [row.slice(0, 80)])[0], had = hunt.rows[at];
-    hunt.said = true;
-    if (ownedRow(row, owner) || fixed(row, had?.was)) delete hunt.rows[at];
-    // (an answer that closes nothing is no shortcut of its own beside the row it answers)
-    else if (!had) hunt.rows[at] = { was: now ??= touched.now(repo), open: [row] };
-    else if (!had.open.includes(row) && !/^\W*[^\s:]+:\d+\W+(?:fixed|report)\b/i.test(row)) had.open.push(row);
+    if (odd.length || said.some((l) => l.match(FILE_LINE))) hunt.odd = odd;
+    if (!none) continue;
+    hunt.read = [...new Set([...(hunt.read || []), ...refs.filter((ref) => cites(ref, [repo], read)).map(file)])];
+    hunt.unread = [...new Set([...(read[repo] ||= touched.of(repo))].map(file))].filter((f) => CODE.test(f) && !hunt.read.includes(f));
+    hunt.said ||= hunt.read.length > 0 && !hunt.unread.length;
   }
 }
 /* What the hunt still owes the push, '' for nothing. */
 export function huntOwed(hunt, repo, owner) {
-  const open = Object.values(hunt.rows).flatMap((r) => r.open).filter((row) => !ownedRow(row, owner));
-  if (open.length) return `the review of ${repo} left ${open.length} shortcut(s) open (toolkit-standard §D 10):\n${open.map((r) => `  - ${r}`).join('\n')}\nBuild the proper solution of each, or open a report that owns it (${REPORT_HOW}), then ask a reviewer of this batch again (SendMessage), or a fresh one, for a "Shortcuts:" line and a row each: "- <the row's first file:line>: fixed, <file:line that fixed it, changed since the row was named>" or "- <the row's first file:line>: report <id>"`;
-  if (hunt.said) return '';
+  const open = Object.values(hunt.rows).flatMap((r) => r.open).filter((row) => !ownedRow(row, owner)), again = 'ask a reviewer of this batch again (SendMessage), or a fresh one';
+  const odd = hunt.odd?.length ? `the review of ${repo} answered "Shortcuts:" with ${hunt.odd.length} line(s) not in the form (toolkit-standard §D 10):\n${hunt.odd.map((l) => `  > ${l}`).join('\n')}\nTo have the whole answer in the form, ${again}, then push:\n${huntAsk()}` : '';
+  if (open.length) return `the review of ${repo} left ${open.length} shortcut(s) open (toolkit-standard §D 10):\n${open.map((r) => `  - ${r}`).join('\n')}\nBuild the proper solution of each, or open a report that owns it (${REPORT_HOW}), then ${again}, for a "Shortcuts:" line and an answer each: "- <the row's first file:line>: fixed, <file:line that fixed it, changed since the row was named>" or "- <the row's first file:line>: report <id>"; one answer closes one row, and "both fixed" or "all fixed" every row at that place${odd && `\nAnd ${odd}`}`;
+  if (odd || hunt.said || Object.keys(hunt.rows).length) return odd;
   const left = hunt.read?.length ? hunt.unread : [];
-  return `the review of ${repo} ${left.length ? `found no shortcut and named no line read in ${left.length} changed code file(s)` : 'answered no "Shortcuts:" line, or named no line the change touched'} (toolkit-standard §D 10). Ask a reviewer of this batch again (SendMessage), or a fresh one${left.length ? `, for "Shortcuts: none found, <a file:line read in each>" or a row each, over these:\n${left.map((f) => `  - ${f}`).join('\n')}` : `, then push:\n${huntAsk()}`}`;
+  return `the review of ${repo} ${left.length ? `found no shortcut and named no line read in ${left.length} changed code file(s)` : 'answered no "Shortcuts:" line, or named no line the change touched'} (toolkit-standard §D 10). To have it, ${again}${left.length ? `, for "Shortcuts: none found, <a file:line read in each>" or a row each, over these:\n${left.map((f) => `  - ${f}`).join('\n')}` : `, then push:\n${huntAsk()}`}`;
 }
 export const NOTHING = 'in at least three words, or "Replaced: nothing — <why>", the why in three';
 /* What a toolkit push hands its reviewers beside the rules: before, promised and now of each number, and the questions. */
@@ -252,11 +259,11 @@ export const ANSWER = MET + ', or "<letter>: not met — report <id>" (an open o
 export const EXIT_ANSWER = PROVEN + ', or "<letter>: not met — report <id>", an open one held for a stage of the plan still to run (bin/report claim <id>, then ' + HOLD + ')';
 export const principleList = (root = HERE) => { try { return listOf(root).map(({ id, name }) => ({ id, name })); } catch { return []; } };
 const RE = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const principleOpens = (list) => list.map((p) => `\\W*${p.id}(?:\\W+${RE(p.name)})?\\W+(?:not met|met)\\b`).join('|') || '(?!)';
 /* A text's answers → { <letter>: [what follows "met" or "not met", with it] }: a line opening with the letter (its name may
    follow), to the next answer or a blank line. */
 export function principleAnswers(text, list = principleList()) {
-  const open = list.map((p) => `\\W*${p.id}(?:\\W+${RE(p.name)})?\\W+(?:not met|met)\\b`).join('|'), out = {};
-  if (!open) return out;
+  const open = principleOpens(list), out = {};
   for (const m of String(text || '').replace(/<\/?[\w-]+>/g, '\n').matchAll(new RegExp(`^(?:${open})[\\s\\S]*?(?=\\n\\s*\\n|\\n(?:${open})|(?![\\s\\S]))`, 'gim'))) {
     const [, id, said] = m[0].match(/^\W*([A-Z])\b[\s\S]*?\b((?:not )?met\b[\s\S]*)$/i);
     (out[id.toUpperCase()] ||= []).push(said.trim());

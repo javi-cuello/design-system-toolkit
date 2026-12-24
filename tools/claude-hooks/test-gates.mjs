@@ -1768,7 +1768,7 @@ test('push gate: a toolkit review is handed the numbers and the two set question
   assert.match(said, /\(before, promised, now\): A1 4 of 33, 2, 4 of 33/);
   assert.match(said, /\n {2}Class: What class of fault is this[^\n]*\?\n {2}Replaced: What did this add[^\n]*\?/);
   const more = (...r) => fs.appendFileSync(s.file, r.map((x) => JSON.stringify(x)).join('\n') + '\n');
-  more(withId(review(), 'v1'), checkResult('v1', MET('bin/check:1') + '\nNo High.\nClass: a reader that skips nested rows; also opened tools/shared/count.mjs:12'));
+  more(withId(review(), 'v1'), checkResult('v1', 'No High.\n' + MET('bin/check:1') + '\nClass: a reader that skips nested rows; also opened tools/shared/count.mjs:12'));
   assert.match(String(push(s, 'w2')), /^Not pushed: the review answered no "Replaced:" line naming a file:line[^]*Replaced: What did this add/);
   more(harness('<task-notification>\n<tool-use-id>v1</tool-use-id>\n<status>completed</status>\n<result>Replaced: nothing removed</result>\n</task-notification>'));
   assert.match(String(push(s, 'w3')), /no "Replaced:"/, 'an answer with no file:line is none');
@@ -1895,6 +1895,54 @@ test('the hunt over a real change: every changed code file read, a row per file:
     put('new.mjs', 'n\nread\n');
     assert.equal(hear(rows, 'Shortcuts:\n- a.mjs:1: fixed, new.mjs:2'), '', 'in a file git does not track');
   } finally { Object.assign(touched, stub); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+// (2026-12-24: read as free text, every round of reading found a wording that passed unread or could never be closed)
+const GUESS = '- a.mjs:1: timeout raised — find why';
+/* A repo whose change touches a.mjs, and what the push still waits for once a text is heard there. */
+function huntedRepo(run) {
+  const dir = repo(), stub = { ...touched }, on = { report: (id) => (id === '1a2b3c4d' ? 'open' : 'missing') };
+  const put = (text) => fs.writeFileSync(path.join(dir, 'a.mjs'), text);
+  Object.assign(touched, realTouched);
+  try {
+    put('base\n'); gitIn(dir, 'add', '.'); gitIn(dir, 'commit', '-qm', 'base'); gitIn(dir, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+    run((...texts) => { put('one\ntwo\n'); const h = { said: false, rows: {} }; for (const t of texts) (typeof t === 'string' ? hearHunt(h, t, dir, on) : t(put)); return huntOwed(h, dir, on); }, dir);
+  } finally { Object.assign(touched, stub); fs.rmSync(dir, { recursive: true, force: true }); }
+}
+const heardAs = (name, run) => test(`the hunt's answer: ${name}`.replace("'", ''), () => huntedRepo(run));
+const NOT_IN_FORM = (line) => new RegExp(`not in the form[^]*\\n {2}> ${line.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\n[^]*"Shortcuts: none found, `);
+
+heardAs('a line in no form is said back word for word, and a later whole answer replaces it', (owed) => {
+  for (const odd of ['n/a', 'I found none', 'two found.', 'none found beyond these:', 'the `retry` is **not** bounded', 'none found, a.mjs:1 as far as I looked']) {
+    assert.match(owed(`Shortcuts: ${odd}`), NOT_IN_FORM(odd));
+    assert.equal(owed(`Shortcuts: ${odd}`, 'Shortcuts: none found, a.mjs:1'), '', odd);
+  }
+  assert.match(owed('Shortcuts:\n- a.mjs:1'), NOT_IN_FORM('- a.mjs:1'), 'a place with no words');
+  assert.match(owed('Shortcuts: none found, a.mjs:1\n\nThe wait in the reader hides a race.'), NOT_IN_FORM('The wait in the reader hides a race.'), 'words under a blank line');
+  assert.match(owed('Shortcuts: n/a', 'Shortcuts: none found'), /not in the form/, 'an answer that names nothing read replaces none');
+});
+heardAs('words before the rows are said back, and the rows stand', (owed) => {
+  for (const head of ['two found.', 'none found beyond these:', 'none found, a.mjs:2']) assert.match(owed(`Shortcuts: ${head}\n${GUESS}`), /left 1 shortcut\(s\) open[^]*\n {2}- a\.mjs:1: timeout raised — find why/, head);
+  const closed = owed(`Shortcuts: two found.\n${GUESS}`, 'Shortcuts:\n- a.mjs:1: report 1a2b3c4d');
+  assert.equal(closed, '', 'and the answer that closes them is whole');
+});
+heardAs('a table row is a row, its header none', (owed) => {
+  assert.match(owed('Shortcuts:\n\n| Where | Shortcut | Proper |\n|---|---|---|\n| `a.mjs:1` | timeout raised | find why |\n| a.mjs:2 | a guess | read it |'), /left 2 shortcut\(s\) open[^]*\n {2}- a\.mjs:1 \| timeout raised \| find why\n {2}- a\.mjs:2/);
+  assert.doesNotMatch(owed('Shortcuts:\n| Shortcut | Where |\n|:--|--:|\n| timeout raised | a.mjs:1 |'), /not in the form/, 'the place last');
+});
+heardAs('none found in each of its words, under a heading and over blank lines', (owed, dir) => {
+  for (const t of ['Shortcuts: No shortcuts found, a.mjs:1', '## Shortcuts\n\nnone found, a.mjs:1', '**Shortcuts**\n\nNone.\n\n- a.mjs:1', `Shortcuts: nothing found: ${dir}/a.mjs:1`, `<result>Shortcuts: none found, a.mjs:1</result>\n<usage>9 tokens</usage>\nThis is an automated event.`, 'Shortcuts: none found, a.mjs:1\nagentId: ab12 (use SendMessage)']) assert.equal(owed(t), '', t);
+});
+heardAs('two rows at one place are closed by two answers, or by one that says both', (owed, dir) => {
+  const two = `Shortcuts:\n${GUESS}\n- ./a.mjs:1: a sleep — wait for the event`, fix = (put) => put('ONE\ntwo\n'), at = `${dir}/a.mjs:1`;
+  assert.match(owed(two, fix, 'Shortcuts:\n- a.mjs:1: fixed, a.mjs:1'), /left 1 shortcut[^]*a sleep/, 'one answer closes one');
+  assert.match(owed(two, fix, 'Shortcuts:\n- a.mjs:1: fixed, a.mjs:1', 'Shortcuts:\n- a.mjs:1: fixed, a.mjs:1'), /left 1 shortcut/, 'the same message delivered twice is one answer');
+  for (const both of ['a.mjs:1: both fixed, a.mjs:1', `${at}: all now fixed at ${at}`, 'a.mjs:1: fixed both, a.mjs:1', 'a.mjs:1: both report 1a2b3c4d', 'a.mjs:1: fixed, a.mjs:1\n- a.mjs:1: fixed, a.mjs:1', `a.mjs:1: now fixed at ${at}\n- a.mjs:1: report 1a2b3c4d`]) assert.equal(owed(two, fix, `Shortcuts:\n- ${both}`), '', both);
+});
+heardAs('a closing answer to no row is no row, and a row that opens with its word is one', (owed) => {
+  assert.match(owed('Shortcuts:\n- a.mjs:1: fixed, a.mjs:1'), NOT_IN_FORM('- a.mjs:1: fixed, a.mjs:1'));
+  assert.match(owed('Shortcuts:\n- a.mjs:1: fixed wait of 5 s — wait for the event'), /left 1 shortcut/);
+  assert.match(owed(`Shortcuts:\n${GUESS}`, (put) => put('ONE\ntwo\n'), 'Shortcuts:\n- a.mjs:1: fixed, a.mjs:1', `Shortcuts:\n${GUESS}`), /left 1 shortcut/, 'one found again is open again');
 });
 
 test('a principle\'s answer: only "met" or "not met" opens one, and a report that is not open owns nothing', () => {
