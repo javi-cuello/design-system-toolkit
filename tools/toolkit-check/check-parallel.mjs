@@ -82,12 +82,18 @@ export function pick(pending, ok, last) {
   return best;
 }
 export const RECENT = 5; // chosen (2026-12-23): how many green runs of a step are kept, a few lands' worth, so that its times under several loads are seen
+/* The title a step cut before its verdict had printed, '' where none: check-lib.sh step leaves that line of its standard
+   output open until the verdict. */
+export const openTitle = (out) => /(?:^|\n)(\S[^\n]*?) +$/.exec(out)?.[1] || '';
 const alive = new Set(); // process groups of the steps running now, killed with the scheduler
 const killGroup = (pid) => { try { process.kill(-pid, 'SIGKILL'); } catch { /* gone already */ } };
 const fmt = (ms) => (ms < 120000 ? `${Math.round(ms / 100) / 10} s` : `${Math.round(ms / 6000) / 10} min`);
-for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { for (const p of alive) killGroup(p); process.exit(128); });
+// (asked for as a schedule starts, never on import: land.mjs reads openTitle here and stops its own way)
+let heeds = false;
+const heed = () => { if (!heeds) for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { for (const p of alive) killGroup(p); process.exit(128); }); heeds = true; };
 
 export function schedule({ steps, workers, limits, state, runner, last = null, ceilingMs = Number(process.env.TOOLKIT_CHECK_STEP_CEILING_MS) || DEFAULT_CEILING_MS, write = (s) => process.stdout.write(s), writeErr = (s) => process.stderr.write(s) }) {
+  heed();
   const pids = path.join(state, 'pids'); fs.mkdirSync(pids, { recursive: true });
   const held = {}; // tag -> how many running steps hold it
   const running = new Set();
@@ -134,8 +140,7 @@ export function schedule({ steps, workers, limits, state, runner, last = null, c
           running.delete(s); for (const t of s.tags) held[t]--;
           const read = (f) => { try { return fs.readFileSync(st + f, 'utf8'); } catch { return ''; } };
           let failed = read('.failed');
-          // (check-lib.sh step prints its title and leaves the line open until its verdict: a step cut there is named by it)
-          const title = /(?:^|\n)(\S[^\n]*?) +$/.exec(out)?.[1], cut = `step ${s.i + 1} (${s.fields.join(' ')})${title ? ` "${title}"` : ''}`;
+          const title = openTitle(out), cut = `step ${s.i + 1} (${s.fields.join(' ')})${title ? ` "${title}"` : ''}`;
           if (killed !== null) {
             // (what it had said so far, held as it ran by check-lib.sh held: a kill never leaves its reason unprinted)
             const said = read('.held').trimEnd().split('\n').filter(Boolean).slice(-40);

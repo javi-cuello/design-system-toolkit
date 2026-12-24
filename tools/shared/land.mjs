@@ -38,6 +38,7 @@ import { run as check } from './check-cache.mjs';
 import { mainOf, link, unserved, installMoved, temp, fresh } from './worktree.mjs';
 import { dependents } from './dependents.mjs';
 import { createRequire } from 'node:module';
+import { openTitle } from '../toolkit-check/check-parallel.mjs';
 import { greenTag } from '../project-check/pin.mjs';
 import { logFailure } from '../claude-hooks/events.mjs';
 import crypto from 'node:crypto';
@@ -311,7 +312,9 @@ async function stepAgain(dir, line) {
       let late = false;
       const c = execFile('sh', [path.join(dir, 'bin', 'check'), '--step', ...line.split('\t')], { cwd: dir, encoding: 'utf8', maxBuffer: 1 << 28,
         env: { ...process.env, TOOLKIT_CHECK_STATE: path.join(st, 's'), TOOLKIT_CHECK_RERUN_FILE: '', TOOLKIT_STEP_STARTED: String(Date.now() / 1000), TOOLKIT_CHECK_STEP_CEILING_MS: String(STEP_MS) } },
-      (err, stdout, stderr) => { clearTimeout(timer); resolve({ ok: !err, late, out: `${stdout || ''}${stderr || ''}${late ? `\n(stopped with the processes under it: it ran past ${STEP_MS / 1000} s)` : ''}` }); });
+      (err, stdout, stderr) => { clearTimeout(timer); const cut = err ? openTitle(stdout || '') : '';
+        // (one cut before its verdict is given it here, under the title it had printed, as the scheduler names it)
+        resolve({ ok: !err, late, out: `${stdout || ''}${stderr || ''}${cut ? `\n${cut} FAIL (no verdict of its own)` : ''}${late ? `\n(stopped with the processes under it: it ran past ${STEP_MS / 1000} s)` : ''}` }); });
       // (no input: a step that reads it meets its end, as under the scheduler)
       c.stdin.on('error', () => {}); c.stdin.end();
       // (its whole tree, not its group: it shares the land's, so a stopped land takes its steps with it)
@@ -553,7 +556,7 @@ function stopTrain(main, branch) {
 const early = (l) => { const [tag, fn] = l.split('\t'); return /(?:^|,)(?:project|home):/.test(tag) && !/chrome|lockdir/.test(tag) && fn !== 's_suite'; };
 const listOf = (dir) => spawnSync('sh', [path.join(dir, 'bin', 'check'), '--list'], { cwd: dir, encoding: 'utf8' });
 // (such a step named as the check prints it: its arguments hold the frozen folder's path, another at every land; one stopped before it printed, as bin/check's s_suite would have)
-export const titleOf = (s, out) => /^\s*(\S.*?)\s+FAIL\b/m.exec(out)?.[1] || /(?:^|\n)(\S[^\n]*?) +(?:\n\(stopped [^\n]*)?$/.exec(out)?.[1] || stepName(s).replace(/^(bin|tools|skills|plugins|standards)\//, '').replace('/tests/', '/');
+export const titleOf = (s, out) => /^\s*(\S.*?)\s+FAIL\b/m.exec(out)?.[1] || stepName(s).replace(/^(bin|tools|skills|plugins|standards)\//, '').replace('/tests/', '/');
 function earlySteps(dir, onto, files, listed) {
   if (files.every((f) => f.endsWith('.md')) || !listed.split('\n').some(early)) return [];
   if (!judgeIn(dir, onto)) return []; // (said there; the full check judges them)

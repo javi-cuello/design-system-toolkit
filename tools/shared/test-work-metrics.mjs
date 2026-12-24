@@ -117,7 +117,6 @@ test('a red says which checks failed and whose session it was; the checks that t
     // a suite stopped before it printed its name takes the one bin/check prints (s_suite)
     assert.deepEqual(['skills/a/tests/test-a.mjs', 'bin/test-b.mjs', 'tools/shared/test-c.mjs'].map((s) => titleOf(`s_suite\t${s}`, 'stopped at its time')), ['a/test-a.mjs', 'test-b.mjs', 'shared/test-c.mjs']);
     assert.equal(titleOf('s_suite\ttools/shared/test-c.mjs', '  shared/test-c.mjs --live   FAIL\n'), 'shared/test-c.mjs --live');
-    assert.equal(titleOf('s_readmes', 'every folder has a README                    \n(stopped with the processes under it: it ran past 5 s)'), 'every folder has a README', 'one cut before its verdict, by the title it had printed');
     assert.deepEqual(summaryNames('  - quoted\n== 1 FAILED\n  - old\n\n== 2 FAILED, 3 green\n  - shared/test-x.mjs\n  - plain words\nend'), ['shared/test-x.mjs', 'plain words'], 'the last summary, in its own words');
     assert.deepEqual(summaryNames('== 1 FAILED (detail above each):\n  - readmes\n  -    at run (x.mjs:1)\n   and 1 skipped (could not run here):\n  - parity\n'), ['readmes'], 'neither a skipped one nor a killed step\'s output');
     assert.deepEqual(summaryNames('== 2 FAILED:\n  - step 12 (s_suite skills/a/tests/test-a.mjs) killed: past its 30 min ceiling, ran 30 min\n  - step 3 (s_readmes) "every folder has a README" ended with exit 2 and no result\n'), ['a/test-a.mjs', 'every folder has a README'], 'a step stopped before it named itself has the name its re-run is counted by');
