@@ -355,15 +355,15 @@ export function readReview(text, { list = principleList(), statements = null, fi
 export const errorLine = (e) => `line ${e.n}, "${e.line.slice(0, 120)}": ${e.why}`;
 /* A plan's review of `stage` → { block: { at, date, body, first: its body's first line } | null, errors }: what no block holds and would else go unsaid, a
    heading of its own that does not read, and an answer under the heading that ended it. */
-export function reviewBlock(text, stage) {
-  const lines = shownLines(text), blocks = [], errors = [], own = new RegExp(`principles\\W+review\\W+of\\W+${stage}\\b`, 'i');
+export function reviewBlock(text, stage, title = REVIEW) {
+  const lines = shownLines(text), blocks = [], errors = [], own = new RegExp(`${title.replace(' ', '\\W+')}\\W+of\\W+${stage}\\b`, 'i');
   const err = (l, why) => errors.push({ n: l.n, line: l.raw.trim(), why, id: sets(l.raw) });
   lines.forEach((l, i) => {
     const h = (l.hid ? l.raw.replace(/<!--\s*/, '') : l.text).match(HEADING);
     if (!h || !own.test(h[2])) return;
-    const m = h[2].match(/^Principles review of (S\d+[a-z]?) at ([0-9a-f]{7,40}) \((\d{4}-\d{2}-\d{2})\)\s*$/);
-    if (l.hid) return void err(l, `a review inside ${l.hid}, where nothing is an answer`);
-    if (!m) return void err(l, `a review's heading is "### Principles review of ${stage} at <commit> (<yyyy-mm-dd>)"`);
+    const m = h[2].match(new RegExp(`^${title} of (S\\d+[a-z]?) at ([0-9a-f]{7,40}) \\((\\d{4}-\\d{2}-\\d{2})\\)\\s*$`));
+    if (l.hid) return void err(l, `a ${title === REVIEW ? 'review' : 'sweep'} inside ${l.hid}, where nothing is an answer`);
+    if (!m) return void err(l, `a ${title === REVIEW ? 'review' : 'sweep'}'s heading is "### ${title} of ${stage} at <commit> (<yyyy-mm-dd>)"`);
     const ends = (x) => { const g = !x.hid && x.text.match(HEADING); return !!g && g[1].length <= h[1].length && !answersOne(g[2]); };
     const next = (from) => { const k = lines.findIndex((x, j) => j >= from && ends(x)); return k < 0 ? lines.length : k; }, end = next(i + 1);
     blocks.push({ at: m[2], date: m[3], first: l.n + 1, body: lines.slice(i + 1, end).map((x) => x.raw).join('\n'), end, after: next(end + 1) });
@@ -371,8 +371,29 @@ export function reviewBlock(text, stage) {
   const got = blocks.sort((a, b) => a.date.localeCompare(b.date)).pop();
   if (!got) return { block: null, errors };
   const { end, after, ...block } = got;
-  if (end < lines.length && !/principles review of/i.test(lines[end].text)) for (const l of lines.slice(end + 1, after)) if (!l.hid && !HEADING.test(l.text) && answersOne(l.text)) err(l, `an answer after the block's end, the heading at line ${lines[end].n}`);
+  if (end < lines.length && !/(?:principles review|exit sweep) of/i.test(lines[end].text)) for (const l of lines.slice(end + 1, after)) if (!l.hid && !HEADING.test(l.text) && answersOne(l.text)) err(l, `an answer after the block's end, the heading at line ${lines[end].n}`);
   return { block, errors };
+}
+/* A stage's exit sweep (toolkit-standard §D 28; the person, 2026-12-24: "all needs to be rechecked for loose ends and hacks before
+   exiting a phase"): all the stage put on main read again, area by area, by readers who did not write it, until a read finds nothing.
+   Its block is `### Exit sweep of <stage> at <commit> (<date>)`, reviewBlock's grammar, and holds one line an area and nothing else:
+   `<area>: clean — read by <who>: <what was read, and what the reads before it found>`, in plain text, three words or more. → the
+   reasons it does not stand, [] where it does. */
+export const REVIEW = 'Principles review', SWEEP = 'Exit sweep', SWEPT = ['code', 'tests', 'docs', 'changelogs', 'commits', 'waivers'];
+export const SWEPT_BY = 'clean — read by <who>: <what was read, and what the reads before it found>';
+export function sweepFaults({ body, first = 1 }) {
+  const met = new Map(), why = [];
+  for (const { n, raw, hid } of shownLines(body, first)) {
+    const l = raw.trim(), err = (w) => why.push(errorLine({ n, line: l, why: w }));
+    if (!l) continue;
+    const m = !hid && !MARKS.test(l) && l.match(/^(?:- )?([a-z]+): clean — read by ([^:]+): (\S.*)$/), area = (l.match(/^(?:- )?([a-z]+):/) || [])[1];
+    if (hid) err(`inside ${hid}, where nothing is an answer`);
+    else if (!m) { if (SWEPT.includes(area)) met.set(area, n); err(`not written "<area>: ${SWEPT_BY}", in plain text`); }
+    else if (!SWEPT.includes(area)) err(`${area} is no area of a sweep (${SWEPT.join(', ')})`);
+    else if (met.has(area)) err(`a second answer for ${area}, beside line ${met.get(area)}`);
+    else { met.set(area, n); if (/^\W*(?:me|myself|nobody|no ?one|none|who)?\W*$/i.test(m[2])) err('names no reader'); else if (!reasoned(m[3])) err('does not say what was read, in three words or more'); }
+  }
+  return [...why, ...SWEPT.filter((a) => !met.has(a)).map((a) => `${a}: no line`)];
 }
 /* A reviewer's report, for the gate that keeps what was heard: { <letter>: [its answers] }. A letter with a line that does not read
    has that line's error in place of its answers, so it is asked again; a hidden line counts only where nothing else answers. */

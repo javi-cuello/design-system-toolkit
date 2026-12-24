@@ -43,7 +43,9 @@
  *                                            stage's start, or was not measured then or now
  *                                            (principlesReview; §D 0), or a statement of the round trip (coverage.json
  *                                            `mission`) that the stage claims is not shown true, or one an earlier exit logged
- *                                            true is now said false or has lost a test (statementsOf); a stage whose exit is
+ *                                            true is now said false or has lost a test (statementsOf), or while the plan holds no exit
+ *                                            sweep that names, for each area, a reader who found it clean, over the stage's last
+ *                                            commit (sweepRefused); a stage whose exit is
  *                                            already logged 0 is not asked again; after a logged 0 it names the checkout owed
  *   bin/status --checkout <stage>[,<stage>] [--plan <file>]   what the stages' work left behind (phase-checkout.mjs): eight
  *                                            lines, each clean, left by name, carried to a stage still to run, or "not read".
@@ -68,7 +70,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { planPath } from '../claude-hooks/state-dir.mjs';
 import { CURRENT, currentStages, stageRows, exitCommand, logExit, logCheckout, tornExits, exitsFile, stagesToRun, planTitle, stageOrder, orderWarning, loggedExits, cellOf, stageText, noteCurrent, revalidationGaps, progressRows, PROGRESS_HEAD, PROGRESS_SHAPE } from '../claude-hooks/stages.mjs';
-import { EXIT_ANSWER, REASON, reviewBlock, readReview, errorLine, principleList, principleAnswers, principleGaps, openStages, heldStage, NO_LIST } from '../claude-hooks/moves.mjs';
+import { EXIT_ANSWER, REASON, reviewBlock, readReview, errorLine, SWEEP, SWEPT, SWEPT_BY, sweepFaults, principleList, principleAnswers, principleGaps, openStages, heldStage, NO_LIST } from '../claude-hooks/moves.mjs';
 import { listOf, counts, worse, against, oneStore } from '../toolkit-check/principles.mjs';
 import { importClosure } from './import-closure.mjs';
 import { unread } from './phases.mjs';
@@ -491,6 +493,24 @@ async function statementsOf(got, stage, root, text, list) {
     said: [`the round trip's statements, ${stage} claiming ${claims.join(', ') || 'none'}:`, ...own.map((s) => `  ${s.id} ${s.says}: ${s.answer} (${s.why})`), ...(rest.length ? [`  not shown, and not ${stage}'s to show: ${rest.join(', ')}`] : []), ...(absent.length ? [`  claimed by a stage the plan's table has not, so no exit asks for them: ${absent.join(', ')}`] : [])].join('\n'),
     why: [...unread.map((e) => `"${e.line}" is a line of the review that reads as no answer (line ${e.n}: ${e.why}): no principle's ("A: met — …") and no statement's, or is not plain text (none of ~ * < >); a note goes under a heading of its own, and an answer is written "<id>: true|false|not shown — <${WHO}>", in three words or more, the id one of ${m.statements.map((s) => s.id).join(', ')}`), ...gone.map((id) => `statement ${id} is not in the mission (coverage.json), and ${claims.includes(id) ? `${stage} claims it` : 'an earlier exit logged it true'}`), ...judged.filter((s) => (claims.includes(s.id) && s.answer !== 'true') || (was.has(s.id) && (s.answer === 'false' || s.state !== 'tested'))).map((s) => `statement ${s.id} is ${s.answer}${was.has(s.id) ? ', and an earlier exit logged it true' : ''}: ${s.why}`)] };
 }
+/* Why a block of the plan (its principles review, its exit sweep) does not cover the stage's work: `at`, its commit, is not in this
+   tree's history, has not landed, or a commit of the stage's work came after it. */
+function unlanded(kind, got, at, git) {
+  const late = at && git('merge-base', at, 'HEAD') === at ? unreviewed(at, git) : null, why = [];
+  const main = git('rev-parse', '--verify', '--quiet', 'origin/main'); // no remote here: this tree's history is all there is
+  if (late && main && git('merge-base', at, main) !== at) why.push(`its ${kind} is of ${got.at}, which has not landed: origin/main has it not`);
+  if (!late) why.push(`its ${kind} is of ${got.at}, which is no commit of this tree's history (a land rebases: name the landed one)`);
+  else if (late.length) why.push(`its ${kind} is stale: ${late.length} commit(s) of its work came after ${got.at}; ${kind} them, then head the block with the last\n${late.slice(0, 5).map((l) => `    ${l}`).join('\n')}${late.length > 5 ? `\n    and ${late.length - 5} more` : ''}`);
+  return why;
+}
+/* Why a stage's exit sweep (moves.mjs SWEEP) does not stand, '' where it does: none in the plan, one that does not cover its work, or an
+   area with no reader named who found it clean. */
+function sweepRefused(text, stage, root) {
+  const git = (...a) => { const r = spawnSync('git', ['-C', root, ...a], { encoding: 'utf8' }); return r.status === 0 ? r.stdout.trim() : ''; };
+  const { block: got, errors } = reviewBlock(text, stage, SWEEP), at = got && git('rev-parse', '--verify', '--quiet', `${got.at}^{commit}`);
+  const why = [...errors.map(errorLine), ...(got ? [...unlanded('sweep', got, at, git), ...sweepFaults(got)] : [`the plan holds no sweep of ${stage}'s work for hacks and loose ends`])];
+  return why.length ? `${why.map((w) => `\n  - ${w}`).join('')}\nFresh readers go through all ${stage} put on main, area by area; what they find is fixed and landed, and the area read again until a read finds nothing. Then write in the plan, under "# Log"${got ? ', in place of the old one' : ''}, and nothing else before the next heading:\n### ${SWEEP} of ${stage} at ${git('rev-parse', '--short=9', git('merge-base', 'HEAD', 'origin/main') || 'HEAD')} (${new Date().toLocaleDateString('sv')})\n${SWEPT.map((a) => `${a}: ${SWEPT_BY}`).join('\n')}` : '';
+}
 /* → { said, refused, held }: each principle's numbers at the stage's start and now, and why the exit waits, '' when it does
    not. Read in the tree at `root`. */
 async function principlesReview(text, plan, stage, root) {
@@ -503,11 +523,7 @@ async function principlesReview(text, plan, stage, root) {
   why.push(...errors.map(errorLine));
   if (!got) why.push(`the plan holds no review of ${stage}'s work against the principles`);
   else {
-    const late = at && git('merge-base', at, 'HEAD') === at ? unreviewed(at, git) : null;
-    const main = git('rev-parse', '--verify', '--quiet', 'origin/main'); // no remote here: this tree's history is all there is
-    if (late && main && git('merge-base', at, main) !== at) why.push(`its review is of ${got.at}, which has not landed: origin/main has it not`);
-    if (!late) why.push(`its review is of ${got.at}, which is no commit of this tree's history (a land rebases: name the landed one)`);
-    else if (late.length) why.push(`its review is stale: ${late.length} commit(s) of its work came after ${got.at}; review them, then head the block with the last\n${late.slice(0, 5).map((l) => `    ${l}`).join('\n')}${late.length > 5 ? `\n    and ${late.length - 5} more` : ''}`);
+    why.push(...unlanded('review', got, at, git));
     const gaps = principleGaps(principleAnswers(got.body, list, got.first), { trees: [root], stages: openStages(text, plan, stage), held: heldStage, diff: at ? [stageStart(text, plan, stage, git) || `${at}^`, at] : null, now }, list);
     if (gaps.length) why.push(`its review answers ${list.length - gaps.length} of the ${list.length} principles\n${gaps.map((g) => `    ${g.id} · ${g.name}: ${g.why}`).join('\n')}`);
   }
@@ -682,7 +698,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       const putBack = oneStore(); // (a report filed while it counts is not this stage's doing)
       const { said, refused, held } = await principlesReview(text, file, stage, tree).finally(putBack); statements = held;
       if (said) console.log(said);
-      if (refused) { console.error(`status: ${stage}'s exit is refused, nothing logged:${refused}`); process.exit(2); }
+      const unswept = sweepRefused(text, stage, tree);
+      if (refused || unswept) { console.error(`status: ${stage}'s exit is refused, nothing logged:${unswept}${refused}`); process.exit(2); }
     }
     // (the plan goes with it: a command that asks for holds, --meets, compares with this plan's last exit)
     const r = spawnSync('sh', ['-c', cmd], { cwd: TOOLKIT, stdio: 'inherit', env: { ...process.env, TOOLKIT_EXIT_PLAN: path.resolve(file) } });

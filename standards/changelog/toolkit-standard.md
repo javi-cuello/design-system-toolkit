@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.144.5 (2026-12-24): §D 28: a stage's exit sweep is fresh readers over all the stage put on main, area by area, read again until a read finds nothing, and `bin/status --exit` refuses without its block.
 - 2.144.4 (2026-12-24): §D 28: its *Checked:* names the tests that hold the statements.
 - 2.144.3 (2026-12-24): §D 28: a stage's principles review also answers each statement of the mission (`coverage.json`) the stage claims.
 - 2.144.2 (2026-12-25): §D 29's note says what a kept promise to clear holds for: one file, and the runs of the process that made it.
