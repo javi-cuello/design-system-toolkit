@@ -618,7 +618,7 @@ ok('no plan named and no session: refused', noPlan.status === 2 && /plan/.test(n
   fs.writeFileSync(path.join(talks, '0ddba110.jsonl'), '{"bridgeSessionId":"cse_Out1"}\n');
   fs.writeFileSync(path.join(sessions, '1.json'), JSON.stringify({ sessionId: '0ddba110', pid: process.pid, name: 'round-trip' }));
   const file = path.join(home, 'toolkit-plan-0ddba110.md'), log = path.join(oState, 'toolkit-stage-exits.jsonl'), store = path.join(oState, 'reports.jsonl');
-  const write = (extra = '', review = 'A met: x.mjs:1') => fs.writeFileSync(file, `# Outs\n## Stages\n| Stage | Goal | Measure | Exit | Needs | Unblocks | Impact | Size |\n|---|---|---|---|---|---|---|---|\n| S0 base | a | m | \`true\` | – | – | aim | 1 |\n| S1 next | b | m | \`false\` | S0 | – | aim | 1 |\n\n## Current stage: S1\n${extra}\n\n# Principles review of S0 at abcdef1 (2026-12-24)\n${review}\n`);
+  const write = (extra = '', review = 'A met: x.mjs:1') => fs.writeFileSync(file, `# Outs\nOwner: round-trip (session 0ddba110)\n## Stages\n| Stage | Goal | Measure | Exit | Needs | Unblocks | Impact | Size |\n|---|---|---|---|---|---|---|---|\n| S0 base | a | m | \`true\` | – | – | aim | 1 |\n| S1 next | b | m | \`false\` | S0 | – | aim | 1 |\n\n## Current stage: S1\n${extra}\n\n# Principles review of S0 at abcdef1 (2026-12-24)\n${review}\n`);
   const oEnv = { ...env, TOOLKIT_STATE_DIR: oState, TOOLKIT_PROJECTS_ROOT: oRoot, TOOLKIT_PLANS_DIR: home, TOOLKIT_SESSIONS_DIR: sessions, TOOLKIT_TRANSCRIPTS: path.dirname(talks), TOOLKIT_ROUND_TRIP_ROOTS: path.join(home, 'no-roots'), TOOLKIT_STATUS_WAIVERS_ROOT: M };
   const out = (stages = 'S0', ...a) => { const r = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--checkout', ...[].concat(stages), '--plan', file, ...a], { encoding: 'utf8', env: oEnv }); return { ...r, all: (r.stdout + r.stderr).replace(/\n +/g, ' ') }; }; // (its wrapped lines joined)
   const exited = (o) => fs.writeFileSync(log, JSON.stringify({ stage: 'S0', code: 0, at: new Date(Date.now() + 1000).toISOString(), command: 'true', plan: file, title: 'Outs', ...o }) + '\n');
@@ -696,12 +696,24 @@ ok('no plan named and no session: refused', noPlan.status === 2 && /plan/.test(n
   const ran = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--checkout', 'S0', '--plan', file], { encoding: 'utf8', env: { ...oEnv, CLAUDE_CODE_SESSION_ID: 'cafe0001' } });
   ok('a report the running session holds is left', ran.status === 1 && /report d0e0d0e2/.test(ran.stdout), ran.stdout + ran.stderr);
   // what could not be read is never none
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/^Owner:.*\n/m, '')); const wasNamed = fs.readdirSync(sessions).map((f) => [path.join(sessions, f), fs.readFileSync(path.join(sessions, f), 'utf8')]); for (const [f] of wasNamed) fs.rmSync(f);
+  const anon = out(); for (const [f, t] of wasNamed) fs.writeFileSync(f, t); to('S1');
+  ok('an ended session no Owner line names refuses, and names the line', anon.status === 2 && /in the plan: "Owner: <name>"/.test(anon.all.replace(/\s+/g, ' ')), anon.all);
   const mute2 = (name, re) => { const r = out(); ok(name, r.status === 2 && re.test(r.all.replace(/\s+/g, ' ')), r.all); };
   fs.writeFileSync(store, '{"kind":"cla\n'); mute2('a report store with a torn line refuses, and says so', /1 line\(s\) of the report store/); fs.writeFileSync(store, '');
   const gates = path.join(oState, 'toolkit-gates-beef0001.json'); fs.writeFileSync(gates, '{"wrote":'); fs.writeFileSync(path.join(M, 'mine.txt'), 'm');
   mute2('a half written record of which files a session wrote refuses, and says so', /which files session beef0001 wrote/); fs.rmSync(gates); fs.rmSync(path.join(M, 'mine.txt'));
   const listed = oEnv.TOOLKIT_ROUND_TRIP_ROOTS; fs.writeFileSync(listed, path.join(home, 'not-there') + '\n');
   mute2('a projects root that is not there refuses, and names the list it is on', /a projects root: ENOENT.*no-roots/); fs.rmSync(listed);
+  const exits = fs.readFileSync(log, 'utf8'); fs.appendFileSync(log, '{"stage":\n');
+  mute2('a torn line of the stage exits log refuses, and says so', /1 line\(s\) of the stage exits log/); fs.writeFileSync(log, exits);
+  const makers = path.join(M, '.git', 'worktree-sessions.json'), kept = fs.existsSync(makers) ? fs.readFileSync(makers) : null; fs.writeFileSync(makers, '{');
+  mute2('a record of who made each worktree that cannot be read refuses, and says so', /which session made each worktree/); if (kept) fs.writeFileSync(makers, kept); else fs.rmSync(makers);
+  // a stash, and a branch pushed and deleted here
+  const loose1 = fs.readdirSync(M).find((f) => g(M, 'ls-files', f) === f); fs.appendFileSync(path.join(M, loose1), '\n'); g(M, 'stash', 'push', '-q', '-m', 'aside');
+  has('a stash is left', /stash [0-9a-f]+: toolkit: [^\n]*aside/); g(M, 'stash', 'drop', '-q');
+  g(M, 'checkout', '-q', '-b', 'gone-here'); fs.writeFileSync(path.join(M, 'far.txt'), 'f'); g(M, 'add', 'far.txt'); g(M, 'commit', '-q', '-m', 'far\n\nClaude-Session: https://claude.ai/code/session_Out1'); g(M, 'push', '-q', 'origin', 'gone-here'); g(M, 'checkout', '-q', 'main'); g(M, 'branch', '-qD', 'gone-here');
+  has('a toolkit branch pushed and deleted here is left', /branch origin\/gone-here: 1 commit/); g(M, 'push', '-q', 'origin', ':gone-here');
   // a trial copy and a tag
   const copy = path.join(oRoot, 'temp', 'trial', 'worktree-tried'); fs.mkdirSync(copy, { recursive: true }); g(M, 'tag', 'keep-me');
   has('a trial copy is left', /copy worktree-tried: owner not known/); has('a tag of its session is left', /tag keep-me: delete it/);

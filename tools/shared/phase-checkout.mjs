@@ -10,7 +10,7 @@
  * What another session made is left out. What nobody can be told to have made is listed "owner not known".
  *
  * A leftover of a later stage is carried by a line of the plan, and shown as carried:
- *   Carried: <worktree|branch|copy|tag|commit|file|report|library|review point> <name> to S<n>: <reason>
+ *   Carried: <worktree|branch|stash|copy|tag|commit|file|report|library|review point> <name> to S<n>: <reason>
  * `Signed: <session> <id>: <reason>` tells a session's commits by its trailer's id where its transcript is gone.
  * It holds only while S<n> is still to run: in this plan where its table has that row, else in a shared plan (another
  * session's plan has stages of the same names, and says nothing of this one's). A report's own hold is judged by its
@@ -21,15 +21,16 @@ import path from 'node:path';
 import { execFile, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { lacking } from './machines.mjs';
-import { made, mainOf } from './worktree.mjs';
+import { madeOr, mainOf } from './worktree.mjs';
 import { PROJECTS, worktreeOwner } from '../claude-hooks/owners.mjs';
 import { stateDir } from '../claude-hooks/state-dir.mjs';
 import { principleAnswers, principleList, heldStage } from '../claude-hooks/moves.mjs';
 import { reportState } from '../claude-hooks/stages.mjs';
 
 const req = createRequire(import.meta.url);
-const KINDS = 'worktree|branch|copy|tag|commit|file|report|library|review point';
+const KINDS = 'worktree|branch|stash|copy|tag|commit|file|report|library|review point';
 const UNKNOWN = 'owner not known';
+const MINE = /^\.(?:land$|at-)/; // the toolkit's own worktrees: bin/land's, and worktree.mjs temp()'s
 
 /* The plan's own lines: { carried: [{ kind, name, stage, why }], dropped: [name], signs: [{ session, id }] }. */
 export function linesOf(text) {
@@ -107,12 +108,14 @@ export async function read({ text, stages, sessions, since, exitAt, tree, due, r
   const line = async (name, get) => { const items = []; let unread = ''; try { await get(items); } catch (e) { unread = e.message.split('\n')[0]; } out.push({ line: name, items, unread }); };
   // (asked once; what throws here is said on each line that needs it, never read as nobody's)
   const once = (f) => { let v, e, done; return () => { if (!done) { done = true; try { v = f(); } catch (x) { e = x; } } if (e) throw e; return v; }; };
-  const ids = once(() => new Set([...sessions].flatMap((s) => [...signed(s, signs)]))), record = once(() => made(main));
+  const ids = once(() => new Set([...sessions].flatMap((s) => [...signed(s, signs)]))), record = once(() => madeOr(main));
   const owner = (name) => Object.entries(record()).find(([id, names]) => sessions.has(id) && names.includes(name))?.[0] || Object.entries(record()).find(([, names]) => names.includes(name))?.[0] || '';
   // a commit's: true this session's (one of its trailers is), false another's, null not known
   const signedBy = (t) => { const its = t.trim().split(/\s+/).filter(Boolean).map((x) => x.split('/').pop().replace(/^session_/, '')); return its.length ? its.some((i) => ids().has(i)) : null; };
-  const treesOf = (dir) => git(dir, 'worktree', 'list', '--porcelain').split('\n\n').map((w) => ({ dir: /^worktree (.*)$/m.exec(w)?.[1], branch: /^branch refs\/heads\/(.*)$/m.exec(w)?.[1] || '', head: /^HEAD (.*)$/m.exec(w)?.[1] || '' })).filter((w) => w.dir && w.dir !== dir && fs.existsSync(w.dir));
-  const trees = once(() => treesOf(main).filter((w) => !/^\.(?:land$|at-)/.test(path.basename(w.dir)))); // (bin/land's own, and worktree.mjs temp()'s, which goes with its command)
+  // each worktree git knows, one whose folder is gone included: its commit may be on no branch
+  const allTrees = (dir) => git(dir, 'worktree', 'list', '--porcelain').split('\n\n').map((w) => ({ dir: /^worktree (.*)$/m.exec(w)?.[1], branch: /^branch refs\/heads\/(.*)$/m.exec(w)?.[1] || '', head: /^HEAD (.*)$/m.exec(w)?.[1] || '' })).filter((w) => w.dir && w.dir !== dir);
+  const treesOf = (dir) => allTrees(dir).filter((w) => fs.existsSync(w.dir));
+  const trees = once(() => treesOf(main).filter((w) => !MINE.test(path.basename(w.dir)))); // (bin/land's own, and worktree.mjs temp()'s, which goes with its command)
   const named = (b) => trees().find((w) => w.branch === b)?.dir.split(path.sep).pop() || b.replace(/^worktree-/, '');
   // whose a worktree is: its record, or the session that ran the agent it was made for
   const agentOf = (w) => [...sessions].find((s) => worktreeOwner(w.dir).includes(s.slice(0, 8))) || (worktreeOwner(w.dir) && 'another');
@@ -146,8 +149,10 @@ export async function read({ text, stages, sessions, since, exitAt, tree, due, r
         // (more than three of one folder are one item, the folder: a list no one can settle line by line)
         for (const [k, files] of by) { const [folder, whose] = k.split('\0'); for (const f of files.length > 3 ? [`${folder}/`] : files) items.push({ kind: 'file', name: `${at}/${f}`, what: `${files.length > 3 ? `${files.length} files ` : ''}uncommitted${whose}` }); }
       }
+      // (a stash names no session)
+      for (const l of list(git(r.dir, 'stash', 'list', '--format=%h%x00%ct%x00%gs'))) { const [sha, at, what] = l.split('\0'); if (Number(at) * 1000 >= since) items.push({ kind: 'stash', name: sha, what: `${r.name}: ${what.slice(0, 50)}, ${UNKNOWN}` }); }
       // (a commit on no branch is in its worktree alone)
-      const heads = ['HEAD', ...(r.dir === main ? trees() : treesOf(r.dir)).filter((w) => !w.branch).map((w) => w.head)];
+      const heads = ['HEAD', ...allTrees(r.dir).filter((w) => !w.branch && !MINE.test(path.basename(w.dir))).map((w) => w.head)];
       const remote = git(r.dir, 'remote'), own = remote ? '' : list(git(r.dir, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/main', 'refs/heads/master'))[0] || 'HEAD';
       // (the toolkit's other branches are the third line's)
       // (kept on this machine alone, a commit has nowhere to be pushed: it is done once on that repo's main)
@@ -171,8 +176,11 @@ export async function read({ text, stages, sessions, since, exitAt, tree, due, r
     for (const r of repos()) if (r.dir !== main) for (const w of treesOf(r.dir)) { const by = agentOf(w); if (by ? sessions.has(by) : fs.statSync(path.join(w.dir, '.git')).mtimeMs >= since) items.push({ kind: 'worktree', name: `${r.name}@${path.basename(w.dir)}`, what: by ? 'ship or remove it' : UNKNOWN }); }
   });
   await line('Branches', (items) => {
-    for (const b of list(git(main, 'for-each-ref', '--format=%(refname:short)', 'refs/heads')).filter((x) => x !== 'main')) {
-      const by = owner(named(b)) || owner(b.replace(/^worktree-/, ''));
+    const here = new Set(list(git(main, 'for-each-ref', '--format=%(refname:lstrip=2)', 'refs/heads'))), me = git(main, 'config', '--default', '', 'user.email');
+    for (const b of list(git(main, 'for-each-ref', '--format=%(refname:short)', 'refs/heads', 'refs/remotes/origin')).filter((x) => !['main', 'origin', 'origin/HEAD', 'origin/main'].includes(x))) {
+      // one on the remote alone: its local one, where there is one, is judged as that
+      const away = b.startsWith('origin/') ? b.slice(7) : ''; if (away && here.has(away)) continue;
+      const by = owner(named(b)) || owner((away || b).replace(/^worktree-/, ''));
       if (by && !sessions.has(by)) continue;
       const n = lacking(main, 'origin/main', b);
       if (!n) continue;
@@ -180,6 +188,8 @@ export async function read({ text, stages, sessions, since, exitAt, tree, due, r
       const lacks = list(git(main, 'cherry', 'origin/main', b)).filter((l) => l[0] === '+').map((l) => l.slice(2)).filter((c) => !dropped.some((d) => c.startsWith(d)));
       if (!lacks.length) continue;
       const mine = by || lacks.some((c) => signedBy(git(main, 'log', '-1', `--format=${TRAILER}`, c))) ? true : lacks.every((c) => signedBy(git(main, 'log', '-1', `--format=${TRAILER}`, c)) === false) ? false : null;
+      // (one on the remote alone with no trailer is this machine's by its author: a bot's is not)
+      if (away && mine === null && !lacks.some((c) => git(main, 'log', '-1', '--format=%ae', c) === me)) continue;
       if (mine !== false) items.push({ kind: 'branch', name: b, worktree: named(b), what: `${lacks.length} commit(s) main lacks: ${few(lacks.map((c) => c.slice(0, 9)))}${mine ? '' : `, ${UNKNOWN}`}` });
     }
   });

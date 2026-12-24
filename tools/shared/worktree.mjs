@@ -213,7 +213,9 @@ export function fresh(dir, sha) {
 }
 /* The record of which worktrees each session made or reopened: { session: [name, ...] }, in the common .git. */
 const sessionsFile = (main) => path.join(execFileSync('git', ['-C', main, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'pipe'] }).trim(), 'worktree-sessions.json');
-export const made = (main) => { try { return JSON.parse(fs.readFileSync(sessionsFile(main), 'utf8')); } catch { return {}; } };
+export const made = (main) => { try { return madeOr(main); } catch { return {}; } };
+/* The same, saying so when a record is there and cannot be read (phase-checkout.mjs: no owner is guessed from it). */
+export const madeOr = (main) => { const f = sessionsFile(main); try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { if (e.code === 'ENOENT') return {}; throw new Error(`which session made each worktree, ${f}: ${e.message.split('\n')[0]}`); } };
 
 /* What `session` holds that origin/main lacks, for each worktree of its record that `pick` takes: { name, branch, ahead,
    own, first, base }, or { name, unread } with why git did not say.

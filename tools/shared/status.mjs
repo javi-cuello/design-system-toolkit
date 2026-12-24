@@ -61,7 +61,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { planPath } from '../claude-hooks/state-dir.mjs';
-import { CURRENT, currentStages, stageRows, exitCommand, logExit, logCheckout, stagesToRun, planTitle, stageOrder, orderWarning, loggedExits, cellOf, stageText, noteCurrent, revalidationGaps } from '../claude-hooks/stages.mjs';
+import { CURRENT, currentStages, stageRows, exitCommand, logExit, logCheckout, tornExits, exitsFile, stagesToRun, planTitle, stageOrder, orderWarning, loggedExits, cellOf, stageText, noteCurrent, revalidationGaps } from '../claude-hooks/stages.mjs';
 import { EXIT_ANSWER, principleList, principleAnswers, principleGaps, openStages, heldStage, NO_LIST } from '../claude-hooks/moves.mjs';
 import { listOf, counts, worse, against, oneStore } from '../toolkit-check/principles.mjs';
 import { importClosure } from './import-closure.mjs';
@@ -491,20 +491,20 @@ const readReports = async (ask) => {
 
 /* The reports a session still has to handle (reports.mjs due), by its id and, while it runs, its name (lock.mjs
    sessionName): { due, note, name }. */
-async function dueFor(ids, at = {}) {
+async function dueFor(ids, { owner = '', ...at } = {}) {
   const { due, dueNote } = await import('../claude-hooks/reports.mjs');
   const { nameOf } = await import('./lock.mjs');
-  // (a session no longer running has no name: one of them named is enough to read what is routed by name)
-  const seen = new Map(), nameless = []; let unread = '', routed = false, name = '';
+  // (a session no longer running has no name: `owner` is what the plan's own Owner line calls it)
+  const seen = new Map(); let unread = '', unrouted = '', name = '';
   for (const id of [...new Set(ids.filter(Boolean))]) {
-    const its = nameOf(id, process.env.TOOLKIT_SESSIONS_DIR || undefined);
+    const its = nameOf(id, process.env.TOOLKIT_SESSIONS_DIR || undefined) || owner;
     name = its || name;
     const d = due(id, { ...at, name: its, fetch: !seen.size });
     for (const r of d.due) seen.set(r.id, r);
-    unread ||= d.unread; if (d.unrouted) nameless.push(d.unrouted); else routed = true;
+    unread ||= d.unread; unrouted ||= d.unrouted;
   }
   const list = [...seen.values()];
-  return { due: list, note: dueNote({ due: list, unread }), name, unread, unrouted: routed ? '' : nameless[0] || '' };
+  return { due: list, note: dueNote({ due: list, unread }), name, unread, unrouted };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
@@ -573,6 +573,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const ofPlan = (e) => path.resolve(String(e.plan || '')) === path.resolve(file) || (e.title && e.title === planTitle(text)), named = (f) => path.basename(String(f || '')).match(/^toolkit-plan-([^.]+?)\.md$/)?.[1];
     const mine = new Set([named(file) || session, ...loggedExits().filter(ofPlan).map((e) => named(e.plan))].filter(Boolean));
     if (!mine.size) { console.error('status: whose work it is cannot be told: the plan\'s file names no session, and there is no CLAUDE_CODE_SESSION_ID'); process.exit(2); }
+    if (tornExits()) { console.error(`status: ${tornExits()} line(s) of the stage exits log could not be read, and each may be an exit: mend or remove them in ${exitsFile()}`); process.exit(2); }
+    // (the plan's own session, once ended, by the name its reports are routed to)
+    const owner = (/^Owner:[ \t]*([\w-]+)/m.exec(text) || [])[1] || '';
     const exited = loggedExits().filter((e) => e.code === 0 && stages.includes(e.stage) && ofPlan(e));
     // each stage's work began at the exit before its own; closed together, the earliest of them
     const began = stages.map((s) => lastExit(text, file, s, { but: stages, before: exited.find((e) => e.stage === s)?.at }) || (currentStages(text).includes(s) ? `${noteCurrent(file, s).since}T00:00:00` : ''));
@@ -586,9 +589,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       r = judge(await read({ text, stages, sessions: mine, since, exitAt: unlogged.length ? '' : exited.map((e) => e.at).sort().pop() || '', tree, dropped, signs, reviewOf,
         // (a report held for one of these stages is due, whichever is asked first; and the session running this is asked too, as
         // --exit asks it: what it claimed is this work's)
-        due: async () => { const got = []; for (const s of stages) got.push(await dueFor([...new Set([...mine, session])].filter(Boolean), { stage: s, since })); return { due: [...new Map(got.flatMap((g) => g.due).map((x) => [x.id, x])).values()], unread: got.map((g) => g.unread).find(Boolean) || '', unrouted: got.map((g) => g.unrouted).find(Boolean) || '' }; },
-        // (homes() reads a root that cannot be read as one with no project: asked first, so it is said)
-        roots: () => [...new Set([P.root(), ...P.registeredRoots()])].flatMap((root) => { try { fs.readdirSync(root); } catch (e) { throw new Error(`a projects root: ${e.message}; one no longer kept is a line to remove from ${P.rootsFile()}`); } return P.homes(root).map((h) => ({ ...h, root })); }), shown: (n, root) => (P.publicRoot(root) ? n : aliasOf(n)), trial: process.env.TOOLKIT_STATUS_WAIVERS_ROOT ? path.join(P.root(), 'temp', 'trial') : trialFolder() }), { carried, toRun, holds: stagesToRun(), closing: stages });
+        due: async () => { const got = []; for (const s of stages) got.push(await dueFor([...new Set([...mine, session])].filter(Boolean), { stage: s, since, owner })); return { due: [...new Map(got.flatMap((g) => g.due).map((x) => [x.id, x])).values()], unread: got.map((g) => g.unread).find(Boolean) || '', unrouted: got.map((g) => g.unrouted && `${g.unrouted}, or name an ended session in the plan: "Owner: <name>"`).find(Boolean) || '' }; },
+        // (projects.cjs reads a list, a root or a project's folder that cannot be read as none: asked first, so it is said)
+        roots: () => { try { fs.readFileSync(P.rootsFile()); } catch (e) { if (e.code !== 'ENOENT') throw new Error(`the list of projects roots: ${e.message}`); } return [...new Set([P.root(), ...P.registeredRoots()])].flatMap((root) => { try { for (const x of fs.readdirSync(root, { withFileTypes: true })) if (x.isDirectory()) fs.readdirSync(path.join(root, x.name)); } catch (e) { throw new Error(`a projects root: ${e.message}; one no longer kept is a line to remove from ${P.rootsFile()}`); } return P.homes(root).map((h) => ({ ...h, root })); }); }, shown: (n, root) => (P.publicRoot(root) ? n : aliasOf(n)), trial: process.env.TOOLKIT_STATUS_WAIVERS_ROOT ? path.join(P.root(), 'temp', 'trial') : trialFolder() }), { carried, toRun, holds: stagesToRun(), closing: stages });
     } catch (e) { console.error(`status: the checkout was not read, nothing recorded: ${e.message}`); process.exit(2); }
     console.log(`${stages.join(', ')} checkout, work of session ${[...mine].map((s) => s.slice(0, 8)).join(', ')} since ${since ? new Date(since).toISOString().slice(0, 16) : 'its start'}\n${render(['Line', 'State'], r.rows.map(([l, state]) => [l, state]))}`);
     // (under the table, whole: a name cut short to fit a cell cannot be acted on)

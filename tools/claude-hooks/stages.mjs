@@ -93,6 +93,8 @@ export function loggedExits(file = exitsFile()) {
   const outs = all.filter((e) => e.kind === 'checkout');
   return all.filter((e) => e.kind !== 'checkout').map((e) => (e.checkout === 'owed' && outs.some((c) => c.stage === e.stage && String(c.at) >= String(e.at) && samePlan(c, e.plan, e.title)) ? { ...e, checkout: 'done' } : e));
 }
+/* The log's lines no reader could take, as a count: each may be an exit (bin/status --checkout refuses over one). */
+export const tornExits = (file = exitsFile()) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '').split('\n').filter((l) => { try { return l && !JSON.parse(l); } catch { return true; } }).length;
 /* An exit owes its phase checkout (§D 28; bin/status --checkout), said on its own line: one logged before that shipped
    says nothing, and owes none. */
 export const logExit = (entry, file = exitsFile()) => fs.appendFileSync(file, JSON.stringify({ ...entry, checkout: 'owed' }) + '\n');
