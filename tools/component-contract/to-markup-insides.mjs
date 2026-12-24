@@ -4,7 +4,7 @@ import { declarations, borderBox, isColumn, isReversed } from './css.mjs';
 import { HOUSE, isDrawing, partSeg, vectorSvgOf, namesFor, wordsOf as sheetWords, tokenNames, markupOrder, combinations, condition, entryOf, stepOf, lackedInside } from './to-code.mjs';
 import { meets, propNamed, isProp, figmaNames, foreignOpened, partName, camel, placedOf, expand, variantDefaults, everyLayer, stacked } from './layers.mjs';
 import { TRUE, FALSE, EVERYWHERE, is, not, all, any, simplified } from './to-markup-when.mjs';
-import { JS, keyIndex, placedAs, placedMatch, atProps, propsOf, givenOf, MODES, swapKeysOf, isSelf, at, ownIconOf, pointerWords, unreadMark, ICONS } from './to-markup-props.mjs';
+import { JS, keyIndex, placedAs, innerMatch, atProps, propsOf, givenOf, MODES, swapKeysOf, isSelf, at, ownIconOf, pointerWords, unreadMark, ICONS } from './to-markup-props.mjs';
 
 /* What this component sets inside a placed instance that no prop of it carries, as the instance's render function takes
    it (its third argument, `parts`): by the placed component's own part names (data-part), each part's words (content),
@@ -32,7 +32,8 @@ export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), 
   if (!m) return {};
   const { M, back, into } = placedAs(a, hid, m, mainOf);
   const inner = Object.fromEntries(Object.keys(a).filter((k) => k.startsWith(`${hid}/`)).map((k) => [k.slice(hid.length + 1), a[k]]));
-  const match = placedMatch(M, inner);
+  // (what it leaves unsure is said for the whole contract: unstatedIn's `assisted`)
+  const { match } = innerMatch(a, hid, M);
   // (a swap whose target placedAs resolved by the key the instance states (withKeys) to a drawing of another name than
   // the value the prop passes: the placed component draws its mark by that value's name, which names no drawing, so the
   // keyed one is drawn in its place, as one placedAs leaves unresolved is. 2026-12-20: "Search" passed for a library's

@@ -20,14 +20,13 @@ const req = createRequire(import.meta.url);
    component's. One it has at none is the design's own, added in the instance, whose place derive keeps. Tested by
    test-from-code.mjs. */
 export function statedIn(anatomy, hid, id, m, mainOf) {
-  const { placedAs, placedMatch } = req('./derive.cjs');
-  const inner = Object.fromEntries(Object.entries(anatomy).filter(([k]) => k.startsWith(`${hid}/`)).map(([k, r]) => [k.slice(hid.length + 1), r]));
+  const { placedAs, innerMatch } = req('./derive.cjs');
   const rel = id.slice(hid.length + 1);
   // (a variant's props under Figma's names and values, as an instance states them)
   const figmaOf = (when) => Object.fromEntries(Object.entries(when || {}).map(([k, v]) => { const q = (m.props || {})[k] || {}, i = (q.values || []).indexOf(v);
     return [q.figma || k, q.type === 'enum' && q.figmaValues && i >= 0 ? q.figmaValues[i] : v]; }));
   const at = [anatomy[hid].with, ...(m.variants || []).map((v) => ({ ...(anatomy[hid].with || {}), ...figmaOf(v.when) }))];
-  return at.some((w) => !!placedMatch(placedAs({ ...anatomy, [hid]: { ...anatomy[hid], with: w } }, hid, m, mainOf).M, inner)[rel]);
+  return at.some((w) => !!innerMatch(anatomy, hid, placedAs({ ...anatomy, [hid]: { ...anatomy[hid], with: w } }, hid, m, mainOf).M).match[rel]);
 }
 
 /* The layout a part of a reading has, for where its children sit (unplacedIn, outOfFlowIn): a placed instance's is its

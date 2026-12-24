@@ -39,7 +39,7 @@ export function shadowDrops(layers, isBorder) {
    root has one at its props has had it cleared, as to-code writes a contract's `none` (rules.mjs CLEARED): read back so.
    Its fill likewise. The mark goes from every part. (A colour style code has none of: never read.) */
 export function readCleared(anatomy, mains, valueOf = () => undefined, { squared = false } = {}) {
-  const { atProps, placedAs, placedMatch, dims, cornered } = req('./derive.cjs');
+  const { atProps, placedAs, innerMatch, dims, cornered } = req('./derive.cjs');
   const painted = (v, on) => typeof v === 'string' && v !== CLEARED && !clearValue(v) && !clearValue(on(v));
   // (a layer inside a placed component: that component's part it is drawn as, at the nearest instance's props, by
   // derive's own match, once per instance)
@@ -49,7 +49,7 @@ export function readCleared(anatomy, mains, valueOf = () => undefined, { squared
     for (let up = (anatomy[k] || {}).parent; up && !hid; up = (anatomy[up] || {}).parent) if ((anatomy[up] || {}).kind === 'instance') hid = up;
     const h = hid && anatomy[hid], m = h && h.component && mains(h.component, h.key);
     if (!m) return null;
-    if (!partsOf.has(hid)) { const { M } = placedAs(anatomy, hid, m, mains); partsOf.set(hid, { M, match: placedMatch(M, Object.fromEntries(Object.keys(anatomy).filter((q) => q.startsWith(`${hid}/`)).map((q) => [q.slice(hid.length + 1), anatomy[q]]))) }); }
+    if (!partsOf.has(hid)) { const { M } = placedAs(anatomy, hid, m, mains); partsOf.set(hid, { M, ...innerMatch(anatomy, hid, M) }); }
     const { M, match } = partsOf.get(hid), mk = match[k.slice(hid.length + 1)];
     return mk ? { x: M[mk], on: valueOn(valueOf, M[mk], placedModes(anatomy, hid, M, mk)) } : null;
   };
@@ -141,12 +141,16 @@ export function nameBorrowed(inside, id, markup, names) {
 }
 
 /* derive's ownInsides on a reading, tagging what the design's colours decide: a colour on a placed icon kept only where
-   the design states one (`coloured`), so one dropped for its silence is the design's, said under design-colour-kept. */
+   the design states one (`coloured`), so one dropped for its silence is the design's, said under design-colour-kept. A layer
+   held to a component's part by its place where several could be meant is said under by-place, for every step of a reading
+   that matches so (readCleared, zeroTokens): each asks the same match of the same layers. */
 export function colourKept(A, anatomy, mains, opts) {
   const { ownInsides } = req('./derive.cjs');
   const alone = opts.coloured ? JSON.parse(JSON.stringify(anatomy)) : null;
   if (alone) ownInsides(alone, mains, { ...opts, coloured: null });
-  ownInsides(anatomy, mains, opts);
+  const placed = new Set();
+  ownInsides(anatomy, mains, { ...opts, placed });
+  A.add('by-place', ...[...placed].map((k) => `anatomy.${k}`));
   if (alone) A.add('design-colour-kept', ...changedPaths(alone, JSON.parse(JSON.stringify(anatomy))).map((q) => `anatomy.${q}`));
   return anatomy;
 }

@@ -271,7 +271,8 @@ export const glyphOnly = (g) => !!g && g.kind === 'graphic' && Object.keys(g).ev
 const OPENED = new WeakMap();
 export function openForeign(c, library = {}) { return openedWith(c, library).c; }
 export function foreignOpened(c, library = {}) { return openedWith(c, library).opened; }
-/* The layers it took for a held component's part by their place alone, no part there having their name: to-code says each. */
+/* The layers it took for a held component's part by their place, no part there having their name and several it could be: to-code
+   pickedByPlace says each. */
 export function takenByPlace(c, library = {}) { return openedWith(c, library).byPlace; }
 function openedWith(c, library) {
   if (!c || typeof c !== 'object') return { c, opened: new Set(), byPlace: new Set() };
@@ -339,7 +340,10 @@ function opening(c, library) {
     const byName = draws.map((A) => A[rel]).filter(Boolean);
     const byPlace = [...new Set(draws.flatMap((A) => Object.keys(A).filter((k) => k !== 'root' && (A[k].parent || 'root') === up && A[k].kind === all[id].kind && (A[k].order ?? 0) === (all[id].order ?? 0))))];
     const keys = byName.length ? [rel] : byPlace.length === 1 ? byPlace : [];
-    if (!byName.length && keys.length) taken.add(id);
+    // (certain where the held component draws one part of that kind there and this lists one such layer that names no part)
+    const parts = new Set(draws.flatMap((A) => Object.keys(A).filter((k) => k !== 'root' && (A[k].parent || 'root') === up && A[k].kind === all[id].kind && !all[`${near}/${k}`])));
+    const here = Object.keys(all).filter((k) => all[k] && all[k].parent === all[id].parent && all[k].kind === all[id].kind && !draws.some((A) => A[k.slice(near.length + 1)]));
+    if (!byName.length && keys.length && (parts.size > 1 || here.length > 1)) taken.add(id);
     // (one a prop of the held component swaps or fills is what the instance passes it there: never opened)
     if (Object.values(M.props || {}).some((p) => [...(p.swaps || []), ...(p.slots || []), ...(p.slot ? [p.slot] : [])].some((k) => keys.includes(k)))) continue;
     const Xs = draws.map((A) => A[keys[0]]).filter(Boolean);
@@ -380,7 +384,7 @@ function opening(c, library) {
   const freed = (v, o) => { const ids = Object.keys(o).filter((id) => inHeld.has(id)); if (!ids.length) return o; const a = expand(c, { ...D, ...(v.when || {}) }); return Object.fromEntries(Object.entries(o).map(([id, e]) => [id, ids.includes(id) && e && a[nearHeld(id)] && a[nearHeld(id)].kind !== 'instance' ? { ...e, kind: 'container', foreign: true } : e])); };
   const out = { ...c, anatomy: open(anatomy), variants: vs.map((v) => setOpen(v, v.add ? { ...v, add: freed(v, open(v.add)) } : v)) };
   // (opened twice is opened once: a reader handed the opened contract opens nothing more)
-  OPENED.set(out, new WeakMap([[library, { c: out, opened }]]));
+  OPENED.set(out, new WeakMap([[library, { c: out, opened, byPlace: taken }]]));
   return { c: out, opened, byPlace: taken };
 }
 export const bareProp = (k) => String(k).replace(/#\d+:\d+$/, '');

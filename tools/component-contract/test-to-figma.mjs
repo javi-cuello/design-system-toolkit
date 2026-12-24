@@ -3414,6 +3414,8 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
   { // (a layer the instance names otherwise, matched to its component's part as derive matches it)
     const renamed = (row) => ({ contract: 1, component: 'Group', props: {}, anatomy: { root: { kind: 'container' }, box: { kind: 'instance', parent: 'root', order: 0, component: 'Box' }, 'box/line': { kind: 'container', parent: 'box', order: 0, width: 'fill', ...row } }, variants: [] });
     ok('…and so does one the instance names otherwise, matched to its component\'s part', !rt(renamed({}), renamed({ modes: { ai: 'no-ai' } }), { mains }).rows.length, JSON.stringify(rt(renamed({}), renamed({ modes: { ai: 'no-ai' } }), { mains }).rows)); }
+  { const part = (order) => ({ kind: 'container', parent: 'root', order, modes: { ai: 'on' } }), said = (...ids) => { const at = new Set(), out = ownModes({ root: { kind: 'container' }, box: { kind: 'instance', parent: 'root', component: 'Box' }, 'box/dot': { ...part(0), parent: 'box' } }, (n) => (n === 'Box' ? { component: 'Box', props: {}, variants: [], anatomy: { root: { kind: 'container' }, ...Object.fromEntries(ids.map((id, i) => [id, part(i)])) } } : null), at); return `${!out['box/dot'].modes} ${[...at]}`; };
+    ok('modes left to one of several parts, taken by its place, are said; the only pair there is says nothing', said('icon', 'badge') === 'true box/dot' && said('icon') === 'true ', said('icon', 'badge')); }
   ok('…and a placed instance\'s own modes are kept', !!ownModes({ root: { kind: 'container' }, box: { kind: 'instance', parent: 'root', component: 'Box', modes: { ai: 'no-ai' } } }, mains).box.modes); }
 // an effect with no style, its layers compared field by field: a colour in any spelling and a px to its read are the same,
 // another blur a row at that layer's field (2026-11-28)
@@ -4292,6 +4294,13 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     const rebuiltWhole = await drawn({ ...c, hugHeld: notHeld, anatomy: { ...c.anatomy, 'i/pad/sub': { kind: 'instance', parent: 'i/pad', name: 'Sub', component: 'Sub', with: { On: true }, order: 5 } } }, {}, { whole: { [name]: ['i'] } });
     rebuilds = false;
     ok('…a layer kept whole rebuilt away: its host\'s layers the contract lists stay shown, said', ['Pad', 'Ring', 'Snug'].every((x) => lastHost.find(x).visible) && rebuiltWhole.missing.some((x) => /^Held \(not found again after props set on I rebuilt it/.test(x)), [lastHost.inst.children.map((x) => `${x.name}:${x.visible}`), rebuiltWhole.missing]);
+    // (the same, two of its name asked for and one there: taken by its number and then rebuilt away, it is lost, never both)
+    rebuilds = true;
+    const twice = (o) => drawn({ ...c, hugHeld: notHeld, anatomy: { ...c.anatomy, 'i/held_2': { ...c.anatomy['i/held'], order: 19 }, ...o } }, {}, { whole: { [name]: ['i'] } });
+    const twinLost = await twice({ 'i/pad/sub': { kind: 'instance', parent: 'i/pad', name: 'Sub', component: 'Sub', with: { On: true }, order: 5 } });
+    rebuilds = false;
+    const twinKept = await twice({}), heldTaken = (r) => (r.taken || []).filter((t) => /^Held in/.test(t.why)).length;
+    ok('a layer taken by its number and then rebuilt away is said as not drawn, never as taken too', heldTaken(twinKept) === 1 && heldTaken(twinLost) === 0 && twinLost.missing.some((x) => /^Held \(not found again/.test(x)), [twinKept.taken, twinLost.taken, twinLost.missing]);
     // (props set late on the host, rebuilding it before Held's own layers are looked for: none looked for in the host above,
     // so no vector of the host recoloured nor its Pad padded)
     rebuilds = true;

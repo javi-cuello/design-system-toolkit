@@ -2012,7 +2012,7 @@ const scaledBoth = (c) => !!c && c.horizontal === 'scale' && c.vertical === 'sca
 const asInInstance = (e) => { delete e.absolute; if (!scaledBoth(e.constraints)) delete e.constraints; return e; };
 // (`named`: whether a layer's name inside an instance is the instance's to say, an override (the design's, and wholeIn's
 // question of it); a reading from code names no layer, so it matches by place alone: `placed`, a Set, is given each layer
-// matched so, unless it is the one part of its component there)
+// matched so where more than one could be meant, placedMatch's `unsure`)
 function ownInsides(anatomy, mains, { partial = false, whole = new Set(), coloured = null, reading = false, named = !reading, found = null, folded = null, emptied = null, cuts = null, cutParts = null, stretchedHits = null, stretchedKept = null, stretched = false, placed = null, written = writtenBy(mains), ids = WALKED_AT.get(anatomy) } = {}) {
   ownStyling(anatomy, mains, written);
   const walk = reading ? { refused: () => null } : walkOf(anatomy, ids); // (a reading from code records every field it is held to)
@@ -2068,9 +2068,8 @@ function ownInsides(anatomy, mains, { partial = false, whole = new Set(), colour
     // id is (PART_OF_ID). Where none says it, its place alone is no record of which part it is: left unmatched, so the
     // part it might be reads as hidden and the instance is kept whole, every layer as walked, and said as a gap
     // (no-guess, toolkit-standard §D 15); a reading's match, from-code's, is its own owner's)
-    const byPlace = new Set();
-    const match = placedMatch(M, Object.fromEntries(inner.map((k) => [k.slice(id.length + 1), anatomy[k]])), { reading, placed: byPlace });
-    if (reading && placed) for (const r of byPlace) { const e = anatomy[`${id}/${r}`], up = M[match[r]].parent; if (!e.component || Object.values(M).filter((x) => x.parent === up && x.component === e.component).length !== 1) placed.add(`${id}/${r}`); }
+    const { match, byPlace, unsure } = innerMatch(anatomy, id, M, { reading });
+    if (reading && placed) for (const r of unsure) placed.add(`${id}/${r}`);
     if (!reading) {
       const partOf = PART_OF_ID.get(m), at = ids && ids.get(id), own = at && at.id, toKey = new Map(Object.entries(back || {}).map(([k, v]) => [v, k]));
       const pre = typeof own === 'string' ? `I${own.replace(/^I/, '')};` : null;
@@ -2423,19 +2422,28 @@ function asPlaced(M) {
    the one part of the same kind at the same order under the part its parent matched, that no layer here names. A
    reading's glyph mark (`reading`) is of an icon instance's kind where it names that icon (asGlyphOf): the markup marks
    a placed icon so, under the design's own key for it (2026-12-03: a pager's icon the design renames arrow-right, read
-   as a glyph at its place, unmatched, kept as an override with the colour its Icon button gives it). */
-function placedMatch(M, inner, { reading = false, placed = null } = {}) {
-  const match = {}, taken = new Set(Object.keys(inner).filter((k) => M[k]));
+   as a glyph at its place, unmatched, kept as an override with the colour its Icon button gives it).
+   `match` with how it matched, so no caller takes one unsaid: `byPlace` the layers matched by their place, and of those
+   `unsure`, each where more than one could be meant: several parts of its kind there that no layer names, or several
+   layers there that name no part. One of each is the only pair there is, so it is certain. */
+function placedMatch(M, inner, { reading = false } = {}) {
+  const match = {}, byPlace = new Set(), unsure = new Set(), named = new Set(Object.keys(inner).filter((k) => M[k])), taken = new Set(named);
   for (const k of Object.keys(inner).sort((x, y) => x.split('/').length - y.split('/').length)) {
     if (M[k]) { match[k] = k; continue; }
     const up = k.includes('/') ? k.slice(0, k.lastIndexOf('/')) : 'root', mp = up === 'root' ? 'root' : match[up];
     // a slot's children are what a caller puts there, never its sample renamed
     if (!mp || (M[mp] && M[mp].kind === 'slot')) continue;
     const e = inner[k], at = Object.keys(M).filter((mk) => mk !== 'root' && (M[mk].parent || 'root') === mp && M[mk].kind === asGlyphOf(e, M[mk], reading).kind && (M[mk].order ?? 0) === (e.order ?? 0) && !taken.has(mk));
-    if (at.length === 1) { match[k] = at[0]; taken.add(at[0]); if (placed) placed.add(k); }
+    if (at.length !== 1) continue;
+    match[k] = at[0]; taken.add(at[0]); byPlace.add(k);
+    const kind = M[at[0]].kind, parts = Object.keys(M).filter((mk) => mk !== 'root' && (M[mk].parent || 'root') === mp && M[mk].kind === kind && !named.has(mk));
+    const layers = Object.keys(inner).filter((o) => !named.has(o) && (o.includes('/') ? o.slice(0, o.lastIndexOf('/')) : 'root') === up && asGlyphOf(inner[o], M[at[0]], reading).kind === kind);
+    if (parts.length > 1 || layers.length > 1) unsure.add(k);
   }
-  return match;
+  return { match, byPlace, unsure };
 }
+/* The layers inside the placed instance `id` of `anatomy` matched to the parts `M` (placedAs's): placedMatch's answer. */
+const innerMatch = (anatomy, id, M, opts) => placedMatch(M, Object.fromEntries(Object.keys(anatomy).filter((k) => k.startsWith(`${id}/`)).map((k) => [k.slice(id.length + 1), anatomy[k]])), opts);
 
 /* An instance of a component this library does not hold (an icon from its own set) that draws one graphic, scaled to
    the instance on both axes: its frame clipping that graphic is the icon's own (a glyph code draws is cut to its own
@@ -3169,4 +3177,4 @@ const keyOf2 = (at, name) => JSON.stringify([at, name]);
 
 // a table of sets as lists, each in one order (from-code-boxes.mjs writes its bridge the same way)
 function sortedLists(m) { return Object.fromEntries(Object.entries(m).map(([k, v]) => [k, [...v].sort()])); }
-module.exports = { sortedLists, FAR_KEPT, keyOf2, RUN_OWN, partsById, layersByPlace, GROUPED, groupWords, groupConstraints, fieldsOf, sameParts, writtenOf, dims, cornered, derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, keyIndex, atProps, propsAt, glyphColour, glyphCollections, ownGlyphOf, placedGlyphs, ownStyling, OWN, normalForm, cornerless, byComponentName, ownGlyph, ownInsides, asPlaced, placedMatch, placedAs, twinWords, wholeHosts, wholeIn, textGrows, overlaps, drawnChildren, FACTS };
+module.exports = { sortedLists, FAR_KEPT, innerMatch, keyOf2, RUN_OWN, partsById, layersByPlace, GROUPED, groupWords, groupConstraints, fieldsOf, sameParts, writtenOf, dims, cornered, derive, expand, selfCheck, flipPoint, SHAPE, variantDefaults, bridge, fold, mainsFrom, keyIndex, atProps, propsAt, glyphColour, glyphCollections, ownGlyphOf, placedGlyphs, ownStyling, OWN, normalForm, cornerless, byComponentName, ownGlyph, ownInsides, asPlaced, placedAs, twinWords, wholeHosts, wholeIn, textGrows, overlaps, drawnChildren, FACTS };

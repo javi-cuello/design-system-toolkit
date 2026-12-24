@@ -120,11 +120,12 @@ export const wholeHosts = (contract, mains) => req('./derive.cjs').wholeHosts(co
 /* A layer inside a placed instance whose variable modes are its component's part's there, said without them: the walk
    records a placed layer's modes only where overridden, and derive leaves a reading's equal ones out alike, so a side that
    says the component's own (a layer filled from its component, ownInPlaced) and one that leaves them unsaid are the same.
-   Its nearest placed instance the library holds decides; an instance's own modes stay, as derive keeps them. Tested by
+   Its nearest placed instance the library holds decides; an instance's own modes stay, as derive keeps them. `unsure`, a Set,
+   is given each layer so said of a part taken by its place where several could be meant. Tested by
    test-to-figma.mjs. */
-export function ownModes(side, mains) {
+export function ownModes(side, mains, unsure = null) {
   if (!mains || !side) return side;
-  const { placedAs, placedMatch } = req('./derive.cjs');
+  const { placedAs, innerMatch } = req('./derive.cjs');
   const out = { ...side }, seen = new Map();
   for (const [id, e] of Object.entries(side)) {
     if (!e || e.kind === 'instance' || !e.modes || !id.includes('/')) continue;
@@ -134,9 +135,9 @@ export function ownModes(side, mains) {
       if (!m) continue;
       // (its layers matched to its component's parts as derive matches them, placedMatch: a layer the instance names or
       // places otherwise is still that part)
-      if (!seen.has(h)) { const { M } = placedAs(side, h, m, mains); seen.set(h, { M, match: placedMatch(M, Object.fromEntries(Object.keys(side).filter((k) => k.startsWith(`${h}/`)).map((k) => [k.slice(h.length + 1), side[k]]))) }); }
-      const { M, match } = seen.get(h), x = M[match[id.slice(h.length + 1)]];
-      if (x && req('../tokens/modes.cjs').sameModes(x.modes, e.modes)) { const { modes: _, modeIn: __, ...rest } = e; out[id] = rest; }
+      if (!seen.has(h)) { const { M } = placedAs(side, h, m, mains); seen.set(h, { M, ...innerMatch(side, h, M) }); }
+      const { M, match, unsure: several } = seen.get(h), rel = id.slice(h.length + 1), x = M[match[rel]];
+      if (x && req('../tokens/modes.cjs').sameModes(x.modes, e.modes)) { if (unsure && several.has(rel)) unsure.add(id); const { modes: _, modeIn: __, ...rest } = e; out[id] = rest; }
       break;
     }
   }

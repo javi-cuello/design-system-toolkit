@@ -489,6 +489,13 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
   const named = await draw([icon('x'), text('Row', 'a')], [I('x'), T('Row', 'a')]);
   check('a screen\'s layer found by its own name alone is not said as taken by its place', only(named) && !named.missing.some((m) => /(in|inside) Bar/.test(m)), named);
 
+  // (a text and an instance of one name are two layers: each found by its kind, in either order, nothing said)
+  const mixed = [text('Row', 'a'), icon('Row')], drawnMixed = await draw(mixed, [T('Row', 'a'), I('Row', { of: 'k-x' })]), turned = await draw(mixed, [I('Row', { of: 'k-x' }), T('Row', 'a')]);
+  const rowsLost = (d) => d.missing.filter((m) => /Row (in|inside) Bar/.test(m));
+  check('a text and an instance of one name are not said as two of that name', only(drawnMixed) && !rowsLost(drawnMixed).length, drawnMixed);
+  check('…nor where the library lists them the other way round, each the one of its kind', only(turned) && !rowsLost(turned).length, turned);
+  check('a part drawn is said with no empty variant name', !twins.taken.some((t) => /\(\)/.test(t.at)) && !place.taken.some((t) => /\(\)/.test(t.at)), [twins.taken, place.taken]);
+
   // eval --screens, over what to-figma prints of a real drawing: a layer drawn is never counted as not drawn
   {
     const fs = (await import('node:fs')).default, os = (await import('node:os')).default, path = (await import('node:path')).default, { drawScreens } = await import('./eval.mjs');
@@ -539,8 +546,8 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
   // what a screen puts on a layer by the place REST gives it, its pictures and a template's booleans: the same rule
   {
     const box = (name, children = []) => ({ type: 'FRAME', name, w: 40, h: 40, children });
-    const at = async (children, extra, opts = {}, known = {}) => {
-      const f = fakeFigma({ known });
+    const at = async (children, extra, opts = {}, known = {}, tweak = () => {}) => {
+      const f = fakeFigma({ known }); tweak(f);
       const r = await runOffline(pluginCode({ ...screenContract({ ...screen, tree: { type: 'FRAME', name: 'S', w: 200, h: 60, children } }), ...extra }, { variants }, { screen: opts }), f);
       if (r.error) throw new Error(r.error);
       return { rows: (r.taken || []).map((t) => t.why), count: (r.taken || []).reduce((n, t) => n + (t.count || 1), 0), assisted: r.unstated.assisted['by-place'] || 0, missing: r.missing, taken: r.taken };
@@ -557,6 +564,9 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
     const rest = (...names) => ({ children: names.map((name) => ({ name, children: [{ name: 'Logo', fills: [{ type: 'IMAGE', imageRef: 'h' }] }] })) });
     const fewer = await at([box('Row', [box('Logo')])], { pictures: picturesOf(rest('Row', 'Row')).slice(0, 1) }), same = await at([box('Row', [box('Logo')])], { pictures: picturesOf(rest('Row')) });
     check('…nor silent where the screens file holds more of that name than the drawing', holds(fewer, 1, why('Logo', 'its picture')) && holds(same, 0), [fewer, same]);
+    const locked = { ...image(['Row', 0], ['Logo', 0]) }; Object.defineProperty(locked, 'fills', { value: 'refused', enumerable: true });
+    const refusedPic = await at(rows(), { pictures: [locked] }, {}, {}, (f) => { const make = f.figma.createFrame; f.figma.createFrame = (...a) => { const n = make(...a); let v = n.fills; Object.defineProperty(n, 'fills', { configurable: true, enumerable: true, get: () => v, set: (x) => { if (x === 'refused') throw new Error('refused'); v = x; } }); return n; }; });
+    check('…and one Figma refuses is not said as put there', holds(refusedPic, 0) && refusedPic.missing.some((m) => /1 picture\(s\) with no place/.test(m)), refusedPic);
     const showsFewer = await at([box('Row')], bool([['Row', 0, 2]]), { template: true });
     check('…a template\'s boolean the same', holds(showsFewer, 1, why('Row', 'shown by On')), showsFewer);
     const shows = await at(rows(), bool([['Row', 1]]), { template: true });
@@ -571,6 +581,10 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
   const drawnKinds = Object.keys(GAP_KINDS).filter((k) => GAP_KINDS[k].drawn);
   const lists = drawnKinds.map((k) => { const l = gapList(() => 'here'); l.say(k, 'w'); return { k, missing: [...l], taken: l.taken(), unstated: l.unstated() }; });
   const again = drawnKinds.map((k) => { const l = gapList(); l.say(k, 'one of 2', 'a').say(k, 'one of 3', 'a').say(k, 'one of 2', 'b'); return l.taken(); });
+  const undone = drawnKinds.map((k) => { const l = gapList(); l.say(k, 'w', 'a').say(k, 'w', 'b').say(k, 'v', 'c'); l.untake('a'); l.untake('c'); const left = l.taken(); l.say(k, 'w', 'a'); return [left, l.unstated().assisted[k]]; });
+  check('a layer taken and then lost is taken back, its place alone, and can be said again', undone.every(([left, now]) => left.length === 1 && left[0].at === 'b' && !left[0].count && now === 2), undone);
+  const many = gapList(); for (let i = 1; i <= 8; i++) many.say(drawnKinds[0], `row ${i}`, `at ${i}`);
+  check('the closing line names six and how many more, the result every one', /row 6 \(and 2 more\)$/.test(takenSaid(many.taken())) && many.taken().length === 8, takenSaid(many.taken()));
   check('a layer found again under other words is one row still, and another place of the same words is counted', again.every((t) => t.length === 1 && t[0].count === 2 && t[0].paths.join() === 'a,b'), again);
   check('every kind marked drawn is said apart from what is missing, counted as assisted, and said on the closing line', drawnKinds.length > 0 && lists.every((l) => !l.missing.length && l.taken.length === 1 && !l.unstated.gaps.length && l.unstated.assisted[l.k] === 1 && takenSaid(l.taken).includes('w')) && takenSaid([]) === '', lists);
 }

@@ -114,9 +114,14 @@ const child = (node, name, twins) => {
   return all[0] || null;
 };
 const walkPath = (node, path, twins) => path.reduce((n, name) => child(n, name, twins), node);
-// { "layer-by-order": [cell id, …] }: cells where a layer read or written was the first of several of its name.
+// { "layer-by-order": [cell id, …] }: cells where a layer or a label property read or written was the first of several of its name.
 const byOrder = (cells) => (cells.length ? { "layer-by-order": cells } : {});
-const labelKey = (node) => Object.keys(node.componentProperties || {}).find((k) => k.startsWith("Label text"));
+// The label's property: the one named `Label text` (Figma's `#id` aside), else the one whose name begins so; of several, the first, and `twins` is given the name.
+const labelKey = (node, twins) => {
+  const all = Object.keys(node.componentProperties || {}).filter((k) => k.startsWith("Label text")), own = all.filter((k) => k.replace(/#[^#]*$/, "") === "Label text"), fit = own.length ? own : all;
+  if (fit.length > 1) twins.add("Label text");
+  return fit[0];
+};
 const boundId = (paints) => (paints && paints[0] && paints[0].boundVariables && paints[0].boundVariables.color || {}).id || null;
 
 // Fill one cell. `deps.bindPaint(paint, variable)` is figma.variables.setBoundVariableForPaint.
@@ -125,7 +130,7 @@ function applyCell(node, cell, variable, deps, twins = new Set()) {
   const say = (problem) => issues.push({ id: cell.id, label: cell.label || labelFor(variable.name), problem });
   const plan = swatchPlan(cell.content);
   if (!plan) { say(`unknown Content variant "${cell.content}"`); return issues; }
-  const key = labelKey(node);
+  const key = labelKey(node, twins);
   if (!key) { say("no \"Label text\" property"); return issues; }
   node.setProperties({ Content: cell.content, [key]: cell.label || labelFor(variable.name) });
   // Read the layers AFTER the switch: the variant's children replace the old ones.
@@ -153,7 +158,7 @@ async function auditTable(table, deps) {
   const auditCell = async (node, twins) => {
     measures.cells++;
     const props = node.componentProperties || {};
-    const key = labelKey(node);
+    const key = labelKey(node, twins);
     const label = key ? props[key].value : null;
     const variant = props.Content ? props.Content.value : null;
     const say = (problem) => issues.push({ id: node.id, label, problem });
@@ -184,10 +189,11 @@ async function auditTable(table, deps) {
   const frames = (node) => {
     const lvl = (node.children || []).find((c) => c.type === "INSTANCE" && /^Level (1|2|3-4)$/.test(c.name));
     if (lvl && node.type === "FRAME") {
-      const k = labelKey(lvl), props = lvl.componentProperties || {};
+      const twins = new Set(), k = labelKey(lvl, twins), props = lvl.componentProperties || {};
       const empty = props.Empy && props.Empy.value === "True";
       if (k && !empty) {
         measures.levelFrames++;
+        if (twins.size) twinned.push(lvl.id);
         if (props[k].value !== node.name) issues.push({ id: node.id, label: props[k].value, problem: `frame named "${node.name}" holds a ${lvl.name} labelled "${props[k].value}"` });
       }
     }

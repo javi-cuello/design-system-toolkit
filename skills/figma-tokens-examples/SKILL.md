@@ -5,7 +5,7 @@ description: Builds, extends, or repairs the "Tokens mapping" example tables on 
 
 # Figma Tokens Examples
 
-**Version 1.8.1** — history in CHANGELOG.md.
+**Version 1.8.2** — history in CHANGELOG.md.
 
 This skill builds, extends or repairs the "Tokens mapping" example tables on a Figma page. Each table shows how the design system's Role, Type, Emphasis and State taxonomy maps onto real colour variables. The tables are examples, not a mirror of every variable: a representative set of rows is usually enough. A script lays out the rows, binds the swatches and audits the result; the agent chooses the sample and clones the frames. Use it to build or fix a mapping table, add a category section, or fill missing rows.
 

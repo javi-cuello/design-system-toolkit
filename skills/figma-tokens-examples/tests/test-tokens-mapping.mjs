@@ -99,6 +99,16 @@ await check("of two layers of one name the first is written, and the cell is sai
   const a = await auditTable({ name: "T", type: "FRAME", children: [two, one] }, deps);
   assert.deepEqual(a.unstated.assisted, { "layer-by-order": ["1:5"] });
 });
+await check("of two label properties the one named so is written; of two that only begin so, the first, and it is said", async () => {
+  const cell = (id, ...names) => { const n = levelToken(id, "Stroke"); n.componentProperties = { Content: n.componentProperties.Content, ...Object.fromEntries(names.map((k) => [k, { value: "" }])) }; return n; };
+  const named = cell("1:7", "Label text small#0:2", "Label text#0:1"), begun = cell("1:8", "Label text A#0:1", "Label text B#0:2"), nodes = { "1:7": named, "1:8": begun };
+  const r = await writeCells(["1:7", "1:8"].map((id) => ({ id, content: "Stroke", variable: "s", label: "x" })), async (id) => nodes[id], async () => ({ variable: VARS["v:st"] }), deps);
+  assert.deepEqual([named.componentProperties["Label text#0:1"].value, named.componentProperties["Label text small#0:2"].value, begun.componentProperties["Label text A#0:1"].value], ["x", "", "x"]);
+  assert.deepEqual(r.unstated.assisted, { "layer-by-order": ["1:8"] });
+  const row = { id: "2:1", name: "Level 1", type: "INSTANCE", componentProperties: { "Label text A#0:1": { value: "R" }, "Label text B#0:2": { value: "R" } }, children: [] };
+  const a = await auditTable({ name: "T", type: "FRAME", children: [named, begun, { name: "R", type: "FRAME", id: "2:0", children: [row] }] }, deps);
+  assert.deepEqual(a.unstated.assisted, { "layer-by-order": ["1:8", "2:1"] });
+});
 await check("a swatch layer that is not there is reported, not skipped", async () => {
   const n = levelToken("1:4", "Text", { textName: "A" });
   const issues = applyCell(n, { id: "1:4", content: "Text" }, VARS["v:tx"], deps);

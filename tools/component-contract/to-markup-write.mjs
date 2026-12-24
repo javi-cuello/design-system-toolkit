@@ -1,6 +1,6 @@
 /* The tree written out: React, a web component, a Kirby snippet, the parity mapping and the stories.
    Reached through to-markup.mjs only. */
-import { said, HOUSE, withTokenNames, missingSaid, MARKUP_BANNER as BANNER, ringOf, isDrawing, controlOf, boundRoleOf, entryOf, partsOf, copyOf, selectorOf, copyPlace, partSeg, namer, pseudoClasses, heldValue, entrySample, disabledKey, nestedSelector, copySelector, sampleSelector, pointerWithOf, placedSettings, condition, PREFIX } from './to-code.mjs';
+import { said, HOUSE, pickedByPlace, heldOf, withTokenNames, missingSaid, MARKUP_BANNER as BANNER, ringOf, isDrawing, controlOf, boundRoleOf, entryOf, partsOf, copyOf, selectorOf, copyPlace, partSeg, namer, pseudoClasses, heldValue, entrySample, disabledKey, nestedSelector, copySelector, sampleSelector, pointerWithOf, placedSettings, condition, PREFIX } from './to-code.mjs';
 import { PARAGRAPH_BREAK } from './rules.mjs';
 import { partName, placedOf, swapsOf, figmaWord, variantDefaults, expand, layerName, setValue, foreignOpened, camel } from './layers.mjs';
 import { IDENT } from '../shared/prop-attr.mjs';
@@ -171,10 +171,11 @@ function hOf(item, depth) {
    and for eval.mjs's count (`unsaid`), so the two never disagree. Tested by test-to-markup.mjs. */
 export const unsaidIn = (c, opts = {}) => unstatedIn(c, opts).gaps.filter((g) => g.kind !== 'token-collection');
 /* The same in the one shape a translator counts its gaps in (to-code's sheetAndGaps too), the tokens it could not name
-   among them; nothing is guessed, so `assisted` is empty. */
+   among them; `assisted`, by rule, each layer taken for a placed component's part by its place where several could be. */
 export function unstatedIn(c, { library = {}, settings = HOUSE } = {}) {
   const { out: t, missing } = withTokenNames(c, settings, () => build(c, c.folder || 'x', { naming: { kind: 'element', prefix: 'ds-' }, library, jsx: false, settings }));
-  return unstatedOf(t, c.component, missing);
+  const placed = pickedByPlace(c, library);
+  return { ...unstatedOf(t, c.component, missing), assisted: placed.length ? { 'by-place': placed } : {} };
 }
 function unstatedOf(t, component, missing) {
   const why = missingSaid(component, missing);

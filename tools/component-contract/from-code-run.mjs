@@ -288,7 +288,7 @@ export async function main() {
     const fr = figmaContract && figmaContract.anatomy && figmaContract.anatomy.root || {};
     const room = roomGiven(fr);
     if (room) notes.push(`read in a room ${room} wide, the width Figma draws the component at`);
-    const { ownStyling, ownInsides, normalForm, byComponentName, placedAs, placedMatch, wholeHosts } = req('./derive.cjs');
+    const { ownStyling, ownInsides, normalForm, byComponentName, placedAs, innerMatch, wholeHosts } = req('./derive.cjs');
     // (held to the library's token build its contracts were read under: byComponentName's `written`)
     const mainOf = byComponentName([...official.values()]);
     // the instances the design keeps whole (one hides a layer no prop shows): there it keeps layers equal to its component's,
@@ -571,7 +571,7 @@ export async function main() {
         if (fc && L.carriedAttr) for (const [k, p] of Object.entries(fc.props || {})) if (p.type === 'string' && p.figma && !(p.sets || []).length && w[p.figma] === undefined) { const at = L.carriedAttr(k), v = at.startsWith('data-') ? null : x.attrs[at]; if (v != null) w[p.figma] = v; }
         Object.assign(w, shownRead(fc, w, x.shown));
         // the glyphs it draws and the content it is passed, each to the swap it is given to (swapsRead)
-        const untold = new Map(), doubts = [], given = fc ? swapsRead(fc, w, x, passedSwaps(fc, id, raw, (sl) => official.get(sl), (nm) => [...official.values()].find((y) => y.component === nm), w, (k, p, under) => !!figmaContract && swapLayerOf(figmaContract, id, k, fc, p, under), untold, (f) => doubts.push(f), !!L.sheetOwner, x.shown || {}), swapSpelling, untold, (f, names) => once(C.notes, `${id}: "${f}" is read as ${names[0]}, the first of ${names.length} glyphs drawn where it goes (${names.join(', ')}): the page does not state which is its own`)) : { w: {}, glyphOf: [] }, glyphOf = given.glyphOf;
+        const untold = new Map(), doubts = [], given = fc ? swapsRead(fc, w, x, passedSwaps(fc, id, raw, (sl) => official.get(sl), (nm) => [...official.values()].find((y) => y.component === nm), w, (k, p, under) => !!figmaContract && swapLayerOf(figmaContract, id, k, fc, p, under), untold, (f) => doubts.push(f), !!L.sheetOwner, x.shown || {}), swapSpelling, untold, (f) => A.add('first-glyph', `anatomy.${id}.with.${f}`)) : { w: {}, glyphOf: [] }, glyphOf = given.glyphOf;
         Object.assign(w, given.w);
         // (a drawing's swap its own boolean shows, given where that boolean hides its layer: carried on its element
         // (to-markup hiddenSwap), read from that one attribute where nothing drawn said it, as Figma keeps it on the
@@ -676,15 +676,14 @@ export async function main() {
         { const R = atProps(hm, h.with || {}).root; if (R) A.take('placed-main-token', { anatomy: { [hid]: h } }, () => zeroTokens(h, { ...R, modesIn: placedModes(anatomy, hid, { root: R }) }, L.value, { fill: true })); }
         const inner = Object.fromEntries(Object.keys(anatomy).filter((k) => k.startsWith(`${hid}/`)).map((k) => [k.slice(hid.length + 1), anatomy[k]]));
         if (!Object.keys(inner).length) continue;
-        const { M } = placedAs(anatomy, hid, hm, mainOf), match = placedMatch(M, inner);
+        const { M } = placedAs(anatomy, hid, hm, mainOf), { match } = innerMatch(anatomy, hid, M); // (what it leaves unsure: colourKept says it, by-place)
         for (const [rel, e] of Object.entries(inner)) if (match[rel] && M[match[rel]].kind === e.kind) A.take('placed-main-token', { anatomy: { [`${hid}/${rel}`]: e } }, () => zeroTokens(e, { ...M[match[rel]], modesIn: placedModes(anatomy, hid, M, match[rel]) }, L.value, { fill: true }));
       }
-      const placed = new Set(); readCleared(anatomy, mainOf, L.value, { squared: !!L.self }); normalForm(anatomy); colourKept(A, anatomy, mainOf, { partial: true, whole: wholeIn, coloured: colouredOf, reading: true, placed });
+      readCleared(anatomy, mainOf, L.value, { squared: !!L.self }); normalForm(anatomy); colourKept(A, anatomy, mainOf, { partial: true, whole: wholeIn, coloured: colouredOf, reading: true });
       // (an instance the design hides a layer of, with nothing shown in it on the page (`nothingIn`), of a component that
       // draws some at the props read, hides them all: the word derive gives one walked so. Of one the design keeps no
       // layer of hidden, a page that shows nothing in it is not judged here: its component may draw it on its own box)
       for (const [id, e] of Object.entries(anatomy)) { if (!e.nothingIn) continue; delete e.nothingIn; const m = wholeIn.has(id) && mainOf(e.component, e.key); if (m && Object.keys(placedAs(anatomy, id, m, mainOf).M).some((k) => k !== 'root')) e.hidesAll = true; }
-      for (const k of placed) once(C.notes, `${k}: matched to its component's part by its place alone: the page does not state which part it is`);
       Object.defineProperty(anatomy, 'drawn', { value: drawn });
       // what assistive technology is told at this combination and what Tab reaches (parity/ax.mjs), once per combination,
       // last (it presses Tab); a question the read cache keeps as any other, by the reader's source and the container.

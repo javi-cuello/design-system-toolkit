@@ -545,7 +545,7 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
   const sizeless = libraryRelease !== undefined && (!libraryRelease || req('../snapshot/spec.cjs').versionLess(libraryRelease, '0.82.0'));
   // (the texts whose colour runs the markup cannot carry, which a browser's reading does not hold: counted and said,
   // never compared, never silent)
-  const runsUnread = new Set(), farOnce = new Set(), restated = new Map(), uncarriedMemo = new Map(), runsLibrary = library;
+  const runsUnread = new Set(), modesUnsure = new Set(), farOnce = new Set(), restated = new Map(), uncarriedMemo = new Map(), runsLibrary = library;
   const uncarried = (id) => { if (!uncarriedMemo.has(id)) uncarriedMemo.set(id, runsUncarried(runsLibrary, id, ringSettings || undefined)); return uncarriedMemo.get(id); };
   // (the library's settings, which name its focus state: as given, else those the library or the pointer's contract carries)
   const ringSettings = settings ?? [library, pointerFrom].map((x) => x && x[Symbol.for('toolkit.librarySettings')]).find(Boolean);
@@ -850,7 +850,7 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
       // (the drawn side held to the library as filled, so a part filled there is the library's to compare a field of too)
       const A2 = loose.length || open.length ? ownInPlaced(theirsIn, A, mains, here) : A;
       // (each side's layers inside a placed instance at their component's own modes, said as the walk says them: none)
-      const a = same(ownModes(A2, mains)), b = unaligned(same(ownModes(ownInPlaced(A2, B, mains, whole, { byPlace: (drawn.code || {}).from === 'code', opened, opaque }), mains)), a, layoutUnit);
+      const a = same(ownModes(A2, mains, modesUnsure)), b = unaligned(same(ownModes(ownInPlaced(A2, B, mains, whole, { byPlace: (drawn.code || {}).from === 'code', opened, opaque }), mains, modesUnsure)), a, layoutUnit);
       if (layoutUnit) lone(a, b, belowNames);
       if (layoutUnit) ungrouped(a, b, mains, tokens, [blendUnsaid(library, A2), blendUnsaid(drawn, B)]);
       unstacked(a, b, mains);
@@ -880,6 +880,7 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
   const slotsOf = (x) => new Map(Object.entries(x.props || {}).filter(([, q]) => q.type === 'slot').map(([k, q]) => [q.figma && q.figma === bareProp(q.figma) ? q.figma : k, q]));
   const ls = slotsOf(library), ds = slotsOf(drawn), notCompared = [];
   if (runsUnread.size) notCompared.push(`colour runs code draws in one colour (a prop's words, or words a variant or state changes): ${runsUnread.size}`);
+  if (modesUnsure.size) notCompared.push(`modes left to a component's part taken by its place, where several could be meant: ${[...modesUnsure].sort().join(', ')}`);
   if (farOnce.size) notCompared.push(`a scaled part's far edge stated on one side only (the parent's size it is a share of, which derive.cjs writes where that parent hugs or fills): ${farOnce.size}`);
   for (const [name, q] of ls) {
     const d = ds.get(name);
@@ -3045,7 +3046,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const recolour = (n, paint) => { if (!paint) return; for (const v of 'findAll' in n ? n.findAll((x) => x.type === 'VECTOR') : n.type === 'VECTOR' ? [n] : []) { if (paintsOn(v, 'strokes') && paintsOn(v, 'fills')) missing.say('ambiguous', `${v.name} in ${n.name}: its colour (a vector with both a fill and a stroke: which one is not stated)`); else if (paintsOn(v, 'strokes')) v.strokes = [paint]; else v.fills = [paint]; } };
   const comps = [];
   for (const [vi, variant] of P.variants.entries()) {
-    doing.variant = `variant ${vi + 1} of ${P.variants.length} (${variant.name})`; doing.part = ''; step('', true);
+    doing.variant = `variant ${vi + 1} of ${P.variants.length}${variant.name ? ` (${variant.name})` : ''}`; doing.part = ''; step('', true);
     const nodes = {};
     // the parts that are an instance's own layers, and, by the layer each is in, those of its layers the contract
     // lists: one it does not list was hidden where it was read (a snapshot skips hidden layers inside an instance)
@@ -3090,13 +3091,18 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // the layer asked for, whichever part is being drawn when it is found again; a name one layer has says nothing, unless
     // the design asks for more of it than the instance holds: which of those it is is not stated then; nor one this drawing
     // gave a layer taken by its place, `renamed`, said there. `in`, not `inside`: that is a layer not drawn)
-    const renamed = new Set();
+    const renamed = new Set(), partAt = (id) => [said, id].filter(Boolean).join(' › '), said = doing.variant;
+    // (of several of a name, the one of the asked layer's kind where each side holds one alone is that layer, whatever its
+    // number: a text and an instance both named Row are two layers, neither the other)
+    const kindOf = (n) => (n.type === 'TEXT' ? 'text' : n.type === 'INSTANCE' ? 'instance' : 'other'), kindAsked = (x) => (x.kind === 'text' || x.kind === 'instance' ? x.kind : 'other');
     const byNumber = (id, up) => {
       const name = variant.anatomy[id].name, all = sameNamed(up, name), i = nthOf(id);
       const hidden = 'children' in up ? up.children.filter((c) => c.name === name).length - all.length : 0;
-      const asked = Object.values(variant.anatomy).filter((x) => x.parent === variant.anatomy[id].parent && x.name === name).length;
+      const askedAll = Object.values(variant.anatomy).filter((x) => x.parent === variant.anatomy[id].parent && x.name === name), asked = askedAll.length;
+      const kind = kindAsked(variant.anatomy[id]), ofKind = 'children' in up ? up.children.filter((c) => c.name === name && kindOf(c) === kind && !renamed.has(c.id)) : [];
+      if (ofKind.length === 1 && all.includes(ofKind[0]) && askedAll.filter((x) => kindAsked(x) === kind).length === 1) return ofKind[0];
       const why = all.length + hidden > 1 ? `several layers there have that name${hidden ? `, ${hidden} of them hidden` : ''}: number ${i + 1} of ${hidden ? 'those that show' : 'them'} taken` : asked > all.length ? `${asked} of that name asked for, and ${all.length} there: taken for number ${i + 1}` : null;
-      if (all[i] && !renamed.has(all[i].id) && why) missing.say('by-place', `${name} in ${up.name} (${why})`, [doing.variant, id].filter(Boolean).join(' › '));
+      if (all[i] && !renamed.has(all[i].id) && why) missing.say('by-place', `${name} in ${up.name} (${why})`, partAt(id));
       return all[i];
     };
     // a walked contract's layer inside a placed instance is the one its walk recorded by id (snapshot 0.135.0 on: Figma's
@@ -3144,7 +3150,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // (said by the instance whose props rebuilt it: the nearest above it)
     const gone = (id) => {
       if (lost.has(id)) return;
-      lost.add(id);
+      lost.add(id); missing.untake(partAt(id));
       let up = variant.anatomy[id].parent; while (up && variant.anatomy[up] && variant.anatomy[up].kind !== 'instance') up = variant.anatomy[up].parent;
       missing.say('undrawn', `${variant.anatomy[id].name || id} (not found again after props set on ${up ? variant.anatomy[up].name || up : 'an instance above it'} rebuilt it)`);
     };
@@ -3197,7 +3203,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         // (a screen's alone: outside one, an instance at that place is not taken for the part and renamed, no-guess audit row 60)
         if (P.screen && !at && up.type !== 'SLOT' && e.kind === 'instance' && byPlace && byPlace.type === 'INSTANCE' && !named(byPlace)) {
           const has = sameNamed(up, e.name).filter((c) => !renamed.has(c.id)).length;
-          missing.say('by-place', `${e.name} in ${up.name} (${has ? `number ${nthOf(id) + 1} of that name asked for, and ${has} there` : 'no layer there has that name'}: the instance at its place taken, ${byPlace.name})`, [doing.variant, id].filter(Boolean).join(' › '));
+          missing.say('by-place', `${e.name} in ${up.name} (${has ? `number ${nthOf(id) + 1} of that name asked for, and ${has} there` : 'no layer there has that name'}: the instance at its place taken, ${byPlace.name})`, partAt(id));
           at = byPlace; at.name = e.name; renamed.add(at.id);
         }
         if (!levels.has(e.parent)) levels.set(e.parent, new Set());
@@ -4228,12 +4234,12 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // 900 px above its screen's end, live 2026-12-11))
   // a layer of a screen by its place as REST gives it: at each level its name, its number among those of that name and
   // how many they were there, which the drawing may hold fewer of. One only its number tells apart from another is said, `what` being what is put on it, at the part it was drawn as: one
-  // already said there is one layer still
+  // already said there is one layer still. `{ n, say }`: said by its caller once the write is taken, never of one refused
   const layerAt = (at, what) => {
     let n = set, numbered = false;
     for (const [name, k, of = 1] of at) { const all = n ? (n.children || []).filter((c) => c.name === name) : []; numbered ||= Math.max(all.length, of) > 1; n = all[k] || null; }
-    if (n && numbered) missing.say('by-place', `${n.name} (${what}: it or a layer above it is one of several of its name, taken by its number)`, [comps[0].said, Object.keys(comps[0].nodes).find((id) => comps[0].nodes[id] === n) || at.map(([name, k]) => (k ? `${name} ${k + 1}` : name)).join(' › ')].filter(Boolean).join(' › '));
-    return n;
+    const say = () => { if (numbered) missing.say('by-place', `${n.name} (${what}: it or a layer above it is one of several of its name, taken by its number)`, [comps[0].said, Object.keys(comps[0].nodes).find((id) => comps[0].nodes[id] === n) || at.map(([name, k]) => (k ? `${name} ${k + 1}` : name)).join(' › ')].filter(Boolean).join(' › ')); };
+    return { n, say };
   };
   // a template drawn new takes the properties its screens set on their instances: a boolean shows the layer of its name
   // (a modal a template holds hidden, shown by the screens that open it), as the original template's did
@@ -4247,8 +4253,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         // (the layers the original template bound it to, by name and same-named sibling at each level (x.layers, read from
         // the screens file); where none is known, the one layer of the property's name)
         const layers = x.layers.map((at) => layerAt(at, `shown by ${name}`));
-        for (const layer of layers) if (layer) layer.componentPropertyReferences = { ...(layer.componentPropertyReferences || {}), visible: key };
-        if (!layers.some(Boolean)) missing.say('undrawn', `${name} (a property its screens set: the layer it shows is not in the drawing)`);
+        for (const { n: layer, say } of layers) if (layer) { layer.componentPropertyReferences = { ...(layer.componentPropertyReferences || {}), visible: key }; say(); }
+        if (!layers.some((x) => x.n)) missing.say('undrawn', `${name} (a property its screens set: the layer it shows is not in the drawing)`);
       } catch (err) { missing.say('refused', `${name} (the template's property: ${String(err && err.message || err).split('\n')[0]})`); }
     }
   }
@@ -4276,8 +4282,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   if (P.screen && Array.isArray(P.screen.pictures) && P.screen.pictures.length) {
     let put = 0;
     for (const pic of P.screen.pictures) {
-      const n = layerAt(pic.at, 'its picture');
-      if (n && 'fills' in n) { try { n.fills = pic.fills; put++; } catch (x) { /* refused: a row */ } }
+      const { n, say } = layerAt(pic.at, 'its picture');
+      if (n && 'fills' in n) { try { n.fills = pic.fills; put++; say(); } catch (x) { /* refused: a row */ } }
     }
     for (const m of [...missing]) if (/^an image fill/.test(m)) missing.delete(m);
     if (put < P.screen.pictures.length) missing.say('undrawn', `${P.screen.pictures.length - put} picture(s) with no place in the drawing`);

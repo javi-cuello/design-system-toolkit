@@ -21,7 +21,7 @@ const str = JSON.stringify;
 export const FOREIGN_ATTRS = new Set(['data-component', 'data-key', 'data-with']);
 export const opened = (c, library) => (library && Object.keys(library).length ? openForeign(c, library) : c);
 export const MODES = require('../tokens/modes.cjs');
-export const { keyIndex, atProps, asPlaced, placedAs, placedMatch, wholeIn } = require('./derive.cjs');
+export const { keyIndex, atProps, asPlaced, placedAs, innerMatch, wholeIn } = require('./derive.cjs');
 export const FRAMEWORKS = ['react', 'web-components', 'kirby'];
 // the naming each framework's markup is written to: a React root is the native element, a class its hook; a web
 // component is a custom element, its parts by data-part
@@ -658,8 +658,7 @@ export function unexposed(c, id, mainOf) {
   const within = (A, h, hm, r) => {
     let P;
     try { P = placedAs(A, h, hm, mainOf); } catch { return undefined; }
-    const inner = Object.fromEntries(Object.keys(A).filter((k) => k.startsWith(`${h}/`)).map((k) => [k.slice(h.length + 1), A[k]]));
-    const mk = placedMatch(P.M, inner)[r], b = mk && (P.back[mk] || mk);
+    const mk = innerMatch(A, h, P.M).match[r], b = mk && (P.back[mk] || mk);
     const sw = b && Object.values(hm.props || {}).flatMap((q) => (q.type === 'instance' ? q.swaps || [] : [])).find((x) => b === x || b.startsWith(`${x}/`));
     if (sw) {
       const rk = mk.split('/').slice(0, sw.split('/').length).join('/'), X = P.M[rk] || {}, D = X.kind === 'instance' && mainOf(X.component, X.key);

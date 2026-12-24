@@ -1,4 +1,4 @@
-# Eval cases — figma-tokens-examples (v1.8.1)
+# Eval cases — figma-tokens-examples (v1.8.2)
 
 **Walked: 2026-12-23 for 1.8.0** — T10 added: `node tests/test-tokens-mapping.mjs` all passed, on mock nodes; T10's two gap checks fail on the 1.7.0 script. No live page was built.
 
@@ -147,3 +147,10 @@ A `Level token` holds two layers named Sample.
 Assert: the first is written, and the cell's id is in `unstated.assisted["layer-by-order"]` from `token` and `audit`; a cell with one is not named.
 Negative: the first is written with nothing said.
 Runs: node tests/test-tokens-mapping.mjs — "of two layers of one name the first is written, and the cell is said by its id"
+
+## T12 · Two label properties — *executed* 2026-12-24
+
+A `Level token` has two properties whose names begin `Label text`.
+Assert: the one named exactly `Label text` is written, wherever it is listed, and nothing is said; with none named so, the first is written and the cell's id is in `unstated.assisted["layer-by-order"]`, from `token` and `audit`, a `Level` row's too.
+Negative: the first listed is written with nothing said.
+Runs: node tests/test-tokens-mapping.mjs — "of two label properties the one named so is written; of two that only begin so, the first, and it is said"

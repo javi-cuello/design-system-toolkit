@@ -42,7 +42,7 @@ import { expand, drawLayers, stacked, variantDefaults, kebab, camel, placedOf as
 import { foldedDraft, foldedLibrary, unfolded, plainOf } from './fold-states.mjs';
 import { declarations, holds, rem, NOTE, MADE, borderBox, fractional, outlineOf, strokeWidths, strokeChannel, isColumn, isRow, isReversed, leavesFlow } from './css.mjs';
 import { FIGMA_STACKS, blendToCss, CENTRE_SHIFT, INLINE_SIGNS, vectorAsSvg, belowZero, splitsParagraphs, heldOpacity, heldGlyph, loneGlyph, bareGlyph, glyphOnly, rawColour, siblingOrder, liftsAlone, clipsOverflow, spillingParts, CLEARED, UNCLIPPED, hookName, sameDecl, maskCuts } from './rules.mjs';
-const { atProps, propsAt, asPlaced, placedMatch, placedAs, ownGlyphOf, OWN, RUN_OWN } = createRequire(import.meta.url)('./derive.cjs');
+const { atProps, propsAt, asPlaced, placedAs, ownGlyphOf, OWN, RUN_OWN, innerMatch } = createRequire(import.meta.url)('./derive.cjs');
 const { folderOf } = createRequire(import.meta.url)('../snapshot/store.cjs');
 import { cssName, tokenProperty } from '../tokens/names.mjs';
 import { attrWords, propAttr, IDENT } from '../shared/prop-attr.mjs';
@@ -2218,8 +2218,25 @@ function placedGlyph(a, host, rel, m, mains) {
   return ownGlyphOf(mains, part.component, part.key, part.with);
 }
 
-/* The layers recorded inside a placed instance, each matched to the part of its component it is (derive's placedMatch). */
-const placedOf = (a, host, M) => placedMatch(M, Object.fromEntries(Object.keys(a).filter((k) => k.startsWith(`${host}/`)).map((k) => [k.slice(host.length + 1), a[k]])));
+/* The layers recorded inside a placed instance, each matched to the part of its component it is (derive's placedMatch).
+   What each match leaves unsure is said once for the contract, pickedByPlace, for the sheet and the markup alike. */
+const placedOf = (a, host, M) => innerMatch(a, host, M).match;
+/* The layers of a contract inside a placed component that are taken for one of its parts by their place where more than one
+   could be meant (derive's placedMatch, `unsure`), at the defaults and at each variant that touches such a layer, and those
+   layers.mjs opens so (takenByPlace): what the sheet and the markup say in `assisted`. Tested by test-to-code.mjs. */
+export function pickedByPlace(c, library = {}, mains = heldOf(library || {})) {
+  const out = new Set(takenByPlace(c, library)), o = openForeign(c, library), dflt = variantDefaults(o);
+  const hosts = Object.entries(Object.assign({}, ...(o.variants || []).map((v) => v.add || {}), o.anatomy)).filter(([, e]) => e && e.kind === 'instance').map(([id]) => id);
+  const touches = (v) => [...(v.remove || []), ...Object.keys(v.add || {}), ...Object.keys(v.set || {})].some((k) => hosts.some((h) => k.startsWith(`${h}/`) || k.startsWith(`${h}.`)));
+  for (const w of hosts.length ? [dflt, ...(o.variants || []).filter(touches).map((v) => ({ ...dflt, ...v.when }))] : []) {
+    const a = expand(o, w);
+    for (const h of hosts) {
+      const e = a[h], m = e && e.kind === 'instance' && Object.keys(a).some((k) => k.startsWith(`${h}/`)) && mains(e.component, e.key);
+      if (m) for (const r of innerMatch(a, h, placedAs(a, h, m, mains).M).unsure) out.add(`${h}/${r}`);
+    }
+  }
+  return [...out].sort();
+}
 
 /* Whether a part is inside a placed component this library holds, so named as that component's own: a part of it at
    any props the instance is placed with (a status icon's Warning--filled at Failed, though another variant places it
@@ -3842,11 +3859,11 @@ export function edgeHooks(library, settingsOf = null, demands = null) {
 /* The sheet, the tokens it could not name and every fact the contract does not record ({ css, missing, unstated }): each
    said at the top of the sheet. The command fails on a token not named, and counts the rest on stderr. `unstated` is the
    one shape a translator counts its gaps in (derive.cjs), the tokens not named among them; `assisted`, by
-   rule, each layer taken for a placed component's part by its place alone (layers.mjs takenByPlace), said on stderr. */
+   rule, each layer taken for a placed component's part by its place where several could be (pickedByPlace), said on stderr. */
 export function sheetAndGaps(c, folder, opts = {}) {
   const { out: { css, gaps }, missing } = withTokenNames(c, opts.settings, () => sheetOf(c, folder, opts));
   const said = missingSaid(c.component, missing), all = [...gaps, ...[...missing.keys()].map((name, i) => ({ at: name, kind: 'token-collection', why: said[i] }))];
-  const placed = [...takenByPlace(c, opts.library)];
+  const placed = opts.library ? pickedByPlace(c, opts.library, heldOf(opts.library, opts.settingsOf)) : opts.mains ? pickedByPlace(c, {}, opts.mains) : [];
   return { css: said.length ? css.replace('\n', `\n/* Not named: ${said.join('; ').replace(/\*\//g, '* /')}. */\n`) : css, missing, unstated: { gaps: all, assisted: placed.length ? { 'by-place': placed } : {} } };
 }
 /* A padding of four values that differ at start and end, as the model holds it (top end bottom start), written logically:
@@ -4270,7 +4287,7 @@ if (isMain) (async () => {
     if (unnamed.size) { broken++; for (const line of missingSaid(f, unnamed)) console.error(`to-code: ${line}`); }
     const lacks = unstated.gaps.filter((g) => g.kind === 'not-recorded').length;
     if (lacks) console.error(`to-code: ${f}: ${lacks} fact(s) the contract does not record, not written, named at the top of ${f}.css`);
-    if (unstated.assisted['by-place']) console.error(`to-code: ${f}: taken for a placed component's part by its place alone, no part there having its name: ${unstated.assisted['by-place'].join(', ')}`);
+    if (unstated.assisted['by-place']) console.error(`to-code: ${f}: taken for a placed component's part by its place, no part there having its name and several it could be: ${unstated.assisted['by-place'].join(', ')}`);
     files.set(`${f}.css`, draft ? css.replace(BANNER, DRAFT) : css);
   }
   // a write replaces only what it wrote (code-standard rule 58): its own files, known by the banner
