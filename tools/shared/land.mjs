@@ -999,7 +999,7 @@ async function landRun(from, target, { again = false, after = null } = {}) {
   tryGit(main, 'fetch', '-q', 'origin');
   const why = ownMessagesWhy(main, tryGit(main, 'rev-parse', '--verify', '-q', 'origin/main').out, sha);
   if (why) { say(`${branch} not queued: ${why}`); return 1; }
-  // the quick check first, on the commit merged with main (a temporary worktree), with no lock: a branch it finds red
+  // the quick check first, on the commit merged with main (a temporary worktree), in the lock's short slot: a branch it finds red
   // never waits for the lock and a full check to be told so (2026-11-24: two lands red on quick steps after 13 minutes each)
   // beside it, stale dashboards are restarted (the main checkout's check-services --heal: those they run from), outside
   // the lock, so the full check under it only judges them (2026-11-24: stale dashboards failed a land unrelated to them)

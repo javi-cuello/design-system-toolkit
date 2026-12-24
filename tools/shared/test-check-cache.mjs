@@ -17,6 +17,7 @@ fs.mkdirSync(path.join(repo, 'bin'), { recursive: true });
 fs.writeFileSync(path.join(repo, 'bin', 'check'), `#!/bin/sh
 echo run >> "${count}"
 [ -n "\${SLOW:-}" ] && sleep 2
+while [ -n "\${GOING:-}" ] && [ -e "\${GOING}" ]; do sleep 0.1; done
 [ -n "\${FROZE_KEY:-}" ] && echo "$$ \${FROZE_KEY}" >> "\${TOOLKIT_JUDGED_KEY_FILE}"
 [ -n "\${READS_LOG:-}" ] && { echo "check \${TOOLKIT_ORIGIN_READS:-}" >> "\${READS_LOG}"; mkdir -p "\${READS_FROM}"; printf '{"/x":{"from":"%s"}}' "\${READS_FROM}" > "\${TOOLKIT_ORIGIN_READS}"; }
 [ -n "\${HEAL:-}" ] && echo healed >> "${repo}/a.txt"
@@ -50,23 +51,43 @@ assert.equal(r.status, 0);
 { const clear = (between) => spawnSync('node', ['--input-type=module', '-e', `const { run } = await import(${JSON.stringify(CACHE)}); const got = {};
     if (await run(${JSON.stringify(repo)}, ['--quick', '--no-fix'], got) !== 1) process.exit(3); ${between} got.cleared('green: cleared');`], { env: { ...base, FAILME: '1' }, encoding: 'utf8' });
   const kept = () => check(['--quick', '--no-fix']), dirtied = path.join(repo, 'late.txt'), was = fs.existsSync(count) ? fs.readFileSync(count) : '';
+  const CACHED = path.join(tmp, 'lock', 'toolkit-check-cache.json');
+  fs.rmSync(CACHED); // (the full green above would answer it)
   let c = clear(`(await import('node:fs')).writeFileSync(${JSON.stringify(dirtied)}, 'x');`); assert.equal(c.status, 0, c.stderr);
   fs.rmSync(dirtied); assert.doesNotMatch(kept().stdout, /cleared/, 'a tree changed since is not recorded');
-  fs.rmSync(path.join(tmp, 'lock', 'toolkit-check-cache.json'), { force: true }); check(); // (the records above, back as they were)
+  fs.rmSync(CACHED);
   c = clear(''); assert.equal(c.status, 0, c.stderr);
   assert.match(kept().stdout, /^green: cleared/m, 'the cleared red answers the next run');
-  fs.rmSync(path.join(tmp, 'lock', 'toolkit-check-cache.json')); check(); fs.writeFileSync(count, was); }
+  fs.rmSync(CACHED); check(); fs.writeFileSync(count, was); } // (the records above, back as they were)
+
+// two quick checks of trees that differ run one after the other; one inside a holder's run waits for none
+{ const other = path.join(tmp, 'other'), going = path.join(tmp, 'going'); fs.cpSync(repo, other, { recursive: true }); fs.writeFileSync(path.join(other, 'a.txt'), 'other\n'); fs.writeFileSync(going, '');
+  const was = runs(), one = spawn('node', [CACHE, repo, '--quick'], { env: { ...base, GOING: going, TOOLKIT_CHECK_FRESH: '1' }, stdio: 'ignore' });
+  for (let i = 0; i < 600 && runs() < was + 1; i++) await new Promise((res) => setTimeout(res, 50));
+  assert.doesNotMatch(spawnSync('node', [CACHE, other, '--quick'], { env: { ...base, TOOLKIT_LOCK_HELD: '1' }, encoding: 'utf8' }).stderr, /waiting for/, 'a quick check inside a holder of the lock waits for none');
+  // (the first ends only once the second has said it waits, so no load can make this pass or fail by time)
+  let said = ''; const two = spawn('node', [CACHE, other, '--quick'], { env: base, stdio: ['ignore', 'ignore', 'pipe'] }), over = setTimeout(() => fs.rmSync(going, { force: true }), 60000);
+  two.stderr.on('data', (d) => { said += d; if (/waiting for/.test(said)) fs.rmSync(going, { force: true }); });
+  await Promise.all([one, two].map((c) => new Promise((res) => (c.exitCode !== null ? res() : c.on('close', res))))); clearTimeout(over);
+  assert.match(said, /waiting for bin\/check --quick/, 'a quick check waits for the one before it, and says for which');
+  assert.equal(runs(), was + 3); fs.writeFileSync(count, 'x\n'.repeat(was)); }
 
 check(['--no-fix']);
 assert.equal(runs(), 1, '--no-fix reads the same tree the same way: the full run\'s record answers it');
 check([], { TOOLKIT_CHECK_FRESH: '1' });
 assert.equal(runs(), 2, 'TOOLKIT_CHECK_FRESH always runs');
+assert.match(check(['--quick']).stdout, /^green/m);
+assert.equal(runs(), 2, 'a full green answers a quick ask of the same tree');
+fs.rmSync(path.join(tmp, 'lock', 'toolkit-check-cache.json'));
 check(['--quick']);
-assert.equal(runs(), 3, 'a quick run is another record');
+assert.equal(runs(), 3, 'with no record of the tree a quick run runs');
 check(['--quick']);
 assert.equal(runs(), 3, 'and is reused in turn');
 check(['--quick', '--no-fix']);
 assert.equal(runs(), 3, 'quick with --no-fix is still quick');
+check();
+assert.equal(runs(), 4, 'a quick green never answers a full ask');
+fs.writeFileSync(count, 'x\n'.repeat(3));
 check([], { TOOLKIT_CHECK_FRESH: '1' }); check([], { TOOLKIT_CHECK_FRESH: '1' });
 assert.equal(runs(), 5, '(two fresh runs to keep the counts below)');
 
@@ -119,13 +140,13 @@ assert.equal(runs(), 14, 'a commit already checked green is answered from the re
 assert.match(r.stdout, /^green/m);
 fs.rmSync(path.join(repo, 'stray.txt'));
 
-// --quick takes no lock: it runs while a full run holds it
+// --quick takes the short slot: it runs while a full run holds the measuring one
 fs.writeFileSync(path.join(repo, 'a.txt'), 'g\n'); git('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qam', 'seven');
 const slow = spawn('node', [CACHE, repo], { env: { ...base, SLOW: '1', TOOLKIT_CHECK_FRESH: '1' }, stdio: 'ignore' });
 for (let i = 0; i < 100 && runs() < 15; i++) await new Promise((res) => setTimeout(res, 50));
 const t0 = Date.now();
 r = check(['--quick'], { TOOLKIT_CHECK_FRESH: '1' });
-assert.ok(Date.now() - t0 < 1500 && !/waiting for/.test(r.stderr), 'a quick run does not wait for the lock');
+assert.ok(Date.now() - t0 < 1500 && !/waiting for/.test(r.stderr), 'a quick run does not wait for a full one');
 await new Promise((res) => (slow.exitCode !== null ? res() : slow.on('close', res)));
 
 // A full run judges the frozen reference copies too (trial.cjs key): a green over the same tree is replayed only while
@@ -141,6 +162,7 @@ assert.equal(runs(), k0 + 1, 'the same tree over the same copies is answered fro
 fs.writeFileSync(keyFile, 'copies-at-two\n');
 r = check();
 assert.equal(runs(), k0 + 2, 'the same tree over copies that moved runs again, never a green replayed');
+fs.rmSync(path.join(tmp, 'lock', 'toolkit-check-cache.json')); // (a full green would answer the quick asks)
 check(['--quick']); fs.writeFileSync(keyFile, 'copies-at-three\n'); check(['--quick']);
 assert.equal(runs(), k0 + 3, 'a quick run is keyed by the tree alone');
 fs.rmSync(keyFile);

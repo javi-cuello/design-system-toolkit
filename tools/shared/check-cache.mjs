@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /*
  * bin/check's front door: the measuring lock (lock.mjs), plus one reuse. A run on a clean tree records its result
- * against that tree; a later run on the same clean tree, with the same options, prints that result instead of
+ * against that tree; a later run on the same clean tree, with the same options or fewer, prints that result instead of
  * running again. Sessions queued behind one another's runs mostly check the same commit, and each waited 8 to 60
  * minutes for an answer the first run already had (2026-11-20). The record is asked twice: before waiting for the
  * lock, and again once the lock is held, so a run queued behind the same tree's run takes its answer.
@@ -10,10 +10,10 @@
  *   node tools/shared/check-cache.mjs --commit <repo> <commit>       the pre-push check: that commit, as committed
  *
  * Reused only when the tree is clean (nothing modified, staged or untracked), its git tree id and the run's kind
- * (quick or full) match, and the result is under MAX_AGE old. --no-fix and a --fix run that left the tree unchanged
+ * (quick or full) match, a full green answering a quick ask, and the result is under MAX_AGE old. --no-fix and a --fix run that left the tree unchanged
  * read the same tree the same way, so they share a record. --commit checks the commit itself in a clean temporary
- * worktree, never a working tree, so another session's uncommitted files cannot decide a push. --quick takes no
- * lock. A run is recorded only when the tree was clean before it and unchanged after, and only a green that ran to
+ * worktree, never a working tree, so another session's uncommitted files cannot decide a push. --quick takes the
+ * lock's short slot. A run is recorded only when the tree was clean before it and unchanged after, and only a green that ran to
  * its end: a red may be a flake a re-run should retry (bin/land, having run each failed step again alone, records that). TOOLKIT_CHECK_FRESH=1 always runs. Ignored files
  * (node_modules) are not in the key. A full run also judges round-trip's reference copies, frozen (trial.cjs freeze), so
  * its record is keyed by them too (judgedKey: their commits, the base and the freezing code): a green is never replayed
@@ -63,9 +63,10 @@ export function judgedKey(repo, args, reads = '') {
   const r = spawnSync(process.execPath, [trial, 'key', ...(base ? [base] : [])], { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: budget, env: reads ? { ...process.env, TOOLKIT_ORIGIN_READS: reads } : process.env });
   return (r.status === 0 && r.stdout.trim()) || null;
 }
+/* The green kept for a tree, or null. A full green answers a quick ask too: it ran every step a quick run does (eec2171a). */
 export function lookup(tree, args, now = Date.now(), judged = '') {
   if (!tree || judged === null) return null;
-  return read().find((e) => e.tree === tree && e.mode === mode(args) && (e.judged || '') === judged && now - e.at < MAX_AGE) || null;
+  return read().find((e) => e.tree === tree && now - e.at < MAX_AGE && ((e.mode === mode(args) && (e.judged || '') === judged) || (e.mode === 'full' && mode(args) === 'quick'))) || null;
 }
 function store(entry) {
   const all = [entry, ...read().filter((e) => e.mode && !(e.tree === entry.tree && e.mode === entry.mode && (e.judged || '') === (entry.judged || '')))].slice(0, 20);
@@ -92,12 +93,13 @@ async function runWith(repo, args, got, can, reads) {
   let judged = can ? judgedKey(repo, args, reads) : null;
   let hit = can && lookup(treeKey(repo), args, Date.now(), judged);
   if (hit) { got.tail = hit.tail; return replay(hit); }
-  // --quick (under a minute, no suites) takes no lock: it was waiting behind six-minute runs for nothing. Unlocked
-  // (no python3) a run is still marked held, or the child bin/check would come back here without end.
   // a caller that already holds the lock (bin/land) keeps it: this run neither takes nor lets go of it
   const outer = !!process.env.TOOLKIT_LOCK_HELD;
   const let_go = () => { if (!outer) release(); };
-  if (!outer && (mode(args) === 'quick' || !(await hold(`bin/check${args.length ? ' ' + args.join(' ') : ''}`, { first: true })))) process.env.TOOLKIT_LOCK_HELD = String(process.pid);
+  // --quick takes the lock's short slot, so it never waits behind a six-minute run while that is free, and five at once
+  // never drown the machine (eec2171a: 16 to 24 minutes each, at a load of 156). Unlocked (no python3) a run is still marked
+  // held, or the child bin/check would come back here without end
+  if (!outer && !(await hold(`bin/check${args.length ? ' ' + args.join(' ') : ''}`, mode(args) === 'quick' ? { short: true } : { first: true }))) process.env.TOOLKIT_LOCK_HELD = String(process.pid);
   const before = can ? treeKey(repo) : null;
   hit = before && lookup(before, args, Date.now(), judged);
   if (hit) { let_go(); got.tail = hit.tail; return replay(hit); }

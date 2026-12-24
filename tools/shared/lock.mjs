@@ -244,6 +244,7 @@ export function hold(what, { say = (l) => console.error(l), first = false, stop 
             const o = ws && !first && ws.filter((w) => !w.first && w.at < start).sort((a, b) => a.at - b.at)[0];
             if (h) say(`measuring lock: waiting for ${sh ? `${describe(sh)} in the short slot, or ` : ''}${describe(h)}`); else if (l) say(`measuring lock: slot 0 is kept for ${describe(l)}`);
             else if (o) say(`measuring lock: a slot is free, and goes first to ${describe(o)}, waiting longer`);
+            else if (sh) say(`measuring lock: waiting for ${describe(sh)} in the short slot; the one measuring slot free is a check's or a land's`);
           };
           tell(); timer = setInterval(tell, 60000);
           if (stop) poll = setInterval(() => { let s = false; try { s = stop(); } catch { /* asked again in 2 s */ } if (s) finish(null); }, 2000);
