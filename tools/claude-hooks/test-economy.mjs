@@ -80,18 +80,18 @@ test('the start says when the token rules are not wired', () => {
   assert.match(economyHookGap([put('d.json', 'Edit|Bash|Agent|SubagentHandback|SendMessage')]), /add Read\|Grep\|Glob to/);
   assert.match(economyHookGap([put('b.json', all, false)]), /register hooks\.mjs subagent-stop/);
   assert.equal(economyHookGap([put('c.json', all)]), '');
-  // compaction at 200k, the person's ruling of 2026-12-17: the window set, the PreCompact hook registered
-  assert.match(economyHookGap([put('e.json', all, true, {})]), /set "autoCompactWindow": 200000/);
-  assert.match(economyHookGap([put('f.json', all, true, { autoCompactWindow: COMPACT_WINDOW, modelSettings: { 'claude-opus-5-5': { autoCompactWindow: 'auto' } } })]), /modelSettings' autoCompactWindow to 200000 \(or remove it\) for claude-opus-5-5/, "a model's own window beats the top-level key");
+  // compaction at 350k, the person's ruling of 2026-12-24: the window set, the PreCompact hook registered
+  assert.match(economyHookGap([put('e.json', all, true, {})]), /set "autoCompactWindow": 350000/);
+  assert.match(economyHookGap([put('f.json', all, true, { autoCompactWindow: COMPACT_WINDOW, modelSettings: { 'claude-opus-5-5': { autoCompactWindow: 'auto' } } })]), /modelSettings' autoCompactWindow to 350000 \(or remove it\) for claude-opus-5-5/, "a model's own window beats the top-level key");
   assert.match(economyHookGap([put('g.json', all, true, undefined, false)]), /register hooks\.mjs precompact under PreCompact/);
   assert.equal(economyHookGap([put('h.json', all, true, { autoCompactWindow: COMPACT_WINDOW, modelSettings: { 'claude-opus-5-5': { autoCompactWindow: COMPACT_WINDOW } } })]), '');
   // the review of 7601c5f8: the later file wins, the variable beats both keys
   const lone = (name, j) => { const f = path.join(d, name); fs.writeFileSync(f, JSON.stringify(j)); return f; };
-  assert.match(economyHookGap([put('i.json', all), lone('i-local.json', { autoCompactWindow: 'auto' })], {}), /set "autoCompactWindow": 200000/, 'a local file overrides the user one');
+  assert.match(economyHookGap([put('i.json', all), lone('i-local.json', { autoCompactWindow: 'auto' })], {}), /set "autoCompactWindow": 350000/, 'a local file overrides the user one');
   assert.equal(economyHookGap([put('j.json', all, true, {}), lone('j-local.json', { autoCompactWindow: COMPACT_WINDOW })], {}), '');
   assert.equal(economyHookGap([put('k.json', all, true, { modelSettings: { m: { autoCompactWindow: 'auto' } } }), lone('k-local.json', { autoCompactWindow: COMPACT_WINDOW, modelSettings: { m: { autoCompactWindow: COMPACT_WINDOW } } })], {}), '', 'a higher file sets the model right');
-  assert.equal(economyHookGap([put('l.json', all, true, {})], { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '200000' }), '', 'the variable decides');
-  assert.match(economyHookGap([put('m.json', all)], { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '400000' }), /CLAUDE_CODE_AUTO_COMPACT_WINDOW to 200000 \(it is 400000/);
+  assert.equal(economyHookGap([put('l.json', all, true, {})], { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '350000' }), '', 'the variable decides');
+  assert.match(economyHookGap([put('m.json', all)], { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '400000' }), /CLAUDE_CODE_AUTO_COMPACT_WINDOW to 350000 \(it is 400000/);
   assert.match(economyHookGap([put('n.json', all, true, { env: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '300000' } })], {}), /it is 300000/, "a file's env sets it too");
   assert.equal(economyHookGap([path.join(d, 'none.json')]), '', 'no edit hook installed: nothing to say');
 });
@@ -324,7 +324,7 @@ test('near a compaction, the session saves its rulings and prunes its plan first
   fs.writeFileSync(plan, `# P\n${lines(PLAN_LINES)}`);
   assert.equal(ask(SAVE_AT - 1), '', 'below SAVE_AT: nothing');
   const said = ask(SAVE_AT);
-  for (const kept of [/160k of the 200k/, /plan \(.*plan\.md\)/, /every ruling the person gave[\s\S]*"## Rulings"[\s\S]*"## Lessons"/, /below its "# Log" heading/, /rulings in force and open items with their blockers stay/, new RegExp(`\\d+ head lines and ${PLAN_LINES + 1} non-blank lines in all: a head over its ${HEAD_LINES}, a whole over its ${PLAN_LINES}`)]) assert.match(said, kept);
+  for (const kept of [/310k of the 350k/, /plan \(.*plan\.md\)/, /every ruling the person gave[\s\S]*"## Rulings"[\s\S]*"## Lessons"/, /below its "# Log" heading/, /rulings in force and open items with their blockers stay/, new RegExp(`\\d+ head lines and ${PLAN_LINES + 1} non-blank lines in all: a head over its ${HEAD_LINES}, a whole over its ${PLAN_LINES}`)]) assert.match(said, kept);
   assert.ok(!fs.existsSync(mark), 'the caller marks it, once printed');
   fs.writeFileSync(mark, 'asked\n');
   assert.equal(ask(SAVE_AT + 9000), '', 'asked once a cycle');

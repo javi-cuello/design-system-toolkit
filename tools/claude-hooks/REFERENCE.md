@@ -82,15 +82,15 @@ They act only inside the toolkit or a project repo (one with a `figma-design-sys
 
 ## Compaction
 
-A full context compacts at 200k tokens and carries on by itself (toolkit-standard §D 28, Tokens).
+A full context compacts at 350k tokens and carries on by itself (toolkit-standard §D 28, Tokens).
 
-- `autoCompactWindow: 200000` sets where Claude Code compacts. A model's own window in `modelSettings`, which `/autocompact` saves, beats the top-level key, so set it to 200000 there too or remove it.
+- `autoCompactWindow: 350000` sets where Claude Code compacts. A model's own window in `modelSettings`, which `/autocompact` saves, beats the top-level key, so set it to 350000 there too or remove it.
 - The PreCompact hook (`hooks.mjs precompact`) prints what the summary keeps: the step in flight, the plan, each worktree and land, each background task, uncommitted files, the `Open:` items and the person's rulings. It asks for at most `SUMMARY_CHARS` characters, nothing repeated that the plan holds.
-- At 160k tokens (`SAVE_AT`), once before each compaction, the main session is asked to write its rulings and lessons into its plan's Rulings and Lessons sections and prune the plan to `# Log`, told its head against `HEAD_LINES` and its whole against `PLAN_LINES` (`saveAsk`), and its head's size against `HEAD_CHARS`. It comes with the first tool call the hooks see past that line, else as a block when the turn ends, a stop after another gate's block included. The summary is lossy; the plan is not.
+- At 310k tokens (`SAVE_AT`), once before each compaction, the main session is asked to write its rulings and lessons into its plan's Rulings and Lessons sections and prune the plan to `# Log`, told its head against `HEAD_LINES` and its whole against `PLAN_LINES` (`saveAsk`), and its head's size against `HEAD_CHARS`. It comes with the first tool call the hooks see past that line, else as a block when the turn ends, a stop after another gate's block included. The summary is lossy; the plan is not.
 - The start after a compaction tells the session to carry on with that step, re-reading its plan's head alone, Rulings and Lessons first, then git status.
 - Between compactions, the prompt hook hands over the plan's Aim method lines and Rulings whole once a context and on each change, and a one-line pointer otherwise, from its own entry (`hooks.mjs brief`), within `PROMPT_PLAN_CHARS`, with each open report's meanwhile line (`reports.mjs` `meanwhileBrief`, plan or none; with no plan, the meanwhile lines themselves each prompt, never a pointer); the closing pass's items go from `prompt`, within `OPEN_ITEMS_CHARS`, each a hook string of its own (`planBrief`).
 - The start says when the window or the hook is missing.
-- A session reads the window when it starts: one already running keeps its old window (`/autocompact` shows it) until it restarts, or until `/autocompact 200k` is typed in it (2026-12-17: a running session said "auto (400k tokens)", a new one "200k tokens (from settings)").
+- A session reads the window when it starts: one already running keeps its old window (`/autocompact` shows it) until it restarts, or until `/autocompact 350k` is typed in it (2026-12-17: a running session said "auto (400k tokens)", a new one "200k tokens (from settings)").
 
 ## The plan brief
 

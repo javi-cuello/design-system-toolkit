@@ -20,7 +20,7 @@ Register these hooks per machine in `~/.claude/settings.json`, and the window ([
 ```
 
 ```json
-"autoCompactWindow": 200000
+"autoCompactWindow": 350000
 ```
 
 They act only inside the toolkit or a project repo ([Where they act](REFERENCE.md#where-they-act)).

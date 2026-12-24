@@ -29,12 +29,12 @@ export const REPORT_LINES = 15;
 // a line longer than a terminal row counts as the rows it fills, so one long line is not a way round the cap
 export const ROW = 200;
 export const LONG_CONTEXT = 100000;
-// the auto-compact window: the person's ruling of 2026-12-17, "auto compact and auto carry on every time context hits
-// 200k" (settings' autoCompactWindow, a token count, code.claude.com/docs/en/settings)
-export const COMPACT_WINDOW = 200000;
+// the auto-compact window: the person's ruling of 2026-12-24, "Raise to 350" (200k since 2026-12-17: a start filled up to
+// 128k of it, and compactions came minutes apart; settings' autoCompactWindow, a token count, code.claude.com/docs/en/settings)
+export const COMPACT_WINDOW = 350000;
 // chosen: the save is asked 40k below the window, room for the turn that writes it and for any margin Claude Code
 // keeps below autoCompactWindow, which its docs do not state
-export const SAVE_AT = 160000;
+export const SAVE_AT = COMPACT_WINDOW - 40000;
 // chosen: a whole plan past 150 lines keeps history below # Log that git log already holds (round-trip's grew past 290)
 export const PLAN_LINES = 150;
 // verbs with their object, so a message that only mentions a rebase ("the rebase dropped the fix") is not refused
