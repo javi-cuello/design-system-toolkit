@@ -59,6 +59,7 @@ import { plainFocus } from './fold-states.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), OWN = path.join(HERE, '..', '..');
 const req = createRequire(import.meta.url);
+const { valueAt, everyValue } = req('../snapshot/tokens.cjs');
 const NONE = 'not measurable here: ';
 const SAMPLE = 'tools/contract-editor/sample', CONTEXT = 'design-system-context.md';
 const AUDITS = ['figma-components-audit', 'figma-foundations-audit', 'component-validator'];
@@ -112,14 +113,22 @@ export function themesOf(tokens) {
   const cols = Object.entries(tokens.collections || {}), of = cols.filter(([, c]) => (c.modes || []).length > 1 && c.modes.some((m) => Object.values(c.values[m] || {}).some(isColour)));
   return of.length ? of.flatMap(([col, c]) => c.modes.map((mode) => ({ name: of.length > 1 ? `${col}: ${mode}` : mode, modes: { [col]: mode } }))) : [{ name: 'the one theme', modes: {} }];
 }
-/* The custom properties each theme's own collection sets, null for the one theme: a state naming none of them is drawn
-   the same there as in the first. */
-export const setBy = (tokens, theme, cssName) => { const at = Object.entries(theme.modes); return at.length ? new Set(at.flatMap(([col, mode]) => Object.keys(tokens.collections[col].values[mode] || {}).map((name) => cssName('', name)))) : null; };
+/* A token as a theme's sheet writes it: each collection in the mode the theme gives it, else its first. */
+const readIn = (tokens, modes, col, name) => { const at = Object.fromEntries(Object.entries(tokens.collections || {}).map(([n, c]) => [n, modes[n] || c.modes[0]])); return valueAt(tokens, col, at[col], name, at); };
+/* The custom properties a theme moves, null for the one theme: those its own collection sets, and any other's that points
+   into it at values that differ by its modes. A state naming none of them is drawn the same there as in the first. */
+export const setBy = (tokens, theme, cssName) => {
+  const at = Object.entries(theme.modes), cols = Object.entries(tokens.collections || {});
+  if (!at.length) return null;
+  const moved = ([of, c]) => at.flatMap(([col]) => (of === col || !c.aliasTo ? [] : Object.keys((c.alias || {})[c.modes[0]] || {}).filter((name) => new Set(tokens.collections[col].modes.map((m) => JSON.stringify(readIn(tokens, { [col]: m }, of, name)))).size > 1)));
+  return new Set([...at.flatMap(([col, mode]) => Object.keys(tokens.collections[col].values[mode] || {})), ...cols.flatMap(moved)].map((name) => cssName('', name)));
+};
 /* `bare`: the tokens that are plain numbers, read off where the library binds them (bareOf), never off a name. */
 export function tokensCssOf(tokens, modes, cssName, bare = new Set()) {
   const out = [];
-  for (const [col, c] of Object.entries(tokens.collections || {})) for (const [name, v] of Object.entries(c.values[modes[col] || c.modes[0]] || {})) {
-    if (typeof v !== 'number' && typeof v !== 'string') continue; // a token of a shape this does not write: left undefined, and a component that names it is not read
+  for (const [col, c] of Object.entries(tokens.collections || {})) for (const name of Object.keys(c.values[modes[col] || c.modes[0]] || {})) {
+    const v = readIn(tokens, modes, col, name).value;
+    if (typeof v !== 'number' && typeof v !== 'string') continue; // a token of a shape this does not write, or whose value the snapshot does not settle: left undefined, and a component that names it is not read
     out.push(`${cssName('', name)}: ${typeof v === 'number' ? (bare.has(name) ? v : `${v}px`) : v};`);
   }
   for (const t of tokens.textStyles || []) { const b = cssName('', t.name); out.push(`${b}-font-family: ${t.family};`, `${b}-font-size: ${t.size}px;`, `${b}-font-weight: ${t.weight};`, `${b}-line-height: ${t.lineHeight}px;`, `${b}-letter-spacing: ${t.letterSpacing}px;`); }
@@ -313,7 +322,7 @@ export function logicalOf({ prop, value }) {
    the library binds at the same property. 0, 1 and 2 are left out, as css-lint's own token gate leaves them. */
 export function unboundOf(c, L, G) {
   const values = new Map(), add = (name, v) => { if (!values.has(name)) values.set(name, new Set()); values.get(name).add(typeof v === 'string' ? v.toLowerCase() : v); };
-  for (const col of Object.values(L.tokens.collections || {})) for (const m of col.modes) for (const [name, v] of Object.entries(col.values[m] || {})) add(name, v);
+  for (const [col, c] of Object.entries(L.tokens.collections || {})) for (const name of new Set(c.modes.flatMap((m) => Object.keys(c.values[m] || {})))) for (const v of everyValue(L.tokens, col, name).values) add(name, v);
   if (!L.boundAt) { L.boundAt = new Map(); for (const x of each(L)) for (const [k, v] of statedIn(x)) if (typeof v === 'string' && values.has(v)) { if (!L.boundAt.has(k)) L.boundAt.set(k, new Set()); L.boundAt.get(k).add(v); } }
   const styles = L.tokens.textStyles || [], named = (k, v) => {
     if (typeof v === 'number' && v > 2) return [...(L.boundAt.get(k) || [])].filter((t) => values.get(t).has(v));

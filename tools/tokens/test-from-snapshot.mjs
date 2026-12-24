@@ -666,6 +666,9 @@ test('a boolean variable that moves by mode is said per mode, by the axis attrib
   t.collections.Whole = { modes: ['Value'], values: { Value: { 'Show/Half': true } } };
   assert.ok('Show/Half' in MODES.booleanModes(t) && !('Show/Half' in MODES.booleansLeftOut(t)));
   assert.deepEqual(MODES.booleansLeftOut({ collections: { Flat: t.collections.Flat } }), {});
+  // (report ccaf5c15: one another collection's mode moves is not its own mode's to say)
+  const led = { collections: { Part: { id: 'C:Part', modes: ['Light'], defaultMode: 'Light', values: { Light: { 'Part/x': true } }, alias: { Light: { 'Part/x': 'Theme/x' } }, aliasTo: { Light: { 'Part/x': { id: 'v', collection: 'Theme', collectionId: 'C:Theme', modeId: '1:0', modes: 2 } } } }, Theme: { id: 'C:Theme', modes: ['Dark', 'Light'], defaultMode: 'Dark', values: { Dark: { 'Theme/x': false }, Light: { 'Theme/x': true } }, alias: {}, aliasTo: {} } } };
+  assert.deepEqual([MODES.booleanModes(led)['Part/x'], MODES.booleansLeftOut(led)['Part/x']], [undefined, 'another-axis']);
 });
 
 test('an alias whose name two other collections hold at the same value is marked, the first taken; one collection holds it: not', () => {

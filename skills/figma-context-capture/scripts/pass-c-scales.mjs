@@ -35,6 +35,7 @@
 // unparsed step stands for, and the slots' official names, which no name list carries.
 import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { valueAt } from "../../../tools/snapshot/tokens.cjs";
 
 // a plain step, with any word stuck before it (`space-16`, `r8`) and an optional unit (`4px`); `0-5` and
 // `1_5` are not 5 and 5, so they are read as unparsed, never as a number. A step that is only `-4` is -4.
@@ -147,11 +148,14 @@ export function scales(passC, tokens = null) {
     }
     const id = { key: c.key, collection: c.name, library: c.library, ...(c.local ? { local: true } : {}), complete: entry ? true : !c.truncated };
     for (const f of families(names)) {
-      const byMode = {}, unread = [];
+      const byMode = {}, unread = [], held = entry && { ...tokens, collections: { ...tokens.collections, [c.name]: entry } };
       if (entry) for (const mode of entry.modes || Object.keys(entry.values || {})) {
         const vals = (entry.values || {})[mode] || {};
         for (const n of f.names) {
-          if (typeof vals[n] === "number") (byMode[mode] || (byMode[mode] = [])).push(vals[n]);
+          // (one that points into another collection has its value there; one not known is a gap, never the stored value)
+          const got = Object.hasOwn(vals, n) ? valueAt(held, c.name, mode, n) : {};
+          if (typeof got.value === "number") (byMode[mode] || (byMode[mode] = [])).push(got.value);
+          else if (got.unread) unread.push({ at: c.key + "/" + n + "/" + mode, kind: "value", why: got.unread });
           else if (!isColour(vals[n]) && !isWord(entry, n, vals[n])) unread.push({ at: c.key + "/" + n + "/" + mode, kind: "value", why: vals[n] == null ? "the snapshot holds no value" : JSON.stringify(vals[n]) + " is no number" });
         }
       }

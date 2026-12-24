@@ -24,7 +24,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { houseExempt, libraryToken, NO_VERSION, publishedKeys, savesFirst, saveVersion, screensPrelude, tokenOf } from '../../../tools/shared/screens-session.mjs';
 import { screensFileRefusal } from '../../../tools/component-contract/draw-target.mjs';
-import { jsonFile, ownTokens, picksOf, variablesOf } from './offers.mjs';
+import { jsonFile, ownTokens, picksOf, unreadValues, variablesOf } from './offers.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -376,7 +376,7 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
     } else { const n = rules ? ids.filter((id) => RELINKS.some((r) => r.given === 'official' && (rules[id] || []).includes(r.rule))).length : 0; if (n) console.error(`${n} screen(s) hold detached frames or parts from another library, not relinked: give --library <the official library's file key>`); }
     // (the dry run reads them too, so it plans what the write does)
     const file = await fileReads(fileKey || goFile, { comments: !!given.official });
-    Object.assign(given, file.given); unread = [...unread, ...file.unread]; for (const u of file.unread) console.error(`${u.kind}: ${u.why}`);
+    Object.assign(given, file.given); const lost = [...unreadValues(tokens), ...file.unread]; unread = [...unread, ...lost]; for (const u of lost) console.error(`${u.kind}: ${u.why}`);
     const gaps = gapsOf(screen ? null : findings, unread);
     if (!fileKey) { await printed(relinkScript({ only: ids, given, rules: screen ? null : rules, write, printed: true, file: goFile, gaps })); process.exit(0); }
     const { serviceForScreens } = await import('../../../tools/shared/screens-session.mjs');

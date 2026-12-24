@@ -690,8 +690,8 @@ export function booleansOf(tokens) {
     const modes = c.modes || [];
     for (const name of Object.keys((c.values || {})[modes[0]] || {})) {
       if (!modes.every((md) => typeof ((c.values || {})[md] || {})[name] === 'boolean')) continue;
-      const k = MODES.modeOf(axes, col, modes[0]), p = visibilityName(name);
-      if (k && !out.has(p)) out.set(p, { name, key: k.key, attribute: MODES.attribute(k.key), modes: Object.fromEntries(modes.map((md) => [MODES.slug(md), c.values[md][name]])) });
+      const k = MODES.modeOf(axes, col, modes[0]), p = visibilityName(name), by = k && !out.has(p) && MODES.booleanByMode(tokens, col, name);
+      if (by) out.set(p, { name, key: k.key, attribute: MODES.attribute(k.key), modes: by });
     }
   }
   BOOLEANS.set(tokens, out);

@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { offersOf, picksOf, variablesOf } from '../scripts/offers.mjs';
+import { offersOf, picksOf, unreadValues, variablesOf } from '../scripts/offers.mjs';
 
 const V = (name, value, scopes, collection = 'Tokens') => ({ name, key: 'k' + name, collection, type: typeof value === 'number' ? 'FLOAT' : 'COLOR', value, scopes });
 const variables = [V('Space/4', 4, ['GAP']), V('Space/8', 8, ['GAP']), V('Any/8', 8, ['ALL_SCOPES']), V('Prose/8', 8, ['GAP']), V('Space/12', 12, ['GAP']), V('Radius/5', 5, ['CORNER_RADIUS']),
@@ -132,6 +132,13 @@ test('a detached frame that differs is picked by key; one that would lose words,
     assert.ok(!offersOf([{ to: 'L', rows: [{ rule: 'screen-unbound', id: '1:0', offered: [gap(8)] }] }], given).groups[0].pick);
   });
 }
+// a token that points into a collection of several modes is read there, never as the one value stored beside it (report ccaf5c15)
+test('a variable that points into another collection is offered at that one\'s default value, and one not known is said, not offered', () => {
+  const t = { collections: { Part: { id: 'C:Part', modes: ['Light'], defaultMode: 'Light', values: { Light: { 'Part/x': 4 } }, alias: { Light: { 'Part/x': 'Theme/x' } }, aliasTo: { Light: { 'Part/x': { id: 'v', collection: 'Theme', collectionId: 'C:Theme', modeId: '1:0', modes: 2 } } }, keys: { 'Part/x': 'kp', 'Theme/x': 'kt' } }, Theme: { id: 'C:Theme', modes: ['Dark', 'Light'], defaultMode: 'Dark', values: { Dark: { 'Theme/x': 8 }, Light: { 'Theme/x': 4 } }, alias: {}, aliasTo: {}, keys: { 'Part/x': 'kp', 'Theme/x': 'kt' } } } };
+  assert.deepEqual(variablesOf(t).map((v) => [v.name, v.value]), [['Part/x', 8], ['Theme/x', 8]]);
+  delete t.collections.Theme;
+  assert.deepEqual([variablesOf(t), unreadValues(t).map((u) => /Part\/x, which aliases Theme\/x/.test(u.why))], [[], [true]]);
+});
 test('the command reads a run and the stored tokens; a file that is no run is refused', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'offers-')), at = (f, x) => { const p = path.join(dir, f); fs.writeFileSync(p, JSON.stringify(x)); return p; };
   try {

@@ -303,6 +303,7 @@ export const GAPS = {
   // leaving it out: tokens/modes.cjs booleansLeftOut, each `visibility-<reason>`)
   'visibility-page-switch': 'a layer a boolean variable shows or hides, whose axis a page-wide switch moves (a colour scheme, a breakpoint): the token build alone writes that axis\'s base and media queries, and it writes no boolean',
   'visibility-two-collections': 'a layer a boolean variable shows or hides, whose name two collections hold at other values: no one mode attribute sets it',
+  'visibility-another-axis': 'a layer a boolean variable shows or hides, which points into another collection whose modes move it, or whose value the snapshot does not settle: the modes of its own collection do not say it',
   'visibility-mode-without-value': 'a layer a boolean variable shows or hides, for which a mode of its collection holds no boolean: the snapshot does not say what that mode shows',
   'one-css-name': 'a token the design names that code spells as the same custom property as another (a name marked with an emoji beside the plain one), the two the same in every mode, so the token build writes them as one (from-snapshot `deduped`): no sheet can tell the two apart',
   'placed-own-look': 'a placed component\'s own look the design overrides on the instance',

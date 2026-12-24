@@ -3080,6 +3080,9 @@ delete globalThis.figma;
     paintStyles: [{ name: 'S/a', paints: [{ type: 'SOLID', color: 'C/a' }] }, { name: 'S/clear', paints: [{ type: 'SOLID', color: 'C/clear' }] }, { name: 'S/half', paints: [{ type: 'SOLID', color: 'C/half' }] }, { name: 'S/other', paints: [] }, { name: 'S/img', paints: [{ type: 'SOLID', color: 'C/a' }, { type: 'IMAGE' }] }] };
   ok('…each style\'s colour as recorded, a colour clear in every mode left out as derive leaves it out',
     JSON.stringify(styleColours(tf, ['S/a', 'S/clear', 'S/half', 'S/img'])) === '{"S/a":["C/a"],"S/clear":[],"S/half":["C/half"],"S/img":["C/a","IMAGE"]}');
+  // (report ccaf5c15: stored clear beside the alias, and painted in its target's other mode)
+  { const t = { ...{ collections: { Part: { id: 'C:Part', modes: ['Light'], defaultMode: 'Light', values: { Light: { 'Part/x': 'rgb(0 0 0 / 0)' } }, alias: { Light: { 'Part/x': 'Theme/x' } }, aliasTo: { Light: { 'Part/x': { id: 'v', collection: 'Theme', collectionId: 'C:Theme', modeId: '1:0', modes: 2 } } } }, Theme: { id: 'C:Theme', modes: ['Dark', 'Light'], defaultMode: 'Dark', values: { Dark: { 'Theme/x': 'rgb(0 0 0)' }, Light: { 'Theme/x': 'rgb(0 0 0 / 0)' } }, alias: {}, aliasTo: {} } } }, paintStyles: [{ name: 'S/p', paints: [{ type: 'SOLID', color: 'Part/x' }] }] };
+    ok('…a colour that points into a mode where it paints is not clear', JSON.stringify(styleColours(t, ['S/p'])) === '{"S/p":["Part/x"]}', JSON.stringify(styleColours(t, ['S/p']))); }
   // review: one walk finds the styles a layer uses, in the drawing's own-file scan and in the library lookup alike
   const fake = (n) => ({ type: 'FRAME', fillStyleId: '', effectStyleId: '', ...n });
   ok('…one reading of the styles a layer uses, any layer kind, for both walks',

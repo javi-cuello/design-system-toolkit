@@ -234,5 +234,10 @@ else {
     } finally { browser.close(); }
   }
 }
+// a token that points into a collection of several modes is read there, never as the one value stored beside it (report ccaf5c15)
+{ const t = { collections: { Part: { id: 'C:Part', modes: ['Light'], defaultMode: 'Light', values: { Light: { 'Part/x': '#ffffff' } }, alias: { Light: { 'Part/x': 'Theme/x' } }, aliasTo: { Light: { 'Part/x': { id: 'v', collection: 'Theme', collectionId: 'C:Theme', modeId: '1:0', modes: 2 } } } }, Theme: { id: 'C:Theme', modes: ['Dark', 'Light'], defaultMode: 'Dark', values: { Dark: { 'Theme/x': '#000000' }, Light: { 'Theme/x': '#ffffff' } }, alias: {}, aliasTo: {} } } }, at = (mode) => tokensCssOf(t, { Theme: mode }, cssName), p = cssName('', 'Part/x');
+  ok('a theme writes a token that points into it at its own value, and moves it', at('Dark').includes(`${p}: #000000;`) && at('Light').includes(`${p}: #ffffff;`) && setBy(t, { modes: { Theme: 'Light' } }, cssName).has(p), at('Dark'));
+  const L = { tokens: t, library: { a: { folder: 'a', anatomy: { root: { fill: 'Part/x' } } } } };
+  ok('a raw colour equal to what a pointed token is in any mode is one it names', unboundOf({ folder: 'b', anatomy: { root: { fill: '#000000' } } }, L, G).some((x) => JSON.stringify(x).includes('Part/x')), JSON.stringify(unboundOf({ folder: 'b', anatomy: { root: { fill: '#000000' } } }, L, G))); }
 passed();
 process.exit();

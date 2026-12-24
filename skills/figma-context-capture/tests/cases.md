@@ -302,3 +302,9 @@ Fixture: a text collection with two words and two numbers in one family, the wor
 Assert: the first run lists no gap; the second lists both words, since nothing says what they are for.
 Negative: 80 gaps for one library's font names, or a `"1rem"` spacing passed as a word.
 Runs: node tests/test-passes.mjs — "pass C scales: a word Figma scopes to a font's family or style is read, and one with a wider scope or none is listed"
+
+## C28 · A number that points into another collection is read there — *executed* 2026-12-24
+Fixture: a collection of one mode with three numbers that point into others: two into a stored collection of two modes, one into a collection the snapshot lacks.
+Assert: the scale has the two values of the other collection's default mode; the third is a gap that says where it points.
+Negative: the value stored beside the alias, read at another mode, is a step of the scale.
+Runs: node tests/test-passes.mjs — "pass C scales: a number that points into another collection is read there, and one not held is a gap"

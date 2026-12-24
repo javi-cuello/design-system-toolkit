@@ -2249,3 +2249,9 @@ Fixture: four texts on one surface. One has a bound dark part and two raw pale o
 Assert: each fault is one row a layer, however many parts have it; the contrast row takes the worst part; the measure counts a text once. The stored text has its parts, and a part whose colour the tokens lack is a gap.
 Negative: before, `fills` read as mixed and the text was skipped with nothing said, on both paths.
 Runs: node tests/test-audit.mjs — "a part of a text with a raw colour is raised once, and so is its low contrast"; node tests/test-from-snapshot.mjs — "a text stored in parts gives each part its words and paints, and no gap"; control: on bc24f0eab they fail.
+
+## A166 · A colour that points into another collection is read in that one's mode — WALKED 2026-12-24
+Fixture: the library slice with a fill whose variable, in a collection of one mode, points into a collection of two, stored at the second.
+Assert: the fill has the colour of the other collection's default mode, and of the mode the layer sets there; as a page surface it has a colour in each mode that moves it; with the other collection not stored, it is a gap.
+Negative: before, the colour stored beside the alias stood for every mode, so contrast was measured on a colour Figma does not draw (report ccaf5c15).
+Runs: node tests/test-from-snapshot.mjs — "a colour that points into another collection is read in that one's mode, the default or the layer's"; control: on 2.75.2 it fails.

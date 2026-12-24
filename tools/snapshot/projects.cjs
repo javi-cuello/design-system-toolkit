@@ -1504,13 +1504,16 @@ function forComponent(value, component, byName = () => true) {
   return Object.prototype.hasOwnProperty.call(value, component) ? value[component] : undefined;
 }
 /* Each number token of a snapshot's tokens (its collections' values by mode) with the least and the most it takes across
-   modes, name → [least, most]: what a size or gap bound to it can be. */
+   modes, of its own collection and of any it points into, name → [least, most]: what a size or gap bound to it can be.
+   One the snapshot does not settle in every mode has none: its range is not known. */
 function tokenRangeOf(t) {
-  const out = {};
-  for (const c of Object.values((t && t.collections) || {})) for (const vs of Object.values(c.values || {})) for (const [k, v] of Object.entries(vs || {})) {
-    if (typeof v !== 'number') continue;
-    out[k] = out[k] ? [Math.min(out[k][0], v), Math.max(out[k][1], v)] : [v, v];
+  const { everyValue } = require('./tokens.cjs'), out = {}, unknown = new Set();
+  for (const [col, c] of Object.entries((t && t.collections) || {})) for (const k of new Set(Object.values(c.values || {}).flatMap((vs) => Object.keys(vs || {})))) {
+    const { values, unread } = everyValue(t, col, k);
+    if (unread) unknown.add(k);
+    for (const v of values) if (typeof v === 'number') out[k] = out[k] ? [Math.min(out[k][0], v), Math.max(out[k][1], v)] : [v, v];
   }
+  for (const k of unknown) delete out[k];
   return out;
 }
 /* The library's own variable named as CSS's currentColor keyword (a snapshot's tokens, any collection), or null: the

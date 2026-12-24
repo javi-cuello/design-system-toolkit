@@ -726,6 +726,9 @@ const upright = { contract: 1, component: 'Upright', props: { orientation: { typ
       const third = toCss(listOf('fill', { width: 333.333333, height: 56, position: 'absolute', absolute: { x: 0, y: 0, end: 0, bottom: 0 }, background: '#000' }), 'list', { naming, mains: (q) => (q === 'Row' ? row : null) });
       ok('…and its share is not drifted by rounding the parent\'s size', !/100\.0001%/.test(third) && !/wash__inline-size/.test(third), third); }
     const { belowZeroOf, tokenRangeOf } = createRequire(import.meta.url)('../snapshot/projects.cjs');
+    // (report ccaf5c15: one that points into another collection takes what that one holds in each of its modes; not held, its range is not known)
+    { const Part = { id: 'C:Part', modes: ['Light'], values: { Light: { 'gap/x': 4 } }, alias: { Light: { 'gap/x': 'g' } }, aliasTo: { Light: { 'gap/x': { id: 'v', collection: 'Theme', collectionId: 'C:Theme', modeId: '1:0', modes: 2 } } } }, Theme = { id: 'C:Theme', modes: ['Dark', 'Light'], values: { Dark: { g: 8 }, Light: { g: 4 } }, alias: {}, aliasTo: {} };
+      ok('tokenRangeOf: a token that points into another collection ranges over that one\'s modes, and has no range where it is not held', JSON.stringify([tokenRangeOf({ collections: { Part, Theme } })['gap/x'], tokenRangeOf({ collections: { Part } })]) === '[[4,8],{}]', JSON.stringify(tokenRangeOf({ collections: { Part, Theme } }))); }
     ok('tokenRangeOf: each number token\'s least and most across modes, a colour never',
       JSON.stringify(tokenRangeOf({ collections: { a: { values: { light: { 'space/100': 8, 'c/x': '#000' }, dense: { 'space/100': 4 } } }, b: { values: { one: { 'size/x': -2 } } } } })) === JSON.stringify({ 'space/100': [4, 8], 'size/x': [-2, -2] }));
     ok('the settings\' belowZero: the number tokens a snapshot gives below 0 in some mode, by name, a colour or a positive one never',

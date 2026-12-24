@@ -91,6 +91,14 @@ const figma = { root, fileKey: 'KEY', loadAllPagesAsync: async () => { throw new
   const g = out.grammar[0];
   ok('pass C scales: the grammar counts names per slot count, and each slot\'s values', g.separator === '/' && g.depths['3'] === 60 && g.depths['2'] === 36 && g.slots[0].values.Background === 20 && g.slots[2].distinct === 2 && /TBD/.test(g.slots[0].label));
   ok('pass C scales: colour and color are both counted, collection names included; a tie is asked', out.spelling.colour === 1 && out.spelling.color === 1 && /TBD/.test(out.spelling.tag));
+  // a token that points into a collection of several modes is read there, never as the one value stored beside it (report ccaf5c15)
+  { const t = { collections: { Part: { id: 'C:Part', modes: ['Light'], defaultMode: 'Light', values: { Light: { 'Part/x': 4 } }, alias: { Light: { 'Part/x': 'Theme/x' } }, aliasTo: { Light: { 'Part/x': { id: 'v', collection: 'Theme', collectionId: 'C:Theme', modeId: '1:0', modes: 2 } } } }, Theme: { id: 'C:Theme', modes: ['Dark', 'Light'], defaultMode: 'Dark', values: { Dark: { 'Theme/x': 8 }, Light: { 'Theme/x': 4 } }, alias: {}, aliasTo: {} } } };
+    t._meta = { file: 'Lib' };
+    const P = t.collections.Part, T = t.collections.Theme;
+    P.values.Light['Part/y'] = 6; P.alias.Light['Part/y'] = 'Theme/y'; P.aliasTo.Light['Part/y'] = { ...P.aliasTo.Light['Part/x'], id: 'w' }; T.values.Dark['Theme/y'] = 12; T.values.Light['Theme/y'] = 6;
+    P.values.Light['Part/z'] = 7; P.alias.Light['Part/z'] = 'Gone'; P.aliasTo.Light['Part/z'] = { id: 'u', collection: 'Away', collectionId: 'C:Away', modeId: '1:0', modes: 2 };
+    const got = scales({ collections: [{ key: 'kp', name: 'Part', library: 'Lib', names: [] }] }, t), px = got.scales.map((x) => x.pxByMode);
+    ok('pass C scales: a number that points into another collection is read there, and one not held is a gap', JSON.stringify(px) === '[{"Light":[8,12]}]' && got.unstated.gaps.some((g) => g.kind === 'value' && /Part\/z/.test(g.at) && /aliases Gone/.test(g.why)), JSON.stringify([px, got.unstated])); }
   const uk = scales({ collections: [{ key: 'k', name: 'Colour', names: ['Colour/Text'] }] });
   ok('pass C scales: one spelling only is confirmed', uk.spelling.tag === '[confirmed] colour');
   ok('pass C scales: without tokens there is no audit block, and the note says names are not px nor ends seen', out.audit === null && !('px' in sp) && /not px/.test(out.note) && /end steps/.test(out.note));

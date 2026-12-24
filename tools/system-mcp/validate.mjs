@@ -33,6 +33,7 @@ import { fileURLToPath } from 'node:url';
 import { parseColour as colour } from '../parity/values.mjs';
 import { cssName, cssFamily } from '../tokens/names.mjs';
 import { namesOf } from '../snapshot/owns.cjs';
+import { valueAt } from '../snapshot/tokens.cjs';
 import { composed, slug } from '../shared/slug.mjs';
 import { answer } from '../shared/output.mjs';
 import { nameKey } from '../shared/code-inventory.mjs';
@@ -139,9 +140,9 @@ export function validate(code, tokens, contract = null, components = [], { from 
   const componentFor = (tag, type) => [...(type ? REPLACES[`${tag} ${type}`] || [] : []), ...(REPLACES[tag] || [])].map(inLibrary).find(Boolean);
   const out = [];
   const values = [];
-  for (const c of Object.values(tokens.collections || {})) {
+  for (const [name, c] of Object.entries(tokens.collections || {})) {
     const mode = (c.modes || [])[0];
-    for (const [n, v] of Object.entries((c.values || {})[mode] || {})) values.push([n, v]);
+    for (const n of Object.keys((c.values || {})[mode] || {})) values.push([n, valueAt(tokens, name, mode, n).value]);
   }
   // (every mode's: a token may be held in a later one alone)
   const names = new Set(Object.values(tokens.collections || {}).flatMap(namesOf));

@@ -4761,8 +4761,9 @@ export const styleIdsOf = (n) => {
    mode left out (derive leaves a fill that paints nothing out, the style kept alone). The drawing sets a style only where
    this equals the part's colour: one edited since is drawn as its colour and said, never the style's old colour. */
 export function styleColours(tokenFile, names) {
-  const clear = (c) => { const x = parseColour(String(c)); return !!x && x[3] < 0.5 / 255; };
-  const modes = (n) => { const vs = Object.values((tokenFile && tokenFile.collections) || {}).flatMap((col) => Object.values(col.values || {}).filter((m) => m && Object.hasOwn(m, n)).map((m) => m[n])); return vs.length ? vs : [n]; };
+  const { everyValue } = req('../snapshot/tokens.cjs'), clear = (c) => { const x = parseColour(String(c)); return !!x && x[3] < 0.5 / 255; };
+  // (a value the snapshot does not settle is not known to be clear)
+  const modes = (n) => { const got = Object.keys((tokenFile && tokenFile.collections) || {}).map((col) => everyValue(tokenFile, col, n)), vs = got.flatMap((g) => (g.unread ? [...g.values, null] : g.values)); return vs.length ? vs : [n]; };
   return Object.fromEntries(((tokenFile && tokenFile.paintStyles) || []).filter((x) => names.includes(x.name))
     .map((x) => [x.name, (x.paints || []).map((q) => (q.type === 'SOLID' ? q.color : q.type === 'IMAGE' ? 'IMAGE' : q)).filter((c) => !(typeof c === 'string' && modes(c).every(clear)))]));
 }

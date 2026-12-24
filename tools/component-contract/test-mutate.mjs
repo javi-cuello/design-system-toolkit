@@ -263,5 +263,8 @@ ok('(c) a contract held to itself is no row', lib.every(({ contract }) => compar
     mutateVerdict(0, true) === null && mutateVerdict(1, true) === 'floor' && mutateVerdict(1, false) === 'error' && mutateVerdict(2, true) === 'error' && mutateVerdict(2, false) === 'error' && mutateVerdict(null, false) === 'error' && mutateVerdict(3, true) === 'error');
 }
 
+// a token that points into a collection of several modes is read there, never as the one value stored beside it (report ccaf5c15)
+{ const t = { collections: { Part: { id: 'C:Part', modes: ['Light'], defaultMode: 'Light', values: { Light: { 'Part/x': 4 } }, alias: { Light: { 'Part/x': 'Theme/x' } }, aliasTo: { Light: { 'Part/x': { id: 'v', collection: 'Theme', collectionId: 'C:Theme', modeId: '1:0', modes: 2 } } } }, Theme: { id: 'C:Theme', modes: ['Dark', 'Light'], defaultMode: 'Dark', values: { Dark: { 'Theme/x': 8 }, Light: { 'Theme/x': 4 } }, alias: {}, aliasTo: {} } } };
+  ok('a swap takes a pointed token at its target\'s default value', catalogueOf(t, []).vars.get('Part/x').value === 8, catalogueOf(t, []).vars.get('Part/x')); }
 console.log(`${n - failed} of ${n} passed`);
 process.exit(failed ? 1 : 0);

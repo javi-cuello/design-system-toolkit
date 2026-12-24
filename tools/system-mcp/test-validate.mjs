@@ -145,4 +145,7 @@ ok('a commented-out import is not read; a live one after a block comment keeps i
     && V("const u = 'https://x.dev/a';\nimport { Button } from './old';").length === 1
     && V("const r = /`/g;\n// import { Button } from './old';\nconst y = `z`;").length === 0);
 }
+// a token that points into a collection of several modes is read there, never as the one value stored beside it (report ccaf5c15)
+{ const t = { collections: { Part: { id: 'C:Part', modes: ['Light'], defaultMode: 'Light', values: { Light: { 'Part/x': '#efefef' } }, alias: { Light: { 'Part/x': 'Theme/x' } }, aliasTo: { Light: { 'Part/x': { id: 'v', collection: 'Theme', collectionId: 'C:Theme', modeId: '1:0', modes: 2 } } } }, Theme: { id: 'C:Theme', modes: ['Dark', 'Light'], defaultMode: 'Dark', values: { Dark: { 'Theme/x': '#101010' }, Light: { 'Theme/x': '#efefef' } }, alias: {}, aliasTo: {} } } }, use = (hex) => validate(`a { color: ${hex}; }`, t).find((f) => f.kind === 'raw colour');
+  ok('a raw colour is named by a pointed token at its value, never the stored one of another mode', JSON.stringify([use('#101010').use, 'use' in use('#efefef')]) === '["Part/x",false]'); }
 console.log(`${n}/${n} passed`);

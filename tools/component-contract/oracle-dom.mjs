@@ -63,28 +63,31 @@ export function combosOf(c) {
   return keys.reduce((acc, k) => acc.flatMap((m) => values(k).map((v) => ({ ...m, [k]: v }))), [{}]).filter((m) => !bad(m));
 }
 
-/* A token's value under the modes a part sits in: per collection, the mode its axis is set to, else its first. */
+/* A token's value under the modes a part sits in: per collection, the mode its axis is set to, else its first; one that
+   points into another collection read there, in that one's mode. */
 export function resolver(tokens) {
   const { axesOf } = req('../tokens/modes.cjs');
   const { pathFor } = req('../tokens/dtcg.js');
+  const { valueAt, valuesByMode } = req('../snapshot/tokens.cjs');
   const slug = (s) => pathFor(String(s), '')[0];
   const cols = Object.entries((tokens && tokens.collections) || {}).map(([name, e]) => ({ name, modes: e.modes || [], values: e.values || {} }));
   let axes = [];
   try { axes = axesOf(cols.map(({ name, modes }) => ({ name, modes }))); } catch { /* no axes */ }
+  const modeOf = (col, modes) => {
+    const axis = axes.find((a) => (a.names || []).includes(col.name)), want = axis && modes[axis.key];
+    return (want && col.modes.find((x) => slug(x) === want)) || col.modes[0];
+  };
   const value = (name, modes = {}, home = null) => {
     for (const col of cols) {
       if (home && col.name !== home) continue;
-      const axis = axes.find((a) => (a.names || []).includes(col.name));
-      const want = axis && modes[axis.key];
-      const m = (want && col.modes.find((x) => slug(x) === want)) || col.modes[0];
-      const vals = col.values[m] || {};
-      if (Object.hasOwn(vals, name)) return vals[name];
+      const m = modeOf(col, modes);
+      if (Object.hasOwn(col.values[m] || {}, name)) return valueAt(tokens, col.name, m, name, Object.fromEntries(cols.map((c) => [c.name, modeOf(c, modes)]))).value;
     }
     return undefined;
   };
   // (the same token in each of its collection's modes, by mode: a row whose drawn value is one of these is the page's
   // base mode, not the part's)
-  value.modes = (name) => { for (const col of cols) if (col.modes.some((m) => Object.hasOwn(col.values[m] || {}, name))) return Object.fromEntries(col.modes.map((m) => [m, (col.values[m] || {})[name]])); return {}; };
+  value.modes = (name) => { for (const col of cols) if (col.modes.some((m) => Object.hasOwn(col.values[m] || {}, name))) return valuesByMode(tokens, col.name, name); return {}; };
   return value;
 }
 

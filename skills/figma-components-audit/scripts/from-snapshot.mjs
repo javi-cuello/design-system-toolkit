@@ -47,6 +47,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import snapshotSpec from '../../../tools/snapshot/spec.cjs';
+import { everyValue, valueAt, valuesByMode } from '../../../tools/snapshot/tokens.cjs';
 import { componentOfInstance } from '../../../tools/component-contract/layers.mjs';
 import { parseColour as readColour, faceWeight } from '../../../tools/parity/values.mjs';
 import { componentBlocks } from '../../../tools/shared/kb-facts.mjs';
@@ -101,11 +102,13 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
   const assist = (kind, at) => (assisted[kind] = assisted[kind] || new Set()).add(at);
   // every variable by name: [{ collection, values: { mode: resolved }, defaultMode }]
   const vars = new Map();
-  for (const [cn, c] of Object.entries(C)) for (const mode of c.modes || []) for (const [vn, v] of Object.entries((c.values || {})[mode] || {})) {
+  for (const [cn, c] of Object.entries(C)) for (const mode of c.modes || []) for (const vn of Object.keys((c.values || {})[mode] || {})) {
     if (!vars.has(vn)) vars.set(vn, []);
     let e = vars.get(vn).find((x) => x.collection === cn);
     if (!e) vars.get(vn).push((e = { collection: cn, values: {}, defaultMode: c.defaultMode || c.modes[0] }));
-    e.values[mode] = v;
+    // (one that points into another collection is read there, in its default mode; `lost` says why where it is not known)
+    const got = valueAt(tokens, cn, mode, vn);
+    if (got.unread) (e.lost ||= {})[mode] = got.unread; else e.values[mode] = got.value;
   }
   // a name's one entry: in the collection the binding records, else where only one collection holds it; `e` is null
   // where the store does not say which, and `why` says so (`holders`, the collections that do)
@@ -115,18 +118,20 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
     const e = coll ? l.find((x) => x.collection === coll) : l.length === 1 ? l[0] : null;
     return { name, coll: coll || null, e: e || null, held: true, holders: l, why: e ? null : coll ? `the stored tokens hold no \`${name}\` in the collection ${coll}, which the layer records`
       : sharedBy(name, l.map((x) => x.collection)) }; };
-  // (0 in every mode of the one it is, or of every one it may be)
-  const allZero = (x) => (x.e ? [x.e] : x.coll ? [] : x.holders).flatMap((h) => Object.values(h.values)).every((v, _, all) => all.length > 0 && v === 0) && !!(x.e || !x.coll);
+  // (0 in every mode of the one it is, or of every one it may be, and of each it is read through)
+  const allZero = (x) => (x.e ? [x.e] : x.coll ? [] : x.holders).flatMap((h) => { const all = everyValue(tokens, h.collection, x.name); return all.unread ? [null] : all.values; }).every((v, _, all) => all.length > 0 && v === 0) && !!(x.e || !x.coll);
   const resolveVar = async (id) => { const x = entryOf(id); if (!x.held) return null;
     if (!x.e) return { name: x.name, collection: x.coll, collectionId: x.coll, key: null, zero: allZero(x) };
     // (its colour in every mode, the store's values being resolved already, for the scanner's WCAG checks)
     const colours = {};
-    for (const [m, v] of Object.entries(x.e.values)) { const c = parseColour(v); if (c) colours[m] = c; }
+    for (const [m, v] of Object.entries(valuesByMode(tokens, x.e.collection, x.name))) { const c = parseColour(v); if (c) colours[m] = c; }
     return { name: x.name, collection: x.e.collection, collectionId: x.e.collection, key: null, zero: allZero(x),
       ...(Object.keys(colours).length ? { colours } : {}) }; };
-  // a bound paint's colour, in the mode the layer sets for that collection, else the collection's default
-  const colourOf = (id, modes) => { const x = entryOf(id); if (!x.e) return null;
-    const m = modes && modes[x.e.collection]; return parseColour(x.e.values[m] !== undefined ? x.e.values[m] : x.e.values[x.e.defaultMode]); };
+  // a bound variable's value, in the mode the layer sets for each collection, else that collection's default
+  const boundAt = (id, modes) => { const x = entryOf(id); if (!x.e) return { unread: x.why };
+    const own = (C[x.e.collection].values || {})[(modes || {})[x.e.collection]], m = own && Object.hasOwn(own, x.name) ? modes[x.e.collection] : x.e.defaultMode;
+    return valueAt(tokens, x.e.collection, m, x.name, modes || {}); };
+  const colourOf = (id, modes) => { const got = boundAt(id, modes); return got.unread ? null : parseColour(got.value); };
   const styles = new Map((tokens.textStyles || []).map((s) => [s.name, s]));
   const specById = new Map(specs.map((s) => [s.id, s]));
   const isSet = (s) => Object.values(s.props || {}).some(Array.isArray);
@@ -145,7 +150,7 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
         out.push({ type: 'SOLID', visible: true, opacity: col.a, color: { r: col.r, g: col.g, b: col.b } }); bound.push({ id }); continue;
       }
       // a paint whose colour is not known has no SOLID to judge: never black
-      if (typeof p === 'string' && !PAINT_TYPE.test(p)) gap(at, key === 'fills' ? 'fill colour' : 'stroke colour', (id && entryOf(id).why) || `the stored tokens hold no colour for \`${p}\``);
+      if (typeof p === 'string' && !PAINT_TYPE.test(p)) gap(at, key === 'fills' ? 'fill colour' : 'stroke colour', (id && boundAt(id, modes).unread) || `the stored tokens hold no colour for \`${p}\``);
       out.push({ type: (p && p.type) || String(p).split(':')[0], visible: true });
     }
     if (bound.length) bv[key] = bound;
@@ -344,7 +349,7 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
   const ownC = owns ? Object.entries(C).filter(([n]) => owns.collections.includes(n)) : Object.entries(C).filter(([, c]) => !c.remote);
   const local = (list, k) => (owns ? (list || []).filter((x) => (owns[k] || []).includes(x.name)) : (list || []).filter((x) => !x.remote));
   const colours = [];
-  for (const [vn, l] of vars) for (const e of l) { const c = parseColour(e.values[e.defaultMode]); if (c) colours.push({ name: vn, collection: e.collection, r: c.r, g: c.g, b: c.b, a: c.a }); }
+  for (const [vn, l] of vars) for (const e of l) { const lost = (e.lost || {})[e.defaultMode], c = parseColour(e.values[e.defaultMode]); if (lost) gap(`${e.collection} | ${vn}`, 'variable value', lost); if (c) colours.push({ name: vn, collection: e.collection, r: c.r, g: c.g, b: c.b, a: c.a }); }
   // the page surfaces the settings name (pageSurfaces), each in every mode; and the KB's component pages, for the kind
   const surfaces = [], surfacesShared = [];
   for (const nm of Array.isArray(T.pageSurfaces) ? T.pageSurfaces : []) {
@@ -352,7 +357,7 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
     // while a value that cannot be read may be one, so it counts among the collections that hold the name)
     const held = vars.get(nm) || [], found = held.filter((e) => Object.values(e.values).some((v) => parseColour(v) || !['number', 'boolean'].includes(typeof v) && !(typeof v === 'string' && !/[#(]/.test(v))));
     if (found.length > 1) { surfacesShared.push({ name: nm, collections: found.map((e) => e.collection) }); gap(nm, 'page surface', sharedBy(nm, found.map((e) => e.collection))); continue; }
-    const [e] = found, modes = e ? C[e.collection].modes : [], c = Object.fromEntries(modes.map((m) => [m, parseColour(e.values[m])]).filter(([, x]) => x)), unread = modes.filter((m) => !c[m]);
+    const [e] = found, by = e ? valuesByMode(tokens, e.collection, nm) : {}, modes = e ? [...new Set([...C[e.collection].modes, ...Object.keys(by)])] : [], c = Object.fromEntries(modes.map((m) => [m, parseColour(by[m])]).filter(([, x]) => x)), unread = modes.filter((m) => !c[m]);
     if (unread.length === modes.length) { gap(nm, 'page surface', held.length ? `\`${nm}\` has no colour that can be read` : entryOf(nm).why); continue; }
     if (unread.length) gap(nm, 'page surface', `\`${nm}\` has no colour that can be read in ${unread.join(' and ')}`);
     surfaces.push({ name: nm, colours: c });

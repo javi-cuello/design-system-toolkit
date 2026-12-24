@@ -72,6 +72,51 @@ function follow(snapshot, name, mode, from, via) {
 }
 const valueOf = (snapshot, name, mode, from) => readToken(snapshot, name, mode, from).value;
 
+/* Whether the value `collection` stores for a name in `mode` is an alias's, read where it points: a collection stored before
+   `aliasTo` gives the stored value, as readToken does. */
+const pointed = (entry, mode, name) => !!(entry && entry.aliasTo && ((entry.alias || {})[mode] || {})[name]);
+
+/** For a caller that walks a collection's own values: what `name` is in one `mode` of it, every other collection in the
+ *  mode `modes` gives it ({ collection: mode }), else its default. `{ value }` or `{ unread: why }`, as readToken. */
+function valueAt(snapshot, collection, mode, name, modes = {}) {
+  const entry = ((snapshot && snapshot.collections) || {})[collection] || {}, vals = (entry.values || {})[mode] || {};
+  if (pointed(entry, mode, name)) return readToken(snapshot, name, { ...modes, [collection]: mode }, collection);
+  return Object.hasOwn(vals, name) ? { value: vals[name] } : { unread: `${name}, which has no value in ${mode}` };
+}
+
+/** Every value `name` of `collection` takes, in every mode of each collection it is read through (`mode`: in that one of
+ *  its own): `{ values, unread }`, `unread` why some are not known, or null. */
+function everyValue(snapshot, collection, name, mode, via = []) {
+  const entry = ((snapshot && snapshot.collections) || {})[collection] || {}, values = [], here = JSON.stringify([collection, name, mode]);
+  let unread = via.includes(here) ? `${name}, which aliases itself` : null;
+  for (const at of unread ? [] : mode ? [mode] : entry.modes || Object.keys(entry.values || {})) {
+    const vals = (entry.values || {})[at] || {};
+    if (!Object.hasOwn(vals, name)) continue;
+    if (!pointed(entry, at, name)) { values.push(vals[name]); continue; }
+    const { home } = require('../tokens/from-snapshot.mjs').aliasHome(snapshot, collection, at, name);
+    const got = home ? everyValue(snapshot, home, entry.alias[at][name], home === collection ? at : undefined, [...via, here]) : null;
+    if (got) { values.push(...got.values); unread ||= got.unread; continue; }
+    // (not held: the one value stored is all of them only where nothing it is read through has a second mode)
+    const led = (entry.aliasTo[at] || {})[name] || {};
+    values.push(vals[name]);
+    if (!(led.modes === 1 && led.further && !led.further.length)) unread ||= `${name}, which aliases ${entry.alias[at][name]}, whose other modes the snapshot does not hold`;
+  }
+  return { values: [...new Set(values)], unread };
+}
+
+/** `name` of `collection` by mode, { mode: value }: its own modes, and any other collection's that moves the value, each
+ *  read as a page in that mode reads it. A mode whose value is not known is left out. */
+function valuesByMode(snapshot, collection, name) {
+  const all = (snapshot && snapshot.collections) || {}, entry = all[collection] || {}, own = entry.modes || Object.keys(entry.values || {});
+  if (!own.some((m) => pointed(entry, m, name))) return Object.fromEntries(own.filter((m) => Object.hasOwn((entry.values || {})[m] || {}, name)).map((m) => [m, entry.values[m][name]]));
+  const out = {};
+  for (const c of new Set([entry, ...Object.values(all)])) {
+    const read = (c === entry ? own : c.modes || []).map((m) => [m, readToken(snapshot, name, m, collection)]).filter(([, r]) => !r.unread);
+    if (c === entry || !same(read.map(([, r]) => r.value))) for (const [m, r] of read) out[m] = r.value;
+  }
+  return out;
+}
+
 /* Every token name in a value, however deep, a layer's own `collections` aside. */
 const names = (x, out = []) => { if (typeof x === 'string') out.push(x); else if (x && typeof x === 'object') for (const [k, y] of Object.entries(x)) if (k !== 'collections') names(y, out); return out; };
 
@@ -94,4 +139,4 @@ function homesOf(...contracts) {
   return (name) => (homes.get(name) ? [...homes.get(name)] : undefined);
 }
 
-module.exports = { valueOf, readToken, homesOf };
+module.exports = { valueOf, readToken, valueAt, everyValue, valuesByMode, homesOf };

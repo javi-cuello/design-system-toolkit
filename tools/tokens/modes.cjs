@@ -13,6 +13,7 @@
  */
 const DTCG = require('./dtcg.js');
 const { byCodePoint } = require('../shared/output.mjs');
+const { everyValue } = require('../snapshot/tokens.cjs');
 
 const slug = (name) => DTCG.pathFor(String(name), '')[0];
 const THEME = new Set(['light', 'dark']);
@@ -95,6 +96,13 @@ const switchEntries = (axis, modes) => Object.entries(modes || {}).filter(([n]) 
  *  responsive set of mode names, which the build guesses so (build-tokens.mjs switchesOf). */
 const switched = (axis, modes) => { const own = switchEntries(axis, modes); return own.length ? own.some((o) => Object.keys(o.colorScheme || {}).length > 0 || Object.keys(o.breakpoints || {}).length > 0) : axis.kind !== 'other'; };
 
+/** A boolean of a collection in each of its modes, { mode as a slug: boolean }, one that points into another collection read
+ *  there; null where a mode of that other collection moves it, or its value is not known: its own modes do not say it. */
+function booleanByMode(tokens, collection, name) {
+  const read = tokens.collections[collection].modes.map((m) => [slug(m), everyValue(tokens, collection, name, m)]);
+  return read.every(([, r]) => !r.unread && r.values.length === 1) ? Object.fromEntries(read.map(([m, r]) => [m, r.values[0]])) : null;
+}
+
 /** The boolean variables of a snapshot's tokens that a mode axis holds, as a sheet sets them per mode: { name: { key,
  *  base, modes: { mode: boolean } } }, modes as slugs, `base` the collection's default mode (Figma's, which the build
  *  writes on :root). The token build writes no boolean (DTCG has none), so a sheet that shows or hides a part by one
@@ -103,6 +111,7 @@ const switched = (axis, modes) => { const own = switchEntries(axis, modes); retu
 const booleanModes = (tokens, projectModes) => readBooleans(tokens, projectModes).written;
 /** Why each boolean variable `booleanModes` leaves out is left out, { name: why }: `mode-without-value`, a mode of its
  *  collection holds no boolean for it; `two-collections`, two hold its name at other values, so no one axis moves it;
+ *  `another-axis`, it points into another collection whose modes move it, or whose value the snapshot does not settle;
  *  `page-switch`, a page-wide switch moves its axis (build-tokens.mjs switchesOf: the project's `modes` naming one of
  *  its collections with a colour scheme or breakpoints, else a theme or responsive set of mode names), whose base and
  *  media queries the build alone writes. */
@@ -114,12 +123,14 @@ function readBooleans(tokens, projectModes = {}) {
     for (const v of new Set(modes.flatMap((m) => Object.keys((c.values || {})[m] || {})))) {
       if (!modes.some((m) => typeof at(m, v) === 'boolean')) continue;
       if (!modes.every((m) => typeof at(m, v) === 'boolean')) { leftOut[v] ||= 'mode-without-value'; continue; }
-      const said = JSON.stringify(modes.map((m) => [m, at(m, v)]));
+      const by = booleanByMode(tokens, name, v);
+      if (!by) { leftOut[v] = 'another-axis'; continue; }
+      const said = JSON.stringify(by);
       if (seen.has(v) && seen.get(v) !== said) { seen.set(v, null); continue; }
       seen.set(v, said);
       const a = axes.find((x) => (x.names || []).includes(name));
       if (a && switched(a, projectModes)) { leftOut[v] = 'page-switch'; continue; }
-      written[v] = { key: a ? a.key : slug(name), base: slug(c.defaultMode || modes[0]), modes: Object.fromEntries(modes.map((m) => [slug(m), at(m, v)])) };
+      written[v] = { key: a ? a.key : slug(name), base: slug(c.defaultMode || modes[0]), modes: by };
     }
   }
   for (const [v, said] of seen) if (said === null) leftOut[v] = 'two-collections';
@@ -128,4 +139,4 @@ function readBooleans(tokens, projectModes = {}) {
   return { written, leftOut };
 }
 
-module.exports = { slug, THEME, RESPONSIVE, kindOf, axesOf, axesOfTokens, modeOf, keyed, collectionsOf, attribute, attributesOf, sameModes, switchEntries, switched, booleanModes, booleansLeftOut };
+module.exports = { slug, THEME, RESPONSIVE, kindOf, axesOf, axesOfTokens, modeOf, keyed, collectionsOf, attribute, attributesOf, sameModes, switchEntries, switched, booleanByMode, booleanModes, booleansLeftOut };

@@ -14,6 +14,7 @@ import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
 import { nameOf, nameIn, FIELD, sharedNames, discover } from './build-tokens.mjs';
 import { toDtcgSnapshot } from './from-snapshot.mjs';
+import { everyValue } from '../snapshot/tokens.cjs';
 
 const DTCG = createRequire(import.meta.url)('./dtcg.js');
 
@@ -99,18 +100,17 @@ export function collisionNames(snapshot, prop) {
    the one test the export makes) and stays. */
 export function stylesUnderVariables(snapshot, kept = null) {
   const t = snapshot || {}, d = toDtcgSnapshot(t), slugs = slugsOf(t), copies = new Set(d.deduped.map((x) => x.name)), vars = new Map();
-  for (const [collection, c] of Object.entries(t.collections || {})) for (const [mode, m] of Object.entries((c && c.values) || {})) for (const [n, v] of Object.entries(m || {})) {
+  for (const [collection, c] of Object.entries(t.collections || {})) for (const m of Object.values((c && c.values) || {})) for (const n of Object.keys(m || {})) {
     if (copies.has(`${collection}/${n}`)) continue;
     const k = cssName(slugs[collection] || collection, n, kept);
-    if (!vars.has(k)) vars.set(k, { name: n, collection, values: {} });
-    if (vars.get(k).name === n && vars.get(k).collection === collection) vars.get(k).values[mode] = v;
+    if (!vars.has(k)) vars.set(k, { name: n, collection });
   }
   const paint = (p) => (p.type === 'SOLID' ? String(p.color) : p.type);
   const stays = [], dropped = [];
   (t.paintStyles || []).forEach((s, i) => {
     const v = vars.get(cssName('', s.name)), paints = s.paints || [];
     if (!v || DTCG.sameNamedVariable(d.paintStyles[i])) { stays.push(s); return; }
-    dropped.push({ name: s.name, style: paints.map(paint).join(' + ') || 'no paint', variable: `${v.name} (${v.collection})`, values: [...new Set(Object.values(v.values).map(String))].join(' | ') });
+    dropped.push({ name: s.name, style: paints.map(paint).join(' + ') || 'no paint', variable: `${v.name} (${v.collection})`, values: [...new Set(everyValue(t, v.collection, v.name).values.map(String))].join(' | ') });
   });
   return { snapshot: { ...t, paintStyles: stays }, dropped };
 }

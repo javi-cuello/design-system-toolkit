@@ -495,4 +495,8 @@ else {
   const named = (state) => argsFor(c, {}, { state }, { ...own, stateAttributes: { 'Focus chosen': on } });
   ok('a pointer state ruled over a value no ruling covers, by the state attribute at its name, passes that value too',
     named('focus-chosen').pseudo.join() === 'focus-visible' && named('focus-chosen').args.state === 'chosen' && !('state' in named('focus').args), JSON.stringify([named('focus-chosen'), named('focus')])); }
+// a token that points into a collection of several modes is read there, never as the one value stored beside it (report ccaf5c15)
+{ const v = resolver({ collections: { Part: { id: 'C:Part', modes: ['Light'], defaultMode: 'Light', values: { Light: { 'Part/x': '#ffffff' } }, alias: { Light: { 'Part/x': 'Theme/x' } }, aliasTo: { Light: { 'Part/x': { id: 'v', collection: 'Theme', collectionId: 'C:Theme', modeId: '1:0', modes: 2 } } } }, Theme: { id: 'C:Theme', modes: ['Dark', 'Light'], defaultMode: 'Dark', values: { Dark: { 'Theme/x': '#000000' }, Light: { 'Theme/x': '#ffffff' } }, alias: {}, aliasTo: {} } } });
+  ok('a pointed token is read in its target\'s mode, the one a part sets there or the first', v('Part/x') === '#000000' && v('Part/x', { theme: 'light' }) === '#ffffff', JSON.stringify([v('Part/x'), v('Part/x', { theme: 'light' })]));
+  ok('…and in each mode that moves it, for the mode check', JSON.stringify(Object.entries(v.modes('Part/x')).sort()) === JSON.stringify([['Dark', '#000000'], ['Light', '#ffffff']]), JSON.stringify(v.modes('Part/x'))); }
 console.log(`${n} passed`);

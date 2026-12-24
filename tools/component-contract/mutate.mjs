@@ -35,6 +35,7 @@ import { rawColour } from './rules.mjs';
 import { knownOf, mainsIn, glyphsIn, releaseOf, seg, oldestRelease } from './geometry.mjs';
 
 const req = createRequire(import.meta.url);
+const { valueAt } = req('../snapshot/tokens.cjs');
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 export const KINDS = ['padding', 'gap', 'radius', 'stroke', 'sizing', 'token', 'fill', 'textStyle', 'text', 'effect', 'child', 'order', 'visibility', 'instance', 'instanceProps', 'slot', 'identity'];
@@ -56,8 +57,10 @@ const copy = (x) => JSON.parse(JSON.stringify(x));
    and the library's components by name. tokens: the snapshot's tokens.json; library: its contracts. */
 export function catalogueOf(tokens = {}, library = []) {
   const vars = new Map();
-  for (const [collection, c] of Object.entries(tokens.collections || {})) for (const mode of Object.values(c.values || {})) for (const [name, value] of Object.entries(mode || {})) {
+  for (const [collection, c] of Object.entries(tokens.collections || {})) for (const [mode, held] of Object.entries(c.values || {})) for (const name of Object.keys(held || {})) {
     if (vars.has(name)) continue;
+    const { value } = valueAt(tokens, collection, mode, name);
+    if (value === undefined) continue; // (not known: no swap is made to it)
     const type = typeof value === 'number' || (typeof value === 'string' && /^-?\d+(\.\d+)?$/.test(value)) ? 'number' : rawColour(value) ? 'colour' : 'other';
     vars.set(name, { collection, type, value: type === 'number' ? +value : value });
   }
