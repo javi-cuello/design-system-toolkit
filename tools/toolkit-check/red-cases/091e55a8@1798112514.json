@@ -1,0 +1,7 @@
+{
+ "report": "091e55a8",
+ "at": 1798112514,
+ "test": "tools/component-contract/test-to-code.mjs",
+ "case": "one component asked: only it and the components placing it are worked out",
+ "red": "2026-12-24"
+}
