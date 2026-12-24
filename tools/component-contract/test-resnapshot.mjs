@@ -181,6 +181,18 @@ ok('there, a Size value added and a property removed in Figma are what Figma is 
   !!said && JSON.stringify(said.at) === JSON.stringify(['anatomy.label.content', 'props.label', ...SIZE].sort()) && said.added.join() === MEDIUM && !said.removed.length
   && JSON.stringify(officialChip(held).contract) === JSON.stringify(heldBase.contract), JSON.stringify(said));
 
+/* ---- what a person typed into a stored reading, on a library whose source is Figma: the next snapshot keeps it, and one
+   the drawing leaves no place for stops that contract alone, said ---- */
+{ const typed = project('typed', 'figma'), file = () => path.join(where(typed).paths.components, store.folderOf('Chip'), 'contract.json'), read = () => JSON.parse(fs.readFileSync(file(), 'utf8'));
+  await snapshot(typed, await walkChip());
+  const type = (f) => { const c = read(); f(c); fs.writeFileSync(file(), JSON.stringify(c, null, 2) + '\n'); }; // not-shared: under TOOLKIT_PROJECTS_ROOT, set to a temp folder above
+  type((c) => { c.props.loading = { type: 'boolean', default: false, only: 'code' }; c.props.label.only = 'figma'; c.anatomy.root.cursor = 'pointer'; });
+  await snapshot(typed, await walkChip({ sizes: BIG }));
+  const now = read();
+  ok('a snapshot keeps what a person typed into a stored contract that no drawing says, beside what changed in Figma', now.props.loading?.only === 'code' && now.props.label.only === 'figma' && now.anatomy.root.cursor === 'pointer' && now.props.size.values.length === 3, JSON.stringify(now.props));
+  await snapshot(typed, await walkChip({ sizes: BIG, props: { label: false } }));
+  ok('…and leaves the contract as it was where Figma no longer has the prop it marked', JSON.stringify(read()) === JSON.stringify(now), JSON.stringify(read().props)); }
+
 /* ---- a library changed and snapshotted again, through to the code it feeds: to-code's sheets and to-markup's markup
    are generated once, then the library changes (a Size value added, a padding rebound, the radius) and is delivered
    again; the contract moves, the sheet is stale until regenerated, then clean, with the new values in it ---- */

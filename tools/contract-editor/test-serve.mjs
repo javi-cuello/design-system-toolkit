@@ -207,18 +207,23 @@ fs.writeFileSync(path.join(where.parity, 'from-code', a[2] + '.json'), JSON.stri
       'a part\'s field the reading could not read': (c) => { c.anatomy.label.typography = 'Body/sm'; },
       'a part\'s field Figma has none for': (c) => { c.anatomy.root.cursor = 'pointer'; },
       'one of a variant\'s': (c) => { c.variants[0].set['root.cursor'] = 'pointer'; },
+      'one inside a part\'s field': (c) => { c.anatomy.root.layout.grid = { gridTemplateAreas: 'a b' }; c.anatomy.root.border = { borderStyle: 'dotted' }; },
+      'one inside a variant\'s': (c) => { c.variants[0].set['root.border'] = { width: 1, color: 'C/l', borderStyle: 'dotted' }; },
+      'a key of the contract\'s own no reading writes': (c) => { c.handoff = { note: 'x' }; },
       'words from a code-only prop': (c) => { c.props.hint = { type: 'string', only: 'code', sets: ['note'] }; c.anatomy.note.content = '{hint}'; },
       'a layer at a code-only prop\'s value': (c) => { c.props.loading = loading; c.variants.push({ when: { loading: true }, set: { 'label.opacity': 0.5 } }); },
       'a layer at its default alone': (c) => { c.props.loading = loading; c.variants[0].when.loading = false; },
       'a combination ruled out at its value': (c) => { c.props.loading = loading; c.invalid.push({ size: 'sm', loading: true }); },
       'a part drawn only at its value': (c) => { c.props.loading = loading; c.when = { note: { loading: [false] } }; },
     };
+    // (a variant's own border is Figma's too, so its reading has it: what the contract says inside it is its own)
+    const reads = (what) => (what === 'one inside a variant\'s' ? of((c) => { c.variants[0].set['root.border'] = { width: 1, color: 'C/l' }; }) : rest);
     const moved = (c) => { c.anatomy.root.radius = 'R/1'; };
     const failed = [];
     for (const [what, change] of Object.entries(only)) {
-      put(of(change), rest);
+      put(of(change), reads(what));
       const calm = await lateNow();
-      put(of(change), of(moved));
+      { const now = JSON.parse(JSON.stringify(reads(what))); moved(now); put(of(change), now); }
       const late = await lateNow(), t = await take(), want = of((c) => { change(c); moved(c); }), left = official(KEY), after = await lateNow();
       const c = of(change), open = fromContract(c), saved = toContract(open.component, open.drafts, open.base, fromAnatomy(c.anatomy, open.drafts, c.props));
       if (!isDeepStrictEqual(saved, c)) failed.push(`${what}: opened in the editor and saved: ${JSON.stringify(saved)}`);
@@ -229,6 +234,20 @@ fs.writeFileSync(path.join(where.parity, 'from-code', a[2] + '.json'), JSON.stri
     }
     ok('what only the contract says is never what Figma is behind on, and is still there once opened and saved, and after Figma\'s version is taken, each kind the editor writes', !failed.length, failed.join('\n'));
     // what Figma can say is Figma's once taken, and said in the brief before
+    const both = { 'an option added': [(c) => { c.props.size.values.push('lg'); c.props.size.figmaValues.push('lg'); }, /props\.size\.values/], 'an option removed': [(c) => { c.props.state.values.pop(); c.props.state.figmaValues.pop(); c.props.state.pointer = []; c.variants = []; delete c.invalid; }, /props\.state\.values/],
+      'a prop added': [(c) => { c.props.wide = { type: 'boolean', default: false, figma: 'Wide' }; }, /props\.wide/], 'a prop removed': [(c) => { delete c.props.icon; }, /props\.icon/], 'a prop\'s Figma name': [(c) => { c.props.icon.figma = 'icon'; }, /props\.icon\.figma/], 'its kind': [(c) => { c.props.icon.type = 'slot'; }, /props\.icon\.type/],
+      'layout': [(c) => { c.anatomy.root.layout = { direction: 'column', gap: 'S/2', padding: { start: 'S/1' } }; }, /anatomy\.root\.layout\.direction/], 'paint': [(c) => { c.anatomy.root.background = 'C/z'; c.anatomy.root.border = { width: 1, color: 'C/l' }; }, /anatomy\.root\.border/], 'type': [(c) => { c.anatomy.note.typography = 'Body/lg'; }, /anatomy\.note\.typography/], 'a size': [(c) => { c.anatomy.root.width = 'fill'; }, /anatomy\.root\.width/],
+      'a part added': [(c) => { c.anatomy.dot = { kind: 'graphic', parent: 'root', order: 2, shape: 'ellipse' }; }, /anatomy\.dot/], 'a part removed': [(c) => { delete c.anatomy.note; }, /anatomy\.note/], 'a part\'s place': [(c) => { c.anatomy.note.order = 0; c.anatomy.label.order = 1; }, /anatomy\.note\.order/],
+      'a variant\'s value': [(c) => { c.variants[0].set['root.background'] = 'C/q'; }, /variants/], 'a layer added': [(c) => { c.variants.push({ when: { size: 'sm' }, remove: ['note'] }); }, /variants/], 'a combination ruled out': [(c) => { c.invalid.push({ size: 'md', state: 'hover' }); }, /invalid/] };
+    const unlike = [], mine = (c) => { c.props.loading = loading; c.props.size.only = 'figma'; c.anatomy.root.cursor = 'pointer'; };
+    // each way round: the contract has it and Figma does not, and Figma has it and the contract does not
+    for (const [what, [change, at]] of Object.entries(both)) for (const [side, offic, reading] of [['the contract\'s', of((c) => { change(c); mine(c); }), rest], ['Figma\'s', of(mine), of(change)]]) {
+      put(offic, reading);
+      const late = await lateNow(), t = await take(), want = JSON.parse(JSON.stringify(reading)); mine(want);
+      if (!late || !at.test(late.brief) || /loading|only|cursor/.test(late.brief)) unlike.push(`${what}, ${side}: the brief: ${late && late.brief}`);
+      if (!t.ok || !isDeepStrictEqual(official(KEY), want)) unlike.push(`${what}, ${side}: taken: ${t.output} ${JSON.stringify(official(KEY))}`);
+    }
+    ok('each kind of thing Figma can say, changed on either side, is in the brief and is Figma\'s once taken, what only the contract says kept beside it', !unlike.length, unlike.join('\n'));
     put(of((c) => { c.props.size.default = 'sm'; c.anatomy.root.background = 'C/z'; c.props.loading = loading; }), rest);
     const brief = (await lateNow()).brief;
     ok('beside it, what both can say is in the brief and becomes Figma\'s', /props\.size\.default: sm \(Figma has md\)/.test(brief) && /anatomy\.root\.background: C\/z/.test(brief) && !/loading/.test(brief)
@@ -237,6 +256,7 @@ fs.writeFileSync(path.join(where.parity, 'from-code', a[2] + '.json'), JSON.stri
       'a code-only prop Figma now has': [(c) => { c.props.loading = loading; }, (c) => { c.props.loading = { type: 'boolean', default: true, figma: 'Loading' }; }, /props\.loading: code only .* Figma has a prop of that name/],
       'a Figma-only prop Figma no longer has': [(c) => { c.props.state.only = 'figma'; }, (c) => { delete c.props.state; c.variants = []; delete c.invalid; }, /props\.state\.only: "figma".*no longer has state/],
       'a field of a part no longer drawn': [(c) => { c.anatomy.note.cursor = 'pointer'; }, (c) => { delete c.anatomy.note; }, /anatomy\.note\.cursor: "pointer".*no longer has note/],
+      'one inside a field Figma took away': [(c) => { c.anatomy.note.border = { width: 1, color: 'C/l', borderStyle: 'dotted' }; }, () => {}, /anatomy\.note: border\.borderStyle.*is another now/],
       'a layer on one': [(c) => { c.props.loading = loading; c.variants.push({ when: { loading: true }, set: { 'note.opacity': 0.5 } }); }, (c) => { delete c.anatomy.note; }, /the layer at loading true: note is no longer in Figma/],
       'a default of a prop of another kind now': [(c) => { c.props.label.default = 'Tag'; }, (c) => { c.props.label = { type: 'slot', figma: 'Label' }; }, /props\.label\.default: "Tag".*cannot take now/],
       'a layer at a code-only default Figma redrew': [(c) => { c.props.loading = loading; c.variants[0].when.loading = false; }, (c) => { c.variants[0].set['root.background'] = 'C/q'; }, /the layer at state hover, loading false: Figma draws another/],

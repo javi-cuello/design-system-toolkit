@@ -154,7 +154,8 @@ export function toAnatomy(parts, drafts) {
       const border = { ...(e.border || {}) };
       if (changed('stroke')) set(border, 'color', p.stroke);
       if (changed('strokeWidth')) set(border, 'width', p.strokeWidth);
-      set(e, 'border', border.color || border.width ? border : null);
+      // (one with neither goes once its colour or width is what changed; one read so stays as it was)
+      set(e, 'border', border.color || border.width || (Object.keys(border).length && !changed('stroke') && !changed('strokeWidth')) ? border : null);
     }
     if (p.kind === 'text') {
       put('typography');

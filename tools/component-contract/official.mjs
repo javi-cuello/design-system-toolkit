@@ -22,7 +22,7 @@ import { libraryOf } from '../parity/project.mjs';
 
 import { realpathSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { same, askedOf } from './stated.mjs';
+import { same, askedOf, readingOf } from './stated.mjs';
 export { same };
 
 /* A contract's fingerprint: a reading taken of another contract than today's is stale (eval.mjs). */
@@ -148,8 +148,9 @@ export function behind(where, { whole = false } = {}) {
     const official = inOneSpelling(readJson(f));
     // where Figma keeps the component (its node, its name there) is Figma's to say, not a difference
     const bare = (c) => ({ ...c, figma: { ...c.figma, id: null, name: null } });
-    const asked = whole ? official : askedOf(official, r.contract);
-    if (!same(bare(asked), bare(r.contract))) out.push({ kind: 'changed', component: official.component, folder: r.folder, figma: r.contract, official, asked });
+    // (what a person typed into the stored reading is none of Figma's)
+    const figma = readingOf(r.contract), asked = whole ? official : askedOf(official, figma);
+    if (!same(bare(asked), bare(figma))) out.push({ kind: 'changed', component: official.component, folder: r.folder, figma, official, asked });
   }
   for (const official of o.all()) if (!byKey.has(official.figma && official.figma.key)) out.push({ kind: 'gone', component: official.component, folder: null, figma: null, official });
   return out;

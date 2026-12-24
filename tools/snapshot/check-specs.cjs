@@ -26,6 +26,9 @@ const canon = (o) => (Array.isArray(o) ? o.map(canon)
   : o && typeof o === 'object' ? Object.fromEntries(Object.keys(o).sort().map((k) => [k, canon(o[k])])) : o);
 const same = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(b));
 
+/* Whether a stored contract is what its spec derives, with what a person typed into it that no reading says (stated.mjs). */
+const isDerived = (stored, derived) => { if (same(stored, derived)) return true; const r = require('../component-contract/stated.mjs').rederived(stored, derived); return !r.conflicts.length && same(stored, r.contract); };
+
 /* `only` (folder names) checks those folders alone, each held to every name the store holds as in a full run; `contracts`
    asks only whether each contract.json is what its spec derives today (no round trip, no rebuild of every variant):
    eval.mjs's staleContracts, which read the whole check for one of its findings, a third of a measure's run (2026-11-28). */
@@ -67,7 +70,7 @@ function checkSpecs(dir, { only = null, contracts = false } = {}) {
     let derived;
     try { derived = contract.derive(onDisk, known, optionsOf(d)); } catch (e) { both(`${d}: no contract can be derived — ${e.message}`); continue; }
     if (!fs.existsSync(cf)) both(`${d}: no contract.json beside the spec — snapshot again, or node tools/component-contract/write.cjs`);
-    else if (!same(JSON.parse(fs.readFileSync(cf, 'utf8')), derived)) { const line = `${d}: contract.json is not what the spec derives — snapshot again, or node tools/component-contract/write.cjs`; both(line); stale.push({ folder: d, line }); }
+    else if (!isDerived(JSON.parse(fs.readFileSync(cf, 'utf8')), derived)) { const line = `${d}: contract.json is not what the spec derives — snapshot again, or node tools/component-contract/write.cjs`; both(line); stale.push({ folder: d, line }); }
     // (and whether what the spec derives rebuilds every variant, whatever the file beside it holds: a stale file never
     // hides a contract that cannot rebuild, 2026-12-01)
     if (!contracts) {
@@ -203,7 +206,7 @@ function againstBase(dirs, base, { contracts = false, repo = TOOLKIT, main = 'or
     if (r.stale.length) wanted[dir] = r.stale.map((s) => s.folder);
   }
   const disk = (dir, d) => { try { return JSON.parse(fs.readFileSync(path.join(dir, d, 'contract.json'), 'utf8')); } catch { return undefined; } };
-  const made = (at, dir, d) => { const x = at && at[dir] && at[dir][d]; return !!x && !('__error' in x) && same(disk(dir, d), x); };
+  const made = (at, dir, d) => { const x = at && at[dir] && at[dir][d]; return !!x && !('__error' in x) && isDerived(disk(dir, d), x); };
   const at = Object.keys(wanted).length ? (baseSha ? derivedAt(repo, baseSha, wanted) : { why: `${base} is no commit here` }) : {};
   const rest = {};
   for (const [dir, folders] of Object.entries(wanted)) {

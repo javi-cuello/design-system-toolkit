@@ -1595,7 +1595,12 @@ function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAf
     // that cannot be derived is named and never costs the snapshot
     // one that cannot be derived leaves no old contract behind to be read as current
     const cf = path.join(P.components, s, 'contract.json');
-    try { if (!derived) throw new Error(error); writeIfChanged(cf, text(derived)); } catch (e) { fs.rmSync(cf, { force: true }); noContract.push(`${s}: ${e.message}`); }
+    // (what a person typed into the stored one is kept, stated.mjs; one it clashes with is left as it is and named)
+    try {
+      if (!derived) throw new Error(error);
+      const kept = require('../component-contract/stated.mjs').rederived(readJson(cf, null), derived);
+      if (kept.conflicts.length) noContract.push(`${s}: left as it was, what a person typed into it has no place in what is drawn now: ${kept.conflicts.join('; ')}`); else writeIfChanged(cf, text(kept.contract));
+    } catch (e) { fs.rmSync(cf, { force: true }); noContract.push(`${s}: ${e.message}`); }
     // (another library's: marked so, by its key, the file that read it as `via`, never as its `file`, which none knows)
     index.components[s] = c.remote ? { name: c.name, page: c.page, remote: true, key: c.key, via: fileRef, ...(platform && { platform }) } : { name: c.name, page: c.page, file: fileRef, ...(platform && { platform }) };
   }
@@ -1762,7 +1767,11 @@ function writeLibrary(p, P, { now = new Date(), platform = null, version, atOrAf
     const optionsOf = require('./projects.cjs').deriveOptionsFor(P.components);
     for (const [d, sp] of Object.entries(placers)) {
       let next;
-      try { next = text(contract.derive(sp, storedNames, optionsOf(d))); } catch (e) { notDerived.push(`${d}: ${e.message}`); continue; }
+      try {
+        const kept = require('../component-contract/stated.mjs').rederived(readJson(path.join(P.components, d, 'contract.json'), null), contract.derive(sp, storedNames, optionsOf(d)));
+        if (kept.conflicts.length) throw new Error(`what a person typed into it has no place in what is drawn now: ${kept.conflicts.join('; ')}`);
+        next = text(kept.contract);
+      } catch (e) { notDerived.push(`${d}: ${e.message}`); continue; }
       if (writeIfChanged(path.join(P.components, d, 'contract.json'), next)) { const f = (index.components[d] || {}).file || (index.components[d] || {}).via || null; (moved[f] = moved[f] || []).push(d); }
     }
   }

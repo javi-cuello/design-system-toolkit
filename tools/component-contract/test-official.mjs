@@ -7,7 +7,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 
 let n = 0;
-const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
+const ok = (name, cond, why = '') => { n++; assert.ok(cond, `${name}\n${why}`); console.log('ok', name); };
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'official-'));
 const home = path.join(root, 'acme', 'figma-design-system');
@@ -101,6 +101,32 @@ try {
     createRequire(import.meta.url)('../snapshot/projects.cjs').dtcgOf(where().paths));
   ok('a contract stored by hand holds a placed instance\'s fill from another collection under the library\'s build: kept where it writes the name per collection, the component\'s with none',
     hostFill() === 'surface/overlay' && unbuilt === undefined);
+
+  // what a person typed into a stored reading that no drawing says, on a library whose source is Figma: write.cjs, the
+  // check and the brief each read it as theirs
+  const { spawnSync } = await import('node:child_process'), { fileURLToPath } = await import('node:url'), { checkSpecs } = createRequire(import.meta.url)('../snapshot/check-specs.cjs');
+  const at = path.join(root, 'typed', 'figma-design-system'), dir = path.join(at, 'snapshot', 'components'), cj = path.join(dir, 'chip', 'contract.json');
+  fs.mkdirSync(path.join(dir, 'chip'), { recursive: true });
+  fs.writeFileSync(path.join(at, 'design-system-context.md'), '# typed\n\n```json snapshot-routing\n' + JSON.stringify({ files: { library: [{ key: 'KEYT', id: 'IDT', roles: ['components', 'tokens'] }] } }) + '\n```\n\n```json audit-settings\n' + JSON.stringify({ libraries: { KEYT: { source: 'figma' } } }) + '\n```\n');
+  const layer = (name, more = {}) => ({ name, type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', align: 'MIN/MIN', ...more, children: [{ name: 'Label', type: 'TEXT', text: 'Hi', fill: 'C/text' }] });
+  const drawn = (more, states = ['Rest', 'Hover']) => fs.writeFileSync(path.join(dir, 'chip', 'figma.json'), JSON.stringify(createRequire(import.meta.url)('../snapshot/spec.cjs').compact({ name: 'Chip', key: KEY, id: '1:1', props: { State: states }, defaultVariant: 'State=Rest', variants: states.map((s) => layer(`State=${s}`, more)) })));
+  const write = () => { const x = spawnSync(process.execPath, [fileURLToPath(new URL('./write.cjs', import.meta.url)), dir], { encoding: 'utf8' }); return { status: x.status, out: x.stdout + x.stderr }; };
+  const stored = () => JSON.parse(fs.readFileSync(cj, 'utf8')), stale = () => checkSpecs(dir, { contracts: true }).stale.length;
+  drawn({}); write();
+  const plainText = fs.readFileSync(cj, 'utf8'), type = (f) => { const c = stored(); f(c); fs.writeFileSync(cj, JSON.stringify(c, null, 2) + '\n'); };
+  type((c) => { c.props.state.only = 'figma'; c.props.loading = { type: 'boolean', default: false, only: 'code' }; c.anatomy.root.cursor = 'pointer'; c.anatomy.root.border = { borderStyle: 'dotted' }; c.variants.push({ when: { loading: true }, set: { 'label.opacity': 0.5 } }); });
+  const mine = stored(), first = write(), again = write();
+  ok('what a person typed into a stored reading is there after write.cjs, twice over, and the check calls it derived', JSON.stringify(createRequire(import.meta.url)('node:util').isDeepStrictEqual(stored(), mine)) === 'true' && first.status === 0 && / 0 written, 1 unchanged/.test(again.out) && stale() === 0);
+  drawn({ opacity: 0.4 }); const moved = write();
+  ok('…and after the drawing changed too, beside what changed', moved.status === 0 && stored().props.loading.only === 'code' && stored().props.state.only === 'figma' && stored().anatomy.root.cursor === 'pointer' && stored().anatomy.root.border.borderStyle === 'dotted' && stored().anatomy.root.opacity === 0.4 && stored().variants.some((v) => v.when.loading) && stale() === 0, `${moved.out}${fs.readFileSync(cj, 'utf8')}`);
+  type((c) => { c.props.state.values.push('press'); });
+  ok('a hand edit of what Figma does say is still stale, and derived away', stale() === 1 && write().status === 0 && !stored().props.state.values.includes('press'));
+  type((c) => { c.props.gone = { type: 'string', figma: 'Gone', only: 'figma' }; });
+  const held = fs.readFileSync(cj, 'utf8'), clash = write();
+  ok('one the drawing leaves no place for is refused with its list, the file as it was', clash.status === 1 && /props\.gone\.only: "figma".*no longer has gone/.test(clash.out) && fs.readFileSync(cj, 'utf8') === held);
+  fs.writeFileSync(cj, plainText); type((c) => { c.anatomy.root.madeUp = 1; c.anatomy.root.filled = true; });
+  const lost = write();
+  ok('a field no list names, an older derive\'s or a person\'s, is not kept and is said', /not kept.*\n.*anatomy\.root\.madeUp: 1/.test(lost.out) && stored().anatomy.root.madeUp === undefined);
 
   // a library on the default, with no folder: switching takes each reading as official and records it
   fs.rmSync(path.join(home, 'contracts'), { recursive: true, force: true });

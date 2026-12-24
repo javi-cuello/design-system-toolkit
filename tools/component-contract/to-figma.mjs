@@ -59,7 +59,7 @@ import { declarations } from './css.mjs';
 import FEATURES from './capabilities.json' with { type: 'json' };
 import { FEATURE_FIELDS, noFigmaFieldAt } from './feature-fields.mjs';
 import { GAP_KINDS, gapList, takenSaid } from './gap-list.mjs';
-import { figmaSide } from './stated.mjs';
+import { figmaSide, INNER } from './stated.mjs';
 export { figmaSide };
 import CONTRACT_FIELDS from './contract-fields.json' with { type: 'json' };
 
@@ -1112,26 +1112,6 @@ const fieldsRead = (src) => {
   for (const m of src.matchAll(/\bcatch \(e\) (?=\{)|\.catch(?=\(\(?e\)? =>)/g)) if (m.index >= from) { out += src.slice(from, m.index); from = caught(m.index + m[0].length); }
   return new Set([...(out + src.slice(from)).matchAll(/(?<![.\w])e\.([A-Za-z]\w*)/g)].map((m) => m[1]));
 };
-/* The places inside a part and what the lists hold there: { fields, css }, `fields` those Figma holds, `css` those only
-   CSS is written from. A place is one a feature names fields at, or css.mjs reads more at than derive.cjs writes; one a
-   feature holds whole (a font's axes, a part's modes) is keyed by data, not by fields, and is none. Two places one
-   feature gives the same Figma field by the same name, or by two names at one place, hold one kind of value (a paint's
-   `type` as a background, a text's colour or a border's; a grid's rows and columns), so what one's fields are, the other's are. */
-const INNER = (() => {
-  const under = (at, field) => (at === 'part' || at === 'text part' ? field : `${at}.${field}`), named = FEATURES.flatMap((f) => (f.contract || []).map((c) => ({ ...c, f })));
-  const at = new Set(named.map((c) => c.at)), whole = new Set(named.filter((c) => (c.f.figma || []).length).map((c) => under(c.at, c.field)));
-  const places = [...new Set([...at, ...Object.keys(CONTRACT_FIELDS.read), ...Object.keys(CONTRACT_FIELDS.fields).filter((k) => at.has(k.split('.').slice(0, -1).join('.')))])]
-    .filter((k) => !/^(part|text part|prop|variant)$/.test(k) && (at.has(k) || CONTRACT_FIELDS.read[k] && !whole.has(k) || (CONTRACT_FIELDS.fields[k] || []).includes('type')));
-  const kin = new Map(places.map((k) => [k, new Set([k])])), join = (a, b) => { if (a === b || !kin.has(a) || !kin.has(b)) return; const all = new Set([...kin.get(a), ...kin.get(b)]); for (const x of all) kin.set(x, all); };
-  const paints = named.filter((c) => c.field === 'type' && (c.f.figma || []).some((g) => /Paint$/.test(g.on))).map((c) => c.at);
-  for (const x of paints) join(paints[0], x);
-  for (const f of FEATURES) { const cs = f.contract || []; for (const a of cs) for (const b of cs) if (a.at === b.at && (f.figma || []).some((g) => g.on !== 'FRAME' && g.field === 'type')) join(under(a.at, a.field), under(b.at, b.field)); }
-  // (a part's own padding is its layout's, held where it has no layout; and what is inside two of one kind is of one kind)
-  for (const k of places) if (!k.includes('.')) for (const x of places) if (x.endsWith(`.${k}`)) join(k, x);
-  for (const k of places) for (const x of [...kin.get(k)]) for (const y of places) if (y.startsWith(`${x}.`)) join(y, k + y.slice(x.length));
-  const of = (k, from) => [...kin.get(k)].flatMap((x) => from[x] || []);
-  return new Map(places.map((k) => [k, { fields: new Set([...of(k, CONTRACT_FIELDS.fields), ...named.filter((c) => kin.get(k).has(c.at)).map((c) => c.field)]), css: new Set(of(k, CONTRACT_FIELDS.read)) }]));
-})();
 const innerOf = (v, at, say) => {
   if (Array.isArray(v)) { for (const x of v) innerOf(x, at, say); return; }
   if (!v || typeof v !== 'object') return;
