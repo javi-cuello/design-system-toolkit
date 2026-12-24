@@ -256,6 +256,12 @@ ok('review, 2026-10-03: indented Sass keeps its reduced-motion block by indentat
       [el("constructor() { super(); this.a(); }\nasync a() { if (x === this.isConnected) f(); this.append(1); }"), ''],
       [el("constructor() { super(); this.a(); }\nasync a() { a && await f(); this.append(1); }"), ''],
       [el("constructor() { super(); this.a(); }\nasync a() { this.isConnected || await f(); this.append(1); }"), ''],
+      // (an await in what a call is made on comes before its words; a field or a handed word asked first may hold the code back, a question of the fault's own is the fault)
+      [el("constructor() { super(); this.a(); }\nasync a() { (await f()).render(this.id); }"), ''], [el("constructor() { super(); this.a(); }\nasync a() { this.append(await x); await using y = z; this.append(1); }"), ''],
+      [el("constructor() { super(); this.a(); this.b(1); }\na() { if (this.ready) this.append(1); }\nb(v) { if (!v) return; this.append(1); }\nready = false;"), ''],
+      [el("constructor() {\n super();\n this.ready && this.append(1);\n if (!this.hasAttribute('role')) this.setAttribute('role', 'tab');\n if (!this.shadowRoot) this.attachShadow({ mode: 'open' });\n this.append(1);\n}"), '5,7'],
+      ["class Base extends HTMLElement { title = ''; }\nclass A extends Base { constructor() { super(); this.title = 'x'; } }", ''],
+      [el("constructor() {\n super();\n map((x) => this.append(x));\n list.map((x) => this.append(x));\n}"), '5'],
       // (an await inside the question, a function run on the spot, a loop, a switch and a try: past an `await` in any branch nothing is judged, as no branch is weighed against another)
       [el("constructor() { super(); this.a(); }\nasync a() { if (this.src && await f()) this.append(1); }"), ''],
       [el("constructor() { super(); this.a(); }\nasync a() { if (!p || !(await f())) return; this.append(1); }"), ''],
@@ -319,7 +325,8 @@ ok('review, 2026-10-03: indented Sass keeps its reduced-motion block by indentat
       ['// TODO fix this one\nconst a = rows.map((r, i) => <li key={i} />);', '2'], ['const z = 1; // a fixed list of dots\nconst a = rows.map((r, i) => <li key={i} />);', '2'],
       ['const a = <ul>{rows.map((r, i) => <li key={r.id}>{i}</li>)}\n{rows.map(({ a, b }, i) => <li key={b}>{i}</li>)}\n{/* the weeks of a month never reorder */}\n{weeks.map((w, i) => <tr key={i} />)}</ul>;', ''],
       ['/* the dots of a pager,\n   never reordered */\nconst a = rows.map((r, i) => <li key={i} />);', ''], ['const n = xs.map((x, id) => id);\nconst b = rows.map((r) => { const { id } = r; return <li key={id} />; });', ''],
-      ['function A() { const k = useMemo(() => uuid(), []); return <a key={k} />; }', '']],
+      ['function A() { const k = useMemo(() => uuid(), []); return <a key={k} />; }', ''],
+      ['function A() {\n const add = () => set([...rows, <li key={nanoid()} />]);\n const row = (r) => <li key={nanoid()} />;\n return <ul onClick={() => add()}>{rows.map(row)}{row(1)}{rows.map((r) => <li key={nanoid()} />)}</ul>;\n}', '3,4']],
     ['…a position beside a value the whole list shares is still the position; beside one of the row it is not', 77,
       ['function A({ rows }) {\n const id = useId();\n return rows.map((r, i) => <li key={`${id}-${i}`} />);\n}', '3'], ['const a = groups.map((g) =>\n g.rows.map((r, j) => <li key={`${g.id}-${j}`} />));', '2'],
       ['const P = make();\nconst a = rows.map((r, i) => <li key={P + i} />);', '2'], ['class A { render() { return rows.map((r, i) => <li key={`${this.id}-${i}`} />); } }', '1'],

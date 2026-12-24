@@ -57,6 +57,8 @@ export function readScript(source, file = 'x.tsx') {
   }
   const word = (n) => { const v = value(n); return v?.type === 'StringLiteral' ? v.value : v?.type === 'TemplateLiteral' && !v.expressions.length ? v.quasis[0].value.cooked : null; };
   const keyOf = (n) => word(n) ?? textOf(unwrap(n));
+  // a function handed over that runs before the call ends: a list's own method (a `map` imported by its bare name may run later)
+  const runsNow = (n, f) => isCall(n) && (unwrap(n.callee) === f || (unwrap(n.callee).type !== 'Identifier' && RUNS_NOW.has(calleeName(n)) && n.arguments.some((a) => value(a) === f)));
   const nameOf = (key, computed) => (computed ? word(key) : key.type === 'PrivateName' ? `#${key.id.name}` : key.name ?? key.value ?? null);
   const member = (n) => { n = unwrap(n); return n?.type === 'MemberExpression' || n?.type === 'OptionalMemberExpression' ? { of: n.object, name: nameOf(n.property, n.computed) } : null; };
   const calledOn = (n, name) => { const m = isCall(n) && member(n.callee); return m && m.name === name ? m : null; };
@@ -117,11 +119,16 @@ export function readScript(source, file = 'x.tsx') {
      class's own methods, getters or setters runs when it is used there, and the fault is named at that use. */
   function busy(c) {
     const own = new Map(c.body.body.filter((m) => m.key && !m.static).map((m) => [`${m.kind === 'get' || m.kind === 'set' ? m.kind : 'is'} ${nameOf(m.key, m.computed)}`, m]));
-    // (Lit's `static properties`, an object or a getter that returns one, declares each of its names as the class's own)
-    const listed = c.body.body.filter((m) => m.static && m.key && nameOf(m.key, m.computed) === 'properties').flatMap((m) => (m.value ? [value(m.value)] : (m.body?.body || []).filter((r) => r.type === 'ReturnStatement').map((r) => value(r.argument))));
-    const declared = new Set([...own.values()].map((m) => nameOf(m.key, m.computed)).concat(listed.flatMap((o) => (o?.properties || []).filter((p) => p.key).map((p) => nameOf(p.key, p.computed)))));
+    // (Lit's `static properties`, an object or a getter that returns one, declares each of its names as the class's own; a base in the same file declares its own too)
+    const declares = (c, seen = new Set()) => {
+      if (!isClass(c) || seen.has(c)) return [];
+      seen.add(c);
+      const listed = c.body.body.filter((m) => m.static && m.key && nameOf(m.key, m.computed) === 'properties').flatMap((m) => (m.value ? [value(m.value)] : (m.body?.body || []).filter((r) => r.type === 'ReturnStatement').map((r) => value(r.argument))));
+      return [...c.body.body.filter((m) => m.key && !m.static), ...listed.flatMap((o) => (o?.properties || []).filter((p) => p.key))].map((m) => nameOf(m.key, m.computed)).concat(declares(value(c.superClass), seen));
+    };
+    const declared = new Set(declares(c));
     const hit = (name) => reaches(name) && !declared.has(name);
-    const now = (f) => { const p = up.get(f); return isCall(p) && (unwrap(p.callee) === f || (p.arguments.includes(f) && RUNS_NOW.has(calleeName(p)))); };
+    const now = (f) => runsNow(up.get(f), f);
     // what a use runs of the class's own: a method called, a getter read, a setter given a value; a generator called runs nothing yet
     const runs = (n, name) => {
       const p = up.get(n), called = isCall(p) && unwrap(p.callee) === n, given = p.type === 'AssignmentExpression' && p.left === n;
@@ -131,17 +138,28 @@ export function readScript(source, file = 'x.tsx') {
     /* Code past an `await` may run later, and code past a word on the element being in the page (or Lit's `hasUpdated`)
        may hang on it: the rest of the function is not judged, whatever the answer or the branch. What that leaves out is
        a miss, `if (!this.isConnected)` before a fault among them. A word said inside a function handed over, not called
-       here, is not heard: a fault behind it is named. */
-    const LIVE = new Set(['isConnected', 'hasUpdated']), heard = new Map();
+       here, is not heard: a fault behind it is named. A question asked of the class's own field, or of what a function
+       was handed, holds the same way: `if (this.ready)` may be false while the element is made, and what it was given is
+       not followed, so a fault behind a field that is always true is a miss. */
+    const LIVE = new Set(['isConnected', 'hasUpdated']);
     // (asked for, not given a value)
     const live = (n) => {
       const p = up.get(n), name = n.type === 'Identifier' ? !(p.property === n && !p.computed) && n.name : member(n)?.name;
       return LIVE.has(name) && !(p.type === 'AssignmentExpression' && p.left === n);
     };
-    const said = (n, seen = new Set()) => {
-      if (!n || seen.has(n) || isClass(n)) return false;
-      seen.add(n);
-      return live(n) || said(names(n), seen) || kids(n).some((k) => said(k, seen));
+    // (the shadow root is the platform's: a new element has none, so a question about it hangs on nothing)
+    const field = (n) => {
+      const m = member(n);
+      return m ? Boolean(m.name) && isThis(m.of) && m.name !== 'shadowRoot' && !hit(m.name) && !runs(n, m.name) : n.type === 'Identifier' && find(n)?.value?.type === 'Handed';
+    };
+    const saying = (is) => {
+      const said = (n, seen) => {
+        if (!n || seen.has(n) || isClass(n)) return false;
+        seen.add(n);
+        return is(n) || said(names(n), seen) || kids(n).some((k) => said(k, seen));
+      };
+      const heard = new Map();
+      return (n) => { if (n && !heard.has(n)) heard.set(n, said(n, new Set())); return Boolean(n) && heard.get(n); };
     };
     // what a name stands for: its value, a function only where it is called, or the class's own function it runs
     const names = (n) => {
@@ -150,11 +168,15 @@ export function readScript(source, file = 'x.tsx') {
       const v = n.type === 'Identifier' ? value(n) : null, p = up.get(n);
       return v && v !== n && (!FUNCTIONS.has(v.type) || (isCall(p) && unwrap(p.callee) === n)) ? v : null;
     };
-    const hears = (n) => { if (n && !heard.has(n)) heard.set(n, said(n)); return Boolean(n) && heard.get(n); };
+    const hears = saying(live), hangs = saying(field), waits = all.filter((n) => n.type === 'AwaitExpression');
+    // what each asks before the rest of it runs
+    const ASKS = { IfStatement: 'test', SwitchStatement: 'discriminant', WhileStatement: 'test', DoWhileStatement: 'test', ForStatement: 'test', ConditionalExpression: 'test', LogicalExpression: 'left' };
     // the parts of `n` as they run: a value before what it is given to, a call's words before the call, a loop's step last
     const order = (n) => {
+      const c = isCall(n) && unwrap(n.callee);
+      if (c) return member(c) || c.type === 'Identifier' || FUNCTIONS.has(c.type) ? [...n.arguments, n.callee] : [n.callee, ...n.arguments];
       const to = { DoWhileStatement: ['body', 'test'], ForStatement: ['init', 'test', 'body', 'update'], VariableDeclarator: ['init', 'id'], AssignmentExpression: ['right', 'left'], AssignmentPattern: ['right', 'left'], ForOfStatement: ['right', 'left', 'body'], ForInStatement: ['right', 'left', 'body'] }[n.type];
-      return to ? to.map((k) => n[k]) : isCall(n) ? [...n.arguments, n.callee] : kids(n);
+      return to ? to.map((k) => n[k]) : kids(n);
     };
     // reads what runs in `n`, in order, into `see`; true where the code after it is not judged
     const walk = (n, see) => {
@@ -163,7 +185,15 @@ export function readScript(source, file = 'x.tsx') {
       if (n.await) { walk(n.right, see); return true; }
       const m = member(n), here = m?.name && isThis(m.of), mine = here && !hit(m.name) && runs(n, m.name);
       if (live(n)) return true;
-      if (inTurn(order(n), see) || n.type === 'AwaitExpression') return true;
+      // (what a call is made on, or a value given to, waits before its words do: `(await f()).add(this.id)`; nothing there waiting, `this.classList.add(await x)` touches the element only once the words are in)
+      const on = member(isCall(n) ? n.callee : n.type === 'AssignmentExpression' ? n.left : null)?.of;
+      if (on && waits.some((w) => within(w, on)) && walk(on, { hits: [], uses: [] })) return walk(on, see);
+      const parts = order(n), asked = n[ASKS[n.type]];
+      if (asked && hangs(asked)) {
+        const upTo = parts.indexOf(asked) + 1; // (an expression holds back its own branches alone, unless one of them waits)
+        return inTurn(parts.slice(0, upTo), see) || !/Expression$/.test(n.type) || inTurn(parts.slice(upTo), { hits: [], uses: [] });
+      }
+      if (inTurn(parts, see) || n.type === 'AwaitExpression' || n.kind === 'await using') return true;
       if (here && hit(m.name)) see.hits.push(n.property);
       if (mine) see.uses.push([n.property, mine]);
       if (n.type === 'VariableDeclarator' && n.id.type === 'ObjectPattern' && isThis(n.init)) see.hits.push(...n.id.properties.filter((p) => p.key && hit(nameOf(p.key, p.computed))));
@@ -277,12 +307,21 @@ export function readScript(source, file = 'x.tsx') {
 
   /* Code-standard rule 77: a key made while rendering, or one with a position in a list that nothing else in it tells
      apart: what stands beside it is the same for the whole list (`useId()`, an outer row's id), and no comment says the
-     list never reorders. A list of numbers made to be walked (`[...Array(n).keys()]`) is not seen to be positions. */
+     list never reorders. A list of numbers made to be walked (`[...Array(n).keys()]`) is not seen to be positions, nor is
+     a made key in a function that another returns or a hook keeps: only what the outermost function runs is rendering. */
   function positionKeys() {
     const found = [], MADE = /^(?:uuid(?:v\d)?|v[1-7]|nanoid|cuid|createId|uniqueId)$/;
     const isMade = (n) => { const m = isCall(n) && member(n.callee); return (n.type === 'NewExpression' && n.callee.name === 'Date' && !n.arguments.length) || (m ? (/^(?:random|randomUUID|now)$/.test(m.name) && /^(?:Math|crypto|Date|performance)$/.test(member(m.of)?.name ?? unwrap(m.of).name)) || m.name === 'uniqueId' : isCall(n) && MADE.test(calleeName(n) || '')); };
     // the calls a function is handed to, written there or by its name
     const takers = (f) => all.filter((n) => isCall(n) && n.arguments.some((a) => value(a) === f));
+    // whether `n` runs as its outermost function does: a handler written inside it makes its key once, when it is called
+    const rendering = (n, seen = new Set()) => {
+      const f = above(n, (a) => FUNCTIONS.has(a.type));
+      if (!f || !above(f, (a) => FUNCTIONS.has(a.type))) return true;
+      if (seen.has(f)) return false;
+      seen.add(f);
+      return all.some((c) => isCall(c) && (value(c.callee) === f || runsNow(c, f)) && rendering(c, seen));
+    };
     const placeIn = (n, f) => {
       const m = member(n.callee), at = n.arguments.findIndex((a) => value(a) === f), of = m && unwrap(m.of);
       if (!m) return -1;
@@ -315,7 +354,7 @@ export function readScript(source, file = 'x.tsx') {
     const varies = (data, place) => all.some((x) => { const f = isName(x) && within(x, data) && find(x); return Boolean(f) && within(f.scope, place) && !(f.scope !== place && within(f.scope, data)); });
     const judged = (node, key, holder) => {
       const parts = partsOf(key), places = parts.filter((p) => p.place);
-      if (parts.some((p) => p.made)) found.push(node);
+      if (parts.some((p) => p.made)) { if (rendering(node)) found.push(node); }
       else if (places.some((p) => !parts.some((d) => d.data && varies(d.data, p.place))) && !said(lineOf(node), lineOf(holder), ...places.flatMap((p) => p.calls).flatMap((c) => [lineOf(c), lineOf(unwrap(c.callee)?.property || c)]))) found.push(node);
     };
     for (const n of all) {
