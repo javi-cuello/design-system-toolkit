@@ -76,6 +76,7 @@ same('a corner, a side and a value take their logical names', ['margin-left:0', 
 same('what has no logical twin, or is one, is no fault', ['margin-inline-start:0', 'text-align:start', 'width:0', 'scroll-snap-align:left'].map((d) => { const [prop, value] = d.split(':'); return logicalOf({ prop, value }); }), [null, null, null, null]);
 const colours = { collections: { Look: { modes: ['Light', 'Dark'], values: { Light: { 'Color/a': '#fff' }, Dark: { 'Color/a': '#000' } } }, Size: { modes: ['md', 'sm'], values: { md: { 'Space/4': 4 }, sm: { 'Space/4': 2 } } } } };
 same('a theme is a mode of a collection that holds colours', themesOf(colours).map((t) => t.name), ['Light', 'Dark']);
+same('a collection no theme names is in its default mode, wherever that stands in its list', [undefined, 'Small'].map((defaultMode) => /size: 1px/.test(tokensCssOf({ collections: { Size: { modes: ['Big', 'Small'], defaultMode, values: { Big: { 'size': 9 }, Small: { 'size': 1 } } } } }, {}, (_, n) => `--${n}`))), [false, true]);
 same('a library with no second mode has one theme', themesOf({ collections: { Look: { modes: ['Only'], values: { Only: { 'Color/a': '#fff' } } } } }).length, 1);
 ok('a theme writes its own mode, the rest at their first', /: #000;/.test(tokensCssOf(colours, { Look: 'Dark' }, cssName)) && /: 4px;/.test(tokensCssOf(colours, { Look: 'Dark' }, cssName)));
 

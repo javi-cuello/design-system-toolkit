@@ -59,7 +59,7 @@ import { plainFocus } from './fold-states.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), OWN = path.join(HERE, '..', '..');
 const req = createRequire(import.meta.url);
-const { valueAt, everyValue, withAxes } = req('../snapshot/tokens.cjs');
+const { baseMode, valueAt, everyValue, withAxes } = req('../snapshot/tokens.cjs');
 const NONE = 'not measurable here: ';
 const SAMPLE = 'tools/contract-editor/sample', CONTEXT = 'design-system-context.md';
 const AUDITS = ['figma-components-audit', 'figma-foundations-audit', 'component-validator'];
@@ -113,8 +113,8 @@ export function themesOf(tokens) {
   const cols = Object.entries(tokens.collections || {}), of = cols.filter(([, c]) => (c.modes || []).length > 1 && c.modes.some((m) => Object.values(c.values[m] || {}).some(isColour)));
   return of.length ? of.flatMap(([col, c]) => c.modes.map((mode) => ({ name: of.length > 1 ? `${col}: ${mode}` : mode, modes: { [col]: mode } }))) : [{ name: 'the one theme', modes: {} }];
 }
-/* The mode each collection is in in a theme: the one the theme gives it or its axis (tokens.cjs withAxes), else its first. */
-const modesIn = (tokens, modes) => { const on = withAxes(tokens, modes); return Object.fromEntries(Object.entries(tokens.collections || {}).map(([n, c]) => [n, on[n] || c.modes[0]])); };
+/* The mode each collection is in in a theme: the one the theme gives it or its axis (tokens.cjs withAxes), else its default, the one the written sheet has with no attribute. */
+const modesIn = (tokens, modes) => { const on = withAxes(tokens, modes); return Object.fromEntries(Object.entries(tokens.collections || {}).map(([n, c]) => [n, on[n] || baseMode(c)])); };
 /* A token as a theme's sheet writes it (`at`: modesIn). */
 const readIn = (tokens, at, col, name) => valueAt(tokens, col, at[col], name, at);
 /* The custom properties a theme moves, null for the one theme: those its own axis's collections set, and any other's that points
