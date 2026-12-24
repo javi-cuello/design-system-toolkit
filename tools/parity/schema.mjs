@@ -12,7 +12,8 @@
  * answers one question with a boolean, so one assertion is one judged row.
  * Most kinds compare the one prop the probe read; a kind whose question spans
  * the record or the layers says so with `read` (and `reads`, what the probe
- * must read for it, or `core`, the probe's fixed record), and `show` for how
+ * must read for it, or `core`, the probe's fixed record: a name in `reads` is
+ * the CSS property, whatever the fixed record holds by that name), and `show` for how
  * its values print. A `read` that returns SKIP has nothing to ask (a position
  * with no measured ancestor, which is its own `nomatch`).
  * `expected` is already resolved for the tier (never a token name); `actual`
@@ -344,6 +345,7 @@ export const KINDS = {
   // How an image fills its box: a background's size, repeat and place, or an img's object-fit. An element that paints no
   // image of its own is said: its image may be a child element's, which this record does not hold.
   imageFit: {
+    core: true, // (whether the element is an img: its `src`, among the record's attributes)
     reads: ['background-image', ...IMAGE_FIT],
     read: ({ record: r }) => (/url\(|image-set\(/.test(r['background-image'] || '') ? { size: r['background-size'], repeat: r['background-repeat'], position: r['background-position'] } : r.attrs && r.attrs.src !== undefined ? { fit: r['object-fit'] } : unread('an image fill, where the element draws no image itself: a child element\'s is not read')),
     show: (v) => (v && typeof v === 'object' ? Object.entries(v).map(([k, x]) => `${k} ${Array.isArray(x) ? x.map((y) => (y === null ? 'any' : `${y}%`)).join(' ') : x}`).join(', ') : v),

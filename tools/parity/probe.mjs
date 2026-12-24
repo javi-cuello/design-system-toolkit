@@ -485,9 +485,12 @@ export function probe(sections, opts) {
       if (!el) { res[layer] = null; continue; }
       const cs = getComputedStyle(el, pseudo);
       const r = opts.core ? core(el, cs, pseudo, at, section.scope ? scope : null) : {};
-      // a field of the fixed record keeps its own reading (`opacity` a number,
-      // `rotate` in degrees), so a baseline does not move when a plan asks too
-      for (const p of props) if (!(p in r)) r[p] = read(el, cs, pseudo, p);
+      // a field of the fixed record keeps its own reading (`opacity` a number, `rotate` in degrees, `left` the
+      // page's), so a baseline does not move when a plan asks too; the property asked by that name is kept beside
+      // it, and is what a kind that names it reads (diff.mjs, askedOf)
+      const asked = {};
+      for (const p of props) (p in r ? asked : r)[p] = read(el, cs, pseudo, p);
+      if (Object.keys(asked).length) r['-asked'] = asked;
       // by name alone, under one key of the record: what they mean is page-only.mjs's
       if (pageOnly) {
         const typed = !pseudo && el.computedStyleMap ? el.computedStyleMap() : null;

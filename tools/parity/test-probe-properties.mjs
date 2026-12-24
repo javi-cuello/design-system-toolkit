@@ -58,6 +58,10 @@ const ROWS = {
   scale: ['2', 'scaled', '-scale', 2],
   zoom: ['2', 'scaled', '-scale', 2],
   'z-index': ['1', 'stacked', '-on-top', 'under', 'position: relative', 'initial'], // (under the page's last element)
+  left: ['7px', 'pinned', '-pin-h', near('MIN', 7), OUT],
+  top: ['7px', 'pinned', '-pin-v', near('MIN', 7), OUT],
+  isolation: ['isolate', 'isolated', '-isolated', 'isolate'],
+  perspective: ['100px', 'isolated', '-isolated', 'isolate'],
   right: ['7px', 'pinned', '-pin-h', near('MAX', 7), OUT],
   bottom: ['7px', 'pinned', '-pin-v', near('MAX', 7), OUT],
   'margin-right': ['7px', 'pinned', '-pin-h', near('MAX', 7), `${OUT}; right: 0`],
@@ -72,12 +76,7 @@ const ROWS = {
   'text-wrap-style': ['balance', 'wrapStyle', '-wrap-style', 'balance'],
 };
 /* What the schema reads and no page here can show, and why: these stay waived. */
-const RECORD = 'read wrong beside the probe\'s fixed record, which every run placing a layer asks for: ';
 const UNSHOWN = {
-  left: `${RECORD}its own left, the page's, is taken for the inset (probe.mjs, "a field of the fixed record keeps its own reading")`,
-  top: `${RECORD}its own top, the page's, is taken for the inset`,
-  isolation: `${RECORD}its rotate, 0 for none, is taken for a turn, so every element isolates`,
-  perspective: `${RECORD}its rotate, 0 for none, is taken for a turn, so every element isolates`,
   'grid-auto-rows': 'the adapter only ever says it cannot tell its size (adapt.mjs, gridAutoTracks), so no value of it is judged',
   'hanging-punctuation': 'Chrome has no such property, so its reading is empty whatever the page says',
 };
@@ -112,17 +111,27 @@ try {
   ok('the page reads the same twice', !moved.length, moved.join('\n'));
   // (what the page alone holds is said beside the judged row, never instead of it)
   const judged = diff(docs, read.v).filter((x) => x.kind !== 'pageOnly'), at = (layer) => judged.filter((x) => x.layer === layer);
-  const bad = rows.flatMap((r) => {
+  const wrong = (at) => rows.flatMap((r) => {
     const [same, other] = r.initial ? ['without', 'with'] : ['with', 'without'], a = at(`${r.p} ${same}`), b = at(`${r.p} ${other}`);
     const right = a.length === 1 && a[0].kind === 'match' && b.length === 1 && b[0].prop === r.prop && (b[0].kind === 'differs' || (b[0].kind === 'unresolved' && /^not read: /.test(b[0].detail)));
     return right ? [] : [`${r.p}: ${JSON.stringify({ a, b })}`];
   });
-  // covers probe: stroke-linecap stroke-linejoin stroke-miterlimit font-variation-settings font-feature-settings font-style margin-top margin-left align-content aspect-ratio text-shadow grid-template-columns grid-template-rows grid-auto-flow grid-row-start grid-column-start grid-row-end grid-column-end justify-self align-self text-decoration-style text-underline-offset text-decoration-thickness text-decoration-color text-decoration-skip-ink text-indent text-box-trim text-box-edge position clip-path mask-image mask-mode transform scale zoom z-index right bottom margin-right margin-bottom translate background-size background-repeat background-position object-fit overflow-x overflow-y text-wrap-style
+  const bad = wrong(at);
+  // covers probe: stroke-linecap stroke-linejoin stroke-miterlimit font-variation-settings font-feature-settings font-style margin-top margin-left align-content aspect-ratio text-shadow grid-template-columns grid-template-rows grid-auto-flow grid-row-start grid-column-start grid-row-end grid-column-end justify-self align-self text-decoration-style text-underline-offset text-decoration-thickness text-decoration-color text-decoration-skip-ink text-indent text-box-trim text-box-edge position clip-path mask-image mask-mode transform scale zoom z-index left top isolation perspective right bottom margin-right margin-bottom translate background-size background-repeat background-position object-fit overflow-x overflow-y text-wrap-style
   ok('each property, set on one of two like elements, is read and the other is found and named', rows.length > 0 && !bad.length, bad.join('\n'));
   // red without the reading: the property taken out of what the probe answers, each row's two elements are told apart no more
-  const blind = diff(docs, Object.fromEntries([['last', read.v.last], ...rows.flatMap((r) => ['with', 'without'].map((k) => { const { [r.p]: _, ...rest } = read.v[`${r.p} ${k}`]; return [`${r.p} ${k}`, rest]; }))])).filter((x) => x.kind !== 'pageOnly');
+  const blind = diff(docs, Object.fromEntries([['last', read.v.last], ...rows.flatMap((r) => ['with', 'without'].map((k) => { const without = ({ [r.p]: _, ...rest }) => rest, rec = read.v[`${r.p} ${k}`]; return [`${r.p} ${k}`, { ...without(rec), ...(rec['-asked'] && { '-asked': without(rec['-asked']) }) }]; }))])).filter((x) => x.kind !== 'pageOnly');
   const same = (r) => { const [x, y] = ['with', 'without'].map((k) => blind.find((b) => b.layer === `${r.p} ${k}`)); return x.kind === y.kind; };
   ok('…and by that property alone: with its reading taken away, neither element is told from the other', rows.every(same), rows.filter((r) => !same(r)).map((r) => r.p).join(' '));
+  // each row planned by itself, the fixed record read only where its own kind asks for it: what a kind reads never hangs on
+  // another layer's kind having asked (an img's object-fit was read only beside a layer that is placed)
+  const alone = { true: {}, false: {} };
+  for (const r of rows) { const p = plan(docs.filter((d) => d.assertions[0].from === r.p)); p.layers.last = layers.last; alone[p.core][r.p] = { scope: null, layers: p.layers }; }
+  const single = {};
+  for (const [core, sections] of Object.entries(alone)) if (Object.keys(sections).length) Object.assign(single, (await measure(tab, sections, { core: core === 'true' })).read);
+  const own = rows.flatMap((r) => diff(docs.filter((d) => d.assertions[0].from === r.p), single[r.p]).filter((x) => x.kind !== 'pageOnly'));
+  const lone = wrong((layer) => own.filter((x) => x.layer === layer));
+  ok('…and each is judged so when its own question is the only one a run asks', Object.values(alone).every((x) => Object.keys(x).length) && !lone.length, lone.join('\n'));
 } finally {
   await browser.close();
 }

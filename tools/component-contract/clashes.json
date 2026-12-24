@@ -1367,10 +1367,10 @@
   "rule": "Start and end are written as logical properties; an icon that shows direction mirrors only where recorded",
   "decidedBy": "platform",
   "source": "https://www.w3.org/TR/css-logical-1/",
-  "opened": false,
-  "basis": "recalled; open the source before building",
-  "status": "untested",
-  "where": "component-contract/css.mjs:56, :368",
+  "opened": true,
+  "basis": "page: a border's sides (§4.5) and corners (§4.6) have flow-relative properties, a shadow's offset has none (§1); Figma has no layout direction (figma-standard rule 50). Padding, insets and a border in the layout are written so; corners that differ and a stroke on some sides drawn as a shadow are not, and to-code.mjs has to order the corners' unsets and set the inline sign first",
+  "status": "missing",
+  "where": "component-contract/css.mjs:455, :628",
   "stage": "S3"
  },
  {

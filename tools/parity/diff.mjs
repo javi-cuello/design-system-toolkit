@@ -31,6 +31,10 @@ import { nameRow } from './part-names.mjs';
  */
 export const BAD = ['differs', 'nomatch', 'vacuous', 'clipped', 'present', 'unresolved'];
 
+/* A record as one question reads it: a property the question names is the CSS value, where the probe's fixed record has a
+   field of that name too (`left` the page's, `rotate` a number), which a question naming no such property still reads. */
+const askedOf = (m, names) => (m['-asked'] ? { ...m, ...Object.fromEntries(names.filter((p) => p in m['-asked']).map((p) => [p, m['-asked'][p]])) } : m);
+
 export function diff(docs, measured, { waivers = {}, tolerances = {} } = {}) {
   const rows = [];
   const selectorOf = new Map(docs.map((d) => [d.layer, d.selector]));
@@ -97,7 +101,8 @@ export function diff(docs, measured, { waivers = {}, tolerances = {} } = {}) {
       const K = KINDS[a.kind];
       if (!K) throw new Error(`parity: no comparator for kind "${a.kind}" (${doc.layer})`);
       // Most kinds read one prop; a few read across the record or the layers.
-      const actual = K.read ? K.read({ record: m, measured, assertion: a, doc }) : m[a.prop];
+      const record = askedOf(m, K.reads || [a.prop]);
+      const actual = K.read ? K.read({ record, measured, assertion: a, doc }) : record[a.prop];
       if (actual === SKIP) continue;
       if (actual && actual.unread) { say(`not read: ${actual.unread}`); continue; }
       const show = K.show || ((v) => v);

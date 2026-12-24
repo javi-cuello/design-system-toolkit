@@ -32,6 +32,16 @@ ok('a suite with nothing accepted is red even when nothing moved in the others',
   fs.rmSync(d3, { recursive: true, force: true });
   return red && lines.some((l) => /nothing moved/.test(l)) && lines.some((l) => /screens: nothing accepted/.test(l));
 })());
+ok('a property asked beside the fixed record\'s field of its name moves no baseline, and that field still does', (() => {
+  const d5 = fs.mkdtempSync(path.join(os.tmpdir(), 'parity-baseline-')), b = baseline({ dir: d5, suites: ['components'] });
+  b.dump('components', [['card', { $root: { left: 8 } }]], null); b.accept(quiet);
+  b.dump('components', [['card', { $root: { left: 8, '-asked': { left: '7px' } } }]], null);
+  const same = b.compare(quiet);
+  b.dump('components', [['card', { $root: { left: 9, '-asked': { left: '7px' } } }]], null);
+  const moved = b.compare(quiet);
+  fs.rmSync(d5, { recursive: true, force: true });
+  return same === 0 && moved === 1;
+})());
 ok('what is only said of the page moves no baseline', (() => {
   const d4 = fs.mkdtempSync(path.join(os.tmpdir(), 'parity-baseline-')), b = baseline({ dir: d4, suites: ['components'] });
   b.dump('components', [['card', { $root: { w: 10, '-page-only': { cursor: 'auto' } } }]], null); b.accept(quiet);

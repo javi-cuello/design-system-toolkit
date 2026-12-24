@@ -77,5 +77,16 @@ ok('rings: outlines in a ring\'s colour held at most to the count, another colou
   const e = { count: 1, colours: ['rgb(255, 0, 0)'] };
   return KINDS.rings.compare(e, []) && KINDS.rings.compare(e, ['rgb(255, 0, 0)', 'rgb(0, 0, 255)']) && !KINDS.rings.compare(e, ['rgb(255, 0, 0)', 'rgba(255, 0, 0, 1)']) && KINDS.rings.show(['a', 'b']) === 2 && isProp('-rings');
 })());
+// 2026-12-24: imageFit read `attrs` and never asked for the fixed record, so an img's object-fit went unread where no other kind asked for it
+{ const undeclared = Object.entries(KINDS).filter(([, k]) => k.read && !k.core).flatMap(([name, k]) => {
+    const asked = new Set();
+    // (each prop the table can name, and each shape a property answers in, so every branch of a read is walked)
+    for (const prop of PROPS) for (const v of [undefined, 'none', 'absolute', '1px']) {
+      const record = new Proxy({}, { get: (_, f) => { if (typeof f === 'string') asked.add(f); return v; } });
+      k.read({ record, measured: {}, assertion: { prop, expected: {} }, doc: {} });
+    }
+    return [...asked].filter((f) => !(k.reads || []).includes(f) && !PROPS.has(f)).map((f) => `${name}: ${f}`);
+  });
+  ok(`a kind reads only what it declares: each property by \`reads\`, a field of the probe's fixed record by \`core\`${undeclared.length ? `: not ${undeclared.join(', ')}` : ''}`, !undeclared.length); }
 
 console.log(`\n${n} passed`);
