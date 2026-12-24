@@ -1732,6 +1732,49 @@ test('tokens: a same-named collection or style from another source is warned of,
   assert.ok(!m.shared, "so a later write never keeps the moved file's values as the live owner's");
 });
 
+// Tokens that alias another collection's, as the plugin writes them: `alias` the name led to, `aliasTo` its collection by
+// id, and beside them the value of the one mode it was read at (Theme's default, Light).
+const aliasing = async () => {
+  const { createRequire } = await import('node:module');
+  const { valueOf, readToken } = createRequire(import.meta.url)('./tokens.cjs');
+  const leads = (id, name, to, [collection, modes]) => ({ id: `C:${id}`, modes: ['Value'], defaultMode: 'Value', values: { Value: { [name]: '#111' } }, alias: { Value: { [name]: to } },
+    aliasTo: { Value: { [name]: { id: 'v', collection, collectionId: `C:${collection}`, modeId: '1:0', modes } } } });
+  const Theme = { id: 'C:Theme', modes: ['Light', 'Dark'], defaultMode: 'Light', values: { Light: { ink: '#111' }, Dark: { ink: '#eee' } }, alias: {}, aliasTo: {} };
+  const store = (more) => ({ collections: { Theme, Part: leads('Part', 'label', 'ink', ['Theme', 2]), Screen: leads('Screen', 'title', 'label', ['Part', 1]), ...more } });
+  return { valueOf, readToken, leads, store, each: (name) => ['light', 'dark', undefined, { Theme: 'Dark', default: 'Light' }].map((mode) => valueOf(store(), name, mode)) };
+};
+
+test('tokens: a pointer into a collection of two modes is read there, in the mode asked for', async () => {
+  const { valueOf, readToken, store, each } = await aliasing();
+  assert.deepEqual(each('label'), ['#111', '#eee', '#111', '#eee'], "light, dark, no mode asked, and a layer's own mode of the collection led to");
+  assert.match(readToken(store(), 'label', 'sepia').unread, /ink.*no collection has a mode named sepia/, 'a mode no collection has is unread there too');
+  assert.equal(valueOf(store({ Other: { id: 'C:Other', modes: ['Value'], values: { Value: { ink: '#f0f' } } } }), 'label', 'dark'), '#eee', 'a name another collection holds too is read in the one led to');
+});
+
+test('tokens: an alias to an alias is followed to its end, and a circle of them ends unread', async () => {
+  const { readToken, leads, each } = await aliasing();
+  assert.deepEqual(each('title'), ['#111', '#eee', '#111', '#eee']);
+  assert.match(readToken({ collections: { A: leads('A', 'a', 'b', ['B', 1]), B: leads('B', 'b', 'a', ['A', 1]) } }, 'a', 'dark').unread, /aliases itself/);
+});
+
+test('tokens: an alias into a collection of several modes the snapshot does not hold is unread, never its stored value', async () => {
+  const { readToken, leads, store } = await aliasing();
+  const read = (to, led) => readToken(store({ Part: leads('Part', 'label', to, led) }), 'label', 'dark');
+  assert.deepEqual(read('ink', ['Brand', 2]), { unread: 'label, which aliases ink, whose collection (Brand) this snapshot holds no entry of', among: ['Part'] }, 'said, with the collections that hold it');
+  assert.match(read('gone', ['Theme', 2]).unread, /Theme.*no such variable/, 'a held collection without the variable');
+  assert.match(read('ink', ['Brand', undefined]).unread, /no entry/, 'one that states no mode count, as plugin 0.151.0 wrote it');
+  assert.deepEqual(read('ink', ['Palette', 1]), { value: '#111' }, 'one of a single mode has one value, the one stored');
+});
+
+test('tokens: an alias into a collection not held, from one with modes of its own, has the value stored under the mode asked', async () => {
+  const { readToken } = await aliasing();
+  const both = (x) => ({ Light: { label: x }, Dark: { label: x } }), led = { id: 'v', collection: 'Brand', collectionId: 'C:Brand', modeId: '1:0', modes: 2 };
+  const Part = { id: 'C:Part', modes: ['Light', 'Dark'], defaultMode: 'Light', values: { Light: { label: '#fff' }, Dark: { label: '#000' } }, alias: both('ink'), aliasTo: both(led) };
+  const read = (mode) => readToken({ collections: { Part } }, 'label', mode);
+  assert.deepEqual([read('light'), read('dark'), read({ Part: 'Dark', Brand: 'dark' })], [{ value: '#fff' }, { value: '#000' }, { value: '#000' }]);
+  assert.match(read({ Part: 'Dark', Brand: 'Light', default: 'Dark' }).unread, /no entry/, 'the layer takes the other mode of the one led to: its value is not here');
+});
+
 test('tokens: the canonical shape, and a style a file deletes is gone from the store, while another file\'s stays', async () => {
   const { createRequire } = await import('node:module');
   const store = createRequire(import.meta.url)('./store.cjs');

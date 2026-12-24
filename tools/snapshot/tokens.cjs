@@ -1,8 +1,8 @@
 /*
  * A token's value by name, in a mode, from a snapshot's collections.
  *
- * The spec names tokens (`Colour/Control/Neutral/base-rest`, `Heading/lg/size`) and the stored values are already
- * resolved, per collection and per mode. It holds no state, so two renders in two modes never share one.
+ * The spec names tokens (`Colour/Control/Neutral/base-rest`, `Heading/lg/size`) and the stored values are resolved, per
+ * collection and per mode. It holds no state, so two renders in two modes never share one.
  *
  * The collection: a binding is recorded by its variable's name, and beside it, where several collections hold that name,
  * the collection it is bound in (a layer's `collections`, `from` here: a name, or a list where one layer binds it from
@@ -14,29 +14,54 @@
  * collection with no Light or Dark is the same in both. A mode no collection has is no mode of this file: a token whose
  * modes differ is then unread. `mode` may be an object: a mode per collection by its name (a layer's recorded `modes`,
  * `5. Responsive type: Mobile`), its `default` for every other.
+ *
+ * An alias into another collection (`aliasTo`, plugin 0.151.0 on): the value stored beside it holds for the one mode it
+ * was read at, and Figma takes that collection's mode from the layer (Variable.resolveForConsumer). So it is read there,
+ * in the mode asked for, and on from there, in the entry from-snapshot.mjs aliasHome finds. Where the snapshot does not
+ * hold that variable, the value stored is right for a collection of one mode (the alias's `modes`, 0.152.0 on), and where
+ * the mode asked of it is the one the value is stored under, whose name the plugin followed the alias by; any other is
+ * unread, as is a circle of aliases. A collection stored before `aliasTo` gives the stored value.
  */
 const holds = (entry, name) => Object.values(entry.values || {}).some((vals) => vals && Object.hasOwn(vals, name));
 const same = (values) => values.every((v) => JSON.stringify(v) === JSON.stringify(values[0]));
 
 /** `{ value }`, or `{ unread: why }`: a name no collection holds, or one the snapshot does not settle (`among`,
  *  the collections that hold it: a token, then, whose value is not known, and no word that is none). */
-function readToken(snapshot, name, mode, from) {
+const readToken = (snapshot, name, mode, from) => follow(snapshot, name, mode, from, []);
+
+/* readToken's reading, `via` the aliases followed to reach this name. */
+function follow(snapshot, name, mode, from, via) {
   const all = Object.entries((snapshot && snapshot.collections) || {});
   const named = from === undefined ? null : [].concat(from);
   const holders = all.filter(([c, entry]) => (!named || named.includes(c)) && holds(entry, name));
   if (!holders.length) return { unread: named ? `${name}, which ${named.join(' and ')} does not hold` : `${name}, which no collection holds` };
   const byCollection = mode && typeof mode === 'object' ? mode : null;
   const modeOf = (entry, want) => (entry.modes || []).find((m) => m.toLowerCase() === want);
+  const askedOf = (c) => String((byCollection ? (Object.hasOwn(byCollection, c) ? byCollection[c] : byCollection.default) : mode) || '');
   const read = [], among = holders.map(([c]) => c);
   for (const [collection, entry] of holders) {
-    const asked = (byCollection ? (Object.hasOwn(byCollection, collection) ? byCollection[collection] : byCollection.default) : mode) || '';
-    const want = String(asked).toLowerCase(), modes = entry.modes || [], values = entry.values || {};
+    const asked = askedOf(collection), want = asked.toLowerCase(), modes = entry.modes || [], values = entry.values || {};
     const own = modeOf(entry, want);
     if (want && own === undefined && !all.some(([, e]) => modeOf(e, want) !== undefined) && !same(modes.map((m) => (values[m] || {})[name]))) {
       return { unread: `${name}, whose value differs by mode, and no collection has a mode named ${asked}`, among };
     }
-    const vals = values[own ?? (modes.includes(entry.defaultMode) ? entry.defaultMode : modes[0])] || {};
-    if (Object.hasOwn(vals, name)) read.push(vals[name]);
+    const at = own ?? (modes.includes(entry.defaultMode) ? entry.defaultMode : modes[0]), vals = values[at] || {};
+    if (!Object.hasOwn(vals, name)) continue;
+    const to = ((entry.alias || {})[at] || {})[name];
+    if (!to || !entry.aliasTo) { read.push(vals[name]); continue; }
+    const here = JSON.stringify([collection, name]);
+    if (via.includes(here)) return { unread: `${name}, which aliases itself`, among };
+    // (required here: only a snapshot that records aliases by id needs it, and it brings the token build's modules)
+    const { home, why } = require('../tokens/from-snapshot.mjs').aliasHome(snapshot, collection, at, name);
+    if (home) {
+      const there = follow(snapshot, to, mode, home, [...via, here]);
+      if (there.unread) return { unread: `${name}, which aliases ${there.unread}`, among };
+      read.push(there.value);
+      continue;
+    }
+    const led = (entry.aliasTo[at] || {})[name] || {};
+    if (led.modes !== 1 && !(led.collection && askedOf(led.collection).toLowerCase() === at.toLowerCase())) return { unread: `${name}, which aliases ${to}, ${why}`, among };
+    read.push(vals[name]);
   }
   if (!read.length) return { unread: `${name}, which has no value in that mode`, among };
   return same(read) ? { value: read[0] } : { unread: `${name}, which ${among.join(' and ')} each hold with another value, and the layer's collection is not recorded`, among };
