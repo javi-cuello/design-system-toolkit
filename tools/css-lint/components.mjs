@@ -128,32 +128,46 @@ export function readScript(source, file = 'x.tsx') {
       const m = own.get(`${given ? 'set' : 'get'} ${name}`) || (called && own.get(`is ${name}`)), f = m && (m.value ? value(m.value) : m);
       return FUNCTIONS.has(f?.type) && !f.generator ? f : null;
     };
-    /* Code past an `await`, and code that hangs on whether the element is in the page (or Lit's `hasUpdated`), may run later:
-       it is not judged. Such a question sets aside its own branches, and the rest of the function where a branch of it
-       leaves. What each answer means is not worked out: a fault under `if (!this.isConnected)` is a miss, never an alarm. */
-    const holds = (n, is) => Boolean(n) && (is(n) || (!FUNCTIONS.has(n.type) && !isClass(n) && kids(n).some((k) => holds(k, is))));
-    const LIVE = new Set(['isConnected', 'hasUpdated']);
-    const asks = (n) => holds(n, (x) => LIVE.has(member(x)?.name) || (x.type === 'Identifier' && (LIVE.has(x.name) || holds(value(x), (y) => LIVE.has(member(y)?.name)))));
-    const waits = (n) => holds(n, (x) => x.type === 'AwaitExpression' || Boolean(x.await));
-    const leaves = (n) => holds(n, (x) => /^(?:Return|Throw|Break|Continue)Statement$/.test(x.type));
-    // an operation runs once its own words are known: one given an `await` is late
-    const late = (n) => { for (let x = n, p = up.get(x); p; x = p, p = up.get(p)) {
-      if (p.type === 'AssignmentExpression' && p.left === x) return waits(p.right);
-      if (isCall(p) && p.callee === x && p.arguments.some(waits)) return true;
-      if (!(p.object === x || p.callee === x || p.expression === x)) return false;
-    } return false; };
+    /* Code past an `await` may run later, and code past a word on the element being in the page (or Lit's `hasUpdated`)
+       may hang on it: the rest of the function is not judged, whatever the answer or the branch. What that leaves out is
+       a miss, `if (!this.isConnected)` before a fault among them. A word said inside a function handed over, not called
+       here, is not heard: a fault behind it is named. */
+    const LIVE = new Set(['isConnected', 'hasUpdated']), heard = new Map();
+    // (asked for, not given a value)
+    const live = (n) => {
+      const p = up.get(n), name = n.type === 'Identifier' ? !(p.property === n && !p.computed) && n.name : member(n)?.name;
+      return LIVE.has(name) && !(p.type === 'AssignmentExpression' && p.left === n);
+    };
+    const said = (n, seen = new Set()) => {
+      if (!n || seen.has(n) || isClass(n)) return false;
+      seen.add(n);
+      return live(n) || said(names(n), seen) || kids(n).some((k) => said(k, seen));
+    };
+    // what a name stands for: its value, a function only where it is called, or the class's own function it runs
+    const names = (n) => {
+      const m = member(n);
+      if (m?.name && isThis(m.of)) return runs(n, m.name);
+      const v = n.type === 'Identifier' ? value(n) : null, p = up.get(n);
+      return v && v !== n && (!FUNCTIONS.has(v.type) || (isCall(p) && unwrap(p.callee) === n)) ? v : null;
+    };
+    const hears = (n) => { if (n && !heard.has(n)) heard.set(n, said(n)); return Boolean(n) && heard.get(n); };
+    // the parts of `n` as they run: a value before what it is given to, a call's words before the call, a loop's step last
+    const order = (n) => {
+      const to = { DoWhileStatement: ['body', 'test'], ForStatement: ['init', 'test', 'body', 'update'], VariableDeclarator: ['init', 'id'], AssignmentExpression: ['right', 'left'], AssignmentPattern: ['right', 'left'], ForOfStatement: ['right', 'left', 'body'], ForInStatement: ['right', 'left', 'body'] }[n.type];
+      return to ? to.map((k) => n[k]) : isCall(n) ? [...n.arguments, n.callee] : kids(n);
+    };
     // reads what runs in `n`, in order, into `see`; true where the code after it is not judged
     const walk = (n, see) => {
       if (isClass(n) || (FUNCTIONS.has(n.type) && !now(n))) return false;
-      if (FUNCTIONS.has(n.type)) { inTurn(kids(n), see); return false; } // (run on the spot, it sets aside its own code alone)
-      const question = n.test || n.discriminant || (n.type === 'LogicalExpression' && n.left);
-      if (question && asks(question)) return walk(question, see) || leaves(n) || waits(n);
-      if (n.await) { inTurn([n.left, n.right], see); return true; }
-      const m = member(n), mine = m?.name && isThis(m.of) && !hit(m.name) && !late(n) && runs(n, m.name);
-      if (m?.name && isThis(m.of) && hit(m.name) && !late(n)) see.hits.push(n.property);
+      if (FUNCTIONS.has(n.type)) { inTurn(kids(n), see); return hears(n); } // (run on the spot: its own `await` holds back its own code alone)
+      if (n.await) { walk(n.right, see); return true; }
+      const m = member(n), here = m?.name && isThis(m.of), mine = here && !hit(m.name) && runs(n, m.name);
+      if (live(n)) return true;
+      if (inTurn(order(n), see) || n.type === 'AwaitExpression') return true;
+      if (here && hit(m.name)) see.hits.push(n.property);
       if (mine) see.uses.push([n.property, mine]);
       if (n.type === 'VariableDeclarator' && n.id.type === 'ObjectPattern' && isThis(n.init)) see.hits.push(...n.id.properties.filter((p) => p.key && hit(nameOf(p.key, p.computed))));
-      return inTurn(n.type === 'DoWhileStatement' ? [n.body, n.test] : kids(n), see) || n.type === 'AwaitExpression';
+      return hears(names(n));
     };
     const inTurn = (nodes, see) => nodes.some((n) => n && walk(n, see));
     const looked = new Map(), look = (f) => { if (!looked.has(f)) { const see = { hits: [], uses: [] }; looked.set(f, see); inTurn(kids(f), see); } return looked.get(f); };

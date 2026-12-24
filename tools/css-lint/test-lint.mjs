@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 let n = 0;
-const ok = (name, cond, why = '') => { n++; assert.ok(cond, `${name}\n${why}`); console.log('ok', name); };
+const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
 const BEM = { kind: 'class', prefix: 'ds-', part: '__' }, EL = { kind: 'element', prefix: 'ds-' };
 
 ok('code-standard rule 4: a bare rule or a bare @media outside a layer is named; layers, keyframes, faces and @charset pass',
@@ -207,7 +207,7 @@ ok('review, 2026-10-03: indented Sass keeps its reduced-motion block by indentat
   // (sheets read together: a later sheet's block comment closed the false one and hid the declaration between)
   const sass = '@media (prefers-color-scheme: dark)\n  :root\n    --c: #000\n.a\n  // a Prose/* token\n  color: red\n:root\n  color-scheme: light dark\n.b\n  /* a later comment */\n  color: blue\n';
   ok('a /* inside a // line comment opens no block: the color-scheme after it is read', L.colorSchemeMissing(sass) === false);
-  ok('…a block comment still blanks, and a // inside a string or a url stays', L.blankComments('a /* x */ b // c\nurl(http://x) "//y"').replace(/\s+/g, ' ').trim() === 'a b url(http://x) "//y"', JSON.stringify(L.blankComments('a /* x */ b // c\nurl(http://x) "//y"')));
+  ok('…a block comment still blanks, and a // inside a string or a url stays', L.blankComments('a /* x */ b // c\nurl(http://x) "//y"').replace(/\s+/g, ' ').trim() === 'a b url(http://x) "//y"');
 }
 
 // tools/css-lint/components.mjs, code-standard rules 71 to 79: a violation however it is spelled, then the shape each must allow
@@ -253,7 +253,7 @@ ok('review, 2026-10-03: indented Sass keeps its reduced-motion block by indentat
       [el("constructor() { super(); this.a(); }\nasync a() { if (this.isConnected === false) this.append(1); if (this.isConnected !== false) this.append(1); }"), ''],
       [el("constructor() { super(); this.a(); }\nasync a() { const on = Boolean(this.isConnected); if (on) this.append(1); }"), ''],
       [el("constructor() { super(); this.a(); }\nasync a() { if (this.isConnected) return; else return; this.append(1); }"), ''],
-      [el("constructor() { super(); this.a(); }\nasync a() { if (x === this.isConnected) f(); this.append(1); }"), '2'],
+      [el("constructor() { super(); this.a(); }\nasync a() { if (x === this.isConnected) f(); this.append(1); }"), ''],
       [el("constructor() { super(); this.a(); }\nasync a() { a && await f(); this.append(1); }"), ''],
       [el("constructor() { super(); this.a(); }\nasync a() { this.isConnected || await f(); this.append(1); }"), ''],
       // (an await inside the question, a function run on the spot, a loop, a switch and a try: past an `await` in any branch nothing is judged, as no branch is weighed against another)
@@ -270,14 +270,27 @@ ok('review, 2026-10-03: indented Sass keeps its reduced-motion block by indentat
       [el("constructor() { super(); this.a(); }\nasync a() { try { f(); } catch { return; } this.append(1); }"), '2'],
       [el("constructor() { super(); x.map((r) => { if (r) return 1; else return 2; }); this.innerHTML = 1; }"), '2'],
       [el("constructor() { super(); (async () => { await f(); })(); this.append(1); }"), '2'],
-      // (a question about the page sets its own branches aside, and what follows only where one of them leaves; one about anything else sets nothing aside)
-      [el("constructor() { super(); if (this.isConnected) f(); this.append(1); }"), '2'],
+      // (past a word on the page nothing is judged either, whatever is done with it)
+      [el("constructor() { super(); if (this.isConnected) f(); this.append(1); }"), ''],
       [el("constructor() { super(); const c = this.isConnected; if ((c && x) || (c && y)) this.append(1); }"), ''],
       [el("constructor() { super(); const c = this.isConnected; for (const k of y) { switch (k) { default: if (!c) continue; } this.append(1); } }"), ''],
       [el("constructor() { super(); switch (x) { default: if (y) break; return; } this.append(1); }"), '2'],
       [el("constructor() { super(); this.a(); }\nasync a() { do { this.append(1); } while (await f()); }"), '2'],
       [el("constructor() { super(); this.a(); }\nasync a() { switch (x) { case await f(): break; default: this.append(1); } }"), ''],
       [el("constructor() { super(); this.a(); }\nasync a() { for await (const x of y) this.append(x); }"), ''],
+      // (that word said by another name, by a function of the file or by one of the class's own)
+      [el("constructor() { super(); const c = this.isConnected; const off = !c; if (off) return; this.append(1); }"), ''],
+      [el("constructor() { super(); if ([this].some((e) => e.isConnected)) this.append(1); }"), ''],
+      [el("constructor() { super(); const { isConnected: c } = this; if (c) this.append(1); }"), ''],
+      [el("constructor() { super(); if (this.live()) this.append(1); }\nlive() { return this.on; }\nget on() { return this.isConnected; }"), ''],
+      ["const live = (e) => e.isConnected;\n" + el("constructor() { super(); if (live(this)) this.append(1); }"), ''],
+      [el("constructor() { super(); this.addEventListener('x', () => { if (this.isConnected) f(); }); this.append(1); }"), '2'],
+      ["const onX = (e) => e.target.isConnected;\n" + el("constructor() { super(); this.addEventListener('x', onX); this.append(1); }"), '3'],
+      [el("constructor() { super(); this.hasUpdated = false; this.append(1); }"), '2'],
+      // (a value runs before what it is given to, and a loop's step after its body)
+      [el("constructor() { super(); this.a(); }\nasync a() { const { s = this.id } = await f(); }"), ''],
+      [el("constructor() { super(); this.a(); }\nasync a() { [this.title] = await f(); }"), ''],
+      [el("constructor() { super(); this.a(); }\nasync a() { for (;; this.append(1)) await f(); }"), ''],
       ["var NS = NS || {};\n" + el("constructor() { super(); if (NS) this.append(1); }"), '3'],
       ["class A extends LitElement {\n static properties = { title: {}, hidden: {} };\n constructor() { super(); this.title = ''; this.hidden = false; this.id = 'x'; }\n}", '3'],
       ["class A extends LitElement {\n static properties = { title: {}, hidden: {} };\n constructor() { super(); this.title = ''; this.hidden = false; }\n}", ''],
@@ -325,7 +338,8 @@ ok('review, 2026-10-03: indented Sass keeps its reduced-motion block by indentat
   ];
   for (const [name, rule, ...asks] of cases) {
     const wrong = asks.map(([source, want, file, names]) => [want, lines(rule, source, file, names), source]).filter(([want, got]) => want !== got);
-    ok(name, !wrong.length, wrong.map(([want, got, source]) => `want [${want}] got [${got}]: ${source}`).join('\n'));
+    for (const [want, got, source] of wrong) console.log(`want [${want}] got [${got}]: ${source}`);
+    ok(name, !wrong.length);
   }
   ok('…a package runs React\'s rules when it carries the plugin and a script calls the linter, in one manifest or two, not on either alone',
     runsHooksLint([{ devDependencies: { 'eslint-config-next': '16' }, scripts: { lint: 'eslint .' } }]) && runsHooksLint([{ devDependencies: { 'eslint-config-react-app': '7' } }, { scripts: { lint: 'turbo run lint' } }])
