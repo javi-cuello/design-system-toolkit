@@ -67,7 +67,7 @@ Tested by `test-restated.mjs`.
 
 ## `main-guards.mjs`
 
-Every script's "am I the one being run" guard compares `realpathSync(process.argv[1])`, so a run through the skills symlink is not silently a no-op, and calls it inside a try, so importing the script from a process whose argv[1] is no file does not throw.
+Every script's "am I the one being run" guard compares `realpathSync(process.argv[1])`, so a run through the skills symlink is not silently a no-op, and calls it inside a try, so importing the script from a process whose argv[1] is no file does not throw. No script prints JSON and then calls `process.exit` in the same function, in a finally or after a switch or loop included: a pipe cuts the answer at 64 KB. Calls between functions are not followed.
 
 ## `project-names.sh`
 
