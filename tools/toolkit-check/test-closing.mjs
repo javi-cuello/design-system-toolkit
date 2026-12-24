@@ -153,6 +153,7 @@ assert.deepEqual(pluginsChanged(['plugins/design-system-snapshot/code.js', 'plug
   assert.match(ciMain('.', ask([run('failure', '2026-12-23T06:49:11Z', 'e', 'Dependabot Updates'), run('success', '2026-12-23T06:40:00Z', 'e', 'scan')])).unread || '', /none of the last 2 runs is a push/, 'main is not read, never green or none, where no run read is a push\'s check');
   assert.equal(ciMain('.', ask([run('cancelled', '2026-12-24T02:00:00Z', 'f'), run('failure', '2026-12-24T01:23:00Z', 'e'), run('success', '2026-12-24T00:10:00Z', 'd')])).reds?.[0].red, 1, 'a cancelled newest run never hides the red before it');
   assert.match(ciMain('.', ask([run('cancelled', '2026-12-24T02:00:00Z', 'f'), run('success', '2026-12-24T00:10:00Z', 'd')])).unread || '', /newest.*cancelled/, 'an older green never answers for a newest push whose check was cancelled');
+  assert.match(ciMain('.', ask([{ ...run('success', '2026-12-24T02:01:00Z', 'f'), workflowName: 'pages' }, run('cancelled', '2026-12-24T02:00:00Z', 'f'), run('success', '2026-12-24T00:10:00Z', 'd')])).unread || '', /cancelled/, 'the green of another workflow on that push does not hide a cancelled check');
   assert.ok(ciMain('.', ask([run('cancelled', '2026-12-24T02:00:00Z', 'f')])).unread, 'runs that judged nothing are main not read, never green or none');
   assert.ok(ciMain('.', () => { throw new Error('gh: not logged in'); }).unread, 'gh unreadable is said as not read, never as green');
 }

@@ -198,7 +198,7 @@ try {
   ok("validate says clean code is clean", (await call("validate", { code: '<Button variant="primary" />', component: "button" })).clean === true);
 
   const held = await Promise.all([["Button"], ["nope"], []].map(([component]) => call("validate", { code: "<p/>", component })));
-  ok("validate says whose contract the props were held to, or why none", held.map((r) => r.props).join("|") === `held to button's contract|not checked: no component matches "nope"|not checked: no component named`, JSON.stringify(held));
+  ok("validate says whose contract the props were held to, or why none", held.map((r) => r.props).join("|") === `held to button's contract|not checked: No component matches "nope"|not checked: no component named`, JSON.stringify(held));
 
   const all = await call("get_tokens", {});
   const sem = await call("get_tokens", { collection: "semantic", query: "brand" });
@@ -244,6 +244,9 @@ try {
   const linked = await Promise.all(["/foundations/index.md", "/foundations/index.html", "/index.md", "/foundations/index.md#colour"].map((path) => call("read_page", { path })));
   ok("read_page takes a page's Markdown address, as llms.txt links it, for the page", linked[0].path === "/foundations" && linked[0].text === page.text && linked[1].text === page.text && linked[2].path === "/" && linked[3].text === page.text, JSON.stringify(linked.map((l) => l.path)));
   const { textOf } = await import("./page-text.mjs");
+  const from = Date.now(), many = 200000;
+  const long = textOf(`<main><pre>${" ".repeat(many)}x${" ".repeat(many)}</pre><table><tr><th>a</th></tr><tr><td>x${"<br>".repeat(many)}y${"<br>".repeat(many)}</td></tr></table></main>`);
+  ok("a long run of spaces or of line breaks is read in a time that grows with its length", long.includes("| x; y |") && Date.now() - from < 4000, `${Date.now() - from} ms`);
   const drawn = textOf(`<main><p>Use <code>&lt;button&gt;</code> or <code>a \`b\`</code>, <a href="/x"><code>row[0]</code> [1]</a>.</p>
 <ul><li>One<ol><li>First</li><li>Second<ul><li>Deep</li></ul></li></ol></li><li>Two</li></ul><img src="/a.png" alt="Button, pressed"><img src="/b.png" alt="">
 <pre class="x"><code><span>&lt;b&gt;</span>\n  two  spaces</code></pre><table><tr><th>Code</th></tr><tr><td><pre><code>a |\n  b</code></pre></td></tr></table></main>`);

@@ -87,14 +87,8 @@ const variableOf = (c, name) => Object.fromEntries((c.modes || []).map((m) => {
   return [m, alias ? { value: c.values[m][name], alias } : c.values[m][name]];
 }));
 
-// A component by slug, title or set name.
-async function findPage(name) {
-  const q = name.toLowerCase().trim();
-  const { components } = await get("index.json");
-  return components.find((p) => p.slug === q || p.title.toLowerCase() === q)
-      || components.find((p) => p.sets.some((s) => s.name.toLowerCase() === q))
-      || components.find((p) => has(p.title, q) || p.sets.some((s) => has(s.name, q)));
-}
+// The page a component's name asks for, or why there is not one of them (validate.mjs: its command asks the same way).
+const findPage = async (name) => (await import("./validate.mjs")).pageNamed((await get("index.json")).components || [], name);
 
 // Started even when the site does not answer yet: the client then shows each
 // tool's error, which names the URL and the status, instead of a server that
@@ -132,8 +126,8 @@ tool("get_contract", {
   description: "A component's contract: its props (types, values, defaults), anatomy and what each prop value changes, every value a token. Read it before writing the component's markup.",
   inputSchema: { name: z.string().describe("Slug, page title or set name, e.g. 'chip'") },
 }, async ({ name }) => {
-  const page = await findPage(name);
-  if (!page) return reply({ error: `No component matches "${name}". Try search.` });
+  const { page, why } = await findPage(name);
+  if (!page) return reply({ error: `${why}. Try search.` });
   const contracts = (await get("components/" + page.slug + ".json")).contracts || {};
   return reply(Object.keys(contracts).length ? contracts : { error: `${page.title} has no contract yet: the library needs a snapshot` });
 });
@@ -143,8 +137,8 @@ tool("validate", {
   inputSchema: { code: z.string().describe("The markup, styles or component code to check"), component: z.string().optional().describe("The component the code renders, to hold its props to its contract"), from: z.array(z.string()).optional().describe("Where the system's components are imported from, as prefixes, e.g. ['@/design-system/']") },
 }, async ({ code, component, from }) => {
   const { validate, contractFor } = await import("./validate.mjs");
-  const page = component && await findPage(component);
-  const held = page ? contractFor(await get("components/" + page.slug + ".json"), component) : { contract: null, why: component ? `no component matches "${component}"` : "no component named" };
+  const { page, why } = component ? await findPage(component) : { why: "no component named" };
+  const held = page ? contractFor(await get("components/" + page.slug + ".json"), component) : { contract: null, why };
   const found = validate(code, await get("tokens.json"), held.contract, ((await get("index.json")).components || []).map((p) => p.title), { from: from || [] });
   return reply({ clean: !found.length, findings: found, props: held.contract ? `held to ${held.key}'s contract` : `not checked: ${held.why}` });
 });
@@ -153,8 +147,8 @@ tool("get_component", {
   description: "One component page in full: its sets with properties and defaults, guidance (purpose, usage, don'ts, behaviour, accessibility), implementation notes, related parts, change log and audit findings.",
   inputSchema: { name: z.string().describe("Slug, page title or set name, e.g. 'button' or 'Date picker'") },
 }, async ({ name }) => {
-  const page = await findPage(name);
-  if (!page) return reply({ error: `No component matches "${name}". Try search.` });
+  const { page, why } = await findPage(name);
+  if (!page) return reply({ error: `${why}. Try search.` });
   return reply(await get("components/" + page.slug + ".json"));
 });
 
@@ -188,8 +182,8 @@ tool("get_changes", {
   },
 }, async ({ component, since, limit }) => {
   if (component) {
-    const page = await findPage(component);
-    if (!page) return reply({ error: `No component matches "${component}".` });
+    const { page, why } = await findPage(component);
+    if (!page) return reply({ error: why });
     const c = await get("components/" + page.slug + ".json");
     const own = c.changes.filter((e) => !since || e.at >= since).reverse();
     return reply({ total: own.length, entries: own.slice(0, limit) });
@@ -219,8 +213,9 @@ tool("get_audit", {
   let rows = audit.rows.filter((r) => include_closed || r.open);
   let page = null;
   if (component) {
-    page = await findPage(component);
-    if (!page) return reply({ error: `No component matches "${component}".` });
+    const named = await findPage(component);
+    if (!named.page) return reply({ error: named.why });
+    page = named.page;
     rows = rows.filter((r) => r.page === page.slug);
   }
   const scores = page ? (audit.scores || []).filter((s) => s.page === page.slug) : (audit.scores || []);

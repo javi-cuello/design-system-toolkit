@@ -13,8 +13,9 @@ export function GET() {
     snapshot: { file: meta && meta.file, at: (meta && meta.snapshotAt) || null },
     components: componentPages.map((p) => ({
       slug: p.slug, title: p.title, platform: p.platform, status: p.status ? p.status.label || p.status.marker || null : null,
-      // each set's own page (`path`, under /components/): the contract editor links a component to it
-      sets: p.components.map((c) => ({ name: c.name, path: c.path, private: c.private,
+      // each set's own page (`path`, under /components/): the contract editor links a component to it; its folder, which no
+      // other set shares, is what tells two sets of one name apart
+      sets: p.components.map((c) => ({ name: c.name, folder: c.folder, path: c.path, private: c.private,
         summary: (c.guidance && !isGap(c, 'description') && (c.guidance.purpose || c.guidance.summary || '')) || '' })),
       openFindings: rows.filter((r) => r.open && r.page === p.slug).length,
       score: pageScore(p.slug),

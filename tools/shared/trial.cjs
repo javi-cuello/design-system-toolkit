@@ -57,6 +57,7 @@ const { spawnSync } = require('child_process');
 
 const TOOLKIT = path.join(__dirname, '..', '..');
 // the main checkout and the default projects root, as projects.cjs owns them (an isolated worktree has the main's)
+const { runGroup, ownRepoEnv } = require('./quiet-git.cjs');
 const { MAIN, defaultRoot, rootsFile, registeredRoots } = require('../snapshot/projects.cjs');
 const DEFAULT_ROOT = defaultRoot();
 // the trial copies' folder: the one place under the default root that is never a real project (round-trip libraries
@@ -68,7 +69,7 @@ const trialRoot = (branch) => path.join(TRIAL, branch.replace(/[^\w.-]+/g, '-'))
 // (a library's file list runs to megabytes, past spawnSync's 1 MB default, which cut it without a word: a copy lacked
 // a third of its files, 2026-12-08)
 // (a hook's GIT_DIR and the like set aside: under one, -C would read the hook's repo, not dir)
-const gitEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_(DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|OBJECT_DIRECTORY|PREFIX)$/.test(k)));
+const gitEnv = ownRepoEnv();
 const git = (dir, ...args) => spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 30, env: gitEnv });
 /* A path in its on-disk spelling, a part not there yet kept as given after the nearest folder that is: a case-blind disk
    reaches ~/projects/… as ~/Projects/… whether or not the file exists yet. */
@@ -614,7 +615,6 @@ const FREEZE_BUDGET_S = () => Number(process.env.TOOLKIT_FREEZE_BUDGET_S) || 120
 const COMMIT_MS = 30000;
 /* A child run in a process group of its own, killed whole once it ends or runs past its bound (quiet-git.cjs, its one
    owner): a child stopped alone left its own children rewriting contract.json in a root already returned (PS2 re-review). */
-const { runGroup } = require('./quiet-git.cjs');
 /* What a made root holds, or null where it is not made (yet). */
 function metaOf(root) { try { return JSON.parse(fs.readFileSync(path.join(root, META), 'utf8')); } catch { return null; } }
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };

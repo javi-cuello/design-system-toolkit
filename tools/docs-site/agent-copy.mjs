@@ -8,6 +8,7 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { decode, textOf } from '../system-mcp/page-text.mjs';
+import { ownRepoEnv } from '../shared/quiet-git.cjs';
 
 const under = (dir, ext) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && f.name.endsWith(ext))
   .map((f) => join(f.parentPath, f.name).slice(join(dir, sep).length).split(sep).join('/')).sort();
@@ -33,7 +34,7 @@ export const apiHash = (api) => sha([...apiFiles(api)].map((f) => f.join(' ')).j
 /** What a project's repo is at: its commit when the tree is that commit, else null and `tree` saying why. */
 export function builtFrom(repo) {
   // (git is asked about this folder, whatever a hook's variables name: under GIT_DIR, -C would read the hook's repo)
-  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_(DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|OBJECT_DIRECTORY|PREFIX)$/.test(k))), LC_ALL: 'C' };
+  const env = { ...ownRepoEnv(), LC_ALL: 'C' };
   const head = spawnSync('git', ['-C', repo, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8', env });
   // git's own words are not published (they name this machine's folders): only whether it said there is no repo
   if (head.status !== 0) return { commit: null, tree: /not a git repository/.test(head.stderr || '') ? 'in no git repo' : 'commit not read' };

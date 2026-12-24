@@ -21,7 +21,7 @@ const span = (_, inner) => {
   return text && `${f}${gap}${text}${gap}${f}`;
 };
 const block = (inner) => {
-  const text = decode(inner.replace(ANY, "")).replace(/^\n|\s+$/g, ""), f = fence(text, 3);
+  const text = decode(inner.replace(ANY, "")).replace(/^\n/, "").trimEnd(), f = fence(text, 3);
   return `${f}\n${text}\n${f}`;
 };
 // A drawing's words are its alt text; one with none is decoration.
@@ -70,7 +70,9 @@ const NEXT = new RegExp(`</li>\\s*<li(?=[\\s>])${ATTRS}>`, "gi");
 // two blocks of one cell keep apart: by a semicolon, or by a space where the first ends in a mark of its own
 // (the elements a browser draws as blocks: https://html.spec.whatwg.org/multipage/rendering.html#flow-content-3)
 const EDGE = new RegExp(`</?(?:p|div|ul|ol|dl|dt|dd|section|figure|figcaption|h[1-6]|blockquote|br)(?=[\\s/>])${ATTRS}>`, "gi"), CUT = "\uE003", ITEM = "\uE004", CUTS = `[${CUT}${ITEM}]`;
-const cell = (c) => flat(c.replace(NEXT, ITEM).replace(EDGE, CUT)).replace(new RegExp(`^(?:${CUTS} ?)+|(?: ?${CUTS})+$`, "g"), "")
+// (its ends by hand: a pattern anchored at the end tries again from every cut before it)
+const bare = (t) => { let end = t.length; while (end && ` ${CUT}${ITEM}`.includes(t[end - 1])) end--; return t.slice(0, end).replace(new RegExp(`^(?:${CUTS} ?)+`), ""); };
+const cell = (c) => bare(flat(c.replace(NEXT, ITEM).replace(EDGE, CUT)))
   // (an entity's own semicolon ends nothing: "&gt;" is a sign)
   .replace(new RegExp(`(&#?\\w+;|[.!?:;,])?((?: ?${CUTS})+) ?`, "g"), (_, end = "", cuts) => (end.length === 1 ? `${end} ` : `${end}${cuts.includes(ITEM) ? "," : ";"} `));
 const rowsOf = (h) => [...tables(h.slice(1), inline).matchAll(ROW)].map(([, r]) => [...r.matchAll(CELL)].map(([, kind, c]) => ({ kind, text: cell(c) }))).filter((r) => r.length);

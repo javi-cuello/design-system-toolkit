@@ -69,19 +69,51 @@ const REPLACES = {
 // a component's title as code names it: Text input → TextInput
 const pascal = (t) => String(t).split(/[^A-Za-z0-9]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join('');
 
+// `folder:<name>`, the one name no two sets share: how a set is asked for when its own name is another's too
+const folderIn = (name) => (/^folder:(.+)$/.exec(String(name).trim()) || [])[1];
+
+/**
+ * The page a name asks for, of api/index.json's: by its slug or title, a set's name (its exact spelling first), else words
+ * inside either; or by a set's `folder:`. Several at the first of these that answers: null, and `why` names them.
+ */
+export function pageNamed(pages, name) {
+  const q = String(name).trim(), low = (x) => String(x || '').toLowerCase(), is = (x) => low(x) === low(q), has = (x) => low(x).includes(low(q));
+  const set = (as) => (p) => p.sets.filter(as), folder = folderIn(q);
+  const tiers = folder ? [set((s) => s.folder === folder)] : [(p) => is(p.slug), (p) => is(p.title), set((s) => s.name === q), set((s) => is(s.name)), (p) => has(p.title) || p.sets.some((s) => has(s.name))];
+  const hits = tiers.map((of) => pages.map((page) => ({ page, by: of(page) })).filter(({ by }) => (Array.isArray(by) ? by.length : by))).find((h) => h.length) || [];
+  if (hits.length === 1) return { page: hits[0].page };
+  const said = hits.map(({ page, by }) => `${page.title} (${Array.isArray(by) ? by.map((s) => (s.folder ? `folder:${s.folder}` : page.slug)).join(', ') : page.slug})`);
+  return { page: null, why: hits.length ? `"${q}" is on ${hits.length} pages: ${said.join(', ')}. Ask for one by the name in brackets` : `No component matches "${q}"` };
+}
+
 /**
  * The contract a named component's props are held to, on its page's data (api/components/<slug>.json): the set of that
- * name, or the page's own when the page is what was named, by the folder its contract is stored under. Else null and `why`.
+ * name or `folder:`, or the page's own when the page is what was named, by the folder its contract is stored under. Else null and `why`.
  */
 export function contractFor(page, name) {
   const words = (t) => (String(t).toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).join(' '), keys = Object.keys(page.contracts || {});
   // (its exact name first: ".Button" and "Button" are two sets of the same words)
   const named = (t) => [(x) => String(x), (x) => String(x).toLowerCase(), words].map((as) => page.components.filter((c) => as(c.name) === as(t))).find((hits) => hits.length) || [];
-  const hits = [name, page.title].map(named).find((h) => h.length) || page.components;
-  if (hits.length > 1) return { contract: null, why: `"${name}" names ${hits.map((c) => c.name).join(' and ')}: ask for one by its exact name` };
+  const folder = folderIn(name), hits = (folder ? [page.components.filter((c) => c.folder === folder)] : [name, page.title].map(named)).find((h) => h.length) || page.components;
+  if (hits.length > 1) return { contract: null, why: `"${name}" names ${hits.map((c) => `${c.name} (folder:${c.folder})`).join(' and ')}: ask for one by the name in brackets` };
   const [set] = hits;
   if (set && keys.includes(set.folder)) return { contract: page.contracts[set.folder], key: set.folder };
   return { contract: null, why: keys.length && set ? `${set.name} has no contract of its own; its page has ${keys.join(', ')}` : `${page.title} has no contract` };
+}
+
+// CSS's colour functions, every channel a number: one holding a variable, a calculation or another colour is not raw. The
+// comma form is the older one, whose hsl() takes percentages; what CSS cannot read is another language's own call
+// (https://www.w3.org/TR/css-color-4/#color-syntax)
+const NUM = '[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:e[-+]?\\d+)?', CH = `(?:none|${NUM}(?:%|deg|g?rad|turn)?)`, PCT = `${NUM}%`;
+const SPACED = `${CH}(?:\\s+${CH}){2}(?:\\s*/\\s*(?<alpha>${CH}))?`, OLD = (rest) => `${CH}(?:\\s*,\\s*${rest}){2}(?:\\s*,\\s*(?<alpha>${CH}))?`;
+const FUNCTIONS = [[`(?:rgba?|hsla?|hwb|(?:ok)?lab|(?:ok)?lch)`, SPACED], ['rgba?', OLD(CH)], ['hsla?', OLD(PCT)], ['color', `[a-z][\\w-]*\\s+${SPACED}`]].map(([name, args]) => new RegExp(`^${name}\\(\\s*${args}\\s*\\)$`, 'i'));
+const RAW = /#[0-9a-f]{3,8}\b|(?<![\w-])(?:rgba?|hsla?|hwb|(?:ok)?lab|(?:ok)?lch|color)\([^()#]*\)/gi;
+/** A colour as code writes it → its channels (null where parity's reader has none for its form) and whether it draws nothing; null where it is no raw colour. */
+function rawColour(text) {
+  const at = text[0] === '#' ? {} : FUNCTIONS.map((f) => f.exec(text)).find(Boolean);
+  if (!at) return null;
+  const c = colour(text.toLowerCase()), alpha = at.groups?.alpha;
+  return { c, clear: c ? c[3] === 0 : alpha !== undefined && (/^none$/i.test(alpha) || parseFloat(alpha) === 0) };
 }
 
 export function validate(code, tokens, contract = null, components = [], { from = [] } = {}) {
@@ -106,12 +138,12 @@ export function validate(code, tokens, contract = null, components = [], { from 
   lines.forEach((line, i) => {
     // a comment documents code, it is not code (`<button>` in a JSDoc line)
     if (/^\s*(\/\/|\/\*|\*)/.test(line)) return;
-    // a colour written raw: a hex or one of CSS's colour functions (https://www.w3.org/TR/css-color-4/#color-syntax)
-    for (const m of line.matchAll(/#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)|(?<![\w-])(?:hsla?\(\s*[\d.-]|(?:hwb|(?:ok)?lab|(?:ok)?lch)\(\s*[\d.]+%?\s(?!,)|color\(\s*[a-z][\w-]*\s+[\d.-])[^()]*\)/g)) {
-      const c = colour(m[0]);
+    // a colour written raw: a hex or one of CSS's colour functions
+    for (const m of line.matchAll(RAW)) {
+      const raw = rawColour(m[0]);
       // fully transparent draws nothing: no token is wanted for it
-      if (c ? c[3] === 0 : /^(#|rgb)/.test(m[0]) || /[/,]\s*0(\.0+)?%?\s*\)$/.test(m[0])) continue;
-      const hit = c && values.find(([, v]) => same(colour(v), c));
+      if (!raw || raw.clear) continue;
+      const hit = raw.c && values.find(([, v]) => same(colour(v), raw.c));
       out.push({ kind: 'raw colour', found: m[0], ...(hit && { use: hit[0] }), line: i + 1 });
     }
     // a token named that the library does not have
@@ -175,8 +207,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const { components: pages } = await get('index.json');
   let contract = null;
   if (component) {
-    const page = pages.find((p) => p.slug === component.toLowerCase() || p.title.toLowerCase() === component.toLowerCase() || p.sets.some((s) => s.name.toLowerCase() === component.toLowerCase()));
-    if (!page) { console.error(`no component "${component}"`); process.exit(2); }
+    const { page, why } = pageNamed(pages, component);
+    if (!page) { console.error(why); process.exit(2); }
     const held = contractFor(await get(`components/${page.slug}.json`), component);
     contract = held.contract;
     if (!contract) console.error(`props not checked: ${held.why}`);

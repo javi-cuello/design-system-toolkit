@@ -79,11 +79,23 @@ ok('a hidden input is no field: it is not a raw element', !validate('<input type
   const held = [[twins, 'Button'], [twins, 'button'], [twins, '.Button'], [phone, 'Button'], [phone, 'button-group']].map(([p, name]) => contractFor(p, name).key);
   ok('a set is found by its folder, its exact name first', held.join() === 'button-ff00aa,button-ff00aa,button,ios-button,ios-button-group', held.join());
   const unsure = contractFor({ ...twins, components: sets({ '.Button': 'button', '_Button': 'button-ff00aa' }) }, 'button');
-  ok('a name two sets share is said, never the first of them', !unsure.contract && /names \.Button and _Button/.test(unsure.why), JSON.stringify(unsure));
+  ok('a name two sets share is said, never the first of them', !unsure.contract && /names \.Button \(folder:button\) and _Button \(folder:button-ff00aa\)/.test(unsure.why), JSON.stringify(unsure));
 }
 {
   const raw = validate('a { color: hsl(210 40% 50%); background: oklch(0.7 0.1 200); fill: hsl(var(--brand)); stroke: hsl(0 0% 0% / 0); outline-color: rgba(var(--blue-5), .5) } const c = color("x1") + lab(5, 2);', { collections: {} });
   ok('a colour written in any CSS function is raw, one made of a variable or fully clear is not', raw.map((x) => x.found).join() === 'hsl(210 40% 50%),oklch(0.7 0.1 200)', JSON.stringify(raw));
+}
+{
+  const said = (css) => validate(css, { collections: { C: { modes: ['m'], values: { m: { 'Color/red': '#c4050d' } } } } }).map((x) => x.found + (x.use ? `=${x.use}` : '')).join('|');
+  ok('percentages, none, capitals and a black in commas are raw colours; a call CSS cannot read, and one of parts, are not',
+    said('a{b:rgb(77% 5% 13%);c:hsl(none 0% 50%);d:RGB(196 5 13);e:hsl(0, 0%, 0%);f:hsla(0, 0%, 0%, 0%)}') === 'rgb(77% 5% 13%)|hsl(none 0% 50%)|RGB(196 5 13)=Color/red|hsl(0, 0%, 0%)'
+    && said('hsl(210, 0.5, 0.5); rgb(from red r g b); rgba($brand, .5); rgb(${r}, 1, 2); hsl(0 0% 0% / none)') === '' && said('rgba(#c4050d, .5)') === '#c4050d=Color/red', said('hsl(210, 0.5, 0.5); rgb(from red r g b); rgba(#c4050d, .5)'));
+  const { pageNamed, contractFor } = await import('./validate.mjs');
+  const pages = [['menu', 'Menu', 'Item', 'menu-item'], ['list', 'List', 'Item', 'list-item'], ['toast', 'Toast', 'item', 'toast-item']].map(([slug, title, name, folder]) => ({ slug, title, sets: [{ name: title, folder: slug }, { name, folder }] }));
+  const at = (name) => pageNamed(pages, name).page?.slug, why = (name) => pageNamed(pages, name).why || '';
+  ok('a set name two pages hold is said with the folders that tell them apart, never the first page', !at('Item') && /2 pages: Menu \(folder:menu-item\), List \(folder:list-item\)/.test(why('Item')) && /3 pages/.test(why('ITEM')) && /on 3 pages/.test(why('t')), why('Item') + why('ITEM') + why('t'));
+  ok('a folder, an exact spelling, a title and a lone part of a name each find their page', at('folder:list-item') === 'list' && at('item') === 'toast' && at('Menu') === 'menu' && at('oas') === 'toast' && /No component matches "nope"/.test(why('nope')));
+  ok('a folder finds its own contract on the page', contractFor({ title: 'List', components: [{ name: 'Item', folder: 'list-item' }, { name: 'Item', folder: 'list-item-ff' }], contracts: { 'list-item': {}, 'list-item-ff': {} } }, 'folder:list-item-ff').key === 'list-item-ff');
 }
 ok('a commented-out import is not read; a live one after a block comment keeps its line',
   validate("// import { Button } from './old-button';\n/*\nimport { Button } from './old';\n*/\nimport { Button } from '@/design-system/button';", { collections: {} }, null, ['Button'], { from: ['@/design-system/'] }).length === 0

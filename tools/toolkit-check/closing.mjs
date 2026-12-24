@@ -329,7 +329,8 @@ export function ciMain(repo, ask = (args) => execFileSync('gh', args, { cwd: rep
   // each workflow on its own: runs of another (a code scan) interleave, and its green must never hide this one's red
   const red = (r) => r.conclusion === 'failure' || r.conclusion === 'timed_out' || r.conclusion === 'startup_failure';
   // a run cancelled or skipped judged nothing: read as the newest, it hid the red before it
-  const newest = runs.find((r) => r.event === 'push' && r.workflowName !== 'Dependabot Updates' && r.conclusion !== 'skipped');
+  const pushed = runs.filter((r) => r.event === 'push' && r.workflowName !== 'Dependabot Updates' && r.conclusion !== 'skipped');
+  const newest = pushed.filter((r, i) => pushed.findIndex((o) => o.workflowName === r.workflowName) === i);
   runs = runs.filter((r) => r.workflowName !== 'Dependabot Updates' && (red(r) || r.conclusion === 'success'));
   const by = new Map();
   for (const r of runs) { if (!by.has(r.workflowName)) by.set(r.workflowName, []); by.get(r.workflowName).push(r); }
@@ -341,7 +342,8 @@ export function ciMain(repo, ask = (args) => execFileSync('gh', args, { cwd: rep
   }
   if (reds.length) return { reds };
   // (and an older green says nothing of a newest push nobody judged)
-  if (newest && !red(newest) && newest.conclusion !== 'success') return { unread: `the newest push's ${newest.workflowName} was ${newest.conclusion}` };
+  const unjudged = newest.find((r) => r.conclusion !== 'success');
+  if (unjudged) return { unread: `the newest push's ${unjudged.workflowName} was ${unjudged.conclusion}` };
   // the check runs on a push: with none among the runs read, a code scan's green says nothing of it
   return runs.some((r) => r.event === 'push') ? { green: true } : { unread: `none of the last ${read} runs is a push's check that passed` };
 }
