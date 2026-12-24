@@ -84,7 +84,9 @@ same('an inline style can hold no query', unreducedMotion(clean, 'h("i", { "styl
   same('the base\'s one block reduces every element, its pseudo-elements and an inline style', [unreducedMotion(moved, '', kb), unreducedMotion(before, '', kb), unreducedMotion(clean, 'h("i", { "style": "transition: opacity 1s" })', kb)], [[], [], []]);
   same('it does not without !important, for the other family, or for a pseudo-element it does not name', [unreducedMotion(moved, '', base('* { transition-duration: 0.01ms; }')).length, unreducedMotion(moved, '', base('* { animation: none !important; }')).length, unreducedMotion(before, '', base('* { animation: none !important; }')).length], [1, 1, 1]);
   same('motion after a reduced block is read, and one in a second block has its form', [unreducedMotion(layer(`${still}ds-chip { transition: none; } }\nds-card { transition: opacity 1s; }`)).length, unreducedMotion(layer(`ds-card { transition: opacity 1s; }\n${still}ds-chip { color: red; } }\n${still}ds-card { transition: none; } }`)).length], [1, 0]); }
-ok('it is counted with the rest', judged(layer('  ds-card {\n    transition: opacity var(--fast);\n  }')).quality.card['motion:not-reduced'] === 1);
+{ // (beside a base of its own that reduces nothing: to-code's BASE, taken where none is given, reduces every motion)
+  const moving = layer('  ds-card {\n    transition: opacity var(--fast);\n  }'), at = (more) => staticOf({ drawn: { card: { sheet: moving, markup: '' } } }, library, { folders: ['card'], ...facts, ...more }).quality.card['motion:not-reduced'];
+  same('it is counted with the rest where nothing served beside it reduces motion, and not beside the base\'s own block', [at({ beside: '@layer base { * { box-sizing: border-box; } }' }), at({})], [1, undefined]); }
 
 // icons: the file the whitelist refuses is a finding, one not there is a gap and no refusal
 {

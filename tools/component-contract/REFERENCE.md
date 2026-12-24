@@ -56,7 +56,7 @@ The battery: one made-up contract holding a case for each cell of `rules.mjs`'s 
 
 ### `test-access-facts.mjs`
 
-The knowledge base's accessibility facts that generated code can be shown to meet with no kind stated and no keys scripted: small contracts generated as the self leg generates them, read in Chrome by the readers that judge a library, and each case seen red with the output spoilt. It also holds three faults of today's output, each waived in `coverage.json` as broken, and goes red when one is fixed, so its waiver goes with the fix.
+The knowledge base's accessibility facts that generated code can be shown to meet with no kind stated and no keys scripted: small contracts generated as the self leg generates them, read in Chrome by the readers that judge a library, and each case seen red with the output spoilt. It also holds one fault of today's output, waived in `coverage.json` as broken: a box the design gives a height does not grow with its words, so longer or larger text runs out of it. It goes red when that is fixed, so the waiver goes with the fix.
 
 ### `capabilities.json`
 

@@ -699,17 +699,15 @@
   },
   {
    "date": "2026-12-24",
-   "reason": "today's output breaks it, stage S3: a contract's transition is written with no reduced form, and the base layer the generated sheets assume (to-code.mjs BASE) holds no reduced-motion block; tools/component-contract/test-access-facts.mjs shows it broken, and asks for its case once it is fixed",
+   "reason": "no stage: half of it is met, the base layer's one reduced-motion block (to-code.mjs BASE, held by tools/component-contract/test-access-facts.mjs), which makes every motion instant; a reduced form designed for one transition (a slide made a fade) is a decision no contract field holds, so none is generated",
    "cells": [
-    "kb:code-a11y.reduced-motion-and-colour-scheme-in-code.1",
-    "kb:code-a11y.reduced-motion-and-colour-scheme-in-code.4",
     "kb:design-a11y.motion-and-vestibular-safety.3",
     "kb:design-a11y.motion-and-vestibular-safety.4"
    ]
   },
   {
    "date": "2026-12-24",
-   "reason": "today's output breaks it, stage S3: a selected state drawn by its fill alone looks unselected in forced colours, where css.mjs gives an outline to hover and focus only; tools/component-contract/test-access-facts.mjs shows it broken. An icon and a gradient in forced colours are not rendered by any test yet",
+   "reason": "met in part, stage S3: a checked state told by paint alone, its fill, border colour or text colour, keeps a frame in forced colours (to-code.mjs FORCED_FRAME, held by tools/component-contract/test-access-facts.mjs); a glyph drawn as a box's background takes the canvas's colour there and vanishes, and a gradient is dropped: neither has a case yet",
    "cells": [
     "kb:code-a11y.reduced-motion-and-colour-scheme-in-code.11"
    ]

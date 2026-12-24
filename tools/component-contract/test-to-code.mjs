@@ -911,9 +911,9 @@ ok('Selected is the attribute or a checked control in the box; a box naming no c
   ok('an outer box laid out at a drawn width keeps that width, never 100% of its room', holds(fixed, 'inline-size', '3rem') && !holds(fixed, 'inline-size', '100%'), fixed); }
 // (2026-12-11, S2 NG-b, no-guess row 21: a state drawn by its fill alone took, in forced colours, an outline 2px wide and
 // -2px out, values no one stated; its style and the system's colour, width and offset left at CSS's initial values)
-{ const hover = sheetRules(css).filter((r) => r.at === '@media (forced-colors: active)');
-  ok('in forced colours a state drawn by its fill alone takes an outline of the system colour, its width and offset no one\'s',
-    hover.length > 0 && hover.every((r) => r.d.outline === 'solid Highlight' && !('outline-offset' in r.d)), JSON.stringify(hover)); }
+{ const forced = sheetRules(css).filter((r) => r.at === '@media (forced-colors: active)'), frames = forced.filter((r) => 'border-image' in r.d), hover = forced.filter((r) => !frames.includes(r));
+  ok('in forced colours a pointer state drawn by its fill alone takes an outline of the system colour, its width and offset no one\'s, and the checked state a frame and no outline',
+    hover.length > 0 && hover.every((r) => r.d.outline === 'solid Highlight' && !('outline-offset' in r.d)) && frames.length > 0 && frames.every((r) => !('outline' in r.d)), JSON.stringify(forced)); }
 // (2026-12-11, S2 NG-b, no-guess row 91: a stroke whose weight nothing records was drawn 1px wide, on a box and a vector)
 ok('a stroke whose weight the contract does not record is said, never drawn at 1px',
   ['outline', 'border', 'border-top', 'stroke-width', 'box-shadow'].every((p) => !(p in decl({ border: { color: 'C/line' } }))) && declarations({ border: { color: 'C/line' } }, {}, names).unread.some((u) => /weight the contract does not record/.test(u))
@@ -4190,4 +4190,14 @@ ok('a placed component stretched by its insets takes no size from its main', dec
       && noValue.status === 2 && noValue.css === null && /stateValues: Act, State=Pressed: the design has no such value \(Enabled, Active\)/.test(noValue.err), JSON.stringify([gone, noValue]));
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 }
+{ // the checked state's frame in forced colours; what it shows is test-access-facts.mjs's
+  const { FORCED_FRAME } = await import('./to-code.mjs');
+  const on = (figma, settings) => toCss(under({ contract: 1, component: 'Ch', props: { on: { type: 'boolean', default: false, axis: true, figma } }, anatomy: { root: { kind: 'container', width: 80, height: 40, background: 'C/a' } }, variants: [{ when: { on: true }, set: { 'root.background': 'C/b' } }] }, settings), 'ch', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, settings: { ...HOUSE, ...settings } });
+  ok('the forced-colours frame is the checked state\'s, by the word the library states for it, and no other boolean\'s',
+    on('Picked', { checkedAxis: 'Picked' }).includes(FORCED_FRAME) && !on('Loud', { checkedAxis: 'Picked' }).includes(FORCED_FRAME) && !on('Picked', { checkedAxis: null }).includes(FORCED_FRAME));
+  // (tone=loud is told by its fill, tone=quiet by its border's colour, and hover changes the fill again)
+  const toned = toCss(under({ contract: 1, component: 'To', props: { on: { type: 'boolean', default: false, axis: true, figma: 'Picked' }, tone: { type: 'enum', values: ['loud', 'quiet'], default: 'loud' }, state: { type: 'enum', role: 'interaction', values: ['rest', 'hover'], default: 'rest', pointer: ['hover'] } }, anatomy: { root: { kind: 'container', width: 80, height: 40 }, mark: { kind: 'container', parent: 'root', width: 8, height: 8, border: { color: 'C/a', width: 1 } } },
+    variants: [{ when: { on: true }, set: { 'root.background': 'C/b' } }, { when: { on: true, tone: 'quiet' }, set: { 'root.background': null, 'mark.border': { color: 'C/b', width: 1 } } }, { when: { on: true, state: 'hover' }, set: { 'root.background': 'C/c' } }] }, { checkedAxis: 'Picked' }), 'to', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, settings: { ...HOUSE, checkedAxis: 'Picked' } });
+  const framed = sheetRules(toned).filter((r) => 'border-image' in r.d);
+  ok('the frame is read at each combination that tells the state its own way, once each, and never again for a pointer\'s', framed.length === 2 && framed.some((r) => /quiet/.test(r.sel ?? r.selector) && /__mark/.test(r.sel ?? r.selector)) && !framed.some((r) => /hover/.test(r.sel ?? r.selector)), JSON.stringify(framed)); }
 passed();

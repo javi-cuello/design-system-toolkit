@@ -31,7 +31,7 @@ const box = (more = {}) => ({ kind: 'container', width: 'hug', height: 'hug', la
 const text = (content, more = {}) => ({ kind: 'text', parent: 'root', width: 'hug', height: 'hug', color: 'C/ink', typography: 'T/md', content, ...more });
 const word = (id, dflt = 'Save') => ({ type: 'string', default: dflt, figma: 'Label', sets: [id] });
 const state = { type: 'enum', role: 'interaction', values: ['rest', 'focus'], default: 'rest', pointer: ['focus'], figma: 'State', figmaValues: ['Rest', 'Focus'] };
-const flag = (figma) => ({ type: 'boolean', default: false, axis: true, figma });
+const flag = (figma, on = false) => ({ type: 'boolean', default: on, axis: true, figma });
 const ringed = { when: { state: 'focus' }, set: { 'root.border': { color: 'C/focus', width: 3 } } };
 const CONTRACTS = {
   action: { component: 'Action', props: { label: word('label'), disabled: flag('Disabled'), state }, anatomy: { root: box({ background: 'C/ground', minHeight: 40 }), label: text('{label}') }, variants: [ringed, { when: { disabled: true }, set: { 'root.opacity': 0.3 } }] },
@@ -43,10 +43,19 @@ const CONTRACTS = {
   picture: { component: 'Picture', props: { note: { type: 'boolean', default: false, figma: 'Note', shows: ['note'] } }, anatomy: { root: box(), mark: { kind: 'graphic', parent: 'root', width: 16, height: 16, background: 'C/ink', order: 0 }, label: text('Words', { order: 1 }) }, variants: [{ when: { note: true }, add: { note: text('A note', { order: 2 }) } }] },
   link: { component: 'Link', props: { label: word('label', 'Read') }, anatomy: { root: box(), label: text('{label}') }, variants: [] },
   choice: { component: 'Choice', props: { selected: flag('Selected') }, anatomy: { root: { kind: 'container', width: 80, height: 40, background: 'C/ground' } }, variants: [{ when: { selected: true }, set: { 'root.background': 'C/chosen' } }] },
+  radio: { component: 'Radio', props: { selected: flag('Selected') }, anatomy: { root: { kind: 'container', width: 40, height: 40, layout: { direction: 'row', align: 'center', crossAlign: 'center' } } }, variants: [{ when: { selected: true }, add: { dot: { kind: 'container', parent: 'root', width: 16, height: 16, background: 'C/ink' } } }] },
+  picks: { component: 'Picks', props: { selected: flag('Selected') }, anatomy: { root: box(), one: { kind: 'instance', parent: 'root', component: 'Choice', with: { Selected: 'False' } } }, variants: [{ when: { selected: true }, set: { 'one.with': { Selected: 'True' } } }] },
+  option: { component: 'Option', props: { selected: flag('Selected'), state }, anatomy: { root: { kind: 'container', width: 80, height: 40, background: 'C/ground' } }, variants: [ringed, { when: { selected: true }, set: { 'root.background': 'C/chosen' } }] },
+  preset: { component: 'Preset', props: { selected: flag('Selected', true) }, anatomy: { root: { kind: 'container', width: 80, height: 40, background: 'C/chosen' } }, variants: [{ when: { selected: false }, set: { 'root.background': 'C/ground' } }] },
+  dotted: { component: 'Dotted', props: { selected: flag('Selected', true) }, anatomy: { root: { kind: 'container', width: 40, height: 40, layout: { direction: 'row', align: 'center', crossAlign: 'center' } }, dot: { kind: 'container', parent: 'root', width: 16, height: 16, background: 'C/ink' } }, variants: [{ when: { selected: false }, remove: ['dot'] }] },
+  edged: { component: 'Edged', props: { selected: flag('Selected') }, anatomy: { root: { kind: 'container', width: 80, height: 40, border: { color: 'C/chosen', width: 2, align: 'inside' } } }, variants: [{ when: { selected: true }, set: { 'root.border': { color: 'C/ink', width: 2, align: 'inside' } } }] },
+  inked: { component: 'Inked', props: { selected: flag('Selected') }, anatomy: { root: box(), label: text('Words', { color: 'C/chosen' }) }, variants: [{ when: { selected: true }, set: { 'label.color': 'C/ink' } }] },
+  bordered: { component: 'Bordered', props: { selected: flag('Selected') }, anatomy: { root: { kind: 'container', width: 80, height: 40 } }, variants: [{ when: { selected: true }, set: { 'root.border': { color: 'C/ink', width: 2, align: 'inside' } } }] },
   moving: { component: 'Moving', props: {}, anatomy: { root: { kind: 'container', width: 80, height: 40, transition: 'opacity 1s' } }, variants: [] },
+  turning: { component: 'Turning', props: {}, anatomy: { root: { kind: 'container', width: 80, height: 40, animation: 'turn 2s infinite' } }, variants: [] },
   fixed: { component: 'Fixed', props: {}, anatomy: { root: box({ width: 100, height: 40 }), label: text('Words that take more than the one line drawn', { width: 'fill' }) }, variants: [] },
 };
-const SETTINGS = { ...HOUSE, elements: { Action: 'button', 'Icon action': 'button', Field: 'input', Link: 'a' }, textEntry: { placeholder: 'Placeholder', value: 'Value' }, checkedAxis: null };
+const SETTINGS = { ...HOUSE, elements: { Action: 'button', 'Icon action': 'button', Field: 'input', Link: 'a', Option: 'button' }, textEntry: { placeholder: 'Placeholder', value: 'Value' }, checkedAxis: 'Selected' };
 const library = contractLibrary(Object.entries(CONTRACTS).map(([folder, c]) => [folder, recordSettings({ contract: 1, ...c }, SETTINGS)]));
 const drawn = drawnAll(library, { settingsOf: () => SETTINGS, dir: null });
 const COLOURS = { '--c-ink': '#595959', '--c-ground': '#fff', '--c-focus': '#000', '--c-chosen': '#bbb' };
@@ -54,11 +63,13 @@ const tokens = (more = {}) => `:root { ${Object.entries({ ...COLOURS, ...more })
 /* The same colours as the token build writes them, in two modes the project says are its light and its dark, by names that
    say neither; null where Style Dictionary is not installed (tools/tokens, `pnpm install`), a skip. */
 const sd = (() => { try { return createRequire(new URL('../tokens/package.json', import.meta.url)).resolve('style-dictionary'); } catch { return null; } })();
-const builtTokens = async () => {
+const TIERS = { chalk: ['#ffffff', '#000000'], slate: ['#000000', '#ffffff'], amber: ['#ffee00', '#000000'] };
+const builtTokens = async (modes = ['chalk', 'slate'], base = 'chalk') => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'access-facts-'));
   try {
     fs.mkdirSync(path.join(dir, 'tier'));
-    for (const [mode, ground, ink] of [['chalk', '#ffffff', '#000000'], ['slate', '#000000', '#ffffff']]) fs.writeFileSync(path.join(dir, 'tier', `${mode}.json`), JSON.stringify({ tier: { c: { ground: { $type: 'color', $value: ground }, ink: { $type: 'color', $value: ink } } } }));
+    for (const mode of modes) fs.writeFileSync(path.join(dir, 'tier', `${mode}.json`), JSON.stringify({ tier: { c: { ground: { $type: 'color', $value: TIERS[mode][0] }, ink: { $type: 'color', $value: TIERS[mode][1] } } } }));
+    fs.writeFileSync(path.join(dir, 'tokens.resolver.json'), JSON.stringify({ version: '2025.10', modifiers: { tier: { contexts: Object.fromEntries(modes.map((m) => [m, [{ $ref: `tier/${m}.json` }]])), default: base, $extensions: { 'com.figma.variables': { defaultMode: base } } } }, resolutionOrder: [{ $ref: '#/modifiers/tier' }] }));
     const made = await buildTokens((await import(pathToFileURL(sd).href)).default, { tokens: dir, out: '', write: false, modes: { Tier: { colorScheme: { light: 'Chalk', dark: 'Slate' } } } });
     return `${made.get('_tokens.scss')}\n:root { --t-md-font-family: sans-serif; --t-md-font-size: 14px; }`;
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
@@ -200,20 +211,53 @@ try {
     for (const to of ['', 'color-scheme: light dark;']) { await open({ tokensCss: tokensCss.replaceAll(/(?<![-\w])color-scheme: (?:light|dark);/g, to) }); spoilt.push(await native()); }
     // covers kb: code-a11y.reduced-motion-and-colour-scheme-in-code.3 code-a11y.reduced-motion-and-colour-scheme-in-code.7
     ok('the browser\'s own parts take the theme\'s ground, chosen by the system, on the page or on a part, from the built tokens', follows.length === 0 && spoilt.every((x) => x.length > 0), JSON.stringify({ follows, spoilt }));
+    // (code-standard rule 53: an explicit choice always beats the system; a value that names no mode chooses nothing)
+    const grounds = async () => {
+      const out = [];
+      for (const system of ['light', 'dark']) for (const mode of [null, 'system', ...Object.keys(TIERS)]) {
+        await media(tab, { 'forced-colors': 'none', 'prefers-color-scheme': system });
+        const drawnAs = await tab.evaluate(`(() => { const page = document.documentElement; page.removeAttribute('data-tier'); if (${JSON.stringify(mode)}) page.setAttribute('data-tier', ${JSON.stringify(mode)}); return getComputedStyle(page).getPropertyValue('--c-ground').trim(); })()`);
+        const want = TIERS[mode] ? mode : system === 'dark' ? 'slate' : 'chalk';
+        if (drawnAs !== TIERS[want][0]) out.push(`${system} system, page ${mode || 'unchosen'}: ${Object.keys(TIERS).find((t) => TIERS[t][0] === drawnAs) || drawnAs}, not ${want}`);
+      }
+      return out;
+    };
+    for (const base of Object.keys(TIERS)) {
+      const css = await builtTokens(Object.keys(TIERS), base); await open({ tokensCss: css }); const wrong = await grounds();
+      await open({ tokensCss: css.replaceAll(/:root:not\([^{]*\) \{/g, `:root:not([data-tier="${base}"]) {`) }); const spoilt = await grounds();
+      ok(`of three themes, ${base} the base, the one a page chooses holds whatever the system prefers`, wrong.length === 0 && spoilt.length > 0, JSON.stringify({ wrong, spoilt }));
+    }
   } else console.log('skip: style-dictionary is not installed in tools/tokens (`pnpm install` there): the built tokens\' color-scheme is not read');
   const dimmed = async () => { await show(['action', { disabled: true }]); const o = await tab.evaluate(`['ds-action > button', 'ds-action [data-part="label"]'].map((s) => Number(getComputedStyle(document.querySelector(s)).opacity))`); return [...await rows({ disabled: true }), ...(o.join() === '0.3,1' ? [] : [`dimmed ${o.join(' and ')}`])]; };
   r = await holds(dimmed, [js('action', 'disabled: disabled', '"data-disabled": String(disabled)'), css('--ds-dim: 1;', 'opacity: 0.3;')]);
   // covers kb: design-a11y.colour-independence-and-contrast.9
   ok('a disabled button is disabled to a screen reader and dimmed once, so its text owes no contrast', r.is, r.said);
 
-  // ── what today's output breaks: each fact is waived in coverage.json as broken. One that no longer breaks is red here,
+  // ── what a person's own settings reach ──
+  const FORCED = { 'forced-colors': 'active', 'prefers-color-scheme': 'light' };
+  const shot = async (folder, args) => { await media(tab, FORCED); await show([folder, args]); return screenshot(tab); };
+  const told = async (_, folders = ['choice', 'radio', 'picks', 'preset', 'dotted', 'edged', 'inked']) => { const out = []; for (const folder of folders) if (await shot(folder, { selected: true }) === await shot(folder, { selected: false })) out.push(`${folder}: chosen looks unchosen`); return out; };
+  r = await holds(told, [css(/border-image: linear-gradient\(Highlight, Highlight\)[^;]*;/g, '')]);
+  ok('chosen by its fill alone, by a dot of fill, or in a component placed, a choice is marked in forced colours', r.is, r.said);
+  const each = JSON.parse(r.said).spoilt[0].length;
+  ok('…each of them, on or off by default, by its border\'s or its text\'s colour alone too, is lost without its frame', each === 7, r.said);
+  await open(); const kept = await told(null, ['bordered']);
+  ok('a border that comes with the state shows it in forced colours, and takes no frame', kept.length === 0 && !drawn.bordered.sheet.includes('border-image'), JSON.stringify(kept));
+  const focusKept = async () => { const of = async (args) => { await media(tab, FORCED); await show(['option', args]); await tabKey(); if (!await focused('ds-option > button')) throw new Error('Tab does not reach the option'); return screenshot(tab); }; const on = await of({ selected: true }), off = await of({ selected: false }), rest = await shot('option', { selected: true }); return [...(on === off ? ['focused, chosen looks unchosen'] : []), ...(on === rest ? ['chosen, focused looks unfocused'] : [])]; };
+  r = await holds(focusKept, [css(/border-image: linear-gradient\(Highlight, Highlight\)[^;]*;/g, ''), css(/outline: 3px solid transparent;/g, 'outline: none;')]);
+  ok('a chosen control that is focused shows both in forced colours', r.is, r.said);
+  // (how long a computed motion lasts, in seconds, as the page has it for who asks for less)
+  const moves = async () => { await media(tab, { 'forced-colors': 'none', 'prefers-reduced-motion': 'reduce' }); await show(['moving'], ['turning']); return tab.evaluate(`[['ds-moving', 'transitionDuration'], ['ds-turning', 'animationDuration']].flatMap(([q, p]) => { const v = getComputedStyle(document.querySelector(q))[p]; return parseFloat(v) > 0.001 ? [q + ' ' + p + ' ' + v] : []; })`); };
+  r = await holds(moves, [css(/@media \(prefers-reduced-motion: reduce\) \{\n.*\n  \}/g, ''), css(/ !important/g, '')]);
+  const free = await (async () => { await open(); await media(tab, { 'prefers-reduced-motion': 'no-preference' }); await show(['moving']); return tab.evaluate(`getComputedStyle(document.querySelector('ds-moving')).transitionDuration`); })();
+  const said = ['moving', 'turning'].flatMap((f) => unreducedMotion(drawn[f].sheet, drawn[f].markup, BASE).filter((x) => !x.startsWith('@keyframes')));
+  // covers kb: code-a11y.reduced-motion-and-colour-scheme-in-code.1 code-a11y.reduced-motion-and-colour-scheme-in-code.4
+  ok('a transition and an animation stop for who asks for less motion, by the base\'s one block, and run for who does not', r.is && free === '1s' && said.length === 0, JSON.stringify({ r: r.said, free, said }));
+  await media(tab, { 'prefers-reduced-motion': '' });
+  // ── what today's output breaks: the fact is waived in coverage.json as broken. Once it no longer breaks it is red here,
   // so its waiver goes with its fix: its case is written above, tagged, and its line here taken out ──
   const broken = (what, still) => ok(`waived as broken, and still is: ${what}`, still, 'it holds now: write its case, and take its fact out of coverage.json');
-  await open(); await media(tab, { 'forced-colors': 'active', 'prefers-color-scheme': 'light' });
-  const shot = async (args) => { await show(['choice', args]); return screenshot(tab); };
-  broken('chosen by its fill alone, a choice looks unchosen in forced colours', await shot({ selected: true }) === await shot({ selected: false }));
-  broken('a transition is written with no reduced form', unreducedMotion(drawn.moving.sheet, drawn.moving.markup, BASE).length > 0);
-  await show(['fixed']);
+  await open(); await show(['fixed']);
   broken('text runs out of a box of a stated height', await tab.evaluate(`(() => { const b = document.querySelector('ds-fixed'); return b.scrollHeight > b.clientHeight; })()`));
 } finally { for (const s of sites) await s.close(); await browser.close(); }
 console.log(`test-access-facts: ${n - bad} of ${n} passed`);

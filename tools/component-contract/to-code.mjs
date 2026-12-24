@@ -141,12 +141,18 @@ const limitsOf = (d, theirs, changed) => {
    unset takes the parent's); the sheets write no cursor, and box-sizing only on a mark keeping room about its glyph
    (markRoom), so a placer emptying that one hook draws the mark's box content-box, not border-box. A hook's `revert-layer`
    fallback does go back to this layer (https://www.w3.org/TR/css-cascade-5/#revert-layer), so what is set here stands
-   there. A value added here that is neither initial nor inherited is checked against what the sheets hook. */
+   there. A value added here that is neither initial nor inherited is checked against what the sheets hook.
+   The reduced-motion block is the knowledge base's own (code/accessibility.md, *The base block*), the one place a
+   transition or an animation a contract states takes its reduced form: `!important`, as in an earlier layer that alone
+   stands over the sheets' (CSS Cascade 5 §6.4.4, https://drafts.csswg.org/css-cascade-5/#cascade-layering). */
 export const BASE = `@layer tokens, base, components;
 @layer base {
   *, *::before, *::after { box-sizing: border-box; }
   button { appearance: none; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
   input:not([type=checkbox], [type=radio]), textarea { appearance: none; margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; }
+  @media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+  }
 }
 `;
 
@@ -4098,6 +4104,50 @@ export function logicalPadding(value) {
    and -2px it was written with before were no one's (S2 NG-b, no-guess row 21). */
 export const FORCED_OUTLINE = 'solid Highlight';
 const forcedOutline = (c, r, decls) => Object.keys(r.when).some((k) => (c.props[k] || {}).role === 'interaction') && [...decls].every(([p, { v }]) => /^background/.test(p) && v !== 'unset');
+/* The frame a part takes in forced colours where only paint tells the checked state (checkedKey, the library's own word):
+   every fill is the canvas's colour there, every text's and border's one system colour, and no shadow is drawn, so the
+   state would show nothing (knowledge/code/accessibility.md, *Forced colours: what else the palette takes*). Drawn as a
+   border's image, which forced colours leave (CSS Color Adjustment 1 §3.1,
+   https://drafts.csswg.org/css-color-adjust-1/#forced-colors-properties), as wide as `medium` is (CSS Backgrounds 3
+   §3.3, https://drafts.csswg.org/css-backgrounds-3/#border-width): it takes no room, so nothing moves; the outline stays
+   hover's and the focus ring's, so a checked control still shows its focus; and what the part holds keeps its own
+   ground, where a fill of Highlight would put a glyph in the text's colour on it. A text's own stands outside its box
+   (border-image-outset, CSS Backgrounds 3 §5.4, https://drafts.csswg.org/css-backgrounds-3/#border-image-outset): forced
+   colours paint a plate behind each line, over what the box draws (CSS Color Adjustment 1 §3.1), which hides one inside. */
+export const FORCED_FRAME = 'linear-gradient(Highlight, Highlight) 1 / 3px';
+/* The rules that frame it, each { when, parts, frame }, read by comparing the component checked and not, whichever is its
+   default, at every combination of its other props that changes it (a pointer's states left out: the state's look at rest
+   stands under them). A part whose fill is not the unchecked one's is framed; where no part is and nothing but paint
+   differs, the parts painted otherwise are (the root, where the unchecked state alone draws them). A border or a part that
+   comes or goes, a size, words or a placed component's own props still show there, and take none. */
+const FRAMES = new WeakMap();
+// (the contract's own field names, though CSS has some of them too: the paint forced colours replace, and what is no look)
+const LOST_PAINT = new Set(['background', 'color', 'shadow']), NOT_DRAWN = new Set(['name', 'collections', 'order', 'withKeys']);
+const checkedFrames = (c) => {
+  if (FRAMES.has(c)) return FRAMES.get(c);
+  const k = checkedKey(c), dflt = variantDefaults(c), out = [], same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const filled = (e) => !!e && e.background !== undefined && e.background !== null && !/^(none|transparent)$/.test(e.background);
+  const unpainted = (b) => (b && typeof b === 'object' ? { ...b, color: 0 } : b);
+  const contexts = k ? new Map([{}, ...(c.variants || []).filter((v) => k in (v.when || {})).map((v) => Object.fromEntries(Object.entries(v.when).filter(([p, x]) => p !== k && x !== dflt[p])))]
+    .filter((w) => !Object.keys(w).some((p) => (c.props[p] || {}).role === 'interaction')).sort((a, b) => Object.keys(a).length - Object.keys(b).length).map((w) => [JSON.stringify(Object.entries(w).sort()), w])) : new Map();
+  for (const w of contexts.values()) {
+    const on = expand(c, { ...w, [k]: true }), off = expand(c, { ...w, [k]: false }), painted = new Set(), fills = [];
+    let shows = false;
+    for (const id of new Set([...Object.keys(on), ...Object.keys(off)])) {
+      const a = on[id], b = off[id];
+      if (!a || !b) { if (filled(a)) fills.push(id); else if (!a && filled(b)) painted.add('root'); else shows = true; continue; }
+      if (filled(a) && !same(a.background, b.background)) fills.push(id);
+      for (const f of new Set([...Object.keys(a), ...Object.keys(b)])) if (!NOT_DRAWN.has(f) && !same(a[f], b[f])) { if (LOST_PAINT.has(f) || (f === 'border' && same(unpainted(a[f]), unpainted(b[f])))) painted.add(id); else shows = true; }
+    }
+    const given = out.filter((r) => Object.entries(r.when).every(([p, x]) => p === k || w[p] === x)).flatMap((r) => Object.keys(r.parts));
+    const ids = (fills.length ? fills : shows ? [] : [...painted]).filter((id) => !given.includes(id));
+    if (ids.length) out.push({ when: { ...w, [k]: true }, parts: Object.fromEntries(ids.map((id) => [id, new Map()])), frame: true });
+  }
+  FRAMES.set(c, out);
+  return out;
+};
+/* What a rule's part takes in forced colours, by property. */
+const forcedMarks = (c, r, id, decls) => (r.frame ? [['border-image', (allOf(c)[id] || {}).kind === 'text' ? `${FORCED_FRAME} / 3px` : FORCED_FRAME]] : forcedOutline(c, r, decls) ? [['outline', FORCED_OUTLINE]] : []);
 
 export const placesAny = (c) => JSON.stringify([c.anatomy, (c.variants || []).map((v) => [v.add, v.set])]).includes('"instance"') || /"[^"]*component":/.test(JSON.stringify(c.variants || []));
 /* The hooks one component `c` of `library` sets on what it places, each as the component that reads it does:
@@ -4113,11 +4163,11 @@ export function edgeDemandsOf(c, library, settingsOf = null, t = (settingsOf && 
   const opened = openForeign(c, library), n = namer(c.folder || folderOf(c.component));
   const out = new Map(), put = (row) => out.set(JSON.stringify(row), row);
   const plain = plainRules(c, mains, t), split = splitsCorners(plain);
-  for (const r of plain) for (const [id, decls] of Object.entries(r.parts)) {
+  for (const r of [...plain, ...checkedFrames(opened)]) for (const [id, decls] of Object.entries(r.parts)) {
     const E = edgeOf(opened, n, id, '', mains, library);
     if (!E) continue;
     const qs = [...decls].flatMap(([p, d]) => hookValues(p, d, (k, v) => v, split).map(([q]) => q));
-    for (const q of [...qs, ...(forcedOutline(opened, r, decls) ? ['outline'] : [])]) for (const [P, kind] of E.paths) {
+    for (const q of [...qs, ...forcedMarks(opened, r, id, decls).map(([q]) => q)]) for (const [P, kind] of E.paths) {
       const I = P[P.length - 1];
       // (a placed component's root that is the part of the one holding it, which writes that property on the part in
       // its own base rule: the holder's part rule, a child chain, always outweighs the root's own, so the root's hook is
@@ -4380,7 +4430,7 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   // (the root's axes it hugs on in every rule that sizes them, behind a host that draws no box: written on the host)
   const hugsOnHost = new Set(through(n, c) ? ['inline-size', 'block-size'].filter((q) => { const vs = rules.map((r) => (r.parts.root || new Map()).get(q)).filter(Boolean); return vs.length && vs.every((d) => d.v === 'fit-content'); }) : []);
   const unusable = (k) => !IDENT.test(k), atDefault = (k, v) => v === ((c.props || {})[k] || {}).default;
-  for (const r0 of rules) {
+  for (const r0 of [...rules, ...checkedFrames(c)]) {
     if (Object.entries(r0.when).some(([k, v]) => unusable(k) && !atDefault(k, v)) || (r0.except || []).some(([k, v]) => unusable(k) && atDefault(k, v))) continue;
     const r = Object.entries(r0.when).some(([k]) => unusable(k)) || (r0.except || []).some(([k]) => unusable(k))
       ? { ...r0, when: Object.fromEntries(Object.entries(r0.when).filter(([k]) => !unusable(k))), ...(r0.except ? { except: r0.except.filter(([k]) => !unusable(k)) } : {}) } : r0;
@@ -4406,8 +4456,8 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
           const v = over(q, CORNERS.includes(q) ? over('border-radius', text) : text);
           return [E.selOf(P), `${nextHook(prefix, P.slice(hookFrom(P, mains)), q)}: ${v};`]; });
         for (const [p, d] of decls) for (const [q, text] of hookValues(p, d, knob, split)) for (const [sel, x] of set(q, text)) put('own', [sel, `    ${x}${d.note ? ` /* ${said(d.note)} */` : ''}`]);
-        // (forced colours: the outline an interaction state's fill takes, through the same hooks: edgeDemandsOf asks them)
-        if (forcedOutline(c, r, decls)) for (const x of set('outline', FORCED_OUTLINE)) put('forced', x);
+        // (forced colours: what a state's fill takes, through the same hooks: edgeDemandsOf asks them)
+        for (const [q, v] of forcedMarks(c, r, id, decls)) for (const x of set(q, v)) put('forced', x);
         continue;
       }
       // (a part keyed by its placing, AT, that no placed component reaches with this library: no selector names it, and
@@ -4452,7 +4502,7 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
         own.push(`    ${p}: ${text};${note ? ` /* ${said(note)} */` : ''}`);
       }
       if (onHost.length) lines.push(`  :where(${n.root}${rootCond}:not([hidden])) {`, ...onHost, '  }');
-      if (own.length || !(tested.length || blocks.length)) lines.push(`  ${selector} {`, ...own, '  }');
+      if (own.length || !(tested.length || blocks.length || r.frame)) lines.push(`  ${selector} {`, ...own, '  }');
       const paragraphs = `${selector.includes(',') ? `:is(${selector})` : selector}:has(> [data-paragraph])`;
       if (blocks.length) lines.push(`  ${paragraphs} {`, ...blocks, '  }');
       // (an empty paragraph keeps its line, as Figma draws one: a zero-width space in it, on the blocks alone)
@@ -4461,10 +4511,9 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
       for (const [p, v] of tested) lines.push(`  @supports (${p}: ${v}) {`, `    ${selector} { ${p}: ${readOf(id, p) ? hooked(id, p, v) : v}; }`, '  }');
       // an interaction state (hover, press, focus) that differs from the box before it by its fill alone: forced colours replace every fill, so the
       // state would show nothing; it takes an outline in the system's colour there (set by its own rule, so the rules after
-      // it, a focus ring's among them, still outrank it)
-      if (forcedOutline(c, r, decls)) {
-        lines.push('  @media (forced-colors: active) {', `    ${selector} { outline: ${FORCED_OUTLINE}; }`, '  }');
-      }
+      // it, a focus ring's among them, still outrank it); a checked one its frame
+      const marks = forcedMarks(c, r, id, decls);
+      if (marks.length) lines.push('  @media (forced-colors: active) {', `    ${selector} { ${marks.map(([p, v]) => `${p}: ${v};`).join(' ')} }`, '  }');
       // and sets it on what it holds, so a dimmed component inside does not dim again (to a quarter)
       // and takes it back where a later rule undoes the dim (initial: the knob unset, so the token stands)
       if (dimmed || undimmed) lines.push(`  ${n.root + rootCond + through(n, c)} > * { --${(naming && naming.prefix) || ''}dim: ${dimmed ? '1' : 'initial'}; }`);
