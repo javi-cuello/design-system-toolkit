@@ -1,0 +1,7 @@
+{
+ "report": "9635421a",
+ "at": 1798127195,
+ "test": "tools/component-contract/test-from-code.mjs",
+ "case": "a host that writes no disabled is the disabled its control states",
+ "red": "2026-12-24"
+}

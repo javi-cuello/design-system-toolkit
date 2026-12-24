@@ -1,0 +1,7 @@
+{
+ "report": "ccaf5c15",
+ "at": 1798127341,
+ "test": "tools/snapshot/test-router.mjs",
+ "case": "tokens: a pointer into a collection of two modes is read there, in the mode asked for",
+ "red": "2026-12-24"
+}
