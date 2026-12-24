@@ -124,7 +124,7 @@ tool("search", {
 
 tool("get_contract", {
   description: "A component's contract: its props (types, values, defaults), anatomy and what each prop value changes, every value a token. Read it before writing the component's markup.",
-  inputSchema: { name: z.string().describe("Slug, page title or set name, e.g. 'chip', or a set's `folder:<name>`") },
+  inputSchema: { name: z.string().describe("Slug, page title or set name, or either as code writes it (TextInput), e.g. 'chip', or a set's `folder:<name>`") },
 }, async ({ name }) => {
   const { page, why, none } = await findPage(name);
   if (!page) return reply({ error: `${why}.${none ? " Try search." : ""}` });
@@ -145,7 +145,7 @@ tool("validate", {
 
 tool("get_component", {
   description: "One component page in full: its sets with properties and defaults, guidance (purpose, usage, don'ts, behaviour, accessibility), implementation notes, related parts, change log and audit findings.",
-  inputSchema: { name: z.string().describe("Slug, page title or set name, e.g. 'button' or 'Date picker', or a set's `folder:<name>`") },
+  inputSchema: { name: z.string().describe("Slug, page title or set name, or either as code writes it (TextInput), e.g. 'button' or 'Date picker', or a set's `folder:<name>`") },
 }, async ({ name }) => {
   const { page, why, none } = await findPage(name);
   if (!page) return reply({ error: `${why}.${none ? " Try search." : ""}` });

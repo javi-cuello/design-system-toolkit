@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { codeComponents, compare } from './code-inventory.mjs';
+import { codeComponents, compare, nameKey } from './code-inventory.mjs';
 
 const tree = (files) => {
   const root = mkdtempSync(join(tmpdir(), 'code-inventory-'));
@@ -50,4 +50,11 @@ test('a page is in code under its own name or the name the project says it is bu
   assert.deepEqual(r.both.map((b) => b.sameName), [true, false, false, false]);
   assert.deepEqual(r.figmaOnly.map((p) => p.title), ['Org switcher', 'Toast']);
   assert.deepEqual(r.codeOnly.map((c) => c.name), ['Tab']);
+});
+
+test('one name spelled several ways has one key, its marks kept', () => {
+  assert.deepEqual([...new Set(['Text input', 'TextInput', 'text_input', ' text-input '].map(nameKey))], ['textinput']);
+  assert.equal(nameKey('Cafe\u0301'), nameKey('Caf\u00e9'));
+  assert.equal(nameKey('हिन्दी इनपुट'), 'हिन्दीइनपुट');
+  assert.equal(nameKey('--'), '');
 });

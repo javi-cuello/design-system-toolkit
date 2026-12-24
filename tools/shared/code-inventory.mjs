@@ -5,6 +5,7 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join, parse } from 'node:path';
 import { compareNames } from './output.mjs';
+import { composed, SEP } from './slug.mjs';
 
 /**
  * The components under a folder: every folder, at any depth, that holds a
@@ -30,8 +31,9 @@ export function codeComponents(dir) {
 // input" is the code's `AutocompleteInput`. Nothing looser: `TextArea` and
 // "Text area input" resemble each other and are two rows, because a guess
 // shown as a pair reads as a fact. Resemblance is the audit's to propose
-// (design-code-parity's pairing), as a finding somebody confirms.
-const fold = (s) => String(s).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+// (design-code-parity's pairing), as a finding somebody confirms. Letters and marks of
+// any script count, as the slug reads them.
+export const nameKey = (s) => composed(s).toLowerCase().replace(SEP, '');
 
 /**
  * Figma's component pages against the code's components. A page is in code
@@ -41,11 +43,11 @@ const fold = (s) => String(s).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
  * one component in code, so a pair does not use the code component up.
  */
 export function compare(figma, code, libraryName = () => null) {
-  const byName = new Map(code.map((c) => [fold(c.name), c]));
+  const byName = new Map(code.map((c) => [nameKey(c.name), c]));
   const both = [], figmaOnly = [], matched = new Set();
   for (const page of figma) {
-    const own = byName.get(fold(page.title));
-    const c = own || byName.get(fold(libraryName(page.title) || ''));
+    const own = byName.get(nameKey(page.title));
+    const c = own || byName.get(nameKey(libraryName(page.title) || ''));
     if (c) { both.push({ page, code: c, sameName: Boolean(own) }); matched.add(c); } else figmaOnly.push(page);
   }
   return { both, figmaOnly, codeOnly: code.filter((c) => !matched.has(c)) };

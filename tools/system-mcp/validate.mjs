@@ -32,6 +32,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseColour as colour } from '../parity/values.mjs';
 import { cssName, cssFamily } from '../tokens/names.mjs';
+import { composed, slug } from '../shared/slug.mjs';
+import { nameKey } from '../shared/code-inventory.mjs';
 
 import { realpathSync } from 'node:fs';
 // the files it reads: what an agent writes a screen in (the push gate and the evals pick files by it)
@@ -66,27 +68,26 @@ const REPLACES = {
   input: ['Text input', 'Text field', 'Input'],
 };
 
-// a component's title as code names it: Text input → TextInput
-const pascal = (t) => String(t).split(/[^A-Za-z0-9]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join('');
-
 // `folder:<name>`, the one name no two sets share: how a set is asked for when its own name is another's too
 const folderIn = (name) => (/^folder:(.+)$/.exec(String(name).trim()) || [])[1];
 
-// whether a name is the one asked for as code writes it (TextInput, text_input: Text input): their letters and digits
-// compared, where what is asked has marks only between its words
-const letters = (t) => (String(t || '').toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).join('');
-export const codeNamed = (q) => { const is = /^[\p{L}\p{N}]+(?:[-_\s]+[\p{L}\p{N}]+)*$/u.test(q) && letters(q); return (name) => !!is && letters(name) === is; };
+// a name as code writes one: marks only between its words (TextInput, text_input), so `- Item` or `.Button` is none
+const CODE_NAME = /^[\p{L}\p{M}\p{N}]+(?:[-_\s]+[\p{L}\p{M}\p{N}]+)*$/u;
+/** Whether a library's name is the one asked for as code writes it (TextInput: Text input). */
+export const codeNamed = (q) => { const key = CODE_NAME.test(composed(q)) && nameKey(q); return (name) => !!key && nameKey(name) === key; };
 
 /**
  * What a name asks for, of api/index.json's pages: a page by its slug or title, a set by its name (its exact spelling
  * first), either as code writes it, else words inside either; or a set by its `folder:`. `page`, and `sets` where sets of it were named, not the page:
- * the one place a name is compared. Several pages at the first of these that answers: `page` null, and `why` names them; `none` where nothing holds the name.
+ * the one place a name asked for is resolved to its page. A private set is not asked for by a code name, which code has none for. Several pages at the first of these that answers: `page` null, and `why` names them; `none` where nothing holds the name.
  */
 export function pageNamed(pages, name) {
-  const q = String(name).trim(), low = (x) => String(x || '').toLowerCase(), is = (x) => low(x) === low(q), has = (x) => low(x).includes(low(q));
+  const q = String(name).trim(), low = (x) => String(x || '').toLowerCase(),
+    // (a capital inside spells the words, TabBar: `Tabbar` is then no closer to it than `Tab bar`, and both are said)
+    worded = /\p{Ll}\p{Lu}/u.test(q) && CODE_NAME.test(composed(q)), is = (x) => (worded ? x === q : low(x) === low(q)), has = (x) => low(x).includes(low(q));
   const set = (as) => (p) => p.sets.filter(as), folder = folderIn(q), coded = codeNamed(q);
   const tiers = folder ? [set((s) => s.folder === folder)] : [(p) => is(p.slug), (p) => is(p.title), set((s) => s.name === q), set((s) => is(s.name)),
-    (p) => coded(p.slug) || coded(p.title), set((s) => coded(s.name)), (p) => has(p.title) || p.sets.filter((s) => has(s.name))];
+    (p) => coded(p.slug) || coded(p.title), set((s) => !s.private && coded(s.name)), (p) => has(p.title) || p.sets.filter((s) => has(s.name))];
   const hits = tiers.map((of) => pages.map((page) => ({ page, by: of(page) })).filter(({ by }) => (Array.isArray(by) ? by.length : by))).find((h) => h.length) || [];
   if (hits.length === 1) return { page: hits[0].page, name: q, ...(Array.isArray(hits[0].by) && { sets: hits[0].by }) };
   const said = hits.map(({ page, by }) => `${page.title} (${Array.isArray(by) ? by.map((s) => (s.folder ? `folder:${s.folder}` : page.slug)).join(', ') : page.slug})`);
@@ -98,7 +99,7 @@ export function pageNamed(pages, name) {
  * answer, so its set's, found by its folder, or by the name and path an older build writes alone, or the page's main set's where the page was named. Else null and `why`.
  */
 export function contractFor(data, { name, sets }) {
-  const words = (t) => (String(t).toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).join(' '), keys = Object.keys(data.contracts || {});
+  const words = (t) => slug(String(t)), keys = Object.keys(data.contracts || {});
   // (a page's main set has its title: the exact one first, as ".Button" and "Button" are two sets of the same words)
   const main = () => [(x) => String(x), (x) => String(x).toLowerCase(), words].map((as) => data.components.filter((c) => as(c.name) === as(data.title))).find((hits) => hits.length) || data.components;
   const hits = sets ? data.components.filter((c) => sets.some((s) => (s.folder ? s.folder === c.folder : s.name === c.name && s.path === c.path))) : main();
@@ -127,7 +128,10 @@ function rawColour(text) {
 
 export function validate(code, tokens, contract = null, components = [], { from = [] } = {}) {
   const have = new Map(components.map((c) => [String(c).toLowerCase(), c]));
-  const byCode = new Map(components.map((c) => [pascal(c), c]));
+  // the library component a name in code is: capital first, as a component is written, and a constant (BUTTON) is none,
+  // save where the library's own name is all capitals (QR)
+  const byCode = new Map(components.map((c) => [nameKey(c), c]));
+  const inLibrary = (n) => { const c = /^\p{Lu}/u.test(n) ? byCode.get(nameKey(n)) : null; return c && (/\p{Ll}/u.test(n) || !/\p{Ll}/u.test(c)) ? c : null; };
   const componentFor = (tag, type) => [...(type ? REPLACES[`${tag} ${type}`] || [] : []), ...(REPLACES[tag] || [])].map((n) => have.get(n.toLowerCase())).find(Boolean);
   const out = [];
   const values = [];
@@ -170,8 +174,8 @@ export function validate(code, tokens, contract = null, components = [], { from 
       if (use) out.push({ kind: 'raw element', found: `<${m[1]}${type ? ` type="${type}"` : ''}>`, use, line: i + 1 });
     }
     // a library component written here instead of taken from the system
-    for (const m of line.matchAll(/\b(?:function|class)\s+([A-Z]\w*)|\b(?:const|let|var)\s+([A-Z]\w*)\s*=/g)) {
-      const c = byCode.get(m[1] || m[2]);
+    for (const m of line.matchAll(/\b(?:function|class)\s+(\p{Lu}[\p{L}\p{M}\p{N}_$]*)|\b(?:const|let|var)\s+(\p{Lu}[\p{L}\p{M}\p{N}_$]*)\s*=/gu)) {
+      const c = inLibrary(m[1] || m[2]);
       if (c) out.push({ kind: 'component copied', found: m[1] || m[2], use: c, line: i + 1 });
     }
     // a contract prop given a value it does not have
@@ -189,13 +193,13 @@ export function validate(code, tokens, contract = null, components = [], { from 
   const live = String(code).replace(/("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, (c, str) => (str ? c : c.replace(/[^\n]/g, ' ')))
     // and a whole-line comment always, should a stray backtick have opened a template above it
     .replace(/^[ \t]*\/\/.*$/gm, '');
-  if (from.length) for (const m of live.matchAll(/\b(import|export)\s+(?!type\b)(?:(\w+)\s*(?:,\s*)?)?(?:\{([^}]*)\}\s*)?from\s*['"]([^'"]+)['"]/g)) {
+  if (from.length) for (const m of live.matchAll(/\b(import|export)\s+(?!type\b)(?:([\p{L}\p{M}\p{N}_$]+)\s*(?:,\s*)?)?(?:\{([^}]*)\}\s*)?from\s*['"]([^'"]+)['"]/gu)) {
     const spec = m[4];
     if (from.some((f) => spec.startsWith(f) || spec === f.replace(/\/$/, ''))) continue;
     // both sides of an alias: `Button as B` and `Local as Button` each bring a Button in
     const names = [m[2], ...(m[3] || '').split(',').flatMap((x) => x.trim().replace(/^type\s+.*/, '').split(/\s+as\s+/))].filter(Boolean);
     const line = live.slice(0, m.index).split('\n').length;
-    for (const n of new Set(names)) if (byCode.has(n)) out.push({ kind: 'component not from the system', found: `${n} from '${spec}'`, use: from.join(' | '), line });
+    for (const n of new Set(names)) if (inLibrary(n)) out.push({ kind: 'component not from the system', found: `${n} from '${spec}'`, use: from.join(' | '), line });
   }
   return out;
 }
