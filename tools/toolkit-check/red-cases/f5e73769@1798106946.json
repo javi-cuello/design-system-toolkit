@@ -1,0 +1,7 @@
+{
+ "report": "f5e73769",
+ "at": 1798106946,
+ "test": "tools/component-contract/test-to-code.mjs",
+ "case": "a press wins over hover, whichever the design lists first and however many props",
+ "red": "2026-12-24"
+}
