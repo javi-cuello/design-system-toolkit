@@ -47,5 +47,7 @@ fs.appendFileSync(path.join(dir, 'a.mjs'), `${forms.pairs}\n${forms.pairs.replac
 const items = JSON.parse(count(TOOL, '--items').stdout), src = fs.readFileSync(path.join(dir, 'a.mjs'), 'utf8');
 ok('one typed twice is one item with two faults, and its text is the file\'s', tally(items).n === 1 && items.some((i) => i.bad === 2) && items.every((i) => src.includes(i.text)), items);
 const first = count(TOOL, '--items').stdout, second = count(TOOL, '--items').stdout; ok('counted twice, it finds the same', first.length > 2 && first === second, [first, second]);
+const named = (code) => { put('a.mjs', code); return JSON.parse(count(TOOL, '--items').stdout).map((i) => i.what); }, chain = (...w) => w.map((x) => `if (x === '${x}') go();`).join('\n');
+ok('one thing compared with the same names in another order is the same item', JSON.stringify(named(chain('role', 'title', 'lang'))) === JSON.stringify(named(chain('title', 'lang', 'role'))) && named(chain('role', 'title', 'lang')).length === 1, named(chain('title', 'lang', 'role')));
 fs.rmSync(dir, { recursive: true });
 passed();

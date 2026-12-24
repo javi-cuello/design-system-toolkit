@@ -637,6 +637,7 @@ export function warmOutside(dir, onto) {
 }
 /* A script the land starts and owns to its end, its temp folder `tmp` with it: { done, out, stop }, `done` its exit code (null where
    none ran), `out()` what it said, `stop()` ends it and all it started; a land that is stopped ends it too. */
+const SIGNALS = ['SIGTERM', 'SIGINT', 'SIGHUP'];
 function owned(args, { cwd, env, tmp }) {
   // (its own process group, so a stop ends the lock's holder and the readings under it alike)
   const c = spawn(process.execPath, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], detached: true, env });
@@ -651,7 +652,11 @@ function owned(args, { cwd, env, tmp }) {
   // (a land that exits past its finally (hold's signal handler, process.exit): the warm's tree killed and its folder
   // removed, synchronously)
   const onExit = () => { walk(); signal('SIGKILL'); fs.rmSync(tmp, { recursive: true, force: true }); };
-  process.on('exit', onExit);
+  // (a signal ends a process with no 'exit': the same is done for each, then the signal is given back, so the land ends
+  // by it, or by whoever else hears it: hold's, another owned child's)
+  const onSignal = (sig) => { onExit(); unhear(); process.kill(process.pid, sig); };
+  const unhear = () => { process.off('exit', onExit); for (const s of SIGNALS) process.off(s, onSignal); };
+  process.on('exit', onExit); for (const s of SIGNALS) process.on(s, onSignal);
   // (SIGTERM to every group in its tree: lock.mjs, the gate under it and each reading; all gone, or SIGKILL after STOP_MS;
   // then its folder removed)
   let stopped = null;
@@ -660,7 +665,7 @@ function owned(args, { cwd, env, tmp }) {
     for (const t0 = Date.now(); alive() && Date.now() - t0 < STOP_MS;) await new Promise((r) => setTimeout(r, 50));
     if (alive()) { walk(); signal('SIGKILL'); }
     for (const t0 = Date.now(); alive() && Date.now() - t0 < STOP_MS;) await new Promise((r) => setTimeout(r, 50));
-    process.off('exit', onExit); fs.rmSync(tmp, { recursive: true, force: true });
+    unhear(); fs.rmSync(tmp, { recursive: true, force: true });
   })());
   return { done, out: () => said, stop };
 }

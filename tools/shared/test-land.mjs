@@ -74,7 +74,17 @@ const { trainCalled, events, land, queued, judgeInForTest, readingsKept, remote,
   assert.match((await says(`${note} console.log('B4 here: no browser'); process.exit(1);`)).out, /the double readings were not made: B4 here: no browser/);
   await says(`import fs from 'node:fs'; fs.writeFileSync(${JSON.stringify(asked)}, '');`); assert.equal(made(), false);
   const kid = path.join(tmp, 'readings-kid'), over = await says(`import fs from 'node:fs'; import { spawn } from 'node:child_process'; if (process.argv.includes('--record')) { fs.writeFileSync(${JSON.stringify(kid)}, String(spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', detached: true }).pid)); setInterval(() => {}, 1000); }`, 3000);
-  assert.match(over.out, /not made: stopped after 3 s, with all they started/); assert.ok(!/^[^Z\s]/.test(spawnSync('ps', ['-o', 'state=', '-p', fs.readFileSync(kid, 'utf8')], { encoding: 'utf8' }).stdout.trim()), 'a reading in a group of its own is ended too'); }
+  assert.match(over.out, /not made: stopped after 3 s, with all they started/); assert.ok(!/^[^Z\s]/.test(spawnSync('ps', ['-o', 'state=', '-p', fs.readFileSync(kid, 'utf8')], { encoding: 'utf8' }).stdout.trim()), 'a reading in a group of its own is ended too');
+  // (a land ended by a signal, waiting on them: it ends by that signal, and leaves neither the reading nor its folder)
+  const at = path.join(tmp, 'readings-tmp'); fs.mkdirSync(at);
+  for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
+    fs.rmSync(kid, { force: true });
+    const own = spawn(process.execPath, ['-e', `import(${JSON.stringify(path.join(HERE, 'land.mjs'))}).then((m) => m.readingsKept(${JSON.stringify(F)}))`], { stdio: 'ignore', env: { ...process.env, TMPDIR: at } }), ended = new Promise((r) => own.on('exit', (code, by) => r(by)));
+    for (const t0 = Date.now(); !(fs.existsSync(kid) && fs.readFileSync(kid, 'utf8')) && Date.now() - t0 < 60000;) await new Promise((r) => setTimeout(r, 50));
+    own.kill(sig); assert.equal(await ended, sig, 'the land ends by the signal it was sent');
+    assert.ok(!/^[^Z\s]/.test(spawnSync('ps', ['-o', 'state=', '-p', fs.readFileSync(kid, 'utf8')], { encoding: 'utf8' }).stdout.trim()), `${sig}: the reading is ended with the land`);
+    assert.deepEqual(fs.readdirSync(at).filter((d) => d.startsWith('land-readings-')), [], `${sig}: its folder is gone`);
+  } }
 
 // (finding 3) a frozen folder that cannot be removed (EACCES stands for EBUSY/EPERM): said, the land still lands and its lock is released
 const locked = path.join(tmp, 'judged', `frozen-${process.pid}-a-locked`);

@@ -14,6 +14,7 @@
  * (figma-nodes.json) and ARIA roles (vendor/aria-roles.json). A CSS property or a Figma field is told by a name of more
  * than one word (`border-radius`, `itemSpacing`), since `width` or `name` is anyone's; a Figma type by its capitals.
  *
+ * counts less (2026-12-25, A5): a list of comparisons is named by its words in alphabetical order, so each one the older count names is still counted here, under its sorted name
  * Not opened: Python, shell, scripts inside HTML, Sass, JSON, a script's own tests and fixtures, vendored files and what
  * a generator wrote; nor a name put together at run time.
  */
@@ -112,11 +113,11 @@ function settled(src, known, x) {
 }
 
 export const scripts = (root) => execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter((f) => /\.(mjs|cjs|js)$/.test(f) && !/(^|\/)(vendor|node_modules|fixtures|dist|figui3)\//.test(f) && !/(^|\/)(test-[^/]*|figui3\.js)$/.test(f) && fs.existsSync(path.join(root, f)));
-/* One item per file, form and words (the same list twice is one item with two faults), so a list taken out is told from one no longer read. */
+/* One item per file, form and words, those one thing is compared with in no order: a condition put first is the same list (the same list twice is one item with two faults), so a list taken out is told from one no longer read. */
 export function itemsOf(root) {
   const items = new Map();
   for (const file of scripts(root)) for (const x of read(blankGenerated(fs.readFileSync(path.join(root, file), 'utf8')))) {
-    const what = `${x.shape}: ${x.words.join(' ')}`, key = `${file} ${what}`, was = items.get(key);
+    const what = `${x.shape}: ${(x.shape === 'compared' ? [...x.words].sort() : x.words).join(' ')}`, key = `${file} ${what}`, was = items.get(key);
     if (was) was.bad += x.bad; else items.set(key, { file, what, text: x.text, bad: x.bad, line: x.line, kind: x.kind });
   }
   if (!items.size) throw new Error(`no list found in the scripts of ${root}: nothing was counted`);
