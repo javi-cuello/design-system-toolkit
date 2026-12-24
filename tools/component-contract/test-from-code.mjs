@@ -5,7 +5,7 @@ import { sourceOf } from './source-of.mjs';
 import assert from 'node:assert/strict';
 import { ok, passed } from './fixtures/drawn-offline.mjs';
 import { thrown, twoOptions } from './fixtures/cases.mjs';
-import { pxOf, boxed, saysNothing, styleOf, laidOut, put, styledAt, inputOf as el } from './fixtures/page-stand-ins.mjs';
+import { pxOf, boxed, saysNothing, styleOf, laidOut, put, styledAt, inputOf } from './fixtures/page-stand-ins.mjs';
 import { always, itself } from '../shared/fixtures/answers.mjs';
 
 import { sameAsRead } from './rules.mjs';
@@ -1973,7 +1973,7 @@ ok('an absent flag is off only where it is HTML\'s own boolean attribute; a data
     ok('…and a value asking a flag off is never read where an inner control states it', two(['required']) === 'Yes' && two([]) === 'No', `${two(['required'])} ${two([])}`);
     const ro = (host) => placedAxes({ RO: { No: {}, Yes: { readonly: true } } }, null, host, { takes: ['readonly'], inner: ['readonly'] }).w.RO;
     ok('…nor an inner flag where the host writes that flag in another spelling', ro({}) === 'Yes' && ro({ 'data-readonly': 'false' }) === 'No' && ro({ 'data-read-only': 'false' }) !== 'Yes', `${ro({})} ${ro({ 'data-read-only': 'false' })}`);
-    const inside = (...c) => flagsInside({ tagName: 'DIV' }, c, ['required', 'readonly']).join();
+    const el = inputOf, inside = (...c) => flagsInside({ tagName: 'DIV' }, c, ['required', 'readonly']).join();
     ok('…a picker\'s readonly text box is not read-only, and a hidden input beside a required one is passed over', inside(el({ readonly: '', role: 'combobox' })) === '' && inside(el({ readonly: '', 'aria-haspopup': 'dialog' })) === '' && inside(el({ readonly: '' })) === 'readonly' && inside(el({}, 'hidden'), el({ required: '' })) === 'required', inside(el({}, 'hidden'), el({ required: '' })));
     // (WAI-ARIA 1.2, aria-haspopup: "false", the default, and an empty value are no popup; report d1e14a60)
     { const pops = ['false', '', 'true', 'menu', 'listbox', 'tree', 'grid', 'dialog'].map((v) => inside(el({ readonly: '', 'aria-haspopup': v })) || '-').join(); ok('…while one stating aria-haspopup false or empty opens nothing: it is read-only', pops === 'readonly,readonly,-,-,-,-,-,-', pops); } }
