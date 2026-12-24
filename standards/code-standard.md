@@ -1,6 +1,6 @@
 # Code standard — front-end defaults for any project that ships HTML, CSS and JavaScript
 
-**Version 1.48.0** — history in [`changelog/code-standard.md`](changelog/code-standard.md).
+**Version 1.48.1** — history in [`changelog/code-standard.md`](changelog/code-standard.md).
 
 **Scope.** How the code of a site or app is structured: markup, styles, the scripts that enhance them, and how a design-system component is implemented. Project-agnostic by construction: it requires no framework, no CMS and no file layout. Its Web components and React sections hold only for a project that uses them. It governs no directory of this repo; like `figma-standard.md` it holds cross-project defaults that a project applies.
 
@@ -227,7 +227,7 @@ For components written in React. Rules 43 and 47 own the client boundary, 38 the
 
     *Evidence:* one project's dark mode had white inputs with white text and 2:1 links on `#121212` — every token was right and every native control was wrong. **Mechanical** (the declaration is greppable; the contrast is measurable). *Checked:* `tools/css-lint/check.mjs` "gate('native controls follow the theme', 16", over every sheet as written, the generated tokens included.
 
-17. **`hidden` must beat the stylesheet.** Any element that a script hides with the `hidden` attribute and that the stylesheet also gives a `display` value carries a `[hidden] { display: none }` rule in the same scope (or a layered global one).
+17. **`hidden` must beat the stylesheet.** Any element that a script hides with the `hidden` attribute and that the stylesheet also gives a `display` value carries a `[hidden] { display: none }` rule in the same scope, or a global one, that the cascade takes over that `display`: a global rule in a reset layer loses to the component's own unless it is `!important`.
 
     *Why:* author CSS overrides the attribute's user-agent `display: none`, so a `display: flex` box with `hidden` set is visible and `hidden === true` at the same time.
 

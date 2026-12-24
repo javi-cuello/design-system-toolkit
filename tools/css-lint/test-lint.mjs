@@ -71,17 +71,44 @@ ok('what the design binds is read off the specs: a binding names its family',
   JSON.stringify(Object.fromEntries(Object.entries(L.boundFamilies([{ variants: [{ bindings: { pad: ['Spacing/16', 'Spacing/8'], radius: 'Corner radius/full' }, children: [{ bindings: { w: 'Viewport/Phone/width' } }] }] }])).map(([k, v]) => [k, [...v]])))
   === JSON.stringify({ pad: ['--spacing-'], radius: ['--corner-radius-'], w: ['--viewport-'] }));
 
+{
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'css-lint-hidden-'));
+  fs.writeFileSync(path.join(repo, 'a.tsx'), '<p className="ds-z" hidden>x</p>\n');
+  fs.writeFileSync(path.join(repo, 'styles.config.json'), JSON.stringify({ styles: { compiled: 'a.css', markup: ['.'], naming: BEM } }));
+  const said = (css) => { fs.writeFileSync(path.join(repo, 'a.css'), css); return spawnSync(process.execPath, [fileURLToPath(new URL('./check.mjs', import.meta.url)), '--config', path.join(repo, 'styles.config.json')], { encoding: 'utf8' }).stdout.split('\n').find((l) => l.includes('hidden beats the sheet')) || ''; };
+  const RESET = '@layer reset { [hidden] { display: none } }', PART = '@layer components { .ds-z { display: grid } }', lost = said(`${RESET} ${PART}`), held = said(`${PART} ${RESET}`);
+  fs.rmSync(repo, { recursive: true, force: true });
+  ok('code-standard rule 17: the check fails an element whose display is in a layer after the global [hidden] rule', /^RED/.test(lost) && /^ok/.test(held));
+}
 ok('code-standard rule 17: an element a script hides, by class or as a custom element, needs [hidden] to beat its display',
   JSON.stringify(L.hiddenByScript('<div className="ds-x__step" hidden={n !== 1}>\n<input type="hidden" name="a" />\n<p className={`ds-z ${more}`} hidden>', BEM)) === '["ds-x__step","ds-z"]'
-  && JSON.stringify(L.unhidden(['ds-x__step', 'ds-z'], L.parse('@layer a { .ds-x__step { display: flex } .ds-x__step[hidden] { display: none } .ds-z { display: grid } }').rules)) === '["ds-z"]'
-  && L.unhidden(['ds-z'], L.parse('@layer base { [hidden] { display: none } }').rules).length === 0
+  && JSON.stringify(L.unhidden(['ds-x__step', 'ds-z'], [L.parse('@layer a { .ds-x__step { display: flex } .ds-x__step[hidden] { display: none } .ds-z { display: grid } }')])) === '["ds-z"]'
+  && L.unhidden(['ds-z'], [L.parse('@layer base { [hidden] { display: none } }')]).length === 0
   && JSON.stringify(L.hiddenByScript('<ds-error-message hidden>\n<ds-tag>', EL)) === '["ds-error-message"]'
-  && L.unhidden(['ds-error-message'], L.parse('@layer c{ds-error-message[hidden]{display:none}}').rules).length === 0);
+  && L.unhidden(['ds-error-message'], [L.parse('@layer c{ds-error-message[hidden]{display:none}}')]).length === 0);
 
 ok('code-standard rule 17: a line where a script sets `hidden` is read, never one that reads it; only a global rule answers for it',
   JSON.stringify(L.scriptHides("note.hidden = false;\nif (a.hidden === b) {}\nel.toggleAttribute('hidden', x)\nel.setAttribute(\"hidden\", '')\nel.removeAttribute('hidden')")) === '[1,3,4]'
-  && L.hiddenGlobally(L.parse('@layer b{[hidden]{display:none !important}}').rules)
-  && !L.hiddenGlobally(L.parse('.ds-x[hidden]{display:none}').rules));
+  && L.hiddenGlobally([L.parse('@layer b{[hidden]{display:none !important}}')])
+  && !L.hiddenGlobally([L.parse('.ds-x[hidden]{display:none}')]));
+{
+  const past = (...css) => L.unhidden(['ds-z'], css.map((c) => L.parse(c))).length === 1, Z = '.ds-z { display: grid }', H = '[hidden] { display: none }', SURE = '[hidden] { display: none !important }';
+  ok('code-standard rule 17: a global [hidden] rule in a layer before the one that gives a display is named; in a later one it is not',
+    past(`@layer reset { ${H} } @layer components { ${Z} }`) && past(`@layer components, reset; @layer components { ${H} } @layer reset { ${Z} }`)
+    && !past(`@layer components, reset; @layer reset { ${H} } @layer components { ${Z} }`) && !past(`@layer reset { ${SURE} } @layer components { ${Z} }`));
+  ok('code-standard rule 17: importance turns the layers round, and an unlayered display beats a layered hide',
+    past(`@layer a { .ds-z { display: grid !important } } @layer b { ${SURE} }`) && !past(`@layer a { ${SURE} } .ds-z { display: grid !important }`) && past(`@layer a { ${H} } ${Z}`));
+  ok('code-standard rule 17: in one layer the heavier selector wins, then the last one',
+    past(`${H} ${Z}`) && !past(`${Z} ${H}`) && past(`.a .ds-z { display: flex } ${H}`) && !past(`.ds-z[hidden] { display: none } ${Z}`));
+  ok('code-standard rule 17: a sublayer comes before its own layer, and a hide only a condition holds is none',
+    past(`@layer a { ${Z} @layer b { ${H} } }`) && !past(`@layer a { ${H} @layer b { ${Z} } }`) && past(`${Z} @media print { ${H} }`));
+  ok('code-standard rule 17: a display on a part, a pseudo-element or the element while shown is not the hidden element\'s',
+    !past(`${H} .ds-z .b { display: flex } .ds-z::before { display: block } .ds-z:not([hidden]) { display: flex } .ds-z-more { display: flex }`));
+  ok('code-standard rule 17: over several files a layer order one of them states is read, and the files\' own order proves nothing',
+    !past('@layer components, late;', `@layer late { ${H} }`, `@layer components { ${Z} }`) && past(`@layer late { ${H} }`, `@layer components { ${Z} }`) && past(Z, H));
+  ok('code-standard rule 17: a script\'s hide is named where a display beats the global rule, never where its own [hidden] answers',
+    JSON.stringify(L.pastGlobal([L.parse(`@layer a { ${H} } @layer b { ${Z} .ds-y { display: flex } .ds-y[hidden] { display: none } }`)])) === '[".ds-z"]' && L.pastGlobal([L.parse(`@layer a { ${SURE} } @layer b { ${Z} }`)]).length === 0);
+}
 ok('code-standard rule 18: every spelling of an empty aria-label is named',
   JSON.stringify(L.emptyLabels('aria-label=""\naria-label={\'\'}\n{ ariaLabel = "" }\n"aria-label": \'\'\naria-label="Close"\naria-label={label}')) === '[1,2,3,4]');
 
@@ -162,7 +189,7 @@ ok('code-standard rule 5 (parts as attributes): placing a nested component by it
 ok('review, 2026-10-03: a literal beside a var() is read; an !important deep in a reduced-motion block is not named and one after it is; display none !important hides',
   JSON.stringify(L.unexplained('@layer c {\n  .a {\n    margin: 13px var(--s);\n    padding: var(--p, 4px);\n  }\n}')) === JSON.stringify(['3  margin: 13px var(--s);'])
   && JSON.stringify(L.important('@media (prefers-reduced-motion: reduce) {\n' + '  .a { b: c }\n'.repeat(10) + '  * { d: e !important }\n}\n.x { color: red !important }')) === '[14]'
-  && L.unhidden(['ds-z'], L.parse('@layer b{[hidden]{display:none !important}}').rules).length === 0);
+  && L.unhidden(['ds-z'], [L.parse('@layer b{[hidden]{display:none !important}}')]).length === 0);
 
 ok('review, 2026-10-03: code-standard rule 10 reads h1 and a continuation line; code-standard rule 17 reads a PHP snippet given hidden; code-standard rule 21 follows a named handler; code-standard rule 47 keeps a context or a ref callback on the client',
   JSON.stringify(L.presentationalAttrs('<h1 align="center">\n<div\n  bgcolor="red">')) === JSON.stringify(['1  <h1 align=…>', '3  <div bgcolor=…>'])

@@ -4,7 +4,8 @@ import { kebab, setValue, isProp, figmaNames } from './layers.mjs';
 import { EMPTY_ONLY, isDrawing } from './to-code.mjs';
 import { topWords, centredInset, centredShift } from './rules.mjs';
 import { atProps } from './from-code-boxes.mjs';
-import { selectorsOf, sheetOff } from './from-code-type.mjs';
+import { sheetOff } from './from-code-type.mjs';
+import { selectorsOf } from '../shared/selectors.mjs';
 import { CSS_WIDE, cssWide } from '../shared/web-names.mjs';
 
 // (a function the page runs by its source carries the words in it: emptyRuleSource)

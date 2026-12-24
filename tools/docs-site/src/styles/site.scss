@@ -1536,9 +1536,9 @@ $xxl: 90rem;
   // and switching never moves the page below (design-standard rule 2).
   // visibility: hidden also takes a hidden view out of the tab order and the
   // accessibility tree, as display: none did.
-  [data-views][data-views-stack] { display: grid; }
+  [data-views][data-views-stack]:not([hidden]) { display: grid; }
   [data-views][data-views-stack] > [data-view] { grid-area: 1 / 1; align-self: start; align-content: start; }
-  [data-views][data-views-stack][data-view-shown] > [data-view] { display: grid; }
+  [data-views][data-views-stack][data-view-shown] > [data-view]:not([hidden]) { display: grid; }
   [data-views][data-views-stack][data-view-shown="activity"] > [data-view]:not([data-view="activity"]),
   [data-views][data-views-stack][data-view-shown="changes"] > [data-view]:not([data-view="changes"]),
   [data-views][data-views-stack][data-view-shown="findings"] > [data-view]:not([data-view="findings"]) { visibility: hidden; }

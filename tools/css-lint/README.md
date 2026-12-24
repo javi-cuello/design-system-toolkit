@@ -21,7 +21,7 @@ A codebase with no snapshot names its sheets in a file holding only `styles`, re
 | anchor reset | 48 | no component sheet un-underlines its links; the base layer does, once |
 | literal reason | 22 | a literal carries its reason beside it (brace and indented Sass) |
 | literal is a token | 22, 46 | a length equal to a token of the family the design binds there, by the stored specs |
-| hidden beats the sheet | 17 | an element a script hides has `[hidden] { display: none }` |
+| hidden beats the sheet | 17 | an element a script hides has a `[hidden] { display: none }` the cascade takes over its `display` |
 | icon controls are named | 18 | no empty `aria-label` |
 | no presentational attribute as a variant | 10 | no `align`, `bgcolor`, `border` and kin on any element, no `width` or `height` on a custom one |
 | modified clicks go to the browser | 21 | a click handler that cancels navigation and navigates itself reads the modifier keys |
@@ -55,4 +55,4 @@ A gate whose inputs a project does not name prints *not run*, never *ok*. It exi
 
 It feeds each gate a violation and the shape it must allow; `bin/check` runs it by discovery.
 
-A script's hide (code-standard rule 17) passes under one global `[hidden]` rule. Without it, its lines are listed as not run: the source does not say which element they hide. A control with no name at all is found on the rendered page, by [axe](../ui-check/README.md).
+A script's hide (code-standard rule 17) passes under one global `[hidden]` rule that beats every `display` in the sheet. Without one, its lines are listed as not run: the source does not say which element they hide. A control with no name at all is found on the rendered page, by [axe](../ui-check/README.md).

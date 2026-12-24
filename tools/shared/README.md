@@ -89,6 +89,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `stale-self.mjs` | restarts a service once its files change |
 | `dialect.cjs` | which English spelling a project uses |
 | `names.js` | how a component's Figma name is shown |
+| `selectors.mjs` | selector specificity |
 | `slug.mjs` | a name as one kebab-case slug, in any script |
 | `overrides.mjs` | what a screen may set inside a placed component; the screens skills' shared classes, reset, plan and counts |
 | `screens-walk.js` | a product file's screens as the screens audit and repair read them: pages, the walk, placed instances, and the judge (Figma's reset on a clone) |

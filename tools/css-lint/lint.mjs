@@ -15,6 +15,7 @@
 import { cssFamily } from '../tokens/names.mjs';
 import { slug } from '../shared/slug.mjs';
 import { applies } from './media.mjs';
+import { selectorsOf } from '../shared/selectors.mjs';
 import SETTINGS from '../../standards/audit-settings.json' with { type: 'json' };
 
 /* Comments blanked, newlines kept, so a reported line still points right.
@@ -41,10 +42,14 @@ export const blankComments = (text, { line = true } = {}) => {
 };
 
 /* A compiled sheet as style rules and its top-level statements. Small on
-   purpose: sass output is regular; a rule under @keyframes is not a style rule. */
+   purpose: sass output is regular; a rule under @keyframes is not a style rule. A rule's `path` is its layers from the
+   outermost, `conditional` whether an @media or the like holds it; `layers` the sheet's layer paths in their order. */
 export function parse(css) {
   const text = blankComments(css, { line: false });
-  const rules = [], top = [], stack = [];
+  const rules = [], top = [], stack = [], layers = [];
+  const within = () => stack.flatMap((s) => (s.at === '@layer' ? s.names : []));
+  // a layer's place is where it is first named, and naming `a.b` names `a` too
+  const place = (names) => { const path = [...within(), ...names]; path.forEach((_, k) => { const p = path.slice(0, k + 1).join('.'); if (!layers.includes(p)) layers.push(p); }); };
   let start = 0;
   const decl = (rule, s) => { const j = s.indexOf(':'); if (j > 0) rule.decls.push({ prop: s.slice(0, j).trim(), value: s.slice(j + 1).trim() }); };
   for (let i = 0; i < text.length; i++) {
@@ -57,13 +62,17 @@ export function parse(css) {
       if (stack.length === 0) top.push(at || prelude);
       const inKeyframes = stack.some((s) => s.at === '@keyframes');
       const layer = [...stack].reverse().find((s) => s.at === '@layer');
-      const rule = at || inKeyframes ? null : { selector: prelude, decls: [], layer: layer ? layer.name : null };
+      const rule = at || inKeyframes ? null : { selector: prelude, decls: [], layer: layer ? layer.name : null, path: within(), conditional: stack.some((s) => s.at && s.at !== '@layer') };
       if (rule) rules.push(rule);
-      stack.push({ at, rule, name: at === '@layer' ? prelude.replace(/^@layer\s*/, '').trim() : null });
+      const name = at === '@layer' ? prelude.replace(/^@layer\s*/, '').trim() : null;
+      const names = name === null ? [] : name ? name.split('.') : [`(unnamed at ${i})`];
+      if (names.length) place(names);
+      stack.push({ at, rule, name, names });
       continue;
     }
     if (ch === ';') {
       const here = stack[stack.length - 1];
+      if (prelude.startsWith('@layer')) for (const n of prelude.slice('@layer'.length).split(',')) place(n.trim().split('.'));
       if (here && here.rule && prelude) decl(here.rule, prelude);
       else if (stack.length === 0 && prelude.startsWith('@')) top.push(prelude.match(/^@[\w-]+/)[0]);
       continue;
@@ -71,7 +80,7 @@ export function parse(css) {
     const here = stack.pop();
     if (here && here.rule && prelude) decl(here.rule, prelude);
   }
-  return { rules, top };
+  return { rules, top, layers };
 }
 
 /* Code-standard rule 4: every top-level statement is a layer, a keyframe set or a face. An
@@ -325,7 +334,9 @@ export const literalTokens = (source, byValue, families) => {
 
 /* Code-standard rule 17: `hidden` must beat the stylesheet. An element a script hides by
    the attribute, carrying a component class, needs `[hidden] { display: none }`
-   on that class, or once globally. Read off JSX-shaped markup. */
+   on that class, or once globally, that the cascade takes over every display the
+   element is given: a reset in an early layer loses to the component's own
+   (the review of 2026-12-24). Read off JSX-shaped markup. */
 /* A template's PHP blocks masked, newlines kept: `<x id="<?= $id ?>" hidden>`
    ended at the `?>` inside the id, and the attribute after it went unread. */
 const phpless = (s) => s.replace(/<\?(=|php)[\s\S]*?\?>/g, (m) => m.replace(/[^\n]/g, 'x'));
@@ -355,13 +366,52 @@ export const hiddenByScript = (markup, naming) => {
   }
   return [...new Set(out)];
 };
-const hides = (r) => r.decls.some((d) => d.prop === 'display' && d.value.replace(/\s*!important$/, '') === 'none');
-export const hiddenGlobally = (rules) => rules.some((r) => /^\[hidden\]$/.test(r.selector.trim()) && hides(r));
+/* Every `display` the sheets (parse's) give, with what the cascade weighs: importance, layer, specificity, place. */
+const { split, heavier, weightOf } = selectorsOf();
+const displays = (sheets) => sheets.flatMap((sheet) => sheet.rules.flatMap((r) => r.decls.filter((d) => d.prop === 'display').flatMap((d) => split(r.selector).map((s) => s.trim()).map((selector) => ({
+  sheet, selector, at: r.decls.indexOf(d), rule: sheet.rules.indexOf(r), path: r.path, conditional: r.conditional, none: /^none\b/.test(d.value), important: /!\s*important$/.test(d.value) })))));
+/* Whether `a`'s layer comes after `b`'s, where every sheet naming both says so; null where none does or two differ. A
+   layer's own rules come after its sublayers', and unlayered ones after every layer (css-cascade-5 §6.4). */
+const later = (a, b, sheets) => {
+  const k = a.findIndex((n, i) => n !== b[i]);
+  if (k < 0 || k >= b.length) return k < 0;
+  const [x, y] = [a, b].map((p) => p.slice(0, k + 1).join('.'));
+  const said = new Set(sheets.filter((s) => s.layers.includes(x) && s.layers.includes(y)).map((s) => s.layers.indexOf(x) > s.layers.indexOf(y)));
+  return said.size === 1 ? [...said][0] : null;
+};
+/* Whether the cascade surely takes `a` over `b`: two files' order is no proof, since a page may load them either way. */
+const beats = (a, b, sheets) => {
+  if (a.important !== b.important) return a.important;
+  if (a.path.join('.') !== b.path.join('.')) return later(a.path, b.path, sheets) === !a.important;
+  const weight = heavier(weightOf(a.selector), weightOf(b.selector));
+  return weight ? weight > 0 : a.sheet === b.sheet && (a.rule - b.rule || a.at - b.at) > 0;
+};
+/* The compound a selector ends in, which is the element it styles; null for a pseudo-element or one never hidden. */
+const subjectOf = (selector) => {
+  let depth = 0, at = 0;
+  for (let i = 0; i < selector.length; i++) { const ch = selector[i]; if (ch === '(' || ch === '[') depth++; else if (ch === ')' || ch === ']') depth--; else if (!depth && /[\s>+~]/.test(ch)) at = i + 1; }
+  const subject = selector.slice(at);
+  return /::|:(?:before|after)\b|:not\(\s*\[hidden\]\s*\)/.test(subject) ? null : subject.replace(/:(?:not|has)\((?:[^()]|\([^()]*\))*\)/g, '');
+};
+const GLOBAL = '[hidden]';
+const hidesOf = (all) => all.filter((d) => d.none && !d.conditional);
+export const hiddenGlobally = (sheets) => hidesOf(displays(sheets)).some((d) => d.selector === GLOBAL);
+/* The selectors whose display no global rule beats, nor one of their own with [hidden] added. */
+export const pastGlobal = (sheets) => {
+  const all = displays(sheets), hides = hidesOf(all);
+  return [...new Set(all.filter((d) => !d.none && subjectOf(d.selector) !== null
+    && !hides.some((h) => (h.selector === GLOBAL || h.selector === d.selector + GLOBAL) && beats(h, d, sheets))).map((d) => d.selector))];
+};
 /* The lines where a script sets the attribute. Which element it hides is not in the source, so only a global rule answers for it. */
 export const scriptHides = (source) => source.split('\n').flatMap((line, i) => (/\.hidden\s*=(?!=)|\b(set|toggle)Attribute\(\s*['"`]hidden['"`]/.test(line) ? [i + 1] : []));
-export const unhidden = (classes, rules) => {
-  if (hiddenGlobally(rules)) return [];
-  return classes.filter((cls) => !rules.some((r) => (r.selector.includes(`.${cls}[hidden]`) || new RegExp(`(^|[\\s,>])${cls}\\[hidden\\]`).test(r.selector)) && hides(r)));
+export const unhidden = (classes, sheets) => {
+  const all = displays(sheets), hides = hidesOf(all);
+  return classes.filter((cls) => {
+    const named = new RegExp(`(^|[^\\w-])${cls}(?![\\w-])`), own = new RegExp(`(^|[\\s,>.])${cls}\\[hidden\\]`);
+    const its = hides.filter((h) => h.selector === GLOBAL || own.test(h.selector));
+    const shown = all.filter((d) => { const s = d.none ? null : subjectOf(d.selector); return s !== null && (s === '*' || s === GLOBAL || named.test(s)); });
+    return !its.length || shown.some((d) => !its.some((h) => beats(h, d, sheets)));
+  });
 };
 
 /* Code-standard rule 18: an icon-only control has a name; an `aria-label` defaulted to empty is a silent omission. */

@@ -1,5 +1,6 @@
 # History — code-standard
 
+- 1.48.1 (2026-12-24): rule 17: a global `[hidden]` rule counts only where the cascade takes it over the `display` it answers; one in an earlier layer passed the gate and lost on the page.
 - 1.48.0 (2026-12-24): rules 71 to 81: Web components, React, reduced motion, axe and raw HTML, each with a gate; `code-coverage.json` gives every knowledge section a rule or a reason, one by one where a page has required items. Maintainer-decreed.
 - 1.47.0 (2026-12-22): rule 9: a prop keeps the source's name, whichever that is (it said Figma's): the contract's, Figma's, or code's own, which a collision never renames. Maintainer-decreed.
 - 1.46.0 (2026-12-22): rule 9: a prop keeps Figma's name; one that collides with a native name of its element is `<name>Option`, for every name alike (`Role` was `appearance`); a word only the language reserves is kept. Maintainer-decreed.
