@@ -137,8 +137,8 @@ tool("validate", {
   inputSchema: { code: z.string().describe("The markup, styles or component code to check"), component: z.string().optional().describe("The component the code renders, to hold its props to its contract: slug, title or set name, or a set's `folder:<name>`"), from: z.array(z.string()).optional().describe("Where the system's components are imported from, as prefixes, e.g. ['@/design-system/']") },
 }, async ({ code, component, from }) => {
   const { validate, contractFor } = await import("./validate.mjs");
-  const { page, why } = component ? await findPage(component) : { why: "no component named" };
-  const held = page ? contractFor(await get("components/" + page.slug + ".json"), component) : { contract: null, why };
+  const named = component ? await findPage(component) : { why: "no component named" };
+  const held = named.page ? contractFor(await get("components/" + named.page.slug + ".json"), named) : { contract: null, why: named.why };
   const found = validate(code, await get("tokens.json"), held.contract, ((await get("index.json")).components || []).map((p) => p.title), { from: from || [] });
   return reply({ clean: !found.length, findings: found, props: held.contract ? `held to ${held.key}'s contract` : `not checked: ${held.why}` });
 });

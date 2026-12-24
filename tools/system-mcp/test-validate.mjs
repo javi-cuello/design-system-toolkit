@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 // tools/system-mcp/validate.mjs: generated code held to the tokens and a contract.
 import assert from 'node:assert/strict';
-import { validate, unwaived } from './validate.mjs';
+import { validate, unwaived, pageNamed, contractFor } from './validate.mjs';
 
 let n = 0;
 const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
+// (a name's contract as both callers take it: the page is found first, and its answer says which set)
+const heldBy = (data, name) => { const components = data.components.map((c) => ({ ...c, path: c.folder })); return contractFor({ ...data, components }, pageNamed([{ ...data, sets: components }], name)); };
 const tokens = { collections: { Semantic: { modes: ['Light'], values: { Light: { 'Color/Text/Feedback/Danger/primary': '#5e0007', 'Color/Background/Neutral/secondary': '#eeeeee' } } } } };
 const chip = { props: { feedback: { type: 'enum', values: ['neutral', 'danger'] } } };
 const code = `<Chip feedback="success" />
@@ -70,15 +72,18 @@ ok('a hidden input is no field: it is not a raw element', !validate('<input type
 }
 {
   const sets = (folders) => Object.entries(folders).map(([name, folder]) => ({ name, folder })), page = { title: 'Dialog', components: sets({ 'Dialog': 'dialog', '_Dialog - Item': 'dialog-item', 'Dialog foot': 'dialog-foot' }), contracts: { 'dialog-item': { a: 1 }, dialog: { b: 1 } } };
-  const { contractFor } = await import('./validate.mjs'), of = (name) => contractFor(page, name);
+  const of = (name) => heldBy(page, name);
   ok('a set is held to its own contract, its page\'s name to the page\'s, and one without says so', of('_dialog - item').key === 'dialog-item' && of('Dialog').key === 'dialog' && of('dial').key === 'dialog'
-    && of('Dialog foot').contract === null && /Dialog foot has no contract of its own; its page has dialog-item, dialog/.test(of('Dialog foot').why) && /Dialog has no contract/.test(contractFor({ ...page, contracts: undefined }, 'Dialog').why));
+    && of('Dialog foot').contract === null && /Dialog foot has no contract of its own; its page has dialog-item, dialog/.test(of('Dialog foot').why) && /Dialog has no contract/.test(heldBy({ ...page, contracts: undefined }, 'Dialog').why));
   // (a folder is not its set's name: a second set of the same words gets one of its own, a phone's carries its platform)
   const twins = { title: 'Button', components: sets({ '.Button': 'button', 'Button': 'button-ff00aa' }), contracts: { button: {}, 'button-ff00aa': {} } };
   const phone = { title: 'Button', components: sets({ 'Button': 'ios-button', 'Button group': 'ios-button-group' }), contracts: { 'ios-button': {}, 'ios-button-group': {} } };
-  const held = [[twins, 'Button'], [twins, 'button'], [twins, '.Button'], [phone, 'Button'], [phone, 'button-group']].map(([p, name]) => contractFor(p, name).key);
+  const held = [[twins, 'Button'], [twins, 'button'], [twins, '.Button'], [phone, 'Button'], [phone, 'button group']].map(([p, name]) => heldBy(p, name).key);
   ok('a set is found by its folder, its exact name first', held.join() === 'button-ff00aa,button-ff00aa,button,ios-button,ios-button-group', held.join());
-  const unsure = contractFor({ ...twins, components: sets({ '.Button': 'button', '_Button': 'button-ff00aa' }) }, 'button');
+  // (two sets of a page can share a path, named apart by the groups before it)
+  const bars = [['Flat/Search bar', 'search-bar'], ['On-scroll/Search bar', 'search-bar-ff']].map(([name, folder]) => ({ name, folder, path: 'bars/search-bar' }));
+  ok('two sets of one path are told apart by their names', contractFor({ title: 'Bars', components: bars, contracts: { 'search-bar': {}, 'search-bar-ff': {} } }, pageNamed([{ slug: 'bars', title: 'Bars', sets: bars }], 'on-scroll/search bar')).key === 'search-bar-ff');
+  const unsure = heldBy({ ...twins, components: sets({ '.Button': 'button', '_Button': 'button-ff00aa' }) }, 'button');
   ok('a name two sets share is said, never the first of them', !unsure.contract && /names \.Button \(folder:button\) and _Button \(folder:button-ff00aa\)/.test(unsure.why), JSON.stringify(unsure));
 }
 {
@@ -91,17 +96,20 @@ ok('a hidden input is no field: it is not a raw element', !validate('<input type
     said('a{b:rgb(77% 5% 13%);c:hsl(none 0% 50%);d:RGB(196 5 13);e:hsl(0, 0%, 0%);f:hsla(0, 0%, 0%, 0%)}') === 'rgb(77% 5% 13%)|hsl(none 0% 50%)|RGB(196 5 13)=Color/red|hsl(0, 0%, 0%)'
     && said('hsl(210, 0.5, 0.5); rgb(from red r g b); rgba($brand, .5); rgb(${r}, 1, 2); hsl(0 0% 0% / none)') === '' && said('rgba(#c4050d, .5)') === '#c4050d=Color/red', said('hsl(210, 0.5, 0.5); rgb(from red r g b); rgba(#c4050d, .5)'));
   ok('a link to an id of five or seven hex letters is no colour', said('<a href="#added">#12345</a> #abcdef0') === '');
-  { const { contractFor } = await import('./validate.mjs'), p = { slug: 'dialog', title: 'Dialog', components: [{ name: 'Dialog', folder: 'dialog' }, { name: 'Dialog foot', folder: 'dialog-foot' }], contracts: { dialog: {}, 'dialog-foot': {} } };
-    ok('part of a set name finds that set, never its page main one', ['foot', 'dial', 'dialog'].map((n) => contractFor(p, n).key).join() === 'dialog-foot,dialog,dialog');
-    ok('a page asked for by its slug in any case gives its main set, never one holding the word', contractFor({ slug: 'modal', title: 'Overlay', components: [{ name: 'Overlay', folder: 'overlay' }, { name: 'Modal foot', folder: 'modal-foot' }], contracts: { overlay: {}, 'modal-foot': {} } }, ' Modal').key === 'overlay'); }
+  { const p = { slug: 'dialog', title: 'Dialog', components: [{ name: 'Dialog', folder: 'dialog' }, { name: 'Dialog foot', folder: 'dialog-foot' }], contracts: { dialog: {}, 'dialog-foot': {} } };
+    ok('part of a set name finds that set, never its page main one', ['foot', 'dial', 'dialog'].map((n) => heldBy(p, n).key).join() === 'dialog-foot,dialog,dialog');
+    ok('a page asked for by its slug in any case gives its main set, never one holding the word', heldBy({ slug: 'modal', title: 'Overlay', components: [{ name: 'Overlay', folder: 'overlay' }, { name: 'Modal foot', folder: 'modal-foot' }], contracts: { overlay: {}, 'modal-foot': {} } }, ' Modal').key === 'overlay');
+    // (one comparison of a name, pageNamed's: a second one found another set by the words the name shares with it)
+    const held = (title, sets, name) => heldBy({ slug: title.toLowerCase(), title, components: sets.map(([n, folder]) => ({ name: n, folder })), contracts: Object.fromEntries(sets.map(([, folder]) => [folder, {}])) }, name).key;
+    ok('a set is the one its page was found by: its marks count, and a page named gives its main set', [held('List', [['Item', 'item'], ['_Dialog - Item', 'dialog-item']], '- Item'), heldBy({ slug: 'modal', title: 'Overlay', components: [{ name: 'Overlay', folder: 'overlay' }, { name: '.Modal', folder: 'modal' }], contracts: { overlay: {}, modal: {} } }, 'modal').key,
+      held('Actions', [['Button', 'button'], ['.Button', 'button-ff']], ' Button')].join() === 'dialog-item,overlay,button'); }
   { const at = Date.now(); validate(`export default /*${'x'.repeat(4000)}*/ Foo`, { collections: {} }, null, ['Button'], { from: ['@/ds/'] });
     ok('a long comment inside an export is read in step with its length', Date.now() - at < 1000, `${Date.now() - at} ms`); }
-  const { pageNamed, contractFor } = await import('./validate.mjs');
   const pages = [['menu', 'Menu', 'Item', 'menu-item'], ['list', 'List', 'Item', 'list-item'], ['toast', 'Toast', 'item', 'toast-item']].map(([slug, title, name, folder]) => ({ slug, title, sets: [{ name: title, folder: slug }, { name, folder }] }));
   const at = (name) => pageNamed(pages, name).page?.slug, why = (name) => pageNamed(pages, name).why || '';
   ok('a set name two pages hold is said with the folders that tell them apart, never the first page', !at('Item') && /2 pages: Menu \(folder:menu-item\), List \(folder:list-item\)/.test(why('Item')) && /3 pages/.test(why('ITEM')) && /on 3 pages/.test(why('t')), why('Item') + why('ITEM') + why('t'));
   ok('a folder, an exact spelling, a title and a lone part of a name each find their page', at('folder:list-item') === 'list' && at('item') === 'toast' && at('Menu') === 'menu' && at('oas') === 'toast' && /No component matches "nope"/.test(why('nope')));
-  ok('a folder finds its own contract on the page', contractFor({ title: 'List', components: [{ name: 'Item', folder: 'list-item' }, { name: 'Item', folder: 'list-item-ff' }], contracts: { 'list-item': {}, 'list-item-ff': {} } }, 'folder:list-item-ff').key === 'list-item-ff');
+  ok('a folder finds its own contract on the page', heldBy({ title: 'List', components: [{ name: 'Item', folder: 'list-item' }, { name: 'Item', folder: 'list-item-ff' }], contracts: { 'list-item': {}, 'list-item-ff': {} } }, 'folder:list-item-ff').key === 'list-item-ff');
 }
 ok('a commented-out import is not read; a live one after a block comment keeps its line',
   validate("// import { Button } from './old-button';\n/*\nimport { Button } from './old';\n*/\nimport { Button } from '@/design-system/button';", { collections: {} }, null, ['Button'], { from: ['@/design-system/'] }).length === 0

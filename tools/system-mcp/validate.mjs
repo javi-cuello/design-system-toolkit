@@ -73,34 +73,33 @@ const pascal = (t) => String(t).split(/[^A-Za-z0-9]+/).filter(Boolean).map((w) =
 const folderIn = (name) => (/^folder:(.+)$/.exec(String(name).trim()) || [])[1];
 
 /**
- * The page a name asks for, of api/index.json's: by its slug or title, a set's name (its exact spelling first), else words
- * inside either; or by a set's `folder:`. Several at the first of these that answers: null, and `why` names them; `none` where nothing holds the name.
+ * What a name asks for, of api/index.json's pages: a page by its slug or title, a set by its name (its exact spelling
+ * first), else words inside either; or a set by its `folder:`. `page`, and `sets` where sets of it were named, not the page:
+ * the one place a name is compared. Several pages at the first of these that answers: `page` null, and `why` names them; `none` where nothing holds the name.
  */
 export function pageNamed(pages, name) {
   const q = String(name).trim(), low = (x) => String(x || '').toLowerCase(), is = (x) => low(x) === low(q), has = (x) => low(x).includes(low(q));
   const set = (as) => (p) => p.sets.filter(as), folder = folderIn(q);
-  const tiers = folder ? [set((s) => s.folder === folder)] : [(p) => is(p.slug), (p) => is(p.title), set((s) => s.name === q), set((s) => is(s.name)), (p) => has(p.title) || p.sets.some((s) => has(s.name))];
+  const tiers = folder ? [set((s) => s.folder === folder)] : [(p) => is(p.slug), (p) => is(p.title), set((s) => s.name === q), set((s) => is(s.name)), (p) => has(p.title) || p.sets.filter((s) => has(s.name))];
   const hits = tiers.map((of) => pages.map((page) => ({ page, by: of(page) })).filter(({ by }) => (Array.isArray(by) ? by.length : by))).find((h) => h.length) || [];
-  if (hits.length === 1) return { page: hits[0].page };
+  if (hits.length === 1) return { page: hits[0].page, name: q, ...(Array.isArray(hits[0].by) && { sets: hits[0].by }) };
   const said = hits.map(({ page, by }) => `${page.title} (${Array.isArray(by) ? by.map((s) => (s.folder ? `folder:${s.folder}` : page.slug)).join(', ') : page.slug})`);
   return { page: null, why: hits.length ? `"${q}" is on ${hits.length} pages: ${said.join(', ')}. Ask for one by the name in brackets` : `No component matches "${q}"`, none: !hits.length };
 }
 
 /**
- * The contract a named component's props are held to, on its page's data (api/components/<slug>.json): the set of that
- * name or `folder:`, or the page's own when the page is what was named, by the folder its contract is stored under. Else null and `why`.
+ * The contract what was named is held to, on its page's data (api/components/<slug>.json): `named` is pageNamed's
+ * answer, so its set's, found by the name and path every build writes, or the page's main set's where the page was named. Else null and `why`.
  */
-export function contractFor(page, name) {
-  const words = (t) => (String(t).toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).join(' '), keys = Object.keys(page.contracts || {});
-  // (its exact name first: ".Button" and "Button" are two sets of the same words)
-  const named = (t) => [(x) => String(x), (x) => String(x).toLowerCase(), words].map((as) => page.components.filter((c) => as(c.name) === as(t))).find((hits) => hits.length) || [];
-  // (part of a set's name, as pageNamed takes it, where the page's own title does not hold it)
-  const low = (t) => String(t).trim().toLowerCase(), holds = (t) => low(t).includes(low(name)), part = holds(page.title) || low(page.slug) === low(name) ? [] : page.components.filter((c) => holds(c.name));
-  const folder = folderIn(name), hits = (folder ? [page.components.filter((c) => c.folder === folder)] : [named(name), part, named(page.title)]).find((h) => h.length) || page.components;
+export function contractFor(data, { name, sets }) {
+  const words = (t) => (String(t).toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).join(' '), keys = Object.keys(data.contracts || {});
+  // (a page's main set has its title: the exact one first, as ".Button" and "Button" are two sets of the same words)
+  const main = () => [(x) => String(x), (x) => String(x).toLowerCase(), words].map((as) => data.components.filter((c) => as(c.name) === as(data.title))).find((hits) => hits.length) || data.components;
+  const hits = sets ? data.components.filter((c) => sets.some((s) => s.name === c.name && s.path === c.path)) : main();
   if (hits.length > 1) return { contract: null, why: `"${name}" names ${hits.map((c) => `${c.name} (folder:${c.folder})`).join(' and ')}: ask for one by the name in brackets` };
   const [set] = hits;
-  if (set && keys.includes(set.folder)) return { contract: page.contracts[set.folder], key: set.folder };
-  return { contract: null, why: keys.length && set ? `${set.name} has no contract of its own; its page has ${keys.join(', ')}` : `${page.title} has no contract` };
+  if (set && keys.includes(set.folder)) return { contract: data.contracts[set.folder], key: set.folder };
+  return { contract: null, why: keys.length && set ? `${set.name} has no contract of its own; its page has ${keys.join(', ')}` : `${data.title} has no contract` };
 }
 
 // CSS's colour functions, every channel a number: one holding a variable, a calculation or another colour is not raw. The
@@ -211,9 +210,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const { components: pages } = await get('index.json');
   let contract = null;
   if (component) {
-    const { page, why } = pageNamed(pages, component);
-    if (!page) { console.error(why); process.exit(2); }
-    const held = contractFor(await get(`components/${page.slug}.json`), component);
+    const named = pageNamed(pages, component);
+    if (!named.page) { console.error(named.why); process.exit(2); }
+    const held = contractFor(await get(`components/${named.page.slug}.json`), named);
     contract = held.contract;
     if (!contract) console.error(`props not checked: ${held.why}`);
   }
