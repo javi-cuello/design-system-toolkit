@@ -355,7 +355,7 @@ const run = (args, { env, timeout }) => new Promise((done) => {
    not be read", store.cjs' "does not parse", none): too many files or processes open, no memory, room or time, an i/o
    fault, a file busy; a program it would not start ends on the code (spawn EAGAIN). A folder where a file should be, or
    one closed to its reader (EISDIR, EACCES, ELOOP), is the project's own. A Chrome that gave no version is the machine's. */
-export const unopened = (said) => /\b(EMFILE|ENFILE|EIO|EAGAIN|EBUSY|ENOMEM|ENOSPC|ETIMEDOUT)\b/.test(String(said || '')) || String(said || '').includes(CHROME_UNREAD);
+export const unopened = (said) => { const s = String(said || ''); return s.includes(CHROME_UNREAD) || /\b(EMFILE|ENFILE|EIO|EAGAIN|EBUSY|ENOMEM|ENOSPC|ETIMEDOUT)\b/.test(s); };
 export async function readSide(tools, root, label, components, { work, legs = LEGS, held = [], own = null, t0 = Date.now(), until = Infinity }) {
   // (`components`: one list for every leg, or { leg: [component] }, each leg read with its own; `own`: { leg: [component] },
   // a leg's accepted ones where it reads others too, runOf)
