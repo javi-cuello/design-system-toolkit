@@ -310,6 +310,7 @@
   "s_suite tools/project-check/test-pre-push.mjs": 17053,
   "s_suite tools/project-check/test-split-decisions.mjs": 1030,
   "s_suite tools/project-check/test-upgrade-notices.mjs": 75181,
+  "s_suite tools/project-check/test-validate.mjs": 600,
   "s_suite tools/service/test-supervisor.mjs": 11192,
   "s_suite tools/shared/test-busy.mjs": 4072,
   "s_suite tools/shared/test-cdp.mjs": 24479,

@@ -44,6 +44,10 @@ assert.equal(read({ [D]: REST(', { method: verb }') })[D], 1, '…and one whose 
 assert.equal(read({ [D]: REST('') })[D], undefined, 'one that only reads there is none');
 assert.equal(read({ [D]: REST(", { method: 'GET' }") })[D], undefined, '…nor one that says so');
 assert.equal(read({ [D]: "// https://api.figma.com/v1/\nawait fetch(own, { method: 'POST' });\n" })[D], undefined, 'a post elsewhere, the API named in a comment, is none');
+const LOCAL = "http.request({ host: '127.0.0.1', path: '/_restart', method: 'POST', headers: { Origin: `http://x.localhost:${P}` } });\n";
+assert.equal(read({ [D]: REST('') + LOCAL })[D], undefined, "a post to this machine's own service, beside a read of the API, is none");
+assert.equal(read({ [D]: LOCAL + REST(", { method: 'POST' }") })[D], 1, '…and a post to the API beside it is still a door');
+assert.equal(read({ [D]: REST('') + "http.request({ host: H, method: 'POST' });\n" })[D], 1, '…as is one whose host is worked out as it runs');
 assert.equal(read({ [D]: ASKS + REST(", { method: 'DELETE' }"), 'tools/x/test-draw.mjs': refuses('draw.mjs') })[D], 0, 'one that asks, its refusal tested, is shut');
 
 // one refusal where the code passes closes its callers, and no other door

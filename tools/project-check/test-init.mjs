@@ -1,17 +1,16 @@
 #!/usr/bin/env node
 // tools/project-check/init.mjs over a throwaway repo: --dry-run writes nothing,
 // the first run writes every file and setting, a second run keeps them all.
-import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { tally } from '../shared/tally.mjs';
 
 const INIT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'init.mjs');
-let n = 0;
-const ok = (name, cond, out = '') => { n++; assert.ok(cond, `${name}\n${out}`); console.log('ok', name); };
+const { ok, count } = tally();
 const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'init-')));
 const repo = path.join(root, 'demo');
 const doc = path.join(repo, 'figma-design-system/design-system-context.md');
@@ -84,4 +83,4 @@ ok('an archived project gets the gates and hooks, no token build and no code ste
   && !shelfConfig.paths.styles && !shelfConfig.after && !/style-dictionary|design-code-parity|paths\.styles/.test(r.stdout + r.stderr), r.stdout + r.stderr);
 
 fs.rmSync(root, { recursive: true, force: true });
-console.log(`${n}/${n} passed`);
+console.log(`${count()}/${count()} passed`);

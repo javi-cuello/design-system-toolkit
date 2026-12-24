@@ -20,9 +20,10 @@ const FIGMA = (rules) => "# Figma standard — a test\n\n**Version 1.0.0**\n\n##
 const TOOLKIT = "# Toolkit standard — a test\n\n**Version 1.0.0**\n\n## Part C\n\n### A — Clause\n\nText.\n\n*Why:* a reason.\n\n*Reviewed:* `s/rule.js` \"check|one\" — when read.\n\n## Part D\n\n### 1 · Rule\n\nText.\n\n*Why:* a reason.\n\n*Reviewed:* `s/rule.js` \"check|one\" — when read.\n\n### 2 · Retired — merged into §D 1 (2026-01-01)\n";
 const HISTORY = (name, v = "1.0.0", extra = "") => `# History — ${name}\n\n` + extra + "- " + v + " (2026-01-01): first.\n";
 // A tree is a committed git repo: the check finds files with `git ls-files`, and a heal skips uncommitted files.
+const putIn = (d, files) => { for (const [rel, text] of Object.entries(files)) { mkdirSync(join(d, dirname(rel)), { recursive: true }); writeFileSync(join(d, rel), text); } };
 const tree = (o = {}) => {
   const d = mkdtempSync(join(tmpdir(), "standards-"));
-  const put = (rel, text) => { mkdirSync(join(d, dirname(rel)), { recursive: true }); writeFileSync(join(d, rel), text); };
+  const put = (rel, text) => putIn(d, { [rel]: text });
   put("standards/audit-settings.json", JSON.stringify(o.settings || SETTINGS, null, 2));
   put("standards/naming-preferences.json", JSON.stringify(o.naming || { preferences: {}, keys: {} }, null, 2));
   put("standards/figma-standard.md", o.figma || FIGMA());
@@ -33,7 +34,7 @@ const tree = (o = {}) => {
   put("s/rule.js", o.rule || "key:'check|one'");
   put("s/scan.js", o.scanner || "const a = TOK.stateAxis;");
   put("s/reader.js", o.reader || "read(settings.stateAxis, settings.semantic, settings.pinnedLast)");
-  for (const [rel, text] of Object.entries(o.files || {})) put(rel, text);
+  putIn(d, o.files || {});
   const g = (...a) => execFileSync("git", ["-C", d, ...a], { encoding: "utf8" });
   g("init", "-q"); g("add", "-A"); g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init"); g("update-ref", "refs/remotes/origin/main", "HEAD");
   return d;
@@ -380,7 +381,7 @@ ok("…but a Case and a fenced line are not items", !/w\.md:11:/.test(wOut) && !
   const skill = (v = "1.0.0") => ({ "skills/s/SKILL.md": SKILL(v), "skills/s/CHANGELOG.md": LOG(v) });
   const after = (files, { commit = true, noMain = false } = {}) => {
     const t = tree({ files: { ...skill(), "skills/s/scripts/a.js": "1\n", "skills/s/tests/a.js": "1\n" } }), g = (...a) => execFileSync("git", ["-C", t, "-c", "user.name=t", "-c", "user.email=t@t", ...a]);
-    for (const [rel, text] of Object.entries(files)) { mkdirSync(join(t, dirname(rel)), { recursive: true }); writeFileSync(join(t, rel), text); }
+    putIn(t, files);
     if (commit) { g("add", "-A"); g("commit", "-qm", "change", "--allow-empty"); }
     if (noMain) g("update-ref", "-d", "refs/remotes/origin/main");
     return run(t);

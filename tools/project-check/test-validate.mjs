@@ -1,16 +1,15 @@
 #!/usr/bin/env node
 // tools/project-check/validate.mjs over a throwaway repo: what it says of a stored component the target cannot draw,
 // what it refuses to call a pass, and that it needs no node on the PATH and leaves nothing in the temp folder.
-import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { tally } from '../shared/tally.mjs';
 
 const VALIDATE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'validate.mjs');
-let n = 0;
-const ok = (name, cond, out = '') => { n++; assert.ok(cond, `${name}\n${out}`); console.log('ok', name); };
+const { ok, count } = tally();
 const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'validate-')));
 process.on('exit', () => fs.rmSync(root, { recursive: true, force: true }));
 const repo = path.join(root, 'demo'), temp = path.join(root, 'temp'), doc = path.join(repo, 'context.md');
@@ -40,4 +39,4 @@ context(null);
 r = run('--context', doc);
 ok('with no code target recorded nothing is validated, and it says so', r.status === 0 && /no codeTarget recorded .* nothing validated/.test(r.stdout), r.out);
 ok('no run leaves a file in the temp folder', fs.readdirSync(temp).join() === '', fs.readdirSync(temp).join());
-console.log(`${n} passed`);
+console.log(`${count()} passed`);

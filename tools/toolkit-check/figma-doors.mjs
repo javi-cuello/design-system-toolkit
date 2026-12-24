@@ -61,8 +61,14 @@ export function leavesDocument(test, file) {
 }
 
 /* Whether a script writes over Figma's REST API: it names the API's address, and a request whose method is not said to be
-   a read. `c` is its code with no comments. */
-const posts = (c) => /\/\/api\.figma\.com\b/.test(c) && /\bmethod\s*:(?!\s*(['"`])(?:GET|HEAD)\1)/.test(c);
+   a read. `c` is its code with no comments. A request whose own options name this machine as its `host` goes nowhere near
+   the API, and is none: the options are the object the method is in, a name for the host is not followed. */
+const HERE = /\bhost(?:name)?\s*:\s*(['"`])(?:127\.0\.0\.1|localhost|::1)\1/;
+const optionsAt = (c, at) => {
+  const reach = (step, open, close) => { let i = at, depth = 0; for (; i >= 0 && i < c.length; i += step) { if (c[i] === close) depth++; else if (c[i] === open && depth-- === 0) break; } return i; };
+  return c.slice(reach(-1, '{', '}'), reach(1, '}', '{') + 1);
+};
+const posts = (c) => /\/\/api\.figma\.com\b/.test(c) && [...c.matchAll(/\bmethod\s*:(?!\s*(['"`])(?:GET|HEAD)\1)/g)].some((m) => !HERE.test(optionsAt(c, m.index)));
 
 /* Every door of the tree: { file, what, bad } */
 export function doors(root) {

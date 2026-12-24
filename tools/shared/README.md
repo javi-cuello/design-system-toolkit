@@ -57,8 +57,9 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `gaps.mjs` | what a source left unsaid |
 | `hash.mjs` | SHA-256 |
 | `scratch-repo.mjs` | a test's git repo |
+| `tally.mjs` | case counts |
 | `lock.mjs` | the one measuring lock, and a lock per key (a draw's Figma file) |
-| `fs-events.mjs` | file-watch events saying nothing new (macOS's late and self events) |
+| `fs-events.mjs` | macOS file-watch events that say nothing new |
 | `worktree.mjs` | worktrees, and commits main lacks |
 | `land.mjs` | `bin/land`, the one way work reaches main |
 | `owned-run.mjs` | a script that ends with its caller, and what runs under it too |
