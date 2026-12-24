@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { HTML_BOOLEAN } from '../component-contract/from-code-looks.mjs';
-import { VOID, booleans, handlers, handlersFrom, clashOf, takes, isBoolean, isElement, htmlNames, cssWide, CSS_WIDE, FRAMEWORK_NAMES } from './web-names.mjs';
+import { VOID, booleans, handlers, handlersFrom, clashOf, takes, isBoolean, isElement, htmlNames, cssWide, CSS_WIDE, FRAMEWORK_NAMES, HTML_SOURCES, htmlNamesJson } from './web-names.mjs';
 
 let n = 0;
 const ok = (name, cond, got = '') => { n++; assert.ok(cond, `${name}${got && `: ${got}`}`); console.log('ok', name); };
@@ -34,5 +34,12 @@ ok('the handlers are every one React types on every element, a paste as a click;
 // the data is what the pins say
 const pins = JSON.parse(fs.readFileSync(new URL('../ui-check/vendor/package.json', import.meta.url), 'utf8')).devDependencies, from = Object.entries(htmlNames().packages);
 ok('html-names.json was made at the versions vendor/package.json pins (Dependabot bumps it there; web-names.mjs --from remakes the file)', from.length === 4 && from.every(([k, v]) => pins[k] === v), JSON.stringify({ made: htmlNames().packages, pins }));
+// …and it is made again whole from the packages' files, kept in vendor/html-names/ (sources.json: each one's release and the day)
+const kept = (f) => fs.readFileSync(new URL(`../ui-check/vendor/html-names/${f}`, import.meta.url), 'utf8'), texts = Object.fromEntries(Object.entries(HTML_SOURCES).map(([k, s]) => [k, kept(s.as)])), made = JSON.parse(kept('sources.json'));
+ok('html-names.json is what the published files say', htmlNamesJson(texts, made) === fs.readFileSync(new URL('../ui-check/vendor/html-names.json', import.meta.url), 'utf8'));
+{ const other = (k, a, b) => { assert.ok(texts[k].includes(a), `${k} holds ${a}`); return JSON.parse(htmlNamesJson({ ...texts, [k]: texts[k].replace(a, b) }, made)); };
+  same('a word changed in any of the four files changes the table', [other('html-element-attributes', "'accesskey'", "'newkey'").global.includes('newkey'), other('html-tag-names', "'abbr'", "'newtag'").names.includes('newtag'), other('property-information', 'checked: boolean', 'checked: null').boolean.includes('checked'), other('@types/react', 'onPaste?:', 'onNew?:').handlers.includes('onNew')], [true, true, false, true]);
+  assert.throws(() => other('property-information', 'checked: boolean', 'checked: flag()'), /not one this reads/); assert.throws(() => other('html-tag-names', "'abbr'", 'more()'), SyntaxError);
+  ok('a line of theirs in a shape this does not read is refused, never left out', true); }
 ok('each framework\'s names say the pages they are read from and when', Object.entries(FRAMEWORK_NAMES).filter(([k]) => k !== '_note').every(([, f]) => f.source.length && f.source.every((u) => u.startsWith('https://')) && f.date));
 console.log(`${n}/${n} passed`);

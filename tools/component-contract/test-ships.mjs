@@ -10,7 +10,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { PARTS, bareOf, count, judged, libraryOf, logicalOf, readAtOnce, setBy, shownOf, themesOf, tokensCssOf, typesOf, unboundOf } from './ships.mjs';
 import * as ships from './ships.mjs';
-import { contentFrom, htmlContent } from './html-content.mjs';
+import { INDEX, contentFrom, contentJson, htmlContent, indexCut } from './html-content.mjs';
 import { prune } from './read-cache.mjs';
 import * as markup from './to-markup.mjs';
 import * as code from './to-code.mjs';
@@ -19,10 +19,9 @@ import * as official from './official.mjs';
 import { cssName } from '../tokens/names.mjs';
 import { attach, findChrome, launch, navigate, newPage, viewport } from '../shared/cdp.mjs';
 import { readAx } from '../parity/ax.mjs';
+import { ok, same, passed } from '../shared/fixtures/checks.mjs';
+import { heard } from './fixtures/cases.mjs';
 
-let n = 0, failed = 0;
-const ok = (what, cond, got) => { n++; if (!cond) { failed++; console.log(`FAIL ${what}${got === undefined ? '' : `: ${JSON.stringify(got)}`}`); } };
-const same = (what, got, want) => ok(what, JSON.stringify(got) === JSON.stringify(want), got);
 console.error = () => {};
 const OWN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..'), SAMPLE = 'tools/contract-editor/sample';
 
@@ -47,9 +46,9 @@ for (const part of ['audits', 'published']) {
   same('a state is forced as the pseudo-class the library\'s settings give it, pointer focus by itself where keyboard focus is drawn apart, and one they do not name is not read', shown.map((s) => [s.pointer, !!s.plain, !!s.why]), [[null, false, false], ['focus', true, false], ['focus-visible', false, false], [null, false, true]]);
 }
 { // the keys of a kind are not written yet: what waits for them is said beside the number, and what is read as bad is in it
-  const own = { markup, code, layers, official, projects: createRequire(import.meta.url)('../snapshot/projects.cjs') }, L = await libraryOf(OWN, own), said = [], roles = { button: ['button'] };
+  const own = { markup, code, layers, official, projects: createRequire(import.meta.url)('../snapshot/projects.cjs') }, L = await libraryOf(OWN, own), { said, say } = heard(), roles = { button: ['button'] };
   const read = (more = {}) => ({ components: Object.fromEntries(Object.values(L.library).map((c) => [c.folder, { states: {}, roles: { ...roles, ...more }[c.folder] || [] }])) });
-  const xs = judged('keyboard', { L, read: read(), say: (x) => said.push(x) });
+  const xs = judged('keyboard', { L, read: read(), say });
   same('keyboard: a control drawn at a pointer state that takes no focus is bad, and one with no script to play is not in the number', xs.map((i) => [i.file.split('/').at(-2), i.bad]), [['option-row', 1], ['search-input', 1]]);
   ok('…and that one is said beside it as not measured, by name, with its reason', said.length === 1 && /^not measured: 1 of 3 for keyboard \(button\): no keyboard and focus script for button: /.test(said[0]), said);
   let none = ''; try { judged('keyboard', { L, read: read({ 'option-row': ['option'], 'search-input': ['searchbox'] }), say: () => {} }); } catch (e) { none = e.message; }
@@ -88,6 +87,10 @@ const page = `Last Updated ${index}<table><caption>List of elements</caption><tr
 same('the index is read by its own columns, a row of several names each its own', contentFrom(page).elements, { div: { categories: ['flow', 'palpable'], children: ['flow*'] }, button: { categories: ['flow', 'phrasing'], children: ['phrasing*'] }, h1: { categories: ['flow'], children: ['phrasing'] }, h2: { categories: ['flow'], children: ['phrasing'] } });
 let threw = ''; try { contentFrom('<p>another page'); } catch (e) { threw = e.message; }
 ok('a page that is not the index makes nothing', /no list of elements/.test(threw), threw);
+const cut = fs.readFileSync(INDEX, 'utf8');
+ok('html-content.json is what the published index says', contentJson(cut) === fs.readFileSync(new URL('./html-content.json', import.meta.url), 'utf8'));
+same('what is kept of the page reads as the whole page does, and cut again is the same', [contentFrom(indexCut(page)), indexCut(cut) === cut, indexCut(indexCut(page)) === indexCut(page)], [contentFrom(page), true, true]);
+ok('an element changed in the page kept changes the file', contentJson(cut.replace('Hyperlink<td><a>flow</a>', 'Hyperlink<td><a>other</a>')).includes('"a": {"categories":["other"'));
 ok('the stored index holds what it says it is', Object.keys(htmlContent().elements).length > 100 && /last updated/.test(htmlContent().source));
 
 const G = { markup, code, layers, official, projects: createRequire(import.meta.url)('../snapshot/projects.cjs') };
@@ -112,7 +115,7 @@ const G = { markup, code, layers, official, projects: createRequire(import.meta.
   const repo = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'ships-project-')), home = path.join(repo, 'figma-design-system'), KEY = 'MadeLibraryKey0000001';
   process.env.TOOLKIT_PROJECTS_ROOT = repo;
   const write = (f, body) => { fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true }); fs.writeFileSync(path.join(repo, f), typeof body === 'string' ? body : JSON.stringify(body)); };
-  const block = (tag, v) => `\`\`\`json ${tag}\n${JSON.stringify(v)}\n\`\`\`\n`;
+  const block = G.projects.jsonBlock;
   try {
     for (const f of ['components', 'icons', 'tokens.json']) fs.cpSync(path.join(OWN, SAMPLE, f), path.join(repo, f), { recursive: true });
     write('snapshot.config.json', { toolkit: OWN, project: 'made', framework: 'react', paths: { tokens: 'tokens.json', components: 'components', componentStyles: 'styles', icons: 'icons' }, styles: { naming: { kind: 'class', prefix: 'ds-', part: '__' } } });
@@ -229,5 +232,5 @@ else {
     } finally { browser.close(); }
   }
 }
-console.log(failed ? `${failed} of ${n} failed` : `ships: ${n} passed`);
-process.exit(failed ? 1 : 0);
+passed();
+process.exit();

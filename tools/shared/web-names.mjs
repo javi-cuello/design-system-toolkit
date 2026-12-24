@@ -12,7 +12,9 @@
  *   clashOf('page', 'div', 'kirby')    → { name: 'page', of: 'Kirby', on: 'div' }
  *   attributesOf('input'), takes('div', 'disabled'), isBoolean('checked')
  *
- * Made again, by hand, at the versions ui-check/vendor/package.json pins, from their unpacked npm packages:
+ * Made again, by hand, at the versions ui-check/vendor/package.json pins, from their unpacked npm packages, whose files are
+ * read as text and never run; what is read of them is kept in ui-check/vendor/html-names/, where test-web-names.mjs makes
+ * the table again:
  *   node tools/shared/web-names.mjs --from <html-element-attributes> <html-tag-names> <property-information> <@types/react>
  */
 // (JSON modules, so a page imports this file as Node does: the contract editor's warning asks the same clashOf)
@@ -81,31 +83,63 @@ export function optionName(name, names = []) {
 /* A clash in words, the element and whose name it is: "HTML's type on <button>". */
 export const clashSaid = (x) => `${x.of}'s ${x.name} on <${x.on}>`;
 
-/* The table, from the packages' own data. */
-export function htmlFrom({ attributes, names, info, types }) {
+const domAttributes = (types) => /^([ \t]*)interface DOMAttributes<T> \{\n([\s\S]*?)^\1\}/m.exec(types);
+/* What is read of each package: its file, the name it is kept under, and the part of it kept. */
+export const HTML_SOURCES = {
+  'html-element-attributes': { file: 'index.js', as: 'html-element-attributes.js' }, 'html-tag-names': { file: 'index.js', as: 'html-tag-names.js' },
+  'property-information': { file: 'lib/html.js', as: 'property-information.js' }, '@types/react': { file: 'index.d.ts', as: 'types-react.d.ts', part: (text) => `${domAttributes(text)[0]}\n` },
+};
+/* A data file's one list or map, read as text. Anything but quoted words, lists and maps is refused by the JSON reader. */
+function literalOf(text, name) {
+  const at = new RegExp(`^export const ${name} = ([[{][\\s\\S]*?^[\\]}])`, 'm').exec(text);
+  if (!at) throw new Error(`web-names: no ${name} in this file`);
+  return JSON.parse(at[1].replace(/'/g, '"').replace(/^(\s*)(\w+):/gm, '$1"$2":'));
+}
+/* property-information's HTML properties: each one's attribute, its name in lower case where the file gives no other, and its kinds. */
+function infoFrom(text) {
+  const block = (k) => (new RegExp(`^  ${k}: \\{\\n([\\s\\S]*?)^  \\}`, 'm').exec(text) || [])[1], spelt = block('attributes'), props = block('properties');
+  if (!spelt || !props || !/^  transform: caseInsensitiveTransform$/m.test(text)) throw new Error('web-names: property-information\'s lib/html.js is not the file this reads');
+  const to = Object.fromEntries([...spelt.matchAll(/^ {4}(\w+): '([^']+)',?$/gm)].map((m) => [m[1], m[2]]));
+  return props.split('\n').filter((l) => l.trim() && !/^\s*\/\//.test(l)).map((l) => {
+    const m = /^ {4}(\w+): (\w+(?: \| \w+)*),?(?: \/\/.*)?$/.exec(l), kinds = m && m[2].split(' | ');
+    if (!m) throw new Error(`web-names: property-information's line is not one this reads: ${l.trim()}`);
+    return { attribute: to[low(m[1])] || low(m[1]), boolean: kinds.includes('boolean'), overloadedBoolean: kinds.includes('overloadedBoolean') };
+  });
+}
+
+/* html-names.json's text, from the packages' files (`texts`, by package) and the release and day of each (sources.json). */
+export function htmlNamesJson(texts, { date, packages }) {
+  const table = htmlFrom({ attributes: literalOf(texts['html-element-attributes'], 'htmlElementAttributes'), names: literalOf(texts['html-tag-names'], 'htmlTagNames'), info: infoFrom(texts['property-information']), types: texts['@types/react'] });
+  return `${JSON.stringify({ source: 'Made by tools/shared/web-names.mjs --from, never edited by hand: html-element-attributes (which attribute is on which element, and on every one: the WHATWG HTML standard\'s index, with the obsolete ones browsers keep), html-tag-names (the elements), property-information (the yes-or-no ones) and @types/react (the handlers every element takes, its DOMAttributes)',
+    heldBy: 'tools/shared/test-web-names.mjs "html-names.json is what the published files say"', date, packages, ...table }, null, 1)}\n`;
+}
+function htmlFrom({ attributes, names, info, types }) {
   const { '*': global, ...elements } = attributes, sorted = (x) => [...new Set(x)].sort();
-  const flags = (k) => sorted(Object.values(info).filter((p) => p[k]).map((p) => low(p.attribute)));
+  const flags = (k) => sorted(info.filter((p) => p[k]).map((p) => p.attribute));
   const known = new Set([...global, ...Object.values(elements).flat()]);
   return { global: sorted(global), elements: Object.fromEntries(Object.keys(elements).sort().map((e) => [e, sorted(elements[e])])), boolean: flags('boolean').filter((a) => known.has(a)), overloaded: flags('overloadedBoolean').filter((a) => known.has(a)), handlers: handlersFrom(types), names: sorted(names) };
 }
 /* The handlers React types on every element: the `on` members of its `DOMAttributes`, which every element's props extend.
    A file without that interface, or with none in it, is refused, never read as no handler. */
 export function handlersFrom(types) {
-  const at = /^([ \t]*)interface DOMAttributes<T> \{\n([\s\S]*?)^\1\}/m.exec(types), out = at ? [...at[2].matchAll(/^\s*(on[A-Z]\w*)\??:/gm)].map((m) => m[1]) : [];
+  const at = domAttributes(types), out = at ? [...at[2].matchAll(/^\s*(on[A-Z]\w*)\??:/gm)].map((m) => m[1]) : [];
   if (!out.length) throw new Error('web-names: no DOMAttributes with handlers in @types/react\'s index.d.ts');
   return [...new Set(out)].sort();
 }
 
 // the table made again, in Node alone
 if (typeof process !== 'undefined' && process.argv[2] === '--from') (async () => {
-  const fs = (await import('node:fs')).default, path = (await import('node:path')).default, { fileURLToPath, pathToFileURL } = await import('node:url');
+  const fs = (await import('node:fs')).default, path = (await import('node:path')).default, { fileURLToPath } = await import('node:url');
   if (!(() => { try { return fs.realpathSync(process.argv[1] || '') === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })()) return;
   const dirs = process.argv.slice(3).map((d) => path.resolve(d));
   if (dirs.length !== 4) { console.error('--from <html-element-attributes> <html-tag-names> <property-information> <@types/react> (package folders)'); process.exit(2); }
-  const [a, n, i] = await Promise.all(dirs.slice(0, 3).map((d) => import(pathToFileURL(path.join(d, 'index.js')).href)));
-  const packages = Object.fromEntries(dirs.map((d) => { const p = JSON.parse(fs.readFileSync(path.join(d, 'package.json'), 'utf8')); return [p.name, p.version]; }));
-  const infoOf = Object.fromEntries(Object.entries(i.html.property).map(([k, p]) => [k, { attribute: p.attribute, boolean: p.boolean, overloadedBoolean: p.overloadedBoolean }]));
-  const out = { source: 'Made by tools/shared/web-names.mjs --from, never edited by hand: html-element-attributes (which attribute is on which element, and on every one: the WHATWG HTML standard\'s index, with the obsolete ones browsers keep), html-tag-names (the elements), property-information (the yes-or-no ones) and @types/react (the handlers every element takes, its DOMAttributes)', date: new Date().toISOString().slice(0, 10), packages, ...htmlFrom({ attributes: a.htmlElementAttributes, names: n.htmlTagNames, info: infoOf, types: fs.readFileSync(path.join(dirs[3], 'index.d.ts'), 'utf8') }) };
-  fs.writeFileSync(new URL('../ui-check/vendor/html-names.json', import.meta.url), JSON.stringify(out, null, 1) + '\n');
+  const names = Object.keys(HTML_SOURCES), read = (d, f) => fs.readFileSync(path.join(d, f), 'utf8'), made = dirs.map((d) => JSON.parse(read(d, 'package.json')));
+  if (made.some((p, i) => p.name !== names[i])) { console.error(`--from takes ${names.join(', ')}, in that order; given ${made.map((p) => p.name).join(', ')}`); process.exit(2); }
+  const said = { date: new Date().toISOString().slice(0, 10), packages: Object.fromEntries(made.map((p) => [p.name, p.version])) };
+  const texts = Object.fromEntries(names.map((k, i) => { const { file, part = (t) => t } = HTML_SOURCES[k]; return [k, part(read(dirs[i], file))]; })), json = htmlNamesJson(texts, said), out = JSON.parse(json);
+  const kept = new URL('../ui-check/vendor/html-names/', import.meta.url);
+  for (const k of names) fs.writeFileSync(new URL(HTML_SOURCES[k].as, kept), texts[k]);
+  fs.writeFileSync(new URL('sources.json', kept), `${JSON.stringify(said, null, 2)}\n`);
+  fs.writeFileSync(new URL('../ui-check/vendor/html-names.json', import.meta.url), json);
   console.log(`html-names.json: ${out.names.length} elements, ${out.global.length} attributes on every one, ${out.boolean.length} yes-or-no, ${out.handlers.length} handlers`);
 })();

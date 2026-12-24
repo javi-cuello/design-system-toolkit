@@ -1,6 +1,7 @@
 {
  "source": "Made by tools/shared/web-names.mjs --from, never edited by hand: html-element-attributes (which attribute is on which element, and on every one: the WHATWG HTML standard's index, with the obsolete ones browsers keep), html-tag-names (the elements), property-information (the yes-or-no ones) and @types/react (the handlers every element takes, its DOMAttributes)",
- "date": "2026-12-22",
+ "heldBy": "tools/shared/test-web-names.mjs \"html-names.json is what the published files say\"",
+ "date": "2026-12-24",
  "packages": {
   "html-element-attributes": "3.5.0",
   "html-tag-names": "2.1.0",

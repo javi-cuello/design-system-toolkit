@@ -6,6 +6,8 @@
  *   node html-content.mjs --from <saved indices.html>      makes html-content.json again from
  *                                                          https://html.spec.whatwg.org/multipage/indices.html
  *
+ * What is read of the page (indexCut) is kept in ui-check/vendor/html-standard/, where test-ships.mjs makes the file again.
+ *
  * The index marks with an asterisk what holds only under a condition it leaves to the element's own section. The mark is
  * kept, and a child allowed under a condition is allowed here: the condition is not read (what may not sit inside an
  * interactive element at any depth is axe's nested-interactive).
@@ -14,21 +16,31 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const FILE = new URL('./html-content.json', import.meta.url);
+export const INDEX = new URL('../ui-check/vendor/html-standard/indices.html', import.meta.url);
 const words = (html) => html.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+const updatedOf = (page) => (/Last Updated[\s\S]{0,60}?<\/span>/.exec(page) || [''])[0];
+const tableOf = (page) => { const at = page.indexOf('List of elements'); return at < 0 ? '' : page.slice(page.lastIndexOf('<table', at), page.indexOf('</table>', at) + 8); };
+/* The part of the page that is read: when it was last updated, and the table of elements, each tag without its attributes. */
+export const indexCut = (page) => `<!-- From https://html.spec.whatwg.org/multipage/indices.html, copyright WHATWG, CC BY 4.0 (LICENSE beside it); changed: only the date and the elements' table are kept, the tags without their attributes (html-content.mjs) -->\n${`${updatedOf(page)}\n${tableOf(page)}`.replace(/<([a-z][\w-]*)\s[^>]*>/gi, '<$1>')}\n`;
 export function contentFrom(page) {
-  const at = page.indexOf('List of elements');
-  if (at < 0) throw new Error('html-content: no list of elements in this page');
+  const table = tableOf(page);
+  if (!table) throw new Error('html-content: no list of elements in this page');
   const elements = {};
-  for (const row of page.slice(page.lastIndexOf('<table', at), page.indexOf('</table>', at)).split(/<tr[ >]/).slice(1)) {
+  for (const row of table.split(/<tr[ >]/).slice(1)) {
     const cells = row.split(/<t[dh](?=[ >])/).slice(1).map((c) => words(`<${c}`));
     if (cells.length < 7 || cells[0] === 'Element') continue;
     const list = (s) => s.split(';').map((x) => x.trim()).filter((x) => x && x !== 'none');
     for (const name of cells[0].split(',')) elements[name.trim()] = { categories: list(cells[2]), children: list(cells[4]) };
   }
-  const updated = words((/Last Updated[\s\S]{0,60}?<\/span>/.exec(page) || [''])[0]).replace('Last Updated ', '');
+  const updated = words(updatedOf(page)).replace('Last Updated ', '');
   if (!updated || !elements.div || !elements.button) throw new Error('html-content: the page is not the index this reads');
   return { source: `HTML Standard, Index of elements, https://html.spec.whatwg.org/multipage/indices.html, last updated ${updated}; a name with * holds under a condition the element's own section states`,
     licence: 'Copyright WHATWG (Apple, Google, Mozilla, Microsoft), Creative Commons Attribution 4.0 International', elements };
+}
+/* html-content.json's text, from the page. */
+export function contentJson(page) {
+  const { source, licence, elements } = contentFrom(page), head = { source, heldBy: 'tools/component-contract/test-ships.mjs "html-content.json is what the published index says"', licence, elements: 0 };
+  return `${JSON.stringify(head, null, 2).replace(/ 0\n}$/, () => ` {\n${Object.entries(elements).map(([k, v]) => `    ${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n')}\n  }\n}`)}\n`;
 }
 export const htmlContent = () => JSON.parse(fs.readFileSync(FILE, 'utf8'));
 
@@ -72,7 +84,7 @@ function contentFaults(scope, elements, plain) {
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
   const at = process.argv.indexOf('--from');
   if (at < 0 || !process.argv[at + 1]) { console.error('html-content: --from <saved indices.html>'); process.exit(2); }
-  const made = contentFrom(fs.readFileSync(process.argv[at + 1], 'utf8'));
-  fs.writeFileSync(FILE, `${JSON.stringify({ source: made.source, licence: made.licence, elements: 0 }, null, 2).replace(/ 0\n}$/, ` {\n${Object.entries(made.elements).map(([k, v]) => `    ${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n')}\n  }\n}`)}\n`);
-  console.log(`html-content: ${Object.keys(made.elements).length} elements`);
+  const cut = indexCut(fs.readFileSync(process.argv[at + 1], 'utf8')), json = contentJson(cut);
+  fs.writeFileSync(INDEX, cut); fs.writeFileSync(FILE, json);
+  console.log(`html-content: ${Object.keys(JSON.parse(json).elements).length} elements`);
 }

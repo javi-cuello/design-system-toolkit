@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "packages": {
+    "html-element-attributes": "3.5.0",
+    "html-tag-names": "2.1.0",
+    "property-information": "7.2.0",
+    "@types/react": "19.3.4"
+  }
+}
