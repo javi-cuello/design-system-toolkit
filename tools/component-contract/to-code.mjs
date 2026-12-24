@@ -3620,11 +3620,17 @@ export const selectorOf = (c, n, id, mains = null, library = {}) => (id === 'roo
 // caller has them; the holder's otherwise, placedSettings)
 export const heldOf = (library, settingsOf = null) => Object.assign((name, key = null) => heldBy(library, { component: name, key }), { library, glyphOf: (name, key = null, w = null) => placedGlyphIn(library, name, key, w), glyphDefault: (name, key = null) => defaultGlyphIn(library, name, key), ...(settingsOf && { settingsOf }) });
 const findAdded = (c, id) => (c.variants || []).map((v) => (v.add || {})[id]).find(Boolean);
-// a part's name in a selector: its id's last part, the whole id where two parts would share it
+// a part's name in a selector: its id's last part, the whole id where two parts would share it (how many parts end in each
+// name, kept per contract as copyOf's answer is: asked for every selector of every sheet that reaches the component)
+const LAST_NAMES = new WeakMap(), lastName = (k) => words(k.split('/').pop());
 export function partSeg(c, id) {
-  const all = [...new Set([...Object.keys(c.anatomy), ...(c.variants || []).flatMap((v) => Object.keys(v.add || {}))])].filter((k) => k !== 'root');
-  const last = (k) => words(k.split('/').pop());
-  return all.filter((k) => last(k) === last(id)).length > 1 ? words(id.replace(/\//g, '-')) : last(id);
+  if (!LAST_NAMES.has(c)) {
+    const n = new Map();
+    for (const k of new Set([...Object.keys(c.anatomy), ...(c.variants || []).flatMap((v) => Object.keys(v.add || {}))])) if (k !== 'root') n.set(lastName(k), (n.get(lastName(k)) || 0) + 1);
+    LAST_NAMES.set(c, n);
+  }
+  const last = lastName(id);
+  return LAST_NAMES.get(c).get(last) > 1 ? words(id.replace(/\//g, '-')) : last;
 }
 
 /* The stylesheet. */

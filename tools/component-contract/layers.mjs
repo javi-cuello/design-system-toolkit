@@ -40,12 +40,12 @@ function applyTo(out, d) {
   const gone = new Set(d.remove || []);
   const under = (id) => { for (let up = out[id] && out[id].parent; up; up = out[up] && out[up].parent) if (gone.has(up)) return true; return false; };
   if (gone.size) for (const id of Object.keys(out).filter((x) => gone.has(x) || under(x))) delete out[id];
-  for (const [id, e] of Object.entries(d.add || {})) out[id] = structuredClone(e);
+  for (const [id, e] of Object.entries(d.add || {})) out[id] = { ...e };
   for (const [k, v] of Object.entries(d.set || {})) {
     const i = k.indexOf('.'); const id = k.slice(0, i), f = k.slice(i + 1);
     if (!out[id]) continue;
     const x = setValue(v);
-    if (x === undefined) delete out[id][f]; else out[id][f] = structuredClone(x);
+    if (x === undefined) delete out[id][f]; else out[id][f] = x;
   }
   return out;
 }
@@ -73,8 +73,9 @@ export const stacked = (combos) => combos.map((v, i) => [v, i]).sort((a, b) => O
    a list, or none): for a reader that finds them by an index (to-code's selfCheck, over every combination). */
 export function drawLayers(contract, layers, combo) {
   // one copy, every layer applied to it in turn
-  // a copy of each part, its field values shared: applyTo replaces a field whole (a clone of the layer's value), never
-  // writes inside one, so only the parts need copying (a whole-anatomy clone was a read's largest cost)
+  // a copy of each part, its field values shared with the contract, a layer's as the base's: applyTo replaces a field
+  // whole, never writes inside one, so only the parts need copying (a whole-anatomy clone was a read's largest cost, and
+  // a clone of each layer's values a quarter of a large library's sheets)
   const out = Object.fromEntries(Object.entries((contract && contract.anatomy) || {}).map(([id, e]) => [id, { ...e }]));
   for (const v of layers) prune(applyTo(out, v));
   for (const c of stacked(Array.isArray(combo) ? combo : combo ? [combo] : [])) prune(applyTo(out, c));
