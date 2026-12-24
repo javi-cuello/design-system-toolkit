@@ -1,0 +1,7 @@
+{
+ "report": "fa8f1d67",
+ "at": 1798113088,
+ "test": "tools/toolkit-check/test-step-times.mjs",
+ "case": "the kept times are read where this machine keeps them, told by the one who runs the counter",
+ "red": "2026-12-24"
+}

@@ -1,0 +1,7 @@
+{
+ "report": "13374e30",
+ "at": 1798113089,
+ "test": "tools/toolkit-check/test-principles.mjs",
+ "case": "one check reads one copy of the reports",
+ "red": "2026-12-24"
+}
