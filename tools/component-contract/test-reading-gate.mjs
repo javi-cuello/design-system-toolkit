@@ -50,12 +50,9 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
   const wrong = Object.entries(said).filter(([m, is]) => unopened(m) !== is).map(([m]) => m);
   ok('a read the machine refused is told by its error code, whatever its reader says before it; a project\'s own broken file is not one', !wrong.length, wrong);
 }
-{ // (report 2d2bdf5e: a Chrome that did not answer was the project's own broken data, by words that dropped its code)
-  const { unopened } = await import('./reading-gate.mjs'), cdp = await import('../shared/cdp.mjs'), unread = () => String(cdp.chromeUnread?.());
-  const slow = path.join(R, 'chrome-late'); fs.writeFileSync(slow, '#!/bin/sh\nsleep 3\n', { mode: 0o755 });
-  cdp.chromeVersion(slow, 200);
-  const late = unread(); cdp.chromeVersion(path.join(R, 'no-chrome'));
-  ok('a Chrome that did not answer in time is the machine refusing, told by its error code; one not there is not', unopened(late) && /could not be read: ETIMEDOUT/.test(late) && /ENOENT/.test(unread()) && !unopened(unread()), [late, unread()]);
+{ // (report 2d2bdf5e: a Chrome that did not answer was the project's own broken data)
+  const { unopened } = await import('./reading-gate.mjs'), { CHROME_UNREAD } = await import('../shared/cdp.mjs');
+  ok('a Chrome that did not answer in time is the machine refusing, as one broken or not there', !!CHROME_UNREAD && unopened(`Error: ${CHROME_UNREAD}`) && !unopened('Error: its contract could not be read'));
 }
 { // an outside library's reading kept by every input (report 48ec009a)
   const was = process.env.TOOLKIT_READING_GATE_CACHE;
@@ -511,6 +508,8 @@ export { worseRows, ROW_KINDS, roundsFile, noFigmaField } from './eval-real.mjs'
 export async function accessibilityOf(readings, folders, contractOf, waiversOf) { const waived = (c, rule) => Object.keys(waiversOf(c) || {}).some((k) => k.endsWith('a11y:' + rule)), q = (process.env.TOOLKIT_PROJECTS_ROOT || '').endsWith(path.sep + 'head') ? process.env.QUALITY_HEAD : process.env.QUALITY_BASE; return { self: q ? { quality: Object.fromEntries(Object.entries(JSON.parse(q)).filter(([c]) => folders.includes(c)).map(([c, rules]) => [c, Object.fromEntries(Object.entries(rules).filter(([rule]) => !waived(c, rule)))])) } : {} }; }
 // (BIAS: one number for every count, or one per count key with a default)
 const biasOf = (k) => (typeof BIAS === 'number' ? BIAS : BIAS[k] ?? BIAS.default ?? 0);
+// (HANG_MEASURE: this change's measure, which imports this file, hangs)
+if (process.env.HANG_MEASURE && path.basename(process.argv[1] || '') === 'measure.mjs' && (process.env.TOOLKIT_PROJECTS_ROOT || '').endsWith(path.sep + 'head')) await new Promise(() => setInterval(() => {}, 1000));
 if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(process.argv[1])) {
   // (SLOW: a reading that starts a child writing later, then hangs: the gate must stop both; SLOW_ONLY: one library's alone)
   if (process.env.DELAY_MS) await new Promise((r) => setTimeout(r, Number(process.env.DELAY_MS)));
@@ -590,6 +589,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     fs.appendFileSync(evalFile, '\n// read again\n'); git('commit', '-qam', 'the reader touched');
     const again = gate({ TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-again'), STARTS: startsAt, SLOW_ONCE: path.join(R, 'slow-once'), TOOLKIT_READING_GATE_TIMEOUT_S: '12', TOOLKIT_READING_GATE_GRACE_MS: '300' });
     ok('a reading stopped for its time is read again once, alone, and its project judged', again.status === 0 && /its self reading took over 12 s and was stopped.*: read again, once, alone/.test(again.stdout) && !/^skip: /m.test(again.stdout) && sidesRead() === 'base base base head head', `${sidesRead()}\n${said(again)}`);
+    const hung = gate({ TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-hung'), HANG_MEASURE: '1', TOOLKIT_READING_GATE_TIMEOUT_S: '12', TOOLKIT_READING_GATE_GRACE_MS: '300' });
+    ok('a measure of this change that hangs alone too fails it, never a skip', hung.status === 1 && /read again, once, alone/.test(hung.stdout) && /its measure took over 12 s and was stopped, twice, the second time alone$/m.test(hung.stdout) && !/^skip: /m.test(hung.stdout), said(hung));
     fs.rmSync(startsAt);
     const noRoom = gate({ TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-no-room'), STARTS: startsAt, SLOW: path.join(R, 'late-no-room'), TOOLKIT_READING_GATE_TIMEOUT_S: '2', TOOLKIT_READING_GATE_GRACE_MS: '300', TOOLKIT_STEP_STARTED: String(Date.now() / 1000), TOOLKIT_CHECK_STEP_CEILING_MS: '2000' });
     ok('a reading stopped with none of its step left is not started again, said', noRoom.status === 77 && /^skip: .*was stopped; not read again: none of the step.s time is left$/m.test(noRoom.stdout) && sidesRead() === 'base', `${sidesRead()}\n${said(noRoom)}`);
@@ -600,7 +601,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     const at = git('rev-parse', 'HEAD').stdout.trim(), doc = path.join(home, 'design-system-context.md'), was = fs.readFileSync(doc, 'utf8'), kept = { TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-edited') };
     const chromeAt = (name, first) => { const f = path.join(R, name); fs.writeFileSync(f, `#!/bin/sh\n${first}\necho "Google Chrome 158.0.1"\n`, { mode: 0o755 }); return f; };
     fs.appendFileSync(evalFile, '\n// the base read of an edited copy\n'); git('commit', '-qam', 'the reader touched');
-    gate({ ...kept, CHROME: chromeAt('chrome-edits', `echo "# edited" >> "${doc}"`) });
+    const between = gate({ ...kept, CHROME: chromeAt('chrome-edits', `grep -q edited "${doc}" || echo "# edited" >> "${doc}"`) });
+    ok('a project edited between its two copies is judged again, never one copy against the other', between.status === 0 && /the project was edited between its two copies: read again, once, alone/.test(between.stdout), said(between));
     const edited = fs.readFileSync(doc, 'utf8'), plain = chromeAt('chrome-plain', ':');
     fs.writeFileSync(doc, was);
     const back = gate({ ...kept, CHROME: plain });

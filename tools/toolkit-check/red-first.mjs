@@ -23,11 +23,14 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { counting, countRoot, sayCount } from '../shared/count.mjs';
 import { readMain } from '../claude-hooks/reports.mjs';
+import { RECORD } from './step-times.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const OWN = 'tools/toolkit-check/red-first.mjs', RECORDS = 'tools/toolkit-check/red-cases';
 const TEST = new RegExp(JSON.parse(fs.readFileSync(path.join(ROOT, 'tools/claude-hooks/loose-ends.json'), 'utf8')).files.test);
-const RUN_MS = 10 * 60 * 1000; // chosen 2026-12-23: past the longest single test file, so only a hung one meets it
+// (ten minutes, or four times the file's recorded time where that is more: a six-minute suite passed ten under load,
+// 2026-12-24, and its fix could not be proven)
+const runMs = (test) => Math.max(10 * 60 * 1000, 4 * (JSON.parse(fs.readFileSync(path.join(ROOT, RECORD), 'utf8')).steps[`s_suite ${test}`] || 0));
 const git = (root, ...a) => execFileSync('git', ['-C', root, ...a], { encoding: 'utf8', maxBuffer: 1 << 28 });
 const idOf = (report, at) => `${report}@${at}`;
 
@@ -68,7 +71,7 @@ function prove(root, commit, test, name) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'red-first-')), copy = path.join(tmp, 'repo');
   const run = () => {
     const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(TOOLKIT_|NODE_TEST|GIT_)/.test(k))), TOOLKIT_STATE_DIR: path.join(tmp, 'state'), TOOLKIT_REPORTS_FETCH: 'off', NO_COLOR: '1' };
-    const r = spawnSync(test.endsWith('.sh') ? 'bash' : test.endsWith('.py') ? 'python3' : process.execPath, [test], { cwd: copy, env, encoding: 'utf8', timeout: RUN_MS, maxBuffer: 1 << 28 });
+    const r = spawnSync(test.endsWith('.sh') ? 'bash' : test.endsWith('.py') ? 'python3' : process.execPath, [test], { cwd: copy, env, encoding: 'utf8', timeout: runMs(test), maxBuffer: 1 << 28 });
     if (r.error) throw new Error(`${test} did not run to its end: ${r.error.message}`);
     return { status: r.status, out: r.stdout + r.stderr };
   };

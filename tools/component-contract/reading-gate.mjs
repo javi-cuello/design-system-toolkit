@@ -61,7 +61,7 @@ import { UNPROVEN_KINDS } from './eval-compare.mjs';
 import { same } from './official.mjs';
 import { libraryOf, pinnedBuild } from '../parity/project.mjs';
 import { waiversByFolder } from '../parity/waivers.mjs';
-import { installedChrome } from '../shared/cdp.mjs';
+import { CHROME_UNREAD, installedChrome } from '../shared/cdp.mjs';
 import { lockDir, slots } from '../shared/lock.mjs';
 import { stepLeftMs } from '../toolkit-check/ceiling.mjs';
 import { MEASURES, legShare } from '../shared/status.mjs';
@@ -354,8 +354,8 @@ const run = (args, { env, timeout }) => new Promise((done) => {
 /* A read the machine refused, by the system's own error code, whatever words its reader puts before it (selfKeys' "could
    not be read", store.cjs' "does not parse", none): too many files or processes open, no memory, room or time, an i/o
    fault, a file busy; a program it would not start ends on the code (spawn EAGAIN). A folder where a file should be, or
-   one closed to its reader (EISDIR, EACCES, ELOOP), is the project's own. */
-export const unopened = (said) => /\b(EMFILE|ENFILE|EIO|EAGAIN|EBUSY|ENOMEM|ENOSPC|ETIMEDOUT)\b/.test(String(said || ''));
+   one closed to its reader (EISDIR, EACCES, ELOOP), is the project's own. A Chrome that gave no version is the machine's. */
+export const unopened = (said) => /\b(EMFILE|ENFILE|EIO|EAGAIN|EBUSY|ENOMEM|ENOSPC|ETIMEDOUT)\b/.test(String(said || '')) || String(said || '').includes(CHROME_UNREAD);
 export async function readSide(tools, root, label, components, { work, legs = LEGS, held = [], own = null, t0 = Date.now(), until = Infinity }) {
   // (`components`: one list for every leg, or { leg: [component] }, each leg read with its own; `own`: { leg: [component] },
   // a leg's accepted ones where it reads others too, runOf)
@@ -389,7 +389,7 @@ export async function readSide(tools, root, label, components, { work, legs = LE
   const runner = path.join(work, 'measure.mjs'), out = path.join(work, `counts-${process.hrtime.bigint()}.json`);
   if (!fs.existsSync(runner)) fs.writeFileSync(runner, RUNNER); // not-shared: the gate's own temp folder
   const r = await run([runner, evalFile, label, all.join(','), legs.join(','), out, held.filter((h) => all.includes(h)).join(','), JSON.stringify(Object.fromEntries(legs.map((leg) => [leg, own ? own[leg] || [] : compsOf(leg)])))], { env, timeout: left() });
-  if (r.over) return over('its measure');
+  if (r.over) return { ...over('its measure'), measure: true };
   try {
     const o = JSON.parse(fs.readFileSync(out, 'utf8'));
     // (a component not read, and why, kept beside the refusals as kind NOT_READ: never unmoved)
@@ -624,6 +624,8 @@ async function judgeProject({ root, label, name, acc, excused, browserMoved, hel
         if (n) { lost = true; return { error: n.replace(/^skip: [^:]+: /, '') }; }
         // (kept by the copy it reads, made after the one hashed above: the project may have been edited between)
         readKeys = keysOf(baseCode, baseRoot);
+        // (the two copies made on either side of an edit are two projects: judged again, as one stopped for its time)
+        if (acc.legs.some((leg) => readKeys[leg].file !== baseKeys[leg].file)) { lost = true; return { error: 'the project was edited between its two copies', slow: true }; }
         return limit(() => side(async () => { const run = runOf(acc, baseRead); return readSide(await baseTools(), baseRoot, label, run.components, { work, legs: run.legs, own: run.own, held, until }); }));
       })(),
       // (the re-derive and the reading one task in one slot, each under its own limit: REDERIVE_TIMEOUT, then TIMEOUT)
@@ -656,7 +658,7 @@ async function judgeProject({ root, label, name, acc, excused, browserMoved, hel
     // (where the time went, each side's legs: what a slow land is read from)
     const spent = (side, r) => (r && r.times ? [`${side} ${Object.entries(r.times).map(([l, s]) => `${l} ${s.toFixed(1)}s`).join(', ')}`] : []);
     // (one stopped for its time is not judged, said; one that broke is this change's to answer)
-    if (now.error && now.slow) return { lines: [...lines, `skip: ${name}: this change's reading: ${now.error}`], skipped: true, slow: true, browserSkip: acc.legs.includes('browser') };
+    if (now.error && now.slow) return { lines: [...lines, `skip: ${name}: this change's reading: ${now.error}`], skipped: true, slow: true, measure: now.measure, browserSkip: acc.legs.includes('browser') };
     if (now.error) return { lines: [...lines, `${name}: this change's reading failed: ${now.error}`], failed: true };
     // (an accepted component the base gave no count is not judged, each named: a fall nothing can see)
     // (one neither side counts, refused the same way or by neither, is unmoved, said as stale; any other gap is judged as any gap)
@@ -1322,7 +1324,9 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
       const until = Date.now() + stepLeftMs(), last = r.lines.at(-1);
       if (until <= Date.now()) { settle(task, { ...r, lines: [...r.lines.slice(0, -1), `${last}; not read again: none of the step's time is left`] }); continue; }
       say(`${last.replace(/^skip: /, '')}: read again, once, alone, ${Math.floor((until - Date.now()) / 1000)} s of the step left`);
-      settle(task, await judge(task, until));
+      // (its measure alone stopped twice, its readings done both times: a hang of this change's own code)
+      const again = await judge(task, until);
+      settle(task, r.measure && again.measure ? { ...again, skipped: false, failed: true, lines: [...again.lines.slice(0, -1), again.lines.at(-1).replace(/^skip: /, '') + ', twice, the second time alone'] } : again);
     }
     if (o.lines.length > 1 || o.skipped) for (const l of o.lines) say(l);
     if (o.failed) failed = true;
