@@ -30,7 +30,16 @@ try {
   ok('what stands around the copy is measured', bad('copy.html') === 1);
   put('copy.html', `<script>${fs.readFileSync(path.join(root, 'lib/x/big.js'), 'utf8').replace('xx', 'xy')}</script>`);
   ok('a changed copy is ours', bad('copy.html') === 1);
+  const article = `# Notes\n\n"Quoted" words, a\ttab and a line.\n${'word '.repeat(LIMIT / 5)}`;
+  put('research/topic/article.md', article);
+  const held = JSON.stringify(article).slice(1, -1);
+  put('research/index.html', `<script>\nconst DATA = {"articles":[{"md":"${held}"}]};\n</script>`);
+  ok('a page holding a Markdown file whole, as JSON holds it, is measured without it', bad('research/index.html') === 0);
+  put('research/index.html', `<script>\nconst DATA = {"articles":[{"md":"${held.replace('word word', 'word wort')}"}]};\n</script>`);
+  ok('…but one changed by a word still counts', bad('research/index.html') === 1);
+  put('research/index.html', `<script>\nconst DATA = {"articles":[{"md":"${held}"}]}; ${'f();'.repeat(LIMIT / 4)}\n</script>`);
+  ok('…and code beside it in the same line still counts', bad('research/index.html') === 1);
   const run = spawnSync(process.execPath, [fileURLToPath(new URL('./code-size.mjs', import.meta.url)), '--count', '--root', root], { encoding: 'utf8' });
-  ok('the count is said', run.stdout === '5 of 6\n', run.stdout + run.stderr);
+  ok('the count is said', run.stdout === '6 of 7\n', run.stdout + run.stderr);
 } finally { fs.rmSync(root, { recursive: true, force: true }); }
 console.log(`${n} passed`);

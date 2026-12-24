@@ -8,8 +8,12 @@
  * is has two owners, read here and not written again: loose-ends.json `files.code` and tools/system-mcp/validate.mjs
  * `CODE`. Vendored code is what the tree records as vendored: a folder with its own licence (loose-ends.mjs `vendored`),
  * and that folder's text wherever another file holds it whole, as plugins/_shared/sync.mjs writes it into each plugin's
- * page; only the rest of such a file is measured. A generated file is measured: it is read and loaded like any other.
- * Not opened: Markdown, JSON, YAML, .sass and .tpl files, and what git does not track.
+ * page; only the rest of such a file is measured. So is the text of any tracked Markdown file, in the form a page holds it
+ * (JSON-escaped, as research/index.html carries each article whole, research-index.mjs holding it to the file unchanged),
+ * wherever a code file holds it whole: prose is not code, and code beside it is still measured. A generated file is
+ * measured: it is read and loaded like any other. Not measured as code: Markdown, JSON, YAML, .sass and .tpl files, and
+ * what git does not track.
+ * counts less (2026-12-24): H2, a page that carries Markdown whole is measured without that text, so adding an article no longer reads as worse code: research/index.html 21 → 1 and plugins/audit-lite/code.js 8 → 7, both holding Markdown sync wrote in.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -35,8 +39,9 @@ export function sizes(root, limit = LIMIT) {
   for (const f of code) (vendored(f, (d) => folders.get(d) || []) ? theirs : ours).push(f);
   if (!ours.length) throw new Error(`no code file read in ${root}`);
   const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
-  // (only a vendored text that could take a file under the limit is worth looking for)
-  const copied = theirs.map(read).map((t) => t.trim()).filter((t) => t.length >= limit / 10).sort((a, b) => b.length - a.length);
+  // (only a vendored or Markdown text that could take a file under the limit is worth looking for; Markdown as a page holds it)
+  const prose = tracked.filter((f) => f.endsWith('.md')).map((f) => JSON.stringify(read(f)).slice(1, -1));
+  const copied = [...theirs.map(read).map((t) => t.trim()), ...prose].filter((t) => t.length >= limit / 10).sort((a, b) => b.length - a.length);
   return ours.map((file) => {
     let size = fs.statSync(path.join(root, file)).size;
     if (size > limit) {
