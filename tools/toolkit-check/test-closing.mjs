@@ -142,12 +142,18 @@ assert.deepEqual(pluginsChanged(['plugins/design-system-snapshot/code.js', 'plug
   } finally { fs.rmSync(proj, { recursive: true, force: true }); fs.rmSync(root, { recursive: true, force: true }); }
 }
 { // main's CI: red said with how many runs in a row and since when; green, none and unread each said as what they are
-  const run = (conclusion, createdAt, sha, workflowName = 'check') => ({ conclusion, createdAt, headSha: sha.padEnd(40, '0'), workflowName });
+  const run = (conclusion, createdAt, sha, workflowName = 'check') => ({ conclusion, createdAt, headSha: sha.padEnd(40, '0'), workflowName, event: workflowName === 'check' ? 'push' : 'dynamic' });
   const ask = (runs) => () => JSON.stringify(runs);
   const red = ciMain('.', ask([run('success', '2026-12-01T06:23:46Z', 'a2027484', 'scan'), run('failure', '2026-12-01T06:23:45Z', 'a2027484'), run('success', '2026-12-01T05:00:00Z', 'c', 'scan'), run('failure', '2026-11-30T22:43:04Z', '5e198cc8'), run('success', '2026-11-30T21:47:14Z', '8d372641')]));
   assert.deepEqual(red, { reds: [{ workflow: 'check', red: 2, since: '2026-11-30T22:43:04Z', sha: 'a2027484', more: false }] }, 'a red workflow is said with its count and first red run, another workflow\'s green runs between never hiding it');
   assert.deepEqual(ciMain('.', ask([run('success', '2026-12-01T07:00:00Z', 'b')])), { green: true }, 'a green newest run is green');
   assert.deepEqual(ciMain('.', ask([])), { none: true }, 'no run is none, never green');
+  assert.deepEqual(ciMain('.', ask([run('success', '2026-12-23T08:10:00Z', 'd'), run('failure', '2026-12-23T06:49:11Z', 'e', 'Dependabot Updates')])), { green: true }, 'a failed Dependabot update never reads as a red main');
+  assert.equal(ciMain('.', ask([run('failure', '2026-12-23T06:49:11Z', 'e', 'scan')])).reds?.length, 1, 'a failed scan is said with no push among the runs read');
+  assert.match(ciMain('.', ask([run('failure', '2026-12-23T06:49:11Z', 'e', 'Dependabot Updates'), run('success', '2026-12-23T06:40:00Z', 'e', 'scan')])).unread || '', /none of the last 2 runs is a push/, 'main is not read, never green or none, where no run read is a push\'s check');
+  assert.equal(ciMain('.', ask([run('cancelled', '2026-12-24T02:00:00Z', 'f'), run('failure', '2026-12-24T01:23:00Z', 'e'), run('success', '2026-12-24T00:10:00Z', 'd')])).reds?.[0].red, 1, 'a cancelled newest run never hides the red before it');
+  assert.match(ciMain('.', ask([run('cancelled', '2026-12-24T02:00:00Z', 'f'), run('success', '2026-12-24T00:10:00Z', 'd')])).unread || '', /newest.*cancelled/, 'an older green never answers for a newest push whose check was cancelled');
+  assert.ok(ciMain('.', ask([run('cancelled', '2026-12-24T02:00:00Z', 'f')])).unread, 'runs that judged nothing are main not read, never green or none');
   assert.ok(ciMain('.', () => { throw new Error('gh: not logged in'); }).unread, 'gh unreadable is said as not read, never as green');
 }
 // namedIn (multigrep.mjs) says what `git grep -l -F` says for each needle: overlapping needles (one part of another),

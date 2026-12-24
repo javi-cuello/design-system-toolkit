@@ -312,6 +312,7 @@ export function alerts(repo, ask = (args) => execFileSync('gh', args, { cwd: rep
   return { open: rows.length, by };
 }
 
+const MAIN_RUNS = ['run', 'list', '--branch', 'main', '--status', 'completed', '--limit', '60', '--json', 'conclusion,headSha,createdAt,workflowName,event'];
 /* Main's CI, read through gh: its check failed on every push for eight hours (2026-11-30 22:43 to 2026-12-01 06:23)
    while each land's local check was green, and nothing at a turn's end said so. The newest completed run on main is
    read; red is said with since when and how many runs in a row, so a failure is seen on the next turn, never by its
@@ -319,11 +320,17 @@ export function alerts(repo, ask = (args) => execFileSync('gh', args, { cwd: rep
    the test. */
 export function ciMain(repo, ask = (args) => execFileSync('gh', args, { cwd: repo, encoding: 'utf8', timeout: 4000, stdio: ['ignore', 'pipe', 'pipe'] })) {
   let runs;
-  try { runs = JSON.parse(ask(['run', 'list', '--branch', 'main', '--status', 'completed', '--limit', '60', '--json', 'conclusion,headSha,createdAt,workflowName'])); }
+  try { runs = JSON.parse(ask(MAIN_RUNS)); }
   catch (e) { return { unread: String((e && (e.stderr || e.message)) || e).trim().split('\n')[0].slice(0, 120) }; }
-  if (!runs.length) return { none: true };
+  // Dependabot's own runs judge an advisory, never main: one that failed is not run again once the package is updated by
+  // hand, so it read as red for good (2026-12-24). Whether it is still open is the alert list's to say (alerts, above).
+  const read = runs.length;
+  if (!read) return { none: true };
   // each workflow on its own: runs of another (a code scan) interleave, and its green must never hide this one's red
   const red = (r) => r.conclusion === 'failure' || r.conclusion === 'timed_out' || r.conclusion === 'startup_failure';
+  // a run cancelled or skipped judged nothing: read as the newest, it hid the red before it
+  const newest = runs.find((r) => r.event === 'push' && r.workflowName !== 'Dependabot Updates' && r.conclusion !== 'skipped');
+  runs = runs.filter((r) => r.workflowName !== 'Dependabot Updates' && (red(r) || r.conclusion === 'success'));
   const by = new Map();
   for (const r of runs) { if (!by.has(r.workflowName)) by.set(r.workflowName, []); by.get(r.workflowName).push(r); }
   const reds = [];
@@ -332,7 +339,11 @@ export function ciMain(repo, ask = (args) => execFileSync('gh', args, { cwd: rep
     let n = 0; while (n < rs.length && red(rs[n])) n++;
     reds.push({ workflow, red: n, since: rs[n - 1].createdAt, sha: rs[0].headSha.slice(0, 8), more: n === rs.length });
   }
-  return reds.length ? { reds } : { green: true };
+  if (reds.length) return { reds };
+  // (and an older green says nothing of a newest push nobody judged)
+  if (newest && !red(newest) && newest.conclusion !== 'success') return { unread: `the newest push's ${newest.workflowName} was ${newest.conclusion}` };
+  // the check runs on a push: with none among the runs read, a code scan's green says nothing of it
+  return runs.some((r) => r.event === 'push') ? { green: true } : { unread: `none of the last ${read} runs is a push's check that passed` };
 }
 
 if ((process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() === fileURLToPath(import.meta.url)) && process.argv.includes('--queue')) {
@@ -404,7 +415,7 @@ export async function pass(repos, { brief: BRIEF = false, contract, out = consol
   // each repo's origin, fetched beside the rest when its last fetch is ten minutes old (fetchDue), 5 s at most
   const fetches = new Map();
   for (const [name, repo] of repos) if (git(repo, ['rev-parse', '--abbrev-ref', '@{u}']) && fetchDue(repo)) { markFetch(repo); fetches.set(name, later('git', ['-C', repo, 'fetch', '--quiet', '--no-tags', '--prune', '--no-auto-maintenance'], { timeout: 5000, env: quietEnv(repo) })); }
-  const ciRead = repos.some(([n]) => n === 'toolkit') ? later('gh', ['run', 'list', '--branch', 'main', '--status', 'completed', '--limit', '60', '--json', 'conclusion,headSha,createdAt,workflowName'], { cwd: repos[0][1], timeout: 4000 }) : null;
+  const ciRead = repos.some(([n]) => n === 'toolkit') ? later('gh', MAIN_RUNS, { cwd: repos[0][1], timeout: 4000 }) : null;
   for (const [name, repo] of repos) {
     say(`\n${name} — ${repo}`);
     try {
