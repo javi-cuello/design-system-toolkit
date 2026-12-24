@@ -33,4 +33,18 @@ function repoConfig(repo, tool) {
   return r.config;
 }
 
-module.exports = { FILE, readRepoConfig, repoConfig };
+/* The trailers a repo's own hooks want on a commit the land makes in it (`commitTrailers`, name → value; land.mjs):
+   { trailers: [[name, value]] }, or { why } where git would not read one, or it is one the land writes itself. */
+const LANDS_OWN = ['toolkit', 'built'];
+function commitTrailers(config) {
+  const t = config.commitTrailers === undefined ? {} : config.commitTrailers;
+  if (!t || typeof t !== 'object' || Array.isArray(t)) return { why: 'commitTrailers is not an object of trailer names and their values' };
+  for (const [name, value] of Object.entries(t)) {
+    if (!/^[A-Za-z0-9][A-Za-z0-9-]*$/.test(name)) return { why: `commitTrailers names "${name}", which git reads as no trailer: letters, digits and hyphens` };
+    if (LANDS_OWN.includes(name.toLowerCase())) return { why: `commitTrailers names "${name}", which the land writes itself` };
+    if (typeof value !== 'string' || !value.trim() || /[\r\n]/.test(value)) return { why: `commitTrailers gives "${name}" no value of one line` };
+  }
+  return { trailers: Object.entries(t).map(([name, value]) => [name, value.trim()]) };
+}
+
+module.exports = { FILE, readRepoConfig, repoConfig, commitTrailers };

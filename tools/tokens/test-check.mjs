@@ -115,6 +115,19 @@ test('a pinned project passes: toolkitPin is the pin a project names (pin.mjs), 
   assert.equal(r.status, 0, r.stdout + r.stderr);
 });
 
+test('commitTrailers names the trailers a land adds to its commit: one git or the land would not take is said', () => {
+  const root = repo(), file = join(root, 'snapshot.config.json'), config = JSON.parse(readFileSync(file, 'utf8'));
+  const run = (commitTrailers) => { writeFileSync(file, JSON.stringify({ ...config, commitTrailers })); return check(root); };
+  const good = run({ Board: 'none — remade by the toolkit' });
+  assert.equal(good.status, 0, good.stdout + good.stderr);
+  for (const [bad, said] of [[['Board'], /not an object/], [null, /not an object/], [{ 'two words': 'x' }, /names "two words"/], [{ toolkit: 'none' }, /the land writes itself/], [{ Board: ' ' }, /"Board" no value/], [{ Board: 'a\nb' }, /"Board" no value/], [{ Board: 1 }, /"Board" no value/]]) {
+    const r = run(bad);
+    assert.notEqual(r.status, 0, JSON.stringify(bad));
+    assert.match(r.stdout + r.stderr, /\[code-standard rule 55\]/);
+    assert.match(r.stdout + r.stderr, said);
+  }
+});
+
 test('each way of breaking the standard is named', () => {
   const cases = [
     ['a hand edit to a generated file', (root) => appendFileSync(join(root, 'styles/generated/_tokens.scss'), ':root { --x: 1px; }\n'), /\[code-standard rule 23\].*differs/],

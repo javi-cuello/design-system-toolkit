@@ -73,6 +73,7 @@ A file no project claims is refused. When a write fails, the router keeps the pa
 | `store.cjs` | the stored layout and its one reader |
 | `owns.cjs` | what a file owns, live or stored, and which file's copy the store shows |
 | `deliver.cjs` | writes a payload through the store |
+| `after-steps.cjs` | runs a project's own `after` steps, for a delivery and for `bin/land` |
 | `spec.cjs` | compacts and resolves component specs |
 | `unpack.mjs` | unpacks a saved snapshot file |
 | `mcp.mjs` | the snapshot through the Figma MCP |

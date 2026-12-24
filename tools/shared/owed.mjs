@@ -10,9 +10,8 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { gitIn as git } from './quiet-git.cjs';
 
-const git = (repo, ...a) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const isAt = (repo, ...a) => { try { git(repo, ...a); return true; } catch { return false; } };
 const fileOf = (repo) => path.join(git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir'), 'land-queue', '.owed.json');
 const sameOwed = (a, b) => a.check === b.check && a.library === b.library;

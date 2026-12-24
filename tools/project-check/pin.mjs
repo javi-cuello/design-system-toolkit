@@ -32,10 +32,9 @@ const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../.
 // prompts and its bound; every other helper is loaded when needed, after it)
 const req = createRequire(import.meta.url);
 const { pinOf, pinFrom, writePin } = req('../shared/toolkit-pin.cjs');
-const { quietGit, fetchTimeoutMs } = req('../shared/quiet-git.cjs');
+const { gitIn: git, quietGit, fetchTimeoutMs } = req('../shared/quiet-git.cjs');
 const readRepoConfig = (repo) => req('../shared/repo-config.cjs').readRepoConfig(repo);
 export const PINS = () => process.env.TOOLKIT_PINS || path.join(os.homedir(), '.toolkit', 'pins');
-const git = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const tryGit = (dir, ...args) => { try { return git(dir, ...args); } catch { return null; } };
 
 /* The tag bin/land pushes on the tip it checked whole, `green/` and the UTC time to the second (green-tags.cjs, its form's

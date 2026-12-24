@@ -18,7 +18,10 @@
  *               `graphics: false` for a project whose graphics come from elsewhere
  *   after       { library: [step], screens: [step] } — step: { label, run, required? },
  *               run in the repo; its first line is shown, all of it logged; a
- *               required step that fails fails the snapshot
+ *               required step that fails fails the snapshot (after-steps.cjs runs
+ *               them). bin/land runs `library` again where it re-derives contracts
+ *   commitTrailers  { "<Name>": "<value>" }: trailers the repo's own hooks want,
+ *               added to the commit bin/land makes there (shared/repo-config.cjs)
  *   figmaToken  a command that prints the Figma token, when FIGMA_TOKEN is unset; else
  *               the machine's ~/.config/figma/token (bin/set-key figma)
  *
@@ -32,7 +35,6 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { spawn } = require('child_process');
 const os = require('os');
 
 const RUNS = () => process.env.TOOLKIT_SNAPSHOT_RUNS || path.join(os.homedir(), '.toolkit', 'snapshot-runs.json');
@@ -48,7 +50,7 @@ function ran(key, at = new Date().toISOString()) {
 const FRESH = [__dirname, path.join(__dirname, '..', 'component-contract')].map((d) => d + path.sep);
 function load() {
   for (const k of Object.keys(require.cache)) if (FRESH.some((d) => k.startsWith(d))) delete require.cache[k];
-  return { contract: require('./projects.cjs'), store: require('./store.cjs'), version: require('./version.cjs') };
+  return { contract: require('./projects.cjs'), store: require('./store.cjs'), version: require('./version.cjs'), after: require('./after-steps.cjs') };
 }
 
 // One reader of `snapshot.config.json`, and it is `contract.locate` — which
@@ -180,26 +182,16 @@ async function deliver(project, kind, payload, { say, under, audit = true } = {}
   const steps = [...(((config.after || {})[kind]) || []), ...toolkitSteps(kind, project, config)];
   if (!steps.length || !project.repo) return { result: 'written' };
   const kept = [];
-  let failed = null;
-  for (const step of steps) {
-    // Asynchronous: a step runs while other projects' snapshots proceed; a
-    // blocking run held the whole router, so one repo's slow build made every
-    // other project wait its turn.
-    const res = await new Promise((done) => {
-      const child = spawn(step.run, { cwd: project.repo, shell: true });
-      let text = '';
-      child.stdout.on('data', (c) => { text += c; });
-      child.stderr.on('data', (c) => { text += c; });
-      child.on('close', (status) => done({ status, text }));
-      child.on('error', (e) => done({ status: 1, text: e.message }));
-    });
-    const out = res.text.trimEnd();
-    kept.push(`=== ${step.label} (exit ${res.status}) ===\n${out}`);
+  // Asynchronous: a step runs while other projects' snapshots proceed; a
+  // blocking run held the whole router, so one repo's slow build made every
+  // other project wait its turn.
+  const red = await mods.after.runSteps(steps, project.repo, { after: (step, r) => {
+    kept.push(`=== ${step.label} (${r.why}) ===\n${r.out}`);
     // A step leads with its summary; the detail under it is for the log.
-    const first = (out.split('\n').map((l) => l.trim()).find(Boolean) || '').replace(new RegExp(`^${step.label}:\\s*`), '');
-    say(step.label, res.status === 0 ? first : `failed (exit ${res.status}) — ${first}`);
-    if (res.status !== 0 && step.required) { failed = `the snapshot is written, but the required step "${step.label}" failed: ${first || `exit ${res.status}`}.`; process.stdout.write(`${out}\n`); break; }
-  }
+    say(step.label, r.status === 0 ? r.first : `failed (${r.why}) — ${r.first}`);
+  } });
+  if (red) process.stdout.write(`${red.out}\n`);
+  let failed = red && `the snapshot is written, but the required step "${red.step.label}" failed: ${red.first || red.why}.`;
   if (P.logs) {
     fs.mkdirSync(P.logs, { recursive: true });
     const log = path.join(P.logs, `${kind}-steps-${new Date().toISOString().replace(/[:.]/g, '-')}.log`);

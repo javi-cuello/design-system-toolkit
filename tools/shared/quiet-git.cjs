@@ -8,7 +8,7 @@
  * project-check/test-pin.mjs and snapshot/test-judged-homes.mjs.
  */
 const path = require('path');
-const { spawnSync } = require('child_process');
+const { execFileSync, spawnSync } = require('child_process');
 
 /* How long one read of origin may take (TOOLKIT_ORIGIN_TIMEOUT_MS, 20 s): a listing is a few lines and a fetch the objects
    a clone lacks, so a read past it is waiting on a person (a prompt) or a dead link. */
@@ -50,6 +50,9 @@ function runGroup(file, args, opts) {
   return { ...r, over: !!(r.error && r.error.code === 'ETIMEDOUT') };
 }
 
+/* git in `dir`, its output trimmed; throws where git fails, what it said in the error's `stderr`. */
+const gitIn = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+
 /* git in `dir` that reads or writes a remote: quiet, bounded (`ms`, else ORIGIN_TIMEOUT_MS), its group killed past it;
    runGroup's result, with `why` where it failed: "timed out after N s", else git's last line. */
 function quietGit(dir, args, { ms = originTimeoutMs(), env = process.env } = {}) {
@@ -57,4 +60,4 @@ function quietGit(dir, args, { ms = originTimeoutMs(), env = process.env } = {})
   return r.status === 0 ? r : { ...r, why: r.over ? `timed out after ${ms / 1000} s` : (r.stderr || '').trim().split('\n').pop() || `git exited ${r.status}` };
 }
 
-module.exports = { originTimeoutMs, fetchTimeoutMs, quietEnv, ownRepoEnv, runGroup, quietGit };
+module.exports = { originTimeoutMs, fetchTimeoutMs, quietEnv, ownRepoEnv, runGroup, gitIn, quietGit };

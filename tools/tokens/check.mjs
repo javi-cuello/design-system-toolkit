@@ -50,11 +50,14 @@ else if (!readFileSync(wrapper, 'utf8').includes('tools/tokens/build.mjs')) say(
 
 // 3 · the config says where and what runs after a snapshot, never how CSS is
 // written; `parity` is the parity engine's facts (tolerances per kind)
-const ALLOWED = new Set(['toolkit', 'project', 'paths', 'after', 'figmaToken', 'logs', 'parity', 'styles', 'screens', 'templates', 'check', 'evals', 'toolkitPin', '_note']);
+const ALLOWED = new Set(['toolkit', 'project', 'paths', 'after', 'figmaToken', 'logs', 'parity', 'styles', 'screens', 'templates', 'check', 'evals', 'toolkitPin', 'commitTrailers', '_note']);
 // From the store, which defines the layout: this file held its own copy and
 // the two had already diverged in both directions.
 const PATHS = new Set(store.PATH_KEYS);
-const config = createRequire(import.meta.url)('../shared/repo-config.cjs').repoConfig(repo, 'tokens check');
+const { repoConfig, commitTrailers } = createRequire(import.meta.url)('../shared/repo-config.cjs');
+const config = repoConfig(repo, 'tokens check');
+const { why: badTrailers } = commitTrailers(config);
+if (badTrailers) say('code-standard rule 55', `snapshot.config.json: ${badTrailers}`);
 for (const k of Object.keys(config)) if (!ALLOWED.has(k)) say('code-standard rule 55', `snapshot.config.json carries "${k}": a repo states where its files live and what it builds after a snapshot, and nothing about how CSS is written`);
 for (const k of Object.keys(config.paths || {})) if (!PATHS.has(k)) say('code-standard rule 55', `snapshot.config.json paths carries "${k}", which is not a location the toolkit knows`);
 

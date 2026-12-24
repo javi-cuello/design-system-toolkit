@@ -45,7 +45,7 @@ import { greenTag } from '../project-check/pin.mjs';
 import { logFailure } from '../claude-hooks/events.mjs';
 import crypto from 'node:crypto';
 
-const git = (dir, ...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+const { gitIn: git, quietEnv, quietGit, fetchTimeoutMs } = createRequire(import.meta.url)('./quiet-git.cjs');
 const tryGit = (dir, ...a) => { try { return { ok: true, out: git(dir, ...a) }; } catch (e) { return { ok: false, out: [e.stdout, e.stderr].map((s) => String(s || '').trim()).filter(Boolean).join('\n') || e.message }; } };
 // a local pre-push hook's reason reaches a piped stdout, not stderr: both are kept, or the push is said refused with no why (2026-11-26)
 // (the last line said, and whether the run ended red rather than refused: what a failed run records of itself, events.mjs)
@@ -506,6 +506,15 @@ async function step(main, me, state) {
   // PS4): a batch's earlier commits reach main unchecked alone. A tag refused is said; the land stands.
   const tag = greenTag(), tagged = tryGit(dir, 'push', '-q', 'origin', `${checked}:refs/tags/${tag}`);
   if (!tagged.ok) say(`${tag} not pushed (${tagged.out.split('\n').pop()}): projects cannot pin ${checked.slice(0, 10)} until it is (git push origin ${checked}:refs/tags/${tag})`);
+  // the main checkout first: a project's own builds, run after its contracts are re-derived, call the toolkit there (its
+  // snapshot.config.json `toolkit`), so it holds the landed code, and that code's packages, before they do (report 4e500279)
+  tryGit(main, 'fetch', '-q', 'origin');
+  if (tryGit(main, 'symbolic-ref', '-q', 'HEAD').out === 'refs/heads/main') {
+    const ff = tryGit(main, 'merge', '-q', '--ff-only', 'origin/main');
+    if (!ff.ok) say(`the main checkout stays where it was (${ff.out.split('\n')[0]}); main itself is landed. Until it is pulled, project writes from it are refused (shared/trial.cjs), the router's included: git pull --ff-only there`);
+    // every worktree on the new main links to main's packages, so they follow its lockfiles
+    else for (const l of installMoved(main)) say(l);
+  }
   // the projects' contracts this landing's derive rewrites, now that it is main, before any waiter is told it landed:
   // the lines go in each landed branch's outcome, so its own bin/land says them too (a crash is said, never a failed landing)
   let said = [];
@@ -522,13 +531,6 @@ async function step(main, me, state) {
     }
   }
   setGroups(main, rest);
-  tryGit(main, 'fetch', '-q', 'origin');
-  if (tryGit(main, 'symbolic-ref', '-q', 'HEAD').out === 'refs/heads/main') {
-    const ff = tryGit(main, 'merge', '-q', '--ff-only', 'origin/main');
-    if (!ff.ok) say(`the main checkout stays where it was (${ff.out.split('\n')[0]}); main itself is landed. Until it is pulled, project writes from it are refused (shared/trial.cjs), the router's included: git pull --ff-only there`);
-    // every worktree on the new main links to main's packages, so they follow its lockfiles
-    else for (const l of installMoved(main)) say(l);
-  }
   // the files the dashboards run from have just moved: restarted now, under the lock, so the next queued land's check
   // never meets services this landing left stale (2026-11-28: a land queued before another landed was failed by the
   // dashboards that landing changed, healed only before queuing)
@@ -718,17 +720,20 @@ async function quickCheck(main, sha) {
    written (component-contract/write.cjs --only), and
    in the project's repo only those paths are committed, "Contracts re-derived after <subject of the last commit that
    moved a file derive reads>" with a Toolkit: trailer naming those files, and pushed as HEAD to the default branch,
-   never prompting. Only a repo on its default branch, tracking it, holding no commit its upstream lacks but the land's
-   own re-derives, is written to; a store its repo does not track is written and said; uncommitted changes to those
-   contracts or their specs leave the project as it is; a contract neither derive made is said on its own and left. A
-   landing that moves no file the derive reads (check-specs.cjs --inputs) asks no project. Before that, a re-derive
-   commit a refused push left (its subject, and only contract.json files) is pushed, where nothing else waits with it.
+   never prompting. Each repo is brought level with its remote first (level() below), so nothing is written on a state
+   the remote has left. Only a repo on its default branch, tracking it, holding no commit its upstream lacks but the
+   land's own re-derives, is written to; a store its repo does not track is written and said; uncommitted changes to
+   those contracts or their specs leave the project as it is; a contract neither derive made is said on its own and left.
+   What the project builds from its library (`after.library` in its snapshot.config.json) is built again and goes in the
+   same commit, named in its Built: trailer (build() below), with the trailers its hooks want (`commitTrailers` there).
+   A landing that moves no file the derive reads (check-specs.cjs --inputs) asks no project. Before that, a re-derive
+   commit a refused push left (its subject, and only contract.json files and those Built: names) is pushed, where nothing
+   else waits with it.
    Every line said is returned, for the outcome a waiter reads. Best effort: said, never a failed landing.
    2026-12-01: projects re-derived by hand and pushed ahead of their land turned every other session's land red. */
-// (git that never prompts: quiet-git.cjs, its one owner)
-const { quietEnv } = createRequire(import.meta.url)('./quiet-git.cjs');
 const RE_DERIVED = 'Contracts re-derived after ';
 async function rederive(dir, base, sha) {
+  const req = createRequire(import.meta.url), { configAbove, pinAbove } = req('./toolkit-pin.cjs');
   const said = [], tell = (l) => { said.push(l); say(l); };
   const tool = (rel) => path.join(dir, 'tools', ...rel.split('/'));
   if (!['snapshot/projects.cjs', 'snapshot/check-specs.cjs', 'component-contract/write.cjs'].every((t) => fs.existsSync(tool(t)))) return said;
@@ -771,15 +776,45 @@ async function rederive(dir, base, sha) {
     return { remote, branch: head, upstream: up.out };
   };
   // what the repo holds that its upstream does not: land's own re-derive commits (its subject, and nothing but
-  // contract.json files) and the rest, which a push would carry along and is never the land's to push
+  // contract.json files and those its Built: trailer names) and the rest, which a push would carry along and is never
+  // the land's to push
   const ahead = (cwd) => {
     const out = { ours: 0, others: 0 };
-    for (const c of pg(cwd, 'rev-list', '@{u}..HEAD').out.split('\n').filter(Boolean)) {
-      const files = pg(cwd, 'diff-tree', '--no-commit-id', '--name-only', '-r', '--root', c).out.split('\n').filter(Boolean);
-      const mine = pg(cwd, 'log', '-1', '--format=%s', c).out.startsWith(RE_DERIVED) && files.length && files.every((f) => path.basename(f) === 'contract.json');
+    for (const c of git(cwd, 'rev-list', '@{u}..HEAD').split('\n').filter(Boolean)) {
+      const files = git(cwd, 'diff-tree', '--no-commit-id', '--name-only', '-z', '-r', '--root', c).split('\0').filter(Boolean);
+      const named = git(cwd, 'log', '-1', '--format=%(trailers:key=Built,valueonly)', c);
+      let built = []; try { built = named ? JSON.parse(named) : []; } catch { /* not as the land writes it: names nothing */ }
+      const mine = git(cwd, 'log', '-1', '--format=%s', c).startsWith(RE_DERIVED) && files.length && files.every((f) => path.basename(f) === 'contract.json' || built.includes(f));
       out[mine ? 'ours' : 'others']++;
     }
     return out;
+  };
+  // the repo brought level with its remote, once a land: fetched, then fast-forwarded, or the land's own re-derive
+  // commits alone rebased onto it (report 4e500279: one was committed on a main behind its remote, refused at the push
+  // and stranded). Uncommitted work is never moved: git refuses, and that is the answer. Null, or why nothing may be
+  // written there, with the step that settles it
+  const leveled = new Map();
+  const level = (cwd) => {
+    const top = git(cwd, 'rev-parse', '--show-toplevel');
+    if (!leveled.has(top)) { let l; try { l = levelOf(top); } catch (e) { l = { why: `git did not say how it stands against its remote (${String(e.stderr || e.message).trim().split('\n').pop()})`, step: `git -C ${top} status` }; } leveled.set(top, l); }
+    return leveled.get(top);
+  };
+  const levelOf = (top) => {
+    const t = target(top);
+    if (t.why || t.local) return null; // (said, or let through, where it is written)
+    const f = quietGit(top, ['fetch', '-q', t.remote], { ms: fetchTimeoutMs() });
+    if (f.why) return { why: `${t.remote} could not be fetched (${f.why}), so what it holds is not known`, step: `git -C ${top} fetch ${t.remote}` };
+    const a = ahead(top), behind = +git(top, 'rev-list', '--count', 'HEAD..@{u}');
+    if (!behind) return null;
+    if (a.others) return { why: `${behind} commit(s) behind ${t.upstream}, with ${a.others} of its own that are not re-derived contracts`, step: `git -C ${top} pull --rebase && git -C ${top} push` };
+    const was = git(top, 'rev-parse', 'HEAD');
+    const m = a.ours ? pg(top, '-c', 'rebase.autoStash=false', 'rebase', '-q', '@{u}') : pg(top, '-c', 'merge.autoStash=false', 'merge', '-q', '--ff-only', '@{u}');
+    if (m.ok) return null;
+    // (a rebase stopped at a conflict is undone; one refused before it began has nothing to undo)
+    if (a.ours && !target(top).branch) pg(top, 'rebase', '--abort');
+    const stays = git(top, 'rev-parse', 'HEAD') === was ? '' : `, and HEAD is no longer at ${was.slice(0, 10)}`;
+    return { why: `${behind} commit(s) behind ${t.upstream}, and git refused to ${a.ours ? `rebase the ${a.ours} re-derive commit(s) waiting there` : 'fast-forward it'} (${m.whole})${stays}`,
+      step: `${pg(top, 'status', '--porcelain', '--untracked-files=no').out ? 'commit or drop the uncommitted changes, then ' : ''}git -C ${top} ${a.ours ? 'reset --keep @{u}' : 'pull --ff-only'}` };
   };
   // (named, never the push default: HEAD to the default branch; a refused push says every line of why, a hook's reason
   // coming before git's own last line)
@@ -794,16 +829,64 @@ async function rederive(dir, base, sha) {
   if (!listedStores) return said;
   // (a project that pins a toolkit commit keeps the contracts its pin derives: it moves to a later derive in its own
   // commit, pin.mjs bump, never at another's land; its pin is in the snapshot.config.json nearest above its store)
-  const { pinAbove } = createRequire(import.meta.url)('./toolkit-pin.cjs');
   // (one set but not a full commit is said, its contracts still left alone: the project asked to be pinned)
   const unpinned = () => listedStores.filter((s) => { const p = pinAbove(s.comps); if (p) tell(p.sha ? `${s.label}: pins the toolkit at ${p.sha.slice(0, 10)}: its contracts follow its pin, not re-derived here` : `${s.label}: ${p.why}: its contracts left alone, not re-derived here; set one with tools/project-check/pin.mjs`); return !p; });
+  // what the project says of its own (its snapshot.config.json, nearest above the store): what it builds from its library,
+  // where, and the trailers its hooks want: { repo, config, steps, trailers }, or { why } where that cannot be read
+  const buildsOf = (comps) => {
+    const repo = configAbove(comps);
+    if (!repo) return { steps: [], trailers: [] };
+    const { readRepoConfig, commitTrailers } = req('./repo-config.cjs');
+    const { config, error } = readRepoConfig(repo);
+    if (error) return { why: error };
+    const steps = config.after?.library ?? [], { trailers, why } = commitTrailers(config);
+    if (why) return { why: `snapshot.config.json: ${why}` };
+    if (!Array.isArray(steps) || !steps.every((s) => typeof s?.run === 'string' && typeof s.label === 'string')) return { why: 'snapshot.config.json: after.library is not a list of { label, run }' };
+    return { repo, config, steps, trailers };
+  };
+  // the contracts written, and what the project builds from its library built after them by the runner a delivery uses
+  // (snapshot/after-steps.cjs), with the landed toolkit: the tracked files built, from the repo's top, or null where
+  // nothing is to be committed, said. A build that fails has what it wrote put back, and a required one everything
+  const build = async ({ label, comps, root, own, rels, names, cmd, write }) => {
+    const { expand } = req('../snapshot/projects.cjs'), { paths } = req('../snapshot/store.cjs'), { runSteps } = req('../snapshot/after-steps.cjs'), { keepTree } = req('./kept-tree.cjs');
+    const stop = (why, then = cmd) => { tell(`${label}: ${why}: ${names} not re-derived, nothing committed; ${then}`); return null; };
+    const top = git(comps, 'rev-parse', '--show-toplevel'), inTop = (f) => path.relative(top, path.join(fs.realpathSync(path.dirname(f)), path.basename(f)));
+    if (pg(own.repo, 'rev-parse', '--show-toplevel').out !== top) return stop(`its builds run in ${own.repo}, another repo than its contracts`, `by hand: ${cmd}`);
+    const toolkit = expand(String(own.config.toolkit || ''));
+    if (!toolkit || !pg(toolkit, 'merge-base', '--is-ancestor', sha, 'HEAD').ok) return stop(`its builds run the toolkit at ${toolkit || 'no path its snapshot.config.json names'}, which does not hold ${sha.slice(0, 10)}, landed now`, `git -C ${toolkit || '<toolkit>'} pull --ff-only, then: ${cmd}`);
+    const contracts = rels.map((f) => inTop(path.join(comps, f)));
+    const whole = keepTree(top, contracts);
+    let one = null;
+    try {
+      // (never a sheet built from an uncommitted library)
+      const P = paths(own.repo, own.config.paths), reads = [comps, P.tokens, path.join(own.repo, 'snapshot.config.json')].filter((f) => fs.existsSync(f)).map(inTop);
+      const loose = whole.loose.filter((f) => reads.some((r) => f === r || (f.startsWith(`${r}/`) && ['figma.json', 'contract.json'].includes(path.basename(f)))));
+      if (loose.length) return stop(`uncommitted changes to ${loose.join(', ')}, which its builds read`, `commit or drop them, then: ${cmd}`);
+      if (!write()) { whole.back(); return null; }
+      const settle = (step, r) => { if (r.status !== 0 && !step.required) { one.back(); tell(`${label}: its build "${step.label}" failed (${r.last || r.why}): what it wrote is put back, the rest goes on`); } one.drop(); };
+      const red = await runSteps(own.steps, own.repo, { env: envIn(root), timeout: NODE_MS, before: () => { one = keepTree(top, contracts); }, after: settle });
+      if (red) { whole.back(); return stop(`its required build "${red.step.label}" failed (${red.last || red.why}): all it wrote is put back`, `once it passes: ${cmd}`); }
+      const { made, fresh, held } = whole.changed(), over = held.filter((f) => !contracts.includes(f));
+      if (over.length) { whole.back(); return stop(`its builds write over uncommitted work in ${over.join(', ')}, put back as it was`, `commit or drop it, then: ${cmd}`); }
+      if (fresh.length) tell(`${label}: its builds wrote ${fresh.join(', ')}, not tracked in its repo: left there, not committed`);
+      return made.filter((f) => !contracts.includes(f));
+    } catch (e) { whole.back(); return stop(`its builds could not be followed (${e.message.split('\n')[0]}): all they wrote is put back`); } finally { one?.drop(); whole.drop(); }
+  };
   // a commit of re-derived contracts that a refused push left: pushed now, where nothing else waits beside it
   for (const { label, comps } of listedStores) {
     if (!pg(comps, 'rev-parse', '--show-toplevel').ok) continue;
     const t = target(comps);
     if (t.why || t.local) continue;
-    const a = ahead(comps);
+    let a = ahead(comps);
     if (!a.ours) continue;
+    // (a pinned project is never moved; beside another session's commit there is no pushing, so no moving either)
+    if (!a.others && !pinAbove(comps)) {
+      const stands = level(comps);
+      if (stands) { tell(`${label}: ${a.ours} commit(s) of re-derived contracts not pushed: ${stands.why}: ${stands.step}`); continue; }
+      // (the fetch may show them there already)
+      a = ahead(comps);
+      if (!a.ours) continue;
+    }
     // (stranded beside another session's commit: a push would carry that too, so it waits, said)
     if (a.others) { tell(`${label}: ${a.ours} commit${a.ours === 1 ? '' : 's'} of re-derived contracts not pushed: ${a.others} other commit${a.others === 1 ? '' : 's'} not on ${t.upstream} sit${a.others === 1 ? 's' : ''} with it; once its session has pushed, the next bin/land pushes it`); continue; }
     const p = push(comps, t);
@@ -823,6 +906,8 @@ async function rederive(dir, base, sha) {
   if (!listedStores.length) return said;
   const derived = unpinned();
   if (!derived.length) return said;
+  // (before any store is read, since a pull moves what it holds; what stands in the way is said only of one to write)
+  for (const s of derived) if (pg(s.comps, 'rev-parse', '--show-toplevel').ok) s.stands = level(s.comps);
   // (one check per root, its stores read under it, side by side as the land holds its slot meanwhile, at most as many as
   // the lock has slots; report c5e778e3: one after another, each up to 15 minutes. Said, and then written, in the roots'
   // order, whichever answers first)
@@ -833,34 +918,43 @@ async function rederive(dir, base, sha) {
     try { Object.assign(all, JSON.parse(c.out)); } catch { tell(`contracts not re-derived${root ? ` under ${root}` : ''}: the check gave no answer (${c.err || 'no output'})`); if (!root) return said; }
   }
   const subject = pg(dir, 'log', '-1', '--format=%s', `${base}..${sha}`, '--', ...moved).out || pg(dir, 'log', '-1', '--format=%s', sha).out;
-  for (const { label, comps, root } of derived) {
+  for (const { label, comps, root, stands } of derived) {
     const r = all[path.resolve(comps)] || all[fs.realpathSync(comps)];
     if (!r) { tell(`${label}: contracts not re-derived: the check did not read its store`); continue; }
     const folders = r.rederive || [];
     // a contract neither derive made is the project's to settle, said apart, never written over
     if (folders.length && r.bad.length) tell(`${label}: left as it is, ${r.bad.length} contract(s) the landed derive cannot account for: ${r.bad.join('; ')}`);
     if (!folders.length) continue;
-    const names = folders.join(', '), rels = folders.map((d) => `${d}/contract.json`), cmd = `${root ? `TOOLKIT_PROJECTS_ROOT=${root} ` : ''}node tools/component-contract/write.cjs ${comps} --only ${folders.join(' ')}`;
+    const names = folders.join(', '), rels = folders.map((d) => `${d}/contract.json`), own = buildsOf(comps), cmd = `${root ? `TOOLKIT_PROJECTS_ROOT=${root} ` : ''}node tools/component-contract/write.cjs ${comps} --only ${folders.join(' ')}${own.steps?.length ? ` && cd ${own.repo} && ${own.steps.map((s) => s.run).join(' && ')}` : ''}`;
+    if (own.why) { tell(`${label}: ${own.why}: not re-derived, nothing written; once it is right: ${cmd}`); continue; }
     const write = (which) => { const w = nodeIn(root, tool('component-contract/write.cjs'), comps, '--only', ...which); if (!w.ok) tell(`${label}: ${which.join(', ')}: write.cjs failed (${w.err}): run ${cmd}`); return w.ok; };
-    if (!pg(comps, 'rev-parse', '--show-toplevel').ok) { if (write(folders)) tell(`${label}: ${names} re-derived; not in a git repo: written, nothing committed`); continue; }
+    const unbuilt = own.steps.length ? `; what the project builds from them is not: cd ${own.repo} && ${own.steps.map((s) => s.run).join(' && ')}` : '';
+    if (!pg(comps, 'rev-parse', '--show-toplevel').ok) { if (write(folders)) tell(`${label}: ${names} re-derived; not in a git repo: written, nothing committed${unbuilt}`); continue; }
     const tracked = pg(comps, 'ls-files', '--', ...rels).out.split('\n').filter(Boolean);
     const loose = folders.filter((d) => !tracked.includes(`${d}/contract.json`));
-    if (!tracked.length) { if (write(folders)) tell(`${label}: ${names} re-derived; not tracked in its repo (untracked or ignored): written, nothing committed`); continue; }
+    if (!tracked.length) { if (write(folders)) tell(`${label}: ${names} re-derived; not tracked in its repo (untracked or ignored): written, nothing committed${unbuilt}`); continue; }
+    if (stands) { tell(`${label}: ${stands.why}: not re-derived, nothing written: ${stands.step}, then: ${cmd}`); continue; }
     const t = target(comps);
     if (t.why) { tell(`${label}: ${t.why}: not re-derived, nothing written; once it is back on it: ${cmd}`); continue; }
-    const a = ahead(comps);
+    // (with no remote, no commit of its own can be told from one pushed)
+    const a = t.local ? { ours: 0, others: 0 } : ahead(comps);
     if (a.others) { tell(`${label}: ${a.others} commit(s) not on ${t.upstream} that are not re-derived contracts: not re-derived, nothing written; once its session has pushed them: ${cmd}`); continue; }
     // never over another session's uncommitted work, never a contract derived from an uncommitted spec, and never a
     // commit of either
     const dirty = pg(comps, 'diff', '--name-only', '--relative', 'HEAD', '--', ...folders.flatMap((d) => [`${d}/contract.json`, `${d}/figma.json`])).out.split('\n').filter(Boolean);
     if (dirty.length) { tell(`${label}: uncommitted changes to ${dirty.join(', ')}: not re-derived, nothing committed; commit or drop them, then: ${cmd}`); continue; }
-    if (!write(folders)) continue;
+    const built = own.steps.length ? await build({ label, comps, root, own, rels, names, cmd, write: () => write(folders) }) : write(folders) && [];
+    if (!built) continue;
     if (loose.length) tell(`${label}: ${loose.join(', ')} re-derived; not tracked in its repo: written, not committed`);
     const changed = pg(comps, 'diff', '--name-only', '--relative', 'HEAD', '--', ...tracked).out.split('\n').filter(Boolean);
     if (!changed.length) continue;
     const done = changed.map((f) => f.split('/')[0]).join(', ');
-    const cm = pg(comps, 'commit', '-q', '-m', `${RE_DERIVED}${subject}`, '-m', `Toolkit: ${moved.join(', ')}`, '--', ...changed);
-    if (!cm.ok) { tell(`${label}: ${done} re-derived, not committed (${cm.err}): commit ${changed.join(', ')}`); continue; }
+    // (what was built is named, so a later land knows the commit for its own; no one chose how it looks)
+    const trailers = [['Toolkit', moved.join(', ')], ...(built.length ? [['Built', JSON.stringify(built)]] : []), ...own.trailers];
+    if (built.length && !own.trailers.some(([k]) => k.toLowerCase() === 'knowledge')) trailers.push(['Knowledge', 'none — built from the contracts by the project\'s own steps, nothing designed']);
+    const top = git(comps, 'rev-parse', '--show-toplevel');
+    const cm = pg(comps, '--literal-pathspecs', 'commit', '-q', '-m', `${RE_DERIVED}${subject}`, '-m', trailers.map(([k, v]) => `${k}: ${v}`).join('\n'), '--', ...changed, ...built.map((f) => path.join(top, f)));
+    if (!cm.ok) { tell(`${label}: ${done} re-derived, not committed (${cm.whole}): commit ${[...changed, ...built].join(', ')}`); continue; }
     const p = push(comps, t);
     tell(p.local ? `${label}: ${done} re-derived and committed; no remote to push to` : p.ok ? `${label}: ${done} re-derived, committed and pushed` : `${label}: ${done} re-derived and committed; the push was refused (${p.err}): the next bin/land pushes it, or push it`);
   }

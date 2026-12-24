@@ -44,7 +44,8 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `walk.mjs` | one walk of a repo's files |
 | `repo-config.cjs` | reads a repo's `snapshot.config.json` |
 | `green-tags.cjs` | reads the `green/` and `project-green/` tags of commits checked green |
-| `quiet-git.cjs` | git that never waits on a person (`quietEnv`), its time bounds, and `runGroup`, which kills a child's whole group |
+| `quiet-git.cjs` | git that never waits on a person (`quietEnv`), `gitIn`, time bounds, and `runGroup`, which kills a child and all it started |
+| `kept-tree.cjs` | what a build changed, and its undoing |
 | `toolkit-pin.cjs` | the toolkit commit a project pins (`toolkitPin`): its one reader, writer and judge (`pinOf`) |
 | `privacy.cjs` | a private project's alias, and the masking of its label in a land's lines |
 | `push-hook.mjs` | whether a repo's pushes run its check |
@@ -67,7 +68,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `train.mjs` | `bin/train`, reviewed branches handed to bin/land |
 | `phases.mjs` | phase targets |
 | `phase-checkout.mjs` | `bin/status --checkout`: what a stage left behind |
-| `status.mjs` | `bin/status`: a staged plan's status tables and stage exits. Table 0 ranks stages, blockers and unblocks; table 3, count moves. Its `--progress` draws progress rows. `--due` lists reports a session owes |
+| `status.mjs` | `bin/status`: a staged plan's status tables and stage exits. Table 0 ranks stages, blockers and unblocks; table 3, count moves. `--progress` draws progress rows; `--due` lists reports owed |
 | `work-metrics.mjs` | whether the work method (toolkit-standard §D 28) helps, per land and branch |
 | `land-gap.mjs` | `GAP`: how far apart one land's commits on main may sit |
 | `cdp.mjs` | the Chrome DevTools client |
@@ -82,8 +83,8 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `origin.mjs` | whether a request comes from Figma |
 | `figma-rest.cjs` | the one rule for a rate-limited (429) Figma REST call |
 | `real-path.mjs` | a path in its on-disk spelling |
-| `trial.cjs` | a branch's guard against writing a real project, and the copy to try on |
-| `judged-run.mjs` | a check's command over a project as a land judges it: `--site` gives it a site built from that copy, `--build-site` builds one |
+| `trial.cjs` | a branch's guard against writing a real project, a trial copy |
+| `judged-run.mjs` | a check's command over a project as a land judges it: `--site` gives it a site built from that copy; `--build-site` always builds one |
 | `output.mjs` | the same written file for the same input |
 | `dependents.mjs` | the files that read a changed file, by distance |
 | `import-closure.mjs` | the files a module runs through |
@@ -95,7 +96,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `overrides.mjs` | what a screen may set inside a placed component; the screens skills' shared classes, reset, plan and counts |
 | `screens-walk.js` | a product file's screens as the screens audit and repair read them: pages, the walk, placed instances, and the judge (Figma's reset on a clone) |
 | `screens-session.mjs` | the node side of those two skills' sessions: exempt pages, library keys and token, the script's prelude, a service for a run |
-| `screens-diff.mjs` | a screen at a saved version against now, through Figma's REST API. `--file <key> --version <id> --screen <id>` lists each field that differs. `--versions` lists versions. |
+| `screens-diff.mjs` | a screen at a saved version against now, through Figma's REST API. `--file <key> --version <id> --screen <id>` lists each differing field; `--versions`, versions. |
 | `fake-clone.mjs` | a stand-in Figma for tests; clone, reset and swap behave as live |
 | `fixtures/slug-corpus.mjs` | names every slug copy is tested on |
 | `built.mjs` | what a test's copy of the tree leaves out |

@@ -22,7 +22,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const git = (dir, ...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+import { gitIn as git } from './quiet-git.cjs';
 /* The main checkout: the first worktree git lists (the one holding the common .git). */
 export const mainOf = (dir) => git(dir, 'worktree', 'list', '--porcelain').split('\n')[0].replace(/^worktree /, '');
 export const slug = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);

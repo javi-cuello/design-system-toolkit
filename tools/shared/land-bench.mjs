@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { gitIn as git } from './quiet-git.cjs';
 
 export async function landBench(tmp) {
   // the projects and registered round-trip roots are this run's own (none unless a case names some): the outside print
@@ -29,7 +30,6 @@ export async function landBench(tmp) {
   const { land, queued, judgeInForTest, readingsKept } = await import('./land.mjs');
 
   const remote = path.join(tmp, 'remote.git'), main = path.join(tmp, 'main'), count = path.join(tmp, 'runs');
-  const git = (dir, ...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   execFileSync('git', ['init', '-q', '--bare', '-b', 'main', remote]);
   execFileSync('git', ['clone', '-q', remote, main], { stdio: 'ignore' });
   fs.mkdirSync(path.join(main, 'bin'));

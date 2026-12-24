@@ -95,6 +95,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { gitIn as git } from './quiet-git.cjs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { mainOf, link, fresh, pidAlive } from './worktree.mjs';
@@ -108,7 +109,6 @@ import { reviewRounds, treeSig, diffSig } from '../claude-hooks/gates.mjs';
 const DAY = 24 * 3600 * 1000, WATCH_RUNS = 12, WATCH_HOURS = 6;
 // the batch: at most MAX fronts a run, and under MIN ready a run waits for more unless --now
 const BATCH = { MAX: 5, MIN: 3 };
-const git = (dir, ...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const tryGit = (dir, ...a) => { try { return { ok: true, out: git(dir, ...a) }; } catch (e) { return { ok: false, out: String(e.stdout || '').trim(), err: String(e.stderr || e.message).trim() }; } };
 const say = (l) => console.log(`train: ${l}`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

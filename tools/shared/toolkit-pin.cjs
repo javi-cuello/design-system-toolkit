@@ -27,11 +27,13 @@ function pinOf(dir) {
   try { return pinFrom(JSON.parse(fs.readFileSync(path.join(dir, CONFIG), 'utf8'))); } catch { return null; }
 }
 
-/* The pin of the nearest folder at or above `dir` holding a config (a store lies inside its project), as pinOf, or null. */
-function pinAbove(dir) {
-  for (let d = dir; d !== path.dirname(d); d = path.dirname(d)) if (fs.existsSync(path.join(d, CONFIG))) return pinOf(d);
+/* The nearest folder at or above `dir` holding a config (a store lies inside its project), or null. */
+function configAbove(dir) {
+  for (let d = dir; d !== path.dirname(d); d = path.dirname(d)) if (fs.existsSync(path.join(d, CONFIG))) return d;
   return null;
 }
+/* The pin that folder names, as pinOf, or null. */
+const pinAbove = (dir) => { const d = configAbove(dir); return d && pinOf(d); };
 
 /* The config `file` with its pin set to `sha`, the rest and its indent and final newline kept. */
 function writePin(file, sha) {
@@ -39,4 +41,4 @@ function writePin(file, sha) {
   fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(text), toolkitPin: sha }, null, indent) + (text.endsWith('\n') ? '\n' : ''));
 }
 
-module.exports = { CONFIG, pinFrom, pinOf, pinAbove, writePin };
+module.exports = { CONFIG, pinFrom, pinOf, configAbove, pinAbove, writePin };
