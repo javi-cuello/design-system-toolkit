@@ -9,8 +9,8 @@
  * kept apart from its project's home (the contract editor's Settings connects one) names it.
  *
  * Does every step that needs no decision: a snapshot.config.json skeleton,
- * bin/tokens, bin/check calling check.mjs, the .githooks/pre-push and reference-transaction shims,
- * core.hooksPath, and the repo named in the context document's
+ * bin/tokens, bin/check calling check.mjs, the .githooks/pre-push, reference-transaction and
+ * commit-msg shims, core.hooksPath, and the repo named in the context document's
  * snapshot-routing block. Overwrites nothing: a file or setting already there
  * is kept and reported, with what it lacks. Then runs `check.mjs --plan`, so
  * the gates still wanting a fact are on screen, and prints the steps that

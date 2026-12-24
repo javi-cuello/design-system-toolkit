@@ -62,7 +62,7 @@ It overwrites nothing: a file or setting already there is kept, and what it lack
 2. **Writes `snapshot.config.json`**, whose `after` runs `bin/tokens` after every library snapshot.
 3. **Writes `bin/tokens`**, the token build ([tools/tokens](../tokens/README.md)).
 4. **Writes `bin/check`**, running `check.mjs`. The repo's own steps go beside that line.
-5. **Writes the push and commit hooks** `.githooks/pre-push` and `.githooks/commit-msg`, and sets `core.hooksPath`.
+5. **Writes the hooks** `pre-push`, `reference-transaction` and `commit-msg` in `.githooks/`, and sets `core.hooksPath`.
 6. **Runs `check.mjs --plan`** and lists what is left to a person.
 
 [REFERENCE.md](REFERENCE.md#what-initmjs-writes) has each step in full. What it leaves to a person, because each is a decision:

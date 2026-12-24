@@ -34,5 +34,5 @@ A file or setting already there is kept and reported, with what it lacks: a `bin
 2. **Writes `snapshot.config.json`**: `toolkit`, `project`, the `paths` that keep the snapshot inside `figma-design-system/` (without them it is written at the repo root), `paths.styles` for the generated token CSS and Sass (a default to move), and `after`, which runs `bin/tokens` after every library snapshot.
 3. **Writes `bin/tokens`**, the token build ([tools/tokens](../tokens/README.md)).
 4. **Writes `bin/check`**, running `check.mjs`; the repo's own steps go beside that line.
-5. **Writes the push hooks** `.githooks/pre-push`, a shim handing the push to `pre-push.mjs`, and `.githooks/reference-transaction`, one handing a pushed green commit to `tag-green.mjs`, and sets `core.hooksPath`. A clone connected before 2026-12-16 gets the second by running it again.
+5. **Writes the hooks**, each a shim in `.githooks/`, and sets `core.hooksPath`: `pre-push` hands the push to `pre-push.mjs`, `reference-transaction` a pushed green commit to `tag-green.mjs`, and `commit-msg` the message being made to `commit-msg.mjs`. A clone connected before one of them existed gets it by running `init.mjs` again.
 6. **Runs `check.mjs --plan`** and lists what is left to a person.

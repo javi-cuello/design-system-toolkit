@@ -20,7 +20,7 @@ fs.writeFileSync(doc, '# Demo\n\n```json snapshot-routing\n{ "files": { "library
 const g = (...a) => { try { return execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return ''; } };
 g('init', '-q');
 const run = (...a) => spawnSync(process.execPath, [INIT, '--repo', repo, ...a], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: root } });
-const FILES = ['snapshot.config.json', 'bin/tokens', 'bin/check', '.githooks/pre-push', '.githooks/reference-transaction'];
+const FILES = ['snapshot.config.json', 'bin/tokens', 'bin/check', '.githooks/pre-push', '.githooks/reference-transaction', '.githooks/commit-msg'];
 const docBefore = fs.readFileSync(doc, 'utf8');
 
 // with no --repo it refuses, run from inside the repo it would have taken (review of 2026-12-10: it wrote there)
