@@ -1844,13 +1844,13 @@ test('push gate: the review hunts for shortcuts nobody admits, and the push wait
   assert.match(push(s, 'g3'), /left 2 shortcut\(s\) open[^]*"at":"bin\/check:3","what":"the test expects the miss"[^]*raised to 90 s/);
   hear(hunted(['bin/check:1']));
   assert.match(push(s, 'g4'), /left 2 shortcut/, 'a later review that finds none closes no row');
-  const fixed = hunted([], [], [{ at: 'bin/check:3', by: 'bin/check:5' }]);
+  const fixed = hunted([], [], [{ at: 'bin/check:3', what: 'the test expects the miss', by: 'bin/check:5' }]);
   hear(fixed);
   assert.match(push(s, 'g5'), /"bin\/check:5" does not close bin\/check:3[^]*left 2 shortcut/, 'nothing changed there since');
   fixes.add('bin/check:5');
   hear(fixed);
   assert.match(push(s, 'g6'), /^(?![^]*not in the form)[^]*left 1 shortcut\(s\) open[^]*raised to 90 s/);
-  hear(hunted([], [], [{ at: 'bin/check:4', by: 'withdrawn: the slow step is the network itself' }]));
+  hear(hunted([], [], [{ at: 'bin/check:4', what: 'the limit is raised to 90 s', by: 'withdrawn: the slow step is the network itself' }]));
   assert.equal(push(s, 'g7'), 'null', 'every row closed');
   fixes.clear(); s.clean();
   // small work is asked nothing
@@ -1892,7 +1892,7 @@ const heardAs = (name, run) => test(`the hunt's answer: ${name}`.replace("'", ''
     }, put, dir);
   } finally { Object.assign(touched, stub); fs.rmSync(dir, { recursive: true, force: true }); }
 });
-const NONE = hunted(['a.mjs:1']), FOUND = hunted(['a.mjs:1'], [row('a.mjs:1', 'the timeout is raised')]), closing = (by, at = 'a.mjs:1') => hunted([], [], [{ at, by }]);
+const NONE = hunted(['a.mjs:1']), FOUND = hunted(['a.mjs:1'], [row('a.mjs:1', 'the timeout is raised')]), closing = (by, at = 'a.mjs:1', what = 'the timeout is raised') => hunted([], [], [{ at, what, by }]);
 
 heardAs('one JSON object after the word, on its line or under it, fenced or wrapped', (owed, put, dir) => {
   const json = NONE.slice('Shortcuts: '.length), wrapped = JSON.stringify(JSON.parse(json), null, 2);
@@ -1908,7 +1908,7 @@ heardAs('what is not whole is said back with its reason, and nothing of it is ke
     [NONE.replace('{', '{"note": "a retry", '), '"note" is no key'], ['Shortcuts: {"read": ["a.mjs:1"], "found": []}', '"closed" is no key of the form, or is missing'], [hunted(['a.mjs:1'], ['a sleep']), 'is no key'],
     [hunted([], [{ ...f[0], fix: ' ' }]), '"fix" is no key'], [hunted([], [{ ...f[0], how: 'x' }]), '"how" is no key'], [hunted([]), 'all three lists are empty'],
     [NONE.replace('"found"', '"found": [{"at": "a.mjs:1", "what": "a sleep", "fix": "wait"}], "found"'), 'a key stands twice'],
-    [hunted(['a.mjs:9']), 'no line the change touched'], [hunted(['a.mjs:1', 'b.mjs:1']), '"read" names "b.mjs:1"'], [closing('report 1a2b3c4d'), 'where no row was found'],
+    [hunted(['a.mjs:9']), 'no line the change touched'], [hunted(['a.mjs:1', 'b.mjs:1']), '"read" names "b.mjs:1"'], [closing('report 1a2b3c4d'), 'which is no row found'],
   ]) {
     const said = owed(t);
     assert.ok(said.includes(why) && said.includes(t.split('\n').at(-1)) && !/shortcut\(s\) open/.test(said), `${t}\n→ ${said}`);
@@ -1927,10 +1927,11 @@ heardAs('a row is closed by a line changed since it was heard, an open report or
   for (const by of ['a.mjs:1', 'report 1a2b3c4d', 'withdrawn: the limit is the API\'s own']) assert.equal(owed(FOUND, fix, closing(by)), '', by);
   assert.equal(owed(FOUND, closing('a.mjs:1'), fix, closing('a.mjs:1')), '', 'the same answer once the line changed');
 });
-heardAs('rows add up over reviewers, one heard twice is one, and an answer closes every row at its place', (owed) => {
-  const other = hunted([], [row('./a.mjs:1', 'a sleep'), row('a.mjs:2', 'a copy')]), done = closing('report 1a2b3c4d');
+heardAs('rows add up over reviewers, one heard twice is one, and an answer closes the one row it names', (owed) => {
+  const other = hunted([], [row('./a.mjs:1', 'a sleep'), row('a.mjs:2', 'a copy')]), done = closing('report 1a2b3c4d'), shouted = hunted([], [row('a.mjs:2', 'a <b> copy')]);
   assert.match(owed(FOUND, FOUND, ['r2', other]), /left 3 shortcut/);
-  assert.match(owed(FOUND, ['r2', other], done, FOUND), /left 1 shortcut[^]*a copy/, 'a row delivered again is not opened again');
+  assert.match(owed(FOUND, ['r2', other], done, FOUND), /left 2 shortcut[^]*a sleep[^]*a copy/, 'the other row at that line stays open, and a row delivered again is not opened again');
+  assert.equal(owed(NONE, shouted, closing('report 1a2b3c4d', 'a.mjs:2', 'a <b> copy'), shouted.replace('<b>', '&lt;b&gt;')), '', 'nor one whose marks come back as entities');
 });
 heardAs('every changed code file, as it is at the push, is named by a line read in it', (owed, put, dir) => {
   const odd = 'app/(site)/[slug]+x/my page.mjs';
@@ -1938,7 +1939,11 @@ heardAs('every changed code file, as it is at the push, is named by a line read 
   const said = owed(NONE, add);
   assert.ok(/no line read in 2 changed code file\(s\)/.test(said) && said.includes(`\n  - ${odd}\n`) && /\n {2}- new\.mjs\n/.test(said) && !/- README/.test(said), said);
   assert.match(owed(FOUND, add, closing('report 1a2b3c4d')), /no line read in 2/, 'rows found or not');
-  assert.equal(owed(NONE, add, ['r2', hunted([`${odd}:1`, 'new.mjs:1'], [row(`${odd}:1`, 'a guess')])], () => put('done\n', odd), closing(`${odd}:1`, `${dir}/${odd}:1`)), '', 'read over two reviewers');
+  assert.equal(owed(NONE, add, ['r2', hunted([`${odd}:1`, 'new.mjs:1'], [row(`${odd}:1`, 'a guess')])], () => put('done\n', odd), closing(`${odd}:1`, `${dir}/${odd}:1`, 'a guess')), '', 'read over two reviewers');
+});
+heardAs('the change is told from the branch origin names as its own', (owed, put, dir) => {
+  put('x\n', 'c.mjs'); gitIn(dir, 'add', '.'); gitIn(dir, 'commit', '-qm', 'landed on dev'); gitIn(dir, 'update-ref', 'refs/remotes/origin/dev', 'HEAD'); gitIn(dir, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/dev');
+  try { put('one\ntwo\n'); assert.equal(owed(NONE), '', 'main lacks c.mjs, and the change did not touch it'); } finally { gitIn(dir, 'symbolic-ref', '-d', 'refs/remotes/origin/HEAD'); }
 });
 heardAs('an older version\'s state is one not yet answered', (owed, put, dir) => {
   for (const old of [{ said: true, rows: {} }, { said: false, odd: ['n/a'], read: ['a.mjs'], unread: [], rows: { 'a.mjs:1': { was: 'x', open: ['a.mjs:1: a guess'], by: [] } } }]) {

@@ -149,7 +149,8 @@ const SET = [['Class', /What class of fault[^?]*\?/], ['Replaced', /What did thi
    says what was touched. */
 export const touched = { of(tree, from, to) {
   const git = (...a) => spawnSync('git', ['-C', tree, '-c', 'core.quotepath=off', ...a], { encoding: 'utf8', maxBuffer: 1 << 28 }).stdout || '';
-  const base = from || git('merge-base', 'origin/main', 'HEAD').trim() || 'HEAD';
+  // (the branch a repo ships from is its own to name: origin's HEAD, else main)
+  const base = from || git('merge-base', 'origin/HEAD', 'HEAD').trim() || git('merge-base', 'origin/main', 'HEAD').trim() || 'HEAD';
   const diff = (...a) => addedLines(git('diff', '-U0', '--no-color', '--no-ext-diff', '--no-renames', '--src-prefix=b/', '--dst-prefix=b/', ...a, base, ...(from ? [to] : []))).map((l) => `${l.file}:${l.line}`);
   const whole = from ? [] : git('ls-files', '--others', '--exclude-standard', '-z').split('\0').filter(Boolean).flatMap((f) => { try { return fs.readFileSync(path.join(tree, f), 'utf8').replace(/\n$/, '').split('\n').map((_, i) => `${f}:${i + 1}`); } catch { return []; /* gone since */ } });
   return new Set([...diff(), ...diff('-R'), ...whole]);
@@ -182,8 +183,8 @@ export const setQuestions = (keys = SET.map(([k]) => k)) => asks(SET.filter(([k]
 /* The hunt for a shortcut nobody admits (§D 0, §D 10), asked of every repo's full-size review. Its answer is one JSON
    object after the word "Shortcuts": taken whole, or said back with the reason, and the push waits. */
 const huntAsk = () => `${asks([['Shortcuts', /Which shortcut[^?]*\?/]])}
-    Answered in JSON after the label, all three lists there, [] for none, and no words beside it: "read", a line the change touched in each changed code file; "found", a row per shortcut; "closed", each row now settled, "by" the line that fixed it, "report <id>" (an open one) or "withdrawn: <why it is no shortcut>". Such as:
-    Shortcuts: {"read": ["src/a.mjs:12", "src/b.mjs:3"], "found": [{"at": "src/a.mjs:12", "what": "the timeout is raised to 90 s", "fix": "find what is slow"}], "closed": [{"at": "src/b.mjs:3", "by": "src/b.mjs:4"}]}`;
+    Answered in JSON after the label, all three lists there, [] for none, and no words beside it: "read", a line the change touched in each changed code file; "found", a row per shortcut; "closed", each row now settled, its "at" and "what" as found, "by" the line that fixed it, "report <id>" (an open one) or "withdrawn: <why it is no shortcut>". Such as:
+    Shortcuts: {"read": ["src/a.mjs:12", "src/b.mjs:3"], "found": [{"at": "src/a.mjs:12", "what": "the timeout is raised to 90 s", "fix": "find what is slow"}], "closed": [{"at": "src/b.mjs:3", "what": "the error is swallowed", "by": "src/b.mjs:4"}]}`;
 const CODE = new RegExp(VOCAB.files.code);
 // a line whose first word is "Shortcuts", past marks, digits and the tags the harness wraps a report in
 const HUNT = /^(?:[\d_]|[^\w<\n]|<[^>\n]*>)*Shortcuts\b/im;
@@ -210,7 +211,8 @@ const huntOf = (hunt) => (Array.isArray(hunt.rows) ? hunt : Object.assign(hunt, 
    heard>, closed }], odd: [{ text, why, by, others, done }] }. `by`: the ids of the reviewer heard; `all`: every reviewer's so far. What was
    said back is done once its own reviewer, or one launched since, answers whole. `report`: a test's own report store. */
 export function hearHunt(hunt, text, repo, by, all, report) {
-  const heard = huntAnswers(String(text || ''));
+  // (a message delivered twice may come back with its marks written as entities)
+  const heard = huntAnswers(String(text || '').replace(/&(lt|gt|amp);/g, (_, k) => ({ lt: '<', gt: '>', amp: '&' })[k]));
   if (!heard.length) return;
   huntOf(hunt);
   const place = (ref) => path.relative(repo, path.resolve(repo, ref)), word = (v) => typeof v === 'string' && !!v.trim(), since = {};
@@ -222,9 +224,9 @@ export function hearHunt(hunt, text, repo, by, all, report) {
   const take = ({ json, keys }) => {
     const { read, found, closed } = json;
     const wrong = misfit(json, ['read', 'found', 'closed'], Array.isArray)
-      || [...found.map((r) => misfit(r, ['at', 'what', 'fix'], word)), ...closed.map((r) => misfit(r, ['at', 'by'], word))].find(Boolean);
+      || [...found.map((r) => misfit(r, ['at', 'what', 'fix'], word)), ...closed.map((r) => misfit(r, ['at', 'what', 'by'], word))].find(Boolean);
     if (wrong) return wrong;
-    if (keys !== 3 + 3 * found.length + 2 * closed.length) return 'a key stands twice in one object'; // (JSON.parse keeps the last alone)
+    if (keys !== 3 + 3 * (found.length + closed.length)) return 'a key stands twice in one object'; // (JSON.parse keeps the last alone)
     if (![...read, ...found, ...closed].length) return 'all three lists are empty';
     const far = read.find((ref) => !word(ref) || !change.has(place(ref)));
     if (far !== undefined) return `"read" names ${JSON.stringify(far)}, which is no line the change touched`;
@@ -232,8 +234,8 @@ export function hearHunt(hunt, text, repo, by, all, report) {
     // (a message is delivered twice: the same row is one)
     for (const f of found) if (!rows.some((r) => r.at === place(f.at) && r.what === f.what && r.fix === f.fix)) rows.push({ ...f, at: place(f.at), was: tree() });
     for (const c of closed) {
-      const there = rows.filter((r) => r.at === place(c.at));
-      if (!there.length) return `"closed" names ${c.at}, where no row was found`;
+      const there = rows.filter((r) => r.at === place(c.at) && r.what === c.what); // (two rows can stand at one line)
+      if (!there.length) return `"closed" names ${c.at}, "${c.what}", which is no row found`;
       if (!settles(c.by.trim(), there.filter((r) => !r.closed))) return `"${c.by}" does not close ${c.at}: it is no line changed since the row was heard, no open "report <id>", and no "withdrawn: <why>" of three words or more`;
       done.push(...there);
     }
