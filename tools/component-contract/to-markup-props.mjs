@@ -106,6 +106,9 @@ export const roleRule = (role) => rolesOf().roles[role] || null;
 export function roleFor(ask, el, has = []) {
   const { value: role } = ask.role, rule = roleRule(role), wants = ask.element.value;
   if (!role || role === 'generic' || (el && implicitRole(ask.type.value ? `${el}[type=${ask.type.value}]` : el, rolesOf()) === role)) return {};
+  // (a link's role comes with its href, its caller's to give, so none is written over it; an <a> its page says has no href
+  // has no role of its own, and says it)
+  if (el === 'a' && (ask.attributes.value || {}).href !== false && implicitRole('a[href]', rolesOf()) === role) return {};
   // (a role that owns others, a listbox its options, is their box: its items are what a person works)
   // (HTML calls an <img> interactive for its usemap alone: a part its page gives no key and no focus is none)
   if (interactive(wants) && [...(ask.focus || []), ...(ask.keys || [])].length && !interactive(el) && !(rule && rule.owns.length)) return { why: `a ${role} is a <${wants}>, whose focus and keys no role gives a ${el ? `<${el}>` : 'box'}: name it in audit-settings components.elements, or place a component that is one` };
@@ -439,9 +442,12 @@ export const wordsOfProp = (c, p) => {
   const ws = [...new Set(set)];
   return ws.length === 1 && typeof ws[0] === 'string' && !/^\{.+\}$/.test(ws[0]) ? ws[0] : undefined;
 };
+/* What a gap over a mark, or an icon drawn from its layers, adds where the project has no folder of its own icons (no
+   ICONS on `library`): the setting that has such an icon drawn from its file (withProjectIcons). '' where it has one. */
+export const iconsUnset = (library) => (library[ICONS] ? '' : '; an icon of the project\'s own is drawn from its file once snapshot.config.json paths.icons names the folder that holds it');
 /* A mark of a component no library the project reads holds, as the gap that says it: one owner, for a part of this
    component's own (unsaidOf) and one it sets inside a placed component (to-markup-insides insideOf). */
-export const unreadMark = (library, id, e) => ({ at: id, kind: 'unread-library', component: e.component, key: e.key, why: `${partName(id)}: ${e.component}, a component no library the project reads holds${originSaid(library, e.key)}: drawn as a mark of its name, never taken for an icon (no icon library is declared to hold it); frontend-build's to draw` });
+export const unreadMark = (library, id, e) => ({ at: id, kind: 'unread-library', component: e.component, key: e.key, why: `${partName(id)}: ${e.component}, a component no library the project reads holds${originSaid(library, e.key)}: drawn as a mark of its name, never taken for an icon (no icon library is declared to hold it); frontend-build's to draw${iconsUnset(library)}` });
 export function unsaidOf(c, library = {}, lang = JS, settings = HOUSE) {
   // (as build draws it: another library's instance whose insides the contract records drawn open, layers.mjs openForeign)
   c = opened(c, library);
@@ -486,7 +492,7 @@ export function unsaidOf(c, library = {}, lang = JS, settings = HOUSE) {
   if (held) for (const v of c.variants || []) for (const k of Object.keys(v.set || {})) {
     if (!k.endsWith('.component')) continue;
     const id = k.slice(0, -'.component'.length), sw = swapIn(v, id);
-    if (sw && sw.component && !placedOf(library, sw) && !(library[ICONS] && library[ICONS].named.has(sw.component)) && !out.some((u) => u.kind === 'unread-library' && u.at === id && u.component === sw.component)) out.push({ at: id, kind: 'unread-library', component: sw.component, key: sw.key, why: `${partName(id)}: ${sw.component}, which a variant swaps in, a component no library the project reads holds${originSaid(library, sw.key)}: drawn as a mark of its name, never taken for an icon; frontend-build's to draw` });
+    if (sw && sw.component && !placedOf(library, sw) && !(library[ICONS] && library[ICONS].named.has(sw.component)) && !out.some((u) => u.kind === 'unread-library' && u.at === id && u.component === sw.component)) out.push({ at: id, kind: 'unread-library', component: sw.component, key: sw.key, why: `${partName(id)}: ${sw.component}, which a variant swaps in, a component no library the project reads holds${originSaid(library, sw.key)}: drawn as a mark of its name, never taken for an icon; frontend-build's to draw${iconsUnset(library)}` });
   }
   // (and one a variant places by its key alone, the part's name kept: another set of that name no library holds, a carbon
   // time picker's Select menu at Warning, 2026-12-17; the part is drawn as the base places it, so the key is said)

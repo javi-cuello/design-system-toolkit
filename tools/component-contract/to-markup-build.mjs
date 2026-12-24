@@ -6,7 +6,7 @@ import { stacked, holdsAt, meets, placedOf, partName, variantDefaults, expand, f
 import { IDENT } from '../shared/prop-attr.mjs';
 import { optionName, takes, clashSaid, VOID } from '../shared/web-names.mjs';
 import { importNames } from '../shared/code-names.mjs';
-import { JS, opened, propsOf, argsOf, callerNamesOf, phrasing, unsaidOf, pointerWords, MODES, wholeIn, isSelf, emptyShape, at, ownIconDrawn, swapKeysOf, FOREIGN_ATTRS, ICONS, atProps, asPlaced, placedFolder, unexposed, lackOf, codeValueOf, overrideHost, iconOnlyOf, namingPartOf, callerLinksOf, namesTaken, mayHold, namedByAlt, hidesInside, kindAsks, roleFor, rootRole, roleRule, interactive, asksInput, roleApart, drawsNoWords } from './to-markup-props.mjs';
+import { JS, opened, propsOf, argsOf, callerNamesOf, phrasing, unsaidOf, pointerWords, MODES, wholeIn, isSelf, emptyShape, at, ownIconDrawn, swapKeysOf, FOREIGN_ATTRS, ICONS, atProps, asPlaced, placedFolder, unexposed, lackOf, codeValueOf, overrideHost, iconOnlyOf, namingPartOf, callerLinksOf, namesTaken, mayHold, namedByAlt, hidesInside, kindAsks, roleFor, rootRole, roleRule, interactive, asksInput, roleApart, drawsNoWords, iconsUnset } from './to-markup-props.mjs';
 import { inOrder, detachedHost, insideOf, markOf, testAt, conditionOf, kindIn, redrawnAsShape, keyOfSwap, heldByKey, twiceWhy, unkeyedWhy, keysStated } from './to-markup-insides.mjs';
 import { atCopyOf, exportOf } from './to-markup-write.mjs';
 import { tiesOf, writeTies, reachedOf } from './to-markup-ties.mjs';
@@ -507,7 +507,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
     let out;
     if (!toHeld && (icon || (e.kind === 'instance' && !placedOf(library, e)))) {
       // (one no prop swaps is unsaidOf's, said once there)
-      if (icon && !own) gaps.push(`${partName(id)}: draw what its ${icon.name} names, a component of a library the project does not read, as the project draws that library's`);
+      if (icon && !own) gaps.push(`${partName(id)}: draw what its ${icon.name} names, a component of a library the project does not read, as the project draws that library's${iconsUnset(library)}`);
       // the glyph a variant changes (an alert's error icon): the one its condition draws, else the part's own
       let glyph = icon ? { code: ref(icon.name) } : { lit: e.component };
       // (a variant that hands this layer to another of its swaps: that one's name where it holds)
@@ -564,7 +564,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
       if (e.foreign && e.fallback && icon && !wrapped && icons.length === 1) {
         const r = ref(icon.name), open = simplified(any(...(c.variants || []).filter(handedBack).map((v) => testOf(v.when)), raw(`${r} == null`), raw(`${r} === ${lang.str(icon.default ?? e.component)}`)), here);
         const frame = within(open, () => ({ tag, attrs: hook(id), children: (kids.get(id) || []).flatMap((k) => node(k, fill)).filter(Boolean) }));
-        if (!own && !gaps.includes(`${partName(id)}: ${e.component}, another library's, drawn from the layers the design records where the caller passes its default (a glyph as a box of its size and colour): draw it as the project draws that library's`)) gaps.push(`${partName(id)}: ${e.component}, another library's, drawn from the layers the design records where the caller passes its default (a glyph as a box of its size and colour): draw it as the project draws that library's`);
+        if (!own && !gaps.includes(`${partName(id)}: ${e.component}, another library's, drawn from the layers the design records where the caller passes its default (a glyph as a box of its size and colour): draw it as the project draws that library's${iconsUnset(library)}`)) gaps.push(`${partName(id)}: ${e.component}, another library's, drawn from the layers the design records where the caller passes its default (a glyph as a box of its size and colour): draw it as the project draws that library's${iconsUnset(library)}`);
         return open === TRUE ? (when ? { when, node: frame } : frame) : [{ when: whenCode(all(holds, open)), node: frame }, { when: whenCode(all(holds, not(open))), node: within(not(open), mark) }];
       }
     } else if (slot && slot.swapped && !lang.php) {
@@ -647,7 +647,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
       if (ownDrawn) { out = { tag, attrs: hook(id), children: [ownIconCall(own)] }; return when ? { when, node: out } : out; }
       // (drawn in place: its mark names the glyph (data-icon) where the frame says its component, the key and props kept)
       if (ownInline) { out = { tag: 'span', attrs: hook(id).map(([k, v]) => (k === 'data-component' ? ['data-icon', v] : [k, v])), children: ownIconInline(own, library[ICONS]).children }; return when ? { when, node: out } : out; }
-      if (e.foreign && !own) { const gap = `${partName(id)}: ${e.component}, another library's, drawn from the layers the design records (a glyph as a box of its size and colour): draw it as the project draws that library's`; if (!gaps.includes(gap)) gaps.push(gap); }
+      if (e.foreign && !own) { const gap = `${partName(id)}: ${e.component}, another library's, drawn from the layers the design records (a glyph as a box of its size and colour): draw it as the project draws that library's${iconsUnset(library)}`; if (!gaps.includes(gap)) gaps.push(gap); }
       // (a frame of shapes a variant draws as a shape itself, a field's divider drawn as one line at read-only: a drawing,
       // said as a graphic is, so a reader takes its kind there from the page: redrawnAsShape)
       out = { tag, attrs: [...hook(id), ...(redrawnAsShape(c, id) ? [['aria-hidden', { lit: 'true' }]] : [])], children: heldNodes(id, fill) };
@@ -1012,6 +1012,8 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   for (const x of props) if (x.type === 'number') gaps.push(`${x.name}: what the number does`);
   for (const x of props.filter((y) => y.clash || y.callerName)) gaps.push(x.callerName ? `${x.name}: Figma's ${x.p.figma || x.renamed} shares its name with the accessible name its caller gives (figma-standard rule 40), so it is ${x.name} here` : `${x.name}: Figma's ${x.p.figma || x.renamed} is ${clashSaid(x.clash)}, so it is ${x.name} here; name it for what it means`);
   // (a snippet's caller is made to give no name by any type: each said, as what it does no design says)
+  // (a link placed where a kind is stated: a snippet hands it no destination, and an <a> without one is read as no link)
+  if (lang.php && asks.kind) for (const x of callerLinksOf(c, library, namesTaken(c, library))) gaps.push(`${partName(x.part)}: where it leads, ${x.passes === 'href' ? 'its href' : `its ${x.passes}`}, is its caller's to give, and nothing here passes it: with none, a link is read as no link; frontend-build's to add`);
   if (lang.php) for (const x of names) gaps.push(`${x.name}: ${x.type === 'options' ? 'what it chooses from, its caller\'s to give' : x.type && x.type !== 'string' ? `${partName(x.part)}'s ${x.passes}, its caller's to give` : `${x.part ? `${partName(x.part)}'s accessible name, passed down as its ${x.passes}` : 'its accessible name, its caller\'s to give'} (figma-standard rule 40)`}; nothing here requires it`);
   // (a group named by its visible title: aria-labelledby that part, by an id each drawing makes its own (`titleId`: dom.js
   // uid, React's useId, PHP's random_bytes), so two on a page never share one; code-standard rule 9)

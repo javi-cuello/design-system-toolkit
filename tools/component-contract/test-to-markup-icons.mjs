@@ -57,6 +57,13 @@ const CLASS = { kind: 'class', prefix: 'ds-', part: '__' }, ELEMENT = { kind: 'e
   const cdNone = draw(card, 'card', made({ noIcons: true }));
   ok('and with no paths.icons, that prop\'s icon stays a mark of the component\'s name, said',
     /\$iconSwap = \$iconSwap \?\? 'Icon\/map-pin';/.test(cdNone.k) && !/snippet\('ds\/icon'/.test(cdNone.k) && /a library the project does not read/.test(cdNone.k), cdNone.k);
+  // (report 5a0f9224: a gap over an icon left undrawn names the setting that draws it, in each way one is left: its layers
+  // drawn, a prop's mark, a mark with nothing inside; red while each said only that no library was declared)
+  const lone = { contract: 1, component: 'Lone', props: {}, anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'Icon/map-pin', key: 'kmp', order: 0 } }, variants: [{ when: {}, set: { 'icon.component': 'Icon/pin', 'icon.key': 'kp' } }] };
+  const loneNone = draw(lone, 'lone', made({ noIcons: true })), swapped = { ...lone, component: 'Swapped', props: { on: { type: 'boolean', default: false, figma: 'On' } }, variants: [{ when: { on: true }, set: { 'icon.component': 'Icon/pin', 'icon.key': 'kp' } }] }, swNone = draw(swapped, 'swapped', made({ noIcons: true }));
+  ok('with no folder of the project\'s icons, each gap over a mark or an icon drawn from its layers names the setting, paths.icons; with one, none does',
+    [none.k, cdNone.k, loneNone.k].every((k) => /snapshot\.config\.json paths\.icons/.test(k)) && swNone.u.filter((x) => x.kind === 'unread-library').length === 2 && swNone.u.filter((x) => x.kind === 'unread-library').every((x) => /snapshot\.config\.json paths\.icons/.test(x.why))
+    && ![all.k, cd.k, draw(lone, 'lone', made({ files: ['building-2-16.svg'] })).k].some((k) => /snapshot\.config\.json/.test(k)), none.k + cdNone.k + loneNone.k + JSON.stringify(swNone.u));
   // two sets of one name (the store files each under a suffix of its key, owns.iconFiles): the instance's own set's
   // file, found by the key it records, never the namesake's, nor the gap a name held twice is by name alone
   const twin = { _meta: { sources: { L: { file: 'UI library', owns: { icons: ['building-2', 'building-2', 'map-pin'], iconPage: '❖ Icon',

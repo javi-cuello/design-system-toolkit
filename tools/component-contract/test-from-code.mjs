@@ -1524,7 +1524,9 @@ ok('a percentage radius is of the box, not pixels: 50% on a 120px avatar is a fu
 {
   // the corners to-code writes one per corner (top-left, top-right, bottom-right, bottom-left: Figma's order and CSS's)
   // read back in that order, a square corner 0, a full one marked; four alike are one radius, as the design says them
-  const written = (toCss({ contract: 1, component: 'split', props: {}, anatomy: { root: { kind: 'container', radius: [0, 'Radius/M', 'Radius/M', 0] } }, variants: [] }, 'split').match(/border-radius: ([^;]+);/) || [])[1] || '';
+  const sheet = toCss({ contract: 1, component: 'split', props: {}, anatomy: { root: { kind: 'container', radius: [0, 'Radius/M', 'Radius/M', 0] } }, variants: [] }, 'split');
+  // (each corner by its side of the line, so it turns with the direction: css-logical-1 §4.4; read left to right here)
+  const written = ['start-start', 'start-end', 'end-end', 'end-start'].map((c) => (sheet.match(new RegExp(`border-${c}-radius: ([^;]+);`)) || [])[1] || '?').join(' ');
   const px = { 'var(--radius-m)': '8px' }, cs = written.split(' ').map((v) => px[v] || (v === '0' ? '0px' : v));
   // covers from-code: radius-per-corner
   ok('a radius per corner is read per corner, in the order to-code writes it; four alike stay one radius',

@@ -21,7 +21,7 @@ const CLASS = { kind: 'class', prefix: 'ds-', part: '__' };
 // what the library says of its components: the native element, where it is one (audit-settings components.elements)
 const elements = { 'Status indicator': 'span', 'Page header': 'header', 'Page footer': 'footer', 'Main navigation': 'nav', 'Menu button': 'button',
   'Usage meter': 'meter', 'Upload progress': 'progress', Divider: 'hr', 'Inline code': 'code', 'Person photo': 'img', 'List item': 'li', List: 'ul',
-  'Page link': 'a', 'Dialog title': 'h2', Dialog: 'dialog', 'Confirm dialog': 'dialog', 'Side drawer': 'dialog', 'Text field': 'input', 'Field label': 'label', 'Close button': 'button', 'Titled dialog': 'dialog', 'Two-text dialog': 'dialog', 'Optional title dialog': 'dialog', 'Bare dialog': 'dialog', 'Undo button': 'button', 'Saved toast': 'li', 'Toast list': 'ul', Facts: 'dl', 'Labelled meter': 'meter', 'Labelled progress': 'progress', 'Plain box': 'div', 'Code box': 'code', 'Picked colour': 'select', 'Turning divider': 'hr', 'Code block': 'pre', Story: 'article', Alert: 'section', 'Trail of pages': 'nav', Crumb: 'a' };
+  'Page link': 'a', 'Dialog title': 'h2', Dialog: 'dialog', 'Confirm dialog': 'dialog', 'Side drawer': 'dialog', 'Text field': 'input', 'Field label': 'label', 'Close button': 'button', 'Titled dialog': 'dialog', 'Two-text dialog': 'dialog', 'Optional title dialog': 'dialog', 'Bare dialog': 'dialog', 'Undo button': 'button', 'Saved toast': 'li', 'Toast list': 'ul', Facts: 'dl', 'Labelled meter': 'meter', 'Labelled progress': 'progress', 'Plain box': 'div', 'Code box': 'code', 'Picked colour': 'select', 'Turning divider': 'hr', 'Code block': 'pre', Story: 'article', Alert: 'section', 'Trail of pages': 'nav', Crumb: 'a', 'Off link': 'a' };
 // (and the kind of each, as its context document's table says it: its part of the kind, its name, its states, its layers' parts)
 const KINDS = componentKinds(`## Component kinds
 
@@ -41,6 +41,8 @@ const KINDS = componentKinds(`## Component kinds
 | Live message | alert | live alert | | | |
 | Trail of pages | breadcrumbs | navigation | aria-label | | list → list; item → item; item_2 → item |
 | Crumb | breadcrumbs | link | Label | Current=True → aria-current=page | |
+| Off link | link | disabled link | Label | | |
+| Action list | description-list | none | | | more → action |
 | Confirm dialog | modal-dialog | alert dialog | | | heading → title; close → close button |
 | Side drawer | drawer | drawer | | | heading → title; close → close button |
 | Field | feedback-message | none | | Invalid=True → aria-invalid on input | input → control; message → feedback-message |
@@ -130,6 +132,8 @@ contract('Alert', { props: { title: words('Title', 'Card declined', 'title') }, 
 contract('Live message', { parts: { note: text('Saved') } });
 contract('Crumb', { props: { label: words('Label', 'Home', 'label'), current: { type: 'boolean', default: false, figma: 'Current' } }, parts: { label: text('{label}') } });
 contract('Trail of pages', { parts: { list: { kind: 'container' }, item: held('list', 0, { kind: 'container' }), item_2: held('list', 1, { kind: 'container' }), crumb: held('item', 0, placed('Crumb')), crumb_2: held('item_2', 0, { ...placed('Crumb'), with: { Label: 'Lamps', Current: 'True' } }) } });
+contract('Off link', { props: { label: words('Label', 'Home', 'label') }, parts: { label: text('{label}') } });
+contract('Action list', { parts: { more: placed('Page link') } });
 contract('Popover box', { parts: { note: text('Share') } });
 contract('Share', { parts: { open: placed('Undo button'), panel: { kind: 'container', layout: { direction: 'column', gap: 4 } }, words: held('panel', 0, text('Copy the link')), close: held('panel', 1, placed('Close button')) } });
 contract('Share box', { parts: { open: placed('Undo button'), panel: placed('Popover box') } });
@@ -149,7 +153,8 @@ for (const x of ['Plain box', 'Code box']) contract(x, { parts: { icon: mark } }
 // what a component's React file returns: the drawing, never the types or the notes over it
 const reactFile = (name) => toReact(library[name], folderOf(name), { naming: CLASS, library });
 const inReact = (name) => { const r = reactFile(name); return r.slice(r.indexOf('  return (')).replace(/\s+/g, ' '); };
-const phpOf = (name) => toSnippet(library[name], folderOf(name), { naming: { kind: 'element', prefix: 'ds-' }, library }).replace(/\/\*[\s\S]*?\*\//g, '');
+const phpFile = (name) => toSnippet(library[name], folderOf(name), { naming: { kind: 'element', prefix: 'ds-' }, library });
+const phpOf = (name) => phpFile(name).replace(/\/\*[\s\S]*?\*\//g, '');
 
 /* ── what the kind the project states asks, as each framework writes it ── */
 const element = (name) => toElement(library[name], folderOf(name), { naming: { kind: 'element', prefix: 'ds-' }, library });
@@ -169,6 +174,10 @@ ok('an alert is a section named by its title, its icon hidden, and a live one an
 // covers markup: breadcrumbs
 ok('breadcrumbs are a named navigation holding a list of items, the current link aria-current="page" and no other', everywhere('Trail of pages', /<nav [^>]*aria-label=\{label.*role="list".*role="listitem".*role="listitem"/, /role: "list".*role: "listitem"/s, /role="list".*role="listitem"/s)
   && everywhere('Crumb', /aria-current=\{current \? "page" : undefined\}/, /"aria-current": current \? "page" : null/, /\$current \? ' aria-current=/) && /current /.test(inReact('Trail of pages')), inReact('Trail of pages') + inReact('Crumb'));
+// (report 2970a9aa: red while the role was written on every <a> its kind's page calls a link)
+const saysLink = (name) => [inReact(name), element(name), phpOf(name)].map((s) => /role(=|: |' => )["']link["']/.test(s));
+ok('a link takes its role from its href, on its own element and where it is placed, so none is written; one its page says has no href is told it is one', ['Crumb', 'Action list'].every((x) => saysLink(x).every((y) => !y)) && saysLink('Off link').every(Boolean), JSON.stringify(['Crumb', 'Action list', 'Off link'].map(saysLink)));
+ok('…and a snippet, which hands a placed link no destination, says so, one line for each, and none where it places none', (phpFile('Page header').match(/frontend-build: Brand: where it leads, its href/g) || []).length === 1 && /frontend-build: More: where it leads, its href/.test(phpFile('Action list')) && !/where it leads/.test(phpFile('Crumb')), phpFile('Page header') + phpFile('Action list'));
 ok('what no role can give is said and not written: a button no setting names, an item whose States give no selection', !/role=|aria-pressed/.test(inReact('Unnamed button')) && /a button is a <button>, whose focus and keys no role gives a box/.test(reactFile('Unnamed button'))
   && !/role=/.test(inReact('Stateless item')) && /role treeitem requires aria-selected/.test(reactFile('Stateless item')), reactFile('Unnamed button') + reactFile('Stateless item'));
 ok('a popover\'s box, whose page states no role, is given none', !/role=/.test(inReact('Popover box')) && /popover states no role/.test(reactFile('Popover box')), reactFile('Popover box'));
@@ -188,18 +197,18 @@ else {
     await tab.evaluate('document.body.insertAdjacentHTML("beforeend", "<div id=drawn></div>")');
     // a component drawn with these props, its caller's own nodes in its body slot (`given`, as HTML): its elements, and what
     // the browser tells a reader of them
-    const draw = async (name, props = {}, given = '') => {
-      const dom = await call(tab, (folder, own, html) => {
+    const draw = async (name, props = {}, given = '', placed = {}) => {
+      const dom = await call(tab, (folder, own, html, parts) => {
         const at = document.getElementById('drawn'), t = document.createElement('template');
         t.innerHTML = html;
-        at.replaceChildren(window.R[folder](html ? { ...own, body: [...t.content.childNodes] } : own));
+        at.replaceChildren(window.R[folder](html ? { ...own, body: [...t.content.childNodes] } : own, undefined, parts));
         const attrs = (e) => Object.fromEntries([...e.attributes].map((a) => [a.name, a.value]));
         const all = [...at.querySelectorAll('*')], hidden = (e) => !!e.closest('[aria-hidden="true"]');
         const walk = document.createTreeWalker(at, NodeFilter.SHOW_TEXT), told = [];
         while (walk.nextNode()) if (!hidden(walk.currentNode.parentElement)) told.push(walk.currentNode.data.trim());
         return { tags: all.map((e) => e.localName), host: attrs(all[0]), inner: all[1] ? attrs(all[1]) : {}, roles: all.filter((e) => e.hasAttribute('role')).length,
           drawings: all.filter((e) => e.localName === 'svg').map(hidden), told: told.filter(Boolean).join(' '), html: at.innerHTML };
-      }, folderOf(name), props, given);
+      }, folderOf(name), props, given, placed);
       const read = await a11yRead(tab, '#drawn');
       if (read.unread) throw new Error(read.unread);
       return { ...dom, tree: read.nodes.map((x) => `${x.role}:${x.name}`), stops: read.tab.length, axe: read.axe.map((v) => v.id) };
@@ -242,7 +251,7 @@ else {
     // covers markup: card
     ok('…and in React a div, which may hold a heading', /^ return \( <div /.test(inReact('Card')) && !/role=|aria-label/.test(inReact('Card')), inReact('Card'));
 
-    const header = await draw('Page header', { navLabel: 'Main', accountLabel: 'Account', navMenuLabel: 'Menu' });
+    const header = await draw('Page header', { navLabel: 'Main', accountLabel: 'Account', navMenuLabel: 'Menu' }, '', { brand: { props: { href: '#home' } } });
     // covers markup: header
     ok('a header is the page\'s banner by its element, its navigation and its icon-only button named by its caller',
       header.tags[1] === 'header' && !/<header[^>]* role=/.test(header.html) && ['banner:', 'navigation:Main', 'button:Account', 'link:Home'].every((x) => header.tree.includes(x)), header);
