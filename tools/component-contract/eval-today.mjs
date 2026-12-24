@@ -56,7 +56,7 @@ export function figmaInputs(where, only = [], settings = drawSettings(), deriveO
   // read-back is derived under, its own library's (deriveOptionsFor, as to-figma --verify derives it); its mode axes
   // come from the tokens, in the store's hash; and the names the token build writes per collection, which decide what a
   // placed instance's binding from another collection keeps: a build that changes them moves the read-back)
-  const set = (f) => { const o = deriveOf(f) || {}; return sha(JSON.stringify([settings, o.stateAxis ?? null, o.pointerStates ?? null, ...(o.prefixedTokens ? [o.prefixedTokens] : [])])); };
+  const set = (f) => { const o = deriveOf(f) || {}; return sha(JSON.stringify([settings, req('../snapshot/projects.cjs').stateAxisIn({ stateAxis: o.stateAxis, stateAxes: (o.settings || {}).stateAxes }, (listed.find((x) => x.folder === f) || { contract: {} }).contract.component), o.pointerStates ?? null, ...(o.prefixedTokens ? [o.prefixedTokens] : [])])); };
   // (and the route it is drawn by, drawRoute: one drawn on another is stale, routeMoved)
   const route = drawRoute();
   // (and what a drawing would be today, to-figma's drawingKey: all a reading that kept its walked drawing is stale by,
@@ -341,7 +341,7 @@ export async function standing(where, label, legs = ['self', 'second'], { today 
     const x = m.legs[leg][c]; if (!x) continue;
     if (!x.rows) { if (named.has(c)) out[leg][c] = { unread: x.skipped || 'not read' }; continue; }
     // (the tiers judged as if current: a stale reading's are what it read, held to as main's, never counted)
-    const y = { ...x, stale: null, kinds: x.rows.length ? rowKinds(where, c, x.rows, x.unsaid || [], leg) : [] };
+    const y = { ...x, stale: null, kinds: x.rows.length ? rowKinds(where, c, x.rows, x.unsaid || [], leg, x.stated) : [] };
     // (each guess as rule:at, so a rule spreading to another field is a gain; a reading with no tags said untagged)
     out[leg][c] = { rows: x.rows.length + (x.left || []).length, rowKeys: [...x.rows, ...(x.left || [])].map((v) => (v && v.at) || at(v)).sort(byCodePoint), ...(x.untagged ? { untagged: true } : { assisted: Object.entries(x.assisted || {}).flatMap(([k, l]) => (l || []).map((v) => `${k}:${at(v)}`)).sort(byCodePoint) }),
       unsaid: (x.unsaid || []).map((u) => `${u.at}:${u.kind}`).sort(byCodePoint), predicted: x.predicted || 0, cut: x.cut || 0, notCompared: [...(x.notCompared || [])].map(at).sort(byCodePoint),

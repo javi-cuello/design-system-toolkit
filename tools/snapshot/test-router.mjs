@@ -3278,6 +3278,29 @@ test('a state value ruled for one component is its own: a press in one, held in 
   assert.match(bad({ 'State=Active': { pseudo: ':active', source: src, atribute: '[a]' } }), /atribute: no field of a ruling/);
 });
 
+test("a component's own state axis (variants.stateAxes) is the one its rulings, its settings and its refusals are read by", () => {
+  const src = 'https://example.com/x.scss#L1', off = { pseudo: null, source: src };
+  const set = (variants) => contract.flatSettings({ variants: { stateAxis: 'state', disabledAxis: 'Off', pseudoClasses: { Hover: ':hover' } } }, { variants });
+  const made = (component, figma) => ({ component, props: { state: { type: 'enum', figma, role: 'interaction', values: ['rest', 'hover', 'gone'], figmaValues: ['Rest', 'Hover', 'Gone'], pointer: ['hover'] } } });
+  const t = set({ stateAxes: { Caption: 'States', Tag: 'State' }, stateValues: { Caption: { 'States=Gone': off }, Tag: { 'State=Gone': { pseudo: ':active', source: src } } } });
+  const all = [[made('Caption', 'States'), t], [made('Tag', 'State'), t], [made('Card', 'state'), t]];
+  assert.deepStrictEqual(contract.stateValuesRefused(all), []);
+  assert.deepStrictEqual(contract.stateAxesRefused(all), []);
+  assert.deepStrictEqual(all.map(([c, s]) => { const r = contract.recordSettings(c, s), own = contract.contractSettings(r); return [own.stateAxis, own.axisOrder.at(-1), contract.heldStates(r), r.props.state.pointer]; }),
+    [['States', 'States', ['gone'], ['hover']], ['State', 'State', [], ['hover', 'gone']], ['state', 'state', [], ['hover']]]);
+  assert.strictEqual(contract.componentSettings(t, 'Card'), t, "one with no axis of its own keeps the library's settings as they are");
+  assert.strictEqual(contract.componentSettings(contract.componentSettings(t, 'Tag'), 'Card'), t, 'another component is never read under this one\'s');
+  // (a ruling by the library's spelling reaches no component that has its own, and is refused there)
+  assert.match(contract.stateValuesRefused([[made('Tag', 'State'), set({ stateAxes: { Tag: 'State' }, stateValues: { Tag: { 'state=Gone': off } } })]]).join(), /^Tag, state=Gone: names no value of its state axis, State$/);
+  const every = (key) => { const s = set({ stateAxes: { Tag: 'State' }, stateValues: { '*': { [key]: off } } }); return contract.stateValuesRefused([[made('Tag', 'State'), s]]).join(); };
+  assert.strictEqual(every('State=Gone'), '');
+  assert.match(every('state=Gone'), /no component of the design has such a value/);
+  const no = (stateAxes) => contract.stateAxesRefused([[made('Tag', 'State'), set({ stateAxes })]]).join();
+  assert.match(no({ Tagg: 'State' }), /^Tagg: the design has no such component$/);
+  assert.match(no({ Tag: 'States' }), /^Tag: the design gives it no property "States" with options \(State\)$/);
+  assert.strictEqual(no({ Tag: null }), '');
+});
+
 test('a state value ruled for the whole library ("*") is every component\'s that has it, a component\'s own ruling winning', () => {
   const src = 'https://example.com/x.scss#L1', set = (stateValues) => contract.flatSettings({ variants: { stateAxis: 'State', pseudoClasses: { Hover: ':hover' } } }, { variants: { stateValues } });
   const made = (component, figmaValues = ['Enabled', 'Hover', 'Off']) => ({ component, props: { state: { type: 'enum', role: 'interaction', values: figmaValues.map((v) => v.toLowerCase()), figmaValues, pointer: ['hover'] } } });

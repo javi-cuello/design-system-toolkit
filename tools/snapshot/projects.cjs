@@ -1336,7 +1336,11 @@ const statesRuled = (t, component) => {
   const said = new Set(Object.keys(own || {}).map(stateKey));
   return { ...Object.fromEntries(Object.entries(every).filter(([k]) => !said.has(stateKey(k)))), ...own };
 };
-const valueRuled = (t, key) => (key.startsWith(`${t.stateAxis}=`) ? key.slice(t.stateAxis.length + 1) : null);
+/* The state axis of one component: the library's `variants.stateAxis`, or the property `variants.stateAxes` names for that
+   component, which spells it otherwise (null, it has none). By that setting alone: State beside a library's state may be
+   another thing, so no case or plural is folded here. */
+const stateAxisIn = (t, component) => { const own = forComponent((t && t.stateAxes) || undefined, component); return own === undefined ? (t && t.stateAxis) ?? null : own; };
+const valueRuled = (t, key, component) => { const axis = stateAxisIn(t, component); return axis && key.startsWith(`${axis}=`) ? key.slice(axis.length + 1) : null; };
 /* The values of a contract's state axis as Figma spells them: its own `figmaValues`, else the word a library drawn from the
    contract writes (layers.mjs figmaWord). */
 const spelled = (p) => (p.values || []).map((v, i) => (p.figmaValues || [])[i] ?? require('../component-contract/layers.mjs').figmaWord(v));
@@ -1344,7 +1348,7 @@ const stateSpellings = (c) => new Set(Object.values((c && c.props) || {}).filter
 /* A component's rulings by the value each reaches: [value, ruling]. */
 function stateRulings(t, component, c) {
   const has = c && stateSpellings(c);
-  return Object.entries(statesRuled(t, component) || {}).map(([k, x]) => [valueRuled(t, k), x]).filter(([v]) => v !== null && (!has || has.has(v)));
+  return Object.entries(statesRuled(t, component) || {}).map(([k, x]) => [valueRuled(t, k, component), x]).filter(([v]) => v !== null && (!has || has.has(v)));
 }
 /* A boolean ruled beside the states: `"Show focus indicator=True": { "pseudo": ":focus-visible", "source": "…" }` says the
  * boolean draws the narrower half of the state ruled the wider pseudo-class (NARROWER). [prop key, the side ruled] for a
@@ -1367,7 +1371,7 @@ function stateFolds(t, component, c, pseudoOf) {
   const taken = new Set();
   return Object.entries(statesRuled(t, component) || {}).flatMap(([key, x]) => {
     const at = booleanRuled(c, key);
-    if (!at || !x || valueRuled(t, key) !== null) return [];
+    if (!at || !x || valueRuled(t, key, component) !== null) return [];
     const wider = NARROWER[x.pseudo], state = wider && p && (p.values || []).find((v) => pseudoOf(v) === wider);
     if (state === undefined || !state) return [{ key, why: wider ? `${key}: no state of the design is ruled ${wider}, which ${x.pseudo} narrows` : `${key}: a boolean's pseudo narrows a state's (${Object.keys(NARROWER).join(', ')})` }];
     // (a state is narrowed once: a second boolean ruled the same has no value left to be)
@@ -1378,9 +1382,21 @@ function stateFolds(t, component, c, pseudoOf) {
 }
 const pseudoIn = (pseudo) => (v) => { const k = Object.keys(pseudo || {}).find((n) => stateKey(n) === stateKey(v)); return k === undefined ? undefined : pseudo[k]; };
 // (the settings each component's were made from, so a contract is read under its library's, never over another reading)
-const RULED = new WeakMap(), MADE_FROM = new WeakMap();
+const RULED = new WeakMap(), MADE_FROM = new WeakMap(), AXED = new WeakMap();
+/* The settings with the component's own state axis in the library's place, wherever they name it; themselves where it has none of its own. */
+function underItsAxis(t, component) {
+  const axis = stateAxisIn(t, component);
+  if (axis === ((t && t.stateAxis) ?? null)) return t;
+  const memo = AXED.get(t) || AXED.set(t, new Map()).get(t);
+  if (!memo.has(axis)) {
+    const made = { ...t, stateAxis: axis, ...(t.axisOrder && { axisOrder: t.axisOrder.map((a) => (a === t.stateAxis ? axis : a)).filter(Boolean) }) };
+    MADE_FROM.set(made, t);
+    memo.set(axis, made);
+  }
+  return memo.get(axis);
+}
 function componentSettings(given, component, c = null) {
-  const t = MADE_FROM.get(given) || given, own = statesRuled(t, component);
+  const from = MADE_FROM.get(given) || given, t = underItsAxis(from, component), own = statesRuled(t, component);
   if (own === null) return t;
   const wrong = rulingsRefused(component, own);
   if (wrong.length) throw stateValuesError(wrong);
@@ -1398,7 +1414,7 @@ function componentSettings(given, component, c = null) {
     const folds = stateFolds(t, component, c, pseudoIn(pseudo)).filter((f) => !f.why).map(({ key: _, ...f }) => f);
     for (const f of folds) { pseudo[f.value] = f.pseudo; pointer.push(f.value); }
     const made = { ...t, pseudoClasses: pseudo, pointerStates: pointer, ...(folds.length && { stateFolds: folds }), ...(Object.keys(attributes).length && { stateAttributes: attributes }) };
-    MADE_FROM.set(made, t);
+    MADE_FROM.set(made, from);
     memo.set(key, made);
   }
   return memo.get(key);
@@ -1442,21 +1458,36 @@ function stateValuesRefused(held) {
     if (!isObject(all)) { out.add('not an object, "<component>" to its rulings'); continue; }
     for (const [n, own] of Object.entries(all)) { if (n !== '*' && !names.has(n)) out.add(`${n}: the design has no such component`); for (const line of rulingsRefused(n, own)) out.add(line); }
     for (const key of isObject(all['*']) ? Object.keys(all['*']) : []) {
-      const v = valueRuled(t, key);
+      // (a value of the library's axis, or of one a component names its own)
+      const reach = held.filter(([d, s]) => s && s.stateValues === all && valueRuled(s, key, d.component) !== null), v = valueRuled(t, key) ?? (reach.length ? valueRuled(t, key, reach[0][0].component) : null);
       // (a boolean's: a component that has it and no such state keeps it a prop, refused only where it folds in none)
       const folds = v === null ? held.flatMap(([d, s]) => (s && s.stateValues === all && booleanRuled(d, key) ? foldsOf(t, d).filter((f) => f.key === key) : [])) : [];
       if (folds.length) { if (folds.every((f) => f.why)) out.add(`*, ${folds[0].why}`); else for (const f of folds) if (f.twice) out.add(`*, ${f.why}`); continue; }
       if (v === null) out.add(`*, ${key}: names no value of the state axis${t.stateAxis ? `, ${t.stateAxis}` : ''}`);
-      else if (!held.some(([d, s]) => s && s.stateValues === all && stateSpellings(d).has(v))) out.add(`*, ${key}: no component of the design has such a value`);
+      else if (!reach.some(([d]) => stateSpellings(d).has(v))) out.add(`*, ${key}: no component of the design has such a value`);
     }
     const own = Object.prototype.hasOwnProperty.call(all, c.component) ? all[c.component] : null;
     if (isObject(own)) for (const f of foldsOf(t, c)) if (f.why && Object.prototype.hasOwnProperty.call(own, f.key)) out.add(`${c.component}, ${f.why}`);
     for (const key of isObject(own) ? Object.keys(own) : []) {
-      const at = `${c.component}, ${key}`, v = valueRuled(t, key), p = Object.values(c.props || {}).find((q) => q && q.role === 'interaction');
+      const at = `${c.component}, ${key}`, axis = stateAxisIn(t, c.component), v = valueRuled(t, key, c.component), p = Object.values(c.props || {}).find((q) => q && q.role === 'interaction');
       if (v === null && booleanRuled(c, key)) continue;
-      if (v === null || !p) out.add(`${at}: names no value of its state axis${t.stateAxis ? `, ${t.stateAxis}` : ''}`);
+      if (v === null || !p) out.add(`${at}: names no value of its state axis${axis ? `, ${axis}` : ''}`);
       else if (!spelled(p).includes(v)) out.add(`${at}: the design has no such value (${spelled(p).join(', ')})`);
     }
+  }
+  return [...out].sort();
+}
+/* Why `variants.stateAxes` cannot be followed, a line each: an entry of no component of the design, or naming a property that
+   component has not (one with options: a state is one of them). */
+function stateAxesRefused(held) {
+  const out = new Set(), names = new Set(held.map(([c]) => c.component));
+  for (const [c, settings] of held) {
+    const all = (settings || {}).stateAxes;
+    if (all === undefined || all === null) continue;
+    if (!isObject(all)) { out.add('not an object, "<component>" to its state axis'); continue; }
+    for (const n of Object.keys(all)) if (!names.has(n)) out.add(`${n}: the design has no such component`);
+    const axis = forComponent(all, c.component), axes = Object.values(c.props || {}).filter((p) => p && p.type === 'enum').map((p) => p.figma);
+    if (axis !== undefined && axis !== null && c.props && !axes.includes(axis)) out.add(`${c.component}: the design gives it no property ${JSON.stringify(axis)} with options (${axes.join(', ') || 'none'})`);
   }
   return [...out].sort();
 }
@@ -1470,7 +1501,7 @@ function holdStateValues(componentsDir, of, settingsOf) {
   // (the library's one map too: a word that is no pseudo-class makes a rule no browser matches, and the state is lost)
   const wrong = new Set(Object.values(of.ctx.libraries || {}).flatMap((l) => { const m = l.tokens && l.tokens.pseudoClasses; return m == null ? [] : !isObject(m) ? ['not an object, "<state>" to its pseudo-class'] : Object.entries(m).filter(([, x]) => !isPseudoClass(x)).map(([k, x]) => `${k}: ${JSON.stringify(x)} is not one pseudo-class CSS has and that takes no argument (":active")`); }));
   if (wrong.size) throw stateValuesError([...wrong].sort(), 'pseudoClasses');
-  if (!Object.values(of.ctx.libraries || {}).some((l) => l.tokens && l.tokens.stateValues != null)) return new Map();
+  if (!Object.values(of.ctx.libraries || {}).some((l) => l.tokens && (l.tokens.stateValues != null || l.tokens.stateAxes != null))) return new Map();
   const read = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
   const gone = new Set(require('./store.cjs').goneFolders(of.paths).map((g) => g.folder)), held = [], byFolder = new Map();
   for (const d of fs.existsSync(componentsDir) ? fs.readdirSync(componentsDir).sort() : []) {
@@ -1481,6 +1512,8 @@ function holdStateValues(componentsDir, of, settingsOf) {
     if (c) byFolder.set(d, own || c);
     held.push(c ? [own || c, t] : [{ component: of.nameOf(d) }, { ...t, stateValues: undefined }]);
   }
+  const axes = stateAxesRefused(held);
+  if (axes.length) throw stateValuesError(axes, 'stateAxes');
   const lines = stateValuesRefused(held);
   if (lines.length) throw stateValuesError(lines);
   return byFolder;
@@ -1496,7 +1529,7 @@ function contractSettings(c) {
  * `{ "<component>": <value> | null }`, that component's entry (null, none, said; a component left out, undefined,
  * unsaid); else the one value the library gives every component. `byName(map)` tells such a map from the setting's own
  * value where that is an object too (variants.textEntry's `{ placeholder, value }`). The one reading of every setting
- * that may differ by component (variants.checkedAxis, variants.textEntry, variants.imageVariant, components.rootWidth;
+ * that may differ by component (variants.stateAxes, variants.checkedAxis, variants.textEntry, variants.imageVariant, components.rootWidth;
  * components.elements is a map only).
  */
 function forComponent(value, component, byName = () => true) {
@@ -1750,7 +1783,7 @@ function judgedHomes() {
   return [...seen.values()];
 }
 
-module.exports = { jsonBlock, realOf, readOr, NARROWER, YIELDS, walkedAt, releaseIn, says, componentSettings, heldStates, stateValuesRefused, sourceIn, currentColorTokenOf, undrawnPointerStates, undrawnPointerSaid, archived, judgedHomes, homeIn, a11yLevelOf, DECISIONS, decisionsOf, decisionsText, rulingsDocOf, CONTEXT, root, defaultRoot, MAIN, mainOf, PUBLIC_MARK, rootsFile, registeredRoots, publicRoot, privateRoots, dtcgOf, prefixedOf, saidOnce, fileSettings, recordSettings, contractSettings, forComponent, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, storeMains, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, coded, archivedHome, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, rolesOfFile, auditOf, layout, locate, names, namesOf, project, projects, route, routing, say, under, belowZeroOf, tokenRangeOf, ruledStates, tokenAlphaOf };
+module.exports = { jsonBlock, realOf, readOr, NARROWER, YIELDS, walkedAt, releaseIn, says, componentSettings, heldStates, stateValuesRefused, sourceIn, currentColorTokenOf, undrawnPointerStates, undrawnPointerSaid, archived, judgedHomes, homeIn, a11yLevelOf, DECISIONS, decisionsOf, decisionsText, rulingsDocOf, CONTEXT, root, defaultRoot, MAIN, mainOf, PUBLIC_MARK, rootsFile, registeredRoots, publicRoot, privateRoots, dtcgOf, prefixedOf, saidOnce, fileSettings, recordSettings, contractSettings, forComponent, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, storeMains, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, coded, archivedHome, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, rolesOfFile, auditOf, layout, locate, names, namesOf, project, projects, route, routing, say, under, belowZeroOf, tokenRangeOf, ruledStates, tokenAlphaOf, stateAxisIn, stateKey, stateAxesRefused };
 
 // Every project and its home, one per line, for the shell scripts:
 //   node tools/snapshot/projects.cjs homes [--judged]    → <label><TAB><home>

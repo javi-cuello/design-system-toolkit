@@ -142,6 +142,8 @@ export function argsAtDefaults(axes, design) {
   return out;
 }
 
+/* The state axis a component of the library has: its settings' one resolver (projects.cjs stateAxisIn). */
+const axisOf = (lib, component) => req('../snapshot/projects.cjs').stateAxisIn(lib.tokens, component);
 /*
  * A governed mapping as from-code reads it, with nothing opened: `t` is the
  * engine's target (tools/parity/project.mjs: its mapping, and each Figma
@@ -361,7 +363,7 @@ export async function governedSource(project, name) {
   const spec = req('../snapshot/store.cjs').readSpec(project.paths.components, t.folder, { compact: true });
   if (!spec) throw Object.assign(new Error(project.paths.components ? `${name}: ${noDesign(path.join(project.paths.components, t.folder))}` : `${name}: the project's config names no components folder (paths.components), so no spec can be read`), { usage: true });
   const b = bridge(spec);
-  const G = governedReading(t, b, { stateAxis: lib.tokens && lib.tokens.stateAxis, container });
+  const G = governedReading(t, b, { stateAxis: axisOf(lib, spec.name), container });
   let elements;
   try { elements = G.elements(); } catch (e) { throw Object.assign(new Error(`${name}'s mapping: ${e.message}`), { usage: true }); }
   if (!Object.keys(elements).length) throw Object.assign(new Error(`${name}'s mapping places no element (no \`root\`, no \`layers\`): nothing to read the code from`), { usage: true });
@@ -767,7 +769,7 @@ async function selfSource(project, name, { second = false, shared = null } = {})
   const viewOf = (x) => (!folds.has(x.folder) && storedView(project.paths.components, x.folder)) || contractView(Object.values(designed).find((y) => y.folder === x.folder), designed);
   const targetOf = (x) => { const mapping = mappingOf(x), view = viewOf(x); return { mapping, view, variants: expand(mapping, view.variants, project.parity.variants) }; };
   const t = targetOf(c), b = t.view.bridge;
-  const G = governedReading(t, b, { stateAxis: lib.tokens && lib.tokens.stateAxis, container });
+  const G = governedReading(t, b, { stateAxis: axisOf(lib, c.component), container });
   // each pointer state forced on the placed components the design passes one of their own at that combination too
   // (forwardedAt), found by the markup's own selector for that part; one forced at live renders that matched at none is
   // refused at close, never skipped in silence (a stale selector)

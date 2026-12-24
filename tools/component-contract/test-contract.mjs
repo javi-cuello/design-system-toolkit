@@ -264,6 +264,12 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   const ctx = { libraries: { K: { tokens: { stateAxis: 'Interaction', pointerStates: ['Hover'] } } } };
   ok('deriveOptions reads a library\'s merged settings, and nothing for a library they do not name',
     JSON.stringify(deriveOptions(ctx, 'K')) === '{"stateAxis":"Interaction","pointerStates":["Hover"],"settings":{"stateAxis":"Interaction","pointerStates":["Hover"]}}' && JSON.stringify(deriveOptions(ctx, 'X')) === '{}');
+  // (a component that spells the axis otherwise: by the library's setting for it alone, report 1611dec2)
+  { const under = (stateAxes, stateAxis = 'state') => derive(states, [], { stateAxis, pointerStates: ['Hover'], settings: { stateAxis, pointerStates: ['Hover'], stateAxes } }).props.state;
+    // covers derive: state-hover
+    ok('a component whose settings name its own state axis has that one, its pointer values with it', under({ [states.name]: 'State' }).role === 'interaction' && under({ [states.name]: 'State' }).pointer.join() === 'hover');
+    ok('…a spelling no setting names, or one named for another component, stays an ordinary option', under(undefined).role === undefined && under({ Other: 'State' }).role === undefined);
+    ok('…and one the settings say has no state axis has none, though it has the library\'s', under({ [states.name]: null }, 'State').role === undefined && under(undefined, 'State').role === 'interaction'); }
   // …and the contract derived under them is read under them: its library's, recorded (projects.cjs contractSettings)
   ok('a contract derive makes under a library\'s settings is read under those settings', require('../snapshot/projects.cjs').contractSettings(derive(states, [], deriveOptions(ctx, 'K'))) === ctx.libraries.K.tokens);
 }

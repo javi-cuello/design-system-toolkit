@@ -293,6 +293,7 @@
     },
     "variants": {
       "stateAxis": "name of the interaction-state variant property (figma-standard rule 4)",
+      "stateAxes": "the state axis of a component that spells it otherwise than the library's `stateAxis`, by component name: `{ \"Close button\": \"State\", \"Tag\": null }`, null for none, a component left out taking the library's; never matched by likeness (read by projects.cjs stateAxisIn)",
       "pointerStates": "the state-axis options a browser or platform supplies (focus, hover, press), which code forces rather than takes as a prop (figma-standard rule 4); unset, the keys of pseudoClasses (flatSettings derives it)",
       "disabledAxis": "the variant axis that sits immediately before the state axis (figma-standard rule 1)",
       "focusState": "the state-axis option for keyboard focus, which every interactive component has (figma-standard rule 39); unset, the pseudoClasses key drawn by :focus-visible",

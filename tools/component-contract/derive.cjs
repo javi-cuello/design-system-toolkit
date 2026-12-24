@@ -2752,11 +2752,13 @@ const DATED = [...Object.keys(FIELD_OF).filter((k) => FIELD_OF[k].includes(k) &&
 // whether a walk of this release writes the key: any does one FACTS does not date; `null`, a snapshot that states no
 // release, is known to write none of the dated; undefined, a caller that gives none, is told nothing and asks nothing
 const records = (release, key) => release === undefined || !SINCE.has(key) || (release !== null && !versionLess(release, SINCE.get(key)));
-function deriveBody(stored, known, { stateAxis = HOUSE.stateAxis || null, pointerStates = HOUSE.pointerStates || [], mains = null, found = null, cut = null, ownCut = null, swapKeys = null, groups = null, legacy = null, records = null, modeAxes = [], release = undefined } = {}, turned = null) {
+function deriveBody(stored, known, { stateAxis: libraryAxis = HOUSE.stateAxis || null, settings = null, pointerStates = HOUSE.pointerStates || [], mains = null, found = null, cut = null, ownCut = null, swapKeys = null, groups = null, legacy = null, records = null, modeAxes = [], release = undefined } = {}, turned = null) {
   if (SAID) SAID.release = release;
   if (release === null) gap('root', 'walk-release', 'the snapshot states no release of the walk that took it, so no absence of a field a later release began recording can be told from Figma\'s default');
   const later = release ? Object.entries(FACTS).filter(([r]) => versionLess(release, r)) : [];
   if (later.length) gap('root', 'walk-release', `walked at ${release}, before the walk read ${later.map(([r, facts]) => `${facts.join(', ')} (${r})`).join('; ')}: one absent here is unread, not Figma's default`);
+  // (a component that spells its state axis otherwise says so in its library's settings, variants.stateAxes)
+  const stateAxis = require('../snapshot/projects.cjs').stateAxisIn({ stateAxis: libraryAxis, stateAxes: (settings || {}).stateAxes }, stored.name);
   const pointer = new Set(pointerStates.map(kebab));
   const { spec, trees, hides, characters } = read(stored);
   if (swapKeys) swapKeysOf(trees, known, mains, swapKeys);
