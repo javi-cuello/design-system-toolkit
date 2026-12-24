@@ -136,11 +136,19 @@ export function readScript(source, file = 'x.tsx') {
       const v = value(n);
       if (v?.type === 'UnaryExpression' && v.operator === '!') { const q = live(v.argument); return { yes: q.no, no: q.yes }; }
       if (v?.type === 'LogicalExpression' && v.operator !== '??') { const a = live(v.left), b = live(v.right), and = v.operator === '&&'; return { yes: and ? a.yes || b.yes : a.yes && b.yes, no: and ? a.no && b.no : a.no || b.no }; }
+      const same = v?.type === 'BinaryExpression' && /^[!=]==?$/.test(v.operator) && [[v.left, v.right], [v.right, v.left]].find(([, b]) => b.type === 'BooleanLiteral');
+      if (same) { const q = live(same[0]); return same[1].value === v.operator.startsWith('=') ? q : { yes: q.no, no: q.yes }; }
+      if (isCall(v) && calleeName(v) === 'Boolean' && v.arguments.length === 1) return live(v.arguments[0]);
       const asked = asks(n);
       return { yes: asked, no: asked && !(member(v) || v?.type === 'Identifier') };
     };
-    // each branch from the same point: an `await` in one is behind what follows only when every way there waits
-    const branches = (see, ways) => { const from = see.end, ends = ways.map((w) => { see.end = from; if (w) walk(w, see); return see.end; }); see.end = Math.max(...ends); };
+    // the ways through a branch, [code or none, in the page there]: each read from the same point. What follows is judged
+    // from the ways that reach it with the element not in the page: past an `await` only when each has one, not at all when none is left
+    const ways = (n, see, ...all) => {
+      const from = see.end, unread = all.every(([, there]) => there), on = [];
+      for (const [w, there] of all) { if (there) continue; see.end = from; if (w) walk(w, see); if (!w || !leaves(w)) on.push(see.end); }
+      see.end = unread ? from : on.length ? Math.max(...on) : Math.min(from, n.end);
+    };
     // an operation runs once its own words are known: one given an `await` is late
     const waits = (n) => n && (n.type === 'AwaitExpression' || (!FUNCTIONS.has(n.type) && kids(n).some(waits)));
     const late = (n) => { for (let x = n, p = up.get(x); p; x = p, p = up.get(p)) {
@@ -151,14 +159,8 @@ export function readScript(source, file = 'x.tsx') {
     const leaves = (n) => /^(?:Return|Throw)Statement$/.test(n.type) || (n.type === 'BlockStatement' && n.body.length > 0 && leaves(n.body.at(-1)));
     const walk = (n, see) => {
       if (n.start >= see.end || isClass(n) || (FUNCTIONS.has(n.type) && !now(n))) return;
-      if (n.type === 'IfStatement' || n.type === 'ConditionalExpression') {
-        const q = live(n.test);
-        walk(n.test, see);
-        branches(see, [!q.yes && n.consequent, !q.no && n.alternate]);
-        if ((q.no && leaves(n.consequent)) || (q.yes && n.alternate && leaves(n.alternate))) see.end = Math.min(see.end, n.end);
-        return;
-      }
-      if (n.type === 'LogicalExpression') { const q = live(n.left); walk(n.left, see); branches(see, [!(n.operator === '&&' ? q.yes : n.operator === '||' && q.no) && n.right, null]); return; }
+      if (n.type === 'IfStatement' || n.type === 'ConditionalExpression') { const q = live(n.test); walk(n.test, see); ways(n, see, [n.consequent, q.yes], [n.alternate, q.no]); return; }
+      if (n.type === 'LogicalExpression') { const q = live(n.left), and = n.operator === '&&', or = n.operator === '||'; walk(n.left, see); ways(n, see, [n.right, and ? q.yes : or && q.no], [null, and ? q.no : or && q.yes]); return; }
       const m = member(n), mine = m?.name && isThis(m.of) && !hit(m.name) && !late(n) && runs(n, m.name);
       if (m?.name && isThis(m.of) && hit(m.name) && !late(n)) see.hits.push(n.property);
       if (mine) see.uses.push([n.property, mine]);
