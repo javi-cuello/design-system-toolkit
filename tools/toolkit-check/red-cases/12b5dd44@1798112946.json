@@ -1,0 +1,7 @@
+{
+ "report": "12b5dd44",
+ "at": 1798112946,
+ "test": "tools/css-lint/test-lint.mjs",
+ "case": "…a method, getter or setter of its own that the constructor or a field uses is followed; one it does not use, and a name `static properties` declares, are not faults",
+ "red": "2026-12-24"
+}
