@@ -89,13 +89,13 @@ export function pageNamed(pages, name) {
 
 /**
  * The contract what was named is held to, on its page's data (api/components/<slug>.json): `named` is pageNamed's
- * answer, so its set's, found by the name and path every build writes, or the page's main set's where the page was named. Else null and `why`.
+ * answer, so its set's, found by its folder, or by the name and path an older build writes alone, or the page's main set's where the page was named. Else null and `why`.
  */
 export function contractFor(data, { name, sets }) {
   const words = (t) => (String(t).toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).join(' '), keys = Object.keys(data.contracts || {});
   // (a page's main set has its title: the exact one first, as ".Button" and "Button" are two sets of the same words)
   const main = () => [(x) => String(x), (x) => String(x).toLowerCase(), words].map((as) => data.components.filter((c) => as(c.name) === as(data.title))).find((hits) => hits.length) || data.components;
-  const hits = sets ? data.components.filter((c) => sets.some((s) => s.name === c.name && s.path === c.path)) : main();
+  const hits = sets ? data.components.filter((c) => sets.some((s) => (s.folder ? s.folder === c.folder : s.name === c.name && s.path === c.path))) : main();
   if (hits.length > 1) return { contract: null, why: `"${name}" names ${hits.map((c) => `${c.name} (folder:${c.folder})`).join(' and ')}: ask for one by the name in brackets` };
   const [set] = hits;
   if (set && keys.includes(set.folder)) return { contract: data.contracts[set.folder], key: set.folder };

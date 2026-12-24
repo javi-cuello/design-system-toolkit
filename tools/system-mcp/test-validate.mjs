@@ -6,7 +6,7 @@ import { validate, unwaived, pageNamed, contractFor } from './validate.mjs';
 let n = 0;
 const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
 // (a name's contract as both callers take it: the page is found first, and its answer says which set)
-const heldBy = (data, name) => { const components = data.components.map((c) => ({ ...c, path: c.folder })); return contractFor({ ...data, components }, pageNamed([{ ...data, sets: components }], name)); };
+const heldBy = (data, name) => { const components = data.components.map((c) => ({ path: c.folder, ...c })); return contractFor({ ...data, components }, pageNamed([{ ...data, sets: components }], name)); };
 const tokens = { collections: { Semantic: { modes: ['Light'], values: { Light: { 'Color/Text/Feedback/Danger/primary': '#5e0007', 'Color/Background/Neutral/secondary': '#eeeeee' } } } } };
 const chip = { props: { feedback: { type: 'enum', values: ['neutral', 'danger'] } } };
 const code = `<Chip feedback="success" />
@@ -109,6 +109,8 @@ ok('a hidden input is no field: it is not a raw element', !validate('<input type
   const at = (name) => pageNamed(pages, name).page?.slug, why = (name) => pageNamed(pages, name).why || '';
   ok('a set name two pages hold is said with the folders that tell them apart, never the first page', !at('Item') && /2 pages: Menu \(folder:menu-item\), List \(folder:list-item\)/.test(why('Item')) && /3 pages/.test(why('ITEM')) && /on 3 pages/.test(why('t')), why('Item') + why('ITEM') + why('t'));
   ok('a folder, an exact spelling, a title and a lone part of a name each find their page', at('folder:list-item') === 'list' && at('item') === 'toast' && at('Menu') === 'menu' && at('oas') === 'toast' && /No component matches "nope"/.test(why('nope')));
+  const twins = { title: 'Search bar', components: ['search-bar', 'search-bar-ff'].map((folder) => ({ name: 'Search bar', path: 'bars/search-bar', folder })), contracts: { 'search-bar': {}, 'search-bar-ff': {} } };
+  ok('two sets of one name and path are told apart by their folders', heldBy(twins, 'folder:search-bar-ff').key === 'search-bar-ff' && heldBy(twins, 'folder:search-bar').key === 'search-bar');
   ok('a folder finds its own contract on the page', heldBy({ title: 'List', components: [{ name: 'Item', folder: 'list-item' }, { name: 'Item', folder: 'list-item-ff' }], contracts: { 'list-item': {}, 'list-item-ff': {} } }, 'folder:list-item-ff').key === 'list-item-ff');
 }
 ok('a commented-out import is not read; a live one after a block comment keeps its line',
