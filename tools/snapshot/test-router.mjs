@@ -3062,6 +3062,34 @@ test('a state value ruled for the whole library ("*") is every component\'s that
   for (const key of ['Off', 'Mood=Off', 'state=Off']) assert.match(no({ [key]: { pseudo: null, source: src } }), /names no value of the state axis, State$/, key);
 });
 
+test('a boolean ruled the narrower half of a state is a fold of that state, and one that narrows nothing is refused', () => {
+  const src = 'https://example.com/ring.ts#L1', ring = { 'Show ring=True': { pseudo: ':focus-visible', source: src } }, focus = { 'State=Focused': { pseudo: ':focus', source: src } };
+  const set = (stateValues) => contract.flatSettings({ variants: { stateAxis: 'State', pseudoClasses: { Hovered: ':hover' } } }, { variants: { stateValues } });
+  const made = (component, boolean = 'Show ring', figmaValues = ['Enabled', 'Hovered', 'Focused']) => ({ component, props: { state: { type: 'enum', role: 'interaction', values: figmaValues.map((v) => v.toLowerCase()), figmaValues, pointer: ['hovered'] }, ...(boolean && { showRing: { type: 'boolean', figma: boolean, default: false } }) } });
+  const s = contract.componentSettings(set({ '*': { ...focus, ...ring } }), 'Button', made('Button'));
+  assert.deepStrictEqual(s.stateFolds, [{ prop: 'showRing', on: true, state: 'focused', value: 'focus-visible', pseudo: ':focus-visible' }]);
+  assert.deepStrictEqual([s.pseudoClasses.Focused, s.pseudoClasses['focus-visible']], [':focus', ':focus-visible']);
+  assert.strictEqual(contract.componentSettings(set({ '*': { ...focus, ...ring } }), 'Card', made('Card', null)).stateFolds, undefined, 'one without the boolean has none');
+  // (two contracts of one name and other props are never answered by one memo)
+  const both = set({ '*': { ...focus, ...ring } });
+  assert.deepStrictEqual([made('Tag', null), made('Tag')].map((c) => (contract.componentSettings(both, 'Tag', c).stateFolds || []).length), [0, 1]);
+  const no = (rules, c = made('Button')) => contract.stateValuesRefused([[c, set({ '*': rules })]]).join('; ');
+  assert.strictEqual(no({ ...focus, ...ring }), '');
+  assert.match(no({ ...focus, 'Show ring=True': { pseudo: ':focus-visible' } }), /Show ring=True: says no source/);
+  assert.match(no({ ...focus, 'Show halo=True': ring['Show ring=True'] }), /names no value of the state axis/, 'no such prop');
+  assert.match(no({ ...focus, 'Show ring=Maybe': ring['Show ring=True'] }), /names no value of the state axis/);
+  assert.match(no(ring), /no state of the design is ruled :focus, which :focus-visible narrows/);
+  assert.match(no({ ...focus, 'Show ring=True': { pseudo: ':active', source: src } }), /a boolean's pseudo narrows a state's/);
+  // (under "*", one that has the boolean and no such state keeps it as a prop; ruled for it by name, it is refused)
+  const bare = made('Split', 'Show ring', ['Enabled', 'Hovered']), rules = { ...focus, ...ring };
+  const two = (own) => { const all = set({ '*': rules, ...own }); return contract.stateValuesRefused([[made('Button'), all], [bare, all]]).join('; '); };
+  assert.strictEqual(two({}), '');
+  assert.strictEqual(contract.componentSettings(set({ '*': rules }), 'Split', bare).stateFolds, undefined);
+  assert.match(two({ Split: ring }), /^Split, Show ring=True: no state of the design is ruled :focus/);
+  const enumProp = made('Button'); enumProp.props.showRing.type = 'enum';
+  assert.match(no({ ...focus, ...ring }, enumProp), /names no value of the state axis/, 'a prop that is no boolean');
+});
+
 test('settings say which keys the library stated itself, a value equal to the house\'s among them', () => {
   const house = { variants: { disabledAxis: 'Disabled', pseudoClasses: { Hover: ':hover' } }, components: { minTarget: 24 } };
   assert.deepStrictEqual(contract.flatSettings(house, {}).stated, []);

@@ -1344,6 +1344,29 @@ function stateRulings(t, component, c) {
   const has = c && stateSpellings(c);
   return Object.entries(statesRuled(t, component) || {}).map(([k, x]) => [valueRuled(t, k), x]).filter(([v]) => v !== null && (!has || has.has(v)));
 }
+/* A boolean ruled beside the states: `"Show focus indicator=True": { "pseudo": ":focus-visible", "source": "…" }` says the
+ * boolean draws the narrower half of the state ruled the wider pseudo-class (NARROWER). [prop key, the side ruled] for a
+ * contract that has such a boolean, null elsewhere. */
+// (https://www.w3.org/TR/selectors-4/#the-focus-visible-pseudo: whatever matches :focus-visible matches :focus)
+const NARROWER = { ':focus-visible': ':focus' };
+function booleanRuled(c, key) {
+  const m = /^(.+)=(True|False)$/.exec(key), at = m && Object.entries((c && c.props) || {}).find(([, p]) => p && p.type === 'boolean' && p.figma === m[1]);
+  return at ? [at[0], m[2] === 'True'] : null;
+}
+/* A component's folds (fold-states.mjs reads them): the boolean, the side ruled, the state it narrows and the value it adds
+ * to the state prop, the pseudo-class's own name. `pseudoOf` is the state's pseudo-class under the component's rulings;
+ * one that narrows no state of the design is `why`, for the refusal. */
+function stateFolds(t, component, c, pseudoOf) {
+  const p = Object.values((c && c.props) || {}).find((q) => q && q.role === 'interaction');
+  return Object.entries(statesRuled(t, component) || {}).flatMap(([key, x]) => {
+    const at = booleanRuled(c, key);
+    if (!at || !x || valueRuled(t, key) !== null) return [];
+    const wider = NARROWER[x.pseudo], state = wider && p && (p.values || []).find((v) => pseudoOf(v) === wider);
+    if (state === undefined || !state) return [{ key, why: wider ? `${key}: no state of the design is ruled ${wider}, which ${x.pseudo} narrows` : `${key}: a boolean's pseudo narrows a state's (${Object.keys(NARROWER).join(', ')})` }];
+    return [{ key, prop: at[0], on: at[1], state, value: x.pseudo.slice(1), pseudo: x.pseudo }];
+  });
+}
+const pseudoIn = (pseudo) => (v) => { const k = Object.keys(pseudo || {}).find((n) => stateKey(n) === stateKey(v)); return k === undefined ? undefined : pseudo[k]; };
 // (the settings each component's were made from, so a contract is read under its library's, never over another reading)
 const RULED = new WeakMap(), MADE_FROM = new WeakMap();
 function componentSettings(given, component, c = null) {
@@ -1351,7 +1374,7 @@ function componentSettings(given, component, c = null) {
   if (own === null) return t;
   const wrong = rulingsRefused(component, own);
   if (wrong.length) throw stateValuesError(wrong);
-  const memo = RULED.get(t) || RULED.set(t, new Map()).get(t), reached = stateRulings(t, component, c), key = JSON.stringify([component, reached.map(([v]) => v)]);
+  const memo = RULED.get(t) || RULED.set(t, new Map()).get(t), reached = stateRulings(t, component, c), key = JSON.stringify([component, reached.map(([v]) => v), Object.keys(own).map((k) => booleanRuled(c, k))]);
   if (!memo.has(key)) {
     const pseudo = { ...(t.pseudoClasses || {}) };
     let pointer = [...(t.pointerStates || [])];
@@ -1362,7 +1385,9 @@ function componentSettings(given, component, c = null) {
       if (ps) { pseudo[v] = ps; pointer.push(v); }
       if (attribute) attributes[v] = attribute;
     }
-    const made = { ...t, pseudoClasses: pseudo, pointerStates: pointer, ...(Object.keys(attributes).length && { stateAttributes: attributes }) };
+    const folds = stateFolds(t, component, c, pseudoIn(pseudo)).filter((f) => !f.why).map(({ key: _, ...f }) => f);
+    for (const f of folds) { pseudo[f.value] = f.pseudo; pointer.push(f.value); }
+    const made = { ...t, pseudoClasses: pseudo, pointerStates: pointer, ...(folds.length && { stateFolds: folds }), ...(Object.keys(attributes).length && { stateAttributes: attributes }) };
     MADE_FROM.set(made, t);
     memo.set(key, made);
   }
@@ -1397,6 +1422,8 @@ function rulingsRefused(component, own) {
 }
 /* Why `variants.stateValues` cannot be followed, a line each: what rulingsRefused says, or a component, property or
    value the design has not. `held` is every contract of the store, each with its library's settings: [contract, settings]. */
+// (a contract's folds as its settings give them, none where a ruling of its own is refused already)
+const foldsOf = (t, c) => (rulingsRefused(c.component, statesRuled(t, c.component) || {}).length ? [] : stateFolds(t, c.component, c, pseudoIn(componentSettings(t, c.component, c).pseudoClasses)));
 function stateValuesRefused(held) {
   const out = new Set(), names = new Set(held.map(([c]) => c.component));
   for (const [c, settings] of held) {
@@ -1406,12 +1433,17 @@ function stateValuesRefused(held) {
     for (const [n, own] of Object.entries(all)) { if (n !== '*' && !names.has(n)) out.add(`${n}: the design has no such component`); for (const line of rulingsRefused(n, own)) out.add(line); }
     for (const key of isObject(all['*']) ? Object.keys(all['*']) : []) {
       const v = valueRuled(t, key);
+      // (a boolean's: a component that has it and no such state keeps it a prop, refused only where it folds in none)
+      const folds = v === null ? held.flatMap(([d, s]) => (s && s.stateValues === all && booleanRuled(d, key) ? foldsOf(t, d).filter((f) => f.key === key) : [])) : [];
+      if (folds.length) { if (folds.every((f) => f.why)) out.add(`*, ${folds[0].why}`); continue; }
       if (v === null) out.add(`*, ${key}: names no value of the state axis${t.stateAxis ? `, ${t.stateAxis}` : ''}`);
       else if (!held.some(([d, s]) => s && s.stateValues === all && stateSpellings(d).has(v))) out.add(`*, ${key}: no component of the design has such a value`);
     }
     const own = Object.prototype.hasOwnProperty.call(all, c.component) ? all[c.component] : null;
+    if (isObject(own)) for (const f of foldsOf(t, c)) if (f.why && Object.prototype.hasOwnProperty.call(own, f.key)) out.add(`${c.component}, ${f.why}`);
     for (const key of isObject(own) ? Object.keys(own) : []) {
       const at = `${c.component}, ${key}`, v = valueRuled(t, key), p = Object.values(c.props || {}).find((q) => q && q.role === 'interaction');
+      if (v === null && booleanRuled(c, key)) continue;
       if (v === null || !p) out.add(`${at}: names no value of its state axis${t.stateAxis ? `, ${t.stateAxis}` : ''}`);
       else if (!spelled(p).includes(v)) out.add(`${at}: the design has no such value (${spelled(p).join(', ')})`);
     }
