@@ -76,7 +76,9 @@ function rulesOf(css) {
 
 /** The custom properties the token build declares under each mode's attribute: { key: { value: [[name, value, at]] } },
  *  `at` the at-rules the block sits in (`@media screen` for a theme's), null where none. Only a rule whose selector is
- *  that attribute alone; each block's declarations read by rulesOf. Tested by tools/tokens/test-from-snapshot.mjs. */
+ *  that attribute alone; each block's declarations read by rulesOf. No `color-scheme` is
+ *  given, as none is owed: a mode that says one is always under `@media screen`, and a pointer state re-declares no such
+ *  mode (test-build-tokens.mjs holds it). Tested by tools/tokens/test-from-snapshot.mjs. */
 function blocksOf(css) {
   const out = {};
   for (const b of rulesOf(css)) {

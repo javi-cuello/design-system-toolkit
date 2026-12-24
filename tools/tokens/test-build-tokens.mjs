@@ -167,6 +167,38 @@ test('a mode no one says is light or dark has no color-scheme, whatever its name
   assert.deepEqual((await builtWith(folder({ type: LIBRARY.type, primitive: LIBRARY.primitive }), {}))[1], []);
 });
 
+/* (code-standard rule 53) the modes whose blocks reach a page, by its attribute's value (null: none) and the system's
+   preference: a block of the preference is written to stand aside for every other mode the page can choose. */
+const preferred = (css, chosen, system) => rulesOf(css).filter((b) => b.within.includes(`@media screen and (prefers-color-scheme: ${system})`))
+  .filter((b) => ![...b.prelude.matchAll(/\[data-semantic="([^"]*)"\]/g)].some(([, m]) => m === chosen)).map((b) => (/--ink: (#\w+)/.exec(b.own) || [])[1]);
+test('the system\'s preference stands aside for every other mode a page chooses, whichever is the base', { skip }, async () => {
+  const names = ['gray-100', 'high', 'white'], ink = { 'gray-100': '#000000', high: '#111111', white: '#222222' }, asks = { light: 'white', dark: 'gray-100' };
+  for (const base of names) {
+    const css = (await builtWith(resolver(folder(TIERS(...names)), 'semantic', names, base, true), SAID))[2];
+    for (const system of ['light', 'dark']) {
+      for (const chosen of names) for (const got of preferred(css, chosen, system)) assert.equal(got, ink[chosen], `base ${base}, ${system} system, page set to ${chosen}`);
+      for (const chosen of [null, 'system']) assert.deepEqual(preferred(css, chosen, system), asks[system] === base ? [] : [ink[asks[system]]], `base ${base}, ${system} system, nothing chosen`);
+    }
+  }
+});
+// (a wide page meets every narrower min-width too, and of equal weight the last written wins, https://www.w3.org/TR/css-cascade-5/#cascade-sort)
+test('each width takes its own mode: the breakpoint blocks are written narrowest first, whatever the modes are named', { skip }, async () => {
+  const widest = async (sizes, modes) => {
+    const css = (await warned(() => buildTokens(SD, { tokens: folder({ primitive: { value: { breakpoint: { sm: dim(640), md: dim(1024), lg: dim(1280) } } }, type: Object.fromEntries(Object.entries(sizes).map(([m, n]) => [m, { size: dim(n) }])) }), out: '', write: false, modes })))[0].get('_tokens.scss');
+    return rulesOf(css).filter((b) => b.within.some((x) => /min-width/.test(x))).map((b) => [b.within[0], b.decls[0].value]);
+  };
+  assert.deepEqual(await widest({ mobile: 16, tablet: 18, desktop: 20 }, {}), [['@media (min-width: 40rem)', '1.125rem'], ['@media (min-width: 64rem)', '1.25rem']]);
+  assert.deepEqual(await widest({ a: 24, b: 20, c: 16 }, { Type: { breakpoints: { A: 'lg', B: 'md', C: null } } }), [['@media (min-width: 64rem)', '1.25rem'], ['@media (min-width: 80rem)', '1.5rem']]);
+});
+// (tools/tokens/sheet.cjs blocksOf hands a component's sheet no color-scheme, and owes none: a pointer state re-declares
+// only a mode written outside any at-rule, and a mode that says its scheme is one the system's preference picks, on screen only)
+test('a mode a pointer state can re-declare never says a color-scheme', { skip }, async () => {
+  const says = async (dir, modes) => rulesOf((await builtWith(dir, modes))[2]).filter((b) => /^\[data-/.test(b.prelude)).map((b) => [/(?<![-\w])color-scheme:/.test(b.own), b.within.length > 0]);
+  const themed = await says(folder(TIERS('gray-100', 'high', 'white')), SAID);
+  assert.deepEqual(themed, [[true, true], [false, true], [true, true]]);
+  assert.deepEqual(await says(folder(TIERS('gray-100', 'white')), { Semantic: {} }), [[false, false], [false, false]]);
+});
+
 test('lengths are rem except the ones that must not scale; colours are untouched', { skip }, async () => {
   const css = (await build(LIBRARY))['_tokens.scss'];
   assert.match(css, /--space-2: 0\.5rem;/);

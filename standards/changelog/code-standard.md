@@ -1,5 +1,6 @@
 # History — code-standard
 
+- 1.50.0 (2026-12-24): rule 16: each theme's block declares its own `color-scheme`, as the project states it. Rule 53: the system's preference stands aside for every mode a page can choose, not the base alone; breakpoint modes are written narrowest first.
 - 1.49.2 (2026-12-25): rule 55 lists `commitTrailers`, the trailers a project's hooks want on the commit a land makes in it; one refused a land's re-derived contracts (report 4e500279).
 - 1.49.1 (2026-12-24): rules 6 and 17: the gate of 6 refuses only the classes a push adds and counts the ones standing (81 in one project); that of 17 is red only where the source proves the fault, and says the rest as not told.
 - 1.49.0 (2026-12-24): rule 6 has its gate: a class written in the markup that is no utility and no generated one is named (`tools/css-lint`); it said Mechanical and was only reviewed.

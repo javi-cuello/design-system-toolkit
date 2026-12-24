@@ -27,7 +27,7 @@
  *   - an axis writes its collection's default mode in Figma on :root (the
  *     resolver's default, never the first file by name); how its other modes switch is the project's to say
  *     (audit-settings tokens `modes`, by collection): a mode the system's colour scheme picks
- *     (`colorScheme`) is written under that preference when nothing is chosen, on screen only, because a page
+ *     (`colorScheme`) is written under that preference when the page chose no other mode, on screen only, because a page
  *     printed in the dark tier prints near-white text on white paper; a mode a breakpoint picks
  *     (`breakpoints`, the base the one mapped to null) is written from that breakpoint's width; every mode is
  *     `[data-<axis>="<mode>"]`. Where the document says nothing, a Light/Dark axis takes the colour scheme and a
@@ -513,7 +513,7 @@ async function build(SD, collections, { kept, dropped }, { tokens, out, write, b
   // last, so an element set to one wins over what it would inherit (an attribute on :root over a media query's :root)
   const scoped = [];
   for (const axis of axes) {
-    const { colorScheme, breakpoints: bps } = switches.get(axis), base = baseMode(axis), hit = reached(axis), attr = MODES.attribute(axis.key);
+    const { colorScheme, breakpoints: bps } = switches.get(axis), base = baseMode(axis), hit = reached(axis), attr = MODES.attribute(axis.key), widths = [];
     for (const mode of axis.modes) {
       const own = axis.members.map((s) => collections.get(s).modes.get(mode));
       const sources = [...baseFiles.filter((f) => !axis.members.some((s) => collections.get(s).modes.get(base) === f)), ...own];
@@ -524,13 +524,17 @@ async function build(SD, collections, { kept, dropped }, { tokens, out, write, b
       scoped.push(colorScheme ? ['', '@media screen {', indent(body), '}'] : ['', body]);
       if (mode === base) continue;
       const scheme = colorScheme && Object.keys(colorScheme).find((p) => colorScheme[p] === mode);
-      if (scheme) parts.push('', `@media screen and (prefers-color-scheme: ${scheme}) {`, indent(body.replace(`[${attr}="${m}"]`, `:root:not([${attr}="${base.toLowerCase()}"])`)), '}');
+      // (only where the page chose no other mode, every one of them named: with the base's alone, a page set to a third took the preference's values)
+      const others = axis.modes.filter((x) => x !== mode).map((x) => `[${attr}="${x.toLowerCase()}"]`).join(', ');
+      if (scheme) parts.push('', `@media screen and (prefers-color-scheme: ${scheme}) {`, indent(body.replace(`[${attr}="${m}"]`, `:root:not(${others})`)), '}');
       else if (bps && bps[mode]) {
         const at = bps[mode], bp = breakpoints[at];
         if (bp === undefined) throw new Error(`${axis.members.join(', ')}: mode ${mode} needs Breakpoint/${at}, and no collection defines it`);
-        parts.push('', `@media (min-width: ${rem(bp)}) {`, indent(body.replace(`[${attr}="${m}"]`, ':root')), '}');
+        widths.push([bp, ['', `@media (min-width: ${rem(bp)}) {`, indent(body.replace(`[${attr}="${m}"]`, ':root')), '}']]);
       }
     }
+    // (narrowest first: a wide page meets every narrower one too, and the last written wins)
+    for (const [, lines] of widths.sort(([x], [y]) => x - y)) parts.push(...lines);
   }
   for (const s of scoped) parts.push(...s);
   rmSync(tmp, { recursive: true, force: true });
