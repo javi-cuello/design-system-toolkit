@@ -47,7 +47,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import snapshotSpec from '../../../tools/snapshot/spec.cjs';
-import { everyValue, valueAt, valuesByMode } from '../../../tools/snapshot/tokens.cjs';
+import { baseMode, everyValue, valueAt, valuesByMode } from '../../../tools/snapshot/tokens.cjs';
 import { componentOfInstance } from '../../../tools/component-contract/layers.mjs';
 import { parseColour as readColour, faceWeight } from '../../../tools/parity/values.mjs';
 import { componentBlocks } from '../../../tools/shared/kb-facts.mjs';
@@ -127,10 +127,12 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
     for (const [m, v] of Object.entries(valuesByMode(tokens, x.e.collection, x.name).values)) { const c = parseColour(v); if (c) colours[m] = c; }
     return { name: x.name, collection: x.e.collection, collectionId: x.e.collection, key: null, zero: allZero(x),
       ...(Object.keys(colours).length ? { colours } : {}) }; };
-  // a bound variable's value, in the mode the layer sets for each collection, else that collection's default
+  // a bound variable's value, in the mode the layer sets for each collection, else that collection's default: every one is
+  // stated, as in Figma a layer set in one collection's mode moves no other, a sheet's axis (tokens.cjs withAxes) or not
+  const atRest = Object.fromEntries(Object.entries(C).map(([c, e]) => [c, baseMode(e)]));
   const boundAt = (id, modes) => { const x = entryOf(id); if (!x.e) return { unread: x.why };
     const own = (C[x.e.collection].values || {})[(modes || {})[x.e.collection]], m = own && Object.hasOwn(own, x.name) ? modes[x.e.collection] : x.e.defaultMode;
-    return valueAt(tokens, x.e.collection, m, x.name, modes || {}); };
+    return valueAt(tokens, x.e.collection, m, x.name, { ...atRest, ...modes }); };
   const colourOf = (id, modes) => { const got = boundAt(id, modes); return got.unread ? null : parseColour(got.value); };
   const styles = new Map((tokens.textStyles || []).map((s) => [s.name, s]));
   const specById = new Map(specs.map((s) => [s.id, s]));

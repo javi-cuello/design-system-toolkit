@@ -116,13 +116,23 @@ const valueOf = (snapshot, name, mode, from) => readToken(snapshot, name, mode, 
 
 /** For a caller that walks a collection's own values: what `name` is in one `mode` of it, every collection sharing its axis
  *  in that mode too, any other in its default; `modes` ({ collection: mode }) governs over both, each with its own axis.
+ *  One off the axis that has a mode of this name, and would give another value in it, is nobody's here to set: unread, said.
  *  `{ value }` or `{ unread: why }`, as readToken. */
 function valueAt(snapshot, collection, mode, name, modes = {}) {
   const entry = ((snapshot && snapshot.collections) || {})[collection];
   if (!entry) return { unread: `${name}, which no collection ${collection} holds` };
   if (!pointed(entry, mode, name)) return step(snapshot, collection, mode, name);
   const { [collection]: _, ...others } = modes;
-  return readToken(snapshot, name, withAxes(snapshot, { ...others, [collection]: mode }), collection);
+  const on = withAxes(snapshot, { ...others, [collection]: mode }), got = readToken(snapshot, name, on, collection);
+  // (a collection of one mode is set by nobody, whatever that mode is called)
+  if (got.unread || (entry.modes || Object.keys(entry.values || {})).length < 2) return got;
+  for (const [c, e] of Object.entries(snapshot.collections)) {
+    const its = c in on ? undefined : modeOf(e, mode);
+    if (its === undefined || its === baseMode(e)) continue;
+    const both = readToken(snapshot, name, { ...on, [c]: its }, collection);
+    if (both.value !== got.value) return { unread: `${name}, whose value in ${mode} is another where ${c}, which has other modes beside, is in its ${its} too` };
+  }
+  return got;
 }
 
 /** Each way `name` of `collection` is read, over every mode of each axis it is read through (`mode`: in that one of its

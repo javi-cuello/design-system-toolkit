@@ -186,14 +186,17 @@ expect("the file counts only the tokens it owns, as the live scan does", [F.file
 { const g = factsFromSnapshot({ ...input(fresh()), specs: [Object.assign(fresh().specs[0], { variants: [Object.assign(fresh().specs[0].variants[0], { modes: { Semantic: "Dark" } })] })] });
   expect("a layer set to a mode reads its bound colours in that mode", setOf(g.facts, "Button").children[0].fills[0].color, { r: 0, g: 0, b: 0 }); }
 // (report ccaf5c15: a colour that points into another collection, whose modes are its own)
-{ const led = (modes, gone) => { const fx = fresh(), K = fx.tokens.collections, bg = "Colour/Part/ink", v = fx.specs[0].variants[0];
+{ const led = (modes, gone, mates) => { const fx = fresh(), K = fx.tokens.collections, bg = "Colour/Part/ink", v = fx.specs[0].variants[0];
     K.Hues = { id: "C:Hues", modes: ["Dark", "Light"], defaultMode: "Dark", values: { Dark: { ink: "#000000" }, Light: { ink: "#ffffff" } }, alias: {}, aliasTo: {} };
     K.Part = { id: "C:Part", modes: ["Light"], defaultMode: "Light", values: { Light: { [bg]: "#ffffff" } }, alias: { Light: { [bg]: "ink" } }, aliasTo: { Light: { [bg]: { id: "v", collection: "Hues", collectionId: "C:Hues", modeId: "1:0", modes: 2 } } } };
     if (gone) delete K.Hues;
+    if (mates) for (const f of ["values", "alias", "aliasTo"]) K.Part[f].Dark = K.Part[f].Light;
+    if (mates) K.Part.modes = ["Dark", "Light"];
     v.children[0].fills = [bg]; if (modes) v.modes = modes;
     return factsFromSnapshot(input(fx), { pageSurfaces: [bg] }); };
   const inkOf = (r) => setOf(r.facts, "Button").children[0].children[0].fills[0].color;
   expect("a colour that points into another collection is read in that one's mode, the default or the layer's", [inkOf(led()), inkOf(led({ Hues: "Light" }))], [{ r: 0, g: 0, b: 0 }, { r: 1, g: 1, b: 1 }]);
+  expect("...a layer set in one collection's mode leaves the others in their own, two of one theme too", [inkOf(led({ Part: "Light" }, false, true)), inkOf(led({ Part: "Light", Hues: "Light" }, false, true))], [{ r: 0, g: 0, b: 0 }, { r: 1, g: 1, b: 1 }]);
   expect("...and a page surface in each mode that moves it", Object.fromEntries(Object.entries(led().file.surfaces[0].colours).map(([m, c]) => [m, c.r])), { Light: 1, Dark: 0 });
   expect("...one the store does not settle is a gap, never the stored colour", [inkOf(led(null, true)), led(null, true).unstated.gaps.some((g) => g.kind === "fill colour" && /aliases ink/.test(g.why)), led(null, true).unstated.gaps.some((g) => g.kind === "variable value" && /Colour\/Part\/ink/.test(g.at))], [undefined, true, true]); }
 expect("a page with no stored component is still listed, in order", F.facts.pages.map((p) => p.name), ["Cover", "❖ Button", "❖ Icon button", "_Parts"]);

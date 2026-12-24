@@ -1808,6 +1808,12 @@ test('tokens: a collection asked in a mode is read through the others of its axi
   const far = pointing({ P: two({ grey: '#111' }, { grey: '#eee' }), Mid: ['Value', { Value: { mid: '>P.grey' } }], S: two({ ink: '>Mid.mid' }, { ink: '>Mid.mid' }), Size: ['Big', { Big: { edge: '>S.ink' }, Small: { edge: '>S.ink' } }] });
   assert.deepEqual([valueAt(far, 'S', 'Dark', 'ink'), valueAt(far, 'Size', 'Small', 'edge'), valueAt(far, 'Size', 'Small', 'edge', { S: 'Dark' })], [{ value: '#eee' }, { value: '#111' }, { value: '#eee' }]);
   assert.deepEqual(everyValue(far, 'Size', 'edge', 'Small').values, ['#111', '#eee'], 'an axis nobody set is read in each of its modes');
+  // (a mode's name in a collection with others beside it: no axis of the two, and no one's to say which it is in, unless it gives the same or the caller says)
+  const wider = (grey, ink) => pointing({ P: ['Light', { Light: { grey: '#fff' }, Dark: { grey }, HC: { grey: '#f00' } }], S: two({ ink: '>P.grey', plain: '#111' }, { ink, plain: '#111' }) });
+  assert.deepEqual(valueAt(wider('#000', '>P.grey'), 'S', 'Dark', 'ink'), { unread: 'ink, whose value in Dark is another where P, which has other modes beside, is in its Dark too' });
+  assert.deepEqual([valueAt(wider('#000', '>P.grey'), 'S', 'Dark', 'ink', { P: 'Dark' }), valueAt(wider('#000', '>P.grey'), 'S', 'Dark', 'ink', { P: 'Light' })], [{ value: '#000' }, { value: '#fff' }]);
+  assert.deepEqual([valueAt(wider('#fff', '>P.grey'), 'S', 'Dark', 'ink'), valueAt(wider('#000', '#eee'), 'S', 'Dark', 'ink'), valueAt(wider('#000', '>P.grey'), 'S', 'Dark', 'plain')], [{ value: '#fff' }, { value: '#eee' }, { value: '#111' }]);
+  assert.deepEqual(valueAt(pointing({ P: ['Dark', { Dark: { grey: '#000' }, Light: { grey: '#fff' } }], S: ['Light', { Light: { ink: '>P.grey' } }] }), 'S', 'Light', 'ink'), { value: '#000' }, 'the one mode of a collection is nobody\'s choice');
   // (what a walk counts as unread is what it asks for)
   const gone = pointing({ S: two({ ink: '>Gone.grey', wide: '>Gone.wide', plain: '#111' }, { ink: '>Gone.grey', wide: '>Gone.wide', plain: '#111' }) });
   assert.match(unreadNote(gone), /^4 of 6 token values /);
