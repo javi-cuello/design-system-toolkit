@@ -312,7 +312,7 @@ What a site of articles, essays and series must specify, past what a docs site d
 **How**
 - [moderate] **Say where the reader is**: "Part 2 of 5" under the kicker, with the series name linking its contents page.
 - [moderate] **A series contents list**: every part by title, in order, the current one marked, at the top or the foot of each part.
-- [weak] **Previous and next by title**, at the end of the piece: [pagination: pagination anatomy](../patterns/pagination.md#pagination-anatomy) labels them with the neighbour's title for "a short run of related pages read in order"; no Previous on part 1, no Next on the last.
+- [weak] **Previous and next by title**, at the end of the piece: [pagination: pagination anatomy](../components/pagination.md#pagination-anatomy) labels them with the neighbour's title, for a short run of related pages read in order; no Previous on part 1, no Next on the last.
 - [weak] One article is never split across pages to make a series: linear content should "almost never be broken up" (NN/g, in [pagination: choosing](../patterns/pagination.md#choosing-pagination-load-more-or-infinite-scroll)).
 - [moderate] *Say where the reader is* meets [WCAG 2.4.8 Location](https://www.w3.org/WAI/WCAG22/Understanding/location.html) (AAA) through its technique G127.
 

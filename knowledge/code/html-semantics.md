@@ -183,7 +183,7 @@ A disabled link is code-standard rule 62's ([HTML-AAM](https://www.w3.org/TR/htm
 - [required] Every set of destinations is a list of links in a named `nav`; the reader's place in it is code-standard rule 64's.
 - [strong] Breadcrumbs, pagination, link tabs and side navigation are all this one shape; none needs a widget role or a keyboard model of its own.
 - [strong] A collapsible navigation is a disclosure (a `button` with `aria-expanded` and a list), never `role="menu"`.
-- [weak] This section implements [navigation](../ui/patterns/navigation.md) (breadcrumbs, link tabs, in-page navigation), [menus](../ui/patterns/menus.md) (the top bar, dropdowns and the mobile menu), [sidebars](../ui/patterns/sidebars.md) (side navigation) and [pagination](../ui/patterns/pagination.md).
+- [weak] This section implements [navigation](../ui/patterns/navigation.md) (breadcrumbs, link tabs, in-page navigation), [menus](../ui/patterns/menus.md) (the top bar, dropdowns and the mobile menu), [sidebars](../ui/patterns/sidebars.md) (side navigation) and [pagination](../ui/components/pagination.md).
 
 **How**
 - [strong] **Breadcrumbs** ([APG breadcrumb](https://www.w3.org/WAI/ARIA/apg/patterns/breadcrumb/)): "Breadcrumb trail is contained within a navigation landmark region", labelled; the current page carries `aria-current="page"`, and APG makes it optional when that item is not a link. An ordered list carries the levels; separators are drawn by CSS (a pseudo-element or a background), so they are never read.
@@ -192,7 +192,7 @@ A disabled link is code-standard rule 62's ([HTML-AAM](https://www.w3.org/TR/htm
     <li><a href="/">Home</a></li><li><a href="/components/">Components</a></li>
     <li><span aria-current="page">Button</span></li></ol></nav>
   ```
-- [moderate] **Pagination**: a `nav aria-label="Pagination"` holding a list of real links to `?page=n`, the current one `aria-current="page"`; Previous and Next are links that are absent, not disabled, at either end ([GOV.UK pagination](https://design-system.service.gov.uk/components/pagination/)). Ellipses are text, not links. `Load more` is the same next-page link, intercepted by script ([javascript: progressive enhancement](javascript.md#progressive-enhancement)).
+- [moderate] **Pagination** is this shape: a `nav` holding a list of real links to `?page=n`, the current one `aria-current="page"`, ellipses text, not links ([GOV.UK pagination](https://design-system.service.gov.uk/components/pagination/)); its parts, and whether Previous and Next are absent or disabled at the ends, are [pagination: *Pagination anatomy*](../ui/components/pagination.md#pagination-anatomy). `Load more` is the same next-page link, intercepted by script ([javascript: progressive enhancement](javascript.md#progressive-enhancement)).
 - [required] **Side navigation**: nested `ul` inside one `nav`; a parent with children is a link to its overview plus a separate `button aria-expanded` that shows and hides the child list with `hidden` (code-standard rule 17). The current page's ancestors are marked with a class-free attribute such as `data-ancestor` (code-standard rule 6), never a second `aria-current="page"`.
 - [strong] **Link tabs** are this shape styled as tabs, `aria-current="page"` on the current one; the ARIA tab set is only for panels on one page ([accessibility: composite widgets](accessibility.md#composite-widgets-and-roving-tabindex)).
 - [strong] **In-page navigation**: a `nav` labelled by its visible `On this page` heading, links to heading `id`s; [`scroll-margin-top`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/scroll-margin-top) on headings, set from the sticky header's height token, keeps the target out from under it. The section in view, if marked, is `aria-current="true"`.
@@ -201,7 +201,7 @@ A disabled link is code-standard rule 62's ([HTML-AAM](https://www.w3.org/TR/htm
 **Cases**
 - A breadcrumb's last item is a link to the page itself → plain text with `aria-current="page"`.
 - Separators are `<li>/</li>` items → a screen reader counts and reads them; draw them in CSS.
-- A pagination's Next on the last page is `aria-disabled` → remove it; there is nowhere to go.
+- A pagination's Next on the last page is a live link back to the same page → remove it, or disable it where the project disables the ends ([pagination: *Pagination anatomy*](../ui/components/pagination.md#pagination-anatomy)).
 - A mobile menu is `role="menu"` with links inside → a `button aria-expanded` and the plain list; menu roles promise an arrow-key model a site navigation does not need ([accessibility: composite widgets](accessibility.md#composite-widgets-and-roving-tabindex) has the source).
 - A detail page marks both its section and itself `aria-current="page"` in two navigations → the global bar's section item takes `aria-current="true"` (or a data attribute), only the breadcrumb's own item is `page`.
 
@@ -265,7 +265,7 @@ Key–value pairs are code-standard rule 1's.
     <thead><tr><th scope="col">Component</th><th scope="col">Open</th></tr></thead>
     <tbody><tr><th scope="row">Button</th><td>3</td></tr></tbody></table>
   ```
-- [weak] Captions, header cells and scope as design decisions are [tables: captions, header cells and scope](../ui/patterns/tables.md#captions-header-cells-and-scope); the scrolling container is [responsive: tables on small screens](responsive.md#tables-on-small-screens).
+- [weak] Captions, header cells and scope as design decisions are [table: captions, header cells and scope](../ui/components/table.md#captions-header-cells-and-scope); the scrolling container is [responsive: tables on small screens](responsive.md#tables-on-small-screens).
 - [weak] **Don't change a table's `display`** to make it stack: "using `display: block | grid | inline | …` on table elements will also override native semantics" ([Roselli](https://adrianroselli.com/2018/02/tables-css-display-properties-and-aria.html), commentary), which is why the scrolling container is the default.
 
 **Cases**
@@ -289,7 +289,7 @@ Key–value pairs are code-standard rule 1's.
 - [strong] A sortable header is a `button` inside the `th`; the sorted column alone carries `aria-sort`.
 - [moderate] Selection is native checkboxes, each named by its row; the header checkbox shows the mixed state.
 - [strong] Sticky headers and frozen columns stick inside the table's own scroll container, and numeric columns align on the decimal place.
-- [weak] Everything here enhances a `table` that already reads correctly ([*Tables for data*](#tables-for-data)); this section implements [tables: headers and sorting](../ui/patterns/tables.md#headers-and-sorting), [selection and bulk actions](../ui/patterns/tables.md#selection-and-bulk-actions), [sticky header and first column](../ui/patterns/tables.md#sticky-header-and-first-column) and [alignment and figures](../ui/patterns/tables.md#alignment-and-figures).
+- [weak] Everything here enhances a `table` that already reads correctly ([*Tables for data*](#tables-for-data)); this section implements [table: headers and sorting](../ui/components/table.md#headers-and-sorting), [row selection](../ui/components/table.md#row-selection), [sticky header and first column](../ui/components/table.md#sticky-header-and-first-column) and [alignment and figures](../ui/patterns/tables.md#alignment-and-figures).
 
 **How**
 - [strong] **Sorting.** "The header text of sortable columns is wrapped in a `button` element"; `aria-sort` "is set on the column header of the currently sorted column" and removed from it when another column is sorted; one off-screen sentence describing the sort buttons goes in the caption, "instead of to each button to prevent repetitious verbosity" ([APG sortable table](https://www.w3.org/WAI/ARIA/apg/patterns/table/examples/sortable-table/)). The direction icon is inside the button and `aria-hidden`; a short status message announces the new order, since not every screen reader announces `aria-sort` changing ([Roselli](https://adrianroselli.com/2021/04/sortable-table-columns.html)).

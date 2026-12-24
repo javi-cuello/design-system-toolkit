@@ -1,6 +1,6 @@
 # Pagination
 
-How a long list is split and walked: whether to page it, load more on request or load as the reader scrolls; what a pager holds and how it shortens on a small screen; how many items a page shows; the range, total and a way to jump; and how paging lives with filters, sorting, the address and the Back button. It serves the principles *show state* (the reader always knows where in the list they are and how much is left), *people in control* (the reader asks for more; nothing loads or moves on its own) and *for everyone, in any context* (paging that a keyboard and a screen reader can use, and a footer that stays reachable). It applies design-standard rule 2 (the pager does not move when the page changes) and design-standard rule 11 (the total counts what the list counts). It supersedes the short section navigation.md used to hold, which now only points here; paging inside a data grid is [data grid: pagination or virtual scroll](data-grid.md#pagination-or-virtual-scroll), and a table's own pager is [tables: pagination or load more](tables.md#pagination-or-load-more). Moving through a linear journey such as a form is never pagination: it is a Continue button and a Back link ([forms](forms.md#form-structure)).
+How a long list is split and walked: whether to page it, load more on request or load as the reader scrolls; how many items a page shows; the range and total; and how paging lives with filters, sorting, the address and the Back button. It serves the principles *show state* (the reader always knows where in the list they are and how much is left), *people in control* (the reader asks for more; nothing loads or moves on its own) and *for everyone, in any context* (paging that a keyboard and a screen reader can use, and a footer that stays reachable). It applies design-standard rule 2 (the pager does not move when the page changes) and design-standard rule 11 (the total counts what the list counts). The pager itself, its parts, page size select, range text and jump field, is the [pagination](../components/pagination.md) component's page. It supersedes the short section navigation.md used to hold, which now only points here; paging inside a data grid is [data grid: pagination or virtual scroll](data-grid.md#pagination-or-virtual-scroll), and a table's own pager is [tables: pagination or load more](tables.md#pagination-or-load-more). Moving through a linear journey such as a form is never pagination: it is a Continue button and a Back link ([forms](forms.md#form-structure)).
 
 ## Choosing pagination, load more or infinite scroll
 
@@ -40,114 +40,69 @@ How a long list is split and walked: whether to page it, load more on request or
 
 **Sources:** NN/g, GOV.UK, Carbon and Friedman as linked. NN/g says no option is "overall superior".
 
-## Pagination anatomy
-
-**Use when / don't use**
-- [weak] **Numbered pager** (Previous, page numbers, Next) for pages of similar items: search results, logs, queues ([GOV.UK pagination](https://design-system.service.gov.uk/components/pagination/), its list style).
-- [weak] **Previous and Next only, labelled with the neighbour's title** for a short run of related pages read in order, such as a guide split into parts (GOV.UK's block style).
-- [weak] Don't show a pager when there is only one page (GOV.UK).
-
-**How**
-- [weak] **Order:** Previous, numbers, Next, left to right in reading order; Previous is absent on the first page and Next on the last (GOV.UK), never shown disabled, so nothing in the pager invites a click that does nothing.
-- [moderate] **Which numbers:** always the first and last page, the current page and at least one either side; an ellipsis stands for each skipped run ("1 … 4 [5] 6 … 20"). On a small screen GOV.UK keeps first, previous, current, next and last; Atlassian caps at seven slots including ellipses on small screens and 14 on large ([Atlassian pagination](https://atlassian.design/components/pagination/usage)); Primer defaults to one page at each end and two around the current ([Primer pagination](https://primer.style/product/components/pagination/)).
-- [weak] **The ellipsis is not a control.** Atlassian: it cannot be selected; the reader picks a nearby number. A reader who must reach page 37 of 80 directly gets a jump field (*Range, total and jump to page* below).
-- [required] **Current page:** marked by more than colour (filled background or a heavy underline plus weight), and not looking like hover (WCAG 1.4.1).
-- [required] **Fixed width:** the pager keeps one width as the reader pages, so Next does not slide under the pointer when the numbers change length (design-standard rule 2). Reserve room for the widest arrangement, or keep Previous and Next at the ends with the numbers centred between them.
-- [weak] **Placement:** under the list, where the reader finishes it; for a long table, also above it, the same pager twice, never two different ones. Carbon fixes its table pager directly under the table with no gap ([Carbon pagination](https://carbondesignsystem.com/components/pagination/usage/)).
-- [weak] **Labels:** "Previous" and "Next" as words beside the arrows; an arrow alone is a guess at small sizes.
-
-**Cases**
-- Page 7 of 7 still shows a greyed Next → remove it; GOV.UK omits it.
-- Going from page 9 to page 10 moves Next 12px right and the reader's second click lands on "10" → keep the pager's width stable (design-standard rule 2).
-- A pager shows 1–20 as twenty links → first, last, current and one either side with ellipses; twenty links wrap and bury the current page.
-- A guide in four parts uses numbers 1–4 → Previous and Next labelled with the neighbouring part's title; numbers say nothing about what is on the next page.
-- The ellipsis is a button that opens a menu of hidden pages → keep it inert and give a jump field if direct access matters.
-
-**Accessibility**
-- [required] 1.4.1 Use of Color (current page not by colour alone), 2.4.4 Link Purpose (each number's name says "Page 3"), 2.5.8 Target Size (numbers are at least 24px targets, larger on touch), 1.4.10 Reflow (the pager fits 320px without scrolling), 2.4.7 Focus Visible. In Figma: figma-standard rule 26 (targets), figma-standard rule 31 (current, hover and focus draw differently), figma-standard rule 32.
-
-**Build**
-- [moderate] *Elements:* `<nav aria-label="Pagination">` holding a `ul` of `li > a`; the ellipsis an `li` with the character and no link; `rel="prev"` and `rel="next"` on the neighbours (GOV.UK's markup).
-- [moderate] *ARIA and keyboard:* no composite widget, so no arrow-key model: each link is a Tab stop and Enter follows it. Each number carries a name ("Page 3") through visible text plus a visually hidden prefix or `aria-label` (GOV.UK, Atlassian).
-- [required] *States:* `aria-current="page"` on exactly one link ([MDN aria-current](https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Reference/Attributes/aria-current): "Only mark one element in a set of elements as current"); Previous and Next are absent, not `disabled`, at the ends.
-- [required] *Rules:* code-standard rule 64 (current page), code-standard rule 20 (links, not buttons that call script), code-standard rule 21 (modified clicks open a page in a new tab), code-standard rule 18 (an arrow-only control is named), code-standard rule 12 (no pager renders for one page).
-- [weak] *Detail:* [code: navigation markup](../../code/html-semantics.md#navigation-markup), [code: links and buttons](../../code/html-semantics.md#links-and-buttons), [code: keyboard access and modified clicks](../../code/accessibility.md#keyboard-access-and-modified-clicks).
-
-**Check**
-- *Script:* could assert one `aria-current` per pager, no Previous on page 1 and no Next on the last, every page control an `a[href]`, no pager when there is one page, the pager's bounding box the same on page 1 and page 9, and its height one row at 320px.
-- *Judgement:* Does the reader need to reach arbitrary pages (numbers) or only the next one (Previous and Next)?
-
-**Sources:** GOV.UK, Atlassian, Primer, Carbon and MDN as linked. They differ on how many numbers to show (Atlassian up to 14, Primer five around and two at the ends, GOV.UK at least one either side); GOV.UK's minimum is the floor, and the others show more.
-
 ## Page size and items per page
 
 **Use when / don't use**
 - [weak] One sensible default page size for every list, chosen for the reader's task, and no selector unless readers ask to see more at once.
-- [weak] A **page-size selector** on data tables where some readers scan many rows (Carbon puts one in its table pager, [Carbon pagination](https://carbondesignsystem.com/components/pagination/usage/)).
 - [weak] **View all** for a list that cannot be sorted well, capped: NN/g sets the upper limit at "around 100 items" ([NN/g, View All](https://www.nngroup.com/articles/item-list-view-all/)).
-- [weak] Don't offer a menu of near choices (10, 20, 30, 40): NN/g calls it overkill.
+
+A selector, where a data table has one, is the [pagination component's page size select](../components/pagination.md#page-size-select).
 
 **How**
 - [weak] Default to a size that fills a screen or two of the list at its usual density: 20–50 rows for a tool table, fewer for cards. Friedman suggests starting smaller on mobile than on desktop ([Smashing, Friedman 2022](https://www.smashingmagazine.com/2022/03/designing-better-infinite-scroll/), commentary).
-- [weak] If a selector exists, two or three choices that differ substantially (NN/g's example: 10 and 50; close choices mean "use Next instead").
 - [weak] Remember the reader's choice and use it next time (NN/g); put it in the address too, so a shared link shows the same page.
 - [weak] Changing the page size keeps the first visible item in view: recompute the page that holds it, rather than jumping to page 1.
-- [weak] On a small screen the selector may go (Carbon drops it at the small breakpoint) while range, total, Previous and Next stay.
 
 **Cases**
-- A findings table offers 10, 25, 50, 75 and 100 → 25 and 100; the middle choices add reading, not value.
 - A reader on page 4 at 25 per page switches to 100 → show the page holding item 76, not page 1.
 - A catalogue of 60 icons → no paging, or View all; 60 fits a scan.
 - A list of 4,000 log lines with View all → cap it, or keep paging; NN/g's 100-item limit exists because a huge page is slow and hard to scan.
 
 **Accessibility**
-- [required] 1.3.1 (the selector is a labelled control: "Rows per page"), 3.2.2 On Input (changing the size updates the list without moving focus or context), 4.1.3 Status Messages (the new range announced).
+- [required] 4.1.3 Status Messages (the new range announced).
 
 **Build**
-- [moderate] *Elements:* a native `select` with a visible `label`, inside the same GET form as the list's filters, so it works without script; a View all link carries `?per_page=all` or its equivalent.
-- [required] *ARIA and keyboard:* native select keyboard (code-standard rule 8); no APG pattern needed.
-- [weak] *States:* the selected size is the select's `selected` option and a query parameter.
-- [required] *Rules:* code-standard rule 20 (a GET form), code-standard rule 14 (focus stays on the select after the list swaps), code-standard rule 16 (the native select follows the theme).
-- [weak] *Detail:* [code: search and filter forms](../../code/html-semantics.md#search-and-filter-forms), [code: state in the address and history](../../code/javascript.md#state-in-the-address-and-history).
+- [moderate] *Elements:* a View all link carries `?per_page=all` or its equivalent; the selector's markup is the component's ([page size select](../components/pagination.md#page-size-select)).
+- [required] *Rules:* code-standard rule 20 (the size is a query parameter a link or GET form sets).
+- [weak] *Detail:* [code: state in the address and history](../../code/javascript.md#state-in-the-address-and-history).
 
 **Check**
 - *Script:* could assert the page size is a query parameter, survives a reload, and that changing it keeps the first visible item on screen.
 - *Judgement:* Does anyone need a different size, or is the default right for nearly everyone?
 
-**Sources:** NN/g and Carbon as linked; NN/g prefers one default plus View all to a selector, so lists follow NN/g and data tables keep Carbon's selector.
+**Sources:** NN/g and Friedman as linked; NN/g prefers one default plus View all to a selector, so lists follow NN/g, and data tables keep Carbon's selector ([page size select](../components/pagination.md#page-size-select)).
 
-## Range, total and jump to page
+## Range and total
 
 **Use when / don't use**
 - [required] Always show the range and total near the list ("41–60 of 213"), counted the way the list counts (design-standard rule 11). Carbon's table pager shows both the item range and the page count ([Carbon pagination](https://carbondesignsystem.com/components/pagination/usage/)).
-- [weak] A **jump to page** field or select only when readers have a reason to reach a page by number: very long lists sorted by something meaningful (date, name).
 - [weak] Don't show a total you cannot compute; say "Showing 1–50" and offer Next, or "more than 1,000" when the backend can only estimate ([data: numbers](data.md#numbers)).
+
+The range text inside a table's pager and a jump to page field are the [pagination component's](../components/pagination.md#range-text-and-jump-to-page).
 
 **How**
 - [weak] The range sits above the list, beside its heading or the filter bar, where the reader looks first; the pager below repeats the page position ("Page 3 of 11").
 - [weak] The page number goes into the document title: "Search results (page 3 of 11)" ([GOV.UK pagination](https://design-system.service.gov.uk/components/pagination/)).
-- [weak] Jump to page is a small number field with a Go button, accepting only 1 to the last page, with an error that says the range; or a select of pages when there are fewer than about 50.
 - [weak] A sorted list says what it is sorted by next to the range, so a page number means something ("Page 3, newest first").
 
 **Cases**
 - A pager shows page numbers but never the total rows → add "41–60 of 213"; the reader cannot judge whether to narrow the list.
 - The count service times out → show the range without a total and keep Next; never "of 0".
-- A 300-page audit log sorted by date → jump to page is less useful than a date filter; offer the filter.
 - Two tabs of the window both read "Results" → put the page number in the title so they can be told apart.
 
 **Accessibility**
-- [required] 2.4.2 Page Titled (page number in the title), 1.3.1 (the range is text associated with the list, not a decoration), 3.3.1 and 3.3.3 (a jump field's error says the valid range), 4.1.3 (a changed range announced politely when the list updates in place).
+- [required] 2.4.2 Page Titled (page number in the title), 1.3.1 (the range is text associated with the list, not a decoration), 4.1.3 (a changed range announced politely when the list updates in place).
 
 **Build**
-- [moderate] *Elements:* the range as text in the list's header, or a `caption` for a table; jump to page a `form method="get"` with `input type="number" min="1" max="N"` and a submit button.
+- [moderate] *Elements:* the range as text in the list's header, or a `caption` for a table.
 - [strong] *ARIA and keyboard:* none beyond native; a range that updates without reload sits in a polite live region (`role="status"`).
 - [weak] *States:* the page, size and sort are all query parameters, so the title and range are rendered by the server from them.
 - [required] *Rules:* code-standard rule 15 (the count is a description, not part of a control's name), code-standard rule 20, code-standard rule 12 (no total renders when it is unknown).
-- [weak] *Detail:* [code: live regions and status messages](../../code/accessibility.md#live-regions-and-status-messages), [code: document metadata](../../code/html-semantics.md#document-metadata), [code: form errors and validation](../../code/html-semantics.md#form-errors-and-validation).
+- [weak] *Detail:* [code: live regions and status messages](../../code/accessibility.md#live-regions-and-status-messages), [code: document metadata](../../code/html-semantics.md#document-metadata).
 
 **Check**
-- *Script:* could assert the title contains the page number, the range equals the rows shown, the total equals the unpaged count, and a jump beyond the last page is refused with a message.
-- *Judgement:* Would a filter serve better than jumping by number?
+- *Script:* could assert the title contains the page number, the range equals the rows shown and the total equals the unpaged count.
+- *Judgement:* Can the total be counted, and is it counted the way the list counts?
 
 **Sources:** Carbon and GOV.UK as linked; they agree on showing position, and the total wherever it can be counted is design-standard rule 11.
 

@@ -1,6 +1,6 @@
 # Tables
 
-When to use a table and how to build one people can scan, sort, act on and read with assistive technology: table or not; columns, what earns one, their order and grouping; alignment and figures; cell content, empty cells, status and boolean cells, and when many boolean columns become a matrix or a summary; feature comparison tables; colour in cells; sorting; column-header filters; density; sticky headers; borders, stripes and hover; selection and bulk actions; pagination; empty and loading tables; small screens and wide tables; tables inside dialogs and dashboard cards; captions and header cells; truncation; collection preferences. A table people edit, navigate cell by cell or manage the columns of is a data grid, which is [data-grid](data-grid.md); filtering the rows is [filtering](filtering.md). It serves design-standard's principles *clear words, clear hierarchy*, *efficient for people who know it* and *for everyone, in any context*. It applies design-standard rule 8 (a fixed set of attributes is columns), design-standard rule 3 (one filter bar above the list it narrows), design-standard rule 2 (the layout holds still when sorting, paging or filtering) and design-standard rule 1 (a table of recorded figures says where they come from).
+When to use a table and how to build one people can scan, sort, act on and read with assistive technology: table or not; columns, what earns one, their order and grouping; alignment and figures; cell content, empty cells, status and boolean cells, and when many boolean columns become a matrix or a summary; feature comparison tables; colour in cells; column-header filters; row actions; selection and bulk actions; pagination; empty and loading tables; small screens and wide tables; tables inside dialogs and dashboard cards; truncation; collection preferences. The table as a component, its caption and header cells, sortable headers, row selection checkboxes, scroll region, sticky headers, density, cell text, hover and stripes, in design, Figma and code, is [table](../components/table.md). A table people edit, navigate cell by cell or manage the columns of is a data grid, which is [data-grid](data-grid.md); filtering the rows is [filtering](filtering.md). It serves design-standard's principles *clear words, clear hierarchy*, *efficient for people who know it* and *for everyone, in any context*. It applies design-standard rule 8 (a fixed set of attributes is columns), design-standard rule 3 (one filter bar above the list it narrows), design-standard rule 2 (the layout holds still when sorting, paging or filtering) and design-standard rule 1 (a table of recorded figures says where they come from).
 
 ## Table, list or cards
 
@@ -71,7 +71,7 @@ When to use a table and how to build one people can scan, sort, act on and read 
 
 **Build**
 - [required] Column order is source order: `th` and `td` in the order they are read; no `order`, grid placement or `row-reverse` to rearrange them (code-standard rule 2).
-- [moderate] The identifier is the row header, `th scope="row"` (*Captions, header cells and scope*).
+- [moderate] The identifier is the row header, `th scope="row"` ([table: *Captions, header cells and scope*](../components/table.md#captions-header-cells-and-scope)).
 - [weak] The unit sits in the `th` text ("Size (KB)"); an abbreviated header carries its full form as visually hidden text, since a `title` is not reliably announced ([code accessibility: *Accessible names and descriptions*](../../code/accessibility.md#accessible-names-and-descriptions)).
 
 **Check**
@@ -344,7 +344,7 @@ No source gives a boolean-column count for tables themselves: NN/g, Primer, Carb
 - [moderate] Group the attributes under category headings (pricing, limits, support) rather than one long list; Baymard found categorised specs easiest to scan. One level of grouping, as *Grouping and header hierarchy* says.
 - [moderate] Differences first: an "Only show differences" switch hides the rows that are the same for every offering. NN/g: "let users hide the rows for which all offerings are similar, and only show the differences". Baymard ranks hiding above shading the differing rows, and accepts shading only where hiding cannot be offered. The switch says how many rows it hides ("12 identical rows hidden"; design-standard rule 18).
 - [weak] A check or blank for yes or no; a short word or figure where the answer has a size ("10 GB", "Email only"). NN/g warns against "symbols like checkmarks that can't stand alone" and asks to keep text short. Never a cross for "no" beside a check for "yes" where a blank does the job (*Status and boolean cells*).
-- [weak] Row separators carry the eye across: light rules or stripes (*Zebra stripes and hover*).
+- [weak] Row separators carry the eye across: light rules or stripes ([table: *Zebra stripes and hover*](../components/table.md#zebra-stripes-and-hover)).
 
 **Cases**
 - Four plans and forty features in one long ungrouped list → group under five category headings, sticky plan header, and an "Only show differences" switch.
@@ -358,7 +358,7 @@ No source gives a boolean-column count for tables themselves: NN/g, Primer, Carb
 - [required] 2.4.11: the sticky header does not cover the focused row.
 
 **Build**
-- [weak] One `table`, one `tbody` per category with a `th scope="rowgroup"` row ([HTML semantics: *Tables for data*](../../code/html-semantics.md#tables-for-data)); stickiness as in *Sticky header and first column* ([HTML semantics: *Table behaviour*](../../code/html-semantics.md#table-behaviour)).
+- [weak] One `table`, one `tbody` per category with a `th scope="rowgroup"` row ([HTML semantics: *Tables for data*](../../code/html-semantics.md#tables-for-data)); stickiness as in [table: *Sticky header and first column*](../components/table.md#sticky-header-and-first-column) ([HTML semantics: *Table behaviour*](../../code/html-semantics.md#table-behaviour)).
 - [required] Which rows are identical is computed in the model from the offerings' values, never from a hand-kept list (code-standard rule 29, code-standard rule 57); identical rows carry an attribute (`data-same`), and the switch hides them with `hidden`, so the markup works without script as the full table (code-standard rule 20).
 - [required] A mark is an `aria-hidden` icon with visually hidden text (code-standard rule 18; [code accessibility: *Hidden content*](../../code/accessibility.md#hidden-content)); the hidden-rows count goes to a status region ([code accessibility: *Live regions and status messages*](../../code/accessibility.md#live-regions-and-status-messages)).
 
@@ -379,7 +379,7 @@ No source gives a boolean-column count for tables themselves: NN/g, Primer, Carb
 - [weak] Text colour versus fill: Datawrapper: "The less space colors fill in, the brighter & more different they should be"; bright for coloured text, pastel for whole-cell fills.
 - [weak] Magnitude: a sequential single-hue scale (a heatmap), never red to green; NN/g: "color should not be used to communicate information about quantitative values or magnitude" on its own ([NN/g, dashboards](https://www.nngroup.com/articles/dashboards-preattentive/)). Where colour does encode a quantity, the number is in the cell too.
 - [weak] The error role is for an error the reader can act on. "Missing" as the normal state of most rows is neutral; the one row that broke since the last run is the error.
-- [weak] Never stripe or hover with a status colour (*Zebra stripes and hover*).
+- [weak] Never stripe or hover with a status colour ([table: *Zebra stripes and hover*](../components/table.md#zebra-stripes-and-hover)).
 
 **Cases**
 - Red ✕ in 300 of 360 cells → neutral blanks and quiet ticks; colour on the one row whose status worsened.
@@ -399,51 +399,6 @@ No source gives a boolean-column count for tables themselves: NN/g, Primer, Carb
 - *Judgement*: does the colour point at what needs action?
 
 **Sources.** Datawrapper, NN/g and Atlassian; the share threshold is commentary.
-
-## Headers and sorting
-
-**Use when / don't use**
-- [weak] Make a column sortable when people look for the top or bottom of it, or for a value within it.
-- [weak] Don't make every column sortable by reflex; a long free-text column rarely needs it.
-
-**How**
-- [weak] Sorting lives in the header: the header text is a button. No separate "Sort by" menu for a table that has headers (from Carbon).
-- [contested] **Three states or two.** Three, a click cycling ascending, descending, back to the default order: [Carbon](https://carbondesignsystem.com/components/data-table/usage/) ("A sorted data table has three states"; its source: "NONE -> ASC -> DESC -> NONE", [Carbon sorting source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/DataTable/state/sorting.ts)), [MUI X](https://mui.com/x/react-data-grid/sorting/), [AG Grid](https://www.ag-grid.com/javascript-data-grid/row-sorting/) ("ascending -> descending -> none") and Ant's default `sortDirections` ([Ant source](https://github.com/ant-design/ant-design/blob/master/components/table/hooks/useSorter.tsx)). Two, a click only reversing the sorted column: Primer ("we can only cycle between ASC <-> DESC, NONE is not supported", [Primer sorting source](https://github.com/primer/react/blob/main/packages/react/src/DataTable/sorting.ts)), React Aria and Spectrum ([`useTableState`](https://github.com/adobe/react-spectrum/blob/main/packages/react-stately/src/table/useTableState.ts)), Fluent ([`useTableSort`](https://github.com/microsoft/fluentui/blob/master/packages/react-components/react-table/library/src/hooks/useTableSort.ts)), Cloudscape, USWDS ([USWDS table source](https://github.com/uswds/uswds/blob/develop/packages/usa-table/src/index.js)) and Salesforce's `lightning-datatable` ("clicking it subsequently reverses the order", [specification](https://developer.salesforce.com/docs/component-library/bundle/lightning-datatable/specification)). The table systems lean two-state; the three-state cycle is mostly the grids'.
-- [strong] **One column sorted at a time.** ARIA 1.2: "authors SHOULD apply aria-sort to only one header at a time" ([WAI-ARIA 1.2, `aria-sort`](https://www.w3.org/TR/wai-aria-1.2/#aria-sort)). Carbon, Primer, Spectrum, Fluent, Atlassian, Polaris, USWDS and Salesforce sort by one column only.
-- [contested] **The neutral icon on unsorted headers.** Carbon shows it on hover only ("unsorted icons are only visible on hover"); Cloudscape shows a caret at rest; Spectrum S2, Fluent and Polaris show no icon until a column is sorted ([S2 `TableView`](https://github.com/adobe/react-spectrum/blob/main/packages/@react-spectrum/s2/src/TableView.tsx); Fluent `useTableHeaderCell`; [Polaris IndexTable](https://unpkg.com/@shopify/polaris/build/esm/components/IndexTable/IndexTable.js)). Roselli shows it always, which also serves touch, where there is no hover.
-- [moderate] **Multi-column sort, where offered**, adds columns by a modifier click: Shift-click in AG Grid ("hold down Shift while clicking the column header"), a modifier key in MUI X (a paid plan). Cloudscape's `multiColumnSort` instead puts "add to sort" and "remove from sort" in each header's menu, with a priority badge on each sorted header. Ant takes a priority per column (`sorter.multiple`). No other table system read offers it; a table that needs it is likely a [data grid](data-grid.md).
-- [weak] One sort icon per header: an up or down arrow for the sorted direction, a neutral two-way icon otherwise. The shape changes with the direction, not only the colour ([Roselli, sortable table columns](https://adrianroselli.com/2021/04/sortable-table-columns.html)).
-- [weak] A default sort that matches the task (most recent first for activity, most severe first for findings), stated in the design.
-- [weak] **The table opens sorted, and the header shows it.** Primer: "If a table is sortable, one column must be sorted by default" ([Primer DataTable](https://primer.style/product/components/data-table/)). Systems take the default sort as a prop: Primer `initialSortColumn` and `initialSortDirection`, Atlassian `defaultSortKey` and `defaultSortOrder` ([`@atlaskit/dynamic-table` types](https://unpkg.com/@atlaskit/dynamic-table@19.3.9/dist/types/types.d.ts)), Fluent `defaultSortState`, Ant `defaultSortOrder`; USWDS marks the default column with `aria-sort` in the markup ([USWDS table](https://designsystem.digital.gov/components/table/)). The default sorted column carries the same icon and `aria-sort` as a clicked one.
-- [weak] The first click's direction is a choice per column: Polaris's `defaultSortDirection` "Defaults to descending", overridable per heading; Salesforce's first sort is ascending.
-- [required] Sorting re-renders the rows only. The header, toolbar and pagination stay put (design-standard rule 2), and focus stays on the header button.
-- [weak] Sort direction words follow the data: "Newest first", "A to Z", "Largest first" in any visible sort summary.
-
-**Cases**
-- A sort control as a dropdown above a table with headers → move it into the headers.
-- Two columns showing arrows after two clicks → only the last-clicked column is sorted; reset the other.
-- An arrow that only changes colour between states → change the shape as well: 1.4.1.
-- A sort click re-renders the whole region and focus falls to the body → keep focus on the button (code-standard rule 14).
-
-**Accessibility**
-- [required] 4.1.2 Name, Role, Value: the sorted header carries `aria-sort="ascending"` or `"descending"`; Roselli says not to put `aria-sort` on more than one header and to remove it from unsorted ones.
-- [contested] **`aria-sort="none"` on unsorted sortable headers.** Set on each: Spectrum ([`useTableColumnHeader`](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria/src/table/useTableColumnHeader.ts), skipped on Android, "aria-sort not supported in Android Talkback"), Fluent, Carbon ([`TableHeader`](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/DataTable/TableHeader.tsx)) and SLDS ([SLDS data tables source](https://github.com/salesforce-ux/design-system/blob/main/ui/components/data-tables/index.jsx)). Removed: Primer, USWDS, Ant, Roselli and the APG example, which sets it on "the currently sorted column" only. `none` is ARIA's default value, so both are valid; Cloudscape's multi-sort declares it on the primary column only.
-- [strong] 4.1.3: some screen readers do not announce the change; a short live-region message covers it: Roselli ("Sorted by size, largest first"), USWDS (`aria-live="polite"`: "The table named … is now sorted by … in ascending order"), SLDS (an assistive "Sorted {direction}" in a polite live region).
-- [required] 2.1.1: the header control is a real `button`.
-
-**Build**
-- [moderate] A `button` inside the `th`; `aria-sort` on the sorted header only; the sort instruction in the caption; the order announced in a status region ([HTML semantics: *Table behaviour*](../../code/html-semantics.md#table-behaviour); [APG sortable table](https://www.w3.org/WAI/ARIA/apg/patterns/table/examples/sortable-table/)).
-- [required] Without script the header is a link to `?sort=…&dir=…`, sorted on the server (code-standard rule 20); with script, the address still changes ([javascript: *State in the address and history*](../../code/javascript.md#state-in-the-address-and-history)).
-- [required] Re-sort replaces the `tbody` rows only; focus stays on the header button (code-standard rule 14).
-- [required] The direction icon swaps shape by `aria-sort` value (`th[aria-sort="ascending"] svg`), so state is styled from the attribute, not a class (code-standard rule 9).
-- [weak] Sorting text uses `Intl.Collator` for the page's language ([i18n: *Locale-aware sorting*](../../code/i18n.md#locale-aware-sorting)).
-- [contested] **In Figma, the sort state is a variant axis on the header cell**, with sortability apart from it. Carbon: `Sorted` none, ascending, descending, and a `Sortable` axis; its hover variant on an unsorted sortable header adds the two-way arrow. Primer: `sort` none, asc, desc, beside `type` label, checkbox or empty. Elastic: `Sort` ascending, descending, none. Atlassian: a `sortOrder` part (ascending, default, descending) and an `isSortable` boolean on the header. Cloudscape: `Sort` off, ascending, descending and none, where off is the sortable-but-unsorted caret. PatternFly: header `State` with sorted ascending and descending, and a `Sortable` boolean. USWDS: `sorted` true or false and a `sortable` boolean. Fluent: a `Sorting` boolean. (The Carbon, Primer, Elastic, Atlassian, Cloudscape, PatternFly, USWDS and Fluent 2 kits, read 2026-12-22.) Where kits differ, figma-standard rule 56 applies.
-
-**Check**
-- *Script* could: assert each sortable header contains a `button`; at most one `th` has `aria-sort`; after a click, the toolbar's position is unchanged (the shape of design-standard rule 2's check) and focus is on the same button.
-- *Judgement*: does the default sort serve the table's task?
-
-**Sources.** Carbon and Roselli agree on three states and one sorted column; they differ on icon visibility. Read 2026-12-22 in source: Spectrum and React Aria, Fluent, Primer, Carbon, Cloudscape, USWDS, SLDS, Atlassian, Polaris and Ant; MUI X and AG Grid docs; ARIA 1.2 and the APG; eight Figma kits. Material 3 has no data table, and GOV.UK no sortable one. Not read: Salesforce's `lightning-datatable` prose (403) and the Fluent 2 and Atlassian usage pages. Atlassian's and Polaris's `aria-sort` was not found in their built code.
 
 ## Column-header filters
 
@@ -481,145 +436,6 @@ No source gives a boolean-column count for tables themselves: NN/g, Primer, Carb
 
 **Sources.** Smashing describes filter boxes in headers; Atlassian forbids extra controls in headings, and Carbon and Primer put filters above the table. One bar per list is design-standard rule 3, so a header filter row (Smashing's complex tables) replaces the bar, never joins it.
 
-## Density and row height
-
-**What good looks like**
-- [weak] One row height per table, matched by the header row (Carbon: the header "should always match the row size of the table").
-- [weak] Two densities at most per product: a default and a compact, as Cloudscape ships.
-
-**How**
-- [weak] Carbon's five heights are a reference: 24, 32, 40, 48 and 64px for two-line rows ([Carbon data table](https://carbondesignsystem.com/components/data-table/usage/)); its React table defaults to `lg`, 48px (`size ?? 'lg'`, [Carbon DataTable source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/DataTable/DataTable.tsx)). Choose 40 as the default and 32 as compact for data tools; 48 when rows hold controls used by touch.
-- [moderate] **Other systems' heights.** Spectrum S2 rows are 32, 40 (regular, the default) and 48px at compact, regular and spacious, at the medium scale (40, 50 and 60 at the large, touch scale) ([S2 `TableView`](https://github.com/adobe/react-spectrum/blob/main/packages/@react-spectrum/s2/src/TableView.tsx)). Fluent cells are 44, 34 and 24px high (`height` in table layout, `minHeight` in flex) ([Fluent `TableCell` styles](https://github.com/microsoft/fluentui/tree/master/packages/react-components/react-table/library/src/components/TableCell)). Primer sets padding, not height: condensed, normal (the default) and spacious ([Primer `Table.module.css`](https://github.com/primer/react/blob/main/packages/react/src/DataTable/Table.module.css)); so do USWDS (default and compact, [USWDS table mixin](https://github.com/uswds/uswds/blob/develop/packages/uswds-core/src/styles/mixins/general/table.scss)) and Atlassian. Two systems put 40px in the middle of their range: Carbon and Spectrum.
-- [weak] Rows hold one line by default. A second line (a description under the name) means the 64px class of row for the whole table, never mixed heights.
-- [required] Padding comes from the spacing scale (*Spacing scale* in [visual](../design/visual.md#spacing-scale-and-proximity); code-standard rule 22 for the code half).
-- [weak] A density setting is a feature someone must ask for; offering five sizes is not.
-- [weak] Match row height to the number of rows: a short table reads better roomy, a long one compact. Datawrapper: "If you show only a few rows, a wide layout is more pleasant to the eye. If your table has a lot of rows, consider a compact layout".
-- [strong] Density is spacing, never type size: [*Cell and header text*](#cell-and-header-text). Shrinking the text to fit more columns is a sign the columns need cutting (*What earns a column*), not a denser table.
-- [contested] Systems name three densities: Primer's condensed, normal and spacious ([Primer DataTable](https://primer.style/product/components/data-table/)); MUI X's compact, standard and comfortable ([MUI X accessibility](https://mui.com/x/react-data-grid/accessibility/)). Cloudscape ships two, comfortable and compact ([Cloudscape content density](https://cloudscape.design/foundation/visual-foundation/content-density/)). Spectrum S2 and Fluent also name three (above), and Carbon five. PatternFly and USWDS also name two: PatternFly's compact table, to "show as much data per page as possible" ([PatternFly table](https://www.patternfly.org/components/table/design-guidelines)), and USWDS's compact modifier. Cloudscape warns that compact "can hinder readability".
-- [strong] **In Figma, density is a variant or a set of cell sizes.** PatternFly: `Size` default or compact on rows, cells and headers. Elastic: a `Compressed` axis on table, header and cell. USWDS: a `compact` axis on cells. Fluent: four sets of cells, Smaller, Small, Medium and Large. Carbon: `Size` on the toolbar and batch bar. (The PatternFly, Elastic, USWDS, Fluent 2 and Carbon kits, read 2026-12-22.)
-
-**Cases**
-- Rows that grow when one cell wraps → set a column width or truncation (see *Truncation*); the row height is fixed.
-- A 24px row holding checkboxes and icon buttons → 24px is the floor for a target (figma-standard rule 26; 2.5.8), and it leaves no spacing; use 32 or more.
-- A compact table for experts and a roomy one for occasional users → one product default, with compact as an explicit setting remembered per person.
-- A crowded audit table set in 12px text at 24px rows to fit eleven columns → cut the columns first; then the default density fits.
-
-**Accessibility**
-- [required] 2.5.8 Target Size (Minimum) applies to row actions; figma-standard rule 26 in a component.
-- [required] 1.4.4 and 1.4.12: rows grow with text resize rather than clipping; a minimum height in rem (`min-block-size`), never a fixed height that clips.
-
-**Build**
-- [required] Row height and cell padding come from density tokens; compact is a mode attribute on the table or an ancestor (`data-density="compact"`) that switches the token set ([tokens: *Density*](../../code/tokens.md#density); code-standard rule 9).
-- [weak] Heights are a minimum in `rem` (`min-block-size`) so rows grow with text resize instead of clipping ([responsive: *Zoom and reflow*](../../code/responsive.md#zoom-and-reflow)).
-- [weak] Controls in rows keep their target size at the compact density ([responsive: *Touch targets*](../../code/responsive.md#touch-targets)).
-- [required] The person's density choice persists and is applied before first render (code-standard rule 14).
-
-**Check**
-- *Script* could: assert all body rows in a table share one rendered height (within a pixel) and the header matches; measure targets inside rows.
-- *Judgement*: does the density fit how often and on what device the table is used?
-
-**Sources.** Carbon publishes five sizes, Primer and MUI X three densities, and Datawrapper ties row height to row count; Cloudscape ships two. Read 2026-12-22 in source: Carbon, Spectrum S2, Fluent, Primer, USWDS, Atlassian and Cloudscape; five Figma kits. Not read: Material (no data table in M3).
-
-## Cell and header text
-
-What body cells and header cells are set in, read from 14 systems' source on 23 Nov 2026.
-
-**What good looks like**
-- [strong] **Body cells in the body style, 14px, weight 400.** Carbon `body-compact-01` 14/18 ([Carbon data table](https://github.com/carbon-design-system/carbon/tree/main/packages/styles/scss/components/data-table)), MUI `body2` 14 ([MUI TableCell](https://github.com/mui/material-ui/blob/master/packages/mui-material/src/TableCell/TableCell.js)), Spectrum, Ant, Chakra, Radix, shadcn, Cloudscape, Fluent and Atlassian all use 14px; Primer 12, Polaris and Lightning 13, GOV.UK 19.
-- [strong] **Header cells the cells' size, heavier.** Most keep the header at the cells' size and raise the weight: 600 in Carbon (`heading-compact-01`), Primer (muted) and Ant; 653 in Atlassian, one step smaller; bold in Spectrum, Radix, Cloudscape, Lightning and GOV.UK; 500 in MUI, Chakra and shadcn. Fluent and Polaris's DataTable keep it regular. No system published why.
-- [moderate] **The cell is one step below a 16px field, the same step as a 14px one.** MUI and Material 3 set fields at 16 and cells at 14; systems with 14px fields set cells at 14 too.
-
-**How**
-- [strong] **Density changes padding, not type.** Carbon's rows from 24 to 64px all hold 14/18 text; Primer's three densities all hold 12px; MUI's small and medium change only padding. Fluent's extra-small row (24px at 12px text) and Chakra's and Radix's large tables (16px) are the exceptions ([*Density and row height*](#density-and-row-height)).
-- [weak] **A smaller header.** Atlassian (12 against 14) and Polaris's IndexTable (12 against 13) set the header smaller than the cells; it separates the header by size instead of weight, and is the minority.
-- [weak] **Smaller cells on a phone, only for data-heavy tables.** GOV.UK: "Tables with lots of data benefit from a smaller font size on small screens", 16/20 against 19/25 ([GOV.UK table](https://github.com/alphagov/govuk-frontend/blob/main/packages/govuk-frontend/src/govuk/components/table/_mixin.scss)).
-- [required] Numbers in cells: [*Alignment and figures*](#alignment-and-figures).
-
-**Cases**
-- A header in the cells' style at 400 → the header row reads as the first data row; raise it to 600 or set it smaller and muted, not both.
-- A compact table that drops its text to 12px → shrink the padding only; type stays the body step.
-- An input inside a cell at 16px beside 14px cells → use the cell's body step for the inline field, keeping 16px only where a phone could focus it.
-
-**Accessibility**
-- [required] 1.3.1: the header is a `th`, never a bold `td`; weight alone carries no structure ([*Captions, header cells and scope*](#captions-header-cells-and-scope)).
-- [required] 1.4.3: header text at 4.5:1 even when muted.
-
-**Build**
-- [required] `td` takes the body text style and `th` the header style, each a token (code-standard rule 54); density tokens change cell padding only.
-
-**Check**
-- *Script:* could assert all `td` in a table share one computed `font-size`, every `th` differs from them in weight or size, and a muted `th` meets 4.5:1.
-- *Judgement:* is the header row unmistakable without colour?
-
-**Sources:** the same 14 systems' table source, read 23 Nov 2026; GOV.UK's table mixin for the phone step.
-
-## Sticky header and first column
-
-**Use when / don't use**
-- [weak] Freeze the header row when the table is taller than the viewport; freeze the identifier column when it is wider (NN/g data tables).
-- [weak] Don't freeze anything in a short table; a sticky header that sticks for three rows wastes space.
-
-**How**
-- [weak] `position: sticky` on the header cells inside the table's scroll container, with an opaque background and a bottom border so rows do not show through.
-- [weak] Freeze the first column only when horizontal scrolling exists; give it a right border or shadow so the frozen edge reads.
-- [weak] One sticky layer per direction. A sticky page header plus a sticky table header plus a sticky toolbar stack until the rows have no room; on small screens, unstick the page header first.
-- [weak] The sticky offset accounts for any sticky page header above it.
-
-**Cases**
-- A 200-row findings table → sticky header.
-- A wide comparison table scrolled sideways loses the component name → freeze the first column.
-- A sticky header covers the focused row when tabbing upward → add `scroll-padding-top` equal to the sticky height so focus scrolls clear of it.
-
-**Accessibility**
-- [required] 2.4.11 Focus Not Obscured (Minimum): sticky headers and columns are the usual culprits; a focused cell is never entirely hidden beneath them. code-standard lists 2.4.11 among its candidates.
-- [required] 1.4.10 Reflow: the table scrolls inside its container, not the page (see *Responsive tables*).
-
-**Build**
-- [weak] `position: sticky` with `inset-block-start: 0` on `thead th`, and `inset-inline-start: 0` on the row header, inside the table's scroll container; opaque background and border from tokens ([HTML semantics: *Table behaviour*](../../code/html-semantics.md#table-behaviour)).
-- [required] Any ancestor with `overflow` other than `visible` or `clip` (a scroll container) becomes what the header sticks to; check the wrapper before adding the rule ([CSS Positioned Layout 3, sticky](https://www.w3.org/TR/css-position-3/#stickypos-insets)).
-- [weak] `scroll-padding-block-start` and `scroll-padding-inline-start` on the scroller equal the sticky sizes, from the same custom properties ([code accessibility: *Visible focus*](../../code/accessibility.md#visible-focus)).
-- [required] The page header's sticky height is one custom property both offsets read (code-standard rule 46).
-
-**Check**
-- *Script* could: tab through a long table and assert each focused element's box is not fully covered by a sticky element.
-- *Judgement*: is the table long or wide enough to need it?
-
-**Sources.** NN/g recommends freezing; the focus-obscured detail is W3C's.
-
-## Zebra stripes and hover
-
-**What good looks like**
-- [weak] A row hover state on every data table, so the eye can follow a row (Carbon: "The data table's row hover state should always be enabled").
-- [moderate] Zebra stripes only where rows are wide and dense enough that the eye loses the line.
-- [weak] No vertical rules between columns; alignment makes the columns, and the only vertical line marks a group boundary (*Grouping and header hierarchy*).
-
-**How**
-- [strong] Hover: a subtle background from the colour roles, distinct from the selected state, which is stronger and also carries a checkbox. Systems ship separate hover and selected fills: Fluent (`colorSubtleBackgroundHover` against `colorSubtleBackgroundSelected`, [Fluent `TableRow` styles](https://github.com/microsoft/fluentui/blob/master/packages/react-components/react-table/library/src/components/TableRow/useTableRowStyles.styles.ts)) and Spectrum S2's highlight style (a 7% grey mix on hover, a 10% blue mix when selected, 15% when both, [S2 `TableView`](https://github.com/adobe/react-spectrum/blob/main/packages/@react-spectrum/s2/src/TableView.tsx)); so do the PatternFly, Elastic and Codex kits (below). In S2's checkbox style a selected row takes the hover fill, and the checkbox carries the state.
-- [strong] **Stripes are off by default, an option.** Opt-in in Cloudscape (`stripedRows`, [Cloudscape table interfaces](https://github.com/cloudscape-design/components/blob/main/src/table/interfaces.tsx)), Polaris (`hasZebraStriping`, [Polaris IndexTable](https://unpkg.com/@shopify/polaris/build/esm/components/IndexTable/IndexTable.js)), USWDS (`usa-table--striped`, [USWDS table](https://designsystem.digital.gov/components/table/)), PatternFly (`pf-m-striped`, [PatternFly table styles](https://github.com/patternfly/patternfly/blob/main/src/patternfly/components/Table/table.scss)), SLDS (`slds-table_striped`, [SLDS data tables source](https://github.com/salesforce-ux/design-system/blob/main/ui/components/data-tables/index.jsx)) and Carbon (`useZebraStyles`, [Carbon DataTable source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/DataTable/DataTable.tsx)); Spectrum, Fluent, Atlassian and Primer ship none in the source read.
-- [strong] **In Figma, stripes are a boolean and hover is a state.** Stripes: Carbon's body row `Zebra style`, PatternFly's `Row stripe`, USWDS's cell `striped`. Hover: Carbon's body row `State` enabled or hover, PatternFly's row backgrounds (default, hover, selected, clicked), Codex's cell `State` (default, hover, active, selected) and Elastic's row cell `State` (default, hover, selected). (The Carbon, PatternFly, USWDS, Codex and Elastic kits, read 2026-12-22.)
-- [moderate] Zebra: when the table has many columns or is read across a wide screen; skip it for narrow tables, where horizontal rules are enough. Carbon offers stripes as an optional modifier.
-- [weak] Never stripe with a status colour.
-- [moderate] Choosing: whitespace alone for a few columns and few rows, where alignment already holds the line; light horizontal rules for most data tables; stripes for long tables with many columns. Datawrapper: stripe "If you can't avoid many columns", and stripes are "likely unnecessary or even confusing when your table shows data in only a few columns". NN/g lists "light borders, and zebra striping" as aids to scanning without choosing between them ([NN/g, data tables](https://www.nngroup.com/articles/data-tables/)).
-- [strong] The evidence for stripes is thin: a study of striped and plain tables found "no evidence that zebra striping consistently improves the accuracy or speed of tasks" and none that it hurts; most participants preferred stripes ([Enders, A List Apart](https://alistapart.com/article/zebrastripingdoesithelp/)). Stripes are a preference that costs little, not a fix for a table that is hard to read.
-- [weak] Row actions and hover: [*Row actions*](#row-actions).
-
-**Cases**
-- A selected row that looks like a hovered row → a stronger fill and the checked box.
-
-**Accessibility**
-- [required] 1.4.11 Non-text Contrast: a stripe or hover need not meet 3:1 (it is not needed to understand content); a selected-row indicator that carries state does, or the checkbox carries it.
-- [required] 1.4.1: the checked box, not the fill alone, shows that a row is selected.
-
-**Build**
-- [required] Hover is `tbody tr:hover`; stripes are `tbody tr:nth-child(even)`, switched on by a table attribute (`data-striped`), both from colour tokens (code-standard rule 9, code-standard rule 22).
-- [weak] Selected is `tr:has(:checked)` (or `[aria-selected="true"]` in a grid), a stronger token than hover ([HTML semantics: *Table behaviour*](../../code/html-semantics.md#table-behaviour)).
-
-**Check**
-- *Script* could: hover a row and assert a computed background change.
-- *Judgement*: does striping help this table or only decorate it?
-
-**Sources.** Carbon, Datawrapper, NN/g and Enders's study. Datawrapper and Carbon offer stripes for wide tables; Enders found no measured gain. Stripes only where columns are many follows Datawrapper and Carbon. Read 2026-12-22 in source: Cloudscape, Polaris, USWDS, PatternFly, SLDS, Carbon, Fluent, Spectrum, Atlassian and Primer, for whether stripes ship, and Fluent and Spectrum for how hover and selected differ; five Figma kits. No system read says when to turn stripes on, beyond Carbon and Datawrapper.
-
 ## Row actions
 
 How actions on one row show: always, on hover over the content, on hover in a column kept for them, or from a menu; icons or words; how many; and how they live beside a clickable row. Actions on several rows at once are *Selection and bulk actions*.
@@ -650,7 +466,7 @@ How actions on one row show: always, on hover over the content, on hover in a co
 - [required] 2.1.1 Keyboard: every row action is reachable without a pointer; a hover reveal also reveals on focus.
 - [required] 1.4.13 Content on Hover or Focus applies when the revealed actions are additional content; "should also be able to be triggered by keyboard focus" ([Understanding 1.4.13](https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus.html)).
 - [required] 4.1.2 and 2.5.3 apply to row actions; that the name also carries the row is *What good looks like*, not a WCAG requirement.
-- [required] 2.5.8 Target Size (Minimum): see *Density and row height*.
+- [required] 2.5.8 Target Size (Minimum): see [table: *Density and row height*](../components/table.md#density-and-row-height).
 
 **Build**
 - [weak] The last cell holds the inline `button`s and one menu button ([HTML semantics: *Links and buttons*](../../code/html-semantics.md#links-and-buttons)).
@@ -667,24 +483,19 @@ How actions on one row show: always, on hover over the content, on hover in a co
 
 ## Selection and bulk actions
 
+The checkbox column, the select-all checkbox and what a click on a row does are [table: *Row selection*](../components/table.md#row-selection); this section keeps what spans the table and its toolbar.
+
 **Use when / don't use**
 - [weak] Add selection only when there are actions that apply to several rows at once.
 - [weak] Don't add checkboxes to a table with no bulk actions; a row link opens one record.
 
 **How**
-- [strong] A checkbox column first. Row checkboxes have two states; the header has three (none, some, all): Carbon ("three states, check, unchecked, and indeterminate", [Carbon data table](https://carbondesignsystem.com/components/data-table/usage/)), PatternFly, Cloudscape, MUI X; the parent checkbox's states are [selection: select all and clear all](selection.md#select-all-and-clear-all).
-- [strong] **Single selection is a radio column.** Carbon ("single-select radio button control"), Cloudscape (`selectionType` single or multi, [Cloudscape table interfaces](https://github.com/cloudscape-design/components/blob/main/src/table/interfaces.tsx)), Fluent (`selectionMode` single or multiselect).
 - [contested] **What the header checkbox selects.** The page: Cloudscape ("only selects rows visible on the page", [Cloudscape table view](https://cloudscape.design/patterns/resource-management/view/table-view/)), PatternFly's "Select page" ([PatternFly bulk selection](https://www.patternfly.org/patterns/bulk-selection)). Every row: MUI X, unless `checkboxSelectionVisibleOnly` ([MUI X row selection](https://mui.com/x/react-data-grid/row-selection/)), and React Aria, whose select-all is "all" ([React Aria selection](https://react-aria.adobe.com/selection)).
-- [contested] **A click on the indeterminate header.** Clears: PatternFly (a partial click "deselects all selected items", [PatternFly bulk selection](https://www.patternfly.org/patterns/bulk-selection)). Selects all: Cloudscape's source.
 - [moderate] Selecting shows a bulk action bar in place of the toolbar, with the count ("3 selected") and Cancel; while it is active, per-row actions are disabled ([Carbon](https://carbondesignsystem.com/components/data-table/usage/): the bar "appears at the top of the table", row actions "should be disabled", cancel at the "far right of the bar"). Polaris puts its promoted bulk actions in the sticky header. The bar's basics are [actions: toolbars and bulk actions](actions.md#toolbars-and-bulk-actions).
 - [strong] Across pages: after "select all on this page", offer "Select all 1,204 results"; say which is in force. Polaris shows "Select all {itemsLength}+ {resourceNamePlural}" only when there are more items, and "… in this filter" under a filter ([Polaris strings](https://github.com/Shopify/polaris/blob/main/polaris-react/locales/en.json)); PatternFly separates "Select page" from "Select all"; the Elastic kit's utility bar shows "Select all {#}" only when the whole page is selected and there are more pages.
 - [moderate] **Selection across pages and filters is lost.** Lost: Cloudscape ("Navigating via the pagination functionality overwrites any selection"), MUI X on filter unless `keepNonExistentRowsSelected`. No source read keeps it. PatternFly keeps the selection after a bulk action: "the selection state persists — even after the action has completed — until the user purposefully changes the selection". Carbon and Polaris say nothing. Whichever, the count says what is in force (*Cases*; [selection: select all and clear all](selection.md#select-all-and-clear-all) for select all under a filter).
-- [moderate] **Shift-click selects a range.** Polaris: "All selectable rows between the selected checkboxes will also be selected" ([Polaris IndexTable](https://github.com/Shopify/polaris/blob/main/polaris.shopify.com/content/components/tables/index-table.mdx)); MUI X: "hold the Shift key while selecting rows". React Aria, Fluent, Carbon and PatternFly document none. Keyboard selection keys in a grid are [data-grid](data-grid.md).
 - [required] The bar replaces the toolbar at the same height so the table does not move (design-standard rule 2).
 - [weak] Destructive bulk actions name the count: "Delete 3 components". Confirm or offer undo by consequence ([interaction: undo or confirmation](../design/interaction.md#undo-or-confirmation)). This section owns bulk selection; other pages link here.
-- [weak] Clicking a row's checkbox selects; clicking the row's name opens it. One target, one job.
-- [contested] **A click elsewhere on the row.** Selects: Fluent and MUI X, and React Aria's default toggle ([React Aria selection](https://react-aria.adobe.com/selection)). Opens: Polaris's link row navigates "instead of selecting" ([Polaris IndexTable](https://github.com/Shopify/polaris/blob/main/polaris.shopify.com/content/components/tables/index-table.mdx)); React Aria's replace mode, where "double clicking performs the action". Spectrum's `onAction` serves navigation. See [*Row actions*](#row-actions) for the clickable row.
-- [strong] **In Figma, selection is a cell, a row state and a bar.** The cell: Carbon's select cell (with a `Header` axis), Cloudscape's select cell and header (`Type` multi or single), Fluent's cell `Layout` single select and multi-select, Primer's `CheckboxCell` and checkbox header, PatternFly's left controls (`Row select`, `Select all`), Codex's row selection and heading selection cells. The row: Carbon's body row `Selection` axis, PatternFly's `Selected`, Codex's and Elastic's `State` selected. The bar: Carbon's batch actions bar ("1 item selected", buttons, Cancel), Elastic's utility bar (`Selection` none, few or whole page: "{#} Selected", "Clear selection"). (The Carbon, Cloudscape, Fluent 2, Primer, PatternFly, Codex and Elastic kits, read 2026-12-22.)
 
 **Cases**
 - Selection that survives a filter change silently → clear it on filter change, or keep it and show "3 selected, 1 hidden by filters".
@@ -692,18 +503,15 @@ How actions on one row show: always, on hover over the content, on hover in a co
 - Row actions still active during selection → disable them (Carbon), so it is clear which set an action applies to.
 
 **Accessibility**
-- [required] 1.3.1 and 4.1.2: each checkbox is labelled by its row's identifier ("Select Button"), and the header checkbox "Select all rows"; `aria-checked="mixed"` or the native indeterminate state for some.
 - [required] 4.1.3: the selected count is announced as it changes.
 
 **Build**
-- [weak] Native checkboxes in the first column, each labelled by its row header; the header checkbox's mixed state set with the `indeterminate` property ([HTML semantics: *Table behaviour*](../../code/html-semantics.md#table-behaviour)).
-- [weak] Selected rows are styled from `tr:has(:checked)`; the count ("3 selected") is computed from the checked boxes and written to a status region ([code accessibility: *Live regions and status messages*](../../code/accessibility.md#live-regions-and-status-messages)).
 - [required] The bulk bar replaces the toolbar in the same slot: both exist, one `hidden` at a time, so the table does not move (code-standard rule 17; [performance: *Layout stability in code*](../../code/performance.md#layout-stability-in-code)).
 - [required] The checkboxes sit in a `form` whose bulk action buttons submit their values, so it works without script (code-standard rule 20).
 - [required] Per-row actions during selection take `disabled` or `aria-disabled` on the control itself (code-standard rule 62).
 
 **Check**
-- *Script* could: assert each row checkbox has a name containing the row identifier; select a row and assert the table's top does not move.
+- *Script* could: select a row and assert the table's top does not move.
 - *Judgement*: are the bulk actions ones people do?
 
 **Sources.** Carbon's batch-action model. Read 2026-12-22: Carbon, PatternFly, Cloudscape, Polaris, MUI X and React Aria docs or source; seven Figma kits. Material 3 has no data table; GOV.UK, Primer and Atlassian document no row selection. Not read: Cloudscape's table-select pattern and Fluent 2's usage page (404), SLDS and `lightning-datatable` (403).
@@ -777,14 +585,15 @@ How actions on one row show: always, on hover over the content, on hover in a co
 
 ## Responsive tables
 
+The named, focusable container a table scrolls in is [table: *Scroll region*](../components/table.md#scroll-region); this section keeps the choice between scrolling, stacking and hiding columns.
+
 **What good looks like**
 - [weak] On a narrow screen the table scrolls sideways inside its own container; the page does not.
 - [weak] The columns that matter most stay visible without scrolling, either by order or by hiding low-priority columns behind a setting.
 - [weak] A table whose rows are records with few attributes may become stacked rows on a phone.
 
 **How**
-- [weak] Default: wrap the table in a container with `overflow: auto`, made keyboard-scrollable and named by the caption ([Roselli, under-engineered responsive tables](https://adrianroselli.com/2020/11/under-engineered-responsive-tables.html): `tabindex="0"`, a role and `aria-labelledby`, for 2.1.1, 4.1.2 and 1.4.10). Show that more columns exist: a fade or shadow at the cut edge.
-- [weak] Priority columns: order columns so the identifier and the decision columns come first; freeze the identifier when scrolling (see *Sticky header*).
+- [weak] Priority columns: order columns so the identifier and the decision columns come first; freeze the identifier when scrolling (see [table: *Sticky header and first column*](../components/table.md#sticky-header-and-first-column)).
 - [weak] Hiding columns at a breakpoint loses information; do it only where the record's page shows the rest, and say how many columns are hidden.
 - [weak] Stacked rows (each row becomes a card of label and value) suit tables with few columns read one record at a time. Changing `display` on table elements once stripped table semantics; [Roselli](https://adrianroselli.com/2018/02/tables-css-display-properties-and-aria.html) records that Chrome 80 and Safari 17 fixed most of it, and still advises screen-reader testing. Prefer rendering a list for the stacked form over restyling the table.
 - [required] A breakpoint only where the layout changes (code-standard rule 54; the responsive reference).
@@ -792,20 +601,16 @@ How actions on one row show: always, on hover over the content, on hover in a co
 **Cases**
 - A ten-column findings table on a phone → scroll container with the component name frozen; no stacking, because people compare down columns.
 - A three-column contact table → stacked rows on a phone.
-- A table that widens the page and scrolls the body sideways at 320px → put it in the scroll container: 1.4.10.
 
 **Accessibility**
 - [required] 1.4.10 Reflow: a data table is an exception for two-dimensional scrolling, but the scroll belongs to the table's container, not the page.
-- [required] 2.1.1: the scroll container is reachable by keyboard.
 
 **Build**
-- [weak] The scroll container: `<div role="region" aria-labelledby="caption-id" tabindex="0">` around the table, with the overflow rule keyed on those attributes ([responsive: *Tables on small screens*](../../code/responsive.md#tables-on-small-screens)).
 - [weak] Never change `display` on table elements to stack them; render a list for the narrow form ([HTML semantics: *Tables for data*](../../code/html-semantics.md#tables-for-data)).
 - [required] The narrow form switches with a container query on the table's container, not a viewport query, where the table sits in a column ([responsive: *Container queries*](../../code/responsive.md#container-queries)); a breakpoint follows code-standard rule 54.
-- [weak] The overflow cue is a shadow drawn in CSS on the scroll container (gradients with `background-attachment: local`), never a script measuring widths.
 
 **Check**
-- *Script* could: at 320px width, assert the document does not scroll horizontally and each overflowing table's container is focusable and named. tools/ui-check/check.mjs does not measure this yet; code-standard lists reflow as a candidate.
+- *Script* could: at 320px width, assert the document does not scroll horizontally; the container's own check is [table: *Scroll region*](../components/table.md#scroll-region). tools/ui-check/check.mjs does not measure this yet; code-standard lists reflow as a candidate.
 - *Judgement*: will people compare down columns on a phone, or read one record?
 
 **Sources.** Roselli's technique is the default; stacking is commentary where it fits.
@@ -871,7 +676,7 @@ How actions on one row show: always, on hover over the content, on hover in a co
 
 **Build**
 - [moderate] A `table` with `th scope="col"` and `th scope="row"` (axis group headers with `colspan` and `scope="colgroup"`), inside a `div` with `role="region"`, an `aria-label` naming the matrix, `tabindex="0"` and `overflow: auto` ([HTML semantics: *Table behaviour*](../../code/html-semantics.md#table-behaviour); [responsive: *Tables on small screens*](../../code/responsive.md#tables-on-small-screens)).
-- [weak] Sticky headers as [sticky header and first column](#sticky-header-and-first-column) builds them, with `scroll-padding` on the container equal to both sticky sizes.
+- [weak] Sticky headers as [sticky header and first column](../components/table.md#sticky-header-and-first-column) builds them, with `scroll-padding` on the container equal to both sticky sizes.
 - [required] Cell size from tokens (`--matrix-cell-inline`, `--matrix-cell-block`, set per matrix from its largest specimen) with `table-layout: fixed`; specimens at their real size, never `transform: scale` (code-standard rule 22, code-standard rule 38).
 
 **Check**
@@ -953,40 +758,6 @@ This section applies design-standard rule 8.
 
 **Sources.** design-standard rule 8 rests on the maintainer's ruling; Primer states the same principle: "Don't use a single column to show multiple pieces of data" ([Primer DataTable guidelines](https://primer.style/product/components/data-table/guidelines/)).
 
-## Captions, header cells and scope
-
-**What good looks like**
-- [moderate] Every data table has a caption naming what it shows, used the way a heading is (GOV.UK; [W3C tables tutorial](https://www.w3.org/WAI/tutorials/tables/): a caption "identifies the overall topic of a table").
-- [moderate] Header cells are `th`, data cells `td`; `scope="col"` or `scope="row"` where the direction is not obvious.
-- [moderate] Irregular tables use `colgroup` and `rowgroup` scope, or are simplified.
-
-**How**
-- [weak] The caption may be visually the table's heading; if the page has a visible heading for it, the caption can repeat it or carry the table's provenance and sort hint (Roselli puts the sort instruction in the caption).
-- [moderate] A row header (`th scope="row"`) for the identifier column, so each cell is announced with its row's name.
-- [moderate] Merged header cells only in HTML with header mark-up: the Analysis Function says the mark-up "allows HTML tables to have merged cells", but "merged cells in tables published in spreadsheets and text documents are not accessible" ([Analysis Function, tables](https://analysisfunction.civilservice.gov.uk/policy-store/data-visualisation-tables)); the W3C suggests splitting complex tables into "smaller, more manageable tables" ([W3C, multi-level headers](https://www.w3.org/WAI/tutorials/tables/multi-level/)).
-- [required] Provenance for a table of recorded figures: source and date in the caption or directly under it (design-standard rule 1).
-
-**Cases**
-- A table under an `h2` "Open findings" with no caption → add `<caption>` (it may be visually hidden if it repeats the heading).
-- First-column names in `td` → make them `th scope="row"`.
-- A table with three levels of merged headers → split into one table per top-level group.
-
-**Accessibility**
-- [required] 1.3.1: header association. 2.4.6: the caption and headers describe their content.
-- [required] code-standard rule 1 for the markup.
-
-**Build**
-- [required] `caption` visually hidden only when a visible heading already says the same ([HTML semantics: *Tables for data*](../../code/html-semantics.md#tables-for-data); [code accessibility: *Hidden content*](../../code/accessibility.md#hidden-content)).
-- [weak] Or `aria-labelledby` on the `table` pointing at the visible heading, when the table has no caption.
-- [moderate] `th scope="col"` in the header row, `th scope="row"` for the identifier; `scope="colgroup"` and `scope="rowgroup"` for groups (*Grouping and header hierarchy*).
-- [required] Provenance under the table is a `p` with a `time` element, rendered from the snapshot's date (code-standard rule 29).
-
-**Check**
-- *Script* could: assert every `table` has a non-empty `caption` or an `aria-labelledby`, at least one `th`, and `scope` on header cells in tables with both row and column headers.
-- *Judgement*: does the caption say what the table is for?
-
-**Sources.** GOV.UK and the W3C tutorial agree; the Analysis Function on merged cells.
-
 ## Truncation
 
 **Use when / don't use**
@@ -1024,10 +795,10 @@ This section applies design-standard rule 8.
 
 ## Collection preferences
 
-The settings a person sets on a table or a card list for themselves: which columns show and in what order, page size, density, wrapped lines, stripes and sticky columns. Cloudscape calls the control *collection preferences*. What each setting does is owned elsewhere and linked here: [density](#density-and-row-height), [stripes](#zebra-stripes-and-hover), [wrap or truncate](#truncation), [sticky columns](#sticky-header-and-first-column), [page size](pagination.md#page-size-and-items-per-page), and [hiding, reordering, pinning and persisting columns in a grid](data-grid.md#column-management); a named set of filters and sort is a [saved view](filtering.md#saved-views). This section owns the control that gathers them.
+The settings a person sets on a table or a card list for themselves: which columns show and in what order, page size, density, wrapped lines, stripes and sticky columns. Cloudscape calls the control *collection preferences*. What each setting does is owned elsewhere and linked here: [density](../components/table.md#density-and-row-height), [stripes](../components/table.md#zebra-stripes-and-hover), [wrap or truncate](#truncation), [sticky columns](../components/table.md#sticky-header-and-first-column), [page size](pagination.md#page-size-and-items-per-page), and [hiding, reordering, pinning and persisting columns in a grid](data-grid.md#column-management); a named set of filters and sort is a [saved view](filtering.md#saved-views). This section owns the control that gathers them.
 
 **Use when / don't use**
-- [weak] Only where readers' tasks differ enough that one default cannot serve them; a table everyone reads the same way gets a good default and no settings. This page already treats a density setting as something people must ask for ([density](#density-and-row-height)), and offers column settings only where people's tasks differ ([wide tables](#wide-tables-and-column-priority)).
+- [weak] Only where readers' tasks differ enough that one default cannot serve them; a table everyone reads the same way gets a good default and no settings. This page already treats a density setting as something people must ask for ([density](../components/table.md#density-and-row-height)), and offers column settings only where people's tasks differ ([wide tables](#wide-tables-and-column-priority)).
 - [strong] Systems ship one place for a collection's display settings rather than a control per setting in the toolbar. Cloudscape's collection preferences hold page size, wrap lines, striped rows, content density, sticky columns, column order and visibility, and custom preferences ([Cloudscape `interfaces.ts`](https://raw.githubusercontent.com/cloudscape-design/components/main/src/collection-preferences/interfaces.ts)); Elastic's data grid has one "Display options" popover for density, lines per row and a reset ([Elastic `display_selector.tsx`](https://github.com/elastic/eui/blob/main/packages/eui/src/components/datagrid/controls/display_selector.tsx)); PatternFly ships a "Manage columns" modal ([PatternFly `ColumnManagementModal.tsx`](https://github.com/patternfly/react-component-groups/blob/main/packages/module/src/ColumnManagementModal/ColumnManagementModal.tsx)); MUI X a Columns panel ([MUI X locale text](https://github.com/mui/mui-x/blob/master/packages/x-data-grid/src/constants/localeTextConstants.ts)); AG Grid a Columns tool panel ([AG Grid columns tool panel](https://www.ag-grid.com/javascript-data-grid/tool-panel-columns/)). Carbon reserves the table toolbar "for global table actions such as table settings" ([Carbon data table usage](https://github.com/carbon-design-system/carbon-website/blob/main/src/pages/components/data-table/usage.mdx)).
 - [weak] On card lists the same control chooses which parts of each card show: Cloudscape's `visibleContentPreference` is "Recommended for cards", and its column-order preference "not applicable for cards" (Cloudscape `interfaces.ts`, above).
 
@@ -1039,10 +810,10 @@ The settings a person sets on a table or a card list for themselves: which colum
 - [strong] **A filter box once the column list is long.** Cloudscape's `enableColumnFiltering`, MUI X's "Search" in the panel (locale text, above), AG Grid's search "by column name" (AG Grid columns tool panel), Elastic's Columns popover search ([data grid: column management](data-grid.md#column-management)).
 - [strong] **Show all and hide all.** MUI X's show-or-hide-all checkbox (locale text, above), AG Grid's "Select or unselect all columns" (AG Grid columns tool panel), Elastic's "Show all" and "Hide all" ([Elastic i18n tokens](https://raw.githubusercontent.com/elastic/eui/main/packages/eui/i18ntokens.json), its column selector's defaults) ([data grid: column management](data-grid.md#column-management)).
 - [strong] **Reset to default.** PatternFly's "Reset to default" (PatternFly `ColumnManagementModal.tsx`) link under the modal's description, Elastic's "Reset to default" (Elastic `display_selector.tsx`) shown only once something differs from the start, MUI X's "Reset" (locale text, above).
-- [strong] **Density** as a choice of named steps: Cloudscape's Comfortable and Compact, Elastic's Compact, Normal and Expanded, MUI X's Compact, Standard and Comfortable (sources above). How many steps and what they set: [density](#density-and-row-height).
+- [strong] **Density** as a choice of named steps: Cloudscape's Comfortable and Compact, Elastic's Compact, Normal and Expanded, MUI X's Compact, Standard and Comfortable (sources above). How many steps and what they set: [density](../components/table.md#density-and-row-height).
 - [moderate] **Wrap lines.** Cloudscape's `wrapLinesPreference` is one checkbox; Elastic's "Lines per row" (Elastic `display_selector.tsx`) offers Auto, Static (a line count) and Max. Which to default to: [truncation](#truncation).
 - [weak] **Page size** as a short radio group inside the preferences, each option a count with its noun ("10 resources", Cloudscape `interfaces.ts`, in its description of `pageSizePreference`); which sizes to offer: [pagination: page size](pagination.md#page-size-and-items-per-page). Carbon puts the selector in the pager instead.
-- [weak] **Striped rows** and **sticky columns** as preferences: Cloudscape only (`stripedRowsPreference`; `stickyColumnsPreference` for the first and last columns). Elsewhere stripes are the product's choice ([zebra stripes](#zebra-stripes-and-hover)).
+- [weak] **Striped rows** and **sticky columns** as preferences: Cloudscape only (`stripedRowsPreference`; `stickyColumnsPreference` for the first and last columns). Elsewhere stripes are the product's choice ([zebra stripes](../components/table.md#zebra-stripes-and-hover)).
 - [moderate] **Persist them.** Cloudscape: "These users expect their filters or collection preferences to persist upon returning to the page", and "You can persist specific collection preferences in the URL to capture an entire collection view", naming page size and visible columns ([Cloudscape filter persistence](https://cloudscape.design/patterns/general/filter-patterns/filter-persistence-in-collection-views/)); its density setting is stored "across all pages within your service" (Cloudscape density settings). MUI X's state demo saves the grid's state to `localStorage` and restores it on reload ([MUI X state](https://mui.com/x/react-data-grid/state/)).
 - [weak] Say that columns are hidden beside the trigger (`8 columns hidden`), as [wide tables](#wide-tables-and-column-priority) does after NN/g.
 
@@ -1064,8 +835,8 @@ The settings a person sets on a table or a card list for themselves: which colum
 **Build**
 - [required] *Elements:* a `button type="button"` with the icon and its accessible name opens a `dialog` with `showModal()` (apply on Confirm) or a `popover` (apply at once), never a hand-built overlay (code-standard rule 8). Without script, the preferences that live in the address (page size, visible columns) are fields of the list's GET form (code-standard rule 20), as [pagination: page size](pagination.md#page-size-and-items-per-page) builds the page-size `select`.
 - [moderate] *Inside:* a `form method="dialog"` with one `fieldset` and `legend` per preference: radios for page size and density (Cloudscape's page size options are radio buttons, `interfaces.ts`, above), checkboxes for wrap and stripes, and for columns a list whose items hold a checkbox labelled with the column's header text (PatternFly, Elastic and MUI X, above) and Move up and Move down buttons, after an `input type="search"` filter when the list is long.
-- [weak] *States:* Confirm writes the copy; Cancel, Escape and the close button call `close()` and change nothing (Cloudscape, above). The applied set is attributes on the collection, as [density](#density-and-row-height) sets `data-density="compact"`.
-- [required] *Persistence:* stored when the person confirms or changes a setting, never by a render (code-standard rule 20); read before the first paint, as [density](#density-and-row-height) says.
+- [weak] *States:* Confirm writes the copy; Cancel, Escape and the close button call `close()` and change nothing (Cloudscape, above). The applied set is attributes on the collection, as [density](../components/table.md#density-and-row-height) sets `data-density="compact"`.
+- [required] *Persistence:* stored when the person confirms or changes a setting, never by a render (code-standard rule 20); read before the first paint, as [density](../components/table.md#density-and-row-height) says.
 - [required] *Focus after apply:* back on the trigger, and the table swap keeps the reader's place (code-standard rule 14).
 The code detail: [HTML semantics: disclosure, dialogs and popovers](../../code/html-semantics.md#disclosure-dialogs-and-popovers), [javascript: state in the address and history](../../code/javascript.md#state-in-the-address-and-history).
 

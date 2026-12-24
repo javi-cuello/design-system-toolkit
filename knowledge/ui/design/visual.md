@@ -695,7 +695,7 @@ How many text colours a product uses and how far apart they sit. Surfaces are [*
 **How**
 - [weak] [Cloudscape](https://cloudscape.design/foundation/visual-foundation/content-density/): comfortable is "active by default"; compact is "for data intensive views"; in compact "the reduced spacing scale" reaches all components; users choose.
 - [weak] Implement compact as a swap of spacing tokens, one step down the scale; leave the type ramp untouched.
-- [weak] Table row heights: [tables: density and row height](../patterns/tables.md#density-and-row-height).
+- [weak] Table row heights: [table: density and row height](../components/table.md#density-and-row-height).
 - [weak] Compact never becomes the only mode of a product people read at length.
 
 **Cases**

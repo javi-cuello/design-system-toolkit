@@ -137,7 +137,7 @@ What a dashboard, report or data tool must specify: whether it is operational or
 - [required] Implementation: code-standard rule 1 (tables as tables), code-standard rule 18 (names for icon-only sort and toolbar buttons).
 
 **Build**
-- [required] A table is a `table` with `caption` and `th scope` ([html-semantics: *Tables for data*](../../code/html-semantics.md#tables-for-data)); its sorting, sticky header and toolbar are [tables](../patterns/tables.md#headers-and-sorting)' Build parts.
+- [required] A table is a `table` with `caption` and `th scope` ([html-semantics: *Tables for data*](../../code/html-semantics.md#tables-for-data)); its sorting, sticky header and toolbar are [table](../components/table.md#headers-and-sorting)' Build parts.
 - [moderate] A chart is a `figure` with a named summary, the graphic and its table, rendered from the same data ([html-semantics: *Charts in markup*](../../code/html-semantics.md#charts-in-markup)).
 - [required] "Both" is one data array rendered twice, so the chart and its table cannot disagree (code-standard rule 29).
 - [weak] On narrow screens the chart's region switches to the table by a container query, not by a second page ([responsive: *Container queries*](../../code/responsive.md#container-queries)).
