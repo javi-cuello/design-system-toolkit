@@ -186,6 +186,7 @@
   "s_suite tools/component-contract/test-count-same-output.mjs": 10964,
   "s_suite tools/component-contract/test-coverage.mjs": 2092,
   "s_suite tools/component-contract/test-draw-target.mjs": 11528,
+  "s_suite tools/component-contract/test-edge-store.mjs": 11650,
   "s_suite tools/component-contract/test-eval.mjs": 26318,
   "s_suite tools/component-contract/test-faces.mjs": 6418,
   "s_suite tools/component-contract/test-figma-facts.mjs": 206,

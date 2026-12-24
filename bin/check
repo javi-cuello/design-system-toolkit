@@ -827,6 +827,7 @@ tools/component-contract/test-contract-facts.mjs                 -
 tools/component-contract/test-count-same-output.mjs              -
 tools/component-contract/test-coverage.mjs                       chrome
 tools/component-contract/test-draw-target.mjs                    -
+tools/component-contract/test-edge-store.mjs                     -
 tools/component-contract/test-eval.mjs                           chrome
 tools/component-contract/test-faces.mjs                          chrome
 tools/component-contract/test-figma-facts.mjs                    -
