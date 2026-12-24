@@ -164,7 +164,7 @@ ok('or: a part\'s href form, a link with Enter alone, passes; variants() merges 
   return errs({ block: { ...good, parts: [p] } }).length === 0 && variants(good.parts[0]).length === 0
     && v.when === 'href' && v.element === 'a[href]' && v.keys.join() === 'Enter' && v.focus.join() === 'self' && v.part === 'switch' && !('or' in v);
 })());
-ok('or: (negative) an unknown when, an unknown key, a part or an or inside, an empty form, two forms sharing a when, or an empty or fail', (() => {
+ok('or: (negative) an unknown when, an unknown key, a part or an or inside, an empty form, two forms sharing a when, an empty or non-array or, or a form with no when fail', (() => {
   const on = (or) => errs({ block: { ...good, parts: [{ ...good.parts[0], or }] } });
   return on([{ when: 'disabled', keys: ['Enter'] }]).some((e) => /when "disabled" is none of href/.test(e))
     && on([{ when: 'href', href: true }]).some((e) => /unknown key href/.test(e))
@@ -172,7 +172,9 @@ ok('or: (negative) an unknown when, an unknown key, a part or an or inside, an e
     && on([{ when: 'href', or: [], keys: ['Enter'] }]).some((e) => /states no or/.test(e))
     && on([{ when: 'href' }]).some((e) => /states nothing besides when/.test(e))
     && on([{ when: 'href', keys: ['Enter'] }, { when: 'href', element: 'a[href]' }]).some((e) => /two or forms share a when/.test(e))
-    && on([]).some((e) => /or lists its other forms/.test(e)) && on([null]).some((e) => /not an object/.test(e));
+    && on([]).some((e) => /or lists its other forms/.test(e)) && on([null]).some((e) => /not an object/.test(e))
+    && on({ when: 'href', keys: ['Enter'] }).some((e) => /or lists its other forms/.test(e))
+    && on([{ keys: ['Enter'] }]).some((e) => /when "undefined" is none of href/.test(e));
 })());
 ok('or: (negative) the merged form is checked as a part is: a bad key, role or aria, neither element nor role, active-descendant on a role that takes none', (() => {
   const on = (v) => errs({ block: { ...good, parts: [{ ...good.parts[0], or: [{ when: 'href', ...v }] }] } });
