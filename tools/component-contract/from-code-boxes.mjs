@@ -818,10 +818,10 @@ export function centredEdges(at, constraints, inset) {
   return out;
 }
 
-/* A placed part's four edges, each axis whole from one layout (insetsIn): one code scales with its parent from the page as
-   drawn, which its size is read off too, any other from the one at Figma's whole px. Tested by test-from-code.mjs. */
+/* A placed part's four edges, each axis whole from one layout (insetsIn): one code centres from the one at Figma's whole
+   px (centredEdges), any other from the page as drawn, which its point and size are read off too. Tested by test-from-code.mjs. */
 export function edgesOf(constraints, inset) {
-  const across = constraints.horizontal === 'scale' && inset.drawn || inset, down = constraints.vertical === 'scale' && inset.drawn || inset;
+  const of = (c) => c !== 'center' && inset.drawn || inset, across = of(constraints.horizontal), down = of(constraints.vertical);
   return { x: across.x, y: down.y, end: across.end, bottom: down.bottom };
 }
 
