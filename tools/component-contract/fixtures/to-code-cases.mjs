@@ -1,4 +1,4 @@
-// What to-code.mjs's two suites share (test-to-code.mjs, test-to-code-facts.mjs): their stand-in projects root, their one count
+// What to-code.mjs's three suites share (test-to-code.mjs, test-to-code-facts.mjs, test-to-code-states.mjs): their stand-in projects root, their one count
 // of what passed, and a sheet read as the browser reads it.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -76,3 +76,12 @@ export const names = { token: (t) => `var(--${t.toLowerCase().replace(/[^a-z0-9]
 export const decl = (e, at) => Object.fromEntries(declarations(e, at, names).decls.map(([p, v]) => [p, v]));
 // whether css.mjs `declarations` read every field it was given, in each of its answers
 export const clean = (...ds) => ds.every((d) => !d.unread.length);
+// a component of two sizes and the states a pointer gives, which the state cases of test-to-code.mjs and test-to-code-states.mjs draw
+export const chip = { contract: 1, component: 'Chip',
+  props: { size: { type: 'enum', values: ['md', 'sm'], default: 'md' }, selected: { type: 'boolean', default: false, axis: true },
+    state: { type: 'enum', values: ['rest', 'hover'], default: 'rest', role: 'interaction', pointer: ['hover'] }, disabled: { type: 'boolean', default: false, axis: true } },
+  anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 'S/4' }, background: 'C/rest' }, label: { kind: 'text', parent: 'root', order: 0, typography: 'Label/md', color: 'T/base' } },
+  variants: [{ when: { size: 'sm' }, set: { 'label.typography': 'Label/sm' } }, { when: { selected: true }, set: { 'root.background': 'C/on' } },
+    { when: { state: 'hover' }, set: { 'root.background': 'C/hover' } }, { when: { disabled: true }, set: { 'root.opacity': 'State/Disabled/opacity' } },
+    { when: { selected: true, state: 'hover' }, set: { 'root.background': 'C/on-hover' } }],
+  invalid: [{ disabled: true, state: 'hover' }] };

@@ -230,6 +230,7 @@
   "s_suite tools/component-contract/test-from-code-props.mjs": 191,
   "s_suite tools/component-contract/test-oracle-figma-stated.mjs": 135,
   "s_suite tools/component-contract/test-to-code-facts.mjs": 197,
+  "s_suite tools/component-contract/test-to-code-states.mjs": 100,
   "s_suite tools/component-contract/test-to-figma-features.mjs": 3382,
   "s_suite tools/component-validator/test-validate.mjs": 198,
   "s_suite tools/contract-editor/test-anatomy.mjs": 117,

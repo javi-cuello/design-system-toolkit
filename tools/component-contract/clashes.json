@@ -12,7 +12,7 @@
   "basis": "page",
   "status": "held",
   "where": "component-contract/to-code.mjs:1220",
-  "test": "component-contract/test-to-code.mjs:1621"
+  "test": "component-contract/test-to-code.mjs:1561"
  },
  {
   "id": "state-hover-touch",
@@ -41,7 +41,7 @@
   "basis": "page; Selectors 4 suggests showing focus on any element that takes keyboard input",
   "status": "held",
   "where": "component-contract/to-code.mjs:1236",
-  "test": "component-contract/test-to-code.mjs:1256"
+  "test": "component-contract/test-to-code.mjs:1196"
  },
  {
   "id": "state-focus-visible",
@@ -56,7 +56,7 @@
   "basis": "page",
   "status": "held",
   "where": "component-contract/to-code.mjs:1236",
-  "test": "component-contract/test-to-code.mjs:1256"
+  "test": "component-contract/test-to-code.mjs:1196"
  },
  {
   "id": "state-active",
@@ -71,7 +71,7 @@
   "basis": "page; the axis test is this list's proposal",
   "status": "held",
   "where": "component-contract/to-code.mjs:1236",
-  "test": "component-contract/test-to-code.mjs:1629"
+  "test": "component-contract/test-to-code.mjs:1569"
  },
  {
   "id": "state-user-action-together",
@@ -118,7 +118,7 @@
   "basis": "page",
   "status": "differs",
   "where": "component-contract/to-code.mjs:1278",
-  "test": "component-contract/test-to-code.mjs:899",
+  "test": "component-contract/test-to-code.mjs:891",
   "stage": "S4"
  },
  {
@@ -809,7 +809,7 @@
   "basis": "page",
   "status": "differs",
   "where": "to-code.mjs:2513; css.mjs:665",
-  "test": "test-to-code.mjs:1308",
+  "test": "test-to-code.mjs:1248",
   "stage": "S4"
  },
  {
@@ -1054,7 +1054,7 @@
   "basis": "page",
   "status": "held",
   "where": "to-code.mjs:1324",
-  "test": "test-to-code.mjs:1253"
+  "test": "test-to-code.mjs:1193"
  },
  {
   "id": "dr-box",
@@ -1084,7 +1084,7 @@
   "basis": "page; reversal from auto layout not cited",
   "status": "held",
   "where": "to-code.mjs:2641; css.mjs:740",
-  "test": "test-to-code.mjs:638"
+  "test": "test-to-code.mjs:630"
  },
  {
   "id": "dr-line-height",
@@ -1176,7 +1176,7 @@
   "basis": "test: react-dom 19.2.9 server output",
   "status": "held",
   "where": "to-code.mjs:1284",
-  "test": "test-to-code.mjs:897"
+  "test": "test-to-code.mjs:889"
  },
  {
   "id": "re-unknown-boolean",
