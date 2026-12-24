@@ -272,7 +272,8 @@ git(['checkout', '-q', '.']);
   missionIs({ S0: ['1.1'], S2: ['1.2'] });
   { const LOST = 'the colour was lost', EMPTY = ['1.1: true', '1.1: true — x', '1.1: true — …', '1.1: true — … … …', '1.1: true — TODO', '1.1: true — <who tried what, and what they saw>', '1.1: true — who tried what, and what they saw'];
     const BESIDE = [`1.1: false — <button> ${LOST}`, `1.1: false - ${LOST}`, `**1.1**: false — ${LOST}`, `1.1: False — ${LOST}`, `1.1. false — ${LOST}`, `_1.1_: false — ${LOST}`, `- [x] 1.1: false — ${LOST}`, `Statement 1.1: false — ${LOST}`, `1.7: false — ${LOST}`, 'I saw 1.1 lost', `- [X] 1.1: false — ${LOST}`, `and ${LOST}`,
-      `~~1.1: true — ${SAW}~~`, `<!-- 1.1: true — ${SAW} -->`, `#### 1.1: false — ${LOST}`, `A: met — tools/count.mjs:1, though 1.1: false — ${LOST}`, `1.2: true — ${SAW}, though 1.1: false — ${LOST}`, `~~A: met — tools/count.mjs:1~~`];
+      `~~1.1: true — ${SAW}~~`, `<!-- 1.1: true — ${SAW} -->`, `#### 1.1: false — ${LOST}`, `A: met — tools/count.mjs:1, though 1.1: false — ${LOST}`, `1.2: true — ${SAW}, though 1.1: false — ${LOST}`, `~~A: met — tools/count.mjs:1~~`,
+      `1.1: true — ~~${SAW}~~`, `1.1: true — ${SAW} <!-- ${LOST} -->`, `1.1: true — <s>${SAW}</s>`, `1.1: true — ${SAW}, though 1.2: False`, `1.1: true — ${SAW}, though **1.2**: false`, `A: met — tools/count.mjs:1, ~~so it is~~`, 'a note on how it was tried'];
     git(['update-ref', 'refs/remotes/origin/main', 'HEAD~1']);
     const r = exit(`1.1: true — ${SAW}`, ...EMPTY, ...BESIDE, `1.2: false - ${LOST}`, 'Z: met — tools/count.mjs:1'); git(['update-ref', '-d', 'refs/remotes/origin/main']);
     const unread = (l) => r.stderr.split('\n').some((x) => x.startsWith(`  - "${l}" is a line of the review that reads as no`) && /the id one of 1\.1, 1\.2$/.test(x));
@@ -281,7 +282,8 @@ git(['checkout', '-q', '.']);
     for (const l of BESIDE) ok(`…nor is a line beside a true one passed over that does not read: ${l}`, unread(l), r.stderr);
     ok('…on a statement the stage does not claim too', unread(`1.2: false - ${LOST}`), r.stderr);
     ok('…nor an answer to a letter that is no principle\'s', unread('Z: met — tools/count.mjs:1'), r.stderr);
-    ok('…and the lines that do read are not among them', !/"(?:A: met(?![^"]*though 1)|B · Same|1\.1: true — a fresh)[^\n]*" is a line of the review/.test(r.stderr), r.stderr); }
+    const sent = [...EMPTY, ...BESIDE, `1.2: false - ${LOST}`, 'Z: met — tools/count.mjs:1'], said = [...r.stderr.matchAll(/^  - "(.*)" is a line of the review that reads as no/gm)].map((m) => m[1]);
+    ok('…and the lines that do read are not among them', said.length >= sent.length && said.every((l) => sent.includes(l)), said.filter((l) => !sent.includes(l)).join('\n')); }
   inKit('tools/component-contract/coverage.json', '{'); refused('statements that cannot be read refuse it, never skipped', /statements do not read: /, exit(`1.1: true — ${SAW}`));
   const asks = (r) => /statement 1\.\d is/.test(r.stderr);
   missionIs({ S1: ['1.1'], S2: ['1.2'] }); earlier(OURS, '1.2');
