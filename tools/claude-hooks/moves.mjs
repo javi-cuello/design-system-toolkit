@@ -1,8 +1,8 @@
 /*
  * The principles' numbers in a full-size toolkit piece (toolkit-standard §D 0, §D 28), for gates.mjs: the plan's
  * `moves:` line asked before the first edit, recorded once that edit is allowed and held at the push and the close, and
- * the review's hand-over, its two set answers, and its answer to each principle, which a stage's exit asks in the same
- * form (tools/shared/status.mjs --exit).
+ * the review's hand-over, its two set answers, its hunt for shortcuts, and its answer to each principle, which a stage's
+ * exit asks in the same form (tools/shared/status.mjs --exit).
  * The numbers are principles.mjs's, counted on the work's own tree when one is needed, and kept only on the piece's
  * start record, as what it began from. A count that ran out of time is "not counted": it holds no edit, and it is no pass
  * at the push or the close, where a start still missing is counted on the tree the change began from.
@@ -162,9 +162,51 @@ const says = (k, line, cited) => { const t = line.slice(line.indexOf(':') + 1); 
 const OPENS = `\\W*(?:${SET.map(([k]) => k).join('|')})\\W*:`;
 export const answered = (text, trees, read = {}) => SET.map(([k]) => k).filter((k) => [...String(text || '').replace(/<\/?[\w-]+>/g, '\n').matchAll(new RegExp(`^\\W*${k}\\W*:[\\s\\S]*?(?=\\n\\s*\\n|\\n${OPENS}|(?![\\s\\S]))`, 'gim'))].some((m) => says(k, m[0], (refs) => refs.some((ref) => cites(ref, trees, read)))));
 export const unanswered = (st) => (st.answers ? SET.map(([k]) => k).filter((k) => !st.answers.got.includes(k)) : []);
-export function setQuestions(keys = SET.map(([k]) => k)) {
+const asks = (questions) => {
   const md = fs.readFileSync(path.join(HERE, 'standards/toolkit-standard.md'), 'utf8'), q = md.slice(md.indexOf('### 0 · '), md.indexOf('### 1 · ')).replace(/\s+/g, ' ');
-  return SET.filter(([k]) => keys.includes(k)).map(([k, re]) => `  ${k}: ${(q.match(re) || [`(toolkit-standard §D 0 no longer asks it)`])[0]}`).join('\n');
+  return questions.map(([k, re]) => `  ${k}: ${(q.match(re) || [`(toolkit-standard §D 0 no longer asks it)`])[0]}`).join('\n');
+};
+export const setQuestions = (keys = SET.map(([k]) => k)) => asks(SET.filter(([k]) => keys.includes(k)));
+
+/* The hunt for a shortcut nobody admits (§D 0, §D 10), asked of every repo's full-size review: "none found" beside a line
+   read that the change touched, or a row each. A row is open until an answer opening with its file:line says it is fixed,
+   and at which line, or names the open report that owns it. */
+const huntAsk = () => `${asks([['Shortcuts', /Which shortcut[^?]*\?/]])}\n    Answered "Shortcuts: none found, <each file:line read that the change touched>", or "Shortcuts:" and a row each: "- <file:line>: <the shortcut> — <the proper solution>".`;
+const FIXED = /(?:^|[—–:;,.(]\s*)fixed\b\W*(?:at |in )?[\w.@/-]+:\d/i, ROW = /^\s*(?:[-*]|\d+[.)])\s+/;
+/* The rows under each "Shortcuts:" of a report, the words on its own line first: to a line that opens another answer, or a
+   blank one no row follows. */
+function huntRows(text) {
+  const answers = [], ends = new RegExp(`^(?:${OPENS}|\\W*[A-Z]\\b[^\\n:]*:\\W*(?:not )?met\\b)`);
+  let rows = null;
+  const lines = String(text || '').replace(/<\/?[\w-]+>/g, '\n').split('\n');
+  lines.forEach((l, i) => {
+    const head = l.match(/^\W*Shortcuts\W*:(.*)$/i);
+    if (head) answers.push(rows = [head[1]]);
+    else if (!rows) return;
+    else if (ends.test(l) || (!l.trim() && !ROW.test(lines.slice(i).find((x) => x.trim()) || ''))) rows = null;
+    else if (ROW.test(l)) rows.push(l.replace(ROW, ''));
+    else rows[rows.length - 1] += ` ${l.trim()}`;
+  });
+  return answers.map((a) => a.map((r) => r.replace(/[*`]/g, '').trim()).filter(Boolean));
+}
+const closedRow = (row, repo, read, owner) => (FIXED.test(row) && row.match(FILE_LINE).some((ref) => cites(ref, [repo], read))) || (/\breport\W+[0-9a-f]{8}\b/i.test(row) && !judged(`not met — ${row}`, { trees: [repo], ...owner }));
+/* A report's hunt heard into `hunt` ({ said, rows: { <file:line>: [<each open row there>] } }); `owner`: a test's own report store. */
+export function hearHunt(hunt, text, repo, owner) {
+  const read = {};
+  for (const rows of huntRows(text)) for (const row of rows) {
+    if (/^\W*none found\b/i.test(row)) { hunt.said ||= (row.match(FILE_LINE) || []).some((ref) => cites(ref, [repo], read)); continue; }
+    const at = (row.match(FILE_LINE) || [row.slice(0, 80)])[0], open = hunt.rows[at] || [];
+    hunt.said = true;
+    if (closedRow(row, repo, read, owner)) delete hunt.rows[at];
+    // (an answer that closes nothing is no shortcut of its own beside the row it answers)
+    else if (!open.length || !(open.includes(row) || /^\W*[^\s:]+:\d+\W+(?:fixed|report)\b/i.test(row))) hunt.rows[at] = [...open, row];
+  }
+}
+/* What the hunt still owes the push, '' for nothing. */
+export function huntOwed(hunt, repo, owner) {
+  const open = Object.values(hunt.rows).flat().filter((row) => !closedRow(row, repo, {}, owner));
+  if (open.length) return `the review of ${repo} left ${open.length} shortcut(s) open (toolkit-standard §D 10):\n${open.map((r) => `  - ${r}`).join('\n')}\nBuild the proper solution of each, or open a report that owns it (${REPORT_HOW}), then ask a reviewer of this batch again (SendMessage), or a fresh one, for a "Shortcuts:" line and a row each: "- <the row's first file:line>: fixed, <file:line that fixed it>" or "- <the row's first file:line>: report <id>"`;
+  return hunt.said ? '' : `the review of ${repo} answered no "Shortcuts:" line, or named no line the change touched (toolkit-standard §D 10). Ask a reviewer of this batch again (SendMessage), or a fresh one, then push:\n${huntAsk()}`;
 }
 export const NOTHING = 'in at least three words, or "Replaced: nothing — <why>", the why in three';
 /* What a toolkit push hands its reviewers beside the rules: before, promised and now of each number, and the questions. */
@@ -251,4 +293,4 @@ export const principleGaps = (said, on, list = principleList()) => list.flatMap(
 });
 export const REPORT_HOW = `${path.join(HERE, 'bin/report')} open --where <toolkit file> --repro "<command>" --expected "…" --actual "…"`;
 export const NO_LIST = `toolkit-standard §D 0 lists no principle in ${HERE}: its "### 0 · " heading and its "- **A · …**" lines are what every answer is asked from; put them back`;
-export const principlesBrief = (list = principleList()) => `\nThe reviewers answer the principles between them, each on a line of its own, and the push waits for every one (toolkit-standard §D 0): ${ANSWER}.\n${list.map((p) => `  ${p.id} · ${p.name}`).join('\n')}`;
+export const principlesBrief = (list = principleList()) => `\nThe reviewers answer the principles between them, each on a line of its own, and the push waits for every one (toolkit-standard §D 0): ${ANSWER}.\n${list.map((p) => `  ${p.id} · ${p.name}`).join('\n')}\nEach also hunts for a shortcut nobody admits, and the push waits for the answer and for every row (§D 10):\n${huntAsk()}`;

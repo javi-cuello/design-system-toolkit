@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { reviewLaunch, rulesBrief, planGate, wentOn, inlineScript, stopGate, shellWrites, shellDir, bareShell, readOnlyShell, scriptWritten, planPath, size, advance, isReview, lineDiff, isPush, CHECK_TAIL, citing, reviewedTrees, reviewHookGap, briefHookGap, treeSig, statePath, carryPath } from './gates.mjs';
 import { stageOrder, orderWarning, reportState, planTitle, exitCommand, numberingGaps, startFile, goalHash } from './stages.mjs';
-import { counter, movesOf, movesOwed, answered, principleList, principleAnswers, judged } from './moves.mjs';
+import { counter, movesOf, movesOwed, answered, principleList, principleAnswers, hearHunt, huntOwed, judged } from './moves.mjs';
 import { fold } from './reports.mjs';
 import { note, gateCost, gateOf, target, RETRY_MS } from './refusals.mjs';
 import { gatesBench, HERE, TOOLKIT, REPOS, realCount, COUNTS, fakeCounts, dated, ticking, gitIn, touched, realTouched, user, harness, PLAN_TEXT, DONE, call, edit, review, MET, ANSWERS, result, withId, checkResult, at, lines } from './gates-bench.mjs';
@@ -1809,7 +1809,7 @@ test('push gate: the review that lets work through answers every principle, each
   const s = session([user('build it'), edit('a.mjs', 200)]), more = (...r) => fs.appendFileSync(s.file, r.map((x) => JSON.stringify(x)).join('\n') + '\n');
   const all = principleList(), [a, b, c, d] = all, set = ANSWERS.split('\n').slice(-2).join('\n');
   assert.ok(all.length > 1 && all.every((p) => push(s, 'x1').includes(`\n  ${p.id} · ${p.name}`)), 'the brief asks each, as §D 0 lists them');
-  const lines = (over) => all.map((p) => over[p.id] ?? `${p.id}: met — bin/check:1`).filter(Boolean).join('\n');
+  const lines = (over) => all.map((p) => over[p.id] ?? `${p.id}: met — bin/check:1`).filter(Boolean).join('\n') + '\nShortcuts: none found, bin/check:1';
   let k = 0; const hear = (text) => more(withId(review(), `r${++k}`), checkResult(`r${k}`, text));
   hear(`${set}\n${lines({ [a.id]: '', [b.id]: `${b.id}: met — tools/gone.mjs:3`, [c.id]: `${c.id}: met — bin/check:99999`, [d.id]: `${d.id}: met — it is fine` })}`);
   const said = push(s, 'x2');
@@ -1828,6 +1828,43 @@ test('push gate: the review that lets work through answers every principle, each
   const small = session([user('fix it'), edit('a.mjs', 5), withId(review(), 'q1'), checkResult('q1', 'No High.')]);
   assert.equal(push(small, 'x6'), 'null');
   small.clean();
+});
+
+// (2026-12-24: a new test had been written to expect the miss it should have caught, and no review was asked for that)
+test('push gate: the review hunts for shortcuts nobody admits, and the push waits for its answer and for every row', () => {
+  const push = (s, id) => String(planGate(s.id, s.file, REPOS, { id, name: 'Bash', input: { command: 'git push' } }, TOOLKIT));
+  const s = session([user('build it'), edit('a.mjs', 200)]), more = (...r) => fs.appendFileSync(s.file, r.map((x) => JSON.stringify(x)).join('\n') + '\n');
+  const rest = ANSWERS.split('\n').filter((l) => !/^Shortcuts:/.test(l)).join('\n');
+  let k = 0; const hear = (text) => more(withId(review(), `h${++k}`), checkResult(`h${k}`, text));
+  assert.match(push(s, 'g1'), /\n {2}Shortcuts: Which shortcut does the change hold: a special case by name[^\n]*\?\n[^]*"- <file:line>: <the shortcut> — <the proper solution>"/, 'the question is handed over with the review');
+  hear(rest);
+  assert.match(push(s, 'g2'), /^Not pushed: the review of [^]*answered no "Shortcuts:" line/);
+  hear('Shortcuts: none found');
+  assert.match(push(s, 'g3'), /named no line the change touched/, 'none found, and no line read is named');
+  hear('**Shortcuts:**\n\n- bin/check:3: the test expects the miss, so it is green over the fault — assert the row is read\n- `bin/check:4`: the limit is raised to 90 s\n  — find what is slow\n\nClass: a test that agrees with its code; also opened bin/check:1');
+  const open = push(s, 'g4');
+  assert.match(open, /left 2 shortcut\(s\) open[^]*\n {2}- bin\/check:3: the test expects the miss[^\n]*\n {2}- bin\/check:4: the limit is raised to 90 s — find what is slow\n/, 'each row, whole');
+  hear('Shortcuts: none found, bin/check:1');
+  assert.match(push(s, 'g5'), /left 2 shortcut/, 'a later "none found" closes no row');
+  hear('Shortcuts:\n- bin/check:3: fixed, bin/check:5\n- bin/check:4: fixed');
+  const one = push(s, 'g6');
+  assert.ok(/left 1 shortcut/.test(one) && /raised to 90 s/.test(one) && !/expects the miss/.test(one), `fixed with no line named closes nothing: ${one}`);
+  hear('Shortcuts:\n- bin/check:4: report 5a5a5a5a');
+  assert.match(push(s, 'g7'), /left 1 shortcut/, 'a report that is not open owns nothing');
+  hear('Shortcuts:\n1. bin/check:4: fixed at bin/check:6');
+  assert.equal(push(s, 'g8'), 'null', 'every row closed');
+  s.clean();
+  // small work is asked nothing
+  const small = session([user('fix it'), edit('a.mjs', 5), withId(review(), 'q1'), checkResult('q1', 'No High.')]);
+  assert.equal(push(small, 'g9'), 'null');
+  small.clean();
+});
+
+test('a shortcut row is closed by an open report, opened before the answer or since', () => {
+  const hunt = { said: false, rows: {} }, owner = (r) => ({ report: () => r });
+  hearHunt(hunt, 'Shortcuts:\n- bin/check:3: a retry over a race — report 1a2b3c4d', TOOLKIT, owner('missing'));
+  assert.match(huntOwed(hunt, TOOLKIT, owner('missing')), /left 1 shortcut/);
+  assert.equal(huntOwed(hunt, TOOLKIT, owner('open')), '', 'opened since: read again at the push');
 });
 
 test('a principle\'s answer: only "met" or "not met" opens one, and a report that is not open owns nothing', () => {

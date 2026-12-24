@@ -24,7 +24,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { stateDir, planPath, hasTranscript, inFolder } from './state-dir.mjs';
 import { planDone, inFlight, phaseGaps, currentStages, headText, progressGaps, lessonGaps, logProgress, appetiteMs, pieceStart, pieceEnd, openPiece, pieceOf, outcomeLines, section } from './stages.mjs';
-import { isToolkit, movesGaps, keepPromise, movesOwed, movesBrief, answered, unanswered, setQuestions, NOTHING, numbers, counter, SHAPE, TEST_FILE, ANSWER, principleList, principleAnswers, principleGaps, principlesBrief, judged, openStages, REPORT_HOW, NO_LIST } from './moves.mjs';
+import { isToolkit, movesGaps, keepPromise, movesOwed, movesBrief, answered, unanswered, setQuestions, NOTHING, numbers, counter, SHAPE, TEST_FILE, ANSWER, principleList, principleAnswers, principleGaps, principlesBrief, judged, openStages, hearHunt, huntOwed, REPORT_HOW, NO_LIST } from './moves.mjs';
 import { unresearched } from './loose-ends.mjs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -878,11 +878,12 @@ function personSpoke(rec) {
 // a reviewer's words (its result, its notification, its answer when asked again): the set questions they answer
 const heard = (st, text) => { st.answers.got = [...new Set([...st.answers.got, ...answered(text, st.answers.trees)])]; };
 /* …and each principle they answer, per repo reviewed: { <repo>: { by: <the reviews' calls and agents>, got: { <letter>:
-   true, or the answers that do not stand } } }. Judged as heard, in the tree as reviewed; one that did not stand is judged
+   true, or the answers that do not stand }, hunt: the shortcuts they found (moves.mjs hearHunt) } }. Judged as heard, in the tree as reviewed; one that did not stand is judged
    again at the push, where the plan's stages are known. */
 function heardPrinciples(st, by, text) {
   for (const [repo, p] of Object.entries(st.principles || {})) {
     if (!p.by.some(by)) continue;
+    if (p.hunt) hearHunt(p.hunt, text, repo); // (none on a review launched before the hunt was asked)
     for (const [id, said] of Object.entries(principleAnswers(text))) if (p.got[id] !== true) p.got[id] = said.some((t) => !judged(t, { trees: [repo] })) || [...(p.got[id] || []), ...said].slice(-3);
   }
 }
@@ -977,7 +978,7 @@ function record(st, line, repos, sub) {
       const all = plus(st.since, st.inherited), seen = Object.keys(all.files).filter((f) => !kept.includes(f));
       for (const repo of new Set(seen.map((f) => where(f, repos)?.repo).filter(Boolean))) {
         const own = seen.filter((f) => where(f, repos).repo === repo);
-        if (size({ files: Object.fromEntries(own.map((f) => [f, all.files[f]])), wide: all.wide.filter((f) => own.includes(f)) }).full) (st.principles ||= {})[repo] ||= { by: [], got: {} };
+        if (size({ files: Object.fromEntries(own.map((f) => [f, all.files[f]])), wide: all.wide.filter((f) => own.includes(f)) }).full) (st.principles ||= {})[repo] ||= { by: [], got: {}, hunt: { said: false, rows: {} } };
       }
       if (c.id) for (const p of Object.values(st.principles || {})) p.by.push(c.id);
       const keep = { files: Object.fromEntries(kept.map((f) => [f, st.since.files[f]])), wide: st.since.wide.filter((f) => kept.includes(f)) };
@@ -1393,12 +1394,13 @@ function planGateRun(session, transcript, repos, call, cwd, sub) {
   if (call.name === 'Bash' && isPush(call.input?.command)) {
     // the review that lets this repo's work through answered every principle (the person, 2026-12-23)
     const repo = where(pushDir(call.input.command, cwd, repos), repos)?.repo, said = st.principles?.[repo], list = principleList();
-    const gaps = said ? principleGaps(said.got, { trees: [repo], stages: openStages(planText, plan) }, list) : [];
-    if (said && (gaps.length || !list.length)) {
+    const gaps = said ? principleGaps(said.got, { trees: [repo], stages: openStages(planText, plan) }, list) : [], hunt = said?.hunt ? huntOwed(said.hunt, repo) : '';
+    if (said && (gaps.length || !list.length || hunt)) {
       const two = isToolkit(repo) ? unanswered(st) : [];
       if (call.id) { st.denied.push(call.id); delete st.pre[call.id]; }
       save(session, st);
-      return list.length ? `Not pushed: the review of ${repo} answered ${list.length - gaps.length} of the ${list.length} principles (toolkit-standard §D 0):\n${gaps.map((g) => `  ${g.id} · ${g.name}: ${g.why}`).join('\n')}\nAsk a reviewer of this batch again (SendMessage), or a fresh one, for these alone, then push. Each answer is a line of its own, its paths from ${repo} or whole: ${ANSWER}. One not met is fixed first, or a report is opened for it, from that repo: ${REPORT_HOW}${two.length ? `\nNor these two, each at a file:line the change touched (${NOTHING}):\n${setQuestions(two)}` : ''}` : `Not pushed: ${NO_LIST}`;
+      if (list.length && !gaps.length) return `Not pushed: ${hunt}`;
+      return list.length ? `Not pushed: the review of ${repo} answered ${list.length - gaps.length} of the ${list.length} principles (toolkit-standard §D 0):\n${gaps.map((g) => `  ${g.id} · ${g.name}: ${g.why}`).join('\n')}\nAsk a reviewer of this batch again (SendMessage), or a fresh one, for these alone, then push. Each answer is a line of its own, its paths from ${repo} or whole: ${ANSWER}. One not met is fixed first, or a report is opened for it, from that repo: ${REPORT_HOW}${two.length ? `\nNor these two, each at a file:line the change touched (${NOTHING}):\n${setQuestions(two)}` : ''}${hunt && `\nAnd ${hunt}`}` : `Not pushed: ${NO_LIST}`;
     }
   }
   if (call.name === 'Bash' && isPush(call.input?.command) && isToolkit(where(pushDir(call.input.command, cwd, repos), repos)?.repo)) {
