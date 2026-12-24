@@ -1,0 +1,7 @@
+{
+ "report": "abca0e37",
+ "at": 1798114481,
+ "test": "tools/shared/test-land.mjs",
+ "case": "a project step red before the queue refuses it",
+ "red": "2026-12-24"
+}

@@ -58,7 +58,7 @@ import { fileURLToPath } from 'node:url';
 import { planPath } from '../claude-hooks/state-dir.mjs';
 import { CURRENT, currentStages, stageRows, exitCommand, logExit, planTitle, stageOrder, orderWarning, loggedExits, cellOf, stageText, noteCurrent, revalidationGaps } from '../claude-hooks/stages.mjs';
 import { EXIT_ANSWER, principleList, principleAnswers, principleGaps, openStages, heldStage, NO_LIST } from '../claude-hooks/moves.mjs';
-import { listOf, counts, worse, against } from '../toolkit-check/principles.mjs';
+import { listOf, counts, worse, against, oneStore } from '../toolkit-check/principles.mjs';
 import { importClosure } from './import-closure.mjs';
 import { unread } from './phases.mjs';
 import { unresearched } from '../claude-hooks/loose-ends.mjs';
@@ -580,7 +580,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (uncounted.length) { console.error(`status: ${stage}'s exit is refused, nothing logged: its record (tools/component-contract/phases.json)\n${uncounted.map((l) => `  ${l}`).join('\n')}`); process.exit(2); }
     // (one already exited, by its logged 0, was asked then)
     if (!stageOrder(text, file).stages.find((s) => s.id === stage)?.done) {
-      const { said, refused } = await principlesReview(text, file, stage, tree);
+      const putBack = oneStore(); // (a report filed while it counts is not this stage's doing)
+      const { said, refused } = await principlesReview(text, file, stage, tree).finally(putBack);
       if (said) console.log(said);
       if (refused) { console.error(`status: ${stage}'s exit is refused, nothing logged:${refused}`); process.exit(2); }
     }

@@ -284,7 +284,7 @@ export async function against(root, { at = null, from, list, after, tell }) {
   try {
     const then = at && !fs.existsSync(path.join(base.dir, LIST)) ? [] : listOf(base.dir), same = git(root, 'rev-parse', 'HEAD') === base.sha && !git(root, 'status', '--porcelain'), before = same ? after : await counts(base.dir, { code: root, list, sha: base.sha }), numbered = (l) => (at ? l.map((p) => ({ ...p, parts: p.parts.filter((x) => x.id) })) : l);
     const listed = countersOf(then).map((c) => c.id), was = at ? [...new Set([...listed, ...Object.keys(before).filter((id) => !before[id].why)])] : listed;
-    settle(root, base.dir, before, after, tell);
+    if (!at) settle(root, base.dir, before, after, tell); // (a stage's exit holds no lock to run a step again under)
     return { sha: base.sha, was, before, bad: [...lost(numbered(then), numbered(list), base.now, tell, from), ...worse(before, after, { was, has, now: base.now, tell, from }), ...await letGo(root, base, then, after, { from, tell })] };
   } finally { fs.rmSync(base.dir, { recursive: true, force: true }); }
 }
