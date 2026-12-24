@@ -1,0 +1,7 @@
+{
+ "report": "3572e28d",
+ "at": 1798102001,
+ "test": "tools/component-contract/test-from-code.mjs",
+ "case": "…and a part whose far edge is written as a share takes both its edges off the page as drawn",
+ "red": "2026-12-24"
+}
