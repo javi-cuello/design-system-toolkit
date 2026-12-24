@@ -32,6 +32,7 @@ const REACHES = new Set(['getAttribute', 'getAttributeNames', 'getAttributeNode'
   'attributes', 'className', 'classList', 'dataset', 'style', 'id', 'hidden', 'tabIndex', 'title', 'lang', 'dir', 'slot', 'role', 'inert']);
 const reaches = (name) => REACHES.has(name) || /^aria[A-Z]/.test(name || '');
 // the ones a base class commonly declares as properties of its own: under a base this file does not show, none is judged
+// our words (className, id, hidden, tabIndex, title, lang, dir, slot, role, inert, style, aria): those of REACHES a component's base may own, a judgement, not HTML's list
 const REFLECTED = /^(?:className|id|hidden|tabIndex|title|lang|dir|slot|role|inert|style|aria[A-Z]\w*)$/;
 // the bases whose own members are known: the platform's and Lit's
 const BASES = /^(?:HTML\w*Element|LitElement|ReactiveElement)$/;
