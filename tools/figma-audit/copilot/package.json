@@ -1,7 +1,7 @@
 {
   "name": "figma-audit-copilot",
   "private": true,
-  "description": "GitHub Copilot's SDK for the audit service's Copilot provider (../providers.mjs). Installed only by a person who chooses Copilot: npm ci --prefix tools/figma-audit/copilot",
+  "description": "GitHub Copilot's SDK for the audit service's Copilot provider (../providers.mjs). Installed only by a person who chooses Copilot: npm ci --ignore-scripts --prefix tools/figma-audit/copilot",
   "dependencies": {
     "@microsoft/copilot-sdk": "2.0.6"
   }
