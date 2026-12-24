@@ -12,11 +12,10 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { toElement, toParity, DOM } from './to-markup.mjs';
 import { sheetAndGaps, missingSaid, BASE } from './to-code.mjs';
-import { edgeStore, generatorOf, keptDir, keep, closureOf } from './edge-store.mjs';
+import { edgeStore, generatorOf, keptDir, keep, closureOf, sha } from './edge-store.mjs';
 import { createRequire } from 'node:module';
 export { closureOf, closuresOf } from './edge-store.mjs';
 
@@ -63,13 +62,13 @@ export function drawnAll(library, { settingsOf = () => undefined, naming = ELEME
   // what each component is drawn from: the generator, its settings and naming, and the closure it places; and the hooks
   // each component sets on what it places, kept beside the drawings (edge-store.mjs, which owns both keys)
   const store = edgeStore(library, { settingsOf, dir });
-  const keyOf = (c) => createHash('sha1').update([GENERATOR, JSON.stringify(naming), store.keyAt(c.folder)].join('\0')).digest('hex');
+  const keyOf = (c) => sha([GENERATOR, JSON.stringify(naming), store.keyAt(c.folder)]);
   const hooks = store.hooks(only);
   // (`only`: the folders drawn, each still against the whole library, as a placed name resolves in it)
   for (const c of Object.values(library).filter((x) => !only || only.has(x.folder))) {
     const settings = settingsOf(c.folder), own = hooks.get(c.folder) || [];
     // (and the hooks it reads, which the library's placers set)
-    const key = () => createHash('sha1').update([keyOf(c), JSON.stringify(own)].join('\0')).digest('hex');
+    const key = () => sha([keyOf(c), JSON.stringify(own)]);
     const file = dir && GENERATOR && path.join(dir, `${key()}.json`);
     // (kept with the lines it says, so a drawing from the cache says them as a fresh one does; a file without them, kept
     // before, is drawn again)

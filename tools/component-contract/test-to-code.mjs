@@ -1500,6 +1500,20 @@ const require = createRequire(import.meta.url);
       same.every(Boolean) && alone.every(Boolean) && hooked.length > 1 && hooked.every(Boolean), JSON.stringify([same, alone, hooked]));
   } finally { fs.rmSync(repo, { recursive: true, force: true }); }
 
+  // (what is kept is keyed by the code that runs, hashed before anything of the library is read: hashed after, a file
+  // saved meanwhile would file the old code's answer under the new code's key)
+  {
+    const { spawnSync: spawned } = await import('node:child_process'), at = fs.mkdtempSync(path.join(os.tmpdir(), 'to-code-order-'));
+    try {
+      const spy = "import fs from 'node:fs'; const read = fs.readFileSync, seen = []; fs.readFileSync = (f, ...a) => { const m = /(rules\\.mjs|contract\\.json)$/.exec(String(f)); if (m) seen.push(m[1]); return read(f, ...a); }; process.on('exit', () => console.log('READ ' + seen.join()));";
+      fs.writeFileSync(path.join(at, 'snapshot.config.json'), JSON.stringify({ paths: { components: 'components', componentStyles: 'styles' } }));
+      for (const [folder, c] of Object.entries(lib)) { fs.mkdirSync(path.join(at, 'components', folder), { recursive: true }); fs.writeFileSync(path.join(at, 'components', folder, 'contract.json'), JSON.stringify(c)); }
+      const r = spawned(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(spy)}`, new URL('./to-code.mjs', import.meta.url).pathname, '--repo', at], { encoding: 'utf8', env: { ...process.env, TMPDIR: at } });
+      const order = ((/READ (.*)/.exec(r.stdout) || [])[1] || '').split(',');
+      ok('the code a kept answer is keyed by is hashed before the library is read, never after', order.includes('rules.mjs') && order.includes('contract.json') && order.lastIndexOf('rules.mjs') < order.indexOf('contract.json'), JSON.stringify([order.slice(0, 12), r.status, r.stderr.slice(0, 200)]));
+    } finally { fs.rmSync(at, { recursive: true, force: true }); }
+  }
+
   // (what else a key holds, each counted by what is worked out)
   const { edgeStore } = await import('./edge-store.mjs').catch(() => ({})), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'edge-store-'));
   try {

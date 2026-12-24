@@ -4154,6 +4154,8 @@ const insidePlaced = (a, id) => { for (let p = a[id] && a[id].parent; p && a[p];
 const isMain = (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() === fileURLToPath(import.meta.url));
 // (run once the module has loaded: the command reads to-markup's toParity, and to-markup imports this module)
 if (isMain) (async () => {
+  // (first of all: it hashes the code it keys by as it loads, so a file saved while the library is read changes no key)
+  const { edgeStore } = await import('./edge-store.mjs');
   const args = process.argv.slice(2);
   const flag = (k) => { const i = args.indexOf(`--${k}`); return i < 0 ? null : args.splice(i, 2)[1]; };
   const label = flag('project'), repoFlag = flag('repo'), outFlag = flag('out'), contractFlag = flag('contract'), platform = flag('platform');
@@ -4220,7 +4222,7 @@ if (isMain) (async () => {
   // whichever placer's markup draws it, and a hook nothing sets reads its own value)
   const sheetSettings = (x) => { const { absentParts, ...kept } = ringSettings(settingsOf(x.folder), { dir, folder: x.folder, contract: x, naming: styles.naming, library, framework: config.framework, ...handMap(x, settingsOf(x.folder)) }); return kept; };
   // (asked of the components written and those that place them alone, and kept between runs: edge-store.mjs)
-  const { edgeStore } = await import('./edge-store.mjs'), store = edgeStore(library, { settingsOf, sheetSettings });
+  const store = edgeStore(library, { settingsOf, sheetSettings });
   if (only.length && !draft) for (const f of [...folders]) { const x = Object.values(library).find((y) => y.folder === f); for (const row of x ? store.of(x, mains) : []) if (!folders.includes(row[1]) && !gone.has(row[1]) && fs.existsSync(path.join(dir, row[1], 'contract.json'))) folders.push(row[1]); }
   const hooks = store.hooks(only.length ? new Set(folders) : null);
   // (a draft's own hooks are read once it is stored: said)
