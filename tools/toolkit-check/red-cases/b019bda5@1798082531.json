@@ -1,0 +1,7 @@
+{
+ "report": "b019bda5",
+ "at": 1798082531,
+ "test": "tools/snapshot/test-router.mjs",
+ "case": "screens: the index holds the release that walked each one, a screen no longer ready its own",
+ "red": "2026-12-24"
+}

@@ -1,0 +1,7 @@
+{
+ "report": "3b9fccd2",
+ "at": 1798082532,
+ "test": "plugins/design-system-snapshot/tests/test-walk-paints.mjs",
+ "case": "two of a set's own properties that share a name are each recorded under Figma's key, one held once by its name",
+ "red": "2026-12-24"
+}
