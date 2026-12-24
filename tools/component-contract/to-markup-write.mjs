@@ -14,7 +14,7 @@ const str = JSON.stringify;
 
 /* ── React ───────────────────────────────────────────────────────────── */
 
-const tsType = (x) => (x.type === 'enum' ? x.values.map(str).join(' | ') : x.type === 'boolean' ? 'boolean' : x.type === 'number' ? 'number' : x.type === 'node' ? 'ReactNode' : x.type === 'event' ? '() => void' : 'string');
+const tsType = (x) => (x.type === 'enum' ? x.values.map(str).join(' | ') : x.type === 'boolean' ? 'boolean' : x.type === 'number' || x.type === 'number | string' ? x.type : x.type === 'node' ? 'ReactNode' : x.type === 'event' ? '() => void' : x.type === 'options' ? 'Array<{ value: string; label: string; disabled?: boolean }>' : 'string');
 // (a string or number with no default said: none written, unsaidOf's gap)
 const litOf = (x) => (x.type === 'node' || x.type === 'event' || x.type === 'value' || (['string', 'number', 'boolean'].includes(x.type) && x.default === undefined) ? null : x.type === 'boolean' ? String(x.default === true) : x.type === 'number' ? String(Number(x.default)) : str(x.default));
 
@@ -31,7 +31,7 @@ const entryTag = (t) => t.entry.element || 'input';
 const spreadOnInput = (x, spread) => { if (x.entry) x.spread = spread; else { if (x.node) spreadOnInput(x.node, spread); (x.children || []).forEach((y) => spreadOnInput(y, spread)); } };
 
 /* The native input a label holds (to-code's wrappedOf), last in it, with all that is said of the control. */
-const inputOf = (t, spread, more = []) => ({ tag: t.native, spread, attrs: [...t.own, ...more], children: [] });
+const inputOf = (t, spread, more = []) => ({ tag: t.native, spread, attrs: [...t.own, ...more], children: t.options || [] });
 
 /* A text's words one block per paragraph (rules.mjs PARAGRAPH_BREAK, the one splitter), as each language spells it:
    the words' expression split, each paragraph a span the sheet lays out as a block (data-paragraph). */
@@ -52,6 +52,7 @@ function jsxOf(item, depth) {
   }
   if (item.code !== undefined) return `${pad}{${item.code}}`;
   if (item.lit !== undefined) return `${pad}{${str(item.lit)}}`;
+  if (item.options) return `${pad}{${item.options}.map((option) => <option key={option.value} value={option.value} disabled={option.disabled}>{option.label}</option>)}`;
   if (item.paragraphs) return `${pad}{${paragraphsJs(item.paragraphs)}.map((p, i) => <span key={i} data-paragraph="">{p}</span>)}`;
   const attr = ([k, v]) => (v.nodes ? ` ${k}={<>\n${v.nodes.map((x) => jsxOf(x, depth + 2)).join('\n')}\n${pad}  </>}` : v.lit === true ? ` ${k}` : typeof v.lit === 'boolean' || typeof v.lit === 'number' ? ` ${k}={${v.lit}}` : v.lit !== undefined ? ` ${k}=${/^[^"{}<>&\\\n\r\t]*$/.test(v.lit) ? str(v.lit) : `{${str(v.lit)}}`}` : ` ${k}={${v.code}}`);
   if (item.placed) {
@@ -108,12 +109,12 @@ export function toReact(c, folder, { naming, library = {}, stylesheet = null, se
     root.attrs = [...t.own, cls, ...t.hooks, ...(guarded ? [['onClick', { code: `${t.busy} ? undefined : onClick` }]] : [])];
   }
   const doc = (x) => {
-    const what = x.caller && x.caller.link ? `Where ${partName(x.caller.part)} leads, passed down as its ${x.caller.passes}; undefined where it is no link.` : x.caller ? (x.caller.part ? `${partName(x.caller.part)}'s accessible name, passed down as its ${x.caller.passes} (figma-standard rule 40).` : `Its accessible name, the control's ${t.nameBy} (figma-standard rule 40).`) : x.checks ? 'Whether it starts checked; from there it is the input\'s own, or its caller\'s by `checked` and `onChange`.' : x.type === 'icon' ? 'The icon\'s name.' : x.type === 'node' ? 'What a caller puts here.' : x.busy && x.busy.length ? `${x.busy.map(str).join(' or ')} keeps the control focusable and refuses its action.` : '';
+    const what = x.caller && x.caller.link ? `Where ${partName(x.caller.part)} leads, passed down as its ${x.caller.passes}; undefined where it is no link.` : x.type === 'options' ? 'What it chooses from, which no design states.' : x.caller && x.type !== 'string' ? `${partName(x.caller.part)}'s ${x.caller.passes}, which only the page it is on can say.` : x.caller ? (x.caller.part ? `${partName(x.caller.part)}'s accessible name, passed down as its ${x.caller.passes} (figma-standard rule 40).` : `Its accessible name, the control's ${t.nameBy} (figma-standard rule 40).`) : x.checks ? 'Whether it starts checked; from there it is the input\'s own, or its caller\'s by `checked` and `onChange`.' : x.type === 'icon' ? 'The icon\'s name.' : x.type === 'node' ? 'What a caller puts here.' : x.busy && x.busy.length ? `${x.busy.map(str).join(' or ')} keeps the control focusable and refuses its action.` : '';
     return `  /** ${said(`${what ? `${what} ` : ''}${litOf(x) != null ? `@default ${litOf(x)}` : ''}`.trim())} */`.replace('  /**  */', '').replace(/ \*\/$/, ' */').replace('/** @', '/** @');
   };
   const lines = [...bannerOf(t, c.component, missing),
     `import type { ComponentPropsWithRef${own.some((x) => x.type === 'node') ? ', ReactNode' : ''} } from 'react';`,
-    ...(t.titled ? [`import { useId } from 'react';`] : []),
+    ...(t.ids.length ? [`import { useId } from 'react';`] : []),
     ...placed.map((p) => `import { ${importSaid(exportOf(library[p], true), t.nameIn(library[p]))} } from '../${placedFolder(library[p])}/${placedFolder(library[p])}';`),
     ...(stylesheet ? [`import ${str(stylesheet)};`] : []),
     '',
@@ -131,7 +132,8 @@ export function toReact(c, folder, { naming, library = {}, stylesheet = null, se
     ] : [`export type ${name}Props = ComponentPropsWithRef<${str(target)}>${t.iconOnly ? ` & { 'aria-label': string }` : ''};`]),
     '',
     `export function ${name}({ ${[...own.map(argOf), ...(t.typed ? ['type = "button"'] : []), ...(t.ours('className') ? ['className'] : []), ...(styled ? ['style'] : []), ...(guarded ? ['onClick'] : []), '...rest'].join(', ')} }: ${name}Props) {`,
-    ...(t.titled ? ['  const titleId = useId();'] : []),
+    ...t.ids.map((x) => `  const ${x} = useId();`),
+    ...(t.chosen ? [`  const ${t.chosen.name} = ${t.chosen.code};`] : []),
     `  return (`,
     jsxOf(root, 2),
     `  );`,
@@ -150,6 +152,7 @@ function hOf(item, depth) {
   if (item.when) return `${pad}(${item.when}) && ${hOf(item.node, depth).trimStart()}`;
   if (item.code !== undefined) return `${pad}${item.code}`;
   if (item.lit !== undefined) return `${pad}${str(item.lit)}`;
+  if (item.options) return `${pad}${item.options}.map((option) => h("option", { value: option.value, disabled: option.disabled${item.chosen ? `, selected: option === ${item.chosen}` : ''} }, option.label))`;
   if (item.paragraphs) return `${pad}${paragraphsJs(item.paragraphs)}.map((p) => h('span', { 'data-paragraph': '' }, p))`;
   const obj = (list) => `{ ${list.map(([k, v]) => `${IDENT.test(k) ? k : str(k)}: ${v.nodes ? `[${v.nodes.map((x) => hOf(x, 0)).join(', ')}]` : v.lit !== undefined ? str(v.lit) : v.code}`).join(', ')} }`;
   // (a placed part as its holder sets it, `parts` by its data-part name: dom.js placed; the rest, dressed)
@@ -236,7 +239,7 @@ export function toElement(c, folder, { naming, library = {}, settings = HOUSE, s
   // the contract key it stands for: what a reading keys that argument by (from-code declaredKeys)
   const renamed = Object.fromEntries(t.props.filter((x) => x.renamed && x.name !== x.key).map((x) => [x.name, x.key]));
   return [...bannerOf(t, c.component, missing),
-    `import { ${['h', 'dressed', ...['placed'].filter((f) => new RegExp(`\\b${f}\\(`).test(body)), ...(t.titled ? ['uid'] : [])].join(', ')} } from '../dom.js';`,
+    `import { ${['h', 'dressed', ...['placed'].filter((f) => new RegExp(`\\b${f}\\(`).test(body)), ...(t.ids.length ? ['uid'] : [])].join(', ')} } from '../dom.js';`,
     // (a variant that places a sibling of its own set calls this file's own function: no import of itself)
     ...placed.filter((p) => !isSelf(library[p], c)).map((p) => `import { ${importSaid(fnOf(library[p]), t.nameIn(library[p]))} } from '../${placedFolder(library[p])}/${placedFolder(library[p])}.js';`),
     '',
@@ -246,7 +249,8 @@ export function toElement(c, folder, { naming, library = {}, settings = HOUSE, s
     ...(t.iconOnly ? [` * It draws no words: give it its name, its "aria-label" (code-standard rule 18).`] : []),
     ` */`,
     `export function ${fnOf(c)}({ ${[...own.map(argOf), ...(t.typed ? ['type = "button"'] : []), ...(guard.length ? ['onClick'] : []), '...rest'].join(', ')} } = {}, host = {}, parts = {}) {`,
-    ...(t.titled ? ['  const titleId = uid();'] : []),
+    ...t.ids.map((x) => `  const ${x} = uid();`),
+    ...(t.chosen ? [`  const ${t.chosen.name} = ${t.chosen.code};`] : []),
     `  return ${body};`,
     `}`, '',
     // which design component it draws, by the design's own name and key: what a reading of the code names it, and an
@@ -305,7 +309,7 @@ export function glyphKeys(c, library = {}) {
 export const snippetBase = (naming) => String(naming.prefix || '').replace(/-$/, '');
 const phpLit = (v) => (typeof v === 'boolean' || typeof v === 'number' ? String(v) : phpStr(v));
 // (a string or number with no default said: null, PHP's none, unsaidOf's gap; a field's value '', an input's own)
-const phpDefault = (x) => (x.type === 'boolean' && x.default !== undefined ? String(x.default === true) : x.type === 'value' ? "''" : x.default === undefined ? 'null' : x.type === 'number' ? String(Number(x.default)) : phpStr(x.default));
+const phpDefault = (x) => (x.type === 'boolean' && x.default !== undefined ? String(x.default === true) : x.type === 'value' ? "''" : x.type === 'options' ? '[]' : x.default === undefined ? 'null' : x.type === 'number' ? String(Number(x.default)) : phpStr(x.default));
 // an attribute's literal as it stands where nothing in it can be read as markup or code, else through esc()
 const attrLit = (v) => (/^[A-Za-z0-9 _.:/-]*$/.test(v) ? v : `<?= esc(${phpStr(v)}, 'attr') ?>`);
 
@@ -315,6 +319,7 @@ function phpOf(item, depth, base) {
   if (item.when) return `${pad}<?php if (${item.when}): ?>\n${phpOf(item.node, depth + 1, base)}\n${pad}<?php endif ?>`;
   if (item.code !== undefined) return `${pad}<?= ${item.raw ? item.code : `esc(${item.code})`} ?>`;
   if (item.lit !== undefined) return `${pad}<?= esc(${phpStr(item.lit)}) ?>`;
+  if (item.options) return `${pad}<?php foreach (${item.options} as $option): ?><option value="<?= esc($option['value'], 'attr') ?>"<?= !empty($option['disabled']) ? ' disabled' : '' ?>${item.chosen ? `<?= $option === ${item.chosen} ? ' selected' : '' ?>` : ''}><?= esc($option['label']) ?></option><?php endforeach ?>`;
   if (item.paragraphs) return `${pad}<?php foreach (${paragraphsPhp(item.paragraphs)} as $__paragraph): ?><span data-paragraph><?= esc($__paragraph) ?></span><?php endforeach ?>`;
   const pairs = (list) => list.map(([k, v]) => `${phpStr(k)} => ${v.lit !== undefined ? phpLit(v.lit) : v.code}`).join(', ');
   // (the project's own icon component, called as its markup says: projectIcons)
@@ -365,7 +370,8 @@ export function toSnippet(c, folder, { naming, library = {}, settings = HOUSE, s
     // taken out of what is spread, so the attribute is written once)
     ...own.map((x) => `${PHP.ref(x.name)} = $${x.name} ?? ${x.caller && !x.caller.part ? `($attrs['${t.nameBy}'] ?? null)` : phpDefault(x)};`),
     ...(t.typed ? ["$type = $type ?? 'button';"] : []),
-    ...(t.titled ? ["$titleId = 'ds-' . bin2hex(random_bytes(4));"] : []),
+    ...t.ids.map((x) => `$${x} = 'ds-' . bin2hex(random_bytes(4));`),
+    ...(t.chosen ? [`$${t.chosen.name} = ${t.chosen.code};`] : []),
     // (and a disabled link's href and role, build's `offLink`)
     t.control || t.entry ? `$restAttrs = ${base}_attrs(${((given) => (t.offLink ? `${t.offLink} ? array_diff_key(${given}, ['href' => true, 'role' => true]) : ${given.startsWith('$') ? `(${given})` : given}` : given))(own.some((x) => x.caller && !x.caller.part) ? `array_diff_key($attrs ?? [], ['${t.nameBy}' => true])` : '$attrs ?? []')});` : `$restAttrs = ${base}_attrs(array_merge(${own.some((x) => x.caller && !x.caller.part) ? `array_diff_key($attrs ?? [], ['${t.nameBy}' => true])` : '$attrs ?? []'}, $host ?? []));`,
     ...(t.control || t.entry ? [`$hostAttrs = ${base}_attrs($host ?? []);`] : []),

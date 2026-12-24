@@ -21,7 +21,7 @@ const CLASS = { kind: 'class', prefix: 'ds-', part: '__' };
 // what the library says of its components: the native element, where it is one (audit-settings components.elements)
 const elements = { 'Status indicator': 'span', 'Page header': 'header', 'Page footer': 'footer', 'Main navigation': 'nav', 'Menu button': 'button',
   'Usage meter': 'meter', 'Upload progress': 'progress', Divider: 'hr', 'Inline code': 'code', 'Person photo': 'img', 'List item': 'li', List: 'ul',
-  'Page link': 'a', 'Dialog title': 'h2', Dialog: 'dialog', 'Titled dialog': 'dialog', 'Two-text dialog': 'dialog', 'Optional title dialog': 'dialog', 'Bare dialog': 'dialog', 'Labelled meter': 'meter', 'Labelled progress': 'progress', 'Plain box': 'div', 'Code box': 'code', 'Picked colour': 'select', 'Turning divider': 'hr', 'Code block': 'pre', Story: 'article', Alert: 'section', 'Trail of pages': 'nav', Crumb: 'a' };
+  'Page link': 'a', 'Dialog title': 'h2', Dialog: 'dialog', 'Confirm dialog': 'dialog', 'Side drawer': 'dialog', 'Text field': 'input', 'Field label': 'label', 'Close button': 'button', 'Titled dialog': 'dialog', 'Two-text dialog': 'dialog', 'Optional title dialog': 'dialog', 'Bare dialog': 'dialog', 'Labelled meter': 'meter', 'Labelled progress': 'progress', 'Plain box': 'div', 'Code box': 'code', 'Picked colour': 'select', 'Turning divider': 'hr', 'Code block': 'pre', Story: 'article', Alert: 'section', 'Trail of pages': 'nav', Crumb: 'a' };
 // (and the kind of each, as its context document's table says it: its part of the kind, its name, its states, its layers' parts)
 const KINDS = componentKinds(`## Component kinds
 
@@ -41,6 +41,10 @@ const KINDS = componentKinds(`## Component kinds
 | Live message | alert | live alert | | | |
 | Trail of pages | breadcrumbs | navigation | aria-label | | list → list; item → item; item_2 → item |
 | Crumb | breadcrumbs | link | Label | Current=True → aria-current=page | |
+| Confirm dialog | modal-dialog | alert dialog | | | heading → title; close → close button |
+| Side drawer | drawer | drawer | | | heading → title; close → close button |
+| Field | feedback-message | none | | Invalid=True → aria-invalid on input | input → control; message → feedback-message |
+| Two-hint field | feedback-message | none | | | input → control; hint → feedback-message; error → feedback-message |
 | Popover box | popover | popover | | | |
 | Unnamed button | segmented-control | segment | | On=True → aria-pressed | |
 | Stateless item | tree-view | item | | | |
@@ -50,7 +54,7 @@ const folderOf = (name) => name.toLowerCase().replace(/ /g, '-');
 const contract = (component, { props = {}, parts = {}, variants = [] }) => {
   const anatomy = { root: { kind: 'container', layout: { direction: 'row', gap: 4 } } };
   Object.entries(parts).forEach(([id, e], order) => { anatomy[id] = { parent: 'root', order, ...e }; });
-  library[component] = PROJECTS.recordSettings({ contract: 1, component, folder: folderOf(component), props, anatomy, variants }, { ...HOUSE, elements, componentKinds: KINDS });
+  library[component] = PROJECTS.recordSettings({ contract: 1, component, folder: folderOf(component), props, anatomy, variants }, { ...HOUSE, elements, componentKinds: KINDS, textEntry: { placeholder: 'Placeholder', value: 'Value' } });
 };
 const words = (figma, value, part) => ({ type: 'string', default: value, figma, sets: [part] });
 const text = (content) => ({ kind: 'text', content });
@@ -80,6 +84,15 @@ contract('Trail', { parts: { first: placed('Page link'), last: placed('Page link
 contract('Trail bar', { parts: { trail: placed('Trail') } });
 contract('Dialog title', { props: { label: words('Label', 'Delete file', 'label') }, parts: { label: text('{label}') } });
 contract('Dialog', { parts: { note: text('It cannot be undone'), title: placed('Dialog title') } });
+// (a title its row names, a text and a placed heading, beside other words; a field and its message, and one with two)
+contract('Close button', { parts: { icon: mark } });
+contract('Confirm dialog', { parts: { note: text('It cannot be undone'), heading: text('Delete file'), close: placed('Close button') } });
+contract('Side drawer', { parts: { note: text('Two in stock'), heading: placed('Dialog title'), close: placed('Close button') } });
+contract('Text field', { props: { placeholder: words('Placeholder', 'Name', 'placeholder'), value: words('Value', 'Ada', 'value'), filled: { type: 'boolean', default: false, figma: 'Filled' } }, parts: { placeholder: text('{placeholder}') }, variants: [{ when: { filled: true }, add: { value: { parent: 'root', order: 0, ...text('{value}') } }, remove: ['placeholder'] }] });
+contract('Field label', { props: { label: words('Label', 'Email', 'label') }, parts: { label: text('{label}') } });
+const invalid = { props: { invalid: { type: 'boolean', default: false, figma: 'Invalid' } } };
+contract('Field', { ...invalid, parts: { label: placed('Field label'), input: placed('Text field') }, variants: [{ when: { invalid: true }, add: { message: { parent: 'root', order: 2, ...text('Enter an email') } } }] });
+contract('Two-hint field', { parts: { label: placed('Field label'), input: placed('Text field'), hint: text('Your work address'), error: text('Enter an email') } });
 contract('Titled dialog', { parts: { title: text('Rename'), icon: mark } });
 contract('Two-text dialog', { parts: { note: text('It cannot be undone'), title: text('Delete file') } });
 contract('Optional title dialog', { props: { titled: { type: 'boolean', default: false, figma: 'Titled' } }, parts: { icon: mark }, variants: [{ when: { titled: true }, add: { title: { parent: 'root', order: 0, ...text('Rename') } } }] });
@@ -226,6 +239,25 @@ else {
       ok(`a dialog is named by ${name === 'Dialog' ? 'the one heading placed in it, though a text comes first' : 'its one text'}`, d.tree.includes(`dialog:${title}`) && !d.axe.length, d);
       ok('…in React and a snippet too, no name asked of its caller', /aria-labelledby=\{titleId\}/.test(inReact(name)) && /id=\{titleId\}/.test(inReact(name)) && /aria-labelledby=/.test(phpOf(name)) && /'id' => \$titleId|id="<\?= esc\(\$titleId/.test(phpOf(name)) && !callerNamesOf(library[name], library).length, inReact(name) + phpOf(name));
     }
+    // (named by the layer its row ties to the title, not by the words before it: a text, a heading placed)
+    const titledBy = async (kind, name, role, title, level) => {
+      const d = await draw(name, { open: true, closeLabel: 'Close', ...level });
+      ok(`${kind}: a <dialog> in the role ${role}, named by the title its row ties, a heading, its close button named`, d.tags[1] === 'dialog' && [`${role}:${title}`, `heading:${title}`, 'button:Close'].every((x) => d.tree.includes(x)) && !d.axe.length, d);
+      ok(`${kind}: …and in React and a snippet`, /aria-labelledby=\{titleId\}/.test(inReact(name)) && /id=\{titleId\}/.test(inReact(name)) && /aria-labelledby=/.test(phpOf(name)) && /'id' => \$titleId|id="<\?= esc\(\$titleId/.test(phpOf(name)), inReact(name) + phpOf(name));
+    };
+    // covers markup: modal-dialog
+    await titledBy('modal-dialog', 'Confirm dialog', 'alertdialog', 'Delete file', { headingLevel: 2 });
+    // covers markup: drawer
+    await titledBy('drawer', 'Side drawer', 'dialog', 'Delete file', {});
+    ok('modal-dialog: its keys, its page\'s script\'s to give, are said once', (reactFile('Confirm dialog').match(/its keys \(/g) || []).length === 1, reactFile('Confirm dialog'));
+    ok('drawer: its keys are said once, and no name is asked of its caller', (reactFile('Side drawer').match(/its keys \(/g) || []).length === 1 && !callerNamesOf(library['Side drawer'], library).some((x) => !x.part), reactFile('Side drawer'));
+    const wrong = await draw('Field', { invalid: true }), right = await draw('Field'), idIn = (d, a) => (d.html.match(new RegExp(`${a}="([^"]+)"`)) || [])[1];
+    // covers markup: feedback-message
+    ok('feedback-message: a field named by its label, invalid, and described by the message drawn beside it', wrong.tree.includes('textbox:Email') && /<input [^>]*aria-invalid="true"/.test(wrong.html) && !!idIn(wrong, 'aria-describedby') && new RegExp(`data-part="message"[^>]*id="${idIn(wrong, 'aria-describedby')}"`).test(wrong.html) && !wrong.axe.length, wrong);
+    // covers markup: feedback-message
+    ok('…and with nothing wrong it is not invalid, and points at no message', right.tree.includes('textbox:Email') && /aria-invalid="false"/.test(right.html) && !/describedby/.test(right.html) && !right.axe.length, right);
+    ok('…and in React and a snippet', /aria-describedby=\{invalid \? messageId : undefined\}/.test(inReact('Field')) && /'aria-describedby' => \$invalid \? \$messageId : null/.test(phpOf('Field')), inReact('Field') + phpOf('Field'));
+    ok('…of two messages, which comes first no source says: neither is taken, and the file says so', !/describedby/.test(inReact('Two-hint field')) && /Hint and Error describe Input, and nothing says in which order/.test(reactFile('Two-hint field')), reactFile('Two-hint field'));
     const two = await draw('Two-text dialog', { open: true });
     ok('…of two texts and neither stated as the title, none is taken, and the file says so', two.tree.includes('dialog:') && !/labelledby/.test(two.html) && /frontend-build: its accessible name: a <dialog> needs one and /.test(reactFile('Two-text dialog')), two);
     const bare = await draw('Optional title dialog', { open: true }), shown = await draw('Optional title dialog', { open: true, titled: true });

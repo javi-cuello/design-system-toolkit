@@ -3,13 +3,13 @@
 // browser, held to what that kind's knowledge page (knowledge/ui/components/<kind>.md, its kb-facts block) asks of its
 // element, role, name, state and the relations between its parts. The web components are drawn in Chrome and read by its
 // accessibility tree (tools/parity/ax.mjs readAx), so a case asserts what is drawn, never the generator's text.
-// A kind the generator writes wrongly today is held by `fault`: the page's requirement as it stands, unmet, and no
-// `covers` tag. Once the generator meets it that line goes red, saying to make it an `ok` under its kind's tag.
+// Each case under a `covers markup` tag was a known fault, red, before the generator met it.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { ok, passed } from './fixtures/cases.mjs';
 import { HOUSE } from './to-code.mjs';
+import { toReact, toElement, toSnippet } from './to-markup.mjs';
 import { siteFiles } from './site.mjs';
 import { serveSite } from './served.mjs';
 import { readAx } from '../parity/ax.mjs';
@@ -44,17 +44,36 @@ const KINDS = componentKinds(`## Component kinds
 | Choice group | radio | group | legend | | radio → radio; radio_2 → radio |
 | Switch | switch | switch | Label | Selected=True → checked | |
 | Filter chip | chip | filter chip | Label | | |
+| Select | select | select | | | |
+| Region select | select | select | aria-label | Invalid=True → aria-invalid | |
+| Select field | feedback-message | none | | | control → control |
 | Slider | slider | slider | Label | | |
 | Label | label | label | | | mark → required mark |
 | Inline edit | inline-edit | none | | | trigger → trigger; input → input; save → save; cancel → cancel |
 | Tick | checkbox | checkbox | aria-label | | |
+| Layered switch | switch | switch | Label | Selected=True → aria-checked | |
+| Layered slider | slider | slider | Label | | |
 | File input | file-upload | file-input | Label | | |
+| Tabs | tabs | none | | | list → tablist; tab → tab; tab_2 → tab; panel → tabpanel |
+| Tab | tabs | tab | Label | Selected=True → aria-selected | |
+| Tab nav | tabs | nav | | | tab → link-tab; tab_2 → link-tab |
+| Accordion list | accordion | none | | | one_head → button; one_panel → panel; two_head → button; two_panel → panel |
+| Tabs two panels | tabs | none | | | list → tablist; tab → tab; tab_2 → tab; panel → tabpanel; panel_2 → tabpanel |
+| Tabs unsaid | tabs | none | | | list → tablist; tab → tab; tab_2 → tab; panel → tabpanel |
+| Tabs by prop | tabs | none | | | list → tablist; tab → tab; tab_2 → tab; panel → tabpanel |
+| Link tab | tabs | link-tab | Label | Selected=True → aria-current=page | |
+| Accordion | accordion | none | | | heading → heading; header → button; panel → panel |
+| Accordion header | accordion | button | Label | Open=True → aria-expanded | |
+| Combobox | combobox | none | | Open=True → aria-expanded on input | input → input; listbox → listbox |
+| Date picker | date-picker | picker | | Open=True → aria-expanded on calendar | field → field; calendar → calendar-button; popup → popup |
+| Date range picker | date-range-picker | picker | aria-label | Open=True → aria-expanded on calendar | start → start field; end → end field; calendar → calendar-button; popup → popup |
+| Time picker | time-picker | none | | Open=True → aria-expanded on clock | field → field; clock → time-button; listbox → listbox |
 `);
 const SAID = { ...HOUSE, componentKinds: KINDS, checkedAxis: 'Selected', textEntry: { placeholder: 'Placeholder', value: 'Value' }, elements: {
   'Text area': 'textarea', 'Text input': 'input', 'Date field': 'input', 'Time field': 'input', 'Number field': 'input', 'Search field': 'input',
   // (the switch, the slider and the file input are named by their row alone)
   Label: 'label', Link: 'a', Checkbox: 'input', Radio: 'input', 'Plain tick': 'input', 'Filter chip': 'input',
-  Select: 'select', Option: 'option', 'Icon button': 'button', Segment: 'button', Tab: 'button', 'Toolbar button': 'button', 'Accordion header': 'button',
+  Select: 'select', Option: 'option', 'Icon button': 'button', Segment: 'button', Tab: 'button', 'Plain tab': 'button', 'Toolbar button': 'button', 'Accordion header': 'button',
   Trigger: 'button', 'Choice group': 'fieldset', Legend: 'legend', 'Tree item': 'li', Tree: 'ul', 'Link tab': 'a', 'Tab nav': 'nav' } };
 const library = {};
 const flag = (figma) => ({ type: 'boolean', default: false, figma }), words = (figma, value, sets) => ({ type: 'string', default: value, figma, sets: [sets] });
@@ -62,6 +81,8 @@ const box = (parent, order = 0) => ({ kind: 'container', layout: { direction: 'r
 const text = (parent, order, content) => ({ kind: 'text', parent, order, content }), drawing = (parent, order) => ({ kind: 'graphic', parent, order, width: 16, height: 16 });
 const place = (parent, order, component, x) => ({ kind: 'instance', parent, order, component, ...(x && { with: x }) });
 const add = (component, props, anatomy, variants = []) => { const folder = component.toLowerCase().replace(/ /g, '-'); library[component] = recordSettings({ contract: 1, component, folder, props, anatomy: { root: box(), ...anatomy }, variants }, SAID); };
+// what each framework's writer makes of a component of the library, its gaps in its first comment
+const written3 = (name) => { const c = library[name], at = (kind) => ({ naming: kind === 'class' ? { kind, prefix: 'ds-', part: '__' } : { kind, prefix: 'ds-' }, library }); return { react: toReact(c, c.folder, at('class')), wc: toElement(c, c.folder, at('element')), php: toSnippet(c, c.folder, at('class')) }; };
 const dimmed = { when: { disabled: true }, set: { 'root.opacity': 0.5 } };
 // a field: its box, holding its placeholder or its value, as Has value says
 const field = (component, placeholder, value) => add(component, { placeholder: words('Placeholder', placeholder, 'field/placeholder'), value: words('Value', value, 'field/value'), hasValue: flag('Has value'), disabled: flag('Disabled') },
@@ -86,6 +107,8 @@ for (const x of ['Tick', 'Plain tick']) add(x, { ...picked, disabled: flag('Disa
   [{ when: { selected: true }, set: { 'root.background': '#0b57d0' } }, { when: { state: 'hover' }, set: { 'root.border.color': '#1f1f1f', 'root.width': 22 } }, { when: { state: 'pressed' }, set: { 'root.border.color': '#d93025' } }, { when: { state: 'focus' }, set: { 'root.border.color': '#188038', 'root.radius': 6 } }, dimmed]);
 worded('Slider', 'Volume', {}, { track: box('root', 0) });
 worded('File input', 'Choose a file');
+// (drawn in layers: one out of the flow under the words, so the sheet says each layer's place by z-index)
+for (const [x, l, more] of [['Layered switch', 'Wi-Fi', picked], ['Layered slider', 'Balance', {}]]) worded(x, l, more, { track: { ...box('root', 0), absolute: { x: 0, y: 0 }, width: 80, height: 48 }, knob: { ...box('root', 2), width: 24, height: 24 } }, more.selected ? round : []);
 add('Icon button', { disabled: flag('Disabled') }, { icon: drawing('root', 0) }, [dimmed]);
 for (const [x, l] of [['Option', 'Fruit'], ['Segment', 'Week'], ['Tab', 'Details'], ['Toolbar button', 'Bold'], ['Link tab', 'Orders'], ['Tree item', 'Folder']]) worded(x, l, picked, {}, round);
 worded('Accordion header', 'Delivery', opens, {}, [{ when: { open: true }, set: { 'root.radius': 4 } }]);
@@ -93,6 +116,9 @@ worded('Trigger', 'Untitled');
 add('Legend', { label: words('Label', 'Plan', 'label') }, { label: text('root', 0, 'Plan') });
 add('Choice group', {}, { legend: place('root', 0, 'Legend'), radio: place('root', 1, 'Radio', { Label: 'Monthly' }), radio_2: place('root', 2, 'Radio', { Label: 'Yearly' }) });
 add('Select', { value: words('Value', 'Fruit', 'value'), disabled: flag('Disabled') }, { value: text('root', 0, 'Fruit'), chevron: drawing('root', 1) }, [dimmed]);
+// (with its placeholder, as a design draws a choice not made yet; and one in a field, named by the label beside it)
+add('Region select', { placeholder: words('Placeholder', 'Choose a region', 'placeholder'), value: words('Value', 'North', 'value'), hasValue: flag('Has value'), invalid: flag('Invalid') }, { placeholder: text('root', 0, 'Choose a region'), chevron: drawing('root', 1) }, [{ when: { hasValue: true }, add: { value: text('root', 0, 'North') }, remove: ['placeholder'] }]);
+add('Select field', {}, { label: place('root', 0, 'Label', { Label: 'Food' }), control: place('root', 1, 'Select') });
 add('Listbox', {}, { option: place('root', 0, 'Option', { Label: 'Pear', Selected: 'True' }), option_2: place('root', 1, 'Option', { Label: 'Fig' }) });
 add('Combobox', opens, { input: place('root', 0, 'Text input') }, [{ when: { open: true }, add: { listbox: place('root', 1, 'Listbox') } }]);
 add('Number input', {}, { field: place('root', 0, 'Number field'), less: place('root', 1, 'Icon button'), more: place('root', 2, 'Icon button') });
@@ -105,13 +131,21 @@ add('Inline edit', { editing: flag('Editing') }, { trigger: place('root', 0, 'Tr
 add('Tabs', {}, { list: box('root', 0), tab: place('list', 0, 'Tab', { Label: 'Details', Selected: 'True' }), tab_2: place('list', 1, 'Tab', { Label: 'Reviews' }), panel: box('root', 1), body: text('panel', 0, 'Oak, 40 cm') });
 add('Tab nav', {}, { tab: place('root', 0, 'Link tab', { Label: 'Orders', Selected: 'True' }), tab_2: place('root', 1, 'Link tab', { Label: 'Returns' }) });
 add('Toolbar', {}, { bold: place('root', 0, 'Toolbar button', { Label: 'Bold', Selected: 'True' }), italic: place('root', 1, 'Toolbar button', { Label: 'Italic' }) });
-add('Accordion', opens, { header: place('root', 0, 'Accordion header') }, [{ when: { open: true }, add: { panel: box('root', 1), body: text('panel', 0, 'In two days') }, set: { 'header.with': { Open: 'True' } } }]);
+add('Accordion', opens, { heading: box('root', 0), header: place('heading', 0, 'Accordion header') }, [{ when: { open: true }, add: { panel: box('root', 1), body: text('panel', 0, 'In two days') }, set: { 'header.with': { Open: 'True' } } }]);
+// (the same parts otherwise laid: each header in a box with its panel; a panel for each tab, and nothing that says whose;
+// one panel under tabs whose row states no selected one; a tab whose Selected the tabs' own prop gives)
+add('Accordion list', {}, { one: box('root', 0), one_head: place('one', 0, 'Accordion header', { Label: 'Delivery', Open: 'True' }), one_panel: box('one', 1), one_body: text('one_panel', 0, 'In two days'), two: box('root', 1), two_head: place('two', 0, 'Accordion header', { Label: 'Returns', Open: 'True' }), two_panel: box('two', 1), two_body: text('two_panel', 0, 'For a month') });
+const row = { list: box('root', 0), tab: place('list', 0, 'Tab', { Label: 'Details', Selected: 'True' }), tab_2: place('list', 1, 'Tab', { Label: 'Reviews' }), panel: box('root', 1), body: text('panel', 0, 'Oak, 40 cm') };
+add('Tabs two panels', {}, { ...row, panel_2: box('root', 2), body_2: text('panel_2', 0, 'Four stars') });
+worded('Plain tab', 'Details');
+add('Tabs unsaid', {}, { ...row, tab: place('list', 0, 'Plain tab', { Label: 'Details' }), tab_2: place('list', 1, 'Plain tab', { Label: 'Reviews' }) });
+add('Tabs by prop', { reviews: flag('Reviews') }, row, [{ when: { reviews: true }, set: { 'tab.with': { Label: 'Details', Selected: 'False' }, 'tab_2.with': { Label: 'Reviews', Selected: 'True' } } }]);
 add('Pane handle', {}, {});
 add('Tree', {}, { item: place('root', 0, 'Tree item', { Label: 'Folder', Selected: 'True' }), item_2: place('root', 1, 'Tree item', { Label: 'File' }) });
 
 /* ── the page ── */
 // the selectors the cases count, asked of each drawing as it is read
-const SELECTORS = ['button[tabindex="-1"]', 'input[type="search"]', '[tabindex="0"][role="separator"][aria-valuenow="40"]', '[aria-invalid]', '[role="option"][aria-selected="false"]', '[role="option"][aria-selected="true"]', 'a[href]', 'a[href] [aria-hidden="true"]', 'button[type="button"]', 'button[type="submit"]', 'input', 'label input[type=file]', 'label[for]', 'label[for] ~ input[type=file]', 'nav a[aria-current="page"]', 'select > option', 'select span', 'textarea', 'textarea:disabled', 'textarea[aria-invalid="true"][aria-describedby="hint"]', 'textarea[placeholder="Add a note"]'];
+const SELECTORS = ['button[tabindex="-1"]', 'button[aria-haspopup="dialog"]', '[role="heading"][aria-level="3"]', 'nav a', 'input[type="search"]', '[tabindex="0"][role="separator"][aria-valuenow="40"]', '[aria-invalid]', '[role="option"][aria-selected="false"]', '[role="option"][aria-selected="true"]', 'a[href]', 'a[href] [aria-hidden="true"]', 'button[type="button"]', 'button[type="submit"]', 'input', 'label input[type=file]', 'label[for]', 'label[for] ~ input[type=file]', 'nav a[aria-current="page"]', 'select > option', 'select > option[disabled][hidden]', 'select[name="food"]', '[aria-invalid="true"]', 'textarea', 'textarea:disabled', 'textarea[aria-invalid="true"][aria-describedby="hint"]', 'textarea[placeholder="Add a note"]'];
 const site = await serveSite(siteFiles(library)), browser = await launch({});
 try {
   const tab = await attach(await newPage(browser.endpoint));
@@ -124,7 +158,7 @@ try {
     const { nodes, unread } = await readAx(tab, '#stage');
     assert.ok(!unread, unread);
     const seen = await call(tab, () => { const at = document.querySelector('#stage'), tied = {}, count = {};
-      for (const e of at.querySelectorAll('*')) for (const a of e.attributes) if (/^aria-(controls|labelledby|describedby)$/.test(a.name) && a.value && a.value.split(/\s+/).every((id) => document.getElementById(id))) tied[a.name] = (tied[a.name] || 0) + 1;
+      for (const e of at.querySelectorAll('*')) for (const a of e.attributes) if (/^(for|aria-(controls|labelledby|describedby))$/.test(a.name) && a.value && a.value.split(/\s+/).every((id) => document.getElementById(id))) tied[a.name] = (tied[a.name] || 0) + 1;
       return { html: at.innerHTML, tied, values: [...at.querySelectorAll('input, textarea')].map((e) => e.value) }; });
     const has = {};
     for (const s of SELECTORS) has[s] = await call(tab, (x) => document.querySelector('#stage').querySelectorAll(x).length, s);
@@ -132,14 +166,16 @@ try {
   };
   const draw = async (...what) => { await call(tab, (xs) => { document.querySelector('#stage').replaceChildren(...xs.map(([f, p]) => window.R[f](p || {}))); }, what.map(([name, p]) => [library[name].folder, p])); return read(); };
   const written = async (html) => { await call(tab, (x) => { document.querySelector('#stage').innerHTML = x; }, html); return read(); };
-  // a requirement the generated markup does not meet today: `meets` holds on the markup the page asks for (`right`), so
-  // the case can tell, and not on what is generated
-  const fault = async (kind, asks, drawn, right, meets) => {
-    ok(`${kind}: the case knows markup that is right: ${asks}`, meets(await written(right)), right);
-    const p = await draw(...drawn);
-    ok(`${kind}: a known fault, not met by the generated markup: ${asks}`, !meets(p), `the generator now meets this: make it an ok() on the drawing alone, tagged for ${kind}, once no fault of ${kind} is left\n${p.html}`);
-  };
   const named = (nodes, ...names) => nodes.length === names.length && nodes.every((n, i) => n.name === names[i]);
+
+  /* What a composite's parts say of one another, two of it on one page: every id once, each reference to a part of its own
+     drawing, and `n` of them in each. */
+  const apart = async (kind, name, props, n) => {
+    await draw([name, props], [name, props]);
+    const got = await call(tab, () => { const at = [...document.querySelector('#stage').children], ids = [...document.querySelectorAll('#stage [id]')].map((e) => e.id);
+      return { twice: ids.length - new Set(ids).size, each: at.map((x) => { const refs = [...x.querySelectorAll('*'), x].flatMap((e) => ['for', 'aria-controls', 'aria-labelledby', 'aria-describedby'].flatMap((a) => (e.getAttribute(a) || '').split(' ').filter(Boolean))); return { refs: refs.length, own: refs.filter((r) => x.querySelector(`#${CSS.escape(r)}`)).length }; }) }; });
+    ok(`${kind}: two on one page share no id, and each refers to its own parts`, got.twice === 0 && got.each.length === 2 && got.each.every((x) => x.refs === n && x.own === n), got);
+  };
 
   /* ── text area (text-area.md: a textarea named by its label, its description, error and disabled its own) ── */
   { const at = { id: 'note', 'aria-describedby': 'hint' };
@@ -168,7 +204,7 @@ try {
 
   /* ── native inputs of a kind: the type, the words beside them, the state ── */
   // (each drawn at rest, on and off, then worked as a person works it: what it draws is read from the box the design draws)
-  const box = (sel) => call(tab, (x) => { const e = document.querySelector('#stage').querySelector(x), s = getComputedStyle(e); return { radius: s.borderTopLeftRadius, opacity: s.opacity, input: getComputedStyle(e.querySelector('input')).opacity, outline: s.outlineStyle }; }, sel);
+  const box = (sel, inside = 'input') => call(tab, (x, y) => { const e = document.querySelector('#stage').querySelector(x), s = getComputedStyle(e); return { radius: s.borderTopLeftRadius, opacity: s.opacity, input: getComputedStyle(e.querySelector(y)).opacity, outline: s.outlineStyle }; }, sel, inside);
   const press = (sel) => call(tab, (x) => { const e = document.querySelector('#stage').querySelector(x); e.click(); return e.querySelector('input').checked; }, sel);
   const holds = async (kind, component, role, name) => {
     const on = await draw([component, { selected: true }]), [n1] = on.of(role), wasOn = await box('label');
@@ -192,6 +228,10 @@ try {
   { const p = await draw(['Slider']), off = await draw(['Slider', { disabled: true }]);
     // covers markup: slider
     ok('slider: a range input, a slider named by its label, its Disabled its own', named(p.of('slider'), 'Volume') && p.of('slider')[0].focusable && off.of('slider')[0].states.disabled === true && (await box('label')).opacity === '0.5', p.html); }
+  // (GOV.UK's radios and Material's checkbox lay the input over the drawing, above it: no layer of it takes the press)
+  for (const x of ['Switch', 'Layered switch', 'Layered slider', 'Select']) { const p = await draw([x]);
+    const hit = await call(tab, () => { const l = document.querySelector('#stage label'), r = l.getBoundingClientRect(), i = l.querySelector('input, select'), b = i.getBoundingClientRect(), over = []; for (let y = 1; y < r.height; y += 4) for (let x = 1; x < r.width; x += 4) { const e = document.elementFromPoint(r.x + x, r.y + y); if (e !== i) over.push(e && (e.dataset.part || e.tagName)); } return { over: [...new Set(over)], size: b.width === r.width && b.height === r.height, z: [...l.children].map((e) => getComputedStyle(e).zIndex) }; });
+    ok(`${x}: its unseen input covers the whole of what is drawn, above every layer of it`, !hit.over.length && hit.size, { hit, html: p.html }); }
   { const p = await draw(['File input']);
     // covers markup: file-upload
     ok('file-upload: a file input in the label its words are', p.has('label input[type=file]') === 1 && p.has('input') === 1, p.html); }
@@ -216,22 +256,50 @@ try {
     ok('search-input: a named searchbox, of the type search, in a named search landmark, its clear button named', named(p.of('search'), 'Site') && named(p.of('searchbox'), 'Search') && p.has('input[type="search"]') === 1 && named(p.of('button'), 'Clear'), p.html); }
 
   /* ── lists of options ── */
-  await fault('select', 'a select holds its options, never the drawing of its value', [['Select']], '<select aria-label="Food"><option>Fruit</option></select>', (p) => p.has('select > option') > 0 && p.has('select span') === 0);
+  { const FOOD = [{ value: 'f', label: 'Fruit' }, { value: 'b', label: 'Bread' }, { value: 'o', label: 'Oil', disabled: true }], drawn = () => call(tab, () => { const s = document.querySelector('#stage select'), v = document.querySelector('#stage [data-part="value"], #stage [data-part="placeholder"]'); return { value: s.value, shows: s.selectedOptions[0].label, words: v.textContent, hidden: v.getAttribute('aria-hidden') }; });
+    const p = await draw(['Select', { options: FOOD, value: 'b', 'aria-label': 'Food', name: 'food' }]), at = await drawn(), [box1] = p.of('combobox');
+    // covers markup: select
+    ok('select: a <select> holding its caller\'s options, named, in the tab order, its value the one drawn', p.has('select > option') === 3 && p.has('select[name="food"]') === 1 && named(p.of('combobox'), 'Food') && box1.focusable && at.value === 'b' && at.shows === 'Bread' && at.words === 'Bread' && at.hidden === 'true', { at, html: p.html });
+    const off = await draw(['Select', { options: FOOD, value: 'f', disabled: true, 'aria-label': 'Food' }]);
+    // covers markup: select
+    ok('…its Disabled the select\'s own, dimmed once', off.of('combobox')[0].states.disabled === true && !off.of('combobox')[0].focusable && (await box('label', 'select')).opacity === '0.5', off.html);
+    const none = await draw(['Region select', { options: FOOD, label: 'Region', invalid: true }]), n1 = await drawn(), some = await draw(['Region select', { options: FOOD, label: 'Region', hasValue: true, value: 'f' }]), s1 = await drawn();
+    // covers markup: select
+    ok('select: nothing chosen, it holds no value and says its placeholder, which cannot be chosen; chosen, the choice', named(none.of('combobox'), 'Region') && none.has('[aria-invalid="true"]') === 1 && n1.value === '' && n1.shows === 'Choose a region' && n1.words === n1.shows && none.has('select > option[disabled][hidden]') === 1
+      && s1.value === 'f' && s1.words === 'Fruit' && some.has('select > option[disabled][hidden]') === 0, { n1, s1, html: none.html });
+    const held = await draw(['Select field', { controlOptions: FOOD }]);
+    // covers markup: select
+    ok('select: in a field, the label beside it names it, never the value drawn in it', named(held.of('combobox'), 'Food') && held.tied.for === 1, held.html);
+    for (const [fw, code] of Object.entries(written3('Select'))) ok(`select (${fw}): its options are its caller's to give, and that its drawing follows the value given is said`, /options/.test(code) && /its caller draws it again with the one chosen/.test(code) && !/<input|"input"/.test(code), code); }
   { const list = await draw(['Listbox']);
     ok('an option is role="option", its Selected its aria-selected, one true and one false', list.has('[role="option"][aria-selected="true"]') === 1 && list.has('[role="option"][aria-selected="false"]') === 1, list.html);
     { const p = await draw(['Listbox', { 'aria-label': 'Fruit' }]);
       // covers markup: listbox
       ok('listbox: the options sit in a listbox, which has a name', named(p.of('listbox'), 'Fruit') && named(p.of('option'), 'Pear', 'Fig') && p.of('option')[0].states.selected === true); }
-  await fault('combobox', 'the input is a combobox, expanded, controlling the listbox', [['Combobox', { open: true }]], '<input role="combobox" aria-label="Fruit" aria-expanded="true" aria-controls="l"><div role="listbox" id="l" aria-label="Fruit"><div role="option">Pear</div></div>',
-    (p) => p.of('combobox').length === 1 && p.of('combobox')[0].states.expanded === true && p.of('listbox').length === 1 && p.tied['aria-controls'] === 1); }
+  { const at = { open: true, inputLabel: 'Fruit', listboxLabel: 'Fruits' }, p = await draw(['Combobox', at]), shut = await draw(['Combobox', { ...at, open: false }]), [box1] = p.of('combobox');
+    // covers markup: combobox
+    ok('combobox: the input is a named combobox, expanded, controlling the listbox', named(p.of('combobox'), 'Fruit') && box1.focusable && box1.states.expanded === true && p.has('input') === 1 && named(p.of('listbox'), 'Fruits') && p.tied['aria-controls'] === 1, p.html);
+    // covers markup: combobox
+    ok('…and closed it says so, and refers to no list that is not there', shut.of('combobox')[0].states.expanded === false && shut.of('listbox').length === 0 && !/aria-controls/.test(shut.html), shut.html);
+    await apart('combobox', 'Combobox', at, 1); } }
 
   /* ── pickers: a group of parts that name one another ── */
-  const PICKER = (fields) => `<div role="group" aria-labelledby="l"><label id="l" for="f">Start date</label>${fields}<button type="button" aria-label="Choose" aria-haspopup="dialog" aria-expanded="true"></button><div role="dialog" aria-label="December"></div></div>`;
-  const picks = (p, n) => p.of('group').length === 1 && p.of('group')[0].name !== '' && p.of('textbox').length === n && p.of('button').length === 1 && p.of('button')[0].name === 'Choose' && p.of('button')[0].states.expanded === true && p.of('dialog').length === 1;
-  await fault('date-picker', 'a named group: the field named by the label, a button that says its dialog is open', [['Date picker', { open: true, calendarLabel: 'Choose' }]], PICKER('<input type="text" id="f">'), (p) => picks(p, 1) && named(p.of('textbox'), 'Start date'));
-  await fault('date-range-picker', 'a named group of two named fields, a button that says its dialog is open', [['Date range picker', { open: true, calendarLabel: 'Choose' }]], PICKER('<input type="text" id="f"><input type="text" aria-label="End date">'), (p) => picks(p, 2) && named(p.of('textbox'), 'Start date', 'End date'));
-  await fault('time-picker', 'the field named by its label, a button that says its list is open, the list a listbox', [['Time picker', { open: true, clockLabel: 'Choose' }]], '<label for="t">Start time</label><input type="text" id="t"><button type="button" aria-label="Choose" aria-expanded="true"></button><div role="listbox" aria-label="Times"><div role="option">09:30</div></div>',
-    (p) => named(p.of('textbox'), 'Start time') && named(p.of('button'), 'Choose') && p.of('button')[0].states.expanded === true && p.of('listbox').length === 1);
+  const picks = (p, n) => p.of('group').length === 1 && p.of('textbox').length === n && named(p.of('button'), 'Choose') && p.of('button')[0].states.expanded === true && p.has('button[aria-haspopup="dialog"]') === 1;
+  { const at = { open: true, calendarLabel: 'Choose', popupLabel: 'December' }, p = await draw(['Date picker', at]), shut = await draw(['Date picker', { ...at, open: false }]);
+    // covers markup: date-picker
+    ok('date-picker: a group and its field named by the label, a button that says its dialog is open, the dialog named', picks(p, 1) && named(p.of('group'), 'Start date') && named(p.of('textbox'), 'Start date') && named(p.of('dialog'), 'December'), p.html);
+    // covers markup: date-picker
+    ok('…and closed, the button says so and there is no dialog', shut.of('button')[0].states.expanded === false && shut.of('dialog').length === 0, shut.html);
+    await apart('date-picker', 'Date picker', at, 2); }
+  { const p = await draw(['Date range picker', { open: true, label: 'Stay', startLabel: 'Start date', endLabel: 'End date', calendarLabel: 'Choose', popupLabel: 'December' }]);
+    // covers markup: date-range-picker
+    ok('date-range-picker: a named group of two named fields, a button that says its dialog is open, the dialog named', picks(p, 2) && named(p.of('group'), 'Stay') && named(p.of('textbox'), 'Start date', 'End date') && named(p.of('dialog'), 'December'), p.html); }
+  { const at = { open: true, clockLabel: 'Choose', listboxLabel: 'Times' }, p = await draw(['Time picker', at]), shut = await draw(['Time picker', { ...at, open: false }]);
+    // covers markup: time-picker
+    ok('time-picker: the field named by its label, a button that says its list is open, the list a named listbox', named(p.of('textbox'), 'Start time') && named(p.of('button'), 'Choose') && p.of('button')[0].states.expanded === true && named(p.of('listbox'), 'Times'), p.html);
+    // covers markup: time-picker
+    ok('…and closed, the button says so and there is no list', shut.of('button')[0].states.expanded === false && shut.of('listbox').length === 0, shut.html);
+    await apart('time-picker', 'Time picker', at, 1); }
 
   /* ── buttons that hold a state, and the containers that hold them ── */
   { const p = await draw(['Segmented control', { 'aria-label': 'Range' }]);
@@ -240,11 +308,35 @@ try {
   { const p = await draw(['Toolbar', { 'aria-label': 'Format' }]);
     // covers markup: toolbar
     ok('toolbar: a named toolbar of buttons, the one that is on pressed', named(p.of('toolbar'), 'Format') && named(p.of('button'), 'Bold', 'Italic') && p.of('button')[0].states.pressed === true, p.html); }
-  await fault('tabs', 'a named tablist of tabs, the chosen one selected, each panel named by its tab', [['Tabs', { 'aria-label': 'Product' }]], '<div role="tablist" aria-label="Product"><button role="tab" id="t1" aria-selected="true" aria-controls="p1">Details</button><button role="tab" aria-selected="false">Reviews</button></div><div role="tabpanel" id="p1" aria-labelledby="t1">Oak</div>',
-    (p) => named(p.of('tablist'), 'Product') && named(p.of('tab'), 'Details', 'Reviews') && p.of('tab')[0].states.selected === true && named(p.of('tabpanel'), 'Details') && p.tied['aria-controls'] === 1);
-  await fault('tabs', 'tabs that are links mark the current one with aria-current', [['Tab nav']], '<nav><a href="#o" aria-current="page">Orders</a><a href="#r">Returns</a></nav>', (p) => p.of('navigation').length === 1 && p.has('nav a[aria-current="page"]') === 1);
-  await fault('accordion', 'a button in a heading, expanded, controlling the panel', [['Accordion', { open: true }]], '<h3><button type="button" aria-expanded="true" aria-controls="p">Delivery</button></h3><div id="p">In two days</div>',
-    (p) => named(p.of('heading'), 'Delivery') && named(p.of('button'), 'Delivery') && p.of('button')[0].states.expanded === true && p.tied['aria-controls'] === 1);
+  { const p = await draw(['Tabs', { listLabel: 'Product' }]), t = p.of('tab');
+    // covers markup: tabs
+    ok('tabs: a named tablist of tabs, the chosen one selected and controlling the panel its name names', named(p.of('tablist'), 'Product') && named(t, 'Details', 'Reviews') && t[0].states.selected === true && t[1].states.selected === false && named(p.of('tabpanel'), 'Details') && p.tied['aria-controls'] === 1, p.html);
+    await apart('tabs', 'Tabs', { listLabel: 'Product' }, 2);
+    const q = await draw(['Tabs by prop', { listLabel: 'Product', reviews: true }]), r = await draw(['Tabs by prop', { listLabel: 'Product' }]);
+    // covers markup: tabs
+    ok('tabs: the one panel is of whichever tab is on, as the design\'s own prop turns it on', named(q.of('tabpanel'), 'Reviews') && q.of('tab')[1].states.selected === true && q.tied['aria-controls'] === 1 && named(r.of('tabpanel'), 'Details') && r.tied['aria-controls'] === 1, { q: q.html, r: r.html });
+    for (const [x, why] of [['Tabs two panels', /2 of tab and 2 of tabpanel, and nothing says which is whose/], ['Tabs unsaid', /2 of tab and 1 of tabpanel, and nothing says which is whose/]]) for (const [fw, code] of Object.entries(written3(x))) ok(`tabs: ${x} (${fw}): whose a panel is no source says: said, and no tie written`, why.test(code) && !/aria-controls|aria-labelledby/.test(code.slice(code.indexOf('*/'))), code); }
+  { const p = await draw(['Tab nav', { label: 'Account' }]);
+    // covers markup: tabs
+    ok('tabs: tabs that are links mark the current one with aria-current, in a named nav', named(p.of('navigation'), 'Account') && p.has('nav a[aria-current="page"]') === 1 && p.has('nav a') === 2, p.html); }
+  { const at = { open: true, headingLevel: 3 }, p = await draw(['Accordion', at]), shut = await draw(['Accordion', { ...at, open: false }]);
+    // covers markup: accordion
+    ok('accordion: a button in a heading of the level its caller gives, expanded, controlling the panel it names', named(p.of('heading'), 'Delivery') && p.has('[role="heading"][aria-level="3"]') === 1 && named(p.of('button'), 'Delivery') && p.of('button')[0].states.expanded === true && p.tied['aria-controls'] === 1 && named(p.of('region'), 'Delivery'), p.html);
+    // covers markup: accordion
+    ok('…and closed it says so, and refers to no panel that is not there', shut.of('button')[0].states.expanded === false && !/aria-controls/.test(shut.html), shut.html);
+    await apart('accordion', 'Accordion', at, 2);
+    const list = await draw(['Accordion list']);
+    // covers markup: accordion
+    ok('accordion: of several, each header controls the panel it shares a box with', named(list.of('region'), 'Delivery', 'Returns') && list.tied['aria-controls'] === 2, list.html);
+    await apart('accordion', 'Accordion list', {}, 4); }
+  // the ties in the other frameworks, each by its own way to make an id, and a page's keys said once
+  { const { react, php, wc } = written3('Accordion');
+    ok('react: the ids are useId\'s, the reference there only while the panel is', /const panelId = useId\(\);/.test(react) && /aria-controls=\{open \? panelId : undefined\}/.test(react) && /aria-labelledby=\{headerId\}/.test(react) && /headingLevel: number \| string/.test(react), react);
+    ok('kirby: the ids are made in the snippet, the same references', /\$panelId = 'ds-' \. bin2hex\(random_bytes\(4\)\);/.test(php) && /\$open \? \$panelId : null/.test(php) && /aria-labelledby/.test(php), php);
+    ok('kirby: what a caller gives a part\'s own snippet is that one\'s variable, never an attribute of its element', /'options' => \$controlOptions(?=[^\[]*'attrs')/.test(written3('Select field').php) && !/'attrs' => \[[^\]]*'(options|label)'/.test(written3('Select field').php + written3('Combobox').php), written3('Select field').php + written3('Combobox').php);
+    ok('a heading\'s level its caller gives is no gap of the page\'s', ![react, wc].some((x) => /states no aria-level/.test(x)), wc);
+    const once = Object.values(written3('Combobox')).map((x) => (x.match(/its keys \(/g) || []).length);
+    ok('the keys a role promises and no script here handles are said once in the file', once.every((n) => n === 1), once); }
   { const p = await draw(['Tree', { 'aria-label': 'Files' }]);
     // covers markup: tree-view
     ok('tree-view: a named tree of items, the chosen one selected', named(p.of('tree'), 'Files') && named(p.of('treeitem'), 'Folder', 'File') && p.of('treeitem')[0].states.selected === true, p.html); }

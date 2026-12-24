@@ -13,6 +13,7 @@ import { implicitRole } from '../shared/kb-facts.mjs';
 import { JS, PHP, phpStr, HANDLERS, passable, takenFrom, mergedSwaps, literalRe } from '../shared/code-names.mjs';
 import { slotPartOf, swapOf, slotParts, sampled, keyOfSwap, heldByKey, twiceWhy, unkeyedWhy } from './to-markup-insides.mjs';
 import { snippetBase } from './to-markup-write.mjs';
+import { tiesOf } from './to-markup-ties.mjs';
 // (another library's instance whose insides the contract records is drawn open, its layers this component's own:
 // layers.mjs openForeign, asked only of a library the markup is given, as no library holds nothing)
 const require = createRequire(import.meta.url);
@@ -66,6 +67,9 @@ export const namedByAlt = (el) => !!contentOf()[el] && takes(el, 'alt') && kindN
    value of its own (a select, a textarea: HTML's submittable elements) aside, as what is drawn in it is that value. */
 const namedApart = (el) => !!contentOf()[el] && !VOID.has(el) && !kindNames(contentOf()[el].categories).includes('submittable')
   && nameableRoles(el).some((r) => r.accessibleNameRequired && !r.nameFrom.includes('contents'));
+const ownParts = (c) => [...partsOf(c).values()].filter((x) => !x.inside && !x.slotted);
+/* The components it places that its library says are a heading or a <label>. */
+const titlesIn = (c, library) => ownParts(c).filter((x) => { const m = x.e.kind === 'instance' && placedOf(library, x.e), said = m && nativeOf(m); return !!said && (said === 'label' || nameableRoles(said).some((r) => r.role === 'heading')); });
 /* The part that names such an element, or a group drawn in its role: { id }, with `first`, of how many texts it is the first; or { many }, the ids where several could and
    the contract states none; or null. Stated: the one placed component its library says is a heading or a <label>, else the
    only text of its own. Tested by test-markup-kinds-display.mjs. */
@@ -73,6 +77,8 @@ export function namingPartOf(c, library = {}) {
   const el = controlOf(c), ask = kindAsks(c).parts.root, rule = ask && roleRule(ask.role.value);
   // (an input inside its own <label> is named by the words there)
   if ((ask && ask.name.by === 'aria-label') || wrappedOf(c)) return null;
+  // (the one part its row ties to a heading, where its page names it by another element)
+  if (ask && ask.name.value.includes('aria-labelledby') && (el || rootRole(c))) { const t = Object.entries(kindAsks(c).parts).filter(([id, p]) => id !== 'root' && p.role.value === 'heading'); if (t.length === 1) return { id: t[0][0] }; }
   // (a <fieldset> whose kind the project states, by the one <legend> placed straight in it)
   if (ask && el === 'fieldset' && ask.element.value === el) { const xs = Object.entries(c.anatomy || {}).filter(([, e]) => e.parent === 'root' && e.kind === 'instance' && placedOf(library, e) && controlOf(placedOf(library, e)) === 'legend'); if (xs.length === 1) return { id: xs[0][0], child: true }; }
   // (the text of the prop its Component kinds row says names it, where its role takes no name from its content)
@@ -80,18 +86,19 @@ export function namingPartOf(c, library = {}) {
     const p = Object.entries(c.props || {}).filter(([k, x]) => k === ask.name.by || x.figma === ask.name.by).map(([, x]) => x);
     if (p.length === 1 && (p[0].sets || []).length === 1) return { id: p[0].sets[0] };
   }
-  if (!el) return null;
+  // (a box in a role its page names by another element: by the one label or heading placed in it)
+  if (!el) { const xs = rule && ask.name.value.includes('aria-labelledby') && !rule.nameFrom.includes('contents') && rootRole(c) ? titlesIn(c, library) : []; return xs.length === 1 ? { id: xs[0].id } : null; }
   if (boundRoleOf(el) === 'group') { const [t, ...rest] = titlePartsOf(c); return t ? { id: t.id, first: rest.length ? rest.length + 1 : 0 } : null; }
   if (boundRoleOf(el) || !namedApart(el)) return null;
-  const own = [...partsOf(c).values()].filter((x) => !x.inside && !x.slotted);
-  const heads = own.filter((x) => { const m = x.e.kind === 'instance' && placedOf(library, x.e), said = m && nativeOf(m); return !!said && (said === 'label' || nameableRoles(said).some((r) => r.role === 'heading')); });
-  const from = heads.length ? heads : own.filter((x) => x.e.kind === 'text');
+  const heads = titlesIn(c, library), from = heads.length ? heads : ownParts(c).filter((x) => x.e.kind === 'text');
   return from.length > 1 ? { many: from.map((x) => x.id) } : from.length ? { id: from[0].id } : null;
 }
 export const iconOnlyOf = (c, library = {}) => (!!controlOf(c) && !titlePartOf(c) && takesName(nativeOf(c)) && !namingPartOf(c, library)) || mustBeNamed(c, library);
 /* Whether HTML's index says an element is interactive content: one a browser gives focus and keys, which no role gives a box
    (code-standard rule 8). */
 export const interactive = (el) => !!contentOf()[el] && kindNames(contentOf()[el].categories).includes('interactive');
+/* Whether a <label> can name it, one of HTML's labelable elements. */
+export const labelable = (el) => !!contentOf()[el] && kindNames(contentOf()[el].categories).includes('labelable');
 export const roleRule = (role) => rolesOf().roles[role] || null;
 /* The role a part's kind asks, as the markup can say it on `el` (null: a box): { role }, written; {}, the element's own or
    none asked; { why }, not written, as the role alone would claim what the element does not do or lacks a state the role
@@ -123,19 +130,23 @@ const mustBeNamed = (c, library) => {
    one's name (`iconButton_2Label`, a holder's holder `toolbarCloseLabel`), passed down as that one's (`passes`, at
    `part`). Only the component each part places in the base: one a variant swaps in requires none here. React's type
    requires each, so none is a gap (eval lists them, requiredIn); the snippet, untyped, says them. Tested by test-to-markup.mjs. */
-const partArg = (id) => { const m = /^(.*?)(_\d+)?$/.exec(String(id)); return camel(m[1]) + (m[2] || ''); };
+export const partArg = (id) => { const m = /^(.*?)(_\d+)?$/.exec(String(id)); return camel(m[1]) + (m[2] || ''); };
 export function callerNamesOf(c, library = {}, seen = new Set()) {
   if (seen.has(placedFolder(c) || c.component)) return [];
   const words = codeWords(c), out = iconOnlyOf(c, library) && !words.has('label') ? [{ name: 'label', part: null, passes: null }] : [];
+  // (and what a <select> chooses from, which no design states: at its own root, passed to no attribute)
+  if ((wrappedOf(c) || {}).element === 'select' && !words.has('options')) out.push({ name: 'options', part: 'root', passes: 'options', type: 'options' });
   // (a name code gave a prop of its own is that prop's, never asked for a second time: unsaidOf's one-name)
   if (!library || !Object.keys(library).length) return out;
   const all = everyLayer(c);
   const inside = (id) => insidePlaced(all, id, library);
   const deeper = new Set([...seen, placedFolder(c) || c.component]);
+  // (and what a part of its kind asks that nothing here gives, `attr` the attribute it is on that part: to-markup-ties.mjs)
+  for (const x of tiesOf(c, library, deeper).asked) if (!words.has(x.name)) out.push({ name: x.name, part: x.part, passes: x.attr, attr: x.attr, type: x.type });
   for (const [id, e] of Object.entries(all)) {
     const m = e && e.kind === 'instance' && !inside(id) ? placedOf(library, e) : null;
     if (!m || isSelf(m, c)) continue;
-    for (const x of callerNamesOf(opened(m, library), library, deeper)) { const name = partArg(id) + x.name[0].toUpperCase() + x.name.slice(1); if (!words.has(name)) out.push({ name, part: id, passes: x.name }); }
+    for (const x of callerNamesOf(opened(m, library), library, deeper)) { const name = partArg(id) + x.name[0].toUpperCase() + x.name.slice(1); if (!words.has(name)) out.push({ name, part: id, passes: x.name, ...(x.type && { type: x.type }) }); }
   }
   return out;
 }
@@ -534,7 +545,7 @@ function misplacedIn(c, all, library) {
   return out;
 }
 /* Whether a layer, of `all` (everyLayer), sits inside a placed component the library holds. */
-const insidePlaced = (all, id, library) => { for (let up = (all[id] || {}).parent; up; up = (all[up] || {}).parent) if ((all[up] || {}).kind === 'instance' && placedOf(library, all[up])) return true; return false; };
+export const insidePlaced = (all, id, library) => { for (let up = (all[id] || {}).parent; up; up = (all[up] || {}).parent) if ((all[up] || {}).kind === 'instance' && placedOf(library, all[up])) return true; return false; };
 export const at = (c, id) => (c.anatomy || {})[id] || (c.variants || []).map((v) => (v.add || {})[id]).find(Boolean);
 /* The elements a component's props reach: its native control (an option is a div in its role, boundRoleOf), a text
    entry's box and its input, else the box or span it is. A name any of them keeps is a clash. */

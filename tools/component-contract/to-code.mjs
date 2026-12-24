@@ -331,7 +331,17 @@ export function entryProps(c) {
   return { ph: conventionProp(c, t.placeholder, /^placeholder$/i, 'variants.textEntry', filled), val: conventionProp(c, t.value, /^value$/i, 'variants.textEntry', filled) };
 }
 const ENTRY = new WeakMap();
-export function entryOf(c) {
+/* The texts a <select> (one closed over its choice: a combobox by HTML-AAM, never a list drawn open, whose page asks another role) its kind's row states shows its choice in: { value, placeholder, flag, on }, each layer and prop as
+   entryOf finds them, the one text its value prop sets where the design draws no placeholder; or null, where it is no
+   select or no setting names that text (audit-settings variants.textEntry). */
+const isSelect = (c) => { const row = kindRow(c.component, settingsOfContract(c).componentKinds), { root } = row && row.kind ? kindAsks(c).parts : {}; return !!root && root.element.value === 'select' && root.role.value === implicitRole('select', rolesOf()); };
+export function choiceOf(c) {
+  if (!isSelect(c)) return null;
+  const { ph, val } = entryProps(c), sets = val ? c.props[val].sets : [];
+  return entryTexts(c) || (!ph && sets.length === 1 ? { value: sets[0], placeholder: null, flag: null } : null);
+}
+export const entryOf = (c) => (isSelect(c) ? null : entryTexts(c));
+function entryTexts(c) {
   const t = settingsOfContract(c);
   if (ENTRY.has(c) && ENTRY.get(c).t === t) return ENTRY.get(c).e;
   const { ph, val } = entryProps(c);
@@ -1117,8 +1127,8 @@ export function controlOf(name) {
   return ENTRY_ELEMENTS.has(said) && entryOf(name) ? null : said;
 }
 /* What the kind its project's Component kinds row states asks of a component's markup (control-kinds.mjs), each part with
-   its page's `focus` and `keys`: the one reading of it, for the sheet here, the names (to-markup-props.mjs) and the tree
-   (to-markup-build.mjs). Read once for a contract and its settings, the pages only where a row names a kind. Tested by
+   its page's `focus`, `keys` and `aria`, and the role it gives in so many words (`asRole`): the one reading of it, for the
+   sheet here, the names (to-markup-props.mjs), the tree (to-markup-build.mjs) and what ties its parts (to-markup-ties.mjs). Read once for a contract and its settings, the pages only where a row names a kind. Tested by
    test-markup-kinds-controls.mjs. */
 const ASKED = new WeakMap(), KB_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 let ROLES = null, BLOCKS = null;
@@ -1128,7 +1138,7 @@ export function kindAsks(c) {
   if (was && was.t === t) return was.asks;
   const row = kindRow(c.component, t.componentKinds), blocks = row && row.kind ? (BLOCKS ||= componentBlocks(KB_ROOT)) : {};
   const asks = controlKinds(c, t, blocks, row ? rolesOf() : null);
-  for (const p of Object.values(asks.parts)) { const { focus, keys } = blocks[asks.kind].parts.find((x) => x.part === p.part); Object.assign(p, { focus, keys }); }
+  for (const p of Object.values(asks.parts)) { const { focus, keys, aria, role } = blocks[asks.kind].parts.find((x) => x.part === p.part); Object.assign(p, { focus, keys, aria, asRole: role }); }
   ASKED.set(c, { t, asks });
   return asks;
 }
@@ -1140,13 +1150,16 @@ export const CHECKED = /^(aria-)?checked$/;
    Never one that shows what is typed in it: ARIA gives those a role that owes no state (textbox, searchbox, spinbutton),
    where a checkbox's or a slider's owes one the input itself holds; an input HTML-AAM gives no role is wrapped (the only
    one a page asks for is a file's). Nor one whose own layer is the same part of its kind (a field round a placed box: that
-   one holds the input). `checks`: the state it owes is aria-checked, so the input is checked or not. */
+   one holds the input). `checks`: the state it owes is aria-checked, so the input is checked or not. A <select> is laid the
+   same way over the words it shows its choice in (choiceOf), its list the browser's own. */
 export function wrappedOf(c) {
   if (!c || typeof c !== 'object') return null;
   const row = kindRow(c.component, settingsOfContract(c).componentKinds);
   if (!row || !row.kind || entryOf(c)) return null;
   const { root, ...layers } = kindAsks(c).parts;
-  if (!root || root.element.value !== 'input' || !root.type.value || Object.values(layers).some((p) => p.part === root.part)) return null;
+  if (!root || Object.values(layers).some((p) => p.part === root.part)) return null;
+  if (isSelect(c)) return { element: 'select', type: null, checks: false };
+  if (root.element.value !== 'input' || !root.type.value) return null;
   const own = implicitRole(`input[type=${root.type.value}]`, rolesOf()), owes = own ? rolesOf().roles[own].requiredProps : [];
   return own && !owes.length ? null : { element: 'input', type: root.type.value, checks: owes.includes('aria-checked') };
 }
@@ -4047,8 +4060,10 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   // the design's own rule says another)
   if (wrappedOf(c)) {
     const box = n.root + through(n, c), input = nativeOf(c);
+    // (last in the label it paints over every layer that says no place; where they say theirs (restacked, the label isolated), one over the last)
+    const over = Math.max(0, ...rules.flatMap((r) => Object.values(r.parts)).map((x) => Number((x.get('z-index') || {}).v) || 0));
     lines.push(`  :where(${n.root}) { position: relative; }`, `  :where(${box}:has(> ${input}:focus-visible)) { outline: auto; }`,
-      `  ${box} > ${input} { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; margin: 0; opacity: 0; cursor: inherit; }`);
+      `  ${box} > ${input} { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; margin: 0; opacity: 0; cursor: inherit;${over ? ` z-index: ${over + 1};` : ''} }`);
   }
   // a knob is read before the value it stands in for: the ring a part gives way to its holder's, and the disabled dim a
   // holder sets to 1 on what it holds so it dims once (code-standard rule 62), named as the scaffold names them
