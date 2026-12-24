@@ -53,6 +53,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `gate-base.mjs` | whether a branch began before a gate landed, so the gate warns on it |
 | `facts.mjs` | files resting on Figma or the browser |
 | `count.mjs` | a check's items |
+| `hash.mjs` | SHA-256 |
 | `scratch-repo.mjs` | a test's git repo |
 | `lock.mjs` | the one measuring lock, and a lock per key (a draw's Figma file) |
 | `fs-events.mjs` | which file-watch events say nothing new (macOS's late and self events) |
@@ -64,7 +65,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `work-metrics.mjs` | whether the work method (toolkit-standard §D 28) helps, per land and branch |
 | `land-gap.mjs` | `GAP`: how far apart two commits on main may sit and still be one land. It has no imports, for folders a skill takes whole |
 | `cdp.mjs` | the Chrome DevTools client |
-| `outline.mjs` | the outline a computed style paints (an `auto` one at any width), for the reader and the parity probe alike |
+| `outline.mjs` | the outline a computed style paints (an `auto` one at any width), for reader and parity probe |
 | `machines.mjs` | `bin/status --machines`: each project origin's `wip/*` branches holding commits its main lacks. Project work goes to main. |
 | `chromes.mjs` | finds `cdp.mjs`'s headless Chromes and kills the orphans |
 | `figma-route.mjs` | the route a job takes to Figma: bridge, cloud or REST |

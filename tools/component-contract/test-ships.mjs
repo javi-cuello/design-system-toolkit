@@ -41,7 +41,7 @@ for (const part of ['audits', 'published']) {
 }
 { // (2026-12-24, a review: a state was forced by a list of three words, never by the library's settings)
   const own = { markup, code, layers }, c = { component: 'B', folder: 'b', props: { state: { type: 'enum', role: 'interaction', values: ['rest', 'focused', 'keyboard', 'lifted'], default: 'rest', pointer: ['focused', 'keyboard', 'lifted'] } }, anatomy: { root: { kind: 'container' } }, variants: ['focused', 'keyboard', 'lifted'].map((state) => ({ when: { state }, set: {} })) };
-  const settings = { ...code.HOUSE, pseudoClasses: { Focused: ':focus', Keyboard: ':focus-visible' } }, shown = shownOf(c, { library: { B: c }, settingsOf: () => settings }, own);
+  const shown = shownOf(c, { library: { B: c }, settingsOf: () => ({ ...code.HOUSE, pseudoClasses: { Focused: ':focus', Keyboard: ':focus-visible' } }) }, own);
   same('a state is forced as the pseudo-class the library\'s settings give it, pointer focus by itself where keyboard focus is drawn apart, and one they do not name is not read', shown.map((s) => [s.pointer, !!s.plain, !!s.why]), [[null, false, false], ['focus', true, false], ['focus-visible', false, false], [null, false, true]]);
 }
 { // the keys of a kind are not written yet: what waits for them is said beside the number, and what is read as bad is in it

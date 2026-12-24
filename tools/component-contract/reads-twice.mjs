@@ -27,6 +27,7 @@ import { importClosure } from '../shared/import-closure.mjs';
 import { lockDir } from '../shared/lock.mjs';
 import { byCodePoint } from '../shared/output.mjs';
 import { face } from './fixtures/face.mjs';
+import { put } from './fixtures/page-stand-ins.mjs';
 
 const SELF = fileURLToPath(import.meta.url), OWN = path.join(path.dirname(SELF), '../..'), SAMPLE = 'tools/contract-editor/sample', READER = 'tools/component-contract/eval.mjs', TOKENS = 'tools/tokens/build.mjs';
 const filesUnder = (dir) => fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.join(e.parentPath, e.name)).sort(byCodePoint);
@@ -45,7 +46,6 @@ export function keptAt(root, chrome = chromeVersion() || chromeVersion(undefined
 /* The sample as a project of its own, in the system's temp folder: its files copied, its font one that is served. */
 function projectOf(root, home) {
   const repo = path.join(home, 'sample'), own = path.join(repo, 'figma-design-system'), snapshot = path.join(own, 'snapshot');
-  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' || Buffer.isBuffer(x) ? x : JSON.stringify(x)); };
   fs.cpSync(path.join(root, SAMPLE), snapshot, { recursive: true });
   const tokens = JSON.parse(fs.readFileSync(path.join(snapshot, 'tokens.json'), 'utf8')), { textStyles } = tokens;
   // (the sample is written by hand and binds no text style to a variable: said in a snapshot's own words, as the build asks)

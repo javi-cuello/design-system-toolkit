@@ -20,6 +20,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { notBuilt } from '../shared/built.mjs';
 import { ok, passed, noFacts } from './fixtures/drawn-offline.mjs';
 import { face } from './fixtures/face.mjs';
+import { put } from './fixtures/page-stand-ins.mjs';
 
 // every excuse the fixtures below meet, by its gap id: each must be met once (checked at the end)
 const HERE_W = path.dirname(new URL(import.meta.url).pathname);
@@ -253,7 +254,6 @@ ok('a component measured since the accept is held until accepted; one that came 
 // whose line height nothing states, and a component read whole was no longer strict)
 {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-lined-')), comps = path.join(home, 'components'), sheet = path.join(home, 'faces.css');
-  const put = (at, x) => { fs.mkdirSync(path.dirname(at), { recursive: true }); fs.writeFileSync(at, x); };
   const c = { contract: 1, component: 'Host', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 40, height: 20 }, label: { kind: 'text', parent: 'root', order: 0, content: 'AI', typography: 'literal 12/0 regular Synthetic Line' } } };
   put(path.join(comps, 'host', 'contract.json'), JSON.stringify(c)); put(path.join(home, 'face.ttf'), face('Synthetic Line', { ascender: 1100 }));
   put(sheet, "@font-face { font-family: 'Synthetic Line'; font-weight: 400; src: url('./face.ttf'); }");

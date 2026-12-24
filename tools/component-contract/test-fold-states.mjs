@@ -11,6 +11,7 @@ import { sheetAndGaps } from './to-code.mjs';
 import { toParity } from './to-markup-write.mjs';
 import { expand as rendered } from '../parity/project.mjs';
 import { argsFor } from '../parity/external.mjs';
+import { put } from './fixtures/page-stand-ins.mjs';
 import projects from '../snapshot/projects.cjs';
 
 const { recordSettings } = projects;
@@ -139,7 +140,7 @@ ok('…and so where an outside library\'s variant is asked for by its props, in 
   assert.deepEqual(forced, ['focus-visible', 'focus-visible', 'focus', 'active', null]);
 });
 {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fold-cli-')), home = path.join(root, 'fold'), put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fold-cli-')), home = path.join(root, 'fold');
   try {
     const own = path.join(home, 'figma-design-system'), src = 'https://www.w3.org/TR/selectors-4/#the-focus-visible-pseudo';
     const button = (component, more = []) => ({ contract: 1, component, props: { showRing: { type: 'boolean', default: false, figma: 'Show ring' }, state: { type: 'enum', role: 'interaction', values: ['rest', 'focused', 'pressed'], figmaValues: ['Rest', 'Focused', 'Pressed'], pointer: ['focused', 'pressed'], default: 'rest', figma: 'State' } },

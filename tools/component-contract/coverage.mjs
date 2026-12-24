@@ -45,13 +45,13 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { createHash } from 'node:crypto';
 import { sortKeys } from './oracle-figma.mjs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { componentBlocks, factIds, resolves, ariaRoles, wcagCriteria } from '../shared/kb-facts.mjs';
 import { isElement, isAttribute } from '../shared/web-names.mjs';
 import { axeStandards } from '../ui-check/axe-standards.mjs';
+import { sha256 } from '../shared/hash.mjs';
 import { counting, countRoot, sayCount } from '../shared/count.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -249,7 +249,6 @@ export function platformFieldsFrom(spec, idl, types) {
   return { rest: sortKeys(rest), members };
 }
 const VENDOR = path.join(HERE, 'vendor');
-const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 /* What vendor/ holds, checked first: sources.json says the release each folder's files were made from and their content,
    package.json the release they should be (what Dependabot raises). Refused where the two differ, or a file does. */
 function vendored(vendor) {

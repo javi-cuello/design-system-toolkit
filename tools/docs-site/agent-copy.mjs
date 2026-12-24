@@ -3,18 +3,17 @@
 // api/index.json what the data was built from. tools/project-check's agentCopy
 // gate reads a copied api/ with the same `apiFiles`, so a copy and a build are
 // compared by one rule.
-import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { decode, textOf } from '../system-mcp/page-text.mjs';
+import { sha256 as sha } from '../shared/hash.mjs';
 import { ownRepoEnv } from '../shared/quiet-git.cjs';
 
 const under = (dir, ext) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && f.name.endsWith(ext))
   .map((f) => join(f.parentPath, f.name).slice(join(dir, sep).length).split(sep).join('/')).sort();
 // an object's keys in one order, whoever wrote it: the same data is the same text
 const canonical = (_, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v);
-const sha = (text) => createHash('sha256').update(text).digest('hex');
 
 /**
  * Each file of an api/ folder and its content's hash, in path order. JSON is hashed as data, so a copy a formatter

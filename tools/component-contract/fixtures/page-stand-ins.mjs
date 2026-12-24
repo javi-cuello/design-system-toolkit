@@ -15,5 +15,5 @@ export const styleOf = (x) => x.style || x;
 export const laidOut = { hasAttribute: always(false), getClientRects: always([1]) };
 // the selector of a part by the id the walk marks it with
 export const styledAt = (id) => `[data-contract-id="${id}"]`;
-// a file of a stand-in project, its folder made: text as it is, anything else as JSON
-export const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
+// a file of a stand-in project, its folder made: text and bytes as they are, anything else as JSON
+export const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' || Buffer.isBuffer(x) ? x : JSON.stringify(x)); };
