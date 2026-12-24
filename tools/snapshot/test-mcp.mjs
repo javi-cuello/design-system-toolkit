@@ -1,11 +1,15 @@
 #!/usr/bin/env node
-// node tools/snapshot/test-mcp.mjs — the code mcp.mjs serves to use_figma, and how it reads a payload back
+// node tools/snapshot/test-mcp.mjs — the code mcp.mjs serves to use_figma, and how it reads a payload back (a run through
+// the Desktop Bridge, its service and its claim on the file are test-mcp-bridge.mjs's)
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { execFileSync } from 'node:child_process'; import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { settleUnseen, FORGET, scriptCalls, componentsCalls, shipped, reached, SHARE, stripped, tightened, joined, named, libraryKey, PLUGIN, CAP, CHUNK, PER_NODE, NS, planCode, sized, calls, join, payloadOf, storeCode, tokensCalls, partCode, boundCode, LIMIT, bridged, CLEANUP, holdersCode, readSettled, onInterrupt, serviceForRun, claimFile, CLAIM, BEAT, RELEASE, HOLDS, read, PER_READ, screensCode, screensRun, screensEntry, screensCloudRun, joinScreens, continued, continuedName, STAMP, BUDGET, REMOTE_CALL, joinSlices} from './mcp.mjs';
+import { settleUnseen, scriptCalls, componentsCalls, shipped, reached, SHARE, stripped, tightened, joined, named, libraryKey, PLUGIN, CAP, CHUNK, PER_NODE, NS, planCode, sized, calls, join, payloadOf, storeCode, tokensCalls, partCode, boundCode, LIMIT, bridged, CLEANUP, CLAIM, BEAT, RELEASE, HOLDS, read, PER_READ, screensCode, screensRun, screensEntry, screensCloudRun, joinScreens, continued, continuedName, STAMP, BUDGET, REMOTE_CALL, joinSlices } from './mcp.mjs';
+import { plan, kept } from './fixtures/mcp-plan.mjs';
+import { gives, always } from '../shared/fixtures/answers.mjs';
+import { heard } from '../component-contract/fixtures/cases.mjs';
 
 let n = 0;
 const ok = (name, cond, why) => { n++; assert.ok(cond, why ? `${name}\n${why}` : name); console.log('ok', name); };
@@ -87,17 +91,11 @@ ok('with several, --file names the one read, never the first by default', librar
 ok('a --file the project does not route is refused', /no library file with the key KX/.test(libraryKey(routed, 'KX').error));
 
 // ---- a large library in parts
-const plan = [
-  { index: 1, name: 'Button', sets: [{ id: '1:1', walks: 500 }, { id: '1:2', walks: 500 }] },
-  { index: 2, name: 'Table', sets: [{ id: '2:1', walks: 4000 }] },
-  { index: 4, name: 'Chip', sets: [{ id: '4:1', walks: 100 }, { id: '4:2', walks: 1000 }, { id: '4:3', walks: 450 }] },
-];
 const parts = sized(plan, 1500);
 ok(`parts are sized at the limit given (1500 here), a set over the limit walked in even slices of its walks, each a part, the plan's order kept; a part names its sets only where it takes part of a page`,
   JSON.stringify(parts.map((p) => [p.pages, p.scope, p.slice || null])) === JSON.stringify([[[1], null, null], [[2], ['2:1'], { '2:1': [0, 1334] }], [[2], ['2:1'], { '2:1': [1334, 2668] }], [[2], ['2:1'], { '2:1': [2668, 4000] }], [[4], ['4:1', '4:2'], null], [[4], ['4:3'], null]]) && parts.map((p) => p.walks).join() === '1000,1334,1334,1332,1100,450', JSON.stringify(parts));
 // (the store call's code in as many parts as it needs past the cap, each kept for the last: the walk outgrew one, 2026-12-11;
 // left out here, the assertions below are of the parts that follow)
-const kept = (w) => /its code, part \d+ of \d+, kept for the last/.test(w);
 const made = calls(plan).filter((c) => !kept(c.call));
 ok('the calls are the walk of what the components bind (handed over, no holder), the tokens call, the store call with the first part, one call a part, then the call that walks another library\'s components the parts met', made.length === 17 && made[0].handover === true && /boundRoots\(\[/.test(made[0].code) && made[1].call === 'tokens' && /boundGiven = /.test(tokensCalls().join('\n')) && /storing the walk/.test(made[2].call) && /^part 14 of 14: 450 walks on page 4$/.test(made[15].call) && made[16].remote === true && made[16].call === REMOTE_CALL && /\(null, null, null\)/.test(made[16].code), made.map((c) => c.call));
 ok(`parts default to ${LIMIT} walks, and a set over that is walked in slices, each call saying which walks of the set it takes (2026-12-07: the cloud ends a call at about 200 s)`, LIMIT === 500 && made.filter((c) => /of one set/.test(c.call)).length === 10 && /^part 3 of 14: walks 1–500 of 4000 of one set on page 2$/.test(made[4].call) && !made.some((c) => /cannot be split/.test(c.call)), made.map((c) => c.call));
@@ -237,7 +235,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   globalThis.setTimeout = (f) => realTimeout(f, 0);
   globalThis.figma = { root: { name: 'Document', children: pages }, fileKey: 'K', skipInvisibleInstanceChildren: false,
     variables: { getVariableByIdAsync: (id) => (lookups++, id === 'Lib/v:gone' ? (asked++, new Promise(() => {})) : Promise.resolve(vars[id] || null)), getLocalVariablesAsync: async () => [vars['v:l']], getLocalVariableCollectionsAsync: async () => [colls['c:l']], getVariableCollectionByIdAsync: async (id) => colls[id] || null },
-    getLocalTextStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [], getStyleByIdAsync: async () => null,
+    getLocalTextStylesAsync: gives([]), getLocalEffectStylesAsync: gives([]), getLocalPaintStylesAsync: gives([]), getStyleByIdAsync: gives(null),
     // (a node by its id, anywhere under the root, as Figma finds it)
     getNodeByIdAsync: async (id) => { const find = (x) => { if (x.id === id) return x; for (const c of x.children || []) { const f = find(c); if (f) return f; } return null; }; for (const pg of pages) { const f = find(pg); if (f) return f; } return null; },
     loadAllPagesAsync: async () => { throw new Error('loadAllPagesAsync is refused here, as in the cloud'); }, base64Encode: () => 'AQ==', createFrame: () => frame('FRAME', ''), createPage() { const p = frame('PAGE', ''); pages.push(p); return p; } };
@@ -406,7 +404,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
     }));
     globalThis.figma.getNodeByIdAsync = async (id) => (id === 'Z:lost' ? null : lent[id] ? (asks[id] = (asks[id] || 0) + 1, lent[id]) : was(id));
     const lost = { type: 'COMPONENT', id: 'Z:lost', key: 'klost', name: 'Lost', remote: true, parent: null, boundVariables: {}, children: [] };
-    const placed = (main) => ({ type: 'INSTANCE', id: 'i' + main.id, name: 'Placed', visible: true, boundVariables: {}, children: [], getMainComponentAsync: async () => main });
+    const placed = (main) => ({ type: 'INSTANCE', id: 'i' + main.id, name: 'Placed', visible: true, boundVariables: {}, children: [], getMainComponentAsync: gives(main) });
     // (placed by two components, so by two calls; one lent main holds another)
     lent['Z:a'].children[1].children.push(placed(lent['Z:c'].children[0]));
     const at = [pages[1].children[0], pages[2].children[0]], kids = at.map((c) => c.children);
@@ -466,233 +464,6 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   assert.throws(() => payloadOf([a]), /0 of the holders hold the tokens/); n++; console.log('ok a part holder collected alone is refused, never delivered as a whole run');
   ok('one whole run\'s holder is delivered as it is', payloadOf([{ tokens: {}, components: [] }]).components.length === 0);
 }
-// 2026-11-30: the run in parts through the Desktop Bridge: the plan, then each call of it in order, each holder kept
-// for the REST read; a call that leaves no holder, or fails, removes the temporary page and stops the run
-{
-  const plan = [{ index: 0, name: 'Page', sets: [{ id: '1:1', walks: 3 }] }, { index: 1, name: 'Other', sets: [{ id: '2:1', walks: 498 }] }];
-  const ran = [];
-  const polled = (code) => /getSharedPluginData\("toolkit\.snapshot", 'run'\)|'run'\) ===/.test(code) && !/^globalThis/.test(code);
-  // (a store call's kept part answers as the plugin's does, no holder, and is no call of the run's order: the walk is
-  // past the cap, 2026-12-11)
-  const exec = (fail) => async (code, what) => { if (polled(code)) return []; if (kept(what)) return { kept: what }; ran.push(what); if (code === CLEANUP) return { removed: 1 }; if (/componentSets/.test(code) && what === 'the plan') return plan; if (fail && ran.length === fail) throw new Error('bridge gave up'); return { holder: `H${ran.length}` }; };
-  { // the walk of what the components bind, stopped for its time, is made again at once until it finishes; a store
-    // call's kept parts leave no holder (48e118c8, 98baaee8)
-    const said = [];
-    let left = 2;
-    await bridged(async (code, what) => { if (polled(code)) return []; said.push(what); if (what === 'the plan') return plan; if (/^what the components bind/.test(what)) return left ? { handed: 1, more: true, at: 3 - left--, of: 3 } : { handed: 2 }; return { holder: 'H' }; }, {}, { run: 'RB' });
-    ok('bridged: a walk of what the components bind stopped for its time is made again, saying where it takes up, until it finishes, then the tokens call', said.filter((w) => !/kept for the last/.test(w)).slice(0, 5).join(' | ') === 'the plan | what the components bind | what the components bind, from component 2 of 3 | what the components bind, from component 3 of 3 | tokens', said.join(' | '));
-    const kept = [];
-    await bridged(async (code, what) => { if (polled(code)) return []; kept.push(what); if (what === 'the plan') return plan; if (/kept for the last/.test(what)) return { kept: '1 of 2' }; return /bind/.test(what) ? { handed: 0 } : { holder: 'H' }; }, { iconPages: `^(${Array.from({ length: 400 }, (_, i) => `Icons ${i}`).join('|')})$` }, { run: 'RK' });
-    ok('…and a store call in parts is made part by part, the kept ones leaving no holder', kept.filter((w) => /storing the walk/.test(w)).length >= 2, kept.join(' | '));
-  }
-  { // review: a bound call that made no progress (its handover lost) leaves the tokens call to walk for itself, never
-    // stops the run; a store call's kept part that times out fails at once, never waited on for a holder it never writes
-    const said = [];
-    await bridged(async (code, what) => { if (polled(code)) return []; said.push(what); if (what === 'the plan') return plan; if (/^what the components bind/.test(what)) return { handed: 1, more: true, at: 1, of: 3 }; return { holder: 'H' }; }, {}, { run: 'RN' });
-    ok('bridged: a walk of what the components bind that takes up nowhere further is left, and the tokens call follows', said.filter((w) => /bind/.test(w)).length === 2 && said.includes('tokens'), said.join(' | '));
-    const waits = [];
-    const big = { iconPages: `^(${Array.from({ length: 400 }, (_, i) => `Icons ${i}`).join('|')})$` };
-    const e = await bridged(async (code, what) => { if (polled(code)) { waits.push(what); return []; } if (what === 'the plan') return plan; if (/kept for the last/.test(what)) throw new Error('plugin_timeout'); return /bind/.test(what) ? { handed: 0 } : code === CLEANUP ? {} : { holder: 'H' }; }, big, { run: 'RT', sleep: async () => {}, every: 1, within: 10 }).then(() => null, (x) => x);
-    ok('…and a store call\'s kept part that times out fails at once, with no wait for a holder', e && /plugin_timeout/.test(e.message) && !waits.length, `${e && e.message}; ${waits.join(' | ')}`);
-  }
-  const holders = await bridged(exec(0));
-  ok('bridged: the plan, then the walk handed over, the tokens call and each part in order, their holders returned (none for the walk) and the page left for the read',
-    JSON.stringify(holders) === JSON.stringify(['H3', 'H4', 'H5', 'H6']) && ran[0] === 'the plan' && ran[1] === 'what the components bind' && ran[2] === 'tokens' && ran[5] === REMOTE_CALL && ran.length === 6 && !ran.includes('cleanup'));
-  ran.length = 0;
-  const failed = await bridged(exec(3)).then(() => null, (e) => e);
-  ok('…a call that fails removes the temporary page and stops the run, saying why', failed && /bridge gave up/.test(failed.message) && ran.at(-1) === 'cleanup' && ran.length === 4);
-  ran.length = 0;
-  const empty = await bridged(async (code, what) => { if (polled(code)) return []; if (kept(what)) return { kept: what }; ran.push(what); return code === CLEANUP ? {} : what === 'the plan' ? plan : {}; }).then(() => null, (e) => e);
-  ok('…and so does one that leaves no holder', empty && /left no holder/.test(empty.message) && ran.at(-1) === 'cleanup');
-  ran.length = 0;
-  const outlasted = await bridged(async (code, what) => { if (polled(code)) return []; if (kept(what)) return { kept: what }; ran.push(what); if (what === 'what the components bind') throw new Error('plugin_timeout'); return what === 'the plan' ? plan : code === CLEANUP ? {} : { holder: `H${ran.length}` }; });
-  ok('…a walk handed over that outlasts the bridge is passed: the tokens call walks for itself, nothing waits for a holder', JSON.stringify(outlasted) === JSON.stringify(['H3', 'H4', 'H5', 'H6']) && ran[2] === 'tokens' && !ran.includes('cleanup'), JSON.stringify(ran));
-  // each call says its run and its name to the holder it writes (on the global: a part runs the stored walk as a new
-  // Function), and the holder the walk writes takes it
-  { const sent = []; await bridged(async (code, what) => { if (!kept(what)) sent.push(code); return what === 'the plan' ? plan : { holder: 'H' }; }, {}, { run: 'R1' });
-    ok('…each call is told its run and name, and the holder code stamps them', sent[2].startsWith('globalThis.__RUN = "R1 tokens";') && sent.slice(1).every((c) => c.startsWith('globalThis.__RUN = "R1 ')) && /setSharedPluginData\('toolkit\.snapshot', 'run', __tag\)/.test(sent[2]) && /\} finally \{ delete globalThis\.__RUN; \}$/.test(sent[2])
-      // (the tag taken as the call begins, before the walk, wherever a holder is written (a later part runs the stored
-      // walk): a straggler from a run given up on stamps its own)
-      && sent.slice(1).filter((c) => c.includes('__holder')).length === 2 && sent.slice(1).filter((c) => c.includes('__holder')).every((c) => { const at = c.indexOf("const __tag = typeof globalThis.__RUN"); return at > 0 && at < c.indexOf('figma.skipInvisibleInstanceChildren') && !/setSharedPluginData\([^)]*globalThis\.__RUN/.test(c); })
-      && holdersCode('R1 tokens').includes('"R1 tokens"'), sent.map((c) => c.slice(0, 40)));
-    // (each call, wrapped to clear the tag after, still parses as the body the bridge runs)
-    const AsyncFunction = (async () => {}).constructor;
-    ok('…and each wrapped call still parses', sent.slice(1).every((c) => { try { new AsyncFunction(c); return true; } catch (e) { console.error(e.message); return false; } })); }
-  // a part that timed out (the bridge's plugin_timeout, or the plugin's own "timed out") may still be writing: its
-  // holder waited for by its run and name, each read short, the wait bounded by the clock; else the page kept
-  const slow = (lands, why = 'plugin_timeout: the code may still be running') => { const seen = []; let polls = 0; return { seen, exec: async (code, what, timeout) => { seen.push([what, timeout]);
-    if (polled(code)) return ++polls >= lands && code.includes('"R tokens"') ? ['LATE'] : [];
-    if (code === CLEANUP) return {}; if (what === 'the plan') return plan; if (what === 'tokens') throw new Error(why); return { holder: `H${seen.length}` }; } }; };
-  let clock = 0; const naps = [], sleep = async (ms) => { naps.push(ms); clock += ms; }, now = () => clock;
-  const waited = slow(3), got = await bridged(waited.exec, {}, { run: 'R', within: 60000, every: 15000, poll: 20000, sleep, now });
-  ok('…a part that outlasts the bridge is waited for, its holder found by its run and name, each read short',
-    got[0] === 'LATE' && got.length === 4 && naps.length === 2 && !waited.seen.some(([w]) => w === 'cleanup') && waited.seen.filter(([w]) => /waiting/.test(w)).every(([, t]) => t === 20000), JSON.stringify({ got, naps, seen: waited.seen }));
-  const own = slow(1, 'Execution timed out after 600000ms'), mine = await bridged(own.exec, {}, { run: 'R', sleep, now });
-  ok('…the plugin\'s own time-out too', mine[0] === 'LATE');
-  clock = 0; naps.length = 0;
-  // (a read that hangs to its own timeout still ends the wait on the clock)
-  const never = slow(99), slowExec = async (code, what, t) => { if (polled(code)) clock += 20000; return never.exec(code, what, t); };
-  const lost = await bridged(slowExec, {}, { run: 'R', within: 60000, every: 15000, sleep, now }).then(() => null, (e) => e);
-  ok('…one that never leaves one keeps the page within the time, saying how to remove it', lost && lost.kept && /mcp\.mjs cleanup/.test(lost.message) && !never.seen.some(([w]) => w === 'cleanup') && clock <= 60000 + 20000, JSON.stringify({ clock, m: lost && lost.message }));
-  // the REST read right after the last part: Figma's copy may lag the bridge's writes
-  let tries = 0; naps.length = 0;
-  const settled = await readSettled(async () => { if (++tries < 3) throw new Error('1:2 is not in the file: run the script again'); return 'payload'; }, { within: 120000, every: 5000, sleep });
-  ok('readSettled: a holder not yet in Figma\'s copy is read again, longer each time', settled === 'payload' && naps.join() === '5000,10000');
-  naps.length = 0;
-  const gave = await readSettled(async () => { throw new Error('1:2 is not in the file'); }, { within: 120000, every: 5000, sleep }).then(() => null, (e) => e);
-  const other = await readSettled(async () => { throw new Error('Figma answered 403'); }, { sleep: async () => { throw new Error('slept'); } }).then(() => null, (e) => e);
-  ok('…until the whole time is spent, and any other failure at once', gave && /not in the file/.test(gave.message) && naps.reduce((a, b) => a + b, 0) === 120000 && other && /403/.test(other.message), naps);
-  // Ctrl-C: the page removed, then the exit
-  { const hooks = {}, events = []; const proc = { on: (e, f) => { hooks[e] = f; }, off: (e) => { delete hooks[e]; }, exit: (c) => events.push(`exit ${c}`) };
-    const off = onInterrupt(async () => { events.push('cleanup'); }, proc);
-    await hooks.SIGINT();
-    ok('onInterrupt: Ctrl-C removes the temporary page, then exits', events.join() === 'cleanup,exit 130');
-    off(); ok('…and is removed once the run is done', !hooks.SIGINT); }
-}
-{ // serviceForRun: the library's own service if one runs, else one started for the run, its file waited for
-  const fake = () => { const ev = []; return { ev, start: async () => { ev.push('start'); return { port: 9229, data: '/tmp/x', stop: async () => ev.push('stop') }; } }; };
-  const own = { port: 9225, data: '/p/audit' };
-  let f = fake(), r = await serviceForRun({ find: () => own, start: f.start, files: async () => [], fileKey: 'K' });
-  await r.stop();
-  ok('serviceForRun: the library\'s own service is used, nothing started or stopped', r.svc === own && f.ev.length === 0);
-  f = fake(); let polls = 0;
-  r = await serviceForRun({ find: () => null, start: f.start, files: async () => (++polls >= 3 ? ['K'] : []), fileKey: 'K', sleep: async () => {} });
-  ok('…none running: one started, its port and folder handed on, once the file connects', f.ev.join() === 'start' && r.svc.port === 9229 && r.svc.data === '/tmp/x' && polls === 3);
-  await r.stop(); ok('…and stopped by the run', f.ev.join() === 'start,stop');
-  f = fake(); let t = 0, err = null;
-  try { await serviceForRun({ find: () => null, start: f.start, files: async () => [], fileKey: 'K', wait: 3, now: () => t++, sleep: async () => {} }); } catch (e) { err = e; }
-  ok('…a file that never connects: the started service stopped once, the error naming the file', err && /K did not connect/.test(err.message) && f.ev.join() === 'start,stop');
-  err = null;
-  try { await serviceForRun({ find: () => null, start: async () => { throw new Error('no free port'); }, files: async () => [], fileKey: 'K' }); } catch (e) { err = e; }
-  ok('…a service that cannot start: said, nothing to stop', err && /none could be started for the run: no free port/.test(err.message));
-  f = fake(); const near = { port: 9225, data: '/other/audit' };
-  r = await serviceForRun({ find: () => null, connected: async () => near, start: f.start, files: async () => [], fileKey: 'K' });
-  ok('…none of its own but one the file is connected to: that one, nothing started (the plugin never dials a new one)', r.svc === near && f.ev.length === 0);
-  // (a worktree's run: the library's service runs the main checkout, supervised, which every call would refuse)
-  f = fake(); const main = { port: 9232, data: '/p/audit', server: '/main/tools/figma-audit/server.mjs' }; let said = null;
-  r = await serviceForRun({ find: () => main, ours: (s) => s !== main, start: f.start, files: async () => ['K'], fileKey: 'K', say: (port, other) => { said = [port, other]; } });
-  ok('…the library\'s service another checkout runs: passed over, left running, one started beside it and named', r.svc.port === 9229 && f.ev.join() === 'start' && said[0] === 9229 && said[1] === main);
-  await r.stop(); ok('…and only the started one stopped', f.ev.join() === 'start,stop');
-  f = fake(); said = null; const dialled = { port: 9226, data: '/q/audit' };
-  r = await serviceForRun({ find: () => main, ours: async (s) => s !== main, connected: async () => dialled, start: f.start, files: async () => [], fileKey: 'K', say: (...a) => { said = a; } });
-  ok('…passed over, with one of ours the file is already connected to: that one used, nothing started, both said', r.svc === dialled && f.ev.length === 0 && said[0] === null && said[1] === main && said[2] === dialled);
-  const { ours } = await import('../figma-audit/services.mjs');
-  const HERE_SERVER = new URL('../figma-audit/server.mjs', import.meta.url).pathname;
-  const http = await import('node:http');
-  // (a service the listing cannot name the script of, asked which checkout it runs, as call() asks)
-  const elsewhere = http.createServer((q, res) => res.end(JSON.stringify({ root: '/main', data: '/p/audit' })));
-  await new Promise((ok2) => elsewhere.listen(0, '127.0.0.1', ok2));
-  const unnamed = await ours({ port: elsewhere.address().port, data: '/p/audit' });
-  elsewhere.close();
-  ok('ours: a service of this checkout\'s script; never another checkout\'s; one the listing cannot name asked, and another checkout\'s answer is not ours', (await ours({ server: HERE_SERVER })) && !(await ours({ server: '/main/tools/figma-audit/server.mjs' })) && unnamed === false);
-}
-{ // connectedService: a running service of this checkout every file is connected to, a run's own last
-  const { connectedService } = await import('../figma-audit/services.mjs');
-  const SERVER = new URL('../figma-audit/server.mjs', import.meta.url).pathname;
-  const list = () => [
-    { port: 1, data: '/a', server: SERVER, transient: true },
-    { port: 2, data: '/b', server: '/elsewhere/server.mjs' },
-    { port: 3, data: '/c', server: SERVER },
-    { port: 4, data: '/d', server: SERVER },
-    { port: 5, data: '/e', server: SERVER, test: true },
-  ];
-  const files = { 1: ['K', 'L'], 2: ['K', 'L'], 3: ['K'], 4: ['K', 'L'], 5: ['K', 'Z'] };
-  const status = async (s) => ({ files: files[s.port].map((fileKey) => ({ fileKey })) });
-  ok('connectedService: the first of this checkout\'s services holding every file, a run\'s own after it, never another checkout\'s', (await connectedService(['K', 'L'], { list, status })).port === 4);
-  ok('…a run\'s own (transient) holding the files, and no other: borrowed', (await connectedService(['K', 'L'], { list: () => list().filter((x) => x.port !== 4), status })).port === 1);
-  ok('…none holding them all, a test\'s own service never counted: null', (await connectedService(['K', 'Z'], { list, status })) === null);
-  const slow = async (x) => { if (x.port === 3) throw new Error('refused'); await new Promise((r) => setTimeout(r, x.port === 4 ? 40 : 0)); return { files: ['K', 'L'].map((fileKey) => ({ fileKey })) }; };
-  const list2 = () => [...list().slice(0, 4), { port: 6, data: '/f', server: SERVER }];
-  ok('…asked all at once, the first in list order holding every file wins, never the first to answer; one refusing skipped', (await connectedService(['K', 'L'], { list: list2, status: slow })).port === 4);
-  const { statusOf } = await import('../figma-audit/services.mjs');
-  const http = await import('node:http');
-  const mute = http.createServer(() => {}); await new Promise((ok2) => mute.listen(0, '127.0.0.1', ok2));
-  let said = null; const t0 = Date.now();
-  try { await Promise.race([statusOf({ port: mute.address().port }, { timeout: 200 }), new Promise((_, no) => setTimeout(() => no(new Error('hung')), 2000).unref())]); } catch (e) { said = e.message; }
-  mute.close();
-  ok('statusOf with a timeout gives up on a service that takes the connection and never answers', /no answer/.test(said || '') && Date.now() - t0 < 2000);
-}
-{ // a --cloud run's kept parts and answers are cleared at its end, nothing else of the namespace
-  const pd = { 'part abc': 'code', 'answer r1 0': 'x', 'to-figma-running': '1' };
-  new Function('figma', FORGET)({ root: { getSharedPluginDataKeys: () => Object.keys(pd), setSharedPluginData: (ns, k, v) => { pd[k] = v; } } });
-  ok('FORGET clears the cloud\'s kept parts and answers in the run\'s file, and nothing else (review 2026-12-07)', pd['part abc'] === '' && pd['answer r1 0'] === '' && pd['to-figma-running'] === '1');
-}
-{ // claimFile: one run at a time in a file, on the drawing's own marker
-  const pd = {}; const figma = { root: { getSharedPluginData: (ns, k) => pd[k] || '', setSharedPluginData: (ns, k, v) => { pd[k] = v; } } };
-  const run = (code) => new Function('figma', code)(figma);
-  const exec = async (code) => run(code);
-  const release = await claimFile(exec, { token: 111, every: 1e9 });
-  ok('claimFile: a free file is claimed under the run\'s token, beat at once', pd['to-figma-running'] === '111' && +pd['to-figma-beat'] > 0);
-  let said = null; try { await claimFile(exec, { token: 222, every: 1e9 }); } catch (e) { said = e.message; }
-  ok('…a second run while the first beats is refused, said to wait', /still running in this file.*wait for it/.test(said || '') && pd['to-figma-running'] === '111');
-  pd['to-figma-beat'] = '1'; run(BEAT(222));
-  ok('…another run\'s beat changes nothing', pd['to-figma-beat'] === '1');
-  run(BEAT(111)); ok('…the holder\'s beat counts', +pd['to-figma-beat'] > 1);
-  let threw = null; try { run(HOLDS(222)); } catch (e) { threw = e.message; }
-  ok('…a part of a run that lost the file stops before writing', /took this file/.test(threw || ''));
-  { // a part beats as it starts, and sets no timer: a timer inside a cloud call broke it (2026-12-07)
-    let timers = 0; const was = globalThis.setInterval; globalThis.setInterval = () => { timers++; return 7; };
-    try { pd['to-figma-beat'] = '1'; run(HOLDS(111)); } finally { globalThis.setInterval = was; }
-    ok('…a part of the holder beats as it starts, and sets no timer inside the call', +pd['to-figma-beat'] > 1 && timers === 0 && !('__BEAT' in globalThis));
-  }
-  { // the claim lapses after LAPSE, longer than a cloud call can run (about 200 s): a run silent through one call keeps the file
-    const { LAPSE } = await import('../component-contract/cloud-draw.mjs');
-    pd['to-figma-running'] = '111'; pd['to-figma-beat'] = String(Date.now() - 210000);
-    let kept = null; try { await claimFile(exec, { token: 333, every: 1e9 }); } catch (e) { kept = e.message; }
-    ok('…a run silent through a call of 210 s still holds the file', LAPSE > 200000 && /still running/.test(kept || '') && pd['to-figma-running'] === '111');
-    pd['to-figma-beat'] = String(Date.now() - LAPSE - 1000); const r3 = await claimFile(exec, { token: 333, every: 1e9 }); await r3();
-    ok('…and past the lapse the file is taken', pd['to-figma-running'] === '' || pd['to-figma-running'] === '333');
-    pd['to-figma-running'] = '111'; pd['to-figma-beat'] = String(Date.now());
-  }
-  { // a run's own clearing (`forget`) runs as it lets the file go, while it still holds it; a claim refused clears nothing
-    const order = []; const ex2 = async (code, what) => { order.push(what); return run(code); };
-    pd['to-figma-running'] = ''; const r6 = await claimFile(ex2, { token: 666, every: 1e9, forget: 'return 1;' }); await r6();
-    ok('claimFile: forget runs at release, before the file is let go (review round 2)', order.join() === 'the file,forget,release', order);
-    pd['to-figma-running'] = String(Date.now()); pd['to-figma-beat'] = String(Date.now()); order.length = 0;
-    try { await claimFile(ex2, { token: 667, every: 1e9, forget: 'return 1;' }); } catch { /* refused */ }
-    ok('…and a claim refused runs no forget', order.join() === 'the file', order); pd['to-figma-running'] = '';
-  }
-  { // one beat at a time: behind a slow call the ticks are skipped, never queued
-    let beats = 0, free; const slow = async (code) => { if (code === BEAT(555)) { beats++; await new Promise((ok2) => { free = ok2; }); return 1; } return run(code); };
-    pd['to-figma-running'] = ''; const r5 = await claimFile(slow, { token: 555, every: 20 });
-    await new Promise((ok2) => setTimeout(ok2, 150));
-    ok('claimFile: behind a beat that has not answered, the ticks are skipped, never queued (40 deep behind a cloud part, review 2026-12-07)', beats === 1, beats);
-    free(); await new Promise((ok2) => setTimeout(ok2, 60)); const after = beats; free && free(); await r5();
-    ok('…and beats again once it answers', after >= 2, after);
-  }
-  await release();
-  ok('…released, the file is free again', pd['to-figma-running'] === '');
-  pd['to-figma-running'] = String(Date.now() - 300000); pd['to-figma-beat'] = String(Date.now() - 300000);
-  const r2 = await claimFile(exec, { token: 333, every: 1e9 });
-  ok('…a run silent past the lapse is taken as stalled and the file claimed', pd['to-figma-running'] === '333');
-  pd['to-figma-running'] = '999'; await r2();
-  ok('…a release never clears a newer run\'s claim', pd['to-figma-running'] === '999');
-  pd['to-figma-running'] = String(Date.now()); pd['to-figma-beat'] = String(Date.now());
-  ok('…the drawing\'s own marker, set by a drawing, refuses a snapshot', (run(CLAIM(444)) || {}).refused !== undefined && run(RELEASE(444)) === 1);
-  { // a drawing by code from before the move to shared plugin data holds the file under the private keys: still held
-    const priv = { 'to-figma-running': String(Date.now()), 'to-figma-beat': String(Date.now()) };
-    const old = { root: { ...figma.root, getPluginData: (k) => priv[k] || '' } };
-    pd['to-figma-running'] = '';
-    ok('…a drawing that holds the file under the old private keys refuses a snapshot too', (new Function('figma', CLAIM(555))(old) || {}).refused !== undefined && pd['to-figma-running'] === '');
-    const cloud = { root: { ...figma.root, getPluginData: () => { throw new Error('figma.getPluginData is not supported in this host runtime'); } } };
-    ok('…and where private plugin data is refused (the cloud), the claim is taken on the shared keys', (new Function('figma', CLAIM(556))(cloud) || {}).ok === true && pd['to-figma-running'] === '556');
-    pd['to-figma-running'] = String(Date.now()); pd['to-figma-beat'] = String(Date.now());
-  }
-  // the drawing reads the same keys and the same lapse (to-figma's BEFORE): a rename there fails here
-  const { BEFORE } = await import('../component-contract/to-figma.mjs');
-  const before = BEFORE('X');
-  ok('…to-figma\'s own claim reads the same marker, beat and lapse', before.includes("getSharedPluginData(\"toolkit.roundtrip\", 'to-figma-running')") && before.includes("getSharedPluginData(\"toolkit.roundtrip\", 'to-figma-beat')") && before.includes('< 240000') && CLAIM(1).includes('< 240000'));
-  // the beat fires while held and never after release
-  pd['to-figma-running'] = ''; const calls = [];
-  const rel = await claimFile(async (code) => { calls.push(code); return run(code); }, { token: 555, every: 10 });
-  await new Promise((r) => setTimeout(r, 150)); await rel(); const n0 = calls.length;
-  await new Promise((r) => setTimeout(r, 40));
-  ok('…the beat runs while held and stops at release', calls.filter((c) => c === BEAT(555)).length >= 2 && calls.length === n0 && rel.token === 555);
-  // bridged puts the guard first in every part
-  const sent = [];
-  await bridged(async (code, what) => { sent.push(code); if (what === 'the plan') return plan; return { holder: '1:1' }; }, {}, { guard: '/*G*/' });
-  ok('bridged: each part begins with the guard it is given', sent.length > 2 && sent.slice(1).every((c) => c.startsWith('/*G*/')));
-}
 { // read: the holders PER_READ to a call through the shared 429 rule, those read kept across readSettled's tries
   const held = (i) => (i === 0 ? { tokens: { _meta: {} }, sets: Array.from({ length: 30 }, (_, k) => `s${k + 1}`), unanswered: 0, iconSets: [] } : { sets: [`s${i}`], components: [{ name: `c${i}` }], unrecorded: [], unanswered: 0, unreadable: [] });
   const holderOf = (id, i) => ({ id, sharedPluginData: { [NS]: { n: '1', c0: JSON.stringify(held(i)) } }, children: [] });
@@ -733,7 +504,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   const heldU = (i) => (i === 0 ? { tokens: { _meta: {} }, sets: ['s1'], unanswered: 0, iconSets: [] } : { sets: ['s1'], components: [{ name: 'c1', slots: { A: { preferred: ['kx'], preferredNames: [null] } } }], unrecorded: [], unanswered: 1, unread: [{ id: 'kx', kind: 'component' }], unreadable: [] });
   const asks = [];
   const withRest = async (url) => {
-    if (!url.includes('/nodes?')) { asks.push(url); return { status: 403, ok: false, json: async () => ({ status: 403, message: "You don't have permission to view this component set." }), text: async () => '', headers: { get: () => null } }; }
+    if (!url.includes('/nodes?')) { asks.push(url); return { status: 403, ok: false, json: async () => ({ status: 403, message: "You don't have permission to view this component set." }), text: gives(''), headers: { get: always(null) } }; }
     const a = decodeURIComponent(new URL(url).searchParams.get('ids')).split(',');
     return { status: 200, ok: true, json: async () => ({ name: 'Lib', nodes: Object.fromEntries(a.map((id) => [id, { document: { id, sharedPluginData: { [NS]: { n: '1', c0: JSON.stringify(heldU(two.indexOf(id))) } }, children: [] } }])) }) };
   };
@@ -746,25 +517,25 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
 // in a plugin with a window of its own (__html__ set), gives the payload the router is posted, byte for byte but for
 // how long the run and each kind of call took
 {
-  const box = (id, name, type, x = {}) => ({ id, name, type, visible: true, width: 360, height: 640, x: 0, y: 0, rotation: 0, opacity: 1, layoutMode: 'NONE', boundVariables: {}, fills: [], strokes: [], effects: [], children: [], findAll: () => [], findAllWithCriteria: () => [], getSharedPluginData: () => '', exportAsync: async () => new Uint8Array([137, 80, 78, 71]), ...x });
+  const box = (id, name, type, x = {}) => ({ id, name, type, visible: true, width: 360, height: 640, x: 0, y: 0, rotation: 0, opacity: 1, layoutMode: 'NONE', boundVariables: {}, fills: [], strokes: [], effects: [], children: [], findAll: always([]), findAllWithCriteria: always([]), getSharedPluginData: always(''), exportAsync: async () => new Uint8Array([137, 80, 78, 71]), ...x });
   const file = () => {
     const ready = box('1:1', 'Welcome', 'FRAME', { devStatus: { type: 'READY_FOR_DEV' }, children: [box('1:2', 'Title', 'RECTANGLE', { width: 100, height: 20 })] });
     const draft = box('1:3', 'Draft', 'FRAME');
     const done = box('2:1', 'Home', 'FRAME', { devStatus: { type: 'COMPLETED' } });
-    const page = (id, name, children) => ({ id, type: 'PAGE', name, children, loadAsync: async () => {}, findAll: () => [], findAllWithCriteria: () => [] });
+    const page = (id, name, children) => ({ id, type: 'PAGE', name, children, loadAsync: async () => {}, findAll: always([]), findAllWithCriteria: always([]) });
     const pages = [page('0:1', 'Onboarding', [ready, draft]), page('0:2', '-- Main screens', [done]), page('0:3', '---', [box('3:1', 'Old', 'FRAME', { devStatus: { type: 'READY_FOR_DEV' } })])];
     for (const pg of pages) for (const f of pg.children) { f.parent = pg; for (const c of f.children) c.parent = f; }
     const data = { snapshotFileId: 'fSTAMPED' };
-    return { root: { name: 'Screens file', children: pages, getSharedPluginData: (ns, k) => data[k] || '', setSharedPluginData: (ns, k, v) => { if (v === '') delete data[k]; else data[k] = v; }, getSharedPluginDataKeys: () => Object.keys(data), findAllWithCriteria: () => [], setRelaunchData() {}, getRelaunchData: () => ({}) },
+    return { root: { name: 'Screens file', children: pages, getSharedPluginData: (ns, k) => data[k] || '', setSharedPluginData: (ns, k, v) => { if (v === '') delete data[k]; else data[k] = v; }, getSharedPluginDataKeys: () => Object.keys(data), findAllWithCriteria: always([]), setRelaunchData() {}, getRelaunchData: () => ({}) },
       fileKey: 'SCREENS', currentPage: pages[0], skipInvisibleInstanceChildren: false, loadAllPagesAsync: async () => {}, base64Encode: (b) => Buffer.from(b).toString('base64'),
-      getNodeByIdAsync: async () => null, getStyleByIdAsync: async () => null, shown: 0, showUI() { this.shown++; }, closePlugin() {},
-      variables: { getVariableByIdAsync: async () => null, getLocalVariablesAsync: async () => [], getLocalVariableCollectionsAsync: async () => [], getVariableCollectionByIdAsync: async () => null },
-      getLocalTextStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [] };
+      getNodeByIdAsync: gives(null), getStyleByIdAsync: gives(null), shown: 0, showUI() { this.shown++; }, closePlugin() {},
+      variables: { getVariableByIdAsync: gives(null), getLocalVariablesAsync: gives([]), getLocalVariableCollectionsAsync: gives([]), getVariableCollectionByIdAsync: gives(null) },
+      getLocalTextStylesAsync: gives([]), getLocalPaintStylesAsync: gives([]), getLocalEffectStylesAsync: gives([]) };
   };
   const settings = { screenSectionMember: '^--' };
   // the window's route: the router answers kind() with the file's kind and settings, and the snapshot is posted to it
-  const fw = file(), posted = [], said = [];
-  fw.ui = { postMessage: (m) => said.push(m), onmessage: null }; fw.clientStorage = { getAsync: async () => 'CODE', setAsync: async () => {} };
+  const fw = file(), posted = [], { said, say } = heard();
+  fw.ui = { postMessage: say, onmessage: null }; fw.clientStorage = { getAsync: async () => 'CODE', setAsync: async () => {} };
   const fetch = async (url, init = {}) => {
     if (/\/screens\?/.test(url) && init.method === 'POST') { posted.push(init.body); return { status: 200, ok: true, text: async () => 'p: written' }; }
     return { status: 200, ok: true, json: async () => ({ kind: 'screens', settings }) };
@@ -786,18 +557,18 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   const runs = [];
   const out = await screensRun(async (c, what, t) => { runs.push([what, t]); return viaBridge; }, { settings, check: (p) => (p.screens ? [] : ['no screens']), route: (p) => (p._meta.fileKey === 'SCREENS' ? null : 'not this project\'s screens file') });
   ok('screensRun: one call, given ten minutes, its payload checked and routed before it is delivered', out === viaBridge && runs.length === 1 && runs[0][1] === 600000);
-  const refused = await screensRun(async () => ({ ...viaBridge, _meta: { ...viaBridge._meta, fileKey: 'OTHER' } }), { settings, check: () => [], route: (p) => (p._meta.fileKey === 'SCREENS' ? null : 'not this project\'s screens file') }).catch((e) => e.message);
+  const refused = await screensRun(async () => ({ ...viaBridge, _meta: { ...viaBridge._meta, fileKey: 'OTHER' } }), { settings, check: always([]), route: (p) => (p._meta.fileKey === 'SCREENS' ? null : 'not this project\'s screens file') }).catch((e) => e.message);
   ok('…and a payload of another file is refused, never delivered', /not this project's screens file/.test(refused), refused);
   // past the router's limit (projects.cjs LARGEST), refused as the router answers 413: never delivered
-  const big = await screensRun(async () => viaBridge, { settings, largest: 100, check: () => [], route: () => null }).catch((e) => e.message);
+  const big = await screensRun(async () => viaBridge, { settings, largest: 100, check: always([]), route: always(null) }).catch((e) => e.message);
   ok('…and a payload past the router\'s limit is refused as the router refuses it', /^A snapshot is at most \d+ MB, so nothing was written/.test(big), big);
-  ok('…its limit the router\'s own by default', (await screensRun(async () => viaBridge, { settings, check: () => [], route: () => null })) === viaBridge);
+  ok('…its limit the router\'s own by default', (await screensRun(async () => viaBridge, { settings, check: always([]), route: always(null) })) === viaBridge);
   // through the cloud (report 519a5f59): the names first, then the ready frames by id, two to a call; joined, the same
   // frames as one whole-file call returns, its _meta unmarked
   const cloudCalls = [];
   // (what a run kept, seeded in the file: the clear must leave none of it)
   fb.root.setSharedPluginData('toolkit.roundtrip', 'part abc', 'x'); fb.root.setSharedPluginData('toolkit.roundtrip', 'answer def', 'y');
-  const viaCloud = await screensCloudRun(async (c, what) => { cloudCalls.push(what); return vm.runInContext(`(async function() {\n${c}\n})()`, vm.createContext({ figma: fb, __html__: '<bridge ui/>', console, setTimeout, clearTimeout })); }, { settings, check: (p) => (p.screens ? [] : ['no screens']), route: () => null });
+  const viaCloud = await screensCloudRun(async (c, what) => { cloudCalls.push(what); return vm.runInContext(`(async function() {\n${c}\n})()`, vm.createContext({ figma: fb, __html__: '<bridge ui/>', console, setTimeout, clearTimeout })); }, { settings, check: (p) => (p.screens ? [] : ['no screens']), route: always(null) });
   const ready = viaBridge.screens.filter((x) => x.devStatus).length;
   ok('screensCloudRun: the names, then the ready frames two to a call', cloudCalls[0] === 'the screens\' names' && cloudCalls.length === 2 + Math.ceil(ready / 2), JSON.stringify(cloudCalls));
   const bare = (p) => JSON.stringify(p.screens.map((x) => ({ ...x, image: x.image && x.image.data })));
@@ -807,7 +578,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   ok('…and it ends by clearing what it kept in the screens file: nothing of it left, the file\'s own stamp kept', cloudCalls[cloudCalls.length - 1] === 'clearing what the run kept' && keptLeft().length === 0 && fb.root.getSharedPluginData('toolkit.roundtrip', 'snapshotFileId') === 'fSTAMPED', JSON.stringify(keptLeft()));
   const failCalls = [];
   fb.root.setSharedPluginData('toolkit.roundtrip', 'part ghi', 'z');
-  const failed = await screensCloudRun(async (c, what) => { failCalls.push(what); if (what.startsWith('frames')) throw new Error('Figma answered 500'); return vm.runInContext(`(async function() {\n${c}\n})()`, vm.createContext({ figma: fb, __html__: '<bridge ui/>', console, setTimeout, clearTimeout })); }, { settings, check: () => [], route: () => null }).catch((e) => e.message);
+  const failed = await screensCloudRun(async (c, what) => { failCalls.push(what); if (what.startsWith('frames')) throw new Error('Figma answered 500'); return vm.runInContext(`(async function() {\n${c}\n})()`, vm.createContext({ figma: fb, __html__: '<bridge ui/>', console, setTimeout, clearTimeout })); }, { settings, check: always([]), route: always(null) }).catch((e) => e.message);
   ok('a screens snapshot through the cloud clears what it kept, even when it fails', /500/.test(failed) && failCalls[failCalls.length - 1] === 'clearing what the run kept' && keptLeft().length === 0, JSON.stringify({ failCalls, left: keptLeft() }));
   const names = { _meta: { fileKey: 'S', names: true, unrecorded: ['a'] }, screens: [{ id: '1', page: 'P', frame: 'A', devStatus: { type: 'READY_FOR_DEV' } }, { id: '2', page: 'P', frame: 'B', devStatus: null }] };
   ok('joinScreens: a ready frame no call read refuses the snapshot', /was not read/.test((() => { try { joinScreens(names, []); return ''; } catch (e) { return e.message; } })()));
@@ -827,7 +598,7 @@ ok("the stored walk round-trips: new Function('return ' + its text) gives the sa
   const urls = [];
   const seen = { status: 403, message: "You don't have permission to view this component set." };
   const answers = { 'component_sets/k1': [403, seen], 'component_sets/k4': [403, { status: 403, message: 'Invalid token' }], 'component_sets/k5': [429], 'component_sets/k2': [404], 'components/k2': [200, { meta: { name: 'Size=Small', containing_frame: { containingComponentSet: { name: 'Pictogram' } } } }], 'component_sets/k3': [500] };
-  const send = async (url) => { const k = url.replace('https://api.figma.com/v1/', ''); urls.push(k); const [status, body] = answers[k] || [404]; return { status, ok: status === 200, json: async () => body, text: async () => '', headers: { get: () => null } }; };
+  const send = async (url) => { const k = url.replace('https://api.figma.com/v1/', ''); urls.push(k); const [status, body] = answers[k] || [404]; return { status, ok: status === 200, json: gives(body), text: gives(''), headers: { get: always(null) } }; };
   const sleep = async () => {};
   const make = (lookups) => {
     const p = { tokens: { _meta: { variablesUnanswered: lookups.length, unansweredLookups: lookups.slice(0, 40) } }, components: [{ name: 'Empty state', slots: { Art: { preferred: ['k1', 'k2', 'k3'], preferredNames: [null, null, null] } } }] };

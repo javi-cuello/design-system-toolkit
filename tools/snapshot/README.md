@@ -101,4 +101,4 @@ A file no project claims is refused. When a write fails, the router keeps the pa
 for t in tools/snapshot/test-*.mjs tools/snapshot/test-*.cjs; do node "$t" || exit 1; done
 ```
 
-`test-router.mjs` walks discovery, each route, an unknown key, a missing key and a duplicate claim. It also runs a real server handing two payloads to two repos. `test-check-specs.cjs` plants each defect in a folder the store writes.
+`test-router.mjs` walks discovery, each route, an unknown key, a missing key and a duplicate claim. It also runs a real server handing two payloads to two repos. `test-mcp.mjs` holds the code sent and the payload read back. `test-mcp-bridge.mjs` holds a run through the Desktop Bridge. `test-check-specs.cjs` plants each defect in a folder the store writes.
