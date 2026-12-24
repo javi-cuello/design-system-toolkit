@@ -297,7 +297,8 @@ OUT=$(node tools/toolkit-check/research-index.mjs 2>&1)
 s_principles() {
 step "no principle's number is worse than main's"
 # (a line above the last is a part reworded or a rule traded: a warning, since only a reader can say it asks as much)
-OUT=$(node tools/toolkit-check/principles.mjs --check 2>&1) || { bad "$OUT"; return; }
+# (--record: the double reading B4 asks for, of the tree a land joined and of main, made here where none is kept)
+OUT=$(node tools/toolkit-check/principles.mjs --check --record 2>&1) || { bad "$OUT"; return; }
 [ "$(printf '%s\n' "$OUT" | wc -l)" -gt 1 ] && echo "warn $(took)" || ok
 printf '%s\n' "$OUT" | sed 's/^/  /'
 }
