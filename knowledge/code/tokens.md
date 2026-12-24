@@ -442,7 +442,7 @@ Each size a control or its popup takes, the property that writes it in CSS and F
 | Field maximum width (presets) | `max-inline-size` | `maxWidth` | in characters (GOV.UK 2 to 30, USWDS 5 to 50ex) or in px (Atlassian 80 to 480, Spectrum 144 to 416) [contested]; a preset is a maximum over the full default [strong] | [forms: field widths](../ui/patterns/forms.md#field-widths) |
 | Select minimum width | `min-inline-size` | `minWidth` | Fluent 250px, GOV.UK 11.5em, Spectrum 2 times the field's height [strong] | [select](../ui/components/select.md#select-dropdown) |
 | Combobox list width | `width: anchor-size(width)`; `min-width` where long options must not wrap | none in the KB | the field's width [strong] | [combobox: list size and placement](../ui/components/combobox.md#list-size-and-placement) |
-| Menu width | `min-inline-size`, `max-inline-size` | `minWidth`, `maxWidth` | a minimum near 112 to 160px, a maximum near 280 to 320px [contested] | [popover: placement](../ui/components/popover.md#placement) |
+| Menu width | `min-inline-size`, `max-inline-size` | `minWidth`, `maxWidth` | a minimum near 112 to 160px, a maximum near 280 to 320px [contested] | [menu: size and width](../ui/components/menu.md#size-and-width) |
 | Popover maximum width | `max-inline-size` | `maxWidth` | near 300 to 480px [strong] | [popover: popovers](../ui/components/popover.md#popovers) |
 | Text-area maximum height | `max-block-size` in `lh`, with `field-sizing: content` [moderate] | none in the KB | no weighted value; a case caps it at about ten rows | [text area: height and resizing](../ui/components/text-area.md#height-and-resizing) |
 

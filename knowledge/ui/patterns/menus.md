@@ -1,8 +1,8 @@
 # Menus: the top menu bar, dropdowns, mega menus, mobile and sticky menus, and the account menu
 
-How a site or tool lays out its top-level navigation menu: the bar across the top, the dropdowns that open from it, mega menus for large sites, the menu on small screens, a bar that stays in view as the page scrolls, what happens when the bar runs out of room, and the account menu. It serves the principles *discoverable* (what can be reached is in sight wherever there is room for it), *show state* (the reader can tell where they are), *consistent, not uniform* (the bar is the same on every page) and *for everyone, in any context* (it works without a pointer that hovers). It applies design-standard rule 2 (the bar holds still when the reader switches what they look at). This page owns global navigation, mega menus and mobile navigation, which navigation.md now only points to; navigation.md keeps breadcrumbs, tabs, in-page navigation, skip links and the Back button. Side navigation is [`sidebars.md`](sidebars.md)'s; menus of actions and the overflow of actions are [`actions.md`](actions.md)'s ([split buttons and overflow menus](../components/button.md#split-buttons-and-overflow-menus)); drawers are [`dialogs.md`](dialogs.md)'s.
+How a site or tool lays out its top-level navigation menu: the bar across the top, the dropdowns that open from it, mega menus for large sites, the menu on small screens, a bar that stays in view as the page scrolls, what happens when the bar runs out of room, and the account menu. It serves the principles *discoverable* (what can be reached is in sight wherever there is room for it), *show state* (the reader can tell where they are), *consistent, not uniform* (the bar is the same on every page) and *for everyone, in any context* (it works without a pointer that hovers). It applies design-standard rule 2 (the bar holds still when the reader switches what they look at). This page owns global navigation, mega menus and mobile navigation, which navigation.md now only points to; navigation.md keeps breadcrumbs, tabs, in-page navigation, skip links and the Back button. Side navigation is [`sidebars.md`](sidebars.md)'s; menus of actions and the overflow of actions are [`actions.md`](actions.md)'s ([split buttons and overflow menus](../components/button.md#split-buttons-and-overflow-menus)), and the action menu as a component is [menu](../components/menu.md)'s; drawers are [`dialogs.md`](dialogs.md)'s.
 
-One distinction runs through the page: a **navigation menu** is a list of links that change the address; an **action menu** is a list of commands. The first is built as links behind disclosure buttons; only the second is ever an ARIA `menu` ([APG disclosure navigation example](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/examples/disclosure-navigation/)).
+One distinction runs through the page: a **navigation menu** is a list of links that change the address; an **action menu** is a list of commands. The first is built as links behind disclosure buttons; only the second is ever an ARIA `menu` ([APG disclosure navigation example](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/examples/disclosure-navigation/)), built as [menu](../components/menu.md) says.
 
 ## Top menu bar
 
@@ -264,10 +264,10 @@ One distinction runs through the page: a **navigation menu** is a list of links 
 
 **Build**
 - [required] *Elements:* a `button` holding the avatar `img` with `alt` naming the person, or the name as visible text; a `ul` of items (WCAG 1.1.1, 4.1.2).
-- [strong] *ARIA and keyboard:* [APG menu button](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/): `aria-haspopup="menu"`, `aria-expanded`; Enter, Space or Down open it and focus the first item; Escape closes and returns focus. The identity header is not an item: it sits outside the `menu` or as a `presentation` row.
+- [strong] *ARIA and keyboard:* an [APG menu button](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/), its roles and keys as [menu: *Opening, focus and keys*](../components/menu.md#opening-focus-and-keys) gives them. The identity header is not an item: it sits outside the `menu` or as a `presentation` row.
 - [required] *States:* `aria-expanded` on the trigger (WCAG 4.1.2).
 - [required] *Rules:* code-standard rule 18 (an avatar-only trigger is named), code-standard rule 20 ("Sign out" is a POST form that works without script).
-- [weak] *Detail:* [split buttons and overflow menus](../components/button.md#split-buttons-and-overflow-menus).
+- [weak] *Detail:* [menu](../components/menu.md).
 
 **Check**
 - *Script:* could open the account menu on each page type and assert it is in the same place, names the account, and ends with "Sign out".

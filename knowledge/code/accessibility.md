@@ -175,22 +175,15 @@ What code adds to an accessible design: ARIA where HTML has nothing, accessible 
 ## Menus, menu buttons and toolbars
 
 **What good looks like**
-- [strong] An action menu is a `button` that opens a list of actions; a menu of links that navigate is a disclosure, not a menu ([composite widgets](#composite-widgets-and-roving-tabindex)). <!-- id: code-a11y.menus-menu-buttons-and-toolbars.1 -->
+- [strong] An action menu is a `button` that opens a list of actions, a menu of links that navigate a disclosure, as [menu: *Menu, select or navigation*](../ui/components/menu.md#menu-select-or-navigation) sets out; the roving handler is [composite widgets](#composite-widgets-and-roving-tabindex). <!-- id: code-a11y.menus-menu-buttons-and-toolbars.1 -->
 - [weak] A split button is two buttons side by side: the default action, and a menu button for the rest. <!-- id: code-a11y.menus-menu-buttons-and-toolbars.2 -->
 - [strong] A toolbar of three or more controls is one tab stop with arrows between them. <!-- id: code-a11y.menus-menu-buttons-and-toolbars.3 -->
 - [required] Without script, every action is still reachable: the menu's items render as a list of buttons or links (code-standard rule 20). <!-- id: code-a11y.menus-menu-buttons-and-toolbars.4 -->
 
 **How**
-- [strong] **Menu button** ([APG menu button](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/)): the trigger is a `button` with `aria-haspopup="menu"`, `aria-expanded` and `aria-controls`. A `popover` on the list gives open, Escape and light dismiss with no script (code-standard rule 8); the script adds the menu's roles and the keys. <!-- id: code-a11y.menus-menu-buttons-and-toolbars.5 spec: aria:menu.owns-menuitem aria:menu.owns-menuitemcheckbox aria:menu.owns-menuitemradio aria:menuitem.context-menu -->
-  ```html
-  <button type="button" popovertarget="row-7-menu" aria-haspopup="menu"
-          aria-expanded="false" aria-controls="row-7-menu">More actions for invoice 1042</button>
-  <ul id="row-7-menu" popover>
-    <li><button type="button">Duplicate</button></li>
-    <li role="separator"></li><li><button type="button">Delete invoice</button></li></ul>
-  ```
-- [strong] **Menu keys** ([APG menu and menubar](https://www.w3.org/WAI/ARIA/apg/patterns/menubar/)): "When a menu opens… keyboard focus is placed on the first item"; Up and Down move, optionally wrapping; Home and End; optional type-ahead; Enter activates and closes; Escape will "Close the menu that contains focus and return focus" to the button (APG menu and menubar). "Tab and Shift + Tab do not move focus into a menu" (APG menu and menubar); Tab out closes it. A separator "is not focusable or interactive" (APG menu and menubar). <!-- id: code-a11y.menus-menu-buttons-and-toolbars.6 -->
-- [required] **Unavailable items** keep their place with `aria-disabled="true"`, so arrows still reach them and the reason can be heard (design-standard rule 5; code-standard rules 9 and 62). <!-- id: code-a11y.menus-menu-buttons-and-toolbars.7 -->
+- [strong] **Menu button**: the trigger, its roles and its `popover` are the [menu](../ui/components/menu.md) page's ([APG menu button](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/)). <!-- id: code-a11y.menus-menu-buttons-and-toolbars.5 spec: aria:menu.owns-menuitem aria:menu.owns-menuitemcheckbox aria:menu.owns-menuitemradio aria:menuitem.context-menu -->
+- [strong] **Menu keys**, Tab included, are [menu: *Opening, focus and keys*](../ui/components/menu.md#opening-focus-and-keys)'s ([APG menu and menubar](https://www.w3.org/WAI/ARIA/apg/patterns/menubar/)). <!-- id: code-a11y.menus-menu-buttons-and-toolbars.6 -->
+- [strong] **Unavailable items** keep their place with `aria-disabled`, as [menu: *Items, groups and separators*](../ui/components/menu.md#items-groups-and-separators) sets out (code-standard rule 62). <!-- id: code-a11y.menus-menu-buttons-and-toolbars.7 -->
 - [weak] **Split button**: the default action is its own `button` named for that action; the arrow is a second, named menu button (`More merge options`), never one control with two hit areas. <!-- id: code-a11y.menus-menu-buttons-and-toolbars.8 -->
 - [strong] **Toolbar**: its role, name, keys and toggles are the [toolbar](../ui/components/toolbar.md) page's; the roving handler is [composite widgets](#composite-widgets-and-roving-tabindex). <!-- id: code-a11y.menus-menu-buttons-and-toolbars.9 -->
 - [weak] When to use each is [split buttons and overflow menus](../ui/components/button.md#split-buttons-and-overflow-menus) and [actions: toolbars and bulk actions](../ui/patterns/actions.md#toolbars-and-bulk-actions). <!-- id: code-a11y.menus-menu-buttons-and-toolbars.10 -->

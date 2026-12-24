@@ -121,7 +121,7 @@ A toolbar is a named row (or column) of controls that takes one Tab stop, with a
 
 **Accessibility**
 - [required] 1.4.10: at 320 CSS pixels the toolbar reflows without horizontal scrolling of the page. Overflow into a menu is one way.
-- [required] 4.1.2: the trigger is a menu button with `aria-haspopup` and `aria-expanded` ([button: *Split buttons and overflow menus*](button.md#split-buttons-and-overflow-menus)).
+- [required] 4.1.2: the trigger is a menu button with `aria-haspopup` and `aria-expanded` ([menu: *Opening, focus and keys*](menu.md#opening-focus-and-keys)).
 
 **Build**
 - [required] The trigger is a control of the toolbar: it takes part in the roving tabindex like the rest ([accessibility: *Menus, menu buttons and toolbars*](../../code/accessibility.md#menus-menu-buttons-and-toolbars)).

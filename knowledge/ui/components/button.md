@@ -1,6 +1,6 @@
 # Button
 
-A button does something here: submits, saves, opens a dialog, toggles, deletes. This page owns the button as a component, in design, in Figma and in code: its ranks, sizes, labels, icon-only form, loading and disabled states, split buttons and the floating action button. What spans components stays in [`../patterns/actions.md`](../patterns/actions.md): button or link, destructive actions, groups and order, Cancel, close and back, toolbars. Related: [link](link.md), [segmented control](segmented-control.md), [menus](../patterns/menus.md).
+A button does something here: submits, saves, opens a dialog, toggles, deletes. This page owns the button as a component, in design, in Figma and in code: its ranks, sizes, labels, icon-only form, loading and disabled states, split buttons and the floating action button. What spans components stays in [`../patterns/actions.md`](../patterns/actions.md): button or link, destructive actions, groups and order, Cancel, close and back, toolbars. Related: [link](link.md), [segmented control](segmented-control.md), [menu](menu.md), [menus](../patterns/menus.md).
 
 ```kb-facts
 {
@@ -338,30 +338,21 @@ The threshold is [interaction: response times](../design/interaction.md#response
 - [strong] Not for one or two items: Apple's [pull-down buttons](https://developer.apple.com/design/human-interface-guidelines/pull-down-buttons) suggest "a minimum of three items"; Carbon's [data table](https://carbondesignsystem.com/components/data-table/usage/) keeps fewer than three row actions inline as icon buttons.
 
 **How**
+The menu's items, their count, order, icons and unavailable and destructive items are [menu: *Items, groups and separators*](menu.md#items-groups-and-separators).
 - [weak] Split button: the arrow visibly separated at rest, never only on hover (NN/g); both parts at target size; the label names the default action, never a category. NN/g advises against split buttons on touch unless both parts are large.
-- [weak] Fewer than 10 to 12 items, no submenus in a split button, popular first when short, alphabetical when long (NN/g).
-- [required] Unavailable menu items follow design-standard rule 5.
-- [weak] Destructive items last, after a divider, in danger text.
-- [weak] Icons on all items or none; no form controls inside an action menu ([Primer ActionMenu](https://primer.style/product/components/action-menu/guidelines/)).
 - [weak] Row "more" buttons persist by default; Carbon keeps them visible on touch even when hover-only is set.
 - [weak] Avoid the persistent split button whose default becomes the last choice when users are mixed (NN/g).
 
 **Cases**
 - "Merge" with `Squash and merge` and `Rebase and merge` → a split button.
 - A row with "Edit" and "Delete" → two named icon buttons, no menu.
-- A "More" menu whose items change with the row → one fixed order; non-applicable items disabled (design-standard rule 5).
 
 **Accessibility**
-- [required] 4.1.2: the trigger exposes `aria-haspopup` and `aria-expanded` (W3C [menu button](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/)); a composite menu role ships with its arrow keys or not at all (a [code candidate](../../code/candidates.md)).
-- [strong] 2.1.1: Enter, Space (optionally Down Arrow) open and focus the first item; optionally Up Arrow opens and focuses the last; Escape closes and returns focus.
-- [required] A `details` menu meets code-standard rule 19; check the Popover API first (code-standard rule 8).
+The menu button's roles, opening, focus and keys are [menu: *Opening, focus and keys*](menu.md#opening-focus-and-keys).
 
 **Build**
-- [strong] Menu button: a `button` with `aria-haspopup="menu"` and `aria-expanded`, opening a `popover` list that the script makes `role="menu"`; the APG [menu button](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/) keyboard model, all of it.
+The menu button and its menu are built as [menu: *Opening, focus and keys*](menu.md#opening-focus-and-keys) says.
 - [weak] Split button: two buttons, the default action and a named arrow (`More merge options`), inside one group; never one control with two hit areas.
-- [required] Unavailable items keep their place with `aria-disabled="true"`; destructive items last, after `role="separator"` (code-standard rule 62).
-- [required] Markup, keys and the no-script path are [accessibility: *Menus, menu buttons and toolbars*](../../code/accessibility.md#menus-menu-buttons-and-toolbars); the Popover API gives Escape and light dismiss (code-standard rules 8 and 19).
-- [required] The menu is one module for the product (code-standard rule 36; [javascript: *One implementation per behaviour*](../../code/javascript.md#one-implementation-per-behaviour)).
 
 **Check**
 - *Script*: tools/ui-check/check.mjs: design-standard rule 5 (an empty menu is disabled; options disabled, not hidden). Could: flag triggers without `aria-expanded`, menus under three items; assert Escape closes and returns focus.
