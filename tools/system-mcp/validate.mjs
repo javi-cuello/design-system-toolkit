@@ -72,15 +72,21 @@ const pascal = (t) => String(t).split(/[^A-Za-z0-9]+/).filter(Boolean).map((w) =
 // `folder:<name>`, the one name no two sets share: how a set is asked for when its own name is another's too
 const folderIn = (name) => (/^folder:(.+)$/.exec(String(name).trim()) || [])[1];
 
+// whether a name is the one asked for as code writes it (TextInput, text_input: Text input): their letters and digits
+// compared, where what is asked has marks only between its words
+const letters = (t) => (String(t || '').toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).join('');
+export const codeNamed = (q) => { const is = /^[\p{L}\p{N}]+(?:[-_\s]+[\p{L}\p{N}]+)*$/u.test(q) && letters(q); return (name) => !!is && letters(name) === is; };
+
 /**
  * What a name asks for, of api/index.json's pages: a page by its slug or title, a set by its name (its exact spelling
- * first), else words inside either; or a set by its `folder:`. `page`, and `sets` where sets of it were named, not the page:
+ * first), either as code writes it, else words inside either; or a set by its `folder:`. `page`, and `sets` where sets of it were named, not the page:
  * the one place a name is compared. Several pages at the first of these that answers: `page` null, and `why` names them; `none` where nothing holds the name.
  */
 export function pageNamed(pages, name) {
   const q = String(name).trim(), low = (x) => String(x || '').toLowerCase(), is = (x) => low(x) === low(q), has = (x) => low(x).includes(low(q));
-  const set = (as) => (p) => p.sets.filter(as), folder = folderIn(q);
-  const tiers = folder ? [set((s) => s.folder === folder)] : [(p) => is(p.slug), (p) => is(p.title), set((s) => s.name === q), set((s) => is(s.name)), (p) => has(p.title) || p.sets.filter((s) => has(s.name))];
+  const set = (as) => (p) => p.sets.filter(as), folder = folderIn(q), coded = codeNamed(q);
+  const tiers = folder ? [set((s) => s.folder === folder)] : [(p) => is(p.slug), (p) => is(p.title), set((s) => s.name === q), set((s) => is(s.name)),
+    (p) => coded(p.slug) || coded(p.title), set((s) => coded(s.name)), (p) => has(p.title) || p.sets.filter((s) => has(s.name))];
   const hits = tiers.map((of) => pages.map((page) => ({ page, by: of(page) })).filter(({ by }) => (Array.isArray(by) ? by.length : by))).find((h) => h.length) || [];
   if (hits.length === 1) return { page: hits[0].page, name: q, ...(Array.isArray(hits[0].by) && { sets: hits[0].by }) };
   const said = hits.map(({ page, by }) => `${page.title} (${Array.isArray(by) ? by.map((s) => (s.folder ? `folder:${s.folder}` : page.slug)).join(', ') : page.slug})`);

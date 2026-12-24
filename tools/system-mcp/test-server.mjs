@@ -70,9 +70,12 @@ ok("the fixture site serves only this machine's own names", await status("evil.e
     writeFileSync(join(part, "index.html"), `<title>Home</title><main><a href="/gone">Gone</a>${Array.from({ length: 601 }, (_, i) => `<a href="/p${i}">p</a>`).join("")}</main>`);
     for (let i = 0; i < 601; i++) { mkdirSync(join(part, `p${i}`)); writeFileSync(join(part, `p${i}`, "index.html"), "<title>p</title>"); }
     writeFileSync(join(part, "llms.txt"), "# P\n"); writeFileSync(join(part, "index.md"), "# P\n");
+    const pagesOf = join(part, "api/index.json"), named = JSON.parse(readFileSync(pagesOf, "utf8")); named.components[1].title = "Text input"; writeFileSync(pagesOf, JSON.stringify(named));
     const served = await serveFolder(part), type = (await fetch(`${served.url}/index.md`)).headers.get("content-type"); served.close();
     ok("a served folder sends Markdown as Markdown in UTF-8", type === "text/markdown; charset=utf-8", type);
     await from(part, async (tool) => {
+      const [found, page] = [await tool("search", { query: "TextInput" }), await tool("get_component", { name: "TextInput" })];
+      ok("a component asked for by the name code writes is found by search and by name", found.data.components.map((p) => p.slug).join() === "chip" && !page.isError && page.data.slug === "chip", JSON.stringify([found.data.components, page.data.error]));
       const { data } = await tool("list_pages");
       ok("a list of pages names the ones it could not read and counts the ones past its end", data.count === 600 && data.unread.length === 1 && data.unread[0].startsWith("/gone: ") && data.more.startsWith("2 more linked pages"), JSON.stringify({ ...data, pages: 0 }));
     });

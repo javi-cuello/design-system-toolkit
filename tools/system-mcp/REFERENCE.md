@@ -30,7 +30,7 @@ What each tool returns, in full.
 - library components defined in the code (a copy);
 - given `from`, library components imported from anywhere else.
 
-A tool that takes a component's name takes its slug, page title or set name. When several hold the name, it says which, each with its `folder:<name>`, and that is the name to ask by.
+A tool that takes a component's name takes its slug, page title or set name, also as code writes it (`TextInput` for "Text input"). `search` finds that spelling too. When several hold the name, it says which, each with its `folder:<name>`, and that is the name to ask by.
 
 `get_project_knowledge` reads `api/knowledge.json` (`tools/shared/project-knowledge.cjs`). It returns:
 

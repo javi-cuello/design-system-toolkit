@@ -111,9 +111,9 @@ tool("search", {
   description: "Find components (by name or guidance text), tokens and styles (by name) matching a query: the first 100 tokens and 50 styles, with how many were found.",
   inputSchema: { query: z.string().describe("Words to look for, e.g. 'date picker' or 'surface'") },
 }, async ({ query }) => {
-  const q = query.toLowerCase();
+  const q = query.toLowerCase(), coded = (await import("./validate.mjs")).codeNamed(query.trim());
   const [idx, tokens] = await Promise.all([get("index.json"), get("tokens.json")]);
-  const components = idx.components.filter((p) => has(p.title, q) || p.sets.some((s) => has(s.name, q) || has(s.summary, q)))
+  const components = idx.components.filter((p) => has(p.title, q) || coded(p.title) || p.sets.some((s) => has(s.name, q) || coded(s.name) || has(s.summary, q)))
     .map((p) => ({ slug: p.slug, title: p.title, sets: p.sets.map((s) => s.name) }));
   const tokenHits = [];
   for (const [collection, c] of Object.entries(tokens.collections || {}))
