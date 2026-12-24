@@ -317,7 +317,7 @@ async function figmaSide(into) {
   const svc = await connectedService([into]);
   if (!svc) throw new Error(`${into}: no running service of this checkout has the file connected; open it in Figma with the Desktop Bridge plugin running`);
   const exec = (code, timeout) => figmaExec(svc, into, code, timeout, { long: 'the battery\'s walk of a drawn set is one call (180 s)', does: 'writes' });
-  const { drawRun, drawingPage, houseSettings, roundTrip } = await import('./to-figma.mjs');
+  const { drawRun, drawingPage, houseSettings, roundTrip, takenSaid } = await import('./to-figma.mjs');
   // a file a project claims is refused before anything is made in it (drawRun asks again, and claims nothing)
   const owner = await exec("return figma.root.getSharedPluginData('toolkit.roundtrip', 'round-trip-project') || null;", 30000);
   if (owner) throw new Error(`refused: ${into} is ${owner}'s scratch file; run the battery in a scratch file of its own`);
@@ -331,7 +331,7 @@ async function figmaSide(into) {
   const name = p.name, page = drawingPage(name, true);
   for (const x of notes) console.log(`note: ${x}`);
   const missing = res.missing || [];
-  console.log(`${name}: drawn into ${into} in ${(ms / 1000).toFixed(1)}s; ${missing.length ? `not bound: ${missing.join(', ')}` : 'every value bound'}`);
+  console.log(`${name}: drawn into ${into} in ${(ms / 1000).toFixed(1)}s; ${missing.length ? `not bound: ${missing.join(', ')}` : 'every value bound'}${takenSaid(res.taken)}`);
   // the one this run drew, as its page records it
   const setId = await exec(`await figma.loadAllPagesAsync(); const pg = figma.root.children.find((x) => x.name === ${JSON.stringify(page)}); const rec = pg && JSON.parse(pg.getSharedPluginData('toolkit.roundtrip', 'drawings') || '{"by":{}}'); return (rec && rec.by[${JSON.stringify(name)}]) || null;`, 30000);
   if (!setId) throw new Error(`${name}: not found drawn in ${into}`);

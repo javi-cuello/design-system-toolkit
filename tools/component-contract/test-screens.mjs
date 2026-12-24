@@ -446,4 +446,90 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
   const cmp = await compareScreen({ ...screen, tree: btn('chevron-up') }, btn('chevron-down'));
   ok('…and the comparison lists the swap as the original\'s hand override, never a row', !cmp.rows.some((x) => /icon\.component$/.test(x.at)) && cmp.overrides.some((o) => /icon\.component$/.test(o.at) && /by hand/.test(o.override)), JSON.stringify({ rows: cmp.rows.map((x) => x.at), overrides: cmp.overrides.map((o) => o.at) }));
 }
+// a layer inside a placed instance taken by less than its own name is said, with the layer asked for and the one taken
+// (report a0fc2f41): the instance at its place, and one of several of its name by its number; one its name alone finds is
+// not. It is drawn, so it is said in `taken`, never in `missing`, whose readers refuse or count a loss
+{
+  const icon = (name, children = []) => ({ type: 'INSTANCE', name, instanceOf: name, instanceOfKey: `old-${name}`, props: {}, w: 20, h: 20, children });
+  const I = (name, o = {}) => ({ name, type: 'INSTANCE', of: `k-${name}`, ...o }), T = (name, characters, o = {}) => ({ name, type: 'TEXT', characters, ...o });
+  const variants = Object.fromEntries(['Bar', 'x', 'y', 'house', 'Card'].map((k) => [k, { [k]: `k-${k.toLowerCase()}` }]));
+  const draw = async (children, layers, card = []) => {
+    const f = fakeFigma({ known: { 'k-bar': { name: 'Bar', layers }, 'k-x': { name: 'x' }, 'k-y': { name: 'y' }, 'k-house': { name: 'house' }, 'k-card': { name: 'Card', layers: card } } });
+    const tree = { type: 'FRAME', name: 'S', w: 200, h: 60, children: [{ type: 'INSTANCE', name: 'Bar', instanceOf: 'Bar', instanceOfKey: 'old-bar', props: {}, w: 200, h: 40, children }] };
+    const r = await runOffline(pluginCode(screenContract({ ...screen, tree }), { variants }, { screen: {} }), f);
+    if (r.error) throw new Error(r.error);
+    return { rows: (r.taken || []).map((t) => t.why), assisted: r.unstated.assisted['by-place'] || 0, missing: r.missing, taken: r.taken };
+  };
+  const only = (d, ...rows) => JSON.stringify(d.rows) === JSON.stringify(rows) && d.assisted === rows.length && !d.missing.some((m) => / taken/.test(m));
+  const check = (name, cond, why) => ok(name, cond, JSON.stringify(why));
+  const place = await draw([icon('house')], [I('x')]);
+  check('a screen\'s instance found only by its place is said, with the layer asked for and the one taken, and is no loss', only(place, 'house in Bar (no layer there has that name: the instance at its place taken, x)'), place);
+  const twins = await draw([text('Row', 'a'), text('Row', 'b')], [T('Row', 'a'), T('Row', 'b')]);
+  check('a screen\'s layers of one name, told apart by their number alone, are each said, and are no loss', only(twins, ...[1, 2].map((i) => `Row in Bar (several layers there have that name: number ${i} of them taken)`)), twins);
+  const second = await draw([icon('x'), icon('x')], [I('x'), I('y')]);
+  check('a second of a name the instance holds once is said as its number absent, never as no layer of that name', only(second, 'x in Bar (number 2 of that name asked for, and 1 there: the instance at its place taken, y)'), second);
+  const third = await draw([icon('x'), icon('x'), icon('x')], [I('x'), I('x'), I('y')]);
+  check('…and a third where it holds two', third.rows.includes('x in Bar (number 3 of that name asked for, and 2 there: the instance at its place taken, y)'), third);
+  const swapped = await draw([icon('house'), icon('house')], [I('x'), I('y')]);
+  check('…a name the drawing itself gave the first is not counted as the library\'s', only(swapped, ...['x', 'y'].map((k) => `house in Bar (no layer there has that name: the instance at its place taken, ${k})`)), swapped);
+  const hid = await draw([text('Row', 'q')], [T('Row', 'a', { visible: false }), T('Row', 'b')]);
+  check('a shown layer taken over a hidden one of its name is said', only(hid, 'Row in Bar (several layers there have that name, 1 of them hidden: number 1 of those that show taken)'), hid);
+  const hidDeep = await draw([icon('Card', [text('Row', 'q')])], [{ ...I('Card'), of: 'k-card' }], [T('Row', 'a', { visible: false }), T('Row', 'b', { visible: false }), T('Row', 'c')]);
+  check('…and one a level down, over two hidden', only(hidDeep, 'Row in Card (several layers there have that name, 2 of them hidden: number 1 of those that show taken)'), hidDeep);
+  const named = await draw([icon('x'), text('Row', 'a')], [I('x'), T('Row', 'a')]);
+  check('a screen\'s layer found by its own name alone is not said as taken by its place', only(named) && !named.missing.some((m) => /(in|inside) Bar/.test(m)), named);
+
+  // eval --screens, over what to-figma prints of a real drawing: a layer drawn is never counted as not drawn
+  {
+    const fs = (await import('node:fs')).default, os = (await import('node:os')).default, path = (await import('node:path')).default, { drawScreens } = await import('./eval.mjs');
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'screens-taken-')), dir = path.join(repo, 'screens', 's');
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, 'figma.json'), JSON.stringify({ name: 'S', page: 'P', id: '1:100', tree: { type: 'FRAME', name: 'S', w: 200, h: 60, layout: 'VERTICAL', children: [] } }));
+      const where = { repo, paths: { screens: path.join(repo, 'screens') }, files: { library: { key: 'LIB' }, screens: { key: 'PROD' } } };
+      for (const [what, d] of [['twins', twins], ['an instance at its place', place]]) {
+        const said = [], lost = d.missing.filter((m) => !/^Root's/.test(m));
+        const run = () => ({ ok: true, out: `drawn screen 1:100 in 1.0s\nscreen missing: ${JSON.stringify(lost)}\n${d.taken ? `screen taken: ${JSON.stringify(d.taken)}\n` : ''}` });
+        const r = await drawScreens(where, 'p', 'COPY', { run, log: (l) => said.push(l), readBack: async (ids) => ({ _meta: { notFound: [] }, screens: ids.map((id) => ({ id, tree: { type: 'FRAME', name: 'S', w: 200, h: 60, layout: 'VERTICAL', children: [] } })) }) });
+        check(`eval --screens: ${what} drawn by less than the name are not counted as not drawn, and are said`, !said.some((l) => /not drawn/.test(l)) && said.some((l) => l.includes(`${d.rows.length} taken by less than its own name`)) && !r.results[0].missing.length && r.results[0].taken.length === d.rows.length, { said, r: r.results });
+      }
+    } finally { fs.rmSync(repo, { recursive: true, force: true }); }
+  }
+
+  // an update in place of a component holding such a layer: applied, as it was before the notice, and the notice said
+  {
+    const { PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED } = await import('./to-figma.mjs');
+    const update = async (parts, layers, card = []) => {
+      const c = (width) => ({ contract: 1, component: 'Comp', code: { from: 'code' }, props: {}, variants: [], anatomy: { root: { kind: 'container', width, height: 40, layout: { direction: 'row', align: 'start', crossAlign: 'start' } }, bar: { kind: 'instance', parent: 'root', name: 'Bar', component: 'Bar' }, ...parts } });
+      const f = fakeFigma({ known: { 'k-bar': { name: 'Bar', layers }, 'k-card': { name: 'Card', layers: card } } });
+      f.figma.saveVersionHistoryAsync ??= async () => ({}); f.figma.setCurrentPageAsync ??= async () => {};
+      const first = await runOffline(pluginCode(c(100), { variants }), f);
+      if (first.error) throw new Error(first.error);
+      f.figma.root.setSharedPluginData(NS, 'to-figma-running', '');
+      const was = globalThis.figma; globalThis.figma = f.figma;
+      try { const r = await new (async () => {}).constructor(pluginCode(c(120), { variants }, { before: PATCH_BEFORE(first.set), after: PATCH_AFTER, failed: PATCH_FAILED }))(); return { refused: r.refused, missing: r.missing, rows: (r.taken || []).map((t) => t.why), assisted: r.unstated && r.unstated.assisted, width: f.byId.get(first.set).width }; }
+      finally { if (was === undefined) delete globalThis.figma; else globalThis.figma = was; }
+    };
+    const applied = (u, rows) => !u.refused && u.width === 120 && u.rows.length === rows && u.assisted['by-place'] === rows && !u.missing.some((m) => / taken/.test(m));
+    const flat = await update({ 'bar/row': { kind: 'text', parent: 'bar', name: 'Row', text: 'q' }, 'bar/row_2': { kind: 'text', parent: 'bar', name: 'Row', text: 'z', order: 1 } }, [T('Row', 'a'), T('Row', 'b')]);
+    check('an update in place whose placed instance holds two layers of one name is applied, and both are said', applied(flat, 2), flat);
+    const deep = await update({ 'bar/card': { kind: 'instance', parent: 'bar', name: 'Card' }, 'bar/card/row': { kind: 'text', parent: 'bar/card', name: 'Row', text: 'q' } }, [{ ...I('Card'), of: 'k-card' }], [T('Row', 'a'), T('Row', 'b'), T('Row', 'c')]);
+    check('…and one a level down, one of three asked for', applied(deep, 1), deep);
+  }
+
+  // the land's gate on what a drawing changed (shapeDiff): the notice alone moves no component's shape
+  {
+    const { shapeDiff } = await import('./offline-figma.mjs');
+    for (const [what, d] of [['twins', twins], ['an instance at its place', place]]) {
+      const before = { shape: {}, missing: d.missing.filter((m) => !/ taken/.test(m)) }, now = { shape: {}, missing: d.missing, ...(d.taken && { taken: d.taken }) };
+      check(`shapeDiff: ${what} said as taken is no move of the drawing`, d.assisted > 0 && !shapeDiff(before, now).length, shapeDiff(before, now));
+    }
+  }
+
+  // the kinds themselves: one that lost nothing never reaches `missing`, is counted by its rule, and the closing line ends with it
+  const { GAP_KINDS, gapList, takenSaid } = await import('./to-figma.mjs');
+  const drawnKinds = Object.keys(GAP_KINDS).filter((k) => GAP_KINDS[k].drawn);
+  const lists = drawnKinds.map((k) => { const l = gapList(() => 'here'); l.say(k, 'w'); return { k, missing: [...l], taken: l.taken(), unstated: l.unstated() }; });
+  check('every kind marked drawn is said apart from what is missing, counted as assisted, and said on the closing line', drawnKinds.length > 0 && lists.every((l) => !l.missing.length && l.taken.length === 1 && !l.unstated.gaps.length && l.unstated.assisted[l.k] === 1 && takenSaid(l.taken).includes('w')) && takenSaid([]) === '', lists);
+}
 console.log(`${n}/${n} passed`);

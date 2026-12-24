@@ -66,7 +66,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { hashOf, contracts } from './official.mjs';
 import { warnings } from '../shared/figma-route.mjs';
-import { drawRoute, chooseRoute } from './to-figma.mjs';
+import { drawRoute, chooseRoute, takenSaid } from './to-figma.mjs';
 import { libraryOf } from '../parity/project.mjs';
 import { clearsKept, drawFacts, drawRefusal, targetFileRefusal } from './draw-target.mjs';
 import { hiddenFromPublishing } from './layers.mjs';
@@ -421,7 +421,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const out = path.join(where.projectDir, 'round-trip', 'screens.json');
     fs.mkdirSync(path.dirname(out), { recursive: true });
     fs.writeFileSync(out, JSON.stringify({ at: new Date().toISOString(), ...r }, null, 1) + '\n');
-    for (const x of r.results) console.log(x.unread ? `${x.screen}: unread (${x.unread})` : `${x.screen}: ${x.rows.length ? `${x.rows.length} row(s) where the drawing differs from the stored screen` : 'as stored'}${(x.overrides || []).length ? `; ${x.overrides.length} of the original's custom overrides not carried (a library layer hidden by hand)` : ''}${(x.figmaRefused || []).length ? `; ${x.figmaRefused.length} binding(s) Figma refuses, drawn as their value` : ''}${x.missing.length ? `; not drawn from the library: ${x.missing.slice(0, 4).join(', ')}${x.missing.length > 4 ? ' …' : ''}` : ''}`);
+    for (const x of r.results) console.log(x.unread ? `${x.screen}: unread (${x.unread})` : `${x.screen}: ${x.rows.length ? `${x.rows.length} row(s) where the drawing differs from the stored screen` : 'as stored'}${(x.overrides || []).length ? `; ${x.overrides.length} of the original's custom overrides not carried (a library layer hidden by hand)` : ''}${(x.figmaRefused || []).length ? `; ${x.figmaRefused.length} binding(s) Figma refuses, drawn as their value` : ''}${x.missing.length ? `; not drawn from the library: ${x.missing.slice(0, 4).join(', ')}${x.missing.length > 4 ? ' …' : ''}` : ''}${takenSaid(x.taken)}`);
     const same = r.results.filter((x) => !x.unread && !x.rows.length).length;
     console.log(`screens: ${r.drawn} drawn into ${into}${r.failed.length ? `, ${r.failed.length} not drawn` : ''}; ${same} of ${r.results.length} read back as stored; the rows in ${path.relative(where.repo, out)}`);
     process.exit(r.failed.length || same < r.results.length ? 1 : 0);

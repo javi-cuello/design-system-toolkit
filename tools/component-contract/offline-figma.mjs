@@ -871,7 +871,7 @@ export async function runOffline(code, fake) {
     const res = await new Async(`const __token = 1;\n${code}`)();
     const set = fake.byId.get(res.set);
     if (!set) return { error: 'the drawing made no set' };
-    return { set: res.set, shape: drawnShape(set, fake.varNames), missing: [...(res.missing || [])].sort(), ...(res.unstated && { unstated: res.unstated }), ...(res.handWords && { handWords: res.handWords }) };
+    return { set: res.set, shape: drawnShape(set, fake.varNames), missing: [...(res.missing || [])].sort(), ...(res.unstated && { unstated: res.unstated }), ...((res.taken || []).length && { taken: res.taken }), ...(res.handWords && { handWords: res.handWords }) };
   } catch (e) {
     return { error: String((e && e.message) || e).split('\n')[0] };
   } finally { if (saved === undefined) delete globalThis.figma; else globalThis.figma = saved; }
@@ -1155,7 +1155,8 @@ export function baseDrawings(repo, base, inputs) {
 // under <default root>/temp/ does, and is real to the guard: shared/trial.cjs, the guard's own answer)
 export const underTemp = (dir) => req('../shared/trial.cjs').underTemp(dir);
 
-/* What moved between two components' drawings: rows { at, field, was, now }, a node gone or new as its whole shape. */
+/* What moved between two components' drawings: rows { at, field, was, now }, a node gone or new as its whole shape. A
+   notice of a layer drawn (`taken`) is no move: the shapes say what was drawn. */
 // a property id the stand-in numbers itself (`${name}#${++ids}:0`) and a swap's default, a node's own id
 // (`${type[0]}:${++ids}`), both its own node counter's, are renumbered whenever the drawing makes another count of nodes
 // before them: compared by the name, and as some node of that type, so a drawing upstream is no move here. Its limit: a

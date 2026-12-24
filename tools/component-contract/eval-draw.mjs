@@ -9,7 +9,7 @@ import { contracts, hashOf } from './official.mjs';
 import { ACCOUNT_SPENT } from './cloud-draw.mjs';
 import { COST_LINE } from './lend.mjs';
 import { NOTICE_LINE } from './draw-target.mjs';
-import { drawSettings, PAGE_HOLDS, writeKept, unansweredFrom, NOT_ANSWERING, UNMEASURED } from './to-figma.mjs';
+import { drawSettings, PAGE_HOLDS, writeKept, unansweredFrom, takenSaid, NOT_ANSWERING, UNMEASURED } from './to-figma.mjs';
 import { libraryOf } from '../parity/project.mjs';
 import { hiddenFromPublishing, contractLibrary } from './layers.mjs';
 import { closureOf } from './site.mjs';
@@ -19,6 +19,9 @@ import { figmaInputs, publishedMoved, unseenSince, drawnSetOf } from './eval-tod
 import { toolkitCommit } from './eval-legs.mjs';
 const req = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
+
+/* What a screen's run printed as taken by less than its own name (`screen taken:`): drawn, so never counted as missing. */
+const takenIn = (out) => { try { return JSON.parse((/screen taken: (.*)/.exec(out) || [])[1] || '[]'); } catch { return []; /* said in out */ } };
 
 /* to-figma.mjs with these arguments: { out, ok }. */
 /* The screens leg (S2c): a project's screens remade in Figma from its stored screens, each from clean library instances
@@ -105,13 +108,13 @@ async function comparedBack(drawn, readBack, templateNotes) {
   const notFound = (payload && payload._meta && payload._meta.notFound) || [];
   for (const d of drawn) {
     const back = ((payload && payload.screens) || []).find((x) => x.id === d.id);
-    if (!back || !back.tree) { results.push({ screen: d.screen.id, frame: d.id, unread: unreadWhy.get(d.id) || (notFound.includes(d.id) ? 'not found at a page\'s top' : 'no tree read back'), missing: d.missing }); continue; }
+    if (!back || !back.tree) { results.push({ screen: d.screen.id, frame: d.id, unread: unreadWhy.get(d.id) || (notFound.includes(d.id) ? 'not found at a page\'s top' : 'no tree read back'), missing: d.missing, taken: d.taken }); continue; }
     const c = await compareScreen(d.screen, back.tree, { handWords: d.handWords });
     // (a binding Figma will not take on that layer, its value drawn in its place and said by the drawing: listed apart
     // as Figma's, never as the drawing's difference (a text's maxWidth))
     const refusedHere = (w) => typeof w.library === 'string' && typeof w.drawn === 'number' && [...d.missing, ...templateNotes].some((m) => m.startsWith(`${w.library} on `) && m.includes(`'s ${w.at.split('.').pop()} (`) && m.includes(`its value ${w.drawn} drawn unbound`));
     const figmaRefused = c.rows.filter(refusedHere);
-    results.push({ screen: d.screen.id, frame: d.id, ...c, rows: c.rows.filter((w) => !figmaRefused.includes(w)), ...(figmaRefused.length && { figmaRefused }), missing: d.missing });
+    results.push({ screen: d.screen.id, frame: d.id, ...c, rows: c.rows.filter((w) => !figmaRefused.includes(w)), ...(figmaRefused.length && { figmaRefused }), missing: d.missing, taken: d.taken });
   }
   return results;
 }
@@ -176,7 +179,7 @@ export async function drawScreens(where, label, into, { reference = null, inPlac
       if (r.ok && made && missingIds.has(id)) newMains.set(id, made);
       let tm = []; try { tm = JSON.parse((/screen missing: (.*)/.exec(r.out) || [])[1] || '[]'); } catch { /* said in out */ }
       templateNotes.push(...tm);
-      if (r.ok && /drawn screen/.test(r.out)) log(`template ${t.name}: drawn from ${t.from}${tm.length ? `; not drawn from the library: ${tm.slice(0, 6).join(', ')}${tm.length > 6 ? ` (and ${tm.length - 6} more)` : ''}` : ''}`);
+      if (r.ok && /drawn screen/.test(r.out)) log(`template ${t.name}: drawn from ${t.from}${tm.length ? `; not drawn from the library: ${tm.slice(0, 6).join(', ')}${tm.length > 6 ? ` (and ${tm.length - 6} more)` : ''}` : ''}${takenSaid(takenIn(r.out))}`);
       else log(`template ${t.name}: left as it is: ${whyNot(r.out)}`);
     }
     for (const s of all) {
@@ -191,7 +194,7 @@ export async function drawScreens(where, label, into, { reference = null, inPlac
       const id = (/drawn screen (\S+)/.exec(r.out) || [])[1];
       let missing = []; try { missing = JSON.parse((/screen missing: (.*)/.exec(r.out) || [])[1] || '[]'); } catch { /* said in out */ }
       let handWords = []; try { handWords = JSON.parse((/screen hand words: (.*)/.exec(r.out) || [])[1] || '[]'); } catch { /* said in out */ }
-      if (r.ok && id) { drawn.push({ screen: s, id, missing, handWords, ms: Date.now() - t }); log(`${s.id}: drawn in ${((Date.now() - t) / 1000).toFixed(1)}s${missing.length ? `, ${missing.length} not drawn from the library` : ''}`); }
+      if (r.ok && id) { const taken = takenIn(r.out); drawn.push({ screen: s, id, missing, taken, handWords, ms: Date.now() - t }); log(`${s.id}: drawn in ${((Date.now() - t) / 1000).toFixed(1)}s${missing.length ? `, ${missing.length} not drawn from the library` : ''}${taken.length ? `, ${taken.length} taken by less than its own name` : ''}`); }
       else { failed.push({ screen: s.id, why: whyNot(r.out) }); log(`${s.id}: not drawn: ${whyNot(r.out)}`); }
     }
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }

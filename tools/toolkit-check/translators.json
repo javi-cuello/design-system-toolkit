@@ -51,7 +51,7 @@
         "shape": "tools/component-contract/test-to-figma.mjs#a drawing gives its gaps in the one shape, a row of `missing` each, its kind of the table and its part named, and the drawn frame holds the same"
       },
       "owed": {
-        "guesses": "the screens leg's guessed places (the plan's audit)"
+        "guesses": "the screens leg's pictures and template booleans, put on a layer found by its name and number, unsaid (the plan's audit); a layer inside a placed instance is said (`by-place`)"
       },
       "turns": "contract → Figma"
     },

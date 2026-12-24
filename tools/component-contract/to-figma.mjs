@@ -1431,8 +1431,9 @@ export function pairProps(target, fresh) {
   return { paired, gone: Object.keys(target).filter((k) => target[k].type !== 'VARIANT' && !used.has(k)), ambiguous: [...ambiguous] };
 }
 
-/* The kinds of gap a drawing says (toolkit-standard §D 15), each in one line; the two marked `assisted` are drawn by less
-   than an exact key, so they are counted by rule and are no gap. A row's words are `missing`'s, as its readers take them. */
+/* The kinds of gap a drawing says (toolkit-standard §D 15), each in one line; the three marked `assisted` are drawn by less
+   than an exact key, so they are counted by rule and are no gap. A row's words are `missing`'s, as its readers take them;
+   one marked `drawn` lost nothing, so it is never in `missing`, whose readers refuse or count a loss: it is in `taken`. */
 export const GAP_KINDS = {
   unstated: { is: 'neither the contract nor the snapshot states it' },
   ambiguous: { is: 'several answer to what is stated, and which one is not' },
@@ -1444,24 +1445,29 @@ export const GAP_KINDS = {
   undrawn: { is: 'stated, and not in the drawing as stated: its layer is not there, was made again, or came out otherwise' },
   'by-name': { is: 'a variable bound by its name, its collection not reached or not stated', assisted: true },
   'lowest-id': { is: 'one of several copies of a variable in the file, taken by the lowest id', assisted: true },
+  'by-place': { is: 'a layer inside a placed instance taken by its place, or by its number among several of its name', assisted: true, drawn: true },
 };
 /* What a drawing, an update in place and a text's ranges could not write (`missing`): a Set of rows, each said with its kind
    (`say`) and every place it was met (`at`, the part being drawn unless handed in); `again` adds this place to the rows a
    test finds, false where it finds none. `unstated` is the rows still held in the one shape, { gaps: [{ at, kind, why }],
    assisted }, `at` the first place; a row met at more than one carries their `count` and `paths` (none for `unstated(false)`).
-   A row taken back is in neither. Written into the plugin code. */
+   A row taken back is in neither. `taken` is the rows of a kind marked `drawn`, [{ at, kind, why }]: a notice, no loss.
+   Written into the plugin code. */
 export function gapList(at = () => 'the drawing') {
-  const missing = new Set(), said = new Map();
+  const missing = new Set(), said = new Map(), drawn = new Map();
   missing.say = (kind, why, where = at()) => {
     if (!Object.prototype.hasOwnProperty.call(GAP_KINDS, kind)) throw new Error(`no gap kind ${kind}`);
+    if (GAP_KINDS[kind].drawn) { if (!drawn.has(why)) drawn.set(why, { at: where, kind, why }); return missing; }
     if (!missing.has(why)) said.set(why, { at: new Set(), kind });
     said.get(why).at.add(where);
     return missing.add(why);
   };
   missing.again = (test) => { const rows = [...missing].filter((why) => test(String(why))); for (const why of rows) said.get(why).at.add(at()); return rows.length > 0; };
   missing.kindOf = (why) => said.get(why).kind;
+  missing.taken = () => [...drawn.values()];
   missing.unstated = (paths = true) => {
     const gaps = [], assisted = {};
+    for (const { kind } of drawn.values()) assisted[kind] = (assisted[kind] || 0) + 1;
     for (const why of missing) { const { at: met, kind } = said.get(why), all = [...met]; if (GAP_KINDS[kind].assisted) assisted[kind] = (assisted[kind] || 0) + 1; else gaps.push({ at: all[0], kind, why: String(why), ...(all.length > 1 && { count: all.length, ...(paths && { paths: all }) }) }); }
     return { gaps, assisted };
   };
@@ -3122,6 +3128,16 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       const shown = all.filter((c) => c.visible);
       return shown.length ? shown : all;
     };
+    // (one of several layers of its name, told apart by its number alone, or a shown one taken over a hidden one: said at
+    // the layer asked for, whichever part is being drawn when it is found again; a name one layer has says nothing, nor one
+    // this drawing gave a layer taken by its place, `renamed`, said there. `in`, not `inside`: that is a layer not drawn)
+    const renamed = new Set();
+    const byNumber = (id, up) => {
+      const name = variant.anatomy[id].name, all = sameNamed(up, name), i = nthOf(id);
+      const hidden = 'children' in up ? up.children.filter((c) => c.name === name).length - all.length : 0;
+      if (all[i] && !renamed.has(all[i].id) && all.length + hidden > 1) missing.say('by-place', `${name} in ${up.name} (several layers there have that name${hidden ? `, ${hidden} of them hidden` : ''}: number ${i + 1} of ${hidden ? 'those that show' : 'them'} taken)`, [doing.variant, id].filter(Boolean).join(' › '));
+      return all[i];
+    };
     // a walked contract's layer inside a placed instance is the one its walk recorded by id (snapshot 0.135.0 on: Figma's
     // `I<instance>;<layer>`, the layers after the instance's own id its main's, so `I<drawn instance>;<the same>` here),
     // in the library's own file and in any file importing from it alike: a placed instance names its layers by the library
@@ -3160,7 +3176,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       if (lost.has(id)) return null;
       if (!inner.has(id) || alive(nodes[id])) return nodes[id];
       const e = variant.anatomy[id], up = live(e.parent);
-      const found = up && (byIds ? byRecord(id) : sameNamed(up, e.name)[nthOf(id)]);
+      const found = up && (byIds ? byRecord(id) : byNumber(id, up));
       if (found) nodes[id] = found;
       return found || null;
     };
@@ -3208,7 +3224,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         const kids = 'children' in up ? up.children : [];
         // (a walked contract's by its recorded id, byRecord; any other's by its name and its number among the layers of that
         // name that show)
-        let at = byIds ? byRecord(id) : sameNamed(up, e.name)[nthOf(id)];
+        let at = byIds ? byRecord(id) : byNumber(id, up);
         if (up.type === 'SLOT') inSlots.add(e.parent);
         // an instance a swap renamed after its new component ("x" for an Icon): the instance at its place, named back
         const named = (c) => Object.values(variant.anatomy).some((x) => x.parent === e.parent && x.name === c.name);
@@ -3218,7 +3234,11 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         // dividers among them, 2026-12-09)
         const byPlace = kids.filter((c) => c.visible)[e.order ?? 0];
         // (a screen's alone: outside one, an instance at that place is not taken for the part and renamed, no-guess audit row 60)
-        if (P.screen && !at && up.type !== 'SLOT' && e.kind === 'instance' && byPlace && byPlace.type === 'INSTANCE' && !named(byPlace)) { at = byPlace; at.name = e.name; }
+        if (P.screen && !at && up.type !== 'SLOT' && e.kind === 'instance' && byPlace && byPlace.type === 'INSTANCE' && !named(byPlace)) {
+          const has = sameNamed(up, e.name).filter((c) => !renamed.has(c.id)).length;
+          missing.say('by-place', `${e.name} in ${up.name} (${has ? `number ${nthOf(id) + 1} of that name asked for, and ${has} there` : 'no layer there has that name'}: the instance at its place taken, ${byPlace.name})`, [doing.variant, id].filter(Boolean).join(' › '));
+          at = byPlace; at.name = e.name; renamed.add(at.id);
+        }
         if (!levels.has(e.parent)) levels.set(e.parent, new Set());
         // a placed instance's slot holds what the design put in it, not its component's samples: a layer the design adds
         // there that the samples do not hold (a component, a text, a frame and what it holds) is drawn in it, as a caller
@@ -4312,7 +4332,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // (Figma's cap on one entry is 100 kB: a record over it keeps each row's count, its paths only in what the run returns)
   const record = (paths) => set.setSharedPluginData(DATA_NS, 'unstated', JSON.stringify(missing.unstated(paths)));
   try { try { record(true); } catch { record(false); } } catch (err) { missing.say('refused', `the record of its gaps on the drawn frame (${String((err && err.message) || err).split('\n')[0]})`, 'the set'); }
-  return { unstated: missing.unstated(), set: set.id, parts: comps.map((c) => c.node.id), variants: comps.length, layout, props: Object.keys(set.componentPropertyDefinitions || {}), missing: [...missing], setOnly: [...missing].filter((m) => typeof m === 'string' && (m.startsWith(SET_LOOK) || m.startsWith(SET_UNARRANGED))), ...(handWords.length && { handWords: [...new Set(handWords)] }), ...(unreacted.length && { unreacted }) };
+  return { unstated: missing.unstated(), taken: missing.taken(), set: set.id, parts: comps.map((c) => c.node.id), variants: comps.length, layout, props: Object.keys(set.componentPropertyDefinitions || {}), missing: [...missing], setOnly: [...missing].filter((m) => typeof m === 'string' && (m.startsWith(SET_LOOK) || m.startsWith(SET_UNARRANGED))), ...(handWords.length && { handWords: [...new Set(handWords)] }), ...(unreacted.length && { unreacted }) };
 };
 
 /* Each named component's variants, as the snapshot's specs met them: an
@@ -5226,6 +5246,9 @@ export const FAILED = `if (figma.root.getSharedPluginData(${DQ}, 'to-figma-runni
    keeps the last reading and draws it again. (A read of the file's own left unanswered, `(no answer: Figma busy)`,
    never reaches `missing`: the breaker refuses the drawing at once, and the refusal carries the row.) */
 export const unansweredOf = (missing) => missing.filter((m) => /\(no answer/.test(m) && !/^font of /.test(m.trim()));
+/* The layers a drawing took by less than their own name (its result's `taken`), as its closing line ends with them; none, ''. */
+export const takenSaid = (taken) => ((taken || []).length ? `; drawn, taken by less than its own name: ${taken.map((t) => t.why).join(', ')}` : '');
+
 /* What a run refused for silence printed (the runner's one `unanswered: <JSON array>` line), read by eval.mjs: the rows
    as data, never cut from prose, where a layer's name holds commas and colons. None printed, none. */
 export const UNANSWERED = 'unanswered: ';
@@ -5360,6 +5383,8 @@ const DATA_NS = ${DQ}; const smoothingEffect = ${req('../snapshot/spec.cjs').smo
   if (unDrawn.length) { fresh.remove(); return { refused: `the drawing could not draw ${unDrawn.join(', ')}; nothing was changed` }; }
   // (each row said at its layer: the variant's name, then the layers down to it)
   const missing = gapList(() => 'the library set');
+  // (what the drawing took by less than its own name is the update's too: said, never refused for)
+  for (const t of res.taken || []) missing.say(t.kind, t.why, t.at);
   const whereIs = (n) => { const up = []; for (let x = n; x && x.type !== 'COMPONENT_SET' && x.type !== 'PAGE'; x = x.type === 'COMPONENT' ? null : x.parent) up.unshift(x.name); return up.join(' › '); };
   // each font loaded once, bounded as the drawing's are (half a minute), its answer kept: one Figma never answers is
   // said once and never hung on (the drawing's loader is not in scope here, in the library's set)
@@ -5755,7 +5780,7 @@ const DATA_NS = ${DQ}; const smoothingEffect = ${req('../snapshot/spec.cjs').smo
   }
   // a drawing whose every variant was moved over is gone already, Figma removing an empty set
   if (!fresh.removed) fresh.remove();
-  return { set: target.id, variants: target.type === 'COMPONENT_SET' ? target.children.length : 1, changed, removed, orphaned, props: Object.keys(defsOf(target)), missing: [...missing], unstated: missing.unstated(), layout: res.layout };
+  return { set: target.id, variants: target.type === 'COMPONENT_SET' ? target.children.length : 1, changed, removed, orphaned, props: Object.keys(defsOf(target)), missing: [...missing], unstated: missing.unstated(), taken: missing.taken(), layout: res.layout };
 }).toString()})(__res, __target, __token, () => { __patching = true; }, __published);
   __release(); }
 `;
@@ -6873,6 +6898,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // (what it could not draw from the source library, as eval.mjs --screens reads it: one line, JSON)
     console.log(`drawn screen ${res.set} in ${(ms / 1000).toFixed(1)}s`);
     console.log(`screen missing: ${JSON.stringify(res.missing || [])}`);
+    if ((res.taken || []).length) console.log(`screen taken: ${JSON.stringify(res.taken)}`);
     if ((res.handWords || []).length) console.log(`screen hand words: ${JSON.stringify(res.handWords)}`);
     if (unfound.length) console.log(`lookup unfound: ${unfound.join(', ')}`);
     process.exit(0);
@@ -6884,12 +6910,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   if (unfound.length) console.log(`lookup unfound: ${unfound.join(', ')}`);
   if (target) {
     const ch = res.changed;
-    console.log(`${p.name} updated in place (${res.set}): ${ch.kept} variant(s) kept, ${ch.added} added, ${ch.removed} removed${res.orphaned ? ` (${res.orphaned} instance(s) in this file used a removed one)` : ''}, ${ch.layers} change(s) to layers; props ${res.props.map((k) => bareProp(k)).join(', ')}; ${res.missing.length ? `not bound or not changed: ${res.missing.join(', ')}` : 'every value bound'}; in ${Math.round(ms / 1000)}s`);
+    console.log(`${p.name} updated in place (${res.set}): ${ch.kept} variant(s) kept, ${ch.added} added, ${ch.removed} removed${res.orphaned ? ` (${res.orphaned} instance(s) in this file used a removed one)` : ''}, ${ch.layers} change(s) to layers; props ${res.props.map((k) => bareProp(k)).join(', ')}; ${res.missing.length ? `not bound or not changed: ${res.missing.join(', ')}` : 'every value bound'}${takenSaid(res.taken)}; in ${Math.round(ms / 1000)}s`);
     for (const x of removedSaid(res)) console.log(x);
     process.exit(0);
   }
   // a font Figma's cloud does not hold leaves words unwritten: never measured, its reason said for eval.mjs (UNMEASURED)
   const absent = cloud ? cloudFontsAbsent(res.missing) : [];
   if (absent.length) { console.log(`${UNMEASURED}font not in the cloud: ${absent.join(', ')}; upload it to the Figma account`); process.exit(1); }
-  console.log(`${p.name}: ${res.variants} variants into ${into}, laid out ${res.layout}, props ${res.props.join(', ')}; ${res.missing.length ? `not bound: ${res.missing.map((n) => (hidden.has(n) ? `${n} (hidden from publishing in the library: choose a published token)` : n)).join(', ')}` : 'every value bound'}; keys looked up: ${Object.keys(keys.vars || {}).length} variable(s), ${Object.keys(keys.styles).length} style(s), ${Object.keys(keys.icons).length} icon(s)${keys.iconContainer ? ', the icon container' : ''} in ${looked}s${once ? ' (once for the run)' : ''}${lentSaid ? `; ${lentSaid}` : ''}; drawn in ${(ms / 1000).toFixed(1)}s`);
+  console.log(`${p.name}: ${res.variants} variants into ${into}, laid out ${res.layout}, props ${res.props.join(', ')}; ${res.missing.length ? `not bound: ${res.missing.map((n) => (hidden.has(n) ? `${n} (hidden from publishing in the library: choose a published token)` : n)).join(', ')}` : 'every value bound'}${takenSaid(res.taken)}; keys looked up: ${Object.keys(keys.vars || {}).length} variable(s), ${Object.keys(keys.styles).length} style(s), ${Object.keys(keys.icons).length} icon(s)${keys.iconContainer ? ', the icon container' : ''} in ${looked}s${once ? ' (once for the run)' : ''}${lentSaid ? `; ${lentSaid}` : ''}; drawn in ${(ms / 1000).toFixed(1)}s`);
 }
