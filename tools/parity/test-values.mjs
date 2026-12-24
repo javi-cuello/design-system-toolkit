@@ -2,6 +2,7 @@
 // node tools/parity/test-values.mjs — from the toolkit root.
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import { saysNothing } from '../component-contract/fixtures/page-stand-ins.mjs';
 import { walkPage } from '../component-contract/from-code-page.mjs';
 import { figmaWeight, weightName, WEIGHTS, sideStrokes, insetStrokeVars, insetStroke, parseColour, parseGradient } from './values.mjs';
 
@@ -100,7 +101,7 @@ ok('an inset stroke of a width in exponent form is that width, never -5', JSON.s
 }
 // a function sent to a page is its text alone: what walkPage sends is caught, and run with nothing around it
 {
-  let sent; await walkPage({ call: (tab, fn, args) => { sent = args; }, named: [], drawnHere: () => ({}), L: {} });
+  let sent; await walkPage({ call: (tab, fn, args) => { sent = args; }, named: [], drawnHere: saysNothing, L: {} });
   const run = (name, arg) => { try { return JSON.stringify(vm.runInNewContext(`(${sent.find((x) => typeof x === 'string' && x.includes(`function ${name}(`))})`, {})(arg)); } catch (e) { return `threw ${e.message}`; } };
   const inset = run('insetStroke', 'hwb(0 0% 0%) 0px 0px 0px 1px inset'), sides = run('sideStrokes', ['rgb(1, 2, 3) 0px 1px 0px 0px inset']);
   const name = 'a stroke is read in the page by the function sent there, with nothing of its file around it', right = inset === '{"width":1,"colour":"hwb(0 0% 0%)"}' && sides === '{"colour":"rgb(1, 2, 3)","align":"inside","sides":{"top":1,"end":0,"bottom":0,"start":0},"used":[0]}';

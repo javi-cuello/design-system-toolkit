@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // tools/component-contract/read-cache.mjs: the self reading's page answers, kept by what the page and the question are.
-import assert from 'node:assert/strict';
+import { ok, n } from '../shared/cases.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,8 +16,6 @@ import { importClosure } from '../shared/import-closure.mjs';
 const look = (t) => { const s = t.state || { d: 'page', changed: false }, got = [s.d, s.changed]; s.changed = false; return got; };
 const fakeReads = { read: async (t) => look(t), around: async (t, expr) => { const a = look(t), r = await t.evaluate(expr); return { a, r, b: look(t) }; } };
 const recorder = (o) => realRecorder({ reads: fakeReads, verify: false, ...o });
-let n = 0;
-const ok = (name, cond, said) => { n++; assert.ok(cond, said === undefined ? name : `${name}: ${said}`); console.log('ok', name); };
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'read-cache-'));
 
 // a fake page: evaluate answers by the expression, counting each launch and each question asked of it

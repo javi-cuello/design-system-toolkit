@@ -52,6 +52,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `check-cache.mjs` | `bin/check`'s lock and green-run cache |
 | `gate-base.mjs` | whether a branch began before a gate landed, so the gate warns on it |
 | `facts.mjs` | files resting on Figma or the browser |
+| `cases.mjs` | a test's cases, printed and counted |
 | `count.mjs` | a check's items |
 | `hash.mjs` | SHA-256 |
 | `scratch-repo.mjs` | a test's git repo |

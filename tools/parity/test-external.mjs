@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // tools/parity/external.mjs: the code audit's pure parts.
-import assert from 'node:assert/strict';
+import { ok, n } from '../shared/cases.mjs';
 import { parseColour as rgba } from './values.mjs';
 import { createRequire as __cr } from 'node:module';
 import { gotTokenOf, wholeVars, judge, expected, combinations, argsFor, group, where, compareProps, frameworkProps, draftEntry, joinProp, suspectMappings, tokenWords, cssShadows, shadowKey, compareTokens, readApi, elementIn, tokenSides, winning, invisibleBorder, storyKey, componentKey, insideAudited, contractEntry, varChain, valueJoin, findStory, effectiveProps, exceptionsUnsaid, engineFiles, forcedStates } from './external.mjs';
@@ -13,8 +13,6 @@ import { createRequire } from 'node:module';
 // what a library on the framework these fixtures are written in is given (audit-defaults codeProps, then frameworks): no MUI fact lives in the code
 const HOUSE = JSON.parse(readFileSync(new URL('../../standards/audit-settings.json', import.meta.url), 'utf8'))['audit-defaults'];
 const FW = createRequire(import.meta.url)('../snapshot/projects.cjs').codeProfile(HOUSE, HOUSE.frameworks.mui);
-let n = 0;
-const ok = (name, cond, got) => { n++; assert.ok(cond, got === undefined ? name : `${name}: ${got}`); console.log('ok', name); };
 
 ok('a colour reads from hex, rgb() and rgba() in either syntax',
   JSON.stringify(rgba('#c40d22')) === '[196,13,34,1]' && JSON.stringify(rgba('rgb(0 0 0 / 0.1)')) === '[0,0,0,0.1]'
