@@ -1099,7 +1099,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
 
   { // (report 7c078734: a project not read for want of time passed a land with a line said, and nothing ever judged that change)
     const words = path.join(R, 'owed'), wordsOf = () => { let t = ''; try { t = fs.readFileSync(words, 'utf8'); } catch { /* none said */ } fs.rmSync(words, { force: true }); return t.split('\n').filter(Boolean).map((l) => JSON.parse(l)); };
-    const p = aliasOf('p'), record = path.join(repo, '.git', 'land-queue', '.owed.json'), at = (rev) => git('rev-parse', rev).stdout.trim(), from = git('merge-base', 'HEAD', 'main').stdout.trim(), was = at('main');
+    const p = aliasOf('p'), record = path.join(repo, '.git', 'land-queue', '.owed.json'), from = git('merge-base', 'HEAD', 'main').stdout.trim(), was = git('rev-parse', 'main').stdout.trim();
     const passed = gate({ SLOW: path.join(R, 'late-owed'), TOOLKIT_READING_GATE_TIMEOUT_S: '1', TOOLKIT_READING_GATE_GRACE_MS: '300', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-owed'), TOOLKIT_OWED_FILE: words }), one = wordsOf();
     ok('a project whose reading ran out of time is said to the land as owed, from that base', passed.status === 77 && one.length === 1 && one[0].library === p && one[0].slow === true && one[0].base === from, said(passed) + JSON.stringify(one));
     gate({ ...miss, TOOLKIT_OWED_FILE: words });
