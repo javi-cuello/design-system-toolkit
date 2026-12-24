@@ -21,6 +21,7 @@ import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { probeRefusal } from '../draw-target.mjs';
+import { answer } from '../../shared/output.mjs';
 const { tokenFor } = createRequire(import.meta.url)('../../snapshot/version.cjs');
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -98,7 +99,7 @@ async function main(argv) {
       if (!verdict.holds) failed++;
       results[id] = { result: `${verdict.holds ? 'holds' : 'does not hold'}: ${verdict.said}`, figma, on };
       console.log(`${verdict.holds ? 'holds' : 'DOES NOT HOLD'}  ${id}  (Figma ${figma}, ${on})\n  ${verdict.said}`);
-      if (process.env.PROBE_VERBOSE) console.log(JSON.stringify(seen, null, 1));
+      if (process.env.PROBE_VERBOSE) await answer(seen);
     }
     if (record) {
       const store = JSON.parse(fs.readFileSync(FACTS, 'utf8'));

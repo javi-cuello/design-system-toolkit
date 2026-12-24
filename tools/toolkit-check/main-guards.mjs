@@ -18,7 +18,9 @@
  *
  * And how the script ends: a JSON answer printed and then process.exit is cut at 64 KB on a pipe (2026-12-24, seven
  * scripts), so its print is awaited (tools/shared/output.mjs answer), or process.exitCode set and the script left to end.
- * Read from the syntax tree: the print, then an exit any statement after it reaches, up to its function's end.
+ * Read from the syntax tree: the print, then an exit any statement after it reaches, up to its function's end, past a
+ * switch or a loop it breaks out of and into a finally around it. It does not follow calls between functions: a function
+ * that prints JSON and returns to a caller that exits is not found, so such a print is awaited by hand.
  * Lists each one of all three; exits 1 when there is any.
  * Tested by test-main-guards.mjs.
  */
@@ -53,16 +55,24 @@ export function cutShort(text) {
   const { all, up, kids, find } = scopesOf(text), said = (n) => text.slice(n.start, n.end), isFunction = (n) => /Function|Method$/.test(n.type);
   const holds = (n, is) => is(n) || (!isFunction(n) && kids(n).some((k) => holds(k, is)));
   const json = (n) => n.type === 'CallExpression' && said(n.callee) === 'JSON.stringify';
+  // (what a name is given after it is declared; the lines a join makes, listed or mapped)
+  // (`asked`: a name given itself and more, `t = t + x`, is asked once)
+  const asked = new Set(), given = (n) => { const f = find(n); if (!f || asked.has(f)) return false; asked.add(f); try { return (!!f.value && json(f.value)) || (f.written && all.some((a) => a.type === 'AssignmentExpression' && a.left.type === 'Identifier' && find(a.left) === f && isJson(a.right))); } finally { asked.delete(f); } };
+  const lines = (n) => (n.type === 'ArrayExpression' ? n.elements.some((e) => e && isJson(e)) : n.type === 'CallExpression' && n.callee.property?.name === 'map' && isFunction(n.arguments[0] || n) && isJson(n.arguments[0].body));
   // (the whole of what is printed: a line of words that holds a value in JSON is no answer)
-  const isJson = (n) => json(n) || (n.type === 'Identifier' && !!find(n)?.value && json(find(n).value)) || (n.type === 'ConditionalExpression' && (isJson(n.consequent) || isJson(n.alternate)))
+  const isJson = (n) => json(n) || (n.type === 'Identifier' && given(n)) || (n.type === 'CallExpression' && n.callee.property?.name === 'join' && lines(n.callee.object)) || (n.type === 'ConditionalExpression' && (isJson(n.consequent) || isJson(n.alternate)))
     || (n.type === 'BinaryExpression' && isJson(n.left)) || (n.type === 'TemplateLiteral' && n.expressions.length === 1 && !n.quasis.some((q) => q.value.cooked.trim()) && isJson(n.expressions[0]));
   const exits = (n) => holds(n, (x) => x.type === 'CallExpression' && said(x.callee) === 'process.exit');
   const prints = (n) => n.type === 'CallExpression' && (said(n.callee) === 'console.log' || (said(n.callee) === 'process.stdout.write' && n.arguments.length === 1)) && n.arguments.some(isJson);
   const reached = (n) => {
+    // (`left`: the statement the path went out by, until the switch or loop a break or continue ends at)
+    let left = null;
     for (let at = n, in_ = up.get(n); in_ && !isFunction(at); at = in_, in_ = up.get(in_)) {
-      if (/^(?:Return|Throw)Statement$/.test(at.type)) return false;
-      const list = Array.isArray(in_.body) ? in_.body : in_.type === 'SwitchCase' ? in_.consequent : [];
-      for (const next of list.slice(list.indexOf(at) + 1 || list.length)) { if (exits(next)) return true; if (/^(?:Return|Throw|Break|Continue)Statement$/.test(next.type)) return false; }
+      if (in_.type === 'TryStatement' && in_.finalizer && at !== in_.finalizer && exits(in_.finalizer)) return true;
+      if (/^(?:Return|Throw)Statement$/.test(at.type)) left = 'Return';
+      const list = left ? [] : Array.isArray(in_.body) ? in_.body : in_.consequent instanceof Array ? in_.consequent : in_.cases || [];
+      for (const next of list.slice(list.indexOf(at) + 1 || list.length).flatMap((x) => (x.type === 'SwitchCase' ? x.consequent : [x]))) { if (exits(next)) return true; left = /^(Return|Throw|Break|Continue)Statement$/.exec(next.type)?.[1] || null; if (left) break; }
+      if ((left === 'Break' && in_.type === 'SwitchStatement') || (/^(?:Break|Continue)$/.test(left) && /^(?:For|While|DoWhile)/.test(in_.type))) left = null;
     }
     return false;
   };
