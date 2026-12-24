@@ -44,7 +44,7 @@ import { greenTag } from '../project-check/pin.mjs';
 import { logFailure } from '../claude-hooks/events.mjs';
 import crypto from 'node:crypto';
 
-const { gitIn: git, quietEnv, quietGit, runGroup, fetchTimeoutMs } = createRequire(import.meta.url)('./quiet-git.cjs');
+const { gitIn: git, quietEnv, fetchTimeoutMs, originTimeoutMs } = createRequire(import.meta.url)('./quiet-git.cjs');
 const tryGit = (dir, ...a) => { try { return { ok: true, out: git(dir, ...a) }; } catch (e) { return { ok: false, out: [e.stdout, e.stderr].map((s) => String(s || '').trim()).filter(Boolean).join('\n') || e.message }; } };
 // a local pre-push hook's reason reaches a piped stdout, not stderr: both are kept, or the push is said refused with no why (2026-11-26)
 // (the last line said, and whether the run ended red rather than refused: what a failed run records of itself, events.mjs)
@@ -642,20 +642,62 @@ export function warmOutside(dir, onto) {
   // TOOLKIT_LOCK_HELD, a land inside a holder's, so it takes a slot of its own as land.mjs's measure does)
   const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'land-warm-')));
   const env = { ...process.env, TOOLKIT_LOCK_SPARE: '1', TMPDIR: tmp }; delete env.TOOLKIT_LOCK_HELD;
-  return owned([LOCK, '--run', 'reading-gate --warm (land, before the lock)', '--', process.execPath, path.join(dir, 'tools', 'component-contract', 'reading-gate.mjs'), '--warm'], tmp, { cwd: dir, env });
+  // (its own process group, so a stop ends the lock's holder and the readings under it alike)
+  const c = spawn(process.execPath, [LOCK, '--run', 'reading-gate --warm (land, before the lock)', '--', process.execPath, path.join(dir, 'tools', 'component-contract', 'reading-gate.mjs'), '--warm'], { cwd: dir, stdio: 'ignore', detached: true, env });
+  const done = new Promise((resolve) => { c.on('error', () => resolve(null)); c.on('close', (code) => resolve(code)); });
+  // (every group in its process tree, each reading in one of its own: walked down from its pid, and kept, since a group
+  // orphaned by its parent's end is no longer under it)
+  const groups = new Set([c.pid]);
+  const walk = () => { for (const g of groupsUnder(c.pid)) groups.add(g); };
+  const signal = (sig) => { for (const g of groups) try { process.kill(-g, sig); } catch { /* gone */ } };
+  const alive = () => [...groups].some((g) => { try { process.kill(-g, 0); return true; } catch { return false; } });
+  // (a land that exits past its finally: the warm's tree killed and its folder removed, synchronously)
+  const ended = endsWithLand(() => { walk(); signal('SIGKILL'); fs.rmSync(tmp, { recursive: true, force: true }); });
+  // (SIGTERM to every group in its tree: lock.mjs, the gate under it and each reading; all gone, or SIGKILL after STOP_MS;
+  // then its folder removed)
+  let stopped = null;
+  const stop = () => (stopped ||= (async () => {
+    walk(); signal('SIGTERM');
+    for (const t0 = Date.now(); alive() && Date.now() - t0 < STOP_MS;) await new Promise((r) => setTimeout(r, 50));
+    if (alive()) { walk(); signal('SIGKILL'); }
+    for (const t0 = Date.now(); alive() && Date.now() - t0 < STOP_MS;) await new Promise((r) => setTimeout(r, 50));
+    ended(); fs.rmSync(tmp, { recursive: true, force: true });
+  })());
+  return { done, stop };
 }
-/* The double readings a principle counts, made for the tree `dir` holds and for main's where this machine keeps none: a land joins
-   its branch with a main nobody read it on, and was red for that alone (2026-12-24, twice). One not made is said here, and
-   the check's own count then says it was not measured. A tree older than the flag has none to make. */
-const READINGS_MS = 3600000; // chosen (2026-12-24): two readings of some minutes each, and their wait for a measuring slot
-export async function readingsKept(dir, ms = READINGS_MS) {
-  const f = path.join(dir, 'tools', 'toolkit-check', 'principles.mjs');
-  if (!fs.existsSync(f) || !fs.readFileSync(f, 'utf8').includes("'--record'")) return;
-  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'land-readings-'))), run = owned([f, '--record'], tmp, { cwd: dir, env: { ...process.env, TMPDIR: tmp } });
-  let late, over = false;
-  const code = await Promise.race([run.done, new Promise((r) => { late = setTimeout(() => { over = true; r(null); }, ms); })]);
-  clearTimeout(late); await run.stop();
-  if (code !== 0) say(`the double readings were not made: ${over ? `stopped after ${ms / 1000} s, with all they started` : run.out().trim().split('\n').pop() || `exit ${code}`}`);
+/* What must not outlive the land: `end` is called as this process exits, a signal's end included (a signal alone ends
+   Node with no 'exit'), the last begun first; → what lets it go once it has ended by itself. The exit waits a tick, so a
+   wait for the lock is recorded first (lock.mjs hold). */
+const living = new Set(), endLiving = () => { for (const end of [...living].reverse()) end(); };
+const bySignal = (sig) => process.nextTick(() => process.exit(128 + os.constants.signals[sig]));
+const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+function endsWithLand(end) {
+  if (!living.size) { process.on('exit', endLiving); for (const sig of SIGNALS) process.on(sig, bySignal); }
+  living.add(end);
+  return () => { if (living.delete(end) && !living.size) { process.off('exit', endLiving); for (const sig of SIGNALS) process.off(sig, bySignal); } };
+}
+/* A command in a process group of its own, awaited, killed past `timeout` or with the land, all it started with it:
+   { status, stdout, stderr, over }, `over` where it ran past it. */
+const runBeside = (file, args, { env = process.env, timeout }) => new Promise((resolve) => {
+  const c = spawn(file, args, { env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  let stdout = '', stderr = '', over = false;
+  const kill = () => { for (const g of new Set([c.pid, ...groupsUnder(c.pid)])) try { process.kill(-g, 'SIGKILL'); } catch { /* the group is gone */ } };
+  const timer = setTimeout(() => { over = true; kill(); c.stdout.destroy(); c.stderr.destroy(); }, timeout), ended = endsWithLand(kill);
+  const end = (r) => { clearTimeout(timer); ended(); resolve({ stdout, stderr, over, ...r }); };
+  c.stdout.setEncoding('utf8'); c.stderr.setEncoding('utf8');
+  c.stdout.on('data', (d) => { stdout += d; }); c.stderr.on('data', (d) => { stderr += d; });
+  c.on('error', (e) => end({ status: null, stderr: e.message }));
+  c.on('close', (status) => end({ status }));
+});
+/* `pid` and every process under it, each { pid, group }, one ps read. */
+function treeOf(pid) {
+  let rows;
+  try { rows = execFileSync('ps', ['-axo', 'pid=,ppid=,pgid='], { encoding: 'utf8' }).trim().split('\n').map((l) => l.trim().split(/\s+/).map(Number)); } catch { return []; }
+  const kids = new Map(), pgid = new Map();
+  for (const [p, pp, g] of rows) { pgid.set(p, g); if (!kids.has(pp)) kids.set(pp, []); kids.get(pp).push(p); }
+  const out = [];
+  for (const todo = [pid]; todo.length;) { const p = todo.pop(); if (pgid.has(p)) out.push({ pid: p, group: pgid.get(p) }); todo.push(...(kids.get(p) || [])); }
+  return out;
 }
 /* As the land goes to take the lock: the warm is stopped, never waited on, and the merged tree it read removed; the
    gate hits the libraries it finished and reads the rest. */
@@ -734,12 +776,13 @@ async function quickCheck(main, sha) {
    2026-12-01: projects re-derived by hand and pushed ahead of their land turned every other session's land red.
    2026-12-24: written in the checkout itself, a save made during a build could be committed, or put back over. */
 const RE_DERIVED = 'Contracts re-derived after ';
+const pushMs = () => +process.env.TOOLKIT_LAND_PUSH_MS || 120000; // one push's limit: chosen 2026-12-24 (TOOLKIT_LAND_PUSH_MS: the tests')
 async function rederive(dir, base, sha) {
   const trees = [];
   try { return await rederiveIn(trees, dir, base, sha); } finally { for (const t of trees) t.remove(); }
 }
 async function rederiveIn(made, dir, base, sha) {
-  const req = createRequire(import.meta.url), { configAbove, pinAbove } = req('./toolkit-pin.cjs'), { expand, HOME } = req('../snapshot/projects.cjs');
+  const req = createRequire(import.meta.url), { configAbove, pinAbove, pinOf } = req('./toolkit-pin.cjs'), { expand, HOME } = req('../snapshot/projects.cjs');
   const said = [], tell = (l) => { said.push(l); say(l); };
   // (what is left of that bound caps each reading, fetch, build and push)
   const { runSteps, stepsMs } = req('../snapshot/after-steps.cjs'), bound = stepsMs(), until = Date.now() + bound;
@@ -756,59 +799,48 @@ async function rederiveIn(made, dir, base, sha) {
     const lines = why.split('\n').map((l) => l.trim()).filter(Boolean);
     return { ok: false, out: String(e.stdout || '').trim(), err: lines.find((l) => /^refused: /.test(l)) || why.split('\n').pop(), whole: lines.join('; ') };
   };
-  // (a toolkit script, in a process group of its own: stopped at its limit, what it started goes with it)
-  const NODE_MS = 900000, nodeIn = (env, ...a) => {
-    const timeout = within(NODE_MS), r = runGroup(process.execPath, a, { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26, timeout });
-    return r.status === 0 ? { ok: true, out: r.stdout.trim() } : failed({ stdout: r.stdout, stderr: r.stderr, message: r.error?.message }, r.over, timeout);
-  };
+  // (a toolkit script or a git that talks to a remote, stopped at its limit or with the land, what it started with it)
+  const beside = async (file, args, timeout, env) => { const r = await runBeside(file, args, { env, timeout }); return r.status === 0 ? { ok: true, out: r.stdout.trim() } : { ...failed(r, r.over, timeout), late: r.over }; };
+  const NODE_MS = 900000, nodeIn = (env, ...a) => beside(process.execPath, a, within(NODE_MS), env);
+  const remoteGit = (cwd, args, ms, env = process.env) => beside('git', ['-C', cwd, ...args], ms, quietEnv(cwd, env));
   const node = (...a) => nodeIn(process.env, ...a);
   // (a store under a public root is read and written under that root, as its layout resolves there; `trees`, a line
   // "<label>=<folder>" for each project read from a worktree of it: projects.cjs worktreeOf)
   const envIn = (root, trees) => ({ ...process.env, ...(root && { TOOLKIT_PROJECTS_ROOT: root }), ...(trees && { TOOLKIT_WORKTREE: trees }) });
-  // (the same, beside others)
-  const nodeBeside = (env, ...a) => new Promise((resolve) => {
-    const timeout = within(NODE_MS), c = spawn(process.execPath, a, { env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
-    let stdout = '', stderr = '', late = false;
-    const kill = () => { try { process.kill(-c.pid, 'SIGKILL'); } catch { /* the group is gone */ } };
-    const timer = setTimeout(() => { late = true; kill(); c.stdout.destroy(); c.stderr.destroy(); }, timeout);
-    process.on('exit', kill); // (a land that exits meanwhile leaves none running)
-    const end = (r) => { clearTimeout(timer); process.off('exit', kill); resolve(r); };
-    c.stdout.setEncoding('utf8'); c.stderr.setEncoding('utf8');
-    c.stdout.on('data', (d) => { stdout += d; }); c.stderr.on('data', (d) => { stderr += d; });
-    c.on('error', (e) => end(failed({ message: e.message }, false, timeout)));
-    c.on('close', (code) => end(code === 0 ? { ok: true, out: stdout.trim() } : failed({ stdout, stderr }, late, timeout)));
-  });
   const pg = (cwd, ...a) => run(['git', ...a], { cwd });
   // the branch a repo's contracts go to: its remote's default one, just fetched ({ remote, branch, tip }), or its own main
   // or master where it has no remote ({ branch, tip }); with `why`, and the step that settles it, where it may not be written
-  const mainAt = (top) => {
+  const mainAt = async (top) => {
     const remotes = pg(top, 'remote').out.split('\n').filter(Boolean), remote = remotes.includes('origin') ? 'origin' : remotes[0];
     if (!remote) { const branch = ['main', 'master'].find((b) => pg(top, 'rev-parse', '--verify', '-q', `refs/heads/${b}`).ok); return branch ? { branch, tip: `refs/heads/${branch}` } : { why: 'it has no remote and no main or master', step: `git -C ${top} branch` }; }
-    const f = quietGit(top, ['fetch', '-q', remote], { ms: within(fetchTimeoutMs()) });
+    const f = await remoteGit(top, ['fetch', '-q', remote], within(fetchTimeoutMs()));
     // (the remote's HEAD as last fetched, else asked of the remote: a repo pushed from a `git init` has none recorded)
     const branch = pg(top, 'symbolic-ref', '-q', '--short', `refs/remotes/${remote}/HEAD`).out.slice(remote.length + 1)
-      || /^ref: refs\/heads\/(\S+)\s+HEAD$/m.exec(quietGit(top, ['ls-remote', '--symref', remote, 'HEAD']).stdout || '')?.[1];
-    const stands = f.why ? { why: `${remote} could not be fetched (${f.why}), so what it holds is not known`, step: `git -C ${top} fetch ${remote}` } : !branch && { why: 'its default branch is not known', step: `git -C ${top} remote set-head ${remote} --auto` };
+      || /^ref: refs\/heads\/(\S+)\s+HEAD$/m.exec((await remoteGit(top, ['ls-remote', '--symref', remote, 'HEAD'], originTimeoutMs())).out)?.[1];
+    const stands = !f.ok ? { why: `${remote} could not be fetched (${f.err}), so what it holds is not known`, step: `git -C ${top} fetch ${remote}` } : !branch && { why: 'its default branch is not known', step: `git -C ${top} remote set-head ${remote} --auto` };
     return { remote, branch, tip: branch && `refs/remotes/${remote}/${branch}`, ...stands };
   };
   // every registered store, where its layout puts it (projects.cjs stores: a repo's snapshot.config.json paths)
-  const listOf = (root, trees) => {
-    const listed = nodeIn(envIn(root, trees), tool('snapshot/projects.cjs'), 'stores');
+  const listOf = async (root, trees) => {
+    const listed = await nodeIn(envIn(root, trees), tool('snapshot/projects.cjs'), 'stores');
     if (!listed.ok) { tell(`contracts not re-derived${root ? ` under ${root}` : ''}: the project list did not read (${listed.err})`); return null; }
     return listed.out.split('\n').filter(Boolean).map((l) => { const i = l.indexOf('\t'); return { label: l.slice(0, i), comps: l.slice(i + 1), root }; });
   };
   const there = (s) => path.isAbsolute(s.comps) && fs.existsSync(s.comps); // (a note, a store not read or not there, is bin/check's to say)
-  const listedStores = listOf(null)?.filter(there);
+  const listedStores = (await listOf(null))?.filter(there);
   if (!listedStores) return said;
   // (a project that pins a toolkit commit keeps the contracts its pin derives: it moves to a later derive in its own
   // commit, pin.mjs bump, never at another's land; its pin is in the snapshot.config.json nearest above its store)
   // (one set but not a full commit is said, its contracts still left alone: the project asked to be pinned)
-  const unpinned = () => listedStores.filter((s) => { const p = pinAbove(s.comps); if (p) tell(p.sha ? `${s.label}: pins the toolkit at ${p.sha.slice(0, 10)}: its contracts follow its pin, not re-derived here` : `${s.label}: ${p.why}: its contracts left alone, not re-derived here; set one with tools/project-check/pin.mjs`); return !p; });
+  // (asked of the checkout, and of the branch its contracts would go to: a checkout can be behind it, or on an older branch)
+  const pinned = (s, p) => { if (p) tell(p.sha ? `${s.label}: pins the toolkit at ${p.sha.slice(0, 10)}: its contracts follow its pin, not re-derived here` : `${s.label}: ${p.why}: its contracts left alone, not re-derived here; set one with tools/project-check/pin.mjs`); return !!p; };
+  // (the nearest config within a worktree: above it stands a person's checkout)
+  const configIn = (dir, tree) => { const at = configAbove(dir); return at && !path.relative(tree, at).startsWith('..') ? at : null; };
   // what the project says of its own (the snapshot.config.json nearest above the store, in its worktree `tree`): what it
   // builds from its library, where, and the trailers its hooks want: { repo, steps, trailers }, with `why` where they cannot be run
   const buildsOf = (comps, tree) => {
-    const repo = configAbove(comps);
-    if (!repo || path.relative(tree, repo).startsWith('..')) return { steps: [], trailers: [] };
+    const repo = configIn(comps, tree);
+    if (!repo) return { steps: [], trailers: [] };
     const { readRepoConfig, commitTrailers } = req('./repo-config.cjs');
     const { config, error } = readRepoConfig(repo);
     if (error) return { why: error };
@@ -843,10 +875,10 @@ async function rederiveIn(made, dir, base, sha) {
     // (the project's installed packages, copied once a worktree, for its builds and its hooks)
     if (!tree.given) { for (const l of link(mainOf(top), at, null, false, copied)) console.error(`${label}: ${l}`); tree.given = true; }
     const ignored = () => git(at, 'ls-files', '-o', '-i', '--exclude-standard', '--directory').split('\n').filter(Boolean), had = ignored();
-    const w = nodeIn(env, tool('component-contract/write.cjs'), read, '--only', ...folders);
+    const w = await nodeIn(env, tool('component-contract/write.cjs'), read, '--only', ...folders);
     if (!w.ok) return stop(`write.cjs failed (${w.err})`);
     inTree('add', '-A');
-    const red = await runSteps(own.steps, own.repo, { env, until, after: (step, r) => {
+    const red = await runSteps(own.steps, own.repo, { env, until, held: endsWithLand, after: (step, r) => {
       if (r.status === 0) { inTree('add', '-A'); return; }
       if (step.required) return;
       inTree('checkout', '-q', '--', ':/'); inTree('clean', '-q', '-fd');
@@ -866,15 +898,20 @@ async function rederiveIn(made, dir, base, sha) {
     if (unpushed()) return stop(...unpushed()); // (committed while its build ran)
     const now = git(at, 'rev-parse', 'HEAD');
     // (named, never the push default, and never forced)
-    const p = to.remote ? run(['git', 'push', '-q', to.remote, `${now}:refs/heads/${to.branch}`], { cwd: at, timeout: within(120000), env: quietEnv(at, env) }) : { ok: true };
-    if (!p.ok) return stop(`the push was refused (${p.whole})`);
+    const ref = `refs/heads/${to.branch}`, p = to.remote ? await remoteGit(at, ['push', '-q', to.remote, `${now}:${ref}`], within(pushMs()), env) : { ok: true };
+    // (one stopped at its limit may have reached the remote: asked, never guessed)
+    if (p.late) {
+      const asked = await remoteGit(top, ['ls-remote', to.remote, ref], originTimeoutMs());
+      if (!asked.ok) { clear(); tell(`${label}: the push was ${p.err}, and ${to.remote} did not say whether it holds it (${asked.err}): git -C ${top} ls-remote ${to.remote} ${ref} names ${now.slice(0, 10)} if it does; if not: ${cmd}`); return; }
+      if (asked.out.split(/\s/)[0] !== now) return stop(`the push was ${p.err}, and ${to.remote} does not hold it`);
+    } else if (!p.ok) return stop(`the push was refused (${p.whole})`);
     // the checkout that has the branch out follows only by git's own fast-forward, which refuses over a person's work
     const held = heldAt();
     const ff = held ? pg(held, '-c', 'merge.autoStash=false', '-c', 'advice.diverging=false', 'merge', '-q', '--ff-only', now) : to.remote ? { whole: `${to.branch} is not checked out` } : pg(top, 'update-ref', `refs/heads/${to.branch}`, now, start);
     const dirty = held && pg(held, 'status', '--porcelain', '--untracked-files=no').out ? 'commit or drop the uncommitted changes, then ' : '';
     if (!to.remote) { if (ff.ok) tell(`${label}: ${names} re-derived and committed; no remote to push to`); else stop(`${to.branch} could not be moved to it (${ff.whole})`, `${dirty}${cmd}`); return; }
     const step = !held ? `git -C ${top} fetch ${to.remote} ${to.branch}:${to.branch}` : `${dirty}git -C ${held} pull ${pg(held, 'rev-list', '-1', `${now}..HEAD`).out ? '--rebase' : '--ff-only'} ${to.remote} ${to.branch}`;
-    tell(`${label}: ${names} re-derived, committed and pushed${ff.ok ? '' : `; its checkout stays where it was (${ff.whole}): ${step}`}`);
+    tell(`${label}: ${names} re-derived, committed and pushed${p.late ? ` (the push was ${p.err}, and ${to.remote} holds it)` : ''}${ff.ok ? '' : `; its checkout stays where it was (${ff.whole}): ${step}`}`);
   };
   // a re-derive commit still on a project's own branch, as a land once left one: its person's to push, so said; and the
   // worktrees a killed land left there swept
@@ -884,18 +921,18 @@ async function rederiveIn(made, dir, base, sha) {
     if (n) tell(`${path.basename(top)}: ${n} commit(s) of re-derived contracts not pushed: git -C ${top} pull --rebase && git -C ${top} push`);
   }
   // only a landing that moved a file the derive reads re-derives
-  const inputs = node(tool('snapshot/check-specs.cjs'), '--inputs');
+  const inputs = await node(tool('snapshot/check-specs.cjs'), '--inputs');
   const moved = inputs.ok ? pg(dir, 'diff', '--name-only', base, sha, '--', ...inputs.out.split('\n').filter(Boolean)).out.split('\n').filter(Boolean) : ['tools', 'standards'];
   if (!moved.length) return said;
   // and every public root's (round-trip's outside libraries, projects.cjs roots --public), each under its root, listed
   // only once derive moved: the land's reading gate holds them to the base's derive too (reading-gate.mjs judgeOutside),
   // so one left stale by a derive change turned every later land red on main's own state (report a450daac, 2026-12-20:
   // one atlassian and five material3)
-  const pub = node(tool('snapshot/projects.cjs'), 'roots', '--public');
+  const pub = await node(tool('snapshot/projects.cjs'), 'roots', '--public');
   if (!pub.ok) tell(`public libraries' contracts not re-derived: their roots did not read (${pub.err})`);
-  for (const root of pub.ok ? pub.out.split('\n').filter(Boolean) : []) listedStores.push(...(listOf(root) || []).filter(there));
+  for (const root of pub.ok ? pub.out.split('\n').filter(Boolean) : []) listedStores.push(...(await listOf(root) || []).filter(there));
   if (!listedStores.length) return said;
-  const derived = unpinned();
+  let derived = listedStores.filter((s) => !pinned(s, pinAbove(s.comps)));
   if (!derived.length) return said;
   const tops = new Map(), roots = [...new Set(derived.map((s) => s.root))], envs = new Map();
   // each store read, and written, in a worktree of its repo at the branch its contracts go to, never where a person works;
@@ -906,51 +943,64 @@ async function rederiveIn(made, dir, base, sha) {
     if (!s.top) continue;
     const real = fs.realpathSync(s.comps), segs = real.split(path.sep), i = segs.lastIndexOf(HOME), folder = i > 0 ? segs.slice(0, i).join(path.sep) : configAbove(real);
     try {
-      if (!tops.has(s.top)) tops.set(s.top, { main: mainAt(s.top) });
+      if (!tops.has(s.top)) tops.set(s.top, { main: await mainAt(s.top) });
       const t = tops.get(s.top); s.main = t.main;
-      if (!t.main.tip || !pg(s.top, 'ls-tree', t.main.tip, '--', path.relative(s.top, real)).out) continue;
+      s.held = !!t.main.tip && !!pg(s.top, 'ls-tree', t.main.tip, '--', path.relative(s.top, real)).out;
+      if (!t.main.tip || !(s.held || folder)) continue;
       if (!t.tree) made.push(t.tree = temp(s.top, t.main.tip, () => []));
       s.tree = t.tree;
       s.line = `${s.label}=${path.join(s.tree.dir, path.relative(s.top, folder))}`;
     } catch (e) { s.why = `no worktree of its repo could be made (${String(e.stderr || e.message).trim().split('\n').pop()})`; }
   }
   for (const root of roots) {
-    const mine = derived.filter((s) => s.root === root && s.tree), trees = mine.map((s) => s.line).join('\n');
-    envs.set(root, envIn(root, trees));
-    const listed = trees ? listOf(root, trees) || [] : [];
-    for (const s of mine) { const at = listed.find((x) => x.label === s.label); if (at && there(at) && !path.relative(s.tree.dir, at.comps).startsWith('..')) s.read = at.comps; else s.why = `its store does not read at ${s.main.tip.replace(/^refs\/\w+\//, '')} (${at?.comps || 'not listed'})`; }
+    const mine = derived.filter((s) => s.root === root && s.tree), lines = (l) => l.map((s) => s.line).join('\n');
+    const listed = mine.length ? await listOf(root, lines(mine)) || [] : [];
+    // (its place as that branch's own layout gives it, which a checkout behind it may not know)
+    for (const s of mine) {
+      const at = listed.find((x) => x.label === s.label);
+      if (at && there(at) && !path.relative(s.tree.dir, at.comps).startsWith('..')) s.read = at.comps;
+      else if (s.held) s.why = `its store does not read at ${s.main.tip.replace(/^refs\/\w+\//, '')} (${at?.comps || 'not listed'})`;
+      else s.tree = null; // (not on that branch)
+    }
+    envs.set(root, envIn(root, lines(mine.filter((s) => s.tree && !s.why))));
   }
+  derived = derived.filter((s) => { const at = s.tree && !s.why && configIn(s.read, s.tree.dir); return !at || !pinned(s, pinOf(at)); });
+  if (!derived.length) return said;
   // (one check per root, its stores read under it, side by side as the land holds its slot meanwhile, at most as many as
   // the lock has slots; report c5e778e3: one after another, each up to 15 minutes. Said, and then written, in the roots'
   // order, whichever answers first)
   const all = {}, limit = limiter(slots());
-  const answers = await Promise.all(roots.map((root) => limit(() => nodeBeside(envs.get(root), tool('snapshot/check-specs.cjs'), ...derived.filter((s) => s.root === root).map((s) => s.read || s.comps), '--against', base, '--contracts', '--json'))));
+  const answers = await Promise.all(roots.map((root) => limit(() => nodeIn(envs.get(root), tool('snapshot/check-specs.cjs'), ...derived.filter((s) => s.root === root).map((s) => s.read || s.comps), '--against', base, '--contracts', '--json'))));
   for (const [i, root] of roots.entries()) {
     const c = answers[i];
     try { Object.assign(all, JSON.parse(c.out)); } catch { if (over()) continue; tell(`contracts not re-derived${root ? ` under ${root}` : ''}: the check gave no answer (${c.err || 'no output'})`); if (!root) return said; }
   }
   const subject = pg(dir, 'log', '-1', '--format=%s', `${base}..${sha}`, '--', ...moved).out || pg(dir, 'log', '-1', '--format=%s', sha).out;
-  const unreached = [];
+  const unreached = [], under = (root) => (root ? `TOOLKIT_PROJECTS_ROOT=${root} ` : '');
   for (const s of derived) {
-    const { label, comps, root } = s;
+    const { label, root } = s, comps = s.tree ? path.join(s.top, path.relative(s.tree.dir, s.read)) : s.comps;
     // (past the bound: named below, but one whose answer is that nothing is to be written)
-    if (over()) { const a = s.read && all[path.resolve(s.read)]; if (!a || a.none || a.rederive?.length) unreached.push(label); continue; }
+    if (over()) { const a = s.read && all[path.resolve(s.read)]; if (!a || a.none || a.rederive?.length) unreached.push(s); continue; }
     if (s.why) { tell(`${label}: ${s.why}: not re-derived, nothing written`); continue; }
     const r = all[path.resolve(s.read)] || all[fs.realpathSync(s.read)];
     if (!r) { tell(`${label}: contracts not re-derived: the check did not read its store`); continue; }
-    if (r.none) { tell(`${label}: no answer: ${r.none}: its contracts not re-derived; node tools/snapshot/check-specs.cjs ${comps} --against ${base.slice(0, 10)} asks again`); continue; }
+    if (r.none) { tell(`${label}: no answer: ${r.none}: its contracts not re-derived; ${under(root)}node tools/snapshot/check-specs.cjs ${comps} --against ${base.slice(0, 10)} asks again`); continue; }
     const folders = r.rederive || [];
     // a contract neither derive made is the project's to settle, said apart, never written over
     if (folders.length && r.bad.length) tell(`${label}: left as it is, ${r.bad.length} contract(s) the landed derive cannot account for: ${r.bad.join('; ')}`);
+    else if (r.bad.length) tell(`${label}: ${r.bad.length} contract(s) the landed derive cannot account for, left as they are`);
     if (!folders.length) continue;
     const names = folders.join(', '), own = s.tree ? buildsOf(s.read, s.tree.dir) : {};
-    const cmd = `${root ? `TOOLKIT_PROJECTS_ROOT=${root} ` : ''}node tools/component-contract/write.cjs ${comps} --only ${folders.join(' ')}${own.steps?.length ? ` && cd ${path.join(s.top, path.relative(s.tree.dir, own.repo))} && ${own.steps.map((x) => x.run).join(' && ')}` : ''}`;
+    const cmd = `${under(root)}node tools/component-contract/write.cjs ${comps} --only ${folders.join(' ')}${own.steps?.length ? ` && cd ${path.join(s.top, path.relative(s.tree.dir, own.repo))} && ${own.steps.map((x) => x.run).join(' && ')}` : ''}`;
     if (s.main?.why) { tell(`${label}: ${s.main.why}: not re-derived, nothing written: ${s.main.step}, then: ${cmd}`); continue; }
     if (!s.tree) { tell(`${label}: ${s.top ? `its store is not on ${s.main.branch} (untracked, ignored or on another branch)` : 'not in a git repo'}: ${names} not re-derived, nothing written: ${cmd}`); continue; }
     if (own.why) { tell(`${label}: ${own.why}: not re-derived, nothing written; once it is right: ${cmd}`); continue; }
     try { await rewrite(s, { own, names, folders, cmd, env: envs.get(root), subject, moved }); } catch (e) { tell(`${label}: ${names} not re-derived (${e.message.split('\n')[0]}): ${cmd}`); }
   }
-  if (unreached.length) tell(`not reached in the ${bound / 1000} s all projects share after a push: ${unreached.join(', ')}: contracts not re-derived; node tools/snapshot/check-specs.cjs <components folder> --against ${base.slice(0, 10)} names each one's`);
+  if (unreached.length) {
+    const outside = [...new Set(unreached.map((s) => s.root).filter(Boolean))].map((root) => `${under(root)}before it for ${unreached.filter((s) => s.root === root).map((s) => s.label).join(', ')}`);
+    tell(`not reached in the ${bound / 1000} s all projects share after a push: ${unreached.map((s) => s.label).join(', ')}: contracts not re-derived; node tools/snapshot/check-specs.cjs <components folder> --against ${base.slice(0, 10)} names each one's${outside.map((l) => `; ${l}`).join('')}`);
+  }
   return said;
 }
 

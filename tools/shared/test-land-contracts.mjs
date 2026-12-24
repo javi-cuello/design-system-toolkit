@@ -135,6 +135,11 @@ TOOLKIT="$(node -e "console.log(require('./snapshot.config.json').toolkit)")"
   // another session; its remote gone
   const behind = live('la', '1001'), theirs = elsewhere(behind, 'more.txt', 'more\n');
   const blocked = live('lb', '1002'); elsewhere(blocked, 'notes.txt', 'theirs\n'); edit(blocked, 'mine\n');
+  // its checkout behind a commit that moves its store and says so: written where that branch has it
+  const shifted = live('lr', '1019'), away = path.join(tmp, 'there-lr');
+  execFileSync('git', ['clone', '-q', shifted.origin, away], { stdio: 'ignore' });
+  git(away, 'mv', 'src/ds', 'src/kit'); { const f = path.join(away, 'snapshot.config.json'); fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('src/ds', 'src/kit')); }
+  git(away, 'commit', '-qam', 'the store moved'); git(away, 'push', '-q', 'origin', 'main');
   const diverged = live('lc', '1003'); elsewhere(diverged, 'more.txt', 'more\n'); edit(diverged, 'session\n'); git(diverged.repo, 'commit', '-qam', 'a session at work');
   const gone = live('ld', '1004'); git(gone.repo, 'remote', 'set-head', 'origin', '--auto'); fs.renameSync(gone.origin, `${gone.origin}.away`);
   // a tracked sheet built, an untracked file and an ignored one beside it, an uncommitted note left alone, and the trailer a
@@ -193,6 +198,7 @@ TOOLKIT="$(node -e "console.log(require('./snapshot.config.json').toolkit)")"
   assert.equal(git(behind.origin, 'rev-parse', 'main~1'), theirs, r.out);
   assert.deepEqual(files(behind), [behind.rel]);
   assert.doesNotMatch(body(behind), /Built:|Knowledge:/);
+  assert.deepEqual(files(shifted), ['src/kit/button/contract.json'], `a store its branch moved is re-derived where the branch has it, its checkout behind: ${r.out}`);
   // each checkout that could not follow, and the step that settles it: the re-derive is on its remote all the same
   assert.match(r.out, new RegExp(`lb: button re-derived, committed and pushed; its checkout stays where it was \\(.*notes\\.txt.*\\): commit or drop the uncommitted changes, then git -C ${blocked.repo} pull --ff-only origin main`), r.out);
   // one whose own main holds commits its remote does not, before its build or made during it: nothing is pushed over them
@@ -309,7 +315,12 @@ TOOLKIT="$(node -e "console.log(require('./snapshot.config.json').toolkit)")"
   const ended = new Promise((done) => killed.on('close', done));
   while (!fs.existsSync(building) && killed.exitCode === null) await new Promise((done) => setTimeout(done, 50));
   assert.ok(fs.existsSync(building), killedOut);
-  killed.kill('SIGKILL'); process.kill(-Number(fs.readFileSync(building, 'utf8')), 'SIGKILL'); await ended;
+  // (by a signal it can end on: the build, in a group of its own, ends with it)
+  const group = Number(fs.readFileSync(building, 'utf8')), dead = () => { try { process.kill(-group, 0); return false; } catch { return true; } };
+  killed.kill('SIGTERM'); await new Promise((done) => (killed.exitCode ?? killed.signalCode) !== null ? done() : killed.on('exit', done));
+  for (const t = Date.now(); !dead() && Date.now() - t < 3000;) await new Promise((done) => setTimeout(done, 50));
+  const ran = !dead(); if (ran) process.kill(-group, 'SIGKILL'); await ended;
+  assert.ok(!ran, `a build running after the push ends with a land ended by SIGTERM: ${killedOut}`);
   fs.rmSync(hold);
   assert.deepEqual(stateOf(waits), was, 'a land killed during a build wrote nothing in the checkout');
   assert.equal(git(waits.origin, 'rev-parse', 'main'), had);
