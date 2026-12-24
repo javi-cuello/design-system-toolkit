@@ -9,7 +9,8 @@ import { timed, slower, spreads, kept as keep, nameOf, RECORD } from './step-tim
 import { RECENT } from './check-parallel.mjs';
 
 let n = 0;
-const ok = (name, is, why = '') => { assert.ok(is, `${name}${why ? `: ${why}` : ''}`); n++; };
+// `why` that takes a run to say is given as a function, run only where the case fails: said beforehand, each such case ran twice
+const ok = (name, is, why = '') => { if (!is) assert.fail(`${name}: ${typeof why === 'function' ? why() : why}`); n++; };
 const bad = (steps, record) => slower(steps, { margin: 1, ...record }).filter((i) => i.bad).map((i) => i.what).join();
 const one = (ms) => new Map([['s_a', ms]]);
 
@@ -69,7 +70,7 @@ try {
   const kept = path.join(root, 'kept.json'), write = (o) => fs.writeFileSync(path.join(root, RECORD), JSON.stringify(o));
   const run = (...a) => spawnSync(process.execPath, [fileURLToPath(new URL('./step-times.mjs', import.meta.url)), ...a, '--root', root, '--durations', kept], { encoding: 'utf8' });
   write({ margin: 1, steps: { s_a: 10, s_gone: 1 } });
-  ok('no kept times: every step bad, never none', run('--count').stdout === '3 of 3\n', run('--count').stdout);
+  ok('no kept times: every step bad, never none', run('--count').stdout === '3 of 3\n', () => run('--count').stdout);
   fs.writeFileSync(kept, '{"s_a":50,"s_b":6}');
   run('--record');
   ok('--record adds and drops, and moves no time', JSON.stringify(JSON.parse(fs.readFileSync(path.join(root, RECORD))).steps) === '{"s_a":10,"s_b":6}');
@@ -94,14 +95,14 @@ try {
   const at = (dir) => { const r = spawnSync(process.execPath, [fileURLToPath(new URL('./step-times.mjs', import.meta.url)), '--count', '--root', dir, '--durations', kept], { encoding: 'utf8' }); return r.stdout.trim() + (/higher load/.test(r.stderr) ? ' said' : ''); };
   fs.writeFileSync(kept, '{"s_a":10,"s_b":6}'); ran(6, 1);
   git(root, 'commit', '-q', '--allow-empty', '-m', 'slower'); ran(60, 3);
-  ok('a step over its time only under a higher load than a run within it is said and not counted', at(root) === '0 of 2 said', at(root));
+  ok('a step over its time only under a higher load than a run within it is said and not counted', at(root) === '0 of 2 said', () => at(root));
   ran(60, 1);
-  ok('a step this branch slowed is bad here and good at its base', at(root) === '1 of 2' && at(base) === '0 of 2', `${at(root)}, ${at(base)}`);
+  ok('a step this branch slowed is bad here and good at its base', at(root) === '1 of 2' && at(base) === '0 of 2', () => `${at(root)}, ${at(base)}`);
   ran(60, 3);
-  ok('…and a later run under a higher load does not hide it', at(root) === '1 of 2', at(root));
+  ok('…and a later run under a higher load does not hide it', at(root) === '1 of 2', () => at(root));
   ran(6, 1); fs.writeFileSync(path.join(root, 'work'), ''); ran(60, 1);
-  ok('…and a run with uncommitted work is this tree\'s alone', at(root) === '1 of 2' && at(base) === '0 of 2', `${at(root)}, ${at(base)}`);
+  ok('…and a run with uncommitted work is this tree\'s alone', at(root) === '1 of 2' && at(base) === '0 of 2', () => `${at(root)}, ${at(base)}`);
   fs.rmSync(path.join(root, 'work'));
-  ok('…while it is uncommitted', at(root) === '0 of 2', at(root));
+  ok('…while it is uncommitted', at(root) === '0 of 2', () => at(root));
 } finally { fs.rmSync(root, { recursive: true, force: true }); }
 console.log(`${n} passed`);

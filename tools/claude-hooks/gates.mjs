@@ -87,7 +87,7 @@ export const PLAN = ['Aim', 'Goal', 'Measure', 'Claims', 'Budget'];
 
 /* Unreviewed work a session left uncommitted, kept for the next session in
    the same repo: two small halves in two sessions are one full-size change. */
-const carryPath = () => path.join(stateDir(), 'toolkit-gates-carry.json');
+export const carryPath = () => path.join(stateDir(), 'toolkit-gates-carry.json');
 
 const KEPT = /^toolkit-(plan-.+\.md|gates-.+\.json|pending-.+)$/;
 /* At a session's start: what an older gate left in $TMPDIR moves here, never over a file already here (copied where the
@@ -115,7 +115,7 @@ const WEEK = 7 * 24 * 3600 * 1000;
 
 export const off = () => process.env.TOOLKIT_GATES === 'off' || !!process.env.TOOLKIT_EVAL_COPY;
 export { planPath, section };
-const statePath = (session) => path.join(stateDir(), `toolkit-gates-${session || 'none'}.json`);
+export const statePath = (session) => path.join(stateDir(), `toolkit-gates-${session || 'none'}.json`);
 
 const empty = () => ({ files: {}, wide: [] });
 const VERSION = 4;

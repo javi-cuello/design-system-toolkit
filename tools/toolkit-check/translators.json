@@ -12,7 +12,9 @@
       },
       "sameOutput": "tools/component-contract/test-same-output.mjs#derive.cjs: the same specs give the same contracts",
       "paid": {
-        "shape": "tools/component-contract/test-contract.mjs#a text property's default the walk does not record is left unwritten and said as a gap, never the words its layer holds in the default variant, and never a key a variant is chosen by"
+        "shape": "tools/component-contract/test-contract.mjs#a text property's default the walk does not record is left unwritten and said as a gap, never the words its layer holds in the default variant, and never a key a variant is chosen by",
+        "invents": "tools/component-contract/test-contract.mjs#a boolean the walk flips no tree for has no default written, a gap, never false",
+        "assists": "tools/component-contract/test-contract.mjs#…where nothing tells the two apart, which one the boolean shows is a gap: it is said to show none, and no layer is written added or removed"
       },
       "turns": "design → contract"
     },
@@ -131,7 +133,8 @@
       },
       "sameOutput": "tools/component-contract/test-same-output.mjs#contract-rows.mjs: the same walk gives the same rows",
       "paid": {
-        "shape": "tools/component-contract/test-contract-rows.mjs#an entry carries the facts its rows leave out, in the one shape"
+        "shape": "tools/component-contract/test-contract-rows.mjs#an entry carries the facts its rows leave out, in the one shape",
+        "invents": "tools/component-contract/test-contract-rows.mjs#a boolean whose default the contract does not record marks neither value as the default"
       },
       "turns": "contract, and the stored spec's axis options → table rows"
     },
@@ -520,7 +523,8 @@
         "library": "skills/figma-context-capture/tests/test-passes.mjs#pass C scales: a value that is no number (a string, null) is listed, never dropped"
       },
       "paid": {
-        "shape": "skills/figma-context-capture/tests/test-passes.mjs#pass C scales: a value that is no number (a string, null) is listed, never dropped"
+        "shape": "skills/figma-context-capture/tests/test-passes.mjs#pass C scales: a value that is no number (a string, null) is listed, never dropped",
+        "guesses": "skills/figma-context-capture/tests/test-passes.mjs#pass C scales: a kind guessed from a family's name is marked, in the audit or skipped, and one with no kind is not"
       },
       "turns": "a library's variables → the audit's spacing and radius scales"
     },

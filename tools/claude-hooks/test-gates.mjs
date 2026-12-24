@@ -4,64 +4,19 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
-import { reviewLaunch, rulesBrief, planGate, wentOn, inlineScript, stopGate, shellWrites, shellDir, bareShell, readOnlyShell, scriptWritten, planPath, size, advance, isReview, lineDiff, isPush, CHECK_TAIL, citing, openPlans, OUTCOME, methodGaps, methodTerms, reviewedTrees, reviewHookGap, briefHookGap, treeSig } from './gates.mjs';
-import { planDone, stageOrder, orderWarning, reportState, planTitle, exitCommand, numberingGaps, noteCurrent, revalidationGaps, currentFile, REVALIDATE_FROM, progressGaps, logProgress, progressFile, appetiteMs, startFile, sizeGaps, pieceStart, pieceEnd, goalHash, lessonGaps } from './stages.mjs';
-import * as movesModule from './moves.mjs';
-import { counter, movesOf, movesOwed, answered, principleList, principleAnswers, principleGaps, judged } from './moves.mjs';
-import { listOf } from '../toolkit-check/principles.mjs';
+import { reviewLaunch, rulesBrief, planGate, wentOn, inlineScript, stopGate, shellWrites, shellDir, bareShell, readOnlyShell, scriptWritten, planPath, size, advance, isReview, lineDiff, isPush, CHECK_TAIL, citing, reviewedTrees, reviewHookGap, briefHookGap, treeSig, statePath, carryPath } from './gates.mjs';
+import { stageOrder, orderWarning, reportState, planTitle, exitCommand, numberingGaps, startFile, goalHash } from './stages.mjs';
+import { counter, movesOf, movesOwed, answered, principleList, principleAnswers, judged } from './moves.mjs';
 import { fold } from './reports.mjs';
 import { note, gateCost, gateOf, target, RETRY_MS } from './refusals.mjs';
-// the hooks' shared-state sync (state.mjs) never runs from a test: it would reach this machine's repo
-process.env.TOOLKIT_STATE_SYNC = 'off';
+import { gatesBench, HERE, TOOLKIT, REPOS, realCount, COUNTS, touched, realTouched, user, harness, PLAN_TEXT, DONE, call, edit, review, MET, ANSWERS, result, withId, checkResult, at, lines } from './gates-bench.mjs';
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
-const TOOLKIT = fs.realpathSync(path.resolve(HERE, '../..'));
-const REPOS = [TOOLKIT];
-// the tests edit the main checkout as sessions did before worktrees; the redirect has its own test, which turns it on
-process.env.TOOLKIT_WORKTREES = 'off';
-delete process.env.TOOLKIT_GATES; delete process.env.TOOLKIT_EVAL_COPY;
+const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-gates-')));
+test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 // state, plans and the carry between sessions live in tmp: the tests keep their own
-process.env.TMPDIR = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-gates-')));
-process.env.TOOLKIT_STATE_DIR = process.env.TMPDIR; // never the real plans
-process.env.TOOLKIT_LOCK_DIR = path.join(process.env.TMPDIR, 'toolkit-measure.lock'); // never the real lock
-process.env.TOOLKIT_LOCK_SLOTS = '1';
-delete process.env.TOOLKIT_LOCK_HELD; // run under bin/check, which holds it: this test takes its own
-process.env.TOOLKIT_TRANSCRIPTS = path.join(process.env.TMPDIR, 'projects'); // never the real sessions' transcripts
-
-// no case counts the real tree but the one that says so
-const realCount = counter.run, COUNTS = { A1: { n: 4, of: 33 }, C1: { n: 0, of: 24 }, H1: { why: 'broken' } };
-counter.run = () => COUNTS;
-// the lines a change touched: here any line the tree has, so an answer can cite a file that stands; the real reader has its own case
-const touched = movesModule.touched || {}, realTouched = touched.of;
-touched.of = (tree) => ({ has: (ref) => { const [, f, n] = ref.match(/^(.*):(\d+)$/); try { return !f.startsWith('..') && n > 0 && n <= fs.readFileSync(path.join(tree, f), 'utf8').trimEnd().split('\n').length; } catch { return false; } } });
-
-let n = 0;
-/* A session: a transcript built from turns, and its own id so no state leaks.
-   It opens with the repo's check run and read, as §D 0 has every piece of work begin. */
-function session(lines, { checked = true } = {}) {
-  const id = `test-gates-${process.pid}-${n++}`;
-  const file = path.join(os.tmpdir(), `${id}.jsonl`);
-  // dated long ago: a shell call's span is read from disk, and a file another session saves now must not fall in it
-  const old = (rec) => ({ ...rec, timestamp: '2020-01-01T00:00:00.000Z' });
-  const opening = checked ? [old(withId(call('Bash', { command: 'bin/check' }), `check-${id}`)), old(checkResult(`check-${id}`))] : [];
-  fs.writeFileSync(file, [...opening, ...lines].map((l) => JSON.stringify(l)).join('\n') + '\n');
-  return { id, file, clean: () => { for (const f of [file, planPath(id), path.join(os.tmpdir(), `toolkit-gates-${id}.json`)]) fs.rmSync(f, { force: true }); } };
-}
-const user = (text) => ({ type: 'user', origin: { kind: 'human' }, message: { content: text } });
-const harness = (text) => ({ type: 'user', isMeta: true, origin: null, message: { content: text } });
-const PLAN_TEXT = '# Plan\n## Before\ngreen\n§D 1 no owner; §D 2 yes; §D 5 stored\n## Aim\nwhat the person asked\n## Goal\nx\n## Measure\nbefore: node eval.mjs — 3 of 9 differ\nmoves: none — this plan is a stand-in\n## Impact\ntoolkit: a.mjs (2 readers)\n## Claims\nnone believed\n## Beyond scope\nnone\n## Budget\nappetite: 1h, one review round\n## Review\n2 agents\n';
-const DONE = 'Done.\nMeasure: 3 of 9 differ → 0.\nToolkit: nothing; checked the standards.\nOpen: nothing.';
-const call = (name, input) => ({ type: 'assistant', cwd: TOOLKIT, message: { content: [{ type: 'tool_use', name, input }] } });
-const edit = (rel, lines = 1) => call('Edit', { file_path: path.join(TOOLKIT, rel), old_string: 'a', new_string: Array(lines).fill('b').join('\n') });
-const review = (extra = {}) => call('Agent', { description: 'Review the gates', prompt: 'Review this diff', subagent_type: 'Explore', ...extra });
-// each principle answered, at a line of the tree reviewed
-const MET = (at) => principleList().map((p) => `${p.id}: met — ${at}`).join('\n');
-// a reviewer's report with both set answers and every principle (§D 0), each at a line this tree has
-const ANSWERS = MET('bin/check:1') + '\nNo High.\nClass: one reader skips rows, tools/claude-hooks/gates.mjs:1\nReplaced: a copy of the reader, tools/claude-hooks/moves.mjs:1';
-const result = (id, is_error) => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, is_error, content: 'x' }] } });
-const withId = (rec, id) => { rec.message.content[0].id = id; return rec; };
-const checkResult = (id, out = 'skills ok\ngreen') => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: out }] } });
+process.env.TOOLKIT_STATE_DIR = tmp; // never the real plans
+process.env.TOOLKIT_LOCK_DIR = path.join(tmp, 'toolkit-measure.lock'); // never the real lock
+const { session } = gatesBench(tmp);
 
 test('a shell command writes only where it redirects, tees or edits in place, never inside quotes', () => {
   assert.deepEqual(shellWrites(`node -e "import('x').then(({a})=>a)"`, TOOLKIT), []);
@@ -482,6 +437,7 @@ test('plan gate: the call that makes the work full is refused until a plan exist
     assert.match(String(planGate(p.id, p.file, [TOOLKIT, other], next, TOOLKIT)), /a bin\/check run in/, `"${cmd}" is the other repo's check, not this one's`);
     p.clean();
   }
+  fs.rmSync(other, { recursive: true, force: true });
   // reading the check, or one run in a folder the gate cannot read, credits no repo
   for (const cmd of ['cat bin/check bin/check-lib.sh', 'cd "$X" && bin/check', 'cd - && bin/check']) {
     const p = session([dated(withId(call('Bash', { command: cmd }), 'r1')), dated(checkResult('r1', 'green() {\ngreen')), user('go'), edit('a.mjs', 200)], { checked: false });
@@ -499,49 +455,6 @@ test('plan gate: the call that makes the work full is refused until a plan exist
   }
   fs.writeFileSync(planPath(s.id), PLAN_TEXT);
   assert.equal(planGate(s.id, s.file, REPOS, next, TOOLKIT), null);
-  s.clean();
-});
-
-test('re-validation: a stage that becomes current is checked against what moved, with its token plan, before its first full-size edit (§D 28)', () => {
-  const s = session([edit('a.mjs'), edit('b.mjs'), edit('c.mjs')]);
-  const next = { name: 'Edit', input: { file_path: path.join(TOOLKIT, 'd.mjs'), old_string: 'a', new_string: 'b' } };
-  const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv'); };
-  const today = day(0);
-  const TABLE = '| Stage | Goal | Measure | Exit | Today |\n|---|---|---|---|---|\n| S0 base | a | m | `true` | x |\n| S1 next | b | m | `false` | y |\n';
-  const PLAN = (cur, lines = '') => PLAN_TEXT.replace('## Aim\nwhat the person asked', '## Aim\nwhat the person asked\nsuccess: eval shows 9 of 9 the same, `node eval.mjs`').replace('## Goal\nx', `## Goal\nx\nStage: ${cur}`) + `## Stages\n${TABLE}## Current stage: ${cur}\n${lines}`;
-  const REV = (d, body = 'aim: serves success; needs: S0 done, as assumed; exit: `false` ran today, before: 1; size: 1 holds; moved: report x settled; holds') => `Revalidated (${d}): ${body}\n`;
-  const TOK = (d, body = 'models: sonnet for search; parallel: two fronts; trimmed: bin/check through tail; clears: between pieces; budget: 300k') => `Tokens (${d}): ${body}\n`;
-  const exits = path.join(process.env.TOOLKIT_STATE_DIR, 'toolkit-stage-exits.jsonl');
-  const gate = (text) => { fs.writeFileSync(planPath(s.id), text); return String(planGate(s.id, s.file, REPOS, next, TOOLKIT)); };
-  // the first stage the gate sees in a plan was current before it watched (the rule's start, or a plan laid out that day)
-  assert.equal(gate(PLAN('S0')), 'null', 'a plan\'s first current stage, seen first, owes no re-validation');
-  // the stage moves: S0 exits, S1 becomes current, and owes one
-  fs.appendFileSync(exits, JSON.stringify({ stage: 'S0', code: 0, at: 'y', command: 'true', plan: planPath(s.id) }) + '\n');
-  assert.match(gate(PLAN('S1')), /a "Revalidated \(YYYY-MM-DD\): …" line under "Current stage: S1", dated [\d-]+ or later[^]*a "Tokens \(YYYY-MM-DD\): …" line under "Current stage: S1"/, 'a stage made current is refused before its first full-size edit until it is re-validated, with its token plan');
-  assert.match(gate(PLAN('S1', REV(day(-1)) + TOK(today))), /a "Revalidated \(YYYY-MM-DD\): …" line/, 'a re-validation dated before the stage became current is not one');
-  assert.match(gate(PLAN('S1', REV(today, 'aim: yes; needs: yes; exit: ran; size: 1; holds') + TOK(today))), /S1's Revalidated line to answer "before:", "moved:"/, 'each question is answered: the fresh before: and what moved');
-  assert.match(gate(PLAN('S1', REV(today, 'aim: a; needs: b; exit: c, before: 1; size: 1; moved: none') + TOK(today))), /end in "holds" or "adjusted: <what>"/, 'a re-validation says it holds or what it adjusted');
-  assert.match(gate(PLAN('S1', REV(today) + TOK(today, 'models: sonnet; parallel: none; trimmed: tail; clears: yes'))), /S1's Tokens line to answer "budget:"/, 'the token plan names its budget');
-  assert.equal(gate(PLAN('S1', REV(today, 'aim: a; needs: b; exit: c, before: 1; size: 3, was 1; moved: S0 landed less; adjusted: Size 1 → 3') + TOK(today))), 'null', 'an adjusted re-validation with its token plan passes');
-  assert.equal(gate(PLAN('S1', REV(today) + TOK(today))), 'null', 'one that holds passes');
-  fs.rmSync(exits, { force: true });
-  // the record: one line per change of a plan's current stage, the first one `first`
-  const file = path.join(process.env.TOOLKIT_STATE_DIR, 'current-test.jsonl');
-  fs.rmSync(file, { force: true });
-  assert.deepEqual(noteCurrent('/p.md', 'S2', '2026-12-10', file), { plan: path.resolve('/p.md'), stage: 'S2', since: '2026-12-10', first: true }, 'the first sight of a plan is first');
-  assert.equal(noteCurrent('/p.md', 'S2', '2026-12-16', file).since, '2026-12-10', 'the same stage keeps the day it became current');
-  assert.deepEqual(noteCurrent('/p.md', 'S3', '2026-12-16', file), { plan: path.resolve('/p.md'), stage: 'S3', since: '2026-12-16', first: false }, 'a change is recorded with its day');
-  assert.equal(fs.readFileSync(file, 'utf8').trim().split('\n').length, 2, 'only changes are written');
-  assert.deepEqual(revalidationGaps('## Current stage: S3\n', { stage: 'S3', since: '2026-12-14', first: false }), [], `a stage current before the rule's start (${REVALIDATE_FROM}) owes none`);
-  // a moved plan is first seen again: past the rule's start it still owes, unless its stage is the table's first row
-  const after = (d) => { const x = new Date(`${REVALIDATE_FROM}T12:00:00`); x.setDate(x.getDate() + d); return x.toLocaleDateString('sv'); };
-  const plan1 = PLAN('S1'), plan0 = PLAN('S0');
-  assert.deepEqual(revalidationGaps(plan0, noteCurrent('/q.md', 'S0', after(1), file)), [], 'a plan first seen at its first row owes none');
-  assert.equal(revalidationGaps(plan1, noteCurrent('/q.md', 'S1', after(2), file)).length, 2, 'S1 made current owes both lines');
-  assert.equal(revalidationGaps(plan1, noteCurrent('/moved/q.md', 'S1', after(2), file)).length, 2, 'the same plan moved (mv) still owes both');
-  assert.deepEqual(revalidationGaps(plan1, noteCurrent('/r.md', 'S1', REVALIDATE_FROM, file)), [], "a plan first seen on the rule's start day was current before it");
-  assert.ok(currentFile().startsWith(process.env.TOOLKIT_STATE_DIR), 'the record lives in the state folder');
-  fs.rmSync(file, { force: true });
   s.clean();
 });
 
@@ -666,7 +579,7 @@ test('review rounds: the review that opens a tree\'s third round is refused unti
   assert.equal(commit.add(at(call('Bash', { command: 'git commit -am fix' })), on('w1', 'h2')).rounds[W('w1')].n, 2, 'a commit in the same call, the tree clean again: a new round');
   commit.clean();
   const old = flow();
-  fs.writeFileSync(path.join(process.env.TMPDIR, `toolkit-gates-${old.id}.json`), JSON.stringify({ version: 4, rounds: { [W('w2')]: [{ id: 'a', at: Date.now() }, { id: 'b', at: Date.now() }] }, rootless: [] }));
+  fs.writeFileSync(statePath(old.id), JSON.stringify({ version: 4, rounds: { [W('w2')]: [{ id: 'a', at: Date.now() }, { id: 'b', at: Date.now() }] }, rootless: [] }));
   touch('w2');
   assert.equal(old.add(on('w2', 'o1')).rounds[W('w2')].n, 1, 'a round of the old shape is dropped as the state loads, never read as one: the next review opens round 1');
   old.clean();
@@ -704,7 +617,7 @@ test('review rounds: the review that opens a tree\'s third round is refused unti
   const closed = flow();
   fs.writeFileSync(path.join(W('w2'), 'n.mjs'), 'b');
   closed.add(at(call('Write', { file_path: path.join(W('w2'), 'n.mjs'), content: 'b' })), on('w2', 'z1'));
-  const stFile = path.join(process.env.TMPDIR, `toolkit-gates-${closed.id}.json`), kept = JSON.parse(fs.readFileSync(stFile, 'utf8'));
+  const stFile = statePath(closed.id), kept = JSON.parse(fs.readFileSync(stFile, 'utf8'));
   fs.writeFileSync(stFile, JSON.stringify({ ...kept, total: { files: {}, wide: [] }, since: { files: {}, wide: [] } })); // a piece closed: its count empties
   assert.equal(closed.add(on('w2', 'z2')).rounds[W('w2')].n, 1, 'closing a piece of work does not move the tree: the same round');
   closed.clean();
@@ -790,8 +703,6 @@ function repo() {
   git('init', '-q'); git('add', '.'); git('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'base');
   return dir;
 }
-const at = (rec, ms) => ({ ...rec, timestamp: new Date(ms).toISOString() });
-const lines = (n) => Array(n).fill('line').join('\n');
 
 test('feedback gate: a background review is waited on until its notification comes back', () => {
   const launched = { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'r1', content: [{ type: 'text', text: 'Async agent launched successfully.' }] }] } };
@@ -1028,12 +939,12 @@ test('small work one session leaves uncommitted is carried into the next session
     fs.appendFileSync(c.file, JSON.stringify(user('go on')) + '\n' + JSON.stringify(editOf('other.mjs', 20)) + '\n');
     assert.equal(stopGate(c.id, c.file, [dir], 'Done.', dir), null);
     assert.equal(more(c, 'm4', 'other.mjs'), null, "committed by its session: no longer anyone else's to review");
-    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(os.tmpdir(), 'toolkit-gates-carry.json'), 'utf8')), {}, 'the carry file empties');
+    assert.deepEqual(JSON.parse(fs.readFileSync(carryPath(), 'utf8')), {}, 'the carry file empties');
   } finally { for (const x of [a, b, c]) x.clean(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('a carry file of the wrong shape is ignored, never crashes a gate', () => {
-  fs.writeFileSync(path.join(os.tmpdir(), 'toolkit-gates-carry.json'), JSON.stringify({ x: { at: Date.now(), files: null, wide: [] }, y: 3 }));
+  fs.writeFileSync(carryPath(), JSON.stringify({ x: { at: Date.now(), files: null, wide: [] }, y: 3 })); // not-shared: the carry is in this suite's own state folder
   const s = session([user('go'), edit('a.mjs', 5)]);
   assert.equal(stopGate(s.id, s.file, REPOS, 'Done.', TOOLKIT), null);
   s.clean();
@@ -1226,95 +1137,6 @@ test('a typo fixed inside a long anchor is one line, even in a standard', () => 
   s.clean();
 });
 
-test('a plan outlives its pieces: each close measures again into it, and only a plan marked done is put aside', () => {
-  const s = session([user('build it'), edit('a.mjs', 200), review()]);
-  const close = DONE + '\nDocs: README.md still right.';
-  fs.writeFileSync(planPath(s.id), PLAN_TEXT);
-  assert.match(String(stopGate(s.id, s.file, REPOS, close)), /stays open after this piece[\s\S]*"after:" line/, 'a piece closes only once its measure is written back into the plan');
-  fs.writeFileSync(planPath(s.id), PLAN_TEXT.replace('3 of 9 differ\n', '3 of 9 differ\nafter: node eval.mjs — 1 of 9 differ\n'));
-  assert.match(String(stopGate(s.id, s.file, REPOS, close)), /"course:" line under Goal/, 'a number written back is not enough: the course is re-assessed from it');
-  fs.writeFileSync(planPath(s.id), PLAN_TEXT.replace('3 of 9 differ\n', '3 of 9 differ\nafter: node eval.mjs — 1 of 9 differ\n').replace('## Goal\nx', '## Goal\nx\ncourse: kept; the split shows most rows are ours'));
-  assert.match(String(stopGate(s.id, s.file, REPOS, close)), /"outcome:" line under Goal/, 'a piece closes on one of four outcomes (§D 28)');
-  fs.writeFileSync(planPath(s.id), PLAN_TEXT.replace('3 of 9 differ\n', '3 of 9 differ\nafter: node eval.mjs — 1 of 9 differ\n').replace('## Goal\nx', '## Goal\nx\ncourse: kept; the split shows most rows are ours\noutcome: land'));
-  const parked = (o) => fs.writeFileSync(planPath(s.id), PLAN_TEXT.replace('3 of 9 differ\n', '3 of 9 differ\nafter: node eval.mjs — 1 of 9 differ\n').replace('## Goal\nx', `## Goal\nx\ncourse: kept; the split shows most rows are ours\n${o}`));
-  parked('outcome: park');
-  assert.match(String(stopGate(s.id, s.file, REPOS, close)), /parks with no plan to come back: write it as "outcome: park — fix: <approach>; reopens: <what frees it>"/, 'a bare park is refused, naming the shape it wants (report cd330879)');
-  parked('outcome: park — waits on F4');
-  assert.match(String(stopGate(s.id, s.file, REPOS, close)), /parks with no plan to come back/, 'a park with only its why is refused too');
-  parked('outcome: park — fix: retry the reader once F4 lands; reopens: F4 merged');
-  assert.equal(stopGate(s.id, s.file, REPOS, close), null, 'a park naming its fix and what reopens it closes the piece');
-  fs.writeFileSync(planPath(s.id), PLAN_TEXT.replace('3 of 9 differ\n', '3 of 9 differ\nafter: node eval.mjs — 1 of 9 differ\n').replace('## Goal\nx', '## Goal\nx\ncourse: kept; the split shows most rows are ours\noutcome: land'));
-  assert.equal(stopGate(s.id, s.file, REPOS, close), null);
-  assert.equal(fs.existsSync(planPath(s.id)), true, 'the plan is kept for the next piece');
-  assert.doesNotMatch(String(planGate(s.id, s.file, REPOS, { name: 'Edit', input: { file_path: path.join(TOOLKIT, 'b.mjs'), old_string: 'a', new_string: Array(150).fill('b').join('\n') } }, TOOLKIT)), /Write the plan/, 'the next piece completes the same plan, not a blank one');
-  fs.rmSync(planPath(s.id));
-  s.clean();
-  const d = session([user('build it'), edit('a.mjs', 200), review()]);
-  fs.writeFileSync(planPath(d.id), 'Status: done\n' + PLAN_TEXT.replace('3 of 9 differ\n', '3 of 9 differ\nafter: 0 of 9\n'));
-  assert.match(String(stopGate(d.id, d.file, REPOS, close)), /marked done but says no outcome/, 'a done plan is told it lacks only its outcome');
-  fs.writeFileSync(planPath(d.id), 'Status: done\n' + PLAN_TEXT.replace('3 of 9 differ\n', '3 of 9 differ\nafter: 0 of 9\n').replace('## Goal\nx', '## Goal\nx\noutcome: landed'));
-  assert.equal(stopGate(d.id, d.file, REPOS, close), null);
-  assert.equal(fs.existsSync(planPath(d.id)), false, 'a plan whose whole goal is met is put aside');
-  for (const f of fs.readdirSync(os.tmpdir()).filter((f) => f.startsWith(`toolkit-plan-${d.id}-`))) fs.rmSync(path.join(os.tmpdir(), f));
-  d.clean();
-});
-
-test('a staged plan\'s head: from its title, past a leading status line and fenced code; an outcome is one word of four', async () => {
-  const { headLines } = await import('./stages.mjs');
-  const body = 'line\n'.repeat(200);
-  assert.equal(headLines('Status: done\n# Plan\n' + body) > 80, true, 'a leading status line is not the title');
-  assert.equal(headLines('# Plan\n```\n# c\n```\n' + body) > 80, true, 'a heading in a fence is not the log');
-  assert.equal(headLines('# Plan\n' + 'l\n'.repeat(78) + '# Log\n' + body), 78);
-  assert.equal(headLines('# Plan\n' + 'l\n\n'.repeat(60) + '# Log\n'), 60, 'blank lines are not counted');
-  assert.equal(headLines('# Plan\n' + 'l\n'.repeat(60) + '## Progress\n- one | 10% |\n- two | 100%\n# Log\n'), 61, 'the progress rows are not counted in the head');
-  for (const ok of ['outcome: land', '**outcome:** split into two lands', 'outcome: park — fix: retry the reader once F4 lands; reopens: F4 merged', 'outcome: parked, fix: a cached reader; reopens: the person rules', 'outcome: killed']) assert.match(ok, OUTCOME, ok);
-  for (const no of ['outcome: park', 'outcome: park — waits on F4', 'outcome: parked — waits on the person', 'outcome: park — fix: a cached reader', 'outcome: land | split | park | kill', 'outcome: land, park', 'outcome: landing', 'outcome: kill-switch', 'the outcome: land']) assert.doesNotMatch(no, OUTCOME, no);
-});
-
-test('a plan is done only by a line saying so, never a sentence about when it will be', () => {
-  assert.equal(planDone('# P\nStatus: done\n'), true);
-  assert.equal(planDone('# P\n**Status:** done.\n'), true);
-  assert.equal(planDone('# P\nStatus: done once eval shows 0 of 9\n'), false);
-  assert.equal(planDone('> mark it Status: done only when the whole goal is met'), false);
-});
-
-test('the next piece reviews a kept plan before it starts', () => {
-  const s = session([user('build it'), edit('a.mjs', 200), review()]);
-  const close = DONE + '\nDocs: README.md still right.';
-  fs.writeFileSync(planPath(s.id), PLAN_TEXT.replace('3 of 9 differ\n', '3 of 9 differ\nafter: 1 of 9\n').replace('## Goal\nx', '## Goal\nx\ncourse: kept\noutcome: split into two lands'));
-  assert.equal(stopGate(s.id, s.file, REPOS, close), null);
-  const old = new Date(Date.now() - 60000); fs.utimesSync(planPath(s.id), old, old);
-  const next = { name: 'Edit', input: { file_path: path.join(TOOLKIT, 'b.mjs'), old_string: 'a', new_string: Array(150).fill('b').join('\n') } };
-  assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /a review of the kept plan for this piece/);
-  fs.rmSync(planPath(s.id));
-  s.clean();
-});
-
-test('a new session is told of the plans other sessions left open, never its own or a finished one, marking one a session may still hold', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plans-'));
-  fs.writeFileSync(path.join(dir, 'toolkit-plan-other.md'), '# The round trip\n## Aim\nwhat the person asked\n## Goal\nx\n');
-  fs.writeFileSync(path.join(dir, 'toolkit-plan-finished.md'), '# Old\nStatus: done\n');
-  fs.writeFileSync(path.join(dir, 'toolkit-plan-other-123.done.md'), '# Archived\n');
-  fs.writeFileSync(path.join(dir, 'toolkit-plan-me.md'), '# Mine\n');
-  const stale = path.join(dir, 'toolkit-plan-stale.md'); fs.writeFileSync(stale, '# Forgotten\n');
-  const month = new Date(Date.now() - 30 * 24 * 3600 * 1000); fs.utimesSync(stale, month, month);
-  fs.writeFileSync(path.join(dir, 'toolkit-plan-busy.md'), '# In use\n');
-  fs.writeFileSync(path.join(dir, 'toolkit-gates-busy.json'), '{}');
-  fs.writeFileSync(path.join(dir, 'toolkit-gates-other.json'), '{}');
-  const hours = new Date(Date.now() - 2 * 3600 * 1000); fs.utimesSync(path.join(dir, 'toolkit-gates-other.json'), hours, hours);
-  const open = openPlans('me', dir);
-  assert.deepEqual(open.map((p) => [p.title, p.live]).sort(), [['In use', true], ['The round trip', false]], 'a plan whose session acted within the hour is listed and marked; one whose session went quiet is offered');
-  assert.equal(planDone('Status: done\r\n'), true, 'a line ending in CRLF still says done');
-  fs.rmSync(dir, { recursive: true, force: true });
-});
-
-test('a plan that falls short says what it lacks', () => {
-  const s = session([user('go'), edit('a.mjs', 200)]);
-  fs.writeFileSync(planPath(s.id), '# Plan\n## Aim\nwhat the person asked\n## Goal\nx\n## Impact\nsummary\n');
-  assert.match(planGate(s.id, s.file, REPOS, { name: 'Edit', input: { file_path: path.join(TOOLKIT, 'b.mjs'), old_string: 'a', new_string: 'b' } }, TOOLKIT), /lacks the Measure section and the Claims section and the Budget section[\s\S]* and a "before:" line under Measure/);
-  s.clean();
-});
-
 test('a call already in the transcript when its hook runs is still judged, and refused if it makes the work full', () => {
   const s = session([user('go'), edit('a.mjs'), edit('b.mjs'), edit('c.mjs'), withId(edit('d.mjs'), 'p4')]);
   assert.match(planGate(s.id, s.file, REPOS, { id: 'p4', name: 'Edit', input: { file_path: path.join(TOOLKIT, 'd.mjs'), old_string: 'a', new_string: 'b' } }, TOOLKIT), /full-size \(4 files\)/);
@@ -1324,7 +1146,7 @@ test('a call already in the transcript when its hook runs is still judged, and r
 
 test("a state written by an older gate is read afresh, never crashes the hook", () => {
   const s = session([user('go'), edit('a.mjs', 5)]);
-  fs.writeFileSync(path.join(os.tmpdir(), `toolkit-gates-${s.id}.json`), JSON.stringify({ version: 2, offsets: {}, total: { files: {}, wide: [] }, since: { files: {}, wide: [] }, owed: true }));
+  fs.writeFileSync(statePath(s.id), JSON.stringify({ version: 2, offsets: {}, total: { files: {}, wide: [] }, since: { files: {}, wide: [] }, owed: true }));
   assert.equal(stopGate(s.id, s.file, REPOS, 'Done.'), null);
   s.clean();
 });
@@ -1332,7 +1154,7 @@ test("a state written by an older gate is read afresh, never crashes the hook", 
 test("the last gate's state is carried forward: a long session is never re-read from its start", () => {
   const s = session([user('go'), edit('a.mjs', 5)]);
   const size0 = fs.statSync(s.file).size;
-  fs.writeFileSync(path.join(os.tmpdir(), `toolkit-gates-${s.id}.json`), JSON.stringify({ version: 3, offsets: { [s.file]: size0 }, total: { files: {}, wide: [] }, since: { files: {}, wide: [] }, checks: { x: true }, checkedAt: '2026-11-01T00:00:00.000Z', firstEdit: '2026-11-01T00:00:00.000Z' }));
+  fs.writeFileSync(statePath(s.id), JSON.stringify({ version: 3, offsets: { [s.file]: size0 }, total: { files: {}, wide: [] }, since: { files: {}, wide: [] }, checks: { x: true }, checkedAt: '2026-11-01T00:00:00.000Z', firstEdit: '2026-11-01T00:00:00.000Z' }));
   const st = advance(s.id, s.file, REPOS);
   assert.equal(st.version, 4);
   assert.equal(size(st.total).files, 0, 'what the carried offset already read is not read again');
@@ -1377,8 +1199,6 @@ test('the Docs gate names the guides that cite a rule the work changed, and only
   assert.deepEqual(citing({ ...st, firstEdit: {} }, root), [], 'no first edit, no base to diff against');
   fs.rmSync(root, { recursive: true, force: true });
 });
-
-test.after(() => fs.rmSync(process.env.TMPDIR, { recursive: true, force: true }));
 
 test("impact: a file sharing its name with another lists its own readers, not its twin's", async () => {
   const { impact } = await import('./impact.mjs');
@@ -1482,34 +1302,6 @@ test("the stop check lists this session's own uncommitted paths, never another's
   fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(t, { force: true });
 });
 
-test('method: the terms an Aim lists, each piece\'s ticks, and the course review every third piece or day', () => {
-  const day = new Date(2026, 10, 20);
-  assert.deepEqual(methodTerms('Method, agreed with the person:\n- Top-down: a\n* **Direction**-agnostic: b\n- Never re-ask.\n\nApproved: x'), ['Top-down', 'Direction-agnostic']);
-  assert.deepEqual(methodTerms('what the person asked'), [], 'no method listed');
-  assert.deepEqual(methodTerms('Method:\n\n1. **Top-down:** a\n2. See https://x\n'), ['Top-down'], 'a blank line, a numbered list, bold; a URL is no term');
-  assert.deepEqual(methodTerms('Method is not decided yet; options:\n- A: x'), [], 'prose starting with the word is no method');
-  assert.deepEqual(methodGaps('## Aim\nkeep it\n## Goal\nx\n', day), [], 'a plan with no method listed is untouched');
-  const plan = (goal, method, review) => `## Aim\nMethod:\n- Top-down: a\n- Agents: b\n## Goal\n${goal}\n## Method\n${method}\n## Course review\n${review}\n`;
-  const ok = 'P3 (2026-11-20): z\ncourse: kept\nP2: y\ncourse: kept';
-  assert.deepEqual(methodGaps(plan(ok, '- P3 (2026-11-20): **Top-down:** eval; Agents: none, one cause\nP2: top-down: a', '2026-11-20, after 2: kept'), day), []);
-  assert.match(methodGaps(plan(ok, 'P2: top-down: a; agents: b', '2026-11-20, after 2'), day).join(), /starting "P3 \(2026-11-20\):"/, 'the last piece\'s ticks are not this one\'s');
-  assert.match(methodGaps(plan(ok, 'P3 (2026-11-20): top-down: a', '2026-11-20, after 2'), day).join(), /\("Agents:"\)/, 'every term, each named when missing');
-  assert.match(methodGaps(plan(ok, 'P3 (2026-11-20): top-down and agents', '2026-11-20, after 2'), day).join(), /"Top-down:", "Agents:"/, 'a term is answered, not mentioned');
-  assert.match(methodGaps(plan(ok, 'P3 (2026-11-20): top-down: a; subagents: b', '2026-11-20, after 2'), day).join(), /\("Agents:"\)/, 'a term inside a longer word is not it');
-  assert.deepEqual(methodGaps(plan(ok, 'P3 (2026-11-20): top-down: old\nP3 (2026-11-20): top-down: a; agents: b', '2026-11-20, after 2'), day), [], 'a stale line of the same piece does not hide the full one');
-  assert.match(methodGaps(plan('P1: z', 'P10: top-down: a; agents: b', '2026-11-20, after 0'), day).join(), /starting "P1:"/, 'P10 is not P1');
-  assert.deepEqual(methodGaps(plan('course (2026-11-20, P1): kept\n### P1: z', '### P1: top-down: a; agents: b', '2026-11-20, after 1'), day), [], 'course with a parenthesis is a course line, never the label; headings stripped alike');
-  assert.match(methodGaps('## Aim\n### Method\n- Top-down: a\n## Goal\nP1: x\n## Method\nP1: top-down: y\n## Course review\n2026-11-20, after 0\n', day).join(), /^$/, 'a Method heading inside the Aim is not the piece\'s Method');
-  assert.match(methodGaps(plan('P1: z', 'P1: top-down: a; agents: b', '2026-11-01, after 20'), day).join(), /after 0/, 'an entry ahead of the count is stale');
-  const tick = 'P3 (2026-11-20): top-down: a; agents: b';
-  assert.match(methodGaps(plan(ok, tick, ''), day).join(), /Course review entry, "2026-11-20, after 2: …"[^]*none yet/, 'the first piece under a method zooms out');
-  assert.deepEqual(methodGaps(plan(ok, tick, '2026-11-19, after 2'), day), [], 'a day old with no piece since: nothing to review');
-  assert.match(methodGaps(plan(ok, tick, '2026-11-19, after 1'), day).join(), /the last was 2026-11-19, after 1/, 'a day old with a piece since');
-  assert.deepEqual(methodGaps(plan(ok + '\ncourse: a\ncourse: b', tick, '2026-11-20, after 2'), day), [], 'two pieces since, the same day');
-  assert.match(methodGaps(plan(ok + '\ncourse: a\ncourse: b\ncourse: c', tick, '2026-11-20, after 2'), day).join(), /after 5/, 'every third course line');
-  assert.deepEqual(methodGaps(plan(ok + '\ncourse: a\ncourse: b\ncourse: c', tick, '2026-11-20, after 2\n2026-11-20, after 5: stop the field-by-field fixes'), day), [], 'the latest entry counts');
-});
-
 test('plans and gate state live where a reboot leaves them; an older gate\'s files move there, finished ones a month old go', async () => {
   const { stateDir, sweepState } = await import('./gates.mjs');
   assert.equal(path.dirname(planPath('x')), stateDir());
@@ -1524,6 +1316,8 @@ test('plans and gate state live where a reboot leaves them; an older gate\'s fil
   assert.deepEqual(fs.readdirSync(from).sort(), ['toolkit-plan-b.md', 'toolkit-rules-a'], 'moved, never over a newer file; per-turn markers stay');
   assert.equal(fs.readFileSync(path.join(to, 'toolkit-plan-b.md'), 'utf8'), 'newer');
   assert.deepEqual(fs.readdirSync(to).sort(), ['toolkit-gates-a.json', 'toolkit-gates-carry.json', 'toolkit-pending-a', 'toolkit-plan-a.md', 'toolkit-plan-b.md', 'toolkit-plan-d.md', 'toolkit-proc-456.json', 'toolkit-plan-e-' + fs.readdirSync(to).find((n) => n.startsWith('toolkit-plan-e-')).slice(15)].sort(), 'an open plan and the carry are never swept');
+  fs.rmSync(from, { recursive: true, force: true });
+  fs.rmSync(to, { recursive: true, force: true });
 });
 
 test('claim gate: a report this session holds refuses the stop, unless the stop follows a block', () => {
@@ -1752,301 +1546,6 @@ test("a file another session writes during this session's read-only call is neve
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('the progress ledger: a staged piece says what it moved, and three that moved nothing replan (§D 28)', () => {
-  const file = path.join(process.env.TMPDIR, 'ledger.jsonl'), plan = path.join(process.env.TMPDIR, 'staged.md');
-  const R = 'Revalidated (2026-12-19): aim: a; needs: b; exit: c; before: d; size: e; moved: f; holds';
-  const staged = (goal, reval = R, stage = 'S2') => `# P\n## Aim\nx\nsuccess: y\nCurrent stage: ${stage}\n${reval}\n## Goal\n${goal}\n`;
-  const goalOf = (t) => t.split('## Goal\n')[1];
-  const gaps = (t, at = plan) => progressGaps(t, goalOf(t), at, file);
-  const log = (t, at = plan) => logProgress(t, goalOf(t), at, file);
-  assert.deepEqual(progressGaps('# P\n## Goal\nx\n', 'x\n', plan, file), [], 'a plan with no stage is not accounted');
-  assert.match(gaps(staged('Stage: S2')).join(), /"progress:" line under Goal/, 'a staged piece with no progress line is refused');
-  assert.match(gaps(staged('Stage: S2\nprogress: none')).join(), /say why nothing moved/, 'a bare none says why');
-  assert.match(gaps(staged('Stage: S2\nprogress: nothing')).join(), /say why nothing moved/, '"nothing" is a none, not a move');
-  for (const [i, p] of ['none — read only', 'none — a rebase'].entries()) { const t = staged(`Stage: S2\nprogress: ${p}`); assert.deepEqual(gaps(t), [], `piece ${i + 1} moved nothing, under the stall count`); log(t); }
-  assert.match(gaps(staged('Stage: S2\nprogress: none — a rebase')).join(), /replacing the line the last piece logged/, 'a progress line logged for an earlier piece is not this piece\'s');
-  assert.deepEqual(gaps(staged('Deviation (2026-12-19): S3 first\nStage: S3\nprogress: none — S3 detour')), [], 'a piece of another stage is not in the current stage\'s run');
-  log(staged('Deviation (2026-12-19): S3 first\nStage: S3\nprogress: none — S3 detour'));
-  const moved = path.join(process.env.TMPDIR, 'taken-up.md');
-  assert.match(gaps(staged('Stage: S2\nprogress: none — a doc fix'), moved).join(), /a replan: 3 pieces in a row moved nothing/, 'the third piece in a row that moved nothing is refused until a replan, the plan matched by title at a new path');
-  assert.match(gaps(staged('Stage: S2\nprogress: none — a doc fix', R.replace('holds', 'holds, typo fixed'))).join(), /a replan/, 'editing the old Revalidated line is not a replan');
-  assert.deepEqual(gaps(staged('Stage: S2\nprogress: exit 92→95 (eval --meets S2)')), [], 'a piece that moved the exit closes, stall or not');
-  assert.deepEqual(gaps(staged('Stage: S2\nprogress: none — a doc fix', `${R}\n${R.replace('moved: f', 'moved: three pieces moved nothing').replace('holds', 'adjusted: next piece is the reader')}`)), [], 'a new whole Revalidated line starts the count again');
-  assert.match(gaps(staged('Stage: S3\nprogress: none — S3 detour', R, 'S3')).join(), /replacing the line/, 'a stage change does not let the last stage\'s line pass as the next piece\'s');
-  fs.rmSync(file);
-});
-
-test('the closing gate holds a staged piece to the progress ledger and logs it', () => {
-  const s = session([user('build it'), edit('a.mjs', 200), review()]);
-  const close = DONE + '\nDocs: README.md still right.';
-  const base = PLAN_TEXT.replace('3 of 9 differ\n', '3 of 9 differ\nafter: node eval.mjs — 1 of 9 differ\n').replace('## Aim\nwhat the person asked', '## Aim\nwhat the person asked\nCurrent stage: S1');
-  fs.writeFileSync(planPath(s.id), base.replace('## Goal\nx', '## Goal\nStage: S1\ncourse: kept\noutcome: land'));
-  assert.match(String(stopGate(s.id, s.file, REPOS, close)), /owes a "progress:" line/, 'the close is refused until the piece says what it moved');
-  assert.equal(fs.existsSync(progressFile()), false, 'a refused close logs nothing');
-  fs.writeFileSync(planPath(s.id), base.replace('## Goal\nx', '## Goal\nStage: S1'));
-  assert.match(String(stopGate(s.id, s.file, REPOS, close)), /stays open after this piece[\s\S]*It also owes a "progress:" line/, 'one refusal names every line the close owes');
-  fs.writeFileSync(planPath(s.id), base.replace('## Goal\nx', '## Goal\nStage: S1\ncourse: kept\noutcome: land\nprogress: S1 exit 1 of 9 differ, was 3 (node eval.mjs)'));
-  assert.equal(stopGate(s.id, s.file, REPOS, close), null, 'a piece that says what it moved closes');
-  assert.match(fs.readFileSync(progressFile(), 'utf8'), /"stage":"S1".*"moved":true/, 'and is logged to the ledger by stage');
-  fs.rmSync(planPath(s.id)); s.clean();
-});
-
-test('a piece that closes on evidence of a mistake that would repeat writes its lesson; a clean one owes nothing (§D 28)', () => {
-  const dir = fs.mkdtempSync(path.join(process.env.TMPDIR, 'lesson-')), refusals = path.join(dir, 'refusals.jsonl'), reports = path.join(dir, 'reports.jsonl');
-  const t0 = Date.parse('2026-12-19T10:00:00Z'), plan = path.join(dir, 'plan.md'), piece = { plan, at: t0, outcomes: '' };
-  const text = (goal) => `# P\n## Goal\n${goal}\n## Budget\nappetite: 60 min\n`;
-  const gaps = (goal, st = {}, now = t0 + 30 * 60000) => lessonGaps(st, text(goal), goal, piece, { now, refusals, reports, session: 'me' });
-  const iso = (t) => new Date(t).toISOString();
-  const twice = { rounds: { '/r/.claude/worktrees/w': { n: 2, last: iso(t0 + 120000), opens: [iso(t0 + 60000), iso(t0 + 120000)] } } };
-  fs.writeFileSync(reports, [{ at: t0 - 1000, kind: 'open', id: 'aaaa1111', by: 'me' }, { at: t0 + 1000, kind: 'open', id: 'bbbb2222', by: 'me' }, { at: t0 + 1000, kind: 'open', id: 'cccc3333', by: 'other' }, { at: t0 + 1000, kind: 'open', id: 'dddd4444' }, { at: t0 + 2000, kind: 'join', id: 'aaaa1111', by: 'me' }, { at: t0 + 2000, kind: 'reopen', id: 'cccc3333', by: 'other' }].map((e) => JSON.stringify(e)).join('\n') + '\n');
-  assert.deepEqual(gaps('x\noutcome: land', { rounds: { t: { n: 1, last: iso(t0 + 60000), opens: [iso(t0 + 60000)] } } }), [], 'a clean piece owes no lesson');
-  assert.deepEqual(gaps('x\noutcome: land', { rounds: { t: { n: 2, last: iso(t0 + 60000), opens: [iso(t0 - 60000), iso(t0 + 60000)] } } }), [], "a round opened before the piece (an earlier piece's, the same day) is not this piece's: one round");
-  assert.match(gaps('x\noutcome: land', { rounds: { t: { n: 3, last: iso(t0 + 60000), opens: [iso(t0 - 60000), iso(t0 + 30000), iso(t0 + 60000)] } } }).join(), /\(2 review rounds\)/, 'only the rounds opened since the piece are counted');
-  assert.match(gaps('x\noutcome: land\nlesson: report cccc3333 — patched twice', twice).join(), /cccc3333 was not opened since this piece started/, "another session's report, opened or reopened, is not this piece's lesson");
-  assert.match(gaps('x\noutcome: land\nlesson: report dddd4444 — patched twice', twice).join(), /dddd4444 was not opened/, 'nor one whose session is unknown');
-  assert.deepEqual(gaps('x\noutcome: land\nlesson: report aaaa1111 — the same gap again', twice), [], 'a --same join by this session since the piece is its lesson');
-  assert.deepEqual(gaps('x', twice), [], 'a piece that has not closed owes nothing yet');
-  assert.match(gaps('x\noutcome: land', twice).join(), /"lesson:" line under Goal \(2 review rounds\)/, 'a piece with 2 review rounds is refused without the line, naming the evidence');
-  assert.deepEqual(gaps('x\noutcome: land\nlesson: report bbbb2222 — patched the symptom twice before the cause', twice), [], 'and closes with a report opened since it started');
-  fs.writeFileSync(path.join(dir, 'early.jsonl'), JSON.stringify({ at: t0 - 1000, kind: 'open', id: 'aaaa1111', by: 'me' }) + '\n');
-  assert.match(lessonGaps(twice, text('x\noutcome: land\nlesson: report aaaa1111 — patched twice'), 'x\noutcome: land\nlesson: report aaaa1111 — patched twice', piece, { now: t0 + 60000, refusals, reports: path.join(dir, 'early.jsonl'), session: 'me' }).join(), /aaaa1111 was not opened since this piece started/, 'a report opened before the piece is refused');
-  assert.deepEqual(gaps('x\noutcome: land\nlesson: none — a one-off rename no gate covers', twice), [], 'a reasoned none is accepted');
-  assert.match(gaps('x\noutcome: land\nlesson: none', twice).join(), /"lesson:" line/, 'a bare none is not');
-  assert.deepEqual(gaps('x\noutcome: land', { rounds: { t: { n: 3, last: iso(t0 - 60000), opens: [iso(t0 - 180000), iso(t0 - 120000), iso(t0 - 60000)] } } }), [], 'rounds before the piece started are not its evidence');
-  assert.match(gaps('x\noutcome: land', {}, t0 + 90 * 60000).join(), /appetite 90\/60 min/, 'the appetite passed is evidence');
-  assert.match(gaps('x\ncourse: corrected, the reader was wrong\noutcome: land').join(), /the course corrected/, 'a corrected course is evidence');
-  assert.deepEqual(gaps('x\ncourse: kept, not corrected\noutcome: land'), [], 'a course that says it did not correct is not');
-  for (const c of ['corrected nothing', 'corrected: none', 'corrected — no']) assert.deepEqual(gaps(`x\ncourse: ${c}\noutcome: land`), [], `"${c}" is no correction either`);
-  assert.deepEqual(gaps('x\noutcome: land', { rounds: { t: { n: 2, last: iso(t0 + 60000) } } }), [], 'a round of the shape before opens counts once, at its last');
-  for (const c of ['kept, nothing corrected', 'kept, never corrected', 'kept, none corrected', 'kept, no step corrected']) assert.deepEqual(gaps(`x\ncourse: ${c}\noutcome: land`), [], `"${c}" is no correction`);
-  assert.match(gaps('x\ncourse: kept the aim, corrected the reader\noutcome: land').join(), /the course corrected/, 'a positive corrected counts');
-  fs.writeFileSync(refusals, [{ kind: 'refusal', plan, piece: t0 - 5 }, { kind: 'refusal', gate: 'plan' }, { kind: 'refusal', plan, piece: t0 }].map((r) => JSON.stringify(r)).join('\n') + '\n');
-  assert.match(gaps('x\noutcome: land').join(), /\(1 gate refusal\)/, "only this piece's refusals count");
-  fs.writeFileSync(refusals, JSON.stringify({ kind: 'refusal', gate: 'push-review', plan, piece: t0 }) + '\n');
-  assert.deepEqual(gaps('x\noutcome: land'), [], "a piece whose only refusal is the push gate's ask for its review owes no lesson");
-  assert.deepEqual(lessonGaps(twice, text('x\noutcome: land'), 'x\noutcome: land', { ...piece, outcomes: 'outcome: land' }, { refusals, reports }), [], "an outcome the start record saw is an earlier piece's");
-  assert.deepEqual(lessonGaps(twice, text('x\noutcome: land'), 'x\noutcome: land', null, { refusals, reports }), [], 'no start record, no clock: nothing measured');
-  assert.equal(goalHash('x\nlesson: none — y'), goalHash('x'), 'the lesson line is a close line: it starts no new piece');
-  const log = []; note({}, { id: 'c', name: 'Edit', input: { file_path: '/r/a.mjs' } }, 'Not pushed: a review is still running', t0, (r) => log.push(r), { plan, at: t0 });
-  assert.deepEqual([log[0].plan, log[0].piece], [plan, t0], 'a refusal is logged with its plan and piece');
-  fs.rmSync(dir, { recursive: true, force: true });
-});
-
-test('the closing gate refuses a piece that closes on a corrected course without its lesson', () => {
-  const s = session([user('build it'), edit('a.mjs', 200), review()]);
-  const close = DONE + '\nDocs: README.md still right.', plan = planPath(s.id);
-  const base = PLAN_TEXT.replace('3 of 9 differ\n', '3 of 9 differ\nafter: node eval.mjs — 1 of 9 differ\n');
-  const goal = (g) => base.replace('## Goal\nx', `## Goal\nx\n${g}`);
-  pieceStart(goal(''), plan, 'x\n\n', 'appetite: 1h');
-  fs.writeFileSync(plan, goal('course: corrected, the first reader was wrong\noutcome: land'));
-  assert.match(String(stopGate(s.id, s.file, REPOS, close)), /owes a "lesson:" line under Goal \(the course corrected\)/, 'the close is refused until the lesson is written');
-  fs.writeFileSync(plan, goal('course: corrected, the first reader was wrong\noutcome: land\nlesson: none — the reader is gone'));
-  assert.equal(stopGate(s.id, s.file, REPOS, close), null, 'a reasoned none closes it');
-  fs.rmSync(plan); s.clean();
-});
-
-test('appetiteMs reads a duration after "appetite", a parenthesised label between it and its colon included', () => {
-  assert.equal(appetiteMs('appetite (s2-preflight): 40 min'), 2400000);
-  assert.equal(appetiteMs('appetite: 1h'), 3600000);
-  assert.equal(appetiteMs('none'), null);
-});
-
-test('a front over its unlanded limit: an agent that builds, a workflow or a worktree is refused whatever the plan says, from an agent too; a review, an edit, a commit and the land go on (§D 28)', async () => {
-  const { remember, UNLANDED_MAX } = await import('../shared/worktree.mjs');
-  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gates-unlanded-')));
-  const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
-  const git = (dir, ...a) => spawnSync('git', ['-C', dir, ...a], { encoding: 'utf8', env });
-  const main = path.join(tmp, 'main'), pile = path.join(main, '.claude', 'worktrees', 'pile');
-  const s = session([user('build it')]);
-  try {
-    spawnSync('git', ['init', '-q', '-b', 'main', main]); fs.writeFileSync(path.join(main, '.gitignore'), '.claude/\n');
-    fs.mkdirSync(path.join(main, 'bin')); fs.writeFileSync(path.join(main, 'bin', 'land'), '#!/bin/sh\n');
-    git(main, 'add', '.'); git(main, 'commit', '-qm', 'base'); git(main, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
-    git(main, 'worktree', 'add', '-q', '-b', 'worktree-pile', pile); remember(main, s.id, 'pile');
-    const add = (n) => { for (let i = 0; i < n; i++) { const f = `f${fs.readdirSync(pile).length}`; fs.writeFileSync(path.join(pile, f), f); git(pile, 'add', f); git(pile, 'commit', '-qm', f); } };
-    fs.writeFileSync(planPath(s.id), PLAN_TEXT.replace('## Goal\nx', '## Goal\nx\noutcome: land — the joint land') + '\n- pile — parked\nDeviation (2026-12-23): ruled\n');
-    const gate = (c) => String(planGate(s.id, s.file, [...REPOS, main], c, TOOLKIT));
-    const agent = (id, type) => ({ id, name: 'Agent', input: { description: type === 'Explore' ? 'Review the pile' : 'Build the parser', prompt: 'do it', subagent_type: type } });
-    const FULL = /^Front pile holds \d+ commits of its own main lacks, over \d+ \(§D 28\)[^\n]*bin\/land worktree-pile/;
-    add(UNLANDED_MAX);
-    assert.doesNotMatch(gate(agent('a0', 'general-purpose')), FULL, 'at the limit an agent starts');
-    add(1);
-    assert.match(gate(agent('a1', 'general-purpose')), FULL, 'one over it, none starts');
-    assert.match(String(planGate(s.id, s.file, [...REPOS, main], agent('a3', 'general-purpose'), TOOLKIT, true)), FULL, 'nor from an agent already running');
-    assert.match(gate({ id: 'w1', name: 'Workflow', input: { script: 'x' } }), FULL, 'nor a workflow of them');
-    assert.match(gate({ id: 'w2', name: 'Bash', input: { command: `git -C ${main} worktree add .claude/worktrees/more` } }), FULL, 'nor a worktree made by git itself');
-    for (const c of [`A=1 git -C ${main} worktree add .claude/worktrees/x`, `cd ${main} && git --git-dir=.git worktree add .claude/worktrees/x`, `git -C ${main} -c a=b worktree add .claude/worktrees/x`])
-      assert.match(gate({ id: 'w3', name: 'Bash', input: { command: c } }), FULL, c);
-    for (const c of [{ name: 'Workflow', input: { name: 'code-review' } }, agent('a2', 'Explore'), agent('a4', 'Plan'), agent('a5', 'web-fetch'), { name: 'Edit', input: { file_path: path.join(pile, 'f1'), old_string: 'a', new_string: 'b' } },
-      ...['git commit -m x', 'bin/land', 'bin/land worktree-pile'].map((command) => ({ name: 'Bash', input: { command } }))]) assert.doesNotMatch(gate(c), FULL, JSON.stringify(c));
-    const scratch = path.join(tmp, 'scratch'); spawnSync('git', ['init', '-q', scratch]);
-    assert.doesNotMatch(gate({ id: 'w4', name: 'Bash', input: { command: `git -C ${scratch} worktree add there` } }), FULL, 'a worktree of a scratch repo is no new front');
-  } finally { s.clean(); fs.rmSync(tmp, { recursive: true, force: true }); }
-});
-
-test('piece appetite: once its duration is spent, the plan gate refuses a new agent or worktree until the outcome says land or park; edits and a run already started go on (§D 28)', () => {
-  assert.equal(appetiteMs('appetite: 3 hours, two review rounds'), 3 * 3600 * 1000, 'hours');
-  assert.equal(appetiteMs('appetite: 45 min'), 45 * 60 * 1000, 'minutes');
-  assert.equal(appetiteMs('appetite: 1 day'), 24 * 3600 * 1000, 'a day');
-  assert.equal(appetiteMs('appetite: 1h, one review round'), 3600 * 1000, 'a short unit');
-  assert.equal(appetiteMs('appetite: one review round'), null, 'no duration: untimed');
-  const running = withId(call('Agent', { description: 'Review the gates', prompt: 'Review this diff', subagent_type: 'Explore' }), 'run1');
-  const s = session([user('build it'), running]);
-  const title = `Appetite plan ${s.id}`;
-  const text = (goal = 'x') => PLAN_TEXT.replace('# Plan', `# ${title}`).replace('## Goal\nx', `## Goal\n${goal}`);
-  fs.writeFileSync(planPath(s.id), text());
-  // the piece started two hours ago, by its start record, whichever session wrote it
-  fs.appendFileSync(startFile(), JSON.stringify({ plan: path.resolve(planPath(s.id)), title, goal: goalHash('x'), outcomes: '', at: Date.now() - 2 * 3600 * 1000 }) + '\n');
-  const agent = { id: 'new1', name: 'Agent', input: { description: 'Build the parser', prompt: 'build it', subagent_type: 'general-purpose' } };
-  const tree = { id: 'wt1', name: 'Bash', input: { command: 'bin/worktree parser' } };
-  const ed = { name: 'Edit', input: { file_path: path.join(TOOLKIT, 'a.mjs'), old_string: 'a', new_string: 'b' } };
-  const gate = (c) => planGate(s.id, s.file, REPOS, c, TOOLKIT);
-  assert.match(String(gate(agent)), /^Appetite spent: [^\n]*outcome:[^\n]*land or park \("outcome: park — fix: <approach>; reopens: <what frees it>"\)\.$/, 'a new agent past the appetite is refused, in one line');
-  assert.match(String(gate(tree)), /^Appetite spent/, 'a new worktree too');
-  assert.equal(gate(ed), null, 'an edit is never refused for the appetite');
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'appetite-')); spawnSync('git', ['init', '-q', scratch]);
-  assert.equal(gate({ id: 'wt2', name: 'Bash', input: { command: `git -C ${scratch} worktree add there` } }), null, 'nor a worktree of a scratch repo');
-  fs.rmSync(scratch, { recursive: true, force: true });
-  assert.equal(gate({ id: 'run1', name: 'Agent', input: running.message.content[0].input }), null, 'a run already started is never refused');
-  fs.writeFileSync(planPath(s.id), text('x\noutcome: split into two'));
-  assert.match(String(gate(agent)), /^Appetite spent/, 'split settles nothing: land or park');
-  fs.writeFileSync(planPath(s.id), text('x\noutcome: park'));
-  assert.match(String(gate(agent)), /^Appetite spent/, 'a bare park settles nothing: it names no way back');
-  fs.writeFileSync(planPath(s.id), text('x\noutcome: park — fix: a cached reader; reopens: the person rules on F4'));
-  assert.equal(gate(agent), null, 'a park with its fix and what reopens it lets the next run start');
-  s.clean();
-});
-
-test('piece clock: a reviewed close through stopGate, or a changed Goal, starts the next piece on its own clock (§D 28)', () => {
-  const s = session([user('build it'), edit('a.mjs', 200), review()]);
-  const P = planPath(s.id), key = path.resolve(P);
-  const plan = (goal) => fs.writeFileSync(P, PLAN_TEXT.replace('# Plan', `# Clock plan ${s.id}`).replace('3 of 9 differ\n', '3 of 9 differ\nafter: node eval.mjs — 1 of 9 differ\n').replace('## Goal\nx', `## Goal\n${goal}`));
-  const agent = { id: 'c-new', name: 'Agent', input: { description: 'Build the parser', prompt: 'build it', subagent_type: 'general-purpose' } };
-  const gate = () => planGate(s.id, s.file, REPOS, agent, TOOLKIT);
-  const old = (goal) => fs.appendFileSync(startFile(), JSON.stringify({ plan: key, goal: goalHash(goal), outcomes: '', at: Date.now() - 2 * 3600 * 1000 }) + '\n');
-  plan('parser'); old('parser');
-  assert.match(String(gate()), /^Appetite spent/, 'two hours into a one-hour piece');
-  plan('the reader, next');
-  assert.equal(gate(), null, 'a changed Goal is a new piece with a new clock');
-  old('the reader, next');
-  plan('the reader, next\ncourse: kept\noutcome: land');
-  assert.match(String(stopGate(s.id, s.file, REPOS, DONE + '\nDocs: README.md still right.')), /owes a "lesson:" line under Goal \(appetite 120\/60 min\)/, 'a piece past its appetite owes its lesson');
-  plan('the reader, next\ncourse: kept\noutcome: land\nlesson: none — the clock was set back by hand');
-  assert.equal(stopGate(s.id, s.file, REPOS, DONE + '\nDocs: README.md still right.'), null, 'the reviewed piece closes');
-  assert.match(fs.readFileSync(startFile(), 'utf8').trim().split('\n').pop(), /"end":true/, 'stopGate ended the clock');
-  plan('the reader, next');
-  assert.equal(gate(), null, 'the next piece, the same Goal, starts runs freely on its own clock');
-  fs.rmSync(P, { force: true }); s.clean();
-});
-
-test('piece clock: plans are matched by path, an earlier piece\'s outcome settles nothing, and a plan with no appetite keeps no clock (§D 28)', () => {
-  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'clock-')), 'starts.jsonl');
-  const T = '# Plan\n## Goal\nx\n', B = 'appetite: 1h', t0 = Date.now() - 2 * 3600 * 1000;
-  assert.equal(pieceStart(T, '/p/a.md', 'x', B, t0, file).at, t0, 'plan a starts its clock');
-  pieceStart(T, '/p/b.md', 'x', B, Date.now(), file); pieceEnd(T, '/p/b.md', Date.now(), file);
-  assert.equal(pieceStart(T, '/p/a.md', 'x', B, Date.now(), file).at, t0, 'another plan of the same title neither shares nor resets its clock');
-  assert.equal(pieceStart(T, '/p/c.md', 'x', 'appetite: one review round', Date.now(), file), null, 'no duration: no clock');
-  assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /c\.md/, 'and no start record written');
-  const s = session([user('build it')]);
-  const P = planPath(s.id);
-  fs.writeFileSync(P, PLAN_TEXT.replace('## Goal\nx', '## Goal\nthe reader\noutcome: land'));
-  fs.appendFileSync(startFile(), JSON.stringify({ plan: path.resolve(P), goal: goalHash('the reader\noutcome: land'), outcomes: 'outcome: land', at: t0 }) + '\n');
-  const agent = { id: 'o-new', name: 'Agent', input: { description: 'Build it', prompt: 'build it', subagent_type: 'general-purpose' } };
-  assert.match(String(planGate(s.id, s.file, REPOS, agent, TOOLKIT)), /^Appetite spent[^\n]*written before this piece began[^\n]*in new words\.$/, 'the outcome the piece started with is the last piece\'s: it settles nothing, and the refusal says so');
-  fs.writeFileSync(P, PLAN_TEXT.replace('## Goal\nx', '## Goal\nthe reader'));
-  fs.appendFileSync(startFile(), JSON.stringify({ plan: path.resolve(P), goal: goalHash('the reader'), outcomes: '', at: t0 }) + '\n');
-  assert.doesNotMatch(String(planGate(s.id, s.file, REPOS, { ...agent, id: 'o-1' }, TOOLKIT)), /before this piece began/, 'with no outcome line, nothing is said of one');
-  fs.writeFileSync(P, PLAN_TEXT.replace('## Goal\nx', '## Goal\nthe reader\noutcome: park — fix: a cached reader; reopens: the person rules'));
-  assert.equal(planGate(s.id, s.file, REPOS, { ...agent, id: 'o-2' }, TOOLKIT), null, 'an outcome written in this piece settles it');
-  fs.rmSync(P, { force: true }); s.clean();
-});
-
-test('piece clock: an outcome written in the edit that changes the Goal counts for the new piece, one the old Goal held does not (§D 28)', () => {
-  const s = session([user('build it')]);
-  const P = planPath(s.id), key = path.resolve(P);
-  const plan = (goal) => fs.writeFileSync(P, PLAN_TEXT.replace('## Goal\nx', `## Goal\n${goal}`));
-  const last = () => fs.readFileSync(startFile(), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((r) => r.plan === key).pop();
-  let k = 0;
-  // an edit's own gate call sees the plan as it stood before it; then the open piece is set past its appetite
-  const see = () => planGate(s.id, s.file, REPOS, { id: `se${k++}`, name: 'Edit', input: { file_path: P, old_string: 'a', new_string: 'b' } }, TOOLKIT);
-  const late = () => { see(); fs.appendFileSync(startFile(), JSON.stringify({ ...last(), at: Date.now() - 2 * 3600 * 1000 }) + '\n'); };
-  const gate = () => planGate(s.id, s.file, REPOS, { id: `sa${k++}`, name: 'Agent', input: { description: 'Build it', prompt: 'build it', subagent_type: 'general-purpose' } }, TOOLKIT);
-  plan('Stage: S0'); see();
-  plan('Stage: S1\noutcome: land'); late();
-  assert.equal(gate(), null, 'the outcome written with the new Stage line is this piece\'s');
-  plan('Stage: S2\noutcome: land'); late();
-  assert.match(String(gate()), /^Appetite spent[^\n]*written before this piece began/, 'the same outcome left under the next Goal is the last piece\'s');
-  plan('Stage: S2'); see();
-  plan('Stage: S3'); see();
-  plan('Stage: S3\noutcome: land'); late();
-  assert.equal(gate(), null, 'an outcome taken out and written again in the same words is new');
-  plan('Stage: S3'); see();
-  plan('Stage: S3\noutcome: park — fix: a cached reader; reopens: the person rules'); see();
-  plan('Stage: S4\noutcome: park — fix: a cached reader; reopens: the person rules'); late();
-  assert.match(String(gate()), /written before this piece began/, 'one written after the piece started, seen before the Goal changed, is not the next one\'s');
-  plan('Stage: S5\noutcome: ship'); see();
-  pieceEnd(fs.readFileSync(P, 'utf8'), P);
-  plan('Stage: S6\noutcome: ship\noutcome: land'); late();
-  assert.equal(gate(), null, 'after a close, the outcome written in the next piece\'s first edit is its own');
-  pieceEnd(fs.readFileSync(P, 'utf8'), P);
-  plan('Stage: S7\noutcome: land'); late();
-  assert.match(String(gate()), /written before this piece began/, 'and one left from the closed piece is not');
-  fs.rmSync(P, { force: true }); s.clean();
-});
-
-test('stage size: a stage past its Size in days takes no new full-size piece until a Revalidated line dated after its Size ran out (§D 28)', () => {
-  const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv'); };
-  const TABLE = '| Stage | Goal | Measure | Exit | Needs | Unblocks | Impact | Size |\n|---|---|---|---|---|---|---|---|\n| S0 base | a | m | `true` | – | – | aim | 1 |\n';
-  const REV = (d) => `Revalidated (${d}): aim: serves success; needs: none; exit: \`true\` ran, before: 1; size: 1 → 3; moved: nothing; adjusted: Size 3\n`;
-  const PLAN = (lines = '') => PLAN_TEXT.replace('# Plan', '# Size plan').replace('## Aim\nwhat the person asked', '## Aim\nwhat the person asked\nsuccess: eval shows 9 of 9 the same, `node eval.mjs`').replace('## Goal\nx', '## Goal\nx\nStage: S0') + `## Stages\n${TABLE}## Current stage: S0\n${lines}`;
-  const rec = { stage: 'S0', since: day(-5), first: true };
-  assert.deepEqual(sizeGaps(PLAN(), { ...rec, since: day(-1) }), [], 'within its Size: nothing owed');
-  assert.match(sizeGaps(PLAN(), rec)[0], /S0 is past its Size of 1 day/, 'past its Size: a replan owed');
-  assert.match(sizeGaps(PLAN(REV(day(-5))), rec)[0], /past its Size/, 'a Revalidated line from before the Size ran out is not one');
-  assert.deepEqual(sizeGaps(PLAN(REV(day(0))), rec), [], 'a whole Revalidated line since passes');
-  // through the plan gate, the stage's day read from its toolkit-stage-current.jsonl entry
-  const s = session([edit('a.mjs'), edit('b.mjs'), edit('c.mjs')]);
-  fs.appendFileSync(currentFile(), JSON.stringify({ plan: path.resolve(planPath(s.id)), ...rec }) + '\n');
-  const next = { name: 'Edit', input: { file_path: path.join(TOOLKIT, 'd.mjs'), old_string: 'a', new_string: 'b' } };
-  fs.writeFileSync(planPath(s.id), PLAN());
-  assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /S0 is past its Size/, 'the gate refuses a full-size piece in an overrun stage');
-  fs.writeFileSync(planPath(s.id), PLAN(REV(day(0))));
-  assert.equal(planGate(s.id, s.file, REPOS, next, TOOLKIT), null, 'once re-validated, the piece goes on');
-  s.clean();
-});
-
-test('review cap: after the Root-cause round, a further review is refused until the outcome says land or park (§D 28)', () => {
-  const git = (r, ...a) => spawnSync('git', ['-C', r, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' });
-  const R = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cap-')));
-  spawnSync('git', ['init', '-q', R]); git(R, 'commit', '-q', '--allow-empty', '-m', 'x');
-  const W = path.join(R, '.claude/worktrees', 'w1');
-  git(R, 'worktree', 'add', '-q', '-b', 'worktree-w1', W); fs.writeFileSync(path.join(W, 'a.mjs'), 'a\n'); git(W, 'add', 'a.mjs'); git(W, 'commit', '-q', '-m', 'a');
-  let clock = Date.now() - 3600 * 1000, k = 0;
-  const at = (rec) => ({ ...rec, timestamp: new Date(clock += 1000).toISOString() });
-  const touch = () => fs.appendFileSync(path.join(W, 'a.mjs'), `x${k++}\n`);
-  const ROOT = '\nRoot cause: both findings came from deriving the slot twice; the derive now has one owner.\nClass: the slot; readers a.mjs:3 (fixed), b.mjs:9 (reads the derived one)';
-  const on = (id, extra = '') => at(withId(review({ prompt: `Review the diff in ${W}${extra}` }), id));
-  const s = session([user('fix it')]);
-  const add = (rec) => { fs.appendFileSync(s.file, JSON.stringify(rec) + '\n'); return advance(s.id, s.file, [R]); };
-  const gate = (prompt) => planGate(s.id, s.file, [R], { id: `g${k++}`, name: 'Agent', input: { description: 'Review the fix', subagent_type: 'Explore', prompt } }, R);
-  const plan = (goal) => fs.writeFileSync(planPath(s.id), PLAN_TEXT.replace('# Plan', `# Cap plan ${s.id}`).replace('## Goal\nx', `## Goal\n${goal}`));
-  plan('x');
-  touch(); add(on('c1')); touch(); add(on('c2')); touch();
-  assert.equal(add(on('c3', ROOT)).rounds[W].n, 3, 'the third round ran with its root cause');
-  assert.equal(gate(`Review ${W}${ROOT}`), null, 'a parallel reviewer of the Root-cause round, the tree unchanged, joins it');
-  touch();
-  assert.match(String(gate(`Review ${W}${ROOT}`)), /^Review cap: w1 had its Root-cause round[^\n]*land or park[^\n]*bin\/report open/, 'a fourth round is refused, root cause or not, in one line');
-  plan('x\noutcome: split into two');
-  assert.match(String(gate(`Review ${W}`)), /^Review cap/, 'split is no outcome that lifts the cap');
-  plan('x\noutcome: land');
-  assert.equal(gate(`Review ${W}${ROOT}`), null, 'an outcome of land lets the landing review run');
-  fs.appendFileSync(startFile(), JSON.stringify({ plan: path.resolve(planPath(s.id)), goal: goalHash('x\noutcome: land'), outcomes: 'outcome: land', at: Date.now() }) + '\n');
-  assert.match(String(gate(`Review ${W}${ROOT}`)), /^Review cap[^\n]*written before this piece began/, 'an outcome the piece started with lifts nothing, and the refusal says why');
-  plan('x\noutcome: land, the parser alone');
-  assert.equal(gate(`Review ${W}${ROOT}`), null, 'the same outcome in new words is this piece\'s');
-  s.clean();
-});
-
 test('gate cost: a refused call retried changed only in form is logged form-only, and bin/review ranks the gates by it (§D 28)', () => {
   const log = [], st = {}, t0 = Date.parse('2026-12-19T12:00:00Z');
   const commit = (msg, id) => ({ id, name: 'Bash', input: { command: `git commit -m "${msg}" -- a.mjs` } });
@@ -2075,7 +1574,7 @@ test('gate cost: a refused call retried changed only in form is logged form-only
   // planGate saves its state a second time only when the ledger's kept refusals moved
   const s = session([user('read it')]);
   // the saves planGate itself makes, its run's and advance's left out: read from the caller of save
-  const writes = (c) => { const w = fs.writeFileSync; let n = 0; fs.writeFileSync = (f, ...a) => { if (String(f).endsWith(`toolkit-gates-${s.id}.json`) && /^\s*at planGate \(/.test(new Error().stack.split('\n')[3] || '')) n++; return w(f, ...a); }; try { planGate(s.id, s.file, REPOS, c, TOOLKIT); } finally { fs.writeFileSync = w; } return n; };
+  const writes = (c) => { const w = fs.writeFileSync; let n = 0; fs.writeFileSync = (f, ...a) => { if (String(f) === statePath(s.id) && /^\s*at planGate \(/.test(new Error().stack.split('\n')[3] || '')) n++; return w(f, ...a); }; try { planGate(s.id, s.file, REPOS, c, TOOLKIT); } finally { fs.writeFileSync = w; } return n; };
   const read = { id: 'r1', name: 'Read', input: { file_path: path.join(TOOLKIT, 'a.mjs') } };
   assert.equal(writes(read), 0, 'an allowed call with no refusal kept: no second save');
   s.clean();
@@ -2224,7 +1723,7 @@ test('plan gate: a piece with no clock is asked for one, and neither a subagent 
   const o = session([user('build it')]), untimed = MOVES('moves: none — this plan is a stand-in').replace('appetite: 1h, one review round', 'appetite: one review round');
   fs.writeFileSync(planPath(o.id), untimed);
   assert.match(String(bigEdit(o)), /a duration in its "appetite:" line/, 'no clock, nowhere to keep the numbers');
-  const state = path.join(os.tmpdir(), `toolkit-gates-${o.id}.json`), kept = JSON.parse(fs.readFileSync(state, 'utf8'));
+  const state = statePath(o.id), kept = JSON.parse(fs.readFileSync(state, 'utf8'));
   fs.writeFileSync(state, JSON.stringify({ ...kept, settled: { [path.join(TOOLKIT, 'a.mjs')]: 200 } }));
   assert.match(String(bigEdit(o, 'm2')), /a duration in its "appetite:" line/, 'nor does an edit already covered excuse it');
   o.clean();
@@ -2341,37 +1840,6 @@ test('a principle\'s answer: only "met" or "not met" opens one, and a report tha
   assert.match(judged('not met — report 1a2b3c4d', on('missing')), /1a2b3c4d is not open/);
   assert.match(judged('not met — later', on('open')), /no open report and no stage/);
   assert.match(judged('met — at 10:30, https://x.dev/a.mjs:1', on()), /names no file:line/, 'a time and an address are no file');
-});
-
-test('a stage\'s exit takes "met" on a whole letter: every number of it at 0, shown by its counter, its listed test, or what the reviewed diff touched', () => {
-  const [a, b] = principleList(), real = touched.of, asked = [], parts = listOf(TOOLKIT).map((p) => p.parts);
-  const ids = parts.flat().map((x) => x.id).filter(Boolean), own = ids.filter((x) => x[0] === a.id), zero = Object.fromEntries(ids.map((x) => [x, { n: 0, of: 9 }]));
-  const its = parts[0].find((x) => x.test).test, others = parts[1].find((x) => x.test && x.test !== its).test;
-  touched.of = (...args) => { asked.push(args); return new Set(['bin/check:2', 'tools/shared/test-status.mjs:7']); };
-  try {
-    const on = { trees: [TOOLKIT], held: () => '', diff: ['from', 'to'], id: a.id, now: zero }, why = (t, now = zero) => judged(t, { ...on, now });
-    assert.match(why('met — bin/check:1'), /bin\/check:1, which the reviewed diff did not touch/, 'a line that only exists proves nothing');
-    for (const t of ['met — bin/check:2', `met — ${its}`, 'met — tools/shared/test-status.mjs', `met — ${own[0]} is 0`, 'met — bin/check:1, bin/check:2']) assert.equal(why(t), '', t);
-    assert.match(why(`met — ${others}`), /did not touch/, "a test of another principle's, untouched");
-    assert.match(why(`met — ${b.id}1`), /names no/, "another principle's counter");
-    assert.match(why(`met — ${a.id}99`), /names no/, 'a counter nobody lists');
-    assert.match(why(`met — ${own[0]}, tools/gone.mjs:3`), /does not exist/, 'a wrong citation is still said');
-    assert.deepEqual(asked[0], [TOOLKIT, 'from', 'to'], 'read over the range reviewed');
-    // the letter's numbers: the one cited, another of its own, one not counted, one nothing here can measure
-    const but = (id, c) => ({ ...zero, [id]: c });
-    for (const t of [`met — ${own[0]}`, `met — ${its}`, 'met — bin/check:2']) assert.match(why(t, but(own[1], { n: 4, of: 9 })), new RegExp(`${own[1]} is 4 of 9: "${a.id}: not met — report <id>"`), `${t}, another of its numbers bad`);
-    assert.match(why(`met — ${own[0]}`, but(own[0], { n: 1, of: 34 })), new RegExp(`${own[0]} is 1 of 34`));
-    assert.equal(why(`met — ${own[0]}`, but(`${b.id}1`, { n: 4, of: 9 })), '', "another letter's number is not its own");
-    assert.match(why(`met — ${own[0]}`, but(own[1], { why: 'it crashed' })), new RegExp(`${own[1]} is not measured \\(it crashed\\)`));
-    assert.match(why(`met — ${own[0]}`, {}), new RegExp(`${own[0]} is not counted`), 'no numbers, no met');
-    assert.match(why(`met — ${own[0]}`, but(own[0], { n: 0, of: 0 })), new RegExp(`${own[0]}, which is 0 of 0: nothing was judged`), 'a counter that found no item judged nothing');
-    assert.match(why(`met — ${own[0]}`, but(own[0], { n: 0 })), /nothing was judged/, 'nor did one that says no total');
-    const none = { why: 'not measurable here: nothing is published' };
-    assert.equal(why(`met — ${own[0]}`, but(own[1], none)), '', 'what nothing here can measure holds no letter back');
-    assert.match(why(`met — ${own[0]}`, but(own[0], none)), /names no/, '…and shows none met');
-    assert.equal(judged('not met — report 1a2b3c4d', { ...on, now: but(own[0], { n: 1, of: 34 }), stages: ['S4'], held: () => 'S4', report: () => 'open' }), '', 'the way out');
-    assert.deepEqual(principleGaps({ [a.id]: [`met — ${own[0]}`], [b.id]: [`met — ${own[0]}`] }, { ...on, id: undefined }, [a, b]).map((g) => g.id), [b.id], 'each answer against its own principle');
-  } finally { touched.of = real; }
 });
 
 const LATE = { '*': { late: true, why: 'the count took over 8 s' } };

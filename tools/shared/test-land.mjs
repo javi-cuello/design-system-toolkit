@@ -7,56 +7,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { landBench } from './land-bench.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-land-')));
-// the projects and registered round-trip roots are this run's own (none unless a case names some): the outside print
-// reads every project's home, each uncommitted file's size and time included, and a real project written to (a live
-// draw) moved it under the test (2026-12-06)
-process.env.TOOLKIT_ROUND_TRIP_ROOTS = path.join(tmp, 'round-trip-roots');
-process.env.TOOLKIT_PROJECTS_ROOT = path.join(tmp, 'no-projects'); fs.mkdirSync(process.env.TOOLKIT_PROJECTS_ROOT);
-process.env.TOOLKIT_LOCK_DIR = path.join(tmp, 'lock');
-process.env.TOOLKIT_JUDGED_DIR = path.join(tmp, 'judged');
-process.env.TOOLKIT_LOCK_SLOTS = '1'; // one run at a time, what these cases measure
-process.env.TOOLKIT_LAND_AFTER_POLL = '30'; process.env.TOOLKIT_LAND_AFTER_MAX = '300'; // (--after: polled fast, given up soon)
-delete process.env.TOOLKIT_LOCK_HELD; delete process.env.TOOLKIT_CHECK_FRESH;
-process.env.GIT_AUTHOR_NAME = process.env.GIT_COMMITTER_NAME = 't';
-process.env.GIT_AUTHOR_EMAIL = process.env.GIT_COMMITTER_EMAIL = 't@t';
-// its own state dir and session: a failed land's event (events.mjs) never reaches the session running these tests
-process.env.TOOLKIT_STATE_DIR = path.join(tmp, 'state'); process.env.CLAUDE_CODE_SESSION_ID = 'test-land-session';
-// bin/train measure, which a green land that empties the queue starts (report 30d8e619): a stub that records each call
-const trainCalls = path.join(tmp, 'train-calls');
-fs.writeFileSync(path.join(tmp, 'train-stub.mjs'), `import fs from 'node:fs'; fs.appendFileSync(${JSON.stringify(trainCalls)}, process.argv.slice(2).join(' ') + '\\n');\n`);
-process.env.TOOLKIT_TRAIN_MJS = path.join(tmp, 'train-stub.mjs');
-const trainCalled = (how) => { try { return fs.readFileSync(trainCalls, 'utf8').split('\n').filter((l) => l === (how || 'measure')).length; } catch { return 0; } };
-const calledTo = async (n, how) => { for (const t0 = Date.now(); trainCalled(how) < n && Date.now() - t0 < 5000;) await new Promise((res) => setTimeout(res, 50)); return trainCalled(how); };
-const events = () => { try { return fs.readFileSync(path.join(tmp, 'state', 'toolkit-events.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
-const { land, queued, judgeInForTest } = await import('./land.mjs');
-
-const remote = path.join(tmp, 'remote.git'), main = path.join(tmp, 'main'), count = path.join(tmp, 'runs');
-const git = (dir, ...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-execFileSync('git', ['init', '-q', '--bare', '-b', 'main', remote]);
-execFileSync('git', ['clone', '-q', remote, main], { stdio: 'ignore' });
-fs.mkdirSync(path.join(main, 'bin'));
-// the fake check counts its runs and is red when any tracked file says BAD
-// a quick run (bin/land's before queuing) is counted apart, and red when a tracked file says QUICKBAD
-// --list prints the file at ${tmp}/list; --step <fn> <arg> is counted apart, and red when a tracked file says
-// STEPRED=<fn>:<arg>; a red full run records each STEP=<fn>:<arg> a tracked file names where land asks
-// (TOOLKIT_CHECK_RERUN_FILE), its summary counting them
-// a stand-in reading gate: where the tree holds tools/component-contract/reading-gate.mjs, a full run whose reader
-// files (READS) differ from origin/main's counts a reading in ${count}.read, and each reader state not seen before (the
-// counts' cache: a state read once, as a base or a change, is free after) in ${count}.cold; s_reading_gate's function is
-// declared so land.mjs reads its home from the check, as it does the real one's
-const READS = 'tools/component-contract/reader.mjs tools/parity/hosts.mjs';
-fs.writeFileSync(path.join(main, 'bin', 'check'), `#!/bin/sh\ncd "$(dirname "$0")/.."\ns_reading_gate() {\n    node tools/component-contract/reading-gate.mjs --check-registered\n}\ncase "$1" in --list) cat "${tmp}/list" 2>/dev/null; exit 0;; --step) shift; printf '%s\\n' "$*" >> "${count}.step"; if git grep -q "STEPRED=$1:$2" -- ':!bin'; then echo "  $2 FAIL"; exit 1; fi; if git grep -q "STEPHANG=$1:$2" -- ':!bin'; then printf 'the title of %s ' "$2"; echo "a warning" >&2; (sleep 45 & echo $! > "${tmp}/orphan.pid"); sleep 60 & echo $! > "${tmp}/hang.pid"; wait; fi; if git grep -q "STEPONCE=$1:$2" -- ':!bin' && [ "$(grep -c "$2" "${count}.step")" = 1 ]; then exit 1; fi; [ -z "$(cat)" ]; exit 0;; esac\ncase " $* " in *" --quick "*) echo quick >> "${count}.quick"; if git grep -q QUICKBAD -- ':!bin'; then echo "every README and skill reads plainly   FAIL (0s)"; echo "  t.md: too long"; echo "== 1 FAILED (detail above each):"; echo "  - every README and skill reads plainly"; exit 1; fi; echo "green (quick)"; exit 0;; esac\nif [ -n "$WARM_SEEN" ]; then { kill -0 "$(cat "$WARM_SEEN.pid" 2>/dev/null)" 2>/dev/null && echo alive || echo gone; } >> "$WARM_SEEN"; fi\necho "run $(sed 's/.*"at":\\([0-9]*\\).*/\\1/' "$TOOLKIT_LOCK_DIR/toolkit-measure.holder.json" 2>/dev/null)" >> "${count}"\nif [ -n "$LAND_MOVE" ] && [ -f "$LAND_MOVE" ]; then rm "$LAND_MOVE"; echo moved > moved.txt; git add moved.txt; git commit -qm moved; fi\nif [ -n "$LAND_KILL" ] && [ -f "$LAND_KILL" ]; then rm "$LAND_KILL"; pkill -f "$TOOLKIT_LOCK_DIR/toolkit-measure.flock"; sleep 0.3; fi\nif [ -f tools/component-contract/reading-gate.mjs ]; then S=$(git ls-tree HEAD ${READS} | git hash-object --stdin); B=$(git ls-tree origin/main ${READS} | git hash-object --stdin); if [ "$S" != "$B" ]; then echo read >> "${count}.read"; for X in "$B" "$S"; do grep -qx "$X" "${count}.seen" 2>/dev/null || { echo "$X" >> "${count}.seen"; echo "$X" >> "${count}.cold"; }; done; fi; fi\nif git grep -q BAD -- ':!bin'; then N=0; for s in $(git grep -h -o 'STEP=[^ ]*' -- ':!bin' | sort -u); do N=$((N+1)); [ -n "$TOOLKIT_CHECK_RERUN_FILE" ] && printf '%s\\n' "\${s#STEP=}" | tr ':' '\\t' >> "$TOOLKIT_CHECK_RERUN_FILE"; done; [ $N -eq 0 ] && N=1; git grep -q EXTRA -- ':!bin' && N=$((N+1)); echo "== $N FAILED (BAD)"; exit 1; fi\necho "green"\n`, { mode: 0o755 });
-fs.writeFileSync(path.join(main, '.gitignore'), '.claude/\n');
-for (const f of ['a', 'b', 'c', 'd', 'e']) fs.writeFileSync(path.join(main, `${f}.txt`), `${f}\n`);
-git(main, 'add', '.'); git(main, 'commit', '-qm', 'base'); git(main, 'push', '-q', 'origin', 'main');
-const runs = () => (fs.existsSync(count) ? fs.readFileSync(count, 'utf8').split('\n').filter(Boolean).length : 0);
-const wt = (name) => { const d = path.join(main, '.claude', 'worktrees', name); git(main, 'worktree', 'add', '-q', '-b', `worktree-${name}`, d, 'origin/main'); return d; };
-const edit = (dir, file, text, msg) => { fs.writeFileSync(path.join(dir, file), text); git(dir, 'commit', '-qam', msg || `${file}: ${text.trim()}`); };
-const remoteHas = (file) => git(remote, 'show', `main:${file}`);
-const quiet = async (f) => { const log = console.log; const out = []; console.log = (l) => out.push(l); try { return { code: await f(), out: out.join('\n') }; } finally { console.log = log; } };
+process.env.TOOLKIT_LOCK_DIR = path.join(tmp, 'lock'); // set here, not in the bench: bin/check reads from a suite whose lock it takes
+const { trainCalled, events, land, queued, judgeInForTest, remote, main, count, git, READS, runs, wt, edit, remoteHas, quiet } = await landBench(tmp);
 
 // (PS2 re-review M2) a freeze past its budget is stopped with every process it started, the root unset and the reason said:
 // never "not frozen (exit null)" with a child of it still writing
@@ -611,7 +567,7 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   assert.ok(!fs.readFileSync(storesLog, 'utf8').split('\n').some((l) => l === pubRoot || l === pubRoot2), `no public root listed: ${fs.readFileSync(storesLog, 'utf8')}`);
   assert.equal(fs.readFileSync(path.join(lib, 'alpha', 'contract.json'), 'utf8'), was, r.out);
   assert.equal(git(pubRoot, 'log', '-1', '--format=%s'), 'stale again', r.out);
-  fs.rmSync(process.env.TOOLKIT_ROUND_TRIP_ROOTS);
+  fs.rmSync(path.join(tmp, 'round-trip-roots')); // (where the bench set the registered roots)
   process.env.TOOLKIT_PROJECTS_ROOT = path.join(tmp, 'no-projects');
   assert.equal(r.code, 0, r.out);
   assert.equal(git(tracked.origin, 'rev-parse', 'main'), before);
@@ -1010,113 +966,6 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   fs.mkdirSync(path.join(d, 'n')); fs.writeFileSync(path.join(d, 'n', 'f'), 'x');
   assert.notEqual(p1, p2, 'a modified file edited again moves the print');
   assert.ok(dirtyPrint(d, st()).includes('n/f'), 'a file in an untracked folder is listed'); }
-
-// (af) a branch queued --after a commit not on origin/main stays out of every batch not carrying it, its run given up with it still
-// queued, and rides, after it, in the batch that carries that commit (report 3352f258)
-{ const add = (dir, file, msg) => { fs.writeFileSync(path.join(dir, file), `${file}\n`); git(dir, 'add', file); git(dir, 'commit', '-qm', msg); };
-  const Z = wt('af-z'), W = wt('af-w'), G = wt('af-g');
-  add(Z, 'z-after.txt', 'z: waits for the gate');
-  let o = await quiet(() => land(Z, undefined, { after: 'af gate commit' }));
-  assert.equal(o.code, 1, o.out);
-  assert.match(o.out, /held back until af gate commit/, o.out);
-  assert.ok(queued(main).some((q) => q.branch === 'worktree-af-z' && q.after === 'af gate commit'), 'Z stays queued with its after');
-  assert.equal(trainCalled('stop worktree-af-z'), 0, 'held back, it stops no measure');
-  add(W, 'w-after.txt', 'w: lands alone');
-  o = await quiet(() => land(W)); assert.equal(o.code, 0, o.out);
-  assert.throws(() => remoteHas('z-after.txt'), 'Z is not landed with W: its commit is not on main');
-  add(G, 'g-after.txt', 'af gate commit');
-  o = await quiet(() => land(G)); assert.equal(o.code, 0, o.out);
-  assert.equal(remoteHas('z-after.txt'), 'z-after.txt', 'Z rides in the batch that carries its commit, its own run gone');
-  assert.equal(trainCalled('stop worktree-af-z'), 1, 'and stops the measures then');
-  assert.match(o.out, /worktree-af-z: rides with worktree-af-g, which carries af gate commit/, o.out);
-  assert.doesNotMatch(o.out, /hold is dropped/, o.out);
-  assert.ok(!queued(main).some((q) => q.branch === 'worktree-af-z'), 'Z is off the queue');
-  // by sha: a commit a land replayed (a new sha on main) meets it by its content
-  const S = wt('af-s'), Y = wt('af-y'), X = wt('af-x');
-  add(S, 's-after.txt', 's: the commit waited on'); const sSha = git(S, 'rev-parse', 'HEAD');
-  add(Y, 'y-after.txt', 'y: waits on a sha');
-  o = await quiet(() => land(Y, undefined, { after: sSha.slice(0, 10) })); assert.equal(o.code, 1, o.out);
-  o = await quiet(() => land(S)); assert.equal(o.code, 0, o.out);
-  assert.ok(!git(remote, 'log', '--format=%H', 'main').split('\n').includes(sSha), 'the land replayed S: a new sha on main');
-  assert.equal(remoteHas('y-after.txt'), 'y-after.txt', 'Y lands once S is on main by content, under another sha');
-  // a sha met when asked is said and dropped: the branch lands at once
-  add(X, 'x-after.txt', 'x: after a commit already there');
-  o = await quiet(() => land(X, undefined, { after: sSha })); assert.equal(o.code, 0, o.out);
-  assert.match(o.out, /on origin\/main already/, o.out);
-  // a subject an older commit on main already starts with keeps the hold: only a commit made since it was queued meets it
-  const V = wt('af-v'); add(V, 'v-after.txt', 'v: after a subject seen before');
-  o = await quiet(() => land(V, undefined, { after: 'af gate commit' })); assert.equal(o.code, 1, o.out);
-  assert.throws(() => remoteHas('v-after.txt'), 'V is held: the old commit of that subject does not meet it');
-  // a red carrier with a rider: the split checks the carrier alone and refuses it; the rider stays held, never looped on
-  const R = wt('af-r'), C = wt('af-c');
-  add(R, 'r-after.txt', 'r: waits on a red gate');
-  o = await quiet(() => land(R, undefined, { after: 'af red gate' })); assert.equal(o.code, 1, o.out);
-  fs.writeFileSync(path.join(C, 'c-after.txt'), 'BAD STEP=s_suite:tools/af/test-af.mjs STEPRED=s_suite:tools/af/test-af.mjs\n'); git(C, 'add', 'c-after.txt'); git(C, 'commit', '-qm', 'af red gate');
-  const before = runs();
-  o = await quiet(() => land(C)); assert.equal(o.code, 1, o.out);
-  assert.ok(runs() - before <= 3, `a bounded number of full checks, not a loop: ${runs() - before}`);
-  assert.throws(() => remoteHas('r-after.txt'), 'the rider never lands without its carrier');
-  assert.ok(queued(main).some((q) => q.branch === 'worktree-af-r' && q.after === 'af red gate'), 'the rider stays held');
-  // a hex string no commit answers to is refused, never waited on as a subject
-  o = await quiet(() => land(V, undefined, { after: 'deadbeef12' })); assert.equal(o.code, 2, o.out);
-  assert.match(o.out, /no commit deadbeef12 here/, o.out); }
-
-// (ov) a branch queued while another queued one touches the same file is told which, and how to order the two
-// (report c75df6a7)
-{ const P = wt('ov-p'), Q = wt('ov-q');
-  fs.writeFileSync(path.join(P, 'ov.txt'), 'p\n'); git(P, 'add', 'ov.txt'); git(P, 'commit', '-qm', 'ov p');
-  let o = await quiet(() => land(P, undefined, { after: 'ov never' })); assert.equal(o.code, 1, o.out);
-  fs.writeFileSync(path.join(Q, 'ov.txt'), 'q\n'); git(Q, 'add', 'ov.txt'); git(Q, 'commit', '-qm', 'ov q');
-  fs.writeFileSync(path.join(Q, 'ov2.txt'), 'q\n'); git(Q, 'add', 'ov2.txt'); git(Q, 'commit', '-qm', 'ov q2');
-  o = await quiet(() => land(Q, undefined, { after: 'ov never' })); assert.equal(o.code, 1, o.out);
-  assert.match(o.out, /worktree-ov-p, queued too, also touches ov\.txt: where the two conflict, the one replayed second is dropped to rebase$/m, o.out);
-  // a branch stacked on another shares its commits: those are no overlap
-  const S2 = wt('ov-s'); git(S2, 'reset', '-q', '--hard', git(P, 'rev-parse', 'HEAD')); fs.writeFileSync(path.join(S2, 'ov3.txt'), 's\n'); git(S2, 'add', 'ov3.txt'); git(S2, 'commit', '-qm', 'ov s');
-  const os2 = await quiet(() => land(S2, undefined, { after: 'ov never' }));
-  assert.doesNotMatch(os2.out, /worktree-ov-p.*touches/, os2.out);
-  assert.match(os2.out, /worktree-ov-q, queued too, also touches ov\.txt/, os2.out);
-  // overlaps() itself: against a branch not held, the line says how to land after it
-  const T = wt('ov-t'); fs.writeFileSync(path.join(T, 'ov3.txt'), 't\n'); git(T, 'add', 'ov3.txt'); git(T, 'commit', '-qm', 'ov t');
-  const { overlaps } = await import('./land.mjs');
-  const said = overlaps(main, { branch: 'worktree-ov-t', sha: git(T, 'rev-parse', 'HEAD') }, [{ branch: 'worktree-ov-s', sha: git(S2, 'rev-parse', 'HEAD') }]);
-  assert.ok(said.length === 1 && /to land after it, bin\/land --after [0-9a-f]{10}$/.test(said[0]) && /ov3\.txt/.test(said[0]), JSON.stringify(said));
-  assert.doesNotMatch(o.out, /ov2\.txt/, o.out);
-  // a queued branch already in the one queued now as other commits (amended, rebased: a stopped land's entry left
-  // behind) is said, with how to withdraw it; one stacked on it, sharing its commits, is not (report 283f1542)
-  assert.doesNotMatch(os2.out, /worktree-ov-p, queued too, is already in/, os2.out);
-  const A2 = wt('ov-a'); git(A2, 'reset', '-q', '--hard', 'origin/main');
-  fs.writeFileSync(path.join(A2, 'ov.txt'), 'p\n'); git(A2, 'add', 'ov.txt'); git(A2, 'commit', '-qm', 'ov p, amended');
-  fs.writeFileSync(path.join(A2, 'ov4.txt'), 'a\n'); git(A2, 'add', 'ov4.txt'); git(A2, 'commit', '-qm', 'ov a');
-  const oa = overlaps(main, { branch: 'worktree-ov-a', sha: git(A2, 'rev-parse', 'HEAD') }, [{ branch: 'worktree-ov-p', sha: git(P, 'rev-parse', 'HEAD') }]);
-  assert.ok(oa.length === 1 && /^worktree-ov-p, queued too, is already in worktree-ov-a as other commits: .*bin\/land --withdraw worktree-ov-p$/.test(oa[0]), JSON.stringify(oa));
-  // and withdrawn, it is off the queue, unlanded, its outcome kept for a run still waiting on it; the flag reads anywhere
-  const { withdraw } = await import('./land.mjs');
-  const pSha = git(P, 'rev-parse', 'HEAD');
-  let w = spawnSync(process.execPath, [path.join(HERE, 'land.mjs'), 'worktree-ov-p', '--withdraw'], { cwd: P, encoding: 'utf8' });
-  assert.equal(w.status, 0, w.stdout + w.stderr);
-  assert.match(w.stdout, /worktree-ov-p withdrawn from the queue/, w.stdout);
-  assert.ok(!queued(main).some((q) => q.branch === 'worktree-ov-p'), 'off the queue');
-  assert.equal(JSON.parse(fs.readFileSync(path.join(main, '.git', 'land-queue', '.outcomes', `${encodeURIComponent('worktree-ov-p')}@${pSha}`), 'utf8')).outcome, 'withdrawn');
-  assert.throws(() => remoteHas('ov.txt'), 'not landed');
-  const ow = await quiet(() => withdraw(P)); assert.equal(ow.code, 0, ow.out);
-  assert.match(ow.out, /worktree-ov-p is not queued: nothing to withdraw/, ow.out);
-  // (report ef6a1d15, its review) what a queued branch stopped is started again when the queue ends empty with nothing
-  // landed: at the last withdrawal, never while a branch is queued, and at a red end
-  const rest = queued(main), n = trainCalled('measure --stopped');
-  assert.ok(rest.length > 1, 'more than one queued');
-  for (const q of rest.slice(1)) await quiet(() => withdraw(main, q.branch));
-  await new Promise((res) => setTimeout(res, 500));
-  assert.equal(trainCalled('measure --stopped'), n, 'one is queued still: its land starts them');
-  await quiet(() => withdraw(main, rest[0].branch)); assert.equal(await calledTo(n + 1, 'measure --stopped'), n + 1, 'the queue emptied by a withdrawal');
-  const B = wt('st-b'); fs.writeFileSync(path.join(B, 'st-b.txt'), 'BAD STEP=s_suite:tools/st/test-st.mjs STEPRED=s_suite:tools/st/test-st.mjs\n'); git(B, 'add', 'st-b.txt'); git(B, 'commit', '-qm', 'st b'); const stops = trainCalled('stop worktree-st-b');
-  o = await quiet(() => land(B)); assert.equal(o.code, 1, o.out);
-  assert.equal(trainCalled('stop worktree-st-b'), stops + 1, 'the measures it changes the reading of stopped as it queued');
-  assert.equal(await calledTo(n + 2, 'measure --stopped'), n + 2, 'started again at its red end');
-  // a messages scan ended by a signal is said as that, never "null"
-  const { messagesIn } = await import('./land.mjs'), was = process.env.PATH;
-  const sbin = path.join(tmp, 'sbin');
-  fs.mkdirSync(sbin); fs.writeFileSync(path.join(sbin, 'sh'), '#!/bin/bash\nkill -9 $$\n', { mode: 0o755 });
-  process.env.PATH = `${sbin}:${was}`; try { assert.match(messagesIn(main, 'HEAD~1..HEAD'), /could not be read: the scan was ended by SIGKILL$/); } finally { process.env.PATH = was; } }
 
 // a branch that adds a package is checked against its own install, never main's, and main's packages follow once it is in
 // (2026-12-23: a land went red on "not installed" for the packages the branch itself added). `npm` is a stand-in that

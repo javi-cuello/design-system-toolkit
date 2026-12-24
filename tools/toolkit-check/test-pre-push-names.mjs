@@ -73,6 +73,9 @@ try {
     const env = { ...process.env, TOOLKIT_PROJECTS_ROOT: join(tmp, 'projects') };
     const cg = (...a) => execFileSync('git', ['-C', cm, ...a], { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
     const commit = (m, ...a) => { const before = cg('rev-parse', 'HEAD'), c = spawnSync('git', ['-C', cm, 'commit', '-q', '-F', '-', ...a], { encoding: 'utf8', input: m, env }); return { made: cg('rev-parse', 'HEAD') !== before, said: c.stderr + c.stdout }; };
+    // a commit from before the hook, or from a clone without it: what the case asks is what the hook says of it afterwards,
+    // so it is made with the hook not asked, here and nowhere else in this suite
+    const unasked = (m) => cg('commit', '-q', '--no-verify', '-a', '-m', m);
     cg('init', '-q', '-b', 'main'); cg('config', 'user.email', 't@example.com'); cg('config', 'user.name', 't');
     put('tools/toolkit-check/messages-check.sh', `#!/bin/sh\nexec sh '${join(ROOT, 'tools/toolkit-check/messages-check.sh')}' "$@"\n`);
     // (what the scans look for as their own start: a commit made before they landed is let through)
@@ -108,7 +111,7 @@ try {
     ok('…and one typed without its trailer is refused', !c.made && /Figma-facts/.test(c.said), c.said);
     c = commit('fixup! a fix\n', '-a');
     ok('…a fixup is judged once folded', c.made, c.said);
-    put(W, '4\n'); put(P, '4c\n'); cg('commit', '-q', '--no-verify', '-a', '-m', 'made without'); cg('checkout', '-q', 'HEAD~1', '--', W);
+    put(W, '4\n'); put(P, '4c\n'); unasked('made without'); cg('checkout', '-q', 'HEAD~1', '--', W);
     c = commit('a move back\n', '--amend');
     ok('…an amend that takes the file out again is judged by what is left', c.made, c.said);
     // in a linked worktree git points every git at the toolkit: a project's own remote is still its own
@@ -118,15 +121,15 @@ try {
     ok('…in a linked worktree a project is never named by the toolkit\'s own remote', c.status === 0, c.stderr + c.stdout);
     cg('remote', 'remove', 'origin'); cg('worktree', 'remove', '--force', linked);
     // a commit made before is replayed as it is: the land judges it
-    cg('reset', '-q', '--hard'); cg('checkout', '-q', '-b', 'side'); put(W, '5\n'); cg('commit', '-q', '--no-verify', '-a', '-m', 'made before');
+    cg('reset', '-q', '--hard'); cg('checkout', '-q', '-b', 'side'); put(W, '5\n'); unasked('made before');
     const side = cg('rev-parse', 'HEAD');
     cg('checkout', '-q', 'main'); put(P, '5\n'); cg('commit', '-q', '-a', '-m', 'main moves');
     cg('cherry-pick', side); ok('…a cherry-pick is let through', cg('log', '-1', '--format=%s') === 'made before');
     cg('reset', '-q', '--hard', 'HEAD~1'); cg('merge', '-q', '--no-edit', 'side'); ok('…a merge is let through', cg('log', '-1', '--format=%P').includes(' '));
     cg('reset', '-q', '--hard', 'HEAD~1'); cg('rebase', '-q', 'side'); cg('checkout', '-q', 'side'); cg('rebase', '-q', '--force-rebase', 'main~1~1'); ok('…and a rebase', cg('log', '--format=%s').includes('made before'));
     // …with a conflict mended by hand too, where git asks the hook
-    cg('checkout', '-q', '-f', 'main'); cg('checkout', '-q', '-b', 'theirs'); put(W, 'theirs\n'); cg('commit', '-q', '--no-verify', '-a', '-m', 'theirs');
-    cg('checkout', '-q', 'main'); put(W, 'ours\n'); cg('commit', '-q', '--no-verify', '-a', '-m', 'ours');
+    cg('checkout', '-q', '-f', 'main'); cg('checkout', '-q', '-b', 'theirs'); put(W, 'theirs\n'); unasked('theirs');
+    cg('checkout', '-q', 'main'); put(W, 'ours\n'); unasked('ours');
     for (const [what, verb] of [['cherry-pick', ['cherry-pick', 'theirs']], ['merge', ['merge', 'theirs']], ['revert', ['revert', '--no-edit', 'theirs']], ['rebase', ['rebase', 'theirs']]]) {
       const start = cg('rev-parse', 'HEAD'), v = spawnSync('git', ['-C', cm, ...verb], { encoding: 'utf8', env });
       assert.ok(v.status !== 0 && /^(UU|DU|UD|AA)/m.test(cg('status', '--porcelain')), `${what} meets a conflict: ${v.stderr}${v.stdout}`);
@@ -256,7 +259,7 @@ try {
   // a remote that already has the naming commit: a new branch from it reads only what comes after
   execFileSync('git', ['init', '-q', '--bare', join(tmp, 'remote.git')]);
   git('remote', 'add', 'origin', join(tmp, 'remote.git'));
-  git('push', '-q', '--no-verify', 'origin', `${named}:refs/heads/old`);
+  git('push', '-q', 'origin', `${named}:refs/heads/old`);
   git('fetch', '-q', 'origin');
   r = push(clean, zero);
   ok('a new branch is not refused for what a remote already has', r.status === 0, r.stdout + r.stderr);

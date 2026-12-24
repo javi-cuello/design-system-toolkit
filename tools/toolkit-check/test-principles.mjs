@@ -12,7 +12,8 @@ import { readTags } from '../component-contract/coverage.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 let n = 0;
-const ok = (name, cond, why = '') => { n++; assert.ok(cond, `${name}\n${why}`); console.log('ok  ' + name); };
+// `why` that takes a run to say is given as a function, run only where the case fails: said beforehand, each such case ran twice
+const ok = (name, cond, why = '') => { n++; if (!cond) assert.fail(`${name}\n${typeof why === 'function' ? why() : why}`); console.log('ok  ' + name); };
 
 const root = mkdtempSync(join(tmpdir(), 'test-principles-'));
 const put = (f, text) => { mkdirSync(dirname(join(root, f)), { recursive: true }); writeFileSync(join(root, f), text); };
@@ -46,18 +47,18 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   ok('a stage past the ninth is one', list(['  - no check (S10): word lists'])[0].parts[0].none === 'S10');
 
   // the reader
-  ok('each number is its script\'s, with its total and its commit', new RegExp(`A1  1 of 3 +marks left\\n +- +by a test +A mark is said\\ncounted at ${git('rev-parse', '--short', 'HEAD')}$`, 'm').test(run().out), run().out);
+  ok('each number is its script\'s, with its total and its commit', new RegExp(`A1  1 of 3 +marks left\\n +- +by a test +A mark is said\\ncounted at ${git('rev-parse', '--short', 'HEAD')}$`, 'm').test(run().out), () => run().out);
   const lines = table(list([COUNTER, TEST, NONE]), { A1: { why: 'boom' } });
   ok('a principle is a heading with no number, and each part says its own', lines[0] === 'A  Derived' && /^ {3}A1  not measured: boom +marks left$/.test(lines[1]) && /by a test +A mark is said$/.test(lines[2]) && /no check \(S3\) +0 word lists$/.test(lines[3]), lines.join('\n'));
 
   // the land
-  ok('a tree as main left it passes', run('--check').status === 0, run('--check').out);
+  ok('a tree as main left it passes', run('--check').status === 0, () => run('--check').out);
   { const ran = join(root, '.git/ran'), LOGGED = `import { appendFileSync } from 'node:fs'; appendFileSync(${JSON.stringify(ran)}, 'x');\n${COUNT}`, at = git('rev-parse', 'HEAD');
     const times = () => { writeFileSync(ran, ''); const r = run('--check'); return `${r.status} ${readFileSync(ran, 'utf8').length}`; };
     put('tools/count.mjs', LOGGED); git('commit', '-qam', 'a counter that says it ran'); git('update-ref', 'refs/remotes/origin/main', 'HEAD');
-    ok('a tree the same as the commit on main is counted once', times() === '0 1', times());
-    put('data/new', 'clean'); ok('…and twice with a file not committed', times() === '0 2', times());
-    git('add', '.'); git('commit', '-qm', 'one ahead'); ok('…and twice a commit ahead', times() === '0 2', times());
+    ok('a tree the same as the commit on main is counted once', times() === '0 1', () => times());
+    put('data/new', 'clean'); ok('…and twice with a file not committed', times() === '0 2', () => times());
+    git('add', '.'); git('commit', '-qm', 'one ahead'); ok('…and twice a commit ahead', times() === '0 2', () => times());
     git('reset', '-q', '--hard', at); git('update-ref', 'refs/remotes/origin/main', at); }
   const red = (name, why) => { const r = run('--check'); ok(name, r.status === 1 && why.test(r.out), r.out); };
   const green = (name) => { const r = run('--check'); ok(name, r.status === 0, r.out); };
@@ -79,38 +80,38 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   back(); put('tools/count.mjs', COUNT.replace('- 1', '- 1 + 1'));
   green('a changed counter is run by its new code on both sides');
   back(); { const n = (...f) => JSON.parse(run('--json', ...f).out).A1.n, was = n(); put('data/worse', 'MARK');
-    ok('--base counts the tree the change began from, whatever this one holds now', n('--base') === was && n() > was, `${n('--base')} ${was} ${n()}`);
+    ok('--base counts the tree the change began from, whatever this one holds now', n('--base') === was && n() > was, () => `${n('--base')} ${was} ${n()}`);
     git('add', '.'); git('commit', '-qm', 'one more'); put('data/more', 'MARK');
-    ok('--at counts the tree of the commit it names, whatever HEAD and this tree hold now', n('--at', 'HEAD~1') === was && n('--at', git('rev-parse', '--short', 'HEAD')) === was + 1 && n() === was + 2, `${n('--at', 'HEAD~1')} ${n('--at', 'HEAD')} ${n()}`);
+    ok('--at counts the tree of the commit it names, whatever HEAD and this tree hold now', n('--at', 'HEAD~1') === was && n('--at', git('rev-parse', '--short', 'HEAD')) === was + 1 && n() === was + 2, () => `${n('--at', 'HEAD~1')} ${n('--at', 'HEAD')} ${n()}`);
     put('tools/count.mjs', COUNT.replace('- 1', '- 1 + 1'));
-    ok('…by this tree\'s counters', n('--at', 'HEAD~1') === 3, `${n('--at', 'HEAD~1')}`);
-    ok('…and a commit that is not here, or none named, is refused, never counted as another', [['--at', 'abcdef123'], ['--at']].every((f) => { const r = run('--json', ...f); return r.status === 1 && /has no commit (abcdef123|nothing)/.test(r.out); }), run('--json', '--at', 'abcdef123').out);
+    ok('…by this tree\'s counters', n('--at', 'HEAD~1') === 3, () => `${n('--at', 'HEAD~1')}`);
+    ok('…and a commit that is not here, or none named, is refused, never counted as another', [['--at', 'abcdef123'], ['--at']].every((f) => { const r = run('--json', ...f); return r.status === 1 && /has no commit (abcdef123|nothing)/.test(r.out); }), () => run('--json', '--at', 'abcdef123').out);
     back(); git('reset', '-q', '--hard', 'HEAD~1'); }
   back(); put('tools/count.mjs', COUNT.replace('- 1', '- 1 + 1'));
   git('remote', 'add', 'origin', 'https://example.com/acme/kit.git');
   put('tools/count.mjs', `import { execFileSync } from 'node:child_process'; const u = execFileSync('git', ['-C', process.argv[process.argv.indexOf('--root') + 1], 'remote', 'get-url', 'origin'], { encoding: 'utf8' }); console.log(JSON.stringify([{ file: 'data/a', bad: /acme/.test(u) ? 5 : 1 }]));`);
   green('main\'s tree is read under the repo\'s own address');
   put('tools/count.mjs', `${COUNT}\nconsole.error('error: an entry covers nothing');`);
-  ok('what a counter says beside its number is said with it', /^A1: error: an entry covers nothing$/m.test(run('--check').out), run('--check').out);
+  ok('what a counter says beside its number is said with it', /^A1: error: an entry covers nothing$/m.test(run('--check').out), () => run('--check').out);
   put('tools/count.mjs', `console.log('none');`);
   red('a counter that says no items is red, "not measured"', /A1: not measured/);
   put('tools/count.mjs', COUNT.replace("+ '/data';", "+ '/data'; if (!fs.existsSync(r + '/new')) throw new Error('boom');")); put('data/new', '');
   red('a counter that ran here and not on main\'s tree is red', /A1: not measured on origin\/main's tree, so not compared: .*/);
   back(); put('tools/count.mjs', "import fs from 'node:fs';\nfs.readFileSync('/no/such/reading');");
-  ok('a counter that crashed says the error\'s own message, never the line of Node it broke at', /A1: not measured: Error: ENOENT: no such file or directory, open '\/no\/such\/reading'/.test(run('--check').out), run('--check').out);
+  ok('a counter that crashed says the error\'s own message, never the line of Node it broke at', /A1: not measured: Error: ENOENT: no such file or directory, open '\/no\/such\/reading'/.test(run('--check').out), () => run('--check').out);
   put('tools/count.mjs', "console.error('nothing is kept here: record it'); process.exit(1);");
-  ok('…and one that says its reason and stops says that', /A1: not measured: nothing is kept here: record it$/m.test(run('--check').out), run('--check').out);
+  ok('…and one that says its reason and stops says that', /A1: not measured: nothing is kept here: record it$/m.test(run('--check').out), () => run('--check').out);
   const NOWHERE = "console.error('not measurable here: nothing is published'); process.exit(1);";
   put('tools/count.mjs', NOWHERE);
   green('a part nothing in either tree could measure is no worse');
-  ok('…and is said, never passed in silence or as a number', /^A1: not measurable here: nothing is published$/m.test(run('--check').out) && /A1  not measured: not measurable here: nothing is published/.test(run().out), run('--check').out);
+  ok('…and is said, never passed in silence or as a number', /^A1: not measurable here: nothing is published$/m.test(run('--check').out) && /A1  not measured: not measurable here: nothing is published/.test(run().out), () => run('--check').out);
   put('tools/count.mjs', `import fs from 'node:fs'; if (fs.existsSync(process.argv[process.argv.indexOf('--root') + 1] + '/gone')) { ${NOWHERE} } console.log('[{"file":"data/a","bad":0}]');`); put('gone', '');
   red('…and one main\'s tree had a number for is red', /A1: not measured: not measurable here: nothing is published/);
   put('tools/count.mjs', `import fs from 'node:fs'; if (!fs.existsSync(process.argv[process.argv.indexOf('--root') + 1] + '/gone')) { ${NOWHERE} } console.log('[{"file":"data/a","bad":1}]');`);
   green('a part\'s first number, where main\'s tree could have none, has nothing to be worse than');
-  ok('…and is said', /^A1: 1 of 1, its first number: /m.test(run('--check').out), run('--check').out);
+  ok('…and is said', /^A1: 1 of 1, its first number: /m.test(run('--check').out), () => run('--check').out);
   put('tools/count.mjs', `${COUNT}\nconsole.error('not measured: 2 of 5: no script');`);
-  ok('what a counter left out of its number is on the number\'s own line', /A1  1 of \d+; not measured: 2 of 5: no script +marks left/.test(run().out), run().out);
+  ok('what a counter left out of its number is on the number\'s own line', /A1  1 of \d+; not measured: 2 of 5: no script +marks left/.test(run().out), () => run().out);
   back();
   ok('…unless its part is new', !worse({ A1: { why: 'boom' } }, { A1: { n: 9, of: 9, items: [] } }, { was: [] }).length);
   back(); put('standards/toolkit-standard.md', md([TEST]));
@@ -132,10 +133,10 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   red('…nor one that names another counter of the same file', /^A1: counted by a changed counter: 2 → 0/m);
   put('tools/count.mjs', `${LOOSE}\n// counts less (${DAY}, A1): one mark alone is a heading, never a fault`);
   green('…with its dated reason it passes');
-  ok('…and is said', /^A1: counted by a changed counter: 2 → 0[^\n]*: one mark alone is a heading/m.test(run('--check').out), run('--check').out);
+  ok('…and is said', /^A1: counted by a changed counter: 2 → 0[^\n]*: one mark alone is a heading/m.test(run('--check').out), () => run('--check').out);
   back(); put('tools/count.mjs', `${COUNT}\n// the same count`);
   green('a counter changed that lets nothing go needs no reason');
-  ok('…and nothing is said', !/changed counter/.test(run('--check').out), run('--check').out);
+  ok('…and nothing is said', !/changed counter/.test(run('--check').out), () => run('--check').out);
   back();
   // …and so is one loosened through a file it imports, however far down; its reason stands in the counter's own file, for that counter alone
   { const at = git('rev-parse', 'HEAD'), MARKS = "export const marks = (t) => t.split('MARK').length - 1;", LAX = MARKS.replace("t.split('MARK').length - 1", '0'), FAR = COUNT.replace("fs.readFileSync(r + '/' + x, 'utf8').split('MARK').length - 1", "marks(fs.readFileSync(r + '/' + x, 'utf8'))").replace("import fs from 'node:fs';", "import fs from 'node:fs'; import { marks } from './near.mjs';"), WHY = `// counts less (${DAY}, A1): one mark alone is a heading, never a fault`;
