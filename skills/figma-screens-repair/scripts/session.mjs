@@ -24,7 +24,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { houseExempt, libraryToken, publishedKeys, screensPrelude } from '../../../tools/shared/screens-session.mjs';
 import { screensWriteRefusal } from '../../../tools/component-contract/draw-target.mjs';
-import { ownTokens, picksOf, variablesOf } from './offers.mjs';
+import { jsonFile, ownTokens, picksOf, variablesOf } from './offers.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -303,7 +303,7 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
   // (an exit cuts a pipe at 64 KB: what was said is handed over first)
   const printed = (text) => new Promise((done) => { process.stdout.write(text + '\n', done); });
   const fail = (why) => { console.error(why); process.exit(2); };
-  const jsonOf = (flag, f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return fail(`${flag}: ${f} is not a JSON file this can read (${e.message}); a run that failed leaves an empty one`); } };
+  const jsonOf = (flag, f) => { try { return jsonFile(f); } catch (e) { return fail(`${flag}: ${e.message}`); } };
   let exempt, selection = false, write = false, go = false, findings = null, fileKey = null, screen = null, approved = null, dryRun = null, tokens = null, picked = null;
   const libraries = []; let to = null;
   for (let i = 0; i < args.length; i++) {

@@ -142,4 +142,8 @@ test('the command reads a run and the stored tokens; a file that is no run is re
     assert.equal(go(at('audit.json', { audited: [] })).status, 2);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+test('an empty file, as a run that failed leaves, is named as no JSON, with no stack', () => {
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('../scripts/offers.mjs', import.meta.url)), '/dev/null', '--relink', '/dev/null'], { encoding: 'utf8' });
+  assert.ok(r.status === 2 && /^\/dev\/null is not a JSON file this can read/.test(r.stderr) && !/\n\s+at /.test(r.stderr), 'an empty file, as a run that failed leaves, is named as no JSON, with no stack: ' + r.stderr);
+});
 console.log(`${ok} passed`);

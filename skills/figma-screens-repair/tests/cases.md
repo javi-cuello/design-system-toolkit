@@ -1,6 +1,6 @@
-# Eval cases — figma-screens-repair (v1.27.0)
+# Eval cases — figma-screens-repair (v1.27.2)
 
-**Walked: 2026-12-23 for 1.27.0** — P43 is new: fifteen assertions in `test-relink.mjs` and one in `test-relink-detached.mjs`; three hold what must not change, the rest fail on 1.26.9 or on this version before its review. The relink suites pass (95, 57, 73, 104); not run in live Figma.
+**Walked: 2026-12-24 for 1.27.2** — P44 is new, one case in `test-offers.mjs`, red on 1.27.0; 1.27.2 changes the skill page alone. For 1.27.0, P43 was new: fifteen assertions in `test-relink.mjs` and one in `test-relink-detached.mjs`; three hold what must not change, the rest fail on 1.26.9 or on this version before its review. The relink suites pass (95, 57, 73, 104); not run in live Figma.
 
 **Walked: 2026-12-23 for 1.26.9** — P41 gains thirteen assertions from a review of 1.26.8, the first of each file failing on 1.26.8: two of a name with one or neither read, a variable, a collection and a mode nobody can read, comments unread in a dry run, and a pick made on an older look. The relink suites pass (80, 57, 73, 104); not run in live Figma.
 
@@ -409,3 +409,9 @@ Fixture: a printed relink write whose approval names its file; a dry run where o
 Assert: the printed script holds the file's variable ids and comments. The late step is asked once more, alone, and its answer stands in place of the first, unless it read less and is late, failed or left the step again. Where Figma is gone by that second try, the run stops and the resume reads the screen again. Each unread collection says which of the two happened.
 Negative: a third try, a write repeated, the first try's rows lost to a failed or poorer second, a layer Figma refused said to be gone, or a refused read given as an empty answer.
 Runs: node tests/test-relink.mjs — "a printed write carries them, its file named by the go", "…each that is refused named, no stop and no empty answer in its place", "a dry run asks a late step once more, alone, its answer in place of the first", "…never a third time, and still said late", "…and a write is never repeated", "a layer Figma refused, one it never gave, one gone and one found on the screen are told apart", "a collection that cannot be read says whether Figma refused or did not answer".
+
+## P44 · A file that is no JSON is named, with no stack — *executed* 2026-12-24
+Fixture: `/dev/null` given to `offers.mjs` as the run and as the tokens: empty, as a run that failed leaves its file.
+Assert: it exits 2, and its message names the file, the reason and what leaves one empty.
+Negative: a stack trace, or an exit that says the run was read.
+Runs: node tests/test-offers.mjs — "an empty file, as a run that failed leaves, is named as no JSON, with no stack".

@@ -206,10 +206,15 @@ export function picksOf(offers) {
   return picks;
 }
 
+// a run's or the library's JSON file; one that is not JSON says which, and what leaves one empty
+export const jsonFile = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { throw new Error(`${f} is not a JSON file this can read (${e.message}); a run that failed leaves an empty one`, { cause: e }); } };
+
 if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(path.resolve(process.argv[1]))) {
   const [run, flag, tokens, ...more] = process.argv.slice(2);
   if (!run || flag !== '--relink' || !tokens || more.length) { console.error('usage: offers.mjs <relink result.json> --relink <tokens.json>'); process.exit(2); }
-  const result = JSON.parse(fs.readFileSync(run, 'utf8')), stored = JSON.parse(fs.readFileSync(tokens, 'utf8')), t = [].concat(result).some((b) => b && b.to) ? ownTokens(stored) : stored;
+  let result, stored;
+  try { [result, stored] = [run, tokens].map(jsonFile); } catch (e) { console.error(e.message); process.exit(2); }
+  const t = [].concat(result).some((b) => b && b.to) ? ownTokens(stored) : stored;
   if (![].concat(result).some((b) => Array.isArray(b && b.rows))) { console.error(`${run}: no relink result, it holds no rows`); process.exit(2); }
   process.stdout.write(JSON.stringify(offersOf(result, { variables: variablesOf(t), styles: t.textStyles || [] }), null, 1) + '\n');
 }
