@@ -51,8 +51,8 @@ ok("the queue reads from the last periodic review", /^\d{4}-\d\d-\d\d$/.test(q.s
 ok("a project's Toolkit: none reasons are queued once each, counted", q.items.filter((i) => i.kind === "toolkit-none" && i.source === "board").length === 1 && q.items.find((i) => i.source === "board").count === 2);
 ok("a Toolkit: none line from before the last review is not queued again", !q.items.some((i) => /read by the last review/.test(i.text)));
 ok("a Toolkit: line naming a file is not queued", !q.items.some((i) => /skills\/x/.test(i.text)));
-ok("a Known limits section is queued by its place", q.items.some((i) => i.kind === "open-edge" && i.text === "tools/README.md:3"));
-ok("an *Open:* paragraph, list item, quote or line under a heading is queued; prose naming the marker is not", JSON.stringify(q.items.filter((i) => i.kind === "open-edge").map((i) => i.text)) === JSON.stringify(["tools/README.md:3", "tools/README.md:7", "tools/README.md:12", "tools/README.md:13", "tools/README.md:15", "tools/README.md:17"]));
+ok("a Known limits heading is not queued: the open work under it is its *Open:* line, counted once", !q.items.some((i) => i.text === "tools/README.md:3") && q.items.some((i) => i.text === "tools/README.md:7"));
+ok("an *Open:* paragraph, list item, quote or line under a heading is queued; prose naming the marker is not", JSON.stringify(q.items.filter((i) => i.kind === "open-edge").map((i) => i.text)) === JSON.stringify(["tools/README.md:7", "tools/README.md:12", "tools/README.md:13", "tools/README.md:15", "tools/README.md:17"]));
 // review branches: one bin/review left is named until it is merged
 c("branch", "-M", "main");
 ok("no review branch, nothing named", reviewBranches(repo).length === 0);

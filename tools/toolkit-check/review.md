@@ -15,7 +15,7 @@ with `--if-owed`; it acts only when the cadence says a review is owed): on a
 `review/<date>` branch in its own worktree, `bin/check` first (a red is the
 first finding and stops the run), then the queue (`bin/closing --queue`: each
 project's `Toolkit: none` reasons since the last review, and every standing
-*Known limit* and *Open:* line in the toolkit, computed, never stored), then one headless
+*Open:* line in the toolkit, computed, never stored), then one headless
 agent over this list. Every finding is fixed on the branch, each with the check
 that would have caught its class; a choice between behaviours takes the
 smallest option that keeps every check, test and rule at least as strict, said

@@ -253,7 +253,7 @@ export function cadence(repo, now = Date.now(), ref = 'HEAD') { // bin/review re
 /* The review's queue (toolkit-standard §D 11), computed each time and never stored (§D 0, §D 17): what
    was left for later since the last periodic review. Each project's `Toolkit: none — <why>` reasons, counted,
    since a lesson filed as a project's own is the one the toolkit never hears of; and where the toolkit names
-   its own open edges (a "Known limit" section, an *Open:* line). `repos` is [[name, dir]], toolkit first. */
+   its own open edges (an *Open:* line; a "Known limit" section with none is a standing fact, not work). `repos` is [[name, dir]], toolkit first. */
 export function queue(repos, toolkit = TOOLKIT) {
   const last = git(toolkit, ['log', '-1', '--format=%cI', '-i', '--grep=^Review:.*independent.*review\\.md']);
   const since = last || '2000-01-01';
@@ -270,7 +270,7 @@ export function queue(repos, toolkit = TOOLKIT) {
   // wrapped so a line happens to start with it, is not one (the review of 2026-11-12 found review.md queued
   // three times for it). A paragraph opens after a blank line or a heading.
   const lines = {};
-  for (const l of git(toolkit, ['grep', '-n', '-E', '^#+ Known limit|^[[:blank:]]*([-*>][[:blank:]]+)?\\*Open:\\*', '--', '*.md', ':!CHANGELOG.md', ':!**/CHANGELOG.md', ':!standards/changelog/*', ':!**/tests/cases.md']).split('\n').filter(Boolean)) {
+  for (const l of git(toolkit, ['grep', '-n', '-E', '^[[:blank:]]*([-*>][[:blank:]]+)?\\*Open:\\*', '--', '*.md', ':!CHANGELOG.md', ':!**/CHANGELOG.md', ':!standards/changelog/*', ':!**/tests/cases.md']).split('\n').filter(Boolean)) {
     const [file, line] = l.split(':');
     const text = l.slice(file.length + line.length + 2);
     if (/^[ \t]*\*Open:\*/.test(text)) {
