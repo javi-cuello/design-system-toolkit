@@ -606,6 +606,8 @@ const underRoot = (root, f) => {
   try { return f(); } finally { if (was === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = was; }
 };
 
+/* A side's reading that ran out of time or was killed by a signal: the library is owed, by name (shared/owed.mjs). */
+const unfinished = (side) => ['slow', 'killed'].includes(side.again);
 /* One project judged: copied twice into the run's temp folder (trial.cjs copy), the base's counts from the cache or its own read,
    this change's read, and the falls. Its lines, kept to be said together: { lines, judged, failed, skipped } (skipped:
    it, or one of its components, could not be judged, so the gate is a skip at best). */
@@ -701,7 +703,7 @@ async function judgeProject({ root, label, name, acc, excused, browserMoved, hel
     // as a project step red on main too is (project-red.mjs). The project's own check keeps it in front of its session.
     // 2026-12-11: one project's stale contract refused every land that moved the browser read)
     if (b && b.error && b.broke) return { lines: [...lines, `warn: ${name}: the base (${base.slice(0, 9)}) cannot read it, the project's own and the same on main, not this change's: ${b.error.replace(/\.$/, '')}: fix it in the project, from its own session (a stale contract: node tools/component-contract/write.cjs), then its readings are judged again`], baseBroke: true };
-    if (b && b.error && !b.unread) return { lines: [...lines, `skip: ${name}: the base (${base.slice(0, 9)}): ${b.error}`], skipped: true, slow: b.again === 'slow', again: untried('base') && b.again, browserSkip: acc.legs.includes('browser') };
+    if (b && b.error && !b.unread) return { lines: [...lines, `skip: ${name}: the base (${base.slice(0, 9)}): ${b.error}`], skipped: true, slow: unfinished(b), again: untried('base') && b.again, browserSkip: acc.legs.includes('browser') };
     if (b && b.counts) { keepLegs(readKeys, b, acc, baseRead); baseSide = mergeLegs([...Object.values(baseKept), ...baseRead.map((leg) => legOfSide(b, acc, leg))]); }
     const was = baseSide && baseSide.counts;
     // (where the time went, each side's legs: what a slow land is read from)
@@ -723,7 +725,7 @@ async function judgeProject({ root, label, name, acc, excused, browserMoved, hel
       const all = untried('head') ? [] : await whose(unmeasured({}, acc.accepted).filter((g) => lostBy(now, g.key, g.component))), own = all.some((g) => !g.because), fair = own && (!slow || (now.whole && alone)), alike = fair && !!now.rederive && !(await baseRederives());
       if (fair && !alike) return { lines: [...lines, `${name}: this change's reading: ${now.error}, read again${alone ? ' alone' : ''}, while the base's ${slow ? 'ended within its limit: a hang of this change\'s' : 'did not fail so: this change\'s'}`], failed: true };
       const because = alike ? "the base's own re-derive was stopped or failed too" : now.rederive ? NOT_COMPARED : own ? 'not stopped alone with its whole limit used' : all[0]?.because;
-      return { lines: [...lines, `skip: ${name}: this change's reading: ${now.error}${because ? ` (${because})` : ''}`], skipped: true, slow, again: untried('head') && now.again, browserSkip: acc.legs.includes('browser') };
+      return { lines: [...lines, `skip: ${name}: this change's reading: ${now.error}${because ? ` (${because})` : ''}`], skipped: true, slow: unfinished(now), again: untried('head') && now.again, browserSkip: acc.legs.includes('browser') };
     }
     if (now.error) return { lines: [...lines, `${name}: this change's reading failed: ${now.error}`], failed: true };
     // (an accepted component lost to a coded fault on either side, a browser gone half-way: the project read again once,

@@ -1166,7 +1166,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     // (a file the system would not open at the base excused the whole project, whatever fell: gate-says' closing review, 2026-12-22)
     const unopened = gate({ ...bcache('base-unopened'), BREAK_BASE: 'unopened' });
     ok('…while a base that could not open a file (the machine, not the project) is a skip, never the project\'s own red', unopened.status === 1 && new RegExp(`^skip: ${aliasOf('p')}: the base .*does not parse: EMFILE`, 'm').test(unopened.stdout) && !/^warn:/m.test(unopened.stdout), said(unopened));
-    const killed = gate({ ...bcache('base-killed'), BREAK_BASE: 'signal' });
+    const killedWords = path.join(R, 'owed-killed'), killed = gate({ ...bcache('base-killed'), BREAK_BASE: 'signal', TOOLKIT_OWED_FILE: killedWords });
+    ok('…and is owed by name, as a reading out of time is', fs.existsSync(killedWords) && fs.readFileSync(killedWords, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).some((w) => w.library === aliasOf('p') && w.slow === true));
     ok('…while a base reading killed by a signal (the machine, not the project) stays a skip, and with the browser code moved, refused', killed.status === 1 && new RegExp(`^skip: ${aliasOf('p')}: the base .*broke`, 'm').test(killed.stdout) && !/^warn:/m.test(killed.stdout), said(killed));
     // (report 37cce45b: a project whose routing does not parse, its browser readings accepted, with the browser read's code
     // moved: its own data, which the base cannot read either, so a skip naming it; never a refusal, the other still judged)
