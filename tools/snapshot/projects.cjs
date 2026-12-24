@@ -1520,6 +1520,21 @@ const currentColorTokenOf = (t) => Object.values((t && t.collections) || {}).fla
 /* The number tokens a snapshot's tokens give a value below 0 in some mode, sorted: the settings' `belowZero`
    (rules.mjs belowZero). */
 const belowZeroOf = (t) => Object.entries(tokenRangeOf(t)).filter(([, [least]]) => least < 0).map(([k]) => k).sort();
+/* Each colour token's least alpha across the modes a snapshot's tokens give it, by name: the settings' `tokenAlpha`. One
+   with a mode that does not resolve, or opaque in one collection and not in another that holds its name, is left out:
+   whether it may be seen through is not known. */
+function tokenAlphaOf(t) {
+  const { figmaRgba, isComposed, composedColour } = require('../tokens/from-snapshot.mjs'), { readToken } = require('./tokens.cjs'), out = {}, lost = new Set();
+  for (const c of Object.values((t && t.collections) || {})) {
+    const own = {};
+    for (const [mode, vs] of Object.entries(c.values || {})) for (const [k, v] of Object.entries(vs || {})) {
+      const rgba = isComposed(v) ? composedColour(t, v, (name, home) => readToken(t, name, mode, home)) : typeof v === 'string' ? figmaRgba(v) : null;
+      if (rgba && rgba.a !== undefined) own[k] = Math.min(own[k] ?? 1, rgba.a); else lost.add(k);
+    }
+    for (const [k, a] of Object.entries(own)) { if (k in out && (out[k] === 1) !== (a === 1)) lost.add(k); out[k] = Math.min(out[k] ?? 1, a); }
+  }
+  return Object.fromEntries(Object.entries(out).filter(([k]) => !lost.has(k)).sort(([x], [y]) => (x < y ? -1 : 1)));
+}
 function librarySettingsFor(componentsDir, projectsDir) {
   const house = flatSettings(JSON.parse(fs.readFileSync(SETTINGS, 'utf8'))['audit-defaults'] || {}, {});
   const of = storeLibraries(componentsDir, projectsDir);
@@ -1544,6 +1559,10 @@ function librarySettingsFor(componentsDir, projectsDir) {
   // stroked by one can reach, to-code ringCovered; only where there are any)
   let belowZero = [], tokenRange = {};
   try { const range = tokenRangeOf(JSON.parse(fs.readFileSync(of.snapshotTokens, 'utf8'))); belowZero = Object.entries(range).filter(([, [least]]) => least < 0).map(([k]) => k).sort(); tokenRange = Object.fromEntries(Object.entries(range).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0))); } catch { /* no snapshot: none known */ }
+  // (and each colour token's least alpha in any mode, `tokenAlpha` (tokenAlphaOf): whether a fill bound to one hides what is
+  // behind it, css.mjs; only where there are any)
+  let tokenAlpha = {};
+  try { tokenAlpha = tokenAlphaOf(JSON.parse(fs.readFileSync(of.snapshotTokens, 'utf8'))); } catch { /* no snapshot: none known */ }
   // (and the boolean variables a mode axis moves, `booleanModes` (tokens/modes.cjs): a part one shows or hides per mode
   // is shown or hidden by the sheet under each mode's attribute, the build writing no boolean; only where there are any)
   // (and why each other boolean is left out of them, `booleansLeftOut`, the one reason a reading without it is excused by)
@@ -1552,7 +1571,7 @@ function librarySettingsFor(componentsDir, projectsDir) {
   // (and the library's own variable named currentColor, `currentColorToken`, which no name alone tells from the keyword)
   let currentColorToken = null;
   try { currentColorToken = currentColorTokenOf(JSON.parse(fs.readFileSync(of.snapshotTokens, 'utf8'))); } catch { /* no snapshot: none known */ }
-  const extra = { ...(currentColorToken && { currentColorToken }), ...(Object.keys(modeTokens).length && { modeTokens }), ...(Object.keys(booleanModes).length && { booleanModes }), ...(Object.keys(booleansLeftOut).length && { booleansLeftOut }), ...(belowZero.length && { belowZero }), ...(Object.keys(tokenRange).length && { tokenRange }), ...(prefixedTokens.length && { prefixedTokens }), ...(Object.keys(collectionSlugs).length && { collectionSlugs }) };
+  const extra = { ...(currentColorToken && { currentColorToken }), ...(Object.keys(modeTokens).length && { modeTokens }), ...(Object.keys(booleanModes).length && { booleanModes }), ...(Object.keys(booleansLeftOut).length && { booleansLeftOut }), ...(belowZero.length && { belowZero }), ...(Object.keys(tokenRange).length && { tokenRange }), ...(Object.keys(tokenAlpha).length && { tokenAlpha }), ...(prefixedTokens.length && { prefixedTokens }), ...(Object.keys(collectionSlugs).length && { collectionSlugs }) };
   const withModes = (x) => (!Object.keys(extra).length ? x : memo.get(x) || memo.set(x, { ...x, ...extra }).get(x));
   if (!of) houseSaid(`no project's context document stores ${path.resolve(componentsDir)}`);
   const ownOf = (folder) => ((of.ctx.libraries || {})[of.libraryOf(folder)] || {}).tokens || only;
@@ -1718,7 +1737,7 @@ function judgedHomes() {
   return [...seen.values()];
 }
 
-module.exports = { jsonBlock, realOf, readOr, NARROWER, YIELDS, walkedAt, releaseIn, says, componentSettings, heldStates, stateValuesRefused, sourceIn, currentColorTokenOf, undrawnPointerStates, undrawnPointerSaid, archived, judgedHomes, homeIn, a11yLevelOf, DECISIONS, decisionsOf, decisionsText, rulingsDocOf, CONTEXT, root, defaultRoot, MAIN, mainOf, PUBLIC_MARK, rootsFile, registeredRoots, publicRoot, privateRoots, dtcgOf, prefixedOf, saidOnce, fileSettings, recordSettings, contractSettings, forComponent, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, storeMains, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, coded, archivedHome, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, rolesOfFile, auditOf, layout, locate, names, namesOf, project, projects, route, routing, say, under, belowZeroOf, tokenRangeOf, ruledStates };
+module.exports = { NARROWER, YIELDS, walkedAt, releaseIn, says, componentSettings, heldStates, stateValuesRefused, sourceIn, currentColorTokenOf, undrawnPointerStates, undrawnPointerSaid, archived, judgedHomes, homeIn, a11yLevelOf, DECISIONS, decisionsOf, decisionsText, rulingsDocOf, CONTEXT, root, defaultRoot, MAIN, mainOf, PUBLIC_MARK, rootsFile, registeredRoots, publicRoot, privateRoots, dtcgOf, prefixedOf, saidOnce, fileSettings, recordSettings, contractSettings, forComponent, tokenSettings, DASHBOARD_WHY, textKey, siblings, repoDirOf, storeLibraries, tokensOf, mainsIn, storeMains, appendRuling, removeRuling, SECTIONS, esc, cells, EDITOR_PORT, HOME, notFound, homeOf, interfaceLimits, librarySettingsFor, create, homes, labelOf, repos, flatSettings, codeProfile, auditRecords, libraryRoles, ROLES, EXIT, KINDS, MARKERS, PHASES, coded, archivedHome, auditContext, deriveOptions, deriveOptionsFor, validatorStates, fenced, setLibrary, setRepoConfig, keepUnclaimed, unclaimed, dropUnclaimed: drop, LARGEST, fileIdent, fileLabel, rulings, rulingKey, rulingsOf, walkRulings, status, entries, expand, figmaKey, identify, kindOf, assetOf, rolesOfFile, auditOf, layout, locate, names, namesOf, project, projects, route, routing, say, under, belowZeroOf, tokenRangeOf, tokenAlphaOf, ruledStates };
 
 // Every project and its home, one per line, for the shell scripts:
 //   node tools/snapshot/projects.cjs homes [--judged]    → <label><TAB><home>

@@ -27,7 +27,7 @@
  */
 
 const SIDES = ['top', 'end', 'bottom', 'start'];
-import { shadowOrder, blurOf, opaquePaint } from '../parity/values.mjs';
+import { shadowOrder, blurOf, fillsHide } from '../parity/values.mjs';
 import { cssInitial } from '../shared/web-names.mjs';
 import { FIGMA_SCALE, SCALE_UNDRAWN, angularRingCss, alignToCss, centreOffset, centreInset, CENTRE_SHIFT, share, belowZero, pullProp, fillCss, UNRECORDED_PAINT, NO_NAME, unnamed, gradientCss, rawColour as raw, pathsToCss, pathsToMask, roundPaths, blendToCss, blendDoubt, typeOfValue, familyToCss, looksLikeValue, spacingToCss, cssSize, CASE_ROWS, DECORATION_ROWS, textToCss, CLEARED, UNCLIPPED, oneParagraph, PARAGRAPH_SPACING, shrinkGiven } from './rules.mjs';
 // what a part's markup says, not its styles: the template's, never a declaration
@@ -185,7 +185,8 @@ const startsAcross = (up) => [undefined, 'start', 'stretch'].includes((up.layout
 export function declarations(e, { vector = false, root = false, holds = false, row = true, reversed, wrap = false, flow = false, grid = false, anchors = false, box = null, pull = null, inset = null, words = null, paragraphs = false, pseudo = false, up = null, above = [] } = {}, names) {
   // (a token named by the collection this layer records, where the names know layers: to-code tokenNames.at)
   // (and the gap tokens below 0 the names carry, to-code namesFor, kept whichever layer names them)
-  const below = names && names.belowZero, visibility = names && names.visibility, takes = (names && names.takes) || (() => true);
+  // (and each colour token's least alpha in any theme, whichever layer names it)
+  const below = names && names.belowZero, alphas = (names && names.tokenAlpha) || {}, visibility = names && names.visibility, takes = (names && names.takes) || (() => true);
   if (names && names.at && e && e.collections) names = names.at(e.collections);
   const decls = [], unread = [], gaps = [];
   // (a value the contract does not record: a gap in the one shape, `unstated`, beside its line in `unread`)
@@ -691,7 +692,8 @@ export function declarations(e, { vector = false, root = false, holds = false, r
       // transparent pixels within the node's geometry"): an outer box-shadow "is clipped inside the border-box of the
       // element" (CSS Backgrounds 3, https://www.w3.org/TR/css-backgrounds-3/#shadow-shape), so it is said where the fill
       // may be seen through; a text-shadow is not clipped (CSS Text Decoration 3, https://www.w3.org/TR/css-text-decor-3/#text-shadow-property))
-      if (boxed && l.type === 'DROP_SHADOW' && l.showShadowBehindNode === true && ![].concat(bg ?? []).some(opaquePaint)) unread.push('shadow.showShadowBehindNode (true: a box-shadow is clipped inside the border box, so none shows behind a see-through fill)');
+      const hides = !boxed || l.type !== 'DROP_SHADOW' || l.showShadowBehindNode !== true || fillsHide([].concat(bg ?? []), (name) => (Object.hasOwn(alphas, name) ? alphas[name] : undefined));
+      if (!hides) unread.push(`shadow.showShadowBehindNode (true: a box-shadow is clipped inside the border box, ${hides === false ? 'so none shows behind a see-through fill' : `and whether its fill hides that is not known: the alpha of ${JSON.stringify(bg)} does not resolve in every theme`})`);
       if (lifted && lifted.has(l)) continue;
       // (a layer blended other than NORMAL, Figma's default (snapshot 0.135.0): no box-shadow layer carries a blend mode
       // (CSS Backgrounds 3, https://www.w3.org/TR/css-backgrounds-3/#box-shadow) and mix-blend-mode blends the whole

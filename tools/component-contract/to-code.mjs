@@ -213,8 +213,8 @@ export const tokenNames = {
 };
 /* The names for a sheet written under settings `t`: tokenNames, with the token names the build gives below 0 in some mode
    (the settings' belowZero), so css.mjs says a gap bound to one by pull-backs, by its value, never its name (rules.mjs
-   belowZero). `t` a contract's library's settings; a placed component's are its own library's (placedSettings). */
-export const namesFor = (t) => (t && (t.belowZero || t.booleanModes) ? { ...tokenNames, ...(t.belowZero && { belowZero: t.belowZero }), ...(t.booleanModes && { visibility: (name) => visibilityProperty(t, name) }) } : tokenNames);
+   belowZero), and each colour token's least alpha (tokenAlpha). `t` a contract's library's settings; a placed component's are its own library's (placedSettings). */
+export const namesFor = (t) => (t && (t.belowZero || t.booleanModes || t.tokenAlpha) ? { ...tokenNames, ...(t.belowZero && { belowZero: t.belowZero }), ...(t.tokenAlpha && { tokenAlpha: t.tokenAlpha }), ...(t.booleanModes && { visibility: (name) => visibilityProperty(t, name) }) } : tokenNames);
 /* The custom property a part's display is read through where a boolean variable shows or hides it per mode (settings
    `booleanModes`, tokens/modes.cjs): the variable's own name with `--display`, which no token's name can be (the build
    joins slugged segments by one hyphen, shared/slug.mjs SEP collapsing every run of separators). Undefined where no mode axis the sheet can set holds it. */

@@ -13,7 +13,7 @@ import { camel } from './props.mjs';
 import { partName, propKey } from '../component-contract/layers.mjs';
 import { declarations, holds, borderBox } from '../component-contract/css.mjs';
 import { fillCss, rawColour, belowZero, CENTRE_SHIFT } from '../component-contract/rules.mjs';
-import { figmaWeight } from '../parity/values.mjs';
+import { figmaWeight, parseColour } from '../parity/values.mjs';
 import { isColourFunction } from '../shared/colour.js';
 
 export const KINDS = [
@@ -354,6 +354,8 @@ export function preview(parts, drafts, tokens = {}, { dark = false, nested = () 
   const names = {
     // (and the lengths below 0 in either scheme, rules.mjs belowZero: a gap bound to one is no CSS gap, by its value)
     belowZero: (tokens.lengths || []).filter((t) => t.value < 0 || t.dark < 0).map((t) => t.name),
+    // (and each colour's least alpha in either scheme: whether a fill bound to it hides what is behind it)
+    tokenAlpha: Object.fromEntries((tokens.colours || []).map((t) => [t.name, [t.value, t.dark ?? t.value].map(parseColour)]).filter(([, cs]) => cs.every(Boolean)).map(([name, cs]) => [name, Math.min(...cs.map((c) => c[3]))])),
     token: (name) => value('colours', name) ?? value('shadows', name) ?? px(name),
     number: (n) => `${+n.toFixed(4)}px`,
     textStyle: (name) => {

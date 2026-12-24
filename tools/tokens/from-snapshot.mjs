@@ -120,6 +120,13 @@ export function atOpacity(colour, opacity) {
   if (!isColour(colour) || figmaRgba(colour).a < 1) return { gap: `${typeof colour === 'object' ? JSON.stringify(colour) : colour} no opaque colour to give one opacity` };
   return typeof opacity === 'number' && opacity >= 0 && opacity <= 100 ? { ...figmaRgba(colour), a: opacity / 100 } : { gap: `${typeof opacity === 'object' ? JSON.stringify(opacity) : opacity} no percentage` };
 }
+/** A composed colour as Figma's {r,g,b,a}, or { gap }: each part its value, or its variable's as `read(name, home)` gives
+ *  it ({ value } or { unread }) in the collection partHome finds. */
+export function composedColour(tokens, v, read) {
+  const part = (x) => { if (!x || typeof x !== 'object') return { value: x }; const { home, why } = partHome(tokens, x); return why ? { unread: why } : read(x.variable, home); };
+  const [ink, at] = [part(v.color), part(v.opacity)], lost = ink.unread || at.unread;
+  return lost ? { gap: lost } : atOpacity(ink.value, at.value);
+}
 
 /* Whether a variable's gap in a mode of its collection is another library's mode, joined by the snapshot under the
    collection's name (the plugin joins two remote collections of one name: a mode both have holds both sides' variables,

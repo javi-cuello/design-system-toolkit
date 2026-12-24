@@ -30,9 +30,9 @@
  */
 import { createRequire } from 'node:module';
 import { layerIndex } from './layers.mjs';
-import { parseColour, styleNamed, figmaWeight, faceWeight, radialOf, shadowOrder, blurOf, opaquePaint } from './values.mjs';
+import { parseColour, styleNamed, figmaWeight, faceWeight, radialOf, shadowOrder, blurOf, fillsHide } from './values.mjs';
 import { cssName, tokenProperty } from '../tokens/names.mjs';
-import { atOpacity, isComposed, partHome } from '../tokens/from-snapshot.mjs';
+import { composedColour, isComposed, partHome } from '../tokens/from-snapshot.mjs';
 import { propAttr } from '../shared/prop-attr.mjs';
 import { css, KINDS } from './schema.mjs';
 import { componentOfInstance, cutsWords } from '../component-contract/layers.mjs';
@@ -182,8 +182,7 @@ function resolver(snapshot, tier, typeTier, modes = null, collections = null) {
     const c = typeof v === 'string' ? parseColour(v) : null;
     // (a colour at an opacity, each part its value or the variable it names, read as any other token's is)
     if (!unread && isComposed(v)) {
-      const part = (x) => { if (!x || typeof x !== 'object') return { value: x }; const { home, why } = partHome(snapshot, x); return why ? { unread: why } : token(x.variable, tier, home); };
-      const [ink, at] = [part(v.color), part(v.opacity)], lost = ink.unread || at.unread, made = lost ? { gap: lost } : atOpacity(ink.value, at.value);
+      const made = composedColour(snapshot, v, (part, home) => token(part, tier, home));
       return made.gap ? { unresolved: `${name}, a colour composed of a colour and an opacity: ${made.gap}` } : { value: css([...[made.r, made.g, made.b].map((x) => Math.round(x * 255)), +made.a.toFixed(3)]) };
     }
     return c ? { value: css(c) } : { unresolved: unread || String(name) };
@@ -725,7 +724,11 @@ export function assertionsFor(at, ctx) {
           if (c.unresolved !== undefined) { shadowUnresolved = shadowUnresolved || c; continue; }
           shadowLayers.push(`${l.type === 'INNER_SHADOW' ? 'inset ' : ''}${x.value} ${y.value} ${blur.value} ${spread.value} ${c.value}`);
           // (css-backgrounds-3 #shadow-shape: an outer box-shadow is clipped inside the border box; a text-shadow is not)
-          if (l.type === 'DROP_SHADOW' && l.showShadowBehindNode === true && !(node.fills || []).some(opaquePaint)) out.push({ kind: 'unresolved', prop: '-shadow-behind', expected: null, from: `a drop shadow shown behind a see-through fill, where a box-shadow is clipped, in effect style ${effect}` });
+          if (l.type === 'DROP_SHADOW' && l.showShadowBehindNode === true) {
+            const fills = node.fills && node.fills.length ? node.fills : node.fillStyle ? (styleNamed(ctx.snapshot.paintStyles, node.fillStyle).style || {}).paints || [node.fillStyle] : [];
+            const hides = fillsHide(fills, (name) => (parseColour(V.colour(name).value) || [])[3]);
+            if (!hides) out.push({ kind: 'unresolved', prop: '-shadow-behind', expected: null, from: hides === false ? `a drop shadow shown behind a see-through fill, where a box-shadow is clipped, in effect style ${effect}` : `whether the fill ${JSON.stringify(fills)} hides the drop shadow shown behind it, in effect style ${effect},` });
+          }
           continue;
         }
         const no = c.unresolved !== undefined ? c.unresolved : lost ? lost.unresolved : l.type === 'INNER_SHADOW' ? `an inner shadow, which no ${shade} draws` : parseFloat(spread.value) ? `a shadow's spread, which no ${shade} takes` : null;

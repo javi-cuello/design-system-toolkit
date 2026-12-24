@@ -915,9 +915,17 @@ ok('a disabled and a checked instance are the attribute, and the live checked st
 // covers parity: shadow-behind-node
 ok('a drop shadow shown behind a see-through box is said beside its box-shadow; behind an opaque fill, or not shown there, nothing is', (() => {
   const at = (behind, more) => of(F({ effect: 'literal', effectLayers: [{ type: 'DROP_SHADOW', x: 0, y: 2, blur: 8, spread: 0, color: '#000000', showShadowBehindNode: behind }], ...more }));
-  const said = at(true, { fills: ['Colour/Text/inverse'] });
+  const said = at(true, { fills: ['Colour/Stroke/soft'] });
   return /^unresolved: a drop shadow shown behind/.test(said['-shadow-behind']) && /0px 2px 8px 0px/.test(said['box-shadow']) && /^unresolved/.test(at(true)['-shadow-behind'])
     && at(true, { fills: ['#ffffff'] })['-shadow-behind'] === undefined && at(false)['-shadow-behind'] === undefined && at(true, { type: 'TEXT', text: 'Hi' })['-shadow-behind'] === undefined;
+})());
+ok('a fill bound to a token is opaque or see-through by the token\'s own alpha in the theme; one that does not resolve, or an image, is said as not known', (() => {
+  const snap = (dark) => ({ collections: { c: { modes: ['Dark', 'Light'], values: { Dark: { Surface: dark }, Light: { Surface: '#ffffff' } } } }, textStyles: [], effects: [], paintStyles: [{ name: 'Card', paints: [{ type: 'SOLID', color: 'Surface' }] }], _meta: { components: [] } });
+  const at = (more, tier = 'Dark', dark = '#121212') => of(F({ effect: 'literal', effectLayers: [{ type: 'DROP_SHADOW', x: 0, y: 2, blur: 8, spread: 0, color: '#000000', showShadowBehindNode: true }], ...more }), { snapshot: snap(dark), tier })['-shadow-behind'];
+  const see = /^unresolved: a drop shadow shown behind a see-through fill/, open = /^unresolved: whether the fill .* hides the drop shadow/, fills = ['Surface'], clear = 'rgb(18 18 18 / 0.5)';
+  return at({ fills }) === undefined && at({ fillStyle: 'Card' }) === undefined && see.test(at({ fills }, 'Dark', clear)) && at({ fills }, 'Light', clear) === undefined && see.test(at({ fills: [] }))
+    && [['Gone'], ['IMAGE:FILL']].every((f) => open.test(at({ fills: f }))) && open.test(at({ fillStyle: 'Lost' })) && at({ fills: ['Gone', '#ffffff'] }) === undefined
+    && at({ fills: [{ type: 'GRADIENT_LINEAR', angle: 90, stops: [{ position: 0, color: 'Surface' }, { position: 1, color: '#000000' }] }] }) === undefined;
 })());
 // https://www.w3.org/TR/filter-effects-1/#funcdef-filter-blur: blur() takes one standard deviation
 // covers parity: progressive-blur

@@ -230,9 +230,20 @@ export function styleNamed(list, name) {
   return { style: held.length === 1 ? held[0] : null, held: held.length };
 }
 export const shadowOrder = (layers) => [...(layers || [])].reverse();
-/* Whether a paint hides what is behind it by what it states: a colour of its own with no alpha, no opacity or blend beside
-   it. A token's value is not held here, nor an image's alpha, so neither is taken for one. */
-export const opaquePaint = (f) => (f && typeof f === 'object' && f.type === 'SOLID' ? (f.opacity === undefined || f.opacity === 1) && (!f.blendMode || f.blendMode === 'NORMAL') && opaquePaint(f.color) : typeof f === 'string' && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(f));
+/* Whether a layer's fills hide what is behind it: true where one is opaque (every colour it paints at alpha 1, no opacity or
+   blend beside it), false where each may be seen through, undefined where a paint whose alpha is not known (an image, a
+   token that does not resolve) leaves it open. `alphaOf` gives a token's alpha, undefined where it has none to give; a
+   bound paint's opacity is its variable's (figma-fact:bound-paint-opacity-is-its-variables). */
+export function fillsHide(fills, alphaOf) {
+  const alpha = (c) => (parseColour(c) || [])[3] ?? alphaOf(c);
+  const hides = fills.map((f) => {
+    const p = typeof f === 'string' ? { type: 'SOLID', color: f } : f || {};
+    if ((p.opacity ?? 1) !== 1 || (p.blendMode ?? 'NORMAL') !== 'NORMAL') return false;
+    const alphas = p.stops ? p.stops.map((st) => alpha(st.color)) : [p.type === 'SOLID' ? alpha(p.color) : undefined];
+    return alphas.some((a) => a < 1) ? false : alphas.includes(undefined) ? undefined : true;
+  });
+  return hides.includes(true) || (hides.includes(undefined) ? undefined : false);
+}
 export function parseGradient(value) {
   const s = String(value == null ? '' : value);
   const inner = s.match(/(?<!repeating-)linear-gradient\(([\s\S]*)\)\s*$/);
