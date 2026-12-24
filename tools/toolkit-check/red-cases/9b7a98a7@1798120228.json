@@ -1,0 +1,7 @@
+{
+ "report": "9b7a98a7",
+ "at": 1798120228,
+ "test": "tools/parity/test-external.mjs",
+ "case": "a component is found in its folder however the two spell its name, and one with no folder in none",
+ "red": "2026-12-24"
+}

@@ -1,0 +1,7 @@
+{
+ "report": "c62145c3",
+ "at": 1798120228,
+ "test": "tools/parity/test-gates.mjs",
+ "case": "a set is compared on the variant it records as its default, not the first drawn",
+ "red": "2026-12-24"
+}
