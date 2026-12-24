@@ -5,6 +5,8 @@
    paints over; one placed absolutely counts as order 0).
    Tested by tools/parity/test-probe.mjs against the pixels Chrome draws, and tools/parity/test-adapt-facts.mjs. */
 
+import { drawnParent, drawnKids, laidSource } from './page-place.mjs';
+
 /* An element's boxes from the page's root to itself, one entry each, a box of display: contents left out:
      at      its place among its parent box's children, in document order
      order   its CSS order, where it is a flex or grid item in the flow
@@ -16,12 +18,11 @@
              steps 4, 5 and 7), where a float or an atomic box paints all it holds with itself
    Null where it cannot be known: a pseudo-element other than ::before and ::after, a box of a display not named here, a
    child its parent draws nowhere, or what a foreignObject holds. `lifts` is rules.mjs liftsAlone. */
+export const stackingChainSource = () => `(() => { ${laidSource()} return ${stackingChain}; })()`;
 export function stackingChain(el, pseudo, lifts, style) {
   if (pseudo && !/^::(before|after)$/.test(pseudo)) return null;
-  const up = (n) => n.assignedSlot || n.parentElement || (n.getRootNode().host ?? null);
-  const kids = (p) => (p.localName === 'slot' && p.assignedElements().length ? p.assignedElements() : [...(p.shadowRoot || p).children]);
   const line = [];
-  for (let n = el; n; n = up(n)) line.unshift(n);
+  for (let n = el; n; n = drawnParent(n)) line.unshift(n);
   // what the animations current or in effect move (those getAnimations lists: web-animations-1 §dom-animatable-getanimations)
   const movedOf = (n, fake) => (n.getAnimations ? n.getAnimations({ subtree: !!fake }) : []).filter((a) => a.effect && a.effect.target === n && a.effect.pseudoElement === fake)
     .flatMap((a) => a.effect.getKeyframes().flatMap(Object.keys)).map((k) => k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`));
@@ -48,8 +49,8 @@ export function stackingChain(el, pseudo, lifts, style) {
     holder = s;
     at = [];
   };
-  line.forEach((n, i) => push(n, style(n), i ? kids(line[i - 1]).indexOf(n) : 0, movedOf(n, null)));
-  if (pseudo) push(null, style(el, pseudo), pseudo === '::before' ? -1 : kids(el).length, movedOf(el, pseudo));
+  line.forEach((n, i) => push(n, style(n), i ? drawnKids(line[i - 1]).indexOf(n) : 0, movedOf(n, null)));
+  if (pseudo) push(null, style(el, pseudo), pseudo === '::before' ? -1 : drawnKids(el).length, movedOf(el, pseudo));
   return at.length || !known ? null : chain;
 }
 

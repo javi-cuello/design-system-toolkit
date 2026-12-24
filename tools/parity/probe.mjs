@@ -92,7 +92,7 @@
 import { unstable } from './measurements.mjs';
 import { outlineDrawn } from '../shared/outline.mjs';
 import { gridCellSource, gridMakesSource } from '../shared/page-place.mjs';
-import { stackingChain } from '../shared/paint-order.mjs';
+import { stackingChainSource } from '../shared/paint-order.mjs';
 import { liftsAloneSource } from '../component-contract/rules.mjs';
 
 /* Runs IN THE PAGE: it travels as its source, so it uses nothing from here but
@@ -467,7 +467,7 @@ export function probe(sections, opts) {
 }
 
 /** The probe as the source a DevTools evaluate takes. */
-export const probeSource = () => `((outlineDrawn, gridCell, gridMakes, stackingChain, lifts) => (${probe}))(${outlineDrawn}, ${gridCellSource()}, ${gridMakesSource()}, ${stackingChain}, ${liftsAloneSource()})`;
+export const probeSource = () => `((outlineDrawn, gridCell, gridMakes, stackingChain, lifts) => (${probe}))(${outlineDrawn}, ${gridCellSource()}, ${gridMakesSource()}, ${stackingChainSource()}, ${liftsAloneSource()})`;
 
 /**
  * Read `sections` twice, a fifth of a second apart, through `tab`

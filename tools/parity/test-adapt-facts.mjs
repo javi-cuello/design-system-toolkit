@@ -497,16 +497,16 @@ ok('a blended shadow is said, never compared as a plain one', ['FRAME', 'TEXT', 
   // covers parity: grid-track-sizes
   ok('rows the page\'s content makes are held to the size the sheet gives them, the written ones as written, whatever their count; columns are counted as before, and a count the template does not tell is said', (() => {
     const HUG = { type: 'HUG' }, px = (value) => ({ type: 'FIXED', value }), at = (expected, list, made, axis = 'row') => { const prop = `grid-template-${axis}s`;
-      return diff([{ layer: 'X', selector: '.x', assertions: [{ kind: 'tracks', prop, expected, from: 'rowSizes' }] }], { X: { [prop]: list, '-tracks': made && { [axis]: { written: 0, auto: ['auto'], grows: true, before: false, ...made } } } })[0].kind; };
+      return diff([{ layer: 'X', selector: '.x', assertions: [{ kind: 'tracks', prop, expected, from: 'rowSizes' }] }], { X: { [prop]: list, '-tracks': made && { [axis]: { written: 0, auto: ['auto'], grows: true, before: false, empty: 0, ...made } } } })[0].kind; };
     return at([HUG, HUG], '20px 30px 20px', {}) === 'match' && at([HUG, HUG, HUG], '20px', {}) === 'match' && at([px(40), HUG], '40px 9px 9px', { written: 1 }) === 'match' && at([px(40), HUG], '44px 9px 9px', { written: 1 }) === 'differs'
       && at([HUG, HUG], '40px 40px 40px', { auto: ['40px'] }) === 'differs' && at([px(40), px(40)], '40px 40px 40px', { auto: ['40px'] }) === 'match' && at([px(40), px(30)], '40px 40px 40px', { auto: ['40px'] }) === 'differs'
       && at([HUG], '9px 9px', { written: 2 }) === 'differs' && at([HUG, HUG], '9px 9px 9px', { grows: false }, 'column') === 'differs'
-      && [null, { written: null }, { before: true }].every((m) => at([HUG, HUG], '9px 9px 9px', m) === 'unresolved') && at([HUG, { type: 'FLEX', value: 1 }], '9px 9px 9px', {}) === 'unresolved';
+      && at([HUG, HUG], '9px 9px 0px 9px', { empty: 1 }) === 'differs' && [null, { written: null }, { before: true }, { empty: null }, { empty: undefined }].every((m) => at([HUG, HUG], '9px 9px 9px', m) === 'unresolved') && at([HUG, { type: 'FLEX', value: 1 }], '9px 9px 9px', {}) === 'unresolved';
   })());
   // https://www.w3.org/TR/css-grid-1/#line-placement: lines count from 1; Figma's anchors from 0
   // covers parity: grid-child-span grid-child-anchor grid-child-align fill-in-grid
   const cellAt = (own, grid = {}, box = [0, 0, 338, 40]) => {
-    const boxed = ([l, t, w, h], st, more) => ({ st: { position: 'static', transform: 'none', justifySelf: 'auto', alignSelf: 'auto', gridRowStart: 'auto', gridRowEnd: 'auto', gridColumnStart: 'auto', gridColumnEnd: 'auto', ...st }, getBoundingClientRect: () => ({ left: l, top: t, right: l + w, bottom: t + h, width: w, height: h }), ...more });
+    const boxed = ([l, t, w, h], st, more) => ({ st: { position: 'static', transform: 'none', justifySelf: 'auto', alignSelf: 'auto', gridRowStart: 'auto', gridRowEnd: 'auto', gridColumnStart: 'auto', gridColumnEnd: 'auto', ...st }, getBoundingClientRect: () => ({ left: l, top: t, right: l + w, bottom: t + h, width: w, height: h }), offsetLeft: l, offsetTop: t, offsetWidth: w, offsetHeight: h, ...more });
     const el = boxed(box, own), up = boxed([0, 0, 692, 88], { display: 'grid', gridTemplateColumns: '338px 338px', gridTemplateRows: '40px 40px', columnGap: '16px', rowGap: '8px', justifyItems: 'normal', alignItems: 'normal', direction: 'ltr', ...grid }, { children: [el], scrollLeft: 0, scrollTop: 0 });
     el.parentElement = up;
     return { '-cell': gridCell(el, (x) => x.st) };

@@ -535,7 +535,7 @@ import { blurLayers, withBlurs, visibilityOf, visibleAgrees } from './from-code.
     && cell(kid({ gridRowStart: '1', gridRowEnd: 'auto', gridColumnStart: '1', gridColumnEnd: 'auto' }, { display: 'flex', getAttribute: () => 'board' }), 'board', style, laid) === null
     && cell(kid({ gridRowStart: '1', gridRowEnd: 'auto', gridColumnStart: '1', gridColumnEnd: 'auto' }), 'other', style, laid) === null);
   // covers from-code: grid-child-anchor
-  const tracks = { display: 'grid', gridTemplateColumns: '338px 338px', gridTemplateRows: '40px 40px', columnGap: '16px', rowGap: '8px', direction: 'ltr' }, boxed = (l, t, w, h) => ({ getBoundingClientRect: () => ({ left: l, top: t, right: l + w, bottom: t + h, width: w, height: h }) });
+  const tracks = { display: 'grid', gridTemplateColumns: '338px 338px', gridTemplateRows: '40px 40px', columnGap: '16px', rowGap: '8px', direction: 'ltr' }, boxed = (l, t, w, h) => ({ getBoundingClientRect: () => ({ left: l, top: t, right: l + w, bottom: t + h, width: w, height: h }), offsetLeft: l, offsetTop: t, offsetWidth: w, offsetHeight: h });
   const board = { ...tracks, getAttribute: () => 'board', scrollLeft: 0, scrollTop: 0, ...boxed(0, 0, 692, 88), children: [] }, auto = { gridRowStart: 'auto', gridRowEnd: 'auto', gridColumnStart: 'auto', gridColumnEnd: 'auto' };
   ok('…a layer the browser places is read at the cell it lands on, marked so, as one its sheet places there is', said(cell({ ...kid(auto, board), ...boxed(354, 48, 338, 40) }, 'board', style, laid)) === said({ row: 1, column: 1, rowSpan: 1, columnSpan: 1, landed: true })
     && cell({ ...kid(auto, board), ...boxed(100, 48, 338, 40) }, 'board', style, laid).unplaced === 'its box is at no one line\'s edge');

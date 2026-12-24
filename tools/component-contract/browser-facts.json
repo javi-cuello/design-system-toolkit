@@ -126,7 +126,7 @@
       "id": "grid-list-holds-implicit-tracks",
       "fact": "A laid out grid's computed grid-template-columns and -rows list every track it has at its used size in px, the ones it made itself too, before the first written track as after the last: two written 338px columns with a child at column -5 and implicit columns of 40px read `40px 40px 338px 338px`, so a place in the list is a line's number only where no track stands before the first line. The free space justify-content and align-content share out is in neither the list nor the computed gap, a percentage gap is given back as a percentage, and each track is a whole number of 1/64 px, written to six significant digits.",
       "status": "checked",
-      "source": "tools/parity/test-probe.mjs \"in Chrome a box the browser places in a grid is read at the line it lands on: past the last written track, counted from the end, right to left with its free space shared out, and in as many columns as fit; one with tracks before the first line, centred in its cell or moved is said\" (in Chrome); CSS Grid 1 §7.2.6 (https://www.w3.org/TR/css-grid-1/#resolved-track-list)",
+      "source": "tools/parity/test-probe.mjs \"in Chrome a box the browser places in a grid is read at the line it lands on: past the last written track, counted from the end, right to left with its free space shared out, and in as many columns as fit; one with tracks before the first line, centred in its cell or moved is said\" and \"in Chrome a used track is a whole number of 1/64 px written to six significant digits, and a percentage gap is given back as a percentage\" (in Chrome); CSS Grid 1 §7.2.6 (https://www.w3.org/TR/css-grid-1/#resolved-track-list)",
       "on": "2026-12-24"
     }
   ]

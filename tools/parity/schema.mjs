@@ -374,13 +374,14 @@ export const KINDS = {
   /* A grid's tracks: a computed list is in px, so a FIXED track is compared by its size, FLEX tracks by the share each
      takes of the first, and a HUG one is counted, its size being its content's. Where the page holds more or fewer than
      Figma along the axis its content fills (probe.mjs -tracks), the tracks its template sizes are compared so, and each
-     of Figma's after them by the size the sheet gives any other track (grid-auto-rows, css-grid-1 §7.6). */
+     of Figma's after them by the size the sheet gives any other track (grid-auto-rows, css-grid-1 §7.6). A track no item
+     stands on is made by a line the sheet states, not by content, so a list with one is compared whole. */
   tracks: {
     reads: ['grid-template-columns', 'grid-template-rows', '-tracks'],
     read: ({ record: r, assertion: { prop, expected } }) => {
       const list = trackList(r[prop]), axis = /columns$/.test(prop) ? 'column' : 'row', m = r['-tracks'] && r['-tracks'][axis];
-      if (list.length === expected.length || !list.every((x) => /px$/.test(x)) || (m && !m.grows)) return r[prop];
-      const why = !m ? 'how many its template sizes is not recorded' : m.written === null ? 'its template leaves their count to the browser' : m.before ? 'it may have some before its first line' : expected.slice(m.written).some((x) => x.type === 'FLEX') ? 'Figma shares out one the page\'s content makes' : null;
+      if (list.length === expected.length || !list.every((x) => /px$/.test(x)) || (m && (!m.grows || m.empty > 0))) return r[prop];
+      const why = !m ? 'how many its template sizes is not recorded' : m.written === null ? 'its template leaves their count to the browser' : m.before ? 'it may have some before its first line' : m.empty !== 0 ? 'which of them hold an item is not told' : expected.slice(m.written).some((x) => x.type === 'FLEX') ? 'Figma shares out one the page\'s content makes' : null;
       return why ? unread(`a grid's ${axis}s, ${list.length} on the page and ${expected.length} in Figma, where ${why}`) : { list, written: m.written, auto: m.auto };
     },
     show: (v) => (v && v.list ? v.list.join(' ') : Array.isArray(v) ? v.map((t) => (t.type === 'FIXED' ? `${t.value}px` : t.type === 'FLEX' ? `${t.value}fr` : 'fit-content')).join(' ') : v),
