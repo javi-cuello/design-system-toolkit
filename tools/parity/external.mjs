@@ -39,7 +39,8 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { collect, pairElements, elementOfKey, selectorFor, rootPattern } from './pair.mjs';
 import { displayName } from '../shared/names.js';
-import { writeReport } from '../shared/output.mjs';
+import { compareNames, writeReport } from '../shared/output.mjs';
+import { nameKey } from '../shared/code-inventory.mjs';
 import { shadowOrder, styleNamed, parseColour, figmaWeight, insetStroke, insetStrokeVars, splitTop, sideWinner, shorthandOf, COLOUR } from './values.mjs';
 import { probeSource } from './probe.mjs';
 import { cssWide } from '../shared/web-names.mjs';
@@ -984,9 +985,11 @@ const FIELD_KIND = { background: ['background'], color: ['text', 'icon'], 'borde
 export function propsSide(repo, lib, contract, map, argTypes) {
   const fw = lib.codeProfile || {};
   const fwName = (lib.frameworkComponents || {})[contract.component];
-  const pascal = (s) => String(s).replace(/^[^\p{L}]+/u, '').split(/[^A-Za-z0-9]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join('');
   const codeDir = path.join(repo, lib.code.components);
-  const own = [map.code, pascal(displayName(contract.component)), fwName].filter(Boolean).find((n) => fs.existsSync(path.join(codeDir, n)));
+  // the component's folder: a name as written before one the same but for case, spacing and punctuation (nameKey, as the docs
+  // site finds it); by the folders' own names, as a disk that ignores case answers yes to `QRCode` where `QrCode` is
+  const names = [map.code, displayName(contract.component), fwName].filter(Boolean), folders = fs.existsSync(codeDir) ? fs.readdirSync(codeDir, { withFileTypes: true }).filter((e) => !e.isFile()).map((e) => e.name).sort(compareNames) : [];
+  const own = names.map((n) => (n.includes('/') && fs.existsSync(path.join(codeDir, n)) ? n : folders.includes(n) ? n : folders.find((f) => nameKey(f) === nameKey(n)))).find(Boolean);
   const readTs = (f) => { for (const x of [f, `${f}.ts`, `${f}.tsx`, `${f}.d.ts`, path.join(f, 'index.d.ts')]) { try { if (fs.statSync(x).isFile()) return fs.readFileSync(x, 'utf8'); } catch { /* next */ } } return null; };
   const moduleAt = (spec) => (fw.modules && spec.startsWith(fw.modules) ? path.join(repo, 'node_modules', spec, spec.split('/').pop()) : null);
   // the props type named for the component, or one that ends so (ArcDataGridProps)

@@ -710,4 +710,11 @@ ok('a px length with a leading plus sign is read, as CSS writes a number', winni
   process.env.TOOLKIT_PROJECTS_ROOT = root;
   let said = null; try { await openLibrary('acme'); } catch (e) { said = e; } finally { if (was === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = was; rmSync(root, { recursive: true, force: true }); }
   ok('a project with no tokens file is told the tool that reads its custom properties into one', !!said && said.usage === true && /no tokens file at .*tokens\.json/.test(said.message) && /tools\/tokens\/from-css\.mjs/.test(said.message), said && said.message); }
+// report 9b7a98a7: a folder was looked for under a name made up from the design's, so one spelled otherwise was never found
+{ const { mkdirSync } = await import('node:fs'), { propsSide } = await import('./external.mjs');
+  const root = mkdtempSync(path.join(tmpdir(), 'folder-names-'));
+  for (const [dir, prop] of [['QrCode', 'level'], ['BúsquedaRápida', 'lugar'], ['Tag', 'tone'], ['tag', 'other']]) { try { mkdirSync(path.join(root, 'src', dir), { recursive: true }); writeFileSync(path.join(root, 'src', dir, `${dir}.tsx`), `export type ${dir}Props = { ${prop}?: string };\n`); } catch { /* a disk that ignores case holds one of the two */ } }
+  const side = (component) => { const r = propsSide(root, { code: { components: 'src' }, codeProfile: {} }, { component, props: {} }, { props: {} }, {}); return `${r.own}`; };
+  let got; try { got = ['QR code', 'Búsqueda rápida', 'Forms/Tag', 'Banner'].map(side); } finally { rmSync(root, { recursive: true, force: true }); }
+  ok('a component is found in its folder however the two spell its name, and one with no folder in none', got.join(' ') === 'QrCode BúsquedaRápida Tag undefined', got.join(' ')); }
 console.log(`${n}/${n} passed`);
