@@ -337,7 +337,8 @@ function heldAs(variants, folder, drawn, settingsOf) {
   const all = [...variants.values()].map((r) => r.pseudo).filter(Boolean);
   if (all.some((p) => p === 'focus')) all.push(...new Set(drawn.filter((v) => !(variants.get(v.name) || {}).pseudo).flatMap((v) => String(v.name || '').split(', ').map((x) => pseudoOf(x.slice(x.indexOf('=') + 1), settingsOf()(folder))))));
   const folds = all.some((p) => p === 'focus') ? settingsOf()(folder).stateFolds || [] : [];
-  const draws = (name, { prop, on }) => pairs(name).some(([axis, x]) => camel(axis) === prop && x === (on ? 'True' : 'False'));
+  // (a boolean that is no axis stands at its default in every variant)
+  const draws = (name, { prop, on, drawn: standing }) => { const at = pairs(name).find(([axis]) => camel(axis) === prop); return at ? /^true$/i.test(at[1]) === on : Boolean(standing); };
   for (const [name, r] of variants) if (plainFocus(r.pseudo, [...all, ...folds.filter((f) => !draws(name, f)).map((f) => f.pseudo)])) r.plain = true;
   return variants;
 }

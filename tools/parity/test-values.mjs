@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // node tools/parity/test-values.mjs — from the toolkit root.
 import assert from 'node:assert/strict';
-import { figmaWeight, weightName, WEIGHTS, sideStrokes, insetStrokeVars, insetStroke, parseColour } from './values.mjs';
+import { figmaWeight, weightName, WEIGHTS, sideStrokes, insetStrokeVars, insetStroke, parseColour, parseGradient } from './values.mjs';
 
 let n = 0;
 const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
@@ -89,7 +89,9 @@ ok('an inset stroke of a width in exponent form is that width, never -5', JSON.s
     ['rgb(100% 0% 0%)', [255, 0, 0, 1]], ['rgb(77% 5% 13%)', [196, 13, 33, 1]], ['rgba(100%, 0%, 50%, 0.5)', [255, 0, 128, 0.5]], ['rgb(255 0% none / 50%)', [255, 0, 0, 0.5]],
     ['hsl(0 100% 50%)', [255, 0, 0, 1]], ['hsl(210 40% 50%)', [77, 128, 179, 1]], ['HSLA(120, 100%, 25%, 25%)', [0, 128, 0, 0.25]], ['hsl(240deg 100 50 / none)', [0, 0, 255, 0]],
     ['hsl(-120 100% 50%)', [0, 0, 255, 1]], ['hsl(0.5turn 100% 50%)', [0, 255, 255, 1]], ['hsl(200grad 100% 50%)', [0, 255, 255, 1]], ['hsl(3.14159265rad 100% 50%)', [0, 255, 255, 1]],
-    ['hwb(120 0% 0%)', [0, 255, 0, 1]], ['hwb(0 20% 40%)', [153, 51, 51, 1]], ['hwb(0 100% 100% / .5)', [128, 128, 128, 0.5]]]);
+    ['hwb(120 0% 0%)', [0, 255, 0, 1]], ['hwb(0 20% 40%)', [153, 51, 51, 1]], ['hwb(0 100% 100% / .5)', [128, 128, 128, 0.5]],
+    ['hwb(0 65% 85%)', [111, 111, 111, 1]], ['hsl(2 50% 75%)', [223, 162, 159, 1]]]);
+  ok('a gradient stop in hwb is its colour, and its place its own', JSON.stringify((parseGradient('linear-gradient(180deg, hwb(0 0% 0%) 10%, rgb(0 0 0) 100%)') || {}).stops || null).includes('255,0,0'));
   all('a channel or an alpha past its range is the end of the range', [['rgb(300 0 0)', [255, 0, 0, 1]], ['rgb(120% -5% 0%)', [255, 0, 0, 1]], ['rgb(0 0 0 / 150%)', [0, 0, 0, 1]], ['hsl(0 -20% 50%)', [128, 128, 128, 1]]]);
   all('a colour CSS cannot read, or one in a form not read here, is null, never a wrong colour', ['rgb(100%, 0, 0)', 'rgb(none, 0, 0)', 'rgb(10deg 0 0)', 'hsl(210, 0.5, 0.5)', 'hsl(50% 50% 50%)', 'hsl(0 10deg 50%)', 'hwb(0, 0%, 0%)', 'hsl(0 0% 0% / 1turn)',
     'hsl(var(--brand))', 'hsl(calc(1 * 2) 0% 0%)', 'rgb(from red r g b)', 'lab(50% 40 59)', 'lch(52% 72 50)', 'color(display-p3 1 0 0)', 'red'].map((s) => [s, null]));

@@ -131,7 +131,8 @@ ok('a project whose every page is a route may name the app host, and then owes t
       put('snapshot.config.json', { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'ring', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', screens: 'figma-design-system/snapshot/screens' }, parity: { ...config.parity, mappings: { components: { json: 'parity.json' } } } });
       put('figma-design-system/snapshot/tokens.json', { collections: {} });
       const at = 'figma-design-system/snapshot/components/btn/';
-      put(`${at}contract.json`, { contract: 1, component: 'Btn', props: { showRing: { type: 'boolean', default: false, figma: 'Show ring' }, state: { type: 'enum', role: 'interaction', values: ['rest', 'focused'], figmaValues: ['Rest', 'Focused'], pointer: ['focused'], default: 'rest', figma: 'State' } }, anatomy: { root: { kind: 'container' } }, variants: [] });
+      const contract = (standing) => put(`${at}contract.json`, { contract: 1, component: 'Btn', props: { showRing: { type: 'boolean', default: standing, figma: 'Show ring' }, state: { type: 'enum', role: 'interaction', values: ['rest', 'focused'], figmaValues: ['Rest', 'Focused'], pointer: ['focused'], default: 'rest', figma: 'State' } }, anatomy: { root: { kind: 'container' } }, variants: [] });
+      contract(false);
       const plains = async (ring, names, axes) => {
         const stateValues = { '*': { 'State=Focused': { pseudo: ':focus', source: src }, ...(ring && { 'Show ring=True': { pseudo: ':focus-visible', source: src } }) } };
         writeFileSync(join(own, 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ libraries: { K: { name: 'P', variants: { stateAxis: 'State', stateValues } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo: home, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
@@ -145,6 +146,9 @@ ok('a project whose every page is a route may name the app host, and then owes t
       ok(name, eq(got, ['State=Focused:focus:true', 'State=Focused, Show ring=False:focus:true', 'State=Focused:focus:false']));
       ok('…never the variant that draws the boolean, which the mapping itself forces: its ring is the design\'s',
         await plains(true, both, { State, 'Show ring': { False: {}, True: {} } }) === 'State=Focused, Show ring=False:focus:true | State=Focused, Show ring=True:focus:false');
+      ok('…in lower case too', await plains(true, both.map((v) => v.replace('ring=T', 'ring=t').replace('ring=F', 'ring=f')), { State, 'Show ring': { false: {}, true: {} } }) === 'State=Focused, Show ring=false:focus:true | State=Focused, Show ring=true:focus:false');
+      contract(true);
+      ok('…nor any variant where the boolean is no axis and stands on by default', await plains(true, bare, { State }) === 'State=Focused:focus:false');
     } finally { if (was === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = was; fs.rmSync(root, { recursive: true, force: true }); }
   }
   const { session } = await import('./session.mjs');

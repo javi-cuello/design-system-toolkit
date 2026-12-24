@@ -23,7 +23,7 @@
  * of 0.4 against 1 and a font size of 13 against 14. A tolerance per kind is
  * what lets a project allow a pixel of box rounding without allowing that.
  */
-import { parseColour, parseShadow, parseGradient, parseRadial, splitTop } from './values.mjs';
+import { COLOUR, parseColour, parseShadow, parseGradient, parseRadial, splitTop } from './values.mjs';
 import CAPABILITIES from '../component-contract/capabilities.json' with { type: 'json' };
 
 /* What a kind's `read` returns when its question has nothing to be asked of:
@@ -33,8 +33,6 @@ export const SKIP = Symbol('not judged');
 /* What a kind's `read` returns when the page does not answer: the differ says why, as it says an expectation it cannot
    state. Never a match, never dropped. */
 const unread = (why) => ({ unread: why });
-
-const COLOUR_IN = /rgba?\([^)]*\)|color\([^)]*\)|#[0-9a-fA-F]{3,8}/;
 
 /* A number and its unit: `12px` → [12, 'px']; a bare number has no unit, and
    matches any (one project reads numbers, the other the browser's strings). */
@@ -102,7 +100,7 @@ const canonColour = (s) => {
 function canonShadow(value) {
   if (value === undefined || value === null) return String(value);
   const layers = parseShadow(value).map((l) => {
-    const found = l.raw.match(COLOUR_IN);
+    const found = l.raw.match(COLOUR);
     return { inset: l.inset, text: `${l.inset ? 'inset ' : ''}${found ? canonColour(found[0]) : '?'} ${l.lengths.join(' ')}` };
   });
   return [...layers.filter((l) => !l.inset), ...layers.filter((l) => l.inset)].map((l) => l.text).join(' | ');
@@ -139,8 +137,8 @@ function canonConic(value) {
   const parts = splitTop(m[1]).map((p) => p.trim()), n = (x) => +(+x).toFixed(2), head = /^(from|at)\s/.test(parts[0]) ? parts.shift() : '';
   const from = /from (-?[\d.]+)deg/.exec(head), at = /at (.+)$/.exec(head);
   return [`from ${n(from ? from[1] : 0)}`, `at ${at ? at[1].replace(/[\d.]+/g, n) : '50% 50%'}`, ...parts.map((p) => {
-    const c = p.match(COLOUR_IN);
-    return `${c ? canonColour(c[0]) : ''} ${p.replace(COLOUR_IN, '').trim().replace(/(-?[\d.]+)(deg|%)/g, (_, x, u) => `${n(u === 'deg' ? x / 3.6 : x)}%`)}`;
+    const c = p.match(COLOUR);
+    return `${c ? canonColour(c[0]) : ''} ${p.replace(COLOUR, '').trim().replace(/(-?[\d.]+)(deg|%)/g, (_, x, u) => `${n(u === 'deg' ? x / 3.6 : x)}%`)}`;
   })].join(' | ');
 }
 function canonGradient(value) {
@@ -152,7 +150,7 @@ function canonGradient(value) {
   // The angle is stated even where the browser dropped it: `linear-gradient(
   // 180deg, …)` comes back without it, top to bottom being the default.
   return [`${g.angle}deg`, ...stopPositions(g.stops).map((st) => {
-    const found = st.raw.match(COLOUR_IN);
+    const found = st.raw.match(COLOUR);
     return `${found ? canonColour(found[0]) : st.raw} ${st.position}%`;
   })].join(' | ');
 }

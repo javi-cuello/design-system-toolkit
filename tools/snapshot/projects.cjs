@@ -1358,7 +1358,7 @@ function booleanRuled(c, key) {
   return at ? [at[0], m[2] === 'True'] : null;
 }
 /* A component's folds (fold-states.mjs reads them): the boolean, the side ruled, the state it narrows and the value it adds
- * to the state prop, the pseudo-class's own name. `pseudoOf` is the state's pseudo-class under the component's rulings;
+ * to the state prop, the pseudo-class's own name, and `drawn` where the boolean stands at that side by default. `pseudoOf` is the state's pseudo-class under the component's rulings;
  * one that narrows no state of the design is `why`, for the refusal. */
 function stateFolds(t, component, c, pseudoOf) {
   const p = Object.values((c && c.props) || {}).find((q) => q && q.role === 'interaction');
@@ -1371,7 +1371,7 @@ function stateFolds(t, component, c, pseudoOf) {
     // (a state is narrowed once: a second boolean ruled the same has no value left to be)
     if (taken.has(state)) return [{ key, twice: true, why: `${key}: ${component} has another boolean ruled ${x.pseudo} at ${state}, and one alone narrows it` }];
     taken.add(state);
-    return [{ key, prop: at[0], on: at[1], state, value: x.pseudo.slice(1), pseudo: x.pseudo }];
+    return [{ key, prop: at[0], on: at[1], state, value: x.pseudo.slice(1), pseudo: x.pseudo, ...(c.props[at[0]].default === at[1] && { drawn: true }) }];
   });
 }
 const pseudoIn = (pseudo) => (v) => { const k = Object.keys(pseudo || {}).find((n) => stateKey(n) === stateKey(v)); return k === undefined ? undefined : pseudo[k]; };
@@ -1382,7 +1382,7 @@ function componentSettings(given, component, c = null) {
   if (own === null) return t;
   const wrong = rulingsRefused(component, own);
   if (wrong.length) throw stateValuesError(wrong);
-  const memo = RULED.get(t) || RULED.set(t, new Map()).get(t), reached = stateRulings(t, component, c), key = JSON.stringify([component, reached.map(([v]) => v), Object.keys(own).map((k) => booleanRuled(c, k))]);
+  const memo = RULED.get(t) || RULED.set(t, new Map()).get(t), reached = stateRulings(t, component, c), key = JSON.stringify([component, reached.map(([v]) => v), Object.keys(own).map((k) => { const at = booleanRuled(c, k); return at && [...at, c.props[at[0]].default]; })]);
   if (!memo.has(key)) {
     const pseudo = { ...(t.pseudoClasses || {}) };
     let pointer = [...(t.pointerStates || [])];

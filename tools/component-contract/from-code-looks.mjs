@@ -547,7 +547,7 @@ export function lineCap(bw, colour, layers) {
   if (on.length !== 1 || !colour) return null;
   const half = bw[on[0]] / 2, down = on[0] % 2 === 1, used = [], at = {};
   layers.forEach((layer, i) => {
-    const c = (layer.match(/(?:rgba?|hsla?|oklch|oklab|lch|lab|color)\([^)]*\)|#[0-9a-f]{3,8}/i) || [''])[0];
+    const c = (layer.match(/(?:rgba?|hsla?|hwb|oklch|oklab|lch|lab|color)\([^)]*\)|#[0-9a-f]{3,8}/i) || [''])[0];
     if (/\binset\b/.test(layer) || c.replace(/\s/g, '') !== String(colour).replace(/\s/g, '')) return;
     const len = (layer.replace(c, '').match(/-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?px|(?<![\w.-])0(?![\w.])/g) || []).map((v) => parseFloat(v));
     if (len.length < 2 || len.slice(2).some((v) => v !== 0)) return;
@@ -564,7 +564,7 @@ export function lineCap(bw, colour, layers) {
    the page. Tested by test-from-code.mjs. */
 export function centreRing(layers) {
   const read = (layer) => {
-    const c = (layer.match(/(?:rgba?|hsla?|oklch|oklab|lch|lab|color)\([^)]*\)|#[0-9a-f]{3,8}/i) || [''])[0];
+    const c = (layer.match(/(?:rgba?|hsla?|hwb|oklch|oklab|lch|lab|color)\([^)]*\)|#[0-9a-f]{3,8}/i) || [''])[0];
     const len = (layer.replace(c, '').match(/-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?px|(?<![\w.-])0(?![\w.])/g) || []).map((v) => parseFloat(v));
     return len.length === 4 && len.slice(0, 3).every((v) => v === 0) && len[3] > 0 ? { c, spread: len[3], inset: /\binset\b/.test(layer) } : null;
   };
@@ -586,7 +586,7 @@ export function centreRing(layers) {
    test-from-code.mjs. */
 export function outsideRing(layers, o) {
   if (!o || o.style !== 'solid' || parseFloat(o.offset) !== 0 || !/^(transparent|rgba\(\s*0,\s*0,\s*0,\s*0\s*\))$/i.test(String(o.colour).trim())) return null;
-  const first = String(layers[0] || ''), c = (first.match(/(?:rgba?|hsla?|oklch|oklab|lch|lab|color)\([^)]*\)|#[0-9a-f]{3,8}/i) || [''])[0];
+  const first = String(layers[0] || ''), c = (first.match(/(?:rgba?|hsla?|hwb|oklch|oklab|lch|lab|color)\([^)]*\)|#[0-9a-f]{3,8}/i) || [''])[0];
   const len = (first.replace(c, '').match(/-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?px|(?<![\w.-])0(?![\w.])/g) || []).map((v) => parseFloat(v));
   if (/\binset\b/.test(first) || len.length !== 4 || !len.slice(0, 3).every((v) => v === 0) || !(len[3] > 0) || Math.abs(len[3] - parseFloat(o.width)) >= 1) return null;
   return { colour: c, width: len[3], used: [0] };
