@@ -8,14 +8,14 @@ Editorial articles on how design systems are built. Each answers one question wi
 - The toolkit knowledge base ([`knowledge/`](../knowledge/README.md)) is not repeated here. Narrow an article to a question the knowledge base cannot answer, or add the finding there instead.
 - Before writing, read the articles on the same or a neighbouring question. Link to a section another article owns rather than retelling it.
 - After writing, correct every article the finding changes, and set its `updated` day. Two articles never say a thing two ways.
-- File each article in the topic folder that fits it. A new folder only for a topic none covers.
-- research/ is public. Name no customer, private project or private person, and quote nothing from a private session. Use neutral descriptions ("a product library", "Project A"). The rule is toolkit-standard §D 6, and `bin/check` refuses a project's name, an email, a /Users/ path or the maintainer's name.
+- File each article in the topic folder that fits; a new folder only for a topic none covers.
+- research/ is public (toolkit-standard §D 6): name no customer, private project or private person, quote nothing from a private session, and say "a product library" or "Project A". `bin/check` refuses a project's name, an email, a /Users/ path or the maintainer's name.
 - No scripts, raw results or experiment data. State their numbers in the prose and keep the files in the toolkit or a scratch folder.
-- An article added or edited goes into `index.html` in the same change, with `built` set to the day. Nothing builds the page, and `bin/check` refuses an article missing from it or out of step with it.
+- An article added or edited goes into `index.html` in the same change, with `built` set to the day. Nothing builds the page; `bin/check` refuses an article missing from it or out of step.
 - Each entry carries `researched`, the day the research was done. Use a month or a span (`2026-08/2026-10`) only where no record holds the day. It also carries `updated`, set again on every edit, and `subtopic` in a topic that lists `subtopics`.
 - The page computes reading time at 238 words a minute (Brysbaert 2019); no one types it.
-- An article reads in 20 minutes or less: 4,760 words, not counting figures and comments. `bin/check` refuses a longer article updated after 2026-11-17. Bring a long one under the limit the next time it is worked on.
-- What does not fit becomes a second article on its own question, or Part 1 and Part 2 of one question. Each part stays under 20 minutes and links to the other. Evidence can also go to the knowledge base, with the article linking to it.
+- An article reads in 20 minutes or less: 4,760 words, not counting figures and comments. `bin/check` refuses a longer article updated after 2026-11-17. Bring a long one under it when next worked on.
+- What does not fit becomes a second article, or Part 1 and Part 2 of one question, each under 20 minutes and linking to the other. Evidence can also go to the knowledge base, with the article linking to it.
 - Retired pieces go to `_archive/<date>/`, never deleted. [REFERENCE.md](REFERENCE.md#retired-articles) notes some.
 
 The `design-system-research` skill reads this file before writing a deep-mode guide. The knowledge base cites their sources, never them.
@@ -118,3 +118,7 @@ Making a system readable to people and to agents. The nine articles form one ser
 7. [Building whole screens with an agent from the design system](ai-and-docs/building-screens-with-an-agent.md)
 8. [Prototyping with a design system's real components](ai-and-docs/prototyping-from-real-components.md)
 9. [Measuring and showing agent readiness](ai-and-docs/measuring-agent-readiness.md)
+
+Outside the series:
+
+- [What a design system's MCP server and markdown files serve, and where it comes from](ai-and-docs/design-system-mcp-and-markdown.md)

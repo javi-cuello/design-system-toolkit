@@ -151,7 +151,7 @@ A deprecation that lives only in prose on a docs page is invisible to an agent t
 
 Two formats already have a place for the flag. The [DTCG 2025.10 format](https://www.designtokens.org/TR/2025.10/format/) defines `$deprecated` (true, or a string giving the reason) beside `$value` and `$description` on the token. TypeScript's `@deprecated` does the same for a component or a prop.
 
-Hiding is the second half. [zeroheight's MCP](https://zeroheight.com/mcp/) keeps hidden content from agents, and Figma variables carry `hiddenFromPublishing`. A primitive that exists only to be aliased shouldn't appear in an agent's search, because an agent that finds `Blue/600` will use it over `Color/Text/Link`.
+Hiding is the second half. [zeroheight's MCP](https://zeroheight.com/mcp/) follows the permissions already set in zeroheight, and Figma variables carry `hiddenFromPublishing`. A primitive that exists only to be aliased shouldn't appear in an agent's search, because an agent that finds `Blue/600` will use it over `Color/Text/Link`.
 
 Here is the difference in one rename. A library renames `Spacing/md` to `Spacing/16` and keeps the old variable for a release. Without a flag, your export emits both, and an agent searching "medium spacing" finds the old one first, because it matches the word. With `$deprecated: "Use Spacing/16"` and the old variable hidden, the search returns one candidate.
 
@@ -212,7 +212,7 @@ Researched November 2026, when this part was assembled from guides first researc
 - [Storybook, AI best practices](https://storybook.js.org/docs/ai/best-practices) and [manifests](https://storybook.js.org/docs/ai/manifests).
 - [Primer, `DESIGN_TOKENS_GUIDE.md`](https://github.com/primer/primitives/blob/main/DESIGN_TOKENS_GUIDE.md) and the [`@primer/mcp` README](https://raw.githubusercontent.com/primer/react/main/packages/mcp/README.md). `find_tokens` by intent.
 - [Design Tokens Community Group, Format 2025.10](https://www.designtokens.org/TR/2025.10/format/). `$description`, `$deprecated`, aliases.
-- [zeroheight, *MCP*](https://zeroheight.com/mcp/). Hidden content kept from agents.
+- [zeroheight, *MCP*](https://zeroheight.com/mcp/). The server follows existing permissions; writing is for editors and admins.
 - [christophhdesign, open-design-system-bench](https://github.com/christophhdesign/open-design-system-bench), with [`vocabulary.ts`](https://github.com/christophhdesign/open-design-system-bench/blob/main/src/audit/checks/vocabulary.ts), [`convention-lexicon.json`](https://github.com/christophhdesign/open-design-system-bench/blob/main/src/audit/convention-lexicon.json) and [`catalog-quality.ts`](https://github.com/christophhdesign/open-design-system-bench/blob/main/src/audit/checks/catalog-quality.ts); release 1.4.
 
 **Commentary**

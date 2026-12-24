@@ -1,6 +1,6 @@
 # Agents that maintain the design system
 
-Which upkeep of the system itself (dependency bumps, fixes, deprecations, docs) a coding agent takes, how it is told the procedure, and where a person stays in the loop. It serves the design-standard principle *honest*: an agent's change is reviewed as one, and its decisions are not passed off as the team's. An agent building product screens *from* the system is [agent-prototyping](agent-prototyping.md)'s; gates in general are [testing](testing.md)'s.
+Which upkeep of the system itself (dependency bumps, fixes, deprecations, docs) a coding agent takes, how it is told the procedure, and where a person stays in the loop. It serves the design-standard principle *honest*: an agent's change is reviewed as one, and its decisions are not passed off as the team's. An agent building product screens *from* the system is [agent-prototyping](agent-prototyping.md)'s, and what the system ships to product teams' agents is [agent-delivery](agent-delivery.md)'s; gates in general are [testing](testing.md)'s.
 
 **Implements:** no ui pattern; it is how the system's own repository is kept.
 
@@ -11,7 +11,7 @@ Which upkeep of the system itself (dependency bumps, fixes, deprecations, docs) 
 - [weak] Decisions about intent stay with people: what a public API should mean, what to retire, what the system is for.
 
 **How**
-- [weak] Each repeated procedure is a skill in the repository, so the agent follows the team's steps, not its own guess. Primer React keeps 17 in `.agents/skills`; its `deprecations` skill lists the steps to retire a component: a JSDoc `@deprecated` tag on the export, `"status": "deprecated"` in the docs metadata, a changeset, and a pointer to the replacement ([skill](https://github.com/primer/react/blob/main/.agents/skills/deprecations/SKILL.md)).
+- [weak] Each repeated procedure is a skill in the repository, so the agent follows the team's steps, not its own guess. Primer React keeps 36 in `.agents/skills` (counted 24 Dec 2026); its `deprecations` skill lists the steps to retire a component: a JSDoc `@deprecated` tag on the export, `"status": "deprecated"` in the docs metadata, a changeset, and a pointer to the replacement ([skill](https://github.com/primer/react/blob/main/.agents/skills/deprecations/SKILL.md)).
 - [weak] That `@deprecated` tag is what a product agent reads when it meets the old component, so maintenance written as a procedure produces the signals that agents using the system depend on.
 - [weak] A person confirms the direction before the agent edits when the fix changes what the API does. Ant Design's maintainer describes this checkpoint: the agent narrows the search, but what the API should do cannot be decided from the implementation alone ([Gao, Ant Design blog, 11 Aug 2026](https://ant.design/docs/blog/ai-open-source-contribution)).
 

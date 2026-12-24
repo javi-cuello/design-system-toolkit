@@ -3,7 +3,7 @@
 // with its first line of guidance and its JSON. The JSON API (api/) is the
 // machine-readable copy of each page, read by tools/system-mcp; this file
 // only points into it, so there is one copy of the data, not a third
-// (knowledge/ui/profiles/documentation.md *Docs for agents*).
+// (knowledge/ui/profiles/documentation.md *Docs for agents* also asks for a .md per page; not built).
 import { project } from '../lib/project.js';
 import { componentPages, isGap, meta } from '../lib/snapshot.js';
 import { base } from '../lib/format.js';

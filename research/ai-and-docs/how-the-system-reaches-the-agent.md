@@ -162,22 +162,22 @@ Serve your generated reference on demand from whatever your team already runs (a
 
 ## Servers and `llms.txt`
 
-Atlassian, Primer, Carbon and Spectrum ship design-system MCP servers, Polaris folds into Shopify's developer server, Salesforce ships skills only, and Fluent and GOV.UK ship none.
+Atlassian, Primer, Carbon and Spectrum ship design-system MCP servers, Polaris folds into Shopify's developer server, Salesforce's tools sit inside a wider server, and Fluent UI React and GOV.UK ship none.
 
 A team deciding what to build first usually looks at what the large systems shipped. An MCP server is a small program an agent can call with a narrow question (find the token for a disabled border, say) and get a narrow answer. Here is who serves what:
 
-- **Atlassian's `@atlaskit/ads-mcp`**, in Early Access, runs locally or from a hosted endpoint. Its tools are `ads_plan`, search tools for components, tokens and icons (`ads_search_components`, `ads_search_tokens`), and axe-based accessibility tools such as `ads_analyze_a11y`. Its content is regenerated from ADS's structured content.
-- **Primer's `@primer/mcp`** has nineteen tools, among them `list_components`, `get_component`, `find_tokens` ("by intent or value") and `lint_css`. It serves component APIs, examples, usage, accessibility guidelines and patterns. `list_patterns` and `get_pattern` tell the agent to prefer a scenario pattern (Create, Edit, Filter, View and others) when one fits. Its `PageLayout` is reachable only as a component.
+- **Atlassian's `@atlaskit/ads-mcp`**, in Early Access, runs locally or from a hosted endpoint. Its tools are `ads_plan`, search tools for components, tokens and icons (`ads_search_components`, `ads_search_tokens`), and guideline tools such as `ads_get_a11y_guidelines`; version 3.0.0 removed its accessibility analysis tools, leaving 18. Its content is regenerated from ADS's structured content.
+- **Primer's `@primer/mcp`** has 20 tools, among them `list_components`, `get_component`, `find_tokens` ("by intent or value") and `lint_css`. It serves component APIs, examples, usage, accessibility guidelines and patterns. `list_patterns` and `get_pattern` tell the agent to prefer a scenario pattern (Create, Edit, Filter, View and others) when one fits. Its `PageLayout` is reachable only as a component.
 - **Carbon** has a hosted server behind IBMid, serving "components, tokens, icons, guidance, and code". Its concepts page names the tools `code_audit`, `code_search`, `docs_search`, `get_charts` and `labs_search`.
-- **Spectrum** ships `@react-spectrum/mcp`, agent skills and an `llms.txt`.
+- **Spectrum** ships `@react-spectrum/mcp`, agent skills and an `llms.txt`, and `@adobe/design-data-mcp` over its design dataset.
 - **Polaris** folds its tooling into Shopify's `@shopify/dev-mcp`.
-- **Salesforce** ships no server, only three agent skills that call the SLDS Linter.
-- **Fluent and GOV.UK** have no official server that could be found.
+- **Salesforce** puts its SLDS tools in the `lwc-experts` toolset of `@salesforce/mcp`, five of them not yet generally available, beside agent skills that call the SLDS Linter.
+- **Fluent UI Blazor** ships a server on NuGet; **Fluent UI React and GOV.UK** have no official server that could be found.
 - **Ant Design and shadcn/ui** ship servers too; what they serve for whole screens is in [Part 7](building-screens-with-an-agent.md).
 
-An `llms.txt` is the lighter route: a plain file at a site's root that lists its pages for a model to follow. It is live at atlassian.design, carbondesignsystem.com and react-spectrum.adobe.com, and returns 404 at primer.style and at the GOV.UK design system. shadcn/ui publishes one too.
+An `llms.txt` is the lighter route: a plain file at a site's root that lists its pages for a model to follow. It is live at atlassian.design, carbondesignsystem.com, react-spectrum.adobe.com, spectrum.adobe.com, react.fluentui.dev, MUI, Base UI, Mantine, Ant Design and shopify.dev, and returns 404 at primer.style and at the GOV.UK design system. shadcn/ui publishes one too.
 
-Figma's own MCP server reads the design side. `get_design_context` returns code for a selection (React and Tailwind by default), `get_variable_defs` lists the variables a selection uses, and `search_design_system` searches connected libraries. Atlassian's prototyping work, which collapsed its guidance into one file and moved the navigation into configuration, is told in [Part 7](building-screens-with-an-agent.md).
+Where each server's data comes from, and where the markdown files live, is in [What a design system's MCP server and markdown files serve](design-system-mcp-and-markdown.md). Figma's own MCP server reads the design side. `get_design_context` returns code for a selection (React and Tailwind by default), `get_variable_defs` lists the variables a selection uses, and `search_design_system` searches connected libraries. Atlassian's prototyping work, which collapsed its guidance into one file and moved the navigation into configuration, is told in [Part 7](building-screens-with-an-agent.md).
 
 **A worked case: one toolkit's server.** The design-system toolkit took the on-demand route without a separate pipeline. Its docs site writes a JSON API beside its pages at build time, and `tools/system-mcp` is a read-only MCP server over that API, for one project at a time ([server README](https://github.com/javi-cuello/design-system-toolkit/blob/main/tools/system-mcp/README.md)).
 
@@ -252,7 +252,7 @@ Researched November 2026, when this part was assembled from guides first researc
 - **A study that tests success and efficiency on the same sample.** Gloaguen et al. and Lulla et al. still measure different outcomes on different samples.
 - **Vendor benchmarks without sample sizes.** Atlassian calls its results not conclusive; Storybook's March 2026 figures come without a method.
 - **`DESIGN.md` theming.** Still absent at 0.4.0; when it lands, the one-file-per-theme workaround in [a portable `DESIGN.md`](#a-portable-designmd) expires.
-- **Storybook's MCP tool names**, which have changed between releases; those in use are from 10.6.
+- **Storybook's MCP tool names**, which have changed between releases; those in use are from 11.1.0 (24 December 2026), which has eight.
 - **The evidence base is Western and vendor-heavy.** Every measured result comes from a US or Australian design-system team or a vendor selling the surface it measured.
 - **Rewritten 11 November 2026** in the series' current voice; the original is archived at `_archive/2026-11-11/ai-and-docs/`.
 
@@ -276,7 +276,7 @@ Researched November 2026, when this part was assembled from guides first researc
 - [Atlassian, *What we learned testing portable design context in practice*](https://www.atlassian.com/blog/how-we-build/atlassians-design-md-is-here-what-we-learned-testing-portable-design-context-in-practice). The login-screen table, the 80KB figure and quote.
 - [Atlassian, *Giving AI agents design system context from the terminal*](https://www.atlassian.com/blog/ai-at-work/giving-ai-agents-design-system-context-from-the-terminal-what-we-learned-building-a-cli). The CLI figures.
 - [Atlassian, *Building the context engine for the AI era*](https://www.atlassian.com/blog/ai-at-work/atlassian-design-system-building-the-context-engine-for-the-ai-era).
-- [npm, `@atlaskit/ads-mcp`](https://registry.npmjs.org/@atlaskit/ads-mcp). 1.11.10 as of 29 October 2026; its [README](https://cdn.jsdelivr.net/npm/@atlaskit/ads-mcp/README.md).
+- [npm, `@atlaskit/ads-mcp`](https://registry.npmjs.org/@atlaskit/ads-mcp). 3.0.6 as of 24 December 2026; its [README](https://cdn.jsdelivr.net/npm/@atlaskit/ads-mcp/README.md).
 - [Atlassian, `llms.txt`](https://atlassian.design/llms.txt). Split topic files.
 - [Primer MCP](https://primer.style/product/getting-started/foundations/mcp) and the [`@primer/mcp` README](https://raw.githubusercontent.com/primer/react/main/packages/mcp/README.md).
 - [Carbon MCP](https://carbondesignsystem.com/getting-started/carbon-mcp/overview) and [concepts](https://carbondesignsystem.com/getting-started/carbon-mcp/concepts).

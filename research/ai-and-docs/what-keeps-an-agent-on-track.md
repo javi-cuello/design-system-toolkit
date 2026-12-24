@@ -134,7 +134,7 @@ The commonest check a design system ships is a *linter*, and it matters most for
 | Contact me | `<input type="checkbox">` with a hex border | The library's checkbox |
 | Findings | 3 | 0 |
 
-The page looked right in both columns. Primer's `lint_css`, Atlassian's `ads_analyze_a11y` and zeroheight's [code audit](https://zeroheight.com/mcp/) offer the same move as tools.
+The page looked right in both columns. Primer's `lint_css`, Shopify's `validate_component_codeblocks` and zeroheight's [code audit](https://zeroheight.com/mcp/) offer the same move as tools.
 
 Two traps sit between a check and a guardrail. **The guardrail the agent never calls**: "run validate when done" is advisory, a hook that runs it isn't. **The check that sees only what it was built for**: a validator reads imports, not layout, so a page placed outside the product's shell passes it, as the eval under [evals versus tests](#evals-versus-tests) found.
 
@@ -419,7 +419,7 @@ Researched November 2026; vendor mechanics read from primary pages on 9 November
 **Primary: design systems**
 
 - [Atlassian, `@atlaskit/eslint-plugin-design-system` README](https://cdn.jsdelivr.net/npm/@atlaskit/eslint-plugin-design-system/README.md) and [`ensure-design-token-usage`](https://atlassian.design/components/eslint-plugin-design-system/ensure-design-token-usage).
-- [Atlassian, `@atlaskit/ads-mcp` README](https://cdn.jsdelivr.net/npm/@atlaskit/ads-mcp/README.md).
+- [Shopify, `@shopify/dev-mcp`](https://registry.npmjs.org/@shopify/dev-mcp) and [Shopify Dev MCP](https://shopify.dev/docs/apps/build/devmcp).
 - [Primer, MCP](https://primer.style/product/getting-started/foundations/mcp) and [stylelint config](https://github.com/primer/stylelint-config).
 - [zeroheight, *MCP*](https://zeroheight.com/mcp/).
 - [Design System Doc Spec](https://designsystemdocspec.org/) and its [schema](https://designsystemdocspec.org/schema), draft 0.23.1.
