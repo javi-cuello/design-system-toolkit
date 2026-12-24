@@ -25,7 +25,7 @@ export function tableIn(text) {
   let rows = null, inside = false;
   for (const l of String(text || '').split('\n').map((x) => x.trim())) {
     if (inside && /^(├|\|[\s:|-]+$)/.test(l)) continue;
-    const c = /^[│|]/.test(l) ? l.replace(/^[│|]|[│|]$/g, '').split(/[│|]/).map((x) => x.trim()) : null;
+    const c = /^[│|]/.test(l) ? l.replace(/^[│|]|[│|]$/g, '').split(/[│|]/).map((x) => x.replace(/\*\*/g, '').trim()) : null;
     if (c && c.join('|').toLowerCase() === PROGRESS_HEAD.join('|').toLowerCase()) { rows = []; inside = true; continue; }
     if (!c) inside = false;
     const pct = inside && (c[1] || '').match(/(\d+)\s*%/);
@@ -48,15 +48,17 @@ export function lastShown(file, now) {
     for (const l of text.split('\n')) {
       let r; try { r = JSON.parse(l); } catch { continue; /* the tail's cut first line, or one half written */ }
       const at = Date.parse(r?.timestamp);
-      if (!at || at > now) continue;
-      seen.push({ at, byPerson: r.type === 'user' && !r.isSidechain && person(r) });
+      // (what is said and done alone: a prompt's own bookkeeping records come before it, and would end its silence)
+      if (!at || at > now || !['user', 'assistant'].includes(r.type)) continue;
+      const peer = r.origin?.kind === 'peer' && !r.origin.handback; // another session's message, never an own agent's report
+      seen.push({ at, called: r.type === 'user' && !r.isSidechain && (peer || person(r)) });
       const said = r.type === 'assistant' && !r.isSidechain && Array.isArray(r.message?.content) ? r.message.content.filter((c) => c.type === 'text').map((c) => c.text).join('\n') : '';
       const rows = said && tableIn(said);
       if (rows && (!shown || at >= shown.at)) shown = { rows, at };
     }
     seen.sort((a, b) => a.at - b.at);
-    // (a silence the person ended was the session waiting for them, a night's included; any other, for its own work)
-    const worked = seen.reduce((sum, r, i) => (i && !r.byPerson && seen[i - 1].at >= (shown?.at ?? 0) ? sum + r.at - seen[i - 1].at : sum), 0);
+    // (a silence the person or another session ended had no work in it, a night's included; any other was a wait for its own)
+    const worked = seen.reduce((sum, r, i) => (i && !r.called && seen[i - 1].at >= (shown?.at ?? 0) ? sum + r.at - seen[i - 1].at : sum), 0);
     if (shown || worked >= SHOW_EVERY || size <= bytes) return { rows: shown?.rows || null, worked };
   }
 }
@@ -69,7 +71,7 @@ export function dueWhy(rows, shown) {
   if (!shown.rows) return [];
   const left = [...shown.rows], why = [];
   for (const r of rows) {
-    const i = left.findIndex((s) => sameItem(r.item, s.item));
+    const same = left.findIndex((s) => s.item === r.item), i = same < 0 ? left.findIndex((s) => sameItem(r.item, s.item)) : same;
     if (i < 0) { why.push(`"${r.item}" is new since the last table`); continue; }
     const [was] = left.splice(i, 1);
     if (Math.abs(r.pct - was.pct) >= MOVED || (r.pct === 100 && was.pct < 100)) why.push(`"${r.item}" went from ${was.pct}% to ${r.pct}%`);

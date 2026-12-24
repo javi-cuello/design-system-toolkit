@@ -100,7 +100,7 @@ A session whose plan is open shows the person where each work item stands, witho
 - The rows are the plan's, under `## Progress` in its head: `- <work item> | <0–100>% | <waits on, or empty>` (`progressRows` in `stages.mjs`). They count against neither `HEAD_LINES` nor `PLAN_LINES`. A line of another shape is named, never dropped.
 - `bin/status --progress [--plan <file>]` draws them.
 - It is due after an hour of work with no table shown (`SHOW_EVERY`). It is also due when a row is new, reached 100% or moved ten points (`MOVED`) since the last table shown.
-- An hour of work is counted from the transcript's timestamps, a silence whole, unless the person's own message ended it: that was the session waiting for them.
+- An hour of work is counted from the transcript's timestamps, a silence whole, unless the person's message or another session's ended it: nobody was working.
 - What was shown is read from the session's own replies, from the transcript's end back. A table handed over and not shown is still due. A transcript that cannot be read is said.
 - While due, the table comes beside a tool call, at most once in ten minutes (`HAND_EVERY`). A turn that ends while it is due is refused once; the second stop passes.
 - Never for a subagent, a session with no plan or a done plan. `TOOLKIT_GATES=off` turns it off with the gates.

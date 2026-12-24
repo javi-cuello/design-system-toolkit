@@ -1089,10 +1089,14 @@ test('progress table: a silence the person ended is no work, and an hour is foun
   const by = (m, text) => JSON.stringify({ type: 'user', timestamp: new Date(1e12 - m * 60000).toISOString(), message: { content: text } });
   const worked = (...l) => { fs.writeFileSync(c.transcript, l.join('\n') + '\n'); return lastShown(c.transcript, 1e12).worked / 60000; };
   assert.equal(worked(at(610), at(605), by(5, 'good morning'), at(0)), 10, 'progress table: a silence the person ended is no work');
+  const other = (m, type, more) => JSON.stringify({ type, timestamp: new Date(1e12 - m * 60000).toISOString(), ...more });
+  assert.equal(worked(at(610), at(605), other(5.01, 'queue-operation', {}), by(5, 'good morning'), at(0)), 10, 'nor when the prompt was queued first');
+  assert.equal(worked(at(605), other(5, 'user', { isMeta: true, origin: { kind: 'peer' }, message: { content: 'Another Claude session sent a message' } }), at(0)), 5, 'nor one another session ended');
+  assert.equal(worked(at(50), other(5, 'user', { isMeta: true, origin: { kind: 'peer', handback: true }, message: { content: 'done' } }), at(0)), 50, 'a wait for its own agent is work');
   assert.equal(worked(at(50), by(5, '<task-notification>done</task-notification>'), at(0)), 50, 'a wait for its own task is work');
   assert.equal(worked(at(40), at(30), at(55), at(0)), 55, 'a record written late does not hide the hour');
   fs.writeFileSync(c.transcript, Array.from({ length: 13 }, (_, i) => at((12 - i) * 5, TAIL / 8)).join('\n') + '\n');
   assert.equal(lastShown(c.transcript, 1e12).worked, 60 * 60000);
   assert.equal(tableIn('│ Stage │ Now │\n│ S1 │ 40% │'), null, 'another table is not the progress table');
-  assert.deepEqual(tableIn('| Work Item | Progress | Waits on |\n|---|---|---|\n| one | ████ 40 % | |'), [{ item: 'one', pct: 40 }], 'a markdown table is one too');
+  assert.deepEqual(tableIn('| **Work Item** | Progress | Waits on |\n|---|---|---|\n| one | ████ 40 % | |'), [{ item: 'one', pct: 40 }], 'a markdown table is one too');
 });
