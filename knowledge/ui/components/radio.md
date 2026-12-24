@@ -7,9 +7,9 @@ A radio button picks exactly one option from a small set shown in full, saved wi
   "kind": "radio",
   "parts": [
     { "part": "group", "element": "fieldset", "role": "group", "name": ["legend"], "aria": ["aria-describedby"], "pseudo": [":disabled"], "keys": [], "focus": [] },
-    { "part": "radio", "element": "input[type=radio]", "role": "radio", "name": ["label"], "aria": ["aria-invalid", "aria-describedby"], "pseudo": [":checked", ":hover", ":active", ":focus-visible", ":disabled", ":user-invalid"], "keys": ["Tab", "Shift+Tab", "Space", "ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft"], "focus": ["roving"] }
+    { "part": "radio", "element": "input[type=radio]", "role": "radio", "name": ["label"], "aria": ["aria-describedby"], "pseudo": [":checked", ":hover", ":active", ":focus-visible", ":disabled", ":user-invalid"], "keys": ["Tab", "Shift+Tab", "Space", "ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft"], "focus": ["roving"] }
   ],
-  "sources": ["https://www.w3.org/WAI/ARIA/apg/patterns/radio/", "https://www.w3.org/TR/html-aam-1.0/", "https://www.w3.org/TR/wai-aria-1.2/", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:user-invalid"]
+  "sources": ["https://www.w3.org/WAI/ARIA/apg/patterns/radio/", "https://www.w3.org/TR/html-aam-1.0/", "https://www.w3.org/TR/wai-aria-1.2/", "https://www.w3.org/TR/html-aria/", "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:user-invalid"]
 }
 ```
 
@@ -122,7 +122,7 @@ A radio button picks exactly one option from a small set shown in full, saved wi
   |---|---|
   | `Checked=True` | the input's `checked` (Primer, Carbon, MUI), set from the group's `value` equalling this radio's `value`; styled from `:checked` |
   | `Checked=False` | the group's `value` is another radio's, or empty |
-  | `Validation=Error` | on the group: `aria-invalid="true"` on each input or `:user-invalid`, the error tied to the `fieldset` with `aria-describedby` |
+  | `Validation=Error` | on the group: `:user-invalid` on each input, or `aria-invalid="true"` on a `fieldset` given `role="radiogroup"`; the error tied to the `fieldset` with `aria-describedby` |
   | `Disabled=True` | `disabled` on the input, or on the `fieldset` for the whole group |
   | `State=Hover`, `Press`, `Focus` | `:hover`, `:active`, `:focus-visible`, set by the browser |
   | `Label`, `Description` | the `label`; the description tied with `aria-describedby` (code-standard rule 15) |
@@ -131,7 +131,7 @@ A radio button picks exactly one option from a small set shown in full, saved wi
 **States**
 - [required] The browser sets `:checked` on the chosen radio and clears it on the others sharing its `name`, and the pointer and focus states in the mapping. A `required` group left empty makes every radio in it invalid ("both input elements will be suffering from being missing", [HTML: the radio state](https://html.spec.whatwg.org/multipage/input.html#radio-button-state-(type=radio))), so `:user-invalid` marks each radio after interaction or submit, the `Validation=Error` the fields take in a failed group.
 - [required] `:indeterminate` matches every radio in a group with none checked ([HTML: `:indeterminate`](https://html.spec.whatwg.org/multipage/semantics-other.html#selector-indeterminate)), so a stylesheet that styles it for checkboxes scopes it to `[type=checkbox]`, or an unanswered question draws as mixed.
-- [required] A prop sets the rest: the group's `value`, `disabled` on an input or on the `fieldset`, which disables every radio in it ([HTML: disabled form controls](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#concept-fe-disabled)), and `aria-invalid` for an error `required` cannot express. A chosen radio satisfies `required`, so `Checked=True` with `Validation=Error` (a server rejecting the choice) is reached only through `aria-invalid`.
+- [required] A prop sets the rest: the group's `value`, `disabled` on an input or on the `fieldset`, which disables every radio in it ([HTML: disabled form controls](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#concept-fe-disabled)), and `aria-invalid` for an error `required` cannot express. ARIA 1.2 supports `aria-invalid` on `radiogroup` and deprecates it on `radio` ([WAI-ARIA 1.2: aria-invalid](https://www.w3.org/TR/wai-aria-1.2/#aria-invalid)), and ARIA in HTML allows `role="radiogroup"` on a `fieldset` ([ARIA in HTML: fieldset](https://www.w3.org/TR/html-aria/#el-fieldset)), so the attribute goes on the group, never on each input. A chosen radio satisfies `required`, so `Checked=True` with `Validation=Error` (a server rejecting the choice) is reached only through the group's `aria-invalid`.
 - [required] Code cannot reach Disabled with Error: a disabled control is barred from constraint validation ([HTML: the disabled attribute](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#attr-fe-disabled)), and Carbon's group shows `invalid` only when `!readOnly && !disabled` ([Carbon RadioButtonGroup source](https://github.com/carbon-design-system/carbon/blob/main/packages/react/src/components/RadioButtonGroup/RadioButtonGroup.tsx)).
 - [moderate] React Aria marks each radio `data-invalid` from its group's state, and sets the pointer and focus states as data attributes ([React Aria RadioGroup.tsx](https://github.com/adobe/react-spectrum/blob/main/packages/react-aria-components/src/RadioGroup.tsx)), as [checkbox: *Alignment with code*](checkbox.md#alignment-with-code) describes for the checkbox.
 
