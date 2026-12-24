@@ -216,6 +216,7 @@
   "s_suite tools/component-contract/test-reading-gate-falls.mjs": 21000,
   "s_suite tools/component-contract/test-reading-gate.mjs": 354960,
   "s_suite tools/component-contract/test-reads-twice.mjs": 884,
+  "s_suite tools/component-contract/test-renames.mjs": 600,
   "s_suite tools/component-contract/test-resnapshot.mjs": 68357,
   "s_suite tools/component-contract/test-rest-walk.mjs": 308,
   "s_suite tools/component-contract/test-rules.mjs": 270,
