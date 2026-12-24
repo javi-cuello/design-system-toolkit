@@ -55,6 +55,7 @@ for (const c of ['install', 'i --ignore-scripts', 'it', 'pipeline x', 'up hono',
 }
 assert.equal(lets(linked, ''), null, 'a command that cannot be read is refused');
 assert.ok(lets(linked, 'node /x/pnpm.cjs run install') && !lets(linked, 'node /x/pnpm.cjs install'), 'pnpm run by node is read the same way');
+for (const name of ['pnpm', 'pn', '/cache/pnpm-native', 'node /x/pnpm.mjs']) assert.ok(lets(linked, `${name} add hono --lockfile-only`) && !lets(linked, `${name} add hono`), `under each name pnpm runs by, the lockfile alone may change and an add is refused: ${name}`);
 for (const c of ['add hono --lockfile-only', 'list', 'run build', 'run update', '-C x ls', 'exec tsc', 'ci', '--version']) assert.equal(lets(linked, `pnpm ${c}`)?.verifyDepsBeforeRun, false, `what writes nothing there goes through, with no install before a script: pnpm ${c}`);
 // each package folder CI installs names the hook, and its lockfile keeps the hook file's own checksum (a frozen install refuses another)
 const root = fileURLToPath(new URL('../..', import.meta.url));

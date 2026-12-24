@@ -72,10 +72,13 @@ const linkedInstall = (dir) => { try { return fs.lstatSync(path.join(dir, 'node_
    refused, a new one of pnpm's included. An option's own value is no command. */
 const SAFE = new Set(['run', 'exec', 'test', 'start', 'stop', 'list', 'ls', 'why', 'outdated', 'view', 'config', 'get', 'store', 'bin', 'root', 'help', 'ci', 'clean']);
 const TAKES_VALUE = new Set(['-C', '--dir', '-F', '--filter', '--filter-prod', '--reporter', '--loglevel']);
+/* The names pnpm runs under: itself and its short name pn; pnpm.mjs under node; and pnpm-native, the binary that file
+   downloads and starts under corepack, as CI does (pnpm's own bin/pnpm.mjs, https://www.npmjs.com/package/pnpm?activeTab=code). */
+const PNPM = /^(pn|pnpm(-native)?)(\.(exe|[cm]?js))?$/;
 const parentCommand = () => { try { return execFileSync('ps', ['-o', 'args=', '-p', String(process.ppid)], { encoding: 'utf8', timeout: 3000 }).trim(); } catch { return ''; } };
 export function guardLinked(config, command = parentCommand) {
   if (!linkedInstall(config.dir || process.cwd())) return config;
-  const said = command(), words = said.split(/\s+/), pnpm = words.findIndex((w) => /^pnpm(\.[cm]?js)?$/.test(path.basename(w)));
+  const said = command(), words = said.split(/\s+/), pnpm = words.findIndex((w) => PNPM.test(path.basename(w)));
   const args = words.slice(pnpm + 1), word = args.find((a, i) => !a.startsWith('-') && !TAKES_VALUE.has(args[i - 1]));
   // a command that cannot be read is refused: it may be one that writes
   if (pnpm >= 0 && (word === undefined || SAFE.has(word) || args.includes('--lockfile-only'))) {
