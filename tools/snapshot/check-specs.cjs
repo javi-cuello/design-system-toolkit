@@ -31,8 +31,7 @@ const same = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(b));
    eval.mjs's staleContracts, which read the whole check for one of its findings, a third of a measure's run (2026-11-28). */
 function checkSpecs(dir, { only = null, contracts = false } = {}) {
   // `stale`: each folder whose contract.json is not what its spec derives, with its line in `bad` (againstBase's)
-  // `made`: the print of the contract each folder's spec derives (againstBase keeps them)
-  const bad = [], stale = [], core = [], made = {};
+  const bad = [], stale = [], core = [];
   // `core`: the findings a --contracts run makes too, each also in `bad` (what againstBase keeps for land to reuse)
   const both = (l) => { bad.push(l); core.push(l); };
   let specs = 0, variants = 0, full = 0;
@@ -67,7 +66,6 @@ function checkSpecs(dir, { only = null, contracts = false } = {}) {
     const cf = path.join(dir, d, 'contract.json');
     let derived;
     try { derived = contract.derive(onDisk, known, optionsOf(d)); } catch (e) { both(`${d}: no contract can be derived — ${e.message}`); continue; }
-    made[d] = printOf(derived);
     if (!fs.existsSync(cf)) both(`${d}: no contract.json beside the spec — snapshot again, or node tools/component-contract/write.cjs`);
     else if (!same(JSON.parse(fs.readFileSync(cf, 'utf8')), derived)) { const line = `${d}: contract.json is not what the spec derives — snapshot again, or node tools/component-contract/write.cjs`; both(line); stale.push({ folder: d, line }); }
     // (and whether what the spec derives rebuilds every variant, whatever the file beside it holds: a stale file never
@@ -80,7 +78,7 @@ function checkSpecs(dir, { only = null, contracts = false } = {}) {
       if (gap.length) bad.push(`${d}: unmeasured: ${gap.length} combination(s) no walked tree measures, first ${gap[0].slice('unmeasured: '.length)}`);
     }
   }
-  return { specs, variants, full, bad, stale, core, made };
+  return { specs, variants, full, bad, stale, core };
 }
 
 /* A toolkit change that moves derive.cjs moves what every project's contract.json should hold, and a project's files
@@ -96,11 +94,6 @@ function checkSpecs(dir, { only = null, contracts = false } = {}) {
    by everything it read (this tree's derive inputs and this file, the base, the projects root, the store's files and
    what its derive options read beside it), and a --contracts reading takes a kept one: land's re-derive after its
    push reuses its check's, where the check ran on that store.
-   What this derive makes of a store's specs is kept apart, for every base
-   and until a day unused, so a store whose contracts alone moved derives again only those that differ. `owed`: a contract neither derive made is held also to the
-   one main held when that contract was last committed (mainAsOf), so what a land was killed or refused before it
-   re-derived is told from a hand edit by git alone, with no record kept. Asked by land's own re-derive, never by a
-   check, which stays as strict as it was; `left` names the folders no derive made.
    2026-12-01: projects re-derived by hand and pushed before their land turned every other session's land red. */
 const TOOLKIT = path.join(__dirname, '..', '..');
 const crypto = require('crypto');
@@ -113,7 +106,6 @@ const run = (cmd, args) => execFileSync(cmd, args, { encoding: 'utf8', stdio: ['
 const isSha = (x) => /^[0-9a-f]{40}$/.test(x || '');
 const shaOf = (repo, rev) => { if (isSha(rev)) return rev; try { return run('git', ['-C', repo, 'rev-parse', '--verify', '-q', `${rev}^{commit}`]); } catch { return null; } };
 const sha1 = (x) => crypto.createHash('sha1').update(x).digest('hex');
-const printOf = (contract) => sha1(JSON.stringify(canon(contract)));
 function prune(dir, keep) {
   let names = []; try { names = fs.readdirSync(dir); } catch { return; }
   for (const n of names) { const p = path.join(dir, n); try { if (p !== keep && fs.statSync(p).mtimeMs < Date.now() - DAY) fs.rmSync(p, { recursive: true, force: true }); } catch { /* gone */ } }
@@ -176,17 +168,16 @@ function derivedAt(repo, sha, wanted) {
 /* Everything a store's contracts are derived from, on disk, and where: the projects root they are resolved under, each
    folder's spec and contract, and what deriveOptionsFor reads beside them (projects.cjs storeLibraries: the context
    document, the store's index, its tokens and their dtcg files; a store no project registers, the tokens.json and
-   dtcg/ beside it). `files`, those of a folder that count: without its contract, what its contract is derived from. */
-function storePrint(at, files = ['figma.json', 'contract.json']) {
+   dtcg/ beside it). */
+function storePrint(at) {
   // (by its real path: one store reached through a link is one reading)
   const dir = (() => { try { return fs.realpathSync(at); } catch { return at; } })();
   const projects = require('./projects.cjs');
   const h = crypto.createHash('sha1');
   h.update(String(projects.root()));
-  // (each file by its place from the store, so a project's checkout and a worktree of it at the same files are one reading)
-  const add = (f) => { h.update(f ? path.relative(dir, f) : '\0nothing'); try { h.update(fs.readFileSync(f)); } catch { h.update('\0none'); } };
-  const addDir = (d) => { let names = []; try { names = fs.readdirSync(d).sort(); } catch { h.update(`${path.relative(dir, d)}\0none`); } for (const n of names) add(path.join(d, n)); };
-  for (const d of fs.readdirSync(dir).sort()) for (const f of files) add(path.join(dir, d, f));
+  const add = (f) => { h.update(f || '\0nothing'); try { h.update(fs.readFileSync(f)); } catch { h.update('\0none'); } };
+  const addDir = (d) => { let names = []; try { names = fs.readdirSync(d).sort(); } catch { h.update(`${d}\0none`); } for (const n of names) add(path.join(d, n)); };
+  for (const d of fs.readdirSync(dir).sort()) for (const f of ['figma.json', 'contract.json']) add(path.join(dir, d, f));
   let of = null; try { of = projects.storeLibraries(at); } catch { /* read as unregistered */ }
   if (of) { add(of.doc); add(of.index); add(of.snapshotTokens); if (of.dtcg) addDir(of.dtcg); }
   else { add(path.join(dir, '..', 'tokens.json')); addDir(path.join(dir, '..', 'dtcg')); }
@@ -195,40 +186,19 @@ function storePrint(at, files = ['figma.json', 'contract.json']) {
 
 const STALE_WHY = (folder, base) => `${folder}: contract.json is what neither this tree's derive nor its base's (${base.slice(0, 9)}) makes of the spec: a hand edit, a store left stale, or contracts pushed ahead of the land; snapshot again, or node tools/component-contract/write.cjs`;
 const MAIN_WHY = (folder) => `${folder}: contract.json was made by origin/main's derive, not this change's base's: rebase on origin/main`;
-/* The commit `main` was at, at a time (seconds): the newest green tag of then that it holds, a tag being cut as a land
-   pushes, else its newest commit dated by then; null where neither is. */
-function mainAsOf(repo, main, secs) {
-  const { tagsOf, timeOf, GREEN } = require('../shared/green-tags.cjs');
-  const git = (...a) => { try { return run('git', ['-C', repo, ...a]); } catch { return null; } };
-  const tag = tagsOf(git('show-ref', '-d', '--tags'), GREEN).find((t) => timeOf(t.tag) <= secs * 1000 && git('merge-base', '--is-ancestor', t.sha, main) !== null);
-  return tag ? tag.sha : git('rev-list', '-1', '--first-parent', `--before=${new Date(secs * 1000).toISOString()}`, main) || null;
-}
 /* `dirs`, one store or an array of them ({ [dir]: result } then); `main`, the commit whose derive names a contract a
    rebase would settle (origin/main). */
-function againstBase(dirs, base, { contracts = false, owed = false, repo = TOOLKIT, main = 'origin/main' } = {}) {
+function againstBase(dirs, base, { contracts = false, repo = TOOLKIT, main = 'origin/main' } = {}) {
   const list = [].concat(dirs).map((d) => path.resolve(d));
   const baseSha = shaOf(repo, base);
   const inputs = (() => { try { return sha1([...deriveInputs(), 'tools/snapshot/check-specs.cjs'].map((f) => f + '\0' + fs.readFileSync(path.join(TOOLKIT, f), 'utf8')).join('\0')); } catch { return null; } })();
-  // (what is kept of a store: what this derive makes of its specs, a print a folder, whatever the base and the contracts on
-  // disk, so a store read once is afterwards held to its contracts alone; and its answer to a base, `owed` counting only
-  // where a contract was left)
-  const memosOf = (dir) => { if (!baseSha || !inputs) return []; const all = storePrint(dir); return [['made', storePrint(dir, ['figma.json'])], [baseSha, all], [baseSha, owed, all]].map((of) => path.join(specsCache(), 'results', `${sha1(JSON.stringify([inputs, ...of]))}.json`)); };
-  const keptAt = (memo, ms) => { try { return fs.statSync(memo).mtimeMs > Date.now() - ms ? JSON.parse(fs.readFileSync(memo, 'utf8')) : null; } catch { return null; } };
-  const keep = (memo, what) => { try { fs.mkdirSync(path.dirname(memo), { recursive: true }); fs.writeFileSync(memo, JSON.stringify(what)); prune(path.dirname(memo)); } catch { /* kept nowhere: read again next time */ } };
+  const memoOf = (dir) => (baseSha && inputs ? path.join(specsCache(), 'results', `${sha1(JSON.stringify([inputs, baseSha, (() => { try { return fs.realpathSync(dir); } catch { return dir; } })(), storePrint(dir)]))}.json`) : null);
   const res = {}, wanted = {};
   for (const dir of list) {
-    const memos = memosOf(dir);
-    const kept = contracts && memos.length ? keptAt(memos[0], DAY) : null;
-    const only = kept && Object.keys(kept.made).filter((d) => { try { return printOf(JSON.parse(fs.readFileSync(path.join(dir, d, 'contract.json'), 'utf8'))) !== kept.made[d]; } catch { return true; } });
-    // (used, it is kept a day more: prune)
-    if (kept) { try { fs.utimesSync(memos[0], new Date(), new Date()); } catch { /* read-only */ } }
-    const answer = kept && !only.length ? { ...kept, rederive: [], left: [], bad: [], core: [], stale: [] } : contracts && memos.slice(1).map((m) => keptAt(m, KEPT)).find(Boolean);
-    if (answer) { res[dir] = { ...answer, reused: true }; continue; }
-    const r = checkSpecs(dir, { contracts, only });
-    if (kept) Object.assign(r, { specs: kept.specs, variants: kept.variants, full: kept.full });
-    // (a store with any other finding is read whole each time, so the finding is said)
-    else if (memos.length && r.core.length === r.stale.length) keep(memos[0], { made: r.made, specs: r.specs, variants: r.variants, full: r.full });
-    res[dir] = { ...r, rederive: [], left: [], memos };
+    const memo = memoOf(dir);
+    if (memo && contracts) { try { if (fs.statSync(memo).mtimeMs > Date.now() - KEPT) { res[dir] = { ...JSON.parse(fs.readFileSync(memo, 'utf8')), reused: true }; continue; } } catch { /* none kept */ } }
+    const r = checkSpecs(dir, { contracts });
+    res[dir] = { ...r, rederive: [], memo };
     if (r.stale.length) wanted[dir] = r.stale.map((s) => s.folder);
   }
   const disk = (dir, d) => { try { return JSON.parse(fs.readFileSync(path.join(dir, d, 'contract.json'), 'utf8')); } catch { return undefined; } };
@@ -242,21 +212,6 @@ function againstBase(dirs, base, { contracts = false, owed = false, repo = TOOLK
     const left = folders.filter((d) => !r.rederive.includes(d));
     if (left.length) rest[dir] = left;
   }
-  // what a land before this one left owing: made by the derive main held when the contract was last committed
-  if (owed) {
-    const older = {};
-    for (const [dir, folders] of Object.entries(rest)) for (const d of folders) {
-      let secs = 0; try { secs = +run('git', ['-C', dir, 'log', '-1', '--format=%at', '--', path.join(d, 'contract.json')]); } catch { /* in no repo */ }
-      const then = secs && mainAsOf(repo, main, secs);
-      if (then && then !== baseSha) ((older[then] ||= {})[dir] ||= []).push(d);
-    }
-    for (const [then, asked] of Object.entries(older)) {
-      const { derived } = derivedAt(repo, then, asked);
-      for (const [dir, folders] of Object.entries(asked)) res[dir].rederive.push(...folders.filter((d) => made(derived, dir, d)));
-    }
-    for (const dir of Object.keys(rest)) { rest[dir] = rest[dir].filter((d) => !res[dir].rederive.includes(d)); if (!rest[dir].length) delete rest[dir]; }
-  }
-  for (const [dir, folders] of Object.entries(rest)) res[dir].left = folders;
   // what a rebase would settle, named so: only where origin/main is another commit than the base
   const mainSha = Object.keys(rest).length ? shaOf(repo, main) : null;
   const byMain = mainSha && mainSha !== baseSha ? derivedAt(repo, mainSha, rest).derived : null;
@@ -270,8 +225,10 @@ function againstBase(dirs, base, { contracts = false, owed = false, repo = TOOLK
   for (const dir of list) {
     const r = res[dir];
     // (kept only when the base was read: a reading with no base is never reused)
-    if (r.memos?.length && (!wanted[dir] || at.derived)) keep(r.memos[r.left.length ? 2 : 1], { specs: r.specs, variants: r.variants, full: r.full, rederive: r.rederive, left: r.left, bad: r.core, core: r.core, stale: [] });
-    delete r.memos;
+    if (r.memo && (!wanted[dir] || at.derived)) {
+      try { fs.mkdirSync(path.dirname(r.memo), { recursive: true }); fs.writeFileSync(r.memo, JSON.stringify({ specs: r.specs, variants: r.variants, full: r.full, rederive: r.rederive, bad: r.core, core: r.core, stale: [] })); prune(path.dirname(r.memo)); } catch { /* kept nowhere: read again next time */ }
+    }
+    delete r.memo;
   }
   return Array.isArray(dirs) ? res : res[list[0]];
 }
@@ -318,12 +275,11 @@ function rederiveAt(dirs, base, { repo = TOOLKIT, root = process.env.TOOLKIT_PRO
   return { written };
 }
 
-module.exports = { checkSpecs, againstBase, mainAsOf, deriveInputs, rederiveAt };
+module.exports = { checkSpecs, againstBase, deriveInputs, rederiveAt };
 
 if (require.main === module) (async () => {
   // --against <base>: the land's reading (againstBase), of one store or several; --json gives { [dir]: { specs,
-  // rederive, left, bad } } for land.mjs, and --contracts asks only of the contracts, as its post-push re-derive does,
-  // with --owed: what an earlier land left owing too.
+  // rederive, bad } } for land.mjs, and --contracts asks only of the contracts, as its post-push re-derive does.
   // --inputs: the files this tree's derive reads (deriveInputs). --rederive-at <base> <dir>...: rederiveAt, its JSON
   // (trial.cjs freeze runs it as a child, never a require: freeze is no input of the derive).
   const args = process.argv.slice(2), { answer } = require('../shared/output.mjs');
@@ -334,12 +290,12 @@ if (require.main === module) (async () => {
   const opt = (k) => { const i = rest.indexOf(k); return i < 0 ? null : rest[i + 1]; };
   const base = opt('--against');
   if (!dirs.length || (rest.includes('--against') && !base) || (dirs.length > 1 && !(base && rest.includes('--json')))) {
-    console.error('usage: check-specs.cjs <components dir> [--against <base rev> [--label <project>]]\n       check-specs.cjs <components dir>... --against <base rev> [--contracts] [--owed] --json\n       check-specs.cjs --inputs\n       check-specs.cjs --rederive-at <base rev> <components dir>...');
+    console.error('usage: check-specs.cjs <components dir> [--against <base rev> [--label <project>]]\n       check-specs.cjs <components dir>... --against <base rev> [--contracts] --json\n       check-specs.cjs --inputs\n       check-specs.cjs --rederive-at <base rev> <components dir>...');
     process.exit(2);
   }
   if (rest.includes('--json')) {
-    const all = base ? againstBase(dirs, base, { contracts: rest.includes('--contracts'), owed: rest.includes('--owed') }) : { [path.resolve(dirs[0])]: checkSpecs(path.resolve(dirs[0])) };
-    const out = Object.fromEntries(Object.entries(all).map(([d, r]) => [d, { specs: r.specs, rederive: r.rederive || [], left: r.left || [], bad: r.bad }]));
+    const all = base ? againstBase(dirs, base, { contracts: rest.includes('--contracts') }) : { [path.resolve(dirs[0])]: checkSpecs(path.resolve(dirs[0])) };
+    const out = Object.fromEntries(Object.entries(all).map(([d, r]) => [d, { specs: r.specs, rederive: r.rederive || [], bad: r.bad }]));
     await answer(out);
     process.exit(Object.values(out).some((r) => !r.specs || r.bad.length) ? 1 : 0);
   }

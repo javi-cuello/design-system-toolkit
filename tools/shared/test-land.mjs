@@ -401,10 +401,12 @@ assert.equal(queued(main).find((q) => q.branch === 'worktree-h')?.sha, git(H, 'r
 // and pushed ahead of their land turned every other session's land red). The stand-ins keep the real scripts' command
 // lines (projects.cjs homes; check-specs.cjs --inputs, and <dir>… --against --contracts --json; write.cjs --only):
 // "derive" is the landed tree's derive.cjs and spec.cjs text, and a contract saying HAND is one neither derive made.
-// tools/snapshot/check-specs.cjs --inputs names those two: a landing that moves neither re-derives only what is owed.
+// tools/snapshot/check-specs.cjs --inputs names those two: a landing that moves neither asks no project to re-derive.
 { git(main, 'fetch', '-q', 'origin'); git(main, 'merge', '-q', '--ff-only', 'origin/main');
   const put = (rel, text) => { fs.mkdirSync(path.dirname(path.join(main, rel)), { recursive: true }); fs.writeFileSync(path.join(main, rel), text); };
   put('tools/snapshot/projects.cjs', `const fs = require('fs'), path = require('path'); const root = process.env.TOOLKIT_PROJECTS_ROOT;
+// (each listing's root logged, so a land that moves no derive is seen to list no public root)
+if (process.argv[2] === 'stores' && process.env.TOOLKIT_STORES_LOG) fs.appendFileSync(process.env.TOOLKIT_STORES_LOG, root + '\\n');
 if (process.argv[2] === 'stores') for (const p of fs.readdirSync(root).sort()) { const at = (process.env.TOOLKIT_WORKTREE || '').split('\\n').find((l) => l.startsWith(p + '=')), h = path.join(at ? at.slice(p.length + 1) : path.join(root, p), 'figma-design-system', 'snapshot', 'components');
   // (both note forms the real one prints for a store that cannot be checked: a layout not read, a store not there)
   console.log(p + '\\t' + (fs.existsSync(path.join(root, p, 'layout-bad')) ? 'layout not read: the snapshot-routing block is not valid JSON' : fs.existsSync(h) ? h : 'no store at ' + h)); }
@@ -592,8 +594,6 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   assert.equal(git(pubRoot2, 'rev-list', '--count', 'HEAD'), '1', r.out);
   assert.equal(git(pubRoot2, 'rev-list', '--count', 'main'), '2', r.out);
   assert.match(r.out, /lib3: alpha, beta re-derived and committed; no remote to push to/, r.out);
-  // what this land left owing, in one line; what no branch holds (p2) is no land's to settle
-  assert.match(r.out, /contracts still owed: lib4, p10, p6, lib2: the next land re-derives them/, r.out);
   // the waiter of the batch's other branch is told the same lines
   // (its outcome carries them, and a bin/land waiting on it says them, once)
   const v2 = { branch: 'worktree-n15b', sha: v2sha };
@@ -604,27 +604,26 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   assert.equal(told.code, 'landed', told.out);
   assert.match(told.out, /p1: alpha, beta re-derived, committed and pushed/, `the waiter sees them: ${told.out}`);
   assert.equal(told.out.split('\n').filter((l) => /p1: alpha/.test(l)).length, 1, told.out);
-  // a landing that moves a tool derive does not read re-derives only what an earlier land left owing: p6 and p10, whose
-  // pushes were refused, and a public library gone stale; a re-derive commit a land once left on a project's main is
-  // said, never pushed
+  // a landing that moves a tool derive does not read re-derives nothing; a re-derive commit a land once left on a
+  // project's main is said, never pushed
   fs.rmSync(hook); fs.rmSync(hook10);
   fs.writeFileSync(path.join(stranded.repo, 'notes.txt'), 'theirs\n'); git(stranded.repo, 'commit', '-qam', 'their work');
   const before = git(tracked.origin, 'rev-parse', 'main');
   const W = wt('n16'); fs.writeFileSync(path.join(W, 'tools', 'unread.txt'), 'n16\n'); git(W, 'add', 'tools'); git(W, 'commit', '-qm', 'n16');
-  // (lib1 made stale again: a public root's stores are asked by every land, as a land killed before them says nothing)
+  // (lib1 made stale again: a land that moves no derive lists no public root, so touches none of its stores)
   fs.writeFileSync(path.join(lib, 'alpha', 'contract.json'), was); git(pubRoot, 'commit', '-qm', 'stale again', '--', path.join(lib, 'alpha', 'contract.json'));
+  const storesLog = path.join(tmp, 'stores-log'); process.env.TOOLKIT_STORES_LOG = storesLog;
   r = await quiet(() => land(W));
-  assert.equal(fs.readFileSync(path.join(lib, 'alpha', 'contract.json'), 'utf8'), now, r.out);
-  assert.equal(git(pubRoot, 'log', '-1', '--format=%s'), 'Contracts re-derived after spec: a moved field', r.out);
+  delete process.env.TOOLKIT_STORES_LOG;
+  assert.ok(!fs.readFileSync(storesLog, 'utf8').split('\n').some((l) => l === pubRoot || l === pubRoot2), `no public root listed: ${fs.readFileSync(storesLog, 'utf8')}`);
+  assert.equal(fs.readFileSync(path.join(lib, 'alpha', 'contract.json'), 'utf8'), was, r.out);
+  assert.equal(git(pubRoot, 'log', '-1', '--format=%s'), 'stale again', r.out);
   fs.rmSync(path.join(tmp, 'round-trip-roots')); // (where the bench set the registered roots)
   process.env.TOOLKIT_PROJECTS_ROOT = path.join(tmp, 'no-projects');
   assert.equal(r.code, 0, r.out);
   assert.equal(git(tracked.origin, 'rev-parse', 'main'), before);
-  assert.deepEqual([...r.out.matchAll(/(\w+): (alpha(?:, beta)?) re-derived/g)].map((m) => `${m[1]} ${m[2]}`), ['p10 alpha, beta', 'p6 alpha, beta', 'lib1 alpha'], r.out);
-  assert.equal(git(refusing.origin, 'show', 'main:figma-design-system/snapshot/components/alpha/contract.json'), 'd1\ns2');
-  assert.match(git(refusing.origin, 'log', '-1', '--format=%B', 'main'), /^Contracts re-derived after spec: a moved field\n\nToolkit: tools\/snapshot\/spec\.cjs$/);
-  assert.equal(git(stranded.origin, 'show', 'main:notes.txt'), 'n', 'p10\'s own commit is never pushed');
-  assert.doesNotMatch(r.out, /p13:|p14:/, 'a pin is said by a land that moves the derive alone');
+  assert.doesNotMatch(r.out, /alpha, beta re-derived|uncommitted changes/, r.out);
+  assert.equal(git(stranded.origin, 'rev-list', '--count', 'main'), '1', 'nothing of p10 pushed');
   assert.equal(git(posing.origin, 'show', 'main:notes.txt'), 'n', 'a commit only named like a re-derive is never pushed');
   assert.match(r.out, /p8: 1 commit\(s\) of re-derived contracts not pushed: git -C (\S+) pull --rebase && git -C \1 push/, r.out); }
 
