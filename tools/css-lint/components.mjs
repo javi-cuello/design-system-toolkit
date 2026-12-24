@@ -331,8 +331,11 @@ export function readScript(source, file = 'x.tsx') {
     const takers = (f) => all.filter((n) => isCall(n) && n.arguments.some((a) => value(a) === f));
     // a component, a hook or a `render`, by the name it is written under or by React's wrapper round it
     const called = (f) => { const p = up.get(f), k = f.key || (/Property$/.test(p.type) && p.key); return k ? nameOf(k, (f.key ? f : p).computed) : ownName(f); };
-    const renders = (f) => /^(?:[A-Z]|use[A-Z]|render$)/.test(called(f) || '') || (up.get(f).type === 'ExportDefaultDeclaration' && !f.id) || takers(f).some((c) => /^(?:memo|forwardRef)$/.test(calleeName(c) || ''));
-    const callsIt = (n, f) => { const m = member(n.callee); return value(n.callee) === f || runsNow(n, f) || Boolean(m?.name && isThis(m.of) && m.name === called(f) && above(n, isClass) === above(f, isClass)); };
+    const renders = (f) => /^(?:[A-Z]|use[A-Z]|render$)/.test(called(f) || '') || (up.get(f).type === 'ExportDefaultDeclaration' && !f.id) || takers(f).some((c) => /^(?:memo|forwardRef|observer)$/.test(calleeName(c) || ''));
+    const callsIt = (n, f) => {
+      const own = (x) => { const m = member(x); return Boolean(m?.name && isThis(m.of) && m.name === called(f) && above(n, isClass) === above(f, isClass)); };
+      return value(n.callee) === f || runsNow(n, f) || own(n.callee) || (RUNS_NOW.has(calleeName(n)) && n.arguments.some(own));
+    };
     // whether `n` runs while one renders: a handler makes its key once, when it is called, and a module its own once
     const rendering = (n, seen = new Set()) => {
       const f = above(n, (a) => FUNCTIONS.has(a.type));
