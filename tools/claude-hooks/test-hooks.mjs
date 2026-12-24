@@ -453,6 +453,9 @@ test('the loop runs end to end: plan, edit, review, close, push', (t) => {
   const repo = path.join(tmp, 'toolkit');
   spawnSync('git', ['clone', '-q', '--shared', TOOLKIT, repo]);
   fs.cpSync(HERE, path.join(repo, 'tools/claude-hooks'), { recursive: true });
+  // (its main is this tree as it stands: a branch's own commits would be the review's to read, and are not the test's)
+  const git = (...a) => { const r = spawnSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...a], { encoding: 'utf8' }); assert.equal(r.status, 0, `git ${a[0]}: ${r.stderr}`); };
+  git('checkout', '-qB', 'work'); git('commit', '-qam', 'the tree as it stands', '--allow-empty'); git('branch', '-f', 'main'); git('remote', 'set-url', 'origin', repo); git('fetch', '-q', 'origin');
   const env = { ...process.env, TMPDIR: tmp, TOOLKIT_STATE_DIR: tmp, TOOLKIT_VALIDATE: 'off', TOOLKIT_RULES: 'off' };
   delete env.TOOLKIT_GATES; delete env.TOOLKIT_EVAL_COPY;
   const hook = (m, pl) => spawnSync('node', [path.join(repo, 'tools/claude-hooks/hooks.mjs'), m], { input: JSON.stringify(pl), encoding: 'utf8', env });
@@ -482,7 +485,6 @@ test('the loop runs end to end: plan, edit, review, close, push', (t) => {
   out = hook('edit', { ...pre, tool_use_id: 'e1' });
   assert.ok(!denied(out) && !/failed/.test(out.stdout), `a planned edit goes through: ${out.stdout}`);
   fs.writeFileSync(big.file_path, big.new_string);
-  const git = (...a) => assert.equal(spawnSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...a]).status, 0);
   git('add', '-A'); git('commit', '-qm', 'the work');
   add(result('e1'));
   // 3. the turn ends unreviewed without a review demand (one review per batch, 2026-12-03); the push is held
