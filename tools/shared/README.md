@@ -73,7 +73,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `chromes.mjs` | finds `cdp.mjs`'s headless Chromes and kills the orphans |
 | `figma-route.mjs` | the route a job takes to Figma: bridge, cloud or REST |
 | `free-port.mjs` | a free port for tests |
-| `busy.mjs` | CPU load for a test or repro "under load", which never outlives its run |
+| `busy.mjs` | CPU load for a test, ending with it |
 | `origin.mjs` | whether a request comes from Figma |
 | `figma-rest.cjs` | the one rule for a Figma REST call that is rate-limited (429) |
 | `real-path.mjs` | a path in its on-disk spelling |
