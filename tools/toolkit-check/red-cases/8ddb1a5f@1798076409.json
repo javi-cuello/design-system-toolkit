@@ -1,0 +1,7 @@
+{
+ "report": "8ddb1a5f",
+ "at": 1798076409,
+ "test": "skills/figma-foundations-audit/tests/test-foundations.mjs",
+ "case": "a live component reaches the variable it binds, and its namesake in another collection is unused",
+ "red": "2026-12-24"
+}

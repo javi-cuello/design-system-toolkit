@@ -1,0 +1,7 @@
+{
+ "report": "19f828fa",
+ "at": 1798076408,
+ "test": "plugins/adoption-score/tests/test-adoption-score.mjs",
+ "case": "a token no header can carry is refused before it is sent, and never shown in the error",
+ "red": "2026-12-24"
+}
