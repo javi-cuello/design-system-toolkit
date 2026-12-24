@@ -19,10 +19,11 @@
  *                          where it has one (the project outranks a name), else the page its name names
  *                          as a slug (`Text input` → text-input), or null (tools/parity, the descriptions skill)
  *   implicitRole(selector) → the role HTML-AAM gives a kb-facts `element` (aria-query's elementRoles), or null
+ *   variants(part)       → [{ when, …part }] each of a part's `or` forms merged over it ([] for none)
  *
  * A block:
  *   { "kind": "<the page's file name>",
- *     "parts": [{ "part", "element", "role", "name": [], "aria": [], "pseudo": [], "keys": [], "focus": [] }],
+ *     "parts": [{ "part", "element", "role", "name": [], "aria": [], "pseudo": [], "keys": [], "focus": [], "or"?: [] }],
  *     "sources": ["https://…"] }
  * `element` is the native element (a CSS selector such as `input[type=checkbox]`)
  * or null; `role` the ARIA role it has or is given, or null; one of the two is
@@ -47,6 +48,12 @@
  * the check refuses a role, never an item on a permitted one); "script", the part is no tab stop and takes focus
  * only when code moves it there (tabindex="-1": a dialog's title, focused on open); [] no focus.
  * Required on every part; written 2026-12-23 for the contract's semantics (S4).
+ * `or`, optional, lists the part's other forms: each `{ "when": "<condition>", … }` states any of element, role,
+ * name, aria, pseudo, keys and focus, and a key it states replaces the part's while one it leaves out is inherited
+ * (variants(part) merges them). `when` is one of WHEN: "href", the instance has a destination (a button that
+ * navigates is an `a[href]`). A form states at least one key besides `when`, never `part` or `or`, and two forms of a
+ * part never share a `when`; the merged form is checked as a part is. Written 2026-12-24, after the markup generator
+ * wrote a navigating button as <button>, losing its href, because no fact said a control may be a link.
  * An id is frozen once written: a new item takes the section's next number,
  * and a removed item's number is never reused. Written 2026-12-04 for the
  * coverage guard, which counts what a component must do from here rather than
@@ -103,6 +110,12 @@ const NAMES = new Set(['content', 'label', 'aria-labelledby', 'aria-label', 'tit
 // a key as the header gives it: up to two modifiers in one order, so a chord has one spelling, then one key
 const KEY = /^(?!(?:[A-Z][a-z]+\+){3})(Control\+)?(Alt\+)?(Meta\+)?(Shift\+)?(Enter|Space|Tab|Escape|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Home|End|PageUp|PageDown|Delete|Backspace|Printable|F[1-9]|F1[0-2]|[A-Z]|\*)$/;
 const PART_KEYS = ['part', 'element', 'role', 'name', 'aria', 'pseudo', 'keys', 'focus'];
+export const WHEN = ['href'];
+/* Each of a part's `or` forms merged over it, as a part with its `when`: a key the form states replaces the part's. */
+export function variants(part) {
+  const { or, ...base } = part || {};
+  return (Array.isArray(or) ? or : []).map((v) => ({ ...base, ...v }));
+}
 export const FOCUS = ['self', 'roving', 'active-descendant', 'script'];
 const STATES = new Set(VOCAB.states);
 /* A part's aria split by WAI-ARIA 1.2's own marking: { states, properties }, each as the page wrote it. */
@@ -222,6 +235,23 @@ export function factIds(root) {
 
 const list = (v, test) => Array.isArray(v) && v.every((x) => typeof x === 'string' && test(x));
 
+/* A part's values held to the shape: the part as written, or one of its `or` forms merged over it. */
+function checkPart(p, name, at, roles) {
+  if (p.element !== null && typeof p.element !== 'string') at(`${name}: element is a selector or null`);
+  if (p.role !== null && !ROLES.has(p.role)) at(`${name}: role "${p.role}" is not a WAI-ARIA 1.2 role`);
+  if (p.element == null && p.role == null) at(`${name}: neither element nor role`);
+  if (!list(p.name, (x) => NAMES.has(x))) at(`${name}: name takes only ${[...NAMES].join(', ')}`);
+  if (!list(p.aria, (x) => /^aria-[a-z]+(=[a-z0-9-]+)?$/.test(x) && ARIA.has(x.split('=')[0]))) at(`${name}: aria lists WAI-ARIA 1.2 attributes, each optionally =value`);
+  if (!list(p.pseudo, (x) => /^:[a-z-]+(\([^)]*\))?$/.test(x) && PSEUDO.has(x.replace(/\(.*$/, '')))) at(`${name}: pseudo lists pseudo-classes MDN indexes`);
+  if (!list(p.keys, (x) => KEY.test(x))) at(`${name}: keys are key names (Enter, Space, ArrowDown, F8, A, *, Printable …) after up to two of Control, Alt, Meta, Shift, in that order; one the list lacks is added to KEY, never left off the page`);
+  if (!list(p.focus, (x) => FOCUS.includes(x)) || new Set(p.focus).size !== (p.focus || []).length) at(`${name}: focus lists ${FOCUS.join(', ')}, each once, preferred first ([] for none)`);
+  else if (p.focus.includes('active-descendant')) {
+    const role = p.role || implicitRole(p.element, roles), r = role && roles.roles[role];
+    const said = role ? `role "${role}"` : `"${p.element}", whose role is not read`;
+    if (!r || ![...r.requiredProps, ...r.props].includes('aria-activedescendant')) at(`${name}: focus active-descendant on ${said}, which takes no aria-activedescendant in aria-query ${roles.version}`);
+  }
+}
+
 function checkBlock(kind, b, roles = ariaRoles()) {
   const e = [];
   const at = (s) => e.push(`${COMPONENTS}/${kind}.md: ${s}`);
@@ -233,24 +263,30 @@ function checkBlock(kind, b, roles = ariaRoles()) {
   for (const p of Array.isArray(b.parts) ? b.parts : []) {
     if (!p || typeof p !== 'object' || Array.isArray(p)) { at('a part that is not an object'); continue; }
     const name = `part "${p.part}"`;
-    const unknown = Object.keys(p).filter((k) => !PART_KEYS.includes(k));
+    const unknown = Object.keys(p).filter((k) => !PART_KEYS.includes(k) && k !== 'or');
     if (unknown.length) at(`${name}: unknown key ${unknown.join(', ')}`);
     const missing = PART_KEYS.filter((k) => !(k in p));
     if (missing.length) at(`${name}: missing ${missing.join(', ')}`);
     if (typeof p.part !== 'string' || !p.part) at('a part with no name');
-    if (p.element !== null && typeof p.element !== 'string') at(`${name}: element is a selector or null`);
-    if (p.role !== null && !ROLES.has(p.role)) at(`${name}: role "${p.role}" is not a WAI-ARIA 1.2 role`);
-    if (p.element == null && p.role == null) at(`${name}: neither element nor role`);
-    if (!list(p.name, (x) => NAMES.has(x))) at(`${name}: name takes only ${[...NAMES].join(', ')}`);
-    if (!list(p.aria, (x) => /^aria-[a-z]+(=[a-z0-9-]+)?$/.test(x) && ARIA.has(x.split('=')[0]))) at(`${name}: aria lists WAI-ARIA 1.2 attributes, each optionally =value`);
-    if (!list(p.pseudo, (x) => /^:[a-z-]+(\([^)]*\))?$/.test(x) && PSEUDO.has(x.replace(/\(.*$/, '')))) at(`${name}: pseudo lists pseudo-classes MDN indexes`);
-    if (!list(p.keys, (x) => KEY.test(x))) at(`${name}: keys are key names (Enter, Space, ArrowDown, F8, A, *, Printable …) after up to two of Control, Alt, Meta, Shift, in that order; one the list lacks is added to KEY, never left off the page`);
-    if (!list(p.focus, (x) => FOCUS.includes(x)) || new Set(p.focus).size !== (p.focus || []).length) at(`${name}: focus lists ${FOCUS.join(', ')}, each once, preferred first ([] for none)`);
-    else if (p.focus.includes('active-descendant')) {
-      const role = p.role || implicitRole(p.element, roles), r = role && roles.roles[role];
-      const said = role ? `role "${role}"` : `"${p.element}", whose role is not read`;
-      if (!r || ![...r.requiredProps, ...r.props].includes('aria-activedescendant')) at(`${name}: focus active-descendant on ${said}, which takes no aria-activedescendant in aria-query ${roles.version}`);
+    checkPart(p, name, at, roles);
+    if (!('or' in p)) continue;
+    if (!Array.isArray(p.or) || !p.or.length) { at(`${name}: or lists its other forms, each an object with a when`); continue; }
+    const whens = [];
+    for (const v of p.or) {
+      if (!v || typeof v !== 'object' || Array.isArray(v)) { at(`${name}: an or form that is not an object`); continue; }
+      const form = `${name} when "${v.when}"`;
+      if (!WHEN.includes(v.when)) at(`${name}: an or form's when "${v.when}" is none of ${WHEN.join(', ')}`);
+      whens.push(v.when);
+      const own = Object.keys(v).filter((k) => k !== 'when');
+      const inner = own.filter((k) => k === 'part' || k === 'or');
+      if (inner.length) at(`${form}: a form states no ${inner.join(' or ')}`);
+      const off = own.filter((k) => !PART_KEYS.includes(k) && k !== 'or');
+      if (off.length) at(`${form}: unknown key ${off.join(', ')}`);
+      if (!own.length) at(`${form}: states nothing besides when`);
+      const { when, part, or, ...rest } = v;
+      checkPart({ ...p, ...rest }, form, at, roles);
     }
+    if (new Set(whens).size !== whens.length) at(`${name}: two or forms share a when`);
   }
   const parts = (Array.isArray(b.parts) ? b.parts : []).map((p) => p && p.part);
   if (new Set(parts).size !== parts.length) at('two parts share a name');

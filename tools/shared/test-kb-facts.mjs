@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { validate, ariaSplit, componentBlocks, factIds, unresolved, ariaRoles, wcagCriteria, COMPONENTS, A11Y_PAGES, componentKinds, kindOf, kindRow, implicitRole, kbConstant } from './kb-facts.mjs';
+import { validate, ariaSplit, componentBlocks, factIds, unresolved, ariaRoles, wcagCriteria, COMPONENTS, A11Y_PAGES, componentKinds, kindOf, kindRow, implicitRole, kbConstant, variants } from './kb-facts.mjs';
 import { axeStandards } from '../ui-check/axe-standards.mjs';
 
 const TK = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -157,6 +157,30 @@ ok('focus: active-descendant on a role that takes no aria-activedescendant fails
     && on({}).some((e) => /role "switch", which takes no aria-activedescendant/.test(e))
     && on({ element: null, role: 'listbox' }).length === 0
     && on({ element: 'input[type=text][list]', role: null }).length === 0;
+})());
+ok('or: a part\'s href form, a link with Enter alone, passes; variants() merges it over the part, an unstated key inherited', (() => {
+  const p = { ...good.parts[0], element: 'button', role: null, or: [{ when: 'href', element: 'a[href]', keys: ['Enter'] }] };
+  const [v] = variants(p);
+  return errs({ block: { ...good, parts: [p] } }).length === 0 && variants(good.parts[0]).length === 0
+    && v.when === 'href' && v.element === 'a[href]' && v.keys.join() === 'Enter' && v.focus.join() === 'self' && v.part === 'switch' && !('or' in v);
+})());
+ok('or: (negative) an unknown when, an unknown key, a part or an or inside, an empty form, two forms sharing a when, or an empty or fail', (() => {
+  const on = (or) => errs({ block: { ...good, parts: [{ ...good.parts[0], or }] } });
+  return on([{ when: 'disabled', keys: ['Enter'] }]).some((e) => /when "disabled" is none of href/.test(e))
+    && on([{ when: 'href', href: true }]).some((e) => /unknown key href/.test(e))
+    && on([{ when: 'href', part: 'link', keys: ['Enter'] }]).some((e) => /states no part/.test(e))
+    && on([{ when: 'href', or: [], keys: ['Enter'] }]).some((e) => /states no or/.test(e))
+    && on([{ when: 'href' }]).some((e) => /states nothing besides when/.test(e))
+    && on([{ when: 'href', keys: ['Enter'] }, { when: 'href', element: 'a[href]' }]).some((e) => /two or forms share a when/.test(e))
+    && on([]).some((e) => /or lists its other forms/.test(e)) && on([null]).some((e) => /not an object/.test(e));
+})());
+ok('or: (negative) the merged form is checked as a part is: a bad key, role or aria, neither element nor role, active-descendant on a role that takes none', (() => {
+  const on = (v) => errs({ block: { ...good, parts: [{ ...good.parts[0], or: [{ when: 'href', ...v }] }] } });
+  return on({ keys: ['enter'] }).some((e) => /when "href": keys are key names/.test(e))
+    && on({ role: 'hyperlink' }).some((e) => /when "href": role "hyperlink" is not/.test(e))
+    && on({ aria: ['aria-bogus'] }).some((e) => /when "href": aria lists/.test(e))
+    && on({ element: null, role: null }).some((e) => /when "href": neither element nor role/.test(e))
+    && on({ focus: ['active-descendant'] }).some((e) => /when "href": focus active-descendant on role "switch"/.test(e));
 })());
 ok('ariaSplit splits aria by WAI-ARIA 1.2\'s own marking: aria-checked and aria-expanded=true are states, aria-controls a property', (() => {
   const { states, properties } = ariaSplit({ aria: ['aria-checked', 'aria-expanded=true', 'aria-controls'] });
