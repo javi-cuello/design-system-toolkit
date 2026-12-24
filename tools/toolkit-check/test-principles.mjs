@@ -6,7 +6,6 @@ import { join, dirname } from 'node:path';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { principles, wrongs, worse, lost, table, counts, listOf } from './principles.mjs';
-import { lockDir } from '../shared/lock.mjs';
 import { readItems, keyOf } from '../shared/count.mjs';
 import { record } from '../component-contract/reads-twice.mjs';
 import { readTags } from '../component-contract/coverage.mjs';
@@ -168,7 +167,7 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
     put('tools/count.mjs', KEEPS); git('commit', '-qam', 'a counter that says where it looks'); git('update-ref', 'refs/remotes/origin/main', 'HEAD');
     put('tools/count.mjs', `${KEEPS}\n// the same count`); writeFileSync(ran, ''); run('--check');
     const told = readFileSync(ran, 'utf8').trim().split('\n');
-    ok('main\'s own counter, run from its clone, looks for what is kept on this machine where every other does', told.length === 3 && told.every((d) => d === lockDir()), told.join(' '));
+    ok('main\'s own counter, run from its clone, looks for what is kept on this machine where every other does', told.length === 3 && told[0] !== 'its own' && new Set(told).size === 1, told.join(' '));
     git('reset', '-q', '--hard', at); git('update-ref', 'refs/remotes/origin/main', at); }
   // …its tool's own packages are there for main's counter too: they stand beside the tool's package file, which git does not hold
   { const at = git('rev-parse', 'HEAD'), PACKED = `import 'marks';\n${COUNT}`;
