@@ -679,7 +679,7 @@ export async function main() {
         const { M } = placedAs(anatomy, hid, hm, mainOf), match = placedMatch(M, inner);
         for (const [rel, e] of Object.entries(inner)) if (match[rel] && M[match[rel]].kind === e.kind) A.take('placed-main-token', { anatomy: { [`${hid}/${rel}`]: e } }, () => zeroTokens(e, { ...M[match[rel]], modesIn: placedModes(anatomy, hid, M, match[rel]) }, L.value, { fill: true }));
       }
-      readCleared(anatomy, mainOf, L.value, { squared: !!L.self }); normalForm(anatomy); const placed = new Set(); colourKept(A, anatomy, mainOf, { partial: true, whole: wholeIn, coloured: colouredOf, reading: true, placed });
+      const placed = new Set(); readCleared(anatomy, mainOf, L.value, { squared: !!L.self }); normalForm(anatomy); colourKept(A, anatomy, mainOf, { partial: true, whole: wholeIn, coloured: colouredOf, reading: true, placed });
       // (an instance the design hides a layer of, with nothing shown in it on the page (`nothingIn`), of a component that
       // draws some at the props read, hides them all: the word derive gives one walked so. Of one the design keeps no
       // layer of hidden, a page that shows nothing in it is not judged here: its component may draw it on its own box)
