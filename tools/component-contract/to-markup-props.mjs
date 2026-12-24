@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { partsOf, controlOf, nativeOf, wrappedOf, kindAsks, rolesOf, checkedKey, boundRoleOf, unsaidSettings, HOUSE, layerElement, entryOf, disabledKey, busyIn, settingsOfContract, pseudoClasses, combinations, pointerAt, isDrawing, MARKUP_BANNER as BANNER } from './to-code.mjs';
+import { partsOf, controlOf, nativeOf, wrappedOf, kindAsks, rolesOf, checkedKey, boundRoleOf, unsaidSettings, HOUSE, layerElement, cellOf, heldOf, entryOf, disabledKey, busyIn, settingsOfContract, pseudoClasses, combinations, pointerAt, isDrawing, MARKUP_BANNER as BANNER } from './to-code.mjs';
 import { typeOfValue, PARAGRAPH_BREAK } from './rules.mjs';
 import { openForeign, camel, placedOf, partName, swapIn, bareProp, isProp, figmaNames, argId, expand, swapsOf, variantDefaults, everyLayer, booleanRoles, ownLayerId, slotLayerName } from './layers.mjs';
 import { IDENT } from '../shared/prop-attr.mjs';
@@ -587,7 +587,7 @@ function misplacedIn(c, all, library) {
     const up = e.parent === 'root' ? el : layerElement(c, e.parent), kids = up && closedOf(up);
     if (!kids) continue;
     // (a layer inside an element is a span, to-markup-build.mjs drawnNode, where it is none of that element's own)
-    const drawn = m ? elementsOf(m).at(-1) : layerElement(c, id) || 'span';
+    const drawn = m ? cellOf(c, id, heldOf(library)) || elementsOf(m).at(-1) : layerElement(c, id) || 'span';
     if (contentOf()[drawn] && !mayHold(up, drawn)) add(id, `${partName(id)}: drawn as a <${drawn}>, which HTML does not allow in <${up}> (it holds ${kids.join(', ')}); frontend-build's to write`);
   }
   return out;

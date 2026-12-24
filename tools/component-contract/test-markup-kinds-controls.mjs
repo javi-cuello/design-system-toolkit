@@ -357,8 +357,8 @@ try {
     ok('kirby: the ids are made in the snippet, the same references', /\$panelId = 'ds-' \. bin2hex\(random_bytes\(4\)\);/.test(php) && /\$open \? \$panelId : null/.test(php) && /aria-labelledby/.test(php), php);
     ok('kirby: what a caller gives a part\'s own snippet is that one\'s variable, never an attribute of its element', /'options' => \$controlOptions(?=[^\[]*'attrs')/.test(written3('Select field').php) && !/'attrs' => \[[^\]]*'(options|label)'/.test(written3('Select field').php + written3('Combobox').php), written3('Select field').php + written3('Combobox').php);
     ok('a heading\'s level its caller gives is no gap of the page\'s', ![react, wc].some((x) => /states no aria-level/.test(x)), wc);
-    const once = Object.values(written3('Combobox')).map((x) => (x.match(/its keys \(/g) || []).length);
-    ok('the keys a role promises and no script here handles are said once in the file', once.every((n) => n === 1), once); }
+    const once = Object.values(written3('Combobox')).map((x) => ['input', 'listbox'].map((y) => (x.match(new RegExp(`${y}: its keys \\(`, 'g')) || []).length).join());
+    ok('the keys a role promises and no script here handles are said once in the file, those a placed part\'s own row does not say among them', once.every((n) => n === '1,1'), once); }
   { const p = await draw(['Tree', { 'aria-label': 'Files' }]);
     // covers markup: tree-view
     ok('tree-view: a named tree of items, the chosen one selected', named(p.of('tree'), 'Files') && named(p.of('treeitem'), 'Folder', 'File') && p.of('treeitem')[0].states.selected === true, p.html); }
@@ -379,6 +379,10 @@ try {
     // covers markup: menu
     ok('…and in React and a snippet, its keys said once', /aria-haspopup=\{"menu"\} aria-controls=\{open \? panelId : undefined\}/.test(react) && /role="menu" id=\{panelId\} aria-labelledby=\{triggerId\}/.test(react) && /role="separator"/.test(react) && /'aria-haspopup' => 'menu', 'aria-controls' => \$open \? \$panelId : null/.test(php) && /role="menu" id=/.test(php) && /role="separator"/.test(php)
       && Object.values(written3('Menu')).every((x) => (x.match(/menu: its keys \(ArrowDown, ArrowUp, Home, End, Printable, Escape, Tab\)/g) || []).length === 1), react + php);
+    // covers markup: menu
+    ok('…and the arrows its page gives the trigger, which a <button> does not do itself, said once; Enter and Space, which it does, not', Object.values(written3('Menu')).every((x) => (x.match(/trigger: its keys \(ArrowDown, ArrowUp\): the page's script gives them/g) || []).length === 1));
+    { const own = ['Icon button', 'Link', 'Checkbox', 'Radio', 'Select', 'Page size', 'Accordion header'];
+      ok('…so for any kind: a native element is said to lack no key it has', own.every((x) => !/its keys \(/.test(written3(x).react)), own.map((x) => [x, (/.*its keys \(.*/.exec(written3(x).react) || [''])[0]])); }
     for (const [x, role] of [['Menu item', 'menuitem'], ['Menu check', 'menuitemcheckbox'], ['Menu radio', 'menuitemradio']]) for (const [fw, code] of Object.entries(written3(x)))
       // covers markup: menu
       ok(`menu: ${x} (${fw}) is a ${role} no tab stop, ${role === 'menuitem' ? 'with no checked state' : 'its checked state the prop\'s'}, its keys said`, new RegExp(`role(=|: )"${role}"`).test(code) && /tabindex(=\{|="|: ")-1/i.test(code) && /aria-checked/.test(code) === (role !== 'menuitem') && /its kind: its keys \(/.test(code), code); }

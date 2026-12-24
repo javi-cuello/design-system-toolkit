@@ -1,6 +1,6 @@
 /* The element tree every framework's markup is written from: `build`, one contract's parts, attributes and states.
    Reached through to-markup.mjs only. */
-import { HOUSE, disabledValues, settingsOfContract, namer, partsOf, pointerWordsOf, pointerWithOf, heldOf, entryOf, boundRoleOf, controlOf, childrenOf, partSeg, copyOf, selectorOf, pseudoClasses, pointerModesOf, turnedParts, scrollBoxes, vectorSvgOf, paragraphed, runCuts, runsUncarried, isDrawing, ownPointerOf, placedPseudo, pointerAt, checkedKey, entryProps, disabledKey, nativeOf, wrappedOf, CHECKED, choiceOf, layerElement, popoverOf } from './to-code.mjs';
+import { HOUSE, disabledValues, settingsOfContract, namer, partsOf, pointerWordsOf, pointerWithOf, heldOf, entryOf, boundRoleOf, controlOf, childrenOf, partSeg, copyOf, selectorOf, pseudoClasses, pointerModesOf, turnedParts, scrollBoxes, vectorSvgOf, paragraphed, runCuts, runsUncarried, isDrawing, ownPointerOf, placedPseudo, pointerAt, checkedKey, entryProps, disabledKey, nativeOf, wrappedOf, CHECKED, choiceOf, layerElement, popoverOf, cellOf, ofTable, nativeKeys } from './to-code.mjs';
 import { roundPaths } from './rules.mjs';
 import { stacked, holdsAt, meets, placedOf, partName, variantDefaults, expand, foreignOpened, swapIn, isProp, figmaNames, figmaWord } from './layers.mjs';
 import { IDENT } from '../shared/prop-attr.mjs';
@@ -379,8 +379,16 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   // a part turned a quarter in some combination (to-code turnedParts) is drawn inside its wrapper, the box its turn is
   // laid out by, in every combination: where it is not turned so, the sheet makes the wrapper no box (display: contents)
   const turned = turnedParts(c);
+  /* A placed component in the cell its row holds it in (to-code cellOf): the cell carries what its page asks of the part, the
+     component its own. Its copies for a pointer state stand in one cell, the sheet showing one. */
+  const inCell = (id, tag, got) => {
+    if (!got) return got;
+    const el = (children) => ({ tag, attrs: [['data-cell', { lit: partSeg(c, id) }], ...askedOf(id, asks.parts[id], tag)], children });
+    const list = [].concat(got), bare = (x) => (x.node && 'when' in x ? x.node : x), wrap = (xs) => (xs[0].comment ? xs[0] : xs[0].node && 'when' in xs[0] ? { ...xs[0], node: el(xs.map(bare)) } : el(xs.map(bare)));
+    return copied.has(id) ? wrap(list) : list.map((x) => wrap([x]));
+  };
   const node = (part, fill = false) => {
-    const got = asks.parts[part.id] ? asPart(part.id, drawnNode(part, fill)) : drawnNode(part, fill);
+    const cell = !fill && cellOf(c, part.id, heldOf(library)), drawn = drawnNode(part, fill), got = cell ? inCell(part.id, cell, drawn) : asks.parts[part.id] ? asPart(part.id, drawn) : drawn;
     if (marked.has(part.id)) tieAt(got, part.id);
     if (!got || fill || !turned.has(part.id)) return got;
     // (a pointer state's copy's wrapper marked with its state too, the sheet showing and hiding it there: to-code's chain)
@@ -397,20 +405,30 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   /* What its page's selector says the element has at every value, `th[scope=col]`, `a[rel=next]`: an attribute with a word of
      its own. Not whether it has one (`[href]`: its caller's), nor a popover's button's (writeTies). */
   const fixedOn = (ask, el, has) => (el && el === ask.element.value ? Object.entries(ask.attributes.value || {}).filter(([k, v]) => typeof v === 'string' && !has.includes(k) && !k.startsWith('popovertarget')).map(([k, v]) => [k, { lit: v }]) : []);
+  /* The keys and focus its page asks that the element drawn does not do itself (nativeKeys), nor, on a placed component, that
+     one's own row (`theirs`) says already: the page's script gives them. A popover's are the browser's own
+     (https://html.spec.whatwg.org/multipage/popover.html). */
+  const keysTold = (id, ask, el, theirs = null) => {
+    if ((popoverOf(c) || { popover: [] }).popover.includes(id)) return;
+    const moved = !(ask.role.native && interactive(el)) && ask.focus.some((f) => f !== 'self'), known = [...(interactive(el) ? nativeKeys(el, ask.type.value) : []), ...(theirs ? theirs.keys : [])];
+    const keys = !theirs && moved ? ask.keys : ask.keys.filter((k) => !known.includes(k));
+    if (keys.length || (!theirs && moved)) told(`${id === 'root' ? 'its kind' : `its kind: ${ask.part}`}: ${keys.length ? `its keys (${keys.join(', ')})` : 'where its focus goes'}: the page's script gives them, knowledge/ui/components/${asks.kind}.md`);
+  };
   const askedOf = (id, ask, el, has = []) => {
     const at = id === 'root' ? 'its kind' : `its kind: ${partName(id)}`, out = [], rule = roleRule(ask.role.value);
     if (ask.type.value && el === ask.element.value && !has.includes('type')) out.push(['type', { lit: ask.type.value }]);
     const states = statesOn(ask, rule, at).filter(([k]) => !has.includes(k));
-    const { role, why } = roleFor(ask, el, [...has, ...states.map(([k]) => k), ...(id === 'root' && wrapped && wrapped.checks ? ['aria-checked'] : [])]);
+    const { role: asked, why } = roleFor(ask, el, [...has, ...states.map(([k]) => k), ...(id === 'root' && wrapped && wrapped.checks ? ['aria-checked'] : [])]);
     if (why) told(`${at}: ${why}`);
+    // (one of a <table>'s own says its role too: the sheet lays it out, to-code ofTable)
+    const role = asked || (!why && ask.role.native && el === ask.element.value && ofTable(el) ? ask.role.value : null);
     if (role && !has.includes('role')) out.push(['role', { lit: role }]);
     // (a state is its role's to have: none on a box whose role is not written)
     if (!why) out.push(...states);
     out.push(...fixedOn(ask, el, [...has, ...out.map(([k]) => k)]));
     // focus: a part that is a tab stop of its own, or one its holder's script moves to, on an element a browser gives none
     if (!why && ask.focus.length && !interactive(el) && !has.includes(tabKey) && ask.focus[0] !== 'active-descendant' && !(ask.focus[0] === 'roving' && holdsRoving(ask))) { const v = ask.focus[0] === 'self' ? 0 : -1; out.push([tabKey, { lit: jsx ? v : String(v) }]); }
-    // (a popover's keys are the browser's own, https://html.spec.whatwg.org/multipage/popover.html)
-    if (!why && !(popoverOf(c) || { popover: [] }).popover.includes(id) && ((!(ask.role.native && interactive(el)) && ask.focus.some((f) => f !== 'self')) || (ask.keys.length && !interactive(el)))) told(`${id === 'root' ? 'its kind' : `its kind: ${ask.part}`}: ${ask.keys.length ? `its keys (${ask.keys.join(', ')})` : 'where its focus goes'}: the page's script gives them, knowledge/ui/components/${asks.kind}.md`);
+    if (!why) keysTold(id, ask, el);
     return out;
   };
   // (a composite, whose items carry the roving tab stop: WAI-ARIA gives its role aria-activedescendant or an orientation)
@@ -458,7 +476,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
         const remade = theirs && theirs.role.native && theirs.role.value !== ask.role.value;
         // (a state this one's row gives it, beside those its own row writes)
         const states = theirs && !remade ? statesOn(ask, roleRule(ask.role.value), `its kind: ${partName(id)}`).filter(([k]) => !given.includes(k) && !theirs.states.stated.some((s) => s.attr.split('=')[0] === k)) : [];
-        if (theirs && !remade) { if (theirs.role.value !== ask.role.value) told(`its kind: ${partName(id)} is a ${ask.part}, a ${ask.role.value || 'part of no role'}, and ${x.placed.component}'s own row says ${theirs.role.value || 'no role'}: that row's is written`); const own = [...states, ...still].map(([k]) => k); return { ...x, attrs: [...x.attrs, ...saidOn(x), ...states, ...still, ...fixedOn(ask, el, [...given, ...own, ...Object.keys(theirs.attributes.value || {})])] }; }
+        if (theirs && !remade) { keysTold(id, ask, el, theirs); if (theirs.role.value !== ask.role.value) told(`its kind: ${partName(id)} is a ${ask.part}, a ${ask.role.value || 'part of no role'}, and ${x.placed.component}'s own row says ${theirs.role.value || 'no role'}: that row's is written`); const own = [...states, ...still].map(([k]) => k); return { ...x, attrs: [...x.attrs, ...saidOn(x), ...states, ...still, ...fixedOn(ask, el, [...given, ...own, ...Object.keys(theirs.attributes.value || {})])] }; }
         return { ...x, attrs: [...x.attrs, ...saidOn(x), ...askedOf(id, ask, el, given).filter(([k]) => k !== 'type'), ...still] };
       }
       // (a mark that is all the component says, named by its caller: a picture, told where it has that name)
@@ -594,7 +612,8 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
       const none = `${given} == null`, fallback = (e.kind === 'slot' ? kids.get(id) || [] : []).flatMap((k) => node(k, true)).filter(Boolean)
         .map((x) => (x.comment ? x : x.when ? { when: `${none} && (${x.when})`, node: x.node } : { when: none, node: x }));
       // (given nothing, no box round nothing, which would still take its frame's gap; one with a sample draws that)
-      const some = lang.php ? `(string) ${given} !== ''` : `${given} != null && ${given} !== false && ${given} !== ""`;
+      // (a list of nothing is nothing, at any depth, as React and the element's own h draw it)
+      const some = lang.php ? `(string) ${given} !== ''` : `[${given}].flat(Infinity).some((x) => x != null && x !== true && x !== false && x !== "")`;
       if (!fallback.length && e.kind === 'slot') shown = some;
       out = { tag, attrs: [...hook(id), ...((slot.slots || [slot.slot]).includes(id) ? [['data-slot', { lit: slot.key }]] : [])], children: [lang.php ? { code: given, raw: true } : { code: given }, ...fallback] };
       // a swapped component of the library's: what the caller passes, else the design's own instance, as Figma draws
@@ -1075,7 +1094,11 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   const ids = writeTies(c, ties, { children, marks, asks: asks.parts, propsOfPlaced: (m) => propsOf(m, library, lang, settings), lang, jsx, taken: ['titleId', ...props.map((x) => x.name)], told });
   // (a web component's host stands round its element, so a list's own children are hosts, which HTML allows in no <ul>)
   if (n.element && control && !empty && !mayHold(control, null) && drawnIn.some((k) => { const e = (parts.get(k.id || k) || {}).e; return e && e.kind === 'instance' && placedOf(library, e); })) gaps.push(`its <${control}> holds each component it places in that one's own element (<${n.root}>'s kind), which HTML does not allow there: ${apart ? `its role ${apart} and theirs are written, so a reader is told them as drawn, and the element between stays` : 'the parts it takes sit one element too deep'}`)
+  // (a table whose rows are laid out as the design's frames, https://html.spec.whatwg.org/multipage/tables.html#the-tr-element: each cell keeps the width the design gives it)
+  if ([control, ...[...drew].map((id) => id !== 'root' && layerElement(c, id))].includes('tr')) told('its <tr> is laid out as its frame is, so the browser lines up no column: each cell keeps the size the design gives it');
+  // (an HTML parser puts a <tbody> round a row straight in a <table>, https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-intable; React and an element's script do not)
+  if (lang.php && control === 'table') for (const id of drew) if (id !== 'root' && layerElement(c, id) === 'tr' && parts.get(id).e.parent === 'root') told(`${partName(id)}: a <tr> straight in the <table>, round which a page's parser puts a <tbody> the sheet does not reach through: frontend-build's to write, or a row group the design's to draw`);
   // (and a layer drawn as such an element, a row of a table)
-  if (n.element) for (const [id, held] of kids) { const up = id !== 'root' && layerElement(c, id); if (up && !mayHold(up, null) && held.some((k) => k.e.kind === 'instance' && placedOf(library, k.e))) gaps.push(`${partName(id)}: its <${up}> holds each component it places in that one's own element (<${n.root}>'s kind), which HTML does not allow there, so a page's parser moves it out: frontend-build's to write`); }
+  if (n.element) for (const [id, held] of kids) { const up = id !== 'root' && layerElement(c, id); if (up && !mayHold(up, null) && held.some((k) => k.e.kind === 'instance' && placedOf(library, k.e) && !cellOf(c, k.id, heldOf(library)))) gaps.push(`${partName(id)}: its <${up}> holds each component it places in that one's own element (<${n.root}>'s kind), which HTML does not allow there, so a page's parser moves it out: frontend-build's to write`); }
   return { n, props, gaps, unsaid, hooks, own, children, control, wrapped, native, options, chosen, typed: typed && ours('type'), ours, entry, busy: busyCode, inline, placed: [...used].sort(), nameIn, ids: [...(labelled ? ['titleId'] : []), ...ids], iconOnly: iconOnlyOf(c, library) && !nameArg, nameBy, offLink: !!offLink && offSaid, modeNames: new Set(modes.map(([k]) => k)) };
 }

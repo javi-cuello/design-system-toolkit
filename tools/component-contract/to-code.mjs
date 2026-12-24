@@ -1147,6 +1147,17 @@ export function kindAsks(c) {
   ASKED.set(c, { t, asks });
   return asks;
 }
+/* The keys the browser itself gives a native element: those its own kind's page states, the page whose part of the kind's own
+   name is that element in the role HTML gives it (a <button>, button.md; an <input type=checkbox>, checkbox.md). An element
+   whose role takes aria-placeholder is typed in (WAI-ARIA: a hint "to aid the user with data entry"), and Tab leaves and
+   enters any (HTML's sequential focus navigation). None, no page of the element's own. */
+export function nativeKeys(el, type = null) {
+  const role = implicitRole(type ? `${el}[type=${type}]` : el === 'a' ? 'a[href]' : el, rolesOf());
+  const own = Object.entries(BLOCKS ||= componentBlocks(KB_ROOT)).flatMap(([kind, b]) => b.parts.filter((p) => p.part === kind && p.role === role && p.element && selectorTag(p.element) === `${el}${type && type !== el ? `[type=${type}]` : ''}`));
+  return [...own.flatMap((p) => p.keys), ...(((rolesOf().roles[role] || {}).props || []).includes('aria-placeholder') ? ['Printable'] : []), 'Tab', 'Shift+Tab'];
+}
+// (a page's selector by its tag and its type, a link's href aside)
+const selectorTag = (s) => s.replace(/\[(?!type=)[^\]]*\]/g, '');
 /* The layers of a component that are a popover and what works it, as its kind's page says it by HTML's own attributes:
    { popover: [ids], triggers: [ids] }, or null where either is missing (a popover alone is opened by its holder). */
 export function popoverOf(c) {
@@ -1154,14 +1165,44 @@ export function popoverOf(c) {
   const popover = having('popover'), triggers = [...having('popovertarget'), ...having('popovertargetaction')];
   return popover.length && triggers.length ? { popover, triggers } : null;
 }
-/* The element a layer is drawn as where HTML lets the component's own hold it by name and nothing of its text or flow kind
-   (html-content.mjs: a <dl>'s div, dt and dd, a <ul>'s li): the one its kind's page states for the part, or null, a box as
-   any layer. Its look from the browser is taken back as the component's own is (browserLook). */
-export function layerElement(c, id) {
-  const up = controlOf(c), want = id === 'root' ? null : ((kindAsks(c).parts[id] || {}).element || {}).value;
-  if (!want || !ELEMENTS.has(up) || !ELEMENTS.has(want) || boundRoleOf(want)) return null;
+/* Whether HTML's index has `up` hold `el` by name, and nothing of its text or flow kind: a <ul> its li, a <tr> its th and td. */
+const holdsByName = (up, el) => {
+  if (!ELEMENTS.has(up) || !ELEMENTS.has(el)) return false;
   const kids = kindNames(htmlContent().elements[up].children);
-  return kids.includes(want) && !['flow', 'phrasing', 'transparent'].some((k) => kids.includes(k)) ? want : null;
+  return kids.includes(el) && !['flow', 'phrasing', 'transparent'].some((k) => kids.includes(k));
+};
+/* The element a layer is drawn as where HTML lets the component's own hold it by name and nothing of its text or flow kind
+   (html-content.mjs: a <dl>'s div, dt and dd, a <ul>'s li), or lets the layer it stands in, itself drawn as such an element
+   (a table's tr its th and td, at any depth): the one its kind's page states for the part, or null, a box as any layer. Its
+   look from the browser is taken back as the component's own is (browserLook). */
+export function layerElement(c, id) {
+  const want = id === 'root' ? null : ((kindAsks(c).parts[id] || {}).element || {}).value;
+  if (!want || boundRoleOf(want)) return null;
+  if (holdsByName(controlOf(c), want)) return want;
+  const up = (allOf(c)[id] || {}).parent;
+  return up && up !== 'root' && holdsByName(layerElement(c, up), want) ? want : null;
+}
+/* Every property a holder's part rule writes on a placed part as a box among its siblings (css.mjs and placedRules): its place
+   in the flow, its size and limits, its grid cell, its offsets and the margin that spaces it. */
+const PLACES = ['order', 'flex', 'align-self', 'justify-self', 'z-index', 'inline-size', 'block-size', 'min-inline-size', 'max-inline-size', 'min-block-size', 'max-block-size', 'grid-row', 'grid-column', 'position', 'inset', 'translate', 'margin'];
+const PLACING_PROP = new RegExp(`^(${PLACES.join('|')})(-(start|end|inline|block|top|bottom|left|right).*)?$`);
+/* Whether an element is one of a <table>'s own, held by name from it down: what a sheet's own display takes out of the
+   browser's table, and its role with it in some browsers and readers (knowledge/code/html-semantics.md, knowledge/ui/components/table.md
+   *Build*), so its role is written in so many words. */
+let OF_TABLE = null;
+export function ofTable(el) {
+  if (!OF_TABLE) { OF_TABLE = new Set(['table']); for (const up of OF_TABLE) for (const x of ELEMENTS) if (holdsByName(up, x)) OF_TABLE.add(x); }
+  return OF_TABLE.has(el);
+}
+/* The element written round a placed component, where its holder is one that holds its children by name (a <tr>) and the
+   placed one's own element is none of them: the one the page states for its part (a cell round a badge), or null. The
+   wrapper, `[data-cell]`, is the item its holder lays out (`::cell`, drawn) and the component fills it. One drawn turned is
+   not wrapped twice: misplacedIn says it. `mains`, the library's lookup. */
+export function cellOf(c, id, mains) {
+  const e = allOf(c)[id], el = e && e.kind === 'instance' && layerElement(c, id), m = el && !turnedParts(c).has(id) && mains(e.component, e.key ?? null);
+  if (!m) return null;
+  const up = layerElement(c, e.parent) || controlOf(c), own = controlOf(m);
+  return own && (own === el || holdsByName(up, own)) ? null : el;
 }
 /* The checked state as a Component kinds row may write it: the input's own attribute, or the ARIA state that attribute says. */
 export const CHECKED = /^(aria-)?checked$/;
@@ -3164,6 +3205,16 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     if (out[entry.input] && own && restacked(c, t, mains).has(entry.box)) out[entry.input].decls.set('z-index', { v: String((own.order ?? 0) + 1) });
     put(`${entry.input}::placeholder`, placeholder, (p) => p === 'color' || /^(font|line-height|letter-spacing|text-)/.test(p));
   }
+  // a placed component in a cell of its own (cellOf): the cell is the item its row lays out, so it takes every property
+  // that places and sizes the part among its siblings, and the component fills it
+  for (const [id, e] of Object.entries(a)) {
+    if (!out[id] || !e || e.kind !== 'instance' || !cellOf(c, id, mains)) continue;
+    const own = out[id].decls, moved = [...own].filter(([p]) => PLACING_PROP.test(p)), least = own.get('min-inline-size');
+    out[`${id}::cell`] = { decls: new Map([['display', { v: 'flex' }], ...moved.map(([p, d]) => [p, /-size$/.test(p) ? { ...d, hook: d.hook ?? id } : d])]), unread: [] };
+    for (const [p] of moved) own.delete(p);
+    own.set('flex', { v: '1 1 auto' });
+    if (least) own.set('min-inline-size', { ...least, hook: '' });
+  }
   // the layers inside another library's icon drawn open are the toolkit's stand-in for that icon (standIn): where the
   // markup the sheet serves holds none of them (ringSettings' foreignLayers), no rule for them, as none would match; the
   // icon's own rule, its colour, stays
@@ -3340,7 +3391,7 @@ function swapMisses(c, part, now, held, mains) {
 // at this one
 // a part hidden at a pointer state, and, where it is drawn in a turn's wrapper (turnedParts), the wrapper too, so no box
 // keeps its room and its share of the gap
-const withTurns = (c, ids) => { const T = turnedParts(c); return ids.flatMap((id) => (T.has(id) ? [id, `${id}::turn`] : [id])); };
+const withTurns = (c, ids, mains) => { const T = turnedParts(c); return ids.flatMap((id) => (T.has(id) ? [id, `${id}::turn`] : cellOf(c, id, mains) ? [id, `${id}::cell`] : [id])); };
 function pointerGone(c, full, dflt, mains, t = HOUSE, draw = drawn) {
   const pk = Object.keys(c.props || {}).find((k) => c.props[k].role === 'interaction');
   if (!pk || full[pk] === dflt[pk] || !(c.props[pk].pointer || []).includes(full[pk])) return [];
@@ -3404,7 +3455,7 @@ export function rulesOf(c, mains, t = HOUSE) {
     const full = { ...dflt, ...when }, held = rulesAt(rules, full);
     const now = draw(c, full, mains, t);
     // (the parts a pointer state takes away here, hidden below)
-    const gone = new Set(withTurns(c, sparingDrawn(c, pointerGone(c, full, dflt, mains, t, draw), draw.expand(c, full), mains)));
+    const gone = new Set(withTurns(c, sparingDrawn(c, pointerGone(c, full, dflt, mains, t, draw), draw.expand(c, full), mains), mains));
     const parts = {};
     for (const [id, { decls, unread: u, gaps: lacks = [], back, noPart }] of Object.entries(now)) {
       // (what the contract does not record, by the part's own id: said apart from what CSS cannot say, and once)
@@ -3449,7 +3500,7 @@ export function rulesOf(c, mains, t = HOUSE) {
   const held = [...partsOf(c, t).values()].filter((x) => x.pointerHeld && !x.id.includes('::') && !(partsOf(c, t).get(x.e.parent) || {}).pointerHeld).map((x) => edgeKey(c, x.id, atRest, mains));
   if (held.length) {
     const base = rules.find((r) => !Object.keys(r.when).length);
-    for (const id of withTurns(c, held)) (base.parts[id] ||= new Map()).set('display', { v: 'none' });
+    for (const id of withTurns(c, held, mains)) (base.parts[id] ||= new Map()).set('display', { v: 'none' });
   }
   for (const [key, miss] of groupBy(selfCheck(c, rules, mains, t, draw), (o) => JSON.stringify([o.when, o.except || []]))) {
     const [when, except] = JSON.parse(key), parts = {};
@@ -3556,7 +3607,7 @@ export function selfCheck(c, rules, mains, t = HOUSE, draw = null, { each = fals
     // part, there whatever the contract records, as pointerGone reads a part the state drops
     const now = draw(c, full, mains, t), own = (id) => !!now[id] && now[id].decls.size > 0 && [...now[id].decls.values()].every((d) => d.given);
     const nowA = draw.expand(c, full), hidden = sparingDrawn(c, [...pointerGone(c, full, dflt, mains, t, draw), ...pointerShown(c, full, t, draw.expand).map((id) => edgeKey(c, id, nowA, mains)).filter((id) => !own(id))], nowA, mains);
-    const gone = new Set(withTurns(c, hidden));
+    const gone = new Set(withTurns(c, hidden, mains));
     const here = new Set([...swapped, ...swappedParts(Object.keys(now))]);
     for (const part of here) for (const o of swapMisses(c, part, now, held, mains)) if (!(o.property === 'display' && [...gone].some((id) => partOfKey(id) === part))) out.push({ when: m, part: o.part, property: o.property, want: o.d.v, got: o.got, ...(o.d.note && { note: o.d.note }), ...(o.d.given && { given: true }), ...(o.d.knob && { knob: o.d.knob }) });
     for (const [id, { decls }] of Object.entries(now)) {
@@ -3570,8 +3621,8 @@ export function selfCheck(c, rules, mains, t = HOUSE, draw = null, { each = fals
     // (one only a pointer state draws is hidden here except while its own state holds, which the browser can match at once
     // with this combination's: a menu open at focus stays open while the box is also hovered)
     const ptr = (k, v) => (c.props[k] || {}).role === 'interaction' && ((c.props[k] || {}).pointer || []).includes(v);
-    const exceptOf = (id) => { const x = P.get(id.replace(/::turn$/, '').replace(EDGE, '')); return x && x.pointerHeld ? [...new Set(x.pointerAdds.flatMap((w) => Object.entries(w).filter(([k, v]) => ptr(k, v) && full[k] !== v).map(([k, v]) => `${k}=${v}`)))].map((kv) => kv.split('=')) : []; };
-    for (const id of withTurns(c, hidden)) { const g = cascadeOf(held, id).get('display'); if (!g || g.v !== 'none') { const ex = exceptOf(id); out.push({ when: m, part: id, property: 'display', want: 'none', got: g?.v, ...(ex.length && { except: ex }) }); } }
+    const exceptOf = (id) => { const x = P.get(id.replace(/::(turn|cell)$/, '').replace(EDGE, '')); return x && x.pointerHeld ? [...new Set(x.pointerAdds.flatMap((w) => Object.entries(w).filter(([k, v]) => ptr(k, v) && full[k] !== v).map(([k, v]) => `${k}=${v}`)))].map((kv) => kv.split('=')) : []; };
+    for (const id of withTurns(c, hidden, mains)) { const g = cascadeOf(held, id).get('display'); if (!g || g.v !== 'none') { const ex = exceptOf(id); out.push({ when: m, part: id, property: 'display', want: 'none', got: g?.v, ...(ex.length && { except: ex }) }); } }
     if (sig != null) seen.set(sig, out.slice(from));
   }
   return out;
@@ -3588,7 +3639,9 @@ export function selfCheck(c, rules, mains, t = HOUSE, draw = null, { each = fals
 export const EMPTY_ONLY = ':not(:has(*))';
 // (a label holding its own input, wrappedOf, is empty of what the design draws while it holds that alone)
 const emptySel = (m) => (m && wrappedOf(m) ? `:not(:has(> :not(${nativeOf(m)})))` : EMPTY_ONLY);
-const pseudoSel = (p) => (!p || p === 'turn' ? '' : p === 'scroll' ? ' > [data-scroll]' : p === 'empty' ? EMPTY_ONLY : p.startsWith('words=') ? ` > [data-words="${p.slice(6)}"]` : p.startsWith('run=') ? ` > [data-run="${p.slice(4)}"]` : p.startsWith('pointer=') ? `[data-pointer="${p.slice(8)}"]` : p.startsWith('icon=') ? `:where([data-icon=${JSON.stringify(p.slice(5))}])` : `::${p}`);
+const pseudoSel = (p) => (!p || p === 'turn' || p === 'cell' ? '' : p === 'scroll' ? ' > [data-scroll]' : p === 'empty' ? EMPTY_ONLY : p.startsWith('words=') ? ` > [data-words="${p.slice(6)}"]` : p.startsWith('run=') ? ` > [data-run="${p.slice(4)}"]` : p.startsWith('pointer=') ? `[data-pointer="${p.slice(8)}"]` : p.startsWith('icon=') ? `:where([data-icon=${JSON.stringify(p.slice(5))}])` : `::${p}`);
+// (the step down to a placed component through the cell written round it, cellOf)
+const cellSel = (c, s) => `[data-cell="${partSeg(c, s)}"]`, cellStep = (c, s, mains) => (cellOf(c, s, mains) ? `${cellSel(c, s)} > ` : '');
 /* A part's selector: the root, then each part on its way down, by child combinators (code-standard rule 5). */
 // (copyOf once per placed component and part: chain names every nested part through it, and a contract does not change)
 const COPIES = new WeakMap();
@@ -3640,13 +3693,14 @@ function chain(c, n, id, rootCond, given = null, library = {}, info = null) {
   const turned = turnedParts(c), wrapper = (s) => `[data-turn="${partSeg(c, s)}"]`, copyMark = pseudo.startsWith('pointer='), tailSel = copyMark ? '' : pseudo === 'empty' ? emptySel(own === 'root' ? c : (({ kind, component, key = null }) => kind === 'instance' && mains(component, key))(allOf(c)[own] || {})) : pseudoSel(pseudo);
   const seg = (s, i) => { const e = c.anatomy[s] || findAdded(c, s) || {};
     if (pseudo === 'turn' && i === segs.length - 1) return scrollStep(c, s) + wrapper(s);
+    if (pseudo === 'cell' && i === segs.length - 1) return scrollStep(c, s) + cellSel(c, s);
     // (a copy's own `[data-pointer]` on its hook, the host the markup puts it on, before the control inside: a placed
     // button's native <button>)
     // (one turned a quarter is shown and hidden at its turn's wrapper, which the markup marks too: a hidden copy's
     // wrapper would keep its box)
     if (copyMark && i === segs.length - 1 && turned.has(s)) return `${scrollStep(c, s)}${wrapper(s)}${pseudoSel(pseudo)}`;
     const mark = copyMark && i === segs.length - 1 ? pseudoSel(pseudo) : '';
-    return scrollStep(c, s) + (turned.has(s) ? `${wrapper(s)} > ` : '') + (s === '*' ? '*' : n.part(s === 'input' && entry && own === entry.input ? 'input' : partSeg(c, s)) + mark + (markOnly(e) ? '' : through(n, e.kind === 'instance' && e.component, heldIn(c, s, mains), e.kind === 'instance' && mains ? mains(e.component, e.key ?? null) : null))); };
+    return scrollStep(c, s) + cellStep(c, s, mains) + (turned.has(s) ? `${wrapper(s)} > ` : '') + (s === '*' ? '*' : n.part(s === 'input' && entry && own === entry.input ? 'input' : partSeg(c, s)) + mark + (markOnly(e) ? '' : through(n, e.kind === 'instance' && e.component, heldIn(c, s, mains), e.kind === 'instance' && mains ? mains(e.component, e.key ?? null) : null))); };
   // a part inside a placed component is that component's own: named as its own sheet names it, under the instance
   const hostAt = segs.findIndex((s) => (c.anatomy[s] || findAdded(c, s) || {}).kind === 'instance');
   const host = hostAt >= 0 && hostAt < segs.length - 1 && segs[hostAt], m = host && (() => { const he = c.anatomy[host] || findAdded(c, host); return mains(he.component, he.key); })();
@@ -3678,7 +3732,7 @@ function chain(c, n, id, rootCond, given = null, library = {}, info = null) {
       // (a numbered copy of the placed component's, which shares its first's hook, counted among those: partSelector's)
       // (and one the placed component draws in its turn's wrapper, turnedParts, reached through that wrapper, as its own
       // sheet reaches it)
-      const hmTurned = turnedParts(hm), ownSeg = (k) => { const first = /_\d+$/.test(k) && copyOfOnce(hm, k), p = n2.part(partSeg(hm, first || k)), w = hmTurned.has(first || k) ? `[data-turn="${partSeg(hm, first || k)}"] > ` : ''; return scrollStep(hm, k) + w + (first || hasCopies(hm, k) ? `${p}:nth-child(${copyPlace(hm, k)} of ${p})` : p); };
+      const hmTurned = turnedParts(hm), ownSeg = (k) => { const first = /_\d+$/.test(k) && copyOfOnce(hm, k), p = n2.part(partSeg(hm, first || k)), w = hmTurned.has(first || k) ? `[data-turn="${partSeg(hm, first || k)}"] > ` : ''; return scrollStep(hm, k) + cellStep(hm, first || k, mains) + w + (first || hasCopies(hm, k) ? `${p}:nth-child(${copyPlace(hm, k)} of ${p})` : p); };
       // (a component of the library's this one puts where the placed one draws a placeholder drawing, a picker's options
       // slot holding a grid, is passed to it as content: drawn under this one's own hook for it, to-markup's placedItem)
       const passed = (s) => passedAsContent(hm, own(s), all[s], library);
@@ -4071,22 +4125,20 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   if (face.length) lines.push('', '@layer base {', `  ${n.root}${through(n, c)} { ${face.map((p) => `${p}: unset;`).join(' ')} }`, '}');
   for (const id of Object.keys(everyLayer(c))) {
     const look = [...new Set([...browserLook(layerElement(c, id)), ...((popoverOf(c) || { popover: [] }).popover.includes(id) ? browserLook('[popover]') : [])])];
-    if (look.length) lines.push('', '@layer base {', `  ${n.element ? `${n.root} ` : ''}${n.part(partSeg(c, id))} { ${look.map((p) => `${p}: unset;`).join(' ')} }`, '}');
+    // (a cell written round a placed component is the page's element, not the component: cellOf)
+    if (look.length) lines.push('', '@layer base {', `  ${n.element ? `${n.root} ` : ''}${cellOf(c, id, mains) ? cellSel(c, id) : n.part(partSeg(c, id))} { ${look.map((p) => `${p}: unset;`).join(' ')} }`, '}');
   }
   lines.push('', `@layer ${layer} {`);
   const signAt = lines.length;
   // each boolean variable a part shows or hides by, declared per mode (booleanDecls)
   for (const [sel, p, v] of booleanDecls(c, settings)) lines.push(`  ${sel} {`, `    ${p}: ${v};`, '  }');
-  // (every property a holder's part rule writes on a placed part as a box among its siblings, css.mjs and placedRules: its
-  // place in the flow, its size and limits, its grid cell, its offsets and the margin that spaces it), passed through a
-  // box-less host by inheritance (browser-fact:display-contents-passes-inheritance)
-  const PASSED = ['order', 'flex', 'align-self', 'justify-self', 'z-index', 'inline-size', 'block-size', 'min-inline-size', 'max-inline-size', 'min-block-size', 'max-block-size', 'grid-row', 'grid-column', 'position', 'inset', 'translate', 'margin'];
+  // (PLACES passed through a box-less host by inheritance, browser-fact:display-contents-passes-inheritance)
   if (through(n, c)) lines.push(`  ${n.root}:not([hidden]) { display: contents; }`);
   // (a host with no box drops what its holder sets on it as a flex item; the control takes it by inheritance, which flows
   // through display: contents (CSS Display 3, https://drafts.csswg.org/css-display-3/#valdef-display-contents; CSS
   // Cascade 4, https://drafts.csswg.org/css-cascade-4/#inheriting). :where weighs nothing, so a value the component's own
   // rule sets on its control stands, and a holder that sets none passes the initial value, as before)
-  if (through(n, c)) lines.push(`  :where(${n.root}:not([hidden])${through(n, c)}) { ${PASSED.map((q) => `${q}: inherit;`).join(' ')} }`);
+  if (through(n, c)) lines.push(`  :where(${n.root}:not([hidden])${through(n, c)}) { ${PLACES.map((q) => `${q}: inherit;`).join(' ')} }`);
   // (the native input a label holds, wrappedOf: over the whole of what is drawn, seen through, so a press, a drag and a file
   // dropped anywhere on it are its own; what it lies in is the label, positioned at no weight, on the host where there is
   // one, which passes it on, so a holder's own position for it stands. Its focus ring, unseen with it, is the label's till
