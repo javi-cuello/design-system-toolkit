@@ -259,9 +259,10 @@ if (S.markup) {
 let failed = 0;
 for (const { name, rule, found, note, warned } of results) {
   if (found === null) { console.log(`note  ${name} (code-standard rule ${rule}) not run: ${note}`); continue; }
-  const first = (list) => (process.env.STYLES_ALL ? list : list.slice(0, 30)).map((f) => `        ${f}`), head = `${name} (code-standard rule ${rule})`;
+  const first = (list, n = 30, mark = '') => (process.env.STYLES_ALL ? list : list.slice(0, n)).map((f) => `${mark.padEnd(8)}${f}`), head = `${name} (code-standard rule ${rule})`;
   if (found.length || !warned) console.log([`${found.length ? 'RED  ' : 'ok   '} ${head}${found.length ? ` — ${found.length}` : ''}${note ? ` (${note})` : ''}`, ...first(found)].join('\n'));
-  if (warned) console.log([`warn  ${head}${warned.list.length ? ` — ${warned.list.length}` : ''} ${warned.why}`, ...first(warned.list)].join('\n'));
+  // (its places open with the word too, so a passing push that shows its warnings alone shows where; STYLES_ALL=1 for all)
+  if (warned) console.log([`warn  ${head}${warned.list.length ? ` — ${warned.list.length}` : ''} ${warned.why}`, ...first(warned.list, 5, 'warn')].join('\n'));
   failed += found.length;
 }
 console.log(`styles: ${sources.length} sheets, ${results.filter((r) => r.found).length} gates run, ${failed ? `${failed} finding(s)` : 'green'}`);

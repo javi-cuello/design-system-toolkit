@@ -82,11 +82,11 @@ ok('what the design binds is read off the specs: a binding names its family',
   fs.writeFileSync(path.join(repo, 'a.css'), `${RESET} ${PART}`);
   fs.writeFileSync(path.join(repo, 'a.tsx'), 'note.hidden = true;\n');
   const scripts = whole();
-  ok("code-standard rule 17: a script's hide a later layer may beat is a warning with its place, never red", /^warn +a script's hide beats the sheet[^\n]*not told from the source\n +a\.css: \.ds-z sets/m.test(scripts) && !/^RED +a script's hide/m.test(scripts));
+  ok("code-standard rule 17: a script's hide a later layer may beat is a warning with its place, never red", /^warn +a script's hide beats the sheet[^\n]*not told from the source\nwarn +a\.css: \.ds-z sets/m.test(scripts) && !/^RED +a script's hide/m.test(scripts));
   fs.writeFileSync(path.join(repo, 'a.css'), `@import url("reset.css"); ${PART}`);
   fs.writeFileSync(path.join(repo, 'a.tsx'), '<p className="ds-z" hidden>x</p>\n');
   const imported = whole();
-  ok('code-standard rule 17: with a sheet imported and not read, a display is a warning naming both', /^warn +hidden beats the sheet[^\n]*not told from the source; not read: an @import in a\.css\n +a\.css: \.ds-z gives ds-z/m.test(imported) && !/^RED +hidden/m.test(imported));
+  ok('code-standard rule 17: with a sheet imported and not read, a display is a warning naming both', /^warn +hidden beats the sheet[^\n]*not told from the source; not read: an @import in a\.css\nwarn +a\.css: \.ds-z gives ds-z/m.test(imported) && !/^RED +hidden/m.test(imported));
   // code-standard rule 6: only what a change adds is a finding; the rest is counted
   const git = (...a) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' });
   const stray = (out) => (/^(\w+) +hooks are attributes[^\n]*(?:\n {8}[^\n]*)*/m.exec(out) || [''])[0];
