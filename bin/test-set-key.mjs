@@ -162,5 +162,15 @@ r = run(['zz'], { clip: 'zz_fresh', env: { PATH: `${stub}:${nodeDir}:/usr/bin:/b
 ok('registered nowhere, it says the command that registers figma-console, the key read from its file', r.code === 0 && /not registered here: claude mcp add figma-console .*\$\(cat ~\/\.config\/keys\/figma\)/.test(r.out) && !/zz_fresh/.test(r.out));
 const registers = (/ -- npx -y figma-console-mcp@(\S+)\n/.exec(r.out) || [])[1];
 ok('the command registers the exact version the package.json pins, never latest', /^\d+\.\d+\.\d+$/.test(registers) && registers === JSON.parse(fs.readFileSync(new URL('../tools/shared/figma-console/package.json', import.meta.url), 'utf8')).devDependencies['figma-console-mcp']);
+// one registered before the pin still ran at latest: its version moves to the pinned one, and it is said
+fresh('zz zz_ figma-console\ntest zz_ true\n');
+fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ mcpServers: { 'figma-console': { command: 'npx', args: ['-y', 'figma-console-mcp@latest'], env: { FIGMA_ACCESS_TOKEN: 'old' } } } }));
+r = run(['zz'], { clip: 'zz_fresh', env: { PATH: `${stub}:${nodeDir}:/usr/bin:/bin` } });
+const argsNow = () => JSON.parse(fs.readFileSync(path.join(home, '.claude.json'), 'utf8')).mcpServers['figma-console'].args.join(' ');
+ok('a copy registered at latest is set to the pinned version, and it says so', r.code === 0 && tokenIn('.claude.json') === 'zz_fresh' && argsNow() === `-y figma-console-mcp@${registers}` && r.out.includes(`now run at figma-console-mcp@${registers} in ~/.claude.json`));
+fresh('zz zz_ figma-console\ntest zz_ true\n');
+fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ mcpServers: { 'figma-console': { command: 'node', args: ['/own/server.js'], env: { FIGMA_ACCESS_TOKEN: 'old' } } } }));
+r = run(['zz'], { clip: 'zz_fresh', env: { PATH: `${stub}:${nodeDir}:/usr/bin:/bin` } });
+ok('…and one run another way keeps its command', r.code === 0 && argsNow() === '/own/server.js' && !/now run at/.test(r.out));
 
 console.log(`${n}/${n} passed`);
