@@ -1,0 +1,7 @@
+{
+ "report": "0ec03084",
+ "at": 1798144483,
+ "test": "tools/parity/test-probe.mjs",
+ "case": "in Chrome a box the browser places in a grid",
+ "red": "2026-12-24"
+}
