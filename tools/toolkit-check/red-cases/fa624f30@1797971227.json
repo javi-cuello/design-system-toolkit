@@ -5,7 +5,6 @@
  "case": "report fa624f30: a placed component whose own spec",
  "red": "2026-12-24",
  "from": {
-  "commit": "821eed4aab",
   "at": 1798125721
  }
 }

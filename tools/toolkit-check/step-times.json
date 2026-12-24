@@ -364,7 +364,7 @@
   "s_suite tools/snapshot/test-judged-homes.mjs": 60627,
   "s_suite tools/snapshot/test-main-root.cjs": 646,
   "s_suite tools/snapshot/test-mcp-bridge.mjs": 1020,
-  "s_suite tools/snapshot/test-mcp.mjs": 2075,
+  "s_suite tools/snapshot/test-mcp.mjs": 1500,
   "s_suite tools/snapshot/test-payload.mjs": 262,
   "s_suite tools/snapshot/test-recipes.mjs": 172,
   "s_suite tools/snapshot/test-router.mjs": 76694,

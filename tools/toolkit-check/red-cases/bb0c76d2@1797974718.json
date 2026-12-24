@@ -5,7 +5,6 @@
  "case": "a placed instance stretched on an axis with its near inset alone stated, both sides written, unsets that empty-only minimum too",
  "red": "2026-12-24",
  "reversed": {
-  "commit": "bdf9b2cfb8",
   "at": 1797983197,
   "case": "a placed instance stretched on an axis with its near inset alone stated has that side written and the far one named as a gap"
  }

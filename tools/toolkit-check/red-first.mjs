@@ -75,7 +75,8 @@ function saidOf(out, name) {
   const lines = out.split('\n').filter((l) => l.includes(name));
   return lines.some((l) => !/^\s*(ok\b|✔|PASS\b)/.test(l)) ? 'red' : lines.some((l) => /^\s*(ok|✔|PASS)[\s:]/.test(l)) ? 'green' : '';
 }
-const LACKS = /is not a function|is not a constructor|does not provide an export named|ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND|ERR_PACKAGE_PATH_NOT_EXPORTED/;
+/* What the old code has not, named: a missing name, never a behaviour. A file or a property not there can be the fault itself, so those are not refused. */
+const LACKS = /is not a function|is not defined|is not a constructor|does not provide an export named|ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND|ERR_PACKAGE_PATH_NOT_EXPORTED/;
 const tail = (out) => out.trim().split('\n').slice(-12).join('\n');
 const holds = (root, sha, test, name) => name.trim() && git(root, 'ls-tree', '--name-only', sha, '--', test).trim() === test && git(root, 'show', `${sha}:${test}`).includes(name);
 
@@ -108,7 +109,7 @@ function prove(root, commit, { test, name, report, from, reversed, own }) {
   if (report && !fix.ids.includes(report)) throw new Error(`${commit} does not settle ${report}: it settles ${fix.ids.join(', ')}`);
   const ids = report ? [report] : fix.ids, day = () => new Date().toISOString().slice(0, 10);
   const later = (c) => { const l = shaOf(c); if (l === sha || spawnSync('git', ['-C', root, 'merge-base', '--is-ancestor', sha, l]).status !== 0) throw new Error(`${c} is not later than ${commit}`); return l; };
-  const cameFrom = (l) => ({ commit: l.slice(0, 10), at: Number(git(root, 'log', '-1', '--format=%at', l)) });
+  const cameFrom = (l) => ({ at: Number(git(root, 'log', '-1', '--format=%at', l)) }); // its day of writing, which a rebase or an amend keeps, never its sha
   const changedBy = (c) => git(root, 'diff', '--name-only', '--no-renames', '--diff-filter=d', `${c}^`, c).split('\n').filter((f) => TEST.test(f) || /(^|\/)fixtures?\//.test(f));
   if (from) {
     if (!report) throw new Error(`--from proves one report: name it with --report (${fix.ids.join(', ')})`);
@@ -139,7 +140,8 @@ function prove(root, commit, { test, name, report, from, reversed, own }) {
     if (after.status !== 0) throw new Error(`${test} fails at ${commit} too:\n${tail(after.out)}`);
     if (!l) return;
     for (const [code, tests, files, which, want, where] of [[`${l}^`, sha, changed, name, 'green', 'before'], [l, sha, changed, name, 'red', 'at'], [`${l}^`, l, theirs, own, 'red', 'before'], [l, l, [], own, 'green', 'at']]) {
-      const r = run(code, tests, files), got = saidOf(r.out, which);
+      const r = run(code, tests, files), got = saidOf(r.out, which), lack = want === 'red' && r.out.split('\n').find((x) => LACKS.test(x));
+      if (lack) throw new Error(`${reversed} does not reverse it: "${which}" dies on a name that is not there, which shows no behaviour: ${lack.trim()}`);
       if (got !== want) throw new Error(`${reversed} does not reverse it: "${which}" is ${got || 'not reached'} ${where} ${reversed}, not ${want}:\n${tail(r.out)}`);
     }
   });
