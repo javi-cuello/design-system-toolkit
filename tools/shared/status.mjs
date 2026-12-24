@@ -69,7 +69,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { planPath } from '../claude-hooks/state-dir.mjs';
-import { CURRENT, currentStages, stageRows, exitCommand, logExit, logCheckout, tornExits, exitsFile, stagesToRun, planTitle, stageOrder, orderWarning, loggedExits, cellOf, stageText, samePlan, noteCurrent, revalidationGaps, progressRows, PROGRESS_HEAD, PROGRESS_SHAPE } from '../claude-hooks/stages.mjs';
+import { shown, currentSection, currentStages, stageRows, exitCommand, logExit, logCheckout, tornExits, exitsFile, stagesToRun, planTitle, stageOrder, orderWarning, loggedExits, cellOf, stageText, samePlan, noteCurrent, revalidationGaps, progressRows, PROGRESS_HEAD, PROGRESS_SHAPE } from '../claude-hooks/stages.mjs';
 import { EXIT_ANSWER, REASON, reviewBlock, readReview, errorLine, SWEEP, SWEPT, SWEPT_BY, sweepFaults, principleList, principleAnswers, principleGaps, openStages, heldStage, NO_LIST } from '../claude-hooks/moves.mjs';
 import { listOf, counts, worse, against, oneStore } from '../toolkit-check/principles.mjs';
 import { importClosure } from './import-closure.mjs';
@@ -383,9 +383,7 @@ export function tables(text, all = ledgers({ registered: true }), held = ledgers
   // a stage made current owes its re-validation before its first full-size edit (§D 28): shown until it is written
   const unvalidated = cur && plan ? revalidationGaps(text, seen(plan, cur)) : [];
   // the current stage's fronts: its "- F<n> …" lines, up to the next heading
-  const after = cur ? text.slice(text.search(new RegExp(CURRENT, 'im'))) : '';
-  const body = after.split('\n').slice(1), end = body.findIndex((l) => /^#/.test(l));
-  const t1 = (end < 0 ? body : body.slice(0, end)).map((l) => l.match(/^\s*[-*]\s+\**(F\d+[a-z]?)\b\**[\s:]*(.*)/)).filter(Boolean).map((m) => [m[1], m[2]]);
+  const t1 = currentSection(text).split('\n').map((l) => l.match(/^\s*[-*]\s+\**(F\d+[a-z]?)\b\**[\s:]*(.*)/)).filter(Boolean).map((m) => [m[1], m[2]]);
   // a label under more than one root (a trial copy beside the project) is told apart by a mark and its root named under
   // the table: two rows of one name with two numbers read as one project contradicting itself
   const roots = [...new Set(all.map((p) => p.root))], twice = (p) => all.filter((q) => q.label === p.label).length > 1;
@@ -475,7 +473,6 @@ function unreviewed(at, git, main) {
    starts as the mission's `plan`, never told by its file, which a next plan may take over: another plan's are asked
    nothing, said where the mission has a stage of that name. A reason is three words or more, the form's own never one; that
    it says what was seen is the reader's to judge. `list`: the principles. → { said, why, held: the ids true, asks: the lines to write } */
-const WHO = REASON;
 async function statementsOf(got, stage, root, text, list) {
   const { missionAt } = await import('../component-contract/coverage.mjs');
   let m; try { m = missionAt(root); } catch (e) { return { said: '', why: [`the round trip's statements do not read: ${e.message.trim().split('\n')[0]}`], held: [], asks: [] }; }
@@ -492,10 +489,10 @@ async function statementsOf(got, stage, root, text, list) {
   });
   const own = judged.filter((s) => claims.includes(s.id) || s.said), rest = judged.filter((s) => !own.includes(s)).map((s) => s.id);
   const rows = stageRows(text).map((r) => r.id), absent = Object.entries(m.stages).filter(([s]) => !rows.includes(s)).map(([s, ids]) => `${s} (${ids.join(', ')})`);
-  const asks = judged.filter((s) => claims.includes(s.id)).map((s) => `${s.id}: true|false|not shown — <${WHO}; an agent: ${s.agent}; someone who did not make it: ${s.someoneElse}>`);
+  const asks = judged.filter((s) => claims.includes(s.id)).map((s) => `${s.id}: true|false|not shown — <${REASON}; an agent: ${s.agent}; someone who did not make it: ${s.someoneElse}>`);
   return { asks, held: judged.filter((s) => s.answer === 'true').map((s) => s.id),
-    said: [`the round trip's statements, ${stage} claiming ${claims.join(', ') || 'none'}:`, ...own.map((s) => `  ${s.id} ${s.says}: ${s.answer} (${s.why})`), ...(rest.length ? [`  not shown, and not ${stage}'s to show: ${rest.join(', ')}`] : []), ...(absent.length ? [`  claimed by a stage the plan's table has not, so no exit asks for them: ${absent.join(', ')}`] : [])].join('\n'),
-    why: [...unread.map((e) => `"${e.line}" is a line of the review that reads as no answer (line ${e.n}: ${e.why}): no principle's ("A: met — …") and no statement's, or is not plain text (none of ~ * < >); a note goes under a heading of its own, and an answer is written "<id>: true|false|not shown — <${WHO}>", in three words or more, the id one of ${m.statements.map((s) => s.id).join(', ')}`), ...gone.map((id) => `statement ${id} is not in the mission (coverage.json), and ${claims.includes(id) ? `${stage} claims it` : 'an earlier exit logged it true'}`), ...judged.filter((s) => (claims.includes(s.id) && s.answer !== 'true') || (was.has(s.id) && (s.answer === 'false' || s.state !== 'tested'))).map((s) => `statement ${s.id} is ${s.answer}${was.has(s.id) ? ', and an earlier exit logged it true' : ''}: ${s.why}`)] };
+    said: [`the round trip's statements, ${stage} claiming ${claims.join(', ') || 'none'}:`, ...own.map((s) => `  ${s.id} ${s.says}: ${s.answer} (${s.why})`), ...(rest.length ? [`  not shown, and not ${stage}'s to show: ${rest.join(', ')}`] : [])].join('\n'),
+    why: [...absent.map((s) => `the plan's stage table has no row for ${s}: no exit would ever ask for those statements; write its row, or give them to a stage the plan has (coverage.json, the mission's \`stages\`)`), ...unread.map((e) => `"${e.line}" is a line of the review that reads as no answer (line ${e.n}: ${e.why}): no principle's ("A: met — …") and no statement's, or is not plain text (none of ~ * < >); a note goes under a heading of its own, and an answer is written "<id>: true|false|not shown — <${REASON}>", in three words or more, the id one of ${m.statements.map((s) => s.id).join(', ')}`), ...gone.map((id) => `statement ${id} is not in the mission (coverage.json), and ${claims.includes(id) ? `${stage} claims it` : 'an earlier exit logged it true'}`), ...judged.filter((s) => (claims.includes(s.id) && s.answer !== 'true') || (was.has(s.id) && (s.answer === 'false' || s.state !== 'tested'))).map((s) => `statement ${s.id} is ${s.answer}${was.has(s.id) ? ', and an earlier exit logged it true' : ''}: ${s.why}`)] };
 }
 /* Why a block of the plan (its principles review, its exit sweep) does not cover the stage's work: `at`, its commit, is not in this
    tree's history, has not landed, or a commit of the stage's work came after it. */
@@ -513,7 +510,7 @@ function unlanded(kind, got, at, git) {
 function sweepRefused(text, stage, root) {
   const git = (...a) => { const r = spawnSync('git', ['-C', root, ...a], { encoding: 'utf8' }); return r.status === 0 ? r.stdout.trim() : ''; };
   const { block: got, errors } = reviewBlock(text, stage, SWEEP), at = got && git('rev-parse', '--verify', '--quiet', `${got.at}^{commit}`);
-  const why = [...errors.map(errorLine), ...(got ? [...unlanded('sweep', got, at, git), ...sweepFaults(got)] : [`the plan holds no sweep of ${stage}'s work for hacks and loose ends`])];
+  const why = [...errors.map(errorLine), ...(got ? [...unlanded('sweep', got, at, git), ...sweepFaults({ ...got, since: at && git('log', '-1', '--format=%cI', at) })] : [`the plan holds no sweep of ${stage}'s work for hacks and loose ends`])];
   return why.length ? `${why.map((w) => `\n  - ${w}`).join('')}\nFresh readers go through all ${stage} put on main, area by area; what they find is fixed and landed, and the area read again until a read finds nothing. Then write in the plan, under "# Log"${got ? ', in place of the old one' : ''}, and nothing else before the next heading:\n### ${SWEEP} of ${stage} at ${git('rev-parse', '--short=9', git('merge-base', 'HEAD', 'origin/main') || 'HEAD')} (${new Date().toLocaleDateString('sv')})\n${SWEPT.map((a) => `${a}: ${SWEPT_BY}`).join('\n')}` : '';
 }
 /* → { said, refused, held }: each principle's numbers at the stage's start and now, and why the exit waits, '' when it does
@@ -646,7 +643,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (!mine.size) { console.error('status: whose work it is cannot be told: the plan\'s file names no session, and there is no CLAUDE_CODE_SESSION_ID'); process.exit(2); }
     if (tornExits()) { console.error(`status: ${tornExits()} line(s) of the stage exits log could not be read, and each may be an exit: mend or remove them in ${exitsFile()}`); process.exit(2); }
     // (the plan's own session, once ended, by the name its reports are routed to)
-    const owner = (/^Owner:[ \t]*([\w-]+)/m.exec(text) || [])[1] || '';
+    const owner = (/^Owner:[ \t]*([\w-]+)/m.exec(shown(text)) || [])[1] || '';
     const exited = loggedExits().filter((e) => e.code === 0 && stages.includes(e.stage) && ofPlan(e, file, text));
     // each stage's work began at the exit before its own; closed together, the earliest of them
     const began = stages.map((s) => lastExit(text, file, s, { but: stages, before: exited.find((e) => e.stage === s)?.at }) || (currentStages(text).includes(s) ? `${noteCurrent(file, s).since}T00:00:00` : ''));
@@ -698,9 +695,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // (asked of a plan that keeps records, one of its stages holding one: no other's stages are named there)
     const uncounted = phases?.[stage] ? unread(phases[stage]) : phases && stageOrder(text, file).stages.some((s) => phases[s.id]) ? [`${stage}: no record of its criteria`] : [];
     if (uncounted.length) { console.error(`status: ${stage}'s exit is refused, nothing logged: its record (tools/component-contract/phases.json)\n${uncounted.map((l) => `  ${l}`).join('\n')}`); process.exit(2); }
-    // (one already exited, by its logged 0, was asked then)
+    // (one already exited, by its logged 0, was asked then; one a Deviation lets others pass has been asked nothing)
     let statements;
-    if (!stageOrder(text, file).stages.find((s) => s.id === stage)?.done) {
+    if (!stageOrder(text, file).stages.find((s) => s.id === stage)?.exited) {
       const putBack = oneStore(); // (a report filed while it counts is not this stage's doing)
       const { said, refused, held } = await principlesReview(text, file, stage, tree).finally(putBack); statements = held;
       if (said) console.log(said);

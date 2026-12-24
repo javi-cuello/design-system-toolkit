@@ -816,6 +816,7 @@ tools/claude-hooks/test-opened.mjs                               -
 tools/claude-hooks/test-owners.mjs                               -
 tools/claude-hooks/test-reports.mjs                              tree
 tools/claude-hooks/test-rules-read.mjs                           tree
+tools/claude-hooks/test-plan-text.mjs                            -
 tools/claude-hooks/test-stages.mjs                               -
 tools/claude-hooks/test-standards-read.mjs                       -
 tools/claude-hooks/test-state.mjs                                tree

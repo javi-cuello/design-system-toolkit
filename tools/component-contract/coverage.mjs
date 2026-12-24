@@ -59,6 +59,7 @@ import { axeStandards } from '../ui-check/axe-standards.mjs';
 import { sha256 } from '../shared/hash.mjs';
 import { counting, countRoot, sayCount } from '../shared/count.mjs';
 import { says } from '../snapshot/projects.cjs';
+import { listOf } from '../toolkit-check/principles.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // (TOOLKIT_COVERAGE_ROOT: a test's fixture toolkit in place of this one)
@@ -452,8 +453,8 @@ function missionOf({ mission, scenarios = {}, waiting = {}, waivers = [] }, all,
       count: `${n} of ${ks.size} rows` };
   });
   const lines = judged.map((s) => `${s.id} ${pad(s.says, 60)}${pad(s.count, 34)}${s.state}`);
-  let standard = ''; try { standard = fs.readFileSync(path.join(root, ['standards', 'toolkit-standard.md'].join('/')), 'utf8'); } catch { /* no standard here */ }
-  const letters = [...standard.matchAll(/^- \*\*([A-Z]) · /gm)].map(([, l]) => l), under = Object.entries(statements).flatMap(([id, s]) => (s.principles || []).map((l) => [l, `statement ${id}`]));
+  // (a tree with no standard has no letters, so each one the mission names is said below)
+  const letters = fs.existsSync(path.join(root, 'standards/toolkit-standard.md')) ? listOf(root).map((p) => p.id) : [], under = Object.entries(statements).flatMap(([id, s]) => (s.principles || []).map((l) => [l, `statement ${id}`]));
   for (const l of letters) if (!under.some(([u]) => u === l) && !says(rules[l])) errors.push(`coverage.json: principle ${l} is under no statement, nor among the mission's rules with why`);
   for (const [l, at] of [...under, ...Object.keys(rules).map((r) => [r, 'the mission\'s rules'])]) if (!letters.includes(l)) errors.push(`coverage.json: ${at} names principle ${l}, which toolkit-standard §D 0 has not`);
   return { lines, errors, statements: judged, stages, plan: mission?.plan };

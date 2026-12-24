@@ -141,6 +141,7 @@ node tools/claude-hooks/test-stop-items.mjs
 node tools/claude-hooks/test-validate-turn.mjs
 node tools/claude-hooks/test-gates.mjs
 node tools/claude-hooks/test-stages.mjs
+node tools/claude-hooks/test-plan-text.mjs
 node tools/claude-hooks/test-economy.mjs
 node tools/claude-hooks/test-knowledge-read.mjs
 node tools/claude-hooks/test-facts-read.mjs

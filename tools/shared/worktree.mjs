@@ -22,7 +22,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { deviates } from '../claude-hooks/stages.mjs';
+import { deviates, shown } from '../claude-hooks/stages.mjs';
 
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 import { gitIn as git } from './quiet-git.cjs';
@@ -285,7 +285,7 @@ const folderOf = (main, name) => fs.existsSync(path.join(main, '.claude', 'workt
    read, or not before `deadline`, is said, `unread`, never left out. */
 export function fronts(main, session, plan = '', { deadline } = {}) {
   // the name, then "parked" later on its line, not undone ("not", "no longer", "unparked")
-  const parked = (name) => new RegExp(`(^|[^\\w-])${name}(?![\\w-]).*?(?<!\\bnot |\\bno longer |\\bun)\\bparked\\b`, 'im').test(plan);
+  const parked = (name) => new RegExp(`(^|[^\\w-])${name}(?![\\w-]).*?(?<!\\bnot |\\bno longer |\\bun)\\bparked\\b`, 'im').test(shown(plan));
   return held(main, session, { pick: (name) => folderOf(main, name) && !parked(name), deadline }).filter((f) => f.unread || f.ahead > 0);
 }
 /* The most commits a branch may hold that main lacks: over it the commit hook refuses the next (.githooks/commit-msg reads

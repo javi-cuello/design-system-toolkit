@@ -14,18 +14,21 @@ import { events, fold, readMain } from './reports.mjs';
 const ID = 'S\\d+[a-z]?';
 // "Current stage: S0", as a line or a heading (never across lines: bin/status reads the stage's fronts from that line on)
 export const CURRENT = `^[ \\t#>*_-]*Current stage[*_]*[ \\t]*:[ \\t]*[*_]*(${ID})\\b`;
-export const currentStages = (text) => [...String(text || '').matchAll(new RegExp(CURRENT, 'gim'))].map((m) => m[1]);
+export const currentStages = (text) => [...shown(text).matchAll(new RegExp(CURRENT, 'gim'))].map((m) => m[1]);
 /* The text's lines → [{ n, raw, text, hid }]: `text` without what a comment or a fence holds, `hid` the one that holds it all. */
 export function shownLines(text, first = 1) {
   let fence = '', note = false;
-  return String(text || '').split(/\r?\n/).map((raw, i) => {
+  const lines = String(text || '').split(/\r?\n/);
+  // (a comment opened inside a sentence runs on while its paragraph does)
+  const closes = (i) => { for (let j = i + 1; j < lines.length && lines[j].trim(); j++) if (lines[j].includes('-->')) return true; return false; };
+  return lines.map((raw, i) => {
     const line = { n: first + i, raw, text: '', hid: '' }, mark = note ? null : raw.match(/^\s*(?:[-*] +)?(`{3,}|~{3,})(.*)$/);
     if (fence) { if (mark && mark[1].startsWith(fence) && !mark[2].trim()) fence = ''; return { ...line, hid: 'a code fence' }; }
     if (mark && !(mark[1][0] === '`' && mark[2].includes('`'))) { fence = mark[1]; return { ...line, hid: 'a code fence' }; }
     for (let rest = raw; rest;) {
       const at = note ? rest.indexOf('-->') : rest.replace(/(`+)[^`]*\1/g, (m) => ' '.repeat(m.length)).indexOf('<!--');
-      // (an opener inside a sentence and never closed there is prose about one)
-      if (at < 0 || (!note && (line.text + rest.slice(0, at)).trim() && !rest.includes('-->', at))) { if (!note) line.text += rest; break; }
+      // (an opener inside a sentence that its paragraph never closes is prose about one)
+      if (at < 0 || (!note && (line.text + rest.slice(0, at)).trim() && !rest.includes('-->', at) && !closes(i))) { if (!note) line.text += rest; break; }
       if (!note) line.text += rest.slice(0, at);
       rest = rest.slice(at + (note ? 3 : 4)); note = !note;
     }
@@ -34,28 +37,33 @@ export function shownLines(text, first = 1) {
 }
 /* The plan's text as its reader sees it: a line an HTML comment or a code fence holds is blank, the line numbers kept. */
 export const shown = (text) => shownLines(text).map((l) => l.text).join('\n');
-/* Whether the plan holds "Deviation (<date>): <what><why>", the one form that lets a gate through: shown, and not struck out.
+/* A line as a section gives it: what a comment holds gone, a fence's own lines kept (a command, an output), which are never a heading. */
+const told = (l) => (l.hid === 'a code fence' ? l.raw : l.text);
+/* Whether the plan holds "Deviation (<date>): <what><why>", the one form that lets a gate through: a line of its own or a list's, shown,
+   never struck out, quoted or set as code.
    `date`: that day alone, any where none is given. */
-export const deviates = (text, what = '', date = '\\d{4}-\\d{2}-\\d{2}') => new RegExp(`^[^\\w~]*Deviation \\(${date}\\):\\s*${what}\\S`, 'm').test(shown(text));
+export const deviates = (text, what = '', date = '\\d{4}-\\d{2}-\\d{2}') => new RegExp(`^[ \\t]{0,3}(?:[-*+] +)?[*_]{0,3}Deviation \\(${date}\\):[*_]{0,3}\\s*${what}\\S`, 'm').test(shown(text));
 const cellsOf = (line) => line.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
 /* Every table shown whose first header cell is "Stage", in the plan's order, each its rows: { id, cells: { <header>: <text> } }, the id
-   plain or marked (**S1**, `S1`). The first is the stage table; a later one is a Backlog. A row whose first cell is no stage goes to
-   `unread`, never dropped unsaid (stageOrder): a stage missed there is held to nothing. */
+   plain or marked (**S1**, `S1`). The first that names a stage is the stage table; a later one is a Backlog. A row of theirs whose first
+   cell is no stage, and one of a stage the table has already, go to `unread`, never dropped unsaid (stageOrder): a stage missed there is
+   held to nothing. A table that names none (a log's times by stage) is neither, unless the plan has no other. */
 const idOf = (cell) => (String(cell || '').trim().match(new RegExp(`^[*_\`]*(${ID})(?!\\w)`)) || [])[1];
 function tablesOf(text) {
-  const lines = shown(text).split('\n'), tables = [], unread = [];
+  const lines = shown(text).split('\n'), tables = [], others = [], unread = [];
   for (let i = 0; i < lines.length; i++) {
     if (!lines[i].trim().startsWith('|') || !/^stage$/i.test(cellsOf(lines[i])[0] || '')) continue;
-    const head = cellsOf(lines[i]), rows = [];
+    const head = cellsOf(lines[i]), rows = [], odd = [];
     let j = i + 1;
     for (; j < lines.length && lines[j].trim().startsWith('|'); j++) {
       const c = cellsOf(lines[j]), id = idOf(c[0]);
-      if (!id && !c.every((x) => /^:?-*:?$/.test(x))) unread.push(lines[j].trim());
-      if (id) rows.push({ id, cells: Object.fromEntries(head.map((h, k) => [h, c[k] || ''])) });
+      if (id ? rows.some((r) => r.id === id) : !c.every((x) => /^:?-*:?$/.test(x))) odd.push({ line: lines[j].trim(), twice: id });
+      else if (id) rows.push({ id, cells: Object.fromEntries(head.map((h, k) => [h, c[k] || ''])) });
     }
-    tables.push(rows);
+    if (rows.length) { tables.push(rows); unread.push(...odd); } else others.push(...odd);
     i = j - 1;
   }
+  if (!tables.length) unread.push(...others);
   return { tables, unread };
 }
 export const stageTables = (text) => tablesOf(text).tables;
@@ -70,11 +78,10 @@ export const HEAD_LINES = 80;
 /* Where the head lies: the title's line index (-1 when the plan has none) and the index of the heading that ends it
    (the line count when none does). */
 export function headRange(text) {
-  const lines = String(text || '').split('\n');
-  let fence = false, title = -1;
+  const lines = shown(text).split('\n');
+  let title = -1;
   for (let i = 0; i < lines.length; i++) {
-    if (/^\s*(```|~~~)/.test(lines[i])) { fence = !fence; continue; }
-    if (fence || !/^# \S/.test(lines[i])) continue;
+    if (!/^# \S/.test(lines[i])) continue;
     if (title >= 0) return { title, end: i };
     title = i;
   }
@@ -86,19 +93,18 @@ export function headLines(text) {
   return title < 0 ? 0 : String(text || '').split('\n').slice(title + 1, end).filter((l) => l.trim()).length - progressRows(text).rows.length;
 }
 /* The plan's text with every line outside `keep(i)` blanked, so a reader's line numbers stay the file's. */
-const only = (text, keep) => String(text || '').split('\n').map((l, i) => (keep(i) ? l : '')).join('\n');
+const only = (text, keep) => shownLines(text).map((l, i) => (keep(i) ? told(l) : '')).join('\n');
 /* The head's text, the file's line numbers kept: what a gate reads of the plan, its history below left out. */
 export const headText = (text) => { const { end } = headRange(text); return only(text, (i) => i < end); };
 // the heading named exactly (its name, then a space, bracket or punctuation, never "Rulings-free"), outside fences, to
 // the next heading of its level or above outside fences (review of 3a990798)
 export const section = (text, h) => {
   const named = new RegExp(`^(#+)\\s*${h}(?![\\w-])`, 'i'), out = [];
-  let fence = false, level = 0;
-  for (const l of String(text || '').split('\n')) {
-    if (/^\s*(```|~~~)/.test(l)) { fence = !fence; if (level) out.push(l); continue; }
-    const head = !fence && l.match(/^(#+)\s/);
-    if (level) { if (head && head[1].length <= level) break; out.push(l); continue; }
-    const m = !fence && l.match(named);
+  let level = 0;
+  for (const l of shownLines(text)) {
+    const head = l.text.match(/^(#+)\s/);
+    if (level) { if (head && head[1].length <= level) break; out.push(told(l)); continue; }
+    const m = l.text.match(named);
     if (m) level = m[1].length;
   }
   return out.length ? out.join('\n') + '\n' : '';
@@ -119,13 +125,12 @@ export function progressRows(text) {
 /* A stage's own lines, the file's line numbers kept: its row in the stage table and every section whose heading starts
    with it ("## Current stage: S2", "## S1 (closed …)") and every table row it heads, a section to the next heading of its level or above, outside fences. */
 export function stageText(text, id) {
-  const lines = String(text || '').split('\n');
+  const lines = shown(text).split('\n');
   const named = new RegExp(`^(?:Current stage:\\s*)?${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\w)`, 'i');
   const keep = new Set();
-  let fence = false, level = 0;
+  let level = 0;
   for (let i = 0; i < lines.length; i++) {
-    if (/^\s*(```|~~~)/.test(lines[i])) fence = !fence;
-    const h = !fence && lines[i].match(/^(#+)\s+(.*)$/);
+    const h = lines[i].match(/^(#+)\s+(.*)$/);
     if (h) level = named.test(h[2]) ? h[1].length : level && h[1].length > level ? level : 0;
     if (level) keep.add(i);
     else if (/^\s*\|/.test(lines[i]) && idOf(lines[i].split('|')[1]) === id) keep.add(i);
@@ -224,7 +229,7 @@ export function reportState(id, read = readReports) {
    shape. `owes`: exited, its phase checkout not on record, which blocks what needs it. */
 export function stageOrder(text, plan, exits = loggedExits(), blocks = reportState) {
   const { tables: [rows = [], ...later], unread } = tablesOf(text), warnings = [];
-  const gaps = unread.map((l) => `the stage table's row "${l.slice(0, 80)}" to start with its stage's id, S<n>: a row that does not is no stage (§D 28)`);
+  const gaps = unread.map(({ line, twice }) => (twice ? `one row for ${twice}: "${line.slice(0, 80)}" is a second, and only the first is read (§D 28)` : `the stage table's row "${line.slice(0, 80)}" to start with its stage's id, S<n>: a row that does not is no stage (§D 28)`));
   const have = ORDER_COLUMNS.filter((c) => rows.length && cellOf(rows[0], c) !== null);
   const shaped = have.length > 0, whole = have.length === ORDER_COLUMNS.length;
   if (shaped && !whole) gaps.push(`the stage table's ${ORDER_COLUMNS.filter((c) => !have.includes(c)).join(', ')} column(s): a table that orders its stages carries all four, ${ORDER_COLUMNS.join(', ')} (§D 28)`);
@@ -233,7 +238,7 @@ export function stageOrder(text, plan, exits = loggedExits(), blocks = reportSta
     const unblocks = shaped ? entries(cellOf(row, 'Unblocks')).map(needOf) : [];
     const kind = String(cellOf(row, 'Impact') || '').replace(/[`*_]/g, '').trim().toLowerCase().split(/\W/)[0], impact = IMPACT[kind];
     const size = Number(String(cellOf(row, 'Size') || '').replace(/[`*_]/g, '').trim().match(/^\d+/)?.[0]);
-    return { id: row.id, row, backlog, done: !backlog && (passed(row, exits, plan, planTitle(text)) || waived(text, row.id)), owes: !backlog && !waived(text, row.id) && owesCheckout(row, exits, plan, planTitle(text)), needs, unblocks, outside: unblocks.filter(OUTSIDE), kind, impact, size: SIZES.includes(size) ? size : undefined };
+    return { id: row.id, row, backlog, exited: !backlog && passed(row, exits, plan, planTitle(text)), done: !backlog && (passed(row, exits, plan, planTitle(text)) || waived(text, row.id)), owes: !backlog && !waived(text, row.id) && owesCheckout(row, exits, plan, planTitle(text)), needs, unblocks, outside: unblocks.filter(OUTSIDE), kind, impact, size: SIZES.includes(size) ? size : undefined };
   };
   const stages = rows.map((r) => read(r, false));
   const backlog = later.flat().filter((r) => !stages.some((s) => s.id === r.id)).map((r) => read(r, true));
@@ -343,9 +348,9 @@ export function noteCurrent(plan, stage, today = day(), file = currentFile()) {
 }
 /* The current stage's own section: from its "Current stage:" line to the next heading. */
 export function currentSection(text) {
-  const at = String(text || '').search(new RegExp(CURRENT, 'im'));
+  const seen = shown(text), at = seen.search(new RegExp(CURRENT, 'im'));
   if (at < 0) return '';
-  const body = text.slice(at).split('\n').slice(1), end = body.findIndex((l) => /^#/.test(l));
+  const body = seen.slice(at).split('\n').slice(1), end = body.findIndex((l) => /^#/.test(l));
   return (end < 0 ? body : body.slice(0, end)).join('\n');
 }
 /* The two lines a stage's re-validation writes, each dated, each a labelled clause per question; what each clause says

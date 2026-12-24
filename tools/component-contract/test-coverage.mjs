@@ -43,7 +43,7 @@ write('tools/x/test-x.mjs', [
 ].join('\n'));
 write('tools/x/helper.mjs', '// covers walk: gap\n');
 // the scenario cells' evidence: a standard with two handles, a test file, a tool with a flag, a check with a step and a suite, an editor
-write('standards/toolkit-standard.md', '## Part D\n\n- **A · Derived.** x\n- **H · Simple.** x\n\n### 27 · The source\n\n### C — Handles\n');
+write('standards/toolkit-standard.md', '### 0 · Before\n\n- **A · Derived.** x\n- **H · Simple.** x\n\n### 27 · The source\n\n### C — Handles\n');
 write('standards/code-standard.md', '1. **Markup stands.** x\n');
 write('tools/x/test-s.mjs', "ok('a draft is saved as the official contract');\n// ok('only said in a comment');\nconst only = 'a string that is no test name';\n");
 write('tools/x/test-chrome.mjs', "if (!chrome) process.exit(77);\nok('a draft opens in the browser');\n");

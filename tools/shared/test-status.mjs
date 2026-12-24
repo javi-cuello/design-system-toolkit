@@ -12,7 +12,10 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-status-')));
 const state = path.join(tmp, 'state'), root = path.join(tmp, 'projects');
 fs.mkdirSync(state);
-const env = { ...process.env, TOOLKIT_STATE_DIR: state, TOOLKIT_PROJECTS_ROOT: root, TOOLKIT_REPORTS_FETCH: 'off', TOOLKIT_PLANS_DIR: tmp, TOOLKIT_LOCK_DIR: path.join(state, 'lock') };
+const env = { ...process.env, TOOLKIT_STATE_DIR: state, TOOLKIT_PROJECTS_ROOT: root, TOOLKIT_REPORTS_FETCH: 'off', TOOLKIT_PLANS_DIR: tmp, TOOLKIT_LOCK_DIR: path.join(state, 'lock'), TOOLKIT_TRANSCRIPTS: path.join(tmp, 'talks') };
+// (the agents a sweep names, as Claude Code keeps them)
+const agentKept = (id, kind, began) => { const at = path.join(tmp, 'talks', 'p', 's', 'subagents', `agent-${id}`); fs.mkdirSync(path.dirname(at), { recursive: true }); fs.writeFileSync(`${at}.jsonl`, `${JSON.stringify({ timestamp: began })}\n`); fs.writeFileSync(`${at}.meta.json`, JSON.stringify({ agentType: kind })); };
+agentKept('a1b2c3d4e5', 'Explore', '2099-01-01T00:00:00Z'); agentKept('b1b2c3d4e5', 'general-purpose', '2099-01-01T00:00:00Z'); agentKept('c1b2c3d4e5', 'Explore', '2020-01-01T00:00:00Z');
 // a long wait for the measuring lock, so its line is read: a waiter (this test's pid, alive) since 15 minutes ago
 fs.mkdirSync(path.join(state, 'lock'), { recursive: true });
 fs.writeFileSync(path.join(state, 'lock', `want-${process.pid}.json`), JSON.stringify({ pid: process.pid, what: 'bin/land worktree-a-rather-long-branch-name-for-the-test', session: 'b3ff7920-0000-0000-0000-000000000000', at: Date.now() - 15 * 60000 }));
@@ -147,7 +150,7 @@ const git = (a, on) => { const r = spawnSync('git', ['-C', kit, '-c', 'user.name
 const commit = (what, on, by = 'one') => { git(['add', '.']); git(['commit', '-q', '--allow-empty', '-m', `${what}\n\nClaude-Session: https://claude.ai/code/session_${by}`], on); return git(['rev-parse', '--short', 'HEAD']); };
 const LISTED = (...more) => ['### 0 · Before', '', '- **A · Derived.** From the source.', '  - `A1` marks left: `tools/count.mjs --count`', '- **B · Same.** Twice.', '  - It reads twice. *Checked:* `tools/test-count.mjs` "of".', ...more, '', '### 1 · One', ''].join('\n');
 inKit('standards/toolkit-standard.md', LISTED());
-inKit('tools/count.mjs', `import fs from 'node:fs'; const r = process.argv[process.argv.indexOf('--root') + 1] + '/data'; console.log(JSON.stringify(fs.readdirSync(r).map((x) => ({ file: 'data/' + x, bad: Number(fs.readFileSync(r + '/' + x, 'utf8')) })))); // --count\n`);
+inKit('tools/count.mjs', `import fs from 'node:fs'; const r = process.argv[process.argv.indexOf('--root') + 1] + '/data'; if (process.argv.includes('--count')) console.log(JSON.stringify(fs.readdirSync(r).map((x) => ({ file: 'data/' + x, bad: Number(fs.readFileSync(r + '/' + x, 'utf8')) }))));\n`);
 inKit('data/a', '0'); inKit('tools/test-count.mjs', '// a case\n');
 // the round trip's statements, over the smallest tree coverage.mjs reads: 1.1 has a tested row, 1.2 only waived rows
 const { cells } = await import('../component-contract/coverage.mjs'), { COMPONENTS, A11Y_PAGES } = await import('./kb-facts.mjs'), ROW = 'editor:save-official';
@@ -159,7 +162,7 @@ const missionIs = (stages, of = 'Plan') => { const waits = [...cells(kit).keys()
   inKit('tools/component-contract/coverage.json', JSON.stringify({ mission: { plan: of, goals: { 1: 'x' }, statements: { 1.1: { says: 'it arrives', agent: 'from each start', someoneElse: 'picks a change', principles: ['A', 'B'] }, 1.2: { says: 'it is undone' } }, stages },
     scenarios: { [ROW]: { rule: 'toolkit-standard §D 0', test: 'tools/x/test-s.mjs "a draft is saved"', measure: 'node tools/count.mjs --count', enforcer: 'check:suite tools/x/test-s.mjs', statements: ['1.1'] } },
     waiting: Object.fromEntries(waits.map((k) => [k, ['1.2']])), waivers: [{ date: '2026-12-01', reason: 'later', cells: waits }] })); };
-missionIs({ S9: ['1.1', '1.2'] });
+missionIs({ S2: ['1.1', '1.2'] });
 git(['init', '-q']); commit('before the stage', '2026-12-01'); const landed = commit('the stage', '2026-12-10');
 const base0 = fs.readFileSync(plan, 'utf8'), AREAS = ['hacks', 'code', 'tests', 'docs', 'changelogs', 'commits', 'waivers'];
 const SWEPT = (stage, at, lines = AREAS.map((a) => `${a}: clean — read by agent a1b2c3d4e5: the whole diff, two finds fixed before`), on = '2026-12-10') => `### Exit sweep of ${stage} at ${at} (${on})\n${lines.join('\n')}\n`;
@@ -189,12 +192,15 @@ const refusedExit = (name, re, stage = 'S0', not = null) => { const r = run('--e
   sweep('…or whose line does not say what was read', /"docs: clean — read by agent a1b2c3d4e5: ok": does not say what was read/, swap(3, 'docs: clean — read by agent a1b2c3d4e5: ok'));
   sweep('…or a word for one', /names no reader/, swap(3, 'docs: clean — read by the author: the whole diff of it'));
   sweep('…or that repeats the form', /does not say what was read/, swap(3, 'docs: clean — read by agent a1b2c3d4e5: what was read, and what the reads before it found'));
+  sweep('…or an agent nobody ran', /agent aaaaaaaa has no transcript/, swap(3, 'docs: clean — read by agent aaaaaaaa: the whole diff of it'));
+  sweep('…or one that can write', /agent b1b2c3d4e5 is a general-purpose agent/, swap(3, 'docs: clean — read by agent b1b2c3d4e5: the whole diff of it'));
+  sweep('…or one that began before the commit', /agent c1b2c3d4e5 began 2020[^,]*, before the commit/, swap(3, 'docs: clean — read by agent c1b2c3d4e5: the whole diff of it'));
   sweep('an area answered twice, the second a doubt', /"code: one hack left[^]*a second answer for code, beside line/, [...clean, 'code: one hack left']);
   sweep('…or twice clean', /a second answer for code, beside line/, [...clean, clean[1]]);
   sweep('an area the sweep has not', /colours is no area of a sweep/, [...clean, 'colours: clean — read by agent a1b2c3d4e5: the whole diff']);
   sweep('an area struck out, or indented as code', /not plain text[^]*indented as code/, swap(0, `~~${clean[0]}~~\n    ${clean[1]}`));
   sweep('a find under the last line, as a heading', /"### code: 3 hacks left": not written/, [...clean, '### code: 3 hacks left']);
-  sweep('…or under a heading of its own', /"code: 3 hacks left": an answer after the block's end/, [...clean, '### More', 'code: 3 hacks left']);
+  sweep('…or under a heading of its own', /"code: 3 hacks left": an answer after the block's end/, [...clean, '### Notes', 'it went well', '### More', 'code: 3 hacks left']);
   reviewed(bare(), SWEPT('S0', landed, swap(1, 'code: 3 hacks left')), SWEPT('S0', landed)); refusedExit('two sweeps of one stage: neither hides the other', /a second sweep of S0, beside line/);
   { const text = `${base0}# Log\n${bare()}${SWEPT('S0', landed)}`.replace(/\n/g, '\r\n'); fs.writeFileSync(plan, text); const r = run('--exit', 'S0', '--sweep', 'none found'); ok('a plan with CRLF line ends holds its sweep and its review', !/holds no (?:sweep|review)/.test(r.stderr), r.stderr); if (fs.existsSync(exits)) fs.rmSync(exits); }
   sweep('a sweep of a commit that is no history here', /its sweep is of abcdef1, which is no commit/, clean, 'abcdef1');
@@ -324,10 +330,11 @@ git(['checkout', '-q', '.']);
   missionIs({ S0: ['1.1'], S2: ['1.2'] }, 'Another plan'); { const r = exit(); ok('a stage of the same name in a plan the mission does not name is asked for no statement', !asks(r) && /the round trip's statements: not asked, S0 here being no stage of "Another plan"/.test(r.stdout), r.stdout + r.stderr); }
   earlier({ title: 'Another plan: its first name' }, '1.1'); { const r = exit(); ok('…so is one written into the file a plan of the mission\'s had, which is said', !asks(r) && /statements: not asked/.test(r.stdout), r.stdout + r.stderr); }
   fs.rmSync(exits); missionIs({ S0: ['1.1'], S2: ['1.2'], S9: ['1.2'] });
+  refused('a stage that claims statements and has no row refuses every exit', /no row for S9 \(1\.2\): no exit would ever ask/, exit(`1.1: true — ${SAW}`));
+  missionIs({ S0: ['1.1'], S2: ['1.2'] });
   fs.writeFileSync(plan, `${text}1.1: true — ${SAW}\n`); }
 const pass = run('--exit', 'S0', '--sweep', '2 hacks, 1 loose end');
 ok('…one shown true passes, logged, and one it does not claim is printed not shown', new RegExp('^  1\\.1 it arrives: true \\(a fresh agent', 'm').test(pass.stdout) && /^  not shown, and not S0's to show: 1\.2$/m.test(pass.stdout) && JSON.parse(fs.readFileSync(exits, 'utf8').trim().split('\n').pop()).statements?.join() === '1.1', pass.stdout + pass.stderr);
-ok('…and a stage that claims statements and is not in the plan\'s table is printed, those in it not', /^  claimed by a stage the plan's table has not, so no exit asks for them: S9 \(1\.2\)$/m.test(pass.stdout), pass.stdout);
 git(['checkout', '-q', '.']);
 fs.rmSync(path.join(state, 'reports.jsonl'));
 const logged = JSON.parse(fs.readFileSync(exits, 'utf8').trim().split('\n').pop());

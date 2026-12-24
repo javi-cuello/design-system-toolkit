@@ -17,6 +17,7 @@ import { addedLines, VOCAB } from './loose-ends.mjs';
 import { appetiteMs, dated, pieceOf, keepOnPiece, stageOrder, reportState, shownLines } from './stages.mjs';
 import { listOf, nowhere } from '../toolkit-check/principles.mjs';
 import { events, fold, heldName, HOLD } from './reports.mjs';
+import { PROJECTS } from './owners.mjs';
 
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const main = (dir) => { try { return fs.realpathSync(dir).replace(/(\/\.claude\/worktrees\/[^/]+)+$/, ''); } catch { return ''; } };
@@ -340,10 +341,10 @@ export function readReview(text, { list = principleList(), statements = null, fi
 }
 export const errorLine = (e) => `line ${e.n}, "${e.line.slice(0, 120)}": ${e.why}`;
 /* A plan's review of `stage` → { block: { at, date, body, first: its body's first line } | null, errors }: what no block holds and would else go unsaid, a
-   heading of its own that does not read, and an answer under the heading that ended it. */
+   heading of its own that does not read, and an answer under the headings after it, to a higher one or another block's. */
 export function reviewBlock(text, stage, title = REVIEW) {
   const kind = title === REVIEW ? 'review' : 'sweep', answers = (l) => answersOne(l) || (title === SWEEP && AREA.test(l));
-  const lines = shownLines(text), blocks = [], errors = [], own = new RegExp(`${title.replace(' ', '\\W+')}\\W+of\\W+${stage}\\b`, 'i');
+  const lines = shownLines(text), blocks = [], errors = [], own = new RegExp(`${title.replace(' ', '\\W+')}\\b.*(?<![\\w-])${stage}(?!\\w)`, 'i');
   const err = (l, why) => errors.push({ n: l.n, line: l.raw.trim(), why, id: sets(l.raw) });
   lines.forEach((l, i) => {
     const h = (l.hid ? l.raw.replace(/<!--\s*/, '') : l.text).match(HEADING);
@@ -352,26 +353,45 @@ export function reviewBlock(text, stage, title = REVIEW) {
     if (l.hid) return void err(l, `a ${kind} inside ${l.hid}, where nothing is an answer`);
     if (!m || Number.isNaN(Date.parse(m[3]))) return void err(l, `a ${kind}'s heading is "### ${title} of ${stage} at <commit> (<yyyy-mm-dd>)"`);
     const ends = (x) => { const g = !x.hid && x.text.match(HEADING); return !!g && g[1].length <= h[1].length && !answers(g[2]); };
-    const next = (from) => { const k = lines.findIndex((x, j) => j >= from && ends(x)); return k < 0 ? lines.length : k; }, end = next(i + 1);
-    blocks.push({ at: m[2], date: m[3], first: l.n + 1, body: lines.slice(i + 1, end).map((x) => x.raw).join('\n'), end, after: next(end + 1) });
+    const to = (from, stop) => { const k = lines.findIndex((x, j) => j >= from && stop(x)); return k < 0 ? lines.length : k; }, end = to(i + 1, ends);
+    // (what its notes may hold: every heading after it as deep as its own, to a higher one or another block's)
+    const over = (x) => { const g = !x.hid && x.text.match(HEADING); return !!g && (g[1].length < h[1].length || BLOCK.test(g[2])); };
+    blocks.push({ at: m[2], date: m[3], first: l.n + 1, body: lines.slice(i + 1, end).map((x) => x.raw).join('\n'), end, after: to(end, over) });
   });
   const [got, ...more] = blocks;
   // (one read and the others not would hide what those say, whichever is taken)
   for (const b of more) err(lines[b.first - 2], `a second ${kind} of ${stage}, beside line ${got.first - 1}'s: one stands, written in place of the old one`);
   if (!got) return { block: null, errors };
   const { end, after, ...block } = got;
-  if (end < lines.length && !/(?:principles review|exit sweep) of/i.test(lines[end].text)) for (const l of lines.slice(end + 1, after)) if (!l.hid && !HEADING.test(l.text) && answers(l.text)) err(l, `an answer after the block's end, the heading at line ${lines[end].n}`);
+  for (const l of lines.slice(end + 1, after)) if (!l.hid && !HEADING.test(l.text) && answers(l.text)) err(l, `an answer after the block's end, the heading at line ${lines[end].n}`);
   return { block, errors };
 }
 /* A stage's exit sweep (toolkit-standard §D 28; the person, 2026-12-24: "all needs to be rechecked for loose ends and hacks before
    exiting a phase"): all the stage put on main read again, area by area, by readers who did not write it, until a read finds nothing.
    `hacks` is the whole diff read once more for shortcuts and workarounds nobody admitted, whatever file they are in. Its block is `### Exit sweep of <stage> at <commit> (<date>)`, reviewBlock's grammar, and holds one line an area and nothing else:
    `<area>: clean — read by agent <id>: <what was read, and what the reads before it found>`, in plain text, three words or more, the id
-   the one its Agent call gave (its transcript is kept under it). That its words say what was read is the reader's to judge. → the reasons it does not stand, [] where it does. */
+   the one its Agent call gave: an agent of a read-only kind, whose transcript is on this machine (`reader`) and began after the commit it
+   read, `since`. That its words say what was read is the reader's to judge. → the reasons it does not stand, [] where it does. */
+const BLOCK = /^(?:principles\W+review|exit\W+sweep)\b/i;
 export const REVIEW = 'Principles review', SWEEP = 'Exit sweep', SWEPT = ['hacks', 'code', 'tests', 'docs', 'changelogs', 'commits', 'waivers'];
 const READ = 'what was read, and what the reads before it found', AREA = new RegExp(`^\\W*(?:${SWEPT.join('|')})\\b\\W*:`, 'i');
 export const SWEPT_BY = `clean — read by agent <id>: <${READ}>`;
-export function sweepFaults({ body, first = 1 }) {
+/* An agent by its id, from what Claude Code keeps of it (<project>/<session>/subagents/agent-<id>.jsonl, its .meta.json beside it) →
+   { kind, began }, or null where this machine holds none. */
+export function readerOf(id, projects = PROJECTS()) {
+  const list = (d) => { try { return fs.readdirSync(d, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => path.join(d, e.name)); } catch { return []; } };
+  const at = list(projects).flatMap(list).map((s) => path.join(s, 'subagents', `agent-${id}`)).find((f) => fs.existsSync(`${f}.jsonl`));
+  if (!at) return null;
+  try { return { kind: JSON.parse(fs.readFileSync(`${at}.meta.json`, 'utf8')).agentType || '', began: JSON.parse(fs.readFileSync(`${at}.jsonl`, 'utf8').split('\n', 1)[0]).timestamp || '' }; } catch { return { kind: '', began: '' }; }
+}
+const READS = ['Explore', 'Plan']; // Claude Code's agents that can edit nothing (code.claude.com/docs/en/sub-agents)
+function notFresh(id, since, reader) {
+  const r = reader(id);
+  if (!r) return `agent ${id} has no transcript on this machine: the id its Agent call gave, on the machine it ran on`;
+  if (!READS.includes(r.kind)) return `agent ${id} is ${r.kind ? `a ${r.kind} agent` : 'of no kind its record says'}: a reader is ${READS.join(' or ')}, which can write nothing`;
+  return since && !(Date.parse(r.began) >= Date.parse(since)) ? `agent ${id} began ${r.began || 'at no time its transcript says'}, before the commit this sweep is of (${since})` : '';
+}
+export function sweepFaults({ body, first = 1, since = '', reader = readerOf }) {
   const met = new Map(), why = [];
   for (const { n, raw, hid } of shownLines(body, first)) {
     const l = raw.trim(), err = (w) => why.push(errorLine({ n, line: l, why: w }));
@@ -382,7 +402,7 @@ export function sweepFaults({ body, first = 1 }) {
     else if (met.has(area)) err(`a second answer for ${area}, beside line ${met.get(area)}`);
     else if (MARKS.test(l) || !m) { if (SWEPT.includes(area)) met.set(area, n); err(MARKS.test(l) ? 'not plain text (none of ~ * < >)' : `not written "<area>: ${SWEPT_BY}"`); }
     else if (!SWEPT.includes(area)) err(`${area} is no area of a sweep (${SWEPT.join(', ')})`);
-    else { met.set(area, n); if (!/^agent [0-9a-f]{8,}$/.test(m[2])) err(`names no reader: "read by agent <id>", the id of the agent that read it, who wrote none of it`); else if (!reasoned(m[3]) || m[3].includes(READ)) err('does not say what was read, in three words or more'); }
+    else { met.set(area, n); const who = m[2].match(/^agent ([0-9a-f]{8,})$/); if (!who) err(`names no reader: "read by agent <id>", the id of the agent that read it, who wrote none of it`); else if (!reasoned(m[3]) || m[3].includes(READ)) err('does not say what was read, in three words or more'); else { const old = notFresh(who[1], since, reader); if (old) err(old); } }
   }
   return [...why, ...SWEPT.filter((a) => !met.has(a)).map((a) => `${a}: no line`)];
 }
