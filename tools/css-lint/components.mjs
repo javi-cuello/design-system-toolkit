@@ -131,6 +131,16 @@ export function readScript(source, file = 'x.tsx') {
     // code that asks first whether the element is in the page (or Lit's `hasUpdated`), and what follows an `await`, is not the constructor's
     const LIVE = ['isConnected', 'hasUpdated'];
     const asks = (n) => all.some((x) => within(x, n) && (LIVE.includes(member(x)?.name) || (x.type === 'Identifier' && (LIVE.includes(x.name) || LIVE.includes(member(value(x))?.name)))));
+    // which answer of a question means the element is in the page: its yes, its no, or, asked in a way not read here, either
+    const live = (n) => {
+      const v = value(n);
+      if (v?.type === 'UnaryExpression' && v.operator === '!') { const q = live(v.argument); return { yes: q.no, no: q.yes }; }
+      if (v?.type === 'LogicalExpression' && v.operator !== '??') { const a = live(v.left), b = live(v.right), and = v.operator === '&&'; return { yes: and ? a.yes || b.yes : a.yes && b.yes, no: and ? a.no && b.no : a.no || b.no }; }
+      const asked = asks(n);
+      return { yes: asked, no: asked && !(member(v) || v?.type === 'Identifier') };
+    };
+    // each branch from the same point: an `await` in one is behind what follows only when every way there waits
+    const branches = (see, ways) => { const from = see.end, ends = ways.map((w) => { see.end = from; if (w) walk(w, see); return see.end; }); see.end = Math.max(...ends); };
     // an operation runs once its own words are known: one given an `await` is late
     const waits = (n) => n && (n.type === 'AwaitExpression' || (!FUNCTIONS.has(n.type) && kids(n).some(waits)));
     const late = (n) => { for (let x = n, p = up.get(x); p; x = p, p = up.get(p)) {
@@ -141,8 +151,14 @@ export function readScript(source, file = 'x.tsx') {
     const leaves = (n) => /^(?:Return|Throw)Statement$/.test(n.type) || (n.type === 'BlockStatement' && n.body.length > 0 && leaves(n.body.at(-1)));
     const walk = (n, see) => {
       if (n.start >= see.end || isClass(n) || (FUNCTIONS.has(n.type) && !now(n))) return;
-      if (n.type === 'IfStatement' && asks(n.test)) { if (n.alternate) walk(n.alternate, see); if (leaves(n.consequent)) see.end = Math.min(see.end, n.end); return; }
-      if (['LogicalExpression', 'ConditionalExpression'].includes(n.type) && asks(n.left || n.test)) return;
+      if (n.type === 'IfStatement' || n.type === 'ConditionalExpression') {
+        const q = live(n.test);
+        walk(n.test, see);
+        branches(see, [!q.yes && n.consequent, !q.no && n.alternate]);
+        if ((q.no && leaves(n.consequent)) || (q.yes && n.alternate && leaves(n.alternate))) see.end = Math.min(see.end, n.end);
+        return;
+      }
+      if (n.type === 'LogicalExpression') { const q = live(n.left); walk(n.left, see); branches(see, [!(n.operator === '&&' ? q.yes : n.operator === '||' && q.no) && n.right, null]); return; }
       const m = member(n), mine = m?.name && isThis(m.of) && !hit(m.name) && !late(n) && runs(n, m.name);
       if (m?.name && isThis(m.of) && hit(m.name) && !late(n)) see.hits.push(n.property);
       if (mine) see.uses.push([n.property, mine]);
