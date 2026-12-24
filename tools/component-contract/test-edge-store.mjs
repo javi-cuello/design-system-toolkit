@@ -74,6 +74,29 @@ import { put as putFile } from './fixtures/page-stand-ins.mjs';
     } finally { fs.rmSync(at, { recursive: true, force: true }); }
   }
 
+  // (what a component's kind asks of it: the knowledge page its row names and WAI-ARIA's words, each read by a path no
+  // import names. Each run is a process of its own, as a page is read once for each; an edit is a file read as edited)
+  {
+    const at = fs.mkdtempSync(path.join(os.tmpdir(), 'edge-store-kinds-')), url = (f) => JSON.stringify(new URL(f, import.meta.url).href);
+    const script = `import fs from 'node:fs'; import { createRequire } from 'node:module';
+      const [end, from, to] = JSON.parse(process.env.EDITED), read = fs.readFileSync;
+      fs.readFileSync = (f, ...a) => { const x = read(f, ...a); if (!end || !String(f).endsWith(end)) return x; const s = String(x).replace(from, to); if (s === String(x)) throw new Error('nothing edited in ' + end); return typeof x === 'string' ? s : Buffer.from(s); };
+      const { edgeStore } = await import(${url('./edge-store.mjs')}), P = createRequire(${url('./edge-store.mjs')})('../snapshot/projects.cjs');
+      const kinds = Object.fromEntries([['Card', 'switch'], ['Tag', 'badge'], ['Far', 'link']].map(([k, kind]) => [k, { kind, part: null, name: null, states: [] }])), asked = [];
+      const library = Object.fromEntries(Object.entries(${JSON.stringify(lib)}).map(([folder, x]) => { const c = { ...x, folder }; P.recordSettings(c, P.flatSettings({}, {}, {}, null, kinds)); return [x.component, c]; }));
+      edgeStore(library, { dir: ${JSON.stringify(at)}, work: (c) => { asked.push(c.folder); return []; } }).hooks();
+      console.log('ASKED ' + asked.join());`;
+    const asked = (...edit) => { const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', env: { ...process.env, EDITED: JSON.stringify(edit) } }); return (/ASKED (.*)/.exec(r.stdout) || [null, r.stderr.slice(-300)])[1]; };
+    try {
+      const first = [asked(), asked()];
+      ok('(the store keeps what it worked out where no page moved)', first.join('|') === 'card,page,far|', first.join('|'));
+      const pages = [asked('components/switch.md', '":checked", ', ''), asked('components/link.md', '":visited", ', ''), asked('components/badge.md', '"generic"', '"note"'), asked('components/slider.md', '"slider"', '"meter"')];
+      ok('an edited knowledge page works out again each component whose kind, or whose placed one\'s kind, it is, and no other', pages.join('|') === 'card,page|far|card,page|', pages.join('|'));
+      const words = [asked('kb-facts-vocab.json', '{', '{ '), asked('html-content.json', '{', '{ '), asked('aria-roles.json', '{', '{ ')];
+      ok('WAI-ARIA\'s words and roles and HTML\'s index, edited, each work out every component again', words.join('|') === Array(3).fill('card,page,far').join('|'), words.join('|'));
+    } finally { fs.rmSync(at, { recursive: true, force: true }); }
+  }
+
   // (what else a key holds, each counted by what is worked out)
   const { edgeStore } = await import('./edge-store.mjs').catch(() => ({}));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'edge-store-'));

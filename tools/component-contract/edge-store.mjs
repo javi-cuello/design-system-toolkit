@@ -3,7 +3,9 @@
  * asked only of the components that place what is written: the one owner of both, for the command that writes a sheet
  * (to-code.mjs) and the toolkit's own rendering (site.mjs drawnAll). Asked of the whole library, one component's sheet
  * cost 215 s on a library of 381 (2026-12-24, report 091e55a8). Also what a component is drawn from (closureOf) and the
- * hash of the code that draws it (generatorOf), which key what is kept. Tested by test-to-code.mjs and test-eval.mjs.
+ * hash of the code that draws it (generatorOf), which key what is kept: with what its kind asks of it (to-markup's
+ * kindAsks), so an edited knowledge page or Component kinds row is drawn again. Tested by test-edge-store.mjs, test-to-code.mjs
+ * and test-eval.mjs.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -13,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { edgeDemandsOf, edgeHooks, placesAny, settingsOfContract } from './to-code.mjs';
 import { ICONS, ownIconFiles } from './to-markup.mjs';
+import { kindAsks } from './to-markup-props.mjs';
 import { everyLayer, swapsOf } from './layers.mjs';
 import { FOLD } from './fold-states.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
@@ -50,12 +53,14 @@ export function closuresOf(library) {
   };
 }
 
-/* The hash of the code a module runs through, and of the two files it reads by a path importClosure does not
-   follow: the house naming preferences HOUSE is built from (projects.cjs) and HTML's content index (html-content.mjs); null where a file of it cannot be read: then nothing is kept or taken. */
+/* The hash of the code a module runs through, and of the files it reads by a path importClosure does not follow: each data
+   file a module of it names from its own folder (`new URL('./x.json', import.meta.url)`: HTML's content index, WAI-ARIA's
+   words), found in its text, and the house naming preferences HOUSE is built from (projects.cjs); null where a file of it cannot be read: then nothing is kept or taken. */
 export function generatorOf(file) { try {
   const h = createHash('sha1');
-  for (const f of importClosure([file])) h.update(path.relative(path.dirname(file), f)).update('\0').update(fs.readFileSync(f)).update('\0');
-  for (const f of [['..', '..', 'standards', 'naming-preferences.json'], ['html-content.json']]) try { h.update(fs.readFileSync(path.join(path.dirname(file), ...f))); } catch { /* none */ }
+  const take = (f, body) => h.update(path.relative(path.dirname(file), f)).update('\0').update(body).update('\0'), code = importClosure([file]), data = new Set([path.join(path.dirname(file), '..', '..', 'standards', 'naming-preferences.json')]);
+  for (const f of code) { const body = fs.readFileSync(f); take(f, body); for (const m of String(body).matchAll(/new URL\((['"])(\.{1,2}\/[^'"]+\.json)\1, import\.meta\.url\)/g)) data.add(path.resolve(path.dirname(f), m[2])); }
+  for (const f of [...data].filter((x) => !code.includes(x)).sort()) try { take(f, fs.readFileSync(f)); } catch { /* none */ }
   return h.digest('hex');
 } catch { return null; } }
 // (taken as the module loads, as site.mjs's GENERATOR is, and for its reason)
@@ -103,9 +108,10 @@ export function edgeStore(library, { settingsOf = null, sheetSettings = null, di
     return JSON.stringify([...asked].sort().filter((k) => about.has(k)).map((k) => [k, about.get(k)]));
   };
   // (a folder's part by its own hash, so a key hashes each placed contract once, not once per placer; with what a contract
-  // carries out of its JSON: the settings it was read under and its fold)
+  // carries out of its JSON: the settings it was read under and its fold; and what its kind asks of it, as the markup is
+  // written from it, kindAsks: its knowledge page's facts and WAI-ARIA's for the role, one reading for both)
   const closure = once((f) => closures([f])), closures = closuresOf(library);
-  const partOf = once((f) => { const c = byFolder[f]; return sha([f, JSON.stringify(c), JSON.stringify(settingsAt(f)), JSON.stringify([c[Symbol.for('toolkit.librarySettings')], c[FOLD]]), JSON.stringify(ownIconFiles(c, library)), outside(f)]); });
+  const partOf = once((f) => { const c = byFolder[f]; return sha([f, JSON.stringify(c), JSON.stringify(settingsAt(f)), JSON.stringify([c[Symbol.for('toolkit.librarySettings')], c[FOLD]]), JSON.stringify(kindAsks(c)), JSON.stringify(ownIconFiles(c, library)), outside(f)]); });
   const keyAt = once((f) => sha([JSON.stringify(settingsAt(f)), icons, ...[...closure(f)].sort().map((g) => `${g}\0${partOf(g)}`)]));
   const got = new Map();
   const of = (c, mains) => {

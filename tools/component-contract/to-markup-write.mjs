@@ -30,6 +30,9 @@ const entryTag = (t) => t.entry.element || 'input';
 // (what the caller passes besides, spread on the input a text entry holds, wherever it sits)
 const spreadOnInput = (x, spread) => { if (x.entry) x.spread = spread; else { if (x.node) spreadOnInput(x.node, spread); (x.children || []).forEach((y) => spreadOnInput(y, spread)); } };
 
+/* The native input a label holds (to-code's wrappedOf), last in it, with all that is said of the control. */
+const inputOf = (t, spread, more = []) => ({ tag: t.native, spread, attrs: [...t.own, ...more], children: [] });
+
 /* A text's words one block per paragraph (rules.mjs PARAGRAPH_BREAK, the one splitter), as each language spells it:
    the words' expression split, each paragraph a span the sheet lays out as a block (data-paragraph). */
 // (words of its own split as they are generated, a list of literals)
@@ -87,14 +90,17 @@ export function toReact(c, folder, { naming, library = {}, stylesheet = null, se
   const { out: t, missing } = withTokenNames(c, settings, () => build(c, folder, { naming, library, jsx: true, settings, settingsOf }));
   const own = t.props.filter((x) => x.type !== 'value');
   // the element the rest of the props reach: the control, the field's input, else the root
-  const target = t.entry ? entryTag(t) : t.control || (t.inline ? 'span' : 'div');
+  const target = t.entry ? entryTag(t) : t.native || (t.inline ? 'span' : 'div');
   // (a variant that places a sibling of its own set calls this file's own component: no import of itself)
   const placed = t.placed.filter((p) => !isSelf(library[p], c));
   const types = enumTypes(name, own, placed.map((p) => t.nameIn(library[p])), t.gaps);
-  const root = { tag: t.entry ? 'div' : target, attrs: [], children: t.children };
+  const root = { tag: t.entry ? 'div' : t.control || target, attrs: [], children: t.children };
   // (an argument of the element's own is taken only where no prop has its name: build's `ours`)
-  const mark = str(t.n.root.slice(1)), cls = ['className', t.ours('className') ? { code: `cx(${mark}, className)` } : { code: `cx(${mark})` }], styled = t.entry && t.ours('style'), guarded = t.busy && !t.entry && t.ours('onClick');
-  if (t.entry) {
+  const mark = str(t.n.root.slice(1)), cls = ['className', t.ours('className') ? { code: `cx(${mark}, className)` } : { code: `cx(${mark})` }], styled = (t.entry || t.wrapped) && t.ours('style'), guarded = t.busy && !t.entry && t.ours('onClick');
+  if (t.wrapped) {
+    root.attrs = [cls, ...(styled ? [['style', { code: 'style' }]] : []), ...t.hooks];
+    root.children = [...t.children, inputOf(t, ' {...rest}', guarded ? [['onClick', { code: `${t.busy} ? undefined : onClick` }]] : [])];
+  } else if (t.entry) {
     root.attrs = [cls, ...(styled ? [['style', { code: 'style' }]] : []), ...t.hooks];
     root.children.forEach((x) => spreadOnInput(x, ' {...rest}'));
   } else {
@@ -102,7 +108,7 @@ export function toReact(c, folder, { naming, library = {}, stylesheet = null, se
     root.attrs = [...t.own, cls, ...t.hooks, ...(guarded ? [['onClick', { code: `${t.busy} ? undefined : onClick` }]] : [])];
   }
   const doc = (x) => {
-    const what = x.caller && x.caller.link ? `Where ${partName(x.caller.part)} leads, passed down as its ${x.caller.passes}; undefined where it is no link.` : x.caller ? (x.caller.part ? `${partName(x.caller.part)}'s accessible name, passed down as its ${x.caller.passes} (figma-standard rule 40).` : `Its accessible name, the control's ${t.nameBy} (figma-standard rule 40).`) : x.type === 'icon' ? 'The icon\'s name.' : x.type === 'node' ? 'What a caller puts here.' : x.busy && x.busy.length ? `${x.busy.map(str).join(' or ')} keeps the control focusable and refuses its action.` : '';
+    const what = x.caller && x.caller.link ? `Where ${partName(x.caller.part)} leads, passed down as its ${x.caller.passes}; undefined where it is no link.` : x.caller ? (x.caller.part ? `${partName(x.caller.part)}'s accessible name, passed down as its ${x.caller.passes} (figma-standard rule 40).` : `Its accessible name, the control's ${t.nameBy} (figma-standard rule 40).`) : x.checks ? 'Whether it starts checked; from there it is the input\'s own, or its caller\'s by `checked` and `onChange`.' : x.type === 'icon' ? 'The icon\'s name.' : x.type === 'node' ? 'What a caller puts here.' : x.busy && x.busy.length ? `${x.busy.map(str).join(' or ')} keeps the control focusable and refuses its action.` : '';
     return `  /** ${said(`${what ? `${what} ` : ''}${litOf(x) != null ? `@default ${litOf(x)}` : ''}`.trim())} */`.replace('  /**  */', '').replace(/ \*\/$/, ' */').replace('/** @', '/** @');
   };
   const lines = [...bannerOf(t, c.component, missing),
@@ -197,7 +203,8 @@ export function toElement(c, folder, { naming, library = {}, settings = HOUSE, s
   // a busy control is not given its click (React's onClick guard, the same): h() adds no listener for a null
   const guard = t.control && t.busy && t.ours('onClick') ? [['onClick', { code: `(${t.busy}) ? null : onClick` }]] : [];
   const lead = t.hooks.filter(([k]) => t.modeNames.has(k)), hooks = t.hooks.filter(([k]) => !t.modeNames.has(k));
-  if (t.control) host = { tag, lead, attrs: hooks, spread: '...host', children: [{ tag: t.control, spread: '...rest', attrs: [...t.own, ...guard], children: t.children }] };
+  if (t.wrapped) host = { tag, lead, attrs: hooks, spread: '...host', children: [{ tag: t.control, attrs: [], children: [...t.children, inputOf(t, '...rest', guard)] }] };
+  else if (t.control) host = { tag, lead, attrs: hooks, spread: '...host', children: [{ tag: t.control, spread: '...rest', attrs: [...t.own, ...guard], children: t.children }] };
   else if (t.entry) {
     host = { tag, lead, attrs: hooks, spread: '...host', children: t.children };
     host.children.forEach((x) => spreadOnInput(x, '...rest'));
@@ -235,7 +242,7 @@ export function toElement(c, folder, { naming, library = {}, settings = HOUSE, s
     '',
     `/**`,
     ` * ${said(`<${tag}>${attrsSaid.length ? `: ${attrsSaid.join('; ')}` : ''}.`)}`,
-    ` * The first argument's other values reach the ${t.control ? `<${t.control}>` : t.entry ? `<${entryTag(t)}>` : 'host'}; the second's, the host (a holder's hook); the third, what a holder sets inside it, by part name (dom.js dressed and placed).`,
+    ` * The first argument's other values reach the ${t.control ? `<${t.native}>` : t.entry ? `<${entryTag(t)}>` : 'host'}; the second's, the host (a holder's hook); the third, what a holder sets inside it, by part name (dom.js dressed and placed).`,
     ...(t.iconOnly ? [` * It draws no words: give it its name, its "aria-label" (code-standard rule 18).`] : []),
     ` */`,
     `export function ${fnOf(c)}({ ${[...own.map(argOf), ...(t.typed ? ['type = "button"'] : []), ...(guard.length ? ['onClick'] : []), '...rest'].join(', ')} } = {}, host = {}, parts = {}) {`,
@@ -339,14 +346,15 @@ export function toSnippet(c, folder, { naming, library = {}, settings = HOUSE, s
   // a slot is Kirby's ($slots), an event no server's: the rest are the snippet's variables
   const own = t.props.filter((x) => x.type !== 'event' && x.type !== 'node');
   let host;
-  if (t.control) host = { tag, attrs: t.hooks, spread: '$hostAttrs', children: [{ tag: t.control, spread: '$restAttrs', attrs: t.own, children: t.children }] };
+  if (t.wrapped) host = { tag, attrs: t.hooks, spread: '$hostAttrs', children: [{ tag: t.control, attrs: [], children: [...t.children, inputOf(t, '$restAttrs')] }] };
+  else if (t.control) host = { tag, attrs: t.hooks, spread: '$hostAttrs', children: [{ tag: t.control, spread: '$restAttrs', attrs: t.own, children: t.children }] };
   else if (t.entry) {
     host = { tag, attrs: t.hooks, spread: '$hostAttrs', children: t.children };
     host.children.forEach((x) => spreadOnInput(x, '$restAttrs'));
   } else host = { tag, attrs: t.hooks, spread: '$restAttrs', children: t.children };
   const attrsSaid = attrsOf(own, t.n);
   const slots = t.props.filter((x) => x.type === 'node').map((x) => x.name);
-  const takes = t.control ? `<${t.control}>` : t.entry ? `<${entryTag(t)}>` : 'host';
+  const takes = t.control ? `<${t.native}>` : t.entry ? `<${entryTag(t)}>` : 'host';
   return ['<?php', ...bannerOf(t, c.component, missing),
     '/**',
     ` * ${said(`<${tag}>${attrsSaid.length ? `: ${attrsSaid.join('; ')}` : ''}.`)}`,

@@ -3,15 +3,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
-import { partsOf, controlOf, boundRoleOf, unsaidSettings, HOUSE, entryOf, disabledKey, busyIn, settingsOfContract, pseudoClasses, combinations, pointerAt, isDrawing, MARKUP_BANNER as BANNER } from './to-code.mjs';
+import { partsOf, controlOf, nativeOf, wrappedOf, kindAsks, rolesOf, checkedKey, boundRoleOf, unsaidSettings, HOUSE, entryOf, disabledKey, busyIn, settingsOfContract, pseudoClasses, combinations, pointerAt, isDrawing, MARKUP_BANNER as BANNER } from './to-code.mjs';
 import { typeOfValue, PARAGRAPH_BREAK } from './rules.mjs';
 import { openForeign, camel, placedOf, partName, swapIn, bareProp, isProp, figmaNames, argId, expand, swapsOf, variantDefaults, everyLayer, booleanRoles, ownLayerId, slotLayerName } from './layers.mjs';
 import { IDENT } from '../shared/prop-attr.mjs';
 import { optionName, takes, isElement, VOID } from '../shared/web-names.mjs';
 import { htmlContent, kindNames } from './html-content.mjs';
-import { ariaRoles, componentBlocks, implicitRole, kindRow } from '../shared/kb-facts.mjs';
-import { controlKinds } from './control-kinds.mjs';
+import { implicitRole } from '../shared/kb-facts.mjs';
 import { JS, PHP, phpStr, HANDLERS, passable, takenFrom, mergedSwaps, literalRe } from '../shared/code-names.mjs';
 import { slotPartOf, swapOf, slotParts, sampled, keyOfSwap, heldByKey, twiceWhy, unkeyedWhy } from './to-markup-insides.mjs';
 import { snippetBase } from './to-markup-write.mjs';
@@ -19,7 +17,6 @@ import { snippetBase } from './to-markup-write.mjs';
 // layers.mjs openForeign, asked only of a library the markup is given, as no library holds nothing)
 const require = createRequire(import.meta.url);
 const str = JSON.stringify;
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 // (the attributes that say another library's instance drawn open: never on its mark, which says only the glyph passed)
 export const FOREIGN_ATTRS = new Set(['data-component', 'data-key', 'data-with']);
@@ -31,7 +28,7 @@ export const FRAMEWORKS = ['react', 'web-components', 'kirby'];
 // component is a custom element, its parts by data-part
 export const NAMING = { react: 'class', 'web-components': 'element', kirby: 'element' };
 /* How the tree spells a prop and a literal, and the names a generated function binds: code-names.mjs, for every reader too. */
-export { JS, PHP, phpStr };
+export { JS, PHP, phpStr, kindAsks };
 export const cap = (s) => camel(s).replace(/^./, (x) => x.toUpperCase());
 // a name code can use: a component's, from its words (one that starts with a digit is given a letter)
 export const pascal = (s) => { const p = cap(s); return /^[A-Za-z_$]/.test(p) ? p : `C${p}`; };
@@ -55,8 +52,6 @@ export const titlePartOf = (c) => titlePartsOf(c)[0] || null;
    bound role where it is drawn in one), those WAI-ARIA prohibits a name on left out (its nameFrom,
    https://www.w3.org/TR/wai-aria-1.2/#namefromprohibited): a <div>, a <p> or a <code> has none. An element HTML-AAM gives
    no role (a <label>, an <iframe>) has none either. Read once, and only where asked. */
-let ROLES = null, BLOCKS = null;
-const rolesOf = () => (ROLES ||= ariaRoles());
 const nameableRoles = (el) => {
   const { roles, elements } = rolesOf(), of = boundRoleOf(el) ? [boundRoleOf(el)] : elements.filter(([e]) => e.name === el).flatMap(([, r]) => r);
   return [...new Set(of)].filter((r) => roles[r] && !roles[r].nameFrom.includes('prohibited')).map((r) => ({ role: r, ...roles[r] }));
@@ -76,7 +71,10 @@ const namedApart = (el) => !!contentOf()[el] && !VOID.has(el) && !kindNames(cont
    only text of its own. Tested by test-markup-kinds-display.mjs. */
 export function namingPartOf(c, library = {}) {
   const el = controlOf(c), ask = kindAsks(c).parts.root, rule = ask && roleRule(ask.role.value);
-  if (ask && ask.name.by === 'aria-label') return null;
+  // (an input inside its own <label> is named by the words there)
+  if ((ask && ask.name.by === 'aria-label') || wrappedOf(c)) return null;
+  // (a <fieldset> whose kind the project states, by the one <legend> placed straight in it)
+  if (ask && el === 'fieldset' && ask.element.value === el) { const xs = Object.entries(c.anatomy || {}).filter(([, e]) => e.parent === 'root' && e.kind === 'instance' && placedOf(library, e) && controlOf(placedOf(library, e)) === 'legend'); if (xs.length === 1) return { id: xs[0][0], child: true }; }
   // (the text of the prop its Component kinds row says names it, where its role takes no name from its content)
   if (rule && ask.name.by && !entryOf(c) && !rule.nameFrom.includes('contents') && !rule.nameFrom.includes('prohibited') && (rootRole(c) || (el && ask.role.native))) {
     const p = Object.entries(c.props || {}).filter(([k, x]) => k === ask.name.by || x.figma === ask.name.by).map(([, x]) => x);
@@ -86,24 +84,11 @@ export function namingPartOf(c, library = {}) {
   if (boundRoleOf(el) === 'group') { const [t, ...rest] = titlePartsOf(c); return t ? { id: t.id, first: rest.length ? rest.length + 1 : 0 } : null; }
   if (boundRoleOf(el) || !namedApart(el)) return null;
   const own = [...partsOf(c).values()].filter((x) => !x.inside && !x.slotted);
-  const heads = own.filter((x) => { const m = x.e.kind === 'instance' && placedOf(library, x.e), said = m && controlOf(m); return !!said && (said === 'label' || nameableRoles(said).some((r) => r.role === 'heading')); });
+  const heads = own.filter((x) => { const m = x.e.kind === 'instance' && placedOf(library, x.e), said = m && nativeOf(m); return !!said && (said === 'label' || nameableRoles(said).some((r) => r.role === 'heading')); });
   const from = heads.length ? heads : own.filter((x) => x.e.kind === 'text');
   return from.length > 1 ? { many: from.map((x) => x.id) } : from.length ? { id: from[0].id } : null;
 }
-export const iconOnlyOf = (c, library = {}) => (!!controlOf(c) && !titlePartOf(c) && takesName(controlOf(c)) && !namingPartOf(c, library)) || mustBeNamed(c, library);
-/* What the kind its project's Component kinds row states asks of a component's markup (control-kinds.mjs), each part with
-   its page's `focus` and `keys`: the one reading of it, for the names below and the tree (to-markup-build.mjs). Read once
-   for a contract and its settings, the pages only where a row names a kind. Tested by test-markup-kinds-controls.mjs. */
-const ASKED = new WeakMap();
-export function kindAsks(c) {
-  const t = settingsOfContract(c), was = ASKED.get(c);
-  if (was && was.t === t) return was.asks;
-  const row = kindRow(c.component, t.componentKinds), blocks = row && row.kind ? (BLOCKS ||= componentBlocks(ROOT)) : {};
-  const asks = controlKinds(c, t, blocks, row ? rolesOf() : null);
-  for (const p of Object.values(asks.parts)) { const { focus, keys } = blocks[asks.kind].parts.find((x) => x.part === p.part); Object.assign(p, { focus, keys }); }
-  ASKED.set(c, { t, asks });
-  return asks;
-}
+export const iconOnlyOf = (c, library = {}) => (!!controlOf(c) && !titlePartOf(c) && takesName(nativeOf(c)) && !namingPartOf(c, library)) || mustBeNamed(c, library);
 /* Whether HTML's index says an element is interactive content: one a browser gives focus and keys, which no role gives a box
    (code-standard rule 8). */
 export const interactive = (el) => !!contentOf()[el] && kindNames(contentOf()[el].categories).includes('interactive');
@@ -122,7 +107,7 @@ export function roleFor(ask, el, has = []) {
 }
 /* The role the kind writes on a component's own element, or null (a text entry's is its input's). */
 export const asksInput = (c, ask) => !!ask && !!entryOf(c) && ['input', 'textarea'].includes(ask.element.value);
-export const rootRole = (c) => { const ask = kindAsks(c).parts.root; return ask && !asksInput(c, ask) && !boundRoleOf(controlOf(c)) ? roleFor(ask, controlOf(c), ask.states.stated.map((s) => s.attr.split('=')[0])).role || null : null; };
+export const rootRole = (c) => { const ask = kindAsks(c).parts.root; return ask && !wrappedOf(c) && !asksInput(c, ask) && !boundRoleOf(controlOf(c)) ? roleFor(ask, controlOf(c), ask.states.stated.map((s) => s.attr.split('=')[0])).role || null : null; };
 /* Whether its caller must name it: its row's Name says aria-label, a name set in code, and its role takes one; or the role
    written must have one (WAI-ARIA) and nothing drawn gives it. */
 const mustBeNamed = (c, library) => {
@@ -554,8 +539,8 @@ export const at = (c, id) => (c.anatomy || {})[id] || (c.variants || []).map((v)
 /* The elements a component's props reach: its native control (an option is a div in its role, boundRoleOf), a text
    entry's box and its input, else the box or span it is. A name any of them keeps is a clash. */
 export const elementsOf = (c) => {
-  const control = controlOf(c), entry = entryOf(c);
-  return control ? [boundRoleOf(control) ? 'div' : control] : entry ? [entry.element || 'input', 'div'] : [phrasing(c) ? 'span' : 'div'];
+  const control = controlOf(c), entry = entryOf(c), wrapped = wrappedOf(c);
+  return wrapped ? [wrapped.element, control] : control ? [boundRoleOf(control) ? 'div' : control] : entry ? [entry.element || 'input', 'div'] : [phrasing(c) ? 'span' : 'div'];
 };
 /* What a prop's name would take from the elements this component's props reach (code-names.mjs takenFrom), or null. */
 export const takenBy = (c, x, lang = JS) => takenFrom(x, elementsOf(c), lang);
@@ -617,7 +602,7 @@ function swapsApart(c) {
 export function argsOf(c, library = {}, lang = JS, settings = HOUSE) {
   const entry = entryOf(c), dis = disabledKey(c, settings);
   // (on an element with no disabled of its own, a <nav>, it is an attribute the sheet keys on, as a box's is)
-  const disables = !!entry || takes(controlOf(c), 'disabled');
+  const disables = !!entry || takes(nativeOf(c), 'disabled'), checks = (wrappedOf(c) || {}).checks ? checkedKey(c) : null;
   // (code is the source where it is the library's own; code built from the design is read back under the source's names: readFrom)
   const out = [], own = namedByCode(c);
   for (const [key, p] of Object.entries(c.props || {})) {
@@ -639,6 +624,8 @@ export function argsOf(c, library = {}, lang = JS, settings = HOUSE) {
     if (entry && (p.sets || []).includes(entry.placeholder)) { out.push({ ...base, type: 'string', default: p.default ?? wordsOfProp(c, p), input: 'placeholder' }); continue; }
     if (p.type === 'enum') out.push({ ...base, type: 'enum', values: p.values || [], default: p.default, attr: true });
     // (a boolean the design states no default for has none here, never false taken for it: unsaidOf's no-default)
+    // (the checked state of a native input its kind asks for is the input's own, never an attribute that a click leaves behind)
+    else if (p.type === 'boolean' && key === checks) out.push({ ...base, type: 'boolean', default: typeof p.default === 'boolean' ? p.default : undefined, checks: true, attr: false });
     else if (p.type === 'boolean') out.push({ ...base, type: 'boolean', default: typeof p.default === 'boolean' ? p.default : undefined, native: key === dis && disables, attr: !(key === dis && disables) });
     // a string with no default of its own draws the words its layers all draw (a placeholder's "Search")
     // (one that sets no layer, a prop the design declares and binds to nothing, is carried on the element as an attribute,
@@ -697,7 +684,7 @@ export function nameFactsOf(c, library = {}) {
   const axis = settings.disabledAxis && camel(settings.disabledAxis).toLowerCase(), has = new Set([...all, ...all.flatMap((x) => x.merged || [])].map((x) => x.key));
   return {
     elements, callers: callerNamesOf(c, library).map((x) => x.name), coded: namedByCode(c),
-    disabled: axis && (entryOf(c) || takes(controlOf(c), 'disabled')) ? axis : null,
+    disabled: axis && (entryOf(c) || takes(nativeOf(c), 'disabled')) ? axis : null,
     input: Object.fromEntries(all.filter((x) => x.input || x.type === 'value').map((x) => [x.key, x.input || 'value'])),
     none: Object.entries(c.props || {}).filter(([k, p]) => p.type !== 'event' && !has.has(k)).map(([k]) => k),
     swaps: Object.fromEntries(icons.map(({ key, part, coded }) => [key, { part, coded }])),

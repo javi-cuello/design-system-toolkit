@@ -13,7 +13,7 @@ import { HOUSE } from './to-code.mjs';
 import { siteFiles } from './site.mjs';
 import { serveSite } from './served.mjs';
 import { readAx } from '../parity/ax.mjs';
-import { findChrome, launch, newPage, attach, navigate, waitFor, call } from '../shared/cdp.mjs';
+import { findChrome, launch, newPage, attach, navigate, waitFor, call, forceState, releaseStates } from '../shared/cdp.mjs';
 import { componentKinds } from '../shared/kb-facts.mjs';
 const { recordSettings } = createRequire(import.meta.url)('../snapshot/projects.cjs');
 
@@ -39,10 +39,21 @@ const KINDS = componentKinds(`## Component kinds
 | Search input | search-input | landmark | aria-label | | field → input; clear → clear |
 | Search field | search-input | input | aria-label | | |
 | Pane handle | window-splitter | splitter | aria-label | | |
+| Checkbox | checkbox | checkbox | Label | | |
+| Radio | radio | radio | Label | | |
+| Choice group | radio | group | legend | | radio → radio; radio_2 → radio |
+| Switch | switch | switch | Label | Selected=True → checked | |
+| Filter chip | chip | filter chip | Label | | |
+| Slider | slider | slider | Label | | |
+| Label | label | label | | | mark → required mark |
+| Inline edit | inline-edit | none | | | trigger → trigger; input → input; save → save; cancel → cancel |
+| Tick | checkbox | checkbox | aria-label | | |
+| File input | file-upload | file-input | Label | | |
 `);
 const SAID = { ...HOUSE, componentKinds: KINDS, checkedAxis: 'Selected', textEntry: { placeholder: 'Placeholder', value: 'Value' }, elements: {
   'Text area': 'textarea', 'Text input': 'input', 'Date field': 'input', 'Time field': 'input', 'Number field': 'input', 'Search field': 'input',
-  Label: 'label', Link: 'a', Checkbox: 'input', Radio: 'input', Switch: 'input', Slider: 'input', 'File input': 'input', 'Filter chip': 'input',
+  // (the switch, the slider and the file input are named by their row alone)
+  Label: 'label', Link: 'a', Checkbox: 'input', Radio: 'input', 'Plain tick': 'input', 'Filter chip': 'input',
   Select: 'select', Option: 'option', 'Icon button': 'button', Segment: 'button', Tab: 'button', 'Toolbar button': 'button', 'Accordion header': 'button',
   Trigger: 'button', 'Choice group': 'fieldset', Legend: 'legend', 'Tree item': 'li', Tree: 'ul', 'Link tab': 'a', 'Tab nav': 'nav' } };
 const library = {};
@@ -69,6 +80,10 @@ field('Text input', 'Name', 'Ada');
 worded('Label', 'Email', { required: flag('Required') }, {}, [{ when: { required: true }, add: { mark: text('root', 2, '*') } }]);
 worded('Link', 'Read the guide', {}, { icon: drawing('root', 2) });
 for (const [x, l] of [['Checkbox', 'Email me'], ['Radio', 'Monthly'], ['Switch', 'Dark mode'], ['Filter chip', 'In stock']]) worded(x, l, picked, { mark: box('root', 0) }, round);
+// (a bare box whose every state the design draws, and the same with no row: what it drew before its kind was read)
+for (const x of ['Tick', 'Plain tick']) add(x, { ...picked, disabled: flag('Disabled'), state: { type: 'enum', figma: 'State', role: 'interaction', values: ['default', 'hover', 'pressed', 'focus'], figmaValues: ['Default', 'Hover', 'Pressed', 'Focus'], pointer: ['hover', 'pressed', 'focus'], default: 'default' } },
+  { root: { kind: 'container', layout: { direction: 'row' }, width: 20, height: 20, background: '#ffffff', border: { color: '#767676', width: 1, align: 'inside' }, radius: 2 } },
+  [{ when: { selected: true }, set: { 'root.background': '#0b57d0' } }, { when: { state: 'hover' }, set: { 'root.border.color': '#1f1f1f', 'root.width': 22 } }, { when: { state: 'pressed' }, set: { 'root.border.color': '#d93025' } }, { when: { state: 'focus' }, set: { 'root.border.color': '#188038', 'root.radius': 6 } }, dimmed]);
 worded('Slider', 'Volume', {}, { track: box('root', 0) });
 worded('File input', 'Choose a file');
 add('Icon button', { disabled: flag('Disabled') }, { icon: drawing('root', 0) }, [dimmed]);
@@ -147,20 +162,52 @@ try {
     ok('a disabled link has no href, keeps the role link and says aria-disabled (link.md, *disabled link*)', named(off.of('link'), 'Read the guide') && off.of('link')[0].states.disabled === true && !off.of('link')[0].focusable && off.has('a[href]') === 0, off.html);
     // covers markup: link
     ok('…and the same link enabled says neither, its role its element\'s own', !/role=|aria-disabled/.test(link.html) && !link.of('link')[0].states.disabled, link.html);
-    await fault('label', 'the required mark is hidden, so the field is not named "Email *" (label.md, *required mark*)', [['Label', { for: 'mail', required: true }], ['Text area', { id: 'mail' }]], '<label for="mail">Email <span aria-hidden="true">*</span></label><textarea id="mail"></textarea>',
-      (p) => p.has('label[for]') === 1 && named(p.of('textbox'), 'Email')); }
+    const mark = await draw(['Label', { for: 'mail', required: true }], ['Text area', { id: 'mail' }]);
+    // covers markup: label
+    ok('label: the required mark is hidden, so the field is not named "Email *" (label.md, *required mark*)', mark.has('label[for]') === 1 && /\*/.test(mark.html) && named(mark.of('textbox'), 'Email'), mark.html); }
 
   /* ── native inputs of a kind: the type, the words beside them, the state ── */
-  await fault('checkbox', 'a checkbox, named by its label, checked', [['Checkbox', { selected: true }]], '<label><input type="checkbox" checked>Email me</label>',
-    (p) => named(p.of('checkbox'), 'Email me') && p.of('checkbox')[0].states.checked === true);
-  await fault('radio', 'radios named by their labels, in a group named by its legend', [['Choice group']], '<fieldset><legend>Plan</legend><label><input type="radio" name="p">Monthly</label><label><input type="radio" name="p">Yearly</label></fieldset>',
-    (p) => named(p.of('group'), 'Plan') && named(p.of('radio'), 'Monthly', 'Yearly'));
-  await fault('switch', 'a switch, named by its label, on', [['Switch', { selected: true }]], '<label><input type="checkbox" role="switch" checked>Dark mode</label>',
-    (p) => named(p.of('switch'), 'Dark mode') && p.of('switch')[0].states.checked === true);
-  await fault('chip', 'a filter chip is a checkbox, named by its words, checked', [['Filter chip', { selected: true }]], '<label><input type="checkbox" checked>In stock</label>',
-    (p) => named(p.of('checkbox'), 'In stock') && p.of('checkbox')[0].states.checked === true);
-  await fault('slider', 'a range input, a slider named by its label', [['Slider']], '<label>Volume<input type="range"></label>', (p) => named(p.of('slider'), 'Volume'));
-  await fault('file-upload', 'a file input with a label', [['File input']], '<label>Choose a file<input type="file"></label>', (p) => p.has('label input[type=file]') + p.has('label[for] ~ input[type=file]') === 1);
+  // (each drawn at rest, on and off, then worked as a person works it: what it draws is read from the box the design draws)
+  const box = (sel) => call(tab, (x) => { const e = document.querySelector('#stage').querySelector(x), s = getComputedStyle(e); return { radius: s.borderTopLeftRadius, opacity: s.opacity, input: getComputedStyle(e.querySelector('input')).opacity, outline: s.outlineStyle }; }, sel);
+  const press = (sel) => call(tab, (x) => { const e = document.querySelector('#stage').querySelector(x); e.click(); return e.querySelector('input').checked; }, sel);
+  const holds = async (kind, component, role, name) => {
+    const on = await draw([component, { selected: true }]), [n1] = on.of(role), wasOn = await box('label');
+    const off = await draw([component]), [n0] = off.of(role), wasOff = await box('label');
+    ok(`${kind}: one native ${role}, named by the words drawn beside it, its Selected its own checked state`, on.has('input') === 1 && named(on.of(role), name) && n1.states.checked === true && n0.states.checked === false && n0.focusable, on.html);
+    ok(`${kind}: …drawn as the design draws each, and pressed on its words it is checked and drawn so`, wasOn.radius === '4px' && wasOff.radius === '0px' && (await press('label')) === true && (await box('label')).radius === '4px' && wasOn.input === '0', { wasOn, wasOff });
+    const dis = await draw([component, { selected: true, disabled: true }]), [d] = dis.of(role), dim = await box('label');
+    ok(`${kind}: …Disabled is the input's own: said, out of the tab order, dimmed once, and no press changes it`, d.states.disabled === true && !d.focusable && dim.opacity === '0.5' && (await press('label')) === true, dis.html);
+  };
+  // covers markup: checkbox
+  await holds('checkbox', 'Checkbox', 'checkbox', 'Email me');
+  // covers markup: switch
+  await holds('switch', 'Switch', 'switch', 'Dark mode');
+  // covers markup: chip
+  await holds('chip', 'Filter chip', 'checkbox', 'In stock');
+  // covers markup: radio
+  await holds('radio', 'Radio', 'radio', 'Monthly');
+  { const p = await draw(['Choice group']);
+    // covers markup: radio
+    ok('radio: radios named by their labels, in a group named by its legend', named(p.of('group'), 'Plan') && named(p.of('radio'), 'Monthly', 'Yearly'), p.html); }
+  { const p = await draw(['Slider']), off = await draw(['Slider', { disabled: true }]);
+    // covers markup: slider
+    ok('slider: a range input, a slider named by its label, its Disabled its own', named(p.of('slider'), 'Volume') && p.of('slider')[0].focusable && off.of('slider')[0].states.disabled === true && (await box('label')).opacity === '0.5', p.html); }
+  { const p = await draw(['File input']);
+    // covers markup: file-upload
+    ok('file-upload: a file input in the label its words are', p.has('label input[type=file]') === 1 && p.has('input') === 1, p.html); }
+  // each state of a bare box, drawn from its kind and as it was with no row: the same box, by what the browser computed
+  { const LOOK = ['backgroundColor', 'borderTopColor', 'borderTopWidth', 'borderTopLeftRadius', 'width', 'height', 'opacity', 'boxShadow'], seen = {};
+    for (const [name, at] of [['Tick', 'label'], ['Plain tick', 'input']]) for (const props of [{}, { selected: true }, { disabled: true }, { selected: true, disabled: true }]) for (const ps of ['', 'hover', 'active', 'focus-visible']) {
+      await draw([name, props]);
+      if (ps) await forceState(tab, [{ selector: `#stage ${ps === 'focus-visible' ? 'input' : at}`, pseudo: ps }]);
+      (seen[name] ||= {})[`${Object.keys(props)} ${ps}`] = await call(tab, (x, keys) => { const s = getComputedStyle(document.querySelector('#stage').querySelector(x)); return keys.map((k) => s[k]).join(' '); }, at, LOOK);
+      await releaseStates(tab);
+    }
+    const [now, was] = [seen.Tick, seen['Plain tick']];
+    ok('a checkbox drawn from its kind is the box it was in every state: its colours, its size, its corners and its dim', JSON.stringify(now) === JSON.stringify(was) && new Set(Object.values(now)).size >= 7, { now, was }); }
+  { await draw(['Checkbox']);
+    const ring = await call(tab, () => { const i = document.querySelector('#stage input'); i.focus({ focusVisible: true }); return { focus: i.matches(':focus-visible'), outline: getComputedStyle(i.parentElement).outlineStyle }; });
+    ok('a label holding the input shows the ring the unseen input would, where the design draws no focus of its own', ring.focus && ring.outline === 'auto', ring); }
   { const p = await draw(['Number input', { fieldLabel: 'Seats', lessLabel: 'Less', moreLabel: 'More' }]);
     // covers markup: number-input
     ok('number-input: a named spinbutton in the tab order, its step buttons named and out of it', named(p.of('spinbutton'), 'Seats') && p.of('spinbutton')[0].focusable && named(p.of('button'), 'Less', 'More') && p.has('button[tabindex="-1"]') === 2, p.html); }
@@ -209,7 +256,8 @@ try {
   /* ── inline edit: the reading form, and the editing form ── */
   { const shown = await draw(['Inline edit']);
     ok('an inline edit at rest is one button named by the words it holds', named(shown.of('button'), 'Untitled') && shown.has('button[type="button"]') === 1 && shown.of('textbox').length === 0, shown.html);
-    await fault('inline-edit', 'editing, a named field, a save that submits and a cancel that does not', [['Inline edit', { editing: true, saveLabel: 'Save', cancelLabel: 'Cancel' }]], '<input type="text" aria-label="Name"><button type="submit" aria-label="Save"></button><button type="button" aria-label="Cancel"></button>',
-      (p) => p.of('textbox').length === 1 && named(p.of('button'), 'Save', 'Cancel') && p.has('button[type="submit"]') === 1 && p.has('button[type="button"]') === 1); }
+    const p = await draw(['Inline edit', { editing: true, saveLabel: 'Save', cancelLabel: 'Cancel' }]);
+    // covers markup: inline-edit
+    ok('inline-edit: editing, a field, a save that submits and a cancel that does not', p.of('textbox').length === 1 && named(p.of('button'), 'Save', 'Cancel') && p.has('button[type="submit"]') === 1 && p.has('button[type="button"]') === 1, p.html); }
 } finally { await browser.close(); await site.close(); }
 passed();

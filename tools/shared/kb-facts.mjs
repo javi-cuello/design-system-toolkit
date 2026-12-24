@@ -14,7 +14,9 @@
  *   validate(root)       → [error, …]; empty when every block and id is sound
  *   componentKinds(md)   → { <set name>: { kind, part, name, states } } from a context document's
  *                          `Component kinds` tables (Set · Kind, optional Part · Name · States · Layers, the last
- *                          `<layer> → <part>` entries, given as `layers` on a row that states them)
+ *                          `<layer> → <part>` entries, given as `layers` on a row that states them). Part `none`: the
+ *                          set's own root is no part of the kind, a box round the layers that are. A States entry's
+ *                          `on <layer>` gives the state to that layer, `on` in the entry; without it, to the root
  *   kindRow(name, kinds) → a set's row in them, by its name or its name's slug, or null
  *   slugOf(name), kindOf(name, blocks, kinds) → the kind a component is: its Component kinds row's,
  *                          where it has one (the project outranks a name), else the page its name names
@@ -173,20 +175,22 @@ export function kindOf(name, blocks, kinds = null) {
   return Object.prototype.hasOwnProperty.call(blocks, slug) ? slug : null;
 }
 
-/* `Prop=Value → attr` entries, `;`-separated, as a Component kinds States cell writes them (backticks gone). */
+/* `Prop=Value → attr` entries, `;`-separated, as a Component kinds States cell writes them (backticks gone); `… → attr on
+   <layer>` where a layer inside takes it, never the set's own root. */
 export function statesOf(cell) {
   return String(cell || '').split(';').map((e) => e.trim()).filter(Boolean).map((e) => {
-    const m = e.match(/^(.+?)(?:\s*=\s*(.+?))?\s*(?:→|->)\s*(\S+)$/);
-    if (!m) throw new Error('Component kinds: a States entry is `Prop=Value → attribute`, not `' + e + '`');
-    return { prop: m[1].trim(), value: m[2] ? m[2].trim() : null, attr: m[3] };
+    const m = e.match(/^(.+?)(?:\s*=\s*(.+?))?\s*(?:→|->)\s*(\S+)(?:\s+on\s+(.+))?$/);
+    if (!m) throw new Error('Component kinds: a States entry is `Prop=Value → attribute`, or `Prop=Value → attribute on layer`, not `' + e + '`');
+    return { prop: m[1].trim(), value: m[2] ? m[2].trim() : null, attr: m[3], ...(m[4] && { on: m[4] }) };
   });
 }
 /* `layer → part` entries, `;`-separated, as a Component kinds Layers cell writes them (backticks gone): which part of the
-   kind each layer is, so no part is ever matched by a layer's name. */
+   kind each layer is, so no part is ever matched by a layer's name. A part may be several words (`close button`); a second
+   arrow is two entries with no `;` between them, refused. */
 export function layersOf(cell) {
   const out = String(cell || '').split(';').map((e) => e.trim()).filter(Boolean).map((e) => {
-    const m = e.match(/^(.+?)\s*(?:→|->)\s*(\S+)$/);
-    if (!m) throw new Error('Component kinds: a Layers entry is `layer → part`, not `' + e + '`');
+    const m = e.match(/^(.+?)\s*(?:→|->)\s*(.+)$/);
+    if (!m || /→|->/.test(m[2])) throw new Error('Component kinds: a Layers entry is `layer → part`, not `' + e + '`');
     return { layer: m[1], part: m[2] };
   });
   const twice = out.find((x, i) => out.findIndex((y) => y.layer === x.layer) < i);
@@ -197,12 +201,14 @@ export function layersOf(cell) {
 export function componentKinds(markdown) {
   const lines = String(markdown || '').replace(/\r\n?/g, '\n').split('\n');
   const out = {};
+  // (a row split as every table of the document is, projects.cjs cells: a `|` in a set's own name, in backticks or escaped, is text)
+  const { cells: split } = createRequire(import.meta.url)('../snapshot/projects.cjs');
   lines.forEach((l, at) => {
     if (!/^#{2,6}\s+Component kinds\s*$/i.test(l)) return;
     let i = at + 1;
     while (i < lines.length && !lines[i].trim().startsWith('|')) { if (/^#{1,6}\s/.test(lines[i])) return; i++; }
     if (i >= lines.length) return;
-    const cells = (x) => x.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim().replace(/`/g, ''));
+    const cells = (x) => split(x).map((c) => c.trim().replace(/`/g, '').replace(/\\([\\|])/g, '$1'));
     const head = cells(lines[i]).map((h) => h.toLowerCase());
     if (!head.includes('set') || !head.includes('kind')) throw new Error('Component kinds: the table needs a Set and a Kind column, it has ' + head.join(', '));
     for (let j = i + 2; j < lines.length && lines[j].trim().startsWith('|'); j++) {
@@ -211,7 +217,7 @@ export function componentKinds(markdown) {
       if (!get('set') || /^\{.*\}$/.test(get('set'))) continue;
       // a dash says the set is no interactive kind, as `none` does (slugOf would read it as no Kind at all)
       const layers = layersOf(get('layers'));
-      out[get('set')] = { kind: /^[-–—]$/.test(get('kind')) ? 'none' : get('kind') ? slugOf(get('kind')) : null, part: get('part') || null, name: get('name') || null, states: statesOf(get('states')), ...(layers.length && { layers }) };
+      out[get('set')] = { kind: /^[-–—]$/.test(get('kind')) ? 'none' : get('kind') ? slugOf(get('kind')) : null, part: /^none$/i.test(get('part')) ? 'none' : get('part') || null, name: get('name') || null, states: statesOf(get('states')), ...(layers.length && { layers }) };
     }
   });
   return out;

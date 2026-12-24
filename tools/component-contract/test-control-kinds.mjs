@@ -26,6 +26,7 @@ const blocks = {
   field: { kind: 'field', parts: [part('field', 'input', 'textbox', { name: ['label'] })] },
   choice: { kind: 'choice', parts: [part('choice', ':is(input, select)', null, { name: ['label'] })] },
   toggle: { kind: 'toggle', parts: [part('toggle', null, 'switch')] },
+  pop: { kind: 'pop', parts: [part('open button', 'button', 'button', { name: ['content'], aria: ['aria-expanded', 'aria-disabled'], pseudo: [':disabled'] }), part('pop', 'dialog', 'dialog', { name: ['aria-label'] })] },
   link: { kind: 'link', parts: [part('link', 'a[href]', null, { name: ['content'] })] },
 };
 const box = (name, parent = 'root') => ({ kind: 'container', parent, ...(name && { name }) });
@@ -45,7 +46,7 @@ ok('a one-part kind gives the component its element, type, role, name rule and s
     part: 'switch', element: { value: 'input', from: SW }, type: { value: 'checkbox', from: SW }, attributes: { value: null, from: null },
     role: { value: 'switch', from: SW, native: false },
     name: { value: ['label', 'aria-label'], from: SW, by: 'Label', nameFrom: ['author', 'contents'], required: true, ruleFrom: aria },
-    states: { value: [], from: SW, pseudo: [':checked', ':disabled'], stated: [{ prop: 'On', value: 'True', attr: 'aria-checked' }] } } } });
+    states: { value: [], from: SW, pseudo: [':checked', ':disabled'], stated: [{ prop: 'On', value: 'True', attr: 'aria-checked', native: 'checked' }] } } } });
 });
 ok('no row: nothing is asked and one gap says so, though the name is a page\'s', () => {
   const r = read(contract('Switch'), row('Other', 'switch'));
@@ -118,6 +119,49 @@ ok('a role the page leaves to its element is HTML-AAM\'s, said as read there; on
   const r = read(contract('L'), row('L', 'link'));
   assert.deepEqual([r.parts.root.role, r.parts.root.attributes.value], [{ value: 'link', from: aria, native: true }, { href: true }]);
   assert.ok(gaps(read(contract('Pick'), row('Pick', 'choice'))).includes('root:role'));
+});
+const pop = () => ({ ...contract('Pop', { trigger: box('Trigger'), 'trigger/icon': box('Icon', 'trigger') }), variants: [{ when: { open: true }, add: { bubble: box('Bubble'), close: box('Close') } }] });
+ok('a part of several words is tied like any other', () => {
+  const r = read(pop(), row('Pop', 'pop', 'pop', '', '', '`trigger` → `open button`'));
+  assert.deepEqual([r.parts.trigger.part, gaps(r)], ['open button', []]);
+});
+ok('Part `none`: the component\'s own box is no part of the kind, with no gap, and its layers keep theirs', () => {
+  const r = read(pop(), row('Pop', 'pop', '`none`', '', '', 'trigger → open button; Bubble → pop'));
+  assert.deepEqual([Object.keys(r.parts), gaps(r)], [['trigger', 'bubble'], []]);
+  // (a kind of one part, whose only part was the root's by default)
+  assert.deepEqual([read(contract('Toggle', { knob: box('Knob') }), row('Toggle', 'switch', 'None', '', '', 'Knob → switch'))].map((x) => [Object.keys(x.parts), gaps(x)]), [[['knob'], []]]);
+});
+ok('Part `none`: a Name or a state the row gives the component\'s own box is a gap, never dropped', () => {
+  const r = read(pop(), row('Pop', 'pop', 'none', 'Label', 'Open=True → aria-expanded', 'trigger → open button; bubble → pop'));
+  assert.deepEqual(gaps(r), ['root:name', 'root:states']);
+  assert.match(r.unstated.gaps[1].why, /Open=True → aria-expanded.*on <layer>/);
+});
+ok('a layer only a variant adds is tied, by its id and by its Figma name', () => {
+  for (const by of ['bubble', 'Bubble']) assert.equal(read(pop(), row('Pop', 'pop', 'none', '', '', `${by} → pop`)).parts.bubble?.part, 'pop', by);
+});
+ok('a state given `on` a layer is that layer\'s alone, by id or by name; the rest stay the root\'s', () => {
+  const r = read(pop(), row('Pop', 'pop', 'pop', '', 'Open=True → aria-expanded on Trigger; Open=True → aria-busy', 'trigger → open button'));
+  assert.deepEqual([r.parts.trigger.states.stated, r.parts.root.states.stated].map((xs) => xs.map((x) => x.attr)), [['aria-expanded'], ['aria-busy']]);
+  assert.deepEqual(gaps(r), []);
+});
+ok('a state on a layer the component has not, or one tied to no part, is a gap', () => {
+  const r = read(pop(), row('Pop', 'pop', 'pop', '', 'Open → aria-expanded on gone; Open → aria-busy on close', 'trigger → open button'));
+  assert.deepEqual(gaps(r), ['gone:layer', 'close:states']);
+});
+ok('a state the element has of itself is given as its HTML attribute: stated so, or in aria the page leaves to the element', () => {
+  const of = (states, kind = 'switch', part_ = '') => read(contract('T'), row('T', kind, part_, '', states)).parts.root.states.stated.map((x) => x.native);
+  assert.deepEqual(of('On=True → checked; Off → disabled; On=False → aria-checked=false; On=Mixed → aria-checked=mixed; Err → aria-invalid'), ['checked', 'disabled', 'checked', null, null]);
+  // (aria-disabled is a page's own to state beside :disabled: a button that stays focusable)
+  assert.deepEqual(of('Off → aria-disabled; Off → disabled', 'pop', 'open button'), [null, 'disabled']);
+});
+ok('a native state its element has not, a box or another element, is a gap', () => {
+  const r = read(contract('L'), row('L', 'link', '', '', 'Off → disabled'));
+  assert.deepEqual([gaps(r), r.parts.root.states.stated[0].native], [['root:states'], null]);
+  assert.match(r.unstated.gaps[0].why, /HTML gives <a> no disabled/);
+  assert.match(read(contract('T'), row('T', 'toggle', '', '', 'Off → disabled')).unstated.gaps.at(-1).why, /a box has no state of its own/);
+});
+ok('a state the role requires and the row states is no gap', () => {
+  assert.ok(!gaps(read(contract('T'), row('T', 'toggle', '', '', 'On=True → aria-checked'))).includes('root:states'));
 });
 ok('selectorOf reads one tag, its type and its attributes, and refuses a list or a selector of no tag', () => {
   assert.deepEqual(selectorOf('a:not([href])'), { tag: 'a', type: null, attributes: { href: false }, plain: 'a' });

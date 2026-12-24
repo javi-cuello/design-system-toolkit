@@ -50,6 +50,8 @@ import { cssWide } from '../shared/web-names.mjs'; import { literalRe } from '..
 import CSS_VALUES from './css-values.json' with { type: 'json' };
 import RENDERING from './html-rendering.json' with { type: 'json' };
 import { htmlContent } from './html-content.mjs';
+import { ariaRoles, componentBlocks, implicitRole, kindRow } from '../shared/kb-facts.mjs';
+import { controlKinds } from './control-kinds.mjs';
 import { textStyleFields } from '../tokens/build-tokens.mjs';
 
 const require = createRequire(import.meta.url);
@@ -1106,12 +1108,50 @@ export function restacked(c, t = HOUSE, mains = NO_MAINS) {
    component name: the element, or null for none): a contract is read under its own library's settings. The contract
    names no element, and a name is no statement (the person's rule, 2026-12-11): unsaid, or a bare name whose library is
    not known, none, a box, and unsaidOf names the setting where the name reads as a button (buttonByName). An input or a
-   textarea said of a component that draws a text entry is that entry's element, inside its box (entryOf). */
+   textarea said of a component that draws a text entry is that entry's element, inside its box (entryOf). A component whose
+   stated kind is a native input that shows nothing inside it is the <label> round that input (wrappedOf). */
 export function controlOf(name) {
   if (!name || typeof name !== 'object') return null;
+  if (wrappedOf(name)) return 'label';
   const said = elementSaid(name);
   return ENTRY_ELEMENTS.has(said) && entryOf(name) ? null : said;
 }
+/* What the kind its project's Component kinds row states asks of a component's markup (control-kinds.mjs), each part with
+   its page's `focus` and `keys`: the one reading of it, for the sheet here, the names (to-markup-props.mjs) and the tree
+   (to-markup-build.mjs). Read once for a contract and its settings, the pages only where a row names a kind. Tested by
+   test-markup-kinds-controls.mjs. */
+const ASKED = new WeakMap(), KB_ROOT = fileURLToPath(new URL('../../', import.meta.url));
+let ROLES = null, BLOCKS = null;
+export const rolesOf = () => (ROLES ||= ariaRoles());
+export function kindAsks(c) {
+  const t = settingsOfContract(c), was = ASKED.get(c);
+  if (was && was.t === t) return was.asks;
+  const row = kindRow(c.component, t.componentKinds), blocks = row && row.kind ? (BLOCKS ||= componentBlocks(KB_ROOT)) : {};
+  const asks = controlKinds(c, t, blocks, row ? rolesOf() : null);
+  for (const p of Object.values(asks.parts)) { const { focus, keys } = blocks[asks.kind].parts.find((x) => x.part === p.part); Object.assign(p, { focus, keys }); }
+  ASKED.set(c, { t, asks });
+  return asks;
+}
+/* The checked state as a Component kinds row may write it: the input's own attribute, or the ARIA state that attribute says. */
+export const CHECKED = /^(aria-)?checked$/;
+/* The native input a component's stated kind asks for that shows nothing drawn inside it (a checkbox, a radio, a range, a
+   file): { element, type, checks }, or null. The component is then a <label> (controlOf) holding what the design draws and
+   the input, laid over it and seen through, so its words name it and its checked, disabled and focus are the browser's.
+   Never one that shows what is typed in it: ARIA gives those a role that owes no state (textbox, searchbox, spinbutton),
+   where a checkbox's or a slider's owes one the input itself holds; an input HTML-AAM gives no role is wrapped (the only
+   one a page asks for is a file's). Nor one whose own layer is the same part of its kind (a field round a placed box: that
+   one holds the input). `checks`: the state it owes is aria-checked, so the input is checked or not. */
+export function wrappedOf(c) {
+  if (!c || typeof c !== 'object') return null;
+  const row = kindRow(c.component, settingsOfContract(c).componentKinds);
+  if (!row || !row.kind || entryOf(c)) return null;
+  const { root, ...layers } = kindAsks(c).parts;
+  if (!root || root.element.value !== 'input' || !root.type.value || Object.values(layers).some((p) => p.part === root.part)) return null;
+  const own = implicitRole(`input[type=${root.type.value}]`, rolesOf()), owes = own ? rolesOf().roles[own].requiredProps : [];
+  return own && !owes.length ? null : { element: 'input', type: root.type.value, checks: owes.includes('aria-checked') };
+}
+/* The element a component's state is: the input inside its label (wrappedOf), else the control it is. */
+export const nativeOf = (c) => (wrappedOf(c) || {}).element || controlOf(c);
 /* An element HTML allows only inside a parent the drawing never gives it (an option or optgroup outside a select,
    datalist or optgroup: its host, or its caller, holds it), by the ARIA role it has there: Chrome draws such an option
    with its own label and none of its children (2026-12-17: a select's menu items, text 0 px wide), so it is drawn as
@@ -1197,9 +1237,11 @@ const through = (n, x, placed = [], main = null) => { const el = n.element && co
    field's Value text. */
 /* The checked state's Figma prop name a component's library states (audit-settings variants.checkedAxis): one name for
    the library, or by component name `{ "Checkbox": "Selected", "Tabs item": null }` (null, none); undefined where
-   nothing states it, the gap unsaidSettings names. */
+   nothing states it, the gap unsaidSettings names. A checkbox's or a radio's Component kinds row may say it too, its
+   `Prop=True → checked`. */
 export function checkedAxisOf(c) {
   const a = settingFor(c, 'checkedAxis');
+  if (a !== null && !a && (wrappedOf(c) || {}).checks) { const said = kindAsks(c).parts.root.states.stated.filter((s) => CHECKED.test(s.attr) && /^(true)?$/i.test(s.value ?? '')); if (said.length === 1) return said[0].prop; }
   return a === null ? null : a || undefined;
 }
 /* The boolean a component's checked state is (audit-settings variants.checkedAxis; unsaid, none): its key, or null. */
@@ -1208,7 +1250,8 @@ const CONTROLS = new WeakMap();
 function controlsOf(c) {
   const t = settingsOfContract(c);
   if (!CONTROLS.has(c) || CONTROLS.get(c).t !== t) {
-    const k0 = checkedKey(c), keys = k0 ? [k0] : [];
+    // (a component holding its own input is that input's: nothing it places is its control)
+    const k0 = wrappedOf(c) ? null : checkedKey(c), keys = k0 ? [k0] : [];
     const ids = (c.variants || []).filter((v) => keys.some((k) => k in (v.when || {}))).flatMap((v) => Object.keys(v.set || {}).filter((k) => k.endsWith('.with')).map((k) => k.slice(0, -'.with'.length)));
     // a field with no placeholder text of its own (no text entry): the text its Value fills is the input
     const v0 = !entryOf(c) && entryProps(c).val, val = v0 && c.props[v0].type === 'string' ? v0 : null;
@@ -1241,7 +1284,9 @@ export function condition(c, n, key, value, t = HOUSE, mains = null, library = {
   // the control or one inside it; never any control at all, so a card's footer button does not dim the card
   const placed = controlsOf(c).map((id) => chain(c, n, id, '', mains, library).slice(n.root.length + 3));
   // a box that names its control is that control's alone: a button beside it in the box is not it
-  const reach = (x) => [...(control || placed.length ? [] : [`:has(> ${x})`]), ...(control ? [`:has(> ${control}${x})`] : []), ...placed.flatMap((k) => [`:has(> ${k}${x})`, `:has(> ${k} ${x})`])];
+  // (the input inside the label it is, wrappedOf: from the host or, by class, from the label itself)
+  const inner = wrappedOf(c) && (n.element ? `${controlOf(c)} > ${nativeOf(c)}` : nativeOf(c));
+  const reach = (x) => inner ? [`:has(> ${inner}${x})`] : [...(control || placed.length ? [] : [`:has(> ${x})`]), ...(control ? [`:has(> ${control}${x})`] : []), ...placed.flatMap((k) => [`:has(> ${k}${x})`, `:has(> ${k} ${x})`])];
   const dis = disabledKey(c, t);
   // disabled: the control's own, or the attribute where the box has no control to disable (code-standard rule 9)
   // (a control drawn in its ARIA role, boundRoleOf, has no :disabled: its aria-disabled, which to-markup sets from it)
@@ -1250,7 +1295,7 @@ export function condition(c, n, key, value, t = HOUSE, mains = null, library = {
   const disabled = `:is(${[...(dis ? [`[${n.attr(dis)}]:not([${n.attr(dis)}="false"])`] : []), ':disabled', ...reach(':disabled'), ...ariaDis].join(', ')})`;
   if (p.role === 'interaction') {
     // a box that names no control is focused when what it holds is (a card's own button or link stands for it)
-    const focused = (ps) => (control || placed.length ? reach(ps) : [`:has(${ps})`]);
+    const focused = (ps) => (control || inner || placed.length ? reach(ps) : [`:has(${ps})`]);
     // each pointer state by the pseudo-class the settings give it: focus reaches what the box holds, a press its control
     const PS = Object.fromEntries(Object.entries(pseudoClasses(t)).map(([v, ps]) => [v, drawsFocus(ps) ? `:is(${[ps, ...focused(ps)].join(', ')})`
       : ps === ':active' && control ? `:is(:active, :has(> ${control}:active))` : ps]));
@@ -1264,7 +1309,7 @@ export function condition(c, n, key, value, t = HOUSE, mains = null, library = {
     // (a value only named, by no ruling of its own, is the box's own attribute, or none where it is the default: a placed
     // control's attribute of the same name says its own state, not this box's)
     const isNamed = (v) => (v === p.default ? `:is([${n.attr(key)}="${v}"], :not([${n.attr(key)}]))` : `[${n.attr(key)}="${v}"]`);
-    const holds = (x) => named.some((v) => HELD[v] === x) ? isNamed(named.find((v) => HELD[v] === x)) : `:is(${[x, ...(control || placed.length ? reach(x) : []), ...(native ? [`:has(> ${controlSel(native)}${x})`] : []), ...(p.values || []).filter((v) => HELD[v] === x && !PS[v]).map((v) => `[${n.attr(key)}="${v}"]`)].join(', ')})`;
+    const holds = (x) => named.some((v) => HELD[v] === x) ? isNamed(named.find((v) => HELD[v] === x)) : `:is(${[x, ...(control || inner || placed.length ? reach(x) : []), ...(native && !inner ? [`:has(> ${controlSel(native)}${x})`] : []), ...(p.values || []).filter((v) => HELD[v] === x && !PS[v]).map((v) => `[${n.attr(key)}="${v}"]`)].join(', ')})`;
     const others = (v) => [...new Set((p.values || []).filter((w) => HELD[w] && HELD[w] !== HELD[v] && (!PS[v] || PS[w] === PS[v])).map((w) => HELD[w]))].map((x) => `:not(${holds(x)})`).join('');
     // (keyboard focus is `:focus` too, https://www.w3.org/TR/selectors-4/#the-focus-visible-pseudo: a design that draws the
     // two apart has one state at a time, so the wider gives way where the narrower holds; and a box pressed is hovered too:
@@ -1295,6 +1340,8 @@ export function condition(c, n, key, value, t = HOUSE, mains = null, library = {
   // a box holding a native checkbox or radio, directly or as the control it places, is checked as the control is
   // (code-standard rule 9: the control's own)
   if (p.type === 'boolean' && key === checkedKey(c)) {
+    // (a label's input alone says it: the markup writes no attribute, which would stay as a click changes the input)
+    if (inner) return value ? `:has(> ${inner}:checked)` : `:not(:has(> ${inner}:checked))`;
     const placed = controlsOf(c).map((id) => chain(c, n, id, '', mains, library).slice(n.root.length + 3));
     const on = `:is(${[`[${a}]:not([${a}="false"])`, ...(placed.length ? [] : [':has(> :checked)']), ...placed.flatMap((k) => [`:has(> ${k}:checked)`, `:has(> ${k} :checked)`])].join(', ')})`;
     return value ? on : `:not(${on})`;
@@ -3505,6 +3552,8 @@ export function selfCheck(c, rules, mains, t = HOUSE, draw = null, { each = fals
 // keyed at no weight, so a variant's override on the part, written later, wins)
 // (the condition a size kept only while empty is written under: the box holding no element; from-code reads it back)
 export const EMPTY_ONLY = ':not(:has(*))';
+// (a label holding its own input, wrappedOf, is empty of what the design draws while it holds that alone)
+const emptySel = (m) => (m && wrappedOf(m) ? `:not(:has(> :not(${nativeOf(m)})))` : EMPTY_ONLY);
 const pseudoSel = (p) => (!p || p === 'turn' ? '' : p === 'scroll' ? ' > [data-scroll]' : p === 'empty' ? EMPTY_ONLY : p.startsWith('words=') ? ` > [data-words="${p.slice(6)}"]` : p.startsWith('run=') ? ` > [data-run="${p.slice(4)}"]` : p.startsWith('pointer=') ? `[data-pointer="${p.slice(8)}"]` : p.startsWith('icon=') ? `:where([data-icon=${JSON.stringify(p.slice(5))}])` : `::${p}`);
 /* A part's selector: the root, then each part on its way down, by child combinators (code-standard rule 5). */
 // (copyOf once per placed component and part: chain names every nested part through it, and a contract does not change)
@@ -3554,7 +3603,7 @@ function chain(c, n, id, rootCond, given = null, library = {}, info = null) {
   // share; with no library given, none is held, as the markup draws every placed instance then)
   const markOnly = (e) => e.kind === 'instance' && !heldBy(library || {}, e);
   // (a part drawn in a wrapper, turnedParts, is reached through it; `::turn` is the wrapper itself)
-  const turned = turnedParts(c), wrapper = (s) => `[data-turn="${partSeg(c, s)}"]`, copyMark = pseudo.startsWith('pointer='), tailSel = copyMark ? '' : pseudoSel(pseudo);
+  const turned = turnedParts(c), wrapper = (s) => `[data-turn="${partSeg(c, s)}"]`, copyMark = pseudo.startsWith('pointer='), tailSel = copyMark ? '' : pseudo === 'empty' ? emptySel(own === 'root' ? c : (({ kind, component, key = null }) => kind === 'instance' && mains(component, key))(allOf(c)[own] || {})) : pseudoSel(pseudo);
   const seg = (s, i) => { const e = c.anatomy[s] || findAdded(c, s) || {};
     if (pseudo === 'turn' && i === segs.length - 1) return scrollStep(c, s) + wrapper(s);
     // (a copy's own `[data-pointer]` on its hook, the host the markup puts it on, before the control inside: a placed
@@ -3957,6 +4006,7 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
     if (p.role === 'interaction') return `${k}: ${Object.entries(pseudoClasses(settings)).filter(([x]) => (p.pointer || []).includes(x)).map(([, ps]) => ps).join(', ')}`;
     if (entryOf(c) && k === entryOf(c).flag) return `${k}: the input's own :placeholder-shown`;
     if (k === disabledKey(c, settings)) return `${k}: the control's disabled`;
+    if (wrappedOf(c) && k === checkedKey(c)) return `${k}: the input's own :checked`;
     return `${k}: ${n.attr(k)}${p.type === 'boolean' ? '' : `="${(p.values || []).join('|')}" (default ${p.default}, or none)`}`;
   });
   if (hooks.length) lines.push(`/* Chosen by: ${said(hooks.join('; '))}. */`);
@@ -3991,6 +4041,15 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   // Cascade 4, https://drafts.csswg.org/css-cascade-4/#inheriting). :where weighs nothing, so a value the component's own
   // rule sets on its control stands, and a holder that sets none passes the initial value, as before)
   if (through(n, c)) lines.push(`  :where(${n.root}:not([hidden])${through(n, c)}) { ${PASSED.map((q) => `${q}: inherit;`).join(' ')} }`);
+  // (the native input a label holds, wrappedOf: over the whole of what is drawn, seen through, so a press, a drag and a file
+  // dropped anywhere on it are its own; what it lies in is the label, positioned at no weight, on the host where there is
+  // one, which passes it on, so a holder's own position for it stands. Its focus ring, unseen with it, is the label's till
+  // the design's own rule says another)
+  if (wrappedOf(c)) {
+    const box = n.root + through(n, c), input = nativeOf(c);
+    lines.push(`  :where(${n.root}) { position: relative; }`, `  :where(${box}:has(> ${input}:focus-visible)) { outline: auto; }`,
+      `  ${box} > ${input} { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; margin: 0; opacity: 0; cursor: inherit; }`);
+  }
   // a knob is read before the value it stands in for: the ring a part gives way to its holder's, and the disabled dim a
   // holder sets to 1 on what it holds so it dims once (code-standard rule 62), named as the scaffold names them
   const knob = (k, v) => `var(--${(naming && naming.prefix) || ''}${k}, ${v})`;
@@ -4167,7 +4226,7 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
     // (where a rule sizes the part while it is empty, that rule reads the hook there, and this one holds only while it
     // holds an element: as one selector weight, the later would roll the empty size back, revert-layer undoing every
     // declaration of this layer, https://drafts.csswg.org/css-cascade-5/#revert-layer)
-    if (r === baseRule) for (const [id, q] of unsaid) lines.push(`  ${partSel(id)}${emptied.has(`${id}\0${q}`) ? ':has(*)' : ''} {`, `    ${q}: ${hooked(id, q, 'revert-layer')};`, '  }');
+    if (r === baseRule) for (const [id, q] of unsaid) lines.push(`  ${partSel(id)}${emptied.has(`${id}\0${q}`) ? (id === 'root' && wrappedOf(c) ? `:has(> :not(${nativeOf(c)}))` : ':has(*)') : ''} {`, `    ${q}: ${hooked(id, q, 'revert-layer')};`, '  }');
   }
   // the inline axis's sign by direction, where a part is centred across (rules.mjs CENTRE_SHIFT): in the sheet itself, as a
   // project includes the component's sheet and nothing else of the toolkit's; also where the contract centres a layer

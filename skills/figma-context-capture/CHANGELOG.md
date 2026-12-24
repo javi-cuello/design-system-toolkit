@@ -1,5 +1,6 @@
 # Changelog — figma-context-capture
 
+- 3.7.0 (2026-12-24): the Component kinds table takes a Layers column (which part each layer is), Part `none` for a root that is no part, a state `on` a layer, and native states (`checked`, `disabled`). Case C28.
 - 3.6.4 (2026-12-24): A scale's value the snapshot does not say holds in its mode is listed among what was not read, with why.
 - 3.6.3 (2026-12-24): a scale's number that points into another collection is read there, and one the snapshot does not settle is a gap. Case C28.
 - 3.6.2 (2026-12-24): scripts/pass-c-scales.mjs ends by its exit code where a text collection cannot be read: an exit straight after the print cut the answer at 64 KB on a pipe.

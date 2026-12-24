@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { validate, ariaSplit, componentBlocks, factIds, unresolved, ariaRoles, wcagCriteria, COMPONENTS, A11Y_PAGES, componentKinds, kindOf, kindRow, implicitRole, kbConstant, variants, layersOf } from './kb-facts.mjs';
+import { validate, ariaSplit, componentBlocks, factIds, unresolved, ariaRoles, wcagCriteria, COMPONENTS, A11Y_PAGES, componentKinds, kindOf, kindRow, implicitRole, kbConstant, variants, layersOf, statesOf } from './kb-facts.mjs';
 import { axeStandards } from '../ui-check/axe-standards.mjs';
 
 const TK = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -111,6 +111,21 @@ ok('componentKinds: (negative) a table without Set and Kind is refused, not read
 const layersK = componentKinds('## Component kinds\n\n| Set | Kind | Layers |\n|---|---|---|\n| Tabs | tabs | `panel` -> `tabpanel`; tab row/tab 1 → tab |\n| Toggle | switch | |\n');
 ok('componentKinds: a Layers cell ties each layer to a part, with either arrow; a row stating none has no layers',
   JSON.stringify(layersK.Tabs.layers) === '[{"layer":"panel","part":"tabpanel"},{"layer":"tab row/tab 1","part":"tab"}]' && !('layers' in layersK.Toggle));
+const asked = (f) => { try { return JSON.stringify(f()); } catch (e) { return e.message; } };
+ok('layersOf: a part of several words is one part, and an entry with a second arrow is refused',
+  asked(() => layersOf('x -> close button; a/b → overflow indicator')) === '[{"layer":"x","part":"close button"},{"layer":"a/b","part":"overflow indicator"}]' && /Layers entry is/.test(asked(() => layersOf('x → tab y → tab'))));
+ok('statesOf: `on <layer>` gives the state to that layer, its name of several words too; without it, no layer is named',
+  asked(() => statesOf('Open=True → aria-expanded on Menu button; Open → aria-busy')) === '[{"prop":"Open","value":"True","attr":"aria-expanded","on":"Menu button"},{"prop":"Open","value":null,"attr":"aria-busy"}]');
+const pipedK = componentKinds('## Component kinds\n\n| Set | Kind | Part |\n|---|---|---|\n| `Grid | Wide` | list | None |\n| Grid \\| Slim | list | item |\n');
+ok('componentKinds: a set whose name holds a `|` is one set, in backticks or escaped; Part none is said in any case',
+  JSON.stringify(Object.entries(pipedK).map(([k, x]) => [k, x.kind, x.part])) === '[["Grid | Wide","list","none"],["Grid | Slim","list","item"]]');
+ok('the context template\'s Component kinds table has a column for each fact the reader takes', (() => {
+  const reads = [...String(componentKinds).matchAll(/get\('([a-z]+)'\)/g)].map((m) => m[1]);
+  const table = fs.readFileSync(path.join(TK, 'skills/figma-context-capture/assets/context-template.md'), 'utf8').split(/^#### Component kinds$/m)[1];
+  const head = /^\|(.*)\|$/m.exec(table)[1].split('|').map((x) => x.trim().toLowerCase());
+  return reads.length > 4 && [...new Set(reads)].sort().join() === [...head].sort().join();
+})());
+ok('no component page has a part called none, the word that says a set\'s root is no part', Object.values(componentBlocks(TK)).every((b) => b.parts.every((p) => p.part !== 'none')));
 assert.throws(() => layersOf('panel'), /Layers entry is/);
 assert.throws(() => layersOf('panel -> tabpanel; panel -> tab'), /two parts/);
 ok('layersOf: (negative) an entry with no part, or one layer given two, is refused', true);
