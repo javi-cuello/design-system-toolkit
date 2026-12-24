@@ -215,8 +215,16 @@ export function insetsIn(doc, unturnSrc, turnSrc, laidSrc) {
   // (each stays without its transition until all is put back and laid out: one let run would move the widths being read, and the page after)
   const still = (n, i) => { back(n, i); put(n, { transition: 'none' }); };
   const widths = () => texts.map((n) => parseFloat(getComputedStyle(n).width));
+  const places = () => new Map([...doc.querySelectorAll('[data-contract-id]')].flatMap((n) => {
+    // (a part turned in a wrapper that is a box: the wrapper's, the box its parent lays out or places, to-code turnedParts)
+    const tn = turnOf(n, getComputedStyle), r = rectOf(tn.flow), p = rectOf(tn.frame), q = (v) => +v.toFixed(2);
+    return r && p ? [[n.getAttribute('data-contract-id'), { x: q(r.left - p.left), y: q(r.top - p.top), end: q(p.right - r.right), bottom: q(p.bottom - r.bottom) }]] : [];
+  }));
   try {
     const own = widths();
+    texts.forEach((n) => put(n, { transition: 'none' }));
+    // (where each sits on the page as drawn, said as `drawn` where the whole px move it: centredEdges)
+    const drawn = places();
     for (const n of texts) put(n, { transition: 'none', flex: 'none', 'min-width': '0', 'max-width': 'none', width: 'max-content' });
     const most = widths();
     texts.forEach(still);
@@ -226,10 +234,9 @@ export function insetsIn(doc, unturnSrc, turnSrc, laidSrc) {
       const s = getComputedStyle(n), side = s.boxSizing === 'border-box' ? ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth'].reduce((t, k) => t + (parseFloat(s[k]) || 0), 0) : 0;
       put(n, { transition: 'none', width: `${Math.ceil(+(own[i] - side - (parseFloat(s.letterSpacing) || 0)).toFixed(4)) + side}px` });
     });
-    return Object.fromEntries([...doc.querySelectorAll('[data-contract-id]')].flatMap((n) => {
-      // (a part turned in a wrapper that is a box: the wrapper's, the box its parent lays out or places, to-code turnedParts)
-      const tn = turnOf(n, getComputedStyle), r = rectOf(tn.flow), p = rectOf(tn.frame), q = (v) => +v.toFixed(2);
-      return r && p ? [[n.getAttribute('data-contract-id'), { x: q(r.left - p.left), y: q(r.top - p.top), end: q(p.right - r.right), bottom: q(p.bottom - r.bottom) }]] : [];
+    return Object.fromEntries([...places()].map(([id, at]) => {
+      const was = drawn.get(id);
+      return [id, was && Object.keys(at).some((k) => at[k] !== was[k]) ? { ...at, drawn: was } : at];
     }));
   } finally { texts.forEach(still); widths(); texts.forEach(back); restore(); }
 }

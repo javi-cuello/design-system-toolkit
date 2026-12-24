@@ -3350,6 +3350,10 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   const scaled = centredEdges({ x: 18.66, y: -36 }, { horizontal: 'scale', vertical: 'scale' }, { x: 18.66, y: -36, end: -18.66, bottom: -36 });
   // covers from-code: constraint-scale
   ok('a scaled part keeps its far edges as measured', scaled.end === -18.66 && scaled.bottom === -36, scaled);
+  // 2026-12-24: its point and size are shares of the parent as the page draws it (55.34), so its far edge is that page's too:
+  // one off the page laid out at Figma's whole px (56) made its parent 0.22 narrower than drawn, and every number of it off
+  const drawnEdge = centredEdges({ x: 18.44, y: -36 }, { horizontal: 'scale', vertical: 'center' }, { x: 18.66, y: -36, end: -18.66, bottom: -36, drawn: { x: 18.44, y: -36, end: -18.44, bottom: -36 } });
+  ok('a scaled part takes its far edge off the page its point and size are read from', drawnEdge.end === -18.44 && drawnEdge.x === 18.44 && drawnEdge.bottom === -36, JSON.stringify(drawnEdge));
 }
 // the reading reads every combination of five props or more the design draws, as the round trip compares them all: a library's
 // square extra-small icon button needs five props off default, and was only predicted from the layers, wrongly
@@ -5368,6 +5372,10 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
       // (2026-12-24, a review: the text's style put back between the two measures let its own transitions run)
       const moving = await roomOf('<p style="min-width: 100.5px; transition: all 1s linear">slot</p>'), left = await call(tab, () => document.getAnimations().length);
       ok('…a text with a transition is measured at rest, and nothing is left moving on the page', Math.abs(moving.room - 259.5) < 0.05 && left === 0 && moving.kept, JSON.stringify([moving, left]));
+      // (a layer scaled with a box its words size: both layouts are said, each whole in itself)
+      await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>p { margin: 0; font: 12px Helvetica, Arial, sans-serif }</style><div data-contract-id="hug" style="position: relative; display: inline-flex; padding: 0 16px"><p>slot</p><i data-contract-id="hug/rip" style="position: absolute; left: 25%; top: 0; width: 100%; height: 10px"></i></div>' });
+      const hugW = await call(tab, () => document.querySelector('[data-contract-id=hug]').getBoundingClientRect().width), rip = (await insetsAt())['hug/rip'];
+      ok('…and a part scaled with a box its words size says where it sits on the page as drawn beside the one at whole px', hugW % 1 !== 0 && rip.x === Math.ceil(hugW) / 4 && rip.end === -rip.x && !!rip.drawn && Math.abs(rip.drawn.x - hugW / 4) < 0.02 && Math.abs(rip.drawn.x + rip.drawn.end) < 0.02, JSON.stringify([hugW, rip]));
       const whole = await roomOf('<p>———</p>');
       ok('…and one already a whole px wide gains none', whole.raw[0] === 36 && whole.room === 324, JSON.stringify(whole));
     } finally { await browser.close(); }

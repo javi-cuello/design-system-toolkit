@@ -804,13 +804,14 @@ export function insidePlaced(raw, id, marks = new Set()) {
    its parent), as derive.cjs writes a centred part's: (x - end) / 2 is its centre's distance from the parent's. So
    its near edge is that measure's too, the one laid out at Figma's whole px (insetsIn), never another's beside it. A far edge
    already said stays. And on an axis code scales it with its parent (a share), its far edge as measured too, as derive.cjs
-   writes a scaled part's where the parent states no number: x + w + end is the parent's size it is a share of.
+   writes a scaled part's where the parent states no number: x + w + end is the parent's size it is a share of. Its point
+   and size are read off the page as drawn, so its far edge is that page's (`inset.drawn`, where the two layouts differ).
    Tested by test-from-code.mjs. */
 export function centredEdges(at, constraints, inset) {
   const out = { ...at }, far = (c) => c === 'center' || c === 'scale';
   for (const [k, near, end] of [['horizontal', 'x', 'end'], ['vertical', 'y', 'bottom']]) {
     if (!far(constraints[k]) || out[end] != null || inset[end] == null) continue;
-    out[end] = inset[end];
+    out[end] = (constraints[k] === 'scale' && inset.drawn ? inset.drawn : inset)[end];
     if (constraints[k] === 'center' && inset[near] != null) out[near] = inset[near];
   }
   return out;
