@@ -4355,6 +4355,8 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   if (noParts.size) lines.push(`/* No part of the component it is in, so no rule here (the markup is to draw it, with a style of its own): ${said([...noParts].map(([inside, ids]) => `${at(ids)} (inside ${inside}, which has none for it)`).join('; '))}. */`);
   if (unread.size) lines.push(`/* Not written, as CSS cannot say it: ${said([...unread].map(([f, ids]) => `${f} on ${at(ids)}`).join('; '))}. */`);
   if (gaps.length) lines.push(`/* Not recorded by the contract, so not written (${gaps.length}): ${said(gaps.map((g) => `${g.at} (${g.why})`).join('; '))}. */`);
+  const held = [], ordered = statesInOrder(rules, c, settings, held);
+  if (held.length) lines.push(`/* Drawn in the design's own order where both states hold, as moving one would change what it draws alone: ${said(heldPairs(held, c).join('; '))}. */`);
   // (a boolean variable another collection's mode moves is written as that collection's default mode has it: tokens/modes.cjs)
   const moved = booleansIn(c, settings).filter((x) => settings.booleanModes[x].otherwise);
   if (moved.length) lines.push(`/* Shown or hidden as the default mode of the collection it points into has it; another mode there says otherwise, and is not written: ${said(moved.map((x) => `${x} (${settings.booleanModes[x].otherwise.join(', ')})`).join('; '))}. */`);
@@ -4478,7 +4480,7 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   const hugsOnHost = new Set(through(n, c) ? ['inline-size', 'block-size'].filter((q) => { const vs = rules.map((r) => (r.parts.root || new Map()).get(q)).filter(Boolean); return vs.length && vs.every((d) => d.v === 'fit-content'); }) : []);
   const unusable = (k) => !IDENT.test(k), atDefault = (k, v) => v === ((c.props || {})[k] || {}).default;
   const shaped = shapedParts(c, rules);
-  for (const r0 of [...statesInOrder(rules, c, settings), ...checkedFrames(c)]) {
+  for (const r0 of [...ordered, ...checkedFrames(c)]) {
     if (Object.entries(r0.when).some(([k, v]) => unusable(k) && !atDefault(k, v)) || (r0.except || []).some(([k, v]) => unusable(k) && atDefault(k, v))) continue;
     const r = Object.entries(r0.when).some(([k]) => unusable(k)) || (r0.except || []).some(([k]) => unusable(k))
       ? { ...r0, when: Object.fromEntries(Object.entries(r0.when).filter(([k]) => !unusable(k))), ...(r0.except ? { except: r0.except.filter(([k]) => !unusable(k)) } : {}) } : r0;
@@ -4598,7 +4600,7 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
    later in projects.cjs STACKED is drawn, whichever the design lists first. No drawing of the design moves by it: it holds
    one state at a time, so a rule passes only rules of its other states, and no rule that may hold beside it and sets a
    property of the same family (its first word), on any part, as two parts can be one element. One held back by such a rule
-   stays where it was, and is `held` (test-to-code-states.mjs asks). */
+   stays where it was, and is `held` beside the state that draws over it: the sheet says each pair (heldPairs). */
 export function statesInOrder(rules, c, t = HOUSE, held = []) {
   const PS = pseudoClasses(t), key = Object.keys(c.props || {}).find((k) => c.props[k].role === 'interaction');
   const rank = (r) => (r.except ? -1 : PROJECTS.STACKED.findIndex((x) => x.includes(PS[r.when[key]])));
@@ -4610,9 +4612,20 @@ export function statesInOrder(rules, c, t = HOUSE, held = []) {
     const under = (x) => { const its = rank(x); return its >= 0 && its < mine && meets(r, x); };
     const last = out.findLastIndex((x, j) => j > i && under(x)); if (last < 0) continue;
     const own = sets(r), stops = out.slice(i + 1, last + 1).some((x) => (rank(x) < 0 || x.when[key] === r.when[key]) && [...sets(x)].some((p) => own.has(p)));
-    if (stops) held.push(r); else { out.splice(i, 1); out.splice(last, 0, r); }
+    if (stops) held.push([r, out[last]]); else { out.splice(i, 1); out.splice(last, 0, r); }
   }
   return out;
+}
+
+/* Each pair of states statesInOrder left as the design lists them, with the parts and properties both set: `press under
+   hover (root background)`. */
+function heldPairs(held, c) {
+  const key = Object.keys(c.props || {}).find((k) => c.props[k].role === 'interaction'), pairs = new Map();
+  for (const [r, over] of held) {
+    const at = `${r.when[key]} under ${over.when[key]}`, both = pairs.get(at) || pairs.set(at, new Set()).get(at);
+    for (const [id, d] of Object.entries(r.parts)) for (const p of d.keys()) if (over.parts[id] && over.parts[id].has(p)) both.add(`${id} ${p}`);
+  }
+  return [...pairs].map(([at, both]) => `${at} (${[...both].join(', ')})`);
 }
 
 /* The lines a rule wrote (from `at` on), held to where the pointer hovers (knowledge/code/css-architecture.md, Interaction

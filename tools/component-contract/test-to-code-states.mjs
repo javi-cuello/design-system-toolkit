@@ -63,6 +63,10 @@ import { chip, ok, passed, sheetRules } from './fixtures/to-code-cases.mjs';
   { const at = (when, p) => ({ when, parts: { root: new Map([[p, { v: 'x' }]]) } }), c = { props: { state: { role: 'interaction' } } }, t = { pseudoClasses: { hover: ':hover', focus: ':focus' } };
     const ask = (p) => { const held = [], rules = [at({ state: 'focus' }, 'background'), at({ size: 'sm' }, p), at({ state: 'hover', size: 'sm' }, 'background')], out = statesInOrder(rules, c, t, held); return [out.map((r) => rules.indexOf(r)).join(''), held.length]; };
     ok('…never past a rule that may hold beside it and sets the same, which is told as held', JSON.stringify([ask('color'), ask('background-color')]) === '[["120",0],["012",1]]', JSON.stringify([ask('color'), ask('background-color')])); }
+  // (…and the sheet says so, by the two states and what both set: nobody finds it by pressing a focused box)
+  { const kinds = (between) => toCss({ ...chip, props: { ...chip.props, state: { ...chip.props.state, values: ['rest', 'press', 'hover'], pointer: ['press', 'hover'] } }, variants: [{ when: { state: 'press' }, set: { 'root.background': 'C/press', 'root.opacity': 0.5 } }, ...between, { when: { state: 'hover', size: 'sm' }, set: { 'root.background': 'C/hover' } }] }, 'chip', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
+    const line = (sheet) => (/\/\* Drawn in the design's own order[^*]*\*\//.exec(sheet) || [''])[0], says = [line(kinds([{ when: { size: 'sm' }, set: { 'root.background': 'C/sm' } }])), line(kinds([]))];
+    ok('…and the sheet names the two states and what both set, none where the order could be put right', /: press under hover \(root background\)\. \*\/$/.test(says[0]) && says[1] === '', JSON.stringify(says)); }
   const all = [...new Set([...Object.values(HOUSE.pseudoClasses), ...Object.entries(YIELDS).flat()].filter(Boolean))], ranked = STACKED.flat();
   ok('…and every pseudo-class the house settings or the map name has its place in that order, once', all.length > 3 && all.every((x) => ranked.filter((y) => y === x).length === 1), JSON.stringify(all));
 
