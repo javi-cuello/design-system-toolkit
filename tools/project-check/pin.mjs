@@ -8,7 +8,7 @@
  *                                                         project's snapshot.config.json as `toolkitPin`
  *
  * The toolkit's entries a project's own files call (init.mjs's shims: project-check/check.mjs, pre-push.mjs,
- * commit-msg.mjs, tokens/build.mjs) call `handOff` first: where the project names a `toolkitPin` other than the
+ * commit-msg.mjs, tokens/build.mjs) and its parity run (parity/run.mjs) call `handOff` first: where the project names a `toolkitPin` other than the
  * commit this toolkit is at, the entry runs again from a copy of the toolkit at that commit (`~/.toolkit/pins/<sha>`,
  * a shared clone of this repo, never one of its worktrees), its arguments, input and exit code passed through, so
  * main's changes reach a project's gates only when the project moves its pin. No pin: the live toolkit, as before.

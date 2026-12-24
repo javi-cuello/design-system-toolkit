@@ -74,6 +74,14 @@ broken('a reference inside a shadow layer pointed at nothing', 'effect-style.ts'
 broken('a whole token missing', 'semantic.ts', /^\s*strong: [^\n]*,\n/m, '', /carries every token by path/);
 broken('a value replaced by a wrong literal', 'primitives-colour.ts', /'#161616'/, "'#ff0000'", /equals what the JSON resolves to/);
 
+// a folder that holds other files: only the modules of an earlier run are replaced, and one in the way is never written over
+const kept = fs.mkdtempSync(path.join(dir, 'kept-')), at = (f) => path.join(kept, f);
+run('generate-ts.mjs', dir, kept); fs.renameSync(at('semantic.ts'), at('gone.ts')); fs.writeFileSync(at('mine.ts'), 'export const x = 1;\n'); fs.mkdirSync(at('sub')); fs.writeFileSync(at('sub/a.txt'), 'a');
+const over = run('generate-ts.mjs', dir, kept);
+ok('a folder that holds other files keeps them, and a module of an earlier run goes', over.status === 0 && fs.existsSync(at('mine.ts')) && fs.existsSync(at('sub/a.txt')) && fs.existsSync(at('semantic.ts')) && !fs.existsSync(at('gone.ts')), over.stderr + fs.readdirSync(kept));
+fs.writeFileSync(at('index.ts'), 'export {};\n'); const way = run('generate-ts.mjs', dir, kept);
+ok('…and a file of another\'s under a name it writes is refused, nothing written', way.status === 1 && /index\.ts in .* was not written by this tool/.test(way.stderr) && fs.readFileSync(at('index.ts'), 'utf8') === 'export {};\n', way.stderr);
+
 // nothing to read is a failure, never a pass
 const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'tokens-ts-empty-'));
 const none = run('generate-ts.mjs', empty);

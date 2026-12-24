@@ -223,8 +223,13 @@ for (const [slug, { modes, single }] of collections) {
 }
 
 /* ---- write ---- */
-fs.rmSync(OUT, { recursive: true, force: true });
+// (only what it wrote before goes, known by its own header: the folder may hold a person's files)
+const MINE = '* GENERATED from the DTCG token files.', out = (f) => path.join(OUT, f);
 fs.mkdirSync(OUT, { recursive: true });
+const there = fs.readdirSync(OUT).filter((f) => f.endsWith('.ts')), mine = there.filter((f) => fs.readFileSync(out(f), 'utf8').includes(MINE));
+const taken = [...modules.keys(), 'index'].map((n) => `${n}.ts`).filter((f) => there.includes(f) && !mine.includes(f));
+if (taken.length) { console.error(`${taken.join(', ')} in ${OUT} was not written by this tool: nothing written; give another out-dir or move it`); process.exit(1); }
+for (const f of mine) fs.rmSync(out(f));
 for (const [slug, { value, imports }] of modules) {
   const importLines = [...imports].sort()
     .map(dep => `import { ${moduleName(dep)} } from './${dep}';`).join('\n');

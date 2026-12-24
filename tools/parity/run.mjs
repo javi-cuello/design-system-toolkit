@@ -30,31 +30,36 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { loadProject, scopeTargets, componentKindsOf } from './project.mjs';
-import { adapt, plan as planFor, carriers } from './adapt.mjs';
-import { unstated, unstatedLines } from './placed.mjs';
-import { diff, BAD } from './diff.mjs';
-import { measure } from './probe.mjs';
-import { pageOnlyLines } from './page-only.mjs';
-import { partNames } from './part-names.mjs';
-import { isFocus, heldOn } from './states.mjs';
-import { asWaiver, staleAcross, looseBounds, appWaivers, recordExcused, translationsFor, translationRules, stale, exercises, a11yWaiver, a11yRuleOf } from './waivers.mjs';
-import { lessons, lessonsIndex, deviations, triage } from './lessons.mjs';
-import { forceState, releaseStates } from '../shared/cdp.mjs';
-import * as shots from './shots.mjs';
-import { baseline } from './baseline.mjs';
-import { saveReport, closeTarget, NOTHING_MATCHED } from './parity-report.mjs';
-import { compareNames } from '../shared/output.mjs';
-import { session, windowFor, drivePage, measuredOf, sharedPages, readShares } from './session.mjs';
-import { timer, summary, slower, keep, scopeOf } from './timing.mjs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { handOff } from '../project-check/pin.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-import * as gates from './gates.mjs';
-import * as ax from './ax.mjs';
-import { samePath } from '../shared/real-path.mjs';
-import { variantValues } from '../shared/names.js';
-import { slugsOf } from '../tokens/names.mjs';
+// a project's pinned toolkit measures it, as its check runs (PS4): the live engine read a pinned project's 6,282 values as moved
+// where its pin read 1,358; so nothing of this toolkit is loaded before this
+const at = process.argv.indexOf('--repo');
+await handOff(path.resolve(at < 0 ? '.' : process.argv[at + 1] || '.'), 'tools/parity/run.mjs');
+const { loadProject, scopeTargets, componentKindsOf } = await import('./project.mjs');
+const { adapt, plan: planFor, carriers } = await import('./adapt.mjs');
+const { unstated, unstatedLines } = await import('./placed.mjs');
+const { diff, BAD } = await import('./diff.mjs');
+const { measure } = await import('./probe.mjs');
+const { pageOnlyLines } = await import('./page-only.mjs');
+const { partNames } = await import('./part-names.mjs');
+const { isFocus, heldOn } = await import('./states.mjs');
+const { asWaiver, staleAcross, looseBounds, appWaivers, recordExcused, translationsFor, translationRules, stale, exercises, a11yWaiver, a11yRuleOf } = await import('./waivers.mjs');
+const { lessons, lessonsIndex, deviations, triage } = await import('./lessons.mjs');
+const { forceState, releaseStates } = await import('../shared/cdp.mjs');
+const shots = await import('./shots.mjs');
+const { baseline } = await import('./baseline.mjs');
+const { saveReport, closeTarget, NOTHING_MATCHED } = await import('./parity-report.mjs');
+const { compareNames } = await import('../shared/output.mjs');
+const { session, windowFor, drivePage, measuredOf, sharedPages, readShares } = await import('./session.mjs');
+const { timer, summary, slower, keep, scopeOf } = await import('./timing.mjs');
+const gates = await import('./gates.mjs');
+const ax = await import('./ax.mjs');
+const { samePath } = await import('../shared/real-path.mjs');
+const { variantValues } = await import('../shared/names.js');
+const { slugsOf } = await import('../tokens/names.mjs');
 
 /* The command line, closed: a flag nobody reads is refused, because
    `--acept` ran an unscoped full run and accepted nothing, in silence. */

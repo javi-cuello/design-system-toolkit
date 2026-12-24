@@ -212,6 +212,8 @@ ok('a project whose every page is a route may name the app host, and then owes t
     const b = pinnedBuild({ dir: '../sb', tag: 'v1' }, path.join(home, 'design-system-context.md'));
     ok('a relative dir is read against the context document; the build says its tag, its stamp and its stories\' hash',
       b.dir === sb && b.tag === 'v1' && b.stamp === 'v1' && /^[0-9a-f]{16}$/.test(b.index) && pinnedBuild({ dir: '../none', tag: 'v1' }, path.join(home, 'x.md')).index === null);
+    fs.writeFileSync(path.join(sb, 'iframe.html'), '<script src="main.1a.js">'); const first = pinnedBuild({ dir: '../sb', tag: 'v1' }, path.join(home, 'x.md')).index; fs.writeFileSync(path.join(sb, 'iframe.html'), '<script src="main.2b.js">');
+    ok('a build of other code with the same stories is another build', first !== b.index && pinnedBuild({ dir: '../sb', tag: 'v1' }, path.join(home, 'x.md')).index !== first);
     ok('a mapping for a component the snapshot does not hold is said, never measured', p.orphans.length === 1 && /gone/.test(p.orphans[0]));
     // gap 2: a library whose code is compared (code.repo) sent the self leg down the compared path, which needs the
     // code's mappings; the self leg renders none of the code, so it loads with its mappings unreadable

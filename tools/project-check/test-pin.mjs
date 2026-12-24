@@ -133,7 +133,10 @@ try {
   ok('…and a pin set by hand whose install fails stops the entry, saying so', atRun.status === 2 && /could not be installed/.test(atRun.stderr) && !fs.existsSync(path.join(pins, F)), atRun);
 
   // nothing of the live checkout but pin.mjs is loaded before a hand-off: the real entries import only node and pin.mjs statically
-  for (const f of ['tools/project-check/check.mjs', 'tools/project-check/pre-push.mjs', 'tools/project-check/commit-msg.mjs', 'tools/tokens/build.mjs']) {
+  // (every entry that hands off, found by its call: a list kept by hand here had left the parity run out)
+  const entries = execFileSync('git', ['-C', REAL, 'grep', '-l', '-E', 'await handOff\\(', '--', 'tools/*.mjs', ':!*/test-*'], { encoding: 'utf8' }).trim().split('\n').filter((f) => f !== 'tools/project-check/pin.mjs');
+  ok('the gates a project runs hand off to its pin: its check, its hooks, its token build and its parity run', ['tools/project-check/check.mjs', 'tools/project-check/pre-push.mjs', 'tools/project-check/commit-msg.mjs', 'tools/tokens/build.mjs', 'tools/parity/run.mjs'].every((f) => entries.includes(f)), entries);
+  for (const f of entries) {
     const statics = [...fs.readFileSync(path.join(REAL, f), 'utf8').matchAll(/^import .* from '([^']+)';$/gm)].map((m) => m[1]).filter((m) => !m.startsWith('node:') && !/pin\.mjs$/.test(m));
     ok(`${f} loads no toolkit module but pin.mjs before its hand-off`, !statics.length, statics);
   }
