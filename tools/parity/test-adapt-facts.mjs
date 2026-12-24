@@ -129,13 +129,18 @@ ok('what follows a mask is cut by one, by luminance only where the mask is; a la
 })());
 // https://www.w3.org/TR/css-transforms-2/#individual-transforms; https://developers.figma.com/docs/plugins/api/InstanceNode/#scalefactor
 // covers parity: instance-scale
-ok('an instance resized with the scale tool is scaled as much by the code, by transform, scale or zoom', [{ transform: 'matrix(1.5, 0, 0, 1.5, 0, 0)' }, { transform: 'none', scale: '1.5' }, { transform: 'none', zoom: '1.5' }].every((r) => meets({ type: 'INSTANCE', scaleFactor: 1.5 }, '-scale', r) === true)
-  && meets({ type: 'INSTANCE', scaleFactor: 1.5 }, '-scale', { transform: 'none', scale: 'none', zoom: '1' }) === false && get({ type: 'INSTANCE' }, '-scale').length === 0);
+ok('an instance resized with the scale tool is scaled as much by the code, by transform, scale or zoom', [{ transform: 'matrix(1.5, 0, 0, 1.5, 0, 0)' }, { transform: 'none', scale: '1.5' }, { transform: 'none', zoom: '1.5' }].every((r) => meets({ type: 'INSTANCE', scaleFactor: 1.5 }, '-scale', { '-fills-box': 'no', ...r }) === true)
+  && meets({ type: 'INSTANCE', scaleFactor: 1.5 }, '-scale', { transform: 'none', scale: 'none', zoom: '1', '-fills-box': 'no' }) === false && get({ type: 'INSTANCE' }, '-scale').length === 0);
 // covers parity: instance-scale
 ok('a picture drawn to its box is scaled by the box it has, with any transform on it; an element that holds its own is asked its transform, and a size not known is said', (() => {
-  const at = (picture, side, more, w = 12) => rows({ type: 'INSTANCE', scaleFactor: 0.75, w, h: w }, { transform: 'none', scale: 'none', zoom: '1', width: side, height: side, '-fills-box': picture, ...more }, '-scale')[0].kind;
-  return at('yes', '12px') === 'match' && at('yes', '16px') === 'differs' && at('yes', '16px', { scale: '0.75' }) === 'match' && at('yes', '12px', { scale: '0.75' }) === 'differs' && at('no', '12px') === 'differs' && at('no', '16px', { scale: '0.75' }) === 'match'
-    && at('yes', 'auto') === 'unresolved' && at('yes', '12px', {}, null) === 'unresolved';
+  const at = (picture, more, w = 12) => rows({ type: 'INSTANCE', scaleFactor: 0.75, w, h: w }, { transform: 'none', scale: 'none', zoom: '1', width: '12px', height: '12px', '-fills-box': picture, ...more }, '-scale')[0].kind, box = (w, h = w) => ({ w, h });
+  return at(box(12)) === 'match' && at(box(16)) === 'differs' && at(box(16), { scale: '0.75' }) === 'match' && at(box(12), { scale: '0.75' }) === 'differs' && at('no') === 'differs' && at('no', { scale: '0.75' }) === 'match'
+    && at(null) === 'unresolved' && at(box(NaN)) === 'unresolved' && at(box(12), {}, null) === 'unresolved' && at(box(24, 6)) === 'unresolved';
+})());
+// covers parity: instance-scale reverse-z-index grid-child-anchor
+ok('a stored reading from before what scales, stacks or places an element was recorded is said, never judged', (() => {
+  const old = (kind, prop, expected, more = {}) => diff([{ layer: 'X', selector: '.x', assertions: [{ kind, prop, expected, from: 'x', ...more }] }], { X: { transform: 'matrix(0.75, 0, 0, 0.75, 0, 0)', scale: 'none', zoom: '1', width: '12px', height: '12px', '-fills-box': 'yes' }, Y: {} })[0].kind;
+  return old('scaled', '-scale', 0.75, { box: { w: 12, h: 12 } }) === 'unresolved' && old('gridLine', 'grid-row-start', { start: 1, span: 1 }) === 'unresolved' && old('stacked', '-on-top', 'over', { over: ['Y'] }) === 'unresolved' && old('isolated', '-isolated', 'isolate') === 'unresolved';
 })());
 // https://www.w3.org/TR/css-text-4/#hanging-punctuation-property
 // covers parity: hanging-punctuation

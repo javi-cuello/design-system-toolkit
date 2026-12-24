@@ -59,9 +59,10 @@
  *                  is; null where it holds none
  *   -under         the background the element sits on: its nearest ancestor
  *                  that paints one, null where none does
- *   -fills-box     'yes' where the element is a picture its box scales: an svg
- *                  with a viewBox, or an image, a video or a canvas whose
- *                  object-fit grows it
+ *   -fills-box     the content box, `{ w, h }`, of a picture its box scales: an
+ *                  svg by its viewBox or its symbols', or an image, a video or
+ *                  a canvas by its object-fit; 'no' of any other element, null
+ *                  where it is not known
  *   -cell          the grid lines the element stands on, `{ row, column }`, each
  *                  { start, span } or { unread: why } (shared/page-place.mjs)
  *   -tracks        how many tracks a grid's template sizes on each axis and what
@@ -342,6 +343,25 @@ export function probe(sections, opts) {
     const [a, b] = p === 'width' ? ['Left', 'Right'] : ['Top', 'Bottom'];
     return `${v + parseFloat(cs[`padding${a}`]) + parseFloat(cs[`padding${b}`]) + parseFloat(cs[`border${a}Width`]) + parseFloat(cs[`border${b}Width`])}px`;
   };
+  /* What a picture is drawn to: its content box, { w, h }, where its box scales it; 'no' where what it draws has a size of
+     its own; null where neither is known. An svg is scaled by its viewBox (SVG 2 §8.2), or by that of each symbol it uses
+     at the size of its box (§5.5: a <use> of no size is 100%); one with neither draws in px, where nothing it holds is
+     sized by it. An image, a video or a canvas is by its object-fit (css-images-3 §the-object-fit). */
+  const fillsBox = (el, cs) => {
+    const side = (p, a, b) => parseFloat(borderBox(el, cs, p)) - [a, b].reduce((t, x) => t + parseFloat(cs[`padding${x}`]) + parseFloat(cs[`border${x}Width`]), 0);
+    const box = () => ({ w: side('width', 'Left', 'Right'), h: side('height', 'Top', 'Bottom') });
+    if (/^(IMG|VIDEO|CANVAS)$/.test(el.tagName)) return /^(fill|contain|cover)$/.test(cs.objectFit) ? box() : cs.objectFit === 'none' ? 'no' : null;
+    if (/^(OBJECT|EMBED)$/.test(el.tagName) || !/^(normal|none)$/.test(cs.content)) return null;
+    if (el.tagName !== 'svg') return !el.childNodes.length && /url\(|image-set\(/.test(`${cs.backgroundImage} ${cs.maskImage}`) ? null : 'no';
+    const viewed = (n) => !!n.viewBox && !!n.viewBox.baseVal && n.viewBox.baseVal.width > 0;
+    if (viewed(el)) return box();
+    const parts = [...el.children].filter((n) => !/^(title|desc|metadata|defs|symbol|style|script)$/.test(n.localName));
+    const whole = (n) => { const s = getComputedStyle(n), id = /^#(.+)$/.exec(n.getAttribute('href') || n.getAttribute('xlink:href') || ''), of = id && (el.getRootNode().getElementById(id[1]) || document.getElementById(id[1]));
+      return !!of && /^(symbol|svg)$/.test(of.localName) && viewed(of) && ['width', 'height'].every((p) => /^(auto|100%)$/.test(s[p]) && /^(100%)?$/.test(n.getAttribute(p) || '')) && ['x', 'y'].every((p) => n[p].baseVal.value === 0) && [s.transform, s.translate, s.rotate, s.scale, s.offsetPath].every((v) => v === 'none'); };
+    if (parts.length && parts.every((n) => n.localName === 'use' && whole(n))) return box();
+    const sized = parts.flatMap((n) => [n, ...n.querySelectorAll('*')]).some((n) => /^(use|svg|image|foreignObject)$/.test(n.localName) || [...n.attributes].some((a) => /%/.test(a.value)));
+    return sized ? null : 'no';
+  };
   const read = (el, cs, pseudo, p) => {
     if (p === '-clipped') return clipping(el, cs);
     if (p === '-stacking') return stacking(cs, pseudo ? null : el);
@@ -371,7 +391,7 @@ export function probe(sections, opts) {
       return seen && paints(el) ? 'yes' : 'no';
     }
     if (p === '-text') return wordsOf(el);
-    if (p === '-fills-box') return !pseudo && (/^(IMG|VIDEO|CANVAS)$/.test(el.tagName) ? /^(fill|contain|cover)$/.test(cs.objectFit) : el.tagName === 'svg' && !!el.viewBox.baseVal && el.viewBox.baseVal.width > 0) ? 'yes' : 'no';
+    if (p === '-fills-box') return pseudo ? 'no' : fillsBox(el, cs);
     if (p === '-stack') return stackingChain(el, pseudo, lifts, getComputedStyle);
     if (p === '-tracks') return pseudo ? null : gridMakes(el, getComputedStyle);
     if (p === '-cell') return pseudo ? null : gridCell(el, getComputedStyle);

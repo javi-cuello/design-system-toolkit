@@ -275,15 +275,18 @@ export const KINDS = {
     compare: (e, a) => !/^[A-Z]+$/.test(e) || (e === 'LUMINANCE') === (a === 'LUMINANCE'),
   },
   // How far an element is scaled: its transform's, its scale's and its zoom's together (css-transforms-2 §ctm, css-viewport-1
-  // §zoom), and, for a picture drawn to its box (probe.mjs -fills-box), its box's over the box unscaled (`box`, the scaled one).
+  // §zoom), and, for a picture drawn to its box (probe.mjs -fills-box), its content box's over the design's box unscaled (`box`, the scaled one).
   scaled: {
-    reads: ['transform', 'scale', 'zoom', '-fills-box', 'width', 'height'],
+    reads: ['transform', 'scale', 'zoom', '-fills-box'],
     read: ({ record: r, assertion: { expected, box } }) => {
       const m = /^matrix\(([^)]*)\)$/.exec(r.transform || ''), [a, b, c, d] = m ? m[1].split(',').map(Number) : [1, 0, 0, 1];
       if (!m && r.transform && r.transform !== 'none') return unread(`a scale inside ${r.transform}`);
       const [sx = 1, sy = sx] = !r.scale || r.scale === 'none' ? [] : r.scale.split(/\s+/).map(Number), z = parseFloat(r.zoom);
-      const grown = r['-fills-box'] !== 'yes' ? 1 : box ? expected * Math.sqrt((parseFloat(r.width) / box.w) * (parseFloat(r.height) / box.h)) : NaN;
-      return Number.isFinite(grown) ? +(Math.sqrt(Math.abs((a * d - b * c) * sx * sy)) * (Number.isFinite(z) ? z : 1) * grown).toFixed(4) : unread('the scale of a picture drawn to its box, where a size is not known');
+      const to = r['-fills-box'];
+      if (to !== 'no' && !(to && to.w > 0 && to.h > 0)) return unread('a scale, where whether the element\'s box scales what it draws, and to what size, is not recorded');
+      if (to !== 'no' && !box) return unread('the scale of a picture drawn to its box, where its size in the design is not known');
+      const [across, down] = to === 'no' ? [1, 1] : [to.w / box.w, to.h / box.h].map((x) => x * expected), grown = Math.sqrt(across * down);
+      return near(across, down, 1e-3) ? +(Math.sqrt(Math.abs((a * d - b * c) * sx * sy)) * (Number.isFinite(z) ? z : 1) * grown).toFixed(4) : unread('one scale of a picture drawn to a box of another shape than the design\'s');
     },
     compare: (e, a, _, t = {}) => near(e, a, (t.scaled || 0) + 1e-3),
   },

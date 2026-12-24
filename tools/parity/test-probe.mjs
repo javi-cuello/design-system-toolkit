@@ -269,9 +269,16 @@ try {
     ok('in Chrome a grid says how many rows its template sizes, a repeat counted out, what sizes the rest, which way its content adds to it, and that some may stand before its first line; one that fills by itself gives no count, and a box that is no grid nothing; the rows a stray line makes are counted',
       JSON.stringify(got) === JSON.stringify(['0,auto,true,false,0', '5,12px 30px,true,true,', ',auto,false,false,0', '0,auto,true,false,4', '0,auto,true,false,0', null]), JSON.stringify(got)); }
   // covers parity: instance-scale
-  { const fills = async (id) => (await read({ L: { selector: id, props: ['-fills-box'] } }, {}, null)).k.L['-fills-box'], got = [];
+  { await call(tab, () => { document.body.insertAdjacentHTML('beforeend', `<div id="pictures"><svg width="0" height="0"><symbol id="sixteen" viewBox="0 0 16 16"><path d="M0 0h16v16H0z"/></symbol><symbol id="bare"><path d="M0 0h16v16H0z"/></symbol></svg>
+        <svg id="padded" viewBox="0 0 16 16" style="box-sizing: border-box; width: 24px; height: 24px; padding: 4px"><path id="padded-in" d="M0 0h16v16H0z"/></svg><svg id="edged" viewBox="0 0 16 16" style="width: 24px; height: 24px; padding: 1px; border: 3px solid"><path id="edged-in" d="M0 0h16v16H0z"/></svg>
+        <svg id="used" width="12" height="12"><title>x</title><use id="used-in" href="#sixteen"/></svg><svg id="used-sized" width="12" height="12"><use href="#sixteen" width="16" height="16"/></svg><svg id="used-bare" width="12" height="12"><use href="#bare"/></svg><svg id="used-away" width="12" height="12"><use href="sprite.svg#sixteen"/></svg>
+        <svg id="shared" width="12" height="12"><rect width="100%" height="100%"/></svg><svg id="pathed" width="12" height="12"><path d="M0 0h16v16H0z"/></svg><img id="least" alt="" width="12" height="12" style="object-fit: scale-down"><i id="masked" style="mask-image: url(#m)"></i></div>`); });
+    const fills = async (id) => { const x = (await read({ L: { selector: id, props: ['-fills-box'] } }, {}, null)).k.L['-fills-box']; return x && x.w ? `${x.w}x${x.h}` : String(x); }, got = [], more = [];
     for (const id of ['#viewed', '#grown', '#canvas', '#unviewed', '#kept', '#inner', '#viewed::before', '#box']) got.push(await fills(id));
-    ok('in Chrome a picture its box scales is an svg with a viewBox, an image or a canvas; an svg without one, an image kept at its own size, a part of an svg, a pseudo-element and a box of text are not', got.join() === 'yes,yes,yes,no,no,no,no,no', got.join()); }
+    for (const id of ['#padded', '#edged', '#used', '#used-sized', '#used-bare', '#used-away', '#shared', '#pathed', '#least', '#masked']) more.push(await fills(id));
+    const wide = await call(tab, () => { const w = ['padded-in', 'edged-in', 'used-in'].map((id) => document.getElementById(id).getBoundingClientRect().width); document.querySelector('#pictures').remove(); return w; });
+    ok('in Chrome a picture its box scales is an svg with a viewBox, an image or a canvas; an svg without one, an image kept at its own size, a part of an svg, a pseudo-element and a box of text are not', got.join() === '12x12,12x12,16x16,no,no,no,no,no', got.join());
+    ok('in Chrome a picture is scaled to its content box, within its padding and its edges, and an svg of a symbol by the symbol\'s viewBox; one sized by neither, or by what the page does not tell, is said', more.join() === '16x16,24x24,12x12,null,null,null,null,no,null,null' && wide.join() === '16,24,12', JSON.stringify([more, wide])); }
   // covers parity: reverse-z-index
   // (Chrome's own order: the colour drawn, the top box made clear, the next one drawn, until the page's own white)
   { const cases = await call(tab, () => {
