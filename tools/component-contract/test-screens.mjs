@@ -471,7 +471,13 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
   const pair = await draw([text('Row', 'a'), text('Row', 'b')], [T('Row', 'a'), T('Row', 'b')], [], 2);
   check('…and the same two in a second instance of it are said at their own places and counted', pair.rows.length === 2 && pair.assisted === 4 && pair.taken.every((t) => t.count === 2 && new Set(t.paths).size === 2) && takenSaid(pair.taken).split('(at 2 places)').length === 3, pair);
   const second = await draw([icon('x'), icon('x')], [I('x'), I('y')]);
-  check('a second of a name the instance holds once is said as its number absent, never as no layer of that name', only(second, 'x in Bar (number 2 of that name asked for, and 1 there: the instance at its place taken, y)'), second);
+  const oneOfTwo = 'x in Bar (2 of that name asked for, and 1 there: taken for number 1)';
+  check('a second of a name the instance holds once is said as its number absent, never as no layer of that name, and the first is said too', only(second, oneOfTwo, 'x in Bar (number 2 of that name asked for, and 1 there: the instance at its place taken, y)'), second);
+  // (which of the two asked for that one is, nothing states: a swap renames the layer it is set on, so the first may be another)
+  const elsewhere = await draw([{ ...icon('x'), instanceOf: 'house' }, { ...icon('x'), instanceOf: 'y' }], [I('Glyph', { of: 'k-y' }), I('x')]);
+  check('two swaps asked of one name the instance holds once: the one given to it is said', only(elsewhere, oneOfTwo), elsewhere);
+  const words = await draw([text('Row', 'a'), text('Row', 'b')], [T('Row', 'a')]);
+  check('…and two texts, the second not drawn', only(words, 'Row in Bar (2 of that name asked for, and 1 there: taken for number 1)') && words.missing.some((m) => /^Row inside Bar/.test(m)), words);
   const third = await draw([icon('x'), icon('x'), icon('x')], [I('x'), I('x'), I('y')]);
   check('…and a third where it holds two', third.rows.includes('x in Bar (number 3 of that name asked for, and 2 there: the instance at its place taken, y)'), third);
   const swapped = await draw([icon('house'), icon('house')], [I('x'), I('y')]);
@@ -491,11 +497,11 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(path.join(dir, 'figma.json'), JSON.stringify({ name: 'S', page: 'P', id: '1:100', tree: { type: 'FRAME', name: 'S', w: 200, h: 60, layout: 'VERTICAL', children: [] } }));
       const where = { repo, paths: { screens: path.join(repo, 'screens') }, files: { library: { key: 'LIB' }, screens: { key: 'PROD' } } };
-      for (const [what, d] of [['twins', twins], ['an instance at its place', place]]) {
+      for (const [what, d] of [['twins', twins], ['an instance at its place', place], ['twins in two placed instances', pair]]) {
         const { said, say } = heard(), lost = d.missing.filter((m) => !/^Root's/.test(m));
         const run = () => ({ ok: true, out: `drawn screen 1:100 in 1.0s\nscreen missing: ${JSON.stringify(lost)}\n${d.taken ? `screen taken: ${JSON.stringify(d.taken)}\n` : ''}` });
         const r = await drawScreens(where, 'p', 'COPY', { run, log: say, readBack: async (ids) => ({ _meta: { notFound: [] }, screens: ids.map((id) => ({ id, tree: { type: 'FRAME', name: 'S', w: 200, h: 60, layout: 'VERTICAL', children: [] } })) }) });
-        check(`eval --screens: ${what} drawn by less than the name are not counted as not drawn, and are said`, !said.some((l) => /not drawn/.test(l)) && said.some((l) => l.includes(`${d.rows.length} taken by less than its own name`)) && !r.results[0].missing.length && r.results[0].taken.length === d.rows.length, { said, r: r.results });
+        check(`eval --screens: ${what} drawn by less than the name are not counted as not drawn, and are said`, !said.some((l) => /not drawn/.test(l)) && said.some((l) => l.includes(`, ${d.assisted} taken by less than its own name`)) && !r.results[0].missing.length && r.results[0].taken.length === d.rows.length, { said, r: r.results });
       }
     } finally { fs.rmSync(repo, { recursive: true, force: true }); }
   }
@@ -528,6 +534,31 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
       const before = { shape: {}, missing: d.missing.filter((m) => !/ taken/.test(m)) }, now = { shape: {}, missing: d.missing, ...(d.taken && { taken: d.taken }) };
       check(`shapeDiff: ${what} said as taken is no move of the drawing`, d.assisted > 0 && !shapeDiff(before, now).length, shapeDiff(before, now));
     }
+  }
+
+  // what a screen puts on a layer by the place REST gives it, its pictures and a template's booleans: the same rule
+  {
+    const box = (name, children = []) => ({ type: 'FRAME', name, w: 40, h: 40, children });
+    const at = async (children, extra, opts = {}, known = {}) => {
+      const f = fakeFigma({ known });
+      const r = await runOffline(pluginCode({ ...screenContract({ ...screen, tree: { type: 'FRAME', name: 'S', w: 200, h: 60, children } }), ...extra }, { variants }, { screen: opts }), f);
+      if (r.error) throw new Error(r.error);
+      return { rows: (r.taken || []).map((t) => t.why), count: (r.taken || []).reduce((n, t) => n + (t.count || 1), 0), assisted: r.unstated.assisted['by-place'] || 0, missing: r.missing, taken: r.taken };
+    };
+    const image = (...path) => ({ at: path, fills: [{ type: 'IMAGE', imageHash: 'h', scaleMode: 'FILL' }] }), bool = (...layers) => ({ templateProps: { On: { type: 'BOOLEAN', default: false, layers } } });
+    const why = (name, what) => `${name} (${what}: it or a layer above it is one of several of its name, taken by its number)`;
+    const holds = (d, n, ...rows) => JSON.stringify(d.rows) === JSON.stringify(rows) && d.count === n && d.assisted === n;
+    const rows = () => [box('Row', [box('Logo')]), box('Row', [box('Logo')])];
+    const pics = await at(rows(), { pictures: [image(['Row', 0], ['Logo', 0]), image(['Row', 1], ['Logo', 0])] });
+    check('a screen\'s pictures put on layers only a number tells apart are said, each counted', holds(pics, 2, why('Logo', 'its picture')), pics);
+    const one = await at([box('Row', [box('Logo')])], { pictures: [image(['Row', 0], ['Logo', 0])] });
+    check('…and one its names alone find is not', holds(one, 0), one);
+    const shows = await at(rows(), bool([['Row', 1]]), { template: true });
+    check('a template\'s boolean put on one of two layers of a name is said', holds(shows, 1, why('Row', 'shown by On')), shows);
+    const showsOne = await at([box('Row')], bool([['Row', 0]]), { template: true });
+    check('…and one its name alone finds is not', holds(showsOne, 0), showsOne);
+    const inBar = await at([{ type: 'INSTANCE', name: 'Bar', instanceOf: 'Bar', instanceOfKey: 'old-bar', props: {}, w: 200, h: 40, children: [text('Row', 'a'), text('Row', 'b')] }], { pictures: [image(['Bar', 0], ['Row', 1])] }, {}, { 'k-bar': { name: 'Bar', layers: [T('Row', 'a'), T('Row', 'b')] } });
+    check('…a picture on a layer already said as taken by its number is that one layer still', inBar.count === 2 && inBar.assisted === 2 && !inBar.missing.some((m) => /picture/.test(m)), inBar);
   }
 
   // the kinds themselves: one that lost nothing never reaches `missing`, is counted by its rule, and the closing line ends with it

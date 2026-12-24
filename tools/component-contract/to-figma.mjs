@@ -3087,13 +3087,16 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       return shown.length ? shown : all;
     };
     // (one of several layers of its name, told apart by its number alone, or a shown one taken over a hidden one: said at
-    // the layer asked for, whichever part is being drawn when it is found again; a name one layer has says nothing, nor one
-    // this drawing gave a layer taken by its place, `renamed`, said there. `in`, not `inside`: that is a layer not drawn)
+    // the layer asked for, whichever part is being drawn when it is found again; a name one layer has says nothing, unless
+    // the design asks for more of it than the instance holds: which of those it is is not stated then; nor one this drawing
+    // gave a layer taken by its place, `renamed`, said there. `in`, not `inside`: that is a layer not drawn)
     const renamed = new Set();
     const byNumber = (id, up) => {
       const name = variant.anatomy[id].name, all = sameNamed(up, name), i = nthOf(id);
       const hidden = 'children' in up ? up.children.filter((c) => c.name === name).length - all.length : 0;
-      if (all[i] && !renamed.has(all[i].id) && all.length + hidden > 1) missing.say('by-place', `${name} in ${up.name} (several layers there have that name${hidden ? `, ${hidden} of them hidden` : ''}: number ${i + 1} of ${hidden ? 'those that show' : 'them'} taken)`, [doing.variant, id].filter(Boolean).join(' › '));
+      const asked = Object.values(variant.anatomy).filter((x) => x.parent === variant.anatomy[id].parent && x.name === name).length;
+      const why = all.length + hidden > 1 ? `several layers there have that name${hidden ? `, ${hidden} of them hidden` : ''}: number ${i + 1} of ${hidden ? 'those that show' : 'them'} taken` : asked > all.length ? `${asked} of that name asked for, and ${all.length} there: taken for number ${i + 1}` : null;
+      if (all[i] && !renamed.has(all[i].id) && why) missing.say('by-place', `${name} in ${up.name} (${why})`, [doing.variant, id].filter(Boolean).join(' › '));
       return all[i];
     };
     // a walked contract's layer inside a placed instance is the one its walk recorded by id (snapshot 0.135.0 on: Figma's
@@ -3822,7 +3825,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       }
       if (Object.keys(map).length) nodes.root.setSharedPluginData(DATA_NS, 'library-ids', JSON.stringify(map));
     };
-    comps.push({ node: nodes.root, anatomy: variant.anatomy, nodes, inner, cell: variant.cell, place: variant.place, order: variant.order, libraryIds });
+    comps.push({ node: nodes.root, said: doing.variant, anatomy: variant.anatomy, nodes, inner, cell: variant.cell, place: variant.place, order: variant.order, libraryIds });
   }
   doing.variant = 'the set'; doing.part = ''; step('text, effect and colour styles', true);
   await Promise.all([...toStyle.map(([n, st, t]) => tried(t, () => n.setTextStyleIdAsync(st.id))), ...toEffect.map(([n, st, t]) => tried(t, () => n.setEffectStyleIdAsync(st.id))), ...toFill.map(([n, st, t, set = 'setFillStyleIdAsync']) => tried(t, () => n[set](st.id)))]);
@@ -4223,6 +4226,15 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // (a screen's slot samples taken out before the absolute layers are placed: taking them out later shrinks the frames
   // that hug them, and Figma moves no layer pinned to a bottom when a frame hugs smaller (a page's footer left
   // 900 px above its screen's end, live 2026-12-11))
+  // a layer of a screen by its place as REST gives it: at each level its name and its number among those of that name. One
+  // only its number tells apart from another is said, `what` being what is put on it, at the part it was drawn as: one
+  // already said there is one layer still
+  const layerAt = (at, what) => {
+    let n = set, numbered = false;
+    for (const [name, k] of at) { const all = n ? (n.children || []).filter((c) => c.name === name) : []; numbered ||= all.length > 1; n = all[k] || null; }
+    if (n && numbered) missing.say('by-place', `${n.name} (${what}: it or a layer above it is one of several of its name, taken by its number)`, [comps[0].said, Object.keys(comps[0].nodes).find((id) => comps[0].nodes[id] === n) || at.map(([name, k]) => (k ? `${name} ${k + 1}` : name)).join(' › ')].filter(Boolean).join(' › '));
+    return n;
+  };
   // a template drawn new takes the properties its screens set on their instances: a boolean shows the layer of its name
   // (a modal a template holds hidden, shown by the screens that open it), as the original template's did
   if (P.screen && P.screen.template && P.screen.props && set.type === 'COMPONENT' && !screenTarget) {
@@ -4234,8 +4246,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         const key = set.addComponentProperty(name, 'BOOLEAN', x.default);
         // (the layers the original template bound it to, by name and same-named sibling at each level (x.layers, read from
         // the screens file); where none is known, the one layer of the property's name)
-        const byPath = (at) => { let n = set; for (const [nm, k] of at) n = n && (n.children || []).filter((c) => c.name === nm)[k] || null; return n; };
-        const layers = x.layers.map(byPath);
+        const layers = x.layers.map((at) => layerAt(at, `shown by ${name}`));
         for (const layer of layers) if (layer) layer.componentPropertyReferences = { ...(layer.componentPropertyReferences || {}), visible: key };
         if (!layers.some(Boolean)) missing.say('undrawn', `${name} (a property its screens set: the layer it shows is not in the drawing)`);
       } catch (err) { missing.say('refused', `${name} (the template's property: ${String(err && err.message || err).split('\n')[0]})`); }
@@ -4265,8 +4276,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   if (P.screen && Array.isArray(P.screen.pictures) && P.screen.pictures.length) {
     let put = 0;
     for (const pic of P.screen.pictures) {
-      let n = set;
-      for (const [name, k] of pic.at) n = n && (n.children || []).filter((c) => c.name === name)[k] || null;
+      const n = layerAt(pic.at, 'its picture');
       if (n && 'fills' in n) { try { n.fills = pic.fills; put++; } catch (x) { /* refused: a row */ } }
     }
     for (const m of [...missing]) if (/^an image fill/.test(m)) missing.delete(m);

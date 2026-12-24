@@ -16,7 +16,7 @@ export const GAP_KINDS = {
   undrawn: { is: 'stated, and not in the drawing as stated: its layer is not there, was made again, or came out otherwise' },
   'by-name': { is: 'a variable bound by its name, its collection not reached or not stated', assisted: true },
   'lowest-id': { is: 'one of several copies of a variable in the file, taken by the lowest id', assisted: true },
-  'by-place': { is: 'a layer inside a placed instance taken by its place, or by its number among several of its name', assisted: true, drawn: true },
+  'by-place': { is: 'a layer taken by its place, or by its number among several of its name', assisted: true, drawn: true },
 };
 /* What a drawing, an update in place and a text's ranges could not write (`missing`): a Set of rows, each said with its kind
    (`say`) and every place it was met (`at`, the part being drawn unless handed in); `again` adds this place to the rows a
@@ -54,3 +54,5 @@ export function gapList(at = () => 'the drawing') {
 
 /* The layers a drawing took by less than their own name (its result's `taken`), as its closing line ends with them; none, ''. */
 export const takenSaid = (taken) => ((taken || []).length ? `; drawn, taken by less than its own name: ${taken.map((t) => `${t.why}${t.count ? ` (at ${t.count} places)` : ''}`).join(', ')}` : '');
+/* How many layers those rows are: a row is its words, met at every place it was. */
+export const takenCount = (taken) => (taken || []).reduce((n, t) => n + (t.count || 1), 0);

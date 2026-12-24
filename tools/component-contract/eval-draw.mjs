@@ -10,7 +10,7 @@ import { ACCOUNT_SPENT } from './cloud-draw.mjs';
 import { COST_LINE } from './lend.mjs';
 import { NOTICE_LINE } from './draw-target.mjs';
 import { drawSettings, PAGE_HOLDS, writeKept, unansweredFrom, NOT_ANSWERING, UNMEASURED } from './to-figma.mjs';
-import { takenSaid } from './gap-list.mjs';
+import { takenCount, takenSaid } from './gap-list.mjs';
 import { libraryOf } from '../parity/project.mjs';
 import { hiddenFromPublishing, contractLibrary } from './layers.mjs';
 import { closureOf } from './site.mjs';
@@ -195,7 +195,7 @@ export async function drawScreens(where, label, into, { reference = null, inPlac
       const id = (/drawn screen (\S+)/.exec(r.out) || [])[1];
       let missing = []; try { missing = JSON.parse((/screen missing: (.*)/.exec(r.out) || [])[1] || '[]'); } catch { /* said in out */ }
       let handWords = []; try { handWords = JSON.parse((/screen hand words: (.*)/.exec(r.out) || [])[1] || '[]'); } catch { /* said in out */ }
-      if (r.ok && id) { const taken = takenIn(r.out); drawn.push({ screen: s, id, missing, taken, handWords, ms: Date.now() - t }); log(`${s.id}: drawn in ${((Date.now() - t) / 1000).toFixed(1)}s${missing.length ? `, ${missing.length} not drawn from the library` : ''}${taken.length ? `, ${taken.length} taken by less than its own name` : ''}`); }
+      if (r.ok && id) { const taken = takenIn(r.out); drawn.push({ screen: s, id, missing, taken, handWords, ms: Date.now() - t }); log(`${s.id}: drawn in ${((Date.now() - t) / 1000).toFixed(1)}s${missing.length ? `, ${missing.length} row(s) not drawn from the library` : ''}${taken.length ? `, ${takenCount(taken)} taken by less than its own name` : ''}`); }
       else { failed.push({ screen: s.id, why: whyNot(r.out) }); log(`${s.id}: not drawn: ${whyNot(r.out)}`); }
     }
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
