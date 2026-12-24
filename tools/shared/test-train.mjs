@@ -401,7 +401,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) { console.log("noise"); 
     const sw = await until(() => { const s = train(main, 'status', '--plan', plan).out; return /: waiting on|: ended/.test(s) && s; });
     assert.match(sw, /measure of stage S7 at [0-9a-f]{8} since \d\d:\d\d: waiting on lib-b, under the bar: a whole-stage re-measure waits on their fronts/, sw);
     assert.doesNotMatch(sw, /re-plan due/, sw);
-    assert.match(summaryLine(main), /; measure waiting on lib-b \(bin\/train status\)$/);
+    // (the refused run's end starts lib-b's own run, which the summary says as running until it is refused too: read once
+    // that run is on record and has ended, never between the two)
+    const own = await until(() => { const s = runsLog().some((x) => x.measure?.lib === 'lib-b') && summaryLine(main); return s && !/; measure running/.test(s) && s; });
+    assert.match(own, /; measure waiting on lib-b \(bin\/train status\)$/);
     // control: an exit 2 with a plain refusal (a usage error, an unknown label), not the wait line, is a measure ended
     fs.writeFileSync(path.join(tmp, 'refused.sh'), '#!/bin/sh\necho "no context document for nope"\nexit 2\n', { mode: 0o755 });
     fs.writeFileSync(plan, table(`\`sh ${tmp}/refused.sh\``, `\`sh ${tmp}/exit.sh\``));
