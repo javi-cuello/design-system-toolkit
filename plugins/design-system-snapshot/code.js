@@ -1,4 +1,4 @@
-// Design system snapshot — v0.154.4 · plugin-standard v1.1.0
+// Design system snapshot — v0.155.0 · plugin-standard v0.155.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1173,7 +1173,7 @@ async function collectTokens() {
     const mode = collection.modes.find((m) => !modeName || m.name === modeName) || collection.modes[0];
     /** @type {Record<string, unknown>} */ const out = {};
     /** @type {Record<string, string>} */ const alias = {};
-    /** @type {Record<string, { id: string, collection: string | null, collectionId: string, modeId?: string, modes?: number }>} */ const aliasTo = {};
+    /** @type {Record<string, { id: string, collection: string | null, collectionId: string, modeId?: string, modes?: number, further?: string[] }>} */ const aliasTo = {};
     /** @type {Record<string, string>} */ const keys = {};
     // the fields Figma's picker offers each variable in; mode-independent, as a key is
     /** @type {Record<string, string[]>} */ const scopes = {};
@@ -1226,7 +1226,7 @@ async function collectTokens() {
       while (raw && typeof raw === 'object' && 'type' in raw && raw.type === 'VARIABLE_ALIAS') {
         const hop = await variable(raw.id);
         const target = hop && await newest(hop);
-        if (!target) break;
+        if (!target) { if (led) delete led.further; break; }
         const tc = await figma.variables.getVariableCollectionByIdAsync(target.variableCollectionId);
         // Without case: one collection's `Dark` is another's `dark`, and an
         // exact match falls through to the target's FIRST mode — a Light
@@ -1239,8 +1239,10 @@ async function collectTokens() {
         // variable (plugin-api.d.ts, resolveForConsumer), so the value here holds for the mode it was read at alone. The
         // variable, its collection and that mode by Figma's own ids, the collection's entry by its name, and how many
         // modes it has, since this payload may hold no entry of it: a reader takes
-        // the layer's mode of it instead, and follows that entry's own alias on from there)
-        if (!ref) { ref = target.name; led = { id: target.id, collection: tc ? entryName(tc, await localNamesOf()) : null, collectionId: target.variableCollectionId, ...(tc && tm && { modeId: tm.modeId, modes: tc.modes.length }) }; }
+        // the layer's mode of it instead, and follows that entry's own alias on from there. `further`, 0.155.0: the
+        // collections of several modes the value crosses after that one, which only the chain read here says; none, [])
+        if (!ref) { ref = target.name; led = { id: target.id, collection: tc ? entryName(tc, await localNamesOf()) : null, collectionId: target.variableCollectionId, ...(tc && tm && { modeId: tm.modeId, modes: tc.modes.length, further: [] }) }; }
+        else if (led && led.further && tc && tc.modes.length > 1) led.further.push(entryName(tc, await localNamesOf()));
         raw = tm ? target.valuesByMode[tm.modeId] : undefined;
       }
       const motion = v.resolvedType === 'EASING' || v.resolvedType === 'TIMING';
@@ -1560,7 +1562,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.154.4';
+const VERSION = '0.155.0';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is

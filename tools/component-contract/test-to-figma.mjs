@@ -620,6 +620,9 @@ ok('and its drawing, a component of its own name, is held to it', verify(one, { 
         tokenValueAt(tokens, 'bg/surface', { root: { modes: { theme: 'dark' } }, box: { parent: 'root' } }, 'box') === '#161616' && tokenValueAt(tokens, 'bg/surface', { root: {}, box: { parent: 'root' } }, 'box') === '#ffffff'
         && tokenValueAt({ collections: { ...tokens.collections, Two: { modes: ['M'], defaultMode: 'M', values: { M: { 'space/8': 9 } } } } }, 'space/8', { root: {} }, 'root') === undefined
         && tokenValueAt(tokens, 'nope', { root: {} }, 'root') === undefined);
+      const led = { collections: { Theme: { id: 'C:T', modes: ['Light', 'Dark'], defaultMode: 'Light', values: { Light: { ink: '#111111' }, Dark: { ink: '#eeeeee' } } }, Part: { modes: ['Value'], defaultMode: 'Value', values: { Value: { label: '#111111' } }, alias: { Value: { label: 'ink' } }, aliasTo: { Value: { label: { id: 'v', collection: 'Theme', collectionId: 'C:T', modes: 2, further: [] } } } } } };
+      ok('…and a token that aliases another collection\'s is held to its value in the mode in force there',
+        tokenValueAt(led, 'label', { root: { modes: { theme: 'dark' } } }, 'root') === '#eeeeee' && tokenValueAt(led, 'label', { root: {} }, 'root') === '#111111');
       // (review: a one-mode collection's mode is its default though none is recorded; an axis two collections share is set
       // on the one `modeIn` names; an alpha held at the byte both store)
       const shared = { collections: { A: { modes: ['Light', 'Dark'], defaultMode: 'Light', values: { Light: { a: '#000000' }, Dark: { a: '#111111' } } }, B: { modes: ['Light', 'Dark'], defaultMode: 'Light', values: { Light: { b: '#222222' }, Dark: { b: '#333333' } } } } };
@@ -5202,6 +5205,10 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     const r = await runOffline(pluginCode(c, { variants: { Ic: { Ic: 'k-ic' } } }), fakeFigma({ known: lib })), g = Object.entries(r.shape).find(([k]) => k.endsWith('/Glyph'))[1];
     ok('row 59: a vector with both a fill and a stroke is not told which the colour is: neither painted, said; a graphic not found recolours no vector of its instance, said',
       !r.error && !('fills' in g) && g.strokes[0].color.r === 0 && r.missing.includes("Glyph's colour (its vector has both a fill and a stroke: which one the colour is not stated)") && r.missing.includes('Gone inside I'), JSON.stringify([r.error, g, r.missing])); }
+  { const { fakeFigma, runOffline } = await import('./offline-figma.mjs'), why = 'Ink/far, which aliases gone, whose collection (Brand) this snapshot holds no entry of';
+    const r = await runOffline(pluginCode({ contract: 1, component: 'Far', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 10, height: 10, background: 'Ink/far', opacity: 'Dim/far' } } }, { valuesUnread: { 'Ink/far': why, 'Dim/far': 'Dim/far, unread' } }), fakeFigma({}));
+    ok('a token neither bound nor of a known value says why its value is not known, a colour and a number alike',
+      !r.error && r.missing.includes(`Ink/far (nor is its value known: ${why})`) && r.missing.includes('Dim/far (nor is its value known: Dim/far, unread)') && !r.missing.some((m) => /nor a variable found|nor a value\)/.test(m)), JSON.stringify([r.error, r.missing])); }
   const unaligned = await drawnOffline(bare({}, { anatomy: { root: { kind: 'container', width: 100, height: 40, layout: { direction: 'row', align: 'center' } } } }));
   ok('a layout\'s alignment the contract does not state is not written as MIN, said (the walk records one on every auto layout, the typings give none)',
     rootOf(unaligned).primaryAxisAlignItems === 'CENTER' && !('counterAxisAlignItems' in rootOf(unaligned)) && unaligned.missing.includes("Root's alignment (not stated: left at Figma's own)"), JSON.stringify([rootOf(unaligned), unaligned.missing]));
@@ -5775,13 +5782,15 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     (swapped.value || {}).characters !== '2 selected' && swapped.r.missing.some((m) => /^Value inside S \(the drawing of _Switch in this file no longer holds the layer its library ids name for I1:2;5:3, changed since it was drawn: draw _Switch again\)/.test(m)), JSON.stringify([swapped.value, swapped.r.missing]));
 }
 { // a name two collections hold with different values: the value drawn unbound is the one the drawn layers bind it in
-  const { drawnValues } = await import('./to-figma.mjs');
+  const { drawnValues, unreadValues } = await import('./to-figma.mjs');
   const T = { collections: { A: { modes: ['Light'], values: { Light: { edge: '#111', pad: 4 } } }, B: { modes: ['Light'], values: { Light: { edge: '#00f', pad: 4 } } } } };
   const at = (...layers) => drawnValues(T, ['edge', 'pad'], 'light', { variants: layers.map((from) => ({ anatomy: { root: { background: 'edge', ...(from && { collections: { edge: from } }) } } })) });
   ok("a token two collections hold is drawn at the value of the one its layers bind it in, never the first's", at('B').edge === '#00f' && at('A', 'A').edge === '#111', JSON.stringify(at('B')));
   ok('…two layers binding it in two, or one that records none, leave it out; one both agree on is kept', ['A,B', 'A,'].every((x) => { const v = at(...x.split(',')); return !('edge' in v) && v.pad === 4; }), JSON.stringify([at('A', 'B'), at('A', '')]));
   const withSet = drawnValues(T, ['edge', 'pad'], 'light', { variants: [{ anatomy: { root: { background: 'edge', collections: { edge: 'A' } } } }] }, { strokes: ['edge'] });
   ok("…nor is the set's own stroke given its variants' value: which collection it is bound in is not recorded", !('edge' in withSet) && withSet.pad === 4, JSON.stringify(withSet));
+  const whys = unreadValues(T, ['edge', 'pad', 'nowhere'], 'light', { variants: [{ anatomy: { root: { background: 'edge' } } }] }), why = JSON.stringify(whys);
+  ok('…and why it is left out is handed on beside the values, a name no collection holds aside', Object.keys(whys).join() === 'edge' && /A and B each hold/.test(whys.edge), why);
   const srcs = ['to-figma.mjs', 'offline-figma.mjs'].map((f) => fs.readFileSync(new URL(`./${f}`, import.meta.url), 'utf8'));
   ok('…and both the drawing and the offline one take their values from it', srcs.every((s) => /values(: T\.| = )drawnValues\(tokenFile, want\.vars, settings\.mode, .*arrangement && arrangement\.set\)/.test(s)));
 }

@@ -1,10 +1,11 @@
 // node tools/contract-editor/test-anatomy.mjs — the parts the editor writes, their ids, and what the props do to them.
 import assert from 'node:assert/strict';
-import { part, root, tree, homes, ids, toAnatomy, partProblems, tokenLists, usedGroups, forField, preview, fromAnatomy, place, variantParts } from './anatomy.mjs';
+import { part, root, tree, homes, ids, toAnatomy, partProblems, tokenLists as listsOf, usedGroups, forField, preview, fromAnatomy, place, variantParts } from './anatomy.mjs';
 import { draft, toContract } from './props.mjs';
 import { createRequire } from 'node:module';
 
-const { valueOf } = createRequire(import.meta.url)('../snapshot/tokens.cjs');
+const { valueOf, readToken } = createRequire(import.meta.url)('../snapshot/tokens.cjs');
+const tokenLists = (snapshot) => listsOf(snapshot, readToken); // as serve.mjs hands it in
 
 let n = 0;
 const ok = (name, fn) => { fn(); n++; console.log('ok  ' + name); };
@@ -234,6 +235,14 @@ ok('a vector keeps its fill and size, and the preview takes a colour\'s dark val
 ok('the dark value is the mode called Dark, as the snapshot\'s reader picks it, not any mode with dark in its name', () => {
   const t = tokenLists({ collections: { C: { values: { Light: { 'Icon/a': '#111111' }, 'Darker brand': { 'Icon/a': '#222222' }, dark: { 'Icon/a': '#eeeeee' } } } } });
   assert.equal(t.colours[0].dark, '#eeeeee');
+});
+
+ok('a token that aliases another collection\'s takes its dark value from there, and one whose dark value is not known is said', () => {
+  const led = { id: 'v', collection: 'Theme', collectionId: 'C:Theme', modes: 2, further: [] };
+  const t = tokenLists({ collections: { Theme: { id: 'C:Theme', modes: ['Light', 'Dark'], values: { Light: { ink: '#111111' }, Dark: { ink: '#eeeeee' } } },
+    Part: { modes: ['Value'], values: { Value: { label: '#111111', far: '#222222' } }, alias: { Value: { label: 'ink', far: 'gone' } }, aliasTo: { Value: { label: led, far: { ...led, collection: 'Brand', collectionId: 'C:Brand' } } } } } });
+  assert.deepEqual(t.colours.filter((c) => c.group === 'Part').map((c) => [c.name, c.value, c.dark]), [['label', '#111111', '#eeeeee'], ['far', '#222222', undefined]]);
+  assert.match(t.unread[0], /^far, which aliases gone, whose collection \(Brand\) this snapshot holds no entry of/);
 });
 
 ok('an icon instance is drawn at the size its set\'s size axis says, by the name the library gives that axis', () => {

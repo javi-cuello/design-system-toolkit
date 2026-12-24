@@ -1097,7 +1097,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   // covers walk: var-alias
   // (0.151.0: the value stays, the default mode's, and beside it where it was read. Figma gives 1 on a layer that sets
   // Primitives to One, plugin-api.d.ts resolveForConsumer "the selected modes of each collection in the alias chain")
-  const to = t.collections.Theme.aliasTo, grey = { id: "v2", collection: "Primitives", collectionId: "Primitives", modeId: "p-2", modes: 2 };
+  const to = t.collections.Theme.aliasTo, grey = { id: "v2", collection: "Primitives", collectionId: "Primitives", modeId: "p-2", modes: 2, further: [] };
   ok("…and an alias into a collection without the mode reads its default mode, and says which variable, collection and mode it read", t.collections.Theme.values.Alt.Fg === 2 && t.collections.Theme.values.Base.Fg === 2 && JSON.stringify(to) === JSON.stringify({ Alt: { Fg: grey }, Base: { Fg: grey } }), JSON.stringify(to));
   // what a reader does with it: the entry whose id it names, the layer's mode there, the alias's name in it
   const onLayer = (modeId) => { const e = Object.values(t.collections).find((x) => x.id === to.Alt.Fg.collectionId); return e.values[e.modes.find((m) => e.modeIds[m] === modeId)][t.collections.Theme.alias.Alt.Fg]; };
@@ -1124,8 +1124,26 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const apart = (await vm.runInContext(src + "\n;collectTokens()", vm.createContext({ figma: near, console, setTimeout, clearTimeout }))).collections.Primitives.values;
   vars.c3.valuesByMode = { "p-1": link("r0"), "p-2": link("c0") };
   const led = (await vm.runInContext(src + "\n;collectTokens()", vm.createContext({ figma: near, console, setTimeout, clearTimeout }))).collections.Primitives.aliasTo;
-  ok("…and so does an alias: two variables of one name, each told by its collection and mode", JSON.stringify([led.One.Typed, led.Two.Typed]) === JSON.stringify([{ id: "r0", collection: "Primitives (remote)", collectionId: "Twin", modeId: "p-1", modes: 2 }, { id: "c0", collection: "Primitives", collectionId: "Primitives", modeId: "p-2", modes: 2 }]), JSON.stringify(led));
+  ok("…and so does an alias: two variables of one name, each told by its collection and mode", JSON.stringify([led.One.Typed, led.Two.Typed]) === JSON.stringify([{ id: "r0", collection: "Primitives (remote)", collectionId: "Twin", modeId: "p-1", modes: 2, further: [] }, { id: "c0", collection: "Primitives", collectionId: "Primitives", modeId: "p-2", modes: 2, further: [] }]), JSON.stringify(led));
   ok("…and a part of another library's collection under a local one's name says which, as that collection's entry is named", JSON.stringify([apart.One.Both.color, apart.One.Both.opacity, apart.Two.Both.color]) === JSON.stringify([{ variable: "Teal", collection: "Primitives (remote)" }, by("Grey"), by("Teal")]), JSON.stringify(apart));
+}
+
+// 0.155.0: an alias says which collections of several modes its value crosses after the first: none, and the value holds in any mode there
+{
+  const coll = (id, n, ids) => ({ id, name: id, modes: Array.from({ length: n }, (_, i) => ({ name: `${id} ${i}`, modeId: `${id}-${i}` })), defaultModeId: `${id}-0`, variableIds: ids, isExtension: false });
+  const cols = { Part: coll("Part", 1, ["a", "b"]), Mid: coll("Mid", 1, ["m", "l"]), Theme: coll("Theme", 2, ["t"]) }, link = (id) => ({ type: "VARIABLE_ALIAS", id });
+  const v = (id, c, valuesByMode) => ({ id, name: id, key: `k${id}`, scopes: [], resolvedType: "FLOAT", variableCollectionId: c, valuesByMode });
+  const vars = { a: v("a", "Part", { "Part-0": link("m") }), b: v("b", "Part", { "Part-0": link("l") }), m: v("m", "Mid", { "Mid-0": link("t") }), l: v("l", "Mid", { "Mid-0": 4 }), t: v("t", "Theme", { "Theme-0": 1, "Theme-1": 2 }) };
+  const page = { type: "PAGE", name: "Page", children: [], findAll: noLayers, findAllWithCriteria: noLayers };
+  const ff = { root: { name: "Lib", children: [page], getPluginData: () => "", findAllWithCriteria: noLayers }, fileKey: "K",
+    variables: { getLocalVariablesAsync: noneAsync, getLocalVariableCollectionsAsync: async () => Object.values(cols), getVariableByIdAsync: async (id) => vars[id] || null, getVariableCollectionByIdAsync: async (id) => cols[id] || null },
+    getLocalTextStylesAsync: noneAsync, getLocalPaintStylesAsync: noneAsync, getLocalEffectStylesAsync: noneAsync, getStyleByIdAsync: async () => null };
+  const at = () => vm.runInContext(src + "\n;collectTokens()", vm.createContext({ figma: ff, console, setTimeout, clearTimeout })).then((t) => t.collections.Part.aliasTo["Part 0"]);
+  const led = await at();
+  // covers walk: var-alias
+  ok("an alias says the collections of several modes its value crosses after the first, and none where the chain ends there", JSON.stringify([led.a.modes, led.a.further, led.b.modes, led.b.further]) === JSON.stringify([1, ["Theme"], 1, []]), JSON.stringify(led));
+  delete vars.t;
+  ok("…and says nothing of it where Figma does not give the chain's next variable", !("further" in (await at()).a));
 }
 
 // 0.103.0: the file's own lists are read once a run, by the tokens, the names collections share, a layer's collections
@@ -1179,7 +1197,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   ok("two other libraries' collections under one name are both kept, the first bound first even when bound again after the second: the second's variables join, by mode name whatever its case, a name both hold counted once", !!sp && sp.values.M["pad/a"] === 1 && sp.values.M["pad/b"] === 2 && sp.values.N["pad/b"] === 5 && sp.modes.join() === "M,N" && t._meta.collectionCounts.Space === 4);
   vars.ve = v("ve", "pad/e", "s2", { "b-m": { type: "VARIABLE_ALIAS", id: "vd" }, "b-n": 6 }); two.variableIds.push("ve");
   const joinedTo = (await vm.runInContext(src + "\n;collectTokens()", vm.createContext({ figma: ff, console, setTimeout, clearTimeout }))).collections.Space;
-  ok("…and a joined variable's alias keeps where it leads, in the mode it is one", JSON.stringify([joinedTo.alias, joinedTo.aliasTo]) === JSON.stringify([{ M: { "pad/e": "pad/d" }, N: {} }, { M: { "pad/e": { id: "vd", collection: "Space", collectionId: "s3", modeId: "c-m", modes: 1 } }, N: {} }]), JSON.stringify([joinedTo.alias, joinedTo.aliasTo]));
+  ok("…and a joined variable's alias keeps where it leads, in the mode it is one", JSON.stringify([joinedTo.alias, joinedTo.aliasTo]) === JSON.stringify([{ M: { "pad/e": "pad/d" }, N: {} }, { M: { "pad/e": { id: "vd", collection: "Space", collectionId: "s3", modeId: "c-m", modes: 1, further: [] } }, N: {} }]), JSON.stringify([joinedTo.alias, joinedTo.aliasTo]));
   two.variableIds.pop();
   ok("…a name both hold keeps the first's value, and a third of that name keeps the second's where they meet", sp.values.M["pad/c"] === 3 && !("pad/c" in sp.values.N) && sp.values.M["pad/b"] === 2 && sp.values.M["pad/d"] === 7);
   // covers walk: bound-effect shadow-spread

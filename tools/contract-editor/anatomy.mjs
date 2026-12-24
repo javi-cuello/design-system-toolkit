@@ -234,25 +234,27 @@ export function partProblems(parts) {
  * The tokens a part may take, read from a project's token snapshot
  * (`collections`, each with its modes' values): a value that is a colour is
  * a colour, a number is a length; grouped by collection and by the name's
- * first segment, so a long list reads in the library's own groups.
+ * first segment, so a long list reads in the library's own groups. `readToken`:
+ * the snapshot's one reader (tools/snapshot/tokens.cjs), handed in, since the
+ * page imports this file and cannot import CommonJS. A token it does not settle
+ * is in `unread`, with why, never offered at another mode's value.
  */
-export function tokenLists(snapshot = {}) {
+export function tokenLists(snapshot = {}, readToken) {
   const colours = [];
-  const lengths = [];
+  const lengths = [], unread = new Set(), hasDark = Object.values(snapshot.collections || {}).some((c) => Object.keys(c.values || {}).some((m) => /^dark$/i.test(m)));
   for (const [collection, c] of Object.entries(snapshot.collections || {})) {
     // the collection's default mode in Figma; else its first, as it names its modes; else the first it holds
-    const first = c.values && ((c.defaultMode && c.values[c.defaultMode]) || (c.modes && c.values[c.modes[0]]) || Object.values(c.values)[0]);
-    // the mode called Dark, matched without case, as the snapshot's own reader picks it (tools/snapshot/tokens.cjs valueOf,
-    // which this page cannot import, being CommonJS; test-anatomy.mjs holds the two to one answer)
-    const darkMode = c.values && Object.keys(c.values).find((m) => /^dark$/i.test(m));
-    const dark = darkMode ? c.values[darkMode] : {};
+    const base = [c.defaultMode, (c.modes || [])[0], ...Object.keys(c.values || {})].find((m) => m && (c.values || {})[m]);
     // the fields Figma offers it in, where the snapshot recorded them
     // a variable hidden from publishing is the library's own: another file cannot import it, so a drawing outside
     // the library would hold its raw value; kept for drawing what uses it, marked so no field offers it
     const hidden = new Set(c.hidden || []);
     const scoped = (t, name) => ({ ...(c.scopes && c.scopes[name] ? { ...t, scopes: c.scopes[name] } : t), ...(hidden.has(name) ? { private: true } : {}) });
-    for (const [name, v] of Object.entries(first || {})) {
-      if (typeof v === 'string' && /^#|^rgba?\(/.test(v)) colours.push(scoped({ group: collection, name, value: v, ...(typeof dark[name] === 'string' && dark[name] !== v ? { dark: dark[name] } : {}) }, name));
+    for (const name of Object.keys((c.values || {})[base] || {})) {
+      // (the mode called Dark, which a token of one mode takes from the collection it aliases)
+      const { value: v, unread: why } = readToken(snapshot, name, base, collection), dark = hasDark ? readToken(snapshot, name, 'dark', collection) : {};
+      for (const x of [why, dark.unread]) if (x) unread.add(x);
+      if (typeof v === 'string' && /^#|^rgba?\(/.test(v)) colours.push(scoped({ group: collection, name, value: v, ...(typeof dark.value === 'string' && dark.value !== v ? { dark: dark.value } : {}) }, name));
       else if (typeof v === 'number') lengths.push(scoped({ group: name.split('/')[0], name, value: v }, name));
     }
   }
@@ -287,7 +289,7 @@ export function tokenLists(snapshot = {}) {
     const vs = ((owns.iconVariables || {})[icon] || []).filter((x) => x.name === name), own = vs.length > 1 ? null : vs.length ? holding(name, vs[0]) : { name };
     if (own) iconColours[icon] = own; else delete iconColours[icon];
   }
-  return { colours, lengths, shadows, ...(Object.keys(iconColours).length ? { iconColours } : {}), textStyles: (snapshot.textStyles || []).map((s) => s.name), textStyleOf };
+  return { colours, lengths, shadows, ...(unread.size ? { unread: [...unread] } : {}), ...(Object.keys(iconColours).length ? { iconColours } : {}), textStyles: (snapshot.textStyles || []).map((s) => s.name), textStyleOf };
 }
 
 /* The colour an icon is drawn in until it is given one, { name, group } (tokenLists iconColours), by its component's name. */

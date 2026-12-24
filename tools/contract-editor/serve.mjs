@@ -38,6 +38,7 @@ import { contractLibrary } from '../component-contract/layers.mjs';
 import { namingFault, NAMING, FRAMEWORKS } from '../component-contract/to-markup.mjs';
 
 const require = createRequire(import.meta.url);
+const { readToken } = require('../snapshot/tokens.cjs');
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
 const arg = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : null; };
@@ -133,7 +134,8 @@ function read(paths, plain, of = (c) => c) {
   const library = contractLibrary(held), names = Object.fromEntries(held.map(([, c]) => [(c.figma && c.figma.key) || c.component, nameFactsOf(c, library)]));
   // the tokens a part may take, from the project's token snapshot
   const snap = paths.tokens;
-  const tokens = snap && fs.existsSync(snap) ? tokenLists(JSON.parse(fs.readFileSync(snap, 'utf8'))) : plain.tokens;
+  const tokens = snap && fs.existsSync(snap) ? tokenLists(JSON.parse(fs.readFileSync(snap, 'utf8')), readToken) : plain.tokens;
+  for (const why of tokens.unread || []) console.error(`token not offered at a value it may not have: ${why}`);
   tokens.uses = usedGroups(contracts);
   // the project's icons, by file name without .svg, for the preview to draw
   const iconDir = paths.icons;

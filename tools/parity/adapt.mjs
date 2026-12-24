@@ -1066,7 +1066,7 @@ function ringAssertions({ node, parent, ancestors = [] }, ctx) {
 /* The variables a page is held to as custom properties, in the mode measured: those the design gives code a name for
    (codeSyntax, WEB) and those that hold a time or an easing (`types`), which no layer binds. `web` is the custom property
    the code name is, null where it is none; `exported` the one the token build writes. A name two collections hold at
-   different values, where nothing says which the page's is, states no value. */
+   different values, where nothing says which the page's is, states no value, and says why (`unread`). */
 function tokensOf(ctx) {
   const all = Object.entries((ctx.snapshot || {}).collections || {}), out = [];
   for (const [c, entry] of all) {
@@ -1074,9 +1074,9 @@ function tokensOf(ctx) {
     for (const name of [...new Set([...Object.keys(types), ...Object.keys(syntax)])].sort()) {
       const WEB = (syntax[name] || {}).WEB, type = /^(TIMING|EASING)$/.test(types[name]) ? types[name] : null;
       if (!WEB && !type) continue;
-      const { value } = readToken(ctx.snapshot, name, ctx.tier, ctx.prefixed ? c : undefined);
+      const { value, unread } = readToken(ctx.snapshot, name, ctx.tier, ctx.prefixed ? c : undefined);
       const web = /^(?:var\(\s*(--[^\s,()]+)\s*\)|(--[^\s,()]+))$/.exec(String(WEB || '').trim());
-      out.push({ name, type, value, syntax: !!WEB, web: web ? web[1] || web[2] : null, exported: tokenProperty(name, c, ctx.prefixed || null, ctx.slugs || null).css || null });
+      out.push({ name, type, value, ...(unread && { unread }), syntax: !!WEB, web: web ? web[1] || web[2] : null, exported: tokenProperty(name, c, ctx.prefixed || null, ctx.slugs || null).css || null });
     }
   }
   return out;

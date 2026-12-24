@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.160] - 2026-12-24
+### Changed
+- Synced with design-system-snapshot 0.155.0.
+
 ## [0.25.159] - 2026-12-25
 ### Fixed
 - The screens walk it carries names where Figma's setters come from; what it finds is unchanged

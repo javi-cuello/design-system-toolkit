@@ -317,6 +317,11 @@ const token = (values, page, { types = {}, codeSyntax = {} }) => {
   const asked = plan(docs).layers.$root.pageOnly, r = diff(docs.map((d) => ({ ...d, assertions: [] })), { $root: { '-page-only': page } }).filter((x) => x.kind !== 'vacuous');
   return { r, kinds: r.map((x) => x.kind).join(), asked, lines: pageOnlyLines(r.filter((x) => x.kind === 'pageOnly').map((x) => ({ ...x, target: 'button' }))).join('\n') };
 };
+ok('a time variable whose value the snapshot does not settle is said with why, never as a value two collections differ on', (() => {
+  const Motion = { modes: ['Value'], values: { Value: { Fast: 0.1 } }, types: { Fast: 'TIMING' }, alias: { Value: { Fast: 'Slow' } }, aliasTo: { Value: { Fast: { id: 'v', collection: 'Brand', collectionId: 'C:Brand', modes: 2, further: [] } } } };
+  const docs = adapt({ name: 'F', type: 'FRAME', w: 1, h: 1, sizing: 'FIXED/FIXED' }, { layers: { $root: '.r' } }, { snapshot: { ...SNAPSHOT, collections: { Motion } }, tier: 'Dark', tokens: true });
+  return JSON.stringify(diff(docs.map((d) => ({ ...d, assertions: [] })), { $root: { '-page-only': {} } })).includes('its value is not known: Fast, which aliases Slow, whose collection (Brand)');
+})());
 // covers parity: var-easing-timing
 ok('a time variable is its seconds on the page and an easing its curve, in any spelling CSS gives them; what no one curve states is said', (() => {
   const time = (v) => token({ 'Fast': 0.1 }, { '--fast': v }, { types: { Fast: 'TIMING' } }), ease = (value, v) => token({ Out: value }, v ? { '--out': v } : {}, { types: { Out: 'EASING' } });

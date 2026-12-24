@@ -700,7 +700,7 @@ ok('a px length with a leading plus sign is read, as CSS writes a number', winni
     ['designTokenFor', 'tokenTable', 'offerFor'].every((name) => text.some((s) => new RegExp(`^export (function ${name}\\(|const ${name} =)`, "m").test(s))), files.map((f) => f.split('/').pop()).join(' ')); }
 // 2026-12-24: the readers of a component's folder and type stood outside the list, so a kept result outlived a change to them;
 // then what a listed file reads in its turn did (rules-paint.mjs, the house settings)
-{ const held = new Set(engineFiles().map((f) => path.basename(f))), asked = ['external.mjs', 'code-inventory.mjs', 'rules-paint.mjs', 'to-code.mjs', 'output.mjs', 'audit-settings.json', 'from-code-paint.mjs'];
+{ const held = new Set(engineFiles().map((f) => path.basename(f))), asked = ['external.mjs', 'code-inventory.mjs', 'rules-paint.mjs', 'to-code.mjs', 'output.mjs', 'audit-settings.json', 'from-code-paint.mjs', 'tokens.cjs', 'from-snapshot.mjs', 'owns.cjs'];
   const left = asked.filter((f) => !held.has(f));
   ok('the engine a kept result is keyed on holds every file it runs through, at any depth', left.length === 0, left.join(' ')); }
 // 2026-12-23: a project of code alone, no tokens file read from its sheets yet, is told the tool that reads them, before anything is built

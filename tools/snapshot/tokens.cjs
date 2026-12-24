@@ -18,8 +18,9 @@
  * An alias into another collection (`aliasTo`, plugin 0.151.0 on): the value stored beside it holds for the one mode it
  * was read at, and Figma takes that collection's mode from the layer (Variable.resolveForConsumer). So it is read there,
  * in the mode asked for, and on from there, in the entry from-snapshot.mjs aliasHome finds. Where the snapshot does not
- * hold that variable, the value stored is right for a collection of one mode (the alias's `modes`, 0.152.0 on), and where
- * the mode asked of it is the one the value is stored under, whose name the plugin followed the alias by; any other is
+ * hold that variable, the value stored is right where every collection of several modes it crosses is asked in the mode it
+ * is stored under, whose name the plugin followed the alias by: the one led to (`modes`, 0.152.0 on) and those after it
+ * (`further`, 0.155.0 on; before it which they are is not known, so every mode asked must be that one). Any other is
  * unread, as is a circle of aliases. A collection stored before `aliasTo` gives the stored value.
  */
 const holds = (entry, name) => Object.values(entry.values || {}).some((vals) => vals && Object.hasOwn(vals, name));
@@ -36,11 +37,11 @@ function follow(snapshot, name, mode, from, via) {
   const holders = all.filter(([c, entry]) => (!named || named.includes(c)) && holds(entry, name));
   if (!holders.length) return { unread: named ? `${name}, which ${named.join(' and ')} does not hold` : `${name}, which no collection holds` };
   const byCollection = mode && typeof mode === 'object' ? mode : null;
-  const modeOf = (entry, want) => (entry.modes || []).find((m) => m.toLowerCase() === want);
+  const modeOf = (entry, want) => (entry.modes || Object.keys(entry.values || {})).find((m) => m.toLowerCase() === want);
   const askedOf = (c) => String((byCollection ? (Object.hasOwn(byCollection, c) ? byCollection[c] : byCollection.default) : mode) || '');
   const read = [], among = holders.map(([c]) => c);
   for (const [collection, entry] of holders) {
-    const asked = askedOf(collection), want = asked.toLowerCase(), modes = entry.modes || [], values = entry.values || {};
+    const asked = askedOf(collection), want = asked.toLowerCase(), values = entry.values || {}, modes = entry.modes || Object.keys(values);
     const own = modeOf(entry, want);
     if (want && own === undefined && !all.some(([, e]) => modeOf(e, want) !== undefined) && !same(modes.map((m) => (values[m] || {})[name]))) {
       return { unread: `${name}, whose value differs by mode, and no collection has a mode named ${asked}`, among };
@@ -59,8 +60,11 @@ function follow(snapshot, name, mode, from, via) {
       read.push(there.value);
       continue;
     }
-    const led = (entry.aliasTo[at] || {})[name] || {};
-    if (led.modes !== 1 && !(led.collection && askedOf(led.collection).toLowerCase() === at.toLowerCase())) return { unread: `${name}, which aliases ${to}, ${why}`, among };
+    const led = (entry.aliasTo[at] || {})[name] || {}, isAt = (m) => String(m || '').toLowerCase() === at.toLowerCase();
+    const first = led.modes === 1 || (led.collection && isAt(askedOf(led.collection)));
+    if (!first || !(led.further ? led.further.every((c) => isAt(askedOf(c))) : (byCollection ? [byCollection.default, ...Object.values(byCollection)] : [mode]).every(isAt))) {
+      return { unread: `${name}, which aliases ${to}, ${why}${!first || led.further ? '' : ', nor says where it leads from there (plugin 0.155.0 does: take the snapshot again)'}`, among };
+    }
     read.push(vals[name]);
   }
   if (!read.length) return { unread: `${name}, which has no value in that mode`, among };

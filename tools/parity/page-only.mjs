@@ -128,7 +128,7 @@ export function tokenRows(tokens, values = {}) {
     }
     if (!t.type) continue;
     const kind = t.type === 'TIMING' ? 'a time variable' : 'an easing variable', want = statedOf(t);
-    if (!want) { unseen(kind, 'the design states no one value a page can be held to (a spring, a hold, a preset recorded without its curve, or a name two collections hold at different values)'); continue; }
+    if (!want) { unseen(kind, t.unread ? `its value is not known: ${t.unread}` : 'the design states no one value a page can be held to (a spring, a hold, or a preset recorded without its curve)'); continue; }
     if (!at) { unseen(kind, 'the page defines no custom property for it'); continue; }
     const got = (t.type === 'TIMING' ? secondsOf : curveOf)(values[at]), show = (n) => (t.type === 'TIMING' ? `${+n[0].toFixed(4)}s` : `cubic-bezier(${n.map((x) => +x.toFixed(4)).join(', ')})`);
     if (!got) unseen(kind, `the page writes ${at} as ${values[at]}`);

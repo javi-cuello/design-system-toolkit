@@ -60,7 +60,7 @@ function tokens(t, where = 'tokens') {
       need(c.defaultMode === undefined || c.modes.includes(c.defaultMode), `${at}.defaultMode`, 'must be one of its modes when present');
       need(c.alias === undefined || isObj(c.alias), `${at}.alias`, 'must be an object when present');
       // where each alias leads, by Figma's ids, and the mode its value was read at (plugin 0.151.0 on; absent in older snapshots)
-      need(c.aliasTo === undefined || (isObj(c.aliasTo) && Object.values(c.aliasTo).every((m) => isObj(m) && Object.values(m).every((x) => isObj(x) && isStr(x.id) && isStr(x.collectionId)))), `${at}.aliasTo`, 'must map modes to { name: { id, collectionId } } when present');
+      need(c.aliasTo === undefined || (isObj(c.aliasTo) && Object.values(c.aliasTo).every((m) => isObj(m) && Object.values(m).every((x) => isObj(x) && isStr(x.id) && isStr(x.collectionId) && (x.further === undefined || (Array.isArray(x.further) && x.further.every(isStr)))))), `${at}.aliasTo`, 'must map modes to { name: { id, collectionId, further? } } when present');
       need(c.descriptions === undefined || (isObj(c.descriptions) && Object.values(c.descriptions).every(isStr)), `${at}.descriptions`, 'must map names to text when present');
       need(c.codeSyntax === undefined || (isObj(c.codeSyntax) && Object.values(c.codeSyntax).every((o) => isObj(o) && Object.values(o).every(isStr))), `${at}.codeSyntax`, 'must map names to { platform: text } when present');
     }
@@ -168,13 +168,13 @@ function screens(p) {
 /* The collections whose aliases lead into another with modes of its own, as `from → to`: Figma takes that collection's
    mode from the layer that uses the variable, so the value written under a mode is the one its namesake there gives (its
    default where none has the name), taken by rule, never said by the file. The
-   collection is the one `aliasTo` names, with how many modes it has, whether or not the payload holds it (plugin 0.152.0 on); before it an alias is stored by its variable's name alone, so
+   collection is the one `aliasTo` names, with how many modes it has, whether or not the payload holds it (plugin 0.152.0 on), with those of several modes its value crosses after it (`further`, 0.155.0 on); before it an alias is stored by its variable's name alone, so
    where several collections hold that name, with modes or not, the line says which it may be (`from → to or to`). `lost`:
    the aliases that lead where nothing here says how many modes there are, a gap each. */
 function aliasModes(t) {
   const cols = Object.entries((t && t.collections) || {}).filter(([, c]) => isObj(c) && Array.isArray(c.modes) && isObj(c.values)), home = new Map(), out = new Set(), lost = new Set(), many = new Set(cols.filter(([, c]) => c.modes.length > 1).map(([k]) => k));
   for (const [k, c] of cols) for (const m of c.modes) for (const v of Object.keys(c.values[m] || {})) home.set(v, (home.get(v) || new Set()).add(k));
-  for (const [k, c] of cols) for (const [m, names] of Object.entries(c.alias || {})) for (const [n, v] of Object.entries(names || {})) { const led = ((c.aliasTo || {})[m] || {})[n], to = led ? [led.collection || led.collectionId] : [...(home.get(v) || [])], modal = (x) => (led && led.modes ? led.modes > 1 : many.has(x)); if (!(led && led.modes) && !to.some((x) => cols.some(([c]) => c === x))) lost.add(`${k} / ${n}`); if (to.some((x) => x !== k && modal(x))) out.add(`${k} → ${to.sort().join(' or ')}`); }
+  for (const [k, c] of cols) for (const [m, names] of Object.entries(c.alias || {})) for (const [n, v] of Object.entries(names || {})) { const led = ((c.aliasTo || {})[m] || {})[n], to = led ? [led.collection || led.collectionId] : [...(home.get(v) || [])], modal = (x) => (led && led.modes ? led.modes > 1 : many.has(x)); if (!(led && led.modes) && !to.some((x) => cols.some(([c]) => c === x))) lost.add(`${k} / ${n}`); if (to.some((x) => x !== k && modal(x))) out.add(`${k} → ${to.sort().join(' or ')}`); for (const x of (led && led.further) || []) if (x !== k) out.add(`${k} → ${x}`); }
   return { byMode: [...out].sort(), lost: [...lost].sort() };
 }
 

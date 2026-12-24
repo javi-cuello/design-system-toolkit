@@ -97,6 +97,8 @@ test('an alias into a collection with modes of its own was read at the mode of i
   assert.deepStrictEqual(payload.unstatedOf({ tokens: { collections: led('Ramp', 2), _meta: {} } }).assisted, { 'alias-mode-by-name': ['Theme → Ramp'] });
   assert.equal(payload.unstatedOf({ tokens: { collections: led('Core', 1), _meta: {} } }), null, 'it leads into a collection of one mode');
   assert.deepStrictEqual(payload.unstatedOf({ tokens: { collections: led('Far', 3), _meta: {} } }).assisted, { 'alias-mode-by-name': ['Theme → Far'] }, 'a collection of several modes this snapshot holds no entry of is said too');
+  const on = led('Core', 1); for (const m of ['Light', 'Dark']) on.Theme.aliasTo[m].bg.further = ['Far'];
+  assert.deepStrictEqual(payload.unstatedOf({ tokens: { collections: on, _meta: {} } }).assisted, { 'alias-mode-by-name': ['Theme → Far'] }, 'and one of several modes the value crosses after the first (0.155.0)');
   assert.ok(payload.tokens({ _meta: { file: 'F', fileKey: 'K' }, collections: { X: { modes: ['A'], values: { A: {} }, aliasTo: { A: { bg: 'Core' } } } }, textStyles: [], paintStyles: [], effects: [] }).some((e) => /aliasTo/.test(e)), 'an alias\'s target of another shape is refused');
   assert.equal(payload.unstatedOf({ tokens: { _meta: {}, collections: { Gap: t.Gap, Space: t.Space } } }), null, 'one mode is no choice');
   // where nothing says how many modes the collection it leads into has, a gap: no entry of it here, and no count beside the alias

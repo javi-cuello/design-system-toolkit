@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.155.0] - 2026-12-24
+### Added
+- `aliasTo` names the collections of several modes a value crosses after the first (`further`), so a value whose alias leads out of the payload is known to hold in the mode asked, or not to. Retake needed for it to show.
+
 ## [0.154.4] - 2026-12-24
 ### Fixed
 - A setting read and put back is named as written, so the check of Figma writes can read it; no behaviour changed

@@ -480,10 +480,7 @@ export function tokenValueAt(tokens, name, A, id) {
   // (the axes once per tokens file)
   if (tokens && !axesSeen.has(tokens)) axesSeen.set(tokens, MODES.axesOfTokens(tokens));
   const axes = (tokens && axesSeen.get(tokens)) || [];
-  const vals = new Set();
-  for (const [k, c] of cols) {
-    const cname = k, held = Object.values(c.values || {}).some((m) => m && name in m);
-    if (!held) continue;
+  const vals = new Set(), modeIn = (cname, c) => {
     const axis = axes.find((a) => (a.names || []).includes(cname)) || axes.find((a) => a.members.includes(MODES.slug(cname)));
     let mode;
     for (let at = id, n = 0; at != null && A && A[at] && n < 64 && mode === undefined; at = A[at].parent, n++) {
@@ -494,8 +491,14 @@ export function tokenValueAt(tokens, name, A, id) {
     }
     // (none set: the collection's default mode, Figma's defaultModeId as the snapshot records it, which the token build writes
     // on :root; a collection of one mode has that one as its default, Figma's every collection having one)
-    if (mode === undefined) mode = (c.modes || []).includes(c.defaultMode) ? c.defaultMode : (c.modes || []).length === 1 ? c.modes[0] : null;
-    const v = mode == null ? undefined : ((c.values || {})[mode] || {})[name];
+    return mode !== undefined ? mode : (c.modes || []).includes(c.defaultMode) ? c.defaultMode : (c.modes || []).length === 1 ? c.modes[0] : null;
+  };
+  for (const [cname, c] of cols) {
+    if (!Object.values(c.values || {}).some((m) => m && name in m)) continue;
+    // (an alias is read where it leads, each collection in the mode in force here: tokens.cjs; a mode not stated is no
+    // mode's name there, so what differs by it is unread)
+    const mode = modeIn(cname, c), leads = mode != null && c.aliasTo && ((c.alias || {})[mode] || {})[name];
+    const v = mode == null ? undefined : leads ? req('../snapshot/tokens.cjs').readToken(tokens, name, Object.fromEntries(cols.map(([k, x]) => [k, modeIn(k, x) ?? 'a mode not stated'])), cname).value : ((c.values || {})[mode] || {})[name];
     if (v === undefined) return undefined;
     vals.add(JSON.stringify(v));
   }
@@ -1992,7 +1995,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   await Promise.all(Object.entries(byIds ? {} : K.held || {}).map(async ([h, key]) => { const [c, n] = h.split('\0'); heldVars[h] = (await ofHolding(c, n)) || (await copyIn(c, key)) || await __bounded(own(key, () => importVar(key)).catch(() => null), IMPORT_WAIT, null); if (!heldVars[h]) missing.say('by-name', `${n} from ${c} (not reached: bound by its name)`); }));
   let held = null;
   // (a part that binds the name from several collections (a list) cannot say which field took which: bound by its name, said)
-  const V = async (n) => { if (byIds) return typeof n === 'string' && isToken(n) ? tableVar(n, held && typeof held[n] === 'string' ? held[n] : null) : null; if (typeof n !== 'string' || !((n.includes('/') && !COLOUR_FUNCTION.test(n)) || n in lib)) return null; const h = held && typeof held[n] === 'string' && heldVars[`${held[n]}\0${n}`]; if (h) return h; if (held && Array.isArray(held[n])) missing.say('by-name', `${n} from ${held[n].join(' and ')} (which field from which unsaid: bound by its name)`); if (!vars[n]) missing.say('unreached', n); else if (copyNote.has(n)) missing.say('lowest-id', copyNote.get(n)); return vars[n] || null; };
+  const V = async (n) => { const v = await boundV(n), why = !v && typeof n === 'string' && (K.valuesUnread || {})[n]; if (why) missing.say('unreached', `${n} (nor is its value known: ${why})`); return v; };
+  const boundV = async (n) => { if (byIds) return typeof n === 'string' && isToken(n) ? tableVar(n, held && typeof held[n] === 'string' ? held[n] : null) : null; if (typeof n !== 'string' || !((n.includes('/') && !COLOUR_FUNCTION.test(n)) || n in lib)) return null; const h = held && typeof held[n] === 'string' && heldVars[`${held[n]}\0${n}`]; if (h) return h; if (held && Array.isArray(held[n])) missing.say('by-name', `${n} from ${held[n].join(' and ')} (which field from which unsaid: bound by its name)`); if (!vars[n]) missing.say('unreached', n); else if (copyNote.has(n)) missing.say('lowest-id', copyNote.get(n)); return vars[n] || null; };
   // a layer's variable modes, set on every collection of its axis (K.modes: { axis: [{ collection, key, names }] },
   // `key` one variable of that collection, imported to reach it; `names` its modes by the contract's spelling)
   const cols = {};
@@ -2235,7 +2239,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       const blurs = stated.type === 'LAYER_BLUR' || stated.type === 'BACKGROUND_BLUR';
       if (!blurs && stated.type !== 'DROP_SHADOW' && stated.type !== 'INNER_SHADOW') return null;
       const l = { ...stated };
-      for (const k of ['x', 'y', 'blur', 'spread']) if (typeof l[k] === 'string') { l[k] = (K.values || {})[l[k]]; if (typeof l[k] !== 'number') return { refused: `${blurs ? 'blur' : 'shadow'} (the value of ${stated[k]} is not known)` }; }
+      for (const k of ['x', 'y', 'blur', 'spread']) if (typeof l[k] === 'string') { l[k] = (K.values || {})[l[k]]; if (typeof l[k] !== 'number') return { refused: `${blurs ? 'blur' : 'shadow'} (the value of ${stated[k]} is not known${(K.valuesUnread || {})[stated[k]] ? `: ${K.valuesUnread[stated[k]]}` : ''})` }; }
       if (blurs) {
         const point = (q) => (q && typeof q.x === 'number' && typeof q.y === 'number' ? { x: q.x, y: q.y } : null), ends = l.blurType === 'PROGRESSIVE' && { startRadius: l.startRadius, startOffset: point(l.startOffset), endOffset: point(l.endOffset) };
         if (ends && !(typeof ends.startRadius === 'number' && ends.startOffset && ends.endOffset)) return { refused: 'blur (progressive: where it starts and ends is not stated)' };
@@ -2390,7 +2394,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     if (P.screen) try { const r = v.resolveForConsumer(node); if (r && typeof r.value === 'number') { node[field] = r.value; return `${name} on ${node.name}'s ${field} (${why}): its value ${r.value} drawn unbound`; } } catch (x) { /* no value to draw */ }
     return `${name} on ${node.name}'s ${field} (${why})`;
   };
-  const num = async (node, field, n) => { const v = await V(n); const raw = typeof n === 'number' ? n : (K.values || {})[n]; if (v) { try { node.setBoundVariable(field, v); } catch (err) { missing.say('refused', refusedBinding(node, field, n, v, err)); } } else if (typeof raw === 'number') { if (node.boundVariables && node.boundVariables[field]) node.setBoundVariable(field, null); node[field] = field === 'opacity' && typeof n === 'string' ? raw / 100 : raw; } else if (typeof n === 'string' && !missing.has(n)) missing.say('unreached', `${n} (${field}: no variable of that name in the tokens, nor a value)`); };
+  const num = async (node, field, n) => { const v = await V(n); const raw = typeof n === 'number' ? n : (K.values || {})[n]; if (v) { try { node.setBoundVariable(field, v); } catch (err) { missing.say('refused', refusedBinding(node, field, n, v, err)); } } else if (typeof raw === 'number') { if (node.boundVariables && node.boundVariables[field]) node.setBoundVariable(field, null); node[field] = field === 'opacity' && typeof n === 'string' ? raw / 100 : raw; } else if (typeof n === 'string' && !missing.has(n) && !(K.valuesUnread || {})[n]) missing.say('unreached', `${n} (${field}: no variable of that name in the tokens, nor a value)`); };
   // alignment and sizing words, from the one table every direction reads (rules.mjs), handed in as data
   const ALIGN = P.align, SIZE = P.size;
   const styles = {}, fonts = {}, icons = {}, sets = {}, effects = {}, toEffect = [], toSpread = [], fillStyles = {}, toFill = [];
@@ -4805,10 +4809,13 @@ export function textVarsOf(p, tokenFile) {
 /* Each token's own value, for where its variable cannot be bound: `{ name: value }`, read in the collection the layers the
    plan `p` draws bind it in; one they do not settle, or the library's `set` binds too (its walk records no collection),
    is left out, never drawn as another collection's (toolkit-standard §D 15). Tested by test-to-figma.mjs. */
-export function drawnValues(tokenFile, names, mode, p, set) {
-  const { valueOf, homesOf } = req('../snapshot/tokens.cjs');
+export const drawnValues = (...asked) => Object.fromEntries(drawnReads(...asked).filter(([, r]) => r.value != null).map(([n, r]) => [n, r.value]));
+/* Why each token the snapshot holds has no value there, `{ name: why }`: said where its variable cannot be bound (RUNTIME's V). */
+export const unreadValues = (...asked) => Object.fromEntries(drawnReads(...asked).filter(([, r]) => r.unread && r.among).map(([n, r]) => [n, r.unread]));
+function drawnReads(tokenFile, names, mode, p, set) {
+  const { readToken, homesOf } = req('../snapshot/tokens.cjs');
   const from = homesOf(...p.variants.map(({ anatomy }) => ({ anatomy })), { anatomy: { set: { set } } });
-  return Object.fromEntries(names.map((n) => [n, valueOf(tokenFile, n, mode, from(n))]).filter(([, v]) => v != null));
+  return names.map((n) => [n, readToken(tokenFile, n, mode, from(n))]);
 }
 
 /* What a drawing wants from the library, by name. `mains` (derive's byComponentName over the library) types each placed
@@ -6441,6 +6448,7 @@ export function drawingOf(c, where, { settings, into, folder = null, mains, toke
   keys.ambiguous = [...(inStore.ambiguous || []), ...Object.entries(effectsWanted).filter(([, xs]) => new Set(xs.map((x) => x.key)).size > 1).map(([n]) => `effects ${n}`)];
   keys.effects = Object.fromEntries(Object.entries(Object.groupBy((tokenFile.effects || []).filter((fx) => fx.key && want.effects.includes(fx.name)), (fx) => fx.name)).filter(([, xs]) => new Set(xs.map((x) => x.key)).size === 1).map(([n, xs]) => [n, xs[0].key]));
   keys.values = drawnValues(tokenFile, want.vars, settings.mode, withOwnParts(p, derived.ownParts), arrangement && arrangement.set);
+  keys.valuesUnread = unreadValues(tokenFile, want.vars, settings.mode, withOwnParts(p, derived.ownParts), arrangement && arrangement.set);
   // the scratch file is the library's own file: what it holds is taken from it (RUNTIME's ownKeys), published or not
   keys.ownFile = !!libKey && into === libKey;
   keys.modes = modeSets(tokenFile, { ownFile: keys.ownFile });
