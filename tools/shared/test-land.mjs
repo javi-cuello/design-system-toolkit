@@ -594,7 +594,7 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   gg('commit', '-q', '--amend', '--allow-empty', '-m', 'set apart\n\n- a change\n\nToolkit: tools/x.mjs');
   assert.equal(messagesWhy(g, at, 'HEAD'), null, 'the same trailer set apart passes');
   // (a shell that exports a branch's CHECK_SAVING lands nothing it would only save)
-  const clean = gg('rev-parse', 'HEAD'); gg('commit', '-q', '--allow-empty', '-m', 'half\n\nUnfinished: the rows are not written.');
+  const clean = gg('rev-parse', 'HEAD'); gg('commit', '-q', '--allow-empty', '--date', '2100-01-01T12:00:00Z', '-m', 'half\n\nUnfinished: the rows are not written.'); // (past the kind's own warning days)
   process.env.CHECK_SAVING = '1';
   try { assert.match(messagesWhy(g, at, 'HEAD') || '', /Unfinished: the rows are not written/, 'a land is never told it is a save'); } finally { delete process.env.CHECK_SAVING; }
   gg('reset', '-q', '--hard', clean);
