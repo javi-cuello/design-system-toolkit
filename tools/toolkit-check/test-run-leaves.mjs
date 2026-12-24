@@ -81,6 +81,9 @@ try {
     ['left when the other file has no such function', `const d = ${MK('a')}; lib.gone(d);`, 'the temp folder a-'],
   ]) { put('t/test-far.mjs', TAKES + text + '\n'); ok(`${name}`, at('t/test-far.mjs') === is, at('t/test-far.mjs')); }
   fs.rmSync(path.join(root, 't/test-far.mjs')); fs.rmSync(path.join(root, 't/lib.cjs'));
+  put('t/fixed.mjs', "const f = path.join(os.tmpdir(), 'kept.json'); fs.writeFileSync(f, ''); console.log('kept.json');\n"); git('add', '-A'); // not-shared: a fixture
+  ok('a fixed name says the whole path its file writes, so the name alone, still there, is no fault hidden', leaves(root).find((i) => i.file === 't/fixed.mjs').text === "path.join(os.tmpdir(), 'kept.json')");
+  fs.rmSync(path.join(root, 't/fixed.mjs')); git('add', '-A'); // not-shared: scratchRepo's git, in the temp folder above
   const run = spawnSync(process.execPath, [fileURLToPath(new URL('./run-leaves.mjs', import.meta.url)), '--count', '--root', root], { encoding: 'utf8' });
   ok('a temp folder says the name its file holds, so one moved with its code is not a fault let go', leaves(root).find((i) => i.file === 't/tool.mjs' && /temp folder/.test(i.what)).text === 'b-');
   ok('the count is said', run.stdout === '4 of 11\n', run.stdout + run.stderr);

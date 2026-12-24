@@ -159,7 +159,8 @@ function traced(text, file, asked = null) {
   const says = (n) => (n.type === 'StringLiteral' ? [n.value] : n.type === 'TemplateElement' ? [n.value.raw] : kids(n).flatMap(says));
   const spelt = (n) => (n.type === 'StringLiteral' ? n.value : n.type === 'TemplateLiteral' ? n.quasis.map((q) => q.value.raw).join('*') : '*');
   const nameAt = (m, i) => (i < random.length ? (m.arguments[0] ? says(m.arguments[0]).filter(Boolean).at(-1) || '' : '') : isCall(m) ? m.arguments.slice(1).map(spelt).join('/') : spelt(m).replace(/^\*\//, ''));
-  const folders = makers.map((m, i) => ({ name: nameAt(m, i), left: !gone.has(String(i)), fixed: i >= random.length })).filter((f, i) => !f.fixed || written.has(String(i)));
+  // (a fixed name's path as its file writes it: the name alone may stand there still once the path it was in is gone)
+  const folders = makers.map((m, i) => ({ name: nameAt(m, i), left: !gone.has(String(i)), fixed: i >= random.length, ...(i >= random.length && { written: text.slice(m.start, m.end) }) })).filter((f, i) => !f.fixed || written.has(String(i)));
   return { folders, handles: { gives: [...(given.get(top) || [])].filter((v) => v.startsWith('p')), removes: [...gone].filter((v) => v.startsWith('p')) } };
 }
 /* A shell script's: a name set from mktemp, and an rm of that name anywhere in it. */
@@ -179,10 +180,10 @@ export function leaves(root) {
   }
   for (const file of tracked.filter((f) => SCRIPT.test(f) || SHELL.test(f))) {
     const text = fs.readFileSync(path.join(root, file), 'utf8'), seen = new Map();
-    for (const { name, left, fixed } of SCRIPT.test(file) ? tempFolders(text, path.join(root, file)) : shellFolders(text)) {
+    for (const { name, left, fixed, written } of SCRIPT.test(file) ? tempFolders(text, path.join(root, file)) : shellFolders(text)) {
       const what = `the ${fixed ? 'fixed temp name' : 'temp folder'} ${name}`;
       seen.set(what, (seen.get(what) || 0) + 1);
-      const held = name.split('*').sort((a, b) => b.length - a.length)[0]; // the name's longest part as written: a folder moved with its code is counted in its new file
+      const held = written || name.split('*').sort((a, b) => b.length - a.length)[0]; // the name's longest part as written: a folder moved with its code is counted in its new file
       items.push({ file, what: `${what}${seen.get(what) > 1 ? ` ${seen.get(what)}` : ''}`, ...(held && { text: held }), bad: Number(left) });
     }
   }
