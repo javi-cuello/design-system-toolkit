@@ -83,10 +83,17 @@ function saidOf(out, name) {
    (a name nothing declares can be the fault too, `x is not defined` thrown by the old code itself: refused with the rest, as a run cannot tell whose name it is, and that fix then needs a case that asks what the reader of it got) */
 const LACKS = /is not a function|is not defined|is not a constructor|does not provide an export named|ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND|ERR_PACKAGE_PATH_NOT_EXPORTED/;
 const tail = (out) => out.trim().split('\n').slice(-12).join('\n');
-/* A test at a commit and the fixtures it reads there, straight or through another: what a test stands on, never the code it judges. */
+/* A test at a commit and the fixtures it reads there, straight or through another, imported or its file named to be read: what a test stands on, never the code it judges. */
 const withFixtures = (root, sha, test) => {
   const at = new Set(git(root, 'ls-tree', '-r', '--name-only', sha).split('\n')), name = (f) => path.relative(root, f), ours = (f) => at.has(name(f)) && (name(f) === test || FIXTURE.test(name(f)));
-  return importClosure([path.join(root, test)], new Set(), { exists: ours, isFile: ours, read: (f) => git(root, 'show', `${sha}:${name(f)}`) }).map(name);
+  const read = (f) => git(root, 'show', `${sha}:${name(f)}`), near = [...at].filter((f) => FIXTURE.test(f)), all = new Set([path.join(root, test)]);
+  for (let size = 0; size !== all.size;) {
+    size = all.size;
+    for (const f of importClosure([...all], new Set(), { exists: ours, isFile: ours, read })) all.add(f);
+    const said = [...all].map(read).join('\n');
+    for (const f of near) if (said.includes(path.basename(f))) all.add(path.join(root, f));
+  }
+  return [...all].map(name);
 };
 const holds = (root, sha, test, name) => name.trim() && git(root, 'ls-tree', '--name-only', sha, '--', test).trim() === test && git(root, 'show', `${sha}:${test}`).includes(name);
 

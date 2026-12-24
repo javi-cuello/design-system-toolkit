@@ -128,16 +128,15 @@ export function read(root) {
   for (const file of tracked.filter((f) => f.endsWith('.json'))) {
     const src = fs.readFileSync(path.join(root, file), 'utf8');
     if (!/"(reason|waivers|exceptions|allowed|exempt)"/.test(src)) continue;
-    // (what it covers is dated by its list and reason, so a date moved back, or given late, hides no growth; of two that share both, each by its own date)
-    const now = waiversOf(src), first = new Map(), named = (w) => JSON.stringify([w.list, w.reason || w.covers]);
+    // (what it covers is dated by its list and reason, never by the date it states, so a date moved back or given late hides no growth; two that share both have one history)
+    const now = waiversOf(src), first = new Map(), named = (w) => JSON.stringify([w.list, w.reason.replace(DATE, '') || w.covers]);
     const shared = new Set(now.map(named).filter((n, i, all) => all.indexOf(n) !== i)), oldest = (w) => !now.some((x) => named(x) === named(w) && x.date < w.date);
-    const kept = (w) => (shared.has(named(w)) ? w.key : named(w));
     if (now.some((w) => w.date && w.reason)) for (const r of revisions(root, file)) {
       let was; try { was = waiversOf(r.text); } catch { continue; } // (a revision that never parsed holds no waiver)
-      for (const w of was) { const k = kept(w); if (!first.has(k)) first.set(k, new Map()); for (const c of w.covers) if (!first.get(k).has(c)) first.get(k).set(c, r.day); }
+      for (const w of was) { const k = named(w); if (!first.has(k)) first.set(k, new Map()); for (const c of w.covers) if (!first.get(k).has(c)) first.get(k).set(c, r.day); }
     }
     for (const w of now) {
-      const seen = first.get(kept(w)), began = seen && [...seen.values()].sort()[0];
+      const seen = first.get(named(w)), began = seen && [...seen.values()].sort()[0];
       const grew = seen ? w.covers.filter((c) => (seen.get(c) || today) > began && (seen.get(c) || today) > w.date) : [];
       const name = w.reason || w.covers.join(' '), lack = !w.reason ? 'no reason' : !w.date ? 'no date' : grew.length ? `covers ${grew.length} more since its date, ${grew[0]} the first` : '';
       push({ file, what: `${w.list} ${shared.has(named(w)) && !oldest(w) ? `${w.date} ` : ''}${name.slice(0, 60)} #${crypto.createHash('sha256').update(named(w)).digest('hex').slice(0, 6)}`, text: JSON.stringify(name).slice(1, -1) }, lack);

@@ -93,7 +93,7 @@ test('a red run is found after its fix is squashed or picked under another date,
 // one repository of its own for --from and --reversed: a fix of two reports whose own test cannot show the second
 { const at = fs.mkdtempSync(path.join(os.tmpdir(), 'test-red-from-')), it = scratchRepo(at);
   test.after(() => fs.rmSync(at, { recursive: true, force: true }));
-  const add = (message, files) => { for (const [f, t] of Object.entries(files)) it.put(f, t); it.git('add', '-A'); it.git('commit', '-qm', message); return it.git('rev-parse', 'HEAD'); };
+  const add = (message, files) => { for (const [f, t] of Object.entries(files)) it.put(f, t); it.git('add', '--', ...Object.keys(files)); it.git('commit', '-qm', message); return it.git('rev-parse', 'HEAD'); };
   const go = (...a) => { const r = spawnSync(process.execPath, [SCRIPT, '--root', at, ...a], { encoding: 'utf8' }); return { status: r.status, out: r.stdout + r.stderr }; };
   const dir = path.join(at, 'tools/toolkit-check/red-cases'), kept = () => (fs.existsSync(dir) ? fs.readdirSync(dir).map((f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'))) : []);
   const left = () => read(at).items.filter((i) => i.bad).map((i) => i.id.split('@')[0]).sort();
@@ -123,6 +123,10 @@ test('a red run is found after its fix is squashed or picked under another date,
     const own = add('its case, through a fixture', { 'test-own.mjs': read4, 'fixtures/numbers.mjs': "export { four } from './deeper.mjs';\n", 'fixtures/deeper.mjs': 'export const four = 4;\n' });
     const through = go('--prove', two, '--report', 'bbbbbbbb', '--from', own, '--test', 'test-own.mjs', '--case', 'four halved is two');
     assert.equal(through.status, 0, through.out);
+    const opened = each([['four halved is two', 'kit.half(Number(fs.readFileSync(new URL("./fixtures/four.txt", import.meta.url), "utf8"))) === 2']]).replace('\n', "\nimport fs from 'node:fs';\n");
+    const onDisk = add('its case, on a file it opens', { 'test-own.mjs': opened, 'fixtures/four.txt': '4' });
+    const read5 = go('--prove', two, '--report', 'bbbbbbbb', '--from', onDisk, '--test', 'test-own.mjs', '--case', 'four halved is two');
+    assert.equal(read5.status, 0, read5.out);
     // a record that names a later commit no one wrote proves nothing
     const file = path.join(dir, fs.readdirSync(dir)[0]), good4 = fs.readFileSync(file, 'utf8');
     fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(good4), from: { at: 1 } }));
