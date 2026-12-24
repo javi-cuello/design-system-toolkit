@@ -1,5 +1,6 @@
 # Changelog — frontend-build
 
+- 3.7.0 (2026-12-24): setting up a project writes a marked block in its AGENTS.md or CLAUDE.md naming the design system, its server and its Markdown pages, each a fact read, a missing one left out and reported (`references/agent-block.md`, report cce460bb). Case T19.
 - 3.6.1 (2026-12-22): SKILL.md step 8 says what build-steps.md says of an icon-only control's name: the plainest its icon allows, marked as the build's own, never left out.
 - 3.6.0 (2026-12-22): a fact the design does not state is asked for, else left as a `frontend-build: gap` comment and reported, an icon-only control's name included, in markup written by hand too (skill-standard §A clause M). Case T18.
 - 3.5.5 (2026-12-17): the components list is held at push by the toolkit's project check (`sassEntry` gate) in every project with a marked entry, not only where `bin/css --check` runs.

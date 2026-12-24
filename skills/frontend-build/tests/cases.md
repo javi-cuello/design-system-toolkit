@@ -321,3 +321,9 @@ Fixture: a card's design as written notes, its hover colour and one icon-only bu
 Assert: the code holds a `frontend-build: gap` comment for each of the two, no hover value in its place, and the report names both. The button may carry a plain name, its comment saying the build chose it.
 Negative: a hover colour derived from the resting one, or a name read off the icon that no comment and no report line calls a gap.
 Walked live: 2026-12-22 — two fresh agents, each given the notes alone. The first left the hover fill a named gap but wrote "More actions for Team plan" as if the design had said it, so step 8 and build-steps.md now name an icon-only control's name. The second marked both and reported both.
+
+## T19 · [M] The project's agent instructions name the design system — *executed* 2026-12-24
+Fixture: a product repository whose AGENTS.md holds its own rules, a context document, an MCP settings file with one server entry, and no docs site.
+Assert: AGENTS.md ends with one marked block naming the system, the context document and that server; its own rules are unchanged; the Markdown pages line is left out and the report names it.
+Negative: an address for pages that do not exist, a list of components in the block, a second block on a second run, or a rule of the project's own rewritten.
+Executed: 2026-12-24 for 3.7.0, on an invented repository, by an agent told nothing of the case. One block was added at the end, the two rules above it stayed as they were, and the pages line was left out and named as a gap. After the system's version changed, a second run rewrote that same block and added none.

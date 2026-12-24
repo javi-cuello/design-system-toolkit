@@ -5,7 +5,7 @@ description: Build and audit an interface — a Figma design, a built front end,
 
 # Front-end build and audit — interfaces that look, behave, read and build right
 
-**Version 3.6.1** — history in CHANGELOG.md.
+**Version 3.7.0** — history in CHANGELOG.md.
 
 This skill builds and audits an interface against the toolkit's design standard and code standard. **Build** turns a Figma design, or a brief, into simple, accessible, token-driven HTML, Sass and CSS. **Audit** checks a design, a built page, or both, and reports what breaks a rule. Use it to build a design, set up a stylesheet, wire tokens, choose breakpoints or add a theme. Use it too to review how a page looks, behaves and reads, and how its code is built.
 
@@ -59,6 +59,8 @@ A design that fails contrast or hides focus is a design bug to report, not a spe
 - Write the rulings a build or an audit produces back into it in the same turn, where it is writable. Otherwise, emit them for the maintainer to paste.
 
 Where there is no document, derive what you need from the design file, and record decisions in the project's README.
+
+**The project's agent instructions name the design system too**, so an agent that never loads this skill still finds it. While setting up a project, write the marked block in [agent-block.md](references/agent-block.md). In a project that has the block, bring it up to date when a fact in it changed.
 
 ## Build
 
@@ -118,6 +120,7 @@ The checks for each input, the screenshot look and the report's form are in [aud
 | File | What it holds |
 |---|---|
 | [references/build-steps.md](references/build-steps.md) | Each build step in detail: orienting, the order of work, reporting back |
+| [references/agent-block.md](references/agent-block.md) | The block that names the design system in a project's agent instructions |
 | [references/audit/audit-checks.md](references/audit/audit-checks.md) | The checks per input, the screenshot look, the knowledge walk, the report's form |
 | [references/audit/audit-pass.md](references/audit/audit-pass.md) | The judgement pass by area, the symptoms, the done checklist, the simplicity questions |
 
