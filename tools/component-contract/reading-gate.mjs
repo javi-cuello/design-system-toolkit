@@ -364,8 +364,9 @@ function endedBy(said) {
   return lines[head < 0 ? at : head] || '';
 }
 export const unopened = (said) => MACHINE.exec(endedBy(said))?.[1] || null;
-/* The fault that may be the machine's a run ended by (`run`): its code, 'killed' where a signal ended it, or null. */
-export const faultIn = (r) => unopened(r.stderr) || (r.status == null ? 'killed' : null);
+/* The one reader of the fault that may be the machine's, in how a run ended (`run`) or in an error thrown (trial.cjs
+   copy's carries its spawn's `status`): its code, 'killed' where a signal ended it, or null. */
+export const faultIn = (r) => (r instanceof Error ? faultIn({ stderr: r.message, status: 'status' in r ? r.status : 1 }) : unopened(r.stderr) || (r.status == null ? 'killed' : null));
 /* Whose a lost component is, the one rule wherever the two sides are compared: null where it is this change's own, else
    why it is not judged. Own only where this change's side lost that same component on every try, two at least, and the
    base's side read it in this run. `head`, `base`: each side's tries in this run, as readSide or readOutside gave them,
@@ -436,7 +437,7 @@ export async function readSide(tools, root, label, components, { work, legs = LE
     // (a component not read, and why, kept beside the refusals as kind NOT_READ: never unmoved)
     for (const [leg, cs] of Object.entries(o.notRead || {})) if (refusals[leg]) for (const [c, why] of Object.entries(cs)) refusals[leg][c] ||= { kind: NOT_READ, message: why };
     return { counts: o.counts, held: o.held || {}, bars: o.bars || {}, refusals, lost, times, quality: o.quality, gates: o.gates || null };
-  } catch { return { error: `it could not be measured: ${sentence(r.stderr || r.stdout)}`, again: unopened(r.stderr) }; }
+  } catch { return { error: `it could not be measured: ${sentence(r.stderr || r.stdout)}`, again: faultIn(r) }; }
 }
 
 /* The head copy as the land leaves the project: bin/land re-derives each store after its push
@@ -489,6 +490,8 @@ async function asBaseMade(tools, root, label, timeout) {
   // (its own code broke on today's data, and would at every land: `broke`, as its reader refusing that data is)
   return { error: `its own write.cjs did not re-derive its copy (${sentence(w.stderr || w.stdout)})`, again, broke: !again };
 }
+/* An outside library's base copy its own write.cjs did not re-derive (`w`), as readBase says it: owed where the machine stopped it. Pure. */
+export const baseUnmade = (w) => ({ error: `the base's write.cjs did not re-derive its copy (${w.over ? 'stopped for its time' : sentence(w.stderr || w.stdout || faultIn(w))})`, slow: !!w.over || !!faultIn(w) });
 const NOT_COMPARED = "not compared with the base's own re-derive";
 
 /* Each side's counts cached by content. TOOLKIT_READING_GATE_CACHE moves it (a test's). */
@@ -663,7 +666,7 @@ async function judgeProject({ root, label, name, acc, excused, browserMoved, hel
   // (each copy as a land judges the project, trial.cjs judgedAt: a repo a session left off its default branch is taken at
   // that branch's tip, said once)
   const T = req('../shared/trial.cjs');
-  const copyInto = (into) => { try { const c = underRoot(root, () => T.copy(label, { into, judged: true })); if (into === headRoot) for (const j of c.judged) lines.push(`${name}: ${T.judgedNote(j)}`); return null; } catch (e) { return { error: `it cannot be copied to read (${sentence(e.message)})`, again: unopened(e.message) }; } };
+  const copyInto = (into) => { try { const c = underRoot(root, () => T.copy(label, { into, judged: true })); if (into === headRoot) for (const j of c.judged) lines.push(`${name}: ${T.judgedNote(j)}`); return null; } catch (e) { return { error: `it cannot be copied to read (${sentence(e.message)})`, again: faultIn(e) }; } };
   // (its copies gone once judged: a library's previews run to hundreds of megabytes)
   // (every line it says, whatever its source, names no held-out component: maskHeld)
   try { const r = await judgeCopied(); return { ...r, lines: r.lines.map((l) => maskHeld(l, held)) }; } finally { fs.rmSync(dir, { recursive: true, force: true }); }
@@ -1317,7 +1320,7 @@ async function judgeLibrary({ root, h, base, work, onBase, excusedOf, heldExcuse
         if (no) return { ...no, slow: unfinished(no) };
         if (!older && d.folders.length) {
           const w = await baseRederive(tools, cb.root, h.name, d.folders, left());
-          if (w.over || w.status !== 0) return { error: `the base's write.cjs did not re-derive its copy (${w.over ? 'stopped for its time' : sentence(w.stderr || w.stdout)})`, slow: w.over };
+          if (w.over || w.status !== 0) return baseUnmade(w);
         }
         // (a kept reading asks no time of its own; its key is the copy re-derived above, which takes what is left)
         const read = () => readAgain(until, inTime(until, () => readOutside(path.join(tools, 'component-contract', 'eval.mjs'), cb.root, h.name, roundsFile(cb.at(h.home)), { left, budget, whole: true })));
@@ -1329,7 +1332,7 @@ async function judgeLibrary({ root, h, base, work, onBase, excusedOf, heldExcuse
     });
     // (what this change's reading lost twice is held to a reading of the base in this run, `fresh`, never a kept one; the
     // base is read once, for it and for the falls)
-    let once = null; const base_ = readBase && ((fresh) => (once ||= readBase(fresh === true).catch((e) => ({ error: sentence(e.message), slow: !!unopened(e.message) }))));
+    let once = null; const base_ = readBase && ((fresh) => (once ||= readBase(fresh === true).catch((e) => ({ error: sentence(e.message), slow: !!faultIn(e) }))));
     const comps = [last.panel, last['held-out']].flatMap((l) => (l ? l.sameSet : [])), unheld = lostSides(head, null, comps);
     const { gone, mine } = base_ && unheld.gone.some(([, , because]) => because === BASE_UNREAD) ? lostSides(head, await base_(true), comps) : unheld;
     if (head.error && !mine.length) return skip(`${head.error}${head.again && gone.length ? ` (${gone[0][2]})` : ''}`, owes(head, gone));
@@ -1346,7 +1349,7 @@ async function judgeLibrary({ root, h, base, work, onBase, excusedOf, heldExcuse
     out.failed = r.failed; out.read = true; out.slow = gone.length > 0 || !!(r.skipped && (head.slow || r.slow));
     if (r.skipped || gone.length) out.skipped = 1; else out.judged = 1;
     return out;
-  } catch (e) { return skip(`it could not be copied or read (${sentence(e.message)})`, !!unopened(e.message)); } finally { fs.rmSync(into, { recursive: true, force: true }); }
+  } catch (e) { return skip(`it could not be copied or read (${sentence(e.message)})`, !!faultIn(e)); } finally { fs.rmSync(into, { recursive: true, force: true }); }
 }
 
 /* The whole gate: 0 every project and component judged and nothing moved unsaid, 1 something did, 77 anything not

@@ -53,6 +53,16 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
   ok('a read the machine refused is told by the code of the error that ended it, whatever its reader says before it; a project\'s own broken file, a warning before the error and a child\'s own code are not one', !wrong.length, wrong);
   const ends = [[null, ''], [null, 'Error: EMFILE: too many open files, open'], [1, 'Error: EMFILE: too many open files, open'], [2, 'TypeError: f is not a function']].map(([status, stderr]) => faultIn({ status, stderr }));
   ok('…nor is a run a signal ended its own, whoever ran it', ends.join() === 'killed,EMFILE,EMFILE,', ends);
+  // (report 48762567: a base re-derive killed was a skip with nothing owed, and a copy's git said no fault of its own)
+  const { baseUnmade } = await import('./reading-gate.mjs'), unmade = [{ status: null, stderr: '' }, { status: 1, stderr: 'Error: EMFILE: too many open files, open' }, { status: null, over: true, stderr: '' }, { status: 2, stderr: 'TypeError: f is not a function' }].map((w) => baseUnmade(w).slow);
+  ok("a base's re-derive a signal or a coded fault ended is owed, as one out of time; its own throw is not", unmade.join() === 'true,true,true,false', unmade);
+  const root = path.join(R, 'copied'), home = path.join(root, 'c', 'figma-design-system'), g = (...a) => spawnSync('git', ['-C', path.join(root, 'c'), '-c', 'user.email=t@t', '-c', 'user.name=t', ...a]);
+  fs.mkdirSync(home, { recursive: true }); fs.writeFileSync(path.join(home, 'design-system-context.md'), '# c\n'); g('init', '-q', '-b', 'main'); g('add', '.'); g('commit', '-qm', 'c');
+  // (the copy's own spawns, each ended as the machine ends one: never started, or killed)
+  const copied = (word, end) => { const cp = JSON.stringify(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'shared', 'trial.cjs')), r = spawnSync(process.execPath, ['-e', `const cp = require('child_process'), real = cp.spawnSync; cp.spawnSync = (c, a, o) => ([c, ...a].includes(${JSON.stringify(word)}) ? ${end} : real(c, a, o)); try { require(${cp}).copy('c', { into: ${JSON.stringify(path.join(R, 'copied-into'))}, committed: ${word !== 'ls-files'} }); console.log('{}'); } catch (e) { console.log(JSON.stringify({ message: e.message, ...('status' in e && { status: e.status }) })); }`], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: root } }); const { message = r.stderr, ...more } = JSON.parse(r.stdout || '{}'); return faultIn(Object.assign(new Error(message), more)); };
+  const full = "{ status: null, signal: null, error: new Error('spawnSync git EMFILE'), stdout: '', stderr: '' }", shot = "{ status: null, signal: 'SIGKILL', stdout: '', stderr: '' }", own = "{ status: 128, signal: null, stdout: '', stderr: 'fatal: not a tree object' }";
+  const copies = [['archive', full], ['archive', shot], ['-xf', shot], ['ls-files', full], ['ls-files', shot], ['archive', own]].map(([w, e]) => copied(w, e));
+  ok("a library's copy whose git or tar the machine stopped throws that fault; git's own refusal is none", copies.join() === 'EMFILE,killed,killed,EMFILE,killed,', copies);
 }
 { // (whose a lost component is, a project's two sides: that component's own readings, on that leg)
   const { notOwn, owes, BASE_UNREAD } = await import('./reading-gate.mjs'), side = (lost, counts) => ({ counts, lost }), a = side({ self: { a: 'x' } }, { self: { b: 1 } }), b = side({ self: { b: 'x' } }, { self: { a: 1 } }), whole = side({ self: {} }, { self: { a: 1, b: 1 } }), died = (leg) => ({ error: 'x', again: 'EMFILE', leg });
@@ -323,6 +333,8 @@ const biasOf = (k) => (typeof BIAS === 'number' ? BIAS : BIAS[k] ?? BIAS.default
 // (HANG_MEASURE: this change's measure, which imports this file, hangs)
 // (MEASURE_MS: this change's measure takes so long)
 if (process.env.MEASURE_MS && path.basename(process.argv[1] || '') === 'measure.mjs' && (process.env.TOOLKIT_PROJECTS_ROOT || '').endsWith(path.sep + 'head')) await new Promise((r) => setTimeout(r, Number(process.env.MEASURE_MS)));
+// (KILL_MEASURE: this change's measure is killed, once: the file it names says it was)
+if (process.env.KILL_MEASURE && path.basename(process.argv[1] || '') === 'measure.mjs' && (process.env.TOOLKIT_PROJECTS_ROOT || '').endsWith(path.sep + 'head') && !fs.existsSync(process.env.KILL_MEASURE)) { fs.writeFileSync(process.env.KILL_MEASURE, ''); process.kill(process.pid, 'SIGKILL'); }
 if (process.env.HANG_MEASURE && path.basename(process.argv[1] || '') === 'measure.mjs' && (process.env.TOOLKIT_PROJECTS_ROOT || '').endsWith(path.sep + 'head')) await new Promise(() => setInterval(() => {}, 1000));
 if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(process.argv[1])) {
   // (SLOW: a reading that starts a child writing later, then hangs: the gate must stop both; SLOW_ONLY: one library's alone)
@@ -424,6 +436,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     ok('a reading stopped for its time is read again once, alone, and its project judged', again.status === 0 && /its self reading took over 12 s and was stopped.*: read again, once, alone/.test(again.stdout) && !/^skip: /m.test(again.stdout) && sidesRead() === 'base base base head head', `${sidesRead()}\n${said(again)}`);
     const hung = gate({ TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-hung'), HANG_MEASURE: '1', TOOLKIT_READING_GATE_TIMEOUT_S: '12', TOOLKIT_READING_GATE_GRACE_MS: '300' });
     ok('a measure of this change that hangs alone too fails it, never a skip', hung.status === 1 && /read again, once, alone/.test(hung.stdout) && /its measure took over 12 s and was stopped, read again alone, while the base's ended within its limit: a hang of this change's$/m.test(hung.stdout) && !/^skip: /m.test(hung.stdout), said(hung));
+    const shot = gate({ TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-shot'), KILL_MEASURE: path.join(R, 'measure-shot') });
+    ok('a measure a signal killed is read again once, never a red of this change\'s', shot.status === 0 && fs.existsSync(path.join(R, 'measure-shot')) && /it could not be measured.*: read again, once/.test(shot.stdout), said(shot));
     const quick = (name, more) => gate({ TOOLKIT_READING_GATE_CACHE: path.join(R, `cache-${name}`), TOOLKIT_READING_GATE_GRACE_MS: '300', ...more }), last = (r, re) => re.test(r.stdout.split('\n').filter((l) => l.startsWith(`${aliasOf('p')}: `) || l.startsWith(`skip: ${aliasOf('p')}: `)).at(-1) || '');
     const reads = quick('hung-read', { HEAD_MS: '60000', TOOLKIT_READING_GATE_TIMEOUT_S: '6' });
     ok('a reading of this change that hangs alone too, the base read within its limit, fails it, never a skip', reads.status === 1 && /this change's reading: its self reading took over 6 s and was stopped, read again alone, while the base's ended/.test(reads.stdout) && !/^skip: /m.test(reads.stdout), said(reads));

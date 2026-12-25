@@ -492,6 +492,9 @@ function clonePackages(has, at) {
   if (fs.existsSync(has) && fs.existsSync(path.dirname(at)) && !fs.existsSync(at)) fs.cpSync(real(has), at, { recursive: true, verbatimSymlinks: true, mode: fs.constants.COPYFILE_FICLONE });
 }
 
+/* The error of a copy's spawn that failed (`r`), its own fault last, where faultIn (reading-gate.mjs) reads it: what kept
+   it from starting, the signal that ended it (`status` null), else what it said. */
+const ended = (r, what, cmd) => Object.assign(new Error(`${what}: ${r.error ? r.error.message : r.signal ? `${cmd} was killed (${r.signal})` : (r.stderr || '').trim().split('\n').pop() || `${cmd} exited ${r.status}`}`), { status: r.status });
 function copy(label, { into = null, judged = false, committed = false } = {}) {
   const { where, src, froms } = reposOf(label);
   const branch = standing().branch;
@@ -530,15 +533,15 @@ function copy(label, { into = null, judged = false, committed = false } = {}) {
       const tar = `${to}.judged.tar`;
       fs.mkdirSync(to, { recursive: true });
       const a = spawnSync('git', ['-C', j.from || j.top, 'archive', `--output=${tar}`, sub ? `${j.sha}:${sub}` : `${j.sha}^{tree}`], { encoding: 'utf8', stdio: ['ignore', 'ignore', 'pipe'] });
-      if (a.status !== 0) { fs.rmSync(tar, { force: true }); throw new Error(`could not take ${top} at ${readAt(j)}, its checkout being on ${j.head}: ${(a.stderr || '').trim().split('\n').pop() || `git exited ${a.status}`}`); }
+      if (a.status !== 0) { fs.rmSync(tar, { force: true }); throw ended(a, `could not take ${top} at ${readAt(j)}, its checkout being on ${j.head}`, 'git'); }
       const x = spawnSync('tar', ['-xf', tar, '-C', to], { encoding: 'utf8', stdio: ['ignore', 'ignore', 'pipe'] });
       fs.rmSync(tar, { force: true });
-      if (x.status !== 0) throw new Error(`could not unpack ${top} at ${readAt(j)}: ${(x.stderr || '').trim()}`);
+      if (x.status !== 0) throw ended(x, `could not unpack ${top} at ${readAt(j)}`, 'tar');
       taken.push(j);
       continue;
     }
     const files = git(top, 'ls-files', '-z');
-    if (files.status !== 0) throw new Error(`could not list ${top}'s tracked files (${files.error ? files.error.message : `git exited ${files.status}`}): a part copy would stand in for the project`);
+    if (files.status !== 0) throw ended(files, `a part copy would stand in for the project, so none is made: could not list ${top}'s tracked files`, 'git');
     for (const f of files.stdout.split('\0').filter(Boolean)) {
       const from = path.join(top, f);
       if (!fs.existsSync(from) || fs.statSync(from).isDirectory()) continue;
