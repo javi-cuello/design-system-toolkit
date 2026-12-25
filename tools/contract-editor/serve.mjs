@@ -38,7 +38,7 @@ import { contractLibrary, namesAt } from '../component-contract/layers.mjs';
 import { namingFault, NAMING, FRAMEWORKS } from '../component-contract/to-markup.mjs';
 
 const require = createRequire(import.meta.url);
-const { readToken, doubtNote, opacityDivisor } = require('../snapshot/tokens.cjs');
+const { readToken, modesNamed, doubtNote, opacityDivisor } = require('../snapshot/tokens.cjs');
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
 const arg = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : null; };
@@ -137,7 +137,7 @@ function read(paths, plain, of = (c) => c) {
   const kept = snap && fs.existsSync(snap) ? JSON.parse(fs.readFileSync(snap, 'utf8')) : null;
   // (the opacities the library binds are one scale, as ships.mjs draws them; one a draft binds is read with them)
   const whole = kept && opacityDivisor(kept, namesAt(contracts, 'opacity')) === 100, percent = (name) => whole || opacityDivisor(kept, [name]) === 100;
-  const tokens = kept ? tokenLists(kept, readToken, percent) : plain.tokens;
+  const tokens = kept ? tokenLists(kept, { readToken, modesNamed, percent }) : plain.tokens;
   for (const why of tokens.unread || []) console.error(`token not offered at a value it may not have: ${why}`);
   const doubt = doubtNote(tokens.unsaid || []);
   if (doubt) console.error(doubt);

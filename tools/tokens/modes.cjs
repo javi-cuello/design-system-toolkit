@@ -107,6 +107,9 @@ function booleanByMode(tokens, collection, name) {
   const own = tokens.collections[collection].modes, read = own.map((m) => [m, T.vouched(T.valueAt(tokens, collection, m, name))]);
   const lost = read.find(([, r]) => r.unread);
   if (lost) return { unread: lost[1].unread };
+  // (a sheet writes a mode by its slug: two of one slug that differ have no one value to write)
+  const twin = read.find(([m, r]) => read.some(([n, q]) => n !== m && slug(n) === slug(m) && q.value !== r.value));
+  if (twin) return { unread: `${name}, which differs between two modes of ${collection} code names alike, ${own.filter((m) => slug(m) === slug(twin[0])).join(' and ')}` };
   const axes = axesOfTokens(tokens), axisOf = (c) => axes.find((a) => a.names.includes(c)) || c, moved = [];
   for (const [m, r] of read) for (const { met, value, unread } of T.readings(tokens, collection, name, m).map(T.vouched)) {
     if (!unread && value === r.value) continue;

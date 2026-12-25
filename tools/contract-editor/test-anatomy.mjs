@@ -4,8 +4,8 @@ import { part, root, tree, homes, ids, toAnatomy, partProblems, tokenLists as li
 import { draft, toContract } from './props.mjs';
 import { createRequire } from 'node:module';
 
-const { valueOf, readToken } = createRequire(import.meta.url)('../snapshot/tokens.cjs');
-const tokenLists = (snapshot) => listsOf(snapshot, readToken); // as serve.mjs hands it in
+const { valueOf, readToken, modesNamed } = createRequire(import.meta.url)('../snapshot/tokens.cjs');
+const tokenLists = (snapshot) => listsOf(snapshot, { readToken, modesNamed }); // as serve.mjs hands it in
 
 let n = 0;
 const ok = (name, fn) => { fn(); n++; console.log('ok  ' + name); };
@@ -235,6 +235,11 @@ ok('a vector keeps its fill and size, and the preview takes a colour\'s dark val
 ok('the dark value is the mode called Dark, as the snapshot\'s reader picks it, not any mode with dark in its name', () => {
   const t = tokenLists({ collections: { C: { values: { Light: { 'Icon/a': '#111111' }, 'Darker brand': { 'Icon/a': '#222222' }, dark: { 'Icon/a': '#eeeeee' } } } } });
   assert.equal(t.colours[0].dark, '#eeeeee');
+  // (a mode's name as the one reader takes it: an emoji or a space beside the word is no other mode)
+  for (const name of ['Dark ', '🌙 Dark', 'DARK']) assert.equal(tokenLists({ collections: { C: { values: { Light: { 'Icon/a': '#111111' }, [name]: { 'Icon/a': '#eeeeee' } } } } }).colours[0].dark, '#eeeeee', name);
+  const two = tokenLists({ collections: { C: { modes: ['Light', 'Dark ', 'DARK'], values: { Light: { 'Icon/a': '#111111' }, 'Dark ': { 'Icon/a': '#eeeeee' }, DARK: { 'Icon/a': '#dddddd' } } } } });
+  assert.equal(two.colours[0].dark, undefined);
+  assert.match((two.unread || []).join(), /two modes dark may be/, 'two modes the name fits: neither is taken, and it is said');
 });
 
 ok('a token that aliases another collection\'s takes its dark value from there, and one whose dark value is not known is said', () => {
@@ -311,7 +316,7 @@ ok('an absolute layer is pinned as its constraints say, at its offset; one fille
 
 ok('an opacity bound to a token is drawn at its value, a share of 100 where the token says so, never by how large that one value is', () => {
   // (0.25 beside a 40 is a quarter of one percent: Figma reads a variable bound to an opacity as a percent whatever its size, 1 drawn at 0.01, figma-facts.json opacity-variable-counts-to-100)
-  const drawn = (percent) => { const t = listsOf({ collections: { C: { values: { L: { 'Disabled/opacity': 40, 'Faint/opacity': 0.25 } } } } }, readToken, percent);
+  const drawn = (percent) => { const t = listsOf({ collections: { C: { values: { L: { 'Disabled/opacity': 40, 'Faint/opacity': 0.25 } } } } }, { readToken, modesNamed, percent });
     return ['Disabled/opacity', 'Faint/opacity', 0.5].map((o) => preview(fromAnatomy({ root: { kind: 'container', layout: { direction: 'row' }, opacity: o } }, [], {}), [], t).style.opacity); };
   assert.deepEqual(drawn(() => true), ['0.4', '0.0025', '0.5']);
   assert.deepEqual(drawn((n) => n === 'Disabled/opacity'), ['0.4', '0.25', '0.5'], 'one of a library whose own are all 1 or less, as it is written');

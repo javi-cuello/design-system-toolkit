@@ -239,11 +239,12 @@ export function partProblems(parts) {
  * page imports this file and cannot import CommonJS. A token it does not settle
  * is in `unread`, with why, never offered at another mode's value. `percent`:
  * whether a number counts to 100 where an opacity is bound to it, a fact of the
- * token in every mode (tokens.cjs opacityDivisor), handed in for the same reason.
+ * token in every mode (tokens.cjs opacityDivisor), and `modesNamed`, a collection's modes a name asks for, handed in for the
+ * same reason.
  */
-export function tokenLists(snapshot = {}, readToken, percent = () => false) {
+export function tokenLists(snapshot = {}, { readToken, modesNamed, percent = () => false } = {}) {
   const colours = [];
-  const lengths = [], unread = new Set(), unsaid = new Set(), hasDark = Object.values(snapshot.collections || {}).some((c) => Object.keys(c.values || {}).some((m) => /^dark$/i.test(m)));
+  const lengths = [], unread = new Set(), unsaid = new Set(), hasDark = Object.values(snapshot.collections || {}).some((c) => modesNamed(c, 'dark').length > 0);
   for (const [collection, c] of Object.entries(snapshot.collections || {})) {
     // the collection's default mode in Figma; else its first, as it names its modes; else the first it holds
     const base = [c.defaultMode, (c.modes || [])[0], ...Object.keys(c.values || {})].find((m) => m && (c.values || {})[m]);

@@ -651,7 +651,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const s = summary(runMutations(where, { sample, seed, legs }));
   for (const l of lines(label, s, { seed, sample })) console.log(l);
   const lost = unreadNote(read(where.paths.tokens));
-  if (lost) console.log(`no swap was made to a token whose value is not known: ${lost}`);
+  if (lost) console.log(`token values this run cannot vouch for, one not known swapped to by none: ${lost}`);
   const low = belowFloor(s);
   if (check && low.length) { console.log(`under the floor (${Math.round(FLOOR * 100)}% of a kind caught, where it applied ${FLOOR_MIN} times or more): ${low.join('; ')}`); process.exit(1); }
 }

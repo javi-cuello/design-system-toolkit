@@ -688,6 +688,12 @@ export function glyphsDown(anatomy, variants, mainOf, props = {}, valueOf = () =
     }
   }
 }
+/** Every mode a project's tokens are read in, each as its collection names it (one written in code's own form may fit none:
+ *  "HighContrast" is high-contrast there); with no snapshot, the tiers the page is measured in. */
+export const modesRead = ({ snapshot, parity }) => {
+  const named = Object.values((snapshot && snapshot.collections) || {}).flatMap((e) => e.modes || []);
+  return [...new Set((named.length ? named : parity.tiers).map(String))];
+};
 /*
  * The library as the toolkit itself renders it (--self): each component's web component and sheet, from its contract,
  * on site.mjs's page, with no project code. Read like a governed mapping (governedReading over to-markup's toParity),
@@ -736,7 +742,7 @@ async function selfSource(project, name, { second = false, shared = null } = {})
     // (a token's value in every mode: each tier the page is measured in and each mode any collection holds, so two
     // tokens alike in light and apart in dark are two colours)
     // (a token one of them leaves unread has no known colour: two such are never called one)
-    const named = Object.values((project.snapshot && project.snapshot.collections) || {}).flatMap((e) => e.modes || []), modes = [...new Set((named.length ? named : project.parity.tiers).map((m) => String(m).toLowerCase()))];
+    const modes = modesRead(project);
     glyphsDown(anatomy, variants, mainOf, c.props, (x) => { const vs = modes.map((m) => tokenAt.read(x, m)); return vs.every((v) => v !== undefined) ? vs : undefined; }, (id, e) => mainlessIcon(c, id, e, library), c);
     const held = Object.keys(library).find((k) => library[k] === c);
     c = library[held] = { ...c, props, anatomy, variants };

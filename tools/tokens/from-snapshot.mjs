@@ -225,12 +225,12 @@ export function toDtcgSnapshot(t) {
   // a collection's mode another's mode reads: its one mode, else the one of that name; none is a layer's to say
   const modeIn = (c, mode) => (c.modes.length === 1 ? c.modes[0] : modeOf(c, mode));
   // a variable's own value in a mode of its collection, for where no reference is written: an alias's where it leads
-  // (tokens.cjs, the one reader), the one stored beside it where that is not known
+  // (tokens.cjs, the one reader), the one stored beside it where that is not known (`doubt`, why, as where it may be another)
   const ownValue = (cname, n, mode) => {
     const c = byCollection.get(cname), raw = ((c.values || {})[mode] || {})[n];
     if (!((c.alias || {})[mode] || {})[n]) return { value: raw };
     const got = valueUnder(t, cname, n, [cname, mode]);
-    return got.unread ? { value: raw } : got;
+    return got.unread ? { value: raw, doubt: got.unread } : { ...got, ...(got.unsaid && { doubt: got.unsaid }) };
   };
   /* A value as dtcg.js takes it, or { gap, kind } where Figma states none code can write. A time is seconds, an easing
      its curve (figma-facts: a spring states only its bounce, a hold nothing), held to what CSS accepts (no negative
@@ -296,7 +296,7 @@ export function toDtcgSnapshot(t) {
           const { alias, byName, lost, value, ...led } = aliasAt(cname, c, own, name);
           let { at } = led;
           if (byName && at) mark('alias-by-name', `${cname}/${name}`);
-          const only = is.moves ? `; ${is.moves}` : '';
+          const only = [is.moves, is.doubt].filter(Boolean).map((x) => `; ${x}`).join(''), told = unstated.gaps.length;
           if (lost) unstated.gaps.push({ at: `${cname}/${name}`, kind: 'alias', why: `${lost}: written as the ${flat(raw)} Figma resolved in ${mode}` });
           // (where the variable found does not hold Figma's resolved value in the mode it was read at, or in any where that
           // is not known (one of the same name may be another library's, one stored since may have changed), the reference
@@ -307,7 +307,10 @@ export function toDtcgSnapshot(t) {
           // (more than one other collection holds the name at that value: the first is taken, and marked)
           if (byName && at && at !== cname && homes.get(alias).filter((h) => h !== cname && remoteCol(h) === remoteCol(at) && heldIn(h, alias, raw)).length > 1) mark('alias-home', `${cname}/${name}`);
           if (at) values[mode] = { alias: { collection: built(at), name: alias } };
-          else values[mode] = written(is.value, type, own, cname, `${cname}/${name}`);
+          else {
+            values[mode] = written(is.value, type, own, cname, `${cname}/${name}`);
+            if (is.doubt && unstated.gaps.length === told) unstated.gaps.push({ at: `${cname}/${name}`, kind: 'alias', why: `${is.doubt}: written as the ${flat(is.value)} stored for ${mode}` });
+          }
         }
         // a string Figma scopes to font family (FONT_FAMILY) is a family where its name says no kind (dtcg.js classify:
         // the name first, as it always was); a string weight is found below, with the numbers

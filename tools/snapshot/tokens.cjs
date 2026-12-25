@@ -223,14 +223,15 @@ function readings(snapshot, collection, name, mode, met = [], via = []) {
 /** For a caller that writes a value out where no reference can stand: what `name` of `collection` is with `from`, [collection,
  *  mode], in its mode, that one's axis with it. `{ value }` where it is one in every mode of the rest; else the one with each
  *  other axis in its mode of the same name (`byName`), or, where it has none, its default (`moves`, why that is one of several);
- *  `unsaid`, as readToken; `{ unread }`, why it is not known. */
+ *  `unsaid`, as readToken; `{ unread }`, why it is not known, or that it is several and none is in those modes. */
 function valueUnder(snapshot, collection, name, [from, mode]) {
   const all = readings(snapshot, collection, name, withAxes(snapshot, { [from]: mode })[collection], from === collection ? [] : [[from, mode]]);
   const lost = all.find((r) => r.unread);
   if (lost || !all.length) return { unread: lost ? lost.unread : `${name}, which ${collection} does not hold` };
   // (each axis is free where it is first met: the rest of it is kept in that mode)
   const free = ({ met }) => met.filter(([c], i) => (snapshot.collections[c].modes || []).length > 1 && !(c in withAxes(snapshot, Object.fromEntries([[from, mode], ...met.slice(0, i)]))));
-  const one = same(all.map((r) => r.value)) ? null : all.find((r) => free(r).every(([c, m]) => m === (modeOf(snapshot.collections[c], mode) ?? baseMode(snapshot.collections[c]))));
+  const alike = same(all.map((r) => r.value)), one = alike ? null : all.find((r) => free(r).every(([c, m]) => m === (modeOf(snapshot.collections[c], mode) ?? baseMode(snapshot.collections[c]))));
+  if (!alike && !one) return { unread: `${name}, which is ${[...new Set(all.map((r) => (r.value && typeof r.value === 'object' ? JSON.stringify(r.value) : r.value)))].join(' or ')} by the modes it is read through, and none of them is ${mode} or a default` };
   const { value, unsaid } = one || all.find((r) => r.unsaid) || all[0], off = one ? free(one).filter(([c]) => modeOf(snapshot.collections[c], mode) === undefined) : [];
   return { value, ...(unsaid && { unsaid }), ...(one && { byName: true }), ...(off.length && { moves: `${name} is this in ${off.map(([c, m]) => `${c}'s ${m}`).join(' and ')} and another in another mode of it` }) };
 }
@@ -322,4 +323,4 @@ function homesOf(...contracts) {
   return (name) => (homes.get(name) ? [...homes.get(name)] : undefined);
 }
 
-module.exports = { aliasHome, modeOf, modesPinned, twoModes, opacityDivisor, valueOf, readToken, valueAt, valueUnder, withAxes, baseMode, readings, everyValue, reachOf, unreadNote, doubtNote, vouched, homesOf };
+module.exports = { aliasHome, modeOf, modesNamed, modesPinned, twoModes, opacityDivisor, valueOf, readToken, valueAt, valueUnder, withAxes, baseMode, readings, everyValue, reachOf, unreadNote, doubtNote, vouched, homesOf };

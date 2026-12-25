@@ -751,7 +751,7 @@ const FIELDS = { background: ['background'], text: ['color'], icon: ['fill'], st
 // (and, last, the custom property its codeSyntax gives for the web, `var(--x)` as tokens/check.mjs holds it; none, no entry)
 const webName = (syntax) => { const m = /^\s*var\(\s*(--[\w-]+)\s*\)\s*$/.exec((syntax && syntax.WEB) || ''); return m ? [m[1]] : []; };
 export function tokenTable(snapshot, mode) {
-  const rows = [], { readToken, everyValue, modeOf, vouched } = req('../snapshot/tokens.cjs'), cols = Object.entries((snapshot && snapshot.collections) || {});
+  const rows = [], { readToken, everyValue, modeOf, modesNamed, twoModes, vouched } = req('../snapshot/tokens.cjs'), cols = Object.entries((snapshot && snapshot.collections) || {});
   // (an alias's value is the one of the collection it leads to, in the mode asked: tokens.cjs, the one reader; in any
   // mode, each the snapshot's collections have)
   const every = [...new Set(cols.flatMap(([, c]) => c.modes || []))], leads = (c, k) => !!c.aliasTo && Object.values(c.alias || {}).some((m) => m && m[k]);
@@ -759,8 +759,10 @@ export function tokenTable(snapshot, mode) {
   for (const [key, c] of cols) {
     // (the mode asked, by its name or its slug; a collection without it, its default mode as the snapshot records it (Figma's
     // defaultModeId; a collection of one mode, that one), never its first: none recorded, its tokens are listed with no
-    // value at this mode, only their values in every mode, which is what a var the code wrote is held to)
-    const ms = c.modes || [], md = modeOf(c, mode) || (ms.includes(c.defaultMode) ? c.defaultMode : ms.length === 1 ? ms[0] : null);
+    // value at this mode, only their values in every mode, which is what a var the code wrote is held to; so are those of
+    // one with two modes the name asked fits, and that is said)
+    const ms = c.modes || [], fits = modesNamed(c, mode), md = fits.length > 1 ? null : fits[0] || (ms.includes(c.defaultMode) ? c.defaultMode : ms.length === 1 ? ms[0] : null);
+    if (fits.length > 1) vouched({ unsaid: twoModes('a token', c.name || key, mode, fits) });
     // (every name the collection holds in any mode, that mode's first: one a mode records no value for, a copy another
     // library holds only in a mode of its own, carries no value at that mode, only its values in every mode)
     const names = [...new Set([...Object.keys((md && (c.values || {})[md]) || {}), ...Object.values(c.values || {}).flatMap((m) => Object.keys(m || {}))])];

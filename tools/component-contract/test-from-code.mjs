@@ -1541,6 +1541,13 @@ ok('a percentage radius is of the box, not pixels: 50% on a 120px avatar is a fu
     asked !== src && !/designTokenFor\(/.test(asked) && !/designed(Token|Read|At)\(/.test(src) && /namedBy\(kind, v, table, vars, tokenNames[,)]/.test(src)); }
 // 2026-12-11 (no guesses): a collection without the mode asked is read at its recorded default mode, never its first; a
 // one-mode collection at its one mode; with neither, its tokens carry no value at that mode, only their every-mode values
+// (two modes the name asked fits: neither is taken, and never the default's value in their place; each mode a token is
+// read in is asked as its collection names it, which its reader finds)
+{ const two = { collections: { C: { modes: ['Light', 'Dark', 'DARK '], defaultMode: 'Light', values: { Light: { x: '#ffffff' }, Dark: { x: '#111111' }, 'DARK ': { x: '#222222' } } } } }, row = tokenTable(two, 'dark')[0];
+  ok('a token whose collection has two modes of the name asked has no value at it, its values in every mode kept', row[1] === undefined && row[4].length === 3, JSON.stringify(row));
+  const { modesRead } = await import('./from-code-sources.mjs'), { readToken } = (await import('node:module')).createRequire(import.meta.url)('../snapshot/tokens.cjs');
+  const snapshot = { collections: { C: { modes: ['Light', 'HighContrast'], defaultMode: 'Light', values: { Light: { x: '#ffffff' }, HighContrast: { x: '#000000' } } } } };
+  ok('…and a mode named in capitals is read by its own name', modesRead({ snapshot, parity: { tiers: ['light'] } }).map((m) => readToken(snapshot, 'x', m, 'C').value).join() === '#ffffff,#000000' && modesRead({ snapshot: null, parity: { tiers: ['light'] } }).join() === 'light'); }
 { const t = tokenTable({ collections: { C: { modes: ['A', 'B'], defaultMode: 'B', values: { A: { x: '#000000' }, B: { x: '#ffffff' } } }, One: { modes: ['M'], values: { M: { y: 4 } } }, N: { modes: ['P', 'Q'], values: { P: { z: 1 }, Q: { z: 2 } } } } }, 'dark');
   const row = (n) => t.find((r) => r[0] === n);
   ok('a mode the collection lacks reads its recorded default mode, a one-mode collection its one, else no value but every mode\'s',

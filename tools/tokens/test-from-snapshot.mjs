@@ -714,6 +714,31 @@ test('a boolean read through its own axis moves with it, and one only two other 
   assert.deepEqual(MODES.booleanModes(both).x.otherwise, ['One: B']);
 });
 
+test('a boolean that differs between two modes code names alike is left out, said, and one the same in both is written', () => {
+  const MODES = createRequire(import.meta.url)('./modes.cjs');
+  const store = (second) => ({ collections: { Part: { id: 'C:Part', modes: ['Light', 'Dark', 'DARK'], defaultMode: 'Light', values: { Light: { 'Part/x': true }, Dark: { 'Part/x': true }, DARK: { 'Part/x': second } } } } });
+  assert.equal(MODES.booleanModes(store(false))['Part/x'], undefined);
+  assert.match(MODES.booleansLeftOut(store(false))['Part/x'], /two modes of Part code names alike, Dark and DARK/);
+  assert.ok(!/two modes/.test(MODES.booleansLeftOut(store(true))['Part/x'] || ''));
+});
+
+test('a value asked in a mode it is not held in, nor in its default, is not known where its modes differ, and is the one they share where they do not', () => {
+  const { valueUnder } = createRequire(import.meta.url)('../snapshot/tokens.cjs');
+  const store = (d) => ({ collections: { Use: { id: 'C:Use', modes: ['Blue'], values: { Blue: {} } }, Home: { id: 'C:Home', modes: ['Base', 'L', 'D'], defaultMode: 'Base', values: { Base: {}, L: { x: '#111111' }, D: { x: d } } } } });
+  assert.match(valueUnder(store('#eeeeee'), 'Home', 'x', ['Use', 'Blue']).unread, /^x, which is #111111 or #eeeeee by the modes it is read through, and none of them is Blue or a default$/);
+  assert.equal(valueUnder(store('#111111'), 'Home', 'x', ['Use', 'Blue']).value, '#111111');
+});
+
+test('an alias written as a value says why where what it leads to is not known, never that the value stored is its own', () => {
+  const led = (c) => ({ id: 'v', collection: c, collectionId: `C:${c}`, modeId: `${c}:0`, modes: 2, further: [] });
+  const { unstated } = toDtcgSnapshot({ collections: {
+    Use: { id: 'C:Use', modes: ['V'], modeIds: { V: 'Use:0' }, values: { V: { text: '#222222' } }, alias: { V: { text: 'ink' } }, aliasTo: { V: { text: led('Mid') } }, scopes: {} },
+    Mid: { id: 'C:Mid', modes: ['V', 'W'], modeIds: { V: 'Mid:0', W: 'Mid:1' }, values: { V: { ink: '#111111' }, W: { ink: '#333333' } }, alias: { V: { ink: 'far' }, W: { ink: 'far' } }, aliasTo: { V: { ink: led('Gone') }, W: { ink: led('Gone') } }, scopes: {} } } });
+  const why = unstated.gaps.filter((g) => g.at === 'Use/text').map((g) => g.why);
+  assert.equal(why.length, 1, why.join(' | '));
+  assert.match(why[0], /written as .*; .*far.*Gone/);
+});
+
 test('an alias whose name two other collections hold at the same value is marked, the first taken; one collection holds it: not', () => {
   const col = (values, alias = {}) => ({ modes: ['V'], values: { V: values }, alias: { V: alias }, scopes: {} });
   const by = (second) => toDtcgSnapshot({ collections: { A: col({ ink: '#112233', a: '#000001' }), B: col({ ink: second, b: '#000002' }), Use: col({ text: '#112233' }, { text: 'ink' }) } }).unstated.assisted['alias-home'];
