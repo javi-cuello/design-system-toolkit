@@ -1,0 +1,7 @@
+{
+ "report": "da90e666",
+ "at": 1798217193,
+ "test": "tools/component-contract/test-reading-gate.mjs",
+ "case": "…nor a file no reader code names, by its own name or its folder",
+ "red": "2026-12-26"
+}

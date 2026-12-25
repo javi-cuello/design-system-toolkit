@@ -1,0 +1,7 @@
+{
+ "report": "f8ab5f0c",
+ "at": 1798247996,
+ "test": "tools/component-contract/test-reading-gate.mjs",
+ "case": "a run that judged one project and could not read another is no pass: it ends as a skip that counts the unread and names the run a land makes (report f8ab5f0c)",
+ "red": "2026-12-26"
+}

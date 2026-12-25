@@ -1,0 +1,7 @@
+{
+ "report": "a538cde1",
+ "at": 1798247998,
+ "test": "tools/toolkit-check/test-principles.mjs",
+ "case": "a step main does not have, over its kept time, is run again too, and is no fault within it (report a538cde1)",
+ "red": "2026-12-26"
+}

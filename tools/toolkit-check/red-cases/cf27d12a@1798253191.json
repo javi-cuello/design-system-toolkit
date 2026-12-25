@@ -1,0 +1,7 @@
+{
+ "report": "cf27d12a",
+ "at": 1798253191,
+ "test": "tools/toolkit-check/test-principles.mjs",
+ "case": "a counter run from the base's clone reads the same shared plans",
+ "red": "2026-12-26"
+}

@@ -1,0 +1,7 @@
+{
+ "report": "06106a84",
+ "at": 1798229276,
+ "test": "tools/shared/test-land-owed.mjs",
+ "case": "…and its tip carries no green tag, so no project pins what was not judged",
+ "red": "2026-12-25"
+}
