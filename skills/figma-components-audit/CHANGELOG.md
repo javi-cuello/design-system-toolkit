@@ -1,5 +1,6 @@
 # Changelog — figma-components-audit
 
+- 2.75.18 (2026-12-25): The slug of a mode's name is written into the scanner and the probes by one generator, and the stored audit still reads tokens after the router reloads them.
 - 2.75.17 (2026-12-25): The contrast checks' text is in shorter sentences, one subject a paragraph.
 - 2.75.16 (2026-12-25): On a stored run a colour nobody set a mode for is read with every collection in its own default, and one an older store keeps for another mode is a gap.
 - 2.75.15 (2026-12-25): On a stored run a collection's default mode is found by the token reader's own rule, no copy of it.

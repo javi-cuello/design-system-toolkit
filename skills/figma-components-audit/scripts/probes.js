@@ -255,13 +255,15 @@ globalThis.__FCA_PROBES_FACTORY = function () {
   // modes[0] returns a real colour that is simply the wrong one. `api` is
   // { variable(id), collection(id) }, async; it defaults to figma.variables.
   // The value is rgba: never drop `a`. A mode is found by its slug, as the token
-  // build pairs two collections' modes (tools/tokens/modes.cjs axisKey): `modeSlug`
-  // is audit.js's copy, held to its owner by tests/test-probes.mjs. A collection of
+  // build pairs two collections' modes (tools/tokens/modes.cjs axisKey): `modeSlug`,
+  // copied in as Figma imports nothing. A collection of
   // several modes with none of that name, or two its slug fits alike, is read in its default, and `defaulted` on the answer names
   // it and those two (a value that is no colour then comes as { value, defaulted }).
+  /* mode-slug generated start — written by tools/tokens/sync-mode-slug.mjs, held to tools/tokens/modes.cjs; never edit by hand */
   const modeSlug=name=>{ const n=String(name).normalize("NFC").replace(/[\u200C\u200D]/g,"").trim();
     return (/^-\s*(?=[0-9])/.test(n)?"minus-":"")+n.replace(/([\p{Ll}\p{N}])(\p{Lu})/gu,"$1-$2").toLowerCase()
       .replace(/(?:[^\p{L}\p{Mn}\p{Mc}\p{N}]|[\uFE00-\uFE0F\u{E0100}-\u{E01EF}])+/gu,"-").replace(/^-+|-+$/g,""); };
+  /* mode-slug generated end */
   FCA.resolveInMode = async (varId, modeName, api, hops, defaulted) => {
     defaulted = defaulted || [];
     hops = hops || 0;

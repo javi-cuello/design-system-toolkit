@@ -946,6 +946,7 @@ export async function drawLibrary(label, { only = null, toFigma = null } = {}) {
       sets: Object.fromEntries((m.components || []).filter((n) => !inStore.variants[n]).map((n) => [n, made('set', n)])) };
     for (const t of m.swaps || []) keys.variants[t] ||= { [t]: made('set', t) };
     if (T.textVarsOf) keys.textVars = T.textVarsOf(p, tokenFile);
+    for (const [, r] of T.drawnReads ? T.drawnReads(tokenFile, want.vars, settings.mode, p, arrangement && arrangement.set) : []) vouched(r); // (said once, for the run)
     // (each swap's component by the key the walk found it by, imported as that key's component, named by the swap's value)
     if (swapKeys.size) keys.swapKeys = Object.fromEntries(swapKeys);
     if (groups.size) keys.groups = T.groupsByName(groups);
@@ -1018,6 +1019,7 @@ export const sameKey = (a, b) => JSON.stringify(Object.entries(a || {}).sort()) 
 /* A library's name in a trailer, where its label must not be written: a private project's alias (privacy.cjs aliasOf,
    its one owner). */
 const { aliasOf } = req('../shared/privacy.cjs');
+const { vouched } = req('../snapshot/tokens.cjs');
 /* What a change says it moves on purpose: each `Figma-shape: <library>/<component>[, …]: <why>` trailer of a commit
    since the base, read as git reads trailers, the library named by its label or its alias (`labelOf` gives the label
    an alias stands for, or the name as it is). { excused: Map("label/component" → why), refused: [line] }: a trailer

@@ -1,6 +1,10 @@
 # Changelog — Adoption score
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.8.36] - 2026-12-25
+### Fixed
+- The slug of a mode's name is written in by one generator, no longer a copy typed by hand
+
 ## [0.8.35] - 2026-12-24
 ### Fixed
 - Two modes one name fits alike are said, neither taken

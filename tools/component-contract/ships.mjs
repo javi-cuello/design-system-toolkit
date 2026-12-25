@@ -61,7 +61,7 @@ import { namesAt, statedIn } from './layers.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), OWN = path.join(HERE, '..', '..');
 const req = createRequire(import.meta.url);
-const { atRest, baseMode, valueAt, everyValue, modesPinned, opacityDivisor, reachOf, twoModes, unreadNote, withAxes } = req('../snapshot/tokens.cjs'), MODES = req('../tokens/modes.cjs');
+const { atRest, baseMode, doubtNote, valueAt, everyValue, modesPinned, opacityDivisor, reachOf, twoModes, unreadNote, withAxes } = req('../snapshot/tokens.cjs'), MODES = req('../tokens/modes.cjs');
 const NONE = 'not measurable here: ';
 const SAMPLE = 'tools/contract-editor/sample', CONTEXT = 'design-system-context.md';
 const AUDITS = ['figma-components-audit', 'figma-foundations-audit', 'component-validator'];
@@ -146,18 +146,19 @@ export function themesOf(tokens, held = tokensHeld(tokens, (_, n) => n), limit =
 }
 /* The mode each collection is in in a theme: the one the theme gives it or its axis (tokens.cjs withAxes), else its default, the one the written sheet has with no attribute. */
 const modesIn = (tokens, modes) => ({ ...atRest(tokens), ...withAxes(tokens, modes) });
-/* `held` as a theme's sheet writes it: `css`, and `unread`, why one has no known value there, another collection's token of its name written or not. `bare`: the
+/* `held` as a theme's sheet writes it: `css`, `unread`, why one has no known value there, another collection's token of its name written or not, and `unsaid`, why one written may not be the value shown there. `bare`: the
    tokens that are plain numbers, each with what divides it (100 for an opacity counted to 100, else 1), read off where the
    library binds them (bareOf), never off a name. `two`: the collections a pin does not settle the mode of ({ name: (token) => why }). */
 function writtenIn(tokens, modes, held, bare, two = {}) {
-  const at = modesIn(tokens, modes), written = new Map(), lost = new Map();
+  const at = modesIn(tokens, modes), written = new Map(), lost = new Map(), unsaid = new Set();
   for (const [property, col, name] of held) {
     const open = Object.keys(two).length ? reachOf(tokens, col, name).through.find((c) => two[c]) : undefined;
-    const { value: v, unread } = open ? { unread: two[open](name) } : valueAt(tokens, col, at[col], name, at);
+    const { value: v, unread, unsaid: doubt } = open ? { unread: two[open](name) } : valueAt(tokens, col, at[col], name, at);
+    if (doubt) unsaid.add(doubt);
     if (unread) lost.set(`${col}\0${property}`, unread);
     else if (typeof v === 'number' || typeof v === 'string') written.set(property, typeof v !== 'number' ? v : bare.has(name) ? v / bare.get(name) : property.endsWith('-font-weight') ? v : `${v}px`); // (a token of another shape is left undefined, and a component that names it is not read)
   }
-  return { css: [...written].map(([k, v]) => `${k}: ${v};`).join(' '), unread: [...lost.values()] };
+  return { css: [...written].map(([k, v]) => `${k}: ${v};`).join(' '), unread: [...lost.values()], unsaid: [...unsaid] };
 }
 /* Every set of modes a layer of these contracts can be under by its own or a parent's pin ({ axis key: mode }), as the markup
    writes one (tokens/modes.cjs attribute); a layer under none left out. */
@@ -167,7 +168,7 @@ export function pinsOf(contracts) {
   return Object.keys(by).sort(byCodePoint).reduce((l, key) => l.flatMap((p) => [p, ...[...by[key]].sort(byCodePoint).map((m) => ({ ...p, [key]: m }))]), [{}]).slice(1);
 }
 /* The themes that draw `held` apart, each once under the first of its names: { name, css, unread, pinned }, `pinned` what a layer
-   under each of `pins` has there, by the pins as JSON (a pin two modes fit is taken for neither: `unread`); and `past`, what the bound left out, or null. */
+   under each of `pins` has there, by the pins as JSON (a pin two modes fit is taken for neither: `unread`), `unsaid` what the themes drawn alike there cannot vouch for; and `past`, what the bound left out, or null. */
 export function drawnApart(tokens, held, bare = new Map(), limit = THEMES, pins = []) {
   const axes = MODES.axesOfTokens(tokens), under = (modes, pin) => {
     const on = withAxes(tokens, modes), two = {};
@@ -177,8 +178,8 @@ export function drawnApart(tokens, held, bare = new Map(), limit = THEMES, pins 
     }
     return [on, held, bare, two];
   };
-  const { themes, of } = themesOf(tokens, held, limit), seen = new Set(), apart = [];
-  for (const t of themes) { const w = { ...writtenIn(tokens, t.modes, held, bare), pinned: {} }; for (const p of pins) { const x = writtenIn(tokens, ...under(t.modes, p)); w.pinned[JSON.stringify(p)] = x.css; w.unread = [...new Set([...w.unread, ...x.unread])]; } const key = JSON.stringify(w); if (!seen.has(key)) { seen.add(key); apart.push({ name: t.name, ...w }); } }
+  const { themes, of } = themesOf(tokens, held, limit), seen = new Map(), apart = [];
+  for (const t of themes) { const w = { ...writtenIn(tokens, t.modes, held, bare), pinned: {} }; for (const p of pins) { const x = writtenIn(tokens, ...under(t.modes, p)); w.pinned[JSON.stringify(p)] = x.css; for (const k of ['unread', 'unsaid']) w[k] = [...new Set([...w[k], ...x[k]])]; } const key = JSON.stringify({ ...w, unsaid: 0 }), first = seen.get(key); if (first) first.unsaid = [...new Set([...first.unsaid, ...w.unsaid])]; else { apart.push({ name: t.name, ...w }); seen.set(key, apart.at(-1)); } }
   return { apart, past: themes.length < of ? `${themes.length} of the ${of} combinations of its modes read, each collection's modes with the others in their default` : null };
 }
 export function tokensCssOf(tokens, modes, cssName, bare = new Map()) {
@@ -307,6 +308,7 @@ async function readInBrowser(L, G, limit) {
       out[c.folder] = { states, roles: [] };
       const placed = new Set(closure([c.folder])), names = new Set([ground, ...[...placed].flatMap((f) => [...((drawn[f] || {}).sheet || '').matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]))]);
       const { apart, past } = drawnApart(L.tokens, held.filter(([property]) => names.has(property)), bare, THEMES, pinsOf(each(L).filter((x) => placed.has(x.folder))));
+      const open = (t) => [...t.unread, ...[doubtNote(t.unsaid)].filter(Boolean)].map((why) => `not decided, ${why}`); // (a value written but not vouched for is drawn and judged, and that it may be another is said)
       const pin = async (t) => { if (Object.keys(t.pinned).length) await tab.evaluate(`(${pinLayers})(${JSON.stringify(t.pinned)})`); };
       for (const s of once.states[c.folder]) {
         if (s.why) { states[s.name] = { unread: s.why }; continue; }
@@ -322,7 +324,7 @@ async function readInBrowser(L, G, limit) {
             if (i) { await theme(t.css); await pin(t); }
             const a = await axeAt(tab, '#stage'), of = (list, is) => list.filter((v) => (v.id === 'color-contrast') === is).flatMap((v) => v.paths.map((p) => `${v.id}: ${p}`));
             if (!i) { r.axe = of(a.axe, false); r.widgets = a.widgets; r.composite = a.composite; }
-            text[t.name] = [...of(a.axe, true), ...of(a.incomplete, true).map((x) => `not decided, ${x}`), ...t.unread.map((why) => `not decided, ${why}`)];
+            text[t.name] = [...of(a.axe, true), ...of(a.incomplete, true).map((x) => `not decided, ${x}`), ...open(t)];
           }
           if (past) text['every combination'] = [`not decided, ${past}`];
           const ax = await readAx(tab, '#stage');
@@ -332,7 +334,7 @@ async function readInBrowser(L, G, limit) {
           const reached = s.pointer ? [] : await keyboardReached(tab, ax.nodes, r.composite);
           if (reached.length && past) r.axe.push(`focus-visible: not decided, ${past}`);
           if (reached.length) for (const t of apart) {
-            for (const why of t.unread) r.axe.push(`focus-visible: not decided, ${why} (${t.name})`);
+            for (const why of open(t)) r.axe.push(`focus-visible: ${why} (${t.name})`);
             if (t !== apart[0] && t.unread.length) continue; // (not drawn, as above)
             await theme(t.css); await pin(t);
             for (const p of await unshownFocus(tab, reached)) r.axe.push(`focus-visible: ${p} shows nothing at keyboard focus (${t.name})`);
@@ -510,7 +512,7 @@ export async function count(part, root, { states = STATES, say = () => {} } = {}
   if (!each(L).length) throw new Error(`ships: the library in ${root} holds no component`);
   const read = P.page ? await reading(L, G, states) : null, x = { L, G, root, read, say, once: (k, f) => { if (!kept.has(k)) kept.set(k, f()); return kept.get(k); } };
   if (read && read.said) say(read.said);
-  const lost = (P.page || part === 'bound') && unreadNote(L.tokens);
+  const lost = (P.page || part === 'bound') && unreadNote(L.tokens, { modes: atRest(L.tokens) });
   if (lost) say(`ships: ${part}: ${lost}`);
   return judged(part, x);
 }

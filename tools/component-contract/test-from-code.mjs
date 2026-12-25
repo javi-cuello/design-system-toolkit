@@ -1543,6 +1543,10 @@ ok('a percentage radius is of the box, not pixels: 50% on a 120px avatar is a fu
 // one-mode collection at its one mode; with neither, its tokens carry no value at that mode, only their every-mode values
 // (two modes the name asked fits: neither is taken, and never the default's value in their place; each mode a token is
 // read in is asked as its collection names it, which its reader finds)
+{ // (a mode no collection has, a page's "desktop": each at rest, never every collection asked for the first one's default by name)
+  const led = { id: 'v', collection: 'Hues', collectionId: 'C:Hues', modeId: '1:0', modes: 2, further: [] }, t = { collections: { Hues: { id: 'C:Hues', modes: ['Dark', 'Light'], defaultMode: 'Dark', values: { Dark: { ink: '#000000' }, Light: { ink: '#ffffff' } }, alias: {}, aliasTo: {} }, Part: { id: 'C:Part', modes: ['Light'], defaultMode: 'Light', values: { Light: { edge: '#ffffff' } }, alias: { Light: { edge: 'ink' } }, aliasTo: { Light: { edge: led } } } } };
+  const at = (mode) => tokenTable(t, mode).find(([k]) => k === 'edge')[1];
+  ok('a token that points into another collection is read at rest where no collection has the mode asked', at('desktop') === '#000000' && at('Light') === '#ffffff', JSON.stringify([at('desktop'), at('Light')])); }
 { const two = { collections: { C: { modes: ['Light', 'Dark', 'DARK '], defaultMode: 'Light', values: { Light: { x: '#ffffff' }, Dark: { x: '#111111' }, 'DARK ': { x: '#222222' } } } } }, row = tokenTable(two, 'dark')[0];
   ok('a token whose collection has two modes of the name asked has no value at it, its values in every mode kept', row[1] === undefined && row[4].length === 3, JSON.stringify(row));
   const { modesRead } = await import('./from-code-sources.mjs'), { readToken } = (await import('node:module')).createRequire(import.meta.url)('../snapshot/tokens.cjs');

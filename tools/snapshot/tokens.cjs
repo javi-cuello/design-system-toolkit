@@ -297,10 +297,10 @@ const told = (read) => { vouched({ unsaid: read.unread || read.unsaid }); return
  *  many of how many, the first one's reason, and that a new snapshot is needed where the store is too old to say. A tool that
  *  asks for some alone names them, `counts(collection, mode, name, stored)`, and says `what` they are; one that reads each at rest hands in
  *  `modes` as it does to valueAt. */
-function unreadNote(snapshot, { counts = () => true, what = 'token', modes = {} } = {}) {
+function unreadNote(snapshot, { counts = null, what = 'token', modes = {} } = {}) {
   let of = 0, first = null, retake = false, n = 0, old = 0, doubt = null;
   for (const [collection, c] of Object.entries((snapshot && snapshot.collections) || {})) for (const [mode, held] of Object.entries(c.values || {})) for (const name of Object.keys(held || {})) {
-    if (!counts(collection, mode, name, held[name])) continue;
+    if (counts && !counts(collection, mode, name, held[name])) continue;
     const r = valueAt(snapshot, collection, mode, name, modes);
     of++;
     if (r.unsaid) { old++; doubt ||= r.unsaid; }

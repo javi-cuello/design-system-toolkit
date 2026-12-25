@@ -234,12 +234,14 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
   const UNREAD=new Map(); // why a colour is not judged in every mode -> each place it was met, `set / layer`
   const unjudged=(why,at)=>{ if(!why) return; if(!UNREAD.has(why)) UNREAD.set(why,new Set()); UNREAD.get(why).add(at); };
   const places=at=>[...at].slice(0,3).join(", ")+(at.size>3?" and "+(at.size-3)+" more":"");
-  const raw=c=>({cols:{},at:()=>c}), under=(a,b)=>({cols:Object.assign({},a.cols,b&&b.cols),more:a.more||(b&&b.more),still:a.still||!!(b&&b.still)});
+  const raw=value=>({cols:{},at:()=>value}), under=(a,b)=>({cols:Object.assign({},a.cols,b&&b.cols),more:a.more||(b&&b.more),still:a.still||!!(b&&b.still)});
   // Which axis a collection's modes make: tools/tokens/modes.cjs axisKey, a copy because Figma imports nothing, held to it by
   // tests/test-audit.mjs. Two collections with the same key move together, any other two each on their own.
+  /* mode-slug generated start — written by tools/tokens/sync-mode-slug.mjs, held to tools/tokens/modes.cjs; never edit by hand */
   const modeSlug=name=>{ const n=String(name).normalize("NFC").replace(/[\u200C\u200D]/g,"").trim();
     return (/^-\s*(?=[0-9])/.test(n)?"minus-":"")+n.replace(/([\p{Ll}\p{N}])(\p{Lu})/gu,"$1-$2").toLowerCase()
       .replace(/(?:[^\p{L}\p{Mn}\p{Mc}\p{N}]|[\uFE00-\uFE0F\u{E0100}-\u{E01EF}])+/gu,"-").replace(/^-+|-+$/g,""); };
+  /* mode-slug generated end */
   const axisKey=modes=>modes.map(modeSlug).sort().join("|");
   // The combinations of modes a page can show `cols` in: each axis in each of its modes, and, where its collections do not
   // rest in the same one, as they are when nobody sets it, with every other axis in each of its own.
@@ -282,17 +284,17 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
   const times=(a,b)=>typeof a==="number"&&typeof b==="number"?a*b:Object.assign(under(...[a,b].map(k=>typeof k==="number"?raw():k)),{at:m=>{ const [x,y]=[a,b].map(k=>numAt(k,m)); return x.unread?x:y.unread?y:x*y; }});
   // A layer's number in the modes that move it, as `as` reads it: `drawn` where none does, or where its variable cannot be
   // read, which is said. A weight that is a word is known where it is the one drawn.
-  const numberModes=async(n,field,pins,drawn,as=x=>x)=>{ const al=n.boundVariables&&[].concat(n.boundVariables[field]||[])[0]; if(!al||!al.id) return drawn;
+  const numberModes=async(n,field,pins,drawn,as)=>{ const al=n.boundVariables&&[].concat(n.boundVariables[field]||[])[0]; if(!al||!al.id) return drawn;
     const t=await resolveVar(al.id,pins,true), c=t&&t.numbers;
     if(!c) return Object.assign(raw(drawn),{more:"its "+({opacity:"opacity",fontSize:"font size"}[field]||"font weight")+" is bound to a variable this run cannot read, so it is judged only at the one Figma drew"});
-    return Object.keys(c.cols).length||c.more?Object.assign({},c,{at:m=>{ const x=c.at(m); return x.unread?x:typeof x==="number"?as(x):n.fontName&&x===n.fontName.style?drawn:{unread:"a "+({fontSize:"font size"}[field]||"font weight")+" of "+x+" is no number"}; }}):drawn; };
+    return Object.keys(c.cols).length||c.more?Object.assign({},c,{at:m=>{ const x=c.at(m); return x.unread?x:typeof x==="number"?(as?as(x):x):n.fontName&&x===n.fontName.style?drawn:{unread:"a "+({fontSize:"font size"}[field]||"font weight")+" of "+x+" is no number"}; }}):drawn; };
   // Whether a text is large (WCAG 1.4.3: 24px, or 18.66px bold), a yes or no, or one a mode moves
   const largeIn=async(n,part,pins)=>{ const own=part.fontSize===n.fontSize&&part.fontWeight===n.fontWeight, size=own?await numberModes(n,"fontSize",pins,part.fontSize):part.fontSize;
     const near=x=>x.unread||x>=18.66&&x<24, sizes=typeof size==="number"?[size]:combosOf(size.cols).list.map(x=>size.at(x.modes));
     const weight=own&&sizes.some(near)?await numberModes(n,n.boundVariables&&n.boundVariables.fontWeight?"fontWeight":"fontStyle",pins,part.fontWeight):part.fontWeight;
-    const large=(s,w)=>s>=24||(s>=18.66&&typeof w==="number"&&w>=700), moves=x=>x&&typeof x==="object";
-    if(!moves(size)&&!moves(weight)) return large(size,weight);
-    return Object.assign(under(moves(size)?size:raw(),moves(weight)?weight:raw()),{at:m=>{ const s=numAt(size,m), w=moves(weight)?weight.at(m):weight; return s.unread?s:w&&w.unread?w:large(s,w); }}); };
+    const large=(s,w)=>s>=24||(s>=18.66&&typeof w==="number"&&w>=700), sized=typeof size==="object", weighed=!!weight&&typeof weight==="object";
+    if(!sized&&!weighed) return large(size,weight);
+    return Object.assign(under(sized?size:raw(),weighed?weight:raw()),{at:m=>{ const s=numAt(size,m), w=weighed?weight.at(m):weight; return s.unread?s:w&&w.unread?w:large(s,w); }}); };
   const over=(c,g)=>{ const a=def(c.a,1); return {r:c.r*a+g.r*(1-a),g:c.g*a+g.g*(1-a),b:c.b*a+g.b*(1-a)}; };
   // (a page surface with no colour in some mode says so, and one with none in any is no surface)
   const SURFACES=(file&&Array.isArray(file.surfaces)?file.surfaces:[]).filter(s=>{ const got=combosOf(s.colours.cols).list.map(x=>s.colours.at(x.modes)); for(const x of got) unjudged(x.unread,"the page surface "+s.name); return got.some(x=>!x.unread); });

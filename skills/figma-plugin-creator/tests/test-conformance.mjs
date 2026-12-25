@@ -72,6 +72,7 @@ try {
     const sh = fs.readFileSync(path.join(HERE, "..", "..", "..", "standards", "tests", "check.sh"), "utf8");
     for (const [name, script] of Object.entries(GENERATORS)) assert.ok(new RegExp("node " + script.replace(/[.]/g, "\\.") + " --check").test(sh), name + ": check.sh never runs " + script + " --check");
     assert.equal(blankGenerated("/* figui3 generated start */\nx\n/* figui3 generated end */"), "\n\n");
+    assert.equal(blankGenerated("/* audit-lite generated start */\n/* mode-slug generated start */\n/* mode-slug generated end */\nx\n/* audit-lite generated end */y"), "\n\n\n\ny", "a block holding another ends at its own end");
   });
   ok("P3: a fetch under [\"none\"] is blocked, unpkg with no fallback and @latest are needs-decision", () => {
     const dir = plant("data-puller", (out) => {

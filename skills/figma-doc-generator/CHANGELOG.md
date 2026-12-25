@@ -1,5 +1,6 @@
 # Changelog — figma-doc-generator
 
+- 1.30.6 (2026-12-25): The slug of a mode's name is written in by one generator, no longer a copy typed by hand.
 - 1.30.5 (2026-12-24): A sample's mode is found by its exact name, else as the token build pairs modes; two that fit alike are said, neither taken.
 - 1.30.4 (2026-12-24): A swatch or sample of a mode a collection does not have is drawn in that collection's default mode, as Figma draws it, where its first was taken; a first mode still taken, where no default is stated, is said.
 - 1.30.3 (2026-12-24): The page check names the kind of what it leaves in the file, and no longer describes it in words.

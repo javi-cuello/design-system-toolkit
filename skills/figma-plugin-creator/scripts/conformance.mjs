@@ -25,19 +25,20 @@ export const BANNED = /getNodeById\(|getStyleById\(|getFileThumbnailNode\(|getLo
 // The generated blocks a sync script writes into a plugin's files, by the name in their markers, and the script that
 // writes each; standards/tests/check.sh runs every one of them with --check, so the copy is held to its source
 // (toolkit-standard §D 23; tests/test-conformance.mjs fails when one is not). The one list: tools/toolkit-check/owned-check.mjs
-// reads it too. Only these blocks are read as their source's code, never a hand-typed marker.
+// reads it too. A block may hold another's (audit-lite carries scripts that hold a mode-slug one). Only these blocks are read as their source's code, never a hand-typed marker.
 export const GENERATORS = {
   figui3: "plugins/_shared/sync.mjs",
   "figui3-js": "plugins/_shared/sync.mjs",
   "audit-lite": "plugins/audit-lite/sync.mjs",
   "adoption-score": "plugins/adoption-score/sync.mjs",
   "design-system-snapshot": "plugins/design-system-snapshot/sync.mjs",
+  "mode-slug": "tools/tokens/sync-mode-slug.mjs",
 };
-export const GENERATED = /\/\* ([\w-]+) generated start[\s\S]*?\/\* ([\w-]+) generated end \*\//g;
+export const GENERATED = /\/\* ([\w-]+) generated start[\s\S]*?\/\* \1 generated end \*\//g;
 /** The text with every known generated block blanked (its lines kept, so line numbers hold): a block whose start and end
  *  names match and whose name GENERATORS lists. Any other marker, typed by hand or mismatched, hides nothing. */
 export function blankGenerated(text) {
-  return text == null ? text : text.replace(GENERATED, (m, start, end) => (start === end && Object.hasOwn(GENERATORS, start) ? m.replace(/[^\n]/g, "") : m));
+  return text == null ? text : text.replace(GENERATED, (m, start) => (Object.hasOwn(GENERATORS, start) ? m.replace(/[^\n]/g, "") : m));
 }
 // `figma.root.findAll` is sync-safe once every page is loaded, which is the checklist's own fix for it.
 export const ROOT_WALK = /figma\.root\.findAll\b/;

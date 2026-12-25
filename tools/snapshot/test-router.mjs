@@ -1807,14 +1807,16 @@ const pointing = (cols) => ({ collections: Object.fromEntries(Object.entries(col
 })) });
 
 test('the token files are whole when loaded again, as the router loads them for each snapshot', () => {
-  const again = `const at = process.argv[1], need = (f) => require(at + f);
+  for (const first of ['tools/tokens/names.mjs', 'tools/system-mcp/validate.mjs', 'skills/figma-components-audit/scripts/from-snapshot.mjs', 'skills/figma-screens-repair/scripts/offers.mjs']) {
+  const again = `const at = process.argv[1] + 'tools/', need = (f) => require(at + f);
     need('component-contract/derive.cjs'); need('snapshot/tokens.cjs');
     for (const k of Object.keys(require.cache)) if (k.startsWith(at)) delete require.cache[k];
-    need('tokens/names.mjs');
+    import(process.argv[1] + ${JSON.stringify(first)}).then(() => {
     const V = (x) => ({ V: { a: x } }), to = { id: 'v', collection: 'B', collectionId: 'C:B', modes: 1, further: [] };
-    console.log(need('tokens/from-snapshot.mjs').toDtcgSnapshot({ collections: { A: { modes: ['V'], values: V(1), alias: V('b'), aliasTo: V(to) } } }).collections.length);`;
-  const r = spawnSync(process.execPath, ['-e', again, fileURLToPath(new URL('../', import.meta.url))], { encoding: 'utf8' });
-  assert.deepEqual([r.status, r.stdout.trim(), /circular dependency/.test(r.stderr)], [0, '1', false], r.stderr);
+    console.log(need('tokens/from-snapshot.mjs').toDtcgSnapshot({ collections: { A: { modes: ['V'], values: V(1), alias: V('b'), aliasTo: V(to) } } }).collections.length); });`;
+  const r = spawnSync(process.execPath, ['-e', again, fileURLToPath(new URL('../../', import.meta.url))], { encoding: 'utf8' });
+  assert.deepEqual([r.status, r.stdout.trim(), /circular dependency/.test(r.stderr)], [0, '1', false], `${first}: ${r.stderr}`);
+  }
 });
 
 test('tokens: a value at rest is read with every collection in its own default, where its mode asked by name moves the others', async () => {

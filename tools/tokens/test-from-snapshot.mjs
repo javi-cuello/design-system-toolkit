@@ -972,7 +972,7 @@ test('a line height worked out from other text is written and marked, and one Fi
 
 // Use points into Mid, of one mode, whose variables alias Hues, of two: beside the alias Mid stores what it was in Light, where Figma read it.
 const ledInto = ({ recorded = true, veil, use = {} }) => { const to = { id: 'v', collection: 'Hues', collectionId: 'C:Hues', modeId: '1:0', modes: 2, further: [] }, led = { tint: 'ink', dim: 'fade', gap: 'room' };
-  const both = (v) => ({ Light: v, Dark: v });
+  const both = (Light) => ({ Light, Dark: Light });
   return { _meta: { plugin: '0.155.0' }, collections: {
     Use: { id: 'C:Use', modes: ['Light', 'Dark'], defaultMode: 'Light', values: both(veil ? { veil } : { see: 10 }), types: { veil: 'COLOR' }, alias: {}, aliasTo: {}, ...use },
     Mid: { id: 'C:Mid', modes: ['Value'], defaultMode: 'Value', values: { Value: { tint: '#ff0000', dim: 40, gap: 10 } }, types: { tint: 'COLOR' }, scopes: { gap: ['GAP'] }, alias: { Value: led }, ...(recorded && { aliasTo: { Value: Object.fromEntries(Object.keys(led).map((n) => [n, to])) } }) },

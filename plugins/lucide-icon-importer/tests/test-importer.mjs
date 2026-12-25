@@ -202,7 +202,7 @@ for (const command of ['', 'update-icon']) {
 
 // the picker's swatch: a colour in its collection's default mode, through an alias too, never in the first mode listed
 { const { figma } = makeFigma([]), rgb = (x) => ({ r: x, g: x, b: x }), vars = { a: { variableCollectionId: 'S', valuesByMode: { d: rgb(1), l: { type: 'VARIABLE_ALIAS', id: 'b' } } }, b: { variableCollectionId: 'P', valuesByMode: { x: rgb(0.9), y: rgb(0.2) } } };
-  figma.variables = { getVariableByIdAsync: async (id) => vars[id] || null, getVariableCollectionByIdAsync: async (id) => ({ S: { defaultModeId: 'l' }, P: { defaultModeId: 'y' } })[id] || null };
+  figma.variables = { getVariableByIdAsync: async (id) => vars[id] ?? null, getVariableCollectionByIdAsync: async (id) => ({ S: { defaultModeId: 'l' }, P: { defaultModeId: 'y' } })[id] || null };
   const read = load(figma, 'return resolveVariableColor;');
   is([await read(vars.a), await read({ variableCollectionId: 'gone', valuesByMode: { d: rgb(1) } })], [rgb(0.2), rgb(0.6)], "a colour's swatch is its default mode's, grey where that is not known"); }
 

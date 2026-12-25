@@ -322,7 +322,7 @@ eq(JSON.stringify(got), JSON.stringify([{modeId:'a',named:false},{modeId:'a',nam
 eq(JSON.stringify(said.assisted), JSON.stringify({firstMode:['P']}), 'modeFor: a first mode taken for want of a default is said, once a collection (D46)'); }
 { const slug=require('../../../tools/tokens/modes.cjs').slug, names=["Dark", "dark", "High contrast", "highContrast", "high-contrast", "-1", "- 1", "ÉTÉ", "🌮 Dark", "Default - 2", "!"];
 eq(names.map(D.modeSlug), names.map(n=>slug(n)||''), "modeSlug: answers as tools/tokens/modes.cjs's");
-const m=(modeId,name)=>({modeId,name}), hc=[m('a','Day'),m('b','High contrast')], two=[m('a','Day'),m('b','high contrast'),m('c','High-contrast')], said={assisted:{}}, at=(name,modes)=>D.modeFor({name:'T',modes,defaultModeId:'a'},name,said);
+const m=(modeId,name)=>({name,modeId}), hc=[m('a','Day'),m('b','High contrast')], two=[m('a','Day'),m('b','high contrast'),m('c','High-contrast')], said={assisted:{}}, at=(name,modes)=>D.modeFor({name:'T',modes,defaultModeId:'a'},name,said);
 eq([at('HighContrast',hc),at('high-contrast',hc),at('DAY',hc),at('High-contrast',two)], [{modeId:'b',named:true},{modeId:'b',named:true},{modeId:'a',named:true},{modeId:'c',named:true}], 'modeFor: a mode is found whatever its case and separators, its exact name first');
 eq(said, {assisted:{}}, '...and nothing is said of one found');
 eq([at('HighContrast',two),at('HighContrast',two),said], [{modeId:'a',named:false},{modeId:'a',named:false},{assisted:{twoModes:['T: high contrast and High-contrast']}}], 'modeFor: of two modes a name fits alike neither is guessed: the default one, both said once'); }

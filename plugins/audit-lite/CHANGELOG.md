@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.166] - 2026-12-25
+### Fixed
+- The slug of a mode's name is written in by one generator, and the audit's helpers are its own no longer
+
 ## [0.25.165] - 2026-12-25
 ### Fixed
 - A mode is found by one rule, and none is taken where two fit

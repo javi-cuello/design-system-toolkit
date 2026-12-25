@@ -46,13 +46,15 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import snapshotSpec from '../../../tools/snapshot/spec.cjs';
-import { atRest as restOf, everyValue, modeOf, reachOf, readToken, valueAt } from '../../../tools/snapshot/tokens.cjs';
 import { componentOfInstance } from '../../../tools/component-contract/layers.mjs';
 import { parseColour as readColour, faceWeight } from '../../../tools/parity/values.mjs';
 import { componentBlocks } from '../../../tools/shared/kb-facts.mjs';
 import { gapList } from '../../../tools/shared/gaps.mjs';
 
+// (required, never imported: tools/tokens/names.mjs says why)
+const { atRest: restOf, everyValue, modeOf, reachOf, readToken, valueAt } = createRequire(import.meta.url)('../../../tools/snapshot/tokens.cjs');
 const HERE = dirname(fileURLToPath(import.meta.url));
 
 /** The finding families a stored snapshot cannot see: key prefixes, as rows.mjs takes them. */

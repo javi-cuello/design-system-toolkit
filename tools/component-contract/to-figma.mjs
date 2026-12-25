@@ -4818,7 +4818,7 @@ export const drawnValues = (...asked) => Object.fromEntries(drawnReads(...asked)
 export const unreadValues = (...asked) => Object.fromEntries(drawnReads(...asked).filter(([, r]) => r.unread && r.among).map(([n, r]) => [n, r.unread]));
 /* Why a drawn value may be another in its mode, one line, or null: an older snapshot does not say whose an alias is. */
 export const unsaidValues = (...asked) => req('../snapshot/tokens.cjs').doubtNote(drawnReads(...asked).map(([, r]) => r.unsaid).filter(Boolean));
-function drawnReads(tokenFile, names, mode, p, set) {
+export function drawnReads(tokenFile, names, mode, p, set) {
   const { readToken, homesOf } = req('../snapshot/tokens.cjs');
   const from = homesOf(...p.variants.map(({ anatomy }) => ({ anatomy })), { anatomy: { set: { set } } });
   return names.map((n) => [n, readToken(tokenFile, n, mode, from(n))]);

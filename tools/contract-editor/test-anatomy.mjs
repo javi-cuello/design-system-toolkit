@@ -246,7 +246,7 @@ ok('a token that aliases another collection\'s takes its dark value from there, 
   const led = { id: 'v', collection: 'Theme', collectionId: 'C:Theme', modes: 2, further: [] };
   const t = tokenLists({ collections: { Theme: { id: 'C:Theme', modes: ['Light', 'Dark'], values: { Light: { ink: '#111111' }, Dark: { ink: '#eeeeee' } } },
     Part: { modes: ['Value'], values: { Value: { label: '#111111', far: '#222222' } }, alias: { Value: { label: 'ink', far: 'gone' } }, aliasTo: { Value: { label: led, far: { ...led, collection: 'Brand', collectionId: 'C:Brand' } } } } } });
-  assert.deepEqual(t.colours.filter((c) => c.group === 'Part').map((c) => [c.name, c.value, c.dark]), [['label', '#111111', '#eeeeee'], ['far', '#222222', undefined]]);
+  assert.deepEqual(t.colours.filter((c) => c.group === 'Part').map((c) => [c.name, c.value, c.dark]), [['label', '#111111', '#eeeeee']]);
   assert.match(t.unread[0], /^far, which aliases gone, whose collection \(Brand\) this snapshot holds no entry of/);
 });
 

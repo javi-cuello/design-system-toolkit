@@ -652,7 +652,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   if (where.error) { console.error(where.error); process.exit(2); }
   const s = summary(runMutations(where, { sample, seed, legs }));
   for (const l of lines(label, s, { seed, sample })) console.log(l);
-  const lost = unreadNote(read(where.paths.tokens));
+  const tokens = read(where.paths.tokens), lost = unreadNote(tokens, { modes: atRest(tokens) });
   if (lost) console.log(`token values this run cannot vouch for, one not known swapped to by none: ${lost}`);
   const low = belowFloor(s);
   if (check && low.length) { console.log(`under the floor (${Math.round(FLOOR * 100)}% of a kind caught, where it applied ${FLOOR_MIN} times or more): ${low.join('; ')}`); process.exit(1); }

@@ -145,6 +145,11 @@ same('a token that is no colour is read in each mode of its collection', apartOf
   same('...and one mode it fits is the one it says', [under(t('Dark'), 'ink').pinned['{"theme":"dark"}'], under(t('Dark'), 'ink').unread], ['--ink: #000001;', []]);
 }
 
+{ // (a store that names an alias and not whose it is: the value is drawn, and that the theme may show another is said, once for themes drawn alike)
+  const t = { collections: { Hues: { id: 'C:Hues', modes: ['Light', 'Dark'], defaultMode: 'Light', values: { Light: { ink: '#000000' }, Dark: { ink: '#ffffff' } } }, Part: { modes: ['Only'], defaultMode: 'Only', values: { Only: { edge: '#000000' } }, alias: { Only: { edge: 'ink' } } } } }, got = apartOf(t, 'edge');
+  same('a value the store cannot vouch for in a theme is drawn there and said', got.map((x) => [x.css, x.unread.length, x.unsaid.length]), [['--edge: #000000;', 0, 1]]);
+  same('...and one it can vouch for says nothing', apartOf(t, 'ink').map((x) => x.unsaid), [[], []]); }
+
 const index = '<span class=pubdate>1 May 2026</span>', row = (...c) => `<tr><th>${c[0]}<td>x<td>${c[1]}<td>flow<td>${c[2]}<td>g<td>D`;
 const page = `Last Updated ${index}<table><caption>List of elements</caption><tr><th>Element<th>Description<th>Categories<th>Parents<th>Children<th>Attributes<th>Interface${row('<a href=x>div</a>', 'flow; palpable', 'flow*')}${row('button', 'flow; phrasing', 'phrasing*')}${row('h1, h2', 'flow', 'phrasing')}</table>`;
 same('the index is read by its own columns, a row of several names each its own', contentFrom(page).elements, { div: { categories: ['flow', 'palpable'], children: ['flow*'] }, button: { categories: ['flow', 'phrasing'], children: ['phrasing*'] }, h1: { categories: ['flow'], children: ['phrasing'] }, h2: { categories: ['flow'], children: ['phrasing'] } });

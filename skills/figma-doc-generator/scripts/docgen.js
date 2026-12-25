@@ -764,11 +764,12 @@ globalThis.__DOCGEN_FACTORY = function () {
     return o > 0.5 ? o : 0;
   }
 
-  // A mode's name as the token build slugs it: a copy of tools/tokens/modes.cjs's
-  // `slug`, since Figma imports nothing, held to it by tests/test-docgen.js.
+  // A mode's name as the token build slugs it, copied in as Figma imports nothing.
+  /* mode-slug generated start — written by tools/tokens/sync-mode-slug.mjs, held to tools/tokens/modes.cjs; never edit by hand */
   const modeSlug=name=>{ const n=String(name).normalize("NFC").replace(/[\u200C\u200D]/g,"").trim();
     return (/^-\s*(?=[0-9])/.test(n)?"minus-":"")+n.replace(/([\p{Ll}\p{N}])(\p{Lu})/gu,"$1-$2").toLowerCase()
       .replace(/(?:[^\p{L}\p{Mn}\p{Mc}\p{N}]|[\uFE00-\uFE0F\u{E0100}-\u{E01EF}])+/gu,"-").replace(/^-+|-+$/g,""); };
+  /* mode-slug generated end */
   // The modes a name asks for: the one of that exact name, else those of its slug.
   // Two of one slug are both given, and a caller guesses neither.
   function modesNamed(modes, name) {

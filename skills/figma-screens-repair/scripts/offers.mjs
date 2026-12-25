@@ -19,11 +19,13 @@
 // the size. A part from another library or a detached frame was judged on a clone by the relink itself, variants by how
 // much is unlike; it has a `key` only where taking it loses nothing the screen set, else `off` names the loss.
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { oklabDistance } from '../../../tools/shared/colour.js';
-import { atRest, valueAt } from '../../../tools/snapshot/tokens.cjs';
 
+// (required, never imported: tools/tokens/names.mjs says why)
+const { atRest, valueAt } = createRequire(import.meta.url)('../../../tools/snapshot/tokens.cjs');
 // (whether a variable's scopes allow a field, and a colour as four channels: the value relink's own)
 const { fits, channelsOf } = new Function(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'relink.js'), 'utf8'))();
 const { shown } = new Function(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'relink-book.js'), 'utf8'))();

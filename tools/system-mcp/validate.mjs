@@ -28,17 +28,18 @@
  *   validate(code, tokens, contract?, components?, { from? }) → [{ kind, found, use?, line }]
  */
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseColour as colour } from '../parity/values.mjs';
 import { cssName, cssFamily } from '../tokens/names.mjs';
-import { namesOf } from '../snapshot/owns.cjs';
-import { atRest, baseMode, valueAt, unreadNote } from '../snapshot/tokens.cjs';
 import { composed, slug } from '../shared/slug.mjs';
 import { answer } from '../shared/output.mjs';
 import { nameKey } from '../shared/code-inventory.mjs';
 
 import { realpathSync } from 'node:fs';
+// (required, never imported: tools/tokens/names.mjs says why)
+const req = createRequire(import.meta.url), { namesOf } = req('../snapshot/owns.cjs'), { atRest, baseMode, valueAt, unreadNote } = req('../snapshot/tokens.cjs');
 // the files it reads: what an agent writes a screen in (the push gate and the evals pick files by it)
 export const CODE = /\.(tsx|jsx|ts|js|mjs|vue|svelte|astro|html|php|css|scss)$/;
 /* Whether validate reads a project file, by its repo-relative path and the
