@@ -17,7 +17,7 @@ Each step prints how long it took. The full run is long because it runs every te
 
 ### bin/worktree
 
-`bin/worktree <work>` makes or reopens the worktree for one piece of work, and prints its folder ([tools/shared](../tools/shared/README.md) `worktree.mjs`).
+`bin/worktree <work>` makes or reopens the worktree for one piece of work, and prints its folder ([tools/shared](../tools/shared/README.md) `worktree.mjs`). It is the toolkit's, wherever it is asked from; `--repo <folder>` makes a project's.
 
 - The worktree is `.claude/worktrees/<work>`, on branch `worktree-<work>` from `origin/main`.
 - The main checkout's installs are linked in; a package folder whose lockfile differs is installed in the worktree instead.

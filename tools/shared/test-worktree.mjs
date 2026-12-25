@@ -38,6 +38,19 @@ fs.rmSync(dir, { recursive: true, force: true });
 const again = ensure(main, 'check-cache');
 ok('a folder deleted by hand is made again, with its branch\'s commits', again === dir && fs.readFileSync(path.join(again, 'w.txt'), 'utf8') === 'x');
 
+// (report 077064cd: asked from a project's folder it made the toolkit's, so a project's was made by hand)
+{
+  const far = path.join(tmp, 'project.git'), project = path.join(tmp, 'project'), CLI = path.join(HERE, 'worktree.mjs');
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'trunk', far]);
+  execFileSync('git', ['clone', '-q', far, project], { stdio: 'ignore' }); git(project, 'checkout', '-q', '-B', 'trunk');
+  fs.writeFileSync(path.join(project, 'p.txt'), 'p'); git(project, 'add', '.'); git(project, 'commit', '-qm', 'base'); git(project, 'push', '-q', 'origin', 'trunk'); git(project, 'remote', 'set-head', 'origin', 'trunk');
+  const cli = (...a) => spawnSync(process.execPath, [CLI, ...a], { cwd: project, encoding: 'utf8', env: { ...env, CLAUDE_CODE_SESSION_ID: '' } });
+  const r = cli('--repo', project, 'a piece'), at = path.join(project, '.claude', 'worktrees', 'a-piece');
+  ok('--repo makes the worktree in that project, from its own default branch', r.status === 0 && r.stdout.trim() === at && git(at, 'rev-parse', '--abbrev-ref', 'HEAD') === 'worktree-a-piece' && fs.existsSync(path.join(at, 'p.txt')));
+  ok('…leaving its main checkout clean', git(project, 'status', '--porcelain') === '');
+  ok('…and a --repo with no folder is refused, nothing made', cli('b', '--repo').status === 2 && !fs.existsSync(path.join(project, '.claude', 'worktrees', 'b')));
+}
+
 // A worktree made without ensure() (an agent harness's, `git worktree add` by hand) gets the installs from prepare(),
 // which bin/check runs first: each package folder's node_modules linked where its lockfile is the main checkout's,
 // installed in the worktree where it differs, the main checkout's own folders never written (2026-12-03: three fresh

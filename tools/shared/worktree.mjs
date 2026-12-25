@@ -9,6 +9,8 @@
  *   node tools/shared/worktree.mjs <work>         create or find the worktree; prints its path
  *                                                  refused as a session's third front, or while a front of it
  *                                                  holds over UNLANDED_MAX commits (capRefusal(), overFronts())
+ *   node tools/shared/worktree.mjs <work> --repo <project's folder>   the same in another repo, from its origin's default
+ *                                                  branch (report 077064cd: made by hand, with none of this)
  *   node tools/shared/worktree.mjs --prepare [<dir>] [--link-only]   give a worktree however made (a harness's too)
  *                                                  the installs; bin/check runs it; nothing in the main checkout
  *
@@ -377,16 +379,18 @@ export function temp(anyDir, rev, give = (main, dir) => link(main, dir, null)) {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
-  const work = process.argv.slice(2).find((a) => !a.startsWith('--'));
+  const args = process.argv.slice(2), r = args.indexOf('--repo'), repo = r < 0 ? null : args.splice(r, 2)[1] || '', work = args.find((a) => !a.startsWith('--'));
   if (process.argv.includes('--prepare')) {
     try { for (const l of prepare(work || process.cwd(), process.argv.includes('--link-only') ? null : undefined)) console.log(`worktree: ${l}`); } catch (e) { console.error(`worktree: the installs could not be prepared: ${String(e.stderr || e.message).trim()}`); }
     process.exit(0);
   }
-  if (!work) { console.error('usage: worktree.mjs <work> [--join] | --prepare [<dir>] [--link-only]   (a short name for the work, e.g. check-cache; --join shares a worktree a running session holds; --prepare links or installs the packages a worktree lacks, --link-only never installs)'); process.exit(2); }
+  if (!work || repo === '' || repo?.startsWith('--')) { console.error('usage: worktree.mjs <work> [--join] [--repo <folder>] | --prepare [<dir>] [--link-only]   (a short name for the work, e.g. check-cache; --join shares a worktree a running session holds; --repo makes it in that repo, not the toolkit; --prepare links or installs the packages a worktree lacks, --link-only never installs)'); process.exit(2); }
   // `bin/worktree list` made a worktree called list, found hours later (2026-12-22)
   if (/^(add|list|lock|move|prune|remove|repair|unlock)$/.test(slug(work))) { console.error(`worktree: ${work} is a git command, not a name for work: git worktree ${slug(work)}`); process.exit(2); }
   try {
-    const from = process.cwd().startsWith(TOOLKIT) ? process.cwd() : TOOLKIT, main = mainOf(from), me = process.env.CLAUDE_CODE_SESSION_ID;
+    const from = repo !== null ? path.resolve(repo) : process.cwd().startsWith(TOOLKIT) ? process.cwd() : TOOLKIT, main = mainOf(from), me = process.env.CLAUDE_CODE_SESSION_ID;
+    // (asked from another repo's folder with no --repo, the worktree is the toolkit's: said, or it is taken for that repo's)
+    if (repo === null && from === TOOLKIT) { let here = ''; try { here = mainOf(process.cwd()); } catch { /* no repo here */ } if (here && here !== main) console.error(`worktree: this is a worktree of the toolkit; for one of ${here}, add --repo ${here}`); }
     const others = await claimedBy(main, slug(work), me);
     if (others.length && !process.argv.includes('--join')) { console.error(`${slug(work)} is in use by ${others.join(', ')}: pick another name for this work, or ask that session (--join shares the folder anyway)`); process.exit(1); }
     if (me) {
@@ -396,6 +400,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       const no = capRefusal(main, me, slug(work), text, today, plan);
       if (no) { console.error(no); process.exit(1); }
     }
-    const dir = ensure(from, work); remember(main, me, slug(work), { join: others.length > 0 }); console.log(dir);
+    let base; // (a project's default branch may be no `main`, and it may not ignore .claude/)
+    if (repo !== null) { exclude(main, ['.claude/worktrees']); try { base = git(main, 'rev-parse', '--abbrev-ref', 'origin/HEAD'); } catch { /* unset: origin/main */ } }
+    const dir = ensure(from, work, base); remember(main, me, slug(work), { join: others.length > 0 }); console.log(dir);
   } catch (e) { console.error(String(e.stderr || e.message).trim()); process.exit(1); }
 }
