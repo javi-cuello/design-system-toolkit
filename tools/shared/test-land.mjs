@@ -84,6 +84,11 @@ const { trainCalled, events, land, queued, judgeInForTest, readingsKept, remote,
     own.kill(sig); assert.equal(await ended, sig, 'the land ends by the signal it was sent');
     assert.ok(!/^[^Z\s]/.test(spawnSync('ps', ['-o', 'state=', '-p', fs.readFileSync(kid, 'utf8')], { encoding: 'utf8' }).stdout.trim()), `${sig}: the reading is ended with the land`);
     assert.deepEqual(fs.readdirSync(at).filter((d) => d.startsWith('land-readings-')), [], `${sig}: its folder is gone`);
+  }
+  // (…an ending that throws is said, and what was begun before it ends all the same, by a signal as by an exit)
+  for (const [how, by] of [['process.exit(3)', 3], ["process.kill(process.pid, 'SIGTERM'); setInterval(() => {}, 1e6)", 'SIGTERM']]) {
+    const c = spawnSync(process.execPath, ['--input-type=module', '-e', `import { endsWithMe } from ${JSON.stringify(path.join(HERE, 'owned-run.mjs'))}; endsWithMe(() => console.log('first ended')); endsWithMe(() => { throw new Error('a full disk'); }); ${how};`], { encoding: 'utf8', timeout: 60000 });
+    assert.deepEqual([c.stdout.trim(), c.stderr.trim(), c.signal || c.status], ['first ended', 'not ended whole with this process: a full disk', by]);
   } }
 
 // (finding 3) a frozen folder that cannot be removed (EACCES stands for EBUSY/EPERM): said, the land still lands and its lock is released

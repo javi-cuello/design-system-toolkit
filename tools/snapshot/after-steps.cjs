@@ -30,7 +30,7 @@ const runStep = (step, repo, { env, timeout, held }) => new Promise((done) => {
 
 /* The steps in order, each awaited, so a caller's other work goes on beside a slow one. Together they
    end by `until`, a time. `after(step, result)` is told of each; `held(kill)`, where given, is told what kills
-   the step running and returns what lets it go (land.mjs endsWithLand). Stops at a required step that fails: { step, ...result } of it,
+   the step running and returns what lets it go (shared/owned-run.mjs endsWithMe). Stops at a required step that fails: { step, ...result } of it,
    else null. */
 async function runSteps(steps, repo, { env = process.env, until = Date.now() + stepsMs(), after = () => {}, held } = {}) {
   for (const step of steps) {

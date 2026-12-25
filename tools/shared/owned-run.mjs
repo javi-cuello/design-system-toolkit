@@ -24,7 +24,11 @@ const SIGNALS = ['SIGTERM', 'SIGINT', 'SIGHUP'];
 /* What must not outlive this process: `end` is called, synchronously, as it exits past its finally or a signal ends it,
    the last begun first; → what lets it go once it has ended by itself. A signal ends a process with no 'exit', so it is
    given back after: this ends by it, or by whoever else hears it (lock.mjs hold). */
-const living = new Set(), endAll = () => { for (const end of [...living].reverse()) end(); living.clear(); };
+const living = new Set(), endAll = () => {
+  // (one that throws is said, and the ones begun before it are ended all the same)
+  for (const end of [...living].reverse()) try { end(); } catch (e) { console.error(`not ended whole with this process: ${e.message}`); }
+  living.clear();
+};
 const onSignal = (sig) => { endAll(); unhear(); process.kill(process.pid, sig); };
 const unhear = () => { process.off('exit', endAll); for (const s of SIGNALS) process.off(s, onSignal); };
 export function endsWithMe(end) {
