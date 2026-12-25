@@ -60,7 +60,7 @@ test('a review\'s block: every line of it reads or is said, and it has one start
   ]) assert.deepEqual(block(t), [body, errors.map((e) => e.slice(0, e.indexOf(' ') + 21))], why);
 });
 test('the push gate reads a reviewer\'s report by the one reader: hidden and misformed answers hold it, by their line', () => {
-  const s = session([user('build it'), edit('a.mjs', 200)]), [a, b, c] = principleList(), rest = ANSWERS.split('\n').slice(3).join('\n');
+  const s = session([user('build it'), edit('a.mjs', 200)]), [a, b, c] = principleList(), rest = ANSWERS.split('\n').filter((l) => ![a, b, c].some((p) => l.startsWith(`${p.id}: `))).join('\n');
   fs.writeFileSync(planPath(s.id), PLAN_TEXT);
   const push = (id) => String(planGate(s.id, s.file, REPOS, { id, name: 'Bash', input: { command: 'git push' } }, TOOLKIT)), add = (id, text) => fs.appendFileSync(s.file, [withId(review(), id), checkResult(id, text)].map((x) => JSON.stringify(x)).join('\n') + '\n');
   try {
