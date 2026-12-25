@@ -1858,7 +1858,9 @@ ok('and to-code styles that input and its placeholder by the same selectors: the
   const bare = drawn(null), other = drawn('[data-off]');
   ok('…and one ruled with no attribute, or with another, writes none', [bare, other].every((x) => !/ disabled=\{|disabled: state|' disabled'/.test([x.r, x.el, x.php].join('\n'))), other.r);
   const both = drawn('[disabled]', { disabled: { type: 'boolean', default: false, figma: 'Disabled' } });
-  ok('…and beside a Disabled of its own, either one disables it', / disabled=\{disabled \|\| state === "disabled"\}/.test(both.r) && (both.r.match(/ disabled=\{/g) || []).length === 1, both.r); }
+  ok('…and beside a Disabled of its own, either one disables it', / disabled=\{disabled \|\| state === "disabled"\}/.test(both.r) && (both.r.match(/ disabled=\{/g) || []).length === 1, both.r);
+  const link = drawn('[disabled]', {}, { elements: { Act: 'a' } }), nav = drawn('[disabled]', {}, { elements: { Act: 'nav' } }), none = drawn('[disabled]', {}, { elements: {} });
+  ok('…on a link it is aria-disabled, and an element with no such attribute, or none stated, says nothing announces it', /aria-disabled=\{state === "disabled" \|\| undefined\}/.test(link.r) && / no disabled attribute/.test(nav.r) && /state disabled: no element or role is stated/.test(none.r) && ![link, nav, none].some((x) => / disabled=\{/.test(x.r)), [link.r, nav.r, none.r].join('\n')); }
 
 // an element HTML gives no content (web-names.mjs VOID) is written with none, in every framework, and what the design draws
 // in it is said, by name: React throws on a child of one, and a browser closes it before the child

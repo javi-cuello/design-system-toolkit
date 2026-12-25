@@ -358,7 +358,8 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   // what disables the control: its Disabled boolean, and each value of a state ruled as its own `disabled`, which
   // else only looks disabled and still clicks (code-standard rule 9)
   const disables = entryOf(c) || takes(controlOf(c), 'disabled');
-  const offCode = [...props.filter((x) => x.native).map((x) => ref(x.name)), ...(disables ? props.filter((x) => x.attr && x.values).flatMap((x) => disabledValues(c.props[x.key], x.key, settingsOfContract(c)).filter((v) => x.values.includes(v)).map((v) => `${ref(x.name)} === ${lang.str(v)}`)) : [])].join(' || ');
+  const ruledOff = props.filter((x) => x.attr && x.values).flatMap((x) => disabledValues(c.props[x.key], x.key, settingsOfContract(c)).filter((v) => x.values.includes(v)).map((v) => ({ name: `${x.name} ${v}`, code: `${ref(x.name)} === ${lang.str(v)}` })));
+  const offCode = [...props.filter((x) => x.native).map((x) => ref(x.name)), ...(disables || role ? ruledOff.map((x) => x.code) : [])].join(' || ');
   // a part turned a quarter in some combination (to-code turnedParts) is drawn inside its wrapper, the box its turn is
   // laid out by, in every combination: where it is not turned so, the sheet makes the wrapper no box (display: contents)
   const turned = turnedParts(c);
@@ -813,12 +814,13 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   if (offCode && control && !role) own.push(['disabled', { code: offCode, bool: true }]);
   // (an element HTML gives no disabled: the state is the attribute its sheet keys on, propsOf, and what else it takes no
   // source states, so it is said)
-  const undisabled = control && !takes(controlOf(c), 'disabled') && props.find((x) => x.attr && x.key === disabledKey(c, settings));
+  const offProp = props.find((x) => x.attr && x.key === disabledKey(c, settings)), offs = [...(offProp ? [{ name: offProp.name, code: ref(offProp.name) }] : []), ...ruledOff];
+  const undisabled = control && !takes(controlOf(c), 'disabled') && offs[0];
   // (a link takes aria-disabled, WAI-ARIA 1.2 https://www.w3.org/TR/wai-aria-1.2/#aria-disabled: its state is stated there,
   // beside a busy one; an element of no such role is not given one, so it is said)
   const offLink = undisabled && control === 'a' && !role;
-  if (offLink) own.push(ariaDisabled([ref(undisabled.name), busyCode && `(${busyCode})`].filter(Boolean).join(' || ')));
-  const mute = !control && !role && !dis && props.find((x) => x.attr && x.key === disabledKey(c, settings));
+  if (offLink) own.push(ariaDisabled([...offs.map((x) => x.code), busyCode && `(${busyCode})`].filter(Boolean).join(' || ')));
+  const mute = !control && !role && !dis && !disables && offs[0];
   if (mute) gaps.push(`${mute.name}: no element or role is stated for it, so only the look is drawn and nothing announces it: aria-disabled is a widget role's to take`);
   if (offLink) gaps.push(`${undisabled.name}: aria-disabled says it, but HTML gives an <a> no disabled attribute: a disabled link drops its href and takes role="link" (code-standard rule 62), its href the caller's`);
   else if (undisabled) gaps.push(`${undisabled.name}: HTML gives ${/^[aeiou]/.test(control) ? 'an' : 'a'} <${control}> no disabled attribute, so only the look is drawn and nothing announces it: frontend-build's to say what it is there`);

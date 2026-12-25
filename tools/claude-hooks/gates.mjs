@@ -431,32 +431,40 @@ function shellParts(cmd) {
   end();
   return parts.filter((p) => p.length);
 }
+/* What one rm's words empty of it, from `dir`, or null. */
+function wiped(args, dir, at) {
+  const end = args.indexOf('--'), flags = args.filter((a, i) => a.startsWith('-') && (end < 0 || i < end));
+  if (!flags.some((f) => /^-[a-zA-Z]*[rR]|^--recursive$/.test(f))) return null;
+  for (const a of args.filter((x) => !flags.includes(x) && x !== '--')) {
+    let to = at(dir, a);
+    while (to && /^[*?.{},]*[*?][*?.{},]*$/.test(path.basename(to))) to = path.dirname(to);
+    if (to && SCRATCH_ROOT.test(to)) return to;
+  }
+  return null;
+}
 /* The scratch folder a shell command empties, or null: a recursive rm of a session's scratchpad, of a folder above it
    under Claude Code's own (claude-<uid>), or of a glob that names nothing in it (`*`, `.*`). Every agent of a session
    shares that folder (report 453d727d: one's `rm -rf <it>/*` took every other's files). Words are read as the shell
-   splits them, each cd and VAR=value before the rm followed. Not read: a folder only the shell knows, a script's or
-   find's own delete. */
-const SCRATCH_ROOT = /\/claude-\d+(?:(?:\/[^/]+){0,2}|\/.+\/scratchpad)$/;
+   splits them, each cd and VAR=value before the rm followed, a subshell's cd ending with it. Not read: a folder only the shell knows,
+   a script's, `bash -c`'s or find's own delete, one behind `command` or pushd, a glob that spells its letters. */
+const SCRATCH_ROOT = /\/claude-\d+(?:(?:\/[^/]+){0,2}|(?:\/(?!scratchpad\/)[^/]+)+\/scratchpad)$/;
 export function scratchWipe(cmd, cwd) {
   const text = String(cmd || '').replace(/<<-?\s*['"]?(\w+)['"]?([^\n]*)\n[\s\S]*?\n\1\b/g, '$2').replace(/\\\r?\n/g, ' ');
   const vars = { ...process.env };
   const full = (w) => expandHome(w.replace(/\$(?:\{(\w+)(?::?\?[^}]*)?\}|(\w+))/g, (m, a, b) => vars[a || b] ?? m));
   const at = (dir, to) => (to.includes('$') || !(dir || path.isAbsolute(to)) ? null : path.resolve(dir || '/', to));
-  let dir = cwd;
+  let dir = cwd; const outer = [];
   // (an apostrophe in a comment leaves a quote open: read again with the comments off)
   for (const p of shellParts(text) || shellParts(text.replace(/(^|\s)#[^\n]*/g, '$1')) || []) {
+    // (the folder a subshell was opened in is the one after its closing bracket)
+    for (const m of p[0].raw.match(/^[({]+/)?.[0] || '') if (m === '(') outer.push(dir);
+    const shut = p.at(-1).raw.match(/\)+$/)?.[0].length || 0, before = outer.splice(Math.max(0, outer.length - shut))[0];
     const words = p.map((w) => full(w.text.replace(/^[({]+(?=\w|\/)|\)+$/g, '')));
     for (const w of words) { const set = w.match(/^(\w+)=(.*)$/s); if (set) vars[set[1]] = set[2]; else if (w !== 'export') break; }
     const [c, ...args] = words.slice(Math.max(0, words.findIndex((w) => !LAND_LEAD.test(w) && w !== 'sudo')));
-    if (c === 'cd') { const to = args.find((a) => !/^-./.test(a)); dir = to === '-' ? null : at(dir, to ?? os.homedir()); continue; }
-    if (!/^(?:\S*\/)?rm$/.test(c || '')) continue;
-    const end = args.indexOf('--'), flags = args.filter((a, i) => a.startsWith('-') && (end < 0 || i < end));
-    if (!flags.some((f) => /^-[a-zA-Z]*[rR]|^--recursive$/.test(f))) continue;
-    for (const a of args.filter((x) => !flags.includes(x) && x !== '--')) {
-      let to = at(dir, a);
-      while (to && /^[*?.{},]*[*?][*?.{},]*$/.test(path.basename(to))) to = path.dirname(to);
-      if (to && SCRATCH_ROOT.test(to)) return to;
-    }
+    if (c === 'cd') { const to = args.find((a) => !/^-./.test(a)); dir = to === '-' ? null : at(dir, to ?? os.homedir()); }
+    else if (/^(?:\S*\/)?rm$/.test(c || '')) { const to = wiped(args, dir, at); if (to) return to; }
+    if (shut && before !== undefined) dir = before;
   }
   return null;
 }

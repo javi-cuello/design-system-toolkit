@@ -88,13 +88,19 @@ echo green
   ok('…and past three the land says the next reads it alone', r.code === 0 && lands() === 'q 4' && /q: not judged by .*; 4 lands have passed it by, so the next reads it alone first/.test(r.out), r.out);
   const { judgeOwed } = await import('./owed.mjs'), here = tip();
   git(main, 'checkout', '-q', '--detach', 'origin/main');
-  const passes = async (owes) => { record(owes); const got = []; await judgeOwed(main, 'the drawing', here, (from, takes, older) => { got.push(`${['p', 'q', 'z'].filter(takes).join('')} ${from === here ? 'here' : 'then'}${older ? ' older' : ''}`); return 0; }, { say: () => {} }); return got.join(); };
+  const passes = async (owes) => { record(owes); const got = []; await judgeOwed(main, 'the drawing', here, (from, takes, older) => { got.push(`${['p', 'q', 'w', 'z'].filter(takes).join('')} ${from === here ? 'here' : 'then'}${older ? ' older' : ''}`); return 0; }, { say: () => {} }); return got.join(); };
   const owe = (library, n, base = b5) => ({ check: 'the drawing', library, base, lands: n });
-  let order = await passes([owe('p', 1), owe('q', 4), owe('z', 5)]);
-  ok('a library past three lands is read alone, the longest owed first, before what else is owed', order === 'z then older,q then older,p then older,pqz here', order);
+  let order = await passes([owe('p', 1), owe('q', 4), owe('z', 8), owe('w', 5)]);
+  ok('a library past three lands is read alone, on each fourth, the longest owed first, before what else is owed', order === 'z then older,q then older,pw then older,pqwz here', order);
   order = await passes([owe('p', 3), owe('z', 3)]);
-  ok('…those within three are read together, as before', order === 'pz then older,pqz here', order);
+  ok('…those within three are read together, as before', order === 'pz then older,pqwz here', order);
   order = await passes([owe('q', 4, here)]);
-  ok('…and one owed from this change\'s own base is read once, alone', order === 'q here,pz here', order);
+  ok('…and one owed from this change\'s own base is read once, alone', order === 'q here,pwz here', order);
+  process.env.TOOLKIT_OWED_FILE = path.join(tmp, 'words');
+  try {
+    fs.writeFileSync(process.env.TOOLKIT_OWED_FILE, `${JSON.stringify({ check: 'the drawing', library: 'q', base: b5, slow: true })}\n`);
+    order = await passes([owe('q', 4)]);
+  } finally { delete process.env.TOOLKIT_OWED_FILE; }
+  ok('…and one with no time for it even alone is not read a second time', order === 'q then older,pwz here', order);
   passed();
 } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
