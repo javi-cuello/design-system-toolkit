@@ -38,7 +38,7 @@ import { NS as DATA_NS } from './cloud-draw.mjs';
 import { isAlias } from './to-figma-tokens.mjs';
 import { isComposed } from '../tokens/from-snapshot.mjs';
 import { familyNamed, typeOfValue } from './rules.mjs';
-import { noteOwed, owedBases, owedOf } from '../shared/owed.mjs';
+import { judgeOwed, leaveGone, noteOwed, owedOf } from '../shared/owed.mjs';
 
 const req = createRequire(import.meta.url);
 /* A node and every node under it, in document order. */
@@ -1194,7 +1194,7 @@ export const sayRows = (rows, max = 12) => [...rows.slice(0, max).map((r) => `  
    and red (1) where this change moved a component's shape that no commit since the base names in a
    `Figma-shape: <library>/<component>: <why>` trailer. Where the drawing code is its base's, nothing can move and
    nothing is drawn. A skip (77, every library) where there is no base or the base cannot draw. A library a land before
-   had no time to judge is judged from the base it is owed from (shared/owed.mjs). Returns the exit code. */
+   had no time to judge is judged from the base it is owed from too (shared/owed.mjs judgeOwed). Returns the exit code. */
 const OFFLINE = 'the offline Figma drawing';
 export async function offlineRun(labels, { check = false, say = console.log, toFigma = null, repo = TOOLKIT, mains = undefined } = {}) {
   const projects = req('../snapshot/projects.cjs');
@@ -1222,18 +1222,8 @@ export async function offlineRun(labels, { check = false, say = console.log, toF
   // (a library is named by its alias, never its label, unless its root is a public one: publicRoot; a name asked for only
   // where one is to be said, so a public root's run needs no key)
   const open = publicRoot(projects.root()), named = (label) => (open ? label : aliasOf(label));
-  if (!owedOf(repo).length) return offlineFrom(base, labels, { say, toFigma, repo, open, named });
-  const { bases, lost } = owedBases(repo, OFFLINE), codes = [];
-  for (const o of lost.filter((x) => labels.some((l) => named(l) === x.library))) say(`owed: ${o.library}: from ${o.base.slice(0, 9)}, a commit this history does not hold: judged from this change's base`);
-  let left = labels;
-  for (const [from, names] of bases) {
-    const mine = left.filter((l) => names.includes(named(l)));
-    if (!mine.length) continue;
-    left = left.filter((l) => !mine.includes(l));
-    say(`owed: ${mine.map(named).join(', ')}: a land before had no time to judge it: judged from ${from.slice(0, 9)}, so a shape that land moved shows here too`);
-    codes.push(await offlineFrom(from, mine, { say, toFigma, repo, open, named }));
-  }
-  if (left.length) codes.push(await offlineFrom(base, left, { say, toFigma, repo, open, named }));
+  const codes = await judgeOwed(repo, OFFLINE, base, (from, takes) => offlineFrom(from, labels.filter((l) => takes(named(l))), { say, toFigma, repo, open, named }),
+    { say, ours: (name) => labels.some((l) => named(l) === name) });
   return codes.includes(1) ? 1 : codes.includes(0) ? 0 : 77;
 }
 /* The gate over `labels` from one base; its exit code. */
@@ -1340,20 +1330,22 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     process.exit(0);
   }
   if (process.argv[2] !== '--check-registered' || process.argv.length > 3) { console.error('usage: offline-figma.mjs --check-registered\n       offline-figma.mjs --draw <out.json> <label,label…>\n       offline-figma.mjs --node-sets <plugin-api.d.ts>'); process.exit(2); }
-  let checked = 0, failed = false, seen = 0;
+  let checked = 0, failed = false, seen = 0, here = new Set(); // (`here`: every library it draws, by the name each is said by; null where a root of them is away)
   // (a library a session left off its default branch is drawn as a land judges it, trial.cjs judgedAt: copied at that
   // branch's tip into a root of its own (marked public where its root is), said in a line; the rest in place)
   const T = req('../shared/trial.cjs'), judgedWork = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'offline-figma-judged-')));
   process.on('exit', () => fs.rmSync(judgedWork, { recursive: true, force: true }));
   // (the run's own root first, the default where none is set)
   for (const [i, root] of [...new Set([process.env.TOOLKIT_PROJECTS_ROOT || null, ...registeredRoots()])].entries()) {
-    if (root && !fs.existsSync(root)) { console.log(`skip: ${root} (registered in ${rootsFile()}) is not there`); continue; }
+    if (root && !fs.existsSync(root)) { console.log(`skip: ${root} (registered in ${rootsFile()}) is not there`); here = null; continue; }
     const env = { ...process.env };
     if (root) env.TOOLKIT_PROJECTS_ROOT = root; else delete env.TOOLKIT_PROJECTS_ROOT;
     const h = spawnSync(process.execPath, [path.join(HERE, '..', 'snapshot', 'projects.cjs'), 'homes'], { encoding: 'utf8', env });
     const P = req('../snapshot/projects.cjs');
     // (an archived project, snapshot-standard 18, is drawn by no gate: said by its alias unless its root is public, never judged)
     const libs = (h.stdout || '').split('\n').filter(Boolean).map((l) => l.split('\t')).filter(([label, home]) => { if (home && P.archivedHome(home)) { console.log(`archived: ${publicRoot(root || P.root()) ? label : aliasOf(label)}: not drawn`); return false; } return true; }).filter(([, home]) => { try { return home && readDrawSet(home); } catch { return true; } });
+    if (h.status !== 0) here = null;
+    for (const [label] of libs) here?.add(publicRoot(root || P.root()) ? label : aliasOf(label));
     if (!libs.length) continue;
     seen += libs.length;
     // (a library is off where any of its repos is: its home, its store's, a routed code repo)
@@ -1380,6 +1372,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       if (r.status !== 77) checked++;
     }
   }
+  leaveGone(TOOLKIT, OFFLINE, here, console.log);
   if (failed) process.exit(1);
   if (!checked) { console.log(`skip: ${seen ? 'no library could be judged here (each said above)' : 'no round-trip library with a panel or an accepted Figma leg under the projects root or a registered one'}`); process.exit(77); }
   process.exit(0);

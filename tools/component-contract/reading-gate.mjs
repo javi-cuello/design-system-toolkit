@@ -65,7 +65,7 @@ import { limiter, lockDir, slots } from '../shared/lock.mjs';
 import { stepLeftMs } from '../toolkit-check/ceiling.mjs';
 import { MEASURES, legShare } from '../shared/status.mjs';
 import { COMPONENTS as PAGES, blockIn } from '../shared/kb-facts.mjs';
-import { noteOwed, owedBases, owedOf } from '../shared/owed.mjs';
+import { judgeOwed, leaveGone, noteOwed, owedOf } from '../shared/owed.mjs';
 
 const req = createRequire(import.meta.url);
 const { aliasOf, maskHeld } = req('../shared/privacy.cjs');
@@ -1351,27 +1351,30 @@ async function judgeLibrary({ root, h, base, work, onBase, excusedOf, heldExcuse
    once, a lock slot's four cores, and two side by side were slower than one after the other (2026-12-03, base cached,
    read cache warm, load ~10: 200 s and 186 s against 161 s and 149 s). TOOLKIT_READING_GATE_PARALLEL sets it, at most
    the lock's slots (lock.mjs slots()). A library a land before had no time to judge is judged from the base it is owed
-   from (shared/owed.mjs), first, while the step's time is whole; then every other from this change's. */
+   from first, while the step's time is whole; then every one from this change's (shared/owed.mjs judgeOwed). */
 const READING = 'the reading gate';
 export const PARALLEL = () => Math.min(slots(), Number(process.env.TOOLKIT_READING_GATE_PARALLEL) || 1);
 export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say = console.log } = {}) {
   const base = baseOf(repo, mains);
   if (!base) { say('skip: no base to measure this change from (no origin/main or main)'); return 77; }
-  const { bases, lost } = owedBases(repo, READING), codes = [], owed = [...bases.values()].flat(), unread = new Set();
-  for (const o of lost) say(`owed: ${o.library}: from ${o.base.slice(0, 9)}, a commit this history does not hold: judged from this change's base`);
-  for (const [from, names] of bases) {
-    say(`owed: ${names.join(', ')}: a land before had no time to judge it: judged from ${from.slice(0, 9)}, so a reading that land moved shows here too`);
-    codes.push(await judgeFrom(from, { repo, say, takes: (name) => names.includes(name), older: base, unread }));
-  }
-  // (one the older base cannot read even so is still owed, and this change is judged on it all the same)
-  const done = owed.filter((name) => !unread.has(name));
-  codes.push(await judgeFrom(base, { repo, say, takes: (name) => !done.includes(name), owed: done }));
+  const gone = owedOf(repo).length ? leaveGone(repo, READING, judgedHere(), say) : new Set();
+  const codes = await judgeOwed(repo, READING, base, (from, takes, older) => judgeFrom(from, { repo, say, takes, older }), { say, ours: (name) => !gone.has(name) });
   return codes.includes(1) ? 1 : codes.includes(77) ? 77 : 0;
 }
-/* The gate from one base over the libraries it `takes`, by the name each is said by; its exit code. `owed`: those the
-   passes before it took. `older`: set where `base` is one some library is owed from (asBaseMade), to
-   this change's own base, whose derive the stored contracts are of; `unread` takes those the older one cannot read. */
-async function judgeFrom(base, { repo, say, takes, owed = null, older = null, unread = new Set() }) {
+/* Every library this gate judges on this machine, by the name each is said by, or null where a registered root is away
+   or cannot be listed: a private root's with readings accepted and not archived, a public one's with a rounds ledger. */
+function judgedHere() {
+  const { homes } = req('../snapshot/projects.cjs'), names = new Set();
+  for (const root of new Set([...privateRoots(), ...registeredRoots()])) {
+    if (!fs.existsSync(root)) return null;
+    const open = publicRoot(root);
+    try { for (const h of underRoot(root, homes)) if (open ? fs.existsSync(roundsFile(h.home)) : acceptedOf(h.home) && !archivedHome(h.home)) names.add(open ? h.name : aliasOf(h.name)); } catch { return null; }
+  }
+  return names;
+}
+/* The gate from one base over the libraries it `takes`, by the name each is said by; its exit code. `older`: set where
+   `base` is one some library is owed from (asBaseMade), to this change's own base, whose derive the stored contracts are of. */
+async function judgeFrom(base, { repo, say, takes, older = null }) {
   const projects = req('../snapshot/projects.cjs');
   const { head, moved: readerMoved } = readerSides(repo, base);
   // (a change to the gate's own code (its closure, less the Figma bridge READER also leaves out) runs it once though no reading can move: 80ce81c6 landed an outside read that had
@@ -1460,7 +1463,7 @@ async function judgeFrom(base, { repo, say, takes, owed = null, older = null, un
       if (r.judged && !r.failed && !r.skipped) moved.push(task.name);
       if (r.failed) { if (r.layoutRed) layoutRed = true; else failed = true; }
       // (a project the base cannot read is warned, neither judged nor a skip: the project's own)
-      if (r.baseBroke) { warned++; unread.add(task.name); return; }
+      if (r.baseBroke) { warned++; return; }
       if (r.skipped || !r.judged) skippedAny = true;
       if (r.browserSkip && task.browserMoved) browserUnjudged.push(task.name);
       if (!r.judged) skippedProjects++;
@@ -1501,8 +1504,6 @@ async function judgeFrom(base, { repo, say, takes, owed = null, older = null, un
   if (browserUnjudged.length) { for (const n of browserUnjudged.sort()) say(`refused: ${n}: its browser readings were not judged (each skip said above) and this change moves the browser read's code: judge them (Chrome installed, every accepted component read at the base), then land`); return 1; }
   if (layoutRed) say('a layout this change cannot read: no Reading: trailer excuses it; fix what this change did to the layout read (projects.cjs, repo-config.cjs), or the project\'s routing it names');
   if (failed || layoutRed) { if (failed) say('a reading moved: for each change above that is meant, the commit that makes it says so in a trailer line "Reading: <library>/<component>[, …]: <why>", a private library named by its alias (p-…), an outside one by its label; an outside library\'s held-out falls by their count, "Reading-held-out: <library>: <n>: <why>"'); return 1; }
-  // (every library here owed, and judged in the passes before this one)
-  if (owed?.length && !tasks.length && !outsideJudged && !skippedAny) return 0;
   if (!judged && !outsideJudged) { say(`skip: no project with accepted self, second or browser readings could be judged here${warned ? ` (${warned} warned above: the base cannot read it)` : ''}`); return 77; }
   if (skippedAny) { say(`skip: not judged, each said above: ${[skippedProjects && `${skippedProjects} project(s) or root(s)`, unjudgedComponents && `${unjudgedComponents} component(s)`, outsideSkipped && `${outsideSkipped} outside librar${outsideSkipped === 1 ? 'y' : 'ies'}`].filter(Boolean).join(' and ')}; the rest as at the base`); return 77; }
   return 0;

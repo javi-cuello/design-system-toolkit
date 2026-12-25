@@ -16,15 +16,15 @@ process.env.TOOLKIT_LOCK_DIR = path.join(tmp, 'lock');
 const { land, main, git, wt, quiet, remoteHas } = await landBench(tmp);
 const { run: check } = await import('./check-cache.mjs');
 try {
-  // the check: `words` holds a line per library, "<library> slow|judged [<base>]", from this change's base where none is
+  // the check: `words` holds a line per library, "<library> slow|judged|gone [<base>]", from this change's base where none is
   // named; a tree holding BAD is red after it said them
   fs.writeFileSync(path.join(main, 'bin', 'check'), `#!/bin/sh
 cd "$(dirname "$0")/.."
 case " $* " in *" --quick "*|*" --list "*|*" --step "*) exit 0;; esac
 B=$(git merge-base HEAD origin/main)
 if [ -f words ] && [ -n "$TOOLKIT_OWED_FILE" ]; then while read -r lib how base; do
-  [ "$how" = slow ] && s=true || s=false
-  printf '{"check":"the drawing","library":"%s","base":"%s","slow":%s}\\n' "$lib" "\${base:-$B}" "$s" >> "$TOOLKIT_OWED_FILE"
+  [ "$how" = slow ] && s=true || s=false; [ "$how" = gone ] && g=',"gone":true' || g=
+  printf '{"check":"the drawing","library":"%s","base":"%s","slow":%s%s}\\n' "$lib" "\${base:-$B}" "$s" "$g" >> "$TOOLKIT_OWED_FILE"
 done < words; fi
 if git grep -q BAD -- ':!bin'; then echo "== 1 FAILED (the drawing)"; echo "  - the drawing"; exit 1; fi
 echo green
@@ -70,5 +70,16 @@ echo green
   const b3 = tip();
   r = await quiet(() => land(branch('gone', 'p judged\nq slow\n')));
   ok('an owed commit main no longer holds is said, and the one this land was judged from takes its place', r.code === 0 && owed().join() === `the drawing: q from ${b3}` && /p: owed to the drawing from d{9}, a commit main does not hold: judged from/.test(r.out), `${r.out}\n${owed().join('\n')}`);
+  // judged from both bases, as judgeOwed does: a word from each, in either order
+  const b4 = tip();
+  r = await quiet(() => land(branch('both', `q slow ${b3}\nq judged\n`)));
+  ok('out of time from the commit it is owed from, judged from its own: owed still, from there', r.code === 0 && owed().join() === `the drawing: q from ${b3}`, `${r.out}\n${owed().join('\n')}`);
+  r = await quiet(() => land(branch('later', `q judged ${b3}\nq slow ${b4}\n`)));
+  ok('…judged from there, out of time from its own: owed still', r.code === 0 && owed().length === 1, `${r.out}\n${owed().join('\n')}`);
+  r = await quiet(() => land(branch('cleared', `q judged ${b3}\nq judged\n`)));
+  ok('…and judged from both, owed no longer', r.code === 0 && owed().length === 0, `${r.out}\n${owed().join('\n')}`);
+  fs.writeFileSync(owedFile, JSON.stringify([{ check: 'the drawing', library: 'p', base: b4 }]));
+  r = await quiet(() => land(branch('left', `p gone ${b4}\n`)));
+  ok('a library no check judges any more is owed no longer, and the land says so', r.code === 0 && owed().length === 0 && /p: owed to the drawing from .*no library of that name is judged now/.test(r.out), `${r.out}\n${owed().join('\n')}`);
   passed();
 } finally { fs.rmSync(tmp, { recursive: true, force: true }); }

@@ -154,6 +154,8 @@ TOOLKIT="$(node -e "console.log(require('./snapshot.config.json').toolkit)")"
   // a required build that fails once it has written, an ignored file too; one not required, which fails beside one that does not
   const failing = live('lf', '1006', { ...PACKAGES, 'bin/styles': `${BUILD}echo made > new.txt\necho half > out.bin\necho broken > notes.txt\necho first\necho "no such token"\nexit 3\n` }, builds(styles));
   edit(failing, 'mine\n');
+  // a build that names its output by what is in it: the old name goes, the new one is not tracked
+  const renames = live('lx', '1020', { 'bin/styles': '#!/bin/sh\nrm -f sheet.css\necho made > sheet.2.css\n' }, builds(styles));
   const lenient = live('lg', '1007', { 'bin/styles': BUILD, 'bin/extra': '#!/bin/sh\necho half > sheet.css\necho half > notes.txt\necho "extra is broken"\nexit 1\n' }, builds(styles, { label: 'extra', run: 'bin/extra' }));
   // a build that writes a file its person has changed; a push refused; trailers the land refuses; a toolkit by a relative path
   const over = live('lh', '1008', { 'bin/styles': `${BUILD}echo built > notes.txt\n` }, builds(styles)); edit(over, 'mine\n');
@@ -221,6 +223,8 @@ TOOLKIT="$(node -e "console.log(require('./snapshot.config.json').toolkit)")"
   // a build that fails: a required one leaves nothing of itself or the contracts, another only what it wrote
   assert.match(r.out, /lf: its required build "styles" failed \(no such token\): button not re-derived, nothing committed; once it passes: node /, r.out);
   assert.ok(!fs.existsSync(path.join(failing.repo, 'out.bin')), 'an ignored file a failed build wrote is not left');
+  assert.match(r.out, /lx: its builds write sheet\.2\.css, new to the repo, and remove sheet\.css, which may be one move: button not re-derived, nothing committed; to keep both, in its own session: node /, r.out);
+  assert.equal(git(renames.origin, 'show', 'main:sheet.css'), '0\n0', 'the old one is not taken away alone');
   assert.match(r.out, /lg: its build "extra" failed \(extra is broken\): what it wrote is dropped, the rest goes on/, r.out);
   assert.deepEqual(files(lenient), ['sheet.css', lenient.rel], r.out);
   assert.equal(git(lenient.origin, 'show', 'main:sheet.css'), '1\n1', r.out);

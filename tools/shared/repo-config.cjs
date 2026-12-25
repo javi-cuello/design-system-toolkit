@@ -33,7 +33,7 @@ function repoConfig(repo, tool) {
   return r.config;
 }
 
-/* The trailers a repo's own hooks want on a commit the land makes in it (`commitTrailers`, name → value; land.mjs):
+/* The trailers a repo's own hooks want on a commit the land makes in it (`commitTrailers`, name → value; land-projects.mjs):
    { trailers: [[name, value]] }, or { why } where git would not read one, or it is one the land writes itself. */
 function commitTrailers(config) {
   const t = config.commitTrailers === undefined ? {} : config.commitTrailers;

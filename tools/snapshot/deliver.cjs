@@ -185,13 +185,15 @@ async function deliver(project, kind, payload, { say, under, audit = true } = {}
   // Asynchronous: a step runs while other projects' snapshots proceed; a
   // blocking run held the whole router, so one repo's slow build made every
   // other project wait its turn.
-  const red = await mods.after.runSteps(steps, project.repo, { after: (step, r) => {
+  // (a step ends with the process that delivers, however it ends)
+  const { endsWithMe } = await import('../shared/owned-run.mjs');
+  const red = await mods.after.runSteps(steps, project.repo, { held: endsWithMe, after: (step, r) => {
     kept.push(`=== ${step.label} (${r.why}) ===\n${r.out}`);
     // A step leads with its summary; the detail under it is for the log.
     say(step.label, r.status === 0 ? r.first : `failed (${r.why}) — ${r.first}`);
   } });
   if (red) process.stdout.write(`${red.out}\n`);
-  let failed = red && `the snapshot is written, but the required step "${red.step.label}" failed: ${red.first || red.why}.`;
+  let failed = red && `the snapshot is written, but the required step "${red.step.label}" failed: ${red.late ? red.why : red.first || red.why}.`;
   if (P.logs) {
     fs.mkdirSync(P.logs, { recursive: true });
     const log = path.join(P.logs, `${kind}-steps-${new Date().toISOString().replace(/[:.]/g, '-')}.log`);

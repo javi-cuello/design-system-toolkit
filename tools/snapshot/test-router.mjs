@@ -444,6 +444,18 @@ test('a step that outlives its bound is stopped and said, though a child that le
   }
 });
 
+test('a step ends with the process that delivers, and one stopped after it printed says it was stopped', async () => {
+  const { projectsDir, made: [p] } = world([{ name: 'ended', files: { library: { id: 'E' } }, step: 'echo building; echo $$ > step.pid; sleep 120' }]);
+  const pidIn = () => { try { return Number(fs.readFileSync(path.join(p.repo, 'step.pid'), 'utf8')) || 0; } catch { return 0; } };
+  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  const until = async (is) => { for (const t = Date.now(); !is() && Date.now() - t < 30000;) await new Promise((r) => setTimeout(r, 50)); return is(); };
+  // (the router stopped while the step runs, by a signal, as `serving` ends it)
+  await serving(projectsDir, async ({ post }) => { post('/library', lib('E')).catch(() => { /* its answer goes with the router */ }); assert.ok(await until(pidIn), 'the step began'); });
+  const pid = pidIn(); assert.ok(await until(() => !alive(pid)), 'the step outlived the router that ran it');
+  process.env.TOOLKIT_AFTER_STEPS_MS = '2000';
+  try { await serving(projectsDir, async ({ post }) => { const said = await (await post('/library', lib('E'))).text(); assert.match(said, /the required step "recorded" failed: stopped after 2 s/); }); } finally { delete process.env.TOOLKIT_AFTER_STEPS_MS; }
+});
+
 test('a step\'s label is read as text, never as a pattern', async () => {
   const { createRequire } = await import('node:module');
   const { runSteps } = createRequire(import.meta.url)('./after-steps.cjs'), firsts = [];

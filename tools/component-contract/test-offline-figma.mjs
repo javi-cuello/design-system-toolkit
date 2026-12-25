@@ -662,17 +662,26 @@ try {
     git('branch', '-f', 'main', 'unjudged'); git('checkout', '-q', '-b', 'after');
     fs.writeFileSync(path.join(repo, 'notes.txt'), 'nothing drawn\n'); git('add', 'notes.txt'); git('commit', '-qm', 'notes');
     const found = gate({ ...cache, TOOLKIT_OWED_FILE: words }), said2 = wordsOf();
-    ok('the next land judges an owed library from the base it is owed from: the shape the unjudged change moved is red', found.status === 1 && new RegExp(`^owed: ${p}: .*judged from ${from.slice(0, 9)}`, 'm').test(found.stdout) && /^p: this change moves 1 component/m.test(found.stdout) && /^the drawing code is its base's .*\(q\)$/m.test(found.stdout), said(found));
-    ok('…and says it judged from there', said2.length === 1 && said2[0].slow === false && said2[0].base === from, JSON.stringify(said2));
+    ok('the next land judges an owed library from the base it is owed from: the shape the unjudged change moved is red', found.status === 1 && new RegExp(`^owed: ${p}: .*judged from ${from.slice(0, 9)}`, 'm').test(found.stdout) && /^p: this change moves 1 component/m.test(found.stdout) && /^the drawing code is its base's .*\(p, q\)$/m.test(found.stdout), said(found));
+    ok('…and says it judged from there, then from its own', said2.map((w) => `${w.slow} ${w.base}`).join() === `false ${from},false ${at('main')}`, JSON.stringify(said2));
     git('checkout', '-q', 'unjudged'); git('commit', '-q', '--amend', '-m', `lines unstroked\n\nFigma-shape: ${p}/rule: a line takes its stroke from its style now`);
     git('branch', '-f', 'main', 'unjudged'); git('checkout', '-q', '-B', 'after', 'main'); git('commit', '-q', '--allow-empty', '-m', 'notes');
     const excused = gate({ ...cache, TOOLKIT_OWED_FILE: words });
     ok('…its own trailer still counting', excused.status === 0 && /as the change says: a line takes its stroke/.test(excused.stdout), said(excused)); wordsOf();
+    // (a later change that moves the same component, no trailer of its own, before the owed one is judged)
+    git('checkout', '-q', '-B', 'moves', 'main'); const drawn = fs.readFileSync(draw, 'utf8');
+    fs.writeFileSync(draw, drawn.replace("if (x.type === 'LINE') x.strokes = [];", "if (x.type === 'LINE') { x.strokes = []; x.opacity = 0.5; }")); git('commit', '-qam', 'lines fainter');
+    const mine = gate({ ...cache, TOOLKIT_OWED_FILE: words }); wordsOf();
+    ok('…and never excusing what a later change moves of it: that one is judged from its own base too', mine.status === 1 && /as the change says: a line takes its stroke/.test(mine.stdout) && /not named in a Figma-shape trailer/.test(mine.stdout), said(mine));
+    git('checkout', '-q', 'after');
     const again = gate({ HANG: '1', TOOLKIT_OFFLINE_FIGMA_TIMEOUT_S: '2', TOOLKIT_OFFLINE_FIGMA_CACHE: path.join(R, 'cache6'), TOOLKIT_OWED_FILE: words }), said3 = wordsOf();
-    ok('…and out of time a second time it is a skip, still owed from there, never a refusal', again.status === 0 && said3.length === 1 && said3[0].slow === true && said3[0].base === from, said(again) + JSON.stringify(said3));
+    ok('…and out of time a second time it is a skip, still owed from there, never a refusal', again.status === 0 && said3.length === 2 && said3[0].slow === true && said3[0].base === from, said(again) + JSON.stringify(said3));
     fs.writeFileSync(record, JSON.stringify([{ check: said1[0].check, library: p, base: 'd'.repeat(40) }]));
     const lost = gate({ ...cache, TOOLKIT_OWED_FILE: words });
     ok('an owed base that is no commit here is said, and this change is judged from its own', lost.status === 0 && /^owed: .*from d{9}, a commit this history does not hold/m.test(lost.stdout) && wordsOf()[0]?.base === at('main'), said(lost));
+    fs.writeFileSync(record, JSON.stringify([{ check: said1[0].check, library: 'p-00000000', base: from }])); fs.rmSync(words, { force: true });
+    const left = gate({ ...cache, TOOLKIT_OWED_FILE: words });
+    ok('an owed library no root holds any more is said, and the land told it is owed no longer', left.status === 0 && /^owed: p-00000000: no library of that name is judged here now/m.test(left.stdout) && /"library":"p-00000000".*"gone":true/.test(fs.readFileSync(words, 'utf8')), said(left));
   }
   fs.rmSync(R, { recursive: true, force: true });
 }

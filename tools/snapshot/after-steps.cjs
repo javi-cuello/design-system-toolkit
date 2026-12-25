@@ -9,7 +9,7 @@ const { spawn } = require('child_process');
 // check step's own ceiling (land.mjs STEP_MS). TOOLKIT_AFTER_STEPS_MS is the tests'
 const stepsMs = () => +process.env.TOOLKIT_AFTER_STEPS_MS || 1800000;
 
-/* One step: { status, out, first, last, why }. `first` its summary, its label dropped, `last` its last line, `why` how it
+/* One step: { status, late, out, first, last, why }. `late` where it was stopped for its time. `first` its summary, its label dropped, `last` its last line, `why` how it
    ended where it failed. It runs in a group of its own, killed whole past `timeout`, its pipes closed: a child
    that left the group and holds them keeps no one waiting. */
 const runStep = (step, repo, { env, timeout, held }) => new Promise((done) => {
@@ -20,7 +20,7 @@ const runStep = (step, repo, { env, timeout, held }) => new Promise((done) => {
   const end = (status) => {
     clearTimeout(timer); ended?.();
     const out = text.trimEnd(), lines = out.split('\n').map((l) => l.trim()).filter(Boolean);
-    done({ status, out, first: (lines[0] || '').startsWith(`${step.label}:`) ? lines[0].slice(step.label.length + 1).trim() : lines[0] || '', last: lines.at(-1) || '', why: late ? `stopped after ${Math.ceil(timeout / 1000)} s, the time its steps had left` : `exit ${status}` });
+    done({ status, late, out, first: (lines[0] || '').startsWith(`${step.label}:`) ? lines[0].slice(step.label.length + 1).trim() : lines[0] || '', last: lines.at(-1) || '', why: late ? `stopped after ${Math.ceil(timeout / 1000)} s, the time its steps had left` : `exit ${status}` });
   };
   child.stdout.on('data', (c) => { text += c; });
   child.stderr.on('data', (c) => { text += c; });

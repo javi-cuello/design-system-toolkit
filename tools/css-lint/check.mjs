@@ -135,9 +135,12 @@ if (S.tokens) {
 if (S.markup) {
   const all = S.markup.flatMap((d) => walk(path.join(REPO, d))), files = all.filter((f) => f.endsWith(S.markupExt || '.tsx'));
   const parsed = (css, file) => Object.assign(L.parse(css), { file });
-  const sheets = S.compile ? sources.map((f) => parsed(compile(f), rel(f))) : S.compiled ? [parsed(read(path.join(REPO, S.compiled)), S.compiled)] : null;
-  // sheets the page may load and nothing here read: one skipped, where each source is read on its own, and one imported
-  const unread = !sheets ? [] : [...(S.compile ? (S.sources || []).flatMap((d) => walk(path.join(REPO, d))).filter((f) => /\.(s[ac]ss|css)$/.test(f) && skipped(f)).map(rel) : []),
+  // (a sheet `skip` leaves alone is loaded by the page all the same: its layers and its hides are read, and nothing in it is a finding)
+  const left = S.compile ? (S.sources || []).flatMap((d) => walk(path.join(REPO, d))).filter((f) => /\.(s[ac]ss|css)$/.test(f) && skipped(f)) : [], asLeft = new Set(left.map(rel)), notRead = [];
+  const aside = left.flatMap((f) => { try { return [parsed(compile(f), rel(f))]; } catch { notRead.push(rel(f)); return []; } });
+  const sheets = S.compile ? [...sources.map((f) => parsed(compile(f), rel(f))), ...aside] : S.compiled ? [parsed(read(path.join(REPO, S.compiled)), S.compiled)] : null;
+  // sheets the page may load and nothing here read: one skipped that does not compile, and one imported
+  const unread = !sheets ? [] : [...notRead,
     ...sheets.filter((s) => s.top.includes('@import')).map((s) => `an @import in ${s.file}`)];
   const missed = unread.length ? `; not read: ${unread.slice(0, 3).join(', ')}${unread.length > 3 ? ` and ${unread.length - 3} more` : ''}` : '';
   const at = (d) => `${d.sheet.file}: ${d.selector}${d.when ? ` in ${d.when}` : ''}`;
@@ -147,14 +150,14 @@ if (S.markup) {
   if (!sheets || !S.naming) gate('hidden beats the sheet', 17, null, S.naming ? 'no `compiled` or `compile`' : 'no `naming`');
   else if (!hiddenOnes.length) gate('hidden beats the sheet', 17, null, `no element the markup hides was found in ${files.length} file(s)`);
   else {
-    const kept = L.unhidden(hiddenOnes, sheets, { unread: unread.length > 0 }), say = (d) => `${at(d)} gives ${d.name} a display that ${d.told ? 'beats' : 'may beat'} its [hidden]`;
+    const kept = L.unhidden(hiddenOnes, sheets, { unread: unread.length > 0 }).filter((d) => !asLeft.has(d.sheet.file)), say = (d) => `${at(d)} gives ${d.name} a display that ${d.told ? 'beats' : 'may beat'} its [hidden]`;
     gate('hidden beats the sheet', 17, [...new Set(kept.filter((d) => d.told).map(say))], `${hiddenOnes.length} hidden by the markup`, untold(kept.filter((d) => !d.told).map(say)));
   }
   const scripted = [...new Set([...files, ...all.filter((f) => /\.[cm]?[jt]sx?$/.test(f))])].flatMap((f) => L.scriptHides(read(f)).map((n) => `${rel(f)}:${n}`));
   if (sheets && scripted.length) {
     const global = L.hiddenGlobally(sheets);
     gate("a script's hide beats the sheet", 17, global ? [] : null, global ? `${scripted.length} set by a script, one global rule` : `no global [hidden] rule, and the source does not say what these hide: ${scripted.join(', ')}`,
-      global ? untold(L.pastGlobal(sheets, { unread: unread.length > 0 }).map((d) => `${at(d)} sets a display the global [hidden] rule may not beat`)) : undefined);
+      global ? untold(L.pastGlobal(sheets, { unread: unread.length > 0 }).filter((d) => !asLeft.has(d.sheet.file)).map((d) => `${at(d)} sets a display the global [hidden] rule may not beat`)) : undefined);
   }
   // code-standard rule 6: with no prefix the generated classes cannot be told from written ones
   const told = S.naming && (S.naming.kind === 'element' || S.naming.prefix);

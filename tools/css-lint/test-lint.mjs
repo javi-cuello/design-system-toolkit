@@ -87,6 +87,18 @@ ok('what the design binds is read off the specs: a binding names its family',
   fs.writeFileSync(path.join(repo, 'a.tsx'), '<p className="ds-z" hidden>x</p>\n');
   const imported = whole();
   ok('code-standard rule 17: with a sheet imported and not read, a display is a warning naming both', /^warn +hidden beats the sheet[^\n]*not told from the source; not read: an @import in a\.css\nwarn +a\.css: \.ds-z gives ds-z/m.test(imported) && !/^RED +hidden/m.test(imported));
+  { // (a skipped sheet, read on its own as every source is: what it hides counts, what it shows is no finding, and one that does not compile is unread)
+    const src = path.join(repo, 'src'), sass = path.join(repo, 'node_modules', 'sass'), config = path.join(repo, 'skip.config.json');
+    fs.mkdirSync(src); fs.mkdirSync(sass, { recursive: true });
+    fs.writeFileSync(path.join(sass, 'index.js'), "exports.compile = (f) => { const css = require('fs').readFileSync(f, 'utf8'); if (css.includes('!!')) throw new Error('no sheet'); return { css }; };");
+    fs.writeFileSync(config, JSON.stringify({ styles: { compile: {}, sources: ['src'], skip: ['old'], markup: ['.'], naming: BEM } }));
+    fs.writeFileSync(path.join(repo, 'a.tsx'), '<p className="ds-z" hidden>x</p>\n');
+    const with_ = (part, old) => { fs.writeFileSync(path.join(src, 'part.scss'), part); fs.writeFileSync(path.join(src, 'old.scss'), old); const r = spawnSync(process.execPath, [fileURLToPath(new URL('./check.mjs', import.meta.url)), '--config', config], { encoding: 'utf8' }); return `${r.stdout}${r.stderr}`; };
+    const Z = '.ds-z { display: grid }', shown = with_(Z, '.legacy { color: red }'), hidden = with_(Z, '[hidden] { display: none !important }'), theirs = with_('.ds-y { color: red }', Z), broken = with_(Z, '!!');
+    ok('code-standard rule 17: a skipped sheet that hides nothing leaves the fault red, one that hides settles it, its own displays are no finding, and one that does not compile is said unread',
+      /^RED +hidden beats the sheet/m.test(shown) && /^ok +hidden beats the sheet/m.test(hidden) && /^ok +hidden beats the sheet/m.test(theirs) && /^warn +hidden beats the sheet[^\n]*not read: src\/old\.scss/m.test(broken), [shown, hidden, theirs, broken].join('\n----\n'));
+    for (const d of [src, path.join(repo, 'node_modules'), config]) fs.rmSync(d, { recursive: true });
+  }
   // code-standard rule 6: only what a change adds is a finding; the rest is counted
   const git = (...a) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' });
   const stray = (out) => (/^(\w+) +hooks are attributes[^\n]*(?:\n {8}[^\n]*)*/m.exec(out) || [''])[0];

@@ -103,7 +103,7 @@
       "Left(?:,? said| open| as (?:judged|named|said|it was))\\b[^.:;\\n]{0,24}",
       "Left(?=[*_]*:[^.]{0,240}?\\b(?:still(?! (?:being|running|writing)\\b)|not|cannot|never|no longer|unchanged)\\b)"
     ],
-    "none": "^[\\s*_-]*(?:none|nothing|n/a)(?: (?:known|left|open|found|new|here|at all))*[\\s*_]*(?:[.!]?\\s*$|[,;:(\\u2013\\u2014-](?![^.]*\\b(?:except|but|save|apart|beyond|besides|only|other than|not|cannot|never|still|until)\\b))",
+    "none": "^[\\s*_-]*(?:none|nothing|n/a)(?: (?:known|left|open|found|new|here|at all))*[\\s*_]*(?:[.!]?\\s*$|[,;:(\\u2013\\u2014-](?![^.]*\\b(?:except|but|though|although|however|yet|save|apart|beyond|besides|only|other than|not|cannot|never|still|until)\\b))",
     "asks": "^[\\s*_-]*(?:which|what|who|where|when|why|how|is|are|do|does|did|can|could|should|was|were|has|have)\\b",
     "comments": {
       "_": "The comments of a file `files.code` does not name: where one stands, by the file's ending.",

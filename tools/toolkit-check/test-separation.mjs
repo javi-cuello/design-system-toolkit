@@ -232,7 +232,7 @@ const PATHS = [
   { where: at('tools/shared/land.mjs', /^export function outsidePrint\(/m), step: 'outsidePrint', reads: 'projects\' commits, status', via: 'projects.cjs + roots file', standin: 'all three', blocks: false, how: 'printed',
     run: async () => { const s = await snippet(`import { outsidePrint } from ${url('tools/shared/land.mjs')}; console.log(JSON.stringify(outsidePrint()));`);
       return { ran: s.ran, blocks: false, how: typeof s.v === 'string' ? 'printed' : 'no print', secs: s.secs, out: s.out }; } },
-  { where: at('tools/shared/land.mjs', /^function rederive\(/m), step: 'rederive', reads: 'stores; writes, pushes', via: 'projects.cjs stores', standin: 'redlog', blocks: false, how: 'none re-derived: no answer',
+  { where: at('tools/shared/land-projects.mjs', /^export async function rederive\(/m), step: 'rederive', reads: 'stores; writes, pushes', via: 'projects.cjs stores', standin: 'redlog', blocks: false, how: 'none re-derived: no answer',
     run: async () => {
       // (its two reads, as it makes them: the store list, then check-specs over every store against the base)
       const base = ['origin/main', 'main'].map((m) => { try { return git(REPO, 'merge-base', 'HEAD', m); } catch { return ''; } }).find(Boolean) || 'HEAD';
@@ -421,8 +421,8 @@ const live = [];
   live.push({ reach: 'trial.cjs roots() keeps the default root', paths: 's_structure, s_mcp, s_editor (judged-run), s_offline_figma, s_reading_gate', probe: always ? 'yes, in its code' : 'no: its line moved, read trial.cjs roots() again', failed: !always, kept: always });
 }
 { // the re-derive pushes to each store repo's own remote: a copy's remote is its original's unless the copy drops it
-  const where = at('tools/shared/land.mjs', /const push = \(cwd, t\)/);
-  live.push({ reach: 'rederive pushes to the store\'s remote', paths: 'rederive', probe: where.endsWith(':?') ? 'not found: land.mjs\'s push moved, read it again' : `writes and pushes, as ${where} does`, failed: where.endsWith(':?') });
+  const where = at('tools/shared/land-projects.mjs', /remoteGit\(at, \['push'/);
+  live.push({ reach: 'rederive pushes to the store\'s remote', paths: 'rederive', probe: where.endsWith(':?') ? 'not found: land-projects.mjs\'s push moved, read it again' : `writes and pushes, as ${where} does`, failed: where.endsWith(':?') });
 }
 
 if (MAP) {

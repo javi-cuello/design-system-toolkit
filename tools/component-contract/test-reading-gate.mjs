@@ -898,14 +898,19 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     git('branch', '-f', 'main', 'work'); git('checkout', '-q', '-b', 'owed'); git('commit', '-q', '--allow-empty', '-m', 'moves no reader');
     const next = gate({ TOOLKIT_OWED_FILE: words }), two = wordsOf();
     ok('the next land judges an owed project from the base it is owed from, the unjudged change and its trailer in range', next.status === 0 && new RegExp(`^owed: ${p}: .*judged from ${from.slice(0, 9)}`, 'm').test(next.stdout) && /self predicted cell: 0 → 1, as the change says: another branch's reason/.test(next.stdout), said(next));
-    ok('…and says it judged from there', two.length === 1 && two[0].slow === false && two[0].base === from, JSON.stringify(two));
+    ok('…and says it judged from there, then from its own', two.map((w) => `${w.library} ${w.slow} ${w.base}`).join() === `${p} false ${from},${p} false ${git('rev-parse', 'main').stdout.trim()}`, JSON.stringify(two));
     // (the land that owed it moved the derive too: its contracts are re-derived since, and the older base's reader refuses them)
     const moved_ = gate({ MADE_BY_BASE: '1', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-owed-moved'), TOOLKIT_OWED_FILE: words }), three = wordsOf();
-    ok('…its base reading contracts its own derive makes, whatever the land since left', moved_.status === 0 && three.length === 1 && three[0].slow === false && three[0].base === from, said(moved_) + JSON.stringify(three));
+    ok('…its base reading contracts its own derive makes, whatever the land since left', moved_.status === 0 && three.length === 2 && three.every((w) => !w.slow) && three[0].base === from, said(moved_) + JSON.stringify(three));
     const never = gate({ BREAK_BASE: '1', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-owed-never'), TOOLKIT_OWED_FILE: words }), four = wordsOf();
     ok('…and one that base cannot read at all stays owed, this change judged on it from its own base', four.every((w) => w.base !== from) && /cannot read it, the project's own/.test(never.stdout) && /no reading can move/.test(never.stdout), said(never) + JSON.stringify(four));
     const unmade = gate({ MADE_BY_BASE: 'broke', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-owed-unmade'), TOOLKIT_OWED_FILE: words }), five = wordsOf();
     ok('…nor one its derive breaks on', five.every((w) => w.base !== from) && /its own write.cjs did not re-derive its copy/.test(unmade.stdout) && /no reading can move/.test(unmade.stdout), said(unmade) + JSON.stringify(five));
+    const kept_ = fs.readFileSync(record, 'utf8');
+    fs.writeFileSync(record, JSON.stringify([{ check: one[0].check, library: 'p-00000000', base: from }]));
+    const left = gate({ TOOLKIT_OWED_FILE: words }), six = wordsOf();
+    ok('an owed library no root holds any more is said, and the land told it is owed no longer', left.status === 0 && /^owed: p-00000000: no library of that name is judged here now/m.test(left.stdout) && six.some((w) => w.library === 'p-00000000' && w.gone), said(left) + JSON.stringify(six));
+    fs.writeFileSync(record, kept_);
     // (the land that owed it re-derived the store, and this one moves the derive again: the copy is re-derived from what is stored)
     const contract = path.join(comps, 'button', 'contract.json'), stored = fs.readFileSync(contract, 'utf8');
     fs.writeFileSync(contract, JSON.stringify(createRequire(path.join(repo, 'tools', 'component-contract', 'derive.cjs'))('./derive.cjs').derive(spec, [spec.name], { release: null }), null, 2));

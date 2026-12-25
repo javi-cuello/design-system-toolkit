@@ -113,7 +113,7 @@ function prune(dir, keep) {
 
 /* The files this tree's derive reads, relative to the toolkit: derive.cjs's import closure (projects.cjs, whose
    deriveOptionsFor every writer reads, among them) and the standards' settings files (read by path, not import).
-   land.mjs asks the landed tree for them (--inputs) to know whether a landing moved a contract, and names them. */
+   land-projects.mjs asks the landed tree for them (--inputs) to know whether a landing moved a contract, and names them. */
 function deriveInputs(top = TOOLKIT) {
   const { importClosure } = require('../shared/import-closure.mjs');
   const entries = [path.join(top, 'tools', 'component-contract', 'derive.cjs')];
@@ -280,7 +280,7 @@ module.exports = { checkSpecs, againstBase, deriveInputs, rederiveAt };
 
 if (require.main === module) (async () => {
   // --against <base>: the land's reading (againstBase), of one store or several; --json gives { [dir]: { specs,
-  // rederive, bad, none } } for land.mjs (`none`: why the base's derive gave no answer), and --contracts asks only of
+  // rederive, bad, none } } for land-projects.mjs (`none`: why the base's derive gave no answer), and --contracts asks only of
   // the contracts, as its post-push re-derive does.
   // --inputs: the files this tree's derive reads (deriveInputs). --rederive-at <base> <dir>...: rederiveAt, its JSON
   // (trial.cjs freeze runs it as a child, never a require: freeze is no input of the derive).

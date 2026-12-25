@@ -150,6 +150,8 @@ async function rederiveIn(made, dir, base, sha, say) {
     const staged = (filter) => git(at, 'diff', '--cached', '--name-only', '--no-renames', `--diff-filter=${filter}`, 'HEAD').split('\n').filter(Boolean);
     const fresh = staged('A'), loose = [...fresh, ...ignored().filter((f) => !had.includes(f))];
     if (loose.length) tell(`${label}: ${loose.join(', ')} written, not tracked in its repo: not committed, nor in its checkout; to have them there: ${cmd}`);
+    // (a file built under a new name is one new and one gone: the new left out, a push would take the old away alone)
+    const gone = staged('D'); if (fresh.length && gone.length) return stop(`its builds write ${fresh.join(', ')}, new to the repo, and remove ${gone.join(', ')}, which may be one move`, `to keep both, in its own session: ${cmd}`);
     if (fresh.length) inTree('--literal-pathspecs', 'reset', '-q', '--', ...fresh);
     const changed = staged('a');
     if (!changed.length) return;
