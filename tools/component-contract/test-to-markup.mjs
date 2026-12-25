@@ -49,7 +49,7 @@ const CLASS = { kind: 'class', prefix: 'ds-', part: '__' }, ELEMENT = { kind: 'e
 const tinyElement = (tag) => ({ tag, tagName: tag.toUpperCase(), attrs: {}, kids: [], up: null, setAttribute(k, v) { this.attrs[k] = String(v); }, getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }, get attributes() { return Object.entries(this.attrs).map(([name, value]) => ({ name, value })); }, hasAttribute(k) { return k in this.attrs; }, removeAttribute(k) { delete this.attrs[k]; },
     addEventListener() {}, append(...xs) { for (const x of xs) { if (typeof x === 'object') x.up = this; this.kids.push(x); } }, get children() { return this.kids.filter((x) => typeof x === 'object'); },
     insertBefore(x, r) { x.up = this; const i = r ? this.kids.indexOf(r) : -1; if (i < 0) this.kids.push(x); else this.kids.splice(i, 0, x); },
-    remove() { this.up.kids.splice(this.up.kids.indexOf(this), 1); }, replaceWith(x) { x.up = this.up; this.up.kids.splice(this.up.kids.indexOf(this), 1, x); },
+    get parentNode() { return this.up; }, remove() { this.up.kids.splice(this.up.kids.indexOf(this), 1); }, replaceWith(x) { x.up = this.up; this.up.kids.splice(this.up.kids.indexOf(this), 1, x); },
     get textContent() { return this.kids.map((x) => (typeof x === 'string' ? x : x.textContent)).join(''); }, set textContent(s) { this.kids = [String(s)]; } });
 /* ── a part's variable modes ── */
 { // each under the attribute the token build writes it as: a part's own as it stands, one a variant sets chosen by its props
@@ -1070,6 +1070,9 @@ ok('a glyph a variant changes is the one its condition draws', /"data-icon": \(t
     const out = toElement(r, 'row', { naming: ELEMENT, library: L }), d = (await import(path.join(dir, 'row', 'row.js'))).renderRow(), box = find(d, (x) => x.attrs['data-part'] === 'box');
     const note = box && box.kids[1];
     ok('parts: a layer the placed component has no part for is drawn into the part it sits in, at its place, its look said on it', !!note && note.attrs['data-part'] === 'note' && note.textContent === 'N' && /color: var\(--text-strong\)/.test(note.attrs.style || '') && !/Note: drawn here/.test(out), out);
+    // (2026-12-25: a row added to a placed table was put after its row groups, whatever its place)
+    const { h, dressed } = await import(path.join(dir, 'dom.js')), rowsAt = (at) => { const tr = (k) => h('tr', { 'data-part': k }), t = h('table', {}, h('thead', { 'data-rows': true }, tr('a')), h('tbody', { 'data-rows': true }, tr('b'), tr('c'))); dressed({ '': { add: [{ at, node: tr('new') }] } }, t); return t.children.map((g) => (g.children.length ? g.children.map((x) => x.attrs['data-part']).join('') : g.attrs['data-part'])).join('|'); };
+    ok('parts: a row added to a placed table stands at its place among the rows, in the group they are written in', JSON.stringify([0, 1, 2, 3].map(rowsAt)) === '["newa|bc","a|newbc","a|bnewc","a|bcnew"]', JSON.stringify([0, 1, 2, 3].map(rowsAt)));
     const ls = toParity(r, 'row', { naming: ELEMENT, library: L, framework: 'web-components' }).layers;
     ok('parts: the mapping reads such a layer under the part it is added to, by the name it is drawn with', ls['Item > Box > Note'] === `${ls['Item > Box']} > [data-part="note"]` && typeof ls['Item > Box'] === 'string', JSON.stringify(ls)); }
   // covers report 338d5d93: a layer drawn inside a placed component lost the size it keeps in its parent's flow

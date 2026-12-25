@@ -969,7 +969,11 @@ function dress(p, e) {
     if ([...e.children].some((x) => x.hasAttribute('data-paragraph'))) e.replaceChildren(...String(p.content ?? '').split(${PARAGRAPH_BREAK}).map((x) => h('span', { 'data-paragraph': '' }, x)));
     else e.textContent = p.content;
   }
-  for (const { at, node } of p.add || []) e.insertBefore(node, e.children[at] || null);
+  // (at its place among the parts the design counts: a table's rows, not the groups they are written in)
+  for (const { at, node } of p.add || []) {
+    const kids = [...e.children].flatMap((x) => (x.hasAttribute('data-rows') ? [...x.children] : [x])), next = kids[at];
+    ((next || kids.at(-1))?.parentNode || e).insertBefore(node, next || null);
+  }
   for (const [k, v] of Object.entries(p.attrs || {})) if (v == null || v === false) e.removeAttribute(k); else e.setAttribute(k, v === true ? '' : String(v));
   return e;
 }

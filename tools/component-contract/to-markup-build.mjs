@@ -407,7 +407,12 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
       if (!tag || !xs.length) { out.push(...xs.map((x) => ({ x }))); continue; }
       if (last && last.tag === tag) last.x.children.push(...xs); else out.push({ tag, x: { tag, attrs: [['data-rows', { lit: true }], ['role', { lit: implicitRole(tag, rolesOf()) }]], children: [...xs] } });
     }
-    return out.map((y) => y.x);
+    // (a group whose every row is drawn only sometimes is written only where one is: a row group holds a row)
+    return out.map(({ tag, x }) => {
+      const whens = tag && x.children.every((y) => y.when) ? [...new Set(x.children.map((y) => y.when))] : [];
+      if (!whens.length) return x;
+      return whens.length === 1 ? { when: whens[0], node: { ...x, children: x.children.map((y) => y.node) } } : { when: whens.map((w) => `(${w})`).join(' || '), node: x };
+    });
   };
   const node = (part, fill = false) => {
     const cell = !fill && cellOf(c, part.id, heldOf(library)), drawn = drawnNode(part, fill), hosted = !fill && !cell && hostCellOf(c, part.id, n, heldOf(library)), got = cell ? inCell(part.id, cell, drawn) : hosted ? inCell(part.id, hosted, drawn, cellAsks(part.id, hosted, placedOf(library, part.e))) : asks.parts[part.id] ? asPart(part.id, drawn) : drawn;
