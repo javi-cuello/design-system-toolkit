@@ -257,6 +257,11 @@ if (mode === 'edit') {
     // said where the gates act, as at Stop
     if (!gatesOff && inEcosystem(payload.cwd || process.cwd())) broken = `The plan gate (${SHOWN}/tools/claude-hooks/gates.mjs) failed and did not judge this call: ${String(e?.message ?? e)}. Fix it before more full-size work: until then nothing here is gated.`;
   }
+  // the scratch folder is every agent's of the session: emptying it is refused every time (gates.mjs scratchWipe)
+  if (!refused && !gatesOff && payload.tool_name === 'Bash') try {
+    const wiped = (await import('./gates.mjs')).scratchWipe(payload.tool_input?.command, payload.cwd || process.cwd());
+    if (wiped) refused = `This deletes everything in ${wiped}, the scratch folder other agents of this session keep files in. Delete your own files or folders there by name, then retry.`;
+  } catch (e) { note = [note, `The scratch folder check (${SHOWN}/tools/claude-hooks/gates.mjs scratchWipe) failed and did not judge this call: ${String(e?.message ?? e)}.`].filter(Boolean).join('\n'); }
   // a commit's Knowledge: trailer names pages read whole, in any repo, registered or not (knowledge-read.mjs);
   // refused every time until they are, since a trailer is the only proof the push check has
   if (!refused && !gatesOff && payload.tool_name === 'Bash') {

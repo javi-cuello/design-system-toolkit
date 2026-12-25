@@ -431,6 +431,35 @@ function shellParts(cmd) {
   end();
   return parts.filter((p) => p.length);
 }
+/* The scratch folder a shell command empties, or null: a recursive rm of a session's scratchpad, of a folder above it
+   under Claude Code's own (claude-<uid>), or of a glob that names nothing in it (`*`, `.*`). Every agent of a session
+   shares that folder (report 453d727d: one's `rm -rf <it>/*` took every other's files). Words are read as the shell
+   splits them, each cd and VAR=value before the rm followed. Not read: a folder only the shell knows, a script's or
+   find's own delete. */
+const SCRATCH_ROOT = /\/claude-\d+(?:(?:\/[^/]+){0,2}|\/.+\/scratchpad)$/;
+export function scratchWipe(cmd, cwd) {
+  const text = String(cmd || '').replace(/<<-?\s*['"]?(\w+)['"]?([^\n]*)\n[\s\S]*?\n\1\b/g, '$2').replace(/\\\r?\n/g, ' ');
+  const vars = { ...process.env };
+  const full = (w) => expandHome(w.replace(/\$(?:\{(\w+)(?::?\?[^}]*)?\}|(\w+))/g, (m, a, b) => vars[a || b] ?? m));
+  const at = (dir, to) => (to.includes('$') || !(dir || path.isAbsolute(to)) ? null : path.resolve(dir || '/', to));
+  let dir = cwd;
+  // (an apostrophe in a comment leaves a quote open: read again with the comments off)
+  for (const p of shellParts(text) || shellParts(text.replace(/(^|\s)#[^\n]*/g, '$1')) || []) {
+    const words = p.map((w) => full(w.text.replace(/^[({]+(?=\w|\/)|\)+$/g, '')));
+    for (const w of words) { const set = w.match(/^(\w+)=(.*)$/s); if (set) vars[set[1]] = set[2]; else if (w !== 'export') break; }
+    const [c, ...args] = words.slice(Math.max(0, words.findIndex((w) => !LAND_LEAD.test(w) && w !== 'sudo')));
+    if (c === 'cd') { const to = args.find((a) => !/^-./.test(a)); dir = to === '-' ? null : at(dir, to ?? os.homedir()); continue; }
+    if (!/^(?:\S*\/)?rm$/.test(c || '')) continue;
+    const end = args.indexOf('--'), flags = args.filter((a, i) => a.startsWith('-') && (end < 0 || i < end));
+    if (!flags.some((f) => /^-[a-zA-Z]*[rR]|^--recursive$/.test(f))) continue;
+    for (const a of args.filter((x) => !flags.includes(x) && x !== '--')) {
+      let to = at(dir, a);
+      while (to && /^[*?.{},]*[*?][*?.{},]*$/.test(path.basename(to))) to = path.dirname(to);
+      if (to && SCRATCH_ROOT.test(to)) return to;
+    }
+  }
+  return null;
+}
 export function readOnlyShell(cmd) {
   // (a strict plain form, not a model of the shell: words, simple quoted literals, pipes, && || ; and a stream sent to
   // /dev/null; anything else, a comment, a heredoc, an expansion, a glob, a subshell, a function, a prefix assignment,

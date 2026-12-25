@@ -1039,3 +1039,12 @@ test('progress table: a silence the person ended is no work, and an hour is foun
   assert.equal(tableIn('│ Stage │ Now │\n│ S1 │ 40% │'), null, 'another table is not the progress table');
   assert.deepEqual(tableIn('| **Work Item** | Progress | Waits on |\n|---|---|---|\n| one | ████ 40 % | |'), [{ item: 'one', pct: 40 }], 'a markdown table is one too');
 });
+
+test('a recursive delete of the scratch folder, or of all in it, is refused every time; one by name passes (report 453d727d)', () => {
+  const root = '/private/tmp/claude-501/s/1234/scratchpad', session_id = `test-${process.pid}-${Date.now()}-wipe`;
+  const go = (command, cwd = os.tmpdir()) => JSON.parse(run('edit', { session_id, agent_id: 'a1', cwd, tool_name: 'Bash', tool_input: { command } }).stdout || '{}').hookSpecificOutput || {};
+  const wipes = [`rm -rf ${root}/*`, `rm -rf ${root}/*`, `rm -r -f "${root}"`, `S=${root}\nrm -rf "$S"/* "$S"/.*`, `cd ${root} && rm -rf ./*`, `# it's done\nrm -fR ${root}/`, `(cd ${root}; rm --recursive *)`, `rm -rf /tmp/claude-501/-a-project/5678`, `ls; sudo rm -rf \${S:-x} ${root}/{*,.*}`];
+  for (const c of wipes) { const out = go(c); assert.equal(out.permissionDecision, 'deny', c); assert.match(out.permissionDecisionReason, /by name/, c); }
+  assert.equal(go('rm -rf *', root).permissionDecision, 'deny', 'run in it');
+  for (const c of [`rm -rf ${root}/mine`, `rm -rf ${root}/mine/*`, `rm -rf ${root}/mine-*`, `rm ${root}/*`, `cd ${root} && rm -rf mine`, `echo "rm -rf ${root}/*"`, `cd ${root}/mine && rm -rf *`, `rm -rf "$UNSET_HERE"/*`]) assert.notEqual(go(c).permissionDecision, 'deny', c);
+});
