@@ -286,7 +286,8 @@ export function withTokenNames(c, settings, fn) {
 /* What a component's sheet says of the tokens it could not name, and the fix. */
 export const missingSaid = (component, missing) => [...missing].map(([name, why]) => `${component} binds ${name}, which the token build writes per collection, and its stored spec says ${why === 'no collection recorded' ? 'no collection' : why}: take the snapshot again (plugin 0.96.0 on)`);
 /* The layers sheetAndGaps took for a placed component's part by their place, as lines the same two say. */
-export const placedSaid = (component, { assisted }) => (assisted['by-place'] ? [`${component}: taken for a placed component's part by its place, no part there having its name and several it could be: ${assisted['by-place'].join(', ')}`] : []);
+export const placedSaid = (component, { assisted }) => [...(assisted['by-place'] ? [`${component}: taken for a placed component's part by its place, no part there having its name and several it could be: ${assisted['by-place'].join(', ')}`] : []),
+  ...(assisted['by-place-past'] ? [`${component}: more ways of drawing what is inside than are looked at, so a pick only more than ${THREE} props off their default make together is not said: ${assisted['by-place-past'].join(', ')}`] : [])];
 
 /*
  * A text entry: Figma draws its placeholder and its value as two texts in one box, a boolean swapping them; code
@@ -2228,7 +2229,7 @@ const placedOf = (a, host, M) => innerMatch(a, host, M).match;
    the values those layers name, the default and one no layer names (any other draws as that one); one for each set of those
    layers that holds, found a prop at a time so that values no layer tells apart are never multiplied. Past MANY such sets (props
    that each move a layer of their own), those with up to THREE props off their default alone: a pick takes the layer, what
-   places it and one beside it. */
+   places it and one beside it. → { ways, past }, `past` true where some were left so. */
 // (what a match reads of a part, layers.mjs placedMatch and derive's placedAs: its style moves no match, nor does the host's
 // own place)
 const MATCHED_BY = new Set(['kind', 'parent', 'order', 'component', 'key', 'with', 'asset']), PLACED_BY = new Set(['kind', 'component', 'key', 'with']), MANY = 1024, THREE = 3;
@@ -2240,7 +2241,7 @@ export function combosAt(c, host) {
   for (const k of new Set(vs.flatMap((v) => Object.keys(v.when || {})))) by.set(k, new Set([d[k], ...whens.filter((w) => k in w).map((w) => w[k])]));
   for (const [k, xs] of by) { const q = (c.props || {})[k] || {}, other = (q.type === 'boolean' ? [true, false] : q.values || []).find((x) => !xs.has(x)); if (other !== undefined) xs.add(other); }
   // (each way so far by the layers and the undrawn combinations that can still hold in it: two alike in those go on alike)
-  let ways = [{ w: {}, on: whens.map((_, i) => i), off: 0 }];
+  let ways = [{ w: {}, on: whens.map((_, i) => i), off: 0 }], past = false;
   for (const [k, xs] of by) {
     const next = new Map();
     for (const { w, on, off } of ways) for (const x of xs) {
@@ -2248,32 +2249,33 @@ export function combosAt(c, host) {
       if (!had || had.off > n) next.set(still.join(), { w: { ...w, [k]: x }, on: still, off: n });
     }
     ways = [...next.values()];
-    if (ways.length > MANY) ways = ways.filter((x) => x.off <= THREE);
+    if (ways.length > MANY) { const near = ways.filter((x) => x.off <= THREE); past ||= near.length < ways.length; ways = near; }
   }
   const out = new Map();
   for (const { w, on } of ways) { const sig = on.filter((i) => i < vs.length).join(); if (!out.has(sig) && drawnSomewhere(c, w)) out.set(sig, { ...d, ...w }); }
-  return [...out.values()];
+  return { ways: [...out.values()], past };
 }
 /* The layers of a contract inside a placed component that are taken for one of its parts by their place where more than one
    could be meant (layers.mjs placedMatch, `unsure`), at every combination that draws them another way (combosAt): what the sheet
    and the markup say in `assisted`. One layers.mjs opens as such a pick (takenByPlace, read over all the component's variants) is
-   said where no combination here matches it at all: matched at the props it is placed with, that match is the answer. Tested by
-   test-placed-match.mjs. */
+   said where no combination here matches it at all: matched at the props it is placed with, that match is the answer. As the
+   sheet's `assisted`: { 'by-place': [part id], 'by-place-past': [the instances combosAt left some ways of] }, each where there is any.
+   Tested by test-placed-match.mjs. */
 export function pickedByPlace(c, library = {}, mains = heldOf(library || {})) {
-  if (!c.anatomy) return [];
-  const out = new Set(), met = new Set(), o = openForeign(c, library), vs = o.variants || [];
+  if (!c.anatomy) return {};
+  const out = new Set(), cut = new Set(), met = new Set(), o = openForeign(c, library), vs = o.variants || [];
   // (an instance in the base, in any variant that adds it, or where a variant's set makes it one)
   const drawn = [o.anatomy, ...vs.map((v) => v.add || {})].flatMap(Object.entries), all = drawn.map(([id]) => id);
   const hosts = new Set([...drawn.filter(([, e]) => e && e.kind === 'instance').map(([id]) => id), ...vs.flatMap((v) => Object.entries(v.set || {})).filter(([k, x]) => x === 'instance' && k.endsWith('.kind')).map(([k]) => k.slice(0, -5))]);
-  for (const h of hosts) if (all.some((k) => k.startsWith(`${h}/`))) for (const w of combosAt(o, h)) {
+  for (const h of hosts) if (all.some((k) => k.startsWith(`${h}/`))) { const { ways, past } = combosAt(o, h); if (past) cut.add(h); for (const w of ways) {
     const a = expand(o, w), e = a[h], m = e && e.kind === 'instance' && Object.keys(a).some((k) => k.startsWith(`${h}/`)) && mains(e.component, e.key);
     if (!m) continue;
     const { match, unsure } = innerMatch(a, h, placedAs(a, h, m, mains).M);
     for (const r of Object.keys(match)) met.add(`${h}/${r}`);
     for (const r of unsure) out.add(`${h}/${r}`);
-  }
+  } }
   for (const id of takenByPlace(c, library)) if (!met.has(id)) out.add(id);
-  return [...out].sort();
+  return { ...(out.size && { 'by-place': [...out].sort() }), ...(cut.size && { 'by-place-past': [...cut].sort() }) };
 }
 
 /* Whether a part is inside a placed component this library holds, so named as that component's own: a part of it at
@@ -3901,8 +3903,8 @@ export function edgeHooks(library, settingsOf = null, demands = null) {
 export function sheetAndGaps(c, folder, opts = {}) {
   const { out: { css, gaps }, missing } = withTokenNames(c, opts.settings, () => sheetOf(c, folder, opts));
   const said = missingSaid(c.component, missing), all = [...gaps, ...[...missing.keys()].map((name, i) => ({ at: name, kind: 'token-collection', why: said[i] }))];
-  const placed = opts.library ? pickedByPlace(c, opts.library, heldOf(opts.library, opts.settingsOf)) : opts.mains ? pickedByPlace(c, {}, opts.mains) : [];
-  return { css: said.length ? css.replace('\n', `\n/* Not named: ${said.join('; ').replace(/\*\//g, '* /')}. */\n`) : css, missing, unstated: { gaps: all, assisted: placed.length ? { 'by-place': placed } : {} } };
+  const assisted = opts.library ? pickedByPlace(c, opts.library, heldOf(opts.library, opts.settingsOf)) : opts.mains ? pickedByPlace(c, {}, opts.mains) : {};
+  return { css: said.length ? css.replace('\n', `\n/* Not named: ${said.join('; ').replace(/\*\//g, '* /')}. */\n`) : css, missing, unstated: { gaps: all, assisted } };
 }
 /* A padding of four values that differ at start and end, as the model holds it (top end bottom start), written logically:
    the physical shorthand's right is the design's end only left to right. One of fewer values is symmetric: as it was. */

@@ -174,8 +174,7 @@ export const unsaidIn = (c, opts = {}) => unstatedIn(c, opts).gaps.filter((g) =>
    among them; `assisted`, by rule, each layer taken for a placed component's part by its place where several could be. */
 export function unstatedIn(c, { library = {}, settings = HOUSE } = {}) {
   const { out: t, missing } = withTokenNames(c, settings, () => build(c, c.folder || 'x', { naming: { kind: 'element', prefix: 'ds-' }, library, jsx: false, settings }));
-  const placed = pickedByPlace(c, library);
-  return { ...unstatedOf(t, c.component, missing), assisted: placed.length ? { 'by-place': placed } : {} };
+  return { ...unstatedOf(t, c.component, missing), assisted: pickedByPlace(c, library) };
 }
 function unstatedOf(t, component, missing) {
   const why = missingSaid(component, missing);

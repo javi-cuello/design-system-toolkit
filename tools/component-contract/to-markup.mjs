@@ -116,7 +116,7 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
   const jobs = draft ? [((f) => [f, foldedDraft(require('../snapshot/projects.cjs').recordSettings(draft, settingsOf(f)), library)])(require('../snapshot/store.cjs').folderOf(draft.component, platform))] : stored.filter((f) => !only.length || only.includes(f)).map((f) => [f, folderOf[f]]);
   for (const [f, c] of jobs) { const left = unfolded(c); if (left) console.error(`to-markup: ${f}: ${left}`); }
   // (the picks the markup rests on, said as to-code says its sheet's: a run's log alone never takes one for a certainty)
-  for (const [f, c] of jobs) { const placed = pickedByPlace(c, library, heldOf(library, settingsOf)); if (placed.length) for (const line of placedSaid(f, { assisted: { 'by-place': placed } })) console.error(`to-markup: ${line}`); }
+  for (const [f, c] of jobs) for (const line of placedSaid(f, { assisted: pickedByPlace(c, library, heldOf(library, settingsOf)) })) console.error(`to-markup: ${line}`);
   // what is in a gone folder besides the store's own record: generated (ours, by the banner) or the project's
   const rel = (f) => path.relative(where.repo, f);
   const generated = (f) => fs.readFileSync(f, 'utf8').includes(BANNER);

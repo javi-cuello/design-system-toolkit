@@ -3,7 +3,7 @@
 // the site say of one taken by its place where several could be meant (to-code.mjs pickedByPlace, at combosAt's combinations).
 // Run: node tools/component-contract/test-placed-match.mjs
 import { ok, passed, heard } from './fixtures/cases.mjs';
-import { combosAt, sheetAndGaps } from './to-code.mjs';
+import { combosAt, pickedByPlace, placedSaid, sheetAndGaps } from './to-code.mjs';
 import { foreignOpened, openForeign, placedMatch } from './layers.mjs';
 import { selfDrawn } from './site.mjs';
 
@@ -47,7 +47,7 @@ ok('a value written to one of several parts a layer could be is said, at rest an
   const sized = { ...tile('icon'), props: { size: { type: 'enum', figma: 'Size', values: ['small', 'large'], figmaValues: ['Small', 'Large'], default: 'small' } }, variants: [{ when: { size: 'large' }, add: { badge: g(1) } }] };
   const joint = host({}, [on('on', true, { add: dot }), on('big', true, { set: { 'cell.with': { Size: 'Large' } } }), on('tone', 'warm', { set: { 'cell.background': '#ffffff' } })], { on: bool('On'), big: bool('Big'), tone: { type: 'enum', figma: 'Tone', values: ['cold', 'warm'], figmaValues: ['Cold', 'Warm'], default: 'cold' } });
   ok('a pick that only two props together make is said, though neither alone makes one', picked(sized, joint) === '{"by-place":["cell/dot"]}', picked(sized, joint));
-  ok('…read at the combinations that change what is matched, and no more: a colour of the placed part multiplies none', combosAt(joint, 'cell').length === 4, String(combosAt(joint, 'cell').length));
+  ok('…read at the combinations that change what is matched, and no more: a colour of the placed part multiplies none', combosAt(joint, 'cell').ways.length === 4, String(combosAt(joint, 'cell').ways.length));
   // (and a pick that would only be one at a value the instance is not placed with is certain at the one it is)
   const other = { kind: 'instance', parent: 'root', component: 'Tile' }, wide = { ...cell, props: { ...cell.props, size: sized.props.size }, anatomy: { root: cell.anatomy.root, slot: { ...other, order: 0 } }, variants: [{ when: { size: 'large' }, add: { end: { ...other, order: 1 } } }] };
   const at = (w) => { const r = row('close'); r.anatomy.cell = { ...r.anatomy.cell, ...(w && { with: w }) }; return JSON.stringify(sheetAndGaps(r, 'row', { library: { Cell: wide, Row: r } }).unstated.assisted); };
@@ -62,8 +62,10 @@ ok('a value written to one of several parts a layer could be is said, at rest an
   ok('a pick only an undrawn combination makes is not said; one drawn at another value of the prop beside it is', at.join(' ') === '{} {"by-place":["cell/dot"]} {}', at.join(' ')); }
 // (twenty booleans: each moving the instance itself says one way; each adding a layer there is bounded, not a million)
 { const props = Object.fromEntries([...Array(20)].map((_, i) => [`p${i}`, { type: 'boolean', default: false }])), many = (f) => host(dot, [...Array(20)].map((_, i) => ({ when: { [`p${i}`]: true }, ...f(i) })), props);
-  const ways = [many((i) => ({ set: { 'cell.order': i } })), many((i) => ({ add: { [`cell/d${i}`]: g(i + 1, { parent: 'cell' }) } }))].map((r) => combosAt(r, 'cell').length);
-  ok('props that only move the instance are one way of drawing its insides; twenty that each add a layer there are held to three at once', ways.join() === '1,1351', ways.join()); }
+  const ways = [many((i) => ({ set: { 'cell.order': i } })), many((i) => ({ add: { [`cell/d${i}`]: g(i + 1, { parent: 'cell' }) } }))].map((r) => combosAt(r, 'cell')).map((x) => `${x.ways.length} ${x.past}`);
+  const Row = many((i) => ({ add: { [`cell/d${i}`]: g(i + 1, { parent: 'cell' }) } })), far = { assisted: pickedByPlace(Row, { Cell: tile('icon'), Row }) };
+  ok('…and what was not looked at is said, by the instance', JSON.stringify(far.assisted['by-place-past']) === '["cell"]' && placedSaid('Row', far).some((l) => /not said: cell$/.test(l)), JSON.stringify(far.assisted['by-place-past']));
+  ok('props that only move the instance are one way of drawing its insides; twenty that each add a layer there are held to three at once', ways.join() === '1 false,1351 true', ways.join()); }
 { let bare; try { bare = JSON.stringify(sheetAndGaps({ contract: 1, component: 'Bare', folder: 'bare', props: {}, variants: [] }, 'bare', { library: {} }).unstated.assisted); } catch (err) { bare = String(err); }
   ok('a contract with no anatomy picks nothing', bare === '{}', bare); }
 // (a name the held component gives a text at rest and an instance in a variant: the layer here is the one it can be, so what
@@ -76,4 +78,13 @@ ok('…and one opened in the only place it could be says nothing', JSON.stringif
 const lib = { Cell: cell, Row: row('close') };
 let twice; try { twice = JSON.stringify(sheetAndGaps(openForeign(lib.Row, lib), 'row', { library: lib }).unstated.assisted); } catch (err) { twice = String(err); }
 ok('a contract already opened gives its sheet and says the same picks', twice === '{"by-place":["cell/close"]}', twice);
+// (the review's inputs, 2026-12-25: a name's own kind comes before its address, as the drawing takes it; and a renamed one of
+// several moves every number after it)
+{ const at = (kind, order) => ({ kind, parent: 'root', order }), root = { root: { kind: 'container' } }, told = (M, inner) => { const m = placedMatch({ ...root, ...M }, inner); return `${JSON.stringify(m.match)} ${[...m.unsure].sort().join()}`; };
+  const mixed = { icon: at('container', 0), icon_2: at('text', 1) }, three = { icon: at('text', 0), icon_2: at('text', 1), icon_3: at('text', 2) };
+  ok('a text of a name a box has first is the text of that name, whatever their numbers', told(mixed, { icon: at('text', 1) }) === '{"icon":"icon_2"} ', told(mixed, { icon: at('text', 1) }));
+  ok('…and one whose earlier namesakes the contract does not record is the part at its own number', told({ ...mixed, icon_3: at('text', 2) }, { icon_3: at('text', 2) }) === '{"icon_3":"icon_3"} ', told({ ...mixed, icon_3: at('text', 2) }, { icon_3: at('text', 2) }));
+  ok('of three of one name the second renamed, no one after it is taken for certain', told(three, { icon: at('text', 0), glyph: at('text', 1), icon_2: at('text', 2) }).endsWith(' icon,icon_2'), told(three, { icon: at('text', 0), glyph: at('text', 1), icon_2: at('text', 2) }));
+  ok('…and with none renamed each is its own, certain', told(three, three) === '{"icon":"icon","icon_2":"icon_2","icon_3":"icon_3"} ', told(three, three));
+  ok('a layer whose parent the contract does not record is matched under the part of that address', told({ box: at('container', 0), 'box/a': { kind: 'text', parent: 'box', order: 0 } }, { 'box/a': { kind: 'text', parent: 'box', order: 0 } }) === '{"box/a":"box/a"} '); }
 passed();

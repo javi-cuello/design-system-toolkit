@@ -263,45 +263,64 @@ export function asGlyphOf(e, x, reading) {
 export const canBe = (e, x) => !(e.kind === 'text' && x.kind === 'instance') && !(e.kind === 'instance' && x.kind === 'text');
 /* Which of an instance's layers of one name (`there`, each { kind }, in their order) each of the layers asked for by that name
    is (`asked`, each { kind, nth }, its number among them all): one of its own kind, the only one or by its number among that kind,
-   else the first it can be (canBe) of those no such one takes. For each asked, { at, of, by }: its index in `there` or -1, the
+   else the first it can be (canBe) of those no such one takes. A contract records only the layers an instance changes: where one
+   before it is not asked for, its number among its kind is not known, so the one at its own number is it, where it can be. For each asked, { at, of, by }: its index in `there` or -1, the
    indexes it was told among, and how many asked for those. Written into the plugin code with canBe (to-figma.mjs), so it uses
    nothing else. Tested by test-screens.mjs. */
 export function namedAmong(asked, there) {
+  const gap = (a) => asked.filter((b) => b.nth < a.nth).length < a.nth;
   const out = asked.map((a) => {
     const of = there.flatMap((x, i) => (x.kind === a.kind ? [i] : [])), by = asked.filter((b) => b.kind === a.kind).length;
-    return { at: of.length === 1 && by === 1 ? of[0] : of[a.nth - asked.filter((b) => b.kind !== a.kind && b.nth < a.nth).length] ?? -1, of, by };
+    return { at: of.length === 1 && by === 1 ? of[0] : gap(a) && of.includes(a.nth) ? a.nth : of[a.nth - asked.filter((b) => b.kind !== a.kind && b.nth < a.nth).length] ?? -1, of, by };
   });
+  // (two that come to one layer, one before them not asked for: the later is told among what is left)
+  out.forEach((x, i) => { if (x.at >= 0 && out.some((y, j) => j !== i && y.at === x.at && (asked[j].nth === x.at || (asked[i].nth !== x.at && asked[j].nth < asked[i].nth)))) x.at = -1; });
   const taken = new Set(out.map((x) => x.at)), free = there.map((_, i) => i).filter((i) => !taken.has(i)), left = asked.map((_, i) => i).filter((i) => out[i].at < 0).sort((i, j) => asked[i].nth - asked[j].nth);
   for (const i of left) {
-    const of = free.filter((j) => there[j].kind !== asked[i].kind && canBe(asked[i], there[j])), at = of.find((j) => !taken.has(j));
+    const of = free.filter((j) => there[j].kind && there[j].kind !== asked[i].kind && canBe(asked[i], there[j])), at = gap(asked[i]) && of.includes(asked[i].nth) && !taken.has(asked[i].nth) ? asked[i].nth : of.find((j) => !taken.has(j));
     if (at !== undefined) { taken.add(at); out[i] = { at, of, by: left.filter((k) => canBe(asked[k], there[at])).length }; }
   }
   return out;
 }
 /* Each layer an instance records inside it (`inner`, keyed by its address under the instance) matched to the part of
-   its component it is (`M`, as derive's asPlaced keys it), a text and an instance (canBe) being two things of one name: by its
-   whole address; else, under the part its parent matched, by its own name there, so what a renamed layer holds is still found by
-   name; else, for a layer renamed in the instance, by its place: the one part of the same kind at the same order there that no
+   its component it is (`M`, as derive's asPlaced keys it): under the part its parent matched, by its own name there, several of one
+   name told apart as the drawing tells them (namedAmong), so what a renamed layer holds is still found by name; else, for a layer renamed in the instance, by its place: the one part of the same kind at the same order there that no
    layer names. A reading's glyph mark (`reading`) is of an icon instance's kind where it names that icon (asGlyphOf): the markup marks
    a placed icon so, under the design's own key for it (2026-12-03: a pager's icon the design renames arrow-right, read
    as a glyph at its place, unmatched, kept as an override with the colour its Icon button gives it).
    `match` with how it matched, so no caller takes one unsaid: `byPlace` the layers matched by their place, or by their name under
    one that was, and `unsure`, of those its place alone decided, each where more than one could be meant: several parts of its kind there that no layer names, or several
-   layers there that name no part. One of each is the only pair there is, so it is certain. Tested by test-placed-match.mjs. */
+   layers there that name no part. One of each is the only pair there is, so it is certain. Unsure too is one of several of its name
+   where a layer beside it names no part: that one may be another of them, renamed, and every number after it is then one less. Tested by test-placed-match.mjs. */
 export function placedMatch(M, inner, { reading = false } = {}) {
-  const match = {}, byPlace = new Set(), unsure = new Set(), named = new Set(Object.keys(inner).filter((k) => M[k] && canBe(inner[k], M[k]))), taken = new Set(named);
+  const match = {}, byPlace = new Set(), unsure = new Set(), named = new Set(), taken = new Set();
   const upOf = (k) => (k.includes('/') ? k.slice(0, k.lastIndexOf('/')) : 'root'), lastOf = (k) => k.slice(k.lastIndexOf('/') + 1), depth = (k) => k.split('/').length;
   const partsAt = (mp) => Object.keys(M).filter((mk) => mk !== 'root' && (M[mk].parent || 'root') === mp);
-  // (the part a layer's parent matched; none under a slot, whose children are what a caller puts there, never its sample renamed)
-  const under = (k) => { const up = upOf(k), mp = up === 'root' ? 'root' : match[up]; return mp && !(M[mp] && M[mp].kind === 'slot') ? mp : null; };
+  // (the part a layer's parent matched, or the part at its address where the instance changes nothing of it; by place none under
+  // a slot, whose children are what a caller puts there, never its sample renamed)
+  const partOf = (k) => { const up = upOf(k); return up === 'root' ? 'root' : inner[up] ? match[up] : M[up] && up; };
+  const under = (k) => { const mp = partOf(k); return mp && !(M[mp] && M[mp].kind === 'slot') ? mp : null; };
+  // (a layer's address is its name, and its number where it is not the first of it: icon, icon_2)
+  const nthOf = (k) => (+(/_(\d+)$/.exec(k) || [])[1] || 1) - 1, nameOf = (k) => lastOf(k).replace(/_\d+$/, '');
+  const glyphKind = (e, there) => (there.some((mk) => mk && asGlyphOf(e, M[mk], reading).kind === 'instance') ? 'instance' : e.kind);
   const levels = new Map();
   for (const k of Object.keys(inner)) levels.set(depth(k), [...(levels.get(depth(k)) || []), k]);
   for (const [, keys] of [...levels].sort(([a], [b]) => a - b)) {
-    for (const k of keys) if (named.has(k)) match[k] = k;
-    for (const k of keys) {
-      const mp = !named.has(k) && under(k), at = mp ? partsAt(mp).filter((mk) => lastOf(mk) === lastOf(k) && !taken.has(mk) && canBe(inner[k], M[mk])) : [];
-      if (at.length === 1) { match[k] = at[0]; named.add(k); taken.add(at[0]); if (byPlace.has(upOf(k))) byPlace.add(k); }
+    const several = [];
+    for (const ks of Object.values(Object.groupBy(keys.filter(partOf), (k) => `${upOf(k)}/${nameOf(k)}`))) {
+      const there = [];
+      for (const mk of partsAt(partOf(ks[0]))) if (nameOf(mk) === nameOf(ks[0])) there[nthOf(mk)] = mk;
+      const parts = Array.from(there, (mk) => ({ kind: mk && M[mk].kind })), got = namedAmong(ks.map((k) => ({ kind: parts.some((x) => x.kind === 'instance') ? glyphKind(inner[k], there) : inner[k].kind, nth: nthOf(k) })), parts);
+      ks.forEach((k, i) => {
+        const mk = there[got[i].at];
+        // (told by another number than its own only where each before it is there to count)
+        if (!mk || (nthOf(mk) !== nthOf(k) && ks.filter((o) => nthOf(o) < nthOf(k)).length < nthOf(k))) return;
+        match[k] = mk; named.add(k); taken.add(mk);
+        if (byPlace.has(upOf(k))) byPlace.add(k);
+        if (parts.filter((x) => x.kind === M[mk].kind).length > 1) several.push(k);
+      });
     }
+    for (const k of several) if (keys.some((o) => !named.has(o) && upOf(o) === upOf(k) && canBe(inner[o], M[match[k]]))) { byPlace.add(k); unsure.add(k); }
     const byName = new Set(taken);
     for (const k of keys) {
       const mp = !named.has(k) && under(k);
