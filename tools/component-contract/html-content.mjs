@@ -28,7 +28,8 @@ export function contentFrom(page) {
   const elements = {};
   for (const row of table.split(/<tr[ >]/).slice(1)) {
     const cells = row.split(/<t[dh](?=[ >])/).slice(1).map((c) => words(`<${c}`));
-    if (cells.length < 7 || cells[0] === 'Element') continue;
+    if (cells.length !== 7) throw new Error(`html-content: a row of the elements' table has ${cells.length} cells, not seven: ${cells[0] || 'empty'}`);
+    if (cells[0] === 'Element') continue;
     const list = (s) => s.split(';').map((x) => x.trim()).filter((x) => x && x !== 'none');
     for (const name of cells[0].split(',')) elements[name.trim()] = { categories: list(cells[2]), children: list(cells[4]) };
   }

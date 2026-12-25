@@ -90,6 +90,8 @@ ok('a page that is not the index makes nothing', /no list of elements/.test(thre
 const cut = fs.readFileSync(INDEX, 'utf8');
 ok('html-content.json is what the published index says', contentJson(cut) === fs.readFileSync(new URL('./html-content.json', import.meta.url), 'utf8'));
 same('what is kept of the page reads as the whole page does, and cut again is the same', [contentFrom(indexCut(page)), indexCut(cut) === cut, indexCut(indexCut(page)) === indexCut(page)], [contentFrom(page), true, true]);
+{ let short = ''; try { contentFrom(cut.replace('Hyperlink<td>', 'Hyperlink ')); } catch (e) { short = e.message; }
+  ok('a row of the index with a cell missing is refused, never left out', /has 6 cells, not seven: a$/.test(short), short); }
 ok('an element changed in the page kept changes the file', contentJson(cut.replace('Hyperlink<td><a>flow</a>', 'Hyperlink<td><a>other</a>')).includes('"a": {"categories":["other"'));
 ok('the stored index holds what it says it is', Object.keys(htmlContent().elements).length > 100 && /last updated/.test(htmlContent().source));
 
