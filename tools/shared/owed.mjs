@@ -7,6 +7,9 @@
  * base too, as every other library, so no older change's trailer excuses what this one moves (judgeOwed). Kept, and
  * cleared, only once a land has pushed: a red land leaves the record as it was. A skip for any other cause owes nothing.
  *
+ * `lands` counts the lands that passed it unjudged. Past LANDS_OWED it is read alone, before any other, so what a land
+ * has of time is its own first (report 95e6d2df: a library that never fitted a land's time was owed for ever).
+ *
  * `library` is the name the check says it by: a private project's alias, never its label (privacy.cjs).
  */
 import fs from 'node:fs';
@@ -17,35 +20,45 @@ const isAt = (repo, ...a) => { try { git(repo, ...a); return true; } catch { ret
 const fileOf = (repo) => path.join(git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir'), 'land-queue', '.owed.json');
 const sameOwed = (a, b) => a.check === b.check && a.library === b.library;
 
-/* Every library owed a judging: [{ check, library, base }]. None where no record is there; one that does not read throws. */
+/* How many lands may pass a library by before it is read alone: the owing report's own number, 95e6d2df, 2026-12-25. */
+const LANDS_OWED = 3;
+const landsOf = (o) => o.lands || 1; // (a record written before the count: one land at the least)
+/* Every library owed a judging: [{ check, library, base, lands }]. None where no record is there; one that does not read throws. */
 export function owedOf(repo) {
   const file = fileOf(repo);
   let text; try { text = fs.readFileSync(file, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return []; throw e; }
   try { return JSON.parse(text); } catch (e) { throw new Error(`what lands owe a judging cannot be read (${file}): ${e.message}`); }
 }
-/* What `check` owes, by the commit it is owed from: { bases: Map(base → [library]), lost: [{ library, base }] }, `lost`
-   those whose commit HEAD does not hold (gone, or no ancestor of it): no range from it can be read. */
+/* What `check` owes, by the commit it is owed from: { bases: Map(base → [library]), late: those owed past LANDS_OWED
+   lands, lost: [{ library, base }] }, `lost` those whose commit HEAD does not hold (gone, or no ancestor of it): no range from it can be read. */
 function owedBases(repo, check) {
-  const bases = new Map(), lost = [];
+  const bases = new Map(), lost = [], late = [];
   for (const o of owedOf(repo).filter((x) => x.check === check)) {
     if (!isAt(repo, 'merge-base', '--is-ancestor', o.base, 'HEAD')) { lost.push(o); continue; }
+    if (landsOf(o) > LANDS_OWED) { late.push(o); continue; }
     bases.set(o.base, [...(bases.get(o.base) || []), o.library]);
   }
-  return { bases, lost };
+  return { bases, lost, late };
 }
 /* `check` run over what it owes, from the commit each is owed from, then over every library from its own `base`:
    `judge(from, takes, older)`, `takes` the libraries of that pass by name, `older` in an owed one, where it is `base`, whose
    derive the stored contracts are of. → the exit code of each pass. `ours`: whether this run is of a library, where it is not of all. */
 export async function judgeOwed(repo, check, base, judge, { say, ours = null }) {
-  const { bases, lost } = owedBases(repo, check), codes = [], at = (b) => b.slice(0, 9);
+  const { bases, lost, late } = owedBases(repo, check), codes = [], at = (b) => b.slice(0, 9);
   for (const o of lost.filter((x) => !ours || ours(x.library))) say(`owed: ${o.library}: from ${at(o.base)}, a commit this history does not hold: judged from this change's base`);
+  // (one owed from this change's own base is judged there alone, and the last pass leaves it out)
+  const alone = late.filter((o) => !ours || ours(o.library)).sort((a, b) => landsOf(b) - landsOf(a));
+  for (const o of alone) {
+    say(`owed: ${o.library}: ${landsOf(o)} lands had no time to judge it: read alone, before any other, from ${at(o.base)}`);
+    codes.push(await judge(o.base, (n) => n === o.library, o.base === base ? null : base));
+  }
   for (const [from, names] of bases) {
     const mine = from === base ? [] : names.filter((n) => !ours || ours(n)); // (owed from this change's own base: the last pass is that judging)
     if (!mine.length) continue;
     say(`owed: ${mine.join(', ')}: a land before had no time to judge it: judged from ${at(from)}, so what that land moved shows here too`);
     codes.push(await judge(from, (n) => mine.includes(n), base));
   }
-  codes.push(await judge(base, () => true, null));
+  codes.push(await judge(base, (n) => !alone.some((o) => o.library === n && o.base === base), null));
   return codes;
 }
 /* A check's word on one library, for the land that runs it (TOOLKIT_OWED_FILE, check-cache.mjs): judged from `base`, or
@@ -73,9 +86,9 @@ export function settleOwed(repo, words) {
     const i = next.findIndex((o) => sameOwed(o, all[0])), had = next[i], reaches = (x) => isAt(repo, 'merge-base', '--is-ancestor', x.base, had.base);
     const w = all.find((x) => x.slow) || (had && all.find(reaches)) || all[0], held = had && isAt(repo, 'merge-base', '--is-ancestor', had.base, 'origin/main');
     if (w.slow) {
-      const o = held ? had : { check: w.check, library: w.library, base: w.base };
+      const o = { check: w.check, library: w.library, base: held ? had.base : w.base, lands: had ? landsOf(had) + 1 : 1 };
       if (had) next[i] = o; else next.push(o);
-      lines.push(`${w.library}: not judged by ${w.check} (out of time, or a fault of the machine's): owed from ${at(o.base)}, judged from there by the next land that has the time`);
+      lines.push(`${w.library}: not judged by ${w.check} (out of time, or a fault of the machine's): owed from ${at(o.base)}, judged from there by the next land that has the time${o.lands > LANDS_OWED ? `; ${o.lands} lands have passed it by, so the next reads it alone first` : ''}`);
     } else if (had && (!held || reaches(w))) {
       next.splice(i, 1);
       lines.push(held ? `${w.library}: judged by ${w.check} from ${at(w.base)}, as a land before owed it` : `${w.library}: owed to ${w.check} from ${at(had.base)}, a commit main does not hold: judged from ${at(w.base)}, and what landed before that is judged by nothing`);
@@ -89,4 +102,4 @@ export function settleOwed(repo, words) {
   return lines;
 }
 /* What is owed now, a line each (land.mjs --queue). */
-export const sayOwed = (repo) => owedOf(repo).map((o) => `${o.library} owed to ${o.check} from ${o.base.slice(0, 9)}: a land could not judge it (a library removed for good: take its entry out of ${fileOf(repo)})`);
+export const sayOwed = (repo) => owedOf(repo).map((o) => `${o.library} owed to ${o.check} from ${o.base.slice(0, 9)}: ${landsOf(o) === 1 ? 'a land' : `${landsOf(o)} lands`} could not judge it (a library removed for good: take its entry out of ${fileOf(repo)})`);

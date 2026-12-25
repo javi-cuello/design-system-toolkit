@@ -78,5 +78,23 @@ echo green
   ok('…judged from there, out of time from its own: owed still', r.code === 0 && owed().length === 1, `${r.out}\n${owed().join('\n')}`);
   r = await quiet(() => land(branch('cleared', `q judged ${b3}\nq judged\n`)));
   ok('…and judged from both, owed no longer', r.code === 0 && owed().length === 0, `${r.out}\n${owed().join('\n')}`);
+  // (report 95e6d2df: a library that never fitted a land's time was owed for ever, read beside every other each time)
+  const b5 = tip(), record = (o) => fs.writeFileSync(owedFile, JSON.stringify(o)), lands = () => JSON.parse(fs.readFileSync(owedFile, 'utf8')).map((o) => `${o.library} ${o.lands}`).join();
+  record([{ check: 'the drawing', library: 'q', base: b5 }]);
+  r = await quiet(() => land(branch('again', `q slow ${b5}\nz slow\n`)));
+  ok('each land that passes an owed library by is counted, one from before the count as one', r.code === 0 && lands() === 'q 2,z 1' && !/alone/.test(r.out), `${r.out}\n${lands()}`);
+  record([{ check: 'the drawing', library: 'q', base: b5, lands: 3 }]);
+  r = await quiet(() => land(branch('fourth', `q slow ${b5}\n`)));
+  ok('…and past three the land says the next reads it alone', r.code === 0 && lands() === 'q 4' && /q: not judged by .*; 4 lands have passed it by, so the next reads it alone first/.test(r.out), r.out);
+  const { judgeOwed } = await import('./owed.mjs'), here = tip();
+  git(main, 'checkout', '-q', '--detach', 'origin/main');
+  const passes = async (owes) => { record(owes); const got = []; await judgeOwed(main, 'the drawing', here, (from, takes, older) => { got.push(`${['p', 'q', 'z'].filter(takes).join('')} ${from === here ? 'here' : 'then'}${older ? ' older' : ''}`); return 0; }, { say: () => {} }); return got.join(); };
+  const owe = (library, n, base = b5) => ({ check: 'the drawing', library, base, lands: n });
+  let order = await passes([owe('p', 1), owe('q', 4), owe('z', 5)]);
+  ok('a library past three lands is read alone, the longest owed first, before what else is owed', order === 'z then older,q then older,p then older,pqz here', order);
+  order = await passes([owe('p', 3), owe('z', 3)]);
+  ok('…those within three are read together, as before', order === 'pz then older,pqz here', order);
+  order = await passes([owe('q', 4, here)]);
+  ok('…and one owed from this change\'s own base is read once, alone', order === 'q here,pz here', order);
   passed();
 } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
