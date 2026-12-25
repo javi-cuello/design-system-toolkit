@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { planGate, stopGate, planPath, advance, openPlans, OUTCOME, methodGaps, methodTerms } from './gates.mjs';
-import { planDone, noteCurrent, revalidationGaps, currentFile, REVALIDATE_FROM, progressGaps, logProgress, progressFile, appetiteMs, startFile, sizeGaps, pieceStart, pieceEnd, goalHash, lessonGaps, phaseGaps, deviates } from './stages.mjs';
+import { planDone, noteCurrent, revalidationGaps, currentFile, REVALIDATE_FROM, progressGaps, logProgress, progressFile, appetiteMs, startFile, sizeGaps, openingGaps, REPORTS_FROM, pieceStart, pieceEnd, goalHash, lessonGaps, phaseGaps, deviates } from './stages.mjs';
 import { principleList, principleGaps, judged } from './moves.mjs';
 import { listOf } from '../toolkit-check/principles.mjs';
 import { note } from './refusals.mjs';
@@ -25,7 +25,8 @@ test('re-validation: a stage that becomes current is checked against what moved,
   const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv'); };
   const today = day(0);
   const TABLE = '| Stage | Goal | Measure | Exit | Today |\n|---|---|---|---|---|\n| S0 base | a | m | `true` | x |\n| S1 next | b | m | `false` | y |\n';
-  const PLAN = (cur, lines = '') => PLAN_TEXT.replace('## Aim\nwhat the person asked', '## Aim\nwhat the person asked\nsuccess: eval shows 9 of 9 the same, `node eval.mjs`').replace('## Goal\nx', `## Goal\nx\nStage: ${cur}`) + `## Stages\n${TABLE}## Current stage: ${cur}\n${lines}`;
+  const LIST = (x) => `Reports of ${x} (closed ${day(0)}): none\n`;
+  const PLAN = (cur, lines = '') => PLAN_TEXT.replace('## Aim\nwhat the person asked', '## Aim\nwhat the person asked\nsuccess: eval shows 9 of 9 the same, `node eval.mjs`').replace('## Goal\nx', `## Goal\nx\nStage: ${cur}`) + `## Stages\n${TABLE}## Current stage: ${cur}\n${LIST(cur)}${lines}`;
   const REV = (d, body = 'aim: serves success; needs: S0 done, as assumed; exit: `false` ran today, before: 1; size: 1 holds; moved: report x settled; holds') => `Revalidated (${d}): ${body}\n`;
   const TOK = (d, body = 'models: sonnet for search; parallel: two fronts; trimmed: bin/check through tail; clears: between pieces; budget: 300k') => `Tokens (${d}): ${body}\n`;
   const exits = path.join(process.env.TOOLKIT_STATE_DIR, 'toolkit-stage-exits.jsonl');
@@ -59,6 +60,29 @@ test('re-validation: a stage that becomes current is checked against what moved,
   assert.deepEqual(revalidationGaps(plan1, noteCurrent('/r.md', 'S1', REVALIDATE_FROM, file)), [], "a plan first seen on the rule's start day was current before it");
   assert.ok(currentFile().startsWith(process.env.TOOLKIT_STATE_DIR), 'the record lives in the state folder');
   fs.rmSync(file, { force: true });
+  s.clean();
+});
+
+test('a stage opens finite: its closed list of reports, and a command for each criterion of its record, are asked for before its first full-size edit (§D 28)', () => {
+  const tree = path.join(tmp, 'record'), kept = (f, body) => { fs.mkdirSync(path.join(tree, 'tools/component-contract'), { recursive: true }); fs.writeFileSync(path.join(tree, 'tools/component-contract', f), JSON.stringify(body)); };
+  const file = path.join(tmp, 'opening-exits.jsonl'), LIST = 'Reports of S4 (closed 2026-12-25): none\n', gaps = (lines, since = REPORTS_FROM, of = 'Trip', state = () => 'open') => openingGaps(`# ${of}: its name\n## Current stage: S4\n${lines}`, { stage: 'S4', since }, `/${of}.md`, { tree, file, state });
+  assert.match(gaps('').join('\n'), /^the reports that hold S4 open, a line closed as it opens: "Reports of S4 \(closed <yyyy-mm-dd>\): <id>, <id>", or "none"/, 'a stage made current owes its list');
+  assert.deepEqual(gaps(LIST), [], 'none is an answer, and a plan with no record is asked for the line alone');
+  kept('phases.json', { S4: { criteria: [{ id: 'keys', read: null, step: 'built in S3' }, { id: 'axe', read: 'true' }] } }); kept('coverage.json', { mission: { plan: 'Trip' } });
+  assert.match(gaps(LIST).join('\n'), /^a command for each criterion S4 opens with \(phases\.json\): keys: no command reads it \(built in S3\) \(§D 28\)$/, 'a criterion no command reads is refused, it alone');
+  assert.deepEqual(gaps(LIST, REPORTS_FROM, 'Another'), [], "another plan's stage of that name is not asked for this record");
+  kept('phases.json', { S4: { opened: '2026-12-23', criteria: [{ id: 'keys', read: null }] } });
+  assert.deepEqual(gaps(LIST), [], 'a record opened before the rule is asked at its exit, whatever path its plan moved to');
+  assert.deepEqual(gaps('', '2026-12-24'), [], 'a stage current before the rule owes the line at its exit, never in the middle of its work');
+  assert.match(gaps('Reports of S4: d0e0d0e0 and more\n', '2026-12-24').join(), /is not written/, '…and one it does write is read');
+  // it grows only by a report that shows a criterion failing; one that shows none is routed, and nothing is refused
+  assert.match(gaps(LIST.replace('none', 'd0e0d0e0')).join(), /d0e0d0e0 was added to S4's list after it closed/);
+  assert.deepEqual(gaps(`${LIST}Reports of S4: d0e0d0e0 shows keys\n`), []);
+  // through the plan gate
+  const s = session([edit('a.mjs'), edit('b.mjs'), edit('c.mjs')]), next = { name: 'Edit', input: { file_path: path.join(TOOLKIT, 'd.mjs'), old_string: 'a', new_string: 'b' } };
+  const gate = (lines) => { fs.writeFileSync(planPath(s.id), PLAN_TEXT.replace('# Plan', '# Opening plan').replace('## Aim\nwhat the person asked', '## Aim\nwhat the person asked\nsuccess: eval shows 9 of 9 the same, `node eval.mjs`').replace('## Goal\nx', '## Goal\nx\nStage: S0') + `## Stages\n| Stage | Goal | Measure | Exit |\n|---|---|---|---|\n| S0 base | a | m | \`true\` |\n## Current stage: S0\n${lines}`); return String(planGate(s.id, s.file, REPOS, next, TOOLKIT)); };
+  assert.match(gate(''), /the reports that hold S0 open, a line closed as it opens/);
+  assert.equal(gate('Reports of S0 (closed 2026-12-25): none\n'), 'null');
   s.clean();
 });
 

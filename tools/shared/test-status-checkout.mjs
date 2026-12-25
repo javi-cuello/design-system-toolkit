@@ -49,6 +49,16 @@ for (const k of ['CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_BRIDGE_SESSION_ID']) del
   fs.writeFileSync(store, [{ at, kind: 'open', v: 2, id: 'd0e0d0e1', tool: 't', where: 'w', repro: 'r', expected: 'e', actual: 'a', project: 'p', head: 'h' }, { at, kind: 'claim', id: 'd0e0d0e1', session: '0ddba110' }].map((e) => JSON.stringify(e)).join('\n') + '\n');
   const rep = out();
   ok('a finished stage with a report held for no stage is refused and the report named', rep.status === 1 && /report d0e0d0e1/.test(rep.all) && !recorded(), rep.all);
+  write('Carried: branch worktree-leftover to S1: its next step\nReports of S0 (closed 2026-12-24): d0e0d0e1');
+  const onIt = out();
+  ok('…so is one on the closed list of the stage', onIt.status === 1 && /report d0e0d0e1/.test(onIt.all) && /0 open report\(s\) not on S0's list/.test(onIt.all) && !recorded(), onIt.all);
+  write('Carried: branch worktree-leftover to S1: its next step\nReports of S0 (closed 2026-12-24): none');
+  const shrunk = out();
+  ok('…and one taken off that list while open is not read as handled', shrunk.status === 2 && /d0e0d0e1 was on S0's list and is still open/.test(shrunk.all) && !recorded(), shrunk.all);
+  exited({ checkout: 'owed' });
+  const unlisted = out();
+  ok('…while one never on it stays open, named and counted, and is no leftover of the stage', !/report d0e0d0e1/.test(unlisted.all) && /1 open report\(s\) not on S0's list stay open[^]*d0e0d0e1/.test(unlisted.all) && /Reports +│ clean/.test(unlisted.all), unlisted.all);
+  exited({ checkout: 'owed' }); write('Carried: branch worktree-leftover to S1: its next step');
   fs.writeFileSync(store, '');
   // a line that could not be read
   fs.renameSync(path.join(talks, '0ddba110.jsonl'), path.join(talks, 'gone'));

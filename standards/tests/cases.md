@@ -4,6 +4,8 @@ Cases for the standards themselves, not for any one skill (toolkit-standard §C 
 
 Three scripts live in this directory, all run from the repo root: `check-frontmatter.sh` (clause F), `check.sh` (skills, plugins, markdown shape and each standard's scope line, delegating clause F), and `scan-clause-d.py` (advisory: clause D needs a read). Rules, citations, histories and settings are `tools/toolkit-check/check-standards.mjs`'s, run by `bin/check`.
 
+**Walked: 2026-12-25, for toolkit-standard 2.145.0** — a stage opens finite and its exit can end (S46): `node tools/shared/test-status-ends.mjs` 47 passed, 45 of them red on the code before (the two others are controls). `node --test tools/claude-hooks/test-stages.mjs` 23 passed, `node tools/shared/test-status-checkout.mjs` 59 passed.
+
 **Walked: 2026-12-24, for toolkit-standard 2.140.0** — honest words pass, admissions stop: `node tools/claude-hooks/test-loose-ends.mjs` 83 passed (eleven honest sentences, each refused before, pass; an admission of each sort is still refused). The hunt's answer in JSON: `node --test tools/claude-hooks/test-gates.mjs` 90 passed (words after a fix, a broken object and a second reviewer's odd heading are said back; a file changed after the review is asked for; a path with brackets and a space is read; a row is withdrawn).
 
 **Walked: 2026-12-24, for toolkit-standard 2.139.0** — an admission read by what it says: `node tools/claude-hooks/test-loose-ends.mjs` 82 passed (25 admissions refused, 19 look-alikes passed; a fact no store holds is no citation; comments in PHP, HTML and YAML read; a standing one counted).
@@ -544,3 +546,9 @@ Runs: node tools/toolkit-check/test-check-standards.mjs — "an invented token n
 Fixture: a knowledge/code page with two `##` sections, one of them holding a `[required]` line, and a coverage list that answers the page once, leaves a section out, or names a rule that is not there.
 Assert: a section with no answer, an answer naming no rule, one answer for a whole page that has `[required]` lines, and a missing list are each refused by name; a list with an owner or a written reason per section passes (code-standard, `standards/code-coverage.json`).
 Runs: `node tools/toolkit-check/test-check-standards.mjs` "a section with neither rule nor reason is refused"; "a rule that does not exist is refused"; "a page with required lines is refused under one reason for the whole page"; "pages on code with no list of their owners are refused"
+
+## S46 · A stage opens on a closed list, and its exit waits on nothing without a bound — WALKED 2026-12-25
+Fixture: a made-up plan, state folder, report store, readers' transcripts and git repo; S0 current, its record of criteria a stand-in.
+Assert: with no list each report of the session refuses the exit; with one, the listed alone do, and the rest are printed, their count on the log's line. A line that does not read, an id that is no report, a criterion the record lacks, an id added after the list closed, and one taken off while open each refuse; one ruled off, by whom and why, passes and is still counted.
+Assert also: a full read with finds waits for one fresh reader of the whole diff since it, sent each find; a later commit is stale until such a read covers it; what a short read finds is read alone.
+Walked: node tools/shared/test-status-ends.mjs — 47 passed; the stage's opening, node --test tools/claude-hooks/test-stages.mjs — 23 passed.

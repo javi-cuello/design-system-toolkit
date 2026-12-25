@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { stateDir, plansDir } from './state-dir.mjs';
 import { events, fold, readMain } from './reports.mjs';
 
@@ -148,9 +149,9 @@ export function loggedExits(file = exitsFile()) {
   // (no file is no exit; one that is there and cannot be read is said, never read as none)
   try { text = fs.readFileSync(file, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return []; throw new Error(`the stage exits log was not read: ${e.code || e.message}`); }
   const all = text.split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
-  // a phase checkout's line (logCheckout) is no exit, so no reader is given one: it marks the exits it answers for
+  // a line with a kind (logCheckout, stageList) is no exit, so no reader is given one: a checkout's marks the exits it answers for
   const outs = all.filter((e) => e.kind === 'checkout');
-  return all.filter((e) => e.kind !== 'checkout').map((e) => (e.checkout === 'owed' && outs.some((c) => c.stage === e.stage && String(c.at) >= String(e.at) && samePlan(c, e.plan, e.title)) ? { ...e, checkout: 'done' } : e));
+  return all.filter((e) => !e.kind).map((e) => (e.checkout === 'owed' && outs.some((c) => c.stage === e.stage && String(c.at) >= String(e.at) && samePlan(c, e.plan, e.title)) ? { ...e, checkout: 'done' } : e));
 }
 /* The log's lines no reader could take, as a count: each may be an exit (bin/status --checkout refuses over one). */
 export const tornExits = (file = exitsFile()) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '').split('\n').filter((l) => { try { return l && !JSON.parse(l); } catch { return true; } }).length;
@@ -158,6 +159,55 @@ export const tornExits = (file = exitsFile()) => (fs.existsSync(file) ? fs.readF
    says nothing, and owes none. */
 export const logExit = (entry, file = exitsFile()) => fs.appendFileSync(file, JSON.stringify({ ...entry, checkout: 'owed' }) + '\n');
 export const logCheckout = (entry, file = exitsFile()) => fs.appendFileSync(file, JSON.stringify({ ...entry, kind: 'checkout' }) + '\n');
+/* What holds a stage open is a finite list, closed as it opens (toolkit-standard §D 28; the person, 2026-12-25), in lines the plan shows:
+     Reports of S3 (closed 2026-12-24): <id>, <id>                    the list, or "none"; one line a stage
+     Reports of S3: <id> shows <criterion id>                          one found since, which shows a criterion of its record failing
+     Reports of S3: <id> off, ruled by <who> (<yyyy-mm-dd>): <why>     one taken off, in three words or more
+   → { closed: that line's ids, null with none; ids: what holds the stage; shows, off; bad: the lines that do not read }. */
+export const REPORTS_SHAPE = (stage) => `"Reports of ${stage} (closed <yyyy-mm-dd>): <id>, <id>", or "none" for its ids`;
+export function reportsOf(text, stage) {
+  const out = { closed: null, shows: [], off: [], bad: [] }, words = (t) => (t.match(/\p{L}{2,}/gu) || []).length;
+  for (const l of shown(text).split('\n')) {
+    const t = l.replace(/[*`]/g, '').replace(/^\s*(?:[-+] )?\s*/, '').trim();
+    const m = t.match(new RegExp(`^Reports of ${stage}(?!\\w)([^:]*):\\s*(.*)$`, 'i'));
+    if (!m) continue;
+    const list = /^ \(closed \d{4}-\d{2}-\d{2}\)$/.test(m[1]) && m[2].match(/^(?:none|[0-9a-f]{8}(?:, *[0-9a-f]{8})*)$/);
+    const shows = !m[1] && m[2].match(/^([0-9a-f]{8}) shows ([\w-]+)$/), off = !m[1] && m[2].match(/^([0-9a-f]{8}) off, ruled by [^():]*\p{L}[^():]* \(\d{4}-\d{2}-\d{2}\): (.+)$/u);
+    if (list && !out.closed) out.closed = list[0] === 'none' ? [] : list[0].split(/, */);
+    else if (shows) out.shows.push({ id: shows[1], criterion: shows[2] });
+    else if (off && words(off[2]) > 2) out.off.push(off[1]);
+    else out.bad.push(`"${t}" ${list ? 'is a second closed list: one stands' : `is not written ${REPORTS_SHAPE(stage)}, "Reports of ${stage}: <id> shows <criterion id>", or "Reports of ${stage}: <id> off, ruled by <who> (<yyyy-mm-dd>): <why>"`}`);
+  }
+  return { ...out, ids: [...new Set([...(out.closed || []), ...out.shows.map((s) => s.id)])].filter((id) => !out.off.includes(id)) };
+}
+/* A stage's record of criteria (phases.json), null where it has none: the record is of the plan the mission names (coverage.json), and another plan
+   may have a stage of the same name. (The folder is joined from parts: a path bin/get can read is followed, and these are data only.) */
+// (TOOLKIT_STATUS_WAIVERS_ROOT moves the tree it, the review and the waivers are read in, for the tests only)
+export const recordTree = () => process.env.TOOLKIT_STATUS_WAIVERS_ROOT || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+export function recordOf(text, stage, tree = recordTree()) {
+  const kept = (f) => { const at = path.join(tree, ...['tools', 'component-contract'], f); return fs.existsSync(at) ? JSON.parse(fs.readFileSync(at, 'utf8')) : null; };
+  const p = kept('phases.json')?.[stage], of = p && kept('coverage.json')?.mission?.plan;
+  return of && String(planTitle(text)).startsWith(of) ? p : null;
+}
+/* The criteria that keep a phase from closing whatever they would read: no command reads them. */
+export const unreadCriteria = (p) => (p?.criteria || []).filter((c) => !c.read).map((c) => `${c.id}: no command reads it (${c.step || 'no step builds one'})`);
+/* A stage's list with what is wrong with it, `gaps`: a line that does not read, an id no report has, a criterion not in the
+   stage's record, one added to the closed line since, or one gone from the plan while still open. The last two are seen
+   because each id is kept in the exits log the first time any reader (the plan gate, bin/status) finds the list whole:
+   the plan's own text can be edited, and says nothing of what it said before. */
+export function stageList(text, stage, plan, { tree = recordTree(), state = reportState, file = exitsFile() } = {}) {
+  const l = reportsOf(text, stage), gaps = [...l.bad];
+  if (!l.closed && (l.shows.length || l.off.length)) gaps.push(`${stage}'s list was never closed: ${REPORTS_SHAPE(stage)}`);
+  let kept = [];
+  if (fs.existsSync(file)) for (const x of fs.readFileSync(file, 'utf8').split('\n')) try { const e = JSON.parse(x); if (e.kind === 'reports' && e.stage === stage && samePlan(e, plan, planTitle(text))) kept.push(e); } catch { /* a torn line: tornExits says it */ }
+  const had = new Set(kept.flatMap((e) => e.ids)), named = [...new Set([...(l.closed || []), ...l.shows.map((s) => s.id)])], criteria = l.shows.length ? (recordOf(text, stage, tree)?.criteria || []).map((c) => c.id) : [];
+  for (const id of named) if (!had.has(id) && state(id) === 'missing') gaps.push(`${stage}'s list names ${id}, which is no report (bin/report list)`);
+  for (const s of l.shows) if (!criteria.includes(s.criterion)) gaps.push(`${stage}'s list says ${s.id} shows ${s.criterion}, which is no criterion of its record (phases.json${criteria.length ? `: ${criteria.join(', ')}` : ' holds none for it'})`);
+  if (kept.length && l.closed) for (const id of l.closed) if (!had.has(id) && !l.shows.some((s) => s.id === id)) gaps.push(`${id} was added to ${stage}'s list after it closed: "Reports of ${stage}: ${id} shows <criterion id>", or leave it off, to be fixed after the stage`);
+  for (const id of had) if (!named.includes(id) && !l.off.includes(id) && state(id) === 'open') gaps.push(`${id} was on ${stage}'s list and is still open: put it back, or "Reports of ${stage}: ${id} off, ruled by <who> (<yyyy-mm-dd>): <why>"`);
+  if (l.closed && !gaps.length && (!kept.length || named.some((id) => !had.has(id)))) try { fs.appendFileSync(file, `${JSON.stringify({ kind: 'reports', stage, ids: named, at: new Date().toISOString(), plan: path.resolve(String(plan || '')), title: planTitle(text) })}\n`); } catch { /* read-only: kept next time */ }
+  return { ...l, gaps };
+}
 /* Is this line of the shared log the plan's: at its path, or under its title? */
 export const samePlan = (e, plan, title) => path.resolve(String(e.plan || '')) === path.resolve(String(plan || '')) || (!!title && e.title === title);
 /* A stage passed: a logged 0 of its own exit command, logged for this plan (the log is shared by every plan): at its
@@ -378,6 +428,18 @@ export function revalidationGaps(text, rec) {
   else if (t.miss.length) gaps.push(`${id}'s Tokens line to answer ${t.miss.map((x) => `"${x}:"`).join(', ')} (§D 28 Tokens)`);
   return gaps;
 }
+/* What a stage lacks to open finite (§D 28): its closed list, and a command for each criterion of its record. One that
+   became current before REPORTS_FROM is asked for neither here; a list it holds is judged whenever it was written. */
+export const REPORTS_FROM = '2026-12-25';
+export function openingGaps(text, rec, plan, on = {}) {
+  if (!rec) return [];
+  const id = rec.stage, l = stageList(text, id, plan, on), gaps = l.gaps.map((g) => `${g} (§D 28)`);
+  if (rec.since < REPORTS_FROM) return gaps;
+  if (!l.closed && !gaps.length) gaps.push(`the reports that hold ${id} open, a line closed as it opens: ${REPORTS_SHAPE(id)}; any other is fixed after the stage (§D 28)`);
+  // (a record opened before it is asked at its exit: a plan moved to a new path is first seen again, in the middle of its stage)
+  const record = recordOf(text, id, on.tree), owed = record?.opened < REPORTS_FROM ? [] : unreadCriteria(record);
+  return [...gaps, ...owed.map((c) => `a command for each criterion ${id} opens with (phases.json): ${c} (§D 28)`)];
+}
 /* What a staged plan lacks before full-size work: one "Current stage:" line; a "Stage: Sx" line under the Goal naming
    it, or a dated "Deviation (YYYY-MM-DD): <why>" there for a piece of another stage; and a logged exit 0 for every stage
    the plan has passed (each row before the current one) or calls done (its Today cell), unless a line waives that
@@ -432,7 +494,7 @@ export function phaseGaps(text, goal, plan, exits = loggedExits(), blocks = repo
   // the head, what every gate and reader reads, stays short: history goes below a top-level heading (# Archive, # Log)
   // a stage that became current is re-validated before its first full-size edit (§D 28)
   const rec = seen(plan, now);
-  gaps.push(...revalidationGaps(text, rec));
+  gaps.push(...revalidationGaps(text, rec), ...openingGaps(text, rec, plan));
   gaps.push(...sizeGaps(text, rec));
   const head = headLines(text);
   if (head > HEAD_LINES) gaps.push(`a head of at most ${HEAD_LINES} lines (it has ${head}): move history, closed pieces and parked detail below a top-level "# Log" heading (§D 28)`);

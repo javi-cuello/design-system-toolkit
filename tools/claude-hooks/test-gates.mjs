@@ -198,7 +198,7 @@ test('plan gate: the call that makes the work full is refused until a plan exist
   // (each fixture's current stage carries its re-validation and token plan, dated today, so a test that moves the
   // current stage tests what it names; the re-validation's own test takes them out)
   const today = new Date().toLocaleDateString('sv');
-  const REVAL = `Revalidated (${today}): aim: still serves success; needs: S0 done as assumed; exit: \`true\` ran today, before: 0; size: 1 holds; moved: nothing; holds\nTokens (${today}): models: sonnet for search; parallel: none; trimmed: bin/check through tail; clears: between pieces; budget: 200k\n`;
+  const REVAL = `Revalidated (${today}): aim: still serves success; needs: S0 done as assumed; exit: \`true\` ran today, before: 0; size: 1 holds; moved: nothing; holds\nTokens (${today}): models: sonnet for search; parallel: none; trimmed: bin/check through tail; clears: between pieces; budget: 200k\n${['S0', 'S1', 'S2', 'S3', 'S4'].map((x) => `Reports of ${x} (closed ${today}): none`).join('\n')}\n`;
   const STAGED = (goal, extra = '') => PLAN_TEXT.replace('## Aim\nwhat the person asked', '## Aim\nwhat the person asked\nsuccess: eval shows 9 of 9 the same, `node eval.mjs`').replace('## Goal\nx', `## Goal\n${goal}`) + `## Stages\n${TABLE}## Current stage: S0\n${REVAL}${extra}`;
   fs.writeFileSync(planPath(s.id), STAGED('x'));
   assert.match(String(planGate(s.id, s.file, REPOS, next, TOOLKIT)), /"Stage: S0" line under Goal/, 'a staged plan\'s piece names its stage');

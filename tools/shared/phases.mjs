@@ -16,6 +16,9 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { same } from '../component-contract/read-cache.mjs';
+import { unreadCriteria as unread } from '../claude-hooks/stages.mjs';
+
+export { unread }; // (owned there: a stage is asked for it as it opens and as it exits)
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.resolve(HERE, '../..'), FILE = 'tools/component-contract/phases.json';
 
@@ -59,9 +62,6 @@ export function lockProblems(now, was, { definition, namedGaps }) {
   }
   return out;
 }
-
-/* The criteria that keep a phase from closing whatever they would read: no command reads them. Pure. */
-export const unread = (p) => (p?.criteria || []).filter((c) => !c.read).map((c) => `${c.id}: no command reads it (${c.step || 'no step builds one'})`);
 
 /* Where a library leaves more states unanswered than its limit, and which it could not count. Pure. */
 export function overLimit(limits, counts) {

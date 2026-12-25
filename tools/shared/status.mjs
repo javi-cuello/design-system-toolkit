@@ -48,8 +48,10 @@
  *                                            (principlesReview; §D 0), or a statement of the round trip (coverage.json
  *                                            `mission`) that the stage claims is not shown true, or one an earlier exit logged
  *                                            true is now said false or has lost a test (statementsOf), or while the plan holds no exit
- *                                            sweep that names, for each area, a reader whose own report calls it clean, over the stage's last
- *                                            commit (sweepRefused); a stage whose exit is
+ *                                            sweep: one full read, for each area a reader whose own report says what the plan does, then a
+ *                                            short read of all that came after it, clean at the stage's last
+ *                                            commit (sweepRefused). Where the plan closes the stage's list of reports (stages.mjs stageList),
+ *                                            only those on it refuse the exit; the others are printed, and counted on the log's line. A stage whose exit is
  *                                            already logged 0 is not asked again; after a logged 0 it names the checkout owed
  *   bin/status --checkout <stage>[,<stage>] [--plan <file>]   what the stages' work left behind (phase-checkout.mjs): eight
  *                                            lines, each clean, left by name, carried to a stage still to run, or "not read".
@@ -73,11 +75,12 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { planPath } from '../claude-hooks/state-dir.mjs';
-import { shown, currentSection, currentStages, stageRows, exitCommand, logExit, logCheckout, tornExits, exitsFile, stagesToRun, planTitle, stageOrder, orderWarning, loggedExits, cellOf, stageText, samePlan, noteCurrent, revalidationGaps, progressRows, PROGRESS_HEAD, PROGRESS_SHAPE } from '../claude-hooks/stages.mjs';
-import { EXIT_ANSWER, REASON, reviewBlock, readReview, errorLine, SWEEP, SWEPT, SWEPT_BY, sweepFaults, principleList, principleAnswers, principleGaps, openStages, heldStage, NO_LIST } from '../claude-hooks/moves.mjs';
+import { shown, currentSection, currentStages, stageRows, exitCommand, logExit, logCheckout, tornExits, exitsFile, stagesToRun, planTitle, stageOrder, orderWarning, loggedExits, cellOf, stageText, samePlan, noteCurrent, revalidationGaps, openingGaps, stageList, recordOf, recordTree, REPORTS_SHAPE, progressRows, PROGRESS_HEAD, PROGRESS_SHAPE } from '../claude-hooks/stages.mjs';
+import { EXIT_ANSWER, REASON, reviewBlock, readReview, errorLine, SWEEP, SWEPT, SWEPT_BY, LEFT_BY, sweepFaults, sweepReads, principleList, principleAnswers, principleGaps, openStages, heldStage, NO_LIST } from '../claude-hooks/moves.mjs';
 import { listOf, counts, worse, against, oneStore } from '../toolkit-check/principles.mjs';
 import { importClosure } from './import-closure.mjs';
 import { unread } from './phases.mjs';
+import { openAmong, lines as reportLines } from '../claude-hooks/reports.mjs';
 import { unresearched } from '../claude-hooks/loose-ends.mjs';
 
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -385,7 +388,7 @@ export function tables(text, all = ledgers({ registered: true }), held = ledgers
   const warn = orderWarning(text);
   const cur = currentStages(text)[0];
   // a stage made current owes its re-validation before its first full-size edit (§D 28): shown until it is written
-  const unvalidated = cur && plan ? revalidationGaps(text, seen(plan, cur)) : [];
+  const rec = cur && plan ? seen(plan, cur) : null, unvalidated = rec ? [...revalidationGaps(text, rec), ...openingGaps(text, rec, plan)] : [];
   // the current stage's fronts: its "- F<n> …" lines, up to the next heading
   const t1 = currentSection(text).split('\n').map((l) => l.match(/^\s*[-*]\s+\**(F\d+[a-z]?)\b\**[\s:]*(.*)/)).filter(Boolean).map((m) => [m[1], m[2]]);
   // a label under more than one root (a trial copy beside the project) is told apart by a mark and its root named under
@@ -416,7 +419,7 @@ export function tables(text, all = ledgers({ registered: true }), held = ledgers
   const out = [
     `Table 0 · stages (current: ${cur || 'none'}${unvalidated.length ? ', unvalidated' : ''}${order.shaped ? `, top unblocked: ${order.top || 'none'}` : ''})`,
     order.shaped ? render(['Stage', 'Rank', 'Bar + %', '▲▼', 'Measure', 'Blocked by', 'Unblocks'], t0, WIDTH, [0, 1, 2, 3]) : render(['Stage', 'Bar + %', '▲▼', 'Measure', 'At'], t0),
-    ...[warn, ...order.warnings].filter(Boolean).map((w) => wrap(`warning: ${w}`)), ...order.gaps.map((g) => wrap(`order: ${g}`)), ...unvalidated.map((g) => wrap(`unvalidated: ${g}`)),
+    ...[warn, ...order.warnings].filter(Boolean).map((w) => wrap(`warning: ${w}`)), ...order.gaps.map((g) => wrap(`order: ${g}`)), ...unvalidated.map((g) => wrap(`unvalidated: ${g}`)), ...(rec ? [wrap(leftOf(text, cur, plan))] : []),
     `Table 1 · ${cur || 'no current stage'}: fronts`, render(['Front', 'What'], t1.length ? t1 : [['–', 'none listed under the current stage']]),
     'Table 2 · projects × legs (last panel reading, each leg by its stage\'s count)', render(['Project', 'Figma', 'self', 'second', 'browser', 'total', 'stale'], t2.length ? t2 : [['none', '', '', '', '', '', '']]), ...marked,
     ...(exit ? [wrap(`Table 3 · ${cur} exit count (${exit.count}, ${exit.target}% each), from the previous reading`),
@@ -498,6 +501,12 @@ async function statementsOf(got, stage, root, text, list) {
     said: [`the round trip's statements, ${stage} claiming ${claims.join(', ') || 'none'}:`, ...own.map((s) => `  ${s.id} ${s.says}: ${s.answer} (${s.why})`), ...(rest.length ? [`  not shown, and not ${stage}'s to show: ${rest.join(', ')}`] : [])].join('\n'),
     why: [...absent.map((s) => `the plan's stage table has no row for ${s}: no exit would ever ask for those statements; write its row, or give them to a stage the plan has (coverage.json, the mission's \`stages\`)`), ...unread.map((e) => `"${e.line}" is a line of the review that reads as no answer (line ${e.n}: ${e.why}): no principle's ("A: met — …") and no statement's, or is not plain text (none of ~ * < >); a note goes under a heading of its own, and an answer is written "<id>: true|false|not shown — <${REASON}>", in three words or more, the id one of ${m.statements.map((s) => s.id).join(', ')}`), ...gone.map((id) => `statement ${id} is not in the mission (coverage.json), and ${claims.includes(id) ? `${stage} claims it` : 'an earlier exit logged it true'}`), ...judged.filter((s) => (claims.includes(s.id) && s.answer !== 'true') || (was.has(s.id) && (s.answer === 'false' || s.state !== 'tested'))).map((s) => `statement ${s.id} is ${s.answer}${was.has(s.id) ? ', and an earlier exit logged it true' : ''}: ${s.why}`)] };
 }
+/* What is left of the current stage, a line of counts: no criterion's reading is stored by its id, so how many are met is said not recorded. */
+function leftOf(text, stage, plan) {
+  const tree = recordTree(), l = stageList(text, stage, plan, { tree }), p = recordOf(text, stage, tree), of = p?.criteria.length, block = reviewBlock(text, stage, SWEEP).block;
+  const swept = !block ? 'not started' : !sweepRefused(text, stage, tree) ? 'closed' : !sweepFaults({ ...block, stage, since: sinceIn(tree), full: true }).length ? 'full read done' : 'full read not whole';
+  return `left of ${stage}: reports ${l.closed ? `${openAmong(l.ids).length} open of ${l.ids.length} listed` : 'not listed, so each one due holds it'}; criteria ${of ? `met of ${of} not recorded, ${of - unread(p).length} with a command` : 'none on record'}; sweep ${swept}`;
+}
 /* Why a block of the plan (its principles review, its exit sweep) does not cover the stage's work: `at`, its commit, is not in this
    tree's history, has not landed, or a commit of the stage's work came after it. */
 function unlanded(kind, got, at, git) {
@@ -506,18 +515,23 @@ function unlanded(kind, got, at, git) {
   if (!main && git('remote')) why.push(`whether its ${kind} is of what landed is not known: origin/main is not here (git fetch origin main)`);
   if (late && main && git('merge-base', at, main) !== at) why.push(`its ${kind} is of ${got.at}, which has not landed: origin/main has it not`);
   if (!late) why.push(`its ${kind} is of ${got.at}, which is no commit of this tree's history (a land rebases: name the landed one)`);
-  else if (late.length) why.push(`its ${kind} is stale: ${late.length} commit(s) of its work came after ${got.at}; ${kind} them, then head the block with the last\n${late.slice(0, 5).map((l) => `    ${l}`).join('\n')}${late.length > 5 ? `\n    and ${late.length - 5} more` : ''}`);
+  else if (late.length) why.push(`its ${kind} is stale: ${late.length} commit(s) of its work came after ${got.at}; ${kind === 'sweep' ? 'a fresh reader reads them, on a line of its own under the others, "fixes at <the last>: …"' : `${kind} them, then head the block with the last`}\n${late.slice(0, 5).map((l) => `    ${l}`).join('\n')}${late.length > 5 ? `\n    and ${late.length - 5} more` : ''}`);
   return why;
 }
 /* git in `root`: what it said, '' where it failed. */
 const gitIn = (root) => (...a) => { const r = spawnSync('git', ['-C', root, ...a], { encoding: 'utf8' }); return r.status === 0 ? r.stdout.trim() : ''; };
-/* Why a stage's exit sweep (moves.mjs SWEEP) does not stand, '' where it does: none in the plan, one that does not cover its work, or an
-   area with no reader named who found it clean. */
+/* When a commit of `root` was made, by its name in a plan. */
+const sinceIn = (root) => (at) => gitIn(root)('log', '-1', '--format=%cI', `${at}^{commit}`);
+/* Why a stage's exit sweep (moves.mjs SWEEP) does not stand, '' where it does: none in the plan, one whose last read does not cover its
+   work, a read that does not follow the one before it, or a line whose reader does not bear it out. */
 function sweepRefused(text, stage, root) {
-  const git = gitIn(root);
-  const { block: got, errors } = reviewBlock(text, stage, SWEEP), at = got && git('rev-parse', '--verify', '--quiet', `${got.at}^{commit}`);
-  const why = [...errors.map(errorLine), ...(got ? [...unlanded('sweep', got, at, git), ...sweepFaults({ ...got, stage, since: at && git('log', '-1', '--format=%cI', at) })] : [`the plan holds no sweep of ${stage}'s work for hacks and loose ends`])];
-  return why.length ? `${why.map((w) => `\n  - ${w}`).join('')}\nFresh readers, each sent a task that holds "sweep of ${stage} at <commit>" and names its areas, go through all ${stage} put on main and report a line an area, "<area>: clean" or "<area>: <what is left>"; what they find is fixed and landed, and the area read again until a read finds nothing. Then write in the plan, under "# Log"${got ? ', in place of the old one' : ''}, and nothing else before the next heading:\n### ${SWEEP} of ${stage} at ${git('rev-parse', '--short=9', git('merge-base', 'HEAD', 'origin/main') || 'HEAD')} (${new Date().toLocaleDateString('sv')})\n${SWEPT.map((a) => `${a}: ${SWEPT_BY}`).join('\n')}` : '';
+  const git = gitIn(root), sha = (c) => git('rev-parse', '--verify', '--quiet', `${c}^{commit}`);
+  const { block: got, errors } = reviewBlock(text, stage, SWEEP), reads = got ? sweepReads(got) : [];
+  // (each read's commit comes after the one before it, so the last one landed says they all did)
+  const astray = reads.slice(1).map((c, i) => [reads[i], c]).filter(([was, c]) => !sha(was) || git('merge-base', sha(was), sha(c) || 'HEAD') !== sha(was)).map(([was, c]) => `its fixes at ${c} do not follow the read before them: ${was} is no commit before that one here`);
+  const why = [...errors.map(errorLine), ...(got ? [...unlanded('sweep', { at: reads.at(-1) }, sha(reads.at(-1)), git), ...astray, ...sweepFaults({ ...got, stage, since: sinceIn(root) })] : [`the plan holds no sweep of ${stage}'s work for hacks and loose ends`])];
+  const now = git('rev-parse', '--short=9', git('merge-base', 'HEAD', 'origin/main') || 'HEAD');
+  return why.length ? `${why.map((w) => `\n  - ${w}`).join('')}\nOne full read: fresh readers, each sent a task that holds "sweep of ${stage} at <commit>" and names its areas, go through all ${stage} put on main and report a line an area, "<area>: clean" or "<area>: <n> left, <each find>". What they find is fixed and landed. Then a short read: one more fresh reader, sent "sweep of ${stage} at <the last commit> since <the full read's>", the word "fixes" and each find, word for word, reads that diff alone, whatever is in it, and reports "fixes: clean" or "fixes: <n> left, <each find>"; what it finds is fixed and only that diff read again. Write in the plan, under "# Log"${got ? ', in the one block' : ''}, and nothing else before the next heading:\n### ${SWEEP} of ${stage} at ${got?.at || now} (${got?.date || new Date().toLocaleDateString('sv')})\n${SWEPT.map((a) => `${a}: ${SWEPT_BY}`).join('\n')}\n(an area with finds) <area>: ${LEFT_BY}\n(after the full read, where it found anything or a commit came after it) fixes at ${now}: ${SWEPT_BY}` : '';
 }
 /* → { said, refused, held }: each principle's numbers at the stage's start and now, and why the exit waits, '' when it does
    not. Read in the tree at `root`. */
@@ -556,8 +570,9 @@ const readReports = async (ask) => {
 };
 
 /* The reports a session still has to handle (reports.mjs due), by its id and, while it runs, its name (lock.mjs
-   sessionName): { due, note, name }. */
-async function dueFor(ids, { owner = '', ...at } = {}) {
+   sessionName): { due, left, note, name }. At a stage's exit and its checkout, `list` is its closed list (stages.mjs stageList): those
+   alone are due, whoever has them, and `left` is every other one open. */
+async function dueFor(ids, { owner = '', list = null, ...at } = {}) {
   const { due, dueNote } = await import('../claude-hooks/reports.mjs');
   const { nameOf } = await import('./lock.mjs');
   // (a session no longer running has no name: `owner` is what the plan's own Owner line calls it)
@@ -565,13 +580,16 @@ async function dueFor(ids, { owner = '', ...at } = {}) {
   for (const id of [...new Set(ids.filter(Boolean))]) {
     const its = nameOf(id, process.env.TOOLKIT_SESSIONS_DIR || undefined) || owner;
     name = its || name;
-    const d = due(id, { ...at, name: its, fetch: !seen.size });
+    const d = due(id, { ...at, name: its, fetch: !seen.size, held: !!list });
     for (const r of d.due) seen.set(r.id, r);
     unread ||= d.unread; unrouted ||= d.unrouted;
   }
-  const list = [...seen.values()];
-  return { due: list, note: dueNote({ due: list, unread }), name, unread, unrouted };
+  const all = [...seen.values()], held = list ? openAmong(list.ids) : all;
+  const left = list ? [...new Map([...all, ...openAmong(list.off)].map((r) => [r.id, r])).values()].filter((r) => !held.some((h) => h.id === r.id)) : [];
+  return { due: held, left, note: dueNote({ due: held, unread }), name, unread, unrouted };
 }
+/* The open reports a stage does not wait for, named and counted, so none is dropped unsaid. */
+const leftOpen = (stage, left) => `${left.length} open report(s) not on ${stage}'s list stay open, to be fixed after it closes${left.length ? `:\n${reportLines(left).map((l) => `  ${l}`).join('\n')}` : ''}`;
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
   const a = process.argv.slice(2), opt = (k) => { const i = a.indexOf(k); return i >= 0 ? a[i + 1] : undefined; };
@@ -589,10 +607,17 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // (each project's today asked at once, before meets reads them: one after another they were the run's whole time)
     const today = await staleAll(projects.map((l) => foundIn(panel, l, opt('--root'))).filter((x) => x.length === 1).map((x) => x[0]), MEASURES[id].legs);
     const r = meets(id, projects, panel, held, opt('--root'), { staleNow: (p) => today.get(p) });
-    const { openOn, lines, HOLD } = await import('../claude-hooks/reports.mjs');
+    const { openOn, lines, HOLD } = await import('../claude-hooks/reports.mjs'), exiting = process.env.TOOLKIT_EXIT_STAGE || id;
     // a hold answers here as at the stage's own exit: proven since this plan's last one; with no plan to read, no exit to compare
     const mine = opt('--plan') || process.env.TOOLKIT_EXIT_PLAN || (process.env.CLAUDE_CODE_SESSION_ID ? planPath(process.env.CLAUDE_CODE_SESSION_ID) : ''), since = fs.existsSync(mine) ? Date.parse(lastExit(fs.readFileSync(mine, 'utf8'), mine, id)) || 0 : 0;
-    const rep = await readReports(() => openOn(legTools(), { stage: id, since, fetch: true })), ok = r.ok && !rep.open.length && !rep.unread;
+    const rep = await readReports(() => openOn(legTools(), { stage: id, since, fetch: true }));
+    // (and so does its closed list: the reports not on it are said, and hold nothing)
+    const list = fs.existsSync(mine) ? stageList(fs.readFileSync(mine, 'utf8'), exiting, mine) : null;
+    if (list?.closed && !list.gaps.length) {
+      const on = openAmong(list.ids).map((r) => r.id), left = rep.open.filter((r) => !on.includes(r.id));
+      rep.open = rep.open.filter((r) => on.includes(r.id)); console.log(leftOpen(exiting, left));
+    }
+    const ok = r.ok && !rep.open.length && !rep.unread;
     if (rep.open.length) console.log(`${rep.open.length} report(s) open on the tools these legs run, neither settled nor held (fix it, close it, or hold it: ${HOLD}):\n${lines(rep.open).map((l) => `  ${l}`).join('\n')}`);
     if (rep.unread) console.log(`the reports were not read whole: ${rep.unread}`);
     console.log(`${id} exit: panel and held-out at ${r.target}% or more, nothing stale or unread by today's inputs, nothing owed${MEASURES[id].repeats ? ', every self reading read twice the same' : ''}\n${render(['Project', 'Panel', 'Held-out', 'Stale', 'Owed', 'Verdict'], r.rows)}\n${r.notes.map((l) => wrap(l) + '\n').join('')}${id}: ${ok ? 'met' : 'not met'}${r.ok ? '' : underBar(r)}`);
@@ -661,25 +686,26 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const began = stages.map((s) => lastExit(text, file, s, { but: stages, before: exited.find((e) => e.stage === s)?.at }) || (currentStages(text).includes(s) ? `${noteCurrent(file, s).since}T00:00:00` : ''));
     const since = Math.min(...began.map((x) => Date.parse(x) || 0)), unlogged = stages.filter((s) => !all.find((x) => x.id === s).done);
     const P = createRequire(import.meta.url)('../snapshot/projects.cjs'), { aliasOf } = createRequire(import.meta.url)('./privacy.cjs');
-    const { carried, dropped, signs, unread } = linesOf(text), tree = process.env.TOOLKIT_STATUS_WAIVERS_ROOT || TOOLKIT;
+    const { carried, dropped, signs, unread } = linesOf(text), tree = recordTree();
     if (unread.length) { console.error(wrap(`status: the checkout was not read, nothing recorded: ${unread.map((l) => `"${l}"`).join(', ')} is not written "Carried: <kind> <name> to S<n>: <reason>", "Dropped: <commit>: <reason>" or "Signed: <session> <id>: <reason>"`)); process.exit(2); }
-    let r;
+    let r; const left = new Map();
     try {
       // where this plan's leftovers may go: its own stages still to run, and a shared plan's where its table has no such row
       const toRun = new Set([...all.filter((s) => !s.done).map((s) => s.id), ...[...stagesToRun({ shared: true }).keys()].filter((id) => !all.some((s) => s.id === id))]);
       r = judge(await read({ text, stages, sessions: mine, since, exitAt: unlogged.length ? '' : exited.map((e) => e.at).sort().pop() || '', tree, dropped, signs, reviewOf: (t, s) => reviewOf(t, s, tree),
         // (a report held for one of these stages is due, whichever is asked first; and the session running this is asked too, as
         // --exit asks it: what it claimed is this work's)
-        due: async () => { const got = []; for (const s of stages) got.push(await dueFor([...new Set([...mine, session])].filter(Boolean), { stage: s, since, owner })); return { due: [...new Map(got.flatMap((g) => g.due).map((x) => [x.id, x])).values()], unread: got.map((g) => g.unread).find(Boolean) || '', unrouted: got.map((g) => g.unrouted && `${g.unrouted}, or name an ended session in the plan: "Owner: <name>"`).find(Boolean) || '' }; },
+        due: async () => { const got = []; for (const s of stages) { const list = stageList(text, s, file, { tree }); if (list.gaps.length) throw new Error(list.gaps.join('; ')); got.push(await dueFor([...new Set([...mine, session])].filter(Boolean), { stage: s, since, owner, list: list.closed && list })); if (list.closed) left.set(s, got.at(-1).left); } return { due: [...new Map(got.flatMap((g) => g.due).map((x) => [x.id, x])).values()], unread: got.map((g) => g.unread).find(Boolean) || '', unrouted: got.map((g) => g.unrouted && `${g.unrouted}, or name an ended session in the plan: "Owner: <name>"`).find(Boolean) || '' }; },
         // (projects.cjs reads a list, a root or a project's folder that cannot be read as none: asked first, so it is said)
         roots: () => { try { fs.readFileSync(P.rootsFile()); } catch (e) { if (e.code !== 'ENOENT') throw new Error(`the list of projects roots: ${e.message}`); } return [...new Set([P.root(), ...P.registeredRoots()])].flatMap((root) => { try { for (const x of fs.readdirSync(root, { withFileTypes: true })) if (x.isDirectory() && fs.readdirSync(path.join(root, x.name)).includes('figma-design-system')) fs.readdirSync(path.join(root, x.name, 'figma-design-system')); } catch (e) { throw new Error(`a projects root: ${e.message}; ${e.code === 'EACCES' ? 'make it readable' : `one no longer kept is a line to remove from ${P.rootsFile()}`}`); } return P.homes(root).map((h) => ({ ...h, root })); }); }, shown: (n, root) => (P.publicRoot(root) ? n : aliasOf(n)), trial: process.env.TOOLKIT_STATUS_WAIVERS_ROOT ? path.join(P.root(), 'temp', 'trial') : trialFolder() }), { carried, toRun, holds: stagesToRun(), closing: stages });
     } catch (e) { console.error(`status: the checkout was not read, nothing recorded: ${e.message}`); process.exit(2); }
     console.log(`${stages.join(', ')} checkout, work of session ${[...mine].map((s) => s.slice(0, 8)).join(', ')} since ${since ? new Date(since).toISOString().slice(0, 16) : 'its start'}\n${render(['Line', 'State'], r.rows.map(([l, state]) => [l, state]))}`);
     // (under the table, whole: a name cut short to fit a cell cannot be acted on)
     for (const [l, state, said] of r.rows) if (said[0] !== '–') console.log(`${l} (${state}):\n${said.map((x) => wrap(`- ${x}`)).join('\n')}`);
+    for (const [s, l] of left) console.log(leftOpen(s, l));
     if (r.code) console.log(wrap('Settle each: land, remove, close or push it; or, for a later stage, a plan line "Carried: <kind> <name> to S<n>: <reason>"; a branch\'s commit not wanted, "Dropped: <commit>: <reason>"; a landed commit held by a removed worktree alone, git worktree prune.'));
     if (unlogged.length) console.log(`${unlogged.join(', ')}: exit not logged: nothing recorded`);
-    else if (!r.code) { for (const s of stages) logCheckout({ stage: s, at: new Date().toISOString(), plan: path.resolve(file), title: planTitle(text) }); console.log(`${stages.join(', ')}: checked out, recorded`); }
+    else if (!r.code) { for (const s of stages) logCheckout({ stage: s, at: new Date().toISOString(), plan: path.resolve(file), title: planTitle(text), left: left.get(s)?.length }); console.log(`${stages.join(', ')}: checked out, recorded`); }
     process.exit(r.code || (unlogged.length ? 1 : 0));
   }
   const stage = opt('--exit');
@@ -695,13 +721,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (unsourced.length) { console.error(`status: ${stage}'s exit is refused, nothing logged: ${unsourced.length} line(s) settle a gap with no source cited; research each (the API's docs, the published code, the spec) and cite its URL on the line, or reword it as still open (§D 10)\n${unsourced.slice(0, 20).map((h) => `  line ${h.line} ("${h.phrase}"): ${h.text.slice(0, 120)}`).join('\n')}`); process.exit(2); }
     // a stage does not close over reports its session left unhandled (reports.mjs due; the maintainer, 2026-12-10): the
     // plan's own session, by the id in its file name
-    const d = await readReports(() => dueFor([(path.basename(file).match(/^toolkit-plan-([^.]+?)\.md$/) || [])[1], session], { stage, since: Date.parse(lastExit(text, file, stage)) || 0 }));
+    const tree = recordTree(), list = await readReports(() => stageList(text, stage, file, { tree }));
+    if (list.gaps.length) { console.error(`status: ${stage}'s exit is refused, nothing logged: its list of reports\n${list.gaps.map((g) => `  - ${g}`).join('\n')}`); process.exit(2); }
+    const d = await readReports(() => dueFor([(path.basename(file).match(/^toolkit-plan-([^.]+?)\.md$/) || [])[1], session], { stage, since: Date.parse(lastExit(text, file, stage)) || 0, list: list.closed && list }));
+    if (list.closed) console.log(leftOpen(stage, d.left));
     // main unread: a settled report cannot be told from an open one, so warned, never refused (as the Stop hook's claim check)
-    if (d.due.length && !d.unread) { console.error(`status: ${stage}'s exit is refused, nothing logged: ${d.note}`); process.exit(2); }
+    if (d.due.length && !d.unread) { console.error(`status: ${stage}'s exit is refused, nothing logged: ${d.note}${list.closed ? '' : `\n${stage} has no closed list, so each report its session has holds it; the ones that alone hold it are named in the plan, ${REPORTS_SHAPE(stage)}`}`); process.exit(2); }
     if (d.due.length) console.error(`status: settling not read (${d.unread}); not refusing over these: ${d.note}`);
     if (d.unrouted) console.error(`status: ${d.unrouted}`);
-    // TOOLKIT_STATUS_WAIVERS_ROOT moves the tree the review and the waivers are read in, for the tests only
-    const tree = process.env.TOOLKIT_STATUS_WAIVERS_ROOT || TOOLKIT;
     // a phase does not close while one of its own criteria has no command that reads it (phases.mjs; the person, 2026-12-23)
     const kept = path.join(tree, 'tools/component-contract/phases.json'), phases = fs.existsSync(kept) ? JSON.parse(fs.readFileSync(kept, 'utf8')) : null;
     // (asked of a plan that keeps records, one of its stages holding one: no other's stages are named there)
@@ -717,12 +744,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       if (refused || unswept) { console.error(`status: ${stage}'s exit is refused, nothing logged:${unswept}${refused}`); process.exit(2); }
     }
     // (the plan goes with it: a command that asks for holds, --meets, compares with this plan's last exit)
-    const r = spawnSync('sh', ['-c', cmd], { cwd: TOOLKIT, stdio: 'inherit', env: { ...process.env, TOOLKIT_EXIT_PLAN: path.resolve(file) } });
+    const r = spawnSync('sh', ['-c', cmd], { cwd: TOOLKIT, stdio: 'inherit', env: { ...process.env, TOOLKIT_EXIT_PLAN: path.resolve(file), TOOLKIT_EXIT_STAGE: stage } });
     let code = r.status ?? 1;
     let left = [];
     try { left = code === 0 ? waiversNaming(stage, tree) : []; } catch (e) { console.error(`status: ${e.message}`); code = 1; }
     if (left.length) { console.error(`status: ${stage}'s exit passed, but ${left.length} waiver(s) still name "stage ${stage}": build each or move it to a later stage\n${left.slice(0, 20).map((l) => `  ${l}`).join('\n')}`); code = 1; }
-    logExit({ stage, code, at: new Date().toISOString(), command: cmd, plan: path.resolve(file), title: planTitle(fs.readFileSync(file, 'utf8')), sweep, statements });
+    logExit({ stage, code, at: new Date().toISOString(), command: cmd, plan: path.resolve(file), title: planTitle(fs.readFileSync(file, 'utf8')), sweep, statements, left: list.closed ? d.left.length : undefined });
     console.log(`status: ${stage} exit ${code} (${cmd}), logged`);
     if (code === 0 && stageOrder(text, file).stages.find((s) => s.id === stage)?.owes) console.log(`status: ${stage} still owes its phase checkout, which the stages that need it wait for: bin/status --checkout ${stage} --plan ${path.resolve(file)}`);
     process.exit(code);

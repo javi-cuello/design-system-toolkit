@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-status-')));
 const state = path.join(tmp, 'state'), root = path.join(tmp, 'projects');
-fs.mkdirSync(state);
+fs.mkdirSync(state); process.env.TOOLKIT_STATE_DIR = state; // (what is asked in this process writes there too, never in the real one)
 const env = { ...process.env, TOOLKIT_STATE_DIR: state, TOOLKIT_PROJECTS_ROOT: root, TOOLKIT_REPORTS_FETCH: 'off', TOOLKIT_PLANS_DIR: tmp, TOOLKIT_LOCK_DIR: path.join(state, 'lock'), TOOLKIT_TRANSCRIPTS: path.join(tmp, 'talks') };
 const AREAS = ['hacks', 'code', 'tests', 'docs', 'changelogs', 'commits', 'waivers'];
 // (the agents a sweep names, as Claude Code keeps them)
@@ -191,11 +191,12 @@ const refusedExit = (name, re, stage = 'S0', not = null) => { const r = run('--e
   reviewed(bare()); refusedExit('no exit sweep: refused, and the block to write said whole', new RegExp(`holds no sweep of S0's work for hacks and loose ends[^]*### Exit sweep of S0 at ${landed}[0-9a-f]* \\(\\d{4}-\\d\\d-\\d\\d\\)\\nhacks: clean — read by agent <id>[^]*\\nwaivers: clean`));
   sweep('a sweep that skips an area names it', /\n {2}- waivers: no line/, swap(6, null));
   sweep('…the hunt for hacks over the whole diff among them', /\n {2}- hacks: no line/, swap(0, null));
-  sweep('an area with finds left is no clean one', /"code: 3 left[^]*not written "<area>: clean — read by/, swap(1, 'code: 3 left — read by a fresh agent: the whole diff'));
+  sweep('an area with finds left names its reader too', /"code: 3 left[^]*names no reader/, swap(1, 'code: 3 left — read by a fresh agent: the whole diff'));
+  sweep('…and is written as one', /"code: left[^]*not written "<area>: clean — read by/, swap(1, 'code: left — read by agent a1b2c3d4e5: the whole diff'));
   sweep('an area with no reader named', /"docs: clean — read by nobody[^]*names no reader/, swap(3, 'docs: clean — read by nobody: the whole diff of it'));
   sweep('…or whose line does not say what was read', /"docs: clean — read by agent a1b2c3d4e5: ok": does not say what was read/, swap(3, 'docs: clean — read by agent a1b2c3d4e5: ok'));
   sweep('…or a word for one', /names no reader/, swap(3, 'docs: clean — read by the author: the whole diff of it'));
-  sweep('…or that repeats the form', /does not say what was read/, swap(3, 'docs: clean — read by agent a1b2c3d4e5: what was read, and what the reads before it found'));
+  sweep('…or that repeats the form', /does not say what was read/, swap(3, 'docs: clean — read by agent a1b2c3d4e5: what was read, file by file or commit by commit'));
   sweep('…or an agent nobody ran', /agent aaaaaaaa has no transcript/, swap(3, 'docs: clean — read by agent aaaaaaaa: the whole diff of it'));
   sweep('…or one that can write', /agent b1b2c3d4e5 is a general-purpose agent/, swap(3, 'docs: clean — read by agent b1b2c3d4e5: the whole diff of it'));
   sweep('…or one that began before the commit', /agent c1b2c3d4e5 began 2020[^,]*, before the commit/, swap(3, 'docs: clean — read by agent c1b2c3d4e5: the whole diff of it'));
@@ -260,7 +261,11 @@ git(['checkout', '-q', '.']);
   refusedExit('a commit of its session after the review makes it stale, and is named; another session\'s does not', new RegExp(`stale: 1 commit\\(s\\) of its work came after ${landed}[^]*${mine} one more of the stage`), 'S0', /another session's/);
   reviewed(REVIEW('S0', 'abcdef123', [A, `B: not met — report ${id}`]));
   refusedExit('a review of a commit that is not here is refused', /abcdef123, which is no commit of this tree's history/);
-  reviewed(REVIEW('S1', mine, [A, B], '2026-12-12'), REVIEW('S0', mine, [A, `B: not met — report ${id}, built there`], '2026-12-12')); }
+  // (S0's sweep: a full read that found one thing, its fix read alone after it, by which it exits below)
+  const FIND = 'the README names a flag that is gone', whole = AREAS.map((a) => (a === 'docs' ? `docs: 1 left — read by agent f2b2c3d4e5: ${FIND}` : `${a}: clean — read by agent f2b2c3d4e5: the whole diff`)), done = REVIEW('S0', mine, [A, `B: not met — report ${id}, built there`], '2026-12-12').replace(/^[^]*?(?=### Principles)/, '');
+  agentKept('f2b2c3d4e5', 'Explore', '2099-01-01T00:00:00Z', `sweep of S0 at ${landed}: ${AREAS.join(', ')}`, AREAS.map((a) => (a === 'docs' ? `docs: 1 left, ${FIND}` : `${a}: clean`)));
+  agentKept('f3b2c3d4e5', 'Explore', '2099-01-01T00:00:00Z', `sweep of S0 at ${mine} since ${landed}: fixes\n- ${FIND}`, ['fixes: clean']);
+  reviewed(REVIEW('S1', mine, [A, B], '2026-12-12'), SWEPT('S0', landed, [...whole, `fixes at ${mine}: clean — read by agent f3b2c3d4e5: the one commit, the flag gone from the README`]), done); }
 // both sides of each number, every pair of states: a side never measured is refused and said, never read as no worse.
 // A side is { a, b: each file's faults }, or null where the counter fails on that tree; `unlisted`: its list lacks the part
 { const was = { a: 1, b: 0 }, L = (side, unlisted = false) => ({ side, unlisted }), NEW = /A1 new → /, FAILS = /^A1: not measured: /, DROPPED = /^A1: the start counts it and this list does not/, UNKNOWN = /^A1: not measured on the start's tree, so not compared: /;
@@ -706,12 +711,12 @@ const noPlan = spawnSync(process.execPath, [path.join(HERE, 'status.mjs')], { en
   const today = new Date().toLocaleDateString('sv');
   const P = (cur, lines = '') => `# Plan\n## Stages\n| Stage | Goal | Measure | Exit | Today |\n|---|---|---|---|---|\n| S0 base | a | m | \`true\` | x |\n| S1 next | b | m | \`false\` | y |\n\n## Current stage: ${cur}\n${lines}`;
   const show = () => spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--plan', rp], { encoding: 'utf8', env }).stdout;
-  fs.writeFileSync(rp, P('S0'));
+  fs.writeFileSync(rp, P('S0', `Reports of S0 (closed ${today}): none\n`));
   ok('re-validation: a plan\'s first current stage is not shown unvalidated', /current: S0\)/.test(show()), show());
   fs.writeFileSync(rp, P('S1'));
   const un = show();
   ok('re-validation: a stage made current shows unvalidated, with what it lacks', /current: S1, unvalidated\)/.test(un) && /unvalidated: a "Revalidated/.test(un) && un.split('\n').every((l) => [...l].length < 80), un);
-  fs.writeFileSync(rp, P('S1', `Revalidated (${today}): aim: a; needs: S0 done; exit: ran, before: 1; size: 1; moved: none; holds\nTokens (${today}): models: sonnet; parallel: none; trimmed: tail; clears: between pieces; budget: 200k\n`));
+  fs.writeFileSync(rp, P('S1', `Revalidated (${today}): aim: a; needs: S0 done; exit: ran, before: 1; size: 1; moved: none; holds\nTokens (${today}): models: sonnet; parallel: none; trimmed: tail; clears: between pieces; budget: 200k\nReports of S1 (closed ${today}): none\n`));
   ok('re-validation: written, the stage is no longer unvalidated', /current: S1\)/.test(show()) && !/unvalidated/.test(show()), show());
 }
 // --progress: the plan's work items as one table, what the hooks ask a session to show (claude-hooks/progress.mjs)

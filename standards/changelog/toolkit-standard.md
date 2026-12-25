@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.145.0 (2026-12-25): §D 28: a stage opens on a closed list of reports and a command for each criterion. Its exit waits for the listed ones alone, the others counted. Its sweep is one full read, then a read of what came after it.
 - 2.144.9 (2026-12-25): §D 28: a sweep's reader was sent a task that names the sweep, by its stage and commit, and the area; a review's one `Shortcuts:` line, which the push gate reads, is not counted among a report's 15.
 - 2.144.8 (2026-12-25): §D 28: a sweep's reader has no tool that edits a file, which is what its kind promises: it has a shell.
 - 2.144.7 (2026-12-24): §D 28: a sweep's reader is an agent that can write nothing, whose transcript is here and began after the commit it read; a stage that claims statements has a row in the plan; a plan is read as it is shown, a comment or a fence saying nothing.
