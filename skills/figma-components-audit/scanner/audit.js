@@ -345,8 +345,9 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
   const KB=(file&&file.kb&&typeof file.kb==="object")?file.kb:{};
   const hasKind=k=>!!k&&Object.prototype.hasOwnProperty.call(KB,k)&&Array.isArray(KB[k].parts);
   // the kind a component is: its row in the project's Component kinds (TOK.componentKinds), else the page its name names
-  // as a slug, as figma-component-descriptions gives it. tools/shared/kb-facts.mjs slugOf, kindRow, kindOf and kindPart, copies
-  // because Figma imports nothing, held to them character for character by tests/test-audit.mjs
+  // as a slug, as figma-component-descriptions gives it. tools/shared/kb-facts.mjs slugOf, kindRow, kindOf and kindPart,
+  // written here by tools/shared/sync-kind-rule.mjs because Figma imports nothing
+  /* kind-rule generated start — written by tools/shared/sync-kind-rule.mjs, held to tools/shared/kb-facts.mjs; never edit by hand */
   const slugOf = (name) => String(name || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   function kindRow(name, kinds) {
     if (!kinds) return null;
@@ -371,6 +372,7 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
     const part = (row && row.part && named(row.part)) || named(kind) || parts.find(keyed) || parts[0];
     return part ? { part, layer: null } : null;
   }
+  /* kind-rule generated end */
   // The description's Accessibility section (figma-component-descriptions writes it): its keyed lines, and the KB kind
   // and part its sources name (`(source: KB checkbox › checkbox; WCAG 4.1.2)`)
   const a11ySection=d=>{ const ls=String(d||"").split(/\r?\n/); const i=ls.findIndex(l=>/^\s*#{1,6}\s*accessibility\s*:?\s*$/i.test(l)); if(i<0) return null;

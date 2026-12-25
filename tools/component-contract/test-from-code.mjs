@@ -4,14 +4,14 @@ import { isDeepStrictEqual } from 'node:util';
 import { sourceOf } from './source-of.mjs';
 import assert from 'node:assert/strict';
 import { ok, passed } from './fixtures/drawn-offline.mjs';
-import { thrown, twoOptions } from './fixtures/cases.mjs';
+import { thrown, twoOptions, within } from './fixtures/cases.mjs';
 import { pxOf, boxed, saysNothing, styleOf, laidOut, put, styledAt, attrsOf, inputOf, walkOf } from './fixtures/page-stand-ins.mjs';
 import { onPage } from './fixtures/on-page.mjs';
 import { stackBox as box, stacksAt as z, fixedTrack as track } from '../shared/fixtures/placed.mjs';
 import { always, itself } from '../shared/fixtures/answers.mjs';
 
 import { sameAsRead } from './rules.mjs';
-import { slotState, flagsTakenBy, flagsInside, wordsDrawn, swapsRead, markGlyph, markColourInside, modesInside, wordNodes, heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, runsAsDrawn, designSetsColour, unplacedIn, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, readFrom, offerFor, governedReading, argsAtDefaults, controlsApi, cornerOf, cornersOf, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, placedAxes, asDesignSwaps, asShape, rootSaysWidth, varWidthOn, wholeShadowStyle, joinedNames, boundText, dropOwnGlyph, propSwapped, sameWhen, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, stackLikeDesign, textTypeSource, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, swapReading, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, markupNames, renamedJoins, foreignAsInstance, figmaNamesOf, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, boxFillKept, ownColourIds, codeStyled, labelSlots, slotSaid, zeroKin, combosFor, ownImage, undrawnLayer, blurLayers, glyphKnown, dropAround, placedWith, namedBy, windingOf, stretchedLength, unplacedLength, huggedRoom, designHugsOn, insetsStretch, swapLayerOf, ownPaddingRead, saidGlyph, glyphKeywordByDesign, boxPadding, placedLayoutOf, designedNames } from './from-code.mjs';
+import { slotState, flagsTakenBy, flagsInside, wordsDrawn, swapsRead, markGlyph, markColourInside, modesInside, wordNodes, heldBy, heldRead, heldOn, MARK_FIELDS, flowOf, paddingOf, lengthAt, snappedOffset, wordsAsDrawn, runsAsDrawn, designSetsColour, designTokenFor, boxSelector, tokenTable, writtenAs, styleFor, delta, asFigma, readFrom, offerFor, governedReading, argsAtDefaults, controlsApi, cornerOf, cornersOf, isSlot, slotMark, isSlotMark, looseSelector, wordsOf, zeroTokens, carries, axisValueOf, attrsByArg, placedAxes, asDesignSwaps, asShape, rootSaysWidth, varWidthOn, wholeShadowStyle, joinedNames, boundText, dropOwnGlyph, propSwapped, sameWhen, selectorParts, writtenByHolder, INSTANCE_CSS, designKeyOf, swapKeyOf, stackLikeDesign, textTypeSource, typedText, changedPaths, assistsOf, nameInside, roomTaken, nameBorrowed, colourKept, codeFigma, axisNames, paddingSaid, paddingWritten, paddingRead, childrenMeet, codeKeys, codeName, keyInstances, swapReading, readCleared, inheritedDisabled, lineEdge, lineCap, centreRing, shadowLayers, borderGradient, stateProp, passedSwaps, namedAt, layerNamesOf, alignedOf, swappedMark, markupNames, renamedJoins, foreignAsInstance, figmaNamesOf, standIn, stateModes, joinedValues, joinsOf, joinedPropKeys, propNames, propSwaps, labelGlyphs, declaredKeys, shareOf, unreadParts, unreadWhere, partsReader, sourceParts, opacityRead, squareCorner, ownGlyphColour, boxFillKept, ownColourIds, codeStyled, labelSlots, slotSaid, zeroKin, combosFor, ownImage, undrawnLayer, blurLayers, glyphKnown, dropAround, placedWith, namedBy, windingOf, stretchedLength, unplacedLength, huggedRoom, designHugsOn, insetsStretch, swapLayerOf, ownPaddingRead, saidGlyph, glyphKeywordByDesign, boxPadding, designedNames } from './from-code.mjs';
 import { CSS_WIDE } from '../shared/web-names.mjs';
 import { cssName, tokenProperty, slugsOf } from '../tokens/names.mjs';
 import { argId, propIds } from './layers.mjs';
@@ -29,7 +29,6 @@ import { drawn as toCodeDrawn, toCss } from './to-code.mjs';
   assert.notEqual(fs.realpathSync(lockDir()), fs.realpathSync(real), 'the suite\'s from-code runs take a lock of their own, never the real measuring lock'); }
 import { propsOf } from './to-markup-props.mjs';
 import { judge } from '../parity/external.mjs';
-
 
 // a video and a coded list as the walk finds them on a page of a project's own, which to-code writes neither of (written
 // with no browser to run it, 2026-12-23: what each comes to is held by the cases on videoPaint and listSpacingSaid above)
@@ -54,12 +53,12 @@ import { judge } from '../parity/external.mjs';
 }
 // a textarea scrolls by the browser's own sheet: the scroll is the component's where a rule of its author's says how either
 // axis overflows; and a text entry the design draws as a box is that box, its words a text in it (2026-12-23)
-{ const { navigate, call } = await import('../shared/cdp.mjs'), PAGE = await import('./from-code-page.mjs'), X = await import('../parity/external.mjs');
+{ const { navigate, call } = await import('../shared/cdp.mjs'), PAGE = await import('./from-code-page.mjs'), { ownClips } = await import('./from-code-places.mjs'), X = await import('../parity/external.mjs');
   await onPage('read whose a scroll is in', async (tab) => {
     await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>.bar > * { width: 60px; height: 40px; background: #eee } .asked { overflow: auto } .axis { overflow-y: scroll } .logical { overflow-block: auto } .box { overflow: auto }</style><div id="stage"><div class="bar"><textarea class="bare">A</textarea><textarea class="asked">B</textarea><textarea class="axis">C</textarea><textarea class="logical">D</textarea><div class="box"><p style="height: 90px">E</p></div></div></div>` });
     const walked = (more = {}) => PAGE.walkPage(walkOf(call, tab, '.bar', more));
     const raw = await walked();
-    if (PAGE.ownClips) await PAGE.ownClips(raw, { ...X, call, tab, styles: new Map(), styledAt });
+    await ownClips(raw, { ...X, call, tab, styles: new Map(), styledAt });
     const ids = await call(tab, () => Object.fromEntries([...document.querySelectorAll('.bar > *')].map((n) => [n.className, n.getAttribute('data-contract-id')])));
     const of = (c) => raw.find((e) => e.id === ids[c]) || { missing: c };
     ok("a textarea's scroll is the browser's where no rule of its author's says how it overflows", !of('bare').missing && !('overflowDirection' in of('bare')) && !('overflow' in of('bare')), JSON.stringify(of('bare')));
@@ -98,13 +97,13 @@ import { judge } from '../parity/external.mjs';
 }
 // a field, a select and a picture are cut by the browser's own sheet, an input's by !important: what each computes to is
 // no word of the component's, and its author's hidden computes to clip there too (2026-12-23)
-{ const { navigate, call } = await import('../shared/cdp.mjs'), PAGE = await import('./from-code-page.mjs'), X = await import('../parity/external.mjs');
+{ const { navigate, call } = await import('../shared/cdp.mjs'), PAGE = await import('./from-code-page.mjs'), { ownClips } = await import('./from-code-places.mjs'), X = await import('../parity/external.mjs');
   await onPage('read whose a cut is in', async (tab) => {
     const PICTURE = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2210%22 height=%2210%22/%3E';
     await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>.bar > * { width: 60px; height: 20px; background: #eee } .cut { overflow: hidden } .one { overflow-x: hidden } .logical { overflow-inline: hidden; overflow-block: clip } .token { --o: hidden; overflow: var(--o) } .shown { --o: visible; overflow: var(--o) } .past { overflow: clip; overflow-clip-margin: 4px }</style><div id="stage"><div class="bar"><input class="bare"><input class="cut"><input class="one"><input class="logical"><input class="token"><input class="shown"><select class="pick"><option>A</option></select><img class="pic" alt="" src="${PICTURE}"><div class="cut box">B</div><div class="past">C</div></div></div>` });
     const raw = await PAGE.walkPage(walkOf(call, tab, '.bar'));
     // (as the run asks it, once the walk is done)
-    if (PAGE.ownClips) await PAGE.ownClips(raw, { ...X, call, tab, styles: new Map(), styledAt });
+    await ownClips(raw, { ...X, call, tab, styles: new Map(), styledAt });
     const ids = await call(tab, () => Object.fromEntries([...document.querySelectorAll('.bar > *')].map((n) => [n.className, n.getAttribute('data-contract-id')])));
     const of = (c) => raw.find((e) => e.id === ids[c]) || { missing: c }, cut = (c) => of(c).missing || of(c).overflow || null, margin = (c) => (of(c).unsaid || []).some((w) => /overflow-clip-margin/.test(w));
     ok('a cut the browser forces on an input or a select is not the component\'s: none is read where no rule of its own cuts both axes', isDeepStrictEqual(['bare', 'one', 'shown', 'pick'].map(cut), [null, null, null, null]), JSON.stringify(raw));
@@ -201,7 +200,7 @@ import { judge } from '../parity/external.mjs';
       const lines = await typesOf('<div data-t style="font-size: 20px; line-height: 150%">a<p data-t style="font-size: 10px">b</p><p data-t style="font-size: 10px; line-height: 150%">c</p></div><div style="font-size: 20px; line-height: 1.5"><p data-t style="font-size: 10px">d</p></div>');
       ok('a line height in per cent is that share of the element\'s own font size, and what inherits it takes the length it came to, where a bare number is taken again of its own size (CSS 2.2 §10.8.1)',
         JSON.stringify(lines.map((t) => [t.size, t.lineHeight])) === '[[20,30],[10,30],[10,15],[10,15]]', JSON.stringify(lines));
-      const { sharesStated } = await import('./from-code-type.mjs'), { authoredStated } = await import('../parity/external.mjs'), stated = async (html, of = (t) => t.share ?? t.lineHeight) => { const types = await typesOf(html); const out = []; for (const [k, t] of types.entries()) out.push(of(await sharesStated(t, authoredStated, tab, `[data-t="${k}"]`))); return out.join(); };
+      const { sharesStated } = await import('./from-code-type.mjs'), { leadingOf } = await import('./rules.mjs'), { authoredStated } = await import('../parity/external.mjs'), stated = async (html, of = leadingOf) => { const types = await typesOf(html); const out = []; for (const [k, t] of types.entries()) out.push(of(await sharesStated(t, authoredStated, tab, `[data-t="${k}"]`))); return out.join(); };
       const own = ['line-height: 1.5', 'line-height: 150%', 'line-height: 1.5em', 'line-height: var(--a)', 'line-height: var(--none, 1.5)', 'font: 10px/1.5 serif', 'line-height: 15px', 'line-height: normal', ''];
       const up = ['line-height: 1.5', 'line-height: 150%', 'line-height: var(--a)', 'line-height: 15px'];
       const got = await stated(`<style>body { --a: var(--b); --b: 1.5; font-size: 10px }</style>${own.map((css, k) => `<p data-t="${k}" style="${css}">a</p>`).join('')}${up.map((css, k) => `<div style="${css}"><p data-t="${own.length + k}">a</p></div>`).join('')}`);
@@ -701,75 +700,6 @@ ok('the token the code wrote wins over the field\'s guess, where it holds the va
     ok('…recorded by the part\'s field it was read for, never the selector the css was read at',
       read([['[data-contract-id="dlg"]', 'border/default', 'Legacy']], build).collections === undefined
       && /const field = at;/.test(src) && /heldRead\(field, said,/.test(src)); } }
-{ const raw = [{ id: 'root', kind: 'container' }, { id: 'pin', kind: 'instance', parent: 'root' }, { id: 'mark', kind: 'graphic', parent: 'pin' },
-    { id: 'box', kind: 'container', parent: 'pin', layout: { direction: 'row' } }, { id: 'dot', kind: 'graphic', parent: 'box' }, { id: 'free', kind: 'graphic', parent: 'root' }];
-  ok('a part inside a placed component, in a box with no auto layout, has no place read (the design writes none); in flow or outside one, it does',
-    unplacedIn(raw, raw[2]) && !unplacedIn(raw, raw[4]) && !unplacedIn(raw, raw[5]) && !unplacedIn(raw, raw[0]));
-  ok('a part placed absolutely in a placed component whose main has auto layout keeps its place (a button\'s focus ring)',
-    !unplacedIn(raw, raw[2], (u) => (u.kind === 'instance' ? { direction: 'row' } : u.layout)));
-  // (2026-11-28: a layer the placed component does not have, the design's own added inside its instance, is placed by
-  // the design, as derive gives it its place: a state layer stretched over a slider's handle)
-  const knob = { component: 'Knob', props: { on: { type: 'boolean', default: false } }, variants: [{ when: { on: true }, add: { glow: { kind: 'graphic', parent: 'root' } } }], anatomy: { root: { kind: 'container' }, grip: { kind: 'graphic', parent: 'root' } } };
-  const held = [{ id: 'root', kind: 'container' }, { id: 'knob', kind: 'instance', parent: 'root', component: 'Knob' }, { id: 'knob/grip', kind: 'graphic', parent: 'knob', order: 0 }, { id: 'knob/layer', kind: 'graphic', parent: 'knob', order: 1, name: 'Layer' }];
-  const mainOf = (n) => (n === 'Knob' ? knob : null);
-  const { autoSized, outOfFlowIn, statedIn, statedCentre, asFigma: shapedOf, addedIn } = await import('./from-code.mjs');
-  // (2026-12-11, no guesses: a box measured at the middle is centred only where its declarations centre it: 50% and a
-  // translate of -50% on that axis, or auto margins between two insets; a translate of another
-  // length or another transform that happens to land it there is no centre)
-  // covers from-code: css-margin-auto
-  ok('a box is centred on an axis only where CSS states it: 50% and -50% there, or auto margins between two insets; never by sitting there',
-    statedCentre({ left: '50%', translate: '-50% 0' }, 'horizontal') && !statedCentre({ left: '50%', top: '4px', translate: '-50% 0' }, 'vertical')
-    // (right to left, report a2920d15: the inline shift by the direction's sign, rules.mjs CENTRE_SHIFT; never on the block axis)
-    && statedCentre({ 'inset-inline-start': 'round(50%, 1px)', translate: 'calc(-50% * var(--inline-sign, 1)) 0' }, 'horizontal')
-    && !statedCentre({ 'inset-block-start': 'round(50%, 1px)', translate: '0 calc(-50% * var(--inline-sign, 1))' }, 'vertical')
-    && statedCentre({ top: 'calc(50% + 4px)', transform: 'translateY(-50%)' }, 'vertical') && !statedCentre({ top: '50%', transform: 'translateX(-50%)' }, 'vertical')
-    && statedCentre({ inset: '0', margin: 'auto' }, 'horizontal') && statedCentre({ left: '0', right: '0', 'margin-inline': 'auto' }, 'horizontal') && !statedCentre({ inset: '0', margin: '0 auto' }, 'vertical')
-    && !statedCentre({ left: '0', right: '0', margin: '0' }, 'horizontal') && !statedCentre({ left: '12px', translate: '-20px 0' }, 'horizontal') && !statedCentre({ left: '12px', transform: 'rotate(45deg)' }, 'horizontal')
-    && !statedCentre({}, 'horizontal') && !statedCentre({ translate: '7px 0' }, 'horizontal') && !statedCentre({ transform: 'rotate(45deg)' }, 'vertical')
-    // (review: a static position is the parent's alignment's, not read here; two spellings that differ are the cascade's)
-    && !statedCentre({ left: '50%', 'inset-inline-start': '0', translate: '-50% 0' }, 'horizontal') && !statedCentre({ inset: '0', 'margin-left': '0', 'margin-inline': 'auto' }, 'horizontal'));
-  // (the middle rounded to whole px, as css.mjs writes a centre (figma-fact:centre-follows-rounded-middle), as written and
-  // as Chrome serializes it, its length first; a round() of anything but the half is no centre)
-  ok('…or at the middle rounded to whole px, kept off it by a length or not, as written or as Chrome serializes it',
-    statedCentre({ top: 'round(50%, 1px)', translate: '0 -50%' }, 'vertical') && statedCentre({ 'inset-block-start': 'calc(-1.5px + round(50%, 1px))', translate: '0 -50%' }, 'vertical')
-    && statedCentre({ left: 'calc(round(50%, 1px) + 0.25rem)', transform: 'translateX(-50%)' }, 'horizontal') && !statedCentre({ top: 'round(up, 50%, 1px)', translate: '0 -50%' }, 'vertical')
-    && !statedCentre({ top: 'calc(round(50%, 1px) + 10%)', translate: '0 -50%' }, 'vertical'));
-  { const a = Object.fromEntries(held.map((r) => [r.id, r]));
-    const layer = { kind: 'graphic', parent: 'knob', absolute: { x: 0, y: 0, end: 0, bottom: 0 }, constraints: { horizontal: 'stretch', vertical: 'stretch' } };
-    const c = { component: 'Holder', props: {}, variants: [], anatomy: { root: { kind: 'container' }, knob: { kind: 'instance', parent: 'root', component: 'Knob' }, 'knob/layer': layer } };
-    c.props = { size: { type: 'enum', values: ['lg', 'sm'], default: 'lg' } }; c.variants = [{ when: { size: 'sm' }, set: { 'knob/layer.absolute': { x: 0, y: -4, end: 0, bottom: 0 } } }];
-    const keptSet = (shapedOf(c, { added: new Set(['knob/layer']) }).contract.variants[0] || {}).set || {};
-    const kept = shapedOf(c, { added: new Set(['knob/layer']) }).contract.anatomy['knob/layer'], dropped = shapedOf(c).contract.anatomy['knob/layer'];
-    ok('the layers a placed component does not have are found as such, the base\'s and a variant\'s add, one it has not', (() => { const at = addedIn({ ...c, variants: [{ when: { size: 'sm' }, add: { 'knob/extra': { kind: 'container', parent: 'knob', name: 'Extra' } } }], anatomy: Object.fromEntries(held.map(({ id, ...r }) => [id, r])) }, mainOf); return at.has('knob/layer') && at.has('knob/extra') && !at.has('knob/grip') && !at.has('knob'); })());
-    ok('a layer a placed component does not have keeps its place, and a variant\'s of it, in the reading\'s shape, as derive keeps them; one it has keeps none',
-      !statedIn(a, 'knob', 'knob/layer', knob, mainOf) && statedIn(a, 'knob', 'knob/grip', knob, mainOf) && !!kept.absolute && !!kept.constraints && !dropped.absolute && !dropped.constraints && !!keptSet['knob/layer.absolute'], JSON.stringify([kept, dropped, keptSet])); }
-  const layoutOfMain = (u) => (u.kind === 'instance' ? (mainOf(u.component) || {}).anatomy.root.layout : u.layout);
-  ok('a part out of the flow says position only where its parent lays out: a placed component whose main has no auto layout is a frame, one the library does not hold is taken to lay out',
-    !outOfFlowIn(held[1], layoutOfMain, (u) => mainOf(u.component)) && outOfFlowIn({ kind: 'instance', component: 'Other' }, layoutOfMain, () => null)
-    && outOfFlowIn({ kind: 'container', layout: { direction: 'row' } }) && !outOfFlowIn({ kind: 'container' }) && outOfFlowIn(null));
-  ok('an absolutely placed box whose size a variant takes back (unset, initial, revert) shrinks to fit, as auto does; a length does not',
-    ['', 'auto', 'fit-content', 'unset', 'initial', 'revert', 'revert-layer', ' unset '].every(autoSized) && !['2.5rem', '40px', '100%'].some(autoSized));
-  ok('a layer a placed component does not have is placed by the design; one it has, at these props or a variant\'s, stays its component\'s',
-    !unplacedIn(held, held[3], undefined, mainOf) && unplacedIn(held, held[2], undefined, mainOf) && unplacedIn(held, held[3])
-    && unplacedIn([...held, { id: 'knob/glow', kind: 'graphic', parent: 'knob', order: 2 }], { id: 'knob/glow', kind: 'graphic', parent: 'knob', order: 2 }, undefined, mainOf)
-    // (one that only shares a part's name, under another parent, is the design's own: an added icon; matched as derive
-    // matches the design's, placedMatch)
-    && !unplacedIn([...held, { id: 'knob/grip/glow', kind: 'graphic', parent: 'knob/grip', order: 0 }], { id: 'knob/grip/glow', kind: 'graphic', parent: 'knob/grip', order: 0 }, undefined, mainOf));
-  // (2026-12-21: a placed component whose root lays out a row at one value and places its parts absolutely at another,
-  // read at the props it is drawn at: an avatar's image at its hexagon appearance has no place of its own to read)
-  { const badge = { component: 'Badge', props: { shape: { type: 'enum', values: ['round', 'hex'], default: 'round', figma: 'shape' } },
-      anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, face: { kind: 'graphic', parent: 'root' } },
-      variants: [{ when: { shape: 'hex' }, set: { 'root.layout': null }, remove: ['face'], add: { image: { kind: 'container', parent: 'root', absolute: { x: 1, y: 0 } } } }] };
-    const of = (n) => (n === 'Badge' ? badge : null);
-    const at = (w) => [{ id: 'root', kind: 'container' }, { id: 'badge', kind: 'instance', parent: 'root', component: 'Badge', ...(w && { with: w }) }, { id: 'badge/image', kind: 'container', parent: 'badge', order: 0 }];
-    const hex = at({ shape: 'hex' }), round = at({ shape: 'round' }), byId = new Map([['badge', { shape: 'hex' }]]);
-    ok('a placed component\'s layout is its main\'s root at the props it is drawn at: a part it places absolutely there has no place read; at its default, laid out, one does',
-      placedLayoutOf(of)(hex[1]) == null && placedLayoutOf(of)(round[1]).direction === 'row' && placedLayoutOf(of, byId)(at()[1]) == null
-      && unplacedIn(hex, hex[2], placedLayoutOf(of), of) && !unplacedIn(round, round[2], placedLayoutOf(of), of) && placedLayoutOf(of)(hex[0]) === undefined); }
-  // (2026-11-27: one in another library's icon drawn open inside a placed component is placed by the design: a field's
-  // open chevron's glyph at its point)
-  const open = [...raw, { id: 'chev', kind: 'container', foreign: 'Chevron--up', parent: 'pin' }, { id: 'glyph', kind: 'graphic', parent: 'chev' }];
-  ok('…but a part in another library\'s instance drawn open inside it has its place read', !unplacedIn(open, open[7])); }
 ok('a placed component\'s arg is read under the attribute markup spells it (isChecked as is-checked or data-is-checked)',
   axisValueOf({ False: {}, True: { isChecked: true } }, { 'is-checked': 'true' }) === 'True' && axisValueOf({ False: {}, True: { isChecked: true } }, { 'data-is-checked': 'false' }) === 'False');
 // covers from-code: var-modes
@@ -6131,7 +6061,6 @@ ok('changedPaths: the leaves that differ, a key added or gone among them', JSON.
   A.add('slot-sample', 'anatomy.s/x');
   ok('assistsOf: a step that changed a field tags it by its rule; one that changed nothing tags none', JSON.stringify(A.out()) === JSON.stringify({ 'component-name': ['component'], 'slot-sample': ['anatomy.s/x'] })); }
 
-
 // the borrowings in a render's read: a container the design draws as a graphic takes its shape, a placed instance and
 // its insides take their main's tokens for a zero, and a name inside a placed component the markup does not carry is
 // the design's; each tagged by its rule, once per field
@@ -7456,18 +7385,18 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
     put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
     put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
     put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', components: { elements: { Rates: 'table', Steps: 'ul', Undo: 'button', Prices: 'table', Stock: 'table', Head: 'th', Sum: 'td' } }, code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n## Component kinds\n\n| Set | Kind | Part | Layers |\n|---|---|---|---|\n| Rates | table | table | body → body row group; row → row; name → cell; undo → cell; mark → cell |\n| Steps | list | list | one → item; two → item |\n| Undo | button | | |\n| Prices | table | table | heads → row; sums → row; total → cell |\n| Stock | table | table | plain → row; oak → cell; undo → cell; long → row; ash → cell; mark → cell |\n| Head | table | column header | |\n| Sum | table | cell | |\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
-    const kid = (parent, order, e) => ({ ...e, parent, order }), inst = (parent, order, component, more = {}) => kid(parent, order, { kind: 'instance', component, ...more });
+    const inst = (parent, order, component, more = {}) => within(parent, order, { kind: 'instance', component, ...more });
     const drawings = {
       Undo: { anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 }, width: 60, height: 20, background: '#00ff00' } } },
       Mark: { anatomy: { root: { kind: 'container', width: 30, height: 20, background: '#0000ff' } } },
-      Rates: { anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 0 }, width: 300, height: 'hug' }, body: kid('root', 0, { kind: 'container', layout: { direction: 'column', gap: 0 }, width: 'fill', height: 'hug' }), row: kid('body', 0, { kind: 'container', layout: { direction: 'row', gap: 8 }, width: 'fill', height: 'hug' }),
-        name: kid('row', 0, { kind: 'container', width: 100, height: 20, background: '#ff0000' }), undo: inst('row', 1, 'Undo', { width: 'fill' }), mark: inst('row', 2, 'Mark') } },
+      Rates: { anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 0 }, width: 300, height: 'hug' }, body: within('root', 0, { kind: 'container', layout: { direction: 'column', gap: 0 }, width: 'fill', height: 'hug' }), row: within('body', 0, { kind: 'container', layout: { direction: 'row', gap: 8 }, width: 'fill', height: 'hug' }),
+        name: within('row', 0, { kind: 'container', width: 100, height: 20, background: '#ff0000' }), undo: inst('row', 1, 'Undo', { width: 'fill' }), mark: inst('row', 2, 'Mark') } },
       Head: { anatomy: { root: { kind: 'container', width: 60, height: 20, background: '#eeeeee' } } }, Sum: { anatomy: { root: { kind: 'container', width: 40, height: 20, background: '#dddddd' } } },
-      Prices: { anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 6 }, width: 300, height: 'hug' }, heads: kid('root', 0, { kind: 'container', layout: { direction: 'row', gap: 8 }, width: 'fill', height: 'hug' }), plan: inst('heads', 0, 'Head', { width: 'fill' }), cost: inst('heads', 1, 'Head'),
-        sums: kid('root', 1, { kind: 'container', layout: { direction: 'row', gap: 8 }, width: 'fill', height: 'hug' }), sum: inst('sums', 0, 'Sum', { width: 'fill' }), total: inst('sums', 1, 'Sum') } },
+      Prices: { anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 6 }, width: 300, height: 'hug' }, heads: within('root', 0, { kind: 'container', layout: { direction: 'row', gap: 8 }, width: 'fill', height: 'hug' }), plan: inst('heads', 0, 'Head', { width: 'fill' }), cost: inst('heads', 1, 'Head'),
+        sums: within('root', 1, { kind: 'container', layout: { direction: 'row', gap: 8 }, width: 'fill', height: 'hug' }), sum: inst('sums', 0, 'Sum', { width: 'fill' }), total: inst('sums', 1, 'Sum') } },
       // (its first column as wide as its widest cell, which its rows take from the table's grid: to-code columnsOf)
-      Stock: { anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 6 }, width: 300, height: 'hug' }, plain: kid('root', 0, { kind: 'container', layout: { direction: 'row', gap: 8, crossAlign: 'start' }, width: 'fill', height: 'hug' }), oak: kid('plain', 0, { kind: 'container', layout: { direction: 'row', gap: 0 }, width: 'hug', height: 'hug' }), dot: inst('oak', 0, 'Mark'), undo: inst('plain', 1, 'Undo', { width: 'fill' }),
-        long: kid('root', 1, { kind: 'container', layout: { direction: 'row', gap: 8, crossAlign: 'start' }, width: 'fill', height: 'hug' }), ash: kid('long', 0, { kind: 'container', layout: { direction: 'row', gap: 0 }, width: 'hug', height: 'hug' }), act: inst('ash', 0, 'Undo'), mark: inst('long', 1, 'Mark', { width: 'fill' }) } },
+      Stock: { anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 6 }, width: 300, height: 'hug' }, plain: within('root', 0, { kind: 'container', layout: { direction: 'row', gap: 8, crossAlign: 'start' }, width: 'fill', height: 'hug' }), oak: within('plain', 0, { kind: 'container', layout: { direction: 'row', gap: 0 }, width: 'hug', height: 'hug' }), dot: inst('oak', 0, 'Mark'), undo: inst('plain', 1, 'Undo', { width: 'fill' }),
+        long: within('root', 1, { kind: 'container', layout: { direction: 'row', gap: 8, crossAlign: 'start' }, width: 'fill', height: 'hug' }), ash: within('long', 0, { kind: 'container', layout: { direction: 'row', gap: 0 }, width: 'hug', height: 'hug' }), act: inst('ash', 0, 'Undo'), mark: inst('long', 1, 'Mark', { width: 'fill' }) } },
       Steps: { anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 4 }, width: 200, height: 'hug' }, one: inst('root', 0, 'Undo', { width: 'fill' }), two: inst('root', 1, 'Mark') } },
     };
     for (const [name, d] of Object.entries(drawings)) { const f = name.toLowerCase(), r = d.anatomy.root;

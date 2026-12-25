@@ -164,7 +164,7 @@ export function componentBlocks(root) {
 /* The kind a component is: its row in the project's Component kinds, where it has one (a row naming a kind the knowledge
    base has no page for is null: a KB gap, never the name's guess), else the page its name names, as a slug
    (`Text input` → text-input). The scanner (skills/figma-components-audit/scanner/audit.js) runs these three and kindPart in Figma,
-   which imports nothing, as copies held to them character for character by its tests/test-audit.mjs: keep them to
+   which imports nothing, written in by sync-kind-rule.mjs: keep them to
    what Figma's sandbox runs (hasOwnProperty, not Object.hasOwn). */
 export const slugOf = (name) => String(name || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 export function kindRow(name, kinds) {

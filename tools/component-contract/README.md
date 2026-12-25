@@ -132,19 +132,19 @@ It reads a project's stored specs and, for the code commands, its rendered code,
 | `cloud-draw.mjs`, `lend.mjs` | the cloud route, its `--broker`, and the bridge's imports |
 | `looks.mjs` | compares the drawn set with the library by pixels |
 | `geometry.mjs` | holds the drawn set's layers to the library's |
-| `offline-figma.mjs`, `reading-gate.mjs` | run the drawing and self legs under both the change and its base |
+| `offline-figma.mjs`, `reading-gate.mjs` | run the drawing and self legs on a change and its base |
 | `panel.mjs` | reads a library's fixed round-trip panel |
 | `stored-state.mjs` | rows Figma will not draw again |
 | `mutate.mjs` | proves each compare catches known changes (`eval.mjs --mutate`) |
 | `eval.mjs` | runs the whole round trip and scores it |
 | `draw-target.mjs` | refuses a draw outside the project's scratch file |
 | `integrate-read.mjs` | refuses a branch that raises a component's count |
-| `oracle-figma.mjs` | holds the stored spec and the contract to Figma's REST API |
+| `oracle-figma.mjs` | holds spec and contract to Figma's REST API |
 | `oracle-figma-fixtures.mjs` | its suites' shared layers |
 | `part-chains.mjs` | where each part sits in the markup |
 | `oracle-dom.mjs` | holds the rendered code to the contract |
 | `official.mjs` | says which contract is official |
-| `stated.mjs` | parts what Figma can say of a contract from the rest |
+| `stated.mjs` | parts what Figma can say from the rest |
 | `renames.mjs` | the names callers used, old to new |
 | `contract-rows.mjs` | a component's properties table, from its contract |
 | `analyze.mjs` | a library's own contradictions |
@@ -160,9 +160,12 @@ See [modules](REFERENCE.md#modules) and [data files](REFERENCE.md#data-files).
 
 ```
 split by job: import the first name only
+to-code.mjs     component-facts.mjs    kind, element, names, focus ring
+css.mjs         css-strokes.mjs        a stroke's sides, outline, gradient
 to-markup.mjs   to-markup-props.mjs    what it reads off a contract
                 to-markup-insides.mjs  what a placed component draws
                 to-markup-build.mjs    the element tree
+                to-markup-part.mjs     one part of it
                 to-markup-when.mjs     when a part draws, simplified
                 to-markup-ties.mjs     what a kind's parts refer to
                 to-markup-write.mjs    the tree written out

@@ -2,7 +2,7 @@
 // Which part of a placed component a layer inside its instance is (layers.mjs placedMatch), and what the sheet, the markup and
 // the site say of one taken by its place where several could be meant (to-code.mjs pickedByPlace, at combosAt's combinations).
 // Run: node tools/component-contract/test-placed-match.mjs
-import { ok, passed, heard } from './fixtures/cases.mjs';
+import { ok, passed, heard, flag } from './fixtures/cases.mjs';
 import { combosAt, pickedByPlace, placedSaid, sheetAndGaps } from './to-code.mjs';
 import { foreignOpened, openForeign, placedMatch } from './layers.mjs';
 import { selfDrawn } from './site.mjs';
@@ -51,9 +51,9 @@ const told = [picked(tile('icon', 'badge'), host(dot)), picked(tile('icon', 'bad
 ok('a value written to one of several parts a layer could be is said, at rest and in a variant; the only pair there is says nothing',
   told.slice(0, 3).every((x) => x === '{"by-place":["cell/dot"]}') && told.slice(3).every((x) => x === '{}'), told.join(' '));
 // (a pick only two props together make: each alone draws the one pair there is)
-{ const on = (k, v, o) => ({ when: { [k]: v }, ...o }), bool = (figma) => ({ type: 'boolean', default: false, figma });
+{ const on = (k, v, o) => ({ when: { [k]: v }, ...o });
   const sized = { ...tile('icon'), props: { size: { type: 'enum', figma: 'Size', values: ['small', 'large'], figmaValues: ['Small', 'Large'], default: 'small' } }, variants: [{ when: { size: 'large' }, add: { badge: g(1) } }] };
-  const joint = host({}, [on('on', true, { add: dot }), on('big', true, { set: { 'cell.with': { Size: 'Large' } } }), on('tone', 'warm', { set: { 'cell.background': '#ffffff' } })], { on: bool('On'), big: bool('Big'), tone: { type: 'enum', figma: 'Tone', values: ['cold', 'warm'], figmaValues: ['Cold', 'Warm'], default: 'cold' } });
+  const joint = host({}, [on('on', true, { add: dot }), on('big', true, { set: { 'cell.with': { Size: 'Large' } } }), on('tone', 'warm', { set: { 'cell.background': '#ffffff' } })], { on: flag('On'), big: flag('Big'), tone: { type: 'enum', figma: 'Tone', values: ['cold', 'warm'], figmaValues: ['Cold', 'Warm'], default: 'cold' } });
   ok('a pick that only two props together make is said, though neither alone makes one', picked(sized, joint) === '{"by-place":["cell/dot"]}', picked(sized, joint));
   ok('…read at the combinations that change what is matched, and no more: a colour of the placed part multiplies none', combosAt(joint, 'cell').ways.length === 4, String(combosAt(joint, 'cell').ways.length));
   // (and a pick that would only be one at a value the instance is not placed with is certain at the one it is)

@@ -13,9 +13,10 @@ import { serveSite } from './served.mjs';
 import { a11yRead } from '../parity/ax.mjs';
 import { findChrome, launch, newPage, attach, navigate, call, waitFor } from '../shared/cdp.mjs';
 import { componentKinds } from '../shared/kb-facts.mjs';
-import { ok, passed } from './fixtures/cases.mjs';
+import { ok, passed, flag, words, within } from './fixtures/cases.mjs';
 
 const PROJECTS = createRequire(import.meta.url)('../snapshot/projects.cjs');
+const { folderOf } = createRequire(import.meta.url)('../snapshot/store.cjs');
 const CLASS = { kind: 'class', prefix: 'ds-', part: '__' };
 
 // what the library says of its components: the native element, where it is one (audit-settings components.elements)
@@ -84,13 +85,11 @@ const KINDS = componentKinds(`## Component kinds
 | Plain facts | description-list | list | aria-label | | row → row; key → key; value → value |
 `);
 const library = {};
-const folderOf = (name) => name.toLowerCase().replace(/ /g, '-');
 const contract = (component, { props = {}, parts = {}, variants = [] }) => {
   const anatomy = { root: { kind: 'container', layout: { direction: 'row', gap: 4 } } };
   Object.entries(parts).forEach(([id, e], order) => { anatomy[id] = { parent: 'root', order, ...e }; });
   library[component] = PROJECTS.recordSettings({ contract: 1, component, folder: folderOf(component), props, anatomy, variants }, { ...HOUSE, elements, componentKinds: KINDS, textEntry: { placeholder: 'Placeholder', value: 'Value' } });
 };
-const words = (figma, value, part) => ({ type: 'string', default: value, figma, sets: [part] });
 const text = (content) => ({ kind: 'text', content });
 const placed = (component) => ({ kind: 'instance', component });
 const mark = { kind: 'graphic', width: 16, height: 16, paths: [{ windingRule: 'NONE', data: 'M 0 4 L 10 0 L 16 4' }], border: { color: 'Color/Icon/default', width: 2 } };
@@ -137,7 +136,6 @@ contract('Drawn meter', { parts: { track: { kind: 'container', width: 200, heigh
 contract('Labelled meter', { parts: { label: text('Storage') } });
 contract('Labelled progress', { parts: { label: text('Uploading') } });
 contract('Picked colour', { parts: { value: text('Red') } });
-const held = (parent, order, e) => ({ ...e, parent, order });
 contract('Turning divider', { props: { orientation: { type: 'enum', values: ['horizontal', 'vertical'], default: 'horizontal', figma: 'Orientation' } } });
 contract('Code block', { parts: { code: text('npm ci') } });
 contract('Toast stack', { parts: { note: text('Saved') } });
@@ -147,11 +145,11 @@ contract('Feed', { parts: { story: placed('Story') } });
 contract('Alert', { props: { title: words('Title', 'Card declined', 'title') }, parts: { icon: mark, title: text('{title}'), body: text('Use another') } });
 contract('Live message', { parts: { note: text('Saved') } });
 contract('Crumb', { props: { label: words('Label', 'Home', 'label'), current: { type: 'boolean', default: false, figma: 'Current' } }, parts: { label: text('{label}') } });
-contract('Trail of pages', { parts: { list: { kind: 'container' }, item: held('list', 0, { kind: 'container' }), item_2: held('list', 1, { kind: 'container' }), crumb: held('item', 0, placed('Crumb')), crumb_2: held('item_2', 0, { ...placed('Crumb'), with: { Label: 'Lamps', Current: 'True' } }) } });
+contract('Trail of pages', { parts: { list: { kind: 'container' }, item: within('list', 0, { kind: 'container' }), item_2: within('list', 1, { kind: 'container' }), crumb: within('item', 0, placed('Crumb')), crumb_2: within('item_2', 0, { ...placed('Crumb'), with: { Label: 'Lamps', Current: 'True' } }) } });
 contract('Off link', { props: { label: words('Label', 'Home', 'label') }, parts: { label: text('{label}') } });
 contract('Action list', { parts: { more: placed('Page link') } });
 contract('Popover box', { parts: { note: text('Share') } });
-contract('Share', { parts: { open: placed('Undo button'), panel: { kind: 'container', layout: { direction: 'column', gap: 4 } }, words: held('panel', 0, text('Copy the link')), close: held('panel', 1, placed('Close button')) } });
+contract('Share', { parts: { open: placed('Undo button'), panel: { kind: 'container', layout: { direction: 'column', gap: 4 } }, words: within('panel', 0, text('Copy the link')), close: within('panel', 1, placed('Close button')) } });
 contract('Share box', { parts: { open: placed('Undo button'), panel: placed('Popover box') } });
 contract('Unnamed button', { props: { on: { type: 'boolean', default: false, figma: 'On' } }, parts: { icon: mark } });
 contract('Stateless item', { parts: { label: text('File') } });
@@ -160,37 +158,37 @@ contract('Dot badge', { props: { tone: tones('Tone') }, parts: { dot: mark }, va
 contract('Folding badge', { props: { compact: { type: 'boolean', default: false, figma: 'Compact' } }, parts: { dot: mark }, variants: [{ when: { compact: false }, add: { label: { parent: 'root', order: 1, ...text('Draft') } } }] });
 contract('Dot status', { props: { type: tones('Type') }, parts: { dot: mark }, variants: toned('type') });
 contract('Saved toast', { parts: { note: text('File saved'), undo: placed('Undo button'), close: placed('Close button') } });
-contract('Offers', { parts: { back: placed('Close button'), next: placed('Close button'), slides: { kind: 'container' }, slide: held('slides', 0, { kind: 'container' }), words: held('slide', 0, text('Oak lamps')) } });
-const pairs = { row: { kind: 'container' }, key: held('row', 0, text('Status')), value: held('row', 1, text('Running')) };
-contract('Facts', { parts: { ...pairs, row_2: { kind: 'container' }, key_2: held('row_2', 0, text('Address')), value_2: held('row_2', 1, text('10.0.4.12')) } });
+contract('Offers', { parts: { back: placed('Close button'), next: placed('Close button'), slides: { kind: 'container' }, slide: within('slides', 0, { kind: 'container' }), words: within('slide', 0, text('Oak lamps')) } });
+const pairs = { row: { kind: 'container' }, key: within('row', 0, text('Status')), value: within('row', 1, text('Running')) };
+contract('Facts', { parts: { ...pairs, row_2: { kind: 'container' }, key_2: within('row_2', 0, text('Address')), value_2: within('row_2', 1, text('10.0.4.12')) } });
 contract('Plain facts', { parts: pairs });
-const holds = (parent, order) => held(parent, order, { kind: 'container' });
-contract('Prices', { parts: { words: text('Plans and prices'), heads: { kind: 'container' }, head_row: holds('heads', 0), plan: holds('head_row', 0), plan_words: held('plan', 0, text('Plan')), cost: holds('head_row', 1), cost_words: held('cost', 0, text('Cost')), body: { kind: 'container' }, row: holds('body', 0), team: holds('row', 0), team_words: held('team', 0, text('Team')), sum: holds('row', 1), sum_words: held('sum', 0, text('12')) } });
+const holds = (parent, order) => within(parent, order, { kind: 'container' });
+contract('Prices', { parts: { words: text('Plans and prices'), heads: { kind: 'container' }, head_row: holds('heads', 0), plan: holds('head_row', 0), plan_words: within('plan', 0, text('Plan')), cost: holds('head_row', 1), cost_words: within('cost', 0, text('Cost')), body: { kind: 'container' }, row: holds('body', 0), team: holds('row', 0), team_words: within('team', 0, text('Team')), sum: holds('row', 1), sum_words: within('sum', 0, text('12')) } });
 contract('Price head', { props: { sort: { type: 'enum', values: ['none', 'ascending', 'descending'], figmaValues: ['None', 'Ascending', 'Descending'], default: 'none', figma: 'Sort' } }, parts: { sort: placed('Undo button') } });
 contract('Price team', { props: { label: words('Label', 'Team', 'label') }, parts: { label: text('{label}') } });
 contract('Price sum', { props: { label: words('Label', '12', 'label') }, parts: { label: text('{label}') } });
 contract('Price row', { parts: { plan: placed('Price head'), cost: placed('Price head') } });
 contract('Price sorted', { parts: { plan: { ...placed('Price head'), with: { Sort: 'Descending' } }, cost: placed('Price head') } });
-contract('Price rows', { parts: { row: { kind: 'container' }, plan: holds('row', 0), plan_words: held('plan', 0, text('Plan')), body_row: { kind: 'container' }, team: held('body_row', 0, placed('Price team')), sum: held('body_row', 1, placed('Price sum')) } });
-contract('Price groups', { parts: { words: text('Plans and prices'), heads: { kind: 'container' }, head_row: holds('heads', 0), plan: holds('head_row', 0), plan_words: held('plan', 0, text('Plan')), body: { kind: 'container' }, row: holds('body', 0), team: holds('row', 0), team_words: held('team', 0, text('Team')), sum: holds('row', 1), sum_words: held('sum', 0, text('12')) } });
+contract('Price rows', { parts: { row: { kind: 'container' }, plan: holds('row', 0), plan_words: within('plan', 0, text('Plan')), body_row: { kind: 'container' }, team: within('body_row', 0, placed('Price team')), sum: within('body_row', 1, placed('Price sum')) } });
+contract('Price groups', { parts: { words: text('Plans and prices'), heads: { kind: 'container' }, head_row: holds('heads', 0), plan: holds('head_row', 0), plan_words: within('plan', 0, text('Plan')), body: { kind: 'container' }, row: holds('body', 0), team: holds('row', 0), team_words: within('team', 0, text('Team')), sum: holds('row', 1), sum_words: within('sum', 0, text('12')) } });
 // (a row laid out in flex, its cells a frame, a button that fills what is left and a badge of its own size; a row holding a box that is no part)
 const across = { kind: 'container', layout: { direction: 'row', gap: 8 }, width: 300 };
-const noteRow = (k, when) => ({ when, add: { [`${k}_row`]: { ...across, parent: 'root', order: 0 }, [k]: holds(`${k}_row`, 0), [`${k}_words`]: held(k, 0, text('Note')) } }), bool = (figma) => ({ type: 'boolean', default: false, figma });
-contract('Price notes', { props: { taxed: bool('Taxed'), shipped: bool('Shipped') }, parts: {}, variants: [noteRow('tax', { taxed: true }), noteRow('ship', { shipped: true })] });
-contract('Price actions', { parts: { row: across, name: { ...holds('row', 0), width: 100 }, name_words: held('name', 0, text('Team')), undo: held('row', 1, { ...placed('Undo button'), width: 'fill' }), mark: held('row', 2, placed('Badge')), loose_row: { ...across, order: 1 }, loose: holds('loose_row', 0), loose_words: held('loose', 0, text('Note')) } });
+const noteRow = (k, when) => ({ when, add: { [`${k}_row`]: { ...across, parent: 'root', order: 0 }, [k]: holds(`${k}_row`, 0), [`${k}_words`]: within(k, 0, text('Note')) } });
+contract('Price notes', { props: { taxed: flag('Taxed'), shipped: flag('Shipped') }, parts: {}, variants: [noteRow('tax', { taxed: true }), noteRow('ship', { shipped: true })] });
+contract('Price actions', { parts: { row: across, name: { ...holds('row', 0), width: 100 }, name_words: within('name', 0, text('Team')), undo: within('row', 1, { ...placed('Undo button'), width: 'fill' }), mark: within('row', 2, placed('Badge')), loose_row: { ...across, order: 1 }, loose: holds('loose_row', 0), loose_words: within('loose', 0, text('Note')) } });
 // (a table whose columns are as wide as what they hold: one of them beside one that fills, in groups; and two, one a placed component's, in rows of its own)
-const down = (parent, order, gap = 0) => held(parent, order, { kind: 'container', layout: { direction: 'column', gap }, width: 'fill' }), along = (parent, order, gap = 12) => held(parent, order, { kind: 'container', layout: { direction: 'row', gap }, width: 'fill' });
-const cell = (parent, order, width) => held(parent, order, { kind: 'container', layout: { direction: 'row', gap: 0 }, width });
-contract('Price columns', { parts: { words: text('Plans and prices'), heads: down('root', 1), head_row: along('heads', 0), plan: cell('head_row', 0, 'hug'), plan_words: held('plan', 0, text('Plan')), cost: cell('head_row', 1, 'fill'), cost_words: held('cost', 0, text('Cost')), body: down('root', 2), row: along('body', 0), team: cell('row', 0, 'hug'), team_words: held('team', 0, text('A much longer team name')), sum: cell('row', 1, 'fill'), sum_words: held('sum', 0, text('12')) } });
+const down = (parent, order, gap = 0) => within(parent, order, { kind: 'container', layout: { direction: 'column', gap }, width: 'fill' }), along = (parent, order, gap = 12) => within(parent, order, { kind: 'container', layout: { direction: 'row', gap }, width: 'fill' });
+const cell = (parent, order, width) => within(parent, order, { kind: 'container', layout: { direction: 'row', gap: 0 }, width });
+contract('Price columns', { parts: { words: text('Plans and prices'), heads: down('root', 1), head_row: along('heads', 0), plan: cell('head_row', 0, 'hug'), plan_words: within('plan', 0, text('Plan')), cost: cell('head_row', 1, 'fill'), cost_words: within('cost', 0, text('Cost')), body: down('root', 2), row: along('body', 0), team: cell('row', 0, 'hug'), team_words: within('team', 0, text('A much longer team name')), sum: cell('row', 1, 'fill'), sum_words: within('sum', 0, text('12')) } });
 Object.assign(library['Price columns'].anatomy.root, { layout: { direction: 'column', gap: 6 }, width: 400 });
-const stock = (second) => ({ row: { ...along('root', 0), width: 'hug' }, name: cell('row', 0, 'hug'), name_words: held('name', 0, text('Oak')), undo: held('row', 1, placed('Undo button')), row_b: { ...along('root', 1), width: 'hug' }, name_b: cell('row_b', 0, second), name_b_words: held('name_b', 0, text('Walnut and brass')), mark_b: held('row_b', 1, placed('Badge')) });
+const stock = (second) => ({ row: { ...along('root', 0), width: 'hug' }, name: cell('row', 0, 'hug'), name_words: within('name', 0, text('Oak')), undo: within('row', 1, placed('Undo button')), row_b: { ...along('root', 1), width: 'hug' }, name_b: cell('row_b', 0, second), name_b_words: within('name_b', 0, text('Walnut and brass')), mark_b: within('row_b', 1, placed('Badge')) });
 contract('Price stock', { parts: stock('hug') });
 contract('Price uneven', { parts: stock(90) });
 for (const x of ['Price stock', 'Price uneven']) library[x].anatomy.root.layout = { direction: 'column', gap: 6 };
 contract('Price scroll', { parts: { table: placed('Prices') } });
 // a slot with nothing drawn in it, and one the design fills
 contract('Open box', { props: { extra: { type: 'slot', figma: 'Extra' } }, parts: { extra: { kind: 'slot', content: '{extra}' } } });
-contract('Filled box', { props: { extra: { type: 'slot', figma: 'Extra' } }, parts: { extra: { kind: 'slot', content: '{extra}' }, 'extra/sample': held('extra', 0, text('Sample')) } });
+contract('Filled box', { props: { extra: { type: 'slot', figma: 'Extra' } }, parts: { extra: { kind: 'slot', content: '{extra}' }, 'extra/sample': within('extra', 0, text('Sample')) } });
 for (const x of ['Plain box', 'Code box']) contract(x, { parts: { icon: mark } });
 
 // what a component's React file returns: the drawing, never the types or the notes over it

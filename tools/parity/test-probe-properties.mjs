@@ -8,12 +8,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import { launch, newPage, attach, navigate, viewport, findChrome } from '../shared/cdp.mjs';
 import { tagsIn } from '../component-contract/coverage.mjs';
 import { KINDS, PROPS } from './schema.mjs';
+import { ok, passed } from '../component-contract/fixtures/cases.mjs';
 import { plan } from './adapt.mjs';
 import { measure } from './probe.mjs';
 import { diff } from './diff.mjs';
 
-let n = 0;
-const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) console.error(detail); assert.ok(cond, name); console.log('ok', name); };
 
 const URL1 = "url('data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA=')", FILL = 'linear-gradient(#000, #000)';
 const near = (pin, x) => ({ pin, near: x, far: x, size: 10 }); // (a pin to one edge is judged by that edge alone)
@@ -134,4 +133,4 @@ try {
 } finally {
   await browser.close();
 }
-console.log(`${n} passed`);
+passed();

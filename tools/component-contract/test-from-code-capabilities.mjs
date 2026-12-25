@@ -21,7 +21,7 @@ import { blurLayers, withBlurs, visibilityOf, visibleAgrees } from './from-code.
   const text = (o) => typedText(textTypeOf(...typed(o))).fields;
   // (what an underlined text says beside its type: the contract's fields, and the declarations it has no word for)
   const faced = (o) => { const t = textTypeOf(...typed({ color: 'rgb(0, 0, 0)', textDecorationLine: 'underline', ...o })); return [t.face || {}, (t.unsaid || []).map(quoted)]; };
-  const { filterRead, isolatedBlend, textParts, sharedOnce = (e) => e, scrollsAs, ownWords } = await import('./from-code-looks.mjs');
+  const { filterRead, isolatedBlend, textParts, sharedOnce, scrollsAs, ownWords } = await import('./from-code-looks.mjs');
   const layer = (image, sized) => R.fillsFromCss('transparent', image, { w: 40, h: 40 }, undefined, sized);
   // (what a box says that the contract has no field for; `up` its parent's style, before and after its generated boxes')
   const unsaidOf = new Function(`return ${unsaidSource()}`)();

@@ -19,11 +19,10 @@ import { a11yRead, judge } from '../parity/ax.mjs';
 import { png } from '../parity/shots.mjs';
 import { modifiedClicks } from '../css-lint/lint.mjs';
 import { buildTokens } from '../tokens/build-tokens.mjs';
+import { ok, passed, counted } from '../shared/fixtures/checks.mjs';
 import { findChrome, launch, newPage, attach, navigate, media, viewport, screenshot, waitFor } from '../shared/cdp.mjs';
 
 const { recordSettings } = createRequire(import.meta.url)('../snapshot/projects.cjs');
-let n = 0, bad = 0;
-const ok = (name, cond, more = '') => { n++; if (!cond) bad++; console.log(`${cond ? 'ok' : 'not ok'} ${name}${cond ? '' : ` ${more}`}`); };
 if (!fs.existsSync(findChrome())) { console.log('skip: no Chrome'); process.exit(77); } // a skip: bin/check says "skip", never "ok"
 
 /* ── the contracts ── */
@@ -311,5 +310,5 @@ try {
   await open(); const now = await heights(); await open(css(/min-block-size: fit-content;/g, '')); const before = await heights();
   ok('at the design\'s own words a box of a stated height measures as it did, and so does what fills it', now.join() === '40,60,60' && before.join() === now.join(), JSON.stringify({ now, before }));
 } finally { for (const s of sites) await s.close(); await browser.close(); }
-console.log(`test-access-facts: ${n - bad} of ${n} passed`);
-process.exit(bad ? 1 : sd ? 0 : 77);
+passed();
+process.exit(counted().failed ? 1 : sd ? 0 : 77);

@@ -11,8 +11,8 @@
   "opened": true,
   "basis": "page",
   "status": "held",
-  "where": "component-contract/to-code.mjs:1220",
-  "test": "component-contract/test-to-code.mjs:1561"
+  "where": "component-contract/to-code.mjs condition",
+  "test": "component-contract/test-to-code.mjs"
  },
  {
   "id": "state-hover-touch",
@@ -41,8 +41,8 @@
   "opened": true,
   "basis": "page; Selectors 4 suggests showing focus on any element that takes keyboard input",
   "status": "held",
-  "where": "component-contract/to-code.mjs:1236",
-  "test": "component-contract/test-to-code.mjs:1196"
+  "where": "component-contract/to-code.mjs condition",
+  "test": "component-contract/test-to-code.mjs"
  },
  {
   "id": "state-focus-visible",
@@ -56,8 +56,8 @@
   "opened": true,
   "basis": "page",
   "status": "held",
-  "where": "component-contract/to-code.mjs:1236",
-  "test": "component-contract/test-to-code.mjs:1196"
+  "where": "component-contract/to-code.mjs condition",
+  "test": "component-contract/test-to-code.mjs"
  },
  {
   "id": "state-active",
@@ -71,8 +71,8 @@
   "opened": true,
   "basis": "page; the axis test is this list's proposal",
   "status": "held",
-  "where": "component-contract/to-code.mjs:1236",
-  "test": "component-contract/test-to-code.mjs:1569"
+  "where": "component-contract/to-code.mjs condition",
+  "test": "component-contract/test-to-code.mjs"
  },
  {
   "id": "state-user-action-together",
@@ -86,9 +86,9 @@
   "opened": true,
   "basis": "page (5.11: conflicting rules are settled by the normal cascading order); the order is read in the two systems' sheets",
   "status": "held",
-  "where": "component-contract/to-code.mjs:4606",
+  "where": "component-contract/to-code.mjs sheetOf",
   "stage": "S3",
-  "test": "component-contract/test-to-code-states.mjs:59"
+  "test": "component-contract/test-to-code-states.mjs"
  },
  {
   "id": "state-disabled",
@@ -102,8 +102,8 @@
   "opened": true,
   "basis": "page; that aria-disabled does not block events is general knowledge, not read here",
   "status": "differs",
-  "where": "component-contract/to-markup-build.mjs:799",
-  "test": "component-contract/test-to-markup.mjs:1816",
+  "where": "component-contract/to-markup-build.mjs ours",
+  "test": "component-contract/test-to-markup.mjs",
   "stage": "S4"
  },
  {
@@ -118,8 +118,8 @@
   "opened": true,
   "basis": "page",
   "status": "differs",
-  "where": "component-contract/to-code.mjs:1278",
-  "test": "component-contract/test-to-code.mjs:891",
+  "where": "component-contract/to-code.mjs condition",
+  "test": "component-contract/test-to-code.mjs",
   "stage": "S4"
  },
  {
@@ -148,8 +148,8 @@
   "opened": true,
   "basis": "page; the decision order is this list's proposal",
   "status": "differs",
-  "where": "component-contract/to-markup-build.mjs:796",
-  "test": "component-contract/test-to-markup.mjs:1779",
+  "where": "component-contract/to-markup-build.mjs ours",
+  "test": "component-contract/test-to-markup.mjs",
   "stage": "S4"
  },
  {
@@ -192,8 +192,8 @@
   "opened": true,
   "basis": "page",
   "status": "differs",
-  "where": "component-contract/to-markup-build.mjs:816",
-  "test": "component-contract/test-to-markup.mjs:117",
+  "where": "component-contract/to-markup-build.mjs ours",
+  "test": "component-contract/test-to-markup.mjs",
   "stage": "S4"
  },
  {
@@ -222,7 +222,7 @@
   "opened": true,
   "basis": "page; Figma usage is typical, not cited",
   "status": "differs",
-  "where": "shared/code-names.mjs:78",
+  "where": "shared/code-names.mjs takenFrom",
   "stage": "S4"
  },
  {
@@ -237,8 +237,8 @@
   "opened": true,
   "basis": "page",
   "status": "differs",
-  "where": "shared/code-names.mjs:78",
-  "test": "component-contract/test-to-markup.mjs:1449",
+  "where": "shared/code-names.mjs takenFrom",
+  "test": "component-contract/test-to-markup.mjs",
   "stage": "S4"
  },
  {
@@ -253,8 +253,8 @@
   "opened": true,
   "basis": "page",
   "status": "held",
-  "where": "component-contract/to-code.mjs:1273",
-  "test": "component-contract/test-to-markup.mjs:1560"
+  "where": "component-contract/to-code.mjs condition",
+  "test": "component-contract/test-to-markup.mjs"
  },
  {
   "id": "state-visited",
@@ -296,8 +296,8 @@
   "opened": true,
   "basis": "page; hover behaviour during drag is not verified",
   "status": "differs",
-  "where": "component-contract/to-code.mjs:1285",
-  "test": "component-contract/test-to-markup.mjs:562",
+  "where": "component-contract/to-code.mjs condition",
+  "test": "component-contract/test-to-markup.mjs",
   "stage": "S4"
  },
  {
@@ -312,8 +312,8 @@
   "opened": true,
   "basis": "page",
   "status": "held",
-  "where": "component-contract/to-markup-props.mjs:677",
-  "test": "component-contract/test-to-markup.mjs:132",
+  "where": "component-contract/to-markup-props.mjs argsOf",
+  "test": "component-contract/test-to-markup.mjs",
   "stage": "S3"
  },
  {
@@ -328,8 +328,8 @@
   "opened": true,
   "basis": "page",
   "status": "held",
-  "where": "component-contract/to-markup-props.mjs:495",
-  "test": "component-contract/test-to-markup.mjs:1545",
+  "where": "component-contract/to-markup-props.mjs unsaidOf",
+  "test": "component-contract/test-to-markup.mjs",
   "stage": "S3"
  },
  {
@@ -344,8 +344,8 @@
   "opened": true,
   "basis": "page",
   "status": "differs",
-  "where": "component-contract/layers.mjs:110",
-  "test": "component-contract/test-to-markup.mjs:1257",
+  "where": "component-contract/layers.mjs camel",
+  "test": "component-contract/test-to-markup.mjs",
   "stage": "S3"
  },
  {
@@ -360,8 +360,8 @@
   "opened": true,
   "basis": "inference",
   "status": "held",
-  "where": "component-contract/to-markup-props.mjs:495",
-  "test": "component-contract/test-to-markup.mjs:1545",
+  "where": "component-contract/to-markup-props.mjs unsaidOf",
+  "test": "component-contract/test-to-markup.mjs",
   "stage": "S3"
  },
  {
@@ -376,8 +376,8 @@
   "opened": true,
   "basis": "page",
   "status": "held",
-  "where": "shared/code-names.mjs:36",
-  "test": "component-contract/test-to-markup.mjs:1406"
+  "where": "shared/code-names.mjs jsName",
+  "test": "component-contract/test-to-markup.mjs"
  },
  {
   "id": "name-key",
@@ -391,8 +391,8 @@
   "opened": true,
   "basis": "page",
   "status": "held",
-  "where": "shared/web-names.mjs:66",
-  "test": "component-contract/test-to-markup.mjs:1447"
+  "where": "shared/web-names.mjs clashOf",
+  "test": "component-contract/test-to-markup.mjs"
  },
  {
   "id": "name-ref",
@@ -406,8 +406,8 @@
   "opened": true,
   "basis": "page; the special-props page still says ref is not forwarded, which differs from the React 19 post",
   "status": "held",
-  "where": "shared/web-names.mjs:66",
-  "test": "shared/test-web-names.mjs:18"
+  "where": "shared/web-names.mjs clashOf",
+  "test": "shared/test-web-names.mjs"
  },
  {
   "id": "name-children",
@@ -421,8 +421,8 @@
   "opened": true,
   "basis": "page",
   "status": "differs",
-  "where": "shared/web-names.mjs:66",
-  "test": "shared/test-web-names.mjs:19",
+  "where": "shared/web-names.mjs clashOf",
+  "test": "shared/test-web-names.mjs",
   "stage": "S3"
  },
  {
@@ -437,8 +437,8 @@
   "opened": true,
   "basis": "page",
   "status": "held",
-  "where": "shared/code-names.mjs:82",
-  "test": "component-contract/test-to-markup.mjs:1442",
+  "where": "shared/code-names.mjs takenFrom",
+  "test": "component-contract/test-to-markup.mjs",
   "stage": "S3"
  },
  {
@@ -453,8 +453,8 @@
   "opened": true,
   "basis": "page",
   "status": "held",
-  "where": "shared/web-names.mjs:67",
-  "test": "component-contract/test-to-markup.mjs:1449"
+  "where": "shared/web-names.mjs clashOf",
+  "test": "component-contract/test-to-markup.mjs"
  },
  {
   "id": "name-role-title",
@@ -468,8 +468,8 @@
   "opened": true,
   "basis": "page",
   "status": "held",
-  "where": "shared/web-names.mjs:67",
-  "test": "component-contract/test-to-markup.mjs:1447"
+  "where": "shared/web-names.mjs clashOf",
+  "test": "component-contract/test-to-markup.mjs"
  },
  {
   "id": "name-value-checked",
@@ -483,8 +483,8 @@
   "opened": true,
   "basis": "page",
   "status": "differs",
-  "where": "shared/code-names.mjs:81",
-  "test": "component-contract/test-to-markup.mjs:1456",
+  "where": "shared/code-names.mjs takenFrom",
+  "test": "component-contract/test-to-markup.mjs",
   "stage": "S4"
  },
  {
@@ -499,7 +499,7 @@
   "opened": true,
   "basis": "inference on the pattern",
   "status": "differs",
-  "where": "shared/code-names.mjs:80",
+  "where": "shared/code-names.mjs takenFrom",
   "stage": "S3"
  },
  {
@@ -514,8 +514,8 @@
   "opened": true,
   "basis": "page",
   "status": "held",
-  "where": "shared/web-names.mjs:66",
-  "test": "component-contract/test-clashes-held.mjs:24"
+  "where": "shared/web-names.mjs clashOf",
+  "test": "component-contract/test-clashes-held.mjs"
  },
  {
   "id": "name-htmlfor",
@@ -530,7 +530,7 @@
   "basis": "page",
   "status": "held",
   "where": "shared/framework-names.json:9",
-  "test": "shared/test-web-names.mjs:18"
+  "test": "shared/test-web-names.mjs"
  },
  {
   "id": "name-component",
@@ -544,9 +544,9 @@
   "opened": true,
   "basis": "page",
   "status": "held",
-  "where": "component-contract/to-markup-props.mjs:34",
+  "where": "component-contract/to-markup-props.mjs cap",
   "stage": "S3",
-  "test": "component-contract/test-clashes-written.mjs:36"
+  "test": "component-contract/test-clashes-written.mjs"
  },
  {
   "id": "name-boolean-words",
@@ -560,8 +560,8 @@
   "opened": true,
   "basis": "page",
   "status": "held",
-  "where": "component-contract/derive.cjs:2794",
-  "test": "component-contract/test-contract.mjs:41"
+  "where": "component-contract/derive.cjs deriveBody",
+  "test": "component-contract/test-contract.mjs"
  },
  {
   "id": "name-ts-union",
@@ -575,8 +575,8 @@
   "opened": true,
   "basis": "inference",
   "status": "held",
-  "where": "snapshot/store.cjs:292",
-  "test": "snapshot/test-router.mjs:2076"
+  "where": "snapshot/store.cjs GRADE_RULES",
+  "test": "snapshot/test-change-grades.mjs"
  },
  {
   "id": "own-controlled",
@@ -590,8 +590,8 @@
   "opened": true,
   "basis": "page",
   "status": "differs",
-  "where": "component-contract/to-markup-write.mjs:445",
-  "test": "component-contract/test-to-markup.mjs:1565",
+  "where": "component-contract/to-markup-write.mjs toParity",
+  "test": "component-contract/test-to-markup.mjs",
   "stage": "S4"
  },
  {
@@ -606,8 +606,8 @@
   "opened": true,
   "basis": "page",
   "status": "held",
-  "where": "component-contract/to-markup-props.mjs:537",
-  "test": "component-contract/test-clashes-held.mjs:36"
+  "where": "component-contract/to-markup-props.mjs argsOf",
+  "test": "component-contract/test-clashes-held.mjs"
  },
  {
   "id": "own-details",
@@ -691,8 +691,8 @@
   "opened": true,
   "basis": "page",
   "status": "held",
-  "where": "to-markup-build.mjs:823",
-  "test": "test-to-markup.mjs:1837"
+  "where": "to-markup-build.mjs ours",
+  "test": "test-to-markup.mjs"
  },
  {
   "id": "st-interactive",
@@ -720,8 +720,8 @@
   "opened": true,
   "basis": "page",
   "status": "differs",
-  "where": "to-markup-build.mjs:406; to-markup-props.mjs:36",
-  "test": "test-to-markup.mjs:162",
+  "where": "to-markup-build.mjs drawnThere; to-markup-props.mjs phrasing",
+  "test": "test-to-markup.mjs",
   "stage": "S4"
  },
  {
@@ -764,8 +764,8 @@
   "opened": true,
   "basis": "page",
   "status": "differs",
-  "where": "to-markup-build.mjs:795",
-  "test": "test-to-markup.mjs:1778",
+  "where": "to-markup-build.mjs ours",
+  "test": "test-to-markup.mjs",
   "stage": "S4"
  },
  {
@@ -780,8 +780,8 @@
   "opened": true,
   "basis": "page",
   "status": "differs",
-  "where": "to-markup-build.mjs:857",
-  "test": "test-to-markup.mjs:1797",
+  "where": "to-markup-build.mjs ancestors",
+  "test": "test-to-markup.mjs",
   "stage": "S4"
  },
  {
@@ -810,8 +810,8 @@
   "opened": true,
   "basis": "page",
   "status": "differs",
-  "where": "to-code.mjs:2513; css.mjs:665",
-  "test": "test-to-code.mjs:1248",
+  "where": "to-code.mjs drawn; css.mjs declarations",
+  "test": "test-to-code-states.mjs",
   "stage": "S4"
  },
  {
@@ -839,8 +839,8 @@
   "opened": true,
   "basis": "page",
   "status": "differs",
-  "where": "to-markup-build.mjs:478; to-markup-write.mjs:16",
-  "test": "test-to-markup.mjs:1650",
+  "where": "to-markup-build.mjs drawnThere; to-markup-write.mjs tsType",
+  "test": "test-to-markup.mjs",
   "stage": "S4"
  },
  {
@@ -855,8 +855,8 @@
   "opened": true,
   "basis": "inference",
   "status": "held",
-  "where": "to-markup-build.mjs:486",
-  "test": "test-to-markup.mjs:1673"
+  "where": "to-markup-build.mjs drawnThere",
+  "test": "test-to-markup.mjs"
  },
  {
   "id": "st-nested-override",
@@ -870,8 +870,8 @@
   "opened": true,
   "basis": "page",
   "status": "differs",
-  "where": "to-markup-build.mjs:854; to-markup-insides.mjs",
-  "test": "test-to-markup.mjs:938",
+  "where": "to-markup-build.mjs ancestors; to-markup-insides.mjs",
+  "test": "test-to-markup.mjs",
   "stage": "S4"
  },
  {
@@ -886,9 +886,9 @@
   "opened": true,
   "basis": "inference",
   "status": "held",
-  "where": "to-markup-build.mjs:388",
+  "where": "to-markup-build.mjs drawnNode",
   "stage": "S3",
-  "test": "component-contract/test-to-markup.mjs:2682"
+  "test": "component-contract/test-to-markup.mjs"
  },
  {
   "id": "st-element",
@@ -902,8 +902,8 @@
   "opened": true,
   "basis": "inference",
   "status": "differs",
-  "where": "to-markup-build.mjs:856; to-code.mjs:291",
-  "test": "test-to-markup.mjs:165",
+  "where": "to-markup-build.mjs ours; component-facts.mjs elementSaid",
+  "test": "test-to-markup.mjs",
   "stage": "S4"
  },
  {
@@ -918,7 +918,7 @@
   "opened": true,
   "basis": "page",
   "status": "differs",
-  "where": "css.mjs:613",
+  "where": "css.mjs declarations",
   "stage": "S3"
  },
  {
@@ -933,9 +933,9 @@
   "opened": true,
   "basis": "page",
   "status": "held",
-  "where": "component-contract/to-code.mjs:150",
+  "where": "component-contract/to-code.mjs BASE",
   "stage": "S3",
-  "test": "component-contract/test-clashes-written.mjs:45"
+  "test": "component-contract/test-clashes-written.mjs"
  },
  {
   "id": "ua-native-parts",
@@ -949,7 +949,7 @@
   "opened": true,
   "basis": "page; extent of popup limits is inference",
   "status": "differs",
-  "where": "to-code.mjs:145; to-markup-build.mjs:788",
+  "where": "to-code.mjs BASE; to-markup-build.mjs",
   "stage": "S4"
  },
  {
@@ -964,8 +964,8 @@
   "opened": true,
   "basis": "page",
   "status": "held",
-  "where": "to-code.mjs:145",
-  "test": "component-contract/test-clashes-held.mjs:47"
+  "where": "to-code.mjs BASE",
+  "test": "component-contract/test-clashes-held.mjs"
  },
  {
   "id": "ua-forced",
@@ -979,8 +979,8 @@
   "opened": true,
   "basis": "page",
   "status": "held",
-  "where": "css.mjs:613",
-  "test": "test-to-code.mjs:446"
+  "where": "css.mjs declarations",
+  "test": "test-to-code.mjs"
  },
  {
   "id": "ua-motion",
@@ -1009,8 +1009,8 @@
   "opened": true,
   "basis": "page for modes; re-declaration is inference",
   "status": "held",
-  "where": "../tokens/build-tokens.mjs:509; to-markup-build.mjs:232",
-  "test": "../tokens/test-build-tokens.mjs:81"
+  "where": "../tokens/build-tokens.mjs withAliases; to-markup-build.mjs modeAttrs",
+  "test": "../tokens/test-build-tokens.mjs"
  },
  {
   "id": "dr-stroke-align",
@@ -1039,8 +1039,8 @@
   "opened": true,
   "basis": "page",
   "status": "held",
-  "where": "component-contract/css.mjs:138",
-  "test": "component-contract/test-to-code.mjs:438",
+  "where": "component-contract/css-strokes.mjs strokeChannel",
+  "test": "component-contract/test-to-code.mjs",
   "stage": "S3"
  },
  {
@@ -1055,8 +1055,8 @@
   "opened": true,
   "basis": "page",
   "status": "held",
-  "where": "to-code.mjs:1324",
-  "test": "test-to-code.mjs:1193"
+  "where": "component-facts.mjs focusedAt",
+  "test": "test-to-code.mjs"
  },
  {
   "id": "dr-box",
@@ -1070,8 +1070,8 @@
   "opened": true,
   "basis": "page",
   "status": "held",
-  "where": "to-code.mjs:143",
-  "test": "component-contract/test-clashes-held.mjs:51"
+  "where": "to-code.mjs BASE",
+  "test": "component-contract/test-clashes-held.mjs"
  },
  {
   "id": "dr-stacking",
@@ -1085,8 +1085,8 @@
   "opened": true,
   "basis": "page; reversal from auto layout not cited",
   "status": "held",
-  "where": "to-code.mjs:2641; css.mjs:740",
-  "test": "test-to-code.mjs:630"
+  "where": "to-code.mjs drawn; css.mjs declarations",
+  "test": "test-to-code.mjs"
  },
  {
   "id": "dr-line-height",
@@ -1101,7 +1101,7 @@
   "basis": "page; equivalence of AUTO is not verified",
   "status": "held",
   "where": "component-contract/rules.mjs typeFromFigma, leadingToCss; a text style's is a ratio already (tokens/from-snapshot.mjs)",
-  "test": "test-to-code-facts.mjs:281"
+  "test": "test-to-code-facts.mjs"
  },
  {
   "id": "dr-trim",
@@ -1115,8 +1115,8 @@
   "opened": true,
   "basis": "page",
   "status": "held",
-  "where": "css.mjs:908",
-  "test": "test-to-code-facts.mjs:231"
+  "where": "css.mjs declarations",
+  "test": "test-to-code-facts.mjs"
  },
  {
   "id": "dr-text-raster",
@@ -1130,9 +1130,9 @@
   "opened": true,
   "basis": "inference; no source says how much they differ",
   "status": "held",
-  "where": "component-contract/css.mjs:973",
+  "where": "component-contract/css.mjs declarations",
   "stage": "S3",
-  "test": "component-contract/test-to-code.mjs:234"
+  "test": "component-contract/test-to-code.mjs"
  },
  {
   "id": "dr-blend",
@@ -1146,8 +1146,8 @@
   "opened": true,
   "basis": "page: LINEAR_BURN is in Figma's list, and MDN's has no linear-burn",
   "status": "held",
-  "where": "component-contract/css.mjs:745",
-  "test": "component-contract/test-to-code-facts.mjs:121",
+  "where": "component-contract/css.mjs declarations",
+  "test": "component-contract/test-to-code-facts.mjs",
   "stage": "S3"
  },
  {
@@ -1162,8 +1162,8 @@
   "opened": true,
   "basis": "test: react-dom 19.2.9 server output, plus page",
   "status": "held",
-  "where": "to-markup-build.mjs:803",
-  "test": "component-contract/test-clashes-held.mjs:60"
+  "where": "to-markup-build.mjs ours",
+  "test": "component-contract/test-clashes-held.mjs"
  },
  {
   "id": "re-false-data",
@@ -1177,8 +1177,8 @@
   "opened": true,
   "basis": "test: react-dom 19.2.9 server output",
   "status": "held",
-  "where": "to-code.mjs:1284",
-  "test": "test-to-code.mjs:889"
+  "where": "to-code.mjs condition",
+  "test": "test-to-code.mjs"
  },
  {
   "id": "re-unknown-boolean",
@@ -1192,8 +1192,8 @@
   "opened": true,
   "basis": "test and page",
   "status": "held",
-  "where": "to-markup-write.mjs:118",
-  "test": "test-to-markup.mjs:108"
+  "where": "to-markup-write.mjs toReact",
+  "test": "test-to-markup.mjs"
  },
  {
   "id": "re-children-empty",
@@ -1207,8 +1207,8 @@
   "opened": true,
   "basis": "page",
   "status": "differs",
-  "where": "to-markup-build.mjs:479-481",
-  "test": "test-to-markup.mjs:1658",
+  "where": "to-markup-build.mjs drawnThere-481",
+  "test": "test-to-markup.mjs",
   "stage": "S3"
  },
  {
@@ -1223,9 +1223,9 @@
   "opened": true,
   "basis": "page",
   "status": "held",
-  "where": "component-contract/to-markup-write.mjs:59",
+  "where": "component-contract/to-markup-write.mjs jsxOf",
   "stage": "S3",
-  "test": "component-contract/test-clashes-written.mjs:25"
+  "test": "component-contract/test-clashes-written.mjs"
  },
  {
   "id": "re-hydration",
@@ -1239,8 +1239,8 @@
   "opened": true,
   "basis": "page",
   "status": "held",
-  "where": "to-markup-write.mjs:127",
-  "test": "test-to-markup.mjs:1797"
+  "where": "to-markup-write.mjs toReact",
+  "test": "test-to-markup.mjs"
  },
  {
   "id": "re-ref",
@@ -1254,8 +1254,8 @@
   "opened": true,
   "basis": "page",
   "status": "differs",
-  "where": "to-markup-write.mjs:108",
-  "test": "test-to-markup.mjs:108",
+  "where": "to-markup-write.mjs toReact",
+  "test": "test-to-markup.mjs",
   "stage": "S3"
  },
  {
@@ -1270,8 +1270,8 @@
   "opened": true,
   "basis": "inference",
   "status": "held",
-  "where": "to-markup-build.mjs:393-394",
-  "test": "test-to-markup.mjs:175"
+  "where": "to-markup-build.mjs drawnNode-394",
+  "test": "test-to-markup.mjs"
  },
  {
   "id": "re-portal-events",
@@ -1359,7 +1359,7 @@
   "basis": "recalled; open the source before building",
   "status": "held",
   "where": "component-contract/to-markup-write.mjs",
-  "test": "component-contract/test-to-markup.mjs:1476"
+  "test": "component-contract/test-to-markup.mjs"
  },
  {
   "id": "dr-rtl",
@@ -1373,9 +1373,9 @@
   "opened": true,
   "basis": "page: a border's sides (§4.5) and corners (§4.6) have flow-relative properties, a shadow's offset has none (§1); Figma has no layout direction (figma-standard rule 50). Padding, insets and a border in the layout are written so; corners that differ and a stroke on some sides drawn as a shadow are not, and to-code.mjs has to order the corners' unsets and set the inline sign first",
   "status": "held",
-  "where": "component-contract/css.mjs:162",
+  "where": "component-contract/css.mjs alongInline",
   "stage": "S3",
-  "test": "component-contract/test-clashes-written.mjs:50"
+  "test": "component-contract/test-clashes-written.mjs"
  },
  {
   "id": "dr-truncation",
@@ -1389,8 +1389,8 @@
   "opened": false,
   "basis": "recalled; open the source before building",
   "status": "held",
-  "where": "component-contract/css.mjs:946",
-  "test": "component-contract/test-clashes-held.mjs:68"
+  "where": "component-contract/css.mjs declarations",
+  "test": "component-contract/test-clashes-held.mjs"
  },
  {
   "id": "ua-autofill",

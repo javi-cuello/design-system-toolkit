@@ -5,18 +5,13 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { toCss, HOUSE, BASE } from './to-code.mjs';
 import { toReact, toElement, toSnippet } from './to-markup.mjs';
+import { uncommented } from './css.mjs';
 import { ok, passed, sheetRules, declaredAt } from './fixtures/to-code-cases.mjs';
+import { CLASS, ELEMENT, ROOT, made, sheet, say } from './fixtures/clash-cases.mjs';
 
-const { recordSettings } = createRequire(import.meta.url)('../snapshot/projects.cjs');
-const CLASS = { kind: 'class', prefix: 'ds-', part: '__' }, ELEMENT = { kind: 'element', prefix: 'ds-' };
-const ROOT = { kind: 'container', layout: { direction: 'row', gap: 4 } };
 const text = (content, more = {}) => ({ kind: 'text', parent: 'root', order: 0, content, ...more });
 const placed = (id, order, given) => ({ [id]: { kind: 'instance', parent: 'root', order, component: 'It', with: given } });
-const made = (settings, more) => recordSettings({ contract: 1, component: 'It', folder: 'it', props: {}, anatomy: { root: ROOT }, variants: [], ...more }, { ...HOUSE, ...settings });
-const code = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
-const written = (c, library = {}) => ({ react: code(toReact(c, c.folder, { naming: CLASS, library })), element: code(toElement(c, c.folder, { naming: ELEMENT, library })), kirby: code(toSnippet(c, c.folder, { naming: ELEMENT, library })) });
-const sheet = (c, settings = {}) => toCss(c, c.folder, { naming: CLASS, settings: { ...HOUSE, ...settings } });
-const say = (x) => JSON.stringify(x, null, 1);
+const written = (c, library = {}) => ({ react: uncommented(toReact(c, c.folder, { naming: CLASS, library })), element: uncommented(toElement(c, c.folder, { naming: ELEMENT, library })), kirby: uncommented(toSnippet(c, c.folder, { naming: ELEMENT, library })) });
 
 // name-innerhtml
 { const words = '<b>&{x}</b>', fixed = '<i>a & {b}</i>', name = 'dangerouslySetInnerHTML';

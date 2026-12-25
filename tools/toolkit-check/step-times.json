@@ -386,6 +386,7 @@
   "s_suite tools/snapshot/test-mcp-bridge.mjs": 1020,
   "s_suite tools/snapshot/test-mcp.mjs": 1500,
   "s_suite tools/snapshot/test-payload.mjs": 262,
+  "s_suite tools/snapshot/test-change-grades.mjs": 160,
   "s_suite tools/snapshot/test-recipes.mjs": 172,
   "s_suite tools/snapshot/test-router.mjs": 76694,
   "s_suite tools/snapshot/test-rulings-log.mjs": 138,

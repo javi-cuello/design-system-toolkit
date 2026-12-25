@@ -1033,6 +1033,7 @@ tools/snapshot/test-main-root.cjs                                -
 tools/snapshot/test-mcp.mjs                                      -
 tools/snapshot/test-mcp-bridge.mjs                               -
 tools/snapshot/test-payload.mjs                                  -
+tools/snapshot/test-change-grades.mjs                            -
 tools/snapshot/test-recipes.mjs                                  -
 tools/snapshot/test-router.mjs                                   -
 tools/snapshot/test-rulings-log.mjs                              -

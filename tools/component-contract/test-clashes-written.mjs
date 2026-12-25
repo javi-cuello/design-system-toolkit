@@ -9,14 +9,9 @@ import { toReact, toSnippet, toElement } from './to-markup.mjs';
 import * as NAMES from '../shared/code-names.mjs';
 import { insetStrokeVars } from '../parity/values.mjs';
 import { ok, passed, sheetRules, declaredAt } from './fixtures/to-code-cases.mjs';
+import { CLASS, ELEMENT, ROOT, made, sheet, say } from './fixtures/clash-cases.mjs';
 
-const { recordSettings } = createRequire(import.meta.url)('../snapshot/projects.cjs');
-const CLASS = { kind: 'class', prefix: 'ds-', part: '__' }, ELEMENT = { kind: 'element', prefix: 'ds-' };
-const ROOT = { kind: 'container', layout: { direction: 'row', gap: 4 } };
-const made = (settings, more) => recordSettings({ contract: 1, component: 'It', folder: 'it', props: {}, anatomy: { root: ROOT }, variants: [], ...more }, { ...HOUSE, ...settings });
 const react = (c, library = {}) => toReact(c, c.folder, { naming: CLASS, library });
-const sheet = (c, settings = {}) => toCss(c, c.folder, { naming: CLASS, settings: { ...HOUSE, ...settings } });
-const say = (x) => JSON.stringify(x, null, 1);
 
 // re-keys: a list's key is its item's own identity, never its place; what is no list has none
 { const text = (content) => made({}, { props: content === '{label}' ? { label: { type: 'string', default: 'a', figma: 'Label', sets: ['label'] } } : {}, anatomy: { root: ROOT, label: { kind: 'text', parent: 'root', order: 0, content, paragraphSpacing: 8 } } });

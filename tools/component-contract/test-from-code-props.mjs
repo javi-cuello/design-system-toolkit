@@ -2,7 +2,7 @@
 // tools/component-contract/from-code.mjs: which value of a prop or swap a reading takes, and a placed layer's box fields and
 // stacking beside the design's. No browser.
 import { sourceOf } from './source-of.mjs';
-import { asFigma, cornerOf, cornersOf, zeroTokens, carries, axisValueOf, attrsByArg, restStated, defaultsByArg, placedAxes, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, figmaNameIn, asShape, drawnShape, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, boundText, keepsName, modeKeysOf, shownRead, stackLikeDesign, assistsOf, joinedPropKeys, stackPaths } from './from-code.mjs';
+import { asFigma, cornerOf, cornersOf, zeroTokens, carries, axisValueOf, attrsByArg, restStated, defaultsByArg, placedAxes, asDesignSwaps, selfSlotControl, slotProp, dropPlaced, glyphSwaps, figmaNameIn, asShape, drawnShape, placedHere, layerShown, shownState, aroundGone, drawnAtZero, markFill, glyphless, seeThrough, withsOf, wrapGlyph, wholeShadowStyle, boundText, keepsName, modeKeysOf, shownRead, stackLikeDesign, assistsOf, joinedPropKeys } from './from-code.mjs';
 import { createRequire } from 'node:module';
 const { expand, byComponentName } = createRequire(import.meta.url)('./derive.cjs');
 import { shadowKey } from '../parity/external.mjs';
@@ -562,48 +562,6 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     Object.keys(cased.props).join() === 'styleOption' && cased.variants.length === 1 && cased.variants[0].when.styleOption === 'Compact', JSON.stringify(cased));
   const bool = joinedPropKeys({ props: { open: { type: 'boolean', default: false, code: 'open' } }, anatomy: {}, variants: [] }, { expanded: { type: 'boolean', default: false, figma: 'Expanded' } }, { expanded: 'open' });
   ok('…while a boolean joined by its arg alone is left as it was (only an enum\'s bare arg says its values)', Object.keys(bool.props).join() === 'open', JSON.stringify(bool)); }
-{ // 2026-11-28: a placed instance the design stacks first on top where its component, at its props, stacks none (a
-  // checkbox's toggletip): the reading keeps no layout for it (its component's), and where the page draws its children
-  // apart, how they stack shows nowhere, so it is the design's; where they meet, or the override changes more, it is not
-  // (byComponentName from derive.cjs, imported above)
-  const lay = { direction: 'column', gap: 0, align: 'end', crossAlign: 'center', padding: { top: 0, end: 0, bottom: 0, start: 0 } };
-  const tip = { contract: 1, component: 'Tip', props: {}, anatomy: { root: { kind: 'container', layout: lay }, a: { kind: 'container', parent: 'root' }, b: { kind: 'container', parent: 'root' } }, variants: [] };
-  const design = { props: { on: { type: 'boolean', default: false } }, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } } },
-    variants: [{ when: { on: true }, add: { tip: { kind: 'instance', parent: 'root', component: 'Tip', layout: { ...lay, firstOnTop: true } } } }] };
-  const read = (overlap) => ({ props: { on: { type: 'boolean', default: false } }, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } } },
-    variants: [{ when: { on: true }, add: { tip: { kind: 'instance', parent: 'root', component: 'Tip', ...(overlap && { overlap: true }) } } }] });
-  const at = (c) => (expand(c, { on: true }).tip || {}).layout;
-  const apart = read(false), met = read(true), more = read(false);
-  stackLikeDesign(apart, design, (t) => t, byComponentName([tip]));
-  stackLikeDesign(met, design, (t) => t, byComponentName([tip]));
-  stackLikeDesign(more, { ...design, variants: [{ when: { on: true }, add: { tip: { kind: 'instance', parent: 'root', component: 'Tip', layout: { ...lay, align: 'start', firstOnTop: true } } } }] }, (t) => t, byComponentName([tip]));
-  ok('a placed instance stacked first on top by the design alone takes it where its children are drawn apart; not where they meet, nor where the override changes more',
-    JSON.stringify(at(apart)) === JSON.stringify({ ...lay, firstOnTop: true }) && at(met) === undefined && at(more) === undefined, JSON.stringify([at(apart), at(met), at(more)]));
-  // (2026-12-10: one whose component draws one child at its props, a toggletip shut, orders nothing: left as read)
-  const tip1 = { ...tip, anatomy: { root: tip.anatomy.root, a: tip.anatomy.a } }, shut = read(false);
-  stackLikeDesign(shut, design, (t) => t, byComponentName([tip1]));
-  ok('…and one whose component draws one child there takes nothing: its stacking orders nothing', at(shut) === undefined, JSON.stringify(at(shut)));
-  // 2026-11-30: its tags say what it took: the layout whole for the instance (no layout of the code's there), so a guess
-  const was = read(false), now = structuredClone(was); stackLikeDesign(now, design, (t) => t, byComponentName([tip]));
-  ok('stackPaths: a layout the code has none of, taken whole on a layer of its own, is tagged as the layout', JSON.stringify(stackPaths(was, now)) === JSON.stringify(['variants.1.set.tip.layout']), JSON.stringify(stackPaths(was, now)));
-  // 2026-12-03: a placed instance's insides the reading draws (its mapping names them: a page footer's Button > Content),
-  // which the design lists none of: stacked as the placed component's own drawing at the instance's props stacks them,
-  // as the component's own reading takes it, never left unread (a content of two children on a project's page, where
-  // they cannot meet; of one child it orders nothing and is left as read, 2026-12-10)
-  const btn = { contract: 1, component: 'Button', props: {}, anatomy: { root: { kind: 'container', layout: lay }, content: { kind: 'container', parent: 'root', layout: { ...lay, firstOnTop: true } }, 'content/a': { kind: 'text', parent: 'content' }, 'content/c': { kind: 'text', parent: 'content' } }, variants: [] };
-  const footer = { props: {}, anatomy: { root: { kind: 'container', layout: lay }, b: { kind: 'instance', parent: 'root', component: 'Button' } }, variants: [] };
-  const placed = { props: {}, anatomy: { root: { kind: 'container', layout: lay }, b: { kind: 'instance', parent: 'root', component: 'Button' }, 'b/content': { kind: 'container', parent: 'b', layout: { ...lay } }, 'b/content/a': { kind: 'text', parent: 'b/content' }, 'b/content/c': { kind: 'text', parent: 'b/content' } }, variants: [] };
-  stackLikeDesign(placed, footer, (t) => t, byComponentName([btn]));
-  ok('inside a placed instance the design lists none of, the reading\'s insides stack as the placed component\'s own', placed.anatomy['b/content'].layout.firstOnTop === true, JSON.stringify(placed.anatomy['b/content']));
-  // (review of 2026-12-10: the component's layers are counted under their holder as keyed, so a content the code draws
-  // with one child where the component draws two is no lone box, and a box holding the instance with one child is one)
-  const short = { props: {}, anatomy: { root: { kind: 'container', layout: lay }, b: { kind: 'instance', parent: 'root', component: 'Button' }, 'b/content': { kind: 'container', parent: 'b', layout: { ...lay } }, 'b/content/a': { kind: 'text', parent: 'b/content' } }, variants: [] };
-  stackLikeDesign(short, footer, (t) => t, byComponentName([btn]));
-  const outer = { props: {}, anatomy: { root: { kind: 'container', layout: { ...lay } }, b: { kind: 'instance', parent: 'root', component: 'Button' } }, variants: [] };
-  stackLikeDesign(outer, { ...footer, anatomy: { ...footer.anatomy, root: { kind: 'container', layout: { ...lay, firstOnTop: true } } } }, (t) => t, byComponentName([btn]));
-  ok('…a content of one child in code and two in the component takes the component\'s; the box holding the instance alone is left as read',
-    short.anatomy['b/content'].layout.firstOnTop === true && !outer.anatomy.root.layout.firstOnTop, JSON.stringify([short.anatomy['b/content'], outer.anatomy.root]));
-}
 { const F = await import('./from-code.mjs');
   const swap = (empty) => ({ contract: 1, component: 'chip', props: { iconName: { type: 'swap', default: 'none', code: 'iconName', shows: ['icon'], glyph: 'house', ...(empty && { empty }) } },
     anatomy: { root: { kind: 'container' } }, variants: [{ when: { iconName: 'house' }, add: { icon: { kind: 'graphic', parent: 'root' } } }] });

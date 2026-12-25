@@ -656,39 +656,6 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     && 'chip/text' in derive(holder('Text/strong', 'Save'), ['Chip']).anatomy && selfCheck(holder('Text/danger', 'Save'), over, ['Chip'], { mains }).length === 0);
 }
 {
-  // (2026-12-20) a layer stretched to its parent in a placed component (a focus ring 4 out on every side of a 16 box) is
-  // as big there as the parent less its offsets, 24, a size its component states none of: no override, left out. Kept, an
-  // instance the walk opened at one combination stated the ring and one it left closed at another removed it, so the
-  // contract said no ring where the placed component draws one (a radio's checked focus state)
-  const ring = (w) => ({ name: 'Ring', type: 'RECTANGLE', x: -4, y: -4, w, h: w, sizing: 'FIXED/FIXED', constraints: 'STRETCH/STRETCH', strokes: ['Border/focus'], strokeWeight: 2 });
-  const box = (w) => ({ name: 'Box', type: 'FRAME', x: 4, y: 4, w: 16, h: 16, sizing: 'FIXED/FIXED', children: [{ name: 'Dot', type: 'RECTANGLE', x: 0, y: 0, w: 16, h: 16, sizing: 'FIXED/FIXED', constraints: 'SCALE/SCALE', fills: ['Bg/dot'] }, ring(w)] });
-  const mark = { name: 'Mark', id: '9:40', props: { Checked: ['False', 'True'] }, variants: ['False', 'True'].map((v) => ({ name: `Checked=${v}`, type: 'COMPONENT', layout: 'HORIZONTAL', pad: [4, 4, 4, 4], w: 24, h: 24, sizing: 'FIXED/FIXED', align: 'CENTER/CENTER', children: [box(24)] })) };
-  const placed = (v, open, w) => ({ name: 'Mark', type: 'INSTANCE', instanceOf: 'Mark', props: { Checked: v }, layout: 'HORIZONTAL', pad: [4, 4, 4, 4], w: 24, h: 24, sizing: 'FIXED/FIXED', align: 'CENTER/CENTER', ...(open && { overrides: ['name'], children: [box(w)] }) });
-  const radio = (w) => ({ name: 'Radio', id: '9:41', props: { Checked: ['False', 'True'] }, variants: [
-    { name: 'Checked=False', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', align: 'MIN/CENTER', children: [placed('False', true, w)] },
-    { name: 'Checked=True', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', align: 'MIN/CENTER', children: [placed('True', false)] }] });
-  const mains = mainsFrom({ Mark: mark }), said = (c) => JSON.stringify([c.anatomy, c.variants]);
-  const same = derive(radio(24), ['Mark'], { mains }), over = derive(radio(28), ['Mark'], { mains });
-  // covers derive: instance-overrides nested-instance
-  ok('a layer stretched to its parent in a placed component, as big as the parent less its offsets, is its component\'s: left out, never removed where the walk leaves the instance closed; another size stays an override',
-    !/mark\/box/.test(said(same)) && over.anatomy['mark/box/ring'] && over.anatomy['mark/box/ring'].width === 28, said(same));
-  // (2026-12-20) one another variant keeps as an override (28 there) is never cut where it is only stretched (24): cut in
-  // one variant and kept in the other, the variants' delta removed it, or left it out of an add, where it is drawn (a
-  // tab's indicator cut in one layout and set in the others: a remove for a layer that is drawn)
-  const mixed = { ...radio(24), variants: [radio(24).variants[0], { ...radio(28).variants[0], name: 'Checked=True', children: [placed('True', true, 28)] }] };
-  const m = derive(mixed, ['Mark'], { mains }), drawn = (v) => expand(m, { checked: v })['mark/box/ring'];
-  ok('…but one another variant keeps as an override is kept where it is only stretched: never removed nor dropped where drawn',
-    !/"remove":\[[^\]]*mark\/box/.test(said(m)) && drawn(false) && drawn(false).width === 24 && drawn(true) && drawn(true).width === 28, said(m));
-  // (2026-12-20) the cut is a design's derive alone (anatomies' passes, `stretched`): any other caller of ownInsides, to-figma's
-  // test of a hidden layer or a contract drawn back, compares the size as stated (the walk's copy: no point, no constraints
-  // but a scale on both axes, asInInstance), or a placed tab's swapped icon, stated beside its stretched indicator, was cut as its component's in the reading (a swapped icon drawn null)
-  const asDesign = (stretched) => { const own = (k) => { const e = JSON.parse(JSON.stringify(mains('Mark').anatomy[k])); delete e.absolute; if (!(e.constraints && e.constraints.horizontal === 'scale' && e.constraints.vertical === 'scale')) delete e.constraints; return e; };
-    const A = { root: { kind: 'container' }, mark: { kind: 'instance', parent: 'root', component: 'Mark', with: { Checked: 'False' }, width: 24, height: 24, order: 0 }, 'mark/box': { ...own('box'), parent: 'mark' }, 'mark/box/dot': { ...own('box/dot'), parent: 'mark/box' }, 'mark/box/ring': { ...own('box/ring'), parent: 'mark/box', width: 24, height: 24 } };
-    ownInsides(A, mains, { partial: true, ...(stretched && { stretched }) }); return Object.keys(A); };
-  ok('…and only a design\'s derive cuts it: ownInsides asked by any other caller keeps the stretched size as stated',
-    asDesign(false).includes('mark/box/ring') && !asDesign(true).includes('mark/box/ring'), JSON.stringify([asDesign(false), asDesign(true)]));
-}
-{
   // (the swapped-in icon clips as its own root does: no stop the swapped-out one's walk says is carried, 2026-12-20)
   // (2026-12-18) an icon a held instance's swap puts in, its target held too: drawn at the size the component places it
   // (its glyph scaled to it) and in the colour the component gives its own icon (Figma keeps that override across the
@@ -1578,7 +1545,6 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   ok('an unbound side of padding is its number beside the bound sides', JSON.stringify(got) === JSON.stringify({ top: 40, end: 'Spacing/0', bottom: 'Spacing/0', start: 'Spacing/0' }));
 }
 
-
 // a frame with no auto layout whose padding is bound keeps it (Figma holds a frame's padding there): each bound side is said
 {
   const v = { name: 'Size=Large', id: '9:1', type: 'COMPONENT', w: 12, h: 12, layout: 'NONE', sizing: 'FIXED/FIXED', bindings: { pad: [null, 'space/025', null, 'space/025'] }, children: [] };
@@ -1586,7 +1552,6 @@ ok('combinations too many to list are said to be unlisted, never left to read as
   // covers derive: padding var-float
   ok('a frame with no auto layout says the sides its padding binds, and no layout', root.layout === undefined && JSON.stringify(root.padding) === JSON.stringify({ end: 'space/025', start: 'space/025' }), root);
 }
-
 
 // a size bound to a token on an axis an instance hugs or fills draws nothing (figma-fact:hug-ignores-bound-size,
 // figma-fact:size-binding-inert-under-fill): the word is said, the binding not, its minimum's own token kept; on an axis
@@ -1603,7 +1568,6 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     e && e.width === 'hug' && e.bound === undefined && e.minWidth === 'Min width' && f && f.height === 'fill' && f.bound === undefined
     && p && p.width === 'Pin width' && p.height === 'fill' && p.bound === undefined, [e, f, p]);
 }
-
 
 {
   // a placed instance's own styling equal to its component's root, at the instance's props, is the component's
@@ -1631,7 +1595,6 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     ok('an instance\'s sizes kept only while empty, its component\'s own, go whole, the note with them; one of its own keeps its note',
       a.minWidth === undefined && a.whileEmpty === undefined && b.minWidth === 80 && JSON.stringify(b.whileEmpty) === '["minWidth"]'); }
 }
-
 
 {
   // the one spelling every reader writes: a stroke even on four sides is one weight

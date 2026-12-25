@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
-import { ok, passed } from './fixtures/cases.mjs';
+import { ok, passed, flag, words } from './fixtures/cases.mjs';
 import { HOUSE } from './to-code.mjs';
 import { toReact, toElement, toSnippet } from './to-markup.mjs';
 import { siteFiles } from './site.mjs';
@@ -92,7 +92,6 @@ const SAID = { ...HOUSE, componentKinds: KINDS, checkedAxis: 'Selected', textEnt
   Select: 'select', Option: 'option', 'Icon button': 'button', Segment: 'button', Tab: 'button', 'Plain tab': 'button', 'Toolbar button': 'button', 'Accordion header': 'button',
   'Go state': 'button', 'Item state': 'button', Trigger: 'button', 'Go item': 'button', 'Go button': 'button', 'Page link': 'a', 'Paged link': 'a', 'Next link': 'a', Pages: 'nav', 'Page size': 'select', 'Choice group': 'fieldset', Legend: 'legend', 'Tree item': 'li', Tree: 'ul', 'Link tab': 'a', 'Tab nav': 'nav' } };
 const library = {};
-const flag = (figma) => ({ type: 'boolean', default: false, figma }), words = (figma, value, sets) => ({ type: 'string', default: value, figma, sets: [sets] });
 const box = (parent, order = 0) => ({ kind: 'container', layout: { direction: 'row', gap: 4 }, ...(parent && { parent, order }) });
 const text = (parent, order, content) => ({ kind: 'text', parent, order, content }), drawing = (parent, order) => ({ kind: 'graphic', parent, order, width: 16, height: 16 });
 const place = (parent, order, component, x) => ({ kind: 'instance', parent, order, component, ...(x && { with: x }) });

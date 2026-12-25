@@ -6,10 +6,10 @@ import { createRequire } from 'node:module';
 import { ok, passed } from './fixtures/drawn-offline.mjs';
 import { boxed } from './fixtures/page-stand-ins.mjs';
 import { same as sameJson } from './read-cache.mjs';
-import { markColourInside, modesInside, stackLikeDesign, stackPaths, statedIn } from './from-code.mjs';
+import { markColourInside, modesInside, stackLikeDesign, stackPaths, statedIn, unplacedIn, placedLayoutOf } from './from-code.mjs';
 import { withDrawnWords } from './from-code-sources.mjs';
 import { toCss } from './to-code.mjs';
-const derive = createRequire(import.meta.url)('./derive.cjs'), { expand } = derive;
+const derive = createRequire(import.meta.url)('./derive.cjs'), { expand, byComponentName } = derive;
 { // a colour read on a mark that is a held drawing's instance goes to the graphic inside its boxes, where the design says it
   const warn = { component: 'Warn', props: {}, anatomy: { root: { kind: 'container' }, box: { kind: 'container', parent: 'root', width: 15 }, 'box/glyph': { kind: 'graphic', parent: 'box', background: 'C/icon', width: 15, paths: [{ data: 'M0' }], constraints: { horizontal: 'scale' }, absolute: { x: 0, y: 0 } } }, variants: [] };
   const flat = { component: 'Flat', props: {}, anatomy: { root: { kind: 'container' }, glyph: { kind: 'graphic', parent: 'root', background: 'C/icon' } }, variants: [] };
@@ -277,4 +277,119 @@ const box = (order, parent) => ({ kind: 'container', parent, order });
 { const c = (v) => withDrawnWords({ props: { label: { type: 'string', sets: ['a'] } }, anatomy: { a: { kind: 'text', content: 'Go' } }, variants: [{ when: { on: true }, set: { 'a.content': v } }] }).label.default;
   ok('…the words a variant sets on a layer counted with them', c('Stop') === undefined && c('Go') === 'Go' && c('{other}') === 'Go', JSON.stringify([c('Stop'), c('Go')])); }
 // Report: 3a2807d4 — with no design read, a value named none was taken to show nothing by its name
+
+{ const raw = [{ id: 'root', kind: 'container' }, { id: 'pin', kind: 'instance', parent: 'root' }, { id: 'mark', kind: 'graphic', parent: 'pin' },
+    { id: 'box', kind: 'container', parent: 'pin', layout: { direction: 'row' } }, { id: 'dot', kind: 'graphic', parent: 'box' }, { id: 'free', kind: 'graphic', parent: 'root' }];
+  ok('a part inside a placed component, in a box with no auto layout, has no place read (the design writes none); in flow or outside one, it does',
+    unplacedIn(raw, raw[2]) && !unplacedIn(raw, raw[4]) && !unplacedIn(raw, raw[5]) && !unplacedIn(raw, raw[0]));
+  ok('a part placed absolutely in a placed component whose main has auto layout keeps its place (a button\'s focus ring)',
+    !unplacedIn(raw, raw[2], (u) => (u.kind === 'instance' ? { direction: 'row' } : u.layout)));
+  // (2026-11-28: a layer the placed component does not have, the design's own added inside its instance, is placed by
+  // the design, as derive gives it its place: a state layer stretched over a slider's handle)
+  const knob = { component: 'Knob', props: { on: { type: 'boolean', default: false } }, variants: [{ when: { on: true }, add: { glow: { kind: 'graphic', parent: 'root' } } }], anatomy: { root: { kind: 'container' }, grip: { kind: 'graphic', parent: 'root' } } };
+  const held = [{ id: 'root', kind: 'container' }, { id: 'knob', kind: 'instance', parent: 'root', component: 'Knob' }, { id: 'knob/grip', kind: 'graphic', parent: 'knob', order: 0 }, { id: 'knob/layer', kind: 'graphic', parent: 'knob', order: 1, name: 'Layer' }];
+  const mainOf = (n) => (n === 'Knob' ? knob : null);
+  const { autoSized, outOfFlowIn, statedIn, statedCentre, asFigma: shapedOf, addedIn } = await import('./from-code.mjs');
+  // (2026-12-11, no guesses: a box measured at the middle is centred only where its declarations centre it: 50% and a
+  // translate of -50% on that axis, or auto margins between two insets; a translate of another
+  // length or another transform that happens to land it there is no centre)
+  // covers from-code: css-margin-auto
+  ok('a box is centred on an axis only where CSS states it: 50% and -50% there, or auto margins between two insets; never by sitting there',
+    statedCentre({ left: '50%', translate: '-50% 0' }, 'horizontal') && !statedCentre({ left: '50%', top: '4px', translate: '-50% 0' }, 'vertical')
+    // (right to left, report a2920d15: the inline shift by the direction's sign, rules.mjs CENTRE_SHIFT; never on the block axis)
+    && statedCentre({ 'inset-inline-start': 'round(50%, 1px)', translate: 'calc(-50% * var(--inline-sign, 1)) 0' }, 'horizontal')
+    && !statedCentre({ 'inset-block-start': 'round(50%, 1px)', translate: '0 calc(-50% * var(--inline-sign, 1))' }, 'vertical')
+    && statedCentre({ top: 'calc(50% + 4px)', transform: 'translateY(-50%)' }, 'vertical') && !statedCentre({ top: '50%', transform: 'translateX(-50%)' }, 'vertical')
+    && statedCentre({ inset: '0', margin: 'auto' }, 'horizontal') && statedCentre({ left: '0', right: '0', 'margin-inline': 'auto' }, 'horizontal') && !statedCentre({ inset: '0', margin: '0 auto' }, 'vertical')
+    && !statedCentre({ left: '0', right: '0', margin: '0' }, 'horizontal') && !statedCentre({ left: '12px', translate: '-20px 0' }, 'horizontal') && !statedCentre({ left: '12px', transform: 'rotate(45deg)' }, 'horizontal')
+    && !statedCentre({}, 'horizontal') && !statedCentre({ translate: '7px 0' }, 'horizontal') && !statedCentre({ transform: 'rotate(45deg)' }, 'vertical')
+    // (review: a static position is the parent's alignment's, not read here; two spellings that differ are the cascade's)
+    && !statedCentre({ left: '50%', 'inset-inline-start': '0', translate: '-50% 0' }, 'horizontal') && !statedCentre({ inset: '0', 'margin-left': '0', 'margin-inline': 'auto' }, 'horizontal'));
+  // (the middle rounded to whole px, as css.mjs writes a centre (figma-fact:centre-follows-rounded-middle), as written and
+  // as Chrome serializes it, its length first; a round() of anything but the half is no centre)
+  ok('…or at the middle rounded to whole px, kept off it by a length or not, as written or as Chrome serializes it',
+    statedCentre({ top: 'round(50%, 1px)', translate: '0 -50%' }, 'vertical') && statedCentre({ 'inset-block-start': 'calc(-1.5px + round(50%, 1px))', translate: '0 -50%' }, 'vertical')
+    && statedCentre({ left: 'calc(round(50%, 1px) + 0.25rem)', transform: 'translateX(-50%)' }, 'horizontal') && !statedCentre({ top: 'round(up, 50%, 1px)', translate: '0 -50%' }, 'vertical')
+    && !statedCentre({ top: 'calc(round(50%, 1px) + 10%)', translate: '0 -50%' }, 'vertical'));
+  { const a = Object.fromEntries(held.map((r) => [r.id, r]));
+    const layer = { kind: 'graphic', parent: 'knob', absolute: { x: 0, y: 0, end: 0, bottom: 0 }, constraints: { horizontal: 'stretch', vertical: 'stretch' } };
+    const c = { component: 'Holder', props: {}, variants: [], anatomy: { root: { kind: 'container' }, knob: { kind: 'instance', parent: 'root', component: 'Knob' }, 'knob/layer': layer } };
+    c.props = { size: { type: 'enum', values: ['lg', 'sm'], default: 'lg' } }; c.variants = [{ when: { size: 'sm' }, set: { 'knob/layer.absolute': { x: 0, y: -4, end: 0, bottom: 0 } } }];
+    const keptSet = (shapedOf(c, { added: new Set(['knob/layer']) }).contract.variants[0] || {}).set || {};
+    const kept = shapedOf(c, { added: new Set(['knob/layer']) }).contract.anatomy['knob/layer'], dropped = shapedOf(c).contract.anatomy['knob/layer'];
+    ok('the layers a placed component does not have are found as such, the base\'s and a variant\'s add, one it has not', (() => { const at = addedIn({ ...c, variants: [{ when: { size: 'sm' }, add: { 'knob/extra': { kind: 'container', parent: 'knob', name: 'Extra' } } }], anatomy: Object.fromEntries(held.map(({ id, ...r }) => [id, r])) }, mainOf); return at.has('knob/layer') && at.has('knob/extra') && !at.has('knob/grip') && !at.has('knob'); })());
+    ok('a layer a placed component does not have keeps its place, and a variant\'s of it, in the reading\'s shape, as derive keeps them; one it has keeps none',
+      !statedIn(a, 'knob', 'knob/layer', knob, mainOf) && statedIn(a, 'knob', 'knob/grip', knob, mainOf) && !!kept.absolute && !!kept.constraints && !dropped.absolute && !dropped.constraints && !!keptSet['knob/layer.absolute'], JSON.stringify([kept, dropped, keptSet])); }
+  const layoutOfMain = (u) => (u.kind === 'instance' ? (mainOf(u.component) || {}).anatomy.root.layout : u.layout);
+  ok('a part out of the flow says position only where its parent lays out: a placed component whose main has no auto layout is a frame, one the library does not hold is taken to lay out',
+    !outOfFlowIn(held[1], layoutOfMain, (u) => mainOf(u.component)) && outOfFlowIn({ kind: 'instance', component: 'Other' }, layoutOfMain, () => null)
+    && outOfFlowIn({ kind: 'container', layout: { direction: 'row' } }) && !outOfFlowIn({ kind: 'container' }) && outOfFlowIn(null));
+  ok('an absolutely placed box whose size a variant takes back (unset, initial, revert) shrinks to fit, as auto does; a length does not',
+    ['', 'auto', 'fit-content', 'unset', 'initial', 'revert', 'revert-layer', ' unset '].every(autoSized) && !['2.5rem', '40px', '100%'].some(autoSized));
+  ok('a layer a placed component does not have is placed by the design; one it has, at these props or a variant\'s, stays its component\'s',
+    !unplacedIn(held, held[3], undefined, mainOf) && unplacedIn(held, held[2], undefined, mainOf) && unplacedIn(held, held[3])
+    && unplacedIn([...held, { id: 'knob/glow', kind: 'graphic', parent: 'knob', order: 2 }], { id: 'knob/glow', kind: 'graphic', parent: 'knob', order: 2 }, undefined, mainOf)
+    // (one that only shares a part's name, under another parent, is the design's own: an added icon; matched as derive
+    // matches the design's, placedMatch)
+    && !unplacedIn([...held, { id: 'knob/grip/glow', kind: 'graphic', parent: 'knob/grip', order: 0 }], { id: 'knob/grip/glow', kind: 'graphic', parent: 'knob/grip', order: 0 }, undefined, mainOf));
+  // (2026-12-21: a placed component whose root lays out a row at one value and places its parts absolutely at another,
+  // read at the props it is drawn at: an avatar's image at its hexagon appearance has no place of its own to read)
+  { const badge = { component: 'Badge', props: { shape: { type: 'enum', values: ['round', 'hex'], default: 'round', figma: 'shape' } },
+      anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, face: { kind: 'graphic', parent: 'root' } },
+      variants: [{ when: { shape: 'hex' }, set: { 'root.layout': null }, remove: ['face'], add: { image: { kind: 'container', parent: 'root', absolute: { x: 1, y: 0 } } } }] };
+    const of = (n) => (n === 'Badge' ? badge : null);
+    const at = (w) => [{ id: 'root', kind: 'container' }, { id: 'badge', kind: 'instance', parent: 'root', component: 'Badge', ...(w && { with: w }) }, { id: 'badge/image', kind: 'container', parent: 'badge', order: 0 }];
+    const hex = at({ shape: 'hex' }), round = at({ shape: 'round' }), byId = new Map([['badge', { shape: 'hex' }]]);
+    ok('a placed component\'s layout is its main\'s root at the props it is drawn at: a part it places absolutely there has no place read; at its default, laid out, one does',
+      placedLayoutOf(of)(hex[1]) == null && placedLayoutOf(of)(round[1]).direction === 'row' && placedLayoutOf(of, byId)(at()[1]) == null
+      && unplacedIn(hex, hex[2], placedLayoutOf(of), of) && !unplacedIn(round, round[2], placedLayoutOf(of), of) && placedLayoutOf(of)(hex[0]) === undefined); }
+  // (2026-11-27: one in another library's icon drawn open inside a placed component is placed by the design: a field's
+  // open chevron's glyph at its point)
+  const open = [...raw, { id: 'chev', kind: 'container', foreign: 'Chevron--up', parent: 'pin' }, { id: 'glyph', kind: 'graphic', parent: 'chev' }];
+  ok('…but a part in another library\'s instance drawn open inside it has its place read', !unplacedIn(open, open[7])); }
+
+
+{ // 2026-11-28: a placed instance the design stacks first on top where its component, at its props, stacks none (a
+  // checkbox's toggletip): the reading keeps no layout for it (its component's), and where the page draws its children
+  // apart, how they stack shows nowhere, so it is the design's; where they meet, or the override changes more, it is not
+  // (byComponentName from derive.cjs, imported above)
+  const lay = { direction: 'column', gap: 0, align: 'end', crossAlign: 'center', padding: { top: 0, end: 0, bottom: 0, start: 0 } };
+  const tip = { contract: 1, component: 'Tip', props: {}, anatomy: { root: { kind: 'container', layout: lay }, a: { kind: 'container', parent: 'root' }, b: { kind: 'container', parent: 'root' } }, variants: [] };
+  const design = { props: { on: { type: 'boolean', default: false } }, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } } },
+    variants: [{ when: { on: true }, add: { tip: { kind: 'instance', parent: 'root', component: 'Tip', layout: { ...lay, firstOnTop: true } } } }] };
+  const read = (overlap) => ({ props: { on: { type: 'boolean', default: false } }, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } } },
+    variants: [{ when: { on: true }, add: { tip: { kind: 'instance', parent: 'root', component: 'Tip', ...(overlap && { overlap: true }) } } }] });
+  const at = (c) => (expand(c, { on: true }).tip || {}).layout;
+  const apart = read(false), met = read(true), more = read(false);
+  stackLikeDesign(apart, design, (t) => t, byComponentName([tip]));
+  stackLikeDesign(met, design, (t) => t, byComponentName([tip]));
+  stackLikeDesign(more, { ...design, variants: [{ when: { on: true }, add: { tip: { kind: 'instance', parent: 'root', component: 'Tip', layout: { ...lay, align: 'start', firstOnTop: true } } } }] }, (t) => t, byComponentName([tip]));
+  ok('a placed instance stacked first on top by the design alone takes it where its children are drawn apart; not where they meet, nor where the override changes more',
+    JSON.stringify(at(apart)) === JSON.stringify({ ...lay, firstOnTop: true }) && at(met) === undefined && at(more) === undefined, JSON.stringify([at(apart), at(met), at(more)]));
+  // (2026-12-10: one whose component draws one child at its props, a toggletip shut, orders nothing: left as read)
+  const tip1 = { ...tip, anatomy: { root: tip.anatomy.root, a: tip.anatomy.a } }, shut = read(false);
+  stackLikeDesign(shut, design, (t) => t, byComponentName([tip1]));
+  ok('…and one whose component draws one child there takes nothing: its stacking orders nothing', at(shut) === undefined, JSON.stringify(at(shut)));
+  // 2026-11-30: its tags say what it took: the layout whole for the instance (no layout of the code's there), so a guess
+  const was = read(false), now = structuredClone(was); stackLikeDesign(now, design, (t) => t, byComponentName([tip]));
+  ok('stackPaths: a layout the code has none of, taken whole on a layer of its own, is tagged as the layout', JSON.stringify(stackPaths(was, now)) === JSON.stringify(['variants.1.set.tip.layout']), JSON.stringify(stackPaths(was, now)));
+  // 2026-12-03: a placed instance's insides the reading draws (its mapping names them: a page footer's Button > Content),
+  // which the design lists none of: stacked as the placed component's own drawing at the instance's props stacks them,
+  // as the component's own reading takes it, never left unread (a content of two children on a project's page, where
+  // they cannot meet; of one child it orders nothing and is left as read, 2026-12-10)
+  const btn = { contract: 1, component: 'Button', props: {}, anatomy: { root: { kind: 'container', layout: lay }, content: { kind: 'container', parent: 'root', layout: { ...lay, firstOnTop: true } }, 'content/a': { kind: 'text', parent: 'content' }, 'content/c': { kind: 'text', parent: 'content' } }, variants: [] };
+  const footer = { props: {}, anatomy: { root: { kind: 'container', layout: lay }, b: { kind: 'instance', parent: 'root', component: 'Button' } }, variants: [] };
+  const placed = { props: {}, anatomy: { root: { kind: 'container', layout: lay }, b: { kind: 'instance', parent: 'root', component: 'Button' }, 'b/content': { kind: 'container', parent: 'b', layout: { ...lay } }, 'b/content/a': { kind: 'text', parent: 'b/content' }, 'b/content/c': { kind: 'text', parent: 'b/content' } }, variants: [] };
+  stackLikeDesign(placed, footer, (t) => t, byComponentName([btn]));
+  ok('inside a placed instance the design lists none of, the reading\'s insides stack as the placed component\'s own', placed.anatomy['b/content'].layout.firstOnTop === true, JSON.stringify(placed.anatomy['b/content']));
+  // (review of 2026-12-10: the component's layers are counted under their holder as keyed, so a content the code draws
+  // with one child where the component draws two is no lone box, and a box holding the instance with one child is one)
+  const short = { props: {}, anatomy: { root: { kind: 'container', layout: lay }, b: { kind: 'instance', parent: 'root', component: 'Button' }, 'b/content': { kind: 'container', parent: 'b', layout: { ...lay } }, 'b/content/a': { kind: 'text', parent: 'b/content' } }, variants: [] };
+  stackLikeDesign(short, footer, (t) => t, byComponentName([btn]));
+  const outer = { props: {}, anatomy: { root: { kind: 'container', layout: { ...lay } }, b: { kind: 'instance', parent: 'root', component: 'Button' } }, variants: [] };
+  stackLikeDesign(outer, { ...footer, anatomy: { ...footer.anatomy, root: { kind: 'container', layout: { ...lay, firstOnTop: true } } } }, (t) => t, byComponentName([btn]));
+  ok('…a content of one child in code and two in the component takes the component\'s; the box holding the instance alone is left as read',
+    short.anatomy['b/content'].layout.firstOnTop === true && !outer.anatomy.root.layout.firstOnTop, JSON.stringify([short.anatomy['b/content'], outer.anatomy.root]));
+}
+
 passed();

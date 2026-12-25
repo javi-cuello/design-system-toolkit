@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { fieldsOf, grown, itemsOf, judge } from './traced-values.mjs';
+import { fieldsOf, grown, itemsOf, judge, saidByAbsence } from './traced-values.mjs';
 import { tally } from '../shared/count.mjs';
 import { worse } from './principles.mjs';
 import { ok, passed } from '../shared/fixtures/checks.mjs';
@@ -14,6 +14,8 @@ ok('every field at every depth, and no entry of a list', JSON.stringify(fieldsOf
 ok('a value that only goes, or moves up its list, is not new', !grown({ a: [1, 2], b: 3 }, { a: [2] }).length && !grown('.x { a: b }\n.y { c: d }\n', '.x { a: b }\n').length, grown({ a: [1, 2], b: 3 }, { a: [2] }));
 ok('a value in another\'s place, and one written more often, are', grown({ a: 1 }, { a: 0 }).join() === '.a 0' && grown('p { m: 0 }\n', 'p { m: 0; n: 0 }\n').join() === '0,n', [grown({ a: 1 }, { a: 0 }), grown('p { m: 0 }\n', 'p { m: 0; n: 0 }\n')]);
 ok('a comment of a text is not a value', !grown('a\n', '/* size: 4 */ a\n').length, grown('a\n', '/* size: 4 */ a\n'));
+
+ok('a field whose absence the reference defines is told from its words, and no other', [...saidByAbsence('says `overflow: "hidden"`; one that does not says nothing, except. its mode (`blend: "darken"`); one that does not says nothing. `gap: 4`; one at 0 is none.')].join() === 'overflow,blend' && [...saidByAbsence('`gap: 4`; none says nothing')].length === 0);
 
 const source = { width: 8, name: 'x' }, by = (convert) => judge(convert, source, ['width']);
 ok('a default written for a missing field is bad, and says what', by((s) => ({ out: { width: s.width ?? 0 }, gaps: [] })) === 'writes .width 0', by((s) => ({ out: { width: s.width ?? 0 }, gaps: [] })));

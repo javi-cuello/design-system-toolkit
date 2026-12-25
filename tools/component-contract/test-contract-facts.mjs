@@ -12,7 +12,7 @@ import { ok, passed } from './fixtures/cases.mjs';
 
 const require = createRequire(import.meta.url);
 const { versionLess } = require('../snapshot/spec.cjs');
-const { derive, expand, ownStyling, ownInsides } = require('./derive.cjs');
+const { derive, expand, ownStyling, ownInsides, mainsFrom } = require('./derive.cjs');
 
 // stage S3's battery, derive's leg: one row per capability, its layer as the walk records it (plugins/design-system-snapshot/
 // code.js) and what the contract must say of it. The capability's Figma property and its source are capabilities.json's, said
@@ -365,4 +365,39 @@ const { derive, expand, ownStyling, ownInsides } = require('./derive.cjs');
   // covers derive: pointer-name
   ok('…a layer a pointer state renames is one part, the new name set in that state, the same twice', isDeepStrictEqual(named.props.state.pointer, ['hover']) && named.anatomy.icon && isDeepStrictEqual(named.variants, [{ when: { state: 'hover' }, set: { 'icon.name': 'Icon over' } }]) && isDeepStrictEqual(named, namedAgain), JSON.stringify(named));
 }
+
+{
+  // (2026-12-20) a layer stretched to its parent in a placed component (a focus ring 4 out on every side of a 16 box) is
+  // as big there as the parent less its offsets, 24, a size its component states none of: no override, left out. Kept, an
+  // instance the walk opened at one combination stated the ring and one it left closed at another removed it, so the
+  // contract said no ring where the placed component draws one (a radio's checked focus state)
+  const ring = (w) => ({ name: 'Ring', type: 'RECTANGLE', x: -4, y: -4, w, h: w, sizing: 'FIXED/FIXED', constraints: 'STRETCH/STRETCH', strokes: ['Border/focus'], strokeWeight: 2 });
+  const box = (w) => ({ name: 'Box', type: 'FRAME', x: 4, y: 4, w: 16, h: 16, sizing: 'FIXED/FIXED', children: [{ name: 'Dot', type: 'RECTANGLE', x: 0, y: 0, w: 16, h: 16, sizing: 'FIXED/FIXED', constraints: 'SCALE/SCALE', fills: ['Bg/dot'] }, ring(w)] });
+  const mark = { name: 'Mark', id: '9:40', props: { Checked: ['False', 'True'] }, variants: ['False', 'True'].map((v) => ({ name: `Checked=${v}`, type: 'COMPONENT', layout: 'HORIZONTAL', pad: [4, 4, 4, 4], w: 24, h: 24, sizing: 'FIXED/FIXED', align: 'CENTER/CENTER', children: [box(24)] })) };
+  const placed = (v, open, w) => ({ name: 'Mark', type: 'INSTANCE', instanceOf: 'Mark', props: { Checked: v }, layout: 'HORIZONTAL', pad: [4, 4, 4, 4], w: 24, h: 24, sizing: 'FIXED/FIXED', align: 'CENTER/CENTER', ...(open && { overrides: ['name'], children: [box(w)] }) });
+  const radio = (w) => ({ name: 'Radio', id: '9:41', props: { Checked: ['False', 'True'] }, variants: [
+    { name: 'Checked=False', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', align: 'MIN/CENTER', children: [placed('False', true, w)] },
+    { name: 'Checked=True', type: 'COMPONENT', layout: 'HORIZONTAL', sizing: 'HUG/HUG', align: 'MIN/CENTER', children: [placed('True', false)] }] });
+  const mains = mainsFrom({ Mark: mark }), said = (c) => JSON.stringify([c.anatomy, c.variants]);
+  const same = derive(radio(24), ['Mark'], { mains }), over = derive(radio(28), ['Mark'], { mains });
+  // covers derive: instance-overrides nested-instance
+  ok('a layer stretched to its parent in a placed component, as big as the parent less its offsets, is its component\'s: left out, never removed where the walk leaves the instance closed; another size stays an override',
+    !/mark\/box/.test(said(same)) && over.anatomy['mark/box/ring'] && over.anatomy['mark/box/ring'].width === 28, said(same));
+  // (2026-12-20) one another variant keeps as an override (28 there) is never cut where it is only stretched (24): cut in
+  // one variant and kept in the other, the variants' delta removed it, or left it out of an add, where it is drawn (a
+  // tab's indicator cut in one layout and set in the others: a remove for a layer that is drawn)
+  const mixed = { ...radio(24), variants: [radio(24).variants[0], { ...radio(28).variants[0], name: 'Checked=True', children: [placed('True', true, 28)] }] };
+  const m = derive(mixed, ['Mark'], { mains }), drawn = (v) => expand(m, { checked: v })['mark/box/ring'];
+  ok('…but one another variant keeps as an override is kept where it is only stretched: never removed nor dropped where drawn',
+    !/"remove":\[[^\]]*mark\/box/.test(said(m)) && drawn(false) && drawn(false).width === 24 && drawn(true) && drawn(true).width === 28, said(m));
+  // (2026-12-20) the cut is a design's derive alone (anatomies' passes, `stretched`): any other caller of ownInsides, to-figma's
+  // test of a hidden layer or a contract drawn back, compares the size as stated (the walk's copy: no point, no constraints
+  // but a scale on both axes, asInInstance), or a placed tab's swapped icon, stated beside its stretched indicator, was cut as its component's in the reading (a swapped icon drawn null)
+  const asDesign = (stretched) => { const own = (k) => { const e = JSON.parse(JSON.stringify(mains('Mark').anatomy[k])); delete e.absolute; if (!(e.constraints && e.constraints.horizontal === 'scale' && e.constraints.vertical === 'scale')) delete e.constraints; return e; };
+    const A = { root: { kind: 'container' }, mark: { kind: 'instance', parent: 'root', component: 'Mark', with: { Checked: 'False' }, width: 24, height: 24, order: 0 }, 'mark/box': { ...own('box'), parent: 'mark' }, 'mark/box/dot': { ...own('box/dot'), parent: 'mark/box' }, 'mark/box/ring': { ...own('box/ring'), parent: 'mark/box', width: 24, height: 24 } };
+    ownInsides(A, mains, { partial: true, ...(stretched && { stretched }) }); return Object.keys(A); };
+  ok('…and only a design\'s derive cuts it: ownInsides asked by any other caller keeps the stretched size as stated',
+    asDesign(false).includes('mark/box/ring') && !asDesign(true).includes('mark/box/ring'), JSON.stringify([asDesign(false), asDesign(true)]));
+}
+
 passed();

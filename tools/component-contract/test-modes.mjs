@@ -7,6 +7,7 @@ import { sourceOf } from './source-of.mjs';
 import { ok, passed } from './fixtures/cases.mjs';
 import { saysNothing } from './fixtures/page-stand-ins.mjs';
 import { expected, unreadFields, whyUnread } from '../parity/external.mjs';
+import { modeSets } from './to-figma.mjs';
 
 // (a layer set to a mode, or under one that is, is drawn in it; it was read in the page's)
 { const { inModes } = await import('./rules.mjs'), { readPinned } = createRequire(import.meta.url)('../snapshot/tokens.cjs');
@@ -92,4 +93,20 @@ import { expected, unreadFields, whyUnread } from '../parity/external.mjs';
   const x = (collections) => tokenAlphaOf({ collections }).x, mixed = (o) => ({ P: { id: 'C:P', modes: ['V'], values: { V: { x: { color: '#ffffff', opacity: { variable: 'o', collection: 'Far' } } } } }, Far: { id: 'C:F', modes: ['Light', 'Dark'], values: { Light: { o: 100 }, Dark: { o } } } });
   const got = [x(led('#000000')), x(led('#00000080')), x(led(null, to({ modes: 2, further: [] }))), x(led('#00000080', null)), x(mixed(100)), x(mixed(50))];
   ok('a colour a token points to in another collection is as see-through as that one\'s most see-through mode, and not known where the store cannot say it or a part of it is several', JSON.stringify(got.map((a) => a ?? null)) === '[1,0.5019607843137255,null,null,1,null]', JSON.stringify(got)); }
+
+{ // a mode is set on every collection of its axis, each reached by one of its variables, its mode by the name Figma gives it
+  const m = modeSets({ collections: { '2. Primitives - Colour': { modes: ['Light', 'Dark'], keys: { 'Blue/1': 'k1' } }, '3. Semantic': { modes: ['Light', 'Dark'], keys: { 'Text/strong': 'k2' } },
+    '5. Responsive type': { modes: ['Desktop', 'Mobile'], hidden: ['Heading/size'], keys: { 'Heading/size': 'k5', 'Body/size': 'k3' } }, '1. Global': { modes: ['Mode 1'], keys: { 'S/1': 'k4' } } } });
+  ok('each axis names its collections, a published variable of each, and its modes by the contract\'s spelling',
+    m.theme.map((x) => x.key).join() === 'k1,k2' && m.theme[0].names.dark === 'Dark' && m['5-responsive-type'][0].names.mobile === 'Mobile' && m['5-responsive-type'][0].key === 'k3' && Object.keys(m).length === 2);
+  const hid = { collections: { '5. Responsive type': { modes: ['Desktop', 'Mobile'], hidden: ['Heading/size', 'Body/size'], keys: { 'Heading/size': 'k5', 'Body/size': 'k3' } } } };
+  ok('…a collection all hidden from publishing has no key another file could import; in the library\'s own file it has one, with its name',
+    modeSets(hid)['5-responsive-type'][0].key === undefined && modeSets(hid, { ownFile: true })['5-responsive-type'][0].key === 'k5' && modeSets(hid, { ownFile: true })['5-responsive-type'][0].name === 'Heading/size');
+  // (the last of two modes of one name in code was kept, with nothing said)
+  const twins = modeSets({ collections: { Theme: { modes: ['Light', 'Dark', 'dark '], keys: { a: 'k' } } } }).theme[0];
+  ok('…two modes the contract spells alike are neither one\'s, and both are named', JSON.stringify([twins.names, twins.two]) === JSON.stringify([{ light: 'Light' }, { dark: ['Dark', 'dark '] }]), JSON.stringify(twins));
+  const remote = { collections: { 'Icon helper': { remote: true, modes: ['Default', 'Link'], hidden: ['color/icon'], keys: { 'color/icon': 'k9' } } } };
+  ok('…another library\'s collection, all hidden, has none even in the library\'s own file: the desktop app never answers its import', modeSets(remote, { ownFile: true })['icon-helper'][0].key === undefined, JSON.stringify(modeSets(remote, { ownFile: true })));
+}
+
 passed();

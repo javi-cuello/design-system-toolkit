@@ -21,7 +21,8 @@
  * it does. Beside the number and not in it: a value that only goes, unsaid; a value put right by another field (it is
  * bad too: which fact was missing was not said). Not seen: a value invented whatever the source holds, a branch no fixture
  * reaches, and whether a gap's words name the right field. A field whose absence is itself a statement (a border's side left
- * out for "none") is counted as any other: the converter says neither.
+ * out for "none") is counted as any other: the converter says neither. Not so where REFERENCE.md defines the absence, its words
+ * `<field>: …` and then "one that does not says nothing": taking that field out states the other case, and no fact is missing.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -37,6 +38,8 @@ export function fieldsOf(source, at = []) {
   // (an entry of a list is no field: a design with one option fewer is another design, not one that leaves a fact out)
   return Object.keys(source).flatMap((k) => [...(Array.isArray(source) ? [] : [[...at, k]]), ...fieldsOf(source[k], [...at, k])]);
 }
+/* The fields whose absence the contract's own reference defines, read from its text. */
+export const saidByAbsence = (reference) => new Set([...reference.matchAll(/`(\w+): [^`]+`\)?; one that does not says nothing/g)].map((m) => m[1]));
 function without(source, at) {
   const copy = structuredClone(source), last = at.at(-1);
   delete at.slice(0, -1).reduce((o, k) => o[k], copy)[last];
@@ -99,7 +102,8 @@ async function runsOf(root) {
 export async function itemsOf(root) {
   const list = JSON.parse(fs.readFileSync(path.join(root, LIST), 'utf8')).translators.map((t) => t.path);
   if (!list.length) throw new Error(`${LIST} lists no converter: nothing was counted`);
-  const runs = await runsOf(root), items = [];
+  // counts less (2026-12-25, A6): a contract's field whose absence REFERENCE.md defines (overflow, blend) states a case when it is gone, so what is written then came from a stated fact
+  const runs = await runsOf(root), items = [], absent = saidByAbsence(fs.readFileSync(path.join(root, OWN, 'REFERENCE.md'), 'utf8'));
   for (const file of list) {
     if (!runs[file]) { items.push({ file, bad: 1, why: 'no run here takes a field out of its source' }); continue; }
     const { sources, convert } = runs[file]; let wrote = false;
@@ -108,7 +112,7 @@ export async function itemsOf(root) {
       const quoted = (k) => (fixture.endsWith('.json') ? JSON.stringify(k) : k);
       const one = (s) => convert(s, name), was = one(structuredClone(source));
       if (valuesOf(was.out).size) wrote = true;
-      for (const at of fieldsOf(source)) { const why = judge(one, source, at, was); items.push({ file: fixture, what: `${file} ${JSON.stringify(at)}`, text: quoted(at.at(-1)), bad: why ? 1 : 0, ...(why && { why }) }); }
+      for (const at of fieldsOf(source)) { if (fixture.startsWith(SAMPLE) && absent.has(at.at(-1))) continue; const why = judge(one, source, at, was); items.push({ file: fixture, what: `${file} ${JSON.stringify(at)}`, text: quoted(at.at(-1)), bad: why ? 1 : 0, ...(why && { why }) }); }
     }
     if (!wrote) throw new Error(`${file} wrote nothing for any fixture: nothing was counted`);
   }

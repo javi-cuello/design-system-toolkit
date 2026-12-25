@@ -1,5 +1,6 @@
 # Changelog — figma-plugin-creator
 
+- 1.20.9 (2026-12-25): A generated block named kind-rule is known with the others, so conformance reads past it.
 - 1.20.8 (2026-12-25): A generated block that holds another one is read to its own end, and the mode-slug block is known.
 - 1.20.7 (2026-12-24): `conformance.mjs --json` ends by its exit code, never an exit straight after the print, which cut a long list of findings at 64 KB on a pipe.
 - 1.20.6 (2026-12-24): `scripts/conformance.mjs`'s usage says what `--json` prints (independent review). No rule changed.

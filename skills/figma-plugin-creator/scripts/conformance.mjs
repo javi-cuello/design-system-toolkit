@@ -33,6 +33,7 @@ export const GENERATORS = {
   "adoption-score": "plugins/adoption-score/sync.mjs",
   "design-system-snapshot": "plugins/design-system-snapshot/sync.mjs",
   "mode-slug": "tools/tokens/sync-mode-slug.mjs",
+  "kind-rule": "tools/shared/sync-kind-rule.mjs",
 };
 export const GENERATED = /\/\* ([\w-]+) generated start[\s\S]*?\/\* \1 generated end \*\//g;
 /** The text with every known generated block blanked (its lines kept, so line numbers hold): a block whose start and end

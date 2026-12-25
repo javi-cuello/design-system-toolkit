@@ -11,7 +11,7 @@ import { toElement, propsOf } from './to-markup.mjs';
 import { ELEMENT } from './site.mjs';
 import { fillCss, fillsFromCss, throughHooks, hookFrom, centreInset, centredInset } from './rules.mjs';
 import { always, itself } from '../shared/fixtures/answers.mjs';
-import { STAND_IN, chip, ok, passed, sheetRules, declaredAt, ruleAt, has, names, decl, clean } from './fixtures/to-code-cases.mjs';
+import { STAND_IN, chip, ok, passed, sheetRules, declaredAt, ruleAt, has, names, decl, clean, holds } from './fixtures/to-code-cases.mjs';
 
 // (a fixture under its library's settings: the house's, with what that library says beside, recorded as officials records
 // a library it reads; a convention unsaid is never taken by a name)
@@ -36,8 +36,6 @@ const hooksAt = (css, sel, o) => Object.fromEntries(Object.entries(declaredAt(cs
 
 // whether some rule of the sheet (whose selector matches `sel`, if given) declares `prop` at all, or a value matching `value`
 const sets = (css, prop, sel = null) => sheetRules(css).some((r) => prop in r.d && (!sel || sel.test(r.sel)));
-// whether some rule of the sheet declares `prop` as `v` (a value: exactly, a RegExp: by test)
-const holds = (css, prop, v) => sheetRules(css).some((r) => (v instanceof RegExp ? v.test(r.d[prop] ?? '') : r.d[prop] === v));
 const setsValue = (css, value) => sheetRules(css).some((r) => Object.values(r.d).some((v) => value.test(v)));
 { const sheet = '.b { x: 1 }';
   ok('has() holds a RegExp value to a property the rule declares: one matching the empty string does not pass a missing property', has(sheet, '.b', { x: /1/ }) && !has(sheet, '.b', { missing: /.*/ }) && !has(sheet, '.b', { missing: /^$/ })) }
@@ -1249,87 +1247,6 @@ ok('a box that stops clipping when focused takes the ring\'s corners there, no b
 const once = cornered({}, true);
 ok('a box painted in one combination is ringed by a box of its own there, and draws none where its outline rings it', has(once, /::after$/, { 'outline': /^var\(--ds-ring/ }) && has(once, /::after$/, { 'content': 'none' }) && !sheetRules(once).some((r) => /^2px solid/.test(r.d.outline || '')));
 ok('a bare box that clips what it holds keeps its corners at focus', !/calc\(var\(--corner-16\)/.test(cornered({ overflow: 'hidden' })));
-// (report 6b692eed, 2026-12-17: a ring whose corner is no more than its clearance, ring 4 clear 4 about a square box, was
-// the box's outline, square, the design 4; an outline's corner is its box's grown by the clearance, and a square one stays
-// square (knowledge/code/figma-handoff.md, Focus rings, Corners). Where no corner on a box at the ringed box's edge draws
-// the ring's, it is drawn on a box at the ring layer's own edge with its own corner, the outline inside that edge)
-{ const state = { type: 'enum', values: ['rest', 'focus'], default: 'rest', role: 'interaction', pointer: ['focus'], figma: 'State' };
-  const box = (root, ring, settings = undefined) => toCss({ component: 'Sq', props: { state }, anatomy: { root: { kind: 'container', width: 80, height: 40, ...root } },
-    variants: [{ when: { state: 'focus' }, add: { ring: { kind: 'graphic', parent: 'root', position: 'absolute', absolute: { x: -4, y: -4, end: -4, bottom: -4 }, constraints: { horizontal: 'stretch', vertical: 'stretch' }, border: { color: 'Focus', width: 2 }, shape: 'rectangle', ...ring } } }] }, 'sq', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, ...(settings && { settings: { ...HOUSE, ...settings } }) });
-  const after = (css, d) => has(css, /::after$/, { content: '""', position: 'absolute', 'pointer-events': 'none', outline: /^var\(--ds-ring/, ...d });
-  const square = box({}, { radius: 4 });
-  ok('a ring of corner 4, 4 clear of a square box, is drawn on a box at its own edge with its corner: inset -4, corner 4, the outline inside that edge; the box\'s own outline off',
-    after(square, { inset: '-4px', 'border-radius': '4px', 'outline-offset': '-2px' }) && has(square, /:focus-visible/, { position: 'relative', outline: '0' }) && !holds(square, 'border-radius', /^0px$|calc/), square);
-  ok('…a corner under its clearance, on a painted box too, the same; a square ring about a rounded box is drawn square',
-    after(box({}, { radius: 2 }), { inset: '-4px', 'border-radius': '2px' }) && after(box({ background: 'Bg' }, { radius: 3 }), { 'border-radius': '3px', 'outline-offset': '-2px' })
-    && after(box({ background: 'Bg', radius: 8 }, {}), { inset: '-4px', 'border-radius': '0', 'outline-offset': '-2px' }));
-  ok('…a ring of the box\'s own corner standing clear of it is the box\'s corner less the clearance, not the box\'s grown by it',
-    after(box({ background: 'Bg', radius: 8 }, { radius: 8 }), { inset: '0', 'border-radius': '4px', 'outline-offset': '2px' }));
-  ok('…its outline across the layer\'s edge or outside it starts there: minus half the width, or 0',
-    after(box({}, { radius: 4, border: { color: 'Focus', width: 2, align: 'center' } }), { 'outline-offset': '-1px', 'border-radius': '4px' }) && after(box({}, { radius: 4, border: { color: 'Focus', width: 2, align: 'outside' } }), { 'outline-offset': '0', inset: '-4px' }));
-  ok('…over a border in the layout, past it by the clearance',
-    after(box({ border: { color: 'Line', width: [1, 1, 2, 1], inLayout: true } }, { radius: 4 }), { inset: '-5px -5px -6px -5px' }));
-  const clips = box({ overflow: 'hidden' }, { radius: 4 });
-  ok('…a box that clips, the ring outside it, would cut that box off: it keeps the outline and says so', !has(clips, /::after$/, { outline: /./ }) && /focus ring's corners \(4\)/.test(clips), clips);
-  ok('…a ring rounder than its clearance about a bare box, or square about a square box, stays the box\'s outline',
-    !has(box({}, { radius: 8 }), /::after$/, { outline: /./ }) && has(box({}, { radius: 8 }), /:focus-visible/, { 'border-radius': '4px' }) && !has(box({}, {}), /::after$/, { outline: /./ }) && !has(box({ background: 'Bg' }, {}), /::after$/, { outline: /./ }));
-  // (review: a corner token is less its clearance only where the least it takes is known over it; else, or at no more, a box
-  // at the ring's own edge with the token; an explicit square corner is square, as an unsaid one)
-  ok('a ring\'s corner token, its least unknown or no more than its clearance, is drawn on a box at its own edge with the token; known over it, the box\'s corner less the clearance',
-    after(box({}, { radius: 'Corner/4' }), { inset: '-4px', 'border-radius': 'var(--corner-4)', 'outline-offset': '-2px' }) && after(box({}, { radius: 'Corner/4' }, { tokenRange: { 'Corner/4': [4, 8] } }), { 'border-radius': 'var(--corner-4)' })
-    && has(box({}, { radius: 'Corner/8' }, { tokenRange: { 'Corner/8': [6, 8] } }), /:focus-visible/, { 'border-radius': 'calc(var(--corner-8) - 4px)' }) && !has(box({}, { radius: 'Corner/8' }, { tokenRange: { 'Corner/8': [6, 8] } }), /::after$/, { outline: /./ }));
-  ok('…a square ring said 0 about a box said 0 is the box\'s outline', !has(box({ radius: 0 }, { radius: 0 }), /::after$/, { outline: /./ }) && !has(box({ background: 'Bg', radius: 0 }, { radius: 0 }), /::after$/, { outline: /./ }));
-  { // a bare box ringed at its own edge at one size and by its outline at another: the second draws no box beside its outline
-    const two = toCss({ component: 'Sq', props: { state, size: { type: 'enum', values: ['sm', 'lg'], default: 'sm', figma: 'Size' } }, anatomy: { root: { kind: 'container', width: 80, height: 40 } },
-      variants: [{ when: { state: 'focus', size: 'sm' }, add: { ring: { kind: 'graphic', parent: 'root', position: 'absolute', absolute: { x: -4, y: -4, end: -4, bottom: -4 }, constraints: { horizontal: 'stretch', vertical: 'stretch' }, border: { color: 'Focus', width: 2 }, shape: 'rectangle', radius: 4 } } },
-        { when: { state: 'focus', size: 'lg' }, add: { ring: { kind: 'graphic', parent: 'root', position: 'absolute', absolute: { x: -4, y: -4, end: -4, bottom: -4 }, constraints: { horizontal: 'stretch', vertical: 'stretch' }, border: { color: 'Focus', width: 2 }, shape: 'rectangle', radius: 12 } } }] }, 'sq', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
-    ok('…a box ringed at its own edge in one combination and by its outline in another is never ringed twice: no box of its own beside the outline', after(two, { 'border-radius': '4px' }) && has(two, /::after$/, { content: 'none' }) && has(two, /:focus-visible/, { 'border-radius': '8px' }), two); }
-  // in Chrome, the ring the sheet draws at focus is pixel for pixel the ring layer the design draws: a border of the ring's
-  // width and corner on a box at the layer's own edge (markup as a project writes it by hand: one element, no ring part)
-  const { findChrome, launch, pageTarget, attach, navigate, viewport, screenshot, forceState } = await import('../shared/cdp.mjs');
-  const { png } = await import('../parity/shots.mjs');
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to draw the ring in (none found: install Chrome, the one browser these tests use)', false);
-  else {
-    const browser = await launch({});
-    try {
-      const tab = await attach(await pageTarget(browser.endpoint));
-      await viewport(tab, 160, 120);
-      const pixels = async (css, focus, ref = '') => {
-        await navigate(tab, `data:text/html,${encodeURIComponent(`<!doctype html><style>:root{--focus:#000;--bg:#ccc;--corner-4:4px}body{margin:0;background:#fff}.ds-sq{position:absolute;left:40px;top:40px}${css}${ref}</style><div class="ds-sq" tabindex="0"></div><i class="ref"></i>`)}`);
-        if (focus) await forceState(tab, [{ selector: '.ds-sq', pseudo: 'focus-visible' }]);
-        return png(Buffer.from(await screenshot(tab), 'base64')).data;
-      };
-      // [box, ring, the layer as the design draws it: its border's alignment, the stroke's outer edge and corner]
-      // (a stroke across the layer's edge or outside it: Figma's outer corner is the layer's grown by the stroke's reach,
-      // its inner the layer's less what reaches in, never below 0, and a square one stays square (figma-fact:ring-stroke-corner-grows,
-      // probed in Figma 126.13.5): a 2px border at the outer edge with that corner draws both)
-      const centre = { color: 'Focus', width: 2, align: 'center' }, outside = { color: 'Focus', width: 2, align: 'outside' };
-      const cases = [[{}, { radius: 4 }, 4, 4], [{}, { radius: 2 }, 4, 2], [{ background: 'Bg' }, { radius: 4 }, 4, 4], [{ background: 'Bg', radius: 8 }, {}, 4, 0],
-        [{ background: 'Bg', radius: 8 }, { radius: 8 }, 4, 8], [{}, { radius: 'Corner/4' }, 4, 4], [{}, { radius: 4, border: centre }, 5, 5], [{}, { radius: 4, border: outside }, 6, 6],
-        [{}, { radius: 1, border: centre }, 5, 2], [{}, { radius: 1, border: outside }, 6, 3], [{}, { border: centre }, 5, 0], [{}, { border: outside }, 6, 0],
-        [{}, { radius: 8, border: centre }, 5, 9], [{}, { radius: 8, border: outside }, 6, 10], [{ background: 'Bg', radius: 8 }, { border: outside }, 6, 0]];
-      const off = [];
-      for (const [root, ring, edge, corner] of cases) {
-        const css = box(root, ring);
-        const ref = `.ref{position:absolute;left:${40 - edge}px;top:${40 - edge}px;width:${80 + 2 * edge}px;height:${40 + 2 * edge}px;box-sizing:border-box;border:2px solid #000;border-radius:${corner}px}`;
-        const [got, want] = [await pixels(css, true), await pixels(css, false, ref)];
-        const diff = got.reduce((t, v, i) => t + (Math.abs(v - want[i]) > 8 ? 1 : 0), 0);
-        if (diff) off.push(`${JSON.stringify([root, ring])}: ${diff} channels off`);
-      }
-      ok('in Chrome the ring drawn at focus is the design\'s layer pixel for pixel: corner 4 or 2 clear 4 of a square box, bare or painted; square about a rounded box; the box\'s own corner 4 clear; across or outside its edge, a border at the stroke\'s outer edge grown by its reach', !off.length, off.join('; '));
-      // a round join on a square box: Figma's outer corner a quarter circle of the stroke's reach, its inner square
-      // (figma-fact:ring-stroke-corner-grows)
-      const turned = [];
-      for (const [align, edge] of [['outside', 8], ['center', 4]]) {
-        const { decls } = declarations({ kind: 'graphic', width: 80, height: 40, border: { color: '#000000', width: 8, align, join: 'round' } }, {}, names);
-        const got = await pixels(`.ds-sq{width:80px;height:40px;${decls.filter(([p]) => /^(outline|border)/.test(p)).map(([p, v]) => `${p}:${v}`).join(';')}}`, false);
-        const want = await pixels('', false, `.ref{position:absolute;left:${40 - edge}px;top:${40 - edge}px;width:${80 + 2 * edge}px;height:${40 + 2 * edge}px;box-sizing:border-box;border:8px solid #000;border-radius:${edge}px}`);
-        const diff = got.reduce((t, v, i) => t + (Math.abs(v - want[i]) > 8 ? 1 : 0), 0);
-        if (diff) turned.push(`${align}: ${diff} channels off`);
-      }
-      ok('in Chrome a square box\'s stroke with a round join is round outside by its reach and square inside, across its edge and outside it', !turned.length, turned.join('; '));
-    } finally { await browser.close(); }
-  } }
 // (2026-12-11, S2 NG-b, no-guess row 91: a ring stroked at a weight per side, all one, and no one width said was drawn
 // 1px, a width taken; its sides' weight is the ring's, and a ring no weight is recorded for is no outline)
 const bySides = JSON.parse(JSON.stringify(ringed)); Object.assign(bySides.variants.at(-1).add.ring.border, { width: undefined, sides: { top: 3, end: 3, bottom: 3, start: 3 } });

@@ -72,6 +72,9 @@ export const declaredAt = (css, sel, { any = false, when = null } = {}) => Objec
 export const ruleAt = (css, sel) => declaredAt(css, sel, { any: true });
 export const has = (css, sel, d) => sheetRules(css).some((r) => (sel instanceof RegExp ? sel.test(r.sel) : r.sel === sel) && Object.entries(d).every(([k, v]) => (v instanceof RegExp ? k in r.d && v.test(r.d[k]) : r.d[k] === v)));
 
+// whether some rule of the sheet declares `prop` as `v` (a value: exactly, a RegExp: by test)
+export const holds = (css, prop, v) => sheetRules(css).some((r) => (v instanceof RegExp ? v.test(r.d[prop] ?? '') : r.d[prop] === v));
+
 export const names = { token: (t) => `var(--${t.toLowerCase().replace(/[^a-z0-9]+/g, '-')})`, textStyle: (t) => [['font-size', `var(--${t.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-font-size)`]] };
 export const decl = (e, at) => Object.fromEntries(declarations(e, at, names).decls.map(([p, v]) => [p, v]));
 // whether css.mjs `declarations` read every field it was given, in each of its answers

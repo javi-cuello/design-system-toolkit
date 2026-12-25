@@ -247,6 +247,7 @@ if [ -d plugins ]; then
     out=$(node plugins/_shared/sync.mjs --check 2>&1) || err "[4] ui-base: $out"
     # (before the plugins that carry a script holding a mode-slug block)
     out=$(node tools/tokens/sync-mode-slug.mjs --check 2>&1) || err "mode-slug: $out"
+    out=$(node tools/shared/sync-kind-rule.mjs --check 2>&1) || err "kind-rule: $out"
     # (before audit-lite, which carries the snapshot plugin)
     out=$(node plugins/design-system-snapshot/sync.mjs --check 2>&1) || err "design-system-snapshot: $out"
     # audit-lite carries the components scanner and its prompts as a generated block

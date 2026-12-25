@@ -534,8 +534,8 @@ ok('and its drawing, a component of its own name, is held to it', verify(one, { 
     const card = (root, more = {}) => ({ contract: 1, component: 'P', props: {}, anatomy: { root: { kind: 'container', ...root }, art: { kind: 'graphic', parent: 'root', ...more.art }, ...more.parts }, variants: more.variants || [] });
     const N = { blend: 'normal' }, web = { layoutUnit: true };
     { const typed = (e) => ({ contract: 1, component: 'T', props: {}, variants: [], anatomy: { root: { kind: 'container' }, label: { kind: 'text', parent: 'root', content: 'Hi', typography: 'literal 20/30 regular Inter', ...e } } });
-      const at = (a, b, o = web) => roundTrip(typed(a), typed(b), o).rows.filter((r) => /etterSpacing/.test(r.at) || /Segments/.test(r.at)).length, ls = (letterSpacing) => ({ letterSpacing }), runs = (v) => ({ styledTextSegments: [{ start: 0, end: 1, typography: 'literal 20/30 bold Inter' }, { start: 1, end: 2, typography: 'literal 40/60 bold Inter', letterSpacing: v }] });
-      const got = [at(ls(-0.4), ls('-2%')), at(ls(0.5), ls('2%')), at(ls('2%'), ls(0.4)), at(ls('2%'), ls('2%')), at(ls(0.4), ls('2%'), {}), at(runs(0.8), runs('2%')), at(runs(0.4), runs('2%'))].map((n) => +(n > 0));
+      const said = (v) => (typeof v === 'object' ? v : { letterSpacing: v }), at = (a, b, o = web) => roundTrip(typed(said(a)), typed(said(b)), o).rows.filter((r) => /etterSpacing/.test(r.at) || /Segments/.test(r.at)).length, runs = (v) => ({ styledTextSegments: [{ start: 0, end: 1, typography: 'literal 20/30 bold Inter' }, { start: 1, end: 2, typography: 'literal 40/60 bold Inter', letterSpacing: v }] });
+      const got = [at(-0.4, '-2%'), at(0.5, '2%'), at('2%', 0.4), at('2%', '2%'), at(0.4, '2%', {}), at(runs(0.8), runs('2%')), at(runs(0.4), runs('2%'))].map((n) => +(n > 0));
       ok('a letter spacing the same way: px the design states and code writes in em are no row where they draw one spacing, on a part of a text by its own size too; a share the design states and code in px is one, as is either in Figma', got.join() === '0,1,1,0,1,0,1', got.join()); }
     { const typed = (typography) => ({ contract: 1, component: 'T', props: {}, variants: [], anatomy: { root: { kind: 'container' }, label: { kind: 'text', parent: 'root', content: 'Hi', typography } } });
       const at = (a, b, o = web) => roundTrip(typed(a), typed(b), o).rows.filter((r) => /typography/.test(r.at)).length, lit = (line, w = 'regular') => `literal 14/${line} ${w} Inter`, held = (lineHeight) => ({ fontFamily: { token: 'F' }, fontSize: 14, fontWeight: 400, lineHeight });
@@ -920,21 +920,6 @@ ok('and its drawing, a component of its own name, is held to it', verify(one, { 
     && (() => { const t = { contract: 1, component: 'tag', props: { size: { type: 'enum', values: ['sm', 'lg'], default: 'sm', figma: 'Size' } }, anatomy: { root: { kind: 'container' } }, variants: [] };
       const cut = (invalid) => roundTrip({ ...t, invalid }, t).invalid; return cut([{ size: 'lg' }]) === 1 && !cut([{ size: 'lg', mood: 'x' }]) && cut([{}]) === 2; })());
   ok('only a contract read from code recolours an instance', plan(two).fromCode === false && plan({ ...two, code: { from: 'code' } }).fromCode === true);
-}
-
-{ // a mode is set on every collection of its axis, each reached by one of its variables, its mode by the name Figma gives it
-  const m = modeSets({ collections: { '2. Primitives - Colour': { modes: ['Light', 'Dark'], keys: { 'Blue/1': 'k1' } }, '3. Semantic': { modes: ['Light', 'Dark'], keys: { 'Text/strong': 'k2' } },
-    '5. Responsive type': { modes: ['Desktop', 'Mobile'], hidden: ['Heading/size'], keys: { 'Heading/size': 'k5', 'Body/size': 'k3' } }, '1. Global': { modes: ['Mode 1'], keys: { 'S/1': 'k4' } } } });
-  ok('each axis names its collections, a published variable of each, and its modes by the contract\'s spelling',
-    m.theme.map((x) => x.key).join() === 'k1,k2' && m.theme[0].names.dark === 'Dark' && m['5-responsive-type'][0].names.mobile === 'Mobile' && m['5-responsive-type'][0].key === 'k3' && Object.keys(m).length === 2);
-  const hid = { collections: { '5. Responsive type': { modes: ['Desktop', 'Mobile'], hidden: ['Heading/size', 'Body/size'], keys: { 'Heading/size': 'k5', 'Body/size': 'k3' } } } };
-  ok('…a collection all hidden from publishing has no key another file could import; in the library\'s own file it has one, with its name',
-    modeSets(hid)['5-responsive-type'][0].key === undefined && modeSets(hid, { ownFile: true })['5-responsive-type'][0].key === 'k5' && modeSets(hid, { ownFile: true })['5-responsive-type'][0].name === 'Heading/size');
-  // (the last of two modes of one name in code was kept, with nothing said)
-  const twins = modeSets({ collections: { Theme: { modes: ['Light', 'Dark', 'dark '], keys: { a: 'k' } } } }).theme[0];
-  ok('…two modes the contract spells alike are neither one\'s, and both are named', JSON.stringify([twins.names, twins.two]) === JSON.stringify([{ light: 'Light' }, { dark: ['Dark', 'dark '] }]), JSON.stringify(twins));
-  const remote = { collections: { 'Icon helper': { remote: true, modes: ['Default', 'Link'], hidden: ['color/icon'], keys: { 'color/icon': 'k9' } } } };
-  ok('…another library\'s collection, all hidden, has none even in the library\'s own file: the desktop app never answers its import', modeSets(remote, { ownFile: true })['icon-helper'][0].key === undefined, JSON.stringify(modeSets(remote, { ownFile: true })));
 }
 
 // a part turned a quarter is sized on the parent's axes in Figma: its own width by the vertical sizing, as derive reads it
@@ -2063,7 +2048,6 @@ delete globalThis.figma;
   fs.rmSync(dir, { recursive: true, force: true });
 }
 
-
 // roundTrip: a drawing from code held to the library's own component, by what each combination draws
 {
   const lib = { contract: 1, component: 'Badge', props: { label: { type: 'string', default: 'Label', figma: 'Label' }, feedback: { type: 'enum', values: ['danger', 'info'], default: 'danger', figma: 'Feedback' } },
@@ -2955,7 +2939,6 @@ delete globalThis.figma;
   const free = named.filter((n) => !new RegExp(`^const ${n} = `, 'm').test(code));
   ok(`the plugin code names no helper only this module imports (${free.join(', ') || 'none'}; written out: ${named.join(', ')})`, named.includes('bareProp') && !free.length);
 }
-
 
 {
   // in the library's own file a drawing's page is marked as the round trip's, never the library's own page of that name

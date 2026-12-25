@@ -564,36 +564,6 @@ function shareResolves(q) {
   return a !== b;
 }
 
-/* Of the parts of `raw` that compute to clip on both axes or to a scroll, and of a clip's margin, which are the component's
-   own word. A browser's sheet scrolls a textarea itself (browser-fact:textarea-scrolls-by-default), and cuts a field, a
-   select or a picture, an input's by `!important`, so its author's hidden computes to clip too
-   (browser-fact:native-control-overflow-clip-forced). The cut stands where a rule other than the browser's cuts both axes,
-   in either word, the scroll where one says how either axis overflows, and the margin line where one writes the margin;
-   else each is taken off. A part no selector finds stays as the walk read it. */
-export async function ownClips(raw, { authoredWidth, throughInherit, winning, call, tab, styles, styledAt }) {
-  const MARGIN = '`overflow-clip-margin';
-  for (const e of raw) {
-    const asked = e.clipAsked, scrolls = e.scrollAsked, margin = (e.unsaid || []).some((w) => w.startsWith(MARGIN)); delete e.clipAsked; delete e.scrollAsked;
-    if (!asked && !scrolls && !margin) continue;
-    const at = styledAt(e.id);
-    // (asked for its fetch: the element's levels, in `styles` from then on)
-    await authoredWidth(tab, at, 'overflow-x', { raw: true, cache: styles });
-    const levels = await styles.get(at);
-    if (!levels) continue;
-    // (a longhand a shorthand's var() leaves empty is the shorthand's)
-    const said = (p, ...or) => throughInherit(levels, p, (l) => winning((l || []).filter((r) => !r.ua), [p, ...or], { raw: true })).value;
-    // (a var() as the page puts it in, read through a custom property set on the element for the asking)
-    const word = async (p, logical) => { const v = said(p, logical, 'overflow'); return v && v.includes('var(') ? call(tab, ([q, x]) => { const n = document.querySelector(q), was = n.getAttribute('style'); n.setAttribute('style', `${was || ''}; --contract-asked: ${x}`); const got = getComputedStyle(n).getPropertyValue('--contract-asked').trim(); if (was === null) n.removeAttribute('style'); else n.setAttribute('style', was); return got; }, [at, v]) : v; };
-    if (asked && !e.overflowDirection) {
-      const [x, y] = [await word('overflow-x', 'overflow-inline'), await word('overflow-y', 'overflow-block')].map((v) => (v || '').trim().split(/\s+/));
-      if (![x[0], y[y.length - 1]].every((v) => /^(hidden|clip)$/.test(v))) delete e.overflow;
-    }
-    // (no rule but the browser's says how it overflows: the scroll, and the cut that comes with it, are the browser's)
-    if (scrolls && said('overflow-x', 'overflow-inline', 'overflow') == null && said('overflow-y', 'overflow-block', 'overflow') == null) { delete e.overflowDirection; delete e.overflow; }
-    if (margin && said('overflow-clip-margin') == null) { e.unsaid = e.unsaid.filter((w) => !w.startsWith(MARGIN)); if (!e.unsaid.length) delete e.unsaid; }
-  }
-}
-
 /* Each walked part's sizes, place and gaps as its sheet writes them, not as the engine rounds them (main's read): set
    on the parts of `raw` in place. */
 export async function readSizes({
