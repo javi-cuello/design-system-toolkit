@@ -55,7 +55,7 @@ test('a colour scheme and an attribute of one theme are one collection, its mode
 test('an alias records the collection it leads to, as the snapshot plugin does, so a reader takes the mode asked; a target left out is a named gap', () => {
   const css = ':root { --brand: #fff; --bg: var(--brand); --on: var(--bg); --deep: var(--on) } [data-theme="dark"] { --bg: #111 } [data-theme="light"] { --bg: #fff }';
   const { tokens } = of(css), cols = tokens.collections, led = (n, m) => cols[at(tokens, '--' + n).collection].aliasTo[m][n];
-  assert.deepEqual([led('on', ':root').collection, led('on', ':root').modes, led('deep', ':root').collection, led('deep', ':root').further], ['theme', 3, ':root', ['theme']]);
+  assert.deepEqual([led('on', ':root').collection, 'modes' in led('on', ':root'), led('deep', ':root').collection, led('deep', ':root').further], ['theme', false, ':root', ['theme']]);
   assert.equal(led('on', ':root').collectionId, cols.theme.id); assert.equal(led('on', ':root').modeId, cols.theme.modeIds[':root']);
   assert.deepEqual(['on', 'deep'].map((n) => ['dark', 'light'].map((m) => readToken(tokens, n, { theme: m, default: ':root' }, ':root'))), Array(2).fill([{ value: '#111111' }, { value: '#ffffff' }]), 'through one alias and two');
   // (dark's value is of no type this reads, so --bg is in no collection, and its alias is to none, in the modes that do read)

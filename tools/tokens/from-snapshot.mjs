@@ -391,7 +391,7 @@ export function toDtcgSnapshot(t) {
   // none), no scope is another kind's and no style binds it as a length. It is passed along
   // aliases, up from a weight by scope or name alone (a 400 a style binds may be a width's too), down only where all that
   // alias the target are weights, and dropped wherever an alias and its target would differ in type.
-  const figmaValue = (v, mode) => asRead.get(v)[mode]?.value, noteOf = (v, mode) => asRead.get(v)[mode]?.note;
+  const readAt = (v, mode) => asRead.get(v)[mode] || {};
   const variableAt = (x) => x && byName.get(x.collection)?.get(x.name);
   const asLength = new Set([...(t.textStyles || []).flatMap((s) => Object.keys(s.bound).filter((k) => k !== 'fontWeight').map((k) => s.bound[k])),
     ...(t.effects || []).flatMap((e) => (e.layers || []).flatMap((l) => Object.values(l.bound || {})))].map((b) => variableAt(own(b))));
@@ -411,8 +411,8 @@ export function toDtcgSnapshot(t) {
   for (let size = -1; size !== opacities.size;) { size = opacities.size; for (const [from, to] of links) if (opacities.has(from) && free(to)) opacities.add(to); }
   for (const v of opacities) v.percent = true;
   const asValue = (from, to, mode, what) => {
-    from.values[mode] = figmaValue(from, mode);
-    unstated.gaps.push({ at: nameOf.get(from), kind: 'alias', why: `aliases ${nameOf.get(to)}, which is written as ${what}: written as its value in ${mode}${noteOf(from, mode) ? `; ${noteOf(from, mode)}` : ''}` });
+    from.values[mode] = readAt(from, mode).value;
+    unstated.gaps.push({ at: nameOf.get(from), kind: 'alias', why: `aliases ${nameOf.get(to)}, which is written as ${what}: written as its value in ${mode}${readAt(from, mode).note ? `; ${readAt(from, mode).note}` : ''}` });
   };
   for (const [from, to, mode] of links) if ((opacities.has(from) || (DTCG.classify(from) === 'number' && DTCG.classify(to) === 'dimension')) && !opacities.has(to)) {
     asValue(from, to, mode, 'no opacity');
@@ -480,9 +480,9 @@ export function toDtcgSnapshot(t) {
     // (a size with one value, unbound or in a one-mode collection, is that value in every mode)
     const S = variableAt(own(s.bound.fontSize)), sc = S && colOf.get(S);
     const colName = (x) => x.figmaName || x.name, under = (m) => { const got = vouched(valueUnder(t, colName(sc), S.name, [colName(c), m])); return { value: got.value, note: got.unread || got.moves }; };
-    const sized = (m) => (!S ? { value: s.size } : sc === c ? { value: figmaValue(S, m), note: noteOf(S, m) } : sc.modes.length === 1 ? under(m) : {});
-    const unsure = c.modes.map((m) => noteOf(L, m) || sized(m).note).find(Boolean);
-    const per = Object.fromEntries(c.modes.map((m) => [m, DTCG.lineRatio({ unit: 'PIXELS', value: figmaValue(L, m) }, sized(m).value)]));
+    const sized = (m) => (!S ? { value: s.size } : sc === c ? readAt(S, m) : sc.modes.length === 1 ? under(m) : {});
+    const unsure = c.modes.map((m) => readAt(L, m).note || sized(m).note).find(Boolean);
+    const per = Object.fromEntries(c.modes.map((m) => [m, DTCG.lineRatio({ unit: 'PIXELS', value: readAt(L, m).value }, sized(m).value)]));
     const why = aliased.has(L) ? 'another variable aliases it' : lengthElse.has(L) ? 'an effect or another text field binds it as a length'
       : unsure ? unsure
       : !Object.values(per).every((x) => Number.isFinite(x) && x > 0) ? `no line height and size hold in every mode of ${c.figmaName || c.name}`

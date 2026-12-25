@@ -220,7 +220,7 @@ export function fromCss(sheets) {
   }
 
   /* A property's value in a mode, through its aliases: { type, value, alias, led }, or { why }. `led`: where the alias leads, as
-     the snapshot plugin records it (its `aliasTo`): a property is in one collection here, so the sheets say which. */
+     the snapshot plugin records it (its `aliasTo`), but for how many modes that collection has: it is written in this file, which says so. */
   const seen = new Map(), idOf = (...at) => `css:${at.join('/')}`; // (its own ids: a sheet has none of Figma's)
   const valueIn = (p, mode, path = []) => {
     if (path.includes(p)) return { why: `a cycle: ${[...path.slice(path.indexOf(p)), p].join(' → ')}`, cycle: true };
@@ -231,8 +231,8 @@ export function fromCss(sheets) {
     else if (ref) {
       // (a target of another collection is read in its default mode, as Figma resolves one)
       const to = raws.get(ref.to), its = to.col === r.col ? mode : collections[to.col].base, v = valueIn(ref.to, its, [...path, p]);
-      const further = v.led ? [...(v.led.modes > 1 ? [v.led.collection] : []), ...v.led.further] : [];
-      got = v.cycle ? v : v.why ? { why: `names ${ref.to}, itself not written (${v.why})` } : { ...v, alias: ref.to, led: { id: ref.to, collection: to.col, collectionId: idOf(to.col), modeId: idOf(to.col, its), modes: collections[to.col].modes.length, further } };
+      const further = v.led ? [...(collections[v.led.collection].modes.length > 1 ? [v.led.collection] : []), ...v.led.further] : [];
+      got = v.cycle ? v : v.why ? { why: `names ${ref.to}, itself not written (${v.why})` } : { ...v, alias: ref.to, led: { id: ref.to, collection: to.col, collectionId: idOf(to.col), modeId: idOf(to.col, its), further } };
       if (!v.why && ref.fallback) gap(p, 'fallback', `${raw}: its fallback has no place in an alias`);
     } else got = literal(raw, rootPx);
     if (!got.why && syntax && syntax !== '*' && !got.kind.includes(syntax)) got = { why: `${raw}: its type registered as ${syntax}, which this does not read it as` };
