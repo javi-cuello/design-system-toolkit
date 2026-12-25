@@ -111,7 +111,9 @@ const setOptions = async (values) => {
 };
 // the part chosen's rows, beside the stage
 const insp = (sel) => `document.querySelector('[data-inspector] ${sel}')`;
-const selectPart = (name) => js(`[...document.querySelectorAll('[data-parts] .ce-row')].find(x => x.querySelector('.ce-row__name')?.textContent === ${JSON.stringify(name)}).querySelector('[data-edit]').click()`);
+// (its row waited for: the tree is drawn after the JSON is applied, and a busy machine draws it late)
+const partRow = (name) => `[...document.querySelectorAll('[data-parts] .ce-row')].find(x => x.querySelector('.ce-row__name')?.textContent === ${JSON.stringify(name)})`;
+const selectPart = async (name) => { await waitFor(tab, `!!${partRow(name)}?.querySelector('[data-edit]')`); return js(`${partRow(name)}.querySelector('[data-edit]').click()`); };
 // closed by its Close (Add part, for a part just added), then the close event a task later, which draws the tree again
 // and puts the focus back on it
 // the Variants grid's last cell drawn: each prop at its last value (an on/off on, an option its last), so layers of most props are drawn
