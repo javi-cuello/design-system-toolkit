@@ -29,7 +29,7 @@
 const SIDES = ['top', 'end', 'bottom', 'start'];
 import { shadowOrder, blurOf, fillsHide } from '../parity/values.mjs';
 import { cssInitial } from '../shared/web-names.mjs';
-import { FIGMA_SCALE, SCALE_UNDRAWN, angularRingCss, alignToCss, centreOffset, centreInset, CENTRE_SHIFT, INLINE_SIGN, share, belowZero, pullProp, fillCss, UNRECORDED_PAINT, NO_NAME, unnamed, gradientCss, rawColour as raw, pathsToCss, pathsToMask, roundPaths, blendToCss, blendDoubt, typeOfValue, familyToCss, looksLikeValue, spacingToCss, cssSize, CASE_ROWS, DECORATION_ROWS, textToCss, CLEARED, UNCLIPPED, oneParagraph, PARAGRAPH_SPACING, shrinkGiven } from './rules.mjs';
+import { FIGMA_SCALE, SCALE_UNDRAWN, angularRingCss, alignToCss, centreOffset, centreInset, CENTRE_SHIFT, INLINE_SIGN, share, belowZero, pullProp, fillCss, UNRECORDED_PAINT, NO_NAME, unnamed, gradientCss, rawColour as raw, pathsToCss, pathsToMask, roundPaths, blendToCss, blendDoubt, typeOfValue, familyToCss, looksLikeValue, spacingToCss, cssSize, CASE_ROWS, DECORATION_ROWS, textToCss, CLEARED, UNCLIPPED, oneParagraph, PARAGRAPH_SPACING, shrinkGiven, leadingToCss, isShare } from './rules.mjs';
 // what a part's markup says, not its styles: the template's, never a declaration
 const STRUCTURE = new Set(['kind', 'parent', 'order', 'name', 'content', 'component', 'with', 'swappedBy', 'inner', 'text', 'autoResize', 'canvas', 'figma', 'foreign', 'fallback',
   // (which collection each bound name came from: how a token is named, read by names.at above, nothing CSS draws)
@@ -64,7 +64,7 @@ export const uncommented = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
    value is in CSS where that is no length. */
 const TYPE_FIELDS = {
   fontSize: { css: 'font-size' },
-  lineHeight: { css: 'line-height', token: true, write: (v) => (v === 0 ? 'normal' : undefined) },
+  lineHeight: { css: 'line-height', token: true, write: leadingToCss },
   fontWeight: { css: 'font-weight', write: (v) => (typeof v === 'number' ? String(v) : undefined) },
   fontFamily: { css: 'font-family', token: true, words: true, write: (v) => familyToCss(v) },
 };
@@ -874,7 +874,7 @@ export function declarations(e, { vector = false, picture = false, root = false,
   // whose values the contract does not hold (an older snapshot's literal, or mixed) is said, as an unstyled effect is
   if (own) {
     if (own.family) put('font-family', familyToCss(own.family), TEXT_NOTE);
-    put('font-size', len(own.size), TEXT_NOTE); put('line-height', own.lineHeight ? len(own.lineHeight) : 'normal', own.lineHeight ? TEXT_NOTE : undefined); put('font-weight', String(own.cssWeight), TEXT_NOTE);
+    put('font-size', len(own.size), TEXT_NOTE); put('line-height', leadingToCss(own.lineHeight) ?? len(own.lineHeight), own.lineHeight ? TEXT_NOTE : undefined); put('font-weight', String(own.cssWeight), TEXT_NOTE);
     if (own.italic) put('font-style', 'italic');
   }
   else if (ts === 'literal' || ts === 'mixed') lack('typography', `a text with ${ts === 'mixed' ? 'several styles' : 'no style'}, whose values the contract does not hold`);
@@ -886,7 +886,7 @@ export function declarations(e, { vector = false, picture = false, root = false,
     const held = (v) => (v && typeof v === 'object' && typeof v.token === 'string' ? v.token : undefined);
     const fields = Object.entries(TYPE_FIELDS), numbers = fields.filter(([, f]) => !f.words);
     for (const [k, f] of fields) if (f.token && held(ts[k]) !== undefined) put(f.css, names.token(held(ts[k]))); else if (f.words && typeof ts[k] === 'string') put(f.css, f.write(ts[k]), TEXT_NOTE);
-    for (const [k, f] of numbers) if (ts[k] != null && held(ts[k]) === undefined) { const v = f.write && f.write(ts[k]); put(f.css, v ?? size(ts[k]), typeof ts[k] === 'number' && v !== 'normal' ? TEXT_NOTE : undefined); }
+    for (const [k, f] of numbers) if (ts[k] != null && held(ts[k]) === undefined) { const v = f.write && f.write(ts[k]); put(f.css, v ?? size(ts[k]), (typeof ts[k] === 'number' || isShare(ts[k])) && v !== 'normal' ? TEXT_NOTE : undefined); }
     // (a field held in a form none of these reads: said, never dropped)
     for (const [k, f] of fields) if (ts[k] != null && (held(ts[k]) !== undefined ? !f.token : typeof ts[k] !== 'string' && (f.words || typeof ts[k] !== 'number'))) unread.push(`typography.${k} (${held(ts[k]) ?? JSON.stringify(ts[k])}: in no form a text's ${k} is read in)`);
     const axes = Object.entries(ts.variationSettings || {});

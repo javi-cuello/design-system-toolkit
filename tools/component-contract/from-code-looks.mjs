@@ -669,6 +669,15 @@ export function textParts(runs) {
   }
   return out.length > 1 ? { [styled ? 'styledTextSegments' : 'colorRanges']: out } : {};
 }
+/* A text's parts less what every one of them holds the same as the text itself: said once, on the text, as the walk and
+   derive say it (derive.cjs textRuns). A part's typography and colour are its own always. Tested by
+   test-from-code-capabilities.mjs. */
+export function sharedOnce(e) {
+  const runs = e.styledTextSegments, same = (k) => runs.every((r) => isDeepStrictEqual(r[k], e[k]));
+  if (!runs) return e;
+  const shared = Object.keys(runs[0]).filter((k) => !['start', 'end', 'typography', 'color', 'fillStyle'].includes(k) && same(k));
+  return { ...e, styledTextSegments: runs.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !shared.includes(k)))) };
+}
 /* A blur as css.mjs writes one, read back: a filter's one blur() a layer blur, a backdrop-filter's a background blur, each
    at twice its length (filterRead); [] where neither has one. Tested by test-from-code.mjs. */
 export function blurLayers(filter, backdrop) {

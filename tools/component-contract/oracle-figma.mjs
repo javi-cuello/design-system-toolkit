@@ -52,7 +52,7 @@ import { isComposed, partHome } from '../tokens/from-snapshot.mjs';
 // which parts a contract says turned on their own axes: its convention, read, never a value computed
 import { turnedParts } from './to-code.mjs';
 import PLATFORM from './platform-fields.json' with { type: 'json' };
-import { CLEARED, UNCLIPPED, UNBLENDED, faceWeight, familyNamed, PARAGRAPH_SPACING } from './rules.mjs';
+import { CLEARED, UNCLIPPED, UNBLENDED, faceWeight, familyNamed, isShare, sharePx, PARAGRAPH_SPACING } from './rules.mjs';
 
 const require = createRequire(import.meta.url);
 const { pause } = require('../shared/figma-rest.cjs');
@@ -910,13 +910,19 @@ function glyphOf(n, ctx) {
   if (ids.size > 1) return { why: 'glyph: two variables, whose names are unread' };
   return ids.size ? { glyph: BOUND } : colours.size === 1 ? { glyph: [...colours][0] } : {};
 }
-// a line height in px, or 'auto' (REST says px always; a percent of the font's size is said as px too)
+// a line height as it was set: px, 'auto', or `N%` of the font size, REST's lineHeightUnit telling which
+// (https://developers.figma.com/docs/rest-api/file-property-types/, TypeStyle; its lineHeightPercentFontSize left out of an
+// answer, the px it gives beside the size say the percent)
 function lineHeightOf(st) {
   if (!st.lineHeightUnit || st.lineHeightUnit === 'INTRINSIC_%') return 'auto';
-  return r2(st.lineHeightPx);
+  if (st.lineHeightUnit !== 'FONT_SIZE_%') return r2(st.lineHeightPx);
+  return `${r2(st.lineHeightPercentFontSize ?? (st.lineHeightPx * 100) / st.fontSize)}%`;
 }
+// (a letter spacing's unit REST states nowhere: letterSpacing is "Space between characters in px", the same page. So one
+// stated here, in px or as a share, is held to its px and its unit said unread, never passed as compared)
+const SPACING_UNIT = 'letterSpacing: its unit, REST gives px alone', unitUnread = (v) => typeof v === 'number' || isShare(v) || (typeof v === 'string' && /^-?[\d.]+(px)?$/.test(v));
 
-/* The stored node's fields in the same terms: bound names as BOUND, a percent spacing or line height as px. */
+/* The stored node's fields in the same terms: bound names as BOUND, a percent spacing as px, all REST says of one; a line height in the unit it was set in. */
 export function specOurs(s, figmaNode) {
   const o = keyedTwins({ ...s });
   delete o.children; delete o.notes;
@@ -933,8 +939,8 @@ export function specOurs(s, figmaNode) {
   if (Array.isArray(o.effectLayers)) o.effectLayers = o.effectLayers.map(effectOurs);
   if (Array.isArray(o.layoutGrids)) o.layoutGrids = o.layoutGrids.map(layoutGridOf);
   const size = figmaNode && figmaNode.style && figmaNode.style.fontSize;
-  const px = (v) => (typeof v === 'string' && v.endsWith('%') && size ? r2((parseFloat(v) * size) / 100) : typeof v === 'string' && v !== 'auto' ? r2(parseFloat(v)) : v);
-  if ('letterSpacing' in o) o.letterSpacing = px(o.letterSpacing);
+  const px = (v) => (typeof v === 'string' && !isShare(v) && v !== 'auto' ? r2(parseFloat(v)) : v);
+  if ('letterSpacing' in o) o.letterSpacing = px(sharePx(size, o.letterSpacing) ?? o.letterSpacing);
   if ('lineHeight' in o) o.lineHeight = px(o.lineHeight);
   if (Array.isArray(o.overrides)) o.overrides = overrideFields(o.overrides);
   return o;
@@ -1181,6 +1187,7 @@ function diffTree(walked, stored, restRoot, t, ctx, latest = null) {
     if (!o) { if (ours.has(parentPath(p))) t.differ(variant, p, 'layer', 'present', 'missing'); continue; }
     t.check(variant, p, 'layer', true, true);
     const a = restOurs(f, walk), b = specOurs(o, rest.get(p));
+    if (unitUnread(o.letterSpacing)) t.skip(SPACING_UNIT);
     if (late.get(p)) older(t, restOurs(f, walk), restOurs({ place: f.place, ...late.get(p) }));
     unheld(t, 'spec', o);
     if (p === '$root') { delete a.name; delete b.name; }
@@ -1381,7 +1388,7 @@ export function restPart(n, parent, ctx, propIds, frame = parent, { turned = fal
     e.content = refId(propIds, ref) ? `{${refId(propIds, ref)}}` : String(n.characters || '');
     const mixed = (n.characterStyleOverrides || []).some(Boolean);
     const style = styleName(ctx, n, 'text');
-    e.typography = mixed ? 'mixed' : style || { size: st.fontSize, lineHeight: st.lineHeightUnit === 'INTRINSIC_%' || !st.lineHeightUnit ? 0 : r2(st.lineHeightPx), weight: faceWeight(st.fontStyle).weight ?? st.fontWeight, italic: !!st.italic, family: st.fontFamily };
+    e.typography = mixed ? 'mixed' : style || { size: st.fontSize, lineHeight: ((v) => (v === 'auto' ? 0 : v))(lineHeightOf(st)), weight: faceWeight(st.fontStyle).weight ?? st.fontWeight, italic: !!st.italic, family: st.fontFamily };
     // (each bound field of a literal face as bound)
     if (!mixed && !style) for (const [k, as] of Object.entries(FACE_AS)) if (faceBound(bv, k, ctx.walk)) e.typography[as] = BOUND;
     e.textAlign = TEXT_ALIGN[st.textAlignHorizontal] || st.textAlignHorizontal;
@@ -1415,19 +1422,17 @@ export function restPart(n, parent, ctx, propIds, frame = parent, { turned = fal
 
 // a literal typography as its parts (`literal 14/20 semibold italic Brand Sans Pro`), else the style's name
 // (an object where a field of it is bound, derive.cjs textBindings: each by its value, a token as bound, said as { token }
-// where the field's own value can be words and plainly where it is a number; a percent of a bound size is UNSIZED)
-const UNSIZED = '@percent of a bound size';
+// where the field's own value can be words and plainly where it is a number)
 const worded = (v) => (v && typeof v === 'object' && typeof v.token === 'string' ? BOUND : v);
 // (a face's field that can be bound, as typeOurs names it: its `font` dropped)
 const FACE_AS = Object.fromEntries(TEXT_BINDABLE.filter((k) => /^font|^lineHeight$/.test(k)).map((k) => [k, k.replace(/^font(.)/, (_, c) => c.toLowerCase())]));
 function typeOurs(v) {
   if (v && typeof v === 'object') {
-    const lh = worded(v.lineHeight), percent = typeof lh === 'string' && lh.endsWith('%');
-    return { size: num(v.fontSize), lineHeight: !percent ? lh : typeof v.fontSize === 'number' ? r2(parseFloat(lh) * v.fontSize / 100) : UNSIZED, weight: num(v.fontWeight), italic: !!v.italic, family: familyNamed(worded(v.fontFamily)), ...(v.fontStyle && { style: worded(v.fontStyle) }) };
+    return { size: num(v.fontSize), lineHeight: worded(v.lineHeight), weight: num(v.fontWeight), italic: !!v.italic, family: familyNamed(worded(v.fontFamily)), ...(v.fontStyle && { style: worded(v.fontStyle) }) };
   }
-  const m = /^literal (\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?) ([a-z]+)( italic)?(?: (.+))?$/.exec(String(v));
+  const m = /^literal (\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?%?) ([a-z]+)( italic)?(?: (.+))?$/.exec(String(v));
   if (!m) return v;
-  return { size: +m[1], lineHeight: +m[2], weight: WEIGHTS[m[3]] ?? m[3], italic: !!m[4], family: familyNamed(m[5]) };
+  return { size: +m[1], lineHeight: isShare(m[2]) ? m[2] : +m[2], weight: WEIGHTS[m[3]] ?? m[3], italic: !!m[4], family: familyNamed(m[5]) };
 }
 // the contract's own fields an instance can say it clears (derive)
 const CLEARS = ['border', 'fillStyle', 'background', 'shadow', 'blend', 'targetAspectRatio', 'layoutGrids', 'overflowDirection', 'reactions'];
@@ -1839,8 +1844,8 @@ export function compareContract(component, rawNode, contract, ctx) {
     // (a corner smoothing with no radius on either side, moot: REST states cornerSmoothing only beside a radius)
     // (a vector's per-vertex radius, `mixed`, is no radius REST states either: the same, said so)
     if (!('smoothing' in a) && 'smoothing' in b && !('radius' in a) && (!('radius' in b) || part.radius === 'mixed')) { delete b.smoothing; t.skip(part.radius === 'mixed' ? 'smoothing: radius mixed per vertex, REST silent' : 'smoothing: no radius, REST silent'); }
-    // (a percent of a size that is a token: a number the contract does not state)
-    if (a.typography && typeof a.typography === 'object' && b.typography && b.typography.lineHeight === UNSIZED) { a.typography = { ...a.typography }; b = { ...b, typography: { ...b.typography } }; delete a.typography.lineHeight; delete b.typography.lineHeight; t.skip('typography.lineHeight: a percent of a bound size'); }
+    if (unitUnread(b.letterSpacing)) t.skip(SPACING_UNIT);
+    if (isShare(b.letterSpacing)) b = { ...b, letterSpacing: sharePx((n.style || {}).fontSize, b.letterSpacing) ?? b.letterSpacing };
     // a styled text's case, decoration and spacings, which derive leaves to the style a text names (Figma's text style holds them; one with a run of its own is `mixed` here and still names its style)
     for (const k of STYLED_REST) if (typeof a.typography === 'string' && (a.typography !== 'mixed' || styleName(ctx, n, 'text')) && typeof b.typography === 'string' && k in a && !(k in b)) { delete a[k]; t.skip(`${k}: a styled text's, unsaid`); }
     // (one style the contract names for every run is the style REST names on the layer, whatever the runs override)

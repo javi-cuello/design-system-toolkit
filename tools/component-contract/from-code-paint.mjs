@@ -8,8 +8,8 @@ import { inModes, modesAt, valueOn, shareOf, autoResizeOf, UNCLIPPED, angularRin
 import { textStyleFields } from '../tokens/build-tokens.mjs';
 import { cssName } from '../tokens/names.mjs';
 import { atProps, glyphKeywordByDesign, keywordFill, iconColour, setsColour, markInherits, insidePlaced, ringRadius, variantDefaults, expand } from './from-code-boxes.mjs';
-import { once, px2, nameBorrowed, sayUntold, borderGradient, strokeProps, lineEdge, keepsRing, browserRing, outlineRules, BROWSER_RING, outlineIsOwn, writtenAs, shadeIn, shadowLayers, shadowsWithPlaces, ringStrokes, blurLayers, filterRead, isolatedBlend, textParts, withBlurs, booleansOf, visibilityOf, visibleAgrees, codeStyled, heldOn, shadowLengths, castBound, styleUnsaid, videoPaint, svgStroke, mixRead, mixedPaint, heldIn } from './from-code-looks.mjs';
-import { axesUnsaid, typeBound, TYPE_VARS } from './from-code-type.mjs';
+import { once, px2, nameBorrowed, sayUntold, borderGradient, strokeProps, lineEdge, keepsRing, browserRing, outlineRules, BROWSER_RING, outlineIsOwn, writtenAs, shadeIn, shadowLayers, shadowsWithPlaces, ringStrokes, blurLayers, filterRead, isolatedBlend, textParts, sharedOnce, withBlurs, booleansOf, visibilityOf, visibleAgrees, codeStyled, heldOn, shadowLengths, castBound, styleUnsaid, videoPaint, svgStroke, mixRead, mixedPaint, heldIn } from './from-code-looks.mjs';
+import { axesUnsaid, typeBound, sharesStated, TYPE_VARS } from './from-code-type.mjs';
 import { INSTANCE_CSS, outlineIsRing, boundText, placedEcho, declaredKeys, labelSlots, slotSaid, labelGlyphs, propNames, joinedNames } from './from-code-props.mjs';
 import { boxFillKept, ownColourIds, ownGlyphColour, markColourInside, modesInside } from './from-code-marks.mjs';
 import { ownPaddingRead, paddingRead, markOwn, selectorParts, iconHere, markOwnOnly, squareCorner, opacityRead, windingOf, placedOver, boxPadding, joinedPropKeys, booleansAsEnumValues, swapReading, designKeyOf, designSetsColour, dropAround, swapKeyOf, dropOwnGlyph, propSwapped, swappedMark, sameWhen, axisNames } from './from-code-parts.mjs';
@@ -19,7 +19,7 @@ const req = createRequire(import.meta.url);
 /* Each walked part's values as the anatomy's fields, a token where the code names one (main's read): fills `anatomy`,
    `drawn`, `ring` and `heldAt`. */
 export async function readPaint({
-  self, name, authoredWidth, authoredVars, layerVars, authoredValue, authoredOwn, authoredSide, authoredSelector,
+  self, name, authoredWidth, authoredVars, layerVars, authoredValue, authoredOwn, authoredStated, authoredSide, authoredSelector,
   authoredCurrentColor, authoredPaintKeyword, cssShadows, shadowKey, call, official, settings, figmaContract,
   table, props, joinedProps, mainOf, C, L, notes, ties, A, declared, layered, ownIcon, boxKept, boxGone,
   inherited, args, focused, drawnHere, raw, styles, styledAt, layoutAt, ruledAt, flowAt, viaVar, boxMark, svgWrap, mark,
@@ -216,6 +216,7 @@ export async function readPaint({
           const parts = [];
           for (const r of x.colorRanges) {
             for (const w of r.type.unsaid || []) once(notes, `${id}: ${w}`);
+            await sharesStated(r.type, authoredStated, L.tab, `${styledAt(id)} > [data-run="${r.run}"]`, styles);
             const { fields, unsaid = [] } = codeStyled(r.type, [], L.tokens.textStyles || [], {});
             for (const w of unsaid) once(notes, `${id}: ${w}`);
             parts.push({ start: r.start, end: r.end, color: await tok('text', r.color, `${id}.colorRanges`, ['color'], `${styledAt(id)} > [data-run="${r.run}"]`), fields: { ...fields, ...(r.href && { hyperlink: { type: 'URL', value: r.href } }) } });
@@ -425,6 +426,7 @@ export async function readPaint({
         if (said) { for (const w of axesUnsaid(x.type)) once(notes, `${id}: ${w}`); x.typography = said; Object.assign(x, x.type.face); delete x.type; }
         if (x.type) {
           const sel = `[data-contract-id="${id in shown ? id : x.parent}"]`;
+          await sharesStated(x.type, authoredStated, L.tab, sel, styles);
           // (the toolkit's own rendering writes a style's fields var() for var(): a size it wrote raw is the design's own
           // values, never a style that happens to share them, as a raw colour is never a token guessed by value)
           const raw = self && lengthPx(await authoredWidth(L.tab, sel, 'font-size', { raw: true, cache: styles }), C.remPx) != null;
@@ -435,7 +437,7 @@ export async function readPaint({
           const kept = pick.token ? { fields, unsaid } : typeBound(x.type, fields, typeVars, table, tokenNames);
           if (!pick.token) for (const [k, v] of Object.entries(kept.fields)) heldAt.push(...heldIn(`${id}.${k}`, v, Object.values(typeVars).flat(), table, tokenNames));
           for (const w of kept.unsaid) once(notes, `${id}: ${w}`);
-          Object.assign(x, kept.fields); delete x.type;
+          Object.assign(x, kept.fields); Object.assign(x, sharedOnce(x)); delete x.type;
         }
         // (two props holding the same words, a value's and a suffix's "Label": the one the design has set this layer first)
         // (inside a placed instance, words a code prop no design prop joins passes down are the words drawn: placedEcho)

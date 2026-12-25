@@ -4031,7 +4031,7 @@ ok('a placed component stretched by its insets takes no size from its main', dec
   // covers to-code: var-string
   ok('a family bound to a string variable is font-family by its custom property', face(own).v['font-family'] === 'var(--font-body)' && !face(own).unread, JSON.stringify(face(own)));
   ok('a family held as a plain string is that family\'s own name, whatever is bound beside it, never a variable', [{}, { fontSize: 'font/x' }, { fontWeight: 'font/x' }, { lineHeight: { token: 'font/x' } }, { variationSettings: { opsz: 14 } }].every((o) => { const r = face({ ...own, fontFamily: 'Brand Sans', ...o }); return r.v['font-family'] === '"Brand Sans"' && !r.unread; }), JSON.stringify(face({ ...own, fontFamily: 'Brand Sans' })));
-  ok('a line height of 0 in a text held by its fields is Auto: normal', face({ ...own, lineHeight: 0 }).v['line-height'] === 'normal' && face({ ...own, lineHeight: '150%' }).v['line-height'] === '150%');
+  ok('a line height of 0 in a text held by its fields is Auto: normal', face({ ...own, lineHeight: 0 }).v['line-height'] === 'normal' && face({ ...own, lineHeight: '150%' }).v['line-height'] === '1.5');
   ok('an italic text held by its fields is font-style', face({ ...own, italic: true }).v['font-style'] === 'italic' && face(own).v['font-style'] === undefined);
   ok('a bound size, weight and line height are each their custom property', [['fontSize', 'font-size'], ['fontWeight', 'font-weight'], ['lineHeight', 'line-height']].every(([k, p]) => face({ ...own, [k]: 'font/x' }).v[p] === 'var(--font-x)'));
   ok('a style name\'s token is said: no property takes a style name', /typography\.fontStyle \(font\/x/.test(face({ ...own, fontStyle: 'font/x' }).unread));

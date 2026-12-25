@@ -122,7 +122,7 @@ export async function main() {
   await (await import('../shared/lock.mjs')).hold(`from-code.mjs ${process.argv.slice(2).join(' ')}`);
   // (after the lock: a wait for it has its own end on a signal, lock.mjs)
   const nowAt = sayWhereStopped(name);
-  const { judge, whyUnread, elementIn, authoredWidth, authoredVars, authoredLayerVars, authoredStrokeVars, layerVars, authoredValue, authoredOwn, authoredSideVars, authoredSide, authoredRule, authoredSelector, authoredCurrentColor, authoredPaintKeyword, compareProps, invisibleBorder, cssShadows, shadowKey, fetchLevels, prefetchLevels, throughInherit, winning, forcedStates } = await import('../parity/external.mjs');
+  const { judge, whyUnread, elementIn, authoredWidth, authoredVars, authoredLayerVars, authoredStrokeVars, layerVars, authoredValue, authoredOwn, authoredStated, authoredSideVars, authoredSide, authoredRule, authoredSelector, authoredCurrentColor, authoredPaintKeyword, compareProps, invisibleBorder, cssShadows, shadowKey, fetchLevels, prefetchLevels, throughInherit, winning, forcedStates } = await import('../parity/external.mjs');
   const { call } = await import('../shared/cdp.mjs');
   let L;
   // (a refusal is a finding about this component, exit 3: its story not found by name, an exception with no why;
@@ -639,7 +639,7 @@ export async function main() {
       // (the combination read, in the words of the contract the markup was drawn from; code-only reads have none)
       const combo = figmaContract ? comboOf(asked, L.drawnFrom || figmaContract) : null;
       await readPaint({
-        self, name, authoredWidth, authoredVars, layerVars, authoredValue, authoredOwn, authoredSide, authoredRule, authoredSelector,
+        self, name, authoredWidth, authoredVars, layerVars, authoredValue, authoredOwn, authoredStated, authoredSide, authoredRule, authoredSelector,
         authoredCurrentColor, authoredPaintKeyword, cssShadows, shadowKey, call, official, settings, figmaContract,
         table, props, joinedProps, mainOf, C, L, notes, ties, A, declared, layered, ownIcon, boxKept, boxGone,
         inherited, args, focused, drawnHere, raw, styles, styledAt, layoutAt, ruledAt, flowAt, viaVar, boxMark, svgWrap, mark,

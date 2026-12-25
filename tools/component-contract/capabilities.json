@@ -6052,7 +6052,7 @@
   ],
   "source": "https://developers.figma.com/docs/plugins/api/TextNode/ https://developers.figma.com/docs/plugins/api/LineHeight/",
   "cssSource": "https://developer.mozilla.org/docs/Web/CSS/line-height",
-  "note": "The number is the percent over 100: a CSS percentage hands its children the computed length, a number does not. The contract holds \"N%\", or px where the text is said as a literal."
+  "note": "The number is the percent over 100: a CSS percentage hands its children the computed length, a number does not. The contract holds \"N%\", in a literal too (literal 16/150% regular Inter)."
  },
  {
   "id": "line-height-auto",
@@ -6163,7 +6163,7 @@
   ],
   "source": "https://developers.figma.com/docs/plugins/api/TextNode/ https://developers.figma.com/docs/plugins/api/LetterSpacing/",
   "cssSource": "https://developer.mozilla.org/docs/Web/CSS/letter-spacing",
-  "note": "The length is in em, the percent over 100: a CSS percentage is of the space character instead. The contract holds px where the size is known, else \"N%\"."
+  "note": "The length is in em, the percent over 100: a CSS percentage is of the space character instead. The contract holds the share, \"N%\", never its px."
  },
  {
   "id": "align-left-center-right",

@@ -2,7 +2,7 @@
    Reached through from-code.mjs only. */
 import { WEIGHTS } from '../parity/values.mjs';
 import { CSS_WIDE, cssInitial } from '../shared/web-names.mjs';
-import { typeValue, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, LINES_CSS, firstFamily } from './rules.mjs';
+import { typeValue, spacingFromCss, spacingShare, textFromCss, CASE_ROWS, DECORATION_ROWS, LINES_CSS, firstFamily, leadingOf, leadingFromCss, sharePx } from './rules.mjs';
 import { isRow, namedBy, styleFor, px2 } from './from-code-looks.mjs';
 import { selectorsOf } from '../shared/selectors.mjs';
 import cssProperties from './css-properties.json' with { type: 'json' };
@@ -25,13 +25,29 @@ export function typeBound(t, fields, vars, table, names = {}) {
   const bound = { fontFamily: by('family', 'font-family', t.family), fontWeight: by('number', 'font-weight', weight), fontSize: by('number', 'font-size', t.size), lineHeight: by('number', 'line-height', t.lineHeight) };
   const said = Object.values(bound).filter(Boolean);
   if (said.length && t.italic) unsaid.push(`type bound to ${said.join(', ')} on an italic text: the contract's type fields have no word for italic, so its values are read`);
-  else if (said.length) out.typography = { fontFamily: bound.fontFamily ? { token: bound.fontFamily } : firstFamily(t.family), fontWeight: bound.fontWeight || weight, fontSize: bound.fontSize || t.size, lineHeight: bound.lineHeight ? { token: bound.lineHeight } : t.lineHeight, ...(t.axes && { variationSettings: t.axes }) };
+  else if (said.length) out.typography = { fontFamily: bound.fontFamily ? { token: bound.fontFamily } : firstFamily(t.family), fontWeight: bound.fontWeight || weight, fontSize: bound.fontSize || t.size, lineHeight: bound.lineHeight ? { token: bound.lineHeight } : leadingOf(t), ...(t.axes && { variationSettings: t.axes }) };
   const style = (vars['font-style'] || []).find((v) => table.some((r) => isRow(v, r, names)));
   if (style) unsaid.push(`\`font-style: var(${style})\`: a font style's token names a face in Figma and a slant in CSS, so it is not read`);
   const ls = by('number', 'letter-spacing', parseFloat((t.own || {})['letter-spacing'])), indent = by('number', 'text-indent', out.paragraphIndent);
   if (ls) out.letterSpacing = ls;
   if (indent) out.paragraphIndent = indent;
   return { fields: out, unsaid };
+}
+/* A read type (textTypeOf's) told the shares of its size its line height (`share`) and its letter spacing (`tracking`) were
+   written as (rules.mjs leadingFromCss, spacingShare): the page computes px whatever wrote them, so each is read from the
+   rule that states it, on the element or where it inherits from, through the custom properties it is written with. An
+   inherited em or percentage is the length it came to, still a share of this text's size where nothing between states
+   another size. Only one that comes to the px drawn: another element's rule (a placeholder's own) or a layer order not
+   read says nothing of this text. `authoredStated` external.mjs's, handed in as the page's other readers are. Tested by test-from-code.mjs. */
+export async function sharesStated(t, authoredStated, tab, selector, cache = null) {
+  const read = async (property, px, fromCss) => {
+    const said = px ? await authoredStated(tab, selector, property, cache) : null;
+    if (!said) return undefined;
+    const sized = said.at ? await authoredStated(tab, selector, 'font-size', cache) : null, share = fromCss(said.value, !sized || sized.at >= said.at);
+    return share && Math.abs(sharePx(t.size, share) - px) <= 0.02 ? share : undefined;
+  };
+  const share = await read('line-height', t.lineHeight, leadingFromCss), tracking = await read('letter-spacing', spacingFromCss((t.own || {})['letter-spacing']), spacingShare);
+  return Object.assign(t, share && { share }, tracking && { tracking });
 }
 /* The properties a type is made of: those typeBound names. */
 export const TYPE_VARS = namesRead(typeBound);
@@ -317,13 +333,13 @@ export function typedText(t, { styles = [], raw = false, designed = null } = {})
   const pick = raw ? { value: typeValue(type) } : styleFor(type, styles, designed);
   const fields = { typography: pick.token ?? pick.value };
   if (!pick.token) {
-    const ls = spacingFromCss(own['letter-spacing']), tc = textFromCss(CASE_ROWS, own), td = textFromCss(DECORATION_ROWS, own);
+    const ls = t.tracking ?? spacingFromCss(own['letter-spacing']), tc = textFromCss(CASE_ROWS, own), td = textFromCss(DECORATION_ROWS, own);
     if (ls !== undefined) fields.letterSpacing = ls;
     if (tc) fields.textCase = tc;
     if (td) fields.textDecoration = td;
   }
   // (a font axis is a field of the values' own, css.mjs's; a style's name says the whole type and no axis beside it)
-  if (t.axes && !pick.token) fields.typography = { fontFamily: type.family, fontSize: t.size, fontWeight: WEIGHTS[t.weight] ?? (+t.weight || t.weight), ...(t.italic && { italic: true }), lineHeight: t.lineHeight, variationSettings: t.axes };
+  if (t.axes && !pick.token) fields.typography = { fontFamily: type.family, fontSize: t.size, fontWeight: WEIGHTS[t.weight] ?? (+t.weight || t.weight), ...(t.italic && { italic: true }), lineHeight: leadingOf(t), variationSettings: t.axes };
   Object.assign(fields, t.face);
   return { pick, fields, ...(pick.token && t.axes && { unsaid: axesUnsaid(t) }) };
 }

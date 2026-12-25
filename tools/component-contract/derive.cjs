@@ -182,7 +182,7 @@ const written = (v) => v || undefined, wordBut = (none) => (v) => (v && v !== no
 // (each field a part states itself where no style gives it, and how: a word only where it is not Figma's own default;
 // `block`, one only a block of text takes: in CSS an inline box has no indent or wrap)
 const RUN_OWN = {
-  letterSpacing: { read: (v, size) => (VALUES ? spacingFromFigma(v, size) : undefined) },
+  letterSpacing: { read: (v) => (VALUES ? spacingFromFigma(v) : undefined) },
   paragraphSpacing: { read: written, block: true }, paragraphIndent: { read: written, block: true }, listSpacing: { read: written, block: true },
   textCase: { read: wordBut('ORIGINAL') }, textDecoration: { read: wordBut('NONE') }, textWrapStyle: { read: wordBut('AUTO'), block: true },
 };
@@ -201,7 +201,7 @@ function textRuns(n) {
       run.typography = value || 'literal';
     }
     if (!styled) {
-      for (const [k, { read }] of Object.entries(RUN_OWN)) { const v = read(s[k], whole.fontSize); if (v !== undefined) run[k] = v; }
+      for (const [k, { read }] of Object.entries(RUN_OWN)) { const v = read(s[k]); if (v !== undefined) run[k] = v; }
     }
     if (s.openTypeFeatures && Object.keys(s.openTypeFeatures).length) run.openTypeFeatures = s.openTypeFeatures;
     if (s.hyperlink) run.hyperlink = s.hyperlink;
@@ -528,8 +528,12 @@ function element(n, parent, known, up = null, axes = [], turned = false, kinds =
     // later draw, and a drawing that leaves it out on a one-line sample is not the file (2026-11-30: a label's 8 and a
     // message's 12 read back as none). On words of one paragraph it draws nothing in a page: eval's COMPLEMENT
     // one-paragraph-spacing, rules.mjs oneParagraph)
-    if (VALUES && n.textStyle === 'literal' && typeof n.fontSize === 'number') {
-      const ls = spacingFromFigma(n.letterSpacing, n.fontSize);
+    // (and a text of several sizes or faces, whose parts are recorded: what all of them share the walk keeps on the text
+    // alone, so it is said there, a share as that one share; what differs is each part's own, textRuns. A text whose every
+    // part has a style leaves it to them)
+    const parted = runs && (n.textStyle === 'literal' || n.styledTextSegments.some((s) => s.textStyle === 'literal'));
+    if (VALUES && ((n.textStyle === 'literal' && typeof n.fontSize === 'number') || parted)) {
+      const ls = spacingFromFigma(n.letterSpacing);
       if (ls !== undefined) e.letterSpacing = ls;
       for (const k of ['paragraphSpacing', 'listSpacing']) if (n[k] != null) e[k] = n[k];
       dropUnlistedSpacing(n, e);

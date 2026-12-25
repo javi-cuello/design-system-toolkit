@@ -3209,7 +3209,11 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
         if (own.openTypeFeatures && !Object.keys(own.openTypeFeatures).length && base.decls.some(([p]) => p === 'font-feature-settings')) d.decls.push(['font-feature-settings', 'normal']);
         // (the text's own line is drawn under every part in it, whatever a part's own says: css-text-decor-3 §2)
         const line = e.textDecoration && e.textDecoration !== 'none' && own.textDecoration && own.textDecoration !== e.textDecoration ? [`textDecoration (the ${e.textDecoration} of the whole text: CSS draws it under this part too)`] : [];
-        const had = new Map(base.decls.map(([p, v]) => [p, v])), known = ((base.unstated || {}).gaps || []).map((g) => g.at), gaps = ((d.unstated || {}).gaps || []).filter((g) => !known.includes(g.at));
+        const had = new Map(base.decls.map(([p, v]) => [p, v]));
+        // (a letter spacing in em is handed on as the length it came to at the text's size, CSS Text 3 §7.2: a part of
+        // another size writes its own, never the same words left to inherit)
+        if (d.decls.some(([p, v]) => p === 'font-size' && had.get(p) !== v) && /em$/.test(had.get('letter-spacing')) && !/rem$/.test(had.get('letter-spacing'))) had.delete('letter-spacing');
+        const known = ((base.unstated || {}).gaps || []).map((g) => g.at), gaps = ((d.unstated || {}).gaps || []).filter((g) => !known.includes(g.at));
         out[`${id}::run=${i}`] = { decls: new Map(d.decls.filter(([p, v]) => had.get(p) !== v).map(([p, v, note]) => [p, { v, note }])), unread: [...d.unread.filter((u) => !base.unread.includes(u)), ...block.map((f) => `${f} (of a part of the text: only a block of text takes it)`), ...line], ...(gaps.length && { gaps }) };
         continue;
       }

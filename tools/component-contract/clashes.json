@@ -1096,10 +1096,9 @@
   "source": "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/line-height",
   "opened": true,
   "basis": "page; equivalence of AUTO is not verified",
-  "status": "differs",
-  "where": "component-contract/rules.mjs typeFromFigma: a text with no style has its share turned to px in the contract itself, so the sheet cannot write it; a text style's is a ratio already (tokens/from-snapshot.mjs)",
-  "test": "test-to-code-facts.mjs:281",
-  "stage": "S3"
+  "status": "held",
+  "where": "component-contract/rules.mjs typeFromFigma, leadingToCss; a text style's is a ratio already (tokens/from-snapshot.mjs)",
+  "test": "test-to-code-facts.mjs:281"
  },
  {
   "id": "dr-trim",

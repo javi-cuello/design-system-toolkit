@@ -1435,6 +1435,20 @@ export async function authoredOwn(tab, selector, property, cache = null) {
   const levels = await matchedLevels(tab, selector, cache);
   return levels ? winning(levels[0] || [], property, { raw: true }) ?? null : undefined;
 }
+/* An inherited property's value as the rule that states it wrote it, on the element or the nearest ancestor that does, a
+   value that is one var() followed to what it is set to: { value, at }, `at` the level that states it (0 the element); null
+   where none does or a var() is set nowhere. Tested by test-from-code.mjs (sharesStated). */
+export async function authoredStated(tab, selector, property, cache = null) {
+  const levels = await matchedLevels(tab, selector, cache), said = levels && throughInherit(levels, property, undefined, { unwritten: true });
+  if (!said || said.at < 0) return null;
+  let value = said.value, from = levels.slice(said.at);
+  for (let left = 8, m; (m = /^\s*var\(\s*(--[\w-]+)\s*\)\s*$/i.exec(value)); left--) {
+    const set = left && customProperty(from, m[1]);
+    if (!set) return null;
+    value = set.value; from = from.slice(set.at);
+  }
+  return { value, at: said.at };
+}
 export const wholeVars = (raw) => (raw ? splitTop(raw).map((p) => /^\s*var\(\s*(--[\w-]+)\s*\)\s*$/.exec(p)).filter(Boolean).map((m) => m[1]) : []);
 
 /* varChain, with nothing opened: `levels` are the styles of the element and

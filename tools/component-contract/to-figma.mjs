@@ -41,7 +41,7 @@ import path from 'node:path';
 import { SCREEN_SETS, PROP_FIELD, resetOverridesOf, fontsUnder } from '../shared/overrides.mjs';
 import { partName, figmaWord, camel, sentence, variantDefaults, holdsAt, bareProp, propNamed, figmaNames, keyMatches, hiddenFromPublishing, componentOfInstance, stacked as stackedCombos, booleanRoles, layerName, ownLayerId, slotLayerName, everyLayer, canBe, namedAmong } from './layers.mjs';
 import { WEIGHTS, parseColour } from '../parity/values.mjs';
-import { radialOf, ALIGN_DATA, SIZE_ROWS, centreOffset, looksLikeValue, CLEARED, noPaintEither, belowZero, sameAsRead, inWordsOf, UNBLENDED, FAMILY_KEYWORD, familyNamed } from './rules.mjs';
+import { radialOf, ALIGN_DATA, SIZE_ROWS, centreOffset, looksLikeValue, CLEARED, noPaintEither, belowZero, sameAsRead, inWordsOf, UNBLENDED, FAMILY_KEYWORD, familyNamed, typeOfValue, isShare, sharePx } from './rules.mjs';
 export { inWordsOf };
 import { variantValues } from '../shared/names.js';
 import { turnedParts, ringOf, ringOver, runsUncarried } from './to-code.mjs';
@@ -599,6 +599,9 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
       const own = (r) => (layoutUnit && r && typeof r === 'object' ? Object.fromEntries(Object.entries(r).filter(([k]) => k !== 'fillStyle')) : r);
       a.forEach((x, i) => diff(own(x), own(b[i]), `${at}.${i}`)); return;
     }
+    // a text's parts of several styles, against a browser's reading: the same where each part is, by the rules its own fields
+    // have (a line height or a letter spacing in px written as a share, below); any part another, the list's one row
+    if (layoutUnit && /^[^.]+\.styledTextSegments$/.test(at) && Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => sameAt(x, b[i], `${at}.${i}`))) return;
     // fills stacked (a box's background layers, a text's colour layers), one by one, as many on each side: each layer a
     // colour in any spelling as a single fill is, never the list's text (Figma's #d9d9d9 under a token, read rgba(217, 217, 217, 1))
     if (/^[^.]+\.(color|background)$/.test(at) && Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.length > 1) { a.forEach((x, i) => diff(x, b[i], `${at}.${i}`)); return; }
@@ -632,6 +635,20 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
     // no style and nothing more: a drawing of it in any values, with no style either, says all it can be held to (Figma's
     // side only: code that read a browser's default there is the very difference the snapshot records sizes to catch)
     if (!layoutUnit && sizeless && /^[^.]+\.typography$/.test(at) && a === 'literal' && (looksLikeValue(b) || (b && typeof b === 'object'))) return;
+    // a line height the design states in px and code as a share of the size that comes to the same px draws the same, px
+    // being written in the library's own unit (clashes.json dr-line-height): held to the rest of the type. The other way
+    // about, a share the design states and code in px, is a row: the line stands still when the size moves
+    if (layoutUnit && /(^|\.)typography$/.test(at)) {
+      const read = (v) => (v && typeof v === 'object' ? { size: v.fontSize, lineHeight: v.lineHeight } : typeOfValue(v)), x = read(a), y = read(b);
+      const size = y && (typeof y.size === 'string' && tokens && anatNow ? tokenValueAt(tokens, y.size, anatNow, at.split('.')[0]) : y.size);
+      if (x && y && typeof x.lineHeight === 'number' && isShare(y.lineHeight) && sameAsRead(sharePx(size, y.lineHeight), x.lineHeight)) { diff(a, typeof b === 'string' ? b.replace(`/${y.lineHeight} `, `/${x.lineHeight} `) : { ...b, lineHeight: x.lineHeight }, at); return; }
+    }
+    // (a letter spacing the same way: held on the part or run, whose type says the size)
+    if (layoutUnit && a && b && typeof a === 'object' && typeof b === 'object' && typeof a.letterSpacing === 'number' && isShare(b.letterSpacing)) {
+      const t = b.typography && typeof b.typography === 'object' ? b.typography.fontSize : (typeOfValue(b.typography) || {}).size;
+      const size = typeof t === 'string' && tokens && anatNow ? tokenValueAt(tokens, t, anatNow, at.split('.')[0]) : t;
+      if (typeof size === 'number' && sameAsRead(sharePx(size, b.letterSpacing), a.letterSpacing)) { diff(a, { ...b, letterSpacing: a.letterSpacing }, at); return; }
+    }
     // a raw colour in any spelling is that colour (Figma's #ae2a19, a browser's rgba(174, 42, 25, 1)): channel for channel
     const raw = (v) => typeof v === 'string' && /^(#|rgba?\()/i.test(v.trim()) && parseColour(v);
     if (raw(a) && raw(b) && JSON.stringify(raw(a)) === JSON.stringify(raw(b))) return;
@@ -2389,14 +2406,16 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     literals[t] = { fontName: loads ? { family: face.family, style: face.style } : null, ...(axes.length && { axes: Object.fromEntries(axes) }), ...(typeof size === 'number' && { size }), ...(leading !== undefined && { lineHeight: leading }) };
     for (const w of why) missing.say('unreached', `${t} (${w})`);
   }
+  // (a share as Figma's own PERCENT, never its px: LineHeight is { value, unit: PIXELS or PERCENT } or { unit: AUTO },
+  // https://developers.figma.com/docs/plugins/api/LineHeight/; rules.mjs leadingToCss)
   const leadingValue = (v) => (!v || v === 'auto' ? { unit: 'AUTO' } : /%$/.test(String(v)) ? { unit: 'PERCENT', value: parseFloat(v) } : { unit: 'PIXELS', value: +v });
   // of a text's own values, those the layer does not hold already (a placed text: a value written again is an override);
-  // a line height in px over one in percent, compared as the walk's literal states it (rules.mjs typeFromFigma); numbers as Figma's 32-bit floats
+  // a line height in px over one in percent another, whatever px it comes to, as it no longer follows the size; numbers as Figma's 32-bit floats
   const typeUnheld = (n, lit) => {
     const f = n.fontName, l = n.lineHeight, want = leadingValue(lit.lineHeight), axes = f && f.variationSettings || {}, near = (a, b) => typeof a === 'number' && Math.fround(a) === Math.fround(b);
     const { fontName, size, lineHeight, axes: own, ...rest } = lit;
     const faced = !!fontName && !!f && f.family === fontName.family && f.style === fontName.style && Object.entries(own || {}).every(([a, x]) => near(axes[a], x));
-    const led = !!l && (l.unit === want.unit ? want.unit === 'AUTO' || near(l.value, want.value) : l.unit === 'PERCENT' && want.unit === 'PIXELS' && typeof (size ?? n.fontSize) === 'number' && near(+(((size ?? n.fontSize) * l.value) / 100).toFixed(2), want.value));
+    const led = !!l && l.unit === want.unit && (want.unit === 'AUTO' || near(l.value, want.value));
     return { ...rest, ...(!faced && fontName && { fontName }), ...(!faced && own && { axes: own }), ...(size !== undefined && !near(n.fontSize, size) && { size }), ...('lineHeight' in lit && !led && { lineHeight }) };
   };
   // a text's own values, on all its words or on a run of them (`at`, [start, end]); an axis its font has not, said
@@ -4603,8 +4622,8 @@ export function typeRead(x, weights = null) {
       bound: [...pairs({ fontFamily: t.fontFamily, fontStyle: t.fontStyle, fontWeight: weight, fontSize: size, lineHeight }), ...spaced] };
   }
   if (typeof t !== 'string' || !t) return { key: null, style: null, own: false, fields: false, values: null, bound: spaced };
-  const own = /^(literal|mixed)\b/.test(t), m = /^literal (\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?) ([a-z]+)( italic)?(?: (.+))?$/.exec(t);
-  const values = m && m[5] && (!weights || weights[m[3]] != null) ? { family: familyNamed(m[5]), size: +m[1], weight: m[3], lineHeight: +m[2], italic: !!m[4], axes: null } : null;
+  const own = /^(literal|mixed)\b/.test(t), m = /^literal (\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?%?) ([a-z]+)( italic)?(?: (.+))?$/.exec(t);
+  const values = m && m[5] && (!weights || weights[m[3]] != null) ? { family: familyNamed(m[5]), size: +m[1], weight: m[3], lineHeight: m[2].endsWith('%') ? m[2] : +m[2], italic: !!m[4], axes: null } : null;
   return { key: t, style: own ? null : t, own, fields: false, values, bound: spaced };
 }
 /* A family's face for a weight and slant, from the fonts Figma lists (listAvailableFontsAsync's { fontName }): the one whose

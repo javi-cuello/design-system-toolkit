@@ -202,7 +202,7 @@ const { compact, resolve } = require('../snapshot/spec.cjs');
   // covers oracle: text-style
   assert.equal(w.textStyle, 'Body/md'); assert.equal(w.fontSize, undefined, 'a styled text\'s size is its style\'s');
   // covers oracle: line-height-px letter-spacing-px case-upper
-  assert.equal(w.lineHeight, 21, 'a line height in px'); assert.equal(w.letterSpacing, 0.28); assert.equal(w.textCase, 'UPPER');
+  assert.equal(w.lineHeight, '150%', 'a line height in the unit it was set in'); assert.equal(w.letterSpacing, 0.28); assert.equal(w.textCase, 'UPPER');
   assert.equal(w.textAlignVertical, undefined, 'top is the default, left out as the walk leaves it');
   const e = restPart(text, null, ctx, { 'Label text': 'labelText' });
   // covers oracle: text-prop
@@ -211,7 +211,7 @@ const { compact, resolve } = require('../snapshot/spec.cjs');
   assert.equal(e.color, '#000000'); assert.equal(e.textAlign, 'center'); assert.equal(e.autoResize, 'width_and_height');
   const lit = restPart({ ...text, styles: {} }, null, ctx, {});
   // covers oracle: font-size font-family font-weight line-height-px
-  assert.deepEqual(lit.typography, { size: 14, lineHeight: 21, weight: 500, italic: false, family: 'Inter' }, 'a literal text by its values, the weight Figma\'s number');
+  assert.deepEqual(lit.typography, { size: 14, lineHeight: '150%', weight: 500, italic: false, family: 'Inter' }, 'a literal text by its values, the weight Figma\'s number');
 }
 {
   const inst = { name: 'Icon', type: 'INSTANCE', size: { x: 16, y: 16 }, relativeTransform: T(0, 0), componentId: 'C:9', componentProperties: { 'Glyph#3:4': { type: 'INSTANCE_SWAP', value: 'C:8' }, Size: { type: 'VARIANT', value: '16' } }, componentPropertyReferences: { mainComponent: 'Icon swap#5:6' }, overrides: [{ id: 'x', overriddenFields: ['inheritFillStyleId', 'fills', 'preserveRatio'] }], children: [] };
@@ -772,7 +772,9 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     // the contract holds no spacing for a text that names its style, so another there is a gap that says so; one it states is held
     { const own = structuredClone(setNode); for (const v of own.children) v.children[0].style = { ...v.children[0].style, letterSpacing: 0.28 };
       const spaced = (n) => { const c = contract(); if (n !== undefined) c.anatomy.label.letterSpacing = n; const x = compareContract('chip', own, c, ctx); return [x.rows.some((y) => y.kind === 'contract:letterSpacing'), !!x.skipped['letterSpacing: a styled text\'s, the contract silent']]; };
-      assert.deepEqual([spaced(), spaced(0.28), spaced(0.5)], [[false, true], [false, false], [true, false]]); }
+      assert.deepEqual([spaced(), spaced(0.28), spaced(0.5)], [[false, true], [false, false], [true, false]]);
+      // covers oracle: letter-spacing-percent
+      assert.deepEqual([spaced('2%'), spaced('5%')], [[false, false], [true, false]], 'a letter spacing stated as a share is held to the px it comes to at the size drawn'); }
     // where the store keeps the spacing its style was authored with, in Figma's own unit and bound to nothing, that is held
     { const own = structuredClone(setNode); for (const v of own.children) v.children[0].style = { ...v.children[0].style, letterSpacing: 0.28 };
       const held = (...styles) => { const x = compareContract('chip', own, contract(), { ...ctx, textStyles: styles.map((o) => ({ name: 'Body/md', size: 14, ...o })) }); return [x.rows.filter((y) => y.kind === 'contract:letterSpacing').map((y) => y.ours)[0] ?? null, !!x.skipped['letterSpacing: a styled text\'s, the contract silent']]; }, at = (unit, value, bound = {}) => ({ authored: { letterSpacing: { unit, value } }, bound });
@@ -1200,8 +1202,8 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     ['radius-per-corner', { rectangleCornerRadii: [1, 2, 3, 4] }, { radius: [1, 2, 3, 4] }],
     ['radius-full', { cornerRadius: 9999 }, { radius: 9999 }],
     ['font-style-name', text({ fontStyle: 'Semibold Italic' }), { fontStyle: 'Semibold Italic' }],
-    // (REST gives a percent's height in px beside the percent; the walk stores the percent: 150% of 20 is 30)
-    ['line-height-percent', text({ lineHeightUnit: 'FONT_SIZE_%', lineHeightPercentFontSize: 150, lineHeightPx: 30 }), { lineHeight: 30 }, { lineHeight: '150%' }],
+    // (REST tells the unit a line height was set in, beside its px; a letter spacing's px alone)
+    ['line-height-percent', text({ lineHeightUnit: 'FONT_SIZE_%', lineHeightPercentFontSize: 150, lineHeightPx: 30 }), { lineHeight: '150%' }],
     ['line-height-auto', text({ lineHeightUnit: 'INTRINSIC_%', lineHeightPx: 24.2 }), { lineHeight: 'auto' }],
     ['align-justified', text({ textAlignHorizontal: 'JUSTIFIED' }), { textAlign: 'JUSTIFIED' }],
     ['align-vertical', text({ textAlignVertical: 'CENTER' }), { textAlignVertical: 'CENTER' }],

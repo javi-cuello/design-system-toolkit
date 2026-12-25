@@ -278,7 +278,11 @@ for (const [id, mode, css] of [
   ok('a blur that grows across the box is said, never drawn as one even blur', !('backdrop-filter' in grows.v) && /^shadow \(a progressive background blur/.test(grows.unread.join()), JSON.stringify(grows));
   const tall = read({ kind: 'text', typography: typeFromFigma({ fontSize: 16, lineHeight: '150%', fontFamily: 'Inter', fontStyle: 'Regular' }) });
   // covers to-code: line-height-percent
-  ok('a percent line height is the length it comes to at its own size', tall.v['line-height'] === '1.5rem' && !tall.unread.length, JSON.stringify(tall));
+  ok('a percent line height is a number with no unit, taken again of whatever size the text is drawn at', tall.v['line-height'] === '1.5' && !tall.unread.length, JSON.stringify(tall));
+  const line = (lineHeight, o = {}) => read({ kind: 'text', typography: { fontFamily: 'Inter', fontSize: 'Font/size', fontWeight: 400, lineHeight, ...o } }), lines = [line('150%'), line('128.57%'), line(24), line(0), line({ token: 'Font/line' })];
+  ok('…beside a size a mode changes too, where px stay px, Auto normal and a height a token names that token', lines.map((d) => d.v['line-height']).join() === '1.5,1.2857,1.5rem,normal,var(--font-line)' && lines.every((d) => d.v['font-size'] === 'var(--font-size)' && !d.unread.length), JSON.stringify(lines));
+  const inPx = ['24', 'auto'].map((lineHeight) => read({ kind: 'text', typography: typeFromFigma({ fontSize: 16, lineHeight, fontFamily: 'Inter', fontStyle: 'Regular' }) }).v['line-height']);
+  ok('a line height in px is written as that length, never a share it happens to be, and Auto as normal', inPx.join() === '1.5rem,normal', JSON.stringify(inPx));
   const scroll = (overflowDirection, o = { overflow: 'hidden' }) => read({ kind: 'container', overflowDirection, ...o }), across = scroll('HORIZONTAL'), down = scroll('VERTICAL'), both = scroll('BOTH'), open = scroll('VERTICAL', {}), still = scroll('NONE');
   // covers to-code: css-overflow-scroll
   ok('a frame that scrolls is overflow auto on its axis, the other cut; one open on the other axis is said', across.v.overflow === 'auto hidden' && down.v.overflow === 'hidden auto' && both.v.overflow === 'auto' && still.v.overflow === 'hidden'
@@ -302,6 +306,9 @@ for (const [id, mode, css] of [
   const two = run({ color: [{ type: 'SOLID', color: '#ff0000' }, { type: 'SOLID', color: '#0000ff', opacity: 0.5 }] });
   const spaced = run({ typography: 'literal 14/20 semibold Brand Sans' }, { typography: 'literal 14/20 regular italic Brand Sans', letterSpacing: 2 });
   ok('a part keeps what it shares with its text and hands back what it does not: only its weight and slant are its own', JSON.stringify(spaced.d) === '{"font-weight":"600","font-style":"normal"}', JSON.stringify(spaced.d));
+  const track = (text, part) => run(part, { typography: 'literal 20/30 regular Brand Sans', letterSpacing: '2%', ...text }).d['letter-spacing'] ?? null, big = { typography: 'literal 40/60 regular Brand Sans' };
+  ok('a part of a text of another size writes its share of its own size again, as an em is handed on as the length it came to; one of the text\'s size, or a spacing in px, is inherited',
+    JSON.stringify([track({}, { ...big, letterSpacing: '2%' }), track({}, big), track({}, { typography: 'literal 20/30 bold Brand Sans', letterSpacing: '2%' }), track({ letterSpacing: 1 }, { ...big, letterSpacing: 1 }), track({}, { ...big, letterSpacing: 1 })]) === '["0.02em","0.02em",null,null,"1px"]', JSON.stringify(track({}, { ...big, letterSpacing: '2%' })));
   // covers to-code: mixed-ranges
   ok('a text of several styles is cut at each part and each part takes every field it holds; what a span cannot hold is said',
     JSON.stringify(all.cuts) === '[0,5,14]' && all.d['font-weight'] === '600' && /Brand Sans/.test(all.d['font-family']) && 'font-size' in all.d && 'line-height' in all.d && 'letter-spacing' in all.d && all.d['text-transform'] === 'uppercase' && /underline/.test(Object.entries(all.d).filter(([k]) => /decoration/.test(k)).join()) && all.d['font-feature-settings'] === '"ss01" on' && /--text-link/.test(all.d.color)

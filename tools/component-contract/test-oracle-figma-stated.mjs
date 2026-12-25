@@ -143,9 +143,18 @@ const restWords = (yaml) => {
     // a family or line height is bound only as { token }: a typed family where REST states a binding is a row, and the other way
     const faces = (bv, o) => rows(part(d(bv), T2(o)), 'typography').length;
     assert.deepEqual([faces({ fontFamily: id }, {}), faces({}, { fontFamily: { token: 'Font/Brand' } }), faces({ lineHeight: id }, { lineHeight: { token: 'Font/Line' } }), faces({ lineHeight: id }, {}), faces({}, { lineHeight: { token: 'Font/Line' } })], [1, 1, 0, 1, 1]);
-    // a percent of a size that is a token is a number neither side states: said, never a row
-    const share = part(d({ fontSize: id }), T2({ fontSize: 'Font/Size', lineHeight: '150%' }));
-    assert.deepEqual([rows(share, 'typography'), share.skipped['typography.lineHeight: a percent of a bound size']], [[], 1]);
+    // a line height is held by its unit and its value: a share against the px it comes to is a row, on either side and in
+    // the walk's word as in the contract's, beside a bound size too
+    const of = (lineHeightPercentFontSize) => (style) => doc([{ ...kid('Bar'), type: 'TEXT', characters: 'One', style: { ...face, lineHeightPx: 21, ...(lineHeightPercentFontSize ? { lineHeightUnit: 'FONT_SIZE_%', lineHeightPercentFontSize } : {}), ...style } }]);
+    const lined = (rest, lineHeight) => rows(part(rest, T2({ lineHeight })), 'typography').length, walked = (rest, lineHeight) => rows(spec(rest, {}, { type: 'TEXT', lineHeight }), 'lineHeight').length;
+    const inShare = of(150)({}), inPx = of()({}), unsaid = of(150)({ lineHeightPercentFontSize: undefined });
+    assert.deepEqual([['150%', 21, '140%'], [21, '150%'], ['150%', 21]].map((vs, i) => vs.map((v) => lined([inShare, inPx, unsaid][i], v))), [[0, 1, 1], [0, 1], [0, 1]]);
+    assert.deepEqual([['150%', '21'], ['21', '150%']].map((vs, i) => vs.map((v) => walked([inShare, inPx][i], v))), [[0, 1], [0, 1]]);
+    const bound = (lineHeight) => part(doc([{ ...inShare.children[0], boundVariables: { fontSize: id } }]), T2({ fontSize: 'Font/Size', lineHeight })), sized = (v) => rows(bound(v), 'typography').length;
+    assert.deepEqual([sized('150%'), sized('140%'), sized(21)], [0, 1, 1]);
+    // a letter spacing's unit REST never states: a share and a px are held to its px and the unit said unread, never a silent pass
+    const tight = of()({ letterSpacing: -0.7 }), tracked = (letterSpacing) => [part(tight, { ...T2({ lineHeight: 21 }), letterSpacing }), spec(tight, {}, { type: 'TEXT', letterSpacing: String(letterSpacing) })].map((x) => [rows(x, 'letterSpacing').length, x.skipped['letterSpacing: its unit, REST gives px alone'] || 0].join());
+    assert.deepEqual([tracked('-5%'), tracked('5%'), tracked(-0.7), tracked(-5)], [['0,1', '0,1'], ['1,1', '1,1'], ['0,1', '0,1'], ['1,1', '1,1']]);
     assert.deepEqual([rows(spec(d({ fontStyle: id }), {}, { type: 'TEXT', bindings: { fontStyle: 'Font/Style' } }), 'bindings'), rows(spec(d({ fontStyle: id }), {}, { type: 'TEXT' }), 'bindings').length, rows(spec(d({ fontStyle: id }), {}, { type: 'TEXT' }, '0.145.0'), 'bindings')], [[], 1, []]); }
   // what REST states of a layer beside its looks is compared, never a row for want of reading it: its id, the component each
   // swap holds and whether the instance is exposed; the collection of a bound name, which it cannot state, is said by name

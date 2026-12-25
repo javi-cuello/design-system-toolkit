@@ -449,17 +449,43 @@ export function linesFromCss(own, words = '') {
 
 /* A text no style names, said by its values in the one form both sides write and read: the snapshot's own word for
    one, `literal`, then `size/lineHeight weight`, in px, a line height of 0 the font's own (Figma's Auto, CSS's
-   normal), the weight by its DTCG name (parity/values.mjs WEIGHTS), then ` italic` where it slants, then its family
+   normal) and one stated as a share of the size that share, `16/150%` (leadingToCss, below), the weight by its DTCG name (parity/values.mjs WEIGHTS), then ` italic` where it slants, then its family
    (`literal 14/20 semibold italic Brand Sans Pro`). The word leads because a style's name may be all the rest
    (`14/20 Regular`): without it that style was taken for values and lost its var(). From Figma, the
    snapshot's own fields (0.82.0 on: fontSize, fontFamily, fontStyle; lineHeight as `16`, `150%` or `auto`); null where
    it holds no size, face or line height, or a weight the table has no name for. A weight code computes that the table has no name
    for is said as its number, which no form parses: the text is then a value no writer can write, said unread. */
-export const typeValue = (t) => `literal ${t.size}/${t.lineHeight} ${t.weight}${t.italic ? ' italic' : ''}${t.family ? ` ${t.family}` : ''}`;
+export const typeValue = (t) => `literal ${t.size}/${leadingOf(t)} ${t.weight}${t.italic ? ' italic' : ''}${t.family ? ` ${t.family}` : ''}`;
 export function typeOfValue(v) {
-  const m = /^literal (\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?) ([a-z]+)( italic)?(?: (.+))?$/.exec(word(v));
-  return m && Object.hasOwn(WEIGHTS, m[3]) ? { size: +m[1], lineHeight: +m[2], weight: m[3], cssWeight: WEIGHTS[m[3]], italic: !!m[4], family: m[5] } : null;
+  const m = /^literal (\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?%?) ([a-z]+)( italic)?(?: (.+))?$/.exec(word(v));
+  return m && Object.hasOwn(WEIGHTS, m[3]) ? { size: +m[1], lineHeight: isShare(m[2]) ? m[2] : +m[2], weight: m[3], cssWeight: WEIGHTS[m[3]], italic: !!m[4], family: m[5] } : null;
 }
+/* A line height or a letter spacing stated as a share of the font size, `N%` in the contract wherever it holds one (the
+   string above, a typography's own field, a part's or a run's letterSpacing), as the snapshot words Figma's { value, unit:
+   'PERCENT' } (https://developers.figma.com/docs/plugins/api/LineHeight/ and /LetterSpacing/, the second naming the unit
+   and not what it is of: the font size, as shared/text-units.js holds it). Never its px: those stand still when the size
+   moves, by a mode or by the reader (WCAG 1.4.4, 1.4.12). One form for both: isShare tells it, sharePx is the px it comes
+   to at a size, shareFromCss the share an authored value states in one of `units` (each a hundredth or a whole of the
+   size). In CSS a line height is a number with no unit, taken of each element's own size and handed on as that number,
+   where a percentage hands on the length it came to (CSS Inline 3 §5.1,
+   https://www.w3.org/TR/css-inline-3/#line-height-property); a letter spacing is em, of the element's own font size,
+   handed on as the length it came to (CSS Text 3 §7.2, https://www.w3.org/TR/css-text-3/#letter-spacing-property), never
+   CSS's own percentage, which is of the font's space character
+   (https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/letter-spacing). So a value in em or per cent is a share only of a text
+   drawn at the size it was taken of (`own`), a length anywhere else; a bare number wherever it is inherited.
+   leadingToCss: the CSS value of a line height that is no length, undefined for px. leadingOf: a reading's, its share
+   where code stated one (`share`) beside the px it computes. Tested by test-rules.mjs. */
+export const isShare = (v) => typeof v === 'string' && /^-?\d+(?:\.\d+)?%$/.test(v);
+export const sharePx = (size, v) => (isShare(v) ? (typeof size === 'number' ? +((size * parseFloat(v)) / 100).toFixed(2) : undefined) : v);
+const ofSize = (v) => +(parseFloat(v) / 100).toFixed(6);
+function shareFromCss(authored, units) {
+  const m = /^([+-]?(?:\d+\.?\d*|\.\d+))(%|em)?$/i.exec(word(authored)), unit = m && (m[2] || '').toLowerCase();
+  const n = m && units.includes(unit) ? +(m[1] * (unit === '%' ? 1 : 100)).toFixed(2) : 0;
+  return n ? `${n}%` : undefined;
+}
+export const leadingToCss = (v) => (v === 0 ? 'normal' : isShare(v) && parseFloat(v) >= 0 ? String(ofSize(v)) : undefined);
+export const leadingFromCss = (authored, own = false) => { const v = shareFromCss(authored, own ? ['', '%', 'em'] : ['']); return v && parseFloat(v) > 0 ? v : undefined; };
+export const leadingOf = (t) => t.share ?? t.lineHeight;
 // (a value in the form's shape, parsed or not: never a style's name, so never written as one)
 export const looksLikeValue = (v) => /^literal \d+(?:\.\d+)?\/\d/.test(word(v));
 export { faceWeight };
@@ -470,9 +496,9 @@ export function typeFromFigma(n) {
   const lh = word(n.lineHeight);
   // (none recorded is several in one text, which no value says: only a recorded auto is Auto)
   if (!lh) return null;
-  const lineHeight = lh === 'auto' ? 0 : lh.endsWith('%') ? +((size * parseFloat(lh)) / 100).toFixed(2) : +lh;
+  const lineHeight = lh === 'auto' ? 0 : isShare(lh) ? parseFloat(lh) > 0 && lh : +lh;
   // (0 is the form's word for Auto, so a height recorded as 0 has none here: null, never Auto)
-  return Number.isFinite(lineHeight) && (lineHeight || lh === 'auto') ? typeValue({ size, lineHeight, weight: weightName(w), italic: slant, family: familyValue(n.fontFamily) }) : null;
+  return (isShare(lineHeight) || Number.isFinite(lineHeight)) && (lineHeight || lh === 'auto') ? typeValue({ size, lineHeight, weight: weightName(w), italic: slant, family: familyValue(n.fontFamily) }) : null;
 }
 /* A family as CSS writes it: a keyword bare (CSS Fonts 4 §2.1.2's generic families, and the two system names browsers
    take as keywords), as quoted it names a font of that name; any other quoted. Back, the first family a computed or
@@ -495,17 +521,16 @@ export function firstFamily(v) {
   return (m[1] ?? m[2]) !== undefined && FAMILY_KEYWORD.test(f) && !/^system-ui$/i.test(f) ? familyValue(f) : f;
 }
 
-/* Letter spacing where no style gives it: px as a number, a share of the font size as `N%` (the snapshot's own), which
-   CSS writes as em (CSS has no % for it in every browser). Read, it is the px computed, whatever unit wrote it: a
-   text read always has a size, and a share of a known size is its px (spacingFromFigma). */
-export const spacingToCss = (v) => (typeof v === 'string' && v.endsWith('%') ? `${+(parseFloat(v) / 100).toFixed(4)}em` : undefined);
+/* Letter spacing where no style gives it: px as a number, a share of the font size as `N%`, which CSS writes as em
+   (isShare, above). Read, it is the px computed (spacingFromCss), or the share where the rule that states it wrote em
+   (spacingShare, a reading's `tracking`). */
+export const spacingToCss = (v) => (isShare(v) ? `${ofSize(v)}em` : undefined);
+export const spacingShare = (authored, own = false) => (own ? shareFromCss(authored, ['em']) : undefined);
 export function spacingFromCss(computed) {
   const px = +(parseFloat(computed) || 0).toFixed(2);
   return px || undefined;
 }
-// (a share of a size the contract knows is that many px, as code computes it whatever unit wrote it; only where the
-// size is unknown does the share stay one)
-export const spacingFromFigma = (v, size) => (v == null || v === '' ? undefined : String(v).endsWith('%') ? (!parseFloat(v) ? undefined : typeof size === 'number' ? +((size * parseFloat(v)) / 100).toFixed(2) || undefined : String(v)) : +v || undefined);
+export const spacingFromFigma = (v) => (v == null || v === '' || !parseFloat(v) ? undefined : isShare(String(v)) ? String(v) : +v || undefined);
 
 /* Case and decoration where no style gives them, Figma's word (lower case, as the contract keeps it) to CSS's property
    and value and back. */

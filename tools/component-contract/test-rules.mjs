@@ -403,7 +403,7 @@ ok('a size a variant takes back (unset, initial, revert) is no size of its own: 
 
 { // 2026-11-22: a text with no style, its values in one form both ways, and each reading the inverse of its writing
   ok('a text\'s values from Figma are the form code reads them in', typeFromFigma({ fontSize: 12, fontFamily: 'Inter', fontStyle: 'Semi Bold', lineHeight: '16' }) === typeValue({ size: 12, lineHeight: 16, weight: 'semibold', family: 'Inter' })
-    && typeFromFigma({ fontSize: 14, fontFamily: 'Inter', fontStyle: 'Bold Italic', lineHeight: '150%' }) === 'literal 14/21 bold italic Inter' && typeFromFigma({ fontSize: 14, fontFamily: 'Inter', fontStyle: 'Regular', lineHeight: 'auto' }) === 'literal 14/0 regular Inter');
+    && typeFromFigma({ fontSize: 14, fontFamily: 'Inter', fontStyle: 'Bold Italic', lineHeight: '150%' }) === 'literal 14/150% bold italic Inter' && typeFromFigma({ fontSize: 14, fontFamily: 'Inter', fontStyle: 'Regular', lineHeight: 'auto' }) === 'literal 14/0 regular Inter');
   ok('…and its form parses back whole, the family last whatever it holds', JSON.stringify(typeOfValue('literal 14/21 bold italic Brand Sans Pro')) === JSON.stringify({ size: 14, lineHeight: 21, weight: 'bold', cssWeight: 700, italic: true, family: 'Brand Sans Pro' })
     && typeOfValue('literal 12/16 450 Inter') === null && typeOfValue('14/20 regular') === null && firstFamily('"Brand Sans Pro", sans-serif') === 'Brand Sans Pro');
   ok('…none without a size or face recorded, or a weight with no name', typeFromFigma({ lineHeight: '16' }) === null && typeFromFigma({ fontSize: 12, fontFamily: 'Inter', lineHeight: '16' }) === null && typeFromFigma({ fontSize: 12, fontStyle: 'Regular', lineHeight: '16' }) === null && typeFromFigma({ fontSize: 12, fontFamily: 'Inter', fontStyle: 'Wide', lineHeight: '16' }) === null);
@@ -412,7 +412,9 @@ ok('a size a variant takes back (unset, initial, revert) is no size of its own: 
     && face('Roman') === 'literal 12/16 regular Inter' && face('Roman Italic') === 'literal 12/16 regular italic Inter' && face('Bold Italic') === 'literal 12/16 bold italic Inter' && face('Italic') === 'literal 12/16 regular italic Inter'
     && face('Display Bold') === null && face('BoldWide') === null && face('Bold Roman') === null);
   // covers to-code,from-code: letter-spacing-percent
-  ok('letter spacing reads as derive says it, the px of it whatever unit code wrote: 0.02em on 14px is the design\'s 2%', spacingFromCss('0.28px') === spacingFromFigma('2%', 14) && spacingFromCss('-0.24px') === spacingFromFigma('-2%', 12) && spacingFromCss('normal') === undefined && spacingToCss('2%') === '0.02em');
+  ok('letter spacing reads as derive says it, in the unit it was set in: px a number, a share of the size that share, a tightening one too, none of a 0', JSON.stringify([spacingFromFigma('0.28'), spacingFromFigma('2%', 14), spacingFromFigma('-2%', 12), spacingFromFigma('0%') ?? null, spacingFromFigma('0') ?? null]) === '[0.28,"2%","-2%",null,null]' && spacingFromCss('0.28px') === 0.28 && spacingFromCss('normal') === undefined);
+  { const from = (await import('./rules.mjs')).spacingShare || (() => null), back = [['0.02em', true], ['-.015EM', true], ['0.02em'], ['2%', true], ['0.32px', true], ['0.02rem', true], ['0.02', true], ['0em', true], ['normal', true]].map(([v, own]) => from(v, own) ?? null);
+    ok('…a share is written in em, and an em read back as the share of the text whose size it is of; never CSS\'s own percentage, which is of the space, nor a length', spacingToCss('2%') === '0.02em' && spacingToCss('-1.25%') === '-0.0125em' && spacingToCss(2) === undefined && JSON.stringify(back) === '["2%","-1.5%",null,null,null,null,null,null,null]', JSON.stringify(back)); }
   ok('…only a recorded auto is Auto: a line height not recorded (several in one text) is no value of 0',
     typeFromFigma({ fontSize: 12, fontFamily: 'Inter', fontStyle: 'Regular' }) === null && typeFromFigma({ fontSize: 12, fontFamily: 'Inter', fontStyle: 'Regular', lineHeight: 'auto' }) === 'literal 12/0 regular Inter');
   ok('…an underscore joins a face\'s words as a space does', face('Bold_Italic') === 'literal 12/16 bold italic Inter' && face('Semi_Bold') === 'literal 12/16 semibold Inter');
@@ -555,6 +557,9 @@ ok('a paint cleared on one side and unrecorded on the other is no paint either w
 { const R = await import('./rules.mjs'), f = R.fillCss({ type: 'HOLOGRAM' }, {}, (c) => `var(--${c})`);
   ok('a paint of a type not known is said by its type, never read as a colour of that name', f.value === undefined && /a hologram paint/.test(f.unread.join()));
   const t = (lineHeight) => R.typeFromFigma({ fontSize: 14, fontFamily: 'Brand Sans', fontStyle: 'Regular', lineHeight });
+  ok('a share of the size is read and written as that share, whole or not, and parses back', /14\/150% /.test(t('150%')) && R.typeOfValue(t('128.57%')).lineHeight === '128.57%' && R.typeValue(R.typeOfValue(t('128.57%'))) === t('128.57%') && R.looksLikeValue(t('150%')) && R.typeOfValue(t('21')).lineHeight === 21, t('150%'));
+  const from = R.leadingFromCss || (() => null), css = [['1.5'], ['.9'], ['1.42857'], ['150%', true], ['1.5em', true], ['150%'], ['1.5em'], ['21px'], ['1.5rem'], ['normal'], ['0'], ['calc(1em + 2px)', true], [null]];
+  ok('…and back from CSS: a number wherever it is from, a percentage or an em only where the element says it itself, no other', css.map((a) => from(...a) ?? '-').join() === '150%,90%,142.86%,150%,150%,-,-,-,-,-,-,-,-', css.map((a) => from(...a) ?? '-').join());
   ok('a line height recorded as 0 is no Auto', t('0') === null && t('0%') === null && /14\/0 /.test(t('auto')) && /14\/20 /.test(t('20'))); }
 // (a drop shadow Figma shows behind a see-through box, showShadowBehindNode: an outer box-shadow "is clipped inside the
 // border-box of the element", https://www.w3.org/TR/css-backgrounds-3/#shadow-shape; a text's or a path's is not clipped,

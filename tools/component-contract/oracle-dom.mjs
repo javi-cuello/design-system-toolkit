@@ -40,9 +40,9 @@ import { chainsOf } from './part-chains.mjs';
 import { TOLERANCE } from './geometry.mjs';
 import { near } from '../parity/schema.mjs';
 import { ASKED, CURVES, heldBy, pageOnlyLines } from '../parity/page-only.mjs';
-import { CLEARED, familyNamed, modesAt, rawColour } from './rules.mjs';
+import { CLEARED, familyNamed, modesAt, rawColour, isShare, sharePx, typeOfValue } from './rules.mjs';
 import { partHome } from '../tokens/from-snapshot.mjs';
-import { WEIGHTS, parseColour, splitTop } from '../parity/values.mjs';
+import { faceWeight, parseColour, splitTop } from '../parity/values.mjs';
 import { srgbToOklab, oklabToLinearSrgb, linearToSrgb } from '../shared/colour.js';
 import { launch, pool, navigate, call, waitFor, media, forceState, releaseStates, screenshot } from '../shared/cdp.mjs';
 
@@ -51,7 +51,7 @@ const { limited } = req('../shared/figma-rest.cjs');
 
 /* ---------- the contract's side ---------- */
 
-const weightOf = (w) => (typeof w === 'number' ? w : /^\d+$/.test(String(w)) ? +w : WEIGHTS[String(w || '').toLowerCase().replace(/[\s_-]|italic/g, '')] ?? null);
+const weightOf = (w) => (typeof w === 'number' ? w : /^\d+$/.test(String(w)) ? +w : faceWeight(w).weight ?? null);
 const SIDES = ['top', 'end', 'bottom', 'start'];
 const isColour = (v) => rawColour(v) || /^transparent$/i.test(v);
 
@@ -87,8 +87,10 @@ export function resolver(tokens) {
 
 /* A text style as CSS reads it: size, line height and letter spacing in px, weight as a number, the first family. */
 export function textStyleOf(tokens, name, value = null, modes = {}) {
-  const lit = /^literal (\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?|normal) (\d+)(?: italic)? (.+)$/.exec(name || '');
-  if (lit) return { size: +lit[1], lineHeight: lit[2] === 'normal' ? null : +lit[2], weight: +lit[3], family: lit[4].replace(/^["']|["']$/g, ''), letterSpacing: null };
+  // (a text no style names, its values in the contract's one form, rules.mjs typeOfValue: Auto is no height to hold;
+  // a weight with no name is said as its number, typeValue)
+  const n = /^(literal \S+) (\d+)( .*)?$/.exec(name || ''), named = typeOfValue(n ? `${n[1]} regular${n[3] || ''}` : name), lit = named && { ...named, ...(n && { cssWeight: +n[2] }) };
+  if (lit) return { size: lit.size, lineHeight: sharePx(lit.size, lit.lineHeight) || null, weight: lit.cssWeight, family: familyNamed(lit.family), letterSpacing: null };
   const s = ((tokens && tokens.textStyles) || []).find((x) => x.name === name);
   if (!s) return null;
   const a = s.authored || {};
@@ -419,7 +421,7 @@ export function expected(c, combo, { value, tokens }) {
         const str = (v) => (typeof value(v, modes) === 'string' ? value(v, modes) : v), had = (k, v) => { if (v === undefined || v === null) skip(`typography ${k}`); else x[k] = v; };
         if (t.fontFamily !== undefined) had('fontFamily', typeof e.typography.fontFamily === 'string' ? familyNamed(t.fontFamily) : str(t.fontFamily));
         if (t.fontWeight !== undefined) had('fontWeight', num(t.fontWeight) ?? weightOf(str(t.fontWeight)));
-        if (t.lineHeight !== undefined) had('lineHeight', num(t.lineHeight));
+        if (t.lineHeight !== undefined) had('lineHeight', isShare(t.lineHeight) ? sharePx(num(t.fontSize), t.lineHeight) : num(t.lineHeight));
         if (t.fontSize !== undefined) { if (typeof t.fontSize === 'string' && num(t.fontSize) === undefined && /\(/.test(t.fontSize)) x.facts = { ...x.facts, fontSize: t.fontSize }; else had('fontSize', num(t.fontSize)); }
         if (t.fontStyle !== undefined) { const v = value(t.fontStyle, modes); if (typeof v === 'string') x.facts = { ...x.facts, fontStyle: v }; else skip('typography fontStyle'); }
         if (t.variationSettings) x.facts = { ...x.facts, variationSettings: t.variationSettings };
@@ -427,9 +429,11 @@ export function expected(c, combo, { value, tokens }) {
         const t = textStyleOf(tokens, e.typography, value, modes);
         if (!t) skip('typography: no record'); else {
           x.fontSize = t.size; if (t.lineHeight != null) x.lineHeight = t.lineHeight; if (t.weight != null) x.fontWeight = t.weight;
-          x.fontFamily = t.family; x.tokens = { ...(x.tokens || {}), ...t.bound }; const ls = typeof e.letterSpacing === 'number' ? e.letterSpacing : t.letterSpacing; if (ls != null) x.letterSpacing = ls;
+          x.fontFamily = t.family; x.tokens = { ...(x.tokens || {}), ...t.bound }; if (t.letterSpacing != null) x.letterSpacing = t.letterSpacing;
         }
       }
+      // (the layer's own spacing, over its style's: px, or a share of the size it is drawn at)
+      if (typeof e.letterSpacing === 'number' || isShare(e.letterSpacing)) { const ls = sharePx(x.fontSize, e.letterSpacing); if (ls === undefined) skip('letterSpacing: a share of a size not told'); else x.letterSpacing = ls; }
     }
     // a paint style by its value, through the snapshot's styles: a text's colour, a box's fill, where nothing else says it
     // (a colour style the contract clears: none, its own fill said by its background)
