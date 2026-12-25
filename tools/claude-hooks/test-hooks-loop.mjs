@@ -21,7 +21,10 @@ test('the loop runs end to end: start, ask, plan, rules, edit, review, close, pu
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
   // the work is done in a clone running these hooks, whose change is this test's own: a review's answer cites a line of it
   const repo = path.join(tmp, 'toolkit');
-  spawnSync('git', ['clone', '-q', '--shared', TOOLKIT, repo]);
+  // (no process outlives the test, or it writes into the folder as it is removed: git's own upkeep after a commit off here,
+  // the start hook's list of idle servers fresh below)
+  spawnSync('git', ['clone', '-q', '--shared', '-c', 'maintenance.auto=false', '-c', 'gc.auto=0', TOOLKIT, repo]);
+  fs.writeFileSync(path.join(tmp, `mcp-idle-${path.basename(tmp)}`), '');
   fs.cpSync(HERE, path.join(repo, 'tools/claude-hooks'), { recursive: true });
   // (its main is this tree as it stands: a branch's own commits would be the review's to read, and are not the test's)
   const git = (...a) => { const r = spawnSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...a], { encoding: 'utf8' }); assert.equal(r.status, 0, `git ${a[0]}: ${r.stderr}`); };
