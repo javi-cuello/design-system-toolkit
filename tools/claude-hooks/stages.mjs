@@ -22,8 +22,8 @@ export function shownLines(text, first = 1) {
   // (a comment opened inside a sentence runs on while its paragraph does)
   const closes = (i) => { for (let j = i + 1; j < lines.length && lines[j].trim(); j++) if (lines[j].includes('-->')) return true; return false; };
   return lines.map((raw, i) => {
-    const line = { n: first + i, raw, text: '', hid: '' }, mark = note ? null : raw.match(/^(\s*(?:[-*] +)?)(`{3,}|~{3,})(.*)$/);
-    // (one may open on a list's own line, and none closes there)
+    const line = { n: first + i, raw, text: '', hid: '' }, mark = note ? null : raw.match(/^(\s*(?:(?:[-*+]|\d+[.)]) +)*)(`{3,}|~{3,})(.*)$/);
+    // (one may open on a list's own line, marked or numbered, and none closes there)
     if (fence) { if (mark && !mark[1].trim() && mark[2].startsWith(fence) && !mark[3].trim()) fence = ''; return { ...line, hid: 'a code fence' }; }
     if (mark && !(mark[2][0] === '`' && mark[3].includes('`'))) { fence = mark[2]; return { ...line, hid: 'a code fence' }; }
     for (let rest = raw; rest;) {

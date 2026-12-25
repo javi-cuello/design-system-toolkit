@@ -288,7 +288,8 @@ export const principleList = (root = HERE) => { try { return listOf(root).map(({
    A reviewer's report is prose, so there only a line that sets out to answer a letter is judged: it may be bold, sit on a
    notification's tag, and run on to a blank line, a heading, a set answer or the next letter. In a block every line is
    judged. What an HTML comment or a code fence holds is no answer and ends no block. A line judged that does not fit is
-   an error, said by its line, never dropped. */
+   an error, said by its line, never dropped. A line that answers two letters answers neither. Outside a plan's block a note
+   is its reader's to weigh: there only a line with a verdict (met, not met, fails), or an area said clean or read, is an answer gone astray. */
 const CLOSED = 'a note goes under a heading of its own';
 const HEADING = /^ {0,3}(#{1,6})\s+(.*)$/, STATEMENT = /^(?:- )?(\d+\.\d+): (true|false|not shown) — (\S.*)$/;
 const SAYS = /\d+\.\d+: (?:true|false|not shown)\b/i, MARKS = /[~*<>]/;
@@ -301,11 +302,15 @@ const OPENING = /^\W*(?:\d+[.)]\s+)?(?:principles?\s+)?([A-Za-z])(?![\w'’-])((
 const sets = (l) => {
   const m = l.match(OPENING); if (!m) return '';
   const [, id, , rest] = m, marked = /^\W*(?:·[^:|]*)?(?::|\||\s[—–-]\s|\()/.test(rest) && VERDICT.test(rest.split(/\s+/).slice(0, 8).join(' '));
-  return marked || /^\W*(?:is\s+|are\s+)?(?:not\W+met\b|unmet\b|fails?\b|met\s*(?:[—–:(,.;-]|$))/i.test(rest) ? id.toUpperCase() : '';
+  return marked || /^\W*(?:is\s+|are\s+)?(?:not\W+met\b|unmet\b|fails?\b(?!-)|met\s*(?:[—–:(,.;-]|$))/i.test(rest) ? id.toUpperCase() : '';
 };
 const SET_IN = /^(?: {4}|\t)/, INDENTED = 'indented as code, where nothing is an answer';
 // (a report's line that opens with a principle's letter and a colon or a dash is an answer in words of its own, whatever it says)
 const opensWith = (l, list) => { const m = l.match(/^\W*(?:\d+[.)]\s+)?([A-Z])(?:\s*·[^:]*)?\W*?(?::|\s[—–-])\s/); return m && list.some((p) => p.id === m[1]) ? m[1] : ''; };
+// (a line without the marks a report may set it in, by which it is judged whatever it is shown with)
+const unmarked = (l) => l.replace(/\*\*/g, '').replace(/^(\s*)\* /, '$1- ');
+/* The letters answered inside another letter's line ("A: met — x:1; B: not met — …"): what each says would go unheard. */
+const within = (said, list) => [...said.matchAll(/(?<![\w-])([A-Z])(?:\s*·[^:;]*)?:\s*(?:not\s+)?met\b/g)].map((m) => m[1]).filter((id) => list.some((p) => p.id === id));
 const answersOne = (l) => !!sets(l) || SAYS.test(l) || /^\W*\d+\.\d+\W*[:.]?\W*(?:true|false|not shown)\b/i.test(l);
 function letterOf(l, list) {
   const m = l.match(/^ {0,3}(?:- )?([A-Z])(?: · ([^:]+))?: +((?:not )?met(?![\w-]).*)$/), p = m && list.find((x) => x.id === m[1]);
@@ -320,8 +325,9 @@ export function readReview(text, { list = principleList(), statements = null, fi
   for (const { n, raw, text: shown, hid } of shownLines(text, first)) {
     // (four spaces or a tab make a line a code block, as a fence does)
     if (statements && raw.trim() && SET_IN.test(raw)) { out.errors.push({ n, line: raw.trim(), why: INDENTED, id: sets(raw) }); continue; }
-    const letter = (l) => sets(l) || (statements ? '' : opensWith(l, list));
-    const err = (why, l = raw) => { last = null; out.errors.push({ n, line: l.trim(), why, id: letter(l) }); };
+    const letter = (l) => sets(unmarked(l)) || (statements ? '' : opensWith(unmarked(l), list));
+    const err = (why, l = raw, id = letter(l)) => { last = null; out.errors.push({ n, line: l.trim(), why, id }); };
+    const both = (got, l = raw) => { const more = within(got.said, list); for (const id of more.length ? [got.id, ...more] : []) err('two letters answered in one line, which answers neither', l, id); return more.length > 0; };
     if (!raw.trim()) { last = null; continue; }
     if (statements) {
       const l = raw.trim(), said = l.match(STATEMENT);
@@ -335,16 +341,16 @@ export function readReview(text, { list = principleList(), statements = null, fi
         else out.statements.push({ id: said[1], answer: said[2], saw: said[3], n });
       } else if (sets(l)) {
         const got = letterOf(l, list);
-        if (got.why) err(got.why); else if (SAYS.test(l)) err('a second answer inside it'); else if (out.letters[got.id]) err(`a second answer for ${got.id}`); else out.letters[got.id] = [got.said];
+        if (got.why) err(got.why); else if (both(got)) continue; else if (SAYS.test(l)) err('a second answer inside it'); else if (out.letters[got.id]) err(`a second answer for ${got.id}`); else out.letters[got.id] = [got.said];
       } else err(/^\W*\d+\.\d+/.test(l) ? `not written "<id>: true|false|not shown — <${REASON}>"${/^(?:- )?\d+\.\d+:\S/.test(l) ? ', no space after the colon' : ''}` : `neither a letter's answer nor a statement's: ${CLOSED}`);
       continue;
     }
     if (hid) { if (letter(raw)) err(`inside ${hid}, where nothing is an answer`); last = null; continue; }
     for (const part of shown.split(/<\/?[\w-]+>/).filter((x) => x.trim())) {
-      const l = part.replace(/\*\*/g, '').replace(/^(\s*)\* /, '$1- ');
+      const l = unmarked(part);
       if (!letter(l)) { if (HEADING.test(l) || answersOne(l) || new RegExp(`^${OPENS}`, 'i').test(l)) last = null; else if (last) last[last.length - 1] += `\n${part}`; continue; }
       const got = l.includes('~~') ? { why: 'struck through' } : letterOf(l, list);
-      if (got.why) err(got.why, part); else (last = out.letters[got.id] ||= []).push(got.said);
+      if (got.why) err(got.why, part); else if (!both(got, part)) (last = out.letters[got.id] ||= []).push(got.said);
     }
   }
   return out;

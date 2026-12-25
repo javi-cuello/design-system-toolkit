@@ -23,11 +23,16 @@ test('a review\'s letters: each form accepted reads, each form refused is said b
   for (const [t, why, n = 1] of [['A:met — x:1', 'no space after the colon'], ['A:not met — S3', 'no space after'], ['~~A: met — x:1~~', 'struck'], ['> A: met — x:1', 'not written'], ['#### A: met — x:1', 'not written'], ['A met — x:1', 'not written'], ['a: met — x:1', 'not written'], ['A: Met — x:1', 'not written'], ['1. A: met — x:1', 'not written'], ['A · Same: met — x:1', 'A is "Derived"'], ['\n<!--\nA: met — x:1\n-->', 'inside an HTML comment', 3], ['<!-- A: met — x:1 -->', 'inside an HTML comment'], ['<!--\nA: met — x:1', 'inside an HTML comment', 2], ['```\nA: met — x:1\n```', 'inside a code fence', 2], ['~~~md\n```\nA: met — x:1\n~~~', 'inside a code fence', 3], ['A: met — x:1\nA:met — y:1', 'no space after', 2], ['A: met — x:1\nA: fails, x:2', 'not written', 2], ['A: met — x:1\nA — not met, x:2', 'not written', 2], ['A: met — x:1\n**A · Derived** — broken at x:2', 'not written', 2], ['A: met — x:1\nA not met, x:2', 'not written', 2], ['A: met — x:1\n| A | not met | x:2 |', 'not written', 2], ['A: met — x:1\nPrinciple A: not met', 'not written', 2], ['A: met — x:1\nPrinciple A: fails, x:2', 'not written', 2], ['A: met — x:1\nA is not met: x:2', 'not written', 2], ['A: met — x:1\nB: met — x:1\nA and B: not met', 'not written', 3], ['- ```\n- ```\nA: met — x:1', 'inside a code fence', 3]]) assert.match(of(t).A?.join() || '', new RegExp(`^unread: line ${n}, "[^]*: ${why}`), t);
   assert.deepEqual(of('A reader has met its limit: met\nI met a case\nZ: none'), {}, 'prose sets out to answer nothing');
   for (const l of ['The rule §D 28 is not met by a note, and I said so', 'A case that is not met stays open', 'In B the check fails', 'I failed to break it', '- tests: 113 passed']) assert.deepEqual(of(`A: met — x:1\n\n${l}`), { A: ['met — x:1'] }, l);
+  // (an answer that does not read unsettles its letter, however it is marked, and two on one line settle neither)
+  for (const l of ['1. **A**: not met — a hack', '* **A** — not met: a hack', '2) A: fails']) assert.match(of(`A: met — x:1\n\n${l}`).A[0], /^unread:/, l);
+  { const two = of('A: met — x:1; B: not met — a hack\n\nB: met — x:1'); for (const id of ['A', 'B']) assert.match(two[id][0], /^unread: [^]*two letters answered in one line/, id); }
+  assert.deepEqual(of('A: met — x:1, where B is not met by S3\n\nA fail-closed reader is kept'), { A: ['met — x:1, where B is not met by S3'] }, 'a letter named on the way is prose');
   assert.match(of('A: met — bin/check:1\nA: not met — a hack left').A[0], /^unread: met and not met/, 'one report that says both has not answered');
   const on = { trees: [TOOLKIT] };
   assert.match(principleGaps(of('A: met — bin/check:1\nZ: met — bin/check:1'), on, FORM)[0].why, /^no answer; unread: line 2, "Z: met[^]*Z is no principle's letter/);
 });
 test('a stage table: a marked id is a stage, a row that names none is said, and a Deviation nobody sees waives nothing', () => {
+  for (const m of ['1. ', '12) ', '- 1. ', '+ ']) assert.deepEqual(currentStages(`${m}\`\`\`\n   # c\n   \`\`\`\n## Current stage: S2\n`), ['S2'], `a fence opened on a list's line "${m}" ends where it closes`);
   const T = (rows, more = '') => `# P\n## Stages\n| Stage | Exit |\n|---|---|\n${rows}\n\n${more}`, of = (t) => { const o = stageOrder(t, '/p.md', [], () => null); return [o.stages.map((s) => `${s.id} ${s.done}`), o.gaps.length]; };
   assert.deepEqual(of(T('| **S0** base | `true` |\n| `S1` | `true` |')), [['S0 false', 'S1 false'], 0]);
   assert.deepEqual(of(T('| S0 | `true` |\n| Stage one | `true` |')), [['S0 false'], 1]);
@@ -44,6 +49,7 @@ test('a review\'s block: every line of it reads or is said, and it has one start
     assert.deepEqual([r.errors.length, r.errors[0]?.n, r.letters, r.statements], [1, 6, { B: ['met — x:1'] }, []], l); assert.match(r.errors[0].why, new RegExp(`^${why}`), l);
   }
   assert.deepEqual(read(`\`\`\`\n1.1: true — ${SEEN}\n\`\`\``).statements, []);
+  assert.deepEqual(read('A: met — x:1; B: not met — a hack').errors.map((e) => e.id), ['A', 'B'], 'two letters in one line answer neither');
   const block = (t) => { const r = reviewBlock(t, 'S0'); return [r.block?.body.trim() ?? null, r.errors.map((e) => `${e.n} ${e.why.slice(0, 20)}`)]; };
   for (const [t, body, errors, why] of [
     [`# Log\n${HEAD}\nA: met\n### Notes\nit went well`, 'A: met', [], 'a heading as high ends it, and notes go under it'],
