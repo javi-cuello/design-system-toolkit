@@ -96,7 +96,7 @@ function literalOf(text, name) {
   return JSON.parse(at[1].replace(/'/g, '"').replace(/^(\s*)(\w+):/gm, '$1"$2":'));
 }
 /* The lines of a block of `file`, each as `shape` reads it: a comment and an empty line are none, any other line is refused. */
-const linesOf = (block, shape, file) => block.split('\n').filter((l) => l.trim() && !/^\s*\/\//.test(l)).map((l) => {
+const linesOf = (block, shape, file) => block.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((l) => l.trim() && !/^\s*\/\//.test(l)).map((l) => {
   const m = shape.exec(l);
   if (!m) throw new Error(`web-names: ${file}'s line is not one this reads: ${l.trim()}`);
   return m;
