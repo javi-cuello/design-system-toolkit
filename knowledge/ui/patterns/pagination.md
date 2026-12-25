@@ -5,7 +5,7 @@ How a long list is split and walked: whether to page it, load more on request or
 ## Choosing pagination, load more or infinite scroll
 
 **Use when / don't use**
-- [moderate] **Pagination** when readers look for something specific, compare items, return to a place or share it: every page has an address, Back returns to it and the footer is reachable. NN/g suits it to "goal-driven" listings, where each page is a manageable set the reader can refind ([NN/g infinite scrolling, Neusesser 2022](https://www.nngroup.com/articles/infinite-scrolling-tips/)).
+- [moderate] **Pagination** when readers look for something specific, compare items, return to a place or share it: every page has an address, Back returns to it and the footer is reachable. NN/g advises against endless scrolling for "goal-oriented finding tasks", such as locating specific content or comparing options ([NN/g infinite scrolling](https://www.nngroup.com/articles/infinite-scrolling/)).
 - [moderate] **No one default.** NN/g says no option is "overall superior" ([NN/g](https://www.nngroup.com/articles/infinite-scrolling-tips/)), so the task decides per list, and the product records which it takes for each kind.
 - [moderate] **Load more** when most readers need only the first batch and the rest is browsed: it keeps the footer reachable and leaves the reader in charge, at the cost of a click per batch ([NN/g](https://www.nngroup.com/articles/infinite-scrolling-tips/)).
 - [strong] **Infinite scroll** only for a feed of similar items browsed with no particular goal; NN/g advises against it when readers need to "Find something specific" or "Compare items in a long list" ([NN/g](https://www.nngroup.com/articles/infinite-scrolling-tips/)). GOV.UK says to avoid it because it "causes problems for keyboard users" ([GOV.UK pagination](https://design-system.service.gov.uk/components/pagination/)). Friedman's own advice ends at the same place: when in doubt, page ([Smashing, Friedman 2022](https://www.smashingmagazine.com/2022/03/designing-better-infinite-scroll/), commentary).
@@ -75,14 +75,14 @@ A selector, where a data table has one, is the [pagination component's page size
 ## Range and total
 
 **Use when / don't use**
-- [weak] Show the range and total near the list ("41–60 of 213"), counted the way the list counts. Carbon's table pager shows both the item range and the page count ([Carbon pagination](https://carbondesignsystem.com/components/pagination/usage/)); GOV.UK puts the page position in the title (below).
+- [weak] Show the range and total near the list (`41–60 of 213`), counted the way the list counts. Carbon's table pager shows both the item range and the page count ([Carbon pagination](https://carbondesignsystem.com/components/pagination/usage/)); GOV.UK puts the page position in the title (below).
 - [weak] Don't show a total you cannot compute; say "Showing 1–50" and offer Next, or "more than 1,000" when the backend can only estimate ([data: numbers](data.md#numbers)).
 
 The range text inside a table's pager and a jump to page field are the [pagination component's](../components/pagination.md#range-text-and-jump-to-page).
 
 **How**
 - [weak] The range sits above the list, beside its heading or the filter bar, where the reader looks first; the pager below repeats the page position ("Page 3 of 11").
-- [weak] The page number goes into the document title: "Search results (page 3 of 11)" ([GOV.UK pagination](https://design-system.service.gov.uk/components/pagination/)).
+- [weak] The page number goes into the document title: `Search results (page 3 of 11)` ([GOV.UK pagination](https://design-system.service.gov.uk/components/pagination/)).
 - [weak] A sorted list says what it is sorted by next to the range, so a page number means something ("Page 3, newest first").
 
 **Cases**
