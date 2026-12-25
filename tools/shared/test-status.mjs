@@ -767,7 +767,8 @@ ok('no plan named and no session: refused', noPlan.status === 2 && /plan/.test(n
   ok('a review line that reads as no answer is not read as met', loose.status === 2 && /Review points \(not read\)[^]*S0's review, line/.test(loose.all) && !recorded(), loose.all);
   for (const [what, extra, review, others, say] of [
     ['a letter with no answer', '', undefined, '', /answers nothing for B, C/],
-    ['a line of it that answers nothing', '', 'A: met — x.mjs:1\nB fails: two hacks left', undefined, /B fails: two hacks left[^]*neither a letter's/],
+    ['a line of it that answers nothing', '', 'A: met — x.mjs:1\nTwo hacks are left', undefined, /Two hacks are left[^]*neither a letter's/],
+    ['a letter answered in words of its own', '', 'A: met — x.mjs:1\nB fails: two hacks left', undefined, /S0's review, line[^]*B fails: two hacks left/],
     ['an answer under a heading after it', '', undefined, `${rest}\n# More\nB: not met — a hack`, /an answer in no review/],
     ['a second review of the stage', '# Principles review of S0 at abcdef1 (2026-12-25)\nA: not met — a hack\n# More', undefined, undefined, /a second review of S0/],
   ]) { write(extra, review, others); const r = out(); ok(`a review is not clean over ${what}`, r.status === 2 && /Review points \(not read\)/.test(r.all) && say.test(r.all) && !recorded(), r.all); }

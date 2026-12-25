@@ -294,15 +294,18 @@ const HEADING = /^ {0,3}(#{1,6})\s+(.*)$/, STATEMENT = /^(?:- )?(\d+\.\d+): (tru
 const SAYS = /\d+\.\d+: (?:true|false|not shown)\b/i, MARKS = /[~*<>]/;
 export const REASON = 'who tried what, and what they saw';
 const reasoned = (t) => (t.match(/\p{L}{2,}/gu) || []).length > 2 && !t.includes(REASON);
-// a line that sets out to answer a letter, whatever its form: the letter it names, or ''
-const sets = (l) => { const m = l.match(/^\W*(?:\d+[.)]\s+)?([A-Za-z])(?:\W*:|\s*[·(—–-][^:]*:|\W+(?=(?:not )?met\s*(?:[—–:(-]|$)))\W*(?:[\w-]+\W+){0,2}(?:un)?met\b/i); return m ? m[1].toUpperCase() : ''; };
-const SET_IN = /^(?: {4}|\t)/, INDENTED = 'indented as code, where nothing is an answer';
-// a report's line that starts with a principle's letter and a colon or a dash, whatever it says after: an answer in words of its own
-// (or that says "not met" beside a letter, wherever either stands: a table's row, two letters at once, a sentence)
-const opensWith = (l, list) => {
-  const m = l.match(/^\W*(?:\d+[.)]\s+)?([A-Z])(?:\s*·[^:]*)?\W*?(?::|\s[—–-])\s/) || (/\b(?:not\W+|un)met\b/i.test(l) && l.match(new RegExp(`(?<![\\w-])([${list.map((p) => p.id).join('')}])(?![\\w-])`)));
-  return m && list.some((p) => p.id === m[1]) ? m[1] : '';
+/* A line that sets out to answer a letter, in a report and a plan alike: the letter it names, or ''. By how it opens, so a sentence
+   that says "not met" on its way is prose, and prose is for its reader: a list's mark, a table's, a number or "Principle", the letter
+   (more than one: "A and B"), then a colon, a dash or a table's mark with a verdict after it, or the verdict itself. */
+const OPENING = /^\W*(?:\d+[.)]\s+)?(?:principles?\s+)?([A-Za-z])(?![\w'’-])((?:\s*(?:,|&|and|\/)\s*[A-Z](?![\w'’-]))*)(.*)$/i, VERDICT = /(?<![\w-])(?:un)?met\b|\bfail(?:s|ed)?\b/i;
+const sets = (l) => {
+  const m = l.match(OPENING); if (!m) return '';
+  const [, id, , rest] = m, marked = /^\W*(?:·[^:|]*)?(?::|\||\s[—–-]\s|\()/.test(rest) && VERDICT.test(rest.split(/\s+/).slice(0, 8).join(' '));
+  return marked || /^\W*(?:is\s+|are\s+)?(?:not\W+met\b|unmet\b|fails?\b|met\s*(?:[—–:(,.;-]|$))/i.test(rest) ? id.toUpperCase() : '';
 };
+const SET_IN = /^(?: {4}|\t)/, INDENTED = 'indented as code, where nothing is an answer';
+// (a report's line that opens with a principle's letter and a colon or a dash is an answer in words of its own, whatever it says)
+const opensWith = (l, list) => { const m = l.match(/^\W*(?:\d+[.)]\s+)?([A-Z])(?:\s*·[^:]*)?\W*?(?::|\s[—–-])\s/); return m && list.some((p) => p.id === m[1]) ? m[1] : ''; };
 const answersOne = (l) => !!sets(l) || SAYS.test(l) || /^\W*\d+\.\d+\W*[:.]?\W*(?:true|false|not shown)\b/i.test(l);
 function letterOf(l, list) {
   const m = l.match(/^ {0,3}(?:- )?([A-Z])(?: · ([^:]+))?: +((?:not )?met(?![\w-]).*)$/), p = m && list.find((x) => x.id === m[1]);
@@ -352,7 +355,7 @@ export const errorLine = (e) => `line ${e.n}, "${e.line.slice(0, 120)}": ${e.why
 export function reviewBlock(text, stage, title = REVIEW) {
   const kind = title === REVIEW ? 'review' : 'sweep', answers = (l) => answersOne(l) || (title === SWEEP && AREA.test(l));
   const lines = shownLines(text), blocks = [], errors = [], inside = new Set(), of = new RegExp(`(?<![\\w-])${stage}(?!\\w)`, 'i'), own = (h) => (blockNamed(h) === title && of.test(h)) || (new RegExp(`^${title}`, 'i').test(h) && !/(?<![\w-])S\d/.test(h));
-  const strays = (l) => (title === REVIEW ? answersOne(l) : AREA.test(l) && (/^\W*[a-z]/.test(l) || /\bclean\b|\bagent\b/i.test(l))); // ("Docs: …" opens a note too)
+  const strays = (l) => (title === REVIEW ? answersOne(l) : AREA.test(l) && /\bclean\b|\bleft\b|\bread by\b/i.test(l)); // ("docs: …" opens a note too)
   const err = (l, why) => errors.push({ n: l.n, line: l.raw.trim(), why, id: sets(l.raw) });
   const ends = (i, depth) => { const k = lines.findIndex((x, j) => { const g = j > i && !x.hid && x.text.match(HEADING); return !!g && g[1].length <= depth && !answers(g[2]); }); return k < 0 ? lines.length : k; };
   lines.forEach((l, i) => {
@@ -382,9 +385,9 @@ export function reviewBlock(text, stage, title = REVIEW) {
    `<area>: clean — read by agent <id>: <what was read, and what the reads before it found>`, in plain text, three words or more, the id
    the one its Agent call gave: an agent of a read-only kind, whose transcript is on this machine (`reader`) and began after the commit it
    read, `since`. That its words say what was read is the reader's to judge. → the reasons it does not stand, [] where it does. */
-/* Which of the two blocks a heading means, however it is worded ('' for neither): the review by its two words in any order or a review
-   "at <commit>", the sweep by its one. */
-const blockNamed = (h) => (/\bsweeps?\b/i.test(h) ? SWEEP : /\breview/i.test(h) && /\bprinciple|\bat [0-9a-f]{7,40}\b/i.test(h) ? REVIEW : '');
+/* Which of the two blocks a heading means, by how it opens ('' for neither), the stage before it or after: "Principles review", a review of
+   the principles or "at <commit>", "Exit sweep". One that names them on its way ("Notes on the sweep of S0") is of another matter. */
+const blockNamed = (h) => { const t = h.replace(/^\W*(?:S\d+[a-z]?\b\W*(?:s\s+)?)?(?:the\s+)?/i, ''); return /^(?:exit\W+)?sweep\b/i.test(t) ? SWEEP : /^principles?\W+review|^review\b.*(?:\bprinciple|\bat [0-9a-f]{7,40}\b)/i.test(t) ? REVIEW : ''; };
 export const REVIEW = 'Principles review', SWEEP = 'Exit sweep', SWEPT = ['hacks', 'code', 'tests', 'docs', 'changelogs', 'commits', 'waivers'];
 const READ = 'what was read, and what the reads before it found', AREA = new RegExp(`^\\W*(?:${SWEPT.join('|')})\\b\\W*:`, 'i');
 export const SWEPT_BY = `clean — read by agent <id>: <${READ}>`;
