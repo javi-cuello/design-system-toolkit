@@ -847,7 +847,7 @@ tools/component-contract/test-fold-states.mjs                    -
 tools/component-contract/test-forced-colors.mjs                  chrome
 tools/component-contract/test-from-code-capabilities.mjs         -
 tools/component-contract/test-from-code-layers.mjs               chrome
-tools/component-contract/test-from-code-props.mjs                -
+tools/component-contract/test-from-code-props.mjs                chrome  # a page read in the browser
 tools/component-contract/test-from-code.mjs                      chrome,lockdir
 tools/component-contract/test-from-code-run.mjs                  chrome
 tools/component-contract/test-geometry.mjs                       -
@@ -859,6 +859,7 @@ tools/component-contract/test-looks.mjs                          -
 tools/component-contract/test-markup-kinds-controls.mjs          chrome
 tools/component-contract/test-markup-kinds-display.mjs           chrome
 tools/component-contract/test-measure.mjs                        -
+tools/component-contract/test-modes.mjs                          -
 tools/component-contract/test-mutate.mjs                         -
 tools/component-contract/test-offline-figma.mjs                  -
 tools/component-contract/test-official.mjs                       -

@@ -83,7 +83,7 @@ ok('rings: outlines in a ring\'s colour held at most to the count, another colou
     // (each prop the table can name, and each shape a property answers in, so every branch of a read is walked)
     for (const prop of PROPS) for (const v of [undefined, 'none', 'absolute', '1px']) {
       const record = new Proxy({}, { get: (_, f) => { if (typeof f === 'string') asked.add(f); return v; } });
-      k.read({ record, measured: {}, assertion: { prop, expected: {} }, doc: {} });
+      k.read({ record, measured: { under: record }, assertion: { prop, expected: {}, over: ['under'] }, doc: {} });
     }
     return [...asked].filter((f) => !(k.reads || []).includes(f) && !PROPS.has(f)).map((f) => `${name}: ${f}`);
   });

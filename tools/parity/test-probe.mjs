@@ -312,6 +312,7 @@ try {
     for (const c of cases) c.hit.forEach((x, i) => c.hit.slice(i + 1).forEach((y) => { asked++; if (/broken round a block/.test(over(x, y).unread) && /broken round a block/.test(over(y, x).unread)) broken++; else if (over(x, y) !== true || over(y, x) !== false) wrong.push([x, y, c.html]); }));
     await call(tab, () => { document.querySelector('#piles').remove(); return true; });
     ok('in Chrome which of two boxes paints on top is read as the browser stacks them, whatever wraps, orders, floats or isolates them; a line broken round a block that holds the other is said', asked > 19000 && broken === 2 && wrong.length === 0, `${wrong.length} of ${asked}, ${broken} said: ${JSON.stringify(wrong.sort((p, q) => p[2].length - q[2].length).slice(0, 3))}`); }
+  // covers probe: z-index isolation perspective
   // (each property the browser knows named in will-change, each value that may stack, and animations that ended: a box that
   // stacks is drawn over the one after it)
   { const asks = await call(tab, () => {

@@ -40,8 +40,6 @@ const ROWS = {
   'grid-auto-rows': ['40px', 'text', null, '40px', 'display: grid'],
   'grid-row-start': ['2', 'gridLine', null, { start: 2, span: 1 }],
   'grid-column-start': ['2', 'gridLine', null, { start: 2, span: 1 }],
-  'grid-row-end': ['span 2', 'gridLine', 'grid-row-start', { start: 2, span: 2 }, 'grid-row-start: 2'],
-  'grid-column-end': ['span 2', 'gridLine', 'grid-column-start', { start: 2, span: 2 }, 'grid-column-start: 2'],
   'justify-self': ['center', 'selfAlign', null, 'center'],
   'align-self': ['center', 'selfAlign', null, 'center'],
   'text-decoration-style': ['wavy', 'text', null, 'wavy'],
@@ -59,11 +57,8 @@ const ROWS = {
   transform: ['scale(2)', 'scaled', '-scale', 2],
   scale: ['2', 'scaled', '-scale', 2],
   zoom: ['2', 'scaled', '-scale', 2],
-  'z-index': ['1', 'stacked', '-on-top', 'under', 'position: relative', 'initial'], // (under the page's last element)
   left: ['7px', 'pinned', '-pin-h', near('MIN', 7), OUT],
   top: ['7px', 'pinned', '-pin-v', near('MIN', 7), OUT],
-  isolation: ['isolate', 'isolated', '-isolated', 'isolate'],
-  perspective: ['100px', 'isolated', '-isolated', 'isolate'],
   right: ['7px', 'pinned', '-pin-h', near('MAX', 7), OUT],
   bottom: ['7px', 'pinned', '-pin-v', near('MAX', 7), OUT],
   'margin-right': ['7px', 'pinned', '-pin-h', near('MAX', 7), `${OUT}; right: 0`],
@@ -118,10 +113,10 @@ try {
     return right ? [] : [`${r.p}: ${JSON.stringify({ a, b })}`];
   });
   const bad = wrong(at);
-  // covers probe: stroke-linecap stroke-linejoin stroke-miterlimit font-variation-settings font-feature-settings font-style margin-top margin-left align-content aspect-ratio text-shadow grid-template-columns grid-template-rows grid-auto-flow grid-auto-rows grid-row-start grid-column-start grid-row-end grid-column-end justify-self align-self text-decoration-style text-underline-offset text-decoration-thickness text-decoration-color text-decoration-skip-ink text-indent text-box-trim text-box-edge position clip-path mask-image mask-mode transform scale zoom z-index left top isolation perspective right bottom margin-right margin-bottom translate background-size background-repeat background-position object-fit overflow-x overflow-y text-wrap-style
+  // covers probe: stroke-linecap stroke-linejoin stroke-miterlimit font-variation-settings font-feature-settings font-style margin-top margin-left align-content aspect-ratio text-shadow grid-template-columns grid-template-rows grid-auto-flow grid-auto-rows grid-row-start grid-column-start justify-self align-self text-decoration-style text-underline-offset text-decoration-thickness text-decoration-color text-decoration-skip-ink text-indent text-box-trim text-box-edge position clip-path mask-image mask-mode transform scale zoom left top right bottom margin-right margin-bottom translate background-size background-repeat background-position object-fit overflow-x overflow-y text-wrap-style
   ok('each property, set on one of two like elements, is read and the other is found and named', rows.length > 0 && !bad.length, bad.join('\n'));
-  // red without the reading: the property taken out of what the probe answers, each row's two elements are told apart no more
-  const blind = diff(docs, Object.fromEntries([['last', read.v.last], ...rows.flatMap((r) => ['with', 'without'].map((k) => { const without = ({ [r.p]: _, ...rest }) => rest, rec = read.v[`${r.p} ${k}`]; return [`${r.p} ${k}`, { ...without(rec), ...(rec['-asked'] && { '-asked': without(rec['-asked']) }) }]; }))])).filter((x) => x.kind !== 'pageOnly');
+  // red without the reading: the property, and what the probe works out of it for its kind (-cell, -tracks), taken out of what the probe answers, each row's two elements are told apart no more
+  const blind = diff(docs, Object.fromEntries([['last', read.v.last], ...rows.flatMap((r) => ['with', 'without'].map((k) => { const without = (all) => Object.fromEntries(Object.entries(all).filter(([p]) => p !== r.p && !(p.startsWith('-') && (KINDS[r.kind].reads || []).includes(p)))), rec = read.v[`${r.p} ${k}`]; return [`${r.p} ${k}`, { ...without(rec), ...(rec['-asked'] && { '-asked': without(rec['-asked']) }) }]; }))])).filter((x) => x.kind !== 'pageOnly');
   const same = (r) => { const [x, y] = ['with', 'without'].map((k) => blind.find((b) => b.layer === `${r.p} ${k}`)); return x.kind === y.kind; };
   ok('…and by that property alone: with its reading taken away, neither element is told from the other', rows.every(same), rows.filter((r) => !same(r)).map((r) => r.p).join(' '));
   // what is named as not shown is asked of the browser too: the day it has the property, its row is written above

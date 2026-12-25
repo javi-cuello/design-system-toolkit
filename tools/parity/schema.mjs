@@ -391,8 +391,8 @@ export const KINDS = {
     },
     show: (v) => (v && v.list ? v.list.join(' ') : Array.isArray(v) ? v.map((t) => (t.type === 'FIXED' ? `${t.value}px` : t.type === 'FLEX' ? `${t.value}fr` : 'fit-content')).join(' ') : v),
     compare: (all, a, _, t = {}) => {
-      const e = a.list ? all.slice(0, a.written) : all, got = a.list ? a.list.slice(0, a.written) : trackList(a);
-      const made = a.list ? all.slice(a.written).map((x, i) => [x, a.auto[i % a.auto.length]]) : [];
+      const cut = Boolean(a && a.list), e = cut ? all.slice(0, a.written) : all, got = cut ? a.list.slice(0, a.written) : trackList(a);
+      const made = cut ? all.slice(a.written).map((x, i) => [x, a.auto[i % a.auto.length]]) : [];
       if (!made.every(([x, by]) => (x.type === 'FIXED' ? /px$/.test(by) && near(`${x.value}px`, by, t.length) : /^(auto|min-content|max-content)$/.test(by)))) return false;
       if (got.length !== e.length || !got.every((x) => /^[\d.]+px$/.test(x))) return false;
       const px = got.map(parseFloat), i0 = e.findIndex((x) => x.type === 'FLEX' && x.value > 0);

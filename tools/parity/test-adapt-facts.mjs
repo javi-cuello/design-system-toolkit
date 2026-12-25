@@ -516,6 +516,7 @@ ok('a blended shadow is said, never compared as a plain one', ['FRAME', 'TEXT', 
   })());
   // https://www.w3.org/TR/css-grid-1/#line-placement: lines count from 1; Figma's anchors from 0
   // covers parity: grid-child-span grid-child-anchor grid-child-align fill-in-grid
+  // covers probe: grid-row-end grid-column-end
   const cellAt = (own, grid = {}, box = [0, 0, 338, 40]) => {
     const boxed = (at, st, more) => ({ st: { position: 'static', transform: 'none', justifySelf: 'auto', alignSelf: 'auto', gridRowStart: 'auto', gridRowEnd: 'auto', gridColumnStart: 'auto', gridColumnEnd: 'auto', ...st }, ...laidAt(...at), ...more });
     const el = boxed(box, own), up = boxed([0, 0, 692, 88], { display: 'grid', gridTemplateColumns: '338px 338px', gridTemplateRows: '40px 40px', columnGap: '16px', rowGap: '8px', justifyItems: 'normal', alignItems: 'normal', direction: 'ltr', ...grid }, { children: [el], scrollLeft: 0, scrollTop: 0 });

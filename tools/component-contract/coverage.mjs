@@ -73,10 +73,10 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const STAGE = /\bstage (S\d+[a-z]?)\b/, STAGES = new RegExp(STAGE, 'g');
 /* What a waiver's reason fails to say of when it ends: every one names its stage as "stage S<n>", or opens "no stage: ",
    and names none otherwise, as an exit reads that form alone (46 kinds waived to "S3" were owed to S3 unseen until its
-   last day, 2026-12-24). '' where it says it. */
-export function untimed(reason) {
+   last day, 2026-12-24). '' where it says it, or where another place does (`staged`). */
+export function untimed(reason, staged = false) {
   const r = String(reason || ''), named = STAGE.test(r), never = r.startsWith('no stage: '), loose = /\bS\d+[a-z]?\b/.exec(r.replace(STAGES, ''));
-  return loose ? `names ${loose[0]} without the word before it: write "stage ${loose[0]}", which is what an exit reads` : named === never ? 'says no stage it waits for: "stage S<n>", or "no stage: <why none will close it>"' : '';
+  return loose ? `names ${loose[0]} without the word before it: write "stage ${loose[0]}", which is what an exit reads` : named === never && !staged ? 'says no stage it waits for: "stage S<n>", or "no stage: <why none will close it>"' : '';
 }
 
 /* The scenario matrix. Work starts in Figma, the contract or code alike: every change is listed here once, for all three;
@@ -409,7 +409,8 @@ export function classify(all, tags, waivers, sources = specSources(), scen = { r
     const at = `coverage.json waiver ${i + 1}`;
     if (!DATE.test(w.date || '')) errors.push(`${at}: no date (YYYY-MM-DD)`);
     if (!(typeof w.reason === 'string' && w.reason.trim())) errors.push(`${at}: no reason`);
-    else if (untimed(w.reason)) errors.push(`${at}: its reason ${untimed(w.reason)}`);
+    // (one that names statements and no cell waits for the stage the mission's own `stages` gives them: missionOf)
+    else { const no = untimed(w.reason, !!(w.statements || []).length && !(w.cells || []).length); if (no) errors.push(`${at}: its reason ${no}`); }
     for (const k of w.cells || []) {
       if (!all.has(k)) errors.push(`${at}: ${k} is no cell now: take it out`);
       else if (covered.has(k)) errors.push(`${at}: ${k} is covered by ${all.get(k).family === 'scenario' ? 'its four' : 'a test'} now: take it out`);

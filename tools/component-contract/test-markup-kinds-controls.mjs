@@ -251,7 +251,7 @@ try {
   await holds('radio', 'Radio', 'radio', 'Monthly');
   { const p = await draw(['Choice group']);
     // covers markup: radio
-    ok('radio: radios named by their labels, in a group named by its legend', named(p.of('group'), 'Plan') && named(p.of('radio'), 'Monthly', 'Yearly'), p.html); }
+    ok('radio: radios named by their labels, in a group named by its legend', named(p.of('radiogroup'), 'Plan') && named(p.of('radio'), 'Monthly', 'Yearly'), p.html); }
   { const p = await draw(['Slider']), off = await draw(['Slider', { disabled: true }]);
     // covers markup: slider
     ok('slider: a range input, a slider named by its label, its Disabled its own', named(p.of('slider'), 'Volume') && p.of('slider')[0].focusable && off.of('slider')[0].states.disabled === true && (await box('label')).opacity === '0.5', p.html); }
