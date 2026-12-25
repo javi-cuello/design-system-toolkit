@@ -875,7 +875,7 @@ tools/component-contract/test-placed-match.mjs                   -
 tools/component-contract/test-read-cache.mjs                     chrome
 tools/component-contract/test-reading-gate-replay.mjs            -
 tools/component-contract/test-reading-gate-falls.mjs             chrome
-tools/component-contract/test-reading-gate.mjs                   -
+tools/component-contract/test-reading-gate.mjs                   - 9
 tools/component-contract/test-reads-twice.mjs                    -
 tools/component-contract/test-renames.mjs                        -
 tools/component-contract/test-resnapshot.mjs                     -

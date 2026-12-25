@@ -16,13 +16,15 @@ import { installedChrome } from '../shared/cdp.mjs';
 import { codeFiles } from './offline-figma.mjs';
 import { notBuilt } from '../shared/built.mjs';
 import { always, gives } from '../shared/fixtures/answers.mjs';
+import { parted } from '../shared/part.mjs';
+const { mine } = parted();
 const chrome = installedChrome();
 
 let n = 0;
 const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) console.error(detail); assert.ok(cond, name); console.log('ok', name); };
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // a held-out row holding a whole part is judged by the fields it moved in, never as one row that cannot be told (2026-12-23)
-{ const { judgedByField, judgeHeld } = await import('./reading-gate.mjs'), said = judgedByField || (() => 'none');
+if (mine()) { const { judgedByField, judgeHeld } = await import('./reading-gate.mjs'), said = judgedByField || (() => 'none');
   const design = { kind: 'text', width: 'hug', color: 'C/a' }, row = (drawn, more = {}) => ({ at: 'label', library: design, drawn, ...more });
   const was = row({ kind: 'text', width: 'fill', color: 'C/b' }), nearer = row({ kind: 'text', width: 'hug', color: 'C/b' }), other = row({ kind: 'text', width: 40, color: 'C/b' });
   const code = (drawn) => ({ at: 'extra', library: null, drawn }), bare = code({ kind: 'text' }), says = { flexShrink: [{ from: 'initial', value: '1', computed: '1' }], cursor: [{ from: 'css', value: 'pointer', computed: 'pointer' }] }, shrinks = { ...code({ kind: 'text', flexShrink: 1, cursor: 'pointer' }), stated: says };
@@ -47,6 +49,7 @@ const R = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'reading-gate-te
 process.env.TOOLKIT_ALIAS_KEY_FILE = path.join(R, 'alias-key');
 const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import.meta.url)('../shared/privacy.cjs');
 
+if (mine()) { // what needs no gate run: the parts of its judgement, each by its own words
 { // which refused reads are the machine's, by the words eval really ends with (review of 03556c6ff: two of its three readers)
   const { unopened, faultIn } = await import('./reading-gate.mjs');
   const said = { 'Error: /p/_tokens.scss could not be read: EMFILE: too many open files, open': true, 'Error: /p/x/figma.json does not parse: EMFILE: too many open files, open': true, 'Error: EMFILE: too many open files, open': true, 'Error: spawn EAGAIN': true, 'Error: spawnSync git EMFILE': true, 'Error: /p/_tokens.scss could not be read: ENOMEM: not enough memory, read': true, 'Error: /p/x/figma.json could not be read: ETIMEDOUT: connection timed out, read': true, 'Error: ENOSPC: no space left on device, write': true, 'Error: /p/_tokens.scss could not be read: EISDIR: illegal operation on a directory, read': false, 'Error: /p/_tokens.scss could not be read: EACCES: permission denied, open': false, 'Error: /p/x/figma.json does not parse: Unexpected end of JSON input': false, '': false,
@@ -308,6 +311,7 @@ export const counts = () => ({});
   ok('the self legs\' code holds the data files it opens by path', ['tools/parity/aria-exceptions.json', 'tools/component-contract/html-content.json', 'tools/shared/kb-facts-vocab.json'].every((f) => codeFiles(HERE, READER).some((p) => p.endsWith('/' + f))));
   ok('the self legs\' code holds the reader and the measure, not the Figma gate\'s own module', codeFiles(HERE, READER).some((p) => p.endsWith('/from-code.mjs')) && codeFiles(HERE, READER).some((p) => p.endsWith('/to-markup.mjs')) && !codeFiles(HERE, READER).some((p) => p.endsWith('/offline-figma.mjs')));
 }
+}
 
 // the gate, live: a copy of the toolkit as its own repo; its eval.mjs stood in for by one that "reads" each accepted
 // component as its accepted count plus BIAS (written into the project's round-trip folder, as a reading is) and
@@ -487,7 +491,19 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   fs.appendFileSync(path.join(repo, 'tools', 'component-contract', 'README.md'), '\nA line.\n'); git('commit', '-qam', 'docs');
   const unrelated = gate();
   ok('an unrelated land: the self legs\' code is its base\'s, so nothing is read and it passes', unrelated.status === 0 && /the self legs' code is its base's/.test(unrelated.stdout) && !fs.existsSync(cache), said(unrelated));
-  { // (report 851858ef: a reading stopped under load refused a land after 29 min, no code at fault)
+  const req = createRequire(path.join(repo, 'tools', 'snapshot', 'x.cjs'));
+  const comps = path.join(home, 'snapshot', 'components'), spec = req('./spec.cjs').compact({ name: 'Button', type: 'COMPONENT_SET', componentPropertyDefinitions: { Size: { type: 'VARIANT', defaultValue: 'md', variantOptions: ['md', 'lg'] } }, variants: ['md', 'lg'].map((s) => ({ name: `Size=${s}`, type: 'COMPONENT', layoutMode: 'HORIZONTAL', paddingLeft: s === 'md' ? 12 : 16 })) });
+  const storeContract = () => {
+    fs.mkdirSync(path.join(comps, 'button'), { recursive: true });
+    fs.writeFileSync(path.join(comps, 'button', 'figma.json'), JSON.stringify(spec, null, 2));
+    fs.writeFileSync(path.join(comps, 'button', 'contract.json'), JSON.stringify(req('../component-contract/derive.cjs').derive(spec, [spec.name], { release: null /* none recorded in this store */ }), null, 2));
+    // (routed, as a real project is: write.cjs writes only a store a project registers)
+    fs.writeFileSync(path.join(home, 'design-system-context.md'), `# p\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ files: { library: { key: 'PpPpPpPpPp12', id: 'PpPpPpPpPp12', roles: ['components', 'tokens'] } } })}\n\`\`\`\n`);
+    pgit('add', '.'); pgit('commit', '-qm', 'a stored contract');
+  };
+  // (each group below starts from here: what it changes it puts back, or the next sets it afresh)
+  const mainWas = git('rev-parse', 'main').stdout.trim();
+  if (mine()) { // (report 851858ef: a reading stopped under load refused a land after 29 min, no code at fault)
     const at = git('rev-parse', 'HEAD').stdout.trim(), startsAt = path.join(R, 'starts-again'), startsNoRoom = path.join(R, 'starts-no-room'), startsOver = path.join(R, 'starts-over'), keptStarts = path.join(R, 'starts-kept'), sidesRead = (f = startsAt) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '').trim().split('\n').map((l) => path.basename(l)).join(' ');
     fs.appendFileSync(evalFile, '\n// read again\n'); git('commit', '-qam', 'the reader touched');
     const quickly = (name, more) => ({ TOOLKIT_READING_GATE_CACHE: path.join(R, `cache-${name}`), TOOLKIT_READING_GATE_GRACE_MS: '300', ...more }), quick = (name, more) => later(quickly(name, more)), alone = (name, more) => gate(quickly(name, more));
@@ -529,7 +545,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     ok('a reading stopped with none of its step left is not started again, said', noRoom.status === 77 && /^skip: .*was stopped; not read again: none of the step.s time is left$/m.test(noRoom.stdout) && sidesRead(startsNoRoom) === 'base', `${sidesRead(startsNoRoom)}\n${said(noRoom)}`);
     git('reset', '-q', '--hard', at);
   }
-  { // (report 65cce3bd: the project edited between the copy the key was hashed from and the copy the base read; the
+  if (mine()) { // (report 65cce3bd: the project edited between the copy the key was hashed from and the copy the base read; the
     // stand-in Chrome, asked its version between the two, makes the edit)
     const at = git('rev-parse', 'HEAD').stdout.trim(), doc = path.join(home, 'design-system-context.md'), was = fs.readFileSync(doc, 'utf8'), kept = { TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-edited') };
     const chromeAt = (name, first) => { const f = path.join(R, name); fs.writeFileSync(f, `#!/bin/sh\n${first}\necho "Google Chrome 158.0.1"\n`, { mode: 0o755 }); return f; };
@@ -552,7 +568,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     fs.writeFileSync(accFile, accWas); fs.writeFileSync(doc, was);
     git('reset', '-q', '--hard', at);
   }
-  { // (report 270148ef: a kind that says itself its cause was never measured)
+  if (mine()) { // (report 270148ef: a kind that says itself its cause was never measured)
     const at = git('rev-parse', 'HEAD').stdout.trim(), heldFile = path.join(home, 'round-trip', 'held-out.json'), row = (x) => ({ at: x, library: 'a', drawn: 'b' }), side = (...r) => JSON.stringify({ self: { rule: r }, second: { rule: r } });
     fs.writeFileSync(heldFile, JSON.stringify({ components: ['rule'] })); fs.writeFileSync(evalFile, stub(1));
     git('commit', '-qam', `one row more\n\nReading: ${aliasOf('p')}/box: one more row\nReading-cause: text-width-unmeasured: the texts round`);
@@ -564,6 +580,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   // (a component page's facts block judges the self legs' accessibility: a block changed, added or taken away moves a
   // reading, and its page is among the files a red gate is blamed on (report 002818f4: a land of a page alone was "no
   // reading can move"). Its prose judges nothing: a land of wording read every library and project again)
+  if (mine()) {
   const rulePage = path.join(path.dirname(page), 'rule.md');
   for (const [how, moves, file, move] of [
     ['whose facts changed', true, 'box', () => fs.writeFileSync(page, factsOf('box', 'aria-label'))],
@@ -580,7 +597,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     ok(`…and the page ${how} is ${moves ? 'among' : 'not among'} the files --reads names`, reads.status === 0 && reads.stdout.split('\n').includes(`knowledge/ui/components/${file}.md`) === moves, said(reads));
     git('reset', '-q', '--hard', at); fs.rmSync(cache, { recursive: true, force: true });
   }
-  { // (a private project's accessibility, held to its base's by component and rule as an outside library's is: one finding
+  }
+  if (mine()) { // (a private project's accessibility, held to its base's by component and rule as an outside library's is: one finding
     // gained and another lost is a gain, whatever the counts say. e53e0fa99 held the outside libraries alone)
     const at = git('rev-parse', 'HEAD').stdout.trim(), p = aliasOf('p'), q = JSON.stringify, heldFile = path.join(home, 'round-trip', 'held-out.json');
     fs.appendFileSync(evalFile, '\n// a change to the reader\n'); git('commit', '-qam', 'the reader touched');
@@ -659,6 +677,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     ok('…and passes where a Reading-held-out trailer states that count', counted.status === 0, said(counted));
     pgit('reset', '-q', '--hard', 'HEAD~1'); git('reset', '-q', '--hard', at);
   }
+  if (mine()) {
   // (a change to the gate alone runs it once: report 181bb66f's outside read reached main never run inside a land)
   const onlyGateFile = path.join(repo, 'tools', 'component-contract', 'reading-gate.mjs'), onlyGateWas = fs.readFileSync(onlyGateFile, 'utf8');
   fs.appendFileSync(onlyGateFile, '\n// a gate change\n'); git('commit', '-qam', 'gate');
@@ -844,6 +863,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   ok('the next land over that base and those inputs reuses the base\'s counts, reading only its own', twice.status === 0 && /the base's counts reused/.test(twice.stdout), said(twice));
   ok('…and a base kept is read on no leg: no base time is said', twice.status === 0 && !/read times: base/.test(twice.stdout), said(twice));
 
+  }
+  if (mine()) {
+  fs.appendFileSync(evalFile, '\n// another note the reader never runs\n'); git('commit', '-qam', 'another note');
   // (a component both sides refuse the same way, on the self and second legs: stale, said once, neither a skip nor a refusal; eval's own --outcomes record is what says it)
   const kept = (k) => ({ TOOLKIT_READING_GATE_CACHE: path.join(R, `cache-stale-${k}`), STARTS: path.join(R, `starts-${k}`) });
   let startsBefore = null; const startsSelf = () => fs.readFileSync(path.join(R, 'starts-self'), 'utf8').split('\n').length, staleRun = () => later({ ...kept('self'), REFUSE: 'box=unsaid-why' }), staleFirst = staleRun();
@@ -934,23 +956,17 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     ok('a held-out move by the generated file\'s gap list alone is judged by its entries, generator-unsaid, and passes where a Reading-cause names it', unsaidOnly.status === 0 && /held-out: this change moves 2 accepted reading\(s\) of held-out components, 0 not by a cause .*generator-unsaid 2, as the change says/.test(unsaidOnly.stdout) && !/moved by no row/.test(unsaidOnly.stdout) && noName(unsaidOnly), said(unsaidOnly));
     fs.rmSync(heldFile); git('commit', '-q', '--amend', '-m', msgWas.trim());
   }
-  const mainWas = git('rev-parse', 'main').stdout.trim();
   git('branch', '-f', 'main', 'work'); git('checkout', '-q', '-b', 'next');
   fs.appendFileSync(evalFile, '\n// the next change to the reader\n'); git('commit', '-qam', 'the next change');
   const next = gate();
   ok('…and once it has landed, the next land\'s base is the reading it made: reused, only the new change read', next.status === 0 && /the base's counts reused\)/.test(next.stdout), said(next));
   git('checkout', '-q', 'work'); git('branch', '-f', 'main', mainWas); git('branch', '-q', '-D', 'next');
+  }
 
+  if (mine()) {
   // (a stored contract, as the store writes one, and a branch whose derive rewrites it: bin/land re-derives the project
   // after its push, so the change's reading is of the project as it will stand, the base's of it as stored)
-  const req = createRequire(path.join(repo, 'tools', 'snapshot', 'x.cjs'));
-  const comps = path.join(home, 'snapshot', 'components'), spec = req('./spec.cjs').compact({ name: 'Button', type: 'COMPONENT_SET', componentPropertyDefinitions: { Size: { type: 'VARIANT', defaultValue: 'md', variantOptions: ['md', 'lg'] } }, variants: ['md', 'lg'].map((s) => ({ name: `Size=${s}`, type: 'COMPONENT', layoutMode: 'HORIZONTAL', paddingLeft: s === 'md' ? 12 : 16 })) });
-  fs.mkdirSync(path.join(comps, 'button'), { recursive: true });
-  fs.writeFileSync(path.join(comps, 'button', 'figma.json'), JSON.stringify(spec, null, 2));
-  fs.writeFileSync(path.join(comps, 'button', 'contract.json'), JSON.stringify(req('../component-contract/derive.cjs').derive(spec, [spec.name], { release: null /* none recorded in this store */ }), null, 2));
-  // (routed, as a real project is: write.cjs writes only a store a project registers)
-  fs.writeFileSync(path.join(home, 'design-system-context.md'), `# p\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ files: { library: { key: 'PpPpPpPpPp12', id: 'PpPpPpPpPp12', roles: ['components', 'tokens'] } } })}\n\`\`\`\n`);
-  pgit('add', '.'); pgit('commit', '-qm', 'a stored contract');
+  storeContract();
   fs.appendFileSync(path.join(repo, 'tools', 'component-contract', 'derive.cjs'), '\nconst derive0 = module.exports.derive;\nmodule.exports.derive = (...a) => ({ ...derive0(...a), movedByTheChange: true });\n');
   git('commit', '-qam', 'derive writes one field more');
   const rederived = gate();
@@ -1060,6 +1076,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     fs.rmSync(record); git('checkout', '-q', 'work'); git('branch', '-f', 'main', was); git('branch', '-q', '-D', 'owed');
   }
 
+  }
+  if (mine()) {
+  storeContract();
   // (S0 F6: the browser leg, read through Chrome, held as the self and second legs are, but only where its own code moved
   // (BROWSER_READER: from-code.mjs's closure, not eval.mjs). The reader back to reading each as accepted, a project that
   // accepted its self and browser readings (components no earlier trailer names), main moved up to here)
@@ -1261,8 +1280,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     const alone = gate(sc);
     ok('…and with the self leg kept and the second not, the self leg is read with it: judged, never not read', alone.status === 0 && new RegExp(`^${aliasOf('p')}: every accepted self and second reading as at the base \\(1 of 1`, 'm').test(alone.stdout) && !/^stale:|^skip:/m.test(alone.stdout) && /read times: base self [0-9.]+s, second/.test(alone.stdout), said(alone));
   }
+  }
   fs.rmSync(R, { recursive: true, force: true });
 }
+if (mine()) {
 // the cache pruned as it is written: an entry unused for KEEP_DAYS and one in the format before leg-by-leg keeping go,
 // a recent leg-kept entry stays
 {
@@ -1305,6 +1326,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   fs.writeFileSync(path.join(d, 'out3'), ''); // (a file where the copy goes: git can write none of it)
   assert.throws(() => takeBase(d, bare, path.join(d, 'out3')), /checkout-index/); ok('takeBase: a base git could not write out is an error, never a copy with files missing', true);
   fs.rmSync(d, { recursive: true, force: true });
+}
 }
 console.log(`${n} passed`);
 // (S0 F5's rule: a suite that could not run all of itself here exits 77, the skip code)
