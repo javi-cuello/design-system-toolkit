@@ -8,10 +8,19 @@ import { tokenTable } from './from-code-looks.mjs';
 import { call } from '../shared/cdp.mjs';
 import { gives } from '../shared/fixtures/answers.mjs';
 import { heard } from './fixtures/cases.mjs';
+import { assistsOf } from './from-code-boxes.mjs';
 import { saysNothing, put } from './fixtures/page-stand-ins.mjs';
 
 let n = 0, failed = 0;
 const ok = (what, cond, more = '') => { n++; if (!cond) failed++; console.log(`${cond ? 'ok' : 'FAIL'} ${what}${!cond && more ? ` — ${more}` : ''}`); };
+
+// a placed instance's props as the run reads them: what it takes as the first of several alike is tagged where it stands
+{ const btn = { component: 'Btn', props: { tone: { type: 'enum', figma: 'Tone', values: ['red', 'loud'] }, icon: { type: 'instance', figma: 'Icon', swaps: ['icon'] } }, variants: [], anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'x' } } };
+  const read = (attrs, glyphs = []) => { const A = assistsOf(), at = run.placedPropsOf({ A, C: { forwarded: new Map() }, L: { axesOf: () => ({ Tone: { Red: { danger: true }, Loud: { loud: true } } }) }, official: new Map([['btn', btn]]), props: {}, raw: [], figmaContract: null, swapSpelling: String });
+    const { w } = at('b', { slug: 'btn', attrs, glyphs, layerGlyphs: glyphs.length ? [['icon', glyphs]] : [] }); return JSON.stringify([w, A.out()]); };
+  const two = read({ danger: '', loud: '' }), glyphs = read({ danger: '' }, ['Star', 'Bin']);
+  ok('a value read as the first of several an element fits is tagged on that prop; the one it fits is not', two === '[{"Tone":"Red"},{"first-value":["anatomy.b.with.Tone"]}]' && read({ danger: '' }) === '[{"Tone":"Red"},{}]', two);
+  ok('…and a glyph read as the first of several drawn', glyphs === '[{"Tone":"Red","Icon":"Star"},{"first-glyph":["anatomy.b.with.Icon"]}]', glyphs); }
 
 // Report: d701cae8 — an element's direction was asked again at each value read of it, 440 commands for 12 answers
 { const asked = [], given = [];

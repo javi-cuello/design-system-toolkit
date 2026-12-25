@@ -3987,44 +3987,6 @@ ok('a placed component stretched by its insets takes no size from its main', dec
     !own.length && selfCheck(base, rs, mains3).length === 0 && has(css3, 'ds-msg:where([data-type="error"]):where(:hover) > [data-part="ic"]', { '--ds-icon__icon-glyph__display': 'var(--ds-msg__ic-icon-glyph__display,)' }), JSON.stringify(own) + css3); }
 // (the facts a contract does not record, counted in the sheet's banner and in the one shape: toolkit-standard §D 15)
 { const { sheetAndGaps } = await import('./to-code.mjs');
-  // (a layer inside a placed component whose name no part there has: taken for the one at its place, and said, as the
-  // instance may hide a part before it)
-  const cell = { contract: 1, component: 'Cell', folder: 'cell', props: { tile: { type: 'instance', figma: 'Tile', swaps: ['slot'] } }, variants: [], anatomy: { root: { kind: 'container' }, slot: { kind: 'instance', parent: 'root', order: 0, component: 'Tile' }, end: { kind: 'instance', parent: 'root', order: 1, component: 'Tile' } } };
-  const row = (id) => ({ contract: 1, component: 'Row', folder: 'row', props: {}, variants: [], anatomy: { root: { kind: 'container' }, cell: { kind: 'instance', parent: 'root', component: 'Cell' }, [`cell/${id}`]: { kind: 'instance', parent: 'cell', order: 0, component: 'Foreign', key: 'k9', width: 24, height: 24 }, [`cell/${id}/glyph`]: { kind: 'graphic', parent: `cell/${id}`, order: 0, width: 16, height: 16 } } });
-  const by = (id) => sheetAndGaps(row(id), 'row', { library: { Cell: cell, Row: row(id) } }).unstated.assisted;
-  ok('a layer taken for a placed component\'s part by its place alone is said beside the sheet; one of the part\'s name is not', JSON.stringify(by('close')) === '{"by-place":["cell/close"]}' && JSON.stringify(by('slot')) === '{}', JSON.stringify([by('close'), by('slot')]));
-  // (the drawn page says it too: a reader of its log alone would take the pick for a certainty)
-  { const { selfDrawn } = await import('./site.mjs'), log = console.error, heard = [];
-    console.error = (x) => heard.push(String(x));
-    try { for (const id of ['close', 'slot']) selfDrawn(row(id), { library: { Cell: cell, Row: row(id) }, settings: {} }); } finally { console.error = log; }
-    const picks = heard.filter((x) => /by its place/.test(x));
-    ok('...and by the page that draws the component, once, naming the layer', picks.length === 1 && /^site: Row: .*cell\/close$/.test(picks[0]), JSON.stringify(heard)); }
-  // (every reader of a placed component's insides, not the opened ones alone: one of two parts taken by its place is said,
-  // at rest or in a variant; the one pair there is, and one its name finds, are certain and say nothing)
-  const g = (order, o = {}) => ({ kind: 'graphic', parent: 'root', order, width: 8, height: 8, background: '#000000', ...o });
-  const tile = (...ids) => ({ contract: 1, component: 'Cell', folder: 'cell', props: {}, variants: [], anatomy: { root: { kind: 'container' }, ...Object.fromEntries(ids.map((id, i) => [id, g(i)])) } });
-  const host = (inner, variants = [], props = {}) => ({ contract: 1, component: 'Row', folder: 'row', props, variants, anatomy: { root: { kind: 'container' }, cell: { kind: 'instance', parent: 'root', component: 'Cell' }, ...inner } });
-  const dot = { 'cell/dot': g(0, { parent: 'cell', background: '#ff0000' }) }, picked = (cl, r) => JSON.stringify(sheetAndGaps(r, 'row', { library: { Cell: cl, Row: r } }).unstated.assisted);
-  const late = host({}, [{ when: { on: true }, add: dot }], { on: { type: 'boolean', default: false, figma: 'On' } });
-  const told = [picked(tile('icon', 'badge'), host(dot)), picked(tile('icon', 'badge'), late), picked(tile('icon'), host({ ...dot, 'cell/spot': g(1, { parent: 'cell' }) })), picked(tile('icon'), host(dot)), picked(tile('icon', 'badge'), host({ 'cell/icon': dot['cell/dot'] }))];
-  ok('a value written to one of several parts a layer could be is said, at rest and in a variant; the only pair there is says nothing',
-    told.slice(0, 3).every((x) => x === '{"by-place":["cell/dot"]}') && told.slice(3).every((x) => x === '{}'), told.join(' '));
-  // (a pick only two props together make: each alone draws the one pair there is)
-  { const on = (k, v, o) => ({ when: { [k]: v }, ...o }), bool = (figma) => ({ type: 'boolean', default: false, figma });
-    const sized = { ...tile('icon'), props: { size: { type: 'enum', figma: 'Size', values: ['small', 'large'], figmaValues: ['Small', 'Large'], default: 'small' } }, variants: [{ when: { size: 'large' }, add: { badge: g(1) } }] };
-    const joint = host({}, [on('on', true, { add: dot }), on('big', true, { set: { 'cell.with': { Size: 'Large' } } }), on('tone', 'warm', { set: { 'cell.background': '#ffffff' } })], { on: bool('On'), big: bool('Big'), tone: { type: 'enum', figma: 'Tone', values: ['cold', 'warm'], figmaValues: ['Cold', 'Warm'], default: 'cold' } });
-    ok('a pick that only two props together make is said, though neither alone makes one', picked(sized, joint) === '{"by-place":["cell/dot"]}', picked(sized, joint));
-    const { combosAt = () => [] } = await import('./to-code.mjs');
-    ok('…read at the combinations that change what is matched, and no more: a colour of the placed part multiplies none', combosAt(joint, 'cell').length === 4, String(combosAt(joint, 'cell').length));
-    // (and a pick that would only be one at a value the instance is not placed with is certain at the one it is)
-    const other = { kind: 'instance', parent: 'root', component: 'Tile' }, wide = { ...cell, props: { ...cell.props, size: sized.props.size }, anatomy: { root: cell.anatomy.root, slot: { ...other, order: 0 } }, variants: [{ when: { size: 'large' }, add: { end: { ...other, order: 1 } } }] };
-    const at = (w) => { const r = row('close'); r.anatomy.cell = { ...r.anatomy.cell, ...(w && { with: w }) }; return JSON.stringify(sheetAndGaps(r, 'row', { library: { Cell: wide, Row: r } }).unstated.assisted); };
-    ok('a layer that could be a part only another size draws is certain at the size it is placed with, and said at that other', at(null) === '{}' && at({ Size: 'Large' }) === '{"by-place":["cell/close"]}', at(null) + at({ Size: 'Large' })); }
-  const alone = { ...cell, anatomy: { root: cell.anatomy.root, slot: cell.anatomy.slot } }, one = sheetAndGaps(row('close'), 'row', { library: { Cell: alone, Row: row('close') } }).unstated.assisted;
-  ok('…and one opened in the only place it could be says nothing', JSON.stringify(one) === '{}', JSON.stringify(one));
-  const { openForeign } = await import('./layers.mjs'), lib = { Cell: cell, Row: row('close') };
-  let twice; try { twice = JSON.stringify(sheetAndGaps(openForeign(lib.Row, lib), 'row', { library: lib }).unstated.assisted); } catch (err) { twice = String(err); }
-  ok('a contract already opened gives its sheet and says the same picks', twice === '{"by-place":["cell/close"]}', twice);
   const c = { contract: 1, component: 'Pin', folder: 'pin', props: { on: { type: 'boolean', default: false, figma: 'On' } }, anatomy: { root: { kind: 'container', width: 40, height: 40 },
     dot: { kind: 'container', parent: 'root', width: 4, height: 4, position: 'absolute', constraints: { horizontal: 'min', vertical: 'min' }, absolute: { x: 1 }, border: { color: '#ff0000' } },
     ill: { kind: 'container', parent: 'root', width: 4, height: 4, background: ['VIDEO'] } }, variants: [{ when: { on: true }, set: { 'dot.background': '#00ff00' } }] };

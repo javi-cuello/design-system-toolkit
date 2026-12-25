@@ -64,6 +64,45 @@ export function sayWhereStopped(name, { proc = process, say = console.error } = 
   return (where) => { at = where; };
 }
 
+/* Another component's instance at the props its markup shows, by Figma's names (`w`), with the axes it would take were it not
+   disabled (`enabledAs`) and the swaps naming the glyph it draws (`glyphOf`), as a function of its id and the element read: each
+   prop read as the first of several alike is tagged (`A`, firstsStanding). Tested by test-from-code-run.mjs. */
+export function placedPropsOf({ L, C, A, official, props, raw, figmaContract, swapSpelling }) {
+  return (id, x) => {
+    const fc = official.get(x.slug);
+    const axes = L.axesOf ? L.axesOf(x.slug, fc) : null;
+    const w = {};
+    // the arg's own attribute (size, data-size) first; else a data attribute holding the value (data-hierarchy for
+    // variant); a flag by its presence. Never class, style or the walk's own marks
+    // (and each axis's value were it not disabled, where that differs: inheritedDisabled's mark; a mapping that names
+    // whole combinations read the same way; the value that asks for no args only where the markup states every other
+    // off, an enum at its contract's own default: placedAxes, restStated)
+    // (every arg the mapping names, so no axis is read off another's attribute; each axis's default by its word, so a
+    // forced pointer state beats it)
+    // (a mapping that names whole combinations, where it has no axes: its args are the mapping's too)
+    const combos = !axes && L.combosOf ? L.combosOf(x.slug) : null;
+    const taken = mappingArgs([...Object.values(axes || {}), combos]);
+    const firsts = []; // (each prop read as the first of several alike: firstsStanding)
+    const pa = placedAxes(axes, combos, x.attrs, { innerDisabled: x.innerDisabled, takes: x.takes, inner: x.inner, pseudo: C.forwarded.get(id), defaults: fc && L.defaultsOf ? L.defaultsOf(x.slug, fc) : null, taken, dfltOf: (ax, vals) => axisDefault(fc, ax, vals), say: (ax) => firsts.push([ax, 'first-value']) });
+    Object.assign(w, pa.w);
+    if (fc && x.texts) Object.assign(w, wordsDrawn(fc, x.texts, props, x.shown, { ...w }));
+    // (a text prop it binds to no layer, carried on its element as an attribute (to-markup propsOf `carried`): read
+    // from that one attribute alone, as the code gives it; none where the element carries none. S2 F45)
+    if (fc && L.carriedAttr) for (const [k, p] of Object.entries(fc.props || {})) if (p.type === 'string' && p.figma && !(p.sets || []).length && w[p.figma] === undefined) { const at = L.carriedAttr(k), v = at.startsWith('data-') ? null : x.attrs[at]; if (v != null) w[p.figma] = v; }
+    Object.assign(w, shownRead(fc, w, x.shown));
+    // the glyphs it draws and the content it is passed, each to the swap it is given to (swapsRead)
+    const untold = new Map(), doubts = [], given = fc ? swapsRead(fc, w, x, passedSwaps(fc, id, raw, (sl) => official.get(sl), (nm) => [...official.values()].find((y) => y.component === nm), w, (k, p, under) => !!figmaContract && swapLayerOf(figmaContract, id, k, fc, p, under), untold, (f) => doubts.push(f), !!L.sheetOwner, x.shown || {}), swapSpelling, untold, (f) => firsts.push([f, 'first-glyph'])) : { w: {}, glyphOf: [] }, glyphOf = given.glyphOf;
+    Object.assign(w, given.w);
+    // (a drawing's swap its own boolean shows, given where that boolean hides its layer: carried on its element
+    // (to-markup hiddenSwap), read from that one attribute where nothing drawn said it, as Figma keeps it on the
+    // hidden layer. S2 I9)
+    if (fc && L.carriedAttr) for (const [k, p] of Object.entries(fc.props || {})) if (p.figma && w[p.figma] === undefined && hiddenSwap(fc, p)) { const at = L.carriedAttr(k), v = at.startsWith('data-') ? null : x.attrs[at]; if (v != null) w[p.figma] = v; }
+    // (the props the sheet states at the forced state, by Figma's names, over the markup's: withStated)
+    withStated(w, x.statedWith); firstsStanding(A, id, firsts, x.statedWith);
+    for (const f of doubts) if (w[f] === undefined) sayUntold(C, `${id}: what its slot "${f}" holds cannot be told from the page; not read`);
+    return { w, enabledAs: pa.enabledAs, glyphOf };
+  };
+}
 // (the reader's hash, taken once as the run starts: the code it reads with is the code it started with)
 let READER = null;
 export async function main() {
@@ -546,43 +585,9 @@ export async function main() {
       // where each part sits in its parent, all four edges measured from the parent's box (as Figma measures x and y),
       // for an offset written as a token and for a point placed() never measured
       const insets = await call(L.tab, ([src, usrc, tsrc, osrc]) => new Function(`return ${src}`)()(document, usrc, tsrc, osrc), [insetsIn.toString(), unturn.toString(), turnOf.toString(), `[${laidOutOf.toString()}, ${laidOutRect.toString()}]`]);
-      // (another component's instance at the props its markup shows, by Figma's names (`w`), with the axes it would take
-      // were it not disabled (`enabledAs`) and the swaps naming the glyph it draws (`glyphOf`): read once the walk is done,
-      // for where its insides sit (layoutOf, unplacedIn) and for its `with` below)
-      const placedProps = (id, x) => {
-        const fc = official.get(x.slug);
-        const axes = L.axesOf ? L.axesOf(x.slug, fc) : null;
-        const w = {};
-        // the arg's own attribute (size, data-size) first; else a data attribute holding the value (data-hierarchy for
-        // variant); a flag by its presence. Never class, style or the walk's own marks
-        // (and each axis's value were it not disabled, where that differs: inheritedDisabled's mark; a mapping that names
-        // whole combinations read the same way; the value that asks for no args only where the markup states every other
-        // off, an enum at its contract's own default: placedAxes, restStated)
-        // (every arg the mapping names, so no axis is read off another's attribute; each axis's default by its word, so a
-        // forced pointer state beats it)
-        // (a mapping that names whole combinations, where it has no axes: its args are the mapping's too)
-        const combos = !axes && L.combosOf ? L.combosOf(x.slug) : null;
-        const taken = mappingArgs([...Object.values(axes || {}), combos]);
-        const firsts = []; // (each prop read as the first of several alike: firstsStanding)
-        const pa = placedAxes(axes, combos, x.attrs, { innerDisabled: x.innerDisabled, takes: x.takes, inner: x.inner, pseudo: C.forwarded.get(id), defaults: fc && L.defaultsOf ? L.defaultsOf(x.slug, fc) : null, taken, dfltOf: (ax, vals) => axisDefault(fc, ax, vals), say: (ax) => firsts.push([ax, 'first-value']) });
-        Object.assign(w, pa.w);
-        if (fc && x.texts) Object.assign(w, wordsDrawn(fc, x.texts, props, x.shown, { ...w }));
-        // (a text prop it binds to no layer, carried on its element as an attribute (to-markup propsOf `carried`): read
-        // from that one attribute alone, as the code gives it; none where the element carries none. S2 F45)
-        if (fc && L.carriedAttr) for (const [k, p] of Object.entries(fc.props || {})) if (p.type === 'string' && p.figma && !(p.sets || []).length && w[p.figma] === undefined) { const at = L.carriedAttr(k), v = at.startsWith('data-') ? null : x.attrs[at]; if (v != null) w[p.figma] = v; }
-        Object.assign(w, shownRead(fc, w, x.shown));
-        // the glyphs it draws and the content it is passed, each to the swap it is given to (swapsRead)
-        const untold = new Map(), doubts = [], given = fc ? swapsRead(fc, w, x, passedSwaps(fc, id, raw, (sl) => official.get(sl), (nm) => [...official.values()].find((y) => y.component === nm), w, (k, p, under) => !!figmaContract && swapLayerOf(figmaContract, id, k, fc, p, under), untold, (f) => doubts.push(f), !!L.sheetOwner, x.shown || {}), swapSpelling, untold, (f) => firsts.push([f, 'first-glyph'])) : { w: {}, glyphOf: [] }, glyphOf = given.glyphOf;
-        Object.assign(w, given.w);
-        // (a drawing's swap its own boolean shows, given where that boolean hides its layer: carried on its element
-        // (to-markup hiddenSwap), read from that one attribute where nothing drawn said it, as Figma keeps it on the
-        // hidden layer. S2 I9)
-        if (fc && L.carriedAttr) for (const [k, p] of Object.entries(fc.props || {})) if (p.figma && w[p.figma] === undefined && hiddenSwap(fc, p)) { const at = L.carriedAttr(k), v = at.startsWith('data-') ? null : x.attrs[at]; if (v != null) w[p.figma] = v; }
-        // (the props the sheet states at the forced state, by Figma's names, over the markup's: withStated)
-        withStated(w, x.statedWith); firstsStanding(A, id, firsts, x.statedWith);
-        for (const f of doubts) if (w[f] === undefined) sayUntold(C, `${id}: what its slot "${f}" holds cannot be told from the page; not read`);
-        return { w, enabledAs: pa.enabledAs, glyphOf };
-      };
+      // (each placed instance's props, read once the walk is done, for where its insides sit (layoutOf, unplacedIn) and for its
+      // `with` below)
+      const placedProps = placedPropsOf({ L, C, A, official, props, raw, figmaContract, swapSpelling });
       // (a part with no place of its own inside a placed component, unplacedIn: the walk's place for it is left out too)
       // (a placed instance's main's root at the props it is drawn at, `with`, as derive lays its insides out there: an
       // avatar whose root lays out a row but at one appearance places its parts absolutely)

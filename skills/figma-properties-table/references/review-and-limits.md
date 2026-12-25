@@ -13,7 +13,13 @@ How to read what `plan()`, `applyPage()` and `audit()` return, and what the skil
 | `problems` | `audit()` | Should be empty: missing and stale rows, titles, components with no table, and labels with `{ labels: true }` |
 | `orderDisagreements` | `audit()` | Usually not empty, and not errors: a hygiene finding about the component |
 | `unstated.gaps` | `profile()`, `audit()`, `plan()`, `applyPage()`, `apply()` | What was not read or not written, each by its id (`at`), its `kind` and the reason (`why`). The kinds are a broken layer, `containment` not settled and `rows` not loaded. A page or component whose name another one has is a gap too. The rest name what a table had no place for: its value, rows slot, title, label or empty state |
-| `unstated.assisted` | `profile()`, `plan()`, `applyPage()`, `apply()` | `primary-by-order`: the pages where `primaryGuessed` is true. `rows-slot-by-order`: the tables, by id, where several slots of the rows slot's name fit and the first was taken. From `profile()`: `title-by-name` and `label-by-only-boolean` ([profile.md](profile.md)) |
+| `unstated.assisted` | the same calls but `audit()` | What was taken by order or by a name, by rule: the rules are below |
+
+The rules of `unstated.assisted`, each with what it lists:
+
+- `primary-by-order`: the pages where `primaryGuessed` is true
+- `rows-slot-by-order`: the ids of the tables where the first of several fitting slots was taken
+- `title-by-name` and `label-by-only-boolean`, from `profile()`: [profile.md](profile.md)
 
 `primaryGuessed` is usually right. It also catches a page name and component name that have drifted apart, which is worth fixing at the source.
 

@@ -260,29 +260,60 @@ export function asGlyphOf(e, x, reading) {
 }
 /* Whether an instance's layer `e` can be the part `x` of its name: a text is never an instance, nor an instance a text. Any other
    pair can: an instance drawn open or detached is a frame, and a reading takes a text with no words of its own for a box. */
-const canBe = (e, x) => !(e.kind === 'text' && x.kind === 'instance') && !(e.kind === 'instance' && x.kind === 'text');
+export const canBe = (e, x) => !(e.kind === 'text' && x.kind === 'instance') && !(e.kind === 'instance' && x.kind === 'text');
+/* Which of an instance's layers of one name (`there`, each { kind }, in their order) each of the layers asked for by that name
+   is (`asked`, each { kind, nth }, its number among them all): one of its own kind, the only one or by its number among that kind,
+   else the first it can be (canBe) of those no such one takes. For each asked, { at, of, by }: its index in `there` or -1, the
+   indexes it was told among, and how many asked for those. Written into the plugin code with canBe (to-figma.mjs), so it uses
+   nothing else. Tested by test-screens.mjs. */
+export function namedAmong(asked, there) {
+  const out = asked.map((a) => {
+    const of = there.flatMap((x, i) => (x.kind === a.kind ? [i] : [])), by = asked.filter((b) => b.kind === a.kind).length;
+    return { at: of.length === 1 && by === 1 ? of[0] : of[a.nth - asked.filter((b) => b.kind !== a.kind && b.nth < a.nth).length] ?? -1, of, by };
+  });
+  const taken = new Set(out.map((x) => x.at)), free = there.map((_, i) => i).filter((i) => !taken.has(i)), left = asked.map((_, i) => i).filter((i) => out[i].at < 0).sort((i, j) => asked[i].nth - asked[j].nth);
+  for (const i of left) {
+    const of = free.filter((j) => there[j].kind !== asked[i].kind && canBe(asked[i], there[j])), at = of.find((j) => !taken.has(j));
+    if (at !== undefined) { taken.add(at); out[i] = { at, of, by: left.filter((k) => canBe(asked[k], there[at])).length }; }
+  }
+  return out;
+}
 /* Each layer an instance records inside it (`inner`, keyed by its address under the instance) matched to the part of
-   its component it is (`M`, as derive's asPlaced keys it): by name, a text and an instance (canBe) being two things of one name, else, for a layer
-   renamed in the instance, by its place: the one part of the same kind at the same order under the part its parent
-   matched, that no layer here names. A reading's glyph mark (`reading`) is of an icon instance's kind where it names that icon (asGlyphOf): the markup marks
+   its component it is (`M`, as derive's asPlaced keys it), a text and an instance (canBe) being two things of one name: by its
+   whole address; else, under the part its parent matched, by its own name there, so what a renamed layer holds is still found by
+   name; else, for a layer renamed in the instance, by its place: the one part of the same kind at the same order there that no
+   layer names. A reading's glyph mark (`reading`) is of an icon instance's kind where it names that icon (asGlyphOf): the markup marks
    a placed icon so, under the design's own key for it (2026-12-03: a pager's icon the design renames arrow-right, read
    as a glyph at its place, unmatched, kept as an override with the colour its Icon button gives it).
-   `match` with how it matched, so no caller takes one unsaid: `byPlace` the layers matched by their place, and of those
-   `unsure`, each where more than one could be meant: several parts of its kind there that no layer names, or several
-   layers there that name no part. One of each is the only pair there is, so it is certain. */
+   `match` with how it matched, so no caller takes one unsaid: `byPlace` the layers matched by their place, or by their name under
+   one that was, and `unsure`, of those its place alone decided, each where more than one could be meant: several parts of its kind there that no layer names, or several
+   layers there that name no part. One of each is the only pair there is, so it is certain. Tested by test-placed-match.mjs. */
 export function placedMatch(M, inner, { reading = false } = {}) {
   const match = {}, byPlace = new Set(), unsure = new Set(), named = new Set(Object.keys(inner).filter((k) => M[k] && canBe(inner[k], M[k]))), taken = new Set(named);
-  for (const k of Object.keys(inner).sort((x, y) => x.split('/').length - y.split('/').length)) {
-    if (named.has(k)) { match[k] = k; continue; }
-    const up = k.includes('/') ? k.slice(0, k.lastIndexOf('/')) : 'root', mp = up === 'root' ? 'root' : match[up];
-    // a slot's children are what a caller puts there, never its sample renamed
-    if (!mp || (M[mp] && M[mp].kind === 'slot')) continue;
-    const e = inner[k], at = Object.keys(M).filter((mk) => mk !== 'root' && (M[mk].parent || 'root') === mp && M[mk].kind === asGlyphOf(e, M[mk], reading).kind && (M[mk].order ?? 0) === (e.order ?? 0) && !taken.has(mk));
-    if (at.length !== 1) continue;
-    match[k] = at[0]; taken.add(at[0]); byPlace.add(k);
-    const kind = M[at[0]].kind, parts = Object.keys(M).filter((mk) => mk !== 'root' && (M[mk].parent || 'root') === mp && M[mk].kind === kind && asGlyphOf(e, M[mk], reading).kind === kind && !named.has(mk));
-    const layers = Object.keys(inner).filter((o) => !named.has(o) && (o.includes('/') ? o.slice(0, o.lastIndexOf('/')) : 'root') === up && asGlyphOf(inner[o], M[at[0]], reading).kind === kind);
-    if (parts.length > 1 || layers.length > 1) unsure.add(k);
+  const upOf = (k) => (k.includes('/') ? k.slice(0, k.lastIndexOf('/')) : 'root'), lastOf = (k) => k.slice(k.lastIndexOf('/') + 1), depth = (k) => k.split('/').length;
+  const partsAt = (mp) => Object.keys(M).filter((mk) => mk !== 'root' && (M[mk].parent || 'root') === mp);
+  // (the part a layer's parent matched; none under a slot, whose children are what a caller puts there, never its sample renamed)
+  const under = (k) => { const up = upOf(k), mp = up === 'root' ? 'root' : match[up]; return mp && !(M[mp] && M[mp].kind === 'slot') ? mp : null; };
+  const levels = new Map();
+  for (const k of Object.keys(inner)) levels.set(depth(k), [...(levels.get(depth(k)) || []), k]);
+  for (const [, keys] of [...levels].sort(([a], [b]) => a - b)) {
+    for (const k of keys) if (named.has(k)) match[k] = k;
+    for (const k of keys) {
+      const mp = !named.has(k) && under(k), at = mp ? partsAt(mp).filter((mk) => lastOf(mk) === lastOf(k) && !taken.has(mk) && canBe(inner[k], M[mk])) : [];
+      if (at.length === 1) { match[k] = at[0]; named.add(k); taken.add(at[0]); if (byPlace.has(upOf(k))) byPlace.add(k); }
+    }
+    const byName = new Set(taken);
+    for (const k of keys) {
+      const mp = !named.has(k) && under(k);
+      if (!mp) continue;
+      const e = inner[k], like = (o, mk) => asGlyphOf(o, M[mk], reading).kind === M[mk].kind;
+      const at = partsAt(mp).filter((mk) => like(e, mk) && (M[mk].order ?? 0) === (e.order ?? 0) && !taken.has(mk));
+      if (at.length !== 1) continue;
+      match[k] = at[0]; taken.add(at[0]); byPlace.add(k);
+      const parts = partsAt(mp).filter((mk) => M[mk].kind === M[at[0]].kind && like(e, mk) && !byName.has(mk));
+      const layers = keys.filter((o) => !named.has(o) && upOf(o) === upOf(k) && like(inner[o], at[0]));
+      if (parts.length > 1 || layers.length > 1) unsure.add(k);
+    }
   }
   return { match, byPlace, unsure };
 }

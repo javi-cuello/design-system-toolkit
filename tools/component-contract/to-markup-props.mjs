@@ -44,8 +44,9 @@ export const codeName = (c) => { const s = c.folder && require('../snapshot/stor
 // a control that draws no words of its own: its name is the caller's to give, and its type requires it
 // (code-standard rule 18; knowledge/code/react.md, *Icon-only needs a name, by type*)
 // (a group drawn in its ARIA role, an optgroup outside a select, has no native label: its own words, a visible title, name it
-// by aria-labelledby, titlePartOf; one with none takes its name from its caller as an icon-only control does)
-export const titlePartOf = (c) => [...partsOf(c).values()].find((x) => x.e.kind === 'text' && !x.inside && !x.slotted) || null;
+// by aria-labelledby, titlePartOf, the first of its texts and said where it has several; one with none takes its name from its caller as an icon-only control does)
+export const titlePartsOf = (c) => [...partsOf(c).values()].filter((x) => x.e.kind === 'text' && !x.inside && !x.slotted);
+export const titlePartOf = (c) => titlePartsOf(c)[0] || null;
 export const iconOnlyOf = (c) => !!controlOf(c) && !titlePartOf(c);
 /* The accessible names a component requires from its caller, in code (figma-standard rule 40; Figma states none: delegated
    by the person, agreed between the round-trip session and a project's session, 2026-12-17): an icon-only control's own, `label`,

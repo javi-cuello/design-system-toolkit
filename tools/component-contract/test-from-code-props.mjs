@@ -12,7 +12,6 @@ import { tokenTable, designTokenFor } from './from-code-looks.mjs';
 import { barePx } from './from-code-boxes.mjs';
 import * as propsRead from './from-code-props.mjs';
 const { propSwaps, swapsRead } = propsRead;
-import { withDrawnWords } from './from-code-sources.mjs';
 import { propsOf } from './to-markup-props.mjs';
 import { always } from '../shared/fixtures/answers.mjs';
 
@@ -686,9 +685,6 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     const bound = (design, saidBy = null, own = props) => { const out = []; return JSON.stringify([boundText('Go', 't', own, {}, design, {}, saidBy, (ks) => out.push(...ks)), out]); };
     ok('a text whose words two props hold is bound to the first, and both are said; one prop, one the design sets it with or one the markup names says nothing',
       bound(null) === '["label",["label","suffix"]]' && bound(null, null, { label: props.label }) === '["label",[]]' && bound({ props: { suffix: { sets: ['t'] } } }) === '["suffix",[]]' && bound(null, 'suffix') === '["suffix",[]]', bound(null)); }
-
-  const label = (a, b) => withDrawnWords({ props: { label: { type: 'string', sets: ['a', 'b'] } }, anatomy: { a: { kind: 'text', content: a }, b: { kind: 'text', content: b } } }).label.default;
-  ok('a string with no default takes the words all its layers draw; layers drawing different words give none, never the first one\'s', label('Go', 'Go') === 'Go' && label('Go', 'Stop') === undefined && label('Go', '{label}') === undefined, JSON.stringify([label('Go', 'Go'), label('Go', 'Stop')]));
 
   const { ownInsides } = createRequire(import.meta.url)('./derive.cjs');
   const box = (order, background, o = {}) => ({ kind: 'container', parent: 'root', order, background, ...o });

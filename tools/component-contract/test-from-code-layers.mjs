@@ -6,9 +6,10 @@ import { createRequire } from 'node:module';
 import { ok, passed } from './fixtures/drawn-offline.mjs';
 import { boxed } from './fixtures/page-stand-ins.mjs';
 import { same as sameJson } from './read-cache.mjs';
-import { markColourInside, modesInside, stackLikeDesign, stackPaths } from './from-code.mjs';
+import { markColourInside, modesInside, stackLikeDesign, stackPaths, statedIn } from './from-code.mjs';
+import { withDrawnWords } from './from-code-sources.mjs';
 import { toCss } from './to-code.mjs';
-const { expand } = createRequire(import.meta.url)('./derive.cjs');
+const derive = createRequire(import.meta.url)('./derive.cjs'), { expand } = derive;
 { // a colour read on a mark that is a held drawing's instance goes to the graphic inside its boxes, where the design says it
   const warn = { component: 'Warn', props: {}, anatomy: { root: { kind: 'container' }, box: { kind: 'container', parent: 'root', width: 15 }, 'box/glyph': { kind: 'graphic', parent: 'box', background: 'C/icon', width: 15, paths: [{ data: 'M0' }], constraints: { horizontal: 'scale' }, absolute: { x: 0, y: 0 } } }, variants: [] };
   const flat = { component: 'Flat', props: {}, anatomy: { root: { kind: 'container' }, glyph: { kind: 'graphic', parent: 'root', background: 'C/icon' } }, variants: [] };
@@ -260,5 +261,13 @@ const { expand } = createRequire(import.meta.url)('./derive.cjs');
   stackLikeDesign(code, design, (t) => t);
   ok('stacking at the design\'s default state goes on the reading\'s rest, its own word for it',
     !code.variants.some((v) => v.when.state === 'enabled') && expand(code, { state: 'rest' }).root.layout.firstOnTop === true && !expand(code, { state: 'hover' }).root.layout.firstOnTop); }
+{ // (one its place alone gives, where several could be meant, is the part the reading's own derive takes it for, and says)
+  const box = (order, parent) => ({ kind: 'container', parent, order }), a = { root: { kind: 'container' }, b: { kind: 'instance', parent: 'root', component: 'B' }, 'b/dot': box(0, 'b') };
+  const has = (...ids) => statedIn(a, 'b', 'b/dot', { component: 'B', props: {}, variants: [], anatomy: { root: { kind: 'container' }, ...Object.fromEntries(ids.map((id, i) => [id, box(i, 'root')])) } }, () => null);
+  const cell = { contract: 1, component: 'B', props: {}, variants: [], anatomy: { root: { kind: 'container' }, icon: box(0, 'root'), badge: box(1, 'root') } }, D = derive;
+  const { match } = D.innerMatch(a, 'b', D.placedAs(a, 'b', cell, () => null).M, { reading: true });
+  ok('a layer taken for one of several parts by its place alone is that part here as in the reading\'s derive, never the design\'s own in one and the component\'s in the other', has('icon', 'badge') === !!match.dot && has('icon') && match.dot === 'icon', JSON.stringify([has('icon', 'badge'), has('icon'), match])); }
+{ const label = (a, b) => withDrawnWords({ props: { label: { type: 'string', sets: ['a', 'b'] } }, anatomy: { a: { kind: 'text', content: a }, b: { kind: 'text', content: b } } }).label.default;
+  ok('a string with no default takes the words all its layers draw; layers drawing different words give none, never the first one\'s', label('Go', 'Go') === 'Go' && label('Go', 'Stop') === undefined && label('Go', '{label}') === undefined, JSON.stringify([label('Go', 'Go'), label('Go', 'Stop')])); }
 // Report: 3a2807d4 — with no design read, a value named none was taken to show nothing by its name
 passed();

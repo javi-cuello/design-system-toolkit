@@ -2223,34 +2223,48 @@ function placedGlyph(a, host, rel, m, mains) {
 /* The layers recorded inside a placed instance, each matched to the part of its component it is (layers.mjs placedMatch).
    What each match leaves unsure is said once for the contract, pickedByPlace, for the sheet and the markup alike. */
 const placedOf = (a, host, M) => innerMatch(a, host, M).match;
-/* The combinations of a contract's props that draw what is inside the instance at `host` in different ways: the product of the
-   values its layers there name, the default and one no layer names (any other draws as that one), of the props whose layers
-   add, remove or place a part there or change what is placed; one for each set of those layers that holds. */
-// (what a match reads of a part, layers.mjs placedMatch and derive's placedAs: its style moves no match)
-const MATCHED_BY = new Set(['kind', 'parent', 'order', 'component', 'key', 'with', 'asset']);
+/* The combinations of a contract's props that draw what is inside the instance at `host` in different ways, none the contract
+   never draws (`invalid`, drawnSomewhere): of the props whose layers add, remove or place a part there or change what is placed,
+   the values those layers name, the default and one no layer names (any other draws as that one); one for each set of those
+   layers that holds, found a prop at a time so that values no layer tells apart are never multiplied. Past MANY such sets (props
+   that each move a layer of their own), those with up to THREE props off their default alone: a pick takes the layer, what
+   places it and one beside it. */
+// (what a match reads of a part, layers.mjs placedMatch and derive's placedAs: its style moves no match, nor does the host's
+// own place)
+const MATCHED_BY = new Set(['kind', 'parent', 'order', 'component', 'key', 'with', 'asset']), PLACED_BY = new Set(['kind', 'component', 'key', 'with']), MANY = 1024, THREE = 3;
 export function combosAt(c, host) {
-  const inside = (k) => k === host || k.startsWith(`${host}/`), under = (k) => { const i = k.lastIndexOf('.'); return i > 0 && inside(k.slice(0, i)) && MATCHED_BY.has(k.slice(i + 1)); };
-  const vs = (c.variants || []).filter((v) => [...(v.remove || []), ...Object.keys(v.add || {})].some(inside) || Object.keys(v.set || {}).some(under));
-  const d = variantDefaults(c), by = new Map();
-  for (const v of vs) for (const [k, x] of Object.entries(v.when || {})) by.set(k, (by.get(k) || new Set([d[k]])).add(x));
+  const inside = (k) => k === host || k.startsWith(`${host}/`);
+  const moves = (k) => { const [id, f] = k.split('.'); return inside(id) && (id === host ? PLACED_BY : MATCHED_BY).has(f); };
+  const vs = (c.variants || []).filter((v) => [...(v.remove || []), ...Object.keys(v.add || {})].some(inside) || Object.keys(v.set || {}).some(moves));
+  const d = variantDefaults(c), by = new Map(), whens = [...vs.map((v) => v.when || {}), ...(c.invalid || [])];
+  for (const k of new Set(vs.flatMap((v) => Object.keys(v.when || {})))) by.set(k, new Set([d[k], ...whens.filter((w) => k in w).map((w) => w[k])]));
   for (const [k, xs] of by) { const q = (c.props || {})[k] || {}, other = (q.type === 'boolean' ? [true, false] : q.values || []).find((x) => !xs.has(x)); if (other !== undefined) xs.add(other); }
-  const out = new Map(), keys = [...by.keys()];
-  const walk = (i, w, on) => {
-    if (i === keys.length) { const sig = on.map((v) => vs.indexOf(v)).join(); if (!out.has(sig)) out.set(sig, { ...d, ...w }); return; }
-    for (const x of by.get(keys[i])) walk(i + 1, { ...w, [keys[i]]: x }, on.filter((v) => !(keys[i] in (v.when || {})) || v.when[keys[i]] === x));
-  };
-  walk(0, {}, vs);
+  // (each way so far by the layers and the undrawn combinations that can still hold in it: two alike in those go on alike)
+  let ways = [{ w: {}, on: whens.map((_, i) => i), off: 0 }];
+  for (const [k, xs] of by) {
+    const next = new Map();
+    for (const { w, on, off } of ways) for (const x of xs) {
+      const still = on.filter((i) => !(k in whens[i]) || whens[i][k] === x), n = off + (x === d[k] ? 0 : 1), had = next.get(still.join());
+      if (!had || had.off > n) next.set(still.join(), { w: { ...w, [k]: x }, on: still, off: n });
+    }
+    ways = [...next.values()];
+    if (ways.length > MANY) ways = ways.filter((x) => x.off <= THREE);
+  }
+  const out = new Map();
+  for (const { w, on } of ways) { const sig = on.filter((i) => i < vs.length).join(); if (!out.has(sig) && drawnSomewhere(c, w)) out.set(sig, { ...d, ...w }); }
   return [...out.values()];
 }
 /* The layers of a contract inside a placed component that are taken for one of its parts by their place where more than one
    could be meant (layers.mjs placedMatch, `unsure`), at every combination that draws them another way (combosAt): what the sheet
    and the markup say in `assisted`. One layers.mjs opens as such a pick (takenByPlace, read over all the component's variants) is
    said where no combination here matches it at all: matched at the props it is placed with, that match is the answer. Tested by
-   test-to-code.mjs. */
+   test-placed-match.mjs. */
 export function pickedByPlace(c, library = {}, mains = heldOf(library || {})) {
-  const out = new Set(), met = new Set(), o = openForeign(c, library);
-  const hosts = Object.entries(Object.assign({}, ...(o.variants || []).map((v) => v.add || {}), o.anatomy)).filter(([, e]) => e && e.kind === 'instance').map(([id]) => id);
-  const all = [...Object.keys(o.anatomy), ...(o.variants || []).flatMap((v) => Object.keys(v.add || {}))];
+  if (!c.anatomy) return [];
+  const out = new Set(), met = new Set(), o = openForeign(c, library), vs = o.variants || [];
+  // (an instance in the base, in any variant that adds it, or where a variant's set makes it one)
+  const drawn = [o.anatomy, ...vs.map((v) => v.add || {})].flatMap(Object.entries), all = drawn.map(([id]) => id);
+  const hosts = new Set([...drawn.filter(([, e]) => e && e.kind === 'instance').map(([id]) => id), ...vs.flatMap((v) => Object.entries(v.set || {})).filter(([k, x]) => x === 'instance' && k.endsWith('.kind')).map(([k]) => k.slice(0, -5))]);
   for (const h of hosts) if (all.some((k) => k.startsWith(`${h}/`))) for (const w of combosAt(o, h)) {
     const a = expand(o, w), e = a[h], m = e && e.kind === 'instance' && Object.keys(a).some((k) => k.startsWith(`${h}/`)) && mains(e.component, e.key);
     if (!m) continue;

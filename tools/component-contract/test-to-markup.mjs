@@ -1846,6 +1846,8 @@ ok('and to-code styles that input and its placeholder by the same selectors: the
   ok('an <optgroup> is drawn as role="group" named by its visible title, aria-labelledby that part by an id each drawing makes (code-standard rule 9)', /role: "group"/.test(ge) && /"aria-labelledby": titleId/.test(ge) && /"data-part": "title", id: titleId|id: titleId[^}]*"data-part": "title"|"data-part": "title"[^}]*id: titleId/.test(ge) && /const titleId = uid\(\)/.test(ge) && /import \{[^}]*uid[^}]*\} from '\.\.\/dom\.js'/.test(ge)
     && /aria-labelledby=\{titleId\}/.test(gr) && /id=\{titleId\}/.test(gr) && /const titleId = useId\(\)/.test(gr) && !/aria-label=|'aria-label': string|label: string/.test(gr)
     && /\$titleId = 'ds-'/.test(gs) && /aria-labelledby/.test(gs) && !/tabindex/.test(ge) && /export const uid/.test(DOM), ge + gr + gs);
+  { const more = toElement(PROJECTS.recordSettings({ ...group, anatomy: { ...group.anatomy, note: { kind: 'text', parent: 'root', order: 1, content: 'Ripe' } } }, { ...HOUSE, elements: { 'Menu group': 'optgroup' } }), 'menu-group', { naming: ELEMENT });
+    ok('…of several texts, the first is its title, and that is said', /accessible name: taken from Title, the first of its 2 texts/.test(more) && !/the first of its/.test(ge), more); }
   const bare = PROJECTS.recordSettings({ ...group, anatomy: { root: group.anatomy.root } }, { ...HOUSE, elements: { 'Menu group': 'optgroup' } });
   const be = toElement(bare, 'menu-group', { naming: ELEMENT });
   ok('…and one with no words of its own takes its name from its caller as its aria-label (figma-standard rule 40)', /"aria-label": label/.test(be) && !/titleId/.test(be), be); }

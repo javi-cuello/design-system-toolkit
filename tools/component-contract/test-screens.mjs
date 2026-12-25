@@ -498,6 +498,20 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
   const wrong = await draw([text('Row', 'a')], [I('Row', { of: 'k-x' })]), wrongIcon = await draw([icon('Row')], [T('Row', 'a')]);
   check('a text asked for where only an instance has its name is said as not there, never the instance taken for it', only(wrong) && rowsLost(wrong).length > 0, wrong);
   check('…nor a text taken for an instance asked for', only(wrongIcon) && rowsLost(wrongIcon).length > 0, wrongIcon);
+  // (any other pair can be one layer, as layers.mjs canBe says: a box asked for where the library has a text or an instance of
+  // that name, an instance or a text asked for where it has a frame)
+  const F = (name, o = {}) => ({ name, type: 'FRAME', ...o }), boxOf = (name) => ({ type: 'FRAME', name, w: 10, h: 10, children: [] });
+  for (const [what, asked, has] of [['a box, a text there', boxOf('Row'), T('Row', 'a')], ['a box, an instance there', boxOf('Row'), I('Row', { of: 'k-x' })], ['an instance, a frame there', icon('Row'), F('Row')], ['a text, a frame there', text('Row', 'a'), F('Row')]]) {
+    const d = await draw([asked], [has]); check(`${what}: found by its name, nothing said`, only(d) && !rowsLost(d).length, d); }
+  const beside = await draw([boxOf('Row'), text('Row', 'a')], [T('Row', 'a'), I('Row', { of: 'k-x' })]);
+  check('…and beside a text that takes the text there, the box is the instance', only(beside) && !rowsLost(beside).length, beside);
+  const either = await draw([boxOf('Row')], [T('Row', 'a'), I('Row', { of: 'k-x' })]);
+  check('…of two it could be, the first is taken and said', only(either, 'Row in Bar (several layers there have that name: number 1 of them taken)') && !rowsLost(either).length, either);
+  const inOrder = await draw([icon('Row'), text('Row', 'b')], [F('Row'), T('Row', 'b')]);
+  check('…a layer of its own kind before one it could be', only(inOrder) && !rowsLost(inOrder).length, inOrder);
+  { const { namedAmong, placedMatch } = await import('./layers.mjs'), kinds = ['text', 'instance', 'container'], node = (kind) => ({ kind, parent: 'root', order: 0 });
+    const off = kinds.flatMap((a) => kinds.filter((b) => (namedAmong([{ kind: a, nth: 0 }], [{ kind: b }])[0].at === 0) !== !!placedMatch({ row: node(b) }, { row: { ...node(a), order: 1 } }).match.row).map((b) => `${a}/${b}`));
+    check('the drawing takes a name for a layer of exactly the kinds derive does', !off.length, off); }
   const three = await draw([text('Row', 'a'), text('Row', 'b')], [I('Row', { of: 'k-x' }), T('Row', 'a'), T('Row', 'b')]);
   check('…and two texts beside an instance of their name are numbered among the texts', only(three, ...[1, 2].map((i) => `Row in Bar (several layers there have that name: number ${i} of them taken)`)) && !rowsLost(three).length, three);
   check('a part drawn is said with no empty variant name', !twins.taken.some((t) => /\(\)/.test(t.at)) && !place.taken.some((t) => /\(\)/.test(t.at)), [twins.taken, place.taken]);
@@ -571,7 +585,7 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
     const fewer = await at([box('Row', [box('Logo')])], { pictures: picturesOf(rest('Row', 'Row')).slice(0, 1) }), same = await at([box('Row', [box('Logo')])], { pictures: picturesOf(rest('Row')) });
     check('…nor silent where the screens file holds more of that name than the drawing', holds(fewer, 1, why('Logo', 'its picture')) && holds(same, 0), [fewer, same]);
     const locked = { ...image(['Row', 0], ['Logo', 0]) }; Object.defineProperty(locked, 'fills', { value: 'refused', enumerable: true });
-    const refusedPic = await at(rows(), { pictures: [locked] }, {}, {}, (f) => { const make = f.figma.createFrame; f.figma.createFrame = (...a) => { const n = make(...a); let v = n.fills; Object.defineProperty(n, 'fills', { configurable: true, enumerable: true, get: () => v, set: (x) => { if (x === 'refused') throw new Error('refused'); v = x; } }); return n; }; });
+    const refusedPic = await at(rows(), { pictures: [locked] }, {}, {}, (f) => { const make = f.figma.createFrame; f.figma.createFrame = (...a) => { const n = make(...a); const put = { fills: n.fills }; Object.defineProperty(n, 'fills', { configurable: true, enumerable: true, get: () => put.fills, set: (x) => { if (x === 'refused') throw new Error('refused'); put.fills = x; } }); return n; }; });
     check('…and one Figma refuses is not said as put there', holds(refusedPic, 0) && refusedPic.missing.some((m) => /1 picture\(s\) with no place/.test(m)), refusedPic);
     const showsFewer = await at([box('Row')], bool([['Row', 0, 2]]), { template: true });
     check('…a template\'s boolean the same', holds(showsFewer, 1, why('Row', 'shown by On')), showsFewer);

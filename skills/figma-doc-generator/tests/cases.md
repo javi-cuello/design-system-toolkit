@@ -377,3 +377,10 @@ Assert: the style goes on Aa and `unstated.assisted.sampleText` names the style;
 Negative: the label takes the style, or one of two texts is chosen with nothing said.
 Two texts named Label and no other: the first is the label, the second is styled, and `sampleText` names the style.
 Runs: node tests/test-recipes.js — "unstated: of two texts named Label and none named Text, the first is the label, the second styled, and it is said", "text: a sample with no text named Text styles the first beside its label, never the label", "unstated: of several texts a sample's style could go on, the one taken by order is said", "unstated: a sample holding its label alone is a gap, the label never styled"
+
+## D54 · A table with two slots named Rows slot — *executed* 2026-12-25
+
+A table's title or an extra block holds a slot named Rows slot before the one its data rows sit in.
+Assert: the slot whose rows hold cells is written, with nothing said; where both hold such rows, the first is written and `unstated.assisted.rowsSlot` names the table.
+Negative: rows written in the empty slot, or the first of two taken with nothing said.
+Runs: node tests/test-recipes.js — "rows slot: of two of its name, the one whose rows hold cells, nothing said", "rows slot: of two whose rows hold cells, the first, and its table is said", "unstated: a metric table with two such slots says so in what it returns"

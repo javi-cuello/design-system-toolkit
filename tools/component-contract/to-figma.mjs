@@ -39,7 +39,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { SCREEN_SETS, PROP_FIELD, resetOverridesOf, fontsUnder } from '../shared/overrides.mjs';
-import { partName, figmaWord, camel, sentence, variantDefaults, holdsAt, bareProp, propNamed, figmaNames, keyMatches, hiddenFromPublishing, componentOfInstance, stacked as stackedCombos, booleanRoles, layerName, ownLayerId, slotLayerName, everyLayer } from './layers.mjs';
+import { partName, figmaWord, camel, sentence, variantDefaults, holdsAt, bareProp, propNamed, figmaNames, keyMatches, hiddenFromPublishing, componentOfInstance, stacked as stackedCombos, booleanRoles, layerName, ownLayerId, slotLayerName, everyLayer, canBe, namedAmong } from './layers.mjs';
 import { WEIGHTS, parseColour } from '../parity/values.mjs';
 import { radialOf, ALIGN_DATA, SIZE_ROWS, centreOffset, looksLikeValue, CLEARED, noPaintEither, belowZero, sameAsRead, inWordsOf, UNBLENDED, FAMILY_KEYWORD, familyNamed } from './rules.mjs';
 export { inWordsOf };
@@ -3077,33 +3077,26 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     // the layer or null, never a stand-in: a mode, a hug, a hide or a paint meant for it would land on its parent. Each
     // caller says a null once (gone) and leaves what depended on it
     const kindOf = (n) => (n.type === 'TEXT' ? 'text' : n.type === 'INSTANCE' ? 'instance' : 'other'), kindAsked = (x) => (x.kind === 'text' ? 'text' : x.kind === 'instance' || x.foreign ? 'instance' : 'other');
-    // a screen's layers of one name and kind under one parent, as its snapshot numbers them: the walk records the layers that show
+    // a screen's layers of one name under one parent, as its snapshot numbers them: the walk records the layers that show
     // alone, so a hidden one (a button only a boolean shows, the library's first) would take the first's number; with
     // its props set, the drawn instance shows what the screen showed, so the count is of those that show, and of all
-    // where that finds none (a layer the original showed by hand). A component's drawing counts all, as derive does there
-    const sameNamed = (up, name, kind) => {
-      const all = 'children' in up ? up.children.filter((c) => c.name === name && kindOf(c) === kind) : [];
-      if (!P.screen) return all;
-      const shown = all.filter((c) => c.visible);
-      return shown.length ? shown : all;
-    };
+    // where that finds none of a kind (a layer the original showed by hand). A component's drawing counts all, as derive does there
+    const named = (up, name) => ('children' in up ? up.children.filter((c) => c.name === name) : []);
+    const sameNamed = (up, name) => named(up, name).filter((c, _, all) => !P.screen || c.visible || !all.some((x) => x.visible && kindOf(x) === kindOf(c)));
     // (one of several layers of its name, told apart by its number alone, or a shown one taken over a hidden one: said at
-    // the layer asked for, whichever part is being drawn when it is found again; a name one layer has says nothing, unless
-    // the design asks for more of it than the instance holds: which of those it is is not stated then; nor one this drawing
-    // gave a layer taken by its place, `renamed`, said there. `in`, not `inside`: that is a layer not drawn)
+    // the layer asked for; a name one layer has says nothing, unless the design asks for more of it than the instance
+    // holds; nor one this drawing gave a layer taken by its place, `renamed`, said there. `in`, not `inside`: that is a
+    // layer not drawn)
     const renamed = new Set(), partAt = (id) => [said, id].filter(Boolean).join(' › '), said = doing.variant;
-    // (a name finds a layer of the asked one's kind alone, as derive matches them: a text and an instance both named Row are two
-    // layers, neither the other, and each is numbered among its own kind; where each side holds one alone, that one is it)
+    // (which layers a name may be is the owner's rule, layers.mjs namedAmong and canBe)
     const byNumber = (id, up) => {
-      const e = variant.anatomy[id], name = e.name, kind = kindAsked(e), all = sameNamed(up, name, kind);
-      const there = 'children' in up ? up.children.filter((c) => c.name === name && kindOf(c) === kind) : [], hidden = there.length - all.length;
-      const askedAll = Object.entries(variant.anatomy).filter(([, x]) => x.parent === e.parent && x.name === name), asked = askedAll.filter(([, x]) => kindAsked(x) === kind).length;
-      const i = nthOf(id) - askedAll.filter(([k, x]) => kindAsked(x) !== kind && nthOf(k) < nthOf(id)).length;
-      const own = there.filter((c) => !renamed.has(c.id));
-      if (own.length === 1 && all.includes(own[0]) && asked === 1) return own[0];
-      const why = there.length > 1 ? `several layers there have that name${hidden ? `, ${hidden} of them hidden` : ''}: number ${i + 1} of ${hidden ? 'those that show' : 'them'} taken` : asked > all.length ? `${asked} of that name asked for, and ${all.length} there: taken for number ${i + 1}` : null;
-      if (all[i] && !renamed.has(all[i].id) && why) missing.say('by-place', `${name} in ${up.name} (${why})`, partAt(id));
-      return all[i];
+      const e = variant.anatomy[id], all = sameNamed(up, e.name), asked = Object.entries(variant.anatomy).filter(([, x]) => x.parent === e.parent && x.name === e.name);
+      const { at, of, by } = namedAmong(asked.map(([k, x]) => ({ kind: kindAsked(x), nth: nthOf(k) })), all.map((c) => ({ kind: kindOf(c) })))[asked.findIndex(([k]) => k === id)], n = all[at];
+      if (!n || renamed.has(n.id)) return n;
+      const hidden = named(up, e.name).filter((c) => kindOf(c) === kindOf(n) && !all.includes(c)).length, there = of.filter((i) => !renamed.has(all[i].id)).length + hidden;
+      const why = there > 1 ? `several layers there have that name${hidden ? `, ${hidden} of them hidden` : ''}: number ${of.indexOf(at) + 1} of ${hidden ? 'those that show' : 'them'} taken` : by > of.length ? `${by} of that name asked for, and ${of.length} there: taken for number ${of.indexOf(at) + 1}` : null;
+      if (why) missing.say('by-place', `${e.name} in ${up.name} (${why})`, partAt(id));
+      return n;
     };
     // a walked contract's layer inside a placed instance is the one its walk recorded by id (snapshot 0.135.0 on: Figma's
     // `I<instance>;<layer>`, the layers after the instance's own id its main's, so `I<drawn instance>;<the same>` here),
@@ -3194,15 +3187,15 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         let at = byIds ? byRecord(id) : byNumber(id, up);
         if (up.type === 'SLOT') inSlots.add(e.parent);
         // an instance a swap renamed after its new component ("x" for an Icon): the instance at its place, named back
-        const named = (c) => Object.values(variant.anatomy).some((x) => x.parent === e.parent && x.name === c.name);
+        const askedToo = (c) => Object.values(variant.anatomy).some((x) => x.parent === e.parent && x.name === c.name);
         // (never in a slot: what fills one is the caller's, never a sample renamed, as derive matches them)
         // (by its place among the layers that show: `order` counts the contract's listed layers, which the walk records shown
         // alone, and the drawn instance's kids hold its hidden ones too: a select menu's chevron at its ninth, eight hidden
         // dividers among them, 2026-12-09)
         const byPlace = kids.filter((c) => c.visible)[e.order ?? 0];
         // (a screen's alone: outside one, an instance at that place is not taken for the part and renamed, no-guess audit row 60)
-        if (P.screen && !at && up.type !== 'SLOT' && e.kind === 'instance' && byPlace && byPlace.type === 'INSTANCE' && !named(byPlace)) {
-          const has = sameNamed(up, e.name, 'instance').filter((c) => !renamed.has(c.id)).length;
+        if (P.screen && !at && up.type !== 'SLOT' && e.kind === 'instance' && byPlace && byPlace.type === 'INSTANCE' && !askedToo(byPlace)) {
+          const has = sameNamed(up, e.name).filter((c) => kindOf(c) === 'instance' && !renamed.has(c.id)).length;
           missing.say('by-place', `${e.name} in ${up.name} (${has ? `number ${nthOf(id) + 1} of that name asked for, and ${has} there` : 'no layer there has that name'}: the instance at its place taken, ${byPlace.name})`, partAt(id));
           at = byPlace; at.name = e.name; renamed.add(at.id);
         }
@@ -4232,10 +4225,10 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // (a screen's slot samples taken out before the absolute layers are placed: taking them out later shrinks the frames
   // that hug them, and Figma moves no layer pinned to a bottom when a frame hugs smaller (a page's footer left
   // 900 px above its screen's end, live 2026-12-11))
-  // a layer of a screen by its place as REST gives it: at each level its name, its number among those of that name and
-  // how many they were there, which the drawing may hold fewer of. One only its number tells apart from another is said, `what` being what is put on it, at the part it was drawn as: one
-  // already said there is one layer still. `{ n, say }`: said by its caller once the write is taken, never of one refused
-  const layerAt = (at, what) => {
+  // a layer of a screen by its place as REST gives it: at each level its name, its number among those of that name and how
+  // many they were there. One only its number tells apart is said, `what` being put on it, at the part it was drawn as (one
+  // layer is said once). `{ n, say }`: said by its caller once the write is taken, never of one refused
+  const placedLayer = (at, what) => {
     let n = set, numbered = false;
     for (const [name, k, of = 1] of at) { const all = n ? (n.children || []).filter((c) => c.name === name) : []; numbered ||= Math.max(all.length, of) > 1; n = all[k] || null; }
     const say = () => { if (numbered) missing.say('by-place', `${n.name} (${what}: it or a layer above it is one of several of its name, taken by its number)`, [comps[0].said, Object.keys(comps[0].nodes).find((id) => comps[0].nodes[id] === n) || at.map(([name, k]) => (k ? `${name} ${k + 1}` : name)).join(' › ')].filter(Boolean).join(' › ')); };
@@ -4252,7 +4245,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         const key = set.addComponentProperty(name, 'BOOLEAN', x.default);
         // (the layers the original template bound it to, by name and same-named sibling at each level (x.layers, read from
         // the screens file); where none is known, the one layer of the property's name)
-        const layers = x.layers.map((at) => layerAt(at, `shown by ${name}`));
+        const layers = x.layers.map((at) => placedLayer(at, `shown by ${name}`));
         for (const { n: layer, say } of layers) if (layer) { layer.componentPropertyReferences = { ...(layer.componentPropertyReferences || {}), visible: key }; say(); }
         if (!layers.some((x) => x.n)) missing.say('undrawn', `${name} (a property its screens set: the layer it shows is not in the drawing)`);
       } catch (err) { missing.say('refused', `${name} (the template's property: ${String(err && err.message || err).split('\n')[0]})`); }
@@ -4282,7 +4275,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   if (P.screen && Array.isArray(P.screen.pictures) && P.screen.pictures.length) {
     let put = 0;
     for (const pic of P.screen.pictures) {
-      const { n, say } = layerAt(pic.at, 'its picture');
+      const { n, say } = placedLayer(pic.at, 'its picture');
       if (n && 'fills' in n) { try { n.fills = pic.fills; put++; say(); } catch (x) { /* refused: a row */ } }
     }
     for (const m of [...missing]) if (/^an image fill/.test(m)) missing.delete(m);
@@ -4609,6 +4602,8 @@ const typeRead = ${typeRead.toString()};
 const blendLook = ${blendLook.toString()};
 const GAP_KINDS = ${JSON.stringify(GAP_KINDS)};
 const gapList = ${gapList.toString()};
+const canBe = ${canBe.toString()};
+const namedAmong = ${namedAmong.toString()};
 const shownInside = ${shownInside.toString()};
 const keyMatches = ${keyMatches.toString()};
 const hiddenFromPublishing = ${hiddenFromPublishing.toString()};

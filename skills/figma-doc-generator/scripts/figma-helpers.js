@@ -35,9 +35,14 @@
 globalThis.__FIGMA_HELPERS_FACTORY = function () {
 
 /* ===== Node matching — data rows and header row ===== */
-// data rows — exact name, and assert the type
-function rowsSlotOf(tbl) {
-  return tbl.findOne(function(n){ return n.name === "Rows slot" && n.type === "SLOT"; });
+// data rows — exact name, and assert the type. Of several, the one whose rows hold cells; where that leaves
+// several, or none does, the first by order, the table said in `unstated.assisted.rowsSlot`
+function rowsSlotOf(tbl, unstated) {
+  var named = tbl.findAll(function(n){ return n.name === "Rows slot" && n.type === "SLOT"; });
+  var holding = named.filter(function(s){ return s.children.some(function(r){ return r.type === "INSTANCE" && getCells(r).length > 0; }); });
+  var fit = holding.length ? holding : named;
+  if (unstated && fit.length > 1) (unstated.assisted.rowsSlot = unstated.assisted.rowsSlot || []).push(tableTitleText(tbl) || tbl.name);
+  return fit[0] || null;
 }
 // header row — reach it through the Row - Header instance, never by bare slot name
 function headerCellsOf(tbl) {

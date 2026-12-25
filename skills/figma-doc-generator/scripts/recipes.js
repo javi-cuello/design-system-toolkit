@@ -207,7 +207,7 @@ async function generate(collName, pageName, fmt, shSet, tblSet, firstColLabel, l
       setCellText(hs.children[0], firstColLabel);
       for (var hm = 0; hm < modes.length; hm++) setCellText(hs.children[hm + 1], modes[hm].name);
 
-      var rowsSlot = rowsSlotOf(tbl);
+      var rowsSlot = rowsSlotOf(tbl, unstated);
       adjustRowCount(rowsSlot, rows.length);
       for (var r = 0; r < rows.length; r++) {
         var row = rowsSlot.children[r];
@@ -325,7 +325,7 @@ async function generateShadows(pageName, shSet, teComp, peComp, styles, vidx, fm
                    alias: EFFECT_FIELDS.filter(function (fd) { return !!(e.bound || {})[fd]; }).length };
         }) });
 
-      var rowsSlot = rowsSlotOf(tbl);
+      var rowsSlot = rowsSlotOf(tbl, unstated);
       adjustRowCount(rowsSlot, effects.length);
       for (var r = 0; r < effects.length; r++) {
         var cells = getCells(rowsSlot.children[r]);
@@ -494,7 +494,7 @@ async function generateTextStyles(styles, plan, shSet, tvComp, tsComp, webByGrou
       var hs = headerCellsOf(tv);
       adjustRowCount(hs, HEAD.length);
       for (var h = 0; h < HEAD.length && h < hs.children.length; h++) setCellText(hs.children[h], HEAD[h]);
-      var rs = rowsSlotOf(tv);
+      var rs = rowsSlotOf(tv, unstated);
       adjustRowCount(rs, rows.length);
       for (var r = 0; r < rows.length; r++) {
         var cells = getCells(rs.children[r]);
@@ -667,7 +667,7 @@ function generateMetricTables(frame, tblVariant, styles, opts) {
     adjustRowCount(hs, 2);
     setCellText(hs.children[0], "Name");
     setCellText(hs.children[1], "Value");
-    var rs = rowsSlotOf(tbl);
+    var rs = rowsSlotOf(tbl, plan[p].unstated);
     adjustRowCount(rs, rows.length);
     for (var r = 0; r < rows.length; r++) {
       setColumnCount(rs.children[r], 2);
@@ -677,7 +677,7 @@ function generateMetricTables(frame, tblVariant, styles, opts) {
       setCellText(cells[1], labels[r]);
     }
     var done = { table: name, rows: rows.length, badged: badged };
-    if (plan[p].unstated.gaps.length) done.unstated = plan[p].unstated;
+    if (plan[p].unstated.gaps.length || Object.keys(plan[p].unstated.assisted).length) done.unstated = plan[p].unstated;
     out.push(done);
   }
   return out;

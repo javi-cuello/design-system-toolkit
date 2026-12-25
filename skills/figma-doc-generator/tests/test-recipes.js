@@ -1252,6 +1252,18 @@ console.log("test-recipes — the page recipe against a fake Figma\n");
   check("unstated: a metric table's rem row with no font size reads - and names its style", !!cells && lbl(cells[1]) === "-" && res[0].unstated.gaps.map(g => g.at).join() === "Body/md.letterSpacing", threw || JSON.stringify(res));
 })
 
+/* rowsSlotOf — of two slots of its name, the one whose rows hold cells; of two such, the first, said */
+.then(function () {
+  const extra = rows => { const v = makeTableVariant("Alias=False", 2), sl = node("SLOT", "Rows slot"); rows.forEach(r => sl.appendChild(r)); v.children.splice(1, 0, sl); sl.parent = v; return v; };
+  const said = () => ({ gaps: [], assisted: {} }), one = said(), two = said(), empty = extra([]), both = extra([makeRow("Row - Extra", 2)]);
+  const got = global.rowsSlotOf(empty, one), first = global.rowsSlotOf(both, two);
+  check("rows slot: of two of its name, the one whose rows hold cells, nothing said", got === empty.children[3] && JSON.stringify(one.assisted) === "{}", JSON.stringify([empty.children.indexOf(got), one]));
+  check("rows slot: of two whose rows hold cells, the first, and its table is said", first === both.children[1] && JSON.stringify(two.assisted) === '{"rowsSlot":["Title"]}', JSON.stringify([both.children.indexOf(first), two]));
+  both.createInstance = () => { const i = deepClone(both); i.name = "Table - Global"; return i; };
+  const res = global.generateMetricTables(node("FRAME", "Type"), both, [{ name: "Body/md", fontSize: 16, letterSpacing: { unit: "PERCENT", value: -1 }, bound: {} }], { letterSpacingUnit: "rem", rootSize: 16, fields: ["letterSpacing"] });
+  check("unstated: a metric table with two such slots says so in what it returns", JSON.stringify((res[0].unstated || {}).assisted) === '{"rowsSlot":["Letter spacing"]}', JSON.stringify(res));
+})
+
 .then(function () {
   console.log((failed ? "\n" : "") + passed + " passed, " + failed + " failed");
   process.exit(failed ? 1 : 0);

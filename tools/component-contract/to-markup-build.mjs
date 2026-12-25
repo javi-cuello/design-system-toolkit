@@ -6,7 +6,7 @@ import { stacked, holdsAt, meets, placedOf, partName, variantDefaults, expand, f
 import { IDENT } from '../shared/prop-attr.mjs';
 import { takes, clashSaid, VOID } from '../shared/web-names.mjs';
 import { importNames } from '../shared/code-names.mjs';
-import { JS, opened, propsOf, argsOf, callerNamesOf, phrasing, unsaidOf, pointerWords, MODES, wholeIn, isSelf, emptyShape, at, ownIconDrawn, swapKeysOf, FOREIGN_ATTRS, ICONS, atProps, asPlaced, placedFolder, unexposed, lackOf, codeValueOf, overrideHost, titlePartOf, iconOnlyOf } from './to-markup-props.mjs';
+import { JS, opened, propsOf, argsOf, callerNamesOf, phrasing, unsaidOf, pointerWords, MODES, wholeIn, isSelf, emptyShape, at, ownIconDrawn, swapKeysOf, FOREIGN_ATTRS, ICONS, atProps, asPlaced, placedFolder, unexposed, lackOf, codeValueOf, overrideHost, titlePartsOf, iconOnlyOf } from './to-markup-props.mjs';
 import { inOrder, detachedHost, insideOf, markOf, testAt, conditionOf, kindIn, redrawnAsShape, keyOfSwap, heldByKey, twiceWhy, unkeyedWhy, keysStated } from './to-markup-insides.mjs';
 import { atCopyOf, exportOf } from './to-markup-write.mjs';
 import { TRUE, FALSE, EVERYWHERE, raw, not, all, any, knowing, simplified, whenCode, choice } from './to-markup-when.mjs';
@@ -886,9 +886,9 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   if (lang.php) for (const x of names) gaps.push(`${x.name}: ${x.part ? `${partName(x.part)}'s accessible name, passed down as its ${x.passes}` : 'its accessible name, its caller\'s to give'} (figma-standard rule 40); nothing here requires it`);
   // (a group named by its visible title: aria-labelledby that part, by an id each drawing makes its own (`titleId`: dom.js
   // uid, React's useId, PHP's random_bytes), so two on a page never share one; code-standard rule 9)
-  const title = role === 'group' && titlePartOf(c), titleHook = title && hook(title.id)[0];
+  const titles = role === 'group' ? titlePartsOf(c) : [], title = titles[0], titleHook = title && hook(title.id)[0];
   const titleNode = titleHook && (function find(list) { for (const x of list || []) { const y = x.node || x; if ((y.attrs || []).some(([k, v]) => k === titleHook[0] && v && v.lit === titleHook[1].lit)) return y; const z = find(y.children); if (z) return z; } return null; })(children);
   const titleId = lang.php ? '$titleId' : 'titleId';
-  if (titleNode) { titleNode.attrs.push(['id', { code: titleId }]); own.push(['aria-labelledby', { code: titleId }]); }
+  if (titleNode) { titleNode.attrs.push(['id', { code: titleId }]); own.push(['aria-labelledby', { code: titleId }]); if (titles.length > 1) gaps.push(`its accessible name: taken from ${partName(title.id)}, the first of its ${titles.length} texts; which one is its title the design does not say`); }
   return { n, props, gaps, unsaid, hooks, own, children, control, typed: typed && ours('type'), ours, entry, busy: busyCode, inline, placed: [...used].sort(), nameIn, titled: !!titleNode, iconOnly: iconOnlyOf(c) && !nameArg, modeNames: new Set(modes.map(([k]) => k)) };
 }
