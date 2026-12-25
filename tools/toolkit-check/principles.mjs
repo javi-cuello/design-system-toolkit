@@ -41,6 +41,7 @@ import { countRoot, readItems, tally, keyOf } from '../shared/count.mjs';
 import { answer } from '../shared/output.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
 import { lockDir } from '../shared/lock.mjs';
+import { owned } from '../shared/owned-run.mjs';
 import { pidAlive, link, mainOf } from '../shared/worktree.mjs';
 import { storePath } from '../claude-hooks/reports.mjs';
 import { notSlower, RECORD } from './step-times.mjs';
@@ -115,9 +116,13 @@ async function keptOr(code, c, sha, make) {
 }
 const UNKEPT = /^not recorded here: /;
 /* The reading a counter found not kept, made by its own `--record` on the tree it counts: a land joins its branch with a main nobody
-   read it on, and was red for that alone (2026-12-24, twice). No limit here: it may wait for a measuring slot, and the land that asks
-   ends it (land.mjs readingsKept). → what it said, where it failed. */
-const recorded = (code, c, root) => new Promise((done) => execFile(process.execPath, [path.join(code, c.script), '--record', '--root', root], { encoding: 'utf8', maxBuffer: 1 << 26, env: { ...process.env, TOOLKIT_LOCK_DIR: lockDir() } }, (e, out, err) => done(e ? reasonOf(err || e.message) : '')));
+   read it on, and was red for that alone (2026-12-24, twice). No limit here: it may wait for a measuring slot. It is owned by this
+   process, so whatever ends a land, a stage's exit or a count ends its reading too. → what it said, where it failed. */
+async function recorded(code, c, root) {
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'reading-'))), run = owned([path.join(code, c.script), '--record', '--root', root], { env: { ...process.env, TOOLKIT_LOCK_DIR: lockDir(), TMPDIR: tmp }, tmp });
+  const ended = await run.done; await run.stop();
+  return ended === 0 ? '' : reasonOf(run.out() || `exit ${ended}`);
+}
 /* → { <id>: { n, of, items } | { why } }. `sha`: the commit `root` holds, whole and unchanged, where its answers may be kept.
    `record`, a list: a reading not kept is made first, which takes a measuring slot, and one that could not be is told in it. */
 export async function counts(root, { code = root, list = listOf(code), sha = null, limit = LIMIT, only = null, record = null } = {}) {

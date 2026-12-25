@@ -203,6 +203,14 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   ok('a reading nobody kept is not measured where none is asked for', /^not recorded here/.test((await kept(false)).why));
   put('broken', ''); ok('…its making, failed, is not measured either, and says why', /making it failed: no browser/.test((await kept(true)).why)); rmSync(join(root, 'broken'));
   ok('…and with --record it is made, then counted', (await kept(true)).of === 1);
+  // (a stage's exit counts with no land above it: ended while a reading is made, it leaves none running)
+  { const kid = join(root, 'kid'), KEPT = readFileSync(join(root, 'tools/kept.mjs'), 'utf8'); rmSync(join(root, 'kept'));
+    put('tools/kept.mjs', KEPT.replace("fs.writeFileSync(f, '');", `{ fs.writeFileSync(${JSON.stringify(kid)}, String(process.pid)); setInterval(() => {}, 1000); }`));
+    const by = spawn(process.execPath, ['-e', `import(${JSON.stringify(join(HERE, 'principles.mjs'))}).then((m) => m.counts(${JSON.stringify(root)}, { list: ${JSON.stringify(UNREAD)}, record: [] }))`], { stdio: 'ignore' }), ended = new Promise((r) => by.on('exit', (code, sig) => r(sig)));
+    for (const t0 = Date.now(); !(existsSync(kid) && readFileSync(kid, 'utf8')) && Date.now() - t0 < 60000;) await new Promise((r) => setTimeout(r, 50));
+    const pid = readFileSync(kid, 'utf8'); by.kill('SIGTERM'); const sig = await ended, left = /^[^Z\s]/.test(spawnSync('ps', ['-o', 'state=', '-p', pid], { encoding: 'utf8' }).stdout.trim());
+    if (left) process.kill(Number(pid), 'SIGKILL');
+    ok('a count ended while a reading is made ends the reading with it', sig === 'SIGTERM' && !left, `${sig} ${pid}`); rmSync(kid); put('tools/kept.mjs', KEPT); }
   // the flag a land gives: this tree's reading and its base's, each made where it is not kept, and nothing else counted
   { const at = git('rev-parse', 'HEAD'), made = join(root, '.git/made'), KEPT = readFileSync(join(root, 'tools/kept.mjs'), 'utf8');
     put('tools/kept.mjs', KEPT.replace("fs.writeFileSync(f, '');", `{ fs.writeFileSync(f, ''); fs.appendFileSync(${JSON.stringify(made)}, at + '\\n'); }`)); put('standards/toolkit-standard.md', md([COUNTER, '  - `A2` n: `tools/kept.mjs --count`']));
