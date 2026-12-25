@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /*
  * One machine's part of the check, where several share it (.github/workflows/check-parts.yml): `bin/check --part=<i>/<n>`.
+ * (the list below is `bin/check --list --part=0/1`, where a long suite is listed by its own parts: tools/shared/part.mjs)
  *
  *   bin/check --list | node tools/toolkit-check/check-part.mjs <i>/<n>    the i-th of n parts' lines, i from 0, longest first
  *   bin/check --list | node tools/toolkit-check/check-part.mjs --table <n>   every part: its steps and its reckoned time
@@ -31,7 +32,7 @@ export function reckoned(steps) {
    with the least work; in a part, a step nothing may run beside comes first, then the longest. */
 export function deal(lines, n, { short, steps: known }) {
   const parts = Array.from({ length: n }, () => []);
-  const all = lines.map((line, i) => { const [shares, ...fields] = line.split('\t'); return { line, i, alone: !shares || shares === 'alone', tags: shares === '-' ? [] : shares.split(','), seconds: known[nameOf(fields)] ?? short }; }).sort((a, b) => b.seconds - a.seconds || a.i - b.i);
+  const all = lines.map((line, i) => { const [shares, ...fields] = line.split('\t'); return { line, i, alone: !shares || shares === 'alone', tags: shares === '-' ? [] : shares.split(','), seconds: known[fields.join(' ')] ?? known[nameOf(fields)] ?? short }; }).sort((a, b) => b.seconds - a.seconds || a.i - b.i);
   for (const s of all) {
     const [to] = parts.map((p) => ({ p, takes: reckoned([...p, s]), work: sum(p) })).sort((a, b) => a.takes - b.takes || a.work - b.work);
     to.p.push(s);

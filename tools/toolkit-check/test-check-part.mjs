@@ -10,7 +10,7 @@ import { deal, wrongDeal, reckoned, TIMES } from './check-part.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.join(HERE, '../..'), TOOL = path.join(HERE, 'check-part.mjs');
 const env = { ...process.env, TOOLKIT_LOCK_HELD: '1' };
-const listed = spawnSync(path.join(ROOT, 'bin/check'), ['--list', '--no-fix'], { cwd: ROOT, encoding: 'utf8', env, maxBuffer: 1 << 26 });
+const listed = spawnSync(path.join(ROOT, 'bin/check'), ['--list', '--no-fix', '--part=0/1'], { cwd: ROOT, encoding: 'utf8', env, maxBuffer: 1 << 26 });
 assert.equal(listed.status, 0, listed.stderr);
 const lines = listed.stdout.split('\n').filter((l) => l.trim()), times = JSON.parse(fs.readFileSync(TIMES, 'utf8'));
 assert.ok(lines.length > 100, `the real list: ${lines.length} steps`);
@@ -26,6 +26,15 @@ const more = [...lines, '-\ts_suite\ttools/x/test-brand-new.mjs'], dealt = deal(
 assert.equal(dealt.flat().filter((s) => s.line.includes('brand-new')).length, 1, 'a new suite is in one part');
 assert.match(wrongDeal(more, deal(lines, 10, times)).join(), /^s_suite tools\/x\/test-brand-new\.mjs: in the list 1 time\(s\), dealt 0$/, 'a step in no part');
 assert.match(wrongDeal(lines, [...deal(lines, 10, times), [{ line: lines[0] }]]).join(), /dealt 2$/, 'a step in two parts');
+// a suite listed by its own parts: each once, reckoned by its own time, and whole on one machine
+const own = lines.map((l) => l.split('\t').slice(1).join(' ')).filter((l) => / --part=/.test(l)), whole = spawnSync(path.join(ROOT, 'bin/check'), ['--list', '--no-fix'], { cwd: ROOT, encoding: 'utf8', env, maxBuffer: 1 << 26 }).stdout.split('\n');
+assert.ok(own.length > 1 && whole.every((l) => !l.includes('--part=')), 'only a check that is dealt lists parts');
+for (const step of new Set(own.map((l) => l.replace(/ --part=.*/, '')))) {
+  const parts = own.filter((l) => l.startsWith(`${step} --part=`)).map((l) => l.split('--part=')[1]);
+  assert.deepEqual(parts, parts.map((_, i) => `${i}/${parts.length}`), `${step}: every part listed once`);
+  assert.equal(whole.filter((l) => l.split('\t').slice(1).join(' ') === step).length, 1, `${step}: whole where the check is`);
+  for (const p of parts) assert.ok(times.steps[`${step} --part=${p}`], `${step} --part=${p} has its time in check-part-times.json`);
+}
 // two steps that may not overlap are reckoned one after the other; Chrome's two at a time
 assert.equal(reckoned([{ seconds: 10, tags: ['tree'] }, { seconds: 10, tags: ['tree'] }]), 20);
 assert.equal(reckoned([{ seconds: 10, tags: ['chrome'] }, { seconds: 10, tags: ['chrome'] }]), 10);
