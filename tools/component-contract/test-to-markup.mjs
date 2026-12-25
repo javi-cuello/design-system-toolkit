@@ -1847,6 +1847,19 @@ ok('and to-code styles that input and its placeholder by the same selectors: the
   ok('…a button keeps both; the other form controls take disabled and no button type', typed(kinds.button) && Object.values(kinds).every(native) && Object.entries(kinds).every(([k, x]) => k === 'button' || !typed(x)), JSON.stringify(Object.entries(kinds).map(([k, x]) => [k, typed(x), native(x)])));
   ok('…and an <input> whose kind nothing states says so, never a button', /frontend-build: its input type: the settings name an <input>, not which kind/.test(kinds.input.el) && !/its input type/.test(kinds.select.el), kinds.input.el); }
 
+// (report 20c9cf41: a State=Disabled ruled as the control's own `disabled` was drawn disabled and still clicked)
+{ const drawn = (attribute, more = {}, rules = {}) => { const c = PROJECTS.recordSettings({ contract: 1, component: 'Act', folder: 'act', props: { state: { type: 'enum', values: ['rest', 'hover', 'disabled'], figmaValues: ['Rest', 'Hover', 'Disabled'], default: 'rest', role: 'interaction', pointer: ['hover'], figma: 'State' }, ...more },
+    anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, label: { kind: 'text', parent: 'root', order: 0, content: 'Go' } }, variants: [{ when: { state: 'disabled' }, set: { 'root.opacity': 0.5 } }] },
+    { ...HOUSE, elements: { Act: 'button' }, stateAxis: 'State', stateValues: { Act: { 'State=Disabled': { pseudo: null, ...(attribute && { attribute }), source: 'act.ts#L1' } } }, ...rules });
+    return { el: toElement(c, 'act', { naming: ELEMENT }), php: toSnippet(c, 'act', { naming: KIRBY }), r: toReact(c, 'act', { naming: CLASS, stylesheet: '../styles/act.css' }) }; };
+  const own = drawn('[disabled]');
+  ok('a state value ruled as the control\'s own disabled writes disabled on the control at that value, in every framework',
+    / disabled=\{state === "disabled"\}/.test(own.r) && /h\("button", \{ \.\.\.rest[^}]*disabled: state === "disabled"/.test(own.el) && /\$state === 'disabled' \? ' disabled' : ''/.test(own.php), [own.r, own.el, own.php].join('\n'));
+  const bare = drawn(null), other = drawn('[data-off]');
+  ok('…and one ruled with no attribute, or with another, writes none', [bare, other].every((x) => !/ disabled=\{|disabled: state|' disabled'/.test([x.r, x.el, x.php].join('\n'))), other.r);
+  const both = drawn('[disabled]', { disabled: { type: 'boolean', default: false, figma: 'Disabled' } });
+  ok('…and beside a Disabled of its own, either one disables it', / disabled=\{disabled \|\| state === "disabled"\}/.test(both.r) && (both.r.match(/ disabled=\{/g) || []).length === 1, both.r); }
+
 // an element HTML gives no content (web-names.mjs VOID) is written with none, in every framework, and what the design draws
 // in it is said, by name: React throws on a child of one, and a browser closes it before the child
 { const c = (element, anatomy = {}) => PROJECTS.recordSettings({ contract: 1, component: 'Rule', folder: 'rule', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, ...anatomy }, variants: [] }, { ...HOUSE, elements: { Rule: element } });

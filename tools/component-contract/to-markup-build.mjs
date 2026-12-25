@@ -1,6 +1,6 @@
 /* The element tree every framework's markup is written from: `build`, one contract's parts, attributes and states.
    Reached through to-markup.mjs only. */
-import { HOUSE, namer, partsOf, pointerWordsOf, pointerWithOf, heldOf, entryOf, boundRoleOf, controlOf, childrenOf, partSeg, copyOf, selectorOf, pseudoClasses, pointerModesOf, turnedParts, scrollBoxes, vectorSvgOf, paragraphed, runCuts, runsUncarried, isDrawing, ownPointerOf, placedPseudo, pointerAt, checkedKey, entryProps, disabledKey } from './to-code.mjs';
+import { HOUSE, disabledValues, settingsOfContract, namer, partsOf, pointerWordsOf, pointerWithOf, heldOf, entryOf, boundRoleOf, controlOf, childrenOf, partSeg, copyOf, selectorOf, pseudoClasses, pointerModesOf, turnedParts, scrollBoxes, vectorSvgOf, paragraphed, runCuts, runsUncarried, isDrawing, ownPointerOf, placedPseudo, pointerAt, checkedKey, entryProps, disabledKey } from './to-code.mjs';
 import { roundPaths } from './rules.mjs';
 import { stacked, holdsAt, meets, placedOf, partName, variantDefaults, expand, foreignOpened, swapIn, isProp, figmaNames } from './layers.mjs';
 import { IDENT } from '../shared/prop-attr.mjs';
@@ -355,6 +355,10 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   };
   const busy = props.find((x) => x.busy && x.busy.length);
   const busyCode = busy && busy.busy.map((v) => `${ref(busy.name)} === ${lang.str(v)}`).join(' || ');
+  // what disables the control: its Disabled boolean, and each value of a state ruled as its own `disabled`, which
+  // else only looks disabled and still clicks (code-standard rule 9)
+  const disables = entryOf(c) || takes(controlOf(c), 'disabled');
+  const offCode = [...props.filter((x) => x.native).map((x) => ref(x.name)), ...(disables ? props.filter((x) => x.attr && x.values).flatMap((x) => disabledValues(c.props[x.key], x.key, settingsOfContract(c)).filter((v) => x.values.includes(v)).map((v) => `${ref(x.name)} === ${lang.str(v)}`)) : [])].join(' || ');
   // a part turned a quarter in some combination (to-code turnedParts) is drawn inside its wrapper, the box its turn is
   // laid out by, in every combination: where it is not turned so, the sheet makes the wrapper no box (display: contents)
   const turned = turnedParts(c);
@@ -757,13 +761,13 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   const figmaWordOf = (k) => (c.props[k] || {}).figma || k;
   // a text entry: one input, its own value the Value text and its ::placeholder the Placeholder (to-code's entryOf)
   const input = () => {
-    const ph = props.find((x) => x.input === 'placeholder'), dis = props.find((x) => x.native);
+    const ph = props.find((x) => x.input === 'placeholder');
     // a snippet has no rest to carry the field's value to its input: it is the snippet's own, left out while empty
     const value = lang.php && props.find((x) => x.type === 'value');
     // (a textarea's value is its text, a module's taken from the rest it is passed in; React's takes it as a prop: it has
     // no value attribute, https://html.spec.whatwg.org/multipage/form-elements.html#the-textarea-element)
     const tag = entry.element || 'input', inside = tag === 'textarea', words = !inside || jsx ? null : value ? ref(value.name) : lang.php ? null : 'rest.value';
-    return { tag, control: true, entry: true, attrs: [...hook('input'), ...(ph ? [['placeholder', { code: ref(ph.name) }]] : []), ...(value && !inside ? [['value', { code: ref(value.name), filled: true }]] : []), ...(words === 'rest.value' ? [['value', { code: 'null' }]] : []), ...(dis ? [['disabled', { code: ref(dis.name), bool: true }]] : [])], children: words ? [{ code: words }] : [] };
+    return { tag, control: true, entry: true, attrs: [...hook('input'), ...(ph ? [['placeholder', { code: ref(ph.name) }]] : []), ...(value && !inside ? [['value', { code: ref(value.name), filled: true }]] : []), ...(words === 'rest.value' ? [['value', { code: 'null' }]] : []), ...(offCode ? [['disabled', { code: offCode, bool: true }]] : [])], children: words ? [{ code: words }] : [] };
   };
   // the root's hooks: each prop value an attribute (a boolean "true" or "false", as the sheet reads both defaults),
   // Disabled the control's own, a busy state the control's aria-disabled
@@ -805,8 +809,8 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   // (an option focusable by script, tabindex -1, so its Focus variant's :focus-visible can match; the arrow keys its holder's)
   if (role) own.push(['role', { lit: role }], ...(role === 'option' ? [[jsx ? 'tabIndex' : 'tabindex', { lit: jsx ? -1 : '-1' }]] : []), ...(checked ? [['aria-selected', { code: lang.php ? `${ref(checked.name)} ? 'true' : 'false'` : `${ref(checked.name)} ? "true" : "false"` }]] : []));
   if (role === 'option') gaps.push(`its listbox's script moves focus and selection by the arrow keys, this one focusable by script alone (tabindex -1): APG listbox, knowledge/code/accessibility.md, *Composite widgets and roving tabindex*`);
-  if (role && (dis || busyCode)) own.push(ariaDisabled([dis && ref(dis.name), busyCode && (dis ? `(${busyCode})` : busyCode)].filter(Boolean).join(' || ')));
-  if (dis && control && !role) own.push(['disabled', { code: ref(dis.name), bool: true }]);
+  if (role && (offCode || busyCode)) own.push(ariaDisabled([offCode, busyCode && (offCode ? `(${busyCode})` : busyCode)].filter(Boolean).join(' || ')));
+  if (offCode && control && !role) own.push(['disabled', { code: offCode, bool: true }]);
   // (an element HTML gives no disabled: the state is the attribute its sheet keys on, propsOf, and what else it takes no
   // source states, so it is said)
   const undisabled = control && !takes(controlOf(c), 'disabled') && props.find((x) => x.attr && x.key === disabledKey(c, settings));

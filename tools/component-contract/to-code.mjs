@@ -89,6 +89,8 @@ const heldStates = (p, key, t) => {
   const named = values.filter((w) => !ps[w] && !held[w] && ruled(own(w), true) && !ruled(own(w), false));
   return { held: { ...held, ...Object.fromEntries(named.map((w) => [w, own(w)])) }, named };
 };
+/* The values of a state prop the library rules as the control's own `disabled` (`[disabled]`): the markup writes it there. */
+export const disabledValues = (p, key, t = HOUSE) => { const { held } = heldStates(p, key, t); return p.role === 'interaction' ? (p.values || []).filter((v) => held[v] === '[disabled]') : []; };
 /* The contract key of the disabled axis, read by its setting (`disabledAxis`), not by the word, in any letter case
    (a library's `dIsabled` is still its disabled axis): null where the settings name none or the contract has no such boolean. */
 export const disabledKey = (c, t = HOUSE) => {
