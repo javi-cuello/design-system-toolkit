@@ -44,9 +44,9 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `walk.mjs` | one walk of a repo's files |
 | `repo-config.cjs` | reads a repo's `snapshot.config.json` |
 | `green-tags.cjs` | reads the `green/` and `project-green/` tags of commits checked green |
-| `quiet-git.cjs` | git that never waits on a person (`quietEnv`), its time bounds, and `runGroup`, which kills a child and all it started |
+| `quiet-git.cjs` | git that never waits on a person (`quietEnv`), its time bounds, and `runGroup`, which kills a child's whole group |
 | `toolkit-pin.cjs` | the toolkit commit a project pins (`toolkitPin`): its one reader, writer and judge (`pinOf`) |
-| `privacy.cjs` | a private project's alias, and the masking that keeps its label out of a land's lines (an origin's URL, a copy's folder, a held-out component) |
+| `privacy.cjs` | a private project's alias, and the masking of its label in a land's lines |
 | `push-hook.mjs` | whether a repo's pushes run its check |
 | `dep-links.mjs`, `pnpmfile.cjs` | links to installed packages: none into a removed worktree, no pnpm write through one |
 | `check-cache.mjs` | `bin/check`'s lock and green-run cache |
@@ -61,7 +61,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `fs-events.mjs` | which file-watch events say nothing new (macOS's late and self events) |
 | `worktree.mjs` | worktrees, and their commits main lacks |
 | `land.mjs` | `bin/land`, the one way work reaches main |
-| `owned-run.mjs` | a script started and owned to its end: whatever ends the caller, nothing it started is left running |
+| `owned-run.mjs` | a script that ends with its caller, and what runs under it too |
 | `land-bench.mjs` | what land.mjs's two suites share |
 | `train.mjs` | `bin/train`, reviewed branches handed to bin/land |
 | `phases.mjs` | phase targets |
@@ -80,7 +80,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `figma-rest.cjs` | the one rule for a Figma REST call that is rate-limited (429) |
 | `real-path.mjs` | a path in its on-disk spelling |
 | `trial.cjs` | a branch's guard against writing a real project, and the copy to try on |
-| `judged-run.mjs` | a check's command over a project as a land judges it: `--site` gives it a site built from that copy; `--build-site` always builds one |
+| `judged-run.mjs` | a check's command over a project as a land judges it: `--site` gives it a site built from that copy |
 | `output.mjs` | the same written file for the same input |
 | `dependents.mjs` | the files that read a changed file, by distance |
 | `import-closure.mjs` | the files a module runs through |
@@ -88,10 +88,10 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `dialect.cjs` | which English spelling a project uses |
 | `names.js` | how a component's Figma name is shown |
 | `slug.mjs` | a name as one kebab-case slug, in any script |
-| `overrides.mjs` | what a screen may set inside a placed component, for the screens audit, repair and draw; their shared classes, reset, plan and counts |
+| `overrides.mjs` | what a screen may set inside a placed component; the screens skills' shared classes, reset, plan and counts |
 | `screens-walk.js` | a product file's screens as the screens audit and repair read them: pages, the walk, placed instances, and the judge (Figma's reset on a clone) |
-| `screens-session.mjs` | the node side of those two skills' sessions: exempt pages, library keys and token, the script's prelude, a service for a run |
-| `screens-diff.mjs` | a screen at a saved version against now, through Figma's REST API. `--file <key> --version <id> --screen <id>` lists each field that differs. `--versions` lists versions. |
+| `screens-session.mjs` | those two skills' sessions in node: exempt pages, library keys, token, prelude, a run's service |
+| `screens-diff.mjs` | a screen at a saved version against now, through Figma's REST API: each field that differs; `--versions` lists versions |
 | `fake-clone.mjs` | a stand-in Figma for tests, whose clone, reset and swap behave as Figma's did live |
 | `fixtures/slug-corpus.mjs` | the names every copy of the slug is tested on |
 | `built.mjs` | what a test's copy of the tree leaves out |

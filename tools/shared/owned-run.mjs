@@ -1,4 +1,5 @@
-// A script started and owned to its end: whatever ends the process that asked, no process it started is left running.
+// A script that ends with the process that asked for it, and what runs under it then too. A process the script detached
+// before ending by itself is no longer under it, and is not ended here.
 // (its own file, since importing land.mjs brings a land's every module.)
 import fs from 'node:fs';
 import { execFileSync, spawn } from 'node:child_process';

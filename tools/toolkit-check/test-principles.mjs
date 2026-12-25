@@ -208,7 +208,10 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
     put('tools/kept.mjs', KEPT.replace("fs.writeFileSync(f, '');", `{ fs.writeFileSync(${JSON.stringify(kid)}, String(process.pid)); setInterval(() => {}, 1000); }`));
     const by = spawn(process.execPath, ['-e', `import(${JSON.stringify(join(HERE, 'principles.mjs'))}).then((m) => m.counts(${JSON.stringify(root)}, { list: ${JSON.stringify(UNREAD)}, record: [] }))`], { stdio: 'ignore' }), ended = new Promise((r) => by.on('exit', (code, sig) => r(sig)));
     for (const t0 = Date.now(); !(existsSync(kid) && readFileSync(kid, 'utf8')) && Date.now() - t0 < 60000;) await new Promise((r) => setTimeout(r, 50));
-    const pid = readFileSync(kid, 'utf8'); by.kill('SIGTERM'); const sig = await ended, left = /^[^Z\s]/.test(spawnSync('ps', ['-o', 'state=', '-p', pid], { encoding: 'utf8' }).stdout.trim());
+    const pid = readFileSync(kid, 'utf8'); by.kill('SIGTERM'); const sig = await ended, up = () => /^[^Z\s]/.test(spawnSync('ps', ['-o', 'state=', '-p', pid], { encoding: 'utf8' }).stdout.trim());
+    // (it never ends by itself; a loaded machine takes a while to clear one that was killed)
+    for (const t0 = Date.now(); up() && Date.now() - t0 < 20000;) await new Promise((r) => setTimeout(r, 50));
+    const left = up();
     if (left) process.kill(Number(pid), 'SIGKILL');
     ok('a count ended while a reading is made ends the reading with it', sig === 'SIGTERM' && !left, `${sig} ${pid}`); rmSync(kid); put('tools/kept.mjs', KEPT); }
   // the flag a land gives: this tree's reading and its base's, each made where it is not kept, and nothing else counted
