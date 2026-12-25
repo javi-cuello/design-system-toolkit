@@ -138,12 +138,15 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
   // combination of modes, a collection the store does not hold taken in the mode its own is in
   const paint = new Map();
   const numberOf = (v) => (typeof v === 'number' || (typeof v === 'string' && !parseColour(v)) ? v : null); // (a font weight may be a word)
+  // (a layer set to a mode of a collection that extends one of `cols` takes that one's own values, which are not read here)
+  const roots = (c, met = new Set()) => { for (let up = (C[c] || {}).extends; up && !met.has(up); up = (C[up] || {}).extends) met.add(up); return met; };
+  const extendedIn = (modes, cols) => { const c = Object.keys(modes || {}).find((x) => [...roots(x)].some((r) => cols.includes(r))); return c && `it is in a mode of ${c}, an extended collection, whose own values this run does not read`; };
   const valuesOf = (collection, name, pins = {}, as = parseColour) => {
     const key = JSON.stringify([collection, name, pins, as === numberOf]);
     if (!paint.has(key)) {
-      const { through, unread } = reachOf(tokens, collection, name, pins), got = new Map(), pinned = pins[collection] ?? null;
+      const { through, unread } = reachOf(tokens, collection, name, pins), got = new Map(), pinned = pins[collection] ?? null, extended = extendedIn(pins, [collection, ...through]);
       const at = (modes) => { const k = JSON.stringify(through.map((c) => modes[c]));
-        if (!got.has(k)) { const r = readToken(tokens, name, { ...atRest, ...modes, ...pins, default: pinned ?? modes[collection] ?? atRest[collection] }, collection), why = r.unread || doubted(collection, name, { ...modes, ...pins }, r), c = why ? null : as(r.value); got.set(k, c ?? { unread: why || `${name} has no ${as === numberOf ? 'value' : 'colour'} in ${through.map((x) => modes[x]).join(' and ') || 'its one mode'}` }); }
+        if (!got.has(k)) { const r = readToken(tokens, name, { ...atRest, ...modes, ...pins, default: pinned ?? modes[collection] ?? atRest[collection] }, collection), why = r.unread || extended || doubted(collection, name, { ...modes, ...pins }, r), c = why ? null : as(r.value); got.set(k, c ?? { unread: why || `${name} has no ${as === numberOf ? 'value' : 'colour'} in ${through.map((x) => modes[x]).join(' and ') || 'its one mode'}` }); }
         return got.get(k); };
       paint.set(key, everyValue(tokens, collection, name).values.some((v) => as(v) !== null) ? { cols: Object.fromEntries(through.map((c) => [c, { modes: C[c].modes, base: atRest[c] }])), at, more: unread } : null);
     }
@@ -158,7 +161,7 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
   // stated, as in Figma a layer set in one collection's mode moves no other, a sheet's axis (tokens.cjs withAxes) or not
   const boundAt = (id, modes) => { const x = entryOf(id); if (!x.e) return { unread: x.why };
     const own = (C[x.e.collection].values || {})[(modes || {})[x.e.collection]], m = own && Object.hasOwn(own, x.name) ? modes[x.e.collection] : x.e.defaultMode;
-    const got = valueAt(tokens, x.e.collection, m, x.name, { ...atRest, ...modes }), why = doubted(x.e.collection, x.name, { ...modes, [x.e.collection]: m }, got);
+    const got = valueAt(tokens, x.e.collection, m, x.name, { ...atRest, ...modes }), why = extendedIn(modes, reachOf(tokens, x.e.collection, x.name).through.concat(x.e.collection)) || doubted(x.e.collection, x.name, { ...modes, [x.e.collection]: m }, got);
     return why ? { unread: why } : got; };
   const colourOf = (id, modes) => { const got = boundAt(id, modes); return got.unread ? null : parseColour(got.value); };
   const styles = new Map((tokens.textStyles || []).map((s) => [s.name, s]));

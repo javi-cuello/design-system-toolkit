@@ -40,7 +40,7 @@ import { chainsOf } from './part-chains.mjs';
 import { TOLERANCE } from './geometry.mjs';
 import { near } from '../parity/schema.mjs';
 import { ASKED, CURVES, heldBy, pageOnlyLines } from '../parity/page-only.mjs';
-import { CLEARED, familyNamed, rawColour } from './rules.mjs';
+import { CLEARED, familyNamed, modesAt, rawColour } from './rules.mjs';
 import { partHome } from '../tokens/from-snapshot.mjs';
 import { WEIGHTS, parseColour, splitTop } from '../parity/values.mjs';
 import { srgbToOklab, oklabToLinearSrgb, linearToSrgb } from '../shared/colour.js';
@@ -66,22 +66,16 @@ export function combosOf(c) {
 /* A token's value under the modes a part sits in: per collection, the mode its axis is set to, else its default; one that
    points into another collection read there, in that one's mode. */
 export function resolver(tokens) {
-  const { axesOf } = req('../tokens/modes.cjs');
-  const { baseMode, modesPinned, twoModes, reachOf, valueAt, readings, told, vouched } = req('../snapshot/tokens.cjs');
+  const { baseMode, lostUnder, pinnedIn, valueAt, readings, told, vouched } = req('../snapshot/tokens.cjs');
   const cols = Object.entries((tokens && tokens.collections) || {}).map(([name, e]) => ({ name, modes: e.modes || [], base: baseMode(e), values: e.values || {} }));
-  let axes = [];
-  try { axes = axesOf(cols.map(({ name, modes }) => ({ name, modes }))); } catch { /* no axes */ }
-  const pinOf = (col, modes) => { const axis = axes.find((a) => (a.names || []).includes(col.name)); return axis && modes[axis.key]; };
-  const fits = (col, modes) => { const pin = pinOf(col, modes); return pin ? modesPinned(col, pin) : []; };
-  const modeFor = (col, modes) => { const fit = fits(col, modes); return fit.length === 1 ? fit[0] : col.base; };
   const value = (name, modes = {}, home = null) => {
-    const open = cols.filter((c) => fits(c, modes).length > 1);
+    const { set, lost } = cols.length ? pinnedIn(tokens, modes) : { set: {}, lost: [] }, modeFor = (col) => set[col.name] ?? col.base;
     for (const col of cols) {
       if (home && col.name !== home) continue;
-      const m = modeFor(col, modes), two = open.length && Object.hasOwn(col.values[m] || {}, name) && open.find((c) => reachOf(tokens, col.name, name).through.includes(c.name));
-      // (a mode two of a collection's fit is neither: no value is known there, and the run says so)
-      if (two) return vouched({ value: undefined, unsaid: twoModes(name, two.name, pinOf(two, modes), fits(two, modes)) }).value;
-      if (Object.hasOwn(col.values[m] || {}, name)) return told(valueAt(tokens, col.name, m, name, Object.fromEntries(cols.map((c) => [c.name, modeFor(c, modes)])))).value;
+      const m = modeFor(col), why = Object.hasOwn(col.values[m] || {}, name) && lostUnder(tokens, col.name, name, lost);
+      // (a mode that two of a collection's fit, or none, is not one of them: no value is known there, and the run says so)
+      if (why) return vouched({ value: undefined, unsaid: why }).value;
+      if (Object.hasOwn(col.values[m] || {}, name)) return told(valueAt(tokens, col.name, m, name, { ...set, ...Object.fromEntries(cols.map((c) => [c.name, modeFor(c)])) })).value;
     }
     return undefined;
   };
@@ -365,9 +359,8 @@ export function expected(c, combo, { value, tokens }) {
   const drawn = expand(c, { ...variantDefaults(c), ...combo });
   const out = {}, unread = {};
   const skip = (f) => { unread[f] = (unread[f] || 0) + 1; };
-  const modesAt = (id) => { const chain = []; for (let x = id; x && drawn[x]; x = drawn[x].parent) chain.unshift(drawn[x].modes || {}); return Object.assign({}, ...chain); };
   for (const [id, e] of Object.entries(drawn)) {
-    const modes = modesAt(id);
+    const modes = modesAt(drawn, id);
     const num = (v) => (typeof v === 'number' ? v : typeof v === 'string' ? (typeof value(v, modes) === 'number' ? value(v, modes) : undefined) : undefined);
     const col = (v) => (typeof v !== 'string' ? undefined : isColour(v) ? v : typeof value(v, modes) === 'string' ? value(v, modes) : undefined);
     const x = { kind: e.kind, parent: e.parent || null, tokens: {}, modes };

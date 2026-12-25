@@ -138,13 +138,17 @@ same('a token that is no colour is read in each mode of its collection', apartOf
 { // (a pin is a mode's name as code writes it: two modes of one such name are both what it may say, and the first was taken)
   const t = (...modes) => ({ collections: { Look: { id: 'C:Look', modes: ['Light', ...modes], defaultMode: 'Light', values: Object.fromEntries(['Light', ...modes].map((m, i) => [m, { ink: `#00000${i}` }])) },
     Part: { modes: ['Only'], defaultMode: 'Only', values: { Only: { edge: '#000000' } }, alias: { Only: { edge: 'ink' } }, aliasTo: { Only: { edge: { id: 'v', collection: 'Look', collectionId: 'C:Look', modeId: '1:0', modes: 3 } } } } } });
-  const under = (tokens, name) => drawnApart(tokens, tokensHeld(tokens, plain).filter(([, , n]) => n === name), new Map(), THEMES, [{ theme: 'dark' }]).apart[0];
+  const under = (tokens, name, theme = 'dark') => drawnApart(tokens, tokensHeld(tokens, plain).filter(([, , n]) => n === name), new Map(), THEMES, [{ theme }]).apart[0];
   same('a pin two modes fit is taken for neither, and is said', [['Dark', 'dark '], ['Dark', 'dark']].map((m) => { const x = under(t(...m), 'ink'); return [x.pinned['{"theme":"dark"}'], x.unread]; }),
     [['Dark', 'dark '], ['Dark', 'dark']].map((m) => ['', [`ink, for which Look has two modes dark may be, ${m.join(' and ')}`]]));
   same('...nor for a token that points into that collection', [under(t('Dark', 'dark '), 'edge').pinned['{"theme":"dark"}'], under(t('Dark', 'dark '), 'edge').unread], ['', ['edge, for which Look has two modes dark may be, Dark and dark ']]);
+  same('...nor is one no mode fits, never the default in silence', [under(t('Dark'), 'ink', 'sepia').pinned['{"theme":"sepia"}'], under(t('Dark'), 'ink', 'sepia').unread, under(t('Dark'), 'edge', 'sepia').unread], ['', ['ink, for which Look has no mode sepia'], ['edge, for which Look has no mode sepia']]);
   same('...and one mode it fits is the one it says', [under(t('Dark'), 'ink').pinned['{"theme":"dark"}'], under(t('Dark'), 'ink').unread], ['--ink: #000001;', []]);
 }
 
+{ // (a part shown by a boolean variable: the sheet reads its display, which no theme wrote, so it was judged in the default mode alone)
+  const t = { collections: { Look: { modes: ['Light', 'Dark'], defaultMode: 'Light', values: { Light: { 'Show/mark': true }, Dark: { 'Show/mark': false } } } } };
+  same('a boolean a mode moves is written as the display the sheet reads', drawnApart(t, tokensHeld(t, cssName), new Map()).apart.map((x) => [x.name, x.css]), [['Light', `${code.visibilityName('Show/mark')}: initial;`], ['Dark', `${code.visibilityName('Show/mark')}: none;`]]); }
 { // (a store that names an alias and not whose it is: the value is drawn, and that the theme may show another is said, once for themes drawn alike)
   const t = { collections: { Hues: { id: 'C:Hues', modes: ['Light', 'Dark'], defaultMode: 'Light', values: { Light: { ink: '#000000' }, Dark: { ink: '#ffffff' } } }, Part: { modes: ['Only'], defaultMode: 'Only', values: { Only: { edge: '#000000' } }, alias: { Only: { edge: 'ink' } } } } }, got = apartOf(t, 'edge');
   same('a value the store cannot vouch for in a theme is drawn there and said', got.map((x) => [x.css, x.unread.length, x.unsaid.length]), [['--edge: #000000;', 0, 1]]);
@@ -332,6 +336,9 @@ else {
         found[what] = (await ships.unshownFocus(tab, await ships.keyboardReached(tab, nodes, ['menuitem', 'option']))).length;
       }
       same('a control that shows nothing at keyboard focus is found, whatever would have drawn its ring', Object.keys(found).filter((k) => found[k]), ['outline: 0', 'a ring at pointer focus alone', 'a hidden box with no ring', 'a spinner in it', 'a field with no caret', 'a region the keyboard scrolls', 'an item its menu moves to', 'a field out of sight', 'a page that scrolls smoothly']);
+      // (a layer whose mode a variant clears, `none`, or unsets is in the one above it; one with no other above it is the page's)
+      await tab.evaluate(`document.getElementById('stage').innerHTML = '<div data-theme="dark"><p data-theme="none">a</p><p data-theme="">b</p></div><p data-theme="none">c</p>'; true`);
+      same('a layer whose own mode is cleared is read in the one above it, or the page\'s', await tab.evaluate(`(${ships.pinLayers})(${JSON.stringify({ '{"theme":"dark"}': '--ink: #ffffff;' })}, "none"); [...document.querySelectorAll('p')].map((p) => p.style.getPropertyValue('--ink'))`), ['#ffffff', '#ffffff', '']);
       ok('…and the page is left as it was, no room round it', await tab.evaluate('!document.body.style.padding'));
     } finally { browser.close(); }
   }

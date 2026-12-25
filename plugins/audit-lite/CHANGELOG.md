@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.167] - 2026-12-25
+### Fixed
+- Each part of a text in parts is judged by its own size, and a layer in a mode of an extended collection is said as not judged
+
 ## [0.25.166] - 2026-12-25
 ### Fixed
 - The slug of a mode's name is written in by one generator, and the audit's helpers are its own no longer

@@ -212,15 +212,16 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
   // A text painted or sized in parts, as one layer-like object a part: Figma answers `figma.mixed` for what its parts
   // do not share, and a stored text brings them as `fillRuns`. Any other layer is its own one part. A part of spaces
   // alone draws nothing. The caller keeps the layer itself for its path, name and node.
+  const APART=["fills","fontSize","fontWeight"]; // what its parts may differ in
   const runsOf=n=>{
     if(n.type!=="TEXT") return [n];
     let segs=Array.isArray(n.fillRuns)?n.fillRuns:null;
-    if(!segs&&["fills","fontSize","fontWeight"].some(k=>typeof n[k]==="symbol")&&typeof n.getStyledTextSegments==="function")
-      segs=n.getStyledTextSegments(["fills","fontSize","fontWeight"]);
+    if(!segs&&APART.some(k=>typeof n[k]==="symbol")&&typeof n.getStyledTextSegments==="function")
+      segs=n.getStyledTextSegments([...APART,"fontName","boundVariables"]).map(s=>Object.assign({},s,{own:{fontName:s.fontName,boundVariables:s.boundVariables||{}},boundVariables:null}));
     if(!segs) return [n];
     return segs.filter(s=>String(s.characters).trim()).map(s=>{
       const bound=s.boundVariables?s.boundVariables.fills:s.fills.map(p=>p.boundVariables&&p.boundVariables.color);
-      return {type:"TEXT",name:n.name,fills:s.fills,fontSize:def(s.fontSize,n.fontSize),fontWeight:def(s.fontWeight,n.fontWeight),boundVariables:bound&&bound.some(Boolean)?{fills:bound}:{}}; }); };
+      return {type:"TEXT",name:n.name,fills:s.fills,fontSize:def(s.fontSize,n.fontSize),fontWeight:def(s.fontWeight,n.fontWeight),boundVariables:bound&&bound.some(Boolean)?{fills:bound}:{},own:s.own}; }); };
   const solid=n=>Array.isArray(n.fills)?n.fills.filter(f=>f.visible!==false&&f.type==="SOLID").pop()||null:null;
   // ---- Colour in every mode, for the WCAG checks below (figma-standard rules 32, 39). A paint is read, never stored:
   // { cols, at, more }. `cols` ({ id: { name, modes, base } }) are the collections of several modes it is read through and no
@@ -288,8 +289,9 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
     const t=await resolveVar(al.id,pins,true), c=t&&t.numbers;
     if(!c) return Object.assign(raw(drawn),{more:"its "+({opacity:"opacity",fontSize:"font size"}[field]||"font weight")+" is bound to a variable this run cannot read, so it is judged only at the one Figma drew"});
     return Object.keys(c.cols).length||c.more?Object.assign({},c,{at:m=>{ const x=c.at(m); return x.unread?x:typeof x==="number"?(as?as(x):x):n.fontName&&x===n.fontName.style?drawn:{unread:"a "+({fontSize:"font size"}[field]||"font weight")+" of "+x+" is no number"}; }}):drawn; };
-  // Whether a text is large (WCAG 1.4.3: 24px, or 18.66px bold), a yes or no, or one a mode moves
-  const largeIn=async(n,part,pins)=>{ const own=part.fontSize===n.fontSize&&part.fontWeight===n.fontWeight, size=own?await numberModes(n,"fontSize",pins,part.fontSize):part.fontSize;
+  // Whether a text is large (WCAG 1.4.3: 24px, or 18.66px bold), a yes or no, or one a mode moves: by the variables its part is
+  // bound to (`own`, runsOf), where its parts differ
+  const largeIn=async(text,part,pins)=>{ const n=part.own||text, own=!!part.own||part.fontSize===n.fontSize&&part.fontWeight===n.fontWeight, size=own?await numberModes(n,"fontSize",pins,part.fontSize):part.fontSize;
     const near=x=>x.unread||x>=18.66&&x<24, sizes=typeof size==="number"?[size]:combosOf(size.cols).list.map(x=>size.at(x.modes));
     const weight=own&&sizes.some(near)?await numberModes(n,n.boundVariables&&n.boundVariables.fontWeight?"fontWeight":"fontStyle",pins,part.fontWeight):part.fontWeight;
     const large=(s,w)=>s>=24||(s>=18.66&&typeof w==="number"&&w>=700), sized=typeof size==="object", weighed=!!weight&&typeof weight==="object";
@@ -1620,6 +1622,9 @@ async function valuesOf(id,pins={}){ const met=new Map(), cols={};
     for(const m of pin?[pin]:it.c.modes){ const t=it.v.valuesByMode[m.modeId]; if(t&&t.type==="VARIABLE_ALIAS") await walk(t.id); } };
   await walk(id);
   const name=(met.get(id)||{v:{name:id}}).v.name;
+  // (a layer set to a mode of a collection that extends one of these takes that one's own values, which are not read here)
+  for(const p of Object.keys(pins)){ const c=await figma.variables.getVariableCollectionByIdAsync(p).catch(()=>null);
+    if(c&&c.isExtension&&[...met.values()].some(it=>it&&it.c.id===c.rootVariableCollectionId)){ const unread=name+" is in a mode of "+c.name+", an extended collection, whose own values this run does not read"; return {cols:{},more:unread,at:()=>({unread})}; } }
   return {cols,at:modes=>{ const via=new Set(); let x=id;
     for(;;){ const it=met.get(x); if(!it) return {unread:name+" points to a variable this file cannot read"};
       if(via.has(x)) return {unread:name+" aliases itself"}; via.add(x);

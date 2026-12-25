@@ -1,4 +1,4 @@
-// Design system snapshot — v0.155.2 · plugin-standard v1.1.0
+// Design system snapshot — v0.155.3 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1154,7 +1154,7 @@ async function boundVariableIds() { return boundIds || (boundIds = await boundOn
 const boundUnread = () => [...(boundIds ? boundIds.unread : []), ...refusedReads.values()];
 
 /* A mode's name as the token build slugs it: a copy of tools/tokens/modes.cjs's `slug`, since Figma imports nothing, held to
-   it by tests/test-walk.mjs. (The variation selectors by their numbers: a cloud run's call decodes a backslash u, tools/snapshot/mcp.mjs.) */
+   it by tests/test-walk-tokens.mjs. (The variation selectors by their numbers: a cloud run's call decodes a backslash u, tools/snapshot/mcp.mjs.) */
 const SELECTORS = [[0xFE00, 0xFE0F], [0xE0100, 0xE01EF]].map((r) => r.map((c) => String.fromCodePoint(c)).join('-')).join('');
 const BETWEEN_WORDS = new RegExp(String.raw`(?:[^\p{L}\p{Mn}\p{Mc}\p{N}]|[${SELECTORS}])+`, 'gu');
 /** @param {string} name */
@@ -1577,7 +1577,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.155.2';
+const VERSION = '0.155.3';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is

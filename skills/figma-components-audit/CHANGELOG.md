@@ -1,6 +1,6 @@
 # Changelog — figma-components-audit
 
-- 2.75.19 (2026-12-24): on a stored run a colour is read, and its contrast measured, in the modes of every collection it is read through, as a live run does: a layer set in one collection's mode moves no other's, and one it pins is read in that mode alone. Case A167.
+- 2.75.19 (2026-12-25): each part of a text in parts is judged by the size and weight it is bound to itself, and a layer in a mode of an extended collection is said as not judged, live and stored. Cases in test-audit.mjs and test-from-snapshot.mjs.
 - 2.75.18 (2026-12-25): The slug of a mode's name is written into the scanner and the probes by one generator, and the stored audit still reads tokens after the router reloads them.
 - 2.75.17 (2026-12-25): The contrast checks' text is in shorter sentences, one subject a paragraph.
 - 2.75.16 (2026-12-25): On a stored run a colour nobody set a mode for is read with every collection in its own default, and one an older store keeps for another mode is a gap.
@@ -12,7 +12,7 @@
 - 2.75.10 (2026-12-24): contrast is measured in every combination of the modes a page can show; each collection was moved alone, so a miss that takes two passed. A colour not known in some mode is said, never judged by another's. Case A167.
 - 2.75.9 (2026-12-24): contrast is measured in the modes of every collection a colour is read through, live and stored, where only its own was asked; one the layer pins is read in that mode alone, and moves no other collection's. Case A167.
 - 2.75.8 (2026-12-24): on a stored run a colour is read, and its contrast measured, in the modes of every collection it is read through, as a live run does: a layer set in one collection's mode moves no other's, and one it pins is read in that mode alone. Case A167.
-- 2.75.7 (2026-12-24): A bound colour is read with every collection's own mode stated: a layer set in one collection's mode moves no other's, as in Figma..
+- 2.75.7 (2026-12-24): A bound colour is read with every collection's own mode stated: a layer set in one collection's mode moves no other's, as in Figma.
 - 2.75.6 (2026-12-24): on a stored run, a colour, a page surface or a hidden opacity whose variable points into another collection is read there, in the mode the layer sets for that collection and in each mode that moves it; one the snapshot does not settle is a gap. Case A166.
 - 2.75.5 (2026-12-24): The scan's calls through the project service name the kind of what they leave, and no longer describe it in words.
 - 2.75.4 (2026-12-24): the gaps a stored run names are listed by the toolkit's one helper; the report is unchanged.

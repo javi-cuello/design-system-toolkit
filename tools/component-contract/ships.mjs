@@ -58,10 +58,12 @@ import { cacheDir } from './read-cache.mjs';
 import { readJson as json } from './coverage.mjs';
 import { plainFocus } from './fold-states.mjs';
 import { namesAt, statedIn } from './layers.mjs';
+import { CLEARED } from './rules.mjs';
+import { visibilityName } from './to-code.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), OWN = path.join(HERE, '..', '..');
 const req = createRequire(import.meta.url);
-const { atRest, baseMode, doubtNote, valueAt, everyValue, modesPinned, opacityDivisor, reachOf, twoModes, unreadNote, withAxes } = req('../snapshot/tokens.cjs'), MODES = req('../tokens/modes.cjs');
+const { atRest, baseMode, doubtNote, valueAt, everyValue, pinnedIn, opacityDivisor, reachOf, unreadNote, unsettled, withAxes } = req('../snapshot/tokens.cjs'), MODES = req('../tokens/modes.cjs');
 const NONE = 'not measurable here: ';
 const SAMPLE = 'tools/contract-editor/sample', CONTEXT = 'design-system-context.md';
 const AUDITS = ['figma-components-audit', 'figma-foundations-audit', 'component-validator'];
@@ -111,7 +113,7 @@ const each = (L) => Object.values(L.library).sort((a, b) => byCodePoint(a.folder
 /* ── the tokens, a sheet for each theme ── */
 const isColour = (v) => typeof v === 'string' && /^(#|rgb|hsl|oklch|oklab|lab|lch|color\()/i.test(v);
 /* Every token as the sheet names it: [custom property, collection, name]. */
-export const tokensHeld = (tokens, cssName) => Object.entries(tokens.collections || {}).flatMap(([col, c]) => [...new Set(Object.values(c.values || {}).flatMap(Object.keys))].map((name) => [cssName('', name), col, name]));
+export const tokensHeld = (tokens, cssName) => Object.entries(tokens.collections || {}).flatMap(([col, c]) => { const modes = Object.values(c.values || {}); return [...new Set(modes.flatMap(Object.keys))].map((name) => [modes.some((v) => typeof v[name] === 'boolean') ? visibilityName(name) : cssName('', name), col, name]); });
 /* The size and weight a text style's variables give it, as its own custom properties, where each value is a number: a mode moves them too. */
 export const stylesHeld = (tokens, cssName) => (tokens.textStyles || []).flatMap((t) => [['fontSize', 'font-size'], ['fontWeight', 'font-weight']].flatMap(([k, css]) => {
   const b = (t.bound || {})[k], got = b && (tokens.collections || {})[b.collection] ? everyValue(tokens, b.collection, b.name).values : [];
@@ -156,27 +158,24 @@ function writtenIn(tokens, modes, held, bare, two = {}) {
     const { value: v, unread, unsaid: doubt } = open ? { unread: two[open](name) } : valueAt(tokens, col, at[col], name, at);
     if (doubt) unsaid.add(doubt);
     if (unread) lost.set(`${col}\0${property}`, unread);
+    else if (typeof v === 'boolean') written.set(property, v ? 'initial' : 'none'); // (as to-code.mjs booleanDecls writes the display read through it)
     else if (typeof v === 'number' || typeof v === 'string') written.set(property, typeof v !== 'number' ? v : bare.has(name) ? v / bare.get(name) : property.endsWith('-font-weight') ? v : `${v}px`); // (a token of another shape is left undefined, and a component that names it is not read)
   }
   return { css: [...written].map(([k, v]) => `${k}: ${v};`).join(' '), unread: [...lost.values()], unsaid: [...unsaid] };
 }
 /* Every set of modes a layer of these contracts can be under by its own or a parent's pin ({ axis key: mode }), as the markup
-   writes one (tokens/modes.cjs attribute); a layer under none left out. */
+   writes one (tokens/modes.cjs attribute); a layer under none left out. One a variant clears (CLEARED) is no mode: the layer is in its parent's. */
 export function pinsOf(contracts) {
   const by = {};
-  for (const c of contracts) for (const [k, v] of statedIn(c)) if (k === 'modes' && v && typeof v === 'object') for (const [key, mode] of Object.entries(v)) if (typeof mode === 'string') (by[key] ||= new Set()).add(mode);
+  for (const c of contracts) for (const [k, v] of statedIn(c)) if (k === 'modes' && v && typeof v === 'object') for (const [key, mode] of Object.entries(v)) if (typeof mode === 'string' && mode !== CLEARED) (by[key] ||= new Set()).add(mode);
   return Object.keys(by).sort(byCodePoint).reduce((l, key) => l.flatMap((p) => [p, ...[...by[key]].sort(byCodePoint).map((m) => ({ ...p, [key]: m }))]), [{}]).slice(1);
 }
 /* The themes that draw `held` apart, each once under the first of its names: { name, css, unread, pinned }, `pinned` what a layer
-   under each of `pins` has there, by the pins as JSON (a pin two modes fit is taken for neither: `unread`), `unsaid` what the themes drawn alike there cannot vouch for; and `past`, what the bound left out, or null. */
+   under each of `pins` has there, by the pins as JSON (a pin that fits two modes, or none, settles no value: `unread`), `unsaid` what the themes drawn alike there cannot vouch for; and `past`, what the bound left out, or null. */
 export function drawnApart(tokens, held, bare = new Map(), limit = THEMES, pins = []) {
-  const axes = MODES.axesOfTokens(tokens), under = (modes, pin) => {
-    const on = withAxes(tokens, modes), two = {};
-    for (const a of axes.filter((x) => pin[x.key])) for (const n of a.names) {
-      const fit = modesPinned(tokens.collections[n], pin[a.key]);
-      if (fit.length === 1) [on[n]] = fit; else if (fit.length) two[n] = (name) => twoModes(name, n, pin[a.key], fit);
-    }
-    return [on, held, bare, two];
+  const under = (modes, pin) => {
+    const { set, lost } = pinnedIn(tokens, pin);
+    return [{ ...withAxes(tokens, modes), ...set }, held, bare, Object.fromEntries(lost.map((x) => [x.collection, (name) => unsettled(name, x.collection, x.pin, x.fit)]))];
   };
   const { themes, of } = themesOf(tokens, held, limit), seen = new Map(), apart = [];
   for (const t of themes) { const w = { ...writtenIn(tokens, t.modes, held, bare), pinned: {} }; for (const p of pins) { const x = writtenIn(tokens, ...under(t.modes, p)); w.pinned[JSON.stringify(p)] = x.css; for (const k of ['unread', 'unsaid']) w[k] = [...new Set([...w[k], ...x[k]])]; } const key = JSON.stringify({ ...w, unsaid: 0 }), first = seen.get(key); if (first) first.unsaid = [...new Set([...first.unsaid, ...w.unsaid])]; else { apart.push({ name: t.name, ...w }); seen.set(key, apart.at(-1)); } }
@@ -198,11 +197,13 @@ export const bareOf = (L) => {
 
 /* ── the browser's one reading ── */
 /* In the page: each layer under a pinned mode given that mode's tokens (`pinned`, drawnApart's), the nearest pin of an axis
-   winning, as its attribute does in the sheet the token build writes. A set of pins no contract states throws. */
-const pinLayers = (pinned) => {
+   winning, as its attribute does in the sheet the token build writes; one cleared (`cleared`, rules.mjs CLEARED) or empty, as a
+   variant that unsets it writes it, is no pin, so the one above it is. A set of pins no contract states throws. */
+export const pinLayers = (pinned, cleared) => {
   const keys = [...new Set(Object.keys(pinned).flatMap((p) => Object.keys(JSON.parse(p))))].sort((a, b) => (a < b ? -1 : 1));
   for (const el of document.querySelectorAll(keys.map((k) => `#stage [data-${k}]`).join())) {
-    const on = {}; for (const k of keys) { const at = el.closest(`#stage [data-${k}]`); if (at) on[k] = at.getAttribute(`data-${k}`); }
+    const on = {}; for (const k of keys) { const own = `#stage [data-${k}]:not([data-${k}="${cleared}"], [data-${k}=""])`, at = el.closest(own); if (at) on[k] = at.getAttribute(`data-${k}`); }
+    if (!Object.keys(on).length) continue;
     const css = pinned[JSON.stringify(on)];
     if (css === undefined) throw new Error(`a layer is in modes no contract states: ${JSON.stringify(on)}`);
     for (const d of css.split('; ')) { const cut = d.indexOf(': '); if (cut > 0) el.style.setProperty(d.slice(0, cut), d.slice(cut + 2).replace(/;$/, '')); }
@@ -296,7 +297,8 @@ async function readInBrowser(L, G, limit) {
     await waitFor(tab, '!!window.ready');
     await viewport(tab, 320, 800);
     await tab.evaluate(`{ const s = document.createElement('style'); s.textContent = 'body { margin: 0;${ground ? ` background: var(${ground});` : ''} }'; document.head.append(s); const t = document.createElement('style'); t.id = 'theme'; document.head.append(t); window.unmirrored = ${unmirrored}; window.contentFaults = ${contentFaultsSource()}; window.ELEMENTS = ${JSON.stringify(elements)}; }`);
-    const theme = (css) => tab.evaluate(`document.getElementById('theme').textContent = ${JSON.stringify(`@layer tokens { :root { ${css} } }`)}; true`);
+    // (in no layer, so it stands over what a component's sheet writes on :root, a boolean's display in its default mode)
+    const theme = (css) => tab.evaluate(`document.getElementById('theme').textContent = ${JSON.stringify(`:root { ${css} }`)}; true`);
     const all = Object.values(drawn).map((d) => d.sheet).join('\n');
     for (const c of each(L)) {
       if (out[c.folder]) continue;
@@ -309,7 +311,7 @@ async function readInBrowser(L, G, limit) {
       const placed = new Set(closure([c.folder])), names = new Set([ground, ...[...placed].flatMap((f) => [...((drawn[f] || {}).sheet || '').matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]))]);
       const { apart, past } = drawnApart(L.tokens, held.filter(([property]) => names.has(property)), bare, THEMES, pinsOf(each(L).filter((x) => placed.has(x.folder))));
       const open = (t) => [...t.unread, ...[doubtNote(t.unsaid)].filter(Boolean)].map((why) => `not decided, ${why}`); // (a value written but not vouched for is drawn and judged, and that it may be another is said)
-      const pin = async (t) => { if (Object.keys(t.pinned).length) await tab.evaluate(`(${pinLayers})(${JSON.stringify(t.pinned)})`); };
+      const pin = async (t) => { if (Object.keys(t.pinned).length) await tab.evaluate(`(${pinLayers})(${JSON.stringify(t.pinned)}, ${JSON.stringify(CLEARED)})`); };
       for (const s of once.states[c.folder]) {
         if (s.why) { states[s.name] = { unread: s.why }; continue; }
         try {

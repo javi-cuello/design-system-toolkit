@@ -9,7 +9,7 @@ import { contractLibrary, argId, camel } from './layers.mjs';
 import { foldedLibrary } from './fold-states.mjs';
 import { ringSettings } from './to-code.mjs';
 import { toParity, hiddenSwap } from './to-markup.mjs';
-import { LINES_CSS, writtenNowrap, linesFromCss, growsDown, autoResizeOf, lengthPx, gridFromSheet } from './rules.mjs';
+import { LINES_CSS, writtenNowrap, linesFromCss, growsDown, autoResizeOf, lengthPx, gridFromSheet, placedModes } from './rules.mjs';
 import { writeReport } from '../shared/output.mjs';
 import { readerCode, roomGiven, assistsOf, isSlot, slotMark, drawnAtZero, swappedLayers, rootBelowHost, hostIn, expand, variantDefaults, looseSelector, paintsAsBox, turnOf, laidOutOf, laidOutRect, wordsDrawn, withStated, changedPaths, atProps, showsNothing, drawnByCode } from './from-code-boxes.mjs';
 import { once, librarySettings, tokenTable, namedLayers, layerNames, colouredIn, designCombo, boxSelector, scrollSelector, sayUntold, lengthAt, snappedOffset, flowSelector, mappingArgs, namedBy, designedNames, heldRead, placeRings, inheritedDisabled, readCleared, colourKept, scratchOf, readInOrder, valuesOffDefault, combinationsToRead, readCombinations } from './from-code-looks.mjs';
@@ -673,11 +673,11 @@ export async function main() {
         const hm = h.kind === 'instance' && mainOf(h.component, h.key);
         if (!hm) continue;
         // (and the instance's own styling against its component's root at its props, a zero there that root's token)
-        { const R = atProps(hm, h.with || {}).root; if (R) A.take('placed-main-token', { anatomy: { [hid]: h } }, () => zeroTokens(h, R, L.value, { fill: true })); }
+        { const R = atProps(hm, h.with || {}).root; if (R) A.take('placed-main-token', { anatomy: { [hid]: h } }, () => zeroTokens(h, { ...R, modesIn: placedModes(anatomy, hid, { root: R }) }, L.value, { fill: true })); }
         const inner = Object.fromEntries(Object.keys(anatomy).filter((k) => k.startsWith(`${hid}/`)).map((k) => [k.slice(hid.length + 1), anatomy[k]]));
         if (!Object.keys(inner).length) continue;
         const { M } = placedAs(anatomy, hid, hm, mainOf), match = placedMatch(M, inner);
-        for (const [rel, e] of Object.entries(inner)) if (match[rel] && M[match[rel]].kind === e.kind) A.take('placed-main-token', { anatomy: { [`${hid}/${rel}`]: e } }, () => zeroTokens(e, M[match[rel]], L.value, { fill: true }));
+        for (const [rel, e] of Object.entries(inner)) if (match[rel] && M[match[rel]].kind === e.kind) A.take('placed-main-token', { anatomy: { [`${hid}/${rel}`]: e } }, () => zeroTokens(e, { ...M[match[rel]], modesIn: placedModes(anatomy, hid, M, match[rel]) }, L.value, { fill: true }));
       }
       readCleared(anatomy, mainOf, L.value, { squared: !!L.self }); normalForm(anatomy); colourKept(A, anatomy, mainOf, { partial: true, whole: wholeIn, coloured: colouredOf, reading: true });
       // (an instance the design hides a layer of, with nothing shown in it on the page (`nothingIn`), of a component that

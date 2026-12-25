@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { shadowOrder, splitTop, parseColour } from '../parity/values.mjs';
 import { swapsOf } from './layers.mjs';
 import { swapKeysOf } from './to-markup.mjs';
-import { shareOf, autoResizeOf, UNCLIPPED, angularRingRead, fillsFromCss, pathsOfBox, maskOfBox, blendFromCss, unroundPaths, namedStyles, lengthPx, CLEARED, noPaintEither, oneParagraph, PARAGRAPH_SPACING, sameAsRead, FIGMA_SCALE, FIGMA_STACKS, SCALE_UNDRAWN } from './rules.mjs';
+import { inModes, modesAt, valueOn, shareOf, autoResizeOf, UNCLIPPED, angularRingRead, fillsFromCss, pathsOfBox, maskOfBox, blendFromCss, unroundPaths, namedStyles, lengthPx, CLEARED, noPaintEither, oneParagraph, PARAGRAPH_SPACING, sameAsRead, FIGMA_SCALE, FIGMA_STACKS, SCALE_UNDRAWN } from './rules.mjs';
 import { textStyleFields } from '../tokens/build-tokens.mjs';
 import { cssName } from '../tokens/names.mjs';
 import { atProps, glyphKeywordByDesign, keywordFill, iconColour, setsColour, markInherits, insidePlaced, ringRadius, variantDefaults, expand } from './from-code-boxes.mjs';
@@ -466,13 +466,13 @@ export async function compareWithDesign({
         if (p.role === 'interaction' || !(k in (m.props || {}))) continue;
         for (const v of p.type === 'enum' ? p.values : p.type === 'boolean' ? [true, false] : []) if (v !== p.default && !(((m.props[k] || {}).skip) || []).includes(v)) whens.push({ [k]: v });
       }
-      const value = (t, e) => (typeof t === 'string' ? L.value(t, ((e && e.collections) || {})[t]) : t);
+      const value = (t, e) => (typeof t === 'string' ? L.value(t, ((e && e.collections) || {})[t], e && e.modesIn) : t);
       for (const when of whens) {
         // a text prop's default is the design's sample copy: the map's fixed sample stands in, as in the code audit
         const all = { ...fDefaults, ...Object.fromEntries(Object.entries(m.props || {}).filter(([, x]) => x && typeof x === 'object' && x.fixed != null).map(([k, x]) => [k, x.fixed])), ...when };
         const single = L.oneWindow ? L.oneWindow(when, fDefaults) : null, from = compare.length;
         if (single && single.excused) { compare.push({ when, figma: 'root', code: 'root', field: `look at ${Object.entries(when).map(([k, v]) => `${k} ${v}`).join(', ')}`, verdict: 'not compared', why: single.why }); continue; }
-        const f = expand(figma, all);
+        const f = inModes(expand(figma, all));
         // the code's own starting values give way to every prop the map drives, under whichever name it
         // drives it (a switch's `checked` set through `defaultChecked`)
         const driven = new Set(Object.values(m.props || {}).flatMap((x) => (typeof x === 'string' ? [x] : x ? [x.arg, x.code].filter(Boolean) : [])));
@@ -507,7 +507,7 @@ export async function compareWithDesign({
               // against no paint in code, which differs whatever it is; a
               // paint cleared and a picture are read, and are no one colour)
               const from = (f[fid].collections || {})[fv];
-              if (cv !== null && cv !== CLEARED && typeof fv === 'string' && fv !== CLEARED && !/^IMAGE:/.test(fv) && value(fv, f[fid]) === fv && !parseColour(fv)) { verdict = 'not compared'; why = whyUnread(L.tokens, L.mode, k, fv, L.tokenHome ? L.tokenHome(fv, from) : from); }
+              if (cv !== null && cv !== CLEARED && typeof fv === 'string' && fv !== CLEARED && !/^IMAGE:/.test(fv) && value(fv, f[fid]) === fv && !parseColour(fv)) { verdict = 'not compared'; why = whyUnread(L.tokens, L.mode, k, fv, L.tokenHome ? L.tokenHome(fv, from) : from, f[fid].modesIn); }
               // (a part the reading adds that the walk never drew, a focus ring it builds from an outline, has no colour on screen)
               const d = (c.drawn || {})[cid], got = d && (k === 'color' ? d.color : d.background);
               if (verdict === 'differs' && cv && got && judge({ color: value(fv, f[fid]) }, got, d.under) !== 'differs') verdict = 'same on screen';
@@ -523,9 +523,9 @@ export async function compareWithDesign({
       // built differently: where a paired element is another kind of thing, or sits at another depth,
       // or a size comes from padding on one side and a set size on the other — the visual audit judges
       // whether they come out the same, this says how they are made
-      const fBase = expand(figma, { ...fDefaults, ...Object.fromEntries(Object.entries(m.props || {}).filter(([, x]) => x && typeof x === 'object' && x.fixed != null).map(([k, x]) => [k, x.fixed])) });
+      const cBase = inModes(base), fBase = inModes(expand(figma, { ...fDefaults, ...Object.fromEntries(Object.entries(m.props || {}).filter(([, x]) => x && typeof x === 'object' && x.fixed != null).map(([k, x]) => [k, x.fixed])) }));
       for (const [mapped, cid] of Object.entries(pairs).filter(([k]) => !k.includes('@'))) {
-        const fid = elementIn(fBase, mapped, pairs), f = fid && fBase[fid], c = base[cid];
+        const fid = elementIn(fBase, mapped, pairs), f = fid && fBase[fid], c = cBase[cid];
         if (!f || !c) continue;
         const fDepth = fid.split('/').length, cDepth = cid.split('/').length;
         const wraps = fid.split('/').slice(0, -1).filter((seg, i, a) => fBase[a.slice(0, i + 1).join('/')]?.kind === 'instance');
@@ -800,13 +800,7 @@ export function takeDesignNames({
       });
       // a value the code draws as the design does, written raw or left unset (a 0 padding, no radius), takes the
       // design's token for it: the drawing binds what the design binds. The compare above keeps what the code wrote
-      const val = (t) => (isToken(t, L.value) ? L.value(t) : t);
-      const unbound = (v) => v == null || typeof v === 'number';
-      const zeroish = (t) => { const v = val(t); return v === 0 || v === '0'; };
-      // opacity aside: unset is 1, and its tokens hold percentages (taken below, where the code writes one)
-      const fields = [['radius'], ['layout', 'gap'], ...['top', 'end', 'bottom', 'start'].map((k) => ['layout', 'padding', k])];
-      const at = (o, path) => path.reduce((x, k) => (x == null ? x : x[k]), o);
-      const put = (o, path, v) => { let x = o; for (const k of path.slice(0, -1)) x = x[k] = x[k] || {}; x[path.at(-1)] = v; };
+      const val = (t, id) => { const on = valueOn(L.value, fromCode.anatomy[id], modesAt(fromCode.anatomy, id)); return isToken(t, on) ? on(t) : t; };
       // a size the design states that the code renders the same: hug or fill where the code sets no size of its own
       // (an instance hugs what it holds), a number where the code's box is that number
       const boxes = boxesBy;
@@ -821,24 +815,26 @@ export function takeDesignNames({
           if (typeof have === 'number' && sameAsRead(have, want)) continue;
           // fill only where the box spans its parent's room (its box less the parent's padding on that axis)
           const pe = e.parent && fromCode.anatomy[e.parent], pb = e.parent && boxes[e.parent] && boxes[e.parent].box;
-          const pad = boxPadding(pe) ? (i ? ['top', 'bottom'] : ['start', 'end']).reduce((t, k) => t + (+val(boxPadding(pe)[k]) || 0), 0) : 0;
+          const pad = boxPadding(pe) ? (i ? ['top', 'bottom'] : ['start', 'end']).reduce((t, k) => t + (+val(boxPadding(pe)[k], e.parent) || 0), 0) : 0;
           // on the parent's main axis the room is what its other children and gaps leave
           const main = pe && pe.layout && (pe.layout.direction === 'column' ? 1 : 0) === i;
           const sibs = main ? Object.entries(fromCode.anatomy).filter(([k, o]) => k !== id && o.parent === e.parent && boxes[k] && boxes[k].box) : [];
-          const taken = sibs.reduce((t, [k]) => t + boxes[k].box[i], 0) + (sibs.length ? sibs.length * (+val(pe.layout.gap) || 0) : 0);
+          const taken = sibs.reduce((t, [k]) => t + boxes[k].box[i], 0) + (sibs.length ? sibs.length * (+val(pe.layout.gap, e.parent) || 0) : 0);
           // and a css border takes room too
-          const edge = pe && pe.border && pe.border.inLayout ? 2 * (+val([].concat(pe.border.width)[0]) || 0) : 0;
+          const edge = pe && pe.border && pe.border.inLayout ? 2 * (+val([].concat(pe.border.width)[0], e.parent) || 0) : 0;
           const fills = box && pb && box[i] >= pb[i] - pad - edge - taken - 1;
           // hug and fill are the code's own, read from its css above; only a number the box renders at takes the design's
           if (typeof want === 'number' && box && Math.abs(box[i] - want) < 0.5 && (have == null || have === 'hug' || typeof have === 'number')) e[dim] = want;
         }
       }
       });
-      const zeroFill = (e, fe) => zeroTokens(e, fe, L.value);
+      // (the design as drawn at a combination, for the modes its part `id` is in there)
+      const drawnAt = new Map(), designAt = (when = {}) => { const k = JSON.stringify(when); if (!drawnAt.has(k)) drawnAt.set(k, expand(figmaContract, { ...variantDefaults(figmaContract), ...when })); return drawnAt.get(k); };
+      const zeroFill = (e, fe, id, when) => zeroTokens(e, { ...fe, modesIn: modesAt(designAt(when), id) }, L.value);
       A.take('design-zero-token', fromCode, () => {
       for (const [id, e] of Object.entries(fromCode.anatomy)) {
         const fe = figmaContract.anatomy[id];
-        if (fe && zeroKin(fe.kind, e.kind)) zeroFill(e, fe);
+        if (fe && zeroKin(fe.kind, e.kind)) zeroFill(e, fe, id);
       }
       });
       // and what a variant layer adds or sets whole (a layout set in one variant), held to the design's same part
@@ -853,14 +849,14 @@ export function takeDesignNames({
       A.take('design-zero-token', fromCode, () => {
       for (const v of fromCode.variants || []) {
         if (undrawnLayer(v.when, figmaContract)) continue;
-        for (const [id, e] of Object.entries(v.add || {})) { const fe = designOf(id, v.when); if (fe && zeroKin(fe.kind, e.kind)) zeroFill(e, fe); }
+        for (const [id, e] of Object.entries(v.add || {})) { const fe = designOf(id, v.when); if (fe && zeroKin(fe.kind, e.kind)) zeroFill(e, fe, id, v.when); }
         for (const [k, val] of Object.entries(v.set || {})) {
           // a corner a variant takes away (null), where the design binds a zero corner: that token (the one the design's
           // same variant sets there first, a 0 the base does not have)
-          if (k.endsWith('.radius') && (val == null || val === 0)) { const dv = (figmaContract.variants || []).find((x) => sameWhen(x.when, v.when)), own = dv && (dv.set || {})[k], fe = own !== undefined ? { ...designOf(k.slice(0, -'.radius'.length), v.when), radius: own } : designOf(k.slice(0, -'.radius'.length), v.when), holder = {}; if (fe) { zeroFill(holder, fe); if (holder.radius !== undefined) v.set[k] = holder.radius; } continue; }
+          if (k.endsWith('.radius') && (val == null || val === 0)) { const dv = (figmaContract.variants || []).find((x) => sameWhen(x.when, v.when)), own = dv && (dv.set || {})[k], fe = own !== undefined ? { ...designOf(k.slice(0, -'.radius'.length), v.when), radius: own } : designOf(k.slice(0, -'.radius'.length), v.when), holder = {}; if (fe) { zeroFill(holder, fe, k.slice(0, -'.radius'.length), v.when); if (holder.radius !== undefined) v.set[k] = holder.radius; } continue; }
           if (!k.endsWith('.layout') || !val || typeof val !== 'object') continue;
           const id = k.slice(0, -'.layout'.length), fe = designOf(id, v.when), holder = { layout: val };
-          if (fe) { zeroFill(holder, fe); v.set[k] = holder.layout; }
+          if (fe) { zeroFill(holder, fe, id, v.when); v.set[k] = holder.layout; }
         }
       }
       });
@@ -911,7 +907,7 @@ export function takeDesignNames({
       // button's ghost-rest, which is see-through): the design's token, at that combination and every one that holds it
       A.take('see-through-fill', fromCode, () => {
       for (const r of compare) {
-        const seeThrough = (t) => seeThroughIn(L.value, t);
+        const seeThrough = (t) => { const drawn = designAt(r.when), part = drawn[r.figma] || {}; return seeThroughIn(valueOn(L.value, part, modesAt(drawn, r.figma)), t); };
         if (r.codeValue != null || typeof r.figmaValue !== 'string' || !['background', 'color'].includes(r.field)) continue;
         if (r.verdict !== 'same on screen' && !(r.verdict === 'differs' && seeThrough(r.figmaValue))) continue;
         const f = `${r.figma}.${r.field}`, inWhen = (v) => Object.entries(r.when).every(([k, x]) => String(v.when[k]) === String(x));

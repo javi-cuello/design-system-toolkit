@@ -239,6 +239,7 @@ ok('the dark value is the mode called Dark, as the snapshot\'s reader picks it, 
   for (const name of ['Dark ', '🌙 Dark', 'DARK']) assert.equal(tokenLists({ collections: { C: { values: { Light: { 'Icon/a': '#111111' }, [name]: { 'Icon/a': '#eeeeee' } } } } }).colours[0].dark, '#eeeeee', name);
   const two = tokenLists({ collections: { C: { modes: ['Light', 'Dark ', 'DARK'], values: { Light: { 'Icon/a': '#111111' }, 'Dark ': { 'Icon/a': '#eeeeee' }, DARK: { 'Icon/a': '#dddddd' } } } } });
   assert.equal(two.colours[0].dark, undefined);
+  assert.match((two.unread || []).join(), /a preview on dark shows its light value/, 'and what the page shows in its place is said');
   assert.match((two.unread || []).join(), /two modes dark may be/, 'two modes the name fits: neither is taken, and it is said');
 });
 

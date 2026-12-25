@@ -5,7 +5,7 @@ import { shadowOrder } from '../parity/values.mjs';
 import { sentence, camel, everyLayer } from './layers.mjs';
 import { ringOf, ownPointerOf } from './to-code.mjs';
 import { plainOf } from './fold-states.mjs';
-import { spillingParts, clipsOverflow, inWordsOf } from './rules.mjs';
+import { spillingParts, clipsOverflow, inWordsOf, modesAt, valueOn } from './rules.mjs';
 import { pageCode } from './read-cache.mjs';
 import { createHash } from 'node:crypto';
 import { atProps, variantDefaults, expand, drawnChildren, changedPaths, isSlotMark, markStandIns, barePx } from './from-code-boxes.mjs';
@@ -217,9 +217,8 @@ export function undrawnLayer(when, design) {
 }
 
 export function zeroTokens(e, fe, value, { fill = false } = {}) {
-  // (in the collection the design's part binds it in, where recorded)
-  const token = (t) => isToken(t, value);
-  const val = (t) => (token(t) ? value(t, (fe.collections || {})[t]) : t);
+  // (in the collection the design's part binds it in, where recorded, and the modes it is set to, rules.mjs inModes)
+  const on = valueOn(value, fe, fe.modesIn), token = (t) => isToken(t, on), val = (t) => (token(t) ? on(t) : t);
   const unbound = (v) => v == null || typeof v === 'number';
   const zeroish = (t) => { const v = val(t); return v === 0 || v === '0'; };
   const at = (o, path) => path.reduce((x, k) => (x == null ? x : x[k]), o);
@@ -243,7 +242,7 @@ export function zeroTokens(e, fe, value, { fill = false } = {}) {
   // inside a placed component (`fill`), a fill its component binds to a see-through token (a ghost button's rest) the
   // browser reads as none: that token. (Not on this component's own parts, whose design may draw no fill at some props,
   // a drop area's while dragging: the compare rows say those)
-  if (fill && e.background == null && token(fe.background) && seeThroughIn(value, fe.background)) e.background = fe.background;
+  if (fill && e.background == null && token(fe.background) && seeThroughIn(on, fe.background)) e.background = fe.background;
   return e;
 }
 
@@ -332,7 +331,7 @@ export function drawsPast(box, style, clips = clipsOverflow, px = barePx) {
    that wants otherwise than the rest of its layout's gets a layer of its own. `code` is changed in place. `settings`:
    the library's, which state is focus (the house's unless given). `ownPage`: the page is the toolkit's own drawing. */
 export function stackLikeDesign(code, design, value, mains = null, settings = undefined, { ownPage = false } = {}) {
-  const val = (t) => (isToken(t, value) ? value(t) : t);
+  const val = (t, x, id) => { const on = valueOn(value, x[id], modesAt(x, id)); return isToken(t, on) ? on(t) : t; };
   // (no more combinations than derive draws, 4096: past that the layouts are left as written, said by the rows)
   const axes = Object.entries(design.props || {}).filter(([, q]) => q.type === 'enum' || q.type === 'boolean').map(([k, q]) => [k, q.type === 'enum' ? q.values : [true, false]]);
   if (axes.reduce((n, [, vs]) => n * vs.length, 1) > 4096) return code;
@@ -384,7 +383,7 @@ export function stackLikeDesign(code, design, value, mains = null, settings = un
   const kept = new Map(); // source → [[combo index, id, as read]], the combinations where the box draws two children or more
   const own = new Map(); // combo index → its own layer
   for (const id of ids) {
-    if (C.some((x) => x[id] && x[id].layout && x[id].layout.gap != null && !(parseFloat(val(x[id].layout.gap)) >= 0))) continue;
+    if (C.some((x) => x[id] && x[id].layout && x[id].layout.gap != null && !(parseFloat(val(x[id].layout.gap, x, id)) >= 0))) continue;
     C.forEach((x, i) => {
       const l = x[id] && x[id].layout, dl = D[i][id] && D[i][id].layout;
       if (!l || !dl || l.__src == null) return;

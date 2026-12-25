@@ -47,6 +47,27 @@ export const SCALE_UNDRAWN = 'its size here is the scaled one, what it holds is 
    unset, or its shadow without the ring); both read back from a placed component drawing none where its component's
    root has one (from-code readCleared). */
 export const CLEARED = 'none';
+/* The modes part `id` of a drawing (layers.mjs expand) is in, as pins from the furthest part above it to its own, the later
+   winning: [{ key, mode, in }], `in` the one collection of the axis it is set on, where several share it (derive's
+   `modeIn`). One cleared (CLEARED) is no pin: the part is in its parent's. */
+export function modesAt(drawn, id) {
+  const pins = [];
+  for (let x = id; x && drawn[x]; x = drawn[x].parent) pins.unshift(...pinsOf(drawn[x]));
+  return pins;
+}
+const pinsOf = ({ modes, modeIn }) => Object.entries(modes || {}).filter(([, mode]) => mode !== CLEARED).map(([key, mode]) => ({ key, mode, in: (modeIn || {})[key] }));
+/* A drawing's elements, each with the pins it is under (`modesIn`, modesAt), so its tokens are read in those modes and not
+   in the page's (tokens.cjs readPinned). One under none is given back as it is. */
+export const inModes = (drawn) => Object.fromEntries(Object.entries(drawn).map(([id, e]) => { const modesIn = modesAt(drawn, id); return [id, modesIn.length ? { ...e, modesIn } : e]; }));
+/* The pins part `k` is under of what the instance `hid` places (`M`, its component's parts at its props): those above the
+   instance, its component's own root's but for a mode the instance clears (derive's modesCleared), the instance's own over them, then
+   each part's down to it. */
+export function placedModes(anatomy, hid, M, k = 'root') {
+  const h = anatomy[hid] || {};
+  return [...modesAt(anatomy, h.parent), ...pinsOf(M.root || {}).filter((p) => (h.modes || {})[p.key] !== CLEARED), ...pinsOf(h), ...modesAt({ ...M, root: {} }, k)];
+}
+/* A source's `value` as asked for the tokens of one part: in the collection the part binds each in, and in the modes it is in. */
+export const valueOn = (value, e, pins) => (t) => value(t, ((e && e.collections) || {})[t], pins);
 
 /* A placed component's hook (code-standard rules 5 and 38): the custom property a component placing it sets on the instance's
    root, under its own conditions, for one property of one of its parts (`seg`, the part's hook name), and its own sheet

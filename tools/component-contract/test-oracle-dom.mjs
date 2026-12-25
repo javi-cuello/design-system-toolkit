@@ -12,6 +12,7 @@ import { argsFor, forcedOn, combosOf, resolver, textStyleOf, expected, compareOn
 import { cssSaid, ASKED, CSS_ONLY, UNSEEN } from '../parity/page-only.mjs';
 import { namer, partSeg, toCss, HOUSE } from './to-code.mjs';
 import { expand, variantDefaults } from './layers.mjs';
+import { modesAt } from './rules.mjs';
 import { ELEMENT } from './site.mjs';
 import { projectFaces } from './faces.mjs';
 import { face } from './fixtures/face.mjs';
@@ -500,6 +501,10 @@ else {
   ok('a pointed token is read in its target\'s mode, the one a part sets there or the first', v('Part/x') === '#000000' && v('Part/x', { theme: 'light' }) === '#ffffff', JSON.stringify([v('Part/x'), v('Part/x', { theme: 'light' })]));
   const twins = resolver({ collections: { Theme: { modes: ['Light', 'Dark', 'dark '], defaultMode: 'Light', values: { Light: { ink: '#ffffff' }, Dark: { ink: '#000000' }, 'dark ': { ink: '#111111' } } } } });
   ok('a part set to a mode two modes fit has no value known there, never the default mode\'s', twins('ink', { theme: 'dark' }) === undefined && twins('ink') === '#ffffff', JSON.stringify([twins('ink', { theme: 'dark' }), twins('ink')]));
+  ok('…nor has a part set to a mode no name of the collection\'s fits, which is said', v('Part/x', { theme: 'sepia' }) === undefined && twins('ink', { theme: 'sepia' }) === undefined, JSON.stringify([v('Part/x', { theme: 'sepia' }), twins('ink', { theme: 'sepia' })]));
+  // (a variant that clears a mode, `none`: the part is in its parent's)
+  const inside = (modes) => v('Part/x', modesAt({ root: { modes: { theme: 'dark' } }, label: { parent: 'root', ...(modes && { modes }) } }, 'label'));
+  ok('a part is in the mode of the nearest part above it set to one, a cleared mode setting none', JSON.stringify([inside(), inside({ theme: 'none' }), inside({ theme: 'light' })]) === '["#000000","#000000","#ffffff"]', JSON.stringify([inside(), inside({ theme: 'none' }), inside({ theme: 'light' })]));
   const half = resolver({ collections: { Part: { id: 'C:Part', modes: ['V', 'W'], defaultMode: 'V', values: { V: { x: '#ffffff' }, W: { x: '#000000' } }, alias: { V: {}, W: { x: 'far' } }, aliasTo: { V: {}, W: { x: { id: 'v', collection: 'Gone', collectionId: 'C:Gone', modeId: '1:0', modes: 2, further: [] } } } } } });
   ok('…one not known in a mode is in none of them, never at the value stored beside it', JSON.stringify(half.modes('x')) === '{"V":"#ffffff"}', JSON.stringify(half.modes('x')));
   ok('…and in each mode that moves it, for the mode check', JSON.stringify(Object.entries(v.modes('Part/x')).sort()) === JSON.stringify([['Dark', '#000000'], ['Light', '#ffffff']]), JSON.stringify(v.modes('Part/x'))); }

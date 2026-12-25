@@ -321,19 +321,19 @@ export function controlsApi(controls, props = null) {
 }
 
 /* A token's value by its name, for a source: in the collection the asking layer binds it in, where the caller knows the
-   layer (`from`). Asked by name alone, a name the collections do not settle is read in the one the layers of the
+   layer (`from`), and in the modes that layer is set to (`pins`, rules.mjs modesAt). Asked by name alone, a name the collections do not settle is read in the one the layers of the
    contracts it may come from bind it in (`contractsOf`: the component's and those it places, asked once, at the first
    such name). Where neither settles it, none is read and why is kept in `unread`, which the reading notes
    (toolkit-standard §D 15), and in `unsaid` why one read may be another in its mode, which the run says. Tested by test-from-code.mjs. */
 export function tokenReader(tokens, contractsOf) {
-  const { readToken, homesOf } = req('../snapshot/tokens.cjs'), unread = new Set(), unsaid = new Set();
+  const { readPinned, homesOf } = req('../snapshot/tokens.cjs'), unread = new Set(), unsaid = new Set();
   let homes = null;
   // (the collections a name is read in: the asking layer's, else those the contracts' layers bind it in)
   const homeOf = (name, from) => from ?? (homes ||= homesOf(...contractsOf()))(name);
-  return { unread, unsaid, homeOf, read: (name, mode, from) => {
-    let r = readToken(tokens, name, mode, from);
+  return { unread, unsaid, homeOf, read: (name, mode, from, pins) => {
+    let r = readPinned(tokens, name, mode, pins, from);
     const token = !!r.among || from !== undefined;
-    if (r.among && from === undefined) r = readToken(tokens, name, mode, homeOf(name));
+    if (r.among && from === undefined) r = readPinned(tokens, name, mode, pins, homeOf(name));
     if (token && r.unread) unread.add(r.unread);
     if (r.unsaid) unsaid.add(r.unsaid);
     return r.value;
@@ -426,7 +426,7 @@ export async function governedSource(project, name) {
     governed: true, label: project.config.project, tab, lib, repo: project.repo, out: project.where.parity, mode: tier, tokens,
     // (the component's own parity mapping: what its markup holds, to-code ringSettings)
     mapping: t.mapping,
-    value: (x, from) => (typeof x === 'string' ? tokenAt.read(x, tier, from) ?? x : x), tokensUnread: tokenAt.unread, tokensUnsaid: tokenAt.unsaid, tokenHome: tokenAt.homeOf,
+    value: (x, from, pins) => (typeof x === 'string' ? tokenAt.read(x, tier, from, pins) ?? x : x), tokensUnread: tokenAt.unread, tokensUnsaid: tokenAt.unsaid, tokenHome: tokenAt.homeOf,
     textStyle: (n) => (tokens.textStyles || []).find((x) => x.name === n),
     components: project.paths.components, story: t.mapping.storyId || t.name, container,
     m: { story: t.mapping.storyId || t.name, axes: t.mapping.axes }, root: t.mapping.root || null, pseudoOf: G.pseudoOf,
@@ -829,7 +829,7 @@ async function selfSource(project, name, { second = false, shared = null } = {})
     governed: true, self: true, label: project.config.project, tab, lib, repo: project.repo, out: path.join(where.projectDir, 'round-trip', second ? 'self2' : 'self'), mode: tier, tokens,
     // (on --second, the contract the markup was drawn from: the first reading's anatomy, for the names and rings it keeps)
     ...(second && { drawnFrom: c }),
-    value: (x, from) => (typeof x === 'string' ? tokenAt.read(x, tier, from) ?? x : x), tokensUnread: tokenAt.unread, tokensUnsaid: tokenAt.unsaid, tokenHome: tokenAt.homeOf,
+    value: (x, from, pins) => (typeof x === 'string' ? tokenAt.read(x, tier, from, pins) ?? x : x), tokensUnread: tokenAt.unread, tokensUnsaid: tokenAt.unsaid, tokenHome: tokenAt.homeOf,
     textStyle: (n) => (tokens.textStyles || []).find((x) => x.name === n),
     components: project.paths.components, story: t.mapping.storyId, container, m: { story: t.mapping.storyId, axes: t.mapping.axes }, root: t.mapping.root, pseudoOf: G.pseudoOf,
     // whose sheet a rule of the page stands in: one sheet holds every component's (siteFiles' all.css), so by the text of

@@ -257,7 +257,7 @@ export function tokenLists(snapshot = {}, { readToken, modesNamed, atRest, perce
     for (const name of Object.keys((c.values || {})[base] || {})) {
       // (one that leads to a collection this snapshot does not hold is not known at rest, and is listed so; and the mode called Dark, which a token of one mode takes from the collection it aliases)
       const { value: v, unread: why, unsaid: old } = readToken(snapshot, name, rest, collection), dark = hasDark ? readToken(snapshot, name, 'dark', collection) : {};
-      for (const x of [why, dark.unread]) if (x) unread.add(x);
+      for (const x of [why, dark.unread && `${dark.unread}: a preview on dark shows its light value`]) if (x) unread.add(x);
       for (const x of [old, dark.unsaid]) if (x) unsaid.add(x);
       if (typeof v === 'string' && /^#|^rgba?\(/.test(v)) colours.push(scoped({ group: collection, name, value: v, ...(typeof dark.value === 'string' && dark.value !== v ? { dark: dark.value } : {}) }, name));
       else if (typeof v === 'number') lengths.push(scoped({ group: name.split('/')[0], name, value: v, ...(percent && percent(name) && { percent: true }) }, name));

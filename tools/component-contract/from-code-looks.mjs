@@ -6,7 +6,7 @@ import { shadowOrder, parseColour, splitTop, WEIGHTS } from '../parity/values.mj
 import { cssShadows, authoredRule, authoredOwn } from '../parity/external.mjs';
 import { kebab } from './layers.mjs';
 import { ringOf, pseudoClasses, visibilityName } from './to-code.mjs';
-import { CLEARED, UNCLIPPED, fillsFromCss, sameAsRead, typeValue, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, firstFamily, NUMBER } from './rules.mjs';
+import { CLEARED, modesAt, placedModes, valueOn, UNCLIPPED, fillsFromCss, sameAsRead, typeValue, spacingFromCss, textFromCss, CASE_ROWS, DECORATION_ROWS, firstFamily, NUMBER } from './rules.mjs';
 import { perCollection, tokenProperty, collectionSlug } from '../tokens/names.mjs';
 import { compareNames } from '../shared/output.mjs';
 import { isDeepStrictEqual } from 'node:util';
@@ -40,7 +40,7 @@ export function shadowDrops(layers, isBorder) {
    Its fill likewise. The mark goes from every part. (A colour style code has none of: never read.) */
 export function readCleared(anatomy, mains, valueOf = () => undefined, { squared = false } = {}) {
   const { atProps, placedAs, placedMatch, dims, cornered } = req('./derive.cjs');
-  const painted = (v) => typeof v === 'string' && v !== CLEARED && !clearValue(v) && !clearValue(valueOf(v));
+  const painted = (v, on) => typeof v === 'string' && v !== CLEARED && !clearValue(v) && !clearValue(on(v));
   // (a layer inside a placed component: that component's part it is drawn as, at the nearest instance's props, by
   // derive's own match, once per instance)
   const partsOf = new Map();
@@ -51,7 +51,7 @@ export function readCleared(anatomy, mains, valueOf = () => undefined, { squared
     if (!m) return null;
     if (!partsOf.has(hid)) { const { M } = placedAs(anatomy, hid, m, mains); partsOf.set(hid, { M, match: placedMatch(M, Object.fromEntries(Object.keys(anatomy).filter((q) => q.startsWith(`${hid}/`)).map((q) => [q.slice(hid.length + 1), anatomy[q]]))) }); }
     const { M, match } = partsOf.get(hid), mk = match[k.slice(hid.length + 1)];
-    return mk ? M[mk] : null;
+    return mk ? { x: M[mk], on: valueOn(valueOf, M[mk], placedModes(anatomy, hid, M, mk)) } : null;
   };
   for (const [k, e] of Object.entries(anatomy)) {
     if (!e || (!e.strokeless && !e.fillless && !e.shadowless && !e.clipless && !e.blendless && !e.opaque && !e.squared)) continue;
@@ -59,12 +59,12 @@ export function readCleared(anatomy, mains, valueOf = () => undefined, { squared
     delete e.strokeless; delete e.fillless; delete e.shadowless; delete e.clipless; delete e.blendless; delete e.opaque; delete e.squared;
     // a layer inside a placed component the page paints clear (`fillless`) where that component's part has a fill: cleared,
     // as to-code writes a contract's background none there (a read-only field's emptied background)
-    if (e.kind !== 'instance') { const x = fill && e.background === undefined && !e.paint && partOf(k); if (x && x.kind === e.kind && painted(x.background)) e.background = CLEARED; continue; }
+    if (e.kind !== 'instance') { const { x, on } = (fill && e.background === undefined && !e.paint && partOf(k)) || {}; if (x && x.kind === e.kind && painted(x.background, on)) e.background = CLEARED; continue; }
     const m = e.kind === 'instance' && e.component && mains(e.component, e.key), R = m && atProps(m, e.with || {}).root;
     if (stroke && R && R.border && typeof R.border === 'object' && R.border.color != null && e.border === undefined) e.border = CLEARED;
     // (and a fill the page paints clear, `fillless`, where its root has one: cleared too, as to-code writes a contract's
     // background none; never a fill merely left unread)
-    if (fill && R && typeof R.background === 'string' && R.background !== CLEARED && !clearValue(valueOf(R.background)) && e.background === undefined) e.background = CLEARED;
+    if (fill && R && typeof R.background === 'string' && R.background !== CLEARED && !clearValue(valueOn(valueOf, R, placedModes(anatomy, k, { root: R }))(R.background)) && e.background === undefined) e.background = CLEARED;
     // (and a shadow the page draws none of, `shadowless`, where its root has one; never one with no style, whose values the
     // snapshot never records and no sheet draws: drawing none of it there clears nothing)
     if (shade && R && ((typeof R.shadow === 'string' && R.shadow !== CLEARED && R.shadow !== 'literal') || (R.shadow && Array.isArray(R.shadow.layers))) && e.shadow === undefined) e.shadow = CLEARED;
@@ -97,10 +97,11 @@ export function readCleared(anatomy, mains, valueOf = () => undefined, { squared
    disabled state draws more than the dim, one under a host not disabled, or dimmed for another reason (a hover's 0.9).
    The mark goes from every part. Changes `anatomy`. */
 export function inheritedDisabled(anatomy, mains, host = null, valueOf = () => undefined) {
-  const level = (o) => { if (o == null) return 1; if (typeof o === 'number') return o; const v = Number(valueOf(o)); return Number.isFinite(v) ? v / 100 : null; };
+  // (a part's opacity, in the modes it is in: its own drawing's, or `pins`, what an instance here places)
+  const level = (d, k, pins = modesAt(d, k)) => { const x = d[k] || {}, o = x.opacity; if (o == null) return 1; if (typeof o === 'number') return o; const v = Number(valueOn(valueOf, x, pins)(o)); return Number.isFinite(v) ? v / 100 : null; };
   const near = (x, y) => x != null && y != null && Math.abs(x - y) < 0.005;
   const undimmed = (M) => Object.fromEntries(Object.entries(M).map(([k, x]) => { if (k !== 'root') return [k, x]; const { opacity: _, ...r } = x; return [k, r]; }));
-  const R = anatomy.root, dim = R ? level(R.opacity) : null, drawn = host && host.root ? level(host.root.opacity) : null;
+  const R = anatomy.root, dim = R ? level(anatomy, 'root') : null, drawn = host && host.root ? level(host, 'root') : null;
   for (const [id, e] of Object.entries(anatomy)) {
     if (!e || !e.enabledAs) continue;
     const enabled = e.enabledAs;
@@ -108,14 +109,14 @@ export function inheritedDisabled(anatomy, mains, host = null, valueOf = () => u
     if (e.kind !== 'instance' || !e.opaque || !e.with || !(dim < 1) || !near(dim, drawn)) continue;
     // (the host's root the one dim above it: no layer between dims)
     let between = false;
-    for (let up = e.parent; up && up !== 'root' && !between; up = (anatomy[up] || {}).parent) between = !near(level((anatomy[up] || {}).opacity), 1);
+    for (let up = e.parent; up && up !== 'root' && !between; up = (anatomy[up] || {}).parent) between = !near(level(anatomy, up), 1);
     const placed = host[id], m = !between && placed && placed.kind === 'instance' && e.component && mains(e.component, e.key);
     if (!m || !Object.entries(enabled).every(([ax, v]) => (placed.with || {})[ax] === v)) continue;
     const to = { ...e.with, ...enabled }, was = atProps(m, e.with), now = atProps(m, to);
-    if (!was.root || !now.root || !near(level(was.root.opacity), dim) || !near(level(now.root.opacity), 1) || !isDeepStrictEqual(undimmed(was), undimmed(now))) continue;
+    if (!was.root || !now.root || !near(level(was, 'root', placedModes(anatomy, id, was)), dim) || !near(level(now, 'root', placedModes(anatomy, id, now)), 1) || !isDeepStrictEqual(undimmed(was), undimmed(now))) continue;
     // (no part of it dimmed where its component's part at the enabled state is not, by the same value)
     const inside = Object.entries(anatomy).filter(([k]) => k.startsWith(`${id}/`));
-    if (inside.some(([k, x]) => !near(level(x.opacity), level((now[k.slice(id.length + 1)] || {}).opacity)))) continue;
+    if (inside.some(([k]) => { const at = k.slice(id.length + 1); return !near(level(anatomy, k), level(now, at, placedModes(anatomy, id, now, at))); })) continue;
     e.with = to;
   }
   return anatomy;

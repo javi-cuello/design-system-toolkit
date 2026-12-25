@@ -103,7 +103,7 @@ export const isPrivateName = hiddenFromPublishing;
 const collectionVariables = (collection) => [...(byCollection.get(collection) || new Map()).values()];
 
 // Resolve a variable name to its value in a mode, for styles whose stops name
-// a variable rather than a colour. The lookup is the store's `valueOf` — the
+// a variable rather than a colour. The lookup is the store's `readToken` — the
 // owner of "a token's value by name and mode", written after three readers
 // had each written their own. This was the fourth, and the one that matched
 // the mode by exact name: against a file spelling its mode `Dark`, a caller
@@ -111,7 +111,7 @@ const collectionVariables = (collection) => [...(byCollection.get(collection) ||
 // collections hold with different values stays the name: a paint style's stop
 // records no collection, and one picked for it could be the wrong colour.
 export const resolve = (nameOrValue, mode) => {
-  const found = tokens.valueOf(snapshot, nameOrValue, mode);
+  const found = tokens.vouched(tokens.readToken(snapshot, nameOrValue, mode)).value;
   return found === undefined ? nameOrValue : found;
 };
 

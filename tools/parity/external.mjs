@@ -32,7 +32,7 @@
  * Written 2026-10-05 from a scratch run that found three real differences in
  * one library's Button in 31 seconds.
  */
-import { CLEARED, throughHooks, hookFrom, NUMBER } from '../component-contract/rules.mjs';
+import { CLEARED, inModes, throughHooks, hookFrom, NUMBER } from '../component-contract/rules.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -92,8 +92,8 @@ export function judge(want, got, under) {
 export function expected(element, fields, value, textStyle, effectOf = () => null, unsaid = () => {}) {
   if (!element) return {};
   const out = {};
-  // (each name read in the collection the element records it bound in, where several hold it)
-  const read = (t) => value(t, typeof t === 'string' ? (element.collections || {})[t] : undefined);
+  // (each name read in the collection the element records it bound in, where several hold it, and in the modes it is drawn in, inModes)
+  const read = (t) => value(t, typeof t === 'string' ? (element.collections || {})[t] : undefined, element.modesIn);
   const tok = (t) => ({ token: typeof t === 'string' ? t : null, v: read(t) });
   const number = (field, t, { named = true } = {}) => { const { token, v } = tok(t); if (typeof v === 'number') out[field] = { want: v, token: named ? token : null }; else unsaid(field, t); };
   // (a paint the contract says cleared, rules.mjs CLEARED, draws nothing)
@@ -151,7 +151,7 @@ const strokeWeight = ({ width, sides }) => {
 
 /* Why a field `expected` told as unsaid is not compared: `what` it holds, in the element's own collection (`from`), as
    tokens.cjs readToken says it. */
-export function whyUnread(tokens, mode, field, what, from) {
+export function whyUnread(tokens, mode, field, what, from, modesIn) {
   if (what == null) return 'the design states none';
   if (field === 'line-height' && what === AUTO_LINE) return 'its line height is Auto, which Figma draws from the font file and states no number for';
   const held = (list) => styleNamed(list, what).held;
@@ -160,13 +160,13 @@ export function whyUnread(tokens, mode, field, what, from) {
   if (typeof what === 'object' || /^IMAGE:/.test(what)) return 'the design paints a picture, a gradient or several paints, not one colour';
   if (field === 'typography' && held(tokens.textStyles) > 1) return `${held(tokens.textStyles)} text styles are named ${what}, and the layer states its name alone`;
   if (field === 'typography') return `the snapshot holds no text style it names: ${what}`;
-  const { value, unread } = req('../snapshot/tokens.cjs').readToken(tokens, what, mode, from);
+  const { value, unread } = req('../snapshot/tokens.cjs').readPinned(tokens, what, mode, modesIn, from);
   return unread ? `its value is not read: ${unread}` : `${what} holds ${JSON.stringify(value)}, which is no ${/color|background/.test(field) ? 'colour' : 'number'}`;
 }
 /* The fields of an element nothing can be expected of, each with why (`why(field, what, from)`), where `expected` tells
    of them and gives no value for any part: said as that, never as an element the story does not show. */
 export function unreadFields(element, fields, value, textStyle, effectOf, why) {
-  return fields.flatMap((f) => { const told = []; const got = expected(element, [f], value, textStyle, effectOf, (k, what) => told.push(why(k, what, (element.collections || {})[what]))); return told.length && !Object.keys(got).length ? [{ field: f, why: told[0] }] : []; });
+  return fields.flatMap((f) => { const told = []; const got = expected(element, [f], value, textStyle, effectOf, (k, what) => told.push(why(k, what, (element.collections || {})[what], element.modesIn))); return told.length && !Object.keys(got).length ? [{ field: f, why: told[0] }] : []; });
 }
 
 /* What the code audit reads of each mapped element, asked of the parity engine's one probe (probe.mjs) and derived
@@ -1070,7 +1070,7 @@ export async function pairedElements(tab, show, contract, map, value, textStyle,
   await show(map.story, args, map);
   // the whole page: an open overlay is drawn in a portal beside the story's root, not in it
   const nodes = await call(tab, collect, 'body');
-  const at = expand(contract, defaults);
+  const at = inModes(expand(contract, defaults));
   const inInstance = (id) => insideAudited(id, at, audited);
   const own = Object.fromEntries(Object.entries(at).filter(([id]) => !inInstance(id)));
   // the toolkit's own markup names each part as its generator does (data-part): the chain of names down to it
@@ -1094,7 +1094,7 @@ export async function pairedElements(tab, show, contract, map, value, textStyle,
   const home = top ? instanceOf(top[1].node, nodes) : null;
   {
     for (const when of tries) {
-      const at2 = expand(contract, when);
+      const at2 = inModes(expand(contract, when));
       // still unpaired: not found, not the same element under the name a swap gives it (circleAlert, circleX…)
       const known = (id) => id in found || `${id}@space` in found || Object.keys(found).some((k) => elementIn({ [id]: true }, elementOfKey(k)) === id);
       // a part inside an instance is that component's, as everywhere else in the run
@@ -1608,7 +1608,7 @@ const pxOf = (v) => (v != null && PX_LENGTH.test(String(v).trim()) ? +parseFloat
    previews), loaded in a browser tab. The code audit and the contract from
    code (tools/component-contract/from-code.mjs) both start here. */
 export async function openLibrary(label, { rebuild = false } = {}) {
-  const { valueOf } = req('../snapshot/tokens.cjs');
+  const { readPinned, vouched } = req('../snapshot/tokens.cjs');
   const { bridge } = req('../component-contract/derive.cjs');
   const { loadParity } = await import('./project.mjs');
   const { session } = await import('./session.mjs');
@@ -1630,7 +1630,7 @@ export async function openLibrary(label, { rebuild = false } = {}) {
   const map = { components, mode: P.tiers[0], tokens: P.tokens, ...(lib.frameworkProfile.instance && { rootClass: lib.frameworkProfile.instance }) };
   const tokens = project.snapshot;
   // (a token left unread gives its name back, which no reader takes for a value: expected here, isToken and heightRow in from-code)
-  const value = (t, from) => (typeof t === 'string' ? valueOf(tokens, t, map.mode, from) ?? t : t);
+  const value = (t, from, modesIn) => (typeof t === 'string' ? vouched(readPinned(tokens, t, map.mode, modesIn, from)).value ?? t : t);
   const textStyle = (name) => styleNamed(tokens.textStyles, name).style;
   const effectOf = (name) => styleNamed(tokens.effects, name).style;
   const out = project.storybookOut;
@@ -1683,7 +1683,7 @@ export async function openLibrary(label, { rebuild = false } = {}) {
   };
   // (the pinned build read, as a reading records it: its tag and its stories' hash)
   const built = pinned && { tag: pinned.tag, index: pinned.index };
-  return { where, ctx, lib, libKey: project.libKey, repo, dir: where.parity, map, tokens, value, textStyle, effectOf, out, page: S.PAGE, show, tab, valueOf, entryOf, built, close: () => S.close() };
+  return { where, ctx, lib, libKey: project.libKey, repo, dir: where.parity, map, tokens, value, textStyle, effectOf, out, page: S.PAGE, show, tab, entryOf, built, close: () => S.close() };
 }
 
 async function main() {
@@ -1701,7 +1701,6 @@ async function main() {
   // every run writes the project's parity report: refused from a toolkit branch (shared/trial.cjs)
   req('../shared/trial.cjs').refuseLabelWrite(label);
   const { expand } = req('../component-contract/derive.cjs');
-  const { valueOf } = req('../snapshot/tokens.cjs');
   const { navigate, forceState, call, waitFor } = await import('../shared/cdp.mjs');
 
   let opened;
@@ -1744,7 +1743,7 @@ async function main() {
   const contracts = sha(...allContracts.map((c) => JSON.stringify(c)));
   const lock = lockfiles(repo, repo).lock.map((f) => fs.readFileSync(f)).join('');
   const shared = sha(engine, fs.readFileSync(path.join(out, '.parity-hash'), 'utf8'), fs.readFileSync(where.paths.tokens, 'utf8'), contracts, sha(lock), map.mode, String(autoPair), JSON.stringify([lib.frameworkComponents, lib.codeProfile, lib.frameworkProfile]), [...audited].sort().join('|'));
-  const why = (field, what, from) => whyUnread(tokens, map.mode, field, what, from);
+  const why = (field, what, from, modesIn) => whyUnread(tokens, map.mode, field, what, from, modesIn);
   let reused = 0;
   const t0 = Date.now();
   try {
@@ -1777,7 +1776,7 @@ async function main() {
       if (!Object.keys(m.elements).length) {
         // a contract with nothing to compare is not a pairing that failed: an icon container's one value is its icon's fixed size
         const { fieldsFor } = await import('./pair.mjs');
-        const any = Object.values(Object.assign({}, c.anatomy, ...(c.variants || []).map((v) => v.add || {}))).some((e) => fieldsFor(e, value).length);
+        const any = Object.values(inModes(Object.assign({}, c.anatomy, ...(c.variants || []).map((v) => v.add || {})))).some((e) => fieldsFor(e, value).length);
         report.components[name] = { story, error: any ? 'no element of the contract could be found in the story' : 'the contract defines nothing the audit compares (a fixed size is not compared)' };
         continue;
       }
@@ -1812,7 +1811,7 @@ async function main() {
           const w = await authoredWidth(tab, e.selector, 'border-top-width');
           if (w != null && Math.floor(w) === g['border-width']) g['border-width'] = w;
         }
-        const anatomy = expand(c, when);
+        const anatomy = inModes(expand(c, when));
         // only where the design draws the element: Chip's icon is absent with the icon off, on both sides
         for (const id of Object.keys(m.elements)) { if (!elementIn(anatomy, elementOfKey(id))) continue; const s = (seen[id] = seen[id] || { total: 0, missing: 0, invisible: 0 }); s.total++; if (!got[id]) s.missing++; else if (!got[id].__size) s.invisible++; }
         for (const [id, e] of Object.entries(m.elements)) {
@@ -1840,7 +1839,7 @@ async function main() {
       // and the prop values the map skips (State loading)
       {
         const { fieldsFor } = await import('./pair.mjs');
-        const defined = Object.assign({}, c.anatomy, ...(c.variants || []).map((v) => v.add || {}));
+        const defined = inModes(Object.assign({}, c.anatomy, ...(c.variants || []).map((v) => v.add || {})));
         const measured = Object.keys(m.elements).map((k) => elementOfKey(k));
         const listed = new Set(notCompared.map((x) => x.element));
         // a part inside an instance is that component's, compared in its own audit (a FAB menu's buttons)

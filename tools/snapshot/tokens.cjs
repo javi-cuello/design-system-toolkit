@@ -50,6 +50,8 @@ const modeOf = (entry, asked) => {
 const modesPinned = (entry, pin) => (entry.modes || Object.keys(entry.values || {})).filter((m) => slugOf(m) !== '' && slugOf(m) === slugOf(String(pin)));
 /** Why `name` has no value where `collection` is asked for a mode that `alike`, two of its own, fit. */
 const twoModes = (name, collection, asked, alike) => `${name}, for which ${collection} has two modes ${asked} may be, ${alike.join(' and ')}`;
+/** Why a pin settles no mode of a collection, whose modes it fits are `fit` (modesPinned): two, or none. */
+const unsettled = (name, collection, asked, fit) => (fit.length ? twoModes(name, collection, asked, fit) : `${name}, for which ${collection} has no mode ${asked}`);
 /** The mode Figma draws a collection in where nobody set one: its default, its first where a snapshot predates it. */
 const baseMode = (entry) => { const modes = entry.modes || Object.keys(entry.values || {}); return modes.includes(entry.defaultMode) ? entry.defaultMode : modes[0]; };
 /** Every collection in its default mode ({ collection: mode }), as a page or a layer nobody set a mode on is drawn: what a caller gives
@@ -70,6 +72,44 @@ function withAxes(snapshot, modes) {
   const axes = axesIn(snapshot), out = {};
   for (const [c, m] of Object.entries(modes)) for (const n of (axes.find((a) => a.names.includes(c)) || { names: [] }).names) { const own = modesNamed(snapshot.collections[n], m); if (own.length) out[n] = own.length === 1 ? own[0] : m; }
   return { ...out, ...modes };
+}
+/* The collections an alias of the snapshot leads to that it does not hold, by the axis key a layer's mode of one is written under
+ * (its slug), kept with the snapshot's collections. */
+const unheldIn = new WeakMap();
+function unheld({ collections }) {
+  if (!unheldIn.has(collections)) {
+    const names = new Set(Object.values(collections).flatMap((c) => Object.values(c.aliasTo || {}).flatMap((of) => Object.values(of).flatMap((to) => [to.collection, ...(to.further || [])]))).filter((n) => n && !Object.hasOwn(collections, n)));
+    unheldIn.set(collections, [...names].map((n) => ({ key: slugOf(n), names: [n], away: true })));
+  }
+  return unheldIn.get(collections);
+}
+/** The modes a contract sets a layer to, by collection: `set`, the mode each is in, and `lost`, each whose pin settles none
+ *  ({ collection, pin, fit }, modesPinned). `pins`: [{ key, mode, in }] (rules.mjs modesAt), the later winning and `in` the one
+ *  collection it is set on; or { axis key: mode }, which moves the whole axis, as an attribute in code does. */
+function pinnedIn(snapshot, pins) {
+  const set = {}, lost = {}, axes = [...axesIn(snapshot), ...unheld(snapshot)];
+  for (const { key, mode, in: one } of Array.isArray(pins) ? pins : Object.entries(pins || {}).map(([k, m]) => ({ key: k, mode: m }))) {
+    const keyed = axes.filter((a) => a.key === key), its = one && keyed.find((a) => a.names.includes(one));
+    for (const { names, away } of its ? [{ ...its, names: [one] }] : keyed) for (const n of names) {
+      // (a collection not held whose key another has too: which of them the pin is of is not said, so its mode is none stated)
+      const fit = away ? [its || keyed.length === 1 ? mode : 'a mode not stated'] : modesPinned(snapshot.collections[n], mode);
+      delete set[n]; delete lost[n];
+      if (fit.length === 1) set[n] = fit[0]; else lost[n] = { collection: n, pin: mode, fit };
+    }
+  }
+  return { set, lost: Object.values(lost) };
+}
+/** Why `name` of `collection` has no value under a pin of `lost` (pinnedIn): one it is read through, settled in no mode; or null. */
+function lostUnder(snapshot, collection, name, lost) {
+  const through = lost.length ? reachOf(snapshot, collection, name).through : [], at = lost.find((x) => x.collection === collection || through.includes(x.collection));
+  return at ? unsettled(name, at.collection, at.pin, at.fit) : null;
+}
+/** readToken for a layer a contract sets to modes of its own (`pins`), every other collection asked for `mode`. */
+function readPinned(snapshot, name, mode, pins, from) {
+  if (!pins || (Array.isArray(pins) && !pins.length) || !snapshot || !snapshot.collections) return readToken(snapshot, name, mode, from);
+  const { set, lost } = pinnedIn(snapshot, pins), named = from === undefined ? null : [].concat(from);
+  const among = Object.keys(snapshot.collections).filter((c) => (!named || named.includes(c)) && holds(snapshot.collections[c], name)), why = among.map((c) => lostUnder(snapshot, c, name, lost)).find(Boolean);
+  return why ? { unread: why, among } : readToken(snapshot, name, { ...set, default: mode }, from);
 }
 const same = (values) => values.every((v) => JSON.stringify(v) === JSON.stringify(values[0]));
 
@@ -332,4 +372,4 @@ function homesOf(...contracts) {
   return (name) => (homes.get(name) ? [...homes.get(name)] : undefined);
 }
 
-module.exports = { aliasHome, modeOf, modesNamed, modesPinned, twoModes, opacityDivisor, valueOf, readToken, valueAt, valueUnder, withAxes, baseMode, atRest, readings, everyValue, reachOf, unreadNote, doubtNote, vouched, told, homesOf };
+module.exports = { aliasHome, modeOf, modesNamed, modesPinned, pinnedIn, lostUnder, readPinned, twoModes, unsettled, opacityDivisor, valueOf, readToken, valueAt, valueUnder, withAxes, baseMode, atRest, readings, everyValue, reachOf, unreadNote, doubtNote, vouched, told, homesOf };

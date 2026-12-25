@@ -223,6 +223,9 @@ expect("the file counts only the tokens it owns, as the live scan does", [F.file
   expect("...with that one pinned, in its mode alone", [await seen(n, { Hues: "Dark" }), await seen(n, { Hues: "Light" })], [{ Compact: 238, Wide: 238 }, { Compact: 51, Wide: 51 }]);
   expect("...with only its own pinned, still in the other's modes", await seen(n, { Part: "Wide" }), { Light: 51, Dark: 238 });
   expect("...and a colour that points nowhere, in the mode its collection is pinned to", await seen("raw", { Part: "Wide" }), { "": 255 });
+  K.Brand = { id: "C:Brand", extends: "Hues", modes: ["Light", "Dark"], defaultMode: "Light", values: { Light: {}, Dark: {} }, alias: {}, aliasTo: {} };
+  expect("...and in a mode of a collection that extends one it is read through, not known and said why; one that extends no such one changes nothing", [Object.values(await seen(n, { Brand: "Dark" })).every((x) => /a mode of Brand, an extended collection/.test(x)), await seen("raw", { Brand: "Dark" })], [true, { Compact: 0, Wide: 255 }]);
+  delete K.Brand;
   K.Part.values = { Compact: { ...K.Part.values.Compact, dim: 100 }, Wide: { ...K.Part.values.Wide, dim: 0 } };
   const dim = factsFromSnapshot(input(fx)), numbers = async (pins) => byMode((await dim.resolveVar("dim", pins, true)).numbers);
   expect("a stored number is given in its modes where one is asked for, 0 too, a pinned one alone", [await numbers(), await numbers({ Part: "Wide" }), "numbers" in (await dim.resolveVar("dim"))], [{ Compact: 100, Wide: 0 }, { "": 0 }, false]);

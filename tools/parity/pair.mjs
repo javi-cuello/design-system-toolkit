@@ -39,7 +39,7 @@ export function fieldsFor(e, value = (v) => v) {
   if (e.border) f.push('border');
   const pad = e.layout && e.layout.padding;
   // a padding of nothing, whatever the library calls its zero, is no padding
-  if (pad && Object.values(pad).some((v) => v != null && +value(v, (e.collections || {})[v]) !== 0)) f.push('padding');
+  if (pad && Object.values(pad).some((v) => v != null && +value(v, (e.collections || {})[v], e.modesIn) !== 0)) f.push('padding');
   if (e.minWidth != null || e.minHeight != null) f.push('size');
   if (e.shadow) f.push('shadow');
   return f;

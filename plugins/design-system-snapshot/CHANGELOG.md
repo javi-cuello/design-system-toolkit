@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.155.3] - 2026-12-25
+### Fixed
+- The comment on a mode's slug names the test that holds it
+
 ## [0.155.2] - 2026-12-25
 ### Fixed
 - The dark mode is found by the token build's own rule for a mode's name, and none is taken where two fit
