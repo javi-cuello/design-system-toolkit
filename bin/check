@@ -9,6 +9,7 @@
 #   bin/check --no-fix   heal nothing: read only
 #   bin/check --serial   one step at a time, as before the scheduler
 #   bin/check --workers=N   N steps at once (default 2); steps sharing a resource never overlap
+#   bin/check --part=I/N    the I-th of N parts, from 0, where N machines share it (tools/toolkit-check/check-part.mjs)
 #
 # Green is the floor, not the answer: bin/closing's questions are what
 # catch what no script can see.
@@ -27,7 +28,7 @@ cd "$REPO"
 # --step and --list are the scheduler's own: one step run alone (tools/toolkit-check/check-parallel.mjs runs each
 # so), and the step list printed; neither goes through the lock or the record.
 case "${1:-}" in --step|--list) INNER=$1; shift ;; *) INNER= ;; esac
-for a in "$@"; do case "$a" in --quick|--no-fix|--serial|--workers=[1-9]|--workers=[1-9][0-9]) ;; *) A_BAD=1 ;; esac; done
+for a in "$@"; do case "$a" in --quick|--no-fix|--serial|--workers=[1-9]|--workers=[1-9][0-9]|--part=[0-9]*/[1-9]*) ;; *) A_BAD=1 ;; esac; done
 # A clean tree already checked with the same options gets that run's result (tools/shared/check-cache.mjs); --no-fix
 # (the pre-push run) and TOOLKIT_CHECK_FRESH=1 always run.
 # The messages of the commits a land would push (origin/main..HEAD) name no project and hold no trailer git does not
@@ -55,13 +56,15 @@ fi
 FAIL=0
 QUICK=0
 WORKERS=2
+PART=
 # an option it does not know is refused, never read as "everything": --help or a
 # typo would otherwise start the full run, healing included
-[ "$INNER" = "--step" ] || for a in "$@"; do case "$a" in --quick|--no-fix|--serial|--workers=[1-9]|--workers=[1-9][0-9]) ;; *) echo "usage: bin/check [--quick] [--no-fix] [--serial | --workers=N]   (everything takes 15 to 25 minutes; --quick about two)" >&2; exit 2 ;; esac; done
+[ "$INNER" = "--step" ] || for a in "$@"; do case "$a" in --quick|--no-fix|--serial|--workers=[1-9]|--workers=[1-9][0-9]|--part=[0-9]*/[1-9]*) ;; *) echo "usage: bin/check [--quick] [--no-fix] [--serial | --workers=N [--part=I/N]]   (everything takes 15 to 25 minutes; --quick about two)" >&2; exit 2 ;; esac; done
 case " $* " in *" --quick "*) QUICK=1 ;; esac
 FIX=--fix
 case " $* " in *" --no-fix "*) FIX= ;; esac
-for a in "$@"; do case "$a" in --serial) WORKERS=1 ;; --workers=*) WORKERS=${a#--workers=} ;; esac; done
+for a in "$@"; do case "$a" in --serial) WORKERS=1 ;; --workers=*) WORKERS=${a#--workers=} ;; --part=*) PART=${a#--part=} ;; esac; done
+[ -n "$PART" ] && [ "$WORKERS" = "1" ] && { echo "bin/check: --part runs beside others, never --serial or --workers=1" >&2; exit 2; }
 # a step run alone takes the run's healing from it: check-standards heals only when the run does
 [ "$INNER" = "--step" ] && FIX=${TOOLKIT_CHECK_FIX-}
 # A worktree however made (bin/worktree, the land tree, an agent harness's .claude/worktrees/agent-*) gets the main
@@ -1059,6 +1062,7 @@ tools/tokens/test-schema.mjs                                     -
 tools/tokens/test-sync-mode-slug.mjs                             -
 tools/tokens/test-ts.mjs                                         -
 tools/toolkit-check/test-cadence.mjs                             -
+tools/toolkit-check/test-check-part.mjs                          -
 tools/toolkit-check/test-check-parallel.mjs                      -
 tools/toolkit-check/test-check-runs.mjs                          -
 tools/toolkit-check/test-check-shares.mjs                        -
@@ -1280,11 +1284,17 @@ else
     DUR="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/check-durations.json"
     # (the scheduler writes this run's own copy, and step-times.mjs adds its runs to the shared file with this commit)
     [ -f "$DUR" ] && cp "$DUR" "$ST/before" && cp "$DUR" "$ST/after"
-    steps_list | TOOLKIT_CHECK_FIX="$FIX" node tools/toolkit-check/check-parallel.mjs --workers "$WORKERS" --limit "$LIMITS" --durations "$ST/after" --state "$ST" -- sh "$REPO/bin/check" --step
+    ( steps_list ) > "$ST/steps"
+    # (a part that could not be dealt runs nothing, and nothing run is never green; the record is this tree's own, in its git dir)
+    RAN="$(git rev-parse --path-format=absolute --git-dir)/check-part-ran"; [ -z "$PART" ] || rm -f "$RAN"
+    if [ -n "$PART" ] && ! node tools/toolkit-check/check-part.mjs "$PART" < "$ST/steps" > "$ST/part"; then rm -rf "$ST"; echo "== 1 FAILED: part $PART of the check could not be dealt, so nothing ran"; exit 1; fi
+    TOOLKIT_CHECK_FIX="$FIX" node tools/toolkit-check/check-parallel.mjs --workers "$WORKERS" --limit "$LIMITS" --durations "$ST/after" --state "$ST" -- sh "$REPO/bin/check" --step < "$ST/$([ -n "$PART" ] && echo part || echo steps)"
     gather "$ST" $?
+    [ -n "$PART" ] && [ "$FAIL" = "0" ] && cp "$ST/part" "$RAN" # what the closing job counts (check-part.mjs --whole)
     node tools/toolkit-check/step-times.mjs --keep "$ST/before" "$ST/after" --durations "$DUR" || echo "warn this run's step times were not kept"
     rm -rf "$ST"; trap unfreeze EXIT
 fi
 
-[ "$FAIL" = "0" ] && { [ "$QUICK" = "1" ] && green " (quick)" || green; } || summary
+# (a part's closing line opens with its number, so it is never read as the whole check's: gates.mjs CHECK_END)
+[ "$FAIL" = "0" ] && { [ -n "$PART" ] && printf 'part %s: ' "$PART"; [ "$QUICK" = "1" ] && green " (quick)" || green; } || summary
 exit $FAIL

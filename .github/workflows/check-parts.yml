@@ -1,0 +1,98 @@
+# bin/check divided over several machines, the trial of it: the same steps as check.yml, each in one part
+# (tools/toolkit-check/check-part.mjs deals them), and one closing job, `whole`, green only where every step of the list ran
+# in one part and passed. It gates nothing. It runs on the trial branch alone, so main keeps its one whole run.
+name: check in parts
+
+on:
+  push:
+    branches: [worktree-check-in-parts]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-parts-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CHROME: /usr/bin/google-chrome
+  # an empty folder: every step of the toolkit has to run with no project in it
+  TOOLKIT_PROJECTS_ROOT: /tmp/check-projects
+
+jobs:
+  part:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false # every part's own reds are told, as one run tells them all
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # bin/check clones this repo sparsely to run bin/get: it needs the history, not a shallow tip
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          # exact, as every dependency is: '22' took whatever a runner had cached, and a runner
+          # with 22.23.3 failed the docs builds (Astro 7.4.2 wants >=22.23.4), 2026-11-05
+          node-version: '22.23.4'
+      - name: pnpm, through corepack
+        run: |
+          corepack enable pnpm
+          corepack prepare pnpm@12.16.1 --activate
+      - name: the docs site's, system MCP's, token suites' and Figma typings' packages, from their lockfiles
+        run: |
+          (cd tools/docs-site && pnpm install --frozen-lockfile)
+          (cd tools/system-mcp && pnpm install --frozen-lockfile)
+          (cd tools/tokens && pnpm install --frozen-lockfile)
+          (cd plugins/design-system-snapshot && pnpm install --frozen-lockfile)
+      - name: let Chrome use its sandbox
+        # Ubuntu 24.04's AppArmor refuses the unprivileged user namespaces Chrome's sandbox needs
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: the sample's code, read twice through Chrome, on the machine that counts it
+        # (principle B4 counts a reading kept on its own machine; no other step asks for it)
+        continue-on-error: true
+        run: |
+          bin/check --list --no-fix | node tools/toolkit-check/check-part.mjs ${{ matrix.part }}/${{ strategy.job-total }} > "$RUNNER_TEMP/part"
+          if grep -q s_principles "$RUNNER_TEMP/part"; then node tools/component-contract/reads-twice.mjs --record; fi
+      - name: this part of bin/check
+        run: |
+          mkdir -p "$TOOLKIT_PROJECTS_ROOT"
+          git config --global user.name check
+          git config --global user.email check@localhost
+          bin/check --no-fix --workers=4 --part=${{ matrix.part }}/${{ strategy.job-total }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ran-${{ matrix.part }}
+          path: .git/check-part-ran
+          include-hidden-files: true # .git is one
+          if-no-files-found: error
+          retention-days: 7
+
+  whole:
+    needs: part
+    if: always() # a part that failed leaves this red, never skipped: a skipped job reads as passed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # bin/check clones this repo sparsely to run bin/get: it needs the history, not a shallow tip
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          # exact, as every dependency is: '22' took whatever a runner had cached, and a runner
+          # with 22.23.3 failed the docs builds (Astro 7.4.2 wants >=22.23.4), 2026-11-05
+          node-version: '22.23.4'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.part.result == 'success'
+        with:
+          path: ${{ runner.temp }}/ran
+      - name: every part passed, and the parts are the whole check
+        run: |
+          mkdir -p "$TOOLKIT_PROJECTS_ROOT"
+          test "${{ needs.part.result }}" = success
+          bin/check --list --no-fix | node tools/toolkit-check/check-part.mjs --whole "$RUNNER_TEMP/ran"

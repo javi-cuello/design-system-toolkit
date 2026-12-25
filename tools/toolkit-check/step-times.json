@@ -414,6 +414,7 @@
   "s_suite tools/tokens/test-sync-mode-slug.mjs": 120,
   "s_suite tools/tokens/test-ts.mjs": 2700,
   "s_suite tools/toolkit-check/test-cadence.mjs": 1288,
+  "s_suite tools/toolkit-check/test-check-part.mjs": 1500,
   "s_suite tools/toolkit-check/test-check-parallel.mjs": 10578,
   "s_suite tools/toolkit-check/test-check-runs.mjs": 580,
   "s_suite tools/toolkit-check/test-check-shares.mjs": 6244,

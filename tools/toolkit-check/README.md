@@ -18,6 +18,7 @@ bin/closing                                            # what is open across the
 | `check-standards.mjs` | Every rule names a check that exists, every citation resolves, every setting is registered, a changed document moves its version. Every knowledge section on code has a rule or a reason ([toolkit-standard](../../standards/toolkit-standard.md) §C). |
 | `rules.mjs`, `settings-allowlist.json` | What `check-standards.mjs` reads rules and accepted literals through. |
 | `check-parallel.mjs` | Runs `bin/check`'s steps a few at a time, the longest by its last run first, and parts steps sharing a resource. Its output reads as a serial run's. A step past 30 min is killed and named red. Flags: --workers, --limit, --durations, --state. |
+| `check-part.mjs` + `check-part-times.json` | Deals `bin/check`'s steps over several machines (`bin/check --part=I/N`), and tells whether the parts together ran every step once. |
 | `ceiling.mjs` | A step's ceiling, and `stepLeftMs()`: how much of it is left, so a long part skips before the kill. |
 | `project-red.mjs` | Judges a red in a step that reads a project's own data. It compares the red with the record main's own run left with `--record`, kept 14 days in `~/.toolkit/project-red`. With no record, main's toolkit reruns the step. The same red warns; another blocks. |
 | `check-runs.mjs` | Every assertion a skill's `tests/cases.md` says it runs still exists in the test it names. |
