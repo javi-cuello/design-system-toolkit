@@ -3482,6 +3482,26 @@ const forcedGlyph = (c, id, shaped) => {
 };
 // (a control's words are its element's own system colour, CSS Color 4 §6.2: a button's, a disabled one's, a link's)
 const GLYPH_INK = [['', 'CanvasText'], [':where(a[href] *)', 'LinkText'], [':where(button *)', 'ButtonText'], [':where(:disabled *)', 'GrayText']];
+const inkLines = (selector) => GLYPH_INK.map(([within, ink]) => `    ${within && selector.includes(',') ? `:is(${selector})` : selector}${within} { background: ${ink}; }`);
+const NO_FILL = /^(unset|none|transparent)$/;
+/* The glyphs whose forced colour is said once for the part (`text`, `picture`: forcedGlyph), after every rule of the part:
+   it hangs on the part alone, and was written again after each rule that fills it, over half of a logo set's sheet
+   (report e4e47068). Only where a rule of its own gives the part a background wherever the contract draws it, so the one
+   colour paints no glyph the design leaves without (a picture's, a fill: nothing takes it back); and where no other key
+   of the part sets one. Every other glyph keeps it after each rule. */
+function glyphsOnce(c, rules, shaped) {
+  const out = new Map(), ids = [...new Set(rules.flatMap((r) => Object.keys(r.parts).filter((id) => r.parts[id].has('background'))))];
+  for (const id of ids) {
+    const kind = forcedGlyph(c, id, shaped);
+    if (!kind || ids.some((x) => x !== id && x.split('::')[0] === id)) continue;
+    const gives = rules.filter((r) => !r.except && r.parts[id] && r.parts[id].has('background') && (kind === 'text' || !NO_FILL.test(r.parts[id].get('background').v)));
+    const drawnAt = [...(c.anatomy[id] ? [{}] : []), ...(c.variants || []).filter((v) => v.add && v.add[id]).map((v) => v.when || {})];
+    if (drawnAt.every((w) => gives.some((r) => Object.entries(r.when).every(([k, v]) => k in w && w[k] === v)))) out.set(id, kind);
+  }
+  return out;
+}
+/* Whether two rules can hold at once: no prop at two values, but the pointer's, whose states a browser can hold together. */
+const holdTogether = (c, a, b) => Object.entries(a.when).every(([k, v]) => !(k in b.when) || b.when[k] === v || (c.props[k] || {}).role === 'interaction');
 /* What a rule's part takes in forced colours, by property. */
 const forcedMarks = (c, r, id, decls) => (r.frame ? [['border-image', (allOf(c)[id] || {}).kind === 'text' ? `${FORCED_FRAME} / 3px` : FORCED_FRAME]] : forcedOutline(c, r, decls) ? [['outline', FORCED_OUTLINE]] : []);
 
@@ -3719,13 +3739,14 @@ function sheetOf(whole, folder, { naming, layer = 'components', settings = HOUSE
   for (const [cp, key, q] of copies) lines.push(`  ${countedByCell(`${hostSel(c, n, cp.first, '', mains, library)}${nth(cp)}`)} {`, `    ${sameHook(cp.first, q)}: var(${partHook(prefix, me, key, q)});`, '  }');
   // (a forward this component reads where it places another, as a middle one: it sets the next hook down on that one
   // instance from it, one numbered copy alone by nth-child as chain counts copies, which a rule of its own that sets the same writes as var(<forward>, <its value>), after)
-  const byFolder = (f) => Object.values(library).find((x) => folderOfC(x) === f);
+  const byFolder = (f) => Object.values(library).find((x) => folderOfC(x) === f), forwards = new Map();
   for (const [kind, , key, q, below] of rows) {
     const rest = kind === 'forward' && below.map(([f, k]) => ({ m: byFolder(f), key: k }));
     if (!rest || rest.some((x) => !x.m)) continue;
     const cp = copyAt(c, key), sel = countedByCell(hostSel(c, n, cp ? cp.first : key, '', mains, library) + (cp ? nth(cp) : ''));
-    lines.push(`  ${sel} {`, `    ${nextHook(prefix, rest, q)}: var(${forwardHook(prefix, me, key, rest, q)});`, '  }');
+    forwards.set(sel, [...(forwards.get(sel) || []), `    ${nextHook(prefix, rest, q)}: var(${forwardHook(prefix, me, key, rest, q)});`]);
   }
+  for (const [sel, own] of forwards) lines.push(`  ${sel} {`, ...own, '  }');
   // (every one it reads declared on the base rule, so a hook stands where no rule of its own writes that property)
   const baseRule = rules.find((r) => !Object.keys(r.when).length && !r.except);
   // (a placed instance's own colour hook its holder sets where a swap of this one's draws the caller's component there as
@@ -3771,7 +3792,7 @@ function sheetOf(whole, folder, { naming, layer = 'components', settings = HOUSE
   // (the root's axes it hugs on in every rule that sizes them, behind a host that draws no box: written on the host)
   const hugsOnHost = new Set(through(n, c) ? ['inline-size', 'block-size'].filter((q) => { const vs = rules.map((r) => (r.parts.root || new Map()).get(q)).filter(Boolean); return vs.length && vs.every((d) => d.v === 'fit-content'); }) : []);
   const unusable = (k) => !IDENT.test(k), atDefault = (k, v) => v === ((c.props || {})[k] || {}).default;
-  const shaped = shapedParts(c, rules);
+  const shaped = shapedParts(c, rules), once = glyphsOnce(c, rules, shaped), fills = new Map([...once.keys()].map((id) => [id, []]));
   for (const r0 of [...ordered, ...checkedFrames(c, settings)]) {
     if (Object.entries(r0.when).some(([k, v]) => unusable(k) && !atDefault(k, v)) || (r0.except || []).some(([k, v]) => unusable(k) && atDefault(k, v))) continue;
     const r = Object.entries(r0.when).some(([k]) => unusable(k)) || (r0.except || []).some(([k]) => unusable(k))
@@ -3856,9 +3877,10 @@ function sheetOf(whole, folder, { naming, layer = 'components', settings = HOUSE
       // state would show nothing; it takes an outline in the system's colour there (set by its own rule, so the rules after
       // it, a focus ring's among them, still outrank it); a checked one its frame
       // (a glyph's fill written here, by the colour of the words it stands with)
-      const fill = decls.get('background'), glyph = fill && !/^(unset|none|transparent)$/.test(fill.v) ? forcedGlyph(c, id, shaped) : null;
+      const fill = decls.get('background'), glyph = fill && !NO_FILL.test(fill.v) && !once.has(id) ? forcedGlyph(c, id, shaped) : null;
+      if (fill && once.has(id)) fills.get(id).push({ r, selector, bare: NO_FILL.test(fill.v) && (readOf(id, 'background') ? hooked(id, 'background', fill.v) : fill.v) });
       if (glyph === 'picture') lines.push('  @media (forced-colors: active) {', `    ${selector} { forced-color-adjust: none; }`, '  }');
-      if (glyph === 'text') lines.push('  @media (forced-colors: active) {', ...GLYPH_INK.map(([within, ink]) => `    ${within && selector.includes(',') ? `:is(${selector})` : selector}${within} { background: ${ink}; }`), '  }');
+      if (glyph === 'text') lines.push('  @media (forced-colors: active) {', ...inkLines(selector), '  }');
       const marks = forcedMarks(c, r, id, decls);
       if (marks.length) lines.push('  @media (forced-colors: active) {', framed(`    ${selector} { ${marks.map(([p, v]) => `${p}: ${v};`).join(' ')} }`), '  }');
       // and sets it on what it holds, so a dimmed component inside does not dim again (to a quarter)
@@ -3879,6 +3901,16 @@ function sheetOf(whole, folder, { naming, layer = 'components', settings = HOUSE
     if (r === baseRule) for (const [id, q] of unsaid) lines.push(`  ${partSel(id)}${emptied.has(`${id}\0${q}`) ? (id === 'root' && wrappedOf(c) ? `:has(> :not(${nativeOf(c)}))` : ':has(*)') : ''} {`, `    ${q}: ${hooked(id, q, CORNERS.includes(q) && reads.get(id).has('border-radius') ? hooked(id, 'border-radius', 'revert-layer') : 'revert-layer')};`, '  }');
     hoverOnly(lines, ruleAt, r, c, settings);
   }
+  // (each glyph's forced colour once, glyphsOnce; a rule that takes the fill away takes the colour too, and one that fills
+  // it again after such a rule, where both can hold, gives it back: the last of them that holds decides, as of the fills)
+  const inked = [...fills].filter(([, list]) => list.some((x) => !x.bare));
+  if (inked.length) lines.push('  @media (forced-colors: active) {', ...inked.flatMap(([id]) => (once.get(id) === 'picture' ? [`    ${partSel(id)} { forced-color-adjust: none; }`] : inkLines(partSel(id)))), '  }');
+  for (const [id, list] of inked) if (once.get(id) === 'text') list.forEach((x, i) => {
+    if (!x.bare && !list.slice(0, i).some((y) => y.bare && holdTogether(c, y.r, x.r))) return;
+    const at = lines.length;
+    lines.push('  @media (forced-colors: active) {', ...(x.bare ? [`    ${x.selector} { background: ${x.bare}; }`] : inkLines(x.selector)), '  }');
+    hoverOnly(lines, at, x.r, c, settings);
+  });
   // the inline axis's sign by direction, where a part is centred across (rules.mjs CENTRE_SHIFT) or an edge of one side is
   // drawn as an inset shadow (css.mjs alongInline): in the sheet itself, as a
   // project includes the component's sheet and nothing else of the toolkit's; also where the contract centres a layer
