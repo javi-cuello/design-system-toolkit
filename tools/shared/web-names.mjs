@@ -99,10 +99,14 @@ function literalOf(text, name) {
 function infoFrom(text) {
   const block = (k) => (new RegExp(`^  ${k}: \\{\\n([\\s\\S]*?)^  \\}`, 'm').exec(text) || [])[1], spelt = block('attributes'), props = block('properties');
   if (!spelt || !props || !/^  transform: caseInsensitiveTransform$/m.test(text)) throw new Error('web-names: property-information\'s lib/html.js is not the file this reads');
-  const to = Object.fromEntries([...spelt.matchAll(/^ {4}(\w+): '([^']+)',?$/gm)].map((m) => [m[1], m[2]]));
-  return props.split('\n').filter((l) => l.trim() && !/^\s*\/\//.test(l)).map((l) => {
-    const m = /^ {4}(\w+): (\w+(?: \| \w+)*),?(?: \/\/.*)?$/.exec(l), kinds = m && m[2].split(' | ');
+  const linesOf = (text, shape) => text.split('\n').filter((l) => l.trim() && !/^\s*\/\//.test(l)).map((l) => {
+    const m = shape.exec(l);
     if (!m) throw new Error(`web-names: property-information's line is not one this reads: ${l.trim()}`);
+    return m;
+  });
+  const to = Object.fromEntries(linesOf(spelt, /^ {4}(\w+): '([^']+)',?$/).map((m) => [m[1], m[2]]));
+  return linesOf(props, /^ {4}(\w+): (\w+(?: \| \w+)*),?(?: \/\/.*)?$/).map((m) => {
+    const kinds = m[2].split(' | ');
     return { attribute: to[low(m[1])] || low(m[1]), boolean: kinds.includes('boolean'), overloadedBoolean: kinds.includes('overloadedBoolean') };
   });
 }

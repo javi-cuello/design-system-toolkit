@@ -34,8 +34,8 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { handOff } from '../project-check/pin.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-// a project's pinned toolkit measures it, as its check runs (PS4): the live engine read a pinned project's 6,282 values as moved
-// where its pin read 1,358; so nothing of this toolkit is loaded before this
+// a project's pinned toolkit measures it, as its check runs (PS4): another version counts
+// what moved another way; so nothing of this toolkit is loaded before this
 const at = process.argv.indexOf('--repo');
 await handOff(path.resolve(at < 0 ? '.' : process.argv[at + 1] || '.'), 'tools/parity/run.mjs');
 const { loadProject, scopeTargets, componentKindsOf } = await import('./project.mjs');

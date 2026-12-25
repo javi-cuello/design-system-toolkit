@@ -39,7 +39,7 @@ const kept = (f) => fs.readFileSync(new URL(`../ui-check/vendor/html-names/${f}`
 ok('html-names.json is what the published files say', htmlNamesJson(texts, made) === fs.readFileSync(new URL('../ui-check/vendor/html-names.json', import.meta.url), 'utf8'));
 { const other = (k, a, b) => { assert.ok(texts[k].includes(a), `${k} holds ${a}`); return JSON.parse(htmlNamesJson({ ...texts, [k]: texts[k].replace(a, b) }, made)); };
   same('a word changed in any of the four files changes the table', [other('html-element-attributes', "'accesskey'", "'newkey'").global.includes('newkey'), other('html-tag-names', "'abbr'", "'newtag'").names.includes('newtag'), other('property-information', 'checked: boolean', 'checked: null').boolean.includes('checked'), other('@types/react', 'onPaste?:', 'onNew?:').handlers.includes('onNew')], [true, true, false, true]);
-  assert.throws(() => other('property-information', 'checked: boolean', 'checked: flag()'), /not one this reads/); assert.throws(() => other('html-tag-names', "'abbr'", 'more()'), SyntaxError);
+  assert.throws(() => other('property-information', 'checked: boolean', 'checked: flag()'), /not one this reads/); assert.throws(() => other('property-information', "classname: 'class'", "'classname': 'class'"), /not one this reads/); assert.throws(() => other('html-tag-names', "'abbr'", 'more()'), SyntaxError);
   ok('a line of theirs in a shape this does not read is refused, never left out', true); }
 ok('each framework\'s names say the pages they are read from and when', Object.entries(FRAMEWORK_NAMES).filter(([k]) => k !== '_note').every(([, f]) => f.source.length && f.source.every((u) => u.startsWith('https://')) && f.date));
 console.log(`${n}/${n} passed`);
