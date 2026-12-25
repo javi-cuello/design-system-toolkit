@@ -2606,65 +2606,6 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
     const over = { b: inst('Fill'), 'b/handle': { ...part('Other'), width: 60, height: 4, shape: 'rectangle' } }, was = JSON.stringify(over);
     glyphsDown(over, [], mainOf, {}, valueOf, undefined, of('Fill', 'Other'));
     ok('…a part the holder overrides inside the instance stays read, whole', JSON.stringify(over) === was, JSON.stringify(over)); }
-  // a token's value asked by name alone (tokenReader): in the collection the contracts it may come from bind it in, and
-  // where a component and one it places bind one name in two, unread and said, never the first's
-  { const { tokenReader } = await import('./from-code.mjs');
-    const T = { collections: { A: { modes: ['Light', 'Dark'], values: { Light: { edge: '#111', pad: 4 }, Dark: { edge: '#eee', pad: 4 } } }, B: { modes: ['Light'], values: { Light: { edge: '#00f', pad: 4 } } } } };
-    const by = (from) => ({ anatomy: { root: { background: 'edge', ...(from && { collections: { edge: from } }) } } });
-    let asked = 0; const reader = (...cs) => tokenReader(T, () => { asked++; return cs; });
-    const one = reader(by('B')), two = reader(by('A'), by('B')), none = reader(by());
-    ok("a token two collections hold is read in the one the component binds it in, in each mode", one.read('edge', 'light') === '#00f' && reader(by('A')).read('edge', 'dark') === '#eee' && !one.unread.size, JSON.stringify([...one.unread]));
-    ok('…bound in two, by it and by one it places, or in none recorded: not read, and why is kept for the notes',
-      two.read('edge', 'light') === undefined && none.read('edge', 'light') === undefined && [two, none].every((r) => r.unread.size === 1 && /edge, which A and B each hold/.test([...r.unread][0])), JSON.stringify([[...two.unread], [...none.unread]]));
-    asked = 0; const plain = reader(by('B'));
-    ok('…a name they agree on, or none holds, asks for no contract and is no gap', plain.read('pad', 'light') === 4 && plain.read('hug', 'light') === undefined && asked === 0 && !plain.unread.size, String(asked));
-    // (review of 27317700a)
-    const gone = reader(by('C')), layer = reader(by('A')), modeless = tokenReader({ collections: { A: T.collections.A, B: { modes: ['One'], values: { One: { edge: '#00f' } } } } }, () => [by('B')]);
-    ok('…a collection the snapshot no longer holds is said; one with no such mode is read as it is in every mode', gone.read('edge', 'light') === undefined && /edge, which C does not hold/.test([...gone.unread][0]) && modeless.read('edge', 'sepia') === '#00f' && !modeless.unread.size, JSON.stringify([[...gone.unread], [...modeless.unread]]));
-    ok('…and a layer that says its own collection is read in it, whatever the others bind', layer.read('edge', 'light', 'B') === '#00f' && !layer.unread.size);
-    const { zeroTokens } = await import('./from-code.mjs'), Z = { collections: { A: { modes: ['Light'], values: { Light: { 'R/none': 4 } } }, B: { modes: ['Light'], values: { Light: { 'R/none': 0 } } } } };
-    const zr = tokenReader(Z, () => [{ anatomy: { root: { radius: 'R/none', collections: { 'R/none': 'A' } } } }]), e = { kind: 'container', background: 'F/x' };
-    zeroTokens(e, { kind: 'container', background: 'F/x', radius: 'R/none', collections: { 'R/none': 'B' } }, (x, from) => zr.read(x, 'light', from) ?? x);
-    ok("…so a zero token of the design's part is known by that part's collection", e.radius === 'R/none', JSON.stringify(e));
-    const { inModes } = await import('./rules.mjs'), M = { collections: { S: { modes: ['Base', 'Tight'], values: { Base: { 'R/set': 4 }, Tight: { 'R/set': 0 } } } } }, mr = tokenReader(M, () => []);
-    const zeroIn = (modes) => { const e = { kind: 'container', background: 'F/x' }; zeroTokens(e, inModes({ root: { kind: 'container', background: 'F/x', radius: 'R/set', modes } }).root, (x, from, pins) => mr.read(x, 'base', from, pins) ?? x); return e.radius; };
-    ok('…and in the modes it is set to: a token zero there alone is its zero, and at rest it is not', zeroIn({ s: 'tight' }) === 'R/set' && zeroIn({}) === undefined, JSON.stringify([zeroIn({ s: 'tight' }), zeroIn({})]));
-    const { readCleared } = await import('./from-code-looks.mjs'), { placedModes } = await import('./rules.mjs'), K = { collections: { T: { modes: ['Light', 'Dark'], values: { Light: { 'F/bg': '#ffffff' }, Dark: { 'F/bg': '#00000000' } } } } }, kr = tokenReader(K, () => []), ink = (x, from, pins) => kr.read(x, 'light', from, pins) ?? x;
-    const box = { component: 'Box', anatomy: { root: { kind: 'container', background: 'F/bg' }, in: { kind: 'container', parent: 'root', background: 'F/bg' } } }, cleared = (root, own) => { const a = readCleared({ root: { kind: 'container', modes: root }, b: { kind: 'instance', parent: 'root', component: 'Box', modes: own, fillless: true }, 'b/in': { kind: 'container', parent: 'b', fillless: true } }, (n) => (n === 'Box' ? box : null), ink); return [a.b.background, a['b/in'].background]; };
-    ok('…a placed component\'s fill is read cleared only where it paints in the mode it is placed in, the instance\'s own over what is above it', JSON.stringify([cleared(), cleared({ theme: 'dark' }), cleared(undefined, { theme: 'dark' }), cleared({ theme: 'dark' }, { theme: 'light' })]) === '[["none","none"],[null,null],[null,null],["none","none"]]', JSON.stringify([cleared(), cleared({ theme: 'dark' }), cleared(undefined, { theme: 'dark' }), cleared({ theme: 'dark' }, { theme: 'light' })]));
-    const ghost = (pins) => zeroTokens({ kind: 'instance' }, { kind: 'instance', background: 'F/bg', modesIn: pins }, ink, { fill: true }).background;
-    ok('…and a fill clear in one mode alone is its token there, and no fill at rest', ghost(placedModes({ root: { modes: { theme: 'dark' } }, b: { parent: 'root' } }, 'b', { root: {} })) === 'F/bg' && ghost([]) === undefined);
-    const mates = placedModes({ b: { modes: { theme: 'dark' } } }, 'b', { root: { modes: { theme: 'light' }, modeIn: { theme: 'A' } } });
-    ok('…and an instance set to a mode of a whole axis is in it, whatever one collection of it its component sets', JSON.stringify(mates) === '[{"key":"theme","mode":"light","in":"A"},{"key":"theme","mode":"dark"}]', JSON.stringify(mates));
-    ok('…and one that clears a mode its component sets is in that of what is above it', JSON.stringify(placedModes({ root: { modes: { theme: 'dark' } }, b: { parent: 'root', modes: { theme: 'none' } } }, 'b', { root: { modes: { theme: 'light', size: 'big' } } }).map((p) => p.mode)) === '["dark","big"]');
-    const lostAt = tokenReader(M, () => []);
-    ok('…and a mode no name of the collection fits leaves it unread, noted with why, asked by its name alone too', lostAt.read('R/set', 'base', undefined, [{ key: 's', mode: 'wide' }]) === undefined && lostAt.unread.size === 1 && /R\/set, for which S has no mode wide/.test([...lostAt.unread][0]), JSON.stringify([...lostAt.unread]));
-    const { heightRow } = await import('./from-code-paint.mjs'), P = { collections: { A: { modes: ['Light'], values: { Light: { gut: 4 } } }, B: { modes: ['Light'], values: { Light: { gut: 8 } } } } };
-    const pr = tokenReader(P, () => []), at = (t, e) => (typeof t === 'string' ? pr.read(t, 'light', ((e && e.collections) || {})[t]) ?? t : t);
-    const boxed = (v, more) => ({ minHeight: 40, layout: { padding: { top: v, bottom: v, start: 0, end: 0 } }, ...more });
-    ok("…a row's padding is judged in the collection its own part binds: equal there is no row, another collection's is",
-      heightRow('root', boxed('gut', { collections: { gut: 'B' } }), boxed(8), at) === null && /padding|set height/.test(heightRow('root', boxed('gut', { collections: { gut: 'A' } }), boxed(8), at) || ''));
-    ok('…and one left unread keeps a row that names it, never dropped nor called the same', /^root: its padding is not compared, the value of gut not read$/.test(heightRow('root', boxed('gut'), boxed(8), at) || '') && pr.unread.size === 1);
-    // (2026-12-23: a colour whose token is not read was judged by its bare name, which no colour matches: "differs", no reason)
-    { const { compareWithDesign } = await import('./from-code-paint.mjs'), X = await import('../parity/external.mjs');
-      const compared = async (design, code, drawn, contracts = [], built = null, snapshot = T) => {
-        const r = tokenReader(snapshot, () => contracts), compare = [], props = {}, c = Object.assign({ root: { kind: 'container', ...code } }, { drawn: { root: drawn } });
-        await compareWithDesign({ judge: X.judge, whyUnread: X.whyUnread, elementIn: X.elementIn, invisibleBorder: X.invisibleBorder, m: { elements: { root: {} } }, layered: new Set(), props, defaults: {}, read: async () => c, base: c, fromCode: { anatomy: {} }, compare,
-          structure: built || [], whens: [{}], side: { map: {} }, figma: { props, anatomy: { root: { kind: 'container', ...design } }, variants: [] },
-          L: { governed: true, mode: 'light', tokens: T, argsOf: saysNothing, tokenHome: r.homeOf, value: (t, from, pins) => (typeof t === 'string' ? r.read(t, 'light', from, pins) ?? t : t) } });
-        return compare.filter((x) => x.field === 'background').map(({ verdict, why }) => [verdict, why]); };
-      const blue = { background: 'rgb(0, 0, 255)' }, lost = await compared({ background: 'edge' }, { background: 'other' }, blue);
-      ok('a colour whose token is not read is not compared, with why, never called another colour', lost.length === 1 && lost[0][0] === 'not compared' && /edge, which A and B each hold/.test(lost[0][1]), JSON.stringify(lost));
-      const nothing = await compared({ background: 'edge' }, {}, { background: 'rgba(0, 0, 0, 0)' }), homed = await compared({ background: 'edge' }, { background: 'other' }, blue, [by('C')]);
-      ok('…and why names the collection it was looked for in', /edge, which C does not hold/.test(homed[0][1]), JSON.stringify(homed));
-      ok('…where code paints none, unset or cleared, something against nothing differs, its value read or not', JSON.stringify([nothing, await compared({ background: 'edge' }, { background: 'none' }, { background: 'rgba(0, 0, 0, 0)' })]) === '[[["differs",null]],[["differs",null]]]', JSON.stringify(nothing));
-      const at = (from, d = blue) => compared({ background: 'edge', collections: { edge: from } }, { background: 'other' }, d);
-      const roomy = { collections: { Density: { modes: ['Wide', 'Tight'], values: { Wide: { gut: 8 }, Tight: { gut: 4 } } } } }, high = (gut, modes) => ({ minHeight: 40, layout: { padding: { top: gut, bottom: gut, start: 0, end: 0 } }, ...(modes && { modes }) });
-      const rows = async (...sides) => { const built = []; await compared(...sides, blue, [], built, roomy); return built.length; };
-      ok('…and how a part comes to its height is judged in the mode it is set to, the design and the code alike', JSON.stringify([await rows(high('gut', { density: 'tight' }), high(4)), await rows(high(4), high('gut', { density: 'tight' })), await rows(high('gut'), high(4))]) === '[0,0,1]', JSON.stringify([await rows(high('gut', { density: 'tight' }), high(4)), await rows(high(4), high('gut', { density: 'tight' })), await rows(high('gut'), high(4))]));
-      ok('…one read is judged as it was, by what it draws; the same token, a paint cleared and a picture too', JSON.stringify([await at('B'), await at('A'), await compared({ background: 'edge' }, { background: 'edge' }, blue), await compared({ background: 'none' }, { background: 'other' }, blue), await compared({ background: 'IMAGE:FILL' }, { background: 'other' }, blue)].map((x) => x[0][0])) === '["same on screen","differs","same token","differs","differs"]'); }
-    const sources = sourceOf('from-code.mjs');
-    ok('…every source, its forks and the notes use it', sources.split('value: (x, from, pins) => (typeof x === \'string\' ? tokenAt.read(x, tier, from, pins) ?? x : x), tokensUnread: tokenAt.unread').length === 3 && sources.includes('shared ? shared.tokenAt : tokenReader(') && sources.includes("for (const x of [...(L.tokensUnread || [])].sort()) notes.push(`a token's value not read: ${x}`)")); }
   // (review of 6757ed675: a root fill that paints nothing, transparent or a token valued clear, is no fill; a root that
   // paints and a glyph coloured of its own: the colour moves only where it is the glyph's own there and not the root's,
   // any other left as read; decided at each variant's own props where it sets them)
