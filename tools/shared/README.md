@@ -80,7 +80,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `figma-rest.cjs` | the one rule for a Figma REST call that is rate-limited (429) |
 | `real-path.mjs` | a path in its on-disk spelling |
 | `trial.cjs` | a branch's guard against writing a real project, and the copy to try on |
-| `judged-run.mjs` | a check's command over a project as a land judges it: `--site` gives it a site built from that copy |
+| `judged-run.mjs` | a check's command over a project as a land judges it: `--site` gives it a site built from that copy, `--build-site` builds one |
 | `output.mjs` | the same written file for the same input |
 | `dependents.mjs` | the files that read a changed file, by distance |
 | `import-closure.mjs` | the files a module runs through |
@@ -91,7 +91,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `overrides.mjs` | what a screen may set inside a placed component; the screens skills' shared classes, reset, plan and counts |
 | `screens-walk.js` | a product file's screens as the screens audit and repair read them: pages, the walk, placed instances, and the judge (Figma's reset on a clone) |
 | `screens-session.mjs` | those two skills' sessions in node: exempt pages, library keys, token, prelude, a run's service |
-| `screens-diff.mjs` | a screen at a saved version against now, through Figma's REST API: each field that differs; `--versions` lists versions |
+| `screens-diff.mjs` | a screen at a saved version against now, through Figma's REST API: `--file <key> --version <id> --screen <id>` for each field that differs, `--versions` for the list |
 | `fake-clone.mjs` | a stand-in Figma for tests, whose clone, reset and swap behave as Figma's did live |
 | `fixtures/slug-corpus.mjs` | the names every copy of the slug is tested on |
 | `built.mjs` | what a test's copy of the tree leaves out |
