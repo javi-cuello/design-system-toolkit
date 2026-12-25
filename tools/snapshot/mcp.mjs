@@ -60,8 +60,10 @@ export function stripped(source) {
   const out = [];
   let block = false;
   for (const line of source.split('\n')) {
-    const t = line.trim();
-    if (block) { if (t.includes('*/')) block = false; continue; }
+    let t = line.trim();
+    // (code after a block's end stays: the walk's `… | null} */ let mainsRead = null;` was dropped with its comment, and
+    // every cloud reading failed on the name, 2026-12-25)
+    if (block) { if (!t.includes('*/')) continue; block = false; t = t.slice(t.indexOf('*/') + 2).trim(); }
     if (t.startsWith('/*')) { if (!t.includes('*/')) block = true; else if (!t.endsWith('*/')) out.push(t); continue; }
     if (!t || t.startsWith('//')) continue;
     // a trailing comment too, where nothing before it can hold a // (no string, template, regex or URL)
