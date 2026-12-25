@@ -598,6 +598,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   // (BREAK_BASE: the base's own code cannot read the project's data, as a contract its derive no longer makes)
   if (process.env.BREAK_BASE === 'signal' && !head) process.kill(process.pid, 'SIGKILL');
   if (process.env.BREAK_BASE === 'unopened' && !head) { console.error('eval.mjs: Error: /p/specs/ax/figma.json does not parse: EMFILE: too many open files, open /p/specs/ax/figma.json'); process.exit(2); }
+  // (MADE_BY_BASE: the base reads only contracts its own write.cjs made, which leaves its mark)
+  if (process.env.MADE_BY_BASE && !head && !fs.existsSync(path.join(root, 'made-by-base'))) { console.error('1 official contract(s) are not what their specs derive now (bx): derive.cjs changed since the store was written'); process.exit(2); }
   if (process.env.BREAK_BASE && !head) { console.error('1 official contract(s) are not what their specs derive now (bx): derive.cjs changed since the store was written'); process.exit(2); }
   const refuse = Object.fromEntries(((head && process.env.REFUSE_HEAD !== undefined ? process.env.REFUSE_HEAD : process.env.REFUSE) || '').split(',').filter((x) => x.includes('=')).map((x) => x.split('=')));
   const said = {};
@@ -611,7 +613,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
 `;
   fs.writeFileSync(evalFile, stub(0));
   // (WRITE_WAIT_MS: the base's own re-derive, run to hold this change's hang to, takes so long)
-  { const f = path.join(repo, 'tools', 'component-contract', 'write.cjs'); fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^(#!.*\n)?/, (m) => `${m}if (process.env.WRITE_WAIT_MS && (process.env.TOOLKIT_PROJECTS_ROOT || '').endsWith('/rederive')) { const t = Date.now() + Number(process.env.WRITE_WAIT_MS); while (Date.now() < t); }\n`)); }
+  { const f = path.join(repo, 'tools', 'component-contract', 'write.cjs'); fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^(#!.*\n)?/, (m) => `${m}if (process.env.MADE_BY_BASE && (process.env.TOOLKIT_PROJECTS_ROOT || '').endsWith('/base')) require('fs').writeFileSync(require('path').join(process.env.TOOLKIT_PROJECTS_ROOT, 'made-by-base'), '');\nif (process.env.WRITE_WAIT_MS && (process.env.TOOLKIT_PROJECTS_ROOT || '').endsWith('/rederive')) { const t = Date.now() + Number(process.env.WRITE_WAIT_MS); while (Date.now() < t); }\n`)); }
   const home = path.join(R, 'p', 'figma-design-system');
   fs.mkdirSync(path.join(home, 'round-trip'), { recursive: true });
   fs.writeFileSync(path.join(home, 'design-system-context.md'), '# p\n');
@@ -1117,6 +1119,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     const next = gate({ TOOLKIT_OWED_FILE: words }), two = wordsOf();
     ok('the next land judges an owed project from the base it is owed from, the unjudged change and its trailer in range', next.status === 0 && new RegExp(`^owed: ${p}: .*judged from ${from.slice(0, 9)}`, 'm').test(next.stdout) && /self predicted cell: 0 → 1, as the change says: another branch's reason/.test(next.stdout), said(next));
     ok('…and says it judged from there', two.length === 1 && two[0].slow === false && two[0].base === from, JSON.stringify(two));
+    // (the land that owed it moved the derive too: its contracts are re-derived since, and the older base's reader refuses them)
+    const moved_ = gate({ MADE_BY_BASE: '1', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-owed-moved'), TOOLKIT_OWED_FILE: words }), three = wordsOf();
+    ok('…its base reading contracts its own derive makes, whatever the land since left', moved_.status === 0 && three.length === 1 && three[0].slow === false && three[0].base === from, said(moved_) + JSON.stringify(three));
+    const never = gate({ BREAK_BASE: '1', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-owed-never'), TOOLKIT_OWED_FILE: words }), four = wordsOf();
+    ok('…and one that base cannot read at all stays owed, this change judged on it from its own base', four.every((w) => w.base !== from) && /cannot read it, the project's own/.test(never.stdout) && /no reading can move/.test(never.stdout), said(never) + JSON.stringify(four));
     fs.rmSync(record); git('checkout', '-q', 'work'); git('branch', '-f', 'main', was); git('branch', '-q', '-D', 'owed');
   }
 
