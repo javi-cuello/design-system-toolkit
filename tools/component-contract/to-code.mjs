@@ -4261,9 +4261,9 @@ if (isMain) (async () => {
     // a toolkit branch writes no real project's sheets (shared/trial.cjs); --check only reads
     createRequire(import.meta.url)('../shared/trial.cjs').refuseProjectWrite(path.resolve(out));
     fs.mkdirSync(out, { recursive: true });
-    // a draft never replaces a sheet it did not write: one generated, or written by hand
-    const taken = draft && [...files.keys()].find((f) => fs.existsSync(path.join(out, f)) && !fs.readFileSync(path.join(out, f), 'utf8').includes(DRAFT));
-    if (taken) { console.error(`to-code: ${taken} is there already, and not a draft's: rename the draft, or change the component where it is made`); process.exit(1); }
+    // no sheet to-code did not write is replaced: a draft writes over a draft alone, a component's over its own or its draft
+    const taken = [...files.keys()].find((f) => fs.existsSync(path.join(out, f)) && !(draft ? [DRAFT] : [BANNER, DRAFT]).some((b) => fs.readFileSync(path.join(out, f), 'utf8').includes(b)));
+    if (taken) { console.error(draft ? `to-code: ${taken} is there already, and not a draft's: rename the draft, or change the component where it is made` : `to-code: ${taken} is there already, and to-code did not write it: move or delete it, and to-code writes the component's own`); process.exit(1); }
     if (!only.length) for (const x of ours(out)) if (!files.has(x)) { fs.rmSync(path.join(out, x)); if (gone.has(x.slice(0, -4))) console.log(`removed ${x}: ${fate(x)}`); }
     for (const [f, body] of files) fs.writeFileSync(path.join(out, f), body);
     for (const x of orphans) console.log(`kept  ${orphanSaid(x)}`);

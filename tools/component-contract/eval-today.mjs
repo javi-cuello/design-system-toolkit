@@ -157,15 +157,12 @@ export async function selfKeys(label, where, only = []) {
   const byFolder = Object.fromEntries(Object.values(library).map((c) => [c.folder, c]));
   // (only a file that is not there is empty: any other failed read would move the key unsaid, report c3b2290a)
   const read = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return ''; throw new Error(`${f} could not be read: ${e.message}`); } };
-  const own = {}, mine = {}, unscoped = [], mains = req('./derive.cjs').byComponentName(Object.values(library)), settingsOf = req('../snapshot/projects.cjs').librarySettingsFor(project.paths.components), libraries = req('../snapshot/projects.cjs').storeLibraries(project.paths.components);
-  // only what the components asked for place, transitively (every sheet is still made: one unscoped reaches them all)
+  const own = {}, mine = {}, mains = req('./derive.cjs').byComponentName(Object.values(library)), settingsOf = req('../snapshot/projects.cjs').librarySettingsFor(project.paths.components), libraries = req('../snapshot/projects.cjs').storeLibraries(project.paths.components);
+  // only what the components asked for place, transitively: the page a reading opens serves those sheets alone (site.mjs), and
+  // drawing the rest cost a one-component read of a large library its whole time (report 0db2680f)
   const need = only.length ? closureOf(library, only) : new Set(Object.keys(byFolder));
-  const drawn = drawnAll(library, { settingsOf });
-  for (const c of Object.values(library)) {
-    const { sheet } = drawn[c.folder];
-    // every sheet is on the one page: one whose rules reach past its own element reaches every reading
-    if (!scopedTo(sheet, `ds-${c.folder}`)) unscoped.push(sheet);
-    if (!need.has(c.folder)) continue;
+  const drawn = drawnAll(library, { settingsOf, only: need });
+  for (const c of Object.values(library).filter((x) => need.has(x.folder))) {
     // (null where the store holds none; one that cannot be read throws, naming its file)
     const spec = JSON.stringify(store.readSpec(project.paths.components, c.folder, { compact: true }));
     own[c.folder] = hash([JSON.stringify(c), spec, ...drawingInputs(drawn[c.folder]), JSON.stringify(propsOf(c, library, undefined, settingsOf(c.folder))), JSON.stringify(entryOf(c) || null)]);
@@ -174,7 +171,7 @@ export async function selfKeys(label, where, only = []) {
     mine[c.folder] = hash([JSON.stringify(c), spec, JSON.stringify(settingsOf(c.folder)), String(libraries ? libraries.fileOf(c.folder) : ''), ...ownIconFiles(c, library).map(({ file, svg }) => `${file}\0${svg}`)]);
   }
   // what every reading shares: the reader's code and the house settings it reads (standards/audit-settings.json: the
-  // pointer states, the pseudo-classes), the base sheet, an unscoped sheet, the tokens and the project's settings, every
+  // pointer states, the pseudo-classes), the base sheet, the tokens and the project's settings, every
   // contract (a token field offers the groups the whole library's contracts use, from-code offerFor), the
   // project's faces (each served by its content's hash, so their rules say their bytes), and the Chrome major and
   // system the page is measured in
@@ -182,7 +179,7 @@ export async function selfKeys(label, where, only = []) {
   if (chrome == null) throw chromeUnread();
   const fonts = facesOf(where).css, env = JSON.stringify((await import('../parity/session.mjs')).envOf(project));
   const project_ = [fonts, env, where.paths.styles ? read(path.join(where.paths.styles, '_tokens.scss')) : '', JSON.stringify(project.parity), JSON.stringify(tokensRead(project.snapshot, namesIn(Object.values(library)))), JSON.stringify(project.lib || null), JSON.stringify(Object.values(library)), chrome, `${process.platform} ${(await import('node:os')).release()}`];
-  const shared = hash([readerCode(), read(path.join(HERE, '..', '..', 'standards', 'audit-settings.json')), read(path.join(HERE, '..', '..', 'standards', 'naming-preferences.json')), BASE, DOM, JSON.stringify(pseudoClasses()), ...project_.slice(0, 2), ...unscoped, ...project_.slice(2)]);
+  const shared = hash([readerCode(), read(path.join(HERE, '..', '..', 'standards', 'audit-settings.json')), read(path.join(HERE, '..', '..', 'standards', 'naming-preferences.json')), BASE, DOM, JSON.stringify(pseudoClasses()), ...project_]);
   return { inputs: closureHashes(library, own, shared, only), own: closureHashes(library, mine, hash(project_), only) };
 }
 

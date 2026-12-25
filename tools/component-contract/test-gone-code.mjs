@@ -66,6 +66,13 @@ try {
       && /components\/chip\/chip\.test\.tsx is hand-written and its component is renamed, now pill: move it into components\/pill/.test(markupBefore.stderr)
       && /components\/badge\/badge\.test\.tsx is hand-written and its component is deleted from the library: delete it/.test(markupBefore.stderr), markupBefore.stderr);
 
+  // (report 00a4563b: a sheet of a component's name that to-code did not write, a person's or another tool's)
+  const tagSheet = read('styles', 'tag.css'); fs.writeFileSync(at('styles', 'tag.css'), '.mine { color: red }\n');
+  const over = run('to-code.mjs');
+  ok('a sheet to-code did not write is never replaced: refused by name, with what to do, nothing written',
+    over.status === 1 && /tag\.css is there already, and to-code did not write it/.test(over.stderr) && read('styles', 'tag.css') === '.mine { color: red }\n' && !has('styles', 'pill.css'), over.stderr);
+  fs.writeFileSync(at('styles', 'tag.css'), tagSheet);
+
   const code = run('to-code.mjs'), markup = run('to-markup.mjs');
   // (the scenario cell figma:rename-code names this test in coverage.json)
   ok('a component renamed in Figma: its generated code moves to the new name, hand-written code is named with its fix',

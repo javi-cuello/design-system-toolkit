@@ -3453,6 +3453,11 @@ if (installedChrome() != null) {
     const quiet = async (f) => { const w = console.warn; console.warn = () => {}; try { return await f(); } finally { console.warn = w; } };
     const own = async () => (await quiet(() => selfKeys('acme', where))).own, fig = () => figmaInputs(where).footer.contracts;
     const o0 = await own(), f0 = fig();
+    // (report 0db2680f: a read of one component drew its whole library first, each for up to a minute of processor time)
+    { const tmp = process.env.TMPDIR, fresh = path.join(root, 'fresh'), kept = path.join(fresh, 'toolkit-self-drawn'); fs.mkdirSync(fresh); process.env.TMPDIR = fresh;
+      try { const one = (await quiet(() => selfKeys('acme', where, ['footer']))).own, drew = fs.readdirSync(kept).map((f) => fs.readFileSync(path.join(kept, f), 'utf8')).filter((x) => x.includes('"drawn"'));
+        ok('keys asked for one component draw it and what it places alone, the same keys the whole library gives', drew.length === 2 && one.footer === o0.footer && !('card' in one), JSON.stringify([drew.length, one, o0]));
+      } finally { if (tmp === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = tmp; } }
     put(path.join(where.paths.components, 'button', 'contract.json'), { ...btn, anatomy: { root: { kind: 'container', gap: 4 } } });
     const o1 = await own(), f1 = fig();
     ok('pinned, real keys: a placed component\'s contract edited moves the placing one\'s own key and the contracts its drawing places', o1.footer !== o0.footer && f1 !== f0, JSON.stringify([o0, o1]));
