@@ -22,6 +22,8 @@ const { expand, byComponentName } = createRequire(import.meta.url)('./derive.cjs
 import { drawn as toCodeDrawn, toCss } from './to-code.mjs';
 // (this suite runs from-code.mjs's CLI, which holds the measuring lock: a lock of its own, so its children never queue on
 // the real one, where each waiter's want note kept the land's short reads off the measuring slots, report 48ec009a)
+import { parted } from '../shared/part.mjs';
+const { mine } = parted();
 { const os = await import('node:os'), fs = await import('node:fs'), path = await import('node:path');
   if (!process.env.TOOLKIT_LOCK_DIR) process.env.TOOLKIT_LOCK_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'from-code-lock-'));
   const { lockDir } = await import('../shared/lock.mjs'), { execFileSync } = await import('node:child_process');
@@ -32,7 +34,7 @@ import { judge } from '../parity/external.mjs';
 
 // a video and a coded list as the walk finds them on a page of a project's own, which to-code writes neither of (written
 // with no browser to run it, 2026-12-23: what each comes to is held by the cases on videoPaint and listSpacingSaid above)
-{ const { navigate, call } = await import('../shared/cdp.mjs'), { walkPage } = await import('./from-code-page.mjs'), { isDeepStrictEqual } = await import('node:util');
+if (mine()) { const { navigate, call } = await import('../shared/cdp.mjs'), { walkPage } = await import('./from-code-page.mjs'), { isDeepStrictEqual } = await import('node:util');
   await onPage('walk a page with a video and a list in', async (tab) => {
     await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>body { margin: 0 } .hero { display: flex; flex-direction: column; width: 400px } video { width: 320px; height: 180px; object-fit: cover; background: #102030 } ul { margin: 0; padding: 0; list-style: none } li + li { margin-top: 8px }</style><div id="stage"><div class="hero"><video><source src="none.mp4"><p>No video here</p></video><ul><li>One</li><li>Two</li></ul><a href="https://example.com/">More</a><a>Here</a></div></div>' });
     const raw = await walkPage(walkOf(call, tab, '.hero'));
@@ -45,7 +47,7 @@ import { judge } from '../parity/external.mjs';
   });
 }
 // a list's li the design does not draw goes, though the page says it may shrink (2026-12-23: read since then, it kept it)
-{ const { dropWrappers = always([]) } = await import('./from-code-paint.mjs'), design = { root: { kind: 'container' }, item: { kind: 'instance', parent: 'root' } };
+if (mine()) { const { dropWrappers = always([]) } = await import('./from-code-paint.mjs'), design = { root: { kind: 'container' }, item: { kind: 'instance', parent: 'root' } };
   const at = (li, item = {}) => ({ root: { kind: 'container' }, li: { kind: 'container', parent: 'root', order: 2, width: 'hug', ...li }, item: { kind: 'instance', parent: 'li', order: 0, flexShrink: 0, ...item } });
   const run = (a, said = always(false)) => [dropWrappers(a, design, said), a], [gone, left] = run(at({ flexShrink: 1 })), [, plain] = run(at({}));
   ok('a wrapper the design does not draw is dropped though it may shrink, its layer in its place giving way as it did', gone.join() === 'li' && !left.li && left.item.parent === 'root' && left.item.order === 2 && left.item.flexShrink === 1 && !('flexShrink' in plain.item), JSON.stringify([gone, left, plain]));
@@ -53,7 +55,7 @@ import { judge } from '../parity/external.mjs';
 }
 // a textarea scrolls by the browser's own sheet: the scroll is the component's where a rule of its author's says how either
 // axis overflows; and a text entry the design draws as a box is that box, its words a text in it (2026-12-23)
-{ const { navigate, call } = await import('../shared/cdp.mjs'), PAGE = await import('./from-code-page.mjs'), { ownClips } = await import('./from-code-places.mjs'), X = await import('../parity/external.mjs');
+if (mine()) { const { navigate, call } = await import('../shared/cdp.mjs'), PAGE = await import('./from-code-page.mjs'), { ownClips } = await import('./from-code-places.mjs'), X = await import('../parity/external.mjs');
   await onPage('read whose a scroll is in', async (tab) => {
     await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>.bar > * { width: 60px; height: 40px; background: #eee } .asked { overflow: auto } .axis { overflow-y: scroll } .logical { overflow-block: auto } .box { overflow: auto }</style><div id="stage"><div class="bar"><textarea class="bare">A</textarea><textarea class="asked">B</textarea><textarea class="axis">C</textarea><textarea class="logical">D</textarea><div class="box"><p style="height: 90px">E</p></div></div></div>` });
     const walked = (more = {}) => PAGE.walkPage(walkOf(call, tab, '.bar', more));
@@ -76,7 +78,7 @@ import { judge } from '../parity/external.mjs';
   });
 }
 // which of two parts out of the flow paints on top is read from all that stacks each, a wrapper that is no part included
-{ const { navigate, call } = await import('../shared/cdp.mjs'), { walkPage } = await import('./from-code-page.mjs');
+if (mine()) { const { navigate, call } = await import('../shared/cdp.mjs'), { walkPage } = await import('./from-code-page.mjs');
   await onPage('read what paints over what', async (tab) => {
     const orders = async (inside, said = false) => { await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>.bar { position: relative; width: 90px; height: 90px } .bar__a, .bar__b { position: absolute; inset: 0; background: #eee } dialog { padding: 0; border: 0 }</style><div id="stage"><div class="bar">${inside}</div></div>` });
       await call(tab, () => { const d = document.querySelector('dialog'); if (d) d.showModal(); return true; });
@@ -97,7 +99,7 @@ import { judge } from '../parity/external.mjs';
 }
 // a field, a select and a picture are cut by the browser's own sheet, an input's by !important: what each computes to is
 // no word of the component's, and its author's hidden computes to clip there too (2026-12-23)
-{ const { navigate, call } = await import('../shared/cdp.mjs'), PAGE = await import('./from-code-page.mjs'), { ownClips } = await import('./from-code-places.mjs'), X = await import('../parity/external.mjs');
+if (mine()) { const { navigate, call } = await import('../shared/cdp.mjs'), PAGE = await import('./from-code-page.mjs'), { ownClips } = await import('./from-code-places.mjs'), X = await import('../parity/external.mjs');
   await onPage('read whose a cut is in', async (tab) => {
     const PICTURE = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2210%22 height=%2210%22/%3E';
     await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>.bar > * { width: 60px; height: 20px; background: #eee } .cut { overflow: hidden } .one { overflow-x: hidden } .logical { overflow-inline: hidden; overflow-block: clip } .token { --o: hidden; overflow: var(--o) } .shown { --o: visible; overflow: var(--o) } .past { overflow: clip; overflow-clip-margin: 4px }</style><div id="stage"><div class="bar"><input class="bare"><input class="cut"><input class="one"><input class="logical"><input class="token"><input class="shown"><select class="pick"><option>A</option></select><img class="pic" alt="" src="${PICTURE}"><div class="cut box">B</div><div class="past">C</div></div></div>` });
@@ -115,7 +117,7 @@ import { judge } from '../parity/external.mjs';
   });
 }
 // what a page of a project's own says that no order holds, or against the window: each said with its value (2026-12-23)
-{ const { navigate, call } = await import('../shared/cdp.mjs'), { walkPage, readSizes } = await import('./from-code-page.mjs'), { authoredWidth } = await import('../parity/external.mjs');
+if (mine()) { const { navigate, call } = await import('../shared/cdp.mjs'), { walkPage, readSizes } = await import('./from-code-page.mjs'), { authoredWidth } = await import('../parity/external.mjs');
   await onPage('walk a page with a stacked and a fixed box in', async (tab) => {
     await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>body { margin: 0 } .bar { position: fixed; inset: auto 0 0 0; z-index: 9; display: flex; cursor: pointer } .bar > * { width: 40px; height: 20px } .up { position: relative; z-index: 3 } .pin { position: fixed; top: 8px } .alone { position: relative; z-index: 4 } .bar > .grow { width: auto; flex: 1 1 200px } .tiles { display: grid; grid-template-columns: 16px 16px; gap: 8px 4px }</style><div id="stage"><div class="bar"><div class="up">A</div><div class="plain"><b class="alone">B</b></div><div class="pin">C</div><div class="grow">D</div><div class="tiles"><i>E</i><i>F</i></div></div></div>' });
     const walked = (more = {}) => walkPage(walkOf(call, tab, '.bar', {}, more));
@@ -165,7 +167,7 @@ import { judge } from '../parity/external.mjs';
 // gives (css-flexbox-1 §7.2.1: `content` is the item's content, its width not asked), a basis written before the growth
 // (§7.1: either order), a keyword a var() gives (css-variables-1 §3), the prefixed name of `stretch` (css-sizing-4,
 // stretch-fit sizing) and a text's declarations (css-text-4, css-writing-modes-4 §5.1, SVG 2 text-rendering)
-{ const fs = await import('node:fs'), { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
+if (mine()) { const fs = await import('node:fs'), { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
   if (!fs.existsSync(findChrome())) ok('Chrome is here to read declarations in (none found: install Chrome, the toolkit\'s one browser)', false);
   else {
     const { readSizes } = await import('./from-code-page.mjs'), { authoredWidth } = await import('../parity/external.mjs'), { textTypeSource, TEXT_READ } = await import('./from-code-type.mjs');
@@ -223,7 +225,7 @@ import { judge } from '../parity/external.mjs';
 
 // browser-fact:percent-height-resolves: the heights Chrome draws are what sizeFromCss says of the same declarations: hug at the
 // content's 10, a share at that share of the parent, a fill at the whole of it
-{ const { navigate, call } = await import('../shared/cdp.mjs'), { sizeFromCss } = await import('./rules.mjs');
+if (mine()) { const { navigate, call } = await import('../shared/cdp.mjs'), { sizeFromCss } = await import('./rules.mjs');
   await onPage('draw a height in per cent in', async (tab) => {
     const row = { display: 'flex' }, grid = { display: 'grid', 'grid-template-columns': 'auto auto' }, css = (o) => Object.entries(o).map(([k, v]) => `${k}: ${v}`).join('; ');
     const ups = [row, { ...row, 'align-items': 'center' }, { display: 'block' }, grid, { ...grid, 'align-items': 'start' }], heights = ['50%', 'calc(50% - 4px)', '100%'];
@@ -273,7 +275,7 @@ import { judge } from '../parity/external.mjs';
 // the fields only a page shows, read whole from one component the toolkit writes: grid-gap strokes-in-layout max-width
 // align-left-center-right align-justified css-color-mix shadow-on-text mixed-ranges; and a text's link, which its sheet
 // says is the markup's to hold (css.mjs), so none is read here and a project's own page above reads one
-{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process'), { isDeepStrictEqual } = await import('node:util');
+if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process'), { isDeepStrictEqual } = await import('node:util');
   const { findChrome } = await import('../shared/cdp.mjs'), { face } = await import('./fixtures/face.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'page-fields-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
   try {
@@ -332,7 +334,7 @@ import { judge } from '../parity/external.mjs';
 
 // a centred stroke read back as css.mjs draws one of a width not whole: an inset and an outer ring of one colour and one
 // spread, the stroke twice that spread (a spinner's 1.4933 arc read 1 off a snapped outline, 2026-11-28)
-{ const C = 'rgb(23, 43, 77)';
+if (mine()) { const C = 'rgb(23, 43, 77)';
   const r = centreRing(['rgb(0, 0, 0) 0px 2px 4px 0px', `${C} 0px 0px 0px 0.74665px inset`, `${C} 0px 0px 0px 0.74665px`]);
   // covers from-code: stroke-center
   ok('an inset and an outer ring of one colour and spread are a centred stroke of twice the spread', JSON.stringify(r) === `{"colour":"${C}","width":1.4933,"used":[1,2]}`, JSON.stringify(r));
@@ -341,7 +343,7 @@ import { judge } from '../parity/external.mjs';
 // a value a control takes as `inherit` is read as its parent's as written, none where the parent writes none: to-code's
 // box-less host passes its holder's place to its control so (a notification's close button, pinned top and end, read
 // stretched on both axes off its `inset: inherit`, 2026-12-20)
-{ const { authoredWidth } = await import('../parity/external.mjs');
+if (mine()) { const { authoredWidth } = await import('../parity/external.mjs');
   const sel = '[data-contract-id="close"] > :first-child';
   const cache = new Map([[sel, [[{ cssProperties: [{ name: 'position', value: 'inherit' }, { name: 'left', value: 'inherit' }, { name: 'right', value: 'inherit' }, { name: 'inline-size', value: 'inherit' }] }],
     [{ cssProperties: [{ name: 'position', value: 'absolute' }, { name: 'right', value: '0px' }] }], [{ cssProperties: [{ name: 'left', value: '9px' }] }]]]]);
@@ -354,7 +356,7 @@ import { judge } from '../parity/external.mjs';
 // …by any name the parent writes it under: a holder writes its place logically (inset-inline-end), its control takes
 // `inset: inherit` (right); an inherited property past a parent that writes none; the word in any case; and every reader
 // of a written value follows it alike (review of 64195a16c, 2026-12-20)
-{ const { authoredWidth, authoredValue, authoredSide, varChain } = await import('../parity/external.mjs');
+if (mine()) { const { authoredWidth, authoredValue, authoredSide, varChain } = await import('../parity/external.mjs');
   const L = (o) => [{ cssProperties: Object.entries(o).map(([name, value]) => ({ name, value })) }];
   const sel = '[data-contract-id="close"] > :first-child';
   const cache = new Map([[sel, [L({ right: 'inherit', top: 'INHERIT', 'margin-left': 'inherit', color: 'inherit', 'padding-left': 'Inherit', width: 'inherit', 'inline-size': 'inherit' }),
@@ -372,7 +374,7 @@ import { judge } from '../parity/external.mjs';
 }
 // an ancestor's logical sides by its own direction, not the element's: a left-to-right holder's inset-inline-end is its
 // right, though the control inside runs right to left; a right-to-left holder's is its left
-{ const { authoredWidth, authoredSide } = await import('../parity/external.mjs');
+if (mine()) { const { authoredWidth, authoredSide } = await import('../parity/external.mjs');
   const L = (o) => [{ cssProperties: Object.entries(o).map(([name, value]) => ({ name, value })) }];
   const sel = '.c';
   const ltr = new Map([[sel, [L({ direction: 'rtl', right: 'inherit', left: 'inherit', 'padding-right': 'inherit' }), L({ direction: 'ltr', 'inset-inline-end': '5px', 'padding-inline-end': '6px' })]]]);
@@ -386,7 +388,7 @@ import { judge } from '../parity/external.mjs';
   const logical = new Map([[sel, [L({ direction: 'rtl', 'inset-inline-end': 'inherit' }), L({ direction: 'ltr', right: '7px' })]]]);
   ok('…and an inherited logical side by the parent\'s direction, not the element\'s', await authoredWidth(null, sel, 'inset-inline-end', { raw: true, cache: logical }) === '7px'); }
 // the logical side's physical name by direction, through values.mjs shorthandOf's one map; any other name as it is
-{ const { physicalSide, INHERITED_CSS } = await import('../parity/external.mjs');
+if (mine()) { const { physicalSide, INHERITED_CSS } = await import('../parity/external.mjs');
   ok('a logical side is its physical longhand by direction', physicalSide('inset-inline-end') === 'right' && physicalSide('inset-inline-end', true) === 'left' && physicalSide('margin-block-start') === 'margin-top'
     && physicalSide('padding-inline-start', true) === 'padding-right' && physicalSide('border-inline-start-width') === 'border-left-width');
   ok('…and any other name is itself', physicalSide('border-inline-start') === 'border-inline-start' && physicalSide('width') === 'width' && physicalSide('inset-inline') === 'inset-inline');
@@ -395,7 +397,7 @@ import { judge } from '../parity/external.mjs';
     && !['width', 'border-color', 'text-decoration-color', 'text-overflow', 'opacity'].some((x) => INHERITED_CSS.test(x))); }
 // the props a mark says the component it marks is given (to-markup's data-with), read as that instance's, each
 // variant's as its set; a mark that stayed a graphic keeps none (a search's base at Large and Expanded, 2026-12-10)
-{ const { markWithRead } = await import('./from-code.mjs');
+if (mine()) { const { markWithRead } = await import('./from-code.mjs');
   const r = { anatomy: { root: { kind: 'container' }, base: { kind: 'instance', component: '_Base', with: { Size: 'L' }, markWith: { Size: 'L', Expanded: 'True' } }, g: { kind: 'graphic', markWith: { A: '1' } } },
     variants: [{ when: { size: 'medium' }, set: { 'base.markWith': { Size: 'M', Expanded: 'True' }, 'g.markWith': { A: '2' } } }] };
   markWithRead(r);
@@ -429,7 +431,7 @@ import { judge } from '../parity/external.mjs';
 // an outside stroke beside an effect, as css.mjs draws one: box-shadow's first layer, an outer ring of the stroke's
 // width, beside a clear outline of that width at offset 0 (for forced colours) — read back as the stroke, never as one
 // more shadow (a library's toggle item at focus read its clear outside stroke as a second ring, 2026-12-10)
-{ const { outsideRing } = await import('./from-code.mjs');
+if (mine()) { const { outsideRing } = await import('./from-code.mjs');
   const C = 'rgb(15, 98, 254)', T = 'rgba(0, 0, 0, 0)', forced = { style: 'solid', width: '1px', colour: T, offset: '0px' };
   const r = outsideRing([`${T} 0px 0px 0px 1px`, `${C} 0px 0px 0px 2px`], forced);
   ok('an outer ring first beside a clear outline of its width at offset 0 is an outside stroke', JSON.stringify(r) === `{"colour":"${T}","width":1,"used":[0]}`, JSON.stringify(r));
@@ -438,7 +440,7 @@ import { judge } from '../parity/external.mjs';
     !outsideRing([`${T} 0px 0px 0px 1px`, `${C} 0px 0px 0px 2px`], null) && !outsideRing([`${T} 0px 0px 0px 1px`], { ...forced, offset: '-1px' }) && !outsideRing([`${T} 0px 0px 0px 2px`], forced)
     && !outsideRing([`${T} 0px 0px 0px 1px inset`], forced) && !outsideRing([`${T} 0px 0px 4px 1px`], forced) && !outsideRing([`${T} 0px 0px 0px 1px`], { ...forced, colour: C })); }
 // a box-shadow no style draws, read back as the layers css.mjs drew it from (2026-11-28)
-{ const { cssShadows } = await import('../parity/external.mjs');
+if (mine()) { const { cssShadows } = await import('../parity/external.mjs');
   const s = await shadowLayers(cssShadows('rgba(0, 0, 0, 0.25) 0px 1px 3px 2px inset, rgb(1, 2, 3) 0px 2.5px 6px 0px'), async (c) => (c.startsWith('rgba') ? 'Shadow/inner' : c));
   // covers from-code: drop-shadow inner-shadow shadow-spread
   ok('a box-shadow no style draws is its layers, each its type, offset, blur, spread and named colour',
@@ -446,13 +448,13 @@ import { judge } from '../parity/external.mjs';
 // each layer's colour named by that layer alone: a layer carries where it stands in the computed box-shadow (`at`), so
 // a ring's token beside it (the knob's focus stroke, var(--focus), white in a dark mode) never names an inner shadow
 // written #ffffff (carbon slider, 2026-12-18)
-{ const { cssShadows } = await import('../parity/external.mjs');
+if (mine()) { const { cssShadows } = await import('../parity/external.mjs');
   const asked = [];
   const s = await shadowLayers(cssShadows('rgb(255, 255, 255) 0px 0px 0px 3px inset').map((l) => ({ ...l, at: 1 })), async (c, l) => { asked.push(l && l.at); return c; });
   ok('a shadow layer\'s colour is asked with the layer, where it stands among the box-shadow\'s layers',
     asked.join() === '1' && s.layers[0].color === 'rgb(255, 255, 255)' && !('at' in s.layers[0]), JSON.stringify([asked, s])); }
 // …and the page keeps that place when it takes ring 0 as the border: the knob's two layers leave the inner shadow at 1 of 2
-{ const { shadowDrops } = await import('./from-code.mjs');
+if (mine()) { const { shadowDrops } = await import('./from-code.mjs');
   const knob = ['rgb(255, 255, 255) 0px 0px 0px 2px inset', 'rgb(255, 255, 255) 0px 0px 0px 3px inset'];
   const d = shadowDrops(knob, (p, i) => i === 0);
   ok('the layers left once a ring is taken as the border keep where each stood among the computed ones, and none left is null',
@@ -460,18 +462,18 @@ import { judge } from '../parity/external.mjs';
     && JSON.stringify(shadowDrops(['a', 'b', 'c'], (p, i) => i === 1).shadowAt) === '{"at":[0,2],"of":3}', JSON.stringify(d)); }
 // …and main keeps each layer's token in its place: `at` (where a layer stands, top first) is put on the layers as
 // box-shadow lists them, before shadowLayers reverses them into Figma's order, so each Figma layer asks for its own token
-{ const { shadowsWithPlaces } = await import('./from-code.mjs');
+if (mine()) { const { shadowsWithPlaces } = await import('./from-code.mjs');
   const css = 'rgb(255, 0, 0) 0px 0px 0px 2px inset, rgb(0, 0, 255) 0px 0px 0px 3px inset', tokens = ['--ring', '--inner'];
   const placed = await shadowsWithPlaces(css, { at: [0, 1], of: 2 }), s = await shadowLayers(placed, async (c, l) => tokens[l.at]);
   ok('each Figma shadow layer gets the token of its own box-shadow layer: the places attach top first, before the reverse into Figma\'s order; none known, none attached',
     placed.map((l) => l.at).join() === '0,1' && s.layers.map((l) => l.color).join() === '--inner,--ring' && s.layers.map((l) => l.spread).join() === '3,2'
     && (await shadowsWithPlaces(css, null)).every((l) => l.at == null), JSON.stringify([placed, s])); }
 // a border-image as css.mjs paints a gradient stroke, read back as that gradient paint (2026-11-28)
-{ const g = await borderGradient({ image: 'linear-gradient(90deg, rgb(255, 0, 0) 0%, rgb(0, 0, 255) 100%)', w: 40, h: 20 }, async (c) => (c === 'rgb(255, 0, 0)' ? 'Brand/start' : c));
+if (mine()) { const g = await borderGradient({ image: 'linear-gradient(90deg, rgb(255, 0, 0) 0%, rgb(0, 0, 255) 100%)', w: 40, h: 20 }, async (c) => (c === 'rgb(255, 0, 0)' ? 'Brand/start' : c));
   // covers from-code: stroke-gradient bound-gradient-stop
   ok('a border-image gradient is the stroke\'s gradient paint, each stop named', g && g.type === 'GRADIENT_LINEAR' && g.stops[0].color === 'Brand/start' && g.stops[1].color === 'rgb(0, 0, 255)' && (await borderGradient({ image: 'url(x.png)', w: 1, h: 1 }, async (c) => c)) === null, JSON.stringify(g)); }
 // box-shadow's top-first list read back in Figma's order, bottom first; a style matched the same way round (2026-11-28)
-{ const { cssShadows, shadowKey } = await import('../parity/external.mjs');
+if (mine()) { const { cssShadows, shadowKey } = await import('../parity/external.mjs');
   const css = 'rgb(0, 0, 255) 0px 2px 0px 2px, rgb(255, 0, 0) 0px 2px 0px 2px';
   const s = await shadowLayers(cssShadows(css), async (c) => c);
   const style = { name: 'Stack', layers: [{ type: 'DROP_SHADOW', x: 0, y: 2, blur: 0, spread: 2, color: 'rgb(255 0 0)' }, { type: 'DROP_SHADOW', x: 0, y: 2, blur: 0, spread: 2, color: 'rgb(0 0 255)' }] };
@@ -482,7 +484,7 @@ import { judge } from '../parity/external.mjs';
 // a line's square cap read back as css.mjs draws it: its edge's box shadowed half the edge's width along the line each
 // way in the edge's colour (a caret 16 tall inked 17, 2026-11-28); a lone shadow, one across the line, another colour's
 // or an inset one is no cap
-{ const C = 'rgb(103, 80, 164)';
+if (mine()) { const C = 'rgb(103, 80, 164)';
   const v = lineCap([0, 0, 0, 1], C, [`${C} 0px -0.5px 0px 0px`, ` ${C} 0px 0.5px 0px 0px`]);
   const h = lineCap([2, 0, 0, 0], C, ['rgb(0, 0, 0) 0px 2px 4px 0px', `${C} -1px 0px 0px 0px`, `${C} 1px 0px 0px 0px`]);
   ok('a line\'s edge shadowed half its width along it each way is its square cap, those layers taken', JSON.stringify(v) === '{"cap":"square","used":[0,1]}' && JSON.stringify(h) === '{"cap":"square","used":[1,2]}', JSON.stringify([v, h]));
@@ -493,7 +495,7 @@ import { judge } from '../parity/external.mjs';
   ok('…and a line keeps the cap read', JSON.stringify(kept.border) === '{"color":"c","width":1,"cap":"square"}', JSON.stringify(kept.border)); }
 // a line's stroke is its one leading edge, and its size across that edge 0 even where the box counts the edge in (a
 // line scaled with its parent, sized 0%, read off a box one edge tall)
-{ const scaled = lineEdge({ kind: 'graphic', width: 80, height: 1, border: { color: 'c', width: [1, 0, 0, 0], dash: 'dashed' } }, [1, 0, 0, 0], [1, 0, 0, 0]);
+if (mine()) { const scaled = lineEdge({ kind: 'graphic', width: 80, height: 1, border: { color: 'c', width: [1, 0, 0, 0], dash: 'dashed' } }, [1, 0, 0, 0], [1, 0, 0, 0]);
   ok('a line read off a box its edge makes tall is no tall: its stroke the edge, its height 0', scaled.height === 0 && scaled.width === 80 && JSON.stringify(scaled.border) === JSON.stringify({ color: 'c', width: 1, dash: 'dashed' }));
   const box = lineEdge({ kind: 'graphic', width: 80, height: 3, border: { color: 'c', width: [1, 0, 0, 0] } }, [1, 0, 0, 0], [1, 0, 0, 0]);
   ok('a box taller than its one edge is no line: its height and stroke stay as read', box.height === 3 && Array.isArray(box.border.width));
@@ -502,7 +504,7 @@ import { judge } from '../parity/external.mjs';
 // a placed icon's colour the code only inherits (currentColor, no rule of the sheet's) is dropped unless the design sets
 // one for it: a library's EpicObject places Epic, an icon the library holds no contract for, whose glyph inside is purple
 // in its own drawing; that is Epic's own, not this design's, so the inherited black is no override to compare
-{ const epic = { anatomy: { root: { kind: 'container' }, sVG: { kind: 'container', parent: 'root' }, 'sVG/icon': { kind: 'instance', parent: 'sVG', component: 'Epic', key: 'k1' },
+if (mine()) { const epic = { anatomy: { root: { kind: 'container' }, sVG: { kind: 'container', parent: 'root' }, 'sVG/icon': { kind: 'instance', parent: 'sVG', component: 'Epic', key: 'k1' },
     'sVG/icon/icon': { kind: 'container', parent: 'sVG/icon' }, 'sVG/icon/icon/glyph': { kind: 'graphic', parent: 'sVG/icon/icon', background: 'color/icon/accent/purple' } }, variants: [] };
   const held = byComponentName([{ component: 'Epic', figma: { key: 'k1' }, anatomy: { root: { kind: 'container' } } }]);
   ok('a colour inside an icon the library holds no contract for is its own: the design sets none for the placed icon',
@@ -644,7 +646,7 @@ ok('a value takes the token its field offers that holds it: a background among t
   && designTokenFor('text', '#5e0007', table, null, null, offered).token === 'Color/Text/Feedback/Danger/primary' && designTokenFor('space', 7, table, null, null, offered).value === 7);
 // 2026-12-03: a stroke drawn as an inset shadow takes its token from the shadow alone, never from a border that draws
 // nothing (a disabled row's native <button>, its reset's border colour a text token of the stroke's value in another mode)
-{ const { strokeProps } = await import('./from-code.mjs');
+if (mine()) { const { strokeProps } = await import('./from-code.mjs');
   ok('a stroke\'s token is asked of the properties that draw it: a CSS border\'s own, else the inset shadow\'s alone',
     JSON.stringify(strokeProps({ color: 'x', width: [0, 0, 0, 3], sides: {} }, 'colour')) === '["box-shadow:colour"]'
     && JSON.stringify(strokeProps({ color: 'x', width: 3, align: 'outside' }, 'width')) === '["box-shadow:width-out"]'
@@ -652,7 +654,7 @@ ok('a value takes the token its field offers that holds it: a background among t
     // (a stroke on its start or end side alone is written there as css.mjs writes it, border-inline-start or -end: its colour read there)
     && ['border-inline-start', 'border-inline-end'].every((p) => strokeProps({ color: 'x', width: [0, 1, 0, 1], inLayout: true }, 'colour').includes(p))
     && JSON.stringify(strokeProps({ color: 'x', width: [0, 1, 0, 0], inLayout: true }, 'width', 'right')) === '["border-right-width","box-shadow:width"]'); }
-{ const gap = [['Link/gap', 4.800000190734863, null, 'Link', [4.199999809265137, 4.800000190734863]], ['Link/gapWide', 4.809999942779541, null, 'Link']];
+if (mine()) { const gap = [['Link/gap', 4.800000190734863, null, 'Link', [4.199999809265137, 4.800000190734863]], ['Link/gapWide', 4.809999942779541, null, 'Link']];
   const both = [cssName('Link', 'Link/gapWide'), cssName('Link', 'Link/gap')];
   // covers from-code: var-float
   ok('the token the code wrote holds the value read to two decimals: Figma\'s 4.800000190734863 is the 4.8 read back, 4.9 is not; of two the code wrote, 4.8 is the one that holds it, never the 4.81 beside it',
@@ -668,7 +670,7 @@ ok('the token the code wrote wins over the field\'s guess, where it holds the va
 // 2026-11-28: two libraries' collections holding one name at other values are written with their collection (the token
 // build's sharedNames, from a real build of this snapshot): the property the sheet writes for each names the token, at the
 // value of the collection it was written from, and not at the other's
-{ const t = { collections: {
+if (mine()) { const t = { collections: {
     Theme: { remote: true, modes: ['Light'], values: { Light: { 'border/default': 'rgb(11 18 40 / 0.14)' } }, alias: {} },
     Legacy: { remote: true, modes: ['Light'], values: { Light: { 'border/default': 'rgb(9 30 66 / 0.14)' } }, alias: {} } } };
   const { mkdtempSync } = await import('node:fs'), { join } = await import('node:path'), { tmpdir } = await import('node:os');
@@ -713,7 +715,7 @@ ok('a collection lists a name it holds only in a mode other than the one read, w
     const r = t.find((x) => x[0] === 'Copied gap'); return t.length === 2 && t[0][0] === 'Gap 1' && !!r && r[1] === undefined && r[4].length === 1 && r[4][0] === 2; })());
 // (review: tokenTable's rows with no value at the read mode change no colour a style layer is held to: shadeIn gives such a
 // row's values in the modes it has, as for a valued row, never an undefined, and a layer bound to no row keeps its own)
-{ const { shadeIn } = await import('./from-code.mjs');
+if (mine()) { const { shadeIn } = await import('./from-code.mjs');
   const table = [['Ink', '#111111', null, 'Palette', ['#111111', '#eeeeee']], ['Copy ink', undefined, null, 'Remote', ['#111111']]];
   const l = (name) => ({ color: '#111111', ...(name && { bound: { color: { name } } }) });
   ok('shadeIn: a valued row its every mode, an unvalued one the modes it has, no undefined; bound to no row or none, its own',
@@ -728,7 +730,7 @@ ok('a property that ends in two tokens\' words names neither; only a token\'s ow
 // 2026-12-21: another library's copy under a name of its own, equal in every mode, is left out by the build and written as
 // its holder's property; that property names both, and the design's own name at the part is the one read, never another
 // token of the same value
-{
+if (mine()) {
   const slugs = { Base: 'base', 'Copy (remote)': 'copy-remote', 'Copy (remote)\0⚠️ Space/1': { slug: 'base', name: 'Space/1' } };
   const t = [['Space/1', 2, null, 'Base'], ['Space/2', 2, null, 'Base'], ['⚠️ Space/1', 2, null, 'Copy (remote)']];
   const at = (m) => namedBy('space', 2, t, ['--space-1'], { slugs }, m);
@@ -759,14 +761,14 @@ ok('a field nothing is known of (no scopes, never set by the library) names no t
   designTokenFor('fontSize', 14, [['Spacing/14', 14], ['Font/Size/14', 14]], null, null, offerFor([])).value === 14);
 ok('Figma\'s own scopes, where the snapshot recorded them, decide before the library\'s groups',
   designTokenFor('radius', 8, [['Spacing/8', 8, ['GAP']], ['Corner radius/8', 8, ['CORNER_RADIUS']]], null, null, offerFor([])).token === 'Corner radius/8');
-{ const r = designTokenFor('icon', 'rgb(94, 0, 7)', table, null, null, offered);
+if (mine()) { const r = designTokenFor('icon', 'rgb(94, 0, 7)', table, null, null, offered);
   ok('several tokens holding it, the code naming none: a tie, every token in it reported and the value kept, never one picked',
     r.token === undefined && r.value === 'rgb(94, 0, 7)' && r.tie.length === 2 && r.tie.includes('Color/Icon/Supportive/Red/primary') && r.more === true); }
 ok('a translucent token is found by what it draws over the element\'s backdrop, only when none matches exactly',
   designTokenFor('background', 'rgb(238, 238, 238)', table.slice(1), 'rgb(255, 255, 255)', judge, offered).token === 'Color/Background/Neutral/secondary-translucent'
   && designTokenFor('background', 'rgb(238, 238, 238)', table.slice(1), null, null, offered).value === 'rgb(238, 238, 238)');
 const styles = [{ name: 'Web app/Label/Default/sm', family: 'Inter', size: 14, lineHeight: 1.15, weight: 'Medium' }, { name: 'Web app/Label/Quiet/sm', family: 'Inter', size: 14, lineHeight: 1.15, weight: 'Medium' }, { name: 'Mobile app/Label/sm', family: 'Brand Sans', size: 14, lineHeight: 1.15, weight: 'Medium' }, { name: 'Web app/Body/sm', family: 'Inter', size: 14, lineHeight: 1.5, weight: 'Regular' }];
-{ // every field a style records: letter spacing, case and decoration
+if (mine()) { // every field a style records: letter spacing, case and decoration
   const full = (x) => ({ letterSpacing: 0, textCase: 'ORIGINAL', textDecoration: 'NONE', ...x });
   const known = styles.map(full);
   ok('a tie the design settles: the style it names at that spot, every field of it known; one it does not hold, a tie as before',
@@ -842,7 +844,7 @@ ok("in the house's conventions, in code's words: an enum keeps its name and valu
   && shaped.contract.props.showAvatar.figma === 'Show avatar' && Object.keys(shaped.contract.props).at(-1) === 'variant'
   && !shaped.renamed.some((r) => /^variant/.test(r)), JSON.stringify(shaped.contract.props));
 // a name from code comes back as code has it (toolkit-standard §D 27): Figma's spelling is of the same words, the link is `code`
-{ const named = { isDisabled: { type: 'boolean', default: false }, URLText: { type: 'string', default: 'a' }, level2: { type: 'string', default: 'a' }, title: { type: 'enum', values: ['a', 'b'], default: 'a' } };
+if (mine()) { const named = { isDisabled: { type: 'boolean', default: false }, URLText: { type: 'string', default: 'a' }, level2: { type: 'string', default: 'a' }, title: { type: 'enum', values: ['a', 'b'], default: 'a' } };
   const props = Object.fromEntries(Object.entries(named).map(([k, p]) => [k, { ...p, code: k }]));
   const made = (from, more = {}) => asFigma({ contract: 1, component: 'Go', code: { from }, props: { ...props, ...more }, anatomy: { root: { kind: 'container' } }, variants: [] }).contract;
   const back = propsOf(made('code'));
@@ -867,7 +869,7 @@ ok("in the house's conventions, in code's words: an enum keeps its name and valu
   const state = { state: { type: 'enum', role: 'interaction', values: ['Rest', 'Hover', 'Loading'], default: 'Rest', figma: 'State', code: '__state' } };
   const stated = propsOf({ ...made('code'), props: state }).map((x) => x.name).join();
   ok('a pointer state read from code is named by its id, never by the reading\'s marker for it', stated === 'state', stated); }
-{ const read = (empty, def) => asFigma({ ...code, props: { ...code.props, iconName: { ...code.props.iconName, default: def, empty } }, variants: [{ when: { iconName: 'blank' }, remove: ['icon'] }, { when: { iconName: 'none' }, set: { 'label.order': 0 } }] }, ORDER).contract;
+if (mine()) { const read = (empty, def) => asFigma({ ...code, props: { ...code.props, iconName: { ...code.props.iconName, default: def, empty } }, variants: [{ when: { iconName: 'blank' }, remove: ['icon'] }, { when: { iconName: 'none' }, set: { 'label.order': 0 } }] }, ORDER).contract;
   const warn = console.warn, heard = []; console.warn = (l) => heard.push(String(l));
   const r = read(['blank'], 'none');
   // covers from-code: boolean-visibility
@@ -886,7 +888,7 @@ ok('a design swap name that equals the boolean\'s key is not taken: the two prop
 const twinNames = asFigma({ ...code, props: { size: { type: 'enum', values: ['sm', 'lg'], default: 'sm', figma: 'Size' }, iconSize: { type: 'enum', values: ['sm', 'lg'], default: 'sm', figma: 'Size' } }, variants: [] }, ORDER);
 // a placed component the store holds under a name apart (another library's, `<name> (remote <key>)`) is said by its
 // Figma name beside its key, as derive names an instance; one with no key keeps the stored name it is found by
-{ const placing = { contract: 1, component: 'Holder', props: { on: { type: 'boolean', default: false, code: 'on' } },
+if (mine()) { const placing = { contract: 1, component: 'Holder', props: { on: { type: 'boolean', default: false, code: 'on' } },
     anatomy: { root: { kind: 'container' }, box: { kind: 'instance', parent: 'root', component: 'Checkbox (remote de4880)', key: 'de4880ab' }, bare: { kind: 'instance', parent: 'root', component: 'Checkbox (remote de4880)' } },
     variants: [{ when: { on: true }, add: { more: { kind: 'instance', parent: 'root', component: 'Checkbox (remote de4880)', key: 'de4880ab' } }, set: { 'box.component': 'Checkbox (remote de4880)', 'box.key': 'de4880ab', 'bare.component': 'Checkbox (remote de4880)' } }] };
   const r = asFigma(placing, { ...ORDER, figmaNames: { 'Checkbox (remote de4880)': 'Checkbox' } }).contract, v = r.variants[0];
@@ -894,7 +896,7 @@ const twinNames = asFigma({ ...code, props: { size: { type: 'enum', values: ['sm
     r.anatomy.box.component === 'Checkbox' && r.anatomy.box.key === 'de4880ab' && v.add.more.component === 'Checkbox' && v.set['box.component'] === 'Checkbox'
     && r.anatomy.bare.component === 'Checkbox (remote de4880)' && v.set['bare.component'] === 'Checkbox (remote de4880)', JSON.stringify(r)); }
 // (a variant that changes only the component, its key held by the base, reads that key: a set or a partial add alike)
-{ const placing = { contract: 1, component: 'Holder', props: { on: { type: 'boolean', default: false, code: 'on' }, big: { type: 'boolean', default: false, code: 'big' } },
+if (mine()) { const placing = { contract: 1, component: 'Holder', props: { on: { type: 'boolean', default: false, code: 'on' }, big: { type: 'boolean', default: false, code: 'big' } },
     anatomy: { root: { kind: 'container' }, box: { kind: 'instance', parent: 'root', component: 'Checkbox (remote de4880)', key: 'de4880ab' } },
     variants: [{ when: { on: true }, set: { 'box.component': 'Checkbox (remote de4880)' } }, { when: { big: true }, add: { box: { component: 'Checkbox (remote de4880)' } } }] };
   const r = asFigma(placing, { ...ORDER, figmaNames: { 'Checkbox (remote de4880)': 'Checkbox' } }).contract;
@@ -903,7 +905,7 @@ const twinNames = asFigma({ ...code, props: { size: { type: 'enum', values: ['sm
 // (only a name the store gave apart, `<Figma name> (remote <key's first 6>)`, maps back: a local component stored under a
 // longer name than its Figma one (`Art/cloud`, Figma `cloud`) is named by derive as stored, so it keeps it. 2026-12-17:
 // the reading gate's self strict 0 → 2 at a placed graphic in two libraries)
-{ const m = figmaNamesOf([{ component: 'Checkbox (remote de4880)', figma: { name: 'Checkbox', key: 'de4880ab' } }, { component: 'Art/cloud', figma: { name: 'cloud', key: 'ab12cd34' } }, { component: 'Plain', figma: { name: 'Plain' } }, { component: 'Resizer (deleted k0ldre)', figma: { name: 'Resizer', key: 'k0ldresize' } }]);
+if (mine()) { const m = figmaNamesOf([{ component: 'Checkbox (remote de4880)', figma: { name: 'Checkbox', key: 'de4880ab' } }, { component: 'Art/cloud', figma: { name: 'cloud', key: 'ab12cd34' } }, { component: 'Plain', figma: { name: 'Plain' } }, { component: 'Resizer (deleted k0ldre)', figma: { name: 'Resizer', key: 'k0ldresize' } }]);
   ok('only a placed component the store named apart as another library\'s, or as a deleted main, maps back to its Figma name', JSON.stringify(m) === JSON.stringify({ 'Checkbox (remote de4880)': 'Checkbox', 'Resizer (deleted k0ldre)': 'Resizer' }), JSON.stringify(m)); }
 ok('two enums under one design name do not overwrite each other',Object.values(twinNames.contract.props).filter((p) => p.type === 'enum').length === 2);
 ok('…and it still rebuilds what the code drew, in Figma\'s shape',
@@ -916,7 +918,7 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
   asFigma({ ...code, props: { color: { type: 'enum', values: ['primary', 'secondary'], default: 'primary', code: 'color' } }, anatomy: { root: { background: 'Color/Background/Brand/primary' } },
     variants: [{ when: { color: 'secondary' }, set: { 'root.background': 'Color/Background/Brand/secondary' } }] }).contract.props.color.figma === 'Color');
 
-{
+if (mine()) {
   // a prop the mapping pairs with a design prop of its kind carries that prop's Figma name as the design spells it, never
   // the code's name in the house convention (a reading named the design's isBold "Is bold", so the round trip saw a prop change)
   const props = { label: { type: 'string', code: 'label' }, isBold: { type: 'boolean', default: false, code: 'isBold' }, extra: { type: 'boolean', default: false, code: 'extra' }, twin: { type: 'string', code: 'twin' } };
@@ -942,7 +944,7 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
     !own.labelText.figma && !Object.keys(A.out()).length && asFigma({ ...code, props: own, variants: [] }).contract.props.labelText.figma === 'Label text');
 }
 
-{
+if (mine()) {
   // the toolkit's module says each argument's design prop (to-markup's `export const figma` props): read from the code,
   // declared, so joinedNames has nothing left to take
   const props = { label: { type: 'string', code: 'label' }, isBold: { type: 'boolean', default: false, code: 'isBold' }, size: { type: 'enum', values: ['s', 'm'], default: 's', code: 'size' }, icon: { type: 'swap', code: 'icon', shows: ['icon'], showName: 'Show icon' }, hasIcon: { type: 'boolean', default: false, code: 'hasIcon' }, extra: { type: 'boolean', default: false, code: 'extra' } };
@@ -968,7 +970,7 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
   ok('propNames: a module that says no props names none', propNames({ x: { type: 'string', code: 'x' } }, undefined) === false && propNames({ x: { type: 'string', code: 'toString' } }, {}) === false);
 }
 
-{
+if (mine()) {
   // 2026-11-30: the toolkit's markup renames an argument off an HTML attribute's name or a reserved word (typeOption for
   // type, titleOption for title) and its label says the contract key each stands for (`renamed`): the reading is keyed
   // by it (declaredKeys), a text's words too, and joinedPropKeys has nothing left to take
@@ -994,7 +996,7 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
   ok('declaredKeys: a key two arguments say keys neither', declaredKeys(both, { typeOption: 'kind', titleOption: 'kind' }) === false && 'typeOption' in both.props && 'titleOption' in both.props, JSON.stringify(both.props));
 }
 
-{
+if (mine()) {
   // 2026-11-30: an argument is keyed by the prop id it names (argId), the one transform to-markup names arguments by: an
   // id propIds numbers (a second Title's title_2) comes back as itself, never title2, which joinedPropKeys then took
   // from the design
@@ -1005,7 +1007,7 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
     argId('is-open') === 'isOpen' && argId('Is open') === 'isOpen' && argId('aria_label') === 'ariaLabel' && argId('_x') === 'x');
 }
 
-{
+if (mine()) {
   // 2026-11-30: a part the sheet writes as a share of its parent (a scale constraint's 35.625% of a 1rem icon) renders
   // at the engine's 1/64 px, 5.6875, read 5.69: its length is the share of the parent's (shareOf), where the box confirms it
   // covers from-code: css-percent-size
@@ -1054,7 +1056,7 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
     shareOf('35.625%', 16, { positioned: true, box: 8 }) === null && shareOf('35.625%', 16, { positioned: true, box: 7.13 }) === null);
 }
 
-{
+if (mine()) {
   // the toolkit's module says the swap each argument answers to (to-markup's `{ instance, swaps }`, Code Connect's
   // figma.instance): read from the code where the reading bears it out, declared, so asDesignSwaps has nothing left to take
   const design = { icon: { type: 'instance', figma: 'Icon', swaps: ['icon'] }, slot: { type: 'instance', figma: 'Slot', swaps: ['holder'] }, gone: { type: 'instance', figma: 'Gone', swaps: ['nowhere'] } };
@@ -1141,7 +1143,7 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
   ok('propNames: an argument the module says is a swap is left to propSwaps, a slot or a text', propNames(q, said) === false && !q.slot.figma && !q.icon.figma);
 }
 
-{
+if (mine()) {
   // each mark the module names as a design component, with its key (to-markup's `glyphs`): that component's instance, read
   // from the code, as a variant changing its glyph to another the module names; a glyph the module does not name is left
   const read = { anatomy: { root: { kind: 'container' }, icon: { kind: 'graphic', parent: 'root', asset: 'Icon/plus', background: 'Ink' }, logo: { kind: 'graphic', parent: 'root', asset: 'Logo' } },
@@ -1385,7 +1387,7 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
     JSON.stringify([...ownColourIds(new Set(['a']), new Set(['b', 'c']), new Set(['c']))].sort()) === '["a","b"]');
 }
 
-{
+if (mine()) {
   // a slot the module says by name with Figma's settings and preferred instances (to-markup's `{ slot, settings,
   // preferred }`): read from the code, so the design's slot has nothing left to give
   const props = { contentSlot: { type: 'slot', code: 'contentSlot' }, body: { type: 'string', code: 'body' }, other: { type: 'slot', code: 'other' } };
@@ -1403,14 +1405,14 @@ ok('a percentage radius is of the box, not pixels: 50% on a 120px avatar is a fu
   && cornerOf('999px', 32, 32).full === true && !cornerOf('8px', 32, 32).full);
 // (2026-12-15, NG-a at its land: a full ring's corner the code wrote raw is the box's grown by the ring's clearance, the
 // inverse of to-code's ringOf, never the box's own, which lost 4 px a round, 999 to 995 to 991; a token named stays)
-{ const { ringCorner } = await import('./from-code.mjs');
+if (mine()) { const { ringCorner } = await import('./from-code.mjs');
   ok('a full ring\'s raw corner is the box\'s grown by its clearance; a token the code names there stays the token', ringCorner(995, 995, 4) === 999 && ringCorner('Corner radius/full', 995, 4) === 'Corner radius/full' && ringCorner(7.5, 7.5, 0.25) === 7.75); }
 // (2026-12-17, S2: nine focus rings on two products, the box written `calc(var(--corner-radius-16) - 4px)` at focus as
 // to-code's ringBox writes it under a 4px clear, read the ring raw at 16 with no css asked, so design-zero-token filled the
 // design's token and held each out of strictly the same. The outline's outer corner is the box's grown by the clear (CSS UI
 // 4 §3.1): the box's own var names it where it holds that number. `tok` stands in for from-code's: a var the box's corner
 // css writes, named where it holds the value asked, else the value)
-{ const { ringRadius } = await import('./from-code.mjs');
+if (mine()) { const { ringRadius } = await import('./from-code.mjs');
   const table = { '--corner-radius-4': ['Corner radius/4', 4], '--corner-radius-12': ['Corner radius/12', 12], '--corner-radius-16': ['Corner radius/16', 16], '--corner-radius-full': ['Corner radius/full', 999] };
   const tokOf = (vars, asked = []) => async (v, css) => { asked.push(css); const hit = css.length && vars.map((n) => table[n]).find((t) => t && t[1] === v); return hit ? hit[0] : v; };
   const asked = [];
@@ -1469,7 +1471,7 @@ ok('a percentage radius is of the box, not pixels: 50% on a 120px avatar is a fu
   // (a guard, not this change's test: zeroTokens is unchanged, and this held before ringRadius too)
   ok('a ring read at a number the design\'s zero token does not hold is not filled with it (design-zero-token)',
     zeroTokens({ kind: 'graphic', radius: 16 }, { kind: 'graphic', radius: 'Corner radius/0' }, (t) => ({ 'Corner radius/0': 0 })[t]).radius === 16); }
-{
+if (mine()) {
   // the corners to-code writes one per corner (top-left, top-right, bottom-right, bottom-left: Figma's order and CSS's)
   // read back in that order, a square corner 0, a full one marked; four alike are one radius, as the design says them
   const sheet = toCss({ contract: 1, component: 'split', props: {}, anatomy: { root: { kind: 'container', radius: [0, 'Radius/M', 'Radius/M', 0] } }, variants: [] }, 'split');
@@ -1486,11 +1488,11 @@ ok('a percentage radius is of the box, not pixels: 50% on a 120px avatar is a fu
 // 2026-12-11 (no guesses): the reader's own walk names a token only through the var the code wrote (namedBy); it never
 // asks for one by value (designTokenFor, the parity engine's drift report's), nor takes the design's own at the spot (the
 // design's name only parts two names the var itself names, namedBy's `designed`)
-{ const src = sourceOf('from-code.mjs'), asked = src.replace('function designTokenFor(', '');
+if (mine()) { const src = sourceOf('from-code.mjs'), asked = src.replace('function designTokenFor(', '');
   ok('the reading names a token only where a var the code wrote names it: no by-value pick, no design token taken at the spot',
     asked !== src && !/designTokenFor\(/.test(asked) && !/designed(Token|Read|At)\(/.test(src) && /namedBy\(kind, v, table, vars, tokenNames[,)]/.test(src)); }
 // 2026-12-14 (no guesses, F36): a root font size the page does not give is never taken as 16: no rem is read, and it is said
-{ const src = sourceOf('from-code.mjs');
+if (mine()) { const src = sourceOf('from-code.mjs');
   ok('the root font size is read from the page, never defaulted: none readable, no rem length is read and the reading says so',
     !/fontSize\)\s*(\|\||\?\?)\s*16\b/.test(src) && /the root font size could not be read/.test(src)); }
 // 2026-12-11 (no guesses): a path no fill-rule is written for is SVG's initial nonzero on a project's code; NONE only on the
@@ -1499,7 +1501,7 @@ ok('a path\'s winding rule is the fill-rule written; none written, nonzero (SVG 
   windingOf('EVENODD', false) === 'EVENODD' && windingOf('', false) === 'NONZERO' && windingOf('', true) === 'NONE' && windingOf('NONZERO', true) === 'NONZERO');
 
 // a governed mapping, read with nothing opened: the engine's expanded target and the component's bridge
-{
+if (mine()) {
   const variants = new Map([
     ['Selected=False, State=Rest', { args: {} }], ['Selected=True, State=Rest', { args: { selected: true } }],
     ['Selected=False, State=Hover', { args: {}, pseudo: 'hover' }], ['Selected=False, State=Focus', { args: {}, pseudo: 'focus-visible', on: '.chip__action' }],
@@ -1655,7 +1657,7 @@ ok('a path\'s winding rule is the fill-rule written; none written, nonzero (SVG 
     && controlsApi([], { 'Content slot': 'SLOT', Size: { type: 'VARIANT' } }) === null);
 }
 
-{
+if (mine()) {
   const two = [['Color/Background/Brand', '#0057ff', null, 'Semantic'], ['Color/Border/Focus', '#0057ff', null, 'Semantic']];
   // covers from-code: var-alias
   ok('two tokens of one value: the one the code wrote it with (its outermost custom property, not the primitive it aliases); the code naming neither, a tie',
@@ -1670,7 +1672,7 @@ ok('a path\'s winding rule is the fill-rule written; none written, nonzero (SVG 
 // a token's property worked out once per reading's names (kept, slugs), not once per var at every field: namedBy asked
 // tokenProperty of every row for every var, 10.8 s of a 36 s warm reading (a slider's second trip, 2026-12-18); the
 // answer is the build's name still, and another reading's names are asked again
-{ const table = Array.from({ length: 3000 }, (_, i) => [`Colour/Group ${i % 40}/Tone ${i}`, '#123456', null, 'Theme']), vars = ['--a', '--b', '--c', '--d'];
+if (mine()) { const table = Array.from({ length: 3000 }, (_, i) => [`Colour/Group ${i % 40}/Tone ${i}`, '#123456', null, 'Theme']), vars = ['--a', '--b', '--c', '--d'];
   // (tokenProperty is counted by the one lookup of `slugs` it makes per call, `<collection>\0<name>`: never by time)
   let asked = 0;
   const names = { kept: new Set(['theme\0colour.group-1.tone-1']), slugs: new Proxy({ Theme: 'theme' }, { get: (t, k) => { if (typeof k === 'string' && k.includes('\0')) asked++; return t[k]; } }) };
@@ -1685,14 +1687,14 @@ ok('a path\'s winding rule is the fill-rule written; none written, nonzero (SVG 
     && namedBy('background', '#123456', table, ['--colour-group-1-tone-1'], { kept: new Set(), slugs: null }) === 'Colour/Group 1/Tone 1', css); }
 
 // content a caller passes is a slot: a docgen's node type, an element the story starts it with, or a host's stated slot
-{ const P = createRequire(import.meta.url)('../snapshot/projects.cjs'), H = createRequire(import.meta.url)('../../standards/audit-settings.json')['audit-defaults'];
+if (mine()) { const P = createRequire(import.meta.url)('../snapshot/projects.cjs'), H = createRequire(import.meta.url)('../../standards/audit-settings.json')['audit-defaults'];
   const house = P.codeProfile(H, {}).slotTypes, react = P.codeProfile(H, { slotTypes: '\\b(ReactNode|ReactElement)\\b' }).slotTypes;
   // covers from-code: slot
   ok('a prop that takes content is a slot, by a type its framework\'s profile names (the house\'s every framework\'s), its starting element or a stated slot',
     isSlot({ summary: 'ReactNode' }, house) && isSlot({ summary: 'Snippet' }, house) && isSlot({ summary: 'ReactNode' }, react) && !isSlot({ summary: 'Snippet' }, react)
     && isSlot({ element: true, control: 'object' }) && isSlot({ control: 'slot' }) && !isSlot({ summary: 'ReactNode' })
     && !isSlot({ control: 'object', summary: null }, house) && !isSlot({ control: 'text', summary: 'string' }, house)); }
-{ const { showsNothing } = await import('./from-code.mjs'), drawn = { None: { root: {} }, Leading: { root: {}, icon: {} }, none: { root: {}, icon: {} } };
+if (mine()) { const { showsNothing } = await import('./from-code.mjs'), drawn = { None: { root: {} }, Leading: { root: {}, icon: {} }, none: { root: {}, icon: {} } };
   ok('a value shows nothing where it is named so and the design draws a layer fewer there; a none the design draws in full shows something; no drawing, never by the name alone',
     showsNothing('None', ['Leading'], (v) => drawn[v]) && !showsNothing('none', ['Leading'], (v) => drawn[v]) && !showsNothing('Leading', ['None'], (v) => drawn[v])
     && !showsNothing('none', ['Leading'], null) && !showsNothing('Leading', ['none'], null)); }
@@ -1703,7 +1705,7 @@ ok('a slot\'s stand-in is one word per prop, which no component draws', slotMark
 ok('a slot\'s stand-in is known for the reader\'s own words (its faces never asked of the project), and no other text is', isSlotMark(slotMark('content')) && !isSlotMark('slot content here') && !isSlotMark(`${slotMark('a')} b`));
 
 // another component's instance: its words are the props that put words in its texts, a word one for one
-{
+if (mine()) {
   const badge = { props: { label: { type: 'string', figma: 'Label' }, tone: { type: 'enum', figma: 'Tone' } }, anatomy: { root: { kind: 'container' }, label: { kind: 'text', content: '{label}' }, dot: { kind: 'graphic' } } };
   // covers from-code: text-prop instance-overrides
   ok('an instance\'s word is the prop its text shows', JSON.stringify(wordsOf(badge, ['New'])) === '{"Label":"New"}');
@@ -1728,13 +1730,13 @@ ok('a slot\'s stand-in is known for the reader\'s own words (its faces never ask
       JSON.stringify(wordsOf(lab, ['*'])) === '{}' && JSON.stringify(wordsOf(lab, ['Name', '*'])) === '{"Label text":"Name"}' && JSON.stringify(wordsOf(lab, ['Name', 'Other'])) === '{}', JSON.stringify([wordsOf(lab, ['*']), wordsOf(lab, ['Name', '*'])])); }
 }
 
-{
+if (mine()) {
   const value = (t) => ({ 'S/0': 0, 'S/4': 4 })[t];
   const e = zeroTokens({ layout: { direction: 'row' } }, { layout: { padding: { top: 'S/0', end: 'S/0', bottom: 'S/0', start: 'S/4' } } }, value);
   // covers from-code: padding
   ok('a padding the code leaves unset takes the design\'s zero tokens; a side the design pads stays the code\'s 0', JSON.stringify(e.layout.padding) === '{"top":"S/0","end":"S/0","bottom":"S/0","start":0}');
 }
-{
+if (mine()) {
   // a picture the code draws inside a placed instance is its component's own where that component draws a picture itself
   // at the instance's props (an image fill on its root or a part): no design reading says it, so it is left out as
   // ownStyling leaves a field equal to the root's (2026-12-02: an illustration placed in an empty state and a newsletter
@@ -1752,7 +1754,7 @@ ok('a slot\'s stand-in is known for the reader\'s own words (its faces never ask
   const src = sourceOf('from-code.mjs');
   ok('…and the reading leaves it out on an instance there', /if \(x\.kind === 'instance' && x\.image && ownImage\(mainOf\(x\.component, x\.key\), x\.with, mainOf\)\) delete x\.image;/.test(src));
 }
-{
+if (mine()) {
   // a mapping that names whole combinations, in either spelling the project loader reads (parity/project.mjs: the list
   // `[{ figma, props }]` and the object `{ 'Size=lg': args }`), is read as { name: { args } } from the loader's expanded
   // variants (2026-12-02: the list was read by index, so no instance's props were ever found by it: rows on 5 components)
@@ -1766,7 +1768,7 @@ ok('a slot\'s stand-in is known for the reader\'s own words (its faces never ask
   ok('a mapping\'s whole combinations are read by name and its own args (never the story\'s sample content), in the list spelling as in the object one', one(combosFor(list)) === want && one(combosFor(obj)) === want, combosFor(list));
   ok('…and none where the mapping names axes or nothing', combosFor({ mapping: { axes: {} }, variants: list.variants }) === null && combosFor({ mapping: {} }) === null && combosFor(null) === null);
 }
-{
+if (mine()) {
   // a slot and a container are one box to the design's zero tokens: a slot the code draws as a plain box (no slot mark)
   // takes the design's zero padding and corner as a container does, so the kind is its one row (2026-12-01: a slot read
   // as a container kept a padding of 0 and no corner, two rows more on 3 components); a text or an instance is never a box
@@ -1775,7 +1777,7 @@ ok('a slot\'s stand-in is known for the reader\'s own words (its faces never ask
     zeroKin('slot', 'container') && zeroKin('container', 'slot') && zeroKin('text', 'text') && !zeroKin('text', 'container') && !zeroKin('instance', 'slot'));
   ok('…and both design-zero-token passes hold parts to it, never to kinds equal', (src.match(/zeroKin\(fe\.kind, e\.kind\)/g) || []).length === 2 && !/fe\.kind === e\.kind\) zeroFill/.test(src));
 }
-{
+if (mine()) {
   // a token at the top of its collection has no group, so no slash in its name: still a token, by its value
   const value = (t) => ({ None: 0, 'S/0': 0 })[t] ?? t;
   const e = zeroTokens({ kind: 'graphic' }, { kind: 'graphic', radius: 'None' }, value);
@@ -1786,7 +1788,7 @@ ok('a slot\'s stand-in is known for the reader\'s own words (its faces never ask
   const edged = zeroTokens({ kind: 'graphic', width: 0, height: 0, border: { color: 'C/x', width: 1 } }, { kind: 'graphic', radius: 'None' }, value);
   ok('…but a part whose corners draw nothing (0 by 0, no stroke, no shadow) takes no corner: the code says none, and normalForm drops one either side', none.radius === undefined && edged.radius === 'None');
 }
-{
+if (mine()) {
   // a layer the reading holds at combinations the design draws none of (its invalid ones, which the round trip leaves out,
   // eval roundTrip) has no design value to take: designOf fell back to the base and a tooltip's side layer took its gap
   // (2026-12-10: Icon button at Left and Start, a combination the library leaves out)
@@ -1801,7 +1803,7 @@ ok('a slot\'s stand-in is known for the reader\'s own words (its faces never ask
   const src = sourceOf('from-code.mjs');
   ok('…and design-zero-token takes nothing for such a layer', src.includes("for (const v of fromCode.variants || []) {\n        if (undrawnLayer(v.when, figmaContract)) continue;"));
 }
-{
+if (mine()) {
   // one test of what a token is, for every reader of one: a see-through fill and a gap named with no group
   const value = (t) => ({ Clear: 'rgba(0, 0, 0, 0)', Roomy: '8px' })[t] ?? t;
   const e = zeroTokens({ kind: 'instance' }, { kind: 'instance', background: 'Clear' }, value, { fill: true });
@@ -1811,7 +1813,7 @@ ok('a slot\'s stand-in is known for the reader\'s own words (its faces never ask
   stackLikeDesign(code, design, value);
   ok('a see-through fill and a gap bound to tokens with no group are tokens as a slashed one is', e.background === 'Clear' && code.anatomy.root.layout.firstOnTop === true);
 }
-{
+if (mine()) {
   // the focus ring the reading makes of an outline is absolute but stacks with nothing: at the focus combination the
   // box still draws one child, so its stacking is the design's there too, no layer of its own (2026-12-03: 17
   // accepted readings rose 0 -> 1 when the ring alone made every focus combination keep the code's order)
@@ -1823,7 +1825,7 @@ ok('a slot\'s stand-in is known for the reader\'s own words (its faces never ask
   stackLikeDesign(code, design, (t) => t);
   ok('a focus ring read off an outline leaves the box\'s stacking the design\'s at focus: no layer of its own', code.anatomy.root.layout.firstOnTop === true && !code.variants.some((v) => Object.keys(v.set || {}).some((k) => k.endsWith('.layout'))));
 }
-{
+if (mine()) {
   // …under the library's settings, as the reading made the ring: a library whose focus state is another value
   // (2026-12-03 review: the house's pseudo-classes read it as no ring, so the box kept the code's order there)
   // (the design stacks the box first on top at that state alone: under the library's settings the ring is no child, so
@@ -1857,7 +1859,7 @@ ok('a flag written "false" is off, and one written "true", bare or empty is on',
 ok('an absent flag is off only where it is HTML\'s own boolean attribute; a data- or aria- flag absent says nothing', carries({}, 'disabled', false) && !carries({}, 'isChecked', false) && !carries({}, 'loading', false) && carries({ 'aria-pressed': 'false' }, 'pressed', false));
 // the four pairs: an element that takes the attribute or not, carrying it or not. A <label> takes no `required`, so one
 // absent there says nothing, and its words are read as its main draws them by default (2026-12-22, report e6571c5a)
-{ const on = { required: true }, flags = ['hidden', 'required', 'readonly'], combos = { 'Required=True': {}, 'Required=False': { required: false } }, label = ['hidden', 'inert', 'autofocus'];
+if (mine()) { const on = { required: true }, flags = ['hidden', 'required', 'readonly'], combos = { 'Required=True': {}, 'Required=False': { required: false } }, label = ['hidden', 'inert', 'autofocus'];
   ok('an absent HTML boolean attribute is off only on an element that takes it: a <label> without required states nothing', carries({}, 'required', false) && !carries({}, 'required', false, null, label)
     && carries({}, 'hidden', false, null, label) && carries({ required: '' }, 'required', true, null, label) && carries({ 'data-required': 'false' }, 'required', false, null, label));
   ok('a placed component whose element takes no such attribute reads that axis from what is written alone, axes and combinations alike', placedAxes(null, combos, {}, { takes: label }).w.Required === undefined
@@ -1924,7 +1926,7 @@ ok('an arg by its own attribute, else by a data attribute holding its value, nev
 ok('an arg is read by its own name alone: one that only ends in Option is no other attribute\'s (a rename is what the writer says, attrsByArg)', !carries({ type: 'revealed' }, 'typeOption', 'revealed') && carries({ 'type-option': 'x' }, 'typeOption', 'x'));
 // a box that only wraps one svg and names its glyph (data-icon, or data-name as the parity probe reads a library icon's) is
 // that glyph: a mark named so, never a container with a graphic inside
-{
+if (mine()) {
   const { glyphBox } = await import('./from-code.mjs');
   const el = (tag, attrs = {}, kids = [], text = '') => ({ tagName: tag.toUpperCase(), attrs, children: kids, childNodes: [...kids, ...(text ? [{ nodeType: 3, textContent: text }] : [])], getAttribute(k) { return this.attrs[k] ?? null; } });
   const svg = el('svg');
@@ -1939,7 +1941,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
     fillsBox(r(10, 10, 20, 20), r(10.2, 10, 20, 19.8)) && !fillsBox(r(10, 10, 24, 24), r(12, 12, 20, 20)) && !fillsBox(r(0, 0, 20, 20), null));
 }
 // a list's item there for the list alone is read through to its one child; one that paints, is named, or holds more is a part
-{
+if (mine()) {
   const { listWrapper } = await import('./from-code.mjs');
   const clear = (c) => /rgba\(.*,\s*0\)$|transparent/.test(c);
   const kid = { tagName: 'DS-NAVIGATION-ITEM', getBoundingClientRect: () => ({ left: 0, top: 0, width: 80, height: 40 }) };
@@ -1952,12 +1954,12 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 }
 // a part the code repeats among its siblings is numbered as derive numbers a repeated layer (Item, Item#2: item, item_2),
 // never as a layer whose name ends in a number (Item 2: item2)
-{
+if (mine()) {
   const { repeatId } = await import('./from-code.mjs');
   ok('repeatId: the first keeps its id, the second and on take _N, as derive spells a repeat', repeatId('list/navigationItem', 1) === 'list/navigationItem' && repeatId('list/navigationItem', 2) === 'list/navigationItem_2' && repeatId('li', 4) === 'li_4');
 }
 // review of 2026-12-04: each of the four rules above holds only where it should
-{
+if (mine()) {
   const { listWrapper, glyphBox, repeatId, namedAt } = await import('./from-code.mjs');
   const clear = (c) => /rgba\(.*,\s*0\)$|transparent/.test(c);
   const rect = (l, t, w, h) => ({ left: l, top: t, width: w, height: h });
@@ -1978,14 +1980,14 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
     namedAt(named, { label: {}, root: {} }).map((x) => x[1]).join() === 'root,label' && namedAt(named, { label: {} }).map((x) => x[1]).join() === 'root,label');
 }
 // the layers a mapping names, shallowest first, the root before all: a label mapped to the root's own element is its words
-{
+if (mine()) {
   const { namedLayers } = await import('./from-code.mjs');
   const n = namedLayers({ label: { selector: 'ds-x > a' }, 'icon/icon': { selector: 'ds-x svg' }, icon: { selector: 'ds-x ds-icon' }, root: { selector: 'ds-x > a' } }, (id) => (id === 'label' ? 'text' : null));
   ok('namedLayers: the root first, then by depth, each with its selector and kind (a label the mapping lists before the root it shares an element with is that root\'s words, never its name)',
     JSON.stringify(n) === JSON.stringify([['ds-x > a', 'root', null], ['ds-x > a', 'label', 'text'], ['ds-x ds-icon', 'icon', null], ['ds-x svg', 'icon/icon', null]]), JSON.stringify(n));
 }
 // a placed component's layer mapped to its root inside its host: the host takes the id; a layer inside it stays
-{
+if (mine()) {
   const { elementOfLayer } = await import('./from-code.mjs');
   const el = (tag, cls = [], attrs = {}) => ({ tagName: tag.toUpperCase(), classList: cls, attrs, parentElement: null, firstElementChild: null, getAttribute(k) { return this.attrs[k] ?? null; } });
   const host = el('ds-button'), inner = el('button'); inner.parentElement = host; host.firstElementChild = inner;
@@ -2003,7 +2005,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 }
 // a placed instance the mapping names is opened at any depth of placing: an override two deep (a slider's stop's dot,
 // inside its Stops) is read, not left to the inner component's own value (a library's standard slider)
-{
+if (mine()) {
   const { opensPlaced } = await import('./from-code.mjs');
   const inPage = new Function(`return ${opensPlaced.toString()}`)();
   ok('a placed instance the mapping names is opened at the top, and inside another the mapping names it under',
@@ -2014,7 +2016,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 
 // a placed component's place is written on the control its host wraps (to-code's `ds-icon-button > button`): its CSS
 // order is read there, as the browser lays it out (a library's text field: a trailing icon after the input's box)
-{
+if (mine()) {
   const { cssOrderOf, laidOutOf } = await import('./from-code.mjs');
   const order = new Function(`return ${cssOrderOf.toString()}`)(), laid = new Function(`return ${laidOutOf.toString()}`)();
   const inPage = (n, parent, style) => order(n, parent, style, laid);
@@ -2039,7 +2041,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // a placed instance's own styling is read off the box it draws: a host that draws none (display: contents) draws it
 // through its control, where to-code writes this component's override on it (`> [data-part="icon-button"] > button`:
 // a split button's corners, padding and sides read nothing off the host)
-{
+if (mine()) {
   const { ownBoxOf, rootBelowHost, hostIn } = await import('./from-code.mjs');
   ok('hostIn: the bare host is self, a child path below, any other shape other, a longer tag none',
     hostIn('ds-toggle', 'ds-toggle').self && hostIn('a > ds-toggle > fieldset', 'ds-toggle').below === '> fieldset' && hostIn('ds-toggle[data-on] > fieldset', 'ds-toggle').other
@@ -2069,7 +2071,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 
 // a placed instance's box is chosen once: the root its own mapping names under its host, unless that is a layer the
 // placing component reads as its part or no browser parses the path; opacity compounded through a host that draws a box
-{
+if (mine()) {
   const { placedBoxOf, ownBoxOf, boxOpacity } = await import('./from-code.mjs');
   const pick = new Function(`return ${placedBoxOf.toString()}`)(), own = new Function(`return ${ownBoxOf.toString()}`)(), opa = new Function(`return ${boxOpacity.toString()}`)();
   const style = (n) => n.style, fs = (attrs = [], op = '1') => ({ style: { display: 'flex', opacity: op }, hasAttribute: (k) => attrs.includes(k) });
@@ -2085,7 +2087,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // where a part is and how big is read off the boxes laid out in its place, never a contents host's own 0-by-0 rect:
 // one child's, several children's union, none where it holds none; its styling stays ownBoxOf's (review of 2026-11-30:
 // a contents host with two children, or with a part for a child, read its own empty rect for its box and insets)
-{
+if (mine()) {
   const { laidOutOf, laidOutRect } = await import('./from-code.mjs');
   const laid = new Function(`return ${laidOutOf.toString()}`)(), rect = new Function(`return ${laidOutRect.toString()}`)();
   const box = (l, t, r, b, extra = {}) => ({ style: { display: 'block' }, children: [], getClientRects: laidOut.getClientRects, getBoundingClientRect: () => ({ left: l, top: t, right: r, bottom: b }), ...extra });
@@ -2103,7 +2105,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // a child out of the flow paints where the browser paints it, never where a CSS order would put it: order moves only a
 // flex or grid item (CSS Flexbox 4.1, 4.3), and an absolute child paints over the box's unpositioned children, in markup
 // order among the positioned, a z-index over all (CSS 2 Appendix E); the children in the flow keep their laid-out order
-{
+if (mine()) {
   const { stackOf, laidOutOf } = await import('./from-code.mjs'), { siblingOrderSource, liftsAloneSource } = await import('./rules.mjs');
   const stackIn = new Function(`return ${stackOf.toString()}`)(), laid = new Function(`return ${laidOutOf.toString()}`)(), stack = (n, style, lifts) => stackIn(n, style, lifts, laid), order = new Function(`return ${siblingOrderSource()}`)(), lifts = new Function(`return ${liftsAloneSource()}`)();
   const style = styleOf;
@@ -2161,7 +2163,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // a part turned a quarter sits in a wrapper (to-code turnedParts, [data-turn]): its parent is the wrapper's, and where the
 // wrapper is a box (the part turned) the wrapper is what the parent lays out, its order the wrapper's; where it is none
 // (display: contents) the part is laid out as if the wrapper were not there
-{
+if (mine()) {
   const { cssOrderOf, turnOf, laidOutOf } = await import('./from-code.mjs');
   const orderIn = new Function(`return ${cssOrderOf.toString()}`)(), laid = new Function(`return ${laidOutOf.toString()}`)(), order = (n, parent, style) => orderIn(n, parent, style, laid), turn = new Function(`return ${turnOf.toString()}`)();
   const style = styleOf;
@@ -2177,7 +2179,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // a frame whose content scrolls beside a part fixed to it: to-code draws the content in a box of its own, [data-scroll],
 // beside the fixed part in a frame that says contain: layout (to-code scrollBoxes). The box is no part: what it holds has
 // the frame for its parent. A fixed part is the frame's only where the frame is what holds it (css-position-3 §2.1)
-{
+if (mine()) {
   const M = await import('./from-code-boxes.mjs'), { gridCell } = await import('../shared/page-place.mjs');
   const [boxOf, held, turn, orderOf, cell, stack, laid, kept] = ['scrollBoxOf', 'fixedIn', 'turnOf', 'cssOrderOf', 'cellOf', 'stackOf', 'laidOutOf', 'keptPlace'].map((k) => M[k] && new Function(`return ${M[k].toString()}`)());
   const style = (n) => n.style, at = { 'data-contract-id': 'root' };
@@ -2201,7 +2203,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 }
 
 // …and the walk itself over that markup, the page a stand-in that computes what each element is given here (no browser)
-{
+if (mine()) {
   const { walkPage } = await import('./from-code-page.mjs'), { kebab } = await import('./oracle-dom.mjs');
   const BASE = { display: 'block', position: 'static', visibility: 'visible', opacity: '1', order: '0', zIndex: 'auto', contain: 'none', overflowX: 'visible', overflowY: 'visible', transform: 'none', translate: 'none', rotate: 'none', scale: 'none', perspective: 'none', filter: 'none', backdropFilter: 'none', willChange: 'auto', backgroundColor: 'rgba(0, 0, 0, 0)', backgroundImage: 'none', boxShadow: 'none', outlineStyle: 'none', outlineWidth: '0px', content: 'normal', mixBlendMode: 'normal', maskImage: 'none', clipPath: 'none', direction: 'ltr', flexDirection: 'row', flexWrap: 'nowrap', justifyContent: 'normal', alignItems: 'normal', alignContent: 'normal', columnGap: 'normal', rowGap: 'normal', cursor: 'auto', width: 'auto', height: 'auto', transitionDuration: '0s', animationName: 'none', backgroundBlendMode: 'normal', aspectRatio: 'auto', isolation: 'auto', color: 'rgb(0, 0, 0)', float: 'none', cssFloat: 'none',
     ...Object.fromEntries(['Top', 'Right', 'Bottom', 'Left'].flatMap((k) => [[`border${k}Width`, '0px'], [`border${k}Style`, 'none'], [`border${k}Color`, 'rgb(0, 0, 0)'], [`padding${k}`, '0px'], [`margin${k}`, '0px']])), ...Object.fromEntries(['TopLeft', 'TopRight', 'BottomRight', 'BottomLeft'].map((k) => [`border${k}Radius`, '0px'])) };
@@ -2259,13 +2261,13 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 }
 
 // the box a gap below 0 is pulled back on is the one the parent lays out: a turned part's wrapper, where to-code writes it
-{ const { flowSelector } = await import('./from-code.mjs');
+if (mine()) { const { flowSelector } = await import('./from-code.mjs');
   ok('the second child\'s pull back is read on its wrapper where it is turned, else on its own box',
     flowSelector('track', new Set(['track']), 'block') === '[data-contract-turn="track"]' && flowSelector('icon', new Set(['track']), 'block') === '[data-contract-id="icon"]'
     && flowSelector('end', new Set(), 'contents') === '[data-contract-id="end"] > :first-child'); }
 
 // a padding below 0 is read back from the margins to-code writes on the children in the flow (css.mjs `inset`)
-{ const { insetPadding } = await import('./from-code.mjs');
+if (mine()) { const { insetPadding } = await import('./from-code.mjs');
   const m = (top, end, bottom, start) => ({ top, end, bottom, start });
   const row = insetPadding(null, 'row', [m(-2, 0, 0, 0), m(-2, -4, 0, 0)]);
   ok('a row: the last child\'s end margin below 0 is the end padding, every child\'s top alike the top, read on the child it is on',
@@ -2276,7 +2278,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 
 // …only in the shape to-code writes (insetOf), so a child's own margin is never taken for a padding: the end on the last
 // alone, the start on the first with the others alike (0, or a gap's pull back), across alike on every child
-{ const { insetPadding } = await import('./from-code.mjs');
+if (mine()) { const { insetPadding } = await import('./from-code.mjs');
   const m = (top, end, bottom, start) => ({ top, end, bottom, start });
   ok('a margin below 0 on the last\'s end that another child has too, or on the first\'s start with the others apart, is no padding',
     insetPadding(null, 'row', [m(0, -4, 0, 0), m(0, -4, 0, 0)]) === null && insetPadding(null, 'row', [m(0, 0, 0, -8), m(0, 0, 0, -2), m(0, 0, 0, 0)]) === null
@@ -2302,7 +2304,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // a layer the mapping places inside a placed component takes the design's name there, never the placed component's own
 // name for the element it lands on (a library's date picker: Select's chevron, <ChevronDownIcon>, carries the design's
 // <SelectClearIcon>; read under Select's name, the second trip's mapping named a layer the design has not)
-{
+if (mine()) {
   const { nameInside } = await import('./from-code.mjs');
   const inPage = new Function(`return ${nameInside.toString()}`)();
   const names = { 'select/textField': null, 'select/textField/selectClearIcon': '<SelectClearIcon>' };
@@ -2312,7 +2314,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 }
 // an outline on a part inside a placed component's insides is that part's own stroke, even in a focused render: no
 // focus ring of this component's (a library's loading button: the spinner's ellipse read a focusRing at state focus)
-{
+if (mine()) {
   const { insidePlaced } = await import('./from-code.mjs');
   const raw = [{ id: 'root', kind: 'container' }, { id: 'spinner', kind: 'instance', parent: 'root' }, { id: 'spinner/anim', kind: 'instance', parent: 'spinner' }, { id: 'spinner/anim/ellipse1', kind: 'graphic', parent: 'spinner/anim' }, { id: 'label', kind: 'text', parent: 'root' }];
   ok('a part under a placed instance is inside it, at any depth', insidePlaced(raw, 'spinner/anim/ellipse1') && insidePlaced(raw, 'spinner/anim'));
@@ -2330,7 +2332,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 
 // the names nameInside takes come from the contract the markup was drawn from: on --second the first reading, so a
 // name the first trip changed is not put back to the design's, and a layer only that reading has is named
-{
+if (mine()) {
   const { layerNames } = await import('./from-code.mjs');
   const design = { anatomy: { a: { name: '<A>' } }, variants: [{ add: { b: { name: '<B>' } } }] };
   const first = { anatomy: { a: { name: '<Renamed>' }, c: { name: '<Only first>' } } };
@@ -2339,7 +2341,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   ok('no contract: no names', layerNames(['a'], null) === null);
 }
 // a ring read from a focused outline is the design's own ring layer where it draws one (a library's focusBorder)
-{
+if (mine()) {
   const { ringKeyOf } = await import('./from-code.mjs');
   const ring = { kind: 'graphic', position: 'absolute', absolute: { x: 0, y: 0, end: 0, bottom: 0 }, constraints: { horizontal: 'stretch', vertical: 'stretch' }, border: { color: 'Focus/focus', width: 2 }, shape: 'rectangle' };
   const props = { state: { type: 'enum', values: ['enabled', 'focus'], default: 'enabled', role: 'interaction' } };
@@ -2358,7 +2360,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 }
 // a render's ring is the layer whose outline to-code draws at its combination (the last ringOf takes in expand's
 // anatomy); with no combination, the one most focus variants add, then the broadest variant's
-{
+if (mine()) {
   const { ringKeyOf, keepsRing, placeRings } = await import('./from-code.mjs');
   const ring = { kind: 'graphic', position: 'absolute', absolute: { x: 0, y: 0, end: 0, bottom: 0 }, constraints: { horizontal: 'stretch', vertical: 'stretch' }, border: { color: 'Focus/focus', width: 2 }, shape: 'rectangle' };
   const props = { state: { type: 'enum', values: ['enabled', 'focus'], default: 'enabled', role: 'interaction' }, invalid: { type: 'boolean', default: false }, type: { type: 'enum', values: ['a', 'b'], default: 'a' } };
@@ -2436,7 +2438,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
         && JSON.stringify(delta({ root: { radius: 'R0' } }, got)) === JSON.stringify({ add: { focusBorder: { ...ring, parent: 'root', order: 0 } } }); })());
 }
 // a render's args as the design's props: its state as the design's interaction prop, whatever it is called
-{
+if (mine()) {
   const { designCombo, placeRings, openSource, keepsRing } = await import('./from-code.mjs');
   const code = { state: { type: 'enum', values: ['rest', 'focus'], role: 'interaction', code: '__state' }, invalid: { type: 'boolean', code: 'invalid' } };
   const design = { props: { interaction: { type: 'enum', values: ['default', 'focus'], default: 'default', role: 'interaction' }, invalid: { type: 'boolean', default: false } } };
@@ -2699,7 +2701,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // 2026-12-03: a text field rang on a wrapper turned its input's ring off with `outline-width: 0` (the KB's advice then),
 // and Chrome drew its own `auto` ring inside the design's: the reader skipped style auto, so no leg saw it. An auto
 // outline is painted whatever its width (CSS UI 4 §3.3); only style none is off
-{ const fs = await import('node:fs');
+if (mine()) { const fs = await import('node:fs');
   const { outlineDrawn } = await import('./from-code.mjs');
   const cs = (o) => ({ outlineStyle: 'solid', outlineWidth: '0px', outlineOffset: '0px', borderTopStyle: 'none', borderRightStyle: 'none', borderBottomStyle: 'none', borderLeftStyle: 'none', borderTopWidth: '0px', borderRightWidth: '0px', borderBottomWidth: '0px', borderLeftWidth: '0px', ...o });
   // covers from-code: stroke-outside stroke-dash
@@ -2736,7 +2738,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 }
 // (S3, 2026-12-23: the browser's own focus outline, read as a ring layer the design never drew, wherever the design draws
 // no ring at a focus: said and kept, no layer; only where the browser's own sheet alone writes it)
-{ const { browserRing } = await import('./from-code.mjs'), ua = { selector: ':focus-visible', at: null, ua: true }, page = { selector: '.btn:focus-visible', at: [1, 0] };
+if (mine()) { const { browserRing } = await import('./from-code.mjs'), ua = { selector: ':focus-visible', at: null, ua: true }, page = { selector: '.btn:focus-visible', at: [1, 0] };
   const auto = { width: 2, offset: -1, auto: 1 }, state = { state: { type: 'enum', values: ['rest', 'focus'], default: 'rest', role: 'interaction' } }, tint = { when: { state: 'focus' }, set: { 'root.background': 'Tint' } }, none = { props: state, anatomy: { root: { kind: 'container' } }, variants: [tint] }, keeps = { ...none, variants: [{ when: { state: 'focus' }, add: { focusRing: { kind: 'graphic', parent: 'root' } } }] };
   const at = (o, design, rules, when = { state: 'focus' }) => browserRing(o, design, 'root', undefined, rules, when);
   ok('an auto outline the browser\'s own sheet alone writes, on a box whose design keeps no ring, is the browser\'s', at(auto, none, [ua, ua]));
@@ -2764,19 +2766,19 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   ok('…nor a focus drawn as rest is, a combination that is no focus, or a design with no state', !at(auto, { ...none, variants: [] }, [ua, ua]) && !at(auto, none, [ua, ua], { state: 'rest' }) && !at(auto, { ...none, props: {} }, [ua, ua]));
   const both = { props: { ...state, ring: { type: 'boolean', default: false } }, anatomy: none.anatomy, variants: [tint, { when: { state: 'focus', ring: true }, add: { ind: halo({ kind: 'instance', component: 'Indicator', border: undefined }) } }] };
   ok('…and a design that draws its ring at one combination alone is asked of the one read', at(auto, both, [ua, ua]) && !at(auto, both, [ua, ua], { state: 'focus', ring: true })); }
-{ // an icon coloured with nothing (to-code's transparent, for a glyph Figma paints with nothing) reads with no colour;
+if (mine()) { // an icon coloured with nothing (to-code's transparent, for a glyph Figma paints with nothing) reads with no colour;
   // one drawn in a colour reads that colour's token
   const { iconColour } = await import('./from-code.mjs');
   const tokOf = async (v) => (v === 'rgb(10, 20, 30)' ? 'Icon/strong' : v);
   ok('a transparent icon reads no colour; a coloured one its token', (await iconColour('rgba(0, 0, 0, 0)', tokOf)) === undefined && (await iconColour('transparent', tokOf)) === undefined && (await iconColour('rgb(10, 20, 30)', tokOf)) === 'Icon/strong'); }
-{ // a placed component's slot this one fills keeps no binding: the slot prop is that component's own, which derive states
+if (mine()) { // a placed component's slot this one fills keeps no binding: the slot prop is that component's own, which derive states
   // only on a component's own slots (a list item's content slot, filled by the component placing it)
   const c = { component: 'S', props: { body: { type: 'slot' } }, anatomy: { root: { kind: 'container' }, i: { kind: 'instance', parent: 'root', component: 'Item' }, 'i/content': { kind: 'slot', parent: 'i', content: '{content}' }, body: { kind: 'slot', parent: 'root', content: '{body}' } },
     variants: [{ when: {}, set: { 'i/content.content': '{content}', 'body.content': '{body}' } }] };
   const { anatomy: a, variants: [v] } = asFigma(c).contract;
   // covers from-code: slot
   ok('a placed component\'s slot keeps no binding; the component\'s own slot keeps its', a['i/content'].content === undefined && a['i/content'].kind === 'slot' && a.body.content === '{body}' && !('i/content.content' in v.set) && v.set['body.content'] === '{body}'); }
-{ // (a library's navigation: a search icon centred in the placed search's frame; the design keeps no constraints there)
+if (mine()) { // (a library's navigation: a search icon centred in the placed search's frame; the design keeps no constraints there)
   const c = { component: 'N', props: {}, anatomy: { root: { kind: 'container' }, s: { kind: 'instance', parent: 'root', component: 'Search' }, 's/i': { kind: 'container', parent: 's', constraints: { horizontal: 'center', vertical: 'center' } }, 's/g': { kind: 'graphic', parent: 's', constraints: { horizontal: 'scale', vertical: 'scale' } }, 's/a': { kind: 'graphic', parent: 's', position: 'absolute', absolute: { x: 1, y: 1 }, constraints: { horizontal: 'max', vertical: 'min' } }, 's/d': { kind: 'graphic', parent: 's', absolute: { x: 0, y: 0 }, constraints: { horizontal: 'scale', vertical: 'scale' } }, f: { kind: 'container', parent: 'root', constraints: { horizontal: 'center', vertical: 'min' } } }, variants: [{ when: {}, set: { 's/i.constraints': { horizontal: 'max', vertical: 'max' } } }] };
   const a = asFigma(c).contract.anatomy, v = asFigma(c).contract.variants[0].set;
   ok('a layer inside a placed component keeps no constraints, nor a place in its frame; but a glyph\'s scale, one placed absolutely in an auto layout and one outside it keep theirs', !a['s/i'].constraints && a['s/g'].constraints && a['s/a'].constraints && a.f.constraints && !('s/i.constraints' in v) && !a['s/d'].absolute && a['s/d'].constraints && a['s/a'].absolute);
@@ -2786,7 +2788,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   ok('a variant\'s own layer under a placed component, and a dotted key, are judged as the design judges them; a layer a variant moves out of the flow keeps its constraints, one outside keeps them',
     !wv.add['s/box/x'].absolute && !wv.add['s/box/x'].constraints && !('s/box.constraints.horizontal' in wv.set) && 'f.constraints' in wv.set && 'f/y.constraints' in wv.set);
 }
-{ // an icon named as a component of the library (a library's Checkbox glyph inside the Checkbox set) keeps the design's key,
+if (mine()) { // an icon named as a component of the library (a library's Checkbox glyph inside the Checkbox set) keeps the design's key,
   // so a second trip resolves it to the icon, never to the set that holds it (which would place itself without end)
   const set = { component: 'Checkbox', figma: { key: 'set' }, anatomy: { root: { kind: 'container' }, glyph: { kind: 'instance', parent: 'root', component: 'Checkbox', key: 'icon' } },
     variants: [{ when: { checked: true }, add: { tick: { kind: 'instance', parent: 'root', component: 'Checkbox checked', key: 'tick' } } }] };
@@ -2800,7 +2802,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   ok('a glyph a variant swaps to takes the key the design swaps it under', designKeyOf(swapped, null, 'Warning') === 'warn');
   ok('a swap to a glyph the design keys nowhere says no key, as null where the base icon has one (else it keeps the base\'s)', swapKeyOf(swapped, 'icon', 'Info') === null && swapKeyOf(swapped, undefined, 'Info') === undefined && swapKeyOf(swapped, 'icon', 'Warning') === 'warn');
 }
-{ // report c1c8926b: an icon the library holds no contract for (an icon page's), whose glyph colour the contracts placing it
+if (mine()) { // report c1c8926b: an icon the library holds no contract for (an icon page's), whose glyph colour the contracts placing it
   // record (derive's glyphs): read back in that colour, no override; in another, one; and the colour read there is held to
   // it, never left unstated as another library's icon's is
   const { unstatedHere } = await import('./from-code.mjs');
@@ -2954,7 +2956,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   ok('…kept where code sets none on it, the colour around it held to the icon\'s own (glyphKnown); never for an icon with a contract or none recorded',
     glyphKnown(read, mains) && !glyphKnown(read, byComponentName([{ ...sel, glyphs: undefined }])) && !glyphKnown({ ...read, component: 'Icon/chevron-down' }, byComponentName([sel, { component: 'Icon/chevron-down', figma: { key: 'kc' }, props: {}, variants: [], anatomy: { root: { kind: 'container' } } }])) && !glyphKnown(read, () => null));
 }
-{ // a colour the placed component draws its glyph in itself is no override (a library's Slot: its magenta placeholder,
+if (mine()) { // a colour the placed component draws its glyph in itself is no override (a library's Slot: its magenta placeholder,
   // a full-bleed rectangle, which to-code writes as the slot instance's color and the reader read back as an override)
   const slot = { component: 'Slot', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 204, height: 40 },
     background: { kind: 'graphic', parent: 'root', position: 'absolute', shape: 'rectangle', background: 'color/magenta' } } };
@@ -2983,7 +2985,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // component's root (to-code's `.toggle > … > .toggle__item`), never one of the instance's own sheet (`.toggle-item`,
 // `.toggle-item:where([data-state="read only"])`), which is that component's drawing (a library's dropdown read a menu
 // list's firstOnTop, a tag's pull-back gap, as overrides on every holder)
-{
+if (mine()) {
   const parts = selectorParts('.toggle:where([data-state="read only"]) > .a  .b, .c:is(.d, .e)~.f');
   ok('a selector list splits at the top level into selectors and their compounds, never inside brackets or quotes',
     parts.length === 2 && parts[0].compounds.join('|') === '.toggle:where([data-state="read only"])|.a|.b' && parts[1].text === '.c:is(.d, .e)~.f' && parts[1].compounds.length === 2);
@@ -3064,7 +3066,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // whose rule a declaration won from, where the selector cannot say: `.card .card` matches a Card inside a Card and may be
 // a holder's or Card's own, whatever its states are written as; the sheet its rule stands in says it. The generated page
 // is one sheet, so by the place in it the rule starts at
-{ const { sheetOwner, sheetsOf, holderOf } = await import('./from-code.mjs'), { authoredRule } = await import('../parity/external.mjs');
+if (mine()) { const { sheetOwner, sheetsOf, holderOf } = await import('./from-code.mjs'), { authoredRule } = await import('../parity/external.mjs');
   const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs'), fs = await import('node:fs');
   if (!fs.existsSync(findChrome())) ok('Chrome is here to read a rule\'s sheet in (none found: install Chrome, the one browser these tests use)', false);
   else {
@@ -3120,13 +3122,13 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   }
 }
 // a field asked by several properties: one that cannot be told is unknown only where no other settles the field
-{ const { anyWrites } = await import('./from-code.mjs'), ask = (writes, why) => async (say) => { if (why) say(why); return writes; };
+if (mine()) { const { anyWrites } = await import('./from-code.mjs'), ask = (writes, why) => async (say) => { if (why) say(why); return writes; };
   const run = async (...asks) => { const said = []; return JSON.stringify([await anyWrites(asks, (w) => said.push(w)), said]); };
   const got = [await run(ask(false, 'a'), ask(true)), await run(ask(true), ask(false, 'a')), await run(ask(false, 'a'), ask(false), ask(false, 'b')), await run(ask(false), ask(false))].join(' ');
   ok('anyWrites: a property nobody can tell is said only where no later one settles the field', got === '[true,[]] [true,[]] [false,["a","b"]] [false,[]]', got); }
 // a second leg whose first reading was refused is refused for that, a finding about its component; one with none taken is
 // a wrong call
-{ const { noFirstReading } = await import('./from-code.mjs');
+if (mine()) { const { noFirstReading } = await import('./from-code.mjs');
   const refused = noFirstReading('badge', { self: { badge: { hash: 'x', failed: 'badge: text the faces do not draw, said at a length its entry cuts before the ki', refused: 'fonts' } } }), broke = noFirstReading('badge', { self: { badge: { failed: 'Error: no browser' } } }), none = noFirstReading('badge', {});
   ok('no first reading: a refusal of its own kind where the first was refused, said with why; a usage error where it broke or was never taken',
     refused.refusal === true && refused.kind === 'first-refused' && !refused.usage && /do not draw/.test(refused.message) && broke.usage === true && !broke.refusal && none.usage === true && !none.refusal, refused.message);
@@ -3134,7 +3136,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // a part placed in a parent whose stroke is a border (inside, in the layout): the sheet writes its insets from inside that
 // border (CSS 2.2 §10.1) less the border, so read back each far edge as the inset and the border, Figma's from the outer
 // edge; a border no whole px, which Chrome snaps, or no number: the edge as measured (report 90c0015b)
-{
+if (mine()) {
   const { farEdge, statedCentre } = await import('./from-code.mjs');
   const sides = { color: 'x', width: [1, 2, 3, 1], sides: { top: 1, end: 2, bottom: 3, start: 1 }, inLayout: true };
   // covers from-code: constraint-stretch
@@ -3178,7 +3180,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // (css.mjs, border-inline-start and -end) and each inset takes off the border on its own side, whichever that is; left to
 // right the sheet's borders compute as before, so markup written by hand under it is drawn the same. A gradient stroke the
 // sheet says unread draws no border, so nothing is taken off (report 6bf3810f). Read back by the box's direction: borderSides
-{
+if (mine()) {
   const { borderSides, farEdge } = await import('./from-code.mjs');
   const { declarations, borderBox } = await import('./css.mjs');
   const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
@@ -3230,7 +3232,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
     } finally { await browser.close(); }
   }
 }
-{ // a part code centres reads back both edges as measured, as derive.cjs writes a centred part's: (x - end) / 2 its centre's offset
+if (mine()) { // a part code centres reads back both edges as measured, as derive.cjs writes a centred part's: (x - end) / 2 its centre's offset
   const { centredEdges } = await import('./from-code.mjs');
   const at = centredEdges({ x: 8.3, y: 9.75 }, { horizontal: 'center', vertical: 'center' }, { x: 8.3, y: 9.75, end: 7.7, bottom: 10.25 });
   // (a text laid out at Figma's whole px says both edges: one kept from another measure would put it off the middle)
@@ -3250,7 +3252,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 }
 // the reading reads every combination of five props or more the design draws, as the round trip compares them all: a library's
 // square extra-small icon button needs five props off default, and was only predicted from the layers, wrongly
-{ const { combinationsToRead } = await import('./from-code.mjs');
+if (mine()) { const { combinationsToRead } = await import('./from-code.mjs');
   const keys = ['a', 'b', 'c', 'd', 'e', 'f'], vals = () => [true];
   const all = combinationsToRead(keys, vals, () => true), none = combinationsToRead(keys, vals, () => false), code = combinationsToRead(keys, vals);
   const sizes = (l) => l.map((x) => x.length).sort().join();
@@ -3260,7 +3262,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // every combination of five props or more the design draws is read, none predicted: the round trip counts a predicted
 // one as not the same (eval.mjs isSame), and one whose props build no layer together was still a guess (a library's
 // checkbox left 1,360 unread)
-{ const { readCombinations } = await import('./from-code.mjs');
+if (mine()) { const { readCombinations } = await import('./from-code.mjs');
   const L = (s) => s.split('').map((k) => [k, true]);
   const seen = [];
   const got = await readCombinations([L('cdefg'), L('abdef'), L('abde'), L('abcde')], async (l) => ({ got: l }), (l) => { seen.push(l.map(([x]) => x).join('')); });
@@ -3268,7 +3270,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
     seen.join() === 'abde,cdefg,abdef,abcde' && got.read === 4 && got.skipped === undefined); }
 // reads on several tabs at once (S0b F5b): each read's effects on the run are kept apart and taken in the items' order,
 // so the notes, ties and assists a run holds are what reading them one by one left, whichever read ended first
-{ const { readInOrder, readCombinations, scratchOf, assistsOf: assists } = await import('./from-code.mjs');
+if (mine()) { const { readInOrder, readCombinations, scratchOf, assistsOf: assists } = await import('./from-code.mjs');
   const run = () => ({ L: null, notes: [], ties: [], A: assists(), declared: new Set(), layered: new Set(), ownIcon: new Set(), a11y: new Map(), undrawn: new Set(), remPx: null });
   // what a read does: a note it says once (guarded by includes), one it says every time, a tie, an assist, a declared, a tree for its combination
   const effects = (C, i) => {
@@ -3313,7 +3315,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   // the same through readCombinations on several lanes
   const sc = []; await readCombinations([[1, 2, 3], [1], [1, 2], [2]], async (l, lane) => ({ got: l.length }), (l, got) => sc.push(`${l.length}:${got}`), [1, 2]);
   ok('readCombinations on several lanes applies fewest props first, each with its own read', sc.join() === '1:1,1:1,2:2,3:3'); }
-{ // an instance the design keeps whole, its glyph's place and constraints unstated as derive keeps none inside an instance
+if (mine()) { // an instance the design keeps whole, its glyph's place and constraints unstated as derive keeps none inside an instance
   // (a library's Status notification in a slider's error state), is kept whole by the reading: the reading's cut drops that
   // glyph as its component's, so it is one that cut drops something from; one the design keeps a different glyph in is not
   const { wholeHosts } = createRequire(import.meta.url)('./derive.cjs');
@@ -3326,7 +3328,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
     wholeHosts(design('C/w'), mains).has('i') && !wholeHosts(design('C/x'), mains).has('i') && !wholeHosts(null, mains).size);
   ok('roundTrip fills by the same instances kept whole as the reading keeps (one source)', viaRoundTrip(design('C/w'), mains).has('i'));
 }
-{ // the layers a design states a colour for: a background in its base or a variant's add, or a variant's set of one
+if (mine()) { // the layers a design states a colour for: a background in its base or a variant's add, or a variant's set of one
   const { colouredIn } = await import('./from-code.mjs');
   const c = colouredIn({ anatomy: { a: { background: 'C/1' }, b: {} }, variants: [{ when: {}, add: { c: { background: 'C/2' } }, set: { 'd.background': 'C/3', 'e.background': null, 'b.radius': 4 } }] });
   ok('a design\'s coloured layers: base, add and set, never a set to none', [...c].sort().join() === 'a,c,d' && !colouredIn(null).size);
@@ -3334,7 +3336,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // the reading's set of parts whose background lays a layer over the colour (`layered`) is one name in the reading: a
 // second declared later in the same scope (the five-prop pruning's combination keys) threw before its line wherever a
 // render lost a layer (a library's horizontal card and mobile gallery, log14) and was asked in place of the first
-{
+if (mine()) {
   // a placed component drawing no stroke where its component's root has one reads back as the stroke cleared, `none`
   // (rules.mjs CLEARED, as to-code writes it); one whose component draws none, or one drawing a stroke, reads nothing
   const B = { component: 'Box', props: {}, anatomy: { root: { kind: 'container', border: { color: 'Line/strong', width: 1 } } }, variants: [] };
@@ -3387,7 +3389,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
     ok('a layer inside a placed component painted clear where its component\'s part has a fill reads as the fill cleared; nothing else does, and the mark is gone',
       r['it/bg'].background === 'none' && r['it/bare'].background === undefined && r['it/own'].background === 'Field/x' && r.lone.background === undefined && !Object.values(r).some((x) => 'fillless' in x)); }
 }
-{
+if (mine()) {
   // a placed component computing no clip where its component's root clips reads back as the clip stopped, `visible`
   // (rules.mjs UNCLIPPED, as css.mjs writes it); one whose component does not clip, or one that clips, reads nothing of it
   const C = { component: 'Card', props: {}, anatomy: { root: { kind: 'container', overflow: 'hidden' } }, variants: [] };
@@ -3398,7 +3400,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
     a.c.overflow === 'visible' && a.p.overflow === undefined && a.h.overflow === 'hidden' && !Object.values(a).some((x) => 'clipless' in x)
     && src.includes("if (cs.overflow === 'visible' && drawsPast(bx, getComputedStyle, clipsOverflow)) ie.clipless = true;"));
 }
-{
+if (mine()) {
   // a placed component computing no blend where its component's root blends reads back as the blend set back, `none`
   // (rules.mjs CLEARED): `normal` is Figma's NORMAL, a group its children blend within (isolatedBlend); one whose component does not blend, or is
   // only such a group, which computes the same mode set back or not, reads nothing of it, and a blend already read stays
@@ -3419,7 +3421,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
     own.g.blend === undefined && holder.g.blend === 'normal' && unknown.g.blend === 'normal', JSON.stringify([own.g, holder.g, unknown.g]));
   ok('a contract read from code alone keeps the group blend its sheet states', own.root.blend === 'normal' && unknown.root.blend === 'normal');
 }
-{
+if (mine()) {
   // a placed component computing opacity 1 where its component's root is dimmed reads back as set back, 1, as to-code
   // writes the contract's; and a layer inside a placed component read at 1 where that component's part is dimmed (code
   // records every opacity below 1, so none read is 1 drawn), as derive says either of Figma's reading
@@ -3437,7 +3439,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   ok('…and a layer inside it read at 1 where its component\'s part is dimmed says 1; one read dimmed as its part is left to it',
     read({ background: 'Dot/off' })['it/dot'].opacity === 1 && !('it/dot' in read({ background: 'Dot/on', opacity: 0.38 })));
 }
-{
+if (mine()) {
   // a placed component computing four square corners where its component's root rounds them reads back as squared off,
   // radius 0, as derive's cleared() says Figma's and css.mjs writes it (border-radius: 0); one whose component rounds
   // none, or that rounds its own, reads nothing of it (a slider's track placed square inside its rounded holder)
@@ -3452,7 +3454,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   // (a project's own sheet may square a root the design rounds: no override by the placement, so only the self leg's page)
   ok('…on the toolkit\'s own page only: a project\'s reading takes no squared corner as an override', project.c.radius === undefined && !('squared' in project.c));
 }
-{
+if (mine()) {
   // a control a disabled host places, passed `disabled` in code and drawn with no dim of its own (the host's one dim,
   // code-standard rule 62), is the enabled control the design places there: no Disabled state, no opacity set back to 1.
   // Each other case keeps its disabled state (and its rows): one under a host that does not dim, or dims only deeper, or
@@ -3480,7 +3482,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   // covers from-code: state-disabled
   ok(`…any other keeps its disabled state: under no dim, a deeper one, a hover's, one between; dimmed again or inside; more than the dim, a 100% token; not placed enabled, a host the design does not dim${wrong.length ? ` (flipped: ${wrong})` : ''}`, !wrong.length);
 }
-{
+if (mine()) {
   // a reading of a page whose Box, placed in a Holder that stops its clip, clips again: said hidden, as derive says it of a
   // drawing; unsaid, it would read as the Holder's visible. One still unclipped is the Holder's own
   const { colourKept } = await import('./from-code.mjs');
@@ -3492,7 +3494,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   ok('a reading of a Box its holder stops clipping, clipping again, says hidden; one still unclipped is left to the holder',
     read({ overflow: 'hidden' })['holder/box'].overflow === 'hidden' && !('holder/box' in read({ overflow: 'visible' })));
 }
-{
+if (mine()) {
   // an icon from outside the library (asWalked) whose clip the holder's derive folded in (clipFolded): unsaid there, it
   // clips as its own component's root does, never a clip the holder stops. A page drawing it clipped reads no override;
   // one the holder leaves unclipped (no clipFolded) still says hidden (2026-12-17: a library's toggletip icon, its
@@ -3513,16 +3515,16 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   const open = swappedRead({ ...I, component: 'Other', anatomy: { ...I.anatomy, root: { kind: 'container' } } }), shut = swappedRead({ ...I, component: 'Other' });
   ok('a reading of a folded icon its holder swaps for another component, drawn clipped, says hidden where that one does not clip, nothing where it does', (open['tip/info'] || {}).overflow === 'hidden' && (shut['tip/info'] || {}).overflow === undefined, JSON.stringify([open, shut]));
 }
-{ const src = sourceOf('from-code.mjs');
+if (mine()) { const src = sourceOf('from-code.mjs');
   ok('the reading declares its layered set once', (src.match(/\b(const|let|var)\s+layered\b/g) || []).length === 1); }
 // the self page (site.mjs selfSiteFiles, from-code's render): what it serves and when it loads again
-{ const { pageReusable } = await import('./from-code.mjs');
+if (mine()) { const { pageReusable } = await import('./from-code.mjs');
   const at = (w, count) => { globalThis.window = w; globalThis.document = { body: { childElementCount: count } }; try { return pageReusable(); } finally { delete globalThis.window; delete globalThis.document; } };
   ok('the self page takes the next render after a forced pointer state without loading again (each reload cost about 1.5 s), and loads again where a read left anything outside its stage or it is not ready',
     at({ ready: true, bodyAt: 1, forced: true }, 1) && !at({ ready: true, bodyAt: 1 }, 2) && !at({ bodyAt: 1 }, 1)); }
 // the read cache keeps a self render by what reaches the page (selfPlan, planLabel), never by the combination asked: a
 // contract change that alters the args or the states forced, at the same combination, misses
-{ const { selfPlan, planLabel } = await import('./from-code.mjs');
+if (mine()) { const { selfPlan, planLabel } = await import('./from-code.mjs');
   const c = { props: { label: { type: 'string', default: 'Save' }, state: { type: 'enum', role: 'interaction', values: ['rest', 'hover', 'loading'], default: 'rest', pointer: ['hover'] } } };
   const own = (d) => [{ name: 'label', key: 'label', type: 'string', default: d }];
   const pseudoOf = { hover: { on: '.x', pseudo: 'hover' } };
@@ -3567,7 +3569,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // the node code the self reading's page key holds beside read-cache's pageCode (selfPageCode): a function the page's answers
 // depend on and the key leaves out is a stale answer kept as current (report 23c3d2bb: isSlotMark decides which text the
 // faces check passes over, and a change to it kept every reading's faces answer)
-{ const { selfPageCode, isSlotMark, markStandIns } = await import('./from-code.mjs');
+if (mine()) { const { selfPageCode, isSlotMark, markStandIns } = await import('./from-code.mjs');
   const parts = { draw: async function draw() { return 1; }, live: async function live() { return 2; }, faces: { css: '', files: { 'fonts/a.woff2': Buffer.from([1, 2, 3]) } }, name: 'n', tier: 'Light', container: '#stage' };
   const code = selfPageCode(parts);
   ok('the self page key holds what draws a render and launches the page, and the reader\'s own-text test the faces check is given (isSlotMark)', code.includes(markStandIns.toString()) && code.includes(parts.draw.toString()) && code.includes(parts.live.toString()) && code.includes(isSlotMark.toString()));
@@ -3588,7 +3590,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   ok('the host-root note loops over the served components alone (partsOf answered), never every one placed', /for \(const \[slug, ps\] of partsBySlug\) \{ if \(!ps\) continue; const h = hostIn\(ps\.root/.test(text) && !/for \(const slug of Object\.keys\(others\)\) \{ const ps = partsBySlug\.get\(slug\)/.test(text));
 }
 // a reading's stored seconds rewritten only when far off (from-code writes a file otherwise the same as it was)
-{ const { secondsStale } = await import('./from-code.mjs');
+if (mine()) { const { secondsStale } = await import('./from-code.mjs');
   ok('secondsStale: none stored, or off by more than 5 s and by more than half, is stale; jitter is not', secondsStale(undefined, 3) && secondsStale(null, 3) && secondsStale(118, 2) && secondsStale(2, 118) && !secondsStale(4, 1) && !secondsStale(100, 90) && !secondsStale(20, 12) && secondsStale(30, 12));
   // (a run every answer of which the read cache kept times no reading: 4–22 s warm against 114–918 s cold, written over the
   // cold one, ordered eval's next cache-missing queue by warm times and flipped the files as the cache did)
@@ -3596,7 +3598,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   const text = sourceOf('from-code.mjs');
   ok('from-code writes a reading\'s seconds only from a run that went to Chrome (no read cache, or it launched one); a fully cached run keeps the stored ones', /const cold = !L\.cache \|\| L\.cache\.stats\.launched;/.test(text) && /writeReport\(out, cold \|\| typeof was !== 'number' \? report : \{ \.\.\.report, seconds: was \}, secondsStale\(was, report\.seconds, cold\)/.test(text));
 }
-{ const { customProperties, reachedTokens } = await import('./site.mjs');
+if (mine()) { const { customProperties, reachedTokens } = await import('./site.mjs');
   // several on a line, a string holding `;`, a comment holding `}` and a var(), brackets holding `;`, the last with no `;`
   const css = ':root { --a: 1px; --s: "x;y"; /* } var(--gone) */ --f: fn(a;b) ; color: red; --last: var(--a) }\n@media screen { [data-t="d"] { --a: 2px;--b:var( --c , var(--d));} }';
   const got = customProperties(css).map((d) => `${d.name}=${d.value}`);
@@ -3611,7 +3613,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   ok('a token the sheet itself names outside a custom property (`font: var(--t)`) is kept, as is one a var() names past ASCII',
     JSON.stringify(customProperties(reachedTokens(odd, 'var(--é)')).map((d) => d.name)) === JSON.stringify(['--é', '--t']));
   ok('a sheet reaching nothing keeps no token, and one reaching all keeps the sheet as it was', customProperties(reachedTokens(css, '')).length === 0 && reachedTokens(css, 'var(--s) var(--f) var(--last) var(--b) var(--c) var(--d)') === css); }
-{ const fs = await import('node:fs'), path = await import('node:path');
+if (mine()) { const fs = await import('node:fs'), path = await import('node:path');
   const { selfSiteFiles, siteFiles } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
   // (a browser's spare connection, opened and never asked anything: Node 22 waits on it forever, and CI timed out at 30 min)
   { const site = await serveSite({}), net = await import('node:net'), spare = net.connect(+new URL(site.url).port, '127.0.0.1').on('error', () => {});
@@ -3714,7 +3716,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // 2026-11-22: a same component stays same, and the reading says what code draws: a text in its style says the style
 // alone, one in none its spacing, case and decoration, whatever a design says of that layer (held to the design, the
 // reading lost what code drew)
-{ const t = { size: 12, lineHeight: 16, weight: 'regular', italic: false, family: 'Inter', own: { 'letter-spacing': '1px', 'text-transform': 'uppercase', 'font-variant-caps': 'normal', 'text-decoration-line': 'underline' } };
+if (mine()) { const t = { size: 12, lineHeight: 16, weight: 'regular', italic: false, family: 'Inter', own: { 'letter-spacing': '1px', 'text-transform': 'uppercase', 'font-variant-caps': 'normal', 'text-decoration-line': 'underline' } };
   const at = (...o) => Object.keys(typedText(t, ...o).fields).join();
   // covers from-code: text-style
   ok('a text drawn in its style stays that style alone; one in none says the spacing, case and decoration code draws, a styled design\'s too',
@@ -3725,7 +3727,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // 2026-11-28: a pointer state that sets a part's mode and changes its words, on a real page: the sheet re-declares the
 // mode's tokens under :active over the attribute's (the tokens layered first), the span of words the state draws
 // shows and the rest's hides, and the reader works out both back from what the page computes
-{ const fs = await import('node:fs');
+if (mine()) { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, waitFor, call, forceState } = await import('../shared/cdp.mjs');
   const { selfSiteFiles } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
   const { HOUSE } = await import('./to-code.mjs');
@@ -3763,7 +3765,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // 2026-12-17 (review): a group's child round-trips at Figma's place. derive states it in the group's box (inGroup), the
 // sheet draws it there, and the reader takes a part's point off its own declarations against its parent's box, so the
 // point read is the contract's, and the page draws the glyph where Figma has it (1,1 in the frame, not 2,2)
-{ const fs = await import('node:fs');
+if (mine()) { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
   const { placeFromCss } = await import('./rules.mjs'), { BASE } = await import('./to-code.mjs');
   const { derive } = createRequire(import.meta.url)('./derive.cjs');
@@ -3794,7 +3796,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // a 40 by 112 frame at 160, 134 in a 360 by 379 main). Drawn in Chrome from the sheet, over the base a project includes
 // (to-code BASE), on hand-written markup (the
 // guard: at the design's size it is where the sheet drew it before, 134), read back as centred
-{ const fs = await import('node:fs');
+if (mine()) { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
   const { placeFromCss, INLINE_SIGNS } = await import('./rules.mjs'), { statedCentre } = await import('./from-code.mjs'), { BASE } = await import('./to-code.mjs');
   const c = { contract: 1, component: 'Ctr', props: {}, anatomy: { root: { kind: 'container', width: 360, height: 379, layout: { direction: 'column', gap: 0, align: 'center', crossAlign: 'center', padding: { top: 16, end: 16, bottom: 16, start: 16 } } },
@@ -3858,7 +3860,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // type): the sheet states it under the state as the part's own custom property (to-code pointerNamesOf), read at the
 // forced state over the attribute, which says the rest's; a string's escapes undone; none set, the attribute's; anything
 // else refused, never read as the attribute (review: a silent fallback would be a guess)
-{ const { statedName } = await import('./from-code.mjs');
+if (mine()) { const { statedName } = await import('./from-code.mjs');
   const refused = (v) => { try { statedName(v); return false; } catch { return true; } };
   ok('a stated name is one CSS string, its escapes undone; an empty one names nothing; none set states none; anything else is refused',
     statedName(' "Icon \\"Beta\\""') === 'Icon "Beta"' && statedName('\'a\\2014 b\'') === 'a—b' && statedName('"x\\0 y"') === 'x�y' && statedName('""') === ''
@@ -3898,7 +3900,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // in a dropdown at focus) is drawn once (to-code pointerRestyledOf): on a real page, forced to the state, it draws the
 // look of the props the state gives over its own sheet's rules for its rest props, and the props the sheet states
 // there are read into the instance's props over the markup's (withStated); at rest, nothing stated, the markup's stand
-{ const fs = await import('node:fs');
+if (mine()) { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, waitFor, call, forceState } = await import('../shared/cdp.mjs');
   const { selfSiteFiles } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
   const { HOUSE, figmaNameProperty, figmaWithProperty } = await import('./to-code.mjs'), { statedName, withStated } = await import('./from-code.mjs');
@@ -3933,7 +3935,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // holds a copy per state (data-pointer), the sheet shows the one the forced state draws at the placed root's own display,
 // and the mapping's selector finds that one, its attributes the props the reading takes (axisValueOf); a placed
 // component's own pointer state at the holder's is read as the pseudo-class the reader forces on it
-{ const fs = await import('node:fs');
+if (mine()) { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, waitFor, call, forceState } = await import('../shared/cdp.mjs');
   const { selfSiteFiles, selfMapping } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
   const { HOUSE } = await import('./to-code.mjs');
@@ -3963,7 +3965,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 }
 // (review of 2026-11-28: a placed component that takes focus itself, a button, is never copied per pointer state: one
 // element, which stays drawn while it holds focus; the props its state gives stay the markup's gap)
-{ const fs = await import('node:fs');
+if (mine()) { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, waitFor, call } = await import('../shared/cdp.mjs');
   const { selfSiteFiles } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
   const { HOUSE } = await import('./to-code.mjs');
@@ -3992,7 +3994,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 }
 // (review of 2026-11-28: the first of a placed component's numbered copies, turned a quarter: copies are never drawn in a
 // turn's wrapper (to-code turnedParts), so each is counted among its siblings, the first alone found by the first's selector)
-{ const fs = await import('node:fs');
+if (mine()) { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, waitFor, call } = await import('../shared/cdp.mjs');
   const { selfSiteFiles, selfMapping } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
   const { HOUSE } = await import('./to-code.mjs');
@@ -4014,7 +4016,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   }
 }
 // (second review of 2026-11-28: at any depth: a placed row whose wrap a variant gives a button is never copied either)
-{ const fs = await import('node:fs');
+if (mine()) { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, waitFor, call } = await import('../shared/cdp.mjs');
   const { selfSiteFiles } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
   const { HOUSE } = await import('./to-code.mjs');
@@ -4041,7 +4043,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   }
 }
 // (third review of 2026-11-28: and through a variant's swap: a placed row whose wrap a variant swaps a dot for a button)
-{ const fs = await import('node:fs');
+if (mine()) { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, waitFor, call } = await import('../shared/cdp.mjs');
   const { selfSiteFiles } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
   const { HOUSE } = await import('./to-code.mjs');
@@ -4070,7 +4072,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 }
 // (second review of 2026-11-28: a pointer state's copy turned a quarter: the copies hidden take no room, their turn's
 // wrapper with them, and the one shown keeps its wrapper's box)
-{ const fs = await import('node:fs');
+if (mine()) { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, waitFor, call, forceState } = await import('../shared/cdp.mjs');
   const { selfSiteFiles } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
   const { HOUSE } = await import('./to-code.mjs');
@@ -4097,7 +4099,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   }
 }
 // (third review of 2026-11-28: the self leg reads that copy once: a wrapper the sheet hides holds nothing drawn)
-{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'turned-copy-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
   try {
@@ -4123,7 +4125,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // bottom, was read with no height. Its sheet states it as CSS does: both insets and an auto size in a parent of a written
 // length (CSS 2.2 §10.6.4), so the reader reads that room less both insets, confirmed by the box it renders (stretchedLength);
 // one unturned and stretched still says no size on that axis, as derive drops it.
-{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'turned-stretch-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
   try {
@@ -4166,7 +4168,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // 2026-12-18 (review of ca5a9a57): a frame placed absolute and pinned top and bottom writes no length; a part scaled
 // inside it (50% of it, 25% down) resolves against the room its insets leave, 100.123 less 3.3 and 4.4, never the box
 // Chrome rounds it to: its point read off that room, 23.11 of the contract's 23.106, not 23.09 off the box (writtenRoom)
-{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'stretch-room-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
   try {
@@ -4196,7 +4198,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // part's reading adds, centredEdges, by its own height as derive writes one: 354 - 27 - 4). And one turned in every
 // combination but scaled only in one (On=True), whose wrapper is no box elsewhere (display: contents): there it places
 // itself and reads back as the contract states it, its constraints in each
-{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process'), { isDeepStrictEqual } = await import('node:util');
+if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process'), { isDeepStrictEqual } = await import('node:util');
   const { findChrome } = await import('../shared/cdp.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'turned-scale-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
   try {
@@ -4229,7 +4231,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // from the sheet and the markup to-code and to-markup write, made taller and wider, it stands where Figma's box does: 4
 // wide at 20, from the top to the bottom, its length the parent's. Insets on the unturned box (the sheet before) grew
 // its thickness instead, as a transform lays out nothing (css-transforms-1 §3, https://www.w3.org/TR/css-transforms-1/).
-{ const fs = await import('node:fs');
+if (mine()) { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
   const { BASE } = await import('./to-code.mjs');
   const stops = { kind: 'container', parent: 'root', order: 0, position: 'absolute', rotation: 90, width: 354, height: 4, absolute: { x: 20, y: 0, end: -330, bottom: 350 }, constraints: { horizontal: 'center', vertical: 'stretch' }, background: '#ff0000' };
@@ -4259,7 +4261,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // across and scaled top to bottom, in an instance made 64 by 454 stands at 30, 34.63, 4 by 384.75 (27 and 300 scaled by
 // 454/354); stretched instead, 4 by 400 at 30, 27. Turned by one variant (an orientation) and scaled or stretched by
 // another (a fit), Chrome draws the combination's sheet so, within the 1/64 px it lays out in
-{ const fs = await import('node:fs');
+if (mine()) { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
   const { BASE } = await import('./to-code.mjs');
   const stops = { kind: 'container', parent: 'root', order: 0, position: 'absolute', width: 'fill', height: 4, absolute: { x: 0, y: 20, end: 0, bottom: 20 }, constraints: { horizontal: 'stretch', vertical: 'center' }, background: '#ff0000' };
@@ -4290,7 +4292,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // 2026-11-29: on the self leg a drawing is read from the page's own markup (drawnShape): an ellipse and a rectangle drawn
 // as empty aria-hidden boxes come back graphics with no assist, the rectangle named by its structure; a fixed root, which to-code
 // writes at 100% of its host, fills the room, so its canvas is the room's, still borrowed
-{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'drawn-shape-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
   try {
@@ -4317,7 +4319,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 }
 // (review of 2026-11-29: on the self leg a prop's design name, isBold where the convention says Is bold, is read from the
 // module's label end to end: declared as prop-names, never in assisted)
-{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'prop-names-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
   try {
@@ -4342,7 +4344,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // 2026-12-19: a text whose fills stack (an opaque one under a translucent token) is written by css.mjs as background
 // layers clipped to its glyphs (browser-fact:background-clip-text-unprefixed) and read back as that fill list, bottom
 // up, each named by its token: no row on its colour
-{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs'), { face } = await import('./fixtures/face.mjs');
   const { roundTrip } = await import('./to-figma.mjs');
   const { derive } = createRequire(import.meta.url)('./derive.cjs');
@@ -4375,7 +4377,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // attribute of a <div>, keeps its own) is keyed by the contract key the module's label says (declaredKeys), a derive key beside it (showType, named type) left,
 // and a graphic the sheet sizes as a share of its icon (5.7 of 16, which Chrome renders 5.6875) is read at that share
 // (shareOf): declared prop-keys, nothing assisted by joined-prop or design-size, end to end
-{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'prop-keys-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
   try {
@@ -4425,7 +4427,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // six-decimal size is read at that share of the parent as its sheet writes it, never of the parent's two-decimal reading
 // nor the box Chrome lays out in 1/64 px against a block laid out so too (a spotlight's lightning, 31.304611 read 31.28,
 // 38.621063 read 38.59, design-size taking the design's)
-{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'vector-geometry-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
   try {
@@ -4462,7 +4464,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // 2026-12-20 (S2 a-spot round 6): a placed component's own vector mask stretched over an instance scaled from it (a 14 by
 // 24 flag at 10.5 by 18) reads as the walk records that part: its corners in the instance's pixels and no paths, so the
 // pair draws through the placed component; before, the main's paths beside radii in box pixels, a pair that draws wrong
-{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mask-placed-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
   put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
@@ -4493,7 +4495,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // of its own paths (to-markup's svg data-vector, css.mjs's fill and stroke on it) and read back off it: its paths, its
 // corners rounded vertex by vertex, its fill and its stroke, centred as Figma strokes an open path whatever it records
 // (figma-fact:open-path-stroke-centred); before, its paths, radii and the stroke's line were said unread
-{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'vector-svg-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
   try {
@@ -4533,7 +4535,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 }
 // (review of 2026-11-30: on the self leg a swap and the icon it places are read from the module's label end to end: declared
 // as prop-swaps and glyph-instances, no field of either assisted; a component with no text, so no face is asked for)
-{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'prop-swaps-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
   try {
@@ -4561,7 +4563,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 }
 // (second review of 2026-11-29: text drawn in a face the project does not serve is a finding about the project, exit 3
 // with its kind, never a broken run: eval's three-failures stop then depended on which components ran first)
-{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'faces-refused-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
   try {
@@ -4581,7 +4583,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // (2026-12-10: a glyph the project's served face lacks, a password field's "●" in carbon's IBM Plex Sans, refused the whole
 // component as faces-unserved, so the self leg read twice came back 39 of 40: the project's fact is read and said on the
 // reading, the same whether the page drew it or the read cache answered)
-{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs'), { face } = await import('./fixtures/face.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'faces-lack-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
   try {
@@ -4605,7 +4607,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 }
 // (report 75ea7e06, 2026-12-22: a default's stand-in words were measured too: "baT" loses the T-a kerning pair, so a tab
 // 55.34 wide read 56.25; here a "*", said twice by its stand-in, read twice as wide)
-{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs'), { face } = await import('./fixtures/face.mjs'), { serveSite } = await import('./served.mjs');
   const { markStandIns, standInAttrs, wordsAsDrawn, wordNodes } = await import('./from-code.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'own-words-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
@@ -4651,7 +4653,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 }
 // (2026-12-18: a self reading's pairs, threes and fours went on one tab, a library's button 390 s; they go on up to
 // four tabs of the reading's one Chrome, read cache on or off, each taken in serial order, so the reading is the same)
-{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'self-tabs-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
   try {
@@ -4679,12 +4681,12 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 }
 // (2026-12-01: a contract the project keeps with no parity mapping, a library's graphics, stopped the browser leg as three
 // broken runs in a row; it is a finding about that component, refused with its kind, which eval never counts as broken)
-{ const { governedSource } = await import('./from-code.mjs');
+if (mine()) { const { governedSource } = await import('./from-code.mjs');
   const e = await governedSource({ targets: [], config: { project: 'p' } }, 'graphic').then(() => null, (x) => x);
   ok('a component with no parity mapping is refused as a finding (no-mapping), never a usage error', !!e && e.refusal === true && e.kind === 'no-mapping' && !e.usage, String(e && e.message)); }
 // (2026-12-23, principle J: a project that starts from a contract stores no figma.json, and each of its readings by --self
 // died of a TypeError) the design's view from the contract alone: the drawing's own variants, every layer of the markup found
-{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { governedSource } = await import('./from-code.mjs');
+if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { governedSource } = await import('./from-code.mjs');
   const { storedView, contractView, sourceParts: parts } = await import('./from-code-boxes.mjs'), { plan } = await import('./to-figma.mjs'), { selfMapping } = await import('./site.mjs');
   const { contractLibrary } = await import('./layers.mjs'), { governedReading: reading } = await import('./from-code-sources.mjs'), { expand: grown } = await import('../parity/project.mjs');
   const at = new URL('../contract-editor/sample/components/', import.meta.url).pathname;
@@ -4716,7 +4718,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // reader takes every written value through them (external.mjs hooksThrough): the value the part draws, the hook's
 // where an ancestor sets it, a middle one's forward first, else its own; one with revert-layer and no hook, none; and the
 // token followed from there (varChain) is the placer's, as the crossing rule's was
-{ const { hooksThrough, varChain, winning } = await import('../parity/external.mjs');
+if (mine()) { const { hooksThrough, varChain, winning } = await import('../parity/external.mjs');
   const st = (props) => ({ cssProperties: Object.entries(props).map(([name, value]) => ({ name, value })) });
   const levels = [[st({ background: 'var(--ds-tag__box__background, var(--c-own))', color: 'var(--ds-tag__box__color, revert-layer)', opacity: 'var(--ds-tag__box__opacity, 0.5)' })],
     [st({ '--ds-tag__box__background': 'var(--ds-row__tag-tag-box__background, var(--c-mid))' })],
@@ -4728,7 +4730,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // …and end to end on the self leg (to-markup's page in Chrome, from-code's reading): a card's override inside the tag
 // it places, at its defaults and at a variant, read back as written, through the tag's hooks: a fill its written size
 // says (read through the hook, or it read 0)
-{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'edge-hooks-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
   try {
@@ -4755,7 +4757,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // read from the rule that wins its overflow, this component's own (a swipe row's list item read as its component's clip,
 // 2026-12-12); one this component writes nothing of reads nothing. And a stroke set on a placeholder drawing a placed
 // component's swap takes (a page's dashed border on a banner's slot) is that component's own part's hook, read back
-{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'own-look-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
   const spec = (name, id, key, kids = []) => ({ name, id, page: 'P', description: '', props: {}, key, default: { name, type: 'COMPONENT', children: kids }, variants: [] });
@@ -4827,7 +4829,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // (a mark), whose clip this component stops (the design says overflow visible on the instance): read as UNCLIPPED from
 // the rule that wins its overflow, this component's own through the hooks; unsaid it read as its component's own
 // clipped icon and the part dropped as that component's own (a swipe row's list item's trailing more_vert, drawn none)
-{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'trail-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
   try {
@@ -4868,7 +4870,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // there is drawn open, its glyph a layer of its own (it was drawn as a mark, no glyph in it); and where the variant
 // renames the icon's wrapper (`❖ Icon` for `<Icon>`), the glyph is mapped by the path the store spells it at (it was
 // mapped under the base's name, no layer of the design, and so not read)
-{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'placed-glyph-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
   const glyph = { kind: 'graphic', width: 14, height: 14, background: '#ff0000', order: 0 };
@@ -4915,7 +4917,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // 2026-11-28: a placed component the design gives a pointer value of its own where nothing forwards one (a definition
 // tooltip's item at Hover while shown): with nothing forced, the holder's sheet draws it at that value's look under the
 // holder's attribute, its rest's elsewhere (to-code's drawnAsOf), and the reading takes it at that value
-{ const fs = await import('node:fs');
+if (mine()) { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, waitFor, call } = await import('../shared/cdp.mjs');
   const { selfSiteFiles, selfMapping } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
   const { HOUSE, drawnAsOf, heldOf } = await import('./to-code.mjs');
@@ -4958,7 +4960,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // 2026-12-18: the same where the placed component is a native control drawn inside its host (its library's Button a
 // <button>), its own sheet keying its pointer look on the host (`ds-button:hover > button`): forced on the inner element
 // alone, its look fell to its rest's, and every such reading lost its State (a tile's button at Hover, 16 combinations)
-{ const fs = await import('node:fs');
+if (mine()) { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, waitFor, call } = await import('../shared/cdp.mjs');
   const { selfSiteFiles, selfMapping } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
   const { HOUSE, drawnAsOf, heldOf } = await import('./to-code.mjs');
@@ -4994,7 +4996,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 }
 // (review of 2026-11-28: that look holds only while the holder is at none of its pointer states: pressed, the placed
 // component's own :active stands, never the hover look outranking it)
-{ const fs = await import('node:fs');
+if (mine()) { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, waitFor, call, forceState } = await import('../shared/cdp.mjs');
   const { selfSiteFiles, selfMapping } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
   const { HOUSE } = await import('./to-code.mjs');
@@ -5023,7 +5025,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 }
 // (and the sheet names it by the placed component's own settings, the reader's pseudoFor, never the holder's: two
 // components of one library with pointer states of their own, the placed one's Glow at :hover, which the holder's lack)
-{ const fs = await import('node:fs');
+if (mine()) { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, waitFor, call } = await import('../shared/cdp.mjs');
   const { selfSiteFiles, selfMapping } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
   const { HOUSE } = await import('./to-code.mjs');
@@ -5050,7 +5052,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 }
 // (second review of 2026-11-28: the reader names a placed component's pointer value by one pseudo-class whether forced
 // beside the holder's (forwardedAt) or drawn by the holder's sheet (drawnAsOf): the one its own settings give)
-{ const { drawnAsOf, heldOf } = await import('./to-code.mjs');
+if (mine()) { const { drawnAsOf, heldOf } = await import('./to-code.mjs');
   const { forwardedAt } = await import('./from-code.mjs');
   const link = { component: 'Link', folder: 'link', props: { state: { type: 'enum', values: ['rest', 'hover'], default: 'rest', figmaValues: ['Rest', 'Hover'], role: 'interaction', pointer: ['hover'], figma: 'State' } }, anatomy: { root: { kind: 'container' } }, variants: [] };
   const card = { component: 'Card', folder: 'card', props: { shown: { type: 'boolean', default: false, axis: true, figma: 'Shown' }, state: { type: 'enum', values: ['rest', 'hover'], default: 'rest', role: 'interaction', pointer: ['hover'], figma: 'State' } },
@@ -5067,7 +5069,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   ok('…and its pointer focus is said to be forced by itself where it draws keyboard focus apart, only there', JSON.stringify(says) === JSON.stringify(['focus:true focus:true', 'focus-visible:false focus-visible:false', 'focus:false focus:false']), says); }
 // (second review of 2026-11-28: and while the placed one is at none of its own pointer states, whatever the holder's: a
 // holder with no pointer state of its own, the placed component's sheet loaded first, its own :active stands)
-{ const fs = await import('node:fs');
+if (mine()) { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, waitFor, call, forceState } = await import('../shared/cdp.mjs');
   const { selfSiteFiles, selfMapping } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
   const { HOUSE } = await import('./to-code.mjs');
@@ -5096,7 +5098,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 }
 // (second review of 2026-11-28: the page asked with the placed element forced alone: a holder forced along with it would
 // draw it at the holder's own state, here a fade its hover gives it, and the look the page shows go unclaimed)
-{ const fs = await import('node:fs');
+if (mine()) { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, waitFor, call } = await import('../shared/cdp.mjs');
   const { selfSiteFiles, selfMapping } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
   const { HOUSE } = await import('./to-code.mjs');
@@ -5145,7 +5147,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // placed component's own custom property, which its :hover rule reads with the look as its fallback, so forced the
 // property goes and the look stays; only the computed look is compared, a custom property alone drawing nothing
 // (css-variables-1 §2)
-{ const fs = await import('node:fs');
+if (mine()) { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, waitFor, call } = await import('../shared/cdp.mjs');
   const { selfSiteFiles, selfMapping } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
   const { HOUSE } = await import('./to-code.mjs');
@@ -5175,7 +5177,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 }
 // 2026-11-26: a stroke across the edge goes round at 1px: Chrome computes its outline offset snapped as a border width
 // (calc(1px / -2) reads -1px, as an inside one would), so the reader takes the offset as written, resolved where it is
-{ const fs = await import('node:fs');
+if (mine()) { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
   ok('an outline offset snaps as a border width: under 1px up to 1px, larger down to whole px, the sign kept', snappedOffset(-0.5) === -1 && snappedOffset(-1.5) === -1 && snappedOffset(-2) === -2 && snappedOffset(0) === 0 && snappedOffset(0.4) === 1);
   if (!fs.existsSync(findChrome())) ok('Chrome is here to resolve a written length in (none found: install Chrome, the one browser these tests use)', false);
@@ -5195,7 +5197,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // 2026-11-28: a layer inside a mirrored frame (turned too, or not) is measured in the frame's own axes, as Figma states
 // its x: from the frame's left, never the mirror's (a glyph 11.14 in read 0.03, its far gap); which way each part was
 // mirrored is kept while the mirror is set aside
-{ const fs = await import('node:fs');
+if (mine()) { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
   const { unturn } = await import('./from-code.mjs');
   if (!fs.existsSync(findChrome())) ok('Chrome is here to measure a mirrored frame in (none found: install Chrome, the one browser these tests use)', false);
@@ -5287,7 +5289,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // spec, drawn on the self page and read by the reader: with every boolean off it holds nothing and keeps the size it was
 // drawn at, as Figma keeps it (derive's whileEmpty, to-code's EMPTY_ONLY), so its room is the design's 56; with a layer
 // shown it hugs that layer
-{ const fs = await import('node:fs');
+if (mine()) { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, waitFor, call } = await import('../shared/cdp.mjs');
   const { selfSiteFiles } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
   const { HOUSE } = await import('./to-code.mjs');
@@ -5340,7 +5342,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // child-only spelling and :empty taken; one below another box (a space before it) not this box's; a var() from the
 // rule's own custom property, or its fallback, and a calc() summed; what it cannot weigh said (a container query, two
 // rules giving one size different values)
-{ const fs = await import('node:fs');
+if (mine()) { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
   const { emptyRuleSource, BOUND_CSS, EMPTY_FORMS } = await import('./from-code.mjs');
   const MIN = Object.fromEntries(['minWidth', 'minHeight'].map((f) => [f, BOUND_CSS.filter(([, side]) => side === f).map(([css]) => css)]));
@@ -5392,7 +5394,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // while empty is read at every combination, those where a layer fills it too (the sheet's rule is the code's whatever
 // the box holds), and its room is the design's at each, emptied or hugging; a part whose point no tree records in its
 // variant's frame (placeUnrecorded) is a row, the code's place there unchecked rather than a guess passed
-{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs');
   const { roundTrip } = await import('./to-figma.mjs');
   const { centredGroupSpec } = await import('./fixtures/centred-group-spec.mjs');
@@ -5591,7 +5593,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // review of 2026-11-30: a placed instance its code draws as a contents host with two children, read by the whole walk
 // on the self page: it is ranked among its siblings by where its children are laid out (the least of their CSS orders,
 // 1, before a sibling at 2), never by its first child's alone (3, after it), nor its own box, which it has none of
-{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs');
   const { derive, mainsFrom } = createRequire(import.meta.url)('./derive.cjs');
   const box = (name, w, h, x, y) => ({ name, type: 'FRAME', w, h, x, y, sizing: 'FIXED/FIXED', fills: ['#888888'] });
@@ -5634,7 +5636,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 }
 // 2026-11-22: a text with no style goes round as itself: css.mjs writes its values, spacing, case and decoration, and
 // the reader's own two halves (textTypeOf in the page, typedText after it) read them back as the contract said them
-{ const fs = await import('node:fs');
+if (mine()) { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
   const { declarations } = await import('./css.mjs');
   const { weightName } = await import('../parity/values.mjs');
@@ -5674,7 +5676,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // 2026-12-11 (S2 F19): hanging punctuation goes round though Chrome lacks it: to-code writes it behind @supports (code-
 // standard rule 68), and the reader (textTypeOf, in the page) reads it from the feature test whose rule selects the text;
 // a text no such rule selects, or one a later rule sets back, reads none
-{ const fs = await import('node:fs');
+if (mine()) { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
   const { toCss } = await import('./to-code.mjs');
   const { weightName } = await import('../parity/values.mjs');
@@ -5740,7 +5742,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // 2026-12-11 (S2 F19): words drawn one block per paragraph go round: their words are the paragraphs joined by a newline
 // (wordsAsDrawn), and the spacing between them is read off the grid's row gap (textTypeOf), even where one paragraph is
 // drawn; a text of one run, or a grid of no gap, reads none
-{ const fs = await import('node:fs');
+if (mine()) { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
   const { toCss } = await import('./to-code.mjs');
   const { weightName } = await import('../parity/values.mjs');
@@ -5775,7 +5777,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // 2026-11-27: a text set in a taller box goes round with its vertical alignment: css.mjs writes it (align-content on
 // the text's block box), Chrome draws the words there, and the reader (alignedOf, in the page) reads it back; a text cut
 // to lines, a box CSS cannot align its words in, stays said as unread; one at the top writes and reads nothing
-{ const fs = await import('node:fs');
+if (mine()) { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
   const { declarations } = await import('./css.mjs');
   const dec = (c) => declarations({ kind: 'text', typography: 'literal 10/10 regular sans-serif', autoResize: 'none', height: 40, ...c }, {}, { token: (n) => `var(--${n})`, textStyle: () => [] });
@@ -5821,7 +5823,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // a blend an instance sets back goes round: css.mjs (through to-code's held instance) writes mix-blend-mode normal over
 // its component's darken, Chrome computes it so, and the reader's mark and readCleared read back `none` (rules.mjs
 // CLEARED); the same instance with nothing said computes its component's darken and reads nothing
-{ const fs = await import('node:fs');
+if (mine()) { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
   if (!fs.existsSync(findChrome())) ok('Chrome is here to read a blend in (none found: install Chrome, the one browser these tests use)', false);
   else {
@@ -5847,7 +5849,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
     } finally { await browser.close(); }
   }
 }
-{ // a boolean the code declares no default for and the story does not start is sent unset at its default, never false: a
+if (mine()) { // a boolean the code declares no default for and the story does not start is sent unset at its default, never false: a
   // controlled twin sent false (checked={false}) holds the input unchecked, so the mapping's defaultChecked drew nothing
   const { booleanProp, startArgs } = await import('./from-code.mjs');
   const types = { checked: { control: 'boolean' }, defaultChecked: { control: 'boolean' }, disabled: { control: 'boolean', default: false }, open: { control: 'boolean' }, shown: { control: 'boolean' }, showIcon: { control: 'boolean' } };
@@ -5857,7 +5859,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   ok('a controlled boolean with an uncontrolled twin (default…), no declared default and no starting value, is sent unset; any other is sent as it is',
     'checked' in s && s.checked === undefined && s.defaultChecked === false && s.disabled === false && s.open === false && s.shown === true && s.showIcon === false && props.checked.default === false && !props.showIcon.unsent, JSON.stringify(s));
 }
-{ // a mapped layer the store keeps inside another component's instance (a button's Spinner > Spinner) is that component's
+if (mine()) { // a mapped layer the store keeps inside another component's instance (a button's Spinner > Spinner) is that component's
   const { instanceInsides } = await import('./from-code.mjs');
   const contract = { anatomy: { root: { kind: 'container' }, content: { kind: 'container', parent: 'root' }, 'content/icon': { kind: 'instance', parent: 'content' } },
     variants: [{ when: { state: 'loading' }, add: { spinner: { kind: 'instance', parent: 'root' } } }] };
@@ -5870,7 +5872,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
     JSON.stringify(got.skipped) === '[{"path":"X","up":"y"},{"path":"spinner/spinner","up":"spinner"}]' && !('spinner/spinner' in got.elements) && 'content/icon/path' in got.elements
     && 'spinner/spinner' in els && els.skipped.length === 1 && JSON.stringify(got.unowned) === '[{"id":"content/icon/path","up":"content/icon"}]', JSON.stringify(got));
 }
-{ // a code boolean the mapping sets as one option of a design enum (State Focus: { defaultOpen: true }) is that value
+if (mine()) { // a code boolean the mapping sets as one option of a design enum (State Focus: { defaultOpen: true }) is that value
   const { booleansAsEnumValues } = await import('./from-code.mjs');
   const design = { state: { type: 'enum', values: ['rest', 'focus', 'hover', 'press'], default: 'rest', role: 'interaction', figma: 'State' } };
   const reading = () => ({ props: { defaultOpen: { type: 'boolean', default: false, code: 'defaultOpen', figma: 'Default open' }, state: { type: 'enum', values: ['rest', 'hover', 'press'], default: 'rest', role: 'interaction', code: '__state', figma: 'State' } },
@@ -5882,7 +5884,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   const two = booleansAsEnumValues(reading(), design, { State: { Focus: { defaultOpen: true, size: 'md' } } }), none = booleansAsEnumValues(reading(), design, null);
   ok('…and an option that sets more than the boolean, or no mapping, leaves it a prop of its own', !!two.props.defaultOpen && !!none.props.defaultOpen && none.variants.length === 3);
 }
-{ // a combination of five props or more is read where the design draws it, a code boolean the mapping sets as a design
+if (mine()) { // a combination of five props or more is read where the design draws it, a code boolean the mapping sets as a design
   // state's option (State Loading: { args: { loading: true } }) moving that state (report c937c452: a loading button's
   // five-prop combinations never read, predicted from the layers, read back without the minimum height its code writes)
   const { designDraws, axisOptionOf } = await import('./from-code.mjs');
@@ -5903,7 +5905,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   ok('…and with no mapping that states it, a boolean the design has no prop for is not read beyond four props, as before',
     draws([['size', 'sm'], ['loading', true], ['icon', 'house']], null) === false);
 }
-{ // a design boolean the mapping draws false by a text left empty (a card's status line, False: { status: '' }) is read as that boolean
+if (mine()) { // a design boolean the mapping draws false by a text left empty (a card's status line, False: { status: '' }) is read as that boolean
   const { emptyShows, emptiedArgs, onlyInCode, stateHidden, designCombo, subjectOf, forcedFocus } = await import('./from-code.mjs');
   const design = { showStatus: { type: 'boolean', default: true, figma: 'Show status', shows: ['status'] } };
   const code = () => ({ status: { type: 'string', code: 'status', sample: 'Label' }, title: { type: 'string', code: 'title', sample: 'Title' } });
@@ -5939,7 +5941,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
     stateHidden(gone, { status: false, __state: 'focus' }, p, F) && !stateHidden(gone, { status: true, __state: 'focus' }, p, F) && !stateHidden(gone, { status: false, __state: 'rest' }, p, F) && !stateHidden(new Error('drew nothing'), { status: false, __state: 'focus' }, p, F) && !stateHidden(gone, { status: false, __state: 'focus' }, {}, F));
   ok('a text only that boolean speaks for is the code\'s alone; one the design has as a text stays the design\'s', onlyInCode(p, design).has('status') && !onlyInCode(p, { ...design, status: { type: 'string', figma: 'Status' } }).has('status') && !onlyInCode(p, design).has('title'));
 }
-{ // the mirror (report 5b153e97): a design boolean off by default the mapping draws true by a text's words (a field's Value, value: 'Value')
+if (mine()) { // the mirror (report 5b153e97): a design boolean off by default the mapping draws true by a text's words (a field's Value, value: 'Value')
   const { emptyShows, emptiedArgs, designCombo, onlyInCode, startArgs, governedReading } = await import('./from-code.mjs');
   const design = { valueText: { type: 'string', default: 'Value', figma: 'Value text', sets: ['input/value'] }, value: { type: 'boolean', default: false, figma: 'Value', shows: ['input/value'] } };
   // the join as the reader makes it: the mapping's variants, one drawn at the defaults, one with Value=True
@@ -5963,7 +5965,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
     /leaving that text empty/.test(left({ ...joins, value: { arg: 'value', values: { true: 'A', false: 'B' } } })) && /leaving that text empty/.test(left(joins, { base: { value: 'B' } }))
     && /more than that text/.test(left(joins, { twice: { value: ['value', 'icon'] } })) && /start that text empty/.test(left(joins, { start: 'Label' })) && /share a name/.test(left({ value: joins.value }, { d: { value: design.value } })));
 }
-{ // a mapping that lists a plain variant first and one naming Value=True later (report 5b153e97): the one naming the most of what is asked
+if (mine()) { // a mapping that lists a plain variant first and one naming Value=True later (report 5b153e97): the one naming the most of what is asked
   const { emptyShows, governedReading } = await import('./from-code.mjs');
   const props = { size: { figma: 'Size', values: { md: 'md', sm: 'sm' } }, value: { figma: 'Value', values: { true: 'True', false: 'False' } }, icon: { figma: 'Icon', values: { true: 'True', false: 'False' } } };
   const at = (list) => governedReading({ mapping: { root: '.f' }, variants: new Map(list.map(([n, args]) => [n, { args }])) }, { props, layers: {} });
@@ -5979,7 +5981,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   ok('two naming equally many keep the mapping\'s order, and it is said once where they send the code different things', first.value === 'Value' && second.icon === 'x' && said.length === 1 && /Size=md, Value=True and Size=md, Icon=True .*first listed/.test(said[0]), JSON.stringify([first, second, said]));
   ok('…and nothing is said where they send the same, or one names more', tie([plain, valued, ['Size=md, Icon=True', valued[1]]])[1].length === 0 && tie([valued, iconed, ['Size=md, Value=True, Icon=True', { size: 'md', value: 'V', icon: 'x' }]])[1].length === 0);
 }
-{ // a design axis the mapping draws at its default by leaving a slot unset (a field's Validation, None: {}, Error: { error: 'Label' })
+if (mine()) { // a design axis the mapping draws at its default by leaving a slot unset (a field's Validation, None: {}, Error: { error: 'Label' })
   // is read as that axis: the base with the slot unset, the other value with its stand-in, never the slot filled everywhere
   const { unsetSlots, emptiedArgs, designCombo, slotMark } = await import('./from-code.mjs');
   const design = { validation: { type: 'enum', values: ['none', 'error'], default: 'none', figma: 'Validation' }, disabled: { type: 'boolean', default: false, figma: 'Disabled' } };
@@ -6023,7 +6025,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
 // space alone kept where white space is kept, and white-space read where white-space-collapse is not computed
 // (`el`: an element whose child nodes are these texts; an object among them is an element child, whose words are its own)
 const el = (...xs) => ({ childNodes: xs.map((x) => (typeof x === 'string' ? { nodeType: 3, textContent: x } : { nodeType: 1, textContent: 'inner' })) });
-{ const c = { whiteSpaceCollapse: 'collapse' }, k = { whiteSpaceCollapse: 'preserve' };
+if (mine()) { const c = { whiteSpaceCollapse: 'collapse' }, k = { whiteSpaceCollapse: 'preserve' };
   // covers from-code: characters
   ok('words read as drawn: collapsed is a space, preserved keeps newlines and runs, preserve-breaks newlines only',
     wordsAsDrawn(el('1\n2\n  x'), c) === '1 2 x' && wordsAsDrawn(el('1\n2\n  x'), k) === '1\n2\n  x'
@@ -6044,7 +6046,7 @@ ok('kept breaks keep a node of white space alone that holds a newline; an elemen
 // every field a reading takes from the design is tagged by the rule that took it: the paths a step changed, none where
 // the code already said the same
 ok('changedPaths: the leaves that differ, a key added or gone among them', JSON.stringify(changedPaths({ a: { b: 1, c: 2 }, d: [1] }, { a: { b: 1, c: 3, e: 0 }, d: [2] })) === JSON.stringify(['a.c', 'a.e', 'd.0']) && changedPaths({ a: 1 }, { a: 1 }).length === 0);
-{ const A = assistsOf(), r = { component: 'board-card', anatomy: { t: { textAlign: 'left' } } };
+if (mine()) { const A = assistsOf(), r = { component: 'board-card', anatomy: { t: { textAlign: 'left' } } };
   A.take('component-name', r, () => { r.component = 'Board card'; });
   A.take('text-align', r, () => { r.anatomy.t.textAlign = 'left'; });
   A.add('slot-sample', 'anatomy.s/x');
@@ -6053,7 +6055,7 @@ ok('changedPaths: the leaves that differ, a key added or gone among them', JSON.
 // the borrowings in a render's read: a container the design draws as a graphic takes its shape, a placed instance and
 // its insides take their main's tokens for a zero, and a name inside a placed component the markup does not carry is
 // the design's; each tagged by its rule, once per field
-{ const A = assistsOf(), x = { kind: 'container', full: true };
+if (mine()) { const A = assistsOf(), x = { kind: 'container', full: true };
   A.take('design-kind', { anatomy: { dot: x } }, () => asShape(x, { kind: 'graphic', shape: 'ellipse' }, false, { kind: 'graphic', shape: 'ellipse' }));
   const h = { kind: 'instance', layout: { direction: 'row' } }, value = (t) => ({ 'S/0': 0 })[t];
   A.take('placed-main-token', { anatomy: { chip: h } }, () => zeroTokens(h, { layout: { padding: { top: 'S/0', end: 'S/0', bottom: 'S/0', start: 'S/0' } } }, value, { fill: true }));
@@ -6087,7 +6089,7 @@ ok('roomTaken: a root at the room\'s width, or a fill whose canvas is the room, 
 ok('roomTaken: …a width the root\'s own sheet states is the code\'s, at the room\'s number or not; a fill\'s canvas is still the room\'s',
   !roomTaken({ id: 'root', width: 360 }, 360, true).length
   && JSON.stringify(roomTaken({ id: 'root', width: 'fill', canvas: { width: 360 } }, 360, true)) === JSON.stringify(['anatomy.root.canvas.width']));
-{ const { roomGiven } = await import('./from-code.mjs'), at = (width, canvas) => roomGiven({ width, ...(canvas && { canvas }) });
+if (mine()) { const { roomGiven } = await import('./from-code.mjs'), at = (width, canvas) => roomGiven({ width, ...(canvas && { canvas }) });
   ok('roomGiven: a root is read in the room it was drawn in: its own width, a fill\'s canvas, and for a share the room it is that share of; one that says none has none',
     JSON.stringify([at(360), at('fill', { width: 360 }), at('50%', { width: 180 }), at('33.33%', { width: 119.99 }), at('50%'), at('0%', { width: 0 }), at('hug'), at('fill', { height: 20 }), at('calc(50% - 4px)', { width: 176 })]) === JSON.stringify([360, 360, 360, 360.01, null, null, null, null, null]));
   ok('roomTaken: …the size a root in per cent came to in the room is the room\'s too', JSON.stringify(roomTaken({ id: 'root', width: '50%', canvas: { width: 180 } }, 360)) === JSON.stringify(['anatomy.root.canvas.width'])); }
@@ -6103,7 +6105,7 @@ ok('rootSaysWidth: …a var() inside a calc() is resolved by no one, so the widt
 ok('nameBorrowed: a name only the design gives, or a markup name the design drops, is borrowed; the markup\'s own kept is not',
   nameBorrowed('chip', 'chip/label', null, { 'chip/label': 'Caption' }) && nameBorrowed('chip', 'chip/label', 'Own', { 'chip/label': null })
   && !nameBorrowed(null, 'label', 'Own', { label: 'Label' }) && !nameBorrowed('chip', 'chip/label', null, { 'chip/label': null }));
-{ // (a card kept whole, holding an icon the code colours as the card's main colours its glyph)
+if (mine()) { // (a card kept whole, holding an icon the code colours as the card's main colours its glyph)
   const mains = byComponentName([{ contract: 1, component: 'Card', props: {}, anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'Icon' }, 'icon/glyph': { kind: 'graphic', parent: 'icon', background: 'C/a' } }, variants: [] }]);
   const read = () => ({ root: { kind: 'container' }, card: { kind: 'instance', parent: 'root', component: 'Card' }, 'card/icon': { kind: 'instance', parent: 'card', component: 'Icon', background: 'C/a' } });
   const A = assistsOf(), a = read();
@@ -6117,12 +6119,12 @@ ok('nameBorrowed: a name only the design gives, or a markup name the design drop
 ok('codeFigma: the design component a generated module names, read from its text; null where it names none',
   codeFigma('export function renderX() {}\nexport const figma = {"component":"Button/❖ Button"};\n').component === 'Button/❖ Button'
   && codeFigma('export function renderX() {}') === null && codeFigma(undefined) === null);
-{ const warn = console.warn, said = [], hand = "export const figma = { component: 'Hand' };"; console.warn = (x) => said.push(x);
+if (mine()) { const warn = console.warn, said = [], hand = "export const figma = { component: 'Hand' };"; console.warn = (x) => said.push(x);
   let got; try { got = [codeFigma(hand), codeFigma('export function renderX() {}')]; } finally { console.warn = warn; }
   ok('codeFigma: a line that says what it draws in no JSON is said as not read; a module with no such line says nothing', JSON.stringify(got) === '[null,null]' && said.length === 1 && said[0].includes(hand), JSON.stringify(said)); }
 // an enum's design name from the code's mapping (to-markup's parity axes, keyed by the design's prop name): the one axis
 // that moves that arg alone; none where two do, or where an axis moves another arg too
-{ const props = { appearance: { type: 'enum', values: ['default', 'primary'], code: 'appearance' }, state: { type: 'enum', values: ['default', 'hover'], code: 'state' }, size: { type: 'enum', values: ['s', 'm'], code: 'size' }, kept: { type: 'enum', values: ['a', 'b'], code: 'kept', figma: 'Own' } };
+if (mine()) { const props = { appearance: { type: 'enum', values: ['default', 'primary'], code: 'appearance' }, state: { type: 'enum', values: ['default', 'hover'], code: 'state' }, size: { type: 'enum', values: ['s', 'm'], code: 'size' }, kept: { type: 'enum', values: ['a', 'b'], code: 'kept', figma: 'Own' } };
   const axes = { appearance: { default: {}, primary: { appearance: 'primary' } }, State: { default: {}, hover: { pseudo: 'hover' }, pressed: { state: 'hover' } }, Size: { s: {}, m: { size: 'm', other: 1 } }, Kept: { a: {}, b: { kept: 'b' } } };
   axisNames(props, axes);
   const one = { arrow: { type: 'enum', values: ['default'], code: 'arrow' } };
@@ -6134,7 +6136,7 @@ ok('codeFigma: the design component a generated module names, read from its text
 // unset is not, and a padding read already is kept
 // 2026-11-28: whether a placed instance's own children can be drawn over one another, measured on the page: two in the
 // flow side by side cannot; one placed out of the flow, or one a margin pulls over the other, can; one alone cannot
-{ const fs = await import('node:fs');
+if (mine()) { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
   if (!fs.existsSync(findChrome())) ok('Chrome is here to measure children in (none found: install Chrome, the one browser these tests use)', false);
   else {
@@ -6150,7 +6152,7 @@ ok('codeFigma: the design component a generated module names, read from its text
 }
 // 2026-11-29: a root's width written as a custom property is resolved on the page (varWidthOn): a token of 100% is no
 // width of the root's own; and CSS's ellipse, border-radius: 50%, keeps its percentage in the computed corners (cornersOf)
-{ const fs = await import('node:fs');
+if (mine()) { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
   if (!fs.existsSync(findChrome())) ok('Chrome is here to resolve a width token in (none found: install Chrome, the one browser these tests use)', false);
   else {
@@ -6172,7 +6174,7 @@ ok('codeFigma: the design component a generated module names, read from its text
 // 2026-11-28: a 0 padding written by a shorthand with a var() in it (`padding: var(--space-0) 0 0 0`, a variant's) is
 // written all the same: Chrome lists its longhands empty, and read so the variant's padding went unread, its sides
 // taking the base's token
-{ const fs = await import('node:fs');
+if (mine()) { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate } = await import('../shared/cdp.mjs');
   const { authoredSide } = await import('../parity/external.mjs');
   if (!fs.existsSync(findChrome())) ok('Chrome is here to read a written padding in (none found: install Chrome, the one browser these tests use)', false);
@@ -6229,17 +6231,17 @@ ok('codeKeys: two modules saying different keys for one instance name say none',
   JSON.stringify(codeKeys({ a: 'Radio', b: 'Radio' }, (f) => ({ a: { key: 'k1' }, b: { key: 'k2' } })[f])) === '{}');
 // a name or key the code declares (its module's label, as Code Connect's) is identity, not a measurement: recorded as
 // declared, never as assisted; a module without the label still borrows them from the design, tagged
-{ const named = codeName('button-button', (f) => ({ 'button-button': { component: 'Button/❖ Button' } })[f]), bare = codeName('button-button', () => null);
+if (mine()) { const named = codeName('button-button', (f) => ({ 'button-button': { component: 'Button/❖ Button' } })[f]), bare = codeName('button-button', () => null);
   const A = assistsOf(), r = { component: bare.component };
   A.take('component-name', r, () => { r.component = 'Button/❖ Button'; });
   ok('codeName: the module\'s label names it, declared; without one the folder stays, and the design\'s name is a component-name borrowing',
     named.component === 'Button/❖ Button' && named.declared && bare.component === 'button-button' && !bare.declared && JSON.stringify(A.out()) === JSON.stringify({ 'component-name': ['component'] })); }
-{ const read = () => ({ root: { kind: 'container' }, r: { kind: 'instance', parent: 'root', component: 'Radio' } });
+if (mine()) { const read = () => ({ root: { kind: 'container' }, r: { kind: 'instance', parent: 'root', component: 'Radio' } });
   const A = assistsOf(), a = read(), da = keyInstances(a, { Radio: 'k1' }, { Radio: 'k1' }, A);
   const B = assistsOf(), b = read(), db = keyInstances(b, {}, { Radio: 'k1' }, B);
   ok('keyInstances: a key the placed module declares is declared, untagged; without it the library\'s is a placed-key borrowing',
     a.r.key === 'k1' && da && !Object.keys(A.out()).length && b.r.key === 'k1' && !db && JSON.stringify(B.out()) === JSON.stringify({ 'placed-key': ['anatomy.r.key'] })); }
-{
+if (mine()) {
   // the comparison leaves a layer inside a placed instance to its component where the design leaves it unsaid
   const { placedOver } = await import('./from-code.mjs');
   const f = { root: { kind: 'container' }, 'root/tag': { kind: 'instance' }, box: { kind: 'container' } };
@@ -6252,7 +6254,7 @@ ok('stateProp: the read-back interaction prop takes the design\'s axis name; non
   stateProp(['hover'], [], { props: { s: { type: 'enum', role: 'interaction', figma: 'state' } } }).figma === 'state' && !('figma' in stateProp(['hover'], [], null)) && stateProp(['hover'], ['loading'], null).values.join() === 'rest,hover,loading');
 // a design whose states hold one called `rest` beside its own rest (`default`): that state read back as itself, set as the
 // markup's prop, never taken for rest; the house's rest, `rest`, as before
-{ const { restOf } = await import('./from-code.mjs');
+if (mine()) { const { restOf } = await import('./from-code.mjs');
   const msg = { props: { state: { type: 'enum', values: ['default', 'hover', 'rest'], default: 'default', role: 'interaction', pointer: ['hover'], figma: 'state' } } };
   const house = { props: { state: { type: 'enum', values: ['rest', 'hover'], default: 'rest', role: 'interaction', pointer: ['hover'], figma: 'State' } } };
   const read = stateProp(['hover'], ['rest'], msg);
@@ -6262,14 +6264,14 @@ ok('stateProp: the read-back interaction prop takes the design\'s axis name; non
 // the states in the order the code's own mapping lists its state axis (to-markup writes the axis in the design's order),
 // so no design is asked for it: rest, then the pointer states and a state set as a prop, interleaved as that axis has them;
 // a mapping that lists no state axis, or not every state read, leaves the reader's own order
-{ const msg = { props: { state: { type: 'enum', values: ['default', 'hover', 'press', 'focus', 'rest'], default: 'default', role: 'interaction', figma: 'state' } } };
+if (mine()) { const msg = { props: { state: { type: 'enum', values: ['default', 'hover', 'press', 'focus', 'rest'], default: 'default', role: 'interaction', figma: 'state' } } };
   const axes = { type: { a: {}, b: { typeOption: 'b' } }, state: { default: {}, hover: { pseudo: 'hover' }, press: { pseudo: 'active' }, focus: { pseudo: 'focus-visible' }, rest: { state: 'rest' } } };
   ok('stateProp: the states in the order the code\'s mapping lists its state axis; the reader\'s own order without one',
     stateProp(['focus', 'hover', 'press'], ['rest'], msg, axes).values.join() === 'default,hover,press,focus,rest'
     && stateProp(['focus', 'hover', 'press'], ['rest'], msg).values.join() === 'default,focus,hover,press,rest'
     && stateProp(['focus', 'hover', 'press'], ['rest'], msg, { state: { default: {}, hover: { pseudo: 'hover' } } }).values.join() === 'default,focus,hover,press,rest');
 }
-{ // several slots side by side in one box (a panel's head, body and foot slots), as many components placed there: each
+if (mine()) { // several slots side by side in one box (a panel's head, body and foot slots), as many components placed there: each
   // slot is given the one at its own place, in the order its layer stands, never the first for all
   const slot = { component: 'Slot', props: {}, anatomy: { root: { kind: 'container' } } }, part = (n) => ({ component: `Kit/${n}`, props: {}, anatomy: { root: { kind: 'container' }, label: { kind: 'text', parent: 'root' } } }), a = part('Top'), b = part('Mid'), c = part('End');
   const panel = { component: 'Panel', props: { foot: { type: 'instance', figma: 'slot <Foot>', swaps: ['sFoot'] }, head: { type: 'instance', figma: 'slot <Head>', swaps: ['sHead'] }, body: { type: 'instance', figma: 'slot <Body>', swaps: ['sBody'] } },
@@ -6336,7 +6338,7 @@ ok('stateProp: the read-back interaction prop takes the design\'s axis name; non
     && both2([at('x', 'a')], ['menu', 'bell'], [['sFoot', ['bell']]]) === '{"slot <Foot>":"bell"}'
     && both2([], ['menu'], []) === '{"slot <Foot>":"menu","slot <Head>":"menu","slot <Body>":"menu"}', both2([at('x', 'a')], ['menu'], []));
 }
-{ // a slot is doubtful only where its boolean reads off or is not read; what cannot be told is said, and a glyph inside it
+if (mine()) { // a slot is doubtful only where its boolean reads off or is not read; what cannot be told is said, and a glyph inside it
   // is no slot's value
   const L = (order) => ({ kind: 'instance', parent: 'root', component: 'Slot', order }), part = (n) => ({ component: `Kit/${n}`, props: {}, anatomy: { root: { kind: 'container' }, label: { kind: 'text', parent: 'root' } } });
   const lib = { slot: { component: 'Slot', props: {}, anatomy: { root: { kind: 'container' } } }, a: part('Top'), b: part('Mid') }, by = (nm) => Object.values(lib).find((y) => y.component === nm);
@@ -6408,7 +6410,7 @@ ok('stateProp: the read-back interaction prop takes the design\'s axis name; non
   const solo = all3(sole, [top, mid], { 'Show head': false }), stood = all3(boxed(['head']), [{ id: 'p/shead', kind: 'instance', parent: 'p', slug: 'slot' }, top], { 'Show head': true });
   ok('passedSwaps: a hidden slot, the only one its box draws at these props, takes no content placed there; nor does one whose own layer stands there', solo === '[{},["head"]]' && stood === '[{},[]]', `${solo} ${stood}`);
 }
-{ // the swaps a placed instance is read at, of the glyphs it draws and the content passed: content in a slot whose layer
+if (mine()) { // the swaps a placed instance is read at, of the glyphs it draws and the content passed: content in a slot whose layer
   // the page draws nowhere (its placeholder replaced) is that content, never a glyph drawn inside it; a swap whose layer is
   // drawn takes the glyph drawn there; content no glyph contends is taken as passed; one already read stands
   const fc = { component: 'Panel', props: { head: { type: 'instance', figma: '<Head>', swaps: ['sHead'] }, mark: { type: 'instance', figma: '<Mark>', swaps: ['mark'] } },
@@ -6420,7 +6422,7 @@ ok('stateProp: the read-back interaction prop takes the design\'s axis name; non
     && got(['menu'], [], {}) === '{"w":{"<Head>":"menu","<Mark>":"menu"},"glyphOf":["<Head>","<Mark>"]}'
     && got([], [], { '<Head>': 'Top' }, { '<Head>': 'Said' }) === '{"w":{},"glyphOf":[]}', got(['menu', 'bell'], [['mark', ['bell']]], { '<Head>': 'Top' }));
 }
-{ // a placeholder swap given content (a picker's options slot holding a grid): read as the swap's value, by the passed
+if (mine()) { // a placeholder swap given content (a picker's options slot holding a grid): read as the swap's value, by the passed
   // component's name; a placeholder left in place, or a drawing there, gives nothing
   const slot = { component: 'Slot', props: {}, anatomy: { root: { kind: 'container' } } }, grid = { component: 'Cal/Grid', props: {}, anatomy: { root: { kind: 'container' }, cell: { kind: 'text', parent: 'root' } } };
   const pick = { component: 'Pick', props: { opts: { type: 'instance', figma: 'slot {Options}', swaps: ['menu/slot'] } }, anatomy: { root: { kind: 'container' } }, variants: [{ when: { s: 'open' }, add: { menu: { kind: 'container', parent: 'root' }, 'menu/slot': { kind: 'instance', parent: 'menu', component: 'Slot' } } }] };
@@ -6436,7 +6438,7 @@ ok('stateProp: the read-back interaction prop takes the design\'s axis name; non
   ok('passedSwaps: a component drawn in place of a placeholder that has props of its own is that swap\'s value',
     got2([{ id: 'pick/menu/grid', kind: 'instance', parent: 'pick/menu', slug: 'grid' }]) === '{"slot {Options}":"Grid"}'
     && got2([{ id: 'pick/menu/slot', kind: 'instance', parent: 'pick/menu', slug: 'slot' }]) === '{}', got2([{ id: 'pick/menu/grid', kind: 'instance', parent: 'pick/menu', slug: 'grid' }])); }
-{ // a drawing swapped for another drawing (a list item's divider, full-width by default, given the middle-inset one): the
+if (mine()) { // a drawing swapped for another drawing (a list item's divider, full-width by default, given the middle-inset one): the
   // drawing passed is the swap's value, as any component is, by the name Figma gives it (the contract's figma.name, a
   // group's path below the page's: Lines/Inset), else its last name; the default drawing left in place gives nothing
   const full = { component: 'Dividers/Full', props: {}, anatomy: { root: { kind: 'container' }, line: { kind: 'graphic', parent: 'root' } } }, inset = { ...full, component: 'Dividers/Lines/Inset', figma: { name: 'Lines/Inset' } }, bare = { ...full, component: 'Dividers/Bare' };
@@ -6457,7 +6459,7 @@ ok('stateProp: the read-back interaction prop takes the design\'s axis name; non
     && at([{ id: 'item/div', kind: 'instance', parent: 'item', slug: 'bare' }], { 'Show divider': true, Dense: true }) === '{}'
     && at([{ id: 'item/div', kind: 'instance', parent: 'item', slug: 'bare' }], { 'Show divider': true, Dense: false }) === '{"Swap divider":"Bare"}'
     && at([{ id: 'item/div', kind: 'instance', parent: 'item', slug: 'full' }], { 'Show divider': true, Dense: true }) === '{"Swap divider":"Full"}', at([{ id: 'item/div', kind: 'instance', parent: 'item', slug: 'bare' }], { 'Show divider': true, Dense: true })); }
-{ // a swap whose box also holds the component's own parts (an app bar's thumbnail beside its title text): the title is
+if (mine()) { // a swap whose box also holds the component's own parts (an app bar's thumbnail beside its title text): the title is
   // the component's own, never the swap's value; the swap left in place gives nothing
   const thumb = { component: 'Thumb', props: {}, anatomy: { root: { kind: 'container' } } }, title = { component: 'Text Large', props: {}, anatomy: { root: { kind: 'container' }, t: { kind: 'text', parent: 'root' } } };
   const bar = { component: 'Bar', props: { image: { type: 'instance', figma: 'Image', swaps: ['content/thumb'] } },
@@ -6469,7 +6471,7 @@ ok('stateProp: the read-back interaction prop takes the design\'s axis name; non
   // stands in the swap's place, not the own part's
   ok('passedSwaps: the same component as an own part, passed into the swap, is the swap\'s value',
     JSON.stringify(passedSwaps(bar, 'bar', [{ id: 'bar/content/textLarge', kind: 'instance', parent: 'bar/content', slug: 'title' }, { id: 'bar/content/title', kind: 'instance', parent: 'bar/content', slug: 'title' }], (sl) => lib[sl], byName)) === '{"Image":"Text Large"}'); }
-{ // a drawing swapped for another drawing, walked under the name Figma gives a swapped layer, the component swapped in
+if (mine()) { // a drawing swapped for another drawing, walked under the name Figma gives a swapped layer, the component swapped in
   // (an icon's iconIcon, by default Image, given Search, walked as its search): the swap's value where the design says
   // that prop swaps the layer read there (`swapped`, swapLayerOf by withKeys); a drawing beside it the design does not
   // say so of is none
@@ -6481,7 +6483,7 @@ ok('stateProp: the read-back interaction prop takes the design\'s axis name; non
   ok('passedSwaps: a drawing in a swapped layer Figma names after the component swapped in is the swap\'s value, where the design says that prop swaps it',
     got(read, (k, f) => k === 'ic/search' && f === '<icon>') === '{"<icon>":"Search"}' && got(read) === '{}' && got(read, (k, f) => k === 'ic/search' && f === '<other>') === '{}'
     && got([{ id: 'ic/image', kind: 'instance', parent: 'ic', slug: 'image' }], () => true) === '{}', got(read, (k, f) => k === 'ic/search' && f === '<icon>')); }
-{ // which layer a placed component's prop swaps, by the design's withKeys at the placement (Figma names a swapped layer
+if (mine()) { // which layer a placed component's prop swaps, by the design's withKeys at the placement (Figma names a swapped layer
   // after the component swapped in): that prop's key, by one entry of its bare name (any case), on the one layer of that
   // key directly under the swap's parent, at some combination of fc's placement (the base, a variant's add or set), and
   // at none given to another prop; else no
@@ -6512,7 +6514,7 @@ ok('stateProp: the read-back interaction prop takes the design\'s axis name; non
   const withBadge = { ...icon, anatomy: { ...icon.anatomy, search: { kind: 'instance', parent: 'root', component: 'Search (remote ks)' } } };
   ok('passedSwaps with swapLayerOf: the drawing the code draws in the layer the design says <icon> swaps is its value; no withKeys, another drawing, or the component\'s own part there, none',
     got(real) === '{"<icon>":"Search"}' && got(design(null)) === '{}' && got(real, [{ id: 'ic/close', kind: 'instance', parent: 'ic', slug: 'close' }]) === '{}' && got(real, read, withBadge) === '{}'); }
-{ // a part placed absolutely inside a placed component, added at one prop and moved at another (a picker's menu, open at
+if (mine()) { // a part placed absolutely inside a placed component, added at one prop and moved at another (a picker's menu, open at
   // focus, lower at compact): the move is kept, judged by the part as the variant where it is drawn adds it, never by
   // another variant's add of it (one the design rules out, which draws it in flow)
   const code = { contract: 1, component: 'P', props: { state: { type: 'enum', values: ['rest', 'focus', 'hover'], default: 'rest' }, size: { type: 'enum', values: ['md', 'sm'], default: 'md' }, off: { type: 'boolean', default: false } },
@@ -6522,14 +6524,14 @@ ok('stateProp: the read-back interaction prop takes the design\'s axis name; non
       { when: { state: 'hover', off: true }, add: { 'pick/menu': { kind: 'container', parent: 'pick' } } }] };
   const v = asFigma(code).contract.variants.find((x) => x.when.state === 'focus' && x.when.size === 'sm');
   ok('asFigma: a move of a part placed absolutely inside a placed component is kept, judged by the add in force there', JSON.stringify((v.set || {})['pick/menu.absolute']) === '{"x":0,"y":40}', JSON.stringify(v)); }
-{ // two layers of the design on one element (a picker's chevron at rest, its clear icon where a value is held): the one
+if (mine()) { // two layers of the design on one element (a picker's chevron at rest, its clear icon where a value is held): the one
   // the design draws at the combination read takes the element, whatever order the mapping lists them in
   const named = [['a', 'root', null], ['b > i', 'select/field/down', null], ['b > i', 'select/field/clear', null], ['b', 'select/field', null]];
   ok('namedAt: of two layers on one element, the one drawn here takes it, the other left out; shallower ones first; neither drawn, both kept',
     namedAt(named, { 'select/field/clear': {} }).map((x) => x[1]).join() === 'root,select/field,select/field/clear'
     && namedAt(named, { 'select/field/down': {} }).map((x) => x[1]).join() === 'root,select/field,select/field/down'
     && namedAt(named, {}).map((x) => x[1]).join() === 'root,select/field,select/field/down,select/field/clear'); }
-{ // and named by what the element draws: a wrong stand-in (the chevron drawn where the clear icon is due) reads as the
+if (mine()) { // and named by what the element draws: a wrong stand-in (the chevron drawn where the clear icon is due) reads as the
   // layer it is, so it differs, never as the layer the design wants there
   const design = { anatomy: { root: { kind: 'container' }, 'f/down': { kind: 'instance', parent: 'root', component: 'Mark', with: { '<icon>': 'Chevron down' } } },
     variants: [{ when: { s: 'rest' }, remove: ['f/down'], add: { 'f/clear': { kind: 'instance', parent: 'root', component: 'Mark', with: { '<icon>': 'Cross circle' } } } }] };
@@ -6539,7 +6541,7 @@ ok('stateProp: the read-back interaction prop takes the design\'s axis name; non
     && namedAt(named, { 'f/clear': {} }, { b: 'Cross circle' }, names).map((x) => x[1]).join() === 'root,f/clear'
     && namedAt(named, { 'f/clear': {} }, { b: 'Star' }, names).map((x) => x[1]).join() === 'root,f/clear'
     && layerNamesOf(design, 'f/down').includes('Chevron down')); }
-{ // and a place another variant in force sets (placed absolutely at sm), and, where no add holds, only adds that may hold
+if (mine()) { // and a place another variant in force sets (placed absolutely at sm), and, where no add holds, only adds that may hold
   // with the variant: never one it rules out (a menu drawn in flow at disabled hover)
   const base = { contract: 1, component: 'P', props: { state: { type: 'enum', values: ['rest', 'focus', 'hover'], default: 'rest' }, size: { type: 'enum', values: ['md', 'sm'], default: 'md' }, off: { type: 'boolean', default: false } } };
   const setBy = { ...base, anatomy: { root: { kind: 'container' }, pick: { kind: 'instance', parent: 'root', component: 'Pick' }, 'pick/menu': { kind: 'container', parent: 'pick' } },
@@ -6551,7 +6553,7 @@ ok('stateProp: the read-back interaction prop takes the design\'s axis name; non
   const at = (c, w) => (asFigma(c).contract.variants.find((x) => JSON.stringify(x.when) === JSON.stringify(w)).set || {})['pick/menu.absolute'];
   ok('asFigma: a place set by another variant in force counts, and where no add holds only adds that may hold with it do',
     JSON.stringify(at(setBy, { size: 'sm', state: 'focus' })) === '{"x":0,"y":40}' && JSON.stringify(at(maybe, { state: 'focus' })) === '{"x":0,"y":48}'); }
-{ // the places of the variants in force taken by specificity, not by the list's order: the pair (placed absolutely at
+if (mine()) { // the places of the variants in force taken by specificity, not by the list's order: the pair (placed absolutely at
   // compact focus) over the single prop (back in flow at compact), though listed first
   const code = { contract: 1, component: 'P', props: { state: { type: 'enum', values: ['rest', 'focus'], default: 'rest' }, size: { type: 'enum', values: ['md', 'sm'], default: 'md' }, off: { type: 'boolean', default: false } },
     anatomy: { root: { kind: 'container' }, pick: { kind: 'instance', parent: 'root', component: 'Pick' }, 'pick/menu': { kind: 'container', parent: 'pick' } },
@@ -6559,19 +6561,19 @@ ok('stateProp: the read-back interaction prop takes the design\'s axis name; non
       { when: { state: 'focus', size: 'sm', off: true }, set: { 'pick/menu.absolute': { x: 0, y: 40 } } }] };
   const v = asFigma(code).contract.variants.find((x) => x.when.off === true);
   ok('asFigma: the places of the variants in force are taken by specificity, the pair over the single prop', JSON.stringify((v.set || {})['pick/menu.absolute']) === '{"x":0,"y":40}'); }
-{ // a glyph that is the component's own name fits every layer of it: those drawn here take it
+if (mine()) { // a glyph that is the component's own name fits every layer of it: those drawn here take it
   const design = { anatomy: { root: { kind: 'container' }, 'f/down': { kind: 'instance', parent: 'root', component: 'Mark' } },
     variants: [{ when: { s: 'rest' }, add: { 'f/clear': { kind: 'instance', parent: 'root', component: 'Mark' } } }] };
   const named = [['a', 'root', null], ['b', 'f/down', null], ['b', 'f/clear', null]];
   ok('namedAt: of several layers a glyph fits, those drawn here', namedAt(named, { 'f/clear': {} }, { b: 'Mark' }, (id) => layerNamesOf(design, id)).map((x) => x[1]).join() === 'root,f/clear'); }
-{ // (and roundTrip, given such a reading against a design whose axis is `state`, raises no props row; review)
+if (mine()) { // (and roundTrip, given such a reading against a design whose axis is `state`, raises no props row; review)
   const { roundTrip } = await import('./to-figma.mjs');
   const design = { contract: 1, component: 'L', props: { state: { type: 'enum', values: ['default', 'hover'], default: 'default', role: 'interaction', pointer: ['hover'], figma: 'state' } }, anatomy: { root: { kind: 'container' } }, variants: [] };
   // (unnamed, the house's mapping named it State, as it did before; axisNames leaves a named one alone)
   const reading = (named) => ({ ...design, props: { state: named ? stateProp(['hover'], [], design) : { ...stateProp(['hover'], [], null), figma: 'State' } } });
   const props = (r) => roundTrip(design, r, { layoutUnit: true, pointerFrom: design }).rows.filter((x) => x.at === 'props').length;
   ok('a reading whose state prop takes the design\'s axis name raises no props row; one named the house\'s way would', props(reading(true)) === 0 && props(reading(false)) === 1); }
-{ // a placed component the design passes a pointer state of its own at this combination (an icon given State Focus by
+if (mine()) { // a placed component the design passes a pointer state of its own at this combination (an icon given State Focus by
   // the instance a focus adds, one the anatomy draws hovered of its own at hover): forced there too, by its own sheet's
   // pseudo-class; where a later variant gives it its rest (focus and on: State Default), at rest, or a prop that is no
   // pointer state, it is not
@@ -6590,14 +6592,14 @@ ok('stateProp: the read-back interaction prop takes the design\'s axis name; non
 // a placed instance a variant swaps for a component the library does not hold, marked there by to-markup, read back as that
 // swap: the variant's component and key, no graphic fields, its colour as read (eval names it where the design gives
 // none); a mark naming another glyph than the design's swap stays the code's graphic
-{ const design = { anatomy: { s: { kind: 'instance', component: 'Status' } }, variants: [{ when: { status: 'error' }, set: { 's.component': 'Status/Error', 's.key': 'k-err', 's.with': null } }] };
+if (mine()) { const design = { anatomy: { s: { kind: 'instance', component: 'Status' } }, variants: [{ when: { status: 'error' }, set: { 's.component': 'Status/Error', 's.key': 'k-err', 's.with': null } }] };
   const read = (asset) => ({ anatomy: { s: { kind: 'instance', component: 'Status' } }, variants: [{ when: { status: 'error' }, set: { 's.kind': 'graphic', 's.component': null, 's.with': null, 's.key': null, 's.asset': asset, 's.background': 'rgba(0, 0, 0, 1)' } }] });
   const a = swappedMark(read('Status/Error'), design).variants[0].set, b = swappedMark(read('Other'), design).variants[0].set;
   ok('a variant\'s mark of a component the library does not hold reads back as that variant\'s swap; another glyph stays the code\'s',
     JSON.stringify(a) === JSON.stringify({ 's.component': 'Status/Error', 's.with': null, 's.key': 'k-err', 's.background': 'rgba(0, 0, 0, 1)' }) && b['s.kind'] === 'graphic' && b['s.asset'] === 'Other', JSON.stringify(a)); }
 // (2026-11-27) and a mark naming the very icon the base reads there (a read-only field's chevron, drawn whole where that
 // variant detaches the component that draws it open) is that instance still: no swap, its colour as read
-{ const read = { anatomy: { c: { kind: 'instance', component: 'Chevron--down', key: 'k1' }, 'c/v': { kind: 'graphic', parent: 'c' } }, variants: [{ when: { ro: true }, set: { 'c.kind': 'graphic', 'c.asset': 'Chevron--down', 'c.key': null, 'c.background': 'I/disabled' } }] };
+if (mine()) { const read = { anatomy: { c: { kind: 'instance', component: 'Chevron--down', key: 'k1' }, 'c/v': { kind: 'graphic', parent: 'c' } }, variants: [{ when: { ro: true }, set: { 'c.kind': 'graphic', 'c.asset': 'Chevron--down', 'c.key': null, 'c.background': 'I/disabled' } }] };
   const s = swappedMark(read, { anatomy: { c: { kind: 'instance', component: 'Chevron--down' } }, variants: [] }).variants[0].set;
   ok('a variant\'s mark of the icon the base reads there is that instance still, its colour as read', JSON.stringify(s) === JSON.stringify({ 'c.background': 'I/disabled' }), JSON.stringify(s));
   // (review: by its whole name: a glyph of that last name in another set is another icon)
@@ -6606,7 +6608,7 @@ ok('stateProp: the read-back interaction prop takes the design\'s axis name; non
   ok('…by its whole name: one of that last name in another set stays the code\'s graphic', o['c.kind'] === 'graphic' && o['c.asset'] === 'Chevron--down', JSON.stringify(o)); }
 // children that say by z-index the first paints on top (to-code's firstOnTop over an overlapping group) read as first on
 // top, a child placed absolutely among them too; the last on top, or one with no z-index, does not
-{ const { stackedFirst } = await import('./rules.mjs');
+if (mine()) { const { stackedFirst } = await import('./rules.mjs');
   const k = (z, extra = {}) => ({ stack: { z, ...extra } });
   const rev = [k(3), k(2), k(1)], fwd = [k(1), k(2), k(3)];
   // covers from-code: reverse-z-index
@@ -6619,7 +6621,7 @@ ok('stateProp: the read-back interaction prop takes the design\'s axis name; non
     stackedFirst([o(2, 2), o(1, 3, { out: true }), o(3, 1, { out: true })]) && !stackedFirst([o(2, 2), o(3, 3, { out: true }), o(1, 1, { out: true })])); }
 // a first-on-top box's children numbered the reverse of their paint, a part placed absolutely last though written first
 // (a field's background under its text, inside a placed component whose box's layout is not read); else as painted
-{ const { childOrder } = await import('./rules.mjs');
+if (mine()) { const { childOrder } = await import('./rules.mjs');
   const bg = { id: 'bg', stack: { out: true, z: 1 } }, text = { id: 'text', stack: { z: 3 } }, icons = { id: 'icons', stack: { z: 2 } };
   const ids = (r) => r.ranked.map((e) => e.id).join();
   // covers from-code: children-order reverse-z-index
@@ -6636,14 +6638,14 @@ ok('stateProp: the read-back interaction prop takes the design\'s axis name; non
   ok('a box whose order the code does not say reads as painted, its first-on-top unknown', u.first === null && ids(u) === 'b,a', JSON.stringify(u)); }
 // a design prop the engine's rule joined to no arg, where the toolkit's markup renamed it off an HTML attribute's name,
 // joins that arg: a flag's title (titleOption) keeps the design's name, never read back as Title beside it
-{ const design = { title: { type: 'string' }, size: { type: 'string' }, label: { type: 'string' }, hidden: { type: 'string' } };
+if (mine()) { const design = { title: { type: 'string' }, size: { type: 'string' }, label: { type: 'string' }, hidden: { type: 'string' } };
   const p = renamedJoins({ title: { fixed: undefined, missing: true }, size: { fixed: 'm', missing: true }, label: 'label', hidden: { missing: true } },
     { titleOption: { control: 'text' }, sizeOption: { control: 'text' }, label: {}, hiddenOption: { control: 'boolean', default: false } }, design,
     [{ key: 'title', name: 'titleOption', renamed: 'title' }, { key: 'size', name: 'size' }, { key: 'hidden', name: 'hiddenOption', renamed: 'hidden' }]);
   ok('a design prop renamed off an HTML attribute in the markup joins the arg the writer says it is, of its own kind; an arg only spelt as a rename would be, or one of another kind, does not',
     p.title.code === 'titleOption' && !p.title.missing && p.size.missing === true && p.label === 'label' && p.hidden.missing === true, JSON.stringify(p)); }
 // the names a reading joins by are the writer's: under the project's own language, and by the rename its module records
-{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { recordSettings } = createRequire(import.meta.url)('../snapshot/projects.cjs'), { HOUSE } = await import('./to-code.mjs');
+if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { recordSettings } = createRequire(import.meta.url)('../snapshot/projects.cjs'), { HOUSE } = await import('./to-code.mjs');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'markup-names-'));
   const c = recordSettings({ component: 'Go', folder: 'go', props: { page: twoOptions('Page'), type: twoOptions('Type') }, anatomy: { root: { kind: 'container' } }, variants: [] }, HOUSE);
   const names = (framework) => markupNames({ framework, components: dir, library: () => ({ Go: c }), settingsOf: always(HOUSE) })('go', c);
@@ -6665,7 +6667,7 @@ ok('a mark keeps its layout and its corners, stroke and clipping as read', ['lay
 // its start and end space/025, was read with none in every state; ownPaddingRead then names each side by its token)
 // (in a page: a data-icon mark, no flex about it, padded by its holder's hook; the walk's mark step, boxStyling's layout
 // and padding by its own halves (flowOf, paddingOf), kept by MARK_FIELDS, then ownPaddingRead on what it kept)
-{ const fs = await import('node:fs');
+if (mine()) { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
   const { authoredSide, authoredSideVars } = await import('../parity/external.mjs');
   if (!fs.existsSync(findChrome())) ok('Chrome is here to read a padded mark in (none found: install Chrome, the one browser these tests use)', false);
@@ -6694,7 +6696,7 @@ ok('a mark keeps its layout and its corners, stroke and clipping as read', ['lay
 // (and in a page: to-code's sheet for a mark padded about its glyph, read off its computed style by the reader's own halves
 // (flowOf, paddingOf): its layout as the design says it, its box the design's frame, 16 glyph and 4 room each side, and
 // the glyph painted on it kept to its content box)
-{ const fs = await import('node:fs');
+if (mine()) { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
   const { toCss } = await import('./to-code.mjs');
   if (!fs.existsSync(findChrome())) ok('Chrome is here to read a mark in (none found: install Chrome, the one browser these tests use)', false);
@@ -6716,13 +6718,13 @@ ok('a mark keeps its layout and its corners, stroke and clipping as read', ['lay
     } finally { await browser.close(); }
   }
 }
-{ // (2026-12-11, S2 F24: a swap's default drawn open is styled as the mark it stands for, its glyph's room a minimum over
+if (mine()) { // (2026-12-11, S2 F24: a swap's default drawn open is styled as the mark it stands for, its glyph's room a minimum over
   // its content box, so that minimum is room, never the frame's own min size)
   const { keepsRoom } = await import('./from-code.mjs');
   ok('a mark, and another library\'s instance drawn open, may keep room about its glyph; a plain box never',
     keepsRoom({ id: 'a' }, new Set(['a'])) && keepsRoom({ id: 'b', foreign: 'Icon' }, new Set()) && !keepsRoom({ id: 'c' }, new Set()));
 }
-{ // another library's instance the markup drew open (data-component, data-with), read back as the instance it is: its
+if (mine()) { // another library's instance the markup drew open (data-component, data-with), read back as the instance it is: its
   // component and props on the element and in each variant's set and add of them (2026-11-27)
   const read = { anatomy: { root: { kind: 'container' }, icon: { kind: 'container', parent: 'root', foreign: 'Status', foreignKey: 'k1', foreignWith: { Size: 'small' }, layout: { direction: 'row' } }, 'icon/glyph': { kind: 'container', parent: 'icon' }, box: { kind: 'container', parent: 'root' } },
     variants: [{ when: { tone: 'error' }, set: { 'icon.foreignWith': { Size: 'large' }, 'icon.foreign': 'Status/Error', 'icon.foreignKey': 'k2' } }, { when: { tone: 'none' }, set: { 'icon.foreignWith': null } }, { when: { big: true }, add: { extra: { kind: 'container', parent: 'root', foreign: 'Badge' } } }] };
@@ -6826,7 +6828,7 @@ ok('a mark keeps its layout and its corners, stroke and clipping as read', ['lay
     }
     ok(`…and over ${N} random contracts, its restated \`instance\` dropped (${dropped} times) changes what expand draws at no combination`, !bad.length && dropped > N / 10, `${bad.length} differ, the first: ${bad[0]}`); }
 }
-{ // a glyph that scales both ways inside another library's instance the markup drew open keeps its point, as derive keeps
+if (mine()) { // a glyph that scales both ways inside another library's instance the markup drew open keeps its point, as derive keeps
   // it there (ownInsides: a part of an instance it draws open keeps its place); inside a held one it keeps none (2026-11-27)
   const c = () => ({ component: 'C', props: { size: { type: 'enum', values: ['sm', 'lg'], default: 'sm' } }, anatomy: { root: { kind: 'container' }, i: { kind: 'instance', parent: 'root', component: 'Check' }, 'i/v': { kind: 'graphic', parent: 'i', absolute: { x: 2.5, y: 2.5 }, constraints: { horizontal: 'scale', vertical: 'scale' } }, 'i/b': { kind: 'container', parent: 'i', absolute: { x: 1, y: 1 } } }, variants: [{ when: { size: 'lg' }, set: { 'i/v.absolute': { x: 3.13, y: 3.13 }, 'i/b.absolute': { x: 2, y: 2 } } }] });
   const O = asFigma(c(), { foreign: new Set(['i']) }).contract, H = asFigma(c()).contract, open = O.anatomy, held = H.anatomy;
@@ -6837,7 +6839,7 @@ ok('a mark keeps its layout and its corners, stroke and clipping as read', ['lay
 }
 // a text whose words a pointer state changes holds a span of words per state (to-markup's data-words): its words are the
 // shown span's, a hidden one's never; a plain element child's stay its own
-{ const span = (words, display) => ({ nodeType: 1, hasAttribute: (k) => k === 'data-words', display, childNodes: [{ nodeType: 3, textContent: words }] });
+if (mine()) { const span = (words, display) => ({ nodeType: 1, hasAttribute: (k) => k === 'data-words', display, childNodes: [{ nodeType: 3, textContent: words }] });
   const had = globalThis.getComputedStyle; globalThis.getComputedStyle = (x) => ({ display: x.display });
   try {
     ok('words read as drawn: of the spans of words a pointer state shows, the shown one\'s alone',
@@ -6852,7 +6854,7 @@ ok('a mark keeps its layout and its corners, stroke and clipping as read', ['lay
   finally { if (g) globalThis.getComputedStyle = g; } }
 // report b423ea43: a text's colour runs (to-markup's data-run spans) read back as drawn: each piece's place in the words,
 // a space collapsed across two pieces counted once, in the first; the ends trimmed as the words are; one piece, none
-{ const text = (t) => ({ nodeType: 3, textContent: t }), run = (i, t) => ({ nodeType: 1, hasAttribute: (k) => k === 'data-run', getAttribute: () => String(i), ink: `c${i}`, childNodes: [text(t)] });
+if (mine()) { const text = (t) => ({ nodeType: 3, textContent: t }), run = (i, t) => ({ nodeType: 1, hasAttribute: (k) => k === 'data-run', getAttribute: () => String(i), ink: `c${i}`, childNodes: [text(t)] });
   const ink = (x) => x.ink, S = { whiteSpaceCollapse: 'collapse' };
   ok('a text\'s runs are read where its words as drawn put them, each with its colour and its span',
     JSON.stringify(runsAsDrawn({ childNodes: [run(0, '50 jobs'), run(1, ' of 586')] }, S, ink)) === '[{"start":0,"end":7,"color":"c0","run":"0"},{"start":7,"end":14,"color":"c1","run":"1"}]'
@@ -6863,7 +6865,7 @@ ok('a mark keeps its layout and its corners, stroke and clipping as read', ['lay
     JSON.stringify(runsAsDrawn({ childNodes: [text('Total: '), run(0, '50'), text(' jobs'), run(1, ' of 586')] }, S, ink).map((r) => [r.start, r.end])) === '[[7,9],[14,21]]', JSON.stringify(runsAsDrawn({ childNodes: [text('Total: '), run(0, '50'), text(' jobs'), run(1, ' of 586')] }, S, ink)));
   ok('…and a text of one piece holds no runs', runsAsDrawn({ childNodes: [run(0, 'all')] }, S, ink) === null && runsAsDrawn({ childNodes: [text('all')] }, S, ink) === null); }
 // the mode an element computes at a pointer state, from the page's own rules under each mode's attribute (a probe)
-{ const blocks = { a: { '--ink': 'A' }, p: { '--ink': 'P' } };
+if (mine()) { const blocks = { a: { '--ink': 'A' }, p: { '--ink': 'P' } };
   const el = (attrs = {}, own = {}) => ({ attrs, own, kids: [], parentElement: null, style: {}, getAttribute(k) { return this.attrs[k] ?? null; }, setAttribute(k, v) { this.attrs[k] = v; }, appendChild(x) { x.parentElement = this; this.kids.push(x); }, remove() { const u = this.parentElement; u.kids = u.kids.filter((x) => x !== this); this.parentElement = null; } });
   const value = (n, nm) => (nm in n.own ? n.own[nm] : n.attrs['data-ink'] ? blocks[n.attrs['data-ink']][nm] : n.parentElement ? value(n.parentElement, nm) : 'root');
   const style = (n) => ({ getPropertyValue: (nm) => value(n, nm) });
@@ -6900,7 +6902,7 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
 // 2026-11-29: a story's args changed through Storybook's channel fail the read where a wait runs out, never read on: a
 // picture still loading (argsInPlace), no word that the story drew, or a slot missing while the page still changes
 // (slotsDrawn). Real Chrome; the preview is a stand-in page that answers the channel as Storybook's does
-{ const fs = await import('node:fs'), { createServer } = await import('node:http');
+if (mine()) { const fs = await import('node:fs'), { createServer } = await import('node:http');
   const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
   const { argsInPlace, slotsDrawn } = await import('./from-code.mjs'), { forceAt } = await import('./from-code-figma.mjs');
   const PREVIEW = `<!doctype html><body class="sb-show-main"><div id="root"></div><script>
@@ -6973,7 +6975,7 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
 }
 // a compared library's enums under the design's names and values, as the mapping joins them; what no join reached
 // listed; the person's skips said apart from the values the code was never driven to, which eval counts
-{ const design = { props: { size: { type: 'enum', figma: 'Size', values: ['large', 'medium', 'huge', 'tiny'], default: 'large' }, tone: { type: 'enum', figma: 'Tone', values: ['muted', 'loud'], default: 'muted' },
+if (mine()) { const design = { props: { size: { type: 'enum', figma: 'Size', values: ['large', 'medium', 'huge', 'tiny'], default: 'large' }, tone: { type: 'enum', figma: 'Tone', values: ['muted', 'loud'], default: 'muted' },
     showLabel: { type: 'boolean', figma: 'Show label', default: true }, state: { type: 'enum', figma: 'State', role: 'interaction', values: ['enabled', 'hover', 'disabled'], default: 'enabled' }, label: { type: 'string', figma: 'Label' } } };
   const reading = { props: { size: { type: 'enum', code: 'size', values: ['sm', 'md', 'lg'], default: 'lg' }, variant: { type: 'enum', code: 'variant', values: ['muted', 'strong'], default: 'muted' }, state: { type: 'enum', role: 'interaction', values: ['rest', 'hover'], default: 'rest' } },
     variants: [{ when: { size: 'md' }, set: {} }, { when: { variant: 'strong', size: 'sm' }, set: {} }] };
@@ -6997,7 +6999,7 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
     JSON.stringify(other.unmatched) === '["Tone"]' && other.unoffered.tone.map((x) => x.cause).join() === 'ambiguous' && other.unoffered.showLabel.map((x) => x.cause).join() === 'axis-held', JSON.stringify(other)); }
 // (report 6e4e7509: a clip with nothing past the box draws nothing, so a placed component computing no clip there is no
 // clip stopped; only one drawing something past its box is)
-{ const { drawsPast } = await import('./from-code.mjs'), el = boxed;
+if (mine()) { const { drawsPast } = await import('./from-code.mjs'), el = boxed;
   const style = (n) => ({ display: 'block', visibility: 'visible', opacity: '1', overflow: 'visible', ...n.st });
   ok('drawsPast: a box whose insides lie within it draws nothing past it; one with a part past it, at any depth, does',
     !drawsPast(el([0, 0, 24, 24], {}, [el([0, 0, 24, 24], {}, [el([4, 4, 20, 20])])]), style)
@@ -7022,7 +7024,7 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
 // construction of figma-squircle, checked against Figma's own export of a 56×32 radius 12 smoothing 0.6 tag) against what
 // Chrome draws for a plain radius, a superellipse at the radius (smooth-corners' K) and one with the radius raised to
 // r(1 + s): the share of edge pixels, at 4×, whose coverage differs by more than a quarter
-{ const fs = await import('node:fs'), { findChrome, launch, newPage, attach, navigate } = await import('../shared/cdp.mjs');
+if (mine()) { const fs = await import('node:fs'), { findChrome, launch, newPage, attach, navigate } = await import('../shared/cdp.mjs');
   const rad = (x) => x * Math.PI / 180;
   const figmaPath = (w, h, r, s) => {
     r = Math.min(r, Math.min(w, h) / 2); const budget = Math.min(w, h) / 2; let p = (1 + s) * r; s = Math.max(0, Math.min(s, budget / r - 1)); p = Math.min(p, budget);
@@ -7063,7 +7065,7 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
 }
 // report b423ea43, end to end: the self leg draws a text of two colours as a span per run, coloured by the sheet, and
 // the reading reads the runs back at the design's places in the design's colours: no row on them
-{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs'), { face } = await import('./fixtures/face.mjs');
   const { roundTrip } = await import('./to-figma.mjs');
   const { derive } = createRequire(import.meta.url)('./derive.cjs');
@@ -7101,7 +7103,7 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
 }
 // (coordinator, F36: a project's own box centring what it holds with display: grid and place-items declares no tracks:
 // no Figma grid, read as before, its padding alone; one whose sheet writes tracks is the grid css.mjs writes)
-{ const { gridFromSheet } = await import('./rules.mjs');
+if (mine()) { const { gridFromSheet } = await import('./rules.mjs');
   const read = { direction: 'grid', grid: { columns: 1, rows: 1, columnGap: 0, rowGap: 0 }, padding: { top: 4, end: 4, bottom: 4, start: 4 } };
   const centring = gridFromSheet(read, { columns: null, rows: 'none' });
   ok('a box centred by a grid with no tracks written is no Figma grid: its padding alone', !centring.grid && JSON.stringify(centring.layout) === JSON.stringify({ padding: read.padding }), JSON.stringify(centring));
@@ -7123,7 +7125,7 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
 // ::after (box-shadow: inherit), reads back as the same inside stroke, no layer of its own; and a root size a variant
 // chooses, read through the root's hook, as its size at each size (review of 2026-12-17: the case had no variant, so no
 // hook was written)
-{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'covered-ring-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
   try {
@@ -7154,7 +7156,7 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
 // stroke in its layout and a maximum width, one text with a glyph shadow; drawn by the self leg and read back as stated.
 // The contract's own values are the expected ones; the grid-gap, strokes-in-layout, max-width, align-left-center-right,
 // align-justified and shadow-on-text cells
-{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs'), { face } = await import('./fixtures/face.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'read-back-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
   try {
@@ -7187,7 +7189,7 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
 // sheet: the child is positioned (to-code places a scaled child absolute), which Chrome paints over an inset box-shadow
 // and over the box's outline alike; the box's ::after takes the ring over it. And an instance's override of that ring's
 // colour paints too: the ::after takes the box-shadow the override writes
-{ const fs = await import('node:fs');
+if (mine()) { const fs = await import('node:fs');
   const { findChrome, launch, newPage, attach, navigate, waitFor, call, screenshot } = await import('../shared/cdp.mjs');
   const { png } = await import('../parity/shots.mjs');
   const { selfSiteFiles } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
@@ -7216,7 +7218,7 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
     } finally { await browser.close(); await site.close(); }
   }
 }
-{ // the one graphic a placed drawing is made of, nested in its boxes: what a colour on its mark names
+if (mine()) { // the one graphic a placed drawing is made of, nested in its boxes: what a colour on its mark names
   const glyph = { kind: 'graphic', parent: 'box', background: 'C/icon', width: 4 };
   const g = markGlyph({ root: { kind: 'container' }, box: { kind: 'container', parent: 'root' }, 'box/glyph': glyph });
   ok('markGlyph: a drawing of boxes and one graphic names that graphic, the boxes it sits in, and each layer under the drawing',
@@ -7229,7 +7231,7 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
       { root: {}, a: { kind: 'graphic', parent: 'root' } },
       { root: {}, box: { kind: 'slot', parent: 'root' }, a: { kind: 'graphic', parent: 'box', background: 'C/a' } }].every((x) => markGlyph(x) === null));
 }
-{ // (2026-12-20) a mode the markup says on a mark is its drawing's layer's (data-modes-in): moved there, where the reading holds it
+if (mine()) { // (2026-12-20) a mode the markup says on a mark is its drawing's layer's (data-modes-in): moved there, where the reading holds it
   const r = { anatomy: { root: { kind: 'container' }, mark: { kind: 'instance', parent: 'root', modes: { tone: 'warn', own: 'x' }, modesIn: 'tone=box%2Fglyph' }, 'mark/box': { kind: 'container', parent: 'mark' }, 'mark/box/glyph': { kind: 'graphic', parent: 'mark/box' } },
     variants: [{ when: { a: true }, set: { 'mark.modes': { tone: 'danger' }, 'mark.modesIn': 'tone=box%2Fglyph' } }, { when: { b: true }, set: { 'mark.modes': { own: 'y' } } },
       { when: { c: true }, add: { lone: { kind: 'instance', parent: 'root', modes: { tone: 'warn' }, modesIn: 'tone=box%2Fglyph' } } }] };
@@ -7238,7 +7240,7 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
     && r.variants[0].set['mark/box/glyph.modes'].tone === 'danger' && JSON.stringify(r.variants[0].set['mark.modes']) === '{}' && !('mark.modesIn' in r.variants[0].set)
     && r.variants[1].set['mark.modes'].own === 'y' && r.variants[2].add.lone.modes.tone === 'warn' && !('modesIn' in r.variants[2].add.lone), JSON.stringify(r));
 }
-{ // (2026-12-20, review) a variant never writes the base, a cleared modesIn says none, a set's modes replace the whole object
+if (mine()) { // (2026-12-20, review) a variant never writes the base, a cleared modesIn says none, a set's modes replace the whole object
   const mk = (variants) => ({ anatomy: { root: { kind: 'container' }, mark: { kind: 'instance', parent: 'root', modes: { tone: 'warn', own: 'x' }, modesIn: 'tone=box%2Fglyph' }, 'mark/box': { kind: 'container', parent: 'mark' }, 'mark/box/glyph': { kind: 'graphic', parent: 'mark/box', modes: { other: 'o' } } }, variants });
   const a = mk([{ when: { a: true }, add: { mark: { kind: 'instance', parent: 'root', modes: { tone: 'danger' }, modesIn: 'tone=box%2Fglyph' } } },
     { when: { e: true }, add: { mark: { kind: 'instance', parent: 'root', modes: { own: 'z' } } } }]);
@@ -7256,7 +7258,7 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
     JSON.stringify(c.variants[0].set['mark.modes']) === '{}' && JSON.stringify(c.variants[0].set['mark/box/glyph.modes']) === '{"other":"o","tone":"danger"}'
     && JSON.stringify(c.variants[1].set['mark.modes']) === '{"own":"y"}' && JSON.stringify(c.variants[1].set['mark/box/glyph.modes']) === '{"other":"o"}', JSON.stringify(c));
 }
-{ // (2026-12-20) the mark and its layers added by one variant, its mode set by a narrower one (an icon added by iconBefore, its mode set at iconBefore + isSelected): moved there too
+if (mine()) { // (2026-12-20) the mark and its layers added by one variant, its mode set by a narrower one (an icon added by iconBefore, its mode set at iconBefore + isSelected): moved there too
   const r = { anatomy: { root: { kind: 'container' } }, variants: [
     { when: { i: true }, add: { mark: { kind: 'instance', parent: 'root', modesIn: 'tone=box%2Fglyph' }, 'mark/box': { kind: 'container', parent: 'mark' }, 'mark/box/glyph': { kind: 'graphic', parent: 'mark/box', modes: { other: 'o' } } } },
     { when: { i: true, s: true }, set: { 'mark.modes': { tone: 'sel' } } }, { when: { s: true }, set: { 'mark.modes': { tone: 'sel' } } }] };
@@ -7265,7 +7267,7 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
     JSON.stringify(r.variants[1].set['mark/box/glyph.modes']) === '{"other":"o","tone":"sel"}' && JSON.stringify(r.variants[1].set['mark.modes']) === '{}'
     && r.variants[2].set['mark.modes'].tone === 'sel' && !('mark/box/glyph.modes' in r.variants[2].set), JSON.stringify(r));
 }
-{ // (review, 2026-12-20) a mode set by a variant that partly overlaps the one adding the mark lands at both their props
+if (mine()) { // (review, 2026-12-20) a mode set by a variant that partly overlaps the one adding the mark lands at both their props
   // on the added mark: a layer at both, moving it to the glyph; an emptied set a partly overlapping set's modes would
   // come back through is kept
   const r = { anatomy: { root: { kind: 'container' } }, variants: [
@@ -7281,7 +7283,7 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
   ok('…and an emptied set a partly overlapping variant\'s modes would come back through, once dropped, is kept; no layer is put in where none moves',
     JSON.stringify(q.variants[1].set['mark.modes']) === '{}' && q.variants[1].set['mark/box/glyph.modes'].tone === 'danger' && q.variants.length === 2, JSON.stringify(q.variants));
 }
-{ // (2026-12-20) the mark a held drawing's instance in its own colour, so no colour put its layers under it (a button's
+if (mine()) { // (2026-12-20) the mark a held drawing's instance in its own colour, so no colour put its layers under it (a button's
   // chevron added by iconAfter=true, its glyph's mode set at iconAfter + isSelected): its drawing's layers put there, the mode on its glyph
   const chev = { component: 'Chev', props: {}, anatomy: { root: { kind: 'container', width: 16 }, box: { kind: 'container', parent: 'root', width: 16 }, 'box/glyph': { kind: 'graphic', parent: 'box', background: 'C/icon', collections: { 'C/icon': 'Col' }, width: 16, paths: [{ data: 'M0' }] } }, variants: [] };
   const mains = (nm) => (nm === 'Chev' ? chev : null), atP = (m) => m.anatomy;
@@ -7313,7 +7315,7 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
     && fb.anatomy['mark/box/glyph'] && !('background' in fb.anatomy['mark/box/glyph']) && !('collections' in fb.anatomy['mark/box/glyph']) && fb.variants[0].set['mark/box/glyph.modes'].tone === 'sel', JSON.stringify([fa, fb]));
 }
 // how a page of a project's own cuts what a box holds, and stacks it: the computed style is Chrome's, never one written here
-{ const fs = await import('node:fs'), { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs'), { walkPage } = await import('./from-code-page.mjs');
+if (mine()) { const fs = await import('node:fs'), { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs'), { walkPage } = await import('./from-code-page.mjs');
   if (!fs.existsSync(findChrome())) ok('Chrome is here to walk a page of block boxes and clipped ones (none found: install Chrome, the toolkit\'s one browser)', false);
   else {
     const browser = await launch({});
@@ -7344,7 +7346,7 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
   }
 }
 // the declaration a value came from, at a field no design can be held against (report 1c0af3e0): asked of the page's cascade
-{ const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs'), { fieldsStated, statedOut } = await import('./from-code-boxes.mjs'), { statedSo } = await import('./eval-compare.mjs'), { authoredValue, authoredRule } = await import('../parity/external.mjs');
+if (mine()) { const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs'), { fieldsStated, statedOut } = await import('./from-code-boxes.mjs'), { statedSo } = await import('./eval-compare.mjs'), { authoredValue, authoredRule } = await import('../parity/external.mjs');
   if (!(await import('node:fs')).existsSync(findChrome())) ok('Chrome is here to ask a page what its rules write (none found: install Chrome, the toolkit\'s one browser)', false);
   else {
     const browser = await launch({});
@@ -7365,7 +7367,7 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
 // 2026-12-24 (S3, tables): a placed component that is no cell itself stands in a cell its row's markup writes round it
 // (to-code cellOf, `[data-part-cell]`), a table's <td> or a list's <li>, and the reader took that cell for a layer the design
 // never had. It is read as the layer it wraps: its place, its order and its size on the cell its row lays out.
-{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
+if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
   const { findChrome } = await import('../shared/cdp.mjs');
   const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cells-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');

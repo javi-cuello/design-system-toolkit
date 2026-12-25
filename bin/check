@@ -852,7 +852,7 @@ tools/component-contract/test-forced-colors.mjs                  chrome
 tools/component-contract/test-from-code-capabilities.mjs         -
 tools/component-contract/test-from-code-layers.mjs               chrome
 tools/component-contract/test-from-code-props.mjs                chrome  # a page read in the browser
-tools/component-contract/test-from-code.mjs                      chrome,lockdir
+tools/component-contract/test-from-code.mjs                      chrome,lockdir 4
 tools/component-contract/test-from-code-run.mjs                  chrome
 tools/component-contract/test-geometry.mjs                       -
 tools/component-contract/test-gone-code.mjs                      -
@@ -883,7 +883,7 @@ tools/component-contract/test-rest-walk.mjs                       -
 tools/component-contract/test-same-output.mjs                     -
 tools/component-contract/test-rules.mjs                          -
 tools/component-contract/test-screens.mjs                        -
-tools/component-contract/test-ships.mjs                          chrome
+tools/component-contract/test-ships.mjs                          chrome 3
 tools/component-contract/test-static-gates.mjs                   -
 tools/component-contract/test-to-code.mjs                        chrome
 tools/component-contract/test-to-code-facts.mjs                  -
