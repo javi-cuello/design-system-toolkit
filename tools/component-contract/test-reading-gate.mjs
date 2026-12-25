@@ -925,7 +925,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     // (its accepted readings gone since, or not parsed: nothing here says it was judged)
     const acc_ = path.join(comps, '..', '..', 'round-trip', 'accepted.json'), were = fs.readFileSync(acc_, 'utf8'); fs.writeFileSync(acc_, '{');
     const none = gate({ TOOLKIT_OWED_FILE: words }), six = wordsOf(); fs.writeFileSync(acc_, were);
-    ok('an owed project whose accepted readings are not read here stays owed, said', /^owed: none of it is read here: still owed$/m.test(none.stdout) && !six.some((w) => w.library === p && w.base === from), said(none) + JSON.stringify(six));
+    ok('an owed project whose accepted readings are not read here stays owed, said by name', new RegExp(`^owed: ${p}: not judged from ${from.slice(0, 9)}: still owed$`, 'm').test(none.stdout) && !six.some((w) => w.library === p && w.base === from), said(none) + JSON.stringify(six));
+    // (report f120d1ba: two owed from one base, one read and one not: the unread one stayed owed and nothing said so)
+    fs.writeFileSync(record, JSON.stringify([p, 'p-unread'].map((library) => ({ check: one[0].check, library, base: from }))));
+    const beside = gate({ TOOLKIT_OWED_FILE: words }), seven = wordsOf();
+    fs.writeFileSync(record, JSON.stringify([{ check: one[0].check, library: p, base: from }]));
+    ok('…and one owed beside a project that is judged is named alone, as still owed', JSON.stringify(beside.stdout.match(/^owed: .*still owed$/gm)) === JSON.stringify([`owed: p-unread: not judged from ${from.slice(0, 9)}: still owed`]) && seven.some((w) => w.library === p && w.base === from), said(beside) + JSON.stringify(seven));
     // (the land that owed it re-derived the store, and this one moves the derive again: the copy is re-derived from what is stored)
     const contract = path.join(comps, 'button', 'contract.json'), stored = fs.readFileSync(contract, 'utf8');
     fs.writeFileSync(contract, JSON.stringify(createRequire(path.join(repo, 'tools', 'component-contract', 'derive.cjs'))('./derive.cjs').derive(spec, [spec.name], { release: null }), null, 2));

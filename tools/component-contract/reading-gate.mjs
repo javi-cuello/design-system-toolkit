@@ -1364,18 +1364,25 @@ export const PARALLEL = () => Math.min(slots(), Number(process.env.TOOLKIT_READI
 export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say = console.log } = {}) {
   const base = baseOf(repo, mains);
   if (!base) { say('skip: no base to measure this change from (no origin/main or main)'); return 77; }
-  const codes = await judgeOwed(repo, READING, base, (from, takes, older) => judgeFrom(from, { repo, say, takes, older }), { say });
+  const codes = await judgeOwed(repo, READING, base, async (from, takes, older) => {
+    const heard = new Set(), word = (library, slow) => { heard.add(library); noteOwed(READING, library, from, slow); };
+    const code = await judgeFrom(from, { repo, say, takes, older, word });
+    // (each owed library this pass had no word on, its accepted readings gone or not parsed, say: it stays owed, and is named)
+    if (older) for (const o of owedOf(repo)) if (o.check === READING && takes(o.library) && !heard.has(o.library)) say(`owed: ${o.library}: not judged from ${from.slice(0, 9)}: still owed`);
+    return code;
+  }, { say });
   return codes.includes(1) ? 1 : codes.includes(77) ? 77 : 0;
 }
 /* The gate from one base over the libraries it `takes`, by the name each is said by; its exit code. `older`: set where
-   `base` is one some library is owed from (asBaseMade), to this change's own base, whose derive the stored contracts are of. */
-async function judgeFrom(base, { repo, say, takes, older = null }) {
+   `base` is one some library is owed from (asBaseMade), to this change's own base, whose derive the stored contracts are of.
+   `word`: told each library judged, or left by the machine. */
+async function judgeFrom(base, { repo, say, takes, word, older = null }) {
   const projects = req('../snapshot/projects.cjs');
   const { head, moved: readerMoved } = readerSides(repo, base);
   // (a change to the gate's own code (its closure, less the Figma bridge READER also leaves out) runs it once though no reading can move: 80ce81c6 landed an outside read that had
   // never run inside a land, and its first real run killed the next land's step at the ceiling, round-trip 2026-12-18)
   const own = codeKey(repo, codeFiles(HERE, { entries: ['reading-gate.mjs'], skip: ['../shared/status.mjs', '../figma-audit/services.mjs', '../figma-audit/probe.mjs'], also: READER.also })), ownMoved = !sameKey(own, keyAt(repo, base, Object.keys(own)));
-  if (!ownMoved && !readerMoved) { say(`the self legs' code is its base's (${base.slice(0, 9)}): no reading can move`); for (const o of owedOf(repo).filter((x) => x.check === READING && takes(x.library))) noteOwed(READING, o.library, base, false); return 0; }
+  if (!ownMoved && !readerMoved) { say(`the self legs' code is its base's (${base.slice(0, 9)}): no reading can move`); for (const o of owedOf(repo).filter((x) => x.check === READING && takes(x.library))) word(o.library, false); return 0; }
   if (!readerMoved) say(`the gate's own code moved since its base (${base.slice(0, 9)}): run once, though no reading can move`);
   // (the browser leg only where its own code moved)
   const browserHead = codeKey(repo, codeFiles(HERE, BROWSER_READER)), browserMoved = !sameKey(browserHead, keyAt(repo, base, Object.keys(browserHead)));
@@ -1454,7 +1461,7 @@ async function judgeFrom(base, { repo, say, takes, older = null }) {
     const settle = (task, r) => {
       for (const l of r.lines) say(l);
       if (r.judged) judged++;
-      if (r.judged || r.slow) noteOwed(READING, task.name, base, !!r.slow);
+      if (r.judged || r.slow) word(task.name, !!r.slow);
       if (r.judged && !r.failed && !r.skipped) moved.push(task.name);
       if (r.failed) { if (r.layoutRed) layoutRed = true; else failed = true; }
       // (a project the base cannot read is warned, neither judged nor a skip: the project's own)
@@ -1482,7 +1489,7 @@ async function judgeFrom(base, { repo, say, takes, older = null }) {
       settle(task, r);
     }
     const o = await outside;
-    for (const w of o.words) noteOwed(READING, w.library, base, w.slow);
+    for (const w of o.words) word(w.library, w.slow);
     if (o.lines.length > 1 || o.skipped) for (const l of o.lines) say(l);
     if (o.failed) failed = true;
     if (o.skipped) skippedAny = true;
@@ -1499,8 +1506,8 @@ async function judgeFrom(base, { repo, say, takes, older = null }) {
   if (browserUnjudged.length) { for (const n of browserUnjudged.sort()) say(`refused: ${n}: its browser readings were not judged (each skip said above) and this change moves the browser read's code: judge them (Chrome installed, every accepted component read at the base), then land`); return 1; }
   if (layoutRed) say('a layout this change cannot read: no Reading: trailer excuses it; fix what this change did to the layout read (projects.cjs, repo-config.cjs), or the project\'s routing it names');
   if (failed || layoutRed) { if (failed) say('a reading moved: for each change above that is meant, the commit that makes it says so in a trailer line "Reading: <library>/<component>[, …]: <why>", a private library named by its alias (p-…), an outside one by its label; an outside library\'s held-out falls by their count, "Reading-held-out: <library>: <n>: <why>"'); return 1; }
-  // (what is owed is not among what is read here: still owed, and this change is judged in the next pass)
-  if (older && !tasks.length && !outsideJudged && !skippedAny) { say('owed: none of it is read here: still owed'); return 0; }
+  // (what is owed is not among what is read here: still owed (checkRegistered says it), and this change is judged in the next pass)
+  if (older && !tasks.length && !outsideJudged && !skippedAny) return 0;
   if (!judged && !outsideJudged) { say(`skip: no project with accepted self, second or browser readings could be judged here${warned ? ` (${warned} warned above: the base cannot read it)` : ''}`); return 77; }
   if (skippedAny) { say(`skip: not judged, each said above: ${[skippedProjects && `${skippedProjects} project(s) or root(s)`, unjudgedComponents && `${unjudgedComponents} component(s)`, outsideSkipped && `${outsideSkipped} outside librar${outsideSkipped === 1 ? 'y' : 'ies'}`].filter(Boolean).join(' and ')}; the rest as at the base`); return 77; }
   return 0;
