@@ -189,6 +189,9 @@ export function lost(old, list, now = (f) => f, tell = () => {}, from = 'origin/
 const TRADED = 'G1'; // the rules nothing checks: the one counter whose new item may be paid for by an old one (§C clause D)
 export const nowhere = (c) => /^not measurable here: /.test(c?.why || ''); // nothing in that tree could give the part a number: no run would
 const SAID = 5; // of one counter's findings, those printed; the rest are counted
+/* Whether a file still holds an item's text: whole, never the end of a longer word (a folder named `c-` moved with its
+   test read as still there in `static-gates`, 2026-12-25). */
+export const holds = (src, text) => { for (let i = -1; (i = src.indexOf(text, i + 1)) >= 0;) if (!/^\w/.test(text) || !/\w/.test(src[i - 1] || '')) return true; return false; };
 /* What got worse between two counts, item by item. `was`: the ids the base's list had. `has(file, text)`: this tree
    holds the file, with the text in it. `now(file)`: its path here, where it was renamed. `from`: what the base is called. `tell`: handed each trade accepted, and each part
    neither tree could measure, or only this one: that is no worse, and is said. One the base had a number for is red. */
@@ -295,7 +298,7 @@ async function letGo(root, base, then, after, { from = 'origin/main', tell = () 
 export async function against(root, { at = null, from, list, after, tell, record = null }) {
   const base = baseTree(root, at);
   if (!base) return null;
-  const has = (file, text) => { const f = path.join(root, file); return fs.existsSync(f) && (!text || fs.readFileSync(f, 'utf8').includes(text)); };
+  const has = (file, text) => { const f = path.join(root, file); return fs.existsSync(f) && (!text || holds(fs.readFileSync(f, 'utf8'), text)); };
   try {
     if (record) link(mainOf(root), base.dir, null); // (a reading runs the base's own tools, which a clone has no packages for)
     const then = at && !fs.existsSync(path.join(base.dir, LIST)) ? [] : listOf(base.dir), same = git(root, 'rev-parse', 'HEAD') === base.sha && !git(root, 'status', '--porcelain'), before = same ? after : await counts(base.dir, { code: root, list, sha: base.sha, record }), numbered = (l) => (at ? l.map((p) => ({ ...p, parts: p.parts.filter((x) => x.id) })) : l);

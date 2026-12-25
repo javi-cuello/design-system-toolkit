@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { principles, wrongs, worse, lost, table, counts, listOf } from './principles.mjs';
+import { principles, wrongs, worse, lost, table, counts, listOf, holds } from './principles.mjs';
 import { readItems, keyOf } from '../shared/count.mjs';
 import { scratchRepo } from '../shared/scratch-repo.mjs';
 import { record } from '../component-contract/reads-twice.mjs';
@@ -182,6 +182,7 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   back();
   const text = { id: 'x', file: 'f', text: 'x()', bad: 0 }, one = (items) => ({ A1: { n: 0, of: items.length, items } });
   ok('an item cut from a list while its file still holds it is red, and one its file no longer holds is not', /no longer counted, though f still holds it: x/.test(worse(one([text]), one([]), { has: () => true })) && !worse(one([text]), one([]), { has: () => false }).length);
+  ok('…a text is held whole, never as the end of a longer word', holds("mkdtempSync('c-')", 'c-') && holds("static- 'c-'", 'c-') && holds('a(b)', '(b)') && !holds("'static-gates.mjs'", 'c-') && !holds('', 'c-'));
   { const less = (was, now, has) => { const t = []; const bad = worse(one(was), one(now), { has: (f, x) => has && !x, tell: (l) => t.push(l) }); return `${bad.length} ${t.join('\n')}`; }, other = { ...text, id: 'y', text: 'y()' }, plain = { file: 'f', what: 'w', text: 'w()', bad: 1 };
     ok('an item gone with its text is said, though another came in its place and the number is the same', less([text], [other], true) === '0 A1: 1 no longer counted, gone from the file that held it: x (f)', less([text], [other], true));
     ok('…one with a name of its own is said when its file went too, and one its file alone names is not', less([text, plain], [], false) === '0 A1: 1 no longer counted, gone from the file that held it: x (f)' && less([plain], [], true) === '0 A1: 1 no longer counted, gone from the file that held it: f · w', less([text, plain], [], false));

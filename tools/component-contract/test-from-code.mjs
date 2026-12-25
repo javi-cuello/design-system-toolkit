@@ -249,7 +249,7 @@ import { judge } from '../parity/external.mjs';
     // the row or its cap, where Figma stands it, but that a row hugging its content holds a capped one at its start
     const { declarations } = await import('./css.mjs'), aligns = { start: 'flex-start', center: 'center', end: 'flex-end' };
     const caps = ['hug', 60].flatMap((height) => Object.keys(aligns).flatMap((crossAlign) => [40, 200].flatMap((cap) => ['container', 'instance'].map((kind) => ({ height, crossAlign, cap, kind }))))).map((c) => {
-      const { decls, unread } = declarations({ kind: c.kind, width: 20, height: 'fill', maxHeight: c.cap, layout: { direction: 'column' } }, { holds: true, row: true, flow: true, up: { height: c.height, layout: { direction: 'row', crossAlign: c.crossAlign } } }, { token: (v) => v });
+      const { decls, unread } = declarations({ kind: c.kind, width: 20, height: 'fill', maxHeight: c.cap, layout: { direction: 'column' } }, { holds: true, row: true, flow: true, up: { height: c.height, layout: { direction: 'row', crossAlign: c.crossAlign } } }, { token: itself });
       return { ...c, own: Object.fromEntries(decls), unread, row: { display: 'flex', 'align-items': aligns[c.crossAlign], ...(c.height === 60 && { height: '60px' }) } }; });
     await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>* { box-sizing: border-box } i { display: block; width: 10px }</style>${caps.map((c) => `<div style="${css(c.row)}"><b style="${css(c.own)}"><i style="height: 10px"></i></b><i style="height: 60px"></i></div>`).join('')}` });
     const stood = await call(tab, () => [...document.querySelectorAll('b')].map((b) => { const r = b.getBoundingClientRect(), u = b.parentElement.getBoundingClientRect(); return [r.height, r.top - u.top]; }));
