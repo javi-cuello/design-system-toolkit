@@ -165,6 +165,8 @@ try {
       }));
       const timedDied = await taken('b: 2 props', legs.cut, rounds['exit 2'], 1500);
       ok('…a leg its time cut whose round then broke says its time ran out, so it is owed', timedDied.r.error && timedDied.r.slow === true, JSON.stringify(timedDied));
+      const bothCut = await taken('z: not read — it threw', legs.cut, rounds.over, 7500), itself = await taken('z: not read — it threw', legs['exit 1'], rounds['exit 2'], 7500);
+      ok('…one of a component the base never held is owed where time ended the leg and its round, refused where the round broke by itself', !bothCut.j.failed && bothCut.j.skipped && itself.j.failed, JSON.stringify([bothCut, itself]));
       ok('readOutside: however the leg and its round end, what broke on the leg is red, and with nothing broken a dead one is an error to say, a living one cut short owed, its share not known, never refused nor broken', !wrong.length, JSON.stringify(wrong));
       // (report 878afe1a: a round that wrote one set's line keeps it beside what broke in the other)
       const writes = (...ls) => `(await import('node:fs')).appendFileSync(new URL('./rounds.jsonl', import.meta.url), ${JSON.stringify(ls.map((l) => `${line(l)}\n`).join(''))});`;
@@ -183,6 +185,8 @@ try {
       ok('lostSides: a component lost twice is this change\'s where the base\'s reading lost none so; the base\'s sharing the fault, a base not read, or one try alone leaves it not judged', whose(read) === 'b|' && whose(theirs.r) === '|b' && whose({ error: 'no time' }) === '|b' && whose(noChrome.r) === '|b' && whose(read, alone.r) === '|b', [whose(read), whose(theirs.r), whose({ error: 'no time' }), whose(read, alone.r)]);
       const late = await (async (reads) => readAgain(Infinity, async () => reads.shift()))([{ error: 'killed', again: 'killed' }, { error: 'took over its time', slow: true }]);
       ok('readAgain: a second try that ran out of time leaves the first, said as out of time', late.error === 'killed' && late.slow === true, JSON.stringify(late));
+      const brokeLate = await (async (reads) => readAgain(Infinity, async () => reads.shift()))([{ error: 'broke', again: 'broke', slow: true }, { error: 'broke', again: 'broke', slow: false }]);
+      ok('…and a second that broke by itself keeps that the first ran out of time', brokeLate.slow === true, JSON.stringify(brokeLate));
       // (one kind of fault on both sides, or on both tries, is not one component's: each is held to its own readings)
       const gone_ = 'Error: ECHROMEGONE: the browser closed the DevTools connection mid-run', losing = (...cs) => ({ now: { panel: { sameSet: ['a', 'b', 'c', 'z'].filter((c) => !cs.includes(c)), read: Object.fromEntries(['a', 'b', 'c', 'z'].filter((c) => !cs.includes(c)).map((c) => [c, '1'])) } }, lost: { self: Object.fromEntries(cs.map((c) => [c, gone_])) }, again: cs.length ? 'ECHROMEGONE' : null }), tried = (...ts) => readAgain(Infinity, async () => ts.shift());
       const three = whose(losing('z'), await tried(losing('a', 'b', 'c'), losing('a', 'b', 'c'))), apart = whose(losing(), await tried(losing('a'), losing('b')));

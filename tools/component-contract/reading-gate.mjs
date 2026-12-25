@@ -1259,11 +1259,11 @@ export async function readOutside(evalFile, root, label, ledger, { left, budget,
   if (whole) return { now: Object.fromEntries(Object.entries(now).map(([set, l]) => [set, { ...l, broke }])), whole: read, lost: { [OUTSIDE_LEG]: lost }, again };
   // (a round that lived and wrote a set no line, nothing in it read: what broke is said there too, never a bare skip)
   const said = cut || !broke.length ? null : cutLines({}, 'reading, which broke', broke);
-  return { now: cut ? cutLines(now, cut, broke, { stopped, late: cut === budget }) : { ...said, ...now }, whole: read, stopped, broke, lost: { [OUTSIDE_LEG]: lost }, again, slow };
+  return { now: cut ? cutLines(now, cut, broke, { stopped, late: slow && !stopped }) : { ...said, ...now }, whole: read, stopped, broke, lost: { [OUTSIDE_LEG]: lost }, again, slow };
 }
 /* An outside library's reading, taken once more where a fault to read again for ended it or lost it a component, if the
    step has the time (`before`: the first, notOwn); the first stands where there was none for a second. */
-export const readAgain = async (until, read) => { const r = await read(); if (!r.again) return r; const twice = await inTime(until, read)(); return twice.now || twice.again ? { ...twice, before: r } : { ...r, slow: r.slow || twice.slow }; };
+export const readAgain = async (until, read) => { const r = await read(); if (!r.again) return r; const twice = await inTime(until, read)(); return twice.now || twice.again ? { ...twice, ...(!twice.now && { slow: r.slow || twice.slow }), before: r } : { ...r, slow: r.slow || twice.slow }; };
 /* What this change's reading of an outside library lost, or, where it died, every one of `components`, held to the base's
    reading of the same run (`b`): [component, why, because], those not judged (`gone`, because: notOwn) and those this
    change's own (`mine`). Pure. */
@@ -1296,7 +1296,7 @@ async function judgeLibrary({ root, h, base, work, onBase, excusedOf, heldExcuse
     const left = () => Math.max(1, until - Date.now()), budget = `${Math.round((until - t) / 1000)} s`;
     if (until - Date.now() < 60000) return skip(`too little of the step's ceiling is left to read it (${budget}): not judged`, true);
     const d = await rederiveOwed(c.root, h.name, base, older, { timeout: left });
-    if (d.error) return skip(`its copy could not be re-derived as the land will: ${d.error}${d.again === 'slow' ? ` (${NOT_COMPARED})` : ''}`, d.again === 'slow');
+    if (d.error) return skip(`its copy could not be re-derived as the land will: ${d.error}${d.again === 'slow' ? ` (${NOT_COMPARED})` : ''}`, unfinished(d));
     if (d.folders.length) { const hs = new Set(held), n = d.folders.filter((f) => hs.has(f)).length; say(`outside: ${h.name}: re-derived on its copy: ${[...d.folders.filter((f) => !hs.has(f)), ...(n ? [`${n} held-out`] : [])].join(', ')}`); }
     // (kept by every input, byte for byte: outsideParts; a miss reads in full)
     const keyOf = (side, code, copy) => outsideParts({ side, label: h.name, code, copy, last, held });
