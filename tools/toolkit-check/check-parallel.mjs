@@ -148,7 +148,7 @@ export function schedule({ steps, workers, limits, state, runner, last = null, c
             const rf = process.env.TOOLKIT_CHECK_RERUN_FILE; // the step died before it could note itself
             if (rf) try { fs.appendFileSync(rf, s.fields.join('\t') + '\n'); } catch { /* the re-run is a courtesy */ }
           } else if (code !== 0 && !failed) failed = `${cut} ended with exit ${code} and no result\n`;
-          done[s.i] = { out, err, failed, skipped: read('.skipped'), warned: read('.warned'), ms: killed !== null ? null : Number((process.hrtime.bigint() - t0) / 1000000n), load: Math.round(os.loadavg()[0] / os.cpus().length * 100) / 100 };
+          done[s.i] = { out, err, failed, skipped: read('.skipped'), warned: read('.warned'), detail: read('.detail'), ms: killed !== null ? null : Number((process.hrtime.bigint() - t0) / 1000000n), load: Math.round(os.loadavg()[0] / os.cpus().length * 100) / 100 };
           flush();
           if (printed === steps.length) resolve(done); else pump();
         };
@@ -185,4 +185,5 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   fs.writeFileSync(path.join(o.state, 'failed'), done.map((d) => d.failed).join(''));
   fs.writeFileSync(path.join(o.state, 'skipped'), done.map((d) => d.skipped).join(''));
   fs.writeFileSync(path.join(o.state, 'warned'), done.map((d) => d.warned).join(''));
+  fs.writeFileSync(path.join(o.state, 'detail'), done.map((d) => d.detail).join(''));
 }

@@ -4,7 +4,9 @@
 # output is what gets read: a run whose last line said only "FAILURES above"
 # was read from its tail, the one failure visible there was blamed, and a push
 # was nearly forced past the hook while the real blocker (a history line over
-# its limit) sat at the top. Each failure's detail stays where it was printed.
+# its limit) sat at the top. Each failure's detail stays where it was printed,
+# and its first and last lines come again under the summary's names (DETAIL):
+# a reader that starts at the closing line saw a name alone (report 1a362e56).
 #
 # A suite that could not run here (no Chrome) exits 77, the automake skip code,
 # and its step says "skip": until 2026-10-31 such suites exited 0 and the step
@@ -12,11 +14,16 @@
 # line names each one, so green-with-skips does not read as all green.
 FAILED=""
 SKIPPED=""
+DETAIL=""
 step() { CUR="$1"; printf '%-44s ' "$1"; T_STEP=$(date +%s); } # the space: a long label never runs into its result
 took() { echo "($(( $(date +%s) - T_STEP ))s)"; }
 ok() { echo "ok $(took)"; }
 bad() { echo "FAIL $(took)"; FAIL=1; FAILED="${FAILED}${CUR}
+"; [ -z "${1:-}" ] || DETAIL="${DETAIL}$(printf '%s\n' "$1" | brief "$CUR")
 "; [ -n "${1:-}" ] && printf '%s\n' "$1"; return 0; }
+# A failure's detail in brief, under its step's name: whole to six lines, else its first three and last three. A bar opens
+# each, so none reads as a closing line of the run (gates.mjs CHECK_END) or as a failed step's name (land.mjs summaryNames).
+brief() { awk -v step="$1" 'NF { l[++n] = substr($0, 1, 300) } END { print "   | " step ":"; for (i = 1; i <= n; i++) { if (n > 6 && i == 4) { print "   |   … " n - 6 " line(s) left out …"; i = n - 2 } print "   |   " l[i] } }'; }
 # In CI (CI set, as GitHub sets it) a skip is a failure: the workflow installs Chrome and names it, so a
 # browser suite that could not run there means the runner lost it, not that this machine lacks it.
 skip() {
@@ -136,13 +143,14 @@ green() {
   skips
   warned
 }
-# A parallel run's FAILED, SKIPPED and WARNED, from the scheduler's folder (tools/toolkit-check/check-parallel.mjs), given its
+# A parallel run's FAILED, DETAIL, SKIPPED and WARNED, from the scheduler's folder (tools/toolkit-check/check-parallel.mjs), given its
 # exit code. A scheduler that died is named as the failure: its steps' results cannot be trusted, and the summary
 # must not say "== 0 FAILED".
 gather() {
   FAILED=$(cat "$1/failed" 2>/dev/null; echo x); FAILED=${FAILED%x}   # the x keeps the last newline $(…) drops
   SKIPPED=$(cat "$1/skipped" 2>/dev/null; echo x); SKIPPED=${SKIPPED%x}
   WARNED=$(cat "$1/warned" 2>/dev/null; echo x); WARNED=${WARNED%x}
+  DETAIL=$(cat "$1/detail" 2>/dev/null; echo x); DETAIL=${DETAIL%x}
   if [ "$2" != "0" ] || [ ! -f "$1/failed" ]; then
     echo "the scheduler (tools/toolkit-check/check-parallel.mjs) exited $2: no step's result can be trusted"
     FAILED="${FAILED}the scheduler (tools/toolkit-check/check-parallel.mjs)
@@ -157,4 +165,5 @@ summary() {
   printf '%s' "$FAILED" | sed 's/^/  - /'
   [ -z "$SKIPPED" ] || { echo "   and $(printf '%s' "$SKIPPED" | grep -c .) skipped (could not run here):"; skips; }
   warned
+  [ -z "$DETAIL" ] || { echo "   what each failure said, in brief:"; printf '%s' "$DETAIL"; }
 }

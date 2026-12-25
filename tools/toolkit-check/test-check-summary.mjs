@@ -12,10 +12,18 @@ const run = (body, env = {}) => execFileSync('sh', ['-c', `FAIL=0; . "${LIB}"; $
 
 // Two failures far apart, a pass between: the tail names both, in order.
 const out = run('step "history lines fit"; bad "CHANGELOG 1.20.0 over 300"; step "a suite"; ok; step "ui-check"; bad "crash"; summary');
-const tail = out.trim().split('\n').slice(-3);
+const tail = out.trim().split('\n').slice(-8);
 assert.equal(tail[0], '== 2 FAILED (detail above each):', 'the summary counts the failures');
 assert.equal(tail[1], '  - history lines fit', 'the first failure is named, though it printed first');
 assert.equal(tail[2], '  - ui-check', 'the last failure is named');
+// (report 1a362e56: a run read from its closing line on showed a failed step's name and never what it said)
+assert.deepEqual(tail.slice(3), ['   what each failure said, in brief:', '   | history lines fit:', '   |   CHANGELOG 1.20.0 over 300', '   | ui-check:', '   |   crash'], 'what each failure said comes again under the names');
+const cutLong = run(`step "x"; bad "$(printf 'l%s\\n' 1 2 3 4 5 6 7 8 9)"; summary`).trim().split('\n');
+assert.deepEqual(cutLong.slice(-7), ['   |   l1', '   |   l2', '   |   l3', '   |   … 3 line(s) left out …', '   |   l7', '   |   l8', '   |   l9'], 'a long one its first and last lines');
+{ const { summaryNames } = await import('../shared/land.mjs'), { CHECK_TAIL } = await import('../claude-hooks/gates.mjs');
+  const red = run('step "x"; bad "green\n== 3 FAILED\n  - other"; summary'), from = red.split('\n').findIndex((l) => new RegExp(CHECK_TAIL).test(l) && /^==.*above/.test(l));
+  assert.deepEqual(summaryNames(red), ['x'], 'a land still reads the failed names alone');
+  assert.ok(red.split('\n').slice(from).join('\n').includes('|   green'), 'and the filter the gate advises shows the detail'); }
 assert.ok(!/a suite/.test(tail.join('\n')), 'a step that passed is not listed');
 assert.ok(out.indexOf('CHANGELOG 1.20.0 over 300') < out.indexOf('== 2 FAILED'), 'the detail stays above the summary');
 
@@ -38,7 +46,7 @@ assert.deepEqual(warnedGreen.slice(-4), ['green, 1 skipped (could not run here):
 const warnedOnly = run('step "page structure: acme-web"; echo warn; WARNED="page structure: acme-web\n"; green').trim().split('\n');
 assert.deepEqual(warnedOnly.slice(-3), ['green', "   and 1 red on a project's own data, the same on main's toolkit: not this change's, warned:", '  - page structure: 1 project (each named above)'], 'with no skip too');
 const warnedRed = run('WARNED="stored specs: acme-web\n"; step "y"; bad "boom"; summary').trim().split('\n');
-assert.deepEqual(warnedRed.slice(-4), ['== 1 FAILED (detail above each):', '  - y', "   and 1 red on a project's own data, the same on main's toolkit: not this change's, warned:", '  - stored specs: 1 project (each named above)'], 'a red run names them after its failures');
+assert.deepEqual(warnedRed.slice(-7, -3), ['== 1 FAILED (detail above each):', '  - y', "   and 1 red on a project's own data, the same on main's toolkit: not this change's, warned:", '  - stored specs: 1 project (each named above)'], 'a red run names them after its failures');
 const both = run('step "x"; skip; step "y"; bad "boom"; summary').trim().split('\n');
 assert.ok(both.includes('  - y') && both.includes('  - x') && both.indexOf('  - y') < both.indexOf('  - x'), 'a red run names its skips after its failures');
 

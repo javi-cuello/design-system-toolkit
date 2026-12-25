@@ -1230,7 +1230,7 @@ case "$INNER" in
     command -v "$1" >/dev/null || { echo "bin/check --step: no step $1" >&2; exit 2; }
     call_step "$@"
     [ "$FAIL" = "0" ] || rerun_note "$@"
-    printf '%s' "$FAILED" > "$TOOLKIT_CHECK_STATE.failed"; printf '%s' "$SKIPPED" > "$TOOLKIT_CHECK_STATE.skipped"; printf '%s' "$WARNED" > "$TOOLKIT_CHECK_STATE.warned"
+    printf '%s' "$FAILED" > "$TOOLKIT_CHECK_STATE.failed"; printf '%s' "$SKIPPED" > "$TOOLKIT_CHECK_STATE.skipped"; printf '%s' "$WARNED" > "$TOOLKIT_CHECK_STATE.warned"; printf '%s' "$DETAIL" > "$TOOLKIT_CHECK_STATE.detail"
     exit $FAIL ;;
 esac
 
