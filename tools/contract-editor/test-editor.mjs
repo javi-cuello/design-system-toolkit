@@ -8,12 +8,14 @@
 // project of a root of the run's own; with --project, on that library, which fails, loudly, without them.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, writeFileSync, mkdtempSync, rmSync, readdirSync, cpSync, readFileSync, mkdirSync } from 'node:fs';
+import { existsSync, writeFileSync, mkdtempSync, rmSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { findChrome, launch, newPage, attach, navigate, viewport, screenshot, waitFor } from '../shared/cdp.mjs';
+import { writeSample, TWIN_KEY } from './sample-project.mjs';
+import { handsOn } from './hands-on.mjs';
 import { suggest, fromContract } from './props.mjs';
 import { partName, fromAnatomy } from './anatomy.mjs';
 
@@ -29,19 +31,10 @@ const ARGV = [...process.argv];
 const unclaimedDir = mkdtempSync(join(tmpdir(), 'contract-editor-unclaimed-'));
 process.on('exit', () => rmSync(unclaimedDir, { recursive: true, force: true }));
 let sampleRoot = null;
-const TWIN_KEY = '5d0c1e' + '0'.repeat(34);
 if (ARGV.includes('--fixtures') && !ARGV.includes('--project')) {
   sampleRoot = mkdtempSync(join(tmpdir(), 'contract-editor-sample-'));
   process.on('exit', () => rmSync(sampleRoot, { recursive: true, force: true }));
-  const home = join(sampleRoot, 'sample', 'figma-design-system');
-  cpSync(fileURLToPath(new URL('./sample', import.meta.url)), join(home, 'snapshot'), { recursive: true });
-  // a second Tag, as a store files two of one name (store.cjs foldersOf, a suffix of its key): this run's copy only, so the
-  // sample the code tools read keeps one
-  const tag = JSON.parse(readFileSync(join(home, 'snapshot', 'components', 'tag', 'contract.json'), 'utf8'));
-  mkdirSync(join(home, 'snapshot', 'components', `tag-${TWIN_KEY.slice(0, 6)}`));
-  writeFileSync(join(home, 'snapshot', 'components', `tag-${TWIN_KEY.slice(0, 6)}`, 'contract.json'), JSON.stringify({ ...tag, figma: { ...tag.figma, key: TWIN_KEY, id: '1:71' }, props: { ...tag.props, label: { ...tag.props.label, default: 'Twin' } } }));
-  const block = (tag, v) => '```json ' + tag + '\n' + JSON.stringify(v, null, 2) + '\n```\n';
-  writeFileSync(join(home, 'design-system-context.md'), '# Sample\n\n' + block('snapshot-routing', { files: { library: { key: 'SAMPLEKEY000000', id: 'fsample', roles: ['components', 'tokens'] } } }) + '\n' + block('audit-settings', { libraries: { SAMPLEKEY000000: {} } }));
+  writeSample(sampleRoot);
   ARGV.push('--project', 'sample');
 }
 // a registered project with no stored components has no library for the --project checks to read: a skip, as bin/check's
@@ -85,17 +78,8 @@ const dropPart = async (name) => {
   return there;
 };
 const json = async () => JSON.parse(await js(`document.querySelector('[data-json]').value`));
-// Ctrl+Z, or with Shift Ctrl+Z, pressed where the focus is, or on the page where that is a text field (it keeps its own undo)
-const ctrlZ = (shift) => js(`(document.activeElement.matches('input:not([type=radio], [type=checkbox]), textarea') ? document.body : document.activeElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, shiftKey: ${shift}, bubbles: true }))`);
 const keys = async () => Object.keys((await json()).props);
-const box = (sel) => js(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, top: r.top, bottom: r.bottom }; })()`);
-const mouse = (type, x, y) => tab.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, pointerType: 'mouse' });
-const CODES = { Backspace: 8, ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39, Escape: 27, Enter: 13 };
-const key = async (k, modifiers = 0) => {
-  await tab.send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: k, windowsVirtualKeyCode: CODES[k], modifiers, ...(k === 'Enter' ? { text: '\r' } : {}) });
-  await tab.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k, modifiers });
-};
-const type = (text) => tab.send('Input.insertText', { text });
+const { box, ctrlZ, mouse, key, type } = handsOn(tab);
 const dialogOpen = () => js(`document.querySelector('[data-dialog]').open`);
 const inDialog = (sel) => `document.querySelector('[data-dialog] ${sel}')`;
 // typed, then set exactly: a name the library completes is the completion's own case

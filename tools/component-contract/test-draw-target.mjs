@@ -102,6 +102,8 @@ const scripts = () => (built ??= (async () => {
   ok('a kind whose calls make a page says so in its words, and one that sets a name on globalThis says that', () => { for (const [kind, { words, calls }] of D.KINDS) { if (calls.has('figma.createPage')) assert.match(words, /\bpage\b/, kind); if (calls.has('globalThis.__due set')) assert.match(words, /globalThis/, kind); } });
   const NODE = "const n = await figma.getNodeByIdAsync('1:2');\n", inKinds = (code) => [...D.KINDS.keys()].filter((leaves) => reads(NODE + code, { leaves }) === null);
   ok('a method of a node picked by a name worked out as it runs, then called or handed on, is refused under every kind', () => { for (const code of ["const pick = (o, k) => o[k]; const f = pick(n, 'remove'); f();", "const k = 'remove', { [k]: f } = n; f();", "const k = 'remove', f = n[k].bind(n); f();", "const k = 'remove', t = { go: n[k] }; t.go();", "const k = 'remove'; [1].forEach(n[k]);", 'for (const [, f] of Object.entries(n)) f();', "const f = Reflect.get(n, 'remove'); f();", "const k = 'remove', t = { then: n[k] }; await t;"]) assert.deepEqual(inKinds(code), [], code); });
+  ok('…called there and then by that name too, on a node or on figma itself: only a table shown to be the script\'s own is called so', () => { for (const code of ["const k = 'remove'; n[k]();", "const k = 'remove'; n?.[k]?.();", "const k = 'remove'; await n.parent.children[0][k]();", "const k = 'remove', by = [n]; by[0][k]();", "const k = 'create' + 'Page'; figma[k]();", "const k = 'remove', t = { go: n }; t.go[k]();"]) assert.deepEqual(inKinds(code), [], code); assert.equal(reads(NODE + "const T = { a: (x) => x.name, b: (x) => x.id }, k = n.type; const got = []; for (const w of Object.keys(T)) got.push(T[w](n)); return k in T ? T[k](n) : got;"), null); });
+  ok('…and one a function called where it is written, or handed on, takes as its default', () => { for (const code of ["const k = 'remove'; ((f = n[k]) => f())();", "const k = 'remove'; (function (f = n[k]) { f(); })();", "const k = 'remove'; [].concat(1).forEach((x, i, l, f = n[k]) => f());", "const k = 'remove'; (({ f = n[k] } = {}) => f())();", "const k = 'remove'; ((g, f = g) => f())(n[k]);"]) assert.deepEqual(inKinds(code), [], code); assert.deepEqual(inKinds("((f = (x) => x) => f(1))();"), [...D.KINDS.keys()]); });
   ok('…and one the language calls by a Symbol is no plain read', () => assert.match(reads(NODE + "const k = 'remove', o = { [Symbol.iterator]: n[k] }; return [...o];") || '', /its code may write: what may be a method, put under a name worked out as it runs/));
   // (the rule of a call that is unshown and names no write, `inner`: each case is red with it forced the other way)
   ok('a call of the script\'s own method, on what the judge cannot follow, passes under every kind and is refused under none named', () => { const code = "const t = { go: (x) => x }; for (const r of JSON.parse('[]')) r.go(1);"; assert.deepEqual(inKinds(code), [...D.KINDS.keys()]); assert.match(reads(NODE + code) || '', /its code may write: r\.go: not shown to be no write/); });
@@ -120,8 +122,8 @@ const scripts = () => (built ??= (async () => {
   ok('a write naming no file, or by an address, is refused, asked for or not', () => { for (const asked of [null, 'the fix the person ran']) { assert.match(send(null, { does: 'writes', asked }) || '', /^refused: .*names no file/); assert.match(send('LIB/branch/B', { does: 'writes', asked }) || '', /write the file's key alone/); } }); }
 
 // what the file itself is, asked of Figma once a run: each answer here is a made-up one
-{ const asked = [], published = [], told = [], list = { registered: new Set(['LIB', 'SCREENS']), notScreens: new Set(['LIB']), scratches: new Set(['SCRATCH']), unread: [] };
-  const file = (key, body, { status = 200, token = 'none', release = gives(null), variables = { meta: { variables: {}, variableCollections: {} } }, by = 'targetFileRefusal' } = {}) => D[by](key, { token, say: (line) => told.push(line), facts: () => list, published: (key) => { published.push(key); return release(); }, sleep: async () => {}, fetch: async (u) => { asked.push(String(u)); return { status, ok: status < 400, headers: { get: () => null }, json: gives(/\/variables\/published$/.test(String(u)) ? variables : body), text: async () => JSON.stringify(body) }; } });
+{ const asked = [], published = [], told = [], heard = [], list = { registered: new Set(['LIB', 'SCREENS', 'KITCOPY']), toolkitLibraries: new Set(['KITCOPY']), notScreens: new Set(['LIB']), scratches: new Set(['SCRATCH']), unread: [] };
+  const file = (key, body, { status = 200, token = 'none', release = gives(null), variables = { meta: { variables: {}, variableCollections: {} } }, by = 'targetFileRefusal', ask = async (k) => { heard.push(k); throw new Error('no Desktop Bridge is connected to it'); }, asked: act } = {}) => D[by](key, { token, ask, asked: act, say: (line) => told.push(line), facts: () => list, published: (key) => { published.push(key); return release(); }, sleep: async () => {}, fetch: async (u) => { asked.push(String(u)); return { status, ok: status < 400, headers: { get: () => null }, json: gives(/\/variables\/published$/.test(String(u)) ? variables : body), text: async () => JSON.stringify(body) }; } });
   await okLater('a branch of a registered file is refused, its main file named, read with its branch data', async () => {
     assert.match(await file('BRANCH', { document: {}, mainFileKey: 'LIB' }) || '', /BRANCH is a branch of LIB.*a file a project registers/);
     assert.match(asked.at(-1), /\/v1\/files\/BRANCH\?depth=1&branch_data=true$/);
@@ -142,8 +144,14 @@ const scripts = () => (built ??= (async () => {
     assert.equal(published.at(-1), 'KIT');
     assert.match(await file('KIT', { document: {} }, { release: async () => { throw new Error('Figma refused the list'); } }) || '', /KIT could not be read.*Figma refused the list/);
   });
-  await okLater('control: a registered file, let by only where the gate before this one lets it, is not asked for its publishes', async () => {
-    const before = published.length; assert.equal(await file('LIB', { document: {} }, { release: async () => ({ id: 'p1' }) }), null); assert.equal(published.length, before);
+  await okLater('a registered file is asked whether it is published as any other is: a screens file drawn in place, with no click', async () => {
+    assert.match(await file('SCREENS', { document: {} }, { release: async () => ({ id: 'p1', at: '2026-01-02' }) }) || '', /SCREENS is a published library \(last published 2026-01-02\)/);
+    assert.match(await file('SCREENS', { document: {} }, { asked: 'the screen drawn in place, --in-place', release: async () => ({ id: 'p1', at: '2026-01-02' }) }) || '', /SCREENS is a published library/);
+    assert.equal(await file('SCREENS', { document: {} }), null);
+  });
+  await okLater('control: the update a person confirmed in the editor goes on in a published library, and a toolkit copy is drawn in place', async () => {
+    const release = async () => ({ id: 'p1', at: '2026-01-02' }), before = published.length;
+    assert.equal(await file('LIB', { document: {} }, { release, asked: "the contract editor's confirmed update" }), null); assert.equal(await file('KITCOPY', { document: {} }, { release }), null); assert.equal(published.length, before);
   });
   const vars = { meta: { variables: { 'VariableID:1:2': { key: 'k' } }, variableCollections: {} } }, sets = { meta: { variables: {}, variableCollections: { 'VariableCollectionId:1:1': { key: 'c' } } } };
   await okLater('a library that publishes variables alone, or only a collection of them, is refused as a published one', async () => {
@@ -155,10 +163,22 @@ const scripts = () => (built ??= (async () => {
     for (const variables of [{ status: 403, message: 'Limited by Figma plan' }, { status: 200 }]) assert.equal(await file('SCRATCH', { document: {} }, { variables }), null);
     assert.equal(told.length, 2); assert.match(told[0], /^SCRATCH .*whether it publishes variables is not known \(Figma answered 200: Limited by Figma plan\)/);
   });
-  await okLater('…and any other file is refused like a published one, a screens copy and a branch\'s main file too, saying the way on', async () => {
-    told.length = 0; const variables = { status: 403, message: 'Limited by Figma plan' };
-    for (const by of ['targetFileRefusal', 'screensFileRefusal']) assert.match(await file('COPY', { document: {} }, { by, variables }) || '', /^COPY may be a published library: whether it publishes variables is not known \(Figma answered 200: Limited by Figma plan\).*Name an unpublished Figma file, or one a project's settings name as its scratch file \(draw\.scratch\)$/);
-    assert.match(await file('BRANCH', { document: {}, mainFileKey: 'KIT' }, { by: 'screensFileRefusal', variables }) || '', /^KIT may be a published library/); assert.deepEqual(told, []);
+  const silent = { status: 403, message: 'Limited by Figma plan' }, both = ['targetFileRefusal', 'screensFileRefusal'];
+  await okLater('…any other file is then asked itself: one whose variables and collections are all unpublished goes on, nothing said', async () => {
+    told.length = 0; for (const by of both) for (const of of [0, 3]) assert.equal(await file('COPY', { document: {} }, { by, variables: silent, ask: async (key) => { assert.equal(key, 'COPY'); return { of, published: 0 }; } }), null);
+    assert.equal(await file('BRANCH', { document: {}, mainFileKey: 'COPY' }, { by: 'screensFileRefusal', variables: silent, ask: async (key) => { assert.equal(key, 'COPY'); return { of: 1, published: 0 }; } }), null); assert.deepEqual(told, []);
+  });
+  await okLater('…one that says it publishes any is refused, saying the way on', async () => { for (const by of both) assert.match(await file('COPY', { document: {} }, { by, variables: silent, ask: async () => ({ of: 3, published: 1 }) }) || '', /^COPY is a published library \(of variables, 1 of 3 by the file's own word\).*Name an unpublished Figma file/); });
+  await okLater('…and one that does not answer, or answers with no count, is refused saying neither did, and the way on', async () => {
+    heard.length = 0; for (const by of both) assert.match(await file('COPY', { document: {} }, { by, variables: silent }) || '', /^COPY may be a published library: .*REST API does not say \(Figma answered 200: Limited by Figma plan\), and the file did not \(no Desktop Bridge is connected to it\).*Open COPY in the Figma app with the Desktop Bridge plugin running/);
+    assert.deepEqual(heard, ['COPY', 'COPY']); for (const odd of [null, {}, { published: '0' }]) assert.match(await file('COPY', { document: {} }, { variables: silent, ask: async () => odd }) || '', /the file did not \(it answered with no count\)/);
+  });
+  await okLater('a file is asked only where REST does not say, and one a project names as its scratch is not', async () => { heard.length = 0; await file('COPY', { document: {} }); await file('TOKENS', { document: {} }, { variables: vars }); await file('SCRATCH', { document: {} }, { variables: silent }); assert.deepEqual(heard, []); });
+  await okLater('what the file is asked is a read that names nothing it leaves, and counts every status but UNPUBLISHED', async () => {
+    assert.equal(D.sendRefusal('COPY', { does: 'reads', code: D.PUBLISHES }), null);
+    const of = (vs, cs) => new Function('figma', `return (async () => { ${D.PUBLISHES}\n})()`)({ variables: { getLocalVariablesAsync: async () => vs.map((s) => ({ getPublishStatusAsync: async () => s })), getLocalVariableCollectionsAsync: async () => cs.map((s) => ({ getPublishStatusAsync: async () => s })) } });
+    assert.deepEqual(await of([], []), { of: 0, published: 0 }); assert.deepEqual(await of(['UNPUBLISHED'], ['UNPUBLISHED']), { of: 2, published: 0 });
+    for (const s of ['CURRENT', 'CHANGED', 'SOMETHING_NEW', undefined]) { assert.equal((await of([s, 'UNPUBLISHED'], [])).published, 1); assert.equal((await of([], [s])).published, 1); }
   });
   await okLater('the screens repair is refused a branch of a library and an unregistered published library, by what Figma says', async () => {
     const by = 'screensFileRefusal', release = async () => ({ id: 'p1', at: '2026-01-02' });

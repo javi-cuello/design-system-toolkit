@@ -155,6 +155,7 @@ Three prop fields a contract made here sets by hand; a derived one carries `axis
 | `icons.mjs` | The block and part icons, Lucide's shapes |
 | `editor.js`, `index.html`, `editor.css` | The page |
 | `sample/` | A made-up library in the store's layout, for `test-editor.mjs --fixtures` |
+| `sample-project.mjs`, `hands-on.mjs` | That library as a project of a made-up root, and the mouse and keyboard on its page, for `test-editor.mjs` |
 | `serve.mjs` | Serves the page, the stylesheet, `/projects.json`, a project's facts at `/project.json`, its icons and previews, and `/sync`, which reads the stored snapshot again and runs `to-figma.mjs`, `to-code.mjs`, `to-markup.mjs`, `from-code.mjs`, `init.mjs` and `deliver.cjs`, and reads and writes official contracts through `component-contract/official.mjs`, for the page alone (its own origin, a local host); its header lists its flags |
 
 ## Tests

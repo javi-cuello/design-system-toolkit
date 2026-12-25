@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.154.4] - 2026-12-24
+### Fixed
+- A setting read and put back is named as written, so the check of Figma writes can read it; no behaviour changed
+
 ## [0.154.3] - 2026-12-25
 ### Fixed
 - A stroke of one width is recorded with no width profile. Figma now names that profile UNIFORM on every plain stroke, and the snapshot kept it as a setting

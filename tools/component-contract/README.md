@@ -126,6 +126,7 @@ It reads a project's stored specs and, for the code commands, its rendered code,
 | `from-code.mjs` | reads a contract back from code |
 | `read-cache.mjs` | keeps the self reading's page answers (`TOOLKIT_READ_CACHE=off`: none) |
 | `to-figma.mjs` | draws a contract in Figma as a component set |
+| `placed-parts.mjs` | reads a placed instance's parts alike on both sides, for the compare |
 | `to-figma-tokens.mjs` | draws a token file as variables, in the scratch file alone |
 | `cloud-draw.mjs`, `lend.mjs` | the cloud route, its `--broker`, and the bridge's imports |
 | `looks.mjs` | compares the drawn set with the library by pixels |

@@ -82,8 +82,8 @@ async function walk(exempt, only, sources, go) {
   const walked = [], failed = [], ownOf = new Map(), mainCache = new Map(), lookups = new Map(), keep = only && only.length ? new Set(only) : null;
   const sets = {};
   for (const k of ["components", "variables", "styles"]) if (sources && Array.isArray(sources[k])) sets[k] = new Set(sources[k]);
-  const k = "skipInvisibleInstanceChildren", was = figma[k];
-  figma[k] = false;
+  const was = figma.skipInvisibleInstanceChildren;
+  figma.skipInvisibleInstanceChildren = false;
   let first = true, swept = 0;
   try {
     if (go) swept = await sweep();
@@ -105,7 +105,7 @@ async function walk(exempt, only, sources, go) {
         try { walked.push({ screen, id, page: page.name, pageId: page.id, ...(lost && { lost }), result: await FCA.composedFrame(s, undefined, { ownOf, mainCache, lookups, sources: sets, overrides: OVERRIDES, ...(verdicts && { verdicts }) }) }); }
         catch (e) { failed.push({ screen, id, why: "not walked: " + String((e && e.message) || e).slice(0, 160) }); }
       }
-  } finally { figma[k] = was; }
+  } finally { figma.skipInvisibleInstanceChildren = was; }
   return { walked, failed, swept };
 }
 
@@ -212,8 +212,11 @@ async function setValue(x, f, v) {
     if (f === "fontName" && v) await figma.loadFontAsync(v);
     if (f === "textStyleId") { const st = v ? await figma.getStyleByIdAsync(v) : null; if (st && st.fontName) await figma.loadFontAsync(st.fontName); await (typeof x.setTextStyleIdAsync === "function" ? x.setTextStyleIdAsync(v) : (x.textStyleId = v)); return; }
   }
-  const asyncSetter = { fillStyleId: "setFillStyleIdAsync", strokeStyleId: "setStrokeStyleIdAsync", effectStyleId: "setEffectStyleIdAsync", gridStyleId: "setGridStyleIdAsync", reactions: "setReactionsAsync" }[f];
-  if (asyncSetter && typeof x[asyncSetter] === "function") { await x[asyncSetter](v); return; }
+  if (f === "fillStyleId" && typeof x.setFillStyleIdAsync === "function") { await x.setFillStyleIdAsync(v); return; }
+  if (f === "strokeStyleId" && typeof x.setStrokeStyleIdAsync === "function") { await x.setStrokeStyleIdAsync(v); return; }
+  if (f === "effectStyleId" && typeof x.setEffectStyleIdAsync === "function") { await x.setEffectStyleIdAsync(v); return; }
+  if (f === "gridStyleId" && typeof x.setGridStyleIdAsync === "function") { await x.setGridStyleIdAsync(v); return; }
+  if (f === "reactions" && typeof x.setReactionsAsync === "function") { await x.setReactionsAsync(v); return; }
   if (f === "width" || f === "height") { x.resize(f === "width" ? v : x.width, f === "height" ? v : x.height); return; }
   // (each collection's mode set or cleared through the setters Figma documents for it, never by assigning the map)
   if (f === "explicitVariableModes") {

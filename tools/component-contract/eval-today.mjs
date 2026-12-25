@@ -57,6 +57,8 @@ export function figmaInputs(where, only = [], settings = drawSettings(), deriveO
   // come from the tokens, in the store's hash; and the names the token build writes per collection, which decide what a
   // placed instance's binding from another collection keeps: a build that changes them moves the read-back)
   const set = (f) => { const o = deriveOf(f) || {}; return sha(JSON.stringify([settings, o.stateAxis ?? null, o.pointerStates ?? null, ...(o.prefixedTokens ? [o.prefixedTokens] : [])])); };
+  // (and the route it is drawn by, drawRoute: one drawn on another is stale, routeMoved)
+  const route = drawRoute();
   // (and what a drawing would be today, to-figma's drawingKey: all a reading that kept its walked drawing is stale by,
   // with the walk; into the file `into` names, a folder's own where a function. One that cannot be computed is said)
   const mains = req('./derive.cjs').byComponentName(listed.map(({ contract }) => contract));
@@ -66,11 +68,9 @@ export function figmaInputs(where, only = [], settings = drawSettings(), deriveO
   // (the store's specs, read once for every component's placed keys, and the library's derive settings)
   let specs = null; const specsOf = () => (specs ||= req('../snapshot/store.cjs').readSpecs(where.paths.components, { compact: true }));
   const deriveOptions = req('../snapshot/projects.cjs').deriveOptionsFor(where.paths.components);
-  const drawing = (f) => { if (unread) return { drawingUnchecked: unread }; try { return { drawing: drawingKey(listed.find((x) => x.folder === f).contract, where, { settings, into: typeof into === 'function' ? into(f) : into, folder: f, mains, tokenFile, index, specsOf, deriveOptions }) }; } catch (e) { return { drawingUnchecked: String(e.message).split('\n')[0] }; } };
+  const drawing = (f) => { if (unread) return { drawingUnchecked: unread }; try { return { drawing: drawingKey(listed.find((x) => x.folder === f).contract, where, { settings, into: typeof into === 'function' ? into(f) : into, folder: f, mains, tokenFile, index, specsOf, deriveOptions, cloud: route === 'cloud' }) }; } catch (e) { return { drawingUnchecked: String(e.message).split('\n')[0] }; } };
   // (and every contract, `contracts`: a drawing places the others' (mains), so under a push one moved is the project's own)
   const all_ = sha(JSON.stringify(listed.map(({ folder, contract }) => [folder, contract])));
-  // (and the route it is drawn by, drawRoute: one drawn on another is stale, routeMoved)
-  const route = drawRoute();
   return Object.fromEntries(folders.filter((f) => !only.length || only.includes(f)).map((f) => [f, { spec: spec(f), store, walk, code, settings: set(f), contracts: all_, route, ...drawing(f) }]));
 }
 

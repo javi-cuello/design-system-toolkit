@@ -1,5 +1,6 @@
 # Changelog — figma-screens-audit
 
+- 0.9.28 (2026-12-24): A setting read and put back is named as written, so the check of Figma writes can read it; no behaviour changed.
 - 0.9.27 (2026-12-24): Its calls name the kind of what they leave in the file, and no longer describe it in words.
 - 0.9.26 (2026-12-23): every call says it leaves nothing in the file, which the bridge now asks of a read whose code can write.
 - 0.9.25 (2026-12-23): every call into the file says it reads, which the bridge now refuses a call without.

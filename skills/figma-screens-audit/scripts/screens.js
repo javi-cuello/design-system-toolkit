@@ -133,8 +133,8 @@ async function missingLibraries(exempt, only, sources, walked, foreign) {
   const collections = new Map((got.collections || []).map((c) => [c.key, c]));
   const aliases = (x, out = []) => { if (Array.isArray(x)) x.forEach((y) => aliases(y, out)); else if (x && typeof x === "object") { if (x.type === "VARIABLE_ALIAS" && typeof x.id === "string") out.push(x.id); else Object.values(x).forEach((y) => aliases(y, out)); } return out; };
   const bound = new Map(), keep = only && only.length ? new Set(only) : null;
-  const k = "skipInvisibleInstanceChildren", was = figma[k];
-  figma[k] = false;
+  const was = figma.skipInvisibleInstanceChildren;
+  figma.skipInvisibleInstanceChildren = false;
   try {
     for (const page of await W.pages(exempt)) for (const s of FCA.screensIn(page.children)) {
       if (keep && !keep.has(s.id)) continue;
@@ -146,7 +146,7 @@ async function missingLibraries(exempt, only, sources, walked, foreign) {
         for (const c of x.children || []) stack.push(c);
       }
     }
-  } finally { figma[k] = was; }
+  } finally { figma.skipInvisibleInstanceChildren = was; }
   const byCollection = new Map();
   for (const [vid, uses] of bound) {
     let v = null; try { v = await figma.variables.getVariableByIdAsync(vid); } catch (e) { v = null; }

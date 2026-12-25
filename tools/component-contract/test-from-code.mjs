@@ -3425,7 +3425,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   // (a library's Status notification in a slider's error state), is kept whole by the reading: the reading's cut drops that
   // glyph as its component's, so it is one that cut drops something from; one the design keeps a different glyph in is not
   const { wholeHosts } = createRequire(import.meta.url)('./derive.cjs');
-  const { wholeHosts: viaRoundTrip } = await import('./to-figma.mjs');
+  const { wholeHosts: viaRoundTrip } = await import('./placed-parts.mjs');
   const mains = byComponentName([{ component: 'Status', figma: { key: 'k' }, props: {}, anatomy: { root: { kind: 'container', width: 16, height: 16 },
     fill: { kind: 'graphic', parent: 'root', width: 8, height: 10, absolute: { x: 4, y: 3 }, constraints: { horizontal: 'scale', vertical: 'scale' }, background: 'C/w' } }, variants: [] }]);
   const design = (bg) => ({ props: {}, anatomy: { root: { kind: 'container' }, i: { kind: 'instance', parent: 'root', component: 'Status', key: 'k', width: 16, height: 16 },

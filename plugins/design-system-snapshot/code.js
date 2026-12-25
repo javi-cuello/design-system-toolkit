@@ -1,4 +1,4 @@
-// Design system snapshot — v0.154.3 · plugin-standard v1.1.0
+// Design system snapshot — v0.154.4 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1560,7 +1560,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.154.3';
+const VERSION = '0.154.4';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1664,9 +1664,9 @@ const slotted = (inst, last) => {
 const counterpartById = async (id) => (liveWithin && ownLayer(liveWithin, id)) || nodeById(id);
 /** @param {InstanceNode} inst @param {any} [within] the component it is an instance of */
 async function flippedWalk(inst, within = null) {
-  const k = 'skipInvisibleInstanceChildren', was = figma[k];
-  figma[k] = false; liveRoot = inst; liveWithin = within; layerIds = new Map();
-  try { return await walk(inst, 0, undefined, false, true); } finally { figma[k] = was; liveRoot = null; liveWithin = null; }
+  const was = figma.skipInvisibleInstanceChildren;
+  figma.skipInvisibleInstanceChildren = false; liveRoot = inst; liveWithin = within; layerIds = new Map();
+  try { return await walk(inst, 0, undefined, false, true); } finally { figma.skipInvisibleInstanceChildren = was; liveRoot = null; liveWithin = null; }
 }
 /* An instance's overrides, by the ids its counterparts have in the component. Inside a flipped variant (liveRoot),
    what a detach would make its own: its counterpart's (the component's layer, `I<root>;5:6;7:8` → `I5:6;7:8`,
@@ -1843,10 +1843,10 @@ const staysPut = (n) => {
   if (word) return word === 'FIXED';
   const at = n.parent, count = at && at.numberOfFixedChildren;
   if (!count) return false;
-  const k = 'skipInvisibleInstanceChildren', was = figma[k];
+  const was = figma.skipInvisibleInstanceChildren;
   /** @type {string[]} */ let ids;
-  if (was) figma[k] = false;
-  try { ids = at.children.map((/** @type {any} */ c) => c.id); } finally { if (was) figma[k] = was; }
+  if (was) figma.skipInvisibleInstanceChildren = false;
+  try { ids = at.children.map((/** @type {any} */ c) => c.id); } finally { if (was) figma.skipInvisibleInstanceChildren = was; }
   return count > ids.length || !ids.includes(n.id) ? null : ids.slice(-count).includes(n.id);
 };
 /* A layer's prototype reactions: each trigger and its actions as Figma gives them, a layer they lead to by `placeOf` and a

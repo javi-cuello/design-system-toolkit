@@ -282,13 +282,15 @@ export function unasked(main, ui, { methods, props, plain, flat, tables, runs: h
   const renamed = (n) => n?.type === 'ClassDeclaration' && !n.body.body.length && n.superClass?.type === 'Identifier' && its(n.superClass, /^\w*Error$/);
   const results = (f) => (f.body.type !== 'BlockStatement' ? [f.body] : returned.get(f) || []);
   const fnOf = (n) => { if (isFn(n)) return n; const r = n && n.type === 'Identifier' && S.find(n); return r && isFn(r.value) && !given.has(r) ? r.value : null; };
+  // (what a function's own argument is where a call hands none: its default, whoever calls it)
+  const fallback = (h) => { const p = h.to.params[h.i]; return p?.type === 'AssignmentPattern' ? [p.right] : []; };
   /* What a function's own argument may be: what each call of it hands over, or null where one of them is not seen. */
   const handedTo = new Map(), handed = (h) => { if (!handedTo.has(h)) handedTo.set(h, seenCalls(h)); return handedTo.get(h); };
   const seenCalls = (h) => {
     const to = h.to, u = S.up.get(to), id = to.id || (u.type === 'VariableDeclarator' && u.init === to ? u.id : null);
     if (!id || !(S.find(id)?.value === to)) return null;
     const out = sayings(S, id.name).filter((x) => x !== id && S.find(x)?.value === to).map((x) => { const c = S.up.get(x); return isCall(c) && c.callee === x && !c.arguments.some((a) => a.type === 'SpreadElement') ? c.arguments[h.i] || true : null; });
-    const p = to.params[h.i]; if (p.type === 'AssignmentPattern') out.push(p.right);
+    out.push(...fallback(h));
     return out.length && !out.includes(null) ? out.filter((x) => x !== true) : null;
   };
   /* What is not the script's own, found by going round until nothing is added: names and functions (`figmas`), and the
@@ -319,7 +321,7 @@ export function unasked(main, ui, { methods, props, plain, flat, tables, runs: h
   const own = (n) => {
     if (!n) return false;
     if (n.type === 'Taken') return n.key === '=' ? own(n.of) : isPlain(n.key) || (own(n.of) && !held.size);
-    if (n.type === 'Handed') { const h = handed(n); return h ? h.every(own) : !held.size && own(through(n)); }
+    if (n.type === 'Handed') { const h = handed(n); return h ? h.every(own) : !held.size && own(through(n)) && fallback(n).every(own); }
     if (n.type === 'Walked') return own(n.of) && !held.size;
     if (isFn(n) || n.type === 'ObjectMethod') return !figmas.has(n);
     if (/Literal$|^(?:Object|Array|Binary|Unary|Update)Expression$/.test(n.type)) return true;
@@ -348,7 +350,7 @@ export function unasked(main, ui, { methods, props, plain, flat, tables, runs: h
     if (!n || /Literal$|^(?:Binary|Unary|Update)Expression$/.test(n.type)) return false;
     if (n.type === 'Taken') return may(n.of);
     if (n.type === 'Walked') return may(n.of);
-    if (n.type === 'Handed') { const l = handed(n); return l ? l.some(may) : !through(n) || may(through(n)); }
+    if (n.type === 'Handed') { const l = handed(n); return l ? l.some(may) : !through(n) || may(through(n)) || fallback(n).some(may); }
     if (n.type === 'LogicalExpression') return may(n.left) || may(n.right);
     if (n.type === 'ConditionalExpression') return may(n.consequent) || may(n.alternate);
     if (n.type === 'AssignmentExpression' || n.type === 'AwaitExpression') return may(n.right || n.argument);
@@ -379,7 +381,7 @@ export function unasked(main, ui, { methods, props, plain, flat, tables, runs: h
     if (/Literal$|^(?:Object|Binary|Unary|Update|New)Expression$/.test(n.type)) return false;
     if (n.type === 'Taken') return n.key === '=' ? any([n.of]) : n.key === '?' ? under('any') : typeof n.key === 'string' ? under(n.key, '?') : under('*', '?');
     if (n.type === 'Walked') return under('*', '?');
-    if (n.type === 'Handed') { const l = handed(n); return l ? any(l) : made && (!through(n) || under('*', '?')); }
+    if (n.type === 'Handed') { const l = handed(n); return l ? any(l) : any(fallback(n)) || (made && (!through(n) || under('*', '?'))); }
     if (n.type === 'ArrayExpression') return any(n.elements.map((e) => e && (e.argument || e)));
     if (isFn(n) || n.type === 'ObjectMethod') return any(results(n));
     if (n.type === 'LogicalExpression') return any([n.left, n.right]);
@@ -411,7 +413,7 @@ export function unasked(main, ui, { methods, props, plain, flat, tables, runs: h
   const odd = (n) => {
     if (!n || own(n) || isFn(n) || n.type === 'ObjectMethod' || /^(?:This|New)Expression$/.test(n.type)) return false;
     if (n.type === 'Taken') return n.key === '=' ? odd(n.of) : (typeof n.key === 'string' && n.key !== '?' ? loose.has(n.key) : listed()) || (typeof n.key === 'string' && !typings.has(n.key) && !own(n.of));
-    if (n.type === 'Handed') { const h = handed(n); return h ? h.some(odd) : listed(); }
+    if (n.type === 'Handed') { const h = handed(n); return h ? h.some(odd) : listed() || fallback(n).some(odd); }
     if (n.type === 'Walked') return listed();
     if (n.type === 'LogicalExpression') return odd(n.left) || odd(n.right);
     if (n.type === 'ConditionalExpression') return odd(n.consequent) || odd(n.alternate);
@@ -441,7 +443,7 @@ export function unasked(main, ui, { methods, props, plain, flat, tables, runs: h
     if (isCall(c)) { const f = fnOf(c.callee); return own(c) || (Boolean(f) && results(f).length > 0 && results(f).every((x) => known(x, deep + 1))); }
     if (!isMember(c)) return false;
     const name = nameOf(c), o = c.object;
-    if (name === null) return own(o) && !loose.size;
+    if (name === null) return (own(o) && !loose.size) || fixed(o); // (a table shown to hold the script's own functions alone, or one that nothing unread is in)
     if (ASIDE.test(said(o)) && unbound(o.object || o) && said(o) !== 'figma.currentPage' && said(o) !== 'figma.currentPage.selection') return true;
     if (unbound(o) && (JS.statics.has(`${o.name}.${name}`) || o.name === 'console')) return true;
     if (/^(?:call|apply|bind)$/.test(name)) return its(o, /^(?:Object|Array|String)\.prototype\.\w+$/) && JS.methods.has(nameOf(o));
@@ -494,7 +496,7 @@ export function unasked(main, ui, { methods, props, plain, flat, tables, runs: h
   const tabled = new Set(puts.flatMap(([, v]) => written(v))), argsOf = new Map(), argsTo = (h) => { if (!argsOf.has(h)) argsOf.set(h, callsOf(h)); return argsOf.get(h); };
   const callsOf = (h) => {
     const seen = handed(h); if (seen || !kept(h.to)) return seen;
-    const p = h.to.params[h.i]; return [...[...(direct.get(h.to) || []), ...(tabled.has(h.to) ? unnamed : [])].flatMap((c) => (c.arguments.some((a) => a.type === 'SpreadElement') ? c.arguments.map((a) => a.argument || a) : c.arguments[h.i] || [])), ...(p?.type === 'AssignmentPattern' ? [p.right] : [])];
+    return [...[...(direct.get(h.to) || []), ...(tabled.has(h.to) ? unnamed : [])].flatMap((c) => (c.arguments.some((a) => a.type === 'SpreadElement') ? c.arguments.map((a) => a.argument || a) : c.arguments[h.i] || [])), ...fallback(h)];
   };
   /* Whether what is taken out of a value by any name is no method of Figma's: a table or a list the script made or a field of
      Figma's that is one, by its typings, and whatever else is put under that field's name too. */
@@ -552,7 +554,7 @@ export function unasked(main, ui, { methods, props, plain, flat, tables, runs: h
       if (isMember(n) && JS.statics.has(said(n)) && its(n, /./)) continue; // (the language's own)
       if (n.type === 'Taken') { if (n.key === '=') todo.push(n.of); else if (!n.of) { if (n.key === '?') return true; under(n.key ?? '*'); } else if (off(n.key, n.of)) return true; }
       else if (n.type === 'Walked') { if (listing(n.of)) return true; if (n.of.type === 'ArrayExpression') todo.push(...n.of.elements.map((e) => e && (e.argument || e))); else under('*'); }
-      else if (n.type === 'Handed') { const l = argsTo(n), u = S.up.get(n.to); if (u.type === 'NewExpression' && its(u.callee, /^Promise$/)) continue; if (l) todo.push(...l); else { if (listing(through(n))) return true; under('*'); for (const c of direct.get(n.to) || []) todo.push(...c.arguments.map((a) => a.argument || a)); } }
+      else if (n.type === 'Handed') { const l = argsTo(n), u = S.up.get(n.to); todo.push(...fallback(n)); if (u.type === 'NewExpression' && its(u.callee, /^Promise$/)) continue; if (l) todo.push(...l); else { if (listing(through(n))) return true; under('*'); for (const c of direct.get(n.to) || []) todo.push(...c.arguments.map((a) => a.argument || a)); } }
       else if (n.type === 'LogicalExpression') todo.push(n.left, n.right);
       else if (n.type === 'ConditionalExpression') todo.push(n.consequent, n.alternate);
       else if (n.type === 'SequenceExpression') todo.push(n.expressions.at(-1));

@@ -6,12 +6,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { isDeepStrictEqual } from 'node:util';
-import { pairProps, removedSaid, roundTrip, pluginCode, runCode } from './to-figma.mjs';
+import { pairProps, removedSaid, roundTrip, pluginCode, runCode, screenTargetRefusal } from './to-figma.mjs';
 import { fakeFigma, runOffline } from './offline-figma.mjs';
 import { clearsKept } from './draw-target.mjs';
 import { NS } from './cloud-draw.mjs';
-import { ok, passed, bare, patchSource } from './fixtures/drawn-offline.mjs';
+import { ok, passed, bare, noFacts, patchSource } from './fixtures/drawn-offline.mjs';
 
 const text = (name, order, content) => ({ kind: 'text', parent: 'root', order, name, content, color: '#000000', typography: 'literal 14/20 regular Brand Sans' });
 // a set drawn against the stand-in, then updated by `c`: what the run answers, or the error it ends with
@@ -184,5 +185,74 @@ const keysOf = (set, type) => Object.entries(set.componentPropertyDefinitions).f
       ok('…and not where no rule of its own holds: no class, a class of no cursor, one nested under another\'s, one under media that does not match', !all.Bare && !all.Other && !all.In && !all.Off, JSON.stringify(all));
       tab.close();
     } finally { await browser.close(); } }
+}
+{ // the command line's own refusals before it draws: a set updated from a base that is no longer the library's, or that
+  // cannot be read, and a run that would leave its parts in a registered file. Run whole over a made-up project, the
+  // Desktop Bridge a stand-in that answers the walk and says each call sent; any connection ends the run, said
+  const { pathToFileURL } = await import('node:url'), { walkChip } = await import('./fixtures/walked-chip.mjs');
+  const req = createRequire(import.meta.url), { compact } = req('../snapshot/spec.cjs'), { derive } = req('./derive.cjs'), router = req('../snapshot/projects.cjs');
+  const R = fs.mkdtempSync(path.join(os.tmpdir(), 'to-figma-update-'));
+  try {
+    const home = path.join(R, 'projects', 'good', 'figma-design-system'), components = path.join(home, 'snapshot', 'components'), file = (rel, x) => { const at = path.join(R, rel); fs.mkdirSync(path.dirname(at), { recursive: true }); fs.writeFileSync(at, typeof x === 'string' ? x : JSON.stringify(x)); return at; };
+    const services = pathToFileURL(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../figma-audit/services.mjs')).href;
+    file('projects/good/figma-design-system/design-system-context.md', `# good\n\n\`\`\`json audit-settings\n${JSON.stringify({ libraries: { LIB: { name: 'good', draw: { scratch: 'SCRATCH' } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ files: { library: [{ key: 'LIB', roles: ['tokens', 'components'] }], screens: [{ key: 'SCREENS' }] } })}\n\`\`\`\n`);
+    const tokens = file('projects/good/figma-design-system/snapshot/tokens.json', { collections: {}, textStyles: [], effects: [] }), index = (x) => file('projects/good/figma-design-system/snapshot/index.json', { components: x });
+    index({});
+    file('roots', '');
+    const bridge = file('bridge.mjs', `import fs from 'node:fs'; export * from ${JSON.stringify(`${services}?real`)};
+export const drawServiceFor = () => ({ port: 1 });
+export const figmaExec = async (svc, key, code, ms, say) => { if (/saveVersionHistoryAsync/.test(code) && process.env.STAND_IN_VERSION) { fs.writeSync(2, 'SENT a version of ' + key + ', ' + say.does + ', ' + say.asked + '\\n'); return JSON.parse(process.env.STAND_IN_VERSION); } fs.writeSync(2, 'SENT ' + (/^const SCOPE = /.test(code) ? 'the walk' : 'another call') + '\\n'); if (/^const SCOPE = /.test(code)) return JSON.parse(fs.readFileSync(process.env.STAND_IN_LIVE, 'utf8')); process.exit(99); };`);
+    const stand = file('stand.mjs', `import fs from 'node:fs'; import net from 'node:net'; import { registerHooks } from 'node:module';
+registerHooks({ resolve: (s, c, next) => { const r = next(s, c); return r.url === ${JSON.stringify(services)} ? { ...r, url: ${JSON.stringify(pathToFileURL(bridge).href)} } : r; } });
+const stop = (what) => { fs.writeSync(2, 'STARTED ' + what + '\\n'); process.exit(99); };
+net.Socket.prototype.connect = () => stop('a connection');
+globalThis.fetch = async (u) => { u = String(u); return /[?]depth=1&branch_data=true$/.test(u) ? new Response('{"document":{}}') : /\\/versions\\b/.test(u) ? new Response(JSON.stringify({ versions: await Promise.all(JSON.parse(process.env.STAND_IN_HISTORY || '[]').map(async (label) => ({ id: 'v0', label: label && label.replace('$TITLE', (await import(${JSON.stringify(pathToFileURL(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../shared/screens-session.mjs')).href)})).runTitle()) }))) })) : /\\/(components|styles)\\b/.test(u) ? new Response('{"meta":{"components":[],"styles":[]}}') : /\\/variables\\/published$/.test(u) ? new Response('{"meta":{"variables":{},"variableCollections":{}}}') : stop('a fetch of ' + u); };`);
+    const cli = (args, env = {}) => { const r = spawnSync(process.execPath, ['--import', stand, fileURLToPath(new URL('./to-figma.mjs', import.meta.url)), ...args], { encoding: 'utf8', timeout: 60000, env: { ...process.env, TOOLKIT_PROJECTS_ROOT: path.join(R, 'projects'), TOOLKIT_ROUND_TRIP_ROOTS: path.join(R, 'roots'), TOOLKIT_DRAW_ROUTE: 'bridge', TOOLKIT_CLEARS_KEPT: '', FIGMA_TOKEN: 'none', ...env } }); return { status: r.status, said: r.stdout + r.stderr }; };
+    const chip = async (o) => (await walkChip(o)).components.find((x) => x.name === 'Chip'), now = await chip(), then = await chip({ radius: 8 }), read = (comp, names, at) => derive(compact(comp), names, router.deriveOptionsFor(components)(at));
+    const update = (live, base, more) => cli([base, '--patch', now.id, '--base', base, '--project', 'good', '--into', 'SCRATCH'], { STAND_IN_LIVE: file('live.json', live), ...more });
+    const base = file('base.json', read(now, ['Chip'])), sent = (r) => [...r.said.matchAll(/^SENT (.*)$/gm)].map((m) => m[1]).join(), onlyWalk = (r) => r.status === 1 && sent(r) === 'the walk' && !/STARTED/.test(r.said);
+
+    const same = update({ components: [now] }, base);
+    ok('control: to-figma --patch whose base is the component as the library holds it now goes on past it to the drawing', /^SENT the walk$/m.test(same.said) && /SENT another call|STARTED/.test(same.said) && !/refused/.test(same.said), same);
+    for (const [what, live] of [['nothing', null], ['a file without it', { components: [{ ...now, id: '9:9' }] }]]) {
+      const r = update(live, base);
+      ok(`to-figma --patch is refused where the library answers the walk with ${what}, naming the set, and nothing more is sent`, onlyWalk(r) && r.said.includes(`refused: ${now.id} could not be read from the library; nothing was changed`), r);
+    }
+    for (const [what, live] of [['a layer\'s look', then], ['a property', await chip({ props: { label: false } })]]) {
+      const r = update({ components: [live] }, base);
+      ok(`to-figma --patch is refused where ${what} changed in the library since the draft was made, and nothing more is sent`, onlyWalk(r) && /refused: Chip has changed in the library since this draft was made; nothing was changed/.test(r.said), r);
+    }
+    // a stored snapshot whose contract today's code no longer derives: whether the library changed cannot be told, said as that
+    index({ chip: { name: 'Chip', file: 'SCRATCH' } });
+    const stored = file('projects/good/figma-design-system/snapshot/components/chip/figma.json', now), held = (c) => file('projects/good/figma-design-system/snapshot/components/chip/contract.json', c), asStored = read(JSON.parse(fs.readFileSync(stored, 'utf8')), ['Chip'], 'chip');
+    held({ ...asStored, anatomy: {} }); const older = update({ components: [then] }, base);
+    held(asStored); const changed = update({ components: [then] }, base);
+    ok('…and where the stored snapshot\'s contract is an older toolkit\'s, it says that cannot be told, never that the library changed; where it is today\'s, that it changed',
+      onlyWalk(older) && /refused: Chip's snapshot is older than the toolkit's contracts.*nothing was changed/.test(older.said) && onlyWalk(changed) && /refused: Chip has changed in the library/.test(changed.said), [older, changed]);
+
+    const screen = file('screen.json', { contract: 1, component: 'Home', screen: true, props: {}, anatomy: { root: { kind: 'container' } }, variants: [] }), inPlace = (env) => cli([screen, '--run', '--screen', '1:2', '--in-place', '--project', 'good', '--into', 'SCREENS'], env);
+    // a screen drawn over the file's own: the version is saved by the run itself, whatever a variable says
+    const inHistory = (word) => inPlace({ TOOLKIT_CLEARS_KEPT: clearsKept('SCREENS', 'eval'), TOOLKIT_SCREEN_VERSION_SAVED: '1', STAND_IN_VERSION: word }), saved = inHistory('"v1"'), unnamed = inHistory('null');
+    ok('to-figma --in-place saves a version of the file before anything is drawn there, sent as the act the person asked for; where Figma names none, nothing is drawn', /^a version of SCREENS was saved first: v1\./m.test(saved.said) && /SENT a version of SCREENS, writes, the screen drawn in place, --in-place\n[^]*SENT another call/.test(saved.said) && unnamed.status === 2 && sent(unnamed) === 'a version of SCREENS, writes, the screen drawn in place, --in-place' && /refused: Figma named no version when asked to save one of SCREENS.*nothing was drawn/.test(unnamed.said), [saved, unnamed]);
+
+    // …once for all the screens of a run: the next one finds it by its title in the file's history
+    // (its parent an eval.mjs, as a run's is, so the title is the run's)
+    { const evals = file('eval.mjs', "import { spawnSync } from 'node:child_process'; process.exit(spawnSync(process.execPath, process.argv.slice(2), { stdio: 'inherit', env: { ...process.env, TOOLKIT_CLEARS_KEPT: `eval ${process.pid} SCREENS` } }).status);\n");
+      const titled = (labels) => { const r = spawnSync(process.execPath, [evals, '--import', stand, fileURLToPath(new URL('./to-figma.mjs', import.meta.url)), screen, '--run', '--screen', '1:2', '--in-place', '--project', 'good', '--into', 'SCREENS'], { encoding: 'utf8', timeout: 60000, env: { ...process.env, TOOLKIT_PROJECTS_ROOT: path.join(R, 'projects'), TOOLKIT_ROUND_TRIP_ROOTS: path.join(R, 'roots'), TOOLKIT_DRAW_ROUTE: 'bridge', FIGMA_TOKEN: 'none', STAND_IN_VERSION: '"v2"', STAND_IN_HISTORY: JSON.stringify(labels) } }); return { status: r.status, said: r.stdout + r.stderr }; };
+      const next = titled([null, '$TITLE ']), others = titled([null, 'Before the screens run 1, started Thu Jan  1 00:00:00 2026', '$TITLE, again']);
+      ok('…and where the file\'s history holds a version by this run\'s title none is saved again, and the screen is drawn; a version of another title is not it', !/a version of SCREENS/.test(next.said) && sent(next) === 'another call' && /^a version of SCREENS was saved first: v2\./m.test(others.said), [next, others]); }
+    // a run that would leave its parts in a project's registered file, with nothing to clear them (toolkit-standard §D 29)
+    fs.rmSync(tokens);
+    for (const route of ['bridge', 'cloud']) {
+      const r = inPlace({ TOOLKIT_DRAW_ROUTE: route }), let_ = inPlace({ TOOLKIT_DRAW_ROUTE: route, TOOLKIT_CLEARS_KEPT: clearsKept('SCREENS', 'eval') }), left = ['eval', clearsKept('SCRATCH', 'eval')].map((w) => inPlace({ TOOLKIT_DRAW_ROUTE: route, TOOLKIT_CLEARS_KEPT: w }));
+      ok(`a run by the ${route} that would keep its parts in a project's registered file is refused with nothing sent, unless its caller clears them there: a word left set, or another file's, is none`,
+        left.every((x) => x.status === 2 && /nothing to clear them/.test(x.said) && !/SENT|STARTED/.test(x.said)) && r.status === 2 && /^refused: SCREENS is a project's own registered file, and this run would keep its parts there with nothing to clear them/m.test(r.said) && !/SENT|STARTED/.test(r.said) && /ENOENT.*tokens\.json/.test(let_.said) && !/refused/.test(let_.said), [r, let_, left]);
+    }
+
+    // the screens gate's own two rules, told apart from the rule on every registered file: here none is known as registered
+    const where = { files: { library: [{ key: 'LIB' }, { key: 'LIB2' }], screens: [{ key: 'SCREENS' }], documentation: { key: 'DOCS' }, icons: [{ key: 'ICONS' }] } }, gate = (key) => screenTargetRefusal(where, 'good', key, { inPlace: true, facts: noFacts() });
+    ok('a screen is never drawn into one of its project\'s libraries, said as that, each of several', ['LIB', 'LIB2'].every((k) => gate(k) === `${k} is good's library: the screens leg never draws into a library`), ['LIB', 'LIB2'].map(gate));
+    ok('…nor into another file its project registers, whatever its kind; its screens file in place and a copy pass', ['DOCS', 'ICONS'].every((k) => (gate(k) || '').startsWith(`${k} is one of good's registered files (production), not its screens file`)) && gate('SCREENS') === null && gate('COPY') === null, ['DOCS', 'ICONS', 'SCREENS', 'COPY'].map(gate));
+  } finally { fs.rmSync(R, { recursive: true, force: true }); }
 }
 passed();

@@ -1933,6 +1933,12 @@ ok('a reading with rows left to code, combinations predicted or combinations cut
   fs.writeFileSync(path.join(dir, 'contract.json'), JSON.stringify({ ...c, anatomy: { ...c.anatomy, root: { ...c.anatomy.root, width: 41 } } }));
   ok('figma, walked: a contract changed since is stale, and moves what it would draw', said(fig).stale === 'its contract changed since' && today().tag.drawing !== now.tag.drawing);
   fs.writeFileSync(path.join(dir, 'contract.json'), JSON.stringify(c));
+  // (a style that binds a hidden variable is drawn from its values by the bridge alone, so what it would draw is keyed by today's route)
+  { const at = path.join(home, 'tokens.json'), was = fs.existsSync(at) ? fs.readFileSync(at, 'utf8') : null, route = process.env.TOOLKIT_DRAW_ROUTE;
+    const drawn = (by, size) => { process.env.TOOLKIT_DRAW_ROUTE = by; fs.writeFileSync(at, JSON.stringify({ ...JSON.parse(was || '{}'), collections: { ...JSON.parse(was || '{}').collections, R: { keys: { 'Label/size': 'v-h' }, hidden: ['Label/size'] } }, textStyles: [{ key: 's-h', name: 'Label', family: 'Inter', weight: 'Regular', size, bound: { fontSize: { key: 'v-h' } } }] })); return today().tag.drawing; };
+    fs.writeFileSync(path.join(dir, 'contract.json'), JSON.stringify({ ...c, anatomy: { ...c.anatomy, words: { kind: 'text', parent: 'root', order: 9, content: 'Hi', typography: 'Label' } } }));
+    try { ok('figma, walked: the recorded size of a style that binds a hidden variable moves what the bridge would draw, and not what the cloud would', !!drawn('bridge', 14) && drawn('bridge', 14) !== drawn('bridge', 18) && !!drawn('cloud', 14) && drawn('cloud', 14) === drawn('cloud', 18)); }
+    finally { if (route === undefined) delete process.env.TOOLKIT_DRAW_ROUTE; else process.env.TOOLKIT_DRAW_ROUTE = route; if (was === null) fs.rmSync(at); else fs.writeFileSync(at, was); fs.writeFileSync(path.join(dir, 'contract.json'), JSON.stringify(c)); } }
   // status.mjs --meets holds a ledger's sets to today's inputs by the rule the report reads (figmaStale), never the
   // stale count the line froze at its draw: a library drawn under walk 0.130.1 is stale once the walk moved
   { const { figmaStaleToday, figmaToday, figmaStale } = await import('./eval.mjs');

@@ -99,8 +99,8 @@ const WAITS = listed('globalThis.__due set, globalThis.__wake set, globalThis.__
 const SCREENS = [PUT, ...listed(`
     a property set by a name worked out as it runs, figma.importComponentByKeyAsync, g.__fcaLibraries set, set.layoutMode set, set.gridAutoTracks set, set.gridItemsPositioning set,
     set.gridColumnCount set, set.gridRowCount set, ?.setGridChildPosition, set.reorderRows, node.setBoundVariable, figma.variables.setBoundVariableForPaint, set.addComponentProperty,
-    n.componentPropertyReferences set, globalThis.FCA set, n.removeOverrides, n.resetOverrides, a method called by a name worked out as it runs, figma.createPage, p.setPluginData,
-    p.name set, p.remove, x.setBoundVariable, x.annotations set, x.setPluginData, x.setTextStyleIdAsync, x.textStyleId set, x.resize, x.clearExplicitVariableModeForCollection,
+    n.componentPropertyReferences set, globalThis.FCA set, n.removeOverrides, n.resetOverrides, figma.createPage, p.setPluginData,
+    p.name set, p.remove, x.setBoundVariable, x.annotations set, x.setPluginData, x.setTextStyleIdAsync, x.textStyleId set, x.setFillStyleIdAsync, x.setStrokeStyleIdAsync, x.setEffectStyleIdAsync, x.setGridStyleIdAsync, x.setReactionsAsync, x.resize, x.clearExplicitVariableModeForCollection,
     x.setExplicitVariableModeForCollection, x.characters set, g.call: may be a method picked by a name worked out as it runs, x.setRangeTextStyleIdAsync, set.call: may be a method picked by a name worked out as it runs, x.setRangeFillStyleIdAsync,
     x.setRangeBoundVariable, c.setProperties, c.swapComponent, screen.clone, page.appendChild, clone.setExplicitVariableModeForCollection,
     clone taken from what has it, clone.remove, page.remove, Object.assign onto what may be a node`)];
@@ -127,7 +127,7 @@ export const KINDS = new Map(Object.entries({
     exclude taken from what has it, ?.layerVariants set, trail.length set, v.createInstance, inst.setProperties, tree.name set, inst.remove, base.set.strokesInLayout set,
     base.set.fills set, base.set.dashed set, base.set.radius set, base.set.bindings set, previews.length set, ?: not shown to be no write, Function: not shown to be no write,
     Function: not followed, parent.appendChild, ?.appendChild, frame.clipsContent set, shown.createInstance, ?.count set, frame.remove, made.remove, figma.createText, t.fontName set,
-    t.fontSize set, t.characters set, t.remove, inst.resize, inst.primaryAxisSizingMode set, inst.counterAxisSizingMode set, a method called by a name worked out as it runs, o.strokes set,
+    t.fontSize set, t.characters set, t.remove, inst.resize, inst.primaryAxisSizingMode set, inst.counterAxisSizingMode set, o.strokes set,
     o.strokeSides set, o.strokeAlign set, o.strokesInLayout set, o.strokeStyle set, o.strokeMiterLimit set, o.variableWidthStrokeProperties set, o.minWidth set, o.maxWidth set,
     o.minHeight set, o.maxHeight set, tokens._meta.variablesUnanswered set, tokens._meta.unansweredLookups set, tokens._meta.guessed set, t.place set, res.json: not shown to be no write, node.createInstance,
     ?.setExplicitVariableModeForCollection, out._meta.timing set, scratchPage.remove, p.remove, figma.root.setPluginData, figma.root.setRelaunchData,
@@ -160,13 +160,14 @@ function readRefusal(code, leaves) {
 }
 
 /* The acts a person asks for that write into a file a project registers: the one list, each sent by the tool whose own gate
-   asked the person first. `screens`: the act writes in a screens file, so never in one registered only as another kind.
+   asked the person first. `screens`: the act writes in a screens file, so never in one registered only as another kind;
+   `published`: the person agreed to change a library that is published.
    The name is that tool's word, and no more: it stops a write nobody asked for, sent by a slip, and says at the door which
    act each write was; it does not prove the person was there, which only the sender's gate knows (the go on a dry run,
    confirmedUpdate, --in-place, the dashboard's button). */
 export const ASKED = new Map(Object.entries({
   'the fix the person ran': {}, // the dashboard's Run (docs-site queue.js)
-  "the contract editor's confirmed update": {}, // to-figma.mjs --patch, past patchRefusal
+  "the contract editor's confirmed update": { published: true }, // to-figma.mjs --patch, past patchRefusal
   'the screen drawn in place, --in-place': { screens: true }, // to-figma.mjs --screen, past screenTargetRefusal
   "the person's go on the dry run": { screens: true }, // figma-screens-repair, past screensWriteRefusal
   'the comment the person asked for': {}, // figma-feedback.mjs --asked, which prints whose word it was
@@ -267,33 +268,49 @@ async function fileIs(key, { token, fetch, sleep }) {
   return file && file.document ? { main: file.mainFileKey } : unread('Figma answered with no document');
 }
 
-/* Why a file no project registers is not written as a published library, or null: by its published components and styles
-   (version.cjs `publishedLists`), and, where it lists none, its published variables. Where Figma will not say those, a
-   library of variables alone cannot be told from a file never published: a file some project names as its scratch file
-   goes on, and the run says so (`say`); any other (a screens copy, a probe's file) is refused as a published one is. */
-async function publishedRefusal(key, { scratches = new Set() }, { token, fetch, sleep, say = console.error, published = req('../snapshot/version.cjs').publishedLists }) {
+/* What the file `key` itself says it publishes that REST will not (publishedVariables): { of, published }, how many
+   variables and collections it holds and how many of them Figma gives any publish status but UNPUBLISHED. A read, by the
+   Desktop Bridge the file is connected to: the one route that answers a publish status (shared/figma-route.mjs NEEDS).
+   Throws, saying why, where the file does not answer. */
+export const PUBLISHES = `const all = [...await figma.variables.getLocalVariableCollectionsAsync(), ...await figma.variables.getLocalVariablesAsync()];
+const said = await Promise.all(all.map((x) => x.getPublishStatusAsync()));
+return { of: all.length, published: said.filter((s) => s !== 'UNPUBLISHED').length };`;
+async function askFile(key) {
+  const { connectedService, figmaExec } = await import('../figma-audit/services.mjs'), svc = await connectedService([key]);
+  if (!svc) throw new Error('no Desktop Bridge is connected to it');
+  return figmaExec(svc, key, PUBLISHES, 60000, { does: 'reads' });
+}
+
+/* Why a file is not written as a published library, or null: by its published components and styles (version.cjs
+   `publishedLists`), and, where it lists none, its published variables: by REST, and where REST will not say, by the file
+   itself (`ask`, askFile), which goes on only where it says none is published. A file some project names as its scratch
+   file is not asked, as every component drawn would pay for it: it goes on, and the run says so (`say`). */
+async function publishedRefusal(key, { scratches = new Set() }, { token, fetch, sleep, say = console.error, ask = askFile, published = req('../snapshot/version.cjs').publishedLists }) {
   let last;
   try { last = await published(key, token); } catch (e) { return `${key} could not be read, so it is not known to be a file of its own: ${String((e && e.message) || e).split('\n')[0]}`; }
   const use = 'files that use it take what is published there. Name an unpublished Figma file';
   if (last) return `${key} is a published library (last published ${last.at}): ${use}`;
   const { are, why } = await publishedVariables(key, token, { fetch, sleep });
   if (are) return `${key} is a published library (of variables): ${use}`;
-  if (why && !scratches.has(key)) return `${key} may be a published library: whether it publishes variables is not known (${why}), and ${use}, or one a project's settings name as its scratch file (draw.scratch)`;
-  if (why) say(`${key} has no published component or style; whether it publishes variables is not known (${why}): if it does, do not draw there`);
-  return null;
+  if (!why) return null;
+  if (scratches.has(key)) { say(`${key} has no published component or style; whether it publishes variables is not known (${why}): if it does, do not draw there`); return null; }
+  let own, not = 'it answered with no count';
+  try { own = await ask(key); } catch (e) { not = String((e && e.message) || e).split('\n')[0]; }
+  if (!own || !Number.isInteger(own.published)) return `${key} may be a published library: whether it publishes variables Figma's REST API does not say (${why}), and the file did not (${not}). Open ${key} in the Figma app with the Desktop Bridge plugin running, so it can say, and run this again; or name a file a project's settings give as its scratch file (draw.scratch)`;
+  return own.published ? `${key} is a published library (of variables, ${own.published} of ${own.of} by the file's own word): ${use}` : null;
 }
 
 /* Why the file `into` is not written, by what Figma says it is: a branch, of a library or of any other file; a published
-   library no project registers; or a file whose answer could not be read. Null for an unpublished
-   file of its own. Asked after the gates above, which need no call, and which alone let a registered file by (a toolkit
-   library drawn in place, a screens file, the editor's confirmed update): one is not asked for its publishes.
+   library, registered or not; or a file whose answer could not be read. Null for an unpublished
+   file of its own. Asked after the gates above, which need no call. Two are not asked for their publishes: a toolkit copy
+   drawn in place, and a library a person agreed to change (`asked`, an act of ASKED with `published`).
    Every process that writes asks for itself: an answer handed on in the environment is one anything could have set. */
-export async function targetFileRefusal(into, { facts = registeredFiles, ...ask }) {
+export async function targetFileRefusal(into, { facts = registeredFiles, asked = null, ...ask }) {
   const { no, main } = await fileIs(into, ask);
   if (no) return no;
   const known = facts();
   if (main) return `${into} is a branch of ${registeredRefusal(main, known) || main}. A branch merges into its main file: name a separate Figma file`;
-  return known.registered.has(into) ? null : publishedRefusal(into, known, ask);
+  return known.toolkitLibraries.has(into) || (ASKED.get(asked) || {}).published ? null : publishedRefusal(into, known, ask);
 }
 
 /* Why the screens repair does not write in `key` by what Figma says it is, or null: a branch of a file it never writes in
