@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.155.2] - 2026-12-25
+### Fixed
+- The dark mode is found by the token build's own rule for a mode's name, and none is taken where two fit
+
 ## [0.155.1] - 2026-12-24
 ### Fixed
 - An alias is read in the mode of its collection the token build pairs with it, where only a name of the same case was found; two that fit alike are said, neither taken

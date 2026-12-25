@@ -868,7 +868,8 @@ export function takeDesignNames({
       // (tagged by stackPaths: a layout the code draws but for its stacking, by that one field)
       { const was = JSON.parse(JSON.stringify(fromCode)); stackLikeDesign(fromCode, figmaContract, L.value, mainOf, settings, { ownPage: !!L.self }); A.add('stack-like-design', ...stackPaths(was, JSON.parse(JSON.stringify(fromCode)))); }
       // an opacity the code writes raw (0.5 when disabled) takes the design's opacity token that holds it, where exactly
-      // one the design uses does (its tokens hold percentages: 50 is 0.5, never 0.5%)
+      // one the design uses does (a number a layer's opacity is bound to is a percent whatever its size,
+      // figma-fact:opacity-variable-counts-to-100: 50 is 0.5)
       const opacities = new Set();
       const seek = (o) => { if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) { if (/(^|\.)opacity$/.test(k) && typeof v === 'string' && v.includes('/')) opacities.add(v); else seek(v); } };
       seek(figmaContract.anatomy); seek(figmaContract.variants);

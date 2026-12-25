@@ -941,7 +941,7 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
           if(n.type==="SLOT"||n.visible===false||(n.opacity===0&&(!b(n,"opacity")||hid.has(n)))) return;
           const at=path||"/";
           const pn=n.explicitVariableModes&&Object.keys(n.explicitVariableModes).length?Object.assign({},pins,n.explicitVariableModes):pins;
-          // (an opacity variable counts to 100, figma-fact:opacity-variable-counts-to-100; one drawn at 0 whose variable cannot be read is judged as shown)
+          // (an opacity variable counts to 100 whatever its size, figma-fact:opacity-variable-counts-to-100, and a layer's own opacity to 1; one drawn at 0 whose variable cannot be read is judged as shown)
           const op=times(op0,await numberModes(n,"opacity",pn,n.opacity===0&&b(n,"opacity")?1:def(n.opacity,1),x=>x/100));
           if(n.type==="TEXT"){ for(const [i,part] of runsOf(n).entries()){ const f=fade(await paintModes(part,"fills",pn),op); if(f&&typeof part.fontSize==="number") into.push({kind:"text",at,part:i,n,name:n.name,fg:[f],bg,large:await largeIn(n,part,pn)}); } return; }
           const ring=myRings.get(at);

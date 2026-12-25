@@ -67,18 +67,20 @@ export function combosOf(c) {
    points into another collection read there, in that one's mode. */
 export function resolver(tokens) {
   const { axesOf } = req('../tokens/modes.cjs');
-  const { baseMode, modeOf, valueAt, readings, vouched } = req('../snapshot/tokens.cjs');
+  const { baseMode, modesPinned, twoModes, reachOf, valueAt, readings, vouched } = req('../snapshot/tokens.cjs');
   const cols = Object.entries((tokens && tokens.collections) || {}).map(([name, e]) => ({ name, modes: e.modes || [], base: baseMode(e), values: e.values || {} }));
   let axes = [];
   try { axes = axesOf(cols.map(({ name, modes }) => ({ name, modes }))); } catch { /* no axes */ }
-  const modeFor = (col, modes) => {
-    const axis = axes.find((a) => (a.names || []).includes(col.name)), want = axis && modes[axis.key];
-    return (want && modeOf(col, want)) || col.base;
-  };
+  const pinOf = (col, modes) => { const axis = axes.find((a) => (a.names || []).includes(col.name)); return axis && modes[axis.key]; };
+  const fits = (col, modes) => { const pin = pinOf(col, modes); return pin ? modesPinned(col, pin) : []; };
+  const modeFor = (col, modes) => { const fit = fits(col, modes); return fit.length === 1 ? fit[0] : col.base; };
   const value = (name, modes = {}, home = null) => {
+    const open = cols.filter((c) => fits(c, modes).length > 1);
     for (const col of cols) {
       if (home && col.name !== home) continue;
-      const m = modeFor(col, modes);
+      const m = modeFor(col, modes), two = open.length && Object.hasOwn(col.values[m] || {}, name) && open.find((c) => reachOf(tokens, col.name, name).through.includes(c.name));
+      // (a mode two of a collection's fit is neither: no value is known there, and the run says so)
+      if (two) return vouched({ value: undefined, unsaid: twoModes(name, two.name, pinOf(two, modes), fits(two, modes)) }).value;
       if (Object.hasOwn(col.values[m] || {}, name)) return vouched(valueAt(tokens, col.name, m, name, Object.fromEntries(cols.map((c) => [c.name, modeFor(c, modes)])))).value;
     }
     return undefined;

@@ -45,6 +45,11 @@ const modeOf = (entry, asked) => {
   const found = modesNamed(entry, asked);
   return found.length === 1 ? found[0] : undefined;
 };
+/** The modes a pin may say: a contract writes a layer's mode as code names it, its slug, so a mode of that exact name fits it no
+ *  better than another of the slug. One is the mode; of two, none is (`twoModes` says so). */
+const modesPinned = (entry, pin) => (entry.modes || Object.keys(entry.values || {})).filter((m) => slugOf(m) !== '' && slugOf(m) === slugOf(String(pin)));
+/** Why `name` has no value where `collection` is asked for a mode that `alike`, two of its own, fit. */
+const twoModes = (name, collection, asked, alike) => `${name}, for which ${collection} has two modes ${asked} may be, ${alike.join(' and ')}`;
 /** The mode Figma draws a collection in where nobody set one: its default, its first where a snapshot predates it. */
 const baseMode = (entry) => { const modes = entry.modes || Object.keys(entry.values || {}); return modes.includes(entry.defaultMode) ? entry.defaultMode : modes[0]; };
 /* The axes of a snapshot's collections, kept for the same names and modes asked again: a walk asks once per value. */
@@ -55,10 +60,11 @@ const axesIn = ({ collections }) => {
   return axesHeld.axes;
 };
 /** A mode per collection ({ collection: mode }) and, with each, the rest of its axis in that mode, by each one's own name
- *  for it: what `modes` says of a collection governs, and of two axis mates it sets apart the later moves the rest. */
+ *  for it: what `modes` says of a collection governs, and of two axis mates it sets apart the later moves the rest. One
+ *  with two modes that fit is given the name asked, which no reading finds a value at (step). */
 function withAxes(snapshot, modes) {
   const axes = axesIn(snapshot), out = {};
-  for (const [c, m] of Object.entries(modes)) for (const n of (axes.find((a) => a.names.includes(c)) || { names: [] }).names) { const own = modeOf(snapshot.collections[n], m); if (own !== undefined) out[n] = own; }
+  for (const [c, m] of Object.entries(modes)) for (const n of (axes.find((a) => a.names.includes(c)) || { names: [] }).names) { const own = modesNamed(snapshot.collections[n], m); if (own.length) out[n] = own.length === 1 ? own[0] : m; }
   return { ...out, ...modes };
 }
 const same = (values) => values.every((v) => JSON.stringify(v) === JSON.stringify(values[0]));
@@ -97,7 +103,7 @@ const pointed = (entry, mode, name) => !!(entry && ((entry.alias || {})[mode] ||
    to; `{ unread }`, no value. */
 function step(snapshot, collection, at, name) {
   const entry = snapshot.collections[collection], vals = (entry.values || {})[at] || {};
-  if (!Object.hasOwn(vals, name)) return { unread: `${name}, which has no value in ${collection}'s ${at}` };
+  if (!Object.hasOwn(vals, name)) { const alike = modesNamed(entry, at); return { unread: alike.length > 1 ? twoModes(name, collection, at, alike) : `${name}, which has no value in ${collection}'s ${at}` }; }
   if (!pointed(entry, at, name)) return { value: vals[name] };
   if (!entry.aliasTo) return { value: vals[name], blind: entry.alias[at][name] };
   const { home, why } = aliasHome(snapshot, collection, at, name), to = entry.alias[at][name];
@@ -135,7 +141,7 @@ function follow(snapshot, name, mode, from, via) {
   for (const [collection, entry] of holders) {
     const asked = askedOf(collection), values = entry.values || {}, modes = entry.modes || Object.keys(values);
     const own = modeOf(entry, asked), alike = own === undefined ? modesNamed(entry, asked) : [];
-    if (alike.length) return { unread: `${name}, for which ${collection} has two modes ${asked} may be, ${alike.join(' and ')}`, among };
+    if (alike.length) return { unread: twoModes(name, collection, asked, alike), among };
     if (asked && own === undefined && !all.some(([, e]) => modeOf(e, asked) !== undefined) && !same(modes.map((m) => (values[m] || {})[name]))) {
       return { unread: `${name}, whose value differs by mode, and no collection has a mode named ${asked}`, among };
     }
@@ -316,4 +322,4 @@ function homesOf(...contracts) {
   return (name) => (homes.get(name) ? [...homes.get(name)] : undefined);
 }
 
-module.exports = { aliasHome, modeOf, opacityDivisor, valueOf, readToken, valueAt, valueUnder, withAxes, baseMode, readings, everyValue, reachOf, unreadNote, doubtNote, vouched, homesOf };
+module.exports = { aliasHome, modeOf, modesPinned, twoModes, opacityDivisor, valueOf, readToken, valueAt, valueUnder, withAxes, baseMode, readings, everyValue, reachOf, unreadNote, doubtNote, vouched, homesOf };

@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.165] - 2026-12-25
+### Fixed
+- A mode is found by one rule, and none is taken where two fit
+
 ## [0.25.164] - 2026-12-24
 ### Fixed
 - Two modes one name fits alike are said, neither taken

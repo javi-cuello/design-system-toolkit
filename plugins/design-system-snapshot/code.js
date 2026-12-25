@@ -1,4 +1,4 @@
-// Design system snapshot — v0.155.1 · plugin-standard v1.1.0
+// Design system snapshot — v0.155.2 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1577,7 +1577,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.155.1';
+const VERSION = '0.155.2';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -2581,18 +2581,18 @@ const pageTest = (key, byName) => (/** @type {PageNode} */ page) => {
 const ICON_PAGE_NAME = /^\W*\s*(Icons?|Iconography)$/i;
 const isIconPage = pageTest('iconPages', ICON_PAGE_NAME);
 /* The collection's mode the dark previews take: the project's (`darkModes`); unsaid, the one mode named Dark, as the
-   token build reads a Light/Dark axis, a guess said; none so named, none, and said where a mode's name holds "dark". */
+   token build reads a Light/Dark axis, a guess said; none so named, or two, none, and said where a mode's name holds "dark". */
 /** @param {{ name: string, modes: { name: string, modeId: string }[] }} c */
 const darkModeOf = (c) => {
   const own = (fileSettings.darkModes || {})[c.name];
   if (own) {
-    const named = c.modes.find((x) => x.name === own) || null;
-    if (!named) guessed.add(`darkModes: ${c.name} has no mode ${own}, which audit-settings tokens.modes colorScheme.dark names, so no dark previews`);
+    const named = modeNamed(c.modes, own, c.name) || null;
+    if (!named) guessed.add(`darkModes: ${c.name} has no mode ${own}, or two that fit it, which audit-settings tokens.modes colorScheme.dark names, so no dark previews`);
     return named;
   }
-  const m = c.modes.find((x) => x.name.trim().toLowerCase() === 'dark') || null;
+  const darks = c.modes.filter((x) => modeSlug(x.name) === 'dark'), m = darks.length === 1 ? darks[0] : null;
   if (m) guessed.add(`darkModes: ${c.name}'s ${m.name} taken by its name; audit-settings tokens.modes colorScheme.dark says`);
-  else if (c.modes.some((x) => /dark/i.test(x.name))) guessed.add(`darkModes: ${c.name} has no mode named Dark, so no dark previews; say which in audit-settings tokens.modes colorScheme.dark`);
+  else if (c.modes.some((x) => /dark/i.test(x.name))) guessed.add(`darkModes: ${c.name} has no mode named Dark, or two, so no dark previews; say which in audit-settings tokens.modes colorScheme.dark`);
   return m;
 };
 /* How a screens file's pages make sections (snapshot-standard rule 24): a divider page ends one, a member page sits in

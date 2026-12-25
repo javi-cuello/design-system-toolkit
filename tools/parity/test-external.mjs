@@ -90,6 +90,11 @@ ok('a name two collections hold is read in the one its element records', (() => 
   const contracts = [{ anatomy: { root: { opacity: 1 }, a: { opacity: 'Fade/two', collections: { 'Fade/two': 'Other' } } }, variants: [{ set: { 'root.opacity': 'Fade/wait' }, add: { b: { opacity: 'Fade/added' } } }] }];
   const unit = await tokenSides(held, dir, { colours: spec.colours }, contracts);
   ok('an opacity is a percent by its scope or a layer bound to it, whatever its name or size; by its name alone it is marked; a name another collection\'s layer binds is not', JSON.stringify(unit.ours.map((o) => o.value)) === '[0.4,0.01,0.3,20,0.6,8]' && JSON.stringify(unit.unstated.assisted) === '{"opacity-by-name":["Dim/opacity"],"size-at-default-mode":[],"mode-not-stated":[]}', JSON.stringify(unit));
+  // (one known by its name alone was divided by 100 whatever it counts to; the token build tells by the values)
+  const small = await tokenSides({ collections: { Semantic: { modes: ['Light'], values: { Light: { 'Dim/opacity': 0.6, 'Rest/opacity': 1 } } } } }, dir, { colours: spec.colours });
+  ok('an opacity known by its name alone counts to 1 where none of them is over 1', JSON.stringify(small.ours.map((o) => o.value)) === '[0.6,1]', JSON.stringify(small.ours));
+  const spelt = await tokenSides({ collections: { Semantic: { modes: ['LIGHT '], values: { 'LIGHT ': { 'C/x': '#222222' } } } } }, dir, { colours: spec.colours });
+  ok('the code\'s tree of a mode is found by the mode\'s name as code writes it', spelt.theirs.map((o) => o.name).join() === 'light.x', JSON.stringify(spelt));
   // (a snapshot that keeps an alias with no word of the collection it leads to cannot vouch for the value in that mode)
   const doubted = await tokenSides({ collections: { Semantic: { modes: ['Light', 'Dark'], values: { Light: { 'C/x': '#111111' }, Dark: { 'C/x': '#111111' } }, alias: { Light: { 'C/x': 'P/x' }, Dark: { 'C/x': 'P/x' } } }, Prim: { modes: ['Light', 'Dark'], values: { Light: { 'P/x': '#111111' }, Dark: { 'P/x': '#eeeeee' } } } } }, dir, { colours: spec.colours });
   ok('a value whose mode the snapshot does not vouch for is named with the comparison, by its mode', doubted.unstated.assisted['mode-not-stated'].join() === 'C/x (Dark)', JSON.stringify(doubted.unstated));

@@ -1758,6 +1758,9 @@ test('tokens: a mode is found by its exact name, else its slug as the token buil
   const alike = { collections: { T: { modes: ['Day', 'high contrast', 'High-contrast'], defaultMode: 'Day', values: { Day: { a: 1 }, 'high contrast': { a: 2 }, 'High-contrast': { a: 3 } } } } };
   assert.deepEqual([readToken(alike, 'a', 'High-contrast').value, readToken(alike, 'a', 'DAY').value, modeOf(alike.collections.T, 'HighContrast')], [3, 1, undefined]);
   assert.match(readToken(alike, 'a', 'HighContrast').unread, /a, for which T has two modes HighContrast may be, high contrast and High-contrast/);
+  // (a collection moved by its axis mate's mode: two of its own that fit it were passed over for its default, unsaid)
+  const mates = { collections: { A: { modes: ['Day', 'Night', 'night '], defaultMode: 'Day', values: { Day: { a: 1 }, Night: { a: 2 }, 'night ': { a: 3 } }, alias: { Night: { a: 'b' } }, aliasTo: { Night: { a: { id: 'v', collection: 'B', collectionId: 'C:B', modes: 3 } } } }, B: { id: 'C:B', modes: ['Day', 'NIGHT', 'night-'], defaultMode: 'Day', values: { Day: { b: 4 }, NIGHT: { b: 5 }, 'night-': { b: 6 } } } } };
+  assert.match(valueAt(mates, 'A', 'Night', 'a').unread || '', /B has two modes Night may be, NIGHT and night-/);
   assert.equal(readToken({ collections: { T: { modes: ['Dark', 'dark'], values: { Dark: { a: 1 }, dark: { a: 2 } } } } }, 'a', 'dark').value, 2, 'the exact name, never the first that fits');
 });
 

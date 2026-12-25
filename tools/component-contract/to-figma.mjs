@@ -476,7 +476,7 @@ export const blursLast = (ls) => [...ls.filter((l) => !/_BLUR$/.test((l && l.typ
    holding the name at different values there. Tested by test-to-figma.mjs. */
 const axesSeen = new WeakMap();
 export function tokenValueAt(tokens, name, A, id) {
-  const MODES = req('../tokens/modes.cjs'), { readToken, vouched } = req('../snapshot/tokens.cjs'), cols = Object.entries((tokens && tokens.collections) || {});
+  const MODES = req('../tokens/modes.cjs'), { modesPinned, readToken, vouched } = req('../snapshot/tokens.cjs'), cols = Object.entries((tokens && tokens.collections) || {});
   // (the axes once per tokens file)
   if (tokens && !axesSeen.has(tokens)) axesSeen.set(tokens, MODES.axesOfTokens(tokens));
   const axes = (tokens && axesSeen.get(tokens)) || [];
@@ -487,7 +487,7 @@ export function tokenValueAt(tokens, name, A, id) {
       const set = axis && A[at].modes && typeof A[at].modes === 'object' ? A[at].modes[axis.key] : undefined;
       // (an axis several collections share: the one the layer sets it on, its `modeIn` (derive.cjs); another's mode is not this one's)
       const on = A[at].modeIn && typeof A[at].modeIn === 'object' ? A[at].modeIn[axis && axis.key] : undefined;
-      if (typeof set === 'string' && set !== CLEARED && (on === undefined || on === cname)) { const ms = (c.modes || []).filter((m) => MODES.slug(m) === set); mode = ms.length === 1 ? ms[0] : null; }
+      if (typeof set === 'string' && set !== CLEARED && (on === undefined || on === cname)) { const ms = modesPinned(c, set); mode = ms.length === 1 ? ms[0] : null; }
     }
     // (none set: the collection's default mode, Figma's defaultModeId as the snapshot records it, which the token build writes
     // on :root; a collection of one mode has that one as its default, Figma's every collection having one)
@@ -2155,6 +2155,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
       const reaches = (s) => under.some((cs) => cs.some((x) => x.name === s.collection));
       const axisSets = (K.modes || {})[a] || [];
       if (m && !byName && axisSets.length > 1 && !reaches(m) && axisSets.some(reaches)) continue;
+      if (m && m.two && m.two[val]) { fail(`the tokens' ${m.collection} has two modes ${val} may be, ${m.two[val].join(' and ')}`); continue; }
       if (m && want === undefined) { fail(`the tokens' ${m.collection} holds no mode ${val}`); continue; }
       // (the key's collection only where it is of the name the tokens give: one of another name is said, never set)
       const keyed = hint && named(hint) ? hint : null;
@@ -2394,6 +2395,7 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
     if (P.screen) try { const r = v.resolveForConsumer(node); if (r && typeof r.value === 'number') { node[field] = r.value; return `${name} on ${node.name}'s ${field} (${why}): its value ${r.value} drawn unbound`; } } catch (x) { /* no value to draw */ }
     return `${name} on ${node.name}'s ${field} (${why})`;
   };
+  // (an opacity's token is a percent whatever its size, figma-fact:opacity-variable-counts-to-100; a number the contract writes itself is Figma's own 0 to 1)
   const num = async (node, field, n) => { const v = await V(n); const raw = typeof n === 'number' ? n : (K.values || {})[n]; if (v) { try { node.setBoundVariable(field, v); } catch (err) { missing.say('refused', refusedBinding(node, field, n, v, err)); } } else if (typeof raw === 'number') { if (node.boundVariables && node.boundVariables[field]) node.setBoundVariable(field, null); node[field] = field === 'opacity' && typeof n === 'string' ? raw / 100 : raw; } else if (typeof n === 'string' && !missing.has(n) && !(K.valuesUnread || {})[n]) missing.say('unreached', `${n} (${field}: no variable of that name in the tokens, nor a value)`); };
   // alignment and sizing words, from the one table every direction reads (rules.mjs), handed in as data
   const ALIGN = P.align, SIZE = P.size;
@@ -2869,7 +2871,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   const clipOver = (n, e) => { const want = e.overflow != null ? e.overflow === 'hidden' : e.folded ? true : e.walked && n.type === 'INSTANCE' ? false : null; if (want != null && 'clipsContent' in n && n.clipsContent !== want) n.clipsContent = want; };
   // a kept layer's opacity where the design sets one there (a disabled state's glyph at 0.38, inside its icon): set where
   // it differs, as its other looks are, a value written again standing as an override the design never made; unsaid, its
-  // component's stands (a token's percent compared as num draws it, a fraction; compared at the two decimals the walk
+  // component's stands (a token's number is a percent whatever its size, figma-fact:opacity-variable-counts-to-100, compared
+  // as num draws it, a fraction; compared at the two decimals the walk
   // records an opacity to, so a part at 0.333 read 0.33 is the same, never overridden to what the library never set)
   const opacityOver = async (n, e) => { if (e.opacity == null || !('opacity' in n)) return; const v = await V(e.opacity); const at2 = (x) => Math.round(x * 100); const has = v ? !!(n.boundVariables && n.boundVariables.opacity && await sameVar(n, n.boundVariables.opacity.id, v)) : at2(typeof e.opacity === 'number' ? e.opacity : ((K.values || {})[e.opacity] ?? NaN) / 100) === at2(n.opacity); if (!has) await num(n, 'opacity', e.opacity); };
   // (one read from code is compared as painted first, a colour in the 8 bits a channel CSS reads: the page shows its
@@ -4850,12 +4853,16 @@ export function needs(p, isVar = varNamer(), mains = null, set = null) {
 /** Each mode axis's collections, as the drawing sets a layer's mode on them: { axis: [{ collection, key, name, names }] },
  *  `key` (and `name`) one variable of the collection, imported to reach it (one hidden from publishing cannot be, but
  *  in the library's own file, `ownFile`, it is taken from the file; never one of another library's collection, whose
- *  hidden variable the desktop app never answers for, holding every import after it: atlassian's Icon color helper), `names` its modes by the contract's spelling. */
+ *  hidden variable the desktop app never answers for, holding every import after it: atlassian's Icon color helper), `names` its modes by the contract's spelling;
+ *  two modes it spells alike are left out of `names`, and given in `two` ({ spelling: [mode, mode] }), so neither is set. */
 export function modeSets(tokenFile, { ownFile = false } = {}) {
   const MODES = createRequire(import.meta.url)('../tokens/modes.cjs');
-  const cols = Object.entries((tokenFile && tokenFile.collections) || {});
+  const cols = Object.entries((tokenFile && tokenFile.collections) || {}), modesAs = (col) => {
+    const by = Object.entries(Object.groupBy(col.modes || [], (m) => MODES.slug(m))), two = by.filter(([, ms]) => ms.length > 1);
+    return { names: Object.fromEntries(by.filter(([, ms]) => ms.length === 1).map(([k, [m]]) => [k, m])), ...(two.length && { two: Object.fromEntries(two) }) };
+  };
   return Object.fromEntries(MODES.axesOfTokens(tokenFile).map((a) => [a.key, cols.filter(([n]) => (a.names || []).includes(n) || a.members.includes(MODES.slug(n)))
-    .map(([n, col]) => { const ks = Object.entries(col.keys || {}), [name, key] = ks.find(([v]) => !(col.hidden || []).includes(v)) || (ownFile && !col.remote && ks[0]) || []; return { collection: n, key, ...(name && { name }), names: Object.fromEntries((col.modes || []).map((m) => [MODES.slug(m), m])) }; })
+    .map(([n, col]) => { const ks = Object.entries(col.keys || {}), [name, key] = ks.find(([v]) => !(col.hidden || []).includes(v)) || (ownFile && !col.remote && ks[0]) || []; return { collection: n, key, ...(name && { name }), ...modesAs(col) }; })
     ]));
 }
 

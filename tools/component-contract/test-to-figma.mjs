@@ -920,6 +920,9 @@ ok('and its drawing, a component of its own name, is held to it', verify(one, { 
   const hid = { collections: { '5. Responsive type': { modes: ['Desktop', 'Mobile'], hidden: ['Heading/size', 'Body/size'], keys: { 'Heading/size': 'k5', 'Body/size': 'k3' } } } };
   ok('…a collection all hidden from publishing has no key another file could import; in the library\'s own file it has one, with its name',
     modeSets(hid)['5-responsive-type'][0].key === undefined && modeSets(hid, { ownFile: true })['5-responsive-type'][0].key === 'k5' && modeSets(hid, { ownFile: true })['5-responsive-type'][0].name === 'Heading/size');
+  // (the last of two modes of one name in code was kept, with nothing said)
+  const twins = modeSets({ collections: { Theme: { modes: ['Light', 'Dark', 'dark '], keys: { a: 'k' } } } }).theme[0];
+  ok('…two modes the contract spells alike are neither one\'s, and both are named', JSON.stringify([twins.names, twins.two]) === JSON.stringify([{ light: 'Light' }, { dark: ['Dark', 'dark '] }]), JSON.stringify(twins));
   const remote = { collections: { 'Icon helper': { remote: true, modes: ['Default', 'Link'], hidden: ['color/icon'], keys: { 'color/icon': 'k9' } } } };
   ok('…another library\'s collection, all hidden, has none even in the library\'s own file: the desktop app never answers its import', modeSets(remote, { ownFile: true })['icon-helper'][0].key === undefined, JSON.stringify(modeSets(remote, { ownFile: true })));
 }
@@ -4512,6 +4515,9 @@ ok('inWordsOf: neither a drawn prop of another case nor one of another type is t
     binds = ['C:h']; collections = { 'C:h': col('C:h', 'Colour helper', 'Link', 'link') };
     out = await drawn(moded({ 'colour-helper': 'link' }));
     ok('…two modes answering to the contract\'s spelling: neither set, said', !modesSet.length && out.missing.some((x) => /two modes answer to link/.test(x)), [modesSet, out.missing]);
+    collections = { 'C:h': col('C:h', 'Colour helper', 'Link', 'link ') };
+    out = await drawn(moded({ tone: 'link' }), { modes: modeSets({ collections: { 'Colour helper': { modes: ['Link', 'link '], keys: {} } } }) && { tone: Object.values(modeSets({ collections: { 'Colour helper': { modes: ['Link', 'link '], keys: {} } } }))[0] } });
+    ok('…nor where the tokens name the collection: both modes named, neither set', !modesSet.length && out.missing.some((x) => /two modes link may be, Link and link /.test(x)), [modesSet, out.missing]);
     // (2026-12-01: two copies of an icon's colour helper share a name, each with its own modes; the icon's mode was lost
     // between them, or set on the copy the tokens' key reached while its glyph bound the other)
     binds = ['C:h', 'C:x']; collections = { 'C:h': col('C:h', 'Colour helper', 'Default', 'Selected'), 'C:x': col('C:x', 'Colour helper', 'Default', 'Primary') };

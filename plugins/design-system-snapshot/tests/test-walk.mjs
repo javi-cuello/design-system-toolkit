@@ -1710,6 +1710,10 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
     && [...S.guessed].some((x) => /iconPages: ❖ Icons taken by its name/.test(x)) && [...S.guessed].some((x) => /darkModes: Colour's Dark taken by its name/.test(x)));
   S.guessed.clear();
   ok("a collection with no mode named Dark gives no dark previews, said with the setting to add", S.darkModeOf({ name: "M", modes: [{ name: "Light", modeId: "1" }, { name: "Dark contrast", modeId: "3" }] }) === null && [...S.guessed].some((x) => /no mode named Dark.*colorScheme\.dark/.test(x)));
+  S.guessed.clear();
+  ok("two modes the token build names dark alike: neither is taken for the dark previews, said", S.darkModeOf({ name: "Two", modes: [{ name: "Dark ", modeId: "1" }, { name: "dark", modeId: "2" }] }) === null && [...S.guessed].some((x) => /^darkModes: Two /.test(x)));
+  S.set({ darkModes: { Colour: "dark" } });
+  ok("a dark mode the settings name is found as the token build finds it", (S.darkModeOf(theme) || {}).modeId === "2");
   S.set({ iconPages: "^Glyphs$", darkModes: { Colour: "Dark contrast" }, dividerPage: "^=+$", screenSectionMember: "^>" });
   S.guessed.clear();
   ok("sent, the project's own are used and nothing is guessed", S.isIconPage(page("Glyphs")) && !S.isIconPage(page("Icons")) && S.darkModeOf(theme).modeId === "3"

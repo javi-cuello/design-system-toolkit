@@ -8,7 +8,7 @@ import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { PARTS, THEMES, bareOf, count, drawnApart, judged, judgedBy, libraryOf, logicalOf, readAtOnce, shownOf, stylesHeld, themesOf, tokensCssOf, tokensHeld, typesOf, unboundOf } from './ships.mjs';
+import { PARTS, THEMES, bareOf, count, drawnApart, judged, libraryOf, logicalOf, readAtOnce, shownOf, stylesHeld, themesOf, tokensCssOf, tokensHeld, typesOf, unboundOf } from './ships.mjs';
 import * as ships from './ships.mjs';
 import { INDEX, contentFrom, contentJson, htmlContent, indexCut } from './html-content.mjs';
 import { prune } from './read-cache.mjs';
@@ -76,7 +76,7 @@ same('a corner, a side and a value take their logical names', ['margin-left:0', 
 same('what has no logical twin, or is one, is no fault', ['margin-inline-start:0', 'text-align:start', 'width:0', 'scroll-snap-align:left'].map((d) => { const [prop, value] = d.split(':'); return logicalOf({ prop, value }); }), [null, null, null, null]);
 const colours = { collections: { Look: { modes: ['Light', 'Dark'], values: { Light: { 'Color/a': '#fff' }, Dark: { 'Color/a': '#000' } } }, Size: { modes: ['md', 'sm'], values: { md: { 'Space/4': 4 }, sm: { 'Space/4': 2 } } } } };
 const named = (t) => themesOf(t).themes.map((x) => x.name), plain = (_, n) => `--${n}`, apartOf = (t, ...names) => drawnApart(t, tokensHeld(t, plain).filter(([, , n]) => names.includes(n))).apart;
-same('a theme is a mode of a collection that holds colours', named(colours), ['Light', 'Dark']);
+same('a theme is a mode of a collection a token is read through, whatever the token holds', named(colours), ['the default modes', 'Look: Dark', 'Size: sm', 'Look: Dark with Size: sm']);
 { // (2026-12-24, a review: a theme moved one collection, so an axis was read once a collection and no two axes together)
   const c = (name, values, defaultMode) => ({ modes: Object.keys(values), defaultMode: defaultMode || Object.keys(values)[0], values: Object.fromEntries(Object.entries(values).map(([m, v]) => [m, { [name]: v }])) });
   const look = c('look', { Light: '#ffffff', Dark: '#000000' }), raw = c('raw', { light: '#fffffe', dark: '#000001' }), ink = c('ink', { Strong: '#111111', Soft: '#777777' }), wide = c('wide', { Strong: '#222222', Soft: '#888888', Wide: '#999999' });
@@ -122,17 +122,28 @@ ok('a token bound at an opacity is a plain number, whatever its name', /: 0\.4;/
   const one = (v) => ({ modes: Object.keys(v), defaultMode: Object.keys(v)[0], values: Object.fromEntries(Object.entries(v).map(([m, x]) => [m, x])) });
   const t = { collections: { Look: one({ Light: { 'Fade/a': 100, ink: '#000000' }, Dark: { 'Fade/a': 40, ink: '#000000' } }), Size: one({ Big: { px: 28, wt: 700 }, Small: { px: 14, wt: 400 } }) }, textStyles: [{ name: 'Body', size: 28, bound: { fontSize: { name: 'px', collection: 'Size' }, fontWeight: { name: 'wt', collection: 'Size' } } }] };
   const L = { tokens: t, library: { a: { folder: 'a', anatomy: { root: { opacity: 'Fade/a' } } } } }, read = (held) => drawnApart(t, held, bareOf(L)).apart.map((x) => [x.name, x.css]);
-  same('an opacity a mode moves is a theme of its own, in the number CSS counts by', read(tokensHeld(t, plain, judgedBy(L)).filter(([, , n]) => n === 'Fade/a')), [['Light', '--Fade/a: 1;'], ['Dark', '--Fade/a: 0.4;']]);
+  same('an opacity a mode moves is a theme of its own, in the number CSS counts by', read(tokensHeld(t, plain).filter(([, , n]) => n === 'Fade/a')), [['Light', '--Fade/a: 1;'], ['Dark', '--Fade/a: 0.4;']]);
   // (the number is the target's in each mode, and the one stored beside the alias only what it was where Figma read it)
   const led = (name, far) => { const to = { id: 'v', collection: 'Raw', collectionId: 'C:Raw', modeId: '1:0', modes: far ? 1 : 2, further: far ? ['Deep'] : [] }, deep = { id: 'C:Raw', ...one({ Off: { a: 1 }, On: { a: 40 } }), alias: {}, aliasTo: {} };
     return { tokens: { collections: { Use: { id: 'C:Use', ...one({ Only: { [name]: 1 } }), alias: { Only: { [name]: 'a' } }, aliasTo: { Only: { [name]: to } } },
       ...(far ? { Raw: { id: 'C:Raw', ...one({ Only: { a: 1 } }), alias: { Only: { a: 'a' } }, aliasTo: { Only: { a: { ...to, collection: 'Deep', collectionId: 'C:Deep', modes: 2, further: [] } } } }, Deep: { ...deep, id: 'C:Deep' } } : { Raw: deep }) } }, library: { a: { folder: 'a', anatomy: { root: { opacity: name } } } } }; };
-  const faded = (L) => drawnApart(L.tokens, tokensHeld(L.tokens, plain, judgedBy(L)).filter(([, , n]) => n === 'Fade/a'), bareOf(L)).apart.map((x) => [x.name, x.css]);
+  const faded = (L) => drawnApart(L.tokens, tokensHeld(L.tokens, plain).filter(([, , n]) => n === 'Fade/a'), bareOf(L)).apart.map((x) => [x.name, x.css]);
   same('an opacity that aliases one counted to 100 is drawn at its share, straight or through another', [faded(led('Fade/a')), faded(led('Fade/a', true))], Array(2).fill([['Off', '--Fade/a: 0.01;'], ['On', '--Fade/a: 0.4;']]));
   same('...and so is a text size or weight a style is bound to', read(stylesHeld(t, plain)), [['Big', '--Body-font-size: 28px; --Body-font-weight: 700;'], ['Small', '--Body-font-size: 14px; --Body-font-weight: 400;']]);
-  same('...and a number contrast is not judged by moves none', read(tokensHeld(t, plain, judgedBy(L)).filter(([, , n]) => n === 'px')).length, 1);
+  same('...and so is any other number a mode moves', read(tokensHeld(t, plain).filter(([, , n]) => n === 'px')).length, 2);
 }
-same('a component no colour of which moves is read once', [apartOf(colours, 'Space/4').map((t) => t.name), named({ collections: {} })], [['the one theme'], ['the one theme']]);
+same('a component no token of which moves is read once', [apartOf({ collections: { ...colours.collections, Fixed: { modes: ['Only'], values: { Only: { still: 4 } } } } }, 'still').map((t) => t.name), named({ collections: {} })], [['the one theme'], ['the one theme']]);
+// (2026-12-25, a review: the combinations were those contrast is judged by alone, so a focus ring's width was never tried in its other mode)
+same('a token that is no colour is read in each mode of its collection', apartOf(colours, 'Space/4').map((t) => [t.name, t.css]), [['md', '--Space/4: 4px;'], ['sm', '--Space/4: 2px;']]);
+{ // (a pin is a mode's name as code writes it: two modes of one such name are both what it may say, and the first was taken)
+  const t = (...modes) => ({ collections: { Look: { id: 'C:Look', modes: ['Light', ...modes], defaultMode: 'Light', values: Object.fromEntries(['Light', ...modes].map((m, i) => [m, { ink: `#00000${i}` }])) },
+    Part: { modes: ['Only'], defaultMode: 'Only', values: { Only: { edge: '#000000' } }, alias: { Only: { edge: 'ink' } }, aliasTo: { Only: { edge: { id: 'v', collection: 'Look', collectionId: 'C:Look', modeId: '1:0', modes: 3 } } } } } });
+  const under = (tokens, name) => drawnApart(tokens, tokensHeld(tokens, plain).filter(([, , n]) => n === name), new Map(), THEMES, [{ theme: 'dark' }]).apart[0];
+  same('a pin two modes fit is taken for neither, and is said', [['Dark', 'dark '], ['Dark', 'dark']].map((m) => { const x = under(t(...m), 'ink'); return [x.pinned['{"theme":"dark"}'], x.unread]; }),
+    [['Dark', 'dark '], ['Dark', 'dark']].map((m) => ['', [`ink, for which Look has two modes dark may be, ${m.join(' and ')}`]]));
+  same('...nor for a token that points into that collection', [under(t('Dark', 'dark '), 'edge').pinned['{"theme":"dark"}'], under(t('Dark', 'dark '), 'edge').unread], ['', ['edge, for which Look has two modes dark may be, Dark and dark ']]);
+  same('...and one mode it fits is the one it says', [under(t('Dark'), 'ink').pinned['{"theme":"dark"}'], under(t('Dark'), 'ink').unread], ['--ink: #000001;', []]);
+}
 
 const index = '<span class=pubdate>1 May 2026</span>', row = (...c) => `<tr><th>${c[0]}<td>x<td>${c[1]}<td>flow<td>${c[2]}<td>g<td>D`;
 const page = `Last Updated ${index}<table><caption>List of elements</caption><tr><th>Element<th>Description<th>Categories<th>Parents<th>Children<th>Attributes<th>Interface${row('<a href=x>div</a>', 'flow; palpable', 'flow*')}${row('button', 'flow; phrasing', 'phrasing*')}${row('h1, h2', 'flow', 'phrasing')}</table>`;
@@ -228,6 +239,20 @@ else {
     await alone('axe', 'a button with no name', () => contract('button', (d) => { d.props.label.default = ''; }));
     // (2026-12-24, report 2d603993: focus was never compared with rest, so a ring nobody sees counted clean)
     await alone('axe', 'a control that shows nothing at keyboard focus', () => contract('button', (d) => { for (const v of d.variants) if (v.add && v.add.focusRing) v.add.focusRing.border.color = 'Color/Background/surface'; }));
+    // (2026-12-25, a review: main asked focus in this mode, the combinations of what contrast is judged by did not)
+    const ring = (none) => () => {
+      json('tokens.json', (d) => { d.collections.Ring = { id: 'C:Ring', modes: ['Drawn', 'None'], defaultMode: 'Drawn', values: { Drawn: { 'Ring/w': 2, 'Ring/ink': '#000000' }, None: { ...(none !== null && { 'Ring/w': none }), 'Ring/ink': '#ffffff' } } }; });
+      contract('button', (d) => { for (const v of d.variants) if (v.add && v.add.focusRing) v.add.focusRing.border.width = Array(4).fill('Ring/w'); });
+    };
+    await alone('axe', 'a focus ring that is 0 wide in one mode of a collection none of its colours is in', ring(0));
+    fresh(); ring(0)();
+    ok('axe: ...and the mode is named', (await count('axe', root)).filter((i) => i.bad && i.file.includes('/button/')).some((i) => i.why.every((x) => /shows nothing at keyboard focus \(.*Ring: None/.test(x))));
+    fresh(); ring(null)();
+    ok('axe: a mode in which the ring\'s width is not known is not asked, and is said', (await count('axe', root)).some((i) => i.bad && i.file.includes('/button/') && i.why.some((x) => /focus-visible: not decided, Ring\/w, .*\(.*Ring: None/.test(x))));
+    // (four sides of the ring, each in a collection of four modes, beside the two themes: 512, of which 14 are read)
+    fresh(); json('tokens.json', (d) => { for (const x of 'abcd') { const at = [2, 3, 4, 5].map((v) => [`${x}${v}`, { [`Ring/${x}`]: v }]); d.collections[x] = { id: `C:${x}`, modes: at.map(([m]) => m), defaultMode: at[0][0], values: Object.fromEntries(at) }; } });
+    contract('button', (d) => { for (const v of d.variants) if (v.add && v.add.focusRing) v.add.focusRing.border.width = [...'abcd'].map((x) => `Ring/${x}`); });
+    ok('axe: past the bound on combinations, what focus was not asked in is said', (await count('axe', root)).some((i) => i.bad && i.file.includes('/button/') && i.why.some((x) => /focus-visible: not decided, 14 of the 512 combinations of its modes read/.test(x))));
     await alone('content', 'a summary outside details', () => json('settings.json', (d) => { d.elements['Graphic/bubble'] = 'summary'; }));
     await alone('contrast', 'text in a border\'s colour', () => contract('tag', (d) => { d.anatomy.label.color = 'Color/Border/default'; }));
     // (2026-12-24, a review: a miss that takes two modes was read in neither)

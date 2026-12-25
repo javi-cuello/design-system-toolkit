@@ -894,7 +894,7 @@ function opacityTokens(contracts, snapshot, collection) {
    two sides is. `contracts`: the library's, which record what a layer's opacity
    is bound to. → { ours, theirs, unstated }: what neither side's files settle. */
 export async function tokenSides(snapshot, repo, spec, contracts = []) {
-  const { readToken, everyValue } = req('../snapshot/tokens.cjs'), { namesOf } = req('../snapshot/owns.cjs');
+  const { modeOf, opacityDivisor, readToken, everyValue } = req('../snapshot/tokens.cjs'), { namesOf } = req('../snapshot/owns.cjs');
   const unstated = { gaps: [], assisted: { 'opacity-by-name': [], 'size-at-default-mode': [], 'mode-not-stated': [] } };
   const vouch = (name, { unsaid }) => { if (unsaid) unstated.assisted['mode-not-stated'].push(name); };
   const mod = async (f) => import(path.join(repo, f));
@@ -905,19 +905,20 @@ export async function tokenSides(snapshot, repo, spec, contracts = []) {
     const m = await mod(spec.colours.file);
     const tree = m[spec.colours.export];
     // Figma reads a number bound to an opacity as a percent whatever its size (50 draws 0.5, 1 draws 0.01: run live,
-    // 2026-12-23); code writes a fraction. One neither scoped to OPACITY nor bound to one is known by its name, and marked
-    const bound = opacityTokens(contracts, snapshot, spec.colours.collection);
+    // 2026-12-23, figma-fact:opacity-variable-counts-to-100); code writes a fraction. One neither scoped to OPACITY nor
+    // bound to one is known by its name, and marked: what it counts to is told by the values (tokens.cjs opacityDivisor)
+    const bound = opacityTokens(contracts, snapshot, spec.colours.collection), known = (name) => ((col.scopes || {})[name] || []).includes('OPACITY') || bound.has(name);
+    const byName = [...new Set(Object.values(col.values).flatMap(Object.keys))].filter((n) => /opacity/i.test(n) && !known(n)), by = opacityDivisor(snapshot, byName);
     const asCode = (name, v) => {
       if (typeof v !== 'number') return v;
-      if (!((col.scopes || {})[name] || []).includes('OPACITY') && !bound.has(name)) {
-        if (!/opacity/i.test(name)) return v;
-        if (!unstated.assisted['opacity-by-name'].includes(name)) unstated.assisted['opacity-by-name'].push(name);
-      }
-      return +(v / 100).toFixed(4);
+      if (!known(name) && !byName.includes(name)) return v;
+      if (byName.includes(name) && !unstated.assisted['opacity-by-name'].includes(name)) unstated.assisted['opacity-by-name'].push(name);
+      return +(v / (known(name) ? 100 : by)).toFixed(4);
     };
     for (const mode of col.modes) {
       for (const name of Object.keys(col.values[mode] || {})) { const got = readToken(snapshot, name, mode, spec.colours.collection), { value, unread } = got; vouch(`${name} (${mode})`, got); ours.push({ group: 'colour', name: `${name} (${mode})`, words: [mode.toLowerCase(), ...tokenWords(name)], value: asCode(name, value), unread }); }
-      for (const [p, v] of leaves(tree[mode.toLowerCase()] || {})) theirs.push({ group: 'colour', name: `${mode.toLowerCase()}.${p.join('.')}`, words: [mode.toLowerCase(), ...tokenWords(p)], value: v });
+      const at = modeOf({ modes: Object.keys(tree) }, mode);
+      for (const [p, v] of leaves((at !== undefined && tree[at]) || {})) theirs.push({ group: 'colour', name: `${at}.${p.join('.')}`, words: [mode.toLowerCase(), ...tokenWords(p)], value: v });
     }
   }
   // sizes: each of our primitive groups against the module the map pairs it with
@@ -1899,7 +1900,7 @@ async function main() {
     report.unstated = unstated;
     console.log(`tokens: ${Object.entries(report.tokens).map(([g, x]) => `${g} ${x.checked} checked, ${x.differs} differ, ${x.missing} missing in code, ${x.onlyInCode} only in code${x.unmeasured ? `, ${x.unmeasured.length} with a field unmeasured in the design` : ''}`).join('; ')}`);
     for (const x of unstated.gaps) console.log(`  not compared: ${x.at}: ${x.why}`);
-    for (const [kind, how] of [['opacity-by-name', 'read as a percent by name alone'], ['size-at-default-mode', 'other modes hold another value, or one not known, compared at the default one'], ['mode-not-stated', 'the snapshot does not say the value stored holds in that mode (take it again with plugin 0.155.0)']]) if (unstated.assisted[kind].length) console.log(`  ${how}: ${unstated.assisted[kind].join(', ')}`);
+    for (const [kind, how] of [['opacity-by-name', 'read as an opacity by name alone'], ['size-at-default-mode', 'other modes hold another value, or one not known, compared at the default one'], ['mode-not-stated', 'the snapshot does not say the value stored holds in that mode (take it again with plugin 0.155.0)']]) if (unstated.assisted[kind].length) console.log(`  ${how}: ${unstated.assisted[kind].join(', ')}`);
   }
   report.seconds = Math.round((Date.now() - t0) / 1000);
   // the same code reads back to the same file: a run that found nothing new leaves it as it was
