@@ -27,6 +27,10 @@ test('a report of 15 lines passes; 16 is refused, blank lines not counted, a lon
   assert.match(reportRefusal(lines(16)), /fills 16 lines; an agent's report is at most 15/);
   assert.equal(reportLines('x'.repeat(401)), 3);
   assert.match(reportRefusal(lines(13) + '\n' + 'y'.repeat(600)), /fills 16 lines/);
+  const read = `Shortcuts: ${JSON.stringify({ read: Array.from({ length: 60 }, (_, i) => `src/file-${i}.mjs:12`), found: [], closed: [] })}`;
+  assert.equal(reportRefusal(`${lines(REPORT_LINES)}\n${read}`), '', 'the line the push gate reads is not counted');
+  assert.match(reportRefusal(`${lines(REPORT_LINES)}\n${read}\n${read}`), /at most 15/, 'a second one is');
+  assert.match(reportRefusal(`${lines(REPORT_LINES)}\nShortcuts: ${'z'.repeat(20)}`), /fills 16 lines/, 'and one that is no JSON');
 });
 
 test('a hand-back over the cap is denied through the hook, so the agent hands back again', () => {

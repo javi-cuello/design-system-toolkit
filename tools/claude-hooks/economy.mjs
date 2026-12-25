@@ -41,9 +41,13 @@ export const PLAN_LINES = 150;
 // verbs with their object, so a message that only mentions a rebase ("the rebase dropped the fix") is not refused
 export const MECHANICAL = /\b(?:rebase (?:onto|on|it|the|your|this)|re-?queue|(?:re-?)?run (?:the |its |your |all )?(?:suites?|tests?|land)|land log|bin\/land|retry the land)\b/i;
 
-/* The rows a report fills: each non-blank line, a long one counted by the rows it wraps to. */
+/* The rows a report fills: each non-blank line, a long one counted by the rows it wraps to. A review's one "Shortcuts:" line,
+   the JSON the push gate reads (moves.mjs), is not prose and not counted: it names a line in every file read, so a cap on it
+   cut the files a review could say it read. One that is no JSON is counted, as is a second. */
+const forGate = (l) => { try { return !!JSON.parse(l.match(/^Shortcuts: (\{.*\})$/)[1]); } catch { return false; } };
 export function reportLines(text) {
-  return String(text || '').split('\n').filter((l) => l.trim()).reduce((n, l) => n + Math.ceil(l.length / ROW), 0);
+  const all = String(text || '').split('\n').filter((l) => l.trim()), gate = all.findIndex((l) => forGate(l.trim()));
+  return all.filter((_, i) => i !== gate).reduce((n, l) => n + Math.ceil(l.length / ROW), 0);
 }
 
 export function reportRefusal(text) {
