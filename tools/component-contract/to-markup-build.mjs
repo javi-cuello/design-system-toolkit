@@ -1014,7 +1014,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   // (an element HTML gives no disabled: the state is the attribute its sheet keys on, propsOf, and what else it takes no
   // source states, so it is said)
   const offProp = props.find((x) => x.attr && x.key === disabledKey(c, settings)), offs = [...(offProp ? [{ name: offProp.name, code: ref(offProp.name) }] : []), ...ruledOff], offSaid = offs.map((x) => x.code).join(' || ');
-  const undisabled = control && !takes(nativeOf(c), 'disabled') && offs[0];
+  const offAll = offs.length ? { name: offs.map((x) => x.name).join(', ') } : null, undisabled = control && !takes(nativeOf(c), 'disabled') && offAll;
   // (a link takes aria-disabled, WAI-ARIA 1.2 https://www.w3.org/TR/wai-aria-1.2/#aria-disabled: its state is stated there,
   // beside a busy one; an element of no such role is not given one, so it is said)
   const offLink = undisabled && control === 'a' && !role;
@@ -1027,7 +1027,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
     if (lang.php) own.push(['role', { code: off, bool: 'link' }]);
     else own.push(...(ours('href') ? [['href', { code: `(${off}) ? ${jsx ? 'undefined' : 'null'} : rest.href` }]] : []), ['role', { code: `(${off}) ? "link" : ${other('role')}` }]);
   }
-  const mute = !control && !role && !dis && !disables && offs[0];
+  const mute = !control && !role && !dis && !disables && offAll;
   // (what its kind asks of its own element: on the control where it has one, else on the box, its hooks)
   if (celled) told(`its <${celled}>: the element of its own a file of this kind draws it in is none HTML allows in a <tr>, so it is drawn as a <div> in no role, and the row that places it writes the <${celled}> round it, with its role and states; placed in one written by hand, that is frontend-build's to write`);
   else if (rootAsk) putAsked(control ? own : hooks, 'root', rootAsk, native);
