@@ -430,7 +430,7 @@ function opening(c, library) {
     // icon's info glyph at Status: Info. One variant that draws the layer's own name says which it is; else each may take it
     // for another by its place, and where they do not agree on one, that is said)
     const base = M.anatomy || {}, rel = id.slice(near.length + 1), inner = Object.fromEntries(Object.keys(all).filter((k) => all[k] && k.startsWith(`${near}/`)).map((k) => [k.slice(near.length + 1), all[k]]));
-    const drawn = [base, ...(M.variants || []).map((v) => { const A = { ...base, ...(v.add || {}) }; for (const k of Object.keys(A)) for (const f of ['kind', 'order', 'parent']) if (`${k}.${f}` in (v.set || {})) A[k] = { ...A[k], [f]: v.set[`${k}.${f}`] }; return A; })];
+    const drawn = [base, ...(M.variants || []).map((v) => { const gone = new Set(v.remove || []), A = { ...Object.fromEntries(Object.entries(base).filter(([k]) => !gone.has(k))), ...(v.add || {}) }; for (const k of Object.keys(A)) for (const f of ['kind', 'order', 'parent']) if (`${k}.${f}` in (v.set || {})) A[k] = { ...A[k], [f]: v.set[`${k}.${f}`] }; return A; })];
     const each = drawn.map((A) => { const m = placedMatch(A, inner); return { X: A[m.match[rel]], part: m.match[rel], sure: !m.byPlace.has(rel), unsure: m.unsure.has(rel) }; }), named = each.filter((m) => m.part && m.sure), ways = named.length ? named : each.filter((m) => m.part);
     const parts = new Set(ways.map((m) => m.part));
     if (parts.size > 1 || ways.some((m) => m.unsure)) taken.add(id);

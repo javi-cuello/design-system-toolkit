@@ -188,14 +188,12 @@ async function auditTable(table, deps) {
   measures.levelFrames = 0;
   const frames = (node) => {
     const blank = (c) => { const p = (c.componentProperties || {}).Empy; return !!p && p.value === "True"; };
-    const lvls = (node.children || []).filter((c) => c.type === "INSTANCE" && /^Level (1|2|3-4)$/.test(c.name) && !blank(c)), lvl = lvls[0];  // of several with a label, the first, and said
+    const lvls = (node.children || []).filter((c) => c.type === "INSTANCE" && /^Level (1|2|3-4)$/.test(c.name) && !blank(c) && labelKey(c, new Set())), lvl = lvls[0];  // of several with a label, the first, and said
     if (lvl && node.type === "FRAME") {
       const twins = new Set(), k = labelKey(lvl, twins), props = lvl.componentProperties || {};
-      if (k) {
-        measures.levelFrames++;
-        if (twins.size || lvls.length > 1) twinned.push(lvl.id);
-        if (props[k].value !== node.name) issues.push({ id: node.id, label: props[k].value, problem: `frame named "${node.name}" holds a ${lvl.name} labelled "${props[k].value}"` });
-      }
+      measures.levelFrames++;
+      if (twins.size || lvls.length > 1) twinned.push(lvl.id);
+      if (props[k].value !== node.name) issues.push({ id: node.id, label: props[k].value, problem: `frame named "${node.name}" holds a ${lvl.name} labelled "${props[k].value}"` });
     }
     for (const c of node.children || []) frames(c);
   };

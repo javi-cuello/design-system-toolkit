@@ -81,6 +81,10 @@ ok('a value written to one of several parts a layer could be is said, at rest an
 { const two = { ...cell, props: { ...cell.props, tile: { ...cell.props.tile, swaps: ['slot'] } }, anatomy: { root: cell.anatomy.root, slot: { kind: 'text', parent: 'root', order: 0 } }, variants: [{ when: { on: true }, add: { slot: cell.anatomy.slot } }] };
   const got = [...foreignOpened(row('slot'), { Cell: two, Row: row('slot') })];
   ok('a layer named as a text at rest and an instance in a variant is the instance: what a swap passes there is not opened', !got.includes('cell/slot'), got.join()); }
+// (a variant that takes a part out and puts another at its order draws that one there, never the part it took out)
+{ const glyph = { kind: 'instance', parent: 'root', order: 0 }, status = { ...cell, component: 'Cell', props: { on: { type: 'boolean', default: false } }, anatomy: { root: cell.anatomy.root, check: { ...glyph, component: 'Check' } }, variants: [{ when: { on: true }, remove: ['check'], add: { info: { ...glyph, component: 'Foreign' } } }] };
+  const got = (variants) => [...foreignOpened(row('close'), { Cell: { ...status, variants }, Row: row('close') })].includes('cell/close');
+  ok('a layer at the place of a part a variant takes out, of the component that variant puts there, is not opened', !got(status.variants) && got([]), JSON.stringify([got(status.variants), got([])])); }
 const alone = { ...cell, anatomy: { root: cell.anatomy.root, slot: cell.anatomy.slot } }, one = sheetAndGaps(row('close'), 'row', { library: { Cell: alone, Row: row('close') } }).unstated.assisted;
 ok('…and one opened in the only place it could be says nothing', JSON.stringify(one) === '{}', JSON.stringify(one));
 const lib = { Cell: cell, Row: row('close') };

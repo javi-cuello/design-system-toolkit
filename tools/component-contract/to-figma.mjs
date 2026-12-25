@@ -4247,7 +4247,8 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
         // the screens file); where none is known, the one layer of the property's name)
         const layers = x.layers.map((at) => placedLayer(at, `shown by ${name}`));
         for (const { n: layer, say } of layers) if (layer) { layer.componentPropertyReferences = { ...(layer.componentPropertyReferences || {}), visible: key }; say(); }
-        if (!layers.some((x) => x.n)) missing.say('undrawn', `${name} (a property its screens set: the layer it shows is not in the drawing)`);
+        const lost = layers.filter((x) => !x.n).length;
+        if (lost) missing.say('undrawn', `${name} (a property its screens set: ${layers.length === 1 ? 'the layer it shows is' : `${lost} of the ${layers.length} layers it shows ${lost === 1 ? 'is' : 'are'}`} not in the drawing)`);
       } catch (err) { missing.say('refused', `${name} (the template's property: ${String(err && err.message || err).split('\n')[0]})`); }
     }
   }
@@ -4274,12 +4275,15 @@ const RUNTIME = async (P, K, page = figma.currentPage, made = [], started = glob
   // same-named sibling at each level, its paints), put where the drawing agrees by place and name; one with no such place stays a row
   if (P.screen && Array.isArray(P.screen.pictures) && P.screen.pictures.length) {
     let put = 0;
+    const lost = P.screen.pictures.filter((pic) => pic.unread);
     for (const pic of P.screen.pictures) {
+      if (pic.unread) { missing.say('undrawn', `${pic.at.map(([name, k]) => (k ? `${name} ${k + 1}` : name)).join(' › ')} (its picture: beside ${pic.unread.join(', ')}, a paint not read from the screens file)`); continue; }
       const { n, say } = placedLayer(pic.at, 'its picture');
       if (n && 'fills' in n) { try { n.fills = pic.fills; put++; say(); } catch (x) { /* refused: a row */ } }
     }
-    for (const m of [...missing]) if (/^an image fill/.test(m)) missing.delete(m);
-    if (put < P.screen.pictures.length) missing.say('undrawn', `${P.screen.pictures.length - put} picture(s) with no place in the drawing`);
+    const unplaced = P.screen.pictures.length - lost.length - put;
+    for (const m of [...missing]) if (/^an image fill/.test(m)) missing.delete(m); // (each is one of the pictures: put, or said here)
+    if (unplaced) missing.say('undrawn', `${unplaced} picture(s) with no place in the drawing`);
   }
   // a part's proportions locked, every size settled: Figma locks the ones the layer has (lockAspectRatio), so a layer
   // drawn at others than the contract's is said, never locked to them

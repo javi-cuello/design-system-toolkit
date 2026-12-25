@@ -2391,7 +2391,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
   const KIDS = new Map();
   for (const x of Object.values(a)) if (x) { if (!KIDS.has(x.parent)) KIDS.set(x.parent, []); KIDS.get(x.parent).push(x); }
   const kidsOf = (pid) => KIDS.get(pid) || [];
-  const out = {}, extra = [], ringNotes = {}, glyphUp = [], glyphPairs = new Map(), markColours = [];
+  const out = {}, extra = [], partNotes = {}, glyphUp = [], glyphPairs = new Map(), markColours = [];
   // the component at its defaults: what the base rule writes, which every other combination inherits
   const B = known.B || expand(c, variantDefaults(c));
   // every layer any combination records, as chain names it (the base's, and what variants add)
@@ -2452,6 +2452,9 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       if (a[e.parent] && a[e.parent].kind === 'instance' && e.kind === 'graphic' && typeof e.background === 'string') {
         // (a glyph said as its instance gives it its opacity too, times the instance's own: rules.mjs heldGlyph, heldOpacity)
         const lone = !Object.keys(a).some((k) => k !== id && k.startsWith(`${e.parent}/`)), opacity = heldGlyph(a[e.parent], e, lone) ? heldOpacity(a[e.parent], e) : undefined;
+        // (an icon this library does not hold is drawn in one colour: of glyphs of several, the last one's, and that is said)
+        const glyphs = Object.values(a).filter((x) => x.parent === e.parent && x.kind === 'graphic' && typeof x.background === 'string'), colours = new Set(glyphs.map((x) => x.background));
+        if (colours.size > 1 && e === glyphs.at(-1) && !mains(a[e.parent].component, a[e.parent].key)) (partNotes[e.parent] ||= []).push(`color (its glyphs are drawn in ${colours.size} colours, ${[...colours].join(', ')}: an icon takes one, here ${e.background})`);
         if (inside(e.parent)) recolour.set(e.parent, { token: e.background, cols: e.collections || null }); else extra.push([e.parent, [['color', glyphCss(e.background, e.collections)], ...(opacity !== undefined ? [['opacity', String(opacity)]] : [])]]);
       }
       // (one painted with nothing in an icon the library does not hold, which code draws by name in its colour: none,
@@ -2578,9 +2581,9 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
         // and stands in the browser's stead, so forced colours still draw the stroke at focus)
         extra.push([ring.parent, [...(!leavesFlow(P.position) && P.position !== 'sticky' && !P.absolute ? [['position', 'relative']] : []), ...(ownOutline(P) ? [] : [['outline', '0']])]]);
         // (a box of its own taking the box's corners, `inherit`, where the ring's differ (mixed): said, as for an outline)
-        if (box === 'inherit' && differs) (ringNotes[ring.parent] ||= []).push(`the focus ring's corners (${e.radius ?? 0}): its box takes the box's own`);
+        if (box === 'inherit' && differs) (partNotes[ring.parent] ||= []).push(`the focus ring's corners (${e.radius ?? 0}): its box takes the box's own`);
         // (a conic ring css.mjs drew there first, the box's angular stroke, yields: that stroke a row, whichever is drawn first)
-        if ((out[`${ring.parent}::after`] || {}).conic) (ringNotes[ring.parent] ||= []).push('border (an angular gradient stroke on a part whose ::after is the focus ring\'s)');
+        if ((out[`${ring.parent}::after`] || {}).conic) (partNotes[ring.parent] ||= []).push('border (an angular gradient stroke on a part whose ::after is the focus ring\'s)');
         out[`${ring.parent}::after`] = { decls: new Map([['content', { v: '""' }], ['position', { v: 'absolute' }], ['inset', overStroke(P, layer ? ring.clear : 0)], ['border-radius', { v: box, ...(box !== 'inherit' && { note: cornerNote }) }], ['pointer-events', { v: 'none' }], ...ring.decls.map(([p, v, note, knob]) => [p, layer && p === 'outline-offset' ? { v: ring.own, note: ring.ownNote, knob } : { v, note, knob }])]), unread: [] };
         continue;
       }
@@ -2590,7 +2593,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
       // (never over the box's own conic ring, its angular stroke, drawn there at this combination)
       if (ownable(c, ring.parent, t) && !(out[`${ring.parent}::after`] || {}).conic) out[`${ring.parent}::after`] = { decls: new Map([['content', { v: 'none' }]]), unread: [] };
       extra.push([ring.parent, corners ? [...ring.decls, ['border-radius', corners, cornerNote]] : ring.decls]);
-      if (differs && !corners) (ringNotes[ring.parent] ||= []).push(`the focus ring's corners (${e.radius ?? 0}): an outline follows its box's own`);
+      if (differs && !corners) (partNotes[ring.parent] ||= []).push(`the focus ring's corners (${e.radius ?? 0}): an outline follows its box's own`);
       continue;
     }
     const parent = e.parent ? a[e.parent] : null;
@@ -2722,7 +2725,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     // (one whose ::after another ring already holds, the focus ring's, keeps its stroke a row: never two rings in one)
     // (a focus ring's box drawn there first keeps it, whichever comes first; a `content: none` there, no box, gives way)
     const held = out[`${id}::after`], none = held && held.decls.size === 1 && (held.decls.get('content') || {}).v === 'none';
-    if (after && held && !none) (ringNotes[id] ||= []).push('border (an angular gradient stroke on a part whose ::after is the focus ring\'s)');
+    if (after && held && !none) (partNotes[id] ||= []).push('border (an angular gradient stroke on a part whose ::after is the focus ring\'s)');
     else if (after) out[`${id}::after`] = { decls: new Map(after.map(([p, v, note]) => [p, { v, note }])), unread: [], conic: true };
     // the one glyph of another library's icon drawn open (layers.mjs openForeign), saying only its colour beside the box it
     // scales in (glyphOnly): its colour is the icon's own, color on the icon's element, and the glyph paints currentColor,
@@ -2843,7 +2846,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
   // block. Where a focus ring already draws that ::after, the ring is left under the children, said
   for (const id of strokesCovered(c)) {
     if (!out[id] || !a[id]) continue;
-    if (out[`${id}::after`]) { (ringNotes[id] ||= []).push('its inside stroke paints under the child covering it: its ::after is the focus ring\'s'); continue; }
+    if (out[`${id}::after`]) { (partNotes[id] ||= []).push('its inside stroke paints under the child covering it: its ::after is the focus ring\'s'); continue; }
     out[`${id}::after`] = { decls: new Map([['content', { v: '""' }], ['position', { v: 'absolute' }], ['inset', overStroke(a[id])], ['border-radius', { v: 'inherit' }], ['box-shadow', { v: 'inherit' }], ['pointer-events', { v: 'none' }]]), unread: [] };
     if (!out[id].decls.has('position') && a[id].position !== 'sticky' && !leavesFlow(a[id].position) && !a[id].absolute) extra.push([id, [['position', 'relative']]]);
   }
@@ -2908,7 +2911,7 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     out[id] ||= { decls: new Map(), unread: [] };
     out[id].decls.set('color', mine != null && mine.token !== (own && own.token) ? { v: glyphCss(mine.token, mine.cols) } : { v: glyphCss(own.token, own.cols), given: true });
   }
-  for (const [id, notes] of Object.entries(ringNotes)) if (out[id]) out[id].unread.push(...notes);
+  for (const [id, notes] of Object.entries(partNotes)) if (out[id]) out[id].unread.push(...notes);
   // a text whose words a pointer state changes: the span of words the state drawn here gives shown, the rest hidden
   // (pointerWordsOf; the markup draws each)
   for (const [id, { key, at }] of pointerWordsOf(c, t)) {

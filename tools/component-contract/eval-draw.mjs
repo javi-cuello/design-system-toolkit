@@ -159,12 +159,12 @@ export async function drawScreens(where, label, into, { reference = null, inPlac
       const { instanceOf, instanceOfId, instanceOfKey, props, overrides, exposed, ...own } = t.uses.reduce((u, x) => unionTree(u, x.n), t.node);
       let tree = { ...own, type: 'FRAME' };
       if (t.uses.length > 1) log(`template ${t.name}: drawn from the ${t.uses.length} screens built on it, every layer one of them shows`);
-      // (its pictures: each of its screens', under its instance, rebased onto the template; one place taken once)
-      const pics = [], seenAt = new Set();
+      // (its pictures: each of its screens', under its instance, rebased onto the template; one place taken once, two that differ there said)
+      const pics = [], seenAt = new Map();
       if (pictures) for (const { s: sc, n } of t.uses) {
         const kids = sc.tree.children || [], i = kids.indexOf(n), k = kids.slice(0, i).filter((c) => c.name === n.name).length;
         if (i < 0 || !sc.figmaId) continue;
-        for (const p of (await pictures(sc.figmaId)).filter((p) => p.at[0][0] === n.name && p.at[0][1] === k)) { const at = p.at.slice(1), key = JSON.stringify(at); if (!seenAt.has(key)) { seenAt.add(key); pics.push({ ...p, at }); } }
+        for (const p of (await pictures(sc.figmaId)).filter((p) => p.at[0][0] === n.name && p.at[0][1] === k)) { const at = p.at.slice(1), key = JSON.stringify(at); const fills = JSON.stringify(p.fills || p.unread); if (!seenAt.has(key)) { seenAt.set(key, fills); pics.push({ ...p, at }); } else if (seenAt.get(key) !== fills) log(`template ${t.name}: ${at.map(([name]) => name).join(' › ')}: its screens hold different pictures there, the first one's drawn (${sc.name}'s is not)`); }
       }
       fs.writeFileSync(file, JSON.stringify({ ...screenContract({ name: t.name.split('/').pop(), page: '', figmaId: id, tree: { ...tree, name: t.node.name, type: 'FRAME' } }), ...(pics.length && { pictures: pics }), ...(t.name.includes('/') && { screenPage: t.name.slice(0, t.name.lastIndexOf('/')) }), templateProps: await (async () => {
         // (the template's own properties, read from the screens file; none read, none guessed from a screen's values: its

@@ -666,6 +666,9 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
   const named = { props: btn.props, anatomy: btn.anatomy, variants: [] }, spell = (n) => n.split('/').pop(), saidAs = (...glyphs) => { const said = []; swapsRead(named, {}, { glyphs, layerGlyphs: [['icon', glyphs]] }, {}, spell, new Map(), (f, names) => said.push([f, ...names])); return JSON.stringify(said); };
   ok('…nor one glyph the page marks two ways, by its path and by its name; two are said as the design spells them', saidAs('icons/menu', 'menu') === '[]' && saidAs('icons/menu', 'menu', 'icons/bin') === '[["Icon","menu","bin"]]', saidAs('icons/menu', 'menu'));
 
+  const lost = (...glyphs) => { const said = []; const r = swapsRead(btn, {}, { glyphs, layerGlyphs: [['icon', glyphs]] }, {}, (n) => (n === 'Star' ? n : null), new Map(), (...x) => said.push(x)); return JSON.stringify([r.w, said]); };
+  ok('…and where the first of several has no name in the design the swap is not read, and that is said', lost('Mark', 'Star') === '[{},[["Icon",["Mark","Star"],true]]]' && lost('Star', 'Mark') === '[{"Icon":"Star"},[["Icon",["Star","Mark"]]]]', lost('Mark', 'Star') + lost('Star', 'Mark'));
+
   // what is read as the first of several alike is tagged where it stands (from-code-run placedProps)
   { const tagged = (stated) => { const A = assistsOf(); (propsRead.firstsStanding || (() => {}))(A, 'btn', [['Icon', 'first-glyph'], ['Size', 'first-value']], stated); return JSON.stringify(A.out()); };
     ok('a glyph and a value read as the first of several are tagged on the instance\'s prop; one the sheet states at the state is not', tagged(null) === '{"first-glyph":["anatomy.btn.with.Icon"],"first-value":["anatomy.btn.with.Size"]}' && tagged('Icon=Star') === '{"first-value":["anatomy.btn.with.Size"]}', tagged(null)); }

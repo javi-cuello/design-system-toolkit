@@ -1,5 +1,6 @@
 # Changelog — figma-tokens-examples
 
+- 1.8.4 (2026-12-25): The audit of a table's frames checks a frame by the first Level cell that has a label, where one with none beside it hid a wrong label.
 - 1.8.3 (2026-12-25): `audit` mode checks a frame whose first `Level` cell is `Empy` by the cell that has a label; it was skipped with nothing said (report a0fc2f41).
 - 1.8.2 (2026-12-24): of several properties whose name begins `Label text`, the one named exactly so is the label. A label or a `Level` row taken as the first of several is said in `unstated.assisted["layer-by-order"]` (report a0fc2f41). Cases T12 and T13.
 - 1.8.1 (2026-12-24): a cell where a layer was the first of several of its name is said in `unstated.assisted["layer-by-order"]` (report a0fc2f41).

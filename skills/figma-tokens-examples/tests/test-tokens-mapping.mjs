@@ -162,6 +162,11 @@ await check("the audit finds a bound pill, a Text cell whose layer is named A, a
   assert.equal(r.issues.length, 4);
 });
 
+await check("a frame whose first Level cell has no label is checked by the one that has", async () => {
+  const bare = { name: "Level 2", type: "INSTANCE", componentProperties: { Empy: { value: "False" } }, children: [] };
+  const r = await auditTable({ name: "Table", type: "FRAME", children: [{ name: "Soft", type: "FRAME", children: [bare, level("Level 3-4", "Inverse")] }] }, deps);
+  assert.deepEqual([r.issues.length, r.measures.levelFrames], [1, 1]);
+});
 await check("a frame whose first Level cell is Empy is checked by the one that has a label, and says nothing of a pick", async () => {
   const at = (label) => auditTable({ name: "Table", type: "FRAME", children: [{ name: "Soft", type: "FRAME", children: [level("Level 2", "", "True"), level("Level 3-4", label)] }] }, deps), stale = await at("Inverse"), fine = await at("Soft");
   assert.deepEqual([stale.issues.length, stale.measures.levelFrames, fine.issues.length, fine.measures.levelFrames], [1, 1, 0, 1]);

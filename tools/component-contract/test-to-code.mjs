@@ -1871,6 +1871,10 @@ const require = createRequire(import.meta.url);
     has(bareSheet, /\.ds-chip__icon$/, { 'color': 'transparent' }) && has(bareSheet, /data-off[^{]*> \.ds-chip__icon$/, { 'color': /^var\(/ }), bareSheet);
 }
 
+// an icon the library does not hold, of glyphs in two colours: code draws an icon in one, so the other is said
+{ const g = (background, order) => ({ kind: 'graphic', parent: 'icon', order, background }), css = (one, two) => toCss({ contract: 1, component: 'Duo', props: {}, anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'Two tone', width: 16, height: 16 }, 'icon/a': g(one, 0), 'icon/b': g(two, 1) }, variants: [] }, 'duo', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, mains: () => null });
+  const said = (s) => (s.match(/its glyphs are drawn in 2 colours, C\/one, C\/two: an icon takes one, here C\/two/g) || []).length;
+  ok('a placed icon of two glyph colours is said, once; one of a single colour is not', said(css('C/one', 'C/two')) === 1 && !/glyphs are drawn in/.test(css('C/one', 'C/one')), css('C/one', 'C/two')); }
 // an icon placed inside a placed component, which a variant recolours there (a library's disabled Toggletip icon): the
 // instance differs from the component's part only in its glyph's colour, and that colour is written on the part
 {

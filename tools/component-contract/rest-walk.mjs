@@ -113,16 +113,9 @@ export function restFigma({ doc, components = {}, componentSets = {}, styles = {
   const paintsOf = (list, at) => (list || []).map((p) => {
     if (!PAINTS.test(p.type)) say(`a ${p.type} paint (${at}): never read over REST`);
     if (/^GRADIENT/.test(p.type)) say(`a gradient paint (${at}): REST gives its handles, not the plugin's transform`);
-    // (the transform made from the handles, so a walk that goes on past what it said (walkRest's partial) reads one: the
-    // gradient's space puts its start at (0, 0.5), its end at (1, 0.5) and its width's handle at (0, 1); inverted)
-    const h = p.gradientHandlePositions;
-    const tf = /^GRADIENT/.test(p.type) && !p.gradientTransform && Array.isArray(h) && h.length >= 3 ? (() => {
-      const gx = [h[1].x - h[0].x, h[1].y - h[0].y], gy = [(h[2].x - h[0].x) * 2, (h[2].y - h[0].y) * 2];
-      const t = [h[0].x - 0.5 * gy[0], h[0].y - 0.5 * gy[1]], det = gx[0] * gy[1] - gy[0] * gx[1];
-      if (!det) { say(`a gradient paint whose handles span no area (${at}): no transform is made from them`); return null; }
-      const ia = gy[1] / det, ib = -gy[0] / det, id = -gx[1] / det, ie = gx[0] / det;
-      return [[ia, ib, -(ia * t[0] + ib * t[1])], [id, ie, -(id * t[0] + ie * t[1])]];
-    })() : null;
+    // (the transform made from the handles, so a walk that goes on past what it said (walkRest's partial) reads one)
+    const h = p.gradientHandlePositions, asked = /^GRADIENT/.test(p.type) && !p.gradientTransform && Array.isArray(h) && h.length >= 3, tf = asked ? gradientTransformOf(h) : null;
+    if (asked && !tf) say(`a gradient paint whose handles span no area (${at}): no transform is made from them`);
     return { visible: true, opacity: 1, ...p, ...(tf && { gradientTransform: tf }), ...(p.type === 'SOLID' && p.color ? { color: p.color } : {}),
       // (an image cropped is REST's STRETCH, the one mode it gives an imageTransform for, and the plugin's CROP)
       ...(p.type === 'IMAGE' && p.scaleMode === 'STRETCH' && { scaleMode: 'CROP' }) };
@@ -415,19 +408,31 @@ export async function walkRest(asked) {
   return gaps.length ? { ...out, unstated: { gaps: gaps.map(([kind, why]) => ({ at: asked.doc.name || asked.doc.id, kind, why })), assisted: {} } } : out;
 }
 
+/* A gradient's transform, as the plugin gives it, from the handles REST gives: the gradient's space puts its start at (0, 0.5), its
+   end at (1, 0.5) and its width's handle at (0, 1); inverted. null where the handles are missing or span no area. */
+function gradientTransformOf(h) {
+  if (!Array.isArray(h) || h.length < 3) return null;
+  const gx = [h[1].x - h[0].x, h[1].y - h[0].y], gy = [(h[2].x - h[0].x) * 2, (h[2].y - h[0].y) * 2];
+  const t = [h[0].x - 0.5 * gy[0], h[0].y - 0.5 * gy[1]], det = gx[0] * gy[1] - gy[0] * gx[1];
+  if (!det) return null;
+  const ia = gy[1] / det, ib = -gy[0] / det, id = -gx[1] / det, ie = gx[0] / det;
+  return [[ia, ib, -(ia * t[0] + ib * t[1])], [id, ie, -(id * t[0] + ie * t[1])]];
+}
 /* Each picture a node read over REST holds (an image fill: a company's logo, a photo), by its place under that node: at
    each level the child's name, which of its same-named siblings it is and how many they are, so a hidden layer the snapshot leaves out
    (outside an instance; inside one the library's layers are all drawn) shifts nothing; its paints as the Plugin API takes
    them (REST's imageRef is the image's hash). A screen's pictures are its content, as its texts are, and the snapshot
-   keeps only that one is there (IMAGE:FILL), so the screens leg draws them from here (to-figma's `pictures`). */
+   keeps only that one is there (IMAGE:FILL), so the screens leg draws them from here (to-figma's `pictures`). One beside a paint
+   not read here is given with no fills and `unread`, the kinds of paint, for the drawing to say. */
 export function picturesOf(doc) {
   const out = [];
   const paint = (p) => p.type === 'IMAGE'
     ? { type: 'IMAGE', imageHash: p.imageRef, ...(p.scaleMode && { scaleMode: p.scaleMode === 'STRETCH' ? 'CROP' : p.scaleMode }), ...(p.imageTransform && { imageTransform: p.imageTransform }), ...(p.scalingFactor != null && { scalingFactor: p.scalingFactor }), ...(p.rotation && { rotation: p.rotation }), ...(p.opacity != null && { opacity: p.opacity }), ...(p.visible === false && { visible: false }) }
-    : p.type === 'SOLID' && p.color ? { type: 'SOLID', color: { r: p.color.r, g: p.color.g, b: p.color.b }, opacity: p.opacity != null ? p.opacity : p.color.a != null ? p.color.a : 1, ...(p.visible === false && { visible: false }) } : null;
+    : p.type === 'SOLID' && p.color ? { type: 'SOLID', color: { r: p.color.r, g: p.color.g, b: p.color.b }, opacity: p.opacity != null ? p.opacity : p.color.a != null ? p.color.a : 1, ...(p.visible === false && { visible: false }) }
+      : /^GRADIENT/.test(p.type) && gradientTransformOf(p.gradientHandlePositions) ? { type: p.type, gradientTransform: gradientTransformOf(p.gradientHandlePositions), gradientStops: (p.gradientStops || []).map((s) => ({ position: s.position, color: s.color })), ...(p.opacity != null && { opacity: p.opacity }), ...(p.visible === false && { visible: false }) } : null;
   const walk = (n, at, inside) => {
     const fills = Array.isArray(n.fills) ? n.fills : [];
-    if (at.length && n.visible !== false && fills.some((p) => p.type === 'IMAGE' && p.imageRef)) { const ps = fills.map(paint); if (ps.every(Boolean)) out.push({ at, fills: ps }); }
+    if (at.length && n.visible !== false && fills.some((p) => p.type === 'IMAGE' && p.imageRef)) { const ps = fills.map(paint), lost = fills.filter((p, i) => !ps[i]).map((p) => p.type); out.push(lost.length ? { at, unread: [...new Set(lost)] } : { at, fills: ps }); }
     const kids = (n.children || []).filter((c) => inside || c.visible !== false), seen = {}, of = (name) => kids.filter((c) => c.name === name).length;
     for (const c of kids) { const k = seen[c.name] = (seen[c.name] ?? -1) + 1; walk(c, [...at, [c.name, k, of(c.name)]], inside || c.type === 'INSTANCE'); }
   };

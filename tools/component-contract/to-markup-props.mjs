@@ -319,7 +319,7 @@ export function emptyShape(c, id) {
    variant, never a binding's `{…}`; layers drawing different words, or none, undefined (never the first layer's). */
 export const wordsOfProp = (c, p) => {
   const all = [c.anatomy || {}, ...(c.variants || []).map((v) => v.add || {})], set = [];
-  for (const id of p.sets || []) for (const A of all) if (A[id]) set.push(A[id].content);
+  for (const id of p.sets || []) { for (const A of all) if (A[id]) set.push(A[id].content); for (const v of c.variants || []) { const said = (v.set || {})[`${id}.content`]; if (said !== undefined && !/^\{.+\}$/.test(said)) set.push(said); } } // (one that gives the layer another prop's words says none of this one's)
   const ws = [...new Set(set)];
   return ws.length === 1 && typeof ws[0] === 'string' && !/^\{.+\}$/.test(ws[0]) ? ws[0] : undefined;
 };

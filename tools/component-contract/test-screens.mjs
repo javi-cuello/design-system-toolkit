@@ -197,6 +197,12 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
     const where = { repo, paths: { screens: path.join(repo, 'screens') }, files: { library: { key: 'LIB' }, screens: { key: 'PROD' } } };
     const ran = [];
     const run = (args) => { ran.push(args); return { ok: true, out: `drawn screen ${args[args.indexOf('--screen') + 1]} in 1.0s\nscreen missing: ["Ghost"]\n` }; };
+    // (two screens built on one template, each with a picture of its own at one place in it: the first one's drawn, the other said)
+    { const at = path.join(repo, 'two'), told = async (second) => { const lines = []; for (const [id, of] of [['1:1', 'One'], ['1:2', 'Two']]) { fs.mkdirSync(path.join(at, of), { recursive: true }); fs.writeFileSync(path.join(at, of, 'figma.json'), JSON.stringify({ name: of, page: '', id, tree: { type: 'FRAME', name: of, w: 9, h: 9, children: [{ type: 'INSTANCE', name: '_Home', instanceOf: '_Home', instanceOfId: '7:7', props: {}, w: 9, h: 9, children: [] }] } })); }
+        await drawScreens({ ...where, paths: { screens: at } }, 'p', 'COPY', { run, log: (l) => lines.push(l), readBack: async (ids) => ({ _meta: { scoped: ids, notFound: [] }, screens: [] }), templateProps: async () => ({}), pictures: async (id) => [{ at: [['_Home', 0], ['Logo', 0]], fills: [{ type: 'IMAGE', imageHash: id === '1:1' ? 'a' : second }] }] });
+        return lines.filter((l) => /different pictures/.test(l)); };
+      const differ = await told('b'), same = await told('a'); ran.length = 0;
+      ok('two screens with different pictures at one place of their template: the one not drawn is said; the same picture is not', differ.length === 1 && /^template _Home: Logo: .*\(Two's is not\)$/.test(differ[0]) && !same.length, JSON.stringify([differ, same])); }
     const refused = await drawScreens(where, 'p', 'PROD', { run, log: () => {} });
     ok('a file the project registers is refused without --in-place, nothing drawn', /registered screens file \(production\)/.test(refused.refused || '') && !ran.length, JSON.stringify(refused));
     const lib = await drawScreens(where, 'p', 'LIB', { run, inPlace: true, log: () => {} });
@@ -360,6 +366,10 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
   ok('a template drawn new holds the boolean its screens set, bound to the layer the original bound it to', !r.error && main.type === 'COMPONENT' && key && defs[key].defaultValue === false && modal && modal.componentPropertyReferences && modal.componentPropertyReferences.visible === key, JSON.stringify({ error: r.error, defs }));
   ok('…one whose layer is not known is left unbound and said, never bound by its name', !Object.keys(defs).some((k) => k.startsWith('Banner')) && !(banner && banner.componentPropertyReferences && banner.componentPropertyReferences.visible) && (r.missing || []).some((m) => /^Banner \(a property its screens set: the template's layer it shows is not known, left unbound\)/.test(m)), JSON.stringify(r.missing));
 }
+// (one of two layers a template's boolean shows is not in the drawing: that one is said, the other bound)
+{ const f = fakeFigma({}), tpl = { name: '_Two', page: '', figmaId: '9:2', tree: { type: 'FRAME', name: '_Two', w: 400, h: 300, children: [{ type: 'FRAME', name: 'Main', w: 10, h: 10 }] } };
+  const r = await runOffline(pluginCode({ ...screenContract(tpl), templateProps: { On: { type: 'BOOLEAN', default: false, layers: [[['Main', 0]], [['Gone', 0]]] } } }, {}, { screen: { template: true } }), f), main = f.byId.get(r.set).children[0];
+  ok('a template\'s boolean of two layers, one not drawn, says the one lost and shows the other', !!(main.componentPropertyReferences || {}).visible && r.missing.some((m) => /1 of the 2 layers it shows is not in the drawing/.test(m)), JSON.stringify(r.missing)); }
 // a screen's template instance clears a bound its template took from another screen
 {
   const f = fakeFigma({});
@@ -587,6 +597,11 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
     const rest = (...names) => ({ children: names.map((name) => ({ name, children: [{ name: 'Logo', fills: [{ type: 'IMAGE', imageRef: 'h' }] }] })) });
     const fewer = await at([box('Row', [box('Logo')])], { pictures: picturesOf(rest('Row', 'Row')).slice(0, 1) }), same = await at([box('Row', [box('Logo')])], { pictures: picturesOf(rest('Row')) });
     check('…nor silent where the screens file holds more of that name than the drawing', holds(fewer, 1, why('Logo', 'its picture')) && holds(same, 0), [fewer, same]);
+    // (a picture under a gradient is put whole, its transform made from REST's handles; under a paint not read here, said)
+    const under = (p) => picturesOf({ children: [{ name: 'Row', children: [{ name: 'Logo', fills: [{ type: 'IMAGE', imageRef: 'h' }, p] }] }] });
+    const veil = under({ type: 'GRADIENT_LINEAR', opacity: 0.5, gradientHandlePositions: [{ x: 0, y: 0.5 }, { x: 1, y: 0.5 }, { x: 0, y: 1 }], gradientStops: [{ position: 0, color: { r: 0, g: 0, b: 0, a: 1 } }] }), odd = await at([box('Row', [box('Logo')])], { pictures: under({ type: 'PATTERN' }) });
+    check('a picture under a gradient keeps both, the gradient\'s transform made from its handles', JSON.stringify(veil[0].fills[1]) === '{"type":"GRADIENT_LINEAR","gradientTransform":[[1,0,0],[0,1,0]],"gradientStops":[{"position":0,"color":{"r":0,"g":0,"b":0,"a":1}}],"opacity":0.5}', veil);
+    check('…and one beside a paint not read is said by its layer, never dropped', odd.missing.some((m) => /^Row › Logo \(its picture: beside PATTERN, a paint not read from the screens file\)/.test(m)) && !odd.missing.some((m) => /no place in the drawing/.test(m)), odd.missing);
     const locked = { ...image(['Row', 0], ['Logo', 0]) }; Object.defineProperty(locked, 'fills', { value: 'refused', enumerable: true });
     const refusedPic = await at(rows(), { pictures: [locked] }, {}, {}, (f) => { const make = f.figma.createFrame; f.figma.createFrame = (...a) => { const n = make(...a); const put = { fills: n.fills }; Object.defineProperty(n, 'fills', { configurable: true, enumerable: true, get: () => put.fills, set: (x) => { if (x === 'refused') throw new Error('refused'); put.fills = x; } }); return n; }; });
     check('…and one Figma refuses is not said as put there', holds(refusedPic, 0) && refusedPic.missing.some((m) => /1 picture\(s\) with no place/.test(m)), refusedPic);

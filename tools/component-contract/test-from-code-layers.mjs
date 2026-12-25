@@ -273,5 +273,7 @@ const derive = createRequire(import.meta.url)('./derive.cjs'), { expand } = deri
   ok('a layer only a variant of the placed component could have, by its place among several, is said', at(['icon', 'badge']) === 'true b/dot' && at(['icon', 'badge'], ['dot']) === 'true ' && at(['icon']) === 'true ' && at([]) === 'false ', [at(['icon', 'badge']), at(['icon', 'badge'], ['dot']), at(['icon']), at([])].join(' | ')); }
 { const label = (a, b) => withDrawnWords({ props: { label: { type: 'string', sets: ['a', 'b'] } }, anatomy: { a: { kind: 'text', content: a }, b: { kind: 'text', content: b } } }).label.default;
   ok('a string with no default takes the words all its layers draw; layers drawing different words give none, never the first one\'s', label('Go', 'Go') === 'Go' && label('Go', 'Stop') === undefined && label('Go', '{label}') === undefined, JSON.stringify([label('Go', 'Go'), label('Go', 'Stop')])); }
+{ const c = (v) => withDrawnWords({ props: { label: { type: 'string', sets: ['a'] } }, anatomy: { a: { kind: 'text', content: 'Go' } }, variants: [{ when: { on: true }, set: { 'a.content': v } }] }).label.default;
+  ok('…the words a variant sets on a layer counted with them', c('Stop') === undefined && c('Go') === 'Go' && c('{other}') === 'Go', JSON.stringify([c('Stop'), c('Go')])); }
 // Report: 3a2807d4 — with no design read, a value named none was taken to show nothing by its name
 passed();
