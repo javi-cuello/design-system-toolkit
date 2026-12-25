@@ -104,14 +104,14 @@ A project's start says, once, each reading a land moved in it on purpose: a `Rea
 | `rules-read.mjs` | the `Rules:` commit gate |
 | `stop-items.mjs` | hands each open item over once |
 | `owners.mjs` | which session owns a path or commit |
-| `validate-turn.mjs` | the system's checker at a stop |
+| `validate-turn.mjs` | the system's checker, at stops |
 | `state-dir.mjs` | where plans and gate state live |
 | `stages.mjs` | a staged plan's stage table, current stage, logged exits and order (`stageOrder`) |
 | `impact.mjs` | who reads the files a change touches |
 | `reports.mjs` | the reports projects file for the toolkit to fix (`bin/report`) |
 | `state.mjs` | the reports log and each project's memory, shared between machines through a private git repo (`bin/state`) |
 | `clear-prune.mjs` | keeps one session per name: other idle copies of a name, and stubs with no message, go to the Trash |
-| `gates-bench.mjs` | what the gates' two suites share |
+| `gates-bench.mjs` | what gate suites share |
 | `loose-ends.mjs`, `loose-ends-history.mjs`, `said-text.mjs` | loose ends in a change, message or session |
 | `token-measure.mjs` | token use before vs after (`--before`, `--after`, `--project`) |
 
