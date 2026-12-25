@@ -17,17 +17,15 @@ export function treeOf(pid) {
 const groupsUnder = (pid) => [...new Set(treeOf(pid).map((p) => p.group))];
 const STOP_MS = 3000; // how long a stopped tree may take to end before SIGKILL: chosen 2026-12-21
 
+const SAID = 1 << 20; // the characters of its output kept, its end: chosen (2026-12-25), so a long reading's error line is still there
+const SIGNALS = ['SIGTERM', 'SIGINT', 'SIGHUP'];
+
 /* A script this process starts and owns to its end, its temp folder `tmp` with it: { done, out, stop }, `done` its exit code (null where
    none ran), `out()` what it said, `stop()` ends it and all it started; a process that is stopped ends it too. */
-const SIGNALS = ['SIGTERM', 'SIGINT', 'SIGHUP'];
-export function owned(args, { cwd, env, tmp }) {
-  // (its own process group, so a stop ends the lock's holder and the readings under it alike)
-  const c = spawn(process.execPath, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], detached: true, env });
-  let said = ''; for (const o of [c.stdout, c.stderr]) o.setEncoding('utf8').on('data', (d) => { said = (said + d).slice(-4000); });
-  const done = new Promise((resolve) => { c.on('error', () => resolve(null)); c.on('close', (code) => resolve(code)); });
+export function owned(args, tmp, { cwd, env }) {
   // (every group in its process tree, each reading in one of its own: walked down from its pid, and kept, since a group
   // orphaned by its parent's end is no longer under it)
-  const groups = new Set([c.pid]);
+  const groups = new Set();
   const walk = () => { for (const g of groupsUnder(c.pid)) groups.add(g); };
   const signal = (sig) => { for (const g of groups) try { process.kill(-g, sig); } catch { /* gone */ } };
   const alive = () => [...groups].some((g) => { try { process.kill(-g, 0); return true; } catch { return false; } });
@@ -38,7 +36,12 @@ export function owned(args, { cwd, env, tmp }) {
   // by it, or by whoever else hears it: hold's, another owned child's)
   const onSignal = (sig) => { onExit(); unhear(); process.kill(process.pid, sig); };
   const unhear = () => { process.off('exit', onExit); for (const s of SIGNALS) process.off(s, onSignal); };
+  // (heard before the script starts: a signal between the two would end this process and leave it)
   process.on('exit', onExit); for (const s of SIGNALS) process.on(s, onSignal);
+  // (its own process group, so a stop ends the lock's holder and the readings under it alike)
+  const c = spawn(process.execPath, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], detached: true, env }); if (c.pid) groups.add(c.pid);
+  let said = ''; for (const o of [c.stdout, c.stderr]) o.setEncoding('utf8').on('data', (d) => { said = (said + d).slice(-SAID); });
+  const done = new Promise((resolve) => { c.on('error', () => resolve(null)); c.on('close', (code) => resolve(code)); });
   // (SIGTERM to every group in its tree: lock.mjs, the gate under it and each reading; all gone, or SIGKILL after STOP_MS;
   // then its folder removed)
   let stopped = null;

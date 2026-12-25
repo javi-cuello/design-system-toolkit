@@ -634,7 +634,7 @@ export function warmOutside(dir, onto) {
   // TOOLKIT_LOCK_HELD, a land inside a holder's, so it takes a slot of its own as land.mjs's measure does)
   const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'land-warm-')));
   const env = { ...process.env, TOOLKIT_LOCK_SPARE: '1', TMPDIR: tmp }; delete env.TOOLKIT_LOCK_HELD;
-  return owned([LOCK, '--run', 'reading-gate --warm (land, before the lock)', '--', process.execPath, path.join(dir, 'tools', 'component-contract', 'reading-gate.mjs'), '--warm'], { cwd: dir, env, tmp });
+  return owned([LOCK, '--run', 'reading-gate --warm (land, before the lock)', '--', process.execPath, path.join(dir, 'tools', 'component-contract', 'reading-gate.mjs'), '--warm'], tmp, { cwd: dir, env });
 }
 /* The double readings a principle counts, made for the tree `dir` holds and for main's where this machine keeps none: a land joins
    its branch with a main nobody read it on, and was red for that alone (2026-12-24, twice). One not made is said here, and
@@ -643,7 +643,7 @@ const READINGS_MS = 3600000; // chosen (2026-12-24): two readings of some minute
 export async function readingsKept(dir, ms = READINGS_MS) {
   const f = path.join(dir, 'tools', 'toolkit-check', 'principles.mjs');
   if (!fs.existsSync(f) || !fs.readFileSync(f, 'utf8').includes("'--record'")) return;
-  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'land-readings-'))), run = owned([f, '--record'], { cwd: dir, env: { ...process.env, TMPDIR: tmp }, tmp });
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'land-readings-'))), run = owned([f, '--record'], tmp, { cwd: dir, env: { ...process.env, TMPDIR: tmp } });
   let late, over = false;
   const code = await Promise.race([run.done, new Promise((r) => { late = setTimeout(() => { over = true; r(null); }, ms); })]);
   clearTimeout(late); await run.stop();

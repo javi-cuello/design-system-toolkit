@@ -119,7 +119,7 @@ const UNKEPT = /^not recorded here: /;
    read it on, and was red for that alone (2026-12-24, twice). No limit here: it may wait for a measuring slot. It is owned by this
    process, so whatever ends a land, a stage's exit or a count ends its reading too. → what it said, where it failed. */
 async function recorded(code, c, root) {
-  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'reading-'))), run = owned([path.join(code, c.script), '--record', '--root', root], { env: { ...process.env, TOOLKIT_LOCK_DIR: lockDir(), TMPDIR: tmp }, tmp });
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'reading-'))), run = owned([path.join(code, c.script), '--record', '--root', root], tmp, { env: { ...process.env, TOOLKIT_LOCK_DIR: lockDir(), TMPDIR: tmp } });
   const ended = await run.done; await run.stop();
   return ended === 0 ? '' : reasonOf(run.out() || `exit ${ended}`);
 }
