@@ -1070,6 +1070,7 @@ tools/toolkit-check/test-step-times.mjs                          -
 tools/toolkit-check/test-traced-values.mjs                       -
 tools/toolkit-check/test-translators.mjs                         -
 tools/toolkit-check/test-twins.mjs                               -
+tools/toolkit-check/test-undeclared-names.mjs                    -
 tools/toolkit-check/test-unused-exports.mjs                      -
 tools/toolkit-check/test-widened.mjs                             -
 tools/ui-check/test-axe.mjs                                      chrome
