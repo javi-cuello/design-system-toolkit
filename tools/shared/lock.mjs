@@ -53,8 +53,8 @@ const infoFile = (i = 0) => path.join(lockDir(), `toolkit-measure${i ? `.${i}` :
    whichever of them frees first; never slot 0, since it yields to no one and a check or land arriving after it would
    wait out the whole read (review, 2026-12-19): one short read ran 16 min, and the next waited 12+ min
    for the short slot while measuring slots 0, 1 and 2 were all free (2026-12-19). An older measure waiter keeps it from
-   the measuring slots, never from the short slot. Waiting, it writes no want note, and holding, it yields to no one: its
-   want is no one's to yield to. holder.json says the slot taken (`slot`: a number, or 'short') and `short`. */
+   the measuring slots, never from the short slot. Holding, it yields to no one; waiting, its note is a file apart
+   (short-want-<pid>.json), which no holder or measure reads as a want and only longWaits and lockWaits do. holder.json says the slot taken (`slot`: a number, or 'short') and `short`. */
 const shortFile = (f = 'flock') => path.join(lockDir(), `toolkit-measure.short.${f === 'flock' ? 'flock' : 'holder.json'}`);
 const shortHolder = () => { if (spawnSync('python3', ['-c', TRY, shortFile()], { stdio: 'ignore' }).status !== 1) return null;
   try { return JSON.parse(fs.readFileSync(shortFile('info'), 'utf8')); } catch { return { pid: 0, what: 'a short read', at: Date.now() }; } };
@@ -111,12 +111,15 @@ export function holder({ first = false } = {}) {
 /* The waits for the measuring lock longer than `min` minutes, one line each, oldest first: who waits (its want note),
    since when, and for whom, read of the lock now (holder), for bin/status and the closing pass. */
 export function longWaits(min = 10, now = Date.now()) {
-  const ws = waiters().sort((a, b) => a.at - b.at), long = ws.filter((w) => now - w.at > min * 60000);
+  const ws = waiters().sort((a, b) => a.at - b.at), late = (w) => now - w.at > min * 60000, long = ws.filter(late);
+  // (a short waiter is named too, for the short slot's holder: report 6952a768, a quick check's long wait was said nowhere)
+  const shorts = waiters({ short: true }).filter(late), sh = shorts.length ? shortHolder() : null;
   const held = { true: long.some((w) => w.first) && holder({ first: true }), false: long.some((w) => !w.first) && holder() };
   // no holder: a slot is kept for a waiting check or land (slot 0), or for an older measure, or is changing hands now
   const kept = (w) => { const k = (!w.first && ws.find((x) => x.first)) || (!w.first && ws.find((x) => !x.first && x.at < w.at));
     return k ? `a slot kept for ${describe(k)}` : 'a slot changing hands now'; };
-  return long.map((w) => `measuring lock: ${describe(w)} has waited ${Math.round((now - w.at) / 60000)} min, for ${held[!!w.first] ? describe(held[!!w.first]) : kept(w)}`);
+  const whom = (w) => (w.short ? (sh ? `${describe(sh)} in the short slot` : 'a slot changing hands now') : held[!!w.first] ? describe(held[!!w.first]) : kept(w));
+  return [...long, ...shorts].sort((a, b) => a.at - b.at).map((w) => `measuring lock: ${describe(w)} has waited ${Math.round((now - w.at) / 60000)} min, for ${whom(w)}`);
 }
 export const describe = (h) => `${h.what} (pid ${h.pid}${h.session ? `, ${sessionName(h.session)}` : ''}, since ${new Date(h.at).toTimeString().slice(0, 5)}${h.short ? ', a short read' : ''})`;
 
@@ -126,8 +129,8 @@ export const lockLost = () => lostAt > 0;
 /* Who waits (a want-<pid>.json in the lock dir while a hold is busy), so a long holder can give its slot up between
    pieces of work (yieldIfWanted) instead of keeping it for hours: an agent's re-read waited 2-4 h behind 3-4 h evals
    (2026-11-21). A note whose process is gone is no one. */
-const wantFile = (pid = process.pid) => path.join(lockDir(), `want-${pid}.json`);
-const unwant = () => { try { fs.rmSync(wantFile(), { force: true }); } catch { /* gone */ } };
+const wantFile = (pid = process.pid, short = false) => path.join(lockDir(), `${short ? 'short-' : ''}want-${pid}.json`);
+const unwant = () => { for (const short of [false, true]) try { fs.rmSync(wantFile(process.pid, short), { force: true }); } catch { /* gone */ } };
 process.once('exit', unwant); // once for the process, not per hold
 /* The Claude Code shell call a waiter runs under, so the agent deadline (claude-hooks/deadline.mjs) can take an
    agent's own waits off its minutes (report f53e5239: a front agent spent its 15 minutes waiting here, then was
@@ -176,15 +179,16 @@ export function recordWait(w) {
 }
 export function lockWaits() {
   const done = waitFiles().flatMap((f) => { try { return fs.readFileSync(path.join(lockDir(), f), 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean); } catch { return []; } });
-  return [...done, ...waiters().filter((w) => w.call).map((w) => ({ session: w.session, call: w.call, pid: w.pid, at: w.at, end: null }))];
+  return [...done, ...[...waiters(), ...waiters({ short: true })].filter((w) => w.call).map((w) => ({ session: w.session, call: w.call, pid: w.pid, at: w.at, end: null }))];
 }
-export function waiters() {
+/* Who waits for a measuring slot, or with `short` for the short one, each by its live note. */
+export function waiters({ short = false } = {}) {
   let names = [];
-  try { names = fs.readdirSync(lockDir()).filter((f) => /^want-\d+\.json$/.test(f)); } catch { return []; }
+  try { names = fs.readdirSync(lockDir()).filter((f) => (short ? /^short-want-\d+\.json$/ : /^want-\d+\.json$/).test(f)); } catch { return []; }
   return names.map((f) => { try { const g = path.join(lockDir(), f); return { ...JSON.parse(fs.readFileSync(g, 'utf8')), mtime: fs.statSync(g).mtimeMs }; } catch { return null; } })
     // a waiter killed before it could clear its note is removed here, so a reused pid never reads as a waiter later
     // (a note its waiter has not touched for three minutes is no one either: a waiter touches it each minute)
-    .filter((w) => { if (w && (!alive(w.pid) || Date.now() - w.mtime > 180000)) { try { fs.rmSync(wantFile(w.pid), { force: true }); } catch { /* gone */ } return false; } return w && w.pid !== process.pid; });
+    .filter((w) => { if (w && (!alive(w.pid) || Date.now() - w.mtime > 180000)) { try { fs.rmSync(wantFile(w.pid, short), { force: true }); } catch { /* gone */ } return false; } return w && w.pid !== process.pid; });
 }
 /* A piece of work done under the slot held now (eval.mjs: a component read): until one is, the slot is not given up.
    2026-12-18: a holder that took a slot back yielded again at once while anyone waited, and every waiter was such a
@@ -211,7 +215,7 @@ export async function yieldIfWanted(what, { say = (l) => console.error(l), pause
    or this process ends. Resolves false when it could not be taken at all: the run goes ahead unlocked, said. */
 /* stop: asked every 2 s while waiting; once true, the wait ends unheld and hold resolves null (bin/land: another holder
    landed this branch, so waiting on for the lock would only make holders yield to no one: 2026-11-22, an hour). */
-/* short: the short slot (shortFile), else a measuring slot but slot 0 as a measure takes one, no want note. */
+/* short: the short slot (shortFile), else a measuring slot but slot 0 as a measure takes one; its note apart (waiters). */
 /* spare: a measure that never takes slot 0 (the land's warm, report 48ec009a: started before its land queues, it would
    otherwise take slot 0 and keep its own land waiting behind it); with one slot there is none to spare, and it is not run */
 export function hold(what, { say = (l) => console.error(l), first = false, stop = null, short = false, spare = false } = {}) {
@@ -241,11 +245,11 @@ export function hold(what, { say = (l) => console.error(l), first = false, stop 
           if (!waited) { process.on('SIGTERM', onTerm); process.on('SIGINT', onInt); } waited = true;
           // (the note says who waits and since when, `at`: bin/status and the closing pass name a long wait from it, its
           // holder read live, longWaits)
-          const want = () => { try { fs.writeFileSync(wantFile(), note.replace(/^\{/, `{"first":${first},"call":"${ownCall()}",`)); } catch { /* unsaid: no one yields to it */ } };
-          if (!short) want();
+          const want = () => { try { fs.writeFileSync(wantFile(process.pid, short), note.replace(/^\{/, `{"first":${first},"call":"${ownCall()}",`)); } catch { /* unsaid: no one yields to it */ } };
+          want();
           const tell = () => {
             // (a note gone, removed as stale after a sleep, is written again)
-            if (!short) try { const s = new Date(); fs.utimesSync(wantFile(), s, s); } catch { want(); }
+            try { const s = new Date(); fs.utimesSync(wantFile(process.pid, short), s, s); } catch { want(); }
             // (a short read waits only while the short slot is held: for its holder, and a measuring slot's or the reason one is kept)
             const sh = short && shortHolder(), h = short ? sh && holder() : holder({ first }), ws = !h && (!short || sh) && waiters(), l = ws && !first && ws.find((w) => w.first);
             const o = ws && !first && ws.filter((w) => !w.first && w.at < start).sort((a, b) => a.at - b.at)[0];

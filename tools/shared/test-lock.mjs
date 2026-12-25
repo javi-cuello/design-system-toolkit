@@ -294,8 +294,16 @@ await new Promise((r) => (l1.exitCode !== null ? r() : l1.on('close', r)));
   assert.doesNotMatch(r.out(), /held after/, 'a short read never takes slot 0, free or not');
   assert.ok(zeroFree(), 'slot 0 is left free');
   assert.equal(fs.readdirSync(d).filter((n) => n.startsWith('want-')).length, 0, 'and it leaves no want note for a long holder to yield to');
+  { // (report 6952a768: a short read's long wait was named nowhere)
+    const was = process.env.TOOLKIT_LOCK_DIR; process.env.TOOLKIT_LOCK_DIR = d;
+    const { longWaits, waiters } = await import('./lock.mjs'), named = longWaits(10, Date.now() + 11 * 60000), soon = longWaits(), wants = waiters();
+    process.env.TOOLKIT_LOCK_DIR = was;
+    assert.equal(named.length, 1, 'a short read waiting past ten minutes is named, once');
+    assert.match(named[0], /a waiting read \(pid \d+.*, a short read\) has waited 1[01] min, for .* in the short slot/, 'and for whom, the short slot\'s holder');
+    assert.deepEqual([soon, wants], [[], []], 'under ten minutes it is not, and no holder reads it as a want'); }
   await drop(h2);
   await until(() => /held after/.test(r.out()));
+  assert.equal(fs.readdirSync(d).filter((n) => n.startsWith('short-want-')).length, 0, 'its note goes once it holds');
   assert.equal(info('toolkit-measure.2.holder.json')?.slot, 2, 'it takes the slot that freed first, slot 2 here');
   // longWaits names the short read holding a measuring slot as such
   const h0 = await grab(S0), long = waiter('a long waiter', Date.now());
