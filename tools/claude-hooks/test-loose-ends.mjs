@@ -1352,12 +1352,15 @@ const DESCRIBED = [
   'The rule refuses "Known limit: x" in a message.',
   'The list, not built by hand, is read from the store.',
   'Known limits: none.', '**Limit:** nothing known.', 'Unfinished: nothing.', 'Left open: none, since every shape is read.', 'Known limits: which of them are ours?',
+  'Known limits: none at all.', 'Limit: n/a.', 'Known limits: none \u2014 every shape is read.', 'Known limits:\n- none',
   'The gate still refuses a commit without its trailer.', 'The hook still warns the session only once.', 'The check still flags every row with no owner.',
 ];
 // …and the same openings with a fault behind them
 const STILL_ADMITTED = [
   'Known limit: none of the nested lists is read.', 'Unfinished: nothing but the reader is built.', 'Left open: none, except the second reader.', 'Not built: nothing reads the second list.',
   'The gate still refuses the wrong commit.', 'The hook still warns every session twice.', 'The reader still skips a row with no owner.',
+  'The gate still refuses an honest commit with no trailer needed.', 'The gate still refuses a push it should not.', 'The check still reports a stale count.',
+  'Unfinished: nothing (the second reader is not built).', 'Not handled: nested lists, right?',
 ];
 test('a message that admits a shortcut is a hit; one that says how the change works is not', () => {
   for (const m of ADMITTED) assert.equal(shortcuts(`x: a fix\n\n${m}`).length, 1, m);

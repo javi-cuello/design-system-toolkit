@@ -146,7 +146,7 @@ export function addedLines(diff) {
 /* ── admitted shortcuts ────────────────────────────────────────────────────────────────────────────────────────────── */
 
 const SHORT = VOCAB.shortcut;
-const LABELS = anySpace(`(?:${SHORT.labels.join('|')})`) + '[\\s*_]*:', OPENING = anySpace(`(?:${SHORT.sentences.join('|')})`), LOG = re(SHORT.log), NONE = re(SHORT.none, 'i');
+const LABELS = anySpace(`(?:${SHORT.labels.join('|')})`) + '[\\s*_]*:', OPENING = anySpace(`(?:${SHORT.sentences.join('|')})`), LOG = re(SHORT.log), NONE = re(SHORT.none, 'i'), ASKS = re(SHORT.asks, 'i');
 // (a word list may hold another's name: named until none is left)
 const named = (s) => { const t = s.replace(/\{([A-Z]+)\}/g, (_, k) => SHORT.words[k]); return t === s ? t : named(t); };
 const SAYS = Object.entries(SHORT.says).map(([by, says]) => ({ by, re: re(anySpace(`(?<![\\w-])(?=\\w)(?:${named(says.join('|'))})(?![\\w-])`), 'gim') }));
@@ -164,8 +164,12 @@ function admitted(text, ctx, log) {
   return found.flatMap(({ at, end, label, by }) => {
     const before = breaks.findLast((b) => b.index + b[0].length <= at), to = breaks.find((b) => b.index > at)?.index;
     const from = before ? before.index + before[0].length : 0;
-    // (a question asks, and admits nothing)
-    if (read.has(from) || bare[to] === '?' || /\?\s*$/.test(bare.slice(from, to)) || (label && NONE.test(bare.slice(label, to))) || (end && denied(bare.slice(from, to), at - from, end - from))) return [];
+    if (read.has(from)) return [];
+    const whole = bare.slice(from, to), asks = bare[to] === '?' || /\?\s*$/.test(whole);
+    // (what a label says: its sentence's rest, or the line under it where a list follows)
+    const told = label && (bare.slice(label, to).trim() ? bare.slice(label, to) : /^\s*.*/.exec(bare.slice(label))[0]);
+    // (a question asks, and admits nothing; so does a label with nothing behind it, and words their own clause denies)
+    if (told ? NONE.test(told) || (asks && ASKS.test(told)) : asks || (end && denied(whole, at - from, end - from))) return [];
     read.add(from);
     const sentence = text.slice(from, to);
     const owned = outside(sentence) || waivers(sentence, ctx).ok.has(SHORT.kind) || [...sentence.matchAll(OWNER)].some(([o]) => ownerResolves(o, ctx));
