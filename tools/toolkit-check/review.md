@@ -123,7 +123,7 @@ scripts it, once a run has found a real instance.
     (`node tools/claude-hooks/impact.mjs <file>`), so a change to one is
     known to reach the others.
 21. **The loop runs end to end.** Session start, the rules hook, the plan,
-    review and push gates and the closing pass, together: `test-hooks.mjs`
+    review and push gates and the closing pass, together: `test-hooks-loop.mjs`
     runs one session through `hooks.mjs` as Claude Code calls it; the review
     reads it against what a real session since the last review met.
 22. **Each request finds its skill.** Realistic and near-miss prompts per

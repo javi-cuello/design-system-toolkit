@@ -806,6 +806,7 @@ skills/design-system-research/tests/test-reference-kits.mjs      -
 tools/claude-hooks/test-economy.mjs                              -
 tools/claude-hooks/test-facts-read.mjs                           -
 tools/claude-hooks/test-gates.mjs                                -
+tools/claude-hooks/test-hooks-loop.mjs                           -
 tools/claude-hooks/test-hooks.mjs                                -
 tools/claude-hooks/test-knowledge-read.mjs                       -
 tools/claude-hooks/test-loose-ends.mjs                           -

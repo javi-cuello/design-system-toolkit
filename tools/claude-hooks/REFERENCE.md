@@ -81,7 +81,7 @@ They act only inside the toolkit or a project repo (one with a `figma-design-sys
 
 ## The end-to-end test
 
-`test-hooks.mjs` also runs the loop end to end through `hooks.mjs` as Claude Code calls it: one session refused an unplanned full-size edit, let through once planned, held at the stop and the push until a reviewer reports, then closed and pushed.
+`test-hooks-loop.mjs` runs the loop end to end through `hooks.mjs` as Claude Code calls it: one session started and asked, refused an edit whose rules it had not opened, then refused an unplanned full-size edit, let through once planned, held at the stop and the push until a reviewer reports, then closed and pushed.
 
 ## Compaction
 

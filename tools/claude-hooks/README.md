@@ -135,6 +135,7 @@ node tools/claude-hooks/loose-ends-history.mjs --replay --since <date> [--ref ma
 
 ```sh
 node tools/claude-hooks/test-hooks.mjs
+node tools/claude-hooks/test-hooks-loop.mjs
 node tools/claude-hooks/test-standards-read.mjs
 node tools/claude-hooks/test-stop-items.mjs
 node tools/claude-hooks/test-validate-turn.mjs
@@ -150,4 +151,4 @@ node tools/claude-hooks/test-state.mjs
 node tools/claude-hooks/test-loose-ends.mjs
 ```
 
-`test-hooks.mjs` runs the whole loop end to end. See [The end-to-end test](REFERENCE.md#the-end-to-end-test).
+`test-hooks-loop.mjs` runs the whole loop end to end. See [The end-to-end test](REFERENCE.md#the-end-to-end-test).
