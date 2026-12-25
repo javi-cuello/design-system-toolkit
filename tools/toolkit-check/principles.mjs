@@ -229,7 +229,7 @@ function settle(root, dir, before, after, tell) {
   link(mainOf(root), dir, null);
   const list = execFileSync(path.join(root, 'bin/check'), ['--list'], { cwd: root, encoding: 'utf8', env: { ...process.env, TOOLKIT_LOCK_HELD: '1' }, maxBuffer: 1 << 26 });
   const fine = notSlower(over.map((i) => i.what), { here: root, there: dir, list, record: JSON.parse(fs.readFileSync(path.join(root, RECORD), 'utf8')), tell: (l) => tell(`${TIMED}: ${l}`) });
-  for (const i of over) if (fine.includes(i.what)) i.bad = 0;
+  for (const i of over) if (fine.includes(i.what)) Object.assign(i, { bad: 0, ranAgain: true });
 }
 /* The reports as they stand now, read by every count of this run: one opened or closed meanwhile (any session's) would
    be this change's doing. → what puts it back. */
@@ -259,8 +259,8 @@ function baseTree(root, at) {
 
 const LESS = /counts less \((20\d\d-\d\d-\d\d), ([A-J]\d+)\): (\S.*)/g;
 /* What a counter changed since the base lets go: the base's own, where its file differs, reads this tree too, and each item
-   it finds worse than the new one does is named. Red without a line of the new file, one the base's lacks, that names the
-   counter, one file holding several, and gives the reason in words, dated the base commit's day or later (widened.mjs asks
+   it finds worse than the new one does is named, but for a step settle() ran again and cleared. Red without a line of the
+   new file, one the base's lacks, that names the counter, one file holding several, and gives the reason in words, dated the base commit's day or later (widened.mjs asks
    the same of a bound). Only the counter's own file may say it. Compared with it: the files it imports, and each list one of
    them reads beside its own code, written `join(HERE, '<list>.json')`, `join(ROOT, …)` or `new URL('<list>.json', import.meta.url)`.
    A list read from the tree it counts is worse()'s, item by item. */
@@ -282,7 +282,7 @@ async function letGo(root, base, then, after, { from = 'origin/main', tell = () 
   }
   const old = await counts(root, { code: base.dir, list: [{ parts: changed }], record }), day = git(base.dir, 'log', '-1', '--format=%as', base.sha), out = [];
   for (const { id, was, is } of changed) {
-    const o = old[id], here = new Map(after[id].items.map((i) => [keyOf(i), i.bad])), gone = (o.items || []).filter((i) => i.bad > (here.get(keyOf(i)) || 0)).map(keyOf);
+    const o = old[id], here = new Map(after[id].items.map((i) => [keyOf(i), i.ranAgain ? Infinity : i.bad])), gone = (o.items || []).filter((i) => i.bad > (here.get(keyOf(i)) || 0)).map(keyOf);
     if (nowhere(o) || (!o.why && !gone.length)) continue;
     const why = [...is.matchAll(LESS)].find(([line, date, of, said]) => of === id && !was.includes(line) && date >= day && (said.match(/[a-z]{2,}/gi) || []).length > 2)?.[3].replace(/\s*\*\/\s*$/, '');
     const line = o.why ? `${id}: a changed counter, and ${from}'s own gives this tree no number (${o.why})` : `${id}: counted by a changed counter: ${o.n} → ${after[id].n}, ${gone[0]} the first it lets go${gone.length > 1 ? `, of ${gone.length}` : ''}`;
