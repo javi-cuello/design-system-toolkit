@@ -33,12 +33,14 @@ echo green
   const owedFile = path.join(git(main, 'rev-parse', '--path-format=absolute', '--git-common-dir'), 'land-queue', '.owed.json');
   const owed = () => { try { return JSON.parse(fs.readFileSync(owedFile, 'utf8')).map((o) => `${o.check}: ${o.library} from ${o.base}`).sort(); } catch { return []; } };
   const tip = () => git(main, 'rev-parse', 'origin/main');
+  const tagged = () => git(main, 'ls-remote', '--tags', 'origin', 'refs/tags/green/*').split('\n').some((l) => l.startsWith(tip()));
   const branch = (name, words, more = {}) => { const d = wt(name); for (const [f, t] of Object.entries({ words, ...more })) fs.writeFileSync(path.join(d, f), t); git(d, 'add', '.'); git(d, 'commit', '-qm', name); return d; };
 
   const b0 = tip();
   let r = await quiet(() => land(branch('one', 'p slow\nq judged\n')));
   ok('a library a land had no time to judge is owed from the commit it was to be judged from', r.code === 0 && owed().join() === `the drawing: p from ${b0}`, `${r.out}\n${owed().join('\n')}`);
   ok('…and the land says so', new RegExp(`p: not judged by the drawing \\(out of time, or a fault of the machine's\\): owed from ${b0.slice(0, 9)}`).test(r.out), r.out);
+  ok('…and its tip carries no green tag, so no project pins what was not judged', !tagged() && /carries no green\/ tag, so no project can pin it: not judged there: p \(the drawing\)/.test(r.out), r.out);
   const q = spawnSync(process.execPath, [LAND, '--queue'], { cwd: main, encoding: 'utf8' });
   ok('…as does the queue asked after it', q.stdout.includes(`p owed to the drawing from ${b0.slice(0, 9)}`), q.stdout + q.stderr);
 
@@ -52,6 +54,7 @@ echo green
   ok('a judging from a later commit than the one owed clears nothing', r.code === 0 && owed().length === 2, `${r.out}\n${owed().join('\n')}`);
   r = await quiet(() => land(branch('none', '')));
   ok('…nor does a land whose check says nothing of it', r.code === 0 && owed().length === 2, `${r.out}\n${owed().join('\n')}`);
+  ok('…and a tip is not tagged while an earlier land\'s library is owed', !tagged(), r.out);
 
   // two branches landed as one batch: the second waits on the commit the first carries, its own run given up
   const rider = branch('rider', '', { 'b.new': 'b\n' });
@@ -78,6 +81,7 @@ echo green
   ok('…judged from there, out of time from its own: owed still', r.code === 0 && owed().length === 1, `${r.out}\n${owed().join('\n')}`);
   r = await quiet(() => land(branch('cleared', `q judged ${b3}\nq judged\n`)));
   ok('…and judged from both, owed no longer', r.code === 0 && owed().length === 0, `${r.out}\n${owed().join('\n')}`);
+  ok('…and the tip of the land that judged the last one is tagged', tagged(), r.out);
   // (report 95e6d2df: a library that never fitted a land's time was owed for ever, read beside every other each time)
   const b5 = tip(), record = (o) => fs.writeFileSync(owedFile, JSON.stringify(o)), lands = () => JSON.parse(fs.readFileSync(owedFile, 'utf8')).map((o) => `${o.library} ${o.lands}`).join();
   record([{ check: 'the drawing', library: 'q', base: b5 }]);

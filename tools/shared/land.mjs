@@ -39,7 +39,7 @@ import { run as check } from './check-cache.mjs';
 import { mainOf, link, unserved, installMoved, temp, fresh } from './worktree.mjs';
 import { rederive } from './land-projects.mjs';
 import { dependents } from './dependents.mjs';
-import { heardAgain, sayOwed, settleOwed, wordsIn } from './owed.mjs';
+import { heardAgain, owedOf, sayOwed, settleOwed, wordsIn } from './owed.mjs';
 import { createRequire } from 'node:module';
 import { openTitle } from '../toolkit-check/check-parallel.mjs';
 import { greenTag } from '../project-check/pin.mjs';
@@ -505,8 +505,11 @@ async function step(main, me, state) {
   try { for (const l of settleOwed(main, got.owed || [])) say(l); } catch (e) { say(`what this land had no time to judge was not recorded: ${e.message.split('\n')[0]}`); }
   // the tip this land checked whole, tagged on origin (`green/<UTC time>`), the only commits a project may pin (pin.mjs,
   // PS4): a batch's earlier commits reach main unchecked alone. A tag refused is said; the land stands.
-  const tag = greenTag(), tagged = tryGit(dir, 'push', '-q', 'origin', `${checked}:refs/tags/${tag}`);
-  if (!tagged.ok) say(`${tag} not pushed (${tagged.out.split('\n').pop()}): projects cannot pin ${checked.slice(0, 10)} until it is (git push origin ${checked}:refs/tags/${tag})`);
+  // One a library is still owed a judging at is not checked whole: no tag, and the land that judges it tags its own tip.
+  let owing; try { owing = owedOf(main).map((o) => `${o.library} (${o.check})`); } catch { owing = ['what is owed, a record that does not read']; }
+  const tag = greenTag(), tagged = owing.length ? null : tryGit(dir, 'push', '-q', 'origin', `${checked}:refs/tags/${tag}`);
+  if (owing.length) say(`${checked.slice(0, 10)} carries no ${tag.split('/')[0]}/ tag, so no project can pin it: not judged there: ${owing.join(', ')}`);
+  else if (!tagged.ok) say(`${tag} not pushed (${tagged.out.split('\n').pop()}): projects cannot pin ${checked.slice(0, 10)} until it is (git push origin ${checked}:refs/tags/${tag})`);
   // the main checkout first: a project's own builds, run after its contracts are re-derived, call the toolkit there (its
   // snapshot.config.json `toolkit`), so it holds the landed code, and that code's packages, before they do (report 4e500279)
   tryGit(main, 'fetch', '-q', 'origin');
