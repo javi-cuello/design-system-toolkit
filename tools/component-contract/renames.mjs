@@ -24,7 +24,8 @@ import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { BANNER, withProjectIcons } from './to-markup.mjs';
-import { codeName, pascal, propsOf } from './to-markup-props.mjs';
+import { propsOf } from './to-markup-props.mjs';
+import { exportOf } from './to-markup-write.mjs';
 import { langOf } from '../shared/code-names.mjs';
 import { HOUSE } from './to-code.mjs';
 import { homeIn, officials, readJson } from './official.mjs';
@@ -172,7 +173,7 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
     if (only.length && !only.includes(f)) continue;
     const file = path.join(where.projectDir, 'parity', 'from-code', `${f}.json`);
     if (!fs.existsSync(file)) { console.log(`${f}: no from-code reading, so nothing says what its names were`); continue; }
-    const t = { name: pascal(codeName(c)), file: path.join(dir, f, `${f}.tsx`), ...renamesOf(readJson(file), c, { library, settings: settingsOf(f), framework }) };
+    const t = { name: exportOf(c, true), file: path.join(dir, f, `${f}.tsx`), ...renamesOf(readJson(file), c, { library, settings: settingsOf(f), framework }) };
     tables.push(t);
     for (const p of t.props) console.log(`${f}: ${p.from} → ${p.to}${Object.entries(p.values).map(([a, b]) => `, ${a} → ${b}`).join('')}${p.lost.length ? `; no value to go to: ${p.lost.join(', ')}` : ''}${p.note ? ` (${p.note})` : ''}`);
     for (const l of t.left) console.log(`${f}: ${l.from} left, ${l.kind}: ${l.why}`);

@@ -11,7 +11,7 @@ import { inOrder, detachedHost, insideOf, testAt, conditionOf } from './to-marku
 import { drawnThereOf } from './to-markup-part.mjs';
 import { atCopyOf, exportOf } from './to-markup-write.mjs';
 import { tiesOf, writeTies, reachedOf } from './to-markup-ties.mjs';
-import { TRUE, FALSE, EVERYWHERE, raw, all, knowing, simplified, whenCode, choice } from './to-markup-when.mjs';
+import { TRUE, FALSE, EVERYWHERE, knowing, simplified, whenCode, choice } from './to-markup-when.mjs';
 const str = JSON.stringify;
 /* The tree, built once for both frameworks: each element as a tag, its attributes (a literal, or code) and its
    children, printed as JSX or as `h()` calls. */
@@ -553,7 +553,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
     return within(holds, () => drawnThere(part, holds, fill));
   };
   const drew = new Set(); // the parts the markup draws, by id
-  const drawnThere = drawnThereOf({ c, library, lang, settings, jsx, settingsOf, nameIn, props, ref, names, links, copied, spoken, parts, control, inline, gaps, refuse, used, kids, hook, here, within, testOf, byVariant, ownPick, ownIconCall, ownIconInline, tiedGap, wordsFrom, textOf, withParts, partsCode, node, heldNodes, drew });
+  const drawnThere = drawnThereOf({ c, library, lang, settings, jsx, settingsOf, nameIn, props, ref, names, links, copied, spoken, parts, control, inline, gaps, refuse, used, kids, hook, hereNow: () => here, within, testOf, byVariant, ownPick, ownIconCall, ownIconInline, tiedGap, wordsFrom, textOf, withParts, partsCode, node, heldNodes, drew });
   const figmaWordOf = (k) => (c.props[k] || {}).figma || k;
   // a text entry: one input, its own value the Value text and its ::placeholder the Placeholder (to-code's entryOf)
   // (the part its input is: the component's own where that is an input, else the one the row ties to the entry's layers)

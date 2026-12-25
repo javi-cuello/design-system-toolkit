@@ -1,5 +1,6 @@
 # Changelog — figma-component-descriptions
 
+- 1.32.1 (2026-12-25): a component said to have no state axis has no gap for a missing setting, in a library that names no axis for the rest too.
 - 1.32.0 (2026-12-24): a Component kinds row with Part `none` describes the layer its Layers name, a state `on` a layer is said on it, every entry of one value is said, and a boolean's `True` or `False` in the table is read. Case D35.
 - 1.31.0 (2026-12-24): a component whose settings name its own state axis (variants.stateAxes) is read by that axis, and one said to have none has none.
 - 1.30.2 (2026-12-24): scripts/sweep-diff.mjs ends by its exit code, never an exit straight after the print: on a pipe that cut the answer at 64 KB, so a sweep of 3,000 components read as broken JSON.

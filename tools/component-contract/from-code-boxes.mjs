@@ -196,13 +196,13 @@ export function cssOrderOf(n, parent, style, laid) {
 /* A part inside a placed component keeps its place among that component's own children (most of them not read here),
    as the browser lays them out: the walk's place, moved among the children in the flow by their CSS order as cssOrderOf
    reads it, ties as written; one out of the flow (absolute, fixed) keeps its markup place, its order counting for nothing
-   (CSS Flexbox 4.1). A turn's wrapper drawn as no box (`display: contents`, turnOf) is seen through, the part placed where
-   the wrapper stands (a popover's caret a turn wraps, which the sheet orders before its content). Null where the part's
+   (CSS Flexbox 4.1). The wrapper of a turn or a cell (turnOf) is no child of its own, the part placed where
+   it stands, by its own box where it is one (a popover's caret a turn wraps, which the sheet orders before its content). Null where the part's
    parent is not the placed component's host. Runs in the page (passed as source); tested by test-from-code.mjs. */
 export function keptPlace(n, inside, order, style, laid, orderOf) {
-  const seen = (c) => c && c.hasAttribute && c.hasAttribute('data-turn') && style(c).display === 'contents';
+  const wraps = (c) => !!(c && c.hasAttribute && (c.hasAttribute('data-turn') || c.hasAttribute('data-cell'))), seen = (c) => wraps(c) && style(c).display === 'contents';
   const scroll = (c) => !!(c && c.hasAttribute && c.hasAttribute('data-contract-scroll'));
-  const at = seen(n.parentElement) ? n.parentElement : n, held = (c) => (scroll(c) ? [...c.children].flatMap(held) : [c]);
+  const at = wraps(n.parentElement) ? n.parentElement : n, held = (c) => (scroll(c) ? [...c.children].flatMap(held) : [c]);
   let host = at.parentElement; while (scroll(host)) host = host.parentElement;
   if (!inside || !host || host.getAttribute('data-contract-id') !== inside) return null;
   const box = (c) => (seen(c) && c.firstElementChild) || c, kids = [...host.children].flatMap(held).filter((c) => style(c).display !== 'none' && style(c).visibility !== 'hidden');

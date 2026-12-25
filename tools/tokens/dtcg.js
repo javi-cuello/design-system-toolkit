@@ -927,7 +927,7 @@
   var DTCG = {
     slug: slug, pathFor: pathFor, refFor: refFor, collectionSlugs: collectionSlugs, slugsOf: slugsOf, sameNamedVariable: sameNamedVariable,
     colorValue: colorValue, hexOf: hexOf, dimension: dimension,
-    fontWeight: fontWeight, WEIGHTS: WEIGHTS, classify: classify, opacityScale: opacityScale,
+    fontWeight: fontWeight, WEIGHTS: WEIGHTS, classify: classify, opacityScale: opacityScale, isPercent: isPercent,
     buildCollection: buildCollection, typographyToken: typographyToken, lineRatio: lineRatio,
     shadowLayer: shadowLayer, shadowToken: shadowToken, buildEffectStyles: buildEffectStyles,
     paintToken: paintToken, buildPaintStyles: buildPaintStyles, isOpacity: isOpacity, typedByName: typedByName,

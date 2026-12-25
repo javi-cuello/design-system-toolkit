@@ -4,16 +4,15 @@ import { isDeepStrictEqual } from 'node:util';
 import { entryOf, controlOf, partSeg, vectorSvgOf, paragraphed, runCuts, runsUncarried, isDrawing, ownPointerOf, placedPseudo, pointerAt, layerElement } from './to-code.mjs';
 import { roundPaths } from './rules.mjs';
 import { stacked, placedOf, partName, variantDefaults, expand, swapIn, isProp, figmaNames } from './layers.mjs';
-import { takes } from '../shared/web-names.mjs';
 import { opened, propsOf, argsOf, callerNamesOf, pointerWords, at, ownIconDrawn, swapKeysOf, FOREIGN_ATTRS, ICONS, atProps, asPlaced, placedFolder, lackOf, codeValueOf, callerLinksOf, namesTaken, iconsUnset } from './to-markup-props.mjs';
 import { markOf, kindIn, redrawnAsShape, keyOfSwap, heldByKey, twiceWhy, unkeyedWhy, keysStated } from './to-markup-insides.mjs';
 import { atCopyOf } from './to-markup-write.mjs';
 import { TRUE, FALSE, raw, not, all, any, simplified, whenCode, choice } from './to-markup-when.mjs';
 
 /* A part drawn where it `holds`, its condition: everything under it asks nothing that says. `b`: what `build` holds of the
-   component by then; `fill` as in its drawnNode. */
+   component by then, `hereNow` the conditions known to hold where the walk stands, which moves as it goes, so it is asked; `fill` as in its drawnNode. */
 export const drawnThereOf = (b) => {
-  const { c, library, lang, settings, jsx, settingsOf, nameIn, props, ref, names, links, copied, spoken, parts, control, inline, gaps, refuse, used, kids, hook, here, within, testOf, byVariant, ownPick, ownIconCall, ownIconInline, tiedGap, wordsFrom, textOf, withParts, partsCode, node, heldNodes, drew } = b;
+  const { c, library, lang, settings, jsx, settingsOf, nameIn, props, ref, names, links, copied, spoken, parts, control, inline, gaps, refuse, used, kids, hook, hereNow, within, testOf, byVariant, ownPick, ownIconCall, ownIconInline, tiedGap, wordsFrom, textOf, withParts, partsCode, node, heldNodes, drew } = b;
   return (part, holds, fill) => {
     drew.add(part.id);
     const { id, e } = part, when = holds === TRUE ? null : whenCode(holds);
@@ -81,7 +80,7 @@ export const drawnThereOf = (b) => {
       // but that default, or a variant hands the layer back from the prop; the mark of what the caller passes elsewhere,
       // as a <slot>'s own content stands until something is assigned (HTML, the slot element)
       if (e.foreign && e.fallback && icon && !wrapped && icons.length === 1) {
-        const r = ref(icon.name), open = simplified(any(...(c.variants || []).filter(handedBack).map((v) => testOf(v.when)), raw(`${r} == null`), raw(`${r} === ${lang.str(icon.default ?? e.component)}`)), here);
+        const r = ref(icon.name), open = simplified(any(...(c.variants || []).filter(handedBack).map((v) => testOf(v.when)), raw(`${r} == null`), raw(`${r} === ${lang.str(icon.default ?? e.component)}`)), hereNow());
         const frame = within(open, () => ({ tag, attrs: hook(id), children: (kids.get(id) || []).flatMap((k) => node(k, fill)).filter(Boolean) }));
         if (!own && !gaps.includes(`${partName(id)}: ${e.component}, another library's, drawn from the layers the design records where the caller passes its default (a glyph as a box of its size and colour): draw it as the project draws that library's${iconsUnset(library)}`)) gaps.push(`${partName(id)}: ${e.component}, another library's, drawn from the layers the design records where the caller passes its default (a glyph as a box of its size and colour): draw it as the project draws that library's${iconsUnset(library)}`);
         return open === TRUE ? (when ? { when, node: frame } : frame) : [{ when: whenCode(all(holds, open)), node: frame }, { when: whenCode(all(holds, not(open))), node: within(not(open), mark) }];
@@ -129,7 +128,7 @@ export const drawnThereOf = (b) => {
       // (each variant that sets its kind, in the order expand applies them, the combinations last as they stack: a narrower one that sets it
       // back to an instance places the component again there)
       const kinds = (c.variants || []).filter((v) => !pointerWords(c, v.when) && kindIn(v, id)), byOrder = [...kinds.filter((v) => !v.combination), ...stacked(kinds.filter((v) => v.combination))];
-      const detached = simplified(byOrder.reduce((d, v) => (kindIn(v, id) !== 'instance' ? any(testOf(v.when), d) : all(not(testOf(v.when)), d)), FALSE), here);
+      const detached = simplified(byOrder.reduce((d, v) => (kindIn(v, id) !== 'instance' ? any(testOf(v.when), d) : all(not(testOf(v.when)), d)), FALSE), hereNow());
       if (detached === FALSE) return instanceOut(holds);
       // (one the library holds that a variant swaps another library's in for, opened there alone, layers.mjs openForeign:
       // its component, key and props said on the frame, as that variant gives them; where several do, each where it holds)
@@ -196,9 +195,9 @@ export const drawnThereOf = (b) => {
       const swaps = (c.variants || []).filter((v) => swapAt(v) && !(typeof v.set[`${id}.kind`] === 'string' && v.set[`${id}.kind`] !== 'instance'));
       const layers = [...swaps.filter((v) => !v.combination), ...stacked(swaps.filter((v) => v.combination))]
         .map((v) => ({ t: testOf(v.when), e: { ...e, component: swapAt(v).component, key: swapAt(v).key } }))
-        .filter((x) => simplified(x.t, here) !== FALSE);
+        .filter((x) => simplified(x.t, hereNow()) !== FALSE);
       if (layers.some((x) => placedOf(library, x.e) !== placedOf(library, e))) {
-        const alts = [{ t: all(...layers.map((x) => not(x.t))), e }, ...layers.map((x, i) => ({ t: all(x.t, ...layers.slice(i + 1).map((y) => not(y.t))), e: x.e }))].map((x) => ({ ...x, t: simplified(x.t, here) })).filter((x) => x.t !== FALSE);
+        const alts = [{ t: all(...layers.map((x) => not(x.t))), e }, ...layers.map((x, i) => ({ t: all(x.t, ...layers.slice(i + 1).map((y) => not(y.t))), e: x.e }))].map((x) => ({ ...x, t: simplified(x.t, hereNow()) })).filter((x) => x.t !== FALSE);
         return alts.map((x) => { const t = all(w, x.t), item = within(x.t, () => (placedOf(library, x.e) ? placedItem(x.e) : foreignMark(x.e))); return t === TRUE ? item : { when: whenCode(t), node: item }; });
       }
       // (props a pointer state gives it: a copy per such state beside the rest's, each with its state's props, the sheet
@@ -281,8 +280,8 @@ export const drawnThereOf = (b) => {
         if (!alts.length && !gate.some(([, g]) => g)) return base;
         const name = (base || (alts[0] || [])[1] || gate.find(([, g]) => g)[1])[0];
         // a flag that follows this component's own: the test itself
-        if (!gate.length && alts.length === 1 && alts[0][1][1].lit === true && (at0 === false || at0 === undefined)) return [name, { code: whenCode(simplified(alts[0][0], here)) }];
-        const below = (known) => choice(alts.map(([t, g]) => [t, codeOf(g)]), litCode(at0), known), { code, picked } = choice(gate.map(([t, g]) => [t, g ? codeOf(g) : below]), below, here);
+        if (!gate.length && alts.length === 1 && alts[0][1][1].lit === true && (at0 === false || at0 === undefined)) return [name, { code: whenCode(simplified(alts[0][0], hereNow())) }];
+        const below = (known) => choice(alts.map(([t, g]) => [t, codeOf(g)]), litCode(at0), known), { code, picked } = choice(gate.map(([t, g]) => [t, g ? codeOf(g) : below]), below, hereNow());
         return !picked && code === litCode(at0) ? base : [name, { code }];
       }).map((g, i) => { if (g) figOf.set(g, figs[i]); return g; }).filter(Boolean);
       // one icon for a swap Figma keeps per size: the one the instance draws (its glyph's own name, where its insides are

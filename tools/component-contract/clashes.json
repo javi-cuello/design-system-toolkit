@@ -720,7 +720,7 @@
   "opened": true,
   "basis": "page",
   "status": "differs",
-  "where": "to-markup-build.mjs drawnThere; to-markup-props.mjs phrasing",
+  "where": "to-markup-part.mjs drawnThereOf; to-markup-props.mjs phrasing",
   "test": "test-to-markup.mjs",
   "stage": "S4"
  },
@@ -839,7 +839,7 @@
   "opened": true,
   "basis": "page",
   "status": "differs",
-  "where": "to-markup-build.mjs drawnThere; to-markup-write.mjs tsType",
+  "where": "to-markup-part.mjs drawnThereOf; to-markup-write.mjs tsType",
   "test": "test-to-markup.mjs",
   "stage": "S4"
  },
@@ -855,7 +855,7 @@
   "opened": true,
   "basis": "inference",
   "status": "held",
-  "where": "to-markup-build.mjs drawnThere",
+  "where": "to-markup-part.mjs drawnThereOf",
   "test": "test-to-markup.mjs"
  },
  {
@@ -1207,7 +1207,7 @@
   "opened": true,
   "basis": "page",
   "status": "differs",
-  "where": "to-markup-build.mjs drawnThere-481",
+  "where": "to-markup-part.mjs drawnThereOf",
   "test": "test-to-markup.mjs",
   "stage": "S3"
  },

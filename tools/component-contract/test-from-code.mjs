@@ -2267,6 +2267,10 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
     at(content, 0) === 1 && at(caret, 1) === 0 && at(shade, 2) === 2, JSON.stringify([at(content, 0), at(caret, 1), at(shade, 2)]));
   const a = el({}), b = el({ order: '3' }); el({ display: 'block' }, { 'data-contract-id': 'box' }, [a, b]);
   ok('…as written where the component lays them out by no order, and none where the parent is not the component', kept(a, 'box', 0, style, laid, orderOf) === 0 && kept(b, 'box', 1, style, laid, orderOf) === 1 && kept(content, 'other', 0, style, laid, orderOf) === null);
+  // (a cell its row's markup writes round a placed component, and a turn whose wrapper is a box)
+  for (const [mark, st] of [['data-cell', {}], ['data-cell', { display: 'contents' }], ['data-turn', {}]]) {
+    const p = el({}), q = el({}); el({ display: 'flex' }, { 'data-contract-id': 'row' }, [el(st, { [mark]: '' }, [p]), el(st, { [mark]: '' }, [q])]);
+    ok(`…and one in a wrapper marked ${mark}, ${st.display || 'a box'}, keeps the place its wrapper has`, kept(p, 'row', 0, style, laid, orderOf) === 0 && kept(q, 'row', 1, style, laid, orderOf) === 1); }
 }
 
 // the box a gap below 0 is pulled back on is the one the parent lays out: a turned part's wrapper, where to-code writes it

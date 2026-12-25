@@ -871,13 +871,13 @@ export function takeDesignNames({
       const opacities = new Set();
       const seek = (o) => { if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) { if (/(^|\.)opacity$/.test(k) && typeof v === 'string' && v.includes('/')) opacities.add(v); else seek(v); } };
       seek(figmaContract.anatomy); seek(figmaContract.variants);
-      const opacityToken = (n) => { const hit = [...opacities].filter((t) => { const v = Number(val(t)); return v === +(n * 100).toFixed(3); }); return hit.length === 1 ? hit[0] : null; };
-      const adopt = (o, key) => { if (typeof o[key] === 'number') { const t = opacityToken(o[key]); if (t) o[key] = t; } };
+      const opacityToken = (n, id) => { const hit = [...opacities].filter((t) => { const v = Number(val(t, id)); return v === +(n * 100).toFixed(3); }); return hit.length === 1 ? hit[0] : null; };
+      const adopt = (o, key, id) => { if (typeof o[key] === 'number') { const t = opacityToken(o[key], id); if (t) o[key] = t; } };
       A.take('opacity-token', fromCode, () => {
-      for (const e of Object.values(fromCode.anatomy)) adopt(e, 'opacity');
+      for (const [id, e] of Object.entries(fromCode.anatomy)) adopt(e, 'opacity', id);
       for (const v of fromCode.variants) {
-        for (const k of Object.keys(v.set || {})) if (/\.opacity$/.test(k)) adopt(v.set, k);
-        for (const e of Object.values(v.add || {})) adopt(e, 'opacity');
+        for (const k of Object.keys(v.set || {})) if (/\.opacity$/.test(k)) adopt(v.set, k, k.slice(0, -'.opacity'.length));
+        for (const [id, e] of Object.entries(v.add || {})) adopt(e, 'opacity', id);
       }
       });
       // the name the code's mapping gives each enum (its axis), before the design's is looked for

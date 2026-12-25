@@ -469,8 +469,9 @@ export function check(markdown, generated, language = 'en-GB') {
 // One component's: its own state axis where the settings name one (variants.stateAxes, by the one resolver), at rest at that axis's own first option.
 export function settingsOf(opts, name) {
   if (!opts.stateAxes) return opts;
-  const stateAxis = createRequire(import.meta.url)('../../../tools/snapshot/projects.cjs').stateAxisIn(opts, name);
-  return { ...opts, stateAxis, restState: restOf(opts.scales, stateAxis), stateless: stateAxis === null && opts.stateAxis !== null };
+  const { stateAxisIn } = createRequire(import.meta.url)('../../../tools/snapshot/projects.cjs'), stateAxis = stateAxisIn(opts, name);
+  // (said to have none: its own line says null, so a library's axis would not be taken for it)
+  return { ...opts, stateAxis, restState: restOf(opts.scales, stateAxis), stateless: stateAxisIn({ ...opts, stateAxis: 'any' }, name) === null };
 }
 const restOf = (scales, axis) => (axis && Array.isArray((scales || {})[axis]) ? scales[axis][0] : null);
 export function settingsFrom(printed, fileKey) {

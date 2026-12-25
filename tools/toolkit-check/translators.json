@@ -560,10 +560,18 @@
       ]
     },
     {
+      "reason": "part of tools/component-contract/to-code.mjs or tools/component-contract/css.mjs, declared above with the gap tests of the whole",
+      "paths": [
+        "tools/component-contract/component-facts.mjs",
+        "tools/component-contract/css-strokes.mjs"
+      ]
+    },
+    {
       "reason": "part of tools/component-contract/to-markup.mjs, declared above with the gap tests of the whole",
       "paths": [
         "tools/component-contract/to-markup-build.mjs",
         "tools/component-contract/to-markup-insides.mjs",
+        "tools/component-contract/to-markup-part.mjs",
         "tools/component-contract/to-markup-props.mjs",
         "tools/component-contract/to-markup-ties.mjs",
         "tools/component-contract/to-markup-when.mjs",

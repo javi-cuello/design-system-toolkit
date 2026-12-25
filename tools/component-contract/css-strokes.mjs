@@ -6,9 +6,6 @@ export const SIDES = ['top', 'end', 'bottom', 'start'];
 /* Whether a stroke's width is a number Chrome draws otherwise as an outline or a border, which it snaps to whole px (a
    1.4933 outline painted and computed 1px, measured 2026-11-28), than as a shadow's spread, which it paints as written. */
 export const fractional = (v) => typeof v === 'number' && v > 0 && v % 1 !== 0;
-/* Whether a part that scales with its parent can be written as a share of it: the parent's size on that axis, its own
-   offset and its own size, each a number (the parent's above 0). Where not (a parent that hugs or fills, a part with no
-   size or point of its own there), the sheet says it unread. */
 /* A stroke's width by side (top, end, bottom, start): its token or weight, else the weight the stroke records for that
    side (derive's `sides`); null where neither says one, never a width taken for it (no-guess row 91: it was 1). One
    owner for borderBox, strokeChannel and declarations. */

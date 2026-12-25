@@ -139,7 +139,7 @@ export function toReact(c, folder, { naming, library = {}, stylesheet = null, se
     ...t.ids.map((x) => `  const ${x} = useId();`),
     ...(t.chosen ? [`  const ${t.chosen.name} = ${t.chosen.code};`] : []),
     // (at a destination, the other element its kind's page gives it, to-code formOf: the rest of its props are that one's then)
-    ...(t.other ? [`  if (${t.other.when}) return (`, jsxOf({ ...root, tag: t.other.tag, spread: ` {...(rest as unknown as ComponentPropsWithRef<${str(t.other.tag)}>)}`, attrs: [...t.other.attrs, cls, ...t.hooks] }, 2), `  );`] : []),
+    ...(t.other ? [`  if (${t.other.when}) return (`, jsxOf({ ...root, tag: t.other.tag, spread: ` {...(${guarded ? `{ ...rest, onClick: ${t.busy} ? undefined : onClick }` : 'rest'} as unknown as ComponentPropsWithRef<${str(t.other.tag)}>)}`, attrs: [...t.other.attrs, cls, ...t.hooks] }, 2), `  );`] : []),
     `  return (`,
     jsxOf(root, 2),
     `  );`,
