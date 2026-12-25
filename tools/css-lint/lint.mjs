@@ -369,7 +369,7 @@ export const hiddenByScript = (markup, naming) => {
 /* Every `display` the sheets (parse's) give, with what the cascade weighs: importance, layer, specificity, place. */
 const { split, heavier, weightOf } = selectorsOf();
 const displays = (sheets) => sheets.flatMap((sheet) => sheet.rules.flatMap((r) => r.decls.filter((d) => d.prop === 'display').flatMap((d) => split(r.selector).map((s) => s.trim()).map((selector) => ({
-  sheet, selector, at: r.decls.indexOf(d), rule: sheet.rules.indexOf(r), path: r.path, when: r.when, none: /^none\b/.test(d.value), important: /!\s*important$/.test(d.value) })))));
+  sheet, selector, value: d.value, at: r.decls.indexOf(d), rule: sheet.rules.indexOf(r), path: r.path, when: r.when, none: /^none\b/.test(d.value), important: /!\s*important$/.test(d.value) })))));
 /* Whether `a`'s layer comes after `b`'s, where every sheet naming both says so; null where none does or two differ. A
    layer's own rules come after its sublayers', and unlayered ones after every layer (css-cascade-5 §6.4). */
 const later = (a, b, sheets) => {
@@ -418,7 +418,7 @@ export const pastGlobal = (sheets, { unread = false } = {}) => {
 };
 /* The lines where a script sets the attribute. Which element it hides is not in the source, so only a global rule answers for it. */
 export const scriptHides = (source) => source.split('\n').flatMap((line, i) => (/\.hidden\s*=(?!=)|\b(set|toggle)Attribute\(\s*['"`]hidden['"`]/.test(line) ? [i + 1] : []));
-/* The displays that keep a hidden element on the page: { name, selector, sheet, when, told }, `told` false where the
+/* The displays that keep a hidden element on the page: { name, selector, value, sheet, when, told }, `told` false where the
    source does not prove it (an unread sheet, a condition, an order between files, a selector the element may not match, a
    modifier's among them). */
 export const unhidden = (names, sheets, { unread = false } = {}) => {
@@ -428,7 +428,7 @@ export const unhidden = (names, sheets, { unread = false } = {}) => {
     const may = (selector) => { const s = subjectOf(selector); return s !== null && (named.test(s) || !/[.#]|^[a-z]/i.test(s.replace(/\[[^\]]*\]/g, ''))); };
     return all.filter((d) => { const s = d.none ? null : subjectOf(d.selector); return s !== null && (s === '*' || s === '[hidden]' || named.test(s)); })
       .map((d) => [d, outcome(d, all, sheets, { own, may, unread })]).filter(([, o]) => o !== 'hidden')
-      .map(([{ selector, sheet, when }, o]) => ({ name, selector, sheet, when, told: o === 'shown' }));
+      .map(([{ selector, value, sheet, when }, o]) => ({ name, selector, value, sheet, when, told: o === 'shown' }));
   });
 };
 
