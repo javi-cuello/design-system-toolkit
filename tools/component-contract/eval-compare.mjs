@@ -237,7 +237,7 @@ const unanswered = (was) => (was && was.lookup ? `its lookup in the library file
 const TOOLKIT_DRAWN = ['walk', 'code'];
 /* A reading drawn on another route than today's (drawRoute): stale, never compared as the same, whatever else held. One
    drawn before the route was recorded was drawn through the bridge, the one route there was. */
-const ROUTE_SAID = { cloud: "Figma's cloud", bridge: 'the Desktop Bridge' };
+export const ROUTE_SAID = { cloud: "Figma's cloud", bridge: 'the Desktop Bridge' };
 export const routeMoved = (was, today) => (today && today.route && ((was && was.route) || 'bridge') !== today.route ? `drawn through ${ROUTE_SAID[(was && was.route) || 'bridge']}, today's route ${ROUTE_SAID[today.route]}` : null);
 const drawnMoved = (was, today, pin = null) => {
   if (unanswered(was)) return unanswered(was);

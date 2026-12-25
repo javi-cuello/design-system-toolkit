@@ -76,12 +76,12 @@ import { readPanel, panelFile, heldOutFile, readHeldOut } from './panel.mjs';
 import { closureOf } from './site.mjs';
 import { STORED_GAPS } from './stored-state.mjs';
 import { UNDRAWN } from './geometry.mjs';
-import { mechanisms, nearest, stageCauses, PHASE_DETAIL_MAX, phaseLines, guardLabels, readingKeysNow, reportView } from './eval-causes.mjs';
+import { mechanisms, nearest, stageCauses, PHASE_DETAIL_MAX, phaseLines, guardLabels, readingKeysNow, reportView, readTaken } from './eval-causes.mjs';
 import { staleContracts, rewriteHint, panelNames, unknownNames, withPlaced, staleTokens, behindRefusal, walkVersion, measure, reportScope, counts } from './eval-compare.mjs';
 import { pickPanel, ledgerSets, librarySets, figmaRoundLines, drawLedger, figmaBase, roundSaid, report, accessibilityOf, accessibilityLine, diff, scoped, causesOf, staleOf, acceptOutcome, setLines, checkOutcome } from './eval-report.mjs';
 import { drawScreens, draw } from './eval-draw.mjs';
 import { answer } from '../shared/output.mjs';
-import { publishedNow, scratchNow, noteScratch, figmaStaleToday, standing, staleToday, figmaToday, precheckRefusals, todayBuilt } from './eval-today.mjs';
+import { publishedNow, scratchNow, noteScratch, figmaStaleToday, standing, staleToday, figmaToday, precheckRefusals, todayBuilt, onOwnRoute, otherRoutes, keepRoute } from './eval-today.mjs';
 import { rankReadings, drawTargets, adoptAll, serviceForDraw, startService, claimedPorts, PROJECTS_USAGE, openLog, asyncStepRunner, exitOnSignals, drawAll, projectsOptions, runAll, stepRunner, heldOutRefused, holdsLock, shortRead, routeTaken, cloudFallBack, roundsFile, toolkitCommit, REFRESH_LEGS, refresh, readSelf, readTwice, uncheckedLegs, reportRound, mutateVerdict } from './eval-legs.mjs';
 const req = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -658,6 +658,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   if (!panel && heldAll.length && !scopeAll.length) { console.error(`${label}: the held-out set holds every component: nothing left to report`); process.exit(2); }
   if (!panel && heldAll.length) console.log(`${label}: the held-out set's ${heldAll.length} left out of this report`);
   const today = await todayBuilt(label, where, scopeAll);
+  const drawnElsewhere = otherRoutes(today.figma, readTaken(where.projectDir).figma);
+  if (pinned) {
+    today.figma = onOwnRoute(today.figma, readTaken(where.projectDir).figma);
+    for (const [route, fs_] of Object.entries(drawnElsewhere)) console.log(`  ${fs_.length} drawn by the ${route} route, not today's, held to it (info: a push asks for no new drawing over the route): ${fs_.slice(0, 3).join(', ')}${fs_.length > 3 ? ', …' : ''}`);
+  }
   // (the readings' keys just before the measure, so the round binds only readings this measure read: withReadings)
   const before = readingKeysNow(where.projectDir), mAll = measure(where, scopeAll, today, { pinned });
   // (with --held-out, the panel alone is reported and diffed; the held-out set is the round's own lines: reportView)
@@ -705,7 +710,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // (acceptOutcome)
     const was = readJson(file);
     const out = acceptOutcome(was, readJson(causesFile), now, causesOf(m.legs), m.legs, { only, lose, acceptStale, store: contracts(where).map(({ folder }) => folder), held: heldAll });
-    if (out.refused) { console.error(`refused: ${out.refused}`); process.exit(2); }
+    if (out.refused) { console.error(`refused: ${out.refused}${keepRoute(drawnElsewhere, stale.figma)}`); process.exit(2); }
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, JSON.stringify(out.counts, null, 2) + '\n');
     fs.writeFileSync(causesFile, JSON.stringify(out.causes, null, 2) + '\n');

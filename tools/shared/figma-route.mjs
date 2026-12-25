@@ -8,7 +8,7 @@
    morning's "cloud is backup"): no fixed rule; the route is chosen per job, by this file's owner, for the best of speed,
    reliability and capability. What that choice is today, and why:
    - a drawing goes by the Desktop Bridge first: faster per component and the route the stored readings were drawn on (a
-     reading drawn on another route than today's is stale, eval.mjs figmaInputs, so switching routes costs a redraw);
+     reading drawn on another route than today's is stale but at a push, eval.mjs figmaInputs, so switching routes costs a redraw);
    - the cloud takes over where the bridge is unfit for a cause of its own (chooseRoute, cause 'plugin', an import left
      unanswered included), since it shares none of it;
    - a run that must keep one route for its readings names it (TOOLKIT_DRAW_ROUTE=bridge or cloud), and is then never

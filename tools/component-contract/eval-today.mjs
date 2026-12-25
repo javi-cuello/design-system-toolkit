@@ -21,7 +21,7 @@ import { autoLinedLibrary } from './line-box.mjs';
 import { byCodePoint } from '../shared/output.mjs';
 import { readerCode as fromCodeReader, cacheStatsOf } from './from-code.mjs';
 import { readTaken, noteTimes, readingKeysNow, withReadings } from './eval-causes.mjs';
-import { walkVersion, libraryBehind, figmaStale, measure, isStrict, isSameApartFromGaps, isSame, isSameApartFromForeign, isSameApartFromLibrary, rowKinds } from './eval-compare.mjs';
+import { ROUTE_SAID, routeMoved, walkVersion, libraryBehind, figmaStale, measure, isStrict, isSameApartFromGaps, isSame, isSameApartFromForeign, isSameApartFromLibrary, rowKinds } from './eval-compare.mjs';
 import { ledgerSets, librarySets } from './eval-report.mjs';
 const req = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -255,6 +255,20 @@ export function figmaNow(where, label, only = [], log = console.log) {
   try { today.figma = figmaToday(where, label, only); } catch (e) { today.figmaUnchecked = String(e.message).split('\n')[0]; log(`warning: the Figma leg's inputs not checked (${today.figmaUnchecked}): a reading drawn from other ones is not said stale`); }
   return today;
 }
+/* The readings drawn on another route than today's, by that route: { cloud: [folder] }. Today's is the setting's
+   (drawRoute), while a draw may have fallen back to the cloud by itself (chooseRoute). A push holds each to its own
+   (onOwnRoute, eval.mjs --check --pinned), or such a library could not be pushed until all was drawn again (report
+   8425823b); a report, a check by hand and an accept keep today's, and an accept's refusal says the way to keep that
+   route (keepRoute). Pure. */
+// (the route no reading of it has moved from: routeMoved owns what one recorded without a route was drawn by)
+const drawnBy = (taken, f) => Object.keys(ROUTE_SAID).find((route) => !routeMoved((taken[f] || {}).drawnFrom, { route }));
+export function otherRoutes(figma, taken = {}) {
+  const by = {};
+  for (const [f, x] of Object.entries(figma || {})) if (taken[f] && x.route && drawnBy(taken, f) !== x.route) (by[drawnBy(taken, f)] ||= []).push(f);
+  return by;
+}
+export const onOwnRoute = (figma, taken = {}) => figma && Object.fromEntries(Object.entries(figma).map(([f, x]) => [f, { ...x, route: taken[f] ? drawnBy(taken, f) : x.route }]));
+export const keepRoute = (by, stale = []) => Object.entries(by).filter(([, fs_]) => fs_.some((f) => stale.includes(f))).map(([route]) => `; or run it with TOOLKIT_DRAW_ROUTE=${route}, the route some were drawn on`).join('');
 /* Each ledger set's Figma readings stale today, as a report or --check calls them (figmaStale over figmaNow): the sets
    the library's own files make (ledgerSets over every component), each { set, names, stale: { folder: why } }, and
    `unchecked` (why today's inputs could not be computed, every set then unjudged) or null. A component never drawn back

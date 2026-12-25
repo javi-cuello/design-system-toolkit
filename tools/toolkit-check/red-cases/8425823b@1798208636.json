@@ -1,0 +1,7 @@
+{
+ "report": "8425823b",
+ "at": 1798208636,
+ "test": "tools/component-contract/test-eval.mjs",
+ "case": "…and a push holds each reading to the route it was drawn on",
+ "red": "2026-12-25"
+}

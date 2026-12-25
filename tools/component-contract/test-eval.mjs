@@ -1068,6 +1068,9 @@ ok('a component measured since the accept is held until accepted; one that came 
   ok('figmaRoundLines: a line says the route it was drawn by', figmaRoundLines('lib', { legs: { figma: { x: { rows: [] } } } }, { commit: 'c', date: 'd', at: 'draw', route: 'cloud' })[0].route === 'cloud');
   ok('routeMoved: a reading drawn on another route than today\'s is stale; one before the route was recorded was the bridge\'s', /drawn through the Desktop Bridge, today's route Figma's cloud/.test(routeMoved({ spec: 'a' }, { route: 'cloud' }) || '')
     && /drawn through Figma's cloud, today's route the Desktop Bridge/.test(routeMoved({ route: 'cloud' }, { route: 'bridge' }) || '') && routeMoved({ route: 'cloud' }, { route: 'cloud' }) === null && routeMoved({}, { route: 'bridge' }) === null);
+  { const T = await import('./eval-today.mjs'), taken = { a: { drawnFrom: { route: 'cloud' } }, b: { drawnFrom: {} } }, now = { a: { route: 'bridge', drawing: 'd' }, b: { route: 'cloud' }, never: { route: 'bridge' } }, own = T.onOwnRoute?.(now, taken), by = T.otherRoutes?.(now, taken);
+    ok('…and a push holds each reading to the route it was drawn on, every other input as it is today', !!own && !!routeMoved(taken.a.drawnFrom, now.a) && routeMoved(taken.a.drawnFrom, own.a) === null && routeMoved(taken.b.drawnFrom, own.b) === null && own.a.drawing === 'd' && own.never.route === 'bridge' && T.onOwnRoute(undefined, taken) === undefined, JSON.stringify(own));
+    ok('…and an accept refused over a reading of another route says how to keep that route, over any other nothing', JSON.stringify(by) === '{"cloud":["a"],"bridge":["b"]}' && /TOOLKIT_DRAW_ROUTE=cloud/.test(T.keepRoute(by, ['a'])) && !/=bridge/.test(T.keepRoute(by, ['a'])) && T.keepRoute(by, ['never']) === '', JSON.stringify(by)); }
   ok('figmaRoundLines: a held-out line says its set and names no component in its mechanisms, its sets kept; the panel\'s line is as before', line.set === 'held-out' && line.mechanisms.every((g) => !('components' in g)) && JSON.stringify(line.sameSet) === '["x"]' && !('set' in plain));
   const { reportScope, unknownNames } = await import('./eval.mjs');
   { const { checkOutcome, scoped } = await import('./eval.mjs');
@@ -3476,7 +3479,7 @@ if (installedChrome() != null) {
     const btn = { contract: 1, component: 'Button', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] };
     const foot = { contract: 1, component: 'Footer', props: {}, anatomy: { root: { kind: 'container' }, b: { kind: 'instance', parent: 'root', component: 'Button' } }, variants: [] };
     const card = { contract: 1, component: 'Card', props: {}, anatomy: { root: { kind: 'container' } }, variants: [] };
-    for (const [f, x] of [['button', btn], ['footer', foot], ['card', card]]) { put(path.join(where.paths.components, f, 'contract.json'), x); put(path.join(where.paths.components, f, 'figma.json'), { name: x.component }); }
+    for (const [f, x] of [['button', btn], ['footer', foot], ['card', card]]) { put(path.join(where.paths.components, f, 'contract.json'), x); put(path.join(where.paths.components, f, 'figma.json'), { name: x.component, variants: [] }); }
     put(where.paths.tokens, { collections: {} });
     const index = (file) => put(where.paths.index, { components: { button: { file }, footer: { file: 'KEYA' }, card: { file: 'KEYA' } } });
     index('KEYA');
@@ -3495,6 +3498,13 @@ if (installedChrome() != null) {
     put(path.join(where.paths.components, 'card', 'contract.json'), { ...card, anatomy: { root: { kind: 'container', gap: 8 } } });
     const o2 = await own();
     ok('pinned, real keys: a component placed by nothing edited (a token field offers the groups every contract uses) moves every own key', o2.footer !== o1.footer && o2.button !== o1.button);
+    // (report 8425823b: the push gate's command itself, over a reading drawn through the cloud while today's route is the bridge)
+    { const env = { ...process.env, TOOLKIT_DRAW_ROUTE: 'bridge' }; put(path.join(where.projectDir, 'round-trip', 'taken.json'), { figma: { button: { hash: hashOf(JSON.parse(fs.readFileSync(path.join(where.paths.components, 'button', 'contract.json'), 'utf8'))), drawnFrom: { ...figmaInputs(where).button, route: 'cloud' } } } });
+      put(path.join(where.projectDir, 'round-trip', 'button.roundtrip.json'), { rows: [], geometry: [], combinations: 1 });
+      const said = (...more) => { const r = spawnSync(process.execPath, [fileURLToPath(new URL('./eval.mjs', import.meta.url)), '--project', 'acme', '--check', ...more], { encoding: 'utf8', env }); return r.stdout + r.stderr; };
+      const push = said('--pinned'), hand = said();
+      ok('pinned, the command: a cloud reading is held to its route and said, stale by its other inputs alone; a check by hand calls it stale by its route', /1 drawn by the cloud route, not today's, held to it .*: button/.test(push) && !/held to it/.test(hand)
+        && /today's route the Desktop Bridge/.test(hand) && /acme figma: .*stale 1/.test(push) && !/today's route/.test(push), [push.slice(-900), hand.slice(-600)].join('\n--\n')); }
     ctx({ belowZeroGap: true });
     const o3 = await own();
     ok('pinned, real keys: the library\'s settings in the context document move the own keys', o3.button !== o2.button, JSON.stringify([o2, o3]));
