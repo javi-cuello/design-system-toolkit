@@ -1,0 +1,7 @@
+{
+ "report": "f9957cd8",
+ "at": 1798163961,
+ "test": "tools/shared/test-work-metrics.mjs",
+ "case": "the queue history: reds before a land, re-lands, and a window it does not cover is not recorded",
+ "red": "2026-12-25"
+}

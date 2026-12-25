@@ -1,0 +1,7 @@
+{
+ "report": "4ec6fb5a",
+ "at": 1798163958,
+ "test": "tools/claude-hooks/test-loose-ends.mjs",
+ "case": "a message that admits a shortcut is a hit; one that says how the change works is not",
+ "red": "2026-12-25"
+}
