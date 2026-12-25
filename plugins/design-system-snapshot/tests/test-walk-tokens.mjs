@@ -5,8 +5,8 @@ import vm from "node:vm";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
-import { ctx, noLayers, noneAsync, ok, passed, box } from "./walk-bench.mjs";
-import { gives } from "../../../tools/shared/fixtures/answers.mjs";
+import { box, ctx, noLayers, noneAsync, ok, passed, pageOfOne, aliasTo, libraryOf, noStyles } from "./walk-bench.mjs";
+import { heldIn } from "../../../tools/shared/fixtures/answers.mjs";
 const src = readFileSync(fileURLToPath(new URL("../code.js", import.meta.url)), "utf8");
 
 // 0.88.0: each collection records its default mode by name, which need not be its first; an alias into a collection
@@ -21,9 +21,9 @@ const src = readFileSync(fileURLToPath(new URL("../code.js", import.meta.url)), 
     v3: { id: "v3", name: "Hex", key: "k3", scopes: [], resolvedType: "STRING", variableCollectionId: "Primitives", valuesByMode: { "p-1": "#ffffff", "p-2": "#ffffff" } },
   };
   const page = { type: "PAGE", name: "Page", children: [], findAll: noLayers, findAllWithCriteria: noLayers };
-  const ff = { root: { name: "Lib", children: [page], getPluginData: () => "", findAllWithCriteria: noLayers }, fileKey: "K",
-    variables: { getLocalVariablesAsync: noneAsync, getLocalVariableCollectionsAsync: async () => [theme, prim], getVariableByIdAsync: async (id) => vars[id] || null, getVariableCollectionByIdAsync: async (id) => ({ Theme: theme, Primitives: prim })[id] || null },
-    getLocalTextStylesAsync: noneAsync, getLocalPaintStylesAsync: noneAsync, getLocalEffectStylesAsync: noneAsync, getStyleByIdAsync: async () => null };
+  const ff = { root: libraryOf([page]), fileKey: "K",
+    variables: { getLocalVariablesAsync: noneAsync, getLocalVariableCollectionsAsync: async () => [theme, prim], getVariableByIdAsync: heldIn(vars), getVariableCollectionByIdAsync: heldIn({ Theme: theme, Primitives: prim }) },
+    ...noStyles };
   const c = vm.createContext({ figma: ff, console, setTimeout, clearTimeout });
   const t = await vm.runInContext(src + "\n;collectTokens()", c);
   // covers walk: var-modes
@@ -42,7 +42,7 @@ const src = readFileSync(fileURLToPath(new URL("../code.js", import.meta.url)), 
     ok("the walk's slug of a mode answers as tools/tokens/modes.cjs's", JSON.stringify(names.map((n) => slugIn(n))) === JSON.stringify(names.map((n) => slug(n) || "")));
     const led = async (asked, held) => { const a = coll("Theme", [{ name: asked, modeId: "t-a" }], "t-a", ["v1"]), b = coll("Primitives", held.map((name, i) => ({ name, modeId: "p-" + (i + 1) })), "p-1", ["v2"]);
       vars.v2.valuesByMode = Object.fromEntries(held.map((_, i) => ["p-" + (i + 1), i + 1]));
-      const [got, said] = await vm.runInContext(src + "\n;collectTokens().then((t) => [t.collections, boundUnread()])", vm.createContext({ figma: { ...ff, variables: { ...ff.variables, getLocalVariableCollectionsAsync: async () => [a, b], getVariableCollectionByIdAsync: async (id) => ({ Theme: a, Primitives: b })[id] || null } }, console, setTimeout, clearTimeout }));
+      const [got, said] = await vm.runInContext(src + "\n;collectTokens().then((t) => [t.collections, boundUnread()])", vm.createContext({ figma: { ...ff, variables: { ...ff.variables, getLocalVariableCollectionsAsync: async () => [a, b], getVariableCollectionByIdAsync: heldIn({ Theme: a, Primitives: b }) } }, console, setTimeout, clearTimeout }));
       return [got.Theme.values[asked].Fg, got.Theme.aliasTo[asked].Fg.modeId, said.filter((x) => /mode/.test(x.name)).map((x) => [x.name, x.reason])]; };
     const all = [await led("HighContrast", ["Day", "High contrast"]), await led("dark", ["Day", "Dark"]), await led("High-contrast", ["Day", "high contrast", "High-contrast"]), await led("Dim", ["Day", "Night"])];
     ok("…an alias is read in the target's mode of that name whatever its case and separators, the exact name first", JSON.stringify(all) === JSON.stringify([[2, "p-2", []], [2, "p-2", []], [3, "p-3", []], [1, "p-1", []]]), JSON.stringify(all));
@@ -56,7 +56,7 @@ const src = readFileSync(fileURLToPath(new URL("../code.js", import.meta.url)), 
   // covers walk: var-easing-timing
   ok("a time and an easing keep their type, and their value as Figma gives it, float noise aside", JSON.stringify([m.types, m.values.One.Fast, m.values.One.Out, m.values.One.Spring, m.values.One.Hold]) === JSON.stringify([{ Grey: "FLOAT", Hex: "STRING", Fast: "TIMING", Out: "EASING", Spring: "EASING", Hold: "EASING" }, 0.1, { type: "EASE_OUT", easingFunctionCubicBezier: { x1: 0, y1: 0, x2: 0.58, y2: 1 } }, { type: "CUSTOM_SPRING", easingFunctionSpring: { bounce: 0.3 } }, { type: "HOLD" }]), JSON.stringify([m.types, m.values.One]));
   // a colour and an opacity in one variable (VariableComposedColor), either an alias, and one reached through an alias
-  const link = (id) => ({ type: "VARIABLE_ALIAS", id }), teal = { r: 0, g: 128 / 255, b: 128 / 255 };
+  const link = aliasTo, teal = { r: 0, g: 128 / 255, b: 128 / 255 };
   Object.entries({ Teal: teal, Both: { color: link("c0"), opacity: link("v2") }, Own: { color: link("c0"), opacity: 40 }, Typed: { color: { ...teal, a: 0.5 }, opacity: link("v2") }, Through: link("c1"), Lost: { color: link("gone"), opacity: 0.4 } })
     .forEach(([name, value], i) => { vars["c" + i] = { id: "c" + i, name, key: "ck" + i, scopes: [], resolvedType: "COLOR", variableCollectionId: "Primitives", valuesByMode: { "p-1": value, "p-2": value } }; prim.variableIds.push("c" + i); });
   const mixes = (await vm.runInContext(src + "\n;collectTokens()", vm.createContext({ figma: ff, console, setTimeout, clearTimeout }))).collections.Primitives, mix = mixes.values.One, by = (variable) => ({ variable, collection: "Primitives" });
@@ -67,7 +67,7 @@ const src = readFileSync(fileURLToPath(new URL("../code.js", import.meta.url)), 
   const twin = { ...prim, id: "Twin", key: "tk", remote: true, variableIds: ["r0"] };
   vars.r0 = { id: "r0", name: "Teal", key: "rk0", remote: true, scopes: [], resolvedType: "COLOR", variableCollectionId: "Twin", valuesByMode: { "p-1": teal, "p-2": teal } };
   vars.c1.valuesByMode = { "p-1": { color: link("r0"), opacity: link("v2") }, "p-2": { color: link("c0"), opacity: 40 } };
-  const near = { ...ff, variables: { ...ff.variables, getVariableCollectionByIdAsync: async (id) => ({ Theme: theme, Primitives: prim, Twin: twin })[id] || null } };
+  const near = { ...ff, variables: { ...ff.variables, getVariableCollectionByIdAsync: heldIn({ Theme: theme, Primitives: prim, Twin: twin }) } };
   const apart = (await vm.runInContext(src + "\n;collectTokens()", vm.createContext({ figma: near, console, setTimeout, clearTimeout }))).collections.Primitives.values;
   vars.c3.valuesByMode = { "p-1": link("r0"), "p-2": link("c0") };
   const led = (await vm.runInContext(src + "\n;collectTokens()", vm.createContext({ figma: near, console, setTimeout, clearTimeout }))).collections.Primitives.aliasTo;
@@ -78,13 +78,13 @@ const src = readFileSync(fileURLToPath(new URL("../code.js", import.meta.url)), 
 // 0.155.0: an alias says which collections of several modes its value crosses after the first: none, and the value holds in any mode there
 {
   const coll = (id, n, ids) => ({ id, name: id, modes: Array.from({ length: n }, (_, i) => ({ name: `${id} ${i}`, modeId: `${id}-${i}` })), defaultModeId: `${id}-0`, variableIds: ids, isExtension: false });
-  const cols = { Part: coll("Part", 1, ["a", "b"]), Mid: coll("Mid", 1, ["m", "l"]), Theme: coll("Theme", 2, ["t"]) }, link = (id) => ({ type: "VARIABLE_ALIAS", id });
+  const cols = { Part: coll("Part", 1, ["a", "b"]), Mid: coll("Mid", 1, ["m", "l"]), Theme: coll("Theme", 2, ["t"]) }, link = aliasTo;
   const v = (id, c, valuesByMode) => ({ id, name: id, key: `k${id}`, scopes: [], resolvedType: "FLOAT", variableCollectionId: c, valuesByMode });
   const vars = { a: v("a", "Part", { "Part-0": link("m") }), b: v("b", "Part", { "Part-0": link("l") }), m: v("m", "Mid", { "Mid-0": link("t") }), l: v("l", "Mid", { "Mid-0": 4 }), t: v("t", "Theme", { "Theme-0": 1, "Theme-1": 2 }) };
   const page = { type: "PAGE", name: "Page", children: [], findAll: noLayers, findAllWithCriteria: noLayers };
-  const ff = { root: { name: "Lib", children: [page], getPluginData: () => "", findAllWithCriteria: noLayers }, fileKey: "K",
-    variables: { getLocalVariablesAsync: noneAsync, getLocalVariableCollectionsAsync: async () => Object.values(cols), getVariableByIdAsync: async (id) => vars[id] || null, getVariableCollectionByIdAsync: async (id) => cols[id] || null },
-    getLocalTextStylesAsync: noneAsync, getLocalPaintStylesAsync: noneAsync, getLocalEffectStylesAsync: noneAsync, getStyleByIdAsync: async () => null };
+  const ff = { root: libraryOf([page]), fileKey: "K",
+    variables: { getLocalVariablesAsync: noneAsync, getLocalVariableCollectionsAsync: async () => Object.values(cols), getVariableByIdAsync: heldIn(vars), getVariableCollectionByIdAsync: heldIn(cols) },
+    ...noStyles };
   const at = () => vm.runInContext(src + "\n;collectTokens()", vm.createContext({ figma: ff, console, setTimeout, clearTimeout })).then((t) => t.collections.Part.aliasTo["Part 0"]);
   const led = await at();
   // covers walk: var-alias
@@ -101,9 +101,9 @@ const src = readFileSync(fileURLToPath(new URL("../code.js", import.meta.url)), 
   const vars = { v1: { id: "v1", name: "pill-edge", key: "k1", scopes: [], variableCollectionId: "c1", valuesByMode: { m: 1 } }, v2: { id: "v2", name: "pill-edge", key: "k2", scopes: [], variableCollectionId: "c2", valuesByMode: { m: 2 } } };
   const calls = { vars: 0, cols: 0, byId: 0 };
   const page = { type: "PAGE", name: "Page", children: [], findAll: noLayers, findAllWithCriteria: noLayers };
-  const ff = { root: { name: "Lib", children: [page], getPluginData: () => "", findAllWithCriteria: noLayers }, fileKey: "K",
+  const ff = { root: libraryOf([page]), fileKey: "K",
     variables: { getLocalVariablesAsync: async () => (calls.vars++, Object.values(vars)), getLocalVariableCollectionsAsync: async () => (calls.cols++, [one, two]), getVariableByIdAsync: async (id) => (calls.byId++, vars[id] || null), getVariableCollectionByIdAsync: async (id) => (calls.byId++, ({ c1: one, c2: two })[id] || null) },
-    getLocalTextStylesAsync: noneAsync, getLocalPaintStylesAsync: noneAsync, getLocalEffectStylesAsync: noneAsync, getStyleByIdAsync: async () => null };
+    ...noStyles };
   const c = vm.createContext({ figma: ff, console, setTimeout, clearTimeout });
   const { collectTokens: tokens, walk: w, variable: v, collectionOf: co, namesShared: ns } = vm.runInContext(src + "\n;({ collectTokens, walk, variable, collectionOf, namesShared })", c);
   const layer = { ...box("Pill", "FRAME"), strokes: [{ type: "SOLID", visible: true, opacity: 1, color: { r: 0, g: 0, b: 0 }, boundVariables: { color: { type: "VARIABLE_ALIAS", id: "v2" } } }], strokeWeight: 1 };
@@ -132,11 +132,11 @@ const src = readFileSync(fileURLToPath(new URL("../code.js", import.meta.url)), 
   // (its layers reached as children, in the one walk the variables take: a second, by findAll, ran the cloud out of memory, 2026-12-10)
   const comp = { type: "COMPONENT", name: "Box", parent: null, ...bound, children: [label], findAll: () => { throw new Error("a second walk of every layer, by findAll"); } };
   label.parent = comp;
-  const page = { type: "PAGE", name: "Page", children: [comp], findAll: () => [comp], findAllWithCriteria: ({ types }) => (types.includes("COMPONENT") ? [comp] : []) };
+  const page = pageOfOne(comp);
   // (a round trip's drawing page, whose layers are never searched: one holds a shadow no component uses)
   const drawing = { type: "PAGE", name: "Round trip · Box", children: [], findAll: noLayers, findAllWithCriteria: () => { throw new Error("searched a drawing page"); } };
-  const ff = { root: { name: "Lib", children: [page, drawing], getPluginData: () => "", findAllWithCriteria: noLayers }, fileKey: "K",
-    variables: { getLocalVariablesAsync: noneAsync, getLocalVariableCollectionsAsync: noneAsync, getVariableByIdAsync: async (id) => vars[id] || null, getVariableCollectionByIdAsync: async (id) => ({ s1: one, s2: two, s3: three })[id] || null },
+  const ff = { root: libraryOf([page, drawing]), fileKey: "K",
+    variables: { getLocalVariablesAsync: noneAsync, getLocalVariableCollectionsAsync: noneAsync, getVariableByIdAsync: heldIn(vars), getVariableCollectionByIdAsync: heldIn({ s1: one, s2: two, s3: three }) },
     getLocalTextStylesAsync: noneAsync, getLocalPaintStylesAsync: noneAsync, getLocalEffectStylesAsync: noneAsync, getStyleByIdAsync: async (id) => (id === "S:e1" ? shadow : null) };
   const c = vm.createContext({ figma: ff, console, setTimeout, clearTimeout });
   const t = await vm.runInContext(src + "\n;collectTokens()", c);
@@ -165,10 +165,10 @@ const src = readFileSync(fileURLToPath(new URL("../code.js", import.meta.url)), 
     vn: v("vn", "Min width", nav, { "n-xl": 1200, "n-s": 320 }, { hiddenFromPublishing: true }) };
   const bound = { boundVariables: { paddingLeft: { type: "VARIABLE_ALIAS", id: "vr" }, minWidth: { type: "VARIABLE_ALIAS", id: "vn" } } };
   const comp = { type: "COMPONENT", name: "Box", parent: null, ...bound, findAll: noLayers };
-  const page = { type: "PAGE", name: "Page", children: [comp], findAll: () => [comp], findAllWithCriteria: ({ types }) => (types.includes("COMPONENT") ? [comp] : []) };
-  const ff = { root: { name: "Lib", children: [page], getPluginData: () => "", findAllWithCriteria: noLayers }, fileKey: "K",
-    variables: { getLocalVariablesAsync: async () => [vars.vl], getLocalVariableCollectionsAsync: async () => [local], getVariableByIdAsync: async (id) => vars[id] || null, getVariableCollectionByIdAsync: async (id) => ({ L1: local, R1: far, R2: nav })[id] || null },
-    getLocalTextStylesAsync: noneAsync, getLocalPaintStylesAsync: noneAsync, getLocalEffectStylesAsync: noneAsync, getStyleByIdAsync: async () => null };
+  const page = pageOfOne(comp);
+  const ff = { root: libraryOf([page]), fileKey: "K",
+    variables: { getLocalVariablesAsync: async () => [vars.vl], getLocalVariableCollectionsAsync: async () => [local], getVariableByIdAsync: heldIn(vars), getVariableCollectionByIdAsync: heldIn({ L1: local, R1: far, R2: nav }) },
+    ...noStyles };
   // (a name both hold, bound from the remote's: recorded under the entry's name, as the tokens hold it)
   const dupL = v("vdl", "gap", local, { "l-1": 1 }), dupR = v("vdr", "gap", far, { "r-1": { type: "VARIABLE_ALIAS", id: "vr" } });
   bound.boundVariables.itemSpacing = { type: "VARIABLE_ALIAS", id: "vdr" };
@@ -195,7 +195,7 @@ const src = readFileSync(fileURLToPath(new URL("../code.js", import.meta.url)), 
   const read = async (flip) => {
     const col = (id, name, modes, variableIds) => ({ id, key: id.split(":")[1].split("/")[0], name, remote: true, modes, defaultModeId: modes[0].modeId, variableIds, isExtension: false });
     const v = (id, name, c, values) => ({ id, name, key: id.split(":")[1].split("/")[0], scopes: [], remote: true, variableCollectionId: c.id, valuesByMode: values });
-    const a = (id) => ({ type: "VARIABLE_ALIAS", id });
+    const a = aliasTo;
     // the base colours: one copy whose list holds Neutral300A twice, the later import's 14 and the earlier's 40
     const base = col("VariableCollectionId:kbase/2242:140", "Base color", [{ name: "Value", modeId: "b:0" }], []);
     // the colour collection in two imports: the old aliases the old Neutral300A, the new the new one; mode ids differ
@@ -217,9 +217,9 @@ const src = readFileSync(fileURLToPath(new URL("../code.js", import.meta.url)), 
     if (flip) comps.reverse();
     const cols = Object.fromEntries([base, oldC, newC, helper].map((c) => [c.id, c]));
     const page = { type: "PAGE", name: "Page", children: comps, findAll: () => comps, findAllWithCriteria: ({ types }) => (types.includes("COMPONENT") ? comps : []) };
-    const ff = { root: { name: "Lib", children: [page], getPluginData: () => "", findAllWithCriteria: noLayers }, fileKey: "K",
-      variables: { getLocalVariablesAsync: noneAsync, getLocalVariableCollectionsAsync: noneAsync, getVariableByIdAsync: async (id) => vars[id] || null, getVariableCollectionByIdAsync: async (id) => cols[id] || null },
-      getLocalTextStylesAsync: noneAsync, getLocalPaintStylesAsync: noneAsync, getLocalEffectStylesAsync: noneAsync, getStyleByIdAsync: async () => null };
+    const ff = { root: libraryOf([page]), fileKey: "K",
+      variables: { getLocalVariablesAsync: noneAsync, getLocalVariableCollectionsAsync: noneAsync, getVariableByIdAsync: heldIn(vars), getVariableCollectionByIdAsync: heldIn(cols) },
+      ...noStyles };
     const t = await vm.runInContext(src + "\n;collectTokens()", vm.createContext({ figma: ff, console, setTimeout, clearTimeout }));
     return t.collections;
   };

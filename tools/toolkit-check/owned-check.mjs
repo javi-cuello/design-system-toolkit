@@ -24,6 +24,7 @@
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { join, relative, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+// counts less (2026-12-25, C1): a generated block may hold another now, the mode slug's, which the older reader took for a block with the wrong end and read whole as typed by hand
 import { counting, countRoot, sayCount } from '../shared/count.mjs';
 import { walkRepo } from '../shared/walk.mjs';
 import { blankGenerated } from '../../skills/figma-plugin-creator/scripts/conformance.mjs';

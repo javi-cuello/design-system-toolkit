@@ -14,6 +14,7 @@
  * (figma-nodes.json) and ARIA roles (vendor/aria-roles.json). A CSS property or a Figma field is told by a name of more
  * than one word (`border-radius`, `itemSpacing`), since `width` or `name` is anyone's; a Figma type by its capitals.
  *
+ * counts less (2026-12-25, A5): a generated block may hold another now, the mode slug's, which the older reader took for a block with the wrong end and read whole as typed by hand
  * counts less (2026-12-25, A5): a list of comparisons is named by its words in alphabetical order, so each one the older count names is still counted here, under its sorted name
  * Not opened: Python, shell, scripts inside HTML, Sass, JSON, a script's own tests and fixtures, vendored files and what
  * a generator wrote; nor a name put together at run time.

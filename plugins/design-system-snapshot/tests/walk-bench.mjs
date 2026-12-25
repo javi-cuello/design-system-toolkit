@@ -25,6 +25,12 @@ export const box = (name, type, children = [], visible = true) => ({ name, type,
 export const words = (extra) => ({ ...box("Words", "TEXT"), characters: "Read more", textStyleId: "", textAlignHorizontal: "LEFT", fontSize: 14, fontName: { family: "Inter", style: "Regular" }, ...extra });
 // (a page searched as Figma searches one, by a test and by types, over the components directly on it)
 export const searchable = (page) => { page.findAll = (f) => page.children.filter(f); page.findAllWithCriteria = ({ types }) => page.children.filter((n) => types.includes(n.type)); };
+// a page of one component, searched as Figma searches one; a variable's alias to another by its id; and what of a file the
+// variables' cases do not ask
+export const pageOfOne = (comp) => ({ type: "PAGE", name: "Page", children: [comp], findAll: always([comp]), findAllWithCriteria: ({ types }) => (types.includes("COMPONENT") ? [comp] : []) });
+export const aliasTo = (id) => ({ type: "VARIABLE_ALIAS", id });
+export const libraryOf = (children) => ({ name: "Lib", children, getPluginData: always(""), findAllWithCriteria: noLayers });
+export const noStyles = { getLocalTextStylesAsync: noneAsync, getLocalPaintStylesAsync: noneAsync, getLocalEffectStylesAsync: noneAsync, getStyleByIdAsync: gives(null) };
 // a slot and a text of a set, each bound to a property of its own by Figma's key
 export const slot = (id, name, ref) => ({ ...box(name, "SLOT"), id, componentPropertyReferences: { slotContentId: ref } });
 export const text = (id, name, words, ref) => ({ ...box(name, "TEXT"), id, characters: words, componentPropertyReferences: { characters: ref } });

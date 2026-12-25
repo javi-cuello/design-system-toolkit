@@ -7,7 +7,7 @@ import vm from "node:vm";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
-import { figma, findById, ctx, cutShortNow, boundOn, walk, unrecorded, flippedWalk, finishedLine, propLinks, unboundPaints, componentName, collectComponents, place, loadPages, drawnIn, familyMetric, autoLineAt, unescaped, VERSION, freshLookups, nameKey, sharedOf, sizedLike, timingNow, laterModeVersions, readAs, copiesAre, ok, passed, eq, box, words, searchable, noLayers, noneAsync, slot, text } from "./walk-bench.mjs";
+import { figma, findById, ctx, cutShortNow, boundOn, walk, unrecorded, flippedWalk, finishedLine, propLinks, unboundPaints, componentName, collectComponents, place, loadPages, drawnIn, familyMetric, autoLineAt, unescaped, VERSION, freshLookups, nameKey, sharedOf, sizedLike, timingNow, laterModeVersions, readAs, copiesAre, ok, passed, eq, box, words, searchable, noLayers, noneAsync, slot, text, pageOfOne, aliasTo } from "./walk-bench.mjs";
 import { gives, always, heldIn } from "../../../tools/shared/fixtures/answers.mjs";
 import { pluginRoot } from "../../../tools/shared/fixtures/plugin-file.mjs";
 
@@ -560,7 +560,7 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
 // 0.116.1: the bound variables read layer by layer, none held (findAll() ran Figma's cloud out of memory): the same ids,
 // a variant's, a nested layer's fill and stroke, an instance's insides and a lone component's, a scratch-free page
 {
-  const alias = (id) => ({ type: "VARIABLE_ALIAS", id });
+  const alias = aliasTo;
   const leaf = { type: "RECTANGLE", name: "Dot", fills: [{ type: "SOLID", boundVariables: { color: alias("v:fill") } }], strokes: [{ type: "SOLID", boundVariables: { color: alias("v:stroke") } }], boundVariables: {} };
   const inst = { type: "INSTANCE", name: "Icon", boundVariables: {}, children: [{ type: "VECTOR", name: "Glyph", fills: [{ type: "SOLID", boundVariables: { color: alias("v:deep") } }], boundVariables: {} }] };
   const variant = { type: "COMPONENT", name: "Size=S", boundVariables: { paddingLeft: alias("v:pad") }, children: [{ type: "FRAME", name: "Row", boundVariables: { itemSpacing: alias("v:gap") }, children: [leaf, inst] }] };
@@ -577,7 +577,7 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
 // variable bound only inside it (a nested favicon's colour, the one binding of a remote collection) was never reached, and the
 // tokens lacked that collection where the walk, which builds the instance (kidsOf), named it. Report 7ab5305e.
 {
-  const alias = (id) => ({ type: "VARIABLE_ALIAS", id });
+  const alias = aliasTo;
   const shown = { type: "VECTOR", name: "Vector", visible: true, boundVariables: { fills: [alias("v:brand")] }, fills: [] };
   const hidden = { type: "VECTOR", name: "Hidden", visible: false, boundVariables: { fills: [alias("v:hidden")] }, fills: [] };
   let built = false;
@@ -607,7 +607,7 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
 // main is read once, whole, those met inside it too; one that cannot be read is said, never read as binding none.
 // Report ae1c4b66.
 {
-  const alias = (id) => ({ type: "VARIABLE_ALIAS", id });
+  const alias = aliasTo;
   const reads = {};
   const main = (id, key, x = {}) => {
     const kids = ["A", "B"].map((v) => ({ type: "COMPONENT", id: id + v, name: "State=" + v, remote: true, boundVariables: v === "B" ? { opacity: alias("v:" + key) } : {}, children: [] }));
@@ -665,14 +665,14 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
   const b = await slow.run.boundOn([slow.page]), after = await slow.run.main(hung[3]);
   ok("three mains the bindings' read had no answer for are said, and leave the walk its own three tries", JSON.stringify(slow.run.said()) === "[0,0,0]" && after === dot && /4 instance/.test(b.unread[0].reason), JSON.stringify([slow.run.said(), b.unread]));
   // (the audit's facts: a variable Figma refuses, or never gives, is said beside the names it gave)
-  const alias = (id) => ({ type: "VARIABLE_ALIAS", id });
+  const alias = aliasTo;
   const facts = async (ask) => { const f = at([{ type: "FRAME", id: "f", name: "Row", children: [], explicitVariableModes: { "VariableCollectionId:1:1": "m" }, boundVariables: { itemSpacing: alias("v:a"), width: alias("v:b") } }], { variables: { ...figma.variables, getLocalVariablesAsync: noneAsync, getLocalVariableCollectionsAsync: noneAsync, getVariableCollectionByIdAsync: async () => null, getVariableByIdAsync: async (id) => (id === "v:b" ? ask() : { id, name: id }) }, getLocalTextStylesAsync: noneAsync, getLocalPaintStylesAsync: noneAsync, getLocalEffectStylesAsync: noneAsync }); const r = await f.run.collectFacts(); return [r.used.map((v) => v.name).join(), (r.unreadable || []).map((u) => u.reason).join()]; };
   const [threw, never, gone] = [await facts(() => Promise.reject(new Error("no connection"))), await facts(() => new Promise(() => {})), await facts(async () => null)];
   ok("a variable the components bind that Figma refuses or never gives is said in the facts, never left out as unused; one it says is gone is not", [threw, never].every(([u, w]) => u === "v:a" && /did not give 1 variable/.test(w)) && gone[0] === "v:a" && gone[1] === "", JSON.stringify([threw, never, gone]));
 }
 // 0.150.0: a read Figma refuses (its promise rejects, its property throws) is said, with the layer and the field that hold it
 {
-  const no = () => Promise.reject(new Error("no connection")), alias = (id) => ({ type: "VARIABLE_ALIAS", id });
+  const no = () => Promise.reject(new Error("no connection")), alias = aliasTo;
   const run = (row, x = {}, end = "") => {
     const comp = { ...box("Card", "COMPONENT", [row]), id: "1:1", key: "kc", componentPropertyDefinitions: {} };
     const page = { type: "PAGE", id: "p1", name: "Card", loadAsync: async () => {}, children: [comp] }; comp.parent = page;
@@ -1303,7 +1303,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const was = { ...figma.variables };
   Object.assign(figma.variables, { getVariableByIdAsync: async (id) => vars[id] || null, getLocalVariablesAsync: async () => Object.values(vars), getVariableCollectionByIdAsync: async (id) => colls[id] || null });
   freshLookups();
-  const alias = (id) => ({ type: "VARIABLE_ALIAS", id });
+  const alias = aliasTo;
   const layer = { ...box("Pill", "FRAME"), itemSpacing: 8, layoutMode: "HORIZONTAL", paddingTop: 0, paddingRight: 0, paddingBottom: 0, paddingLeft: 0, primaryAxisAlignItems: "MIN", counterAxisAlignItems: "MIN",
     boundVariables: { itemSpacing: alias("v:c") }, strokes: [{ type: "SOLID", visible: true, opacity: 1, color: { r: 0, g: 0, b: 0 }, boundVariables: { color: alias("v:b") } }], strokeWeight: 1 };
   const w = await walk(layer, 0);
@@ -1385,7 +1385,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
 // a scoped headless run (another plugin's, SCOPE set) records a binding's collection as a whole run does: the names
 // shared are those every collection the tokens hold shares, another library's too, never the file's own alone
 {
-  const alias = (id) => ({ type: "VARIABLE_ALIAS", id });
+  const alias = aliasTo;
   const vars = { "v:l": { id: "v:l", key: "kl", name: "pill-edge", variableCollectionId: "c:l", remote: false, scopes: [], valuesByMode: { m: { r: 0, g: 0, b: 0, a: 1 } } },
     "Lib/v:r": { id: "Lib/v:r", key: "kr", name: "Pill Edge", variableCollectionId: "c:r", remote: true, scopes: [], valuesByMode: { mr: { r: 1, g: 0, b: 0, a: 1 } } } };
   const colls = { "c:l": { id: "c:l", name: "Shades", modes: [{ modeId: "m", name: "Value" }], defaultModeId: "m", variableIds: ["v:l"] },
@@ -1859,7 +1859,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const cols = { "c134:a": { id: "c134:a", key: "ck-a", name: "Theme", remote: false, modes: [{ modeId: "m:light", name: "Light" }, { modeId: "m:dark", name: "Dark" }], defaultModeId: "m:light", variableIds: [] } };
   figma.variables.getVariableByIdAsync = async (id) => vars[id] || was.v(id);
   figma.variables.getVariableCollectionByIdAsync = async (id) => cols[id] || was.c(id);
-  const alias = (id) => ({ type: "VARIABLE_ALIAS", id });
+  const alias = aliasTo;
   const paint = (id) => ({ type: "SOLID", visible: true, opacity: 1, color: { r: 0, g: 0, b: 0 }, boundVariables: { color: alias(id) } });
   // a variant binding a padding, a fill, a gradient stop and a shadow's colour; a second variant a same-named fill of another collection
   const leaf = (id, name, extra = {}) => ({ ...box(name, "FRAME"), id, ...extra });
@@ -1984,7 +1984,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const v = (id, name, col, values, extra = {}) => ({ id, name, key: "k" + id, scopes: [], variableCollectionId: col, valuesByMode: values, ...extra });
   const vars = { v1: v("v1", "Ink", "T1", { "t-l": 1, "t-d": 2 }), va: v("va", "pad/a", "s1", { "a-m": 1 }, { remote: true }), vb: v("vb", "pad/b", "s2", { "b-n": 2 }, { remote: true }) };
   const comp = { type: "COMPONENT", name: "Box", parent: null, boundVariables: { paddingLeft: { type: "VARIABLE_ALIAS", id: "va" }, itemSpacing: { type: "VARIABLE_ALIAS", id: "vb" } }, children: [] };
-  const page = { type: "PAGE", name: "Page", children: [comp], findAll: () => [comp], findAllWithCriteria: ({ types }) => (types.includes("COMPONENT") ? [comp] : []) };
+  const page = pageOfOne(comp);
   const style = { type: "TEXT", name: "Body", key: "ts1", fontName: { family: "Inter", style: "Regular" }, fontSize: 16, lineHeight: { unit: "PIXELS", value: 24 }, letterSpacing: { unit: "PIXELS", value: 0 }, boundVariables: { fontSize: { type: "VARIABLE_ALIAS", id: "v1" } } };
   const ff = { root: { name: "Lib", children: [page], getPluginData: () => "", findAllWithCriteria: noLayers }, fileKey: "K",
     variables: { getLocalVariablesAsync: async () => [vars.v1], getLocalVariableCollectionsAsync: async () => [theme], getVariableByIdAsync: async (id) => vars[id] || null, getVariableCollectionByIdAsync: async (id) => ({ T1: theme, s1: one, s2: two })[id] || null },
@@ -2007,7 +2007,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const says = [(await vm.runInContext("textStyleBindings", near)({ ...style, boundVariables: far("fontSize") })).fontSize, (await vm.runInContext("effectLayer", near)(blur)).bound.blur, (await vm.runInContext("effectLayer", near)(blur, { id: "n" })).bound.blur, (await vm.runInContext("textStyleBindings", near)(style)).fontSize].map((b) => b.collection);
   ok("a text style's, an effect style's and a layer's effect binding each name another library's collection of a local one's name apart", says.join() === "Theme (remote),Theme (remote),Theme (remote),Theme", says.join());
   // 0.149.0: a paint style says its own binding too, and a text style keeps the id of one Figma does not answer
-  const to = (id) => ({ type: "VARIABLE_ALIAS", id }), ink = (id) => ({ type: "SOLID", color: { r: 0, g: 0, b: 0 }, opacity: 1, ...(id && { boundVariables: { color: to(id) } }) });
+  const to = aliasTo, ink = (id) => ({ type: "SOLID", color: { r: 0, g: 0, b: 0 }, opacity: 1, ...(id && { boundVariables: { color: to(id) } }) });
   const stop = (position, id) => ({ position, color: { r: 0, g: 0, b: 0, a: 1 }, ...(id && { boundVariables: { color: to(id) } }) });
   const painted = [{ name: "Far", paints: [{ ...ink("v1"), visible: false }, ink("vr")] }, { name: "Fade", paints: [{ type: "GRADIENT_LINEAR", opacity: 1, gradientTransform: [[1, 0, 0], [0, 1, 0]], gradientStops: [stop(0), stop(1, "v1")] }] }, { name: "Lost", paints: [ink("v-gone")] }, { name: "Plain", paints: [ink()] }];
   const pc = vm.createContext({ figma: { ...ff, getLocalPaintStylesAsync: async () => painted, variables: { ...ff.variables, getVariableCollectionByIdAsync: async (id) => ({ T1: theme, T9: twin })[id] || null } }, console, setTimeout, clearTimeout });

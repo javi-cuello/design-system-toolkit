@@ -21,6 +21,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { tokens, is } from './test-outside-lists.mjs';
+// counts less (2026-12-25, C2): a generated block may hold another now, the mode slug's, which the older reader took for a block with the wrong end and read whole as typed by hand
 // counts less (2026-12-24, C2): the snapshot plugin's copies of its owners' functions are written in by its sync.mjs now, so they are generated text, no second writing
 import { blankGenerated } from '../../skills/figma-plugin-creator/scripts/conformance.mjs';
 import { countRoot, counting, sayCount } from '../shared/count.mjs';
