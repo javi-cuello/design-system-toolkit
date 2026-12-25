@@ -205,6 +205,8 @@ const refusedExit = (name, re, stage = 'S0', not = null) => { const r = run('--e
   const told = (id, said, refused) => { agentKept(id, 'Explore', '2099-01-01T00:00:00Z', `sweep of S0 at ${landed}: ${AREAS.join(', ')}`, said, refused); return swap(3, `docs: clean — read by agent ${id}: the whole diff of it`); };
   sweep('…or one whose own report found faults there', /agent f1b2c3d4e5 did not find docs clean: it reported "docs: 5 left, README\.md:3"/, told('f1b2c3d4e5', ['code: clean', 'docs: 5 left, README.md:3']));
   sweep('…or that calls it cleanish', /did not find docs clean/, told('f1b2c3d4e5', ['docs: clean-ish, two left']));
+  sweep('…or calls it clean and names a find after it', /did not find docs clean/, told('f1b2c3d4e5', ['docs: clean, but 5 left']));
+  sweep('…or sets the find in bold under it', /did not find docs clean: it reported "docs: 5 left"/, told('f1b2c3d4e5', ['docs: clean', '**docs:** 5 left']));
   sweep('…or says nothing of it', /agent f1b2c3d4e5 reported nothing of docs/, told('f1b2c3d4e5', ['Ready, all good']));
   sweep('…or whose report was refused', /reported nothing of docs/, told('f1b2c3d4e5', ['docs: clean'], true));
   sweep('…or never came', /reported nothing of docs/, told('f1b2c3d4e5', []));

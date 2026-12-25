@@ -284,12 +284,13 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
   const numAt=(k,m)=>typeof k==="number"?k:k.inModes(m);
   const fade=(p,k)=>p&&(k>=1?p:Object.assign({},p,typeof k==="number"?{}:under(p,k),{inModes:m=>{ const c=p.inModes(m), x=numAt(k,m); return c.unread?c:x.unread?x:Object.assign({},c,{a:def(c.a,1)*x},x===0&&typeof k!=="number"?{out:true}:{}); }}));
   const times=(a,b)=>typeof a==="number"&&typeof b==="number"?a*b:Object.assign(under(...[a,b].map(k=>typeof k==="number"?raw():k)),{inModes:m=>{ const [x,y]=[a,b].map(k=>numAt(k,m)); return x.unread?x:y.unread?y:x*y; }});
-  // A layer's number in the modes that move it, as `as` reads it: `drawn` where none does, or where its variable cannot be
+  // A layer's number in the modes that move it, as `as` reads it: `drawn` where none does (never of one a pin holds at 0,
+  // which is not shown: its own reading says so), or where its variable cannot be
   // read, which is said. A weight that is a word is known where it is the one drawn.
   const numberModes=async(n,field,pins,drawn,as)=>{ const al=n.boundVariables&&[].concat(n.boundVariables[field]||[])[0]; if(!al||!al.id) return drawn;
     const t=await resolveVar(al.id,pins,true), c=t&&t.numbers;
     if(!c) return Object.assign(raw(drawn),{more:"its "+({opacity:"opacity",fontSize:"font size"}[field]||"font weight")+" is bound to a variable this run cannot read, so it is judged only at the one Figma drew"});
-    return Object.keys(c.cols).length||c.more?Object.assign({},c,{inModes:m=>{ const x=c.inModes(m); return x.unread?x:typeof x==="number"?(as?as(x):x):n.fontName&&x===n.fontName.style?drawn:{unread:"a "+({fontSize:"font size"}[field]||"font weight")+" of "+x+" is no number"}; }}):drawn; };
+    return Object.keys(c.cols).length||c.more||n[field]===0?Object.assign({},c,{inModes:m=>{ const x=c.inModes(m); return x.unread?x:typeof x==="number"?(as?as(x):x):n.fontName&&x===n.fontName.style?drawn:{unread:"a "+({fontSize:"font size"}[field]||"font weight")+" of "+x+" is no number"}; }}):drawn; };
   // Whether a text is large (WCAG 1.4.3: 24px, or 18.66px bold), a yes or no, or one a mode moves: by the variables its part is
   // bound to (`own`, runsOf), where its parts differ
   const largeIn=async(text,part,pins)=>{ const n=part.own||text, own=!!part.own||part.fontSize===n.fontSize&&part.fontWeight===n.fontWeight, size=own?await numberModes(n,"fontSize",pins,part.fontSize):part.fontSize;

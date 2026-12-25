@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { planGate, stopGate, planPath, advance, openPlans, OUTCOME, methodGaps, methodTerms } from './gates.mjs';
-import { planDone, noteCurrent, revalidationGaps, currentFile, REVALIDATE_FROM, progressGaps, logProgress, progressFile, appetiteMs, startFile, sizeGaps, pieceStart, pieceEnd, goalHash, lessonGaps } from './stages.mjs';
+import { planDone, noteCurrent, revalidationGaps, currentFile, REVALIDATE_FROM, progressGaps, logProgress, progressFile, appetiteMs, startFile, sizeGaps, pieceStart, pieceEnd, goalHash, lessonGaps, phaseGaps, deviates } from './stages.mjs';
 import { principleList, principleGaps, judged } from './moves.mjs';
 import { listOf } from '../toolkit-check/principles.mjs';
 import { note } from './refusals.mjs';
@@ -178,6 +178,12 @@ test('method: the terms an Aim lists, each piece\'s ticks, and the course review
   assert.deepEqual(methodGaps(plan(ok + '\ncourse: a\ncourse: b', tick, '2026-11-20, after 2'), day), [], 'two pieces since, the same day');
   assert.match(methodGaps(plan(ok + '\ncourse: a\ncourse: b\ncourse: c', tick, '2026-11-20, after 2'), day).join(), /after 5/, 'every third course line');
   assert.deepEqual(methodGaps(plan(ok + '\ncourse: a\ncourse: b\ncourse: c', tick, '2026-11-20, after 2\n2026-11-20, after 5: stop the field-by-field fixes'), day), [], 'the latest entry counts');
+});
+
+test('a "Current stage:" line a fence or a comment never closed hides is a gap; one shown as an example is none', () => {
+  for (const open of ['```', '<!-- a note']) assert.match(phaseGaps(`# P\n${open}\n\nCurrent stage: S2\n`, '', 'p.md', []).join(), /never closed/, open);
+  assert.deepEqual([phaseGaps('# P\n```\nCurrent stage: S2\n```\n', '', 'p.md', []), phaseGaps('# P\n', '', 'p.md', [])], [[], []]);
+  assert.equal(deviates('Deviation (2026-12-19):\n\nThe next paragraph.\n'), false, 'the next paragraph is no reason');
 });
 
 test('the progress ledger: a staged piece says what it moved, and three that moved nothing replan (§D 28)', () => {

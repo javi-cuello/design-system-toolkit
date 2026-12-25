@@ -1,5 +1,6 @@
 # Changelog — figma-components-audit
 
+- 2.76.3 (2026-12-25): a layer a pin holds to the mode where its opacity variable is 0 is not shown, so its contrast is not judged; it was judged as fully drawn.
 - 2.76.2 (2026-12-25): a colour read through modes answers under a name no list of the language has, so a stage sent as a read is still shown to write nothing.
 - 2.76.1 (2026-12-24): the Accessibility section of a set whose Component kinds row says Part `none` is judged on the part its Layers name, and on none without one, never on the kind's own part. Case A166.
 - 2.76.0 (2026-12-24): a component whose settings name its own state axis (variants.stateAxes) is read by that axis, and one said to have none has none.

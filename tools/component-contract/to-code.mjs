@@ -3385,14 +3385,16 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
   // markup the sheet serves holds none of them (ringSettings' foreignLayers), no rule for them, as none would match; the
   // icon's own rule, its colour, stays
   if (t && t.foreignLayers === false) for (const k of Object.keys(out)) if (standIn(a, k.split('::')[0].replace(/\/\*$/, ''))) delete out[k];
-  // the layers under a part the markup draws whole as the project's own icon (`ownIcons`, to-markup's ownIconParts): no
-  // rule for them, as no element carries their hook; the icon's own rule, its place and colour, stays
-  if (t && t.ownIcons && t.ownIcons.length) { const whole = new Set(t.ownIcons); for (const k of Object.keys(out)) { const id = k.split('::')[0].replace(/\/\*$/, ''); if (!whole.has(id) && underAbsent(a, id, whole)) delete out[k]; } }
-  // a part the markup written by hand carries no hook of (ringSettings' absentParts), and every layer under it: no rule,
-  // as none would match
-  if (t && t.absentParts && t.absentParts.length) { const gone = new Set(t.absentParts); for (const k of Object.keys(out)) if (underAbsent(a, k.split('::')[0].replace(/\/\*$/, ''), gone)) delete out[k]; }
-  return out;
+  return hooked(out, a, t);
 }
+/* `parts` (keyed by part) without those no element of the markup carries a hook of, as no rule of theirs would match: the
+   layers under a part drawn whole as the project's own icon (`ownIcons`, to-markup's ownIconParts; the icon's own rule, its
+   place and colour, stays), and a part the markup written by hand has not (ringSettings' absentParts) with all under it. */
+const hooked = (parts, a, t) => {
+  const whole = new Set((t && t.ownIcons) || []), gone = new Set((t && t.absentParts) || []);
+  if (whole.size || gone.size) for (const k of Object.keys(parts)) { const id = k.split('::')[0].replace(/\/\*$/, ''); if ((whole.size && !whole.has(id) && underAbsent(a, id, whole)) || (gone.size && underAbsent(a, id, gone))) delete parts[k]; }
+  return parts;
+};
 /* Whether a part, or a layer it lies under, is one of `gone`: up its parent chain in anatomy `a`, and for a part no layer
    records there (a text entry's input, `<box>/input`), up its id's own path. */
 const underAbsent = (a, id, gone) => {
@@ -4158,7 +4160,8 @@ export const FORCED_FRAME = 'linear-gradient(Highlight, Highlight) 1 / 3px';
 const FRAMES = new WeakMap();
 // (the contract's own field names, though CSS has some of them too: the paint forced colours replace, and what is no look)
 const LOST_PAINT = new Set(['background', 'color', 'shadow']), NOT_DRAWN = new Set(['name', 'collections', 'order', 'withKeys']);
-const checkedFrames = (c) => {
+const checkedFrames = (c, t) => framesOf(c).map((r) => ({ ...r, parts: hooked({ ...r.parts }, expand(c, { ...variantDefaults(c), ...r.when }), t) })).filter((r) => Object.keys(r.parts).length);
+const framesOf = (c) => {
   if (FRAMES.has(c)) return FRAMES.get(c);
   const k = checkedKey(c), dflt = variantDefaults(c), out = [], same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const filled = (e) => !!e && e.background !== undefined && e.background !== null && !/^(none|transparent)$/.test(e.background);
@@ -4214,7 +4217,7 @@ export function edgeDemandsOf(c, library, settingsOf = null, t = (settingsOf && 
   const opened = openForeign(c, library), n = namer(c.folder || folderOf(c.component));
   const out = new Map(), put = (row) => out.set(JSON.stringify(row), row);
   const plain = plainRules(c, mains, t), split = splitsCorners(plain);
-  for (const r of [...plain, ...checkedFrames(opened)]) for (const [id, decls] of Object.entries(r.parts)) {
+  for (const r of [...plain, ...checkedFrames(opened, t)]) for (const [id, decls] of Object.entries(r.parts)) {
     const E = edgeOf(opened, n, id, '', mains, library);
     if (!E) continue;
     const qs = [...decls].flatMap(([p, d]) => hookValues(p, d, (k, v) => v, split).map(([q]) => q));
@@ -4373,7 +4376,7 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   }
   // (a cell and a row group written round what is no part of theirs, hostCellOf and rowGroupsOf: no box, and none of the look
   // the browser gives them passed down)
-  const bare = [...Object.keys(everyLayer(c)).map((id) => [hostCellOf(c, id, n, mains), `${n.root} ${cellSel(c, id)}`]), ...[...new Set(rowGroupsOf(c, n, mains).values())].map((el) => [el, `${n.root}${through(n, c)} > ${el}[data-rows]`])].filter(([el]) => el);
+  const bare = [...Object.keys(everyLayer(c)).map((id) => [hostCellOf(c, id, n, mains), `${n.root} ${cellSel(c, id)}`]), ...[...new Map([...rowGroupsOf(c, n, mains)].map(([id, el]) => [`${n.root}${through(n, c)} > ${scrollStep(c, id)}${el}[data-rows]`, el]))].map(([q, el]) => [el, q])].filter(([el]) => el);
   for (const [el, q] of bare) if (browserLook(el).length) lines.push('', '@layer base {', `  ${q} { ${browserLook(el).map((p) => `${p}: unset;`).join(' ')} }`, '}');
   lines.push('', `@layer ${layer} {`, ...bare.map(([, q]) => `  ${q} { display: contents; }`));
   // (a cell whose component its holder takes away, dom.js `hidden`, is no cell of the row)
@@ -4484,7 +4487,7 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   const hugsOnHost = new Set(through(n, c) ? ['inline-size', 'block-size'].filter((q) => { const vs = rules.map((r) => (r.parts.root || new Map()).get(q)).filter(Boolean); return vs.length && vs.every((d) => d.v === 'fit-content'); }) : []);
   const unusable = (k) => !IDENT.test(k), atDefault = (k, v) => v === ((c.props || {})[k] || {}).default;
   const shaped = shapedParts(c, rules);
-  for (const r0 of [...ordered, ...checkedFrames(c)]) {
+  for (const r0 of [...ordered, ...checkedFrames(c, settings)]) {
     if (Object.entries(r0.when).some(([k, v]) => unusable(k) && !atDefault(k, v)) || (r0.except || []).some(([k, v]) => unusable(k) && atDefault(k, v))) continue;
     const r = Object.entries(r0.when).some(([k]) => unusable(k)) || (r0.except || []).some(([k]) => unusable(k))
       ? { ...r0, when: Object.fromEntries(Object.entries(r0.when).filter(([k]) => !unusable(k))), ...(r0.except ? { except: r0.except.filter(([k]) => !unusable(k)) } : {}) } : r0;

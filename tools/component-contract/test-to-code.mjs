@@ -3212,6 +3212,10 @@ ok('a placed component stretched by its insets takes no size from its main', dec
     fs.writeFileSync(path.join(own, 'card.tsx'), 'x = <div className="ds-card"><p className="ds-card__title" /></div>;');
     const css = (absentParts) => toCss(card, 'card', { ...N, settings: { ...HOUSE, ...(absentParts && { absentParts }) } });
     const all = css(null), off = css(['status', 'status/label']);
+    // (a checked state's frame in forced colours is a rule of its part like any other)
+    { const tick = under({ contract: 1, component: 'Tick', props: { selected: { type: 'boolean', default: false, figma: 'Selected' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, mark: { kind: 'container', parent: 'root', width: 8, height: 8, background: 'Bg' } }, variants: [{ when: { selected: true }, set: { 'mark.background': 'Ok' } }] }, { checkedAxis: 'Selected' });
+      const sheet = (absentParts) => toCss(tick, 'tick', { ...N, settings: { ...HOUSE, checkedAxis: 'Selected', ...(absentParts && { absentParts }) } }).replace(/\/\*[\s\S]*?\*\//g, '');
+      ok('…nor the frame its checked state takes in forced colours', /forced-colors[\s\S]*__mark/.test(sheet(null)) && !/__mark/.test(sheet(['mark'])), sheet(['mark'])); }
     ok('…its sheet writes no rule naming it or a layer under it, says so, and every other rule as before (the hand-written markup draws the same)',
       !/__status|__label \{/.test(off.replace(/\/\*[\s\S]*?\*\//g, '')) && /Not in the markup, so no rule for them or the layers under them: status \.ds-card__status, status\/label \.ds-card__label\./.test(off)
       && ruleAt(off, '.ds-card > .ds-card__title').color === ruleAt(all, '.ds-card > .ds-card__title').color && ruleAt(off, '.ds-card:where([data-open]:not([data-open="false"])) > .ds-card__title').color === 'var(--bright)'

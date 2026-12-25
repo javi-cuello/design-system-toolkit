@@ -376,7 +376,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   // else only looks disabled and still clicks (code-standard rule 9)
   const disables = entryOf(c) || takes(nativeOf(c), 'disabled');
   const ruledOff = props.filter((x) => x.attr && x.values).flatMap((x) => disabledValues(c.props[x.key], x.key, settingsOfContract(c)).filter((v) => x.values.includes(v)).map((v) => ({ name: `${x.name} ${v}`, code: `${ref(x.name)} === ${lang.str(v)}` })));
-  const offCode = [...props.filter((x) => x.native).map((x) => ref(x.name)), ...(disables || role ? ruledOff.map((x) => x.code) : [])].join(' || ');
+  const nativeOff = [...props.filter((x) => x.native).map((x) => ({ name: x.name, code: ref(x.name) })), ...(disables || role ? ruledOff : [])], offCode = nativeOff.map((x) => x.code).join(' || ');
   // a part turned a quarter in some combination (to-code turnedParts) is drawn inside its wrapper, the box its turn is
   // laid out by, in every combination: where it is not turned so, the sheet makes the wrapper no box (display: contents)
   const turned = turnedParts(c);
@@ -486,7 +486,8 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
       if (!xs.length) return no ? [[name, { lit: 'false' }]] : [];
       const off = no ? lang.str('false') : null;
       const code = xs.reduceRight((rest, [cond, v]) => `${cond} ? ${lang.str(v)} : ${/\?/.test(rest) && lang.php ? `(${rest})` : rest}`, off || (lang.php ? 'null' : nothing));
-      return [[name, lang.php && !off ? { code, when: xs.map(([cond]) => cond).join(' || ') } : { code }]];
+      const on = xs.filter(([, v]) => v === 'true').map(([cond]) => cond); // (what turns it on, for sayOff to join)
+      return [[name, { code, ...(lang.php && !off && { when: xs.map(([cond]) => cond).join(' || ') }), on }]];
     });
   };
   /* A tied layer as its kind's part: the attributes on the element drawn; on a placed component, only what its own kind
@@ -953,7 +954,16 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   const hooks = [...valued.map((x) => [n.attr(x.key), x.type === 'boolean' ? { code: lang.php ? `${ref(x.name)} ? 'true' : 'false'` : `String(${ref(x.name)})` } : { code: ref(x.name) }]),
     ...(n.element ? props.filter((x) => x.carried && !n.attr(x.key).startsWith('data-')).map((x) => [n.attr(x.key), lang.php ? { code: ref(x.name), when: given(x) } : { code: `${given(x)} ? ${ref(x.name)} : undefined` }]) : []), ...modes];
   const own = [];
-  const ariaDisabled = (code) => ['aria-disabled', lang.php ? { code, bool: 'true' } : { code: jsx ? `${code} || undefined` : `(${code}) ? 'true' : null` }];
+  /* aria-disabled, written once on an element, true wherever anything says so: a Disabled, a value ruled as one, a busy
+     state, and what its kind's row states (statesOn). `attrs`: the element's, `on`: each condition; one there is joined. */
+  const sayOff = (attrs, ...on) => {
+    const at = attrs.findIndex(([k]) => k === 'aria-disabled'), was = at < 0 ? {} : attrs[at][1], all = [...new Set([...on.filter(Boolean), ...(was.on || [])])];
+    if (was.lit === 'true' || !all.length) return;
+    const code = all.map((x) => (x === busyCode && all.length > 1 ? `(${x})` : x)).join(' || ');
+    attrs.splice(at < 0 ? attrs.length : at, 1, ['aria-disabled', { on: all, ...(lang.php ? { code, bool: 'true' } : { code: jsx ? `${code} || undefined` : `(${code}) ? 'true' : null` }) }]);
+  };
+  // (what its kind asks of an element, put beside what is written on it: its aria-disabled joined, the rest never twice)
+  const putAsked = (attrs, id, ask, el) => { const said = askedOf(id, ask, el, attrs.map(([k]) => k).filter((k) => k !== 'aria-disabled')), off = said.find(([k]) => k === 'aria-disabled'); attrs.push(...said.filter((x) => x !== off || !attrs.some(([k]) => k === 'aria-disabled'))); if (off) sayOff(attrs, ...(off[1].on || [])); return said; };
   // (`type` as a button's kind is a <button>'s alone: an <input>'s is another list, which of it unstated, and an <a>'s or
   // an <ol>'s means something else, https://html.spec.whatwg.org/multipage/indices.html#attributes-3)
   // (each argument the function takes for its element is its own where no prop has that name, `ours`: one that has is the
@@ -975,10 +985,8 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   // (an option focusable by script, tabindex -1, so its Focus variant's :focus-visible can match; the arrow keys its holder's)
   if (role) own.push(['role', { lit: role }], ...(role === 'option' ? [[jsx ? 'tabIndex' : 'tabindex', { lit: jsx ? -1 : '-1' }]] : []), ...(checked ? [['aria-selected', { code: lang.php ? `${ref(checked.name)} ? 'true' : 'false'` : `${ref(checked.name)} ? "true" : "false"` }]] : []));
   if (role === 'option') gaps.push(`its listbox's script moves focus and selection by the arrow keys, this one focusable by script alone (tabindex -1): APG listbox, knowledge/code/accessibility.md, *Composite widgets and roving tabindex*`);
-  if (role && (offCode || busyCode)) own.push(ariaDisabled([offCode, busyCode && (offCode ? `(${busyCode})` : busyCode)].filter(Boolean).join(' || ')));
+  if (role) sayOff(own, ...nativeOff.map((x) => x.code), busyCode);
   if (offCode && control && !role) own.push(['disabled', { code: offCode, bool: true }]);
-  // (an element HTML gives no disabled: the state is the attribute its sheet keys on, propsOf, and what else it takes no
-  // source states, so it is said)
   if (wrapped && wrapped.checks) {
     const x = props.find((y) => y.checks);
     // (React's is where the input starts: from there it is the browser's, or its caller's who gives `checked` and onChange)
@@ -993,22 +1001,24 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   const to = form && props.find((x) => x.key === form.key);
   let other = null;
   if (to) {
-    const off = dis && ref(dis.name), dest = ref(to.name), attrs = [['href', off ? { code: `${lang.php ? off : `(${off})`} ? ${lang.php ? 'null' : jsx ? 'undefined' : 'null'} : ${dest}`, when: `!(${off})` } : { code: dest }]];
+    const off = offCode, dest = ref(to.name), attrs = [['href', off ? { code: `${lang.php ? off : `(${off})`} ? ${lang.php ? 'null' : jsx ? 'undefined' : 'null'} : ${dest}`, when: `!(${off})` } : { code: dest }]];
     if (lang.php && off) attrs[0][1].code = dest;
-    if (off || busyCode) attrs.push(ariaDisabled([off, busyCode && `(${busyCode})`].filter(Boolean).join(' || ')));
-    const said = askedOf('root', form.ask, form.element, attrs.map(([k]) => k)), roled = said.some(([k]) => k === 'role');
+    sayOff(attrs, ...nativeOff.map((x) => x.code), busyCode);
+    const said = putAsked(attrs, 'root', form.ask, form.element), roled = said.some(([k]) => k === 'role');
     if (off && !roled) attrs.push(['role', lang.php ? { code: off, bool: form.ask.role.value } : { code: `(${off}) ? ${lang.str(form.ask.role.value)} : ${jsx ? 'undefined' : 'null'}` }]);
-    other = { tag: form.element, when: lang.php ? `(string) ${dest} !== ''` : dest, attrs: [...attrs, ...said] };
-    if (off) told(`${dis.name}: at a destination it is an <${form.element}>, which HTML gives no disabled: it drops its href and says aria-disabled (code-standard rule 62); a click handler its caller adds still runs, frontend-build's to refuse`);
+    other = { tag: form.element, when: lang.php ? `(string) ${dest} !== ''` : dest, attrs };
+    if (off) told(`${nativeOff.map((x) => x.name).join(', ')}: at a destination it is an <${form.element}>, which HTML gives no disabled: it drops its href and says aria-disabled (code-standard rule 62); a click handler its caller adds still runs, frontend-build's to refuse`);
   }
   // (a destination given a component no setting says the element of: its page's link is in the place of none)
   if (!to && rootAsk && !control && !entry) for (const f of rootAsk.forms) if (props.some((x) => x.type === 'string' && x.name === f.when)) told(`its kind: with ${f.when} given it is an <${f.element.value}>, and no element is said for it without: audit-settings components.elements names that one, until which it stays a box`);
+  // (an element HTML gives no disabled: the state is the attribute its sheet keys on, propsOf, and what else it takes no
+  // source states, so it is said)
   const offProp = props.find((x) => x.attr && x.key === disabledKey(c, settings)), offs = [...(offProp ? [{ name: offProp.name, code: ref(offProp.name) }] : []), ...ruledOff], offSaid = offs.map((x) => x.code).join(' || ');
   const undisabled = control && !takes(nativeOf(c), 'disabled') && offs[0];
   // (a link takes aria-disabled, WAI-ARIA 1.2 https://www.w3.org/TR/wai-aria-1.2/#aria-disabled: its state is stated there,
   // beside a busy one; an element of no such role is not given one, so it is said)
   const offLink = undisabled && control === 'a' && !role;
-  if (offLink) own.push(ariaDisabled([offSaid, busyCode && `(${busyCode})`].filter(Boolean).join(' || ')));
+  if (offLink) sayOff(own, ...offs.map((x) => x.code), busyCode);
   // (and, disabled, no destination: an <a> with no href is no link to follow, so it says role="link" itself (HTML,
   // https://html.spec.whatwg.org/multipage/links.html#links-created-by-a-and-area-elements; code-standard rule 62); a
   // snippet takes both out of what it is given, toSnippet)
@@ -1020,13 +1030,13 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   const mute = !control && !role && !dis && !disables && offs[0];
   // (what its kind asks of its own element: on the control where it has one, else on the box, its hooks)
   if (celled) told(`its <${celled}>: the element of its own a file of this kind draws it in is none HTML allows in a <tr>, so it is drawn as a <div> in no role, and the row that places it writes the <${celled}> round it, with its role and states; placed in one written by hand, that is frontend-build's to write`);
-  else if (rootAsk) (control ? own : hooks).push(...askedOf('root', rootAsk, native, own.map(([k]) => k)));
+  else if (rootAsk) putAsked(control ? own : hooks, 'root', rootAsk, native);
   const apart = n.element && !own.some(([k]) => k === 'role') ? roleApart(control) : null;
   if (apart) own.push(['role', { lit: apart }]);
   // (a part its page gives no role a name could go on, drawn with no words: what it stands for is told by nothing)
   if (rootAsk && !names.some((y) => y.attr === 'aria-label') && rootAsk.asRole === 'generic' && drawsNoWords(c)) gaps.push(`its kind: it draws no words${[...parts.values()].some((p) => p.e.kind === 'text') ? ' at some values' : ''}, and a ${rootAsk.part} takes no name, so a reader is told nothing: the words it stands for, visually hidden in it or beside it, are frontend-build's to write, knowledge/ui/components/${asks.kind}.md`);
   const boxRole = !control && rootRole(c), rolled = boxRole && roleRule(boxRole);
-  if (mute && rolled && [...rolled.props, ...rolled.requiredProps].includes('aria-disabled')) { if (!hooks.some(([k]) => k === 'aria-disabled')) hooks.push(ariaDisabled(offSaid)); }
+  if ((mute || busyCode) && rolled && [...rolled.props, ...rolled.requiredProps].includes('aria-disabled')) sayOff(hooks, ...(mute ? offs.map((x) => x.code) : []), busyCode);
   else if (mute) gaps.push(`${mute.name}: no element or role is stated for it, so only the look is drawn and nothing announces it: aria-disabled is a widget role's to take`);
   if (offLink) gaps.push(`${undisabled.name}: aria-disabled says it, but HTML gives an <a> no disabled attribute, so while it is one it drops its href and takes role="link" (code-standard rule 62); a click handler its caller adds still runs, frontend-build's to refuse`);
   else if (undisabled) gaps.push(`${undisabled.name}: HTML gives ${/^[aeiou]/.test(control) ? 'an' : 'a'} <${control}> no disabled attribute, so only the look is drawn and nothing announces it: frontend-build's to say what it is there`);
@@ -1036,8 +1046,9 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   const nameArg = props.find((x) => x.caller && !x.caller.part), nameBy = namedByAlt(control) ? 'alt' : 'aria-label';
   const callerName = () => [nameBy, lang.php ? { code: ref(nameArg.name), when: `${ref(nameArg.name)} != null` } : { code: `${ref(nameArg.name)} ?? rest["${nameBy}"]` }];
   if (nameArg && (control || boxRole)) (control ? own : hooks).push(callerName());
+  if (nameArg && other) other.attrs.push(callerName());
   if (busyCode && control) {
-    if (!role && !offLink) own.push(ariaDisabled(busyCode));
+    if (!role && !offLink) sayOff(own, busyCode);
     gaps.push(`${busy.name}: say it in the page's status region as it starts and ends (knowledge/code/react.md, *The native element first*)`);
     // a server's markup has no handler to refuse the click: the page's script does, as a busy control is not disabled
     if (lang.php) gaps.push(`${busy.name}: the page's script refuses the click while aria-disabled is "true", as a busy control stays enabled`);

@@ -1829,6 +1829,9 @@ test('tokens: a value at rest is read with every collection in its own default, 
   const half = pointing({ Part: ['Light', { Light: { label: '>Hues.ink' }, Dark: { label: '>Hues.ink' } }], Hues: ['Dark', { Dark: { ink: '#000' }, Light: {} }] }), counts = (c, m) => c === 'Part' && m === 'Light';
   assert.equal(unreadNote(half, { counts, modes: atRest(half) }), null);
   assert.match(unreadNote(half, { counts }), /ink/);
+  // (and the mode a value is read in moves its collection's axis: one missing there is counted, whatever the rest is)
+  const gap = pointing({ Part: ['Light', { Light: { label: '>Hues.ink' }, Dark: { label: '>Hues.ink' } }], Hues: ['Light', { Light: { ink: '#fff' }, Dark: {} }] });
+  assert.match(unreadNote(gap, { modes: atRest(gap) }), /^1 of 3 token values could not be read/);
   // (two modes of a collection fit the one asked, and give two values: neither is taken for it)
   const torn = pointing({ Semantic: ['Light', { Light: {}, DARK: {} }], Part: ['V', { V: { label: '>Hues.ink' } }], Hues: ['Day', { Day: { ink: '#111' }, Dark: { ink: '#222' }, 'dark ': { ink: '#333' } }] });
   assert.match(valueUnder(torn, 'Part', 'label', ['Semantic', 'DARK']).unread, /label, for which Hues has two modes DARK may be, Dark and dark /);

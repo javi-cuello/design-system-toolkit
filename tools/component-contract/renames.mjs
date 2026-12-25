@@ -126,7 +126,7 @@ export async function callSites(repo, tables) {
       else if (x.lost.includes(words)) leave(x.from, 'value', `${words} has no value of ${x.to} to go to`);
       else {
         if (x.to !== x.from) edits.push({ at: a.name.getStart(sf), end: a.name.end, text: x.to });
-        if (Object.hasOwn(x.values, words)) edits.push({ at: v.getStart(sf), end: v.end, text: JSON.stringify(x.values[words]) });
+        if (Object.hasOwn(x.values, words)) edits.push({ at: v.getStart(sf), end: v.end, text: v === a.initializer && /["\\&\n]/.test(x.values[words]) ? `{${JSON.stringify(x.values[words])}}` : JSON.stringify(x.values[words]) }); // (JSX has no escape in quotes)
       }
     }
     // (what stands between the tags is the prop `children`: its words, or what it draws, given by name)

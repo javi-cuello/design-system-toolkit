@@ -98,7 +98,7 @@ export function walkPage({
         const shrinkOf = (n) => { const tn = turnOf(n, getComputedStyle), b = tn.flow !== n ? tn.flow : laidOut(n, getComputedStyle)[0]; if (!b || /^(absolute|fixed)$/.test(getComputedStyle(b).position)) return {}; let up = b.parentElement; while (up && getComputedStyle(up).display === 'contents') up = up.parentElement; return up && /flex/.test(getComputedStyle(up).display) ? { shrink: +getComputedStyle(b).flexShrink } : {}; };
         // (what a box holds, its own box for what scrolls seen through, scrollBoxOf, and a row group the markup writes round a
         // table's own rows, to-code rowGroupsOf: no part, and drawn as no box)
-        const heldBy = (n, all) => { const b = scrollBoxOf(n, getComputedStyle); return [...n[all]].flatMap((c) => (c === b || (c.hasAttribute && c.hasAttribute('data-rows')) ? [...c[all]] : [c])); };
+        const heldBy = (n, all) => { const b = scrollBoxOf(n, getComputedStyle), through = (c) => (c === b || (c.hasAttribute && c.hasAttribute('data-rows')) ? [...c[all]].flatMap(through) : [c]); return [...n[all]].flatMap(through); };
         const walk = (n, parent, order, inside = false) => {
           // a turn's wrapper is no part, nor the cell written round a placed component (to-code cellOf): what it holds is the
           // part, in its place among its siblings
@@ -312,7 +312,7 @@ export function walkPage({
             // for what is read after the walk, turnOf and layoutAt)
             const sb = scrollBoxOf(n, getComputedStyle), sbs = sb && getComputedStyle(sb), l = sb && sbs.display !== 'contents' ? sbs : s;
             // (a row group written round its rows is seen through the same way, as such a box drawn as none is)
-            for (const g of n.children) if (g.hasAttribute('data-rows')) g.setAttribute('data-contract-scroll', id);
+            for (const g of [...n.children, ...(sb ? sb.children : [])]) if (g.hasAttribute('data-rows')) g.setAttribute('data-contract-scroll', id);
             if (sb) { sb.setAttribute('data-contract-scroll', id); if (l === sbs) e.scrollBox = true; }
             // (its own element's scroll may be the browser's, a textarea's: whose it is, ownClips)
             { const d = scrollsAs(l); if (d) { e.overflowDirection = d; if (l === s) e.scrollAsked = true; } }

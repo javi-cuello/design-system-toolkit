@@ -341,7 +341,8 @@ function unreadNote(snapshot, { counts = null, what = 'token', modes = {} } = {}
   let of = 0, first = null, retake = false, n = 0, old = 0, doubt = null;
   for (const [collection, c] of Object.entries((snapshot && snapshot.collections) || {})) for (const [mode, held] of Object.entries(c.values || {})) for (const name of Object.keys(held || {})) {
     if (counts && !counts(collection, mode, name, held[name])) continue;
-    const r = valueAt(snapshot, collection, mode, name, modes);
+    // (a mode that is not its collection's own default moves the rest of its axis with it, as a theme does: ships.mjs themesOf)
+    const r = valueAt(snapshot, collection, mode, name, mode === baseMode(c) ? modes : { ...modes, ...withAxes(snapshot, { [collection]: mode }) });
     of++;
     if (r.unsaid) { old++; doubt ||= r.unsaid; }
     if (r.unread) { n++; first ||= r.unread; retake ||= !!r.retake; }

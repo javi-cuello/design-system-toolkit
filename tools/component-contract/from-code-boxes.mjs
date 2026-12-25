@@ -15,7 +15,7 @@ import { openForeign, booleanRoles, figmaWord, layerName } from './layers.mjs';
 import { cssWide } from '../shared/web-names.mjs';
 import cssValues from './css-values.json' with { type: 'json' };
 import cssProperties from './css-properties.json' with { type: 'json' };
-import { noFigmaField } from './feature-fields.mjs';
+import { propertyOf, noFigmaField } from './feature-fields.mjs';
 const req = createRequire(import.meta.url);
 
 // what a placement is read from: the element's own position, insets and shift
@@ -185,12 +185,13 @@ export function fixedIn(n, frame, style) {
 export function cssOrderOf(n, parent, style, laid) {
   // (a part in a turn's wrapper or a cell, turnOf: laid out by the wrapper where it is a box, else as if it were not there)
   const w = n.parentElement && n.parentElement.hasAttribute && (n.parentElement.hasAttribute('data-turn') || n.parentElement.hasAttribute('data-cell')) ? n.parentElement : null;
-  const P = w ? w.parentElement : n.parentElement, box = P && P.hasAttribute && P.hasAttribute('data-contract-scroll'), up = box && style(P).display === 'contents' ? P.parentElement : P, flow = w && style(w).display !== 'contents' ? w : n;
+  const marked = (x) => !!(x && x.hasAttribute && x.hasAttribute('data-contract-scroll')), flow = w && style(w).display !== 'contents' ? w : n;
+  let up = w ? w.parentElement : n.parentElement, frame = up; while (marked(up) && style(up).display === 'contents') up = up.parentElement; while (marked(frame)) frame = frame.parentElement;
   const bs = laid(flow, style);
   if (!bs.length) return null;
   const inFlow = bs.filter((b) => !/^(absolute|fixed)$/.test(style(b).position));
   const o = Math.min(...(inFlow.length ? inFlow : bs).map((b) => +style(b).order || 0));
-  return o && parent != null && up && (box ? P.parentElement : up).getAttribute('data-contract-id') === parent && /flex|grid/.test(style(up).display) ? o : null;
+  return o && parent != null && up && frame && frame.getAttribute('data-contract-id') === parent && /flex|grid/.test(style(up).display) ? o : null;
 }
 /* A part inside a placed component keeps its place among that component's own children (most of them not read here),
    as the browser lays them out: the walk's place, moved among the children in the flow by their CSS order as cssOrderOf
@@ -201,9 +202,10 @@ export function cssOrderOf(n, parent, style, laid) {
 export function keptPlace(n, inside, order, style, laid, orderOf) {
   const seen = (c) => c && c.hasAttribute && c.hasAttribute('data-turn') && style(c).display === 'contents';
   const scroll = (c) => !!(c && c.hasAttribute && c.hasAttribute('data-contract-scroll'));
-  const at = seen(n.parentElement) ? n.parentElement : n, host = scroll(at.parentElement) ? at.parentElement.parentElement : at.parentElement;
+  const at = seen(n.parentElement) ? n.parentElement : n, held = (c) => (scroll(c) ? [...c.children].flatMap(held) : [c]);
+  let host = at.parentElement; while (scroll(host)) host = host.parentElement;
   if (!inside || !host || host.getAttribute('data-contract-id') !== inside) return null;
-  const box = (c) => (seen(c) && c.firstElementChild) || c, kids = [...host.children].flatMap((c) => (scroll(c) ? [...c.children] : [c])).filter((c) => style(c).display !== 'none' && style(c).visibility !== 'hidden');
+  const box = (c) => (seen(c) && c.firstElementChild) || c, kids = [...host.children].flatMap(held).filter((c) => style(c).display !== 'none' && style(c).visibility !== 'hidden');
   const flowing = kids.filter((c) => !/^(absolute|fixed)$/.test(style(box(c)).position));
   if (!flowing.includes(at)) return order;
   const sorted = flowing.map((c, j) => [c, +orderOf(box(c), inside, style, laid) || 0, j]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(([c]) => c);
@@ -219,8 +221,9 @@ export function keptPlace(n, inside, order, style, laid, orderOf) {
    `style` is getComputedStyle. Runs in the page (passed as source); tested by test-from-code.mjs. */
 export function cellOf(n, parent, style, laid, cell) {
   const w = n.parentElement && n.parentElement.hasAttribute && (n.parentElement.hasAttribute('data-turn') || n.parentElement.hasAttribute('data-cell')) ? n.parentElement : null;
-  const P = w ? w.parentElement : n.parentElement, box = P && P.hasAttribute && P.hasAttribute('data-contract-scroll'), up = box && style(P).display === 'contents' ? P.parentElement : P, flow = w && style(w).display !== 'contents' ? w : n;
-  if (parent == null || !up || (box ? P.parentElement : up).getAttribute('data-contract-id') !== parent || !/grid/.test(style(up).display)) return null;
+  const marked = (x) => !!(x && x.hasAttribute && x.hasAttribute('data-contract-scroll')), flow = w && style(w).display !== 'contents' ? w : n;
+  let up = w ? w.parentElement : n.parentElement, frame = up; while (marked(up) && style(up).display === 'contents') up = up.parentElement; while (marked(frame)) frame = frame.parentElement;
+  if (parent == null || !up || !frame || frame.getAttribute('data-contract-id') !== parent || !/grid/.test(style(up).display)) return null;
   const b = laid(flow, style).find((x) => !/^(absolute|fixed)$/.test(style(x).position));
   if (!b) return null;
   const s = style(b), { row, column } = cell(b, style);
@@ -334,8 +337,10 @@ export function laidOutRect(n, style, laid) {
 export function turnOf(n, style) {
   const w = n.parentElement && n.parentElement.hasAttribute && (n.parentElement.hasAttribute('data-turn') || n.parentElement.hasAttribute('data-cell')) ? n.parentElement : null;
   const boxed = !!w && style(w).display !== 'contents', turned = boxed && w.hasAttribute('data-turn');
-  const P = w ? w.parentElement : n.parentElement, box = P && P.hasAttribute && P.hasAttribute('data-contract-scroll');
-  return { wrap: w, up: box && style(P).display === 'contents' ? P.parentElement : P, frame: box ? P.parentElement : P, flow: boxed ? w : n, turned };
+  // (up past a row group written round its rows too, which may stand in the box for what scrolls: marked alike)
+  const marked = (x) => !!(x && x.hasAttribute && x.hasAttribute('data-contract-scroll'));
+  let up = w ? w.parentElement : n.parentElement, frame = up; while (marked(up) && style(up).display === 'contents') up = up.parentElement; while (marked(frame)) frame = frame.parentElement;
+  return { wrap: w, up, frame, flow: boxed ? w : n, turned };
 }
 
 /* The nodes an element's own words are in: its children, but for a span of words its state shows (to-markup's
@@ -400,8 +405,8 @@ export function wordsRect(n, range, nodes = wordNodes) {
 export function stackOf(n, style, liftsAlone, boxes, paint = null) {
   // (a part turned in a wrapper that is a box, as turnOf reads it: the wrapper is what its parent lays out and stacks)
   const w = n.parentElement && n.parentElement.hasAttribute && (n.parentElement.hasAttribute('data-turn') || n.parentElement.hasAttribute('data-cell')) ? n.parentElement : null;
-  const P = w ? w.parentElement : n.parentElement;
-  const turned = !!w && style(w).display !== 'contents', up = P && P.hasAttribute && P.hasAttribute('data-contract-scroll') && style(P).display === 'contents' ? P.parentElement : P;
+  const marked = (x) => !!(x && x.hasAttribute && x.hasAttribute('data-contract-scroll')), turned = !!w && style(w).display !== 'contents';
+  let up = w ? w.parentElement : n.parentElement; while (marked(up) && style(up).display === 'contents') up = up.parentElement;
   const els = turned ? [w] : boxes(n, style), bs = els.map((x) => style(x));
   if (!bs.length) return {};
   const laid = !!up && /flex|grid/.test(style(up).display);
@@ -990,7 +995,6 @@ export const clearValue = (v) => {
    alone. `value` is the winning declaration's as written, `computed` the page's; `from` is `css`, `browser` where the rule is
    the browser's own, or `initial` where no rule writes one (CSS's own initial value). A field no CSS property carries has none.
    A value read once is asked for once. `at(id, property)` is the selector a part's property is written on. */
-const propertyOf = (field) => { const p = field === 'elementCursor' ? 'cursor' : field.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`); return cssProperties.properties.includes(p) ? p : null; };
 export async function fieldsStated(anatomy, out, { tab, call, styles, at, dated = new Set(), authoredValue, authoredRule }) {
   for (const [id, e] of Object.entries(anatomy)) for (const field of Object.keys(e)) {
     const property = (noFigmaField(field) || dated.has(field)) && propertyOf(field), key = `${id}.${field}`, read = JSON.stringify(e[field]);

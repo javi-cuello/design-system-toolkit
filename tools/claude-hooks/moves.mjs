@@ -403,7 +403,7 @@ const READ = 'what was read, and what the reads before it found', AREA = new Reg
 export const SWEPT_BY = `clean — read by agent <id>: <${READ}>`;
 /* An agent by its id, from what Claude Code keeps of it (<project>/<session>/subagents/agent-<id>.jsonl, its .meta.json beside it) →
    { kind, began, asked, reports }, or null where this machine holds none. `began` and `asked`, when it was sent its task and the task's words:
-   its first message; `reports`, each it handed back that was taken, oldest first (one refused is none; an agent that ended on plain words has those). A line before it may be a copy of its session's, older than the agent. */
+   its first message; `reports`, each it handed back that was taken, oldest first (one refused is none; where it handed none back, the last words it wrote, never those on its way). A line before it may be a copy of its session's, older than the agent. */
 export function readerOf(id, projects = PROJECTS()) {
   const list = (d) => { try { return fs.readdirSync(d, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => path.join(d, e.name)); } catch { return []; } };
   const at = list(projects).flatMap(list).map((s) => path.join(s, 'subagents', `agent-${id}`)).find((f) => fs.existsSync(`${f}.jsonl`));
@@ -411,7 +411,8 @@ export function readerOf(id, projects = PROJECTS()) {
   const json = (t) => { try { return JSON.parse(t) || {}; } catch { return {}; } }, kept = (end) => (fs.existsSync(at + end) ? fs.readFileSync(at + end, 'utf8') : '');
   const lines = kept('.jsonl').split('\n').map(json), first = lines.find((x) => x.type === 'user') || {}, words = first.message?.content || '';
   const parts = lines.flatMap((x) => (Array.isArray(x.message?.content) ? x.message.content : []).map((c) => ({ ...c, by: x.type }))), refused = new Set(parts.filter((c) => c.type === 'tool_result' && c.is_error).map((c) => c.tool_use_id));
-  const reports = parts.flatMap((c) => (c.by !== 'assistant' ? [] : c.type === 'tool_use' && c.name === 'SubagentHandback' && !refused.has(c.id) ? [String(c.input?.message || '')] : c.type === 'text' ? [c.text] : []));
+  const own = parts.filter((c) => c.by === 'assistant'), back = own.filter((c) => c.type === 'tool_use' && c.name === 'SubagentHandback');
+  const reports = back.length ? back.filter((c) => !refused.has(c.id)).map((c) => String(c.input?.message || '')) : own.filter((c) => c.type === 'text').slice(-1).map((c) => c.text);
   return { kind: json(kept('.meta.json')).agentType || '', began: first.timestamp || '', asked: typeof words === 'string' ? words : JSON.stringify(words), reports };
 }
 export const ONLY_READ = ['Explore', 'Plan']; // Claude Code's agents with no tool that edits a file, though both have a shell (code.claude.com/docs/en/sub-agents)
@@ -424,7 +425,7 @@ function notFresh(id, { since, reader, stage, at, area }) {
   if (!same) return `agent ${id} was not sent this sweep: its task says "sweep of ${stage} at ${at}" nowhere`;
   if (!new RegExp(`(?<![\\w-])${area}(?![\\w-])`, 'i').test(r.asked)) return `agent ${id} was not asked to read ${area}: its task does not name it`;
   if (since && !(Date.parse(r.began) >= Date.parse(since))) return `agent ${id} began ${r.began || 'at no time its transcript says'}, before the commit this sweep is of (${since})`;
-  const lines = (r.reports || []).map((t) => t.split('\n').map((l) => l.trim().replace(/^- /, '')).filter((l) => l.startsWith(`${area}:`))).filter((l) => l.length).at(-1) || [], not = lines.find((l) => !/^[a-z]+: clean(?![\w-])/.test(l));
+  const lines = (r.reports || []).map((t) => t.split('\n').map((l) => l.replace(/[*_`#>]/g, '').trim().replace(/^- /, '')).filter((l) => new RegExp(`^${area}\\s*:`, 'i').test(l))).filter((l) => l.length).at(-1) || [], not = lines.find((l) => l !== `${area}: clean`); // (that line alone: words after it are a find)
   return !lines.length ? `agent ${id} reported nothing of ${area}: its report has no line "${area}: clean"` : not ? `agent ${id} did not find ${area} clean: it reported "${not.slice(0, 120)}"` : '';
 }
 export function sweepFaults({ body, first = 1, since = '', stage, at, reader = readerOf }) {

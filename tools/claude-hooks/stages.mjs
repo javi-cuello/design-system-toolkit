@@ -43,7 +43,7 @@ const told = (l) => (l.hid === 'a code fence' ? l.raw : l.text);
 /* Whether the plan holds "Deviation (<date>): <what><why>", the one form that lets a gate through: a line of its own or a list's, shown,
    never struck out, quoted or set as code.
    `date`: that day alone, any where none is given. */
-export const deviates = (text, what = '', date = '\\d{4}-\\d{2}-\\d{2}') => new RegExp(`^[ \\t]{0,3}(?:[-*+] +)?[*_]{0,3}Deviation \\(${date}\\):[*_]{0,3}\\s*${what}\\S`, 'm').test(shown(text));
+export const deviates = (text, what = '', date = '\\d{4}-\\d{2}-\\d{2}') => new RegExp(`^[ \\t]{0,3}(?:[-*+] +)?[*_]{0,3}Deviation \\(${date}\\):[*_]{0,3}[ \\t]*${what}\\S`, 'm').test(shown(text));
 const cellsOf = (line) => line.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
 /* Every table shown whose first header cell is "Stage", in the plan's order, each its rows: { id, cells: { <header>: <text> } }, the id
    plain or marked (**S1**, `S1`). The first that names a stage is the stage table; a later one is a Backlog. A row of theirs whose first
@@ -387,7 +387,8 @@ export function revalidationGaps(text, rec) {
    section's text (gates.mjs section), `plan` the plan's file, which each logged exit names. */
 export function phaseGaps(text, goal, plan, exits = loggedExits(), blocks = reportState, seen = noteCurrent) {
   const cur = currentStages(text);
-  if (!cur.length) return [];
+  // (one hidden by a fence or a comment that never closes, which a line put after the text is still in, is no plan without a stage)
+  if (!cur.length) return new RegExp(CURRENT, 'im').test(text) && shownLines(`${text}\n\nend`).at(-1).hid ? ['its "Current stage:" line to be shown: a code fence or an HTML comment above it is never closed'] : [];
   if (cur.length > 1) return [`one "Current stage:" line (the plan has ${cur.length}: ${cur.join(', ')})`];
   const now = cur[0], gaps = [];
   const piece = (String(goal || '').match(new RegExp(`^[ \\t>*_-]*Stage[*_]*\\s*:\\s*[*_]*(${ID})\\b`, 'im')) || [])[1];

@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.171] - 2026-12-25
+### Fixed
+- a layer a pin holds to the mode where its opacity variable is 0 is not shown, so its contrast is not judged; synced with figma-components-audit 2.76.3
+
 ## [0.25.170] - 2026-12-25
 ### Fixed
 - the scanner's change of name, copied here

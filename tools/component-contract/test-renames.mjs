@@ -64,6 +64,9 @@ same('a name that stays is no row', table({ rank: tones }, { rank: { ...tones, c
     };
     const names = { props: [{ from: 'look', to: 'rank', type: 'enum', values: { strong: 'loud' }, lost: ['odd'] }, { from: 'open', to: 'showNote', type: 'boolean', values: {}, lost: [] }, { from: 'children', to: 'label', type: 'string', values: {}, lost: [] }, { from: 'foot', to: 'footSlot', type: 'node', values: {}, lost: [] }], left: [{ from: 'icon', kind: 'shape', why: 'two' }] };
     same('a call site takes the new name and the new value', await of('<Note look="strong" id="look" open />'), ['<Note rank="loud" id="look" showNote />', [], 1, 0]);
+    names.props[0].values.strong = 'say "hi"';
+    same('a value holding a quote is written as an expression', (await of('<Note look="strong" />'))[0], '<Note rank={"say \\"hi\\""} />');
+    names.props[0].values.strong = 'loud';
     same('another component of the same name is not touched', await of('<Notice look="strong" />', "import { Notice } from './other';"), ['<Notice look="strong" />', [], 0, 1]);
     same('one imported through an index is listed', (await of('<Notice look="strong" />', "import { Notice } from './ds';")).slice(1), [[], 0, 1]);
     same('a value with nothing to go to is left whole', await of('<Note look="odd" />'), ['<Note look="odd" />', ['value'], 0, 0]);
