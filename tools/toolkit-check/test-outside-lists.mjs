@@ -57,9 +57,9 @@ export function tokens(src) {
   return { out, comments };
 }
 
-// where the bracket opened at i closes, and where the one closed at i opened
 // whether a token is that mark
 export const is = (t, text) => !!t && t.kind === 'mark' && t.text === text;
+// where the bracket opened at i closes, and where the one closed at i opened
 const OPEN = /^[[({]$/, SHUT = /^[\])}]$/;
 const pair = (t, i, step) => { let d = 0; for (let j = i; t[j]; j += step) if (t[j].kind === 'mark') { if (OPEN.test(t[j].text)) d += step; else if (SHUT.test(t[j].text)) d -= step; if (d === 0) return j; } return -1; };
 // what stands between the commas inside the brackets from i to end: [first token, last token] each
