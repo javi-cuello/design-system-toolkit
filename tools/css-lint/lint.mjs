@@ -341,7 +341,12 @@ export const literalTokens = (source, byValue, families) => {
    ended at the `?>` inside the id, and the attribute after it went unread. */
 const phpless = (s) => s.replace(/<\?(=|php)[\s\S]*?\?>/g, (m) => m.replace(/[^\n]/g, 'x'));
 
-export const hiddenByScript = (markup, naming) => {
+/* Markup's comments masked, newlines kept: HTML's, a script's block ones (JSX's in braces among them) and a line that is
+   a line comment whole. None is markup (report 2a06fa07); a `//` after code is left, a url's or a text's as often. */
+const uncommented = (s) => s.replace(/<!--[\s\S]*?-->|(?<![^\s{(;,}>])\/\*[\s\S]*?\*\/|^[ \t]*\/\/[^\n]*/gm, (m) => m.replace(/[^\n]/g, ' '));
+
+export const hiddenByScript = (source, naming) => {
+  const markup = uncommented(source);
   const out = [];
   // a PHP project hides through its snippets: snippet('ds/x', [... 'hidden' => …]) renders <ds-x hidden>
   // only the snippet's own arguments: a `hidden` inside a nested array belongs to a part it renders
@@ -361,8 +366,8 @@ export const hiddenByScript = (markup, naming) => {
       continue;
     }
     const cls = tag.match(/(?:className|class)=(?:"([^"]*)"|'([^']*)'|\{[^}]*?["'`]([^"'`]*)["'`])/);
-    const ds = ((cls && (cls[1] || cls[2] || cls[3])) || '').match(new RegExp(`${naming.prefix}[\\w-]+`));
-    if (ds) out.push(ds[0]);
+    const ds = ((cls && (cls[1] || cls[2] || cls[3])) || '').match(new RegExp(`(?<![\\w-])${naming.prefix}[\\w-]+`, 'g'));
+    if (ds) out.push(...ds);
   }
   return [...new Set(out)];
 };
@@ -437,7 +442,7 @@ export const unhidden = (names, sheets, { unread = false } = {}) => {
    read: what it holds is not in the text. */
 const UTILITIES = ['visually-hidden', 'honeypot'];
 export const strayOnes = (markup, naming) => {
-  const text = phpless(markup), found = [];
+  const text = phpless(uncommented(markup)), found = [];
   for (const m of text.matchAll(/\s(?:class|className)=(?:"([^"{]*)"|'([^'{]*)')/g)) {
     const value = m[1] ?? m[2], from = m.index + m[0].length - 1 - value.length;
     for (const { 0: c, index } of value.matchAll(/\S+/g)) {

@@ -98,6 +98,8 @@ ok('what the design binds is read off the specs: a binding names its family',
     ok('code-standard rule 17: a skipped sheet that hides nothing leaves the fault red, one that hides settles it, an entry that takes the source in gives the verdict and one that only names its selector does not, its own displays are no finding, and one that does not compile is said unread',
       /^RED +hidden beats the sheet/m.test(shown) && /^ok +hidden beats the sheet/m.test(hidden) && /^ok +hidden beats the sheet/m.test(theirs) && !/^RED +hidden/m.test(entry) && /^RED +hidden beats the sheet/m.test(lost_) && /^RED +hidden beats the sheet/m.test(print_) && /^warn +hidden beats the sheet[^\n]*not read: src\/old\.scss/m.test(broken), [shown, hidden, theirs, entry, print_, lost_, broken].join('\n----\n'));
     ok('code-standard rule 17: of two displays a source gives one selector, an entry that holds one settles that one alone', /^RED +hidden beats the sheet/m.test(two), two);
+    const ordered = with_(`@layer u { [hidden] { display: none } } @layer c { .ds-y { color: red } }`, '@layer u, c;'), both = with_(`@layer c { ${Z} } @layer u { [hidden] { display: none } }`, '@layer u, c;');
+    ok("code-standard rule 17: a skipped sheet's layer order is read: one that differs from a source's leaves the display untold, never a pass", /^ok +hidden beats the sheet/m.test(ordered) && /^warn +hidden beats the sheet/m.test(both), [ordered, both].join('\n----\n'));
     for (const d of [src, path.join(repo, 'node_modules'), config]) fs.rmSync(d, { recursive: true });
   }
   // code-standard rule 6: only what a change adds is a finding; the rest is counted
@@ -162,6 +164,11 @@ ok('code-standard rule 17: a line where a script sets `hidden` is read, never on
 }
 {
   const page = '<p class="visually-hidden">\n<b className="ds-x__y card">\n<i class="honeypot js-open">\n<u className={cx("made")} data-class="z">\n<?php /* */ ?><s class="<?= $c ?> big">';
+  // (report 2a06fa07: a comment was read as markup, and one class of an element's several)
+  ok('code-standard rule 6: a comment holds no markup, HTML, JSX or script; a url in a value opens none',
+    JSON.stringify(L.strayClasses('<!-- <p class="x1"> -->\n{/* <p className="x2"> */}\n  // <p class="x3">\n/* a\n<p class="x4"> */\n<a href="http://x/*" class="x5">\n<p class="x6"> */', { kind: 'class', prefix: 'ds-' })) === '["6  x5","7  x6"]');
+  ok('code-standard rule 17: every generated class of a hidden element is read, none in a comment',
+    JSON.stringify(L.hiddenByScript('<p className="a ds-x ds-y my-ds-z" hidden>\n{/* <p className="ds-w" hidden> */}', { kind: 'class', prefix: 'ds-' })) === '["ds-x","ds-y"]');
   ok('code-standard rule 6: a class that is no utility and no generated one is named; one the source computes is not guessed',
     JSON.stringify(L.strayClasses(page, BEM)) === '["2  card","3  js-open","5  big"]' && JSON.stringify(L.strayClasses(page, EL)) === '["2  ds-x__y card","3  js-open","5  big"]');
 }
