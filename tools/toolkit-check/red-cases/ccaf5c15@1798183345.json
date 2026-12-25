@@ -1,0 +1,7 @@
+{
+ "report": "ccaf5c15",
+ "at": 1798183345,
+ "test": "skills/figma-components-audit/tests/test-audit.mjs",
+ "case": "a layer in a mode of an extended collection is not judged by its root's values, and is said",
+ "red": "2026-12-25"
+}
