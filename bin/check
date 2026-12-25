@@ -1008,7 +1008,7 @@ tools/shared/test-land-contracts.mjs                             -
 tools/shared/test-land-counts.mjs                                -
 tools/shared/test-land-owed.mjs                                  chrome  # land.mjs spawns reading-gate.mjs --warm, a reading; its cases run a stub
 tools/shared/test-land-projects.mjs                              -
-tools/shared/test-land.mjs                                       chrome  # land.mjs spawns reading-gate.mjs --warm, a reading; its cases run a stub
+tools/shared/test-land.mjs                                       chrome 3  # land.mjs spawns reading-gate.mjs --warm, a reading; its cases run a stub
 tools/shared/test-land-order.mjs                                 chrome  # land.mjs spawns reading-gate.mjs --warm, a reading; its cases run a stub
 tools/shared/test-lock.mjs                                       -
 tools/shared/test-machines.mjs                                   -

@@ -9,12 +9,17 @@ import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { landBench } from './land-bench.mjs';
 import { cleared } from './scratch-repo.mjs';
+import { parted } from './part.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-land-')));
 process.env.TOOLKIT_LOCK_DIR = path.join(tmp, 'lock'); // set here, not in the bench: bin/check reads from a suite whose lock it takes
 const { trainCalled, events, land, queued, judgeInForTest, readingsKept, remote, main, count, git, READS, runs, wt, edit, remoteHas, quiet } = await landBench(tmp);
+// (three runs of cases, each going on from the one before it: a part begins one on a repo of its own)
+const { mine } = parted();
+let r;
 
+if (mine()) {
 // (PS2 re-review M2) a freeze past its budget is stopped with every process it started, the root unset and the reason said:
 // never "not frozen (exit null)" with a child of it still writing
 { const F = path.join(tmp, 'freeze-hang'), pidFile = path.join(tmp, 'freeze-hang.pid');
@@ -97,7 +102,7 @@ fs.mkdirSync(path.join(locked, 'sub'), { recursive: true }); fs.writeFileSync(pa
 const A = wt('a'), B = wt('b');
 edit(A, 'a.txt', 'a1\n');
 fs.writeFileSync(path.join(B, 'b.txt'), 'half-written BAD\n');
-let r = await quiet(() => land(A));
+r = await quiet(() => land(A));
 assert.equal(r.code, 0, r.out);
 assert.equal(remoteHas('a.txt'), 'a1', 'A is on the remote main');
 assert.equal(runs(), 1, 'one full check');
@@ -293,7 +298,9 @@ assert.equal(queued(main).find((q) => q.branch === 'worktree-h')?.sha, git(H, 'r
   assert.match(r.out, /was red on main at .*, and a project it reads has moved since: checked again/, r.out);
   assert.ok(runs() > n0, 'checked again');
   assert.match(r.out, /worktree-n6 is red on main/, r.out); }
-
+}
+if (mine()) {
+  fs.mkdirSync(path.join(main, '.git', 'land-queue', '.outcomes'), { recursive: true }); // a case below writes an outcome before any land here has
 // (n) a waiter whose branch another holder lands ends then, not when the lock comes free (2026-11-22: an hour after)
 { const D = wt('n7'); fs.writeFileSync(path.join(D, 'n7.txt'), 'n7\n'); git(D, 'add', '.'); git(D, 'commit', '-qm', 'n7');
   // (it holds the lock until it is stopped below: 2026-11-30 a 60 s holder ended first under load; its exit is
@@ -529,7 +536,8 @@ assert.equal(queued(main).find((q) => q.branch === 'worktree-h')?.sha, git(H, 'r
   assert.ok(covers('s_reading_gate', 'tools/parity/hosts.mjs', { homes: { s_reading_gate: new Set(READS.split(' ')) } }));
   assert.ok(!covers('s_reading_gate', 'tools/component-contract/README.md', { homes: { s_reading_gate: new Set(READS.split(' ')) } }), 'a file beside the reader that it does not read');
   assert.ok(covers('s_reading_gate', 'bin/check', { homes: { s_reading_gate: new Set() } }), 'the check itself covers every step'); }
-
+}
+if (mine()) {
 // (x) a .split group follows its branch to the commit it is queued at now, and a branch queued since the split rides
 // with an open first group: both land in one check (2026-12-03: a branch queued again with its fix sat in no group)
 { const A = wt('x1'), B = wt('x2'), C = wt('x3');
@@ -845,12 +853,13 @@ assert.equal(queued(main).find((q) => q.branch === 'worktree-h')?.sha, git(H, 'r
   const r = await quiet(() => land(R)); assert.equal(r.code, 0, r.out);
   const when = fs.readFileSync(asked, 'utf8').trim().split('\n');
   assert.ok(quick() > q0 && runs() > n0, r.out); assert.equal(when[0], `${q0} ${n0}`, 'before the quick check'); assert.equal(when.at(-1), `${quick()} ${n0}`, 'before the full one, the quick one done'); }
+}
 
 // the list each plan leaves for later (<plans>/<plan>/later.md) is printed at every landing from its stored reading, the
 // last one in later-readings.tsv, with its age, and refuses nothing: a plan with an item past its count, or with no
 // reading, is a warning line. Nothing in a plan folder is run (report dc622bcf): a later.py there that would write a
 // marker never does
-{ const plans = path.join(tmp, 'later-plans'), L = wt('later'), was = process.env.TOOLKIT_PLANS_DIR, marker = path.join(tmp, 'later-ran');
+if (mine()) { const plans = path.join(tmp, 'later-plans'), L = wt('later'), was = process.env.TOOLKIT_PLANS_DIR, marker = path.join(tmp, 'later-ran');
   const plan = (name, tsv) => { const d = path.join(plans, name); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'later.md'), '# Later\n');
     fs.writeFileSync(path.join(d, 'later.py'), `open(${JSON.stringify(marker)}, 'a').write('ran\\n')\n`);
     if (tsv) fs.writeFileSync(path.join(d, 'later-readings.tsv'), `item\twhen\tlast milestone Done\tnumber\tseconds\tby\tsha\n${tsv}`); };
