@@ -1,0 +1,7 @@
+{
+ "report": "ccaf5c15",
+ "at": 1798157491,
+ "test": "tools/tokens/test-from-snapshot.mjs",
+ "case": "a value made of parts, and one written for want of a reference, has in each mode what its aliases lead to there, never the value stored beside them",
+ "red": "2026-12-25"
+}

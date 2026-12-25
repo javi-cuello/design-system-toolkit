@@ -1,0 +1,7 @@
+{
+ "report": "ccaf5c15",
+ "at": 1798139934,
+ "test": "skills/figma-components-audit/tests/test-audit.mjs",
+ "case": "a colour of a one-mode collection is measured in the modes of the one it points into",
+ "red": "2026-12-25"
+}

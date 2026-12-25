@@ -1,0 +1,7 @@
+{
+ "report": "ccaf5c15",
+ "at": 1798161390,
+ "test": "plugins/design-system-snapshot/tests/test-walk.mjs",
+ "case": "two modes the token build names dark alike: neither is taken for the dark previews, said",
+ "red": "2026-12-25"
+}

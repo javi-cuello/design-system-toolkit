@@ -1,0 +1,7 @@
+{
+ "report": "ccaf5c15",
+ "at": 1798142532,
+ "test": "skills/figma-components-audit/tests/test-audit.mjs",
+ "case": "a colour that moves only in one collection's second mode is measured there in every mode of the other",
+ "red": "2026-12-25"
+}
