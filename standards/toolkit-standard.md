@@ -155,8 +155,8 @@ line in the same commit.
   - No file of the toolkit names a project. *Checked:* `bin/check` "no project is named in the toolkit".
   - `D1` every feature Figma or CSS can state has a test on each converter and reader it crosses, whether a project uses it or not: `tools/component-contract/coverage.mjs --count features`
   - `D2` 0 converter branches test for a layer, state or component by its name: `tools/toolkit-check/name-branches.mjs --count`
-  - The known components are held at every land to the bar their stage's exit asks: a change that takes their share under it, or lower where it was under already, is refused, and no trailer excuses it. *Checked:* `tools/component-contract/test-reading-gate.mjs` "shareBar: known components a change takes under the bar are refused, a changed count or no base line excusing none".
-  - The held-out components are held at every land to the bar the known ones are: a change that takes their share under it, or lower where it was under already, is refused. *Checked:* `tools/component-contract/test-reading-gate.mjs` "shareBar: a change that takes a held-out share under the bar its known ones are held to is refused, counted".
+  - The known components are held at every land to the bar their stage's exit asks: a change that takes their share under it, or lower where it was under already, is refused, and no trailer excuses it. *Checked:* `tools/component-contract/test-reading-gate-falls.mjs` "shareBar: known components a change takes under the bar are refused, a changed count or no base line excusing none".
+  - The held-out components are held at every land to the bar the known ones are: a change that takes their share under it, or lower where it was under already, is refused. *Checked:* `tools/component-contract/test-reading-gate-falls.mjs` "shareBar: a change that takes a held-out share under the bar its known ones are held to is refused, counted".
 
 - **E · The cause is fixed.** Rules: toolkit-standard §C clause D, §D 10 and §D 18.
   - `E1` no loose end is in the tree, those allowed by name counted too: `tools/claude-hooks/loose-ends.mjs --all --count`
