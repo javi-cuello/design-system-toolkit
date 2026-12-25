@@ -463,6 +463,14 @@ export async function rederiveCopy(root, label, base, { repo = TOOLKIT, timeout 
   return w.status === 0 ? { folders } : broke(`write.cjs did not re-derive ${folders.join(', ')}`, w);
 }
 
+/* The same for a library judged from an older base (`older`: this change's own, asBaseMade; null for any other): its
+   stored contracts are of this change's base where the land that owed it re-derived them, of the older one where it could not. */
+async function rederiveOwed(root, label, base, older, more) {
+  const now = older ? await rederiveCopy(root, label, older, more) : { folders: [] };
+  if (now.error) return now;
+  const was = await rederiveCopy(root, label, base, more);
+  return was.error ? was : { folders: [...now.folders, ...was.folders] };
+}
 /* A copy at `root` re-derived by the base's own write.cjs (`tools`: the base's), the folders given or every one: the run. */
 const baseRederive = (tools, root, label, folders, timeout) => run([path.join(tools, 'component-contract', 'write.cjs'), underRoot(root, () => req('../snapshot/projects.cjs').layout(null, label)).paths.components, ...(folders?.length ? ['--only', ...folders] : [])], { env: { ...process.env, TOOLKIT_PROJECTS_ROOT: root }, timeout: Math.max(1, timeout) });
 /* The copy at `root` as an older base left it, for a library judged from the base it is owed from: the land that owed it
@@ -474,7 +482,10 @@ async function asBaseMade(tools, root, label, timeout) {
   const w = await baseRederive(tools, root, label, null, timeout);
   if (w.over) return { error: `its own re-derive took over ${Math.ceil(timeout / 1000)} s and was stopped`, again: 'slow' };
   // (1: a spec no contract is made of, which its reading says by name)
-  return w.status === 0 || w.status === 1 ? null : { error: `its own write.cjs did not re-derive its copy (${sentence(w.stderr || w.stdout)})`, again: w.status == null ? 'killed' : unopened(w.stderr) };
+  if (w.status === 0 || w.status === 1) return null;
+  const again = w.status == null ? 'killed' : unopened(w.stderr);
+  // (its own code broke on today's data, and would at every land: `broke`, as its reader refusing that data is)
+  return { error: `its own write.cjs did not re-derive its copy (${sentence(w.stderr || w.stdout)})`, again, broke: !again };
 }
 const NOT_COMPARED = "not compared with the base's own re-derive";
 
@@ -623,10 +634,13 @@ const underRoot = (root, f) => {
    the change's: nothing judged the library, so it is owed, by name (shared/owed.mjs). One that broke by itself is no
    machine's: the next land would meet it again. */
 const unfinished = (side) => !!side.again && side.again !== 'broke';
+/* An outside reading that ended and judged nothing is owed too where the base was not read beside it: whose it is was never
+   told (`gone`: lostSides'). Pure. */
+export const owes = (side, gone) => !!side.slow || unfinished(side) || gone.some(([, , because]) => because === BASE_UNREAD);
 /* One project judged: copied twice into the run's temp folder (trial.cjs copy), the base's counts from the cache or its own read,
    this change's read, and the falls. Its lines, kept to be said together: { lines, judged, failed, skipped } (skipped:
    it, or one of its components, could not be judged, so the gate is a skip at best). */
-async function judgeProject({ root, label, name, acc, excused, browserMoved, held = [], causes = new Map(), unread: layoutError }, { base, baseCode, headCode, baseTools, work, limit, heldExcused = new Map(), until = Infinity, seen = { head: [], base: [] }, alone = false, older = false }) {
+async function judgeProject({ root, label, name, acc, excused, browserMoved, held = [], causes = new Map(), unread: layoutError }, { base, baseCode, headCode, baseTools, work, limit, heldExcused = new Map(), until = Infinity, seen = { head: [], base: [] }, alone = false, older = null }) {
   // (`seen`: each side's tries in this run, added to here, notOwn; `alone`: with no other reading beside it)
   // (its layout does not read under this change: the project's own data where its base cannot read it either, whatever
   // words each gives (a change that rewords projects.cjs's errors is no red on it), a skip that never refuses the land, the
@@ -692,7 +706,7 @@ async function judgeProject({ root, label, name, acc, excused, browserMoved, hel
       })(),
       // (the re-derive and the reading one task in one slot, each under its own limit: REDERIVE_TIMEOUT, then TIMEOUT)
       limit(() => side(async () => {
-        const td = Date.now(), whole = until - td >= REDERIVE_TIMEOUT() * 1000, d = await rederiveCopy(headRoot, label, base, { timeout: () => Math.min(REDERIVE_TIMEOUT() * 1000 - (Date.now() - td), until - Date.now()) });
+        const td = Date.now(), whole = until - td >= REDERIVE_TIMEOUT() * 1000, d = await rederiveOwed(headRoot, label, base, older, { timeout: () => Math.min(REDERIVE_TIMEOUT() * 1000 - (Date.now() - td), until - Date.now()) });
         if (d.error) return { error: `its copy could not be re-derived as the land will: ${d.error}`, again: d.again, whole, rederive: d };
         if (d.folders.length) { const hs = new Set(held), n = d.folders.filter((f) => hs.has(f)).length; lines.push(`${name}: re-derived on its copy, as the land will: ${[...d.folders.filter((f) => !hs.has(f)), ...(n ? [`${n} held-out`] : [])].join(', ')}`); }
         // (this change's counts kept where the next land's base looks them up: its reader code, the project as this land
@@ -1186,7 +1200,7 @@ export function sideCodes(repo, base, codeOf = { head: () => codeKey(repo, codeF
   const head = tried(codeOf.head), at = tried(codeOf.base), data = tried(() => dataKeys(repo, base, { ...head, ...at }));
   return { head: head && data && { ...head, ...data.head }, base: at && data && { ...at, ...data.base } };
 }
-export async function judgeOutside({ repo = TOOLKIT, base, work, excusedOf = () => new Map(), heldExcused = new Map(), baseTools = null, takes = () => true, older = false } = {}) {
+export async function judgeOutside({ repo = TOOLKIT, base, work, excusedOf = () => new Map(), heldExcused = new Map(), baseTools = null, takes = () => true, older = null } = {}) {
   const { head: headCode, base: baseCode } = sideCodes(repo, base);
   const headStill = () => sameKey(sideCodes(repo, base).head, headCode);
   const projects = req('../snapshot/projects.cjs');
@@ -1259,7 +1273,7 @@ export function lostSides(head, b, components = []) {
 /* One outside library: copied, re-derived, read, its new self lines held to its base lines (judgeOutside); where they
    fell, a second copy, as stored, read by the base's own eval.mjs (`baseTools`), so a fall already on main is main's
    (outsideFalls `onBase`). */
-async function judgeLibrary({ root, h, base, work, onBase, excusedOf, heldExcused, until, baseTools, headCode, headStill, baseCode, older = false }) {
+async function judgeLibrary({ root, h, base, work, onBase, excusedOf, heldExcused, until, baseTools, headCode, headStill, baseCode, older = null }) {
   const T = req('../shared/trial.cjs'), evalFile = path.join(HERE, 'eval.mjs');
   // (the copies are made one after another, synchronously: yield first, so the private readings start before them)
   await null;
@@ -1279,7 +1293,7 @@ async function judgeLibrary({ root, h, base, work, onBase, excusedOf, heldExcuse
     if (!last.panel && !last['held-out']) { say(`outside: ${h.name}: no whole ${OUTSIDE_LEG} round on the base in its ledger: nothing to hold it to`); out.read = true; return out; }
     const left = () => Math.max(1, until - Date.now()), budget = `${Math.round((until - t) / 1000)} s`;
     if (until - Date.now() < 60000) return skip(`too little of the step's ceiling is left to read it (${budget}): not judged`, true);
-    const d = await rederiveCopy(c.root, h.name, base, { timeout: left });
+    const d = await rederiveOwed(c.root, h.name, base, older, { timeout: left });
     if (d.error) return skip(`its copy could not be re-derived as the land will: ${d.error}${d.again === 'slow' ? ` (${NOT_COMPARED})` : ''}`, d.again === 'slow');
     if (d.folders.length) { const hs = new Set(held), n = d.folders.filter((f) => hs.has(f)).length; say(`outside: ${h.name}: re-derived on its copy: ${[...d.folders.filter((f) => !hs.has(f)), ...(n ? [`${n} held-out`] : [])].join(', ')}`); }
     // (kept by every input, byte for byte: outsideParts; a miss reads in full)
@@ -1314,7 +1328,7 @@ async function judgeLibrary({ root, h, base, work, onBase, excusedOf, heldExcuse
     let once = null; const base_ = readBase && ((fresh) => (once ||= readBase(fresh === true).catch((e) => ({ error: sentence(e.message) }))));
     const comps = [last.panel, last['held-out']].flatMap((l) => (l ? l.sameSet : [])), unheld = lostSides(head, null, comps);
     const { gone, mine } = base_ && unheld.gone.some(([, , because]) => because === BASE_UNREAD) ? lostSides(head, await base_(true), comps) : unheld;
-    if (head.error && !mine.length) return skip(`${head.error}${head.again && gone.length ? ` (${gone[0][2]})` : ''}`, head.slow || unfinished(head));
+    if (head.error && !mine.length) return skip(`${head.error}${head.again && gone.length ? ` (${gone[0][2]})` : ''}`, owes(head, gone));
     if (head.error) { say(`outside: ${h.name}: this change's reading died, and what it lost on both its tries the base's read, so this change's: ${head.error}`); out.failed = true; return out; }
     const names = (cs) => cs.map(([c]) => c).join(', '), lostOf = new Set(gone.map(([c]) => c));
     const said = [...Map.groupBy(gone, ([, , because]) => because)].map(([because, cs]) => `not judged, lost in this change's reading, ${because}: ${names(cs)} (${sentence(cs[0][1])})`);
@@ -1347,7 +1361,7 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
   for (const o of lost) say(`owed: ${o.library}: from ${o.base.slice(0, 9)}, a commit this history does not hold: judged from this change's base`);
   for (const [from, names] of bases) {
     say(`owed: ${names.join(', ')}: a land before had no time to judge it: judged from ${from.slice(0, 9)}, so a reading that land moved shows here too`);
-    codes.push(await judgeFrom(from, { repo, say, takes: (name) => names.includes(name), older: true, unread }));
+    codes.push(await judgeFrom(from, { repo, say, takes: (name) => names.includes(name), older: base, unread }));
   }
   // (one the older base cannot read even so is still owed, and this change is judged on it all the same)
   const done = owed.filter((name) => !unread.has(name));
@@ -1355,8 +1369,9 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
   return codes.includes(1) ? 1 : codes.includes(77) ? 77 : 0;
 }
 /* The gate from one base over the libraries it `takes`, by the name each is said by; its exit code. `owed`: those the
-   passes before it took. `older`: a base some library is owed from (asBaseMade); `unread` takes those it cannot read. */
-async function judgeFrom(base, { repo, say, takes, owed = null, older = false, unread = new Set() }) {
+   passes before it took. `older`: set where `base` is one some library is owed from (asBaseMade), to
+   this change's own base, whose derive the stored contracts are of; `unread` takes those the older one cannot read. */
+async function judgeFrom(base, { repo, say, takes, owed = null, older = null, unread = new Set() }) {
   const projects = req('../snapshot/projects.cjs');
   const { head, moved: readerMoved } = readerSides(repo, base);
   // (a change to the gate's own code (its closure, less the Figma bridge READER also leaves out) runs it once though no reading can move: 80ce81c6 landed an outside read that had

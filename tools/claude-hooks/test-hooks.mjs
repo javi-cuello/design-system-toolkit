@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { predates } from '../shared/gate-base.mjs';
 import { principleList } from './moves.mjs';
+import { blocked } from './hook-answers.mjs';
 // the hooks' shared-state sync (state.mjs) never runs from a test: it would reach this machine's repo
 process.env.TOOLKIT_STATE_SYNC = 'off';
 
@@ -590,7 +591,6 @@ test('the stop asks a writing turn for an empty Open: line\'s items once, throug
   // (a write outside every repo: the uncommitted-files check has nothing to say, so the message check is reached)
   const edit = JSON.stringify({ type: 'assistant', cwd: tmp, message: { content: [{ type: 'tool_use', name: 'Write', input: { file_path: path.join(tmp, 'scratch.md') } }] } }) + '\n';
   const stop = (msg, active = false) => spawnSync('node', [path.join(HERE, 'hooks.mjs'), 'stop'], { input: JSON.stringify({ session_id, transcript_path, cwd: TOOLKIT, last_assistant_message: msg, stop_hook_active: active }), encoding: 'utf8', env });
-  const blocked = (out) => JSON.parse(out.stdout || '{}').decision === 'block' ? JSON.parse(out.stdout).reason : null;
   fs.writeFileSync(transcript_path, ask('a1'));
   assert.equal(blocked(stop('The answer is 4.')), null, 'a turn that wrote nothing is not asked');
   fs.appendFileSync(transcript_path, edit);
@@ -655,7 +655,6 @@ test('a loose-ends block still hands the closing pass\'s items over; a temp file
   fs.writeFileSync(transcript_path, rec({ type: 'user', uuid: 'o1', message: { content: 'fix it' } })
     + rec({ type: 'assistant', cwd: dir, message: { content: [{ type: 'tool_use', id: 'w1', name: 'Write', input: { file_path: path.join(dir, 'x.md') } }] } }));
   const stop = (msg, active = false) => spawnSync('node', [path.join(dir, 'tools/claude-hooks/hooks.mjs'), 'stop'], { input: JSON.stringify({ session_id, transcript_path, cwd: dir, last_assistant_message: msg, stop_hook_active: active }), encoding: 'utf8', env });
-  const blocked = (out) => JSON.parse(out.stdout || '{}').decision === 'block' ? JSON.parse(out.stdout).reason : null;
   assert.match(blocked(stop('Fixed.\nOpen:')) || '', /lists nothing/);
   const pending = path.join(tmp, `toolkit-pending-${session_id}`);
   assert.match(fs.existsSync(pending) ? fs.readFileSync(pending, 'utf8') : '', /the review owed on the order test/, 'handed over though the stop blocked');
@@ -701,7 +700,6 @@ test('a slow front\'s crossing is kept when the reply already holds a lesson, an
   const transcript_path = path.join(tmp, `${session_id}.jsonl`);
   fs.writeFileSync(transcript_path, JSON.stringify({ type: 'user', uuid: 's1', message: { content: 'go on' } }) + '\n');
   const stop = (msg) => spawnSync('node', [path.join(dir, 'tools/claude-hooks/hooks.mjs'), 'stop'], { input: JSON.stringify({ session_id, transcript_path, cwd: dir, last_assistant_message: msg, stop_hook_active: false }), encoding: 'utf8', env });
-  const blocked = (out) => JSON.parse(out.stdout || '{}').decision === 'block' ? JSON.parse(out.stdout).reason : null;
   front('long-one');
   assert.equal(blocked(stop('Done.\nlesson: none — a long migration, sized right')), null, 'met by the reply: no ask');
   const seen = path.join(tmp, `toolkit-loose-${session_id}`);

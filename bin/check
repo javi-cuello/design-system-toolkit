@@ -858,6 +858,7 @@ tools/component-contract/test-oracle-figma.mjs                   -
 tools/component-contract/test-oracle-figma-stated.mjs            -
 tools/component-contract/test-read-cache.mjs                     chrome
 tools/component-contract/test-reading-gate-replay.mjs            -
+tools/component-contract/test-reading-gate-falls.mjs             -
 tools/component-contract/test-reading-gate.mjs                   -
 tools/component-contract/test-reads-twice.mjs                    -
 tools/component-contract/test-resnapshot.mjs                     -

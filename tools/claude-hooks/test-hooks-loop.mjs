@@ -10,6 +10,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { principleList } from './moves.mjs';
+import { blocked } from './hook-answers.mjs';
 // the hooks' shared-state sync (state.mjs) never runs from a test: it would reach this machine's repo
 process.env.TOOLKIT_STATE_SYNC = 'off';
 
@@ -40,7 +41,6 @@ test('the loop runs end to end: start, ask, plan, rules, edit, review, close, pu
   const add = (...recs) => fs.appendFileSync(transcript_path, recs.map((r) => JSON.stringify(r)).join('\n') + '\n');
   const big = { file_path: path.join(repo, 'loop-e2e.mjs'), old_string: 'a', new_string: Array(200).fill('b').join('\n') };
   const denied = (out) => (JSON.parse(out.stdout || '{}').hookSpecificOutput || {}).permissionDecision === 'deny';
-  const blocked = (out) => JSON.parse(out.stdout || '{}').decision === 'block' ? JSON.parse(out.stdout).reason : null;
 
   // 0. the session starts: the loop is said, and nothing of an earlier turn waits for the first ask
   const at = { session_id, transcript_path, cwd: repo };
