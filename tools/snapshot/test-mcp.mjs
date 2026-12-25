@@ -26,7 +26,7 @@ ok(`a whole run is the tokens call then the components call's, each within ${SHA
     ['used', 'helper', 'shown', 'a', 'c'].every(has) && !['orphan', 'lonely', 'given'].some(has) && /^const HEADLESS = true;\nif \(!HEADLESS\) shown\(\);$/m.test(out), out);
 }
 // four shapes the statements cannot be told apart in are refused, never cut by guess
-for (const [src, why] of [['const t = `a\nb = 1`;', /inside a template string/], ['(async () => { go(); })();', /with a bracket/], ['let a, b;', /without a value/], ['let a = 1, b;', /without a value/], ['const c = 1;\n/* one\n   two */ let a = null;', /the line that ends a comment/]]) {
+for (const [src, why] of [['const t = `a\nb = 1`;', /inside a template string/], ['(async () => { go(); })();', /with a bracket/], ['let a, b;', /without a value/], ['let a = 1, b;', /without a value/], ...['/* one\n   two */ let a = null;', ' /* one\n two */ let a = null;', 'const z = 1; /* one\n two */ let a = null;', '/* b */ /* one\n two */ /* c */ let a = null;'].map((s) => [`const c = 1;\n${s}`, /the line that ends a comment/])]) {
   let said = ''; try { reached(src, 'a'); } catch (e) { said = e.message; }
   ok(`reached() refuses ${JSON.stringify(src)}`, why.test(said), said);
 }

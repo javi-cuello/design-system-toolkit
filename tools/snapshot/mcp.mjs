@@ -160,11 +160,11 @@ export const LIMIT = 500;
    before it on the line is no comment of its own), to the line before the next: the names a declaration gives
    (`let a = 0, b = 0;` gives both), none for a statement that runs as the file loads. Four shapes it would split or
    name wrongly are refused, never cut by guess: a line at column 0 inside a template string, a declaration that names
-   one without a value (`let a, b;`), a statement opening at column 0 with a bracket (an IIFE, `(async () => …)()`), and one on the line that
-   ends a comment of several lines. */
+   one without a value (`let a, b;`), a statement opening at column 0 with a bracket (an IIFE, `(async () => …)()`), and a declaration on the
+   line that ends a comment of several lines, whatever its indent. */
 /* Where a line leaves the template strings it is in: `stack` (carried from line to line) holds `T` for each template
    open and a brace depth for each `${` inside one. A quote's string, a regex and a trailing comment are stepped over,
-   so a backtick inside one opens nothing. A regex is told from a division by what precedes its slash. */
+   so a backtick inside one opens nothing; a comment the line leaves open is said (`comment`). A regex is told from a division by what precedes its slash. */
 export function templates(line, stack = []) {
   const st = [...stack];
   let prev = '';
@@ -178,7 +178,7 @@ export function templates(line, stack = []) {
     }
     if (c === '\'' || c === '"') { let j = i + 1; while (j < line.length && line[j] !== c) j += line[j] === '\\' ? 2 : 1; i = j; prev = c; continue; }
     if (c === '/' && line[i + 1] === '/') break;
-    if (c === '/' && line[i + 1] === '*') { const e = line.indexOf('*/', i + 2); if (e < 0) break; i = e + 1; continue; }
+    if (c === '/' && line[i + 1] === '*') { const e = line.indexOf('*/', i + 2); if (e < 0) return Object.assign(st, { comment: true }); i = e + 1; continue; }
     if (c === '/' && (prev === '' || /[(,=:[!&|?{};+\-*%<>~^]/.test(prev) || /(?:^|[^\w$])(?:return|typeof|case|in|of)\s*$/.test(line.slice(0, i)))) {
       let j = i + 1, cls = false;
       for (; j < line.length; j++) { const d = line[j]; if (d === '\\') { j++; continue; } if (d === '[') cls = true; else if (d === ']') cls = false; else if (d === '/' && !cls) break; }
@@ -211,13 +211,14 @@ function statements(lines) {
     const t = l.trim();
     if (block) {
       if (!t.includes('*/')) return;
-      if (block === 'top' && !/^\s*(?:\/\/.*)?$/.test(l.slice(l.indexOf('*/') + 2))) throw refused(at, 'opens a statement on the line that ends a comment');
+      if (/^(?:\s|\/\*.*?\*\/)*(?:async |function\b|class |const |let |var )/.test(l.slice(l.indexOf('*/') + 2))) throw refused(at, 'declares a name on the line that ends a comment');
       block = false; return;
     }
     const code = l.replace(/^\/\*.*?\*\/ ?/, '');
-    if (code === l && t.startsWith('/*')) { block = !t.includes('*/') && (/^\S/.test(l) ? 'top' : 'inside'); return; }
+    if (code === l && t.startsWith('/*')) { block = !t.includes('*/'); return; }
     const was = stack.length > 0;
     stack = templates(l, stack);
+    block = !!stack.comment;
     if (was && /^\S/.test(l)) throw refused(at, 'starts at column 0 inside a template string');
     if (/^[([]/.test(code)) throw refused(at, 'opens a statement at column 0 with a bracket');
     if (!/^[A-Za-z_$]/.test(code)) return;

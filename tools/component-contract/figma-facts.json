@@ -1255,7 +1255,7 @@
     },
    {
       "id": "a-plain-stroke-has-a-uniform-width-profile",
-      "fact": "A stroke of one width, on a layer where nobody set a width profile, answers variableWidthStrokeProperties { widthProfile: 'UNIFORM', variableWidthPoints: [] }, not null.",
+      "fact": "A stroke of one width, on a layer where nobody set a width profile, answers, to plugin code run through use_figma, variableWidthStrokeProperties { widthProfile: 'UNIFORM', variableWidthPoints: [] }, not null.",
       "status": "checked",
       "source": "Plugin code through use_figma (Figma's cloud), 2026-12-25: 40 component sets drawn into a scratch file by the toolkit, no width profile set on any layer, then walked; all 491 values read were this one. Not read through the Desktop Bridge that day. The typings (@figma/plugin-typings 1.142.0) list UNIFORM among the profiles and allow null",
       "on": "2026-12-25"

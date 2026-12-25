@@ -124,7 +124,7 @@ const ANY_NODE = new Set(Object.values(SETS).flatMap((x) => [...x.props, ...x.me
    default read so, 12,184 rows of one library's on 2026-12-01. */
 const INSIDE = new Set(['FRAME', 'COMPONENT', 'COMPONENT_SET', 'INSTANCE', 'RECTANGLE', 'ELLIPSE', 'SLOT']);
 const startOf = (type) => ({
-  name: type === 'TEXT' ? 'Text' : type[0] + type.slice(1).toLowerCase(), visible: true, locked: false, opacity: 1, blendMode: 'PASS_THROUGH', isMask: false, maskType: 'ALPHA', layoutGrids: [], overflowDirection: 'NONE', annotations: [], variableWidthStrokeProperties: null, leadingTrim: 'NONE', hyperlink: null, rotation: 0, x: 0, y: 0,
+  name: type === 'TEXT' ? 'Text' : type[0] + type.slice(1).toLowerCase(), visible: true, locked: false, opacity: 1, blendMode: 'PASS_THROUGH', isMask: false, maskType: 'ALPHA', layoutGrids: [], overflowDirection: 'NONE', annotations: [], variableWidthStrokeProperties: { widthProfile: 'UNIFORM', variableWidthPoints: [] }, leadingTrim: 'NONE', hyperlink: null, rotation: 0, x: 0, y: 0,
   width: 100, height: type === 'LINE' ? 0 : 100, effects: [], effectStyleId: '', fillStyleId: '', strokeStyleId: '', boundVariables: {},
   fills: type === 'FRAME' || type === 'COMPONENT' || type === 'SLOT' ? [{ type: 'SOLID', color: { r: 1, g: 1, b: 1 } }] : type === 'TEXT' || type === 'RECTANGLE' || type === 'ELLIPSE' || type === 'VECTOR' ? [{ type: 'SOLID', color: { r: 0, g: 0, b: 0 } }] : [],
   strokes: type === 'LINE' || type === 'VECTOR' ? [{ type: 'SOLID', color: { r: 0, g: 0, b: 0 } }] : [], strokeWeight: 1, strokeTopWeight: 1, strokeRightWeight: 1, strokeBottomWeight: 1, strokeLeftWeight: 1,

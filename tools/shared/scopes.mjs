@@ -25,9 +25,11 @@ export function scopesOf(text, plugins = []) {
   const names = (p) => (!p ? [] : p.type === 'Identifier' ? [p.name] : p.type === 'ObjectProperty' ? names(p.value) : p.type === 'AssignmentPattern' ? names(p.left) : p.type === 'RestElement' ? names(p.argument) : kids(p).flatMap(names));
   const declare = (at, name, value) => { const scope = scopeOf(at), m = scopes.get(scope); m.set(name, { scope, value: m.has(name) ? null : value, written: false }); };
   const find = (n) => { for (let s = scopeOf(n); s; s = scopeOf(up.get(s))) if (scopes.get(s).has(n.name)) return scopes.get(s).get(n.name); return null; };
+  // (what a for…of takes from, for the name it gives each item)
+  const walked = (n) => { const loop = up.get(up.get(n)); return loop.type === 'ForOfStatement' && loop.left === up.get(n) ? { type: 'Walked', of: loop.right } : null; };
   for (const n of all) {
     // (a var is its function's, whatever block it stands in)
-    if (n.type === 'VariableDeclarator') { let at = n; if (up.get(n).kind === 'var') while (!/Function|^Program$|Method$/.test(at.type)) at = up.get(at); if (n.id.type === 'Identifier') declare(at, n.id.name, n.init); else for (const b of names(n.id)) declare(at, b, null); }
+    if (n.type === 'VariableDeclarator') { let at = n; if (up.get(n).kind === 'var') while (!/Function|^Program$|Method$/.test(at.type)) at = up.get(at); if (n.id.type === 'Identifier') declare(at, n.id.name, walked(n) || n.init); else for (const b of names(n.id)) declare(at, b, null); }
     if (n.type === 'ClassExpression' && n.id) declare(n, n.id.name, n);
     if (n.type === 'FunctionDeclaration' && n.id) declare(up.get(n), n.id.name, n);
     if (n.type === 'ClassDeclaration' && n.id) declare(up.get(n), n.id.name, n);
@@ -37,7 +39,6 @@ export function scopesOf(text, plugins = []) {
     if (/^Import.*Specifier$/.test(n.type)) declare(n, n.local.name, null);
   }
   for (const n of all) {
-    if (n.type === 'ForOfStatement' && n.left.type === 'VariableDeclaration' && n.left.declarations[0].id.type === 'Identifier') find(n.left.declarations[0].id).value = { type: 'Walked', of: n.right };
     if (n.type === 'AssignmentExpression' && n.left.type === 'Identifier') { const f = find(n.left); if (f) f.written = true; }
   }
   return { ast, comments, all, up, kids, find };
