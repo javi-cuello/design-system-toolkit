@@ -556,7 +556,7 @@ export function markFill(cs, clear) {
 }
 
 /* A computed length as its px number, whole as computed; one that is no number (auto, normal, none) is 0: page-place's
-   own, for a page function that can be handed it (from-code-figma's drawsPast); one a case sends alone carries its own. */
+   own, for a page function that can be handed it (from-code-figma's drawsPast). */
 export { barePx } from '../shared/page-place.mjs';
 
 /* Where a text's words sit in its box, measured, never read off the property css.mjs writes (align-content): the words'
@@ -566,7 +566,7 @@ export { barePx } from '../shared/page-place.mjs';
    test-from-code.mjs. */
 export function alignedOf(n, s) {
   const r = document.createRange(); r.selectNodeContents(n);
-  const w = r.getBoundingClientRect(), b = n.getBoundingClientRect(), px = (v) => parseFloat(v) || 0;
+  const w = r.getBoundingClientRect(), b = n.getBoundingClientRect(), px = parseFloat; // (a drawn box's border and padding are computed in px)
   if (!w.height || !b.height) return undefined;
   const top = b.top + px(s.borderTopWidth) + px(s.paddingTop), bottom = b.bottom - px(s.borderBottomWidth) - px(s.paddingBottom);
   // (the words' line box, not their glyphs': a line height under the font's own draws the rect past the line by half
