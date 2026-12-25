@@ -204,9 +204,9 @@ expect("the file counts only the tokens it owns, as the live scan does", [F.file
   expect("...one the store does not settle is a gap, never the stored colour", [inkOf(led(null, true)), led(null, true).unstated.gaps.some((g) => g.kind === "fill colour" && /aliases ink/.test(g.why)), led(null, true).unstated.gaps.some((g) => g.kind === "variable value" && /Colour\/Part\/ink/.test(g.at))], [undefined, true, true]); }
 // (at rest every collection is in its own default: Part's, Light, is not Hues's, whose default is Dark; an older store read the
 // alias in Hues's Light, so there the value nobody set a mode for is not the one it keeps)
-{ const rests = (old) => { const fx = fresh(), K = fx.tokens.collections, bg = "Colour/Part/ink", both = (f) => ({ Light: f, Dark: f }), v = fx.specs[0].variants[0];
+{ const rests = (old) => { const fx = fresh(), K = fx.tokens.collections, bg = "Colour/Part/ink", way = { [bg]: "ink" }, led = { [bg]: { id: "v", collection: "Hues", collectionId: "C:Hues", modeId: "1:0", modes: 2, further: [] } }, v = fx.specs[0].variants[0];
     K.Hues = { id: "C:Hues", modes: ["Dark", "Light"], defaultMode: "Dark", values: { Dark: { ink: "#000000" }, Light: { ink: "#ffffff" } }, alias: {}, ...(!old && { aliasTo: {} }) };
-    K.Part = { id: "C:Part", modes: ["Light", "Dark"], defaultMode: "Light", values: { Light: { [bg]: "#ffffff" }, Dark: { [bg]: "#000000" } }, alias: both({ [bg]: "ink" }), ...(!old && { aliasTo: both({ [bg]: { id: "v", collection: "Hues", collectionId: "C:Hues", modeId: "1:0", modes: 2, further: [] } }) }) };
+    K.Part = { id: "C:Part", modes: ["Light", "Dark"], defaultMode: "Light", values: { Light: { [bg]: "#ffffff" }, Dark: { [bg]: "#000000" } }, alias: { Light: way, Dark: way }, ...(!old && { aliasTo: { Light: led, Dark: led } }) };
     v.children[0].fills = [bg];
     const r = factsFromSnapshot(input(fx));
     return [(setOf(r.facts, "Button").children[0].children[0].fills[0].color || {}).r, r.unstated.gaps.filter((g) => ["variable value", "fill colour"].includes(g.kind)).map((g) => [g.kind, /does not say whose/.test(g.why)])]; };

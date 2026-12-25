@@ -37,6 +37,7 @@ It reads the snapshot's `tokens.json`, wherever `snapshot.config.json` puts it. 
 | `discover.mjs` | reads a tokens folder's shape |
 | `build-tokens.mjs` | DTCG to CSS and Sass |
 | `modes.cjs` | how a collection's modes are named in code |
+| `sync-mode-slug.mjs` | writes that naming into the scripts that run inside Figma; `--check` refuses a copy that differs |
 | `sheet.cjs` | a built token sheet read back as declarations |
 | `names.mjs` | a token's CSS custom property name |
 | `generate-ts.mjs` | mirrors the DTCG files as TypeScript |

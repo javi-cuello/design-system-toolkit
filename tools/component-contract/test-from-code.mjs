@@ -1539,30 +1539,6 @@ ok('a percentage radius is of the box, not pixels: 50% on a 120px avatar is a fu
 { const src = sourceOf('from-code.mjs'), asked = src.replace('function designTokenFor(', '');
   ok('the reading names a token only where a var the code wrote names it: no by-value pick, no design token taken at the spot',
     asked !== src && !/designTokenFor\(/.test(asked) && !/designed(Token|Read|At)\(/.test(src) && /namedBy\(kind, v, table, vars, tokenNames[,)]/.test(src)); }
-// 2026-12-11 (no guesses): a collection without the mode asked is read at its recorded default mode, never its first; a
-// one-mode collection at its one mode; with neither, its tokens carry no value at that mode, only their every-mode values
-// (two modes the name asked fits: neither is taken, and never the default's value in their place; each mode a token is
-// read in is asked as its collection names it, which its reader finds)
-{ // (a mode no collection has, a page's "desktop": each at rest, never every collection asked for the first one's default by name)
-  const led = { id: 'v', collection: 'Hues', collectionId: 'C:Hues', modeId: '1:0', modes: 2, further: [] }, t = { collections: { Hues: { id: 'C:Hues', modes: ['Dark', 'Light'], defaultMode: 'Dark', values: { Dark: { ink: '#000000' }, Light: { ink: '#ffffff' } }, alias: {}, aliasTo: {} }, Part: { id: 'C:Part', modes: ['Light'], defaultMode: 'Light', values: { Light: { edge: '#ffffff' } }, alias: { Light: { edge: 'ink' } }, aliasTo: { Light: { edge: led } } } } };
-  const at = (mode) => tokenTable(t, mode).find(([k]) => k === 'edge')[1];
-  ok('a token that points into another collection is read at rest where no collection has the mode asked', at('desktop') === '#000000' && at('Light') === '#ffffff', JSON.stringify([at('desktop'), at('Light')])); }
-{ const two = { collections: { C: { modes: ['Light', 'Dark', 'DARK '], defaultMode: 'Light', values: { Light: { x: '#ffffff' }, Dark: { x: '#111111' }, 'DARK ': { x: '#222222' } } } } }, row = tokenTable(two, 'dark')[0];
-  ok('a token whose collection has two modes of the name asked has no value at it, its values in every mode kept', row[1] === undefined && row[4].length === 3, JSON.stringify(row));
-  const { modesRead } = await import('./from-code-sources.mjs'), { readToken } = (await import('node:module')).createRequire(import.meta.url)('../snapshot/tokens.cjs');
-  const snapshot = { collections: { C: { modes: ['Light', 'HighContrast'], defaultMode: 'Light', values: { Light: { x: '#ffffff' }, HighContrast: { x: '#000000' } } } } };
-  ok('…and a mode named in capitals is read by its own name', modesRead({ snapshot, parity: { tiers: ['light'] } }).map((m) => readToken(snapshot, 'x', m, 'C').value).join() === '#ffffff,#000000' && modesRead({ snapshot: null, parity: { tiers: ['light'] } }).join() === 'light'); }
-{ const t = tokenTable({ collections: { C: { modes: ['A', 'B'], defaultMode: 'B', values: { A: { x: '#000000' }, B: { x: '#ffffff' } } }, One: { modes: ['M'], values: { M: { y: 4 } } }, N: { modes: ['P', 'Q'], values: { P: { z: 1 }, Q: { z: 2 } } } } }, 'dark');
-  const row = (n) => t.find((r) => r[0] === n);
-  ok('a mode the collection lacks reads its recorded default mode, a one-mode collection its one, else no value but every mode\'s',
-    row('x')[1] === '#ffffff' && row('y')[1] === 4 && row('z')[1] === undefined && JSON.stringify(row('z')[4]) === '[1,2]'); }
-{ // an alias's value is read where it leads, in the mode asked: a value from code names no token whose value there is another
-  const led = { id: 'v', collection: 'Theme', collectionId: 'C:Theme', modes: 2, further: [] };
-  const t = tokenTable({ collections: { Theme: { id: 'C:Theme', modes: ['Light', 'Dark'], defaultMode: 'Light', values: { Light: { ink: '#111111' }, Dark: { ink: '#eeeeee' } } },
-    Part: { id: 'C:Part', modes: ['Value'], defaultMode: 'Value', values: { Value: { label: '#111111', far: '#222222' } }, alias: { Value: { label: 'ink', far: 'gone' } }, aliasTo: { Value: { label: led, far: { ...led, collection: 'Brand', collectionId: 'C:Brand' } } } } } }, 'dark');
-  const row = (n) => t.find((r) => r[0] === n);
-  ok('a token that aliases another collection\'s has the value it leads to at the mode asked, every mode\'s beside it, and none where that is not known',
-    row('label')[1] === '#eeeeee' && JSON.stringify(row('label')[4]) === '["#111111","#eeeeee"]' && row('far')[1] === undefined && designTokenFor('text', '#111111', t).value === '#111111' && !designTokenFor('text', '#111111', t).token, JSON.stringify([row('label'), row('far')])); }
 // 2026-12-14 (no guesses, F36): a root font size the page does not give is never taken as 16: no rem is read, and it is said
 { const src = sourceOf('from-code.mjs');
   ok('the root font size is read from the page, never defaulted: none readable, no rem length is read and the reading says so',

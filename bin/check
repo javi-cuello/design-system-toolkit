@@ -748,6 +748,7 @@ plugins/component-graph/tests/test-ui-keyboard.mjs               chrome
 plugins/component-guidelines/tests/test-guidelines.js            -
 plugins/design-system-snapshot/tests/test-walk.mjs               -
 plugins/design-system-snapshot/tests/test-walk-paints.mjs        -
+plugins/design-system-snapshot/tests/test-walk-tokens.mjs        -
 plugins/lucide-icon-importer/tests/test-importer.mjs             -
 plugins/lucide-icon-importer/tests/test-svg-clean.mjs            chrome
 plugins/lucide-icon-importer/tests/test-ui-fetch.mjs             -
@@ -1037,6 +1038,7 @@ tools/tokens/test-from-css.mjs                                   -
 tools/tokens/test-from-snapshot.mjs                              -
 tools/tokens/test-names.mjs                                      -
 tools/tokens/test-schema.mjs                                     -
+tools/tokens/test-sync-mode-slug.mjs                             -
 tools/tokens/test-ts.mjs                                         -
 tools/toolkit-check/test-cadence.mjs                             -
 tools/toolkit-check/test-check-parallel.mjs                      -
