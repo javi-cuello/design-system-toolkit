@@ -45,6 +45,12 @@ test('the record holds when the commit is replayed under a new sha, and falls wh
   assert.deepEqual(bad(), [], 'a test that moved still holds it');
   git('reset', '-q', '--hard');
 });
+test('a case is found by the name it prints, where its string escapes a quote', () => {
+  const shy = commit('fix\n\nReport: abababab', { 'third.mjs': 'export const third = (n) => n / 3;\n', 'test-t.mjs': "import fs from 'node:fs';\nconst name = 'six\\'s \\\"third\\\" is two';\nif (!fs.existsSync('third.mjs')) { console.error('not ok ' + name); process.exit(1); }\nconsole.log('ok ' + name);\n" });
+  const r = run('--prove', shy, '--test', 'test-t.mjs', '--case', 'six\'s "third" is two');
+  assert.equal(r.status, 0, r.out);
+  assert.deepEqual(bad(), []);
+});
 test('a case that was never red, or a test that died before it, is not recorded', () => {
   const never = commit('fix\n\nReport: bbbbbbbb', { 'test-b.mjs': CASE('was always so', 4) });
   assert.match(run('--prove', never, '--test', 'test-b.mjs', '--case', 'was always so').out, /the case was never red/);

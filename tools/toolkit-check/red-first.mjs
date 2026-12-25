@@ -55,7 +55,7 @@ export function read(root) {
   const tests = records.size ? git(root, 'ls-files', '-z').split('\0').filter((f) => TEST.test(f) && fs.existsSync(path.join(root, f))).map((f) => fs.readFileSync(path.join(root, f), 'utf8')) : [];
   // the records whose own commit is gone, squashed or dated anew: each goes to one fix, oldest first, so a second fix of a report still needs its own
   const dated = new Set(commits.flatMap((c) => c.ids.map((report) => idOf(report, c.authored))));
-  const holdsCase = (c, name) => git(root, 'diff-tree', '-r', '--root', '--no-commit-id', '--name-only', '--no-renames', '--diff-filter=d', '-z', c.sha).split('\0').some((f) => TEST.test(f) && git(root, 'show', `${c.sha}:${f}`).includes(name));
+  const holdsCase = (c, name) => git(root, 'diff-tree', '-r', '--root', '--no-commit-id', '--name-only', '--no-renames', '--diff-filter=d', '-z', c.sha).split('\0').some((f) => TEST.test(f) && names(git(root, 'show', `${c.sha}:${f}`), name));
   for (const r of [...records.values()].filter((x) => x.case && !dated.has(idOf(x.report, x.at))).sort((a, b) => a.at - b.at)) {
     const c = commits.filter((x) => x.tests && !x.prose && x.ids.includes(r.report) && x.authored >= r.at && !records.has(idOf(r.report, x.authored))).sort((a, b) => a.authored - b.authored).find((x) => holdsCase(x, r.case));
     if (c) records.set(idOf(r.report, c.authored), r);
@@ -65,13 +65,16 @@ export function read(root) {
   for (const c of commits) for (const report of c.ids) {
     const id = idOf(report, c.authored), r = records.get(id);
     const lack = c.prose || (!c.tests && tested.has(report)) ? '' : !c.tests ? 'changes code and no test' : !r ? 'no red run on record'
-      : !(r.test && r.case && /^20\d\d-\d\d-\d\d$/.test(r.red)) ? 'its record names no test, case or day' : unknown(r) ? 'its record names a later commit by a day no commit was written' : !tests.some((t) => t.includes(today(r))) ? `no test holds its case any more: "${today(r)}"` : '';
+      : !(r.test && r.case && /^20\d\d-\d\d-\d\d$/.test(r.red)) ? 'its record names no test, case or day' : unknown(r) ? 'its record names a later commit by a day no commit was written' : !tests.some((t) => names(t, today(r))) ? `no test holds its case any more: "${today(r)}"` : '';
     if (items.has(id)) continue; // (one commit picked twice into this history)
     items.set(id, { file: OWN, id, bad: lack ? 1 : 0 });
     if (lack) why.push(`${id} (${c.sha}): ${lack}`);
   }
   return { items: [...items.values()], why };
 }
+
+/* Whether a test's text holds the case a run prints as `name`: as typed, or with its quotes escaped as its string needs. */
+const names = (text, name) => text.includes(name) || text.replace(/\\(['"`\\])/g, '$1').includes(name);
 
 /* What a run says of one case: 'red' where a line that is no pass names it, 'green' where only a pass does, else ''. A
    suite prints the line of code it died at, ok('…, which is neither. */
@@ -95,7 +98,7 @@ const withFixtures = (root, sha, test) => {
   }
   return [...all].map(name);
 };
-const holds = (root, sha, test, name) => name.trim() && git(root, 'ls-tree', '--name-only', sha, '--', test).trim() === test && git(root, 'show', `${sha}:${test}`).includes(name);
+const holds = (root, sha, test, name) => name.trim() && git(root, 'ls-tree', '--name-only', sha, '--', test).trim() === test && names(git(root, 'show', `${sha}:${test}`), name);
 
 /* A copy of the repository to run one test in: run(code, tests, files) → { status, out }, the code at one commit and the
    files at another. */
