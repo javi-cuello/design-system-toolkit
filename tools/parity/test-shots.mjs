@@ -72,7 +72,7 @@ const half = frameCells({ reference: path.join(dir, 'ref.png'), scale: 0.5, shot
 const sheet = png(moved.sheet);
 ok('a screen beside its frame: regions of the settings\' cell by mean colour, the frame read at its export scale, and a contact sheet design | page | heat',
   same.cols === 2 && same.rows === 2 && same.differ === 0 && moved.differ === 1 && half.cols === 4 && half.rows === 4 && half.differ === 4
-  && sheet.width === 48 * 3 + 16 && sheet.height === 48 && [...sheet.data.subarray(((5 * sheet.width) + 48 + 8 + 30) * 3, ((5 * sheet.width) + 48 + 8 + 30) * 3 + 3)].join() === red.join());
+  && sheet.width === 48 * 3 + 16 && sheet.height === 48 && [...sheet.data.subarray(((5 * sheet.width) + 48 + 8 + 30) * 4, ((5 * sheet.width) + 48 + 8 + 30) * 4 + 3)].join() === red.join());
 ok('a project\'s own cell size is the grid: 12px cells cut the same picture in four each way',
   frameCells({ reference: path.join(dir, 'ref.png'), scale: 1, shot: encode(48, 48, grey).toString('base64'), cell: 12, threshold: frameCellThreshold, sheet: false }).cols === 4);
 fs.rmSync(dir, { recursive: true, force: true });
