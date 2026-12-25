@@ -146,7 +146,7 @@ export function addedLines(diff) {
 /* ── admitted shortcuts ────────────────────────────────────────────────────────────────────────────────────────────── */
 
 const SHORT = VOCAB.shortcut;
-const LABELS = anySpace(`(?:${SHORT.labels.join('|')})`) + '[\\s*_]*:', OPENING = anySpace(`(?:${SHORT.sentences.join('|')})`), LOG = re(SHORT.log);
+const LABELS = anySpace(`(?:${SHORT.labels.join('|')})`) + '[\\s*_]*:', OPENING = anySpace(`(?:${SHORT.sentences.join('|')})`), LOG = re(SHORT.log), NONE = re(SHORT.none, 'i');
 // (a word list may hold another's name: named until none is left)
 const named = (s) => { const t = s.replace(/\{([A-Z]+)\}/g, (_, k) => SHORT.words[k]); return t === s ? t : named(t); };
 const SAYS = Object.entries(SHORT.says).map(([by, says]) => ({ by, re: re(anySpace(`(?<![\\w-])(?=\\w)(?:${named(says.join('|'))})(?![\\w-])`), 'gim') }));
@@ -157,15 +157,15 @@ const SHORTCUT = re(`${SHORT.start}(${LABELS})|(?:(?<!\\S[ \\t]*\\n)^[\\s*_>(]*|
    the admission says, a key of `says`, or how it opens }] */
 function admitted(text, ctx, log) {
   const bare = strip(text, spaces), found = [];
-  for (const m of bare.matchAll(SHORTCUT)) if (log || !m[2]) found.push({ at: m.index + m[0].length - (m[1] || m[2]).length, by: m[1] ? 'label' : 'still' });
+  for (const m of bare.matchAll(SHORTCUT)) if (log || !m[2]) found.push({ at: m.index + m[0].length - (m[1] || m[2]).length, label: m[1] && m.index + m[0].length, by: m[1] ? 'label' : 'still' });
   for (const { by, re: say } of SAYS) for (const m of bare.matchAll(say)) found.push({ at: m.index, end: m.index + m[0].length, by });
   if (!found.length) return [];
   const breaks = [...text.matchAll(BREAK)], read = new Set(); // (a sentence is one hit, however many of its words match)
-  return found.flatMap(({ at, end, by }) => {
+  return found.flatMap(({ at, end, label, by }) => {
     const before = breaks.findLast((b) => b.index + b[0].length <= at), to = breaks.find((b) => b.index > at)?.index;
     const from = before ? before.index + before[0].length : 0;
     // (a question asks, and admits nothing)
-    if (read.has(from) || (end && (bare[to] === '?' || /\?\s*$/.test(bare.slice(from, to)) || denied(bare.slice(from, to), at - from, end - from)))) return [];
+    if (read.has(from) || bare[to] === '?' || /\?\s*$/.test(bare.slice(from, to)) || (label && NONE.test(bare.slice(label, to))) || (end && denied(bare.slice(from, to), at - from, end - from))) return [];
     read.add(from);
     const sentence = text.slice(from, to);
     const owned = outside(sentence) || waivers(sentence, ctx).ok.has(SHORT.kind) || [...sentence.matchAll(OWNER)].some(([o]) => ownerResolves(o, ctx));

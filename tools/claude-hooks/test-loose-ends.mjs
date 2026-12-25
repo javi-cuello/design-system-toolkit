@@ -1351,10 +1351,18 @@ const DESCRIBED = [
   'Left: the review, then the land.',
   'The rule refuses "Known limit: x" in a message.',
   'The list, not built by hand, is read from the store.',
+  'Known limits: none.', '**Limit:** nothing known.', 'Unfinished: nothing.', 'Left open: none, since every shape is read.', 'Known limits: which of them are ours?',
+  'The gate still refuses a commit without its trailer.', 'The hook still warns the session only once.', 'The check still flags every row with no owner.',
+];
+// …and the same openings with a fault behind them
+const STILL_ADMITTED = [
+  'Known limit: none of the nested lists is read.', 'Unfinished: nothing but the reader is built.', 'Left open: none, except the second reader.', 'Not built: nothing reads the second list.',
+  'The gate still refuses the wrong commit.', 'The hook still warns every session twice.', 'The reader still skips a row with no owner.',
 ];
 test('a message that admits a shortcut is a hit; one that says how the change works is not', () => {
   for (const m of ADMITTED) assert.equal(shortcuts(`x: a fix\n\n${m}`).length, 1, m);
-  for (const m of DESCRIBED) assert.deepEqual(shortcuts(`x: a fix\n\n${m}`), [], m);
+  assert.deepEqual(DESCRIBED.flatMap((m) => shortcuts(`x: a fix\n\n${m}`)), []);
+  for (const m of STILL_ADMITTED) assert.equal(shortcuts(`x: a fix\n\n${m}`).length, 1, m);
   assert.equal(shortcuts('x: a fix\n\nOpen:\n- Unfinished: the rows are not written, waits on the lock').length, 1, 'under Open: too');
 });
 
