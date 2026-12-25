@@ -751,21 +751,21 @@ const FIELDS = { background: ['background'], text: ['color'], icon: ['fill'], st
 // (and, last, the custom property its codeSyntax gives for the web, `var(--x)` as tokens/check.mjs holds it; none, no entry)
 const webName = (syntax) => { const m = /^\s*var\(\s*(--[\w-]+)\s*\)\s*$/.exec((syntax && syntax.WEB) || ''); return m ? [m[1]] : []; };
 export function tokenTable(snapshot, mode) {
-  const rows = [], { readToken, everyValue, vouched } = req('../snapshot/tokens.cjs'), cols = Object.entries((snapshot && snapshot.collections) || {});
+  const rows = [], { readToken, everyValue, modeOf, vouched } = req('../snapshot/tokens.cjs'), cols = Object.entries((snapshot && snapshot.collections) || {});
   // (an alias's value is the one of the collection it leads to, in the mode asked: tokens.cjs, the one reader; in any
   // mode, each the snapshot's collections have)
   const every = [...new Set(cols.flatMap(([, c]) => c.modes || []))], leads = (c, k) => !!c.aliasTo && Object.values(c.alias || {}).some((m) => m && m[k]);
   // (its collection by the name the snapshot keys it under, where the collection records none of its own)
   for (const [key, c] of cols) {
-    // (the mode asked, in any case; a collection without it, its default mode as the snapshot records it (Figma's
+    // (the mode asked, by its name or its slug; a collection without it, its default mode as the snapshot records it (Figma's
     // defaultModeId; a collection of one mode, that one), never its first: none recorded, its tokens are listed with no
     // value at this mode, only their values in every mode, which is what a var the code wrote is held to)
-    const ms = c.modes || [], md = ms.find((x) => x.toLowerCase() === String(mode || '').toLowerCase()) || (ms.includes(c.defaultMode) ? c.defaultMode : ms.length === 1 ? ms[0] : null);
+    const ms = c.modes || [], md = modeOf(c, mode) || (ms.includes(c.defaultMode) ? c.defaultMode : ms.length === 1 ? ms[0] : null);
     // (every name the collection holds in any mode, that mode's first: one a mode records no value for, a copy another
     // library holds only in a mode of its own, carries no value at that mode, only its values in every mode)
     const names = [...new Set([...Object.keys((md && (c.values || {})[md]) || {}), ...Object.values(c.values || {}).flatMap((m) => Object.keys(m || {}))])];
     // (and its value in every mode, last: a token the code wrote holds what it draws in whichever mode the element is in)
-    for (const k of names) rows.push([k, !md ? undefined : leads(c, k) ? vouched(readToken(snapshot, k, every.some((x) => x.toLowerCase() === String(mode || '').toLowerCase()) ? mode : md, key)).value : (c.values[md] || {})[k], c.scopes && c.scopes[k], c.name || key, vouched(everyValue(snapshot, key, k)).values.filter((x) => x !== undefined), ...webName(c.codeSyntax && c.codeSyntax[k])]);
+    for (const k of names) rows.push([k, !md ? undefined : leads(c, k) ? vouched(readToken(snapshot, k, every.some((x) => modeOf({ modes: [x] }, mode) !== undefined) ? mode : md, key)).value : (c.values[md] || {})[k], c.scopes && c.scopes[k], c.name || key, vouched(everyValue(snapshot, key, k)).values.filter((x) => x !== undefined), ...webName(c.codeSyntax && c.codeSyntax[k])]);
   }
   return rows;
 }

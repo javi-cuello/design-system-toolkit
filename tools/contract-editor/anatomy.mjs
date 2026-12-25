@@ -237,9 +237,11 @@ export function partProblems(parts) {
  * first segment, so a long list reads in the library's own groups. `readToken`:
  * the snapshot's one reader (tools/snapshot/tokens.cjs), handed in, since the
  * page imports this file and cannot import CommonJS. A token it does not settle
- * is in `unread`, with why, never offered at another mode's value.
+ * is in `unread`, with why, never offered at another mode's value. `percent`:
+ * whether a number counts to 100 where an opacity is bound to it, a fact of the
+ * token in every mode (tokens.cjs opacityDivisor), handed in for the same reason.
  */
-export function tokenLists(snapshot = {}, readToken) {
+export function tokenLists(snapshot = {}, readToken, percent = () => false) {
   const colours = [];
   const lengths = [], unread = new Set(), unsaid = new Set(), hasDark = Object.values(snapshot.collections || {}).some((c) => Object.keys(c.values || {}).some((m) => /^dark$/i.test(m)));
   for (const [collection, c] of Object.entries(snapshot.collections || {})) {
@@ -256,7 +258,7 @@ export function tokenLists(snapshot = {}, readToken) {
       for (const x of [why, dark.unread]) if (x) unread.add(x);
       for (const x of [old, dark.unsaid]) if (x) unsaid.add(x);
       if (typeof v === 'string' && /^#|^rgba?\(/.test(v)) colours.push(scoped({ group: collection, name, value: v, ...(typeof dark.value === 'string' && dark.value !== v ? { dark: dark.value } : {}) }, name));
-      else if (typeof v === 'number') lengths.push(scoped({ group: name.split('/')[0], name, value: v }, name));
+      else if (typeof v === 'number') lengths.push(scoped({ group: name.split('/')[0], name, value: v, ...(percent(name) && { percent: true }) }, name));
     }
   }
   // effect styles as the CSS a preview draws: each drop or inner shadow layer, reversed from Figma's order, because
@@ -399,10 +401,10 @@ export function preview(parts, drafts, tokens = {}, { dark = false, nested = () 
     if (p.uid === 'root' && style.display === 'inline-block') style.display = 'block';
     if (style.position === 'absolute') style.zIndex = 1;
     else if (!holds(p.kind)) delete style.position;
-    // a part a variant hides by its opacity keeps its room, unseen; a token (a disabled state's) by its value, which
-    // Figma keeps as a percentage
-    const opacity = typeof e.opacity === 'number' ? e.opacity : value('lengths', e.opacity);
-    if (typeof opacity === 'number') style.opacity = String(opacity > 1 ? opacity / 100 : opacity); else delete style.opacity;
+    // a part a variant hides by its opacity keeps its room, unseen; a token (a disabled state's) by its value, a
+    // share of 100 where the token says so (`percent`), never by how large this one value is
+    const bound = typeof e.opacity === 'string' ? (tokens.lengths || []).find((x) => x.name === e.opacity) : null, opacity = bound ? bound.value / (bound.percent ? 100 : 1) : e.opacity;
+    if (typeof opacity === 'number') style.opacity = String(opacity); else delete style.opacity;
     if (holds(p.kind)) {
       // (a grid's layers stretch in their cells as to-code's do, CSS's normal: no alignment put on them)
       if (!style.alignItems && !/grid/.test(style.display || '')) style.alignItems = 'flex-start';

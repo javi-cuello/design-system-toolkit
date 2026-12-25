@@ -932,6 +932,34 @@ test('a line height worked out from other text is written and marked, and one Fi
   assert.deepEqual(r.unstated.assisted, { 'line-height-by-metric': ['Auto'] });
 });
 
+// Use points into Mid, of one mode, whose variables alias Hues, of two: beside the alias Mid stores what it was in Light, where Figma read it.
+const ledInto = ({ recorded = true, veil, use = {} }) => { const to = { id: 'v', collection: 'Hues', collectionId: 'C:Hues', modeId: '1:0', modes: 2, further: [] }, led = { tint: 'ink', dim: 'fade', gap: 'room' };
+  const both = (v) => ({ Light: v, Dark: v });
+  return { _meta: { plugin: '0.155.0' }, collections: {
+    Use: { id: 'C:Use', modes: ['Light', 'Dark'], defaultMode: 'Light', values: both(veil ? { veil } : { see: 10 }), types: { veil: 'COLOR' }, alias: {}, aliasTo: {}, ...use },
+    Mid: { id: 'C:Mid', modes: ['Value'], defaultMode: 'Value', values: { Value: { tint: '#ff0000', dim: 40, gap: 10 } }, types: { tint: 'COLOR' }, scopes: { gap: ['GAP'] }, alias: { Value: led }, ...(recorded && { aliasTo: { Value: Object.fromEntries(Object.keys(led).map((n) => [n, to])) } }) },
+    Hues: { id: 'C:Hues', modes: ['Light', 'Dark'], modeIds: { Light: '1:0', Dark: '1:1' }, defaultMode: 'Light', values: { Light: { ink: '#ff0000', fade: 40, room: 10 }, Dark: { ink: '#00ff00', fade: 80, room: 30 } }, scopes: { room: ['GAP'] }, types: { ink: 'COLOR' }, alias: {}, aliasTo: {} } } }; };
+const part = (variable) => ({ variable, collection: 'Mid' });
+test('a value made of parts, and one written for want of a reference, has in each mode what its aliases lead to there, never the value stored beside them', () => {
+  const made = (o) => { const r = toDtcgSnapshot(ledInto(o)); return [r.collections.find((c) => c.name === 'Use').variables[0].values, r.unstated.gaps.map((g) => [g.at, g.kind])]; };
+  const drawn = (o) => { const [v, gaps] = made(o); return [v.Light, v.Dark, gaps]; };
+  const rgba = (r, g, a) => figmaRgba(`rgb(${r} ${g} 0 / ${a})`);
+  assert.deepEqual(drawn({ veil: { color: part('tint'), opacity: 40 } }), [rgba(255, 0, 0.4), rgba(0, 255, 0.4), []], 'its colour');
+  assert.deepEqual(drawn({ veil: { color: '#ff0000', opacity: part('dim') } }), [rgba(255, 0, 0.4), rgba(255, 0, 0.8), []], 'its opacity');
+  // (an opacity that aliases a length is written as its value: the length's in each mode)
+  const see = { veil: null, use: { values: { Light: { see: 10 }, Dark: { see: 30 } }, types: {}, scopes: { see: ['OPACITY'] }, alias: { Light: { see: 'gap' }, Dark: { see: 'gap' } }, aliasTo: Object.fromEntries(['Light', 'Dark'].map((m) => [m, { see: { id: 'g', collection: 'Mid', collectionId: 'C:Mid', modeId: '0:0', modes: 1, further: ['Hues'] } }])) } };
+  const stale = structuredClone(see); stale.use.values.Dark.see = 10;
+  for (const o of [see, stale]) assert.deepEqual(made(o)[0], { Light: 10, Dark: 30 }, 'a whole value');
+  // an older snapshot says no collection for Mid's alias: the value stored is given, and said not to be sure in Dark, where the one collection of that name holds another
+  for (const veil of [{ color: part('tint'), opacity: 40 }, { color: '#ff0000', opacity: part('dim') }]) assert.deepEqual(toDtcgSnapshot(ledInto({ recorded: false, veil })).unstated.gaps.map((g) => [g.at, g.kind, /^made in Dark of/.test(g.why)]), [['Use/veil', 'alias', true]]);
+});
+test('the token build runs as a command over a store that records its aliases by id', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dtcg-cli-')); after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'tokens.json'), JSON.stringify(ledInto({ veil: { color: part('tint'), opacity: 40 } })));
+  execFileSync(process.execPath, [fileURLToPath(new URL('./from-snapshot.mjs', import.meta.url)), join(dir, 'tokens.json'), join(dir, 'out')], { stdio: 'pipe' });
+  assert.match(readFileSync(join(dir, 'out', 'use', 'dark.json'), 'utf8'), /#00ff00/);
+});
+
 test('a mode taken by its name in another collection, and one read as another library\'s, are marked', () => {
   const veil = { color: '#112233', opacity: { variable: 'Half', collection: 'Fade' } };
   const made = (fade) => toDtcgSnapshot({ collections: { Fade: fade, Use: { modes: ['Light', 'Dark'], values: { Light: { Veil: veil }, Dark: { Veil: veil } }, types: { Veil: 'COLOR' } } } }).unstated.assisted;

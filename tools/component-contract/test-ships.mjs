@@ -102,7 +102,13 @@ same('a theme is a mode of a collection that holds colours', named(colours), ['L
     same('the pages a component is drawn in are those the audit judges a colour in', drawn, judged);
     same('...each once, an axis nobody switched beside every mode of the others', [new Set(drawn).size, drawn.length], [18, 18]); }
   const many = { collections: Object.fromEntries('abcdefghi'.split('').map((x) => [x, c(x, { [`${x}1`]: '#000000', [`${x}2`]: '#ffffff' })])) }, cut = drawnApart(many, tokensHeld(many, plain));
-  same('past the bound, how many were read is said', [cut.apart.length, cut.past], [THEMES, '256 of the 512 combinations of its modes read']);
+  same('past the bound, how many were read is said', [cut.apart.length, cut.past], [10, "10 of the 512 combinations of its modes read, each collection's modes with the others in their default"]);
+  same('...each collection is read in each of its modes, the last one met too, and the page nobody switched first', cut.apart.map((x) => x.name), ['the default modes', ...'abcdefghi'.split('').map((x) => `${x}: ${x}2`)]);
+  const wideOnes = { collections: Object.fromEntries('abcde'.split('').map((x) => [x, c(x, Object.fromEntries([1, 2, 3, 4].map((i) => [`${x}${i}`, `#0000${i}${i}`])))])) }, five = themesOf(wideOnes);
+  same('...so too collections of more modes than two, each mode once', [five.of, five.themes.length, 'abcde'.split('').every((x) => [2, 3, 4].every((i) => five.themes.filter((t) => t.name === `${x}: ${x}${i}`).length === 1))], [1024, 16, true]);
+  // (two collections hold one name: the one that is not known in a mode is said, whichever of the two is met first)
+  const lost = { ...look, values: { ...look.values, Dark: {} } }, twice = (...both) => apartOf({ collections: Object.fromEntries(both.map((x, i) => [`C${i}`, x])) }, 'look').map((x) => [x.name, x.unread.length]);
+  same('a second token of a name that is not known in a mode is said, beside the one that is', [twice(look, lost), twice(lost, look)], [[['Light', 0], ['Dark', 1]], [['Light', 0], ['Dark', 1]]]);
 }
 same('a collection no theme names is in its default mode, wherever that stands in its list', [undefined, 'Small'].map((defaultMode) => /size: 1px/.test(tokensCssOf({ collections: { Size: { modes: ['Big', 'Small'], defaultMode, values: { Big: { 'size': 9 }, Small: { 'size': 1 } } } } }, {}, (_, n) => `--${n}`))), [false, true]);
 { const t = { collections: { Theme: { id: 'c', modes: ['Dark', 'Light'], defaultMode: 'Light', values: { Dark: { ink: '#000000' }, Light: { ink: '#ffffff' } } },
@@ -117,6 +123,12 @@ ok('a token bound at an opacity is a plain number, whatever its name', /: 0\.4;/
   const t = { collections: { Look: one({ Light: { 'Fade/a': 100, ink: '#000000' }, Dark: { 'Fade/a': 40, ink: '#000000' } }), Size: one({ Big: { px: 28, wt: 700 }, Small: { px: 14, wt: 400 } }) }, textStyles: [{ name: 'Body', size: 28, bound: { fontSize: { name: 'px', collection: 'Size' }, fontWeight: { name: 'wt', collection: 'Size' } } }] };
   const L = { tokens: t, library: { a: { folder: 'a', anatomy: { root: { opacity: 'Fade/a' } } } } }, read = (held) => drawnApart(t, held, bareOf(L)).apart.map((x) => [x.name, x.css]);
   same('an opacity a mode moves is a theme of its own, in the number CSS counts by', read(tokensHeld(t, plain, judgedBy(L)).filter(([, , n]) => n === 'Fade/a')), [['Light', '--Fade/a: 1;'], ['Dark', '--Fade/a: 0.4;']]);
+  // (the number is the target's in each mode, and the one stored beside the alias only what it was where Figma read it)
+  const led = (name, far) => { const to = { id: 'v', collection: 'Raw', collectionId: 'C:Raw', modeId: '1:0', modes: far ? 1 : 2, further: far ? ['Deep'] : [] }, deep = { id: 'C:Raw', ...one({ Off: { a: 1 }, On: { a: 40 } }), alias: {}, aliasTo: {} };
+    return { tokens: { collections: { Use: { id: 'C:Use', ...one({ Only: { [name]: 1 } }), alias: { Only: { [name]: 'a' } }, aliasTo: { Only: { [name]: to } } },
+      ...(far ? { Raw: { id: 'C:Raw', ...one({ Only: { a: 1 } }), alias: { Only: { a: 'a' } }, aliasTo: { Only: { a: { ...to, collection: 'Deep', collectionId: 'C:Deep', modes: 2, further: [] } } } }, Deep: { ...deep, id: 'C:Deep' } } : { Raw: deep }) } }, library: { a: { folder: 'a', anatomy: { root: { opacity: name } } } } }; };
+  const faded = (L) => drawnApart(L.tokens, tokensHeld(L.tokens, plain, judgedBy(L)).filter(([, , n]) => n === 'Fade/a'), bareOf(L)).apart.map((x) => [x.name, x.css]);
+  same('an opacity that aliases one counted to 100 is drawn at its share, straight or through another', [faded(led('Fade/a')), faded(led('Fade/a', true))], Array(2).fill([['Off', '--Fade/a: 0.01;'], ['On', '--Fade/a: 0.4;']]));
   same('...and so is a text size or weight a style is bound to', read(stylesHeld(t, plain)), [['Big', '--Body-font-size: 28px; --Body-font-weight: 700;'], ['Small', '--Body-font-size: 14px; --Body-font-weight: 400;']]);
   same('...and a number contrast is not judged by moves none', read(tokensHeld(t, plain, judgedBy(L)).filter(([, , n]) => n === 'px')).length, 1);
 }

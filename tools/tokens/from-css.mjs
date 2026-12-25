@@ -219,8 +219,9 @@ export function fromCss(sheets) {
     collections[ROOT] ||= { base: ROOT, modes: [ROOT] }; raws.set(p, { col: ROOT, values: { [ROOT]: v } });
   }
 
-  /* A property's value in a mode, through its aliases: { type, value, alias }, or { why }. */
-  const seen = new Map();
+  /* A property's value in a mode, through its aliases: { type, value, alias, led }, or { why }. `led`: where the alias leads, as
+     the snapshot plugin records it (its `aliasTo`): a property is in one collection here, so the sheets say which. */
+  const seen = new Map(), idOf = (...at) => `css:${at.join('/')}`; // (its own ids: a sheet has none of Figma's)
   const valueIn = (p, mode, path = []) => {
     if (path.includes(p)) return { why: `a cycle: ${[...path.slice(path.indexOf(p)), p].join(' → ')}`, cycle: true };
     const key = `${p}\0${mode}`, r = raws.get(p), raw = r.values[mode], ref = reference(raw), syntax = (registered.get(p) || {}).syntax;
@@ -229,8 +230,9 @@ export function fromCss(sheets) {
     if (ref && !raws.has(ref.to)) got = { why: `names ${ref.to}, which ${lost.has(ref.to) ? 'is itself not written' : 'no root or mode rule here sets'}` };
     else if (ref) {
       // (a target of another collection is read in its default mode, as Figma resolves one)
-      const to = raws.get(ref.to), v = valueIn(ref.to, to.col === r.col ? mode : collections[to.col].base, [...path, p]);
-      got = v.cycle ? v : v.why ? { why: `names ${ref.to}, itself not written (${v.why})` } : { ...v, alias: ref.to };
+      const to = raws.get(ref.to), its = to.col === r.col ? mode : collections[to.col].base, v = valueIn(ref.to, its, [...path, p]);
+      const further = v.led ? [...(v.led.modes > 1 ? [v.led.collection] : []), ...v.led.further] : [];
+      got = v.cycle ? v : v.why ? { why: `names ${ref.to}, itself not written (${v.why})` } : { ...v, alias: ref.to, led: { id: ref.to, collection: to.col, collectionId: idOf(to.col), modeId: idOf(to.col, its), modes: collections[to.col].modes.length, further } };
       if (!v.why && ref.fallback) gap(p, 'fallback', `${raw}: its fallback has no place in an alias`);
     } else got = literal(raw, rootPx);
     if (!got.why && syntax && syntax !== '*' && !got.kind.includes(syntax)) got = { why: `${raw}: its type registered as ${syntax}, which this does not read it as` };
@@ -241,20 +243,25 @@ export function fromCss(sheets) {
   };
   const out = {};
   for (const name of [ROOT, ...axes.keys()].filter((n) => collections[n])) {
-    const c = collections[name], each = () => Object.fromEntries(c.modes.map((m) => [m, {}])), o = { modes: c.modes, defaultMode: c.base, values: each(), alias: each(), types: {}, codeSyntax: {} };
+    const c = collections[name], each = () => Object.fromEntries(c.modes.map((m) => [m, {}])), o = { id: idOf(name), modes: c.modes, modeIds: Object.fromEntries(c.modes.map((m) => [m, idOf(name, m)])), defaultMode: c.base, values: each(), alias: each(), aliasTo: each(), types: {}, codeSyntax: {} };
     for (const [p, r] of raws) {
       if (r.col !== name) continue;
       const got = c.modes.map((m) => [m, valueIn(p, m)]), bad = got.filter(([, v]) => v.why), n = p.slice(2);
       for (const [m, v] of bad) gap(p, 'value', `${m === ROOT ? '' : `in ${m}, `}${v.why}: not written`);
       if (bad.length) continue;
       if (new Set(got.map(([, v]) => v.type)).size > 1) { gap(p, 'type', `its modes are of different types (${got.map(([m, v]) => `${m} ${v.type}`).join(', ')}): not written`); continue; }
-      for (const [m, v] of got) { o.values[m][n] = v.value; if (v.alias) o.alias[m][n] = v.alias.slice(2); }
+      for (const [m, v] of got) { o.values[m][n] = v.value; if (v.alias) { o.alias[m][n] = v.alias.slice(2); o.aliasTo[m][n] = v.led; } }
       o.types[n] = got[0][1].type; o.codeSyntax[n] = { WEB: `var(${p})` };
       if (got.some(([m, v]) => !v.alias && v.type === 'FLOAT' && v.value !== 0 && PLAIN.test(r.values[m]))) gap(p, 'number', 'a number with no unit, which the file has no word for: the token build writes it as a length unless its name says otherwise');
       if (cssName('', n) !== p) gap(p, 'name', `the token build would write it ${cssName('', n)}`);
     }
     o.types = sortMap(o.types); o.codeSyntax = sortMap(o.codeSyntax);
     if (Object.keys(o.types).length) out[name] = o;
+  }
+  // (a target left out for another of its modes is in no collection: said, never another's of its name)
+  for (const c of Object.values(out)) for (const m of c.modes) for (const [n, led] of Object.entries(c.aliasTo[m])) {
+    if (Object.hasOwn((out[led.collection] || { types: {} }).types, led.id.slice(2))) continue;
+    delete c.aliasTo[m][n]; gap(`--${n}`, 'alias', `names ${led.id}, itself not written: ${m === ROOT ? '' : `in ${m}, `}no collection is recorded for it`);
   }
   const { collections: cols, ...styles } = canonical({ collections: out });
   return { tokens: { _meta: { from: 'css', file: null, fileKey: null, fileId: null, collections: Object.keys(cols), sheets: sheets.map((s) => s.name), unstated: { gaps, assisted: {} } }, collections: cols, ...styles }, gaps };

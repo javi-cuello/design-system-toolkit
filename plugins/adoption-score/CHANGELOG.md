@@ -1,6 +1,10 @@
 # Changelog — Adoption score
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.8.35] - 2026-12-24
+### Fixed
+- Two modes one name fits alike are said, neither taken
+
 ## [0.8.34] - 2026-12-24
 ### Fixed
 - A mode is found by the name the token build pairs collections by, and a value read in a collection's default mode for want of one says so

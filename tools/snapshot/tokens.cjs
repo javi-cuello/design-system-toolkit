@@ -19,7 +19,7 @@
  *
  * An alias into another collection (`aliasTo`, plugin 0.151.0 on): the value stored beside it holds for the one mode it
  * was read at, and Figma takes that collection's mode from the layer (Variable.resolveForConsumer). So it is read there,
- * in the mode asked for, and on from there, in the entry from-snapshot.mjs aliasHome finds. Where the snapshot does not
+ * in the mode asked for, and on from there, in the entry aliasHome finds. Where the snapshot does not
  * hold that variable, the value stored is right where every collection of several modes it crosses is asked in the mode it
  * is stored under, whose name the plugin followed the alias by: the one led to (`modes`, 0.152.0 on) and those after it
  * (`further`, 0.155.0 on; before it which they are is not known, so every mode asked must be that one). Any other is
@@ -28,15 +28,22 @@
  * A collection stored before `aliasTo` says an alias's name and not whose it is. The value stored is given, and with it
  * `unsaid`, why it may be another one in the modes asked, unless each collection that holds the name gives this same one there.
  */
+const { writerOf } = require('./owns.cjs');
 const holds = (entry, name) => Object.values(entry.values || {}).some((vals) => vals && Object.hasOwn(vals, name));
-/* A collection's own mode by the name asked, whatever its case, else by its slug (required here, as below). */
+/* A mode's slug, the token build's (required here, as below), kept: a walk asks once per value. */
+const slugs = new Map();
+const slugOf = (name) => { if (!slugs.has(name)) slugs.set(name, require('../tokens/modes.cjs').slug(name) || ''); return slugs.get(name); };
+/* A collection's own modes that a name asks for: the one of that exact name, else those of its slug. Two of one slug: neither is guessed. */
+const modesNamed = (entry, asked) => {
+  const modes = entry.modes || Object.keys(entry.values || {}), want = String(asked || '');
+  if (!want || modes.includes(want)) return want ? [want] : [];
+  const as = slugOf(want);
+  return as ? modes.filter((m) => slugOf(m) === as) : [];
+};
+/** A collection's one mode of that name, or undefined where it has none, or two the name fits alike. */
 const modeOf = (entry, asked) => {
-  const modes = entry.modes || Object.keys(entry.values || {}), want = String(asked || '').toLowerCase();
-  if (!want) return undefined;
-  const own = modes.find((m) => m.toLowerCase() === want);
-  if (own !== undefined) return own;
-  const { slug } = require('../tokens/modes.cjs'), as = slug(want);
-  return as ? modes.find((m) => slug(m) === as) : undefined;
+  const found = modesNamed(entry, asked);
+  return found.length === 1 ? found[0] : undefined;
 };
 /** The mode Figma draws a collection in where nobody set one: its default, its first where a snapshot predates it. */
 const baseMode = (entry) => { const modes = entry.modes || Object.keys(entry.values || {}); return modes.includes(entry.defaultMode) ? entry.defaultMode : modes[0]; };
@@ -56,6 +63,32 @@ function withAxes(snapshot, modes) {
 }
 const same = (values) => values.every((v) => JSON.stringify(v) === JSON.stringify(values[0]));
 
+/** The collection that holds the variable an alias of the collection `from` (its variable `name`, in `mode`) leads to,
+ *  { home }, by the ids the snapshot records (`aliasTo`, 0.151.0), or { why } this store does not hold it. null: `from`
+ *  records no target at all, an older snapshot's, and only the alias's name is left to read. A store joins several files:
+ *  another library's id carries its key and is one everywhere; a file's own (`VariableCollectionId:1:2`) repeats from file
+ *  to file, so it is read with the name recorded beside it and the file that wrote it. */
+function aliasHome(tokens, from, mode, name) {
+  const cols = tokens.collections || {}, c = cols[from];
+  if (!c.aliasTo) return null;
+  const to = ((c.alias || {})[mode] || {})[name], led = (c.aliasTo[mode] || {})[name];
+  if (!led) return { why: 'whose collection this snapshot does not record, though it records others' };
+  const id = led.collectionId, said = led.collection || id;
+  const far = (/^VariableCollectionId:([^/]+)\//.exec(id) || [])[1], key = (/^VariableID:([^/]+)\//.exec(led.id) || [])[1];
+  const byId = ([, x]) => x.id === id || (x.copies || []).includes(id), kept = ([, x]) => (x.keys || {})[to];
+  const entries = id ? Object.entries(cols).filter((e) => byId(e) || (far ? e[1].key === far : false)).filter(([n]) => far || !led.collection || n === led.collection) : [];
+  const holding = entries.filter(([, x]) => (x.modes || []).some((m) => ((x.values || {})[m] || {})[to] !== undefined));
+  if (!holding.length) return { why: `whose collection (${said}) this snapshot holds no ${entries.length ? 'such variable' : 'entry'} of` };
+  // (two libraries' collections joined under one name keep one variable of each name: another library's id carries its
+  // variable's key, which says whether the one kept is the one aliased)
+  const same = key ? holding.filter((e) => kept(e) === key) : [], open = key ? holding.filter((e) => !kept(e)) : holding;
+  if (same.length) return { home: (same.find(byId) || same.find(([, x]) => !x.remote) || same[0])[0] };
+  if (!open.length) return { why: `another library's than the one ${holding[0][0]} holds` };
+  if (open.length > 1) return { why: `whose collection this snapshot does not settle: which of ${open.map(([n]) => n).join(' and ')} it is` };
+  const [home] = open[0], sources = (tokens._meta || {}).sources || {}, wrote = writerOf(sources, 'collections', from), holds = writerOf(sources, 'collections', home);
+  if (far || home === from || Object.keys(sources).length < 2 || (wrote && wrote === holds)) return { home };
+  return { why: wrote && holds ? `another file's than the one ${home} holds` : `whose file this snapshot does not settle: which file's ${home} it holds (take each file's again)` };
+}
 /* Whether the value `collection` stores for a name in `mode` is an alias's. */
 const pointed = (entry, mode, name) => !!(entry && ((entry.alias || {})[mode] || {})[name]);
 /* One step of every reading here, what `collection` states for `name` in its mode `at`: `{ value }`, stated there; `{ home,
@@ -67,8 +100,7 @@ function step(snapshot, collection, at, name) {
   if (!Object.hasOwn(vals, name)) return { unread: `${name}, which has no value in ${collection}'s ${at}` };
   if (!pointed(entry, at, name)) return { value: vals[name] };
   if (!entry.aliasTo) return { value: vals[name], blind: entry.alias[at][name] };
-  // (required here: only a snapshot that records aliases by id needs it, and it brings the token build's modules)
-  const { home, why } = require('../tokens/from-snapshot.mjs').aliasHome(snapshot, collection, at, name), to = entry.alias[at][name];
+  const { home, why } = aliasHome(snapshot, collection, at, name), to = entry.alias[at][name];
   return home ? { home, to } : { away: (entry.aliasTo[at] || {})[name] || {}, to, why, value: vals[name] };
 }
 /* Why the value stored for a `blind` alias may not be the one asked for, or null where every collection that holds the name it
@@ -79,7 +111,7 @@ function unsaidOf(snapshot, collection, name, { blind: to, value }, valuesIn) {
   if (homes.length && !off) return null;
   return `${name}, which aliases ${to}, ${off ? `another value in ${off} in some mode asked` : 'which no collection here holds'}: this snapshot does not say whose it is, so the value is the one Figma stored (plugin 0.155.0 says: take the snapshot again)`;
 }
-const isMode = (at) => (m) => String(m || '').toLowerCase() === at.toLowerCase();
+const isMode = (at) => (m) => String(m || '') === at || (!!m && slugOf(String(m)) !== '' && slugOf(String(m)) === slugOf(at));
 /* Whether the value stored for an alias to a variable not held here (step's `away`) is the only one: each collection it is read through
    has one mode, or is kept (`on`) in the one it was read at. */
 const settled = ({ away: { modes, collection, further } }, at, on) => !!further && [...(modes === 1 ? [] : [collection]), ...further].every((c) => c && isMode(at)(on[c]));
@@ -102,7 +134,8 @@ function follow(snapshot, name, mode, from, via) {
   const read = [], among = holders.map(([c]) => c);
   for (const [collection, entry] of holders) {
     const asked = askedOf(collection), values = entry.values || {}, modes = entry.modes || Object.keys(values);
-    const own = modeOf(entry, asked);
+    const own = modeOf(entry, asked), alike = own === undefined ? modesNamed(entry, asked) : [];
+    if (alike.length) return { unread: `${name}, for which ${collection} has two modes ${asked} may be, ${alike.join(' and ')}`, among };
     if (asked && own === undefined && !all.some(([, e]) => modeOf(e, asked) !== undefined) && !same(modes.map((m) => (values[m] || {})[name]))) {
       return { unread: `${name}, whose value differs by mode, and no collection has a mode named ${asked}`, among };
     }
@@ -181,12 +214,31 @@ function readings(snapshot, collection, name, mode, met = [], via = []) {
   return out;
 }
 
+/** For a caller that writes a value out where no reference can stand: what `name` of `collection` is with `from`, [collection,
+ *  mode], in its mode, that one's axis with it. `{ value }` where it is one in every mode of the rest; else the one with each
+ *  other axis in its mode of the same name (`byName`), or, where it has none, its default (`moves`, why that is one of several);
+ *  `unsaid`, as readToken; `{ unread }`, why it is not known. */
+function valueUnder(snapshot, collection, name, [from, mode]) {
+  const all = readings(snapshot, collection, name, withAxes(snapshot, { [from]: mode })[collection], from === collection ? [] : [[from, mode]]);
+  const lost = all.find((r) => r.unread);
+  if (lost || !all.length) return { unread: lost ? lost.unread : `${name}, which ${collection} does not hold` };
+  // (each axis is free where it is first met: the rest of it is kept in that mode)
+  const free = ({ met }) => met.filter(([c], i) => (snapshot.collections[c].modes || []).length > 1 && !(c in withAxes(snapshot, Object.fromEntries([[from, mode], ...met.slice(0, i)]))));
+  const one = same(all.map((r) => r.value)) ? null : all.find((r) => free(r).every(([c, m]) => m === (modeOf(snapshot.collections[c], mode) ?? baseMode(snapshot.collections[c]))));
+  const { value, unsaid } = one || all.find((r) => r.unsaid) || all[0], off = one ? free(one).filter(([c]) => modeOf(snapshot.collections[c], mode) === undefined) : [];
+  return { value, ...(unsaid && { unsaid }), ...(one && { byName: true }), ...(off.length && { moves: `${name} is this in ${off.map(([c, m]) => `${c}'s ${m}`).join(' and ')} and another in another mode of it` }) };
+}
+
 /** Every value `name` of `collection` takes (readings): `{ values, unread }`, `unread` why some are not known, or null, and
  *  `unsaid`, where it has one, why there may be others (readToken). */
 function everyValue(snapshot, collection, name, mode) {
   const all = readings(snapshot, collection, name, mode);
   return { values: [...new Set(all.filter((r) => 'value' in r).map((r) => r.value))], unread: (all.find((r) => r.unread) || {}).unread || null, ...all.filter((r) => r.unsaid).slice(0, 1).map(({ unsaid }) => ({ unsaid }))[0] };
 }
+
+/** What the numbers of the opacity variables `names` are divided by to be CSS's (a function of tokens/dtcg.js, opacityScale): 100 where
+ *  any is over 1 in any mode it is read through, in whichever collection holds it, else 1. */
+const opacityDivisor = (snapshot, names) => require('../tokens/dtcg.js').opacityScale(Object.keys((snapshot && snapshot.collections) || {}).flatMap((c) => names.flatMap((n) => everyValue(snapshot, c, n).values)));
 
 /** The collections of several modes `name` of `collection` is read through, in any mode of each: `{ through, unread }`, `unread` why
  *  some mode of it is not known, or null, and `unsaid` as everyValue. `held` ({ collection: mode }): those a layer sets, read in that mode alone and left out. A
@@ -264,4 +316,4 @@ function homesOf(...contracts) {
   return (name) => (homes.get(name) ? [...homes.get(name)] : undefined);
 }
 
-module.exports = { valueOf, readToken, valueAt, withAxes, baseMode, readings, everyValue, reachOf, unreadNote, doubtNote, vouched, homesOf };
+module.exports = { aliasHome, modeOf, opacityDivisor, valueOf, readToken, valueAt, valueUnder, withAxes, baseMode, readings, everyValue, reachOf, unreadNote, doubtNote, vouched, homesOf };

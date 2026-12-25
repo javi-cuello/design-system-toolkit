@@ -1751,6 +1751,16 @@ test('tokens: a pointer into a collection of two modes is read there, in the mod
   assert.equal(valueOf(store({ Other: { id: 'C:Other', modes: ['Value'], values: { Value: { ink: '#f0f' } } } }), 'label', 'dark'), '#eee', 'a name another collection holds too is read in the one led to');
 });
 
+test('tokens: a mode is found by its exact name, else its slug as the token build pairs two collections\' modes, and of two alike neither is guessed', async () => {
+  const { readToken, valueAt, modeOf } = (await import('node:module')).createRequire(import.meta.url)('./tokens.cjs');
+  const t = pointing({ Part: ['Day', { Day: { label: '>Theme.ink' }, HighContrast: { label: '>Theme.ink' } }], Theme: ['day', { day: { ink: '#111' }, 'High contrast': { ink: '#eee' } }] });
+  assert.deepEqual(['Day', 'HighContrast'].map((m) => valueAt(t, 'Part', m, 'label').value), ['#111', '#eee']);
+  const alike = { collections: { T: { modes: ['Day', 'high contrast', 'High-contrast'], defaultMode: 'Day', values: { Day: { a: 1 }, 'high contrast': { a: 2 }, 'High-contrast': { a: 3 } } } } };
+  assert.deepEqual([readToken(alike, 'a', 'High-contrast').value, readToken(alike, 'a', 'DAY').value, modeOf(alike.collections.T, 'HighContrast')], [3, 1, undefined]);
+  assert.match(readToken(alike, 'a', 'HighContrast').unread, /a, for which T has two modes HighContrast may be, high contrast and High-contrast/);
+  assert.equal(readToken({ collections: { T: { modes: ['Dark', 'dark'], values: { Dark: { a: 1 }, dark: { a: 2 } } } } }, 'a', 'dark').value, 2, 'the exact name, never the first that fits');
+});
+
 test('tokens: an alias to an alias is followed to its end, and a circle of them ends unread', async () => {
   const { readToken, leads, each } = await aliasing();
   assert.deepEqual(each('title'), ['#111', '#eee', '#111', '#eee']);

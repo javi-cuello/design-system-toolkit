@@ -145,7 +145,8 @@ expect("resolve: ...and a value that is no colour comes with it",
   const mine = slugIn(src("../scripts/probes.js"));
   expect("resolve: the probes' slug of a mode answers as tools/tokens/modes.cjs's", names.map((n) => mine(n)), names.map((n) => slug(n) || ""));
   const two = { variable: async () => ({ variableCollectionId: "c", valuesByMode: { a: 1, b: 2, c: 3 } }), collection: async () => ({ name: "T", defaultModeId: "a", modes: [{ name: "Light", modeId: "a" }, { name: "high contrast", modeId: "b" }, { name: "High-contrast", modeId: "c" }] }) };
-  expect("resolve: a mode is found whatever its case and separators, its exact name first", [await FCA.resolveInMode("v", "HighContrast", two), await FCA.resolveInMode("v", "High-contrast", two), await FCA.resolveInMode("v", "Dim", two)], [2, 3, { value: 1, defaulted: ["T: Light"] }]); }
+  expect("resolve: a mode is found whatever its case and separators, its exact name first", [await FCA.resolveInMode("v", "LIGHT", two), await FCA.resolveInMode("v", "High-contrast", two), await FCA.resolveInMode("v", "Dim", two)], [1, 3, { value: 1, defaulted: ["T: Light"] }]);
+  expect("resolve: ...and of two modes a name fits alike neither is guessed: the default one, both said", await FCA.resolveInMode("v", "HighContrast", two), { value: 1, defaulted: ["T: Light (HighContrast fits high contrast and High-contrast)"] }); }
 
 // ---- §3.8 text coverage ------------------------------------------------
 s = set("Card", {}, [node("COMPONENT", "Size=md", { children: [

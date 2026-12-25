@@ -37,7 +37,9 @@ const require = createRequire(import.meta.url);
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DTCG = require('./dtcg.js');
 const { oldestRelease, versionLess } = require('../snapshot/spec.cjs');
-const { writerOf } = require('../snapshot/owns.cjs');
+const { aliasHome, modeOf, valueUnder } = require('../snapshot/tokens.cjs');
+/** The collection an alias leads to (tokens.cjs, its owner), for the readers that ask it here. */
+export { aliasHome };
 
 /** `#rrggbb`, `#rrggbbaa`, `rgb(r g b / a)`, `rgba(r, g, b, a)` → Figma's
  *  `{r,g,b,a}` in 0–1. Named for its OUTPUT: `design-code-parity`'s
@@ -87,32 +89,6 @@ export function partHome(tokens, { variable, name = variable, collection, id, ke
   if (at && old && cols[apart]) return { why: `${name}, which ${far ? `${collection} and ${apart} both hold` : `${collection} holds and ${apart} may have held`}, and an older snapshot does not tell apart: retake it` };
   if (at || far) return { home: at ? collection : apart };
   return { why: homes.includes(collection) ? `another library's ${name}, not the one ${collection} holds` : `${name}, which ${collection} does not hold` };
-}
-/** The collection that holds the variable an alias of the collection `from` (its variable `name`, in `mode`) leads to,
- *  { home }, by the ids the snapshot records (`aliasTo`, 0.151.0), or { why } this store does not hold it. null: `from`
- *  records no target at all, an older snapshot's, and only the alias's name is left to read. A store joins several files:
- *  another library's id carries its key and is one everywhere; a file's own (`VariableCollectionId:1:2`) repeats from file
- *  to file, so it is read with the name recorded beside it and the file that wrote it. */
-export function aliasHome(tokens, from, mode, name) {
-  const cols = tokens.collections || {}, c = cols[from];
-  if (!c.aliasTo) return null;
-  const to = ((c.alias || {})[mode] || {})[name], led = (c.aliasTo[mode] || {})[name];
-  if (!led) return { why: 'whose collection this snapshot does not record, though it records others' };
-  const id = led.collectionId, said = led.collection || id;
-  const far = (/^VariableCollectionId:([^/]+)\//.exec(id) || [])[1], key = (/^VariableID:([^/]+)\//.exec(led.id) || [])[1];
-  const byId = ([, x]) => x.id === id || (x.copies || []).includes(id), kept = ([, x]) => (x.keys || {})[to];
-  const entries = id ? Object.entries(cols).filter((e) => byId(e) || (far ? e[1].key === far : false)).filter(([n]) => far || !led.collection || n === led.collection) : [];
-  const holding = entries.filter(([, x]) => (x.modes || []).some((m) => ((x.values || {})[m] || {})[to] !== undefined));
-  if (!holding.length) return { why: `whose collection (${said}) this snapshot holds no ${entries.length ? 'such variable' : 'entry'} of` };
-  // (two libraries' collections joined under one name keep one variable of each name: another library's id carries its
-  // variable's key, which says whether the one kept is the one aliased)
-  const same = key ? holding.filter((e) => kept(e) === key) : [], open = key ? holding.filter((e) => !kept(e)) : holding;
-  if (same.length) return { home: (same.find(byId) || same.find(([, x]) => !x.remote) || same[0])[0] };
-  if (!open.length) return { why: `another library's than the one ${holding[0][0]} holds` };
-  if (open.length > 1) return { why: `whose collection this snapshot does not settle: which of ${open.map(([n]) => n).join(' and ')} it is` };
-  const [home] = open[0], sources = (tokens._meta || {}).sources || {}, wrote = writerOf(sources, 'collections', from), holds = writerOf(sources, 'collections', home);
-  if (far || home === from || Object.keys(sources).length < 2 || (wrote && wrote === holds)) return { home };
-  return { why: wrote && holds ? `another file's than the one ${home} holds` : `whose file this snapshot does not settle: which file's ${home} it holds (take each file's again)` };
 }
 /** A colour at an opacity, a percentage (developers.figma.com VariableValue), as Figma's {r,g,b,a}, or { gap }: how an
  *  opacity meets a colour's own alpha is not stated. */
@@ -247,17 +223,19 @@ export function toDtcgSnapshot(t) {
   const heldIn = (cname, n, raw) => valuesAt(cname, n).map(flat).includes(flat(raw));
   const heldAt = (cname, n) => [...new Set(valuesAt(cname, n).map((v) => String(flat(v))))].join(' | ');
   // a collection's mode another's mode reads: its one mode, else the one of that name; none is a layer's to say
-  const modeIn = (c, mode) => (c.modes.length === 1 ? c.modes[0] : c.modes.find((m) => m.toLowerCase() === mode.toLowerCase()));
-  // the value a named variable has in a mode, every collection its aliases cross holding that mode; undefined where one does not
-  const valueIn = (cname, n, mode, hops = 0) => {
-    const c = byCollection.get(cname), m = c && modeIn(c, mode), raw = m === undefined ? undefined : ((c.values || {})[m] || {})[n];
-    const { alias, at, lost } = raw === undefined ? {} : aliasAt(cname, c, m, n);
-    return lost || (at && (hops > 9 || valueIn(at, alias, mode, hops + 1) === undefined)) ? undefined : raw;
+  const modeIn = (c, mode) => (c.modes.length === 1 ? c.modes[0] : modeOf(c, mode));
+  // a variable's own value in a mode of its collection, for where no reference is written: an alias's where it leads
+  // (tokens.cjs, the one reader), the one stored beside it where that is not known
+  const ownValue = (cname, n, mode) => {
+    const c = byCollection.get(cname), raw = ((c.values || {})[mode] || {})[n];
+    if (!((c.alias || {})[mode] || {})[n]) return { value: raw };
+    const got = valueUnder(t, cname, n, [cname, mode]);
+    return got.unread ? { value: raw } : got;
   };
   /* A value as dtcg.js takes it, or { gap, kind } where Figma states none code can write. A time is seconds, an easing
      its curve (figma-facts: a spring states only its bounce, a hold nothing), held to what CSS accepts (no negative
      duration, x from 0 to 1). A composed colour is its colour at its opacity (atOpacity), each part its value or its
-     variable's in this mode, in the collection partHome finds (`from` and `at`: the value's own collection, and its name to mark). DTCG has no colour made of two references, so it is written as the colour it makes. */
+     variable's with the value's own collection, `from`, in this mode (tokens.cjs valueUnder), in the one partHome finds (`at`: the value's name, to mark). DTCG has no colour made of two references, so it is written as the colour it makes. */
   const written = (raw, type, mode, from, at) => {
     if (type === 'TIMING') return typeof raw === 'number' && raw >= 0 ? raw : { kind: 'timing', gap: `${flat(raw)} seconds in ${mode} is no duration CSS takes` };
     if (type === 'EASING') {
@@ -270,11 +248,12 @@ export function toDtcgSnapshot(t) {
     const no = (gap) => ({ kind: 'composed-colour', gap: `made of a colour and an opacity in ${mode}, ${gap}` }), parts = [];
     for (const x of [raw.color, raw.opacity]) {
       if (!x || typeof x !== 'object') { parts.push(x); continue; }
-      const { home, why } = partHome(t, x), h = byCollection.get(home), v = home && valueIn(home, x.variable, mode);
-      if (v === undefined) return no(why || `${x.variable} with no one value there`);
+      const { home, why } = partHome(t, x), got = home ? valueUnder(t, home, x.variable, [from, mode]) : { unread: why };
+      if (got.unread || got.moves) return no(got.unread || `${x.variable} with no one value there: ${got.moves}`);
       // (a part states no mode: another collection's, of several, is taken as the one of the same name)
-      if (at && home !== from && h.modes.length > 1) mark('mode-by-name', at);
-      parts.push(v);
+      if (at && (got.byName || (home !== from && byCollection.get(home).modes.length > 1))) mark('mode-by-name', at);
+      if (at && got.unsaid) unstated.gaps.push({ at, kind: 'alias', why: `made in ${mode} of ${got.unsaid}` });
+      parts.push(got.value);
     }
     const made = atOpacity(...parts);
     return made.gap ? no(made.gap) : made;
@@ -289,7 +268,7 @@ export function toDtcgSnapshot(t) {
   // one already taken is numbered), its Figma name kept for the export's extensions
   const S = DTCG.slugsOf(collections);
   const built = (n) => (S[n] && S[n] !== DTCG.slug(n) ? S[n] : n);
-  // each variable as Figma resolved it, by the mode it is written in (a joined mode's own default included)
+  // each variable's own value (ownValue), by the mode it is written in (a joined mode's own default included)
   const asRead = new Map();
   const out = collections.map(([cname, c]) => {
     const names = [...new Set(c.modes.flatMap((m) => Object.keys((c.values || {})[m] || {})))].filter((n) => !shadowed(cname, c, n));
@@ -310,24 +289,25 @@ export function toDtcgSnapshot(t) {
           const own = ((c.values || {})[mode] || {})[name] !== undefined ? mode : c.defaultMode && otherSide(c, name, mode) && ((c.values || {})[c.defaultMode] || {})[name] !== undefined ? c.defaultMode : mode;
           const raw = ((c.values || {})[own] || {})[name];
           if (raw === undefined) continue;
-          reads[mode] = raw;
+          const is = reads[mode] = ownValue(cname, name, own);
           // (whose mode it is, is read from what the modes hold, not recorded)
           if (own !== mode) mark('joined-mode', `${cname}/${name}`);
           type = type || (c.types || {})[name] || typeOf(raw);
           const { alias, byName, lost, value, ...led } = aliasAt(cname, c, own, name);
           let { at } = led;
           if (byName && at) mark('alias-by-name', `${cname}/${name}`);
+          const only = is.moves ? `; ${is.moves}` : '';
           if (lost) unstated.gaps.push({ at: `${cname}/${name}`, kind: 'alias', why: `${lost}: written as the ${flat(raw)} Figma resolved in ${mode}` });
           // (where the variable found does not hold Figma's resolved value in the mode it was read at, or in any where that
           // is not known (one of the same name may be another library's, one stored since may have changed), the reference
           // would draw another colour than the design's: the value Figma resolved is written, and said)
-          if (at && (value !== undefined ? flat(value) !== flat(raw) : !heldIn(at, alias, raw))) { unstated.gaps.push({ at: `${cname}/${name}`, kind: 'alias', why: `aliases ${alias}, which ${at} holds at ${heldAt(at, alias)}, not the ${flat(raw)} Figma resolved in ${mode}: written as that value` }); at = null; }
+          if (at && (value !== undefined ? flat(value) !== flat(raw) : !heldIn(at, alias, raw))) { unstated.gaps.push({ at: `${cname}/${name}`, kind: 'alias', why: `aliases ${alias}, which ${at} holds at ${heldAt(at, alias)}, not the ${flat(raw)} Figma resolved in ${mode}: written as ${flat(is.value) === flat(raw) ? 'that value' : flat(is.value)}${only}` }); at = null; }
           // (nor a reference to one left unwritten: the same value is unwritten here, and said)
-          if (at) { const c2 = byCollection.get(at), m2 = modeIn(c2, mode); if ((m2 === undefined ? valuesAt(at, alias).map((v, i) => [v, c2.modes[i]]) : [[((c2.values || {})[m2] || {})[alias], m2]]).some(([v, m]) => v !== undefined && isGap(written(v, type, m)))) at = null; }
+          if (at) { const c2 = byCollection.get(at), m2 = modeIn(c2, mode); if ((m2 === undefined ? valuesAt(at, alias).map((v, i) => [v, c2.modes[i]]) : [[((c2.values || {})[m2] || {})[alias], m2]]).some(([v, m]) => v !== undefined && isGap(written(ownValue(at, alias, m).value, type, m, at)))) at = null; }
           // (more than one other collection holds the name at that value: the first is taken, and marked)
           if (byName && at && at !== cname && homes.get(alias).filter((h) => h !== cname && remoteCol(h) === remoteCol(at) && heldIn(h, alias, raw)).length > 1) mark('alias-home', `${cname}/${name}`);
           if (at) values[mode] = { alias: { collection: built(at), name: alias } };
-          else values[mode] = written(raw, type, mode, cname, `${cname}/${name}`);
+          else values[mode] = written(is.value, type, own, cname, `${cname}/${name}`);
         }
         // a string Figma scopes to font family (FONT_FAMILY) is a family where its name says no kind (dtcg.js classify:
         // the name first, as it always was); a string weight is found below, with the numbers
@@ -407,7 +387,7 @@ export function toDtcgSnapshot(t) {
   // none), no scope is another kind's and no style binds it as a length. It is passed along
   // aliases, up from a weight by scope or name alone (a 400 a style binds may be a width's too), down only where all that
   // alias the target are weights, and dropped wherever an alias and its target would differ in type.
-  const figmaValue = (v, mode) => asRead.get(v)[mode];
+  const figmaValue = (v, mode) => asRead.get(v)[mode]?.value, movesOf = (v, mode) => asRead.get(v)[mode]?.moves;
   const variableAt = (x) => x && byName.get(x.collection)?.get(x.name);
   const asLength = new Set([...(t.textStyles || []).flatMap((s) => Object.keys(s.bound).filter((k) => k !== 'fontWeight').map((k) => s.bound[k])),
     ...(t.effects || []).flatMap((e) => (e.layers || []).flatMap((l) => Object.values(l.bound || {})))].map((b) => variableAt(own(b))));
@@ -428,7 +408,7 @@ export function toDtcgSnapshot(t) {
   for (const v of opacities) v.percent = true;
   const asValue = (from, to, mode, what) => {
     from.values[mode] = figmaValue(from, mode);
-    unstated.gaps.push({ at: nameOf.get(from), kind: 'alias', why: `aliases ${nameOf.get(to)}, which is written as ${what}: written as its value in ${mode}` });
+    unstated.gaps.push({ at: nameOf.get(from), kind: 'alias', why: `aliases ${nameOf.get(to)}, which is written as ${what}: written as its value in ${mode}${movesOf(from, mode) ? `; ${movesOf(from, mode)}` : ''}` });
   };
   for (const [from, to, mode] of links) if ((opacities.has(from) || (DTCG.classify(from) === 'number' && DTCG.classify(to) === 'dimension')) && !opacities.has(to)) {
     asValue(from, to, mode, 'no opacity');
@@ -466,7 +446,7 @@ export function toDtcgSnapshot(t) {
   for (const v of weighs) if (!recorded.has(v)) mark('type-by-name', nameOf.get(v));
   // (a reference is only to one written, as the same kind: a length to an opacity's number, or a weight to one the build
   // maps to none, would be drawn as another value or dangle, so the value Figma resolved is written, said)
-  const allWeights = (v) => Object.values(asRead.get(v)).every((x) => DTCG.fontWeight(x) !== null);
+  const allWeights = (v) => Object.values(asRead.get(v)).every((x) => DTCG.fontWeight(x.value) !== null);
   for (const [from, to, mode] of links) {
     const kind = DTCG.classify(from), led = DTCG.classify(to);
     if (kind !== 'unsupported' && (kind !== led || (led === 'fontWeight' && !allWeights(to)))) asValue(from, to, mode, kind !== led ? `another kind (${led})` : 'no weight');
@@ -495,9 +475,11 @@ export function toDtcgSnapshot(t) {
     if (!c || c.modes.length < 2 || ratios.get(L) === null) continue;
     // (a size with one value, unbound or in a one-mode collection, is that value in every mode)
     const S = variableAt(own(s.bound.fontSize)), sc = S && colOf.get(S);
-    const size = (m) => (!S ? s.size : sc === c ? figmaValue(S, m) : sc.modes.length === 1 ? figmaValue(S, sc.modes[0]) : undefined);
+    const colName = (x) => x.figmaName || x.name, sized = (m) => (S && (sc === c || sc.modes.length === 1) ? valueUnder(t, colName(sc), S.name, [colName(c), m]) : {});
+    const size = (m) => (S ? sized(m).value : s.size), moves = c.modes.map((m) => movesOf(L, m) || sized(m).moves).find(Boolean);
     const per = Object.fromEntries(c.modes.map((m) => [m, DTCG.lineRatio({ unit: 'PIXELS', value: figmaValue(L, m) }, size(m))]));
     const why = aliased.has(L) ? 'another variable aliases it' : lengthElse.has(L) ? 'an effect or another text field binds it as a length'
+      : moves ? moves
       : !Object.values(per).every((x) => Number.isFinite(x) && x > 0) ? `no line height and size hold in every mode of ${c.figmaName || c.name}`
         : ratios.get(L) && JSON.stringify(ratios.get(L).per) !== JSON.stringify(per) ? `${ratios.get(L).by} binds it over another size` : null;
     if (why) { unstated.gaps.push({ at: `${c.figmaName || c.name}/${L.name}`, kind: 'line-height-by-mode', why: `line height of ${s.name}, by mode in Figma: one ratio for every mode in code, as ${why}` }); ratios.set(L, null); continue; }

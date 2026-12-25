@@ -764,20 +764,38 @@ globalThis.__DOCGEN_FACTORY = function () {
     return o > 0.5 ? o : 0;
   }
 
+  // A mode's name as the token build slugs it: a copy of tools/tokens/modes.cjs's
+  // `slug`, since Figma imports nothing, held to it by tests/test-docgen.js.
+  const modeSlug=name=>{ const n=String(name).normalize("NFC").replace(/[\u200C\u200D]/g,"").trim();
+    return (/^-\s*(?=[0-9])/.test(n)?"minus-":"")+n.replace(/([\p{Ll}\p{N}])(\p{Lu})/gu,"$1-$2").toLowerCase()
+      .replace(/(?:[^\p{L}\p{Mn}\p{Mc}\p{N}]|[\uFE00-\uFE0F\u{E0100}-\u{E01EF}])+/gu,"-").replace(/^-+|-+$/g,""); };
+  // The modes a name asks for: the one of that exact name, else those of its slug.
+  // Two of one slug are both given, and a caller guesses neither.
+  function modesNamed(modes, name) {
+    var own = modes.filter(function (m) { return m.name === name; }), as = own.length || name == null ? "" : modeSlug(name);
+    return own.length ? own.slice(0, 1) : as ? modes.filter(function (m) { return modeSlug(m.name) === as; }) : [];
+  }
+
   // The mode of a collection whose name matches a column's mode, else its
   // default, the one Figma draws where nobody set one: a Light column pins every
   // collection in the chain to Light.
   function modeIdByName(modes, name, defaultModeId) {
-    for (var i = 0; i < modes.length; i++) if (modes[i].name === name) return modes[i].modeId;
+    var found = modesNamed(modes, name);
+    if (found.length === 1) return found[0].modeId;
     for (var j = 0; j < modes.length; j++) if (modes[j].modeId === defaultModeId) return defaultModeId;
     return modes.length ? modes[0].modeId : null;
   }
 
   // modeIdByName for a collection: { modeId, named }, `named` false where it has
-  // several modes and none of the name. One whose default mode is not stated is
-  // read in its first, and `unstated` counts it once (`firstMode`).
+  // several modes and none of the name, or two the name fits alike: `unstated`
+  // counts that once (`twoModes`), and neither is taken. One whose default mode is
+  // not stated is read in its first, counted once too (`firstMode`).
   function modeFor(coll, name, unstated) {
-    var several = coll.modes.length > 1, named = !several || coll.modes.some(function (m) { return m.name === name; });
+    var several = coll.modes.length > 1, found = modesNamed(coll.modes, name), named = !several || found.length === 1;
+    if (found.length > 1 && unstated) {
+      var two = unstated.assisted.twoModes = unstated.assisted.twoModes || [], which = coll.name + ": " + found.map(function (m) { return m.name; }).join(" and ");
+      if (two.indexOf(which) === -1) two.push(which);
+    }
     if (!named && unstated && !coll.modes.some(function (m) { return m.modeId === coll.defaultModeId; })) {
       var said = unstated.assisted.firstMode = unstated.assisted.firstMode || [];
       if (said.indexOf(coll.name) === -1) said.push(coll.name);
@@ -1094,7 +1112,7 @@ globalThis.__DOCGEN_FACTORY = function () {
     lineHeightLabel: lineHeightLabel, letterSpacingLabel: letterSpacingLabel,
     unitFormMix: unitFormMix, remRowVerdict: remRowVerdict,
     RUNGS: RUNGS, nextRung: nextRung, normaliseWidths: normaliseWidths,
-    boxOverflow: boxOverflow, modeIdByName: modeIdByName, modeFor: modeFor, pinTarget: pinTarget,
+    boxOverflow: boxOverflow, modeSlug: modeSlug, modeIdByName: modeIdByName, modeFor: modeFor, pinTarget: pinTarget,
     srcHash: srcHash, stripComments: stripComments, literalLabel: literalLabel,
     stylesFromSnapshot: stylesFromSnapshot,
     verifyDoc: verifyDoc, VERIFY_CHROME: VERIFY_CHROME, VERIFY_WORDS: VERIFY_WORDS

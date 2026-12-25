@@ -24,6 +24,14 @@ writeFileSync(join(bare, 'tokens.json'), JSON.stringify({ collections: [] }));
 mkdirSync(join(bare, 'previews'));
 writeFileSync(join(bare, 'previews', 'tag.png'), 'light');
 writeFileSync(join(bare, 'previews', 'tag.dark.png'), 'dark');
+// a library whose two bound opacities are 1 and less where Figma read them, one aliasing a number that is 40 in its other mode, beside one none of it binds; and the same with no 40
+const dims = [40, 0.4].map((far, i) => { const at = join(dir, `dim${i}`), of = (modes, values, more) => ({ modes, defaultMode: modes[0], values, alias: {}, aliasTo: {}, ...more });
+  mkdirSync(join(at, 'components', 'tag'), { recursive: true });
+  writeFileSync(join(at, 'components', 'tag', 'contract.json'), JSON.stringify({ component: 'Tag', props: {}, anatomy: { root: { kind: 'container', opacity: 'Fade/led' } }, variants: [{ when: {}, set: { 'root.opacity': 'Fade/own' } }] }));
+  writeFileSync(join(at, 'tokens.json'), JSON.stringify({ collections: {
+    Use: of(['Only'], { Only: { 'Fade/led': 1, 'Fade/own': 0.5, 'Loose/a': 0.2, 'Loose/b': 60 } }, { id: 'C:Use', alias: { Only: { 'Fade/led': 'n' } }, aliasTo: { Only: { 'Fade/led': { id: 'v', collection: 'Raw', collectionId: 'C:Raw', modeId: '1:0', modes: 2, further: [] } } } }),
+    Raw: of(['Off', 'On'], { Off: { n: 1 }, On: { n: far } }, { id: 'C:Raw' }) } }));
+  return at; });
 const stranger = join(dir, 'home');
 mkdirSync(stranger);
 const repo = join(dir, 'repo');
@@ -68,16 +76,17 @@ writeFileSync(join(copy, 'design-system-context.md'), '# copy\n\n```json snapsho
 async function serve(at, fn, args = ['--snapshot', at], env = {}) {
   const server = spawn(process.execPath, [fileURLToPath(new URL('./serve.mjs', import.meta.url)), '--port', '0', ...args], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, TOOLKIT_PROJECTS_ROOT: join(dir, 'projects'), TOOLKIT_ROUND_TRIP_ROOTS: join(dir, 'none'), ...env } });
   // however this process ends, the server ends with it: one left running holds the caller's output open, and bin/check waits on it for ever
-  const end = () => server.kill();
-  process.on('exit', end);
+  const end = () => server.kill(); process.on('exit', end);
   const url = await new Promise((res, rej) => {
     server.stdout.on('data', (d) => { const m = String(d).match(/http:\/\/localhost:\d+/); if (m) res(m[0]); });
     server.on('exit', () => rej(new Error('the server stopped')));
   });
-  try { await fn(url); } finally { server.kill(); process.off('exit', end); }
+  try { await fn(url); } finally { end(); process.off('exit', end); }
 }
 
 try {
+  { const percents = []; for (const at of dims) await serve(at, async (url) => { const { tokens } = await (await fetch(url + '/project.json?label=snapshot')).json(); percents.push(tokens.lengths.filter((t) => t.percent && /^(Fade|Loose)/.test(t.name)).map((t) => t.name).join()); });
+    ok('an opacity counts to 100 where any the library binds is over 1 in any mode it is read through, all of them alike; else only one that is itself', JSON.stringify(percents) === '["Fade/led,Fade/own,Loose/a,Loose/b","Loose/b"]', JSON.stringify(percents)); }
   await serve(bare, async (url) => {
     const list = await (await fetch(url + '/projects.json')).json();
     ok('a snapshot folder is listed beside the projects, and a first visit starts on it', list.start === 'snapshot' && list.projects.some((p) => p.label === 'snapshot' && p.name === 'kit'));

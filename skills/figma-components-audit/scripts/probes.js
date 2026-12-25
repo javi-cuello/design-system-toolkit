@@ -257,8 +257,8 @@ globalThis.__FCA_PROBES_FACTORY = function () {
   // The value is rgba: never drop `a`. A mode is found by its slug, as the token
   // build pairs two collections' modes (tools/tokens/modes.cjs axisKey): `modeSlug`
   // is audit.js's copy, held to its owner by tests/test-probes.mjs. A collection of
-  // several modes with none of that name is read in its default, and `defaulted` on the answer names
-  // it (a value that is no colour then comes as { value, defaulted }).
+  // several modes with none of that name, or two its slug fits alike, is read in its default, and `defaulted` on the answer names
+  // it and those two (a value that is no colour then comes as { value, defaulted }).
   const modeSlug=name=>{ const n=String(name).normalize("NFC").replace(/[\u200C\u200D]/g,"").trim();
     return (/^-\s*(?=[0-9])/.test(n)?"minus-":"")+n.replace(/([\p{Ll}\p{N}])(\p{Lu})/gu,"$1-$2").toLowerCase()
       .replace(/(?:[^\p{L}\p{Mn}\p{Mc}\p{N}]|[\uFE00-\uFE0F\u{E0100}-\u{E01EF}])+/gu,"-").replace(/^-+|-+$/g,""); };
@@ -272,9 +272,10 @@ globalThis.__FCA_PROBES_FACTORY = function () {
     const c = await api.collection(v.variableCollectionId);
     if (!c) return undefined;
     // (no mode of that name, a single-mode primitives collection: its default mode in Figma, not its first)
-    const asked = c.modes.find((x) => x.name === modeName) || c.modes.find((x) => modeSlug(x.name) && modeSlug(x.name) === modeSlug(modeName));
+    const alike = c.modes.filter((x) => modeSlug(x.name) && modeSlug(x.name) === modeSlug(modeName));
+    const asked = c.modes.find((x) => x.name === modeName) || (alike.length === 1 ? alike[0] : undefined);
     const m = asked || c.modes.find((x) => x.modeId === c.defaultModeId) || c.modes[0];
-    if (!asked && c.modes.length > 1) defaulted.push((c.name || v.variableCollectionId) + ": " + m.name);
+    if (!asked && c.modes.length > 1) defaulted.push((c.name || v.variableCollectionId) + ": " + m.name + (alike.length > 1 ? " (" + modeName + " fits " + alike.map((x) => x.name).join(" and ") + ")" : ""));
     const val = v.valuesByMode[m.modeId];
     if (val && val.type === "VARIABLE_ALIAS") return hops < 6 ? FCA.resolveInMode(val.id, modeName, api, hops + 1, defaulted) : undefined;
     if (!defaulted.length || val === undefined) return val;

@@ -1,4 +1,4 @@
-// Design system snapshot — v0.155.0 · plugin-standard v0.155.0
+// Design system snapshot — v0.155.1 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -1153,6 +1153,22 @@ async function boundVariableIds() { return boundIds || (boundIds = await boundOn
 /* What that read could not (`unread`), and every read refused since (refusedReads), for the run's `unreadable`. */
 const boundUnread = () => [...(boundIds ? boundIds.unread : []), ...refusedReads.values()];
 
+/* A mode's name as the token build slugs it: a copy of tools/tokens/modes.cjs's `slug`, since Figma imports nothing, held to
+   it by tests/test-walk.mjs. (The variation selectors by their numbers: a cloud run's call decodes a backslash u, tools/snapshot/mcp.mjs.) */
+const SELECTORS = [[0xFE00, 0xFE0F], [0xE0100, 0xE01EF]].map((r) => r.map((c) => String.fromCodePoint(c)).join('-')).join('');
+const BETWEEN_WORDS = new RegExp(String.raw`(?:[^\p{L}\p{Mn}\p{Mc}\p{N}]|[${SELECTORS}])+`, 'gu');
+/** @param {string} name */
+const modeSlug = (name) => { const n = String(name).normalize('NFC').replace(/\p{Join_Control}/gu, '').trim();
+  return (/^-\s*(?=[0-9])/.test(n) ? 'minus-' : '') + n.replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, '$1-$2').toLowerCase().replace(BETWEEN_WORDS, '-').replace(/^-+|-+$/g, ''); };
+/** The mode of `modes` that `name` asks for: the one of that exact name, else the one of its slug, as the token build pairs two
+ *  collections' modes. Two of one slug: neither is taken, and it is said once (refusedReads, the run's `unreadable`).
+ *  @param {readonly { name: string }[]} modes @param {string} name @param {string} collection @returns {any} */
+const modeNamed = (modes, name, collection) => {
+  const own = modes.find((m) => m.name === name), as = own ? '' : modeSlug(name), alike = as ? modes.filter((m) => modeSlug(m.name) === as) : [], at = `${collection}'s mode ${name}`;
+  if (alike.length > 1 && !refusedReads.has(at)) refusedReads.set(at, { name: at, reason: `${alike.map((m) => m.name).join(' and ')} are one name to the token build: neither is taken for it; rename one in Figma` });
+  return own || (alike.length === 1 ? alike[0] : undefined);
+};
+
 async function collectTokens() {
   boundIds = boundGiven;   // a run reads the file as it is now: the window stays open between runs
   freshLookups();
@@ -1195,7 +1211,7 @@ async function collectTokens() {
       // overrides and inherited alike, through this call.
       const own = collection.isExtension ? await v.valuesByModeForCollectionAsync(collection) : v.valuesByMode;
       // (a variable another import of its library also holds: read whole from the copy imported last, its mode matched
-      // by id, else by name whatever its case; a mode only this copy has keeps this copy's value, since the later copy's
+      // by id, else by name (modeNamed); a mode only this copy has keeps this copy's value, since the later copy's
       // default wrote one value into every mode (Atlassian's icon helper: link, selected and disabled all one grey). Stored
       // under this copy's name, which a binding records, and once where this list holds it twice. An extension's own
       // values stay its own: only its aliases follow the rule)
@@ -1217,7 +1233,7 @@ async function collectTokens() {
       let raw = own[mode.modeId];
       if (src !== v) {
         const sc = await collectionOf(src.variableCollectionId);
-        const sm = sc && (sc.modes.find((m) => m.modeId === mode.modeId) || sc.modes.find((m) => m.name.toLowerCase() === mode.name.toLowerCase()));
+        const sm = sc && (sc.modes.find((m) => m.modeId === mode.modeId) || modeNamed(sc.modes, mode.name, sc.name));
         if (sm) raw = src.valuesByMode[sm.modeId];
       }
       let ref = null, led = null;
@@ -1228,13 +1244,12 @@ async function collectTokens() {
         const target = hop && await newest(hop);
         if (!target) { if (led) delete led.further; break; }
         const tc = await figma.variables.getVariableCollectionByIdAsync(target.variableCollectionId);
-        // Without case: one collection's `Dark` is another's `dark`, and an
-        // exact match falls through to the target's FIRST mode — a Light
-        // value written into the Dark map, well-formed and wrong. The store's
-        // own reader (tokens.cjs) has matched without case since it was
-        // written; this side had not.
+        // By its slug (modeNamed), as the store's own reader (tokens.cjs) takes it:
+        // one collection's `Dark` is another's `dark`, and an exact match alone
+        // fell through to the target's FIRST mode, a Light value written into the
+        // Dark map, well-formed and wrong.
         // (a target with no mode of that name, a single-mode primitives collection, is read at its default mode)
-        const tm = tc ? (tc.modes.find((m) => m.name.toLowerCase() === mode.name.toLowerCase()) || tc.modes.find((m) => m.modeId === tc.defaultModeId) || tc.modes[0]) : null;
+        const tm = tc ? (modeNamed(tc.modes, mode.name, tc.name) || tc.modes.find((m) => m.modeId === tc.defaultModeId) || tc.modes[0]) : null;
         // (and where the first hop leads, 0.151.0: Figma takes that collection's mode from the layer that uses the
         // variable (plugin-api.d.ts, resolveForConsumer), so the value here holds for the mode it was read at alone. The
         // variable, its collection and that mode by Figma's own ids, the collection's entry by its name, and how many
@@ -1355,12 +1370,12 @@ async function collectTokens() {
     // (a second library's collection of the same name: its variables join, mode by mode name, a name the first holds
     // kept as the first's; a component binds either, and the walk names a binding by its variable's name alone)
     const held = new Set(Object.keys(entry.keys || {}));
-    // (a mode matched by name whatever its case, as an alias's is, under the first's spelling; a mode only one side has
+    // (a mode matched by name, as an alias's is, under the first's spelling; a mode only one side has
     // holds only that side's variables)
     for (const o of rest) {
       for (const m of o.modes) {
       const r = await read(o, m.name, key !== c.name ? ids : null);
-      const mn = entry.modes.find((x) => x.toLowerCase() === m.name.toLowerCase()) || m.name;
+      const mn = (modeNamed(entry.modes.map((/** @type {string} */ x) => ({ name: x })), m.name, key) || m).name;
       if (!entry.modes.includes(mn)) { entry.modes.push(mn); entry.values[mn] = {}; entry.alias[mn] = {}; entry.aliasTo[mn] = {}; entry.modeIds[mn] = m.modeId; }
       for (const [k, v] of Object.entries(r.values)) if (!held.has(k)) { entry.values[mn][k] = v; if (k in r.alias) { entry.alias[mn][k] = r.alias[k]; entry.aliasTo[mn][k] = r.aliasTo[k]; } }
       entry.keys = entry.keys || {}; entry.scopes = entry.scopes || {};
@@ -1562,7 +1577,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.155.0';
+const VERSION = '0.155.1';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is

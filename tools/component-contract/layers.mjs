@@ -16,6 +16,18 @@ export function variantDefaults(contract) {
   return Object.fromEntries(Object.entries((contract && contract.props) || {}).filter(([, p]) => 'default' in p && p.type !== 'string').map(([k, p]) => [k, p.default]));
 }
 
+/** Every value a component's layers and variants state, as [property, value, where]. */
+export const statedIn = (x) => {
+  const out = [], walk = (o, at) => { for (const [k, v] of Object.entries(o || {})) { out.push([k, v, `${at}.${k}`]); if (v && typeof v === 'object' && k !== 'props') walk(v, `${at}.${k}`); } };
+  walk(x.anatomy, 'anatomy');
+  for (const v of x.variants || []) {
+    walk(v.add, 'variant');
+    for (const [k, val] of Object.entries(v.set || {})) { if (/\.props?\./.test(k)) continue; out.push([k.split('.').at(-1), val, `variant ${k}`]); if (val && typeof val === 'object') walk(val, `variant ${k}`); }
+  }
+  return out;
+};
+/** The names the layers of `contracts` state for one property, each once: the tokens it is bound to. */
+export const namesAt = (contracts, key) => [...new Set(contracts.flatMap((c) => statedIn(c).filter(([k, v]) => k === key && typeof v === 'string').map(([, v]) => v)))];
 /* The part of a name before its last segment, its slash kept (`a/b/` of `a/b/c`; none of a name of one). */
 export const groupOf = (name) => name.slice(0, name.lastIndexOf('/') + 1);
 

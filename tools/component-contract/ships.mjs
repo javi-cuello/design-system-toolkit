@@ -56,10 +56,11 @@ import { serveSite } from './served.mjs';
 import { cacheDir } from './read-cache.mjs';
 import { readJson as json } from './coverage.mjs';
 import { plainFocus } from './fold-states.mjs';
+import { namesAt, statedIn } from './layers.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), OWN = path.join(HERE, '..', '..');
 const req = createRequire(import.meta.url);
-const { baseMode, valueAt, everyValue, reachOf, unreadNote, withAxes } = req('../snapshot/tokens.cjs'), MODES = req('../tokens/modes.cjs'), { opacityScale } = req('../tokens/dtcg.js');
+const { baseMode, valueAt, everyValue, opacityDivisor, reachOf, unreadNote, withAxes } = req('../snapshot/tokens.cjs'), MODES = req('../tokens/modes.cjs');
 const NONE = 'not measurable here: ';
 const SAMPLE = 'tools/contract-editor/sample', CONTEXT = 'design-system-context.md';
 const AUDITS = ['figma-components-audit', 'figma-foundations-audit', 'component-validator'];
@@ -117,13 +118,14 @@ export const stylesHeld = (tokens, cssName) => (tokens.textStyles || []).flatMap
   return got.length && got.every((v) => typeof v === 'number') ? [[`${cssName('', t.name)}-${css}`, b.collection, b.name, true]] : [];
 }));
 /* How many combinations of modes one component is read in: a bound, since they multiply (one public library's colours all
-   together have 306,360). A quarter of the audit's 1,024 (its audit.js MOST_COMBINATIONS), whose combination is arithmetic: here
-   each is drawn and read by a browser. Which combinations there are is one rule, held to the audit's by test-ships.mjs. What is past it is said, and the component is bad. */
+   together have 306,360). Under the audit's 1,024 (its audit.js MOST_COMBINATIONS), whose combination is arithmetic: here
+   each is drawn and read by a browser, 7 ms a state (2026-12-25, one state of the sample's tag in 8 combinations and in 136, twice,
+   at load 95), so a state at this bound takes 1.8 s and at the audit's 7 s. Which combinations there are is one rule, held to the audit's by test-ships.mjs. What is past it is said, and the component is bad. */
 export const THEMES = 256;
 /* The themes `held` can be shown in: every combination of the modes its colours, and what else contrast is judged by, are read through, collections of one axis
    (tokens/modes.cjs) moving as one and the rest in their default mode. The first is the page nobody switched, each collection
    in its own default: where two of one axis differ in it, a step of that axis of its own, met with every mode of the others. Of several axes, a name says those off their
-   default. `of`: how many there are, `themes` the first `limit` of them. */
+   default. `of`: how many there are; past `limit` of them, `themes` is each axis in each of its modes with the others at rest, as the audit's scanner judges past its own bound. */
 export function themesOf(tokens, held = tokensHeld(tokens, (_, n) => n), limit = THEMES) {
   const cols = tokens.collections || {}, values = (col, name) => Object.values(cols[col].values || {}).map((v) => v[name]);
   const reached = new Set(held.filter(([, col, name, judged]) => judged || values(col, name).some(isColour)).flatMap(([, col, name]) => reachOf(tokens, col, name).through));
@@ -133,9 +135,10 @@ export function themesOf(tokens, held = tokensHeld(tokens, (_, n) => n), limit =
   });
   if (!axes.length) return { themes: [{ name: 'the one theme', modes: {} }], of: 1 };
   const every = axes.reduce((t, a) => t * a.modes.length, 1), themes = [];
-  for (let i = 0; i < every && themes.length < limit; i++) {
-    let left = i;
-    const on = axes.map((a) => { const m = a.modes[left % a.modes.length]; left = Math.floor(left / a.modes.length); return [a, m]; });
+  // (a combination: which of its modes each axis is in, the first its rest)
+  const all = every <= limit ? axes.reduceRight((l, a) => l.flatMap((on) => a.modes.map((_, i) => [i, ...on])), [[]]) : [axes.map(() => 0), ...axes.flatMap((a, x) => a.modes.slice(1).map((_, i) => axes.map((__, y) => (y === x ? i + 1 : 0))))];
+  for (const at of all) {
+    const on = axes.map((a, x) => [a, a.modes[at[x]]]);
     const name = on.filter(([a, m]) => m !== null && (axes.length === 1 || !a.atRest(m))).map(([a, m]) => (axes.length === 1 ? m : `${a.col}: ${m}`)).join(' with ') || 'the default modes';
     themes.push({ name, modes: Object.fromEntries(on.filter(([, m]) => m !== null).map(([a, m]) => [a.col, m])) });
   }
@@ -143,17 +146,17 @@ export function themesOf(tokens, held = tokensHeld(tokens, (_, n) => n), limit =
 }
 /* The mode each collection is in in a theme: the one the theme gives it or its axis (tokens.cjs withAxes), else its default, the one the written sheet has with no attribute. */
 const modesIn = (tokens, modes) => { const on = withAxes(tokens, modes); return Object.fromEntries(Object.entries(tokens.collections || {}).map(([n, c]) => [n, on[n] || baseMode(c)])); };
-/* `held` as a theme's sheet writes it: `css`, and `unread`, why one it leaves undefined has no known value there. `bare`: the
+/* `held` as a theme's sheet writes it: `css`, and `unread`, why one has no known value there, another collection's token of its name written or not. `bare`: the
    tokens that are plain numbers, each with what divides it (100 for an opacity counted to 100, else 1), read off where the
    library binds them (bareOf), never off a name. */
 function writtenIn(tokens, modes, held, bare) {
   const at = modesIn(tokens, modes), written = new Map(), lost = new Map();
   for (const [property, col, name] of held) {
     const { value: v, unread } = valueAt(tokens, col, at[col], name, at);
-    if (unread) lost.set(property, unread);
+    if (unread) lost.set(`${col}\0${property}`, unread);
     else if (typeof v === 'number' || typeof v === 'string') written.set(property, typeof v !== 'number' ? v : bare.has(name) ? v / bare.get(name) : property.endsWith('-font-weight') ? v : `${v}px`); // (a token of another shape is left undefined, and a component that names it is not read)
   }
-  return { css: [...written].map(([k, v]) => `${k}: ${v};`).join(' '), unread: [...lost].filter(([k]) => !written.has(k)).map(([, why]) => why) };
+  return { css: [...written].map(([k, v]) => `${k}: ${v};`).join(' '), unread: [...lost.values()] };
 }
 /* Every set of modes a layer of these contracts can be under by its own or a parent's pin ({ axis key: mode }), as the markup
    writes one (tokens/modes.cjs attribute); a layer under none left out. */
@@ -168,7 +171,7 @@ export function drawnApart(tokens, held, bare = new Map(), limit = THEMES, pins 
   const axes = MODES.axesOfTokens(tokens), under = (modes, pin) => ({ ...withAxes(tokens, modes), ...Object.fromEntries(axes.filter((a) => pin[a.key]).flatMap((a) => a.names.map((n) => [n, tokens.collections[n].modes.find((m) => MODES.slug(m) === pin[a.key])]).filter(([, m]) => m))) });
   const { themes, of } = themesOf(tokens, held, limit), seen = new Set(), apart = [];
   for (const t of themes) { const w = { ...writtenIn(tokens, t.modes, held, bare), pinned: {} }; for (const p of pins) { const x = writtenIn(tokens, under(t.modes, p), held, bare); w.pinned[JSON.stringify(p)] = x.css; w.unread = [...new Set([...w.unread, ...x.unread])]; } const key = JSON.stringify(w); if (!seen.has(key)) { seen.add(key); apart.push({ name: t.name, ...w }); } }
-  return { apart, past: themes.length < of ? `${themes.length} of the ${of} combinations of its modes read` : null };
+  return { apart, past: themes.length < of ? `${themes.length} of the ${of} combinations of its modes read, each collection's modes with the others in their default` : null };
 }
 export function tokensCssOf(tokens, modes, cssName, bare = new Map()) {
   const out = [writtenIn(tokens, modes, tokensHeld(tokens, cssName), bare).css];
@@ -176,21 +179,11 @@ export function tokensCssOf(tokens, modes, cssName, bare = new Map()) {
   return `:root { ${out.join(' ')} }`;
 }
 
-/* Every value a component's layers and variants state, as [property, value, where]. */
-const statedIn = (x) => {
-  const out = [], walk = (o, at) => { for (const [k, v] of Object.entries(o || {})) { out.push([k, v, `${at}.${k}`]); if (v && typeof v === 'object' && k !== 'props') walk(v, `${at}.${k}`); } };
-  walk(x.anatomy, 'anatomy');
-  for (const v of x.variants || []) {
-    walk(v.add, 'variant');
-    for (const [k, val] of Object.entries(v.set || {})) { if (/\.props?\./.test(k)) continue; out.push([k.split('.').at(-1), val, `variant ${k}`]); if (val && typeof val === 'object') walk(val, `variant ${k}`); }
-  }
-  return out;
-};
 // (each with what its number is divided by: an opacity variable counts to 100, figma-fact:opacity-variable-counts-to-100, and CSS's
-// opacity to 1; a library whose own are all 1 or less is read as it is written, tokens/dtcg.js opacityScale)
+// opacity to 1; a library whose own are all 1 or less, in every mode they are read through, is read as it is written, tokens.cjs opacityDivisor)
 export const bareOf = (L) => {
-  const at = (key) => [...new Set(each(L).flatMap((c) => statedIn(c).filter(([k, v]) => k === key && typeof v === 'string').map(([, v]) => v)))], faded = at('opacity');
-  const by = opacityScale(Object.values((L.tokens || {}).collections || {}).flatMap((c) => Object.values(c.values || {}).flatMap((m) => faded.map((n) => m[n]))));
+  const at = (key) => namesAt(each(L), key), faded = at('opacity');
+  const by = opacityDivisor(L.tokens, faded);
   return new Map([...at('weight').map((n) => [n, 1]), ...faded.map((n) => [n, by])]);
 };
 

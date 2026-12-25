@@ -309,10 +309,12 @@ ok('an absolute layer is pinned as its constraints say, at its offset; one fille
   assert.deepEqual([spin.position, spin.left, spin.top, spin.translate], ['absolute', undefined, undefined, undefined]);
 });
 
-ok('an opacity bound to a token is drawn at its value, a percentage as Figma keeps it', () => {
-  const t = tokenLists({ collections: { C: { values: { L: { 'Disabled/opacity': 40, 'Faint/opacity': 0.25 } } } } });
-  const at = (o) => preview(fromAnatomy({ root: { kind: 'container', layout: { direction: 'row' }, opacity: o } }, [], {}), [], t).style.opacity;
-  assert.deepEqual([at('Disabled/opacity'), at('Faint/opacity'), at(0.5)], ['0.4', '0.25', '0.5']);
+ok('an opacity bound to a token is drawn at its value, a share of 100 where the token says so, never by how large that one value is', () => {
+  // (0.25 beside a 40 is a quarter of one percent: Figma reads a variable bound to an opacity as a percent whatever its size, 1 drawn at 0.01, figma-facts.json opacity-variable-counts-to-100)
+  const drawn = (percent) => { const t = listsOf({ collections: { C: { values: { L: { 'Disabled/opacity': 40, 'Faint/opacity': 0.25 } } } } }, readToken, percent);
+    return ['Disabled/opacity', 'Faint/opacity', 0.5].map((o) => preview(fromAnatomy({ root: { kind: 'container', layout: { direction: 'row' }, opacity: o } }, [], {}), [], t).style.opacity); };
+  assert.deepEqual(drawn(() => true), ['0.4', '0.0025', '0.5']);
+  assert.deepEqual(drawn((n) => n === 'Disabled/opacity'), ['0.4', '0.25', '0.5'], 'one of a library whose own are all 1 or less, as it is written');
 });
 
 ok('forms the editor cannot show come back as they went: a gradient, corners apart, no auto layout, a zero gap, ids with digits', () => {

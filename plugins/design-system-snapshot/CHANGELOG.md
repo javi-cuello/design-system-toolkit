@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.155.1] - 2026-12-24
+### Fixed
+- An alias is read in the mode of its collection the token build pairs with it, where only a name of the same case was found; two that fit alike are said, neither taken
+
 ## [0.155.0] - 2026-12-24
 ### Added
 - `aliasTo` names the collections of several modes a value crosses after the first (`further`), so a value whose alias leads out of the payload is known to hold in the mode asked, or not to. Retake needed for it to show.

@@ -1102,6 +1102,19 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   // what a reader does with it: the entry whose id it names, the layer's mode there, the alias's name in it
   const onLayer = (modeId) => { const e = Object.values(t.collections).find((x) => x.id === to.Alt.Fg.collectionId); return e.values[e.modes.find((m) => e.modeIds[m] === modeId)][t.collections.Theme.alias.Alt.Fg]; };
   ok("…so a layer's own mode of that collection gives the value Figma draws there", onLayer("p-1") === 1 && onLayer("p-2") === 2);
+  // (a mode is found as tools/tokens/modes.cjs pairs two collections' modes: the exact name first, else its slug)
+  { const slugIn = vm.runInContext(src + "\n;modeSlug", vm.createContext({ figma: ff, console, setTimeout, clearTimeout })), { slug } = createRequire(import.meta.url)("../../../tools/tokens/modes.cjs");
+    const names = ["Dark", "dark", "High contrast", "highContrast", "high-contrast", "-1", "- 1", "ÉTÉ", "🌮 Dark", "Default - 2", "Dark\uFE0F mode", "Dark \u{E0101}", "Da\u200Drk", "A\u180Bb", "!"];
+    ok("the walk's slug of a mode answers as tools/tokens/modes.cjs's", JSON.stringify(names.map((n) => slugIn(n))) === JSON.stringify(names.map((n) => slug(n) || "")));
+    const led = async (asked, held) => { const a = coll("Theme", [{ name: asked, modeId: "t-a" }], "t-a", ["v1"]), b = coll("Primitives", held.map((name, i) => ({ name, modeId: "p-" + (i + 1) })), "p-1", ["v2"]);
+      vars.v2.valuesByMode = Object.fromEntries(held.map((_, i) => ["p-" + (i + 1), i + 1]));
+      const [got, said] = await vm.runInContext(src + "\n;collectTokens().then((t) => [t.collections, boundUnread()])", vm.createContext({ figma: { ...ff, variables: { ...ff.variables, getLocalVariableCollectionsAsync: async () => [a, b], getVariableCollectionByIdAsync: async (id) => ({ Theme: a, Primitives: b })[id] || null } }, console, setTimeout, clearTimeout }));
+      return [got.Theme.values[asked].Fg, got.Theme.aliasTo[asked].Fg.modeId, said.filter((x) => /mode/.test(x.name)).map((x) => [x.name, x.reason])]; };
+    const all = [await led("HighContrast", ["Day", "High contrast"]), await led("dark", ["Day", "Dark"]), await led("High-contrast", ["Day", "high contrast", "High-contrast"]), await led("Dim", ["Day", "Night"])];
+    ok("…an alias is read in the target's mode of that name whatever its case and separators, the exact name first", JSON.stringify(all) === JSON.stringify([[2, "p-2", []], [2, "p-2", []], [3, "p-3", []], [1, "p-1", []]]), JSON.stringify(all));
+    const alike = await led("HighContrast", ["Day", "high contrast", "High-contrast"]);
+    ok("…and of two modes the name fits alike neither is guessed: the default one's value, and both said, once", alike[0] === 1 && alike[1] === "p-1" && alike[2].length === 1 && /Primitives's mode HighContrast/.test(alike[2][0][0]) && /high contrast and High-contrast/.test(alike[2][0][1]), JSON.stringify(alike));
+    vars.v2.valuesByMode = { "p-1": 1, "p-2": 2 }; }
   ok("each variable's type is recorded, words that read as a colour told from one", JSON.stringify([t.collections.Theme.types, t.collections.Primitives.types]) === JSON.stringify([{ Fg: "FLOAT" }, { Grey: "FLOAT", Hex: "STRING" }]));
   const curve = { type: "EASE_OUT", easingFunctionCubicBezier: { x1: 0, y1: 0, x2: Math.fround(0.58), y2: 1 } }, motion = { Fast: ["TIMING", Math.fround(0.1)], Out: ["EASING", curve], Spring: ["EASING", { type: "CUSTOM_SPRING", easingFunctionSpring: { bounce: Math.fround(0.3) } }], Hold: ["EASING", { type: "HOLD" }] };
   Object.entries(motion).forEach(([name, [resolvedType, value]], i) => { vars["m" + i] = { id: "m" + i, name, key: "mk" + i, scopes: [], resolvedType, variableCollectionId: "Primitives", valuesByMode: { "p-1": value, "p-2": value } }; prim.variableIds.push("m" + i); });

@@ -67,21 +67,19 @@ export function combosOf(c) {
    points into another collection read there, in that one's mode. */
 export function resolver(tokens) {
   const { axesOf } = req('../tokens/modes.cjs');
-  const { pathFor } = req('../tokens/dtcg.js');
-  const { baseMode, valueAt, readings, vouched } = req('../snapshot/tokens.cjs');
-  const slug = (s) => pathFor(String(s), '')[0];
+  const { baseMode, modeOf, valueAt, readings, vouched } = req('../snapshot/tokens.cjs');
   const cols = Object.entries((tokens && tokens.collections) || {}).map(([name, e]) => ({ name, modes: e.modes || [], base: baseMode(e), values: e.values || {} }));
   let axes = [];
   try { axes = axesOf(cols.map(({ name, modes }) => ({ name, modes }))); } catch { /* no axes */ }
-  const modeOf = (col, modes) => {
+  const modeFor = (col, modes) => {
     const axis = axes.find((a) => (a.names || []).includes(col.name)), want = axis && modes[axis.key];
-    return (want && col.modes.find((x) => slug(x) === want)) || col.base;
+    return (want && modeOf(col, want)) || col.base;
   };
   const value = (name, modes = {}, home = null) => {
     for (const col of cols) {
       if (home && col.name !== home) continue;
-      const m = modeOf(col, modes);
-      if (Object.hasOwn(col.values[m] || {}, name)) return vouched(valueAt(tokens, col.name, m, name, Object.fromEntries(cols.map((c) => [c.name, modeOf(c, modes)])))).value;
+      const m = modeFor(col, modes);
+      if (Object.hasOwn(col.values[m] || {}, name)) return vouched(valueAt(tokens, col.name, m, name, Object.fromEntries(cols.map((c) => [c.name, modeFor(c, modes)])))).value;
     }
     return undefined;
   };

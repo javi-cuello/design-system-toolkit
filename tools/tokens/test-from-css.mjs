@@ -8,8 +8,10 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fromCss } from './from-css.mjs';
 import { writeDtcg } from './from-snapshot.mjs';
+import { createRequire } from 'node:module';
 import { tokensPlan } from '../component-contract/to-figma-tokens.mjs';
 
+const { readToken } = createRequire(import.meta.url)('../snapshot/tokens.cjs');
 const of = (...css) => fromCss(css.map((text, i) => ({ name: `${i}.css`, text })));
 const at = (t, prop) => { for (const [collection, c] of Object.entries(t.collections)) if (c.types[prop.slice(2)]) return { collection, type: c.types[prop.slice(2)], values: Object.fromEntries(c.modes.map((m) => [m, c.values[m][prop.slice(2)]])), alias: Object.fromEntries(c.modes.filter((m) => c.alias[m][prop.slice(2)]).map((m) => [m, c.alias[m][prop.slice(2)]])) }; return null; };
 const gap = (r, prop) => r.gaps.filter((g) => g.at === prop).map((g) => g.why).join(' | ');
@@ -48,6 +50,20 @@ test('a colour scheme and an attribute of one theme are one collection, its mode
   assert.equal(r.tokens.collections.theme.defaultMode, 'light');
   assert.equal(at(r.tokens, '--ink').collection, ':root');
   assert.deepEqual(at(r.tokens, '--on').alias, { ':root': 'bg' });
+});
+
+test('an alias records the collection it leads to, as the snapshot plugin does, so a reader takes the mode asked; a target left out is a named gap', () => {
+  const css = ':root { --brand: #fff; --bg: var(--brand); --on: var(--bg); --deep: var(--on) } [data-theme="dark"] { --bg: #111 } [data-theme="light"] { --bg: #fff }';
+  const { tokens } = of(css), cols = tokens.collections, led = (n, m) => cols[at(tokens, '--' + n).collection].aliasTo[m][n];
+  assert.deepEqual([led('on', ':root').collection, led('on', ':root').modes, led('deep', ':root').collection, led('deep', ':root').further], ['theme', 3, ':root', ['theme']]);
+  assert.equal(led('on', ':root').collectionId, cols.theme.id); assert.equal(led('on', ':root').modeId, cols.theme.modeIds[':root']);
+  assert.deepEqual(['on', 'deep'].map((n) => ['dark', 'light'].map((m) => readToken(tokens, n, { theme: m, default: ':root' }, ':root'))), Array(2).fill([{ value: '#111111' }, { value: '#ffffff' }]), 'through one alias and two');
+  // (dark's value is of no type this reads, so --bg is in no collection, and its alias is to none, in the modes that do read)
+  const gone = of(':root { --bg: #fff; --on: var(--bg) } [data-theme="dark"] { --bg: calc(1px * 2) } [data-density="a"] { --bg2: 1px }');
+  assert.equal(at(gone.tokens, '--bg'), null);
+  assert.deepEqual(gone.tokens.collections[':root'].aliasTo[':root'], {});
+  assert.match(gap(gone, '--on'), /names --bg, itself not written: no collection is recorded for it/);
+  assert.match(readToken(gone.tokens, 'on', ':root', ':root').unread, /does not record/);
 });
 
 test('an attribute that is no theme is a collection of its name; the root\'s mode is named only where the code names it', () => {

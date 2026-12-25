@@ -233,6 +233,24 @@ expect("the file counts only the tokens it owns, as the live scan does", [F.file
   expect("an alias an older snapshot says no collection for is known where every collection it may lead to gives its value, and else said, straight or through another",
     [await said("moves"), await said("far"), await said("rests")], [["known", "known", true, "Hues,Old"], ["known", "known", true, "Hues,Old"], ["known", "known", "known", "Old"]]);
   expect("...one to a variable not held is known only at rest, and one to a collection of its own axis in every mode", [await said("lost"), (await said("mate")).slice(0, 3)], [["known", true, "known", "Old"], ["known", "known", "known"]]); }
+// (a layer's own mode of the collection the alias may lead to: as unknown as the page's, and said, never the value stored at rest)
+{ const old = (modes, name = "moves", way = name) => { const fx = fresh(), K = fx.tokens.collections, v = fx.specs[0].variants[0], each = (f) => ({ Compact: f, Wide: f });
+    K.Hues = { id: "C:Hues", modes: ["Light", "Dark"], defaultMode: "Light", values: { Light: { ink: "#333333", dim: 0 }, Dark: { ink: "#eeeeee", dim: 100 } }, alias: {} };
+    K.Raw = { id: "C:Raw", modes: ["Value"], values: { Value: { grey: "#333333", led: "#333333" } }, alias: { Value: { led: "ink" } } };
+    K.Old = { id: "C:Old", modes: ["Compact", "Wide"], defaultMode: "Compact", values: each({ moves: "#333333", far: "#333333", rests: "#333333", fade: 0 }), alias: each({ moves: "ink", far: "led", rests: "grey", fade: "dim" }) };
+    v.children[0].fills = [way]; if (modes) v.modes = modes;
+    return factsFromSnapshot(input(fx)); };
+  const pinned = async (name, pins) => { const c = (await old(null).resolveVar(name, pins)).colours.at({ Old: "Compact", Hues: "Light" }); return c.unread ? /does not say whose/.test(c.unread) : "known"; };
+  expect("an older snapshot's alias under a layer's own mode is known where that is the one Figma read it in, straight or through another, and else said", [await pinned("moves", { Hues: "Dark" }), await pinned("far", { Hues: "Dark" }), await pinned("moves", { Hues: "Light" }), await pinned("rests", { Hues: "Dark" })], [true, true, "known", "known"]);
+  const fill = (modes, name) => { const r = old(modes, name); return [(setOf(r.facts, "Button").children[0].children[0].fills[0].color || {}).r, r.unstated.gaps.filter((g) => g.kind === "fill colour").map((g) => /does not say whose/.test(g.why))]; };
+  expect("...and the layer's own paint is a gap there, never the colour stored at rest", [fill({ Hues: "Dark" }, "moves"), fill({ Hues: "Dark" }, "far"), fill({ Hues: "Light" }, "moves"), fill(null, "moves")], [[undefined, [true]], [undefined, [true]], [0.2, []], [0.2, []]]);
+  expect("...nor is one stored 0 in every mode zero where the collection it may lead to holds another", (await old(null).resolveVar("fade")).zero, false); }
+// (what the scan could not judge in a mode reaches the run's gaps, by the layer it met it on)
+{ const lost = async (ink) => { const fx = fresh(), K = fx.tokens.collections, v = fx.specs[0].variants[0], bg = "Colour/Part/bg";
+    K.Part = { id: "C:Part", modes: ["Compact", "Wide"], defaultMode: "Compact", values: { Compact: { ink: "#333333", [bg]: "#ffffff" }, Wide: { ink: "#333333", [bg]: "#ffffff" } }, alias: { Compact: {}, Wide: ink ? { ink } : {} }, aliasTo: { Compact: {}, Wide: ink ? { ink: { id: "g", collection: "Gone", collectionId: "C:Gone", modeId: "9:0", modes: 2 } } : {} } };
+    v.fills = [bg]; v.children[0].fills = ["ink"];
+    return (await stored(fx)).unstated.gaps.filter((g) => g.kind === "contrast").map((g) => [/^Button/.test(g.at), /^ink, which aliases gone/.test(g.why)]); };
+  expect("a colour a mode of which the store does not hold is a contrast gap of the run, on its layer, and one it holds is none", [(await lost("gone")).some((x) => x.every(Boolean)), await lost(null)], [true, []]); }
 expect("a page with no stored component is still listed, in order", F.facts.pages.map((p) => p.name), ["Cover", "❖ Button", "❖ Icon button", "_Parts"]);
 { const fx = fresh(); fx.specs[2].variants[0].children[0] = { name: "Gone", type: "INSTANCE", w: 1, h: 1, instanceOf: null };
   const f = factsFromSnapshot(input(fx));

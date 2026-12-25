@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.164] - 2026-12-24
+### Fixed
+- Two modes one name fits alike are said, neither taken
+
 ## [0.25.163] - 2026-12-24
 ### Fixed
 - The audit's contrast is judged in every combination of the modes a colour is read through, a layer's own set mode kept
