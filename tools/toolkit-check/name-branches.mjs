@@ -44,8 +44,13 @@ export function branchesOf(text) {
   const named = (w) => NAME.test(w) && !NOT_DESIGN.test(w);
   // (a class's or a type's name, `x.constructor.name`, `x.type.name`, and a file's, walked out of readdirSync)
   const notDesigns = (n) => ['constructor', 'type'].includes(n.property?.name) || (n.type === 'Identifier' && valueOf(n)?.type === 'Walked' && /readdirSync$/.test(valueOf(n).of.callee?.name || valueOf(n).of.callee?.property?.name || ''));
-  const isName = (n, deep = 0) => {
+  // (each asked once a node and depth: functions that call themselves and each other were walked again by every path, 8 minutes and more on one file, 2026-12-25)
+  const once = (of, seen = new Map()) => (n, deep = 0) => {
     if (!n || deep > FOLLOW) return false;
+    const at = seen.get(n) || seen.set(n, []).get(n);
+    return (at[deep] ??= of(n, deep));
+  };
+  const isName = once((n, deep) => {
     if (n.type === 'Walked') return isNames(n.of, deep + 1);
     if (n.type === 'Handed') {
       const call = up.get(n.to);
@@ -66,10 +71,9 @@ export function branchesOf(text) {
     if (n.type === 'LogicalExpression') return isName(n.left, deep + 1) || (n.operator !== '&&' ? false : isName(n.right, deep + 1));
     if (n.type === 'ConditionalExpression') return isName(n.consequent, deep + 1) || isName(n.alternate, deep + 1);
     return n.type === 'TemplateLiteral' && n.expressions.some((e) => isName(e, deep + 1));
-  };
+  });
   // a list of names: by its field's word, by what it maps to, or a name cut in parts
-  const isNames = (n, deep = 0) => {
-    if (!n || deep > FOLLOW) return false;
+  const isNames = once((n, deep) => {
     if (n.type === 'Identifier') { const v = valueOf(n); return (!!v && isNames(v, deep + 1)) || ((!v || v.type === 'Handed') && NAMES.test(n.name) && !/^names$|components$/i.test(n.name)); }
     if (n.type === 'Handed') return (calls.get(n.to) || []).some((a) => isNames(a[n.i], deep + 1));
     if (/MemberExpression$/.test(n.type)) return !n.computed && NAMES.test(n.property.name || '');
@@ -80,7 +84,7 @@ export function branchesOf(text) {
     if (m === 'split') return isName(on, deep + 1);
     if (m === 'map') return /Function/.test(n.arguments[0]?.type) && isName(n.arguments[0].body, deep + 1);
     return SAME.has(m) && isNames(on, deep + 1);
-  };
+  });
   // the words a node writes: a string, a regex, a list or a Set of strings, a table's keys, itself or by the name it was given
   const settled = (n) => (n?.type === 'Identifier' ? valueOf(n) : n);
   const word = (n) => n?.type === 'StringLiteral' && !ours(n.value);

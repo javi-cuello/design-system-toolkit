@@ -560,6 +560,13 @@
       ]
     },
     {
+      "reason": "part of tools/component-contract/to-figma.mjs, declared above with the gap tests of the whole",
+      "paths": [
+        "tools/component-contract/gap-list.mjs",
+        "tools/component-contract/placed-parts.mjs"
+      ]
+    },
+    {
       "reason": "part of tools/component-contract/to-code.mjs or tools/component-contract/css.mjs, declared above with the gap tests of the whole",
       "paths": [
         "tools/component-contract/component-facts.mjs",

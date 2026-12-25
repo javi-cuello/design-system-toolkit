@@ -4,7 +4,7 @@
 // Run: node tools/component-contract/test-from-code-layers.mjs
 import { createRequire } from 'node:module';
 import { ok, passed } from './fixtures/drawn-offline.mjs';
-import { boxed } from './fixtures/page-stand-ins.mjs';
+import { attrsOf, boxed, laidOut } from './fixtures/page-stand-ins.mjs';
 import { same as sameJson } from './read-cache.mjs';
 import { markColourInside, modesInside, stackLikeDesign, stackPaths, statedIn, unplacedIn, placedLayoutOf } from './from-code.mjs';
 import { withDrawnWords } from './from-code-sources.mjs';
