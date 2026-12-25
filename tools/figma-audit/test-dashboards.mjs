@@ -281,7 +281,7 @@ ok('a running one is found, and started no second time', again && again.port ===
 await assert.rejects(ensureServiceFor(path.join(dir, 'none'), { front, env, projects: () => contract, list: () => [] }), /no project keeps its records/);
 ok('ensureServiceFor refuses a folder no project keeps its records in', true);
 svc.stop();
-await assert.rejects(ensureServiceFor(quietData, { front, env, projects: () => contract, list: () => [] }), /dashboards service .* is not running/);
+await assert.rejects(ensureServiceFor(quietData, { front, env, projects: () => contract, list: () => [] }), /dashboards service is not running/);
 ok('with the front door down, ensureServiceFor says how to start it', true);
 
 // no port free at all: refused, saying who holds them
