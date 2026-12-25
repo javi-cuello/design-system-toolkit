@@ -1,5 +1,6 @@
 # Changelog — figma-screens-repair
 
+- 1.27.5 (2026-12-25): A write printed to be run by hand saves its version first too, and stops where Figma names none; a script says on one line whether it writes, which the bridge asks of a dry run.
 - 1.27.4 (2026-12-24): A style or a reaction put back names the setter it calls, so the check of Figma writes can read it; no behaviour changed.
 - 1.27.3 (2026-12-24): A write saves a version of the file first and is refused where Figma names none; it lands only in a file Figma itself says is of screens, never a library's branch or a published one; a dry run says what it leaves by its kind.
 - 1.27.2 (2026-12-24): the run says what `--exempt` does, which only the script's own usage named (report dd5da681).

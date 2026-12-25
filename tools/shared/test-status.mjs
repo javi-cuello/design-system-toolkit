@@ -13,9 +13,13 @@ const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-status-'
 const state = path.join(tmp, 'state'), root = path.join(tmp, 'projects');
 fs.mkdirSync(state);
 const env = { ...process.env, TOOLKIT_STATE_DIR: state, TOOLKIT_PROJECTS_ROOT: root, TOOLKIT_REPORTS_FETCH: 'off', TOOLKIT_PLANS_DIR: tmp, TOOLKIT_LOCK_DIR: path.join(state, 'lock'), TOOLKIT_TRANSCRIPTS: path.join(tmp, 'talks') };
+const AREAS = ['hacks', 'code', 'tests', 'docs', 'changelogs', 'commits', 'waivers'];
 // (the agents a sweep names, as Claude Code keeps them)
-const agentKept = (id, kind, began) => { const at = path.join(tmp, 'talks', 'p', 's', 'subagents', `agent-${id}`); fs.mkdirSync(path.dirname(at), { recursive: true }); fs.writeFileSync(`${at}.jsonl`, `${JSON.stringify({ timestamp: began })}\n`); fs.writeFileSync(`${at}.meta.json`, JSON.stringify({ agentType: kind })); };
-agentKept('a1b2c3d4e5', 'Explore', '2099-01-01T00:00:00Z'); agentKept('b1b2c3d4e5', 'general-purpose', '2099-01-01T00:00:00Z'); agentKept('c1b2c3d4e5', 'Explore', '2020-01-01T00:00:00Z');
+const agentKept = (id, kind, began, asked) => { const at = path.join(tmp, 'talks', 'p', 's', 'subagents', `agent-${id}`); fs.mkdirSync(path.dirname(at), { recursive: true }); fs.writeFileSync(`${at}.jsonl`, `${JSON.stringify({ type: 'user', timestamp: began, message: { content: asked } })}\n`); fs.writeFileSync(`${at}.meta.json`, JSON.stringify({ agentType: kind })); };
+// (each was sent every sweep the test writes, save one sent another's work)
+const sent = [], SENT = (stage, at) => { sent.push(`Exit sweep of ${stage} at ${at}, its areas ${AREAS.join(', ')}`); const asked = sent.join('\n');
+  agentKept('a1b2c3d4e5', 'Explore', '2099-01-01T00:00:00Z', asked); agentKept('b1b2c3d4e5', 'general-purpose', '2099-01-01T00:00:00Z', asked); agentKept('c1b2c3d4e5', 'Explore', '2020-01-01T00:00:00Z', asked);
+  agentKept('d1b2c3d4e5', 'Explore', '2099-01-01T00:00:00Z', 'a review of S0, its docs too'); agentKept('e1b2c3d4e5', 'Explore', '2099-01-01T00:00:00Z', `Exit sweep of ${stage} at ${at}: its code`); };
 // a long wait for the measuring lock, so its line is read: a waiter (this test's pid, alive) since 15 minutes ago
 fs.mkdirSync(path.join(state, 'lock'), { recursive: true });
 fs.writeFileSync(path.join(state, 'lock', `want-${process.pid}.json`), JSON.stringify({ pid: process.pid, what: 'bin/land worktree-a-rather-long-branch-name-for-the-test', session: 'b3ff7920-0000-0000-0000-000000000000', at: Date.now() - 15 * 60000 }));
@@ -164,8 +168,8 @@ const missionIs = (stages, of = 'Plan') => { const waits = [...cells(kit).keys()
     waiting: Object.fromEntries(waits.map((k) => [k, ['1.2']])), waivers: [{ date: '2026-12-01', reason: 'later', cells: waits }] })); };
 missionIs({ S2: ['1.1', '1.2'] });
 git(['init', '-q']); commit('before the stage', '2026-12-01'); const landed = commit('the stage', '2026-12-10');
-const base0 = fs.readFileSync(plan, 'utf8'), AREAS = ['hacks', 'code', 'tests', 'docs', 'changelogs', 'commits', 'waivers'];
-const SWEPT = (stage, at, lines = AREAS.map((a) => `${a}: clean — read by agent a1b2c3d4e5: the whole diff, two finds fixed before`), on = '2026-12-10') => `### Exit sweep of ${stage} at ${at} (${on})\n${lines.join('\n')}\n`;
+const base0 = fs.readFileSync(plan, 'utf8');
+const SWEPT = (stage, at, lines = AREAS.map((a) => `${a}: clean — read by agent a1b2c3d4e5: the whole diff, two finds fixed before`), on = '2026-12-10') => { SENT(stage, at); return `### Exit sweep of ${stage} at ${at} (${on})\n${lines.join('\n')}\n`; };
 const REVIEW = (stage, at, lines, on = '2026-12-10') => `${SWEPT(stage, at, undefined, on)}### Principles review of ${stage} at ${at} (${on})\n${lines.join('\n')}\n`;
 const A = 'A: met — A1 is no worse, tools/count.mjs:1', B = 'B · Same: met — `tools/test-count.mjs` "of"';
 fs.writeFileSync(path.join(state, 'toolkit-stage-current.jsonl'), JSON.stringify({ plan, stage: 'S0', since: '2026-12-05', first: true }) + '\n');
@@ -195,6 +199,8 @@ const refusedExit = (name, re, stage = 'S0', not = null) => { const r = run('--e
   sweep('…or an agent nobody ran', /agent aaaaaaaa has no transcript/, swap(3, 'docs: clean — read by agent aaaaaaaa: the whole diff of it'));
   sweep('…or one that can write', /agent b1b2c3d4e5 is a general-purpose agent/, swap(3, 'docs: clean — read by agent b1b2c3d4e5: the whole diff of it'));
   sweep('…or one that began before the commit', /agent c1b2c3d4e5 began 2020[^,]*, before the commit/, swap(3, 'docs: clean — read by agent c1b2c3d4e5: the whole diff of it'));
+  sweep('…or one whose task was another', /agent d1b2c3d4e5 was not sent this sweep/, swap(3, 'docs: clean — read by agent d1b2c3d4e5: the whole diff of it'));
+  sweep('…or was sent another area of it', /agent e1b2c3d4e5 was not asked to read docs/, swap(3, 'docs: clean — read by agent e1b2c3d4e5: the whole diff of it'));
   sweep('an area answered twice, the second a doubt', /"code: one hack left[^]*a second answer for code, beside line/, [...clean, 'code: one hack left']);
   sweep('…or twice clean', /a second answer for code, beside line/, [...clean, clean[1]]);
   sweep('an area the sweep has not', /colours is no area of a sweep/, [...clean, 'colours: clean — read by agent a1b2c3d4e5: the whole diff']);

@@ -24,8 +24,10 @@ test('a review\'s letters: each form accepted reads, each form refused is said b
   assert.deepEqual(of('A reader has met its limit: met\nI met a case\nZ: none'), {}, 'prose sets out to answer nothing');
   for (const l of ['The rule §D 28 is not met by a note, and I said so', 'A case that is not met stays open', 'In B the check fails', 'I failed to break it', '- tests: 113 passed']) assert.deepEqual(of(`A: met — x:1\n\n${l}`), { A: ['met — x:1'] }, l);
   // (an answer that does not read unsettles its letter, however it is marked, and two on one line settle neither)
-  for (const l of ['1. **A**: not met — a hack', '* **A** — not met: a hack', '2) A: fails']) assert.match(of(`A: met — x:1\n\n${l}`).A[0], /^unread:/, l);
+  for (const l of ['1. **A**: not met — a hack', '* **A** — not met: a hack', '2) A: fails', 'A is only partly met: a hack left', 'A isn’t met: a hack left', 'A: met in part — x:1', 'A: met except for two doors — x:1']) assert.match(of(`A: met — x:1\n\n${l}`).A[0], /^unread:/, l);
   { const two = of('A: met — x:1; B: not met — a hack\n\nB: met — x:1'); for (const id of ['A', 'B']) assert.match(two[id][0], /^unread: [^]*two letters answered in one line/, id); }
+  for (const both of ['A and B', 'A, B', 'A, and B', 'A & B', 'A or B', 'A–B', 'A-B', 'A to B']) { const two = of(`A: met — x:1\nB: met — x:1\n\n${both}: not met — a hack left`); for (const id of ['A', 'B']) assert.match(two[id][0], /^unread:/, `${id}, of two answered as "${both}"`); }
+  assert.match(of('A: met —\nx:1').A[0], /^met —\s+x:1$/, 'an answer wrapped after its dash');
   assert.deepEqual(of('A: met — x:1, where B is not met by S3\n\nA fail-closed reader is kept'), { A: ['met — x:1, where B is not met by S3'] }, 'a letter named on the way is prose');
   assert.match(of('A: met — bin/check:1\nA: not met — a hack left').A[0], /^unread: met and not met/, 'one report that says both has not answered');
   const on = { trees: [TOOLKIT] };
@@ -111,9 +113,9 @@ test('a review\'s block: an answer under any heading after it is said, and so is
   for (const t of ['Notes on S0, for a reviewer\nfine', 'Notes on the sweep of S0\n- tests: 113 passed', 'Notes\nA — the first way; B — the second\nthe limit is not met in I/O']) for (const title of [undefined, 'Exit sweep']) assert.deepEqual(reviewBlock(`### ${t}\n${own}`, 'S0', title).errors, [], t);
   for (const l of ['A is not met: x:2', '| A | not met |', '**B** not met']) assert.deepEqual(says(`### Notes\n${l}\n${own}`), ['an answer in no review'], l);
 });
-test('the agent a sweep names: found by its id among what Claude Code keeps, with its kind and when it began', () => {
+test('the agent a sweep names: found by its id among what Claude Code keeps, with its kind, its task and when it was sent it', () => {
   const at = path.join(tmp, 'kept', 'proj', 'sess', 'subagents'); fs.mkdirSync(at, { recursive: true });
-  fs.writeFileSync(path.join(at, 'agent-abc12345.jsonl'), '{"timestamp":"2026-12-24T20:00:00.000Z"}\n{}\n'); fs.writeFileSync(path.join(at, 'agent-abc12345.meta.json'), '{"agentType":"Explore"}');
+  fs.writeFileSync(path.join(at, 'agent-abc12345.jsonl'), '{"type":"attachment","timestamp":"2026-12-24T19:00:00.000Z"}\n{"type":"user","timestamp":"2026-12-24T20:00:00.000Z","message":{"content":"Read the docs of S7"}}\n{"type":"user","timestamp":"2026-12-24T21:00:00.000Z"}\n'); fs.writeFileSync(path.join(at, 'agent-abc12345.meta.json'), '{"agentType":"Explore"}');
   fs.writeFileSync(path.join(at, 'agent-def12345.jsonl'), 'torn');
-  assert.deepEqual(['abc12345', 'def12345', 'aaaaaaaa'].map((id) => readerOf(id, path.join(tmp, 'kept'))), [{ kind: 'Explore', began: '2026-12-24T20:00:00.000Z' }, { kind: '', began: '' }, null]);
+  assert.deepEqual(['abc12345', 'def12345', 'aaaaaaaa'].map((id) => readerOf(id, path.join(tmp, 'kept'))), [{ kind: 'Explore', began: '2026-12-24T20:00:00.000Z', asked: 'Read the docs of S7' }, { kind: '', began: '', asked: '' }, null]);
 });

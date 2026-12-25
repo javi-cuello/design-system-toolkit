@@ -35,6 +35,8 @@ export const houseExempt = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'sta
    none: no version is then known to be saved, and the caller writes nothing (NO_VERSION, its words). */
 export const saveVersion = async (send, title) => (await send(`const v = await figma.saveVersionHistoryAsync(${JSON.stringify(title)}); return v && v.id;`)) || null;
 export const NO_VERSION = (file) => `Figma named no version when asked to save one of ${file}, so none is known to be saved`;
+/* The same, for a write printed to be run by hand: the lines its script opens with, which stop it where Figma names none. */
+export const savesFirst = (title, file) => `{ const v = await figma.saveVersionHistoryAsync(${JSON.stringify(title)}); if (!(v && v.id)) throw new Error(${JSON.stringify(`refused: ${NO_VERSION(file || 'this file')}: nothing was written`)}); }`;
 
 /* The title of the version saved before a screen is drawn in place, by the run it belongs to: the eval.mjs that started
    this process, by its id and when it started, so all its screens name one version and no other run's; else, drawn by

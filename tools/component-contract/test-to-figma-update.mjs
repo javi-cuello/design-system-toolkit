@@ -184,6 +184,11 @@ const keysOf = (set, type) => Object.entries(set.componentPropertyDefinitions).f
       const said = (w) => ((parts.find((x) => x.content === w) || {}).unsaid || []).filter((x) => /^`cursor: /.test(x)).length, all = Object.fromEntries(['Press', 'Laid', 'Nest', 'Bare', 'Other', 'In', 'Off'].map((w) => [w, said(w)]));
       ok('a class that sets the cursor the page\'s `*` sets is said, in a layer or nested too', all.Press === 1 && all.Laid === 1 && all.Nest === 1, JSON.stringify([all, parts]));
       ok('…and not where no rule of its own holds: no class, a class of no cursor, one nested under another\'s, one under media that does not match', !all.Bare && !all.Other && !all.In && !all.Off, JSON.stringify(all));
+      // (an <svg> has no innerText: a placed icon with nothing in it threw, and the page went unread)
+      await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><div id="stage"><div class="bar"><svg class="glyph" width="16" height="16"><title>Icon</title><path visibility="hidden" d="M0 0h16v16H0z"/></svg><svg class="mark" width="16" height="16"><path d="M0 0h16v16H0z"/></svg></div></div>' });
+      const drawn = await walkPage({ call, figmaContract: null, others: { glyph: '.glyph', mark: '.mark' }, partClass: null, partModifiers: null, iconClass: null, marks: [], shownSel: {}, zeroShown: {}, swapSel: {}, ownRoots: {}, named: [], designNames: null, L: { tab, container: '#stage', instancePattern: '^(glyph|mark)$', root: '.bar' }, rootAt: '.bar', drawnHere: always(null), entryIds: null, modeKeys: [], stateKeyed: null, glyphs: {} });
+      const of = (c) => drawn.find((x) => x.slug === c) || {};
+      ok('a placed component drawn as an <svg> is read: one with nothing shown in it says so, whatever its title, one with a path does not', of('glyph').nothingIn === true && of('mark').kind === 'instance' && !of('mark').nothingIn, JSON.stringify(drawn));
       tab.close();
     } finally { await browser.close(); } }
 }

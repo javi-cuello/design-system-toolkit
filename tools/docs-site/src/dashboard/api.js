@@ -63,7 +63,7 @@ export const api = {
                                       body: JSON.stringify({ path, value, lib: ctx.libKey }) });
     return r.json();
   },
-  // `say`: { does: "reads" }, with `leaves`, the kind of what its code may leave, where it holds a write (draw-target.mjs KINDS), or { does: "writes", asked: "<who asked>" }, which the service refuses a call without (draw-target.mjs sendRefusal)
+  // `say`: { does: "reads" }, with `leaves`, the kind of what its code may leave, where it holds a write (draw-target.mjs KINDS), or { does: "writes", asked: one of draw-target.mjs ASKED }, which the service refuses a call without (draw-target.mjs sendRefusal)
   // `wait` (queue.js queueWait), where one is shown: this call is the one it waits on while it is out, known to the service by its id
   async exec(code, say, timeout, fileKey, wait) {
     if (readOnly()) return refuse();

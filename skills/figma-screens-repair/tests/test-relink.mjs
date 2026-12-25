@@ -12,6 +12,7 @@ import { offersOf, variablesOf } from '../scripts/offers.mjs';
 import * as FAKE from '../../../tools/shared/fake-clone.mjs';
 import { relinkBatches, relinkRules, relinkScript, variableIdsOf } from '../scripts/session.mjs';
 import { sendRefusal } from '../../../tools/component-contract/draw-target.mjs';
+import { gives } from '../../../tools/shared/fixtures/answers.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../../..');
@@ -468,6 +469,8 @@ for (const [what, takes] of [['the value picked', true], ['another value', false
   const cli = (...a) => spawnSync(process.execPath, ['--import', pathToFileURL(net).href, path.join(HERE, '..', 'scripts', 'session.mjs'), '--relink', stored, '--screen', '1:1', ...a], { encoding: 'utf8', env: { ...process.env, FIGMA_TOKEN: 'none' } });
   const w = cli('--write', '--approved', go), d = cli();
   ok('a printed write carries them, its file named by the go', w.status === 0 && w.stdout.includes(id), w.stderr);
+  { const AF = Object.getPrototypeOf(async function () {}).constructor, said = await new AF('figma', w.stdout)({ fileKey: 'AnyFile', saveVersionHistoryAsync: gives(null) }).then(() => '', (e) => e.message);
+    ok('…and saves a version before anything else, stopping where Figma names none; a printed dry run saves none', w.stdout.includes('saveVersionHistoryAsync("Screens relink: before the write")') && /named no version when asked to save one of AnyFile, .*nothing was written/.test(said) && !/saveVersionHistoryAsync/.test(d.stdout), said); }
   ok('…and a printed dry run, no file named, says they were not read, in its result too', d.status === 0 && !d.stdout.includes(id) && /no file named/.test(d.stderr) && /no file named/.test(d.stdout), d.stderr);
   fs.rmSync(dir, { recursive: true });
 }

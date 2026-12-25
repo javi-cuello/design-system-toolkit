@@ -22,7 +22,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { houseExempt, libraryToken, NO_VERSION, publishedKeys, saveVersion, screensPrelude, tokenOf } from '../../../tools/shared/screens-session.mjs';
+import { houseExempt, libraryToken, NO_VERSION, publishedKeys, savesFirst, saveVersion, screensPrelude, tokenOf } from '../../../tools/shared/screens-session.mjs';
 import { screensFileRefusal } from '../../../tools/component-contract/draw-target.mjs';
 import { jsonFile, ownTokens, picksOf, variablesOf } from './offers.mjs';
 
@@ -30,10 +30,12 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 // (`source`, the repair and the prelude read once by a run of many calls, so a file edited mid-run never mixes versions)
 export const repairSource = () => ({ prelude: screensPrelude(), repair: fs.readFileSync(path.join(HERE, 'repair.js'), 'utf8') });
-export function repairScript({ exempt = houseExempt(), selection = false, write = false, findings = null, only = null, approved = null, file = null, gaps = null, source = repairSource() } = {}) {
+export function repairScript({ exempt = houseExempt(), selection = false, write = false, printed = false, findings = null, only = null, approved = null, file = null, gaps = null, source = repairSource() } = {}) {
   return [
     ...source.prelude,
     ...sameFile(file),
+    ...(write && printed ? [savesFirst(BEFORE.repair, file)] : []),
+    `const write = ${write ? 'true' : 'false'};`,
     `const R = (function () {\n${source.repair}\n})();`,
     `const exempt = ${JSON.stringify(exempt)};`,
     // (the screens: the audit's, given its findings; else those given, the selection's, or every screen the walk reads)
@@ -46,10 +48,10 @@ export function repairScript({ exempt = houseExempt(), selection = false, write 
     'const swept = await W.sweep(), rows = [], notRead = ids.length ? null : await W.asLibrary();',
     'figma.skipInvisibleInstanceChildren = false;',
     // (each screen judged, then, on the go, repaired; the first one's clone held to its lists; a stop ends the run)
-    `for (const id of ids) { const s = await figma.getNodeByIdAsync(id); if (!s) { rows.push({ id, left: 'no longer in the file' }); continue; } let r; try { r = await R.repairScreen(s, { write: ${write ? 'true' : 'false'}, ...(approved[id] && { hash: approved[id].hash, judged: approved[id].judged }) }); } catch (e) { r = { screen: s.name, id, error: String((e && e.message) || e), ...(e && e.stop && { stop: true }) }; } rows.push(r); if (r.stop) break; }`,
+    `for (const id of ids) { const s = await figma.getNodeByIdAsync(id); if (!s) { rows.push({ id, left: 'no longer in the file' }); continue; } let r; try { r = await R.repairScreen(s, { write, ...(approved[id] && { hash: approved[id].hash, judged: approved[id].judged }) }); } catch (e) { r = { screen: s.name, id, error: String((e && e.message) || e), ...(e && e.stop && { stop: true }) }; } rows.push(r); if (r.stop) break; }`,
     // (a layer selected that is no screen the walk reads, or is hidden, is said: `dropped`)
     `const gaps = ${JSON.stringify(gaps || {})};`,
-    `return { ...(figma.fileKey && { file: figma.fileKey }), write: ${write ? 'true' : 'false'}, swept, ...gaps, ...(notRead && { notRead }),${selection && !findings && !only ? ' ...(sel.dropped.length && { dropped: sel.dropped }),' : ''} distinct: R.distinct(rows), rows: rows.concat(gaps.rows || []), ...(rows.some((r) => r.stop) && { stopped: rows.find((r) => r.stop).error }) };`,
+    `return { ...(figma.fileKey && { file: figma.fileKey }), write, swept, ...gaps, ...(notRead && { notRead }),${selection && !findings && !only ? ' ...(sel.dropped.length && { dropped: sel.dropped }),' : ''} distinct: R.distinct(rows), rows: rows.concat(gaps.rows || []), ...(rows.some((r) => r.stop) && { stopped: rows.find((r) => r.stop).error }) };`,
   ].join('\n');
 }
 
@@ -59,8 +61,10 @@ function sameFile(file) { return file ? [`if (figma.fileKey && figma.fileKey !==
 /* What a run says of its calls, which the bridge and the cloud ask of each (draw-target.mjs sendRefusal): a dry run reads,
    and a write is the one the person gave its go for (--approved), so the project's own screens file takes it. */
 const saysOf = (write) => (write ? { does: 'writes', asked: "the person's go on the dry run" } : { does: 'reads', leaves: 'dry-run' });
-/* The version a write saves first (`run`, any bridge call), and the write refused where Figma names none. */
-const versionFirst = (run, svc, fileKey, what) => async () => { if (!await saveVersion((code) => run(svc, fileKey, code, 30000, saysOf(true)), `${what}: before the write`)) throw new Error(`refused: ${NO_VERSION(fileKey)}: nothing was written`); };
+/* The version a write saves first (`run`, any bridge call), and the write refused where Figma names none. A printed write
+   saves its own (savesFirst). */
+const BEFORE = { repair: 'Screens repair: before the write', relink: 'Screens relink: before the write' };
+const versionFirst = (run, svc, fileKey, title) => async () => { if (!await saveVersion((code) => run(svc, fileKey, code, 30000, saysOf(true)), title)) throw new Error(`refused: ${NO_VERSION(fileKey)}: nothing was written`); };
 /* A bridge call that ends the run where a screen could not be put back, its rows kept beside the state file. */
 const stopping = (run, state, what) => async (...a) => {
   const r = await run(...a);
@@ -95,7 +99,7 @@ export async function repairBatches({ svc, fileKey, screens, state, write = fals
   // (a version in the file's history, once, before its first write: a run taken up where it stopped already saved one.
   // Not a clean undo: Figma may title its last autosave, older than the call, figma-fact:save-version-labels-last-checkpoint;
   // a screen's own undo is its snapshot)
-  const fresh = write ? versionFirst(run, svc, fileKey, 'Screens repair') : null;
+  const fresh = write ? versionFirst(run, svc, fileKey, BEFORE.repair) : null;
   const source = repairSource();
   return ofFile(fileKey, await figmaBatches(svc, fileKey, { items: screens, size: 1, state, per: 100000, fresh, ...saysOf(write), exec: stopping(run, state, 'the repair'), ...(say && { say }), code: (batch) => repairScript({ ...(exempt && { exempt }), write, findings, approved, only: batch, source }) }));
 }
@@ -160,13 +164,14 @@ export const relinkSource = () => ({ prelude: screensPrelude(), book: fs.readFil
    sources } its published components, and every kind of published key the finder judges by (relink-detached.js,
    relink-foreign.js, foreignGiven). → { write, swept?, answers?, rows, short?, unused? }, a row per screen and rule; `short`, the rows holding fewer layers than the
    finder named, by the script's own count; a row's `late`, that something of its step was not read in time. `given.to`, the library a move goes to, is handed on as `to` */
-export function relinkScript({ only, given: all, rules = null, write = false, file = null, gaps = null, source = relinkSource() }) {
+export function relinkScript({ only, given: all, rules = null, write = false, printed = false, file = null, gaps = null, source = relinkSource() }) {
   const given = { ...all, ...(all.approved && { approved: Object.fromEntries(only.filter((id) => all.approved[id]).map((id) => [id, all.approved[id]])) }) };
   const wanted = (r) => given[r.given] && (!rules || only.some((id) => (rules[id] || []).includes(r.rule)));
   const steps = source.steps.filter(wanted), without = [...new Set(source.steps.filter((r) => !given[r.given]).map((r) => r.rule))], files = [...new Set(steps.map((r) => r.file))];
   return [
     ...source.prelude,
     ...sameFile(file),
+    ...(write && printed ? [savesFirst(BEFORE.relink, file)] : []),
     `const write = ${write ? 'true' : 'false'}, ids = ${JSON.stringify(only)}, rules = ${JSON.stringify(rules && Object.fromEntries(only.map((id) => [id, rules[id] || []])))}, given = ${JSON.stringify(given)}, rows = [];`,
     // (every layer read, hidden ones too, as the audit and the repair read them)
     'figma.skipInvisibleInstanceChildren = false;',
@@ -260,7 +265,7 @@ const lateAgain = (run, ask, ping) => async (...a) => {
 export async function relinkBatches({ svc, fileKey, screens, state, write = false, given, rules = null, exec }) {
   const { figmaBatches, figmaExec } = await import('../../../tools/figma-audit/services.mjs');
   const run = exec || figmaExec;
-  const fresh = write ? versionFirst(run, svc, fileKey, 'Screens relink') : null;
+  const fresh = write ? versionFirst(run, svc, fileKey, BEFORE.relink) : null;
   const source = relinkSource();
   const got = await figmaBatches(svc, fileKey, { items: screens, size: 1, state, per: 100000, fresh, ...saysOf(write), exec: stopping(write ? run : lateAgain(run, (id, late) => run(svc, fileKey, relinkScript({ only: [id], given, rules: late, source }), 100000, saysOf(false)), () => run(svc, fileKey, 'return true;', 10000, saysOf(false))), state, 'the relinks'), code: (batch) => relinkScript({ only: batch, given, rules, write, source }) });
   return ofFile(fileKey, got);
@@ -373,7 +378,7 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
     const file = await fileReads(fileKey || goFile, { comments: !!given.official });
     Object.assign(given, file.given); unread = [...unread, ...file.unread]; for (const u of file.unread) console.error(`${u.kind}: ${u.why}`);
     const gaps = gapsOf(screen ? null : findings, unread);
-    if (!fileKey) { await printed(relinkScript({ only: ids, given, rules: screen ? null : rules, write, file: goFile, gaps })); process.exit(0); }
+    if (!fileKey) { await printed(relinkScript({ only: ids, given, rules: screen ? null : rules, write, printed: true, file: goFile, gaps })); process.exit(0); }
     const { serviceForScreens } = await import('../../../tools/shared/screens-session.mjs');
     let got; try { got = await serviceForScreens(fileKey); } catch (e) { fail(e.message); }
     const state = path.join((await import('node:os')).tmpdir(), `screens-relink-${fileKey}-${write ? 'write' : 'dry'}.json`);
@@ -419,5 +424,5 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
         process.stdout.write(JSON.stringify(out, null, 1) + '\n');
       }
     } finally { await got.stop(); }
-  } else process.stdout.write(repairScript({ ...(exempt && { exempt }), selection, write, findings, approved, file: goFile, gaps: gapsOf(screen ? null : findings), ...(screen && { only: [screen] }) }) + '\n');
+  } else process.stdout.write(repairScript({ ...(exempt && { exempt }), selection, write, printed: true, findings, approved, file: goFile, gaps: gapsOf(screen ? null : findings), ...(screen && { only: [screen] }) }) + '\n');
 }

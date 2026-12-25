@@ -512,8 +512,8 @@ const gitIn = (root) => (...a) => { const r = spawnSync('git', ['-C', root, ...a
 function sweepRefused(text, stage, root) {
   const git = gitIn(root);
   const { block: got, errors } = reviewBlock(text, stage, SWEEP), at = got && git('rev-parse', '--verify', '--quiet', `${got.at}^{commit}`);
-  const why = [...errors.map(errorLine), ...(got ? [...unlanded('sweep', got, at, git), ...sweepFaults({ ...got, since: at && git('log', '-1', '--format=%cI', at) })] : [`the plan holds no sweep of ${stage}'s work for hacks and loose ends`])];
-  return why.length ? `${why.map((w) => `\n  - ${w}`).join('')}\nFresh readers go through all ${stage} put on main, area by area; what they find is fixed and landed, and the area read again until a read finds nothing. Then write in the plan, under "# Log"${got ? ', in place of the old one' : ''}, and nothing else before the next heading:\n### ${SWEEP} of ${stage} at ${git('rev-parse', '--short=9', git('merge-base', 'HEAD', 'origin/main') || 'HEAD')} (${new Date().toLocaleDateString('sv')})\n${SWEPT.map((a) => `${a}: ${SWEPT_BY}`).join('\n')}` : '';
+  const why = [...errors.map(errorLine), ...(got ? [...unlanded('sweep', got, at, git), ...sweepFaults({ ...got, stage, since: at && git('log', '-1', '--format=%cI', at) })] : [`the plan holds no sweep of ${stage}'s work for hacks and loose ends`])];
+  return why.length ? `${why.map((w) => `\n  - ${w}`).join('')}\nFresh readers, each sent a task that holds "sweep of ${stage} at <commit>" and names its areas, go through all ${stage} put on main; what they find is fixed and landed, and the area read again until a read finds nothing. Then write in the plan, under "# Log"${got ? ', in place of the old one' : ''}, and nothing else before the next heading:\n### ${SWEEP} of ${stage} at ${git('rev-parse', '--short=9', git('merge-base', 'HEAD', 'origin/main') || 'HEAD')} (${new Date().toLocaleDateString('sv')})\n${SWEPT.map((a) => `${a}: ${SWEPT_BY}`).join('\n')}` : '';
 }
 /* → { said, refused, held }: each principle's numbers at the stage's start and now, and why the exit waits, '' when it does
    not. Read in the tree at `root`. */

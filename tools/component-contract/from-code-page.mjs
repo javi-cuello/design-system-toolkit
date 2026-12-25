@@ -273,8 +273,8 @@ export function walkPage({
             // the layers the mapping names inside it, where the mapping names it too, at any depth of placing (opensPlaced; an
             // unmapped one's code id, avatar2, is not yet the design's, avatar_2, so its overrides could not be told apart)
             // (each at its place among the component's own drawn children, which this reading does not all read)
-            // (nothing shown inside it, no element and no words, nor a mark its own box draws: from-code-run says `hidesAll` by it)
-            if (!n.hasAttribute('data-icon') && !n.innerText.trim() && ![...n.querySelectorAll('*')].some((x) => x.checkVisibility({ visibilityProperty: true }))) out[out.length - 1].nothingIn = true;
+            // (nothing shown inside it, no element and no words, nor a mark its own box draws: from-code-run says `hidesAll` by it; an <svg> has no innerText, and its words are elements, seen by the second test)
+            if (!n.hasAttribute('data-icon') && !(n.innerText || '').trim() && ![...n.querySelectorAll('*')].some((x) => x.checkVisibility({ visibilityProperty: true }))) out[out.length - 1].nothingIn = true;
             if (opensPlaced(inside, id, n.hasAttribute('data-figma-id'))) { let i = 0; for (const c of heldBy(n, 'children')) { const cs = getComputedStyle(c); if (cs.display === 'none' || cs.visibility === 'hidden') continue; walk(c, id, i++, id); } }
             return; }
           // an icon set's name for it, where its markup says it (data-icon) or its class carries one (lucide-circle-x), as Figma's swap names it

@@ -117,7 +117,7 @@ export const KINDS = new Map(Object.entries({
     figma.root.setSharedPluginData, x.swapComponent, FunctionExpression: not judged, YieldExpression: not judged, host.clone, which: not shown to be no write, l.type set, l.name set,
     component.createInstance, i.name set, i.visible set, frame.visible set, parent.insertChild, i.resize, node.remove, x.remove, node.visible set, now.instance.remove,
     figma.variables.createVariableAlias, node.swapComponent, figma.variables.importVariableByKeyAsync, p.node.setBoundVariable, node.setTextStyleIdAsync, node.setRangeBoundVariable,
-    figma.importStyleByKeyAsync, p.node.setTextStyleIdAsync, step.names: not shown to be no write, step.run: not shown to be no write, r.found set, p.was set, o.j set`)]],
+    figma.importStyleByKeyAsync, p.node.setTextStyleIdAsync, step.names: not shown to be no write, step.run: not shown to be no write, r.found set, p.was set, o.j set`)], { plans: true }],
   'doc-check': ["the page as it was: the doc generator's kept helpers, run from the file, read it back", listed('?: not shown to be no write, eval: not followed, DOCGEN.verifyDoc: not shown to be no write, result.expectation set, globalThis.readDocPage set, globalThis.verifyPage set')],
   snapshot: ["the run's claim, its temporary page and its kept parts, cleared when it ends; and the waits' own names on globalThis", [...WAITS, PUT, ...listed(`
     figma.root.setSharedPluginData, globalThis.__RUN set, Object.assign onto what may be a node, figma.createPage, __page.setSharedPluginData, unread.length set,
@@ -132,7 +132,7 @@ export const KINDS = new Map(Object.entries({
     o.minHeight set, o.maxHeight set, tokens._meta.variablesUnanswered set, tokens._meta.unansweredLookups set, tokens._meta.guessed set, t.place set, res.json: not shown to be no write, node.createInstance,
     ?.setExplicitVariableModeForCollection, out._meta.timing set, scratchPage.remove, p.remove, figma.root.setPluginData, figma.root.setRelaunchData,
     ?._meta.timing set`)]],
-}).map(([kind, [words, calls]]) => [kind, { words, calls: new Set(calls) }]));
+}).map(([kind, [words, calls, more]]) => [kind, { words, calls: new Set(calls), ...more }]));
 
 /* What a read's code may write (toolkit-check/figma-writes.mjs unasked, by the plugin typings): { all }, or { unread }, why
    it could not be judged. The last few answers are kept: one script is sent many times over. */
@@ -152,6 +152,8 @@ function readRefusal(code, leaves) {
   if (leaves != null && !kind) return `refused: what a read leaves is one named kind (${kinds}), and ${JSON.stringify(leaves)} is none`;
   const { all, unread } = judge(code);
   if (unread) return `refused: a read is judged by its code, and this one's could not be, so it may write: ${unread}`;
+  // (`plans`: the kind's scripts hold their writes behind one line of their own, which says that this run makes none)
+  if (kind?.plans && all.length && [...code.matchAll(/^const write = (true|false)\b/gm)].map((m) => m[1]).join() !== 'false') return `refused: sent as a read that leaves '${leaves}', and its code does not say, once, "const write = false", so it may make the writes it holds: send it as a write`;
   // (a call that names no write, `inner`, is let by where a kind is named; with none, all must be shown to write nothing)
   const out = kind ? all.filter((w) => !w.inner && !kind.calls.has(w.what)) : all;
   if (!out.length) return null;
