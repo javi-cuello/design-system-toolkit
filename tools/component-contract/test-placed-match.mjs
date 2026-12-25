@@ -74,8 +74,9 @@ ok('a value written to one of several parts a layer could be is said, at rest an
   const Row = many((i) => ({ add: { [`cell/d${i}`]: g(i + 1, { parent: 'cell' }) } })), far = { assisted: pickedByPlace(Row, { Cell: tile('icon'), Row }) };
   ok('…and what was not looked at is said, by the instance', JSON.stringify(far.assisted['by-place-past']) === '["cell"]' && placedSaid('Row', far).some((l) => /not said: cell$/.test(l)), JSON.stringify(far.assisted['by-place-past']));
   ok('props that only move the instance are one way of drawing its insides; twenty that each add a layer there are held to three at once', ways.join() === '1 false,1351 true', ways.join()); }
-{ let bare; try { bare = JSON.stringify(sheetAndGaps({ contract: 1, component: 'Bare', folder: 'bare', props: {}, variants: [] }, 'bare', { library: {} }).unstated.assisted); } catch (err) { bare = String(err); }
-  ok('a contract with no anatomy picks nothing', bare === '{}', bare); }
+{ let bare; try { bare = sheetAndGaps({ contract: 1, component: 'Bare', folder: 'bare', props: {}, variants: [] }, 'bare', { library: {} }).unstated; } catch (err) { bare = { err: String(err) }; }
+  ok('a contract with no anatomy picks nothing', JSON.stringify(bare.assisted) === '{}', JSON.stringify(bare));
+  ok('…and its sheet, which holds no rule, says so', (bare.gaps || []).map((x) => x.at).join() === 'anatomy', JSON.stringify(bare)); }
 // (a name the held component gives a text at rest and an instance in a variant: the layer here is the one it can be, so what
 // its swap passes there is never opened)
 { const two = { ...cell, props: { ...cell.props, tile: { ...cell.props.tile, swaps: ['slot'] } }, anatomy: { root: cell.anatomy.root, slot: { kind: 'text', parent: 'root', order: 0 } }, variants: [{ when: { on: true }, add: { slot: cell.anatomy.slot } }] };

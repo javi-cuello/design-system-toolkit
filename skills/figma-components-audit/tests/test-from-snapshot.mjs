@@ -146,8 +146,8 @@ expect("rule 2: each variant answers findAll", setOf(F.facts, "Button").children
 { const checkFacts = await loadCheckFacts(), f = factsFromSnapshot(input(fresh()));
   for (const v of setOf(f.facts, "Button").children) delete v.findAll;
   const r = await checkFacts(f.facts, FX.settings.tokens, FX.settings.optionOrder, [], f.resolveVar, f.file);
-  expect("…without it the label hidden under the spinner is judged as text on its surface",
-    r.audited.flatMap((e) => e.candidates.map((c) => c.key)).filter((k) => k.startsWith("accessibility|contrast")), ["accessibility|contrast|/Content/Label"]); }
+  expect("…and without it the label hidden under the spinner is judged by its own opacity, 0 in every mode: not shown, so no contrast",
+    r.audited.flatMap((e) => e.candidates.map((c) => c.key)).filter((k) => k.startsWith("accessibility|contrast")), []); }
 expect("resolveVar says a variable that is 0 in every mode is zero", await F.resolveVar("Opacity/loading"), { name: "Opacity/loading", collection: "Primitives", collectionId: "Primitives", key: null, zero: true });
 
 // The WCAG checks from a stored snapshot: each colour token's every mode, the page surfaces, the KB's component pages

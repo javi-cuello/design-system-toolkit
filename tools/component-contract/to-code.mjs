@@ -3581,8 +3581,9 @@ function cornersOf(value) {
   const halves = (cut < 0 ? [words] : [words.slice(0, cut), words.slice(cut + 1)]).map(([a = value, b = a, d = a, e = b]) => [a, b, d, e]);
   return CORNERS.map((q, i) => [q, halves.map((h) => h[i]).join(' ')]);
 }
-function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, mains: given, library, settingsOf = null, hooks: read = null } = {}) {
-  if (!c.anatomy) throw new Error(`${c.component || folder}: the contract states no anatomy, so there is no layer to write a sheet for`);
+function sheetOf(whole, folder, { naming, layer = 'components', settings = HOUSE, mains: given, library, settingsOf = null, hooks: read = null } = {}) {
+  // (one that states no anatomy has no layer to write a sheet for, and that is a gap)
+  let c = whole.anatomy ? whole : { ...whole, anatomy: {} };
   const n = namer(folder, naming);
   // every question of a placed instance (held or a mark, what it draws inside, its own parts' names) is asked of the one
   // library the markup is given, as the markup asks it (layers.mjs placedOf); `mains` only where no library is given
@@ -3603,7 +3604,8 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   library ||= {};
   // (another library's instance whose insides the contract records is drawn open, as the markup draws it: openForeign)
   if (Object.keys(library).length) c = openForeign(c, library);
-  const { rules, unread, noParts, gaps } = rulesOf(c, mains, settings);
+  const { rules, unread, noParts, gaps: ruled } = rulesOf(c, mains, settings);
+  const gaps = whole.anatomy ? ruled : [{ at: 'anatomy', kind: 'not-recorded', why: 'no layer is stated, so the sheet holds no rule' }, ...ruled];
   const lines = [`/* ${BANNER} */`];
   // (never a prop whose key code cannot use: no markup sets it, and no rule is written on it)
   const keys = [...new Set(rules.flatMap((r) => Object.keys(r.when)))].filter((k) => IDENT.test(k));
