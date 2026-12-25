@@ -371,7 +371,7 @@
   "s_suite tools/shared/test-stale-self.mjs": 2805,
   "s_suite tools/shared/test-phases.mjs": 204,
   "s_suite tools/shared/test-status-checkout.mjs": 18000,
-  "s_suite tools/shared/test-status-ends.mjs": 13000,
+  "s_suite tools/shared/test-status-ends.mjs": 39000,
   "s_suite tools/shared/test-status.mjs": 8805,
   "s_suite tools/shared/test-text-units.mjs": 110,
   "s_suite tools/shared/test-train.mjs": 141410,

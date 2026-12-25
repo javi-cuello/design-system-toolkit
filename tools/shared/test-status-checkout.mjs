@@ -56,8 +56,12 @@ for (const k of ['CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_BRIDGE_SESSION_ID']) del
   const shrunk = out();
   ok('…and one taken off that list while open is not read as handled', shrunk.status === 2 && /d0e0d0e1 was on S0's list and is still open/.test(shrunk.all) && !recorded(), shrunk.all);
   exited({ checkout: 'owed' });
+  fs.appendFileSync(store, '{"at":1,"kind":"clo\n');
+  const unsure = out();
+  ok('…nor is a store not read whole, over a list', unsure.status === 2 && /1 line\(s\) of the report store, which may hold a report on S0's list/.test(unsure.all) && !recorded(), unsure.all);
+  fs.writeFileSync(store, fs.readFileSync(store, 'utf8').replace('{"at":1,"kind":"clo\n', ''));
   const unlisted = out();
-  ok('…while one never on it stays open, named and counted, and is no leftover of the stage', !/report d0e0d0e1/.test(unlisted.all) && /1 open report\(s\) not on S0's list stay open[^]*d0e0d0e1/.test(unlisted.all) && /Reports +│ clean/.test(unlisted.all), unlisted.all);
+  ok('…while one never on it stays open, counted, and is no leftover of the stage', !/report d0e0d0e1/.test(unlisted.all) && /1 open report\(s\) not on S0's list stay open[^]*and 1 more: bin\/report list --open/.test(unlisted.all) && /Reports +│ clean/.test(unlisted.all), unlisted.all);
   exited({ checkout: 'owed' }); write('Carried: branch worktree-leftover to S1: its next step');
   fs.writeFileSync(store, '');
   // a line that could not be read
@@ -122,6 +126,11 @@ for (const k of ['CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_BRIDGE_SESSION_ID']) del
   g(M, 'commit', '-q', '--allow-empty', '-m', 'twice\n\nClaude-Session: https://claude.ai/code/session_Out1\nClaude-Session: https://claude.ai/code/session_Else');
   has('a commit two sessions signed is left, whichever signed last', /commit [0-9a-f]+: toolkit, [^\n]*twice/); g(M, 'reset', '-q', '--hard', 'HEAD~1');
   to('S1'); fs.writeFileSync(log, was);
+  // a plan taken up in the middle of its first stage: its work began at the path it left, in the session it had there
+  { const seen = path.join(oState, 'toolkit-stage-current.jsonl'), kept = fs.readFileSync(seen, 'utf8'); fs.writeFileSync(log, '');
+    fs.writeFileSync(seen, JSON.stringify({ plan: path.join(home, 'toolkit-plan-1dead110.md'), stage: 'S1', since: '2026-12-01', first: true, title: 'Outs' }) + '\n');
+    const moved = out('S1'); fs.writeFileSync(seen, kept); fs.writeFileSync(log, was);
+    ok('a plan that moved in the middle of its stage has the work of both its sessions, since the day it began', /^S1 checkout, work of session 0ddba110, 1dead110 since (?:2026-11-30|2026-12-01)T/.test(moved.stdout), moved.all); }
   // the session running the checkout is asked for its reports too
   fs.writeFileSync(store, [{ at, kind: 'open', v: 2, id: 'd0e0d0e2', tool: 't', where: 'w', repro: 'r', expected: 'e', actual: 'a', project: 'p', head: 'h' }, { at, kind: 'claim', id: 'd0e0d0e2', session: 'cafe0001' }].map((e) => JSON.stringify(e)).join('\n') + '\n');
   const ran = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--checkout', 'S0', '--plan', file], { encoding: 'utf8', env: { ...oEnv, CLAUDE_CODE_SESSION_ID: 'cafe0001' } });

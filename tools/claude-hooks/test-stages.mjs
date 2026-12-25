@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { planGate, stopGate, planPath, advance, openPlans, OUTCOME, methodGaps, methodTerms } from './gates.mjs';
-import { planDone, noteCurrent, revalidationGaps, currentFile, REVALIDATE_FROM, progressGaps, logProgress, progressFile, appetiteMs, startFile, sizeGaps, openingGaps, REPORTS_FROM, pieceStart, pieceEnd, goalHash, lessonGaps, phaseGaps, deviates } from './stages.mjs';
+import { planDone, noteCurrent, revalidationGaps, currentFile, REVALIDATE_FROM, progressGaps, logProgress, progressFile, appetiteMs, startFile, sizeGaps, openingGaps, stageList, placesOf, REPORTS_FROM, pieceStart, pieceEnd, goalHash, lessonGaps, phaseGaps, deviates } from './stages.mjs';
 import { principleList, principleGaps, judged } from './moves.mjs';
 import { listOf } from '../toolkit-check/principles.mjs';
 import { note } from './refusals.mjs';
@@ -66,24 +66,79 @@ test('re-validation: a stage that becomes current is checked against what moved,
 test('a stage opens finite: its closed list of reports, and a command for each criterion of its record, are asked for before its first full-size edit (§D 28)', () => {
   const tree = path.join(tmp, 'record'), kept = (f, body) => { fs.mkdirSync(path.join(tree, 'tools/component-contract'), { recursive: true }); fs.writeFileSync(path.join(tree, 'tools/component-contract', f), JSON.stringify(body)); };
   const file = path.join(tmp, 'opening-exits.jsonl'), LIST = 'Reports of S4 (closed 2026-12-25): none\n', gaps = (lines, since = REPORTS_FROM, of = 'Trip', state = () => 'open') => openingGaps(`# ${of}: its name\n## Current stage: S4\n${lines}`, { stage: 'S4', since }, `/${of}.md`, { tree, file, state });
-  assert.match(gaps('').join('\n'), /^the reports that hold S4 open, a line closed as it opens: "Reports of S4 \(closed <yyyy-mm-dd>\): <id>, <id>", or "none"/, 'a stage made current owes its list');
+  assert.match(gaps('').join('\n'), /^the reports that hold S4 open, a line of the plan's head closed as it opens: "Reports of S4 \(closed <yyyy-mm-dd>\): <id>, <id>", or "none"/, 'a stage made current owes its list');
   assert.deepEqual(gaps(LIST), [], 'none is an answer, and a plan with no record is asked for the line alone');
-  kept('phases.json', { S4: { criteria: [{ id: 'keys', read: null, step: 'built in S3' }, { id: 'axe', read: 'true' }] } }); kept('coverage.json', { mission: { plan: 'Trip' } });
-  assert.match(gaps(LIST).join('\n'), /^a command for each criterion S4 opens with \(phases\.json\): keys: no command reads it \(built in S3\) \(§D 28\)$/, 'a criterion no command reads is refused, it alone');
+  kept('phases.json', { S4: { criteria: [{ id: 'keys', read: null }, { id: 'axe', read: 'true' }, { id: 'stated', read: null, step: 'S4 opens by building it' }] } }); kept('coverage.json', { mission: { plan: 'Trip' } });
+  assert.match(gaps(LIST).join('\n'), /^a command for each criterion S4 opens with, or the step that builds it \(phases\.json\): keys: no command reads it \(no step builds one\) \(§D 28\)$/, 'a criterion with neither a command nor a step that builds one is refused, it alone');
   assert.deepEqual(gaps(LIST, REPORTS_FROM, 'Another'), [], "another plan's stage of that name is not asked for this record");
-  kept('phases.json', { S4: { opened: '2026-12-23', criteria: [{ id: 'keys', read: null }] } });
-  assert.deepEqual(gaps(LIST), [], 'a record opened before the rule is asked at its exit, whatever path its plan moved to');
+  kept('phases.json', { S4: { criteria: [{ id: 'keys', read: null, step: 'S4 opens by building it' }] } });
+  assert.deepEqual(gaps(LIST), [], 'a stage that builds its own commands opens; its exit asks for each');
   assert.deepEqual(gaps('', '2026-12-24'), [], 'a stage current before the rule owes the line at its exit, never in the middle of its work');
   assert.match(gaps('Reports of S4: d0e0d0e0 and more\n', '2026-12-24').join(), /is not written/, '…and one it does write is read');
   // it grows only by a report that shows a criterion failing; one that shows none is routed, and nothing is refused
   assert.match(gaps(LIST.replace('none', 'd0e0d0e0')).join(), /d0e0d0e0 was added to S4's list after it closed/);
   assert.deepEqual(gaps(`${LIST}Reports of S4: d0e0d0e0 shows keys\n`), []);
+  fs.rmSync(file);
+  assert.match(gaps('## Current\n# Log\nReports of S4 (closed 2026-12-25): none\n').join(), /a line of the plan's head closed as it opens/, 'a line in the log alone is no list');
+  assert.deepEqual(gaps(`${LIST}# Log\nthe line was: \nReports of S4 (closed 2026-12-24): d0e0d0e0\n`), [], '…nor a second one, where it is quoted there');
   // through the plan gate
   const s = session([edit('a.mjs'), edit('b.mjs'), edit('c.mjs')]), next = { name: 'Edit', input: { file_path: path.join(TOOLKIT, 'd.mjs'), old_string: 'a', new_string: 'b' } };
   const gate = (lines) => { fs.writeFileSync(planPath(s.id), PLAN_TEXT.replace('# Plan', '# Opening plan').replace('## Aim\nwhat the person asked', '## Aim\nwhat the person asked\nsuccess: eval shows 9 of 9 the same, `node eval.mjs`').replace('## Goal\nx', '## Goal\nx\nStage: S0') + `## Stages\n| Stage | Goal | Measure | Exit |\n|---|---|---|---|\n| S0 base | a | m | \`true\` |\n## Current stage: S0\n${lines}`); return String(planGate(s.id, s.file, REPOS, next, TOOLKIT)); };
-  assert.match(gate(''), /the reports that hold S0 open, a line closed as it opens/);
+  assert.match(gate(''), /the reports that hold S0 open, a line of the plan's head closed as it opens/);
   assert.equal(gate('Reports of S0 (closed 2026-12-25): none\n'), 'null');
   s.clean();
+});
+
+test('a list is known again where its plan moves, and an id gone from it refuses on every state but closed (§D 28)', () => {
+  const file = path.join(tmp, 'moved-exits.jsonl'), at = (n) => path.join(tmp, `moved-${n}.md`), X = 'd0e0d0e0', LIST = (ids) => `Reports of S4 (closed 2026-12-25): ${ids}\n`;
+  const text = (title, ids, aim = 'One trip that ends') => `# ${title}\n## Aim\n${aim}\n## Current stage: S4\n${ids === undefined ? '' : LIST(ids)}`, put = (n, title, ids, aim) => { fs.writeFileSync(at(n), text(title, ids, aim)); return at(n); };
+  const gaps = (plan, state = 'open') => stageList(fs.readFileSync(plan, 'utf8'), 'S4', plan, { tree: tmp, file, state: () => state }).gaps.join('\n'), fresh = () => fs.rmSync(file, { force: true });
+  assert.equal(gaps(put('a', 'Trip', X)), ''); put('a', 'Trip', 'none');
+  for (const [state, says] of [['open', 'is still open'], ['routed', 'waits for a ruling'], ['unread', 'could not be read as closed'], ['missing', 'is in no store here']]) assert.match(gaps(at('a'), state), new RegExp(`${X} was on S4's list and ${says}`));
+  assert.equal(gaps(at('a'), null), '', 'closed, or settled by a commit on main, it is nothing lost');
+  assert.match(gaps(put('a', 'Trip', X), 'missing'), /names d0e0d0e0, which is no report/, 'an id in no store refuses, kept or not');
+  // two plans of one title, each in its place, are two
+  assert.equal(gaps(put('b', 'Trip', 'none')), '', "another plan's list is not this one's for its title");
+  // moved: known by its title, and nothing is owed again
+  fresh(); gaps(put('a', 'Trip', X)); fs.rmSync(at('a')); fs.rmSync(at('b'));
+  assert.match(gaps(put('c', 'Trip', 'none')), /d0e0d0e0 was on S4's list and is still open/);
+  assert.equal(gaps(put('c', 'Trip', X)), '');
+  // …then given another title in its place, and moved once more
+  gaps(put('c', 'Trip two', X)); fs.rmSync(at('c'));
+  assert.match(gaps(put('d', 'Trip two', 'none')), /d0e0d0e0 was on S4's list and is still open/);
+  // moved and given another title at once: a list whose plan is gone is this one's by its Aim, or by a report it names
+  fresh(); fs.rmSync(at('d')); gaps(put('a', 'Trip', X)); fs.rmSync(at('a'));
+  assert.match(gaps(put('e', 'Journey', 'none')), /d0e0d0e0 was on S4's list in \S+moved-a\.md, a plan now gone, and is still open/);
+  fs.writeFileSync(at('e'), text('Journey', 'none') + 'Reports of S4: d0e0d0e0 off, ruled by the person (2026-12-01): it was of another plan\n');
+  assert.match(gaps(at('e')), /d0e0d0e0 is off S4's list by a ruling not found/, 'its own line is no ruling'); fs.appendFileSync(at('e'), '- 2026-12-01, the person: it was of another plan\n');
+  assert.equal(gaps(at('e')), '', 'a ruling settles whose it was');
+  assert.equal(gaps(put('i', 'Another project', 'none', 'Another end')), '', "another project's plan, now gone, holds no new one's stage");
+  assert.match(gaps(put('k', 'A third project', 'd0e0d0e1', 'A third end')), /^$/, 'nor where its list names others');
+  fresh(); gaps(put('a', 'Trip', `${X}, d0e0d0e1`)); fs.rmSync(at('a')); assert.match(gaps(put('i', 'Journey', 'd0e0d0e1', 'Another end')), /d0e0d0e0 was on S4's list in \S+moved-a\.md/, 'a report of its list says whose it was');
+  // …unless that plan passed the stage
+  fresh(); gaps(put('a', 'Trip', X)); fs.appendFileSync(file, `${JSON.stringify({ stage: 'S4', code: 0, title: 'Trip', plan: at('a'), at: '2099-01-01' })}\n`); fs.rmSync(at('a'));
+  assert.equal(gaps(put('e', 'Journey', 'none')), '');
+  put('a', 'A next plan', 'none'); assert.equal(gaps(at('a')), '', 'and a next plan at its path does not answer for it');
+  fs.appendFileSync(file, '{"kind":"rep\n'); assert.match(gaps(at('a')), /1 line\(s\) of the stage exits log could not be read/);
+  // a line of the list is read, or said not to read, whatever it is written in
+  const stray = (line) => { fresh(); fs.writeFileSync(at('j'), text('Lines', 'none') + line + '\n'); return gaps(at('j')); };
+  for (const mark of ['1. ', '2) ', '> ', '| ', '- [ ] ', '- [x] ', '### ', '_', '• ', '– ', '1. > ']) assert.match(stray(`${mark}Reports of S4: ${X} and more`), /is not written/, mark);
+  assert.match(stray(`1. Reports of S4: ${X} shows bytes`), /shows bytes, which is no criterion/, 'a numbered line is one of the list');
+  assert.match(stray(`Reports of S4 - ${X} shows bytes`), /is not written/, 'one with no colon that names a report');
+  assert.equal(stray('Reports of S4 are read at its end'), '', '…while a sentence that names none is prose');
+  // the day its stage became current goes with it
+  const seen = path.join(tmp, 'moved-current.jsonl'), rec = (plan, on) => noteCurrent(plan, 'S4', on, seen);
+  rec(put('f', 'Third'), '2026-12-20'); fs.rmSync(at('f')); const moved = rec(put('g', 'Third'), '2026-12-28');
+  assert.deepEqual([moved.since, moved.began], ['2026-12-28', '2026-12-20'], 'a re-validation is still owed from the move, as before');
+  { const s = (n) => path.join(tmp, `toolkit-plan-${n}.md`), in2 = (n, title) => { fs.writeFileSync(s(n), text(title)); noteCurrent(s(n), 'S4', '2026-12-20', seen); return placesOf(s(n), title, [seen]); };
+    in2('one', 'Fourth'); fs.rmSync(s('one')); in2('two', 'Fourth');
+    assert.deepEqual(in2('two', 'Fourth, renamed').sort(), [s('one'), s('two')], 'moved, then given another title: the session it left is still one of its own');
+    fs.rmSync(s('two')); assert.deepEqual(in2('three', 'Fourth, renamed').sort(), [s('one'), s('three'), s('two')], '…and moved once more');
+    const next = (n, title, stage, aim) => { fs.writeFileSync(s(n), text(title, 'none', aim)); noteCurrent(s(n), stage, '2026-12-21', seen); return placesOf(s(n), title, [seen]).sort(); };
+    assert.deepEqual(next('three', 'Fifth', 'S5'), [s('one'), s('three'), s('two')], '…and given another title as its next stage opens, by its Aim');
+    assert.deepEqual(next('three', 'Another', 'S1', 'Another end'), [s('three')], 'while a file taken for a plan of another Aim has none of its places'); }
+  assert.deepEqual(openingGaps(text('Third'), moved, at('g'), { tree: tmp, file: path.join(tmp, 'none-yet.jsonl') }), [], '…and the opening is not asked again in the middle of its stage');
+  assert.equal(openingGaps(text('Third'), rec(put('h', 'Third'), '2026-12-28'), at('h'), { tree: tmp, file: path.join(tmp, 'none-yet.jsonl') }).length, 1, 'a second plan of that title, the first still there, opens as its own');
 });
 
 test('a plan outlives its pieces: each close measures again into it, and only a plan marked done is put aside', () => {
@@ -542,4 +597,11 @@ test('a stage\'s exit takes "met" on a whole letter: every number of it at 0, sh
     assert.equal(judged('not met — report 1a2b3c4d', { ...on, now: but(own[0], { n: 1, of: 34 }), stages: ['S4'], held: () => 'S4', report: () => 'open' }), '', 'the way out');
     assert.deepEqual(principleGaps({ [a.id]: [`met — ${own[0]}`], [b.id]: [`met — ${own[0]}`] }, { ...on, id: undefined }, [a, b]).map((g) => g.id), [b.id], 'each answer against its own principle');
   } finally { touched.of = real; }
+});
+
+test('stages.mjs brings no gate, land or loose-ends file into what the kept readings hang on', async () => {
+  // (each file it brings in makes every library's kept reading old when it changes: an import of loose-ends.mjs brought 20, 2026-12-26)
+  const { importClosure } = await import('../shared/import-closure.mjs'), { fileURLToPath } = await import('node:url');
+  const names = importClosure([fileURLToPath(new URL('./stages.mjs', import.meta.url))]).map((f) => f.split('/').pop());
+  assert.deepEqual(names.filter((n) => ['loose-ends.mjs', 'gates.mjs', 'moves.mjs', 'land.mjs'].includes(n)), []);
 });

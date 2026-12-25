@@ -92,7 +92,7 @@ export function events(file = storePath()) {
   return evs.map((e, i) => [e, i]).sort((a, b) => (a[0].at ?? 0) - (b[0].at ?? 0) || a[1] - b[1]).map(([e]) => e);
 }
 /* What of the store could not be read, '' when all of it was; no store at all is no report filed. */
-const storeUnread = () => {
+export const storeUnread = () => {
   let text; try { text = fs.readFileSync(storePath(), 'utf8'); } catch (e) { return e.code === 'ENOENT' ? '' : `the report store: ${e.code || e.message}`; }
   const torn = tornIn(text);
   return torn ? `${torn} line(s) of the report store` : '';
@@ -475,24 +475,26 @@ export function claimNote(session, toolkit = TOOLKIT, now = Date.now()) {
    held ones are handled. The claim check alone reads the session id, which a /clear changes: 24 reports routed to
    round-trip sat 8 days, claimed and held by sessions long gone. { due, unread } — unread: main could not be read,
    so a settled one may show as due. Asked by bin/status --due and --exit, which know the session's name. At the exit of
-   `stage`, a hold is judged again (waits; `held`: the held ones are given too): the end of a phase decides every open report (the maintainer, 2026-12-24). */
-export function due(session, { name = '', stage = '', since = 0, now = Date.now(), toolkit = TOOLKIT, fetch = false, held = false } = {}) {
+   `stage`, a hold is judged again (waits): the end of a phase decides every open report (the maintainer, 2026-12-24). */
+export function due(session, { name = '', stage = '', since = 0, now = Date.now(), toolkit = TOOLKIT, fetch = false } = {}) {
   if (fetch) fetchMain(toolkit);
   const main = readMain(toolkit);
   const all = fold(events(), main.commits, { now, toolkit });
   // a name no report routes to (unnamed, or another): its claims only, and said, so routed ones are not read as checked
   const routes = [GENERAL, ...ROUTES.map(([s]) => s)];
   const known = routes.includes(name);
-  const list = [...all.values()].filter((r) => r.status === 'open' && (held || !waits(r, stage, since))
+  const list = [...all.values()].filter((r) => r.status === 'open' && !waits(r, stage, since)
     && (r.claim?.session === session || (known && r.session === name && !(r.claimedBy && r.claimedBy !== session))));
   return { due: list, unread: [storeUnread(), main.unread].filter(Boolean).join('; '), unrouted: known ? '' : `the session's name (${name || 'none'}) is none of ${routes.join(', ')}: reports routed by name were not checked; /rename the session` };
 }
 /* Of the reports a stage's closed list names (stages.mjs stageList), those its exit still waits for: open, whoever has them,
-   and one closed as a duplicate read as the report it repeats. A hold takes none off: the list says who ruled it. */
+   one triaged as a ruling, and one closed as a duplicate read as the report it repeats. Neither a hold nor a triage takes one off:
+   the list says who ruled it. With no ids, every report open. */
 export function openAmong(ids, { now = Date.now(), toolkit = TOOLKIT } = {}) {
   const all = fold(events(), readMain(toolkit).commits, { now, toolkit });
+  if (!ids) return ranked(all);
   const at = (id, n = 0) => { const r = all.get(resolve(all, id)); return r?.status === 'closed' && r.dupOf && n < 20 ? at(r.dupOf, n + 1) : r; };
-  return [...new Set(ids.map((id) => at(id)))].filter((r) => r?.status === 'open');
+  return [...new Set(ids.map((id) => at(id)))].filter((r) => r?.status === 'open' || r?.status === 'routed');
 }
 /* The reports open on these tools (a tool's folder or one file) that no one settled or triaged as a ruling, so a stage
    whose legs run them is not said met over one (status.mjs --meets). One held is left out

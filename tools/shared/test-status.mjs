@@ -18,7 +18,7 @@ const AREAS = ['hacks', 'code', 'tests', 'docs', 'changelogs', 'commits', 'waive
 const agentKept = (id, kind, began, asked, said = AREAS.map((a) => `${a}: clean`), refused = false) => { const at = path.join(tmp, 'talks', 'p', 's', 'subagents', `agent-${id}`); fs.mkdirSync(path.dirname(at), { recursive: true }); fs.writeFileSync(`${at}.jsonl`, `${JSON.stringify({ type: 'user', timestamp: began, message: { content: asked } })}\n${[said].flat(2).length ? [said].map((x) => `${JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't', name: 'SubagentHandback', input: { message: [x].flat().join('\n') } }] } })}\n${JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't', is_error: refused, content: 'x' }] } })}\n`).join('') : ''}`); fs.writeFileSync(`${at}.meta.json`, JSON.stringify({ agentType: kind })); };
 // (each was sent every sweep the test writes, save one sent another's work)
 const sent = [], SENT = (stage, at) => { sent.push(`Exit sweep of ${stage} at ${at}, its areas ${AREAS.join(', ')}`); const asked = sent.join('\n');
-  agentKept('a1b2c3d4e5', 'Explore', '2099-01-01T00:00:00Z', asked); agentKept('b1b2c3d4e5', 'general-purpose', '2099-01-01T00:00:00Z', asked); agentKept('c1b2c3d4e5', 'Explore', '2020-01-01T00:00:00Z', asked);
+  agentKept('a1b2c3d4e5', 'Explore', '2026-12-13T00:00:00Z', asked); agentKept('b1b2c3d4e5', 'general-purpose', '2099-01-01T00:00:00Z', asked); agentKept('c1b2c3d4e5', 'Explore', '2020-01-01T00:00:00Z', asked);
   agentKept('d1b2c3d4e5', 'Explore', '2099-01-01T00:00:00Z', 'a review of S0, its docs too'); agentKept('e1b2c3d4e5', 'Explore', '2099-01-01T00:00:00Z', `Exit sweep of ${stage} at ${at}: its code`); };
 // a long wait for the measuring lock, so its line is read: a waiter (this test's pid, alive) since 15 minutes ago
 fs.mkdirSync(path.join(state, 'lock'), { recursive: true });
@@ -65,6 +65,9 @@ fs.writeFileSync(plan, `# Plan
 | S2b browser leg | d | eval --browser | none | w |
 
 ## Current stage: S0
+Reports of S0 (closed 2026-12-25): none
+Reports of S1 (closed 2026-12-25): none
+Reports of S2 (closed 2026-12-25): none
 Fronts, at most two.
 - F0 enforcement: the tables and the gates.
 - F1 coverage.mjs + guard.
@@ -145,7 +148,8 @@ ok('a bar past 100% is clamped, never thrown', (() => { try { return /███�
 
 // a stage's exit: run from the plan's Exit cell, its code logged
 const exits = path.join(state, 'toolkit-stage-exits.jsonl');
-ok('an exit without the sweep\'s counts is refused, nothing logged', (() => { const r = run('--exit', 'S0'); return r.status === 2 && /--sweep/.test(r.stderr) && !fs.existsSync(exits); })());
+const exitsIn = () => (fs.existsSync(exits) ? fs.readFileSync(exits, 'utf8').split('\n').filter(Boolean).filter((l) => !JSON.parse(l).kind) : []); // (the log keeps each stage's list of reports too)
+ok('an exit without the sweep\'s counts is refused, nothing logged', (() => { const r = run('--exit', 'S0'); return r.status === 2 && /--sweep/.test(r.stderr) && !exitsIn().length; })());
 // a stage's work is reviewed against the principles before it exits (§D 0): a small tree with a list of its own
 const kit = path.join(tmp, 'kit'), DAY = (d) => `${d}T12:00:00+00:00`;
 env.TOOLKIT_STATUS_WAIVERS_ROOT = kit; delete env.CLAUDE_CODE_BRIDGE_SESSION_ID;
@@ -168,18 +172,18 @@ const missionIs = (stages, of = 'Plan') => { const waits = [...cells(kit).keys()
     waiting: Object.fromEntries(waits.map((k) => [k, ['1.2']])), waivers: [{ date: '2026-12-01', reason: 'later', cells: waits }] })); };
 missionIs({ S2: ['1.1', '1.2'] });
 git(['init', '-q']); commit('before the stage', '2026-12-01'); const landed = commit('the stage', '2026-12-10');
-const base0 = fs.readFileSync(plan, 'utf8');
+const base0 = `${fs.readFileSync(plan, 'utf8')}Signed: 0000aaaa one: made up here, no transcript of it\n`; // (whose work it is)
 const SWEPT = (stage, at, lines = AREAS.map((a) => `${a}: clean — read by agent a1b2c3d4e5: the whole diff, two finds fixed before`), on = '2026-12-10') => { SENT(stage, at); return `### Exit sweep of ${stage} at ${at} (${on})\n${lines.join('\n')}\n`; };
 const REVIEW = (stage, at, lines, on = '2026-12-10') => `${SWEPT(stage, at, undefined, on)}### Principles review of ${stage} at ${at} (${on})\n${lines.join('\n')}\n`;
 const A = 'A: met — A1 is no worse, tools/count.mjs:1', B = 'B · Same: met — `tools/test-count.mjs` "of"';
 fs.writeFileSync(path.join(state, 'toolkit-stage-current.jsonl'), JSON.stringify({ plan, stage: 'S0', since: '2026-12-05', first: true }) + '\n');
 const reviewed = (...blocks) => fs.writeFileSync(plan, `${base0}# Log\n${blocks.join('')}`);
-const refusedExit = (name, re, stage = 'S0', not = null) => { const r = run('--exit', stage, '--sweep', 'none found'); ok(name, r.status === 2 && re.test(r.stderr) && !(not && not.test(r.stderr)) && !fs.existsSync(exits), r.stdout + r.stderr); return r; };
+const refusedExit = (name, re, stage = 'S0', not = null) => { const r = run('--exit', stage, '--sweep', 'none found'); ok(name, r.status === 2 && re.test(r.stderr) && !(not && not.test(r.stderr)) && !exitsIn().length, r.stdout + r.stderr); return r; };
 // (the person, 2026-12-23: a phase closed on fewer criteria than it named)
 { const kept = path.join(kit, 'tools/component-contract/phases.json');
   const exitOf = (record) => { fs.mkdirSync(path.dirname(kept), { recursive: true }); fs.writeFileSync(kept, JSON.stringify(record)); const r = run('--exit', 'S0', '--sweep', 'none found'); fs.rmSync(kept); return r; };
   const blind = exitOf({ S0: { criteria: [{ id: 'bytes', read: null, step: 'built first' }] } }), none = exitOf({ S1: { criteria: [] } }), other = exitOf({ S9: { criteria: [] } });
-  ok('an exit is refused while a criterion of its record has no command, or it has no record; nothing logged', blind.status === 2 && /bytes: no command reads it/.test(blind.stderr) && none.status === 2 && /no record of its criteria/.test(none.stderr) && !fs.existsSync(exits), blind.stderr + none.stderr);
+  ok('an exit is refused while a criterion of its record has no command, or it has no record; nothing logged', blind.status === 2 && /bytes: no command reads it/.test(blind.stderr) && none.status === 2 && /no record of its criteria/.test(none.stderr) && !exitsIn().length, blind.stderr + none.stderr);
   // (cc7db4ed: one plan's record of its stages refused every other plan's exit)
   ok('a plan with no stage in the record is not refused for having none', !/no record of its criteria/.test(other.stderr), other.stderr); }
 { const r = refusedExit('no review: refused, nothing logged, and the block to write said once, whole', new RegExp(`holds no review of S0's work[^]*### Principles review of S0 at ${landed}[0-9a-f]* \\(\\d{4}-\\d\\d-\\d\\d\\)\\nA: …\\nB: …\\n$`));
@@ -218,7 +222,7 @@ const refusedExit = (name, re, stage = 'S0', not = null) => { const r = run('--e
   sweep('a find under the last line, as a heading', /"### code: 3 hacks left": not written/, [...clean, '### code: 3 hacks left']);
   sweep('…or under a heading of its own', /"code: 3 hacks left": an answer in no sweep/, [...clean, '### Notes', 'it went well', '### More', 'code: 3 hacks left']);
   reviewed(bare(), SWEPT('S0', landed, swap(1, 'code: 3 hacks left')), SWEPT('S0', landed)); refusedExit('two sweeps of one stage: neither hides the other', /a second sweep of S0, beside line/);
-  { const text = `${base0}# Log\n${bare()}${SWEPT('S0', landed)}`.replace(/\n/g, '\r\n'); fs.writeFileSync(plan, text); const r = run('--exit', 'S0', '--sweep', 'none found'); ok('a plan with CRLF line ends holds its sweep and its review', !/holds no (?:sweep|review)/.test(r.stderr), r.stderr); if (fs.existsSync(exits)) fs.rmSync(exits); }
+  { const text = `${base0}# Log\n${bare()}${SWEPT('S0', landed)}`.replace(/\n/g, '\r\n'); fs.writeFileSync(plan, text); const r = run('--exit', 'S0', '--sweep', 'none found'); ok('a plan with CRLF line ends holds its sweep and its review', !/holds no (?:sweep|review)/.test(r.stderr), r.stderr); if (exitsIn().length > 0) fs.rmSync(exits); }
   sweep('a sweep of a commit that is no history here', /its sweep is of abcdef1, which is no commit/, clean, 'abcdef1');
   reviewed(bare(), SWEPT('S1', landed)); refusedExit('a sweep of another stage is none of this one\'s', /holds no sweep of S0's work/); }
 reviewed(REVIEW('S1', landed, [A, B]));
@@ -263,7 +267,7 @@ git(['checkout', '-q', '.']);
   refusedExit('a review of a commit that is not here is refused', /abcdef123, which is no commit of this tree's history/);
   // (S0's sweep: a full read that found one thing, its fix read alone after it, by which it exits below)
   const FIND = 'the README names a flag that is gone', whole = AREAS.map((a) => (a === 'docs' ? `docs: 1 left — read by agent f2b2c3d4e5: ${FIND}` : `${a}: clean — read by agent f2b2c3d4e5: the whole diff`)), done = REVIEW('S0', mine, [A, `B: not met — report ${id}, built there`], '2026-12-12').replace(/^[^]*?(?=### Principles)/, '');
-  agentKept('f2b2c3d4e5', 'Explore', '2099-01-01T00:00:00Z', `sweep of S0 at ${landed}: ${AREAS.join(', ')}`, AREAS.map((a) => (a === 'docs' ? `docs: 1 left, ${FIND}` : `${a}: clean`)));
+  agentKept('f2b2c3d4e5', 'Explore', '2026-12-11T00:00:00Z', `sweep of S0 at ${landed}: ${AREAS.join(', ')}`, AREAS.map((a) => (a === 'docs' ? `docs: 1 left, ${FIND}` : `${a}: clean`)));
   agentKept('f3b2c3d4e5', 'Explore', '2099-01-01T00:00:00Z', `sweep of S0 at ${mine} since ${landed}: fixes\n- ${FIND}`, ['fixes: clean']);
   reviewed(REVIEW('S1', mine, [A, B], '2026-12-12'), SWEPT('S0', landed, [...whole, `fixes at ${mine}: clean — read by agent f3b2c3d4e5: the one commit, the flag gone from the README`]), done); }
 // both sides of each number, every pair of states: a side never measured is refused and said, never read as no worse.
@@ -306,7 +310,7 @@ git(['checkout', '-q', '.']);
 // the statements the stage claims, by the review's own lines
 { const text = fs.readFileSync(plan, 'utf8'), SAW = 'a fresh agent changed a colour in the design, and saw it in the code', OURS = { title: 'Plan, its title gone on' }, earlier = (of, ...ids) => fs.writeFileSync(exits, JSON.stringify({ stage: 'S7', code: 0, at: DAY('2026-12-01'), plan: of.plan || plan, title: of.title || 'Another plan', statements: ids }) + '\n');
   const exit = (...lines) => { fs.writeFileSync(plan, text + lines.map((l) => `${l}\n`).join('')); const r = run('--exit', 'S0', '--sweep', 'none found'); fs.writeFileSync(plan, text); return r; };
-  const refused = (name, re, r) => ok(name, r.status === 2 && re.test(r.stderr) && !fs.existsSync(exits), r.stdout + r.stderr);
+  const refused = (name, re, r) => ok(name, r.status === 2 && re.test(r.stderr) && !exitsIn().length, r.stdout + r.stderr);
   missionIs({ S0: ['1.1'], S2: ['1.2'] });
   { const r = exit(); refused('a statement the stage claims and no one tried refuses the exit, and the block to write asks for it', /statement 1\.1 is not shown: no line of the review[^]*\nB: …\n1\.1: true\|false\|not shown — <who/, r);
     ok('…naming what an agent tries, and what someone who did not make the work does', /\n1\.1: [^\n]*an agent: from each start[^\n]*someone who did not make it: picks a change/.test(r.stderr), r.stderr); }
@@ -372,30 +376,30 @@ ok('an exit that fails: its code, logged', fail.status === 3 && last.stage === '
   const r1 = run('--exit', 'S1', '--sweep', 'none found'); ok('a stage starts at the exit before it', /A1 1 → 1/.test(r1.stdout), r1.stdout + r1.stderr);
   fs.writeFileSync(exits, was); fs.writeFileSync(plan, text); }
 const none = run('--exit', 'S2', '--sweep', 'none found');
-ok('a stage whose Exit names no command is refused, nothing logged', none.status === 2 && /no command/.test(none.stderr) && fs.readFileSync(exits, 'utf8').trim().split('\n').length === 2);
+ok('a stage whose Exit names no command is refused, nothing logged', none.status === 2 && /no command/.test(none.stderr) && exitsIn().length === 2);
 ok('an unknown stage is refused', run('--exit', 'S9', '--sweep', 'none found').status === 2);
 // a stage does not close over a report its session claimed and neither settled nor held (the maintainer, 2026-12-10)
 { const owned = path.join(tmp, 'toolkit-plan-sess-due.md');
-  fs.copyFileSync(plan, owned);
+  fs.renameSync(plan, owned); // (moved, as a session taking it up moves it: its exits go with its title)
   fs.mkdirSync(state, { recursive: true });
   const store = path.join(state, 'reports.jsonl'), at = Date.now();
   fs.writeFileSync(store, [{ at, kind: 'open', v: 2, id: 'd0e0d0e0', tool: 't', where: 'w', repro: 'r', expected: 'e', actual: 'a', project: 'p', head: 'h' }, { at, kind: 'claim', id: 'd0e0d0e0', session: 'sess-due' }].map((e) => JSON.stringify(e)).join('\n') + '\n');
-  const before = fs.readFileSync(exits, 'utf8');
-  const due = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--plan', owned, '--exit', 'S0', '--sweep', 'none found'], { encoding: 'utf8', env });
-  ok('an exit over a report its session left unhandled is refused, nothing logged', due.status === 2 && /d0e0d0e0/.test(due.stderr) && fs.readFileSync(exits, 'utf8') === before, due.stderr);
-  fs.appendFileSync(store, JSON.stringify({ at, kind: 'hold', id: 'd0e0d0e0', session: 'sess-due', why: 'stage S1: built there', proven: 'a → b', plans: ['plan.md'] }) + '\n');
-  const held = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--plan', owned, '--exit', 'S0', '--sweep', 'none found'], { encoding: 'utf8', env });
-  ok('held for a later stage with its proof, it is handled: the exit runs', held.status === 0, held.stderr);
-  fs.appendFileSync(exits, JSON.stringify({ stage: 'S00', code: 0, at: new Date(at + 1000).toISOString(), plan: owned }) + '\n');
-  const old = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--plan', owned, '--exit', 'S0', '--sweep', 'none found'], { encoding: 'utf8', env });
-  ok('a hold proven before the last exit of the plan is asked for again', old.status === 2 && /d0e0d0e0/.test(old.stderr), old.stderr);
+  const before = exitsIn().join(), listed = fs.readFileSync(owned, 'utf8'), asks = () => spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--due', '--plan', owned], { encoding: 'utf8', env: { ...env, CLAUDE_CODE_SESSION_ID: 'sess-due' } });
+  fs.writeFileSync(owned, listed.replace(/^Reports of S0 .*\n/m, ''));
+  const due = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--plan', owned, '--exit', 'S0', '--sweep', 'none found'], { encoding: 'utf8', env }); fs.writeFileSync(owned, listed);
+  ok('an exit with no list of reports is refused, nothing logged, and names what its session has', due.status === 2 && /no closed list/.test(due.stderr) && /d0e0d0e0/.test(due.stderr) && exitsIn().join() === before, due.stderr);
+  { const r = asks(); ok('--due asks for one its session left unhandled', r.status === 1 && /d0e0d0e0/.test(r.stdout + r.stderr), r.stdout + r.stderr); }
+  fs.appendFileSync(store, JSON.stringify({ at, kind: 'hold', id: 'd0e0d0e0', session: 'sess-due', why: 'stage S1: built there', proven: 'a → b', plans: [path.basename(owned)] }) + '\n');
+  const held = asks();
+  ok('held for a later stage with its proof, it is handled', /nothing due/.test(held.stdout), held.stdout + held.stderr);
+  { const r = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--plan', owned, '--exit', 'S0', '--sweep', 'none found'], { encoding: 'utf8', env }); ok('with its list closed the exit runs, the others open counted', r.status === 0 && /not on S0's list stay open/.test(r.stdout), r.stdout + r.stderr); }
   const none = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--due'], { encoding: 'utf8', env: { ...env, CLAUDE_CODE_SESSION_ID: '' } });
   ok('--due with no session id checked nothing, and says so: exit 2, never a pass', none.status === 2 && /nothing checked/.test(none.stderr), none.stderr);
   const kept = fs.readFileSync(exits); fs.rmSync(exits); fs.mkdirSync(exits);
   const shut = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--due'], { encoding: 'utf8', env: { ...env, CLAUDE_CODE_SESSION_ID: 'sess-due' } });
   fs.rmdirSync(exits); fs.writeFileSync(exits, kept);
   ok('--due with a stage log it cannot read says so: exit 2, never the 1 of a report due', shut.status === 2 && /reports were not read, nothing judged: the stage exits log/.test(shut.stderr) && !/^\s+at /m.test(shut.stderr), shut.stderr);
-  fs.rmSync(store); }
+  fs.renameSync(owned, plan); fs.rmSync(store); }
 // a waiver still naming a stage outlives it: only a tracked JSON line, the whole word (S4 is not S4b)
 { const { waiversNaming } = await import('./status.mjs');
   const g = fs.mkdtempSync(path.join(os.tmpdir(), 'status-waivers-'));
@@ -422,7 +426,7 @@ ok('an unknown stage is refused', run('--exit', 'S9', '--sweep', 'none found').s
   const before = fs.readFileSync(exits, 'utf8');
   fs.writeFileSync(gapped, base.replace('- Not a front.', '- The unread-library kind is set aside until those libraries are snapshotted.\n- Not a front.') + '## S1 (closed)\n- the clash is left as found.\n');
   const refused = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--plan', gapped, '--exit', 'S0', '--sweep', 'none found'], { encoding: 'utf8', env });
-  ok('an exit whose stage sets a gap aside with no source is refused, nothing run or logged, the line named', refused.status === 2 && /line 14 \("set aside"\)/.test(refused.stderr) && !/left as found/.test(refused.stderr) && fs.readFileSync(exits, 'utf8') === before, refused.stderr);
+  ok('an exit whose stage sets a gap aside with no source is refused, nothing run or logged, the line named', refused.status === 2 && /line 17 \("set aside"\)/.test(refused.stderr) && !/left as found/.test(refused.stderr) && fs.readFileSync(exits, 'utf8') === before, refused.stderr);
   fs.writeFileSync(gapped, base.replace('- Not a front.', '- The unread-library kind is set aside: Figma\'s API reads no remote main (https://developers.figma.com/docs/plugins/api/InstanceNode/).\n- A kind is set aside only once a probe proves the source cannot state it (§D 10).\n- Not a front.'));
   const cited = spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--plan', gapped, '--exit', 'S0', '--sweep', 'none found'], { encoding: 'utf8', env });
   ok('cited, or only describing the rule, the exit runs', cited.status === 0, cited.stderr); }
@@ -496,10 +500,10 @@ if (/eval\\.mjs$/.test(a[1] || '') && a.includes('--stale-today')) {
     ok('--meets: a report open on a tool the legs run is not met, exit 1, it alone named', over.status === 1 && /S1: not met/.test(over.stdout) && /aaaa0001/.test(over.stdout) && !/bbbb0001|cccc0001|dddd0001|eeee0001|ffff0001/.test(over.stdout), over.stdout + over.stderr);
     put(...waits);
     // run by a plan's own exit, it answers for that plan: a hold proven before its last exit is asked for again
-    { const its = path.join(tmp, 'its-exit.md'), kept = fs.existsSync(exits) ? fs.readFileSync(exits, 'utf8') : '';
+    { const its = path.join(tmp, 'its-exit.md'), kept = exitsIn().length > 0 ? fs.readFileSync(exits, 'utf8') : '';
       const ask = `node "${path.join(HERE, 'status.mjs')}" --meets S1 --projects exact`;
       fs.writeFileSync(its, `# Its\n\n| Stage | Goal | Exit |\n|---|---|---|\n| S1 | g | \`${ask}\` |\n`);
-      const itsExit = () => spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--plan', its, '--exit', 'S1', '--sweep', 'none found'], { encoding: 'utf8', env: menv });
+      const itsExit = () => spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--meets', 'S1', '--projects', 'exact'], { encoding: 'utf8', env: { ...menv, TOOLKIT_EXIT_PLAN: its, TOOLKIT_EXIT_STAGE: 'S1' } });
       // (S1 exited once: its review was asked then)
       fs.appendFileSync(exits, JSON.stringify({ stage: 'S1', code: 0, command: ask, at: new Date(at - 1000).toISOString(), plan: its }) + '\n');
       const before = itsExit(); fs.appendFileSync(exits, JSON.stringify({ stage: 'S0', code: 0, at: new Date(at + 1000).toISOString(), plan: its }) + '\n');

@@ -4,14 +4,15 @@
  * phase. Eight lines, each read by a command, each { line, items, unread }: `items` what is left, by name; `unread` why
  * a line could not be read, which refuses like something left and is never "none".
  *
- * Whose work: the plan's sessions (the id in the plan's file name, and in each name it had when a stage was logged), by
+ * Whose work: the plan's sessions (sessionsOf: the id in the plan's file name, and in each name it is on record at), by
  * the worktrees they made (worktree.mjs made), the `Claude-Session:` trailer of a commit (its ids there are in their
  * transcripts), and the files they wrote (their gates state).
  * What another session made is left out. What nobody can be told to have made is listed "owner not known".
  *
  * A leftover of a later stage is carried by a line of the plan, and shown as carried:
  *   Carried: <worktree|branch|stash|copy|tag|commit|file|report|library|review point> <name> to S<n>: <reason>
- * `Signed: <session> <id>: <reason>` tells a session's commits by its trailer's id where its transcript is gone.
+ * `Signed: <session> <id>: <reason>` tells a session's commits by its trailer's id where its transcript is gone, and names a
+ * session of the plan its file does not.
  * It holds only while S<n> is still to run: in this plan where its table has that row, else in a shared plan (another
  * session's plan has stages of the same names, and says nothing of this one's). A report's own hold is judged by its
  * own rule, any open plan (stages.mjs stagesToRun). A worktree carried carries its branch. `Dropped: <commit>: <reason>` is right for a branch's commit alone.
@@ -25,7 +26,7 @@ import { madeOr, mainOf } from './worktree.mjs';
 import { PROJECTS, worktreeOwner } from '../claude-hooks/owners.mjs';
 import { stateDir } from '../claude-hooks/state-dir.mjs';
 import { UNREAD, principleAnswers, principleList, heldStage } from '../claude-hooks/moves.mjs';
-import { reportState, shown as shownText } from '../claude-hooks/stages.mjs';
+import { placesOf, planTitle, reportState, shown as shownText } from '../claude-hooks/stages.mjs';
 
 const req = createRequire(import.meta.url);
 const KINDS = 'worktree|branch|stash|copy|tag|commit|file|report|library|review point';
@@ -73,20 +74,38 @@ const sh = (cwd, cmd, ...a) => {
 // (a path as it is written, never quoted: one with an accent in it is a path too)
 const git = (dir, ...a) => sh(dir, 'git', '-c', 'core.quotePath=false', ...a).trim();
 const list = (s) => s.split('\n').filter(Boolean);
-const TRAILER = '%(trailers:key=Claude-Session,valueonly,separator=%x20)';
+export const TRAILER = '%(trailers:key=Claude-Session,valueonly,separator=%x20)';
 const few = (all) => `${all.slice(0, 3).join(', ')}${all.length > 3 ? ` and ${all.length - 3} more` : ''}`;
 
+/* The sessions a plan is or was in the hands of: by the names its file had (stages.mjs placesOf), and where its file names none, by its Signed
+   lines, each id whole where its transcript is here. Never the one that asks: a shared plan then answered each asker otherwise (review of 2026-12-26). */
+const wholeId = (short) => { const all = fs.existsSync(PROJECTS()) ? fs.readdirSync(PROJECTS(), { withFileTypes: true }).filter((d) => d.isDirectory()).flatMap((d) => fs.readdirSync(path.join(PROJECTS(), d.name))) : []; const ids = [...new Set(all.filter((f) => f.startsWith(short) && f.endsWith('.jsonl')).map((f) => f.slice(0, -6)))]; return ids.length ? ids : [short]; };
+export const sessionNamed = (f) => path.basename(String(f || '')).match(/^toolkit-plan-([^.]+?)\.md$/)?.[1];
+export const sessionsOf = (text, plan) => new Set([sessionNamed(plan), ...placesOf(plan, planTitle(text)).map(sessionNamed), ...(sessionNamed(plan) ? [] : linesOf(text).signs.flatMap((x) => wholeId(x.session)))].filter(Boolean));
+/* Why a plan does not say whose its work is, '' where it does: its file names its session, or a Signed line one. The session that asks is
+   no answer: a shared plan's work by any other read as another's, and refused nothing (review of 2026-12-26). */
+export const unnamed = (text, plan) => (sessionNamed(plan) || linesOf(text).signs.length ? '' : 'whose work it is cannot be told: the plan\'s file names no session: name each that works on it in the plan, "Signed: <session> <id>: <reason>", the id as its commits\' Claude-Session line has it');
+/* Whose a commit is, by its Claude-Session trailer: true one of `sessions`' or of the plan's Signed lines, false another's, null not signed. */
+export function signedOf(sessions, signs = []) {
+  const ids = new Set([...signs.map((x) => x.id), ...[...sessions].flatMap((s) => [...signed(s, signs)])]);
+  if (!ids.size) throw new Error(unnamed('', ''));
+  return (t) => { const its = t.trim().split(/\s+/).filter(Boolean).map((x) => x.split('/').pop().replace(/^session_/, '')); return its.length ? its.some((i) => ids.has(i)) : null; };
+}
 /* The ids `session` signs its commits with (a session has had more than one): its transcript holds each. One that names
    none cannot tell its commits from another's, and is said. */
+const asked = new Map(); // (a transcript is long: read once)
+const namedBy = (session) => `name its id, as its commits' Claude-Session line has it, in the plan: "Signed: ${session.slice(0, 8)} <id>: <reason>"`;
 function signed(session, signs) {
   const told = signs.filter((x) => session.startsWith(x.session)).map((x) => x.id);
   if (told.length) return new Set(told);
+  if (asked.has(session)) return asked.get(session);
   const at = PROJECTS(), files = fs.readdirSync(at).map((d) => path.join(at, d, `${session}.jsonl`)).filter((f) => fs.existsSync(f));
-  if (!files.length) throw new Error(`no transcript of session ${session.slice(0, 8)}, so its commits cannot be told: name its id, as its commits' Claude-Session line has it, in the plan: "Signed: ${session.slice(0, 8)} <id>: <reason>"`);
+  if (!files.length) throw new Error(`no transcript of session ${session.slice(0, 8)}, so its commits cannot be told: ${namedBy(session)}`);
   const r = spawnSync('grep', ['-ohE', '"bridgeSessionId":"cse_[A-Za-z0-9]+"', ...files], { encoding: 'utf8', maxBuffer: 1 << 28 });
   if (r.status > 1 || r.error) throw new Error('its transcript was not read');
   const ids = new Set(list(r.stdout).map((l) => l.replace(/^.*cse_|"$/g, '')));
-  if (!ids.size) throw new Error(`the transcript of session ${session.slice(0, 8)} names no id it signs with, so its commits cannot be told`);
+  if (!ids.size) throw new Error(`the transcript of session ${session.slice(0, 8)} names no id it signs with, so its commits cannot be told: ${namedBy(session)}`);
+  asked.set(session, ids);
   return ids;
 }
 let known = null;
@@ -113,10 +132,9 @@ export async function read({ text, stages, sessions, since, exitAt, tree, due, r
   const line = async (name, get) => { const items = []; let unread = ''; try { await get(items); } catch (e) { unread = e.message.split('\n')[0]; } out.push({ line: name, items, unread }); };
   // (asked once; what throws here is said on each line that needs it, never read as nobody's)
   const once = (f) => { let v, e, done; return () => { if (!done) { done = true; try { v = f(); } catch (x) { e = x; } } if (e) throw e; return v; }; };
-  const ids = once(() => new Set([...sessions].flatMap((s) => [...signed(s, signs)]))), record = once(() => madeOr(main));
+  const whose = once(() => signedOf(sessions, signs)), record = once(() => madeOr(main));
   const owner = (name) => Object.entries(record()).find(([id, names]) => sessions.has(id) && names.includes(name))?.[0] || Object.entries(record()).find(([, names]) => names.includes(name))?.[0] || '';
-  // a commit's: true this session's (one of its trailers is), false another's, null not known
-  const signedBy = (t) => { const its = t.trim().split(/\s+/).filter(Boolean).map((x) => x.split('/').pop().replace(/^session_/, '')); return its.length ? its.some((i) => ids().has(i)) : null; };
+  const signedBy = (t) => whose()(t);
   // each worktree git knows, one whose folder is gone included: its commit may be on no branch
   const allTrees = (dir) => git(dir, 'worktree', 'list', '--porcelain').split('\n\n').map((w) => ({ dir: /^worktree (.*)$/m.exec(w)?.[1], branch: /^branch refs\/heads\/(.*)$/m.exec(w)?.[1] || '', head: /^HEAD (.*)$/m.exec(w)?.[1] || '' })).filter((w) => w.dir && w.dir !== dir);
   const treesOf = (dir) => allTrees(dir).filter((w) => fs.existsSync(w.dir));

@@ -1,0 +1,7 @@
+{
+ "report": "cabe1695",
+ "at": 1798234788,
+ "test": "tools/shared/test-status-ends.mjs",
+ "case": "--meets under an exit waits for the listed ones alone, the others said",
+ "red": "2026-12-26"
+}

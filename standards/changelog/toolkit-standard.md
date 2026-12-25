@@ -7,6 +7,9 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.145.3 (2026-12-26): §D 28: no stage exits without its closed list. A plan's sessions are the ones it names, never the one that asks. A list of another project's gone plan holds no new one's stage, and a git call that failed refuses.
+- 2.145.2 (2026-12-25): §D 28: a sweep is held to the facts. A reader's line is written whole, main's own record says when work landed, and the plan says whose it is. A full read followed by more than it read is read again. A ruling that takes a report off is found written.
+- 2.145.1 (2026-12-25): §D 28: a stage opens where a named step builds a criterion's command. A listed report leaves by a close or a ruling alone, and a log or store not read whole refuses. A full read holds all the work made before it was asked, and a find is in its reader's words.
 - 2.145.0 (2026-12-25): §D 28: a stage opens on a closed list of reports and a command for each criterion. Its exit waits for the listed ones alone, the others counted. Its sweep is one full read, then a read of what came after it.
 - 2.144.9 (2026-12-25): §D 28: a sweep's reader was sent a task that names the sweep, by its stage and commit, and the area; a review's one `Shortcuts:` line, which the push gate reads, is not counted among a report's 15.
 - 2.144.8 (2026-12-25): §D 28: a sweep's reader has no tool that edits a file, which is what its kind promises: it has a shell.

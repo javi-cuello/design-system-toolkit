@@ -20,8 +20,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { createRequire } from 'node:module';
 import * as STAGES from './stages.mjs';
+import { ruled, rulingLines } from './rulings.mjs';
 import { plansDir, hasTranscript } from './state-dir.mjs';
 import { counting, countRoot, sayCount } from '../shared/count.mjs';
 import { KINDS as STORES } from '../shared/facts.mjs';
@@ -55,51 +55,21 @@ export const KINDS = [...MARKERS.map((m) => m.kind), VOCAB.commented.kind, VOCAB
    ruling that can be found. `waiver` is what the owner waives ({ kind, reason }), which the ruling must name. */
 export function ownerResolves(owner, ctx = defaultCtx(), waiver = {}) {
   const [kind, id] = String(owner).trim().split(/\s+/);
-  // (a person's ruling, dated when it was made: a real date, never one still to come, and written where rulings live
-  // (ctx.rulings: a CLAUDE.md, a standard, a project's decisions.md, a plan) on a line naming that date and the waiver's
-  // reason; a date alone, any past day, waived anything)
-  if (kind === 'person') {
-    const d = new Date(`${id}T00:00:00Z`);
-    if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== id || d.getTime() > Date.now()) return false;
-    const dates = [id, `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`];
-    // (the reason, never the kind alone: changelogs and plans name a kind beside a date for every day they were written)
-    const names = [waiver.reason].map((x) => String(x || '').trim().toLowerCase()).filter((x) => x.length >= 8);
-    return names.length > 0 && (ctx.rulings ? ctx.rulings() : []).some((l) => dates.some((x) => l.includes(x)) && names.some((n) => l.toLowerCase().includes(n)));
-  }
+  if (kind === 'person') return ruled(id, waiver.reason, ctx.rulings || (() => []));
   // (a machine that holds no report, a fresh clone or CI, cannot judge one: the owner stands where it cannot be read)
   if (kind === 'report') return ['open', 'routed', 'unread', 'unknown'].includes(ctx.report(id.toLowerCase()));
   if (kind === 'stage') return ctx.stage(id);
   return false;
 }
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/* The lines a person's ruling may be written on: the CLAUDE.md files (the person's own and each repo's), the standards,
-   each registered project's decisions.md and the plans, read once. A file that cannot be read adds nothing. */
-export function rulingLines() {
-  const toolkit = path.resolve(HERE, '../..');
-  const files = [path.join(os.homedir(), '.claude', 'CLAUDE.md'), path.join(toolkit, 'CLAUDE.md')];
-  const md = (dir) => { try { return fs.readdirSync(dir).filter((f) => f.endsWith('.md')).map((f) => path.join(dir, f)); } catch { return []; /* no such folder */ } };
-  files.push(...md(path.join(toolkit, 'standards')), ...md(plansDir()));
-  try {
-    const contract = createRequire(import.meta.url)('../snapshot/projects.cjs');
-    for (const p of contract.projects().list) {
-      if (p.repo) files.push(path.join(p.repo, 'CLAUDE.md'));
-      try { const l = contract.layout(null, p.name); if (l.doc) files.push(contract.decisionsOf(l.doc)); } catch { /* a project with no layout: its repo's CLAUDE.md alone */ }
-    }
-  } catch { /* no registry: the toolkit's own files alone */ }
-  const out = [];
-  for (const f of new Set(files)) { try { out.push(...fs.readFileSync(f, 'utf8').split('\n')); } catch { /* not there */ } }
-  return out;
-}
-
-let ctxMemo = null, rulingsMemo = null;
+let ctxMemo = null;
 export function defaultCtx() {
   if (ctxMemo) return ctxMemo;
   const stages = STAGES;
   ctxMemo = {
     ready: Promise.resolve(),
     report: (id) => (stages.reportsHeld() ? stages.reportState(id) : 'unknown'),
-    rulings: () => (rulingsMemo ??= rulingLines()),
+    rulings: rulingLines,
     stage: (id) => {
       const dir = plansDir();
       let named = false;

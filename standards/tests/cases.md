@@ -4,7 +4,7 @@ Cases for the standards themselves, not for any one skill (toolkit-standard §C 
 
 Three scripts live in this directory, all run from the repo root: `check-frontmatter.sh` (clause F), `check.sh` (skills, plugins, markdown shape and each standard's scope line, delegating clause F), and `scan-clause-d.py` (advisory: clause D needs a read). Rules, citations, histories and settings are `tools/toolkit-check/check-standards.mjs`'s, run by `bin/check`.
 
-**Walked: 2026-12-25, for toolkit-standard 2.145.0** — a stage opens finite and its exit can end (S46): `node tools/shared/test-status-ends.mjs` 47 passed, 45 of them red on the code before (the two others are controls). `node --test tools/claude-hooks/test-stages.mjs` 23 passed, `node tools/shared/test-status-checkout.mjs` 59 passed.
+**Walked: 2026-12-26, for toolkit-standard 2.145.3** — a stage opens finite, its exit can end, and its sweep is held to the facts (S46): `node tools/shared/test-status-ends.mjs` 87 passed. `node --test tools/claude-hooks/test-stages.mjs` 24 passed, `node tools/shared/test-status-checkout.mjs` 61 passed.
 
 **Walked: 2026-12-24, for toolkit-standard 2.140.0** — honest words pass, admissions stop: `node tools/claude-hooks/test-loose-ends.mjs` 83 passed (eleven honest sentences, each refused before, pass; an admission of each sort is still refused). The hunt's answer in JSON: `node --test tools/claude-hooks/test-gates.mjs` 90 passed (words after a fix, a broken object and a second reviewer's odd heading are said back; a file changed after the review is asked for; a path with brackets and a space is read; a row is withdrawn).
 
@@ -549,6 +549,8 @@ Runs: `node tools/toolkit-check/test-check-standards.mjs` "a section with neithe
 
 ## S46 · A stage opens on a closed list, and its exit waits on nothing without a bound — WALKED 2026-12-25
 Fixture: a made-up plan, state folder, report store, readers' transcripts and git repo; S0 current, its record of criteria a stand-in.
-Assert: with no list each report of the session refuses the exit; with one, the listed alone do, and the rest are printed, their count on the log's line. A line that does not read, an id that is no report, a criterion the record lacks, an id added after the list closed, and one taken off while open each refuse; one ruled off, by whom and why, passes and is still counted.
-Assert also: a full read with finds waits for one fresh reader of the whole diff since it, sent each find; a later commit is stale until such a read covers it; what a short read finds is read alone.
-Walked: node tools/shared/test-status-ends.mjs — 47 passed; the stage's opening, node --test tools/claude-hooks/test-stages.mjs — 23 passed.
+Assert: with no list the exit is refused, and what the session has is named; with one, the listed alone do, and the rest are counted on the log's line. A line that does not read, an id that is no report, a criterion the record lacks, an id added after the list closed, one taken off and not closed, and a log or store not read whole each refuse; one ruled off, by whom and why, passes and is still counted.
+Assert also: a full read with finds waits for one fresh reader of the whole diff since it, sent each find; a later commit is stale until such a read covers it; a full read of a commit its stage had gone past refuses; what a short read finds is read alone.
+Assert also: a shared plan is answered the same whoever asks; a list line in any mark of its own is read or said; another project's gone plan holds nothing; a git call that failed refuses.
+Assert also: a find left out of the plan, a session the plan does not name, a commit replayed before the reader was asked and pushed after, more work after the full read than in it, and a ruling written nowhere are each told by the reader's line, the plan's sessions, main's reflog, the lines changed and the ruling's own line.
+Walked: node tools/shared/test-status-ends.mjs — 87 passed; the stage's opening, node --test tools/claude-hooks/test-stages.mjs — 24 passed.

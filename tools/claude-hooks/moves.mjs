@@ -397,10 +397,11 @@ export function reviewBlock(text, stage, title = REVIEW) {
                  left. Owed where a read left a find or a commit of the stage came after it; the last one is clean.
    What was read, and each find, is three words or more, and the finds are as many as the line says. The id is the one its Agent call gave:
    an agent of a read-only kind, whose transcript is on this machine (`reader`), who began after the commit it read (`since`), and whose own
-   last report on it opens its line as the plan does, "<area>: clean" or "<area>: <n> left" ("fixes:" for a short read): the plan's word for it
-   is never enough. Its task holds "sweep of <stage> at <commit>" and the area; a short read's, "sweep of <stage> at <commit> since <commit>",
+   last report on it has the line the plan has, "<area>: clean" or "<area>: <n> left, <find>; <find>" ("fixes:" for a short read), the finds
+   together being that line's words, all of them and no other: the plan's word for it is never enough. Its task holds "sweep of <stage> at <commit>" and the area; a short read's, "sweep of <stage> at <commit> since <commit>",
    "fixes" and each find it checks, word for word, and its reader read nothing of this sweep before. Whether its words are true is the reader's
-   to judge. → the reasons it does not stand, [] where it does; `full`: of the full read alone. */
+   to judge. → the reasons it does not stand, [] where it does; `full`: of the full read alone; `early`: why the full read's commit
+   does not hold the stage's work up to when its first reader was asked, given that time (status.mjs earlyRead). */
 /* Which of the two blocks a heading means, by how it opens ('' for neither), the stage before it or after: "Principles review", a review of
    the principles or "at <commit>", "Exit sweep". One that names them on its way ("Notes on the sweep of S0") is of another matter. */
 const blockNamed = (h) => { const t = h.replace(/^\W*(?:S\d+[a-z]?\b\W*(?:s\s+)?)?(?:the\s+)?/i, ''); return /^(?:exit\W+)?sweep\b/i.test(t) ? SWEEP : /^principles?\W+review|^review\b.*(?:\bprinciple|\bat [0-9a-f]{7,40}\b)/i.test(t) ? REVIEW : ''; };
@@ -426,32 +427,40 @@ export function readerOf(id, projects = PROJECTS()) {
   return { kind: json(kept('.meta.json')).agentType || '', began: first.timestamp || '', asked: typeof words === 'string' ? words : JSON.stringify(words), reports };
 }
 export const ONLY_READ = ['Explore', 'Plan']; // Claude Code's agents with no tool that edits a file, though both have a shell (code.claude.com/docs/en/sub-agents)
-const asWords = (t) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-/* Why the agent `id` is no reader of `area` at `at`, whose line in the plan says `said`; `from` and `finds`, a short read's: the read before it, and what that left. */
-function notFresh(id, { since, reader, stage, at, area, said, from = '', finds = [] }) {
+const asWords = (t) => ` ${t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
+/* One commit, by two names of it: either may be the longer. */
+const sameSha = (a, b) => { const n = Math.min(a.length, b.length); return a.slice(0, n) === b.slice(0, n); };
+/* Why the agent `id` is no reader of `area` at `at`, whose line in the plan says `said`; `own`, the finds it lists; `from` and `finds`, a short read's: the read before it, and what that left. */
+function notFresh(id, { since, reader, stage, at, area, said, own = [], from = '', finds = [] }) {
   const r = reader(id), sweep = `sweep of ${stage} at ${at}${from && ` since ${from}`}`;
   if (!r) return `agent ${id} has no transcript on this machine: the id its Agent call gave, on the machine it ran on`;
   if (!ONLY_READ.includes(r.kind)) return `agent ${id} is ${r.kind ? `a ${r.kind} agent` : 'of no kind its record says'}: a reader is ${ONLY_READ.join(' or ')}, which has no tool that edits a file`;
   // (its task says which sweep it is: a stage's name and an area's word stand in many a brief that is none, and a short read is no full one)
-  const is = (a, b) => a.startsWith(b) || b.startsWith(a), same = [...r.asked.matchAll(/\bsweep of (S\d+[a-z]?) at ([0-9a-f]{7,40})\b(?: since ([0-9a-f]{7,40})\b)?/gi)].some(([, of, on, after = '']) => of.toLowerCase() === stage.toLowerCase() && is(on, at) && (from ? !!after && is(after, from) : !after));
+  const same = [...r.asked.matchAll(/\bsweep of (S\d+[a-z]?) at ([0-9a-f]{7,40})\b(?: since ([0-9a-f]{7,40})\b)?/gi)].some(([, of, on, after = '']) => of.toLowerCase() === stage.toLowerCase() && sameSha(on, at) && (from ? !!after && sameSha(after, from) : !after));
   if (!same) return `agent ${id} was not sent this sweep: its task says "${sweep}" nowhere`;
   if (!new RegExp(`(?<![\\w-])${area}(?![\\w-])`, 'i').test(r.asked)) return `agent ${id} was not asked to read ${area}: its task does not name it`;
   const untold = finds.find((f) => !asWords(r.asked).includes(asWords(f)));
   if (untold) return `agent ${id} was not asked whether "${untold.slice(0, 120)}" is fixed: its task holds each find of the read before it, word for word`;
   if (since && !(Date.parse(r.began) >= Date.parse(since))) return `agent ${id} began ${r.began || 'at no time its transcript says'}, before the commit this sweep is of (${since})`;
-  const lines = (r.reports || []).map((t) => t.split('\n').map((l) => l.replace(/[*_`#>]/g, '').trim().replace(/^- /, '')).filter((l) => new RegExp(`^${area}\\s*:`, 'i').test(l))).filter((l) => l.length).at(-1) || [];
+  // (its marks of emphasis are no words of it; a _ inside a name is the name's)
+  const its = (t) => t.split('\n').map((l) => l.replace(/[*`#>]|(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gu, '').trim().replace(/^- /, '')).filter((l) => new RegExp(`^${area}\\s*:`, 'i').test(l)), report = (r.reports || []).filter((t) => its(t).length).at(-1) || '', lines = its(report);
   // (words after "clean" are a find; after "<n> left", what they are)
   const not = lines.find((l) => l !== `${area}: ${said}` && (said === 'clean' || !new RegExp(`^${area}: ${said}(?![\\w-])`).test(l)));
-  return !lines.length ? `agent ${id} reported nothing of ${area}: its report has no line "${area}: ${said}"` : not ? `agent ${id} did not find ${area} ${said}: it reported "${not.slice(0, 120)}"` : '';
+  // (the finds together are the reader's own line: words from elsewhere in its report would stand in place of a find it left)
+  const other = own.length && !not && lines.find((l) => asWords(l.slice(`${area}: ${said}`.length)) !== asWords(own.join(' '))), unsaid = other && own.find((f) => !asWords(other).includes(asWords(f)));
+  return !lines.length ? `agent ${id} reported nothing of ${area}: its report has no line "${area}: ${said}"` : not ? `agent ${id} did not find ${area} ${said}: it reported "${not.slice(0, 120)}"` : unsaid ? `agent ${id} did not report "${unsaid.slice(0, 120)}": each find is written as its report says it, word for word, on its line "${other.slice(0, 120)}"` : other ? `agent ${id} reported more of ${area} than is written: its line is "${other.slice(0, 300)}", and the finds together are that line, word for word` : '';
 }
-export function sweepFaults({ body, first = 1, since = () => '', stage, at, reader = readerOf, full = false }) {
-  const met = new Map(), why = [], used = new Set(), found = [], short = [];
+export function sweepFaults({ body, first = 1, since = null, stage, at, reader: find = readerOf, full = false, early = null }) {
+  const met = new Map(), why = [], used = new Set(), found = [], short = [], read = new Map();
+  // (one agent may read every area: its transcript is read once)
+  const reader = (id) => { if (!read.has(id)) read.set(id, find(id)); return read.get(id); };
   // a line that reads → { said, who, finds }, or why it does not
   const lineOf = (l, m) => {
     const who = m[2].match(/^agent ([0-9a-f]{8,})$/), said = m[1], finds = said === 'clean' ? [] : m[3].split(';').map((x) => x.trim()).filter(Boolean);
     if (!who) return { why: 'names no reader: "read by agent <id>", the id of the agent that read it, who wrote none of it' };
     if (!reasoned(m[3]) || m[3].includes(READ)) return { why: 'does not say what was read, in three words or more' };
     if (finds.length && (finds.length !== parseInt(said, 10) || !finds.every(reasoned))) return { why: `lists ${finds.length} find(s) and says ${said}: each, in three words or more, with a ";" between` };
+    if (new Set(finds.map(asWords)).size < finds.length) return { why: 'lists one find twice' };
     return { said, who: who[1], finds };
   };
   for (const { n, raw, hid } of shownLines(body, first)) {
@@ -466,16 +475,18 @@ export function sweepFaults({ body, first = 1, since = () => '', stage, at, read
     else {
       const got = lineOf(l, m);
       if (fix) short.push({ at: fix, err, ...got }); else { met.set(area, n); found.push(...(got.finds || [])); }
-      const old = got.why || (fix ? '' : notFresh(got.who, { since: since(at), reader, stage, at, area, said: got.said }));
+      const old = got.why || (fix ? '' : notFresh(got.who, { since: since?.(at), reader, stage, at, area, said: got.said, own: got.finds }));
       if (old) err(old); else if (!fix) used.add(got.who);
     }
   }
   why.push(...SWEPT.filter((a) => !met.has(a)).map((a) => `${a}: no line`));
+  const began = [...used].map((id) => Date.parse(reader(id).began)).filter(Boolean);
+  if (began.length) why.push(...(early?.(Math.min(...began)) || []));
   if (full) return why;
   // each short read, after the one before it: what that left, and all that came since
   let from = at, finds = found;
   for (const s of short) {
-    const old = !s.who ? '' : used.has(s.who) ? `agent ${s.who} read this sweep before: a short read is a fresh reader's` : notFresh(s.who, { since: since(s.at), reader, stage, at: s.at, area: 'fixes', said: s.said, from, finds });
+    const old = !s.who ? '' : used.has(s.who) ? `agent ${s.who} read this sweep before: a short read is a fresh reader's` : notFresh(s.who, { since: since?.(s.at), reader, stage, at: s.at, area: 'fixes', said: s.said, own: s.finds, from, finds });
     if (old) s.err(old);
     used.add(s.who); from = s.at; finds = s.finds || [];
   }

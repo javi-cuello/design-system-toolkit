@@ -10,7 +10,8 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { stateDir, plansDir } from './state-dir.mjs';
-import { events, fold, readMain } from './reports.mjs';
+import { events, fold, readMain, storeUnread } from './reports.mjs';
+import { ruled, rulingLines } from './rulings.mjs';
 
 const ID = 'S\\d+[a-z]?';
 // "Current stage: S0", as a line or a heading (never across lines: bin/status reads the stage's fronts from that line on)
@@ -162,21 +163,27 @@ export const logCheckout = (entry, file = exitsFile()) => fs.appendFileSync(file
 /* What holds a stage open is a finite list, closed as it opens (toolkit-standard §D 28; the person, 2026-12-25), in lines the plan shows:
      Reports of S3 (closed 2026-12-24): <id>, <id>                    the list, or "none"; one line a stage
      Reports of S3: <id> shows <criterion id>                          one found since, which shows a criterion of its record failing
-     Reports of S3: <id> off, ruled by <who> (<yyyy-mm-dd>): <why>     one taken off, in three words or more
-   → { closed: that line's ids, null with none; ids: what holds the stage; shows, off; bad: the lines that do not read }. */
+                                                                       (a stage with no record: its Exit command in the criterion's place)
+     Reports of S3: <id> off, ruled by <who> (<yyyy-mm-dd>): <why>     one taken off, in three words or more; the ruling itself stands
+                                                                       written elsewhere (stageList)
+   They stand in the plan's head: a line quoted in its log is history.
+   → { closed: that line's ids, null with none; ids: what holds the stage; shows, off; ruled: each `off` as { id, date, why }; bad: the lines that do not read }. */
+const bare = (l) => l.replace(/[*`]/g, '');
 export const REPORTS_SHAPE = (stage) => `"Reports of ${stage} (closed <yyyy-mm-dd>): <id>, <id>", or "none" for its ids`;
+export const OFF_SHAPE = (stage, id = '<id>') => `"Reports of ${stage}: ${id} off, ruled by <who> (<yyyy-mm-dd>): <why>"`;
 export function reportsOf(text, stage) {
-  const out = { closed: null, shows: [], off: [], bad: [] }, words = (t) => (t.match(/\p{L}{2,}/gu) || []).length;
-  for (const l of shown(text).split('\n')) {
-    const t = l.replace(/[*`]/g, '').replace(/^\s*(?:[-+] )?\s*/, '').trim();
-    const m = t.match(new RegExp(`^Reports of ${stage}(?!\\w)([^:]*):\\s*(.*)$`, 'i'));
-    if (!m) continue;
+  const out = { closed: null, shows: [], off: [], ruled: [], bad: [] }, words = (t) => (t.match(/\p{L}{2,}/gu) || []).length;
+  for (const l of headText(text).split('\n')) {
+    const t = bare(l).replace(/^(?:\[x\]|[^\p{L}])*/iu, '').trim(); // (whatever mark stands before its first word, it is still the plan's own line: read, or said not to read)
+    const m = t.match(new RegExp(`^Reports of ${stage}(?![\\p{L}\\p{N}])([^:]*)(?::\\s*(.*))?$`, 'iu'));
+    if (!m || (m[2] === undefined && !/\b[0-9a-f]{8}\b/.test(m[1]))) continue; // (with no colon, one that names a report)
+    m[2] ??= '';
     const list = /^ \(closed \d{4}-\d{2}-\d{2}\)$/.test(m[1]) && m[2].match(/^(?:none|[0-9a-f]{8}(?:, *[0-9a-f]{8})*)$/);
-    const shows = !m[1] && m[2].match(/^([0-9a-f]{8}) shows ([\w-]+)$/), off = !m[1] && m[2].match(/^([0-9a-f]{8}) off, ruled by [^():]*\p{L}[^():]* \(\d{4}-\d{2}-\d{2}\): (.+)$/u);
+    const shows = !m[1] && m[2].match(/^([0-9a-f]{8}) shows (\S.*)$/), off = !m[1] && m[2].match(/^([0-9a-f]{8}) off, ruled by [^():]*\p{L}[^():]* \((\d{4}-\d{2}-\d{2})\): (.+)$/u);
     if (list && !out.closed) out.closed = list[0] === 'none' ? [] : list[0].split(/, */);
     else if (shows) out.shows.push({ id: shows[1], criterion: shows[2] });
-    else if (off && words(off[2]) > 2) out.off.push(off[1]);
-    else out.bad.push(`"${t}" ${list ? 'is a second closed list: one stands' : `is not written ${REPORTS_SHAPE(stage)}, "Reports of ${stage}: <id> shows <criterion id>", or "Reports of ${stage}: <id> off, ruled by <who> (<yyyy-mm-dd>): <why>"`}`);
+    else if (off && words(off[3]) > 2) { out.off.push(off[1]); out.ruled.push({ id: off[1], date: off[2], why: off[3] }); }
+    else out.bad.push(`"${t}" ${list ? 'is a second closed list: one stands' : `is not written ${REPORTS_SHAPE(stage)}, "Reports of ${stage}: <id> shows <criterion id>", or ${OFF_SHAPE(stage)}`}`);
   }
   return { ...out, ids: [...new Set([...(out.closed || []), ...out.shows.map((s) => s.id)])].filter((id) => !out.off.includes(id)) };
 }
@@ -191,28 +198,46 @@ export function recordOf(text, stage, tree = recordTree()) {
 }
 /* The criteria that keep a phase from closing whatever they would read: no command reads them. */
 export const unreadCriteria = (p) => (p?.criteria || []).filter((c) => !c.read).map((c) => `${c.id}: no command reads it (${c.step || 'no step builds one'})`);
-/* A stage's list with what is wrong with it, `gaps`: a line that does not read, an id no report has, a criterion not in the
-   stage's record, one added to the closed line since, or one gone from the plan while still open. The last two are seen
-   because each id is kept in the exits log the first time any reader (the plan gate, bin/status) finds the list whole:
-   the plan's own text can be edited, and says nothing of what it said before. */
-export function stageList(text, stage, plan, { tree = recordTree(), state = reportState, file = exitsFile() } = {}) {
-  const l = reportsOf(text, stage), gaps = [...l.bad];
+/* A stage's list with what is wrong with it, `gaps`: a line that does not read, an id no report has, one that shows no criterion
+   of the stage's record (its Exit command, where it has none), one added to the closed line since, or one gone from the plan that is
+   not closed. The last two are seen because each id is kept in the exits log the first time any reader (the plan gate, bin/status)
+   finds the list whole: the plan's own text can be edited, and says nothing of what it said before. A log not read whole may hide
+   one. One ruled off by a ruling written nowhere else is a gap too: a line of the plan, a decisions.md, a CLAUDE.md or a standard holds its
+   day, a real one, and its why, as a waiver's ruling does (rulings.mjs). A plan moved and given another title is known by neither: a list kept for a file now gone, whose stage never
+   passed, is this one's where it has its Aim, or names a report of its list, so its ids are asked for too; another project's is not. */
+const aimOf = (text) => section(headText(text), 'Aim').replace(/\s+/g, ' ').trim();
+const listState = (id) => { const s = reportState(id); return s === 'missing' && storeUnread() ? 'unread' : s; };
+const STATES = { open: 'is still open', routed: 'waits for a ruling', unread: 'could not be read as closed', missing: 'is in no store here' };
+export function stageList(text, stage, plan, { tree = recordTree(), state = listState, file = exitsFile(), rulings = rulingLines } = {}) {
+  const l = reportsOf(text, stage), gaps = [...l.bad], torn = tornExits(file), title = planTitle(text), key = path.resolve(String(plan || ''));
   if (!l.closed && (l.shows.length || l.off.length)) gaps.push(`${stage}'s list was never closed: ${REPORTS_SHAPE(stage)}`);
-  let kept = [];
-  if (fs.existsSync(file)) for (const x of fs.readFileSync(file, 'utf8').split('\n')) try { const e = JSON.parse(x); if (e.kind === 'reports' && e.stage === stage && samePlan(e, plan, planTitle(text))) kept.push(e); } catch { /* a torn line: tornExits says it */ }
-  const had = new Set(kept.flatMap((e) => e.ids)), named = [...new Set([...(l.closed || []), ...l.shows.map((s) => s.id)])], criteria = l.shows.length ? (recordOf(text, stage, tree)?.criteria || []).map((c) => c.id) : [];
-  for (const id of named) if (!had.has(id) && state(id) === 'missing') gaps.push(`${stage}'s list names ${id}, which is no report (bin/report list)`);
-  for (const s of l.shows) if (!criteria.includes(s.criterion)) gaps.push(`${stage}'s list says ${s.id} shows ${s.criterion}, which is no criterion of its record (phases.json${criteria.length ? `: ${criteria.join(', ')}` : ' holds none for it'})`);
+  // (the line that takes it off is no ruling, in this plan or a copy of it)
+  const written = l.ruled.length ? [...rulings(), ...shownLines(text).map((x) => x.text)].map(bare).filter((x) => !/\bReports of S\d/i.test(x)) : [];
+  for (const r of l.ruled) if (!ruled(r.date, r.why, () => written)) gaps.push(`${r.id} is off ${stage}'s list by a ruling not found: no line of this plan, a decisions.md, a CLAUDE.md or a standard holds ${r.date}, a day that has been, and "${r.why}"`);
+  if (torn) gaps.push(`${torn} line(s) of the stage exits log could not be read, and each may hold what ${stage}'s list was: mend or remove them in ${file}`);
+  const log = (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '').split('\n').flatMap((x) => { try { return [JSON.parse(x)]; } catch { return []; } });
+  // (a list whose stage passed under a title the plan no longer has was a former plan's, at a path one session's plans share)
+  const over = (e) => log.some((x) => !x.kind && x.stage === stage && x.code === 0 && x.title === e.title && x.at > e.at);
+  const lists = log.filter((e) => e.kind === 'reports' && e.stage === stage && (e.title === title || !over(e))), kept = lists.filter((e) => samePlan(e, plan, title));
+  const named = [...new Set([...(l.closed || []), ...l.shows.map((s) => s.id)])], aim = aimOf(text);
+  const strays = kept.length ? [] : lists.filter((e) => e.title !== title && !fs.existsSync(String(e.plan)) && ((aim && e.aim === aim) || e.ids.some((id) => named.includes(id) || l.off.includes(id))));
+  const had = new Map([...strays, ...kept].flatMap((e) => e.ids.map((id) => [id, e])));
+  const criteria = (recordOf(text, stage, tree)?.criteria || []).map((c) => c.id), cmd = exitCommand(stageRows(text).find((r) => r.id === stage)), shown = criteria.length || !cmd ? criteria : [bare(cmd)];
+  for (const id of named) if (state(id) === 'missing') gaps.push(`${stage}'s list names ${id}, which is no report (bin/report list)`);
+  for (const s of l.shows) if (!shown.includes(s.criterion)) gaps.push(`${stage}'s list says ${s.id} shows ${s.criterion}, which is no criterion of its record (phases.json${criteria.length ? `: ${criteria.join(', ')}` : ` holds none for it: name its Exit command, ${cmd || 'which its row lacks'}`})`);
   if (kept.length && l.closed) for (const id of l.closed) if (!had.has(id) && !l.shows.some((s) => s.id === id)) gaps.push(`${id} was added to ${stage}'s list after it closed: "Reports of ${stage}: ${id} shows <criterion id>", or leave it off, to be fixed after the stage`);
-  for (const id of had) if (!named.includes(id) && !l.off.includes(id) && state(id) === 'open') gaps.push(`${id} was on ${stage}'s list and is still open: put it back, or "Reports of ${stage}: ${id} off, ruled by <who> (<yyyy-mm-dd>): <why>"`);
-  if (l.closed && !gaps.length && (!kept.length || named.some((id) => !had.has(id)))) try { fs.appendFileSync(file, `${JSON.stringify({ kind: 'reports', stage, ids: named, at: new Date().toISOString(), plan: path.resolve(String(plan || '')), title: planTitle(text) })}\n`); } catch { /* read-only: kept next time */ }
+  for (const [id, e] of had) { const is = named.includes(id) || l.off.includes(id) ? null : state(id); if (is) gaps.push(`${id} was on ${stage}'s list${strays.length ? ` in ${e.plan}, a plan now gone,` : ''} and ${STATES[is] || is}: put it back, or ${OFF_SHAPE(stage, id)}`); }
+  if (l.closed && !gaps.length && (named.some((id) => !had.has(id)) || !kept.some((e) => e.plan === key && e.title === title))) try { fs.appendFileSync(file, `${JSON.stringify({ kind: 'reports', stage, ids: [...new Set([...had.keys(), ...named])], at: new Date().toISOString(), plan: key, title, aim })}\n`); } catch { /* read-only: kept next time */ }
   return { ...l, gaps };
 }
-/* Is this line of the shared log the plan's: at its path, or under its title? */
-export const samePlan = (e, plan, title) => path.resolve(String(e.plan || '')) === path.resolve(String(plan || '')) || (!!title && e.title === title);
+/* Is this line of a shared log the plan's: at its path, or under its title where the path it names holds no such plan now (it
+   moved)? Two plans of one title, each at its own path, are two. */
+const planAt = (plan) => { try { const t = fs.readFileSync(plan, 'utf8'); return { title: planTitle(t), aim: aimOf(t) }; } catch { return { title: null, aim: '' }; } }; // (what names a plan, wherever its file is; nothing where it is gone)
+const titleAt = (plan) => planAt(plan).title;
+export const samePlan = (e, plan, title) => path.resolve(String(e.plan || '')) === path.resolve(String(plan || '')) || (!!title && e.title === title && titleAt(e.plan) !== title);
 /* A stage passed: a logged 0 of its own exit command, logged for this plan (the log is shared by every plan): at its
    path, or under its title (its first `# ` line), which a plan keeps when the session-start hook has it moved to the next
-   session's path. Two plans sharing a title would share their exits. */
+   session's path (samePlan). */
 // (the head's own title line, fence-aware: a fenced "# " in an untitled plan is no title, S28's review)
 export const planTitle = (text) => { const { title } = headRange(text); return title < 0 ? null : String(text).split('\n')[title].replace(/^# +/, '').trim() || null; };
 const passes = (row, exits, plan, title) => exits.filter((e) => e.stage === row.id && e.code === 0 && e.command === exitCommand(row) && samePlan(e, plan, title));
@@ -233,6 +258,7 @@ const waived = (text, id) => deviates(text, `exit ${id}\\s*:\\s*`);
    then Impact ÷ Size, then row order. A table without any of the four columns is an older plan: warned (orderWarning),
    never refused; a table with any of them is held to all four. */
 export const ORDER_COLUMNS = ['Needs', 'Unblocks', 'Impact', 'Size'];
+const SIZE = ORDER_COLUMNS.at(-1);
 export const IMPACT = { speed: 3, aim: 3, stage: 2, upkeep: 1 };
 export const SIZES = [1, 3, 5, 10];
 // a cell's entries: split at commas and semicolons outside parentheses, a "person:" entry running to the next semicolon
@@ -288,7 +314,7 @@ export function stageOrder(text, plan, exits = loggedExits(), blocks = reportSta
     const needs = shaped ? entries(cellOf(row, 'Needs')).map(needOf) : [];
     const unblocks = shaped ? entries(cellOf(row, 'Unblocks')).map(needOf) : [];
     const kind = String(cellOf(row, 'Impact') || '').replace(/[`*_]/g, '').trim().toLowerCase().split(/\W/)[0], impact = IMPACT[kind];
-    const size = Number(String(cellOf(row, 'Size') || '').replace(/[`*_]/g, '').trim().match(/^\d+/)?.[0]);
+    const size = Number(String(cellOf(row, SIZE) || '').replace(/[`*_]/g, '').trim().match(/^\d+/)?.[0]);
     return { id: row.id, row, backlog, exited: !backlog && passed(row, exits, plan, planTitle(text)), done: !backlog && (passed(row, exits, plan, planTitle(text)) || waived(text, row.id)), owes: !backlog && !waived(text, row.id) && owesCheckout(row, exits, plan, planTitle(text)), needs, unblocks, outside: unblocks.filter(OUTSIDE), kind, impact, size: SIZES.includes(size) ? size : undefined };
   };
   const stages = rows.map((r) => read(r, false));
@@ -383,19 +409,32 @@ export function numberingGaps(text) {
    path, since a plan carries no id of its own and its title and Aim are what a re-validation may edit; a path changes
    when a session takes a plan up (mv), so a first sight is no proof the stage is fresh: past REVALIDATE_FROM it owes
    the lines unless its stage is the table's first row (a plan just laid out). On the rule's start day a first sight
-   owes none: those plans were current before this machine watched them. */
+   owes none: those plans were current before this machine watched them. The plan's title is kept beside it, so one that
+   moved in the middle of its stage has `began`, the day the stage became current at the path it left: what a stage owes
+   as it opens (openingGaps) is not asked twice. */
 export const REVALIDATE_FROM = '2026-12-15';
 export const currentFile = () => path.join(stateDir(), 'toolkit-stage-current.jsonl');
 const day = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-/* The record of `plan`'s current `stage`, written when it changed: { stage, since, first }. `today` for the tests. */
+/* The record of `plan`'s current `stage`, written when it, the title or the Aim changed: { stage, since, first, title, aim, began, was }. `today` for the tests. */
 export function noteCurrent(plan, stage, today = day(), file = currentFile()) {
   const key = path.resolve(String(plan || ''));
-  let last = null;
-  try { for (const l of fs.readFileSync(file, 'utf8').split('\n')) { try { const r = JSON.parse(l); if (r.plan === key) last = r; } catch { /* a torn line */ } } } catch { /* none yet */ }
-  if (last && last.stage === stage) return last;
-  const rec = { plan: key, stage, since: today, first: !last };
+  let last = null, left = null; const { title, aim } = planAt(key);
+  try { for (const l of fs.readFileSync(file, 'utf8').split('\n')) { try { const r = JSON.parse(l); if (r.plan === key) last = r; else if (title && r.title === title && r.stage === stage) left = r; } catch { /* a torn line */ } } } catch { /* none yet */ }
+  const held = last && last.stage === stage;
+  if (held && (!title || (last.title === title && (!aim || last.aim === aim)))) return last;
+  // (`was`: the titles this plan had, so one moved and then given another is still followed to where it was: placesOf. Given another as its next stage
+  // opens, it is the same plan by its Aim; with another Aim the file was taken for another plan)
+  const its = last && (held || (!!aim && last.aim === aim));
+  const was = [...new Set([...(its && last.title && last.title !== title ? [...(last.was || []), last.title] : (last?.title === title ? last : left)?.was || [])])];
+  const rec = { ...(held ? last : { plan: key, stage, since: today, first: !last, ...(left && titleAt(left.plan) !== title ? { began: left.began || left.since } : {}) }), ...(title ? { title } : {}), ...(aim ? { aim } : {}), ...(was.length ? { was } : {}) };
   try { fs.appendFileSync(file, JSON.stringify(rec) + '\n'); } catch { /* read-only: seen again next time */ }
   return rec;
+}
+/* Every path a plan is on record at, by the stage exits log and the current stages' (it moves with the session that takes it up). */
+export function placesOf(plan, title, files = [exitsFile(), currentFile()]) {
+  const all = files.flatMap((f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '').split('\n')).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
+  const key = path.resolve(String(plan)), titles = [title, ...(all.filter((e) => e?.plan && path.resolve(String(e.plan)) === key && e.title === title).at(-1)?.was || [])];
+  return [...new Set([key, ...all.filter((e) => e?.plan && titles.some((t) => samePlan(e, plan, t))).map((e) => path.resolve(String(e.plan)))])];
 }
 /* The current stage's own section: from its "Current stage:" line to the next heading. */
 export function currentSection(text) {
@@ -428,17 +467,16 @@ export function revalidationGaps(text, rec) {
   else if (t.miss.length) gaps.push(`${id}'s Tokens line to answer ${t.miss.map((x) => `"${x}:"`).join(', ')} (§D 28 Tokens)`);
   return gaps;
 }
-/* What a stage lacks to open finite (§D 28): its closed list, and a command for each criterion of its record. One that
-   became current before REPORTS_FROM is asked for neither here; a list it holds is judged whenever it was written. */
+/* What a stage lacks to open finite (§D 28): its closed list, and for each criterion of its record a command that reads it or a
+   step that builds one (its exit wants the command). One that became current before REPORTS_FROM is asked for neither here; a list it holds is judged whenever it was written. */
 export const REPORTS_FROM = '2026-12-25';
 export function openingGaps(text, rec, plan, on = {}) {
   if (!rec) return [];
   const id = rec.stage, l = stageList(text, id, plan, on), gaps = l.gaps.map((g) => `${g} (§D 28)`);
-  if (rec.since < REPORTS_FROM) return gaps;
-  if (!l.closed && !gaps.length) gaps.push(`the reports that hold ${id} open, a line closed as it opens: ${REPORTS_SHAPE(id)}; any other is fixed after the stage (§D 28)`);
-  // (a record opened before it is asked at its exit: a plan moved to a new path is first seen again, in the middle of its stage)
-  const record = recordOf(text, id, on.tree), owed = record?.opened < REPORTS_FROM ? [] : unreadCriteria(record);
-  return [...gaps, ...owed.map((c) => `a command for each criterion ${id} opens with (phases.json): ${c} (§D 28)`)];
+  if ((rec.began || rec.since) < REPORTS_FROM) return gaps;
+  if (!l.closed && !gaps.length) gaps.push(`the reports that hold ${id} open, a line of the plan's head closed as it opens: ${REPORTS_SHAPE(id)}; any other is fixed after the stage (§D 28)`);
+  const owed = (recordOf(text, id, on.tree)?.criteria || []).filter((c) => !String(c.step || '').trim());
+  return [...gaps, ...unreadCriteria({ criteria: owed }).map((c) => `a command for each criterion ${id} opens with, or the step that builds it (phases.json): ${c} (§D 28)`)];
 }
 /* What a staged plan lacks before full-size work: one "Current stage:" line; a "Stage: Sx" line under the Goal naming
    it, or a dated "Deviation (YYYY-MM-DD): <why>" there for a piece of another stage; and a logged exit 0 for every stage
@@ -590,7 +628,7 @@ export function lessonGaps(st, text, goal, piece, { now = Date.now(), refusals =
    in it until a whole Revalidated line dated on or after the day its Size ran out says it holds or what it adjusted, as
    the stall count asks: an overrun stage is re-shaped, never extended by default. `today` for the tests. */
 export function sizeGaps(text, rec, today = new Date()) {
-  const row = rec && stageRows(text).find((r) => r.id === rec.stage), size = parseFloat(cellOf(row, 'Size'));
+  const row = rec && stageRows(text).find((r) => r.id === rec.stage), size = parseFloat(cellOf(row, SIZE));
   if (!row || !Number.isFinite(size) || !rec.since) return [];
   const out = new Date(`${rec.since}T12:00:00`);
   out.setDate(out.getDate() + Math.ceil(size));

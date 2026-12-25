@@ -68,7 +68,7 @@ bin/report open --where tools/parity/diff.mjs:40 --repro "<command>" --expected 
 | Fix it with a test | that session | a `Report: <id>` trailer, landed |
 | Rerun the repro | the project | `bin/report confirm <id>` |
 | Hand a report to another session | the session it is routed to | `bin/report route <id> <session>` |
-| Before a checkout or a stage exit | every session | `bin/status --due`; `--exit` refuses while any is due, or with no principles review |
+| Before a checkout or a stage exit | every session | `bin/status --due`; `--exit` refuses with no closed list, a listed report open, or no review |
 
 A report on a file that already has one asks: `--same <id>` joins it, `--new` opens another. The rest is in [`reports.mjs`](reports.mjs)'s header.
 
@@ -112,7 +112,7 @@ A project's start says, once, each reading a land moved in it on purpose: a `Rea
 | `state.mjs` | the reports log and each project's memory, shared between machines through a private git repo (`bin/state`) |
 | `clear-prune.mjs` | keeps one session per name: other idle copies of a name, and stubs with no message, go to the Trash |
 | `gates-bench.mjs`, `hook-answers.mjs` | what suites share |
-| `loose-ends.mjs`, `loose-ends-history.mjs`, `said-text.mjs` | loose ends in a change, message or session |
+| `loose-ends.mjs`, `loose-ends-history.mjs`, `said-text.mjs`, `rulings.mjs` | loose ends in changes and messages |
 | `token-measure.mjs` | token use before vs after (`--before`, `--after`, `--project`) |
 
 Each file's full job is under [What each file does](REFERENCE.md#what-each-file-does). A plan's Claims weigh who reads the touched files; this command lists them:
