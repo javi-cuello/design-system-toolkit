@@ -20,7 +20,8 @@ const runStep = (step, repo, { env, timeout, held }) => new Promise((done) => {
   const end = (status) => {
     clearTimeout(timer); ended?.();
     const out = text.trimEnd(), lines = late ? [] : out.split('\n').map((l) => l.trim()).filter(Boolean);
-    done({ status, out, first: (lines[0] || '').startsWith(`${step.label}:`) ? lines[0].slice(step.label.length + 1).trim() : lines[0] || '', last: lines.at(-1) || '', why: late ? `stopped after ${Math.ceil(timeout / 1000)} s, the time its steps had left` : `exit ${status}` });
+    // (a step stopped for its time is no pass, though the shell itself had already ended well)
+    done({ status: late ? null : status, out, first: (lines[0] || '').startsWith(`${step.label}:`) ? lines[0].slice(step.label.length + 1).trim() : lines[0] || '', last: lines.at(-1) || '', why: late ? `stopped after ${Math.ceil(timeout / 1000)} s, the time its steps had left` : `exit ${status}` });
   };
   child.stdout.on('data', (c) => { text += c; });
   child.stderr.on('data', (c) => { text += c; });

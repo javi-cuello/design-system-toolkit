@@ -527,12 +527,12 @@ export function continued(plan, part, stopped) {
 export const continuedName = (call, stopped, n) => `${call.replace(/, storing the walk$/, '').replace(/, continued .*$/, '')}, continued (${n}) at walk ${stopped.at + 1} of ${stopped.of} of set ${stopped.id}`;
 
 export function calls(plan, settings = {}) {
-  const parts = sized(plan);
-  if (!parts.length) throw new Error('the plan holds no component set');
+  const parts = sized(plan), tokens = [{ call: 'what the components bind', code: boundCode(settings), handover: true }, ...tokensSteps(settings)];
+  // (a library of tokens alone: the tokens call's holder is the whole run)
+  if (!parts.length) return tokens;
   const say = (p, i) => `part ${i + 1} of ${parts.length}: ${p.slice ? `walks ${Object.values(p.slice)[0][0] + 1}–${Object.values(p.slice)[0][1]} of ${p.of} of one set` : `${p.walks} walks`} on page${p.pages.length > 1 ? 's' : ''} ${p.pages.join(', ')}`;
   return [
-    { call: 'what the components bind', code: boundCode(settings), handover: true },
-    ...tokensSteps(settings),
+    ...tokens,
     ...storeCode(parts[0], settings).map((code, i, all) => (i < all.length - 1 ? { call: `${say(parts[0], 0)}, storing the walk: its code, part ${i + 1} of ${all.length}, kept for the last`, code, keeps: true } : { call: `${say(parts[0], 0)}, storing the walk`, code, part: parts[0] })),
     ...parts.slice(1).map((p, i) => ({ call: say(p, i + 1), code: partCode(p), part: p })),
     // (last, another library's components the parts met, and those met inside them: made again while it answers

@@ -29,6 +29,8 @@ let asked = [];
 let a = alerts(repo, (args) => { asked = args; return "high\nmedium\nhigh\n"; });
 ok("every page of alerts is read", asked.includes("--paginate"));
 ok("open alerts are counted by severity", a.open === 3 && a.by.high === 2 && a.by.medium === 1);
+asked = null; a = alerts(repo, (args) => { asked = args; return "high\nwarning\n"; }, "code-scanning");
+ok("code-scanning alerts are read as the others are, each by its own severity", a.open === 2 && a.by.warning === 1 && asked.some((x) => /\/code-scanning\/alerts/.test(x)) && asked.some((x) => /rule\.severity/.test(x)));
 a = alerts(repo, () => "");
 ok("no open alert is zero, not unread", a.open === 0 && !a.unread);
 a = alerts(repo, () => { const e = new Error("gh failed"); e.stderr = "To get started with GitHub CLI, please run:  gh auth login\n"; throw e; });

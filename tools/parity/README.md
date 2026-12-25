@@ -90,7 +90,7 @@ Each module's full job is in its header comment and in the [modules table](REFER
 ## Test
 
 ```sh
-for t in tools/parity/test-*.mjs; do node "$t" || break; done
+for t in tools/parity/test-*.mjs; do node "$t"; s=$?; [ $s = 0 ] || [ $s = 77 ] || exit 1; done
 ```
 
 Some tests need Chrome. Without it they print `skip:` and exit 77. See [Tests](REFERENCE.md#tests).

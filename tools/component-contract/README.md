@@ -99,7 +99,7 @@ node tools/component-contract/official.mjs --project <label>
 node tools/component-contract/contract-rows.mjs --live <project> <page name…> --file <library key>
 ```
 
-Each script's header gives its usage; [modules](REFERENCE.md#modules) says what every flag does.
+Each script's header gives its usage; [modules](REFERENCE.md#modules) says what the main flags do.
 
 ## What it reads and writes
 

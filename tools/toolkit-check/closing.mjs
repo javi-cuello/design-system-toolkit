@@ -301,12 +301,13 @@ export function reviewBranches(repo) {
     .map((b) => ({ branch: b, commits: Number(git(repo, ['rev-list', '--count', `main..${b}`])) || 0 }));
 }
 
-/* The repo's open security alerts (Dependabot), read through gh: nineteen sat unread for a day because nothing
-   here said them (2026-11-01). gh absent, signed out or offline is said as not read, never as none. `ask` is the
+/* The repo's open alerts of one `kind` (dependabot, code-scanning), read through gh: nineteen sat unread for a day because nothing
+   here said them (2026-11-01), and 240 of CodeQL's for eight weeks. gh absent, signed out or offline is said as not read, never as none. `ask` is the
    gh call, given by the test. */
-export function alerts(repo, ask = (args) => execFileSync('gh', args, { cwd: repo, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'pipe'] })) {
+export function alerts(repo, ask = (args) => execFileSync('gh', args, { cwd: repo, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'pipe'] }), kind = 'dependabot') {
+  const severity = kind === 'dependabot' ? '.security_advisory.severity' : '(.rule.security_severity_level // .rule.severity)';
   let rows;
-  try { rows = ask(['api', '--paginate', 'repos/{owner}/{repo}/dependabot/alerts?state=open&per_page=100', '--jq', '.[] | .security_advisory.severity']).split('\n').filter(Boolean); }
+  try { rows = ask(['api', '--paginate', `repos/{owner}/{repo}/${kind}/alerts?state=open&per_page=100`, '--jq', `.[] | ${severity}`]).split('\n').filter(Boolean); }
   catch (e) { return { unread: String((e && (e.stderr || e.message)) || e).trim().split('\n')[0].slice(0, 120) }; }
   const by = {};
   for (const sev of rows) by[sev] = (by[sev] || 0) + 1;
@@ -501,9 +502,11 @@ export async function pass(repos, { brief: BRIEF = false, contract, out = consol
       }
       // not on the Stop hook's brief pass, which has 20 s and runs every turn: a network call there can cost 5 of them
       if (name === 'toolkit' && !BRIEF) {
-        const a = alerts(repo);
-        if (a.unread) say(`  (security alerts not read: ${a.unread})`);
-        else if (a.open) flag(`${a.open} open security alert(s) (${Object.entries(a.by).map(([k, n]) => `${n} ${k}`).join(', ')}): update the lockfile that pins each (gh api repos/{owner}/{repo}/dependabot/alerts)`);
+        for (const [kind, what, then] of [['dependabot', 'security', 'update the lockfile that pins each'], ['code-scanning', 'code-scanning', 'fix each, or dismiss it there with its reason']]) {
+          const a = alerts(repo, undefined, kind);
+          if (a.unread) say(`  (${what} alerts not read: ${a.unread})`);
+          else if (a.open) flag(`${a.open} open ${what} alert(s) (${Object.entries(a.by).map(([k, n]) => `${n} ${k}`).join(', ')}): ${then} (gh api repos/{owner}/{repo}/${kind}/alerts)`);
+        }
       }
       if (!s.dirty.length && !unfetched && !upstreamLines(s).length && !s.facing.length && !traced.length) say('  clean, shipped');
     } catch (e) { flag(`the closing pass could not read this repo: ${String(e.message || e).split('\n')[0].slice(0, 200)}; the other repos are still listed`); }

@@ -1877,10 +1877,17 @@ function screenChanges(oldTree, newTree) {
   return { lines, moved };
 }
 
+/* The folder of kept run details, made with a .gitignore of its own: no project has to know it to keep it out of git. */
+function logDir(dir) {
+  fs.mkdirSync(dir, { recursive: true });
+  const own = path.join(dir, '.gitignore');
+  if (!fs.existsSync(own)) fs.writeFileSync(own, '*\n');
+}
+
 /* A run's detail, kept in a file rather than scrolled past; the newest five. */
 function keepLog(dir, kind, text, now) {
   if (!dir) return null;
-  fs.mkdirSync(dir, { recursive: true });
+  logDir(dir);
   const file = path.join(dir, `${kind}-${now.toISOString().replace(/[:.]/g, '-')}.log`);
   fs.writeFileSync(file, text);
   for (const old of fs.readdirSync(dir).filter((f) => new RegExp(`^${kind}-\\d`).test(f)).sort().slice(0, -5)) fs.rmSync(path.join(dir, old));
@@ -2200,4 +2207,4 @@ function iconComponentName(page, name) {
   return own.replace(/^_/, '').indexOf(pageName.replace(/^_/, '')) === 0 ? own : `${pageName}/${own}`;
 }
 
-module.exports = { remoteKept, recordUnreadKeys, ARRIVALS, alignReleases, versionLess, attrsOrdered, recordedFields, knownFor, GRADE_RULES, gradeOf, storedGrade, DEFAULT_PATHS, PATH_KEYS, paths, iconComponents, iconComponentName, mergeTokens, diff, grade, gradeLines, recordChanges, readChanges, writeChanges, emptyChange, replaceFiles, pruneSpecs, goneFolders, folderOf, foldersOf, iconFilesOf, clashSuffixOf, recordOf, writeLibrary, writeScreens, readSpec, readSpecs, readScreen, readScreens, screenWalks, screenIds, STATES, FRAME_NAME };
+module.exports = { remoteKept, logDir, recordUnreadKeys, ARRIVALS, alignReleases, versionLess, attrsOrdered, recordedFields, knownFor, GRADE_RULES, gradeOf, storedGrade, DEFAULT_PATHS, PATH_KEYS, paths, iconComponents, iconComponentName, mergeTokens, diff, grade, gradeLines, recordChanges, readChanges, writeChanges, emptyChange, replaceFiles, pruneSpecs, goneFolders, folderOf, foldersOf, iconFilesOf, clashSuffixOf, recordOf, writeLibrary, writeScreens, readSpec, readSpecs, readScreen, readScreens, screenWalks, screenIds, STATES, FRAME_NAME };

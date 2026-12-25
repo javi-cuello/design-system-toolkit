@@ -195,7 +195,7 @@ async function deliver(project, kind, payload, { say, under, audit = true } = {}
   if (red) process.stdout.write(`${red.out}\n`);
   let failed = red && `the snapshot is written, but the required step "${red.step.label}" failed: ${red.first || red.why}.`;
   if (P.logs) {
-    fs.mkdirSync(P.logs, { recursive: true });
+    mods.store.logDir(P.logs);
     const log = path.join(P.logs, `${kind}-steps-${new Date().toISOString().replace(/[:.]/g, '-')}.log`);
     fs.writeFileSync(log, kept.join('\n\n') + '\n');
     for (const old of fs.readdirSync(P.logs).filter((f) => f.startsWith(`${kind}-steps-`)).sort().slice(0, -5)) fs.rmSync(path.join(P.logs, old));

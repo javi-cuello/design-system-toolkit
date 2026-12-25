@@ -1,6 +1,6 @@
 # Figma standard — how a design-system library is built in Figma
 
-**Version 2.42.1** — history in [`changelog/figma-standard.md`](changelog/figma-standard.md).
+**Version 2.42.2** — history in [`changelog/figma-standard.md`](changelog/figma-standard.md).
 
 **Scope.** How a component library is built inside Figma: variant axes and states, how everything in it is named (components, properties and their values, parts, layers, pages, tokens and styles, which code takes as written), page structure, and the token rules that only Figma can hold. How any rule is admitted, enforced, changed and retired is [`toolkit-standard.md`](toolkit-standard.md)'s (§C).
 
@@ -186,7 +186,9 @@ Cite a rule as `figma-standard rule N`.
 
     *Evidence:* (Mechanism, not an incident.) The single-option probe, 2026-08-13, was silent on a live library's 54 sets and fired on a probe set; no library has yet shown the other two.
 
-   *Reviewed:* `skills/figma-components-audit/SKILL.md` "bin/closing --judgement figma-standard" — at each audit: the session's schema probe lists single-option axes, and stray options and visibility-only axes are the reader's.
+   *Checked:* `skills/figma-components-audit/tests/test-audit.mjs` "an axis with one option is a breaking properties question"; `skills/figma-components-audit/tests/test-audit.mjs` "an axis that only shows or hides a layer is a breaking boolean question".
+
+   *Reviewed:* `skills/figma-components-audit/SKILL.md` "bin/closing --judgement figma-standard" — at each audit: an option left behind by a rename is the reader's.
 
 36. **An interactive component carries the full state set of its archetype.** The archetype's states are the ones this library's own components of the same kind use, never a fixed table. A state missing on one component is a question; missing library-wide it is conformance (a touch-first library has no `Hover`). Whether a control should carry the loading state is a judgement to surface, not assume.
 

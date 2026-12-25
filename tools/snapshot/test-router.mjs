@@ -462,6 +462,14 @@ test('a step\'s label is read as text, never as a pattern', async () => {
   assert.deepEqual(firsts, ['3 made', 'done']);
 });
 
+test('a step stopped for its time is no pass, though its shell had ended well and left a child running', async () => {
+  const { createRequire } = await import('node:module');
+  const { runSteps } = createRequire(import.meta.url)('./after-steps.cjs'), whys = [];
+  process.env.TOOLKIT_AFTER_STEPS_MS = '1500';
+  try { const red = await runSteps([{ label: 'build', run: 'echo built; sleep 60 &', required: true }], os.tmpdir(), { after: (s, r) => whys.push([r.status === 0, r.why]) }); assert.ok(red, 'the step passed'); } finally { delete process.env.TOOLKIT_AFTER_STEPS_MS; }
+  assert.deepEqual(whys, [[false, 'stopped after 2 s, the time its steps had left']]);
+});
+
 test('deliveries to one project are serialised, and two projects still run at once', async () => {
   const { root } = world([]);
   const made = [];
@@ -547,6 +555,7 @@ test('snapshot-standard 12: a step\'s detail goes to .snapshot-logs, newest five
   assert.equal(kept.length, 5);
   assert.match(fs.readFileSync(path.join(logs, kept.sort().pop()), 'utf8'), /detail 40/);
   assert.ok(!/detail 40/.test(last), 'the detail stayed out of the answer');
+  assert.equal(fs.readFileSync(path.join(logs, '.gitignore'), 'utf8'), '*\n', 'the folder keeps itself out of the project\'s git');
 });
 
 test('snapshot-standard 13: an unidentified payload after an identified one is refused, never given the last one\'s file', async () => {

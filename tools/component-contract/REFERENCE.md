@@ -235,12 +235,15 @@ On every component stored on 2026-10-05 — 419, across four projects — every 
 | `css-values.json` | Each of those properties' words and value types, the same of each property mdn-data marks experimental, the words any colour takes, and CSS's selectors, at-rules, functions and units, written by the same command: what a feature's CSS side is held to. |
 | `figma-nodes.json` | Each Figma node type's properties and methods, and the words each field of a node or value object takes, from the plugin typings: the offline stand-in's node types, and what a feature's Figma side is held to (`offline-figma.mjs --node-sets`). |
 | `platform-fields.json` | Each node type's fields in Figma's REST API and the words of one that takes only words (rest-api-spec), and the members of the DOM's `Node` (@webref/idl), for a feature whose Figma side only REST says, or whose CSS side is the document itself; made again from `vendor/` by `coverage.mjs --fields-from`. |
+| `html-content.json` | What each HTML element may hold and where it may stand, from the HTML Standard's index of elements: read by `html-content.mjs` and `ships.mjs`. |
+| `html-rendering.json` | The properties the HTML Standard's own sheet gives each element by its name alone: read by `to-code.mjs`. |
+| `walk-releases.json` | The keys each release of the snapshot plugin began to write: read by `derive.cjs`, `eval-compare.mjs` and the parity gates, to tell a field Figma lacks from one an older walk never read. |
 
 `probe-dash.mjs` is a probe, not a module: `node tools/component-contract/probe-dash.mjs` renders `border: Npx dashed` in headless Chrome at six widths and prints the dash and gap pixel runs from a screenshot, the measure behind `to-figma.mjs` `dashedFor`.
 
 ## Tests
 
-Each module's `test-<module>.mjs` is named in its section above; `bin/check` runs every one by discovery.
+A module's test is `test-<module>.mjs`, or `test-<module>-<part>.mjs` for a part of its cases; `bin/check` runs every one by discovery.
 
 ## The rounds ledger
 

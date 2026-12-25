@@ -73,6 +73,15 @@ for (const [id, gaps] of leaned) {
 // a kept probe is a fact's: none stands in probes/ with no entry of its id
 const { probeIds } = await import('./probes/probe.mjs');
 assert.deepEqual(probeIds().filter((id) => !byId.has(id)), [], 'every kept probe has its fact in figma-facts.json');
+// every probe's code is one a Figma run can take, and its check never holds on a reading that says nothing (a throw is said
+// as not holding, probe.mjs); what Figma itself answers needs a run in the app
+{ const Body = (async () => {}).constructor, wrong = [];
+  for (const id of probeIds()) {
+    const p = await import(`./probes/${id}.mjs`);
+    try { new Body('figma', p.code); } catch (e) { wrong.push(`${id}: its code does not parse: ${e.message}`); }
+    try { if (p.holds({}).holds !== false) wrong.push(`${id}: holds on no reading`); } catch { /* not holding */ }
+  }
+  assert.deepEqual(wrong, [], 'each kept probe parses, and holds on nothing it was not given'); }
 // a group's probe refuses a reading where the group stays, or its box is not its layers' union
 { const { holds } = await import('./probes/group-follows-its-children.mjs');
   const kid = (box, constraints) => ({ name: 'a', box, constraints }), group = (box, kids, constraints = null) => ({ name: 'g', box, constraints, in: kids });

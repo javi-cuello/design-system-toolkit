@@ -1,6 +1,7 @@
 /*
- * tools/parity/parity-report.mjs — the one writer of the saved verdict, part of the design-to-code parity
- * engine (README.md here; the method is skills/design-code-parity).
+ * tools/parity/parity-report.mjs — the one writer of the parity run's saved verdict, part of the
+ * design-to-code parity engine (README.md here; the method is skills/design-code-parity). The code
+ * audit saves its own file, report.json (external.mjs).
  *
  * The parity run's saved verdict: the one file a docs site, a dashboard or a
  * tracker reads to say whether each component matches its design. Every
