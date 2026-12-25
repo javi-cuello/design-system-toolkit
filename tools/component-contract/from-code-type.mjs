@@ -118,6 +118,25 @@ export function eachRule(sheets, take, off = sheetOff) {
   for (const sh of sheets) open(sh);
 }
 
+/* Whether what names an element (its class, id, name, data-* or its style) sets a cursor: a rule that holds on an element of
+   no kind with those names and not on one with none, which tells a class from the page's `*` where both give one cursor. A
+   nested rule is asked under the rules it sits in (css-nesting-1 §3). `each` is eachRule: a sheet of another origin is said
+   there. Runs in the page (passed as source); tested by test-to-figma-update.mjs. */
+export const namedSetsSource = () => `(n) => (${namedSets})(n, ${eachRuleSource()})`;
+function namedSets(n, each) {
+  const [named, plain] = ['', ''].map(() => document.createElement('no-kind'));
+  // our words (class, id, style, name): the attributes that say which element this is or how it looks, as bareCursor's
+  for (const { name, value } of n.attributes) if (/^(class|id|style|name)$|^data-/.test(name)) named.setAttribute(name, value);
+  let sets = !!named.style.cursor;
+  each(document.styleSheets, (r) => {
+    if (sets || !r.style || !r.style.cursor) return;
+    let sel = r.selectorText || '&';
+    for (let p = r.parentRule; p; p = p.parentRule) if (p.selectorText) sel = sel.includes('&') ? sel.replace(/&/g, `:is(${p.selectorText})`) : `:is(${p.selectorText}) :is(${sel})`;
+    try { sets = named.matches(sel) && !plain.matches(sel); } catch { /* a selector no element answers to (a pseudo-element's) */ }
+  });
+  return sets;
+}
+
 /* What the page reads of a text's type: its computed values, and what a text with no style says beside them (spacing,
    case, decoration). A line an ancestor draws is drawn on the text and not in its own computed value (decoration is
    not inherited): propagated to what is in the flow, a flex item too, never to what is out of it or inside an atomic
