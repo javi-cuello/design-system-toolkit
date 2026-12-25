@@ -6,10 +6,11 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { principles, wrongs, worse, lost, table, counts, listOf, holds } from './principles.mjs';
+import { principles, ofScripts, wrongs, worse, lost, table, counts, listOf, holds } from './principles.mjs';
 import { readItems, keyOf } from '../shared/count.mjs';
 import { cleared, scratchRepo } from '../shared/scratch-repo.mjs';
 import { phasesIn, uncounted } from '../shared/land-counts.mjs';
+import { parted } from '../shared/part.mjs';
 import { record } from '../component-contract/reads-twice.mjs';
 import { readTags } from '../component-contract/coverage.mjs';
 
@@ -17,6 +18,10 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 let n = 0;
 // `why` that takes a run to say is given as a function, run only where the case fails: said beforehand, each such case ran twice
 const ok = (name, cond, why = '') => { n++; if (!cond) assert.fail(`${name}\n${typeof why === 'function' ? why() : why}`); console.log('ok  ' + name); };
+
+// (a part of the suite: the counters of some of the scripts, each fault still planted beside every other, and the scratch cases)
+const CODE = join(HERE, '../..'), real = listOf(CODE), { mine } = parted(), idsOf = (l) => l.flatMap((p) => p.parts).filter((x) => x.id).map((x) => x.id);
+const ids = idsOf(real), own = new Set(idsOf(ofScripts(real, () => mine()))), scratch = [mine(), mine(), mine()];
 
 const root = mkdtempSync(join(tmpdir(), 'test-principles-'));
 const { put, git } = scratchRepo(root);
@@ -36,6 +41,12 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   put('standards/toolkit-standard.md', md());
   git('init', '-q'); git('add', '.'); git('commit', '-qm', 'base'); git('update-ref', 'refs/remotes/origin/main', 'HEAD');
 
+  const red = (name, why) => { const r = run('--check'); ok(name, r.status === 1 && why.test(r.out), r.out); };
+  const green = (name) => { const r = run('--check'); ok(name, r.status === 0, r.out); };
+  const back = () => { git('checkout', '-q', '.'); git('clean', '-fdq'); };
+
+  // (each of these three starts from the same commit with nothing changed: a part of the suite for each)
+  if (scratch[0]) {
   // the list
   ok('a whole list passes', !wrongs(list(), root).length, wrongs(list(), root).join('\n'));
   ok('a part after the list is no part of it', list()[0].parts.length === 2);
@@ -49,6 +60,17 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   ok('an id listed twice is refused', /A1: listed twice/.test(wrongs(list([COUNTER, COUNTER]), root)));
 
   ok('a stage past the ninth is one', list(['  - no check (S10): word lists'])[0].parts[0].none === 'S10');
+
+  // the counters dealt over machines: each script's in one part, its own together, and a worse number red in the part that counts it
+  { const parts = [0, 1, 2, 3].map((i) => { const p = parted([`--part=${i}/4`]); return ofScripts(real, () => p.mine()); }), scripts = parts.map((l) => new Set(l.flatMap((p) => p.parts).filter((x) => x.id).map((x) => x.script)));
+    ok('every counter is in one part of the list, one script\'s never in two, and every other part in all', parts.flatMap(idsOf).sort().join() === [...ids].sort().join() && scripts.flatMap((s) => [...s]).length === new Set(scripts.flatMap((s) => [...s])).size && parts.every((l) => l.length === real.length && l.every((p, i) => p.parts.filter((x) => !x.id).length === real[i].parts.filter((x) => !x.id).length)));
+    put('tools/other.mjs', COUNT); put('standards/toolkit-standard.md', md([COUNTER, '  - `A2` marks right: `tools/other.mjs --count`', TEST])); git('add', '.'); git('commit', '-qm', 'two counters'); git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    put('data/b', 'MARK');
+    const [zero, one, none] = ['0/2', '1/2', '2/3'].map((p) => run('--check', `--part=${p}`));
+    ok('a part counts and compares its own counters alone', [zero, one].every((r, i) => r.status === 1 && r.out.includes(`A${i + 1}: newly bad: data/b`) && !r.out.includes(`A${2 - i}:`)), `${zero.out}\n${one.out}`);
+    ok('…and one with no counter to count is red, never green', none.status === 1 && /had nothing to run/.test(none.out), none.out);
+    put('standards/toolkit-standard.md', md([COUNTER, TEST])); ok('…a counter taken off the list is red in each', ['0/1', '1/2'].every((p) => /^A2: origin\/main counts it and this list does not$/m.test(run('--check', `--part=${p}`).out)));
+    git('reset', '-q', '--hard', 'HEAD~1'); git('update-ref', 'refs/remotes/origin/main', 'HEAD'); }
 
   // the reader
   ok('each number is its script\'s, with its total and its commit', new RegExp(`A1  1 of 3 +marks left\\n +- +by a test +A mark is said\\ncounted at ${git('rev-parse', '--short', 'HEAD')}$`, 'm').test(run().out), () => run().out);
@@ -145,6 +167,8 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   back(); put('standards/toolkit-standard.md', md([TEST]));
   red('a counter taken off the list is red', /A1: origin\/main counts it and this list does not/);
   back();
+  }
+  if (scratch[1]) {
   // a counter changed with the tree: main's own reads this tree too, and what only the new one lets go is said and needs its reason
   // (its commits all at the last one's time: past midnight a later base is a day newer than the reason, which is then rightly refused; seen 2026-12-30)
   process.env.GIT_AUTHOR_DATE = process.env.GIT_COMMITTER_DATE = git('log', '-1', '--format=%aI');
@@ -226,6 +250,8 @@ console.log(JSON.stringify([{ file: 'bin/check', what: 's_suite tools/t.mjs', ba
   put('data/b', 'MARK'); put('tools/count.mjs', COUNT.replace("bad: fs", "bad: x === 'b' ? 0 : fs").replace("split('MARK').length - 1", "split('MARK').length - 1 + (x === 'c')"));
   red('one item let go is not hidden by another newly caught', /^A1: counted by a changed counter: 2 → 2, data\/b the first/m);
   back();
+  }
+  if (scratch[2]) {
   const text = { id: 'x', file: 'f', text: 'x()', bad: 0 }, one = (items) => ({ A1: { n: 0, of: items.length, items } });
   ok('an item cut from a list while its file still holds it is red, and one its file no longer holds is not', /no longer counted, though f still holds it: x/.test(worse(one([text]), one([]), { has: () => true })) && !worse(one([text]), one([]), { has: () => false }).length);
   ok('…a text is held whole, never as the end of a longer word', holds("mkdtempSync('c-')", 'c-') && holds("static- 'c-'", 'c-') && holds('a(b)', '(b)') && !holds("'static-gates.mjs'", 'c-') && !holds('', 'c-'));
@@ -339,8 +365,10 @@ console.log(JSON.stringify([{ file: 'bin/check', what: 's_suite tools/t.mjs', ba
   ok('an item with no file, no count or an absolute path is refused, and so is one twice', [[{ bad: 0 }], [{ file: 'a' }], [{ file: '/a', bad: 0 }], [{ file: 'a', bad: -1 }], [{ file: 'a', bad: 0 }, { file: 'a', bad: 1 }]].every((x) => said(x) === null));
   ok('what names an item is its id, else its file and what of it', keyOf({ file: 'a', id: 'x' }) === 'x' && keyOf({ file: 'a', what: 'b' }) === 'a · b');
 
+  }
+
   // every counter of the real list, on a clone of this repo: one fault planted for each is counted, so none is a number that never moves
-  const repo = join(root, 'repo'), at = (f) => join(repo, f), CODE = join(HERE, '../..');
+  const repo = join(root, 'repo'), at = (f) => join(repo, f);
   execFileSync('git', ['clone', '-q', '--shared', CODE, repo]);
   execFileSync('git', ['-C', repo, 'remote', 'set-url', 'origin', 'https://example.com/acme/kit.git']);
   const json = (f, change) => { const d = JSON.parse(readFileSync(at(f), 'utf8')); change(d); writeFileSync(at(f), JSON.stringify(d, null, 2)); };
@@ -405,7 +433,6 @@ console.log(JSON.stringify([{ file: 'bin/check', what: 's_suite tools/t.mjs', ba
     C4: () => json(COVERAGE, (d) => { delete d.scenarios['figma:change']; d.waivers.push({ date: '2026-12-22', reason: 'stage S8: planted', cells: ['figma:change'] }); }),
     C5: () => json(COVERAGE, (d) => { d.scenarios['contract:change'].reaches = ['code']; }),
   };
-  const real = listOf(CODE), ids = real.flatMap((p) => p.parts).filter((x) => x.id).map((x) => x.id);
   ok('every counter on the list has a fault planted here', [...ids].sort().join() === Object.keys(PLANTS).sort().join(), ids.join());
   // (planted together and counted once: each fault is one only its own counter sees)
   // (one debt and one fact not run are seeded, so the cheats below have them once the real ones are paid)
@@ -416,20 +443,21 @@ console.log(JSON.stringify([{ file: 'bin/check', what: 's_suite tools/t.mjs', ba
   process.env.TOOLKIT_LOCK_DIR = join(root, '.git/twice');
   const twice4 = (wrong = []) => { const all = readdirSync(at(`${SAMPLE}/components`)).length; record(repo, { read: () => ({ status: 0, stderr: '', stdout: `${wrong.map((c) => `  ${c}: read differently the second time\n`).join('')}sample self, read twice: ${all - wrong.length} of ${all} the same both times\n` }) }); };
   twice4();
-  const before = await counts(repo, { code: CODE, list: real });
+  const only = (keep) => real.map((p) => ({ ...p, parts: p.parts.filter((x) => x.id && keep(x.id)) }));
+  // (the plants and the cheats below read what four of them count, whichever part this is)
+  const before = await counts(repo, { code: CODE, list: only((id) => own.has(id) || ['A4', 'C1', 'D1', 'H1'].includes(id)) });
   // (the sample is read by A6 too, whole: its faults are planted after the rest are counted)
   const ofSample = (id) => id === 'B4' || 'FK'.includes(id[0]);
   for (const id of ids) if (!ofSample(id)) PLANTS[id]();
   execFileSync('git', ['-C', repo, 'add', '-A']);
-  const only = (keep) => real.map((p) => ({ ...p, parts: p.parts.filter((x) => x.id && keep(x.id)) }));
-  const first = await counts(repo, { code: CODE, list: only((id) => !ofSample(id)) });
+  const first = await counts(repo, { code: CODE, list: only((id) => own.has(id) && !ofSample(id)) });
   // (A7's prose is taken out again first: the sample's readers take each side of a feature as a list)
   execFileSync('git', ['-C', repo, 'checkout', '-q', 'HEAD', '--', 'tools/component-contract/capabilities.json']);
   for (const id of ids) if (ofSample(id)) PLANTS[id]();
   twice4(['tag-two']);
   execFileSync('git', ['-C', repo, 'add', '-A']);
   // (13374e30: a report opened between the two counts was the change's doing)
-  { const hold = (await import('./principles.mjs')).oneStore, g2 = async () => (await counts(repo, { code: CODE, list: only((id) => id === 'G2') })).G2.n;
+  if (own.has('G2')) { const hold = (await import('./principles.mjs')).oneStore, g2 = async () => (await counts(repo, { code: CODE, list: only((id) => id === 'G2') })).G2.n;
     ok('one check reads one copy of the reports', typeof hold === 'function');
     const live = await g2(), hadPlans = process.env.TOOLKIT_PLANS_DIR, plans = plansDir(), end = hold();
     ok('a counter run from the base\'s clone reads the same shared plans', process.env.TOOLKIT_PLANS_DIR === plans, `${process.env.TOOLKIT_PLANS_DIR}, ${plans}`);
@@ -438,14 +466,14 @@ console.log(JSON.stringify([{ file: 'bin/check', what: 's_suite tools/t.mjs', ba
     ok('a report opened between two counts of one check moves neither', then === live && await g2() === live, `${live}, ${then}`);
     end(); ok('…and that ends with the check', process.env.TOOLKIT_PLANS_DIR === hadPlans);
     ok('the copy ends with the check, and the next one counts the report', !existsSync(copy) && !process.env.TOOLKIT_REPORTS_FILE && await g2() === live + 1); }
-  const second = await counts(repo, { code: CODE, list: only(ofSample) }), after = Object.fromEntries(ids.map((id) => [id, (ofSample(id) ? second : first)[id]]));
+  const second = await counts(repo, { code: CODE, list: only((id) => own.has(id) && ofSample(id)) }), after = Object.fromEntries([...own].map((id) => [id, (ofSample(id) ? second : first)[id]]));
   // (more than one: A6's fault asks for a component by its name; E4's and I3's are two suites no step is recorded for;
   // a change C4's fault leaves with no test is followed nowhere either)
   const more = (id) => ({ D2: 2, H3: 3, C5: 2 })[id] ?? 1;
   // (nothing in the toolkit's tree is audited or published: test-ships.mjs plants their faults on a project made there)
   const nowhere = ['F10', 'F12'];
-  for (const id of nowhere) ok(`${id}: not measurable here, and says so on both sides`, [before, after].every((c) => /^not measurable here: /.test(c[id].why)), JSON.stringify([before[id], after[id]]));
-  for (const id of ids.filter((x) => !nowhere.includes(x))) ok(`${id}: one fault planted, one more counted`, after[id].n === before[id].n + more(id),
+  for (const id of nowhere.filter((x) => own.has(x))) ok(`${id}: not measurable here, and says so on both sides`, [before, after].every((c) => /^not measurable here: /.test(c[id].why)), JSON.stringify([before[id], after[id]]));
+  for (const id of [...own].filter((x) => !nowhere.includes(x))) ok(`${id}: one fault planted, one more counted`, after[id].n === before[id].n + more(id),
     `${before[id].n} → ${after[id].n ?? after[id].why}`);
 
   // the same list, cheated: what would lower a number by hiding it is said (review of 2026-12-22)
@@ -462,12 +490,12 @@ console.log(JSON.stringify([{ file: 'bin/check', what: 's_suite tools/t.mjs', ba
   execFileSync('git', ['-C', repo, 'add', '-A']);
   const has = (file, t) => existsSync(at(file)) && (!t || readFileSync(at(file), 'utf8').includes(t));
   // (counted again: the four counters cheated, and each that named the deleted converter; the rest read nothing asserted here)
-  const asked = ids.filter((id) => ['A1', 'A3', 'C1', 'E1'].includes(id) || JSON.stringify(before[id].items || []).includes(leaves.path));
+  const asked = [...own].filter((id) => ['A1', 'A3', 'C1', 'E1'].includes(id) || JSON.stringify(before[id].items || []).includes(leaves.path));
   const cheats = worse(before, await counts(repo, { code: CODE, list: only((id) => asked.includes(id)) }), { has });
-  ok('an owned name cut from its list beside a copy of it is red', cheats.includes(`C1: no longer counted, though ${name.file} still holds it: ${name.id}`), cheats.join('\n'));
-  ok('a second copy of a line allowed by name is red', cheats.some((c) => c.startsWith('E1: worse, 1 → 2: ') && c.includes(twice.file)), cheats.join('\n'));
-  ok('an untruth taken off with no test named is red', cheats.some((c) => c.startsWith(`A1: no longer counted, though ${debt.path} is still here`)), cheats.join('\n'));
-  ok('a fact nobody checked, taken out, is red', cheats.some((c) => /^A3: no longer counted/.test(c)), cheats.join('\n'));
+  if (own.has('C1')) ok('an owned name cut from its list beside a copy of it is red', cheats.includes(`C1: no longer counted, though ${name.file} still holds it: ${name.id}`), cheats.join('\n'));
+  if (own.has('E1')) ok('a second copy of a line allowed by name is red', cheats.some((c) => c.startsWith('E1: worse, 1 → 2: ') && c.includes(twice.file)), cheats.join('\n'));
+  if (own.has('A1')) ok('an untruth taken off with no test named is red', cheats.some((c) => c.startsWith(`A1: no longer counted, though ${debt.path} is still here`)), cheats.join('\n'));
+  if (own.has('A3')) ok('a fact nobody checked, taken out, is red', cheats.some((c) => /^A3: no longer counted/.test(c)), cheats.join('\n'));
   ok('a converter deleted with its entry is not', !cheats.some((c) => c.includes(leaves.path)), cheats.join('\n'));
 } finally { rmSync(root, { recursive: true, force: true }); }
 

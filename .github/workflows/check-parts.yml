@@ -55,8 +55,8 @@ jobs:
         # (principle B4 counts a reading kept on its own machine; no other step asks for it)
         continue-on-error: true
         run: |
-          bin/check --list --no-fix | node tools/toolkit-check/check-part.mjs ${{ matrix.part }}/${{ strategy.job-total }} > "$RUNNER_TEMP/part"
-          if grep -q s_principles "$RUNNER_TEMP/part"; then node tools/component-contract/reads-twice.mjs --record; fi
+          bin/check --list --no-fix --part=${{ matrix.part }}/${{ strategy.job-total }} | node tools/toolkit-check/check-part.mjs ${{ matrix.part }}/${{ strategy.job-total }} > "$RUNNER_TEMP/part"
+          sed -n 's/.*s_principles[^-]*//p' "$RUNNER_TEMP/part" | while read -r of; do node tools/toolkit-check/principles.mjs --record "$of"; done
       - name: this part of bin/check
         run: |
           mkdir -p "$TOOLKIT_PROJECTS_ROOT"
@@ -95,4 +95,4 @@ jobs:
         run: |
           mkdir -p "$TOOLKIT_PROJECTS_ROOT"
           test "${{ needs.part.result }}" = success
-          bin/check --list --no-fix | node tools/toolkit-check/check-part.mjs --whole "$RUNNER_TEMP/ran"
+          bin/check --list --no-fix --part=0/1 | node tools/toolkit-check/check-part.mjs --whole "$RUNNER_TEMP/ran"

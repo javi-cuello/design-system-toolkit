@@ -9,7 +9,8 @@
 #   bin/check --no-fix   heal nothing: read only
 #   bin/check --serial   one step at a time, as before the scheduler
 #   bin/check --workers=N   N steps at once (default 2); steps sharing a resource never overlap
-#   bin/check --part=I/N    the I-th of N parts, from 0, where N machines share it (tools/toolkit-check/check-part.mjs)
+#   bin/check --part=I/N    the I-th of N parts, from 0, where N machines share it (tools/toolkit-check/check-part.mjs);
+#                           with --list, the whole list the parts are dealt from, a long suite listed by its own parts
 #
 # Green is the floor, not the answer: bin/closing's questions are what
 # catch what no script can see.
@@ -298,7 +299,7 @@ OUT=$(node tools/toolkit-check/research-index.mjs 2>&1)
 s_principles() {
 step "no principle's number is worse than main's"
 # (a line above the last is a part reworded or moved: a warning, since only a reader can say it asks as much)
-OUT=$(node tools/toolkit-check/principles.mjs --check 2>&1) || { bad "$OUT"; return; }
+OUT=$(node tools/toolkit-check/principles.mjs --check ${1:-} 2>&1) || { bad "$OUT"; return; }
 [ "$(printf '%s\n' "$OUT" | wc -l)" -gt 1 ] && echo "warn $(took)" || ok
 printf '%s\n' "$OUT" | sed 's/^/  /'
 }
@@ -735,7 +736,8 @@ s_suite() {
 # A step with no line here runs alone, a barrier to every step listed after it, so test-check-shares.mjs fails a suite
 # with no line (2026-12-04: eight held lands to 828-1090 s, 513-602 s declared). It also fails a step that launches Chrome,
 # calls launchctl, or writes under the home folder or the repo without saying so, and a line naming no step.
-# A line may end in `# <why>`, for a tag set by hand past what that test reads.
+# A line may end in `# <why>`, for a tag set by hand past what that test reads. A number after the shares is how many parts
+# the suite runs in where several machines share the check (--part), each a step of its own.
 # Two Chrome steps at once: three full runs with chrome=2 (2026-11-24, load 7 to 20) gave every step the result of a
 # serial run; each launch has its own profile and port (cdp.mjs).
 LIMITS="chrome=2"
@@ -1015,6 +1017,7 @@ tools/shared/test-model-routing.mjs                              -
 tools/shared/test-names.mjs                                      -
 tools/shared/test-origin.mjs                                     -
 tools/shared/test-output.mjs                                     -
+tools/shared/test-part.mjs                                       -
 tools/shared/test-project-knowledge.mjs                          -
 tools/shared/test-prop-attr.mjs                                  -
 tools/shared/test-push-hook.mjs                                  -
@@ -1082,7 +1085,7 @@ tools/toolkit-check/test-outside-lists.mjs                       -
 tools/toolkit-check/test-owned-check.mjs                         -
 tools/toolkit-check/test-paste-hash.mjs                          -
 tools/toolkit-check/test-pre-push-names.mjs                      -
-tools/toolkit-check/test-principles.mjs                          -
+tools/toolkit-check/test-principles.mjs                          - 9
 tools/toolkit-check/test-project-red.mjs                         -
 tools/toolkit-check/test-readability.mjs                         -
 tools/toolkit-check/test-readmes.mjs                             -
@@ -1155,7 +1158,9 @@ steps_list() {
     l -        s_dep_links
     l -        s_owned
     # (lockdir: the base's slow counts are kept in the lock's folder)
-    l tree,lockdir s_principles
+    # (one machine counts them in one step: divided, each part clones the base again)
+    PRINCIPLES_PARTS=4; i=0
+    if [ -n "$PART" ]; then while [ "$i" -lt "$PRINCIPLES_PARTS" ]; do l tree,lockdir s_principles "--part=$i/$PRINCIPLES_PARTS"; i=$((i + 1)); done; else l tree,lockdir s_principles; fi
     l -        s_project_paths
     l -        s_machine_home
     l -        s_readability
@@ -1179,7 +1184,7 @@ steps_list() {
     l tree     s_kb_restated
     # cheap, and red in three land batches on 2026-12-03 that --quick had let queue: run before a branch queues
     # (each with its shares as SUITE_SHARES gives them, none where it has no line)
-    for q in $QUICK_SUITES; do printf '%s\n' "$q"; done | SUITE_SHARES="$SUITE_SHARES" awk 'BEGIN { n = split(ENVIRON["SUITE_SHARES"], r, "\n"); for (i = 1; i <= n; i++) if (split(r[i], f, " ") >= 2) s[f[1]] = f[2] } { print (($1 in s) ? s[$1] : "-") "\ts_suite\t" $1 }'
+    for q in $QUICK_SUITES; do printf '%s\n' "$q"; done | with_shares -
     l -        s_skills_install
     l -        s_every_skill
     [ "$QUICK" = "1" ] && return 0
@@ -1243,12 +1248,16 @@ EOF
     done <<EOF
 $HOMES
 EOF
-    suites | SUITE_SHARES="$SUITE_SHARES" awk 'BEGIN { n = split(ENVIRON["SUITE_SHARES"], r, "\n"); for (i = 1; i <= n; i++) if (split(r[i], f, " ") >= 2) s[f[1]] = f[2] }
-        index(" " ENVIRON["QUICK_SUITES"] " ", " " $0 " ") == 0 { print (($0 in s) ? s[$0] : "alone") "\ts_suite\t" $0 }
+    suites | awk 'index(" " ENVIRON["QUICK_SUITES"] " ", " " $0 " ") == 0
         # PS2 exit, at every land: a land reads the round trip reference copies alone, frozen, each label once; matched by a pattern, never a quoted path: bin/get takes a quoted path as code this needs
-        $0 ~ /^tools\/toolkit-check\/test-separation\.mjs$/ { print (($0 in s) ? s[$0] : "alone") "\ts_suite\t" $0 "\t--live" }
         # PS5 exit, beside it: no private label in a trailer a toolkit tool writes for a public commit (~6 s)
-        $0 ~ /^tools\/toolkit-check\/test-separation\.mjs$/ { print (($0 in s) ? s[$0] : "alone") "\ts_suite\t" $0 "\t--privacy" }'
+        $0 ~ /^tools\/toolkit-check\/test-separation\.mjs$/ { print $0 "\t--live"; print $0 "\t--privacy" }' | with_shares alone
+}
+# Suites, one a line with its arguments, → their steps: each with its shares (SUITE_SHARES), $1 where it has no line there,
+# and, where the check is dealt (--part), a step for each part of one that says how many it runs in (tools/shared/part.mjs).
+with_shares() {
+    SUITE_SHARES="$SUITE_SHARES" awk -F "$TAB" -v none="$1" -v dealt="$PART" 'BEGIN { n = split(ENVIRON["SUITE_SHARES"], r, "\n"); for (i = 1; i <= n; i++) if (split(r[i], f, " ") >= 2) { s[f[1]] = f[2]; if (dealt != "" && f[3] ~ /^[0-9]+$/) parts[f[1]] = f[3] } }
+        { l = (($1 in s) ? s[$1] : none) "\ts_suite\t" $0; n = parts[$1]; if (!n) print l; for (i = 0; i < n; i++) print l "\t--part=" i "/" n }'
 }
 
 case "$INNER" in

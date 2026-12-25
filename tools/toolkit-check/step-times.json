@@ -365,6 +365,7 @@
   "s_suite tools/shared/test-names.mjs": 231,
   "s_suite tools/shared/test-origin.mjs": 180,
   "s_suite tools/shared/test-output.mjs": 490,
+  "s_suite tools/shared/test-part.mjs": 150,
   "s_suite tools/shared/test-project-knowledge.mjs": 216,
   "s_suite tools/shared/test-prop-attr.mjs": 180,
   "s_suite tools/shared/test-push-hook.mjs": 351,

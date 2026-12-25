@@ -9,6 +9,7 @@
  *   … --json --base                                    the same, of the tree this change began from
  *   … --record                                     the readings the counters ask for and this machine lacks, made and kept:
  *                                                  this tree's and its base's (bin/land, before it checks what it joined)
+ *   … --check --part=<i>/<n>                         the i-th of n parts of the counters, and the list whole in each; --record too
  *   … --json --only <ids>                              the same, counting only those (A1,C1): each other is { unasked }
  *   … --json --at <commit>                             the same, of that commit's tree, by this tree's counters
  *   … --root <dir>                                     another tree (the tests')
@@ -41,6 +42,7 @@ import { execFile, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { countRoot, readItems, tally, keyOf } from '../shared/count.mjs';
 import { answer } from '../shared/output.mjs';
+import { parted } from '../shared/part.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
 import { lockDir } from '../shared/lock.mjs';
 import { endsWithMe, owned } from '../shared/owned-run.mjs';
@@ -71,6 +73,9 @@ export function principles(md) {
 }
 export const listOf = (root) => principles(fs.readFileSync(path.join(root, LIST), 'utf8'));
 const countersOf = (list) => list.flatMap((p) => p.parts.filter((x) => x.id));
+
+/* The list with only the counters `keep` says yes to, each asked by its script, once: a script's counters share what it reads. */
+export const ofScripts = (list, keep) => { const own = new Set([...new Set(countersOf(list).map((c) => c.script))].filter(keep)); return list.map((p) => ({ ...p, parts: p.parts.filter((x) => !x.id || own.has(x.script)) })); };
 
 const AT_ONCE = Math.max(1, Math.min(4, Math.floor(os.availableParallelism() / 3))); // chosen (2026-12-23): 41 started together on 12 cores each had a fraction of one
 const LIMIT = 60000; // chosen: twice the longest counter's time alone on a loaded machine (26 s, load 31 on 12 cores, 2026-12-23)
@@ -317,14 +322,14 @@ async function letGo(root, base, then, after, { from = 'origin/main', tell = () 
 /* The tree at `root` against the one it began from, or `at`'s (`list` and `after`: this tree's list and counts): { sha, bad, was, before }, or null where that commit is
    not here. `bad`: every part of that list this one lost, and every item worse. A stage's exit gives `at` and its name,
    `from`: only the parts with a number are its, and one its start's list lacks is compared all the same where this
-   tree's counter gives that tree a number; with none, it is new. */
-export async function against(root, { at = null, from, list, after, tell, record = null, most }) {
+   tree's counter gives that tree a number; with none, it is new. `own`: the list with the counters `after` holds alone. */
+export async function against(root, { at = null, from, list, own = list, after, tell, record = null, most }) {
   const base = baseTree(root, at);
   if (!base) return null;
   const has = (file, text) => { const f = path.join(root, file); return fs.existsSync(f) && (!text || holds(fs.readFileSync(f, 'utf8'), text)); };
   try {
     if (record) link(mainOf(root), base.dir, null); // (a reading runs the base's own tools, which a clone has no packages for)
-    const then = at && !fs.existsSync(path.join(base.dir, LIST)) ? [] : renumbered(listOf(base.dir), list, base.now, tell), same = git(root, 'rev-parse', 'HEAD') === base.sha && !git(root, 'status', '--porcelain'), before = same ? after : await counts(base.dir, { code: root, list, sha: base.sha, record }), numbered = (l) => (at ? l.map((p) => ({ ...p, parts: p.parts.filter((x) => x.id) })) : l);
+    const then = at && !fs.existsSync(path.join(base.dir, LIST)) ? [] : renumbered(listOf(base.dir), list, base.now, tell), same = git(root, 'rev-parse', 'HEAD') === base.sha && !git(root, 'status', '--porcelain'), before = same ? after : await counts(base.dir, { code: root, list: own, sha: base.sha, record }), numbered = (l) => (at ? l.map((p) => ({ ...p, parts: p.parts.filter((x) => x.id) })) : l);
     const listed = countersOf(then).map((c) => c.id), was = at ? [...new Set([...listed, ...Object.keys(before).filter((id) => !before[id].why)])] : listed;
     if (!at && !record) settle(root, base.dir, before, after, tell); // (a stage's exit holds no lock to run a step again under)
     return { sha: base.sha, was, before, bad: [...lost(numbered(then), numbered(list), base.now, tell, from), ...worse(before, after, { was, has, now: base.now, tell, from, most }), ...await letGo(root, base, then, after, { from, tell, record })] };
@@ -337,7 +342,7 @@ export const table = (list, got) => list.flatMap((p) => [`${p.id}  ${p.name}`, .
 const NUMBERS = (k, v) => (['items', 'beside'].includes(k) ? undefined : v);
 const isMain = (() => { try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
 if (isMain) {
-  const root = countRoot(ROOT), list = listOf(root);
+  const root = countRoot(ROOT), list = listOf(root), part = parted(), own = ofScripts(list, () => part.mine());
   const at = process.argv.includes('--at') ? process.argv[process.argv.indexOf('--at') + 1] || 'nothing' : null;
   const only = process.argv.includes('--only') && process.argv.includes('--json') ? String(process.argv[process.argv.indexOf('--only') + 1]).split(',') : null;
   if (at || process.argv.includes('--base')) {
@@ -350,19 +355,19 @@ if (isMain) {
   if (process.argv.includes('--check')) process.on('exit', oneStore());
   if (process.argv.includes('--record')) {
     // (whether a counter has a reading to keep is its own script's to say, by the flag that makes it)
-    const kept = list.map((p) => ({ ...p, parts: p.parts.filter((x) => x.id && fs.existsSync(path.join(root, x.script)) && fs.readFileSync(path.join(root, x.script), 'utf8').includes("'--record'")) })).filter((p) => p.parts.length);
+    const kept = own.map((p) => ({ ...p, parts: p.parts.filter((x) => x.id && fs.existsSync(path.join(root, x.script)) && fs.readFileSync(path.join(root, x.script), 'utf8').includes("'--record'")) })).filter((p) => p.parts.length);
     const none = [], now = await counts(root, { list: kept, record: none }), base = await against(root, { list: kept, after: now, tell: () => {}, record: none });
     if (!base) none.push('its base was not read: no origin/main here; git fetch origin main');
     for (const [where, got] of [['here', now], ['at its base', base?.before || {}]]) for (const [id, c] of Object.entries(got)) if (c.why && !none.some((l) => l.startsWith(`${id}:`))) none.push(`${id} ${where}: ${c.why}`);
     console.log(none.join('\n') || `${countersOf(kept).map((c) => c.id).join(', ') || 'no counter'}: read, here and at its base`);
     process.exit(none.length ? 1 : 0);
   }
-  const tree = process.argv.includes('--check') ? cleanTree(root) : null, now = await counts(root, { list, only });
+  const tree = process.argv.includes('--check') ? cleanTree(root) : null, now = await counts(root, { list: own, only });
   const dirty = git(root, 'status', '--porcelain') ? ' and what is not committed' : '';
   if (process.argv.includes('--json')) console.log(JSON.stringify(now, NUMBERS));
   else if (!process.argv.includes('--check')) console.log([...table(list, now), `counted at ${git(root, 'rev-parse', '--short', 'HEAD')}${dirty}`].join('\n'));
   else {
-    const gates = uncounted(phasesIn(root), list), bad = [...wrongs(list, root), ...gates.red], base = await against(root, { list, after: now, tell: console.log });
+    const gates = uncounted(phasesIn(root), list), bad = [...wrongs(list, root), ...gates.red], base = await against(root, { list, own, after: now, tell: console.log });
     bad.push(...(base ? base.bad : ['not compared: no origin/main here to count from; git fetch origin main', ...worse({}, now, { was: [], tell: console.log })]));
     // (the tree as it was before and after: one written to while it was counted is no commit's)
     if (tree) { const rest = await counts(root, { list: [{ parts: gates.rest }] }); if (cleanTree(root) === tree) leave(tree, { ...now, ...rest }); }
