@@ -1,0 +1,7 @@
+{
+ "report": "c5e778e3",
+ "at": 1798143098,
+ "test": "tools/shared/test-land.mjs",
+ "case": "the roots are checked side by side, as many as the lock has slots",
+ "red": "2026-12-25"
+}
