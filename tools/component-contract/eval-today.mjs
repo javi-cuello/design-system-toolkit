@@ -407,27 +407,6 @@ async function todayOfAll(label, where, only, log, figma = true) {
   return today;
 }
 
-/* Whether every rule of a sheet names its element (`ds-x`), so it styles nothing outside it: its selectors, at-rules aside. */
-export function scopedTo(css, root) {
-  const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
-  // (each run between braces and semicolons that a brace opens, split once: matching `([^{};]+)\{` tried every start of
-  // a run that ends in `;` or `}` again, quadratic in a sheet's declarations, a quarter of --stale-today's time, 2026-12-18)
-  const runs = bare.split(/([{};])/), named = new RegExp(`(^|[^\\w-])${root}(?![\\w-])`);
-  for (let r = 0; r < runs.length - 1; r += 2) {
-    if (runs[r + 1] !== '{' || !runs[r]) continue;
-    const sel = runs[r].trim();
-    // a name every sheet shares (an animation's, a registered property's, a font's) is no element's: unscoped
-    if (/^@(keyframes|property|font-face|counter-style)\b/.test(sel)) return false;
-    if (!sel || sel.startsWith('@') || /^(from|to|\d+%)(\s*,\s*(from|to|\d+%))*$/.test(sel)) continue;
-    // (each selector of the list: commas inside :is(), :where() and :has() are theirs)
-    const list = []; let depth = 0, at = 0;
-    for (let i = 0; i < sel.length; i++) { const ch = sel[i]; if (ch === '(') depth++; else if (ch === ')') depth--; else if (ch === ',' && !depth) { list.push(sel.slice(at, i)); at = i + 1; } }
-    list.push(sel.slice(at));
-    if (list.some((x) => !named.test(x))) return false;
-  }
-  return true;
-}
-
 /* Each component's hash with every component it places, transitively (a component a contract names anywhere, placed or
    swapped to, that the library holds; `library` by component name, each with its folder), over each one's own hash and
    what all share: so a change to one moves it and what places it, nothing else. */

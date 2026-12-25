@@ -8,7 +8,7 @@ import os from 'node:os';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { unsaidNote, holdsLock, shortRead, routeTaken, cloudFallBack, PROJECTS_USAGE, routeMoved, outputLines, readTimes, scoped, merged, pickPanel, figmaRoundLines, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, scopedTo, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf as gapOf0, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote, skippedAsInvalid, readSelf, isSameApartFromSkipped, unofferedRows, INPUTS, COMPLEMENT, assistClass, classified, cacheLine, accountSpent, ACCOUNT_RC, failureLine, queueLongestFirst, legQueue, combinationCount } from './eval.mjs';
+import { unsaidNote, holdsLock, shortRead, routeTaken, cloudFallBack, PROJECTS_USAGE, routeMoved, outputLines, readTimes, scoped, merged, pickPanel, figmaRoundLines, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf as gapOf0, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote, skippedAsInvalid, readSelf, isSameApartFromSkipped, unofferedRows, INPUTS, COMPLEMENT, assistClass, classified, cacheLine, accountSpent, ACCOUNT_RC, failureLine, queueLongestFirst, legQueue, combinationCount } from './eval.mjs';
 import { ACCOUNT_SPENT } from './cloud-draw.mjs';
 import { drawSettings, ownerSilent, busyRead, UNANSWERED, PAGE_HOLDS, writeKept, writeReading } from './to-figma.mjs';
 import { partsOf, HOUSE as HOUSE_FLAT, settingsOfContract } from './to-code.mjs';
@@ -99,7 +99,6 @@ ok('a component measured since the accept is held until accepted; one that came 
   const lib = { A: { folder: 'a', anatomy: { root: {}, x: { kind: 'instance', component: 'B' } } }, B: { folder: 'b', anatomy: { root: {} }, variants: [{ add: { y: { kind: 'instance', component: 'C' } } }] }, C: { folder: 'c', anatomy: { root: {} } }, D: { folder: 'd', anatomy: { root: {}, z: { kind: 'instance', component: 'Icon/x' } } } };
   const before = closureHashes(lib, { a: '1', b: '1', c: '1', d: '1' }, 's'), after = closureHashes(lib, { a: '1', b: '1', c: '2', d: '1' }, 's');
   ok('a change to a placed component moves it and every component that places it, through a variant too, and nothing else', ['a', 'b', 'c'].every((f) => before[f] !== after[f]) && before.d === after.d);
-  ok('a sheet whose every rule names its element is scoped; one rule past it is not', scopedTo('@layer c { ds-tag { color: red } :where(ds-tag[size="s"]) > [data-part="x"], ds-tag:hover { gap: 0 } }', 'ds-tag') && !scopedTo('ds-tag { a: 0 } button { b: 0 }', 'ds-tag') && !scopedTo('ds-tag-item { a: 0 }', 'ds-tag') && scopedTo('ds-tag:where(:disabled, :has(> :disabled)) > b { a: 0 }', 'ds-tag') && !scopedTo('ds-tag { animation: spin 1s } @keyframes spin { from { a: 0 } }', 'ds-tag'));
   const part = closureHashes(lib, { a: '1', b: '1', c: '1' }, 's', ['a']);
   { const asked = []; const late = (_, ms) => { asked.push(ms); return ms ? 'Google Chrome 158.0.1' : ''; };
     ok('installedChrome: a Chrome that gave no version in time is asked once more, longer; one that never does is null', installedChrome(late) === 158 && asked.length === 2 && asked[1] === 60000 && installedChrome(() => '') === null);
@@ -3432,7 +3431,7 @@ ok('--check: only a strict count absent from accepted.json is spared; a `left` o
   ok('its own summary line comes first', failureLine(outputLines('Error: deep\ncard: not drawn, no story\n'), 'card') === 'card: not drawn, no story');
 }
 // pinned, on real keys (review of eb38e4351): selfKeys' `own` and figmaInputs' `contracts` on a registered project move
-// with each of the project's own inputs (a placed component's contract, one placed by nothing (an unscoped sheet's),
+// with each of the project's own inputs (a placed component's contract, one placed by nothing (every contract is in what all share),
 // its library's settings, which library holds it), and `own` stays where only the reader's code moved
 if (installedChrome() != null) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pin-own-')), home = path.join(root, 'acme', 'figma-design-system');
@@ -3456,14 +3455,14 @@ if (installedChrome() != null) {
     // (report 0db2680f: a read of one component drew its whole library first, each for up to a minute of processor time)
     { const tmp = process.env.TMPDIR, fresh = path.join(root, 'fresh'), kept = path.join(fresh, 'toolkit-self-drawn'); fs.mkdirSync(fresh); process.env.TMPDIR = fresh;
       try { const one = (await quiet(() => selfKeys('acme', where, ['footer']))).own, drew = fs.readdirSync(kept).map((f) => fs.readFileSync(path.join(kept, f), 'utf8')).filter((x) => x.includes('"drawn"'));
-        ok('keys asked for one component draw it and what it places alone, the same keys the whole library gives', drew.length === 2 && one.footer === o0.footer && !('card' in one), JSON.stringify([drew.length, one, o0]));
+        ok('keys asked for one component draw it and what it places alone, the same keys the whole library gives', drew.length === 2 && one.footer === o0.footer && (await quiet(() => selfKeys('acme', where, ['footer']))).inputs.footer === (await quiet(() => selfKeys('acme', where))).inputs.footer && !('card' in one), JSON.stringify([drew.length, one, o0]));
       } finally { if (tmp === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = tmp; } }
     put(path.join(where.paths.components, 'button', 'contract.json'), { ...btn, anatomy: { root: { kind: 'container', gap: 4 } } });
     const o1 = await own(), f1 = fig();
     ok('pinned, real keys: a placed component\'s contract edited moves the placing one\'s own key and the contracts its drawing places', o1.footer !== o0.footer && f1 !== f0, JSON.stringify([o0, o1]));
     put(path.join(where.paths.components, 'card', 'contract.json'), { ...card, anatomy: { root: { kind: 'container', gap: 8 } } });
     const o2 = await own();
-    ok('pinned, real keys: a component placed by nothing edited (its sheet may reach every page) moves every own key', o2.footer !== o1.footer && o2.button !== o1.button);
+    ok('pinned, real keys: a component placed by nothing edited (a token field offers the groups every contract uses) moves every own key', o2.footer !== o1.footer && o2.button !== o1.button);
     ctx({ belowZeroGap: true });
     const o3 = await own();
     ok('pinned, real keys: the library\'s settings in the context document move the own keys', o3.button !== o2.button, JSON.stringify([o2, o3]));

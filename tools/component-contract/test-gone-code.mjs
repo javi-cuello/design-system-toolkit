@@ -68,9 +68,11 @@ try {
 
   // (report 00a4563b: a sheet of a component's name that to-code did not write, a person's or another tool's)
   const tagSheet = read('styles', 'tag.css'); fs.writeFileSync(at('styles', 'tag.css'), '.mine { color: red }\n');
-  const over = run('to-code.mjs');
-  ok('a sheet to-code did not write is never replaced: refused by name, with what to do, nothing written',
-    over.status === 1 && /tag\.css is there already, and to-code did not write it/.test(over.stderr) && read('styles', 'tag.css') === '.mine { color: red }\n' && !has('styles', 'pill.css'), over.stderr);
+  fs.writeFileSync(at('styles', 'pill.css'), '.mine { color: red }\n');
+  const over = run('to-code.mjs'), overCheck = run('to-code.mjs', '--check');
+  ok('a sheet to-code did not write is never replaced: each refused by name, with what to do, nothing written, and --check says the same',
+    [over, overCheck].every((r) => r.status === 1 && ['tag', 'pill'].every((f) => r.stderr.includes(`${f}.css is there already, and to-code did not write it`))) && read('styles', 'tag.css') === '.mine { color: red }\n' && has('styles', 'chip.css'), over.stderr + overCheck.stderr);
+  fs.rmSync(at('styles', 'pill.css'));
   fs.writeFileSync(at('styles', 'tag.css'), tagSheet);
 
   const code = run('to-code.mjs'), markup = run('to-markup.mjs');

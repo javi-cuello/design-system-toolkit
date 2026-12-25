@@ -3,7 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
-import { alerts, cadence, queue, reviewBranches } from "./closing.mjs";
+import { alerts, alertsSaid, cadence, queue, reviewBranches } from "./closing.mjs";
 import { writeFileSync, mkdirSync } from "node:fs";
 let pass = 0, fail = 0;
 const ok = (name, c) => { if (c) pass++; else { fail++; console.log("FAIL " + name); } };
@@ -31,6 +31,9 @@ ok("every page of alerts is read", asked.includes("--paginate"));
 ok("open alerts are counted by severity", a.open === 3 && a.by.high === 2 && a.by.medium === 1);
 asked = null; a = alerts(repo, (args) => { asked = args; return "high\nwarning\n"; }, "code-scanning");
 ok("code-scanning alerts are read as the others are, each by its own severity", a.open === 2 && a.by.warning === 1 && asked.some((x) => /\/code-scanning\/alerts/.test(x)) && asked.some((x) => /rule\.severity/.test(x)));
+{ const both = alertsSaid(repo, (args) => (args.some((x) => x.includes("code-scanning")) ? "high\n" : "medium\nlow\n"));
+  ok("the full pass says the open alerts of both kinds, each with what to do", both.length === 2 && both.every((x) => x.flag) && /^2 open security alert.*lockfile/.test(both[0].text) && /^1 open code-scanning alert.*dismiss/.test(both[1].text));
+}
 a = alerts(repo, () => "");
 ok("no open alert is zero, not unread", a.open === 0 && !a.unread);
 a = alerts(repo, () => { const e = new Error("gh failed"); e.stderr = "To get started with GitHub CLI, please run:  gh auth login\n"; throw e; });

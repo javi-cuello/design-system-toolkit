@@ -14,7 +14,7 @@
  *   frameCells(…)               a screen's picture against its frame's own
  *                               picture from the snapshot, by grid cell, and
  *                               the contact sheet: design | page | heat
- *   png(buffer), encodePng(…)  PNGs read and written with zlib alone
+ *   png(buffer), encodePng(…)  PNGs read and written by component-contract/looks.mjs, in this file's shapes
  *
  * `run.mjs --shots` calls them. Each project had its own copy of one half:
  * one a screenshotter at a fixed 900×600@2x, the other a PNG reader and
@@ -23,38 +23,11 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import zlib from 'node:zlib';
 import { paintReady, screenshot } from '../shared/cdp.mjs';
+import { decodePng, encodePng as encodeRgba } from '../component-contract/looks.mjs';
 
-/** An 8-bit, non-interlaced RGB or RGBA PNG, as Chrome writes one. */
-export function png(buf) {
-  let pos = 8, width = 0, height = 0, channels = 4;
-  const idat = [];
-  while (pos < buf.length) {
-    const len = buf.readUInt32BE(pos), type = buf.toString('ascii', pos + 4, pos + 8), data = buf.subarray(pos + 8, pos + 8 + len);
-    if (type === 'IHDR') {
-      width = data.readUInt32BE(0); height = data.readUInt32BE(4);
-      if (data[8] !== 8 || data[12] !== 0) throw new Error('only 8-bit non-interlaced PNGs are read');
-      channels = { 2: 3, 6: 4 }[data[9]];
-      if (!channels) throw new Error(`colour type ${data[9]} is not RGB or RGBA`);
-    } else if (type === 'IDAT') idat.push(data);
-    pos += 12 + len;
-  }
-  const raw = zlib.inflateSync(Buffer.concat(idat));
-  const stride = width * channels, out = Buffer.alloc(stride * height);
-  // the five PNG filters, undone row by row against the row above
-  for (let y = 0; y < height; y++) {
-    const filter = raw[y * (stride + 1)], row = raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1)), o = y * stride;
-    for (let i = 0; i < stride; i++) {
-      const a = i >= channels ? out[o + i - channels] : 0, b = y ? out[o - stride + i] : 0, c = y && i >= channels ? out[o - stride + i - channels] : 0;
-      let p = 0;
-      if (filter === 1) p = a; else if (filter === 2) p = b; else if (filter === 3) p = (a + b) >> 1;
-      else if (filter === 4) { const q = a + b - c, pa = Math.abs(q - a), pb = Math.abs(q - b), pc = Math.abs(q - c); p = pa <= pb && pa <= pc ? a : pb <= pc ? b : c; }
-      out[o + i] = (row[i] + p) & 255;
-    }
-  }
-  return { width, height, channels, data: out };
-}
+/** An 8-bit, non-interlaced RGB or RGBA PNG as RGBA pixels: the one decoder is looks.mjs's. */
+export const png = (buf) => { const { w, h, px } = decodePng(buf); return { width: w, height: h, channels: 4, data: px }; };
 
 /* The share of pixels whose colour moved by more than antialiasing does
    (a summed channel difference over 48), or a size change. */
@@ -109,20 +82,11 @@ export function keep(dir) {
   return current.length;
 }
 
-/* An RGB PNG of `width`×`height` from a buffer of RGB triples, rows unfiltered. */
-const CRC = Array.from({ length: 256 }, (_, k) => { let c = k; for (let i = 0; i < 8; i++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
-const crc32 = (buf) => { let c = 0xffffffff; for (const b of buf) c = CRC[(c ^ b) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
-const chunk = (type, data) => {
-  const head = Buffer.alloc(4); head.writeUInt32BE(data.length);
-  const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
-  const tail = Buffer.alloc(4); tail.writeUInt32BE(crc32(body));
-  return Buffer.concat([head, body, tail]);
-};
+/* A PNG of `width`×`height` from a buffer of RGB triples, written by looks.mjs's one encoder. */
 export function encodePng(width, height, rgb) {
-  const raw = Buffer.alloc((width * 3 + 1) * height);
-  for (let y = 0; y < height; y++) rgb.copy(raw, y * (width * 3 + 1) + 1, y * width * 3, (y + 1) * width * 3);
-  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(width, 0); ihdr.writeUInt32BE(height, 4); ihdr[8] = 8; ihdr[9] = 2;
-  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+  const px = Buffer.alloc(width * height * 4, 255);
+  for (let i = 0; i < width * height; i++) rgb.copy(px, i * 4, i * 3, i * 3 + 3);
+  return encodeRgba({ w: width, h: height, px });
 }
 
 /*

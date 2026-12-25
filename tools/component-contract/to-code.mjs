@@ -4252,18 +4252,19 @@ if (isMain) (async () => {
   // a sheet written by hand for a component the library no longer has: never removed, named with its fix
   const orphans = only.length ? [] : [...gone.keys()].map((g) => `${g}.css`).filter((x) => fs.existsSync(path.join(out, x)) && !fs.readFileSync(path.join(out, x), 'utf8').includes(BANNER) && !fs.readFileSync(path.join(out, x), 'utf8').includes(DRAFT));
   const orphanSaid = (x) => `${x} is hand-written and ${fate(x)}: ${fix(x)}`;
+  // no sheet to-code did not write is replaced: a draft writes over a draft alone, a component's over its own or its draft
+  const foreign = [...files.keys()].filter((f) => fs.existsSync(path.join(out, f)) && !(draft ? [DRAFT] : [BANNER, DRAFT]).some((b) => fs.readFileSync(path.join(out, f), 'utf8').includes(b)));
+  const foreignSaid = (f) => (draft ? `${f} is there already, and not a draft's: rename the draft, or change the component where it is made` : `${f} is there already, and to-code did not write it: move or delete it, and to-code writes the component's own`);
   if (check) {
-    const stale = [...files].filter(([f, body]) => !fs.existsSync(path.join(out, f)) || fs.readFileSync(path.join(out, f), 'utf8') !== body).map(([f]) => f);
+    const stale = [...files].filter(([f, body]) => !foreign.includes(f) && ( !fs.existsSync(path.join(out, f)) || fs.readFileSync(path.join(out, f), 'utf8') !== body)).map(([f]) => f);
     const left = only.length ? [] : ours(out).filter((x) => !files.has(x));
-    if (stale.length || left.length || orphans.length) { console.error(`to-code: ${[...stale.map((f) => `${f} differs from what the contract generates`), ...left.map((f) => (gone.has(f.slice(0, -4)) ? `${f} was generated and ${fate(f)}: to-code removes it` : `${f} has no contract`)), ...orphans.map(orphanSaid)].join('; ')} (code-standard rule 23)`); process.exit(1); }
+    if (foreign.length || stale.length || left.length || orphans.length) { console.error(`to-code: ${[...foreign.map(foreignSaid), ...stale.map((f) => `${f} differs from what the contract generates`), ...left.map((f) => (gone.has(f.slice(0, -4)) ? `${f} was generated and ${fate(f)}: to-code removes it` : `${f} has no contract`)), ...orphans.map(orphanSaid)].join('; ')} (code-standard rule 23)`); process.exit(1); }
     console.log(`to-code: ${files.size} stylesheet(s) match their contracts`);
   } else {
     // a toolkit branch writes no real project's sheets (shared/trial.cjs); --check only reads
     createRequire(import.meta.url)('../shared/trial.cjs').refuseProjectWrite(path.resolve(out));
     fs.mkdirSync(out, { recursive: true });
-    // no sheet to-code did not write is replaced: a draft writes over a draft alone, a component's over its own or its draft
-    const taken = [...files.keys()].find((f) => fs.existsSync(path.join(out, f)) && !(draft ? [DRAFT] : [BANNER, DRAFT]).some((b) => fs.readFileSync(path.join(out, f), 'utf8').includes(b)));
-    if (taken) { console.error(draft ? `to-code: ${taken} is there already, and not a draft's: rename the draft, or change the component where it is made` : `to-code: ${taken} is there already, and to-code did not write it: move or delete it, and to-code writes the component's own`); process.exit(1); }
+    if (foreign.length) { console.error(`to-code: ${foreign.map(foreignSaid).join('; ')}`); process.exit(1); }
     if (!only.length) for (const x of ours(out)) if (!files.has(x)) { fs.rmSync(path.join(out, x)); if (gone.has(x.slice(0, -4))) console.log(`removed ${x}: ${fate(x)}`); }
     for (const [f, body] of files) fs.writeFileSync(path.join(out, f), body);
     for (const x of orphans) console.log(`kept  ${orphanSaid(x)}`);

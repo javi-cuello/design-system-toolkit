@@ -44,8 +44,8 @@ function encode(w, h, colour, block) {
 const grey = [200, 200, 200], red = [220, 20, 20];
 
 const p = png(encode(20, 10, grey, { x: 5, y: 2, w: 4, h: 4, colour: red }));
-ok('a PNG is read through all five row filters', p.width === 20 && p.height === 10 && p.channels === 3
-  && [...p.data.subarray((3 * 20 + 6) * 3, (3 * 20 + 6) * 3 + 3)].join() === red.join() && [...p.data.subarray(0, 3)].join() === grey.join());
+ok('a PNG is read through all five row filters', p.width === 20 && p.height === 10 && p.channels === 4
+  && [...p.data.subarray((3 * 20 + 6) * 4, (3 * 20 + 6) * 4 + 3)].join() === red.join() && [...p.data.subarray(0, 3)].join() === grey.join());
 ok('a moved block is the share of pixels it moved, a resize says so, and the same picture moved nothing',
   pixelDiff(png(encode(20, 10, grey)), p).changed === 16 / 200 && /size 20×10 → 21×10/.test(pixelDiff(p, png(encode(21, 10, grey))).note)
   && pixelDiff(p, png(encode(20, 10, grey, { x: 5, y: 2, w: 4, h: 4, colour: red }))).changed === 0);

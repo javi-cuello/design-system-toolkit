@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import vm from "node:vm";
-import { gives } from "../../../tools/shared/fixtures/answers.mjs";
+import { always, gives, heldIn } from "../../../tools/shared/fixtures/answers.mjs";
 import { toDtcgSnapshot } from "../../../tools/tokens/from-snapshot.mjs";
 import { figma, ctx, walk, unrecorded, collectComponents, VERSION, freshLookups, ok, passed, eq, box, words, searchable, noneAsync, slot, text } from "./walk-bench.mjs";
 
@@ -215,8 +215,8 @@ import { figma, ctx, walk, unrecorded, collectComponents, VERSION, freshLookups,
   const paper = { r: 1, g: 1, b: 1, a: 1 }, ink = { r: 0, g: 0, b: 0, a: 1 }, toInk = { type: "VARIABLE_ALIAS", id: "v:1" };
   const held = [["v:1", "Ink", { m1: ink, m2: paper }], ["v:2", "Text/strong", { m1: toInk, m2: toInk }]].map(([id, name, valuesByMode]) => ({ id, key: `k${id}`, name, variableCollectionId: "c:1", resolvedType: "COLOR", scopes: ["ALL_SCOPES"], description: "", codeSyntax: {}, hiddenFromPublishing: false, remote: false, valuesByMode }));
   const was = { ...figma };
-  Object.assign(figma, { root: { name: "Lib", getPluginData: () => "", setPluginData: () => {}, children: [] }, getLocalTextStylesAsync: noneAsync, getLocalPaintStylesAsync: noneAsync, getLocalEffectStylesAsync: noneAsync,
-    variables: { getLocalVariablesAsync: gives(held), getLocalVariableCollectionsAsync: gives([theme]), getVariableCollectionByIdAsync: gives(theme), getVariableByIdAsync: async (id) => held.find((v) => v.id === id) || null } });
+  Object.assign(figma, { root: { name: "Lib", getPluginData: always(""), setPluginData: () => {}, children: [] }, getLocalTextStylesAsync: noneAsync, getLocalPaintStylesAsync: noneAsync, getLocalEffectStylesAsync: noneAsync,
+    variables: { getLocalVariablesAsync: gives(held), getLocalVariableCollectionsAsync: gives([theme]), getVariableCollectionByIdAsync: gives(theme), getVariableByIdAsync: heldIn(Object.fromEntries(held.map((v) => [v.id, v]))) } });
   freshLookups();
   const tokens = JSON.parse(JSON.stringify(await vm.runInContext("collectTokens()", ctx))), dtcg = toDtcgSnapshot(tokens), alias = { alias: { collection: "Theme", name: "Ink" } };
   for (const k of Object.keys(figma)) if (!(k in was)) delete figma[k]; Object.assign(figma, was);

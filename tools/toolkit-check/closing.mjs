@@ -313,6 +313,12 @@ export function alerts(repo, ask = (args) => execFileSync('gh', args, { cwd: rep
   for (const sev of rows) by[sev] = (by[sev] || 0) + 1;
   return { open: rows.length, by };
 }
+/* What the full pass says of the open alerts, of each kind: { text, flag }, `flag` where some are open. */
+export const alertsSaid = (repo, ask) => [['dependabot', 'security', 'update the lockfile that pins each'], ['code-scanning', 'code-scanning', 'fix each, or dismiss it there with its reason']].flatMap(([kind, what, then]) => {
+  const a = alerts(repo, ask, kind);
+  if (a.unread) return [{ text: `  (${what} alerts not read: ${a.unread})`, flag: false }];
+  return a.open ? [{ text: `${a.open} open ${what} alert(s) (${Object.entries(a.by).map(([k, n]) => `${n} ${k}`).join(', ')}): ${then} (gh api repos/{owner}/{repo}/${kind}/alerts)`, flag: true }] : [];
+});
 
 const MAIN_RUNS = ['run', 'list', '--branch', 'main', '--status', 'completed', '--limit', '60', '--json', 'conclusion,headSha,createdAt,workflowName,event'];
 /* Main's CI, read through gh: its check failed on every push for eight hours (2026-11-30 22:43 to 2026-12-01 06:23)
@@ -502,11 +508,7 @@ export async function pass(repos, { brief: BRIEF = false, contract, out = consol
       }
       // not on the Stop hook's brief pass, which has 20 s and runs every turn: a network call there can cost 5 of them
       if (name === 'toolkit' && !BRIEF) {
-        for (const [kind, what, then] of [['dependabot', 'security', 'update the lockfile that pins each'], ['code-scanning', 'code-scanning', 'fix each, or dismiss it there with its reason']]) {
-          const a = alerts(repo, undefined, kind);
-          if (a.unread) say(`  (${what} alerts not read: ${a.unread})`);
-          else if (a.open) flag(`${a.open} open ${what} alert(s) (${Object.entries(a.by).map(([k, n]) => `${n} ${k}`).join(', ')}): ${then} (gh api repos/{owner}/{repo}/${kind}/alerts)`);
-        }
+        for (const x of alertsSaid(repo)) (x.flag ? flag : say)(x.text);
       }
       if (!s.dirty.length && !unfetched && !upstreamLines(s).length && !s.facing.length && !traced.length) say('  clean, shipped');
     } catch (e) { flag(`the closing pass could not read this repo: ${String(e.message || e).split('\n')[0].slice(0, 200)}; the other repos are still listed`); }
