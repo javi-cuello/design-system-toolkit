@@ -82,9 +82,10 @@ const names = (src, k) => new RegExp(`\\.${k}\\b(?!\\s*(?:=(?![=>])|\\|\\|=|\\?\
 /* The code derive.cjs runs (the files of this folder and the snapshot and parity ones it requires), comments taken out:
    the contract is built from the stored spec by it alone, so a key it never names is dropped between the two. */
 function deriveSource() {
-  return importClosure([path.join(HERE, 'derive.cjs')])
-    // (derive.cjs and the files of this folder that build the contract: to-code and css write code from it, official reads one)
-    .filter((f) => path.dirname(f) === HERE && /\.[cm]?js$/.test(f) && !['to-code.mjs', 'css.mjs', 'official.mjs'].includes(path.basename(f)))
+  // (derive.cjs and the files of this folder that build the contract: to-code and css write code from it, official reads one, so
+  // the walk stops at them, and at whatever file they alone run)
+  return importClosure([path.join(HERE, 'derive.cjs')], new Set(['to-code.mjs', 'css.mjs', 'official.mjs'].map((f) => path.join(HERE, f))))
+    .filter((f) => path.dirname(f) === HERE && /\.[cm]?js$/.test(f))
     .map((f) => fs.readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|\s)\/\/.*$/gm, '$1'))
     .join('\n');
 }
