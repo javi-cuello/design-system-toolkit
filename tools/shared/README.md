@@ -61,6 +61,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `fs-events.mjs` | which file-watch events say nothing new (macOS's late and self events) |
 | `worktree.mjs` | worktrees, and their commits main lacks |
 | `land.mjs` | `bin/land`, the one way work reaches main |
+| `owned-run.mjs` | a script started and owned to its end: whatever ends the caller, nothing it started is left running |
 | `land-bench.mjs` | what land.mjs's two suites share |
 | `train.mjs` | `bin/train`, reviewed branches handed to bin/land |
 | `phases.mjs` | phase targets |

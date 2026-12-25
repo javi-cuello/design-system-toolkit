@@ -34,6 +34,7 @@ import path from 'node:path';
 import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { hold, release, lockLost, slots } from './lock.mjs';
+import { owned, treeOf } from './owned-run.mjs';
 import { run as check } from './check-cache.mjs';
 import { mainOf, link, unserved, installMoved, temp, fresh } from './worktree.mjs';
 import { dependents } from './dependents.mjs';
@@ -635,40 +636,6 @@ export function warmOutside(dir, onto) {
   const env = { ...process.env, TOOLKIT_LOCK_SPARE: '1', TMPDIR: tmp }; delete env.TOOLKIT_LOCK_HELD;
   return owned([LOCK, '--run', 'reading-gate --warm (land, before the lock)', '--', process.execPath, path.join(dir, 'tools', 'component-contract', 'reading-gate.mjs'), '--warm'], { cwd: dir, env, tmp });
 }
-/* A script the land starts and owns to its end, its temp folder `tmp` with it: { done, out, stop }, `done` its exit code (null where
-   none ran), `out()` what it said, `stop()` ends it and all it started; a land that is stopped ends it too. */
-const SIGNALS = ['SIGTERM', 'SIGINT', 'SIGHUP'];
-function owned(args, { cwd, env, tmp }) {
-  // (its own process group, so a stop ends the lock's holder and the readings under it alike)
-  const c = spawn(process.execPath, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], detached: true, env });
-  let said = ''; for (const o of [c.stdout, c.stderr]) o.setEncoding('utf8').on('data', (d) => { said = (said + d).slice(-4000); });
-  const done = new Promise((resolve) => { c.on('error', () => resolve(null)); c.on('close', (code) => resolve(code)); });
-  // (every group in its process tree, each reading in one of its own: walked down from its pid, and kept, since a group
-  // orphaned by its parent's end is no longer under it)
-  const groups = new Set([c.pid]);
-  const walk = () => { for (const g of groupsUnder(c.pid)) groups.add(g); };
-  const signal = (sig) => { for (const g of groups) try { process.kill(-g, sig); } catch { /* gone */ } };
-  const alive = () => [...groups].some((g) => { try { process.kill(-g, 0); return true; } catch { return false; } });
-  // (a land that exits past its finally (hold's signal handler, process.exit): the warm's tree killed and its folder
-  // removed, synchronously)
-  const onExit = () => { walk(); signal('SIGKILL'); fs.rmSync(tmp, { recursive: true, force: true }); };
-  // (a signal ends a process with no 'exit': the same is done for each, then the signal is given back, so the land ends
-  // by it, or by whoever else hears it: hold's, another owned child's)
-  const onSignal = (sig) => { onExit(); unhear(); process.kill(process.pid, sig); };
-  const unhear = () => { process.off('exit', onExit); for (const s of SIGNALS) process.off(s, onSignal); };
-  process.on('exit', onExit); for (const s of SIGNALS) process.on(s, onSignal);
-  // (SIGTERM to every group in its tree: lock.mjs, the gate under it and each reading; all gone, or SIGKILL after STOP_MS;
-  // then its folder removed)
-  let stopped = null;
-  const stop = () => (stopped ||= (async () => {
-    walk(); signal('SIGTERM');
-    for (const t0 = Date.now(); alive() && Date.now() - t0 < STOP_MS;) await new Promise((r) => setTimeout(r, 50));
-    if (alive()) { walk(); signal('SIGKILL'); }
-    for (const t0 = Date.now(); alive() && Date.now() - t0 < STOP_MS;) await new Promise((r) => setTimeout(r, 50));
-    unhear(); fs.rmSync(tmp, { recursive: true, force: true });
-  })());
-  return { done, out: () => said, stop };
-}
 /* The double readings a principle counts, made for the tree `dir` holds and for main's where this machine keeps none: a land joins
    its branch with a main nobody read it on, and was red for that alone (2026-12-24, twice). One not made is said here, and
    the check's own count then says it was not measured. A tree older than the flag has none to make. */
@@ -682,20 +649,6 @@ export async function readingsKept(dir, ms = READINGS_MS) {
   clearTimeout(late); await run.stop();
   if (code !== 0) say(`the double readings were not made: ${over ? `stopped after ${ms / 1000} s, with all they started` : run.out().trim().split('\n').pop() || `exit ${code}`}`);
 }
-/* `pid` and every process under it, each { pid, group }, one ps read. */
-function treeOf(pid) {
-  let rows;
-  try { rows = execFileSync('ps', ['-axo', 'pid=,ppid=,pgid='], { encoding: 'utf8' }).trim().split('\n').map((l) => l.trim().split(/\s+/).map(Number)); } catch { return []; }
-  const kids = new Map(), pgid = new Map();
-  for (const [p, pp, g] of rows) { pgid.set(p, g); if (!kids.has(pp)) kids.set(pp, []); kids.get(pp).push(p); }
-  const out = [];
-  for (const todo = [pid]; todo.length;) { const p = todo.pop(); if (pgid.has(p)) out.push({ pid: p, group: pgid.get(p) }); todo.push(...(kids.get(p) || [])); }
-  return out;
-}
-/* The process groups of that tree. */
-export const groupsUnder = (pid) => [...new Set(treeOf(pid).map((p) => p.group))];
-const STOP_MS = 3000; // how long a stopped tree may take to end before SIGKILL: chosen 2026-12-21
-
 /* As the land goes to take the lock: the warm is stopped, never waited on, and the merged tree it read removed; the
    gate hits the libraries it finished and reads the rest. */
 let pendingWarm = null;
