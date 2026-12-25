@@ -15,7 +15,7 @@
  * bin/land tags each tip it checked whole and pushed (`green/<UTC time>`, greenTag below): a batch's earlier commits
  * reach main unchecked alone, so only a tagged tip is pinned. Setting the pin re-derives the project's contracts with
  * the pinned copy's own tools and commits both in one project commit (bump below); bin/land's post-push re-derive
- * leaves a pinned project alone (land.mjs rederive). Each newest green tag is run over every project's copy by
+ * leaves a pinned project alone (land-projects.mjs rederive). Each newest green tag is run over every project's copy by
  * upgrade-notices.mjs, which files a project an upgrade notice where the tag turns its copy red, nags a pin
  * PIN_WEEKS behind, and then prunes the copies neither that tag nor any project pins (prunePins). Left for a later piece of PS4: bin/land's re-derive removed once every project pins. Tested by test-pin.mjs (the CLI) and test-land.mjs (the tag).
  */
@@ -159,7 +159,7 @@ export async function handOff(repo, entry) {
 }
 
 /* The pin moved to `sha`: written to the project's snapshot.config.json, then its stores' contracts re-derived as the
-   land re-derives a live project's (land.mjs rederive), by the pinned copy's own tools, held to the derive that made
+   land re-derives a live project's (land-projects.mjs rederive), by the pinned copy's own tools, held to the derive that made
    them (the old pin, else origin/main, which an unpinned project's contracts follow): check-specs.cjs --against lists
    the folders that derive made, and write.cjs --only rewrites those; a contract neither derive makes is said and left.
    Both go in one project commit, so the project moves to the new derive in a commit of its own (PS4). Refused, nothing

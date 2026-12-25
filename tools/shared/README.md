@@ -62,8 +62,9 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `fs-events.mjs` | macOS file-watch events that say nothing new |
 | `worktree.mjs` | worktrees, and commits main lacks |
 | `land.mjs` | `bin/land`, the one way work reaches main |
+| `land-projects.mjs` | projects' contracts, re-derived after a land |
 | `owed.mjs` | what lands had no time to judge |
-| `land-bench.mjs` | what land.mjs's two suites share |
+| `land-bench.mjs` | what land.mjs's suites share |
 | `train.mjs` | `bin/train`, reviewed branches handed to bin/land |
 | `phases.mjs` | phase targets |
 | `phase-checkout.mjs` | `bin/status --checkout`: what a stage left behind |

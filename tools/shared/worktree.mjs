@@ -95,7 +95,7 @@ export function link(main, dir, install = runInstall, own = false, place = fs.sy
   if (place === fs.symlinkSync) exclude(main, list);
   return locked(path.join(git(dir, 'rev-parse', '--path-format=absolute', '--git-dir'), 'worktree-mjs-link.lock'), () => pass(main, dir, list, install, own, place));
 }
-/* link()'s `place` for a tree whose builds are another's to write (land.mjs rederive): a copy, sharing the disk's blocks
+/* link()'s `place` for a tree whose builds are another's to write (land-projects.mjs rederive): a copy, sharing the disk's blocks
    where it can, and never a link by full path, so nothing a build writes there reaches the main checkout. */
 export const copied = (from, to) => fs.cpSync(fs.realpathSync(from), to, { recursive: true, verbatimSymlinks: true, mode: fs.constants.COPYFILE_FICLONE,
   filter: (f) => !(lstat(f).isSymbolicLink() && path.isAbsolute(fs.readlinkSync(f))) });

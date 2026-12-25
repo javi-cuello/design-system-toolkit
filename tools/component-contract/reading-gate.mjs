@@ -437,8 +437,8 @@ export async function readSide(tools, root, label, components, { work, legs = LE
   } catch { return { error: `it could not be measured: ${sentence(r.stderr || r.stdout)}`, again: unopened(r.stderr) }; }
 }
 
-/* The head copy as the land leaves the project: bin/land re-derives each store after its push (shared/land.mjs
-   rederive), from the folders check-specs.cjs --against lists (`rederive`: contracts the base's derive made that this
+/* The head copy as the land leaves the project: bin/land re-derives each store after its push
+   (shared/land-projects.mjs rederive), from the folders check-specs.cjs --against lists (`rederive`: contracts the base's derive made that this
    change's rewrites), so this change's reading is of those contracts rewritten by its own write.cjs, on the copy. The
    base side reads its copy as stored. { folders } | { error }; a store not there is none to re-derive. A contract
    neither derive made stays, and the reading refuses it, as bin/check's specs step does. */

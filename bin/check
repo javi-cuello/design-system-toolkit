@@ -446,7 +446,7 @@ s_judged_copies() {
 # Nothing ran it on these until 2026-10-05, when contracts were added and the
 # question "who checks Project B's 207 specs?" had no answer.
 # A contract this change's derive rewrites, and its base's derive made, is no failure: bin/land re-derives it after
-# its push (tools/shared/land.mjs rederive), said as "re-derived at land". The base is the merge base with origin/main,
+# its push (tools/shared/land-projects.mjs rederive), said as "re-derived at land". The base is the merge base with origin/main,
 # as the offline Figma step's (offline-figma.mjs baseOf); in bin/land's integration worktree, main before the batch.
 # One origin/main's derive made is red as a branch to rebase, never as a hand edit; a project repo ahead of its
 # upstream (a re-derive whose push was refused) is named, never failed. A repo a session left off its default branch is
@@ -981,6 +981,8 @@ tools/shared/test-kb-quotes.mjs                                  chrome
 tools/shared/test-kb-restated.mjs                                tree
 tools/shared/test-knowledge.mjs                                  -
 tools/shared/test-land-contracts.mjs                             -
+tools/shared/test-land-owed.mjs                                  chrome  # land.mjs spawns reading-gate.mjs --warm, a reading; its cases run a stub
+tools/shared/test-land-projects.mjs                              -
 tools/shared/test-land.mjs                                       chrome  # land.mjs spawns reading-gate.mjs --warm, a reading; its cases run a stub
 tools/shared/test-land-order.mjs                                 chrome  # land.mjs spawns reading-gate.mjs --warm, a reading; its cases run a stub
 tools/shared/test-lock.mjs                                       -

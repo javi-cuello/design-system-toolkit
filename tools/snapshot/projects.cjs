@@ -86,7 +86,7 @@ function homeIn(label, home) {
  * A git worktree stands in for its project: TOOLKIT_WORKTREE="<label>=<folder>",
  * which tools/project-check sets for the gates it runs from one, so every lookup
  * of that label reads the worktree's home and repo, never the main checkout's.
- * A line each for several (land.mjs rederive).
+ * A line each for several (land-projects.mjs rederive).
  */
 function worktreeOf(label) {
   const l = (process.env.TOOLKIT_WORKTREE || '').split('\n').find((x) => x.startsWith(`${label}=`));

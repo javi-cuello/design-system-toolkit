@@ -1,4 +1,4 @@
-// The bench land.mjs's end-to-end suites share (test-land.mjs, test-land-order.mjs): a scratch repo with its own remote and
+// The bench land.mjs's end-to-end suites share (test-land.mjs, test-land-order.mjs, test-land-owed.mjs, test-land-projects.mjs): a scratch repo with its own remote and
 // a stand-in bin/check that counts its runs, all in `tmp`, a temp folder the suite makes and removes. Asked for before
 // land.mjs is read anywhere: the environment that keeps a land off this machine's own folders is set here first.
 import fs from 'node:fs';

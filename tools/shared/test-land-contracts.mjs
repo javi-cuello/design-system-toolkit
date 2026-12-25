@@ -10,7 +10,7 @@
 // A project behind its remote, diverged from it, or whose remote does not answer; its own builds, passing, failing and
 // over uncommitted work; a person who saves or switches branch during one; a hook that refuses; and the trailers its hooks
 // want are walked in the same land, each a project (report 4e500279). Last, a land killed during a build, and the next.
-// test-land.mjs case (v) walks each refusal with stand-ins; this one proves the real pieces meet.
+// test-land-projects.mjs walks each refusal with stand-ins; this one proves the real pieces meet.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -128,7 +128,9 @@ TOOLKIT="$(node -e "console.log(require('./snapshot.config.json').toolkit)")"
 `;
   const styles = { label: 'styles', run: 'bin/styles', required: true }, builds = (...library) => ({ after: { library } });
   const live = (label, n, files, config) => project(label, `LiVeLiVeLiVe${n}`, { moved: 'src/ds', files: { 'sheet.css': '0\n0\n', 'notes.txt': 'notes\n', ...files }, config });
-  const edit = (p, text) => fs.writeFileSync(path.join(p.repo, 'notes.txt'), text);
+  // the checkout a person works in
+  const theirsAt = (label) => path.join(tmp, 'projects', label);
+  const edit = (p, text) => fs.writeFileSync(path.join(theirsAt(path.basename(p.repo)), 'notes.txt'), text);
   const stateOf = (p) => ({ head: git(p.repo, 'rev-parse', 'HEAD'), status: git(p.repo, 'status', '--porcelain'), files: [p.rel, 'sheet.css', 'notes.txt'].map((f) => fs.readFileSync(path.join(p.repo, f), 'utf8')) });
   const hook = (p, name, body) => { const f = path.join(p.repo, '.git', 'hooks', name); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, `#!/bin/sh\n${body}\n`, { mode: 0o755 }); return f; };
   // behind its remote; behind it with uncommitted work the pull would write over; diverged from it by a commit of
@@ -160,7 +162,6 @@ TOOLKIT="$(node -e "console.log(require('./snapshot.config.json').toolkit)")"
   const relative = live('ll', '1012', { 'bin/styles': BUILD }, { ...builds(styles), toolkit: '../../toolkit' });
   // a person at work while the build runs (the build does it, in their checkout): a file saved, with a build that passes and
   // one that fails; a branch switched and committed to; a commit on main itself. And a commit its hook refuses
-  const theirsAt = (label) => path.join(tmp, 'projects', label);
   const saved = live('lm', '1013', { 'bin/styles': `${BUILD}echo saved > "${theirsAt('lm')}/notes.txt"\n` }, builds(styles));
   const savedRed = live('ln', '1014', { 'bin/styles': `${BUILD}echo saved > "${theirsAt('ln')}/notes.txt"\nexit 1\n` }, builds(styles));
   const switched = live('lo', '1015', { 'bin/styles': `${BUILD}cd "${theirsAt('lo')}"\ngit checkout -q -b feature\necho feature > notes.txt\ngit commit -qam "a feature"\n` }, builds(styles));

@@ -82,8 +82,8 @@ function checkSpecs(dir, { only = null, contracts = false } = {}) {
 }
 
 /* A toolkit change that moves derive.cjs moves what every project's contract.json should hold, and a project's files
-   move only as the toolkit's output (toolkit-standard §D 2): bin/land re-derives them after its push (land.mjs
-   rederive). So a land's check holds a project's contracts to the change's derive or to its base's: `rederive` lists
+   move only as the toolkit's output (toolkit-standard §D 2): bin/land re-derives them after its push
+   (land-projects.mjs rederive). So a land's check holds a project's contracts to the change's derive or to its base's: `rederive` lists
    each folder whose contract.json is what the base's own derive makes of its spec (each compared, never inferred from
    a check that said nothing) and not what this tree's derive makes: the files the land rewrites. One that is neither
    stays in `bad`, named as origin/main's derive's where that made it (a branch to rebase), else as a hand edit, a
@@ -236,7 +236,7 @@ function againstBase(dirs, base, { contracts = false, repo = TOOLKIT, main = 'or
 
 /* Each store's contracts re-derived under `base`'s derive, by the base's own write.cjs (the one writer of a contract,
    taken out with its tools, treeAt), into a land's frozen reference copies alone (shared/trial.cjs freeze), which no
-   land's push re-derives as it does a live project's (land.mjs rederive), held to the land's base the same way, so a
+   land's push re-derives as it does a live project's (land-projects.mjs rederive), held to the land's base the same way, so a
    derive change landed is never red on them at every land after (PS2). `root`, the frozen root, must lie in the frozen
    copies' folder (trial.cjs judgedDir) and hold every store: anything else is refused, nothing written (a store a
    TOOLKIT_WORKTREE pointed at a live worktree among them). A spec the base cannot derive keeps its contract, for the
