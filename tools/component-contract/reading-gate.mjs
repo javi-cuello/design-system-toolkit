@@ -65,7 +65,7 @@ import { limiter, lockDir, slots } from '../shared/lock.mjs';
 import { stepLeftMs } from '../toolkit-check/ceiling.mjs';
 import { MEASURES, legShare } from '../shared/status.mjs';
 import { COMPONENTS as PAGES, blockIn } from '../shared/kb-facts.mjs';
-import { judgeOwed, leaveGone, noteOwed, owedOf } from '../shared/owed.mjs';
+import { judgeOwed, noteOwed, owedOf } from '../shared/owed.mjs';
 
 const req = createRequire(import.meta.url);
 const { aliasOf, maskHeld } = req('../shared/privacy.cjs');
@@ -1357,20 +1357,8 @@ export const PARALLEL = () => Math.min(slots(), Number(process.env.TOOLKIT_READI
 export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say = console.log } = {}) {
   const base = baseOf(repo, mains);
   if (!base) { say('skip: no base to measure this change from (no origin/main or main)'); return 77; }
-  const gone = owedOf(repo).length ? leaveGone(repo, READING, judgedHere(), say) : new Set();
-  const codes = await judgeOwed(repo, READING, base, (from, takes, older) => judgeFrom(from, { repo, say, takes, older }), { say, ours: (name) => !gone.has(name) });
+  const codes = await judgeOwed(repo, READING, base, (from, takes, older) => judgeFrom(from, { repo, say, takes, older }), { say });
   return codes.includes(1) ? 1 : codes.includes(77) ? 77 : 0;
-}
-/* Every library this gate judges on this machine, by the name each is said by, or null where a registered root is away
-   or cannot be listed: a private root's with readings accepted and not archived, a public one's with a rounds ledger. */
-function judgedHere() {
-  const { homes } = req('../snapshot/projects.cjs'), names = new Set();
-  for (const root of new Set([...privateRoots(), ...registeredRoots()])) {
-    if (!fs.existsSync(root)) return null;
-    const open = publicRoot(root);
-    try { for (const h of underRoot(root, homes)) if (open ? fs.existsSync(roundsFile(h.home)) : acceptedOf(h.home) && !archivedHome(h.home)) names.add(open ? h.name : aliasOf(h.name)); } catch { return null; }
-  }
-  return names;
 }
 /* The gate from one base over the libraries it `takes`, by the name each is said by; its exit code. `older`: set where
    `base` is one some library is owed from (asBaseMade), to this change's own base, whose derive the stored contracts are of. */
@@ -1400,6 +1388,8 @@ async function judgeFrom(base, { repo, say, takes, older = null }) {
       // (an archived project, snapshot-standard 18, is no longer designed or built: what it accepted is owed nothing, said)
       const all = projects.homes(), shelved = all.filter((h) => acceptedOf(h.home) && takes(aliasOf(h.name)) && archivedHome(h.home));
       for (const h of shelved) say(`archived: ${aliasOf(h.name)}: its accepted readings are not judged`);
+      // (owed, and holding no accepted reading any more: nothing of it is left to judge, in this land or another)
+      if (older) for (const h of all.filter((x) => takes(aliasOf(x.name)) && (!acceptedOf(x.home) || shelved.includes(x)))) { say(`owed: ${aliasOf(h.name)}: it holds no accepted reading to judge now`); noteOwed(READING, aliasOf(h.name), base, false); }
       const labels = all.filter((h) => acceptedOf(h.home) && takes(aliasOf(h.name)) && !shelved.includes(h)).map((h) => h.name);
       if (!labels.length) return;
       // (every project under a private root is named by its alias, readings accepted or not)

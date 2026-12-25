@@ -11,7 +11,10 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { gitIn as git } from './quiet-git.cjs';
+
+const req = createRequire(import.meta.url);
 
 const isAt = (repo, ...a) => { try { git(repo, ...a); return true; } catch { return false; } };
 const fileOf = (repo) => path.join(git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir'), 'land-queue', '.owed.json');
@@ -40,7 +43,7 @@ export async function judgeOwed(repo, check, base, judge, { say, ours = () => tr
   const { bases, lost } = owedBases(repo, check), codes = [], at = (b) => b.slice(0, 9);
   for (const o of lost.filter((x) => ours(x.library))) say(`owed: ${o.library}: from ${at(o.base)}, a commit this history does not hold: judged from this change's base`);
   for (const [from, names] of bases) {
-    const mine = names.filter(ours);
+    const mine = from === base ? [] : names.filter(ours); // (owed from this change's own base: the last pass is that judging)
     if (!mine.length) continue;
     say(`owed: ${mine.join(', ')}: a land before had no time to judge it: judged from ${at(from)}, so what that land moved shows here too`);
     codes.push(await judge(from, (n) => mine.includes(n), base));
@@ -48,18 +51,10 @@ export async function judgeOwed(repo, check, base, judge, { say, ours = () => tr
   codes.push(await judge(base, () => true, null));
   return codes;
 }
-/* What `check` owes and no land can judge: a library that is none of `here`, those it judges on this machine now (null where
-   a root of them is away: nothing is known gone). Said, and owed no longer once a land pushes; their names. */
-export function leaveGone(repo, check, here, say) {
-  const gone = here ? owedOf(repo).filter((o) => o.check === check && !here.has(o.library)) : [];
-  for (const o of gone) { say(`owed: ${o.library}: no library of that name is judged here now (archived, renamed or removed): owed no longer from ${o.base.slice(0, 9)}`); noteOwed(check, o.library, o.base, false, true); }
-  return new Set(gone.map((o) => o.library));
-}
 /* A check's word on one library, for the land that runs it (TOOLKIT_OWED_FILE, check-cache.mjs): judged from `base`, or
-   left unjudged by the machine (`slow`: out of time, killed, a browser gone), or judged by no check any more (`gone`).
-   Nothing where no land or full check asked. */
-export function noteOwed(check, library, base, slow, gone = false) {
-  if (process.env.TOOLKIT_OWED_FILE) fs.appendFileSync(process.env.TOOLKIT_OWED_FILE, `${JSON.stringify({ check, library, base, slow, ...(gone && { gone }) })}\n`);
+   left unjudged by the machine (`slow`: out of time, killed, a browser gone). Nothing where no land or full check asked. */
+export function noteOwed(check, library, base, slow) {
+  if (process.env.TOOLKIT_OWED_FILE) fs.appendFileSync(process.env.TOOLKIT_OWED_FILE, `${JSON.stringify({ check, library, base, slow })}\n`);
 }
 /* The words a run left in the file it was handed. */
 export function wordsIn(file) {
@@ -69,19 +64,30 @@ export function wordsIn(file) {
 /* The words of a run, those of the checks run again after it taking their place. */
 export const heardAgain = (words, again) => [...words.filter((w) => !again.some((a) => a.check === w.check)), ...again];
 
+/* Every library on this machine a check may name, as it says them, or null where a root holds none or is away, so that
+   nothing is known gone. Asked by the land, on the live roots: the frozen copies a check reads leave out what they could
+   not take. */
+export function namesHere() {
+  const P = req('../snapshot/projects.cjs'), { aliasOf } = req('./privacy.cjs'), names = new Set();
+  for (const root of new Set([...P.privateRoots(), ...P.registeredRoots()])) {
+    const all = P.homes(root), open = P.publicRoot(root);
+    if (!all.length) return null;
+    for (const h of all) if (open || !P.archivedHome(h.home)) names.add(open ? h.name : aliasOf(h.name));
+  }
+  return names;
+}
 /* The record after a land of these words has pushed, written, and a line for each library still owed or judged at last. A
    library out of time keeps the commit it was owed from already; one judged is cleared only where it was judged from
-   that commit or one before it. A commit HEAD does not hold can be judged from by nothing: the run's own takes its place. */
-export function settleOwed(repo, words) {
+   that commit or one before it. A commit HEAD does not hold can be judged from by nothing: the run's own takes its place. One that is
+   none of `here` can be judged by no land: owed no longer. */
+export function settleOwed(repo, words, here = namesHere()) {
   const was = owedOf(repo), next = [...was], lines = [];
   const at = (b) => b.slice(0, 9);
   // (one library may have several words, a pass from each base or two roots with its name: out of time in any is out of time)
   for (const all of Map.groupBy(words, (w) => JSON.stringify([w.check, w.library])).values()) {
     const i = next.findIndex((o) => sameOwed(o, all[0])), had = next[i], reaches = (x) => isAt(repo, 'merge-base', '--is-ancestor', x.base, had.base);
-    const w = all.find((x) => x.slow) || all.find((x) => x.gone) || (had && all.find(reaches)) || all[0], held = had && isAt(repo, 'merge-base', '--is-ancestor', had.base, 'origin/main');
-    if (w.gone) {
-      if (had) { next.splice(i, 1); lines.push(`${w.library}: owed to ${w.check} from ${at(had.base)}, and no library of that name is judged now: owed no longer`); }
-    } else if (w.slow) {
+    const w = all.find((x) => x.slow) || (had && all.find(reaches)) || all[0], held = had && isAt(repo, 'merge-base', '--is-ancestor', had.base, 'origin/main');
+    if (w.slow) {
       const o = held ? had : { check: w.check, library: w.library, base: w.base };
       if (had) next[i] = o; else next.push(o);
       lines.push(`${w.library}: not judged by ${w.check} (out of time, or a fault of the machine's): owed from ${at(o.base)}, judged from there by the next land that has the time`);
@@ -89,6 +95,10 @@ export function settleOwed(repo, words) {
       next.splice(i, 1);
       lines.push(held ? `${w.library}: judged by ${w.check} from ${at(w.base)}, as a land before owed it` : `${w.library}: owed to ${w.check} from ${at(had.base)}, a commit main does not hold: judged from ${at(w.base)}, and what landed before that is judged by nothing`);
     }
+  }
+  if (here) for (const o of next.filter((x) => !here.has(x.library))) {
+    next.splice(next.indexOf(o), 1);
+    lines.push(`${o.library}: owed to ${o.check} from ${at(o.base)}, and no library of that name is here now (archived, renamed or removed): owed no longer`);
   }
   if (JSON.stringify(next) !== JSON.stringify(was)) {
     const file = fileOf(repo);

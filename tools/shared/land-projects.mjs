@@ -147,13 +147,12 @@ async function rederiveIn(made, dir, base, sha, say) {
       tell(`${label}: its build "${step.label}" failed (${r.last || r.why}): what it wrote is dropped, the rest goes on`);
     } });
     if (red) return stop(`its required build "${red.step.label}" failed (${red.last || red.why})`, `once it passes: ${cmd}`);
-    const staged = (filter) => git(at, 'diff', '--cached', '--name-only', '--no-renames', `--diff-filter=${filter}`, 'HEAD').split('\n').filter(Boolean);
-    const fresh = staged('A'), loose = [...fresh, ...ignored().filter((f) => !had.includes(f))];
-    if (loose.length) tell(`${label}: ${loose.join(', ')} written, not tracked in its repo: not committed, nor in its checkout; to have them there: ${cmd}`);
-    // (a file built under a new name is one new and one gone: the new left out, a push would take the old away alone)
-    const gone = staged('D'); if (fresh.length && gone.length) return stop(`its builds write ${fresh.join(', ')}, new to the repo, and remove ${gone.join(', ')}, which may be one move`, `to keep both, in its own session: ${cmd}`);
-    if (fresh.length) inTree('--literal-pathspecs', 'reset', '-q', '--', ...fresh);
-    const changed = staged('a');
+    // (a new file is its session's to add: what else the build wrote may name it, or be the other half of its move)
+    const staged = (...a) => git(at, 'diff', '--cached', '--name-only', '--no-renames', ...a, 'HEAD').split('\n').filter(Boolean), fresh = staged('--diff-filter=A');
+    if (fresh.length) return stop(`its builds write ${fresh.join(', ')}, new to the repo`, `to add what is new, in its own session: ${cmd}`);
+    const loose = ignored().filter((f) => !had.includes(f));
+    if (loose.length) tell(`${label}: ${loose.join(', ')} written, ignored in its repo: not committed, nor in its checkout; to have them there: ${cmd}`);
+    const changed = staged();
     if (!changed.length) return;
     const trailers = [['Toolkit', moved.join(', ')], ...own.trailers];
     if (changed.some((f) => path.basename(f) !== 'contract.json') && !own.trailers.some(([k]) => k.toLowerCase() === 'knowledge')) trailers.push(['Knowledge', 'none — built from the contracts by the project\'s own steps, nothing designed']);

@@ -147,7 +147,7 @@ TOOLKIT="$(node -e "console.log(require('./snapshot.config.json').toolkit)")"
   // a tracked sheet built, an untracked file and an ignored one beside it, an uncommitted note left alone, and the trailer a
   // hook demands; its installed packages are a copy, which the build writes in, with no link by full path out of it
   const PACKAGES = { '.gitignore': 'node_modules/\n*.bin\n', 'package.json': '{}\n', 'node_modules/dep/v': 'installed\n' };
-  const builder = live('le', '1005', { ...PACKAGES, 'bin/styles': `${BUILD}grep -q installed node_modules/dep/v\ntest ! -e node_modules/linked\necho built > node_modules/dep/v\necho made > new.txt\necho made > out.bin\n` }, { ...builds(styles), commitTrailers: { Board: 'none — remade by the toolkit' } });
+  const builder = live('le', '1005', { ...PACKAGES, 'bin/styles': `${BUILD}grep -q installed node_modules/dep/v\ntest ! -e node_modules/linked\necho built > node_modules/dep/v\necho made > out.bin\n` }, { ...builds(styles), commitTrailers: { Board: 'none — remade by the toolkit' } });
   fs.symlinkSync(builder.repo, path.join(builder.repo, 'node_modules', 'linked'));
   hook(builder, 'commit-msg', 'grep -q "^Board: none" "$1" || { echo "no Board: trailer" >&2; exit 1; }');
   edit(builder, 'mine\n');
@@ -216,14 +216,14 @@ TOOLKIT="$(node -e "console.log(require('./snapshot.config.json').toolkit)")"
   assert.equal(git(builder.origin, 'show', 'main:sheet.css'), '1\n1', r.out);
   assert.deepEqual(files(builder), ['sheet.css', builder.rel]);
   assert.match(body(builder), /\n\nToolkit: tools\/component-contract\/derive\.cjs\nBoard: none — remade by the toolkit\nKnowledge: none — .*$/);
-  assert.match(r.out, /le: new\.txt, out\.bin written, not tracked in its repo: not committed, nor in its checkout; to have them there: node /, r.out);
+  assert.match(r.out, /le: out\.bin written, ignored in its repo: not committed, nor in its checkout; to have them there: node /, r.out);
   assert.equal(git(builder.repo, 'status', '--porcelain'), 'M notes.txt', 'the uncommitted note stays its session\'s');
   assert.equal(git(builder.repo, 'rev-parse', 'HEAD'), git(builder.origin, 'rev-parse', 'main'), 'the checkout followed');
   assert.equal(fs.readFileSync(path.join(builder.repo, 'node_modules', 'dep', 'v'), 'utf8'), 'installed\n', 'a build writes in a copy of the packages');
   // a build that fails: a required one leaves nothing of itself or the contracts, another only what it wrote
   assert.match(r.out, /lf: its required build "styles" failed \(no such token\): button not re-derived, nothing committed; once it passes: node /, r.out);
   assert.ok(!fs.existsSync(path.join(failing.repo, 'out.bin')), 'an ignored file a failed build wrote is not left');
-  assert.match(r.out, /lx: its builds write sheet\.2\.css, new to the repo, and remove sheet\.css, which may be one move: button not re-derived, nothing committed; to keep both, in its own session: node /, r.out);
+  assert.match(r.out, /lx: its builds write sheet\.2\.css, new to the repo: button not re-derived, nothing committed; to add what is new, in its own session: node /, r.out);
   assert.equal(git(renames.origin, 'show', 'main:sheet.css'), '0\n0', 'the old one is not taken away alone');
   assert.match(r.out, /lg: its build "extra" failed \(extra is broken\): what it wrote is dropped, the rest goes on/, r.out);
   assert.deepEqual(files(lenient), ['sheet.css', lenient.rel], r.out);

@@ -7,24 +7,26 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { landBench } from './land-bench.mjs';
 import { ok, passed } from '../component-contract/fixtures/cases.mjs';
 
+const req = createRequire(import.meta.url), { aliasOf } = req('./privacy.cjs'), { CONTEXT } = req('../snapshot/projects.cjs');
 const LAND = path.join(path.dirname(fileURLToPath(import.meta.url)), 'land.mjs');
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-land-owed-')));
 process.env.TOOLKIT_LOCK_DIR = path.join(tmp, 'lock');
 const { land, main, git, wt, quiet, remoteHas } = await landBench(tmp);
 const { run: check } = await import('./check-cache.mjs');
 try {
-  // the check: `words` holds a line per library, "<library> slow|judged|gone [<base>]", from this change's base where none is
+  // the check: `words` holds a line per library, "<library> slow|judged [<base>]", from this change's base where none is
   // named; a tree holding BAD is red after it said them
   fs.writeFileSync(path.join(main, 'bin', 'check'), `#!/bin/sh
 cd "$(dirname "$0")/.."
 case " $* " in *" --quick "*|*" --list "*|*" --step "*) exit 0;; esac
 B=$(git merge-base HEAD origin/main)
 if [ -f words ] && [ -n "$TOOLKIT_OWED_FILE" ]; then while read -r lib how base; do
-  [ "$how" = slow ] && s=true || s=false; [ "$how" = gone ] && g=',"gone":true' || g=
-  printf '{"check":"the drawing","library":"%s","base":"%s","slow":%s%s}\\n' "$lib" "\${base:-$B}" "$s" "$g" >> "$TOOLKIT_OWED_FILE"
+  [ "$how" = slow ] && s=true || s=false
+  printf '{"check":"the drawing","library":"%s","base":"%s","slow":%s}\\n' "$lib" "\${base:-$B}" "$s" >> "$TOOLKIT_OWED_FILE"
 done < words; fi
 if git grep -q BAD -- ':!bin'; then echo "== 1 FAILED (the drawing)"; echo "  - the drawing"; exit 1; fi
 echo green
@@ -78,8 +80,16 @@ echo green
   ok('…judged from there, out of time from its own: owed still', r.code === 0 && owed().length === 1, `${r.out}\n${owed().join('\n')}`);
   r = await quiet(() => land(branch('cleared', `q judged ${b3}\nq judged\n`)));
   ok('…and judged from both, owed no longer', r.code === 0 && owed().length === 0, `${r.out}\n${owed().join('\n')}`);
-  fs.writeFileSync(owedFile, JSON.stringify([{ check: 'the drawing', library: 'p', base: b4 }]));
-  r = await quiet(() => land(branch('left', `p gone ${b4}\n`)));
-  ok('a library no check judges any more is owed no longer, and the land says so', r.code === 0 && owed().length === 0 && /p: owed to the drawing from .*no library of that name is judged now/.test(r.out), `${r.out}\n${owed().join('\n')}`);
+  // the libraries here are read where they live, by the land: one archived, renamed or removed is owed by no one
+  const root = path.join(tmp, 'libraries'), was = process.env.TOOLKIT_PROJECTS_ROOT, both = [{ check: 'the drawing', library: aliasOf('lib'), base: b4 }, { check: 'the drawing', library: 'p', base: b4 }];
+  process.env.TOOLKIT_PROJECTS_ROOT = root; fs.mkdirSync(root);
+  try {
+    fs.writeFileSync(owedFile, JSON.stringify(both));
+    r = await quiet(() => land(branch('away', '', { 'away.txt': 'away\n' })));
+    ok('a root that holds no library, its disk away, tells nothing of what is gone: all still owed', r.code === 0 && owed().length === 2, `${r.out}\n${owed().join('\n')}`);
+    const home = path.join(root, 'lib', 'figma-design-system'); fs.mkdirSync(home, { recursive: true }); fs.writeFileSync(path.join(home, CONTEXT), '# lib\n');
+    r = await quiet(() => land(branch('left', '', { 'left.txt': 'left\n' })));
+    ok('a library of no name here is owed no longer, and the land says so; one that is here still is', r.code === 0 && owed().join() === `the drawing: ${aliasOf('lib')} from ${b4}` && /p: owed to the drawing from .*no library of that name is here now/.test(r.out), `${r.out}\n${owed().join('\n')}`);
+  } finally { if (was === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = was; }
   passed();
 } finally { fs.rmSync(tmp, { recursive: true, force: true }); }

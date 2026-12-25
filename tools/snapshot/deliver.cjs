@@ -193,7 +193,7 @@ async function deliver(project, kind, payload, { say, under, audit = true } = {}
     say(step.label, r.status === 0 ? r.first : `failed (${r.why}) — ${r.first}`);
   } });
   if (red) process.stdout.write(`${red.out}\n`);
-  let failed = red && `the snapshot is written, but the required step "${red.step.label}" failed: ${red.late ? red.why : red.first || red.why}.`;
+  let failed = red && `the snapshot is written, but the required step "${red.step.label}" failed: ${red.first || red.why}.`;
   if (P.logs) {
     fs.mkdirSync(P.logs, { recursive: true });
     const log = path.join(P.logs, `${kind}-steps-${new Date().toISOString().replace(/[:.]/g, '-')}.log`);

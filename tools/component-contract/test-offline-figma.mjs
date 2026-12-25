@@ -679,9 +679,6 @@ try {
     fs.writeFileSync(record, JSON.stringify([{ check: said1[0].check, library: p, base: 'd'.repeat(40) }]));
     const lost = gate({ ...cache, TOOLKIT_OWED_FILE: words });
     ok('an owed base that is no commit here is said, and this change is judged from its own', lost.status === 0 && /^owed: .*from d{9}, a commit this history does not hold/m.test(lost.stdout) && wordsOf()[0]?.base === at('main'), said(lost));
-    fs.writeFileSync(record, JSON.stringify([{ check: said1[0].check, library: 'p-00000000', base: from }])); fs.rmSync(words, { force: true });
-    const left = gate({ ...cache, TOOLKIT_OWED_FILE: words });
-    ok('an owed library no root holds any more is said, and the land told it is owed no longer', left.status === 0 && /^owed: p-00000000: no library of that name is judged here now/m.test(left.stdout) && /"library":"p-00000000".*"gone":true/.test(fs.readFileSync(words, 'utf8')), said(left));
   }
   fs.rmSync(R, { recursive: true, force: true });
 }
