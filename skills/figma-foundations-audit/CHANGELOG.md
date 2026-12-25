@@ -1,5 +1,6 @@
 # Changelog — figma-foundations-audit
 
+- 1.38.8 (2026-12-25): The note on contrast between tokens is in two sentences.
 - 1.38.7 (2026-12-24): The note on contrast between tokens says what the components audit measures now.
 - 1.38.6 (2026-12-24): the gaps a stored run names are listed by the toolkit's one helper; the report is unchanged.
 - 1.38.5 (2026-12-24): `from-snapshot.mjs`'s usage names the four lists `--input` holds (independent review). No rule changed.

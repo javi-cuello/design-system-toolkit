@@ -58,4 +58,4 @@ The style-binding check leaves letter spacing in percent unraised, since Figma b
 
 - **A check with nothing to read does not run, and the run says so.** That covers an icon page with no icons. It also covers the paint check on a stored icon library from a plugin older than 0.53.0.
 - **The Logo set is not checked yet.** It lives on its own page, which the snapshot does not read.
-- **Contrast between tokens is not checked here.** It is a component's question, asked by the components audit in every combination of modes a page can show (figma-standard rule 32).
+- **Contrast between tokens is not checked here.** It is a component's question. The components audit asks it in every combination of modes a page can show (figma-standard rule 32).
