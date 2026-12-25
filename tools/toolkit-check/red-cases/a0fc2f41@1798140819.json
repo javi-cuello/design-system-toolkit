@@ -1,0 +1,7 @@
+{
+ "report": "a0fc2f41",
+ "at": 1798140819,
+ "test": "tools/component-contract/test-to-code.mjs",
+ "case": "a pick that only two props together make is said, though neither alone makes one",
+ "red": "2026-12-25"
+}

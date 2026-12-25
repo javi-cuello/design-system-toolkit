@@ -1,0 +1,7 @@
+{
+ "report": "a0fc2f41",
+ "at": 1798134308,
+ "test": "tools/component-contract/test-screens.mjs",
+ "case": "a text asked for where only an instance has its name is said as not there, never the instance taken for it",
+ "red": "2026-12-25"
+}

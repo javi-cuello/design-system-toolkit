@@ -1,0 +1,7 @@
+{
+ "report": "a0fc2f41",
+ "at": 1798158486,
+ "test": "tools/component-contract/test-placed-match.mjs",
+ "case": "the children of a renamed layer are matched by their names, in any order, and only the renamed one is unsure",
+ "red": "2026-12-25"
+}
