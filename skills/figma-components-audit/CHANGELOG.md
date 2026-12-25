@@ -1,5 +1,6 @@
 # Changelog — figma-components-audit
 
+- 2.75.13 (2026-12-24): a colour is read with every collection's own mode stated, so a layer set in one collection's mode moves no other's; contrast is measured in the modes of every collection a colour is read through, one the layer pins in that mode alone. Case A167.
 - 2.75.12 (2026-12-24): On a stored run, a layer's own set mode is doubted where the snapshot does not vouch for it, as a page's is; two modes one name fits alike are said, neither taken.
 - 2.75.11 (2026-12-24): contrast, text's too, is measured in every combination of modes a page can show, of a colour, an opacity or a text's size; each collection was moved alone, so a miss that takes two passed. Every failing mode is named, and what is not judged is said. Case A167.
 - 2.75.10 (2026-12-24): contrast is measured in every combination of the modes a page can show; each collection was moved alone, so a miss that takes two passed. A colour not known in some mode is said, never judged by another's. Case A167.
