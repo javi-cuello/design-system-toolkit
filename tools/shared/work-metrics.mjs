@@ -121,7 +121,9 @@ export function tokens(repo, since, until, root = PROJECTS()) {
 }
 
 export const median = (xs) => { const s = xs.filter(Number.isFinite).sort((a, b) => a - b); return s.length ? s[Math.floor((s.length - 1) / 2)] : null; };
-const n1 = (x) => (x === null ? '—' : String(Math.round(x * 10) / 10));
+const to = (places) => (x) => (x === null ? '—' : String(Number(x.toFixed(places))));
+// (a rate below one is told in hundredths: review.md point 25 holds reds a land to 0.29, and 0.258 read as 0.3 there)
+const n1 = to(1), n2 = to(2);
 export const readHistory = (file) => { try { return fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean); } catch { return []; } };
 
 export function summary(main, since, until, { file = historyFile(main), ref = 'origin/main', root } = {}) {
@@ -149,7 +151,7 @@ export function summary(main, since, until, { file = historyFile(main), ref = 'o
 }
 
 export const line = (r) => `work ${r.window}: ${r.lands} lands · ${n1(r.commitsPerLand)} commits and ${n1(r.reviewsPerLand)} review fixes a land · ${n1(r.hoursToLand)} h first commit → land (median) · ${r.tokensPerLand === null ? 'tokens not recorded for this window' : `${Math.round(r.tokensPerLand / 1000)}k fresh tokens a land`} · `
-  + (r.recorded ? `${n1(r.redsPerLand)} reds a land, ${n1(r.relandsPerBranch)} re-lands a branch, worktree ${n1(r.ageAtEnd)} h old at its end` : 'reds, re-lands and worktree age not recorded for this window')
+  + (r.recorded ? `${n2(r.redsPerLand)} reds a land, ${n2(r.relandsPerBranch)} re-lands a branch, worktree ${n1(r.ageAtEnd)} h old at its end` : 'reds, re-lands and worktree age not recorded for this window')
   + (r.partial ? ` (since ${new Date(r.partial.since * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC, where the queue's history starts: ${r.partial.reds} reds and ${r.partial.relands} re-lands over ${r.partial.branches} branches, ${r.partial.lands} landed)` : '');
 
 /* Land speed, toolkit-standard §D 28 S0b: the last `n` landing steps that ran the full check, newest last: { at, branch,

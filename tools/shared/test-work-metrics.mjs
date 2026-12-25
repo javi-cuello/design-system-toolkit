@@ -41,6 +41,7 @@ test('the queue history: reds before a land, re-lands, and a window it does not 
   assert.match(line(s), /not recorded for this window \(since 2026-12-01 10:00 UTC, where the queue's history starts: 1 reds and 2 re-lands over 2 branches, 2 landed\)/);
   const all = summary(r.dir, '2026-12-01T10:00:00Z', '2026-12-02', { file, ref: 'main' });
   assert.deepEqual([all.recorded, all.redsPerLand, all.relandsPerBranch, all.partial], [true, 0.5, 1, null]);
+  assert.match(line({ ...all, redsPerLand: 0.258, relandsPerBranch: 1.123 }), /· 0\.26 reds a land, 1\.12 re-lands a branch/);
   r.clean();
 });
 
