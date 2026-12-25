@@ -1388,8 +1388,6 @@ async function judgeFrom(base, { repo, say, takes, older = null }) {
       // (an archived project, snapshot-standard 18, is no longer designed or built: what it accepted is owed nothing, said)
       const all = projects.homes(), shelved = all.filter((h) => acceptedOf(h.home) && takes(aliasOf(h.name)) && archivedHome(h.home));
       for (const h of shelved) say(`archived: ${aliasOf(h.name)}: its accepted readings are not judged`);
-      // (owed, and holding no accepted reading any more: nothing of it is left to judge, in this land or another)
-      if (older) for (const h of all.filter((x) => takes(aliasOf(x.name)) && (!acceptedOf(x.home) || shelved.includes(x)))) { say(`owed: ${aliasOf(h.name)}: it holds no accepted reading to judge now`); noteOwed(READING, aliasOf(h.name), base, false); }
       const labels = all.filter((h) => acceptedOf(h.home) && takes(aliasOf(h.name)) && !shelved.includes(h)).map((h) => h.name);
       if (!labels.length) return;
       // (every project under a private root is named by its alias, readings accepted or not)
@@ -1494,6 +1492,8 @@ async function judgeFrom(base, { repo, say, takes, older = null }) {
   if (browserUnjudged.length) { for (const n of browserUnjudged.sort()) say(`refused: ${n}: its browser readings were not judged (each skip said above) and this change moves the browser read's code: judge them (Chrome installed, every accepted component read at the base), then land`); return 1; }
   if (layoutRed) say('a layout this change cannot read: no Reading: trailer excuses it; fix what this change did to the layout read (projects.cjs, repo-config.cjs), or the project\'s routing it names');
   if (failed || layoutRed) { if (failed) say('a reading moved: for each change above that is meant, the commit that makes it says so in a trailer line "Reading: <library>/<component>[, …]: <why>", a private library named by its alias (p-…), an outside one by its label; an outside library\'s held-out falls by their count, "Reading-held-out: <library>: <n>: <why>"'); return 1; }
+  // (what is owed is not among what is read here: still owed, and this change is judged in the next pass)
+  if (older && !tasks.length && !outsideJudged && !skippedAny) { say('owed: none of it is read here: still owed'); return 0; }
   if (!judged && !outsideJudged) { say(`skip: no project with accepted self, second or browser readings could be judged here${warned ? ` (${warned} warned above: the base cannot read it)` : ''}`); return 77; }
   if (skippedAny) { say(`skip: not judged, each said above: ${[skippedProjects && `${skippedProjects} project(s) or root(s)`, unjudgedComponents && `${unjudgedComponents} component(s)`, outsideSkipped && `${outsideSkipped} outside librar${outsideSkipped === 1 ? 'y' : 'ies'}`].filter(Boolean).join(' and ')}; the rest as at the base`); return 77; }
   return 0;

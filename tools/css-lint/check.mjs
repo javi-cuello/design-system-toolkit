@@ -140,7 +140,7 @@ if (S.markup) {
   const aside = left.flatMap((f) => { try { return [parsed(compile(f), rel(f))]; } catch { notRead.push(rel(f)); return []; } });
   const sheets = S.compile ? [...sources.map((f) => parsed(compile(f), rel(f))), ...aside] : S.compiled ? [parsed(read(path.join(REPO, S.compiled)), S.compiled)] : null;
   // (a source an entry in `skip` takes in is shown there, in the entry's layers and order: the entry's own verdict on that rule is the one told)
-  const carried = (d) => aside.some((s) => s.rules.some((r) => r.decls.some((x) => x.prop === 'display') && r.selector.split(',').some((x) => x.trim() === d.selector)));
+  const carried = (d) => aside.some((s) => s.rules.some((r) => r.when === d.when && r.selector.split(',').some((x) => x.trim() === d.selector) && r.decls.some((x) => x.prop === 'display' && d.sheet.rules.some((o) => o.when === d.when && o.selector.split(',').some((y) => y.trim() === d.selector) && o.decls.some((y) => y.prop === 'display' && y.value === x.value)))));
   // sheets the page may load and nothing here read: one skipped that does not compile, and one imported
   const unread = !sheets ? [] : [...notRead,
     ...sheets.filter((s) => s.top.includes('@import')).map((s) => `an @import in ${s.file}`)];

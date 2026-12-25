@@ -906,10 +906,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     ok('…and one that base cannot read at all stays owed, this change judged on it from its own base', four.every((w) => w.base !== from) && /cannot read it, the project's own/.test(never.stdout) && /no reading can move/.test(never.stdout), said(never) + JSON.stringify(four));
     const unmade = gate({ MADE_BY_BASE: 'broke', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-owed-unmade'), TOOLKIT_OWED_FILE: words }), five = wordsOf();
     ok('…nor one its derive breaks on', five.every((w) => w.base !== from) && /its own write.cjs did not re-derive its copy/.test(unmade.stdout) && /no reading can move/.test(unmade.stdout), said(unmade) + JSON.stringify(five));
-    // (its accepted readings gone since: nothing of it is left to judge)
-    const acc_ = path.join(comps, '..', '..', 'round-trip', 'accepted.json'), were = fs.readFileSync(acc_, 'utf8'); fs.rmSync(acc_);
+    // (its accepted readings gone since, or not parsed: nothing here says it was judged)
+    const acc_ = path.join(comps, '..', '..', 'round-trip', 'accepted.json'), were = fs.readFileSync(acc_, 'utf8'); fs.writeFileSync(acc_, '{');
     const none = gate({ TOOLKIT_OWED_FILE: words }), six = wordsOf(); fs.writeFileSync(acc_, were);
-    ok('an owed project that holds no accepted reading any more is said, and owes nothing', new RegExp(`^owed: ${p}: it holds no accepted reading to judge now`, 'm').test(none.stdout) && six.some((w) => w.library === p && w.base === from && !w.slow), said(none) + JSON.stringify(six));
+    ok('an owed project whose accepted readings are not read here stays owed, said', /^owed: none of it is read here: still owed$/m.test(none.stdout) && !six.some((w) => w.library === p && w.base === from), said(none) + JSON.stringify(six));
     // (the land that owed it re-derived the store, and this one moves the derive again: the copy is re-derived from what is stored)
     const contract = path.join(comps, 'button', 'contract.json'), stored = fs.readFileSync(contract, 'utf8');
     fs.writeFileSync(contract, JSON.stringify(createRequire(path.join(repo, 'tools', 'component-contract', 'derive.cjs'))('./derive.cjs').derive(spec, [spec.name], { release: null }), null, 2));
