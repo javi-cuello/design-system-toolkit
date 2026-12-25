@@ -168,7 +168,10 @@ ok('code-standard rule 17: a line where a script sets `hidden` is read, never on
   ok('code-standard rule 6: a comment holds no markup, HTML, JSX or script; a url in a value opens none',
     JSON.stringify(L.strayClasses('<!-- <p class="x1"> -->\n{/* <p className="x2"> */}\n  // <p class="x3">\n/* a\n<p class="x4"> */\n<a href="http://x/*" class="x5">\n<p class="x6"> */', { kind: 'class', prefix: 'ds-' })) === '["6  x5","7  x6"]');
   ok('code-standard rule 17: every generated class of a hidden element is read, none in a comment',
-    JSON.stringify(L.hiddenByScript('<p className="a ds-x ds-y my-ds-z" hidden>\n{/* <p className="ds-w" hidden> */}', { kind: 'class', prefix: 'ds-' })) === '["ds-x","ds-y"]');
+    JSON.stringify(L.hiddenByScript('<p className="a ds-x ds-y my-ds-z" hidden>\n{/* <p className="ds-w" hidden> */}', { kind: 'class', prefix: 'ds-' })) === '["ds-x","ds-y"]'
+    && JSON.stringify(L.hiddenByScript('<p className={cx("ds-x", on ? "ds-y" : `ds-z ${more}`)} title="ds-w" hidden>', { kind: 'class', prefix: 'ds-' })) === '["ds-x","ds-y","ds-z"]');
+  ok('code-standard rules 10, 17 and 18: a comment sets no hidden, names no control and holds no presentational attribute',
+    ![L.scriptHides("/* note.hidden = true */\n// el.hidden = true"), L.emptyLabels('<!-- <b aria-label=""> -->'), L.presentationalAttrs('{/* <div align="center"> */}')].some((x) => x.length));
   ok('code-standard rule 6: a class that is no utility and no generated one is named; one the source computes is not guessed',
     JSON.stringify(L.strayClasses(page, BEM)) === '["2  card","3  js-open","5  big"]' && JSON.stringify(L.strayClasses(page, EL)) === '["2  ds-x__y card","3  js-open","5  big"]');
 }

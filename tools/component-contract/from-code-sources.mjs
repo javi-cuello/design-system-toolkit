@@ -531,8 +531,10 @@ export async function argsInPlace(tab, args, name) {
    then the words of those in `wait` looked for, 5 s at most. One still missing is taken as a slot the story does not draw
    there only where the page holds still for 500 ms with no request in flight (the tab's network events, from before the
    args went in; a beacon, an event stream or a socket aside) and none starting; otherwise, and where the story never says it drew, the read stops (ReadStopped).
-   Returns the slots whose words the page does not show. Tested by test-from-code.mjs. */
-export async function slotsDrawn(tab, args, wait) {
+   Filling them mounts the story anew, so the pointer state the render was held in (`at`) goes with the element it was
+   forced on: it is forced again on the one now there. Returns the slots whose words the page does not show. Tested by
+   test-from-code.mjs. */
+export async function slotsDrawn(tab, args, wait, at = null) {
   const { call } = await import('../shared/cdp.mjs');
   const { ReadStopped, giveArgs } = await import('../parity/hosts.mjs');
   if (!tab.on) throw new Error('slotsDrawn needs a tab that reports its network events (shared/cdp.mjs attach)');
@@ -541,7 +543,7 @@ export async function slotsDrawn(tab, args, wait) {
   // (a beacon, an event stream or a socket stays open for good, and draws no slot: not counted)
   const lasting = new Set(['Ping', 'EventSource', 'WebSocket']);
   const offs = [tab.on('Network.requestWillBeSent', (x) => { if (lasting.has(x.type)) return; flying.add(x.requestId); started++; }), tab.on('Network.loadingFinished', (x) => flying.delete(x.requestId)), tab.on('Network.loadingFailed', (x) => flying.delete(x.requestId))];
-  const shown = () => call(tab, (a) => Object.keys(a).filter((k) => !document.body.textContent.includes(a[k])), args);
+  const shown = async () => { if (at) await forceAt(tab, at); return call(tab, (a) => Object.keys(a).filter((k) => !document.body.textContent.includes(a[k])), args); };
   try {
     const r = await call(tab, async ([args, wait, giveSrc]) => {
       const p = window.__STORYBOOK_PREVIEW__;

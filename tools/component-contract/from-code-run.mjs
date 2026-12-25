@@ -179,7 +179,7 @@ export async function main() {
       const fw = L.forwardedOf ? L.forwardedOf(given) : [], asked = fw.filter((x) => x.selector);
       C.forwarded = new Map([...fw.filter((x) => !x.selector), ...(asked.length ? await L.seenAs(asked) : [])].map((x) => [x.id, x.pseudo]));
       if (!viaChannel) return;
-      const missing = await slotsDrawn(L.tab, fill, Object.keys(fill).filter((k) => !undrawn.has(k)));
+      const missing = await slotsDrawn(L.tab, fill, Object.keys(fill).filter((k) => !undrawn.has(k)), (L.pseudoOf || {})[all.__state]);
       // a slot the story draws only at some props (date input's error, section marker's description on lg) is placed
       // where it draws, if anywhere; it neither stops the read nor is waited for again
       for (const k of missing) if (!undrawn.has(k)) {

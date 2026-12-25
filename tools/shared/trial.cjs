@@ -293,6 +293,12 @@ function refuseProjectWrite(where, opts) {
   process.exit(2);
 }
 
+/* git's answer, thrown where it gave none: not started, or killed (`status` null). A `no` it did give is the caller's. */
+function answered(dir, ...args) {
+  const r = git(dir, ...args);
+  if (r.status === null) throw ended(r, `could not ask git in ${dir}`, 'git');
+  return r;
+}
 /* The state a land judges a repo at: the one owner of it, for every gate that reads a project (the reading gate's
    copy, the stored specs, the offline Figma drawing). Null where the checkout is on its default branch, or no default
    branch can be named: the working tree is judged then, the project's uncommitted and unpushed work included, its real
@@ -304,6 +310,7 @@ function refuseProjectWrite(where, opts) {
 function judgedAt(dir) {
   let at = path.resolve(dir); while (!fs.existsSync(at) && path.dirname(at) !== at) at = path.dirname(at);
   if (!fs.statSync(at).isDirectory()) at = path.dirname(at);
+  const git = answered;
   const t = git(at, 'rev-parse', '--show-toplevel');
   if (t.status !== 0) return null;
   const top = real(t.stdout.trim());
@@ -322,7 +329,7 @@ function judgedAt(dir) {
 function committedAt(dir) {
   let at = path.resolve(dir); while (!fs.existsSync(at) && path.dirname(at) !== at) at = path.dirname(at);
   if (!fs.statSync(at).isDirectory()) at = path.dirname(at);
-  const t = git(at, 'rev-parse', '--show-toplevel'), h = git(at, 'rev-parse', '--verify', '-q', 'HEAD^{commit}');
+  const git = answered, t = git(at, 'rev-parse', '--show-toplevel'), h = git(at, 'rev-parse', '--verify', '-q', 'HEAD^{commit}');
   if (t.status !== 0 || h.status !== 0) return null;
   return { top: real(t.stdout.trim()), sha: h.stdout.trim(), def: null, head: git(at, 'symbolic-ref', '-q', '--short', 'HEAD').stdout.trim() || 'a detached HEAD' };
 }

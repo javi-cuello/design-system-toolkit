@@ -365,8 +365,10 @@ export const hiddenByScript = (source, naming) => {
       if (el) out.push(el[1]);
       continue;
     }
-    const cls = tag.match(/(?:className|class)=(?:"([^"]*)"|'([^']*)'|\{[^}]*?["'`]([^"'`]*)["'`])/);
-    const ds = ((cls && (cls[1] || cls[2] || cls[3])) || '').match(new RegExp(`(?<![\\w-])${naming.prefix}[\\w-]+`, 'g'));
+    // (in braces, every class the expression names, to its closing brace: a helper's list, a condition's two)
+    const cls = tag.match(/(?:className|class)=(?:"([^"]*)"|'([^']*)'|(\{))/), from = cls?.[3] ? cls.index + cls[0].length : 0;
+    let to = from; for (let open = 1; from && to < tag.length && open; to++) open += tag[to] === '{' ? 1 : tag[to] === '}' ? -1 : 0;
+    const ds = ((cls && (cls[1] || cls[2] || tag.slice(from, to))) || '').match(new RegExp(`(?<![\\w-])${naming.prefix}[\\w-]+`, 'g'));
     if (ds) out.push(...ds);
   }
   return [...new Set(out)];
@@ -422,7 +424,7 @@ export const pastGlobal = (sheets, { unread = false } = {}) => {
   return all.filter((d) => !d.none && subjectOf(d.selector) !== null && outcome(d, all, sheets, { own: [], unread }) !== 'hidden');
 };
 /* The lines where a script sets the attribute. Which element it hides is not in the source, so only a global rule answers for it. */
-export const scriptHides = (source) => source.split('\n').flatMap((line, i) => (/\.hidden\s*=(?!=)|\b(set|toggle)Attribute\(\s*['"`]hidden['"`]/.test(line) ? [i + 1] : []));
+export const scriptHides = (source) => uncommented(source).split('\n').flatMap((line, i) => (/\.hidden\s*=(?!=)|\b(set|toggle)Attribute\(\s*['"`]hidden['"`]/.test(line) ? [i + 1] : []));
 /* The displays that keep a hidden element on the page: { name, selector, value, sheet, when, told }, `told` false where the
    source does not prove it (an unread sheet, a condition, an order between files, a selector the element may not match, a
    modifier's among them). */
@@ -469,7 +471,7 @@ export const strayAdded = (files, naming) => {
 };
 
 /* Code-standard rule 18: an icon-only control has a name; an `aria-label` defaulted to empty is a silent omission. */
-export const emptyLabels = (source) => source.split('\n').flatMap((line, i) => (
+export const emptyLabels = (source) => uncommented(source).split('\n').flatMap((line, i) => (
   /aria-label\s*=\s*(""|''|\{\s*(""|''|``)\s*\})/.test(line) || /(ariaLabel|['"]aria-label['"])\s*[:=]\s*(""|''|``)/.test(line) ? [i + 1] : []));
 
 /* Code-standard rule 10: a presentational HTML attribute is mapped to CSS by every browser,
@@ -482,7 +484,7 @@ const PRESENTATIONAL = ['align', 'valign', 'bgcolor', 'background', 'border', 'n
 export const presentationalAttrs = (source) => {
   const out = [];
   // whole tags, across lines: an attribute on a continuation line is still on the tag
-  const text = phpless(source);
+  const text = phpless(uncommented(source));
   for (const m of text.matchAll(/<([a-zA-Z][\w-]*)\b([^>]*)/g)) {
     const [, tag, attrs] = m;
     const native = /^[a-z][a-z0-9]*$/.test(tag), custom = tag.includes('-');

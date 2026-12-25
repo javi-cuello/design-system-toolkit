@@ -815,12 +815,12 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   // (an element HTML gives no disabled: the state is the attribute its sheet keys on, propsOf, and what else it takes no
   // source states, so it is said)
   const offProp = props.find((x) => x.attr && x.key === disabledKey(c, settings)), offs = [...(offProp ? [{ name: offProp.name, code: ref(offProp.name) }] : []), ...ruledOff];
-  const undisabled = control && !takes(controlOf(c), 'disabled') && offs[0];
+  const off = offs.length ? { name: offs.map((x) => x.name).join(', ') } : null, undisabled = control && !takes(controlOf(c), 'disabled') && off;
   // (a link takes aria-disabled, WAI-ARIA 1.2 https://www.w3.org/TR/wai-aria-1.2/#aria-disabled: its state is stated there,
   // beside a busy one; an element of no such role is not given one, so it is said)
   const offLink = undisabled && control === 'a' && !role;
   if (offLink) own.push(ariaDisabled([...offs.map((x) => x.code), busyCode && `(${busyCode})`].filter(Boolean).join(' || ')));
-  const mute = !control && !role && !dis && !disables && offs[0];
+  const mute = !control && !role && !dis && !disables && off;
   if (mute) gaps.push(`${mute.name}: no element or role is stated for it, so only the look is drawn and nothing announces it: aria-disabled is a widget role's to take`);
   if (offLink) gaps.push(`${undisabled.name}: aria-disabled says it, but HTML gives an <a> no disabled attribute: a disabled link drops its href and takes role="link" (code-standard rule 62), its href the caller's`);
   else if (undisabled) gaps.push(`${undisabled.name}: HTML gives ${/^[aeiou]/.test(control) ? 'an' : 'a'} <${control}> no disabled attribute, so only the look is drawn and nothing announces it: frontend-build's to say what it is there`);

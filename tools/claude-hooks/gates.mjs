@@ -414,8 +414,9 @@ const GIT_READS = /^(status|diff|log|show|rev-parse|rev-list|cherry|merge-base|l
    took 453 ms, each one more doubling it), and every Bash, Edit and Stop hook waited on it. */
 const PLAIN = /^(?:[A-Za-z0-9_./:@%+,=~^-]|'[^'\n]*'|"[^"$`\\!\n]*")+$/;
 /* A command's parts and words as the shell reads them: split at ; & | and line ends outside quotes only; each word
-   { raw, text } (text: its quotes taken off). Null where a quote is left open. */
-function shellParts(cmd) {
+   { raw, text } (text: its quotes taken off), and with `brackets` each unquoted ( and ) a part of its own. Null where a
+   quote is left open. */
+function shellParts(cmd, { brackets = false } = {}) {
   const parts = [[]];
   let word = null, q = null;
   const end = () => { if (word) parts[parts.length - 1].push(word); word = null; };
@@ -424,6 +425,7 @@ function shellParts(cmd) {
     if (q) { if (ch === q) q = null; else word.text += ch; word.raw += ch; continue; }
     if (ch === "'" || ch === '"') { word ||= { raw: '', text: '' }; word.raw += ch; q = ch; continue; }
     if (/[;&|\n]/.test(ch)) { end(); parts.push([]); continue; }
+    if (brackets && /[()]/.test(ch)) { end(); parts.push([{ raw: ch, text: ch }], []); continue; }
     if (/\s/.test(ch)) { end(); continue; }
     word ||= { raw: '', text: '' }; word.raw += ch; word.text += ch;
   }
@@ -445,26 +447,24 @@ function wiped(args, dir, at) {
 /* The scratch folder a shell command empties, or null: a recursive rm of a session's scratchpad, of a folder above it
    under Claude Code's own (claude-<uid>), or of a glob that names nothing in it (`*`, `.*`). Every agent of a session
    shares that folder (report 453d727d: one's `rm -rf <it>/*` took every other's files). Words are read as the shell
-   splits them, each cd and VAR=value before the rm followed, a subshell's cd ending with it. Not read: a folder only the shell knows,
+   splits them, each cd and VAR=value before the rm followed, a subshell's ending with it. Not read: a folder only the shell knows,
    a script's, `bash -c`'s or find's own delete, one behind `command` or pushd, a glob that spells its letters. */
 const SCRATCH_ROOT = /\/claude-\d+(?:(?:\/[^/]+){0,2}|(?:\/(?!scratchpad\/)[^/]+)+\/scratchpad)$/;
 export function scratchWipe(cmd, cwd) {
   const text = String(cmd || '').replace(/<<-?\s*['"]?(\w+)['"]?([^\n]*)\n[\s\S]*?\n\1\b/g, '$2').replace(/\\\r?\n/g, ' ');
-  const vars = { ...process.env };
+  let vars = { ...process.env };
   const full = (w) => expandHome(w.replace(/\$(?:\{(\w+)(?::?\?[^}]*)?\}|(\w+))/g, (m, a, b) => vars[a || b] ?? m));
   const at = (dir, to) => (to.includes('$') || !(dir || path.isAbsolute(to)) ? null : path.resolve(dir || '/', to));
   let dir = cwd; const outer = [];
   // (an apostrophe in a comment leaves a quote open: read again with the comments off)
-  for (const p of shellParts(text) || shellParts(text.replace(/(^|\s)#[^\n]*/g, '$1')) || []) {
-    // (the folder a subshell was opened in is the one after its closing bracket)
-    for (const m of p[0].raw.match(/^[({]+/)?.[0] || '') if (m === '(') outer.push(dir);
-    const shut = p.at(-1).raw.match(/\)+$/)?.[0].length || 0, before = outer.splice(Math.max(0, outer.length - shut))[0];
-    const words = p.map((w) => full(w.text.replace(/^[({]+(?=\w|\/)|\)+$/g, '')));
+  for (const p of shellParts(text, { brackets: true }) || shellParts(text.replace(/(^|\s)#[^\n]*/g, '$1'), { brackets: true }) || []) {
+    if (p[0].raw === '(') { outer.push([dir, { ...vars }]); continue; }
+    if (p[0].raw === ')') { if (outer.length) [dir, vars] = outer.pop(); continue; }
+    const words = (p[0].raw === '{' ? p.slice(1) : p).map((w) => full(w.text));
     for (const w of words) { const set = w.match(/^(\w+)=(.*)$/s); if (set) vars[set[1]] = set[2]; else if (w !== 'export') break; }
     const [c, ...args] = words.slice(Math.max(0, words.findIndex((w) => !LAND_LEAD.test(w) && w !== 'sudo')));
     if (c === 'cd') { const to = args.find((a) => !/^-./.test(a)); dir = to === '-' ? null : at(dir, to ?? os.homedir()); }
     else if (/^(?:\S*\/)?rm$/.test(c || '')) { const to = wiped(args, dir, at); if (to) return to; }
-    if (shut && before !== undefined) dir = before;
   }
   return null;
 }

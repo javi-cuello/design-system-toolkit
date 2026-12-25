@@ -601,6 +601,10 @@ try {
   // a trial copy's root never registers for the land's offline gate: <default root>/temp is temp, as the machine's is
   const t = node(['--input-type=module', '-e', `const m = await import(${JSON.stringify(path.join(cc, 'offline-figma.mjs'))}); console.log([m.underTemp(${JSON.stringify(path.join(tmp, 'temp', 'trial', 'x'))}), m.underTemp(${JSON.stringify(path.join(tmp, 'fake-tmp'))}), m.underTemp('/a-projects-root/px'), m.underTemp(${JSON.stringify(path.join(tmp, 'temp', 'round-trip-lib'))})].join())`], { TMPDIR: path.join(tmp, 'fake-tmp') });
   ok('offline-figma: a trial copy and the machine\'s temp folder never register; a root elsewhere, or a round-trip library in <default root>/temp/, does', t.stdout.trim() === 'true,true,false,false', said(t));
+  // (review of 2026-12-25: git not started threw a TypeError and git killed read as "judge the checkout")
+  const ends = (end) => JSON.parse(node(['-e', `const cp = require('child_process'); cp.spawnSync = () => (${end}); const T = require(${JSON.stringify(fileURLToPath(new URL('./trial.cjs', import.meta.url)))}); console.log(JSON.stringify(['judgedAt', 'committedAt'].map((f) => { try { return T[f]('.'); } catch (e) { return [e.message, 'status' in e]; } })))`]).stdout);
+  const shot = ends("{ status: null, signal: 'SIGKILL', stdout: '' }"), none = ends("{ status: null, error: new Error('spawnSync git EMFILE') }");
+  ok('git killed or not started, asked for the state a project is judged at, throws that fault; its own no is null', shot.every((x) => /git was killed \(SIGKILL\)/.test(x?.[0]) && x[1]) && none.every((x) => /EMFILE/.test(x?.[0]) && x[1]) && ends("{ status: 128, stdout: '' }").every((x) => x === null), { shot, none });
   console.log(`test-trial: ${n} passed`);
 } finally {
   for (const s of servers) s.kill();

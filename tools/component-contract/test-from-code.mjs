@@ -7000,13 +7000,13 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
 // (slotsDrawn). Real Chrome; the preview is a stand-in page that answers the channel as Storybook's does
 { const fs = await import('node:fs'), { createServer } = await import('node:http');
   const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
-  const { argsInPlace, slotsDrawn } = await import('./from-code.mjs');
+  const { argsInPlace, slotsDrawn } = await import('./from-code.mjs'), { forceAt } = await import('./from-code-figma.mjs');
   const PREVIEW = `<!doctype html><body class="sb-show-main"><div id="root"></div><script>
     const on = {}; window.__args = {}; window.__mounts = 0; window.__mode = 'ok';
     window.__STORYBOOK_PREVIEW__ = { currentRender: { id: 's', story: { initialArgs: {}, argTypes: {} }, get phase() { return window.__phase; }, isPending: () => window.__pending }, storyStoreValue: { args: { get: () => window.__args, update: (id, more) => { window.__args = { ...window.__args, ...more }; } } },
       channel: { on: (e, f) => { on[e] = (on[e] || []).concat(f); }, off: (e, f) => { on[e] = (on[e] || []).filter((x) => x !== f); },
         emit: (e, d) => { if (e === 'updateStoryArgs') window.__args = { ...window.__args, ...d.updatedArgs }; else if (e === 'forceRemount') { if (window.__pending || window.__phase === 'completing') window.__broken = true; window.__mounts++; } else return; const mode = window.__mode; if (mode === 'silent') return;
-          setTimeout(() => { document.getElementById('root').textContent = Object.entries(window.__args).filter(([k]) => !['drop', 'busy', 'fetching', 'beacon'].includes(mode) || k !== 'slot').map(([, v]) => v).join(' ');
+          setTimeout(() => { document.getElementById('root').replaceChildren(Object.assign(document.createElement('button'), { textContent: Object.entries(window.__args).filter(([k]) => !['drop', 'busy', 'fetching', 'beacon'].includes(mode) || k !== 'slot').map(([, v]) => v).join(' ') }));
             if (mode === 'picture') document.body.append(Object.assign(new Image(10, 10), { src: '/never.png' }));
             if (mode === 'busy') setInterval(() => document.body.dataset.tick = String(Date.now()), 50);
             if (mode === 'fetching') fetch('/never-data');
@@ -7046,6 +7046,13 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
       ok('…a picture still loading 5 s after fails the read, naming the component', /^Chip, its args changed on the open page: a picture was still loading after 5 s/.test(await failed(argsInPlace(tab, { size: 'sm' }, 'Chip')) || ''));
       await fresh('ok');
       ok('slots filled and drawn: none missing', JSON.stringify(await slotsDrawn(tab, { slot: 'tolS' }, ['slot'])) === '[]');
+      // (2026-12-25: 16 of one library's components were read with no hover, press or focus, the state lost as a slot was filled)
+      await fresh('ok');
+      await argsInPlace(tab, { size: 'lg' }, 'Chip');
+      const over_ = { on: '#root > button', pseudo: 'hover' }, hovered = () => call(tab, () => document.querySelector('#root > button').matches(':hover'));
+      await forceAt(tab, over_);
+      const first = await hovered(); await slotsDrawn(tab, { slot: 'tolS' }, ['slot'], over_);
+      ok('…and the pointer state the render was held in is held on the element the slots were drawn in', first && await hovered());
       await fresh('silent');
       ok('…a preview that never says it drew fails the read', /did not say the story drew within 3 s/.test(await failed(slotsDrawn(tab, { slot: 'tolS' }, ['slot'])) || ''));
       await fresh('drop');

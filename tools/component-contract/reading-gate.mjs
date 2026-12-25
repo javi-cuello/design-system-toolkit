@@ -1368,7 +1368,7 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
     const heard = new Set(), word = (library, slow) => { heard.add(library); noteOwed(READING, library, from, slow); };
     const code = await judgeFrom(from, { repo, say, takes, older, word });
     // (each owed library this pass had no word on, its accepted readings gone or not parsed, say: it stays owed, and is named)
-    if (older) for (const o of owedOf(repo)) if (o.check === READING && takes(o.library) && !heard.has(o.library)) say(`owed: ${o.library}: not judged from ${from.slice(0, 9)}: still owed`);
+    for (const o of owedOf(repo)) if (o.check === READING && o.base === from && takes(o.library) && !heard.has(o.library)) say(`owed: ${o.library}: not judged from ${from.slice(0, 9)}: still owed`);
     return code;
   }, { say });
   return codes.includes(1) ? 1 : codes.includes(77) ? 77 : 0;

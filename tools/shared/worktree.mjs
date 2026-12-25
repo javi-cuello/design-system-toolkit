@@ -380,11 +380,11 @@ export function temp(anyDir, rev, give = (main, dir) => link(main, dir, null)) {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
   const args = process.argv.slice(2), r = args.indexOf('--repo'), repo = r < 0 ? null : args.splice(r, 2)[1] || '', work = args.find((a) => !a.startsWith('--'));
-  if (process.argv.includes('--prepare')) {
+  const unknown = args.filter((a) => a.startsWith('--') && !['--join', '--prepare', '--link-only'].includes(a));
+  if (process.argv.includes('--prepare') && !unknown.length) {
     try { for (const l of prepare(work || process.cwd(), process.argv.includes('--link-only') ? null : undefined)) console.log(`worktree: ${l}`); } catch (e) { console.error(`worktree: the installs could not be prepared: ${String(e.stderr || e.message).trim()}`); }
     process.exit(0);
   }
-  const unknown = args.filter((a) => a.startsWith('--') && a !== '--join');
   if (unknown.length || !work || repo === '' || repo?.startsWith('--')) { console.error('usage: worktree.mjs <work> [--join] [--repo <folder>] | --prepare [<dir>] [--link-only]   (a short name for the work, e.g. check-cache; --join shares a worktree a running session holds; --repo makes it in that repo, not the toolkit; --prepare links or installs the packages a worktree lacks, --link-only never installs)'); process.exit(2); }
   // `bin/worktree list` made a worktree called list, found hours later (2026-12-22)
   if (/^(add|list|lock|move|prune|remove|repair|unlock)$/.test(slug(work))) { console.error(`worktree: ${work} is a git command, not a name for work: git worktree ${slug(work)}`); process.exit(2); }
