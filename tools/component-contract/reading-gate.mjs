@@ -1079,7 +1079,7 @@ export function outsideFalls(name, last, now, excused = new Map(), heldExcused =
   let failed = false, skipped = false, falls = 0, broken = false, whole = false;
   const open = [];
   for (const set of ['panel', 'held-out']) {
-    if (!last[set]) { if (now[set]) lines.push(`outside: ${name}: ${set}: not judged: ${now[set].sameSet?.length || 0} the same on the copy, no ${OUTSIDE_LEG} line on the base: nothing to hold it to`); continue; }
+    if (!last[set]) { if (now[set]?.late) skipped = true; if (now[set]) lines.push(`outside: ${name}: ${set}: not judged: ${now[set].sameSet?.length || 0} the same on the copy, no ${OUTSIDE_LEG} line on the base: nothing to hold it to`); continue; }
     if (!now[set]) { lines.push(`skip: outside: ${name}: its ${set} set's ${OUTSIDE_LEG} line was not written on the copy: not judged`); skipped = true; continue; }
     const since = String(last[set].commit || '').slice(0, 9) || 'no commit';
     const b = onBase && onBase[set] ? new Set([...onBase[set].sameSet, ...(onBase[set].broke || [])]) : null, ref = b ? last[set].sameSet.filter((c) => b.has(c)) : last[set].sameSet;
@@ -1251,7 +1251,7 @@ export async function readOutside(evalFile, root, label, ledger, { left, budget,
     // (the leg or its round dying, however the leg ended: what broke on the leg is said, never dropped with it)
     if (!whole && broke.length && (r.over || r.status == null || r.status >= 2)) { read = false; cut = `${cut || 'reading'}, which broke: ${why}`; break; }
     if (r.over) return { error: `its reading took over its ${budget} (its own ${OUTSIDE_TIMEOUT()} s, or what the step's ceiling left) and was stopped`, slow };
-    if (r.status == null || r.status >= 2) return { error: `eval ${args.join(' ')} broke: ${why}`, again: unopened(r.stderr) || (r.status == null ? 'killed' : 'broke') };
+    if (r.status == null || r.status >= 2) return { error: `eval ${args.join(' ')} broke: ${why}`, again: unopened(r.stderr) || (r.status == null ? 'killed' : 'broke'), slow };
     if (whole && r.status !== 0 && !(args === leg && broke.length && !stopped)) return { error: `eval ${args.join(' ')} exited ${r.status}: ${sentence(r.stderr || r.stdout)}`, again };
     if (r.status !== 0) read = false;
   }

@@ -106,6 +106,8 @@ try {
   const cutAt = (o) => ({ cut: '1736 s', late: true, staleSet: [], read: {}, ...o });
   const cut = outsideFalls('lib', last, { panel: cutAt({ sameSet: ['a'], staleSet: ['b'], read: { a: '1', b: '2' } }), 'held-out': cutAt({ sameSet: ['h1'], read: { h1: '1' } }) });
   ok('a reading stopped for its time judges what it read: one not reached is said, the panel\'s named, and is no fall; its share is not known, so it is owed', !cut.failed && cut.skipped && cut.lines.some((l) => /its share is not known: owed/.test(l)) && cut.falls === 0 && cut.lines.includes('skip: outside: lib: 2 panel component(s) not read in its 1736 s: not judged: b, c') && cut.lines.includes('skip: outside: lib: 1 held-out component(s) not read in its 1736 s: not judged') && cut.lines.some((l) => /^outside: lib: panel: 1 the same/.test(l)) && !cut.lines.join().includes('h2'), cut.lines.join('\n'));
+  const noLine = outsideFalls('lib', { 'held-out': last['held-out'] }, { panel: cutAt({}), 'held-out': cutAt({ sameSet: ['h1', 'h2'], read: { h1: '1', h2: '2' } }) });
+  ok('…a set its time cut is a skip, so owed, though the base has no line of it', noLine.skipped && !noLine.failed, noLine.lines.join('\n'));
   const cutFell = outsideFalls('lib', last, { panel: cutAt({ sameSet: ['a'], staleSet: ['c'], read: { a: '1', b: '2', c: '3' } }), 'held-out': cutAt({ sameSet: ['h1', 'h2'], read: { h1: '1', h2: '2' } }) });
   ok('…and one it read that fell is red all the same', cutFell.failed && cutFell.falls === 1 && cutFell.lines.some((l) => /no longer the same: b$/.test(l)), cutFell.lines.join('\n'));
   // (review of c12a9a111: tried and broken before the stop, a held-out count the cut leaves open, a base with no time left)
@@ -161,6 +163,8 @@ try {
         const dead = died.includes(a) || !['exit 0', 'exit 1'].includes(b);
         if (dead ? !n.r.error || n.r.now : !n.j || n.j.broken || n.j.failed || !!n.r.now?.panel?.cut !== n.j.lines.some((l) => /its share is not known: owed/.test(l)) || !n.j.skipped) wrong.push([a, b, 'nothing broke', n.r, n.j]);
       }));
+      const timedDied = await taken('b: 2 props', legs.cut, rounds['exit 2'], 1500);
+      ok('…a leg its time cut whose round then broke says its time ran out, so it is owed', timedDied.r.error && timedDied.r.slow === true, JSON.stringify(timedDied));
       ok('readOutside: however the leg and its round end, what broke on the leg is red, and with nothing broken a dead one is an error to say, a living one cut short owed, its share not known, never refused nor broken', !wrong.length, JSON.stringify(wrong));
       // (report 878afe1a: a round that wrote one set's line keeps it beside what broke in the other)
       const writes = (...ls) => `(await import('node:fs')).appendFileSync(new URL('./rounds.jsonl', import.meta.url), ${JSON.stringify(ls.map((l) => `${line(l)}\n`).join(''))});`;
