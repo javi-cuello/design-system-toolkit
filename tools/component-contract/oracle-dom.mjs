@@ -67,7 +67,7 @@ export function combosOf(c) {
    points into another collection read there, in that one's mode. */
 export function resolver(tokens) {
   const { axesOf } = req('../tokens/modes.cjs');
-  const { baseMode, modesPinned, twoModes, reachOf, valueAt, readings, vouched } = req('../snapshot/tokens.cjs');
+  const { baseMode, modesPinned, twoModes, reachOf, valueAt, readings, told, vouched } = req('../snapshot/tokens.cjs');
   const cols = Object.entries((tokens && tokens.collections) || {}).map(([name, e]) => ({ name, modes: e.modes || [], base: baseMode(e), values: e.values || {} }));
   let axes = [];
   try { axes = axesOf(cols.map(({ name, modes }) => ({ name, modes }))); } catch { /* no axes */ }
@@ -81,13 +81,13 @@ export function resolver(tokens) {
       const m = modeFor(col, modes), two = open.length && Object.hasOwn(col.values[m] || {}, name) && open.find((c) => reachOf(tokens, col.name, name).through.includes(c.name));
       // (a mode two of a collection's fit is neither: no value is known there, and the run says so)
       if (two) return vouched({ value: undefined, unsaid: twoModes(name, two.name, pinOf(two, modes), fits(two, modes)) }).value;
-      if (Object.hasOwn(col.values[m] || {}, name)) return vouched(valueAt(tokens, col.name, m, name, Object.fromEntries(cols.map((c) => [c.name, modeFor(c, modes)])))).value;
+      if (Object.hasOwn(col.values[m] || {}, name)) return told(valueAt(tokens, col.name, m, name, Object.fromEntries(cols.map((c) => [c.name, modeFor(c, modes)])))).value;
     }
     return undefined;
   };
   // (the same token in each of its collection's modes, by mode: a row whose drawn value is one of these is the page's
   // base mode, not the part's)
-  value.modes = (name) => { for (const col of cols) if (col.modes.some((m) => Object.hasOwn(col.values[m] || {}, name))) return Object.fromEntries(readings(tokens, col.name, name).map(vouched).filter((r) => 'value' in r).map((r) => [[...new Set(r.met.filter(([c]) => cols.find((x) => x.name === c).modes.length > 1).map(([, m]) => m))].join(', '), r.value])); return {}; };
+  value.modes = (name) => { for (const col of cols) if (col.modes.some((m) => Object.hasOwn(col.values[m] || {}, name))) return Object.fromEntries(readings(tokens, col.name, name).map(told).filter((r) => 'value' in r && !r.unread).map((r) => [[...new Set(r.met.filter(([c]) => cols.find((x) => x.name === c).modes.length > 1).map(([, m]) => m))].join(', '), r.value])); return {}; };
   return value;
 }
 

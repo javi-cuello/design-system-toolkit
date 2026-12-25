@@ -4,8 +4,8 @@ import { part, root, tree, homes, ids, toAnatomy, partProblems, tokenLists as li
 import { draft, toContract } from './props.mjs';
 import { createRequire } from 'node:module';
 
-const { valueOf, readToken, modesNamed } = createRequire(import.meta.url)('../snapshot/tokens.cjs');
-const tokenLists = (snapshot) => listsOf(snapshot, { readToken, modesNamed }); // as serve.mjs hands it in
+const { valueOf, readToken, modesNamed, atRest } = createRequire(import.meta.url)('../snapshot/tokens.cjs');
+const tokenLists = (snapshot) => listsOf(snapshot, { readToken, modesNamed, atRest }); // as serve.mjs hands it in
 
 let n = 0;
 const ok = (name, fn) => { fn(); n++; console.log('ok  ' + name); };
@@ -250,6 +250,13 @@ ok('a token that aliases another collection\'s takes its dark value from there, 
   assert.match(t.unread[0], /^far, which aliases gone, whose collection \(Brand\) this snapshot holds no entry of/);
 });
 
+ok('a token is shown at rest, every collection in its own default, never in the mode its own default is named after', () => {
+  const led = { id: 'v', collection: 'Hues', collectionId: 'C:Hues', modeId: '1:0', modes: 2, further: [] };
+  const t = tokenLists({ collections: { Hues: { id: 'C:Hues', modes: ['Dark', 'Light'], defaultMode: 'Dark', values: { Dark: { ink: '#000000' }, Light: { ink: '#ffffff' } }, alias: {}, aliasTo: {} },
+    Part: { id: 'C:Part', modes: ['Light', 'Dark'], defaultMode: 'Light', values: { Light: { label: '#ffffff' }, Dark: { label: '#000000' } }, alias: { Light: { label: 'ink' }, Dark: { label: 'ink' } }, aliasTo: { Light: { label: led }, Dark: { label: led } } } } });
+  assert.equal(t.colours.find((c) => c.name === 'label').value, '#000000');
+});
+
 ok('an icon instance is drawn at the size its set\'s size axis says, by the name the library gives that axis', () => {
   const anatomy = { root: { kind: 'container', layout: { direction: 'row' } }, icon: { kind: 'instance', parent: 'root', order: 0, component: 'Icon/check', with: { Dimension: '24' } } };
   const asked = [];
@@ -316,7 +323,7 @@ ok('an absolute layer is pinned as its constraints say, at its offset; one fille
 
 ok('an opacity bound to a token is drawn at its value, a share of 100 where the token says so, never by how large that one value is', () => {
   // (0.25 beside a 40 is a quarter of one percent: Figma reads a variable bound to an opacity as a percent whatever its size, 1 drawn at 0.01, figma-facts.json opacity-variable-counts-to-100)
-  const drawn = (percent) => { const t = listsOf({ collections: { C: { values: { L: { 'Disabled/opacity': 40, 'Faint/opacity': 0.25 } } } } }, { readToken, modesNamed, percent });
+  const drawn = (percent) => { const t = listsOf({ collections: { C: { values: { L: { 'Disabled/opacity': 40, 'Faint/opacity': 0.25 } } } } }, { readToken, modesNamed, atRest, percent });
     return ['Disabled/opacity', 'Faint/opacity', 0.5].map((o) => preview(fromAnatomy({ root: { kind: 'container', layout: { direction: 'row' }, opacity: o } }, [], {}), [], t).style.opacity); };
   assert.deepEqual(drawn(() => true), ['0.4', '0.0025', '0.5']);
   assert.deepEqual(drawn((n) => n === 'Disabled/opacity'), ['0.4', '0.25', '0.5'], 'one of a library whose own are all 1 or less, as it is written');

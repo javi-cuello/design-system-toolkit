@@ -234,28 +234,29 @@ export function partProblems(parts) {
  * The tokens a part may take, read from a project's token snapshot
  * (`collections`, each with its modes' values): a value that is a colour is
  * a colour, a number is a length; grouped by collection and by the name's
- * first segment, so a long list reads in the library's own groups. `readToken`:
+ * first segment, so a long list reads in the library's own groups. Each is at rest, every collection in its default
+ * mode (`atRest`, tokens.cjs). `readToken`:
  * the snapshot's one reader (tools/snapshot/tokens.cjs), handed in, since the
  * page imports this file and cannot import CommonJS. A token it does not settle
  * is in `unread`, with why, never offered at another mode's value. `percent`:
  * whether a number counts to 100 where an opacity is bound to it, a fact of the
- * token in every mode (tokens.cjs opacityDivisor), and `modesNamed`, a collection's modes a name asks for, handed in for the
- * same reason.
+ * token in every mode (tokens.cjs opacityDivisor), and `modesNamed`, a collection's modes a name asks for, both handed in, as
+ * `atRest` is, for the same reason.
  */
-export function tokenLists(snapshot = {}, { readToken, modesNamed, percent = () => false } = {}) {
+export function tokenLists(snapshot = {}, { readToken, modesNamed, atRest, percent = () => false } = {}) {
+  const rest = atRest ? atRest(snapshot) : {};
   const colours = [];
   const lengths = [], unread = new Set(), unsaid = new Set(), hasDark = Object.values(snapshot.collections || {}).some((c) => modesNamed(c, 'dark').length > 0);
   for (const [collection, c] of Object.entries(snapshot.collections || {})) {
-    // the collection's default mode in Figma; else its first, as it names its modes; else the first it holds
-    const base = [c.defaultMode, (c.modes || [])[0], ...Object.keys(c.values || {})].find((m) => m && (c.values || {})[m]);
+    const base = rest[collection];
     // the fields Figma offers it in, where the snapshot recorded them
     // a variable hidden from publishing is the library's own: another file cannot import it, so a drawing outside
     // the library would hold its raw value; kept for drawing what uses it, marked so no field offers it
     const hidden = new Set(c.hidden || []);
     const scoped = (t, name) => ({ ...(c.scopes && c.scopes[name] ? { ...t, scopes: c.scopes[name] } : t), ...(hidden.has(name) ? { private: true } : {}) });
     for (const name of Object.keys((c.values || {})[base] || {})) {
-      // (the mode called Dark, which a token of one mode takes from the collection it aliases)
-      const { value: v, unread: why, unsaid: old } = readToken(snapshot, name, base, collection), dark = hasDark ? readToken(snapshot, name, 'dark', collection) : {};
+      // (a collection this snapshot does not hold, in the mode its own is in; and the mode called Dark, which a token of one mode takes from the collection it aliases)
+      const { value: v, unread: why, unsaid: old } = readToken(snapshot, name, { ...rest, default: base }, collection), dark = hasDark ? readToken(snapshot, name, 'dark', collection) : {};
       for (const x of [why, dark.unread]) if (x) unread.add(x);
       for (const x of [old, dark.unsaid]) if (x) unsaid.add(x);
       if (typeof v === 'string' && /^#|^rgba?\(/.test(v)) colours.push(scoped({ group: collection, name, value: v, ...(typeof dark.value === 'string' && dark.value !== v ? { dark: dark.value } : {}) }, name));

@@ -605,6 +605,13 @@ test("a line height bound to a variable per mode is that mode's px over its size
   fixed.collections.Prim = { modes: ['Value'], values: { Value: { 'Size/48': 48 } }, alias: {} };
   fixed.textStyles[0].bound.fontSize = { collection: 'Prim', name: 'Size/48' };
   assert.deepEqual(varOf(toDtcgSnapshot(fixed)).values, { Desktop: 1.104167, Mobile: 0.708334 });
+  // a size of the same collection not known in a mode leaves no ratio there, with why: never one over the size stored beside it
+  const lost = snapshot(); leading(lost, 53, 34); bind(lost.textStyles[0]);
+  const type = lost.collections['Responsive type'], size = Object.keys(type.values.Mobile).find((n) => /size/.test(n));
+  type.alias = { Desktop: {}, Mobile: { [size]: 'far' } }; type.aliasTo = { Desktop: {}, Mobile: { [size]: { id: 'v', collection: 'Gone', collectionId: 'C:Gone', modeId: '1:0', modes: 2, further: [] } } };
+  const unknown = toDtcgSnapshot(lost);
+  assert.equal(varOf(unknown).values.Desktop, 53);
+  assert.ok(unknown.unstated.gaps.some((u) => /Heading\/lg\/leading/.test(u.at) && /aliases far/.test(u.why)), JSON.stringify(unknown.unstated));
   // one in a one-mode collection keeps the style's own ratio, unsaid: it has no mode to switch by
   const flat = snapshot(); bind(flat.textStyles[0]);
   flat.collections.Prim = { modes: ['Value'], values: { Value: { 'Heading/lg/leading': 53 } }, alias: {} };

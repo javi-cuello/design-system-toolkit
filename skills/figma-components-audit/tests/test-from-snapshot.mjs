@@ -202,6 +202,16 @@ expect("the file counts only the tokens it owns, as the live scan does", [F.file
   expect("...a layer set in one collection's mode leaves the others in their own, two of one theme too", [inkOf(led({ Part: "Light" }, false, true)), inkOf(led({ Part: "Light", Hues: "Light" }, false, true))], [{ r: 0, g: 0, b: 0 }, { r: 1, g: 1, b: 1 }]);
   expect("...and a page surface in each mode that moves it", Object.fromEntries(Object.entries(byMode(led().file.surfaces[0].colours)).map(([m, c]) => [m, c.r])), { Dark: 0, Light: 1 });
   expect("...one the store does not settle is a gap, never the stored colour", [inkOf(led(null, true)), led(null, true).unstated.gaps.some((g) => g.kind === "fill colour" && /aliases ink/.test(g.why)), led(null, true).unstated.gaps.some((g) => g.kind === "variable value" && /Colour\/Part\/ink/.test(g.at))], [undefined, true, true]); }
+// (at rest every collection is in its own default: Part's, Light, is not Hues's, whose default is Dark; an older store read the
+// alias in Hues's Light, so there the value nobody set a mode for is not the one it keeps)
+{ const rests = (old) => { const fx = fresh(), K = fx.tokens.collections, bg = "Colour/Part/ink", both = (f) => ({ Light: f, Dark: f }), v = fx.specs[0].variants[0];
+    K.Hues = { id: "C:Hues", modes: ["Dark", "Light"], defaultMode: "Dark", values: { Dark: { ink: "#000000" }, Light: { ink: "#ffffff" } }, alias: {}, ...(!old && { aliasTo: {} }) };
+    K.Part = { id: "C:Part", modes: ["Light", "Dark"], defaultMode: "Light", values: { Light: { [bg]: "#ffffff" }, Dark: { [bg]: "#000000" } }, alias: both({ [bg]: "ink" }), ...(!old && { aliasTo: both({ [bg]: { id: "v", collection: "Hues", collectionId: "C:Hues", modeId: "1:0", modes: 2, further: [] } }) }) };
+    v.children[0].fills = [bg];
+    const r = factsFromSnapshot(input(fx));
+    return [(setOf(r.facts, "Button").children[0].children[0].fills[0].color || {}).r, r.unstated.gaps.filter((g) => ["variable value", "fill colour"].includes(g.kind)).map((g) => [g.kind, /does not say whose/.test(g.why)])]; };
+  expect("a colour nobody set a mode for is read with each collection in its own default, not in the mode its own is named after", rests(false), [0, []]);
+  expect("...and an older store, which kept the one of that name, says it is not known", rests(true), [undefined, [["fill colour", true], ["variable value", true]]]); }
 // (the same layer in a stored run: its colour in every mode, the collections it pins in the mode each is set to)
 { const fx = fresh(), K = fx.tokens.collections, n = "Colour/Part/ink", to = (collection) => ({ id: "v", collection, collectionId: "C:" + collection, modeId: "1:0", modes: 2 });
   const each = (f) => ({ Compact: f, Wide: f });

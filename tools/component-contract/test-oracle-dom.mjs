@@ -500,5 +500,7 @@ else {
   ok('a pointed token is read in its target\'s mode, the one a part sets there or the first', v('Part/x') === '#000000' && v('Part/x', { theme: 'light' }) === '#ffffff', JSON.stringify([v('Part/x'), v('Part/x', { theme: 'light' })]));
   const twins = resolver({ collections: { Theme: { modes: ['Light', 'Dark', 'dark '], defaultMode: 'Light', values: { Light: { ink: '#ffffff' }, Dark: { ink: '#000000' }, 'dark ': { ink: '#111111' } } } } });
   ok('a part set to a mode two modes fit has no value known there, never the default mode\'s', twins('ink', { theme: 'dark' }) === undefined && twins('ink') === '#ffffff', JSON.stringify([twins('ink', { theme: 'dark' }), twins('ink')]));
+  const half = resolver({ collections: { Part: { id: 'C:Part', modes: ['V', 'W'], defaultMode: 'V', values: { V: { x: '#ffffff' }, W: { x: '#000000' } }, alias: { V: {}, W: { x: 'far' } }, aliasTo: { V: {}, W: { x: { id: 'v', collection: 'Gone', collectionId: 'C:Gone', modeId: '1:0', modes: 2, further: [] } } } } } });
+  ok('…one not known in a mode is in none of them, never at the value stored beside it', JSON.stringify(half.modes('x')) === '{"V":"#ffffff"}', JSON.stringify(half.modes('x')));
   ok('…and in each mode that moves it, for the mode check', JSON.stringify(Object.entries(v.modes('Part/x')).sort()) === JSON.stringify([['Dark', '#000000'], ['Light', '#ffffff']]), JSON.stringify(v.modes('Part/x'))); }
 console.log(`${n} passed`);

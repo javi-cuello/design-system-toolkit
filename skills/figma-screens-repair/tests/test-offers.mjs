@@ -132,6 +132,11 @@ test('a detached frame that differs is picked by key; one that would lose words,
     assert.ok(!offersOf([{ to: 'L', rows: [{ rule: 'screen-unbound', id: '1:0', offered: [gap(8)] }] }], given).groups[0].pick);
   });
 }
+test('a variable is offered at the value it has at rest, each collection in its own default, not in the mode its own is named after', () => {
+  const t = { collections: { Hues: { id: 'C:Hues', modes: ['Dark', 'Light'], defaultMode: 'Dark', values: { Dark: { ink: 8 }, Light: { ink: 4 } }, alias: {}, aliasTo: {} },
+      Part: { id: 'C:Part', modes: ['Light', 'Dark'], defaultMode: 'Light', values: { Light: { 'Part/x': 4 }, Dark: { 'Part/x': 8 } }, alias: { Light: { 'Part/x': 'ink' }, Dark: { 'Part/x': 'ink' } }, aliasTo: Object.fromEntries(['Light', 'Dark'].map((m) => [m, { 'Part/x': { id: 'v', collection: 'Hues', collectionId: 'C:Hues', modeId: '1:0', modes: 2, further: [] } }])), keys: { 'Part/x': 'kp' } } } };
+  assert.deepEqual([variablesOf(t).find((v) => v.name === 'Part/x').value, unreadValues(t)], [8, []]);
+});
 // a token that points into a collection of several modes is read there, never as the one value stored beside it (report ccaf5c15)
 test('a variable that points into another collection is offered at that one\'s default value, and one not known is said, not offered', () => {
   const t = { collections: { Part: { id: 'C:Part', modes: ['Light'], defaultMode: 'Light', values: { Light: { 'Part/x': 4 } }, alias: { Light: { 'Part/x': 'Theme/x' } }, aliasTo: { Light: { 'Part/x': { id: 'v', collection: 'Theme', collectionId: 'C:Theme', modeId: '1:0', modes: 2 } } }, keys: { 'Part/x': 'kp', 'Theme/x': 'kt' } }, Theme: { id: 'C:Theme', modes: ['Dark', 'Light'], defaultMode: 'Dark', values: { Dark: { 'Theme/x': 8 }, Light: { 'Theme/x': 4 } }, alias: {}, aliasTo: {}, keys: { 'Part/x': 'kp', 'Theme/x': 'kt' } } } };

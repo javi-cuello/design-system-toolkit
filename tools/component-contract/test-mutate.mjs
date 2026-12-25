@@ -269,6 +269,9 @@ ok('(c) a contract held to itself is no row', lib.every(({ contract }) => compar
   ok('…each at its collection\'s default mode, and one not held there at the mode that holds it', catalogueOf(dark, []).vars.get('a').value === 2 && catalogueOf(dark, []).vars.get('b').value === 1);
   const gone = { collections: { C: { modes: ['Light', 'Dark'], defaultMode: 'Light', values: { Light: { a: 1 }, Dark: { a: 2 } }, alias: { Light: { a: 'far' } }, aliasTo: { Light: { a: { id: 'v', collection: 'Gone', collectionId: 'C:Gone', modeId: '1:0', modes: 2, further: [] } } } } } };
   ok('…and one not known in its default mode is swapped to at no other mode\'s value', !catalogueOf(gone, []).vars.has('a'));
+  const rest = { collections: { Hues: { id: 'C:Hues', modes: ['Dark', 'Light'], defaultMode: 'Dark', values: { Dark: { ink: 8 }, Light: { ink: 4 } }, alias: {}, aliasTo: {} },
+      Part: { id: 'C:Part', modes: ['Light', 'Dark'], defaultMode: 'Light', values: { Light: { 'Part/x': 4 }, Dark: { 'Part/x': 8 } }, alias: { Light: { 'Part/x': 'ink' }, Dark: { 'Part/x': 'ink' } }, aliasTo: Object.fromEntries(['Light', 'Dark'].map((m) => [m, { 'Part/x': { id: 'v', collection: 'Hues', collectionId: 'C:Hues', modeId: '1:0', modes: 2, further: [] } }])) } } };
+  ok('…each collection in its own default, not in the mode the token\'s own is named after', catalogueOf(rest, []).vars.get('Part/x').value === 8, catalogueOf(rest, []).vars.get('Part/x'));
   ok('a swap takes a pointed token at its target\'s default value', catalogueOf(t, []).vars.get('Part/x').value === 8, catalogueOf(t, []).vars.get('Part/x')); }
 console.log(`${n - failed} of ${n} passed`);
 process.exit(failed ? 1 : 0);

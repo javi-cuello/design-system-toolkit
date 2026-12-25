@@ -14,9 +14,10 @@ import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
 import { nameOf, nameIn, FIELD, sharedNames, discover } from './build-tokens.mjs';
 import { toDtcgSnapshot } from './from-snapshot.mjs';
-import { everyValue } from '../snapshot/tokens.cjs';
 
-const DTCG = createRequire(import.meta.url)('./dtcg.js');
+// (required, never imported: once the snapshot router has dropped what it loaded (deliver.cjs), a CommonJS file this one imports
+// reaches from-snapshot.mjs, which requires it, before it has run, with none of its functions)
+const require = createRequire(import.meta.url), DTCG = require('./dtcg.js'), { everyValue } = require('../snapshot/tokens.cjs');
 
 /** The custom property a variable becomes: `--colour-background-ghost`; with its collection in front where `kept`
  *  (prefixedIn) says the build writes it so (`--shades-1-pill-edge`, code-standard rule 52). */

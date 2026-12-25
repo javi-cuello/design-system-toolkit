@@ -33,7 +33,7 @@ import { fileURLToPath } from 'node:url';
 import { parseColour as colour } from '../parity/values.mjs';
 import { cssName, cssFamily } from '../tokens/names.mjs';
 import { namesOf } from '../snapshot/owns.cjs';
-import { baseMode, valueAt, unreadNote } from '../snapshot/tokens.cjs';
+import { atRest, baseMode, valueAt, unreadNote } from '../snapshot/tokens.cjs';
 import { composed, slug } from '../shared/slug.mjs';
 import { answer } from '../shared/output.mjs';
 import { nameKey } from '../shared/code-inventory.mjs';
@@ -130,7 +130,7 @@ function rawColour(text) {
 }
 
 /** How many of the colours a raw colour is held to (each collection's in its default mode, as a page nobody switched shows it) could not be read, and why, or null (a variable's type as Figma states it, else by its stored value). */
-export const coloursUnread = (tokens) => unreadNote(tokens, { what: 'colour', counts: (name, mode, n, stored) => { const c = tokens.collections[name]; return mode === baseMode(c) && ((c.types || {})[n] ? c.types[n] === 'COLOR' : !!colour(stored)); } });
+export const coloursUnread = (tokens) => unreadNote(tokens, { what: 'colour', modes: atRest(tokens), counts: (name, mode, n, stored) => { const c = tokens.collections[name]; return mode === baseMode(c) && ((c.types || {})[n] ? c.types[n] === 'COLOR' : !!colour(stored)); } });
 
 export function validate(code, tokens, contract = null, components = [], { from = [] } = {}) {
   // the library component a name in code is: capital first, as a component is written, and a constant (BUTTON) is none,
@@ -142,10 +142,10 @@ export function validate(code, tokens, contract = null, components = [], { from 
   };
   const componentFor = (tag, type) => [...(type ? REPLACES[`${tag} ${type}`] || [] : []), ...(REPLACES[tag] || [])].map(inLibrary).find(Boolean);
   const out = [];
-  const values = [];
+  const values = [], rest = atRest(tokens);
   for (const [name, c] of Object.entries(tokens.collections || {})) {
-    const mode = baseMode(c);
-    for (const n of Object.keys((c.values || {})[mode] || {})) values.push([n, valueAt(tokens, name, mode, n).value]);
+    const mode = rest[name];
+    for (const n of Object.keys((c.values || {})[mode] || {})) values.push([n, valueAt(tokens, name, mode, n, rest).value]);
   }
   // (every mode's: a token may be held in a later one alone)
   const names = new Set(Object.values(tokens.collections || {}).flatMap(namesOf));

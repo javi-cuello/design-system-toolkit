@@ -894,7 +894,7 @@ function opacityTokens(contracts, snapshot, collection) {
    two sides is. `contracts`: the library's, which record what a layer's opacity
    is bound to. → { ours, theirs, unstated }: what neither side's files settle. */
 export async function tokenSides(snapshot, repo, spec, contracts = []) {
-  const { modeOf, opacityDivisor, readToken, everyValue } = req('../snapshot/tokens.cjs'), { namesOf } = req('../snapshot/owns.cjs');
+  const { modeOf, opacityDivisor, readToken, valueAt, everyValue } = req('../snapshot/tokens.cjs'), { namesOf } = req('../snapshot/owns.cjs');
   const unstated = { gaps: [], assisted: { 'opacity-by-name': [], 'size-at-default-mode': [], 'mode-not-stated': [] } };
   const vouch = (name, { unsaid }) => { if (unsaid) unstated.assisted['mode-not-stated'].push(name); };
   const mod = async (f) => import(path.join(repo, f));
@@ -916,7 +916,7 @@ export async function tokenSides(snapshot, repo, spec, contracts = []) {
       return +(v / (known(name) ? 100 : by)).toFixed(4);
     };
     for (const mode of col.modes) {
-      for (const name of Object.keys(col.values[mode] || {})) { const got = readToken(snapshot, name, mode, spec.colours.collection), { value, unread } = got; vouch(`${name} (${mode})`, got); ours.push({ group: 'colour', name: `${name} (${mode})`, words: [mode.toLowerCase(), ...tokenWords(name)], value: asCode(name, value), unread }); }
+      for (const name of Object.keys(col.values[mode] || {})) { const got = valueAt(snapshot, spec.colours.collection, mode, name), { value, unread } = got; vouch(`${name} (${mode})`, got); ours.push({ group: 'colour', name: `${name} (${mode})`, words: [mode.toLowerCase(), ...tokenWords(name)], value: asCode(name, value), unread }); }
       const at = modeOf({ modes: Object.keys(tree) }, mode);
       for (const [p, v] of leaves((at !== undefined && tree[at]) || {})) theirs.push({ group: 'colour', name: `${at}.${p.join('.')}`, words: [mode.toLowerCase(), ...tokenWords(p)], value: v });
     }

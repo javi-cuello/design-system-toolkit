@@ -1806,6 +1806,35 @@ const pointing = (cols) => ({ collections: Object.fromEntries(Object.entries(col
   return [c, { id: `C:${c}`, modes: Object.keys(held), defaultMode, values, alias, aliasTo }];
 })) });
 
+test('the token files are whole when loaded again, as the router loads them for each snapshot', () => {
+  const again = `const at = process.argv[1], need = (f) => require(at + f);
+    need('component-contract/derive.cjs'); need('snapshot/tokens.cjs');
+    for (const k of Object.keys(require.cache)) if (k.startsWith(at)) delete require.cache[k];
+    need('tokens/names.mjs');
+    const V = (x) => ({ V: { a: x } }), to = { id: 'v', collection: 'B', collectionId: 'C:B', modes: 1, further: [] };
+    console.log(need('tokens/from-snapshot.mjs').toDtcgSnapshot({ collections: { A: { modes: ['V'], values: V(1), alias: V('b'), aliasTo: V(to) } } }).collections.length);`;
+  const r = spawnSync(process.execPath, ['-e', again, fileURLToPath(new URL('../', import.meta.url))], { encoding: 'utf8' });
+  assert.deepEqual([r.status, r.stdout.trim(), /circular dependency/.test(r.stderr)], [0, '1', false], r.stderr);
+});
+
+test('tokens: a value at rest is read with every collection in its own default, where its mode asked by name moves the others', async () => {
+  const { atRest, valueAt, valueUnder, reachOf, unreadNote } = (await import('node:module')).createRequire(import.meta.url)('./tokens.cjs');
+  const t = pointing({ Part: ['Light', { Light: { label: '>Hues.ink' }, Dark: { label: '>Hues.ink' } }], Hues: ['Dark', { Dark: { ink: '#000' }, Light: { ink: '#fff' } }] });
+  assert.deepEqual(atRest(t), { Part: 'Light', Hues: 'Dark' });
+  assert.deepEqual([valueAt(t, 'Part', 'Light', 'label', atRest(t)).value, valueAt(t, 'Part', 'Light', 'label').value], ['#000', '#fff']);
+  assert.deepEqual(atRest(undefined), {});
+  // (what could not be read is counted as it was read: at rest here, the mode Light holds none)
+  const half = pointing({ Part: ['Light', { Light: { label: '>Hues.ink' }, Dark: { label: '>Hues.ink' } }], Hues: ['Dark', { Dark: { ink: '#000' }, Light: {} }] }), counts = (c, m) => c === 'Part' && m === 'Light';
+  assert.equal(unreadNote(half, { counts, modes: atRest(half) }), null);
+  assert.match(unreadNote(half, { counts }), /ink/);
+  // (two modes of a collection fit the one asked, and give two values: neither is taken for it)
+  const torn = pointing({ Semantic: ['Light', { Light: {}, DARK: {} }], Part: ['V', { V: { label: '>Hues.ink' } }], Hues: ['Day', { Day: { ink: '#111' }, Dark: { ink: '#222' }, 'dark ': { ink: '#333' } }] });
+  assert.match(valueUnder(torn, 'Part', 'label', ['Semantic', 'DARK']).unread, /label, for which Hues has two modes DARK may be, Dark and dark /);
+  // (a name no collection holds, in a store too old to say whose it is)
+  const old = (to) => ({ collections: { Part: { modes: ['V', 'W'], values: { V: { a: 1 }, W: { a: 1 } }, alias: { V: { a: to } } }, Mid: { modes: ['V', 'W'], values: { V: { b: 1 }, W: { b: 2 } } } } });
+  assert.deepEqual([reachOf(old('nobody'), 'Part', 'a').gone, reachOf(old('b'), 'Part', 'a').gone], [true, undefined]);
+});
+
 test('tokens: a collection asked in a mode is read through the others of its axis in that mode, and through one of another axis in its default', async () => {
   const { valueAt, everyValue, reachOf, unreadNote } = (await import('node:module')).createRequire(import.meta.url)('./tokens.cjs');
   const two = (l, d) => ['Light', { Light: l, Dark: d }];

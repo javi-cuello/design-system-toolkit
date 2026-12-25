@@ -47,7 +47,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import snapshotSpec from '../../../tools/snapshot/spec.cjs';
-import { baseMode, everyValue, reachOf, readToken, valueAt } from '../../../tools/snapshot/tokens.cjs';
+import { atRest as restOf, everyValue, modeOf, reachOf, readToken, valueAt } from '../../../tools/snapshot/tokens.cjs';
 import { componentOfInstance } from '../../../tools/component-contract/layers.mjs';
 import { parseColour as readColour, faceWeight } from '../../../tools/parity/values.mjs';
 import { componentBlocks } from '../../../tools/shared/kb-facts.mjs';
@@ -100,15 +100,27 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
   const C = tokens.collections || {};
   const { gap, all: gaps } = gapList(), assisted = {};
   const assist = (kind, at) => (assisted[kind] = assisted[kind] || new Set()).add(at);
+  // (each collection's mode where nobody set one)
+  const atRest = restOf(tokens);
+  // why a value an older snapshot stored (`unsaid`) is not known with the collections in `modes`: Figma read it with each it may
+  // be read through in its mode of the name its own is in, or its default where it has none (plugin code.js, modeNamed), so it is
+  // known there alone, set so by the page, by a layer's own mode or by nobody; through a name no collection here holds, whose
+  // modes are not known, only with every collection in its default
+  const doubted = (collection, name, modes, { unsaid }) => {
+    const at = (c) => modes[c] ?? atRest[c], readAt = (c) => modeOf(C[c], at(collection)) ?? atRest[c];
+    const { through, gone } = unsaid ? reachOf(tokens, collection, name) : { through: [] };
+    return through.some((c) => at(c) !== readAt(c) || (gone && at(c) !== atRest[c])) ? unsaid : null;
+  };
   // every variable by name: [{ collection, values: { mode: resolved }, defaultMode }]
   const vars = new Map();
   for (const [cn, c] of Object.entries(C)) for (const mode of c.modes || []) for (const vn of Object.keys((c.values || {})[mode] || {})) {
     if (!vars.has(vn)) vars.set(vn, []);
     let e = vars.get(vn).find((x) => x.collection === cn);
-    if (!e) vars.get(vn).push((e = { collection: cn, values: {}, defaultMode: baseMode(c) }));
-    // (one that points into another collection is read there, in its default mode; `lost` says why where it is not known)
-    const got = valueAt(tokens, cn, mode, vn);
-    if (got.unread) (e.lost ||= {})[mode] = got.unread; else e.values[mode] = got.value;
+    if (!e) vars.get(vn).push((e = { collection: cn, values: {}, defaultMode: atRest[cn] }));
+    // (one that points into another collection is read there; its own default mode is every collection's at rest, as a layer
+    // nobody set a mode on draws it; `lost` says why where it is not known)
+    const rest = mode === atRest[cn], got = valueAt(tokens, cn, mode, vn, rest ? atRest : {}), why = got.unread || (rest && doubted(cn, vn, {}, got));
+    if (why) (e.lost ||= {})[mode] = why; else e.values[mode] = got.value;
   }
   // a name's one entry: in the collection the binding records, else where only one collection holds it; `e` is null
   // where the store does not say which, and `why` says so (`holders`, the collections that do)
@@ -120,11 +132,6 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
       : sharedBy(name, l.map((x) => x.collection)) }; };
   // (0 in every mode of the one it is, or of every one it may be, and of each it is read through)
   const allZero = (x) => (x.e ? [x.e] : x.coll ? [] : x.holders).flatMap((h) => { const all = everyValue(tokens, h.collection, x.name); return all.unread || all.unsaid ? [null] : all.values; }).every((v, _, all) => all.length > 0 && v === 0) && !!(x.e || !x.coll);
-  // (each collection's mode where nobody set one)
-  const atRest = Object.fromEntries(Object.entries(C).map(([c, e]) => [c, baseMode(e)]));
-  // why a value an older snapshot stored (`unsaid`) is not known with the collections in `modes`: it is known only at rest, where
-  // Figma read it, so in none that takes a collection it may be read through off its default, by the page or by a layer's own mode
-  const doubted = (collection, name, modes, { unsaid }) => (unsaid && reachOf(tokens, collection, name).through.some((c) => (modes[c] ?? atRest[c]) !== atRest[c]) ? unsaid : null);
   // a variable's colour, or its number (`as`), as the scanner's WCAG checks read one (audit.js, a paint), or null where no value of it is one: in any
   // combination of modes, a collection the store does not hold taken in the mode its own is in
   const paint = new Map();

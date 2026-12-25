@@ -52,6 +52,10 @@ const modesPinned = (entry, pin) => (entry.modes || Object.keys(entry.values || 
 const twoModes = (name, collection, asked, alike) => `${name}, for which ${collection} has two modes ${asked} may be, ${alike.join(' and ')}`;
 /** The mode Figma draws a collection in where nobody set one: its default, its first where a snapshot predates it. */
 const baseMode = (entry) => { const modes = entry.modes || Object.keys(entry.values || {}); return modes.includes(entry.defaultMode) ? entry.defaultMode : modes[0]; };
+/** Every collection in its default mode ({ collection: mode }), as a page or a layer nobody set a mode on is drawn: what a caller gives
+ *  valueAt or readToken to ask a value at rest. Never the mode's name alone, which moves a collection that has one of that name off its
+ *  own default. */
+const atRest = (snapshot) => Object.fromEntries(Object.entries((snapshot && snapshot.collections) || {}).map(([c, entry]) => [c, baseMode(entry)]));
 /* The axes of a snapshot's collections, kept for the same names and modes asked again: a walk asks once per value. */
 let axesHeld = {};
 const axesIn = ({ collections }) => {
@@ -230,7 +234,9 @@ function valueUnder(snapshot, collection, name, [from, mode]) {
   if (lost || !all.length) return { unread: lost ? lost.unread : `${name}, which ${collection} does not hold` };
   // (each axis is free where it is first met: the rest of it is kept in that mode)
   const free = ({ met }) => met.filter(([c], i) => (snapshot.collections[c].modes || []).length > 1 && !(c in withAxes(snapshot, Object.fromEntries([[from, mode], ...met.slice(0, i)]))));
-  const alike = same(all.map((r) => r.value)), one = alike ? null : all.find((r) => free(r).every(([c, m]) => m === (modeOf(snapshot.collections[c], mode) ?? baseMode(snapshot.collections[c]))));
+  const alike = same(all.map((r) => r.value)), torn = alike ? null : all.flatMap(free).map(([c]) => [c, modesNamed(snapshot.collections[c], mode)]).find(([, two]) => two.length > 1);
+  if (torn) return { unread: twoModes(name, torn[0], mode, torn[1]) };
+  const one = alike ? null : all.find((r) => free(r).every(([c, m]) => m === (modeOf(snapshot.collections[c], mode) ?? baseMode(snapshot.collections[c]))));
   if (!alike && !one) return { unread: `${name}, which is ${[...new Set(all.map((r) => (r.value && typeof r.value === 'object' ? JSON.stringify(r.value) : r.value)))].join(' or ')} by the modes it is read through, and none of them is ${mode} or a default` };
   const { value, unsaid } = one || all.find((r) => r.unsaid) || all[0], off = one ? free(one).filter(([c]) => modeOf(snapshot.collections[c], mode) === undefined) : [];
   return { value, ...(unsaid && { unsaid }), ...(one && { byName: true }), ...(off.length && { moves: `${name} is this in ${off.map(([c, m]) => `${c}'s ${m}`).join(' and ')} and another in another mode of it` }) };
@@ -248,11 +254,11 @@ function everyValue(snapshot, collection, name, mode) {
 const opacityDivisor = (snapshot, names) => require('../tokens/dtcg.js').opacityScale(Object.keys((snapshot && snapshot.collections) || {}).flatMap((c) => names.flatMap((n) => everyValue(snapshot, c, n).values)));
 
 /** The collections of several modes `name` of `collection` is read through, in any mode of each: `{ through, unread }`, `unread` why
- *  some mode of it is not known, or null, and `unsaid` as everyValue. `held` ({ collection: mode }): those a layer sets, read in that mode alone and left out. A
+ *  some mode of it is not known, or null, `unsaid` as everyValue, and `gone` where that is for a name no collection here holds. `held` ({ collection: mode }): those a layer sets, read in that mode alone and left out. A
  *  caller gives readToken a mode for each of `through`, and so reads it in any combination of them. */
 function reachOf(snapshot, collection, name, held = {}) {
   const all = (snapshot && snapshot.collections) || {}, met = new Set(), through = new Set();
-  let unread = null, unsaid = null;
+  let unread = null, unsaid = null, gone = false;
   const walk = (c, n) => {
     const key = JSON.stringify([c, n]), entry = all[c] || {}, modes = entry.modes || Object.keys(entry.values || {}), pin = held[c] === undefined ? undefined : modeOf(entry, held[c]);
     if (met.has(key)) return;
@@ -262,7 +268,7 @@ function reachOf(snapshot, collection, name, held = {}) {
       const one = step(snapshot, c, at, n);
       if (one.home) walk(one.home, one.to);
       // (a layer's own mode of a collection moves no other of its axis, a page's does)
-      else if (one.blind) unsaid = unsaidOf(snapshot, c, n, one, (home, to) => {
+      else if (one.blind) gone ||= !Object.values(all).some((e) => holds(e, one.blind)), unsaid = unsaidOf(snapshot, c, n, one, (home, to) => {
         const now = pin === undefined ? [[c, at]] : [], own = held[home] === undefined ? undefined : modeOf(all[home], held[home]);
         // (each it may be read through, a caller moves, and readToken says where the value stored no longer holds)
         walk(home, to);
@@ -272,11 +278,11 @@ function reachOf(snapshot, collection, name, held = {}) {
     }
   };
   walk(collection, name);
-  return { through: [...through], unread, ...(unsaid && { unsaid }) };
+  return { through: [...through], unread, ...(unsaid && { unsaid }), ...(gone && { gone }) };
 }
 
 /** One line for what readers cannot vouch for, `whys` (each an `unsaid`), or null where there is none: how many, and the first. */
-const doubtNote = (whys) => { const all = [...new Set(whys)].sort(); return all.length ? `${all.length} token value(s) may not be the ones shown in their mode: ${all[0]}` : null; };
+const doubtNote = (whys) => { const all = [...new Set(whys)].sort(); return all.length ? `${all.length} token value(s) are not known, or may not be the ones shown in their mode: ${all[0]}` : null; };
 /** A reading, given back; its `unsaid`, where it has one, said for the whole run as it ends, once a token and in one line
  *  (doubtNote). For a reader that gives a value on with no output of its own to say it in. */
 const vouched = (read) => {
@@ -284,15 +290,18 @@ const vouched = (read) => {
   return read;
 };
 const doubts = new Set();
+/** The same for a reader that drops one not known (`unread`) as well, with no gap of its own to say it in. */
+const told = (read) => { vouched({ unsaid: read.unread || read.unsaid }); return read; };
 
 /** What a walk of every value of a snapshot could not read, or read and cannot vouch for (`unsaid`), as one line for a tool that goes on without them, or null: how
  *  many of how many, the first one's reason, and that a new snapshot is needed where the store is too old to say. A tool that
- *  asks for some alone names them, `counts(collection, mode, name, stored)`, and says `what` they are. */
-function unreadNote(snapshot, { counts = () => true, what = 'token' } = {}) {
+ *  asks for some alone names them, `counts(collection, mode, name, stored)`, and says `what` they are; one that reads each at rest hands in
+ *  `modes` as it does to valueAt. */
+function unreadNote(snapshot, { counts = () => true, what = 'token', modes = {} } = {}) {
   let of = 0, first = null, retake = false, n = 0, old = 0, doubt = null;
   for (const [collection, c] of Object.entries((snapshot && snapshot.collections) || {})) for (const [mode, held] of Object.entries(c.values || {})) for (const name of Object.keys(held || {})) {
     if (!counts(collection, mode, name, held[name])) continue;
-    const r = valueAt(snapshot, collection, mode, name);
+    const r = valueAt(snapshot, collection, mode, name, modes);
     of++;
     if (r.unsaid) { old++; doubt ||= r.unsaid; }
     if (r.unread) { n++; first ||= r.unread; retake ||= !!r.retake; }
@@ -323,4 +332,4 @@ function homesOf(...contracts) {
   return (name) => (homes.get(name) ? [...homes.get(name)] : undefined);
 }
 
-module.exports = { aliasHome, modeOf, modesNamed, modesPinned, twoModes, opacityDivisor, valueOf, readToken, valueAt, valueUnder, withAxes, baseMode, readings, everyValue, reachOf, unreadNote, doubtNote, vouched, homesOf };
+module.exports = { aliasHome, modeOf, modesNamed, modesPinned, twoModes, opacityDivisor, valueOf, readToken, valueAt, valueUnder, withAxes, baseMode, atRest, readings, everyValue, reachOf, unreadNote, doubtNote, vouched, told, homesOf };

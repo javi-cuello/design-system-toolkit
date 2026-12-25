@@ -1,5 +1,6 @@
 # Changelog — figma-screens-repair
 
+- 1.27.9 (2026-12-25): An offer is made at the value a variable has at rest, every collection in its own default.
 - 1.27.8 (2026-12-25): An offer's default mode is found by the token reader's own rule, no copy of it.
 - 1.27.7 (2026-12-24): An offer names a token's value in the mode it was read, or says it is not known.
 - 1.27.6 (2026-12-24): a variable that points into another collection is offered at that collection's default value; one the stored tokens do not settle is not offered, and the run says so.

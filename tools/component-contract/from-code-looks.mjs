@@ -751,12 +751,10 @@ const FIELDS = { background: ['background'], text: ['color'], icon: ['fill'], st
 // (and, last, the custom property its codeSyntax gives for the web, `var(--x)` as tokens/check.mjs holds it; none, no entry)
 const webName = (syntax) => { const m = /^\s*var\(\s*(--[\w-]+)\s*\)\s*$/.exec((syntax && syntax.WEB) || ''); return m ? [m[1]] : []; };
 export function tokenTable(snapshot, mode) {
-  const rows = [], { readToken, everyValue, modeOf, modesNamed, twoModes, vouched } = req('../snapshot/tokens.cjs'), cols = Object.entries((snapshot && snapshot.collections) || {});
+  const rows = [], { readToken, everyValue, modeOf, modesNamed, twoModes, told, vouched } = req('../snapshot/tokens.cjs'), cols = Object.entries((snapshot && snapshot.collections) || {});
   // (an alias's value is the one of the collection it leads to, in the mode asked: tokens.cjs, the one reader; in any
   // mode, each the snapshot's collections have)
   const every = [...new Set(cols.flatMap(([, c]) => c.modes || []))], leads = (c, k) => !!c.aliasTo && Object.values(c.alias || {}).some((m) => m && m[k]);
-  // (one not known in some mode is said, as one the store leaves in doubt is)
-  const told = (r) => vouched({ ...r, unsaid: r.unread || r.unsaid });
   // (its collection by the name the snapshot keys it under, where the collection records none of its own)
   for (const [key, c] of cols) {
     // (the mode asked, by its name or its slug; a collection without it, its default mode as the snapshot records it (Figma's

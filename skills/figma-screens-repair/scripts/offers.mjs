@@ -22,7 +22,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { oklabDistance } from '../../../tools/shared/colour.js';
-import { baseMode, valueAt } from '../../../tools/snapshot/tokens.cjs';
+import { atRest, valueAt } from '../../../tools/snapshot/tokens.cjs';
 
 // (whether a variable's scopes allow a field, and a colour as four channels: the value relink's own)
 const { fits, channelsOf } = new Function(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'relink.js'), 'utf8'))();
@@ -31,13 +31,13 @@ const { shown } = new Function(fs.readFileSync(path.join(path.dirname(fileURLToP
    collections' resolved values in each default mode, keys and scopes), every number and colour, save those the library
    hides from publishing (a collection's `hidden` list): no consumer may bind one, nor import it by key. → [candidate] */
 export function variablesOf(tokens) {
-  const out = [];
+  const out = [], rest = atRest(tokens);
   for (const [collection, c] of Object.entries((tokens && tokens.collections) || {})) {
-    const mode = baseMode(c), hidden = new Set(c.hidden || []);
+    const mode = rest[collection], hidden = new Set(c.hidden || []);
     for (const name of Object.keys((c.values || {})[mode] || {})) {
       if (hidden.has(name)) continue;
       // (one that points into another collection has that one's default value; one not known is no candidate, and unreadValues says it)
-      const { value } = valueAt(tokens, collection, mode, name);
+      const { value } = valueAt(tokens, collection, mode, name, rest);
       const type = typeof value === 'number' ? 'FLOAT' : typeof value === 'string' && /^(#[0-9a-f]{6}([0-9a-f]{2})?|rgba?\(.*\))$/i.test(value.trim()) ? 'COLOR' : null;
       const key = (c.keys || {})[name];
       if (type && key) out.push({ name, key, collection, type, value, scopes: (c.scopes || {})[name] || [] });
@@ -46,8 +46,8 @@ export function variablesOf(tokens) {
   return out;
 }
 /* The variables with a key whose default value the stored tokens do not settle, so none is offered: [{ kind, why }] */
-export const unreadValues = (tokens) => Object.entries((tokens && tokens.collections) || {}).flatMap(([collection, c]) => { const mode = baseMode(c);
-  return Object.keys((c.values || {})[mode] || {}).filter((name) => (c.keys || {})[name] && !(c.hidden || []).includes(name)).map((name) => valueAt(tokens, collection, mode, name)).filter((r) => r.unread || r.unsaid).map((r) => ({ kind: 'variable value', why: r.unread ? `not offered: ${r.unread}` : `offered at the value stored: ${r.unsaid}` })); });
+export const unreadValues = (tokens) => Object.entries((tokens && tokens.collections) || {}).flatMap(([collection, c]) => { const rest = atRest(tokens), mode = rest[collection];
+  return Object.keys((c.values || {})[mode] || {}).filter((name) => (c.keys || {})[name] && !(c.hidden || []).includes(name)).map((name) => valueAt(tokens, collection, mode, name, rest)).filter((r) => r.unread || r.unsaid).map((r) => ({ kind: 'variable value', why: r.unread ? `not offered: ${r.unread}` : `offered at the value stored: ${r.unsaid}` })); });
 /* The stored tokens a library owns: a collection or text style it takes from another library (`remote`) left out, so a
    move neither binds to one nor counts it as the library's. */
 export const ownTokens = (t) => ({ ...t, collections: Object.fromEntries(Object.entries((t && t.collections) || {}).filter(([, c]) => !c.remote)), textStyles: ((t && t.textStyles) || []).filter((s) => !s.remote) });

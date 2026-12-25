@@ -479,9 +479,10 @@ export function toDtcgSnapshot(t) {
     if (!c || c.modes.length < 2 || ratios.get(L) === null) continue;
     // (a size with one value, unbound or in a one-mode collection, is that value in every mode)
     const S = variableAt(own(s.bound.fontSize)), sc = S && colOf.get(S);
-    const colName = (x) => x.figmaName || x.name, sized = (m) => (S && (sc === c || sc.modes.length === 1) ? vouched(valueUnder(t, colName(sc), S.name, [colName(c), m])) : {});
-    const size = (m) => (S ? sized(m).value : s.size), unsure = c.modes.map((m) => noteOf(L, m) || sized(m).unread || sized(m).moves).find(Boolean);
-    const per = Object.fromEntries(c.modes.map((m) => [m, DTCG.lineRatio({ unit: 'PIXELS', value: figmaValue(L, m) }, size(m))]));
+    const colName = (x) => x.figmaName || x.name, under = (m) => { const got = vouched(valueUnder(t, colName(sc), S.name, [colName(c), m])); return { value: got.value, note: got.unread || got.moves }; };
+    const sized = (m) => (!S ? { value: s.size } : sc === c ? { value: figmaValue(S, m), note: noteOf(S, m) } : sc.modes.length === 1 ? under(m) : {});
+    const unsure = c.modes.map((m) => noteOf(L, m) || sized(m).note).find(Boolean);
+    const per = Object.fromEntries(c.modes.map((m) => [m, DTCG.lineRatio({ unit: 'PIXELS', value: figmaValue(L, m) }, sized(m).value)]));
     const why = aliased.has(L) ? 'another variable aliases it' : lengthElse.has(L) ? 'an effect or another text field binds it as a length'
       : unsure ? unsure
       : !Object.values(per).every((x) => Number.isFinite(x) && x > 0) ? `no line height and size hold in every mode of ${c.figmaName || c.name}`

@@ -33,6 +33,15 @@ ok('a comment line and a fully transparent colour are not findings', !validate('
     && !h.some((x) => /colour-surface-raised|color-text-x/.test(x.found)) && h.length === 2);
 }
 {
+  // a raw colour is held to what each token is at rest, every collection in its own default
+  const t = { collections: { Hues: { id: 'C:Hues', modes: ['Dark', 'Light'], defaultMode: 'Dark', values: { Dark: { ink: '#101010' }, Light: { ink: '#fefefe' } }, alias: {}, aliasTo: {} },
+      Part: { id: 'C:Part', modes: ['Light', 'Dark'], defaultMode: 'Light', values: { Light: { 'Part/x': '#fefefe' }, Dark: { 'Part/x': '#101010' } }, alias: { Light: { 'Part/x': 'ink' }, Dark: { 'Part/x': 'ink' } }, aliasTo: Object.fromEntries(['Light', 'Dark'].map((m) => [m, { 'Part/x': { id: 'v', collection: 'Hues', collectionId: 'C:Hues', modeId: '1:0', modes: 2, further: [] } }])) } } };
+  delete t.collections.Hues.values.Light.ink;
+  t.collections = { Part: t.collections.Part, Hues: t.collections.Hues }; // (the first token of a colour is the one named)
+  const uses = (hex) => validate(`const a = "${hex}";`, t).map((f) => f.use || '').join();
+  ok('a raw colour is held to a token\'s value at rest, never to the one in the mode its own default is named after', /Part\/x/.test(uses('#101010')) && coloursUnread(t) === null, JSON.stringify([uses('#101010'), coloursUnread(t)]));
+}
+{
   // a token only a later mode holds is the library's too
   const late = { collections: { Theme: { modes: ['a', 'b'], values: { a: { 'Ink/x': '#111111' }, b: { 'Ink/x': '#111111', 'Ink/late': '#222222' } } } } };
   ok('a token a later mode alone holds is known', !validate('const a = "Ink/late"; const b = "var(--ink-late)";', late).length && validate('const a = "Ink/none";', late).length === 1);

@@ -61,7 +61,7 @@ import { namesAt, statedIn } from './layers.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), OWN = path.join(HERE, '..', '..');
 const req = createRequire(import.meta.url);
-const { baseMode, valueAt, everyValue, modesPinned, opacityDivisor, reachOf, twoModes, unreadNote, withAxes } = req('../snapshot/tokens.cjs'), MODES = req('../tokens/modes.cjs');
+const { atRest, baseMode, valueAt, everyValue, modesPinned, opacityDivisor, reachOf, twoModes, unreadNote, withAxes } = req('../snapshot/tokens.cjs'), MODES = req('../tokens/modes.cjs');
 const NONE = 'not measurable here: ';
 const SAMPLE = 'tools/contract-editor/sample', CONTEXT = 'design-system-context.md';
 const AUDITS = ['figma-components-audit', 'figma-foundations-audit', 'component-validator'];
@@ -145,7 +145,7 @@ export function themesOf(tokens, held = tokensHeld(tokens, (_, n) => n), limit =
   return { themes, of: every };
 }
 /* The mode each collection is in in a theme: the one the theme gives it or its axis (tokens.cjs withAxes), else its default, the one the written sheet has with no attribute. */
-const modesIn = (tokens, modes) => { const on = withAxes(tokens, modes); return Object.fromEntries(Object.entries(tokens.collections || {}).map(([n, c]) => [n, on[n] || baseMode(c)])); };
+const modesIn = (tokens, modes) => ({ ...atRest(tokens), ...withAxes(tokens, modes) });
 /* `held` as a theme's sheet writes it: `css`, and `unread`, why one has no known value there, another collection's token of its name written or not. `bare`: the
    tokens that are plain numbers, each with what divides it (100 for an opacity counted to 100, else 1), read off where the
    library binds them (bareOf), never off a name. `two`: the collections a pin does not settle the mode of ({ name: (token) => why }). */
