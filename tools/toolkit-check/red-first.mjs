@@ -16,14 +16,14 @@
  * the date anew, leaves the record's date on no fix: it then stands for one, the first later fix of that report whose own
  * tests hold the case.
  * --from puts the later commit's one test, with the fixtures it reads, on the code before the fix and at the fix, and reads that case alone: red, then
- * passed. A case that dies on something the old code has not (an export, a file) shows no behaviour and is refused, so it
+ * passed. A case that dies on something the old code has not (an export, a module) shows no behaviour and is refused, so it
  * asks through what the old code had. The record says which commit the case came from.
  * --reversed runs both sides of the later commit: the fix's case passed before it and is red at it, and its own case was red
  * before it and passes at it. The record keeps that own case, and it is the one a test must hold today.
  * The count reads the record and that a test still holds the case; it reruns nothing, so a record written by hand passes
  * it, and so does a case since weakened under its name. A fix that names no report is not seen. A fix of prose alone has
  * no code to test, and one of several commits is proven at those that touch a test.
- * counts less (2026-12-24, E2): a fix whose case a later commit turned round is held by that commit's own case, which the older count cannot read
+ * counts less (2026-12-25, E2): a fix whose case a later commit turned round is held by that commit's own case, which the older count cannot read
  */
 import fs from 'node:fs';
 import os from 'node:os';

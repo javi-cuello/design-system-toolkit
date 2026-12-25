@@ -3349,7 +3349,7 @@ ok('--check: only a strict count absent from accepted.json is spared; a `left` o
       said.some((l) => /^badge: not read — /.test(l)) && said.some((l) => /three failures in a row: stopped/.test(l)) && /its read failed \(/.test(measure(at).legs.browser.badge.skipped || ''), said.join('\n'));
     // a pinned build that is not the library's is the run broken (exit 2, three in a row stop it): an index with no
     // stories, or titles that meet no component's name
-    const sb = path.join(root, 'sb'); fs.mkdirSync(sb); fs.writeFileSync(path.join(sb, '.parity-tag'), 'v1\n');
+    const sb = path.join(root, 'sb'); fs.mkdirSync(sb); fs.writeFileSync(path.join(sb, '.parity-tag'), 'v1\n'); fs.writeFileSync(path.join(sb, 'iframe.html'), '<script src="main.1a.js">');
     const index = (entries) => fs.writeFileSync(path.join(sb, 'index.json'), JSON.stringify({ v: 5, entries: Object.fromEntries(entries.map(([id, title]) => [id, { type: 'story', id, title }])) }));
     fs.mkdirSync(path.join(ph, 'parity'), { recursive: true }); fs.writeFileSync(path.join(ph, 'parity', 'mappings.json'), '{}');
     fs.writeFileSync(path.join(ph, 'snapshot', 'tokens.json'), JSON.stringify({ _meta: {} })); // (a project with none is refused before its index is read)

@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.154.2] - 2026-12-25
+### Fixed
+- The list of Figma property names cites the plugin typings that declare them. What a snapshot holds is unchanged
+
 ## [0.154.1] - 2026-12-24
 
 ### Changed

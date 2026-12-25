@@ -209,6 +209,8 @@ ok('a project whose every page is a route may name the app host, and then owes t
     fs.writeFileSync(path.join(home, 'design-system-context.md'), '# acme\n\n```json snapshot-routing\n' + JSON.stringify({ files: { library: [{ key: 'KEYA', id: 'IDA', roles: ['components', 'tokens'] }] } }) + '\n```\n\n```json audit-settings\n' + JSON.stringify({ libraries: { KEYA: pinnedAt } }) + '\n```\n');
     ok('a pinned build is where the run reads the stories from', (await loadParity('acme')).storybookOut === path.join(os.homedir(), 'builds', 'sb'));
     const sb = path.join(home, '..', 'sb'); fs.mkdirSync(sb); fs.writeFileSync(path.join(sb, 'index.json'), '{"v":5}'); fs.writeFileSync(path.join(sb, '.parity-tag'), 'v1\n');
+    ok('a folder with the stories\' list and no page is no build', pinnedBuild({ dir: '../sb', tag: 'v1' }, path.join(home, 'x.md')).index === null);
+    fs.writeFileSync(path.join(sb, 'iframe.html'), '');
     const b = pinnedBuild({ dir: '../sb', tag: 'v1' }, path.join(home, 'design-system-context.md'));
     ok('a relative dir is read against the context document; the build says its tag, its stamp and its stories\' hash',
       b.dir === sb && b.tag === 'v1' && b.stamp === 'v1' && /^[0-9a-f]{16}$/.test(b.index) && pinnedBuild({ dir: '../none', tag: 'v1' }, path.join(home, 'x.md')).index === null);

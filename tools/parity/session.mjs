@@ -366,7 +366,7 @@ export async function session(project, { page = true, app = true, browser = true
     if (H.dir) {
       const { pinnedBuild } = await import('./project.mjs');
       const b = pinnedBuild(H, project.where.doc);
-      if (!b.index) throw new Error(`parity: host.dir ${b.dir} holds no built Storybook (no index.json)`);
+      if (!b.index) throw new Error(`parity: host.dir ${b.dir} holds no built Storybook (an index.json and an iframe.html)`);
       if (b.stamp !== H.tag) throw new Error(`parity: host.dir ${b.dir} is stamped ${b.stamp ? `"${b.stamp}"` : 'with no tag (no .parity-tag)'}, not the tag ${H.tag} its project names: build it from that tag and stamp it`);
       const s = await serve(b.dir);
       cleanup.push(() => s.close());

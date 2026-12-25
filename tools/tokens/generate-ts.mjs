@@ -76,10 +76,11 @@ function serialise(node, indent = 2) {
   return typeof node === 'string' ? `'${node.replace(/'/g, "\\'")}'` : String(node);
 }
 
+const MINE = '* GENERATED from the DTCG token files.'; // what a file it wrote is known by
 const header = name => `/**
  * ${name}
  *
- * GENERATED from the DTCG token files. Do not edit — change the variable in the
+ ${MINE} Do not edit — change the variable in the
  * design tool, re-export, and regenerate, or the next run reverts you.
  */
 `;
@@ -224,7 +225,7 @@ for (const [slug, { modes, single }] of collections) {
 
 /* ---- write ---- */
 // (only what it wrote before goes, known by its own header: the folder may hold a person's files)
-const MINE = '* GENERATED from the DTCG token files.', out = (f) => path.join(OUT, f);
+const out = (f) => path.join(OUT, f);
 fs.mkdirSync(OUT, { recursive: true });
 const there = fs.readdirSync(OUT), mine = there.filter((f) => f.endsWith('.ts') && fs.statSync(out(f)).isFile() && fs.readFileSync(out(f), 'utf8').includes(MINE));
 // (compared with no regard to case: on a Mac or Windows disk `Index.ts` is the file `index.ts` writes)

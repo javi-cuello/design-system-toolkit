@@ -155,6 +155,15 @@ try {
   ok('…a property the typings make read-only (width) refuses the drawing\'s write; resize still sets it', /read only property 'width'/.test(ro || '') && (by.FRAME.resize(10, 10), by.FRAME.width === 10), ro);
   ok('…a method\'s generic signature over several lines adds no member: a text has no Pick', !('Pick' in by.TEXT) && !JSON.parse(fs.readFileSync(path.join(HERE, 'figma-nodes.json'), 'utf8')).types.TEXT.methods.includes('Pick'));
   const sets = JSON.parse(fs.readFileSync(path.join(HERE, 'figma-nodes.json'), 'utf8'));
+  // (a list of Figma's names the code types is held to the file the typings made, so a name no typings declare is met here;
+  // stokeTopWeight is spelled so in NodeChangeProperty alone, which test-contract.mjs reads)
+  { const TYPINGS = /https:\/\/unpkg\.com\/@figma\/plugin-typings@([\d.]+)\//g, props = new Set(Object.values(sets.types).flatMap((t) => t.props)), root = path.resolve(HERE, '..', '..'), src = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+    const between = (s, a, b) => { const i = s.indexOf(a), to = s.indexOf(b, i); return i < 0 || to < 0 ? '' : s.slice(i, to); }, D = 'tools/component-contract/derive.cjs', P = 'plugins/design-system-snapshot/code.js', S = 'tools/snapshot/spec.cjs';
+    const typed = { [D]: [...between(src(D), 'const FIELD_OF = {', '\n};').matchAll(/each\('([^']+)'/g)].flatMap((m) => m[1].split(' ')), [P]: [...between(src(P), 'const RENDERABLE = [', '];').matchAll(/'(\w+)'/g)].map((m) => m[1]) };
+    const strange = Object.entries(typed).flatMap(([f, names]) => names.filter((n) => !props.has(n) && n !== 'stokeTopWeight').map((n) => `${f}: ${n}`));
+    ok('every name of Figma\'s a list in the code types is one the typings declare', Object.values(typed).every((x) => x.length > 20) && !strange.length, strange.join(', '));
+    const cited = [D, P, S].map((f) => [f, [...src(f).matchAll(TYPINGS)].map((m) => m[1])]);
+    ok('…and each says the version of the typings figma-nodes.json was made from', cited.every(([, vs]) => vs.length && vs.every((v) => v === sets.typings)), JSON.stringify(cited)); }
   // (the typings as a checkout installs them: this one's plugins, or the main checkout's where this is a worktree)
   const roots = [path.resolve(HERE, '..', '..')];
   const common = spawnSync('git', ['-C', HERE, 'rev-parse', '--git-common-dir'], { encoding: 'utf8' }).stdout.trim();

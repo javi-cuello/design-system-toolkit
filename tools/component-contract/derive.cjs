@@ -1700,18 +1700,18 @@ const FIELD_OF = {
   ...each('strokeAlign', 'border.align'), ...each('dashPattern', 'border.dash'), ...each('strokeCap', 'border.cap'), ...each('strokeJoin', 'border.join'), ...each('strokeMiterLimit', 'border.strokeMiterLimit'), ...each('variableWidthStrokeProperties', 'border.variableWidthStrokeProperties'),
   ...each('targetAspectRatio', 'targetAspectRatio'), ...each('layoutGrids gridStyleId', 'layoutGrids'), ...each('overflowDirection', 'overflowDirection'), ...each('reactions', 'reactions'),
   ...each('effects effectStyleId', 'shadow'), ...each('opacity', 'opacity'), ...each('blendMode', 'blend'), ...each('explicitVariableModes', 'modes'),
-  // which of Figma's changed fields (https://developers.figma.com/docs/plugins/api/NodeChangeProperty/) one contract field holds: a corner's radii, the paddings, the layout's own
+  // which of Figma's changed fields (https://unpkg.com/@figma/plugin-typings@1.142.0/plugin-api.d.ts) one contract field holds: a corner's radii, the paddings, the layout's own
   ...each('cornerRadius topLeftRadius topRightRadius bottomLeftRadius bottomRightRadius', 'radius'), ...each('cornerSmoothing', 'smoothing'),
-  // the four paddings and the four bounds, as https://developers.figma.com/docs/plugins/api/NodeChangeProperty/ names them
+  // the four paddings and the four bounds, as https://unpkg.com/@figma/plugin-typings@1.142.0/plugin-api.d.ts names them
   ...each('paddingLeft paddingTop paddingRight paddingBottom', 'layout.padding', 'padding'), ...each('minWidth', 'minWidth'), ...each('maxWidth', 'maxWidth'), ...each('minHeight', 'minHeight'), ...each('maxHeight', 'maxHeight'),
-  // the layout's own fields, under the names https://developers.figma.com/docs/plugins/api/NodeChangeProperty/ gives them
+  // the layout's own fields, under the names https://unpkg.com/@figma/plugin-typings@1.142.0/plugin-api.d.ts gives them
   ...each('layoutMode layoutWrap itemSpacing counterAxisSpacing primaryAxisAlignItems counterAxisAlignItems counterAxisAlignContent itemReverseZIndex gridAutoTracks gridItemsPositioning', 'layout'),
 };
 // the fields the part keeps as its component places it, across a swap too (M[sid], placedAs), so none is dropped: its box
 // and its place in the row
 // (its first line), and those no box's styling is: names and what an editor sees, what a text says and how (the
 // swapped-in component's own text), what a shape is, its behaviour, and `boundVariables`, which Figma lists beside each field it binds
-// (a choice of ours among the names https://developers.figma.com/docs/plugins/api/NodeChangeProperty/ lists, each release's held
+// (a choice of ours among the names https://unpkg.com/@figma/plugin-typings@1.142.0/plugin-api.d.ts declares, each release's held
 // whole by test-contract.mjs; `lockMode`, `boundVariables` and `textDecorationSkipInk` are listed by real files and not there)
 const NO_FIELD = new Set(`width height x y relativeTransform rotation constraints constrainProportions layoutAlign layoutGrow layoutPositioning primaryAxisSizingMode counterAxisSizingMode
   name parent pluginData locked lockMode visible expanded autoRename type description guides exportSettings boundVariables componentProperties componentPropertyDefinitions componentPropertyReferences

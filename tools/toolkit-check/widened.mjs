@@ -15,7 +15,7 @@
  * and what it covers may not grow after its date.
  * A waiver is named by its list and reason, so one that gains the date it lacked is the same one, mended; the date tells apart
  * two of one list and reason.
- * counts less (2026-12-24, E3): a waiver is no longer named by its date, so each undated one the older count names is still counted here, under a name without it
+ * counts less (2026-12-25, E3): a waiver is no longer named by its date, so each undated one the older count names is still counted here, under a name without it
  * Not opened: a number with no name, an object of numbers over several lines, a number in a data file, shell and Python.
  */
 import crypto from 'node:crypto';

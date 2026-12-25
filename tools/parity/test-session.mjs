@@ -69,6 +69,8 @@ assert.equal(scratch('site', '/a/site', 'build'), scratch('site', '/a/site', 'bu
   const opened = () => session(project, { app: false, browser: false, say: () => {} });
   await assert.rejects(opened(), /holds no built Storybook/, 'a folder with no index.json is refused');
   fs.writeFileSync(path.join(dir, 'index.json'), '{"v":5,"entries":{}}');
+  await assert.rejects(opened(), /holds no built Storybook/, 'one with no iframe.html is refused too');
+  fs.writeFileSync(path.join(dir, 'iframe.html'), '');
   await assert.rejects(opened(), /stamped with no tag/, 'a build with no stamp is refused');
   fs.writeFileSync(path.join(dir, '.parity-tag'), 'v1\n');
   await assert.rejects(opened(), /stamped "v1", not the tag v2/, 'a build stamped with another tag is refused');

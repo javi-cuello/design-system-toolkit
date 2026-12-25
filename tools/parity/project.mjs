@@ -449,8 +449,8 @@ export function libraryOf(label) {
 /* A Storybook build pinned on disk (`host.dir`, relative to the context document that names it): its folder, the tag its
    project says it was built from (`host.tag`), the tag its own stamp says (`.parity-tag` in the folder, written by whoever
    built it), and a hash of its index.json, the stories it holds, and of its
-   iframe.html, which names the built code's files by their content. A reading records `{ tag, index }`; one of another
-   build is stale (eval.mjs), and the session refuses a folder whose stamp is not the tag. Tested by test-project.mjs. */
+   iframe.html, which names the built code's files by their content. A reading records `{ tag, index }`; null where the folder lacks
+   either; one of another build is stale (eval.mjs), and the session refuses a folder whose stamp is not the tag. Tested by test-project.mjs. */
 /* The project's Component kinds (its context document's tables, kb-facts.mjs componentKinds): the accessibility leg's
    kind for a set, the row before the name, as the descriptions skill reads it. Null with no document. */
 export function componentKindsOf(project) {
@@ -460,8 +460,8 @@ export function componentKindsOf(project) {
 export const pinnedDir = (host, doc) => path.resolve(path.dirname(doc), require('../snapshot/projects.cjs').expand(host.dir));
 export function pinnedBuild(host, doc) {
   const dir = pinnedDir(host, doc), read = (f) => { try { return fs.readFileSync(path.join(dir, f)); } catch { return null; } };
-  const index = read('index.json'), stamp = read('.parity-tag');
-  return { dir, tag: host.tag, stamp: stamp && String(stamp).trim(), index: index && require('node:crypto').createHash('sha1').update(index).update(read('iframe.html') || '').digest('hex').slice(0, 16) };
+  const index = read('index.json'), page = read('iframe.html'), stamp = read('.parity-tag');
+  return { dir, tag: host.tag, stamp: stamp && String(stamp).trim(), index: index && page && require('node:crypto').createHash('sha1').update(index).update(page).digest('hex').slice(0, 16) };
 }
 
 export function parityMode(label) {
