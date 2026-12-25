@@ -1,0 +1,7 @@
+{
+ "report": "ccaf5c15",
+ "at": 1798173537,
+ "test": "tools/component-contract/test-from-code.mjs",
+ "case": "a token that points into another collection is read at rest where no collection has the mode asked",
+ "red": "2026-12-25"
+}
