@@ -9,13 +9,11 @@
  * `keep(<kind>): <reason> — <owner>`, the owner an open report (`report <id>`), a stage not yet passed (`stage <id>`)
  * or `person <date>`; one whose owner does not resolve is a hit of its own.
  *
- * --check is bin/check's step (LE2): a branch's own loose ends refuse it; --replay and --bench only read.
+ * --check is bin/check's step (LE2): a branch's own loose ends refuse it. A repo's past is read by loose-ends-history.mjs.
  *   --check [--base origin/main]           the commits since the base and the lines not yet committed: exit 1 on any
  *   --all                                  every tracked file, and allowed entries gone stale (bin/check's full run)
  *   --all --count [--root <dir>]           how many, those allowed by name and the standing shortcuts with them, of the tracked files (§D 0)
  *   --messages <git range>                 the deferrals and shortcuts the range's messages say (messages-check.sh, before the cache)
- *   --replay --since <date> [--ref main]   walk the ref's commits since the date: added lines and messages, per kind
- *   --bench                                time the scan of a turn's diff (the last commits on the ref), p50 and p95
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -32,7 +30,7 @@ import { anySpace, plain, denied, commentsOf, COMMENTS, MARK, BREAK, JS_FAMILY }
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const VOCAB = JSON.parse(fs.readFileSync(path.join(HERE, 'loose-ends.json'), 'utf8'));
-const home = (p) => p.replace(/^~(?=\/|$)/, os.homedir());
+export const home = (p) => p.replace(/^~(?=\/|$)/, os.homedir());
 const re = (s, f = '') => new RegExp(s, f);
 const FILES = Object.fromEntries(Object.entries(VOCAB.files).map(([k, v]) => [k, re(v)]));
 const MARKERS = VOCAB.markers.map((m) => ({ ...m, re: re(m.pattern), unless: m.unlessAfter ? re(m.unlessAfter) : null, inside: m.inside ? re(m.inside) : null }));
@@ -279,7 +277,7 @@ const goneFrom = (diff) => { let words; return () => (words ??= plain(diff.split
 
 /* The tree at a commit: a file's text ('' where the commit has none), a folder's names, each read once, and what its
    `diff` takes away. */
-function atCommit(repo, sha, diff) {
+export function atCommit(repo, sha, diff) {
   const dirs = new Map();
   return {
     gone: goneFrom(diff),
@@ -1074,58 +1072,9 @@ export function turnAdded(edited, commits, repos, ctx = defaultCtx(), budget = V
   return out;
 }
 
-/* ── replay ────────────────────────────────────────────────────────────────────────────────────────────────────────── */
+/* ── a branch, a range, the tree ───────────────────────────────────────────────────────────────────────────────────── */
 
-const git = (repo, args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', maxBuffer: 1 << 30, stdio: ['ignore', 'pipe', 'pipe'] });
-
-/* Every commit on `ref` since `since` (no merges), its message's hits and its added lines' hits, each with the commit. */
-export function replay(repo, { since, ref = 'main', ctx = defaultCtx() } = {}) {
-  const range = ['--no-merges', `--since=${since}`, ref];
-  const hits = [];
-  let commits = 0;
-  for (const rec of git(repo, ['log', '--format=%x1e%H%x1f%B', ...range]).split('\x1e').slice(1)) {
-    const [sha, body] = rec.split('\x1f');
-    commits++;
-    for (const h of scanMessage(body, ctx)) hits.push({ ...h, commit: sha.slice(0, 8), where: 'message' });
-  }
-  for (const rec of git(repo, ['log', '-p', '-U0', '--no-color', '--no-ext-diff', '--format=%x1e%H', ...range]).split('\x1e').slice(1)) {
-    const nl = rec.indexOf('\n');
-    const sha = rec.slice(0, nl);
-    for (const h of scanAdded(addedLines(rec.slice(nl + 1)), ctx, atCommit(repo, sha, rec.slice(nl + 1)))) hits.push({ ...h, commit: sha.slice(0, 8), where: 'code' });
-  }
-  return { commits, hits };
-}
-
-export function counts(hits) {
-  const c = Object.fromEntries(KINDS.map((k) => [k, 0]));
-  for (const h of hits) c[h.kind]++;
-  return c;
-}
-
-/* `n` hits of each kind, evenly spaced over its list (repeatable: the same history samples the same hits). */
-export function samples(hits, n = VOCAB.replay.samples) {
-  const out = {};
-  for (const k of KINDS) {
-    const all = hits.filter((h) => h.kind === k);
-    out[k] = all.length <= n ? all : Array.from({ length: n }, (_, i) => all[Math.floor((i * all.length) / n)]);
-  }
-  return out;
-}
-
-function writeLog(repo, since, ref, result) {
-  const dir = home(VOCAB.replay.dir);
-  fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, `replay-since-${since}.log`);
-  const c = counts(result.hits), s = samples(result.hits);
-  const lines = [`loose-ends replay of ${path.basename(repo)} ${ref} since ${since}: ${result.commits} commits, written ${new Date().toISOString()}`, ''];
-  for (const k of KINDS) {
-    lines.push(`## ${k}: ${c[k]} hit(s), ${s[k].length} sampled`, '');
-    for (const h of s[k]) lines.push(`${h.commit} ${h.where === 'message' ? 'message' : h.file}:${h.line}${h.phrase ? ` [${h.phrase}]` : ''}  ${h.text.slice(0, 200)}`);
-    lines.push('');
-  }
-  fs.writeFileSync(file, lines.join('\n'));
-  return file;
-}
+export const git = (repo, args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', maxBuffer: 1 << 30, stdio: ['ignore', 'pipe', 'pipe'] });
 
 /* The tree as it stands on disk: a file's text, a folder's names and what `diff` takes away, for the lines a change has
    not committed yet. */
@@ -1215,35 +1164,11 @@ export function checkAll(repo, { ctx = defaultCtx(), allowedLines = ALLOWED } = 
   return { hits, standing, stale };
 }
 
-/* ── bench ─────────────────────────────────────────────────────────────────────────────────────────────────────────── */
-
-const pct = (xs, p) => { const s = [...xs].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.ceil((p / 100) * s.length) - 1)]; };
-
-/* A turn's diff stood for by one commit: the last `turns` commits on `ref`, each fetched (git show -U0) and scanned. */
-export function bench(repo, { ref = 'main', turns = VOCAB.bench.turns, ctx = defaultCtx() } = {}) {
-  const shas = git(repo, ['rev-list', '--no-merges', `--max-count=${turns}`, ref]).trim().split('\n').filter(Boolean);
-  const scan = [], total = [];
-  for (const sha of shas) {
-    const t0 = performance.now();
-    const diff = git(repo, ['show', '-U0', '--no-color', '--no-ext-diff', '--format=%B', sha]);
-    const message = git(repo, ['log', '-1', '--format=%B', sha]);
-    const t1 = performance.now();
-    scanAdded(addedLines(diff), ctx, atCommit(repo, sha, diff));
-    scanMessage(message, ctx);
-    const t2 = performance.now();
-    scan.push(t2 - t1); total.push(t2 - t0);
-  }
-  const r = (x) => Math.round(x * 10) / 10;
-  return { turns: shas.length, scanP50: r(pct(scan, 50)), scanP95: r(pct(scan, 95)), p50: r(pct(total, 50)), p95: r(pct(total, 95)) };
-}
-
 /* ── command line ──────────────────────────────────────────────────────────────────────────────────────────────────── */
 
 async function main(argv) {
   const arg = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : null; };
   const repo = arg('--repo') || path.resolve(HERE, '../..');
-  const ref = arg('--ref') || 'main';
-  if (ref.startsWith('-')) { console.error('loose-ends: --ref takes a ref, never an option'); return 2; }
   const ctx = defaultCtx();
   await ctx.ready;
   if (argv.includes('--all')) {
@@ -1295,24 +1220,8 @@ async function main(argv) {
     else console.log(`no loose end added (${r.commits} commit(s) since ${base}${r.warned.length ? `; ${r.warned.length} in older commits, warned` : ''})`);
     return r.refused.length ? 1 : 0;
   }
-  if (!argv.includes('--replay') && !argv.includes('--bench')) {
-    console.error('usage: loose-ends.mjs --check [--base origin/main] | --all | --messages <git range> | --replay --since <YYYY-MM-DD> [--ref main] [--repo <dir>] | --bench [--ref main]');
-    return 2;
-  }
-  if (argv.includes('--replay')) {
-    const since = arg('--since');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(since || '')) { console.error('loose-ends: --replay needs --since <YYYY-MM-DD>'); return 2; }
-    const result = replay(repo, { since, ref, ctx });
-    const c = counts(result.hits);
-    console.log(`loose-ends replay: ${ref} since ${since}, ${result.commits} commits`);
-    for (const k of KINDS) console.log(`  ${k.padEnd(15)} ${String(c[k]).padStart(5)}`);
-    console.log(`samples: ${writeLog(repo, since, ref, result)}`);
-  }
-  if (argv.includes('--bench')) {
-    const b = bench(repo, { ref, ctx });
-    console.log(`loose-ends bench: ${b.turns} turns (the last commits on ${ref}): scan p50 ${b.scanP50} ms, p95 ${b.scanP95} ms; with git show p50 ${b.p50} ms, p95 ${b.p95} ms`);
-  }
-  return 0;
+  console.error('usage: loose-ends.mjs --check [--base origin/main] | --all | --messages <git range>  [--repo <dir>]; its past: loose-ends-history.mjs');
+  return 2;
 }
 
 const run = (() => { try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return false; /* no script path: imported */ } })();

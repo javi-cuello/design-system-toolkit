@@ -5,7 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { addedLines, scanAdded, scanMessage, strip, waivers, ownerResolves, generatedRanges, vendored, replay, counts, samples, KINDS, checkBranch, checkMessages, openItems, stopCheck, reportCheck, unresearched, checkAll, sessionState, shellParts, makes, VOCAB, turnAdded, liveProcesses, outlivers } from './loose-ends.mjs';
+import { addedLines, scanAdded, scanMessage, strip, waivers, ownerResolves, generatedRanges, vendored, KINDS, checkBranch, checkMessages, openItems, stopCheck, reportCheck, unresearched, checkAll, sessionState, shellParts, makes, VOCAB, turnAdded, liveProcesses, outlivers } from './loose-ends.mjs';
+import { replay, counts, samples } from './loose-ends-history.mjs';
 import { lastTurn } from './stop-items.mjs';
 import { always } from '../shared/fixtures/answers.mjs';
 process.env.TOOLKIT_PLANS_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'loose-plans-')); // never the shared plans folder (read lazily, so set after the imports)

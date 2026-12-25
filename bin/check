@@ -236,7 +236,7 @@ OUT=$(node tools/toolkit-check/restated.mjs 2>&1)
 }
 
 # toolkit-standard §D 10: a change adds no loose end, hack or unsaid gap (tools/claude-hooks/loose-ends.mjs, LE2), each
-# kind named in loose-ends.json, in its lines or its commit messages (`loose-ends.mjs --replay` counts them on main).
+# kind named in loose-ends.json, in its lines or its commit messages (`loose-ends-history.mjs --replay` counts them on main).
 s_loose_ends() {
 step "no loose end added on this branch"
 OUT=$(node tools/claude-hooks/loose-ends.mjs --check 2>&1)

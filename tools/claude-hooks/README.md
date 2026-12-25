@@ -112,7 +112,7 @@ A project's start says, once, each reading a land moved in it on purpose: a `Rea
 | `state.mjs` | the reports log and each project's memory, shared between machines through a private git repo (`bin/state`) |
 | `clear-prune.mjs` | keeps one session per name: other idle copies of a name, and stubs with no message, go to the Trash |
 | `gates-bench.mjs` | what the gates' two suites share |
-| `loose-ends.mjs`, `said-text.mjs` | loose ends: a change's, a message's, a session's |
+| `loose-ends.mjs`, `loose-ends-history.mjs`, `said-text.mjs` | loose ends in a change, message or session |
 | `token-measure.mjs` | token use before vs after (`--before`, `--after`, `--project`) |
 
 Each file's full job is under [What each file does](REFERENCE.md#what-each-file-does). A plan's Claims weigh who reads the touched files; this command lists them:
@@ -122,7 +122,7 @@ node tools/claude-hooks/impact.mjs <file>...
 node tools/claude-hooks/loose-ends.mjs --check [--base origin/main]   # bin/check's step: what this branch adds
 node tools/claude-hooks/loose-ends.mjs --all                           # bin/check's full run: the whole tree (--count: how many)
 node tools/claude-hooks/loose-ends.mjs --messages <git range>       # messages-check.sh's: deferrals and shortcuts in messages
-node tools/claude-hooks/loose-ends.mjs --replay --since <date> [--ref main] [--repo <dir>] --bench
+node tools/claude-hooks/loose-ends-history.mjs --replay --since <date> [--ref main] [--repo <dir>] --bench
 ```
 
 ## How it fits
