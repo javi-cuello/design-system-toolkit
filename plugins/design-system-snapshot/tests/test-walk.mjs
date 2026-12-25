@@ -10,7 +10,6 @@ import { createRequire } from "node:module";
 import { figma, findById, ctx, cutShortNow, boundOn, walk, unrecorded, flippedWalk, finishedLine, propLinks, unboundPaints, componentName, collectComponents, place, loadPages, drawnIn, familyMetric, autoLineAt, unescaped, VERSION, freshLookups, nameKey, sharedOf, sizedLike, timingNow, laterModeVersions, readAs, copiesAre, ok, passed, eq, box, words, searchable, noLayers, noneAsync, slot, text } from "./walk-bench.mjs";
 import { gives, always, heldIn } from "../../../tools/shared/fixtures/answers.mjs";
 import { pluginRoot } from "../../../tools/shared/fixtures/plugin-file.mjs";
-import { toDtcgSnapshot } from "../../../tools/tokens/from-snapshot.mjs";
 
 const src = readFileSync(fileURLToPath(new URL("../code.js", import.meta.url)), "utf8");
 const row = (counterAxisSpacing, layoutWrap = "WRAP") => ({
@@ -686,12 +685,6 @@ ok("an icon counts its visible solid paints that no variable or style binds", un
   const bound = row({ boundVariables: { itemSpacing: alias("lib/v:b") } }), refuse = { variables: { getVariableByIdAsync: no } };
   const t = run(bound, refuse); await t.collectTokens();
   ok("a bound variable Figma refuses is said by the tokens read, with the layer and field that bind it", has(t, "variable lib/v:b", "Row (f) itemSpacing", "no connection"), JSON.stringify(t.said()));
-  // (report bb8d417e: the token build is fed what the walk itself makes, not only a payload written by hand)
-  const inks = { id: "c:1", key: "kc1", name: "Theme", modes: [{ modeId: "m1", name: "Light" }, { modeId: "m2", name: "Dark" }], defaultModeId: "m1", variableIds: ["v:1", "v:2"], remote: false, hiddenFromPublishing: false };
-  const paper = { r: 1, g: 1, b: 1, a: 1 }, ink = { r: 0, g: 0, b: 0, a: 1 }, local = (id, name, valuesByMode) => ({ id, key: `k${id}`, name, variableCollectionId: "c:1", resolvedType: "COLOR", scopes: ["ALL_SCOPES"], description: "", codeSyntax: {}, hiddenFromPublishing: false, remote: false, valuesByMode });
-  const held = [local("v:1", "Ink", { m1: ink, m2: paper }), local("v:2", "Text/strong", { m1: alias("v:1"), m2: alias("v:1") })], byId = async (id) => held.find((v) => v.id === id) || null;
-  const w = run(row({}), { variables: { getLocalVariablesAsync: async () => held, getLocalVariableCollectionsAsync: async () => [inks], getVariableCollectionByIdAsync: async () => inks, getVariableByIdAsync: byId } }), tokens = JSON.parse(JSON.stringify(await w.collectTokens())), dtcg = toDtcgSnapshot(tokens);
-  ok("the tokens the walk makes are ones the token build reads: a colour a mode, an alias by name", JSON.stringify(dtcg.collections.map((c) => c.variables.map((v) => [v.name, v.values]))) === JSON.stringify([[["Ink", { Light: ink, Dark: paper }], ["Text/strong", { Light: { alias: { collection: "Theme", name: "Ink" } }, Dark: { alias: { collection: "Theme", name: "Ink" } } }]]]), JSON.stringify([tokens, dtcg]));
   const n = run(bound, refuse); await n.namesShared();
   ok("…and by a scoped run's names, so a name it shares is never taken as unique in silence", has(n, "variable lib/v:b", "Row (f) itemSpacing"), JSON.stringify(n.said()));
   const k = run(bound); await k.collectTokens();

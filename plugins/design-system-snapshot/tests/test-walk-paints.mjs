@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 // node plugins/design-system-snapshot/tests/test-walk-paints.mjs — what the walk records of a paint, an effect, a text's
-// parts, a prototype and an instance, over the stand-in walk-bench.mjs loads.
+// parts, a prototype, an instance and the tokens, over the stand-in walk-bench.mjs loads.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { figma, walk, unrecorded, collectComponents, VERSION, freshLookups, ok, passed, eq, box, words, searchable, noneAsync, slot, text } from "./walk-bench.mjs";
+import vm from "node:vm";
+import { gives } from "../../../tools/shared/fixtures/answers.mjs";
+import { toDtcgSnapshot } from "../../../tools/tokens/from-snapshot.mjs";
+import { figma, ctx, walk, unrecorded, collectComponents, VERSION, freshLookups, ok, passed, eq, box, words, searchable, noneAsync, slot, text } from "./walk-bench.mjs";
 
 // 0.145.0: what a paint, an effect, a text, a prototype and an instance say that the walk dropped, each under Figma's own name
 // and value (@figma/plugin-typings 1.142.0). A paint stays its one word while that says all of it. Each layer is walked twice.
@@ -206,4 +209,17 @@ import { figma, walk, unrecorded, collectComponents, VERSION, freshLookups, ok, 
       && JSON.stringify(Object.fromEntries(Object.entries(card.links).map(([k, l]) => [k, l.layers]))) === JSON.stringify({ "Label#5:1": [["Title"]], "Label#5:2": [["Note"]], Solo: [["Lone"]] })
       && JSON.stringify(Object.fromEntries(Object.entries(card.slots).map(([k, x]) => [k, x.layers]))) === JSON.stringify({ "Body#5:3": [["Top"]], "Body#5:4": [["End"]], "Solo2#5:6": [["Mixed"]] }), JSON.stringify([card.props, card.textDefaults, card.links, card.slots]));
   figma.root = wasRoot; }
+// (report bb8d417e: the token build is fed what the walk itself makes, not only a payload written by hand)
+{
+  const theme = { id: "c:1", key: "kc1", name: "Theme", modes: [{ modeId: "m1", name: "Light" }, { modeId: "m2", name: "Dark" }], defaultModeId: "m1", variableIds: ["v:1", "v:2"], remote: false, hiddenFromPublishing: false };
+  const paper = { r: 1, g: 1, b: 1, a: 1 }, ink = { r: 0, g: 0, b: 0, a: 1 }, toInk = { type: "VARIABLE_ALIAS", id: "v:1" };
+  const held = [["v:1", "Ink", { m1: ink, m2: paper }], ["v:2", "Text/strong", { m1: toInk, m2: toInk }]].map(([id, name, valuesByMode]) => ({ id, key: `k${id}`, name, variableCollectionId: "c:1", resolvedType: "COLOR", scopes: ["ALL_SCOPES"], description: "", codeSyntax: {}, hiddenFromPublishing: false, remote: false, valuesByMode }));
+  const was = { ...figma };
+  Object.assign(figma, { root: { name: "Lib", getPluginData: () => "", setPluginData: () => {}, children: [] }, getLocalTextStylesAsync: noneAsync, getLocalPaintStylesAsync: noneAsync, getLocalEffectStylesAsync: noneAsync,
+    variables: { getLocalVariablesAsync: gives(held), getLocalVariableCollectionsAsync: gives([theme]), getVariableCollectionByIdAsync: gives(theme), getVariableByIdAsync: async (id) => held.find((v) => v.id === id) || null } });
+  freshLookups();
+  const tokens = JSON.parse(JSON.stringify(await vm.runInContext("collectTokens()", ctx))), dtcg = toDtcgSnapshot(tokens), alias = { alias: { collection: "Theme", name: "Ink" } };
+  for (const k of Object.keys(figma)) if (!(k in was)) delete figma[k]; Object.assign(figma, was);
+  ok("the tokens the walk makes are ones the token build reads: a colour a mode, an alias by name", eq(dtcg.collections.map((c) => c.variables.map((v) => [v.name, v.values])), [[["Ink", { Light: ink, Dark: paper }], ["Text/strong", { Light: alias, Dark: alias }]]]), JSON.stringify([tokens, dtcg]));
+}
 passed();
