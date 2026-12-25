@@ -15,7 +15,7 @@ fs.mkdirSync(state);
 const env = { ...process.env, TOOLKIT_STATE_DIR: state, TOOLKIT_PROJECTS_ROOT: root, TOOLKIT_REPORTS_FETCH: 'off', TOOLKIT_PLANS_DIR: tmp, TOOLKIT_LOCK_DIR: path.join(state, 'lock'), TOOLKIT_TRANSCRIPTS: path.join(tmp, 'talks') };
 const AREAS = ['hacks', 'code', 'tests', 'docs', 'changelogs', 'commits', 'waivers'];
 // (the agents a sweep names, as Claude Code keeps them)
-const agentKept = (id, kind, began, asked) => { const at = path.join(tmp, 'talks', 'p', 's', 'subagents', `agent-${id}`); fs.mkdirSync(path.dirname(at), { recursive: true }); fs.writeFileSync(`${at}.jsonl`, `${JSON.stringify({ type: 'user', timestamp: began, message: { content: asked } })}\n`); fs.writeFileSync(`${at}.meta.json`, JSON.stringify({ agentType: kind })); };
+const agentKept = (id, kind, began, asked, said = AREAS.map((a) => `${a}: clean`), refused = false) => { const at = path.join(tmp, 'talks', 'p', 's', 'subagents', `agent-${id}`); fs.mkdirSync(path.dirname(at), { recursive: true }); fs.writeFileSync(`${at}.jsonl`, `${JSON.stringify({ type: 'user', timestamp: began, message: { content: asked } })}\n${[said].flat(2).length ? [said].map((x) => `${JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't', name: 'SubagentHandback', input: { message: [x].flat().join('\n') } }] } })}\n${JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't', is_error: refused, content: 'x' }] } })}\n`).join('') : ''}`); fs.writeFileSync(`${at}.meta.json`, JSON.stringify({ agentType: kind })); };
 // (each was sent every sweep the test writes, save one sent another's work)
 const sent = [], SENT = (stage, at) => { sent.push(`Exit sweep of ${stage} at ${at}, its areas ${AREAS.join(', ')}`); const asked = sent.join('\n');
   agentKept('a1b2c3d4e5', 'Explore', '2099-01-01T00:00:00Z', asked); agentKept('b1b2c3d4e5', 'general-purpose', '2099-01-01T00:00:00Z', asked); agentKept('c1b2c3d4e5', 'Explore', '2020-01-01T00:00:00Z', asked);
@@ -201,6 +201,13 @@ const refusedExit = (name, re, stage = 'S0', not = null) => { const r = run('--e
   sweep('…or one that began before the commit', /agent c1b2c3d4e5 began 2020[^,]*, before the commit/, swap(3, 'docs: clean — read by agent c1b2c3d4e5: the whole diff of it'));
   sweep('…or one whose task was another', /agent d1b2c3d4e5 was not sent this sweep/, swap(3, 'docs: clean — read by agent d1b2c3d4e5: the whole diff of it'));
   sweep('…or was sent another area of it', /agent e1b2c3d4e5 was not asked to read docs/, swap(3, 'docs: clean — read by agent e1b2c3d4e5: the whole diff of it'));
+  // (2026-12-25: the plan said "clean" of an area whose reader had reported five faults, and the exit took the plan's word)
+  const told = (id, said, refused) => { agentKept(id, 'Explore', '2099-01-01T00:00:00Z', `sweep of S0 at ${landed}: ${AREAS.join(', ')}`, said, refused); return swap(3, `docs: clean — read by agent ${id}: the whole diff of it`); };
+  sweep('…or one whose own report found faults there', /agent f1b2c3d4e5 did not find docs clean: it reported "docs: 5 left, README\.md:3"/, told('f1b2c3d4e5', ['code: clean', 'docs: 5 left, README.md:3']));
+  sweep('…or that calls it cleanish', /did not find docs clean/, told('f1b2c3d4e5', ['docs: clean-ish, two left']));
+  sweep('…or says nothing of it', /agent f1b2c3d4e5 reported nothing of docs/, told('f1b2c3d4e5', ['Ready, all good']));
+  sweep('…or whose report was refused', /reported nothing of docs/, told('f1b2c3d4e5', ['docs: clean'], true));
+  sweep('…or never came', /reported nothing of docs/, told('f1b2c3d4e5', []));
   sweep('an area answered twice, the second a doubt', /"code: one hack left[^]*a second answer for code, beside line/, [...clean, 'code: one hack left']);
   sweep('…or twice clean', /a second answer for code, beside line/, [...clean, clean[1]]);
   sweep('an area the sweep has not', /colours is no area of a sweep/, [...clean, 'colours: clean — read by agent a1b2c3d4e5: the whole diff']);

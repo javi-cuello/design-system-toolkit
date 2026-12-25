@@ -29,6 +29,8 @@ test('a report of 15 lines passes; 16 is refused, blank lines not counted, a lon
   assert.match(reportRefusal(lines(13) + '\n' + 'y'.repeat(600)), /fills 16 lines/);
   const read = `Shortcuts: ${JSON.stringify({ read: Array.from({ length: 60 }, (_, i) => `src/file-${i}.mjs:12`), found: [], closed: [] })}`;
   assert.equal(reportRefusal(`${lines(REPORT_LINES)}\n${read}`), '', 'the line the push gate reads is not counted');
+  const told = (o) => `Shortcuts: ${JSON.stringify({ read: ['a.mjs:1'], found: [], closed: [], ...o })}`, prose = 'z '.repeat(1500);
+  for (const o of [{ found: [{ at: 'a.mjs:1', what: prose, fix: 'x' }] }, { closed: [{ at: 'a.mjs:1', what: prose, by: 'a.mjs:2' }] }, { read: [prose] }, { note: prose }]) assert.match(reportRefusal(`${lines(REPORT_LINES)}\n${told(o)}`), /at most 15/, 'words put in it are counted');
   assert.match(reportRefusal(`${lines(REPORT_LINES)}\n${read}\n${read}`), /at most 15/, 'a second one is');
   assert.match(reportRefusal(`${lines(REPORT_LINES)}\nShortcuts: ${'z'.repeat(20)}`), /fills 16 lines/, 'and one that is no JSON');
 });

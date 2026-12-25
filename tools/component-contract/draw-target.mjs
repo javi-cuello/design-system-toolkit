@@ -182,6 +182,9 @@ export function readNotice({ does, code = null, leaves = null, asked = null } = 
   const kind = does === 'reads' && KINDS.get(leaves), { all = [] } = kind ? judge(code) : {};
   return all.length ? `sent as a read, may write: ${told(all)}; its kind, ${leaves}, leaves ${kind.words}` : null;
 }
+/* The same line, as a door prints it, for a reader of a run's output to pass over (eval-draw.mjs whyOf): it is said after a refusal
+   on stdout, and had stood for its reason. */
+export const NOTICE_LINE = /^\S+: sent as a (?:write: |read, may write: )/;
 
 /* Why a call is not sent into the file `key`, one line starting "refused", or null: asked of every call by the bridge's
    service (figma-audit/server.mjs exec) and the cloud (cloud-draw.mjs cloudExec), whatever gate its caller asked before.

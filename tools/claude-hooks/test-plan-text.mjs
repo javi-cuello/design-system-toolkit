@@ -117,5 +117,9 @@ test('the agent a sweep names: found by its id among what Claude Code keeps, wit
   const at = path.join(tmp, 'kept', 'proj', 'sess', 'subagents'); fs.mkdirSync(at, { recursive: true });
   fs.writeFileSync(path.join(at, 'agent-abc12345.jsonl'), '{"type":"attachment","timestamp":"2026-12-24T19:00:00.000Z"}\n{"type":"user","timestamp":"2026-12-24T20:00:00.000Z","message":{"content":"Read the docs of S7"}}\n{"type":"user","timestamp":"2026-12-24T21:00:00.000Z"}\n'); fs.writeFileSync(path.join(at, 'agent-abc12345.meta.json'), '{"agentType":"Explore"}');
   fs.writeFileSync(path.join(at, 'agent-def12345.jsonl'), 'torn');
-  assert.deepEqual(['abc12345', 'def12345', 'aaaaaaaa'].map((id) => readerOf(id, path.join(tmp, 'kept'))), [{ kind: 'Explore', began: '2026-12-24T20:00:00.000Z', asked: 'Read the docs of S7' }, { kind: '', began: '', asked: '' }, null]);
+  assert.deepEqual(['abc12345', 'def12345', 'aaaaaaaa'].map((id) => readerOf(id, path.join(tmp, 'kept'))), [{ kind: 'Explore', began: '2026-12-24T20:00:00.000Z', asked: 'Read the docs of S7', reports: [] }, { kind: '', began: '', asked: '', reports: [] }, null]);
+  // (each report it handed back that was taken, and its plain words: one refused by a hook is none)
+  const line = (type, ...content) => `${JSON.stringify({ type, message: { content } })}\n`, hand = (id, message) => line('assistant', { type: 'tool_use', id, name: 'SubagentHandback', input: { message } }), back = (id, is_error) => line('user', { type: 'tool_result', tool_use_id: id, is_error, content: 'docs: clean' });
+  fs.writeFileSync(path.join(at, 'agent-fed12345.jsonl'), hand('1', 'docs: clean, long') + back('1', true) + hand('2', 'docs: 2 left') + back('2', false) + line('assistant', { type: 'text', text: 'done' }));
+  assert.deepEqual(readerOf('fed12345', path.join(tmp, 'kept')).reports, ['docs: 2 left', 'done']);
 });

@@ -392,7 +392,8 @@ export function reviewBlock(text, stage, title = REVIEW) {
    `hacks` is the whole diff read once more for shortcuts and workarounds nobody admitted, whatever file they are in. Its block is `### Exit sweep of <stage> at <commit> (<date>)`, reviewBlock's grammar, and holds one line an area and nothing else:
    `<area>: clean — read by agent <id>: <what was read, and what the reads before it found>`, in plain text, three words or more, the id
    the one its Agent call gave: an agent of a read-only kind, whose transcript is on this machine (`reader`), whose task names the sweep
-   ("sweep of <stage> at <commit>") and the area, and who began after the commit it read, `since`. That its words say what was read is the reader's to judge. → the reasons it does not stand, [] where it does. */
+   ("sweep of <stage> at <commit>") and the area, who began after the commit it read, `since`, and whose own report, the last that names the area, has the line
+   "<area>: clean": the plan's word for it is never enough. That its words say what was read is the reader's to judge. → the reasons it does not stand, [] where it does. */
 /* Which of the two blocks a heading means, by how it opens ('' for neither), the stage before it or after: "Principles review", a review of
    the principles or "at <commit>", "Exit sweep". One that names them on its way ("Notes on the sweep of S0") is of another matter. */
 const blockNamed = (h) => { const t = h.replace(/^\W*(?:S\d+[a-z]?\b\W*(?:s\s+)?)?(?:the\s+)?/i, ''); return /^(?:exit\W+)?sweep\b/i.test(t) ? SWEEP : /^principles?\W+review|^review\b.*(?:\bprinciple|\bat [0-9a-f]{7,40}\b)/i.test(t) ? REVIEW : ''; };
@@ -401,15 +402,17 @@ export const SWEEP = 'Exit sweep', SWEPT = ['hacks', 'code', 'tests', 'docs', 'c
 const READ = 'what was read, and what the reads before it found', AREA = new RegExp(`^\\W*(?:${SWEPT.join('|')})\\b\\W*:`, 'i');
 export const SWEPT_BY = `clean — read by agent <id>: <${READ}>`;
 /* An agent by its id, from what Claude Code keeps of it (<project>/<session>/subagents/agent-<id>.jsonl, its .meta.json beside it) →
-   { kind, began, asked }, or null where this machine holds none. `began` and `asked`, when it was sent its task and the task's words:
-   its first message. A line before it may be a copy of its session's, older than the agent. */
+   { kind, began, asked, reports }, or null where this machine holds none. `began` and `asked`, when it was sent its task and the task's words:
+   its first message; `reports`, each it handed back that was taken, oldest first (one refused is none; an agent that ended on plain words has those). A line before it may be a copy of its session's, older than the agent. */
 export function readerOf(id, projects = PROJECTS()) {
   const list = (d) => { try { return fs.readdirSync(d, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => path.join(d, e.name)); } catch { return []; } };
   const at = list(projects).flatMap(list).map((s) => path.join(s, 'subagents', `agent-${id}`)).find((f) => fs.existsSync(`${f}.jsonl`));
   if (!at) return null;
   const json = (t) => { try { return JSON.parse(t) || {}; } catch { return {}; } }, kept = (end) => (fs.existsSync(at + end) ? fs.readFileSync(at + end, 'utf8') : '');
-  const first = kept('.jsonl').split('\n').map(json).find((x) => x.type === 'user') || {}, words = first.message?.content || '';
-  return { kind: json(kept('.meta.json')).agentType || '', began: first.timestamp || '', asked: typeof words === 'string' ? words : JSON.stringify(words) };
+  const lines = kept('.jsonl').split('\n').map(json), first = lines.find((x) => x.type === 'user') || {}, words = first.message?.content || '';
+  const parts = lines.flatMap((x) => (Array.isArray(x.message?.content) ? x.message.content : []).map((c) => ({ ...c, by: x.type }))), refused = new Set(parts.filter((c) => c.type === 'tool_result' && c.is_error).map((c) => c.tool_use_id));
+  const reports = parts.flatMap((c) => (c.by !== 'assistant' ? [] : c.type === 'tool_use' && c.name === 'SubagentHandback' && !refused.has(c.id) ? [String(c.input?.message || '')] : c.type === 'text' ? [c.text] : []));
+  return { kind: json(kept('.meta.json')).agentType || '', began: first.timestamp || '', asked: typeof words === 'string' ? words : JSON.stringify(words), reports };
 }
 export const ONLY_READ = ['Explore', 'Plan']; // Claude Code's agents with no tool that edits a file, though both have a shell (code.claude.com/docs/en/sub-agents)
 function notFresh(id, { since, reader, stage, at, area }) {
@@ -420,7 +423,9 @@ function notFresh(id, { since, reader, stage, at, area }) {
   const same = [...r.asked.matchAll(/\bsweep of (S\d+[a-z]?) at ([0-9a-f]{7,40})\b/gi)].some(([, of, on]) => of.toLowerCase() === stage.toLowerCase() && (on.startsWith(at) || at.startsWith(on)));
   if (!same) return `agent ${id} was not sent this sweep: its task says "sweep of ${stage} at ${at}" nowhere`;
   if (!new RegExp(`(?<![\\w-])${area}(?![\\w-])`, 'i').test(r.asked)) return `agent ${id} was not asked to read ${area}: its task does not name it`;
-  return since && !(Date.parse(r.began) >= Date.parse(since)) ? `agent ${id} began ${r.began || 'at no time its transcript says'}, before the commit this sweep is of (${since})` : '';
+  if (since && !(Date.parse(r.began) >= Date.parse(since))) return `agent ${id} began ${r.began || 'at no time its transcript says'}, before the commit this sweep is of (${since})`;
+  const lines = (r.reports || []).map((t) => t.split('\n').map((l) => l.trim().replace(/^- /, '')).filter((l) => l.startsWith(`${area}:`))).filter((l) => l.length).at(-1) || [], not = lines.find((l) => !/^[a-z]+: clean(?![\w-])/.test(l));
+  return !lines.length ? `agent ${id} reported nothing of ${area}: its report has no line "${area}: clean"` : not ? `agent ${id} did not find ${area} clean: it reported "${not.slice(0, 120)}"` : '';
 }
 export function sweepFaults({ body, first = 1, since = '', stage, at, reader = readerOf }) {
   const met = new Map(), why = [];

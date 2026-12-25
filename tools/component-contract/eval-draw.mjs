@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { contracts, hashOf } from './official.mjs';
 import { ACCOUNT_SPENT } from './cloud-draw.mjs';
 import { COST_LINE } from './lend.mjs';
+import { NOTICE_LINE } from './draw-target.mjs';
 import { drawSettings, PAGE_HOLDS, writeKept, unansweredFrom, NOT_ANSWERING, UNMEASURED } from './to-figma.mjs';
 import { libraryOf } from '../parity/project.mjs';
 import { hiddenFromPublishing, contractLibrary } from './layers.mjs';
@@ -199,10 +200,10 @@ export async function drawScreens(where, label, into, { reference = null, inPlac
   return { into, reference, drawn: drawn.length, failed, results };
 }
 
-/* Why a to-figma run failed: its output's last line, past the cloud's cost lines (lend.mjs COST_LINE). The run's stderr
+/* Why a to-figma run failed: its output's last line, past the cloud's cost lines (lend.mjs COST_LINE) and the door's own (draw-target.mjs NOTICE_LINE). The run's stderr
    follows its stdout in `out`, so a lend's cost line, said on stderr, came after a refusal said on stdout, and the
    refusal was dropped: "not drawn — cloud: 1 call(s), …" with no why (report 59780263; figma-standard rule 63). */
-export const whyOf = (out) => { const ls = String(out || '').trim().split('\n'), why = ls.filter((l) => !COST_LINE.test(l)).pop(); return why === undefined ? ls.pop() : why; };
+export const whyOf = (out) => { const ls = String(out || '').trim().split('\n'), why = ls.filter((l) => !COST_LINE.test(l) && !NOTICE_LINE.test(l)).pop(); return why === undefined ? ls.pop() : why; };
 const toFigma = (args) => { try { return { out: execFileSync(process.execPath, [path.join(HERE, 'to-figma.mjs'), ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }), ok: true }; } catch (e) { return { out: `${e.stdout || ''}${e.stderr || ''}`, ok: false }; } };
 
 /* What a library's published version does not show, said wherever a drawing is kept by it. */

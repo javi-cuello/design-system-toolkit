@@ -2589,6 +2589,10 @@ registerHooks({ resolve: (s, c, next) => (/\\/eval\\.mjs$/.test(c.parentURL || '
     process.exitCode = 0;
     said = go({ run: (args) => (args.includes('--run') ? (calls.push(args), costOut) : fake(args)) }); process.exitCode = 0;
     ok('draw: a refusal followed by the cloud\'s cost line is the reason said, never the cost line', said.some((l) => l.endsWith(`not drawn — ${refusal}`)) && !said.some((l) => /not drawn — cloud: /.test(l)), said); }
+  { // (2026-12-25, a review's find) the door says which act a write was, on stderr, so it came after a refusal on stdout too
+    const { readNotice } = await import('./draw-target.mjs'), { whyOf } = await import('./eval-draw.mjs'), refusal = 'refused: Tag: no component "Tag" in F', at = (say) => { const told = readNotice(say); return told && whyOf(`${refusal}\nK1: ${told}\n`); };
+    ok("draw: …nor the door's own line of what it sent, a write a person asked for or a read that leaves something", at({ does: 'writes', asked: 'the fix the person ran' }) === refusal
+      && at({ does: 'reads', leaves: 'forget', code: "figma.root.setSharedPluginData('n', 'k', '')" }) === refusal && whyOf(`${refusal}\nK1: sent as a surprise`) === 'K1: sent as a surprise'); }
   { // a page holding what the tool did not record is that page's state: every page tried, exit 1, one closing line, never the three-in-a-row stop
     const holdOut = { ok: false, out: `refused: the Tag ${PAGE_HOLDS}: Frame 1, Notes\n` };
     const holds = (names) => (args) => (args.includes('--run') && names.includes(args[args.indexOf('--folder') + 1]) ? (calls.push(args), holdOut) : fake(args));

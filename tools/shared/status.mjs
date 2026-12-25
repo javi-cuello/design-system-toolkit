@@ -44,7 +44,7 @@
  *                                            (principlesReview; §D 0), or a statement of the round trip (coverage.json
  *                                            `mission`) that the stage claims is not shown true, or one an earlier exit logged
  *                                            true is now said false or has lost a test (statementsOf), or while the plan holds no exit
- *                                            sweep that names, for each area, a reader who found it clean, over the stage's last
+ *                                            sweep that names, for each area, a reader whose own report calls it clean, over the stage's last
  *                                            commit (sweepRefused); a stage whose exit is
  *                                            already logged 0 is not asked again; after a logged 0 it names the checkout owed
  *   bin/status --checkout <stage>[,<stage>] [--plan <file>]   what the stages' work left behind (phase-checkout.mjs): eight
@@ -513,7 +513,7 @@ function sweepRefused(text, stage, root) {
   const git = gitIn(root);
   const { block: got, errors } = reviewBlock(text, stage, SWEEP), at = got && git('rev-parse', '--verify', '--quiet', `${got.at}^{commit}`);
   const why = [...errors.map(errorLine), ...(got ? [...unlanded('sweep', got, at, git), ...sweepFaults({ ...got, stage, since: at && git('log', '-1', '--format=%cI', at) })] : [`the plan holds no sweep of ${stage}'s work for hacks and loose ends`])];
-  return why.length ? `${why.map((w) => `\n  - ${w}`).join('')}\nFresh readers, each sent a task that holds "sweep of ${stage} at <commit>" and names its areas, go through all ${stage} put on main; what they find is fixed and landed, and the area read again until a read finds nothing. Then write in the plan, under "# Log"${got ? ', in place of the old one' : ''}, and nothing else before the next heading:\n### ${SWEEP} of ${stage} at ${git('rev-parse', '--short=9', git('merge-base', 'HEAD', 'origin/main') || 'HEAD')} (${new Date().toLocaleDateString('sv')})\n${SWEPT.map((a) => `${a}: ${SWEPT_BY}`).join('\n')}` : '';
+  return why.length ? `${why.map((w) => `\n  - ${w}`).join('')}\nFresh readers, each sent a task that holds "sweep of ${stage} at <commit>" and names its areas, go through all ${stage} put on main and report a line an area, "<area>: clean" or "<area>: <what is left>"; what they find is fixed and landed, and the area read again until a read finds nothing. Then write in the plan, under "# Log"${got ? ', in place of the old one' : ''}, and nothing else before the next heading:\n### ${SWEEP} of ${stage} at ${git('rev-parse', '--short=9', git('merge-base', 'HEAD', 'origin/main') || 'HEAD')} (${new Date().toLocaleDateString('sv')})\n${SWEPT.map((a) => `${a}: ${SWEPT_BY}`).join('\n')}` : '';
 }
 /* → { said, refused, held }: each principle's numbers at the stage's start and now, and why the exit waits, '' when it does
    not. Read in the tree at `root`. */
