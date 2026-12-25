@@ -1118,6 +1118,10 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
     else gaps.push(`its accessible name: ${partName(title.id)} is its title, and its words are not one text this file holds: aria-label, its caller's to give`);
     gaps.push(`${partName(title.id)}: a browser draws nothing put inside a <${control}>, so its words are its aria-label alone: to be seen, frontend-build's to write beside it`);
   }
+  // (each is drawn as the browser's own bar, https://html.spec.whatwg.org/multipage/rendering.html#the-meter-element-2, so a
+  // track and a fill the design draws in it show nowhere)
+  const unseen = ['meter', 'progress'].includes(control) ? [...partsOf(c).values()].filter((x) => x.id !== 'root' && !x.inside && x.id !== (title && title.id)) : [];
+  if (unseen.length) gaps.push(`${unseen.map((x) => partName(x.id)).join(', ')}: a browser draws a <${control}> as its own bar and nothing put inside it: to be seen, the project's to style that bar, or to take the element off components.elements and give its kind's row the value, its role then written on a box that draws them`);
   if (titleNode && on) gaps.push(`its accessible name: ${partName(title.id)} names it, and is not drawn at every value: where it is not, aria-label is its caller's to give`);
   // a <select>'s own options, its caller's, and the drawing of the one chosen: hidden from a reader, as the select says it
   let options = null, chosen = null;

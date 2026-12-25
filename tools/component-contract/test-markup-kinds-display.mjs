@@ -21,13 +21,14 @@ const CLASS = { kind: 'class', prefix: 'ds-', part: '__' };
 // what the library says of its components: the native element, where it is one (audit-settings components.elements)
 const elements = { 'Status indicator': 'span', 'Page header': 'header', 'Page footer': 'footer', 'Main navigation': 'nav', 'Menu button': 'button',
   'Usage meter': 'meter', 'Upload progress': 'progress', Divider: 'hr', 'Inline code': 'code', 'Person photo': 'img', 'List item': 'li', List: 'ul',
-  'Page link': 'a', 'Dialog title': 'h2', Dialog: 'dialog', 'Confirm dialog': 'dialog', 'Side drawer': 'dialog', 'Text field': 'input', 'Field label': 'label', 'Close button': 'button', 'Titled dialog': 'dialog', 'Two-text dialog': 'dialog', 'Optional title dialog': 'dialog', 'Bare dialog': 'dialog', 'Undo button': 'button', 'Saved toast': 'li', 'Toast list': 'ul', Facts: 'dl', 'Labelled meter': 'meter', 'Labelled progress': 'progress', 'Plain box': 'div', 'Code box': 'code', 'Picked colour': 'select', 'Turning divider': 'hr', 'Code block': 'pre', Story: 'article', Alert: 'section', 'Trail of pages': 'nav', Crumb: 'a', 'Price rows': 'table', 'Price groups': 'table', 'Price notes': 'table', 'Price actions': 'table', 'Price head': 'th', 'Price team': 'th', 'Price sum': 'td', 'Price row': 'tr', 'Price sorted': 'tr', 'Price columns': 'table', 'Price stock': 'table', 'Price uneven': 'table', 'Off link': 'a' };
+  'Page link': 'a', 'Dialog title': 'h2', Dialog: 'dialog', 'Confirm dialog': 'dialog', 'Side drawer': 'dialog', 'Text field': 'input', 'Field label': 'label', 'Close button': 'button', 'Titled dialog': 'dialog', 'Two-text dialog': 'dialog', 'Optional title dialog': 'dialog', 'Bare dialog': 'dialog', 'Undo button': 'button', 'Saved toast': 'li', 'Toast list': 'ul', Facts: 'dl', 'Labelled meter': 'meter', 'Drawn meter': 'meter', 'Labelled progress': 'progress', 'Plain box': 'div', 'Code box': 'code', 'Picked colour': 'select', 'Turning divider': 'hr', 'Code block': 'pre', Story: 'article', Alert: 'section', 'Trail of pages': 'nav', Crumb: 'a', 'Price rows': 'table', 'Price groups': 'table', 'Price notes': 'table', 'Price actions': 'table', 'Price head': 'th', 'Price team': 'th', 'Price sum': 'td', 'Price row': 'tr', 'Price sorted': 'tr', 'Price columns': 'table', 'Price stock': 'table', 'Price uneven': 'table', 'Off link': 'a' };
 // (and the kind of each, as its context document's table says it: its part of the kind, its name, its states, its layers' parts)
 const KINDS = componentKinds(`## Component kinds
 
 | Set | Kind | Part | Name | States | Layers |
 |---|---|---|---|---|---|
 | Usage meter | meter | | | | |
+| Drawn meter | meter | | | | |
 | Upload progress | progress-indicator | | | | |
 | Divider | divider | horizontal divider | | | |
 | Turning divider | divider | horizontal divider | | Orientation=Vertical → aria-orientation=vertical | |
@@ -132,6 +133,7 @@ contract('Titled dialog', { parts: { title: text('Rename'), icon: mark } });
 contract('Two-text dialog', { parts: { note: text('It cannot be undone'), title: text('Delete file') } });
 contract('Optional title dialog', { props: { titled: { type: 'boolean', default: false, figma: 'Titled' } }, parts: { icon: mark }, variants: [{ when: { titled: true }, add: { title: { parent: 'root', order: 0, ...text('Rename') } } }] });
 contract('Bare dialog', { parts: { icon: mark } });
+contract('Drawn meter', { parts: { track: { kind: 'container', width: 200, height: 8, background: 'Color/Background/track' }, bar: { parent: 'track', order: 0, kind: 'container', width: 40, height: 8, background: 'Color/Background/bar' } } });
 contract('Labelled meter', { parts: { label: text('Storage') } });
 contract('Labelled progress', { parts: { label: text('Uploading') } });
 contract('Picked colour', { parts: { value: text('Red') } });
@@ -249,6 +251,8 @@ ok('…a cell drawn in an element of its own stands in the <th> or <td> its row 
 // (2026-12-24: the page read had a <tbody> the file written had not)
 ok('…rows straight in a table stand in the row group a page\'s parser would put round them, written in all three: header rows in a <thead>, the rest in one <tbody>, and none round rows the design groups itself', everywhere('Price rows', /<thead data-rows role="rowgroup"> <tr .*<\/thead> <tbody data-rows role="rowgroup"> <tr /, /h\("thead", \{ "data-rows": true, role: "rowgroup" \},\s*h\("tr".*h\("tbody", \{ "data-rows": true, role: "rowgroup" \},\s*h\("tr"/s, /<thead data-rows="true" role="rowgroup">\s*<tr .*<\/thead>\s*<tbody data-rows="true" role="rowgroup">\s*<tr /s)
   && everywhere('Price actions', /<table [^>]*> <tbody data-rows role="rowgroup"> <tr .*<\/tr> <tr .*<\/tr> <\/tbody> <\/table>/, /h\("tbody", \{ "data-rows"/, /<tbody data-rows/) && ![reactFile, element, phpFile].some((f) => /straight in the <table>/.test(f('Price rows')) || /data-rows/.test(f('Price groups'))), inReact('Price rows') + inReact('Price actions') + phpOf('Price rows'));
+// (2026-12-25: the track and the bar a design draws in a meter were written where no browser draws them, unsaid)
+ok('a track and a bar drawn inside a <meter>, which shows the browser\'s own, are said; one that draws nothing else says nothing', [reactFile, element, phpFile].every((f) => /Track, Bar: a browser draws a <meter> as its own bar/.test(f('Drawn meter')) && ![f('Labelled meter'), f('Usage meter')].some((x) => /as its own bar/.test(x))), reactFile('Drawn meter'));
 // (2026-12-25: a table whose rows are all drawn only sometimes was left an empty row group)
 ok('…and a row group whose every row is drawn only sometimes is written only where one of them is', everywhere('Price notes', /\{\(\(taxed\) \|\| \(shipped\)\) && \(? ?<tbody /, /\(taxed\) \|\| \(shipped\)[^]*h\("tbody"/, /if \(\(\$taxed\) \|\| \(\$shipped\)\)[^]*<tbody /), reactFile('Price notes') + element('Price notes') + phpFile('Price notes'));
 /* ── a slot given nothing ── */
