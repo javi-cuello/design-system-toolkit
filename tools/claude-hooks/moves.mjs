@@ -394,7 +394,8 @@ export function reviewBlock(text, stage, title = REVIEW) {
 /* Which of the two blocks a heading means, by how it opens ('' for neither), the stage before it or after: "Principles review", a review of
    the principles or "at <commit>", "Exit sweep". One that names them on its way ("Notes on the sweep of S0") is of another matter. */
 const blockNamed = (h) => { const t = h.replace(/^\W*(?:S\d+[a-z]?\b\W*(?:s\s+)?)?(?:the\s+)?/i, ''); return /^(?:exit\W+)?sweep\b/i.test(t) ? SWEEP : /^principles?\W+review|^review\b.*(?:\bprinciple|\bat [0-9a-f]{7,40}\b)/i.test(t) ? REVIEW : ''; };
-export const REVIEW = 'Principles review', SWEEP = 'Exit sweep', SWEPT = ['hacks', 'code', 'tests', 'docs', 'changelogs', 'commits', 'waivers'];
+const REVIEW = 'Principles review';
+export const SWEEP = 'Exit sweep', SWEPT = ['hacks', 'code', 'tests', 'docs', 'changelogs', 'commits', 'waivers'];
 const READ = 'what was read, and what the reads before it found', AREA = new RegExp(`^\\W*(?:${SWEPT.join('|')})\\b\\W*:`, 'i');
 export const SWEPT_BY = `clean — read by agent <id>: <${READ}>`;
 /* An agent by its id, from what Claude Code keeps of it (<project>/<session>/subagents/agent-<id>.jsonl, its .meta.json beside it) →

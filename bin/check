@@ -1009,6 +1009,7 @@ tools/shared/test-web-names.mjs                                   -
 tools/shared/test-worktree.mjs                                   -
 tools/shared/test-phases.mjs                                     -
 tools/shared/test-status.mjs                                     -
+tools/shared/test-status-checkout.mjs                            -
 tools/shared/test-work-metrics.mjs                               -
 tools/skill-evals/test-eval.mjs                                  -
 tools/skill-evals/test-figma.mjs                                 -
