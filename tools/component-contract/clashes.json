@@ -85,10 +85,10 @@
   "source": "https://www.w3.org/TR/CSS2/selector.html",
   "opened": true,
   "basis": "page (5.11: conflicting rules are settled by the normal cascading order); the order is read in the two systems' sheets",
-  "status": "differs",
-  "where": "component-contract/to-code.mjs statesInOrder; snapshot/projects.cjs YIELDS, STACKED",
+  "status": "held",
+  "where": "component-contract/to-code.mjs:4606",
   "stage": "S3",
-  "test": "component-contract/test-to-code-states.mjs"
+  "test": "component-contract/test-to-code-states.mjs:59"
  },
  {
   "id": "state-disabled",
@@ -311,9 +311,9 @@
   "source": "https://help.figma.com/hc/en-us/articles/360056440594-Create-and-use-variants",
   "opened": true,
   "basis": "page",
-  "status": "differs",
-  "where": "component-contract/to-markup-props.mjs:532",
-  "test": "component-contract/test-to-markup.mjs:1879",
+  "status": "held",
+  "where": "component-contract/to-markup-props.mjs:677",
+  "test": "component-contract/test-to-markup.mjs:132",
   "stage": "S3"
  },
  {
@@ -322,14 +322,14 @@
   "figma": "BOOLEAN, TEXT and INSTANCE_SWAP keys carry a #id suffix; VARIANT does not",
   "platform": "A prop is a plain key",
   "clash": "Two properties may show the same name in Figma, and one object cannot hold both",
-  "rule": "Strip the #id for the name and store the id beside it. Two that become one name is an error naming both.",
+  "rule": "Strip the #id for the name and store the id beside it. Two that become one name are both said as a gap, each by the name it has in code; neither is dropped in silence.",
   "decidedBy": "platform",
   "source": "https://developers.figma.com/docs/plugins/api/ComponentSetNode/",
   "opened": true,
   "basis": "page",
-  "status": "differs",
-  "where": "component-contract/layers.mjs:369",
-  "test": "component-contract/test-contract.mjs:1914",
+  "status": "held",
+  "where": "component-contract/to-markup-props.mjs:495",
+  "test": "component-contract/test-to-markup.mjs:1545",
   "stage": "S3"
  },
  {
@@ -359,9 +359,9 @@
   "source": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Lexical_grammar",
   "opened": true,
   "basis": "inference",
-  "status": "differs",
-  "where": "component-contract/layers.mjs:121",
-  "test": "component-contract/test-contract.mjs:1914",
+  "status": "held",
+  "where": "component-contract/to-markup-props.mjs:495",
+  "test": "component-contract/test-to-markup.mjs:1545",
   "stage": "S3"
  },
  {
@@ -436,9 +436,9 @@
   "source": "https://react.dev/reference/react-dom/components/common",
   "opened": true,
   "basis": "page",
-  "status": "differs",
-  "where": "shared/web-names.mjs:67",
-  "test": "component-contract/test-to-markup.mjs:1391",
+  "status": "held",
+  "where": "shared/code-names.mjs:82",
+  "test": "component-contract/test-to-markup.mjs:1442",
   "stage": "S3"
  },
  {
@@ -543,9 +543,10 @@
   "source": "https://www.typescriptlang.org/docs/handbook/jsx.html",
   "opened": true,
   "basis": "page",
-  "status": "untested",
-  "where": "component-contract/to-markup-props.mjs:33",
-  "stage": "S3"
+  "status": "held",
+  "where": "component-contract/to-markup-props.mjs:34",
+  "stage": "S3",
+  "test": "component-contract/test-clashes-written.mjs:36"
  },
  {
   "id": "name-boolean-words",
@@ -879,14 +880,15 @@
   "figma": "Each variant may have a different layer tree",
   "platform": "One render function with conditionals",
   "clash": "Layers pair across variants by name; a rename reads as remove and add",
-  "rule": "Same name, type and parent = one element; others are conditional; duplicated names under one parent are refused",
+  "rule": "Same name, type and parent = one element; others are conditional; two of one name under one parent are told apart by number, as the anatomy numbers them.",
   "decidedBy": "library setting",
   "source": "https://help.figma.com/hc/en-us/articles/360056440594-Create-and-use-variants",
   "opened": true,
   "basis": "inference",
-  "status": "unknown",
+  "status": "held",
   "where": "to-markup-build.mjs:388",
-  "stage": "S3"
+  "stage": "S3",
+  "test": "component-contract/test-to-markup.mjs:2682"
  },
  {
   "id": "st-element",
@@ -930,9 +932,10 @@
   "source": "https://html.spec.whatwg.org/multipage/rendering.html#form-controls",
   "opened": true,
   "basis": "page",
-  "status": "untested",
-  "where": "to-code.mjs:144; to-code.mjs:150",
-  "stage": "S3"
+  "status": "held",
+  "where": "component-contract/to-code.mjs:150",
+  "stage": "S3",
+  "test": "component-contract/test-clashes-written.mjs:45"
  },
  {
   "id": "ua-native-parts",
@@ -1030,14 +1033,14 @@
   "figma": "strokesIncludedInLayout, off or on",
   "platform": "border always takes space",
   "clash": "With it off, content sits under the stroke; a border moves it",
-  "rule": "Off: inset shadow, or subtract the width from padding, one way per library. On: border. Never outline: that property belongs to focus and forced colours.",
+  "rule": "Off: an inside stroke is an inset shadow, an outside one an outline, which takes no room (dr-stroke-align). On: border.",
   "decidedBy": "library setting",
   "source": "https://developers.figma.com/docs/plugins/api/properties/nodes-strokesincludedinlayout/",
   "opened": true,
   "basis": "page",
-  "status": "differs",
-  "where": "css.mjs:93; css.mjs:131",
-  "test": "test-to-code.mjs:429",
+  "status": "held",
+  "where": "component-contract/css.mjs:138",
+  "test": "component-contract/test-to-code.mjs:438",
   "stage": "S3"
  },
  {
@@ -1126,9 +1129,10 @@
   "source": "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/line-height",
   "opened": true,
   "basis": "inference; no source says how much they differ",
-  "status": "unknown",
-  "where": "css.mjs:957",
-  "stage": "S3"
+  "status": "held",
+  "where": "component-contract/css.mjs:973",
+  "stage": "S3",
+  "test": "component-contract/test-to-code.mjs:234"
  },
  {
   "id": "dr-blend",
@@ -1141,9 +1145,9 @@
   "source": "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/mix-blend-mode",
   "opened": true,
   "basis": "page: LINEAR_BURN is in Figma's list, and MDN's has no linear-burn",
-  "status": "differs",
-  "where": "rules-paint.mjs:16; css.mjs:737",
-  "test": "test-to-code-facts.mjs:121",
+  "status": "held",
+  "where": "component-contract/css.mjs:745",
+  "test": "component-contract/test-to-code-facts.mjs:121",
   "stage": "S3"
  },
  {
@@ -1218,9 +1222,10 @@
   "source": "https://react.dev/learn/rendering-lists",
   "opened": true,
   "basis": "page",
-  "status": "untested",
-  "where": "to-markup-write.mjs:51",
-  "stage": "S3"
+  "status": "held",
+  "where": "component-contract/to-markup-write.mjs:59",
+  "stage": "S3",
+  "test": "component-contract/test-clashes-written.mjs:25"
  },
  {
   "id": "re-hydration",
@@ -1367,9 +1372,10 @@
   "source": "https://www.w3.org/TR/css-logical-1/",
   "opened": true,
   "basis": "page: a border's sides (§4.5) and corners (§4.6) have flow-relative properties, a shadow's offset has none (§1); Figma has no layout direction (figma-standard rule 50). Padding, insets and a border in the layout are written so; corners that differ and a stroke on some sides drawn as a shadow are not, and to-code.mjs has to order the corners' unsets and set the inline sign first",
-  "status": "missing",
-  "where": "component-contract/css.mjs:455, :628",
-  "stage": "S3"
+  "status": "held",
+  "where": "component-contract/css.mjs:162",
+  "stage": "S3",
+  "test": "component-contract/test-clashes-written.mjs:50"
  },
  {
   "id": "dr-truncation",
