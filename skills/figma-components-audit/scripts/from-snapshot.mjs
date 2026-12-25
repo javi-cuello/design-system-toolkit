@@ -387,7 +387,7 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
   for (const nm of Array.isArray(T.pageSurfaces) ? T.pageSurfaces : []) {
     // (only a colour is a surface, as the live scan reads it: a number, a boolean or a word of the same name is none,
     // while a value that cannot be read may be one, so it counts among the collections that hold the name)
-    const held = vars.get(nm) || [], found = held.filter((e) => Object.values(e.values).some((v) => parseColour(v) || !['number', 'boolean'].includes(typeof v) && !(typeof v === 'string' && !/[#(]/.test(v))));
+    const held = vars.get(nm) || [], found = held.filter((e) => e.lost || Object.values(e.values).some((v) => parseColour(v) || !['number', 'boolean'].includes(typeof v) && !(typeof v === 'string' && !/[#(]/.test(v))));
     if (found.length > 1) { surfacesShared.push({ name: nm, collections: found.map((e) => e.collection) }); gap(nm, 'page surface', sharedBy(nm, found.map((e) => e.collection))); continue; }
     const c = found.length ? valuesOf(found[0].collection, nm) : null;
     // (one with a colour in some modes alone is measured there, and the scan says where it is not known)

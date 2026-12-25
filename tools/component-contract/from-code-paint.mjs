@@ -22,7 +22,7 @@ export async function readPaint({
   self, name, authoredWidth, authoredVars, layerVars, authoredValue, authoredOwn, authoredStated, authoredSide, authoredSelector,
   authoredCurrentColor, authoredPaintKeyword, cssShadows, shadowKey, call, official, settings, figmaContract,
   table, props, joinedProps, mainOf, C, L, notes, ties, A, declared, layered, ownIcon, boxKept, boxGone,
-  inherited, args, focused, drawnHere, raw, styles, styledAt, layoutAt, ruledAt, flowAt, viaVar, boxMark, svgWrap, mark,
+  inherited, args, focused, drawnHere, raw, styles, styledAt, layoutAt, ruledAt, flowAt, sizedAt, viaVar, boxMark, svgWrap, mark,
   pulledBy, insetBy, shown, placedProps, anatomy, drawn, ring, heldAt, tok, tokenNames, partsRead, combo }) {
       for (const e of raw) {
         const { id, under: u, nameBorrowed: borrowed, nameMapped, unspoken, ellipse, wordsOf: wordsSaid, scrollBox, entryNamed, ...x } = e, laidBy = scrollBox ? layoutAt(id) : null;
@@ -232,9 +232,9 @@ export async function readPaint({
         }
         delete x.placeheld;
         // a size the code wrote as a token (a column span, the screen's width): that token
-        for (const [axis, css] of [['width', ['inline-size', 'width']], ['height', ['block-size', 'height']]]) if (typeof x[axis] === 'number') x[axis] = await tok('size', x[axis], `${id}.${axis}`, css, x.kind === 'instance' ? flowAt(id) : null);
+        for (const [axis, css] of [['width', ['inline-size', 'width']], ['height', ['block-size', 'height']]]) if (typeof x[axis] === 'number') x[axis] = await tok('size', x[axis], `${id}.${axis}`, css, x.kind === 'instance' ? sizedAt(id) : null);
         // and a minimum or maximum written as a token (a container's max width, the screen's height)
-        for (const [f, css] of [['minWidth', ['min-inline-size', 'min-width']], ['minHeight', ['min-block-size', 'min-height']], ['maxWidth', ['max-inline-size', 'max-width']], ['maxHeight', ['max-block-size', 'max-height']]]) if (typeof x[f] === 'number') { x[f] = await tok('size', x[f], `${id}.${f}`, css, x.kind === 'instance' ? flowAt(id) : null); if (typeof x[f] !== 'string' && viaVar.has(`${id}.${f}`)) delete x[f]; }
+        for (const [f, css] of [['minWidth', ['min-inline-size', 'min-width']], ['minHeight', ['min-block-size', 'min-height']], ['maxWidth', ['max-inline-size', 'max-width']], ['maxHeight', ['max-block-size', 'max-height']]]) if (typeof x[f] === 'number') { x[f] = await tok('size', x[f], `${id}.${f}`, css, x.kind === 'instance' ? sizedAt(id) : null); if (typeof x[f] !== 'string' && viaVar.has(`${id}.${f}`)) delete x[f]; }
         // (a corner, fully round or not, is a token only where the var the code wrote names it, tok: never the library's
         // fullest radius, nor a token found by its number)
         for (const w of x.unsaid || []) once(notes, `${id}: ${w}`);

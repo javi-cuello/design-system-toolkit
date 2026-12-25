@@ -1,6 +1,10 @@
 # Changelog — Adoption score
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.8.38] - 2026-12-25
+### Fixed
+- the audit's focus ring probe says a Focus variant it had no rest sibling to compare with
+
 ## [0.8.37] - 2026-12-24
 ### Fixed
 - A component whose settings name its own state axis is read by it

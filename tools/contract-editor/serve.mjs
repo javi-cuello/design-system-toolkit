@@ -136,8 +136,8 @@ function read(paths, plain, of = (c) => c) {
   // the tokens a part may take, from the project's token snapshot
   const snap = paths.tokens;
   const kept = snap && fs.existsSync(snap) ? JSON.parse(fs.readFileSync(snap, 'utf8')) : null;
-  // (the opacities the library binds are one scale, as ships.mjs draws them; one a draft binds is read with them)
-  const whole = kept && opacityDivisor(kept, namesAt(contracts, 'opacity')) === 100, percent = (name) => whole || opacityDivisor(kept, [name]) === 100;
+  // (the opacities the library binds are read together, as ships.mjs draws them; one a draft binds, with them)
+  const faded = kept && namesAt(contracts, 'opacity'), percent = (name) => opacityDivisor(kept, [...faded, name])(name) === 100;
   const tokens = kept ? tokenLists(kept, { readToken, modesNamed, atRest, percent }) : plain.tokens;
   for (const why of tokens.unread || []) console.error(`token whose value is not known: ${why}`);
   const doubt = doubtNote(tokens.unsaid || []);

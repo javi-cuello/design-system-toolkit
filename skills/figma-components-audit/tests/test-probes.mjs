@@ -118,6 +118,8 @@ s = set("Button", {}, [
 ]);
 expect("focus: a Focus identical to its Rest sibling fires, one with a ring does not",
   FCA.focusRings(s, { stateAxis: "State", focus: "Focus", rest: "Rest" }).findings.map((f) => f.variant), ["Size=md, State=Focus"]);
+expect("focus: a rest no variant has is no pass: skipped, in words", (({ skip, findings }) => [typeof skip, findings])(FCA.focusRings(s, { stateAxis: "State", focus: "Focus", rest: "Idle" })), ["string", undefined]);
+expect("focus: one with no rest sibling beside one judged is said", FCA.focusRings(set("Chip", {}, [node("COMPONENT", "Size=md, State=Rest"), node("COMPONENT", "Size=md, State=Focus", ring(2)), node("COMPONENT", "Size=lg, State=Focus", ring(2))]), { stateAxis: "State", focus: "Focus", rest: "Rest" }).unmatched, ["Size=lg, State=Focus"]);
 expect("focus: no state words, no verdict (negative)", typeof FCA.focusRings(s, {}).skip, "string");
 
 // ---- §3.7b text size: audit.js's accessibility|small-text (tests/test-audit.mjs) --

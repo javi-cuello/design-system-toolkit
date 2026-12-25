@@ -11,5 +11,5 @@ import { slugOf, kindRow, kindOf, kindPart } from './kb-facts.mjs';
 import { blockSync } from '../tokens/sync-mode-slug.mjs';
 
 const text = [`const slugOf = ${slugOf};`, kindRow, kindOf, kindPart].join('\n').replace(/\n/g, '\n  ');
-export const { written, run } = blockSync({ name: 'kind-rule', by: 'tools/shared/sync-kind-rule.mjs', from: 'tools/shared/kb-facts.mjs', text, files: ['skills/figma-components-audit/scanner/audit.js'] });
+const { run } = blockSync({ name: 'kind-rule', by: 'tools/shared/sync-kind-rule.mjs', from: 'tools/shared/kb-facts.mjs', text, files: ['skills/figma-components-audit/scanner/audit.js'] });
 if (process.argv[1] === fileURLToPath(import.meta.url)) run();

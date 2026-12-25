@@ -244,12 +244,15 @@ globalThis.__FCA_PROBES_FACTORY = function () {
       if (x.children) for (const c of x.children) walk(c, d + 1);
     })(n, 0); return s.join("|"); };
     const same = (a, b) => Object.keys(a).concat(Object.keys(b)).every((k) => k === S || a[k] === b[k]);
-    const findings = [];
+    const findings = [], unmatched = [];
     for (const f of focus) {
       const rest = vs.find((x) => x.p[S] === R && same(x.p, f.p));
-      if (rest && sig(f.v) === sig(rest.v)) findings.push({ variant: f.v.name, finding: F + " has no visible ring/stroke difference from " + R });
+      if (!rest) unmatched.push(f.v.name);
+      else if (sig(f.v) === sig(rest.v)) findings.push({ variant: f.v.name, finding: F + " has no visible ring/stroke difference from " + R });
     }
-    return { set: set.name, findings };
+    // (a Focus with no rest sibling was not judged: said, never a pass)
+    if (unmatched.length === focus.length) return { set: set.name, skip: "no " + F + " variant has a " + R + " sibling to be compared with" };
+    return { set: set.name, findings, unmatched };
   };
 
   // §3.7b text size is scanner/audit.js's (accessibility|small-text), moved 2026-11-20.

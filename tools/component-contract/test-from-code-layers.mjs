@@ -392,4 +392,25 @@ const box = (order, parent) => ({ kind: 'container', parent, order });
     short.anatomy['b/content'].layout.firstOnTop === true && !outer.anatomy.root.layout.firstOnTop, JSON.stringify([short.anatomy['b/content'], outer.anatomy.root]));
 }
 
+// a part inside a placed component keeps its place among the component's own children as laid out: by their CSS order,
+// seen through a turn's wrapper drawn as no box, one out of the flow keeping its markup place (2026-12-19: a popover placed
+// at its bottom, whose sheet orders the caret a turn wraps before the content, read caret and content both first)
+{
+  const { cssOrderOf, keptPlace, laidOutOf } = await import('./from-code.mjs');
+  const [orderOf, kept, laid] = [cssOrderOf, keptPlace, laidOutOf].map((f) => new Function(`return ${f.toString()}`)());
+  const style = (n) => n.style;
+  const el = (st, attrs = {}, kids = []) => { const n = { style: { display: 'block', position: 'static', visibility: 'visible', ...st }, children: kids, ...attrsOf(attrs), getClientRects: laidOut.getClientRects }; kids.forEach((c) => { c.parentElement = n; }); n.firstElementChild = kids[0] || null; return n; };
+  const content = el({ order: '2' }), caret = el({ order: '1' }), wrap = el({ display: 'contents' }, { 'data-turn': '' }, [caret]), shade = el({ position: 'absolute' });
+  el({ display: 'flex' }, { 'data-contract-id': 'pop' }, [content, wrap, shade]);
+  const at = (n, o) => kept(n, 'pop', o, style, laid, orderOf);
+  ok('a placed component\'s own children keep their places by CSS order, through a turn\'s wrapper; one out of the flow keeps its markup place',
+    at(content, 0) === 1 && at(caret, 1) === 0 && at(shade, 2) === 2, JSON.stringify([at(content, 0), at(caret, 1), at(shade, 2)]));
+  const a = el({}), b = el({ order: '3' }); el({ display: 'block' }, { 'data-contract-id': 'box' }, [a, b]);
+  ok('…as written where the component lays them out by no order, and none where the parent is not the component', kept(a, 'box', 0, style, laid, orderOf) === 0 && kept(b, 'box', 1, style, laid, orderOf) === 1 && kept(content, 'other', 0, style, laid, orderOf) === null);
+  // (a cell its row's markup writes round a placed component, and a turn whose wrapper is a box)
+  for (const [mark, st] of [['data-cell', {}], ['data-cell', { display: 'contents' }], ['data-turn', {}]]) {
+    const p = el({}), q = el({}); el({ display: 'flex' }, { 'data-contract-id': 'row' }, [el(st, { [mark]: '' }, [p]), el(st, { [mark]: '' }, [q])]);
+    ok(`…and one in a wrapper marked ${mark}, ${st.display || 'a box'}, keeps the place its wrapper has`, kept(p, 'row', 0, style, laid, orderOf) === 0 && kept(q, 'row', 1, style, laid, orderOf) === 1); }
+}
+
 passed();

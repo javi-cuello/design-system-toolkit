@@ -513,6 +513,8 @@ export async function main() {
       // own; their minimum and maximum are the wrapper's, on the swapped axis (to-code writes them so)
       const turnedIds = new Set(await call(L.tab, () => [...document.querySelectorAll('[data-contract-turn]')].map((n) => n.getAttribute('data-contract-turn'))));
       const celledIds = new Set(await call(L.tab, () => [...document.querySelectorAll('[data-contract-cell]')].map((n) => n.getAttribute('data-contract-cell'))));
+      // the box a part's size is written on, and read and its token sought on: its turn's wrapper or its cell, else its own in its parent's flow
+      const sizedAt = (id) => (turnedIds.has(id) || celledIds.has(id) ? flowSelector(id, turnedIds, null, celledIds) : flowAt(id));
       // a length the code writes for a property on a box: its own (px or rem), or one written as a token, var(), the length it
       // computes to, which the tokens below name back as that token
       const authoredLength = async (q, css) => {
@@ -528,7 +530,7 @@ export async function main() {
       const byId = new Map(raw.map((x) => [x.id, x]));
       const insideInstance = (e) => { for (let p = byId.get(e.parent); p; p = byId.get(p.parent)) if (p.kind === 'instance') return true; return false; };
       // (a mark's minimum over its content box is its glyph's room, which keeps it hugging: to-code markRoom; no minimum)
-      for (const e of raw) if (['container', 'slot', 'text', 'instance'].includes(e.kind) || mark.has(e.id)) { const turnedHere = turnedIds.has(e.id), q = turnedHere || celledIds.has(e.id) ? flowSelector(e.id, turnedIds, null, celledIds) : flowAt(e.id); const room = keepsRoom(e, mark) && (await authoredWidth(L.tab, q, 'box-sizing', { raw: true, cache: styles }) || '').trim() === 'content-box'; for (const [css, side] of BOUND_CSS) {
+      for (const e of raw) if (['container', 'slot', 'text', 'instance'].includes(e.kind) || mark.has(e.id)) { const turnedHere = turnedIds.has(e.id), q = sizedAt(e.id); const room = keepsRoom(e, mark) && (await authoredWidth(L.tab, q, 'box-sizing', { raw: true, cache: styles }) || '').trim() === 'content-box'; for (const [css, side] of BOUND_CSS) {
         if (room && side.startsWith('min')) continue;
         const field = turnedHere ? SWAP[side] : side;
         const { own, v } = await authoredLength(q, css);
@@ -642,7 +644,7 @@ export async function main() {
         self, name, authoredWidth, authoredVars, layerVars, authoredValue, authoredOwn, authoredStated, authoredSide, authoredRule, authoredSelector,
         authoredCurrentColor, authoredPaintKeyword, cssShadows, shadowKey, call, official, settings, figmaContract,
         table, props, joinedProps, mainOf, C, L, notes, ties, A, declared, layered, ownIcon, boxKept, boxGone,
-        inherited, args, focused, drawnHere, raw, styles, styledAt, layoutAt, ruledAt, flowAt, viaVar, boxMark, svgWrap, mark,
+        inherited, args, focused, drawnHere, raw, styles, styledAt, layoutAt, ruledAt, flowAt, sizedAt, viaVar, boxMark, svgWrap, mark,
         pulledBy, insetBy, shown, placedProps, anatomy, drawn, ring, heldAt, tok, tokenNames, partsRead, combo });
       // (as the design's own ring layer where it draws one: ringKeyOf)
       // (the rings and the combination both in the contract the markup was drawn from: drawnFrom is set only on --second,

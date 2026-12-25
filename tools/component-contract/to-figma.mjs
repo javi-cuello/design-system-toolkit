@@ -476,7 +476,7 @@ export const blursLast = (ls) => [...ls.filter((l) => !/_BLUR$/.test((l && l.typ
    expanded at the combination, that sets its collection's axis, `modes` as derive keys them, tokens/modes.cjs; none
    set, the collection's default mode, Figma's defaultModeId as the snapshot records it). Undefined where that is not
    stated: a name no collection holds, a mode no collection names, no default mode recorded, or several collections
-   holding the name at different values there. Tested by test-to-figma.mjs. */
+   holding the name at different values there, unless the part says which it binds it in (`collections`). Tested by test-to-figma.mjs. */
 const axesSeen = new WeakMap();
 export function tokenValueAt(tokens, name, A, id) {
   const MODES = req('../tokens/modes.cjs'), { modesPinned, readToken, vouched } = req('../snapshot/tokens.cjs'), cols = Object.entries((tokens && tokens.collections) || {});
@@ -496,8 +496,9 @@ export function tokenValueAt(tokens, name, A, id) {
     // on :root; a collection of one mode has that one as its default, Figma's every collection having one)
     return mode !== undefined ? mode : (c.modes || []).includes(c.defaultMode) ? c.defaultMode : (c.modes || []).length === 1 ? c.modes[0] : null;
   };
+  const bound = ((A && A[id] && A[id].collections) || {})[name];
   for (const [cname, c] of cols) {
-    if (!Object.values(c.values || {}).some((m) => m && name in m)) continue;
+    if (!Object.values(c.values || {}).some((m) => m && name in m) || (bound !== undefined && cname !== bound)) continue;
     // (an alias is read where it leads, each collection in the mode in force here: tokens.cjs; a mode not stated is no
     // mode's name there, so what differs by it is unread)
     const mode = modeIn(cname, c), leads = mode != null && ((c.alias || {})[mode] || {})[name];

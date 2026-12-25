@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.173] - 2026-12-25
+### Fixed
+- the audit's focus ring probe says a Focus variant it had no rest sibling to compare with
+
 ## [0.25.172] - 2026-12-25
 ### Fixed
 - The scanner it carries takes the kind rule from the toolkit's own text, written in by a sync the check holds

@@ -188,11 +188,11 @@ export function tokensCssOf(tokens, modes, cssName, bare = new Map()) {
 }
 
 // (each with what its number is divided by: an opacity variable counts to 100, figma-fact:opacity-variable-counts-to-100, and CSS's
-// opacity to 1; a library whose own are all 1 or less, in every mode they are read through, is read as it is written, tokens.cjs opacityDivisor)
+// opacity to 1; those not scoped to opacity, all 1 or less in every mode they are read through, are read as written, tokens.cjs opacityDivisor)
 export const bareOf = (L) => {
   const at = (key) => namesAt(each(L), key), faded = at('opacity');
   const by = opacityDivisor(L.tokens, faded);
-  return new Map([...at('weight').map((n) => [n, 1]), ...faded.map((n) => [n, by])]);
+  return new Map([...at('weight').map((n) => [n, 1]), ...faded.map((n) => [n, by(n)])]);
 };
 
 /* ── the browser's one reading ── */

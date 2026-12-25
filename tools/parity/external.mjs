@@ -913,7 +913,7 @@ export async function tokenSides(snapshot, repo, spec, contracts = []) {
       if (typeof v !== 'number') return v;
       if (!known(name) && !byName.includes(name)) return v;
       if (byName.includes(name) && !unstated.assisted['opacity-by-name'].includes(name)) unstated.assisted['opacity-by-name'].push(name);
-      return +(v / (known(name) ? 100 : by)).toFixed(4);
+      return +(v / (known(name) ? 100 : by(name))).toFixed(4);
     };
     for (const mode of col.modes) {
       for (const name of Object.keys(col.values[mode] || {})) { const got = valueAt(snapshot, spec.colours.collection, mode, name), { value, unread } = got; vouch(`${name} (${mode})`, got); ours.push({ group: 'colour', name: `${name} (${mode})`, words: [mode.toLowerCase(), ...tokenWords(name)], value: asCode(name, value), unread }); }

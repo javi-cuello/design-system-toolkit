@@ -129,6 +129,10 @@ expect("and names each check it dropped, on the component it was dropped from", 
   const page = (primitive, light) => { const y = fresh(), K = y.tokens.collections; K.Primitives.values.Value[bg] = primitive; K.Semantic.values.Light[bg] = light; const r = factsFromSnapshot(input(y), { pageSurfaces: [bg] }); return [r.file.surfaces.map((s) => modesOf(s.colours).join("/")), r.unstated.gaps.filter((g) => g.kind === "page surface").map((g) => g.why)]; };
   expect("…a number of the same name is no surface, so the one colour is", page(8, "#ffffff"), [["Light/Dark"], []]);
   expect("…a value that cannot be read may be a colour, so the name is in both collections and neither is taken", page(null, "#ffffff"), [[], ["`" + bg + "` is in the collections Semantic and Primitives, and the store does not say which this is"]]);
+  { const z = fresh(), K = z.tokens.collections, all = (m) => Object.fromEntries(["Light", "Dark"].map((k) => [k, m])); K.Semantic.values.Light[bg] = K.Semantic.values.Dark[bg] = "#ffffff";
+    K.Hues = { id: "C:Hues", modes: ["Dark", "Dim"], defaultMode: "Dark", values: { Dark: { ink: "#000000" }, Dim: { ink: "#111111" } }, alias: {}, aliasTo: {} };
+    K.Part = { id: "C:Part", modes: ["Light", "Dark"], defaultMode: "Light", values: all({ [bg]: "#eeeeee" }), alias: all({ [bg]: "ink" }), aliasTo: all({ [bg]: { id: "v", collection: "Gone", collectionId: "C:Gone", modeId: "1:0", modes: 2 } }) };
+    expect("…and so is one whose colour the store holds but cannot settle in any mode", factsFromSnapshot(input(z), { pageSurfaces: [bg] }).file.surfaces.length, 0); }
   { const z = fresh(); delete z.tokens.collections.Semantic.values.Dark[bg];
     expect("…a mode that lacks the name says so to the scan, which says it", byMode(factsFromSnapshot(input(z), { pageSurfaces: [bg] }).file.surfaces[0].colours).Dark, { unread: bg + ", which has no value in Semantic's Dark" }); }
   expect("…a mode whose colour cannot be read leaves the others measured", page(8, null), [["Dark"], []]);

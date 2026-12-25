@@ -289,11 +289,15 @@ function everyValue(snapshot, collection, name, mode) {
   return { values: [...new Set(all.filter((r) => 'value' in r).map((r) => r.value))], unread: (all.find((r) => r.unread) || {}).unread || null, ...all.filter((r) => r.unsaid).slice(0, 1).map(({ unsaid }) => ({ unsaid }))[0] };
 }
 
-/** What the numbers of the opacity variables `names` are divided by to be CSS's (a function of tokens/dtcg.js, opacityScale): 100 where
- *  any is over 1 in any mode it is read through, in whichever collection holds it, or is scoped to opacity (dtcg.js isPercent,
- *  as the build reads it), else 1. */
-const opacityDivisor = (snapshot, names) => require('../tokens/dtcg.js').opacityScale(Object.keys((snapshot && snapshot.collections) || {}).flatMap((c) => names.flatMap((n) => everyValue(snapshot, c, n).values)), scopedToOpacity(snapshot, names) ? 'percent' : undefined);
-const scopedToOpacity = (snapshot, names) => Object.values((snapshot && snapshot.collections) || {}).some((c) => names.some((n) => require('../tokens/dtcg.js').isPercent({ scopes: ((c && c.scopes) || {})[n] })));
+/** What an opacity variable's number is divided by to be CSS's, asked by name, as the build answers it (tokens/dtcg.js isPercent,
+ *  opacityScale): 100 for one scoped to opacity; of the others among `names`, one scale, 100 where any is over 1 in any mode it
+ *  is read through, in whichever collection holds it, else 1. */
+function opacityDivisor(snapshot, names) {
+  const { isPercent, opacityScale } = require('../tokens/dtcg.js'), all = (snapshot && snapshot.collections) || {};
+  const scoped = (n) => Object.values(all).some((c) => isPercent({ scopes: ((c && c.scopes) || {})[n] }));
+  const by = opacityScale(names.filter((n) => !scoped(n)).flatMap((n) => Object.keys(all).flatMap((c) => everyValue(snapshot, c, n).values)));
+  return (name) => (scoped(name) ? 100 : by);
+}
 
 /** The collections of several modes `name` of `collection` is read through, in any mode of each: `{ through, unread }`, `unread` why
  *  some mode of it is not known, or null, `unsaid` as everyValue, and `gone` where that is for a name no collection here holds. `held` ({ collection: mode }): those a layer sets, read in that mode alone and left out. A

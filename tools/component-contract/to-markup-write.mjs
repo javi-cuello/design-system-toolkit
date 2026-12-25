@@ -205,8 +205,8 @@ function bannerOf(t, component, missing) {
   return [`/* ${BANNER} */`, ...(lines.length ? ['/*', ...lines, ' */'] : [])];
 }
 /* A component's control in its host: the one element, or, where its kind's page gives it another at a destination (to-code
-   formOf), that one there and its own elsewhere, holding the same. */
-const formed = (t, node) => (t.other ? [{ when: t.other.when, node: { ...node, tag: t.other.tag, attrs: t.other.attrs } }, { when: `!(${t.other.when})`, node }] : [node]);
+   formOf), that one there and its own elsewhere, holding the same, and each given `guard`, what a busy one does with its click. */
+const formed = (t, own, guard = []) => { const node = { ...own, attrs: [...own.attrs, ...guard] }; return t.other ? [{ when: t.other.when, node: { ...node, tag: t.other.tag, attrs: [...t.other.attrs, ...guard] } }, { when: `!(${t.other.when})`, node }] : [node]; };
 export function toElement(c, folder, { naming, library = {}, settings = HOUSE, settingsOf = null } = {}) {
   // (a token the build writes per collection, by the collection the contract records: to-code withTokenNames)
   const { out: t, missing } = withTokenNames(c, settings, () => build(c, folder, { naming, library, jsx: false, settings, settingsOf }));
@@ -218,7 +218,7 @@ export function toElement(c, folder, { naming, library = {}, settings = HOUSE, s
   const guard = t.control && t.busy && t.ours('onClick') ? [['onClick', { code: `(${t.busy}) ? null : onClick` }]] : [];
   const lead = t.hooks.filter(([k]) => t.modeNames.has(k)), hooks = t.hooks.filter(([k]) => !t.modeNames.has(k));
   if (t.wrapped) host = { tag, lead, attrs: hooks, spread: '...host', children: [{ tag: t.control, attrs: [], children: [...t.children, inputOf(t, '...rest', guard)] }] };
-  else if (t.control) host = { tag, lead, attrs: hooks, spread: '...host', children: formed(t, { tag: t.control, spread: '...rest', attrs: [...t.own, ...guard], children: t.children }) };
+  else if (t.control) host = { tag, lead, attrs: hooks, spread: '...host', children: formed(t, { tag: t.control, spread: '...rest', attrs: t.own, children: t.children }, guard) };
   else if (t.entry) {
     host = { tag, lead, attrs: hooks, spread: '...host', children: t.children };
     host.children.forEach((x) => spreadOnInput(x, '...rest'));

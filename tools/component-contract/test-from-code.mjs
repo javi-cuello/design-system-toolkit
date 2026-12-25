@@ -2252,27 +2252,6 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
   }
 }
 
-// a part inside a placed component keeps its place among the component's own children as laid out: by their CSS order,
-// seen through a turn's wrapper drawn as no box, one out of the flow keeping its markup place (2026-12-19: a popover placed
-// at its bottom, whose sheet orders the caret a turn wraps before the content, read caret and content both first)
-{
-  const { cssOrderOf, keptPlace, laidOutOf } = await import('./from-code.mjs');
-  const [orderOf, kept, laid] = [cssOrderOf, keptPlace, laidOutOf].map((f) => new Function(`return ${f.toString()}`)());
-  const style = (n) => n.style;
-  const el = (st, attrs = {}, kids = []) => { const n = { style: { display: 'block', position: 'static', visibility: 'visible', ...st }, children: kids, ...attrsOf(attrs), getClientRects: laidOut.getClientRects }; kids.forEach((c) => { c.parentElement = n; }); n.firstElementChild = kids[0] || null; return n; };
-  const content = el({ order: '2' }), caret = el({ order: '1' }), wrap = el({ display: 'contents' }, { 'data-turn': '' }, [caret]), shade = el({ position: 'absolute' });
-  el({ display: 'flex' }, { 'data-contract-id': 'pop' }, [content, wrap, shade]);
-  const at = (n, o) => kept(n, 'pop', o, style, laid, orderOf);
-  ok('a placed component\'s own children keep their places by CSS order, through a turn\'s wrapper; one out of the flow keeps its markup place',
-    at(content, 0) === 1 && at(caret, 1) === 0 && at(shade, 2) === 2, JSON.stringify([at(content, 0), at(caret, 1), at(shade, 2)]));
-  const a = el({}), b = el({ order: '3' }); el({ display: 'block' }, { 'data-contract-id': 'box' }, [a, b]);
-  ok('…as written where the component lays them out by no order, and none where the parent is not the component', kept(a, 'box', 0, style, laid, orderOf) === 0 && kept(b, 'box', 1, style, laid, orderOf) === 1 && kept(content, 'other', 0, style, laid, orderOf) === null);
-  // (a cell its row's markup writes round a placed component, and a turn whose wrapper is a box)
-  for (const [mark, st] of [['data-cell', {}], ['data-cell', { display: 'contents' }], ['data-turn', {}]]) {
-    const p = el({}), q = el({}); el({ display: 'flex' }, { 'data-contract-id': 'row' }, [el(st, { [mark]: '' }, [p]), el(st, { [mark]: '' }, [q])]);
-    ok(`…and one in a wrapper marked ${mark}, ${st.display || 'a box'}, keeps the place its wrapper has`, kept(p, 'row', 0, style, laid, orderOf) === 0 && kept(q, 'row', 1, style, laid, orderOf) === 1); }
-}
-
 // the box a gap below 0 is pulled back on is the one the parent lays out: a turned part's wrapper, where to-code writes it
 { const { flowSelector } = await import('./from-code.mjs');
   ok('the second child\'s pull back is read on its wrapper where it is turned, else on its own box',
@@ -7386,8 +7365,8 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cells-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
   try {
     put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
-    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
-    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
+    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --size-cap: 320px; }\n');
+    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), { collections: { Size: { modes: ['V'], defaultMode: 'V', values: { V: { 'size/cap': 320 } }, types: { 'size/cap': 'FLOAT' } } } });
     put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', components: { elements: { Rates: 'table', Steps: 'ul', Undo: 'button', Prices: 'table', Stock: 'table', Head: 'th', Sum: 'td' } }, code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n## Component kinds\n\n| Set | Kind | Part | Layers |\n|---|---|---|---|\n| Rates | table | table | body → body row group; row → row; name → cell; undo → cell; mark → cell |\n| Steps | list | list | one → item; two → item |\n| Undo | button | | |\n| Prices | table | table | heads → row; sums → row; total → cell |\n| Stock | table | table | plain → row; oak → cell; undo → cell; long → row; ash → cell; mark → cell |\n| Head | table | column header | |\n| Sum | table | cell | |\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
     const inst = (parent, order, component, more = {}) => within(parent, order, { kind: 'instance', component, ...more });
     const drawings = {
@@ -7401,17 +7380,17 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
       // (its first column as wide as its widest cell, which its rows take from the table's grid: to-code columnsOf)
       Stock: { anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 6 }, width: 300, height: 'hug' }, plain: within('root', 0, { kind: 'container', layout: { direction: 'row', gap: 8, crossAlign: 'start' }, width: 'fill', height: 'hug' }), oak: within('plain', 0, { kind: 'container', layout: { direction: 'row', gap: 0 }, width: 'hug', height: 'hug' }), dot: inst('oak', 0, 'Mark'), undo: inst('plain', 1, 'Undo', { width: 'fill' }),
         long: within('root', 1, { kind: 'container', layout: { direction: 'row', gap: 8, crossAlign: 'start' }, width: 'fill', height: 'hug' }), ash: within('long', 0, { kind: 'container', layout: { direction: 'row', gap: 0 }, width: 'hug', height: 'hug' }), act: inst('ash', 0, 'Undo'), mark: inst('long', 1, 'Mark', { width: 'fill' }) } },
-      Steps: { anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 4 }, width: 200, height: 'hug' }, one: inst('root', 0, 'Undo', { width: 'fill' }), two: inst('root', 1, 'Mark') } },
+      Steps: { anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 4 }, width: 200, height: 'hug' }, one: inst('root', 0, 'Undo', { width: 'fill', maxWidth: 'size/cap' }), two: inst('root', 1, 'Mark') } },
     };
     for (const [name, d] of Object.entries(drawings)) { const f = name.toLowerCase(), r = d.anatomy.root;
       const under = (up) => Object.entries(d.anatomy).filter(([, e]) => e.parent === up).map(([id, e]) => ({ name: id[0].toUpperCase() + id.slice(1), type: e.component ? 'INSTANCE' : 'FRAME', w: 30, h: 20, ...(e.component ? { component: e.component } : { children: under(id) }) }));
       put(path.join(comps, f, 'contract.json'), { contract: 1, component: name, props: {}, variants: [], ...d });
       put(path.join(comps, f, 'figma.json'), { name, id: `1:${name.length}${name.charCodeAt(0)}`, page: 'P', description: '', props: {}, key: `k-${f}`, default: { name, type: 'COMPONENT', w: r.width, h: 20, sizing: 'FIXED/HUG', children: under('root') }, variants: [] }); }
     if (!fs.existsSync(findChrome())) ok('Chrome is here to read cells in (none found: install Chrome, the toolkit\'s one browser)', false);
-    else for (const [f, name, expect] of [['rates', 'a table\'s cell', { ids: 'root,body,body/row,body/row/name,body/row/undo,body/row/mark', at: { 'body/row/undo': ['body/row', 'fill', 20], 'body/row/mark': ['body/row', 30, 20] } }], ['steps', 'a list\'s item', { ids: 'root,one,two', at: { one: ['root', 'fill', 20], two: ['root', 30, 20] } }], ['prices', 'a table\'s cell in a row straight in its table', { ids: 'root,heads,plan,cost,sums,sum,total', gap: 6, at: { plan: ['heads', 'fill', 20], cost: ['heads', 60, 20], sum: ['sums', 'fill', 20], total: ['sums', 40, 20] } }], ['stock', 'a table\'s cell in a row that takes its columns from the table\'s grid', { ids: 'root,plain,plain/oak,plain/oak/dot,undo,long,long/ash,long/ash/undo,mark', like: true, at: { undo: ['plain', 'fill', 20], mark: ['long', 'fill', 20] } }]]) {
+    else for (const [f, name, expect] of [['rates', 'a table\'s cell', { ids: 'root,body,body/row,body/row/name,body/row/undo,body/row/mark', at: { 'body/row/undo': ['body/row', 'fill', 20], 'body/row/mark': ['body/row', 30, 20] } }], ['steps', 'a list\'s item', { ids: 'root,one,two', at: { one: ['root', 'fill', 20], two: ['root', 30, 20] }, max: 'size/cap' }], ['prices', 'a table\'s cell in a row straight in its table', { ids: 'root,heads,plan,cost,sums,sum,total', gap: 6, at: { plan: ['heads', 'fill', 20], cost: ['heads', 60, 20], sum: ['sums', 'fill', 20], total: ['sums', 40, 20] } }], ['stock', 'a table\'s cell in a row that takes its columns from the table\'s grid', { ids: 'root,plain,plain/oak,plain/oak/dot,undo,long,long/ash,long/ash/undo,mark', like: true, at: { undo: ['plain', 'fill', 20], mark: ['long', 'fill', 20] } }]]) {
       const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', f, '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
       const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', `${f}.json`), a = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')).contract.anatomy : {};
-      ok(`${name} written round a placed component is read as the component it wraps, its place and size on the cell: no layer the design never had`, r.status === 0 && Object.keys(a).join() === expect.ids && (!expect.like || (a.root.layout.gap === 6 && a.root.layout.direction === 'column' && ['plain', 'long'].every((k) => a[k].layout.direction === 'row' && a[k].layout.gap === 8 && a[k].width === 'fill') && ['plain/oak', 'long/ash'].every((k) => a[k].width === 'hug' && a[k].height === 'hug') && !Object.values(a).some((e) => e.columns || e.cell))) && (!expect.gap || (a.root.layout.gap === expect.gap && a.sums.parent === 'root' && a.sums.order === 1)) && Object.entries(expect.at).every(([id, [parent, width, height]]) => a[id].kind === 'instance' && a[id].parent === parent && a[id].width === width && a[id].height === height), JSON.stringify([r.status, a, r.stderr.slice(-600)]));
+      ok(`${name} written round a placed component is read as the component it wraps, its place and size on the cell: no layer the design never had`, r.status === 0 && Object.keys(a).join() === expect.ids && (!expect.max || a.one.maxWidth === expect.max) && (!expect.like || (a.root.layout.gap === 6 && a.root.layout.direction === 'column' && ['plain', 'long'].every((k) => a[k].layout.direction === 'row' && a[k].layout.gap === 8 && a[k].width === 'fill') && ['plain/oak', 'long/ash'].every((k) => a[k].width === 'hug' && a[k].height === 'hug') && !Object.values(a).some((e) => e.columns || e.cell))) && (!expect.gap || (a.root.layout.gap === expect.gap && a.sums.parent === 'root' && a.sums.order === 1)) && Object.entries(expect.at).every(([id, [parent, width, height]]) => a[id].kind === 'instance' && a[id].parent === parent && a[id].width === width && a[id].height === height), JSON.stringify([r.status, a, r.stderr.slice(-600)]));
     }
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }
