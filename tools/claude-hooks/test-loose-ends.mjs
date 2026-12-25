@@ -474,6 +474,11 @@ test('the whole-tree check finds a tracked file\'s loose end and says each allow
     assert.equal(count(), '1');
     fs.writeFileSync(path.join(dir, 'README.md'), 'Known limit: a list of one is read as none.\n'); g('add', 'README.md');
     assert.equal(count(), '2');
+    // …named by its own sentence: the rest of its line edited, it is the same one and not a new one
+    const names = () => JSON.parse(spawnSync(process.execPath, [path.join(HERE, 'loose-ends.mjs'), '--all', '--count', '--items', '--root', dir], { encoding: 'utf8' }).stdout).filter((i) => i.bad && i.file === 'README.md').map((i) => i.what);
+    const was = names();
+    fs.writeFileSync(path.join(dir, 'README.md'), 'Known limit: a list of one is read as none. It reads a list of two.\n');
+    assert.deepEqual([was.length, names()], [1, was]);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

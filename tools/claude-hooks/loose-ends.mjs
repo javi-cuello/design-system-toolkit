@@ -1257,9 +1257,11 @@ async function main(argv) {
       // (each line an entry allows is one, so a second copy of it is counted)
       const copies = ({ file, text }) => { try { return fs.readFileSync(path.join(root, file), 'utf8').split('\n').filter((l) => l.includes(text)).length; } catch { return 1; /* its file gone: --all says so */ } };
       const { hits, standing } = checkAll(root, { ctx });
-      for (const { file, kind, text } of [...hits, ...standing, ...named.flatMap((x) => Array(copies(x) || 1).fill(x))]) {
-        const at = `${file}\n${kind}\n${text}`;
-        ends.set(at, { file, what: `${kind}: ${text}`, text, bad: (ends.get(at)?.bad || 0) + 1 });
+      // (a shortcut is its sentence: named by its line, an edit anywhere in a standard's paragraph read as a new one)
+      // counts less (2026-12-25, E1): a standing shortcut's name is its sentence, no longer its whole line, so the names differ and the number does not
+      for (const { file, kind, text, phrase } of [...hits, ...standing, ...named.flatMap((x) => Array(copies(x) || 1).fill(x))]) {
+        const said = phrase?.replace(/[.\s]+$/, '') || text, at = `${file}\n${kind}\n${said}`;
+        ends.set(at, { file, what: `${kind}: ${said}`, text, bad: (ends.get(at)?.bad || 0) + 1 });
       }
       sayCount([...git(root, ['ls-files', '-z']).split('\0').filter(Boolean).map((file) => ({ file, bad: 0 })), ...ends.values()], argv);
       return 0;
