@@ -454,6 +454,8 @@ export async function rederiveCopy(root, label, base, { repo = TOOLKIT, timeout 
   if (c.over) return slow('its contracts\' check against the base');
   let all; try { all = JSON.parse(c.stdout); } catch { return broke('its contracts could not be checked against the base', c); }
   const r = all[path.resolve(comps)] || all[(() => { try { return fs.realpathSync(comps); } catch { return comps; } })()];
+  // (the base's derive gave no answer: contracts it may have made stay as they are, and a reading of them says nothing)
+  if (r && r.none) return { error: `its contracts could not be checked against the base: ${r.none}`, again: 'slow' };
   const folders = (r && r.rederive) || [];
   if (!folders.length) return { folders };
   const w = await run([tool('component-contract/write.cjs'), comps, '--only', ...folders], { env, timeout: Math.max(1, timeout()) });
@@ -606,8 +608,9 @@ const underRoot = (root, f) => {
   try { return f(); } finally { if (was === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = was; }
 };
 
-/* A side's reading that ran out of time or was killed by a signal: the library is owed, by name (shared/owed.mjs). */
-const unfinished = (side) => ['slow', 'killed'].includes(side.again);
+/* A side's reading that ended for want of time, by a signal, on a coded fault or on a project edited under it, none of them
+   the change's: nothing judged the library, so it is owed, by name (shared/owed.mjs). */
+const unfinished = (side) => !!side.again;
 /* One project judged: copied twice into the run's temp folder (trial.cjs copy), the base's counts from the cache or its own read,
    this change's read, and the falls. Its lines, kept to be said together: { lines, judged, failed, skipped } (skipped:
    it, or one of its components, could not be judged, so the gate is a skip at best). */
@@ -732,8 +735,10 @@ async function judgeProject({ root, label, name, acc, excused, browserMoved, hel
     // then one that is this change's own falls, not measured; any other is not judged, said, as the base's lost is)
     const lostOf = (side) => (side && side.lost ? unmeasured(side.counts, acc.accepted).filter((g) => Object.hasOwn(side.lost[g.key] || {}, g.component)) : []), whyLost = (side, gs) => `${gapsSaid(gs, held)} (${sentence(side.lost[gs[0].key][gs[0].component])})`;
     const lostAll = lostOf(now), lostBase = lostOf(b);
-    if ((lostAll.length && untried('head')) || (lostBase.length && untried('base'))) return { lines: [...lines, `skip: ${name}: the machine lost ${[lostBase.length && `at the base ${whyLost(b, lostBase)}`, lostAll.length && `in this change's reading ${whyLost(now, lostAll)}`].filter(Boolean).join('; ')}`], skipped: true, again: 'lost', browserSkip: acc.legs.includes('browser') };
+    if ((lostAll.length && untried('head')) || (lostBase.length && untried('base'))) return { lines: [...lines, `skip: ${name}: the machine lost ${[lostBase.length && `at the base ${whyLost(b, lostBase)}`, lostAll.length && `in this change's reading ${whyLost(now, lostAll)}`].filter(Boolean).join('; ')}`], skipped: true, slow: true, again: 'lost', browserSkip: acc.legs.includes('browser') };
     const lostSaid = await whose(lostAll), lostOwn = lostSaid.filter((g) => !g.because), lostNow = lostSaid.filter((g) => g.because);
+    // (judged, less what the machine lost on either side: owed for those, never settled by the rest)
+    const machineLost = lostNow.length + lostBase.length > 0;
     // (an accepted component the base gave no count is not judged, each named: a fall nothing can see)
     // (one neither side counts, refused the same way or by neither, is unmoved, said as stale; any other gap is judged as any gap)
     const everyGap = notJudged(was, now.counts, acc.accepted), { open: openGaps, lines: staleLines } = staleSplit(name, everyGap, baseSide, { counts: now.counts, refusals: now.refusals || {} }, held), skipped = openGaps.length + lostNow.length > 0;
@@ -757,7 +762,7 @@ async function judgeProject({ root, label, name, acc, excused, browserMoved, hel
     // (a leg with a component lost holds its share of what was read alone, so it is held to no bar)
     const bars = acc.legs.filter((leg) => !lostNow.some((g) => g.key === leg)).flatMap((leg) => ['known', 'held-out'].map((set) => shareBar(name, set, leg, barOf(now, leg, set), [barOf(baseSide, leg, set)]))), under = bars.some((x) => x.failed);
     lines.push(...bars.flatMap((x) => x.lines));
-    if (!falls.length) return { judged: true, failed: q.failed || under, skipped: skipped || q.unjudged > 0, browserSkip, lines: [...lines, `${name}: every accepted ${said(acc.legs)} reading as at the base (${acc.components.length - unreadComponents} of ${acc.components.length}, ${took})`], unjudgedComponents: unjudgedComponents + q.unjudged };
+    if (!falls.length) return { judged: true, failed: q.failed || under, skipped: skipped || q.unjudged > 0, slow: machineLost, browserSkip, lines: [...lines, `${name}: every accepted ${said(acc.legs)} reading as at the base (${acc.components.length - unreadComponents} of ${acc.components.length}, ${took})`], unjudgedComponents: unjudgedComponents + q.unjudged };
     // (a held-out component's fall is judged by the kinds of the rows it moved by, never named: judgeHeld)
     const heldSet = new Set(held), named = falls.filter((f) => !heldSet.has(f.component));
     const h = judgeHeld(name, falls.filter((f) => heldSet.has(f.component)), (baseSide || {}).held, now.held, causes, named.length ? '' : took);
@@ -770,7 +775,7 @@ async function judgeProject({ root, label, name, acc, excused, browserMoved, hel
     for (const c of new Set(unsaid.map((f) => f.component))) if (excused.has(`${label}/${c}`)) lines.push(`  the Reading trailer of ${name}/${c} ${RULES_ALONE}`);
     if (unsaid.length) lines.push(`  the trailer, where each is meant: Reading: ${[...new Set(unsaid.map((f) => `${name}/${f.component}`))].join(', ')}: <why>`);
     lines.push(...h.lines);
-    return { judged: true, failed: unsaid.length > 0 || h.unexcused > 0 || q.failed || under, skipped: skipped || q.unjudged > 0, browserSkip, unjudgedComponents: unjudgedComponents + q.unjudged, lines };
+    return { judged: true, failed: unsaid.length > 0 || h.unexcused > 0 || q.failed || under, skipped: skipped || q.unjudged > 0, slow: machineLost, browserSkip, unjudgedComponents: unjudgedComponents + q.unjudged, lines };
   }
 }
 
@@ -1230,7 +1235,7 @@ export async function readOutside(evalFile, root, label, ledger, { left, budget,
 }
 /* An outside library's reading, taken once more where a fault to read again for ended it or lost it a component, if the
    step has the time (`before`: the first, notOwn); the first stands where there was none for a second. */
-export const readAgain = async (until, read) => { const r = await read(); if (!r.again) return r; const twice = await inTime(until, read)(); return twice.now || twice.again ? { ...twice, before: r } : r; };
+export const readAgain = async (until, read) => { const r = await read(); if (!r.again) return r; const twice = await inTime(until, read)(); return twice.now || twice.again ? { ...twice, before: r } : { ...r, slow: r.slow || twice.slow }; };
 /* What this change's reading of an outside library lost, or, where it died, every one of `components`, held to the base's
    reading of the same run (`b`): [component, why, because], those not judged (`gone`, because: notOwn) and those this
    change's own (`mine`). Pure. */
@@ -1295,18 +1300,18 @@ async function judgeLibrary({ root, h, base, work, onBase, excusedOf, heldExcuse
     let once = null; const base_ = readBase && ((fresh) => (once ||= readBase(fresh === true).catch((e) => ({ error: sentence(e.message) }))));
     const comps = [last.panel, last['held-out']].flatMap((l) => (l ? l.sameSet : [])), unheld = lostSides(head, null, comps);
     const { gone, mine } = base_ && unheld.gone.some(([, , because]) => because === BASE_UNREAD) ? lostSides(head, await base_(true), comps) : unheld;
-    if (head.error && !mine.length) return skip(`${head.error}${head.again && gone.length ? ` (${gone[0][2]})` : ''}`, head.slow);
+    if (head.error && !mine.length) return skip(`${head.error}${head.again && gone.length ? ` (${gone[0][2]})` : ''}`, head.slow || !!head.again);
     if (head.error) { say(`outside: ${h.name}: this change's reading died, and what it lost on both its tries the base's read, so this change's: ${head.error}`); out.failed = true; return out; }
     const names = (cs) => cs.map(([c]) => c).join(', '), lostOf = new Set(gone.map(([c]) => c));
     const said = [...Map.groupBy(gone, ([, , because]) => because)].map(([because, cs]) => `not judged, lost in this change's reading, ${because}: ${names(cs)} (${sentence(cs[0][1])})`);
-    if (gone.length && head.stopped && head.broke.every((c) => lostOf.has(c))) return skip(`${said.join('; ')}; it stopped itself there, the rest not read`);
+    if (gone.length && head.stopped && head.broke.every((c) => lostOf.has(c))) return skip(`${said.join('; ')}; it stopped itself there, the rest not read`, true);
     for (const s of said) skip(s);
     if (mine.length) say(`outside: ${h.name}: lost in both this change's readings and not in the base's, so this change's: ${names(mine)} (${sentence(mine[0][1])})`);
     const without = (sets, more) => (gone.length ? Object.fromEntries(Object.entries(sets).map(([set, l]) => [set, l && more(l)])) : sets);
     const r = await judgeFalls(h.name, without(last, (l) => ({ ...l, sameSet: l.sameSet.filter((c) => !lostOf.has(c)) })), without(head.now, (l) => ({ ...l, lost: true })), { excused: excusedOf(root), heldExcused, readBase: base_ });
     for (const l of r.lines) say(l);
     say(`outside: ${h.name}: read in ${((Date.now() - t) / 1000).toFixed(0)}s`);
-    out.failed = r.failed; out.read = true; out.slow = !!(r.skipped && (head.slow || r.slow));
+    out.failed = r.failed; out.read = true; out.slow = gone.length > 0 || !!(r.skipped && (head.slow || r.slow));
     if (r.skipped || gone.length) out.skipped = 1; else out.judged = 1;
     return out;
   } catch (e) { return skip(`it could not be copied or read (${sentence(e.message)})`); } finally { fs.rmSync(into, { recursive: true, force: true }); }

@@ -150,7 +150,7 @@ try {
   const LOG = path.join(tmp, 'derive.log');
   const fake = (ver) => {
     put('tools/snapshot/projects.cjs', "if (process.argv[2] === 'stores') console.log('stand-in2\\t' + process.env.STORE);\n");
-    put('tools/snapshot/check-specs.cjs', "const fs = require('fs'), path = require('path'); const a = process.argv.slice(2); fs.appendFileSync(process.env.LOG, a.join(' ') + '\\n'); const dirs = a.slice(0, a.indexOf('--against')); console.log(JSON.stringify(Object.fromEntries(dirs.map((d) => [path.resolve(d), { rederive: fs.readdirSync(d).filter((f) => f !== 'hand'), bad: fs.existsSync(path.join(d, 'hand')) ? ['hand: contract.json is what neither derive makes'] : [] }]))));\n"); // not-shared: a stand-in script's text, run only in the temp toolkit's copy
+    put('tools/snapshot/check-specs.cjs', "const fs = require('fs'), path = require('path'); const a = process.argv.slice(2); fs.appendFileSync(process.env.LOG, a.join(' ') + '\\n'); const dirs = a.slice(0, a.indexOf('--against')); console.log(JSON.stringify(Object.fromEntries(dirs.map((d) => [path.resolve(d), process.env.NO_BASE ? { rederive: [], none: 'the base x could not be read (its derive ran over 600 s and was stopped)', bad: ['no answer: the base x could not be read'] } : { rederive: fs.readdirSync(d).filter((f) => f !== 'hand'), bad: fs.existsSync(path.join(d, 'hand')) ? ['hand: contract.json is what neither derive makes'] : [] }]))));\n"); // not-shared: a stand-in script's text, run only in the temp toolkit's copy
     put('tools/component-contract/write.cjs', `const fs = require('fs'), path = require('path'); const [d, , ...only] = process.argv.slice(2); if (process.env.FAIL_WRITE) { fs.writeFileSync(path.join(d, only[0], 'contract.json'), 'half\\n'); process.exit(3); } for (const f of only) fs.writeFileSync(path.join(d, f, 'contract.json'), '${ver}\\n');\n`); // not-shared: a stand-in script's text, run only in the temp toolkit's copy
     put('VERSION', ver + '\n'); git(tk, 'add', '-A'); git(tk, 'commit', '-qm', ver); git(tk, 'push', '-q', 'origin', 'main');
     const sha = git(tk, 'rev-parse', 'HEAD'); green(sha); return sha;
@@ -171,6 +171,9 @@ try {
   git(proj2, 'checkout', '-q', '--', 'store/a/contract.json');
   const failed = bump({ FAIL_WRITE: '1' });
   ok('a write that fails puts every written file back: the old pin, the contracts as committed, no commit', failed.status === 2 && /write\.cjs at .* failed/.test(failed.stderr) && pinned2() === H1 && contract('a') === 'H1' && git(proj2, 'status', '--porcelain') === '' && git(proj2, 'rev-parse', 'HEAD') === head0, failed);
+  // (a derive stopped at its limit once left the new pin over the old one's contracts, committed)
+  const noBase = bump({ NO_BASE: '1' });
+  ok('a bump whose old pin gave no answer on the contracts keeps nothing: the old pin, no commit', noBase.status === 2 && /not pinned, nothing kept: the base x could not be read/.test(noBase.stderr) && pinned2() === H1 && git(proj2, 'status', '--porcelain') === '' && git(proj2, 'rev-parse', 'HEAD') === head0, noBase);
   const moved = bump();
   const files = git(proj2, 'show', '--name-only', '--format=%s%n%b', 'HEAD');
   ok('a bump re-derives with the new pin\'s write.cjs the contracts the old pin\'s derive made, held to the old pin', moved.status === 0 && pinned2() === H2 && contract('a') === 'H2' && contract('b') === 'H2' && fs.readFileSync(LOG, 'utf8').trim().split('\n').pop().endsWith(`--against ${H1} --contracts --json`), { moved, log: fs.readFileSync(LOG, 'utf8') });

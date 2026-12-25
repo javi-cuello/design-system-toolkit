@@ -220,7 +220,8 @@ export async function bump(repo, file, config, sha, toolkit = TOOLKIT) {
       const r = all[path.resolve(s)] || all[real(s)];
       if (!r) { undo(); return { code: 2, said: [`${name}: not pinned: the check at ${short} did not read ${s}`] }; }
       const folders = r.rederive || [];
-      const unread = (r.bad || []).find((l) => /^the base .* could not be read/.test(l));
+      // (`none`: the old pin's derive gave no answer; a toolkit from before that field says it in `bad`)
+      const unread = r.none || (r.bad || []).find((l) => /^the base .* could not be read/.test(l));
       if (unread) { undo(); return { code: 2, said: [`${name}: not pinned, nothing kept: ${unread}`] }; }
       if ((r.bad || []).length) said.push(`${name}: left as it is, ${r.bad.length} contract(s) neither derive accounts for: ${r.bad.join('; ')}`);
       if (!folders.length) continue;

@@ -368,6 +368,8 @@ export const counts = () => ({});
       ok('readOutside: a component lost to a coded fault is said beside the rest, both sides\', to be read again as a leg that died is', [alone, beside, theirs].every((x) => x.r.again === 'ECHROMEGONE' && x.r.now && Object.keys(x.r.lost.self).join() === 'b' && !x.r.whole) && beside.r.broke.join() === 'c,b' && !noChrome.r.now && noChrome.r.again === 'ECHROMEUNREAD' && died2.r.again === 'broke', JSON.stringify([alone, beside, theirs, noChrome, died2]));
       const { lostSides, readAgain } = await import('./reading-gate.mjs'), twice = await readAgain(Infinity, async () => alone.r), read = { now: { panel: { sameSet: ['a', 'b'], read: { a: '1', b: '2' } } } }, whose = (b, h = twice) => { const x = lostSides(h, b); return `${x.mine.map(([c]) => c)}|${x.gone.map(([c]) => c)}`; };
       ok('lostSides: a component lost twice is this change\'s where the base\'s reading lost none so; the base\'s sharing the fault, a base not read, or one try alone leaves it not judged', whose(read) === 'b|' && whose(theirs.r) === '|b' && whose({ error: 'no time' }) === '|b' && whose(noChrome.r) === '|b' && whose(read, alone.r) === '|b', [whose(read), whose(theirs.r), whose({ error: 'no time' }), whose(read, alone.r)]);
+      const late = await (async (reads) => readAgain(Infinity, async () => reads.shift()))([{ error: 'killed', again: 'killed' }, { error: 'took over its time', slow: true }]);
+      ok('readAgain: a second try that ran out of time leaves the first, said as out of time', late.error === 'killed' && late.slow === true, JSON.stringify(late));
       // (one kind of fault on both sides, or on both tries, is not one component's: each is held to its own readings)
       const gone_ = 'Error: ECHROMEGONE: the browser closed the DevTools connection mid-run', losing = (...cs) => ({ now: { panel: { sameSet: ['a', 'b', 'c', 'z'].filter((c) => !cs.includes(c)), read: Object.fromEntries(['a', 'b', 'c', 'z'].filter((c) => !cs.includes(c)).map((c) => [c, '1'])) } }, lost: { self: Object.fromEntries(cs.map((c) => [c, gone_])) }, again: cs.length ? 'ECHROMEGONE' : null }), tried = (...ts) => readAgain(Infinity, async () => ts.shift());
       const three = whose(losing('z'), await tried(losing('a', 'b', 'c'), losing('a', 'b', 'c'))), apart = whose(losing(), await tried(losing('a'), losing('b')));
@@ -622,6 +624,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   const cache = path.join(R, 'cache');
   const env = { ...process.env, TOOLKIT_ROUND_TRIP_ROOTS: path.join(R, 'roots'), TOOLKIT_READING_GATE_CACHE: cache, TOOLKIT_CHECK_SPECS_CACHE: path.join(R, 'specs-cache'), TOOLKIT_ALIAS_KEY_FILE: process.env.TOOLKIT_ALIAS_KEY_FILE };
   delete env.TOOLKIT_PROJECTS_ROOT;
+  // (a run's words on what is owed a judging: whether each names its library unjudged)
+  const wordsTo = (name) => ({ TOOLKIT_OWED_FILE: path.join(R, `words-${name}`) }), owedIn = (name) => { try { return fs.readFileSync(path.join(R, `words-${name}`), 'utf8').trim().split('\n').map((l) => JSON.parse(l).slow).join(); } catch { return 'none said'; } };
   const gate = (more = {}) => spawnSync(process.execPath, [path.join(repo, 'tools', 'component-contract', 'reading-gate.mjs'), '--check-registered'], { encoding: 'utf8', env: { ...env, ...more }, timeout: 60000 });
   const said = (r) => r.stdout + r.stderr;
   const untouched = () => pgit('status', '--porcelain').stdout === '' && !fs.existsSync(path.join(home, 'round-trip', 'read.json'));
@@ -641,15 +645,16 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     ok('a reading of this change that hangs alone too, the base read within its limit, fails it, never a skip', reads.status === 1 && /this change's reading: its self reading took over 6 s and was stopped, read again alone, while the base's ended/.test(reads.stdout) && !/^skip: /m.test(reads.stdout), said(reads));
     const own = quick('own-limit', { HEAD_MS: '3500', MEASURE_MS: '7000', TOOLKIT_READING_GATE_TIMEOUT_S: '12' });
     ok('a measure has a limit of its own, never what its reading left', own.status === 0 && !/took over/.test(own.stdout), said(own));
-    const refused = quick('refused', { HEAD_REFUSED: '1' }), refusedOnce = quick('refused-once', { HEAD_REFUSED: '1', ONCE: path.join(R, 'refused-once') });
+    const refused = quick('refused', { HEAD_REFUSED: '1' }), refusedOnce = quick('refused-once', { HEAD_REFUSED: '1', ONCE: path.join(R, 'refused-once'), ...wordsTo('refused-once') });
     ok('a reading of this change that no Chrome gives its version twice, the base read whole, is this change\'s: red, never a skip', refused.status === 1 && /read again, once, alone/.test(refused.stdout) && last(refused, /this change's reading: .*version could not be read.*, read again alone, while the base's did not fail so: this change's$/) && !/^skip: /m.test(refused.stdout), said(refused));
-    const refusedBoth = quick('refused-both', { HEAD_REFUSED: '1', BOTH: '1' });
+    const refusedBoth = quick('refused-both', { HEAD_REFUSED: '1', BOTH: '1', ...wordsTo('refused-both') });
     ok('…and a skip where the base\'s side is refused so too', refusedBoth.status === 77 && last(refusedBoth, /^skip: .*version could not be read/), said(refusedBoth));
     ok('…and judged where the second reading is given one', refusedOnce.status === 0 && /read again, once, alone/.test(refusedOnce.stdout) && !/^skip: /m.test(refusedOnce.stdout), said(refusedOnce));
     const gone = quick('lost', { HEAD_LOST: 'box' }), goneOnce = quick('lost-once', { HEAD_LOST: 'box', ONCE: path.join(R, 'lost-once') });
     ok('a component whose browser went away in both this change\'s readings and not in the base\'s is this change\'s: red, said why', gone.status === 1 && /read again, once, alone/.test(gone.stdout) && /lost in both this change's readings and not in the base's, so this change's: second box, self box \(ECHROMEGONE/.test(gone.stdout) && /self box: 0 → not measured/.test(gone.stdout) && !/^skip: /m.test(gone.stdout), said(gone));
-    const goneBoth = quick('lost-both', { HEAD_LOST: 'box', BOTH: '1' });
+    const goneBoth = quick('lost-both', { HEAD_LOST: 'box', BOTH: '1', ...wordsTo('lost-both') });
     ok('…and a skip naming it where the base\'s lost it so too, never a fall', goneBoth.status === 77 && /^skip: .*not judged, lost in this change's reading, the base's reading lost it too: second box, self box \(ECHROMEGONE/m.test(goneBoth.stdout) && !/not measured/.test(goneBoth.stdout), said(goneBoth));
+    ok('…what the machine kept from being judged is owed, a component of a project judged for the rest too; one judged on its second try is not', owedIn('refused-both') === 'true' && owedIn('lost-both') === 'true' && owedIn('refused-once') === 'false', ['refused-both', 'lost-both', 'refused-once'].map(owedIn));
     // (the refused run's cache again: the base's counts kept, this change's never)
     const keptStarts = path.join(R, 'starts-kept'), kept = quick('refused', { HEAD_REFUSED: '1', STARTS: keptStarts }), keptBoth = quick('refused', { HEAD_REFUSED: '1', BOTH: '1' });
     ok('a reading refused twice over base counts kept from another run is held to the base read in this one: red where it reads', kept.status === 1 && /the base's did not fail so: this change's$/m.test(kept.stdout) && fs.readFileSync(keptStarts, 'utf8').includes(`${path.sep}base-again\n`), said(kept));
@@ -800,9 +805,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   const outFall = og({ OUTSIDE_FALL: 'rule' });
   ok('…a panel component the change leaves out of its sameSet is red, named by the library\'s label', outFall.status === 1 && /^outside: q: 1 panel component\(s\) the same at .*, no longer the same: rule$/m.test(outFall.stdout), said(outFall));
   // (one component lost twice hid every other fall of its library, and a change that breaks Chrome was a skip)
-  const outLost = og({ OUTSIDE_LOST: 'box' }), outBoth = og({ OUTSIDE_LOST: 'box', BOTH: '1' }), outOther = og({ OUTSIDE_LOST: 'box', BOTH: '1', OUTSIDE_FALL: 'rule' }), outDied = og({ HEAD_EXIT: '2' });
+  const outLost = og({ OUTSIDE_LOST: 'box' }), outBoth = og({ OUTSIDE_LOST: 'box', BOTH: '1', ...wordsTo('out-both') }), outOther = og({ OUTSIDE_LOST: 'box', BOTH: '1', OUTSIDE_FALL: 'rule' }), outDied = og({ HEAD_EXIT: '2' });
   ok('an outside component this change\'s readings lost twice and the base\'s did not is red, said why', outLost.status === 1 && /^outside: q: lost in both this change's readings and not in the base's, so this change's: box \(ECHROMEGONE/m.test(outLost.stdout) && /no longer the same: box$/m.test(outLost.stdout), said(outLost));
   ok('…one the base\'s lost so too is not judged, named, the rest of the library judged', outBoth.status === 77 && /^skip: outside: q: not judged, lost in this change's reading, the base's reading lost it too: box \(/m.test(outBoth.stdout) && /^outside: q: panel: 1 the same/m.test(outBoth.stdout), said(outBoth));
+  ok('…and the library is owed for it', owedIn('out-both').split(',').includes('true'), owedIn('out-both'));
   ok('…and another component\'s fall beside it is still red', outOther.status === 1 && /^skip: outside: q: not judged, lost .*: box \(/m.test(outOther.stdout) && /no longer the same: rule$/m.test(outOther.stdout), said(outOther));
   ok('an outside reading of this change that dies twice, the base\'s read, is red', outDied.status === 1 && /^outside: q: this change's reading died, and what it lost on both its tries the base's read, so this change's: /m.test(outDied.stdout), said(outDied));
   git('commit', '-q', '--allow-empty', '-m', 'meant\n\nReading: q/rule: the rule is drawn as a part now');

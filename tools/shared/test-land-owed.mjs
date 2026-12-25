@@ -38,7 +38,7 @@ echo green
   const b0 = tip();
   let r = await quiet(() => land(branch('one', 'p slow\nq judged\n')));
   ok('a library a land had no time to judge is owed from the commit it was to be judged from', r.code === 0 && owed().join() === `the drawing: p from ${b0}`, `${r.out}\n${owed().join('\n')}`);
-  ok('…and the land says so', new RegExp(`p: not judged by the drawing for want of time: owed from ${b0.slice(0, 9)}`).test(r.out), r.out);
+  ok('…and the land says so', new RegExp(`p: not judged by the drawing \\(out of time, or a fault of the machine's\\): owed from ${b0.slice(0, 9)}`).test(r.out), r.out);
   const q = spawnSync(process.execPath, [LAND, '--queue'], { cwd: main, encoding: 'utf8' });
   ok('…as does the queue asked after it', q.stdout.includes(`p owed to the drawing from ${b0.slice(0, 9)}`), q.stdout + q.stderr);
 

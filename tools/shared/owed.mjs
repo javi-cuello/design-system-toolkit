@@ -1,6 +1,6 @@
 /*
- * What a land passed without judging, for want of time: a check over the projects' libraries (offline-figma.mjs,
- * reading-gate.mjs) that ran out of its time on one is a skip, and a land takes a skip as green, so a slow machine let a
+ * What a land passed without judging, for want of time or by a fault of the machine's: a check over the projects'
+ * libraries (offline-figma.mjs, reading-gate.mjs) that could not finish one is a skip, and a land takes a skip as green, so a slow machine let a
  * change through that nothing ever judged (report 7c078734). Such a skip is owed: kept in the land queue's folder as
  * { check, library, base }, `base` the commit that change was to be judged from. The next run of that check judges the
  * library from there, so its range covers the change that was not judged, with its trailers. Kept, and cleared, only once
@@ -33,7 +33,7 @@ export function owedBases(repo, check) {
   return { bases, lost };
 }
 /* A check's word on one library, for the land that runs it (TOOLKIT_OWED_FILE, check-cache.mjs): judged from `base`, or
-   out of time on it (`slow`). Nothing where no land or full check asked. */
+   left unjudged by the machine (`slow`: out of time, killed, a browser gone). Nothing where no land or full check asked. */
 export function noteOwed(check, library, base, slow) {
   if (process.env.TOOLKIT_OWED_FILE) fs.appendFileSync(process.env.TOOLKIT_OWED_FILE, `${JSON.stringify({ check, library, base, slow })}\n`);
 }
@@ -59,7 +59,7 @@ export function settleOwed(repo, words) {
     if (w.slow) {
       const o = held ? had : { check: w.check, library: w.library, base: w.base };
       if (had) next[i] = o; else next.push(o);
-      lines.push(`${w.library}: not judged by ${w.check} for want of time: owed from ${at(o.base)}, judged from there by the next land that has the time`);
+      lines.push(`${w.library}: not judged by ${w.check} (out of time, or a fault of the machine's): owed from ${at(o.base)}, judged from there by the next land that has the time`);
     } else if (had && (!held || isAt(repo, 'merge-base', '--is-ancestor', w.base, had.base))) {
       next.splice(i, 1);
       lines.push(held ? `${w.library}: judged by ${w.check} from ${at(w.base)}, as a land before owed it` : `${w.library}: owed to ${w.check} from ${at(had.base)}, a commit main does not hold: judged from ${at(w.base)}, and what landed before that is judged by nothing`);
@@ -73,4 +73,4 @@ export function settleOwed(repo, words) {
   return lines;
 }
 /* What is owed now, a line each (land.mjs --queue). */
-export const sayOwed = (repo) => owedOf(repo).map((o) => `${o.library} owed to ${o.check} from ${o.base.slice(0, 9)}: a land ran out of time on it`);
+export const sayOwed = (repo) => owedOf(repo).map((o) => `${o.library} owed to ${o.check} from ${o.base.slice(0, 9)}: a land could not judge it`);
