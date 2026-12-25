@@ -24,6 +24,8 @@ import * as gates from './static-gates.mjs';
 import * as site from './site.mjs';
 import * as names from '../tokens/names.mjs';
 const cssName = (_, name) => names.cssName('', name);
+import { parted } from '../shared/part.mjs';
+const { mine } = parted();
 
 console.error = () => {};
 const OWN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..'), SAMPLE = 'tools/contract-editor/sample';
@@ -68,7 +70,7 @@ for (const part of ['audits', 'published']) {
   said.length = 0; sized(both);
   ok('…and it says one total, naming no component: a held-out one is among them', said.length > 0 && said.every((l) => l === 'ships: 2 component(s) sized: 12 bytes of sheet, 3 of markup'), said);
 }
-{ // the sample shipped by the project commands of the tree judged, then by one whose command writes one file a byte off
+if (mine()) { // the sample shipped by the project commands of the tree judged, then by one whose command writes one file a byte off
   const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'ships-tree-')), said = [], bad = async (say) => (await count('shipped', root, { say })).filter((i) => i.bad).map((i) => i.why);
   try {
     fs.mkdirSync(path.join(root, 'tools'));
@@ -210,7 +212,7 @@ const G = { markup, code, layers, official, projects: createRequire(import.meta.
 
 /* ── what only a project has, its shipped files, its audits and its published library: one made here, the sample's
    components shipped by the commands a project runs, each part met there and then made worse by its own fault ── */
-{
+if (mine()) {
   const repo = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'ships-project-')), home = path.join(repo, 'figma-design-system'), KEY = 'MadeLibraryKey0000001';
   process.env.TOOLKIT_PROJECTS_ROOT = repo;
   const write = (f, body) => { fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true }); fs.writeFileSync(path.join(repo, f), typeof body === 'string' ? body : JSON.stringify(body)); };
@@ -263,32 +265,33 @@ else {
   const contract = (f, change) => json(`components/${f}/contract.json`, change);
   const all = async () => { const out = {}; for (const p of Object.keys(PARTS).filter((x) => !['audits', 'published'].includes(x))) out[p] = (await count(p, root)).filter((i) => i.bad); return out; }; // (those two have no number here: their faults are planted on the project above)
   try {
-    fresh();
-    const before = await all();
+    // (the sample as shipped, read once in a part that asks it: a part none of whose cases compares with it reads none)
+    let sample = null; const base = async () => (sample ??= (fresh(), await all()));
+    if (mine()) { const before = await base();
     ok('a reading is kept in the read cache, in the form its prune takes', fs.readdirSync(path.join(locks, 'read-cache/ships')).join().endsWith('.json.gz') && prune({ dir: path.join(locks, 'read-cache'), now: Date.now() + 15 * 864e5 }).files === 1, fs.readdirSync(locks));
     ok('keyboard: every fault counted is one read, a control that takes no focus', before.keyboard.length > 0 && before.keyboard.every((i) => /^drawn at /.test(i.why[0])), before.keyboard);
-    const moved = async (plant) => { fresh(); plant(); const after = await all(); return Object.keys(after).filter((p) => after[p].length !== before[p].length).map((p) => `${p} ${after[p].length - before[p].length}`); };
-    same('every component of the sample passes the type check', before.types, []);
+    same('every component of the sample passes the type check', before.types, []); }
+    const moved = async (plant) => { const before = await base(); fresh(); plant(); const after = await all(); return Object.keys(after).filter((p) => after[p].length !== before[p].length).map((p) => `${p} ${after[p].length - before[p].length}`); };
     const alone = async (part, what, plant) => same(`${part}: ${what}`, await moved(plant), [`${part} 1`]);
-    await alone('axe', 'a button with no name', () => contract('button', (d) => { d.props.label.default = ''; }));
+    if (mine()) await alone('axe', 'a button with no name', () => contract('button', (d) => { d.props.label.default = ''; }));
     // (2026-12-24, report 2d603993: focus was never compared with rest, so a ring nobody sees counted clean)
-    await alone('axe', 'a control that shows nothing at keyboard focus', () => contract('button', (d) => { for (const v of d.variants) if (v.add && v.add.focusRing) v.add.focusRing.border.color = 'Color/Background/surface'; }));
+    if (mine()) await alone('axe', 'a control that shows nothing at keyboard focus', () => contract('button', (d) => { for (const v of d.variants) if (v.add && v.add.focusRing) v.add.focusRing.border.color = 'Color/Background/surface'; }));
     // (2026-12-25, a review: main asked focus in this mode, the combinations of what contrast is judged by did not)
     const ring = (none) => () => {
       json('tokens.json', (d) => { d.collections.Ring = { id: 'C:Ring', modes: ['Drawn', 'None'], defaultMode: 'Drawn', values: { Drawn: { 'Ring/w': 2, 'Ring/ink': '#000000' }, None: { ...(none !== null && { 'Ring/w': none }), 'Ring/ink': '#ffffff' } } }; });
       contract('button', (d) => { for (const v of d.variants) if (v.add && v.add.focusRing) v.add.focusRing.border.width = Array(4).fill('Ring/w'); });
     };
-    await alone('axe', 'a focus ring that is 0 wide in one mode of a collection none of its colours is in', ring(0));
-    fresh(); ring(0)();
-    ok('axe: ...and the mode is named', (await count('axe', root)).filter((i) => i.bad && i.file.includes('/button/')).some((i) => i.why.every((x) => /shows nothing at keyboard focus \(.*Ring: None/.test(x))));
-    fresh(); ring(null)();
-    ok('axe: a mode in which the ring\'s width is not known is not asked, and is said', (await count('axe', root)).some((i) => i.bad && i.file.includes('/button/') && i.why.some((x) => /focus-visible: not decided, Ring\/w, .*\(.*Ring: None/.test(x))));
+    if (mine()) await alone('axe', 'a focus ring that is 0 wide in one mode of a collection none of its colours is in', ring(0));
+    if (mine()) { fresh(); ring(0)();
+    ok('axe: ...and the mode is named', (await count('axe', root)).filter((i) => i.bad && i.file.includes('/button/')).some((i) => i.why.every((x) => /shows nothing at keyboard focus \(.*Ring: None/.test(x)))); }
+    if (mine()) { fresh(); ring(null)();
+    ok('axe: a mode in which the ring\'s width is not known is not asked, and is said', (await count('axe', root)).some((i) => i.bad && i.file.includes('/button/') && i.why.some((x) => /focus-visible: not decided, Ring\/w, .*\(.*Ring: None/.test(x)))); }
     // (four sides of the ring, each in a collection of four modes, beside the two themes: 512, of which 14 are read)
-    fresh(); json('tokens.json', (d) => { for (const x of 'abcd') { const at = [2, 3, 4, 5].map((v) => [`${x}${v}`, { [`Ring/${x}`]: v }]); d.collections[x] = { id: `C:${x}`, modes: at.map(([m]) => m), defaultMode: at[0][0], values: Object.fromEntries(at) }; } });
+    if (mine()) { fresh(); json('tokens.json', (d) => { for (const x of 'abcd') { const at = [2, 3, 4, 5].map((v) => [`${x}${v}`, { [`Ring/${x}`]: v }]); d.collections[x] = { id: `C:${x}`, modes: at.map(([m]) => m), defaultMode: at[0][0], values: Object.fromEntries(at) }; } });
     contract('button', (d) => { for (const v of d.variants) if (v.add && v.add.focusRing) v.add.focusRing.border.width = [...'abcd'].map((x) => `Ring/${x}`); });
-    ok('axe: past the bound on combinations, what focus was not asked in is said', (await count('axe', root)).some((i) => i.bad && i.file.includes('/button/') && i.why.some((x) => /focus-visible: not decided, 14 of the 512 combinations of its modes read/.test(x))));
-    await alone('content', 'a summary outside details', () => json('settings.json', (d) => { d.elements['Graphic/bubble'] = 'summary'; }));
-    await alone('contrast', 'text in a border\'s colour', () => contract('tag', (d) => { d.anatomy.label.color = 'Color/Border/default'; }));
+    ok('axe: past the bound on combinations, what focus was not asked in is said', (await count('axe', root)).some((i) => i.bad && i.file.includes('/button/') && i.why.some((x) => /focus-visible: not decided, 14 of the 512 combinations of its modes read/.test(x)))); }
+    if (mine()) await alone('content', 'a summary outside details', () => json('settings.json', (d) => { d.elements['Graphic/bubble'] = 'summary'; }));
+    if (mine()) await alone('contrast', 'text in a border\'s colour', () => contract('tag', (d) => { d.anatomy.label.color = 'Color/Border/default'; }));
     // (2026-12-24, a review: a miss that takes two modes was read in neither)
     const two = (soft) => () => {
       json('tokens.json', (d) => {
@@ -298,34 +301,36 @@ else {
       });
       contract('tag', (d) => { d.anatomy.label.color = 'Color/Text/pair'; });
     };
-    fresh(); two('#000000')();
+    if (mine()) { fresh(); two('#000000')();
     const was = (await count('contrast', root)).find((i) => i.file.includes('/tag/')); // (black on the dark theme's own ground)
-    ok('contrast: text that fails only in two modes together is bad, and both are named', was.bad && was.why.every((x) => x.includes('Ink: Soft with Semantic: Dark')), was);
-    fresh(); two('#ffffff')();
-    ok('contrast: …and none where the pair reads', !(await count('contrast', root)).find((i) => i.file.includes('/tag/')).bad);
+    ok('contrast: text that fails only in two modes together is bad, and both are named', was.bad && was.why.every((x) => x.includes('Ink: Soft with Semantic: Dark')), was); }
+    if (mine()) { fresh(); two('#ffffff')();
+    ok('contrast: …and none where the pair reads', !(await count('contrast', root)).find((i) => i.file.includes('/tag/')).bad); }
     // a layer's own pinned mode is the one it is read in, on every page
-    await alone('contrast', 'text pinned to a theme it cannot be read in on this page', () => { two('#ffffff')(); contract('tag', (d) => { d.anatomy.label.modes = { theme: 'dark' }; }); });
-    fresh(); two('#000000')(); contract('tag', (d) => { d.anatomy.label.modes = { theme: 'light' }; });
+    if (mine()) await alone('contrast', 'text pinned to a theme it cannot be read in on this page', () => { two('#ffffff')(); contract('tag', (d) => { d.anatomy.label.modes = { theme: 'dark' }; }); });
+    if (mine()) { fresh(); two('#000000')(); contract('tag', (d) => { d.anatomy.label.modes = { theme: 'light' }; });
     const held = (await count('contrast', root)).find((i) => i.file.includes('/tag/'));
-    ok('contrast: ...and is in no other: black is black on the light page, and fails on the dark one\'s ground', held.bad && held.why.every((x) => /Semantic: Dark/.test(x)) && held.why.some((x) => !/Ink: Soft/.test(x)), held);
-    await alone('contrast', 'text only an opacity\'s other mode makes faint', () => { json('tokens.json', (d) => { d.collections.Dim = { id: 'C:Dim', modes: ['Off', 'On'], defaultMode: 'Off', values: { Off: { 'Fade/x': 1 }, On: { 'Fade/x': 0.2 } } }; }); contract('tag', (d) => { d.anatomy.label.opacity = 'Fade/x'; }); });
-    await alone('sideways', 'a component 400px wide', () => { contract('graphic-bubble', (d) => { d.anatomy.root.width = 'Size/wide'; }); json('tokens.json', (d) => { d.collections.Dimension.values.Default['Size/wide'] = 400; }); });
-    await alone('mirrored', 'text aligned to the physical left', () => contract('tag', (d) => { d.anatomy.label.textAlign = 'left'; }));
-    await alone('keyboard', 'one more component drawn at hover that takes no focus', () => { const { state } = JSON.parse(fs.readFileSync(path.join(root, SAMPLE, 'components/option-row/contract.json'), 'utf8')).props; contract('tag', (d) => { d.props.state = state; }); });
-    await alone('bound', 'a radius written raw where a token holds it', () => contract('tag', (d) => { d.anatomy.root.radius = 4; }));
-    await alone('types', 'a prop whose default is not among its values', () => contract('tag', (d) => { d.props.tone.default = 'huge'; }));
-    await alone('lint', 'a state no pseudo-class says, left an attribute only a script can set', () => contract('tag', (d) => { d.props.state = { type: 'enum', values: ['rest', 'hover-copied'], figmaValues: ['Rest', 'Hover + Copied'], default: 'rest', figma: 'State' }; d.variants = [...(d.variants || []), { when: { state: 'hover-copied' }, set: { 'root.background': 'Color/Background/accent-subtle' } }]; }));
-    fresh(); contract('tag', (d) => { d.anatomy.label.color = 'Color/Text/nowhere'; });
-    ok('a token nothing defines leaves its component unread, and bad', (await count('axe', root)).some((i) => i.bad && i.why[0].includes('do not define')));
-    fresh(); json('settings.json', (d) => { delete d.ground; });
-    ok('with no ground stated no text is judged, and every component is bad', (await count('contrast', root)).every((i) => i.bad));
+    ok('contrast: ...and is in no other: black is black on the light page, and fails on the dark one\'s ground', held.bad && held.why.every((x) => /Semantic: Dark/.test(x)) && held.why.some((x) => !/Ink: Soft/.test(x)), held); }
+    if (mine()) await alone('contrast', 'text only an opacity\'s other mode makes faint', () => { json('tokens.json', (d) => { d.collections.Dim = { id: 'C:Dim', modes: ['Off', 'On'], defaultMode: 'Off', values: { Off: { 'Fade/x': 1 }, On: { 'Fade/x': 0.2 } } }; }); contract('tag', (d) => { d.anatomy.label.opacity = 'Fade/x'; }); });
+    if (mine()) await alone('sideways', 'a component 400px wide', () => { contract('graphic-bubble', (d) => { d.anatomy.root.width = 'Size/wide'; }); json('tokens.json', (d) => { d.collections.Dimension.values.Default['Size/wide'] = 400; }); });
+    if (mine()) await alone('mirrored', 'text aligned to the physical left', () => contract('tag', (d) => { d.anatomy.label.textAlign = 'left'; }));
+    if (mine()) await alone('keyboard', 'one more component drawn at hover that takes no focus', () => { const { state } = JSON.parse(fs.readFileSync(path.join(root, SAMPLE, 'components/option-row/contract.json'), 'utf8')).props; contract('tag', (d) => { d.props.state = state; }); });
+    if (mine()) await alone('bound', 'a radius written raw where a token holds it', () => contract('tag', (d) => { d.anatomy.root.radius = 4; }));
+    if (mine()) await alone('types', 'a prop whose default is not among its values', () => contract('tag', (d) => { d.props.tone.default = 'huge'; }));
+    if (mine()) await alone('lint', 'a state no pseudo-class says, left an attribute only a script can set', () => contract('tag', (d) => { d.props.state = { type: 'enum', values: ['rest', 'hover-copied'], figmaValues: ['Rest', 'Hover + Copied'], default: 'rest', figma: 'State' }; d.variants = [...(d.variants || []), { when: { state: 'hover-copied' }, set: { 'root.background': 'Color/Background/accent-subtle' } }]; }));
+    if (mine()) { fresh(); contract('tag', (d) => { d.anatomy.label.color = 'Color/Text/nowhere'; });
+    ok('a token nothing defines leaves its component unread, and bad', (await count('axe', root)).some((i) => i.bad && i.why[0].includes('do not define'))); }
+    if (mine()) { fresh(); json('settings.json', (d) => { delete d.ground; });
+    ok('with no ground stated no text is judged, and every component is bad', (await count('contrast', root)).every((i) => i.bad)); }
+    if (mine()) {
     fresh(); const said = [], cut = await count('axe', root, { states: 3, say: (x) => said.push(x) });
     ok('what one run does not reach is bad with its reason, and how much was read is said', cut.some((i) => !i.bad) && cut.some((i) => i.bad && /^not read: /.test(i.why[0])) && /^ships: \d+ of 11 components read/.test(said.join()), [said, cut]);
     fs.rmSync(path.join(root, SAMPLE), { recursive: true });
     let why = ''; try { await count('axe', root); } catch (e) { why = e.message; }
     ok('a tree with no library fails, never a count of nothing', /holds no library/.test(why), why);
+    }
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
-  { // each control alone in the stage: which of them keyboard focus changes no pixel of
+  if (mine()) { // each control alone in the stage: which of them keyboard focus changes no pixel of
     const browser = await launch({}), hidden = 'position: absolute; opacity: 0', found = {};
     const drawn = {
       'outline: 0': '<button style="outline: 0">a</button>',
@@ -391,7 +396,7 @@ if (fs.existsSync(findChrome())) {
   const json = (f, change) => { const at = path.join(own, f), d = JSON.parse(fs.readFileSync(at, 'utf8')); change(d); fs.writeFileSync(at, JSON.stringify(d)); }, contract = (f, change) => json(`components/${f}/contract.json`, change);
   const land = async (more) => { const { staticOfProject } = gates, st = await staticOfProject(projects.layout(null, 'made'), asked, more); return { ships: Object.fromEntries(asked.map((f) => [f, Object.fromEntries(Object.entries(st.quality[f] || {}).filter(([r]) => r.startsWith('ships:')))])), notRun: Object.fromEntries(asked.map((f) => [f, (st.notRun[f] || []).filter((r) => r.startsWith('ships:'))])), why: st.why }; };
   try {
-    fresh(); const clean = await land();
+    if (mine()) { fresh(); const clean = await land();
     same('a land: each part runs on every component asked, the ground its library states under it', clean.notRun, { 'graphic-bubble': [], tag: [] });
     for (const [part, on, plant] of [
       ['content', 'graphic-bubble', () => fresh({ elements: { 'Graphic/bubble': 'summary' } })],
@@ -402,18 +407,18 @@ if (fs.existsSync(findChrome())) {
     ]) {
       plant(); const now = await land(), more = asked.filter((f) => (now.ships[f][`ships:${part}`] || 0) > (clean.ships[f][`ships:${part}`] || 0));
       same(`a land: ${part} is counted worse on the component made worse, and on it alone`, [more, now.notRun], [[on], clean.notRun]);
-    }
-    fresh({ pageSurfaces: undefined }); const bare = await land();
+    } }
+    if (mine()) { fresh({ pageSurfaces: undefined }); const bare = await land();
     ok('a land: with no ground stated contrast is not run, with its reason, and nothing else is lost', asked.every((f) => bare.notRun[f].join() === 'ships:contrast') && /states no ground/.test(bare.why['ships:contrast'][0]), bare);
     fresh(); contract('tag', (d) => { d.anatomy.label.color = 'Color/Text/nowhere'; }); const dark = await land();
     ok('a land: a component not read is not run on it, never counted nor passed', dark.notRun.tag.join() === 'ships:content,ships:contrast,ships:sideways,ships:mirrored' && !Object.keys(dark.ships.tag).length && !dark.notRun['graphic-bubble'].length, dark);
     fresh(); contract('tag', (d) => { d.anatomy.label.fontSize = 13; }); const was = kept(), twice = await Promise.all([0, 1].map(() => new Promise((done) => { const c = spawn(process.execPath, [path.join(OWN, 'tools/component-contract/static-gates.mjs'), '--project', 'made', ...asked], { env: process.env, stdio: ['ignore', 'pipe', 'pipe'] }); let out = ''; c.stdout.on('data', (d) => { out += d; }); c.on('close', (code) => done([code, out])); })));
-    ok('two that ask the same at once say the same and make one reading', twice.every(([code]) => code === 0) && twice[0][1] === twice[1][1] && kept() === was + 1, [twice, was, kept()]);
-    { // (a reading cut for its time is said and never kept, so the next one reads it whole)
+    ok('two that ask the same at once say the same and make one reading', twice.every(([code]) => code === 0) && twice[0][1] === twice[1][1] && kept() === was + 1, [twice, was, kept()]); }
+    if (mine()) { // (a reading cut for its time is said and never kept, so the next one reads it whole)
       const K = { markup, code, layers, official, gates, site, names, projects, dir: path.join(OWN, 'tools/component-contract') }, L = { ...(await libraryOf(OWN, K)), G: K, only: new Set(['tag']) }, had = kept(), cut = await reading(L, K, Infinity, Date.now() - 1), after = kept(), whole = await reading(L, K, Infinity);
       ok('a reading cut for its time is said as not read, and not kept: the next reads it whole and keeps that', /ran out/.test(cut.components.tag.unread) && after === had && !whole.components.tag.unread && Object.keys(whole.components.tag.states).length > 0 && kept() === had + 1, [cut.components, had, after, kept()]);
     }
-    { // (2026-12-26: a page that broke once was kept, so every land after was told its component could not be judged; and a
+    if (mine()) { // (2026-12-26: a page that broke once was kept, so every land after was told its component could not be judged; and a
       // knowledge page edited, which the markup is written from, left the reading of before in use)
       const K = { markup, code, layers, official, gates, site, names, projects, dir: path.join(OWN, 'tools/component-contract') }, L = { ...(await libraryOf(OWN, K)), G: K, only: new Set(['tag']) }, drawn = gates.drawnEach(L.library, { settingsOf: L.settingsOf }), had = kept();
       const broke = await reading({ ...L, library: { ...L.library }, drawn: { ...drawn, drawn: { ...drawn.drawn, tag: { ...drawn.drawn.tag, sheet: `${drawn.drawn.tag.sheet} ` } } } }, { ...K, markup: { ...markup, partSelector: () => 'no-such' }, site: { ...site, siteFiles: (...a) => Object.fromEntries(Object.entries(site.siteFiles(...a)).map(([f, x]) => [f, f === 'index.html' ? String(x).replace('</body>', '<script>addEventListener("load", () => setTimeout(() => { window.R = new Proxy({}, { get: () => () => { throw new Error("broke once"); } }); }))</script></body>') : x])) } }, 40);
@@ -421,7 +426,7 @@ if (fs.existsSync(findChrome())) {
       const asks = (n) => ({ ...K, code: { ...code, kindAsks: (c) => [code.kindAsks(c), n] } }), at = async (n) => { await reading({ ...L, library: { ...L.library } }, asks(n), 40); return kept(); };
       same('…and one is kept apart for what each kind asks: a knowledge page edited is read again, and the same page is not', [await at(1), await at(2), await at(2)], [had + 1, had + 2, had + 2]);
     }
-    { // (2026-12-24: a land drew the same components again for every reader of a batch, each time the whole library's keys worked out)
+    if (mine()) { // (2026-12-24: a land drew the same components again for every reader of a batch, each time the whole library's keys worked out)
       let draws = 0, handed = 0; const K = { markup, code, layers, official, names, projects, dir: path.join(OWN, 'tools/component-contract'), gates: { ...gates, drawnEach: (...a) => { draws++; return gates.drawnEach(...a); } }, site: { ...site, siteFiles: (l, o) => { handed += !!o.drawn; return site.siteFiles(l, o); } } };
       fresh(); contract('tag', (d) => { d.anatomy.label.color = 'Color/Text/nowhere'; });
       const L = { ...(await libraryOf(own + '/figma-design-system', K)), G: K, only: new Set(['tag']) }, drawn = gates.drawnEach(L.library, { settingsOf: L.settingsOf }), token = /var\((--[\w-]*nowhere)\)/.exec(drawn.drawn.tag.sheet)[1];
@@ -430,13 +435,13 @@ if (fs.existsSync(findChrome())) {
       same('a reading handed the drawings draws none again', [draws, handed], [0, 1]);
       ok('…and a token only another batch\'s sheet defines is not defined on this one\'s page', /do not define/.test(r.components.tag.unread), r.components);
     }
-    { // (a component handing its own hook on to one it places, `--its: var(--ours);`, left it unread: atlassian's checkbox)
+    if (mine()) { // (a component handing its own hook on to one it places, `--its: var(--ours);`, left it unread: atlassian's checkbox)
       const K = { markup, code, layers, official, gates, site, names, projects, dir: path.join(OWN, 'tools/component-contract') }; // (one contract a sheet: a reading is kept by its contract, whose sheet it is)
       let nth = 0; const unread = async (css) => { fresh(); contract('tag', (d) => { d.anatomy.root.radius = 40 + nth++; }); const L = { ...(await libraryOf(own + '/figma-design-system', K)), G: K, only: new Set(['tag']) }, drawn = gates.drawnEach(L.library, { settingsOf: L.settingsOf }); drawn.drawn.tag.sheet += css; return (await reading({ ...L, drawn }, K, Infinity)).components.tag.unread || ''; };
       ok('a hook read outright, or that nothing reads with a value to fall back on, is a token nothing defines', /do not define: --ours$/.test(await unread('.x { color: var(--ours); } .y { color: var(--ours, red); }')) && /do not define: --ours$/.test(await unread('.x { --its: var(--ours); }')));
       same('…while one handed on whole to a placed component\'s may be unset: the placed one takes its own value', await unread('.x { --its: var(--ours); } .y { color: var(--ours, red); }'), '');
     }
-    { // (2026-12-28: one library's text that fails contrast counted 16 by day and 32 in the evening, the machine's own appearance turned dark)
+    if (mine()) { // (2026-12-28: one library's text that fails contrast counted 16 by day and 32 in the evening, the machine's own appearance turned dark)
       const K = { markup, code, layers, official, gates, site, names, projects, dir: path.join(OWN, 'tools/component-contract') };
       fresh(); const L = { ...(await libraryOf(own + '/figma-design-system', K)), G: K, only: new Set(['tag']) }, nameOf = namerOf(L, K), light = tokensCssOf(L.tokens, {}, nameOf, bareOf(L)), ink = /[^-]color: var\((--[\w-]+)/.exec(gates.drawnEach(L.library, { settingsOf: L.settingsOf }).drawn.tag.sheet)[1];
       const [holds] = Object.entries(L.tokens.collections).find(([, c]) => Object.values(c.values).some((v) => Object.hasOwn(v, L.settings.ground)));
@@ -449,8 +454,8 @@ if (fs.existsSync(findChrome())) {
     }
     // (a library whose build keeps two collections' names apart: 2026-12-24, no component of one could be read, its
     // tokens written by their bare names)
-    const named = namerOf({ library: { t: { folder: 't' } }, settingsOf: () => ({ prefixedTokens: ['look\0a.b', 'old\0a.b'] }) }, { names });
-    same('a token is written as the token build names it, with its collection where two hold its name apart, and one the build leaves out not at all', [named('Look', 'A/b'), named('Old', 'A/b'), named('Other', 'A/b'), named('Look', 'C/d')], [names.cssName('look', 'A/b', new Set(['look\0a.b', 'old\0a.b'])), names.cssName('old', 'A/b', new Set(['look\0a.b', 'old\0a.b'])), null, names.cssName('', 'C/d')]);
+    if (mine()) { const named = namerOf({ library: { t: { folder: 't' } }, settingsOf: () => ({ prefixedTokens: ['look\0a.b', 'old\0a.b'] }) }, { names });
+    same('a token is written as the token build names it, with its collection where two hold its name apart, and one the build leaves out not at all', [named('Look', 'A/b'), named('Old', 'A/b'), named('Other', 'A/b'), named('Look', 'C/d')], [names.cssName('look', 'A/b', new Set(['look\0a.b', 'old\0a.b'])), names.cssName('old', 'A/b', new Set(['look\0a.b', 'old\0a.b'])), null, names.cssName('', 'C/d')]); }
   } finally { delete process.env.TOOLKIT_PROJECTS_ROOT; fs.rmSync(root, { recursive: true, force: true }); }
 }
 passed();
