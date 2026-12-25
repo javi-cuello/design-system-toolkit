@@ -279,15 +279,15 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
     fs.writeFileSync(path.join(K, 'tools', 'snapshot', 'spec.cjs'), 's2c\n'); git(K, 'commit', '-qam', 'spec: moved once more');
     const c = spawn(process.execPath, ['--input-type=module', '-e', `const { land } = await import(${JSON.stringify(path.join(HERE, 'land.mjs'))}); process.exit(await land(${JSON.stringify(K)}));`], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, TOOLKIT_CHECK_HANGS: hung } });
     let said = ''; for (const o of [c.stdout, c.stderr]) o.on('data', (d) => { said += d; });
-    const closed = new Promise((res) => c.on('exit', (code) => res(code)));
+    const closed = new Promise((res) => c.on('exit', (code, sig) => res(sig || code)));
     while (!fs.existsSync(hung) && c.exitCode === null) await new Promise((res) => setTimeout(res, 50));
     await new Promise((res) => setTimeout(res, 300)); // (its pid written)
-    c.kill('SIGTERM'); const code = await closed;
+    c.kill('SIGTERM'); const by = await closed;
     const pid = Number(fs.readFileSync(hung, 'utf8').trim().split('\n')[0]), gone = () => { try { process.kill(pid, 0); return false; } catch { return true; } };
     for (const t = Date.now(); !gone() && Date.now() - t < 3000;) await new Promise((res) => setTimeout(res, 50));
     const left = !gone(); if (left) process.kill(pid, 'SIGKILL');
     assert.ok(!left, `a derive running after the push ends with a land ended by SIGTERM: ${said}`);
-    assert.equal(code, 143, said); }
+    assert.equal(by, 'SIGTERM', said); }
   // a derive that never ends: the check is stopped with it at the one bound all projects share, and they are named in a line
   const X = wt('n17'), hangs = path.join(tmp, 'hangs');
   fs.writeFileSync(path.join(X, 'tools', 'snapshot', 'spec.cjs'), 's3\n'); git(X, 'commit', '-qam', 'spec: moved again');

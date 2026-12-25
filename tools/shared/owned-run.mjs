@@ -21,6 +21,31 @@ const STOP_MS = 3000; // how long a stopped tree may take to end before SIGKILL:
 const SAID = 1 << 20; // the characters of its output kept, its end: chosen (2026-12-25), so a long reading's error line is still there
 const SIGNALS = ['SIGTERM', 'SIGINT', 'SIGHUP'];
 
+/* What must not outlive this process: `end` is called, synchronously, as it exits past its finally or a signal ends it,
+   the last begun first; → what lets it go once it has ended by itself. A signal ends a process with no 'exit', so it is
+   given back after: this ends by it, or by whoever else hears it (lock.mjs hold). */
+const living = new Set(), endAll = () => { for (const end of [...living].reverse()) end(); living.clear(); };
+const onSignal = (sig) => { endAll(); unhear(); process.kill(process.pid, sig); };
+const unhear = () => { process.off('exit', endAll); for (const s of SIGNALS) process.off(s, onSignal); };
+export function endsWithMe(end) {
+  if (!living.size) { process.on('exit', endAll); for (const s of SIGNALS) process.on(s, onSignal); }
+  living.add(end);
+  return () => { if (living.delete(end) && !living.size) unhear(); };
+}
+/* A command in a process group of its own, awaited, killed past `timeout` or with this process, all it started with it:
+   { status, stdout, stderr, over }, `over` where it ran past it. */
+export const runBeside = (file, args, { env = process.env, timeout }) => new Promise((resolve) => {
+  const c = spawn(file, args, { env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  let stdout = '', stderr = '', over = false;
+  const kill = () => { for (const g of new Set([c.pid, ...groupsUnder(c.pid)])) try { process.kill(-g, 'SIGKILL'); } catch { /* the group is gone */ } };
+  const timer = setTimeout(() => { over = true; kill(); c.stdout.destroy(); c.stderr.destroy(); }, timeout), ended = endsWithMe(kill);
+  const end = (r) => { clearTimeout(timer); ended(); resolve({ stdout, stderr, over, ...r }); };
+  c.stdout.setEncoding('utf8'); c.stderr.setEncoding('utf8');
+  c.stdout.on('data', (d) => { stdout += d; }); c.stderr.on('data', (d) => { stderr += d; });
+  c.on('error', (e) => end({ status: null, stderr: e.message }));
+  c.on('close', (status) => end({ status }));
+});
+
 /* A script this process starts and owns to its end, its temp folder `tmp` with it: { done, out, stop }, `done` its exit code (null where
    none ran), `out()` what it said, `stop()` ends it and all it started; a process that is stopped ends it too. */
 export function owned(args, tmp, { cwd, env }) {
@@ -30,15 +55,8 @@ export function owned(args, tmp, { cwd, env }) {
   const walk = () => { for (const g of groupsUnder(c.pid)) groups.add(g); };
   const signal = (sig) => { for (const g of groups) try { process.kill(-g, sig); } catch { /* gone */ } };
   const alive = () => [...groups].some((g) => { try { process.kill(-g, 0); return true; } catch { return false; } });
-  // (a process that exits past its finally (hold's signal handler, process.exit): the script's tree killed and its folder
-  // removed, synchronously)
-  const onExit = () => { walk(); signal('SIGKILL'); fs.rmSync(tmp, { recursive: true, force: true }); };
-  // (a signal ends a process with no 'exit': the same is done for each, then the signal is given back, so this ends
-  // by it, or by whoever else hears it: hold's, another owned child's)
-  const onSignal = (sig) => { onExit(); unhear(); process.kill(process.pid, sig); };
-  const unhear = () => { process.off('exit', onExit); for (const s of SIGNALS) process.off(s, onSignal); };
   // (heard before the script starts: a signal between the two would end this process and leave it)
-  process.on('exit', onExit); for (const s of SIGNALS) process.on(s, onSignal);
+  const unheard = endsWithMe(() => { walk(); signal('SIGKILL'); fs.rmSync(tmp, { recursive: true, force: true }); });
   // (its own process group, so a stop ends the lock's holder and the readings under it alike)
   const c = spawn(process.execPath, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], detached: true, env }); if (c.pid) groups.add(c.pid);
   let said = ''; for (const o of [c.stdout, c.stderr]) o.setEncoding('utf8').on('data', (d) => { said = (said + d).slice(-SAID); });
@@ -51,7 +69,7 @@ export function owned(args, tmp, { cwd, env }) {
     for (const t0 = Date.now(); alive() && Date.now() - t0 < STOP_MS;) await new Promise((r) => setTimeout(r, 50));
     if (alive()) { walk(); signal('SIGKILL'); }
     for (const t0 = Date.now(); alive() && Date.now() - t0 < STOP_MS;) await new Promise((r) => setTimeout(r, 50));
-    unhear(); fs.rmSync(tmp, { recursive: true, force: true });
+    unheard(); fs.rmSync(tmp, { recursive: true, force: true });
   })());
   return { done, out: () => said, stop };
 }

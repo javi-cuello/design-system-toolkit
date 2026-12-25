@@ -9,6 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { limiter, slots } from './lock.mjs';
 import { mainOf, link, copied, temp, sweepTemp } from './worktree.mjs';
+import { endsWithMe, runBeside } from './owned-run.mjs';
 
 const { gitIn: git, quietEnv, fetchTimeoutMs, originTimeoutMs } = createRequire(import.meta.url)('./quiet-git.cjs');
 
@@ -32,17 +33,17 @@ const { gitIn: git, quietEnv, fetchTimeoutMs, originTimeoutMs } = createRequire(
    A landing that moves no file the derive reads (check-specs.cjs --inputs) asks no project; every land says a re-derive
    commit still unpushed on a project's own branch, and leaves its push to the person.
    All of it, over every project, has one bound (after-steps.cjs stepsMs): past it the ones left are named in one line.
-   `land`: what the land running it owns, handed over since land.mjs imports this file: { say, runBeside, endsWithLand }.
+   `say`: the land's own line, handed over since land.mjs imports this file.
    Every line said is returned, for the outcome a waiter reads. Best effort: said, never a failed landing.
    2026-12-01: projects re-derived by hand and pushed ahead of their land turned every other session's land red.
    2026-12-24: written in the checkout itself, a save made during a build could be committed, or put back over. */
 const RE_DERIVED = 'Contracts re-derived after ';
 const pushMs = () => +process.env.TOOLKIT_LAND_PUSH_MS || 120000; // one push's limit: chosen 2026-12-24 (TOOLKIT_LAND_PUSH_MS: the tests')
-export async function rederive(dir, base, sha, land) {
+export async function rederive(dir, base, sha, say) {
   const trees = [];
-  try { return await rederiveIn(trees, dir, base, sha, land); } finally { for (const t of trees) t.remove(); }
+  try { return await rederiveIn(trees, dir, base, sha, say); } finally { for (const t of trees) t.remove(); }
 }
-async function rederiveIn(made, dir, base, sha, { say, runBeside, endsWithLand }) {
+async function rederiveIn(made, dir, base, sha, say) {
   const req = createRequire(import.meta.url), { configAbove, pinAbove, pinOf } = req('./toolkit-pin.cjs'), { expand, HOME } = req('../snapshot/projects.cjs');
   const said = [], tell = (l) => { said.push(l); say(l); };
   // (what is left of that bound caps each reading, fetch, build and push)
@@ -139,7 +140,7 @@ async function rederiveIn(made, dir, base, sha, { say, runBeside, endsWithLand }
     const w = await nodeIn(env, tool('component-contract/write.cjs'), read, '--only', ...folders);
     if (!w.ok) return stop(`write.cjs failed (${w.err})`);
     inTree('add', '-A');
-    const red = await runSteps(own.steps, own.repo, { env, until, held: endsWithLand, after: (step, r) => {
+    const red = await runSteps(own.steps, own.repo, { env, until, held: endsWithMe, after: (step, r) => {
       if (r.status === 0) { inTree('add', '-A'); return; }
       if (step.required) return;
       inTree('checkout', '-q', '--', ':/'); inTree('clean', '-q', '-fd');

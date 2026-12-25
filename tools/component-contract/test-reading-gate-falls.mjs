@@ -8,6 +8,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { lastBySet, notReadIn, outsideFalls, heldCountExcuses, judgeFalls, baseUsable } from './reading-gate.mjs';
 import { ok, passed } from './fixtures/cases.mjs';
+import { gives } from '../shared/fixtures/answers.mjs';
 
 const R = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'reading-gate-falls-')));
 process.env.TOOLKIT_LOCK_DIR = path.join(R, 'lock');
@@ -204,7 +205,7 @@ try {
     const none = (x) => Object.fromEntries(Object.keys(bases).map((k) => [k, x])), mains = { same: 'red', fell: 'green', broke: 'red', 'broke, an older reading the same': 'red', died: 'red' };
     // (a leg cut short leaves the share unknown: red whatever the base says; a skip let it land until 2026-12-23)
     const want = { ...Object.fromEntries(Object.keys(heads).map((h) => [h, none('red')])), same: none('green'), fell: mains }, got = {};
-    for (const [h, now] of Object.entries(heads)) { got[h] = {}; for (const [b, r] of Object.entries(bases)) { const j = await judgeFalls('lib', last, now, { readBase: async () => r }); got[h][b] = j.failed ? 'red' : j.skipped ? 'skip' : 'green'; } }
+    for (const [h, now] of Object.entries(heads)) { got[h] = {}; for (const [b, r] of Object.entries(bases)) { const j = await judgeFalls('lib', last, now, { readBase: gives(r) }); got[h][b] = j.failed ? 'red' : j.skipped ? 'skip' : 'green'; } }
     ok('judgeFalls: every state of a component on the change by every state on the base: what fell on main is main\'s, and a component the base could not read, or a base that died, excuses nothing', JSON.stringify(got) === JSON.stringify(want), JSON.stringify(got));
     const other = await judgeFalls('lib', last, at({ sameSet: ['a'], read: same.read }), { readBase: async () => bases.broke });
     ok('…it is said as not read there, and the rest is still judged against that base', other.failed && other.lines.some((l) => /not read on the base: b$/.test(l)) && !other.lines.some((l) => /already moved on main/.test(l)) && other.lines.some((l) => /on the base read again where it could be read, no longer the same: b, c$/.test(l)), JSON.stringify(other));

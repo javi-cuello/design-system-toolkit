@@ -396,32 +396,6 @@ assert.equal(queued(main).find((q) => q.branch === 'worktree-h')?.sha, git(H, 'r
   assert.match(r.out, /unrelated histories/, r.out);
   assert.doesNotMatch(r.out, /\(conflict\)/, r.out); }
 
-// (rt) the double readings the quick check's count asks for (report 3b1e1af4). The stand-in keeps an answer by its own
-// text and the sample's, as the real one's keptAt does, and logs each reading it makes, "<counter> <sample>"
-{ git(main, 'fetch', '-q', 'origin'); git(main, 'merge', '-q', '--ff-only', 'origin/main');
-  const rel = path.join('tools', 'component-contract', 'reads-twice.mjs'), log = path.join(tmp, 'readings'), made = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean) : []);
-  const stub = (name) => `import fs from 'node:fs'; import path from 'node:path';
-const root = process.argv[process.argv.indexOf('--root') + 1], sample = fs.readFileSync(path.join(root, 'sample.txt'), 'utf8').trim(), quick = (f) => { try { return fs.readFileSync(f, 'utf8').length; } catch { return 0; } };
-const file = path.join(process.env.TOOLKIT_LOCK_DIR, 'twice-${name}-' + sample);
-if (process.argv.includes('--record')) { if (sample === 'broken') { console.error('no Chrome here'); process.exit(1); } fs.writeFileSync(file, ''); fs.appendFileSync(${JSON.stringify(log)}, '${name} ' + sample + ' ' + quick(${JSON.stringify(`${count}.quick`)}) + '\\n'); }
-if (!fs.existsSync(file)) { console.error('not recorded here: no double reading is kept'); process.exit(1); }\n`;
-  fs.mkdirSync(path.dirname(path.join(main, rel)), { recursive: true }); fs.writeFileSync(path.join(main, rel), stub('old')); fs.writeFileSync(path.join(main, 'sample.txt'), 's1\n');
-  git(main, 'add', '.'); git(main, 'commit', '-qm', 'a stand-in double reading'); git(main, 'push', '-q', 'origin', 'main');
-  const change = (name, files) => { const d = wt(name); for (const [f, t] of Object.entries(files)) fs.writeFileSync(path.join(d, f), t); git(d, 'add', '.'); git(d, 'commit', '-qm', name); return d; };
-  const quicks = () => fs.readFileSync(`${count}.quick`, 'utf8').length, q0 = quicks();
-  let s = await quiet(() => land(change('rt1', { [rel]: stub('new'), 'sample.txt': 's2\n' })));
-  assert.equal(s.code, 0, s.out);
-  assert.deepEqual(made(), [`new s2 ${q0}`, `old s2 ${q0}`, `new s1 ${q0}`], `the double readings a land's quick check asks for are made before it, by each side's counter: ${s.out}`);
-  assert.equal(s.out.split('\n').filter((l) => /^land: the double reading of (this change|this change by origin\/main's counter|origin\/main by this change's counter) was not recorded here: recorded now$/.test(l)).length, 3, s.out);
-  s = await quiet(() => land(change('rt2', { 'rt2.txt': 'rt2\n' })));
-  assert.equal(s.code, 0, s.out);
-  assert.equal(made().length, 3, 'a reading kept here is not made again'); assert.doesNotMatch(s.out, /double reading/, s.out);
-  s = await quiet(() => land(change('rt3', { 'sample.txt': 'broken\n' })));
-  assert.equal(s.code, 0, `a double reading that cannot be made never stops a land: ${s.out}`);
-  assert.match(s.out, /the double reading of this change is not recorded \(no Chrome here\): the quick check goes on without it/, s.out);
-  git(main, 'fetch', '-q', 'origin'); git(main, 'merge', '-q', '--ff-only', 'origin/main');
-  git(main, 'rm', '-q', rel, 'sample.txt'); git(main, 'commit', '-qm', 'no double reading'); git(main, 'push', '-q', 'origin', 'main'); }
-
 { // the messages a land would push: no origin/main is a refusal, never an empty range read clean
   const { messagesWhy } = await import('./land.mjs');
   const why = messagesWhy(tmp, '', 'HEAD');

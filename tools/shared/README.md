@@ -64,6 +64,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `land.mjs` | `bin/land`, the one way work reaches main |
 | `land-projects.mjs` | projects' contracts, re-derived after a land |
 | `owed.mjs` | what lands left unjudged |
+| `owned-run.mjs` | what ends with its caller, and what runs under it too |
 | `land-bench.mjs` | what land.mjs's suites share |
 | `train.mjs` | `bin/train`, reviewed branches handed to bin/land |
 | `phases.mjs` | phase targets |
@@ -83,8 +84,8 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `origin.mjs` | whether a request comes from Figma |
 | `figma-rest.cjs` | the one rule for a rate-limited (429) Figma REST call |
 | `real-path.mjs` | a path in its on-disk spelling |
-| `trial.cjs` | a branch's guard against writing a real project; a trial copy |
-| `judged-run.mjs` | a check's command over a project as a land judges it: `--site` gives it a site built from that copy; `--build-site` always builds one |
+| `trial.cjs` | a branch's guard against writing a real project, and the copy to try on |
+| `judged-run.mjs` | a check's command over a project as a land judges it: `--site` gives it a site built from that copy, `--build-site` builds one |
 | `output.mjs` | the same written file for the same input |
 | `dependents.mjs` | the files that read a changed file, by distance |
 | `import-closure.mjs` | the files a module runs through |

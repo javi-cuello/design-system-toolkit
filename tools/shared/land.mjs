@@ -34,6 +34,7 @@ import path from 'node:path';
 import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { hold, release, lockLost, slots } from './lock.mjs';
+import { owned, treeOf } from './owned-run.mjs';
 import { run as check } from './check-cache.mjs';
 import { mainOf, link, unserved, installMoved, temp, fresh } from './worktree.mjs';
 import { rederive } from './land-projects.mjs';
@@ -518,7 +519,7 @@ async function step(main, me, state) {
   // the projects' contracts this landing's derive rewrites, now that it is main, before any waiter is told it landed:
   // the lines go in each landed branch's outcome, so its own bin/land says them too (a crash is said, never a failed landing)
   let said = [];
-  try { said = await rederive(dir, base, sha, { say, runBeside, endsWithLand }); } catch (e) { said = [`contracts not re-derived: ${e.message.split('\n')[0]}`]; say(said[0]); }
+  try { said = await rederive(dir, base, sha, say); } catch (e) { said = [`contracts not re-derived: ${e.message.split('\n')[0]}`]; say(said[0]); }
   if (applied.some((a) => same(a, me))) state.said = true;
   for (const a of applied) {
     unqueue(main, a, 'landed', said);
@@ -643,62 +644,20 @@ export function warmOutside(dir, onto) {
   // TOOLKIT_LOCK_HELD, a land inside a holder's, so it takes a slot of its own as land.mjs's measure does)
   const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'land-warm-')));
   const env = { ...process.env, TOOLKIT_LOCK_SPARE: '1', TMPDIR: tmp }; delete env.TOOLKIT_LOCK_HELD;
-  // (its own process group, so a stop ends the lock's holder and the readings under it alike)
-  const c = spawn(process.execPath, [LOCK, '--run', 'reading-gate --warm (land, before the lock)', '--', process.execPath, path.join(dir, 'tools', 'component-contract', 'reading-gate.mjs'), '--warm'], { cwd: dir, stdio: 'ignore', detached: true, env });
-  const done = new Promise((resolve) => { c.on('error', () => resolve(null)); c.on('close', (code) => resolve(code)); });
-  // (every group in its process tree, each reading in one of its own: walked down from its pid, and kept, since a group
-  // orphaned by its parent's end is no longer under it)
-  const groups = new Set([c.pid]);
-  const walk = () => { for (const g of groupsUnder(c.pid)) groups.add(g); };
-  const signal = (sig) => { for (const g of groups) try { process.kill(-g, sig); } catch { /* gone */ } };
-  const alive = () => [...groups].some((g) => { try { process.kill(-g, 0); return true; } catch { return false; } });
-  // (a land that exits past its finally: the warm's tree killed and its folder removed, synchronously)
-  const ended = endsWithLand(() => { walk(); signal('SIGKILL'); fs.rmSync(tmp, { recursive: true, force: true }); });
-  // (SIGTERM to every group in its tree: lock.mjs, the gate under it and each reading; all gone, or SIGKILL after STOP_MS;
-  // then its folder removed)
-  let stopped = null;
-  const stop = () => (stopped ||= (async () => {
-    walk(); signal('SIGTERM');
-    for (const t0 = Date.now(); alive() && Date.now() - t0 < STOP_MS;) await new Promise((r) => setTimeout(r, 50));
-    if (alive()) { walk(); signal('SIGKILL'); }
-    for (const t0 = Date.now(); alive() && Date.now() - t0 < STOP_MS;) await new Promise((r) => setTimeout(r, 50));
-    ended(); fs.rmSync(tmp, { recursive: true, force: true });
-  })());
-  return { done, stop };
+  return owned([LOCK, '--run', 'reading-gate --warm (land, before the lock)', '--', process.execPath, path.join(dir, 'tools', 'component-contract', 'reading-gate.mjs'), '--warm'], tmp, { cwd: dir, env });
 }
-/* What must not outlive the land: `end` is called as this process exits, a signal's end included (a signal alone ends
-   Node with no 'exit'), the last begun first; → what lets it go once it has ended by itself. The exit waits a tick, so a
-   wait for the lock is recorded first (lock.mjs hold). */
-const living = new Set(), endLiving = () => { for (const end of [...living].reverse()) end(); };
-const bySignal = (sig) => process.nextTick(() => process.exit(128 + os.constants.signals[sig]));
-const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
-function endsWithLand(end) {
-  if (!living.size) { process.on('exit', endLiving); for (const sig of SIGNALS) process.on(sig, bySignal); }
-  living.add(end);
-  return () => { if (living.delete(end) && !living.size) { process.off('exit', endLiving); for (const sig of SIGNALS) process.off(sig, bySignal); } };
-}
-/* A command in a process group of its own, awaited, killed past `timeout` or with the land, all it started with it:
-   { status, stdout, stderr, over }, `over` where it ran past it. */
-const runBeside = (file, args, { env = process.env, timeout }) => new Promise((resolve) => {
-  const c = spawn(file, args, { env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
-  let stdout = '', stderr = '', over = false;
-  const kill = () => { for (const g of new Set([c.pid, ...groupsUnder(c.pid)])) try { process.kill(-g, 'SIGKILL'); } catch { /* the group is gone */ } };
-  const timer = setTimeout(() => { over = true; kill(); c.stdout.destroy(); c.stderr.destroy(); }, timeout), ended = endsWithLand(kill);
-  const end = (r) => { clearTimeout(timer); ended(); resolve({ stdout, stderr, over, ...r }); };
-  c.stdout.setEncoding('utf8'); c.stderr.setEncoding('utf8');
-  c.stdout.on('data', (d) => { stdout += d; }); c.stderr.on('data', (d) => { stderr += d; });
-  c.on('error', (e) => end({ status: null, stderr: e.message }));
-  c.on('close', (status) => end({ status }));
-});
-/* `pid` and every process under it, each { pid, group }, one ps read. */
-function treeOf(pid) {
-  let rows;
-  try { rows = execFileSync('ps', ['-axo', 'pid=,ppid=,pgid='], { encoding: 'utf8' }).trim().split('\n').map((l) => l.trim().split(/\s+/).map(Number)); } catch { return []; }
-  const kids = new Map(), pgid = new Map();
-  for (const [p, pp, g] of rows) { pgid.set(p, g); if (!kids.has(pp)) kids.set(pp, []); kids.get(pp).push(p); }
-  const out = [];
-  for (const todo = [pid]; todo.length;) { const p = todo.pop(); if (pgid.has(p)) out.push({ pid: p, group: pgid.get(p) }); todo.push(...(kids.get(p) || [])); }
-  return out;
+/* The double readings a principle counts, made for the tree `dir` holds and for main's where this machine keeps none: a land joins
+   its branch with a main nobody read it on, and was red for that alone (2026-12-24, twice). One not made is said here, and
+   the check's own count then says it was not measured. A tree older than the flag has none to make. */
+const READINGS_MS = 3600000; // chosen (2026-12-24): two readings of some minutes each, and their wait for a measuring slot
+export async function readingsKept(dir, ms = READINGS_MS) {
+  const f = path.join(dir, 'tools', 'toolkit-check', 'principles.mjs');
+  if (!fs.existsSync(f) || !fs.readFileSync(f, 'utf8').includes("'--record'")) return;
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'land-readings-'))), run = owned([f, '--record'], tmp, { cwd: dir, env: { ...process.env, TMPDIR: tmp } });
+  let late, over = false;
+  const code = await Promise.race([run.done, new Promise((r) => { late = setTimeout(() => { over = true; r(null); }, ms); })]);
+  clearTimeout(late); await run.stop();
+  if (code !== 0) say(`the double readings were not made: ${over ? `stopped after ${ms / 1000} s, with all they started` : run.out().trim().split('\n').pop() || `exit ${code}`}`);
 }
 /* As the land goes to take the lock: the warm is stopped, never waited on, and the merged tree it read removed; the
    gate hits the libraries it finished and reads the rest. */
