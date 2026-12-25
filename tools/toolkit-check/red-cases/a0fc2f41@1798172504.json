@@ -1,0 +1,7 @@
+{
+ "report": "a0fc2f41",
+ "at": 1798172504,
+ "test": "tools/component-contract/test-placed-match.mjs",
+ "case": "a layer at the place of a part a variant takes out, of the component that variant puts there, is not opened",
+ "red": "2026-12-25"
+}

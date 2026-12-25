@@ -1,0 +1,7 @@
+{
+ "report": "2970a9aa",
+ "at": 1798152988,
+ "test": "tools/component-contract/test-markup-kinds-display.mjs",
+ "case": "…a header cell is a <th> of its scope, its sort the prop's, and a cell a <td>; in an element of its own, which HTML allows in no <tr>, a plain box its row writes the cell round",
+ "red": "2026-12-25"
+}
