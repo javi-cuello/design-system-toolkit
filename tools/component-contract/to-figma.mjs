@@ -39,7 +39,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { SCREEN_SETS, PROP_FIELD, resetOverridesOf, fontsUnder } from '../shared/overrides.mjs';
-import { partName, figmaWord, camel, sentence, variantDefaults, holdsAt, bareProp, propNamed, figmaNames, keyMatches, hiddenFromPublishing, componentOfInstance, stacked as stackedCombos, booleanRoles, layerName, ownLayerId, slotLayerName, everyLayer, canBe, namedAmong } from './layers.mjs';
+import { drawnGrid, partName, figmaWord, camel, sentence, variantDefaults, holdsAt, bareProp, propNamed, figmaNames, keyMatches, hiddenFromPublishing, componentOfInstance, stacked as stackedCombos, booleanRoles, layerName, ownLayerId, slotLayerName, everyLayer, canBe, namedAmong } from './layers.mjs';
 import { WEIGHTS, parseColour } from '../parity/values.mjs';
 import { radialOf, ALIGN_DATA, SIZE_ROWS, centreOffset, looksLikeValue, CLEARED, noPaintEither, belowZero, sameAsRead, inWordsOf, UNBLENDED, FAMILY_KEYWORD, familyNamed, typeOfValue, isShare, sharePx } from './rules.mjs';
 export { inWordsOf };
@@ -745,11 +745,9 @@ export function roundTrip(library, drawn, { limit = Infinity, mains = null, layo
     else add(at, a, b);
   };
   const axes = Object.entries(library.props).filter(([, q]) => q.type === 'enum' || q.type === 'boolean').map(([k, q]) => [k, q.type === 'enum' ? q.values : [true, false]]);
-  let combos = [{}];
-  for (const [k, vs] of axes) combos = combos.flatMap((c) => vs.map((v) => ({ ...c, [k]: v })));
   // a combination the library does not draw (its `invalid`: a disabled button has no hover) has nothing to compare
-  const notDrawn = (c) => (library.invalid || []).some((w) => Object.entries(w).every(([k, v]) => String(c[k]) === String(v)));
-  const invalid = combos.filter(notDrawn).length; combos = combos.filter((c) => !notDrawn(c));
+  let combos = drawnGrid(library, axes);
+  const invalid = axes.reduce((n, [, vs]) => n * vs.length, 1) - combos.length;
   // past the limit the rest are not compared, and said: a cut that is not said reads as the same
   const cut = Math.max(0, combos.length - limit); combos = combos.slice(0, limit);
   const whole = wholeHosts(library, mains), inTheirs = inWordsOf(library, drawn);
@@ -1230,10 +1228,8 @@ export function plan(contract, { axisOrder = [] } = {}) {
   // a value as the library writes it: its own spelling where the contract keeps one, else the house's
   // (a False/True axis's by its word: its figmaValues are the library's two, in its order)
   const show = (a, v) => { const q = props[a.key]; return q.figmaValues && q.values ? q.figmaValues[q.values.indexOf(v)] ?? figmaWord(v) : (a.boolean && (q.figmaValues || []).find((x) => x.toLowerCase() === String(v))) || figmaWord(v); };
-  // every combination of the axes, less those the contract says are not drawn (its invalid list, a canvas fact)
-  const notDrawn = Array.isArray(contract.invalid) ? contract.invalid : [];
-  const grid = axes.reduce((acc, a) => acc.flatMap((w) => a.values.map((v) => ({ ...w, [a.key]: v }))), [{}])
-    .filter((w) => !notDrawn.some((x) => holdsAt(x, w)));
+  // every combination of the axes, less those the contract says are not drawn (a canvas fact, layers.mjs drawnIn)
+  const grid = drawnGrid(contract, axes.map((a) => [a.key, a.values]));
   // where each is placed in the set's grid: a row per combination of the axes but the last, a column per value of
   // the last, so a combination not drawn leaves its cell empty rather than shifting the rest of its row
   const last = axes[axes.length - 1];

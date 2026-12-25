@@ -1,0 +1,7 @@
+{
+ "report": "e4e47068",
+ "at": 1798235946,
+ "test": "tools/component-contract/test-to-code-looks.mjs",
+ "case": "a glyph's forced colour is said once for the part, however many of its looks fill it",
+ "red": "2026-12-26"
+}

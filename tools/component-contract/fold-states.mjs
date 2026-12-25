@@ -47,7 +47,14 @@ function view(c, { prop, on, state, value }) {
   if (applied.some((v, i) => applied.slice(i + 1).some((w) => from.get(w) < from.get(v) && meets(v.when, w.when) && touchOneLayer(v, w)))) return left('its combinations would apply in another order');
   // (what else a contract says by combination: the ones it lacks, a layer's (clipFolded, hugHeld, outgrown), and the values each layer is drawn at)
   const byLayer = (f) => c[f] && { [f]: Object.fromEntries(Object.entries(c[f]).map(([id, ws]) => [id, ws.flatMap(said)])) };
-  const lists = { ...(c.invalid && { invalid: c.invalid.filter((w) => !(prop in w) || w[key] === state).flatMap(said) }), ...byLayer('clipFolded'), ...byLayer('hugHeld'), ...byLayer('outgrown'),
+  // (a set of the combinations drawn, `drawn`: at the state, the value the fold adds where the ruled side is drawn and the
+  // state where the other is; at any other state either side is that state)
+  const sides = (w) => {
+    if (!(prop in w)) return [w[key] && [].concat(w[key]).includes(state) ? { ...w, [key]: [].concat(w[key]).flatMap((v) => (v === state ? [v, value] : [v])) } : w];
+    const { [prop]: side, ...rest } = w, has = (v) => [].concat(side).includes(v), at = [].concat(w[key] ?? p.values).flatMap((v) => (v === state ? [...(has(!on) ? [state] : []), ...(has(on) ? [value] : [])] : [v]));
+    return at.length ? [{ ...rest, [key]: at }] : [];
+  };
+  const lists = { ...(Array.isArray(c.drawn) && { drawn: c.drawn.flatMap(sides) }), ...(c.invalid && { invalid: c.invalid.filter((w) => !(prop in w) || w[key] === state).flatMap(said) }), ...byLayer('clipFolded'), ...byLayer('hugHeld'), ...byLayer('outgrown'),
     ...(c.when && { when: Object.fromEntries(Object.entries(c.when).map(([id, w]) => [id, (w[key] || []).includes(state) ? { ...w, [key]: [...w[key], value] } : w])) }) };
   const { [prop]: gone, ...props } = c.props;
   const values = p.values.flatMap((v) => (v === state ? [v, value] : [v]));

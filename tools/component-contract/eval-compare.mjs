@@ -9,7 +9,7 @@ import { hashOf, contracts } from './official.mjs';
 import { houseSettings, roundTrip, storeContext, heldInStore, unpackWalked } from './to-figma.mjs';
 import { PARAGRAPH_SPACING, oneParagraph } from './rules.mjs';
 import { withProjectIcons, requiredIn, unsaidIn } from './to-markup.mjs';
-import { contractLibrary, placedOf, foreignOpened, expand, variantDefaults } from './layers.mjs';
+import { drawnIn, contractLibrary, placedOf, foreignOpened, expand, variantDefaults } from './layers.mjs';
 import { foldedLibrary } from './fold-states.mjs';
 import { closureOf } from './site.mjs';
 import { facesOf } from './faces.mjs';
@@ -288,10 +288,11 @@ export function figmaStale(t, folder, contract, back, now = {}, pin = null) {
 }
 
 /* A contract with the values a reading from code did not render (`skipped`, { prop: [values] }: from-code joinsOf) added to
-   the combinations it does not draw, so the round trip leaves them out as it leaves out the library's own invalid ones.
+   the combinations it does not draw, so the round trip leaves them out as it leaves out the library's own invalid ones
+   (a contract that says neither is refused, drawnIn: a list begun here would read as all the rest drawn).
    Tested by test-eval.mjs. */
 export const skippedAsInvalid = (contract, skipped) => (!skipped || !Object.keys(skipped).length ? contract
-  : { ...contract, invalid: [...(contract.invalid || []), ...Object.entries(skipped).flatMap(([k, vs]) => vs.map((v) => ({ [k]: v })))] });
+  : drawnIn(contract) && { ...contract, invalid: [...(contract.invalid || []), ...Object.entries(skipped).flatMap(([k, vs]) => vs.map((v) => ({ [k]: v })))] });
 
 /* A row for each design value a reading from code was not driven to (from-code joinsOf `unoffered`, { prop: [{ value,
    cause }] }): the design draws it and the code was never shown at it, so it is a difference, carrying why it was not
@@ -468,7 +469,7 @@ export function measure(where, only = [], now = {}, { legs: asked = null, older 
       // held to the first reading as it stands: one taken again since the second trip went round is stale
       // only the combinations the library draws (a reading carries no invalid list of its own)
       const opened = openedFor(made, library, own, again);
-      const r = roundTrip({ ...own.asFigma, invalid: made.invalid }, again.asFigma, { mains, layoutUnit: true, pointerFrom: made, whens: true, opened, belowZero: settingsOf(folder).belowZero, settings: settingsOf(folder) }), t = (taken.second || {})[folder];
+      const r = roundTrip({ ...own.asFigma, invalid: made.invalid, drawn: made.drawn }, again.asFigma, { mains, layoutUnit: true, pointerFrom: made, whens: true, opened, belowZero: settingsOf(folder).belowZero, settings: settingsOf(folder) }), t = (taken.second || {})[folder];
       const key = now.inputs && now.inputs[folder] && secondKey(now.inputs[folder], fs.readFileSync(path.join(selfDir, `${folder}.json`), 'utf8'));
       const st = olderSecond ? olderSecond : !t ? 'taken before readings were fingerprinted' : unchecked('second') ? unchecked('second') : t.hash !== hashOf(own.asFigma) ? 'its first reading was taken again since' : legs.self[folder].stale ? `its first reading is stale (${legs.self[folder].stale})` : moved(t, key, 'second', folder, ownSecond);
       legs.second[folder] = { ...splitLeft(r.rows, gapOf(made, mains, settingsOf(folder), { read: again.asFigma, ...gaps, opened })), foreign: foreignOf(contract), ...withGuesses(tagsOf(again, 'second', [own.asFigma, contract]), r), combinations: r.combinations, ...predicted(again), ...notComparedOf(r, again), ...(r.cut && { cut: r.cut }), ...(st && { stale: st }), ...pinnedOf('second', folder, st), ...unsaidLeg(contract, folder) };

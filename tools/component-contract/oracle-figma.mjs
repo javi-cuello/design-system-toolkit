@@ -46,7 +46,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { expand, camel, bareProp as bare } from './layers.mjs';
+import { drawnIn, drawnGrid, expand, camel, bareProp as bare } from './layers.mjs';
 import { WEIGHTS } from '../parity/values.mjs';
 import { isComposed, partHome } from '../tokens/from-snapshot.mjs';
 // which parts a contract says turned on their own axes: its convention, read, never a value computed
@@ -1583,15 +1583,19 @@ export function compareContract(component, rawNode, contract, ctx) {
     return when;
   };
   // the grid: a combination drawn iff no invalid entry names it
-  if (isSet && Array.isArray(contract.invalid)) {
+  if (isSet && (Array.isArray(contract.invalid) || contract.drawn)) {
     const drawn = new Set(variants.map((v) => JSON.stringify(sortKeys(whenOf(v.name)))));
     const axes = Object.entries(defs).filter(([, d]) => d.type === 'VARIANT').map(([k, d]) => [bare(k), d.variantOptions]);
-    const combos = axes.reduce((acc, [k, opts]) => acc.flatMap((c) => opts.map((o) => ({ ...c, [k]: o }))), [{}]);
-    if (combos.length <= 4096) for (const c of combos) {
+    if (axes.reduce((n, [, opts]) => n * opts.length, 1) <= 4096) for (const c of axes.reduce((acc, [k, opts]) => acc.flatMap((x) => opts.map((o) => ({ ...x, [k]: o }))), [{}])) {
       const name = Object.entries(c).map(([k, v]) => `${k}=${v}`).join(', ');
       const when = whenOf(name), isDrawn = drawn.has(JSON.stringify(sortKeys(when)));
       const invalid = undrawn(contract, when);
       t.check(null, name, 'invalid', isDrawn ? 'valid' : 'invalid', invalid ? 'invalid' : 'valid');
+    } else if (contract.drawn) {
+      // (too many to walk: each variant is one the contract draws, and it draws no more than there are)
+      const whens = [...drawn].map((x) => JSON.parse(x)), props = Object.keys(whens[0] || {}), values = (k) => (contract.props[k].type === 'boolean' ? [false, true] : contract.props[k].values);
+      for (const when of whens) t.check(null, JSON.stringify(when), 'drawn', 'valid', undrawn(contract, when) ? 'invalid' : 'valid');
+      t.check(null, 'the set', 'drawn, how many', whens.length, drawnGrid(contract, props.map((k) => [k, values(k)])).length);
     } else t.skip('invalid: over 4,096 combinations');
   } else if (isSet) t.skip('invalid: the contract lists none');
   // part by part, each variant Figma draws; the parts the contract says turned on their own axes
@@ -2036,8 +2040,8 @@ const OVERRIDE_KNOWN = new Set(Object.values(OVERRIDDEN_AS).flat());
 // overridden fields that set nothing the contract compares on the layer: its name and visibility are the walk's, the rest no contract holds
 // (and those that set nothing anyone sees, one list with the screens audit's: tools/shared/overrides.mjs NOT_LOOKS)
 const OVERRIDE_IGNORED = new Set(['name', 'visible', 'componentProperties', 'explicitVariableModes', ...NOT_LOOKS]);
-// a combination a contract lists as drawn by no variant (derive's `invalid`; null, too many to list, tells none)
-const undrawn = (contract, when) => (contract.invalid || []).some((x) => Object.entries(x).every(([k, v]) => same(when[k], v)));
+// a combination a contract draws no variant at (layers.mjs drawnIn, which refuses one that does not say)
+const undrawn = (contract, when) => !drawnIn(contract)(when);
 // an instance's props (Figma's names and values) in its main's contract's spelling
 function whenOfProps(main, ip, given) {
   const when = {};

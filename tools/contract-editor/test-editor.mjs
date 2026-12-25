@@ -16,6 +16,7 @@ import { createRequire } from 'node:module';
 import { findChrome, launch, newPage, attach, navigate, viewport, screenshot, waitFor } from '../shared/cdp.mjs';
 import { writeSample, TWIN_KEY } from './sample-project.mjs';
 import { handsOn } from './hands-on.mjs';
+import { drawnCases } from './drawn-cases.mjs';
 import { suggest, fromContract } from './props.mjs';
 import { partName, fromAnatomy } from './anatomy.mjs';
 
@@ -908,6 +909,7 @@ try {
     && (await js(`document.querySelector('[data-part-dialog] [data-picker=${JSON.stringify(JSON.stringify(sizeName)).slice(1, -1)}]').textContent`)).trim().toLowerCase() !== small);
   await key('Escape');
   await closePart();
+  await drawnCases({ js, key, tab, ok, closePart, row, inDialog, renameChip, save, flagName, sizeName });
   await js(`document.querySelector('[data-view="props"]').click()`);
   await js(`(() => { const t = document.querySelector('[data-json]'); t.value = ${JSON.stringify(was)}; t.dispatchEvent(new Event('input')); })()`);
   await js(`document.querySelector('[data-json-apply]').click()`);

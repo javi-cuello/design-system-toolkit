@@ -154,6 +154,11 @@ const all = combinations(contract, map);
 ok('every combination the map varies, without the contract\'s invalid ones or the map\'s skipped values, fixed props held',
   all.length === 6 && !all.some((w) => w.disabled && w.state === 'hover') && !all.some((w) => w.state === 'loading') && all.every((w) => w.icon === false));
 
+ok('…and of a contract too wide to list them, the ones it says it draws', (() => {
+  const wide = { ...contract, invalid: null, drawn: [{ disabled: [false], size: ['l'] }, { state: ['rest'], size: ['s'] }] }, got = combinations(wide, map).map((w) => [w.size, w.disabled, w.state].join()).sort();
+  let refused = false; try { combinations({ ...wide, drawn: undefined }, map); } catch (e) { refused = e.code === 'DRAWN_UNKNOWN'; }
+  return refused && got.join(' ') === 'l,false,hover l,false,rest s,false,rest s,true,rest'; })());
+
 ok('a combination becomes the story\'s args and the pointer state to force',
   JSON.stringify(argsFor({ size: 's', disabled: true, state: 'hover', icon: false }, map)) === JSON.stringify({ args: { children: 'Go', size: 's', disabled: true }, pseudo: 'hover' })
   && argsFor({ role: 'tertiary' }, { props: { role: { arg: 'variant', values: { tertiary: 'text' } } } }).args.variant === 'text');

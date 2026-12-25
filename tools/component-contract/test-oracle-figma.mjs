@@ -440,6 +440,16 @@ const contract = () => ({ contract: 1, component: 'Chip', props: { size: { type:
     // covers oracle: padding fill-solid size-hug text-prop text-style radius-uniform variant
     assert.ok(kinds(compareContract('chip', setNode, c, ctx)).includes(kind), `a changed ${kind} is caught`);
   }
+  // a set of over 4,096 combinations: each variant is one the contract draws, and it draws no more; asked of one answer a
+  // contract (layers.mjs drawnIn), never made again for each variant (report e4e47068: 5.9 s of a run of 0.2)
+  { const names = [...'ABCDEF'], four = ['1', '2', '3', '4'], c = contract(), wide = structuredClone(setNode); let made = 0;
+    for (const k of names) { wide.componentPropertyDefinitions[k] = { type: 'VARIANT', defaultValue: '1', variantOptions: four }; c.props[k.toLowerCase()] = { type: 'enum', values: four, default: '1', figma: k }; }
+    const at = (v, b) => ({ ...structuredClone(v), name: `${v.name}, ${names.map((k) => `${k}=${k === 'B' ? b : 1}`).join(', ')}` });
+    wide.children = four.flatMap((b) => setNode.children.map((v) => at(v, b)));
+    const says = (b) => { const drawn = [{ ...Object.fromEntries(names.map((k) => [k.toLowerCase(), ['1']])), b }]; drawn.map = function (f) { made++; return Array.prototype.map.call(this, f); }; return kinds(compareContract('chip', wide, { ...c, invalid: null, drawn }, ctx)).filter((k) => k === 'contract:drawn' || k.startsWith('contract:drawn,')); };
+    assert.deepEqual([says(four), made], [[], 1], 'the ones drawn agree, asked of one answer');
+    assert.deepEqual([says(['1', '2', '3']).length, says(four.slice(1)).length > 0], [3, true], 'a variant it does not draw is caught, and how many');
+    { const more = compareContract('chip', wide, { ...c, invalid: null, drawn: [{ ...Object.fromEntries(names.slice(1).map((k) => [k.toLowerCase(), ['1']])), b: four }] }, ctx); assert.deepEqual(more.rows.filter((r) => /drawn, how many/.test(r.kind)).map((r) => [r.figma, r.ours]), [[8, 32]], 'and one it draws that Figma does not'); } }
   // a vector's per-vertex radius (mixed) is the walk's word, which REST never states: a named skip, not a row
   { const c = contract(); c.anatomy.root.radius = 'mixed'; const square = structuredClone(setNode); for (const v of square.children) delete v.cornerRadius;
     const r = compareContract('chip', square, c, ctx); assert.ok(!kinds(r).includes('contract:radius') && Object.keys(r.skipped).some((k) => /mixed/.test(k)), 'mixed: skipped by name'); }

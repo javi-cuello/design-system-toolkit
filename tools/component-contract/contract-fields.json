@@ -25,7 +25,7 @@
 "color.spacing": ["x","y"],
 "colorRanges": ["color","end","fillStyle","start"],
 "constraints": ["horizontal","vertical"],
-"contract": ["anatomy","asWalked","clipFolded","component","contract","figma","glyphs","hugHeld","invalid","open","outgrown","props","unstated","variants","when"],
+"contract": ["anatomy","asWalked","clipFolded","component","contract","drawn","figma","glyphs","hugHeld","invalid","open","outgrown","props","unstated","variants","when"],
 "hiddenFills": ["at","paint"],
 "hiddenFills.paint": ["horizontalAlignment","opacity","scaleMode","scalingFactor","spacing","tileType","type","verticalAlignment"],
 "hiddenFills.paint.spacing": ["x","y"],

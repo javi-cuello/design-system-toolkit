@@ -11,6 +11,7 @@
    older derive.cjs may have written: a default, and a field no list names, each said instead. */
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import { drawnIn } from './layers.mjs';
 import FEATURES from './capabilities.json' with { type: 'json' };
 import CONTRACT_FIELDS from './contract-fields.json' with { type: 'json' };
 import { FEATURE_FIELDS, noFigmaFieldAt } from './feature-fields.mjs';
@@ -33,12 +34,14 @@ export function figmaSide(contract) {
   });
   // a combination not drawn that names one: as for a variant
   const invalid = Array.isArray(contract.invalid) ? contract.invalid.flatMap((x) => (Object.keys(x).some((k) => k in def && x[k] !== def[k]) ? [] : [Object.fromEntries(Object.entries(x).filter(([k]) => !(k in def)))])).filter((x) => Object.keys(x).length) : contract.invalid;
+  // (a set of those drawn, `drawn`: at the default, where it holds there)
+  const drawn = Array.isArray(contract.drawn) ? contract.drawn.flatMap((x) => (Object.keys(x).some((k) => k in def && ![].concat(x[k]).includes(def[k])) ? [] : [Object.fromEntries(Object.entries(x).filter(([k]) => !(k in def)))])) : undefined;
   // and an icon's folded clip (derive's clipFolded): a combination as an invalid one, but one emptied holds everywhere
   const atDefault = (x) => (Object.keys(x).some((k) => k in def && x[k] !== def[k]) ? [] : [Object.fromEntries(Object.entries(x).filter(([k]) => !(k in def)))]);
   // (and a hug kept at a size, derive's hugHeld, alike)
   const atDefaults = (m) => (m && typeof m === 'object' ? Object.fromEntries(Object.entries(m).map(([id, cs]) => [id, (Array.isArray(cs) ? cs : []).flatMap(atDefault)]).filter(([, cs]) => cs.length)) : undefined);
   const clipFolded = atDefaults(contract.clipFolded), hugHeld = atDefaults(contract.hugHeld), outgrown = atDefaults(contract.outgrown);
-  return { ...contract, props, variants, ...(invalid !== undefined && { invalid }), ...(clipFolded && { clipFolded }), ...(hugHeld && { hugHeld }), ...(outgrown && { outgrown }) };
+  return { ...contract, props, variants, ...(invalid !== undefined && { invalid }), ...(drawn && { drawn }), ...(clipFolded && { clipFolded }), ...(hugHeld && { hugHeld }), ...(outgrown && { outgrown }) };
 }
 
 /* The places inside a part and what the lists hold there: { fields, css }, `fields` those Figma holds, `css` those only
@@ -235,9 +238,11 @@ export function takeFrom(official, reading, { gen = false } = {}) {
     if (there) there.set = { ...there.set, ...Object.fromEntries(own) }; else place({ when: { ...when }, set: Object.fromEntries(own), ...(v.combination && { combination: true }) });
   }
   for (const x of (official.invalid || []).filter(named)) {
+    // (one Figma still draws nothing at, said by the combinations it does draw: ruled out already)
+    if (!off(x) && out.drawn && !drawnIn(out)(less(x))) continue;
     const i = Array.isArray(out.invalid) ? out.invalid.findIndex((y) => same(y, less(x))) : -1;
-    if (off(x) && chosen(x) && (out.invalid === undefined || Array.isArray(out.invalid))) out.invalid = [...(out.invalid || []), structuredClone(x)];
-    else if (!off(x) && i >= 0) out.invalid[i] = structuredClone(x);
+    if (off(x) && chosen(x) && (out.invalid === undefined || Array.isArray(out.invalid) || out.drawn)) out.invalid = [...(out.invalid || []), structuredClone(x)];
+    else if (!off(x) && i >= 0) out.invalid = out.invalid.with(i, structuredClone(x)); // (a new list: drawnIn is made once of each)
     else say(`the combination ruled out at ${words(x)}: Figma no longer has it to rule out`);
   }
   for (const [id, w] of Object.entries(official.when || {})) {

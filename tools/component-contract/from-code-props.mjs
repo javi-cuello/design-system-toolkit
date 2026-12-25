@@ -751,7 +751,7 @@ function takeDrivers(props, drawn, read) {
     const above = (c) => { const up = new Set([id]); for (const x of up) for (const e of forms(c, x)) if (e.parent) up.add(e.parent); return up; };
     const cut = (c) => { const ids = above(c); return { props: drawn.props, anatomy: c.anatomy, variants: (c.variants || []).filter((v) => ['swappedBy', 'component', 'key'].some((f) => `${id}.${f}` in (v.set || {})) || [...Object.keys(v.add || {}), ...(v.remove || [])].some((x) => ids.has(x))) }; };
     const a = cut(drawn), b = cut(next);
-    const alike = combinations({ props: { ...props, ...drawn.props }, variants: [...a.variants, ...b.variants], invalid: drawn.invalid }).every((w) => {
+    const alike = combinations({ props: { ...props, ...drawn.props }, variants: [...a.variants, ...b.variants], invalid: drawn.invalid, drawn: drawn.drawn }).every((w) => {
       const x = expand(a, w)[id], y = expand(b, w)[id];
       return !x || !y || ((x.swappedBy || null) === (y.swappedBy || null) && (!x.swappedBy || (x.key && y.key ? x.key === y.key : !!y.component && x.component === y.component)));
     });

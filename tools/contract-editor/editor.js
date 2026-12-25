@@ -1,4 +1,4 @@
-import { propKey, spellValue, valueIds } from '../component-contract/layers.mjs';
+import { drawnIn, drawnKnown, propKey, spellValue, valueIds } from '../component-contract/layers.mjs';
 // two options are one when they spell alike, signs and all (`a` and `A`); `-50` and `+50` are two (layers.mjs valueIds)
 const sameOption = (a, b) => spellValue(a) === spellValue(b);
 import { blocks, libraryBlocks, suggest, toContract, fromContract, problems, nameClash, move, kebab, camel, draft, applyKind, kindOf, contractProblems, CODE_ONLY, SIDES } from './props.mjs';
@@ -696,8 +696,9 @@ function openProp(d, { isNew = false, at = state.drafts.length } = {}) {
       const key = d.was || propKey(state.drafts, d), now = propKey(state.drafts, d), to = (x) => (typeof x === 'string' && x in work.renamed ? work.renamed[x] : x);
       const named = (w) => (w && key in w ? { ...w, [key]: Array.isArray(w[key]) ? w[key].map(to) : to(w[key]) } : w);
       state.base.variants = (state.base.variants || []).map((v) => ({ ...v, when: named(v.when) }));
-      if (state.base.invalid) state.base.invalid = state.base.invalid.map(named);
+      for (const f of ['invalid', 'drawn']) if (state.base[f]) state.base[f] = state.base[f].map(named);
       if (state.base.when) state.base.when = Object.fromEntries(Object.entries(state.base.when).map(([id, c]) => [id, named(c)]));
+      if (work.had) work.had = work.had.map(to);
       for (const w of [viewing, filterAt]) if (w && now in w) w[now] = to(w[now]);
       delete work.renamed;
     }
@@ -904,7 +905,7 @@ function remove(i) {
   // what goes with it: the variants, combinations and conditions that name it (said, and back on Undo)
   // as the contract names it: the key it was read with, before any rename
   const k = state.drafts[i].was || propKey(state.drafts, state.drafts[i]);
-  const named = (state.base.variants || []).filter((v) => k in (v.when || {})).length + (state.base.invalid || []).filter((w) => k in (w || {})).length;
+  const named = (state.base.variants || []).filter((v) => k in (v.when || {})).length + [...(state.base.invalid || []), ...(state.base.drawn || [])].filter((w) => k in (w || {})).length;
   const base = state.base;
   const [d] = state.drafts.splice(i, 1);
   if (!state.drafts.length) state.base = {}; // an emptied list is a new contract, not the opened one
@@ -1287,11 +1288,12 @@ function renderStage() {
   // only combinations Figma draws are offered: a value that would leave one undrawn (Disabled on at Focus) moves the other
   // props, one at a time, to their default or else their first value that draws, as Figma snaps an instance to a variant it has
   const at = () => Object.fromEntries(all.map((x) => [x.key, x.key in viewing ? viewing[x.key] : x.default]));
-  const drawn = (m) => !(c.invalid || []).some((w) => Object.entries(w).every(([k, v]) => [].concat(v).includes(m[k])));
+  // (a contract that does not say which are drawn moves nothing and leaves no value out, and that is said above them)
+  const drawn = drawnKnown(c) && drawnIn(c);
   const put = (x, val) => {
     set1(x, val);
     for (const y of all) {
-      if (y === x || drawn(at())) continue;
+      if (!drawn || y === x || drawn(at())) continue;
       const to = [y.default, ...y.values].find((v) => drawn({ ...at(), [y.key]: v }));
       if (to !== undefined) set1(y, to);
     }
@@ -1300,6 +1302,7 @@ function renderStage() {
     el('header', { class: 'ce-views-at__head' }, el('h3', { id: 'views-at-title', text: 'Properties' }),
       Object.keys(viewing).length || Object.keys(offDefault(c, variantValues(c))).length ? withSvg(el('button', { type: 'button', class: 'button button--ghost ce-views-at__reset', 'data-view-default': true, 'aria-label': 'Back to default', title: 'Back to default',
         onclick: () => { viewing = {}; renderParts({ stage: '[data-picker], [data-switch]' }); } }), '<path d="M4 12a8 8 0 1 0 2.3-5.6"/><path d="M4 4v4.5h4.5"/>') : null),
+    drawn ? null : el('p', { class: 'ce-hint', 'data-drawn-unknown': true, text: 'Which combinations are drawn is not recorded, so every value is offered.' }),
     // and an on/off that shows a part, as Figma's panel lists it; it only draws, so an edit stays the variant's (variantValues)
     // an on/off that only shows a part starts On, as the part is drawn; Off takes it away
     ...all.filter((x) => keys.includes(x.key) || shows(x)).map((x) => (shows(x) && !keys.includes(x.key) && !x.default ? { ...x, default: true } : x)).map((x) => {
@@ -1310,7 +1313,7 @@ function renderStage() {
             onchange: (ev) => { put(x, ev.target.checked); renderParts({ stage: `[data-switch="${x.name}"]` }); } }));
       }
       const to = (v) => { const val = x.values.find((y) => String(y) === v); put(x, val === undefined ? x.default : val); renderParts({ stage: `[data-picker="${x.name}"]` }); };
-      return picker(x.name, x.values.map((v, i) => ({ name: String(v), label: x.labels[i], v })).filter((o) => drawn({ ...at(), [x.key]: o.v })).map(({ name, label }) => ({ name, label })), String(now), to, { clearable: false, noun: 'value' });
+      return picker(x.name, x.values.map((v, i) => ({ name: String(v), label: x.labels[i], v })).filter((o) => !drawn || drawn({ ...at(), [x.key]: o.v })).map(({ name, label }) => ({ name, label })), String(now), to, { clearable: false, noun: 'value' });
     }));
   // the component's name above its outer box, as Figma labels a frame: pointed at or clicked, it is the outer box
   // a part an on/off shows is drawn as any part until that switch is turned Off
@@ -2265,7 +2268,6 @@ const empty = (title, text, action) => el('div', { class: 'ce-empty' }, el('h3',
 function renderVariants() {
   const now = contractNow();
   const vs = now.variants || [];
-  const invalid = now.invalid || [];
   const dark = isDark();
   // a value: a colour token by its last name beside its swatch, a length or style by its last name, its full name on hover
   // a token by its last name, or as much of its path as tells it from the one beside it (Neutral/inverse-rest, Danger/inverse-rest)
@@ -2365,7 +2367,7 @@ function renderVariants() {
   const had = document.activeElement;
   const back = had && $('[data-variants]').contains(had) ? ['data-with-booleans', 'data-combo', 'data-alone'].filter((a) => had.hasAttribute(a)).map((a) => `[${a}="${CSS.escape(had.getAttribute(a))}"]`)[0] : null;
   // no variant property: one look, said in place of the grid and the panel both, with the way to add one in a draft
-  const grid = variantGrid(now, invalid);
+  const grid = variantGrid(now);
   if (grid) $('[data-variants]').replaceChildren(grid, panel);
   else $('[data-variants]').replaceChildren(empty('One look', readOnly() ? 'It has no variant properties, so Figma draws it once.' : 'Add a variant property in Props to draw it more than one way.',
     readOnly() ? null : el('button', { type: 'button', class: 'button', text: 'Go to Props', onclick: () => { showView('props'); $('[data-view="props"]').focus(); } })));
@@ -2397,9 +2399,9 @@ function renderVariants() {
  * value alone, at the defaults, and a diamond marks a cell whose values change
  * each other (`crossings` in variants.mjs).
  */
-function variantGrid(c, invalid) {
+function variantGrid(c) {
   const all = choosers(c);
-  const keys = [...new Set([...variantKeys(c), ...invalid.flatMap((w) => Object.keys(w)), ...(withBooleans ? flags(c) : [])])].filter((k) => all.some((x) => x.key === k));
+  const keys = [...new Set([...variantKeys(c), ...[...(c.invalid || []), ...(c.drawn || [])].flatMap((w) => Object.keys(w)), ...(withBooleans ? flags(c) : [])])].filter((k) => all.some((x) => x.key === k));
   if (!keys.length) return '';
   // shown only where there is an on/off property to cross
   const toggle = flags(c).length ? el('label', { class: 'ce-vgrid__toggle' }, el('span', { text: 'Include booleans' }),
@@ -2418,8 +2420,8 @@ function variantGrid(c, invalid) {
   const cols = product(across), rows = product(down);
   const start = filterStart(c);
   const chosen = Object.fromEntries(keys.map((k) => [k, k in filterAt ? filterAt[k] : k in start ? start[k] : of(k).default]));
-  // a combination not drawn: one each of whose values a not-drawn entry names (a value it leaves out is any)
-  const not = (m) => invalid.some((w) => Object.entries(w).every(([k, v]) => [].concat(v).includes(m[k])));
+  // a combination not drawn, as every reader asks it (layers.mjs drawnIn); a contract that does not say is told so, above the grid
+  const known = drawnKnown(c), drawn = known && drawnIn(c), not = (m) => known && !drawn(m);
   const name = (m) => keys.map((k) => said(k, m[k])).join(', ');
   const crossed = crossings(c);
   let crossing = 0;
@@ -2450,7 +2452,7 @@ function variantGrid(c, invalid) {
   const body = rows.map((r, n) => el('tr', {}, ...down.map((k, i) => (n % span(down, i) ? null : header(k, r[k], { scope: 'rowgroup', rowspan: span(down, i) }))).filter(Boolean),
     ...cols.map((m, j) => cell({ ...r, ...m }, j))));
   const missing = rows.reduce((n, r) => n + cols.filter((m) => not({ ...r, ...m })).length, 0);
-  return el('section', { class: 'ce-vcard ce-vgrid' }, el('header', { class: 'ce-vgrid__head' }, el('h3', { text: `${rows.length * cols.length} combinations${missing ? ` (${missing} not drawn)` : ''}` }), toggle),
+  return el('section', { class: 'ce-vcard ce-vgrid' }, el('header', { class: 'ce-vgrid__head' }, el('h3', { text: `${rows.length * cols.length} combinations${missing ? ` (${missing} not drawn)` : known ? '' : ' (which are drawn is not recorded)'}` }), toggle),
     crossing ? el('p', { class: 'ce-vgrid__key' }, el('span', { class: 'ce-vgrid__dot ce-vgrid__dot--crossed', 'aria-hidden': 'true' }), ` ${crossing} where values change each other`) : null,
     el('div', { class: 'ce-vgrid__scroll' }, el('table', { class: 'ce-vgrid__table', onpointerover: crosshair, onpointerleave: crosshair }, el('thead', {}, ...head), el('tbody', {}, ...body))));
 }
@@ -3115,7 +3117,7 @@ function stale() {
     props.removed.length ? `props removed: ${props.removed.join(', ')}` : null,
     props.changed.length ? `props changed: ${props.changed.join(', ')}` : null,
     [n(parts.added, 'part added'), n(parts.removed, 'part removed'), n(parts.changed, 'part changed')].filter(Boolean).join(', ') || null,
-    same(was.variants, now.variants) && same(was.invalid, now.invalid) ? null : 'its variants changed',
+    same(was.variants, now.variants) && same(was.invalid, now.invalid) && same(was.drawn, now.drawn) ? null : 'its variants changed',
   ].filter(Boolean);
   box.replaceChildren(
     el('p', {}, el('strong', { text: source === 'contract' ? `${now.component}'s official contract has changed since this draft began. ` : `Figma has changed ${now.component} since this draft began. ` }), el('span', { text: said.length ? `${said.join('; ')}.` : 'Its metadata changed.' })),
@@ -3282,7 +3284,7 @@ function propose(side) {
   const to = contractNow();
   download(`${slug()}.proposal.json`, JSON.stringify({ proposal: 1, component: state.component.trim(), project: connected, for: side, at: new Date().toISOString(),
     changes: { props: keyDiff(from.props, to.props), anatomy: keyDiff(from.anatomy, to.anatomy), when: keyDiff(from.when, to.when),
-      variants: same(from.variants, to.variants) ? 'same' : 'changed', invalid: same(from.invalid, to.invalid) ? 'same' : 'changed' }, from, to }, null, 2) + '\n');
+      variants: same(from.variants, to.variants) ? 'same' : 'changed', invalid: same(from.invalid, to.invalid) && same(from.drawn, to.drawn) ? 'same' : 'changed' }, from, to }, null, 2) + '\n');
 }
 async function pullFigma() {
   status('Reading the snapshot again…');

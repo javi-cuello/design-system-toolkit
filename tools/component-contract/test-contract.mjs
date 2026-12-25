@@ -241,7 +241,8 @@ const trio = derive(trioSpec);
 ok('what three props change together is a layer of the three, and every combination rebuilds from it',
   trio.variants.some((v) => JSON.stringify(v.when) === '{"x":"b","y":"d","z":"f"}' && !v.combination) && !trio.variants.some((v) => v.combination) && selfCheck(trioSpec, trio).length === 0);
 // covers derive: variant
-ok('combinations too many to list are said to be unlisted, never left to read as all valid', derive(wide).invalid === null);
+ok('combinations too many to list are said to be unlisted, never left to read as all valid, and the ones drawn are said', derive(wide).invalid === null
+  && derive(wide).drawn.map((w) => Object.values(w).join(' ')).join() === '1,2 1 1 1 1 1 1' && !trio.drawn);
 
 // A set named with " / " in it: the instance resolves to the stored name, never to the cut at the first " / ".
 {
@@ -255,7 +256,7 @@ ok('combinations too many to list are said to be unlisted, never left to read as
 }
 
 // The state axis and its pointer states are settings, the project's where the
-// caller passes them (projects.cjs deriveOptions), never literals in derive.
+// caller passes them (projects.cjs deriveOptions).
 {
   const { deriveOptions } = require('../snapshot/projects.cjs');
   // covers derive: state-hover

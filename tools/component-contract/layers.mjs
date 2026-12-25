@@ -34,6 +34,70 @@ export const groupOf = (name) => name.slice(0, name.lastIndexOf('/') + 1);
 /* Whether a combination (a contract's `invalid` entry, a `clipFolded` or `hugHeld` one: props by their values, a key left out any
    value) holds at a point of the grid: every key it names alike. */
 export const holdsAt = (c, at) => Object.entries(c).every(([k, v]) => at[k] === v);
+
+/* Which combinations of its props a contract draws, the one owner of the question: every reader asks it here, none reads
+   `invalid` for itself. Said one of two ways by derive.cjs: `invalid`, the combinations not drawn, or past 4,096 of them
+   `invalid: null` (not listed) and `drawn`, those that are, each entry a set of them: a value or a list of values a prop,
+   one left out being any. Both may stand (a combination ruled out beside `drawn`): drawn is then what `drawn` holds and
+   `invalid` does not. No `invalid` at all is all of them drawn; a null with no `drawn` says neither, and is refused here:
+   read as an empty list, it made a sheet promise 14,400 combinations of a set that draws 453 (report e4e47068). */
+export const drawnKnown = (c) => !c || c.invalid !== null || Array.isArray(c.drawn);
+// (what settles it: a stored contract is derived again, and an official one takes them from that, official.mjs withDrawn)
+const SAYS_NONE = (c) => `${c.component || 'a contract'}: it does not say which combinations are drawn (\`invalid: null\`, no \`drawn\`), so none is read as drawn or as not. Derive the library's stored contracts again: node tools/component-contract/write.cjs <the snapshot's components folder>. If it is an official contract${c.figma && c.figma.key ? ` (contracts/${c.figma.key}.json)` : ''} and is still refused, its props are not Figma's: open it in the contract editor (node tools/contract-editor/serve.mjs) and take Figma's version, or write its \`drawn\` in that file`;
+/* → whether the contract draws a combination `m`. One that names only some props is drawn where some combination of the
+   others is by `drawn`, and is not where an entry of `invalid` naming no other holds (drawnSomewhere asks it whole). Made
+   once a contract, for as long as its two lists are the ones it was made of: a list is replaced, never written into. */
+const DRAWN_IN = new WeakMap();
+export function drawnIn(c) {
+  if (!drawnKnown(c)) throw Object.assign(new Error(SAYS_NONE(c)), { code: 'DRAWN_UNKNOWN' });
+  const { invalid, drawn } = c || {}, had = c && DRAWN_IN.get(c);
+  if (had && had.invalid === invalid && had.drawn === drawn) return had.ask;
+  const key = (vs) => JSON.stringify(vs.map(String)), groups = new Map(), cells = Array.isArray(drawn) ? drawn.map((w) => Object.entries(w).map(([k, v]) => [k, new Set([].concat(v).map(String))])) : null;
+  // (the entries of `invalid` by the props they name, so a long list is one look-up each: 245,760 combinations against 242)
+  for (const w of invalid || []) {
+    const ks = Object.keys(w).sort(), g = ks.join('\0');
+    if (!groups.has(g)) groups.set(g, { ks, not: new Set() });
+    for (const vs of ks.reduce((rows, k) => rows.flatMap((r) => [].concat(w[k]).map((v) => [...r, v])), [[]])) groups.get(g).not.add(key(vs));
+  }
+  const ask = (m) => (!cells || cells.some((x) => x.every(([k, vs]) => !(k in m) || vs.has(String(m[k])))))
+    && ![...groups.values()].some(({ ks, not }) => ks.every((k) => k in m) && not.has(key(ks.map((k) => m[k]))));
+  if (c) DRAWN_IN.set(c, { invalid, drawn, ask });
+  return ask;
+}
+/* The combinations of `axes` ([[prop, its values]]) a contract draws, in the axes' order: never the whole product of a set
+   whose `drawn` says few. */
+export function drawnGrid(c, axes) {
+  const drawn = drawnIn(c), few = Array.isArray((c || {}).drawn);
+  const out = axes.reduce((acc, [k, vs]) => { const next = acc.flatMap((m) => vs.map((v) => ({ ...m, [k]: v }))); return few ? next.filter(drawn) : next; }, [{}]);
+  return few ? out : out.filter(drawn);
+}
+/* Every value a contract's prop is drawn at. */
+export const valuesOf = (c, k) => { const p = (c.props || {})[k] || {}; return p.type === 'boolean' ? [false, true] : p.values || [p.default]; };
+/* Whether a contract draws some combination holding `m`, over the props its undrawn ones name beside m's. */
+export function drawnSomewhere(c, m) {
+  if (!drawnIn(c)(m)) return false;
+  const names = new Set((c.invalid || []).filter((w) => Object.entries(w).every(([k, v]) => !(k in m) || [].concat(v).includes(m[k]))).flatMap((w) => Object.keys(w).filter((k) => !(k in m))));
+  return !names.size || drawnGrid(c, [...Object.entries(m).map(([k, v]) => [k, [v]]), ...[...names].map((k) => [k, valuesOf(c, k)])]).length > 0;
+}
+/* The kinds a contract draws at one value of prop `key` and not at another: { axes, kinds }, each kind a combination of the
+   axes, the other props the contract's undrawn or drawn combinations tell those two by (`tells`: which props can). */
+export function drawnApart(c, key, at, not, tells) {
+  const two = (w) => key in w && [].concat(w[key]).some((v) => v === at || v === not), drawn = drawnIn(c);
+  const names = new Set([...(c.invalid || []).filter(two), ...(c.drawn || [])].flatMap(Object.keys));
+  const axes = [...names].filter((k) => k !== key && tells(k)).sort().map((k) => [k, valuesOf(c, k)]);
+  return { axes, kinds: drawnGrid(c, [[key, [at]], ...axes]).filter((m) => !drawn({ ...m, [key]: not })) };
+}
+/* Combinations said in as few entries as merge exactly: those alike but for one of `axes` are one, with the values they have
+   there as a list, and one at every value is left out. Never more entries than combinations. */
+export function fewest(rows, axes) {
+  let out = [...new Map(rows.map((r) => { const e = axes.map(([k]) => [r[k]]); return [JSON.stringify(e), e]; })).values()];
+  axes.forEach(([, values], i) => {
+    const by = new Map();
+    for (const r of out) { const k = JSON.stringify(r.filter((_, j) => j !== i)); if (!by.has(k)) by.set(k, r.map((vs, j) => (j === i ? [] : vs))); by.get(k)[i].push(...r[i]); }
+    out = [...by.values()].map((r) => r.map((vs, j) => (j === i ? values.filter((v) => vs.includes(v)) : vs)));
+  });
+  return out.map((r) => Object.fromEntries(axes.map(([k, values], i) => [k, r[i], values.length]).filter(([, vs, n]) => vs.length < n).map(([k, vs]) => [k, vs])));
+}
 /* Whether two combinations can hold at one point: no prop both name at two values. */
 export const meets = (a, b) => Object.entries(a).every(([k, v]) => !(k in b) || b[k] === v);
 

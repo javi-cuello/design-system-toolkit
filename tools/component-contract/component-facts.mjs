@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { expand, variantDefaults, kebab, openForeign, swapsOf } from './layers.mjs';
+import { drawnIn, drawnGrid, expand, variantDefaults, kebab, openForeign, swapsOf, valuesOf } from './layers.mjs';
 import { holds, NOTE, MADE, outlineOf, strokeWidths, isRow, leavesFlow } from './css.mjs';
 import { blendToCss, vectorAsSvg, belowZero, clipsOverflow, CLEARED, UNCLIPPED } from './rules.mjs';
 import { cssName } from '../tokens/names.mjs';
@@ -435,10 +435,10 @@ export function ringCovered(c, t = HOUSE) {
     // (every combination the sheet draws, each at a focus state of a prop no variant names, where it holds none: such a
     // prop's states are the browser's, drawn over every combination)
     const foci = Object.entries(c.props || {}).flatMap(([k, p]) => (p.role === 'interaction' ? (p.values || []).filter((v) => drawsFocus(ps[v])).map((v) => [k, v]) : []));
-    const invalid = (w) => (c.invalid || []).some((x) => Object.entries(x).every(([k, v]) => String(w[k]) === String(v)));
+    const drawn = drawnIn(c);
     for (const m of combinations(c).flatMap((m) => (focus({ ...D, ...m }) ? [m] : foci.filter(([k]) => !(k in m)).map(([k, v]) => ({ ...m, [k]: v }))))) {
       const when = { ...D, ...m };
-      if (!focus(when) || invalid(when)) continue;
+      if (!focus(when) || !drawn(when)) continue;
       const A = expand(c, when);
       for (const [id, e] of Object.entries(A)) {
         if (out.has(id) || !e || e.position !== 'absolute' || !ringShape(c, when, id, e, A, t)) continue;
@@ -702,15 +702,11 @@ export function indicesAt(rules, full) {
 }
 
 /* Every combination the grid draws: each prop a layer is chosen by, across its values, less those not drawn. */
-const INVALID = new WeakMap();
-export function combinations(c) {
+export const chosenBy = (c) => {
   const keys = [...new Set((c.variants || []).flatMap((v) => Object.keys(v.when || {})))];
-  const values = (k) => { const p = c.props[k] || {}; return p.type === 'boolean' ? [false, true] : p.values || [p.default]; };
-  // (by an index, as rulesAt finds rules: a list item's 245,760 against its 242 left out took five seconds one by one)
-  const out = INVALID.get(c) || (c.invalid || []).map((w) => ({ when: w })); INVALID.set(c, out);
-  const invalid = (m) => indicesAt(out, m).length > 0;
-  return keys.reduce((acc, k) => acc.flatMap((m) => values(k).map((v) => ({ ...m, [k]: v }))), [{}]).filter((m) => !invalid(m));
-}
+  return keys.map((k) => [k, valuesOf(c, k)]);
+};
+export const combinations = (c) => drawnGrid(c, chosenBy(c));
 export const findAdded = (c, id) => (c.variants || []).map((v) => (v.add || {})[id]).find(Boolean);
 // a part's name in a selector: its id's last part, the whole id where two parts would share it (how many parts end in each
 // name, kept per contract as copyOf's answer is: asked for every selector of every sheet that reaches the component)

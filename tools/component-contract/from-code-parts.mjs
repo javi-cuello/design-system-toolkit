@@ -1,7 +1,7 @@
 /* What from-code.mjs reads of a placed part: who wrote its styles, what it holds, its joined properties, its padding and
    the component it stands for. Reached through from-code.mjs only. */
 import { createRequire } from 'node:module';
-import { setValue, isProp, figmaNames, swapsOf, swapIn, everyLayer } from './layers.mjs';
+import { drawnIn, setValue, isProp, figmaNames, swapsOf, swapIn, everyLayer } from './layers.mjs';
 import { glyphOnly } from './rules.mjs';
 import { byCodePoint } from '../shared/output.mjs';
 import { variantDefaults, expand } from './from-code-boxes.mjs';
@@ -372,7 +372,7 @@ export function designDraws(design, props, defaults, list, comboOf, axes) {
   for (const [dk, dv] of opts.values()) { if (dk in moved) return false; moved[dk] = dv; }
   if (Object.keys(moved).length < list.length) return false;
   const c = { ...variantDefaults(design), ...comboOf(defaults), ...moved };
-  return !(design.invalid || []).some((w) => Object.entries(w).every(([k, v]) => String(c[k]) === String(v)));
+  return drawnIn(design)(c);
 }
 
 /* A code boolean that is a value of one of the design's enums: the enum takes the value, and the boolean goes; a

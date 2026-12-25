@@ -38,7 +38,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { officials, homeIn } from './official.mjs';
-import { expand, drawLayers, stacked, variantDefaults, kebab, camel, placedOf as heldBy, contractLibrary, openForeign, foreignOpened, takenByPlace, swapsOf, placedGlyphIn, defaultGlyphIn, everyLayer } from './layers.mjs';
+import { drawnIn, drawnApart, drawnSomewhere, fewest, expand, drawLayers, stacked, variantDefaults, kebab, camel, placedOf as heldBy, contractLibrary, openForeign, foreignOpened, takenByPlace, swapsOf, placedGlyphIn, defaultGlyphIn, everyLayer } from './layers.mjs';
 import { foldedDraft, foldedLibrary, unfolded, plainOf } from './fold-states.mjs';
 import { declarations, holds, rem, MADE, borderBox, outlineOf, strokeWidths, strokeChannel, isColumn, isRow, isReversed, leavesFlow } from './css.mjs';
 import { FIGMA_STACKS, CENTRE_SHIFT, INLINE_SIGNS, belowZero, splitsParagraphs, heldOpacity, heldGlyph, loneGlyph, bareGlyph, glyphOnly, rawColour, siblingOrder, liftsAlone, clipsOverflow, spillingParts, CLEARED, hookName, sameDecl, maskCuts, INLINE_SIGN, topWords } from './rules.mjs';
@@ -48,7 +48,7 @@ import { cssName, tokenProperty } from '../tokens/names.mjs';
 import { propAttr, IDENT } from '../shared/prop-attr.mjs';
 import RENDERING from './html-rendering.json' with { type: 'json' };
 import { implicitRole, variants } from '../shared/kb-facts.mjs';
-import { words, filled, holderOf, HOUSE, pseudoClasses, drawsFocus, ELEMENTS, said, namer, tokenWrites, tokenNames, elementSaid, PROJECTS, settingsOfContract, settingFor, textEntryOf, entryProps, isSelect, entryOf, entryTexts, holdsTarget, controlOf, kindBlocks, rolesOf, kindAsks, formOf, holdsByName, layerElement, hostedCell, hostCellOf, wrappedOf, boundRoleOf, controlSel, placedIn, through, checkedAxisOf, checkedKey, controlsOf, vectorSvgOf, ringOf, focusedAt, ringShape, ringBox, ringCovered, lifted, SIDES4, strokeOutline, paints, allOf, standIn, indicesAt, combinations, findAdded, partSeg, framesOf, ringSettings, markupByHand } from './component-facts.mjs';
+import { chosenBy, words, filled, holderOf, HOUSE, pseudoClasses, drawsFocus, ELEMENTS, said, namer, tokenWrites, tokenNames, elementSaid, PROJECTS, settingsOfContract, settingFor, textEntryOf, entryProps, isSelect, entryOf, entryTexts, holdsTarget, controlOf, kindBlocks, rolesOf, kindAsks, formOf, holdsByName, layerElement, hostedCell, hostCellOf, wrappedOf, boundRoleOf, controlSel, placedIn, through, checkedAxisOf, checkedKey, controlsOf, vectorSvgOf, ringOf, focusedAt, ringShape, ringBox, ringCovered, lifted, SIDES4, strokeOutline, paints, allOf, standIn, indicesAt, combinations, findAdded, partSeg, framesOf, ringSettings, markupByHand } from './component-facts.mjs';
 export { MARKUP_BANNER, HOUSE, pseudoClasses, PREFIX, said, namer, cssTakes, tokenNames, settingsOfContract, settingFor, entryProps, entryOf, controlOf, rolesOf, kindAsks, formOf, layerElement, ofTable, hostedCell, hostCellOf, CHECKED, wrappedOf, boundRoleOf, controlSel, placedIn, checkedAxisOf, checkedKey, vectorSvgOf, ringOf, ringCovered, ringOver, paintReach, combinations, partSeg, ringSettings, markupByHand } from './component-facts.mjs';
 
 const require = createRequire(import.meta.url);
@@ -1153,21 +1153,12 @@ const heldIn = (c, id, mains = () => null) => {
   return m ? placedIn(m) : Object.entries(c.anatomy || {}).filter(([k, x]) => k.startsWith(`${id}/`) && x.kind === 'instance').map(([, x]) => x.component);
 };
 
-/* The kinds `these` names and `those` does not, as few as they merge to: each names some props (a value or a list), a prop
-   left out being any value. Worked out kind by kind over the props either names, so two lists told by other props are one
-   question; then those alike but for one prop are one, and a prop with all its values is left out. */
-function kindsLess(these, those, props) {
-  if (!these.length) return [];
-  const names = [...new Set([...these, ...those].flatMap(Object.keys))].sort(), all = (k) => (props[k].type === 'boolean' ? [false, true] : props[k].values || []);
-  const each = (kinds) => new Map(kinds.flatMap((x) => names.reduce((rows, k) => rows.flatMap((r) => (k in x ? [].concat(x[k]) : all(k)).map((y) => [...r, y])), [[]])).map((r) => [JSON.stringify(r), r]));
-  const gone = each(those);
-  let left = [...each(these)].filter(([id]) => !gone.has(id)).map(([, r]) => r.map((y) => [y]));
-  names.forEach((k, i) => { left = [...groupBy(left, (r) => JSON.stringify(r.filter((_, j) => j !== i))).values()].map((g) => g[0].map((vs, j) => (j === i ? g.flatMap((r) => r[i]) : vs))); });
-  return left.map((r) => Object.fromEntries(names.map((k, i) => [k, r[i]]).filter(([k, vs]) => vs.length < all(k).length)));
-}
+// (what a contract answers of the combinations it draws, asked of every rule of its sheet and answered once)
+const ASKED = new WeakMap(), once = (c, q, f) => { const at = ASKED.get(c) || ASKED.set(c, new Map()).get(c); if (!at.has(q)) at.set(q, f()); return at.get(q); };
 /* The selector a prop's value is chosen by, on the root. `mains` and `library` as chain takes them, so a placed control
-   is reached as the part rules reach it. */
-export function condition(c, n, key, value, t = HOUSE, mains = null, library = {}) {
+   is reached as the part rules reach it. `given`: the values the rule asks for already, so what it says of them again is
+   left out (a list of kinds, said whole in each rule of a wide set, was 8 MB of sheet). */
+export function condition(c, n, key, value, t = HOUSE, mains = null, library = {}, given = {}) {
   const p = c.props[key] || {};
   const entry = entryOf(c);
   // the input's own state, reached down the anatomy by child combinators (code-standard rules 5 and 62)
@@ -1196,7 +1187,7 @@ export function condition(c, n, key, value, t = HOUSE, mains = null, library = {
       : ps === ':active' && control ? `:is(:active, :has(> ${control}:active))` : ps]));
     // a state the contract draws no disabled variant of does not reach a disabled control: there, a disabled box
     // hovered or focused is still drawn at rest
-    const notDrawn = (v) => dis && (c.invalid || []).some((w) => w[dis] === true && [].concat(w[key]).includes(v) && Object.keys(w).length === 2);
+    const notDrawn = (v) => dis && !drawnIn(c)({ [dis]: true, [key]: v });
     // a value's held half, where its settings give one (`stateAttributes`, a tile's "Hover (expanded)"): the attribute on
     // the box or its own control, or the state attribute at the value the settings rule held by it (the markup's own
     // spelling); a pointer state with none is the box's while none of those it shares a pseudo-class with holds
@@ -1211,15 +1202,20 @@ export function condition(c, n, key, value, t = HOUSE, mains = null, library = {
     // which yields to which is projects.cjs YIELDS, never the order the design lists them in)
     const raw = pseudoClasses(t), over = (v) => (raw[v] ? (p.values || []).filter((w) => PROJECTS.YIELDS[raw[w]] === raw[v]) : []);
     // (only where the design draws the winner: a kind with no press keeps its hover while pressed, and the press's own rule
-    // gives way there. Such kinds are the design's undrawn combinations with this state, each by all its other props; where
-    // that is `disabled` alone, `notDrawn` has it. One naming a second pointer state is not read: there the winner's rule holds)
-    const undrawn = (w) => (c.invalid || []).filter((x) => [].concat(x[key] ?? []).includes(w)).flatMap((x) => { const { [key]: _, ...kind } = x, ks = Object.keys(kind);
-      return !ks.length || (ks.length === 1 && ks[0] === dis && x[dis] === true) || ks.some((k) => !c.props[k] || c.props[k].role === 'interaction') ? [] : [kind]; });
-    const only = (v, w) => { const at = kindsLess(undrawn(w), undrawn(v), c.props).flatMap((kind) => Object.entries(kind).reduce((all, [k, vs]) => all.flatMap((a) => vs.map((y) => a + condition(c, n, k, y, t, mains, library))), ['']));
-      return at.length ? `:where(${at.join(', ')})` : ''; }; // the kinds drawn in v and not in w
+    // gives way there. The kinds drawn in v and not in w, of those the rule can meet, each by its other props: '' where
+    // there is none, null where it meets no other. Disabled is `notDrawn`'s to say where it has it, and no kind's then. A
+    // second pointer state is not read: there the winner's rule holds)
+    const only = (v, w) => {
+      const { axes, kinds } = once(c, `${key}\0${v}\0${w}\0`, () => drawnApart(c, key, v, w, (k) => c.props[k] && c.props[k].role !== 'interaction'));
+      const asked = { ...((notDrawn(v) || notDrawn(w)) && { [dis]: false }), ...given };
+      const few = fewest(kinds.filter((m) => axes.every(([k]) => !(k in asked) || m[k] === asked[k])), axes.filter(([k]) => !(k in asked)));
+      if (few.some((kind) => !Object.keys(kind).length)) return null;
+      const at = few.map((kind) => Object.entries(kind).map(([k, vs]) => { const each = vs.map((y) => condition(c, n, k, y, t, mains, library)); return each.length > 1 ? `:is(${each.join(', ')})` : each[0]; }).join(''));
+      return at.length ? `:where(${at.join(', ')})` : '';
+    };
     const holding = (v) => PS[v] + (HELD[v] ? holds(HELD[v]) : others(v)) + (notDrawn(v) ? `:not(${disabled})` : '');
-    const live = (v) => holding(v) + over(v).map((w) => `:not(${holding(w)}${only(v, w) && `:not(${only(v, w)})`})`).join('')
-      + (p.values || []).filter((x) => over(x).includes(v) && only(x, v)).map((x) => `:not(${holding(x)}${only(x, v)})`).join('');
+    const live = (v) => holding(v) + over(v).map((w) => { const at = only(v, w); return at === null ? '' : `:not(${holding(w)}${at && `:not(${at})`})`; }).join('')
+      + (p.values || []).filter((x) => over(x).includes(v)).map((x) => { const at = only(x, v); return at === '' ? '' : `:not(${holding(x)}${at || ''})`; }).join('');
     if (PS[value]) return live(value);
     if (HELD[value] && !(value === p.default && named.includes(value))) return holds(HELD[value]) + (p.values || []).filter((v) => PS[v] && HELD[v] === HELD[value]).map((v) => `:not(${live(v)})`).join('');
     // (and where the product sets values of its own too, a disabled or read-only state, the default is not those:
@@ -1581,13 +1577,7 @@ function placingOf(c, id) {
   const says = new Set([...PLACING.map((f) => `${id}.${f}`), ...[...chain].map((x) => `${x}.parent`)]), held = (k) => chain.has(k);
   const variants = vs.map((v) => ({ ...v, add: pick(v.add, held), remove: (v.remove || []).filter(held), set: pick(v.set, (k) => says.has(k)) }))
     .filter((v) => v.remove.length || Object.keys(v.add).length || Object.keys(v.set).length);
-  return { props: c.props || {}, anatomy: pick(c.anatomy, held), variants, invalid: c.invalid };
-}
-/* Whether the contract draws some combination holding `m`: one the entries it never draws leave, over the props they name
-   beside m's. */
-function drawnSomewhere(c, m) {
-  const left = (c.invalid || []).filter((w) => Object.entries(w).every(([k, x]) => !(k in m) || m[k] === x)).map((w) => Object.fromEntries(Object.entries(w).filter(([k]) => !(k in m))));
-  return !left.length || combinations({ props: c.props || {}, variants: left.map((when) => ({ when })), invalid: left }).length > 0;
+  return { component: c.component, props: c.props || {}, anatomy: pick(c.anatomy, held), variants, invalid: c.invalid, drawn: c.drawn };
 }
 export function turnedParts(c) {
   // (kept per contract under the settings it was read with, as entryOf keeps its answer: settings recorded on it since
@@ -1854,15 +1844,15 @@ export function combosAt(c, host) {
   const inside = (k) => k === host || k.startsWith(`${host}/`);
   const moves = (k) => { const [id, f] = k.split('.'); return inside(id) && (id === host ? PLACED_BY : MATCHED_BY).has(f); };
   const vs = (c.variants || []).filter((v) => [...(v.remove || []), ...Object.keys(v.add || {})].some(inside) || Object.keys(v.set || {}).some(moves));
-  const d = variantDefaults(c), by = new Map(), whens = [...vs.map((v) => v.when || {}), ...(c.invalid || [])];
-  for (const k of new Set(vs.flatMap((v) => Object.keys(v.when || {})))) by.set(k, new Set([d[k], ...whens.filter((w) => k in w).map((w) => w[k])]));
+  const d = variantDefaults(c), by = new Map(), whens = [...vs.map((v) => v.when || {}), ...(c.invalid || []), ...(c.drawn || [])];
+  for (const k of new Set(vs.flatMap((v) => Object.keys(v.when || {})))) by.set(k, new Set([d[k], ...whens.filter((w) => k in w).flatMap((w) => w[k])]));
   for (const [k, xs] of by) { const q = (c.props || {})[k] || {}, other = (q.type === 'boolean' ? [true, false] : q.values || []).find((x) => !xs.has(x)); if (other !== undefined) xs.add(other); }
   // (each way so far by the layers and the undrawn combinations that can still hold in it: two alike in those go on alike)
   let ways = [{ w: {}, on: whens.map((_, i) => i), off: 0 }], past = false;
   for (const [k, xs] of by) {
     const next = new Map();
     for (const { w, on, off } of ways) for (const x of xs) {
-      const still = on.filter((i) => !(k in whens[i]) || whens[i][k] === x), n = off + (x === d[k] ? 0 : 1), had = next.get(still.join());
+      const still = on.filter((i) => !(k in whens[i]) || [].concat(whens[i][k]).includes(x)), n = off + (x === d[k] ? 0 : 1), had = next.get(still.join());
       if (!had || had.off > n) next.set(still.join(), { w: { ...w, [k]: x }, on: still, off: n });
     }
     ways = [...next.values()];
@@ -3655,6 +3645,9 @@ function sheetOf(whole, folder, { naming, layer = 'components', settings = HOUSE
     return `${k}: ${n.attr(k)}${p.type === 'boolean' ? '' : `="${(p.values || []).join('|')}" (default ${p.default}, or none)`}`;
   });
   if (hooks.length) lines.push(`/* Chosen by: ${said(hooks.join('; '))}. */`);
+  // (what no one drew is not promised: such a combination has the base look and what each rule that holds there adds)
+  const possible = chosenBy(c).reduce((n, [, vs]) => n * vs.length, 1), drawn = combinations(c).length;
+  if (drawn < possible) lines.push(`/* Drawn by the design: ${drawn} of the ${possible} combinations of these. Any other is not promised: it takes the base look and what each rule that holds there adds. */`);
   const parts = [...new Set(rules.flatMap((r) => Object.keys(r.parts)))].filter((id) => id.split('::')[0] !== 'root');
   const nested = (id) => chain(c, n, id, '', mains, library).split(' > ').pop();
   const named = (id) => (hostIn(c, id, mains) || hostIn(c, id, mains, false, true) ? `${nested(id)} (the placed component's own part)` : id.endsWith('/*') ? `${n.part(partSeg(c, id.slice(0, -2)))} > * (any child)` : entryOf(c) && id.startsWith(entryOf(c).input) ? `${n.part('input')} (${entryOf(c).element === 'textarea' ? 'a <textarea>' : 'an <input>'}; ${entryOf(c).placeholder} is its ::placeholder)` : n.part(partSeg(c, id)));
@@ -3800,8 +3793,8 @@ function sheetOf(whole, folder, { naming, layer = 'components', settings = HOUSE
     // each condition weighs nothing (:where), so rules meet by source order alone, the order selfCheck replays: a
     // condition reaching a control two boxes down would otherwise outweigh an attribute and reorder the cascade
     // (and not while a state it is kept from holds: a part only that state draws, which the browser matches with this one)
-    const rootCond = Object.entries(r.when).map(([k, v]) => `:where(${condition(c, n, k, v, settings, mains, library)})`).join('')
-      + (r.except || []).map(([k, v]) => `:where(:not(${condition(c, n, k, v, settings, mains, library)}))`).join('');
+    const rootCond = Object.entries(r.when).map(([k, v]) => `:where(${condition(c, n, k, v, settings, mains, library, r.when)})`).join('')
+      + (r.except || []).map(([k, v]) => `:where(:not(${condition(c, n, k, v, settings, mains, library, r.when)}))`).join('');
     const ruleAt = lines.length;
     // what this rule sets inside a placed component, through that component's hooks on the instance (code-standard rules 5, 38),
     // one block per instance, after the rule's own

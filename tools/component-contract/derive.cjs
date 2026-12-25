@@ -42,7 +42,7 @@ const saidOf = (S) => {
 };
 const j = (x) => JSON.stringify(x);
 // a combination drawn from its layers: one module, the editor's page reads it too
-const { variantDefaults, cutsWords, apply, expand, partName, camel, kebab, propIds, valueIds, bareProp, isProp, figmaNames, propNamed, keyMatches, placedGlyphIn, defaultGlyphIn, keyIndex, groupOf, asGlyphOf, placedMatch } = require('./layers.mjs');
+const { fewest, variantDefaults, cutsWords, apply, expand, partName, camel, kebab, propIds, valueIds, bareProp, isProp, figmaNames, propNamed, keyMatches, placedGlyphIn, defaultGlyphIn, keyIndex, groupOf, asGlyphOf, placedMatch } = require('./layers.mjs');
 
 /* A variant's name as prop values: "Size=Large, Left icon=True". */
 const { variantValues: valuesOf, defaultVariantOf } = require('../shared/names.js');
@@ -2932,19 +2932,21 @@ function deriveBody(stored, known, { stateAxis: libraryAxis = HOUSE.stateAxis ||
   }
   for (const v of contract.variants) { if (!Object.keys(v.set).length) delete v.set; if (!Object.keys(v.add).length) delete v.add; if (!v.remove.length) delete v.remove; }
 
-  // the variant-axis combinations the grid leaves out, where there are few enough to list
+  // the variant-axis combinations the grid leaves out, where there are few enough to list; past that, the ones it draws
+  // (layers.mjs drawnIn, which every reader asks)
   const axes = Object.entries(figmaProps).filter(([, t]) => Array.isArray(t)).map(([p]) => propId(figmaProps, p));
-  const total = axes.reduce((n, k) => n * (props[k].type === 'boolean' ? 2 : props[k].values.length), 1);
+  const domains = axes.map((k) => [k, props[k].type === 'boolean' ? [false, true] : props[k].values]);
+  const total = domains.reduce((n, [, vs]) => n * vs.length, 1);
   if (axes.length > 1 && total <= 4096) {
     const drawn = new Set(rows.map((r) => j(axes.map((k) => r.when[k]))));
     const missing = [];
     const go = (i, acc) => {
       if (i === axes.length) { if (!drawn.has(j(acc))) missing.push(Object.fromEntries(axes.map((k, x) => [k, acc[x]]))); return; }
-      for (const v of props[axes[i]].type === 'boolean' ? [false, true] : props[axes[i]].values) go(i + 1, [...acc, v]);
+      for (const v of domains[i][1]) go(i + 1, [...acc, v]);
     };
     go(0, []);
-    if (missing.length) contract.invalid = fold(missing, axes.map((k) => [k, props[k].type === 'boolean' ? [false, true] : props[k].values]));
-  } else if (axes.length > 1) contract.invalid = null; // too many combinations to list: not "all valid"
+    if (missing.length) contract.invalid = fold(missing, domains);
+  } else if (axes.length > 1) Object.assign(contract, { invalid: null, drawn: fewest(rows.map((r) => r.when), domains) });
   // a part drawn only under some props' values (an icon at one size only), said once per part
   const when = partConditions(rows, props);
   if (Object.keys(when).length) contract.when = when;

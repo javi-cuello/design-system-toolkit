@@ -33,10 +33,14 @@ import { countRoot, counting, sayCount } from '../shared/count.mjs';
 const LIST = 'tools/toolkit-check/translators.json', OWN = 'tools/component-contract', SAMPLE = 'tools/contract-editor/sample/components';
 const isObject = (x) => x !== null && typeof x === 'object';
 
+// (the lists whose entries each say which combinations hold: a prop an entry leaves out is any value of it, so one taken out is
+// another set of combinations, and no fact is missing)
+// counts less (2026-12-26, A6): the props of such an entry are no fields of their own; the list itself, taken out whole, still is
+const COMBINATIONS = new Set(['invalid', 'drawn']);
 export function fieldsOf(source, at = []) {
   if (!isObject(source)) return [];
   // (an entry of a list is no field: a design with one option fewer is another design, not one that leaves a fact out)
-  return Object.keys(source).flatMap((k) => [...(Array.isArray(source) ? [] : [[...at, k]]), ...fieldsOf(source[k], [...at, k])]);
+  return Object.keys(source).flatMap((k) => [...(Array.isArray(source) ? [] : [[...at, k]]), ...(!at.length && COMBINATIONS.has(k) ? [] : fieldsOf(source[k], [...at, k]))]);
 }
 /* The fields whose absence the contract's own reference defines, read from its text. */
 export const saidByAbsence = (reference) => new Set([...reference.matchAll(/`(\w+): [^`]+`\)?; one that does not says nothing/g)].map((m) => m[1]));

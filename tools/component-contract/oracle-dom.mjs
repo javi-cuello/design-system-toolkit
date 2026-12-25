@@ -29,7 +29,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { expand, variantDefaults, contractLibrary } from './layers.mjs';
+import { drawnGrid, expand, variantDefaults, contractLibrary } from './layers.mjs';
 import { foldedLibrary, plainFocus } from './fold-states.mjs';
 import { selfSiteFiles, ELEMENT } from './site.mjs';
 import { serveSite, facesMissing } from './served.mjs';
@@ -59,8 +59,7 @@ const isColour = (v) => rawColour(v) || /^transparent$/i.test(v);
 export function combosOf(c) {
   const keys = [...new Set([...(c.variants || []).flatMap((v) => Object.keys(v.when || {})), ...Object.values(c.when || {}).flatMap((w) => Object.keys(w))])].filter((k) => c.props && c.props[k]);
   const values = (k) => { const p = c.props[k]; return p.type === 'boolean' ? [false, true] : p.values || [p.default]; };
-  const bad = (m) => (c.invalid || []).some((w) => Object.entries(w).every(([k, v]) => m[k] === v));
-  return keys.reduce((acc, k) => acc.flatMap((m) => values(k).map((v) => ({ ...m, [k]: v }))), [{}]).filter((m) => !bad(m));
+  return drawnGrid(c, keys.map((k) => [k, values(k)]));
 }
 
 /* A token's value under the modes a part sits in: per collection, the mode its axis is set to, else its default; one that

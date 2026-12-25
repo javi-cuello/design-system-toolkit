@@ -27,6 +27,8 @@ import { takes, optionName } from '../shared/web-names.mjs';
 import { takenFrom, mergedSwaps, langOf, HANDLERS, UNSTATED } from '../shared/code-names.mjs';
 
 let next = 0;
+// a prop's values as a combination names them; none for one no combination can
+const valuesIn = (p) => (p && p.type === 'boolean' ? [false, true] : (p && p.type === 'enum' && p.values) || []);
 export const draft = (fields) => ({ name: '', type: 'string', values: [], default: null, axis: false, only: 'both', ...fields, uid: 'p' + (++next) });
 
 /*
@@ -206,7 +208,14 @@ export function toContract(component, drafts, base = {}, parts = null) {
   const rekey = (w) => Object.fromEntries(Object.entries(w || {}).map(([k, v]) => [key.get(k) || k, v]));
   const known = (when) => Object.keys(when || {}).every((k) => k in props);
   const field = (k) => { const i = k.lastIndexOf('.'); return renamed(k.slice(0, i)) + k.slice(i); };
-  if (Array.isArray(rest.invalid)) rest.invalid = rest.invalid.map(rekey).filter(known);
+  // (the combinations drawn, said by the ones that are not, `invalid`, or, too many to list, by the ones that are, `drawn`:
+  // one naming a prop gone describes nothing in the first and still holds for the rest in the second; one naming a value
+  // gone describes nothing in either; and a value added here is drawn wherever its prop is, which `invalid` says by never naming it)
+  const has = (k, v) => valuesIn(props[k]).includes(v);
+  if (Array.isArray(rest.invalid)) rest.invalid = rest.invalid.map(rekey).filter(known).map((w) => Object.fromEntries(Object.entries(w).map(([k, v]) => [k, Array.isArray(v) ? v.filter((x) => has(k, x)) : v]))).filter((w) => Object.entries(w).every(([k, v]) => (Array.isArray(v) ? v.length > 0 : has(k, v))));
+  const added = new Map(drafts.filter((d) => d.had).map((d) => { const k = propKey(drafts, d); return [k, valuesIn(props[k]).filter((v) => !d.had.includes(v))]; }));
+  if (Array.isArray(rest.drawn)) rest.drawn = rest.drawn.map((w) => Object.fromEntries(Object.entries(rekey(w)).filter(([k]) => valuesIn(props[k]).length).map(([k, vs]) => [k, [...[].concat(vs).filter((v) => has(k, v)), ...(added.get(k) || [])]])))
+    .filter((w) => Object.values(w).every((vs) => vs.length));
   if (Array.isArray(rest.variants)) rest.variants = rest.variants.map((v) => ({ ...v, when: rekey(v.when),
     ...(v.set ? { set: Object.fromEntries(Object.entries(v.set).map(([k, x]) => [field(k), x])) } : {}),
     ...(v.add ? { add: Object.fromEntries(Object.entries(v.add).map(([k, e]) => [renamed(k), e && e.parent ? { ...e, parent: renamed(e.parent) } : e])) } : {}),
@@ -257,7 +266,7 @@ export function toContract(component, drafts, base = {}, parts = null) {
  * axes only) name it.
  */
 export function fromContract(c) {
-  const axes = new Set(((c && c.invalid) || []).flatMap((x) => Object.keys(x || {})));
+  const axes = new Set([...((c && c.invalid) || []), ...((c && c.drawn) || [])].flatMap((x) => Object.keys(x || {})));
   const drafts = Object.entries((c && c.props) || {}).map(([key, p]) => draft({
     name: p.figma || key,
     ...(p.figma ? { figma: p.figma } : {}),
@@ -272,6 +281,8 @@ export function fromContract(c) {
     extra: Object.fromEntries(Object.entries(p).filter(([k]) => !OWN.has(k))),
     // the key it was read with, so a rename follows it through what names it (variants, invalid, when)
     was: key,
+    // and the values, so one added since is told from one the contract draws nowhere (toContract, `drawn`)
+    had: valuesIn(p),
   }));
   const base = Object.fromEntries(Object.entries(c || {}).filter(([k]) => !TOP.has(k)));
   return { component: (c && c.component) || '', drafts, base };
@@ -389,7 +400,7 @@ export function contractProblems(c) {
   if (!c.props || typeof c.props !== 'object' || Array.isArray(c.props)) say('props', 'needs to be an object of props.');
   if (c.component != null && typeof c.component !== 'string') say('component', 'is a name, written as text.');
   // each prop's id as its Figma name makes it (propIds: two alike told apart as derive tells them apart)
-  const inv = new Set((Array.isArray(c.invalid) ? c.invalid : []).flatMap((x) => Object.keys(x || {})));
+  const inv = new Set([c.invalid, c.drawn].flatMap((x) => (Array.isArray(x) ? x : [])).flatMap((x) => Object.keys(x || {})));
   const named = Object.entries(c.props || {}), made = propIds(named.map(([key, p]) => ({ name: p.figma || key, flag: p.type === 'boolean' && !p.axis && !inv.has(key) })));
   for (const [key, p] of Object.entries(c.props || {})) {
     const at = `props.${key}`;
@@ -431,6 +442,19 @@ export function contractProblems(c) {
     for (const [id, e] of Object.entries(v.add && typeof v.add === 'object' ? v.add : {})) if (!e || typeof e !== 'object' || Array.isArray(e) || !partKinds().includes(e.kind)) say(`${at}.add.${id}`, 'is not a part: an object with a kind.');
     if (v.remove != null && !Array.isArray(v.remove)) say(`${at}.remove`, 'is a list.');
   });
+  // the combinations drawn: `invalid`, those that are not, each prop by its value, or null, too many to list; and `drawn`,
+  // those that are, each a set of them (layers.mjs drawnIn, which reads nothing else as an answer)
+  for (const [name, what] of [['invalid', 'is a list of the combinations not drawn, or null where they are too many to list.'], ['drawn', 'is a list of the combinations drawn, each props by the values they have there.']]) {
+    if (c[name] === undefined || (name === 'invalid' && c[name] === null)) continue;
+    if (!Array.isArray(c[name])) { say(name, what); continue; }
+    c[name].forEach((x, i) => {
+      if (!x || typeof x !== 'object' || Array.isArray(x)) { say(`${name}[${i}]`, 'is a combination: props by their values.'); return; }
+      for (const [k, v] of Object.entries(x)) {
+        if (!(c.props || {})[k]) say(`${name}[${i}].${k}`, `"${k}" is not a prop.`);
+        else if (![].concat(v).length || [].concat(v).some((y) => !valuesIn(c.props[k]).includes(y))) say(`${name}[${i}].${k}`, `lists values ${k} does not have.`);
+      }
+    });
+  }
   // derive's clipFolded: a part each (this anatomy's or one a variant adds), with a list of combinations, each props by
   // their values
   const drawn = new Set([...Object.keys(a), ...(Array.isArray(c.variants) ? c.variants : []).flatMap((v) => Object.keys((v && typeof v.add === 'object' && v.add) || {}))]);

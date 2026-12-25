@@ -523,6 +523,10 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     variants: [{ when: { size: 'sm' }, set: { 'root.layout': { direction: 'row', gap: 4 } } },
       { when: { open: true }, add: { pop: { kind: 'container', parent: 'root', layout: { direction: 'column', firstOnTop: true } }, tip: { kind: 'container', parent: 'root', layout: { direction: 'row' } } } }] };
   const project = structuredClone(code), read = structuredClone(code);
+  { // a design of more combinations than can be listed that says the few it draws is stacked too; one that does not is left as read
+    const names = Array.from({ length: 12 }, (_, i) => `flag${i}`), more = Object.fromEntries(names.map((k) => [k, { type: 'boolean', default: false }])), props = { ...design.props, ...more };
+    const wide = { ...design, props, invalid: null }, at = (d) => { const k = { ...structuredClone(code), props }; stackLikeDesign(k, d, (t) => t); return !!expand(k, { ...Object.fromEntries(names.map((n) => [n, false])), open: false, size: 'sm' }).root.layout.firstOnTop; };
+    ok('a design too wide to list is stacked by the combinations it says it draws, and left as read where it says none', at({ ...wide, drawn: [Object.fromEntries(names.map((k) => [k, [false]]))] }) && !at(wide) && !at({ ...wide, drawn: [{}] })); }
   stackLikeDesign(code, design, (t) => t, null, undefined, { ownPage: true });
   stackLikeDesign(project, design, (t) => t);
   const combos = ['md', 'sm'].flatMap((size) => [true, false].map((open) => ({ size, open })));

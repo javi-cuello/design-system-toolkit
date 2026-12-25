@@ -67,6 +67,19 @@ try {
   ok('a code-only prop is nothing Figma is behind on, and switching back to Figma is still refused, naming it', !behind(where()).length && drop.refused && drop.asks && /props\.loading/.test(drop.said) && fs.existsSync(o.dir));
   fs.writeFileSync(o.fileOf(KEY), JSON.stringify(official)); // not-shared: under TOOLKIT_PROJECTS_ROOT, set to a temp folder above
 
+  // an official contract of over 4,096 combinations stored before a contract said which it draws: Figma's reading says them
+  { const { drawnIn } = await import('./layers.mjs'), { toCss } = await import('./to-code.mjs'), drawn = [{ size: ['md'] }], old = { ...chip, invalid: null }, store = (x) => fs.writeFileSync(o.fileOf(KEY), JSON.stringify(x)); // not-shared: under TOOLKIT_PROJECTS_ROOT, set to a temp folder above
+    const read = () => contracts(where())[0].contract, refusal = () => { try { drawnIn(read()); return ''; } catch (e) { return e.code === 'DRAWN_UNKNOWN' ? e.message : String(e); } };
+    put('chip', { ...old, drawn });
+    store({ ...old, props: { ...chip.props, loading: { type: 'boolean', default: false, only: 'code' } } });
+    ok('an official contract that does not say which combinations it draws takes them from Figma\'s reading of the same props, for every reader, and Figma is not behind by them',
+      JSON.stringify(read().drawn) === JSON.stringify(drawn) && !drawnIn(read())({ size: 'sm' }) && toCss(read(), 'chip').length > 0 && !behind(where()).length, JSON.stringify(behind(where())));
+    store({ ...old, props: { size: { ...chip.props.size, values: ['md', 'lg'] } } });
+    ok('…never where the values are not Figma\'s: refused by name, with the command, and the file where that does not settle it', read().drawn === undefined && /^Chip: .*tools\/component-contract\/write\.cjs .*contracts\/a{40}\.json.*tools\/contract-editor\/serve\.mjs/.test(refusal()), refusal());
+    store({ ...old, drawn: [{ size: ['sm'] }] });
+    ok('…and one that says its own keeps it', JSON.stringify(read().drawn) === '[{"size":["sm"]}]');
+    put('chip', chip); store(official); }
+
   put('badge', { ...chip, component: 'Badge', figma: { name: 'Badge', key: KEY2, id: '2:2' } });
   fs.rmSync(path.join(comps, 'chip'), { recursive: true });
   const kinds = behind(where()).map((d) => `${d.kind}:${d.component}`).sort();

@@ -23,6 +23,7 @@ import { libraryOf } from '../parity/project.mjs';
 import { realpathSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { same, askedOf, readingOf } from './stated.mjs';
+import { drawnKnown } from './layers.mjs';
 export { same };
 
 /* A contract's fingerprint: a reading taken of another contract than today's is stale (eval.mjs). */
@@ -56,6 +57,14 @@ export function homeIn(repo) {
     : { label: at.project, projectDir: home.projectDir, doc: home.doc };
 }
 
+/* An official contract with the combinations it draws. One of over 4,096 stored before a contract said them (`invalid: null`,
+   no `drawn`) is never derived again, so it takes them from Figma's reading of the component, a canvas fact, where the props
+   Figma draws by are the same and their values too. Where they are not, it is left unsaid, and refused by name where it is
+   asked (layers.mjs drawnIn). */
+const withDrawn = (o, reading) => {
+  const axes = (c) => Object.fromEntries(Object.entries(c.props || {}).filter(([, p]) => p && p.only !== 'code' && (p.type === 'enum' || p.type === 'boolean')).map(([k, p]) => [k, p.type === 'boolean' ? 'boolean' : [...(p.values || [])].sort()]));
+  return !drawnKnown(o) && Array.isArray(reading.drawn) && same(axes(o), axes(reading)) ? { ...o, drawn: reading.drawn } : o;
+};
 /* `where` is the project's layout (projects.cjs). `of(c)` is the official contract of the component Figma's reading `c`
    is of: its file where the project takes the contract as its source and has one, else `c` itself. */
 export function officials(where) {
@@ -70,7 +79,7 @@ export function officials(where) {
   const of = (c) => {
     if (!active || !c) return c;
     const f = fileOf(c.figma && c.figma.key);
-    return f && fs.existsSync(f) ? readJson(f) : c;
+    return f && fs.existsSync(f) ? withDrawn(readJson(f), c) : c;
   };
   // every official contract, by its key
   const all = () => (active ? fs.readdirSync(dir).filter((f) => f.endsWith('.json')).sort().map((f) => readJson(path.join(dir, f))) : []);
@@ -145,7 +154,7 @@ export function behind(where, { whole = false } = {}) {
     const f = o.fileOf(r.contract.figma && r.contract.figma.key);
     if (!f || !fs.existsSync(f)) { out.push({ kind: 'new', component: r.contract.component, folder: r.folder, figma: r.contract, official: null }); continue; }
     // in the one spelling, as Figma's reading is: a spelling is no change to ask a designer for
-    const official = inOneSpelling(readJson(f));
+    const official = inOneSpelling(withDrawn(readJson(f), r.contract));
     // where Figma keeps the component (its node, its name there) is Figma's to say, not a difference
     const bare = (c) => ({ ...c, figma: { ...c.figma, id: null, name: null } });
     // (what a person typed into the stored reading is none of Figma's)

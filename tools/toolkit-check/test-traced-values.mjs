@@ -11,6 +11,7 @@ import { worse } from './principles.mjs';
 import { ok, passed } from '../shared/fixtures/checks.mjs';
 
 ok('every field at every depth, and no entry of a list', JSON.stringify(fieldsOf({ a: { b: 1 }, c: [{ d: 2 }, 3] })) === '[["a"],["a","b"],["c"],["c","0","d"]]', fieldsOf({ a: { b: 1 }, c: [{ d: 2 }, 3] }));
+ok('a list of combinations is one field: a prop left out of an entry is any value of it', JSON.stringify(fieldsOf({ invalid: [{ size: 1 }], drawn: [{ size: 1 }], a: { invalid: { b: 1 } } })) === '[["invalid"],["drawn"],["a"],["a","invalid"],["a","invalid","b"]]', fieldsOf({ invalid: [{ size: 1 }], drawn: [{ size: 1 }], a: { invalid: { b: 1 } } }));
 ok('a value that only goes, or moves up its list, is not new', !grown({ a: [1, 2], b: 3 }, { a: [2] }).length && !grown('.x { a: b }\n.y { c: d }\n', '.x { a: b }\n').length, grown({ a: [1, 2], b: 3 }, { a: [2] }));
 ok('a value in another\'s place, and one written more often, are', grown({ a: 1 }, { a: 0 }).join() === '.a 0' && grown('p { m: 0 }\n', 'p { m: 0; n: 0 }\n').join() === '0,n', [grown({ a: 1 }, { a: 0 }), grown('p { m: 0 }\n', 'p { m: 0; n: 0 }\n')]);
 ok('a comment of a text is not a value', !grown('a\n', '/* size: 4 */ a\n').length, grown('a\n', '/* size: 4 */ a\n'));

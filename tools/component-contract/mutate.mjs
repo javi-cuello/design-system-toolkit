@@ -29,7 +29,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { roundTrip, inWordsOf, figmaSide, heldToLibrary } from './to-figma.mjs';
 import { leftToCode } from './eval.mjs';
-import { expand, groupOf } from './layers.mjs';
+import { drawnGrid, expand, groupOf } from './layers.mjs';
 import { contracts } from './official.mjs';
 import { rawColour } from './rules.mjs';
 import { knownOf, mainsIn, glyphsIn, releaseOf, seg, oldestRelease } from './geometry.mjs';
@@ -493,10 +493,8 @@ export function compareFigma(held, snap, drawn, ctx) {
    the held side's axes, less its invalid ones), in the reading's words (inWordsOf), as roundTrip pairs them. */
 export function reachesOf(held, reading) {
   const h = figmaSide(held), d = figmaSide(reading);
-  let combos = [{}];
-  for (const [k, q] of Object.entries(h.props || {})) if (q.type === 'enum' || q.type === 'boolean') combos = combos.flatMap((c) => (q.type === 'enum' ? q.values : [true, false]).map((v) => ({ ...c, [k]: v })));
-  const notDrawn = (c) => (h.invalid || []).some((w) => Object.entries(w).every(([k, v]) => String(c[k]) === String(v)));
-  const theirs = combos.filter((c) => !notDrawn(c)).map(inWordsOf(h, d));
+  const axes = Object.entries(h.props || {}).filter(([, q]) => q.type === 'enum' || q.type === 'boolean').map(([k, q]) => [k, q.type === 'enum' ? q.values : [true, false]]);
+  const theirs = drawnGrid(h, axes).map(inWordsOf(h, d));
   const reaches = (w) => theirs.some((c) => Object.entries(w || {}).every(([k, v]) => String(c[k]) === String(v)));
   return Object.assign(reaches, { combos: theirs });
 }
@@ -573,7 +571,7 @@ export function runMutations(where, { sample = 10, seed = 1, legs = LEGS, kinds 
         apply = (kind, rr) => { const m = mutateSpec(side, kind, { rng: rr, catalogue: cat }); return m && { side: m.spec, at: m.at, places: figmaPlaces(input.stored, m.places) }; };
       } else {
         const opts = { mains, settings: settingsOf(folder), split: leg !== 'browser', contract, tokens, ...(leg === 'second' && { pointerFrom: contract }) };
-        const held = leg === 'second' ? { ...input.first, invalid: contract.invalid } : contract;
+        const held = leg === 'second' ? { ...input.first, invalid: contract.invalid, drawn: contract.drawn } : contract;
         compare = (reading) => compareContract(held, reading, opts);
         const reaches = reachesOf(held, input.reading);
         // (a mutation that changes no combination compared is drawn again, up to four times, then said dropped; an identity

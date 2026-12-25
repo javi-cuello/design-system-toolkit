@@ -2,7 +2,7 @@
 import { createRequire } from 'node:module';
 import { isColourFunction } from '../shared/colour.js';
 import { shadowOrder } from '../parity/values.mjs';
-import { sentence, camel, everyLayer } from './layers.mjs';
+import { drawnIn, drawnGrid, sentence, camel, everyLayer } from './layers.mjs';
 import { ringOf, ownPointerOf } from './to-code.mjs';
 import { plainOf } from './fold-states.mjs';
 import { spillingParts, clipsOverflow, inWordsOf, modesAt, valueOn } from './rules.mjs';
@@ -205,7 +205,9 @@ export const zeroKin = (a, b) => a === b || (BOXES.has(a) && BOXES.has(b));
    value there for a reader to take; no more than 4096 combinations are walked (stackLikeDesign's bound), past that
    false. Tested by test-from-code.mjs. */
 export function undrawnLayer(when, design) {
-  const invalid = (design && design.invalid) || [];
+  if (!design) return false;
+  if (design.drawn) return !drawnIn(design)(when || {});
+  const drawn = drawnIn(design), invalid = design.invalid || [];
   if (!invalid.length) return false;
   // (over the axes an invalid entry names, the only ones that decide it)
   const named = new Set(invalid.flatMap((w) => Object.keys(w)));
@@ -213,7 +215,7 @@ export function undrawnLayer(when, design) {
   if (axes.reduce((n, [, vs]) => n * vs.length, 1) > 4096) return false;
   let combos = [{ ...when }];
   for (const [k, vs] of axes) combos = combos.flatMap((c) => vs.map((v) => ({ ...c, [k]: v })));
-  return combos.length > 0 && combos.every((c) => invalid.some((w) => Object.entries(w).every(([k, v]) => String(c[k]) === String(v))));
+  return combos.length > 0 && combos.every((c) => !drawn(c));
 }
 
 export function zeroTokens(e, fe, value, { fill = false } = {}) {
@@ -332,12 +334,11 @@ export function drawsPast(box, style, clips = clipsOverflow, px = barePx) {
    the library's, which state is focus (the house's unless given). `ownPage`: the page is the toolkit's own drawing. */
 export function stackLikeDesign(code, design, value, mains = null, settings = undefined, { ownPage = false } = {}) {
   const val = (t, x, id) => { const on = valueOn(value, x[id], modesAt(x, id)); return isToken(t, on) ? on(t) : t; };
-  // (no more combinations than derive draws, 4096: past that the layouts are left as written, said by the rows)
+  // (no more combinations than 4096, counted as the design draws them where it says which: past that the layouts are left as written, said by the rows)
   const axes = Object.entries(design.props || {}).filter(([, q]) => q.type === 'enum' || q.type === 'boolean').map(([k, q]) => [k, q.type === 'enum' ? q.values : [true, false]]);
-  if (axes.reduce((n, [, vs]) => n * vs.length, 1) > 4096) return code;
-  let combos = [{}];
-  for (const [k, vs] of axes) combos = combos.flatMap((c) => vs.map((v) => ({ ...c, [k]: v })));
-  combos = combos.filter((c) => !(design.invalid || []).some((w) => Object.entries(w).every(([k, v]) => String(c[k]) === String(v))));
+  if (!Array.isArray(design.drawn) && axes.reduce((n, [, vs]) => n * vs.length, 1) > 4096) return code;
+  let combos = drawnGrid(design, axes);
+  if (combos.length > 4096) return code;
   const vars = code.variants || (code.variants = []);
   // a box drawn with two children or more at a combination: how they stack is the code's as read there (by their
   // z-index, rules.mjs stackedFirst, or by paint), never copied; a box with one child there has nothing to stack

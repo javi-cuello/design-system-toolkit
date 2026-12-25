@@ -11,7 +11,7 @@ import { importClosure } from '../shared/import-closure.mjs';
 import { createHash } from 'node:crypto';
 import { saidGlyph } from './from-code-props.mjs';
 import { governedReading } from './from-code-sources.mjs';
-import { openForeign, booleanRoles, figmaWord, layerName } from './layers.mjs';
+import { drawnGrid, openForeign, booleanRoles, figmaWord, layerName } from './layers.mjs';
 import { cssWide } from '../shared/web-names.mjs';
 import cssValues from './css-values.json' with { type: 'json' };
 import cssProperties from './css-properties.json' with { type: 'json' };
@@ -719,9 +719,8 @@ export function contractView(c, library = {}) {
   const axes = Object.keys(props).filter((k) => props[k].type === 'enum' || (props[k].type === 'boolean' && !roles.whole(k) && roles.styles(k)));
   const shows = Object.keys(props).filter((k) => props[k].type === 'boolean' && !roles.whole(k) && !axes.includes(k));
   const count = axes.reduce((n, k) => n * values(k).length, 1);
-  if (count > 4096) throw new Error(`${x.component}: its axes (${axes.map(figma).join(', ')}) make ${count} combinations, past the 4096 a component is drawn at: store its design (take a snapshot) to read it`);
-  const grid = axes.reduce((acc, k) => acc.flatMap((w) => values(k).map((v) => ({ ...w, [k]: v }))), [{}])
-    .filter((w) => !(Array.isArray(x.invalid) ? x.invalid : []).some((bad) => Object.entries(bad).every(([k, v]) => w[k] === v)));
+  if (count > 4096 && !x.drawn) throw new Error(`${x.component}: its axes (${axes.map(figma).join(', ')}) make ${count} combinations, past the 4096 a component is drawn at: store its design (take a snapshot) to read it`);
+  const grid = drawnGrid(x, axes.map((k) => [k, values(k)]));
   const paths = {}, ids = {}, on = Object.fromEntries(shows.map((k) => [k, true]));
   const add = (map, k, v) => { (map[k] ||= new Set()).add(v); };
   for (const flags of [[on], shows.map((k) => ({ ...on, [k]: false }))]) {

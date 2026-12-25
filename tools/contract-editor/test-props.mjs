@@ -252,6 +252,32 @@ ok('a renamed prop carries its variants, invalid combinations and conditions; a 
   assert.deepEqual([gone.variants.length, gone.invalid.length, gone.when.ring], [0, 0, { state: ['focus'] }]);
 });
 
+ok('a contract too wide to list the combinations not drawn follows an edit of its props as one that lists them does', () => {
+  const props = { size: { type: 'enum', values: ['lg', 'sm'], default: 'lg', figma: 'Size' }, tone: { type: 'enum', values: ['a', 'b'], default: 'a', figma: 'Tone' }, state: { type: 'enum', values: ['rest', 'focus'], default: 'rest', figma: 'State' } };
+  const listed = { contract: 1, component: 'B', props, anatomy: {}, variants: [], invalid: [{ size: 'sm', state: 'focus' }] };
+  const said = { ...listed, invalid: null, drawn: [{ size: ['lg'] }, { size: ['sm'], state: ['rest'] }] };
+  const drawnBy = (c, edit) => { const r = fromContract(c), out = toContract('B', edit(r.drafts), r.base); assert.deepEqual(contractProblems(out), []); return [out, plan(out).variants.map((v) => v.name).sort()]; };
+  const values = (name, vs) => (ds) => ds.map((d) => (d.name === name ? { ...d, values: vs } : d));
+  for (const [what, edit, count] of [['nothing', (ds) => ds, 6], ['a value added', values('Size', ['lg', 'sm', 'xl']), 10], ['one to a prop no entry of the list names', values('Tone', ['a', 'b', 'c']), 9], ['a value gone', values('Size', ['lg', 'md']), 8], ['a prop renamed', (ds) => ds.map((d) => (d.name === 'Size' ? { ...d, name: 'Scale' } : d)), 6]]) {
+    const [a, b] = [drawnBy(listed, edit), drawnBy(said, edit)];
+    assert.deepEqual([b[1], b[1].length], [a[1], count], what);
+  }
+  // (asked of any combination with it, a value gone is drawn nowhere)
+  assert.deepEqual(drawnBy(said, values('Size', ['lg', 'md']))[0].drawn, [{ size: ['lg', 'md'] }, { size: ['md'], state: ['rest'] }]);
+  assert.deepEqual(drawnBy(listed, values('Size', ['lg', 'md']))[0].invalid, []);
+  const lists = { ...listed, invalid: [{ size: ['sm', 'lg'], state: ['focus'] }] };
+  assert.deepEqual(drawnBy(lists, values('Size', ['lg', 'md']))[0].invalid, [{ size: ['lg'], state: ['focus'] }], 'a list of values keeps those still here alone');
+});
+
+ok('what a contract says of the combinations drawn is a list of them, by props and values it has', () => {
+  const c = { contract: 1, component: 'B', props: { size: { type: 'enum', values: ['lg', 'sm'], default: 'lg', figma: 'Size' }, on: { type: 'boolean', figma: 'On' } }, anatomy: {}, variants: [] };
+  const where = (more) => contractProblems({ ...c, ...more }).map((p) => p.where);
+  assert.deepEqual([where({ invalid: null, drawn: [{ size: ['lg'], on: [true, false] }, {}] }), where({ invalid: [{ size: 'sm', on: true }] }), where({ invalid: null })], [[], [], []]);
+  assert.deepEqual(where({ invalid: null, drawn: 'x' }), ['drawn']);
+  assert.deepEqual(where({ invalid: null, drawn: ['x', { size: ['xl'] }, { tone: ['a'] }, { size: [] }] }), ['drawn[0]', 'drawn[1].size', 'drawn[2].tone', 'drawn[3].size']);
+  assert.deepEqual(where({ invalid: { size: 'sm' } }), ['invalid']);
+});
+
 ok('a default the contract could not say leaves its list once it is given, and stays, under the new key, while it is not', () => {
   const gap = (at, kind) => ({ at, kind, why: 'w' });
   const c = { contract: 1, component: 'B', props: { busy: { type: 'boolean', figma: 'Busy' }, open: { type: 'boolean', figma: 'Open' } }, anatomy: {}, unstated: { gaps: [gap('props.busy.default', 'boolean-default'), gap('props.open.default', 'boolean-default'), gap('icon.content', 'slot-property')], assisted: {} } };

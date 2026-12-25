@@ -63,7 +63,7 @@ It reads the project's settings, its stored contracts, its tokens and its icons.
 | `editor.js` | the page's script |
 | `sample/` | a made-up library for the tests |
 | `sample-project.mjs` | that library as a project, for a run with none |
-| `hands-on.mjs` | the tests' mouse and keyboard |
+| `hands-on.mjs`, `drawn-cases.mjs` | the tests' mouse and keyboard; cases on drawn combinations |
 
 The page itself is `index.html` and `editor.css`. Each file's full job is under [Files](REFERENCE.md#files).
 

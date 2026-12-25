@@ -50,6 +50,7 @@ import { pseudoClasses, pseudoName, settingsOfContract } from '../component-cont
 import { chainsOf } from '../component-contract/part-chains.mjs';
 import { plainFocus } from '../component-contract/fold-states.mjs';
 import { heldOn } from './states.mjs';
+import { drawnIn, variantDefaults } from '../component-contract/layers.mjs';
 import { ReadStopped } from './hosts.mjs';
 
 import { realpathSync } from 'node:fs';
@@ -266,11 +267,11 @@ export function combinations(contract, map, max = Infinity) {
   const fixed = Object.fromEntries(Object.entries(map.props || {}).filter(([, m]) => m && typeof m === 'object' && 'fixed' in m && !(m.drawn || []).length).map(([k, m]) => [k, m.fixed]));
   // a value the story draws beside the fixed one (pairedElements' `drawn`) is a combination of its own: the same page, other elements
   for (const [k, m] of Object.entries(map.props || {})) if (m && typeof m === 'object' && 'fixed' in m && (m.drawn || []).length) varied.push([k, { values: [m.fixed, ...m.drawn] }]);
-  const out = [];
+  const out = [], drawn = drawnIn(contract), rest = variantDefaults(contract);
   const go = (i, acc) => {
     if (i === varied.length) {
       const when = { ...fixed, ...acc };
-      if (!(contract.invalid || []).some((x) => Object.entries(x).every(([k, v]) => !(k in when) || when[k] === v))) out.push(when);
+      if (drawn({ ...rest, ...when })) out.push(when);
       return;
     }
     for (const v of valuesOf(varied[i])) go(i + 1, { ...acc, [varied[i][0]]: v });

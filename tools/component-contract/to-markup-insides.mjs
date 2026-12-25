@@ -492,7 +492,7 @@ export function redrawnAsShape(c, id) {
   return all.every((m) => { const M = expand(c, { ...dflt, ...m }), e = M[id]; return !e || e.kind !== 'container' || !!e.layout || Object.values(M).some((x) => x && x.parent === id); });
 }
 export function detachedWhere(c, n, id, { settings, mains, library }) {
-  const whenSel = (w) => whenIn(c, w).map(([k, v]) => condition(c, n, k, v, settings, mains, library)).join('');
+  const whenSel = (w) => { const at = whenIn(c, w), given = Object.fromEntries(at); return at.map(([k, v]) => condition(c, n, k, v, settings, mains, library, given)).join(''); };
   let out = '';
   for (let up = (at(c, id) || {}).parent; up && up !== 'root'; up = (at(c, up) || {}).parent) {
     if ((at(c, up) || {}).kind !== 'instance' || !detaches(c, up)) continue;
