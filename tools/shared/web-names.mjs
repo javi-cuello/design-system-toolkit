@@ -95,17 +95,18 @@ function literalOf(text, name) {
   if (!at) throw new Error(`web-names: no ${name} in this file`);
   return JSON.parse(at[1].replace(/'/g, '"').replace(/^(\s*)(\w+):/gm, '$1"$2":'));
 }
+/* The lines of a block of `file`, each as `shape` reads it: a comment and an empty line are none, any other line is refused. */
+const linesOf = (block, shape, file) => block.split('\n').filter((l) => l.trim() && !/^\s*\/\//.test(l)).map((l) => {
+  const m = shape.exec(l);
+  if (!m) throw new Error(`web-names: ${file}'s line is not one this reads: ${l.trim()}`);
+  return m;
+});
 /* property-information's HTML properties: each one's attribute, its name in lower case where the file gives no other, and its kinds. */
 function infoFrom(text) {
   const block = (k) => (new RegExp(`^  ${k}: \\{\\n([\\s\\S]*?)^  \\}`, 'm').exec(text) || [])[1], spelt = block('attributes'), props = block('properties');
   if (!spelt || !props || !/^  transform: caseInsensitiveTransform$/m.test(text)) throw new Error('web-names: property-information\'s lib/html.js is not the file this reads');
-  const linesOf = (text, shape) => text.split('\n').filter((l) => l.trim() && !/^\s*\/\//.test(l)).map((l) => {
-    const m = shape.exec(l);
-    if (!m) throw new Error(`web-names: property-information's line is not one this reads: ${l.trim()}`);
-    return m;
-  });
-  const to = Object.fromEntries(linesOf(spelt, /^ {4}(\w+): '([^']+)',?$/).map((m) => [m[1], m[2]]));
-  return linesOf(props, /^ {4}(\w+): (\w+(?: \| \w+)*),?(?: \/\/.*)?$/).map((m) => {
+  const to = Object.fromEntries(linesOf(spelt, /^ {4}(\w+): '([^']+)',?$/, 'property-information').map((m) => [m[1], m[2]]));
+  return linesOf(props, /^ {4}(\w+): (\w+(?: \| \w+)*),?(?: \/\/.*)?$/, 'property-information').map((m) => {
     const kinds = m[2].split(' | ');
     return { attribute: to[low(m[1])] || low(m[1]), boolean: kinds.includes('boolean'), overloadedBoolean: kinds.includes('overloadedBoolean') };
   });
@@ -124,9 +125,10 @@ function htmlFrom({ attributes, names, info, types }) {
   return { global: sorted(global), elements: Object.fromEntries(Object.keys(elements).sort().map((e) => [e, sorted(elements[e])])), boolean: flags('boolean').filter((a) => known.has(a)), overloaded: flags('overloadedBoolean').filter((a) => known.has(a)), handlers: handlersFrom(types), names: sorted(names) };
 }
 /* The handlers React types on every element: the `on` members of its `DOMAttributes`, which every element's props extend.
-   A file without that interface, or with none in it, is refused, never read as no handler. */
+   A file without that interface, or with none in it, or a member in a shape this does not read, is refused, never read as no
+   handler. A member that is an object ({ … }) is one member. */
 export function handlersFrom(types) {
-  const at = domAttributes(types), out = at ? [...at[2].matchAll(/^\s*(on[A-Z]\w*)\??:/gm)].map((m) => m[1]) : [];
+  const at = domAttributes(types), out = at ? linesOf(at[2].replace(/\{[^{}]*\}/g, 'object'), /^\s*(\w+)\??: .+;(?: \/\/.*)?$/, '@types/react').map((m) => m[1]).filter((k) => /^on[A-Z]/.test(k)) : [];
   if (!out.length) throw new Error('web-names: no DOMAttributes with handlers in @types/react\'s index.d.ts');
   return [...new Set(out)].sort();
 }

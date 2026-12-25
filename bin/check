@@ -1071,7 +1071,7 @@ tools/ui-check/test-own-pages.mjs                                chrome
 '
 TAB=$(printf '\t')
 # the suites --quick runs too, listed there and left out of the suites below: each reads the whole repo, so any change can
-# turn it red, and most are short (step-times.json has each one's time; test-pin's goes on starting every command a project calls).
+# turn it red, and most are short (step-times.json has each one's time).
 # check-shares since 2026-12-05, after four branches in one night were red at land
 # only for an undeclared share; the three after it since 2026-12-21, after a number with no source said was red only
 # under the lock, a whole land lost to a check of 0.06 s
