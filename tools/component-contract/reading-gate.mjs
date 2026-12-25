@@ -876,13 +876,14 @@ export function judgeHeld(name, falls, baseHeld = {}, nowHeld = {}, causes = new
    counts (`definition`) leaves the held-out set no base to hold it against, which is said; the known components are held
    all the same, and with no base at all: they are what the earlier stages covered, whatever counts them now (the person,
    2026-12-23). A known line cut short, with stale readings or in part unchecked has no share, and a share not known is refused (2026-12-23: one
-   library could have landed unread); one with nothing read is refused where the base had a share, its own line stale or cut short
+   library could have landed unread); one its time cut (`late`) is owed (`owed`): the next land judges the library from this base, so none lands unread (report 40b19e85: two lands of an hour each refused for time alone); one with nothing read is refused where the base had a share, its own line stale or cut short
    included, and said where it had none. A held-out line with no share is said where the base had one, never refused; a leg
    no stage has a bar for says nothing here (their falls and gaps are judged elsewhere). `now` and each of `bases` are round lines (eval.mjs roundLines); of two bases the
    lower is main's. The known share is said met or not; counted, never named. { failed, lines }. Pure. */
 export function shareBar(name, set, leg, now, bases) {
   const id = Object.keys(MEASURES).find((k) => MEASURES[k].target && MEASURES[k].legs.includes(leg)), known = set === 'known';
   const shareOf = (l) => (id && l && !l.cut && !(l.stale > 0) ? legShare(id, l) : null), s = shareOf(now);
+  if (!s && known && id && now?.late) return { failed: false, owed: true, lines: [`${name}: known ${leg}: cut short by its time, so its share is not known: owed, judged from this base by the next land that has the time`] };
   if (!s && known && id && (now?.cut || now?.stale > 0 || now?.unchecked?.length)) return { failed: true, lines: [`${name}: known ${leg}: ${now.cut ? 'cut short' : now.stale > 0 ? `${now.stale} reading(s) stale` : `in part unchecked (${now.unchecked.join(', ')})`}, so its share is not known: refused, read it whole`] };
   if (!s && id) {
     // (a base whose own reading is stale, cut or in part unchecked was read once: it had a share, and none here is a loss of it)
@@ -1122,6 +1123,7 @@ export function outsideFalls(name, last, now, excused = new Map(), heldExcused =
     // (a set with a component not judged for a fault holds its share of what was read alone, so it is held to no bar)
     const kept = set === 'held-out' ? set : 'known', under = now[set].lost ? { lines: [] } : shareBar(`outside: ${name}`, kept, OUTSIDE_LEG, now[set], [last[set], onBase && onBase[set]]);
     lines.push(...under.lines);
+    if (under.owed) skipped = true;
     if (under.failed) { failed = whole = true; open.push(`its ${kept} share, under the bar`); }
     if (!fell.length) lines.push(`outside: ${name}: ${set}: ${ref.length - unread.length} the same, as at ${at}`);
   }
@@ -1217,9 +1219,9 @@ export async function judgeOutside({ repo = TOOLKIT, base, work, excusedOf = () 
   for (const r of await Promise.all(jobs)) { if (r.library && (r.slow || r.read)) words.push({ library: r.library, slow: !!r.slow }); lines.push(...r.lines); if (r.failed) failed = true; skipped += r.skipped || 0; judged += r.judged || 0; }
   return { lines, failed, skipped, judged, words };
 }
-/* A cut reading's lines, each set's: `cut` (its budget, or that it stopped itself, `stopped`) and `broke` on it, and a set the round wrote no line for one that
+/* A cut reading's lines, each set's: `cut` (its budget, `late`, or that it stopped itself, `stopped`) and `broke` on it, and a set the round wrote no line for one that
    holds nothing read, so a component that broke is still said and red, the rest not judged (outsideFalls). Pure. */
-export const cutLines = (now, cut, broke, stopped = false) => Object.fromEntries(['panel', 'held-out'].map((set) => [set, { sameSet: [], ...now[set], cut, broke, ...(stopped && { stopped }) }]));
+export const cutLines = (now, cut, broke, { stopped = false, late = false } = {}) => Object.fromEntries(['panel', 'held-out'].map((set) => [set, { sameSet: [], ...now[set], cut, broke, ...(stopped && { stopped }), ...(late && { late }) }]));
 /* A base's own reading taken only with a minute of the step's ceiling (`until`) left; a kept one never asks (readKept). */
 export const inTime = (until, read) => async () => (until - Date.now() < 60000 ? { error: 'too little of the step\'s ceiling is left', slow: true } : read());
 /* Waits for `p`, `ms` at the most. */
@@ -1257,7 +1259,7 @@ export async function readOutside(evalFile, root, label, ledger, { left, budget,
   if (whole) return { now: Object.fromEntries(Object.entries(now).map(([set, l]) => [set, { ...l, broke }])), whole: read, lost: { [OUTSIDE_LEG]: lost }, again };
   // (a round that lived and wrote a set no line, nothing in it read: what broke is said there too, never a bare skip)
   const said = cut || !broke.length ? null : cutLines({}, 'reading, which broke', broke);
-  return { now: cut ? cutLines(now, cut, broke, stopped) : { ...said, ...now }, whole: read, stopped, broke, lost: { [OUTSIDE_LEG]: lost }, again, slow };
+  return { now: cut ? cutLines(now, cut, broke, { stopped, late: cut === budget }) : { ...said, ...now }, whole: read, stopped, broke, lost: { [OUTSIDE_LEG]: lost }, again, slow };
 }
 /* An outside library's reading, taken once more where a fault to read again for ended it or lost it a component, if the
    step has the time (`before`: the first, notOwn); the first stands where there was none for a second. */

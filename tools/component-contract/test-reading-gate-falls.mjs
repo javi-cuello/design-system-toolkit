@@ -27,6 +27,8 @@ try {
   ok('…with no base line of its definition it is said, not refused', other.every((r) => !r.failed && /no share at the base/.test(r.lines[0])), other);
   const unknown = [{ cut: 'x' }, { stale: 2 }, { unchecked: ['a11y'] }].map((more) => shareBar('lib', 'known', 'self', line(20, more), [line(20)]));
   ok('…a known line cut short, with stale readings or in part unchecked has no share, and is refused, not passed in silence', unknown.every((r) => r.failed && /its share is not known: refused/.test(r.lines[0])), unknown);
+  const timed = shareBar('lib', 'known', 'self', line(20, { cut: '1736 s', late: true }), [line(20)]);
+  ok('…one its time cut is owed to the next land, never refused and never passed in silence', !timed.failed && timed.owed && /its share is not known: owed/.test(timed.lines[0]), timed);
   const none = [line(0, { measured: 0, of: 0 }), line(0, { measured: 0 }), undefined], lost = none.map((l) => shareBar('lib', 'known', 'self', l, [line(20)])), never = none.map((l) => shareBar('lib', 'known', 'self', l, [undefined]));
   ok('…a known set nothing was read of is refused where the base had a share, and said where it had none', lost.every((r) => r.failed && /nothing read, so its share is not known; 20 of 20 at the base: refused/.test(r.lines[0])) && never.every((r) => !r.failed && /nothing read/.test(r.lines[0])), { lost, never });
   const worn = [line(20, { stale: 2 }), line(20, { cut: 'x' }), line(20, { unchecked: ['a11y'] })].flatMap((b) => none.map((l) => shareBar('lib', 'known', 'self', l, [b])));
@@ -101,9 +103,9 @@ try {
   }
   // (report 08cc3b82: a reading stopped for its time; each state a component can be in: the same, fallen, an older
   // reading's, none)
-  const cutAt = (o) => ({ cut: '1736 s', staleSet: [], read: {}, ...o });
+  const cutAt = (o) => ({ cut: '1736 s', late: true, staleSet: [], read: {}, ...o });
   const cut = outsideFalls('lib', last, { panel: cutAt({ sameSet: ['a'], staleSet: ['b'], read: { a: '1', b: '2' } }), 'held-out': cutAt({ sameSet: ['h1'], read: { h1: '1' } }) });
-  ok('a reading stopped for its time judges what it read: one not reached is said, the panel\'s named, and is no fall; its share is not known, so the land is refused (a skip let it pass until 2026-12-23)', cut.failed && cut.skipped && cut.lines.some((l) => /its share is not known: refused/.test(l)) && cut.falls === 0 && cut.lines.includes('skip: outside: lib: 2 panel component(s) not read in its 1736 s: not judged: b, c') && cut.lines.includes('skip: outside: lib: 1 held-out component(s) not read in its 1736 s: not judged') && cut.lines.some((l) => /^outside: lib: panel: 1 the same/.test(l)) && !cut.lines.join().includes('h2'), cut.lines.join('\n'));
+  ok('a reading stopped for its time judges what it read: one not reached is said, the panel\'s named, and is no fall; its share is not known, so it is owed', !cut.failed && cut.skipped && cut.lines.some((l) => /its share is not known: owed/.test(l)) && cut.falls === 0 && cut.lines.includes('skip: outside: lib: 2 panel component(s) not read in its 1736 s: not judged: b, c') && cut.lines.includes('skip: outside: lib: 1 held-out component(s) not read in its 1736 s: not judged') && cut.lines.some((l) => /^outside: lib: panel: 1 the same/.test(l)) && !cut.lines.join().includes('h2'), cut.lines.join('\n'));
   const cutFell = outsideFalls('lib', last, { panel: cutAt({ sameSet: ['a'], staleSet: ['c'], read: { a: '1', b: '2', c: '3' } }), 'held-out': cutAt({ sameSet: ['h1', 'h2'], read: { h1: '1', h2: '2' } }) });
   ok('…and one it read that fell is red all the same', cutFell.failed && cutFell.falls === 1 && cutFell.lines.some((l) => /no longer the same: b$/.test(l)), cutFell.lines.join('\n'));
   // (review of c12a9a111: tried and broken before the stop, a held-out count the cut leaves open, a base with no time left)
@@ -114,12 +116,12 @@ try {
     ok('…a held-out count is held between those fallen and those with the ones not read; outside that it is red', !by(1).failed && !by(2).failed && by(2).skipped && by(0).failed && by(3).failed, by(2).lines.join('\n')); }
   { const noBase = () => judgeFalls('lib', last, { panel: cutAt({ sameSet: ['a'], read: { a: '1', b: '2', c: '3' } }), 'held-out': cutAt({ sameSet: ['h1', 'h2'], read: { h1: '1', h2: '2' } }) }, { readBase: async () => ({ error: 'no time' }) });
     const r = await noBase(), whole = await judgeFalls('lib', last, { panel: { sameSet: ['a'] }, 'held-out': { sameSet: ['h1', 'h2'] } }, { readBase: async () => ({ error: 'no time' }) });
-    ok('judgeFalls: cut short with no base reading, what fell is said and the land refused, its share not known; a whole reading stays red', r.failed && /no longer the same: b, c$/m.test(r.lines.join('\n')) && /its share is not known: refused/.test(r.lines.join('\n')) && whole.failed && !whole.skipped, r.lines.join('\n'));
+    ok('judgeFalls: cut short with no base reading, what fell is said and not told from main\'s own, its share owed; a whole reading stays red', !r.failed && r.skipped && /^skip: .*no longer the same: b, c$/m.test(r.lines.join('\n')) && /its share is not known: owed/.test(r.lines.join('\n')) && whole.failed && !whole.skipped, r.lines.join('\n'));
     const broke = (set) => judgeFalls('lib', last, { panel: cutAt({ sameSet: ['a'], read: { a: '1' }, broke: set === 'panel' ? ['b'] : [] }), 'held-out': cutAt({ sameSet: ['h1'], read: { h1: '1' }, broke: set === 'panel' ? [] : ['h2'] }) }, { readBase: async () => ({ error: 'no time' }) });
     const p = await broke('panel'), h = await broke('held-out');
     ok('…but one that could not be read at all is red, of either set, a held-out one never named', p.failed && h.failed && !h.lines.join().includes('h2'), [...p.lines, ...h.lines].join('\n'));
     const heldCut = await judgeFalls('lib', last, { panel: cutAt({ sameSet: ['a', 'b', 'c'] }), 'held-out': cutAt({ sameSet: ['h1'], read: { h1: '1', h2: '2' } }) }, { readBase: async () => ({ error: 'no time' }) });
-    ok('…and a held-out fall is counted, never named', /1 held-out/.test(heldCut.lines.join('\n')) && heldCut.failed && !heldCut.lines.join().includes('h2'), heldCut.lines.join('\n')); }
+    ok('…and a held-out fall is counted, never named', /1 held-out/.test(heldCut.lines.join('\n')) && !heldCut.failed && heldCut.skipped && !heldCut.lines.join().includes('h2'), heldCut.lines.join('\n')); }
   { // (a cut reading whose round wrote no line for a set: what broke is red, the rest not judged, the held-out never named)
     const { cutLines, inTime, readKept: kept, outsideParts: parts } = await import('./reading-gate.mjs');
     const none = outsideFalls('lib', last, cutLines({}, '1736 s', ['b', 'h1']));
@@ -157,9 +159,9 @@ try {
         const how = a === 'killed' ? 'its leg was killed' : b === 'killed' ? 'its round was killed' : b === 'over' ? 'its round was stopped at its 2 s' : null;
         if (how && !y.r.now?.panel.cut.endsWith(`, which broke: ${how}`)) wrong.push([a, b, 'the step that died is not named', y.r]);
         const dead = died.includes(a) || !['exit 0', 'exit 1'].includes(b);
-        if (dead ? !n.r.error || n.r.now : !n.j || n.j.broken || n.j.failed !== !!n.r.now?.panel?.cut || !n.j.skipped) wrong.push([a, b, 'nothing broke', n.r, n.j]);
+        if (dead ? !n.r.error || n.r.now : !n.j || n.j.broken || n.j.failed || !!n.r.now?.panel?.cut !== n.j.lines.some((l) => /its share is not known: owed/.test(l)) || !n.j.skipped) wrong.push([a, b, 'nothing broke', n.r, n.j]);
       }));
-      ok('readOutside: however the leg and its round end, what broke on the leg is red, and with nothing broken a dead one is an error to say, a living one cut short refused as not known, not as broken', !wrong.length, JSON.stringify(wrong));
+      ok('readOutside: however the leg and its round end, what broke on the leg is red, and with nothing broken a dead one is an error to say, a living one cut short owed, its share not known, never refused nor broken', !wrong.length, JSON.stringify(wrong));
       // (report 878afe1a: a round that wrote one set's line keeps it beside what broke in the other)
       const writes = (...ls) => `(await import('node:fs')).appendFileSync(new URL('./rounds.jsonl', import.meta.url), ${JSON.stringify(ls.map((l) => `${line(l)}\n`).join(''))});`;
       const half = await taken('h1: not read — it threw', legs['exit 1'], writes({ sameSet: ['a'] }), 7500);
