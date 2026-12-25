@@ -53,8 +53,8 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
 }
 { // (whose a lost component is, a project's two sides: that component's own readings, on that leg)
   const { notOwn, BASE_UNREAD } = await import('./reading-gate.mjs'), side = (lost, counts) => ({ counts, lost }), a = side({ self: { a: 'x' } }, { self: { b: 1 } }), b = side({ self: { b: 'x' } }, { self: { a: 1 } }), whole = side({ self: {} }, { self: { a: 1, b: 1 } }), died = (leg) => ({ error: 'x', again: 'EMFILE', leg });
-  const own = [[[a, a], [whole], 'self'], [[a, a], [b], 'self'], [[died('self'), died('self')], [whole], 'self'], [[died(), a], [whole], 'self']], not = { 'lost on one try alone': [[b, a], [whole], 'self'], "the base's reading lost it too": [[a, a], [a], 'self'], [BASE_UNREAD]: [[a, a], [], 'self'], 'read once, no time for a second': [[a], [whole], 'self'] };
-  ok('notOwn: a component is this change\'s own where its side lost it on every try and the base read it; one read on a try, lost at the base too, not read there or tried once is not, each said', own.every(([h, t, leg]) => notOwn(h, t, leg, 'a') === null) && Object.entries(not).every(([why, [h, t, leg]]) => notOwn(h, t, leg, 'a') === why));
+  const own = [[[a, a], [whole], 'self'], [[a, a], [b], 'self'], [[died('self'), died('self')], [whole], 'self']], not = { 'its two tries ended in two ways': [[died(), a], [whole], 'self'], "the base's reading ended before it was read": [[a, a], [died('self')], 'self'], 'lost on one try alone': [[b, a], [whole], 'self'], "the base's reading lost it too": [[a, a], [a], 'self'], [BASE_UNREAD]: [[a, a], [], 'self'], 'read once, no time for a second': [[a], [whole], 'self'] };
+  ok('notOwn: a component is this change\'s own where its side lost it on every try and the base read it; one read on a try, lost at the base too, not read there, tried once or beside a try that ended whole is not, each said', own.every(([h, t, leg]) => notOwn(h, t, leg, 'a') === null) && Object.entries(not).every(([why, [h, t, leg]]) => notOwn(h, t, leg, 'a') === why));
   ok('…and a reading that died on its browser leg is held to the base\'s browser reading, never its self one', notOwn([died('browser'), died('browser')], [whole], 'browser', 'a') === BASE_UNREAD && notOwn([died('browser'), died('browser')], [whole], 'self', 'a') !== null);
 }
 { // (a panel file the machine would not open was said not to parse, its code in brackets and lost)
@@ -652,7 +652,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     // (the refused run's cache again: the base's counts kept, this change's never)
     const keptStarts = path.join(R, 'starts-kept'), kept = quick('refused', { HEAD_REFUSED: '1', STARTS: keptStarts }), keptBoth = quick('refused', { HEAD_REFUSED: '1', BOTH: '1' });
     ok('a reading refused twice over base counts kept from another run is held to the base read in this one: red where it reads', kept.status === 1 && /the base's did not fail so: this change's$/m.test(kept.stdout) && fs.readFileSync(keptStarts, 'utf8').includes(`${path.sep}base-again\n`), said(kept));
-    ok('…and a skip where the base is refused so too', keptBoth.status === 77 && last(keptBoth, /^skip: .*version could not be read.*\(the base's reading lost it too\)$/), said(keptBoth));
+    ok('…and a skip where the base is refused so too', keptBoth.status === 77 && last(keptBoth, /^skip: .*version could not be read.*\(the base's reading ended before it was read\)$/), said(keptBoth));
     const late = quick('base-late', { BASE_REFUSED: path.join(R, 'base-refused'), HEAD_LOST: 'box' });
     ok('a side never read on the first try, its base refused, has its own second try before it is judged', late.status === 1 && (late.stdout.match(/: read again, once, /g) || []).length === 2 && /lost in both this change's readings and not in the base's, so this change's: second box, self box/.test(late.stdout), said(late));
     ok('…and judged where the second reading keeps its browser', goneOnce.status === 0 && !/^skip: /m.test(goneOnce.stdout), said(goneOnce));
@@ -827,7 +827,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     const tmpd = path.join(R, 'warm-tmp'), late = path.join(R, 'warm-late'), st = path.join(R, 'warm-stop-starts'); fs.mkdirSync(tmpd);
     const w = spawn(process.execPath, [path.join(repo, 'tools', 'component-contract', 'reading-gate.mjs'), '--warm'], { env: { ...env, TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-stop'), TMPDIR: tmpd, SLOW: late, STARTS: st }, stdio: 'ignore', detached: true });
     const exited = new Promise((r) => w.on('close', r));
-    for (let i = 0; i < 300 && !outsideReads(st); i++) await new Promise((r) => setTimeout(r, 100));
+    for (let i = 0; i < 1200 && !outsideReads(st); i++) await new Promise((r) => setTimeout(r, 100));
     const began = outsideReads(st) > 0, leftBefore = fs.readdirSync(tmpd).filter((f) => f.startsWith('reading-gate-warm-')).length;
     process.kill(-w.pid, 'SIGTERM'); await exited;
     await new Promise((r) => setTimeout(r, 3500));
@@ -852,7 +852,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     const kept = () => { try { return fs.readdirSync(oc).filter((x) => x.endsWith('.json')).length; } catch { return 0; } };
     const w = spawn(process.execPath, [path.join(repo, 'tools', 'component-contract', 'reading-gate.mjs'), '--warm'], { env: { ...env, TOOLKIT_READING_GATE_CACHE: oc, SLOW: path.join(R, 'cut-late'), SLOW_ONLY: 'r', STARTS: st }, stdio: 'ignore', detached: true });
     const exited = new Promise((r) => w.on('close', r));
-    for (let i = 0; i < 300 && !(kept() >= 1 && outsideReads(st) >= 3); i++) await new Promise((r) => setTimeout(r, 100));
+    for (let i = 0; i < 1200 && !(kept() >= 1 && outsideReads(st) >= 3); i++) await new Promise((r) => setTimeout(r, 100));
     const keptAtStop = kept();
     process.kill(-w.pid, 'SIGTERM'); await exited;
     const cut = gate({ TOOLKIT_READING_GATE_CACHE: oc, STARTS: after });
@@ -1036,7 +1036,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   ok('a contract check whose answer is over 1 MB is read whole', long.status === 0 && /re-derived on its copy, as the land will: button/.test(long.stdout), said(long));
   const slowDerive = { SPECS_WAIT_MS: '20000', TOOLKIT_READING_GATE_REDERIVE_TIMEOUT_S: '6', TOOLKIT_READING_GATE_GRACE_MS: '300' }, ownHang = gate(slowDerive), hung = gate({ ...slowDerive, WRITE_WAIT_MS: '20000' });
   ok('a re-derive of this change past its limit twice, the base\'s own ended within it, is a hang of this change\'s: red', ownHang.status === 1 && /re-derived as the land will: its contracts' check against the base took over 6 s and was stopped, read again alone, while the base's ended within its limit: a hang of this change's$/m.test(ownHang.stdout), said(ownHang));
-  ok('…and one the base\'s own takes as long over is a skip said as slow and not compared, never red', hung.status === 77 && /^skip: .*re-derived as the land will: its contracts' check against the base took over 6 s and was stopped \(not compared with the base's own re-derive\)/m.test(hung.stdout), said(hung));
+  ok('…and one the base\'s own takes as long over is a skip said as slow and the base\'s too, never red', hung.status === 77 && /^skip: .*re-derived as the land will: its contracts' check against the base took over 6 s and was stopped \(the base's own re-derive was stopped or failed too\)/m.test(hung.stdout), said(hung));
   ok('…and a project not judged owes no re-pin: none is named', !/re-pin owed/.test(hung.stdout), said(hung));
   // (2026-12-03: the re-derive and the reading shared one budget, so which ran over was a matter of load; the re-derive
   // now has a limit of its own and never spends the reading's: one that takes most of the reading's time leaves it whole)

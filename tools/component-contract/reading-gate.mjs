@@ -367,15 +367,18 @@ export const unopened = (said) => MACHINE.exec(endedBy(said))?.[1] || null;
    why it is not judged. Own only where this change's side lost that same component on every try, two at least, and the
    base's side read it in this run. `head`, `base`: each side's tries in this run, as readSide or readOutside gave them,
    counts kept from another run never among them; a try a fault ended lost every component of the leg it ended on (the
-   second goes round from the self one), or of every leg where it ended on none. Pure. */
+   second goes round from the self one), or of every leg where it ended on none. Such a try says nothing of one component,
+   so it counts only where every try of its side ended that same way. Pure. */
 export const BASE_UNREAD = 'the base did not read it in this run';
 const lostBy = (side, leg, c) => (side.error ? !!side.again && side.again !== 'edited' && (!side.leg || side.leg === leg || (side.leg === 'self' && leg === 'second')) : Object.hasOwn(side.lost?.[leg] || {}, c));
 const readBy = (side, leg, c) => !side.error && !lostBy(side, leg, c) && (side.now ? Object.values(side.now).some((l) => (l.read ? Object.hasOwn(l.read, c) : (l.sameSet || []).includes(c))) : Object.entries(side.counts || {}).some(([k, cs]) => legOf(k) === leg && cs[c] != null));
 export function notOwn(head, base, leg, c) {
   if (head.length < 2) return 'read once, no time for a second';
   if (!head.every((side) => lostBy(side, leg, c))) return 'lost on one try alone';
+  if (head.some((side) => side.error) && head.some((side) => !side.error || side.again !== head[0].again)) return 'its two tries ended in two ways';
   if (base.some((side) => readBy(side, leg, c))) return null;
-  return base.some((side) => lostBy(side, leg, c)) ? "the base's reading lost it too" : BASE_UNREAD;
+  const lost = base.filter((side) => lostBy(side, leg, c));
+  return !lost.length ? BASE_UNREAD : lost.every((side) => side.error) ? "the base's reading ended before it was read" : "the base's reading lost it too";
 }
 /* The components a leg's output says it could not read, each with why (eval.mjs readSelf's "<folder>: not read — <why>"):
    those lost to a coded fault (`lost`, { component: why }) apart from those that broke by themselves (`broke`). Pure. */
@@ -716,9 +719,9 @@ async function judgeProject({ root, label, name, acc, excused, browserMoved, hel
     const slow = now.again === 'slow';
     const baseRederives = async () => { const at = path.join(dir, 'rederive'); if (copyInto(at)) return false; const r = await baseRederive(await baseTools(), at, label, now.rederive.folders, Math.min(REDERIVE_TIMEOUT() * 1000, until - Date.now())); return !r.over && r.status === 0; };
     if (now.again) {
-      const all = untried('head') ? [] : await whose(unmeasured({}, acc.accepted).filter((g) => lostBy(now, g.key, g.component))), own = all.some((g) => !g.because);
-      if (own && (!slow || (now.whole && alone)) && (!now.rederive || await baseRederives())) return { lines: [...lines, `${name}: this change's reading: ${now.error}, read again${alone ? ' alone' : ''}, while the base's ${slow ? 'ended within its limit: a hang of this change\'s' : 'did not fail so: this change\'s'}`], failed: true };
-      const because = now.rederive ? NOT_COMPARED : own ? 'not stopped alone with its whole limit used' : all[0]?.because;
+      const all = untried('head') ? [] : await whose(unmeasured({}, acc.accepted).filter((g) => lostBy(now, g.key, g.component))), own = all.some((g) => !g.because), fair = own && (!slow || (now.whole && alone)), alike = fair && !!now.rederive && !(await baseRederives());
+      if (fair && !alike) return { lines: [...lines, `${name}: this change's reading: ${now.error}, read again${alone ? ' alone' : ''}, while the base's ${slow ? 'ended within its limit: a hang of this change\'s' : 'did not fail so: this change\'s'}`], failed: true };
+      const because = alike ? "the base's own re-derive was stopped or failed too" : now.rederive ? NOT_COMPARED : own ? 'not stopped alone with its whole limit used' : all[0]?.because;
       return { lines: [...lines, `skip: ${name}: this change's reading: ${now.error}${because ? ` (${because})` : ''}`], skipped: true, again: untried('head') && now.again, browserSkip: acc.legs.includes('browser') };
     }
     if (now.error) return { lines: [...lines, `${name}: this change's reading failed: ${now.error}`], failed: true };
