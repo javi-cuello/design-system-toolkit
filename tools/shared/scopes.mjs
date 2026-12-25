@@ -20,13 +20,15 @@ export function scopesOf(text, plugins = []) {
   const { program: ast, comments } = parse(text, { sourceType: 'unambiguous', allowReturnOutsideFunction: true, allowAwaitOutsideFunction: true, errorRecovery: true, plugins: ['importAttributes', ...plugins] });
   const up = new WeakMap(), scopes = new WeakMap(), all = [];
   const kids = (n) => Object.entries(n).flatMap(([k, v]) => (/^(?:loc|extra|.*Comments)$/.test(k) ? [] : Array.isArray(v) ? v : [v])).filter((v) => v && typeof v.type === 'string');
-  (function walk(n, parent) { up.set(n, parent); if (/Function|^Program$|^BlockStatement$|^For|Method$/.test(n.type)) scopes.set(n, new Map()); all.push(n); for (const k of kids(n)) walk(k, n); })(ast, null);
+  (function walk(n, parent) { up.set(n, parent); if (/Function|^Program$|^BlockStatement$|^ClassExpression$|^For|Method$/.test(n.type)) scopes.set(n, new Map()); all.push(n); for (const k of kids(n)) walk(k, n); })(ast, null);
   const scopeOf = (n) => { while (n && !scopes.has(n)) n = up.get(n); return n; };
   const names = (p) => (!p ? [] : p.type === 'Identifier' ? [p.name] : p.type === 'ObjectProperty' ? names(p.value) : p.type === 'AssignmentPattern' ? names(p.left) : p.type === 'RestElement' ? names(p.argument) : kids(p).flatMap(names));
   const declare = (at, name, value) => { const scope = scopeOf(at), m = scopes.get(scope); m.set(name, { scope, value: m.has(name) ? null : value, written: false }); };
   const find = (n) => { for (let s = scopeOf(n); s; s = scopeOf(up.get(s))) if (scopes.get(s).has(n.name)) return scopes.get(s).get(n.name); return null; };
   for (const n of all) {
-    if (n.type === 'VariableDeclarator') { if (n.id.type === 'Identifier') declare(n, n.id.name, n.init); else for (const b of names(n.id)) declare(n, b, null); }
+    // (a var is its function's, whatever block it stands in)
+    if (n.type === 'VariableDeclarator') { let at = n; if (up.get(n).kind === 'var') while (!/Function|^Program$|Method$/.test(at.type)) at = up.get(at); if (n.id.type === 'Identifier') declare(at, n.id.name, n.init); else for (const b of names(n.id)) declare(at, b, null); }
+    if (n.type === 'ClassExpression' && n.id) declare(n, n.id.name, n);
     if (n.type === 'FunctionDeclaration' && n.id) declare(up.get(n), n.id.name, n);
     if (n.type === 'ClassDeclaration' && n.id) declare(up.get(n), n.id.name, n);
     // (a function written in place knows itself by its name, unless an argument of it has that name)

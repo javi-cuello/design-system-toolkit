@@ -158,9 +158,10 @@ export const LIMIT = 500;
 
 /* The plugin's top-level statements, each from the line that opens it at column 0, outside a comment (a type note
    before it on the line is no comment of its own), to the line before the next: the names a declaration gives
-   (`let a = 0, b = 0;` gives both), none for a statement that runs as the file loads. Three shapes it would split or
+   (`let a = 0, b = 0;` gives both), none for a statement that runs as the file loads. Four shapes it would split or
    name wrongly are refused, never cut by guess: a line at column 0 inside a template string, a declaration that names
-   one without a value (`let a, b;`), and a statement opening at column 0 with a bracket (an IIFE, `(async () => …)()`). */
+   one without a value (`let a, b;`), a statement opening at column 0 with a bracket (an IIFE, `(async () => …)()`), and one on the line that
+   ends a comment of several lines. */
 /* Where a line leaves the template strings it is in: `stack` (carried from line to line) holds `T` for each template
    open and a brace depth for each `${` inside one. A quote's string, a regex and a trailing comment are stepped over,
    so a backtick inside one opens nothing. A regex is told from a division by what precedes its slash. */
@@ -208,9 +209,13 @@ function statements(lines) {
   const refused = (at, why) => new Error(`the snapshot plugin's line ${at + 1} ${why}: reached() cannot tell its statements apart (mcp.mjs statements)`);
   lines.forEach((l, at) => {
     const t = l.trim();
-    if (block) { if (t.includes('*/')) block = false; return; }
+    if (block) {
+      if (!t.includes('*/')) return;
+      if (block === 'top' && !/^\s*(?:\/\/.*)?$/.test(l.slice(l.indexOf('*/') + 2))) throw refused(at, 'opens a statement on the line that ends a comment');
+      block = false; return;
+    }
     const code = l.replace(/^\/\*.*?\*\/ ?/, '');
-    if (code === l && t.startsWith('/*')) { block = !t.includes('*/'); return; }
+    if (code === l && t.startsWith('/*')) { block = !t.includes('*/') && (/^\S/.test(l) ? 'top' : 'inside'); return; }
     const was = stack.length > 0;
     stack = templates(l, stack);
     if (was && /^\S/.test(l)) throw refused(at, 'starts at column 0 inside a template string');

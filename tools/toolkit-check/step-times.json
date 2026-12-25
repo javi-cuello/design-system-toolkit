@@ -432,6 +432,7 @@
   "s_suite tools/toolkit-check/test-traced-values.mjs": 1745,
   "s_suite tools/toolkit-check/test-translators.mjs": 3205,
   "s_suite tools/toolkit-check/test-twins.mjs": 365,
+  "s_suite tools/toolkit-check/test-undeclared-names.mjs": 2600,
   "s_suite tools/toolkit-check/test-unused-exports.mjs": 2708,
   "s_suite tools/toolkit-check/test-widened.mjs": 3599,
   "s_suite tools/ui-check/test-axe.mjs": 9277,

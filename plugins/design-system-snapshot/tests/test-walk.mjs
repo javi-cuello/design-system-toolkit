@@ -2586,7 +2586,7 @@ ok("a mirror and a turn are carried apart", both.flip === "x" && both.rotation =
   const custom = { widthProfile: "CUSTOM", variableWidthPoints: [{ position: 0, width: 0.25 }, { position: 1, width: 1 }] };
   const wide = async (v, strokes = ink) => (await on({ strokes, variableWidthStrokeProperties: v }, "VECTOR")).variableWidthStrokeProperties;
   // covers walk: stroke-variable-width
-  ok("a stroke whose width varies keeps its profile and points", eq(await wide(custom), custom) && eq(await wide({ widthProfile: "WEDGE" }), { widthProfile: "WEDGE" }) && await wide(null) === undefined && await wide(custom, []) === undefined);
+  ok("a stroke whose width varies keeps its profile and points, and one of a single width has none", eq(await wide(custom), custom) && eq(await wide({ widthProfile: "WEDGE" }), { widthProfile: "WEDGE" }) && await wide(null) === undefined && await wide({ widthProfile: "UNIFORM", variableWidthPoints: [] }) === undefined && await wide(custom, []) === undefined);
 
   const masks = await Promise.all(["ALPHA", "VECTOR", "LUMINANCE"].map((maskType) => on({ isMask: true, maskType })));
   const unmasked = await on({ isMask: false, maskType: "LUMINANCE" });

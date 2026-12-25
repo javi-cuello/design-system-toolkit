@@ -1252,6 +1252,13 @@
       "status": "checked",
       "source": "Plugin code through the Desktop Bridge (figma_execute), Figma 126.13.7, 2026-12-23, in a scratch file, all of it made in one frame and removed: a set of two variants with a layer linked to each property in both, one instance giving each its own value (text and visibility also written on the layer itself, which Figma takes as the property's value), read after the unlinking and after the linking again; the layer replaced for text and boolean alone. Read in the file that holds the set, unpublished: not read in another file after a publish and an update. No probe file kept",
       "on": "2026-12-23"
-    }
+    },
+   {
+      "id": "a-plain-stroke-has-a-uniform-width-profile",
+      "fact": "A stroke of one width, on a layer where nobody set a width profile, answers variableWidthStrokeProperties { widthProfile: 'UNIFORM', variableWidthPoints: [] }, not null.",
+      "status": "checked",
+      "source": "Plugin code through use_figma (Figma's cloud), 2026-12-25: 40 component sets drawn into a scratch file by the toolkit, no width profile set on any layer, then walked; all 491 values read were this one. Not read through the Desktop Bridge that day. The typings (@figma/plugin-typings 1.142.0) list UNIFORM among the profiles and allow null",
+      "on": "2026-12-25"
+   }
   ]
 }

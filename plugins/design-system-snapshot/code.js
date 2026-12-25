@@ -1,4 +1,4 @@
-// Design system snapshot — v0.154.2 · plugin-standard v1.1.0
+// Design system snapshot — v0.154.3 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -383,8 +383,8 @@ async function bounded(kind, id, ask) {
 const nodeById = (/** @type {string} */ id) => bounded('layer', id, () => timed('node', figma.getNodeByIdAsync(id)));
 /* The mains the bindings' read of a run was given (boundOn), by the instance's id, so the walk after it asks for none of
    them again; one Figma did not give is not among them, and is asked again. null: nothing read them (a call that reads the
-   bindings alone keeps none, for its memory). A copy the walk makes has an id of its own, so none is read from here.
-   @type {Map<string, ComponentNode> | null} */ let mainsRead = null;
+   bindings alone keeps none, for its memory). A copy the walk makes has an id of its own, so none is read from here. */
+/** @type {Map<string, ComponentNode> | null} */ let mainsRead = null;
 const mainOf = async (/** @type {InstanceNode} */ n) => (mainsRead && mainsRead.get(n.id)) || bounded('main component', n.id, () => timed('main', n.getMainComponentAsync()));
 /* An instance's main where it is on no page of the file, [key, { id, remote }] of its set or itself: another library's
    (`remote`), or one deleted from the file (no page above it: Figma keeps it for its instances, 0.141.0; itself deleted, or
@@ -1560,7 +1560,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.154.2';
+const VERSION = '0.154.3';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is
@@ -1944,7 +1944,8 @@ async function strokeOf(n, o) {
     // limit, which Figma's is, is 1 / sin(angle / 2)
     const line = await styleName(n.strokeStyleId); if (line) o.strokeStyle = line;
     if (typeof n.strokeMiterLimit === 'number' && round(n.strokeMiterLimit) !== 4) o.strokeMiterLimit = round(n.strokeMiterLimit);
-    if (n.variableWidthStrokeProperties) o.variableWidthStrokeProperties = plainOf(n.variableWidthStrokeProperties);
+    // (UNIFORM is Figma's word for a stroke of one width, given on every plain stroke: figma-fact:a-plain-stroke-has-a-uniform-width-profile)
+    if (n.variableWidthStrokeProperties && n.variableWidthStrokeProperties.widthProfile !== 'UNIFORM') o.variableWidthStrokeProperties = plainOf(n.variableWidthStrokeProperties);
   }
   // …and on a frame with no stroke of its own where its auto layout includes strokes: the setting lays its stroked
   // children out too under Legacy auto layout only (a divider's line 1 down in a frame 1 high:

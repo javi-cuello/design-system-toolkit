@@ -25,8 +25,8 @@ ok(`a whole run is the tokens call then the components call's, each within ${SHA
   ok('reached(): a top-level function nothing reaches is cut, with what only it reaches; what the call or a statement run at load reaches stays, with what it reaches, a second name of one declaration too; a name given is cut',
     ['used', 'helper', 'shown', 'a', 'c'].every(has) && !['orphan', 'lonely', 'given'].some(has) && /^const HEADLESS = true;\nif \(!HEADLESS\) shown\(\);$/m.test(out), out);
 }
-// three shapes the statements cannot be told apart in are refused, never cut by guess
-for (const [src, why] of [['const t = `a\nb = 1`;', /inside a template string/], ['(async () => { go(); })();', /with a bracket/], ['let a, b;', /without a value/], ['let a = 1, b;', /without a value/]]) {
+// four shapes the statements cannot be told apart in are refused, never cut by guess
+for (const [src, why] of [['const t = `a\nb = 1`;', /inside a template string/], ['(async () => { go(); })();', /with a bracket/], ['let a, b;', /without a value/], ['let a = 1, b;', /without a value/], ['const c = 1;\n/* one\n   two */ let a = null;', /the line that ends a comment/]]) {
   let said = ''; try { reached(src, 'a'); } catch (e) { said = e.message; }
   ok(`reached() refuses ${JSON.stringify(src)}`, why.test(said), said);
 }
@@ -71,7 +71,8 @@ ok('an inline /* */ against a word never joins two words', stripped('let /* c */
 ok('an inline type note before a cast is dropped, the cast kept', stripped('const a = /** @type {X[]} */ (b);') === 'const a = (b);');
 ok('spaces beside an operator go, outside a plain quoted string (kept as written, escapes and the other quote inside it too), never on a line with a backtick or slash, one whose quotes no string covers, nor between two signs', tightened('const a = (b, c) => b === c && d;') === 'const a=(b,c)=>b===c&&d;' && tightened("x = 'a = b';") === "x='a = b';" && tightened('s = "it\'s = x" + y;') === 's="it\'s = x"+y;' && tightened("q = 'a\\' b' + c;") === "q='a\\' b'+c;" && tightened("u = 'open + c;") === "u = 'open + c;" && tightened("t = `a = b`;") === "t = `a = b`;" && tightened('y = a / b + c;') === 'y = a / b + c;' && tightened('z = a - -b;') === 'z = a - -b;' && tightened('w = a + +b;') === 'w = a + +b;' && tightened('v = a < !--b;') === 'v = a < !--b;' && tightened('-- > x') === '-- > x');
 ok('code after the end of a block of several lines is kept', stripped('/* one\n   @type {X | null} */ let a = null;\nb();') === 'let a = null;\nb();' && stripped('/* one\n two */ // three\nb();') === 'b();');
-ok('every name the plugin declares at its top is declared in what is sent', (() => { const top = (t) => new Set(t.replace(/\/\*[^]*?\*\//g, '').split('\n').flatMap((l) => (/^\s?(?:let|const|(?:async )?function) (\w+)/.exec(l) || []).slice(1))), sent = stripped(readFileSync(PLUGIN, 'utf8')); return [...top(readFileSync(PLUGIN, 'utf8'))].every((n) => new RegExp(`(?:let|const|function) [^\\n]*\\b${n}\\b`).test(sent)); })());
+const declared = (t) => new Set(t.replace(/\/\*[^]*?\*\//g, '').split('\n').flatMap((l) => (/^\s?(?:let|const|(?:async )?function) (\w+)/.exec(l) || []).slice(1)));
+ok('every name the plugin declares at its top is declared in what is sent', [...declared(readFileSync(PLUGIN, 'utf8'))].every(((sent) => (n) => sent.has(n))(declared(stripped(readFileSync(PLUGIN, 'utf8'))))));
 ok('a comment is dropped, and a // inside a string kept', stripped("// note\nconst a = 'http://x';\n/* one\n two */\nb();") === "const a = 'http://x';\nb();");
 
 // the payload as the epilogue leaves it, read back as REST gives it
