@@ -261,15 +261,16 @@ const derive = createRequire(import.meta.url)('./derive.cjs'), { expand } = deri
   stackLikeDesign(code, design, (t) => t);
   ok('stacking at the design\'s default state goes on the reading\'s rest, its own word for it',
     !code.variants.some((v) => v.when.state === 'enabled') && expand(code, { state: 'rest' }).root.layout.firstOnTop === true && !expand(code, { state: 'hover' }).root.layout.firstOnTop); }
+const box = (order, parent) => ({ kind: 'container', parent, order });
 { // (one its place alone gives, where several could be meant, is the part the reading's own derive takes it for, and says)
-  const box = (order, parent) => ({ kind: 'container', parent, order }), a = { root: { kind: 'container' }, b: { kind: 'instance', parent: 'root', component: 'B' }, 'b/dot': box(0, 'b') };
+  const a = { root: { kind: 'container' }, b: { kind: 'instance', parent: 'root', component: 'B' }, 'b/dot': box(0, 'b') };
   const has = (...ids) => statedIn(a, 'b', 'b/dot', { component: 'B', props: {}, variants: [], anatomy: { root: { kind: 'container' }, ...Object.fromEntries(ids.map((id, i) => [id, box(i, 'root')])) } }, () => null);
   const cell = { contract: 1, component: 'B', props: {}, variants: [], anatomy: { root: { kind: 'container' }, icon: box(0, 'root'), badge: box(1, 'root') } }, D = derive;
   const { match } = D.innerMatch(a, 'b', D.placedAs(a, 'b', cell, () => null).M, { reading: true });
   ok('a layer taken for one of several parts by its place alone is that part here as in the reading\'s derive, never the design\'s own in one and the component\'s in the other', has('icon', 'badge') === !!match.dot && has('icon') && match.dot === 'icon', JSON.stringify([has('icon', 'badge'), has('icon'), match])); }
 { // (a pick only another variant of the placed component makes is said too; one a variant matches by its name is certain)
-  const box = (order) => ({ kind: 'container', parent: 'root', order }), a = { root: { kind: 'container' }, b: { kind: 'instance', parent: 'root', component: 'B' }, 'b/dot': { ...box(0), parent: 'b' } };
-  const at = (...ids) => { const out = [], m = { component: 'B', props: { on: { type: 'boolean', figma: 'On', default: false } }, anatomy: { root: { kind: 'container' } }, variants: ids.map((own) => ({ when: { on: true }, add: Object.fromEntries(own.map((id, i) => [id, box(i)])) })) }; return `${statedIn(a, 'b', 'b/dot', m, () => null, (id) => out.push(id))} ${out.join()}`; };
+  const a = { root: { kind: 'container' }, b: { kind: 'instance', parent: 'root', component: 'B' }, 'b/dot': box(0, 'b') };
+  const at = (...ids) => { const out = [], m = { component: 'B', props: { on: { type: 'boolean', figma: 'On', default: false } }, anatomy: { root: { kind: 'container' } }, variants: ids.map((own) => ({ when: { on: true }, add: Object.fromEntries(own.map((id, i) => [id, box(i, 'root')])) })) }; return `${statedIn(a, 'b', 'b/dot', m, () => null, (id) => out.push(id))} ${out.join()}`; };
   ok('a layer only a variant of the placed component could have, by its place among several, is said', at(['icon', 'badge']) === 'true b/dot' && at(['icon', 'badge'], ['dot']) === 'true ' && at(['icon']) === 'true ' && at([]) === 'false ', [at(['icon', 'badge']), at(['icon', 'badge'], ['dot']), at(['icon']), at([])].join(' | ')); }
 { const label = (a, b) => withDrawnWords({ props: { label: { type: 'string', sets: ['a', 'b'] } }, anatomy: { a: { kind: 'text', content: a }, b: { kind: 'text', content: b } } }).label.default;
   ok('a string with no default takes the words all its layers draw; layers drawing different words give none, never the first one\'s', label('Go', 'Go') === 'Go' && label('Go', 'Stop') === undefined && label('Go', '{label}') === undefined, JSON.stringify([label('Go', 'Go'), label('Go', 'Stop')])); }

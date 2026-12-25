@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { screenContract, pluginCode } from './to-figma.mjs';
 import { fakeFigma, runOffline } from './offline-figma.mjs';
 import { NS } from './cloud-draw.mjs';
-import { keeps } from '../shared/fixtures/answers.mjs';
+import { gives, keeps } from '../shared/fixtures/answers.mjs';
 import { heard } from './fixtures/cases.mjs';
 
 let n = 0;
@@ -199,7 +199,7 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
     const run = (args) => { ran.push(args); return { ok: true, out: `drawn screen ${args[args.indexOf('--screen') + 1]} in 1.0s\nscreen missing: ["Ghost"]\n` }; };
     // (two screens built on one template, each with a picture of its own at one place in it: the first one's drawn, the other said)
     { const at = path.join(repo, 'two'), told = async (second) => { const lines = []; for (const [id, of] of [['1:1', 'One'], ['1:2', 'Two']]) { fs.mkdirSync(path.join(at, of), { recursive: true }); fs.writeFileSync(path.join(at, of, 'figma.json'), JSON.stringify({ name: of, page: '', id, tree: { type: 'FRAME', name: of, w: 9, h: 9, children: [{ type: 'INSTANCE', name: '_Home', instanceOf: '_Home', instanceOfId: '7:7', props: {}, w: 9, h: 9, children: [] }] } })); }
-        await drawScreens({ ...where, paths: { screens: at } }, 'p', 'COPY', { run, log: (l) => lines.push(l), readBack: async (ids) => ({ _meta: { scoped: ids, notFound: [] }, screens: [] }), templateProps: async () => ({}), pictures: async (id) => [{ at: [['_Home', 0], ['Logo', 0]], fills: [{ type: 'IMAGE', imageHash: id === '1:1' ? 'a' : second }] }] });
+        await drawScreens({ ...where, paths: { screens: at } }, 'p', 'COPY', { run, log: keeps(lines), readBack: async (ids) => ({ _meta: { scoped: ids, notFound: [] }, screens: [] }), templateProps: gives({}), pictures: async (id) => [{ at: [['_Home', 0], ['Logo', 0]], fills: [{ type: 'IMAGE', imageHash: id === '1:1' ? 'a' : second }] }] });
         return lines.filter((l) => /different pictures/.test(l)); };
       const differ = await told('b'), same = await told('a'); ran.length = 0;
       ok('two screens with different pictures at one place of their template: the one not drawn is said; the same picture is not', differ.length === 1 && /^template _Home: Logo: .*\(Two's is not\)$/.test(differ[0]) && !same.length, JSON.stringify([differ, same])); }
@@ -552,7 +552,7 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
     const update = async (parts, layers, card = []) => {
       const c = (width) => ({ contract: 1, component: 'Comp', code: { from: 'code' }, props: {}, variants: [], anatomy: { root: { kind: 'container', width, height: 40, layout: { direction: 'row', align: 'start', crossAlign: 'start' } }, bar: { kind: 'instance', parent: 'root', name: 'Bar', component: 'Bar' }, ...parts } });
       const f = fakeFigma({ known: { 'k-bar': { name: 'Bar', layers }, 'k-card': { name: 'Card', layers: card } } });
-      f.figma.saveVersionHistoryAsync ??= async () => ({}); f.figma.setCurrentPageAsync ??= async () => {};
+      f.figma.saveVersionHistoryAsync ??= gives({ id: 'v' }); f.figma.setCurrentPageAsync ??= async () => {};
       const first = await runOffline(pluginCode(c(100), { variants }), f);
       if (first.error) throw new Error(first.error);
       f.figma.root.setSharedPluginData(NS, 'to-figma-running', '');
