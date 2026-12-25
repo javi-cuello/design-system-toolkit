@@ -9,6 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { KINDS, VOCAB, addedLines, atCommit, defaultCtx, git, home, scanAdded, scanMessage } from './loose-ends.mjs';
 
 /* Every commit on `ref` since `since` (no merges), its message's hits and its added lines' hits, each with the commit. */
@@ -80,15 +81,16 @@ function bench(repo, { ref = 'main', turns = VOCAB.bench.turns, ctx = defaultCtx
   return { turns: shas.length, scanP50: r(pct(scan, 50)), scanP95: r(pct(scan, 95)), p50: r(pct(total, 50)), p95: r(pct(total, 95)) };
 }
 
-async function main(argv) {
-  const arg = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : null; };
-  const repo = arg('--repo') || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'), ref = arg('--ref') || 'main';
-  if (!argv.includes('--replay') && !argv.includes('--bench')) { console.error('usage: loose-ends-history.mjs --replay --since <YYYY-MM-DD> | --bench  [--ref main] [--repo <dir>]'); return 2; }
+const USAGE = 'usage: loose-ends-history.mjs --replay --since <YYYY-MM-DD> | --bench  [--ref main] [--repo <dir>]';
+async function main(args) {
+  const options = { replay: { type: 'boolean' }, bench: { type: 'boolean' }, since: { type: 'string' }, ref: { type: 'string', default: 'main' }, repo: { type: 'string', default: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..') } };
+  let asked; try { asked = parseArgs({ args, options }).values; } catch (e) { console.error(`loose-ends-history: ${e.message.split('\n')[0]}`); return 2; }
+  const { since, ref, repo } = asked;
+  if (!asked.replay && !asked.bench) { console.error(USAGE); return 2; }
   if (ref.startsWith('-')) { console.error('loose-ends-history: --ref takes a ref, never an option'); return 2; }
   const ctx = defaultCtx();
   await ctx.ready;
-  if (argv.includes('--replay')) {
-    const since = arg('--since');
+  if (asked.replay) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(since || '')) { console.error('loose-ends-history: --replay needs --since <YYYY-MM-DD>'); return 2; }
     const result = replay(repo, { since, ref, ctx });
     const c = counts(result.hits);
@@ -96,7 +98,7 @@ async function main(argv) {
     for (const k of KINDS) console.log(`  ${k.padEnd(15)} ${String(c[k]).padStart(5)}`);
     console.log(`samples: ${writeLog(repo, since, ref, result)}`);
   }
-  if (argv.includes('--bench')) {
+  if (asked.bench) {
     const b = bench(repo, { ref, ctx });
     console.log(`loose-ends bench: ${b.turns} turns (the last commits on ${ref}): scan p50 ${b.scanP50} ms, p95 ${b.scanP95} ms; with git show p50 ${b.p50} ms, p95 ${b.p95} ms`);
   }
