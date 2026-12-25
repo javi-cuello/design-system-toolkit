@@ -18,7 +18,7 @@ const input = (fx) => ({ pages: fx.tokens._meta.sources.K1.pages, specs: fx.spec
 const keys = (out) => out.audited.flatMap((e) => e.candidates.map((c) => e.set + " | " + c.key));
 const stored = (fx = fresh()) => auditStored(input(fx), fx.settings.tokens, fx.settings.optionOrder);
 // a paint in each combination of its collections' modes, and the modes it has a colour in
-const byMode = ({ cols, at }) => Object.fromEntries(Object.entries(cols).reduce((all, [c, { modes }]) => all.flatMap((x) => modes.map((m) => ({ ...x, [c]: m }))), [{}]).map((m) => [Object.values(m).join(", "), at(m)]));
+const byMode = ({ cols, inModes }) => Object.fromEntries(Object.entries(cols).reduce((all, [c, { modes }]) => all.flatMap((x) => modes.map((m) => ({ ...x, [c]: m }))), [{}]).map((m) => [Object.values(m).join(", "), inModes(m)]));
 const modesOf = (paint) => Object.entries(byMode(paint)).filter(([, c]) => !c.unread).map(([m]) => m);
 const setOf = (facts, name) => facts.pages.flatMap((p) => p.sets).find((s) => s.name === name);
 
@@ -241,7 +241,7 @@ expect("the file counts only the tokens it owns, as the live scan does", [F.file
   K.Raw = { id: "C:Raw", modes: ["Value"], values: { Value: { grey: "#333333", led: "#333333" } }, alias: { Value: { led: "deep" } } };
   K.Old = { id: "C:Old", modes: ["Compact", "Wide"], defaultMode: "Compact", values: each({ moves: "#333333", rests: "#333333", far: "#333333", lost: "#333333" }), alias: each({ moves: "ink", rests: "grey", far: "led", lost: "nobody" }) };
   K.Mate = { id: "C:Mate", modes: ["Dark", "Light"], defaultMode: "Light", values: { Light: { mate: "#333333" }, Dark: { mate: "#eeeeee" } }, alias: { Light: { mate: "ink" }, Dark: { mate: "ink" } } };
-  const said = async (n) => { const c = (await factsFromSnapshot(input(fx)).resolveVar(n)).colours, at = (m) => { const x = c.at({ Old: "Compact", Hues: "Light", Mate: "Light", ...m }); return x.unread ? /does not say whose/.test(x.unread) : "known"; };
+  const said = async (n) => { const c = (await factsFromSnapshot(input(fx)).resolveVar(n)).colours, at = (m) => { const x = c.inModes({ Old: "Compact", Hues: "Light", Mate: "Light", ...m }); return x.unread ? /does not say whose/.test(x.unread) : "known"; };
     return [at({}), at({ Old: "Wide" }), at({ Hues: "Dark", Mate: "Dark" }), Object.keys(c.cols).sort().join()]; };
   expect("an alias an older snapshot says no collection for is known where every collection it may lead to gives its value, and else said, straight or through another",
     [await said("moves"), await said("far"), await said("rests")], [["known", "known", true, "Hues,Old"], ["known", "known", true, "Hues,Old"], ["known", "known", "known", "Old"]]);
@@ -253,7 +253,7 @@ expect("the file counts only the tokens it owns, as the live scan does", [F.file
     K.Old = { id: "C:Old", modes: ["Compact", "Wide"], defaultMode: "Compact", values: each({ moves: "#333333", far: "#333333", rests: "#333333", fade: 0 }), alias: each({ moves: "ink", far: "led", rests: "grey", fade: "dim" }) };
     v.children[0].fills = [way]; if (modes) v.modes = modes;
     return factsFromSnapshot(input(fx)); };
-  const pinned = async (name, pins) => { const c = (await old(null).resolveVar(name, pins)).colours.at({ Old: "Compact", Hues: "Light" }); return c.unread ? /does not say whose/.test(c.unread) : "known"; };
+  const pinned = async (name, pins) => { const c = (await old(null).resolveVar(name, pins)).colours.inModes({ Old: "Compact", Hues: "Light" }); return c.unread ? /does not say whose/.test(c.unread) : "known"; };
   expect("an older snapshot's alias under a layer's own mode is known where that is the one Figma read it in, straight or through another, and else said", [await pinned("moves", { Hues: "Dark" }), await pinned("far", { Hues: "Dark" }), await pinned("moves", { Hues: "Light" }), await pinned("rests", { Hues: "Dark" })], [true, true, "known", "known"]);
   const fill = (modes, name) => { const r = old(modes, name); return [(setOf(r.facts, "Button").children[0].children[0].fills[0].color || {}).r, r.unstated.gaps.filter((g) => g.kind === "fill colour").map((g) => /does not say whose/.test(g.why))]; };
   expect("...and the layer's own paint is a gap there, never the colour stored at rest", [fill({ Hues: "Dark" }, "moves"), fill({ Hues: "Dark" }, "far"), fill({ Hues: "Light" }, "moves"), fill(null, "moves")], [[undefined, [true]], [undefined, [true]], [0.2, []], [0.2, []]]);

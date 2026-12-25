@@ -148,7 +148,7 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
       const at = (modes) => { const k = JSON.stringify(through.map((c) => modes[c]));
         if (!got.has(k)) { const r = readToken(tokens, name, { ...atRest, ...modes, ...pins, default: pinned ?? modes[collection] ?? atRest[collection] }, collection), why = r.unread || extended || doubted(collection, name, { ...modes, ...pins }, r), c = why ? null : as(r.value); got.set(k, c ?? { unread: why || `${name} has no ${as === numberOf ? 'value' : 'colour'} in ${through.map((x) => modes[x]).join(' and ') || 'its one mode'}` }); }
         return got.get(k); };
-      paint.set(key, everyValue(tokens, collection, name).values.some((v) => as(v) !== null) ? { cols: Object.fromEntries(through.map((c) => [c, { modes: C[c].modes, base: atRest[c] }])), at, more: unread } : null);
+      paint.set(key, everyValue(tokens, collection, name).values.some((v) => as(v) !== null) ? { cols: Object.fromEntries(through.map((c) => [c, { modes: C[c].modes, base: atRest[c] }])), inModes: at, more: unread } : null);
     }
     return paint.get(key);
   };

@@ -129,7 +129,7 @@ export const KINDS = new Map(Object.entries({
     Function: not followed, parent.appendChild, ?.appendChild, frame.clipsContent set, shown.createInstance, ?.count set, frame.remove, made.remove, figma.createText, t.fontName set,
     t.fontSize set, t.characters set, t.remove, inst.resize, inst.primaryAxisSizingMode set, inst.counterAxisSizingMode set, o.strokes set,
     o.strokeSides set, o.strokeAlign set, o.strokesInLayout set, o.strokeStyle set, o.strokeMiterLimit set, o.variableWidthStrokeProperties set, o.minWidth set, o.maxWidth set,
-    o.minHeight set, o.maxHeight set, tokens._meta.variablesUnanswered set, tokens._meta.unansweredLookups set, tokens._meta.guessed set, t.place set, res.json: not shown to be no write, node.createInstance,
+    o.minHeight set, o.maxHeight set, tokens._meta.variablesUnanswered set, tokens._meta.unansweredLookups set, res.json: not shown to be no write, node.createInstance,
     ?.setExplicitVariableModeForCollection, out._meta.timing set, scratchPage.remove, p.remove, figma.root.setPluginData, figma.root.setRelaunchData,
     ?._meta.timing set`)]],
 }).map(([kind, [words, calls, more]]) => [kind, { words, calls: new Set(calls), ...more }]));

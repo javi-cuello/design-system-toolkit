@@ -583,7 +583,7 @@ expect("a layer that is the same in every variant still fires when some forget i
   const rgb = (r, g, b, a = 1) => ({ r, g, b, a });
   const WHITE = rgb(1, 1, 1), BLACK = rgb(0, 0, 0);
   // (a colour of one collection, by its modes: the paint resolveVar and the page surfaces give, its base the first)
-  const byMode = (of) => ({ cols: { theme: { modes: Object.keys(of), base: Object.keys(of)[0] } }, at: (m) => of[m.theme || Object.keys(of)[0]] });
+  const byMode = (of) => ({ cols: { theme: { modes: Object.keys(of), base: Object.keys(of)[0] } }, inModes: (m) => of[m.theme || Object.keys(of)[0]] });
   const mini = (sets, extra = {}) => ({ pages: [{ name: "❖ A11y", id: "p:1", sets }], vars: extra.vars || {},
     file: Object.assign({ collections: [], variables: 0, pages: 1, textStyles: 0, effectStyles: 0 }, extra.file || {}),
     settings: { tokens: Object.assign({}, FX.settings.tokens, { textContrast: 4.5, largeTextContrast: 3, nonTextContrast: 3, focusWidth: 2, focusState: "Focus",
