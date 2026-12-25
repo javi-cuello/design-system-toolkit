@@ -4067,11 +4067,16 @@ const nextHook = (prefix, rest, q) => (rest.length === 1 ? partHook(prefix, rest
    the property invalid at computed-value time, drawn as unset (CSS Variables 1 §3,
    https://www.w3.org/TR/css-variables-1/#guaranteed-invalid: an empty value is valid and not the guaranteed-invalid
    one; CSS Values 5, https://drafts.csswg.org/css-values-5/#invalid-substitution). A padding is two hooks, its block and
-   its inline sides, as the part reads it (logicalPadding). */
-function hookValues(p, d, knob) {
+   its inline sides, as the part reads it (logicalPadding); a radius is one, or four (`split`, splitsCorners), a corner each
+   (cornersOf). */
+function hookValues(p, d, knob, split = false) {
   const text = d.v === 'unset' ? (d.given ? 'initial' : '') : d.knob ? knob(d.knob, d.v) : d.v;
-  return p === 'padding' ? logicalPadding(text) : [[p, text]];
+  return p === 'padding' ? logicalPadding(text) : p === 'border-radius' && split ? cornersOf(text) : [[p, text]];
 }
+/* Whether a component sets corners inside what it places that are not all alike: it sets each on a hook of its own, in every
+   rule, so they turn with the reading direction as its own do (radiusLines) and a hook of the whole radius always holds one
+   value, which any corner can take. */
+const splitsCorners = (rules) => rules.some((r) => Object.entries(r.parts || {}).some(([id, decls]) => /::as=/.test(id) || id.endsWith(EDGE) || id.includes(AT) ? decls.has('border-radius') && topWords(decls.get('border-radius').v).length > 1 : false));
 /* A padding as its block and inline sides, logically (as paddingLines writes one), from one to four values; a keyword or
    an empty value on both. */
 export function logicalPadding(value) {
@@ -4107,10 +4112,11 @@ export function edgeDemandsOf(c, library, settingsOf = null, t = (settingsOf && 
   if (!placesAny(c)) return [];
   const opened = openForeign(c, library), n = namer(c.folder || folderOf(c.component));
   const out = new Map(), put = (row) => out.set(JSON.stringify(row), row);
-  for (const r of plainRules(c, mains, t)) for (const [id, decls] of Object.entries(r.parts)) {
+  const plain = plainRules(c, mains, t), split = splitsCorners(plain);
+  for (const r of plain) for (const [id, decls] of Object.entries(r.parts)) {
     const E = edgeOf(opened, n, id, '', mains, library);
     if (!E) continue;
-    const qs = [...decls].flatMap(([p, d]) => hookValues(p, d, (k, v) => v).map(([q]) => q));
+    const qs = [...decls].flatMap(([p, d]) => hookValues(p, d, (k, v) => v, split).map(([q]) => q));
     for (const q of [...qs, ...(forcedOutline(opened, r, decls) ? ['outline'] : [])]) for (const [P, kind] of E.paths) {
       const I = P[P.length - 1];
       // (a placed component's root that is the part of the one holding it, which writes that property on the part in
@@ -4155,7 +4161,7 @@ function baseWrites(m, key, q, mains) {
     for (const [id, decls] of Object.entries((base && base.parts) || {})) by.set(id, new Set([...decls].flatMap(([p, d]) => hookValues(p, d, (k, v) => v).map(([x]) => x))));
     L.set(m, by);
   }
-  return !!(L.get(m).get(key) || new Set()).has(q);
+  return !!(L.get(m).get(key) || new Set()).has(CORNERS.includes(q) ? 'border-radius' : q);
 }
 /* Every hook a library's components set, by the folder of the component that reads it: its edgeDemandsOf rows.
    `demands`, each component's where the caller keeps them (edge-store.mjs), given the one lookup all of them share. */
@@ -4196,10 +4202,15 @@ function paddingLines(value) {
    direction as the padding and a border's sides do: CSS has no logical shorthand of them (CSS Logical 1 §4.6,
    https://www.w3.org/TR/css-logical-1/#border-radius-properties). Corners alike at both sides: as they were. */
 function radiusLines(value) {
+  const [[, a], [, b], [, d], [, e]] = cornersOf(value);
+  return a === b && d === e ? null : cornersOf(value);
+}
+const CORNERS = ['start-start', 'start-end', 'end-end', 'end-start'].map((k) => `border-${k}-radius`);
+/* A radius as its four corners, each by its longhand: across, then down where they differ; a keyword or an empty value on each. */
+function cornersOf(value) {
   const words = topWords(value), cut = words.indexOf('/');
-  const halves = (cut < 0 ? [words] : [words.slice(0, cut), words.slice(cut + 1)]).map(([a, b = a, d = a, e = b]) => [a, b, d, e]);
-  if ( halves.every(([a, b, d, e]) => a === b && d === e)) return null;
-  return ['start-start', 'start-end', 'end-end', 'end-start'].map((k, i) => [`border-${k}-radius`, halves.map((h) => h[i]).join(' ')]);
+  const halves = (cut < 0 ? [words] : [words.slice(0, cut), words.slice(cut + 1)]).map(([a = value, b = a, d = a, e = b]) => [a, b, d, e]);
+  return CORNERS.map((q, i) => [q, halves.map((h) => h[i]).join(' ')]);
 }
 function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, mains: given, library, settingsOf = null, hooks: read = null } = {}) {
   const n = namer(folder, naming);
@@ -4305,9 +4316,13 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   for (const [kind, , key, q] of rows) if (kind === 'part' || kind === 'place') { const cp = copyAt(c, key), first = cp ? cp.first : key; put(first, q); if (kind === 'place') placeOnly.add(`${first}\0${q}`); if (cp) copies.push([cp, key, q]); }
   // (every name by the folder this sheet is written for: `me`, the contract under it)
   const me = c.folder === folder ? c : { ...c, folder };
+  const split = splitsCorners(rules);
   const sameHook = (id, q) => hookName(prefix, folder, id === 'root' ? 'root' : partSeg(c, id), q);
-  const readOf = (id, p) => !id.includes('::') && reads.has(id) && (reads.get(id).has(p) || (p === 'padding' && (reads.get(id).has('padding-block') || reads.get(id).has('padding-inline'))));
+  const readOf = (id, p) => !id.includes('::') && reads.has(id) && (reads.get(id).has(p) || (p === 'padding' && (reads.get(id).has('padding-block') || reads.get(id).has('padding-inline'))) || (p === 'border-radius' && readsCorner(id)));
+  const readsCorner = (id) => CORNERS.some((q) => (reads.get(id) || new Set()).has(q));
   const hooked = (id, q, text) => (text === 'unset' ? `var(${sameHook(id, q)})` : `var(${sameHook(id, q)}, ${text})`);
+  // (a radius a holder sets corner by corner, or its own uneven one: each corner by its hook, then the whole radius's)
+  const cornersRead = (id, text) => (readsCorner(id) || radiusLines(text) ? cornersOf(text).map(([q, t]) => { const whole = reads.get(id).has('border-radius') ? hooked(id, 'border-radius', t) : t; return [q, readsCorner(id) ? hooked(id, q, whole) : whole]; }) : [['border-radius', hooked(id, 'border-radius', text)]]);
   const partSel = (id) => (id === 'root' ? n.root + through(n, c) : chain(c, n, id, '', mains, library));
   const nth = (cp) => `:nth-child(${cp.at} of ${n.part(partSeg(c, cp.first))})`;
   for (const [cp, key, q] of copies) lines.push(`  ${countedByCell(`${hostSel(c, n, cp.first, '', mains, library)}${nth(cp)}`)} {`, `    ${sameHook(cp.first, q)}: var(${partHook(prefix, me, key, q)});`, '  }');
@@ -4359,7 +4374,7 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
   if (markHooks.size) lines.push(`  :where(${n.root}) {`, ...[...markHooks].map((h) => `    ${h}: initial;`), '  }');
   // (each part and property a rule sizes while the part is empty)
   const emptied = new Set(rules.flatMap((r) => Object.entries(r.parts).filter(([k]) => k.endsWith('::empty')).flatMap(([k, d]) => [...d.keys()].map((q) => `${k.slice(0, -'::empty'.length)}\0${q}`))));
-  const unsaid = [...reads].flatMap(([id, ps]) => [...ps].filter((q) => !placeOnly.has(`${id}\0${q}`)).filter((q) => { const has = (((baseRule || {}).parts || {})[id] || new Map()); return !has.has(q) && !(/^padding-(block|inline)$/.test(q) && has.has('padding')); }).map((q) => [id, q]));
+  const unsaid = [...reads].flatMap(([id, ps]) => [...ps].filter((q) => !placeOnly.has(`${id}\0${q}`)).filter((q) => { const has = (((baseRule || {}).parts || {})[id] || new Map()); return !has.has(q) && !(/^padding-(block|inline)$/.test(q) && has.has('padding')) && !(CORNERS.includes(q) && has.has('border-radius')) && !(q === 'border-radius' && readsCorner(id)); }).map((q) => [id, q]));
   // (a prop whose key code cannot use is never set by the markup (to-markup's unusable-name): it is at its default, so a
   // condition on its default always holds and is left out, and a rule on another value never applies and is not written)
   // (the root's axes it hugs on in every rule that sizes them, behind a host that draws no box: written on the host)
@@ -4386,9 +4401,11 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
         // (the placed component's hook for its part, or, two deep, its forward for the inner one's; each value giving way
         // to this component's own forward, which a component placing this one sets: forwardHook)
         // (never a placed root's hook its holder's own part rule always outweighs: edgeDemandsOf)
-        const set = (q, text) => E.paths.filter(([P]) => !(P.length > 1 && P[P.length - 1].key === 'root' && !controlOf(P[P.length - 1].m, []) && baseWrites(P[P.length - 2].m, P[P.length - 2].key, q, plainLookup(library, settingsOf)))).map(([P]) => { const fw = forwardHook(prefix, me, ...(E.named ? E.named(P) : [E.host, P]), q), v = text === '' ? `var(${fw},)` : text === 'initial' ? `var(${fw})` : `var(${fw}, ${text})`;
+        const set = (q, text) => E.paths.filter(([P]) => !(P.length > 1 && P[P.length - 1].key === 'root' && !controlOf(P[P.length - 1].m, []) && baseWrites(P[P.length - 2].m, P[P.length - 2].key, q, plainLookup(library, settingsOf)))).map(([P]) => { const fwd = (y) => forwardHook(prefix, me, ...(E.named ? E.named(P) : [E.host, P]), y), over = (y, t) => (t === '' ? `var(${fwd(y)},)` : t === 'initial' ? `var(${fwd(y)})` : `var(${fwd(y)}, ${t})`);
+          // (a corner's gives way to a holder's own for it, then to one for the whole radius)
+          const v = over(q, CORNERS.includes(q) ? over('border-radius', text) : text);
           return [E.selOf(P), `${nextHook(prefix, P.slice(hookFrom(P, mains)), q)}: ${v};`]; });
-        for (const [p, d] of decls) for (const [q, text] of hookValues(p, d, knob)) for (const [sel, x] of set(q, text)) put('own', [sel, `    ${x}${d.note ? ` /* ${said(d.note)} */` : ''}`]);
+        for (const [p, d] of decls) for (const [q, text] of hookValues(p, d, knob, split)) for (const [sel, x] of set(q, text)) put('own', [sel, `    ${x}${d.note ? ` /* ${said(d.note)} */` : ''}`]);
         // (forced colours: the outline an interaction state's fill takes, through the same hooks: edgeDemandsOf asks them)
         if (forcedOutline(c, r, decls)) for (const x of set('outline', FORCED_OUTLINE)) put('forced', x);
         continue;
@@ -4429,7 +4446,7 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
         // across a swap is relied on)
         const mk = id.indexOf('::icon=');
         if (mk > 0 && p === 'color' && readOf(id.slice(0, mk), p)) { own.push(`    ${p}: ${hooked(id.slice(0, mk), p, text)};${note ? ` /* ${said(note)} */` : ''}`); continue; }
-        if (hid && readOf(hid, p)) { for (const [q, t] of (p === 'padding' ? logicalPadding(text) : [[p, text]])) own.push(`    ${q}: ${hooked(hid, q, t)};${note ? ` /* ${said(note)} */` : ''}`); continue; }
+        if (hid && readOf(hid, p)) { for (const [q, t] of (p === 'border-radius' ? cornersRead(hid, text) : (p === 'padding' ? logicalPadding(text) : [[p, text]]).map(([x, y]) => [x, hooked(hid, x, y)]))) own.push(`    ${q}: ${t};${note ? ` /* ${said(note)} */` : ''}`); continue; }
         const logical = p === 'padding' ? paddingLines(text) : p === 'border-radius' ? radiusLines(text) : null;
         if (logical) { for (const [lp, lv] of logical) own.push(`    ${lp}: ${lv};${note ? ` /* ${said(note)} */` : ''}`); continue; }
         own.push(`    ${p}: ${text};${note ? ` /* ${said(note)} */` : ''}`);
@@ -4463,7 +4480,7 @@ function sheetOf(c, folder, { naming, layer = 'components', settings = HOUSE, ma
     // (where a rule sizes the part while it is empty, that rule reads the hook there, and this one holds only while it
     // holds an element: as one selector weight, the later would roll the empty size back, revert-layer undoing every
     // declaration of this layer, https://drafts.csswg.org/css-cascade-5/#revert-layer)
-    if (r === baseRule) for (const [id, q] of unsaid) lines.push(`  ${partSel(id)}${emptied.has(`${id}\0${q}`) ? (id === 'root' && wrappedOf(c) ? `:has(> :not(${nativeOf(c)}))` : ':has(*)') : ''} {`, `    ${q}: ${hooked(id, q, 'revert-layer')};`, '  }');
+    if (r === baseRule) for (const [id, q] of unsaid) lines.push(`  ${partSel(id)}${emptied.has(`${id}\0${q}`) ? (id === 'root' && wrappedOf(c) ? `:has(> :not(${nativeOf(c)}))` : ':has(*)') : ''} {`, `    ${q}: ${hooked(id, q, CORNERS.includes(q) && reads.get(id).has('border-radius') ? hooked(id, 'border-radius', 'revert-layer') : 'revert-layer')};`, '  }');
   }
   // the inline axis's sign by direction, where a part is centred across (rules.mjs CENTRE_SHIFT) or an edge of one side is
   // drawn as an inset shadow (css.mjs alongInline): in the sheet itself, as a
