@@ -876,7 +876,7 @@ tools/component-contract/test-to-code-states.mjs                 -
 tools/component-contract/test-to-figma.mjs                       -
 tools/component-contract/test-to-figma-features.mjs              -
 tools/component-contract/test-to-figma-tokens.mjs                -
-tools/component-contract/test-to-figma-update.mjs                chrome
+tools/component-contract/test-to-figma-update.mjs                chrome,lockdir
 tools/component-contract/test-to-figma-waits.mjs                 -
 tools/component-contract/test-to-markup.mjs                      chrome
 tools/component-contract/test-to-markup-icons.mjs                -
