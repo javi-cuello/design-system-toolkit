@@ -206,7 +206,7 @@ prepare(process.argv[2], (cwd) => { fs.appendFileSync(${JSON.stringify(log)}, 's
     for (const [f, was] of kept) fs.writeFileSync(f, was); }
   ok('a front on its own has no base', fronts(main, 'full').every((f) => f.base === 0));
   for (let i = 0; i < UNLANDED_MAX; i++) commit(stacked, `s${i}.txt`);
-  ok('over the limit on the pile of another, it is told its base, never to land whole', /holds 31 commits of its own.*it holds 32 commits that main lacks and no branch log of this session made, so land what main can take without them/.test(overSaid(overFront(main, 'guest'))) && !overSaid(overFront(main, 'guest')).includes('bin/land worktree-stacked,'));
+  ok('over the limit on the pile of another, it is told its base, never to land whole', new RegExp(`holds ${UNLANDED_MAX + 1} commits of its own.*it holds ${UNLANDED_MAX + 2} commits that main lacks and no branch log of this session made, so land what main can take without them`).test(overSaid(overFront(main, 'guest'))) && !overSaid(overFront(main, 'guest')).includes('bin/land worktree-stacked,'));
   // an older worktree of another session merges the pile: it is still the pile of the one who made it
   const early = from('early', 'early', 'origin/main'); commit(early, 'e.txt'); git(early, 'merge', '-q', '--no-edit', 'worktree-pile');
   { const f = fronts(main, 'early')[0]; ok('a pile merged into another front counts for its maker alone', f.ahead === UNLANDED_MAX + 2 && f.own === 1 && overFront(main, 'early') === null && fronts(main, 'full').find((x) => x.name === 'pile').own === UNLANDED_MAX + 1);

@@ -9,6 +9,30 @@
 # Limit: an amend's own files are what it changes and what it replaces, and git does not say a commit is one.
 # So a refusal stands only if the commit is refused read on top of HEAD and in HEAD's place; the land reads it whole.
 REPO=$(git rev-parse --show-toplevel) && GIT=$(git rev-parse --absolute-git-dir) || exit 0
+# A branch holds at most UNLANDED_MAX commits main lacks (tools/shared/worktree.mjs; toolkit-standard §D 28): past it a
+# commit is refused, and so is a merge that brings another branch's in, until it lands. The whole stack counts, whoever
+# made it: seven branches joined into 120 commits had landed nothing for hours (2026-12-25). One that landed under
+# a new sha is known by its author time and subject; a fixup is not counted, the land takes none unfolded.
+# Limits: git asks no hook for a rebase, a cherry-pick, a revert or a fast-forward, nor is one stopped on a conflict asked
+# here, so a pile made by one is refused its next commit, as is one joined on no branch and then given a name. An amend on a full
+# branch is refused as a new commit would be (git does not say a commit is one): a fixup does the same.
+MAX=$(sed -n 's/^export const UNLANDED_MAX = \([0-9][0-9]*\);.*/\1/p' "$(dirname "$0")/../tools/shared/worktree.mjs" 2>/dev/null)
+# (all of main's since the oldest of them was written: a branch main was merged into holds the landed copy too)
+waiting() {
+  OWN=$(git log --no-merges --format='%at %s' "$@" --not origin/main); [ -n "$OWN" ] || { echo 0; return; }
+  { git log --format='- %at %s' --since="$(printf '%s\n' "$OWN" | LC_ALL=C sort -n | head -1 | cut -d' ' -f1)" origin/main; printf '%s\n' "$OWN" | LC_ALL=C sed 's/^/+ /'; } |
+    LC_ALL=C awk '{ k = substr($0, 3) } /^-/ { on[k] = 1; next } $3 !~ /^(fixup|squash|amend)!$/ && !(k in on) { n++ } END { print n + 0 }'
+}
+over() { echo "commit-msg: not committed: this branch would hold $1 commits main lacks, over $MAX (toolkit-standard §D 28). Land it (bin/land), or its first part alone: git branch <new name> <commit>, then bin/land <new name>. A red or a review's finding is mended inside a commit it already has: git commit --fixup <commit>, then git rebase --autosquash origin/main" >&2; exit 1; }
+if git rev-parse -q --verify origin/main >/dev/null && git rev-parse -q --verify HEAD >/dev/null; then
+  if [ -z "$MAX" ]; then echo "commit-msg: the limit on a branch's commits could not be read (tools/shared/worktree.mjs, UNLANDED_MAX)" >&2
+  # (bin/land joins branches on no branch of its own: only a merge made on a branch grows one)
+  elif [ -e "$GIT/MERGE_HEAD" ]; then
+    if git symbolic-ref -q HEAD >/dev/null; then N=$(waiting HEAD $(cat "$GIT/MERGE_HEAD")); [ "$N" -gt "$MAX" ] && [ "$N" -gt "$(waiting HEAD)" ] && over "$N"; fi
+  elif [ ! -e "$GIT/CHERRY_PICK_HEAD" ] && [ ! -e "$GIT/REVERT_HEAD" ] && [ ! -e "$GIT/rebase-merge" ] && [ ! -e "$GIT/rebase-apply" ]; then
+    case "$(head -1 "$1")" in 'fixup! '*|'squash! '*|'amend! '*) ;; *) N=$(($(waiting HEAD) + 1)); [ "$N" -gt "$MAX" ] && over "$N" ;; esac
+  fi
+fi
 # commits made before and only replayed or joined: a merge, a cherry-pick, a revert, a rebase
 for f in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD rebase-merge rebase-apply; do [ -e "$GIT/$f" ] && exit 0; done
 # the tree the commit is made in, never the main checkout's (as pre-push); one with no scan has nothing to ask

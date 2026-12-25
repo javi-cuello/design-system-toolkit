@@ -15,7 +15,10 @@ FACTS=$(node "$HERE/facts-unread.mjs" "$@") || { echo "the commits could not be 
 # (and a deferral said outside Open:, a shortcut admitted with no owner, the loose ends a message may not carry: tools/claude-hooks/loose-ends.mjs, LE2; in the
 # caller's repo, as the scans above read it, never the script's own)
 LOOSE=$(node "$HERE/../claude-hooks/loose-ends.mjs" --repo . --messages "$@"); [ $? -le 1 ] || { echo "the commit messages could not be read for loose ends" >&2; exit 2; }
-[ -z "$NAMED$UNREAD$KB$FACTS$LOOSE" ] && exit 0
+# (a commit made to be folded into another lands folded: kept apart it is one more commit nobody counts)
+FOLD=; if [ "$CHECK_SAVING" != 1 ]; then FOLD=$(git log --no-merges --format='%h %s' "$@") || { echo "the commits could not be read for fixups" >&2; exit 2; }; FOLD=$(printf '%s\n' "$FOLD" | LC_ALL=C grep -E '^[0-9a-f]+ (fixup|squash|amend)! '); fi
+[ -z "$NAMED$UNREAD$KB$FACTS$LOOSE$FOLD" ] && exit 0
+[ -z "$FOLD" ] || printf 'these commits are to be folded before they land (git rebase --autosquash origin/main):\n%s\n' "$(printf '%s\n' "$FOLD" | sed 's/^/  /')"
 [ -z "$NAMED" ] || printf 'these commit messages name a project (reword them):\n%s\n' "$(printf '%s\n' "$NAMED" | sed 's/^/  /')"
 [ -z "$UNREAD" ] || printf 'these commits hold trailer lines git does not read (reword them):\n%s\n' "$(printf '%s\n' "$UNREAD" | sed 's/^/  /')"
 [ -z "$KB" ] || printf 'these commits touch toolkit interface files and do not name the knowledge pages they followed (toolkit-standard §D 21; "Knowledge: <page>[, <page>…]", or "Knowledge: none — <why>" naming the page judged not to apply):\n%s\n' "$(printf '%s\n' "$KB" | sed 's/^/  /')"

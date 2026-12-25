@@ -287,19 +287,19 @@ export function fronts(main, session, plan = '', { deadline } = {}) {
   const parked = (name) => new RegExp(`(^|[^\\w-])${name}(?![\\w-]).*?(?<!\\bnot |\\bno longer |\\bun)\\bparked\\b`, 'im').test(plan);
   return held(main, session, { pick: (name) => folderOf(main, name) && !parked(name), deadline }).filter((f) => f.unread || f.ahead > 0);
 }
-/* The most commits a branch may hold unlanded before its session starts anything new: over 454 lands in the 14 days
-   before 2026-12-23 the median held 2, the 99th percentile 29, and lands over 30 went red or met a conflict in 63% of
-   tries against 26% at 1 to 5. */
-export const UNLANDED_MAX = 30;
+/* The most commits a branch may hold that main lacks: over it the commit hook refuses the next (.githooks/commit-msg reads
+   the number from this line), and its session starts nothing new. Over 585 land tries in the 14 days before 2026-12-25,
+   26 to 29% of those of up to 10 commits did not land, against 61 to 66% of larger ones. */
+export const UNLANDED_MAX = 10; // chosen (2026-12-25): the person ruled a hard limit, and past ten commits a land is twice as likely to fail
 /* The branches of `session` over UNLANDED_MAX commits of its own (held()), fullest first. Its folder removed, a branch
    still counts: only a land, or the branch deleted, ends it. No line in a plan lifts it, "parked" and a Deviation included
    (report bdaeed5f: a branch held 398 with each of those passes written). One git did not read refuses nothing; the Stop
-   hook says it while its folder is there and no line parks it (loose-ends.mjs slowness). Asked only where new work starts, so a commit, an edit or a land never waits. */
+   hook says it while its folder is there and no line parks it (loose-ends.mjs slowness). */
 export const overFronts = (main, session) => held(main, session).filter((f) => f.own > UNLANDED_MAX).sort((a, b) => b.own - a.own);
 /* How a front lands: whole, or, begun on commits made elsewhere, what main can take without them. */
 export const landWay = ({ branch, base }) => (base ? `it holds ${base} commit${base === 1 ? '' : 's'} that main lacks and no branch log of this session made, so land what main can take without them, or all of it where they are its own` : `land it (bin/land${branch ? ` ${branch}` : ' from its folder'})`);
 export const overSaid = (f) => `Front ${f.name} holds ${f.own} commits of its own main lacks, over ${UNLANDED_MAX} (§D 28): no new building agent, workflow or worktree until it lands. `
-  + `The way out: ${landWay(f)}${f.base ? '' : `, or its first part alone (git branch ${f.name}-1 <commit>, then bin/land ${f.name}-1)`}. Edits, commits and reviews go on.`;
+  + `The way out: ${landWay(f)}${f.base ? '' : `, or its first part alone (git branch ${f.name}-1 <commit>, then bin/land ${f.name}-1)`}. Edits, reviews and fixups of its commits go on, a new commit does not.`;
 /* Why `name` may not start as a third front, or null. A line `Deviation (<today>): <why>` in the plan lets it through for
    that day only, so one old line never lifts the cap for good. Reopening an open front is never refused. */
 export function capRefusal(main, session, name, plan, today, planFile) {

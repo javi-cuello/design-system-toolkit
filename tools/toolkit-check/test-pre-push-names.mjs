@@ -137,6 +137,37 @@ try {
       c = commit('made before\n'); ok(`…a ${what} whose conflict was mended is let through`, c.made, c.said);
       spawnSync('git', ['-C', cm, what, '--quit'], { env }); cg('checkout', '-q', '-f', 'main'); if (what !== 'rebase') cg('reset', '-q', '--hard', start);
     }
+    { // a branch holds at most UNLANDED_MAX commits main lacks, a stack counted whole; what mends one it has goes on
+      const { UNLANDED_MAX: MAX } = await import('../shared/worktree.mjs');
+      cg('checkout', '-q', '-f', 'main'); cg('update-ref', 'refs/remotes/origin/main', 'main');
+      const add = (n, m) => { put(`w/${n}`, `${n}\n`); cg('add', '.'); return commit(`${m || `piece ${n}`}\n`); };
+      cg('checkout', '-q', '-b', 'first'); const half = MAX >> 1;
+      let all = true; for (let i = 0; i < half; i++) all = add(`a${i}`).made && all;
+      cg('checkout', '-q', '-b', 'second'); for (let i = half; i < MAX; i++) all = add(`a${i}`).made && all;
+      ok('a branch at the limit was let through to it', all);
+      c = add('over'); ok('…the next commit is refused, the branch it stands on counted, with the ways out', !c.made && c.said.includes(`would hold ${MAX + 1} commits main lacks, over ${MAX}`) && /bin\/land[\s\S]*--fixup/.test(c.said), c.said);
+      c = commit('fixup! piece a0\n'); ok('…a fixup of a commit it has goes on', c.made, c.said);
+      cg('rebase', '-q', '--autosquash', 'origin/main'); ok('…and folds in, the count unmoved', cg('rev-list', '--count', 'origin/main..HEAD') === String(MAX));
+      cg('checkout', '-q', '-b', 'third', 'origin/main'); c = add('b0'); ok('…a branch of its own from main is free', c.made, c.said);
+      const joins = (...a) => spawnSync('git', ['-C', cm, 'merge', '-q', '--no-edit', ...a], { encoding: 'utf8', env });
+      let m = joins('second'); ok('…a merge that brings a branch over the limit is refused', m.status !== 0 && m.stderr.includes(`would hold ${MAX + 1} commits`), m.stderr); cg('merge', '--abort');
+      cg('checkout', '-q', '--detach'); m = joins('second'); ok('…on no branch, where bin/land joins them, it is not', m.status === 0, m.stderr);
+      // main moves: joining it in adds nothing of the branch's own
+      cg('checkout', '-q', '-B', 'moved', 'origin/main'); add('m0'); cg('update-ref', 'refs/remotes/origin/main', 'moved');
+      cg('checkout', '-q', 'second'); m = joins('origin/main'); ok('…a full branch still takes main in', m.status === 0, m.stderr);
+      // its commits on main under new shas, as bin/land leaves them: they count for nothing
+      cg('checkout', '-q', 'moved'); cg('cherry-pick', ...cg('rev-list', '--reverse', '--no-merges', 'moved..second').split('\n')); cg('update-ref', 'refs/remotes/origin/main', 'moved');
+      cg('checkout', '-q', 'second'); c = add('after'); ok('…once they landed under new shas, the next commit is made', c.made, c.said);
+      cg('reset', '-q', '--hard', 'HEAD~1'); cg('merge', '-q', '--no-edit', 'origin/main'); c = add('after'); ok('…and with main merged in after they landed', c.made, c.said);
+      // a subject that is no UTF-8 is counted like any other
+      cg('checkout', '-q', '-B', 'bytes', 'origin/main'); for (let i = 0; i < MAX; i++) { put(`w/z${i}`, 'z'); cg('add', '.'); const r = spawnSync('git', ['-C', cm, 'commit', '-q', '-F', '-'], { input: Buffer.from([0x7a, 0xff, 0x30 + i, 0x0a]), env }); assert.equal(r.status, 0, String(r.stderr)); }
+      c = add('over2'); ok('…a subject that is no UTF-8 hides nothing', !c.made && c.said.includes(`would hold ${MAX + 1}`), c.said);
+      cg('reset', '-q', '--hard', 'origin/main'); add('k'); commit('fixup! piece k\n'); cg('commit', '-q', '--allow-empty', '-m', 'fixup! piece k');
+      const lands = (more) => spawnSync('sh', [join(ROOT, 'tools/toolkit-check/messages-check.sh'), 'origin/main..HEAD'], { cwd: cm, encoding: 'utf8', env: { ...env, ...more } });
+      ok('a fixup not folded does not land', lands({}).status === 1 && /to be folded before they land[\s\S]*fixup! piece k/.test(lands({}).stdout), lands({}).stdout);
+      ok('…and is kept on a branch', lands({ CHECK_SAVING: '1' }).status === 0, lands({ CHECK_SAVING: '1' }).stdout);
+      cg('update-ref', '-d', 'refs/remotes/origin/main'); cg('checkout', '-q', '-f', 'main');
+    }
     { // a repo with no commit yet has nothing to be read against, and a tree with no scan nothing to ask
       const first = join(tmp, 'first'); mkdirSync(join(first, 'tools/toolkit-check'), { recursive: true });
       writeFileSync(join(first, 'tools/toolkit-check/messages-check.sh'), '#!/bin/sh\nexit 1\n');
