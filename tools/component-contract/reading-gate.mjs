@@ -364,6 +364,8 @@ function endedBy(said) {
   return lines[head < 0 ? at : head] || '';
 }
 export const unopened = (said) => MACHINE.exec(endedBy(said))?.[1] || null;
+/* The fault that may be the machine's a run ended by (`run`): its code, 'killed' where a signal ended it, or null. */
+export const faultIn = (r) => unopened(r.stderr) || (r.status == null ? 'killed' : null);
 /* Whose a lost component is, the one rule wherever the two sides are compared: null where it is this change's own, else
    why it is not judged. Own only where this change's side lost that same component on every try, two at least, and the
    base's side read it in this run. `head`, `base`: each side's tries in this run, as readSide or readOutside gave them,
@@ -415,7 +417,7 @@ export async function readSide(tools, root, label, components, { work, legs = LE
     // (1: a component not read, a finding its count says; 2 or more: the run broke. 2 is eval's own refusal of what the
     // project gives it, as a contract its derive no longer makes: `broke`, the project's own at the base. One killed, or
     // ended by a coded fault (unopened), says nothing yet of the project nor of this change: read again once, notOwn)
-    if (r.status == null || r.status >= 2) { const again = r.status == null ? 'killed' : unopened(r.stderr); return { error: `its ${leg} reading broke: ${sentence(r.stderr || r.stdout)}`, broke: r.status === 2 && !again, again, leg }; }
+    if (r.status == null || r.status >= 2) { const again = faultIn(r); return { error: `its ${leg} reading broke: ${sentence(r.stderr || r.stdout)}`, broke: r.status === 2 && !again, again, leg }; }
     // (none recorded, or none readable: unknown, so no gap of this leg is unmoved)
     try { refusals[leg] = records ? JSON.parse(fs.readFileSync(outcomes, 'utf8')) : null; } catch { refusals[leg] = null; }
     // (what the machine lost on this leg; a second reading goes round from the self one, so one lost there is lost here
@@ -449,7 +451,7 @@ export async function rederiveCopy(root, label, base, { repo = TOOLKIT, timeout 
   if (!comps || !fs.existsSync(comps)) return { folders: [] };
   const env = { ...process.env, TOOLKIT_PROJECTS_ROOT: root }, tool = (rel) => path.join(repo, 'tools', ...rel.split('/'));
   // (within its own limit, REDERIVE_TIMEOUT or what its caller has left: one past it is a skip said as slow, as a reading is)
-  const limit = Math.max(1, timeout()), slow = (what) => ({ error: `${what} took over ${Math.ceil(limit / 1000)} s and was stopped`, again: 'slow' }), broke = (error, r) => ({ error: `${error} (${sentence(r.stderr || r.stdout)})`, again: unopened(r.stderr) });
+  const limit = Math.max(1, timeout()), slow = (what) => ({ error: `${what} took over ${Math.ceil(limit / 1000)} s and was stopped`, again: 'slow' }), broke = (error, r) => ({ error: `${error} (${sentence(r.stderr || r.stdout)})`, again: faultIn(r) });
   const c = await run([tool('snapshot/check-specs.cjs'), comps, '--against', base, '--contracts', '--json'], { env, timeout: limit });
   if (c.over) return slow('its contracts\' check against the base');
   let all; try { all = JSON.parse(c.stdout); } catch { return broke('its contracts could not be checked against the base', c); }
@@ -483,7 +485,7 @@ async function asBaseMade(tools, root, label, timeout) {
   if (w.over) return { error: `its own re-derive took over ${Math.ceil(timeout / 1000)} s and was stopped`, again: 'slow' };
   // (1: a spec no contract is made of, which its reading says by name)
   if (w.status === 0 || w.status === 1) return null;
-  const again = w.status == null ? 'killed' : unopened(w.stderr);
+  const again = faultIn(w);
   // (its own code broke on today's data, and would at every land: `broke`, as its reader refusing that data is)
   return { error: `its own write.cjs did not re-derive its copy (${sentence(w.stderr || w.stdout)})`, again, broke: !again };
 }
@@ -661,7 +663,7 @@ async function judgeProject({ root, label, name, acc, excused, browserMoved, hel
   // (each copy as a land judges the project, trial.cjs judgedAt: a repo a session left off its default branch is taken at
   // that branch's tip, said once)
   const T = req('../shared/trial.cjs');
-  const copyInto = (into) => { try { const c = underRoot(root, () => T.copy(label, { into, judged: true })); if (into === headRoot) for (const j of c.judged) lines.push(`${name}: ${T.judgedNote(j)}`); return null; } catch (e) { return `skip: ${name}: it cannot be copied to read (${sentence(e.message)})`; } };
+  const copyInto = (into) => { try { const c = underRoot(root, () => T.copy(label, { into, judged: true })); if (into === headRoot) for (const j of c.judged) lines.push(`${name}: ${T.judgedNote(j)}`); return null; } catch (e) { return { error: `it cannot be copied to read (${sentence(e.message)})`, again: unopened(e.message) }; } };
   // (its copies gone once judged: a library's previews run to hundreds of megabytes)
   // (every line it says, whatever its source, names no held-out component: maskHeld)
   try { const r = await judgeCopied(); return { ...r, lines: r.lines.map((l) => maskHeld(l, held)) }; } finally { fs.rmSync(dir, { recursive: true, force: true }); }
@@ -669,7 +671,7 @@ async function judgeProject({ root, label, name, acc, excused, browserMoved, hel
     // (the browser leg reads through Chrome: without one it cannot be judged, and what is not judged is a skip, never a pass)
     if (acc.legs.includes('browser') && !installedChrome()) return { lines: [`skip: ${name}: its accepted browser readings cannot be judged, no Chrome here gave its version (none installed, or none answered in time; CHROME names one)`], skipped: true, browserSkip: true };
     const no = copyInto(headRoot);
-    if (no) return { lines: [no], browserSkip: acc.legs.includes('browser') };
+    if (no) return { lines: [`skip: ${name}: ${no.error}`], slow: unfinished(no), browserSkip: acc.legs.includes('browser') };
     // (the inputs, which key the base's counts, are the project as stored, taken before the re-derive below)
     // (each leg's counts kept apart: a land reading another set of legs finds the ones it shares. The base's legs not kept
     // are read alone, each miss said with the part of its key that moved, so a cold base is read from the line)
@@ -697,7 +699,7 @@ async function judgeProject({ root, label, name, acc, excused, browserMoved, hel
       baseSide ? null : (() => {
         // (a copy of its own: the copy's routing names the folder it was copied into)
         const n = copyInto(baseRoot);
-        if (n) { lost = true; return { error: n.replace(/^skip: [^:]+: /, '') }; }
+        if (n) { lost = true; return n; }
         // (kept by the copy it reads, made after the one hashed above: the project may have been edited between)
         readKeys = keysOf(baseCode, baseRoot);
         // (the two copies made on either side of an edit are two projects: judged again, as one stopped for its time)
@@ -1251,7 +1253,7 @@ export async function readOutside(evalFile, root, label, ledger, { left, budget,
     // (the leg or its round dying, however the leg ended: what broke on the leg is said, never dropped with it)
     if (!whole && broke.length && (r.over || r.status == null || r.status >= 2)) { read = false; cut = `${cut || 'reading'}, which broke: ${why}`; break; }
     if (r.over) return { error: `its reading took over its ${budget} (its own ${OUTSIDE_TIMEOUT()} s, or what the step's ceiling left) and was stopped`, slow };
-    if (r.status == null || r.status >= 2) return { error: `eval ${args.join(' ')} broke: ${why}`, again: unopened(r.stderr) || (r.status == null ? 'killed' : 'broke'), slow };
+    if (r.status == null || r.status >= 2) return { error: `eval ${args.join(' ')} broke: ${why}`, again: faultIn(r) || 'broke', slow };
     if (whole && r.status !== 0 && !(args === leg && broke.length && !stopped)) return { error: `eval ${args.join(' ')} exited ${r.status}: ${sentence(r.stderr || r.stdout)}`, again };
     if (r.status !== 0) read = false;
   }
@@ -1327,7 +1329,7 @@ async function judgeLibrary({ root, h, base, work, onBase, excusedOf, heldExcuse
     });
     // (what this change's reading lost twice is held to a reading of the base in this run, `fresh`, never a kept one; the
     // base is read once, for it and for the falls)
-    let once = null; const base_ = readBase && ((fresh) => (once ||= readBase(fresh === true).catch((e) => ({ error: sentence(e.message) }))));
+    let once = null; const base_ = readBase && ((fresh) => (once ||= readBase(fresh === true).catch((e) => ({ error: sentence(e.message), slow: !!unopened(e.message) }))));
     const comps = [last.panel, last['held-out']].flatMap((l) => (l ? l.sameSet : [])), unheld = lostSides(head, null, comps);
     const { gone, mine } = base_ && unheld.gone.some(([, , because]) => because === BASE_UNREAD) ? lostSides(head, await base_(true), comps) : unheld;
     if (head.error && !mine.length) return skip(`${head.error}${head.again && gone.length ? ` (${gone[0][2]})` : ''}`, owes(head, gone));
@@ -1344,7 +1346,7 @@ async function judgeLibrary({ root, h, base, work, onBase, excusedOf, heldExcuse
     out.failed = r.failed; out.read = true; out.slow = gone.length > 0 || !!(r.skipped && (head.slow || r.slow));
     if (r.skipped || gone.length) out.skipped = 1; else out.judged = 1;
     return out;
-  } catch (e) { return skip(`it could not be copied or read (${sentence(e.message)})`); } finally { fs.rmSync(into, { recursive: true, force: true }); }
+  } catch (e) { return skip(`it could not be copied or read (${sentence(e.message)})`, !!unopened(e.message)); } finally { fs.rmSync(into, { recursive: true, force: true }); }
 }
 
 /* The whole gate: 0 every project and component judged and nothing moved unsaid, 1 something did, 77 anything not

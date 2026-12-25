@@ -46,11 +46,13 @@ process.env.TOOLKIT_ALIAS_KEY_FILE = path.join(R, 'alias-key');
 const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import.meta.url)('../shared/privacy.cjs');
 
 { // which refused reads are the machine's, by the words eval really ends with (review of 03556c6ff: two of its three readers)
-  const { unopened } = await import('./reading-gate.mjs');
+  const { unopened, faultIn } = await import('./reading-gate.mjs');
   const said = { 'Error: /p/_tokens.scss could not be read: EMFILE: too many open files, open': true, 'Error: /p/x/figma.json does not parse: EMFILE: too many open files, open': true, 'Error: EMFILE: too many open files, open': true, 'Error: spawn EAGAIN': true, 'Error: spawnSync git EMFILE': true, 'Error: /p/_tokens.scss could not be read: ENOMEM: not enough memory, read': true, 'Error: /p/x/figma.json could not be read: ETIMEDOUT: connection timed out, read': true, 'Error: ENOSPC: no space left on device, write': true, 'Error: /p/_tokens.scss could not be read: EISDIR: illegal operation on a directory, read': false, 'Error: /p/_tokens.scss could not be read: EACCES: permission denied, open': false, 'Error: /p/x/figma.json does not parse: Unexpected end of JSON input': false, '': false,
     'EBUSY: resource busy, a warning\n/p/x.mjs:3\n  f();\n  ^\n\nTypeError: f is not a function\n    at x (/p/x.mjs:3:3)\n\nNode.js v24.0.0': false, 'Error: Command failed: git log\nfatal: ETIMEDOUT: connection timed out\n    at x (/p/x.mjs:3:3)': false, 'TypeError: cannot read EBUSY of undefined': false, '/p/x.mjs:3\n  ^\n\nError: EMFILE: too many open files, open\n    at x (/p/x.mjs:3:3) {\n  errno: -24,\n  code: \'EMFILE\'\n}\n\nNode.js v24.0.0': true };
   const wrong = Object.entries(said).filter(([m, is]) => !!unopened(m) !== is).map(([m]) => m);
   ok('a read the machine refused is told by the code of the error that ended it, whatever its reader says before it; a project\'s own broken file, a warning before the error and a child\'s own code are not one', !wrong.length, wrong);
+  const ends = [[null, ''], [null, 'Error: EMFILE: too many open files, open'], [1, 'Error: EMFILE: too many open files, open'], [2, 'TypeError: f is not a function']].map(([status, stderr]) => faultIn({ status, stderr }));
+  ok('…nor is a run a signal ended its own, whoever ran it', ends.join() === 'killed,EMFILE,EMFILE,', ends);
 }
 { // (whose a lost component is, a project's two sides: that component's own readings, on that leg)
   const { notOwn, owes, BASE_UNREAD } = await import('./reading-gate.mjs'), side = (lost, counts) => ({ counts, lost }), a = side({ self: { a: 'x' } }, { self: { b: 1 } }), b = side({ self: { b: 'x' } }, { self: { a: 1 } }), whole = side({ self: {} }, { self: { a: 1, b: 1 } }), died = (leg) => ({ error: 'x', again: 'EMFILE', leg });

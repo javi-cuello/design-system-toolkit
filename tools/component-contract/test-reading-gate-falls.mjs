@@ -153,6 +153,7 @@ try {
       const rounds = { over: hang, 'exit 2': 'process.exit(2);', killed: kill, 'exit 0': '', 'exit 1': 'process.exitCode = 1;' };
       // (a leg that died takes no round)
       const pairs = Object.keys(legs).flatMap((a) => Object.keys(rounds).map((b) => [a, b])).filter(([a, b]) => !died.includes(a) || b === 'exit 0');
+      const timedCuts = Promise.all([taken('b: 2 props', legs.cut, rounds['exit 2'], 1500), taken('z: not read — it threw', legs.cut, rounds.over, 7500), taken('z: not read — it threw', legs['exit 1'], rounds['exit 2'], 7500)]);
       await Promise.all(pairs.map(async ([a, b]) => {
         const y = await taken('b: not read — it threw', legs[a], rounds[b], 7500), n = await taken('b: 2 props', legs[a], rounds[b], 1500);
         if (!y.j || y.r.whole || !y.j.failed || !y.j.broken) wrong.push([a, b, 'broke', y.r, y.j && y.j.lines]);
@@ -163,9 +164,8 @@ try {
         const dead = died.includes(a) || !['exit 0', 'exit 1'].includes(b);
         if (dead ? !n.r.error || n.r.now : !n.j || n.j.broken || n.j.failed || !!n.r.now?.panel?.cut !== n.j.lines.some((l) => /its share is not known: owed/.test(l)) || !n.j.skipped) wrong.push([a, b, 'nothing broke', n.r, n.j]);
       }));
-      const timedDied = await taken('b: 2 props', legs.cut, rounds['exit 2'], 1500);
+      const [timedDied, bothCut, itself] = await timedCuts;
       ok('…a leg its time cut whose round then broke says its time ran out, so it is owed', timedDied.r.error && timedDied.r.slow === true, JSON.stringify(timedDied));
-      const bothCut = await taken('z: not read — it threw', legs.cut, rounds.over, 7500), itself = await taken('z: not read — it threw', legs['exit 1'], rounds['exit 2'], 7500);
       ok('…one of a component the base never held is owed where time ended the leg and its round, refused where the round broke by itself', !bothCut.j.failed && bothCut.j.skipped && itself.j.failed, JSON.stringify([bothCut, itself]));
       ok('readOutside: however the leg and its round end, what broke on the leg is red, and with nothing broken a dead one is an error to say, a living one cut short owed, its share not known, never refused nor broken', !wrong.length, JSON.stringify(wrong));
       // (report 878afe1a: a round that wrote one set's line keeps it beside what broke in the other)

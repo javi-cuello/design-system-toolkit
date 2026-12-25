@@ -211,7 +211,7 @@
   "s_suite tools/component-contract/test-oracle-figma.mjs": 236,
   "s_suite tools/component-contract/test-read-cache.mjs": 1785,
   "s_suite tools/component-contract/test-reading-gate-replay.mjs": 7153,
-  "s_suite tools/component-contract/test-reading-gate-falls.mjs": 5000,
+  "s_suite tools/component-contract/test-reading-gate-falls.mjs": 21000,
   "s_suite tools/component-contract/test-reading-gate.mjs": 354960,
   "s_suite tools/component-contract/test-reads-twice.mjs": 884,
   "s_suite tools/component-contract/test-resnapshot.mjs": 68357,

@@ -8,6 +8,7 @@ import path from 'node:path';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { landBench } from './land-bench.mjs';
+import { cleared } from './scratch-repo.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-land-')));
@@ -23,9 +24,7 @@ const { trainCalled, events, land, queued, judgeInForTest, readingsKept, remote,
   const t0 = Date.now(), h = await quiet(() => judgeInForTest(F, 'HEAD'));
   if (was === undefined) delete process.env.TOOLKIT_FREEZE_BUDGET_S; else process.env.TOOLKIT_FREEZE_BUDGET_S = was;
   const kid = fs.existsSync(pidFile) ? +fs.readFileSync(pidFile, 'utf8') : 0;
-  await new Promise((res) => setTimeout(res, 200));
-  // (its state read: a killed process not reaped yet still answers to its pid)
-  const alive = kid > 0 && /^[^Z\s]/.test(spawnSync('ps', ['-o', 'state=', '-p', String(kid)], { encoding: 'utf8' }).stdout.trim());
+  const alive = kid > 0 && !(await cleared(kid));
   if (alive) process.kill(kid, 'SIGKILL');
   assert.equal(h.code, '', h.out);
   assert.match(h.out, /not frozen \(its freeze ran over its 2 s and was stopped, with every process it started\)/, h.out);
@@ -65,8 +64,6 @@ const { trainCalled, events, land, queued, judgeInForTest, readingsKept, remote,
   assert.equal(process.env.TOOLKIT_JUDGED_ROOT, path.join(JD, `frozen-${process.pid}-x`, 'copies'), h.out);
   delete process.env.TOOLKIT_JUDGED_ROOT; }
 
-// (its state read, since a killed process not reaped yet still answers to its pid, and waited for: a loaded machine takes a while to clear one, 2026-12-25)
-const gone = async (pid) => { const up = () => /^[^Z\s]/.test(spawnSync('ps', ['-o', 'state=', '-p', pid], { encoding: 'utf8' }).stdout.trim()); for (const t0 = Date.now(); up() && Date.now() - t0 < 20000;) await new Promise((r) => setTimeout(r, 50)); return !up(); };
 // the double readings a joined tree lacks are made before it is checked, by its own principles.mjs; one not made is said, and a tree without the flag is left alone
 { const F = path.join(tmp, 'readings'), f = path.join(F, 'tools/toolkit-check/principles.mjs'), asked = path.join(tmp, 'asked');
   fs.mkdirSync(path.dirname(f), { recursive: true });
@@ -76,7 +73,7 @@ const gone = async (pid) => { const up = () => /^[^Z\s]/.test(spawnSync('ps', ['
   assert.match((await says(`${note} console.log('B4 here: no browser'); process.exit(1);`)).out, /the double readings were not made: B4 here: no browser/);
   await says(`import fs from 'node:fs'; fs.writeFileSync(${JSON.stringify(asked)}, '');`); assert.equal(made(), false);
   const kid = path.join(tmp, 'readings-kid'), over = await says(`import fs from 'node:fs'; import { spawn } from 'node:child_process'; if (process.argv.includes('--record')) { fs.writeFileSync(${JSON.stringify(kid)}, String(spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', detached: true }).pid)); setInterval(() => {}, 1000); }`, 3000);
-  assert.match(over.out, /not made: stopped after 3 s, with all they started/); assert.ok(await gone(fs.readFileSync(kid, 'utf8')), 'a reading in a group of its own is ended too');
+  assert.match(over.out, /not made: stopped after 3 s, with all they started/); assert.ok(await cleared(fs.readFileSync(kid, 'utf8')), 'a reading in a group of its own is ended too');
   // (a land ended by a signal, waiting on them: it ends by that signal, and leaves neither the reading nor its folder)
   const at = path.join(tmp, 'readings-tmp'); fs.mkdirSync(at);
   for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
@@ -84,7 +81,7 @@ const gone = async (pid) => { const up = () => /^[^Z\s]/.test(spawnSync('ps', ['
     const own = spawn(process.execPath, ['-e', `import(${JSON.stringify(path.join(HERE, 'land.mjs'))}).then((m) => m.readingsKept(${JSON.stringify(F)}))`], { stdio: 'ignore', env: { ...process.env, TMPDIR: at } }), ended = new Promise((r) => own.on('exit', (code, by) => r(by)));
     for (const t0 = Date.now(); !(fs.existsSync(kid) && fs.readFileSync(kid, 'utf8')) && Date.now() - t0 < 60000;) await new Promise((r) => setTimeout(r, 50));
     own.kill(sig); assert.equal(await ended, sig, 'the land ends by the signal it was sent');
-    assert.ok(await gone(fs.readFileSync(kid, 'utf8')), `${sig}: the reading is ended with the land`);
+    assert.ok(await cleared(fs.readFileSync(kid, 'utf8')), `${sig}: the reading is ended with the land`);
     assert.deepEqual(fs.readdirSync(at).filter((d) => d.startsWith('land-readings-')), [], `${sig}: its folder is gone`);
   }
   // (…an ending that throws is said, and what was begun before it ends all the same, by a signal as by an exit)

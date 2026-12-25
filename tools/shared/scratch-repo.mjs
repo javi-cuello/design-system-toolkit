@@ -15,3 +15,10 @@ export const scratchRepo = (root) => {
     count(tool, ...args) { git('add', '-A'); return spawnSync(process.execPath, [tool, '--count', '--root', root, ...args], { encoding: 'utf8' }); },
   };
 };
+/* Whether the process `pid` a test had ended is gone, waited for up to 20 s: a loaded machine takes a while to clear one
+   that was killed. Its state is read, since one not reaped yet still answers to its pid. */
+export async function cleared(pid) {
+  const up = () => /^[^Z\s]/.test(spawnSync('ps', ['-o', 'state=', '-p', String(pid)], { encoding: 'utf8' }).stdout.trim());
+  for (const t0 = Date.now(); up() && Date.now() - t0 < 20000;) await new Promise((r) => setTimeout(r, 50));
+  return !up();
+}
