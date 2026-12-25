@@ -13,6 +13,7 @@ import { publishedMoved, publishedNow } from './eval-today.mjs';
 import { drawSettings, packWalked } from './to-figma.mjs';
 import { nodesStand } from './rest-read.mjs';
 import { NS } from './cloud-draw.mjs';
+import { always, keeps } from '../shared/fixtures/answers.mjs';
 const { publishedOf } = createRequire(import.meta.url)('../snapshot/version.cjs');
 
 let n = 0; const failed = [];
@@ -20,7 +21,7 @@ const ok = async (name, fn) => { const was = process.exitCode; try { await fn();
 
 const R = fs.mkdtempSync(path.join(os.tmpdir(), 'keep-keys-')), lockWas = process.env.TOOLKIT_LOCK_DIR; process.env.TOOLKIT_LOCK_DIR = path.join(R, 'lock');
 try {
-  const S = drawSettings({ libKey: 'L', lib: {} }), HOLDS = { stands: new Proxy({}, { get: () => true }), version: 'v1' };
+  const S = drawSettings({ libKey: 'L', lib: {} }), HOLDS = { stands: new Proxy({}, { get: always(true) }), version: 'v1' };
   const SAVES = { newest: '9', named: '5' }, P = (saves = SAVES, id = 'p1') => ({ L: { id, ...(saves && { saves }) } });
   // Card places _Dot, a private part; Tag places none. Drawn once, then asked again with one fact moved
   const root = { root: { kind: 'container' } }, where = { projectDir: R, paths: { components: path.join(R, 'components'), tokens: path.join(R, 'tokens.json') } };
@@ -38,7 +39,7 @@ try {
     fs.writeFileSync(reading(f), JSON.stringify({ rows: [], combinations: 1, geometry: [], walked: packWalked({ id: `1:${f}`, variants: [{ id: `1:${f}/v` }] }) }));
     return { ok: true, out: `${f} as drawn, against the library's own: the same over 1 combination(s), geometry the same\n` };
   };
-  const go = ({ only = ['tag'], into = 'F', ...o } = {}) => { const said = [], log = console.log; console.log = (l) => said.push(String(l)); runs = []; try { draw(where, 'x', into, only, { run: fake, settings: S, published: P(), scratch: HOLDS, ...o }); } finally { console.log = log; } return said.join('\n'); };
+  const go = ({ only = ['tag'], into = 'F', ...o } = {}) => { const said = [], log = console.log; console.log = keeps(said); runs = []; try { draw(where, 'x', into, only, { run: fake, settings: S, published: P(), scratch: HOLDS, ...o }); } finally { console.log = log; } return said.join('\n'); };
   const again = (said, why) => { assert.deepEqual(runs, ['tag'], said); assert.match(said, why); };
   // (one fact of Tag's record changed on disk, then asked again)
   const recorded = (edit) => { go({ redraw: true }); const t = JSON.parse(fs.readFileSync(file, 'utf8')); edit(t.figma.tag); fs.writeFileSync(file, JSON.stringify(t)); return go(); };
@@ -90,7 +91,7 @@ try {
 
   // Figma's own answers, read
   const LISTS = { meta: { components: [{ key: 'a', updated_at: '2026-12-01' }], styles: [] } };
-  const historyOf = async (of) => { const was = globalThis.fetch, asked = []; globalThis.fetch = async (u) => { const a = /\/versions/.test(u) ? (asked.push(String(u)), of(String(u))) : LISTS; return { status: 200, json: async () => a }; }; try { return { ...(await publishedOf(['L'], 't')).L, asked: asked.length }; } finally { globalThis.fetch = was; } };
+  const historyOf = async (of) => { const was = globalThis.fetch, asked = []; globalThis.fetch = async (u) => { const a = /\/versions/.test(u) ? (asked.push(String(u)), of(String(u))) : LISTS; return Response.json(a); }; try { return { ...(await publishedOf(['L'], 't')).L, asked: asked.length }; } finally { globalThis.fetch = was; } };
   await ok('publishedOf: with a publish, the file\'s newest version and its newest named or described one, on whatever page it is', async () => {
     const page = (u) => (/before=2/.test(u) ? { versions: [{ id: '2', label: null, description: 'New colours' }] } : { versions: [{ id: '4', label: '', description: ' ' }, { id: '3', label: null }], pagination: { next_page: 'https://api.figma.com/v1/files/L/versions?before=2' } });
     assert.deepEqual((await historyOf(page)).saves, { newest: '4', named: '2' });

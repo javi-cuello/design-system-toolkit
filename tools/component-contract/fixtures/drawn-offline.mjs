@@ -2,8 +2,11 @@
 // stand-in for Figma (offline-figma.mjs).
 import { pluginCode, PATCH_AFTER, GAP_KINDS, gapList, trackSizes } from '../to-figma.mjs';
 import { fakeFigma, runOffline } from '../offline-figma.mjs';
+import { gives } from '../../shared/fixtures/answers.mjs';
 
 export { ok, passed } from './cases.mjs';
+// Figma's answer to a version saved
+export const saved = gives({ id: '1' });
 // what sendRefusal is told of the libraries where none is known
 export const noFacts = () => ({ registered: new Set(), unread: [], toolkitLibraries: new Set() });
 // the drawing run against the stand-in for Figma (offline-figma.mjs): what each node it makes is, and what the drawing set on it

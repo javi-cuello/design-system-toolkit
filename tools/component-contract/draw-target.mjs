@@ -270,7 +270,7 @@ async function fileIs(key, { token, fetch, sleep }) {
 
 /* What the file `key` itself says it publishes that REST will not (publishedVariables): { of, published }, how many
    variables and collections it holds and how many of them Figma gives any publish status but UNPUBLISHED. A read, by the
-   Desktop Bridge the file is connected to: the one route that answers a publish status (shared/figma-route.mjs NEEDS).
+   Desktop Bridge the file is connected to (figma-fact:variable-publish-status: the cloud answers it too).
    Throws, saying why, where the file does not answer. */
 export const PUBLISHES = `const all = [...await figma.variables.getLocalVariableCollectionsAsync(), ...await figma.variables.getLocalVariablesAsync()];
 const said = await Promise.all(all.map((x) => x.getPublishStatusAsync()));

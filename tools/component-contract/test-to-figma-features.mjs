@@ -8,7 +8,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { PATCH_AFTER, PATCH_BEFORE, PATCH_FAILED, removedSaid, plan, pluginCode, varNamer, writesNoTextFace, needs } from './to-figma.mjs';
 import { NS as DATA_NS } from './cloud-draw.mjs';
 import { withUnder } from './offline-figma.mjs';
-import { ok, passed, bare, byTable, drawnOffline } from './fixtures/drawn-offline.mjs';
+import { ok, passed, bare, byTable, drawnOffline, saved } from './fixtures/drawn-offline.mjs';
 
 // stage S3's battery, to-figma's leg: one row per capability, its part as the contract states it and what the node Figma
 // holds after the drawing reads (against the stand-in, offline-figma.mjs). The property and its source are capabilities.json's,
@@ -271,7 +271,7 @@ import { ok, passed, bare, byTable, drawnOffline } from './fixtures/drawn-offlin
     delete c.anatomy.root.layout; Object.assign(c.anatomy.root, { overflow: 'hidden', overflowDirection: 'VERTICAL' });
     const keys = byTable(names, { textVars: true, values: { Ink: '#111111', 'Size/s': 14, 'Lead/s': 20 } }), fake = fakeFigma({ families: ['Brand Sans'] }), first = await runOffline(pluginCode(c, keys), fake), set = fake.byId.get(first.set);
     const all = (n) => [n, ...n.findAll()], by = (name) => all(set).filter((n) => n.name === name), sources = () => by('Tile').map((n) => n.fills[0] && n.fills[0].sourceNodeId), read = () => JSON.stringify([all(set).map((n) => n.id), drawnShape(set, fake.varNames)]);
-    const update = async () => { const was = globalThis.figma; globalThis.figma = fake.figma; fake.figma.saveVersionHistoryAsync = async () => ({ id: '1' }); fake.figma.root.setSharedPluginData(DATA_NS, 'to-figma-running', '');
+    const update = async () => { const was = globalThis.figma; globalThis.figma = fake.figma; fake.figma.saveVersionHistoryAsync = saved; fake.figma.root.setSharedPluginData(DATA_NS, 'to-figma-running', '');
       try { return await new (async () => {}).constructor(pluginCode(c, keys, { before: PATCH_BEFORE(first.set), after: PATCH_AFTER, failed: PATCH_FAILED }))(); } finally { if (was === undefined) delete globalThis.figma; else globalThis.figma = was; } };
     const was = read(), res = await update(), pinned = by('Pin')[0].parent;
     ok('the same contract drawn onto its own set writes nothing, every layer and value the one it was', !first.error && by('Fx')[0].effects.length === 2 && by('Hid')[0].fills.length === 2 && pinned.numberOfFixedChildren === 1 && !!by('Bound')[0].boundVariables.fontSize && res.changed && res.changed.layers === 0 && res.changed.kept === 2 && !res.missing.length && read() === was, JSON.stringify([first, res, sources()]).slice(0, 1500));
@@ -287,7 +287,7 @@ import { ok, passed, bare, byTable, drawnOffline } from './fixtures/drawn-offlin
       const fake = fakeFigma({}), first = await runOffline(pluginCode(states('rest', 'on'), {}), fake), set = fake.byId.get(first.set), on = set.children.find((v) => /on/i.test(v.name));
       on.createInstance(); set.layoutMode = 'NONE'; set.children.forEach((v, i) => { v.x = 24; v.y = 24 + i * 40; });
       if (status === 'never') { const real = fake.figma.getNodeByIdAsync, still = new Proxy(set, { get: (t, k) => (k === 'getPublishStatusAsync' ? () => new Promise(() => {}) : t[k]) }); fake.figma.getNodeByIdAsync = async (id) => (id === set.id ? still : real(id)); } else set.__set('__publishStatus', status);
-      const was = globalThis.figma; globalThis.figma = fake.figma; fake.figma.saveVersionHistoryAsync = async () => ({ id: '1' }); fake.figma.root.setSharedPluginData(DATA_NS, 'to-figma-running', '');
+      const was = globalThis.figma; globalThis.figma = fake.figma; fake.figma.saveVersionHistoryAsync = saved; fake.figma.root.setSharedPluginData(DATA_NS, 'to-figma-running', '');
       if (status === 'never') globalThis.setTimeout = (g, ms) => quiet(g, ms === 60000 ? 0 : ms);
       let res; try { res = await new (async () => {}).constructor(pluginCode(states('rest', 'off'), {}, { before: PATCH_BEFORE(set.id), after: PATCH_AFTER, failed: PATCH_FAILED }))(); } finally { globalThis.setTimeout = quiet; if (was === undefined) delete globalThis.figma; else globalThis.figma = was; }
       const off = set.children.find((v) => /off/i.test(v.name)), said = (res.missing || []).filter((m) => m.startsWith(`variant ${on.name} (no longer drawn, and kept`)), detail = JSON.stringify([res, set.children.map((v) => [v.name, v.x, v.y, v.height])]);
@@ -302,7 +302,7 @@ import { ok, passed, bare, byTable, drawnOffline } from './fixtures/drawn-offlin
       const fake = fakeFigma({ families: ['Brand Sans'] }), first = await runOffline(pluginCode(worded(['Label', 'Hint'], 'rest', 'on'), {}), fake), set = fake.byId.get(first.set), real = fake.figma.getNodeByIdAsync;
       let asks = 0; const asked = new Proxy(set, { get: (t, k) => (k === 'getPublishStatusAsync' ? () => { asks++; return answer(); } : t[k]) });
       fake.figma.getNodeByIdAsync = async (id) => (id === set.id ? asked : real(id));
-      const onto = async (c) => { const was = globalThis.figma; globalThis.figma = fake.figma; fake.figma.saveVersionHistoryAsync = async () => ({ id: '1' }); fake.figma.root.setSharedPluginData(DATA_NS, 'to-figma-running', ''); asks = 0;
+      const onto = async (c) => { const was = globalThis.figma; globalThis.figma = fake.figma; fake.figma.saveVersionHistoryAsync = saved; fake.figma.root.setSharedPluginData(DATA_NS, 'to-figma-running', ''); asks = 0;
         globalThis.setTimeout = (g, ms) => quiet(g, ms === 60000 && what === 'silence' ? 0 : ms);
         try { return await new (async () => {}).constructor(pluginCode(c, {}, { before: PATCH_BEFORE(set.id), after: PATCH_AFTER, failed: PATCH_FAILED }))(); } finally { globalThis.setTimeout = quiet; if (was === undefined) delete globalThis.figma; else globalThis.figma = was; } };
       const texts = () => Object.entries(set.componentPropertyDefinitions).filter(([, d]) => d.type === 'TEXT').map(([k]) => k), all = withUnder, had = texts();
@@ -408,7 +408,7 @@ import { ok, passed, bare, byTable, drawnOffline } from './fixtures/drawn-offlin
     const TYPE = { 'Size/s': 'k-s', 'Font/f': 'k-f', 'Weight/w': 'k-w', 'Line/l': 'k-l', 'Track/t': 'k-t', 'Para/p': 'k-p', 'Indent/i': 'k-i' };
     const keys = byTable({ Ink: 'k-ink', ...TYPE }, { textVars: true, variants: { Dot: { Dot: 'k-dot' } }, values: { Ink: '#111111', 'Size/s': 14, 'Font/f': 'Brand Sans', 'Weight/w': 600, 'Line/l': 20, 'Track/t': 1, 'Para/p': 6, 'Indent/i': 4 }, modes: { theme: [{ collection: 'Themes', key: 'k-themes', names: { light: 'Light', dark: 'Dark' } }] } });
     const file = () => { const fake = fakeFigma({ families: ['Brand Sans'], names: { 'k-ink': 'Ink', ...Object.fromEntries(Object.entries(TYPE).map(([n, k]) => [k, n])) }, collections: themes, known: { 'k-dot': { name: 'Dot' } } }), k = kept(fake); let set = null;
-      const run = async (c, onto) => { const { scale, ...of } = c, held = scale ? { ...keys, records: { '': { root: { id: '1:1' }, i: { id: '1:9', scaleFactor: scale } } } } : keys; c = of; const was = globalThis.figma; globalThis.figma = k.figma; fake.figma.saveVersionHistoryAsync = async () => ({ id: '1' }); fake.figma.root.setSharedPluginData(DATA_NS, 'to-figma-running', onto ? '' : '1');
+      const run = async (c, onto) => { const { scale, ...of } = c, held = scale ? { ...keys, records: { '': { root: { id: '1:1' }, i: { id: '1:9', scaleFactor: scale } } } } : keys; c = of; const was = globalThis.figma; globalThis.figma = k.figma; fake.figma.saveVersionHistoryAsync = saved; fake.figma.root.setSharedPluginData(DATA_NS, 'to-figma-running', onto ? '' : '1');
         try { const res = await new (async () => {}).constructor(onto ? pluginCode(c, held, { before: PATCH_BEFORE(set), after: PATCH_AFTER, failed: PATCH_FAILED }) : `const __token = 1;\n${pluginCode(c, held)}`)(); if (!onto) set = res.set; return res; }
         finally { if (was === undefined) delete globalThis.figma; else globalThis.figma = was; } };
       // the set as it stands: every property, and what `kept` holds, each layer named by its place, never its id

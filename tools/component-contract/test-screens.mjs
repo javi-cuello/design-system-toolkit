@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { screenContract, pluginCode } from './to-figma.mjs';
 import { fakeFigma, runOffline } from './offline-figma.mjs';
 import { NS } from './cloud-draw.mjs';
+import { keeps } from '../shared/fixtures/answers.mjs';
 
 let n = 0;
 const ok = (name, cond, why = '') => { n++; assert.ok(cond, `${name} ${why}`); console.log('ok', name); };
@@ -206,7 +207,7 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
     ok('…read at the reference revision, not the tree changed since', r.results[0] && !r.results[0].rows.some((x) => /Changed since/.test(JSON.stringify(x))), JSON.stringify(r.results[0] && r.results[0].rows.slice(0, 2)));
     ok('…read back and compared by roundTrip: the changed text is a row; what the library lacks is said', r.results[0].rows.length >= 1 && r.results[0].rows.some((x) => /line/i.test(JSON.stringify(x)) && /Other words/.test(JSON.stringify(x))) && r.results[0].missing.includes('Ghost'), JSON.stringify(r.results[0].rows));
     const told = [], ranBefore = ran.length, SAID = 'a version of PROD was saved first: v1. Figma may have put it on its last autosave';
-    const inPlace = await drawScreens(where, 'p', 'PROD', { run: (a) => { const r = run(a); return { ...r, out: `${SAID}\n${r.out}` }; }, inPlace: true, log: (l) => told.push(l) });
+    const inPlace = await drawScreens(where, 'p', 'PROD', { run: (a) => { const r = run(a); return { ...r, out: `${SAID}\n${r.out}` }; }, inPlace: true, log: keeps(told) });
     ok('--in-place (the skill\'s ask) draws into the registered file, each screen asked in place, and the version to-figma says it saved is said once', inPlace.drawn === 1 && ran.slice(ranBefore).every((a) => a.includes('--in-place')) && told.filter((l) => l === SAID).length === 1, JSON.stringify({ inPlace, told }));
     // the version, saved by the run that writes the screen (to-figma.mjs), one for all the screens of a run
     const { runTitle, versionFirst } = await import('../shared/screens-session.mjs'), history = [], sent = [], send = async (code) => { sent.push(code); history.push(/saveVersionHistoryAsync\("(.*?)"\)/.exec(code)[1]); return `v${sent.length}`; }, held = async (t) => history.includes(t);

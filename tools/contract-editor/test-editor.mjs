@@ -66,7 +66,6 @@ const theirsBefore = new Set(listed());
 let n = 0;
 const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok  ' + name); };
 const shot = async (name) => { if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, name + '.png'), Buffer.from(await screenshot(tab), 'base64')); }; // not-shared: only with SHOTS set, a folder the caller names
-const js = (expr) => tab.evaluate(expr);
 // the tree opens one level deep; a check that reaches a deeper part opens it all first
 const expandAll = () => js(`(() => { const b = document.querySelector('[data-fold-all]'); if (b && !b.parentElement.hidden && b.textContent === 'Expand all') b.click(); })()`);
 // a part taken out through its row's menu in Anatomy, and back to Props
@@ -79,7 +78,7 @@ const dropPart = async (name) => {
 };
 const json = async () => JSON.parse(await js(`document.querySelector('[data-json]').value`));
 const keys = async () => Object.keys((await json()).props);
-const { box, ctrlZ, mouse, key, type } = handsOn(tab);
+const { js, box, ctrlZ, mouse, key, type } = handsOn(tab);
 const dialogOpen = () => js(`document.querySelector('[data-dialog]').open`);
 const inDialog = (sel) => `document.querySelector('[data-dialog] ${sel}')`;
 // typed, then set exactly: a name the library completes is the completion's own case

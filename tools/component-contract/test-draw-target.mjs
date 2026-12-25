@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import * as D from './draw-target.mjs';
 import { screenTargetRefusal } from './to-figma.mjs';
-import { gives } from '../shared/fixtures/answers.mjs';
+import { gives, keeps } from '../shared/fixtures/answers.mjs';
 
 const { drawTargetRefusal } = D;
 const P = createRequire(import.meta.url)('../snapshot/projects.cjs');
@@ -56,8 +56,8 @@ ok('the toolkit\'s own copy of a public library is drawn in place, and only by t
 let built = null;
 const scripts = () => (built ??= (async () => {
   const read = (p) => fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8'), all = (o) => Object.fromEntries(Object.entries(o).filter(([, c]) => c));
-  const mods = []; for (const f of ['../snapshot/mcp.mjs', './to-figma.mjs', './lend.mjs', '../figma-audit/probe.mjs', './to-figma-tokens.mjs', '../../skills/figma-screens-audit/scripts/session.mjs', '../../skills/figma-screens-repair/scripts/session.mjs', '../figma-audit/stages.mjs', './looks.mjs']) mods.push(await import(f)); // (one after another: a module both imported and required cannot load twice at once)
-  const [M, F, L, P, W, A, R, S, K] = mods;
+  const mods = []; for (const f of ['../snapshot/mcp.mjs', './to-figma.mjs', './lend.mjs', '../figma-audit/probe.mjs', './to-figma-tokens.mjs', '../../skills/figma-screens-audit/scripts/session.mjs', '../../skills/figma-screens-repair/scripts/session.mjs', '../figma-audit/stages.mjs']) mods.push(await import(f)); // (one after another: a module both imported and required cannot load twice at once)
+  const [M, F, L, P, W, A, R, S] = mods, { DRAWN, FROM_LIBRARY, IMPORTED } = await import('./looks.mjs');
   const { stages } = JSON.parse(read('skills/figma-project-audit/scripts/stages.json')), gather = (snapshot) => Object.fromEntries(stages.filter((s) => s.gather?.served && (s.gather.served === 'snapshot') === snapshot).map((s) => [s.id, S.gatherCode(s, read(s.gather.script))]));
   const given = { candidates: [{ name: 'S/8', key: 'k', value: 8, collection: 'Space', type: 'FLOAT', modes: { M: 8 }, scopes: ['GAP'] }], styles: [{ name: 'Body', key: 'kb', family: 'Inter', weight: 'Bold', size: 16 }], sources: { components: ['k'], styles: ['s'], variables: ['v'] }, official: [{ name: 'B', key: 'k', props: { Size: ['S'] } }], to: 'K', ids: { k: 'VariableID:1' }, comments: { ids: ['7:7'] }, picks: { '1:2': { a: { take: 'keep' } } }, approved: { '1:2': { 'x|y|z': 'q' } } };
   const settings = { iconPages: '^Icons', pages: { iconPages: ['Icons'], componentPages: 'x' }, tokens: { groupSeparator: '/' }, sectionHeader: 'S', exclude: ['a'] };
@@ -66,7 +66,7 @@ const scripts = () => (built ??= (async () => {
   return {
     import: { lend: L.lendCode([{ key: 'k' }]), name: L.nameCode(['k']), elsewhere: `const KEYS = [['k', {}]];\n${P.ELSEWHERE}` },
     probe: { inFile: P.IN_FILE, own: `const OWN = true;\n${P.IN_FILE}` },
-    look: { drawn: K.DRAWN(F.DRAWN_SET('P')), library: K.FROM_LIBRARY('1:2'), imported: K.IMPORTED('k') },
+    look: { drawn: DRAWN(F.DRAWN_SET('P')), library: FROM_LIBRARY('1:2'), imported: IMPORTED('k') },
     forget: { forget: M.FORGET }, wait: { compare: W.compareCode({}), found: `const s = ${F.DRAWN_SET('P')}; return s ? s.id : null;` },
     memory: { lookup: F.lookupSource({}), paged: F.lookupPaged(F.lookupSource({}), 0), readback: F.readbackSource('a', 'b', 'c') },
     scan: { ...gather(false), sweep: read('skills/figma-components-audit/scanner/sweep.js'), descriptions: read('skills/figma-component-descriptions/scripts/verify.js') },
@@ -123,7 +123,7 @@ const scripts = () => (built ??= (async () => {
 
 // what the file itself is, asked of Figma once a run: each answer here is a made-up one
 { const asked = [], published = [], told = [], heard = [], list = { registered: new Set(['LIB', 'SCREENS', 'KITCOPY']), toolkitLibraries: new Set(['KITCOPY']), notScreens: new Set(['LIB']), scratches: new Set(['SCRATCH']), unread: [] };
-  const file = (key, body, { status = 200, token = 'none', release = gives(null), variables = { meta: { variables: {}, variableCollections: {} } }, by = 'targetFileRefusal', ask = async (k) => { heard.push(k); throw new Error('no Desktop Bridge is connected to it'); }, asked: act } = {}) => D[by](key, { token, ask, asked: act, say: (line) => told.push(line), facts: () => list, published: (key) => { published.push(key); return release(); }, sleep: async () => {}, fetch: async (u) => { asked.push(String(u)); return { status, ok: status < 400, headers: { get: () => null }, json: gives(/\/variables\/published$/.test(String(u)) ? variables : body), text: async () => JSON.stringify(body) }; } });
+  const file = (key, body, { status = 200, token = 'none', release = gives(null), variables = { meta: { variables: {}, variableCollections: {} } }, by = 'targetFileRefusal', ask = async (k) => { heard.push(k); throw new Error('no Desktop Bridge is connected to it'); }, asked: act } = {}) => D[by](key, { token, ask, asked: act, say: keeps(told), facts: () => list, published: (key) => { published.push(key); return release(); }, sleep: async () => {}, fetch: async (u) => { asked.push(String(u)); return { status, ok: status < 400, headers: { get: () => null }, json: gives(/\/variables\/published$/.test(String(u)) ? variables : body), text: async () => JSON.stringify(body) }; } });
   await okLater('a branch of a registered file is refused, its main file named, read with its branch data', async () => {
     assert.match(await file('BRANCH', { document: {}, mainFileKey: 'LIB' }) || '', /BRANCH is a branch of LIB.*a file a project registers/);
     assert.match(asked.at(-1), /\/v1\/files\/BRANCH\?depth=1&branch_data=true$/);
@@ -176,7 +176,8 @@ const scripts = () => (built ??= (async () => {
   await okLater('a file is asked only where REST does not say, and one a project names as its scratch is not', async () => { heard.length = 0; await file('COPY', { document: {} }); await file('TOKENS', { document: {} }, { variables: vars }); await file('SCRATCH', { document: {} }, { variables: silent }); assert.deepEqual(heard, []); });
   await okLater('what the file is asked is a read that names nothing it leaves, and counts every status but UNPUBLISHED', async () => {
     assert.equal(D.sendRefusal('COPY', { does: 'reads', code: D.PUBLISHES }), null);
-    const of = (vs, cs) => new Function('figma', `return (async () => { ${D.PUBLISHES}\n})()`)({ variables: { getLocalVariablesAsync: async () => vs.map((s) => ({ getPublishStatusAsync: async () => s })), getLocalVariableCollectionsAsync: async () => cs.map((s) => ({ getPublishStatusAsync: async () => s })) } });
+    const item = (s) => ({ getPublishStatusAsync: gives(s) });
+    const of = (vs, cs) => new Function('figma', `return (async () => { ${D.PUBLISHES}\n})()`)({ variables: { getLocalVariablesAsync: async () => vs.map(item), getLocalVariableCollectionsAsync: async () => cs.map(item) } });
     assert.deepEqual(await of([], []), { of: 0, published: 0 }); assert.deepEqual(await of(['UNPUBLISHED'], ['UNPUBLISHED']), { of: 2, published: 0 });
     for (const s of ['CURRENT', 'CHANGED', 'SOMETHING_NEW', undefined]) { assert.equal((await of([s, 'UNPUBLISHED'], [])).published, 1); assert.equal((await of([], [s])).published, 1); }
   });

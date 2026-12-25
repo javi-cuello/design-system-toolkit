@@ -1226,6 +1226,13 @@
       "on": "2026-12-23"
     },
     {
+      "id": "variable-publish-status",
+      "fact": "getPublishStatusAsync on a variable or a variable collection reads UNPUBLISHED in a file never published, and in a duplicate of a published library. In the published library itself every collection and every variable read CURRENT but those hidden from publishing, which read UNPUBLISHED. The cloud answers it as the desktop app does.",
+      "status": "checked",
+      "source": "Plugin code through the official Figma MCP's use_figma, 2026-12-25: a scratch file with one collection and one variable made for it and removed after; a published library (4 of 4 collections and 212 variables CURRENT, 163 variables UNPUBLISHED, each of them hidden from publishing); its duplicate (4 collections and 375 variables, all UNPUBLISHED); a duplicate of a community library (6 and 116, all UNPUBLISHED). No probe file kept: the counts are the files' own",
+      "on": "2026-12-25"
+    },
+    {
       "id": "update-offered-once-library-enabled",
       "fact": "A file whose instances came by import on a key (importComponentSetByKeyAsync, importComponentByKeyAsync) had not enabled their library by that: it offered no update of them until a person enabled the library there.",
       "status": "checked",

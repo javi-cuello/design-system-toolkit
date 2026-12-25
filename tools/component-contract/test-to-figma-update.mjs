@@ -12,12 +12,13 @@ import { pairProps, removedSaid, roundTrip, pluginCode, runCode, screenTargetRef
 import { fakeFigma, runOffline } from './offline-figma.mjs';
 import { clearsKept } from './draw-target.mjs';
 import { NS } from './cloud-draw.mjs';
-import { ok, passed, bare, noFacts, patchSource } from './fixtures/drawn-offline.mjs';
+import { ok, passed, bare, noFacts, patchSource, saved } from './fixtures/drawn-offline.mjs';
+import { always, never } from '../shared/fixtures/answers.mjs';
 
 const text = (name, order, content) => ({ kind: 'text', parent: 'root', order, name, content, color: '#000000', typography: 'literal 14/20 regular Brand Sans' });
 // a set drawn against the stand-in, then updated by `c`: what the run answers, or the error it ends with
 const drawn = async (c) => { const fake = fakeFigma({ families: ['Brand Sans'] }), first = await runOffline(pluginCode(c, {}), fake); if (first.error) throw new Error(first.error); return { fake, set: fake.byId.get(first.set) }; };
-const onto = async ({ fake, set }, c, { patch = set && set.id, save = async () => ({ id: '1' }) } = {}) => {
+const onto = async ({ fake, set }, c, { patch = set && set.id, save = saved } = {}) => {
   const was = globalThis.figma, titles = []; globalThis.figma = fake.figma; fake.figma.saveVersionHistoryAsync = async (t) => { titles.push(t); return save(t); }; fake.figma.root.setSharedPluginData(NS, 'to-figma-running', '');
   try { return { ...await new (async () => {}).constructor(runCode(c, {}, { patch }))(), titles }; } catch (e) { return { threw: e.message, titles }; } finally { if (was === undefined) delete globalThis.figma; else globalThis.figma = was; } };
 const keysOf = (set, type) => Object.entries(set.componentPropertyDefinitions).filter(([, d]) => d.type === type).map(([k]) => k);
@@ -47,7 +48,7 @@ const keysOf = (set, type) => Object.entries(set.componentPropertyDefinitions).f
     ok(`a new slot of the library's slot's name, drawn ${where} it, is refused naming both, and the library's keeps its key`, /Content \(SLOT\): 1 in the library's set, 2 drawn.*nothing was changed/.test(r.refused || '') && JSON.stringify(set.componentPropertyDefinitions) === held && JSON.stringify(slot.componentPropertyReferences) === link, JSON.stringify(r)); }
 }
 { // a call Figma never answers ends the update after one wait of a minute, saying where; before the change, with nothing changed
-  const never = () => new Promise(() => {}), quick = async (f) => { const real = globalThis.setTimeout; globalThis.setTimeout = (g, ms) => (real(g, ms === 60000 ? 0 : ms)); try { return await Promise.race([f(), new Promise((r) => { real(() => r('held'), 2000); })]); } finally { globalThis.setTimeout = real; } };
+  const quick = async (f) => { const real = globalThis.setTimeout; globalThis.setTimeout = (g, ms) => (real(g, ms === 60000 ? 0 : ms)); try { return await Promise.race([f(), new Promise((r) => { real(() => r('held'), 2000); })]); } finally { globalThis.setTimeout = real; } };
   const c = bare({ title: text('Title', 0, 'T') });
   for (const [what, hush] of [['the pages of the file', (F) => { F.loadAllPagesAsync = never; }], ['the set to update', (F, id) => { const real = F.getNodeByIdAsync; F.getNodeByIdAsync = (x) => (x === id ? never() : real(x)); }], ['the page of the set', (F) => { F.setCurrentPageAsync = never; }]]) {
     const at = await drawn(c); hush(at.fake.figma, at.set.id); const r = await quick(() => onto(at, c));
@@ -179,7 +180,7 @@ const keysOf = (set, type) => Object.entries(set.componentPropertyDefinitions).f
   else { const browser = await launch({});
     try { const tab = await attach(await newPage(browser.endpoint));
       await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>@layer base { * { cursor: default } } .card { cursor: pointer } .press { cursor: default } @layer parts { .laid { cursor: default } } .nest { &.in { cursor: default } } @media (max-width: 1px) { .off { cursor: default } } .bar * { height: 20px }</style><div id="stage"><div class="bar"><div class="card"><b>Bare</b><b class="other">Other</b><b class="press">Press</b><b class="laid">Laid</b><b class="nest in">Nest</b><b class="in">In</b><b class="off">Off</b></div></div></div>' });
-      const parts = await walkPage({ call, figmaContract: null, others: {}, partClass: null, partModifiers: null, iconClass: null, marks: [], shownSel: {}, zeroShown: {}, swapSel: {}, ownRoots: {}, named: [], designNames: null, L: { tab, container: '#stage', instancePattern: null, root: '.bar' }, rootAt: '.bar', drawnHere: () => null, entryIds: null, modeKeys: [], stateKeyed: null, glyphs: {} });
+      const parts = await walkPage({ call, figmaContract: null, others: {}, partClass: null, partModifiers: null, iconClass: null, marks: [], shownSel: {}, zeroShown: {}, swapSel: {}, ownRoots: {}, named: [], designNames: null, L: { tab, container: '#stage', instancePattern: null, root: '.bar' }, rootAt: '.bar', drawnHere: always(null), entryIds: null, modeKeys: [], stateKeyed: null, glyphs: {} });
       const said = (w) => ((parts.find((x) => x.content === w) || {}).unsaid || []).filter((x) => /^`cursor: /.test(x)).length, all = Object.fromEntries(['Press', 'Laid', 'Nest', 'Bare', 'Other', 'In', 'Off'].map((w) => [w, said(w)]));
       ok('a class that sets the cursor the page\'s `*` sets is said, in a layer or nested too', all.Press === 1 && all.Laid === 1 && all.Nest === 1, JSON.stringify([all, parts]));
       ok('…and not where no rule of its own holds: no class, a class of no cursor, one nested under another\'s, one under media that does not match', !all.Bare && !all.Other && !all.In && !all.Off, JSON.stringify(all));

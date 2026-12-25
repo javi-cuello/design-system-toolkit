@@ -12,7 +12,7 @@ import { writesNoTextFace, lendable, lentSince, hiddenVarKeys, hiddenStyleKeys, 
 import { ownInPlaced } from './placed-parts.mjs';
 import { holdsAt } from './layers.mjs';
 import { clearsKept } from './draw-target.mjs';
-import { ok, passed, bare, byTable, drawnOffline, noFacts, patchSource, Guarded, run } from './fixtures/drawn-offline.mjs';
+import { ok, passed, bare, byTable, drawnOffline, noFacts, patchSource, Guarded, run, saved } from './fixtures/drawn-offline.mjs';
 import { fakeNode, nodeParts, openPage, resized, pluginData as data, creates, watchTimers } from './fixtures/figma-stand-ins.mjs';
 import { always, gives, itself, never, refuses } from '../shared/fixtures/answers.mjs';
 import { lendCode, nameCode } from './lend.mjs';
@@ -1934,7 +1934,7 @@ delete globalThis.figma;
   const on = async (fake, code) => { const was = globalThis.figma; globalThis.figma = fake.figma;
     try { return await new Guarded(code)(); } catch (e) { return { error: e.message }; } finally { if (was === undefined) delete globalThis.figma; else globalThis.figma = was; } };
   // `from` drawn, then `to` drawn onto it: what came back, what the file held before and after it, and at the version saved
-  const updated = async (from, to, { target = null, save = async () => ({ id: '1' }), before = () => {} } = {}) => {
+  const updated = async (from, to, { target = null, save = saved, before = () => {} } = {}) => {
     const fake = fakeFigma(), first = await runOffline(pluginCode(from, {}), fake), set = fake.byId.get(first.set); if (!set) throw new Error(first.error);
     const { root } = fake.figma, saves = [], loads = [], load = fake.figma.loadFontAsync, on1 = () => fake.nodes.filter((n) => !n.removed).map((n) => n.id).sort();
     const read = () => JSON.stringify([on1(), [set, ...set.findAll()].map((n) => [n.name, n.width, n.height, n.fills, n.children && n.children.map((c) => c.id)]), set.componentPropertyDefinitions]);

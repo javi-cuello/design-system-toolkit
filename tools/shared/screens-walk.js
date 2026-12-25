@@ -203,6 +203,7 @@ async function setValue(x, f, v) {
     x.setBoundVariable(key, ids.length ? await figma.variables.getVariableByIdAsync(ids[0]) : null);
     return;
   }
+  // which setter Figma has for a field: https://unpkg.com/@figma/plugin-typings@1.142.0/plugin-api.d.ts
   if (f === "textRanges" || f === "styledTextSegments") { await setRanges(x, v); return; }
   // (a note is read with both labels and taken with one, figma-fact:annotation-one-label)
   if (f === "annotations") { x.annotations = (v || []).map((a) => { const o = { ...a }; if (o.labelMarkdown !== undefined) delete o.label; return o; }); return; }

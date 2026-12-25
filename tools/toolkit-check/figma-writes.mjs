@@ -11,6 +11,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { scopesOf } from '../shared/scopes.mjs';
+import { stripComments } from './strip.mjs';
 import API from './figma-api.json' with { type: 'json' };
 
 /* Figma's own typings say what a node has: every method, and every property that can be set. */
@@ -59,7 +60,7 @@ export function derive() {
   // those that are a table of such, written out where the field is
   const flat = new Set([...text.matchAll(/^  (?:readonly )?(\w+)\??: \{\n((?:    .*\n)+)  \}/gm)].filter(([, name, body]) => kindsOf.get(name).every((x) => x === '{') && body.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((l) => l.trim()).every((l) => bare(/^    (?:readonly )?(?:\w+|\[\w+ in \w+\])\??: ?(.*)$/.exec(l)?.[1] || '?'))).map((m) => m[1]));
   // those that are a list, or a table of anything but functions: what is taken out of one, by whatever name, is no method of a node
-  const bald = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' '), alias = (n) => bald(new RegExp(`^(?:declare )?type ${n} = (\\{[\\s\\S]*?)^\\}`, 'm').exec(text)?.[1] || '');
+  const bald = (s) => stripComments('api.ts', s), alias = (n) => bald(new RegExp(`^(?:declare )?type ${n} = (\\{[\\s\\S]*?)^\\}`, 'm').exec(text)?.[1] || '');
   const holds = (x) => { const is = alias(/^\s*(\w+)(?: \| null)?\s*$/.exec(x)?.[1]) || x; return !/\(|=>/.test(is) && /^\s*\|?\s*(?:null \| )?(?:\{|(?:Readonly)?Array<|Partial<Record<|\w+\[\])/.test(is); };
   const typed = new Map(); for (const [, , name, type] of text.matchAll(/^( +)(?:readonly )?([a-zA-Z]\w*)\??:([\s\S]*?)(?=\n\1\S|\n *\}|\n\n)/gm)) typed.set(name, [...(typed.get(name) || []), bald(type)]);
   const tables = [...typed].filter(([, all]) => all.every(holds)).map(([n]) => n);

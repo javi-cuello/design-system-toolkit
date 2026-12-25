@@ -27,8 +27,9 @@ const soleText = (drawn, box) => { const held = Object.entries(drawn || {}).filt
    no kind with those names and not on one with none, which tells a class from the page's `*` where both give one cursor. A
    nested rule is asked under the rules it sits in (css-nesting-1 §3). `each` is eachRule: a sheet of another origin is said
    there. Runs in the page (passed as source); tested by test-to-figma-update.mjs. */
-export function namedSets(n, each) {
+function namedSets(n, each) {
   const [named, plain] = ['', ''].map(() => document.createElement('no-kind'));
+  // our words (class, id, style, name): the attributes that say which element this is or how it looks, as bareCursor's
   for (const { name, value } of n.attributes) if (/^(class|id|style|name)$|^data-/.test(name)) named.setAttribute(name, value);
   let sets = !!named.style.cursor;
   each(document.styleSheets, (r) => {

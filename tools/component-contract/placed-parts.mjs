@@ -37,7 +37,7 @@ function ownFillStroke(x, mains, opaque) {
     const b = e && e.kind === 'graphic' && (e.blend == null || e.blend === UNBLENDED || e.blend === CLEARED) ? e.border : null;
     if (!b || typeof b !== 'object' || typeof b.color !== 'string' || b.color !== e.background || !(typeof b.width === 'number' && b.width > 0) || !Object.keys(b).every((k) => BORDER_PLAIN.has(k)) || (b.sides && Object.values(b.sides).some((w) => w !== b.width))) continue;
     const p = Array.isArray(e.paths) ? e.paths : (placedOwn(x, id, mains) || {}).paths;
-    if (!Array.isArray(p) || !p.length || !p.every((q) => q && q.windingRule !== 'NONE' && PATH_CLOSED(q.data)) || !opaque(b.color, id)) continue;
+    if (!Array.isArray(p) || !p.length || !p.every((q) => q && q.windingRule !== 'NONE' && PATH_CLOSED(q.data)) || !opaque?.(b.color, id)) continue;
     const { border: _, ...rest } = e;
     out[id] = rest;
   }
@@ -52,7 +52,7 @@ function ownFillStroke(x, mains, opaque) {
    component's, its drawing too (a shape or paths a reading gives it: GLYPH_DRAWING) (null: every icon keeps it). A stroke
    that draws nothing past its own fill goes first (ownFillStroke, `opaque` the colours known opaque), so its glyph folds. */
 const GLYPH_DRAWING = new Set(['shape', 'paths']);
-export function foldGlyph(x, mains = null, opened = null, opaque = () => false) {
+export function foldGlyph(x, mains = null, opened = null, opaque = null) {
   if (!x) return x;
   x = ownFillStroke(x, mains, opaque);
   const out = { ...x };
@@ -208,7 +208,7 @@ function drawingAt(M, rel, h, side, mains, m) {
   return out;
 }
 
-export function ownInPlaced(library, drawn, mains, whole = new Set(), { byPlace = false, opened = null, opaque = undefined } = {}) {
+export function ownInPlaced(library, drawn, mains, whole = new Set(), { byPlace = false, opened = null, opaque = null } = {}) {
   if (!mains || !library || !drawn) return drawn;
   const { placedAs, atProps } = req('./derive.cjs');
   const out = { ...drawn }, seen = new Map();

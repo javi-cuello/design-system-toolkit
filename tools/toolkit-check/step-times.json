@@ -223,6 +223,8 @@
   "s_suite tools/component-contract/test-static-gates.mjs": 212,
   "s_suite tools/component-contract/test-to-code.mjs": 6005,
   "s_suite tools/component-contract/test-to-figma-tokens.mjs": 3359,
+  "s_suite tools/component-contract/test-keep-keys.mjs": 2658,
+  "s_suite tools/component-contract/test-to-figma-update.mjs": 4677,
   "s_suite tools/component-contract/test-to-figma.mjs": 94009,
   "s_suite tools/component-contract/test-to-figma-waits.mjs": 3313,
   "s_suite tools/component-contract/test-to-markup-icons.mjs": 318,
