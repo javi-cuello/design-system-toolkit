@@ -447,7 +447,7 @@ test('a gate that throws, or will not load, is told to the session, not swallowe
 /* The loop end to end, through hooks.mjs as Claude Code calls it (tools/toolkit-check/review.md point 21): one
    session's transcript grows turn by turn, and each hook answers as the work reaches it — the plan before the edit
    that makes the work full-size, the review before the turn ends, the close's lines, then the push. */
-test('the loop runs end to end: plan, edit, review, close, push', (t) => {
+test('the loop runs end to end: start, ask, plan, rules, edit, review, close, push', (t) => {
   const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-loop-')));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
   // the work is done in a clone running these hooks, whose change is this test's own: a review's answer cites a line of it
@@ -456,8 +456,8 @@ test('the loop runs end to end: plan, edit, review, close, push', (t) => {
   fs.cpSync(HERE, path.join(repo, 'tools/claude-hooks'), { recursive: true });
   // (its main is this tree as it stands: a branch's own commits would be the review's to read, and are not the test's)
   const git = (...a) => { const r = spawnSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...a], { encoding: 'utf8' }); assert.equal(r.status, 0, `git ${a[0]}: ${r.stderr}`); };
-  git('checkout', '-qB', 'work'); git('commit', '-qam', 'the tree as it stands', '--allow-empty'); git('branch', '-f', 'main'); git('remote', 'set-url', 'origin', repo); git('fetch', '-q', 'origin');
-  const env = { ...process.env, TMPDIR: tmp, TOOLKIT_STATE_DIR: tmp, TOOLKIT_VALIDATE: 'off', TOOLKIT_RULES: 'off' };
+  git('checkout', '-qB', 'work'); git('commit', '-qam', 'the tree as it stands', '--allow-empty'); git('branch', '-f', 'main'); git('remote', 'set-url', 'origin', repo); git('fetch', '-q', 'origin'); git('remote', 'set-head', 'origin', 'main');
+  const env = { ...process.env, TMPDIR: tmp, TOOLKIT_STATE_DIR: tmp, TOOLKIT_VALIDATE: 'off' };
   delete env.TOOLKIT_GATES; delete env.TOOLKIT_EVAL_COPY;
   const hook = (m, pl) => spawnSync('node', [path.join(repo, 'tools/claude-hooks/hooks.mjs'), m], { input: JSON.stringify(pl), encoding: 'utf8', env });
   const session_id = `test-loop-${process.pid}-${Date.now()}`;
@@ -470,6 +470,10 @@ test('the loop runs end to end: plan, edit, review, close, push', (t) => {
   const denied = (out) => (JSON.parse(out.stdout || '{}').hookSpecificOutput || {}).permissionDecision === 'deny';
   const blocked = (out) => JSON.parse(out.stdout || '{}').decision === 'block' ? JSON.parse(out.stdout).reason : null;
 
+  // 0. the session starts: the loop is said, and nothing of an earlier turn waits for the first ask
+  const at = { session_id, transcript_path, cwd: repo };
+  assert.match(hook('start', { ...at, source: 'startup' }).stdout, /^The toolkit's loop \(toolkit-standard §D 13\) is not optional\. Before the work: read the standard/);
+  assert.equal(hook('prompt', { ...at, prompt: 'build it' }).stdout, '');
   // the work opens with the repo's check, run and read, and the user's ask
   add(old(call('Bash', { command: 'bin/check' }, 'c1')), old(result('c1', 'skills ok\ngreen')), { type: 'user', origin: { kind: 'human' }, message: { content: 'build it' } });
   // 1. the edit that makes it full-size, with no plan: refused
@@ -482,6 +486,12 @@ test('the loop runs end to end: plan, edit, review, close, push', (t) => {
   add({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'e0', is_error: true, content: 'refused' }] } });
   // 2. the plan written: the same edit goes through
   fs.writeFileSync(path.join(tmp, `toolkit-plan-${session_id}.md`), '# Plan\n## Before\ngreen\n§D 1 no owner; §D 2 yes; §D 5 stored\n## Aim\nwhat the person asked\n## Goal\nx\n## Measure\nbefore: node eval.mjs — 3 of 9 differ\nmoves: none — this plan is a stand-in\n## Impact\ntoolkit: a.mjs (2 readers)\n## Claims\nnone believed\n## Beyond scope\nnone\n## Budget\nappetite: 1h\n## Review\n2 agents\n');
+  // …once the section that governs the change is opened: until then the rules hook refuses it, naming the standard
+  out = hook('edit', { ...pre, tool_use_id: 'e1' });
+  assert.ok(denied(out), 'an edit whose rules were not opened is refused');
+  assert.match(JSON.parse(out.stdout).hookSpecificOutput.permissionDecisionReason, /Open the section of the standard that governs this change[\s\S]*toolkit-standard\.md — Part D/);
+  const standard = path.join(repo, 'standards/toolkit-standard.md');
+  add(call('Read', { file_path: standard, offset: 117, limit: 30 }, 'd0'), result('d0', '### 0 · Check the standards before the work, and again after it'));
   add(call('Edit', big, 'e1'));
   out = hook('edit', { ...pre, tool_use_id: 'e1' });
   assert.ok(!denied(out) && !/failed/.test(out.stdout), `a planned edit goes through: ${out.stdout}`);
@@ -495,6 +505,8 @@ test('the loop runs end to end: plan, edit, review, close, push', (t) => {
   // 4. a fresh read-only reviewer reports: the close's lines are owed
   add(call('Agent', { description: 'Review the change', prompt: 'Review this diff', subagent_type: 'Explore' }, 'r1'), result('r1', principleList().map((p) => `${p.id}: met — loop-e2e.mjs:1`).join('\n') + '\nNo High findings.\nClass: none, the script is new, loop-e2e.mjs:1\nReplaced: nothing — no script does this job\nShortcuts: {"read": ["loop-e2e.mjs:1"], "found": [], "closed": []}'));
   assert.match(blocked(hook('stop', { session_id, transcript_path, cwd: repo, last_assistant_message: 'Done.' })) || '', /^Reviewed full-size work ends/);
+  // …and the next ask carries what the stops left open
+  assert.match(JSON.parse(hook('prompt', { ...at, prompt: 'go on' }).stdout).hookSpecificOutput.additionalContext, /found open items after the last turn:\ntoolkit: /);
   // 5. the plan measured again and marked done (a plan not done stays open for the next piece), the close said: the turn ends, and the push goes
   const planFile = path.join(tmp, `toolkit-plan-${session_id}.md`);
   fs.writeFileSync(planFile, 'Status: done\n' + fs.readFileSync(planFile, 'utf8').replace('3 of 9 differ\n', '3 of 9 differ\nafter: node eval.mjs — 0 of 9 differ\n').replace('## Goal\nx', '## Goal\nx\noutcome: land'));
