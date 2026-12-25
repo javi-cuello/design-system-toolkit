@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readFileSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { importClosure } from '../shared/import-closure.mjs';
 
 let n = 0;
 // (what each action's asserts are, counted: an assert counts under the action last sent to /sync, or the group a test names; `--count` prints them, the measure the scenario cells name)
@@ -85,6 +86,10 @@ try {
     ok('each component\'s preview is listed by its folder', JSON.stringify(facts.previews) === '{"Tag":{"file":"tag","dark":true}}');
     const png = async (q) => { const r = await fetch(url + '/preview.png?label=snapshot&' + q); return [r.status, r.status === 200 ? await r.text() : null]; };
     ok('and served, in the page\'s scheme; a name it did not list, or a path, is not', JSON.stringify([await png('file=tag'), await png('file=tag&dark=1'), (await png('file=other'))[0], (await png('file=..%2Ftokens'))[0]]) === '[[200,"light"],[200,"dark"],404,404]');
+    // (every module the page's imports reach comes back, or the page draws nothing: one left off the server's list by hand did that)
+    const missed = [];
+    for (const f of importClosure([fileURLToPath(new URL('editor.js', import.meta.url))])) if ((await fetch(`${url}/${relative(fileURLToPath(new URL('..', import.meta.url)), f).replace(/^contract-editor\//, '')}`)).status !== 200) missed.push(f);
+    ok('each module the page imports is served', missed.length === 0, missed.join('\n'));
     const layers = await fetch(url + '/component-contract/layers.mjs');
     ok('the module that draws a variant is served to the page as script; the folder\'s other files are not', layers.status === 200 && /javascript/.test(layers.headers.get('content-type')) && /export function expand/.test(await layers.text())
       && (await fetch(url + '/component-contract/derive.cjs')).status === 404 && (await fetch(url + '/shared/slug.mjs')).status === 200);

@@ -30,6 +30,7 @@ import { codeComponents, compare } from '../shared/code-inventory.mjs';
 import { officials, readings, behind, figmaBrief, same, switchTo, PENDING } from '../component-contract/official.mjs';
 import { drawFacts, drawTargetRefusal } from '../component-contract/draw-target.mjs';
 import { samePath } from '../shared/real-path.mjs';
+import { importClosure } from '../shared/import-closure.mjs';
 import { drawRoute } from '../shared/figma-route.mjs';
 import { HOSTNAME } from '../figma-audit/dashboards.mjs';
 import { nameFactsOf } from '../component-contract/to-markup-props.mjs';
@@ -174,11 +175,11 @@ const fileFor = (url) => {
   if (url === '/') return path.join(HERE, 'index.html');
   if (url === '/stock-ui.css') return path.join(STOCK, 'stock-ui.css');
   if (url === '/theme.js') return path.join(STOCK, 'theme.js');
-  // the toolkit's own modules the page imports beside its own, each the one owner of what it does: the variants drawn as
-  // the contract says (component-contract), and a value read as the parity engine reads it (a font weight, a colour, through shared/colour.js)
-  if (['/component-contract/layers.mjs', '/component-contract/css.mjs', '/component-contract/rules.mjs', '/component-contract/rules-paint.mjs' /* rules.mjs's paints */, '/parity/values.mjs', '/parity/schema.mjs' /* rules.mjs's stop positions */, '/shared/colour.js', '/shared/slug.mjs' /* layers.mjs's slug */, '/shared/overrides.mjs' /* layers.mjs's hiddenFromPublishing */,
-    // the names HTML, ARIA, CSS and a framework keep, and the published lists they are read from
-    '/shared/web-names.mjs', '/shared/code-names.mjs', '/shared/framework-names.json', '/ui-check/vendor/html-names.json', '/ui-check/vendor/aria-roles.json', '/component-contract/css-properties.json', '/component-contract/capabilities.json' /* rules.mjs's blend modes */].includes(url)) return path.join(HERE, '..', url.slice(1));
+  // the toolkit's own modules the page imports beside its own (the variants drawn as the contract says, a value read as
+  // the parity engine reads it): each one its imports reach, and no other. A list by hand went stale at the next import,
+  // and the page then drew nothing. A request that came through a link or .. is never in it: the files are the closure's own
+  const own = path.join(HERE, '..', url.slice(1));
+  if (path.dirname(own) !== HERE && importClosure([path.join(HERE, 'editor.js')]).includes(own)) return own;
   const name = url.slice(1);
   // one name in this folder, never a path out of it, and never the tests
   return /^[a-z-]+\.(html|js|mjs|css)$/.test(name) && !name.startsWith('test-') ? path.join(HERE, name) : null;
