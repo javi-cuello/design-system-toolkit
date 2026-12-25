@@ -265,6 +265,10 @@ ok('(c) a contract held to itself is no row', lib.every(({ contract }) => compar
 
 // a token that points into a collection of several modes is read there, never as the one value stored beside it (report ccaf5c15)
 { const t = { collections: { Part: { id: 'C:Part', modes: ['Light'], defaultMode: 'Light', values: { Light: { 'Part/x': 4 } }, alias: { Light: { 'Part/x': 'Theme/x' } }, aliasTo: { Light: { 'Part/x': { id: 'v', collection: 'Theme', collectionId: 'C:Theme', modeId: '1:0', modes: 2 } } } }, Theme: { id: 'C:Theme', modes: ['Dark', 'Light'], defaultMode: 'Dark', values: { Dark: { 'Theme/x': 8 }, Light: { 'Theme/x': 4 } }, alias: {}, aliasTo: {} } } };
+  const dark = { collections: { C: { modes: ['Light', 'Dark'], defaultMode: 'Dark', values: { Light: { a: 1, b: 1 }, Dark: { a: 2 } } } } };
+  ok('…each at its collection\'s default mode, and one not held there at the mode that holds it', catalogueOf(dark, []).vars.get('a').value === 2 && catalogueOf(dark, []).vars.get('b').value === 1);
+  const gone = { collections: { C: { modes: ['Light', 'Dark'], defaultMode: 'Light', values: { Light: { a: 1 }, Dark: { a: 2 } }, alias: { Light: { a: 'far' } }, aliasTo: { Light: { a: { id: 'v', collection: 'Gone', collectionId: 'C:Gone', modeId: '1:0', modes: 2, further: [] } } } } } };
+  ok('…and one not known in its default mode is swapped to at no other mode\'s value', !catalogueOf(gone, []).vars.has('a'));
   ok('a swap takes a pointed token at its target\'s default value', catalogueOf(t, []).vars.get('Part/x').value === 8, catalogueOf(t, []).vars.get('Part/x')); }
 console.log(`${n - failed} of ${n} passed`);
 process.exit(failed ? 1 : 0);

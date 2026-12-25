@@ -22,7 +22,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { oklabDistance } from '../../../tools/shared/colour.js';
-import { valueAt } from '../../../tools/snapshot/tokens.cjs';
+import { baseMode, valueAt } from '../../../tools/snapshot/tokens.cjs';
 
 // (whether a variable's scopes allow a field, and a colour as four channels: the value relink's own)
 const { fits, channelsOf } = new Function(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'relink.js'), 'utf8'))();
@@ -33,8 +33,7 @@ const { shown } = new Function(fs.readFileSync(path.join(path.dirname(fileURLToP
 export function variablesOf(tokens) {
   const out = [];
   for (const [collection, c] of Object.entries((tokens && tokens.collections) || {})) {
-    // (an older snapshot names no default mode: its first, as the token reader takes it)
-    const mode = c.defaultMode || (c.modes || [])[0], hidden = new Set(c.hidden || []);
+    const mode = baseMode(c), hidden = new Set(c.hidden || []);
     for (const name of Object.keys((c.values || {})[mode] || {})) {
       if (hidden.has(name)) continue;
       // (one that points into another collection has that one's default value; one not known is no candidate, and unreadValues says it)
@@ -47,7 +46,7 @@ export function variablesOf(tokens) {
   return out;
 }
 /* The variables with a key whose default value the stored tokens do not settle, so none is offered: [{ kind, why }] */
-export const unreadValues = (tokens) => Object.entries((tokens && tokens.collections) || {}).flatMap(([collection, c]) => { const mode = c.defaultMode || (c.modes || [])[0];
+export const unreadValues = (tokens) => Object.entries((tokens && tokens.collections) || {}).flatMap(([collection, c]) => { const mode = baseMode(c);
   return Object.keys((c.values || {})[mode] || {}).filter((name) => (c.keys || {})[name] && !(c.hidden || []).includes(name)).map((name) => valueAt(tokens, collection, mode, name)).filter((r) => r.unread || r.unsaid).map((r) => ({ kind: 'variable value', why: r.unread ? `not offered: ${r.unread}` : `offered at the value stored: ${r.unsaid}` })); });
 /* The stored tokens a library owns: a collection or text style it takes from another library (`remote`) left out, so a
    move neither binds to one nor counts it as the library's. */

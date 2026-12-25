@@ -149,7 +149,7 @@ function readBooleans(tokens, projectModes = {}) {
       seen.set(v, said);
       const a = axes.find((x) => (x.names || []).includes(name));
       if (a && switched(a, projectModes)) { leftOut[v] = 'page-switch'; continue; }
-      written[v] = { key: a ? a.key : slug(name), base: slug(c.defaultMode || modes[0]), ...by };
+      written[v] = { key: a ? a.key : slug(name), base: slug(T.baseMode(c)), ...by };
     }
   }
   for (const [v, said] of seen) if (said === null) leftOut[v] = 'two-collections';

@@ -1827,6 +1827,9 @@ test('tokens: a collection asked in a mode is read through the others of its axi
   assert.deepEqual([valueAt(wider('#000', '>P.grey'), 'S', 'Dark', 'ink', { P: 'Dark' }), valueAt(wider('#000', '>P.grey'), 'S', 'Dark', 'ink', { P: 'Light' })], [{ value: '#000' }, { value: '#fff' }]);
   assert.deepEqual([valueAt(wider('#fff', '>P.grey'), 'S', 'Dark', 'ink'), valueAt(wider('#000', '#eee'), 'S', 'Dark', 'ink'), valueAt(wider('#000', '>P.grey'), 'S', 'Dark', 'plain')], [{ value: '#fff' }, { value: '#eee' }, { value: '#111' }]);
   assert.deepEqual(valueAt(pointing({ P: ['Dark', { Dark: { grey: '#000' }, Light: { grey: '#fff' } }], S: ['Light', { Light: { ink: '>P.grey' } }] }), 'S', 'Light', 'ink'), { value: '#000' }, 'the one mode of a collection is nobody\'s choice');
+  // (two of its modes the name fits: either may be the one, so neither is passed over for its default)
+  const twin = pointing({ P: ['Light', { Light: { grey: '#fff' }, 'Dark ': { grey: '#000' }, DARK: { grey: '#111' } }], S: two({ ink: '>P.grey' }, { ink: '>P.grey' }) });
+  assert.match(valueAt(twin, 'S', 'Dark', 'ink').unread || '', /^ink, whose value in Dark is another where P, which has other modes beside, is in its /);
   // (two such collections, one leading to the other: neither alone says so)
   const three = (o) => ['Light', { Light: o.l, Dark: o.d, HC: o.h }];
   const pair = pointing({ Q: three({ l: { q: '#fff' }, d: { q: '#000' }, h: { q: '#fff' } }), P: three({ l: { p: '#fff' }, d: { p: '>Q.q' }, h: { p: '#fff' } }), S: two({ a: '>P.p' }, { a: '>P.p' }) });

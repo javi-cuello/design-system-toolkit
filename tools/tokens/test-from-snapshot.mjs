@@ -737,6 +737,12 @@ test('an alias written as a value says why where what it leads to is not known, 
   const why = unstated.gaps.filter((g) => g.at === 'Use/text').map((g) => g.why);
   assert.equal(why.length, 1, why.join(' | '));
   assert.match(why[0], /written as .*; .*far.*Gone/);
+  // (the same where its target is written as another kind, and where a line height is made a ratio)
+  const kinds = toDtcgSnapshot({ collections: {
+    Use: { id: 'C:Use', modes: ['V'], modeIds: { V: 'Use:0' }, values: { V: { 'Fade/opacity': 40 } }, alias: { V: { 'Fade/opacity': 'Size/a' } }, aliasTo: { V: { 'Fade/opacity': led('Mid') } }, scopes: { 'Fade/opacity': ['OPACITY'] } },
+    Mid: { id: 'C:Mid', modes: ['V', 'W'], modeIds: { V: 'Mid:0', W: 'Mid:1' }, values: { V: { 'Size/a': 40 }, W: { 'Size/a': 40 } }, alias: { V: { 'Size/a': 'far' }, W: { 'Size/a': 'far' } }, aliasTo: { V: { 'Size/a': led('Gone') }, W: { 'Size/a': led('Gone') } }, scopes: { 'Size/a': ['WIDTH_HEIGHT'] } } } });
+  const said = kinds.unstated.gaps.filter((g) => g.at === 'Use/Fade/opacity').map((g) => g.why).join(' | ');
+  assert.match(said, /written as its value in V; .*far.*Gone/);
 });
 
 test('an alias whose name two other collections hold at the same value is marked, the first taken; one collection holds it: not', () => {

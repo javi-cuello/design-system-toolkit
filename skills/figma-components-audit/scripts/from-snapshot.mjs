@@ -105,7 +105,7 @@ export function factsFromSnapshot({ pages: names = [], specs = [], tokens = {}, 
   for (const [cn, c] of Object.entries(C)) for (const mode of c.modes || []) for (const vn of Object.keys((c.values || {})[mode] || {})) {
     if (!vars.has(vn)) vars.set(vn, []);
     let e = vars.get(vn).find((x) => x.collection === cn);
-    if (!e) vars.get(vn).push((e = { collection: cn, values: {}, defaultMode: c.defaultMode || c.modes[0] }));
+    if (!e) vars.get(vn).push((e = { collection: cn, values: {}, defaultMode: baseMode(c) }));
     // (one that points into another collection is read there, in its default mode; `lost` says why where it is not known)
     const got = valueAt(tokens, cn, mode, vn);
     if (got.unread) (e.lost ||= {})[mode] = got.unread; else e.values[mode] = got.value;

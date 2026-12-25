@@ -182,7 +182,7 @@ function valueAt(snapshot, collection, mode, name, modes = {}) {
   const on = withAxes(snapshot, { ...others, [collection]: mode }), got = readToken(snapshot, name, on, collection);
   // (a collection of one mode is set by nobody, whatever that mode is called)
   if (got.unread || got.unsaid || !entry.aliasTo || (entry.modes || Object.keys(entry.values || {})).length < 2) return got;
-  const off = Object.entries(snapshot.collections).map(([c, e]) => [c, c in on ? undefined : modeOf(e, mode), e]).filter(([, its, e]) => its !== undefined && its !== baseMode(e));
+  const off = Object.entries(snapshot.collections).flatMap(([c, e]) => (c in on ? [] : modesNamed(e, mode)).filter((its) => its !== baseMode(e)).map((its) => [c, its]));
   // (each alone, then all: one may lead to another, whose mode counts only where the first is in its own)
   for (const set of off.length > 1 ? [...off.map((o) => [o]), off] : [off]) {
     if (same([got, readToken(snapshot, name, { ...on, ...Object.fromEntries(set) }, collection)].map((r) => (r.unread ? null : [r.value])))) continue;

@@ -35,7 +35,7 @@ import { rawColour } from './rules.mjs';
 import { knownOf, mainsIn, glyphsIn, releaseOf, seg, oldestRelease } from './geometry.mjs';
 
 const req = createRequire(import.meta.url);
-const { valueAt, unreadNote } = req('../snapshot/tokens.cjs');
+const { baseMode, valueAt, unreadNote } = req('../snapshot/tokens.cjs');
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 export const KINDS = ['padding', 'gap', 'radius', 'stroke', 'sizing', 'token', 'fill', 'textStyle', 'text', 'effect', 'child', 'order', 'visibility', 'instance', 'instanceProps', 'slot', 'identity'];
@@ -57,8 +57,10 @@ const copy = (x) => JSON.parse(JSON.stringify(x));
    and the library's components by name. tokens: the snapshot's tokens.json; library: its contracts. */
 export function catalogueOf(tokens = {}, library = []) {
   const vars = new Map();
-  for (const [collection, c] of Object.entries(tokens.collections || {})) for (const [mode, held] of Object.entries(c.values || {})) for (const name of Object.keys(held || {})) {
+  for (const [collection, c] of Object.entries(tokens.collections || {})) for (const name of new Set(Object.values(c.values || {}).flatMap((held) => Object.keys(held || {})))) {
     if (vars.has(name)) continue;
+    // (in its default mode, or where it holds none there the first that does)
+    const holds = (mode) => Object.hasOwn(c.values[mode] || {}, name), mode = [baseMode(c), ...Object.keys(c.values)].find(holds);
     const { value } = valueAt(tokens, collection, mode, name);
     if (value === undefined) continue; // (not known: no swap is made to it)
     const type = typeof value === 'number' || (typeof value === 'string' && /^-?\d+(\.\d+)?$/.test(value)) ? 'number' : rawColour(value) ? 'colour' : 'other';
