@@ -253,7 +253,7 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
   quietGit(TOOLKIT, ['fetch', '-q', 'origin'], { ms: fetchTimeoutMs() });
   const green = greens();
   if (!green) { console.error('the toolkit\'s origin could not be asked for its green tags: try again when it answers'); process.exit(2); }
-  if (want === 'main' && !green.length) { console.error(`no land has tagged a tip ${tags().GREEN} on the toolkit's origin yet: the next bin/land tags one`); process.exit(2); }
+  if (want === 'main' && !green.length) { console.error(`no land has tagged a tip ${tags().GREEN} on the toolkit's origin yet: the next bin/land that leaves nothing unjudged tags one`); process.exit(2); }
   let sha; try { sha = resolvePin(want === 'main' ? green[0].sha : want); } catch (e) { console.error(e.message); process.exit(2); }
   if (!sha) { console.error(`no commit ${want} in the toolkit or its origin`); process.exit(2); }
   if (tryGit(TOOLKIT, 'merge-base', '--is-ancestor', sha, 'origin/main') === null) { console.error(`${sha.slice(0, 10)} is not on the toolkit's origin/main: pin a landed commit`); process.exit(2); }

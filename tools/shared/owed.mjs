@@ -81,9 +81,10 @@ export const heardAgain = (words, again) => [...words.filter((w) => !again.some(
    library out of time keeps the commit it was owed from already; one judged is cleared only where it was judged from
    that commit or one before it; judged from there and out of time from the run's own base, it is owed from that base, one
    land. A commit HEAD does not hold can be judged from by nothing: the run's own takes its place. Only a
-   judging clears one: a library since removed stays listed, and its being gone is no check's to guess. */
+   judging clears one: a library since removed stays listed, and its being gone is no check's to guess.
+   → { lines, unjudged }: `unjudged` what this land's tip was not judged on, still owed or owed from a commit now gone. */
 export function settleOwed(repo, words) {
-  const was = owedOf(repo), next = [...was], lines = [];
+  const was = owedOf(repo), next = [...was], lines = [], gone = [];
   const at = (b) => b.slice(0, 9);
   // (one library may have several words, a pass from each base or two roots with its name: out of time in any is out of time)
   for (const all of Map.groupBy(words, (w) => JSON.stringify([w.check, w.library])).values()) {
@@ -96,6 +97,7 @@ export function settleOwed(repo, words) {
       lines.push(`${w.library}: not judged by ${w.check} (out of time, or a fault of the machine's): owed from ${at(o.base)}, judged from there by the next land that has the time${itsTurn(o) ? `; ${o.lands} lands have passed it by, so the next reads it alone first` : ''}`);
     } else if (had && (!held || reaches(w))) {
       next.splice(i, 1);
+      if (!held) gone.push(had);
       lines.push(held ? `${w.library}: judged by ${w.check} from ${at(w.base)}, as a land before owed it` : `${w.library}: owed to ${w.check} from ${at(had.base)}, a commit main does not hold: judged from ${at(w.base)}, and what landed before that is judged by nothing`);
     }
   }
@@ -104,7 +106,7 @@ export function settleOwed(repo, words) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(`${file}.${process.pid}.tmp`, JSON.stringify(next)); fs.renameSync(`${file}.${process.pid}.tmp`, file);
   }
-  return lines;
+  return { lines, unjudged: [...next, ...gone].map((o) => `${o.library} (${o.check})`) };
 }
 /* What is owed now, a line each (land.mjs --queue). */
 export const sayOwed = (repo) => owedOf(repo).map((o) => `${o.library} owed to ${o.check} from ${o.base.slice(0, 9)}: ${landsOf(o) === 1 ? 'a land' : `${landsOf(o)} lands`} could not judge it (a library removed for good: take its entry out of ${fileOf(repo)})`);

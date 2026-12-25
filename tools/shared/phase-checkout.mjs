@@ -268,7 +268,7 @@ export async function read({ text, stages, sessions, since, exitAt, tree, due, r
     if (later) at = later.split('\0')[0];
     if (!at) throw new Error('no commit of main is as old as the exit');
     // (a green/* tag is a tip a land checked whole: one that holds this commit says main passed with it)
-    if (!git(main, 'tag', '--list', 'green/*', '--contains', at)) items.push({ kind: 'commit', name: at.slice(0, 9), what: 'no whole check of main has passed with it: the next bin/land runs one' });
+    if (!git(main, 'tag', '--list', 'green/*', '--contains', at)) items.push({ kind: 'commit', name: at.slice(0, 9), what: 'no whole check of main has passed with it: the next bin/land that leaves nothing unjudged is one' });
   });
   return out;
 }

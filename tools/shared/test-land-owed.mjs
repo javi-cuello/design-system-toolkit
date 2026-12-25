@@ -73,6 +73,7 @@ echo green
   const b3 = tip();
   r = await quiet(() => land(branch('gone', 'p judged\nq slow\n')));
   ok('an owed commit main no longer holds is said, and the one this land was judged from takes its place', r.code === 0 && owed().join() === `the drawing: q from ${b3}` && /p: owed to the drawing from d{9}, a commit main does not hold: judged from/.test(r.out), `${r.out}\n${owed().join('\n')}`);
+  ok('…and its tip carries no green tag', !tagged() && /not judged there: q \(the drawing\), p \(the drawing\)/.test(r.out), r.out);
   // judged from both bases, as judgeOwed does: a word from each, in either order
   const b4 = tip();
   r = await quiet(() => land(branch('both', `q slow ${b3}\nq judged\n`)));
@@ -90,6 +91,14 @@ echo green
   record([{ check: 'the drawing', library: 'q', base: b5, lands: 3 }]);
   r = await quiet(() => land(branch('fourth', `q slow ${b5}\n`)));
   ok('…and past three the land says the next reads it alone', r.code === 0 && lands() === 'q 4' && /q: not judged by .*; 4 lands have passed it by, so the next reads it alone first/.test(r.out), r.out);
+  // (a record that does not read, then one that cannot be written: each lands, says it, and tags nothing)
+  fs.writeFileSync(owedFile, '{');
+  r = await quiet(() => land(branch('unread', 'q judged\n')));
+  ok('a record of what is owed that does not read keeps the tag back', r.code === 0 && !tagged() && /not judged there: a record that cannot be read or written/.test(r.out), r.out);
+  fs.rmSync(owedFile); fs.mkdirSync(owedFile);
+  r = await quiet(() => land(branch('unwritten', 'q slow\n')));
+  ok('…as does one that cannot be written', r.code === 0 && !tagged() && /not judged there: a record that cannot be read or written/.test(r.out), r.out);
+  fs.rmSync(owedFile, { recursive: true });
   const { judgeOwed } = await import('./owed.mjs'), here = tip();
   git(main, 'checkout', '-q', '--detach', 'origin/main');
   const passes = async (owes) => { record(owes); const got = []; await judgeOwed(main, 'the drawing', here, (from, takes, older) => { got.push(`${['p', 'q', 'w', 'z'].filter(takes).join('')} ${from === here ? 'here' : 'then'}${older ? ' older' : ''}`); return 0; }, { say: () => {} }); return got.join(); };
