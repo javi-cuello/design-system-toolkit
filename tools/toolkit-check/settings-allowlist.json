@@ -194,7 +194,7 @@
   "tools/component-contract/reading-gate.mjs": [
     {
       "literal": "/^(?:[\\w./-]+: )*\\w*Error\\b/",
-      "reason": "the line an error prints as it ends a process (TypeError:, Error:), not a house value"
+      "reason": "2026-12-24: the line an error prints as it ends a process (TypeError:, Error:), not a house value"
     }
   ],
   "tools/component-contract/eval-draw.mjs": [

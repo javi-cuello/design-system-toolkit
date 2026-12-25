@@ -31,7 +31,9 @@ export const CHROME_FAULTS = { unread: 'ECHROMEUNREAD', gone: 'ECHROMEGONE' };
 const chromeFault = (code, said) => Object.assign(new Error(`${code}: ${said}`), { code });
 const chromeGone = (said) => chromeFault(CHROME_FAULTS.gone, said);
 /* No wait on the browser is without a ceiling: a request to its DevTools endpoint fails after 90 s, as a command does. */
-const ask = (url, timeout = 90_000) => fetch(url, { signal: AbortSignal.timeout(timeout) }).catch((e) => { throw chromeGone(`the browser's DevTools endpoint did not answer: ${e.cause?.message || e.message}`); });
+const ask = async (url, timeout = 90_000) => {
+  try { return await fetch(url, { signal: AbortSignal.timeout(timeout) }); } catch (e) { throw chromeGone(`the browser's DevTools endpoint did not answer: ${e.cause?.message || e.message}`); }
+};
 /* `p`, or a refusal when the socket closes or 90 s pass first (`end`: the caller's own, shared by its waits). */
 const orClosed = (ws, p, what, timeout = 90_000, end = Date.now() + timeout) => { let timer; return Promise.race([p, new Promise((_, rej) => {
   ws.addEventListener('close', () => rej(chromeGone(`the browser closed the DevTools connection before it had ${what}`)));
