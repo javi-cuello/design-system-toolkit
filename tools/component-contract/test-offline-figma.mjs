@@ -500,6 +500,13 @@ try {
   git('init', '-q', '-b', 'main'); git('add', '.'); git('commit', '-qm', 'base');
   git('checkout', '-q', '-b', 'work');
   ok('the base\'s drawing code read from its blobs, nothing taken out, is the key of the same files on disk', JSON.stringify(closureAt(repo, 'main')) === JSON.stringify(codeKey(repo, codeFiles(path.join(repo, 'tools', 'component-contract')))), [closureAt(repo, 'main')]);
+  { // (a git call a file was over a second of every gate run, and a suite of a hundred runs passed its ceiling: 2026-12-26)
+    const bin = path.join(R, 'counted'), calls = path.join(R, 'git-calls'), was = process.env.PATH, real = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim();
+    fs.mkdirSync(bin); fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\necho x >> '${calls}'\nexec '${real}' "$@"\n`, { mode: 0o755 });
+    process.env.PATH = `${bin}${path.delimiter}${was}`;
+    let read; try { read = Object.keys(closureAt(repo, 'main')).length; } finally { process.env.PATH = was; }
+    const n = fs.readFileSync(calls, 'utf8').trim().split('\n').length, data = codeFiles().filter((f) => !/\.[cm]?js$/.test(f)).length;
+    ok('…read in one git call, never one a code file', read > 20 && n <= 4 + data, { read, calls: n, data }); }
   ok('…and it holds what the drawing reads the panel with (panel.mjs), not eval.mjs', codeFiles().some((f) => f.endsWith('/panel.mjs')) && !codeFiles().some((f) => f.endsWith('/eval.mjs')));
   const cache = path.join(R, 'cache'), reg = path.join(R, 'roots');
   const env = { ...process.env, TOOLKIT_ROUND_TRIP_ROOTS: reg, TOOLKIT_OFFLINE_FIGMA_CACHE: cache };

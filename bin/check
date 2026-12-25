@@ -863,6 +863,7 @@ tools/component-contract/test-modes.mjs                          -
 tools/component-contract/test-mutate.mjs                         -
 tools/component-contract/test-offline-figma.mjs                  -
 tools/component-contract/test-official.mjs                       -
+tools/component-contract/test-opened-files.mjs                   -
 tools/component-contract/test-oracle-dom.mjs                     chrome
 tools/component-contract/test-oracle-figma.mjs                   -
 tools/component-contract/test-oracle-figma-stated.mjs            -

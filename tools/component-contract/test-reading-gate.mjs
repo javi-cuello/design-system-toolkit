@@ -89,7 +89,7 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
   const was = process.env.TOOLKIT_READING_GATE_CACHE;
   process.env.TOOLKIT_READING_GATE_CACHE = path.join(R, 'outside-cache');
   const { outsideParts, outsideKey, readKept, copyOf, GATE } = await import('./reading-gate.mjs');
-  const base = { side: 'head', label: 'lib', code: { 'tools/component-contract/eval.mjs': 'a1', 'tools/component-contract/derive.cjs': 'd1' }, copy: 'c1', last: { panel: { sameSet: ['x'] } }, held: ['h'], runner: 'r1' };
+  const base = { label: 'lib', code: { 'tools/component-contract/eval.mjs': 'a1', 'tools/component-contract/derive.cjs': 'd1' }, copy: 'c1', last: { panel: { sameSet: ['x'] } }, held: ['h'], runner: 'r1' };
   let reads = 0;
   const read = async () => { reads++; return { now: { panel: { sameSet: ['x', 'y'] } }, whole: true }; };
   const first = await readKept(outsideParts(base), read);
@@ -97,7 +97,7 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
   const second = await readKept(outsideParts(base), read);
   ok('outside cache: a hit, every input the same, is reused unread', reads === 1 && second.kept && JSON.stringify(second.now) === JSON.stringify(first.now), [reads, second]);
   await readKept(outsideParts(base), async () => { reads++; return { error: 'broke' }; });
-  const moved = { side: 'base', label: 'other', code: { ...base.code, 'tools/component-contract/eval.mjs': 'a2' }, copy: 'c2', last: { panel: { sameSet: ['z'] } }, held: ['h', 'i'], runner: 'r2', chrome: 1, node: 'v0', system: 'other 1', env: { jobs: 1, readCache: '' } };
+  const moved = { label: 'other', code: { ...base.code, 'tools/component-contract/eval.mjs': 'a2' }, copy: 'c2', last: { panel: { sameSet: ['z'] } }, held: ['h', 'i'], runner: 'r2', chrome: 1, node: 'v0', system: 'other 1', env: { jobs: 1, readCache: '' } };
   for (const [k, v] of Object.entries(moved)) ok(`outside cache: a moved ${k} moves the key`, outsideKey(outsideParts({ ...base, [k]: v })) !== outsideKey(outsideParts(base)));
   ok('outside cache: a failed reading is never kept', reads === 1);
   await readKept(outsideParts({ ...base, copy: 'part' }), async () => { reads++; return { now: { panel: { sameSet: [] } }, whole: false }; });
@@ -126,16 +126,27 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
   { // (the data files a reading opens by path are its inputs too: a page, a tool's json, a standard's)
     const { sideCodes } = await import('./reading-gate.mjs');
     const kr = path.join(R, 'data-repo'), page = 'knowledge/ui/components/button.md', roles = 'tools/ui-check/vendor/roles.json', other = 'tools/unread/facts.json';
+    const reader = 'tools/ui-check/reader.mjs', times = 'tools/ui-check/times.json', records = 'tools/ui-check/records/one.json';
     const facts = (kind, prose = '') => `# ${kind}\n${prose}\n\`\`\`kb-facts\n${JSON.stringify({ kind })}\n\`\`\`\n`;
     const put = (f, s) => { fs.mkdirSync(path.dirname(path.join(kr, f)), { recursive: true }); fs.writeFileSync(path.join(kr, f), s); };
     const g = (...a) => execFileSync('git', ['-C', kr, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...a], { stdio: 'pipe' });
-    for (const [f, s] of [[page, facts('button')], [roles, '{}\n'], [other, '{}\n'], ['standards/settings.json', '{}\n'], ['tools/ui-check/README.md', 'r\n']]) put(f, s);
+    for (const [f, s] of [[page, facts('button')], [roles, '{}\n'], [other, '{}\n'], ['standards/settings.json', '{}\n'], ['tools/ui-check/README.md', 'r\n'], [reader, "read('vendor/roles.json'); read('../../standards/settings.json');\n"], [times, '{}\n'], [records, '{}\n']]) put(f, s);
     g('init', '-q'); g('add', '.'); g('commit', '-q', '-m', 'b');
-    const code = () => ({ 'tools/ui-check/reader.mjs': 'c1' }), sides = (o = {}) => sideCodes(kr, 'HEAD', { head: code, base: code, ...o });
+    const code = () => ({ [reader]: g('rev-parse', `HEAD:${reader}`).toString().trim() }), sides = (o = {}) => sideCodes(kr, 'HEAD', { head: code, base: code, ...o });
     const keyOf = (c) => outsideKey(outsideParts({ ...base, code: c }));
     const was = sides();
     ok('outside cache: a tool folder\'s data, the standards\' and the pages are in the key, on both sides alike', [page, roles, 'standards/settings.json'].every((f) => was.head[f]) && keyOf(was.head) === keyOf(was.base), was);
     ok('…prose, and a folder no reader code runs from, are not', !was.head['tools/ui-check/README.md'] && !was.head[other], was);
+    // (report da90e666: a suite's recorded time, which no reader names, threw three whole readings away)
+    ok('…nor a file no reader code names, by its own name or its folder\'s, so one recorded there reads nothing again', !was.head[times] && !was.head[records] && !was.base[times], was);
+    { put(reader, "read('vendor/roles.json'); read('../../standards/settings.json'); all('records');\n"); g('commit', '-qam', 'the folder named'); const now = sides();
+      ok('…and one the reader comes to name is, with all its folder holds', !!now.head[records] && !now.head[times], now); g('reset', '-q', '--hard', 'HEAD^'); }
+    { const { unkeyed } = await import('./reading-gate.mjs'), on = (...o) => unkeyed(['started', ...o], was.head);
+      ok('unkeyed: a file a reading opened that its key leaves out is named, one git does not hold too, and any folder it listed', on(times, 'tools/ui-check/node_modules/a.json', 'tools/ui-check/vendor/').join() === ['tools/ui-check/node_modules/a.json', times, 'tools/ui-check/vendor/'].join(), on(times, 'tools/ui-check/node_modules/a.json', 'tools/ui-check/vendor/'));
+      ok('…one in the key, a page or the pages\' folder (keyed by their facts), git\'s own and none at all are none; a recorder that never ran, or lost a line, is null', on(roles, page, 'knowledge/ui/components/', '.git', '.git/HEAD').length === 0 && on().length === 0 && unkeyed([], was.head) === null && unkeyed(null, was.head) === null, on(roles, page)); }
+    // (a change's own reading is the next land's base once it landed)
+    { put(roles, '{"moved":1}\n'); const head = sides().head; g('commit', '-qam', 'landed'); const landed = sides().base;
+      ok('outside cache: what a change was read by is what the base is read by once it landed: one key', keyOf(head) === keyOf(landed) && keyOf(head) !== keyOf(was.base), [head, landed]); g('reset', '-q', '--hard', 'HEAD^'); }
     for (const f of [page, roles, 'standards/settings.json']) {
       const old = fs.readFileSync(path.join(kr, f), 'utf8');
       put(f, f === page ? facts('moved') : 'moved\n');
@@ -161,7 +172,9 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
     const noBase = sides({ base: () => { throw new Error('git'); } });
     ok('outside cache: a side whose code cannot be read is unkept, the other keeps its data files', noBase.base === null && noBase.head[page], noBase);
     const noRev = sideCodes(kr, 'no-such-rev', { head: code, base: code });
-    ok('outside cache: data git cannot name leaves both sides unkept', noRev.head === null && noRev.base === null, noRev);
+    ok('outside cache: a base git cannot name is unkept, the change keyed by its own files alone', noRev.base === null && noRev.head[page] && noRev.head[roles], noRev);
+    const gone = sideCodes(kr, 'HEAD', { head: () => ({ 'tools/ui-check/none.mjs': 'x' }), base: code });
+    ok('outside cache: a side whose code cannot be opened is unkept', gone.head === null && !!gone.base, gone);
   }
   // (derive.cjs is in the gate's code, so a batch touching it always misses)
   const gateFiles = codeFiles(HERE, GATE).map((f) => path.relative(path.join(HERE, '..', '..'), f));
@@ -370,11 +383,16 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   // line takes over, a part of the set or nothing the same)
   const outsideBase = fileURLToPath(import.meta.url).includes(path.sep + 'base-code' + path.sep) && (process.env.TOOLKIT_PROJECTS_ROOT || '').includes(path.sep + 'outside' + path.sep);
   if (outsideBase && process.env.BASE_EXIT && a.includes('--self')) process.exit(Number(process.env.BASE_EXIT));
+  // (OPENS: a file of the toolkit this change's reading of an outside library opens, by the env's word alone)
+  if (process.env.OPENS && !outsideBase && (process.env.TOOLKIT_PROJECTS_ROOT || '').includes(path.sep + 'outside' + path.sep) && a.includes('--self')) fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', process.env.OPENS));
   // (HEAD_EXIT: this change's own self reading of an outside library exits so, a component not read)
   if (!outsideBase && (process.env.TOOLKIT_PROJECTS_ROOT || '').includes(path.sep + 'outside' + path.sep) && process.env.HEAD_EXIT && a.includes('--self')) process.exit(Number(process.env.HEAD_EXIT));
   // (--round: the self line eval.mjs appends to the rounds ledger, every accepted self component the same but
   // OUTSIDE_FALL's, this change's alone (the base's own reader, taken out into base-code, drops none), its commit the
   // reader's own)
+  // (and the knowledge base's component pages, listed and read as eval-report.mjs does at every round: a gate that kept no
+  // reading for it passed its tests, 2026-12-25)
+  if (a.includes('--round')) { const pages = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'knowledge', 'ui', 'components'); if (fs.existsSync(pages)) for (const f of fs.readdirSync(pages)) fs.readFileSync(path.join(pages, f)); }
   if (a.includes('--round')) { const cp = await import('node:child_process'), fell = ((fileURLToPath(import.meta.url).includes(\`\${path.sep}base-code\${path.sep}\`) ? '' : process.env.OUTSIDE_FALL) || '').split(','); fs.appendFileSync(path.join(where.projectDir, 'round-trip', 'rounds.jsonl'), JSON.stringify({ leg: 'self', sameSet: Object.keys(acc.self || {}).filter((c) => !fell.includes(c) && c !== outLost), ...(outsideBase && JSON.parse(process.env.BASE_ROUND || '{}')), commit: (() => { try { return cp.execFileSync('git', ['-C', path.dirname(fileURLToPath(import.meta.url)), 'rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; } })() }) + '\\n'); process.exit(0); }
   // (--refusals: the refusals that need no browser, written to --outcomes as eval writes them: REFUSE over the accepted
   // browser components given)
@@ -632,6 +650,25 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   const warmedReads = outsideReads(warmStarts); fs.rmSync(warmStarts, { force: true });
   const afterWarm = gate({ ...warmCache, STARTS: warmStarts });
   ok('a warmed outside reading is a hit when the gate runs: read once, by the warm, judged as before', warmed.status === 0 && warmedReads > 0 && outsideReads(warmStarts) === 0 && afterWarm.status === 0 && /^outside: q: panel: 2 the same/m.test(afterWarm.stdout), [said(warmed), warmedReads, said(afterWarm)]);
+  { // (a reading that opens a file its key leaves out: not kept, so the next run reads again, and said)
+    const cacheOf = { TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-unkeyed'), OPENS: 'tools/component-contract/unnamed-record.json' }, st = path.join(R, 'unkeyed-starts');
+    fs.writeFileSync(path.join(repo, cacheOf.OPENS), '{}\n'); git('add', cacheOf.OPENS); git('commit', '-qm', 'a record no code names');
+    const once = gate(cacheOf), again = gate({ ...cacheOf, STARTS: st });
+    ok('a reading that opened a file its key leaves out is judged, said, and read again at the next run', once.status === 0 && /^outside: q: the change's reading is not kept: it opened 1 file\(s\) or folder\(s\) its key leaves out: tools\/component-contract\/unnamed-record\.json$/m.test(once.stdout) && outsideReads(st) > 0, [said(once), said(again)]);
+    git('reset', '-q', '--hard', 'HEAD~1'); }
+  { // (report da90e666: a change's reading, landed, is the base a next change's fall is held to, never read again)
+    const was = git('rev-parse', 'main').stdout.trim(), here = git('rev-parse', 'HEAD').stdout.trim(), st = path.join(R, 'landed-starts');
+    const next = (say, e, file = evalFile) => { git('branch', '-f', 'main', 'HEAD'); fs.appendFileSync(file, `\n// ${say}\n`); git('commit', '-qam', say); fs.rmSync(st, { force: true }); const r = gate({ ...e, OUTSIDE_FALL: 'rule', STARTS: st }); return { r, reads: (() => { try { return fs.readFileSync(st, 'utf8').split('\n').filter((l) => l.includes(`${path.sep}outside${path.sep}`) && /-base(\/|$)/.test(l)).length; } catch { return 0; } })() }; };
+    const kept = { TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-landed') }, first = gate(kept), after = next('the next change', kept);
+    ok('a landed change\'s own outside reading is the next one\'s base: its fall is held to it, the base never read', /^outside: q: panel: 2 the same/m.test(first.stdout) && after.r.status === 1 && /^outside: q: 1 panel component\(s\) the same at .*no longer the same: rule$/m.test(after.r.stdout) && after.reads === 0, [said(first), said(after.r), after.reads]);
+    // (this change's gate reads the base too, with its own recorder: a reading is kept by the gate that took it)
+    const gated = next('the recorder', kept, path.join(repo, 'tools/component-contract/opened-files.cjs'));
+    ok('…and one that changes how a reading is taken or recorded reads the base again', gated.r.status === 1 && gated.reads > 0, [said(gated.r), gated.reads]);
+    git('reset', '-q', '--hard', here);
+    fs.writeFileSync(path.join(repo, 'tools/component-contract/unnamed-record.json'), '{}\n'); fs.writeFileSync(path.join(repo, 'tools/component-contract/opened-files.cjs'), '\n'); git('add', 'tools/component-contract/unnamed-record.json'); git('commit', '-qam', 'a record no code names, and a recorder that never says it ran');
+    const mute = next('a mute recorder', { TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-mute') });
+    ok('a reading nothing recorded is not kept, on either side, and says so', /^outside: q: the change's reading is not kept: nothing recorded what it opened$/m.test(mute.r.stdout) && /^outside: q: the base's reading is not kept: nothing recorded what it opened$/m.test(mute.r.stdout) && mute.reads > 0, said(mute.r));
+    git('branch', '-f', 'main', was); git('reset', '-q', '--hard', here); }
   { // (a stopped --warm, as land.mjs stops it: SIGTERM to its group; every reading's group ended, its temp folder gone)
     const tmpd = path.join(R, 'warm-tmp'), late = path.join(R, 'warm-late'), st = path.join(R, 'warm-stop-starts'); fs.mkdirSync(tmpd);
     const w = spawn(process.execPath, [path.join(repo, 'tools', 'component-contract', 'reading-gate.mjs'), '--warm'], { env: { ...env, TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-stop'), TMPDIR: tmpd, SLOW: late, STARTS: st }, stdio: 'ignore', detached: true });

@@ -1084,13 +1084,28 @@ const KEEP = 40; // cached base drawings kept, newest first: chosen, no source r
 function prune(dir) {
   try { const all = fs.readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => ({ f, t: fs.statSync(path.join(dir, f)).mtimeMs })).sort((a, b) => b.t - a.t); for (const { f } of all.slice(KEEP)) fs.rmSync(path.join(dir, f), { force: true }); } catch { /* none */ }
 }
+/* Blobs' texts, [path, text], of [path, blob id], in one git call. */
+export function blobTexts(repo, ids) {
+  if (!ids.length) return [];
+  const out = execFileSync('git', ['-C', repo, 'cat-file', '--batch'], { input: ids.map(([, id]) => `${id}\n`).join(''), maxBuffer: 1 << 28 });
+  // (each blob: `<id> blob <bytes>`, a newline, its bytes, a newline)
+  let at = 0;
+  return ids.map(([f, id]) => {
+    const eol = out.indexOf(10, at), m = /^([0-9a-f]+) blob (\d+)$/.exec(out.toString('utf8', at, eol));
+    if (!m || m[1] !== id) throw new Error(`git gave no blob for ${f}`);
+    at = eol + 1 + Number(m[2]) + 1;
+    return [f, out.toString('utf8', eol + 1, at - 1)];
+  });
+}
 /* The base's drawing code by content, read from its blobs (nothing taken out): its closure from the same entry as
-   HEAD's (codeFiles, `of` the same), keyed by path and blob id; null where the base has no offline drawing. */
+   HEAD's (codeFiles, `of` the same), keyed by path and blob id; null where the base has no offline drawing. Its code is
+   read in one git call: a call a file was over a second of every gate run (2026-12-26). */
 export function closureAt(repo, rev, of = DRAWING) {
   let names;
-  try { names = new Set(git(repo, 'ls-tree', '-r', '--name-only', '--full-name', rev, '--', 'tools', 'standards', 'plugins').split('\n').filter(Boolean)); } catch { return null; }
+  try { names = new Map(git(repo, 'ls-tree', '-r', '--full-name', rev, '--', 'tools', 'standards', 'plugins').split('\n').filter(Boolean).map((l) => l.split('\t')).map(([meta, f]) => [f, meta.split(' ')[2]])); } catch { return null; }
+  let code = null;
   const rel = (f) => path.relative(repo, f);
-  const io = { exists: (f) => names.has(rel(f)), isFile: (f) => names.has(rel(f)), read: (f) => git(repo, 'show', `${rev}:${rel(f)}`) };
+  const io = { exists: (f) => names.has(rel(f)), isFile: (f) => names.has(rel(f)), read: (f) => (code ??= new Map(blobTexts(repo, [...names].filter(([n]) => /^tools\/.*\.[cm]?js$/.test(n))))).get(rel(f)) ?? git(repo, 'show', `${rev}:${rel(f)}`) };
   const here = path.join(repo, 'tools', 'component-contract');
   if (!of.entries.every((f) => names.has(rel(path.join(here, f))))) return null;
   const files = [...new Set([...importClosure(of.entries.map((f) => path.join(here, f)), new Set(of.skip.map((f) => path.join(here, f))), io), ...of.also.map((f) => path.join(here, f))])].filter((f) => names.has(rel(f))).sort();

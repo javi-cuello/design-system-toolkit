@@ -54,7 +54,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { TOOLKIT, codeFiles, codeKey, keyAt, baseOf, closureAt, sameKey, sentence, writeWhole, shapeExcuses, PLACEHOLDER } from './offline-figma.mjs';
+import { TOOLKIT, codeFiles, codeKey, keyAt, baseOf, closureAt, blobTexts, sameKey, sentence, writeWhole, shapeExcuses, PLACEHOLDER } from './offline-figma.mjs';
 import { acceptedFile, readHeldOut } from './panel.mjs';
 import { worseRows, ROW_KINDS, roundsFile, noFigmaField, statedSo } from './eval.mjs';
 import { same } from './official.mjs';
@@ -108,17 +108,7 @@ function pagesAt(repo, rev = null) {
 function pageTexts(repo, rev) {
   const page = (f) => path.posix.dirname(f) === PAGES && f.endsWith('.md');
   if (!rev) { const dir = path.join(repo, PAGES); return fs.existsSync(dir) ? fs.readdirSync(dir).sort().map((f) => `${PAGES}/${f}`).filter(page).map((f) => [f, fs.readFileSync(path.join(repo, f), 'utf8')]) : []; }
-  const ids = Object.entries(idsAt(repo, rev, [PAGES], page));
-  if (!ids.length) return [];
-  const out = execFileSync('git', ['-C', repo, 'cat-file', '--batch'], { input: ids.map(([, id]) => `${id}\n`).join(''), maxBuffer: 1 << 28 });
-  // (each blob: `<id> blob <bytes>`, a newline, its bytes, a newline)
-  let at = 0;
-  return ids.map(([f, id]) => {
-    const eol = out.indexOf(10, at), m = /^([0-9a-f]+) blob (\d+)$/.exec(out.toString('utf8', at, eol));
-    if (!m || m[1] !== id) throw new Error(`git gave no blob for ${f}`);
-    at = eol + 1 + Number(m[2]) + 1;
-    return [f, out.toString('utf8', eol + 1, at - 1)];
-  });
+  return blobTexts(repo, Object.entries(idsAt(repo, rev, [PAGES], page)));
 }
 /* The self legs' code at a commit, READER's closure and the pages, path → key; null where it holds no self legs. */
 export function readerAt(repo, rev) { const code = closureAt(repo, rev, READER); return code && { ...code, ...pagesAt(repo, rev) }; }
@@ -143,7 +133,7 @@ export const BROWSER_READER = { entries: ['from-code.mjs'], skip: [...READER.ski
    `Reading:` trailer, which excuses, never reddens). land.mjs blames a red s_reading_gate only on a branch that touches
    one (`--reads`), never on its folder's neighbours, and never halves a batch for a culprit outside
    tools/component-contract/ (report cc0e6ef0). */
-export const GATE = { entries: ['reading-gate.mjs', 'eval.mjs', 'from-code.mjs', '../snapshot/check-specs.cjs', 'write.cjs'], skip: ['../shared/status.mjs'], also: [...READER.also, '../parity/aria-exceptions.json', '../ui-check/vendor/axe.min.js', '../ui-check/vendor/aria-roles.json', '../../plugins/design-system-snapshot/code.js'] };
+export const GATE = { entries: ['reading-gate.mjs', 'eval.mjs', 'from-code.mjs', '../snapshot/check-specs.cjs', 'write.cjs'], skip: ['../shared/status.mjs'], also: [...READER.also, '../parity/aria-exceptions.json', '../ui-check/vendor/axe.min.js', '../ui-check/vendor/aria-roles.json', '../../plugins/design-system-snapshot/code.js', 'opened-files.cjs'] };
 /* GATE's files at each rev, as paths from the repo's top, the union sorted; null where a rev holds no gate. A component
    page is among them where its facts are not the same at every rev given (at one rev, where it has any), so a branch that
    moved a page's prose alone is not blamed. */
@@ -519,9 +509,16 @@ export const countsParts = (code, label, inputs, acc, leg, held = [], chrome = i
 const prefixOf = (label, leg) => sha(`${label}\0${leg}`).slice(0, 12);
 const KEPT_NAME = /^[0-9a-f]{12}-[0-9a-f]{40}\.json$/;
 export const countsKey = (parts) => path.join(cacheDir(), `${prefixOf(parts.label, parts.leg)}-${sha(JSON.stringify(parts))}.json`);
+/* What reads an outside library whichever side's code it runs: this gate's own two files. A change's gate reads the base too,
+   so a base reading is kept by them as they stand here, never by the base's: a change to how one is taken or recorded finds
+   none kept, and leaves none for a gate without it. */
+let ownRunner = null;
+const outsideRunner = () => (ownRunner ||= sha(['reading-gate.mjs', 'opened-files.cjs'].map((f) => fs.readFileSync(path.join(HERE, f), 'utf8')).join('\0')));
 /* An outside library's reading kept (report 48ec009a: under the lock, atlassian 1475 s, carbon 941 s, material3 760 s):
-   one side's new self lines ({ now }), kept by every input of that reading, byte for byte: the side's toolkit code
-   (GATE's closure, path → blob id: the reader, the gate's own and the re-derive's, derive.cjs within it), the copy as
+   one side's new self lines ({ now }), kept by every input of that reading, byte for byte, and never by which side it was
+   read for, so a change's own reading is the base's of the next land once it landed (report da90e666): the side's toolkit code
+   (GATE's closure, path → blob id: the reader, the gate's own and the re-derive's, derive.cjs within it) and data
+   (dataKeys), the copy as
    re-derived by that side's own write.cjs, every file of it, round-trip/ too (copyOf), the ledger's base lines it is
    held to, the held-out set, the runner, the Chrome major and the system (the self leg reads through Chrome), node's version and the
    environment the read takes (JOBS, TOOLKIT_READ_CACHE). `reading-gate.mjs --warm` fills it before the lock; under the lock a hit is
@@ -529,7 +526,7 @@ export const countsKey = (parts) => path.join(cacheDir(), `${prefixOf(parts.labe
    `whole`) and none called stale by the round just after it (its key moved as it was read, so it says nothing, and kept
    it was handed to every later land of that code), as keepLegs keeps whole legs alone. A hit is touched, so pruneKept
    ages out only what no land used. */
-export const outsideParts = ({ side, label, code, copy, last, held = [], runner = sha(RUNNER), chrome = installedChrome(), node = process.version, system = `${process.platform} ${os.release()}`, env = { jobs: JOBS(), readCache: process.env.TOOLKIT_READ_CACHE || '' } }) => ({ outside: side, label, code: Object.fromEntries(Object.entries(code || {}).sort()), copy, last, held: [...held].sort(), runner, chrome, node, system, env });
+export const outsideParts = ({ label, code, copy, last, held = [], runner = outsideRunner(), chrome = installedChrome(), node = process.version, system = `${process.platform} ${os.release()}`, env = { jobs: JOBS(), readCache: process.env.TOOLKIT_READ_CACHE || '' } }) => ({ outside: OUTSIDE_LEG, label, code: Object.fromEntries(Object.entries(code || {}).sort()), copy, last, held: [...held].sort(), runner, chrome, node, system, env });
 export const outsideKey = (parts) => path.join(cacheDir(), `${prefixOf(parts.label, `outside ${parts.outside}`)}-${sha(JSON.stringify(parts))}.json`);
 export const copyOf = (dir, into) => inputsOf(dir, into, { whole: true });
 export function keptOutside(parts) {
@@ -538,12 +535,13 @@ export function keptOutside(parts) {
 }
 export function keepOutside(parts, r) { if (r && r.now && r.whole && !r.error && !Object.values(r.now).some((l) => l && l.stale)) try { writeWhole(outsideKey(parts), JSON.stringify({ parts, now: r.now })); } catch { /* a cache that cannot be written is a miss next time */ } }
 /* One side's reading, kept or read: `read` runs only on a miss, and is kept only where `still` says its inputs are the
-   ones the key names (a file edited while it was read would be kept under the old key). */
+   ones the key names (a file edited while it was read would be kept under the old key; one it opened and the key leaves
+   out, unkeyed). */
 export async function readKept(parts, read, still = () => true) {
   const k = keptOutside(parts);
   if (k) return { ...k, kept: true };
   const r = await read();
-  if (still()) keepOutside(parts, r);
+  if (still(r)) keepOutside(parts, r);
   return r;
 }
 /* The stored browser readings a browser read of `acc` does not rewrite (parity/from-code/, whose files inputsOf leaves out,
@@ -1193,22 +1191,39 @@ export function takeBase(repo, base, to) {
   execFileSync('tar', ['-xf', tar, '-C', to], { stdio: 'ignore' }); // not-shared: into the caller's temp folder
   return path.join(to, 'tools');
 }
-/* The data files a reading can open by path, which no import names: under every tool folder `code` runs from, all but code
-   and prose; the standards' the same; the facts of every component page of the knowledge base (pagesAt). Found by folder,
-   never listed by hand: a listed set missed the pages, then aria-roles.json (2026-12-21). → { head, base }: path → blob id
-   (a page's, its facts' key) in the working tree and at `base`, each side holding its own files alone. Throws where git cannot say. Tested by test-reading-gate.mjs. */
+/* The data files a reading can open by path, which no import names: under every tool folder `code` runs from and the
+   standards, all but code and prose, whose name, or a folder's of theirs under the tool's, that code says; and the facts of
+   every component page of the knowledge base (pagesAt). Found by folder and by name, never listed by hand: a listed set
+   missed the pages, then aria-roles.json (2026-12-21). One no code names moved the key all the
+   same, though no reading opens it: a suite's recorded time threw three whole readings away (2026-12-25, report da90e666). What a
+   name does not tell, one put together in the code say, the reading itself does (unkeyed). `code`: one side's, path → blob id, at `rev`
+   or in the working tree with none given. → path → blob id (a page's, its facts' key). Throws where git cannot say.
+   Tested by test-reading-gate.mjs. */
 const NOT_DATA = /\.(mjs|cjs|js|md|sh)$/;
-export function dataKeys(repo, base, code) {
+export function dataKeys(repo, rev, code) {
   const dirs = [...new Set(Object.keys(code).map((f) => /^tools\/[^/]+(?=\/)/.exec(f)?.[0]).filter(Boolean)), 'standards'];
-  const at = (rev) => ({ ...idsAt(repo, rev, dirs, (f) => !NOT_DATA.test(f)), ...pagesAt(repo, rev) });
-  return { head: at(null), base: at(base) };
+  const files = Object.entries(code).filter(([f]) => /\.[cm]?js$/.test(f));
+  const says = (rev ? blobTexts(repo, files).map(([, t]) => t) : files.map(([f]) => fs.readFileSync(path.join(repo, f), 'utf8'))).join('\n');
+  // (each name is looked for once: the code is megabytes, and one folder's name is asked by every file in it)
+  const found = new Map(), said = (n) => { if (!found.has(n)) found.set(n, says.includes(n)); return found.get(n); };
+  const named = (f) => [path.posix.basename(f), ...path.posix.dirname(f).split('/').slice(f.startsWith('tools/') ? 2 : 1)].some(said);
+  return { ...idsAt(repo, rev, dirs, (f) => !NOT_DATA.test(f) && named(f)), ...pagesAt(repo, rev) };
 }
-/* What keeps each side's reading: its code (GATE's closure) and its data files (dataKeys). A side whose code or data
-   cannot be read is null: read in full, never kept. */
+/* What keeps each side's reading: its code (GATE's closure) and its data files (dataKeys), each side by its own alone, so
+   what a change is keyed by is what the base is once it landed. A side whose code or data cannot be read is null: read in
+   full, never kept. */
 export function sideCodes(repo, base, codeOf = { head: () => codeKey(repo, codeFiles(HERE, GATE)), base: () => closureAt(repo, base, GATE) }) {
-  const tried = (f) => { try { return f() || null; } catch { return null; } };
-  const head = tried(codeOf.head), at = tried(codeOf.base), data = tried(() => dataKeys(repo, base, { ...head, ...at }));
-  return { head: head && data && { ...head, ...data.head }, base: at && data && { ...at, ...data.base } };
+  const side = (rev, of) => { try { const code = of(); return code ? { ...code, ...dataKeys(repo, rev, code) } : null; } catch { return null; } };
+  return { head: side(null, codeOf.head), base: side(base, codeOf.base) };
+}
+/* What of the toolkit a reading opened (`opened`, opened-files.cjs's lines) that its key (`code`) leaves out. Kept, that
+   reading would be handed to a land after such a file moved, so it is not (judgeLibrary). A folder it listed is one:
+   a file new in it may move no key. The component pages' own is none, nor is a page: every page's facts are in the key
+   (pagesAt), and each reading lists them. `.git` is none. null where
+   the record is not whole: it never said it ran, or was removed. */
+export function unkeyed(opened, code) {
+  if (!opened || !opened.includes('started')) return null;
+  return opened.filter((o) => o !== 'started' && !/^\.git(?:$|\/)/.test(o) && !(o in code) && o !== `${PAGES}/` && !(path.posix.dirname(o) === PAGES && o.endsWith('.md'))).sort();
 }
 export async function judgeOutside({ repo = TOOLKIT, base, work, excusedOf = () => new Map(), heldExcused = new Map(), baseTools = null, takes = () => true, older = null } = {}) {
   const { head: headCode, base: baseCode } = sideCodes(repo, base);
@@ -1239,10 +1254,16 @@ export const waited = (p, ms) => { let t; return Promise.race([p, new Promise((r
    is an error, since a component missing from its line would excuse the change's fall. A component it says it could not
    read is `broke` on its lines, held to the ledger, and the rest is judged against it (report ef3d2f06). `lost`: those of
    them lost to a coded fault, each with why; `again`: the kind of fault to read once more for (readAgain), a code or
-   'broke' or 'killed' where a step died with none. */
+   'broke' or 'killed' where a step died with none. `opened`: the toolkit's files it opened (opened-files.cjs), what
+   unkeyed holds its key to, or null. */
 export async function readOutside(evalFile, root, label, ledger, { left, budget, whole = false }) {
-  const text = fs.readFileSync(ledger, 'utf8');
-  const env = { ...process.env, TOOLKIT_PROJECTS_ROOT: root, TOOLKIT_LOCK_DIR: lockDir() }; // not-shared: the working tree's lock and read cache
+  const text = fs.readFileSync(ledger, 'utf8'), log = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'reading-opened-')), 'opened');
+  fs.writeFileSync(log, '');
+  const env = { ...process.env, TOOLKIT_PROJECTS_ROOT: root, TOOLKIT_LOCK_DIR: lockDir(), // not-shared: the working tree's lock and read cache
+    TOOLKIT_OPENED: log, TOOLKIT_OPENED_UNDER: path.resolve(path.dirname(evalFile), '..', '..'), NODE_OPTIONS: `${process.env.NODE_OPTIONS || ''} --require ${JSON.stringify(path.join(HERE, 'opened-files.cjs'))}`.trim() };
+  try { return { ...await readOutsideAs(env, text, evalFile, label, ledger, { left, budget, whole }), opened: fs.existsSync(log) ? [...new Set(fs.readFileSync(log, 'utf8').split('\n').filter(Boolean))] : null }; } finally { fs.rmSync(path.dirname(log), { recursive: true, force: true }); }
+}
+async function readOutsideAs(env, text, evalFile, label, ledger, { left, budget, whole }) {
   // (`read`: every step exited 0, every component read; only such a reading is kept, keepOutside)
   // (the leg stopped for its time: the round is still taken, in the time kept for it, over what was read, eval noting each
   // reading as it is taken; its lines are `cut`, so outsideFalls judges the components read and says the rest. The base's
@@ -1307,9 +1328,15 @@ async function judgeLibrary({ root, h, base, work, onBase, excusedOf, heldExcuse
     if (d.error) return skip(`its copy could not be re-derived as the land will: ${d.error}${d.again === 'slow' ? ` (${NOT_COMPARED})` : ''}`, unfinished(d));
     if (d.folders.length) { const hs = new Set(held), n = d.folders.filter((f) => hs.has(f)).length; say(`outside: ${h.name}: re-derived on its copy: ${[...d.folders.filter((f) => !hs.has(f)), ...(n ? [`${n} held-out`] : [])].join(', ')}`); }
     // (kept by every input, byte for byte: outsideParts; a miss reads in full)
-    const keyOf = (side, code, copy) => outsideParts({ side, label: h.name, code, copy, last, held });
+    const keyOf = (code, copy) => outsideParts({ label: h.name, code, copy, last, held });
+    // (a reading that opened a file its key leaves out is not kept, and says so: that key would hide the file's next move)
+    const covered = (side, code) => (r) => {
+      const more = r.whole && !r.error ? unkeyed(r.opened, code) : [];
+      if (!more || more.length) say(`outside: ${h.name}: the ${side}'s reading is not kept: ${more ? `it opened ${more.length} file(s) or folder(s) its key leaves out: ${more.slice(0, 5).join(', ')}${more.length > 5 ? ', …' : ''}` : 'nothing recorded what it opened'}`);
+      return !!more && !more.length;
+    };
     const readHead = () => readAgain(until, () => readOutside(evalFile, c.root, h.name, ledger, { left, budget }));
-    const head = headCode ? await readKept(keyOf('head', headCode, copyOf(c.root, into)), readHead, headStill) : await readHead();
+    const head = headCode ? await readKept(keyOf(headCode, copyOf(c.root, into)), readHead, (r) => covered('change', headCode)(r) && headStill()) : await readHead();
     // (a fall against the ledger's line is held to the base read again, on a second copy: the line may be older than
     // main's reader commits or the library's retaken data, and a move already on main is never the change's. The base
     // copy goes through the same steps as the head's: re-derived, the same folders by the base's own write.cjs (so each
@@ -1327,8 +1354,8 @@ async function judgeLibrary({ root, h, base, work, onBase, excusedOf, heldExcuse
         }
         // (a kept reading asks no time of its own; its key is the copy re-derived above, which takes what is left)
         const read = () => readAgain(until, inTime(until, () => readOutside(path.join(tools, 'component-contract', 'eval.mjs'), cb.root, h.name, roundsFile(cb.at(h.home)), { left, budget, whole: true })));
-        const key = baseCode && keyOf('base', baseCode, copyOf(cb.root, intoBase));
-        if (!fresh) return key ? await readKept(key, read) : await read();
+        const key = baseCode && keyOf(baseCode, copyOf(cb.root, intoBase));
+        if (!fresh) return key ? await readKept(key, read, covered('base', baseCode)) : await read();
         const r = await read(), kept = r.error && key && keptOutside(key);
         return kept ? { ...kept, kept: true } : r;
       } finally { fs.rmSync(intoBase, { recursive: true, force: true }); }
@@ -1384,7 +1411,7 @@ async function judgeFrom(base, { repo, say, takes, word, older = null }) {
   const { head, moved: readerMoved } = readerSides(repo, base);
   // (a change to the gate's own code (its closure, less the Figma bridge READER also leaves out) runs it once though no reading can move: 80ce81c6 landed an outside read that had
   // never run inside a land, and its first real run killed the next land's step at the ceiling, round-trip 2026-12-18)
-  const own = codeKey(repo, codeFiles(HERE, { entries: ['reading-gate.mjs'], skip: ['../shared/status.mjs', '../figma-audit/services.mjs', '../figma-audit/probe.mjs'], also: READER.also })), ownMoved = !sameKey(own, keyAt(repo, base, Object.keys(own)));
+  const own = codeKey(repo, codeFiles(HERE, { entries: ['reading-gate.mjs'], skip: ['../shared/status.mjs', '../figma-audit/services.mjs', '../figma-audit/probe.mjs'], also: [...READER.also, 'opened-files.cjs'] })), ownMoved = !sameKey(own, keyAt(repo, base, Object.keys(own)));
   if (!ownMoved && !readerMoved) { say(`the self legs' code is its base's (${base.slice(0, 9)}): no reading can move`); for (const o of owedOf(repo).filter((x) => x.check === READING && takes(x.library))) word(o.library, false); return 0; }
   if (!readerMoved) say(`the gate's own code moved since its base (${base.slice(0, 9)}): run once, though no reading can move`);
   // (the browser leg only where its own code moved)

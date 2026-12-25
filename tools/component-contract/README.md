@@ -132,7 +132,7 @@ It reads a project's stored specs and, for the code commands, its rendered code,
 | `cloud-draw.mjs`, `lend.mjs` | the cloud route, its `--broker`, and the bridge's imports |
 | `looks.mjs` | compares the drawn set with the library by pixels |
 | `geometry.mjs` | holds the drawn set's layers to the library's |
-| `offline-figma.mjs`, `reading-gate.mjs` | run the drawing and self legs on a change and its base |
+| `offline-figma.mjs`, `reading-gate.mjs`, `opened-files.cjs` | run the drawing and self legs on a change and its base, noting files opened |
 | `panel.mjs` | reads a library's fixed round-trip panel |
 | `stored-state.mjs` | rows Figma will not draw again |
 | `mutate.mjs` | proves each compare catches known changes (`eval.mjs --mutate`) |
@@ -214,7 +214,7 @@ The round trip judges the machinery, never components. Every finding becomes a p
 - One measure command, from a pinned worktree: `measure.mjs --root <dir> --projects <label,…>`. Re-read only what moved (`eval --projects`).
 - Each multi-library run appends one line per leg to `round-trip/rounds.jsonl` (`--round`). Accepting refuses stale readings unless `--accept-stale`.
 - Every land redraws the Figma leg offline and re-reads the self legs; a `Reading:` trailer excuses its component, `Reading-cause:` a held-out one. None excuses a share under 95%. After one touching drawing, redraw every library live (`--draw`): a flipped component blocks the next land.
-- A push judges a reading by the project's own inputs, not by later toolkit changes or its drawing route (`--pinned`).
+- A push judges a reading by the project's own inputs alone (`--pinned`).
 - [Fixing from a reading](REFERENCE.md#fixing-from-a-reading): how many at once, and what a fixer is told.
 - Look at the drawn pages before reporting a number: a visible difference with no row is a gap in the measure, fixed first.
 

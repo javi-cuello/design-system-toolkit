@@ -213,6 +213,7 @@
   "s_suite tools/component-contract/test-mutate.mjs": 1049,
   "s_suite tools/component-contract/test-official.mjs": 228,
   "s_suite tools/component-contract/test-offline-figma.mjs": 79634,
+  "s_suite tools/component-contract/test-opened-files.mjs": 488,
   "s_suite tools/component-contract/test-oracle-dom.mjs": 4004,
   "s_suite tools/component-contract/test-oracle-figma.mjs": 236,
   "s_suite tools/component-contract/test-read-cache.mjs": 1785,
