@@ -27,10 +27,10 @@ import { BANNER, withProjectIcons } from './to-markup.mjs';
 import { codeName, pascal, propsOf } from './to-markup-props.mjs';
 import { langOf } from '../shared/code-names.mjs';
 import { HOUSE } from './to-code.mjs';
-import { homeIn, officials } from './official.mjs';
+import { homeIn, officials, readJson } from './official.mjs';
 import { contractLibrary } from './layers.mjs';
 import { foldedLibrary } from './fold-states.mjs';
-const require = createRequire(import.meta.url);
+const require = createRequire(import.meta.url), { realOf } = require('../snapshot/projects.cjs');
 
 /* One component's table: { props: [{ from, to, type, values, lost, note }], left: [{ from, kind, why }] }. `values`: each
    code value whose word changes; `lost`: the code's values no design value is joined to. */
@@ -81,8 +81,7 @@ export async function callSites(repo, tables) {
   if (!fs.existsSync(dist)) throw new Error('renames: the call sites were not read: the toolkit\'s TypeScript is not installed (npm install in tools/tokens)');
   const { API } = await load('api/sync/api.js'), ts = await load('ast/index.js');
   const api = new API({ cwd: repo }), out = { edits: {}, sites: 0, done: 0, not: [], unfollowed: [] };
-  const real = (f) => { try { return fs.realpathSync(f); } catch { return f; } };
-  const byFile = new Map(tables.map((t) => [real(t.file), t]));
+  const byFile = new Map(tables.map((t) => [realOf(t.file), t]));
   try {
     const program = api.createSnapshot({ openProjects: [path.join(repo, 'tsconfig.json')] }).getProjects()[0].program;
     for (const f of program.getSourceFileNames().filter((x) => x.endsWith('.tsx') && !x.includes('/node_modules/'))) {
@@ -91,7 +90,7 @@ export async function callSites(repo, tables) {
       const sf = program.getSourceFile(f), bound = new Map(), edits = [], rel = path.relative(repo, f);
       for (const s of sf.statements) {
         if (!ts.isImportDeclaration(s) || !s.importClause) continue;
-        const to = program.getResolvedModuleFromModuleSpecifier(s.moduleSpecifier, f), t = to && byFile.get(real(to.resolvedFileName)), named = s.importClause.namedBindings;
+        const to = program.getResolvedModuleFromModuleSpecifier(s.moduleSpecifier, f), t = to && byFile.get(realOf(to.resolvedFileName)), named = s.importClause.namedBindings;
         for (const e of (named && named.elements) || []) {
           const said = (e.propertyName || e.name).text;
           if (t && said === t.name) bound.set(e.name.text, t);
@@ -160,10 +159,12 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
   if (!repo) { console.error('renames: --repo <dir>'); process.exit(2); }
   const calls = argv.includes('--calls'), write = argv.includes('--write'), only = argv.filter((a) => !a.startsWith('--'));
   const config = require('../shared/repo-config.cjs').repoConfig(repo, 'renames'), framework = config.framework || 'react';
-  const where = { repo, paths: require('../snapshot/store.cjs').paths(repo, config.paths || {}), ...homeIn(repo) }, dir = where.paths.components;
+  const home = homeIn(repo);
+  if (!home) { console.error(`renames: ${repo} names no project whose readings say what its names were (snapshot.config.json, "project")`); process.exit(2); }
+  const where = { repo, paths: require('../snapshot/store.cjs').paths(repo, config.paths || {}), ...home }, dir = where.paths.components;
   if (write) require('../shared/trial.cjs').refuseProjectWrite(where);
-  const json = (f) => JSON.parse(fs.readFileSync(f, 'utf8')), settingsOf = require('../snapshot/projects.cjs').librarySettingsFor(dir), { of } = officials(where), folders = {};
-  for (const f of fs.readdirSync(dir).filter((x) => fs.existsSync(path.join(dir, x, 'contract.json'))).sort()) { folders[f] = of(json(path.join(dir, f, 'contract.json')), f); folders[f].folder ||= f; }
+  const settingsOf = require('../snapshot/projects.cjs').librarySettingsFor(dir), { of } = officials(where), folders = {};
+  for (const f of fs.readdirSync(dir).filter((x) => fs.existsSync(path.join(dir, x, 'contract.json'))).sort()) { folders[f] = of(readJson(path.join(dir, f, 'contract.json')), f); folders[f].folder ||= f; }
   for (const c of Object.values(foldedLibrary(contractLibrary(Object.entries(folders)), settingsOf))) folders[c.folder] = c;
   const library = contractLibrary(Object.entries(folders)), tables = [];
   withProjectIcons(library, where, { framework, naming: config.styles && config.styles.naming });
@@ -171,7 +172,7 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
     if (only.length && !only.includes(f)) continue;
     const file = path.join(where.projectDir, 'parity', 'from-code', `${f}.json`);
     if (!fs.existsSync(file)) { console.log(`${f}: no from-code reading, so nothing says what its names were`); continue; }
-    const t = { name: pascal(codeName(c)), file: path.join(dir, f, `${f}.tsx`), ...renamesOf(json(file), c, { library, settings: settingsOf(f), framework }) };
+    const t = { name: pascal(codeName(c)), file: path.join(dir, f, `${f}.tsx`), ...renamesOf(readJson(file), c, { library, settings: settingsOf(f), framework }) };
     tables.push(t);
     for (const p of t.props) console.log(`${f}: ${p.from} → ${p.to}${Object.entries(p.values).map(([a, b]) => `, ${a} → ${b}`).join('')}${p.lost.length ? `; no value to go to: ${p.lost.join(', ')}` : ''}${p.note ? ` (${p.note})` : ''}`);
     for (const l of t.left) console.log(`${f}: ${l.from} left, ${l.kind}: ${l.why}`);

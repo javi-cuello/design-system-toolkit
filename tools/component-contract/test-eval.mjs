@@ -3361,7 +3361,7 @@ ok('--check: only a strict count absent from accepted.json is spared; a `left` o
   const built = { tag: 'v1', index: 'aaa' };
   ok('a reading of another pinned build, or of none recorded, is stale; of today\'s, current',
     /taken before its build was recorded/.test(leg({}, { built }).stale) && /read from the build of v0, v1 pinned now/.test(leg({ built: { tag: 'v0', index: 'aaa' } }, { built }).stale)
-    && /its build's stories changed since/.test(leg({ built: { tag: 'v1', index: 'bbb' } }, { built }).stale) && !leg({ built }, { built }).stale);
+    && /its build changed since \(its stories, or the code it serves\)/.test(leg({ built: { tag: 'v1', index: 'bbb' } }, { built }).stale) && !leg({ built }, { built }).stale);
   // --browser reads through from-code itself: a read that fails is said; one the project cannot be opened for counts toward
   // three that stop the run, one refused as a finding about that component (exit 3) never does
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-browser-')), ph = path.join(root, 'acme', 'figma-design-system');

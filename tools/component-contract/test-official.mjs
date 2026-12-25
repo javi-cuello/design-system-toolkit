@@ -1,13 +1,11 @@
 #!/usr/bin/env node
 // tools/component-contract/official.mjs: which contract is official, the switch both ways, and what Figma is behind on.
-import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { ok, n } from '../shared/cases.mjs';
 
-let n = 0;
-const ok = (name, cond, why = '') => { n++; assert.ok(cond, `${name}\n${why}`); console.log('ok', name); };
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'official-'));
 const home = path.join(root, 'acme', 'figma-design-system');

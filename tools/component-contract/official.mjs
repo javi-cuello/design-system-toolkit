@@ -30,7 +30,7 @@ export const hashOf = (contract) => createHash('sha1').update(JSON.stringify(con
 const require = createRequire(import.meta.url);
 const projects = require('../snapshot/projects.cjs');
 
-const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
+export const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 
 /* The project's components library's source, read from the context document `where` names (a worktree's own, where
    its home is in the repo): 'figma' where the library's audit settings say so (the project's own ruling), else

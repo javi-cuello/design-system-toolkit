@@ -10,9 +10,11 @@
    A reading re-derived over a stored one (write.cjs, the snapshot store, `rederived` below) keeps the same, less what an
    older derive.cjs may have written: a default, and a field no list names, each said instead. */
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import FEATURES from './capabilities.json' with { type: 'json' };
 import CONTRACT_FIELDS from './contract-fields.json' with { type: 'json' };
 import { FEATURE_FIELDS, noFigmaFieldAt } from './feature-fields.mjs';
+const { isObject } = createRequire(import.meta.url)('../snapshot/projects.cjs');
 
 /* The contract as Figma holds it: a prop the contract says is code's alone (`only: 'code'`, the contract editor's
    "Exists in") is no property or axis of the drawing, so the combinations it moves are drawn at its default and the
@@ -74,7 +76,6 @@ const known = (place, f) => (place === 'prop' && f === 'only') || noFigmaFieldAt
 const unnamed = (place, f) => { const fields = CONTRACT_FIELDS.fields[place]; return !known(place, f) && !FEATURE_FIELDS.has(`${place}.${f}`) && !(INNER.has(place) ? INNER.get(place).fields.has(f) : !fields || fields.includes(f)) && !deriveNames(f); };
 // (`gen`: over a stored reading, where only what is known counts)
 const unread = (place, f, gen) => known(place, f) || (!gen && unnamed(place, f));
-const plain = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 /* A part's field without what inside it only the contract says, beside the reading's value of it: { v, own }. `own`: each
    path taken out. A text's runs and a reaction's steps are not looked into. */
 const NOT_INTO = /^(styledTextSegments|colorRanges|reactions)$/;
@@ -83,11 +84,11 @@ const within = (v, r, at, gen, own = [], path = at) => {
   if (Array.isArray(v)) return { v: v.map((x, i) => within(x, Array.isArray(r) ? r[i] : undefined, at, gen, own, `${path}[${i}]`).v), own };
   const out = {};
   for (const [k, x] of Object.entries(v)) {
-    const was = plain(r) ? r[k] : undefined;
+    const was = isObject(r) ? r[k] : undefined;
     if (INNER.has(at) && x !== undefined && was === undefined && unread(at, k, gen)) { own.push(`${path}.${k}`); continue; }
     const n = own.length, got = within(x, was, `${at}.${k}`, gen, own, `${path}.${k}`).v;
     // (one that held nothing else goes whole)
-    if (own.length > n && was === undefined && plain(got) && !Object.keys(got).length) continue;
+    if (own.length > n && was === undefined && isObject(got) && !Object.keys(got).length) continue;
     out[k] = got;
   }
   return { v: out, own };
@@ -97,8 +98,8 @@ const within = (v, r, at, gen, own = [], path = at) => {
 const putBack = (mine, theirs, at, gen) => {
   const { v, own } = within(mine, theirs, at, gen);
   if (!own.length) return { v: theirs };
-  if (same(v, theirs) || (theirs === undefined && plain(v) && !Object.keys(v).length)) return { v: structuredClone(mine) };
-  if (!plain(mine) || !plain(theirs)) return { clash: true };
+  if (same(v, theirs) || (theirs === undefined && isObject(v) && !Object.keys(v).length)) return { v: structuredClone(mine) };
+  if (!isObject(mine) || !isObject(theirs)) return { clash: true };
   const out = { ...theirs };
   for (const [k, x] of Object.entries(mine)) {
     if (INNER.has(at) && x !== undefined && theirs[k] === undefined && unread(at, k, gen)) { out[k] = structuredClone(x); continue; }
@@ -128,7 +129,7 @@ export function askedOf(official, reading, { gen = false } = {}) {
   const code = codeOnly(official), c = structuredClone(figmaSide(official)), lost = gen ? [] : unreadable(reading), was = reading.anatomy || {};
   for (const [k, p] of Object.entries(c.props || {})) for (const f of propOwn(p, (reading.props || {})[k], gen)) delete p[f];
   for (const k of Object.keys(c)) if (reading[k] === undefined && unread('contract', k, gen)) delete c[k];
-  const inside = (o, k, was, at) => { const { v, own } = within(o[k], was, at, gen); if (own.length) { if (plain(v) && !Object.keys(v).length && was === undefined) delete o[k]; else o[k] = v; } return own.length; };
+  const inside = (o, k, was, at) => { const { v, own } = within(o[k], was, at, gen); if (own.length) { if (isObject(v) && !Object.keys(v).length && was === undefined) delete o[k]; else o[k] = v; } return own.length; };
   // (words a code-only prop gives: Figma's are the ones it draws in their place)
   const clean = (id, e, r) => { for (const f of partOwn(id, e, r, lost, code, gen)) if (f === 'content' && r && r.content !== undefined && !from(r.content)) e.content = r.content; else delete e[f]; for (const f of Object.keys(e)) inside(e, f, r && r[f], f); };
   for (const [id, e] of Object.entries(c.anatomy || {})) clean(id, e, was[id]);
@@ -258,7 +259,7 @@ const typed = (c) => codeOnly(c).length > 0 || Object.keys(c).some((k) => known(
    written; `left`, what is not kept because an older derive.cjs may have written it: a default the reading now leaves out,
    a field no list names. */
 export function rederived(stored, derived) {
-  if (!plain(stored) || same(stored, derived)) return { contract: derived, conflicts: [], left: [] };
+  if (!isObject(stored) || same(stored, derived)) return { contract: derived, conflicts: [], left: [] };
   const left = [], miss = (place, o, r, at) => { for (const f of Object.keys(o || {})) if ((!r || r[f] === undefined) && unnamed(place, f)) left.push(`${at}${f}: ${JSON.stringify(o[f])}`); };
   miss('contract', stored, derived, '');
   for (const [k, p] of Object.entries(stored.props || {})) if (p && p.only !== 'code') { const r = (derived.props || {})[k]; miss('prop', p, r, `props.${k}.`); if (r && p.default !== undefined && r.default === undefined) left.push(`props.${k}.default: ${JSON.stringify(p.default)}`); }

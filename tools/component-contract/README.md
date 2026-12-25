@@ -112,18 +112,18 @@ It reads a project's stored specs and, for the code commands, its rendered code,
 | `derive.cjs` | reads a spec into a contract and checks it rebuilds |
 | `layers.mjs` | draws one combination from the contract's layers |
 | `edge-store.mjs` | keeps the hooks components set on what they place |
-| `fold-states.mjs` | folds a ruled focus boolean into its state |
+| `fold-states.mjs` | folds a focus boolean into its state |
 | `write.cjs` | writes every contract in a folder |
 | `rules.mjs` | the translation table between Figma, the contract and CSS |
 | `rules-paint.mjs` | paints |
 | `css.mjs` | turns a contract part into CSS declarations |
 | `to-code.mjs` | writes each component's stylesheet |
 | `to-markup.mjs` | writes each component's markup, mapping and stories |
-| `line-box.mjs` | writes Figma's Auto line height as px from the served font's hhea box |
+| `line-box.mjs` | writes Figma's Auto line height as px |
 | `site.mjs` | renders a library with no project code |
 | `static-gates.mjs` | judges a generated component with no browser |
-| `served.mjs`, `faces.mjs` | serve that page, checking its text draws in the faces its stylesheets name |
-| `from-code.mjs` | reads a contract back from code |
+| `served.mjs`, `faces.mjs` | serve that page, checking the faces its text draws in |
+| `from-code.mjs` | reads code back to a contract |
 | `read-cache.mjs` | keeps the self reading's page answers (`TOOLKIT_READ_CACHE=off`: none) |
 | `to-figma.mjs` | draws a contract in Figma as a component set |
 | `placed-parts.mjs` | a placed instance's parts, for the compare |
@@ -131,20 +131,21 @@ It reads a project's stored specs and, for the code commands, its rendered code,
 | `to-figma-tokens.mjs` | draws a token file as variables, in the scratch file alone |
 | `cloud-draw.mjs`, `lend.mjs` | the cloud route, its `--broker`, and the bridge's imports |
 | `looks.mjs` | compares the drawn set with the library by pixels |
-| `geometry.mjs` | holds the drawn set's reading to the library's, layer by layer |
-| `offline-figma.mjs`, `reading-gate.mjs` | run the drawing and self legs under this change's and the base's code |
+| `geometry.mjs` | holds the drawn set's layers to the library's |
+| `offline-figma.mjs`, `reading-gate.mjs` | run the drawing and self legs under both the change and its base |
 | `panel.mjs` | reads a library's fixed round-trip panel |
 | `stored-state.mjs` | rows Figma will not draw again |
 | `mutate.mjs` | proves each compare catches known changes (`eval.mjs --mutate`) |
 | `eval.mjs` | runs the whole round trip and scores it |
 | `draw-target.mjs` | refuses a draw outside the project's scratch file |
 | `integrate-read.mjs` | refuses a branch that raises a component's count |
-| `oracle-figma.mjs` | holds the stored spec and the contract to Figma's REST API, field by field |
+| `oracle-figma.mjs` | holds the stored spec and the contract to Figma's REST API |
 | `oracle-figma-fixtures.mjs` | its suites' shared layers |
 | `part-chains.mjs` | where each part sits in the markup |
-| `oracle-dom.mjs` | holds the rendered code to the contract with a reader of its own |
-| `official.mjs` | decides which contract is the official one |
-| `stated.mjs` | splits what Figma can say of a contract from what only the contract says |
+| `oracle-dom.mjs` | holds the rendered code to the contract |
+| `official.mjs` | says which contract is official |
+| `stated.mjs` | parts what Figma can say of a contract from the rest |
+| `renames.mjs` | the names callers used, old to new |
 | `contract-rows.mjs` | a component's properties table, from its contract |
 | `analyze.mjs` | a library's own contradictions |
 | `clashes.json` | Figma-code clashes |

@@ -5,8 +5,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { renamesOf, callSites, edited } from './renames.mjs';
 import { BANNER } from './to-markup.mjs';
+import { put as write } from './fixtures/page-stand-ins.mjs';
 
 let n = 0, failed = 0;
 const same = (what, got, want) => { n++; if (JSON.stringify(got) !== JSON.stringify(want)) { failed++; console.log(`FAIL ${what}: ${JSON.stringify(got)}`); } };
@@ -38,6 +40,8 @@ same('a name that stays is no row', table({ rank: tones }, { rank: { ...tones, c
   same('a boolean the code gives a choice of words is listed', kinds(table({ showFoot: bool }, { showFoot: { ...bool, code: 'foot' } }, [row('showFoot', 'foot', { code: { options: ['none', 'foot'] } })])), [['foot', 'shape']]);
   same('a boolean that says the opposite is listed', kinds(table({ hidden: { ...bool, default: false } }, { hidden: { ...bool, code: 'shown' } }, [row('hidden', 'shown', { code: { default: true } })])), [['shown', 'shape']]);
   same('one the mapping joins and the reading holds no prop of is listed', kinds(table({ showNote: bool }, {}, [row('showNote', 'note')])), [['note', 'untied']]);
+  same('one the mapping joins and the reading keeps as the code\'s own is listed', kinds(table({ showNote: bool }, { note: { ...bool, code: 'note', only: 'code' } }, [row('showNote', 'note')])), [['note', 'untied']]);
+  same('one the markup takes no argument for is listed', kinds(table({ mark: { type: 'swap', sets: ['words'] } }, { mark: { type: 'swap', code: 'glyph' } })), [['glyph', 'nothing']]);
   same('one read as a prop the contract no longer holds has nothing to go to', kinds(table({ rank: tones }, { mood: { ...tones, code: 'look' } })), [['look', 'nothing']]);
 }
 {
@@ -47,7 +51,7 @@ same('a name that stays is no row', table({ rank: tones }, { rank: { ...tones, c
   same('a value two of the design\'s share goes to neither', [u.props[0].values, u.props[0].lost], [{}, ['strong']]);
 }
 {
-  const repo = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'renames-')), put = (f, s) => { fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true }); fs.writeFileSync(path.join(repo, f), s); };
+  const repo = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'renames-')), put = (f, x) => write(path.join(repo, f), x);
   try {
     put('tsconfig.json', '{"compilerOptions":{"jsx":"preserve","module":"esnext","moduleResolution":"bundler","paths":{"@/*":["./src/*"]}},"include":["src"]}');
     put('src/ds/notice/notice.tsx', `/* ${BANNER} */\nexport function Notice(p: any) { return null; }\n`);
@@ -76,6 +80,24 @@ same('a name that stays is no row', table({ rank: tones }, { rank: { ...tones, c
     put('src/ds/notice/uses.tsx', `/* ${BANNER} */\nimport { Notice } from './notice';\nexport const b = <Notice open />;\n`);
     same('a generated file is never rewritten', (await of('<b />')).slice(1), [[], 0, 0]);
   } finally { fs.rmSync(repo, { recursive: true, force: true }); }
+}
+{ // the command: it says what it would change and writes nothing, and with --write it writes that and nothing else
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'renames-cli-')), repo = path.join(root, 'made'), put = (f, x) => write(path.join(repo, f), x);
+  const run = (...args) => spawnSync(process.execPath, [new URL('./renames.mjs', import.meta.url).pathname, '--repo', repo, ...args], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: root } });
+  try {
+    put('snapshot.config.json', { paths: { components: 'src/ds' } });
+    const alone = run('--calls'); same('a repo no project names is refused, in words', [alone.status, /no project/.test(alone.stderr), /TypeError/.test(alone.stderr)], [2, true, false]);
+    put('snapshot.config.json', { toolkit: '~/Projects/toolkit', project: 'made', paths: { components: 'src/ds' } });
+    put('figma-design-system/design-system-context.md', '# Made\n');
+    put('tsconfig.json', '{"compilerOptions":{"jsx":"preserve","module":"esnext","moduleResolution":"bundler"},"include":["src"]}');
+    put('src/ds/notice/contract.json', { ...contract({ rank: tones }), folder: 'notice' });
+    put('src/ds/notice/notice.tsx', `/* ${BANNER} */\nexport function Notice(p: any) { return null; }\n`);
+    put('figma-design-system/parity/from-code/notice.json', { asFigma: { props: { rank: { ...tones, code: 'look' } } }, propsCompare: [] });
+    const page = "import { Notice } from './ds/notice/notice';\nexport const a = <Notice look=\"loud\" />;\n", now = () => fs.readFileSync(path.join(repo, 'src/page.tsx'), 'utf8');
+    put('src/page.tsx', page);
+    const said = run('--calls'); same('without --write the change is shown and the file kept', [said.status, /^\+export const a = <Notice rank="loud" \/>;$/m.test(said.stdout), now()], [0, true, page]);
+    const wrote = run('--calls', '--write'); same('with it the file takes the new name', [wrote.status, now()], [0, page.replace('look=', 'rank=')]);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
 }
 try { edited('abcd', [{ at: 0, end: 3, text: 'x' }, { at: 2, end: 4, text: 'y' }]); same('two edits that meet stop the run', 'no error', 'an error'); } catch { n++; }
 console.log(failed ? `${failed} of ${n} failed` : `renames: ${n} passed`);
