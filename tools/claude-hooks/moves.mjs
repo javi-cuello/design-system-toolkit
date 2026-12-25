@@ -298,7 +298,11 @@ const reasoned = (t) => (t.match(/\p{L}{2,}/gu) || []).length > 2 && !t.includes
 const sets = (l) => { const m = l.match(/^\W*(?:\d+[.)]\s+)?([A-Za-z])(?:\W*:|\s*[·(—–-][^:]*:|\W+(?=(?:not )?met\s*(?:[—–:(-]|$)))\W*(?:[\w-]+\W+){0,2}(?:un)?met\b/i); return m ? m[1].toUpperCase() : ''; };
 const SET_IN = /^(?: {4}|\t)/, INDENTED = 'indented as code, where nothing is an answer';
 // a report's line that starts with a principle's letter and a colon or a dash, whatever it says after: an answer in words of its own
-const opensWith = (l, list) => { const m = l.match(/^\W*(?:\d+[.)]\s+)?([A-Z])(?:\s*·[^:]*)?\W*?(?::|\s[—–-])\s/); return m && list.some((p) => p.id === m[1]) ? m[1] : ''; };
+// (or that says "not met" beside a letter, wherever either stands: a table's row, two letters at once, a sentence)
+const opensWith = (l, list) => {
+  const m = l.match(/^\W*(?:\d+[.)]\s+)?([A-Z])(?:\s*·[^:]*)?\W*?(?::|\s[—–-])\s/) || (/\b(?:not\W+|un)met\b/i.test(l) && l.match(new RegExp(`(?<![\\w-])([${list.map((p) => p.id).join('')}])(?![\\w-])`)));
+  return m && list.some((p) => p.id === m[1]) ? m[1] : '';
+};
 const answersOne = (l) => !!sets(l) || SAYS.test(l) || /^\W*\d+\.\d+\W*[:.]?\W*(?:true|false|not shown)\b/i.test(l);
 function letterOf(l, list) {
   const m = l.match(/^ {0,3}(?:- )?([A-Z])(?: · ([^:]+))?: +((?:not )?met(?![\w-]).*)$/), p = m && list.find((x) => x.id === m[1]);
@@ -344,30 +348,33 @@ export function readReview(text, { list = principleList(), statements = null, fi
 }
 export const errorLine = (e) => `line ${e.n}, "${e.line.slice(0, 120)}": ${e.why}`;
 /* A plan's review of `stage` → { block: { at, date, body, first: its body's first line } | null, errors }: what no block holds and would else go unsaid, a
-   heading of its own that does not read, and an answer under the headings after it, to a higher one or another block's. */
+   heading of its own that does not read, and an answer that stands in no block, under any heading but another stage's review. */
 export function reviewBlock(text, stage, title = REVIEW) {
   const kind = title === REVIEW ? 'review' : 'sweep', answers = (l) => answersOne(l) || (title === SWEEP && AREA.test(l));
-  const lines = shownLines(text), blocks = [], errors = [], of = new RegExp(`(?<![\\w-])${stage}(?!\\w)`, 'i'), own = (h) => blockNamed(h) === title && of.test(h);
+  const lines = shownLines(text), blocks = [], errors = [], inside = new Set(), of = new RegExp(`(?<![\\w-])${stage}(?!\\w)`, 'i'), own = (h) => (blockNamed(h) === title && of.test(h)) || (new RegExp(`^${title}`, 'i').test(h) && !/(?<![\w-])S\d/.test(h));
+  const strays = (l) => (title === REVIEW ? answersOne(l) : AREA.test(l) && (/^\W*[a-z]/.test(l) || /\bclean\b|\bagent\b/i.test(l))); // ("Docs: …" opens a note too)
   const err = (l, why) => errors.push({ n: l.n, line: l.raw.trim(), why, id: sets(l.raw) });
+  const ends = (i, depth) => { const k = lines.findIndex((x, j) => { const g = j > i && !x.hid && x.text.match(HEADING); return !!g && g[1].length <= depth && !answers(g[2]); }); return k < 0 ? lines.length : k; };
   lines.forEach((l, i) => {
     const h = (l.hid ? l.raw.replace(/<!--\s*/, '') : l.text).match(HEADING);
-    if (!h || !own(h[2])) return;
-    const m = h[2].match(new RegExp(`^${title} of (S\\d+[a-z]?) at ([0-9a-f]{7,40}) \\((\\d{4}-\\d{2}-\\d{2})\\)\\s*$`));
+    if (!h) return;
+    const m = h[2].match(/^(Principles review|Exit sweep) of (S\d+[a-z]?) at ([0-9a-f]{7,40}) \((\d{4}-\d{2}-\d{2})\)\s*$/), end = ends(i, h[1].length);
+    if (m && !l.hid) for (let j = i; j < end; j++) inside.add(j);
+    if (!own(h[2])) return;
     if (l.hid) return void err(l, `a ${kind} inside ${l.hid}, where nothing is an answer`);
-    if (!m || Number.isNaN(Date.parse(m[3]))) return void err(l, `a ${kind}'s heading is "### ${title} of ${stage} at <commit> (<yyyy-mm-dd>)"`);
-    const ends = (x) => { const g = !x.hid && x.text.match(HEADING); return !!g && g[1].length <= h[1].length && !answers(g[2]); };
-    const to = (from, stop) => { const k = lines.findIndex((x, j) => j >= from && stop(x)); return k < 0 ? lines.length : k; }, end = to(i + 1, ends);
-    // (what its notes may hold: every heading after it as deep as its own, to a higher one or another block's)
-    const over = (x) => { const g = !x.hid && x.text.match(HEADING); return !!g && (g[1].length < h[1].length || blockNamed(g[2])); };
-    blocks.push({ at: m[2], date: m[3], first: l.n + 1, body: lines.slice(i + 1, end).map((x) => x.raw).join('\n'), end, after: to(end, over) });
+    if (!m || m[1] !== title || Number.isNaN(Date.parse(m[4]))) return void err(l, `a ${kind}'s heading is "### ${title} of ${stage} at <commit> (<yyyy-mm-dd>)"`);
+    blocks.push({ at: m[3], date: m[4], first: l.n + 1, body: lines.slice(i + 1, end).map((x) => x.raw).join('\n') });
   });
   const [got, ...more] = blocks;
   // (one read and the others not would hide what those say, whichever is taken)
   for (const b of more) err(lines[b.first - 2], `a second ${kind} of ${stage}, beside line ${got.first - 1}'s: one stands, written in place of the old one`);
-  if (!got) return { block: null, errors };
-  const { end, after, ...block } = got;
-  for (const l of lines.slice(end + 1, after)) if (!l.hid && !HEADING.test(l.text) && answers(l.text)) err(l, `an answer after the block's end, the heading at line ${lines[end].n}`);
-  return { block, errors };
+  let under = null; // the heading a line stands under, `said` where what it holds is said by it: one refused above, or another stage's
+  lines.forEach((l, i) => {
+    const h = !l.hid && l.text.match(HEADING);
+    if (h) under = { n: l.n, said: own(h[2]) || /\b(?:review|sweep)/i.test(h[2]) && /(?<![\w-])S\d+[a-z]?(?!\w)/.test(h[2]) && !of.test(h[2]) };
+    else if (!l.hid && !inside.has(i) && !(under && under.said) && strays(l.text)) err(l, `an answer in no ${kind}, under ${under ? `the heading at line ${under.n}` : 'no heading'}`);
+  });
+  return { block: got || null, errors };
 }
 /* A stage's exit sweep (toolkit-standard §D 28; the person, 2026-12-24: "all needs to be rechecked for loose ends and hacks before
    exiting a phase"): all the stage put on main read again, area by area, by readers who did not write it, until a read finds nothing.

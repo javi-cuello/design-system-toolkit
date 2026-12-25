@@ -200,7 +200,7 @@ const refusedExit = (name, re, stage = 'S0', not = null) => { const r = run('--e
   sweep('an area the sweep has not', /colours is no area of a sweep/, [...clean, 'colours: clean — read by agent a1b2c3d4e5: the whole diff']);
   sweep('an area struck out, or indented as code', /not plain text[^]*indented as code/, swap(0, `~~${clean[0]}~~\n    ${clean[1]}`));
   sweep('a find under the last line, as a heading', /"### code: 3 hacks left": not written/, [...clean, '### code: 3 hacks left']);
-  sweep('…or under a heading of its own', /"code: 3 hacks left": an answer after the block's end/, [...clean, '### Notes', 'it went well', '### More', 'code: 3 hacks left']);
+  sweep('…or under a heading of its own', /"code: 3 hacks left": an answer in no sweep/, [...clean, '### Notes', 'it went well', '### More', 'code: 3 hacks left']);
   reviewed(bare(), SWEPT('S0', landed, swap(1, 'code: 3 hacks left')), SWEPT('S0', landed)); refusedExit('two sweeps of one stage: neither hides the other', /a second sweep of S0, beside line/);
   { const text = `${base0}# Log\n${bare()}${SWEPT('S0', landed)}`.replace(/\n/g, '\r\n'); fs.writeFileSync(plan, text); const r = run('--exit', 'S0', '--sweep', 'none found'); ok('a plan with CRLF line ends holds its sweep and its review', !/holds no (?:sweep|review)/.test(r.stderr), r.stderr); if (fs.existsSync(exits)) fs.rmSync(exits); }
   sweep('a sweep of a commit that is no history here', /its sweep is of abcdef1, which is no commit/, clean, 'abcdef1');
@@ -317,7 +317,7 @@ git(['checkout', '-q', '.']);
   { const r = exit(`1.1: true — ${SAW}`, '1.2: not shown — nobody has a second machine');
     ok('…and one the stage does not claim, said not shown, is printed with its reason', /^  1\.2 it is undone: not shown \(nobody has a second machine/m.test(r.stdout), r.stdout + r.stderr); fs.rmSync(exits); }
   { const r = exit(`### 1.1: false — ${SAW}`, '### Notes', `1.1: false — ${SAW}`, '```', '### Principles review of S0 at abcdef1 (2026-12-11)', '```');
-    for (const why of ['a heading inside the block', "an answer after the block's end", 'a review inside a code fence']) ok(`a review's fault of shape is said by its line: ${why}`, r.status === 2 && new RegExp(`line \\d+[:,][^\\n]*${why}`).test(r.stderr), r.stderr); }
+    for (const why of ['a heading inside the block', "an answer in no review", 'a review inside a code fence']) ok(`a review's fault of shape is said by its line: ${why}`, r.status === 2 && new RegExp(`line \\d+[:,][^\\n]*${why}`).test(r.stderr), r.stderr); }
   inKit('tools/component-contract/coverage.json', '{'); refused('statements that cannot be read refuse it, never skipped', /statements do not read: /, exit(`1.1: true — ${SAW}`));
   const asks = (r) => /statement 1\.\d is/.test(r.stderr);
   missionIs({ S1: ['1.1'], S2: ['1.2'] }); earlier(OURS, '1.2');
@@ -768,7 +768,7 @@ ok('no plan named and no session: refused', noPlan.status === 2 && /plan/.test(n
   for (const [what, extra, review, others, say] of [
     ['a letter with no answer', '', undefined, '', /answers nothing for B, C/],
     ['a line of it that answers nothing', '', 'A: met — x.mjs:1\nB fails: two hacks left', undefined, /B fails: two hacks left[^]*neither a letter's/],
-    ['an answer under a heading after it', '', undefined, `${rest}\n# More\nB: not met — a hack`, /an answer after the block's end/],
+    ['an answer under a heading after it', '', undefined, `${rest}\n# More\nB: not met — a hack`, /an answer in no review/],
     ['a second review of the stage', '# Principles review of S0 at abcdef1 (2026-12-25)\nA: not met — a hack\n# More', undefined, undefined, /a second review of S0/],
   ]) { write(extra, review, others); const r = out(); ok(`a review is not clean over ${what}`, r.status === 2 && /Review points \(not read\)/.test(r.all) && say.test(r.all) && !recorded(), r.all); }
   write('Carried: brnch worktree-leftover to S1: its next step\nDropped: abcdef2');
