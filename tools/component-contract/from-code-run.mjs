@@ -899,7 +899,7 @@ export async function main() {
       });
     }
     const figmaNames = figmaNamesOf(official.values());
-    const shaped = asFigma(fromCode, { axisOrder: (L.lib.tokens && L.lib.tokens.axisOrder) || [], foreign: foreignIds, added: addedIn(fromCode, mainOf), figmaNames });
+    const shaped = asFigma(fromCode, { axisOrder: (L.lib.tokens && L.lib.tokens.axisOrder) || [], foreign: foreignIds, added: addedIn(fromCode, mainOf, (id) => A.add('by-place', `anatomy.${id}`)), figmaNames });
     // a prop the design has under no key or name is the code's alone (the contract editor's "Exists in: Code only"):
     // the drawing leaves it out, as Figma has no such property
     // only where the code follows the design (governed): a compared library's props are joined by rule, under the

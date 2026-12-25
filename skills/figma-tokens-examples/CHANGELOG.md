@@ -1,5 +1,6 @@
 # Changelog — figma-tokens-examples
 
+- 1.8.3 (2026-12-25): `audit` mode checks a frame whose first `Level` cell is `Empy` by the cell that has a label; it was skipped with nothing said (report a0fc2f41).
 - 1.8.2 (2026-12-24): of several properties whose name begins `Label text`, the one named exactly so is the label. A label or a `Level` row taken as the first of several is said in `unstated.assisted["layer-by-order"]` (report a0fc2f41). Cases T12 and T13.
 - 1.8.1 (2026-12-24): a cell where a layer was the first of several of its name is said in `unstated.assisted["layer-by-order"]` (report a0fc2f41).
 - 1.8.0 (2026-12-23): a token name that several collections hold is no longer bound to one of them unsaid: the cell is left as it was and listed as a gap naming each collection, and passing the `VariableID:` binds it. The closing report shows every gap and assisted value, `token` mode's included.

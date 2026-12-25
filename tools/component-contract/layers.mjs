@@ -291,7 +291,8 @@ export function namedAmong(asked, there) {
    `match` with how it matched, so no caller takes one unsaid: `byPlace` the layers matched by their place, or by their name under
    one that was, and `unsure`, of those its place alone decided, each where more than one could be meant: several parts of its kind there that no layer names, or several
    layers there that name no part. One of each is the only pair there is, so it is certain. Unsure too is one of several of its name
-   where a layer beside it names no part: that one may be another of them, renamed, and every number after it is then one less. Tested by test-placed-match.mjs. */
+   where a layer beside it names no part: that one may be another of them, renamed, and every number after it is then one less; and one of several of its
+   name of another kind than its own, any of which it could be. Tested by test-placed-match.mjs. */
 export function placedMatch(M, inner, { reading = false } = {}) {
   const match = {}, byPlace = new Set(), unsure = new Set(), named = new Set(), taken = new Set();
   const upOf = (k) => (k.includes('/') ? k.slice(0, k.lastIndexOf('/')) : 'root'), lastOf = (k) => k.slice(k.lastIndexOf('/') + 1), depth = (k) => k.split('/').length;
@@ -310,14 +311,16 @@ export function placedMatch(M, inner, { reading = false } = {}) {
     for (const ks of Object.values(Object.groupBy(keys.filter(partOf), (k) => `${upOf(k)}/${nameOf(k)}`))) {
       const there = [];
       for (const mk of partsAt(partOf(ks[0]))) if (nameOf(mk) === nameOf(ks[0])) there[nthOf(mk)] = mk;
-      const parts = Array.from(there, (mk) => ({ kind: mk && M[mk].kind })), got = namedAmong(ks.map((k) => ({ kind: parts.some((x) => x.kind === 'instance') ? glyphKind(inner[k], there) : inner[k].kind, nth: nthOf(k) })), parts);
+      const parts = Array.from(there, (mk) => ({ kind: mk && M[mk].kind })), kinds = ks.map((k) => (parts.some((x) => x.kind === 'instance') ? glyphKind(inner[k], there) : inner[k].kind)), got = namedAmong(ks.map((k, i) => ({ kind: kinds[i], nth: nthOf(k) })), parts);
       ks.forEach((k, i) => {
         const mk = there[got[i].at];
         // (told by another number than its own only where each before it is there to count)
         if (!mk || (nthOf(mk) !== nthOf(k) && ks.filter((o) => nthOf(o) < nthOf(k)).length < nthOf(k))) return;
         match[k] = mk; named.add(k); taken.add(mk);
         if (byPlace.has(upOf(k))) byPlace.add(k);
-        if (parts.filter((x) => x.kind === M[mk].kind).length > 1) several.push(k);
+        // (of none of its own kind there, one of several of another it could be: the first, as the drawing takes it and says)
+        if (got[i].of.some((j) => parts[j].kind !== kinds[i]) && got[i].of.length > 1) { byPlace.add(k); unsure.add(k); }
+        else if (parts.filter((x) => x.kind === M[mk].kind).length > 1) several.push(k);
       });
     }
     for (const k of several) if (keys.some((o) => !named.has(o) && upOf(o) === upOf(k) && canBe(inner[o], M[match[k]]))) { byPlace.add(k); unsure.add(k); }
@@ -423,17 +426,17 @@ function opening(c, library) {
     // insideOf draws open too)
     const H = all[near], M = held(H) && !nearOf(near) && placedOf(library, H);
     if (!M) continue;
-    // (what it draws there at any of its variants: its base, else a variant's add, a status icon's info glyph at Status: Info)
-    const draws = [M.anatomy || {}, ...(M.variants || []).map((v) => v.add || {})], rel = id.slice(near.length + 1);
-    // (a name two variants give parts of two kinds: the kind the layer here can be)
-    const inner = Object.fromEntries(Object.keys(all).filter((k) => all[k] && k.startsWith(`${near}/`)).map((k) => [k.slice(near.length + 1), all[k]]));
-    const drawn = Object.fromEntries([...new Set(draws.flatMap(Object.keys))].map((k) => { const xs = draws.map((A) => A[k]).filter(Boolean); return [k, (inner[k] && xs.find((x) => canBe(inner[k], x))) || xs[0]]; }).filter(([, x]) => x));
-    const { match, unsure } = placedMatch(drawn, inner);
-    const part = match[rel];
-    if (unsure.has(rel)) taken.add(id);
+    // (what it draws there, at rest and in each of its variants, its part's name, kind and order as that one has them: a status
+    // icon's info glyph at Status: Info. One variant that draws the layer's own name says which it is; else each may take it
+    // for another by its place, and where they do not agree on one, that is said)
+    const base = M.anatomy || {}, rel = id.slice(near.length + 1), inner = Object.fromEntries(Object.keys(all).filter((k) => all[k] && k.startsWith(`${near}/`)).map((k) => [k.slice(near.length + 1), all[k]]));
+    const drawn = [base, ...(M.variants || []).map((v) => { const A = { ...base, ...(v.add || {}) }; for (const k of Object.keys(A)) for (const f of ['kind', 'order', 'parent']) if (`${k}.${f}` in (v.set || {})) A[k] = { ...A[k], [f]: v.set[`${k}.${f}`] }; return A; })];
+    const each = drawn.map((A) => { const m = placedMatch(A, inner); return { X: A[m.match[rel]], part: m.match[rel], sure: !m.byPlace.has(rel), unsure: m.unsure.has(rel) }; }), named = each.filter((m) => m.part && m.sure), ways = named.length ? named : each.filter((m) => m.part);
+    const parts = new Set(ways.map((m) => m.part));
+    if (parts.size > 1 || ways.some((m) => m.unsure)) taken.add(id);
     // (one a prop of the held component swaps or fills is what the instance passes it there: never opened)
-    if (Object.values(M.props || {}).some((p) => [...(p.swaps || []), ...(p.slots || []), ...(p.slot ? [p.slot] : [])].some((k) => k === part))) continue;
-    const Xs = draws.map((A) => A[part]).filter(Boolean);
+    if (Object.values(M.props || {}).some((p) => [...(p.swaps || []), ...(p.slots || []), ...(p.slot ? [p.slot] : [])].some((k) => parts.has(k)))) continue;
+    const Xs = ways.map((m) => m.X);
     if (!Xs.some((X) => X.kind === 'instance' && X.component === all[id].component)) { opened.add(id); inHeld.add(id); }
   }
   // one the library holds that a variant swaps for another library's whose layers that variant records under it (a

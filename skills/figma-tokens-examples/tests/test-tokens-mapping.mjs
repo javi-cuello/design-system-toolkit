@@ -162,6 +162,12 @@ await check("the audit finds a bound pill, a Text cell whose layer is named A, a
   assert.equal(r.issues.length, 4);
 });
 
+await check("a frame whose first Level cell is Empy is checked by the one that has a label, and says nothing of a pick", async () => {
+  const at = (label) => auditTable({ name: "Table", type: "FRAME", children: [{ name: "Soft", type: "FRAME", children: [level("Level 2", "", "True"), level("Level 3-4", label)] }] }, deps), stale = await at("Inverse"), fine = await at("Soft");
+  assert.deepEqual([stale.issues.length, stale.measures.levelFrames, fine.issues.length, fine.measures.levelFrames], [1, 1, 0, 1]);
+  assert.ok(!((fine.unstated.assisted || {})["layer-by-order"] || []).length);
+});
+
 await check("a swatch bound to a variable that does not resolve is a gap, not a fault", async () => {
   const r = await auditTable({ name: "Table", type: "FRAME", children: [built("4:2", "Frame", "v:bg")] }, { ...deps, getVariableById: gives(null) });
   assert.deepEqual([r.unstated.gaps.map((g) => [g.at, g.kind]), r.issues], [[["4:2", "variable"]], []]);

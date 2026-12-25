@@ -20,12 +20,20 @@ import { selfDrawn } from './site.mjs';
   ok('…a child renamed with it is taken by its place among the parts no name took, and said', word(third) === '{"top":"head","top/note":"head/note","top/label":"head/more"} top,top/label', word(third));
   ok('…and a text is never matched by the name of an instance there', !placedMatch({ ...P, 'head/title': { ...box('head', 0, 'instance'), component: 'T' } }, { top: box('root', 0), 'top/title': box('top', 5, 'text') }).match['top/title']);
   ok('…and one that names another icon, or none, or that no reading marked, is no part of it', [at('Warning', true), at(undefined, true), at('Information', false)].every((x) => x === '-  0'), [at('Warning', true), at(undefined, true), at('Information', false)]); }
+{ // of two parts of its name, neither of its kind, that it could be, the first is taken and said, as Figma's drawing says it; one of its kind there is certain
+  const box = (kind, order) => ({ kind, parent: 'root', order }), M = { root: { kind: 'container' }, icon: box('container', 0), icon_2: { ...box('instance', 1), component: 'T' } }, at = (parts) => { const m = placedMatch(parts, { icon: box('graphic', 0) }); return `${m.match.icon} ${[...m.byPlace].join()} ${[...m.unsure].join()}`; };
+  ok('a layer that could be either of two parts of its name, none of its own kind, is said', at(M) === 'icon icon icon' && at({ ...M, icon_2: box('graphic', 1) }) === 'icon_2  ' && at({ root: M.root, icon: M.icon }) === 'icon  ', [at(M), at({ ...M, icon_2: box('graphic', 1) }), at({ root: M.root, icon: M.icon })].join(' | ')); }
 // (a layer inside a placed component whose name no part there has: taken for the one at its place, and said, as the
 // instance may hide a part before it)
 const cell = { contract: 1, component: 'Cell', folder: 'cell', props: { tile: { type: 'instance', figma: 'Tile', swaps: ['slot'] } }, variants: [], anatomy: { root: { kind: 'container' }, slot: { kind: 'instance', parent: 'root', order: 0, component: 'Tile' }, end: { kind: 'instance', parent: 'root', order: 1, component: 'Tile' } } };
 const row = (id) => ({ contract: 1, component: 'Row', folder: 'row', props: {}, variants: [], anatomy: { root: { kind: 'container' }, cell: { kind: 'instance', parent: 'root', component: 'Cell' }, [`cell/${id}`]: { kind: 'instance', parent: 'cell', order: 0, component: 'Foreign', key: 'k9', width: 24, height: 24 }, [`cell/${id}/glyph`]: { kind: 'graphic', parent: `cell/${id}`, order: 0, width: 16, height: 16 } } });
 const by = (id) => sheetAndGaps(row(id), 'row', { library: { Cell: cell, Row: row(id) } }).unstated.assisted;
 ok('a layer taken for a placed component\'s part by its place alone is said beside the sheet; one of the part\'s name is not', JSON.stringify(by('close')) === '{"by-place":["cell/close"]}' && JSON.stringify(by('slot')) === '{}', JSON.stringify([by('close'), by('slot')]));
+// (a part that stands at another place in a variant of the placed component is matched there too: one a prop of it swaps is
+// passed by the instance, never opened, and the variants that disagree are said)
+{ const moved = { ...cell, anatomy: { root: cell.anatomy.root, slot: { ...cell.anatomy.slot, order: 1 }, lead: { kind: 'instance', parent: 'root', order: 2, component: 'Lead' } }, variants: [{ when: { tile: 'x' }, set: { 'slot.order': 0, 'lead.order': 1 } }] };
+  const r = row('close'), lib = { Cell: moved, Row: r };
+  ok('a layer at the place another variant draws a swapped part is not opened, where none agrees otherwise', !foreignOpened(r, lib).has('cell/close'), JSON.stringify([...foreignOpened(r, lib)])); }
 // (the drawn page says it too: a reader of its log alone would take the pick for a certainty)
 { const log = console.error, { said, say } = heard();
   console.error = say;

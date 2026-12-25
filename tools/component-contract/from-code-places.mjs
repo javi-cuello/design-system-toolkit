@@ -18,17 +18,24 @@ const req = createRequire(import.meta.url);
    matches an instance's layers to its component's parts (placedMatch: by its address, else by parent, kind and order):
    at the instance's props, or at a variant's of the component, so a status icon another status shows stays its
    component's. One it has at none is the design's own, added in the instance, whose place derive keeps. One its place alone
-   gives where several could be meant is the part derive takes it for on a reading too, which says the pick (`placed`): one
-   reading holds one answer. Tested by
-   test-from-code.mjs. */
-export function statedIn(anatomy, hid, id, m, mainOf) {
+   gives where several could be meant is the part derive takes it for on a reading too: one reading holds one answer.
+   `say(id)`: one no variant matches but so, derive's own say (`placed`) covering the instance's props alone.
+   Tested by test-from-code.mjs and test-from-code-layers.mjs. */
+export function statedIn(anatomy, hid, id, m, mainOf, say = () => {}) {
   const { placedAs, innerMatch } = req('./derive.cjs');
   const rel = id.slice(hid.length + 1);
   // (a variant's props under Figma's names and values, as an instance states them)
   const figmaOf = (when) => Object.fromEntries(Object.entries(when || {}).map(([k, v]) => { const q = (m.props || {})[k] || {}, i = (q.values || []).indexOf(v);
     return [q.figma || k, q.type === 'enum' && q.figmaValues && i >= 0 ? q.figmaValues[i] : v]; }));
   const at = [anatomy[hid].with, ...(m.variants || []).map((v) => ({ ...(anatomy[hid].with || {}), ...figmaOf(v.when) }))];
-  return at.some((w) => { const { match } = innerMatch(anatomy, hid, placedAs({ ...anatomy, [hid]: { ...anatomy[hid], with: w } }, hid, m, mainOf).M); return !!match[rel]; });
+  let picked = false;
+  for (const w of at) {
+    const { match, unsure } = innerMatch(anatomy, hid, placedAs({ ...anatomy, [hid]: { ...anatomy[hid], with: w } }, hid, m, mainOf).M);
+    if (match[rel] && !unsure.has(rel)) return true;
+    picked = picked || !!match[rel];
+  }
+  if (picked) say(id);
+  return picked;
 }
 
 /* The layout a part of a reading has, for where its children sit (unplacedIn, outOfFlowIn): a placed instance's is its

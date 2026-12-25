@@ -680,6 +680,10 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     ok('…of values that ask for no args, or for one pointer state alone, the same', said({ Tone: { None: {}, Plain: {}, Red: { danger: true } } }, null, { danger: 'false' }) === '[{"Tone":"None"},[["Tone","None","Plain"]]]'
       && said({ State: { Hover: { pseudo: 'hover' }, Over: { pseudo: 'hover' } } }, null, {}, { pseudo: 'hover' }) === '[{"State":"Hover"},[["State","Hover","Over"]]]'
       && said({ Tone: { None: {}, Red: { danger: true } } }, null, { danger: 'false' }) === '[{"Tone":"None"},[]]'); }
+  // (and what a disabled one would be were it not, read the same way)
+  { const said = (axes, combos) => { const out = [], x = placedAxes(axes, combos, { on: '', off: '', disabled: '' }, { takes: ['on', 'off', 'disabled'], say: (ax, vals) => out.push([ax, ...vals]) }); return JSON.stringify([x.w.State, x.enabledAs.State, out]); };
+    const a = said({ State: { On: { on: true }, Off: { off: true }, Disabled: { on: true, off: true, disabled: true } } }, null), b = said(null, { 'State=On': { on: true }, 'State=Off': { off: true }, 'State=Disabled': { on: true, off: true, disabled: true } });
+    ok('a disabled one whose value were it not disabled fits two alike is read at the first, and both are said, axes and combinations alike', [a, b].every((x) => x === '["Disabled","On",[["State","On","Off"]]]'), a + b); }
   // several props that hold the words a text draws
   { const props = { label: { type: 'string', code: 'label', sample: 'Go' }, suffix: { type: 'string', code: 'suffix', sample: 'Go' } };
     const bound = (design, saidBy = null, own = props) => { const out = []; return JSON.stringify([boundText('Go', 't', own, {}, design, {}, saidBy, (ks) => out.push(...ks)), out]); };

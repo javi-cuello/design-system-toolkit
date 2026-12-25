@@ -138,8 +138,9 @@ export function placedAxes(axes, combos, host, { innerDisabled = false, pseudo =
     const got = axisValueOf(vals, host, innerDisabled, pseudo, defaults, { ...how, say: (names) => say(ax, names) });
     if (got != null) w[ax] = got;
     // (asked as if it were not disabled, so disabled is off here whatever the element takes)
-    const was = axisValueOf(vals, plain, false, pseudo, defaults, { ...how, takes: takes && [...takes, 'disabled'] });
-    if (got != null && was != null && was !== got) enabledAs[ax] = was;
+    let alike = null;
+    const was = axisValueOf(vals, plain, false, pseudo, defaults, { ...how, takes: takes && [...takes, 'disabled'], say: (names) => { alike = names; } });
+    if (got != null && was != null && was !== got) { enabledAs[ax] = was; if (alike) say(ax, alike); }
   }
   if (!axes && combos) {
     const named = Object.entries(combos).filter(([, a]) => a && typeof a === 'object' && !('pseudo' in a)).map(([n, a]) => [n, a.args || a]);
@@ -155,8 +156,8 @@ export function placedAxes(axes, combos, host, { innerDisabled = false, pseudo =
       return got;
     };
     Object.assign(w, read(host, innerDisabled, takes, say));
-    const was = read(plain, false, takes && [...takes, 'disabled']);
-    for (const ax of Object.keys(w)) if (was[ax] != null && was[ax] !== w[ax]) enabledAs[ax] = was[ax];
+    const alike = {}, was = read(plain, false, takes && [...takes, 'disabled'], (ax, vals) => { alike[ax] = vals; });
+    for (const ax of Object.keys(w)) if (was[ax] != null && was[ax] !== w[ax]) { enabledAs[ax] = was[ax]; if (alike[ax]) say(ax, alike[ax]); }
   }
   return { w, enabledAs };
 }

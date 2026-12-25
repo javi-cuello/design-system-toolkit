@@ -533,6 +533,9 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
     } finally { fs.rmSync(repo, { recursive: true, force: true }); }
   }
 
+  { const { printedIn } = await import('./eval-draw.mjs'), said = [], at = (out) => JSON.stringify(printedIn(out, 'taken', (l) => said.push(l)));
+    check('eval --screens: a printed list that does not read is said, never taken for none; no such line is none', at('drawn screen 1:1') === '[]' && at('screen taken: ["a"]\nmore') === '["a"]' && !said.length && at('screen taken: ["a') === '[]' && said.length === 1 && /"screen taken:" line does not read/.test(said[0]), said); }
+
   // an update in place of a component holding such a layer: applied, as it was before the notice, and the notice said
   {
     const { PATCH_BEFORE, PATCH_AFTER, PATCH_FAILED } = await import('./to-figma.mjs');

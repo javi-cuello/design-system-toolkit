@@ -485,10 +485,10 @@ export function delta(base, other, def = base) {
 const nearestInstance = (all, id) => { for (let up = (all[id] || {}).parent; up; up = (all[up] || {}).parent) if ((all[up] || {}).kind === 'instance') return up; return null; };
 
 /* The layers of a reading inside a placed instance that its component does not have (statedIn): the design's own,
-   added there, whose place asFigma keeps (`added`). Tested by test-from-code.mjs. */
-export function addedIn(c, mainOf) {
+   added there, whose place asFigma keeps (`added`); `say(id)`, one taken for a part of it by its place alone. Tested by test-from-code.mjs. */
+export function addedIn(c, mainOf, say) {
   const all = everyLayer(c), out = new Set();
-  for (const id of Object.keys(all)) { const q = nearestInstance(all, id), m = q && mainOf(all[q].component, all[q].key); if (m && !statedIn(all, q, id, m, mainOf)) out.add(id); }
+  for (const id of Object.keys(all)) { const q = nearestInstance(all, id), m = q && mainOf(all[q].component, all[q].key); if (m && !statedIn(all, q, id, m, mainOf, say)) out.add(id); }
   return out;
 }
 
